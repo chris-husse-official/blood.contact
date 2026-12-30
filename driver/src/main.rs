@@ -1,0 +1,158 @@
+//! `blood-rustc`: rustc for one crate that Blood imports. `cargo blood build` installs it as
+//! `RUSTC_WORKSPACE_WRAPPER`, so it is called as `blood-rustc <path of rustc> <arguments>`.
+//!
+//! The consumer crate is the one compiled with `--cfg blood_driver="<hash>"`; every other call is handed to
+//! rustc unchanged. The consumer crate is compiled twice in this process:
+//!
+//! 1. analysis only: find the marked items and describe them ([`subset`]), or refuse them;
+//! 2. the real build, with the generated wrappers ([`wrappers`]) added to the crate.
+//!
+//! Then the view ([`view`]) is written beside the library, where cargo caches both together.
+#![feature(rustc_private)]
+
+extern crate rustc_abi;
+extern crate rustc_ast;
+extern crate rustc_driver;
+extern crate rustc_hir;
+extern crate rustc_interface;
+extern crate rustc_lint_defs;
+extern crate rustc_middle;
+extern crate rustc_parse;
+extern crate rustc_session;
+extern crate rustc_span;
+
+mod encode;
+mod subset;
+mod view;
+mod wrappers;
+
+use rustc_driver::{Callbacks, Compilation};
+use rustc_interface::interface::{Compiler, Config};
+use rustc_middle::ty::TyCtxt;
+use rustc_session::config::CrateType;
+use rustc_span::{SourceFileHash, SourceFileHashAlgorithm};
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, exit};
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        // For `cargo-blood`, which has no hash function of its own.
+        Some("--digest") => args[1..].iter().for_each(|f| println!("{}", digest(Path::new(f)))),
+        Some(rustc) if is_consumer(&args) => compile(rustc, &args[1..]),
+        Some(rustc) => {
+            let error = Command::new(rustc).args(&args[1..]).exec();
+            fail(&format!("cannot run {rustc}: {error}"));
+        }
+        None => fail("this is run by `cargo blood build`"),
+    }
+}
+
+fn is_consumer(args: &[String]) -> bool {
+    args.windows(2).any(|w| w[0] == "--cfg" && w[1].starts_with("blood_driver="))
+}
+
+fn compile(rustc: &str, args: &[String]) {
+    let mut args = [&[rustc.to_string()], args].concat();
+    let own = [
+        "--cfg=blood",
+        "--check-cfg=cfg(blood)",
+        "--check-cfg=cfg(blood_driver, values(any()))",
+        "-Zcrate-attr=feature(register_tool)",
+        "-Zcrate-attr=register_tool(blood)",
+    ];
+    args.extend(own.map(String::from));
+
+    let mut collect = Collect { found: None };
+    run(&args, &mut collect);
+    // Without an error there is always a result, except for calls that only print something.
+    let Some((krate, library)) = collect.found else {
+        return;
+    };
+    run(&args, &mut Build { wrappers: wrappers::module(&krate) });
+    let view = view::json(&krate, &digest(&library));
+    let path = library.with_extension("bview.json");
+    std::fs::write(&path, view).unwrap_or_else(|e| fail(&format!("cannot write {}: {e}", path.display())));
+}
+
+/// Runs the compiler, and ends the process if it reports an error.
+fn run(args: &[String], callbacks: &mut (dyn Callbacks + Send)) {
+    let status = rustc_driver::catch_with_exit_code(|| rustc_driver::run_compiler(args, callbacks));
+    if status != 0 {
+        exit(status);
+    }
+}
+
+fn digest(path: &Path) -> String {
+    let hash = std::fs::File::open(path)
+        .and_then(|f| SourceFileHash::new(SourceFileHashAlgorithm::Blake3, f))
+        .unwrap_or_else(|e| fail(&format!("cannot read {}: {e}", path.display())));
+    hash.hash_bytes().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn fail(message: &str) -> ! {
+    eprintln!("blood-rustc: {message}");
+    exit(1)
+}
+
+/// The first run.
+struct Collect {
+    /// The crate's description, and where the library will be.
+    found: Option<(subset::Crate, PathBuf)>,
+}
+
+impl Callbacks for Collect {
+    fn config(&mut self, config: &mut Config) {
+        // The incremental cache belongs to the real build.
+        config.opts.incremental = None;
+        // As plain rustc does: `Vec` in messages, not `std::vec::Vec`.
+        config.opts.trimmed_def_paths = true;
+    }
+
+    fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
+        if tcx.crate_types() != [CrateType::StaticLib] {
+            tcx.dcx().fatal("a crate for Blood is built as a `staticlib` and nothing else");
+        }
+        let krate = subset::collect(tcx);
+        tcx.dcx().abort_if_errors();
+        let name = tcx.crate_name(rustc_hir::def_id::LOCAL_CRATE);
+        let library = rustc_session::output::out_filename(
+            tcx.sess,
+            CrateType::StaticLib,
+            tcx.output_filenames(()),
+            name,
+        );
+        self.found = Some((krate, library.as_path().to_path_buf()));
+        Compilation::Stop
+    }
+}
+
+/// The second run.
+struct Build {
+    wrappers: String,
+}
+
+impl Callbacks for Build {
+    fn config(&mut self, config: &mut Config) {
+        // The first run reported the crate's own lints. The wrappers are not the user's code: a crate
+        // with `#![forbid(unsafe_code)]` has kept its promise.
+        config.opts.lint_cap = Some(rustc_lint_defs::Level::Allow);
+    }
+
+    fn after_crate_root_parsing(&mut self, compiler: &Compiler, krate: &mut rustc_ast::Crate) -> Compilation {
+        use rustc_parse::parser::{AllowConstBlockItems, ForceCollect};
+        let name = rustc_span::FileName::Custom("blood wrappers".into());
+        let strip = rustc_parse::lexer::StripTokens::Nothing;
+        let parser =
+            rustc_parse::new_parser_from_source_str(&compiler.sess.psess, name, self.wrappers.clone(), strip);
+        let mut parser = rustc_parse::unwrap_or_emit_fatal(parser);
+        match parser.parse_item(ForceCollect::No, AllowConstBlockItems::No) {
+            Ok(item) => krate.items.push(item.expect("the wrappers are one module")),
+            Err(error) => {
+                error.emit();
+            }
+        }
+        Compilation::Continue
+    }
+}

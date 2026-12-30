@@ -1,0 +1,6 @@
+# The tools. The crates in `conformance/` are a workspace of their own: they set `panic = "abort"`,
+# which a rustc driver cannot be built with.
+[workspace]
+members = ["driver"]
+exclude = ["conformance", "blood-fork"]
+resolver = "3"

@@ -6,3 +6,4 @@ target/
 **/target/
 *.a
 spike3/
+rust-out/

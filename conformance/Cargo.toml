@@ -1,0 +1,7 @@
+[workspace]
+members = ["geom", "shapes"]
+resolver = "3"
+
+# On purpose: `cargo blood build` has to override it, or a panic would kill the Blood process.
+[profile.release]
+panic = "abort"
