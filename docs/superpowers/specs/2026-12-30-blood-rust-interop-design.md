@@ -71,9 +71,17 @@ and generic or `#[inline]` third-party methods have no symbol to call).
 
 **How an owned Rust object is held:**
 
-- **Heap handle — chosen.** The wrapper boxes the object; Blood holds its address in a `linear` type.
-  Cost: one allocation per owned object handed to Blood.
-- By value inside Blood memory (the previous design): **unsound [proved]**. Blood hands out *copies* when
+- **In a `std.Box` that Blood owns — chosen (owner's idea).** Blood allocates the storage and lends Rust its
+  address; Rust writes the object there, uses it there, and runs `Drop` there. Rust never allocates for the
+  handover and never knows where the object lives. The address stays the same through moves, `Option`, `Vec`
+  and loops, and it costs one allocation per object and none per call **[proved, debug and release, with
+  an object that checks its own address]**.
+  **Why Blood and not Rust:** where the object lives becomes Blood's decision alone. A later compiler
+  optimisation can put it on the stack or inside its owner when it can prove the address holds, without
+  touching the wrappers, the driver, any crate, or any Blood program.
+- In a Rust `Box`, with Blood holding the pointer: equally safe **[proved]**, but the allocation is fixed in
+  the wrapper contract and could never be optimised away from the Blood side.
+- By value directly in the Blood variable (the previous design): **unsound [proved]**. Blood hands out *copies* when
   reading an `Option` payload or iterating a `Vec`, so a change Rust makes through `&self` is lost
   (counter read 7, expected 9). With a `RefCell<Vec>` or `Mutex` that is memory corruption. A pointer into
   the object also dangles, and `ropey::RopeSlice` holds exactly such a pointer (`&'a Arc<Node>` into the
@@ -139,26 +147,30 @@ tags, niches or field offsets, and the encoding is identical on wasm32.
 | integer, `bool`, float, `usize` | one word (sign-extended / `to_bits`) |
 | plain struct | its fields in order |
 | enum, `Option` | variant number, then room for the largest variant |
-| owned object | its handle (one word) |
+| owned object | not in the words: written into its own slot, see below |
 | `String`, `Vec<scalar>` | pointer, length, capacity; Blood copies it and the wrapper crate frees it |
 | `&str`, `&[T]` | pointer, length |
 | `Result` | status 0 or 1 chooses between `T`'s words and `E`'s words |
 
 **Arguments.** Scalars by value; `&str`, `&[T]`, `&mut [T]` as pointer and length; plain structs and enums
-as a pointer to their words; `&T` and `T` of an owned object as the handle; **`&mut T` as a pointer to the
-handle word** (see §4). A `u64` that does not fit `usize` on wasm32 is reported as status 2.
+as a pointer to their words; `&T`, `&mut T` and `T` of an owned object as the address of its storage, lent
+mutably for `&mut T` (see §4). `T` by value is read out of the storage, which Blood then frees. A `u64` that does not fit `usize` on wasm32 is reported as status 2.
 
 **Slices of structs** (`&[Point]`) are shared memory, so the layouts must match. The driver compares
 rustc's real offsets with C layout in declaration order and otherwise refuses, naming `#[repr(C)]` as
 the fix.
 
-**Drop** is a wrapper too and returns the same status.
+**Owned objects in results.** The wrapper takes one extra `slot: *mut T` per owned object in the result type,
+right after `out`. Blood passes empty storage of the size given in the view. If the result has no object
+(`None`, `Err`, a panic), Rust leaves the slot untouched and Blood frees it without running `Drop`.
+
+**Drop** is `drop_in_place` on the storage and returns the same status.
 
 ### 3. The view file (schema v1)
 
 One JSON file per consumer crate: `schema_version`, crate, rustc version, target, library digest, source
-file digests, types, functions, skipped items. It carries **no layouts** except the size of inline
-`Copy` types (§4). Each function lists parameter and result types and, when the result borrows, which
+file digests, types, functions, skipped items. It carries **no layouts** except the size of
+owned objects and of inline `Copy` types (§4). Each function lists parameter and result types and, when the result borrows, which
 parameter it borrows from. The schema is defined once in the driver and once in the Blood reader, with a
 round-trip test.
 
@@ -172,7 +184,7 @@ pinned by `Cargo.lock`, which is one of the listed files.
 | Rust | Blood |
 |---|---|
 | all fields public and plain, no `Drop`, not `#[non_exhaustive]` | struct / enum with the same fields |
-| anything else that is not `Copy` | `linear` handle, released by `T.release(move x)` |
+| anything else that is not `Copy` | `linear` struct around a private `std.Box`, released by `T.release(move x)` |
 | `Copy` with private fields | `Copy` struct holding the bytes inline |
 | `Foo<'a>` borrowed from `x` | as above, plus a private `view X` field |
 | `Result<T, E>` | `-> T fails { E }` |
@@ -180,16 +192,16 @@ pinned by `Cargo.lock`, which is one of the listed files.
 - **Every non-`Copy` opaque type is `linear`, with or without `Drop`.** Blood gives ordinary structs a
   built-in `.clone()` that would copy the Rust value bit by bit **[proved]**; it refuses to clone a
   `linear` one **[proved]**.
-- **`&mut self` must hand the handle to Rust as `mut`.** Blood works out for itself which places a callee
-  changes. A method that passes the handle read-only is not seen as a write, and a live view survives it
-  **[proved: use after change compiled]**. Passing `mut h.raw` makes Blood refuse it **[proved]**.
+- **`&mut self` must lend the storage as `mut`.** Blood works out for itself which places a callee changes. A
+  method that passes the address read-only is not seen as a write, and a live view survives it **[proved:
+  use after change compiled]**. Lending it with `mut cell.view_of_mut()` makes Blood refuse that **[proved]**.
 - **Borrowed value types need no compiler change.** `RopeSlice { raw, lender: view Rope }` returned
   `from { r }` gets full protection from the existing checker: freeing or changing the rope while a slice
   is live, or letting the slice escape, is refused **[proved on real `ropey`]**.
 - **Errors cannot be `linear` in Blood [proved].** An error type whose public fields are plain data or
   `String` becomes the same Blood enum or struct, owning its text. Any other error (`anyhow::Error`)
   becomes `struct <Name> { message: str }`, taken from `Display`, or `Debug` if there is none.
-- Inline `Copy` types aligned above 8 bytes are refused in v1.
+- Types aligned above 8 bytes are refused in v1. All three chosen crates need 8 **[proved]**.
 
 **Lifetime rules.** A result may borrow from exactly one parameter. Refused in v1: a lifetime that links
 two parameters (a method that stores a borrowed argument), a result borrowing from several, `'static`
@@ -214,7 +226,7 @@ without `priv` it can **[both proved]**.
   point at the view, not at a phantom file.
 - **Two additions to the compiler or std**, because Blood source cannot express them safely:
   1. a zero-copy byte view of a `str`, for `&str` arguments;
-  2. turning a lent (pointer, length) into `view str` / `view [T]`, or a lent handle into `view T`, tied to
+  2. turning a lent (pointer, length) into `view str` / `view [T]`, or a lent object address into `view T`, tied to
      its owner. Only rendered import units may use it.
 
 ### 6. `--dev` on x64 Linux — first, because it is the riskiest must-have
@@ -282,10 +294,10 @@ M4 backlog.
 
 | Before | Now | Why |
 |---|---|---|
-| Rust objects stored by value in Blood | heap handle | lost writes and dangling pointers **[proved]** |
+| Rust objects stored directly in Blood variables | in a Blood-owned `std.Box` | lost writes and dangling pointers **[proved]** |
 | non-`Drop` types affine | `linear` | `.clone()` duplicates them bit by bit **[proved]** |
 | Blood decodes Rust layouts and niches | Rust encodes into words | no layout knowledge in Blood, same on every target; the spike's niche decoder ignored tag width |
-| `&mut` passed like `&` | pointer to the handle word | views survived a write **[proved]** |
+| `&mut` passed like `&` | storage lent as `mut` | views survived a write **[proved]** |
 | raw operations callable by anyone | `priv fn` | made-up pointers compiled **[proved]** |
 | temporary crate depending on listed crates | one consumer crate | cargo does not run the wrapper on outside path dependencies **[proved]** |
 | attributes only | free functions too | `ropey` and `sqlparser` need them; "generic methods get instantiated by the wrapper" was wrong, nothing chose the types |
