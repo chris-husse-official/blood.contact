@@ -3,6 +3,7 @@
 mod common;
 
 use common::*;
+use std::path::Path;
 
 /// Compiles `source` as a consumer crate and expects an error containing every part of `want`.
 fn refused(source: &str, want: &[&str]) {
@@ -46,6 +47,8 @@ fn types_that_cannot_cross() {
     refused_fn("pub fn f(x: Option<&str>)", &["Option<&str>"]);
     refused_fn("pub fn f(x: Result<u8, u8>)", &["Result<u8, u8>"]);
     refused_fn("pub fn f(x: &mut P)", &["&mut P"]);
+    refused_fn("pub fn f(x: &mut str)", &["`&mut str`"]);
+    refused_fn("pub fn f(x: &&str)", &["`&&str`"]);
     refused_fn("pub fn f(x: &Obj) -> &Obj", &["&Obj"]);
     refused_fn("pub fn f(x: &mut [u8]) -> &mut [u8]", &["&mut [u8]"]);
     refused_fn("pub fn f() -> Result<u8, Obj>", &["Obj", "error"]);
@@ -216,6 +219,23 @@ fn types_that_cannot_be_exposed() {
         &["`Other`", "`File`", "already exposed"],
     );
     refused("mod m { mod n { #[blood::expose] pub use std::fs::File; } }", &["`File`", "crate root"]);
+}
+
+/// Advice that cannot be followed is worse than none.
+#[test]
+fn foreign_types_that_cannot_be_named() {
+    let dir = fresh_dir("private");
+    let library = "mod private { pub struct Hidden(u8); } pub struct T(u8);
+        impl T { pub fn hidden(&self) -> private::Hidden { loop {} } }";
+    write_crate(&dir, "library", "", &[("src/lib.rs", library)]);
+    let source = "#[blood::expose(methods = [hidden])] pub use library::T;";
+    let dependency = "library = { path = \"../library\" }";
+    let krate = write_crate(&dir, "consumer", dependency, &[("src/lib.rs", source)]);
+    let out = blood_build_in(Path::new(CARGO_BLOOD), &krate, &dir).output().unwrap();
+    let message = stderr(&out);
+    assert!(!out.status.success());
+    assert!(message.contains("`T::hidden`") && message.contains("private::Hidden`"), "{message}");
+    assert!(message.contains("private to its crate") && !message.contains("re-export"), "{message}");
 }
 
 /// A listed method has to cross, or the list promises something that is not there.

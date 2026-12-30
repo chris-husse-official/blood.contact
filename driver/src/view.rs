@@ -1,8 +1,9 @@
 //! The view: the JSON file that tells Blood what the library holds. `cargo-blood` adds the `sources`,
 //! because only cargo knows all of them, and their paths depend on where the view ends up.
 
+use crate::fail;
 use crate::subset::{Crate, Field, Function, PlainKind, Shape, Skipped, Variant};
-use crate::{digest, fail};
+use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
 pub fn json(krate: &Crate, library_digest: &str) -> String {
@@ -21,9 +22,12 @@ pub fn json(krate: &Crate, library_digest: &str) -> String {
     format!("{{\n{}\n}}\n", members.map(|(key, value)| format!("\"{key}\": {value}")).join(",\n"))
 }
 
-/// The `sources` of a view in `directory`. All paths are absolute, without links to directories.
-pub fn sources(directory: &Path, files: &[&Path]) -> String {
-    let mut sources: Vec<_> = files.iter().map(|f| (relative(directory, f), digest(f))).collect();
+/// The `sources` of a view in `directory`. `files` holds each file and its digest in turn. All paths are
+/// absolute, without links to directories.
+pub fn sources(directory: &Path, files: &[OsString]) -> String {
+    let pairs = files.chunks_exact(2);
+    let mut sources: Vec<_> =
+        pairs.map(|p| (relative(directory, Path::new(&p[0])), p[1].to_string_lossy().into_owned())).collect();
     sources.sort();
     let source = |(path, digest): &(String, String)| {
         format!(r#"{{"path": {}, "digest": {}}}"#, string(path), string(digest))

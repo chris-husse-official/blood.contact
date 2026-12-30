@@ -6,6 +6,7 @@ use common::json::Json;
 use common::*;
 use std::fs;
 use std::path::Path;
+use std::process::Command;
 
 /// Builds the crate in `source` with every output under `dir`, and returns the view.
 fn view_of(source: &Path, dir: &Path) -> Json {
@@ -334,14 +335,335 @@ fn edit_during_the_build_is_built() {
     assert!(has_function(&view, "__blood_consumer__new"), "{view:?}");
     sources(&dir.join("out"), &view);
 
-    // A script that does so at every run never settles.
+    // A script that writes something else at every run never settles.
     let script = r#"fn main() {
         println!("cargo::rerun-if-changed=no-such-file");
-        std::fs::write("src/lib.rs", "").unwrap();
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
+        std::fs::write("src/lib.rs", format!("// {now}")).unwrap();
     }"#;
     let krate = write_crate(&dir, "restless", "", &[("build.rs", script), ("src/lib.rs", "")]);
     let out = blood_build_in(Path::new(CARGO_BLOOD), &krate, &dir).output().unwrap();
     assert!(!out.status.success());
     assert!(stderr(&out).contains("src/lib.rs"), "{}", stderr(&out));
     assert!(stderr(&out).contains("changes"), "{}", stderr(&out));
+}
+
+/// A text long enough that the compiler keeps it in one piece in the library.
+fn text(version: &str) -> String {
+    format!("this is {version}, in a text that is too long to be folded into instructions")
+}
+
+fn library_holds(out: &Path, text: &str) -> bool {
+    let library = out.join("libblood_rust.a");
+    let grep = Command::new("grep").args(["-qaF", text]).arg(library).status().unwrap();
+    assert!(grep.code().is_some_and(|c| c < 2), "{grep}");
+    grep.success()
+}
+
+/// Puts an earlier version back as `cp -p` and `mv` do: with the time of that version.
+fn restore(file: &Path, content: &str, time: std::time::SystemTime) {
+    fs::write(file, content).unwrap();
+    fs::File::options().write(true).open(file).unwrap().set_modified(time).unwrap();
+}
+
+/// A restored file is older than the library that was built from the edited one. Its content decides.
+#[test]
+fn restored_file_is_built_again() {
+    build_edit_and_restore(&[]);
+}
+
+/// Cargo then keeps the build scripts in other directories than what they make.
+#[test]
+fn restored_file_is_built_again_for_a_target() {
+    build_edit_and_restore(&["--target", "x86_64-unknown-linux-gnu"]);
+}
+
+fn build_edit_and_restore(options: &[&str]) {
+    let dir = fresh_dir("restored");
+    // Named by a build script, which cargo judges by time alone.
+    let script = r#"fn main() {
+            println!("cargo::rerun-if-changed=../named.txt");
+            println!("cargo::rerun-if-changed=watched");
+            println!("cargo::rustc-env=NAMED={}", std::fs::read_to_string("../named.txt").unwrap());
+            println!("cargo::rustc-env=WATCHED={}", std::fs::read_to_string("watched/file.txt").unwrap());
+        }"#;
+    let own = |version: &str| {
+        format!(
+            "pub fn own(x: &str) -> bool {{ x == \"own {}\" }}
+                 pub fn included(x: &str) -> bool {{ x == include_str!(\"../included.txt\") }}
+                 pub fn named(x: &str) -> bool {{ x == env!(\"NAMED\") }}
+                 pub fn watched(x: &str) -> bool {{ x == env!(\"WATCHED\") }}",
+            text(version)
+        )
+    };
+    let files = [("build.rs", script), ("src/lib.rs", &own("old")), ("included.txt", "")];
+    let dependency = write_crate(&dir, "dependency", "", &files);
+    fs::create_dir(dependency.join("watched")).unwrap();
+    let consumer = "#[blood::visible]
+            pub fn any(x: &str) -> bool {
+                dependency::own(x) || dependency::included(x) || dependency::named(x) || dependency::watched(x)
+            }";
+    let krate = write_crate(
+        &dir,
+        "consumer",
+        "dependency = { path = \"../dependency\" }",
+        &[("src/lib.rs", consumer)],
+    );
+    type Content<'a> = &'a dyn Fn(&str) -> String;
+    let plain = |kind: &'static str| move |version: &str| format!("{kind} {}", text(version));
+    let (included, named, watched) = (plain("included"), plain("named"), plain("watched"));
+    let files: [(&str, std::path::PathBuf, Content); 4] = [
+        ("own", dependency.join("src/lib.rs"), &own),
+        ("included", dependency.join("included.txt"), &included),
+        ("named", dir.join("named.txt"), &named),
+        ("watched", dependency.join("watched/file.txt"), &watched),
+    ];
+    files.iter().for_each(|(_, file, content)| fs::write(file, content("old")).unwrap());
+    let out = dir.join("out");
+    let build = || {
+        let run = blood_build_in(Path::new(CARGO_BLOOD), &krate, &dir).args(options).output().unwrap();
+        assert!(run.status.success(), "{}", stderr(&run));
+        sources(&out, &read_view(&out));
+        stderr(&run)
+    };
+    build();
+    assert!(!build().contains("Compiling"), "nothing changed");
+    for (kind, file, content) in files {
+        let (old, new) = (format!("{kind} {}", text("old")), format!("{kind} {}", text("new")));
+        let time = file.metadata().unwrap().modified().unwrap();
+        assert!(library_holds(&out, &old) && !library_holds(&out, &new), "{kind}");
+        fs::write(&file, content("new")).unwrap();
+        build();
+        assert!(library_holds(&out, &new) && !library_holds(&out, &old), "{kind} edited");
+        restore(&file, &content("old"), time);
+        build();
+        assert!(library_holds(&out, &old) && !library_holds(&out, &new), "{kind} restored");
+        assert!(!build().contains("Compiling"), "nothing changed since");
+    }
+}
+
+/// A failed build, or another tool that shares cargo's directory, has run the build script on a file that is
+/// gone when the next build starts.
+#[test]
+fn build_script_run_on_other_files() {
+    let dir = fresh_dir("failed-build");
+    let script = r#"fn main() {
+        println!("cargo::rerun-if-changed=named.txt");
+        println!("cargo::rustc-env=NAMED={}", std::fs::read_to_string("named.txt").unwrap());
+    }"#;
+    let named = "pub fn named(x: &str) -> bool { x == env!(\"NAMED\") }";
+    let files = [("build.rs", script), ("named.txt", &text("old")), ("src/lib.rs", named)];
+    let dependency = write_crate(&dir, "dependency", "", &files);
+    let consumer =
+        "#[cfg_attr(blood, blood::visible)] pub fn named(x: &str) -> bool { dependency::named(x) }";
+    let krate = write_crate(
+        &dir,
+        "consumer",
+        "dependency = { path = \"../dependency\" }",
+        &[("src/lib.rs", consumer)],
+    );
+    let file = dependency.join("named.txt");
+    let plain_cargo = || {
+        let mut cargo = Command::new(env!("CARGO"));
+        cargo.args(["rustc", "--lib", "--release", "--config", "profile.release.panic=\"unwind\""]);
+        cargo.env("CARGO_TARGET_DIR", dir.join("target")).env("CARGO_BUILD_BUILD_DIR", dir.join("build"));
+        // Otherwise cargo sees another way to build, and runs the script again by itself.
+        cargo.env("CARGO_UNSTABLE_CHECKSUM_FRESHNESS", "true").env("RUSTC_WRAPPER", "");
+        assert!(cargo.current_dir(&krate).output().unwrap().status.success());
+    };
+    let failed_build = || {
+        fs::write(krate.join("src/lib.rs"), "an error").unwrap();
+        let run = blood_build_in(Path::new(CARGO_BLOOD), &krate, &dir).output().unwrap();
+        assert!(!run.status.success());
+        fs::write(krate.join("src/lib.rs"), consumer).unwrap();
+    };
+    view_of(&krate, &dir);
+    let time = file.metadata().unwrap().modified().unwrap();
+    for run_script in [&failed_build as &dyn Fn(), &plain_cargo] {
+        fs::write(&file, text("new")).unwrap();
+        run_script();
+        restore(&file, &text("old"), time);
+        view_of(&krate, &dir);
+        assert!(library_holds(&dir.join("out"), &text("old")));
+    }
+}
+
+/// The file is the same before and after the build, but rustc has read something else in between.
+#[test]
+fn edit_that_is_taken_back_during_the_build() {
+    let dir = fresh_dir("taken-back");
+    let own = |version: &str| format!("pub fn own(x: &str) -> bool {{ x == \"{}\" }}", text(version));
+    // Runs before its package is compiled, ..
+    let edit = format!(
+        "fn main() {{
+             println!(\"cargo::rerun-if-changed=go.txt\");
+             if std::fs::exists(\"../marker\").unwrap() {{
+                 std::fs::write(\"src/lib.rs\", {:?}).unwrap();
+             }}
+         }}",
+        own("new")
+    );
+    // .. and this one after it.
+    let take_back = format!(
+        "fn main() {{
+             println!(\"cargo::rerun-if-changed=build.rs\");
+             dependency::own(\"\");
+             if std::fs::exists(\"../marker\").unwrap() {{
+                 std::fs::write(\"../dependency/src/lib.rs\", {:?}).unwrap();
+                 std::fs::remove_file(\"../marker\").unwrap();
+             }}
+         }}",
+        own("old")
+    );
+    let files = [("build.rs", &*edit), ("go.txt", "1"), ("src/lib.rs", &own("old"))];
+    let dependency = write_crate(&dir, "dependency", "", &files);
+    let line = "dependency = { path = \"../dependency\" }";
+    let krate = write_crate(
+        &dir,
+        "consumer",
+        &format!("{line}\n[build-dependencies]\n{line}"),
+        &[
+            ("build.rs", &take_back),
+            ("src/lib.rs", "#[blood::visible] pub fn own(x: &str) -> bool { dependency::own(x) }"),
+        ],
+    );
+    view_of(&krate, &dir);
+    fs::write(dir.join("marker"), "").unwrap();
+    fs::write(dependency.join("go.txt"), "2").unwrap();
+    view_of(&krate, &dir);
+    assert!(!dir.join("marker").exists(), "the edit has not happened");
+    assert_eq!(fs::read_to_string(dependency.join("src/lib.rs")).unwrap(), own("old"));
+    let out = dir.join("out");
+    assert!(library_holds(&out, &text("old")) && !library_holds(&out, &text("new")));
+}
+
+/// The lock file is a source like the others: a change during the build is built, too.
+#[test]
+fn lock_file_edited_during_the_build() {
+    let dir = fresh_dir("lock");
+    let script = r##"fn main() {
+        println!("cargo::rerun-if-changed=edit.txt");
+        if std::fs::read_to_string("edit.txt").unwrap() == "yes" {
+            let lock = std::fs::read_to_string("Cargo.lock").unwrap();
+            std::fs::write("Cargo.lock", lock + "# edited\n").unwrap();
+        }
+    }"##;
+    let files = [("build.rs", script), ("edit.txt", "no"), ("src/lib.rs", "")];
+    let krate = write_crate(&dir, "locked", "", &files);
+    view_of(&krate, &dir);
+    fs::write(krate.join("edit.txt"), "yes").unwrap();
+    let view = view_of(&krate, &dir);
+    sources(&dir.join("out"), &view);
+    // Cargo writes the file as it wants it when it runs again, so this shows that it did.
+    let lock = fs::read_to_string(krate.join("Cargo.lock")).unwrap();
+    assert!(!lock.contains("# edited"), "{lock}");
+}
+
+/// A clock that was wrong once is no reason to build forever, or to blame the file.
+#[test]
+fn source_from_the_future() {
+    let dir = fresh_dir("future");
+    let krate =
+        write_crate(&dir, "future", "", &[("src/lib.rs", "#[blood::visible] pub fn one() -> u8 { 1 }")]);
+    let file = krate.join("src/lib.rs");
+    let time = std::time::SystemTime::now() + std::time::Duration::from_secs(1_000_000);
+    restore(&file, &fs::read_to_string(&file).unwrap(), time);
+    sources(&dir.join("out"), &view_of(&krate, &dir));
+    let again = blood_build_in(Path::new(CARGO_BLOOD), &krate, &dir).output().unwrap();
+    assert!(again.status.success() && !stderr(&again).contains("Compiling"), "{}", stderr(&again));
+}
+
+/// Cargo's metadata may hold any key a second time, inside the user's own table.
+#[test]
+fn metadata_of_the_user() {
+    let dir = fresh_dir("metadata");
+    let krate = write_crate(&dir, "tables", "", &[("src/lib.rs", "")]);
+    let manifest = fs::read_to_string(krate.join("Cargo.toml")).unwrap();
+    let table =
+        "[package.metadata.x]\nworkspace_root = \"/nonexistent\"\ntarget_directory = \"/nonexistent\"\n";
+    fs::write(krate.join("Cargo.toml"), manifest + table).unwrap();
+    let view = view_of(&krate, &dir);
+    let sources = sources(&dir.join("out"), &view);
+    assert_eq!(sources, ["../tables/Cargo.lock", "../tables/Cargo.toml", "../tables/src/lib.rs"]);
+}
+
+/// Everything there counts as generated, so nothing would be left to compare.
+#[test]
+fn target_directory_that_holds_the_sources() {
+    let dir = fresh_dir("target-is-crate");
+    let krate = write_crate(&dir, "inside", "", &[("src/lib.rs", "")]);
+    let out = blood_build_in(Path::new(CARGO_BLOOD), &krate, &dir)
+        .env("CARGO_TARGET_DIR", &krate)
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let message = stderr(&out);
+    assert!(message.contains("inside/Cargo.toml") && message.contains("target directory"), "{message}");
+    assert!(!dir.join("out").exists());
+}
+
+#[test]
+fn included_configuration_is_a_source() {
+    let dir = fresh_dir("config-include");
+    let krate = write_crate(&dir, "configured", "", &[("src/lib.rs", "")]);
+    fs::create_dir(krate.join(".cargo")).unwrap();
+    let write = |file: &str, text: &str| fs::write(krate.join(".cargo").join(file), text).unwrap();
+    write(
+        "config.toml",
+        "include = [\"first.toml\", { path = 'second.toml', optional = true }, { path = \"none.toml\", optional = true }]\n",
+    );
+    write("first.toml", "include = [\"../deeper.toml\"]\n");
+    write("second.toml", "");
+    fs::write(krate.join("deeper.toml"), "").unwrap();
+    let view = view_of(&krate, &dir);
+    let sources = sources(&dir.join("out"), &view);
+    let want = [
+        "../configured/.cargo/config.toml",
+        "../configured/.cargo/first.toml",
+        "../configured/.cargo/second.toml",
+        "../configured/Cargo.lock",
+        "../configured/Cargo.toml",
+        "../configured/deeper.toml",
+        "../configured/src/lib.rs",
+    ];
+    assert_eq!(sources, want);
+}
+
+#[test]
+fn source_whose_name_is_not_utf8() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = fresh_dir("not-utf8");
+    let script = r#"fn main() { println!("cargo::rerun-if-changed=data"); }"#;
+    let krate = write_crate(&dir, "named", "", &[("build.rs", script), ("src/lib.rs", "")]);
+    fs::create_dir(krate.join("data")).unwrap();
+    fs::write(krate.join("data").join(std::ffi::OsStr::from_bytes(b"\xff")), "").unwrap();
+    let out = blood_build_in(Path::new(CARGO_BLOOD), &krate, &dir).output().unwrap();
+    assert!(!out.status.success());
+    assert!(stderr(&out).contains("the name of a source file is not UTF-8"), "{}", stderr(&out));
+}
+
+/// Such methods are public for the crate's own macros and tests, not for its users.
+#[test]
+fn hidden_methods_are_skipped_unless_listed() {
+    let hidden = "the crate hides it from its documentation";
+    let dir = fresh_dir("hidden");
+    write_crate(
+        &dir,
+        "library",
+        "",
+        &[(
+            "src/lib.rs",
+            "pub struct T(u8);
+             impl T { pub fn a(&self) {} #[doc(hidden)] pub fn b(&self) {} }
+             #[doc(hidden)] impl T { pub fn c(&self) {} }",
+        )],
+    );
+    let library = "library = { path = \"../library\" }";
+    let all = "#[blood::expose] pub use library::T;";
+    let view = view_of(&write_crate(&dir, "all", library, &[("src/lib.rs", all)]), &dir);
+    assert_eq!(view["functions"].list().len(), 1);
+    assert_eq!((skipped(&view, "T::b"), skipped(&view, "T::c")), (hidden, hidden));
+    let listed = "#[blood::expose(methods = [b])] pub use library::T;";
+    let view = view_of(&write_crate(&dir, "listed", library, &[("src/lib.rs", listed)]), &dir);
+    assert!(has_function(&view, "__blood_listed__T__b"));
 }

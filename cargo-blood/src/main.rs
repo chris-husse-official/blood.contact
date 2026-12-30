@@ -1,13 +1,21 @@
 //! `cargo blood build [-p CRATE] [--target T] [--out DIR]`: builds one crate with `blood-rustc` into
 //! `DIR/libblood_rust.a` and `DIR/view.bview.json`.
+//!
+//! The view lists the local files that the library was built from, each with its digest, and Blood refuses the
+//! library when one of them has changed. Environment variables that the build reads, such as `RUSTFLAGS` or
+//! those of `env!`, are not in the view: cargo builds again when they change, but Blood cannot see it.
 
+mod json;
+mod record;
 mod sources;
 
-use std::collections::BTreeSet;
+use json::{member, string_member, strings};
+use record::{Digests, Record, Run};
+use sources::{Script, Sources};
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio, exit};
-use std::time::SystemTime;
 
 const USAGE: &str = "usage: cargo blood build [-p CRATE] [--target T] [--out DIR]";
 const LIBRARY: &str = "libblood_rust.a";
@@ -56,29 +64,47 @@ fn build(options: &Options) -> Result<()> {
     check_replaceable(&out)?;
     let own = std::env::current_exe().map_err(|e| format!("cannot find myself: {e}"))?;
     let driver = own.with_file_name("blood-rustc");
-    // A source saved during the build may differ from what rustc has read, and the view must not call the
-    // library up to date then. Cargo sees the difference the next time.
-    const ATTEMPTS: usize = 3;
+    let metadata = output(cargo("metadata").args(["--format-version", "1", "--no-deps"]))?;
+    let directory = |key: &str| {
+        string_member(&metadata, key).map(PathBuf::from).ok_or(format!("cargo metadata has no `{key}`"))
+    };
+    let project =
+        Project { target: directory("target_directory")?, build: directory("build_directory")?, metadata };
+
+    // The view may only claim what is certain: that what rustc has read is what the sources hold, and that
+    // the others, which build scripts and cargo itself read, held the same before and after the run. The
+    // first run also shows which files to look at, unless an earlier build has recorded them.
+    const ATTEMPTS: usize = 5;
+    let record = record_path(options, &project.target);
+    let mut last = record::read(&record)?;
     let mut changed = None;
-    for _ in 0..ATTEMPTS {
-        let started = SystemTime::now();
-        let Built { library, digest, view, sources } = compile(options, &driver, &out)?;
-        let parent = out.parent().unwrap_or(&out);
-        std::fs::create_dir_all(parent).map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
-        // The view names its sources relative to itself.
-        let mut list = Command::new(&driver);
-        list.arg("--sources").arg(resolved_out(&out)?).args(&sources);
-        let list = output(&mut list)?;
-        // Checked after they were read. Cargo itself may write `Cargo.lock`.
-        changed = sources.into_iter().find(|s| {
-            let modified = s.metadata().and_then(|m| m.modified());
-            !s.ends_with("Cargo.lock") && modified.map_or(true, |m| m >= started)
-        });
-        if changed.is_none() {
-            let line = digest_line(&digest);
-            let view = view.replacen(&line, &format!("{line},\n\"sources\": {}", list.trim_end()), 1);
-            return publish(&library, &view, &out);
+    for attempt in 0..ATTEMPTS {
+        let generated: Vec<_> =
+            [&project.target, &project.build, &out].iter().filter_map(|d| d.canonicalize().ok()).collect();
+        let before = digests(&driver, last.files.iter().filter(|f| f.is_file()))?;
+        let inputs = rerun_scripts(options, &driver, &last, &generated)?;
+        let built = compile(options, &driver, &project, attempt > 0)?;
+        let Sources { files, scripts, read } = sources::find(&built, &project.metadata, &generated)?;
+        let after = digests(&driver, &files)?;
+        let mut runs = Vec::new();
+        for script in scripts {
+            let run = run_of(&driver, &script, &generated)?;
+            let certain = run.inputs.is_empty() || inputs.get(&script.output) == Some(&run.inputs);
+            runs.push((script, certain.then_some(run)));
         }
+        // Only a generated file is not a source.
+        let misread = read.iter().find(|(file, digest)| after.get(file).is_some_and(|d| d != digest));
+        let certain = before == after && misread.is_none() && runs.iter().all(|(_, run)| run.is_some());
+        last = Record { files: files.into_iter().collect(), scripts: runs };
+        if certain {
+            last.write(&record)?;
+            let line = digest_line(&built.digest);
+            let list = source_list(&driver, &resolved_out(&out)?, &after)?;
+            let view = built.view.replacen(&line, &format!("{line},\n\"sources\": {list}"), 1);
+            return publish(&built.library, &view, &out);
+        }
+        let differs = |file: &&PathBuf| before.get(*file) != after.get(*file);
+        changed = after.keys().chain(before.keys()).find(differs).or(misread.map(|(file, _)| file)).cloned();
     }
     Err(format!(
         "{} changes whenever cargo builds, so the library may not match it: something, such as a build \
@@ -87,15 +113,64 @@ fn build(options: &Options) -> Result<()> {
     ))
 }
 
+/// What cargo says about the workspace.
+struct Project {
+    metadata: String,
+    target: PathBuf,
+    build: PathBuf,
+}
+
+/// Another crate or target has a record of its own.
+fn record_path(options: &Options, target: &Path) -> PathBuf {
+    let mut name = "blood-sources".to_string();
+    for part in options.package.iter().chain(&options.target) {
+        name += &format!("-{}", part.replace('/', "_"));
+    }
+    target.join(name)
+}
+
+/// Makes cargo run the build scripts whose last run is not certain to have seen the present inputs. Returns
+/// the inputs of all scripts, by the file that holds the script's output.
+fn rerun_scripts(
+    options: &Options,
+    driver: &Path,
+    last: &Record,
+    generated: &[PathBuf],
+) -> Result<BTreeMap<PathBuf, Digests>> {
+    let mut inputs = BTreeMap::new();
+    let mut outdated = BTreeSet::new();
+    // Somebody may have removed what cargo has built. Then the script runs anyway.
+    for (script, certain) in last.scripts.iter().filter(|(script, _)| script.output.is_file()) {
+        let run = run_of(driver, script, generated)?;
+        if !run.inputs.is_empty() && certain.as_ref() != Some(&run) {
+            outdated.insert(&script.package);
+        }
+        inputs.insert(script.output.clone(), run.inputs);
+    }
+    for package in outdated {
+        let mut clean = cargo("clean");
+        clean.args(["--quiet", "--release", "-p", package]);
+        output(clean.args(options.target.iter().flat_map(|t| ["--target", t])))?;
+    }
+    Ok(inputs)
+}
+
+fn run_of(driver: &Path, script: &Script, generated: &[PathBuf]) -> Result<Run> {
+    Ok(Run { stamp: Run::stamp(script)?, inputs: digests(driver, &script.inputs(generated)?)? })
+}
+
 struct Built {
     library: PathBuf,
     digest: String,
     /// As the driver wrote it: without the sources.
     view: String,
-    sources: BTreeSet<PathBuf>,
+    view_file: PathBuf,
+    /// What cargo printed.
+    messages: String,
 }
 
-fn compile(options: &Options, driver: &Path, out: &Path) -> Result<Built> {
+/// Runs cargo. When it only checks what an earlier run did, there is nothing to tell the user.
+fn compile(options: &Options, driver: &Path, project: &Project, again: bool) -> Result<Built> {
     let mut rustc = cargo("rustc");
     rustc
         .args(["--lib", "--crate-type", "staticlib", "--release"])
@@ -103,6 +178,8 @@ fn compile(options: &Options, driver: &Path, out: &Path) -> Result<Built> {
         .args(["--config", "profile.release.panic=\"unwind\""])
         // The user's setting would make the paths in cargo's dep-info relative to another directory.
         .args(["--config", "build.dep-info-basedir=\".\""])
+        // Compare what rustc has read by content. By time, a file that was put back would go unnoticed.
+        .arg("-Zchecksum-freshness")
         .args(["--message-format", "json-render-diagnostics"])
         .args(options.package.iter().flat_map(|p| ["-p", p]))
         .args(options.target.iter().flat_map(|t| ["--target", t]))
@@ -110,33 +187,25 @@ fn compile(options: &Options, driver: &Path, out: &Path) -> Result<Built> {
         // it does notice a changed argument.
         .args(["--", "--cfg", &format!("blood_driver=\"{}\"", digest(driver, driver)?)])
         .env("RUSTC_WORKSPACE_WRAPPER", driver);
-    let messages = output(&mut rustc)?;
+    let messages = if again { output_if_it_builds(&mut rustc)? } else { output(&mut rustc)? };
     // The crate itself is built last.
-    let artifact = messages.lines().rfind(|l| l.contains(r#""reason":"compiler-artifact""#));
-    let artifact = artifact.ok_or("cargo reported no library")?;
-    let metadata = output(cargo("metadata").args(["--format-version", "1", "--no-deps"]))?;
+    let is_artifact = |line: &&str| string_member(line, "reason").as_deref() == Some("compiler-artifact");
+    let artifact = messages.lines().rfind(is_artifact).ok_or("cargo reported no library")?;
     if let Some(package) = &options.package {
-        let members = strings_after(&metadata, r#""workspace_members":["#);
-        if strings_after(artifact, r#""package_id":"#).iter().any(|id| !members.contains(id)) {
+        let members = strings(member(&project.metadata, "workspace_members").unwrap_or_default());
+        if string_member(artifact, "package_id").is_none_or(|id| !members.contains(&id)) {
             return Err(format!(
                 "`{package}` is not a member of this workspace, and cargo runs `blood-rustc` only on members: \
                  build it in its own directory, or expose what you need from a crate of this workspace"
             ));
         }
     }
-    let files = strings_after(artifact, r#""filenames":["#);
-    let library = files.iter().find(|f| f.ends_with(".a")).ok_or("cargo reported no static library")?;
+    let files = strings(member(artifact, "filenames").unwrap_or_default());
+    let library = files.into_iter().find(|f| f.ends_with(".a")).ok_or("cargo reported no static library")?;
     let library = PathBuf::from(library);
-
     let digest = digest(driver, &library)?;
-    let directory = |key: &str| {
-        let found = strings_after(&metadata, &format!("\"{key}\":")).into_iter().next();
-        found.map(PathBuf::from).ok_or(format!("cargo metadata has no `{key}`"))
-    };
-    let (target, build) = (directory("target_directory")?, directory("build_directory")?);
-    let view = find_view(&library, &digest, &target, &build)?;
-    let sources = sources::find(&library, &messages, &metadata, &[&target, &build, out])?;
-    Ok(Built { library, digest, view, sources })
+    let (view_file, view) = find_view(&library, &digest, &project.target, &project.build)?;
+    Ok(Built { library, digest, view, view_file, messages })
 }
 
 /// Cargo from the driver's toolchain, whatever toolchain the crate's directory selects.
@@ -157,8 +226,39 @@ fn output(command: &mut Command) -> Result<String> {
     String::from_utf8(output.stdout).map_err(|e| format!("{name} printed something unexpected: {e}"))
 }
 
+/// The same, but the user sees the errors and warnings only if cargo had something to build. If not, they are
+/// those of an earlier run.
+fn output_if_it_builds(command: &mut Command) -> Result<String> {
+    let name = command.get_program().to_string_lossy().into_owned();
+    let output = command.output().map_err(|e| format!("cannot run {name}: {e}"))?;
+    let messages = String::from_utf8_lossy(&output.stderr);
+    if !output.status.success() || messages.contains(" Compiling ") {
+        eprint!("{messages}");
+    }
+    if !output.status.success() {
+        return Err(format!("{name} failed ({})", output.status));
+    }
+    String::from_utf8(output.stdout).map_err(|e| format!("{name} printed something unexpected: {e}"))
+}
+
 fn digest(driver: &Path, file: &Path) -> Result<String> {
     Ok(output(Command::new(driver).arg("--digest").arg(file))?.trim().to_string())
+}
+
+fn digests(driver: &Path, files: impl IntoIterator<Item = impl AsRef<Path>>) -> Result<Digests> {
+    let files: Vec<PathBuf> = files.into_iter().map(|f| f.as_ref().to_path_buf()).collect();
+    let digests = output(Command::new(driver).arg("--digest").args(&files))?;
+    Ok(files.into_iter().zip(digests.lines().map(str::to_string)).collect())
+}
+
+/// The `sources` of a view that will be in `out`, which names them relative to itself.
+fn source_list(driver: &Path, out: &Path, sources: &Digests) -> Result<String> {
+    let mut list = Command::new(driver);
+    list.arg("--sources").arg(out);
+    sources.iter().for_each(|(file, digest)| {
+        list.arg(file).arg(digest);
+    });
+    Ok(output(&mut list)?.trim_end().to_string())
 }
 
 /// The line of the view that says which library it belongs to.
@@ -168,39 +268,19 @@ fn digest_line(digest: &str) -> String {
 
 /// The driver has written the view next to the library as rustc made it, in cargo's build directory. Cargo
 /// has copied only the library from there, and may keep others, so the digest tells which view is right.
-fn find_view(library: &Path, digest: &str, target: &Path, build: &Path) -> Result<String> {
+fn find_view(library: &Path, digest: &str, target: &Path, build: &Path) -> Result<(PathBuf, String)> {
     let profile = library.parent().and_then(|d| d.strip_prefix(target).ok());
     let deps = build.join(profile.ok_or("the library is outside cargo's target directory")?).join("deps");
     let entries = std::fs::read_dir(&deps).map_err(|e| format!("cannot read {}: {e}", deps.display()))?;
     let views = entries.flatten().map(|e| e.path()).filter(|p| p.to_string_lossy().ends_with(".bview.json"));
     let expected = digest_line(digest);
-    let mut matching =
-        views.filter_map(|v| std::fs::read_to_string(v).ok()).filter(|text| text.contains(&expected));
+    let mut matching = views
+        .filter_map(|v| std::fs::read_to_string(&v).ok().map(|text| (v, text)))
+        .filter(|(_, text)| text.contains(&expected));
     matching.next().ok_or(format!(
         "cargo has the library but {} has no view for it: run `cargo clean`, then build again",
         deps.display()
     ))
-}
-
-/// The JSON string that follows `key`, or all strings of the list if `key` ends with `[`. Cargo prints its
-/// JSON without spaces.
-fn strings_after(json: &str, key: &str) -> Vec<String> {
-    let mut strings = Vec::new();
-    let Some(start) = json.find(key) else {
-        return strings;
-    };
-    let mut rest = json[start + key.len()..].chars().peekable();
-    while rest.next_if_eq(&'"').is_some() {
-        let mut string = String::new();
-        while let Some(c) = rest.next().filter(|c| *c != '"') {
-            string.extend(if c == '\\' { rest.next() } else { Some(c) });
-        }
-        strings.push(string);
-        if !key.ends_with('[') || rest.next_if_eq(&',').is_none() {
-            break;
-        }
-    }
-    strings
 }
 
 /// The directory to replace. A link is followed, so that it stays and its target gets the output.
@@ -218,9 +298,10 @@ fn resolve(out: &Path) -> Result<PathBuf> {
     Ok(resolved)
 }
 
-/// The output directory without links in the path to it, even if it does not exist yet.
+/// The output directory without links in the path to it. It may not exist yet, but the one above it does then.
 fn resolved_out(out: &Path) -> Result<PathBuf> {
     let parent = out.parent().unwrap_or(out);
+    std::fs::create_dir_all(parent).map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
     let real = parent.canonicalize().map_err(|e| format!("cannot find {}: {e}", parent.display()))?;
     Ok(real.join(out.file_name().unwrap_or_default()))
 }
@@ -348,13 +429,5 @@ mod tests {
         fs::write(dir.join("notes.txt"), "mine").unwrap();
         assert!(remove_output(&dir).is_err());
         assert_eq!(fs::read_to_string(dir.join("notes.txt")).unwrap(), "mine");
-    }
-
-    #[test]
-    fn strings_of_cargo_json() {
-        let json = r#"{"a":"x","files":["/a \"b\"/c\\d","/é"],"fresh":true}"#;
-        assert_eq!(strings_after(json, r#""files":["#), [r#"/a "b"/c\d"#, "/é"]);
-        assert_eq!(strings_after(json, r#""a":"#), ["x"]);
-        assert!(strings_after(json, r#""none":"#).is_empty());
     }
 }

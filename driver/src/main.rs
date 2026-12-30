@@ -34,30 +34,39 @@ use rustc_middle::ty::TyCtxt;
 use rustc_session::config::CrateType;
 use rustc_span::{SourceFileHash, SourceFileHashAlgorithm};
 use rustc_target::spec::PanicStrategy;
+use std::ffi::OsString;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, exit};
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.first().map(String::as_str) {
-        // These two are for `cargo-blood`, which has no hash function of its own.
-        Some("--digest") => args[1..].iter().for_each(|f| println!("{}", digest(Path::new(f)))),
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let Some((command, rest)) = args.split_first() else { fail("this is run by `cargo blood build`") };
+    match command.to_str() {
+        // These two are for `cargo-blood`: the digests of files, and the `sources` of a view in a directory
+        // from files that are each followed by their digest.
+        Some("--digest") => rest.iter().for_each(|f| println!("{}", digest(Path::new(f)))),
         Some("--sources") => {
-            let files: Vec<&Path> = args[2..].iter().map(Path::new).collect();
-            println!("{}", view::sources(Path::new(&args[1]), &files));
+            let [directory, files @ ..] = rest else { fail("`--sources` needs a directory") };
+            println!("{}", view::sources(Path::new(directory), files));
         }
-        Some(rustc) if is_consumer(&args) => compile(rustc, &args[1..]),
-        Some(rustc) => {
-            let error = Command::new(rustc).args(&args[1..]).exec();
-            fail(&format!("cannot run {rustc}: {error}"));
+        _ if is_consumer(rest) => {
+            let text = |a: &OsString| match a.to_str() {
+                Some(a) => a.to_string(),
+                None => fail(&format!("the argument `{}` is not UTF-8", a.display())),
+            };
+            compile(&text(command), &rest.iter().map(text).collect::<Vec<_>>());
         }
-        None => fail("this is run by `cargo blood build`"),
+        _ => {
+            let error = Command::new(command).args(rest).exec();
+            fail(&format!("cannot run {}: {error}", command.display()));
+        }
     }
 }
 
-fn is_consumer(args: &[String]) -> bool {
-    args.windows(2).any(|w| w[0] == "--cfg" && w[1].starts_with("blood_driver="))
+fn is_consumer(args: &[OsString]) -> bool {
+    let is_mark = |a: &OsString| a.as_encoded_bytes().starts_with(b"blood_driver=");
+    args.windows(2).any(|w| w[0] == "--cfg" && is_mark(&w[1]))
 }
 
 fn compile(rustc: &str, args: &[String]) {

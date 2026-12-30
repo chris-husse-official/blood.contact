@@ -162,6 +162,11 @@ fn paths_from_root(tcx: TyCtxt<'_>) -> HashMap<DefId, String> {
     paths
 }
 
+/// Whether the method or the `impl` it stands in is `#[doc(hidden)]`.
+fn is_hidden(tcx: TyCtxt<'_>, method: DefId) -> bool {
+    tcx.is_doc_hidden(method) || tcx.is_doc_hidden(tcx.parent(method))
+}
+
 /// Why a type cannot cross. Printed only when it is reported: rustc wants short type names in errors only.
 struct Refusal<'tcx> {
     ty: Ty<'tcx>,
@@ -326,6 +331,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 let mutable = mutability.is_mut();
                 match *to.kind() {
                     ty::Str if !mutable => Ok(Shape::Str),
+                    ty::Str => refuse(UNSUPPORTED),
                     ty::Slice(element) => {
                         Ok(Shape::Slice { mutable, element: Box::new(self.element(element)?) })
                     }
@@ -348,7 +354,11 @@ impl<'tcx> Collector<'_, 'tcx> {
                     && !adt.is_union()
                     && !self.tcx.is_lang_item(adt.did(), LangItem::String) =>
                 {
-                    refuse("is not exposed to Blood: re-export it with `#[blood::expose] pub use`")
+                    if self.tcx.visible_parent_map(()).contains_key(&adt.did()) {
+                        refuse("is not exposed to Blood: re-export it with `#[blood::expose] pub use`")
+                    } else {
+                        refuse("is private to its crate, so it cannot be exposed to Blood")
+                    }
                 }
                 None => refuse(UNSUPPORTED),
             },
@@ -415,7 +425,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             }
         }
 
-        let (mut functions, mut uncrossable) = (Vec::new(), Vec::new());
+        let (mut functions, mut left_out) = (Vec::new(), Vec::new());
         for method in methods {
             let item = format!("{}::{}", t.name, method.name());
             // Where to report a method that has to cross, and what to do about it.
@@ -426,6 +436,11 @@ impl<'tcx> Collector<'_, 'tcx> {
                 }
                 Methods::All => {
                     Some((tcx.def_span(method.def_id), "Change the method, or skip it with `#[blood::skip]`"))
+                }
+                Methods::Possible if is_hidden(tcx, method.def_id) => {
+                    let reason = "the crate hides it from its documentation".into();
+                    left_out.push(Skipped { item, reason });
+                    continue;
                 }
                 Methods::Possible => None,
                 Methods::Listed(names) => match names.iter().find(|n| n.name == method.name()) {
@@ -445,18 +460,18 @@ impl<'tcx> Collector<'_, 'tcx> {
                 (Err(why), Some((span, fix))) => {
                     self.error(span, &item, &format!("cannot be exposed: {why}. {fix}"));
                 }
-                (Err(reason), None) => uncrossable.push(Skipped { item, reason }),
+                (Err(reason), None) => left_out.push(Skipped { item, reason }),
             }
         }
-        if !uncrossable.is_empty() {
+        if !left_out.is_empty() {
             let message = format!("Blood does not get these methods of `{}`", t.name);
             let mut note = tcx.dcx().struct_span_note(t.span, message);
-            uncrossable.iter().for_each(|s| {
+            left_out.iter().for_each(|s| {
                 note.note(format!("`{}`: {}", s.item, s.reason));
             });
             note.emit();
         }
-        self.skipped.extend(uncrossable);
+        self.skipped.extend(left_out);
         functions
     }
 
