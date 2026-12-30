@@ -18,10 +18,8 @@ pub struct Sources {
     pub read: Vec<(PathBuf, String)>,
 }
 
-/// One run of a build script.
-#[derive(Clone)]
+/// A build script, as cargo runs it for one way to build its package.
 pub struct Script {
-    pub package: String,
     pub manifest: PathBuf,
     /// The file in which cargo keeps what the script printed.
     pub output: PathBuf,
@@ -71,7 +69,7 @@ pub fn find(built: &Built, metadata: &str, generated: &[PathBuf]) -> Result<Sour
             Some("build-script-executed") => {
                 let manifest = manifests.get(&package).ok_or_else(|| missing("manifest_path"))?.clone();
                 let output = path(message, "out_dir")?.with_file_name("output");
-                let script = Script { package, manifest, output };
+                let script = Script { manifest, output };
                 files.found.append(&mut script.inputs(generated)?);
                 scripts.push(script);
             }

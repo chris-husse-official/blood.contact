@@ -11,14 +11,40 @@ use std::sync::atomic::{AtomicU32, Ordering};
 pub const BLOOD_RUSTC: &str = env!("CARGO_BIN_EXE_blood-rustc");
 pub const CARGO_BLOOD: &str = env!("CARGO_BIN_EXE_cargo-blood");
 
-/// A directory no other test or test run uses. `cargo clean` removes it.
-pub fn fresh_dir(name: &str) -> PathBuf {
+/// A directory that is removed with everything in it when this is dropped, also when the test fails.
+pub struct FreshDir(PathBuf);
+
+impl std::ops::Deref for FreshDir {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl AsRef<Path> for FreshDir {
+    fn as_ref(&self) -> &Path {
+        self
+    }
+}
+
+impl Drop for FreshDir {
+    fn drop(&mut self) {
+        let removed = std::fs::remove_dir_all(&self.0);
+        // A second panic would hide why the test has failed.
+        if !std::thread::panicking() {
+            removed.unwrap_or_else(|e| panic!("cannot remove {}: {e}", self.0.display()));
+        }
+    }
+}
+
+/// A directory no other test or test run uses.
+pub fn fresh_dir(name: &str) -> FreshDir {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{now}-{n}"));
     std::fs::create_dir_all(&dir).unwrap();
-    dir
+    FreshDir(dir)
 }
 
 /// `cargo blood build -p <krate>` in `conformance/`, with every output under `dir`.
@@ -67,12 +93,12 @@ fn manifest_dir() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// Builds a conformance crate from nothing and returns the directory with the library and the view.
-pub fn built(krate: &str) -> PathBuf {
+/// Builds a conformance crate from nothing. The library and the view are in `out`.
+pub fn built(krate: &str) -> FreshDir {
     let dir = fresh_dir(krate);
     let out = blood_build(Path::new(CARGO_BLOOD), krate, &dir).output().unwrap();
     assert!(out.status.success(), "{}", stderr(&out));
-    dir.join("out")
+    dir
 }
 
 /// The view in the output directory `out`.
@@ -103,7 +129,8 @@ pub fn compile(dir: &Path, krate: &str, options: &[&str], source: &str) -> Outpu
 
 /// Compiles `tests/c/<name>.c` against the library in `lib_dir` and runs it.
 pub fn run_c(name: &str, lib_dir: &Path) -> Output {
-    let exe = fresh_dir(name).join(name);
+    let dir = fresh_dir(name);
+    let exe = dir.join(name);
     let cc = Command::new("cc")
         .args(["-std=c11", "-Wall", "-Wextra", "-Werror", "-g", "-o"])
         .arg(&exe)

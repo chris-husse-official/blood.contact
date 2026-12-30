@@ -12,7 +12,7 @@ mod sources;
 use json::{member, string_member, strings};
 use record::{Digests, Record, Run};
 use sources::{Script, Sources};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio, exit};
@@ -76,26 +76,29 @@ fn build(options: &Options) -> Result<()> {
     // first run also shows which files to look at, unless an earlier build has recorded them.
     const ATTEMPTS: usize = 5;
     let record = record_path(options, &project.target);
-    let mut last = record::read(&record)?;
+    let mut last = Record::read(&record)?;
     let mut changed = None;
     for attempt in 0..ATTEMPTS {
         let generated: Vec<_> =
             [&project.target, &project.build, &out].iter().filter_map(|d| d.canonicalize().ok()).collect();
         let before = digests(&driver, last.files.iter().filter(|f| f.is_file()))?;
-        let inputs = rerun_scripts(options, &driver, &last, &generated)?;
+        let inputs = rerun_scripts(&driver, &last, &generated)?;
         let built = compile(options, &driver, &project, attempt > 0)?;
         let Sources { files, scripts, read } = sources::find(&built, &project.metadata, &generated)?;
         let after = digests(&driver, &files)?;
-        let mut runs = Vec::new();
-        for script in scripts {
-            let run = run_of(&driver, &script, &generated)?;
-            let certain = run.inputs.is_empty() || inputs.get(&script.output) == Some(&run.inputs);
-            runs.push((script, certain.then_some(run)));
+        let mut scripts_are_certain = true;
+        for script in &scripts {
+            let run = run_of(&driver, script, &generated)?;
+            if inputs.get(&script.output) == Some(&run.inputs) {
+                run.record(script)?;
+            } else if !run.inputs.is_empty() && !run.is_recorded(script)? {
+                scripts_are_certain = false;
+            }
         }
         // Only a generated file is not a source.
         let misread = read.iter().find(|(file, digest)| after.get(file).is_some_and(|d| d != digest));
-        let certain = before == after && misread.is_none() && runs.iter().all(|(_, run)| run.is_some());
-        last = Record { files: files.into_iter().collect(), scripts: runs };
+        let certain = before == after && misread.is_none() && scripts_are_certain;
+        last = Record { files: files.into_iter().collect(), scripts };
         if certain {
             last.write(&record)?;
             let line = digest_line(&built.digest);
@@ -131,32 +134,21 @@ fn record_path(options: &Options, target: &Path) -> PathBuf {
 
 /// Makes cargo run the build scripts whose last run is not certain to have seen the present inputs. Returns
 /// the inputs of all scripts, by the file that holds the script's output.
-fn rerun_scripts(
-    options: &Options,
-    driver: &Path,
-    last: &Record,
-    generated: &[PathBuf],
-) -> Result<BTreeMap<PathBuf, Digests>> {
+fn rerun_scripts(driver: &Path, last: &Record, generated: &[PathBuf]) -> Result<BTreeMap<PathBuf, Digests>> {
     let mut inputs = BTreeMap::new();
-    let mut outdated = BTreeSet::new();
     // Somebody may have removed what cargo has built. Then the script runs anyway.
-    for (script, certain) in last.scripts.iter().filter(|(script, _)| script.output.is_file()) {
+    for script in last.scripts.iter().filter(|script| script.output.is_file()) {
         let run = run_of(driver, script, generated)?;
-        if !run.inputs.is_empty() && certain.as_ref() != Some(&run) {
-            outdated.insert(&script.package);
+        if !run.inputs.is_empty() && !run.is_recorded(script)? {
+            record::expire(script)?;
         }
         inputs.insert(script.output.clone(), run.inputs);
-    }
-    for package in outdated {
-        let mut clean = cargo("clean");
-        clean.args(["--quiet", "--release", "-p", package]);
-        output(clean.args(options.target.iter().flat_map(|t| ["--target", t])))?;
     }
     Ok(inputs)
 }
 
 fn run_of(driver: &Path, script: &Script, generated: &[PathBuf]) -> Result<Run> {
-    Ok(Run { stamp: Run::stamp(script)?, inputs: digests(driver, &script.inputs(generated)?)? })
+    Run::new(script, digests(driver, &script.inputs(generated)?)?)
 }
 
 struct Built {
@@ -399,12 +391,14 @@ mod tests {
         dir
     }
 
+    /// Then removes the directory.
     fn assert_only_earlier_output(dir: &Path) {
         let names: Vec<_> = fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(names, ["out"]);
         for file in [LIBRARY, VIEW] {
             assert_eq!(fs::read_to_string(dir.join("out").join(file)).unwrap(), "earlier");
         }
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -425,9 +419,11 @@ mod tests {
 
     #[test]
     fn only_the_output_is_ever_removed() {
-        let dir = earlier_output("remove").join("out");
-        fs::write(dir.join("notes.txt"), "mine").unwrap();
-        assert!(remove_output(&dir).is_err());
-        assert_eq!(fs::read_to_string(dir.join("notes.txt")).unwrap(), "mine");
+        let dir = earlier_output("remove");
+        let out = dir.join("out");
+        fs::write(out.join("notes.txt"), "mine").unwrap();
+        assert!(remove_output(&out).is_err());
+        assert_eq!(fs::read_to_string(out.join("notes.txt")).unwrap(), "mine");
+        fs::remove_dir_all(dir).unwrap();
     }
 }

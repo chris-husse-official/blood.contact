@@ -39,7 +39,8 @@ fn has_function(view: &Json, symbol: &str) -> bool {
 
 #[test]
 fn digests_are_blake3() {
-    let file = fresh_dir("digest").join("file");
+    let dir = fresh_dir("digest");
+    let file = dir.join("file");
     // From the test vectors of BLAKE3 and its paper's `b3sum`.
     fs::write(&file, "").unwrap();
     assert_eq!(digest(&file), "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262");
@@ -49,7 +50,8 @@ fn digests_are_blake3() {
 
 #[test]
 fn view_geom() {
-    let out = built("geom");
+    let dir = built("geom");
+    let out = dir.join("out");
     let view = read_view(&out);
     let keys = [
         "schema_version",
@@ -127,7 +129,8 @@ fn expose_plainlib() {
 /// A crate from the registry: exposed the same way, and not among the sources.
 #[test]
 fn expose_ropey() {
-    let out = built("rope");
+    let dir = built("rope");
+    let out = dir.join("out");
     let view = read_view(&out);
     let names: Vec<_> = view["functions"].list().iter().map(|f| f["name"].str()).collect();
     assert_eq!(names, ["from_str", "len_chars", "insert"]);
@@ -485,6 +488,119 @@ fn build_script_run_on_other_files() {
         restore(&file, &text("old"), time);
         view_of(&krate, &dir);
         assert!(library_holds(&dir.join("out"), &text("old")));
+    }
+}
+
+/// A workspace of two crates for Blood, `first` and `second`. Both use `shared`, which has a build script and a
+/// program of its own.
+fn workspace_that_shares_a_script(dir: &Path) -> std::path::PathBuf {
+    let root = dir.join("workspace");
+    let script = r#"fn main() {
+        println!("cargo::rerun-if-changed=named.txt");
+        println!("cargo::rustc-env=NAMED={}", std::fs::read_to_string("named.txt").unwrap());
+    }"#;
+    let shared = "pub fn named(x: &str) -> bool { x == env!(\"NAMED\") }";
+    let consumer = "#[cfg_attr(blood, blood::visible)] pub fn named(x: &str) -> bool { shared::named(x) }";
+    let dependency = "[dependencies]\nshared = { path = \"../shared\" }\n";
+    type Files<'a> = &'a [(&'a str, &'a str)];
+    let members: [(&str, &str, Files); 3] = [
+        (
+            "shared",
+            "",
+            &[
+                ("build.rs", script),
+                ("named.txt", &text("old")),
+                ("src/lib.rs", shared),
+                ("src/main.rs", "fn main() { println!(\"{}\", env!(\"NAMED\")); }"),
+            ],
+        ),
+        ("first", dependency, &[("src/lib.rs", consumer)]),
+        ("second", dependency, &[("src/lib.rs", consumer)]),
+    ];
+    for (name, dependencies, files) in members {
+        fs::create_dir_all(root.join(name).join("src")).unwrap();
+        let manifest =
+            format!("[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n{dependencies}");
+        fs::write(root.join(name).join("Cargo.toml"), manifest).unwrap();
+        files.iter().for_each(|(file, text)| fs::write(root.join(name).join(file), text).unwrap());
+    }
+    let manifest = "[workspace]\nresolver = \"3\"\nmembers = [\"shared\", \"first\", \"second\"]\n";
+    fs::write(root.join("Cargo.toml"), manifest).unwrap();
+    root
+}
+
+/// Builds `package`, and says whether cargo had to compile anything.
+fn compiles(workspace: &Path, dir: &Path, package: &str) -> bool {
+    let mut build = blood_build_in(Path::new(CARGO_BLOOD), workspace, dir);
+    let run = build.args(["-p", package]).output().unwrap();
+    assert!(run.status.success(), "{}", stderr(&run));
+    stderr(&run).contains("Compiling")
+}
+
+/// Running a build script again must not cost the user what `cargo build --release` has made.
+#[test]
+fn release_files_of_the_user_survive() {
+    let dir = fresh_dir("release-files");
+    let workspace = workspace_that_shares_a_script(&dir);
+    let release = dir.join("target/release");
+    let files = [release.join("shared"), release.join("libshared.rlib")];
+    let plain_cargo = |command: &str| {
+        let mut cargo = Command::new(env!("CARGO"));
+        cargo.args([command, "--quiet", "--release"]).current_dir(&workspace).env("RUSTC_WRAPPER", "");
+        cargo.env("CARGO_TARGET_DIR", dir.join("target")).env("CARGO_BUILD_BUILD_DIR", dir.join("build"));
+        assert!(cargo.output().unwrap().status.success());
+    };
+    plain_cargo("build");
+    let program = fs::read(&files[0]).unwrap();
+    for version in ["old", "new"] {
+        fs::write(workspace.join("shared/named.txt"), text(version)).unwrap();
+        for package in ["first", "second"] {
+            compiles(&workspace, &dir, package);
+            assert!(library_holds(&dir.join("out"), &text(version)), "{package}, {version}");
+            assert!(files.iter().all(|f| f.exists()), "{package}, {version}: {:?}", names(&release));
+            assert!(fs::read(&files[0]).unwrap() == program, "{package}, {version}: another program");
+        }
+    }
+}
+
+/// What one of them knows about the last run of the script holds for the other.
+#[test]
+fn crates_that_share_a_script_do_not_rebuild_each_other() {
+    let dir = fresh_dir("shared-script");
+    let workspace = workspace_that_shares_a_script(&dir);
+    compiles(&workspace, &dir, "first");
+    compiles(&workspace, &dir, "second");
+    for package in ["first", "second", "first"] {
+        assert!(!compiles(&workspace, &dir, package), "nothing changed, but `{package}` is built again");
+    }
+    // A change still reaches both, also one that only the content shows.
+    let file = workspace.join("shared/named.txt");
+    let time = file.metadata().unwrap().modified().unwrap();
+    for version in ["new", "old"] {
+        restore(&file, &text(version), time);
+        for package in ["first", "second"] {
+            assert!(compiles(&workspace, &dir, package), "{package}, {version}");
+            assert!(library_holds(&dir.join("out"), &text(version)), "{package}, {version}");
+        }
+    }
+}
+
+/// Cargo judges such a script by the times of all files in its package.
+#[test]
+fn restored_file_of_a_script_that_does_not_say_what_it_reads() {
+    let dir = fresh_dir("silent-restored");
+    let script =
+        r#"fn main() { println!("cargo::rustc-env=N={}", std::fs::read_to_string("n.txt").unwrap()); }"#;
+    let own = "#[blood::visible] pub fn n(x: &str) -> bool { x == env!(\"N\") }";
+    let files = [("build.rs", script), ("n.txt", &*text("old")), ("src/lib.rs", own)];
+    let krate = write_crate(&dir, "silent", "", &files);
+    let file = krate.join("n.txt");
+    let time = file.metadata().unwrap().modified().unwrap();
+    view_of(&krate, &dir);
+    for version in ["new", "old"] {
+        restore(&file, &text(version), time);
+        view_of(&krate, &dir);
+        assert!(library_holds(&dir.join("out"), &text(version)), "{version}");
     }
 }
 

@@ -4,21 +4,15 @@ mod common;
 
 use common::*;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
-use std::sync::OnceLock;
-
-/// The tests that only read the build share it.
-fn geom() -> &'static Path {
-    static GEOM: OnceLock<PathBuf> = OnceLock::new();
-    GEOM.get_or_init(|| built("geom"))
-}
 
 #[test]
 fn geom_builds_lib_and_wrappers() {
+    let dir = built("geom");
     let nm = Command::new("nm")
         .args(["-g", "--defined-only"])
-        .arg(geom().join("libblood_rust.a"))
+        .arg(dir.join("out/libblood_rust.a"))
         .output()
         .unwrap();
     let symbols = stdout(&nm);
@@ -36,7 +30,7 @@ fn geom_builds_lib_and_wrappers() {
 
 #[test]
 fn view_describes_geom() {
-    let view = std::fs::read_to_string(geom().join("view.bview.json")).unwrap();
+    let view = std::fs::read_to_string(built("geom").join("out/view.bview.json")).unwrap();
     for want in [
         r#""crate": "geom""#,
         r#""target": "x86_64-unknown-linux-gnu""#,
@@ -51,17 +45,34 @@ fn view_describes_geom() {
     assert!(!view.contains("__debug_dump"), "skipped, but has a wrapper in\n{view}");
 }
 
+/// The test directories take gigabytes when they stay.
+#[test]
+fn test_directories_are_removed() {
+    let dir = fresh_dir("removed");
+    std::fs::write(dir.join("file"), "").unwrap();
+    let path = dir.to_path_buf();
+    drop(dir);
+    assert!(!path.exists());
+
+    let failed = std::panic::catch_unwind(|| {
+        let dir = fresh_dir("removed-after-a-failure");
+        std::panic::panic_any(dir.to_path_buf());
+    });
+    let path = failed.unwrap_err().downcast::<std::path::PathBuf>().unwrap();
+    assert!(path.is_absolute() && !path.exists());
+}
+
 /// Every wrapper of `geom`, called from C as Blood will call it.
 #[test]
 fn geom_works_from_c() {
-    let run = run_c("geom", geom());
+    let run = run_c("geom", &built("geom").join("out"));
     assert!(run.status.success(), "{:?}\n{}{}", run.status, stdout(&run), stderr(&run));
 }
 
 /// `geom` is built in a workspace that asks for `panic = "abort"`.
 #[test]
 fn panic_is_status_2() {
-    let run = run_c("panic", geom());
+    let run = run_c("panic", &built("geom").join("out"));
     assert_eq!(stdout(&run), "status 2, then 1\n", "{}", stderr(&run));
     assert_eq!(run.status.code(), Some(0));
 }
