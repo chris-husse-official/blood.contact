@@ -56,7 +56,7 @@ impl Record {
 }
 
 impl Run {
-    /// The last run of a script, if the present content of its files is what it has read.
+    /// The last run of a script, on the assumption that it has read these inputs.
     pub fn new(script: &Script, inputs: Digests) -> Result<Run> {
         let time = script.output.metadata().and_then(|m| m.modified());
         let time = time.map_err(|e| format!("cannot read {}: {e}", script.output.display()))?;

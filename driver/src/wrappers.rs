@@ -3,6 +3,7 @@
 //! ```text
 //! __blood_<crate>__<Owner>__<name>(out: *mut u64, <slots>, <arguments>) -> u8   // 0 ok, 1 Err, 2 panicked
 //! __blood_<crate>__<Owner>__drop(object: *mut T) -> u8
+//! __blood_<crate>__0take_<T>(parts: *const u64, dst: *mut T) -> u8
 //! ```
 //!
 //! Each object in the result has a slot, in the order of the type; it is written only if the result holds
@@ -11,6 +12,10 @@
 //! of its storage whatever the status is. A `Copy` type that is not plain crosses like an object, but it is
 //! copied, not moved, and nothing drops it.
 //!
+//! A `String` or `Vec<T>` in the result belongs to the caller, as a pointer, a length and a capacity. It passes
+//! these three words, unchanged and once, to the `0take` function of the element type, which copies the
+//! elements to `dst` and frees the buffer. There is one such function for each element type in use.
+//!
 //! The caller must not pass the address of one object as `&mut T` and, in the same call, a second time in
 //! any way: Rust relies on `&mut` being the only access. The wrappers cannot check that. Blood does, because
 //! it lends the storage of a `&mut` parameter as `mut`. The same holds for a `&mut` slice.
@@ -18,7 +23,7 @@
 //! The call itself stands outside `unsafe`, so rustc checks that it is a safe one.
 
 use crate::encode::{checked, decode, encode};
-use crate::subset::{Crate, Function, Object, Shape};
+use crate::subset::{Crate, Function, Object, Shape, Take};
 use std::fmt::Write;
 
 const PRELUDE: &str = r#"
@@ -47,6 +52,35 @@ const PRELUDE: &str = r#"
     unsafe fn slice_mut<'a, T>(start: *mut T, len: usize) -> &'a mut [T] {
         if len == 0 { &mut [] } else { unsafe { rt::slice::from_raw_parts_mut(start, len) } }
     }
+
+    /// The buffer belongs to Blood from here on.
+    unsafe fn hand_over<T>(out: *mut u64, buffer: rt::vec::Vec<T>) {
+        let (start, len, capacity) = buffer.into_raw_parts();
+        unsafe {
+            *out = start as usize as u64;
+            *out.add(1) = len as u64;
+            *out.add(2) = capacity as u64;
+        }
+    }
+
+    unsafe fn take<T>(parts: *const u64, dst: *mut T) -> u8 {
+        unsafe {
+            let (start, len, capacity) = (*parts, *parts.add(1), *parts.add(2));
+            let buffer = rt::vec::Vec::from_raw_parts(start as usize as *mut T, len as usize, capacity as usize);
+            // `dst` is anything if there is nothing to copy.
+            if len != 0 {
+                rt::ptr::copy_nonoverlapping(buffer.as_ptr(), dst, buffer.len());
+            }
+        }
+        0
+    }
+
+    fn text_of<E>(error: E, print: impl rt::ops::FnOnce(&E) -> rt::string::String) -> rt::string::String {
+        let text = print(&error);
+        // Here and not at the end of the function: if this panics, the text is freed.
+        rt::mem::drop(error);
+        text
+    }
 "#;
 
 /// The source of the module that holds all wrappers.
@@ -56,6 +90,17 @@ pub fn module(krate: &Crate) -> String {
         if let Shape::Object(object) = shape {
             source += &drop_wrapper(object).unwrap_or_default();
         }
+    }
+    for Take { element, symbol } in &krate.takes {
+        let _ = write!(
+            source,
+            "
+    #[unsafe(no_mangle)]
+    pub extern \"C\" fn {symbol}(parts: *const u64, dst: *mut {element}) -> u8 {{
+        unsafe {{ take(parts, dst) }}
+    }}
+"
+        );
     }
     krate.functions.iter().for_each(|f| source += &wrapper(f));
     source + "}\n"
@@ -113,6 +158,7 @@ fn argument(i: usize, shape: &Shape) -> Argument {
             new(format!("{a}: {pointer} {element}, {a}_len: u64"), format!("{make}({a}, {len})"))
         }
         Shape::Plain(_) => new(format!("{a}: *const u64"), decode(shape, &a, 0)),
+        Shape::String | Shape::Vec(_) | Shape::Message { .. } => unreachable!("refused as a parameter"),
         Shape::Object(object) => {
             Argument { moves: true, ..new(format!("{a}: *mut {}", object.path), format!("{a}.read()")) }
         }

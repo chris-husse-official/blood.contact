@@ -3,6 +3,9 @@
 //! - a scalar is one word, sign-extended or as its bits; `&str` and `&[T]` are two, pointer and length;
 //! - a plain struct is its fields in order;
 //! - an enum or `Option` is the number of the variant, then room for the largest one;
+//! - an owned `String` or `Vec` is three: pointer, length and capacity. Blood hands them to the function that
+//!   takes the buffer over (see [`crate::wrappers`]);
+//! - an error that is not plain is its text, as a `String`;
 //! - an object is no word at all: it goes into its own slot.
 //!
 //! The functions here return Rust source.
@@ -14,6 +17,7 @@ pub fn words(shape: &Shape) -> usize {
     match shape {
         Shape::Scalar(_) | Shape::Ref { .. } => 1,
         Shape::Str | Shape::Slice { .. } => 2,
+        Shape::String | Shape::Vec(_) | Shape::Message { .. } => 3,
         Shape::Object(_) => 0,
         Shape::Plain(plain) => {
             let fields = |v: &Variant| v.fields.iter().map(|f| words(&f.shape)).sum::<usize>();
@@ -46,6 +50,9 @@ fn field_offsets(plain: &Plain, variant: &Variant, at: usize) -> Vec<usize> {
 
 /// Statements that move the value of the variable `value` into the words of `out` from `at` on, and its
 /// objects into `slot0`, `slot1`, .. in the order of the type. `slots` counts them.
+///
+/// None of them can panic after the first write, so a buffer or an object has one owner at any time: Rust, or
+/// Blood after status 0 or 1. Only printing and dropping an error can panic, and it has no other parts.
 pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> String {
     match shape {
         Shape::Scalar("f32" | "f64") => format!("*out.add({at}) = {value}.to_bits() as u64; "),
@@ -54,6 +61,14 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
             "*out.add({at}) = {value}.as_ptr() as usize as u64; *out.add({}) = {value}.len() as u64; ",
             at + 1
         ),
+        Shape::String => format!("hand_over(out.add({at}), {value}.into_bytes()); "),
+        Shape::Vec(_) => format!("hand_over(out.add({at}), {value}); "),
+        Shape::Message { has_display, .. } => {
+            let format = if *has_display { "{e}" } else { "{e:?}" };
+            format!(
+                "hand_over(out.add({at}), text_of({value}, |e| rt::format!(\"{format}\")).into_bytes()); "
+            )
+        }
         Shape::Object(_) => {
             *slots += 1;
             format!("slot{}.write({value}); ", *slots - 1)

@@ -4,6 +4,8 @@
 // The wrappers contain `unsafe`; a crate that forbids it for itself must still build.
 #![forbid(unsafe_code)]
 
+pub mod owned;
+
 mod hidden {
     /// Reachable only through the re-export in the crate root.
     #[cfg_attr(blood, blood::visible)]

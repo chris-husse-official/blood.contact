@@ -62,6 +62,7 @@ fn view_geom() {
         "sources",
         "types",
         "functions",
+        "takes",
         "skipped",
     ];
     assert_eq!(view.keys(), keys);
@@ -69,6 +70,7 @@ fn view_geom() {
     assert_eq!(view["crate"].str(), "geom");
     assert!(view["rustc"].str().starts_with("rustc 1.95.0-nightly ("), "{:?}", view["rustc"]);
     assert_eq!(view["lib_digest"].str(), digest(&out.join("libblood_rust.a")));
+    assert!(view["takes"].list().is_empty());
 
     let name = view["functions"].find("symbol", "__blood_geom__Polygon__name");
     assert_eq!(name["borrows"], Json::Number(0));
@@ -142,6 +144,33 @@ fn expose_ropey() {
     assert!(run.status.success(), "{:?}\n{}{}", run.status, stdout(&run), stderr(&run));
 }
 
+/// A real crate whose results own lists and texts.
+#[test]
+fn expose_tiktoken() {
+    let dir = built("tokenize");
+    let out = dir.join("out");
+    let view = read_view(&out);
+    let named = |name: &str| Json::parse(&format!(r#"{{"kind": "named", "name": "{name}"}}"#));
+    let errors = [
+        ("encode_ordinary", Json::Null),
+        ("decode_bytes", named("DecodeKeyError")),
+        ("decode", named("Error")),
+        ("cl100k", named("Message")),
+        ("oracle_encode", Json::Null),
+    ];
+    assert_eq!(view["functions"].list().len(), errors.len());
+    for (name, error) in errors {
+        assert_eq!(view["functions"].find("name", name)["error"], error, "{name}");
+    }
+    let kinds = ["CoreBPE", "DecodeKeyError", "Error", "Message"]
+        .map(|t| view["types"].find("name", t)["kind"].str());
+    assert_eq!(kinds, ["object", "struct", "message", "message"]);
+    let Json::Number(size) = view["types"].find("name", "CoreBPE")["size"] else { panic!("no size") };
+    assert!(size <= 512 * 8, "larger than the storage in tokenize.c: {size}");
+    let run = run_c("tokenize", &out);
+    assert!(run.status.success(), "{:?}\n{}{}", run.status, stdout(&run), stderr(&run));
+}
+
 /// The view as `blood-rustc` leaves it for a crate of one file.
 fn compiled(source: &str) -> Json {
     let dir = fresh_dir("compiled");
@@ -166,6 +195,59 @@ fn expose_without_a_list_accounts_for_every_method() {
     );
     assert_eq!(skipped(&view, "File::open"), "generic: expose it through a free function");
     assert!(skipped(&view, "File::set_permissions").contains("`Permissions`"));
+}
+
+/// How owned text, lists and errors as text appear.
+#[test]
+fn owned_results_in_the_view() {
+    let view = compiled(
+        "#[derive(Debug)] pub struct Fault { code: u8 }
+         #[blood::visible] pub struct Report { pub text: String, pub sizes: Option<Vec<f32>> }
+         #[blood::visible] pub enum Rejected { Word(String), Empty }
+         #[blood::visible] pub fn list() -> Vec<i16> { vec![] }
+         #[blood::visible] pub fn sizes() -> Vec<usize> { vec![] }
+         #[blood::visible] pub fn report() -> Result<Report, Rejected> { loop {} }
+         #[blood::visible] pub fn fault() -> Result<(), Fault> { loop {} }
+         #[blood::visible] pub fn fault_again() -> Result<(), Fault> { loop {} }
+         #[blood::visible] pub fn text(x: &str) -> Result<&str, &str> { Ok(x) }
+         #[blood::visible] pub fn boxed() -> Result<(), Box<dyn std::error::Error + Send>> { Ok(()) }
+         #[blood::visible] pub fn io() -> std::io::Result<()> { Ok(()) }
+         #[blood::visible] pub fn opaque() -> Result<(), impl std::error::Error> { Ok::<_, std::fmt::Error>(()) }
+         #[blood::visible] pub fn projected() -> Result<u8, <u8 as std::str::FromStr>::Err> { \"1\".parse() }",
+    );
+    let json = |text: &str| Json::parse(text);
+    let types = [
+        r#"{"name": "Report", "kind": "struct", "fields": [
+            {"name": "text", "type": {"kind": "string"}},
+            {"name": "sizes", "type": {"kind": "option", "of": {"kind": "vec", "of": {"kind": "f32"}}}}]}"#,
+        r#"{"name": "Rejected", "kind": "enum", "variants": [
+            {"name": "Word", "fields": [{"name": "0", "type": {"kind": "string"}}]},
+            {"name": "Empty", "fields": []}]}"#,
+        r#"{"name": "Error", "kind": "message"}"#,
+        r#"{"name": "Fault", "kind": "message"}"#,
+        r#"{"name": "Message", "kind": "message"}"#,
+        r#"{"name": "ParseIntError", "kind": "message"}"#,
+    ];
+    assert_eq!(view["types"], Json::List(types.map(json).into()));
+    let function = |name| view["functions"].find("name", name);
+    assert_eq!(function("list")["result"], json(r#"{"kind": "vec", "of": {"kind": "i16"}}"#));
+    let errors = [
+        ("report", "Rejected"),
+        ("fault", "Fault"),
+        ("text", "Message"),
+        ("boxed", "Message"),
+        ("io", "Error"),
+        ("opaque", "Message"),
+        ("projected", "ParseIntError"),
+    ];
+    for (name, error) in errors {
+        assert_eq!(function(name)["error"], json(&format!(r#"{{"kind": "named", "name": "{error}"}}"#)));
+    }
+    // The error is a copy. Only the result borrows.
+    assert_eq!(function("text")["borrows"], Json::Number(0));
+    let takes = ["f32", "i16", "u8", "usize"]
+        .map(|t| json(&format!(r#"{{"of": {{"kind": "{t}"}}, "symbol": "__blood_good__0take_{t}"}}"#)));
+    assert_eq!(view["takes"], Json::List(takes.into()));
 }
 
 /// Such an enum is opaque like any other type that may grow, and `Copy` puts its bytes inline.

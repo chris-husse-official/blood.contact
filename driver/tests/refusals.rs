@@ -39,7 +39,6 @@ fn types_that_cannot_cross() {
         "#[blood::visible] pub struct S { v: u8 } impl S { pub fn list(&self) -> Vec<String> { vec![] } }",
         &["`S::list`", "`Vec<String>`", "skip"],
     );
-    refused_fn("pub fn f() -> String", &["String"]);
     refused_fn("pub fn f(x: i128)", &["i128"]);
     refused_fn("pub fn f(x: Hidden)", &["Hidden", "blood::visible"]);
     refused_fn("pub fn f(x: Option<Obj>)", &["Option<Obj>"]);
@@ -52,8 +51,60 @@ fn types_that_cannot_cross() {
     refused_fn("pub fn f(x: &Obj) -> &Obj", &["&Obj"]);
     refused_fn("pub fn f(x: &mut [u8]) -> &mut [u8]", &["&mut [u8]"]);
     refused_fn("pub fn f() -> Result<u8, Obj>", &["Obj", "error"]);
-    refused_fn("pub fn f(x: &str) -> Result<u8, &str>", &["&str", "error"]);
     refused_fn("pub fn f() -> impl Copy", &["impl Copy"]);
+}
+
+/// Blood owns its texts and lists, so Rust cannot take them over.
+#[test]
+fn owned_text_and_lists_as_parameters() {
+    for ty in ["String", "&String", "&mut String", "Option<String>", "Vec<u8>", "&Vec<u8>"] {
+        refused_fn(&format!("pub fn f(x: {ty})"), &["`x`", &format!("`{ty}`"), "`&str`", "`&[T]`"]);
+    }
+    let named = "#[blood::visible] pub struct Named { pub id: u8, pub text: Option<String> }";
+    for ty in ["Named", "&Named", "Option<Named>"] {
+        let source = format!("{named} #[blood::visible] pub fn f(x: {ty}) {{}}");
+        refused(&source, &["`f`", "`x`", &format!("`{ty}`"), "`&str`", "`&[T]`"]);
+    }
+    let method = "impl Named { pub fn len(&self) -> u8 { 0 } }";
+    refused(&format!("{named} {method}"), &["`Named::len`", "`self`", "`&str`", "`&[T]`", "skip"]);
+    let slice = "#[blood::visible] pub fn f(x: &[Named]) {}";
+    refused(&format!("{named} {slice}"), &["`f`", "`Named`", "cannot be the element of a slice"]);
+}
+
+#[test]
+fn lists_of_other_things() {
+    for element in ["P", "()", "&'static str", "Option<u8>", "Vec<u8>", "char", "i128"] {
+        refused_fn(&format!("pub fn f() -> Vec<{element}>"), &[&format!("`Vec<{element}>`")]);
+    }
+}
+
+#[test]
+fn errors_that_have_no_text() {
+    let error = "pub struct Silent { code: u8 }";
+    let f = "#[blood::visible] pub fn f() -> Result<u8, Silent> { loop {} }";
+    refused(&format!("{error} {f}"), &["`f`", "`Silent`", "`Display`", "`Debug`"]);
+    // Plain data is no text: it only lacks the mark.
+    let plain = "#[derive(Debug)] pub struct Silent { pub code: u8, pub text: String }";
+    refused(&format!("{plain} {f}"), &["`f`", "`Silent`", "#[blood::visible]"]);
+    refused(
+        "#[blood::visible] pub fn f() -> Result<u8, std::fmt::Error> { loop {} }",
+        &["`f`", "Error`", "#[blood::expose] pub use"],
+    );
+}
+
+/// The text gets a type in Blood, named like the error.
+#[test]
+fn names_of_errors_that_clash() {
+    let f = |error: &str| format!("#[blood::visible] pub fn f() -> Result<u8, {error}> {{ loop {{}} }}");
+    let object = "#[blood::visible] #[derive(Debug)] pub struct Opaque { code: u8, v: Vec<u8> }";
+    refused(&format!("{object} {}", f("Opaque")), &["`f`", "`Opaque`", "object", "remove its mark"]);
+    let taken = "#[blood::visible] pub struct Error { pub code: u8 }";
+    refused(&format!("{taken} {}", f("std::io::Error")), &["`f`", "io::Error`", "`Error`", "String"]);
+    let taken = "#[blood::visible] pub struct Message { pub code: u8 }";
+    refused(&format!("{taken} {}", f("String")), &["`f`", "`Message`"]);
+    let other = "pub mod m { #[derive(Debug)] pub struct Error { code: u8 } }
+        #[blood::visible] pub fn g() -> Result<u8, m::Error> { loop {} }";
+    refused(&format!("{} {other}", f("std::io::Error")), &["`g`", "m::Error`", "`Error`", "`f`"]);
 }
 
 #[test]

@@ -2,7 +2,7 @@
 //! because only cargo knows all of them, and their paths depend on where the view ends up.
 
 use crate::fail;
-use crate::subset::{Crate, Field, Function, PlainKind, Shape, Skipped, Variant};
+use crate::subset::{Crate, Field, Function, PlainKind, Shape, Skipped, Take, Variant};
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
@@ -17,6 +17,7 @@ pub fn json(krate: &Crate, library_digest: &str) -> String {
         ("lib_digest", string(library_digest)),
         ("types", lines(krate.types.iter().map(definition))),
         ("functions", lines(krate.functions.iter().map(function))),
+        ("takes", lines(krate.takes.iter().map(take))),
         ("skipped", lines(krate.skipped.iter().map(skipped))),
     ];
     format!("{{\n{}\n}}\n", members.map(|(key, value)| format!("\"{key}\": {value}")).join(",\n"))
@@ -74,6 +75,7 @@ fn definition(shape: &Shape) -> String {
             }
             PlainKind::Unit | PlainKind::Option => unreachable!("not defined by the crate"),
         },
+        Shape::Message { name, .. } => format!(r#"{{"name": {}, "kind": "message"}}"#, string(name)),
         _ => unreachable!("not a definition"),
     }
 }
@@ -90,6 +92,10 @@ fn function(f: &Function) -> String {
         optional(f.error.as_ref().map(type_use)),
         optional(f.borrows.map(|i| i.to_string())),
     )
+}
+
+fn take(Take { element, symbol }: &Take) -> String {
+    format!(r#"{{"of": {}, "symbol": {}}}"#, type_use(&Shape::Scalar(element)), string(symbol))
 }
 
 fn skipped(s: &Skipped) -> String {
@@ -116,6 +122,9 @@ fn type_use(shape: &Shape) -> String {
         Shape::Ref { mutable, to } => {
             format!(r#"{{"kind": "ref", "mut": {mutable}, "to": {}}}"#, type_use(to))
         }
+        Shape::String => r#"{"kind": "string"}"#.into(),
+        Shape::Vec(element) => format!(r#"{{"kind": "vec", "of": {}}}"#, type_use(&Shape::Scalar(element))),
+        Shape::Message { name, .. } => named(name),
         Shape::Object(object) => named(&object.name),
         Shape::Plain(plain) => match &plain.kind {
             PlainKind::Unit => r#"{"kind": "unit"}"#.into(),

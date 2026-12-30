@@ -129,6 +129,10 @@ pub fn compile(dir: &Path, krate: &str, options: &[&str], source: &str) -> Outpu
 
 /// Compiles `tests/c/<name>.c` against the library in `lib_dir` and runs it.
 pub fn run_c(name: &str, lib_dir: &Path) -> Output {
+    run_c_with(name, lib_dir, &[])
+}
+
+pub fn run_c_with(name: &str, lib_dir: &Path, options: &[&str]) -> Output {
     let dir = fresh_dir(name);
     let exe = dir.join(name);
     let cc = Command::new("cc")
@@ -137,6 +141,7 @@ pub fn run_c(name: &str, lib_dir: &Path) -> Output {
         .arg(format!("{}/tests/c/{name}.c", env!("CARGO_MANIFEST_DIR")))
         .arg(lib_dir.join("libblood_rust.a"))
         .args(["-lpthread", "-ldl", "-lm"])
+        .args(options)
         .output()
         .unwrap();
     assert!(cc.status.success(), "{}", stderr(&cc));
