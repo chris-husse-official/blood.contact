@@ -274,3 +274,23 @@ round-trip decode); random edit sequences for `ropey` (text, line/char counts an
 step); random and grammar-built SQL for `sqlparser` (tree shape, printed form, error positions).
 Seeds shrink on failure and `--replay` tokens become regression tests; long `--fuzz` runs happen at
 milestones.
+
+## 10. Plan-time changes (made while planning, from compiler recon; for owner review)
+
+1. **A fixed wrapper contract replaces per-target calling-convention pieces.** Every exposed
+   function already gets a generated wrapper (panics, third-party inline/generic methods). The
+   wrapper now also has a fixed shape on every target: scalars by value, slices/`str` as
+   `(ptr, len)`, references and non-scalar values by pointer, the result written into a Blood-owned
+   buffer, a status byte for panics. So the view no longer carries machine-level pieces, the Blood
+   side maps onto existing foreign-call shapes with **no backend changes**, and wasm32 is correct by
+   construction instead of by per-target tables. Cost: one pointer indirection for by-value structs.
+   Users never see the wrapper; the Blood types and methods are unchanged.
+2. **The importer renders Blood items in memory and ingests them as a source unit** through Blood's
+   existing overlay path (`drive/qv2/capture.blood`), never written to disk. Recon found no other
+   way to inject items without source text; this is the canonical ingestion route and keeps
+   invalidation free. What Blood source can't express is added to the compiler where it belongs:
+   zero-copy `str` arguments (a std byte view) and borrowed results as views with origins (resolve,
+   `check/foreign`, `own/sig/bodiless`). Every generated item goes through the real checker and
+   ownership pass, with zero `std.Unsafe`.
+3. **Testing stays light** (owner): aimed at API-boundary errors, ≤ 8 seeds in the default tier;
+   deep fuzzing later. Speed first: Blood-only changes must verify in seconds.
