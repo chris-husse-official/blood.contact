@@ -21,6 +21,7 @@ fn owned_results_from_c() {
     let view = read_view(&dir.join("out"));
     let takes: Vec<_> =
         view["takes"].list().iter().map(|t| (t["of"]["kind"].str(), t["symbol"].str())).collect();
-    let want = ["bool", "u32", "u64", "u8"].map(|t| (t, format!("__blood_shapes__0take_{t}")));
+    let want =
+        ["bool", "isize", "u32", "u64", "u8", "usize"].map(|t| (t, format!("__blood_shapes__0take_{t}")));
     assert_eq!(takes, want.each_ref().map(|(t, symbol)| (*t, symbol.as_str())));
 }

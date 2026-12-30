@@ -17,6 +17,17 @@ pub fn count(len: u32, room: u32) -> Vec<u32> {
     list
 }
 
+/// The elements have 64 bits in Blood, whatever they have here.
+#[cfg_attr(blood, blood::visible)]
+pub fn places(text: &str, sought: u8) -> Vec<usize> {
+    text.bytes().enumerate().filter(|(_, b)| *b == sought).map(|(i, _)| i).collect()
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub fn negated(xs: &[i64]) -> Vec<isize> {
+    xs.iter().map(|x| -*x as isize).collect()
+}
+
 #[cfg_attr(blood, blood::visible)]
 pub fn positive(xs: &[f64]) -> Option<Vec<bool>> {
     (!xs.is_empty()).then(|| xs.iter().map(|x| *x > 0.0).collect())

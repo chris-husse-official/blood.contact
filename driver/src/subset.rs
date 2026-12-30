@@ -320,15 +320,14 @@ impl<'tcx> Collector<'_, 'tcx> {
         self.data(ty, &mut unexposed).filter(|_| unexposed.is_empty())
     }
 
-    /// What [`Self::plain`] would be if the types in `unexposed` were exposed, too. This looks through no
-    /// pointer but that of a list of scalars, so it ends for recursive types.
+    /// What [`Self::plain`] would be if the types in `unexposed` were exposed, too. This is the same on every
+    /// target, so it may not ask for a layout. It descends only into what a value holds in place, never into
+    /// the elements of a list, so it ends for recursive types.
     fn data(&self, ty: Ty<'tcx>, unexposed: &mut Vec<DefId>) -> Option<Shape> {
-        let scalar = |name| Some(Shape::Scalar(name));
+        if let Some(name) = scalar(ty) {
+            return Some(Shape::Scalar(name));
+        }
         match *ty.kind() {
-            ty::Bool => scalar("bool"),
-            ty::Int(int) if int != ty::IntTy::I128 => scalar(int.name_str()),
-            ty::Uint(uint) if uint != ty::UintTy::U128 => scalar(uint.name_str()),
-            ty::Float(float @ (ty::FloatTy::F32 | ty::FloatTy::F64)) => scalar(float.name_str()),
             ty::Tuple(fields) if fields.is_empty() => {
                 let unit = Variant { name: String::new(), path: "()".into(), fields: Vec::new() };
                 Some(Shape::Plain(Plain { kind: PlainKind::Unit, variants: vec![unit] }))
@@ -336,16 +335,10 @@ impl<'tcx> Collector<'_, 'tcx> {
             ty::Adt(adt, args) if self.is_option(adt) => Some(option(self.data(args.type_at(0), unexposed)?)),
             ty::Adt(adt, _) if self.is_string(adt) => Some(Shape::String),
             ty::Adt(adt, args) if self.is_vec(adt) => {
+                // The take function frees the buffer with the global allocator.
                 let allocator = args.type_at(1).ty_adt_def()?;
-                match self.plain(args.type_at(0))? {
-                    Shape::Scalar(element)
-                        if self.tcx.is_lang_item(allocator.did(), LangItem::GlobalAlloc)
-                            && self.c_layout(args.type_at(0)).is_some() =>
-                    {
-                        Some(Shape::Vec(element))
-                    }
-                    _ => None,
-                }
+                let is_global = self.tcx.is_lang_item(allocator.did(), LangItem::GlobalAlloc);
+                scalar(args.type_at(0)).filter(|_| is_global).map(Shape::Vec)
             }
             ty::Adt(adt, _) => self.data_adt(adt, unexposed),
             _ => None,
@@ -416,12 +409,6 @@ impl<'tcx> Collector<'_, 'tcx> {
                 }
             }
             ty::Adt(adt, args) if self.is_option(adt) => Ok(option(self.shape(args.type_at(0))?)),
-            ty::Adt(adt, args) if self.is_vec(adt) => match args.type_at(0).kind() {
-                ty::Int(ty::IntTy::Isize) | ty::Uint(ty::UintTy::Usize) => {
-                    refuse("holds elements of 64 bits in Blood, but not on this target: use `u32` or `u64`")
-                }
-                _ => refuse(UNSUPPORTED),
-            },
             ty::Adt(adt, args) => match self.objects.get(&adt.did()) {
                 Some(object) => Ok(Shape::Object(object.clone())),
                 None if adt.did().is_local() => refuse(self.how_to_expose(adt.did())),
@@ -466,11 +453,10 @@ impl<'tcx> Collector<'_, 'tcx> {
 
     /// The element of a slice, which both languages read in place.
     fn element(&self, ty: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
-        let why = match self.plain(ty) {
+        let plain = self.plain(ty).filter(|shape| shape.buffers().is_empty());
+        let why = match plain {
             Some(shape) if self.c_layout(ty).is_some_and(|(size, _)| size > 0) => return Ok(shape),
-            Some(shape @ Shape::Plain(Plain { kind: PlainKind::Struct(_), .. }))
-                if shape.buffers().is_empty() =>
-            {
+            Some(Shape::Plain(Plain { kind: PlainKind::Struct(_), .. })) => {
                 "is not laid out as in C, so Blood cannot read a slice of it: add `#[repr(C)]` and use only \
                  fixed-size scalars and such structs as fields"
             }
@@ -521,8 +507,10 @@ impl<'tcx> Collector<'_, 'tcx> {
             }
         }
 
+        let no_self = self.why_no_self(t);
         let (mut functions, mut left_out) = (Vec::new(), Vec::new());
         for method in methods {
+            let no_self = no_self.as_ref().filter(|_| method.is_method());
             let item = format!("{}::{}", t.name, method.name());
             // Where to report a method that has to cross, and what to do about it.
             let required = match &t.methods {
@@ -531,7 +519,11 @@ impl<'tcx> Collector<'_, 'tcx> {
                     continue;
                 }
                 Methods::All => {
-                    Some((tcx.def_span(method.def_id), "Change the method, or skip it with `#[blood::skip]`"))
+                    let fix = match no_self {
+                        Some(_) => "Or skip the method with `#[blood::skip]`",
+                        None => "Change the method, or skip it with `#[blood::skip]`",
+                    };
+                    Some((tcx.def_span(method.def_id), fix))
                 }
                 Methods::Possible if is_hidden(tcx, method.def_id) => {
                     let reason = "the crate hides it from its documentation".into();
@@ -542,7 +534,12 @@ impl<'tcx> Collector<'_, 'tcx> {
                 Methods::Listed(names) => match names.iter().find(|n| n.name == method.name()) {
                     Some(name) => Some((
                         name.span,
-                        "Take it out of `methods`, and write a free function around it if Blood needs it",
+                        match no_self {
+                            Some(_) => "Or take it out of `methods`",
+                            None => {
+                                "Take it out of `methods`, and write a free function around it if Blood needs it"
+                            }
+                        },
                     )),
                     None => {
                         self.skipped
@@ -551,7 +548,11 @@ impl<'tcx> Collector<'_, 'tcx> {
                     }
                 },
             };
-            match (self.function(method.def_id, Some(t)), required) {
+            let function = match no_self {
+                Some(why) => Err(why.clone()),
+                None => self.function(method.def_id, Some(t)),
+            };
+            match (function, required) {
                 (Ok(function), _) => functions.push(function),
                 (Err(why), Some((span, fix))) => {
                     self.error(span, &item, &format!("cannot be exposed: {why}. {fix}"));
@@ -569,6 +570,26 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         self.skipped.extend(left_out);
         functions
+    }
+
+    /// Why no method of the type can take `self`, and what helps, if it is plain and owns a text or a list.
+    fn why_no_self(&self, t: &ExposedType) -> Option<String> {
+        let shape = self.plain(self.tcx.type_of(t.item).instantiate_identity())?;
+        if shape.buffers().is_empty() {
+            return None;
+        }
+        let is_enum = self.tcx.def_kind(t.item) == DefKind::Enum;
+        let kind = if is_enum { "enum" } else { "struct" };
+        let way_out = if t.item.is_local() && !is_enum {
+            "Give it a private field, which makes it an object"
+        } else {
+            "Expose a struct of your own with a private field that holds it"
+        };
+        Some(format!(
+            "all fields of `{}` are public, so Blood gets a plain {kind}, and Rust cannot take one back that \
+             owns a text or a list. {way_out}",
+            t.name
+        ))
     }
 
     /// Describes a method of `owner` or a free function, or says why it cannot cross.
@@ -816,6 +837,17 @@ impl<'tcx> Collector<'_, 'tcx> {
             },
             _ => unreachable!("checked above"),
         }
+    }
+}
+
+/// The name of a type that crosses as one word.
+fn scalar(ty: Ty<'_>) -> Option<&'static str> {
+    match *ty.kind() {
+        ty::Bool => Some("bool"),
+        ty::Int(int) if int != ty::IntTy::I128 => Some(int.name_str()),
+        ty::Uint(uint) if uint != ty::UintTy::U128 => Some(uint.name_str()),
+        ty::Float(float @ (ty::FloatTy::F32 | ty::FloatTy::F64)) => Some(float.name_str()),
+        _ => None,
     }
 }
 

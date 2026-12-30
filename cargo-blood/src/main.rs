@@ -89,6 +89,13 @@ fn build(options: &Options) -> Result<()> {
         let mut scripts_are_certain = true;
         for script in &scripts {
             let run = run_of(&driver, script, &generated)?;
+            if run.is_expired() {
+                return Err(format!(
+                    "cargo has not run the build script of {} again, so the library may be out of date: run \
+                     `cargo clean`, then build again",
+                    script.manifest.display()
+                ));
+            }
             if inputs.get(&script.output) == Some(&run.inputs) {
                 run.record(script)?;
             } else if !run.inputs.is_empty() && !run.is_recorded(script)? {

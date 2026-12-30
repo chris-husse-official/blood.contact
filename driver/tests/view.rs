@@ -250,6 +250,28 @@ fn owned_results_in_the_view() {
     assert_eq!(view["takes"], Json::List(takes.into()));
 }
 
+/// A list of anything but scalars makes a type opaque, also when it leads back to the type itself.
+#[test]
+fn recursive_types() {
+    let view = compiled(
+        "#[blood::visible] pub struct Tree { pub name: u8, pub kids: Vec<Tree> }
+         #[blood::visible] pub struct Node { pub kids: Option<Vec<Node>> }
+         #[blood::visible] pub enum Expr { One(u8), Two(Box<Expr>, Box<Expr>), All(Vec<(Expr, u8)>) }
+         #[blood::visible] pub struct Pair { pub others: Option<Box<[Pair; 2]>>, pub tuple: (u8, u8) }
+         #[derive(Debug)] pub enum ParseError { Bad(u32), Many(Vec<ParseError>) }
+         #[derive(Debug)] pub struct Chain { pub next: Option<Box<Chain>> }
+         #[blood::visible] pub fn tree() -> Tree { loop {} }
+         #[blood::visible] pub fn parse() -> Result<u8, ParseError> { loop {} }
+         #[blood::visible] pub fn chain() -> Result<u8, Chain> { loop {} }",
+    );
+    for name in ["Tree", "Node", "Expr", "Pair"] {
+        assert_eq!(view["types"].find("name", name)["kind"].str(), "object", "{name}");
+    }
+    for name in ["ParseError", "Chain"] {
+        assert_eq!(view["types"].find("name", name)["kind"].str(), "message", "{name}");
+    }
+}
+
 /// Such an enum is opaque like any other type that may grow, and `Copy` puts its bytes inline.
 #[test]
 fn non_exhaustive_copy_enum_is_inline() {
@@ -665,6 +687,37 @@ fn crates_that_share_a_script_do_not_rebuild_each_other() {
             assert!(library_holds(&dir.join("out"), &text(version)), "{package}, {version}");
         }
     }
+}
+
+/// If cargo ever changes how it decides whether a script has to run, a stale library must not go unnoticed.
+/// Here the script of `consumer` turns the time back that shows the last run of the other one.
+#[test]
+fn build_script_that_does_not_run_again() {
+    let dir = fresh_dir("not-again");
+    let script = r#"fn main() { println!("cargo::rerun-if-changed=named.txt"); }"#;
+    let files = [("build.rs", script), ("named.txt", ""), ("src/lib.rs", "")];
+    write_crate(&dir, "dependency", "", &files);
+    let turn_back = r#"fn main() {
+        let own = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
+        let runs = own.parent().unwrap().parent().unwrap().read_dir().unwrap().map(|run| run.unwrap().path());
+        let output = runs.filter(|r| r.to_str().unwrap().contains("/dependency-")).map(|r| r.join("output"));
+        let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1);
+        for output in output.filter(|o| o.exists()) {
+            std::fs::File::options().write(true).open(output).unwrap().set_modified(time).unwrap();
+        }
+    }"#;
+    let line = "dependency = { path = \"../dependency\" }";
+    let krate = write_crate(
+        &dir,
+        "consumer",
+        &format!("{line}\n[build-dependencies]\n{line}"),
+        &[("build.rs", turn_back), ("src/lib.rs", "")],
+    );
+    let out = blood_build_in(Path::new(CARGO_BLOOD), &krate, &dir).output().unwrap();
+    assert!(!out.status.success(), "a stale library was published");
+    let message = stderr(&out);
+    assert!(message.contains("dependency/Cargo.toml") && message.contains("cargo clean"), "{message}");
+    assert!(!dir.join("out").exists());
 }
 
 /// Cargo judges such a script by the times of all files in its package.

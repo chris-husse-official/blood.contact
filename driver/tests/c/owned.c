@@ -6,6 +6,8 @@ typedef struct Token Token;
 #define S(name) __blood_shapes__##name
 uint8_t S(echo)(uint64_t *out, const char *text, uint64_t len);
 uint8_t S(count)(uint64_t *out, uint32_t len, uint32_t room);
+uint8_t S(places)(uint64_t *out, const char *text, uint64_t len, uint8_t sought);
+uint8_t S(negated)(uint64_t *out, const int64_t *xs, uint64_t len);
 uint8_t S(positive)(uint64_t *out, const double *xs, uint64_t len);
 uint8_t S(report)(uint64_t *out, const char *text, uint64_t len);
 uint8_t S(token_or_fault)(uint64_t *out, Token *slot, const char *fault, uint64_t len);
@@ -18,6 +20,8 @@ uint8_t S(Token__drop)(Token *self);
 uint8_t S(0take_u8)(const uint64_t *parts, char *dst);
 uint8_t S(0take_u32)(const uint64_t *parts, uint32_t *dst);
 uint8_t S(0take_u64)(const uint64_t *parts, uint64_t *dst);
+uint8_t S(0take_usize)(const uint64_t *parts, uint64_t *dst);
+uint8_t S(0take_isize)(const uint64_t *parts, int64_t *dst);
 uint8_t S(0take_bool)(const uint64_t *parts, bool *dst);
 
 static void *held[1024];
@@ -83,6 +87,14 @@ int main(void) {
     CHECK(S(0take_u32)(out, NULL) == 0);
     CHECK(S(count)(out, 0, 5) == 0 && out[1] == 0 && out[2] == 5 && live == before + 1);
     CHECK(S(0take_u32)(out, (uint32_t *)1) == 0 && live == before);
+
+    /* `usize` and `isize` have 64 bits in Blood. */
+    uint64_t places[3] = {9, 9, 9};
+    CHECK(S(places)(out, TEXT("abca"), 'a') == 0 && out[1] == 2);
+    CHECK(S(0take_usize)(out, places) == 0 && places[0] == 0 && places[1] == 3 && places[2] == 9);
+    int64_t signeds[2] = {INT64_MAX, -5};
+    CHECK(S(negated)(out, signeds, 2) == 0 && S(0take_isize)(out, signeds) == 0 && live == before);
+    CHECK(signeds[0] == -INT64_MAX && signeds[1] == 5);
 
     /* Option<Vec<bool>> */
     double ys[2] = {-1.0, 2.0};

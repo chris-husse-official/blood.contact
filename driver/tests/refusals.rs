@@ -66,7 +66,11 @@ fn owned_text_and_lists_as_parameters() {
         refused(&source, &["`f`", "`x`", &format!("`{ty}`"), "`&str`", "`&[T]`"]);
     }
     let method = "impl Named { pub fn len(&self) -> u8 { 0 } }";
-    refused(&format!("{named} {method}"), &["`Named::len`", "`self`", "`&str`", "`&[T]`", "skip"]);
+    let public = "all fields of `Named` are public";
+    refused(&format!("{named} {method}"), &["`Named::len`", public, "plain struct", "private field", "skip"]);
+    let public = "all fields of `Kind` are public";
+    let kind = "#[blood::visible] pub enum Kind { A(String) } impl Kind { pub fn len(&self) -> u8 { 0 } }";
+    refused(kind, &["`Kind::len`", public, "plain enum", "struct of your own with a private field", "skip"]);
     let slice = "#[blood::visible] pub fn f(x: &[Named]) {}";
     refused(&format!("{named} {slice}"), &["`f`", "`Named`", "cannot be the element of a slice"]);
 }
@@ -76,6 +80,18 @@ fn lists_of_other_things() {
     for element in ["P", "()", "&'static str", "Option<u8>", "Vec<u8>", "char", "i128"] {
         refused_fn(&format!("pub fn f() -> Vec<{element}>"), &[&format!("`Vec<{element}>`")]);
     }
+}
+
+/// The arguments of `G` grow with every step into it. rustc cannot drop such a value, so a wrapper for `Grows`
+/// would not compile, but the analysis has to end and report `f`.
+#[test]
+fn generics_that_grow() {
+    refused(
+        "#[blood::visible] pub struct Grows { pub x: G<u8>, pub all: Vec<Grows> }
+         pub struct G<T> { pub t: T, pub x: Option<Vec<G<(T, T)>>> }
+         #[blood::visible] pub fn f(x: &[Grows], y: &G<u8>) {}",
+        &["`f`", "`Grows`", "cannot be the element of a slice"],
+    );
 }
 
 #[test]
@@ -270,6 +286,48 @@ fn types_that_cannot_be_exposed() {
         &["`Other`", "`File`", "already exposed"],
     );
     refused("mod m { mod n { #[blood::expose] pub use std::fs::File; } }", &["`File`", "crate root"]);
+}
+
+/// Advice that cannot be followed is worse than none.
+#[test]
+fn listed_method_of_a_foreign_type_that_owns_text() {
+    let dir = fresh_dir("foreign-text");
+    let library = "pub struct T { pub text: String } impl T { pub fn len(&self) -> u8 { 0 } }";
+    write_crate(&dir, "library", "", &[("src/lib.rs", library)]);
+    let source = "#[blood::expose(methods = [len])] pub use library::T;";
+    let krate =
+        write_crate(&dir, "consumer", "library = { path = \"../library\" }", &[("src/lib.rs", source)]);
+    let out = blood_build_in(Path::new(CARGO_BLOOD), &krate, &dir).output().unwrap();
+    let message = stderr(&out);
+    assert!(!out.status.success());
+    for want in ["`T::len`", "all fields of `T` are public", "struct of your own with a private field"] {
+        assert!(message.contains(want), "no {want} in\n{message}");
+    }
+    assert!(!message.contains("free function") && !message.contains("`&str`"), "{message}");
+}
+
+/// The same crate has to mean the same on every target. This one needs no standard library, so it gets past
+/// the analysis for targets that are not installed: `R` is plain data there, too, and not an object.
+#[test]
+fn types_do_not_depend_on_the_target() {
+    let source = r#"
+        #![feature(no_core, lang_items, rustc_attrs, auto_traits)]
+        #![allow(internal_features)]
+        #![no_core]
+        #[lang = "pointee_sized"] pub trait PointeeSized {}
+        #[lang = "meta_sized"] pub trait MetaSized: PointeeSized {}
+        #[lang = "sized"] pub trait Sized: MetaSized {}
+        #[lang = "legacy_receiver"] pub trait LegacyReceiver {}
+        #[lang = "copy"] pub trait Copy {}
+        #[lang = "freeze"] pub unsafe auto trait Freeze {}
+        #[lang = "global_alloc_ty"] pub struct Global;
+        #[rustc_diagnostic_item = "Vec"] pub struct Vec<T, A = Global> { p: *const T, a: A }
+        #[blood::visible] pub struct R { pub sizes: Vec<usize>, pub offsets: Vec<isize> }
+        #[blood::visible] pub fn f(x: R) { loop {} }
+    "#;
+    for target in ["x86_64-unknown-linux-gnu", "i686-unknown-linux-gnu", "wasm32-unknown-unknown"] {
+        refused_with(&["--target", target], source, &["`f`", "`R`", "owns a text or a list"]);
+    }
 }
 
 /// Advice that cannot be followed is worse than none.

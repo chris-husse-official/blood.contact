@@ -10,7 +10,7 @@ use crate::sources::Script;
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Files with their digests.
 pub type Digests = BTreeMap<PathBuf, String>;
@@ -60,7 +60,12 @@ impl Run {
     pub fn new(script: &Script, inputs: Digests) -> Result<Run> {
         let time = script.output.metadata().and_then(|m| m.modified());
         let time = time.map_err(|e| format!("cannot read {}: {e}", script.output.display()))?;
-        Ok(Run { stamp: format!("{:?}", time.duration_since(UNIX_EPOCH).unwrap_or_default()), inputs })
+        Ok(Run { stamp: stamp(time), inputs })
+    }
+
+    /// Whether this is still the run that [`expire`] has marked.
+    pub fn is_expired(&self) -> bool {
+        self.stamp == stamp(expired())
     }
 
     /// Whether [`Self::record`] has recorded the same: this run, and these inputs.
@@ -85,13 +90,21 @@ fn record_of(script: &Script) -> PathBuf {
     script.output.with_file_name("blood-inputs")
 }
 
+fn stamp(time: SystemTime) -> String {
+    format!("{:?}", time.duration_since(UNIX_EPOCH).unwrap_or_default())
+}
+
+/// Older than everything that a script depends on.
+fn expired() -> SystemTime {
+    UNIX_EPOCH + Duration::from_secs(1)
+}
+
 /// Makes cargo run the script again, and nothing else: `cargo clean` would also remove the programs and
-/// libraries that the user has built from the package. With this time the last run is older than everything
-/// that it depends on.
+/// libraries that the user has built from the package. [`Run::is_expired`] tells whether that has worked.
 pub fn expire(script: &Script) -> Result<()> {
     let output = std::fs::File::options().write(true).open(&script.output);
     output
-        .and_then(|f| f.set_modified(UNIX_EPOCH + Duration::from_secs(1)))
+        .and_then(|f| f.set_modified(expired()))
         .map_err(|e| format!("cannot change the time of {}: {e}", script.output.display()))
 }
 

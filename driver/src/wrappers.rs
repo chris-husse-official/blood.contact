@@ -3,7 +3,7 @@
 //! ```text
 //! __blood_<crate>__<Owner>__<name>(out: *mut u64, <slots>, <arguments>) -> u8   // 0 ok, 1 Err, 2 panicked
 //! __blood_<crate>__<Owner>__drop(object: *mut T) -> u8
-//! __blood_<crate>__0take_<T>(parts: *const u64, dst: *mut T) -> u8
+//! __blood_<crate>__0take_<T>(parts: *const u64, dst: *mut T) -> u8     // 64 bits each for usize and isize
 //! ```
 //!
 //! Each object in the result has a slot, in the order of the type; it is written only if the result holds
@@ -63,13 +63,13 @@ const PRELUDE: &str = r#"
         }
     }
 
-    unsafe fn take<T>(parts: *const u64, dst: *mut T) -> u8 {
+    /// `dst` may be anything if there is nothing to copy.
+    unsafe fn take<T: rt::marker::Copy, U>(parts: *const u64, dst: *mut U, to_blood: fn(T) -> U) -> u8 {
         unsafe {
             let (start, len, capacity) = (*parts, *parts.add(1), *parts.add(2));
             let buffer = rt::vec::Vec::from_raw_parts(start as usize as *mut T, len as usize, capacity as usize);
-            // `dst` is anything if there is nothing to copy.
-            if len != 0 {
-                rt::ptr::copy_nonoverlapping(buffer.as_ptr(), dst, buffer.len());
+            for (i, element) in buffer.iter().enumerate() {
+                dst.add(i).write(to_blood(*element));
             }
         }
         0
@@ -92,12 +92,18 @@ pub fn module(krate: &Crate) -> String {
         }
     }
     for Take { element, symbol } in &krate.takes {
+        // Blood has only integers of a fixed size.
+        let in_blood = match *element {
+            "usize" => "u64",
+            "isize" => "i64",
+            element => element,
+        };
         let _ = write!(
             source,
             "
     #[unsafe(no_mangle)]
-    pub extern \"C\" fn {symbol}(parts: *const u64, dst: *mut {element}) -> u8 {{
-        unsafe {{ take(parts, dst) }}
+    pub extern \"C\" fn {symbol}(parts: *const u64, dst: *mut {in_blood}) -> u8 {{
+        unsafe {{ take(parts, dst, |x: {element}| x as {in_blood}) }}
     }}
 "
         );
