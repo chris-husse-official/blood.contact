@@ -127,6 +127,15 @@ fn is_marked(tcx: TyCtxt<'_>, item: DefId, mark: &str) -> bool {
     tcx.get_attrs_by_path(item, &[Symbol::intern("blood"), Symbol::intern(mark)]).next().is_some()
 }
 
+/// Whether the method is exposed unless it is skipped.
+fn is_exposed_method(tcx: TyCtxt<'_>, method: DefId) -> bool {
+    let of_visible_type = |i| {
+        let adt = tcx.type_of(i).instantiate_identity().ty_adt_def();
+        adt.is_some_and(|adt| is_marked(tcx, adt.did(), "visible"))
+    };
+    tcx.visibility(method).is_public() && tcx.inherent_impl_of_assoc(method).is_some_and(of_visible_type)
+}
+
 /// rustc accepts any `blood::` attribute anywhere. One that would have no effect is an error.
 fn check_marks(tcx: TyCtxt<'_>) {
     for owner in tcx.hir_crate_items(()).owners() {
@@ -147,8 +156,10 @@ fn check_marks(tcx: TyCtxt<'_>) {
                         _ => "belongs on a struct, an enum or a free function",
                     },
                     "blood::skip" => match kind {
-                        Some(DefKind::AssocFn) => continue,
-                        _ => "belongs on a method of a visible type",
+                        Some(DefKind::AssocFn) if is_exposed_method(tcx, owner.to_def_id()) => continue,
+                        _ => {
+                            "does nothing here: it belongs on a public method in an `impl` of a visible type"
+                        }
                     },
                     _ => "is not a mark that Blood knows: use `blood::visible` or `blood::skip`",
                 };
@@ -579,6 +590,13 @@ impl<'tcx> Collector<'tcx> {
             [i] => match &parameters[i] {
                 (name, Shape::Ref { to, .. }) if matches!(**to, Shape::Plain(_)) => Err(format!(
                     "cannot be exposed: its result borrows from `{name}`, which crosses as a copy"
+                )),
+                // Blood sees the `&mut` end with the call, so it would allow a `&self` call while the result
+                // is alive. With a `RefCell` inside, that call can free what the result points to. A
+                // `&mut` slice may lend: its elements are plain data, which only `&mut` can change.
+                (name, Shape::Ref { mutable: true, .. }) => Err(format!(
+                    "cannot be exposed: its result borrows from `{name}`, which is `&mut`. Make it a `&self` \
+                     method, or change the object in one method or free function and borrow in another"
                 )),
                 _ => Ok(Some(i)),
             },

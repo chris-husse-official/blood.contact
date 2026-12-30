@@ -100,11 +100,6 @@ fn missing_out_dir_is_restored() {
     assert!(build() == first, "the restored pair differs");
     // Replacing an existing pair works too, and leaves nothing else behind.
     assert!(build() == first);
-    let names = |d: &Path| {
-        let mut names: Vec<_> = std::fs::read_dir(d).unwrap().map(|e| e.unwrap().file_name()).collect();
-        names.sort();
-        names
-    };
     assert_eq!(names(&dir), ["build", "out", "target"]);
     assert_eq!(names(&dir.join("out")), ["libblood_rust.a", "view.bview.json"]);
 }
@@ -134,4 +129,66 @@ fn foreign_out_dir_is_left_alone() {
     assert!(!out.status.success());
     assert!(stderr(&out).contains("notes.txt"), "{}", stderr(&out));
     assert_eq!(std::fs::read_to_string(dir.join("out/notes.txt")).unwrap(), "mine");
+}
+
+/// The directory is checked again when the build is done: a file that has appeared meanwhile survives.
+#[test]
+fn file_that_appears_during_the_build_survives() {
+    let dir = fresh_dir("late-file");
+    let build_script =
+        r#"fn main() { std::fs::write(std::env::var("LATE_FILE").unwrap(), "mine").unwrap(); }"#;
+    let files = [("build.rs", build_script), ("src/lib.rs", "#[blood::visible] pub fn one() -> u8 { 1 }")];
+    let krate = write_crate(&dir, "late", "", &files);
+    std::fs::create_dir(dir.join("out")).unwrap();
+    std::fs::write(dir.join("out/view.bview.json"), "earlier").unwrap();
+    let late = dir.join("out/notes.txt");
+    let out = blood_build_in(Path::new(CARGO_BLOOD), &krate, &dir).env("LATE_FILE", &late).output().unwrap();
+    assert!(!out.status.success());
+    assert!(stderr(&out).contains("notes.txt"), "{}", stderr(&out));
+    assert_eq!(std::fs::read_to_string(late).unwrap(), "mine");
+    assert_eq!(std::fs::read_to_string(dir.join("out/view.bview.json")).unwrap(), "earlier");
+    assert_eq!(names(&dir), ["build", "late", "out", "target"], "a temporary directory is left");
+}
+
+/// A link stays a link, and the directory it names gets the output.
+#[test]
+fn symlinked_out_dir_is_followed() {
+    let dir = fresh_dir("symlink");
+    std::fs::create_dir_all(dir.join("elsewhere/real")).unwrap();
+    std::os::unix::fs::symlink("elsewhere/real", dir.join("out")).unwrap();
+    for _ in 0..2 {
+        let out = blood_build(Path::new(CARGO_BLOOD), "geom", &dir).output().unwrap();
+        assert!(out.status.success(), "{}", stderr(&out));
+        assert_eq!(std::fs::read_link(dir.join("out")).unwrap(), Path::new("elsewhere/real"));
+        assert_eq!(names(&dir.join("elsewhere")), ["real"]);
+        assert_eq!(names(&dir.join("elsewhere/real")), ["libblood_rust.a", "view.bview.json"]);
+    }
+}
+
+#[test]
+fn current_directory_is_no_out_dir() {
+    for out_dir in [".", "..", "no-such/.."] {
+        let dir = fresh_dir("dot");
+        let run = Command::new(CARGO_BLOOD)
+            .args(["blood", "build", "--out", out_dir])
+            .current_dir(&dir)
+            .output()
+            .unwrap();
+        // There is no crate here, so this message can only come from before the build.
+        assert!(stderr(&run).contains("`--out` needs a directory of its own"), "{}", stderr(&run));
+        assert!(names(&dir).is_empty());
+    }
+}
+
+/// Cargo runs the driver only on members of the workspace, so there would be no wrappers.
+#[test]
+fn package_outside_the_workspace() {
+    let dir = fresh_dir("outside");
+    write_crate(&dir, "outsider", "", &[("src/lib.rs", "pub fn three() -> u8 { 3 }")]);
+    let krate = write_crate(&dir, "inside", "outsider = { path = \"../outsider\" }", &[("src/lib.rs", "")]);
+    let out = blood_build_in(Path::new(CARGO_BLOOD), &krate, &dir).args(["-p", "outsider"]).output().unwrap();
+    assert!(!out.status.success());
+    let message = stderr(&out);
+    assert!(message.contains("`outsider` is not a member of this workspace"), "{message}");
+    assert!(!message.contains("cargo clean"), "{message}");
 }

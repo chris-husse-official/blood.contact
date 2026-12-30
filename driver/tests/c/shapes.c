@@ -14,6 +14,8 @@ uint8_t S(Mixed__negated)(uint64_t *out, const uint64_t *self);
 uint8_t S(find)(uint64_t *out, Token *slot, uint32_t id, bool fail);
 uint8_t S(double)(uint64_t *out, int32_t *xs, uint64_t len);
 uint8_t S(tail)(uint64_t *out, const int32_t *xs, uint64_t len);
+uint8_t S(sorted)(uint64_t *out, int32_t *xs, uint64_t len);
+uint8_t S(explode)(uint64_t *out);
 uint8_t S(scalars)(uint64_t *out, int8_t a, bool b, float c, uint64_t d, uint16_t e);
 
 int main(void) {
@@ -59,6 +61,9 @@ int main(void) {
     CHECK(S(double)(out, xs, 3) == 0 && xs[0] == 2 && xs[1] == -4 && xs[2] == 6);
     CHECK(S(tail)(out, xs, 3) == 0 && out[0] == (uint64_t)(uintptr_t)&xs[1] && out[1] == 2);
     CHECK(S(tail)(out, NULL, 0) == 2);
+    CHECK(S(sorted)(out, xs, 3) == 0 && xs[0] == -4 && xs[2] == 6 && out[0] == (uint64_t)(uintptr_t)xs && out[1] == 3);
+    /* A panic whose payload panics when it is dropped. */
+    CHECK(S(explode)(out) == 2);
     free(t); free(u);
     return 0;
 }

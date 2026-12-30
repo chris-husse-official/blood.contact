@@ -20,6 +20,7 @@ extern crate rustc_middle;
 extern crate rustc_parse;
 extern crate rustc_session;
 extern crate rustc_span;
+extern crate rustc_target;
 
 mod encode;
 mod subset;
@@ -31,6 +32,7 @@ use rustc_interface::interface::{Compiler, Config};
 use rustc_middle::ty::TyCtxt;
 use rustc_session::config::CrateType;
 use rustc_span::{SourceFileHash, SourceFileHashAlgorithm};
+use rustc_target::spec::PanicStrategy;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, exit};
@@ -113,6 +115,13 @@ impl Callbacks for Collect {
     fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
         if tcx.crate_types() != [CrateType::StaticLib] {
             tcx.dcx().fatal("a crate for Blood is built as a `staticlib` and nothing else");
+        }
+        // Wasm cannot unwind; a panic is a trap there.
+        if tcx.sess.panic_strategy() != PanicStrategy::Unwind && !tcx.sess.target.is_like_wasm {
+            tcx.dcx().fatal(
+                "this build does not unwind on a panic, so a panic would end the Blood program: \
+                 look for `-Cpanic` in `RUSTFLAGS` or in cargo's configuration",
+            );
         }
         let krate = subset::collect(tcx);
         tcx.dcx().abort_if_errors();

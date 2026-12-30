@@ -7,6 +7,10 @@ use std::process::Command;
 
 /// Compiles `source` as a consumer crate and expects an error containing every part of `want`.
 fn refused(source: &str, want: &[&str]) {
+    refused_with(&[], source, want);
+}
+
+fn refused_with(options: &[&str], source: &str, want: &[&str]) {
     let dir = fresh_dir("refused");
     let file = dir.join("bad.rs");
     std::fs::write(&file, source).unwrap();
@@ -21,6 +25,7 @@ fn refused(source: &str, want: &[&str]) {
             "--out-dir",
         ])
         .arg(&dir)
+        .args(options)
         .arg(&file)
         .output()
         .unwrap();
@@ -88,6 +93,22 @@ fn lifetimes_that_cannot_cross() {
     );
 }
 
+/// Blood lets go of `&mut` when the call returns. A later call through `&self` could then free what the
+/// result points to: here `set` replaces the text that `get` has lent.
+#[test]
+fn results_borrowed_from_a_mutable_object() {
+    refused(
+        "use std::cell::RefCell;
+         #[blood::visible] pub struct S { c: RefCell<String> }
+         impl S {
+             pub fn get(&mut self) -> &str { self.c.get_mut() }
+             pub fn set(&self, s: &str) { *self.c.borrow_mut() = s.to_string(); }
+         }",
+        &["`S::get`", "`self`", "`&self` method", "free function"],
+    );
+    refused_fn("pub fn f(x: &mut Obj) -> Option<&[u8]>", &["`x`", "&mut"]);
+}
+
 /// Blood reads these arrays in place, in declaration order.
 #[test]
 fn slices_need_the_c_layout() {
@@ -109,6 +130,13 @@ fn marks_that_mean_nothing() {
     refused("#[blood::visible] pub union U { pub a: u8 }", &["blood::visible"]);
     refused("pub struct S; impl S { #[blood::visible] pub fn f() {} }", &["blood::visible"]);
     refused("#[blood::skip] pub struct S;", &["blood::skip"]);
+    refused("#[blood::skip] pub fn f() {}", &["blood::skip"]);
+    refused("pub struct S; impl S { #[blood::skip] pub fn f() {} }", &["blood::skip"]);
+    refused("#[blood::visible] pub struct S; impl S { #[blood::skip] fn f() {} }", &["blood::skip"]);
+    refused(
+        "#[blood::visible] pub struct S; impl Clone for S { #[blood::skip] fn clone(&self) -> S { S } }",
+        &["blood::skip"],
+    );
 }
 
 #[test]
@@ -132,4 +160,10 @@ fn names_that_clash() {
          pub mod b { #[blood::visible] pub struct S { pub x: u8 } }",
         &["`S`", "a::S"],
     );
+}
+
+/// Flags such as `RUSTFLAGS=-Cpanic=abort` win over the profile that `cargo blood build` sets.
+#[test]
+fn panics_have_to_unwind() {
+    refused_with(&["-Cpanic=abort"], "#[blood::visible] pub fn f() {}", &["panic", "unwind", "RUSTFLAGS"]);
 }

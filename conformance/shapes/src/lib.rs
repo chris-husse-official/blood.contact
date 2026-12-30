@@ -102,3 +102,24 @@ pub fn tail(xs: &[i32]) -> &[i32] {
 pub fn scalars(a: i8, b: bool, c: f32, d: usize, e: u16) -> f64 {
     a as f64 + b as u8 as f64 + c as f64 + d as f64 + e as f64
 }
+
+/// Panics again whenever it is dropped.
+struct Bomb;
+
+impl Drop for Bomb {
+    fn drop(&mut self) {
+        std::panic::panic_any(Bomb);
+    }
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub fn explode() {
+    std::panic::panic_any(Bomb);
+}
+
+/// The result borrows from a `&mut` slice: its elements are plain data, which only `&mut` can change.
+#[cfg_attr(blood, blood::visible)]
+pub fn sorted(xs: &mut [i32]) -> &[i32] {
+    xs.sort();
+    xs
+}

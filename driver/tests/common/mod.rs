@@ -20,16 +20,48 @@ pub fn fresh_dir(name: &str) -> PathBuf {
 
 /// `cargo blood build -p <krate>` in `conformance/`, with every output under `dir`.
 pub fn blood_build(cargo_blood: &Path, krate: &str, dir: &Path) -> Command {
+    let mut command = blood_build_in(cargo_blood, &manifest_dir().join("../conformance"), dir);
+    command.args(["-p", krate]);
+    command
+}
+
+/// `cargo blood build` in the directory `source`, with every output under `dir`.
+pub fn blood_build_in(cargo_blood: &Path, source: &Path, dir: &Path) -> Command {
     let mut command = Command::new(cargo_blood);
     command
-        .args(["blood", "build", "-p", krate, "--out"])
+        .args(["blood", "build", "--out"])
         .arg(dir.join("out"))
-        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../conformance"))
+        .current_dir(source)
         .env("CARGO_TARGET_DIR", dir.join("target"))
         // Set, because the user's cargo configuration may name a directory that outlives the test.
         .env("CARGO_BUILD_BUILD_DIR", dir.join("build"))
         .stdin(Stdio::null());
     command
+}
+
+/// Writes a crate of its own, outside every workspace, to `dir/<name>`.
+pub fn write_crate(dir: &Path, name: &str, dependencies: &str, files: &[(&str, &str)]) -> PathBuf {
+    let krate = dir.join(name);
+    std::fs::create_dir_all(krate.join("src")).unwrap();
+    let manifest = format!(
+        "[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\
+         [workspace]\n[dependencies]\n{dependencies}\n"
+    );
+    std::fs::write(krate.join("Cargo.toml"), manifest).unwrap();
+    files.iter().for_each(|(file, text)| std::fs::write(krate.join(file), text).unwrap());
+    krate
+}
+
+/// The names in a directory, sorted.
+pub fn names(dir: &Path) -> Vec<String> {
+    let entries = std::fs::read_dir(dir).unwrap();
+    let mut names: Vec<_> = entries.map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+    names.sort();
+    names
+}
+
+fn manifest_dir() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
 /// Builds a conformance crate from nothing and returns the directory with the library and the view.

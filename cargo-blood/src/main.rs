@@ -1,6 +1,7 @@
 //! `cargo blood build [-p CRATE] [--target T] [--out DIR]`: builds one crate with `blood-rustc` into
 //! `DIR/libblood_rust.a` and `DIR/view.bview.json`.
 
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio, exit};
 
@@ -47,7 +48,8 @@ impl Options {
 }
 
 fn build(options: &Options) -> Result<()> {
-    check_replaceable(&options.out)?;
+    let out = resolve(&options.out)?;
+    check_replaceable(&out)?;
     let own = std::env::current_exe().map_err(|e| format!("cannot find myself: {e}"))?;
     let driver = own.with_file_name("blood-rustc");
 
@@ -66,12 +68,23 @@ fn build(options: &Options) -> Result<()> {
     let messages = output(&mut rustc)?;
     // The crate itself is built last.
     let artifact = messages.lines().rfind(|l| l.contains(r#""reason":"compiler-artifact""#));
-    let files = artifact.map(|a| strings_after(a, r#""filenames":["#)).unwrap_or_default();
+    let artifact = artifact.ok_or("cargo reported no library")?;
+    let metadata = output(cargo("metadata").args(["--format-version", "1", "--no-deps"]))?;
+    if let Some(package) = &options.package {
+        let members = strings_after(&metadata, r#""workspace_members":["#);
+        if strings_after(artifact, r#""package_id":"#).iter().any(|id| !members.contains(id)) {
+            return Err(format!(
+                "`{package}` is not a member of this workspace, and cargo runs `blood-rustc` only on members: \
+                 build it in its own directory, or expose what you need from a crate of this workspace"
+            ));
+        }
+    }
+    let files = strings_after(artifact, r#""filenames":["#);
     let library = files.iter().find(|f| f.ends_with(".a")).ok_or("cargo reported no static library")?;
     let library = Path::new(library);
 
-    let view = find_view(library, &digest(&driver, library)?)?;
-    publish(library, &view, &options.out)
+    let view = find_view(library, &digest(&driver, library)?, &metadata)?;
+    publish(library, &view, &out)
 }
 
 /// Cargo from the driver's toolchain, whatever toolchain the crate's directory selects.
@@ -98,10 +111,9 @@ fn digest(driver: &Path, file: &Path) -> Result<String> {
 
 /// The driver has written the view next to the library as rustc made it, in cargo's build directory. Cargo
 /// has copied only the library from there, and may keep others, so the digest tells which view is right.
-fn find_view(library: &Path, digest: &str) -> Result<PathBuf> {
-    let metadata = output(cargo("metadata").args(["--format-version", "1", "--no-deps"]))?;
+fn find_view(library: &Path, digest: &str, metadata: &str) -> Result<PathBuf> {
     let directory = |key: &str| {
-        let found = strings_after(&metadata, &format!("\"{key}\":"));
+        let found = strings_after(metadata, &format!("\"{key}\":"));
         found.into_iter().next().ok_or(format!("cargo metadata has no `{key}`"))
     };
     let (target, build) = (directory("target_directory")?, directory("build_directory")?);
@@ -141,21 +153,40 @@ fn strings_after(json: &str, key: &str) -> Vec<String> {
     strings
 }
 
+/// The directory to replace. A link is followed, so that it stays and its target gets the output.
+fn resolve(out: &Path) -> Result<PathBuf> {
+    let cannot = |e| format!("cannot use {} for the output: {e}", out.display());
+    let exists = out.symlink_metadata().is_ok();
+    let resolved = if exists { out.canonicalize() } else { std::path::absolute(out) }.map_err(cannot)?;
+    let current = std::env::current_dir().and_then(|d| d.canonicalize()).map_err(cannot)?;
+    if resolved.file_name().is_none() || current.starts_with(&resolved) {
+        return Err(format!(
+            "{} is the current directory or one above it: `--out` needs a directory of its own",
+            out.display()
+        ));
+    }
+    Ok(resolved)
+}
+
 /// The output directory is replaced as a whole, so it may hold nothing but an earlier output.
 fn check_replaceable(out: &Path) -> Result<()> {
+    let cannot = |e| format!("cannot use {} for the output: {e}", out.display());
     let entries = match std::fs::read_dir(out) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(format!("cannot use {} for the output: {e}", out.display())),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(cannot(e)),
     };
-    match entries.flatten().map(|e| e.file_name()).find(|name| name != LIBRARY && name != VIEW) {
-        None => Ok(()),
-        Some(other) => Err(format!(
-            "{} holds `{}`, which no build put there: `--out` needs a directory of its own",
-            out.display(),
-            other.display()
-        )),
+    for entry in entries {
+        let name = entry.map_err(cannot)?.file_name();
+        if name != LIBRARY && name != VIEW {
+            return Err(format!(
+                "{} holds `{}`, which no build put there: `--out` needs a directory of its own",
+                out.display(),
+                name.display()
+            ));
+        }
     }
+    Ok(())
 }
 
 /// Puts both files in place at once, so that Blood never sees one without the other.
@@ -165,29 +196,103 @@ fn publish(library: &Path, view: &Path, out: &Path) -> Result<()> {
         out.with_file_name(format!(".{name}.{kind}-{}", std::process::id()))
     };
     let (new, old) = (sibling("new"), sibling("old"));
-    let replace = || {
+    let copy = || {
         std::fs::create_dir_all(&new)?;
         std::fs::copy(library, new.join(LIBRARY))?;
-        std::fs::copy(view, new.join(VIEW))?;
-        let replaces = out.exists();
-        if replaces {
-            std::fs::rename(out, &old)?;
-        }
-        std::fs::rename(&new, out)?;
-        if replaces {
-            for file in std::fs::read_dir(&old)? {
-                std::fs::remove_file(file?.path())?;
-            }
-            std::fs::remove_dir(&old)?;
-        }
-        Ok(())
+        std::fs::copy(view, new.join(VIEW))
     };
-    replace().map_err(|e: std::io::Error| format!("cannot write {}: {e}", out.display()))
+    let copied = copy().map(|_| ()).map_err(|e| format!("cannot write {}: {e}", new.display()));
+    // Checked again, because the build may have taken minutes.
+    let published = copied.and_then(|()| check_replaceable(out)).and_then(|()| swap(&new, out, &old));
+    if published.is_err() {
+        // The first error is the one to report.
+        let _ = remove_output(&new);
+    }
+    published
+}
+
+/// Moves `new` to `out`, and removes what was there. `old` is where that is in the meantime.
+fn swap(new: &Path, out: &Path, old: &Path) -> Result<()> {
+    let cannot = |e| format!("cannot replace {}: {e}", out.display());
+    let replaces = out.exists();
+    if replaces {
+        std::fs::rename(out, old).map_err(cannot)?;
+    }
+    if let Err(e) = std::fs::rename(new, out) {
+        if replaces && let Err(second) = std::fs::rename(old, out) {
+            return Err(format!("{}. The earlier output is in {}: {second}", cannot(e), old.display()));
+        }
+        return Err(cannot(e));
+    }
+    if replaces {
+        remove_output(old).map_err(|e| {
+            format!(
+                "{} is up to date, but the earlier one in {} is not removed: {e}",
+                out.display(),
+                old.display()
+            )
+        })?;
+    }
+    Ok(())
+}
+
+/// Removes the two files and their directory, which fails if it holds anything else.
+fn remove_output(dir: &Path) -> std::io::Result<()> {
+    for name in [LIBRARY, VIEW] {
+        match std::fs::remove_file(dir.join(name)) {
+            Err(e) if e.kind() != ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
+    std::fs::remove_dir(dir)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::strings_after;
+    use super::*;
+    use std::fs;
+
+    /// A directory with an output in `out`, each file holding `earlier`.
+    fn earlier_output(test: &str) -> PathBuf {
+        let now = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
+        let dir = Path::new(env!("OUT_DIR")).join(format!("{test}-{now}"));
+        fs::create_dir_all(dir.join("out")).unwrap();
+        [LIBRARY, VIEW].iter().for_each(|f| fs::write(dir.join("out").join(f), "earlier").unwrap());
+        dir
+    }
+
+    fn assert_only_earlier_output(dir: &Path) {
+        let names: Vec<_> = fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(names, ["out"]);
+        for file in [LIBRARY, VIEW] {
+            assert_eq!(fs::read_to_string(dir.join("out").join(file)).unwrap(), "earlier");
+        }
+    }
+
+    #[test]
+    fn failed_copy_leaves_no_temporary_directory() {
+        let dir = earlier_output("copy");
+        let library = dir.join("out").join(LIBRARY);
+        let message = publish(&library, &dir.join("no-such-view"), &dir.join("out")).unwrap_err();
+        assert!(message.contains("cannot write"), "{message}");
+        assert_only_earlier_output(&dir);
+    }
+
+    #[test]
+    fn failed_swap_restores_the_earlier_output() {
+        let dir = earlier_output("swap");
+        let message = swap(&dir.join("no-such-new"), &dir.join("out"), &dir.join("old")).unwrap_err();
+        assert!(message.contains("cannot replace"), "{message}");
+        assert_only_earlier_output(&dir);
+    }
+
+    #[test]
+    fn only_the_output_is_ever_removed() {
+        let dir = earlier_output("remove").join("out");
+        fs::write(dir.join("notes.txt"), "mine").unwrap();
+        assert!(remove_output(&dir).is_err());
+        assert_eq!(fs::read_to_string(dir.join("notes.txt")).unwrap(), "mine");
+    }
 
     #[test]
     fn strings_of_cargo_json() {

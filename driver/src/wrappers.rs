@@ -10,6 +10,10 @@
 //! (see [`crate::encode`]), objects the address of their storage. An object passed by value is moved out
 //! of its storage whatever the status is.
 //!
+//! The caller must not pass the address of one object as `&mut T` and, in the same call, a second time in
+//! any way: Rust relies on `&mut` being the only access. The wrappers cannot check that. Blood does, because
+//! it lends the storage of a `&mut` parameter as `mut`. The same holds for a `&mut` slice.
+//!
 //! The call itself stands outside `unsafe`, so rustc checks that it is a safe one.
 
 use crate::encode::{checked, decode, encode};
@@ -23,7 +27,14 @@ const PRELUDE: &str = r#"
     fn guard(call: impl rt::ops::FnOnce() -> u8) -> u8 {
         match rt::panic::catch_unwind(rt::panic::AssertUnwindSafe(call)) {
             rt::result::Result::Ok(status) => status,
-            rt::result::Result::Err(_) => 2,
+            rt::result::Result::Err(payload) => {
+                // A payload can panic when it is dropped, and so can the payload of that panic.
+                let dropped = rt::panic::catch_unwind(rt::panic::AssertUnwindSafe(|| rt::mem::drop(payload)));
+                if let rt::result::Result::Err(second) = dropped {
+                    rt::mem::forget(second);
+                }
+                2
+            }
         }
     }
 
