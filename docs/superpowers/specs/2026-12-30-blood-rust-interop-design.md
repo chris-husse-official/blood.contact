@@ -164,6 +164,9 @@ the fix.
 right after `out`. Blood passes empty storage of the size given in the view. If the result has no object
 (`None`, `Err`, a panic), Rust leaves the slot untouched and Blood frees it without running `Drop`.
 
+**Inline `Copy` types** (private fields, such as `RopeSlice`) use the same mechanism: Rust writes into a slot
+and arguments pass the address. Only the Blood side differs: inline bytes instead of a `Box`, and no `Drop`.
+
 **Drop** is `drop_in_place` on the storage and returns the same status.
 
 ### 3. The view file (schema v1)
@@ -205,8 +208,10 @@ pinned by `Cargo.lock`, which is one of the listed files.
 
 **Lifetime rules.** A result may borrow from exactly one parameter. Refused in v1: a lifetime that links
 two parameters (a method that stores a borrowed argument), a result borrowing from several, `'static`
-references to objects, and a result borrowing from an inline `Copy` value itself (that value may be a
-temporary copy). A `Copy` type that passes on its own `'a`, as `RopeSlice` does, is fine.
+references to objects, a result borrowing from an inline `Copy` value itself (that value may be a
+temporary copy), and a result borrowing from a `&mut` object. Rust keeps such an object exclusively lent
+while the result lives; Blood would still allow `&self` calls, and one of them could free what the result
+points to **[proved: use after free]**. A `Copy` type that passes on its own `'a`, as `RopeSlice` does, is fine.
 
 **Threads.** The import's service is not `shareable`, so Blood refuses Rust calls from parallel workers
 **[proved]**. This is what keeps `Rc`-style types safe from day one. `Send`/`Sync` support later has to
