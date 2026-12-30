@@ -2,199 +2,42 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Blood programs use Rust crates (own and third-party) natively — Blood types, `linear`/views/`fails`, no hand-written glue — on LLVM, x64 `--dev`, wasm32 and wasm2c, with a seconds-long default loop.
+**Goal:** Blood programs use Rust crates (own and third-party) natively, with Blood types, `linear`, views and `fails` and no hand-written glue, on LLVM, x64 `--dev`, wasm32 and wasm2c, with a seconds-long default loop.
 
-**Architecture:** `blood-rustc` (rustc driver) builds all exposed crates into one staticlib plus one `.bview.json` per crate, generating one wrapper per exposed function that follows a fixed, target-independent *wrapper contract* (below). The Blood compiler's new Rust importer reads each view in the host, renders it into Blood items ingested as an in-memory source unit (never written to disk), and those items use the existing `extern service` → `foreign_signature` → `BirOp.CCall` path, so every backend works unchanged. Compiler extensions add what Blood source can't say yet: zero-copy `str` arguments and borrowed (view) results with origins.
+**Architecture:** `cargo blood build` builds one consumer crate with `blood-rustc` into `libblood_rust.a` plus one view, generating one C-ABI wrapper per exposed function. Rust encodes results into `u64` words; Blood decodes them. Owned Rust objects are heap handles in `linear` Blood types. The Blood compiler renders the view into an in-memory source unit that uses ordinary `extern service` calls, so every backend works unchanged.
 
-**Tech Stack:** Rust nightly-2026-02-03 + `rustc-dev`; Blood fork (seed v0.0.28); clang 18, `wasm-ld`, `wasm2c` (milestones only), node (WASI host, milestones only).
+**Tech Stack:** Rust nightly-2026-02-03 + `rustc-dev`; Blood fork (seed v0.0.28); clang 18; `wasm-ld`, `wasm2c`, node at milestones only.
 
-**Spec:** `docs/superpowers/specs/2026-12-30-blood-rust-interop-design.md` (two plan-time changes are recorded in its §10; read both documents).
+**Spec:** `docs/superpowers/specs/2026-12-30-blood-rust-interop-design.md`. The wrapper contract is its §2, the view §3, the type mapping and safety rules §4. They are binding and not repeated here.
+
+**Reference code (local, not committed):** `spike3/ropey` is the target shape of wrappers and rendered Blood, running on real `ropey`; `spike3/handle` shows handles and `&mut`; `spike2/driver` shows the rustc driver. `spike2/rustview` uses the old by-value scheme: do not copy it.
 
 ## Global Constraints
 
-- Default loop: a Blood-only edit → verdict for one suite on x64 `--dev`, warm cache: **under 5 s**. Any Blood-only iteration slower than a few seconds is a bug to fix, not to wait out. Rust-side rebuilds (driver, crates) may take longer.
-- WASM / wasm2c run **only at milestones** (end of M4 and after each M5 batch), never in the default loop.
-- Tests target **API-boundary errors** (layouts, decoding, ownership, panics, refusals), not the crates' correctness. Property tests stay light: ≤ 8 seeds in the default tier, a few hundred steps max; deeper fuzzing is later work.
-- Blood fork rules (`blood-fork/AGENTS.md`): Blood only, **zero `std.Unsafe` in `.blood`** (including generated items), extend the owning module never mirror it, one canonical form per concept, canonical caches only, `blood check` + `blood lint` on touched paths. PR-only gates (kaizen, ratchet, evals) skipped (owner: fork, upstream-ready rules).
-- No Rust inside `blood-fork/`. Fork tests use C fixtures that implement the wrapper contract; real Rust lives in `bloody-rust/`.
-- `--dev` must not silently fall back: every `--dev` test in this project runs with `BLOOD_DEV_BACKEND=x64 BLOOD_DEV_STRICT=1`.
-- Only the root package (and its tests) may declare Rust crates; a dependency that does is refused.
-- Marked type: a public method that can't cross is a compile error unless `#[cfg_attr(blood, blood::skip)]`. `blood::expose(methods = [...])` on a third-party type: listed-but-uncrossable is an error; without a list, uncrossable methods are recorded as skipped and printed.
-- Calling a Rust crate needs its service (`needs { <crate> }`); `main`/tests `provide` it.
-- Crate order: `tiktoken-rs` (M1) → `ropey` (M3) → `sqlparser` (M5).
-
-## The wrapper contract (fixed; both sides depend on it)
-
-For each exposed function `f` the driver generates, in pass 2:
-
-```
-#[no_mangle] pub unsafe extern "C" fn __blood_<crate>__<Owner>__<name>(out: *mut R, <args>) -> u8
-```
-
-- Returns `0` = ok, `1` = Rust panicked (caught with `catch_unwind`; `out` untouched). Blood traps on `1`.
-- `out` points at a Blood-owned, suitably aligned buffer of `size_of::<R>()` bytes (omitted when `R` is `()` or zero-sized). Blood decodes `R` from bytes using the view's layout (incl. niche-tagged enums).
-- Arguments: `bool`/integers/floats by value; `&str`/`&[T]`/`&mut [T]` as `(ptr, len: usize)`; `&T`/`&mut T` as a pointer; `T` by value (non-scalar) as `*const T` read with `ptr::read` (moved in); `self` follows the same rules.
-- Drop: `__blood_<crate>__<Type>__drop(p: *mut Type)`. Every symbol starts with `__blood_` (one `Ffi.symbols` glob).
-- On wasm32 Rust aborts on panic (`unreachable`), which is already a trap.
-
-## View schema v1 (`<crate>.bview.json`)
-
-`{ schema_version: 1, krate, rustc, target, lib_digest, types: [TypeV], fns: [FnV], skipped: [{item, reason}] }` with
-`TypeV { name, kind: "struct"|"enum", copy, drop_symbol?, layout, variants: [{name, fields: [{name, ty, public}]}] }`,
-`Layout { size, align, field_offsets, tag?: {offset, size, encoding: {kind: "direct"|"niche", untagged, first, last, start}}, variant_field_offsets }`,
-`FnV { owner, name, symbol, params: [{name, ty, layout}], ret: {ty, layout, borrows_from?: <param index>} }`.
-`ty` strings use the Blood-facing grammar: scalars (`u8..u64`, `i8..i64`, `f32`, `f64`, `bool`), `str`, `[T]`, `&T`, `&mut T`, `Result<T, E>`, `Option<T>`, `()`, type names. `lib_digest` = BLAKE3 hex of `libblood_rust.a`.
+- Blood-only edit → verdict for one suite on x64 `--dev`, warm: **under 5 s**. Slower is a bug to fix. Rust-side rebuilds may take longer.
+- WASM / wasm2c run only at milestones.
+- Tests target boundary errors, not the crates. At most 8 seeds per property test.
+- Blood fork rules (`blood-fork/AGENTS.md`): Blood only, **zero `std.Unsafe`** including rendered items, extend the owning module, one form per concept, canonical caches, `blood check` + `blood lint` on touched paths.
+- No Rust inside `blood-fork/`; fork tests use C fixtures that follow the wrapper contract.
+- Every `--dev` test runs with `BLOOD_DEV_BACKEND=x64 BLOOD_DEV_STRICT=1`.
+- No new dependency beyond `tiktoken-rs`, `ropey`, `sqlparser`, dev-dependencies included. BLAKE3 comes from rustc's `rustc_span::SourceFileHash` and Blood's std.
+- A failing tool or missing target is reported with its fix, never worked around.
 
 ## Review Focus
 
-1. **Stale artifacts** — the Rust lib rebuilt but view not (or vice versa): Blood refuses with a message naming `cargo blood build`. Test in Task 4.
-2. **Rust panic mid-call** with Blood values lent to it (`&mut` arg): Blood traps cleanly; no double drop, no half-written `out` decoded. Test in Task 8.
-3. **`linear` Rust value on every exit path** (`?`, `catch`, early `return`) is released exactly once — drop counter checked. Test in Task 8.
-4. **Unicode and empty inputs** across `&str` (empty string, multi-byte, `\0` inside): passed without copy and without truncation. Test in Task 7.
-5. **Zero-sized and Copy-only types** (unit structs, fieldless enums of size 1, `Option<f64>` niche/no-niche): decode correctly with no `out` buffer misuse. Test in Task 5.
+1. **`&mut` seen as a write:** every rendered `&mut` method passes `mut h.raw`. (Tasks 6, 7)
+2. **Stable identity:** a change through `&self` made inside an `Option` payload and a `for` loop is visible afterwards. (Task 7)
+3. **Stale artifacts:** library ≠ view, wrong target, Rust source edited since the build. (Task 5)
+4. **Exactly one drop** on every exit path (`?`, `catch`, early return), counted per object, not globally. (Task 8)
+5. **Panic mid-call** with `&mut` lent: clean trap, `out` never decoded. (Task 8)
+6. **Text:** empty, multi-byte and `\0`-containing strings cross intact. (Tasks 7, 8)
+7. **Sealed:** raw operations are `priv`; user code calling one is refused. (Task 6)
 
 ---
 
-## M0 — Rust side (repo `bloody-rust`)
+## M0 — Foundations (Task 1 and Tasks 2–3 are independent and may run in parallel)
 
-### Task 1: Workspace, base crate, `cargo blood build`, wrapper generation
-
-**Files:**
-- Create: `Cargo.toml` (workspace), `rust-toolchain.toml` (`nightly-2026-02-03`, components `rustc-dev`, `llvm-tools`)
-- Create: `driver/` (crate `blood-rustc`, start from `spike2/driver/src/main.rs`), `driver/src/{main.rs,subset.rs,layout.rs,view.rs,wrappers.rs,export.rs}`
-- Create: `cargo-blood/src/main.rs` (binary `cargo-blood`)
-- Create: `blood-rs/src/lib.rs` (base crate: wasm global allocator → `blood_alloc`/`blood_free`, `guard` helper used by wrappers)
-- Create: `conformance/geom/` (port `spike2/geom`, plus a method that panics: `Polygon::point_or_panic(&self, i: u64) -> Point`)
-- Test: `driver/tests/geom.rs`
-
-**Interfaces:**
-- Produces: `cargo blood build [--target T] [--out DIR] --crates <path>...` → `DIR/libblood_rust.a` + `DIR/<crate>.bview.json`; exits non-zero with rustc diagnostics on subset errors. Default `DIR` = `rust-out/`.
-- Produces: wrapper and drop symbols per the wrapper contract.
-
-- [ ] **Step 1: Write the failing test** `geom_builds_lib_and_wrappers` in `driver/tests/geom.rs`: runs `cargo blood build --out <tmp> --crates conformance/geom`; asserts `<tmp>/libblood_rust.a` exists and `nm` lists `T __blood_geom__Polygon__new`, `T __blood_geom__Point__midpoint`, `T __blood_geom__Polygon__drop`, `T __blood_geom__Stats__drops`.
-- [ ] **Step 2: Run** `cargo test -p blood-rustc geom_builds` → FAIL (no `cargo-blood`).
-- [ ] **Step 3: Implement** `cargo-blood` (generates a temporary staticlib crate `blood_rust` depending on the listed crates and `blood-rs`, runs cargo with `RUSTC_WORKSPACE_WRAPPER=blood-rustc`, `BLOOD_VIEW_CRATES=<names>`, `BLOOD_VIEW_OUT=DIR`) and the driver's two passes: pass 1 collects, pass 2 injects wrapper items per the contract (parsed from generated text via `rustc_parse`, as the spike's drop shim) and keeps them exported (spike's `reachable_non_generics` override is no longer needed for `#[no_mangle]` items — remove it if so).
-- [ ] **Step 4: Run** `cargo test -p blood-rustc geom_builds` → PASS.
-- [ ] **Step 5: Commit** `feat(driver): cargo blood build with generated wrappers`.
-
-### Task 2: View schema v1, subset checks, `skip`, `expose`, lifetimes, digest
-
-**Files:**
-- Modify: `driver/src/{view.rs,subset.rs,layout.rs}`
-- Create: `conformance/expose/` (exposes a type from `conformance/plainlib`, a crate with no Blood attributes, including an `#[inline]` method and a generic method instantiated by the wrapper)
-- Create: `conformance/plainlib/`
-- Create: `conformance/bad/` (cases that must fail: `Vec<String>` return on a marked type; listed-but-uncrossable `expose` method)
-- Test: `driver/tests/view.rs`, `driver/tests/refusals.rs`
-
-**Interfaces:**
-- Produces: view JSON exactly per "View schema v1" above (spike keys `krate`, `ty` kept).
-
-- [ ] **Step 1: Write failing tests:**
-  - `view_geom_matches_schema`: parses `geom.bview.json` (serde-free: a 40-line hand JSON reader in the test is fine, or `cargo` dev-dependency `serde_json` — dev-only, allowed); asserts `schema_version == 1`, `lib_digest` == BLAKE3 of the lib (dev-dependency `blake3`), `Polygon.new` ret `ty == "Result<Polygon, GeomError>"` with niche tag `start == 9223372036854775808`, `Polygon.name` ret `borrows_from == 0`, `skipped` lists the `#[blood::skip]` method `Polygon::debug_dump`.
-  - `expose_plainlib_inline_and_generic`: `expose.bview.json` contains `Counter.bump` (inline) and `Counter.add_twice` (generic, instantiated), and `nm` lists their wrappers.
-  - `refuses_uncrossable` (in `refusals.rs`): building `conformance/bad` fails; stderr contains ``Vec<String>` in `Bad::tags` is not visible to Blood`` and ``listed method `chars` of `Other` cannot cross``.
-- [ ] **Step 2: Run** `cargo test -p blood-rustc` → the three FAIL.
-- [ ] **Step 3: Implement** in the driver: schema fields; `borrows_from` = index of the single input whose region the output reference uses (elided `&self` rule included); `blood::skip`; `blood::expose` on `pub use` items with optional `methods = [...]` (non-local ADTs: methods via `inherent_impls` of the foreign `DefId`); `lib_digest` written by `cargo-blood` after linking (rewrite the views).
-- [ ] **Step 4: Run** `cargo test -p blood-rustc` → PASS.
-- [ ] **Step 5: Commit** `feat(driver): view schema v1, skip/expose, lifetimes, lib digest`.
-
-## M1 — Blood compiler import on LLVM (repo `blood-fork`, branch `spike-rust-view`)
-
-### Task 3: Fork test fixture: a C "Rust library" for compiler tests
-
-**Files:**
-- Create: `compiler/rustimport/fixture/geom.c` (implements the wrapper contract for a subset of `geom`: `Point` midpoint, `Polygon` as a 48-byte struct with `new`/`push`/`len`/`area`/`drop`/`name`, `Result` niche layout identical to rustc's view), `compiler/rustimport/fixture/geom.bview.json` (copied from a real `cargo blood build` of `conformance/geom`, `lib_digest` recomputed by the test helper for the C archive)
-- Create: `compiler/rustimport/fixture_tests.blood` (helper `rust_fixture_checkout(view: str, c_source: str) -> TestCheckout` modelled on `drive/test_run/runner_ffi_tests.blood` `FFI_PACKAGE`/`k2_test_checkout`)
-
-**Interfaces:**
-- Produces: `rust_fixture_checkout` used by Tasks 4–8 and 10–11.
-
-- [ ] **Step 1:** Write `fixture_tests.blood` test `fixture_c_implements_contract`: a plain `extern service` (no importer) calling `__blood_geom__Point__midpoint` through the fixture returns `(1.0, 2.0)` for `(0,0),(2,4)`.
-- [ ] **Step 2:** Run `blood test compiler/rustimport/fixture_tests.blood` → FAIL (files missing).
-- [ ] **Step 3:** Write the fixture C and the helper.
-- [ ] **Step 4:** Run → PASS, in under 5 s warm.
-- [ ] **Step 5:** Commit `test(rustimport): C fixture implementing the wrapper contract`.
-
-### Task 4: Manifest field, link, symbol admission, staleness, root-only
-
-**Files:**
-- Modify: `compiler/drive_core/workspace/manifest/parse.blood` (`FfiSpec` :131 gets `rust: Vec<RustCrateSpec>`; `pkg_ffi_value` :813 whitelist :820), `compiler/drive_core/workspace/native_link.blood` (`PkgNativeResolver.resolve_scoped` ~:896 links `<dir>/libblood_rust.a`; `pkg_symbols_gate_inner` :682 admits `__blood_*` for packages with `rust`; `pkg_manifest_hash` :28 folds in each view file)
-- Create: `compiler/drive_core/workspace/manifest/rust.blood` (`RustCrateSpec { view: str }`, `pkg_rust_views`, digest check)
-- Test: `compiler/drive_core/workspace/manifest_parse_tests.blood`, `compiler/drive_core/workspace/native_link_tests.blood`
-
-**Interfaces:**
-- Produces: manifest form `ffi: Ffi { rust: [RustCrate { view: "rust-out/geom.bview.json" }] }` (the library is the `libblood_rust.a` beside the views); `pkg_rust_views(pkg) -> Vec<RustView { path: str, text: str }> fails { WorkspaceFault }`.
-
-- [ ] **Step 1: Failing tests:** `manifest_accepts_rust_crate` (parses, round-trips); `rust_lib_linked_and_symbols_admitted` (resolved `LinkInputs` contain the archive; a `__blood_geom__x` binding passes the gate without listing it in `symbols`); `stale_view_refused` (digest mismatch → fault text contains `rerun \`cargo blood build\``); `dependency_rust_refused` (a dependency package with `rust` → fault `Rust crates may only be declared by the root package`).
-- [ ] **Step 2:** Run the two test files → FAIL.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** Run → PASS.
-- [ ] **Step 5:** Commit `feat(manifest): Ffi.rust crates with digest check`.
-
-### Task 5: Importer — render a view into Blood items
-
-**Files:**
-- Create: `compiler/rustimport/render.blood` (namespace `blood.rustimport`; start from `spike2/rustview/rustview.blood`, rewritten to the wrapper contract), `compiler/rustimport/view.blood` (schema structs, `@derive(std.Json)`)
-- Test: `compiler/rustimport/render_tests.blood`
-
-**Interfaces:**
-- Produces: `pub fn render(view_text: str) -> Rendered fails { RustImportFault }`, `pub struct Rendered { source: str, unit_path: str }` (`unit_path` = `"<crate>.rust.blood"`); `pub enum RustImportFault { BadView { at: str }, Unsupported { item: str, why: str } }`.
-- Rendered source contents (fixed shapes): namespace `<crate>`; `@repr(C)` plain-data structs; fieldless enums with `T.from_tag`; data enums decoded from bytes; non-`Copy` types as `pub linear struct T { priv raw: RawN }` (with drop) or affine `pub struct` (without); `pub extern service <Crate>` with one op per wrapper (`mut out: RawN` first, args per contract) — the service name is the crate name capitalised (`Geom`); one Blood method per function (`T.name(...)`, `needs { <Crate> }`, `fails { E }` for `Result`, trap via `assert` on status `1`); `T.release(move x)` per drop type. No `std.Unsafe` anywhere.
-
-- [ ] **Step 1: Failing tests** (render the fixture view; assert substrings): `renders_linear_with_release` (`pub linear struct Polygon`, `pub fn Polygon.release(move x: Polygon)`), `renders_result_as_fails` (`pub fn Polygon.new(name: str) -> Polygon needs { Geom } fails { GeomError }`), `renders_zero_sized_and_small` (unit struct `Stats {}`, `Winding.from_tag`, `Option<f64>` decode both encodings — Review Focus 5), `rejects_bad_schema` (`schema_version: 2` → `BadView`), `no_unsafe_in_output` (rendered text lacks `std.Unsafe`).
-- [ ] **Step 2:** Run `blood test compiler/rustimport/render_tests.blood` → FAIL.
-- [ ] **Step 3:** Implement `render`.
-- [ ] **Step 4:** Run → PASS (< 5 s warm).
-- [ ] **Step 5:** Commit `feat(rustimport): render views to Blood items`.
-
-### Task 6: Ingest rendered items as an in-memory unit
-
-**Files:**
-- Modify: `compiler/drive/qv2/capture.blood` (`query_v2_capture_with_ops` :671: for each `pkg_rust_views` entry, emit `ingest.DeltaOp.Upsert { unit: SourceUnit { path: <pkg>/<unit_path>, batch, text: rendered.source } }`), `compiler/drive_core/workspace/manifest.blood` (`PkgProgram.files` :414 includes the virtual path), `compiler/drive_core/workspace/discovery_cache.blood` (view files are stat-tracked so warm runs see edits)
-- Test: `compiler/rustimport/ingest_tests.blood`
-
-**Interfaces:**
-- Consumes: `pkg_rust_views` (Task 4), `render` (Task 5), `rust_fixture_checkout` (Task 3).
-- Produces: user code in the package can call `geom.Point.midpoint`, `geom.Polygon.new` etc.
-
-- [ ] **Step 1: Failing tests:** `imported_types_resolve_and_run` (fixture checkout whose test calls `Polygon.new("sq")?`, `push`, `len() == 1`, `release`; runs green on LLVM); `view_edit_invalidates` (change the view text in the checkout → the next run re-renders: a renamed method is visible); `diagnostic_points_at_view` (a user call with wrong arity reports a location naming `geom.bview.json`, not a phantom file).
-- [ ] **Step 2:** Run → FAIL.
-- [ ] **Step 3:** Implement.
-- [ ] **Step 4:** Run → PASS; time the warm rerun of `imported_types_resolve_and_run` (record in commit message; must be < 5 s).
-- [ ] **Step 5:** Commit `feat(rustimport): ingest rendered Rust imports`.
-
-### Task 7: Zero-copy `str` arguments
-
-**Files:**
-- Modify: `std/text.blood` (or the owning std file found via `blood map --sig 'std.text.*'`): add `pub fn std.text.bytes_view(s: str) -> [u8] from { s }` — a view, no copy; if no safe primitive exists, add it in the owner that defines `str` storage.
-- Modify: `compiler/rustimport/render.blood` (pass `std.text.bytes_view(name)` instead of copying)
-- Test: `std/text_tests.blood` (or sibling), `compiler/rustimport/ingest_tests.blood`
-
-- [ ] **Step 1: Failing tests:** `bytes_view_no_copy` (`@budget(max_heap_allocs: 0)` wrapper around `bytes_view("héllo\u{0}x")`, length 8); `str_args_cross_intact` (fixture echo function returns the byte length and first/last byte for `""`, `"é"`, `"a\u{0}b"` — Review Focus 4).
-- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS.
-- [ ] **Step 5:** Commit `feat(std): zero-copy str byte view; rustimport uses it`.
-
-### Task 8: End-to-end `geom` and `tiktoken-rs` on LLVM (repo `bloody-rust`)
-
-**Files:**
-- Create: `e2e/geom/package.blood`, `e2e/geom/geom_tests.blood`
-- Create: `conformance/tokenize/` (consumer crate: `#[cfg_attr(blood, blood::expose(methods = [encode_ordinary, decode]))] pub use tiktoken_rs::CoreBPE;`, a visible `pub struct Tok;` with `Tok::cl100k() -> CoreBPE`, and oracle `Tok::oracle_encode(text: &str) -> Vec<u32>`)
-- Owned `Vec<T: Copy scalar>` returns are needed here and built in this task: the wrapper writes `(ptr, len, cap)` into `out`; the rendered Blood method copies into a Blood `Vec<T>` and calls a generated `__blood_<crate>__vec_<T>__free(ptr, len, cap)`.
-- Create: `e2e/tokenize/package.blood`, `e2e/tokenize/tokenize_tests.blood`
-- Create: `justfile` with recipes `rust` (`cargo blood build` for all conformance crates into each e2e package's `rust-out/`), `test` (LLVM `blood test` until Task 10 switches it to strict `--dev`), `full` (debug + release), `wasm` (Task 13).
-
-**Interfaces:**
-- Consumes: Tasks 1–7.
-
-- [ ] **Step 1: Failing tests** in `e2e/geom/geom_tests.blood`: the spike's three tests ported to imported names; `panic_traps_cleanly` (`point_or_panic(99)` traps; run as an expected-trap test the way Blood tests traps — Review Focus 2); `linear_released_on_all_exits` (`?`, `catch`, early return paths; `Stats.drops()` delta == number of polygons — Review Focus 3); `roundtrip_points` property test (≤ 8 seeds: random `Point`s through `midpoint` vs Blood arithmetic). In `tokenize_tests.blood`: `encode_matches_oracle` property test (≤ 8 seeds, random short Unicode text: `CoreBPE.encode_ordinary` through Blood == `oracle_encode`), `decode_roundtrip`.
-- [ ] **Step 2:** `just rust && just test` → FAIL.
-- [ ] **Step 3:** Implement the owned-`Vec<scalar>` return pattern in driver (free symbol) and renderer; fix whatever the e2e surfaces.
-- [ ] **Step 4:** `just test` → PASS on LLVM (`blood test`, no `--dev` yet); `just full` (debug + release) → PASS.
-- [ ] **Step 5:** Commit in both repos `feat: geom and tiktoken-rs end to end on LLVM`.
-
-## M2 — x64 `--dev` with native inputs (repo `blood-fork`)
-
-### Task 9: Native inputs in the x64 dev provider
+### Task 1: Native inputs in the x64 dev provider (repo `blood-fork`)
 
 **Files (change set from recon):**
 - Modify: `compiler/emit/dev/image.blood:54` (stop excluding x64 in `dev_package`; refuse `-static`/`-shared`/`-no-pie`/`-s` in x64 args → `proved: false`)
@@ -203,65 +46,140 @@ For each exposed function `f` the driver generates, in pass 2:
 - Modify: `compiler/dev_x64/provider.blood` (`ProviderInput.native_pin`; `link_provider` checks `dev_native_pin_holds` before publishing)
 - Modify: `compiler/emit/link_proof.blood:925` (allow x64 in `begin_dev`), `compiler/drive/test_run/verdicts.blood:2429` (`.X64 => .Declined`), `compiler/drive/test_run/native_verdict_tests.blood` step 7
 - Modify: `compiler/runner/test_exec.blood` / `selected_test_exec.blood` (x64 worker: native-input packages run in a fresh process, mirroring arm64)
-- Test: `compiler/emit/dev_x64_tests.blood` (x64 copy of `dev_incremental_tests.blood:1750`), `compiler/rustimport/dev_tests.blood`
+- Test: `compiler/emit/dev_x64_tests.blood` (x64 copy of `dev_incremental_tests.blood:1750`)
 
-- [ ] **Step 1: Failing tests:** `x64_provider_links_static_archive` (`-fPIC` C archive, `LinkInputs{lib_dirs, libs: ["answer","m","dl"], ld_flags: ["-pthread"]}`, `.X64`, `strict: true`; stats summary starts `backend=x64 mode=cold`; no `.declines`; rebuilt archive → new provider id; bad input → `unprovable package link inputs`); `rust_fixture_under_dev_strict` (Task 6's fixture test run with `BLOOD_DEV_BACKEND=x64 BLOOD_DEV_STRICT=1`; `direct_x64_executed > 0`).
+- [ ] **Step 1: Failing tests:** `x64_provider_links_static_archive` (`-fPIC` C archive, `LinkInputs{lib_dirs, libs: ["answer","m","dl"], ld_flags: ["-pthread"]}`, `.X64`, `strict: true`; stats summary starts `backend=x64 mode=cold`; no `.declines`; rebuilt archive → new provider id; bad input → `unprovable package link inputs`); `x64_strict_runs_native_package` (a package with `c_sources` and a prebuilt `-fPIC` archive, run with `BLOOD_DEV_BACKEND=x64 BLOOD_DEV_STRICT=1`; `direct_x64_executed > 0`).
 - [ ] **Step 2:** Run → FAIL. **Step 3:** Implement the change set. **Step 4:** Run → PASS.
-- [ ] **Step 5:** Commit `feat(dev-x64): native package inputs in the provider`.
+- [ ] **Step 5:** Run the hand-written `spike3/ropey` package under strict `--dev`: a real 22 MB Rust archive, not only a C one. If the provider cannot carry it, **stop and report to the owner**; do not continue to M1.
+- [ ] **Step 6:** Commit `feat(dev-x64): native package inputs in the provider`.
 
-### Task 10: Fast-loop gate (repo `bloody-rust`)
-
-**Files:** Modify: `justfile` (recipe `test` = `BLOOD_DEV_BACKEND=x64 BLOOD_DEV_STRICT=1 blood test --dev` over `e2e/*`; recipe `loop-time` touches one `.blood` file in `e2e/geom` and times the rerun).
-
-- [ ] **Step 1:** Run `just test` on `e2e/geom` and `e2e/tokenize` → PASS under strict `--dev` (fix whatever fails; failures here are Task 9 bugs).
-- [ ] **Step 2:** Run `just loop-time` three times → each < 5 s; if not, profile with `blood profile`/`BLOOD_DEV_STATS` and fix before continuing (record numbers in `docs/timings.md`).
-- [ ] **Step 3:** Commit `test: strict --dev e2e and loop-time gate`.
-
-## M3 — Borrowed results as views
-
-### Task 11: Compiler: foreign ops with borrowed results
+### Task 2: Driver, wrappers, `cargo blood build` (repo `bloody-rust`)
 
 **Files:**
-- Modify: `compiler/resolve/items_more.blood:461` (accept `from` on extern ops of Rust imports — marked by an `@rust_import` attribute the renderer emits; plain C `extern service` keeps refusing)
-- Modify: `compiler/check/foreign.blood` (`foreign_ret_head` :566: new result shape for `@rust_import` ops: the op writes a `(ptr, len)` or pointer into `out`; Blood exposes `view str`, `view [T]`, `view T`); add the matching `CRet`/decode only if existing variants can't express it (prefer: the raw op returns status and fills `out`; the *rendered Blood wrapper* builds the view through a new safe intrinsic `std.ffi.lent_str(out_ptr_len) -> view str from { owner }` defined in the foreign owner — no `std.Unsafe` in user-visible code)
-- Modify: `compiler/own/sig/bodiless.blood:267` (`sg_foreign_op` uses `effective_op_from`/`sg_from_path` as `sg_trait_op` does)
-- Modify: `compiler/rustimport/render.blood` (emit `from { s }` from `borrows_from`)
-- Test: `compiler/rustimport/views_tests.blood` (with `rust_fixture_checkout`), `compiler/own/` probe tests via `compile_probe`
+- Create: `Cargo.toml` (workspace), `rust-toolchain.toml`
+- Create: `driver/src/{main.rs,subset.rs,encode.rs,wrappers.rs,view.rs}` (start from `spike2/driver/src/main.rs`; its calling-convention, niche and export-query code is not needed)
+- Create: `cargo-blood/src/main.rs`
+- Create: `conformance/geom/` (port `spike2/geom`; set `panic = "abort"` in the workspace root profile (cargo ignores it in a member) to prove the override; replace the global drop counter by a per-object one; add `Polygon::point_or_panic(&self, i: u64) -> Point`, a free function `midpoint`, and `Polygon::touch(&self)` that bumps a `Cell`)
+- Test: `driver/tests/geom.rs`
 
-- [ ] **Step 1: Failing tests:** `name_is_view_no_copy` (`p.name()` under `@budget(max_heap_allocs: 0)` equals `"sq"`); `view_cannot_outlive_owner` (releasing `p` while `n = p.name()` is live → refusal code `live_view` or `view_escapes`); `write_blocked_while_view_live` (`p.push(..)` while `n` live → refusal); `plain_extern_from_still_refused`.
-- [ ] **Step 2:** Run → FAIL. **Step 3:** Implement. **Step 4:** Run → PASS, also under strict `--dev`.
-- [ ] **Step 5:** Commit `feat(rustimport): borrowed Rust results are Blood views`.
+**Interfaces:**
+- Produces: `cargo blood build [-p CRATE] [--target T] [--out DIR]` → `DIR/libblood_rust.a` + `DIR/view.bview.json` (default `DIR` = `rust-out/`), written to a temporary directory and renamed into place. Non-zero exit with rustc diagnostics on refusal.
+- Produces: wrappers per spec §2.
 
-### Task 12: `ropey` end to end (repo `bloody-rust`)
+- [ ] **Step 1: Failing tests:** `geom_builds_lib_and_wrappers` (`nm` lists `__blood_geom__Polygon__new`, `__blood_geom__midpoint`, `__blood_geom__Polygon__drop`); `panic_is_status_2` (a small C program links the library, calls `point_or_panic(99)`, sees `2` and exits normally); `driver_change_rebuilds` (a different driver hash recompiles the crate; the same one does not); `missing_out_dir_is_restored` (delete `DIR`, rebuild → both files are back).
+- [ ] **Step 2:** `cargo test -p blood-rustc` → FAIL.
+- [ ] **Step 3: Implement.** `cargo-blood` runs `cargo rustc --lib --crate-type staticlib --config 'profile.<p>.panic="unwind"' -- --cfg 'blood_driver="<hash>"'` with `RUSTC_WORKSPACE_WRAPPER=blood-rustc`. The driver writes the view into rustc's `--out-dir`. Wrappers are generated text parsed with `rustc_parse`.
+- [ ] **Step 4:** → PASS. **Step 5:** Commit `feat(driver): cargo blood build with word-encoded wrappers`.
 
-**Files:** Create: `conformance/rope/` (exposes `ropey::Rope` and `RopeSlice` with chosen methods: `from_str`, `insert`, `remove`, `len_chars`, `len_lines`, `slice`, `to_string`; oracle fns applying an edit list), `e2e/rope/package.blood`, `e2e/rope/rope_tests.blood`.
+### Task 3: View schema v1, subset rules, `skip`, `expose`, lifetimes
 
-- Pattern work in this task: lifetime-carrying value types (`RopeSlice<'a>`) map to Blood view types whose origin is the source argument; `Range<usize>` arguments map to two `u64`s.
-- [ ] **Step 1: Failing tests:** `edits_match_oracle` (≤ 8 seeds, ≤ 50 random edits; text/char/line counts equal to the oracle after each step); `slice_is_view` (slice outliving the rope refused); `slice_roundtrip`.
-- [ ] **Step 2:** `just rust && just test` → FAIL. **Step 3:** Implement driver + renderer support. **Step 4:** PASS on strict `--dev` and LLVM.
-- [ ] **Step 5:** Commit `feat: ropey end to end with slice views`.
+**Files:**
+- Modify: `driver/src/{view.rs,subset.rs}`
+- Create: `conformance/plainlib/` (no Blood marks; one `#[inline]` and one generic method), `conformance/expose/` (exposes `plainlib::Counter`; a free function pins the generic method), `conformance/bad/` (one case per refusal)
+- Test: `driver/tests/view.rs`, `driver/tests/refusals.rs`
 
-## M4 — WASM milestone
+- [ ] **Step 1: Failing tests:**
+  - `view_geom`: `schema_version` 1; `lib_digest` equals the library's BLAKE3; `Polygon.name` borrows from parameter 0; `skipped` lists `Polygon::debug_dump`; source files and `Cargo.lock` are listed with digests. Read with a small hand-written JSON reader in the test.
+  - `expose_plainlib`: `Counter.bump` (inline) and the free function have wrappers; the generic method is listed as skipped, reason "generic: expose it through a free function".
+  - `refusals`, one per rule, each naming the item and the fix: `Vec<String>` result on a visible type; listed method that cannot cross; lifetime linking two parameters; result borrowing from two parameters; `&'static` object; result borrowing from an inline `Copy` value; `&[T]` of a struct whose Rust layout differs from C (`#[repr(C)]` hint); inline `Copy` type aligned above 8.
+- [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS.
+- [ ] **Step 5:** Commit `feat(driver): view v1, expose/skip, lifetime and layout rules`.
 
-### Task 13: wasm32 and wasm2c
+## M1 — The import (repo `blood-fork`)
 
-**Files:** Modify: `cargo-blood` (`--target wasm32-wasip1`: builds with `blood-rs` allocator), `justfile` (recipe `wasm`: per e2e package `blood build --target wasm32-wasi` a test-runner entry, run with `node --experimental-wasi-unstable-preview1`; then `wasm2c` → `clang` with the wabt runtime → run). Create: `e2e/<pkg>/wasm_main.blood` per package (runs the same checks as its tests, exits non-zero on failure).
+### Task 4: C fixture following the wrapper contract
 
-- Prerequisite (owner installs): `rustup target add wasm32-wasip1 wasm32-unknown-unknown`. If missing, stop and say so (no fallback).
-- [ ] **Step 1:** `just wasm` → expect failures; fix: allocator symbol wiring, `usize`=32-bit decode in the renderer (layouts come from the wasm32 view, so sizes differ — the renderer must use the view's numbers, never hard-coded 8), panic=abort path.
-- [ ] **Step 2:** `just wasm` → PASS for `geom`, `tokenize`, `rope` in node and in wasm2c.
-- [ ] **Step 3:** Commit `feat: wasm32 and wasm2c milestone green`.
+**Files:** Create: `compiler/rustimport/fixture/geom.c`, `compiler/rustimport/fixture/view.bview.json` (from a real `conformance/geom` build; the helper recomputes the digest), `compiler/rustimport/fixture_tests.blood` with `rust_fixture_checkout(view: str, c_source: str) -> TestCheckout`, modelled on `drive/test_run/runner_ffi_tests.blood`.
 
-## M5 — Parallel pattern expansion
+- [ ] **Step 1:** Test `fixture_follows_contract`: a plain `extern service` calls the fixture's `midpoint` and gets the right words. → FAIL.
+- [ ] **Step 2:** Write the fixture (heap handles, words, status byte, an interior counter for `touch`, a per-object drop count). → PASS, under 5 s warm.
+- [ ] **Step 3:** Commit `test(rustimport): C fixture for the wrapper contract`.
 
-### Task 14: Expansion protocol and backlog (orchestrated, many agents)
+### Task 5: Manifest field, linking, staleness
 
-**Process (fixed):**
-- One agent per pattern, each in its own git worktree of both repos (`git worktree add`), branch `pattern/<name>`. Agents edit in parallel; Blood test runs follow `concurrency` (one at a time per machine) to protect the 5 s loop.
-- Each pattern delivers: driver support, renderer support, a C-fixture test in the fork (fast), a conformance crate + e2e Blood tests in `bloody-rust` (≤ 8 seeds), all green under strict `--dev` and LLVM. Brief template: pattern name, Rust signatures to support, expected Blood mapping, refusal cases.
-- Merge: the orchestrator rebases one finished branch at a time onto main of each repo, reruns `just test` + fork tests touched, merges. WASM milestone (`just wasm`) after each batch of merges.
-- Backlog, in order (batch 1 = first four in parallel): owned `String`/`Vec<T>` args and returns; `Box<T>` and recursive `Box`ed enums; large data-carrying enums with niches; `Option<&T>`/`Option<Box<T>>`; tuples and fixed arrays; `char`, `i128`/`u128`; Rust traits used as Blood services; Blood closures as `impl Fn`/`&dyn Fn`; `Box<dyn Trait>` handles; chosen generic instances (`#[blood::instance(...)]`); iterators → `std.Iter`; `Send`/`Sync` → `shareable`; fakes for Rust services. `sqlparser` e2e (`conformance/sql`, oracle: parse → printed form and error position for random/grammar SQL, ≤ 8 seeds) lands once the first two batches are in.
+**Files:**
+- Modify: `compiler/drive_core/workspace/manifest/parse.blood` (`FfiSpec` :131, `pkg_ffi_value` :813, whitelist :820), `compiler/drive_core/workspace/native_link.blood` (`PkgNativeResolver.resolve_scoped` ~:896, `pkg_symbols_gate_inner` :682, `pkg_manifest_hash` :28)
+- Create: `compiler/drive_core/workspace/manifest/rust.blood`
+- Test: `compiler/drive_core/workspace/{manifest_parse_tests,native_link_tests}.blood`
 
-- [ ] **Step 1:** Write `docs/patterns/README.md` (brief template + merge checklist above) and one brief per batch-1 pattern.
-- [ ] **Step 2:** Dispatch batch 1; merge as they finish; run `just wasm`.
-- [ ] **Step 3:** Repeat per batch; add `sqlparser` after batch 2.
+**Interfaces:** Produces `ffi: Ffi { rust: Rust { dir: "rust-out" } }` and `pkg_rust_view(pkg) -> Option<RustView { path: str, text: str }> fails { WorkspaceFault }`.
+
+- [ ] **Step 1: Failing tests:** `manifest_accepts_rust`; `rust_lib_linked_and_symbols_admitted`; `library_mismatch_refused`, `other_target_refused`, `edited_rust_source_refused` (each message names `cargo blood build`); `missing_rust_out_refused` (same); `dependency_rust_refused`.
+- [ ] **Step 2:** FAIL. **Step 3:** Implement; an unchanged library must not be re-hashed on a warm run (reuse the existing file-stat cache). **Step 4:** PASS.
+- [ ] **Step 5:** Commit `feat(manifest): Ffi.rust with staleness checks`.
+
+### Task 6: Render a view into Blood items
+
+**Files:** Create: `compiler/rustimport/{view,render}.blood`; Test: `compiler/rustimport/render_tests.blood`.
+
+**Interfaces:** Produces `pub fn render(view_text: str) -> Rendered fails { RustImportFault }` with `Rendered { source: str, unit_path: str }` and `RustImportFault { BadView { at: str }, Unsupported { item: str, why: str } }`.
+
+Rendered shape: exactly `spike3/ropey/blood/rope.blood`. All service operations `priv fn`; owned types `@repr(transparent) pub linear struct T { priv raw: u64 }`; `&mut` passes `mut x.raw`; borrowed values carry `priv lender: view Owner` and return `from { owner }`; errors are plain or `{ message: str }`.
+
+- [ ] **Step 1: Failing tests:** `renders_handle_and_release`; `renders_mut_as_write` (every `&mut` method contains `mut <self>.raw`); `renders_ops_priv`; `renders_result_as_fails`; `renders_plain_enum_option_and_empty`; `renders_message_error`; `renders_lender`; `rejects_bad_schema`; `no_unsafe_in_output`.
+- [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS. **Step 5:** Commit `feat(rustimport): render views to Blood items`.
+
+### Task 7: Ingest in memory; zero-copy `str` arguments
+
+**Files:**
+- Modify: `compiler/drive/qv2/capture.blood` (`query_v2_capture_with_ops` :671, emit `ingest.DeltaOp.Upsert`), `compiler/drive_core/workspace/manifest.blood` (`PkgProgram.files` :414), `compiler/drive_core/workspace/discovery_cache.blood` (view is stat-tracked)
+- Modify: the std owner of `str` storage: a safe `str` → `[u8]` view `from { s }`, no copy
+- Test: `compiler/rustimport/ingest_tests.blood`, the std file's sibling test
+
+- [ ] **Step 1: Failing tests:** `imported_types_run`; `view_edit_invalidates`; `diagnostic_names_view`; `str_view_no_copy` (`@budget(max_heap_allocs: 0)`); `strings_cross_intact` (`""`, `"é"`, `"a\u{0}b"`); and the safety set: `shared_change_survives_option_and_for`, `clone_refused`, `raw_op_refused`, `worker_call_refused`, `aliased_mut_refused`.
+- [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS, also under strict `--dev`; warm rerun under 5 s, number in the commit message.
+- [ ] **Step 5:** Commit `feat(rustimport): in-memory import`.
+
+### Task 8: `geom` and `tiktoken-rs` end to end (repo `bloody-rust`)
+
+**Files:** Create: `e2e/geom/`, `e2e/tokenize/` (package + tests each), `conformance/tokenize/` (exposes `CoreBPE` with `encode_ordinary`, `decode_bytes`; free functions `cl100k() -> Result<CoreBPE, String>` and `oracle_encode(text: &str) -> Vec<u32>`), `justfile` (`rust`, `test` = strict `--dev`, `full` = `--dev` + LLVM, debug + release, `loop-time`, `wasm`).
+
+- `decode_bytes`, not `decode`: the latter fails with `anyhow::Error`. One separate test covers the message form of such errors.
+- [ ] **Step 1: Failing tests:** the three spike tests on imported names; `panic_traps_cleanly`; `one_drop_on_every_exit`; `points_roundtrip`; `encode_matches_oracle`; `decode_roundtrip`; `unknown_token_fails` (typed `DecodeKeyError`); `message_error_text`.
+- [ ] **Step 2:** `just rust && just test` → FAIL. **Step 3:** Implement owned `String` / `Vec<scalar>` results in driver and renderer; fix what surfaces. **Step 4:** `just test` and `just full` → PASS.
+- [ ] **Step 5:** `just loop-time` three times, each under 5 s; otherwise profile with `blood profile` / `BLOOD_DEV_STATS` and fix. Record in `docs/timings.md`.
+- [ ] **Step 6:** Commit in both repos `feat: geom and tiktoken-rs end to end`.
+
+## M2 — Borrowed results
+
+### Task 9: `&str`, `&[T]` and `&T` results as views (repo `blood-fork`)
+
+**Files:**
+- Modify: the foreign-call owner (`compiler/check/foreign.blood`, `foreign_ret_head` :566) and `compiler/own/sig/bodiless.blood:267` (model: `sg_trait_op` in `own/sig/trait_ops.blood`): an operation, usable only in rendered import units, that turns a lent (pointer, length) or handle into `view str` / `view [T]` / `view T` `from { owner }`
+- Modify: `compiler/rustimport/render.blood`
+- Test: `compiler/rustimport/views_tests.blood`
+
+- [ ] **Step 1: Failing tests:** `name_is_view_no_copy` (`@budget(max_heap_allocs: 0)`); `view_blocks_release`; `view_blocks_write`; `view_cannot_escape`; `lend_refused_in_user_code`.
+- [ ] **Step 2:** FAIL. **Step 3:** Implement. If no safe form fits the checker, stop and report; do not copy instead. **Step 4:** PASS, also strict `--dev`.
+- [ ] **Step 5:** Commit `feat(rustimport): lent Rust text and slices are Blood views`.
+
+### Task 10: `ropey` end to end (repo `bloody-rust`)
+
+**Files:** Create: `conformance/rope/` (exposes `Rope` with `from_str`, `insert`, `len_chars`, `len_lines` and `RopeSlice` with `len_chars`; free functions `slice`, `remove`, `text`, `slice_text`; oracle applying an edit list), `e2e/rope/`.
+
+- [ ] **Step 1: Failing tests:** `edits_match_oracle` (≤ 8 seeds, ≤ 50 edits); `slice_roundtrip`; `slice_from_option_payload`; `slice_blocks_edit` and `slice_cannot_escape` (refusals); `bad_range_is_failure`.
+- [ ] **Step 2:** FAIL. **Step 3:** Implement borrowed value types in the driver. **Step 4:** `just test`, `just full` → PASS.
+- [ ] **Step 5:** Commit `feat: ropey end to end`.
+
+## M3 — WASM milestone
+
+### Task 11: wasm32 and wasm2c
+
+**Files:** Create: `blood-rs/src/lib.rs` (global allocator on `blood_alloc` / `blood_free`), `e2e/<pkg>/wasm_main.blood`; Modify: `cargo-blood` (`--target wasm32-wasip1`), `justfile` (`wasm`: build, run in node, then `wasm2c` → clang → run).
+
+- Prerequisite: `rustup target add wasm32-wasip1 wasm32-unknown-unknown`. If missing, stop and say so.
+- [ ] **Step 1:** `just wasm` → FAIL. **Step 2:** Fix allocator wiring, handles as 32-bit pointers in `u64` words, `usize` range check, panic = trap.
+- [ ] **Step 3:** PASS for `geom`, `tokenize`, `rope` in node and through wasm2c. Library and view are per target: use a separate output directory.
+- [ ] **Step 4:** Commit `feat: wasm32 and wasm2c green`.
+
+## M4 — Parallel expansion
+
+### Task 12: One agent per pattern
+
+- Each agent: own worktree of both repos, branch `pattern/<name>`. Agents edit in parallel; test runs are serialized per machine.
+- Each pattern delivers driver support, renderer support, a C-fixture test in the fork, a conformance crate with e2e tests, and its refusal cases, green under strict `--dev` and LLVM.
+- The orchestrator merges one branch at a time after rerunning `just test`; `just wasm` after each batch.
+- Order: spec §7 backlog. Batch 1: variable-length encoding for nested data; `String`/`Vec` arguments by value; `Option<&T>`; tuples and fixed arrays. `sqlparser` (free function around `parse_sql`; oracle: printed form and error text) after batch 2, starting with a check of Rust recursion against Blood's stack size.
+
+- [ ] **Step 1:** Write `docs/patterns/README.md` (brief template, merge checklist) and batch-1 briefs.
+- [ ] **Step 2:** Dispatch, merge, `just wasm`; repeat per batch.

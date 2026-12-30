@@ -5,3 +5,4 @@ spike2/
 target/
 **/target/
 *.a
+spike3/
