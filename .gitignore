@@ -1,0 +1,7 @@
+blood-fork/
+logs/
+spike/
+spike2/
+target/
+**/target/
+*.a
