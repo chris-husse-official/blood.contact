@@ -1,6 +1,9 @@
 //! Shared by the test files: fresh directories, the two tools, and C programs linked to a built crate.
 #![allow(dead_code)] // each test file uses its own part
 
+pub mod json;
+
+use json::Json;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -70,6 +73,32 @@ pub fn built(krate: &str) -> PathBuf {
     let out = blood_build(Path::new(CARGO_BLOOD), krate, &dir).output().unwrap();
     assert!(out.status.success(), "{}", stderr(&out));
     dir.join("out")
+}
+
+/// The view in the output directory `out`.
+pub fn read_view(out: &Path) -> Json {
+    Json::parse(&std::fs::read_to_string(out.join("view.bview.json")).unwrap())
+}
+
+/// The BLAKE3 of a file as the view gives it. `digests_are_blake3` checks the tool against known values.
+pub fn digest(file: &Path) -> String {
+    let out = Command::new(BLOOD_RUSTC).arg("--digest").arg(file).output().unwrap();
+    assert!(out.status.success(), "{}", stderr(&out));
+    stdout(&out).trim().to_string()
+}
+
+/// Compiles `source` as a consumer crate named `krate` with nothing but `blood-rustc`, into `dir`.
+pub fn compile(dir: &Path, krate: &str, options: &[&str], source: &str) -> Output {
+    let file = dir.join(format!("{krate}.rs"));
+    std::fs::write(&file, source).unwrap();
+    Command::new(BLOOD_RUSTC)
+        .args(["rustc", "--edition=2024", "--crate-type=staticlib", "--cfg", "blood_driver=\"test\""])
+        .args(["--crate-name", krate, "--out-dir"])
+        .arg(dir)
+        .args(options)
+        .arg(&file)
+        .output()
+        .unwrap()
 }
 
 /// Compiles `tests/c/<name>.c` against the library in `lib_dir` and runs it.

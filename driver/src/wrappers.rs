@@ -8,7 +8,8 @@
 //! Each object in the result has a slot, in the order of the type; it is written only if the result holds
 //! the object. `&str` and slices are a pointer and a `u64` length, plain values a pointer to their words
 //! (see [`crate::encode`]), objects the address of their storage. An object passed by value is moved out
-//! of its storage whatever the status is.
+//! of its storage whatever the status is. A `Copy` type that is not plain crosses like an object, but it is
+//! copied, not moved, and nothing drops it.
 //!
 //! The caller must not pass the address of one object as `&mut T` and, in the same call, a second time in
 //! any way: Rust relies on `&mut` being the only access. The wrappers cannot check that. Blood does, because
@@ -53,22 +54,23 @@ pub fn module(krate: &Crate) -> String {
     let mut source = format!("mod __blood_wrappers {{{PRELUDE}");
     for shape in &krate.types {
         if let Shape::Object(object) = shape {
-            source += &drop_wrapper(object);
+            source += &drop_wrapper(object).unwrap_or_default();
         }
     }
     krate.functions.iter().for_each(|f| source += &wrapper(f));
     source + "}\n"
 }
 
-fn drop_wrapper(Object { path, drop_symbol, .. }: &Object) -> String {
-    format!(
+fn drop_wrapper(Object { path, drop_symbol, .. }: &Object) -> Option<String> {
+    let drop_symbol = drop_symbol.as_ref()?;
+    Some(format!(
         "
     #[unsafe(no_mangle)]
     pub extern \"C\" fn {drop_symbol}(object: *mut {path}) -> u8 {{
         guard(|| {{ unsafe {{ rt::ptr::drop_in_place(object) }}; 0 }})
     }}
 "
-    )
+    ))
 }
 
 /// How one parameter arrives, and what the wrapper does with it.

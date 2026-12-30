@@ -48,7 +48,7 @@ fn view_describes_geom() {
     ] {
         assert!(view.contains(want), "no {want} in\n{view}");
     }
-    assert!(!view.contains("debug_dump"));
+    assert!(!view.contains("__debug_dump"), "skipped, but has a wrapper in\n{view}");
 }
 
 /// Every wrapper of `geom`, called from C as Blood will call it.

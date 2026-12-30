@@ -23,6 +23,7 @@ extern crate rustc_span;
 extern crate rustc_target;
 
 mod encode;
+mod marks;
 mod subset;
 mod view;
 mod wrappers;
@@ -40,8 +41,12 @@ use std::process::{Command, exit};
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
-        // For `cargo-blood`, which has no hash function of its own.
+        // These two are for `cargo-blood`, which has no hash function of its own.
         Some("--digest") => args[1..].iter().for_each(|f| println!("{}", digest(Path::new(f)))),
+        Some("--sources") => {
+            let files: Vec<&Path> = args[2..].iter().map(Path::new).collect();
+            println!("{}", view::sources(Path::new(&args[1]), &files));
+        }
         Some(rustc) if is_consumer(&args) => compile(rustc, &args[1..]),
         Some(rustc) => {
             let error = Command::new(rustc).args(&args[1..]).exec();

@@ -1,9 +1,13 @@
 //! `cargo blood build [-p CRATE] [--target T] [--out DIR]`: builds one crate with `blood-rustc` into
 //! `DIR/libblood_rust.a` and `DIR/view.bview.json`.
 
+mod sources;
+
+use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio, exit};
+use std::time::SystemTime;
 
 const USAGE: &str = "usage: cargo blood build [-p CRATE] [--target T] [--out DIR]";
 const LIBRARY: &str = "libblood_rust.a";
@@ -52,19 +56,60 @@ fn build(options: &Options) -> Result<()> {
     check_replaceable(&out)?;
     let own = std::env::current_exe().map_err(|e| format!("cannot find myself: {e}"))?;
     let driver = own.with_file_name("blood-rustc");
+    // A source saved during the build may differ from what rustc has read, and the view must not call the
+    // library up to date then. Cargo sees the difference the next time.
+    const ATTEMPTS: usize = 3;
+    let mut changed = None;
+    for _ in 0..ATTEMPTS {
+        let started = SystemTime::now();
+        let Built { library, digest, view, sources } = compile(options, &driver, &out)?;
+        let parent = out.parent().unwrap_or(&out);
+        std::fs::create_dir_all(parent).map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+        // The view names its sources relative to itself.
+        let mut list = Command::new(&driver);
+        list.arg("--sources").arg(resolved_out(&out)?).args(&sources);
+        let list = output(&mut list)?;
+        // Checked after they were read. Cargo itself may write `Cargo.lock`.
+        changed = sources.into_iter().find(|s| {
+            let modified = s.metadata().and_then(|m| m.modified());
+            !s.ends_with("Cargo.lock") && modified.map_or(true, |m| m >= started)
+        });
+        if changed.is_none() {
+            let line = digest_line(&digest);
+            let view = view.replacen(&line, &format!("{line},\n\"sources\": {}", list.trim_end()), 1);
+            return publish(&library, &view, &out);
+        }
+    }
+    Err(format!(
+        "{} changes whenever cargo builds, so the library may not match it: something, such as a build \
+         script, writes it every time",
+        changed.unwrap_or_default().display()
+    ))
+}
 
+struct Built {
+    library: PathBuf,
+    digest: String,
+    /// As the driver wrote it: without the sources.
+    view: String,
+    sources: BTreeSet<PathBuf>,
+}
+
+fn compile(options: &Options, driver: &Path, out: &Path) -> Result<Built> {
     let mut rustc = cargo("rustc");
     rustc
         .args(["--lib", "--crate-type", "staticlib", "--release"])
         // With `panic = "abort"` in the crate's profile a panic would end the Blood program.
         .args(["--config", "profile.release.panic=\"unwind\""])
+        // The user's setting would make the paths in cargo's dep-info relative to another directory.
+        .args(["--config", "build.dep-info-basedir=\".\""])
         .args(["--message-format", "json-render-diagnostics"])
         .args(options.package.iter().flat_map(|p| ["-p", p]))
         .args(options.target.iter().flat_map(|t| ["--target", t]))
         // Marks the consumer crate for the driver. Cargo does not notice a changed driver by itself, but
         // it does notice a changed argument.
-        .args(["--", "--cfg", &format!("blood_driver=\"{}\"", digest(&driver, &driver)?)])
-        .env("RUSTC_WORKSPACE_WRAPPER", &driver);
+        .args(["--", "--cfg", &format!("blood_driver=\"{}\"", digest(driver, driver)?)])
+        .env("RUSTC_WORKSPACE_WRAPPER", driver);
     let messages = output(&mut rustc)?;
     // The crate itself is built last.
     let artifact = messages.lines().rfind(|l| l.contains(r#""reason":"compiler-artifact""#));
@@ -81,10 +126,17 @@ fn build(options: &Options) -> Result<()> {
     }
     let files = strings_after(artifact, r#""filenames":["#);
     let library = files.iter().find(|f| f.ends_with(".a")).ok_or("cargo reported no static library")?;
-    let library = Path::new(library);
+    let library = PathBuf::from(library);
 
-    let view = find_view(library, &digest(&driver, library)?, &metadata)?;
-    publish(library, &view, &out)
+    let digest = digest(driver, &library)?;
+    let directory = |key: &str| {
+        let found = strings_after(&metadata, &format!("\"{key}\":")).into_iter().next();
+        found.map(PathBuf::from).ok_or(format!("cargo metadata has no `{key}`"))
+    };
+    let (target, build) = (directory("target_directory")?, directory("build_directory")?);
+    let view = find_view(&library, &digest, &target, &build)?;
+    let sources = sources::find(&library, &messages, &metadata, &[&target, &build, out])?;
+    Ok(Built { library, digest, view, sources })
 }
 
 /// Cargo from the driver's toolchain, whatever toolchain the crate's directory selects.
@@ -109,23 +161,21 @@ fn digest(driver: &Path, file: &Path) -> Result<String> {
     Ok(output(Command::new(driver).arg("--digest").arg(file))?.trim().to_string())
 }
 
+/// The line of the view that says which library it belongs to.
+fn digest_line(digest: &str) -> String {
+    format!("\"lib_digest\": \"{digest}\"")
+}
+
 /// The driver has written the view next to the library as rustc made it, in cargo's build directory. Cargo
 /// has copied only the library from there, and may keep others, so the digest tells which view is right.
-fn find_view(library: &Path, digest: &str, metadata: &str) -> Result<PathBuf> {
-    let directory = |key: &str| {
-        let found = strings_after(metadata, &format!("\"{key}\":"));
-        found.into_iter().next().ok_or(format!("cargo metadata has no `{key}`"))
-    };
-    let (target, build) = (directory("target_directory")?, directory("build_directory")?);
-    let profile = library.parent().and_then(|d| d.strip_prefix(&target).ok());
-    let deps = Path::new(&build)
-        .join(profile.ok_or("the library is outside cargo's target directory")?)
-        .join("deps");
+fn find_view(library: &Path, digest: &str, target: &Path, build: &Path) -> Result<String> {
+    let profile = library.parent().and_then(|d| d.strip_prefix(target).ok());
+    let deps = build.join(profile.ok_or("the library is outside cargo's target directory")?).join("deps");
     let entries = std::fs::read_dir(&deps).map_err(|e| format!("cannot read {}: {e}", deps.display()))?;
     let views = entries.flatten().map(|e| e.path()).filter(|p| p.to_string_lossy().ends_with(".bview.json"));
-    let expected = format!("\"lib_digest\": \"{digest}\"");
+    let expected = digest_line(digest);
     let mut matching =
-        views.filter(|v| std::fs::read_to_string(v).is_ok_and(|text| text.contains(&expected)));
+        views.filter_map(|v| std::fs::read_to_string(v).ok()).filter(|text| text.contains(&expected));
     matching.next().ok_or(format!(
         "cargo has the library but {} has no view for it: run `cargo clean`, then build again",
         deps.display()
@@ -168,6 +218,13 @@ fn resolve(out: &Path) -> Result<PathBuf> {
     Ok(resolved)
 }
 
+/// The output directory without links in the path to it, even if it does not exist yet.
+fn resolved_out(out: &Path) -> Result<PathBuf> {
+    let parent = out.parent().unwrap_or(out);
+    let real = parent.canonicalize().map_err(|e| format!("cannot find {}: {e}", parent.display()))?;
+    Ok(real.join(out.file_name().unwrap_or_default()))
+}
+
 /// The output directory is replaced as a whole, so it may hold nothing but an earlier output.
 fn check_replaceable(out: &Path) -> Result<()> {
     let cannot = |e| format!("cannot use {} for the output: {e}", out.display());
@@ -190,7 +247,7 @@ fn check_replaceable(out: &Path) -> Result<()> {
 }
 
 /// Puts both files in place at once, so that Blood never sees one without the other.
-fn publish(library: &Path, view: &Path, out: &Path) -> Result<()> {
+fn publish(library: &Path, view: &str, out: &Path) -> Result<()> {
     let sibling = |kind: &str| {
         let name = out.file_name().unwrap_or_default().display();
         out.with_file_name(format!(".{name}.{kind}-{}", std::process::id()))
@@ -199,9 +256,9 @@ fn publish(library: &Path, view: &Path, out: &Path) -> Result<()> {
     let copy = || {
         std::fs::create_dir_all(&new)?;
         std::fs::copy(library, new.join(LIBRARY))?;
-        std::fs::copy(view, new.join(VIEW))
+        std::fs::write(new.join(VIEW), view)
     };
-    let copied = copy().map(|_| ()).map_err(|e| format!("cannot write {}: {e}", new.display()));
+    let copied = copy().map_err(|e| format!("cannot write {}: {e}", new.display()));
     // Checked again, because the build may have taken minutes.
     let published = copied.and_then(|()| check_replaceable(out)).and_then(|()| swap(&new, out, &old));
     if published.is_err() {
@@ -272,8 +329,7 @@ mod tests {
     #[test]
     fn failed_copy_leaves_no_temporary_directory() {
         let dir = earlier_output("copy");
-        let library = dir.join("out").join(LIBRARY);
-        let message = publish(&library, &dir.join("no-such-view"), &dir.join("out")).unwrap_err();
+        let message = publish(&dir.join("no-such-library"), "{}", &dir.join("out")).unwrap_err();
         assert!(message.contains("cannot write"), "{message}");
         assert_only_earlier_output(&dir);
     }

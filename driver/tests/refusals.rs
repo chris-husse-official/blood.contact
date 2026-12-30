@@ -3,7 +3,6 @@
 mod common;
 
 use common::*;
-use std::process::Command;
 
 /// Compiles `source` as a consumer crate and expects an error containing every part of `want`.
 fn refused(source: &str, want: &[&str]) {
@@ -12,23 +11,7 @@ fn refused(source: &str, want: &[&str]) {
 
 fn refused_with(options: &[&str], source: &str, want: &[&str]) {
     let dir = fresh_dir("refused");
-    let file = dir.join("bad.rs");
-    std::fs::write(&file, source).unwrap();
-    let out = Command::new(BLOOD_RUSTC)
-        .args([
-            "rustc",
-            "--edition=2024",
-            "--crate-type=staticlib",
-            "--crate-name=bad",
-            "--cfg",
-            "blood_driver=\"test\"",
-            "--out-dir",
-        ])
-        .arg(&dir)
-        .args(options)
-        .arg(&file)
-        .output()
-        .unwrap();
+    let out = compile(&dir, "bad", options, source);
     assert_eq!(out.status.code(), Some(1), "accepted:\n{source}\n{}", stderr(&out));
     for part in want {
         assert!(stderr(&out).contains(part), "no `{part}` for\n{source}\nin\n{}", stderr(&out));
@@ -78,6 +61,17 @@ fn functions_that_cannot_cross() {
     refused_fn("pub async fn f()", &["`f`"]);
 }
 
+/// A symbol has to be ASCII. The error is about the item, not about the wrappers.
+#[test]
+fn names_that_are_no_symbol() {
+    refused("#[blood::visible] pub fn größe() {}", &["`größe`", "ASCII", "bad.rs:1"]);
+    refused(
+        "#[blood::visible] pub struct S { v: Vec<u8> } impl S { pub fn größe(&self) {} }",
+        &["`S::größe`", "ASCII", "skip", "bad.rs:1"],
+    );
+    refused("#[blood::visible] pub struct Größe { v: Vec<u8> }", &["`Größe`", "ASCII", "bad.rs:1"]);
+}
+
 #[test]
 fn lifetimes_that_cannot_cross() {
     refused_fn("pub fn f() -> &'static str", &["'static"]);
@@ -85,11 +79,33 @@ fn lifetimes_that_cannot_cross() {
     refused_fn("pub fn f<'a>(x: &'a str, y: &'a str) -> &'a str", &["more than one parameter"]);
     refused_fn("pub fn f<'a, 'b: 'a>(x: &'a str, y: &'b str) -> &'a str", &["bound"]);
     refused_fn("pub fn f<'a>(x: &'a str) where 'a: 'static", &["bound"]);
+    refused_fn("pub fn f() -> &'static Obj", &["&'static Obj"]);
     // `x` is decoded into the wrapper's own stack frame: the result would dangle.
     refused(
         "#[blood::visible] pub struct P { pub a: u8 }
          impl P { pub fn all(&self) -> &[u8] { std::slice::from_ref(&self.a) } }",
         &["`P::all`", "borrows from `self`"],
+    );
+}
+
+/// With one lifetime for both, a method could keep `y` inside `x`.
+#[test]
+fn lifetimes_that_link_two_parameters() {
+    refused_fn("pub fn f<'a>(x: &'a mut Obj, y: &'a str)", &["`x`", "`y`", "`'a`", "lifetime of its own"]);
+    refused(
+        "#[blood::visible] pub struct S { v: Vec<u8> }
+         impl S { pub fn keep<'a>(&'a self, n: u8, text: &'a [u8]) {} }",
+        &["`S::keep`", "`self`", "`text`", "skip"],
+    );
+}
+
+/// Blood holds the bytes of a `Copy` value inline and may pass the address of a copy.
+#[test]
+fn results_borrowed_from_a_copy_type() {
+    refused(
+        "#[blood::visible] #[derive(Clone, Copy)] pub struct S { v: [u8; 4] }
+         impl S { pub fn bytes(&self) -> &[u8] { &self.v } }",
+        &["`S::bytes`", "borrows from `self`", "`Copy`", "by value"],
     );
 }
 
@@ -137,13 +153,27 @@ fn marks_that_mean_nothing() {
         "#[blood::visible] pub struct S; impl Clone for S { #[blood::skip] fn clone(&self) -> S { S } }",
         &["blood::skip"],
     );
+    refused("#[blood::expose] pub struct S;", &["blood::expose", "pub use"]);
+    refused("#[blood::visible] pub use std::fs::File;", &["blood::visible"]);
+    refused("#[blood::expose] pub use std::fs::*;", &["blood::expose", "one type"]);
+    refused("#[blood::expose] pub use std::fs::{File, Metadata};", &["blood::expose", "one type"]);
+    for arguments in
+        ["(open)", "()", "(methods = open)", "(methods = [a b])", "(methods = [a], b)", " = \"a\""]
+    {
+        let source = format!("#[blood::expose{arguments}] pub use std::fs::File;");
+        refused(&source, &["blood::expose", "methods = [first, second]"]);
+    }
+    refused(
+        "#[blood::expose(methods = [len])] #[blood::expose] pub use std::fs::File;",
+        &["blood::expose", "twice"],
+    );
+    refused("#[blood::expose(methods = [len, len])] pub use std::fs::File;", &["`len`", "twice"]);
 }
 
 #[test]
 fn types_that_cannot_be_visible() {
     refused("#[blood::visible] pub struct S<T> { pub t: T }", &["`S`", "generic"]);
     refused("#[blood::visible] pub struct S<'a> { pub t: &'a str }", &["`S`", "lifetime"]);
-    refused("#[blood::visible] #[derive(Clone, Copy)] pub struct S { a: u8 }", &["`S`", "Copy"]);
     refused("#[blood::visible] #[repr(align(16))] pub struct S { a: u8 }", &["`S`", "16"]);
     refused("#[blood::visible] pub struct S { a: [u8] }", &["`S`", "size"]);
     refused("mod m { mod n { #[blood::visible] pub struct S { a: u8 } } }", &["`S`", "crate root"]);
@@ -159,6 +189,57 @@ fn names_that_clash() {
         "pub mod a { #[blood::visible] pub struct S { pub x: u8 } }
          pub mod b { #[blood::visible] pub struct S { pub x: u8 } }",
         &["`S`", "a::S"],
+    );
+    refused(
+        "#[blood::expose] pub use std::fs::File;
+         #[blood::visible] pub struct File2 { pub x: u8 }
+         mod m { #[blood::visible] pub struct File { pub x: u8 } } pub use m::File as Mine;",
+        &["`File`", "same name in Blood"],
+    );
+}
+
+#[test]
+fn types_that_cannot_be_exposed() {
+    refused("#[blood::expose] pub use std::vec::Vec;", &["`Vec`", "generic"]);
+    refused("#[blood::expose] pub use std::path::Components;", &["`Components`", "lifetime"]);
+    refused("#[blood::expose] pub use std::arch::x86_64::__m128i;", &["`__m128i`", "16", "bad.rs:1"]);
+    refused("#[blood::expose] pub use std::path::Path;", &["`Path`", "size"]);
+    refused("#[blood::expose] pub use std::fs::copy;", &["`copy`", "struct or enum"]);
+    refused("#[blood::expose] pub use std::fmt::Display;", &["`Display`", "struct or enum"]);
+    refused("#[blood::expose] pub use std::fs;", &["`fs`", "struct or enum"]);
+    refused(
+        "mod m { pub struct S { v: u8 } } #[blood::expose] pub use m::S;",
+        &["`S`", "of this crate", "blood::visible"],
+    );
+    refused(
+        "#[blood::expose] pub use std::fs::File; #[blood::expose] pub use std::fs::File as Other;",
+        &["`Other`", "`File`", "already exposed"],
+    );
+    refused("mod m { mod n { #[blood::expose] pub use std::fs::File; } }", &["`File`", "crate root"]);
+}
+
+/// A listed method has to cross, or the list promises something that is not there.
+#[test]
+fn listed_methods_that_cannot_cross() {
+    refused(
+        "#[blood::expose(methods = [open])] pub use std::fs::File;",
+        &["`File::open`", "generic", "free function", "bad.rs:1"],
+    );
+    refused(
+        "#[blood::expose(methods = [sync_all, metadata])] pub use std::fs::File;",
+        &["`File::metadata`", "`Metadata`", "free function", "methods"],
+    );
+    refused("#[blood::expose(methods = [opn])] pub use std::fs::File;", &["`File`", "`opn`"]);
+    // `clone` comes from a trait.
+    refused("#[blood::expose(methods = [clone])] pub use std::time::Instant;", &["`clone`", "trait"]);
+}
+
+/// A type of another crate is exposed, not marked.
+#[test]
+fn foreign_types_that_are_not_exposed() {
+    refused(
+        "#[blood::visible] pub fn f(x: &std::fs::File) {}",
+        &["`f`", "`File`", "#[blood::expose] pub use"],
     );
 }
 

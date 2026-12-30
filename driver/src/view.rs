@@ -1,26 +1,57 @@
-//! The view: the JSON file that tells Blood what the library holds.
+//! The view: the JSON file that tells Blood what the library holds. `cargo-blood` adds the `sources`,
+//! because only cargo knows all of them, and their paths depend on where the view ends up.
 
-use crate::subset::{Crate, Field, Function, PlainKind, Shape, Variant};
+use crate::subset::{Crate, Field, Function, PlainKind, Shape, Skipped, Variant};
+use crate::{digest, fail};
+use std::path::{Component, Path, PathBuf};
 
 pub fn json(krate: &Crate, library_digest: &str) -> String {
-    format!(
-        "{{\n\"schema_version\": 1,\n\"crate\": {},\n\"target\": {},\n\"lib_digest\": {},\n\"types\": {},\n\"functions\": {}\n}}\n",
-        string(&krate.name),
-        string(&krate.target),
-        string(library_digest),
-        lines(krate.types.iter().map(definition)),
-        lines(krate.functions.iter().map(function)),
-    )
+    let rustc = rustc_interface::util::rustc_version_str().expect("a released rustc has a version");
+    let members = [
+        ("schema_version", "1".into()),
+        ("crate", string(&krate.name)),
+        ("rustc", string(&format!("rustc {rustc}"))),
+        ("target", string(&krate.target)),
+        // `cargo-blood` looks for this line.
+        ("lib_digest", string(library_digest)),
+        ("types", lines(krate.types.iter().map(definition))),
+        ("functions", lines(krate.functions.iter().map(function))),
+        ("skipped", lines(krate.skipped.iter().map(skipped))),
+    ];
+    format!("{{\n{}\n}}\n", members.map(|(key, value)| format!("\"{key}\": {value}")).join(",\n"))
+}
+
+/// The `sources` of a view in `directory`. All paths are absolute, without links to directories.
+pub fn sources(directory: &Path, files: &[&Path]) -> String {
+    let mut sources: Vec<_> = files.iter().map(|f| (relative(directory, f), digest(f))).collect();
+    sources.sort();
+    let source = |(path, digest): &(String, String)| {
+        format!(r#"{{"path": {}, "digest": {}}}"#, string(path), string(digest))
+    };
+    lines(sources.iter().map(source))
+}
+
+fn relative(directory: &Path, file: &Path) -> String {
+    let shared = directory.components().zip(file.components()).take_while(|(a, b)| a == b).count();
+    let up = directory.components().skip(shared).map(|_| Component::ParentDir);
+    let path: PathBuf = up.chain(file.components().skip(shared)).collect();
+    path.into_os_string().into_string().unwrap_or_else(|p| {
+        fail(&format!("the name of a source file is not UTF-8, so the view cannot hold it: {}", p.display()))
+    })
 }
 
 fn definition(shape: &Shape) -> String {
     match shape {
-        Shape::Object(object) => format!(
-            r#"{{"name": {}, "kind": "object", "size": {}, "drop": {}}}"#,
-            string(&object.name),
-            object.size,
-            string(&object.drop_symbol)
-        ),
+        Shape::Object(object) => {
+            let (name, size) = (string(&object.name), object.size);
+            match &object.drop_symbol {
+                Some(drop) => {
+                    let drop = string(drop);
+                    format!(r#"{{"name": {name}, "kind": "object", "size": {size}, "drop": {drop}}}"#)
+                }
+                None => format!(r#"{{"name": {name}, "kind": "inline", "size": {size}}}"#),
+            }
+        }
         Shape::Plain(plain) => match &plain.kind {
             PlainKind::Struct(name) => {
                 let fields = list(plain.variants[0].fields.iter().map(field));
@@ -55,6 +86,10 @@ fn function(f: &Function) -> String {
         optional(f.error.as_ref().map(type_use)),
         optional(f.borrows.map(|i| i.to_string())),
     )
+}
+
+fn skipped(s: &Skipped) -> String {
+    format!(r#"{{"item": {}, "reason": {}}}"#, string(&s.item), string(&s.reason))
 }
 
 fn field(field: &Field) -> String {
@@ -101,8 +136,6 @@ fn lines(items: impl Iterator<Item = String>) -> String {
     format!("[\n{}\n]", items.collect::<Vec<_>>().join(",\n"))
 }
 
-/// Everything written here is an identifier, a target name or a digest, except that `--target` can name
-/// a file.
 fn string(text: &str) -> String {
     let mut json = String::from("\"");
     for c in text.chars() {
