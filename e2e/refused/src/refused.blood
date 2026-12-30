@@ -1,0 +1,81 @@
+/// What Blood must refuse. This package never builds: `just refused` compares the lines that end in `refused:` and a
+/// code with those that `blood check` refuses, and with its codes. Everything else here has to be accepted.
+namespace refusedapp
+
+priv const ORIGIN: geom.Point = geom.Point { x: 0.0, y: 0.0 }
+
+// ---- an object is released once
+
+fn never_released() needs { geom.Rust } fails { geom.GeomError } {
+    let p = geom.Polygon.new("p")?
+    p.touch() // refused: linear_not_consumed
+}
+
+fn not_released_on_failure(move p: geom.Polygon) -> f64 needs { geom.Rust } fails { geom.GeomError } {
+    let area = p.area()? // refused: linear_not_consumed
+    p.release()
+    area
+}
+
+fn released_twice(move p: geom.Polygon) needs { geom.Rust } {
+    p.release()
+    p.release() // refused: use_after_move
+}
+
+fn used_after_release(move p: geom.Polygon) -> u64 needs { geom.Rust } {
+    p.release()
+    p.len() // refused: use_after_move
+}
+
+fn released_by_a_borrower(p: geom.Polygon) needs { geom.Rust } {
+    p.release() // refused: moved_read_param
+}
+
+fn cloned(p: geom.Polygon) needs { geom.Rust } {
+    let q = p.clone() // refused: not_copyable
+    q.release()
+}
+
+// ---- `&mut` excludes every other borrow
+
+fn changed_through_a_shared_borrow(p: geom.Polygon) needs { geom.Rust } {
+    p.push(ORIGIN) // refused: cannot_mutate_immutable_borrow
+}
+
+fn change_one(mut a: geom.Polygon, b: geom.Polygon) needs { geom.Rust } {
+    a.push(ORIGIN)
+    b.touch()
+}
+
+fn lent_twice(mut p: geom.Polygon) needs { geom.Rust } {
+    change_one(mut p, p) // refused: aliased_call_arguments
+}
+
+fn release_kept(mut kept: Option<geom.Polygon>) needs { geom.Rust } {
+    if move kept.take() is .Some(p) { p.release() }
+}
+
+fn released_while_viewed(mut kept: Option<geom.Polygon>) needs { geom.Rust } {
+    if kept is .Some(p) {
+        release_kept(mut kept) // refused: live_view
+        p.touch()
+    }
+}
+
+// ---- what only the import may do
+
+fn raw_operation() needs { geom.Rust } {
+    let _ = geom.Rust.Polygon__drop([]) // refused: privacy_violation
+}
+
+fn storage_of_an_object(p: geom.Polygon) needs { geom.Rust } {
+    let _ = p.cell // refused: sealed_field_read
+}
+
+fn method_that_rust_skips(p: geom.Polygon) needs { geom.Rust } {
+    let _ = p.debug_dump() // refused: dot_call
+}
+
+fn call_from_another_thread() needs { geom.Rust, std.tasks.Tasks } {
+    let _ = std.tasks.par_map([1.0f64]) { x => geom.midpoint(ORIGIN, ORIGIN) } // refused: service_wiring
+}

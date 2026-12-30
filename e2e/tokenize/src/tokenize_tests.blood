@@ -1,0 +1,64 @@
+/// The boundary to `tiktoken-rs`: texts and lists that cross in both directions, and both kinds of errors.
+namespace tokenizeapp
+
+priv fn tokenizer() -> tokenize.CoreBPE needs { tokenize.Rust } {
+    let assert .Ok(bpe) = try tokenize.cl100k()
+    bpe
+}
+
+/// Empty, with a zero byte, with characters of up to four bytes, long, and eight of random characters.
+priv fn texts() -> Vec<str> {
+    let texts: Vec<str> = ["", "a", "hello world", "a\u{0}b\u{0}", "Größe, 你好, 🦀 and \u{0301}", "the quick brown fox ".repeat(200)]
+    let characters = ["a", "Z", " ", "\n", "0", "é", "ß", "你", "🦀", "\u{0}", "\u{0301}", "\u{10ffff}"]
+    for seed in 0..8 {
+        let rng = std.rand.seeded(seed)
+        let text = ""
+        for _ in 0..seed * 5 + 1 { text.push(characters[rng.below(characters.len())]) }
+        texts.push(text)
+    }
+    texts
+}
+
+test "encode_matches_oracle" {
+    provide { tokenize.Rust } {
+        let bpe = tokenizer()
+        defer tokenize.CoreBPE.release(move bpe)
+        assert bpe.encode_ordinary("hello world") == [15339, 1917]
+        for text in texts() { assert bpe.encode_ordinary(text) == tokenize.oracle_encode(text) }
+    }
+}
+
+test "decode_roundtrip" {
+    provide { tokenize.Rust } {
+        let bpe = tokenizer()
+        defer tokenize.CoreBPE.release(move bpe)
+        for text in texts() {
+            let tokens = bpe.encode_ordinary(text)
+            assert tokens.is_empty() == text.is_empty()
+            assert bpe.decode_bytes(tokens)? == std.bytes.of_str(text)
+            assert bpe.decode(tokens)? == text
+        }
+    }
+}
+
+test "unknown_token_fails" {
+    provide { tokenize.Rust } {
+        let bpe = tokenizer()
+        defer tokenize.CoreBPE.release(move bpe)
+        assert (try bpe.decode_bytes([15339, 4000000000])) is .Err(e) && e == .{ token: 4000000000 }
+    }
+}
+
+/// `decode` fails with an `anyhow::Error`, of which only the text crosses.
+test "message_error_text" {
+    provide { tokenize.Rust } {
+        let bpe = tokenizer()
+        let unknown = try bpe.decode([4000000000])
+        // The first of the bytes of a crab.
+        let half = try bpe.decode([bpe.encode_ordinary("🦀")[0]])
+        bpe.release()
+        // The texts belong to Blood, so they outlive the tokenizer.
+        assert unknown is .Err(e) && e.message.contains("4000000000")
+        assert half is .Err(e) && e.message.contains("utf-8")
+    }
+}
