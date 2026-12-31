@@ -131,10 +131,99 @@ loop-time:
     echo "loop-time: $ms ms from the edit to the verdict (limit: 5000 ms)"
     ((ms <= 5000))
 
-# Tests on wasm32: not there yet
-wasm:
-    @echo "just wasm: not implemented. Tests on wasm32 come with the WASM milestone (M3, Task 11 of the plan)." >&2
-    @exit 1
+# The suites without threads and sockets on wasm32: in node, and as C that wasm2c makes and clang compiles
+wasm: _tools _wasm-all
+
+[parallel]
+_wasm-all: (_wasm-suite "geom") (_wasm-suite "rope") (_wasm-suite "shapes") (_wasm-suite "tokenize") (_wasm-suite "speed") _wasm-ends _wasm-web
+
+# `blood test` runs on the host only, so a program is made of the package's tests, with `e2e/wasm/tests.awk`.
+_wasm-suite package: (_wasm-library package "wasm32-wasip1" (root / "target/e2e/wasm" / package / "rust-wasi"))
+    #!/usr/bin/env bash
+    set -euo pipefail
+    app="$1app" dir="{{work}}/wasm/$1"
+    mkdir -p "$dir/src"
+    : > "$dir/calls" > "$dir/left-out"
+    write() { if ! cmp -s - "$1" <<< "$2"; then printf '%s\n' "$2" > "$1"; fi; }
+    write "$dir/package.blood" "Package { name: \"$app\", src: \"src\", ffi: Ffi { rust: Rust { dir: \"rust-out\", targets: [RustTarget { target: \"wasm32-wasi\", dir: \"rust-wasi\" }] } } }"
+    for file in "{{root}}/e2e/$1/src/"*_tests.blood; do
+        name=$(basename "$file" _tests.blood)
+        write "$dir/src/$name.blood" "$(awk -v file="$name" -v app="$app" -v calls="$dir/calls" -v left_out="$dir/left-out" -f "{{root}}/e2e/wasm/tests.awk" "$file")"
+    done
+    write "$dir/src/main.blood" "$(awk -v app="$app" -v crate="$1" -f "{{root}}/e2e/wasm/main.awk" "$dir/calls")"
+    cd "$dir"
+    tests=$(wc -l < calls)
+    if (($(cat calls left-out | wc -l) != $(cat "{{root}}/e2e/$1/src/"*_tests.blood | grep -c '^test "'))); then echo "$1 wasm: FAILED: tests.awk has not seen every test"; exit 1; fi
+    said=$("{{just_executable()}}" blood="{{blood}}" work="{{work}}" _wasm-run "$1" "$app.main" 0)
+    if ! grep -qx "$tests tests, 0 failed" <<< "$said"; then
+        printf '%s wasm: FAILED: not all of the %s tests ran\n' "$1" "$tests"; exit 1
+    fi
+    printf '%s wasm: %s tests passed in node and through wasm2c, %s bytes%s\n' "$1" "$tests" "$(wc -c < node.wasm)" "$(awk '{ printf "%s%s", NR == 1 ? ". Not these, which start processes: " : ", ", $0 }' left-out)"
+
+# Builds a program of the package in the working directory, runs it both ways, and writes what it wrote. It must end
+# with `status`, and write the same both ways.
+_wasm-run name main status:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{invocation_directory()}}"
+    dir="{{work}}/wasm/$1"
+    mkdir -p "$dir/c"
+    # The headers for SIMD that wasm2c's C needs are not part of wasm2c.
+    for way in node c; do
+        if [[ $way == c ]]; then export BLOOD_CPU=-mno-simd128; else unset BLOOD_CPU; fi
+        said=$("{{blood}}" build --release --target wasm32-wasi --db "$dir/db-$way" "$2" -o "$dir/$way.wasm" < /dev/null 2>&1) || { printf '%s: FAILED\n%s\n' "$1" "$said" >&2; exit 1; }
+    done
+    wabt=$(dirname "$(dirname "$(readlink -f "$(command -v wasm2c)")")")
+    runtime="$wabt/share/wabt/wasm2c"
+    # clang takes some seconds. Nothing has changed if the program and this directory have not.
+    key=$(cat "$dir/c.wasm" "{{root}}/e2e/wasm/host.c" <(echo "$wabt") | sha256sum)
+    if [[ ! -x $dir/program || $(cat "$dir/key" 2> /dev/null) != "$key" ]]; then
+        cd "$dir/c"
+        wasm2c "$dir/c.wasm" --module-name prog --num-outputs 8 -o prog.c
+        printf '%s\0' prog_*.c "{{root}}/e2e/wasm/host.c" "$runtime/wasm-rt-impl.c" "$runtime/wasm-rt-mem-impl.c" | xargs -0 -P 8 -n 1 clang -O1 -w -I. -I"$wabt/include" -I"$runtime" -c
+        clang prog_*.o host.o wasm-rt-impl.o wasm-rt-mem-impl.o -lm -o "$dir/program"
+        echo "$key" > "$dir/key"
+    fi
+    for way in node c; do
+        status=0
+        if [[ $way == node ]]; then run=(node --no-warnings "{{root}}/e2e/wasm/run.mjs" "$dir/node.wasm"); else run=("$dir/program"); fi
+        timeout 60 "${run[@]}" < /dev/null > "$dir/$way.out" 2> "$dir/$way.err" || status=$?
+        if ((status != $3)); then
+            printf '%s: FAILED: exit %s instead of %s (%s)\n' "$1" "$status" "$3" "$way" >&2
+            tail -n 20 "$dir/$way.out" "$dir/$way.err" >&2
+            exit 1
+        fi
+    done
+    diff "$dir/node.out" "$dir/c.out" >&2
+    cat "$dir/node.out"
+
+# How a panic in Rust ends a program, and a number that Rust's `usize` cannot hold
+_wasm-ends: (_wasm-library "shapes" "wasm32-wasip1" (root / "e2e/wasm/rust-wasi"))
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}/e2e/wasm"
+    run() { "{{just_executable()}}" blood="{{blood}}" work="{{work}}" _wasm-run "$@"; }
+    panic=$(run panic wasmapp.panic.main 134)
+    range=$(run range wasmapp.range.main 101)
+    if [[ $panic != before || $range != 4294967295.0 ]]; then printf 'wasm: FAILED: a call did not stop the program\n%s\n%s\n' "$panic" "$range"; exit 1; fi
+    for way in node c; do
+        if ! grep -q 'asked to panic' "{{work}}/wasm/panic/$way.err" || ! grep -q '^wasm trap: ' "{{work}}/wasm/panic/$way.err"; then
+            printf 'wasm: FAILED: not what a panic says (%s)\n' "$way"; cat "{{work}}/wasm/panic/$way.err"; exit 1
+        fi
+    done
+    printf 'wasm: a panic and a number that is too large trap, in node and through wasm2c\n'
+
+# A library for a page, which imports nothing
+_wasm-web: (_wasm-library "shapes" "wasm32-unknown-unknown" (root / "e2e/wasm/rust-web"))
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "{{work}}/wasm/web"
+    cd "{{root}}/e2e/wasm"
+    said=$("{{blood}}" build --release --target wasm32-unknown --emit cdylib --db "{{work}}/wasm/web/db" wasmapp.web -o "{{work}}/wasm/web/web.wasm" < /dev/null 2>&1) || { printf 'web: FAILED\n%s\n' "$said"; exit 1; }
+    printf 'web wasm: %s, %s bytes\n' "$(node web.mjs "{{work}}/wasm/web/web.wasm")" "$(wc -c < "{{work}}/wasm/web/web.wasm")"
+
+_wasm-library crate target out:
+    cd conformance && "{{root}}/target/release/cargo-blood" blood build -p {{crate}} --target {{target}} --out "{{out}}"
 
 # Build the compiler and its std store from `blood-fork/`, under a minute. Never replaces a pair that exists
 blood:

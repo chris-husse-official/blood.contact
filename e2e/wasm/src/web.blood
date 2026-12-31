@@ -1,0 +1,27 @@
+/// What a page calls: a library for wasm32-unknown-unknown, which imports nothing.
+namespace wasmapp.web
+
+/// The sum of what Rust says about texts and lists of `n` parts, which needs more memory than the module starts with.
+@export("texts_and_lists")
+pub fn texts_and_lists(n: u32) -> u64 {
+    provide { shapes.Rust } {
+        let list = shapes.count(n, 7)
+        let sum: u64 = 0
+        for i in list { sum += i.to_u64() }
+        let long = "ab".repeat(n.to_u64())
+        assert shapes.echo(long) == long
+        let at = shapes.places(long, 'b')
+        for i in at { sum += i }
+        let token = shapes.Token.new(n, long)
+        sum += token.id().to_u64() + token.into_len()
+        sum
+    }
+}
+
+@export("panics")
+pub fn panics() -> u64 {
+    provide { shapes.Rust } {
+        shapes.explode()
+        1
+    }
+}
