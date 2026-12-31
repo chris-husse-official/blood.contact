@@ -2,14 +2,14 @@
 //! because only cargo knows all of them, and their paths depend on where the view ends up.
 
 use crate::fail;
-use crate::subset::{Crate, Field, Function, PlainKind, Shape, Skipped, Take, Variant};
+use crate::subset::{Crate, Field, Function, PlainKind, Shape, Skipped, Variant};
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
 pub fn json(krate: &Crate, library_digest: &str) -> String {
     let rustc = rustc_interface::util::rustc_version_str().expect("a released rustc has a version");
     let members = [
-        ("schema_version", "1".into()),
+        ("schema_version", "2".into()),
         ("crate", string(&krate.name)),
         ("rustc", string(&format!("rustc {rustc}"))),
         ("target", string(&krate.target)),
@@ -17,7 +17,6 @@ pub fn json(krate: &Crate, library_digest: &str) -> String {
         ("lib_digest", string(library_digest)),
         ("types", lines(krate.types.iter().map(definition))),
         ("functions", lines(krate.functions.iter().map(function))),
-        ("takes", lines(krate.takes.iter().map(take))),
         ("skipped", lines(krate.skipped.iter().map(skipped))),
     ];
     format!("{{\n{}\n}}\n", members.map(|(key, value)| format!("\"{key}\": {value}")).join(",\n"))
@@ -92,10 +91,6 @@ fn function(f: &Function) -> String {
         optional(f.error.as_ref().map(type_use)),
         optional(f.borrows.map(|i| i.to_string())),
     )
-}
-
-fn take(Take { element, symbol }: &Take) -> String {
-    format!(r#"{{"of": {}, "symbol": {}}}"#, type_use(&Shape::Scalar(element)), string(symbol))
 }
 
 fn skipped(s: &Skipped) -> String {

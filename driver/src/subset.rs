@@ -3,6 +3,7 @@
 //! The description holds no compiler types, so it outlives the analysis run.
 
 use crate::marks::{self, ExposedType, Methods};
+use rustc_ast::expand::allocator::AllocatorKind;
 use rustc_hir::LangItem;
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId, LOCAL_CRATE};
@@ -14,7 +15,7 @@ use rustc_span::{DUMMY_SP, Span, kw, sym};
 use rustc_trait_selection::infer::InferCtxtExt;
 use rustc_trait_selection::regions::OutlivesEnvironmentBuildExt;
 use rustc_trait_selection::traits::{ObligationCause, ObligationCtxt};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 pub struct Crate {
     pub name: String,
@@ -22,15 +23,9 @@ pub struct Crate {
     /// Each is a [`Shape::Plain`], a [`Shape::Object`] or a [`Shape::Message`].
     pub types: Vec<Shape>,
     pub functions: Vec<Function>,
-    pub takes: Vec<Take>,
+    /// The crate or one it depends on has a `#[global_allocator]`.
+    pub has_allocator: bool,
     pub skipped: Vec<Skipped>,
-}
-
-/// The function that copies a buffer of a result to Blood and frees it.
-pub struct Take {
-    /// The type of the elements.
-    pub element: &'static str,
-    pub symbol: String,
 }
 
 /// A public method of an exposed type that Blood does not get.
@@ -64,16 +59,15 @@ pub enum Shape {
 }
 
 impl Shape {
-    /// The element types of the buffers that such a value may own.
-    pub fn buffers(&self) -> BTreeSet<&'static str> {
+    /// Whether such a value may own a buffer.
+    pub fn owns_buffer(&self) -> bool {
         match self {
-            Shape::String | Shape::Message { .. } => BTreeSet::from(["u8"]),
-            Shape::Vec(element) => BTreeSet::from([*element]),
+            Shape::String | Shape::Vec(_) | Shape::Message { .. } => true,
             Shape::Plain(plain) => {
-                plain.variants.iter().flat_map(|v| &v.fields).flat_map(|f| f.shape.buffers()).collect()
+                plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.owns_buffer())
             }
-            Shape::Ref { to, .. } => to.buffers(),
-            Shape::Scalar(_) | Shape::Str | Shape::Slice { .. } | Shape::Object(_) => BTreeSet::new(),
+            Shape::Ref { to, .. } => to.owns_buffer(),
+            Shape::Scalar(_) | Shape::Str | Shape::Slice { .. } | Shape::Object(_) => false,
         }
     }
 }
@@ -179,14 +173,10 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
         _ => None,
     });
     types.extend(messages.collect::<BTreeMap<_, _>>().into_values());
-    let results = functions.iter().flat_map(|f| [Some(&f.result), f.error.as_ref()]).flatten();
-    let elements: BTreeSet<_> = types.iter().chain(results).flat_map(Shape::buffers).collect();
-    // No function or type has a name that starts with a digit, so none can have such a symbol.
-    let take = |element| Take { element, symbol: format!("{}__0take_{element}", collector.prefix) };
     Crate {
-        takes: elements.into_iter().map(take).collect(),
         name: tcx.crate_name(LOCAL_CRATE).to_string(),
         target: tcx.sess.opts.target_triple.tuple().to_string(),
+        has_allocator: tcx.allocator_kind(()) == Some(AllocatorKind::Global),
         types,
         functions,
         skipped: collector.skipped,
@@ -511,7 +501,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 
     /// The element of a slice, which both languages read in place.
     fn element(&self, ty: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
-        let plain = self.plain(ty).filter(|shape| shape.buffers().is_empty());
+        let plain = self.plain(ty).filter(|shape| !shape.owns_buffer());
         let why = match plain {
             Some(shape) if self.c_layout(ty).is_some_and(|(size, _)| size > 0) => return Ok(shape),
             Some(Shape::Plain(Plain { kind: PlainKind::Struct(_), .. })) => {
@@ -633,7 +623,7 @@ impl<'tcx> Collector<'_, 'tcx> {
     /// Why no method of the type can take `self`, and what helps, if it is plain and owns a text or a list.
     fn why_no_self(&self, t: &ExposedType) -> Option<String> {
         let shape = self.plain(self.tcx.type_of(t.item).instantiate_identity())?;
-        if shape.buffers().is_empty() {
+        if !shape.owns_buffer() {
             return None;
         }
         let is_enum = self.tcx.def_kind(t.item) == DefKind::Enum;
@@ -726,7 +716,7 @@ impl<'tcx> Collector<'_, 'tcx> {
     fn parameter(&self, ty: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
         let shape = self.shape(ty)?;
         let why = match &shape {
-            shape if !shape.buffers().is_empty() => {
+            shape if shape.owns_buffer() => {
                 "owns a text or a list, as only a result can: take `&str` or `&[T]` instead"
             }
             Shape::Plain(_) if self.plain(ty).is_none() => {

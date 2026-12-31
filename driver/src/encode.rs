@@ -3,10 +3,11 @@
 //! - a scalar is one word, sign-extended or as its bits; `&str` and `&[T]` are two, pointer and length;
 //! - a plain struct is its fields in order;
 //! - an enum or `Option` is the number of the variant, then room for the largest one;
-//! - an owned `String` or `Vec` is three: pointer, length and capacity. Blood hands them to the function that
-//!   takes the buffer over (see [`crate::wrappers`]);
+//! - an owned `String` or `Vec` is three: pointer, length and capacity of a buffer that Blood takes over;
 //! - an error that is not plain is its text, as a `String`;
 //! - an object is no word at all: it goes into its own slot.
+//!
+//! Of a result, the first word is returned and the others go to memory (see [`crate::wrappers`]).
 //!
 //! The functions here return Rust source.
 
@@ -48,26 +49,39 @@ fn field_offsets(plain: &Plain, variant: &Variant, at: usize) -> Vec<usize> {
     (0..variant.fields.len()).map(|i| first + after(i)).collect()
 }
 
-/// Statements that move the value of the variable `value` into the words of `out` from `at` on, and its
-/// objects into `slot0`, `slot1`, .. in the order of the type. `slots` counts them.
+/// Statement that stores word number `at` of a result.
+fn put(at: usize, word: &str) -> String {
+    match at {
+        0 => format!("word = {word}; "),
+        _ => format!("*out.add({at}) = {word}; "),
+    }
+}
+
+/// Statements that move the value of the variable `value` into words from number `at` on (word 0 is the variable
+/// `word`, the others are in `out`), and its objects into `slot0`, `slot1`, .. in the order of the type. `slots`
+/// counts them.
 ///
 /// None of them can panic after the first write, so a buffer or an object has one owner at any time: Rust, or
 /// Blood after status 0 or 1. Only printing and dropping an error can panic, and it has no other parts.
 pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> String {
+    let hand_over = |buffer: &str| {
+        let parts: String = (0..3).map(|k| put(at + k, &format!("parts[{k}]"))).collect();
+        format!("{{ let parts = hand_over({buffer}); {parts}}} ")
+    };
     match shape {
-        Shape::Scalar("f32" | "f64") => format!("*out.add({at}) = {value}.to_bits() as u64; "),
-        Shape::Scalar(_) => format!("*out.add({at}) = {value} as u64; "),
-        Shape::Str | Shape::Slice { .. } => format!(
-            "*out.add({at}) = {value}.as_ptr() as usize as u64; *out.add({}) = {value}.len() as u64; ",
-            at + 1
-        ),
-        Shape::String => format!("hand_over(out.add({at}), {value}.into_bytes()); "),
-        Shape::Vec(_) => format!("hand_over(out.add({at}), {value}); "),
+        Shape::Scalar("f32" | "f64") => put(at, &format!("{value}.to_bits() as u64")),
+        Shape::Scalar(_) => put(at, &format!("{value} as u64")),
+        Shape::Str | Shape::Slice { .. } => {
+            put(at, &format!("{value}.as_ptr() as usize as u64"))
+                + &put(at + 1, &format!("{value}.len() as u64"))
+        }
+        Shape::String => hand_over(&format!("{value}.into_bytes()")),
+        Shape::Vec("usize") => hand_over(&format!("widened({value}, |x| x as u64)")),
+        Shape::Vec("isize") => hand_over(&format!("widened({value}, |x| x as i64)")),
+        Shape::Vec(_) => hand_over(value),
         Shape::Message { has_display, .. } => {
             let format = if *has_display { "{e}" } else { "{e:?}" };
-            format!(
-                "hand_over(out.add({at}), text_of({value}, |e| rt::format!(\"{format}\")).into_bytes()); "
-            )
+            hand_over(&format!("text_of({value}, |e| rt::format!(\"{format}\")).into_bytes()"))
         }
         Shape::Object(_) => {
             *slots += 1;
@@ -79,7 +93,7 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
             for (number, variant) in plain.variants.iter().enumerate() {
                 let _ = write!(arms, "{} => {{ ", plain.source(variant, |i| format!("f{i}")));
                 if plain.is_tagged() {
-                    let _ = write!(arms, "*out.add({at}) = {number}; ");
+                    arms += &put(at, &number.to_string());
                 }
                 for (i, offset) in field_offsets(plain, variant, at).into_iter().enumerate() {
                     arms += &encode(&variant.fields[i].shape, &format!("f{i}"), offset, slots);
@@ -91,11 +105,11 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
     }
 }
 
-/// An expression for the plain value whose words start at `at` in `words`. It returns status 2 from the
-/// wrapper if the words are no such value.
+/// An expression for the plain value whose words start at `at` in the array `words`. It returns from the wrapper,
+/// as a panic does, if the words are no such value.
 pub fn decode(shape: &Shape, words: &str, at: usize) -> String {
     match shape {
-        Shape::Scalar(name) => decode_scalar(name, &format!("*{words}.add({at})")),
+        Shape::Scalar(name) => decode_scalar(name, &format!("{words}[{at}]")),
         Shape::Plain(plain) => {
             let source = |variant: &Variant| {
                 let offsets = field_offsets(plain, variant, at);
@@ -106,7 +120,7 @@ pub fn decode(shape: &Shape, words: &str, at: usize) -> String {
             }
             let arms =
                 plain.variants.iter().enumerate().map(|(number, v)| format!("{number} => {}, ", source(v)));
-            format!("match *{words}.add({at}) {{ {}_ => return 2 }}", arms.collect::<String>())
+            format!("match {words}[{at}] {{ {}_ => return PANICKED }}", arms.collect::<String>())
         }
         _ => unreachable!("only plain values are passed as words"),
     }
@@ -127,6 +141,6 @@ fn decode_scalar(name: &str, word: &str) -> String {
 pub fn checked(to: &str, from: &str, value: &str) -> String {
     format!(
         "match <{to} as rt::convert::TryFrom<{from}>>::try_from({value}) \
-         {{ rt::result::Result::Ok(n) => n, rt::result::Result::Err(_) => return 2 }}"
+         {{ rt::result::Result::Ok(n) => n, rt::result::Result::Err(_) => return PANICKED }}"
     )
 }
