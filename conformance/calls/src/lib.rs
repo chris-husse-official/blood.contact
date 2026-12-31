@@ -245,6 +245,12 @@ pub fn each_cow(text: &str, f: impl FnMut(std::borrow::Cow<'_, str>)) {
         .for_each(f);
 }
 
+/// A closure next to a value of any type of Blood. Rust drops the value if it doesn't give it back.
+#[cfg_attr(blood, blood::visible)]
+pub fn keep_if<T, F: FnMut(u8) -> bool>(value: T, mut keep: F, tries: u8) -> Option<T> {
+    (0..tries).all(|i| keep(i)).then_some(value)
+}
+
 /// An object of one byte, so a list has them at every address.
 #[cfg_attr(blood, blood::visible)]
 pub struct Tiny {

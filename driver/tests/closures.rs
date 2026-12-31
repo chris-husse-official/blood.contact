@@ -128,11 +128,11 @@ fn next_to_types_of_blood() {
     let view = view(
         "#[blood::expose] pub type Queue<T> = std::collections::VecDeque<T>;
          #[blood::visible] pub fn f<F, T, G: FnMut(u8)>(g: F, x: T, h: G) -> T where F: Fn(u8) -> u64 { loop {} }
-         #[blood::visible] pub fn all<T: Ord>(q: Queue<T>, g: impl Fn(u8) -> u64) -> Queue<T> { loop {} }",
+         #[blood::visible] pub fn all<T>(q: Queue<T>, g: impl Fn(u8) -> u64) -> Queue<T> { loop {} }",
     );
     let f = view["functions"].find("name", "f");
-    let kinds: Vec<_> = f["params"].list().iter().map(|p| format!("{:?}", p["type"]["kind"])).collect();
-    assert_eq!(kinds, ["\"closure\"", "\"element\"", "\"closure\""]);
+    let kinds: Vec<_> = f["params"].list().iter().map(|p| p["type"]["kind"].str()).collect();
+    assert_eq!(kinds, ["closure", "element", "closure"]);
     assert_eq!(f["elements"].list().len(), 1);
     // A closure that gets one of them is left out for now, and says so.
     let skipped = view["skipped"].find("item", "Queue::retain");

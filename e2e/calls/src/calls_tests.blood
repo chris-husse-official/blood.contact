@@ -181,6 +181,14 @@ test "tuples and characters" {
     }
 }
 
+test "a closure next to a value of any type" {
+    provide { calls.Rust } {
+        let ran: Vec<u8> = []
+        assert calls.keep_if("a text", { i => ran.push(i); true }, 3) is .Some(kept) && kept == "a text" && ran == [0, 1, 2]
+        assert calls.keep_if([[1u64], [2, 3]], { i => i < 1 }, 3) is .None
+    }
+}
+
 test "objects that change hands" {
     provide { calls.Rust } {
         let bag = calls.Bag.fill(4) { i => calls.Item.new(i, "x") }

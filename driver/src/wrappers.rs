@@ -524,11 +524,12 @@ fn sized_function(symbol: &str, count: usize, declared: &[String], body: &str) -
     )
 }
 
-/// The C parameters in a list of them, whose types can have commas, too.
+/// The C parameters in a list of them, whose types can have commas, too. The type of a closure has an arrow.
 fn parameters(declared: &str) -> Vec<&str> {
     let (mut found, mut depth, mut start) = (Vec::new(), 0, 0);
     for (i, c) in declared.char_indices() {
         match c {
+            '>' if declared[..i].ends_with('-') => {}
             '<' | '[' | '(' => depth += 1,
             '>' | ']' | ')' => depth -= 1,
             ',' if depth == 0 => {
