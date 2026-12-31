@@ -378,3 +378,16 @@ fn results_that_borrow_from_a_value() {
     assert_eq!(methods(&view, "Table"), ["get"]);
     assert!(self::why(&view, "Table::get_or").contains(why), "{}", self::why(&view, "Table::get_or"));
 }
+
+#[test]
+fn bounds_that_no_value_has() {
+    for (bound, f) in [
+        ("Default", "fn f<T: Default>() -> T { T::default() }"),
+        ("Copy", "fn f<T: Copy>(x: T) -> (T, T) { (x, x) }"),
+    ] {
+        let want = format!(
+            "it needs `T: {bound}`, which no type of Blood has for Rust: expose a free function that picks"
+        );
+        refused(&format!("#[blood::visible] pub {f}"), &[&want]);
+    }
+}

@@ -60,26 +60,14 @@ pub fn native(case: u32, count: u64) -> (u64, u64) {
                 |all, i| all.get(&keys[i as usize]).map_or(0, |item| item.id),
             )
         }
-        2 => times(
-            count,
-            VecDeque::new(),
-            (0..count).collect(),
-            VecDeque::push_back,
-            |all, _| all.pop_front().unwrap_or(0),
-        ),
-        3 => times(
-            count,
-            VecDeque::new(),
-            (0..count).map(item).collect(),
-            VecDeque::push_back,
-            |all, _| all.pop_front().map_or(0, |item| item.id),
-        ),
-        _ => times(
-            count,
-            BinaryHeap::new(),
-            (0..count).map(mixed).collect(),
-            BinaryHeap::push,
-            |all, _| all.pop().unwrap_or(0),
-        ),
+        2 => times(count, VecDeque::new(), (0..count).collect(), VecDeque::push_back, |all, _| {
+            all.pop_front().unwrap_or(0)
+        }),
+        3 => times(count, VecDeque::new(), (0..count).map(item).collect(), VecDeque::push_back, |all, _| {
+            all.pop_front().map_or(0, |item| item.id)
+        }),
+        _ => times(count, BinaryHeap::new(), (0..count).map(mixed).collect(), BinaryHeap::push, |all, _| {
+            all.pop().unwrap_or(0)
+        }),
     }
 }

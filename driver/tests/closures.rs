@@ -100,7 +100,11 @@ fn closures_that_rust_keeps() {
         ("pub fn f(g: Box<dyn FnOnce(Obj) -> Obj + Send>)", true, false),
         ("pub fn f(g: impl Fn() + Send)", true, false),
         ("pub fn f(g: &(dyn Fn() + Sync))", false, true),
-        ("pub fn f<G>(g: G) where G: Fn() + Sync + Send + 'static + std::panic::UnwindSafe + std::panic::RefUnwindSafe", true, true),
+        (
+            "pub fn f<G>(g: G) where G: Fn() + Sync + Send + 'static + std::panic::UnwindSafe + std::panic::RefUnwindSafe",
+            true,
+            true,
+        ),
         ("pub fn f(g: std::sync::Arc<dyn Fn(u8) -> Result<u8, String> + Send + Sync>)", true, true),
         // All copies have one state.
         ("pub fn f(g: impl Fn() + Clone + 'static)", false, false),

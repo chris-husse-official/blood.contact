@@ -275,9 +275,15 @@ pub fn module(krate: &Crate) -> String {
     for f in krate.functions.iter().chain(&krate.helpers) {
         source += &wrapper(f, &f.symbol, &krate.exact, argument);
         if let Some(symbol) = &f.lent_symbol {
-            source += &wrapper(f, symbol, &krate.exact, |i, shape| {
-                if i == 0 { lent_self(shape) } else { argument(i, shape) }
-            });
+            source +=
+                &wrapper(
+                    f,
+                    symbol,
+                    &krate.exact,
+                    |i, shape| {
+                        if i == 0 { lent_self(shape) } else { argument(i, shape) }
+                    },
+                );
         }
     }
     if krate.serde.is_some() || krate.keeps_serde_values() {
@@ -625,8 +631,10 @@ pub fn types(function: &Function) -> String {
     // A future of such a function runs on this thread: none of them can be started.
     for (p, _) in function.elements.iter().enumerate().filter(|(_, e)| e.is_read()) {
         let words = format!("<{} as Value>::WORDS", erased::path(p));
-        let _ =
-            writeln!(body, "            let _making{p} = unsafe {{ serde_any::expect::<{p}>(g{p}, {words}) }};");
+        let _ = writeln!(
+            body,
+            "            let _making{p} = unsafe {{ serde_any::expect::<{p}>(g{p}, {words}) }};"
+        );
     }
     body
 }
