@@ -54,6 +54,8 @@ pub struct Crate {
     pub skipped: Vec<Skipped>,
     /// For functions that take or give any value of Blood's.
     pub serde: Serde,
+    /// The numbers that the generic types are compiled for: see [`crate::exact`].
+    pub exact: Vec<usize>,
 }
 
 impl Crate {
@@ -75,13 +77,22 @@ impl Crate {
         })
     }
 
-    /// Whether Rust writes or reads values of Blood that it keeps.
-    pub fn keeps_serde_values(&self) -> bool {
+    /// The type parameters that Blood gives, of every type and function.
+    fn elements(&self) -> impl Iterator<Item = &Parameter> {
         let of_types = self.types.iter().filter_map(|shape| match shape {
             Shape::Object(object) => Some(&object.elements),
             _ => None,
         });
-        of_types.chain(self.functions.iter().map(|f| &f.elements)).flatten().any(|e| e.uses_serde())
+        of_types.chain(self.functions.iter().map(|f| &f.elements)).flatten()
+    }
+
+    pub fn is_generic(&self) -> bool {
+        self.elements().next().is_some()
+    }
+
+    /// Whether Rust writes or reads values of Blood that it keeps.
+    pub fn keeps_serde_values(&self) -> bool {
+        self.elements().any(|e| e.uses_serde())
     }
 
     /// Says of each type and value of data whether it can hold itself.
@@ -470,6 +481,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
         foreign: collector.foreign(),
         skipped: collector.skipped,
         serde: collector.serde,
+        exact: collector.exact,
     };
     futures::check_names(&mut krate);
     krate.find_recursive();
@@ -553,6 +565,7 @@ struct Collector<'a, 'tcx> {
     stand_ins: &'a [StandIn],
     generic_data: data::Generics,
     data: data::Cell<'tcx>,
+    exact: Vec<usize>,
 }
 
 impl<'a, 'tcx> Collector<'a, 'tcx> {
@@ -580,6 +593,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             stand_ins: &marked.stand_ins,
             generic_data,
             data: Default::default(),
+            exact: marked.exact.iter().copied().collect(),
         }
     }
 
@@ -716,7 +730,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             return refuse(self, "has no fixed size, so Blood cannot store it");
         }
         let (mut size, mut align) = (0, 1);
-        for of_values in erased::sizes(t.elements.len()) {
+        for of_values in erased::sizes(t.elements.len(), &self.exact) {
             let ty = self.erased(t.sized(tcx, |p| of_values[p]));
             match tcx.layout_of(env.as_query_input(ty)) {
                 Ok(layout) => {
@@ -1445,6 +1459,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             (Shape::Ref { mutable: true, to }, _) if matches!(&**to, Shape::Object(object) if object.drop_symbol.is_some()) => {
                 Ok(shape)
             }
+            // And one for a value of its own that it may change: `Place<T>`.
+            (Shape::Ref { mutable: true, to }, _) if matches!(**to, Shape::Element { .. }) => Ok(shape),
             (Shape::Slice { mutable: true, .. } | Shape::Ref { mutable: true, .. }, _) => refuse(
                 "is `&mut`, and of what Rust lends, Blood can change in place an object that is not `Copy`, and \
                  nothing else: offer a function that changes it",

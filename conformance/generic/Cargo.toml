@@ -9,3 +9,5 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }
 [dependencies]
 indexmap = "2"
 lru = "0.18"
+slotmap = "1"
+dashmap = "6"

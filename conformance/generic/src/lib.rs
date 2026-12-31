@@ -3,6 +3,7 @@
 pub mod closures;
 pub mod maps;
 pub mod native;
+pub mod shared;
 
 use std::collections::VecDeque;
 

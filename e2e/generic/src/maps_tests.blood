@@ -103,13 +103,25 @@ priv fn drop_maps() needs { generic.Rust } {
     let cache = generic.cache<str, Order>(2)
     for i in 0..5 { let _ = cache.push("$i", order(i)) }
     cache.release()
+    let shared = generic.Shared.new<str, Order>()
+    for i in 0..10 { let _ = shared.insert("a key with a buffer ${i % 7}", order(i)) }
+    { let one = shared.remove("a key with a buffer 1"); assert one is .Some(_) }
+    if shared.get_mut("a key with a buffer 2") is .Some(held) { held.value_mut().set(order(7)); held.release() }
+    shared.release()
+    let slots = generic.Slots.new<Large>()
+    let keys = [slots.insert(large(i)) for i in 0..10]
+    { let one = slots.remove(keys[3]); assert one is .Some(_) && slots.remove(keys[3]) is .None }
+    slots.release()
 }
 
 test "maps end each value once" {
     provide { generic.Rust } {
-        for _ in 0..50 { drop_maps() }
+        for _ in 0..200 { drop_maps() }
         let before = generic.heap_in_use()
-        for _ in 0..50 { drop_maps() }
-        assert generic.heap_in_use() == before
+        for _ in 0..1000 { drop_maps() }
+        // `malloc` keeps some freed blocks and counts them as used, a few
+        // more or less in each run. One lost block of the smallest size (24
+        // bytes) in each round is still more than this.
+        assert generic.heap_in_use() < before + 16_000
     }
 }

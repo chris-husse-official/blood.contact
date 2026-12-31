@@ -173,3 +173,20 @@ test "nothing is left behind by closures" {
         assert after < before + 5_000
     }
 }
+
+/// The library has its containers for these numbers themselves, and for `u16` it has not.
+test "numbers in closures" {
+    provide { generic.Rust } {
+        let list = generic.map(listed([5u64, 3, 9, std.u64.MAX]), { move n => (n % 1000).to_i32() })
+        generic.sort_by_key(mut list, { n => -n })
+        assert values(move list) == [615i32, 9, 5, 3]
+        let small = listed([1i32, -2, 3, std.i32.MIN])
+        small.retain_mut({ mut n => n = n / 2; n != 0 })
+        let texts = generic.map(move small, { move n => "$n" })
+        assert values(move texts) == ["-1", "1", "-1073741824"]
+        let back = generic.map(listed(["a", "bcd"]), { move text => text.len() })
+        assert values(move back) == [1u64, 3]
+        let other = generic.map(listed([1u16, 2]), { move n => (n, n.to_u64()) })
+        assert values(move other) == [(1u16, 1u64), (2, 2)]
+    }
+}

@@ -173,8 +173,9 @@ test "each value ends once, wherever it is dropped" {
     provide { net.Rust } {
         for _ in 0..30 { lose_values() }
         let before = net.heap_in_use()
-        for _ in 0..30 { lose_values() }
-        // 1 of the more than 1000 values has 64 KiB.
-        assert net.heap_in_use() < before + 32_768
+        for _ in 0..100 { lose_values() }
+        // What other tests have left on the threads of the runtime comes and goes meanwhile. A value has 64 KiB, so one that
+        // is lost in each round is six times this.
+        assert net.heap_in_use() < before + 1_048_576
     }
 }

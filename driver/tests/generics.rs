@@ -249,6 +249,40 @@ fn types_that_are_told_apart() {
     }
 }
 
+/// What Blood may change in place: a `&mut` of the value itself, also in an `Option` or a tuple.
+#[test]
+fn values_to_change() {
+    let view = view(
+        "use std::collections::{BTreeMap, VecDeque, btree_map, vec_deque};
+         #[blood::expose] pub type Queue<T> = VecDeque<T>;
+         #[blood::expose] pub type Changing<'a, T> = vec_deque::IterMut<'a, T>;
+         #[blood::expose] pub type Sorted<K, V> = BTreeMap<K, V>;
+         #[blood::expose] pub type Entry<'a, K: Ord, V> = btree_map::Entry<'a, K, V>;
+         #[blood::expose] pub type Values<'a, K, V> = btree_map::IterMut<'a, K, V>;
+         #[blood::visible] pub fn first<T>(all: &mut Queue<T>) -> &mut T { &mut all[0] }",
+    );
+    let place = |name: &str| {
+        format!(r#"{{"kind": "ref", "mut": true, "to": {{"kind": "element", "name": "{name}"}}}}"#)
+    };
+    let of = |owner: &str, name: &str| {
+        let all = view["functions"].list();
+        all.iter().find(|f| f["owner"] == Json::parse(owner) && f["name"].str() == name).cloned().expect(name)
+    };
+    let some = |what: &str| Json::parse(&format!(r#"{{"kind": "option", "of": {what}}}"#));
+    assert_eq!(of("null", "first")["result"], Json::parse(&place("T")));
+    assert_eq!(of(r#""Queue""#, "get_mut")["result"], some(&place("T")));
+    assert_eq!(of(r#""Changing""#, "next")["result"], some(&place("T")));
+    // It is tied to the map, not to the entry, which is gone.
+    let entry = of(r#""Entry""#, "or_insert");
+    assert_eq!(entry["result"], Json::parse(&place("V")));
+    assert_eq!(entry["borrows"], Json::parse(r#"[[{"param": 0, "lifetime": 0}]]"#));
+    let both = format!(
+        r#"{{"kind": "tuple", "parts": [{{"kind": "ref", "mut": false, "to": {{"kind": "element", "name": "K"}}}}, {}]}}"#,
+        place("V")
+    );
+    assert_eq!(of(r#""Values""#, "next")["result"], some(&both));
+}
+
 /// Blood makes room for the value, so the size that the view has is the one of the type with Blood's largest value.
 #[test]
 fn values_in_place_have_room() {
@@ -259,4 +293,101 @@ fn values_in_place_have_room() {
     );
     // Eight words and the glue for `a` and `b`, where the glue leaves room for `None`, and one word for `c`.
     assert_eq!(view["types"].find("name", "Pair")["size"], Json::parse("152"));
+}
+
+/// Next to those for any value of Blood, the crate has the containers for these numbers themselves.
+#[test]
+fn numbers_as_themselves() {
+    let of = |mark: &str| {
+        view(&format!(
+            "use std::collections::{{BTreeMap, BinaryHeap, VecDeque}};
+             #[blood::expose{mark}] pub type Heap<T: Ord> = BinaryHeap<T>;
+             #[blood::expose] pub type Queue<T> = VecDeque<T>;
+             #[blood::expose] pub type Sorted<K: Ord, V> = BTreeMap<K, V>;
+             pub struct Entries<'a, K, V>(std::collections::btree_map::IterMut<'a, K, V>);
+             #[blood::expose] pub type Each<'a, K, V> = Entries<'a, K, V>;
+             impl<'a, K, V> Entries<'a, K, V> {{
+                 pub fn next(&mut self) -> Option<(&'a K, &'a mut V)> {{ self.0.next() }}
+             }}
+             #[blood::visible] pub fn entries<'a, K, V>(of: &'a mut BTreeMap<K, V>) -> Entries<'a, K, V> {{
+                 Entries(of.iter_mut())
+             }}"
+        ))
+    };
+    let (all, plain) = (of("(exact = [u8, i64, u64, i32])"), of(""));
+    let sizes = r#"[{"type": "u8", "size": 16}, {"type": "u64", "size": 19}, {"type": "i32", "size": 22},
+        {"type": "i64", "size": 23}]"#;
+    assert_eq!(all["exact"], Json::parse(sizes));
+    // Blood sees no other difference.
+    assert_eq!((&all["types"], &all["functions"]), (&plain["types"], &plain["functions"]));
+}
+
+#[test]
+fn exact_types_that_make_no_sense() {
+    let refuse = |mark: &str, of: &str, want: &str| {
+        refused(&format!("#[blood::expose({mark})] pub {of};"), &[want]);
+    };
+    let queue = "type Queue<T> = std::collections::VecDeque<T>";
+    refuse("exact = [String]", queue, "`String` cannot be `exact`: only whole numbers like `u64` can");
+    refuse("exact = [f64]", queue, "`f64` cannot be `exact`");
+    refuse("exact = [u64, u64]", queue, "`u64` is listed twice");
+    refuse("exact = [u64], exact = [u8]", queue, "`blood::expose` takes nothing");
+    let not_for_any = "`exact` belongs on a `pub type` with a type parameter that Blood gives";
+    refuse("exact = [u64]", "type Queue = std::collections::VecDeque<u64>", not_for_any);
+    refuse("exact = [u64]", "use std::time::Duration", not_for_any);
+}
+
+/// `dashmap` writes its methods like this: the lifetime of the `impl` is not one of the type.
+#[test]
+fn a_lifetime_of_the_impl_alone() {
+    let source = "pub struct Map<K> { all: Vec<K> }
+         pub struct Held<'a, K>(&'a K);
+         impl<'a, K: 'a + Eq> Map<K> {
+             pub fn new() -> Self { Map { all: Vec::new() } }
+             pub fn first(&'a self) -> Option<Held<'a, K>> { self.all.first().map(Held) }
+             pub fn either(&'a self, _other: &'a [u8]) -> Held<'a, K> { Held(&self.all[0]) }
+             pub fn any() -> Option<Held<'a, K>> { None }
+         }
+         impl<'a, 'b: 'a, K: 'a> Held<'b, K> { pub fn shorter(&self) -> Option<&'a K> { None } }";
+    let of = format!(
+        "{source} #[blood::expose] pub type Table<K: Eq> = Map<K>; #[blood::expose] pub type Lent<'a, K> = Held<'a, K>;"
+    );
+    let view = view(&of);
+    let borrows = |name: &str| view["functions"].find("name", name)["borrows"].clone();
+    assert_eq!(borrows("first"), Json::parse(r#"[[{"param": 0}]]"#));
+    assert_eq!(borrows("either"), Json::parse(r#"[[{"param": 0}, {"param": 1}]]"#));
+    assert!(why(&view, "Lent::shorter").contains("lifetime"), "{}", why(&view, "Lent::shorter"));
+}
+
+/// Rust gets a copy of the words of a value that is lent to it, and the copy is gone when the call ends.
+#[test]
+fn results_that_borrow_from_a_value() {
+    let why = "`, a value of Blood that Rust only has during the call";
+    refused(
+        "#[blood::visible] pub fn larger<'a, T: Ord>(a: &'a T, b: &'a T) -> &'a T { a.max(b) }",
+        &[&format!("its result borrows from `a{why}")],
+    );
+    let view = view(
+        "pub struct Map<K>(Vec<K>);
+         #[blood::expose] pub type Table<K: Eq> = Map<K>;
+         impl<K: Eq> Map<K> {
+             pub fn get(&self, key: &K) -> Option<&K> { self.0.iter().find(|k| *k == key) }
+             pub fn get_or<'a>(&'a self, key: &'a K) -> &'a K { self.get(key).unwrap_or(key) }
+         }",
+    );
+    assert_eq!(methods(&view, "Table"), ["get"]);
+    assert!(self::why(&view, "Table::get_or").contains(why), "{}", self::why(&view, "Table::get_or"));
+}
+
+#[test]
+fn bounds_that_no_value_has() {
+    for (bound, f) in [
+        ("Default", "fn f<T: Default>() -> T { T::default() }"),
+        ("Copy", "fn f<T: Copy>(x: T) -> (T, T) { (x, x) }"),
+    ] {
+        let want = format!(
+            "it needs `T: {bound}`, which no type of Blood has for Rust: expose a free function that picks"
+        );
+        refused(&format!("#[blood::visible] pub {f}"), &[&want]);
+    }
 }

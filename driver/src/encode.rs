@@ -123,11 +123,11 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
         }
         Shape::Element { .. } if at == 0 => format!("word = {value}.give(out); "),
         Shape::Element { .. } => format!("{value}.give_all(out.add({at})); "),
+        Shape::Ref { mutable: true, to } if matches!(**to, Shape::Element { .. }) => {
+            put(at, &format!("{value}.address_mut()"))
+        }
         Shape::Ref { mutable: false, to } if matches!(**to, Shape::Element { .. }) => {
             put(at, &format!("{value}.address()"))
-        }
-        Shape::Ref { to, .. } if matches!(**to, Shape::Element { .. }) => {
-            put(at, &format!("{value}.address_to_change()"))
         }
         Shape::Definition(_) => unreachable!("no use of a type"),
         Shape::Closure(_) => unreachable!("only a parameter"),

@@ -1,0 +1,94 @@
+/// Values of Blood that stay in a container of Rust and change there.
+namespace genericapp
+
+test "a value of a map" {
+    provide { generic.Rust } {
+        let table = generic.Table.new<str, Order>()
+        for i in 0..10 { let _ = table.insert("$i", order(i)) }
+        if table.get_mut("3") is .Some(place) {
+            assert place.get() == order(3)
+            let lines = place.with({ mut order => order.id = 33; order.lines.push("a third line of order 3"); order.lines.len() })
+            assert lines == 3
+        } else { assert false }
+        assert table.get("3") is .Some(found) && found.id == 33 && found.lines[2] == "a third line of order 3"
+        if table.get_mut("4") is .Some(place) { place.set(order(44)) }
+        assert table.get("4") is .Some(found) && found == order(44)
+        let before = if table.get_mut("5") is .Some(place) { place.replace(order(55)) } else { order(0) }
+        assert before == order(5) && table.get("5") is .Some(found) && found == order(55)
+        if table.get_mut("10") is .Some(place) { place.release(); assert false }
+        table.release()
+    }
+}
+
+test "an entry" {
+    provide { generic.Rust } {
+        let words: Vec<str> = ["one", "two", "one", "three", "two", "one"]
+        let counts = generic.Table.new<str, u64>()
+        for word in words { counts.entry(word.clone()).or_insert(0).with({ mut n => { n += 1 } }) }
+        assert counts.get("one") is .Some(n) && n == 3
+        assert counts.get("two") is .Some(n) && n == 2
+        assert counts.len() == 3
+        let place = counts.entry("four").or_insert(4)
+        assert place.get() == 4
+        place.release()
+        assert counts.get("four") is .Some(n) && n == 4
+        // One that nobody fills.
+        let entry = counts.entry("five")
+        assert entry.key() == "five"
+        entry.release()
+        assert counts.len() == 4
+        counts.release()
+    }
+}
+
+test "all values" {
+    provide { generic.Rust } {
+        let table = generic.Table.new<str, Order>()
+        for i in 0..10 { let _ = table.insert("$i", order(i)) }
+        for (key, each) in table.iter_mut() {
+            if key != "7" { each.with({ mut order => { order.id += 100 } }) } else { each.release() }
+        }
+        for i in 0..10 { assert table.get("$i") is .Some(found) && found.id == (if i == 7 { 7 } else { i + 100 }) }
+        table.release()
+        let queue = generic.Queue.new<Large>()
+        for i in 0..10 { queue.push_back(large(i)) }
+        for each in queue.iter_mut() { each.with({ mut one => { one.parts[8] += 1; one.name = "new" } }) }
+        for i in 0..10 { assert queue.get(i) is .Some(one) && one.parts[8] == i + 1 && one.parts[0] == i && one.name == "new" }
+        // Two at a time: they are not the same one.
+        let all = queue.iter_mut()
+        if all.next() is .Some(a) {
+            if all.next() is .Some(b) {
+                assert b.get().parts[0] == 1
+                b.set(a.replace(large(77)))
+            } else { a.release() }
+        }
+        all.release()
+        assert queue.get(0) is .Some(one) && one == large(77)
+        assert queue.get(1) is .Some(one) && one.parts[8] == 1 && one.parts[0] == 0
+        queue.release()
+    }
+}
+
+priv fn change_values() needs { generic.Rust } {
+    let table = generic.Table.new<str, Order>()
+    for i in 0..10 { let _ = table.insert("$i", order(i)) }
+    for (_, each) in table.iter_mut() { each.set(order(3)) }
+    if table.get_mut("2") is .Some(place) { let _ = place.replace(order(5)) }
+    table.entry("11").or_insert(order(11)).release()
+    table.entry("11").or_insert(order(12)).release()
+    table.release()
+    let queue = generic.Queue.new<Large>()
+    for i in 0..10 { queue.push_back(large(i)) }
+    for each in queue.iter_mut() { each.with({ mut one => { one.name = "a new name that has a buffer of its own" } }) }
+    for each in queue.iter_mut() { each.set(large(1)) }
+    queue.release()
+}
+
+test "changed values end once" {
+    provide { generic.Rust } {
+        for _ in 0..50 { change_values() }
+        let before = generic.heap_in_use()
+        for _ in 0..50 { change_values() }
+        assert generic.heap_in_use() == before
+    }
+}

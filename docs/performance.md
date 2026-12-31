@@ -55,6 +55,31 @@ has the same loop; its `next` may be inlined, and Blood's call is not.
 Before, a `Match` was passed as an address: see "Inline `Copy` types" in the design. Rust is
 faster at counting because it can build `next` into the loop and leave out what the loop does not use.
 
+## Rust's containers with values of Blood
+
+`just bench-generic`: 100,000 values, nanoseconds for each to put it in and to get it (`pop` for the queue and the heap), the
+minimum of 20 rounds, at a load of 25. `Item` is a number and a text with a buffer. "Any" is the instance that takes every
+type of Blood; "exact" is the one that `#[blood::expose(exact = [u64])]` adds for this type. "Rust" does the same with a struct of
+its own, and may build the calls into its loop.
+
+| | put: Rust | any | exact | get: Rust | any | exact |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `IndexMap<u64, u64>` | 26.6 | 37.4 | 30.6 | 16.8 | 23.0 | 19.1 |
+| `IndexMap<str, Item>` | 45.8 | 80.4 | | 33.7 | 60.7 | |
+| `VecDeque<u64>` | 0.7 | 7.2 | 3.2 | 0.6 | 2.3 | 2.7 |
+| `VecDeque<Item>` | 3.8 | 10.1 | | 5.8 | 22.6 | |
+| `BinaryHeap<u64>` | 3.7 | 15.6 | 7.2 | 36.8 | 72.6 | 37.7 |
+| Blood's own `Map<u64, u64>` | | 10.7 | | | 4.8 | |
+| Blood's own `Map<str, Item>` | | 37.0 | | | 37.6 | |
+
+- With any type, each comparison, hash and drop is a call into Blood, and a heap does little else.
+- An exact number costs what the call itself costs: a heap of `u64` pops as fast as in Rust. Each such type makes the library longer to
+  build. For `conformance/generic`, whose maps have two parameters, two of them took a full build from 6 s to 17 s and
+  the library from 24.8 MB to 28.8 MB.
+- A map with texts as keys copies nothing. It asks Blood for the hash and for the comparison.
+- A channel costs what it costs in Rust. A struct with a text through two channels and a task of tokio, 64 at a time (the last row
+  of `just bench-net`): 481 ns in Rust, 515 ns in Blood.
+
 ## What is left
 
 - **A result with a second word**, about 1 ns: the word goes through memory. `Option` and `Result` did not get faster,
@@ -134,7 +159,8 @@ just rust
 just bench            # --release
 just bench x64        # --dev
 just bench release 500
-just bench-net        # calls that wait
+just bench-net        # calls that wait, and channels
+just bench-generic    # values of Blood in Rust's containers
 just bench-wasm       # in node and through wasm2c
 ```
 

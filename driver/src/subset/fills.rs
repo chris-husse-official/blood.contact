@@ -53,7 +53,28 @@ impl<'tcx> Collector<'_, 'tcx> {
     /// The same for a free function.
     pub(super) fn function_arguments(&self, item: DefId) -> Result<GenericArgsRef<'tcx>, String> {
         let args = GenericArgs::identity_for_item(self.tcx, item);
-        self.filled(item, args, 0, &[]).ok_or("generic: expose a free function that picks the types".into())
+        self.filled(item, args, 0, &[]).ok_or_else(|| match self.unknown_bound(item) {
+            Some(bound) => format!(
+                "it needs `{bound}`, which no type of Blood has for Rust: expose a free function that picks the types"
+            ),
+            None => "generic: expose a free function that picks the types".into(),
+        })
+    }
+
+    /// A bound on a parameter of `item` alone that no value of Blood can meet.
+    fn unknown_bound(&self, item: DefId) -> Option<String> {
+        let tcx = self.tcx;
+        let with = erased::arguments(tcx, item, |_| erased::WORDS, |p| tcx.mk_param_from_def(p));
+        let bounds = tcx.predicates_of(item).instantiate_identity(tcx).predicates;
+        bounds.iter().find_map(|bound| match bound.kind().skip_binder() {
+            ClauseKind::Trait(of) if of.trait_ref.args.len() == 1 => {
+                let ty::Param(p) = *of.self_ty().kind() else { return None };
+                let any = with[p.index as usize].expect_ty();
+                let has = generic::implements(tcx, generic::without_bounds(), of.def_id(), any);
+                (!has).then(|| format!("{}: {}", p.name, tcx.item_name(of.def_id())))
+            }
+            _ => None,
+        })
     }
 
     /// `args` with a type for each parameter that `item` has itself. One is a new parameter for Blood if it can be:

@@ -1,0 +1,79 @@
+/// `Heap` is marked `exact = [u64, i32]`: Rust keeps these two as themselves, in all containers of the library.
+namespace genericapp
+
+priv fn width_of<T: std.Clone + std.Portable + std.Shareable + std.Storable + std.Eq + std.Ord>() -> u64 needs { generic.Rust } {
+    let heap = generic.Heap.new<T>()
+    let width = generic.width(heap)
+    heap.release()
+    width
+}
+
+test "only the listed types are kept as themselves" {
+    provide { generic.Rust } {
+        assert width_of<u64>() == 8 && width_of<i32>() == 4
+        // One word, and the address of what knows it.
+        assert width_of<i64>() == 16 && width_of<u32>() == 16
+        assert width_of<str>() == 32
+    }
+}
+
+test "numbers of four bytes with a sign" {
+    provide { generic.Rust } {
+        let heap = generic.Heap.new<i32>()
+        for i in 0..100 { heap.push((i * 37 % 100).to_i32() - 50) }
+        assert heap.peek() is .Some(top) && top == 49
+        let last: i32 = 50
+        for _ in 0..100 { if heap.pop() is .Some(next) { assert next == last - 1; last = next } }
+        assert last == -50 && heap.is_empty()
+        heap.release()
+        let queue = generic.Queue.new<i32>()
+        for i in 0..9 { queue.push_back(-i.to_i32()) }
+        // The next value is right behind each: a change may not touch it.
+        if queue.get_mut(3) is .Some(place) { assert place.replace(7) == -3 }
+        for each in queue.iter_mut() { if each.get() < -6 { each.set(-1) } else { each.with({ mut n => { n = n - 1 } }) } }
+        let all: Vec<i32> = []
+        while queue.pop_front() is .Some(n) { all.push(n) }
+        assert all == [-1, -2, -3, 6, -5, -6, -7, -1, -1]
+        queue.release()
+    }
+}
+
+/// Every place in a row of numbers, whole words or not, and without a change to its neighbours.
+test "a number changes among others" {
+    provide { generic.Rust } {
+        let queue = generic.Queue.new<i32>()
+        for i in 0..9 { queue.push_back(i.to_i32()) }
+        for at in 0..9 {
+            if queue.get_mut(at) is .Some(place) { place.with({ mut n => { n = n - 100 } }) }
+            for i in 0..9 {
+                let want = if i <= at { i.to_i32() - 100 } else { i.to_i32() }
+                assert queue.get(i) is .Some(n) && n == want
+            }
+        }
+        queue.release()
+    }
+}
+
+/// Each type parameter has its own type in Rust, whatever the other one has.
+test "a number next to a value of Blood" {
+    provide { generic.Rust } {
+        let names = generic.Table.new<u64, str>()
+        for i in 0..50 { let _ = names.insert(i * i, "square of $i") }
+        { let old = names.insert(49, "seven"); assert old == .Some("square of 7") }
+        assert names.get(49) is .Some(name) && name == "seven"
+        assert names.get(50) is .None
+        let numbers = generic.Sorted.new<str, u64>()
+        for (key, name) in names.iter() { let _ = numbers.insert(name.to_owned(), key) }
+        names.release()
+        assert numbers.get("square of 9") is .Some(n) && n == 81
+        { let first = numbers.pop_first(); assert first == .Some(("seven", 49)) }
+        numbers.release()
+        let some = generic.Sorted.new<i32, u64>()
+        for i in 0..20 { let _ = some.insert(10 - i.to_i32(), i) }
+        let range = generic.between(some, -3, 1)
+        let sum: u64 = 0
+        for (_, n) in range { sum += n }
+        assert sum == 13 + 12 + 11 + 10
+        some.release()
+    }
+}

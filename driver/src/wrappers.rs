@@ -43,6 +43,7 @@
 use crate::closures;
 use crate::encode::{checked, decode, element, encode, words};
 use crate::erased;
+use crate::exact;
 use crate::operations::operations;
 use crate::parcel;
 use crate::subset::{Crate, Function, Nested, Object, Shape};
@@ -251,9 +252,12 @@ pub fn module(krate: &Crate) -> String {
     let hand_over = if krate.uses_malloc { HAND_OVER } else { HAND_OVER_A_COPY };
     let allocator = if krate.needs_allocator { ALLOCATOR } else { "" };
     let mut source = format!("mod __blood_wrappers {{{PRELUDE}{hand_over}{allocator}");
+    if krate.is_generic() {
+        source += &exact::source(&krate.exact, krate.keeps_serde_values());
+    }
     for shape in &krate.types {
         if let Shape::Object(object) = shape {
-            source += &drop_wrapper(object).unwrap_or_default();
+            source += &drop_wrapper(object, &krate.exact).unwrap_or_default();
         }
     }
     if krate.uses_streams() {
@@ -269,10 +273,17 @@ pub fn module(krate: &Crate) -> String {
         source += closures::PRELUDE;
     }
     for f in krate.functions.iter().chain(&krate.helpers) {
-        source += &wrapper(f, &f.symbol, argument);
+        source += &wrapper(f, &f.symbol, &krate.exact, argument);
         if let Some(symbol) = &f.lent_symbol {
             source +=
-                &wrapper(f, symbol, |i, shape| if i == 0 { lent_self(shape) } else { argument(i, shape) });
+                &wrapper(
+                    f,
+                    symbol,
+                    &krate.exact,
+                    |i, shape| {
+                        if i == 0 { lent_self(shape) } else { argument(i, shape) }
+                    },
+                );
         }
     }
     if krate.serde.is_some() || krate.keeps_serde_values() {
@@ -285,7 +296,10 @@ pub fn module(krate: &Crate) -> String {
     source + "}\n"
 }
 
-fn drop_wrapper(Object { path, drop_symbol, elements, size, .. }: &Object) -> Option<String> {
+fn drop_wrapper(
+    Object { path, drop_symbol, elements, size, .. }: &Object,
+    exact: &[usize],
+) -> Option<String> {
     let drop_symbol = drop_symbol.as_ref()?;
     if !elements.is_empty() {
         // The size is from the first run, which has another `Any`: see `erased.rs`.
@@ -297,7 +311,8 @@ fn drop_wrapper(Object { path, drop_symbol, elements, size, .. }: &Object) -> Op
             let _ = writeln!(body, "            let _making{p} = serde_any::expect_none::<{p}>();");
         }
         body += "            unsafe { rt::ptr::drop_in_place(object) }; Reply { status: 0, word: 0 }\n";
-        return Some(sized_function(drop_symbol, elements.len(), &[format!("object: *mut {path}")], &body));
+        let declared = [format!("object: *mut {path}")];
+        return Some(sized_function(drop_symbol, elements.len(), exact, &declared, &body));
     }
     Some(format!(
         "
@@ -497,7 +512,12 @@ pub fn call(function: &Function, arguments: &[Argument]) -> String {
 }
 
 /// The wrapper `symbol` for the function, with its arguments as `argument` prepares them.
-fn wrapper(function: &Function, symbol: &str, argument: impl Fn(usize, &Shape) -> Argument) -> String {
+fn wrapper(
+    function: &Function,
+    symbol: &str,
+    exact: &[usize],
+    argument: impl Fn(usize, &Shape) -> Argument,
+) -> String {
     let arguments: Vec<Argument> =
         function.parameters.iter().enumerate().map(|(i, (_, s))| argument(i, s)).collect();
     let mut declared: Vec<_> = (0..function.elements.len())
@@ -522,7 +542,7 @@ fn wrapper(function: &Function, symbol: &str, argument: impl Fn(usize, &Shape) -
     if function.elements.is_empty() {
         extern_function(symbol, &declared, &body)
     } else {
-        sized_function(symbol, function.elements.len(), &declared, &body)
+        sized_function(symbol, function.elements.len(), exact, &declared, &body)
     }
 }
 
@@ -537,35 +557,35 @@ pub fn takes(shape: &Shape, p: usize) -> bool {
     }
 }
 
-/// The same function for each number of words that a value of Blood can have in place: `N0`, `N1`, .. in `declared` and
-/// `body`, one for each of the `count` type parameters. `sizes` has a byte for each.
-fn sized_function(symbol: &str, count: usize, declared: &[String], body: &str) -> String {
-    let large = |text: &str| {
-        let mut text = text.to_string();
-        for p in 0..count {
-            text = text.replace(&format!("<N{p}, "), &format!("<{}, ", erased::WORDS));
-        }
-        text
+/// The same function for each size that a value of Blood can have: `V0`, `V1`, .. in the inner one are the types that
+/// stand for the `count` type parameters. `sizes` has a byte for each.
+fn sized_function(symbol: &str, count: usize, exact: &[usize], declared: &[String], body: &str) -> String {
+    let with = |text: &str, ty: &dyn Fn(usize) -> String| {
+        (0..count).fold(text.to_string(), |text, p| text.replace(&erased::path(p), &ty(p)))
     };
     let declared = declared.join(", ");
+    let outside = with(&declared, &|p| erased::path_of_size(erased::WORDS, p));
+    let inside = |text: &str| with(text, &|p| format!("V{p}"));
     let names: Vec<_> = (parameters(&declared).iter().filter_map(|p| p.split_once(": ")))
-        .map(|(name, ty)| if large(ty) == ty { name.to_string() } else { format!("{name}.cast()") })
+        .map(|(name, ty)| if inside(ty) == ty { name.to_string() } else { format!("{name}.cast()") })
         .collect();
-    let (names, outside) = (names.join(", "), large(&declared));
+    let names = names.join(", ");
     let mut arms = String::new();
-    let all = erased::sizes(count);
+    let all = erased::sizes(count, exact);
     for (i, sizes) in all.iter().enumerate() {
         let number = sizes.iter().rev().fold(0, |all, n| all << 8 | n);
         let pattern = if i + 1 == all.len() { "_".to_string() } else { number.to_string() };
-        let list = sizes.iter().map(usize::to_string).collect::<Vec<_>>().join(", ");
+        let list = sizes.iter().enumerate().map(|(p, size)| erased::path_of_size(*size, p));
+        let list = list.collect::<Vec<_>>().join(", ");
         writeln!(arms, "            {pattern} => sized::<{list}>({names}),").unwrap();
     }
-    let constants = (0..count).map(|p| format!("const N{p}: usize")).collect::<Vec<_>>().join(", ");
+    let types = (0..count).map(|p| format!("V{p}: Value")).collect::<Vec<_>>().join(", ");
+    let (declared, body) = (inside(&declared), inside(body));
     format!(
         "
     #[unsafe(no_mangle)]
     pub extern \"C\" fn {symbol}(sizes: u64, {outside}) -> Reply {{
-        fn sized<{constants}>({declared}) -> Reply {{
+        fn sized<{types}>({declared}) -> Reply {{
             guard(|| {{
 {body}            }})
         }}
@@ -611,8 +631,11 @@ pub fn types(function: &Function) -> String {
     }
     // A future of such a function runs on this thread: none of them can be started.
     for (p, _) in function.elements.iter().enumerate().filter(|(_, e)| e.is_read()) {
-        let _ =
-            writeln!(body, "            let _making{p} = unsafe {{ serde_any::expect::<N{p}, {p}>(g{p}) }};");
+        let words = format!("<{} as Value>::WORDS", erased::path(p));
+        let _ = writeln!(
+            body,
+            "            let _making{p} = unsafe {{ serde_any::expect::<{p}>(g{p}, {words}) }};"
+        );
     }
     body
 }

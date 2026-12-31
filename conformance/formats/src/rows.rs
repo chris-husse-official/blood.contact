@@ -164,7 +164,8 @@ pub struct Cached<T> {
     entries: std::collections::BTreeMap<String, T>,
 }
 
-#[cfg_attr(blood, blood::expose)]
+/// A `u16` is written and read by serde itself.
+#[cfg_attr(blood, blood::expose(exact = [u16]))]
 #[allow(type_alias_bounds)]
 pub type Cache<T: Serialize + DeserializeOwned> = Cached<T>;
 

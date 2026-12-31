@@ -16,6 +16,7 @@
 //!   sees to it that nothing in the library does.
 //! - Blood checks the types that Rust cannot see: `Queue<str>` and `Queue<u64>` are two types there.
 
+use crate::exact;
 use crate::generic;
 use crate::marks::ExposedType;
 use rustc_hir::LangItem;
@@ -176,9 +177,9 @@ pub const SOURCE: &str = r#"mod __blood_any {
             self.words.as_ptr() as usize as u64
         }
 
-        /// The same for Blood to change it.
+        /// Where the value is, for Blood to put another one there. The glue fits that, too: it is of the same type.
         #[inline(always)]
-        pub fn address_to_change(&mut self) -> u64 {
+        pub fn address_mut(&mut self) -> u64 {
             self.words.as_mut_ptr() as usize as u64
         }
 
@@ -321,8 +322,11 @@ fn any(tcx: TyCtxt<'_>) -> DefId {
     any.expect("a type of the module").res.def_id()
 }
 
-/// The type for the parameter number `p`, for values of `size` words.
+/// The type for the parameter number `p`, for values of `size` words, or of the type with this size.
 pub fn stand_in(tcx: TyCtxt<'_>, size: usize, p: usize) -> Ty<'_> {
+    if let Some(number) = exact::ty(tcx, size) {
+        return number;
+    }
     let number = |n: usize| GenericArg::from(ty::Const::from_target_usize(tcx, n as u64));
     let any = any(tcx);
     Ty::new_adt(tcx, tcx.adt_def(any), tcx.mk_args(&[number(size), number(p)]))
@@ -342,18 +346,27 @@ fn parameters<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> BTreeSet<usize> {
     ty.walk().filter_map(|part| parameter(tcx, part.as_type()?)).collect()
 }
 
-/// How the wrappers write the type.
+/// How the wrappers write the type where it can have any size: `wrappers::sized_function` knows this text.
 pub fn path(p: usize) -> String {
     format!("crate::{MODULE}::Any<N{p}, {p}>")
 }
 
-/// Every choice of a size for each of `count` parameters, the largest last.
-pub fn sizes(count: usize) -> Vec<Vec<usize>> {
+/// Every choice of a size for each of `count` parameters, the largest last. The `exact` types count as sizes.
+pub fn sizes(count: usize, exact: &[usize]) -> Vec<Vec<usize>> {
+    let each = [exact, &SIZES].concat();
     let mut all = vec![Vec::new()];
     for _ in 0..count {
-        all = all.iter().flat_map(|some| SIZES.map(|n| [&some[..], &[n]].concat())).collect();
+        all = all.iter().flat_map(|some| each.iter().map(|n| [&some[..], &[*n]].concat())).collect();
     }
     all
+}
+
+/// How the wrappers write the type for a value of this size.
+pub fn path_of_size(size: usize, p: usize) -> String {
+    match exact::name(size) {
+        Some(name) => name.into(),
+        None => format!("crate::{MODULE}::Any<{size}, {p}>"),
+    }
 }
 
 /// The arguments of `item` with a stand-in for each type, of `size` words, and `lifetime` for each lifetime.

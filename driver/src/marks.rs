@@ -1,6 +1,7 @@
 //! The `blood::` marks: what they expose, and which of them are mistakes.
 
 use crate::erased;
+use crate::exact;
 use rustc_ast::token::{Delimiter, Token, TokenKind};
 use rustc_ast::tokenstream::TokenTree;
 use rustc_hir::def::{DefKind, Res};
@@ -8,6 +9,7 @@ use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_hir::{AttrArgs, Attribute, HirId, Node, UseKind};
 use rustc_middle::ty::{self, Ty, TyCtxt};
 use rustc_span::{Ident, Span, Symbol};
+use std::collections::BTreeSet;
 
 pub struct Marked {
     pub types: Vec<ExposedType>,
@@ -16,6 +18,8 @@ pub struct Marked {
     /// The functions that run a future to its end, and that let one go on by itself.
     pub block_on: Option<DefId>,
     pub spawn: Option<DefId>,
+    /// The types of Blood that have containers of their own, as their sizes: see [`exact`].
+    pub exact: BTreeSet<usize>,
 }
 
 /// `blood::expose(as = Num) pub use serde_json::Number`: where data holds the type `item`, Blood has a `by`.
@@ -89,6 +93,7 @@ struct Arguments {
     is_data: bool,
     methods: Option<Vec<Ident>>,
     stand_in: Option<Ident>,
+    exact: Option<Vec<Ident>>,
 }
 
 /// Finds the marked items. Marks that make no sense are reported as compile errors.
@@ -100,6 +105,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Marked {
         stand_ins: Vec::new(),
         block_on: None,
         spawn: None,
+        exact: BTreeSet::new(),
     };
     for local in tcx.hir_crate_items(()).definitions() {
         let item = local.to_def_id();
@@ -119,7 +125,11 @@ pub fn collect(tcx: TyCtxt<'_>) -> Marked {
             }
             DefKind::Fn if is_marked(tcx, item, "spawn") => only(tcx, &mut marked.spawn, item, "spawn"),
             DefKind::Use => re_exported(tcx, local, &mut marked),
-            DefKind::TyAlias => marked.types.extend(with_parameters(tcx, local)),
+            DefKind::TyAlias => {
+                let (exact, ty) = with_parameters(tcx, local).unzip();
+                marked.exact.extend(exact.into_iter().flatten());
+                marked.types.extend(ty);
+            }
             _ => {}
         }
     }
@@ -171,7 +181,7 @@ fn check(tcx: TyCtxt<'_>) {
                     "blood::visible" if !attribute.is_word() => match (kind, arguments(attribute)) {
                         (
                             Some(DefKind::Struct | DefKind::Enum),
-                            Some(Arguments { is_data: true, methods: None, stand_in: None }),
+                            Some(Arguments { is_data: true, methods: None, stand_in: None, exact: None }),
                         ) => continue,
                         _ => "takes no arguments, except `data` on a struct or an enum",
                     },
@@ -209,10 +219,13 @@ fn check(tcx: TyCtxt<'_>) {
 
 /// Adds the type or function that a `use` marked `blood::expose` names.
 fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId, marked: &mut Marked) {
-    let Some((mark, Arguments { is_data, methods, stand_in })) = expose(tcx, item) else { return };
+    let Some((mark, Arguments { is_data, methods, stand_in, exact })) = expose(tcx, item) else { return };
     let error = |span, message: &str| {
         tcx.dcx().span_err(span, message.to_string());
     };
+    if exact.is_some() {
+        return error(mark, NOT_FOR_ANY);
+    }
     let (path, kind) = tcx.hir_expect_item(item).expect_use();
     let UseKind::Single(name) = kind else {
         return error(mark, "`blood::expose` takes one item at a time: give each its own `pub use`");
@@ -273,9 +286,11 @@ fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId, marked: &mut Marked) {
     }
 }
 
-/// The type that a `type` marked `blood::expose` stands for.
-fn with_parameters(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<ExposedType> {
-    let (_, Arguments { is_data, methods, stand_in }) = expose(tcx, item)?;
+const NOT_FOR_ANY: &str = "`exact` belongs on a `pub type` with a type parameter that Blood gives";
+
+/// The type that a `type` marked `blood::expose` stands for, and what its mark says about exact types.
+fn with_parameters(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<(Vec<usize>, ExposedType)> {
+    let (mark, Arguments { is_data, methods, stand_in, exact }) = expose(tcx, item)?;
     let (alias, name, span) = (item.to_def_id(), tcx.item_name(item.to_def_id()), tcx.def_span(item));
     let ty = tcx.type_of(alias).instantiate_identity();
     let problem = match ty.kind() {
@@ -291,10 +306,23 @@ fn with_parameters(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<ExposedType> {
         ty::Adt(adt, _) if !adt.is_union() => {
             let parameters = tcx.generics_of(alias).own_params.iter();
             let types = parameters.filter(|p| matches!(p.kind, ty::GenericParamDefKind::Type { .. }));
-            let elements = types.map(|p| p.name).collect();
+            let elements: Vec<_> = types.map(|p| p.name).collect();
+            if exact.is_some() && elements.is_empty() {
+                tcx.dcx().span_err(mark, NOT_FOR_ANY);
+            }
+            let sizes = exact.into_iter().flatten().filter_map(|name| {
+                let size = exact::size(name.as_str());
+                if size.is_none() {
+                    let message = format!("`{name}` cannot be `exact`: only whole numbers like `u64` can");
+                    tcx.dcx().span_err(name.span, message);
+                }
+                size
+            });
+            let sizes = sizes.collect();
             let methods = methods.map_or(Methods::Possible, Methods::Listed);
             let item = adt.did();
-            return Some(ExposedType { item, alias: Some(alias), name, span, methods, elements, is_data });
+            let ty = ExposedType { item, alias: Some(alias), name, span, methods, elements, is_data };
+            return Some((sizes, ty));
         }
         _ => "is no struct or enum, and `blood::expose` takes nothing else",
     };
@@ -316,15 +344,15 @@ fn expose(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<(Span, Arguments)> {
     let Some(arguments) = arguments(mark) else {
         return error(
             mark.span(),
-            "`blood::expose` takes nothing, `data`, the methods to expose, `methods = [first, second]`, or the \
-             type that Blood gets instead, `as = Type`",
+            "`blood::expose` takes nothing, `data`, the methods to expose, `methods = [first, second]`, the numbers \
+             that a generic type is compiled for, `exact = [u64]`, or the type that Blood gets instead, `as = Type`",
         );
     };
-    if let Some(names) = &arguments.methods
-        && let Some((_, second)) =
-            names.iter().enumerate().find(|(i, n)| names[..*i].iter().any(|m| m.name == n.name))
-    {
-        return error(second.span, &format!("`{second}` is listed twice"));
+    for names in [&arguments.methods, &arguments.exact].into_iter().flatten() {
+        let mut all = names.iter().enumerate();
+        if let Some((_, second)) = all.find(|(i, n)| names[..*i].iter().any(|m| m.name == n.name)) {
+            return error(second.span, &format!("`{second}` is listed twice"));
+        }
     }
     if arguments.stand_in.is_some() && (arguments.is_data || arguments.methods.is_some()) {
         return error(mark.span(), "`as` stands alone: the type itself does not cross");
@@ -332,8 +360,8 @@ fn expose(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<(Span, Arguments)> {
     Some((mark.span(), arguments))
 }
 
-/// The arguments of a mark, or `None` if they are anything but some of `data`, `methods = [first, second]` and
-/// `as = Type`, each at most once and with commas in between.
+/// The arguments of a mark, or `None` if they are anything but some of `data`, `methods = [first, second]`,
+/// `exact = [first, second]` and `as = Type`, each at most once and with commas in between.
 fn arguments(mark: &Attribute) -> Option<Arguments> {
     let mut found = Arguments::default();
     let AttrArgs::Delimited(arguments) = &mark.get_normal_item().args else {
@@ -350,12 +378,12 @@ fn arguments(mark: &Attribute) -> Option<Arguments> {
         match (key.ident()?.0.as_str(), value) {
             ("data", []) if !found.is_data => found.is_data = true,
             (
-                "methods",
+                key @ ("methods" | "exact"),
                 [
                     TokenTree::Token(Token { kind: TokenKind::Eq, .. }, _),
                     TokenTree::Delimited(_, _, Delimiter::Bracket, list),
                 ],
-            ) if found.methods.is_none() => {
+            ) => {
                 let mut names = Vec::new();
                 for (i, token) in list.iter().enumerate() {
                     match token {
@@ -364,7 +392,10 @@ fn arguments(mark: &Attribute) -> Option<Arguments> {
                         _ => return None,
                     }
                 }
-                found.methods = Some(names);
+                let place = if key == "exact" { &mut found.exact } else { &mut found.methods };
+                if place.replace(names).is_some() {
+                    return None;
+                }
             }
             ("as", [TokenTree::Token(Token { kind: TokenKind::Eq, .. }, _), TokenTree::Token(name, _)])
                 if found.stand_in.is_none() =>
