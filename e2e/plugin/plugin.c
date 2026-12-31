@@ -1,5 +1,5 @@
 // What a trap in a library of Blood's does to a program: outside of Rust, the call fails; inside a closure that Rust calls,
-// the program ends, because nothing may leave Rust's frames out.
+// or a comparison that it asks for, the program ends, because nothing may leave Rust's frames out.
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/wait.h>
@@ -24,6 +24,8 @@ static int ends(uint64_t (*call)(void)) {
 
 static uint64_t sum_too_far(void) { return plugin_sum(3); }
 
+static uint64_t rank_too_far(void) { return plugin_rank(20, 101, 0); }
+
 int main(void) {
     CHECK(plugin_sum(2) == 3 && blood_cdylib_last_trap() == 0);
     for (int round = 0; round < 1000; round++) {
@@ -35,6 +37,12 @@ int main(void) {
     CHECK(plugin_sum(2) == 3 && blood_cdylib_last_trap() == 0);
     CHECK(ends(sum_too_far));
     CHECK(ends(plugin_panic_inside));
+    // Rust compares two values with a function of Blood's, and stands in the middle of a change of its set. Before and
+    // after a call of Rust, a trap ends the call only.
+    CHECK(plugin_rank(20, 30, 1) == 212 && blood_cdylib_last_trap() == 0);
+    CHECK(plugin_rank(20, 30, 5) == 0 && blood_cdylib_last_trap() != 0);
+    CHECK(plugin_rank(20, 30, 1) == 212 && blood_cdylib_last_trap() == 0);
+    CHECK(ends(rank_too_far));
     puts("ok");
     return 0;
 }

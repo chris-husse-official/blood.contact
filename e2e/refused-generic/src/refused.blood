@@ -55,7 +55,7 @@ fn moved_out_of_the_queue(queue: generic.Queue<Order>) -> Option<Order> needs { 
 priv linear struct Token { priv id: u64 }
 
 fn linear_value() needs { generic.Rust } {
-    let queue = generic.Queue.new<Token>() // refused: type_argument
+    let queue = generic.Queue.new<Token>() // refused: trait_impl
     queue.release()
 }
 
@@ -165,11 +165,6 @@ fn mixes_types(mut list: generic.List<Order>) needs { generic.Rust } {
 
 fn sorts_by_what_has_no_order(mut list: generic.List<u64>) needs { generic.Rust } {
     generic.sort_by_key(mut list, { id => Order { id, name: "" } }) // refused: trait_impl
-}
-
-fn gives_an_object(mut list: generic.List<Order>) needs { generic.Rust } {
-    let made = generic.map(move list, { move order => generic.single(move order) }) // refused: type_argument
-    made.release()
 }
 
 fn starts_with_a_borrow(name: str) needs { generic.Rust } {
@@ -357,4 +352,85 @@ fn slot_after_a_change(mut slots: generic.Slots<Order>, key: generic.Slot) -> u6
     let order = slots.get(key)
     let _ = slots.remove(key) // refused: live_view
     if order is .Some(one) { one.id } else { 0 }
+}
+
+// ---- objects of Rust as values
+
+fn conn_after_it_went_in(mut queue: generic.Queue<generic.Conn>, move conn: generic.Conn) -> u64 needs { generic.Rust } {
+    queue.push_back(move conn)
+    conn.id() // refused: use_after_move
+}
+
+fn conn_that_came_back_is_forgotten(mut table: generic.Table<u64, generic.Conn>, move conn: generic.Conn) needs { generic.Rust } {
+    let _ = table.insert(1, move conn) // refused: linear_not_consumed
+}
+
+fn conn_that_came_out_is_forgotten(mut queue: generic.Queue<generic.Conn>) needs { generic.Rust } {
+    if queue.pop_front() is .Some(conn) { let _ = conn.id() } // refused: linear_not_consumed
+}
+
+fn conn_ended_where_it_is_lent(queue: generic.Queue<generic.Conn>) needs { generic.Rust } {
+    if queue.front() is .Some(conn) { conn.release() } // refused: type_mismatch
+}
+
+fn conn_ended_in_its_place(mut queue: generic.Queue<generic.Conn>) needs { generic.Rust } {
+    if queue.get_mut(0) is .Some(place) { place.with({ mut conn => conn.release() }) } // refused: mut_place_empty
+}
+
+fn conn_seen_after_the_queue_changed(mut queue: generic.Queue<generic.Conn>) -> u64 needs { generic.Rust } {
+    let first = queue.front()
+    queue.clear() // refused: live_view
+    if first is .Some(conn) { conn.id() } else { 0 }
+}
+
+fn conn_seen_after_its_place_was_set(mut queue: generic.Queue<generic.Conn>, move conn: generic.Conn) needs { generic.Rust } {
+    if queue.get_mut(0) is .Some(place) {
+        let before = place.get()
+        place.set(move conn) // refused: live_view
+        let _ = before.id()
+    }
+}
+
+fn conns_are_not_copied(move conn: generic.Conn) needs { generic.Rust } {
+    generic.repeated(move conn, 3).release() // refused: type_argument
+}
+
+fn object_of_one_thread() needs { generic.Rust } {
+    let queue = generic.Queue.new<generic.Tally>() // refused: trait_impl
+    queue.release()
+}
+
+/// Has no end, because what it holds has none. // refused: trait_impl
+@derive(std.Ends)
+priv struct Wrapped { priv token: Token }
+
+/// Blood gives no thread the sight of a `linear struct` of another; a plain struct that holds an object can go in.
+@derive(std.Ends)
+priv linear struct Pinned { priv conn: generic.Conn }
+
+fn linear_struct() needs { generic.Rust } {
+    let queue = generic.Queue.new<Pinned>() // refused: trait_impl
+    queue.release()
+}
+
+priv struct Unsaid { priv conn: generic.Conn }
+
+fn holds_an_object_and_says_no_end() needs { generic.Rust } {
+    let queue = generic.Queue.new<Unsaid>() // refused: trait_impl
+    queue.release()
+}
+
+priv linear struct Reader { priv id: u64 }
+
+impl std.Ends for Reader {
+    fn end(move x: Self) {
+        let Reader { id: _ } = move x
+        provide { generic.Rust } { generic.Meter.new().release() } // refused: service_wiring
+    }
+}
+
+priv linear struct Careless { priv conn: generic.Conn }
+
+impl std.Ends for Careless {
+    fn end(move x: Self) { let Careless { conn } = move x; let _ = conn } // refused: linear_not_consumed
 }

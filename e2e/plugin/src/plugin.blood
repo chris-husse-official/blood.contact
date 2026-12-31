@@ -39,3 +39,30 @@ pub fn panic() -> u64 {
 pub fn panic_inside() -> u64 {
     provide { calls.Rust } { calls.sum_of(1) { i => calls.panic_now(); i } }
 }
+
+/// Reads a list where Rust compares two of its values.
+@derive(std.Eq)
+priv struct Rank { priv number: u64 }
+
+impl std.Ord for Rank {
+    fn cmp(a: Self, b: Self) -> std.Ordering {
+        let list: Vec<u64> = [1, 2]
+        if a.number > 100 { let _ = list[a.number] }
+        std.Ord.cmp(a.number, b.number)
+    }
+    fn unordered(_v: Self) -> bool { false }
+}
+
+/// Puts the numbers up to `n`, and `last`, into a set of Rust's, and then reads a list at `i`.
+@export("plugin_rank")
+pub fn rank(n: u64, last: u64, i: u64) -> u64 {
+    let list: Vec<u64> = [1, 2]
+    provide { calls.Rust } {
+        let ranked = calls.Ranked.new<Rank>()
+        for number in 0..n { let _ = ranked.insert(Rank { number }) }
+        let _ = ranked.insert(Rank { number: last })
+        let count = ranked.len()
+        ranked.release()
+        count * 10 + list[i]
+    }
+}

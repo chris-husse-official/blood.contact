@@ -1,0 +1,49 @@
+/// What Rust's hash functions get of a key of Blood's: all of it, so that the secret of a `RandomState` counts.
+namespace genericapp
+
+@derive(std.Eq, std.Hash)
+priv struct Position { priv x: u64, priv y: u64 }
+
+@derive(std.Eq, std.Hash)
+priv struct Address { priv lines: Vec<str>, priv numbers: [u16; 6], priv place: Position }
+
+priv fn joined(a: Vec<u8>, b: Vec<u8>) -> Vec<u8> {
+    let all = a.clone()
+    all.append_copy(b)
+    all
+}
+
+priv fn address() -> Address { Address { lines: ["one", "a line that is too long to be kept in the handle itself"], numbers: [1, 2, 3, 4, 5, 6], place: Position { x: 1, y: 2 } } }
+
+test "a text and a number are hashed as Rust hashes its own" {
+    provide { generic.Rust } {
+        for text in ["", "a", "a text that is too long to be kept in the handle itself"] {
+            assert joined(generic.hashed_bytes(text.clone()), generic.hashed_bytes<u64>(77)) == generic.hashed_bytes_of_rust(text, 77)
+        }
+    }
+}
+
+/// With a digest of 64 bits, these keys would all meet in one place of a map, whatever hash function Rust has.
+test "keys with the same digest differ for Rust" {
+    provide { generic.Rust } {
+        let first = std.Hash.hash(Position { x: 0, y: 0 })
+        let start = (std.hash.FNV_BASIS ^ 0).wrapping_mul(std.hash.FNV_PRIME)
+        let seen = Set.new<Vec<u8>>()
+        for x in 0..200u64 {
+            let key = Position { x, y: (std.hash.FNV_BASIS ^ x).wrapping_mul(std.hash.FNV_PRIME) ^ start }
+            assert std.Hash.hash(key) == first
+            assert seen.insert(generic.hashed_bytes(move key))
+        }
+    }
+}
+
+test "a key with many parts ends its list, also when the hash function panics" {
+    provide { generic.Rust } {
+        let before = generic.heap_in_use()
+        for _ in 0..100 {
+            assert generic.hashed_bytes(address()).len() == 8 * (1 + 2 + 8 + 6 + 2)
+            assert generic.refused_hash(address())
+        }
+        assert generic.heap_in_use() <= before + 4096
+    }
+}

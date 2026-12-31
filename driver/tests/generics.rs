@@ -337,6 +337,31 @@ fn values_in_place_have_room() {
 }
 
 /// Next to those for any value of Blood, the crate has the containers for these numbers themselves.
+/// A value that cannot be copied may go wherever Rust does not say that it copies one. That is not the container's to say:
+/// each value brings the copy along if its type has one.
+#[test]
+fn values_without_copies() {
+    let view = view(
+        "use std::collections::VecDeque;
+         #[blood::expose] pub type Queue<T> = VecDeque<T>;
+         #[blood::visible] pub fn twice<T: Clone>(value: T) -> Queue<T> { [value.clone(), value].into() }
+         #[blood::visible] pub fn all<T: Clone>(values: &Queue<T>) -> Queue<T> { values.clone() }
+         pub struct Copies<T: Clone>(Vec<T>);
+         #[blood::expose] pub type Copied<T: Clone> = Copies<T>;
+         impl<T: Clone> Copies<T> {
+             pub fn new() -> Self { Copies(Vec::new()) }
+             pub fn push(&mut self, value: T) { self.0.push(value) }
+         }",
+    );
+    let needs = |name: &str| view["functions"].find("name", name)["elements"].list()[0]["needs"].clone();
+    let (none, clone) = (Json::parse("[]"), Json::parse(r#"["clone"]"#));
+    assert_eq!((needs("push_back"), needs("pop_front")), (none.clone(), none));
+    assert_eq!((needs("duplicate"), needs("twice"), needs("all")), (clone.clone(), clone.clone(), clone.clone()));
+    assert_eq!(needs("push"), clone);
+    assert_eq!(view["types"].find("name", "Copied")["elements"].list()[0]["needs"], clone);
+    assert_eq!(view["types"].find("name", "Queue")["elements"].list()[0]["needs"], Json::parse("[]"));
+}
+
 #[test]
 fn numbers_as_themselves() {
     let of = |mark: &str| {

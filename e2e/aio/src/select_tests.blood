@@ -238,3 +238,57 @@ test "jobs, and what else happens" {
         assert done == 20
     }
 }
+
+/// Both ends of a new connection.
+priv fn connected(listener: aio.TcpListener) -> (aio.TcpStream, aio.TcpStream) needs { aio.Rust } fails { aio.IoError } {
+    let client = aio.TcpStream.connect(listener.local_addr()?.to_string())?
+    match try listener.accept() {
+        .Ok((server, _)) => (move client, move server)
+        .Err(e) => {
+            client.release()
+            fail e
+        }
+    }
+}
+
+/// A connection that Rust drops with an operation is closed, which the other side sees.
+test "operations with objects of Rust's as values" {
+    provide { aio.Rust } {
+        let listener = aio.TcpListener.bind("127.0.0.1:0")?
+        defer aio.TcpListener.release(move listener)
+        let (to, from) = aio.channel<aio.TcpStream>(1)
+        let heard: Vec<str> = []
+        for i in 0..20 {
+            let next = from.start_recv()
+            let assert .Ok((client, server)) = try connected(listener)
+            assert (try to.start_send(move server).wait()) is .Ok(_)
+            let (back, one) = next.wait()
+            from = back
+            let assert .Some(server) = move one
+            let _ = try server.write_all("connection $i")
+            server.release()
+            let text = ""
+            let _ = try client.read_to_string(mut text)
+            client.release()
+            heard.push(text)
+        }
+        assert heard == ["connection $i" for i in 0..20]
+        // The first fills the channel. The second waits, and goes with its operation.
+        let assert .Ok((a, first)) = try connected(listener)
+        let assert .Ok((b, second)) = try connected(listener)
+        assert (try to.start_send(move first).wait()) is .Ok(_)
+        let sending = to.start_send(move second)
+        assert !sending.wait_timeout(std.time.millis(5))
+        sending.cancel()
+        let text = ""
+        assert (try b.read_to_string(mut text)) == .Ok(0)
+        b.release()
+        // What an operation has got and nobody asks for goes with it, too.
+        let next = from.start_recv()
+        assert next.wait_timeout(std.time.millis(60_000))
+        next.cancel().release()
+        assert (try a.read_to_string(mut text)) == .Ok(0)
+        a.release()
+        to.release()
+    }
+}

@@ -319,6 +319,14 @@ of a function of Blood that knows the type. Rust calls that to drop, clone, comp
 - Only `Portable`, `Shareable` and `Storable` types can go in, since Rust may keep a value anywhere and drop it on any thread.
 - To Rust, all types of Blood are one. Code that tells types apart at run time (`TypeId`) would mix them up, so the finished library
   is searched for it.
+- An object of Rust's can go in, too, and so can a type of Blood that holds one: `Table<u64, Session>`, a queue of connections, a
+  container of containers. Such a value has no copies and has to be ended, so `insert` returns the one before and the program
+  must deal with it, and a container that is dropped ends what is left as the values say: `std.Ends`. Objects have that trait if threads
+  can share them, and `@derive(std.Ends)` gives it to a type that holds some. What copies (`T: Clone`) takes no such type.
+- A hash function of Rust's gets the key itself, not a digest: Blood's `std.Hash` knows no secret, so whoever chooses the keys could
+  choose ones that share a digest, and all of them would meet in one place of the map, whatever Rust adds.
+- A trap in a comparison, a hash or an end that Rust asks for ends the program, also in a library that a C program has loaded:
+  Rust stands in the middle of a change then, and its container must not be used again.
 - For whole numbers a crate can ask for real instances, `blood::expose(exact = [u64])`. Programs do not see it, except by the clock.
 
 Rejected: compiling Rust for each type that a program uses (every change in Blood would start `rustc`), and a pointer to a
