@@ -188,24 +188,29 @@ test "threads that give values of any type" {
 }
 
 /// An object of Rust's in a state has to be released, so the closure comes with what does that if Rust never calls it.
+priv fn end_objects() needs { kept.Rust } {
+    let button = kept.Button.new()
+    button.on_click((), { mut _, x => x + 1 })
+    // Once: the closure ends the state itself.
+    let clicked = kept.finish(move kept.start_with_end(move is_a(), { move rule => rule.release() }, { move rule => let holds = rule.holds("a"); rule.release(); holds }))
+    assert clicked == .Some(true)
+    // Never.
+    kept.drop_elsewhere_with_end(move is_a(), { move rule => rule.release() }, { move rule => rule.release() })
+    // Many times, with the state to change and with a view of it.
+    button.on_click_with_end((move is_a(), 0u32), { move state => let (rule, _) = move state; rule.release() }, { mut state, x => state.1 += x; if state.0.holds("a") { state.1 } else { 0 } })
+    assert button.click(2) == [3, 2] && button.click(3) == [4, 5]
+    assert kept.on_threads_with_end(4, 100, move is_a(), { move rule => rule.release() }, { rule, i => if rule.holds("a") { i } else { 0 } }) == 79_800
+    button.release()
+}
+
+priv fn is_a() -> kept.Rule needs { kept.Rust } { kept.Rule.new((), { _, text => text == "a" }) }
+
 test "a state with an object" {
     provide { kept.Rust } {
+        for _ in 0..50 { end_objects() }
         let before = kept.heap_in_use()
-        for _ in 0..100 {
-            let button = kept.Button.new()
-            button.on_click((), { mut _, x => x + 1 })
-            // Once: the closure ends the state itself.
-            let clicked = kept.finish(move kept.start_with_end(move kept.Rule.new((), { _, text => text == "a" }), { move rule => rule.release() }, { move rule => let holds = rule.holds("a"); rule.release(); holds }))
-            assert clicked == .Some(true)
-            // Never.
-            kept.drop_elsewhere_with_end(move kept.Rule.new((), { _, text => text == "a" }), { move rule => rule.release() }, { move rule => rule.release() })
-            // Many times, with the state to change and with a view of it.
-            button.on_click_with_end((move kept.Rule.new((), { _, text => text == "a" }), 0u32), { move state => let (rule, _) = move state; rule.release() }, { mut state, x => state.1 += x; if state.0.holds("a") { state.1 } else { 0 } })
-            assert button.click(2) == [3, 2] && button.click(3) == [4, 5]
-            assert kept.on_threads_with_end(4, 100, move kept.Rule.new((), { _, text => text == "a" }), { move rule => rule.release() }, { rule, i => if rule.holds("a") { i } else { 0 } }) == 79_800
-            button.release()
-        }
+        for _ in 0..200 { end_objects() }
         let after = kept.heap_in_use()
-        std.test.assert_msg(after < before + 20_000, "$before bytes, then $after")
+        std.test.assert_msg(after < before + 5000, "$before bytes, then $after")
     }
 }
