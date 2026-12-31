@@ -14,6 +14,7 @@ use rustc_infer::infer::outlives::env::OutlivesEnvironment;
 use rustc_middle::middle::stability::EvalResult;
 use rustc_middle::ty::{self, AdtDef, FnSig, Region, TraitRef, Ty, TyCtxt, TypingEnv};
 use rustc_span::{DUMMY_SP, Span, kw, sym};
+use rustc_target::spec::Os;
 use rustc_trait_selection::infer::InferCtxtExt;
 use rustc_trait_selection::regions::OutlivesEnvironmentBuildExt;
 use rustc_trait_selection::traits::query::evaluate_obligation::InferCtxtExt as _;
@@ -27,8 +28,10 @@ pub struct Crate {
     pub types: Vec<Shape>,
     pub functions: Vec<Function>,
     /// Whether a buffer of scalars is a block of `malloc`, which `free` can end. Rust's own allocator uses
-    /// `malloc` on every Unix; elsewhere, or if a crate brings a `#[global_allocator]`, nobody knows.
+    /// `malloc` on every Unix, and on wasm; elsewhere, or if a crate brings a `#[global_allocator]`, nobody knows.
     pub uses_malloc: bool,
+    /// Rust's own allocator for this target is not `malloc`, so the wrappers bring one that is.
+    pub needs_allocator: bool,
     pub skipped: Vec<Skipped>,
 }
 
@@ -204,11 +207,14 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
         _ => None,
     });
     types.extend(messages.collect::<BTreeMap<_, _>>().into_values());
+    let is_unix = tcx.sess.target.families.iter().any(|f| f == "unix");
+    let is_wasm = tcx.sess.target.is_like_wasm;
     let mut krate = Crate {
         name: tcx.crate_name(LOCAL_CRATE).to_string(),
         target: tcx.sess.opts.target_triple.tuple().to_string(),
-        uses_malloc: tcx.sess.target.families.iter().any(|f| f == "unix")
-            && tcx.allocator_kind(()) != Some(AllocatorKind::Global),
+        uses_malloc: (is_unix || is_wasm) && tcx.allocator_kind(()) != Some(AllocatorKind::Global),
+        // WASI has a C library, and Rust uses its `malloc`.
+        needs_allocator: is_wasm && tcx.sess.target.os == Os::Unknown,
         types,
         functions,
         skipped: collector.skipped,
