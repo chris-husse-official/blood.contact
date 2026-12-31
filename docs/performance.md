@@ -2,44 +2,44 @@
 
 The goal: a call from Blood costs about what Rust pays for calling a function that is not inlined.
 
-2026-12-31, Xeon 6975P-C with 16 threads. "Before" is contract v1 (driver at `98f6892`, `blood-fork` at `5318867`),
-"after" is contract v2 (two-register results, plain arguments as words, buffers handed over; see §2 of the design).
-Both ran the same source, `e2e/speed` and `conformance/speed`.
+2026-12-31, Xeon 6975P-C with 16 threads, contract v3 (`schema_version` 6). The programs are `e2e/speed` and
+`conformance/speed`, run by `just bench`. Nanoseconds per call. "Rust" is the same call made by Rust across a boundary that is not
+inlined, "Blood" is `--release`, "dev" is `--dev` with the x64 backend.
 
-Nanoseconds per call. "Rust" is the same call made by Rust across a boundary that is not inlined. "Dev" is `--dev` with
-the x64 backend, the other columns are `--release`.
+| call | Rust | Blood | dev |
+| --- | ---: | ---: | ---: |
+| `getter: &self -> u64` | 0.5 | 0.5 | 6.3 |
+| `&mut self -> ()` | 0.5 | 0.5 | 5.3 |
+| `scalars -> f64` | 1.6 | 1.4 | 8.6 |
+| `&mut self, Point -> ()` | 1.3 | 1.4 | 7.1 |
+| `Point, Point -> Point` | 0.6 | 2.1 | 14.4 |
+| `&self, f64 -> enum` | 0.8 | 1.2 | 12.6 |
+| `-> Option<Point>` | 0.8 | 2.1 | 21.8 |
+| `-> Result<f64, E>, ok` | 1.0 | 2.1 | 22.4 |
+| `-> Result<f64, E>, err` | 0.8 | 0.9 | 31.7 |
+| `&str (12 B) -> u64` | 0.4 | 0.8 | 10.3 |
+| `&str (1 KB) -> u64` | 0.4 | 0.8 | 11.5 |
+| `&self -> &str` | 0.3 | 1.0 | 10.3 |
+| `-> String, 0 B` | 1.8 | 3.1 | 14.0 |
+| `-> String, 16 B` | 22.8 | 25.1 | 43.4 |
+| `-> String, 10,000 B` | 102.5 | 109.8 | 171.7 |
+| `-> Vec<u32>, 0` | 1.5 | 1.6 | 14.6 |
+| `-> Vec<u32>, 16` | 11.2 | 20.9 | 103.1 |
+| `-> Vec<u32>, 10,000` | 343.4 | 353.5 | 414.1 |
+| `object: new and drop` | 20.7 | 25.4 | 116.6 |
+| `object of 3464 B` | 39.7 | 43.5 | 116.7 |
+| `-> Option<object>, None` | 6.2 | 6.4 | 96.6 |
+| `-> Option<object>, Some` | 20.8 | 25.5 | 121.1 |
+| `Option<object> as an argument, None` | 0.8 | 5.9 | 88.8 |
+| `ropey: insert` | 65.6 | 68.0 | 78.3 |
+| `ropey: len_chars` | 2.3 | 2.5 | 8.1 |
+| `ropey: slice, len_chars` | 123.6 | 125.3 | 171.4 |
+| `tiktoken: 83 B -> 20 tokens` | 3256.9 | 3257.7 | 3544.4 |
 
-| call | Rust | before | after | dev before | dev after |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `getter: &self -> u64` | 0.5 | 0.5 | 0.5 | 7.6 | 7.4 |
-| `&mut self -> ()` | 0.5 | 1.0 | 0.5 | 6.8 | 5.7 |
-| `scalars -> f64` | 1.6 | 1.4 | 1.4 | 10.5 | 9.5 |
-| `&mut self, Point -> ()` | 1.3 | 7.2 | 1.7 | 15.6 | 7.2 |
-| `Point, Point -> Point` | 0.6 | 8.8 | 2.3 | 26.2 | 15.6 |
-| `&self, f64 -> enum` | 0.8 | 1.3 | 1.2 | 13.8 | 13.2 |
-| `-> Option<Point>` | 0.8 | 2.1 | 2.1 | 20.4 | 22.2 |
-| `-> Result<f64, E>, ok` | 1.0 | 2.1 | 2.3 | 21.8 | 23.2 |
-| `-> Result<f64, E>, err` | 0.8 | 0.9 | 1.0 | 30.3 | 32.5 |
-| `&str (12 B) -> u64` | 0.4 | 0.8 | 0.8 | 11.5 | 11.0 |
-| `&str (1 KB) -> u64` | 0.4 | 0.8 | 0.8 | 15.8 | 13.7 |
-| `&self -> &str` | 0.3 | 1.2 | 1.1 | 10.8 | 10.7 |
-| `-> String, 0 B` | 1.8 | 10.2 | 3.6 | 45.9 | 17.4 |
-| `-> String, 16 B` | 23.2 | 39.8 | 29.0 | 133.1 | 58.2 |
-| `-> String, 10,000 B` | 102.8 | 289.4 | 110.8 | 5854.5 | 173.5 |
-| `-> Vec<u32>, 0` | 1.5 | 7.2 | 1.8 | 26.2 | 15.3 |
-| `-> Vec<u32>, 16` | 11.5 | 22.4 | 22.0 | 103.9 | 101.4 |
-| `-> Vec<u32>, 10,000` | 349.5 | 2084.5 | 396.2 | 6787.6 | 427.1 |
-| `object: new and drop` | 20.6 | 25.8 | 26.1 | 125.6 | 124.7 |
-| `object of 3464 B` | 40.1 | 65.0 | 49.4 | 445.3 | 116.1 |
-| `ropey: insert` | 65.2 | 67.9 | 71.3 | 81.7 | 78.3 |
-| `ropey: len_chars` | 2.6 | 2.6 | 3.1 | 9.7 | 8.2 |
-| `ropey: slice, len_chars` | 123.7 | 126.1 | 126.0 | 172.2 | 172.7 |
-| `tiktoken: 83 B -> 20 tokens` | 3288.6 | 3373.1 | 3312.3 | 3603.1 | 3603.1 |
-
-How far to trust them: the machine was shared, with a load of 30 to 45, and its clock moves between two speeds that are
-40 % apart. Each number is the minimum over 58 runs of the program (28 for dev), before and after taking turns, and each
-run is itself the minimum of 60 samples. Differences under 1 ns, or under 10 % in the slow rows, mean nothing. There are
-no instruction counts: this machine does not let users read the hardware counters (`perf_event_paranoid` is 4).
+How far to trust them: the machine was not idle, but nearly, with a load of 4 to 7 on its 16 threads. Each number is the minimum
+over 45 runs of the program (30 for dev), and each run is itself the minimum of 60 samples. A hundred runs at loads of 2 to 22 gave
+the same. Differences under 1 ns, or under 5 % in the slow rows, mean nothing. There are no instruction counts: this machine does
+not let users read the hardware counters (`perf_event_paranoid` is 4).
 
 ## A loop over what Rust lends
 
@@ -80,21 +80,21 @@ its own, and may build the calls into its loop.
   both sides move with the same width.
 - What is left in a `put` is mostly memory: a value of 4 words has room for 8, and the address of its glue. A size of 4 words would save 7 ns
   with 100,000 values and none with 1,000, and give 16 instances of a map instead of 9. Not done.
-- An exact number has a price when the library is built, almost all of it in LLVM. `conformance/generic` has six maps with two parameters and
+- An exact number has a price when the library is built, almost all of it in LLVM. `conformance/generic` has several types with two parameters and
   all their methods: 13 s without exact numbers, 23 s if a map of all methods asks for two, and 36 s when they held for the whole library.
   Now they hold where they are asked for and where such values can go: 15 s. `methods = [..]` in the mark helps as well.
 - A map with texts as keys copies nothing. It asks Blood for the hash and for the comparison.
 - A channel costs what it costs in Rust. A struct with a text through two channels and a task of tokio, 64 at a time (the last row
   of `just bench-net`): 481 ns in Rust, 515 ns in Blood.
 
-`just bench-containers`: lists of 100,000 values, nanoseconds for each value, at a load of 16. "Rust" passes a list of its own.
+`just bench-containers`: lists of 100,000 values, nanoseconds for each value, at a load of 3 to 7. "Rust" passes a list of its own.
 
 | | Rust: `u64` | Blood, exact | Rust: `Item` | Blood |
 | --- | ---: | ---: | ---: | ---: |
-| `Vec<T>` there, `Vec<T>` back | 0 | 0.3 | 0 | 6.8 |
+| `Vec<T>` there, `Vec<T>` back | 0 | 0.3 | 0 | 6.9 |
 | `&[T]`, one value is looked at | 0 | 0 | 0 | 3.4 |
-| `&mut Vec<T>`, no change | 0 | 0.3 | 0 | 6.8 |
-| `par_sort` of a `&mut [T]` (rayon) | 5.0 | 4.6 | 6.5 | 27 |
+| `&mut Vec<T>`, no change | 0 | 0.3 | 0 | 6.9 |
+| `par_sort` of a `&mut [T]` (rayon) | 5.0 | 4.6 | 6.7 | 27 |
 
 - In Rust each value of Blood's has the address of its glue in front, so Rust needs a list of its own: 3.4 ns for each value and way,
   all in one call. Most of it is memory that nobody has touched before; for lists of 100 values it is 1 to 2 ns.
@@ -103,21 +103,21 @@ its own, and may build the calls into its loop.
 
 ## A closure of Blood that Rust calls
 
-The time of each row as a whole, the minimum of 80 samples at a load of 15 to 20, contract v3. "Rust" calls a closure of
+The time of each row as a whole, the minimum of 45 runs with 60 samples each, at a load of 4 to 7. "Rust" calls a closure of
 its own through a pointer (`&mut dyn FnMut`), as it has to call Blood's; "Rust, inlined" builds it into the loop.
 
-| | Rust | Blood before | Blood | dev | Rust, inlined |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 1,000 calls of `i => i ^ 5` | 1.0 to 1.3 µs | 5.4 µs | 3.1 µs | 14 to 18 µs | 0.2 µs |
-| `sort_by_key` of 100,000 numbers | 4.2 ms | 23.0 ms | 11.7 ms | 50 to 63 ms | 1.3 ms |
-| `Vec::retain` of 100,000 numbers | 0.20 ms | 0.66 ms | 0.38 ms | 1.7 to 2.1 ms | 0.06 ms |
-| `Regex::replace_all`, 1,000 matches, a text for each | 71 µs | 78 µs | 77 µs | 114 µs | 72 µs |
-| 1,000 calls of a closure that Rust keeps | 1.0 µs | | 3.6 µs | 26 to 29 µs | |
+| | Rust | Blood | dev | Rust, inlined |
+| --- | ---: | ---: | ---: | ---: |
+| 1,000 calls of `i => i ^ 5` | 1.03 µs | 1.03 µs | 13.6 µs | 0.17 µs |
+| `sort_by_key` of 100,000 numbers | 4.18 ms | 4.21 ms | 50 ms | 1.34 ms |
+| `Vec::retain` of 100,000 numbers | 0.18 ms | 0.21 ms | 1.67 ms | 0.07 ms |
+| `Regex::replace_all`, 1,000 matches, a text for each | 71.2 µs | 75.4 µs | 114.7 µs | 71.1 µs |
+| 1,000 calls of a closure that Rust keeps | 1.03 to 1.29 µs | 3.6 µs | 25.6 µs | |
 
-- A call of Blood's closure costs about 2 ns more than one of Rust's own behind a pointer. The callback saves and restores
-  what the thread keeps for Blood (whether a task may be interrupted, and how far the scratch arena is used), and it
-  reaches the closure through a second pointer.
-- "Before", it called two functions of the runtime each time to find that there was nothing to drop. Now it looks first.
+- A call of Blood's closure costs what one of Rust's own behind a pointer costs. The imported function is built into its caller, so
+  the callback knows the closure and holds its body. It looks at what the thread keeps for Blood only for changes since its entry.
+- A function whose closure gets a `mut` (`each_mut`, `retain_mut`) is not built into its caller, so each call goes through a second
+  pointer. The same is true of a closure that Rust keeps: about 2.5 ns more for each call.
 - Rust can build its own closures into the loop, which it cannot do with Blood's. To sort many numbers by a simple key,
   sort in Blood.
 - A closure for the time of a call allocates nothing (`closures_allocate_nothing` in `e2e/speed`). One that Rust keeps
@@ -125,26 +125,49 @@ its own through a pointer (`&mut dyn FnMut`), as it has to call Blood's; "Rust, 
 
 ## What is left
 
-- **A result with a second word**, about 1 ns: the word goes through memory. `Option` and `Result` did not get faster,
-  and in dev they are 1 to 2 ns slower than before.
-- **A short list**, 10 ns for 16 elements: Blood makes its own block, copies, and frees Rust's. Above 4 KB it keeps
-  Rust's block and copies nothing; 10,000 numbers cost about 45 ns more than in Rust, 10,000 bytes of text 10 ns.
-- **An object**, 5 to 10 ns: one box in Blood.
+- **A result with a second word** (`Option`, `Result`, two numbers), 1 to 1.5 ns: the word goes through memory.
+- **A short list**, 10 ns for 16 elements: Blood makes its own block, copies, and frees Rust's. Blocks up to 4 KB come from Blood's
+  own lists of free blocks, where a block of Rust's does not fit. Above that it keeps Rust's block and copies nothing.
+- **An object**, 4 to 5 ns: one box in Blood. An `Option` of one has the box also when it is `None`: 0.2 ns as a result, 5 ns as an
+  argument. A place on the stack instead would make `Some` slower.
 - **Dev**, 5 to 30 ns for a small call: the backend does not inline or optimize the code around it. The Rust
   library itself is always built with optimization.
 
 ## What a call allocates in Blood
 
-Exact, and the same on every machine, so these are tests (`e2e/speed/src/speed_tests.blood`, part of `just test`):
+Exact, and the same on every machine, so these are tests, part of `just test`: `e2e/speed/src/speed_tests.blood`,
+`borrows_allocate_nothing` in `e2e/lend` and `values_and_keys_allocate_nothing` in `e2e/generic`.
 
-| Result | Allocations |
+| Argument or result | Allocations |
 | --- | ---: |
 | numbers, plain structs and enums, `Option`, `Result`, `&str` in or out | 0 |
 | `String` up to 23 bytes | 0 |
 | longer `String` | 1 |
 | `Vec`, empty | 0 |
 | `Vec`, not empty | 1 |
-| object | 1 |
+| object, also an absent one in an `Option` | 1 |
+| what Rust lends, a value that a container gives back or a key to look for | 0 |
+| a loop over an iterator of Rust's | 1 for the loop |
+| a closure for the time of the call | 0 |
+
+## From an edit to the verdict
+
+`blood test --dev` with the x64 backend and without its LLVM companion (`BLOOD_DEV_STRICT=1`), wall time and CPU time of the
+command. `sql` is the hard case: the syntax tree of `sqlparser` has 570 types that contain each other.
+
+| what changed | suite | time | CPU | load |
+| --- | --- | ---: | ---: | ---: |
+| the body of a function or test | `calls` | 0.26 s | 0.12 s | 6 to 10 |
+| a constant | `sql` | 1.05 s | 0.65 s | 3 to 10 |
+| a new test | `sql` | 1.1 to 1.2 s | 0.7 to 0.8 s | 10 to 24 |
+| the name of a test | `sql` | 1.1 s | | 10 to 24 |
+| a new test | `calls` | 0.9 to 1.0 s | 2.8 s | 6 to 10 |
+| nothing is there yet | `sql` | 20 to 22 s | 94 s | 3 to 7 |
+
+- `just loop-time` fails if an edit or a new test in `geom` takes more than 1.5 s.
+- In `calls`, with more than 30 tests, a new one checks the whole package again, which is most of the 2.8 s. In `sql`, with 7, it does
+  not. Why is not known yet.
+- A new name for an error type is still a build from nothing.
 
 ## Waiting for Rust
 
@@ -198,7 +221,7 @@ time each, eight threads for the server and eight for what asks it, the best of 
 ## On wasm32
 
 The same program for `wasm32-wasip1`, in node 24 and through wasm2c and clang `-O2`; "Rust" is the call made by Rust on the
-same machine. Nanoseconds per call, the least of two runs, at a load of 20 to 30.
+same machine. Nanoseconds per call, the least of two runs, at a load of 20 to 30, so older than the first table and less exact.
 
 | call | native: Rust | Blood | node: Rust | Blood | wasm2c: Rust | Blood |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -235,6 +258,8 @@ just bench-net        # calls that wait, and channels
 just bench-aio        # sockets, and waiting for one of several
 just demo-server      # requests per second of an HTTP server
 just bench-generic    # values of Blood in Rust's containers
+just bench-containers # lists of values of Blood
+just loop-time        # from an edit to the verdict
 just bench-wasm       # in node and through wasm2c
 ```
 
