@@ -297,6 +297,11 @@ loop-time:
     done
     exit $failed
 
+# Edit random programs step by step, and compare each answer of strict x64 with one that is made anew. A longer run: `just edits 7 600`
+edits seed="801" seconds="40" lanes="4": _tools
+    mkdir -p "{{work_path}}"
+    "{{root}}/target/release/edits" --blood "{{blood_path}}" --cargo-blood "{{root}}/target/release/cargo-blood" --work "{{work_path}}/edits" --seed "$1" --seconds "$2" --lanes "$3" --new-every 25
+
 # The suites without sockets on wasm32: in node, and as C that wasm2c makes and clang compiles
 wasm: _tools _wasm-libraries _wasm-all
 
