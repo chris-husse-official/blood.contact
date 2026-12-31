@@ -19,9 +19,15 @@ pub type Sorted<K: Ord, V> = BTreeMap<K, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type InOrder<'a, K, V> = btree_map::Iter<'a, K, V>;
 
-/// The largest value first.
-#[cfg_attr(blood, blood::expose)]
+/// The largest value first. `u64` and `i32` are kept as themselves, here and in every other container.
+#[cfg_attr(blood, blood::expose(exact = [u64, i32]))]
 pub type Heap<T: Ord> = BinaryHeap<T>;
+
+/// How many bytes Rust has for each value.
+#[cfg_attr(blood, blood::visible)]
+pub fn width<T: Ord>(_: &Heap<T>) -> usize {
+    size_of::<T>()
+}
 
 /// Forgets what nobody has asked for lately.
 #[cfg_attr(blood, blood::expose)]

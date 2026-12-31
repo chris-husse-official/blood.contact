@@ -30,6 +30,7 @@ mod borrows;
 mod closures;
 mod encode;
 mod erased;
+mod exact;
 mod generic;
 mod marks;
 mod operations;

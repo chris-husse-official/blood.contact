@@ -4,6 +4,7 @@
 use crate::borrows::Source;
 use crate::closures::{Answer, Closure, Given};
 use crate::erased::Parameter;
+use crate::exact;
 use crate::fail;
 use crate::parcel;
 use crate::subset::{
@@ -28,6 +29,9 @@ pub fn json(krate: &Crate, library_digest: &str) -> String {
     ];
     if !krate.helpers.is_empty() {
         members.push(("helpers", lines(krate.helpers.iter().map(function))));
+    }
+    if !krate.exact.is_empty() {
+        members.push(("exact", exact::json(&krate.exact)));
     }
     if krate.uses_streams() {
         let release = string(&krate.release_symbol());

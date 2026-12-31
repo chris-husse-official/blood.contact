@@ -146,6 +146,25 @@ test "values_of_every_size_in_a_container" {
     }
 }
 
+/// Rust has `u16` as itself and `u8` as a value of Blood, and nobody can tell.
+test "numbers_that_rust_has_too" {
+    provide { formats.Rust } {
+        let text = "{\"puts\":2,\"entries\":{\"a\":255,\"b\":0}}"
+        let two: formats.Cache<u16> = formats.Cache.load(text)?
+        defer formats.Cache.release(move two)
+        let one: formats.Cache<u8> = formats.Cache.load(text)?
+        defer formats.Cache.release(move one)
+        assert two.put("b", 65535) == .Some(0) && two.get("b") is .Some(b) && b == 65535
+        two.put_json("b", "7")?
+        assert one.put("b", 7) == .Some(0) && two.save()? == "{\"puts\":3,\"entries\":{\"a\":255,\"b\":7}}" && formats.larger_as_json(300u16, 299)? == "300"
+        let too_large = "{\"puts\":0,\"entries\":{\"a\":65536}}"
+        for failed in [
+            match move try formats.Cache.load<u16>(too_large) { .Ok(cache) => { formats.Cache.release(move cache); "" }, .Err(e) => e.message.clone() },
+            match move try formats.Cache.load<u8>(too_large) { .Ok(cache) => { formats.Cache.release(move cache); "" }, .Err(e) => e.message.clone() },
+        ] { assert failed.starts_with("invalid value: integer `65536`, expected u") }
+    }
+}
+
 /// What `json!` is for, with Blood's own literals, and `Value`'s parts by their place.
 test "json_that_no_type_describes" {
     provide { formats.Rust } {

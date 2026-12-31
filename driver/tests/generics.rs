@@ -294,3 +294,45 @@ fn values_in_place_have_room() {
     // Eight words and the glue for `a` and `b`, where the glue leaves room for `None`, and one word for `c`.
     assert_eq!(view["types"].find("name", "Pair")["size"], Json::parse("152"));
 }
+
+/// Next to those for any value of Blood, the crate has the containers for these numbers themselves.
+#[test]
+fn numbers_as_themselves() {
+    let of = |mark: &str| {
+        view(&format!(
+            "use std::collections::{{BTreeMap, BinaryHeap, VecDeque}};
+             #[blood::expose{mark}] pub type Heap<T: Ord> = BinaryHeap<T>;
+             #[blood::expose] pub type Queue<T> = VecDeque<T>;
+             #[blood::expose] pub type Sorted<K: Ord, V> = BTreeMap<K, V>;
+             pub struct Entries<'a, K, V>(std::collections::btree_map::IterMut<'a, K, V>);
+             #[blood::expose] pub type Each<'a, K, V> = Entries<'a, K, V>;
+             impl<'a, K, V> Entries<'a, K, V> {{
+                 pub fn next(&mut self) -> Option<(&'a K, &'a mut V)> {{ self.0.next() }}
+             }}
+             #[blood::visible] pub fn entries<'a, K, V>(of: &'a mut BTreeMap<K, V>) -> Entries<'a, K, V> {{
+                 Entries(of.iter_mut())
+             }}"
+        ))
+    };
+    let (all, plain) = (of("(exact = [u8, i64, u64, i32])"), of(""));
+    let sizes = r#"[{"type": "u8", "size": 16}, {"type": "u64", "size": 19}, {"type": "i32", "size": 22},
+        {"type": "i64", "size": 23}]"#;
+    assert_eq!(all["exact"], Json::parse(sizes));
+    // Blood sees no other difference.
+    assert_eq!((&all["types"], &all["functions"]), (&plain["types"], &plain["functions"]));
+}
+
+#[test]
+fn exact_types_that_make_no_sense() {
+    let refuse = |mark: &str, of: &str, want: &str| {
+        refused(&format!("#[blood::expose({mark})] pub {of};"), &[want]);
+    };
+    let queue = "type Queue<T> = std::collections::VecDeque<T>";
+    refuse("exact = [String]", queue, "`String` cannot be `exact`: only whole numbers like `u64` can");
+    refuse("exact = [f64]", queue, "`f64` cannot be `exact`");
+    refuse("exact = [u64, u64]", queue, "`u64` is listed twice");
+    refuse("exact = [u64], exact = [u8]", queue, "`blood::expose` takes nothing");
+    let not_for_any = "`exact` belongs on a `pub type` with a type parameter that Blood gives";
+    refuse("exact = [u64]", "type Queue = std::collections::VecDeque<u64>", not_for_any);
+    refuse("exact = [u64]", "use std::time::Duration", not_for_any);
+}

@@ -108,8 +108,8 @@ pub struct Expected<const P: usize> {
 /// # Safety
 /// `glue` is a function of Blood for the type of which each `Any<N, P>` in the call is, and it knows how to read one.
 #[inline]
-pub unsafe fn expect<const N: usize, const P: usize>(glue: u64) -> Expected<P> {
-    expected(Some(Making { glue, size: N, shape: None }))
+pub unsafe fn expect<const P: usize>(glue: u64, size: usize) -> Expected<P> {
+    expected(Some(Making { glue, size, shape: None }))
 }
 
 /// Until this is dropped, none can be made: for a value that is dropped while another function runs.
