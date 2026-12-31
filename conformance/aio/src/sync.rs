@@ -37,6 +37,8 @@ pub type SharedWrite<'a, T> = RwLockWriteGuard<'a, T>;
 pub type Jobs<T> = JoinSet<T>;
 
 #[cfg_attr(blood, blood::expose)]
+pub use tokio::sync::mpsc::channel;
+#[cfg_attr(blood, blood::expose)]
 pub type Sender<T> = mpsc::Sender<T>;
 #[cfg_attr(blood, blood::expose)]
 pub type Receiver<T> = mpsc::Receiver<T>;
