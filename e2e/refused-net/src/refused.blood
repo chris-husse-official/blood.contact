@@ -298,3 +298,31 @@ fn ends_a_lock_that_is_held(move lock: net.Shared<Job>) -> Job needs { net.Rust 
     guard.release()
     job
 }
+
+// ---- a closure in a task or a server outlives the call that gives it
+
+fn spawns_a_closure(name: str) -> net.Task needs { net.Rust } { net.Task.spawn(name.clone(), { move name => "$name!" }) }
+
+fn spawns_what_it_borrows(name: str) -> net.Task needs { net.Rust } {
+    net.Task.spawn((), { move _ => "$name!" }) // refused: second_class_closure
+}
+
+fn gives_a_task_a_view(names: Vec<str>) -> net.Task needs { net.Rust } {
+    net.Task.spawn(names.view_of(), { move names => "${names.len()}" }) // refused: type_argument
+}
+
+fn uses_the_state_of_a_task() -> bool needs { net.Rust } {
+    let names: Vec<str> = ["a"]
+    let task = net.Task.spawn(move names, { move names => "${names.len()}" })
+    names.is_empty() && task.join() is .None // refused: use_after_move
+}
+
+fn changes_what_requests_share() needs { net.Rust } {
+    let seen: Vec<u16> = []
+    if (try net.App.serve(move seen, { seen, _, _, _ => seen.push(1); (200, "") })) is .Ok(app) { app.release() } // refused: cannot_mutate_immutable_borrow
+}
+
+fn forgets_a_task() needs { net.Rust } {
+    let task = net.Task.spawn((), { move _ => "" })
+    task.abort() // refused: linear_not_consumed
+}

@@ -1,9 +1,10 @@
-//! tokio for Blood: timers, TCP, channels and HTTP. Every server listens on 127.0.0.1, on a port that the system
+//! tokio for Blood: timers, TCP, channels, HTTP and tasks. Every server listens on 127.0.0.1, on a port that the system
 //! chooses.
 
 pub mod channels;
 pub mod http;
 mod native;
+pub mod tasks;
 pub use native::native_ns;
 
 use http_body_util::Full;
