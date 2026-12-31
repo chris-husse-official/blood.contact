@@ -188,6 +188,7 @@ impl Helpers<'_> {
             result,
             error: None,
             borrows,
+            generics: Vec::new(),
             awaited: None,
         });
         symbol

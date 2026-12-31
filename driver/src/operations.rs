@@ -24,8 +24,8 @@
 
 use crate::subset::{Crate, Function, Shape, Start};
 use crate::wrappers::{
-    Argument, argument, call, declared_arguments, declared_result, extern_function, needs_out, prepared,
-    slots, stored,
+    Argument, argument, call, declared_arguments, declared_result, extern_function, future, needs_out,
+    prepared, slots, stored, types,
 };
 use std::fmt::Write;
 
@@ -358,6 +358,13 @@ fn start_wrapper(function: &Function, start: &Start) -> String {
             Shape::Ref { to, .. } if matches!(**to, Shape::Object(_)) && !start.lent.contains(&i) => {
                 copied(format!("*a{i}"), "|a| *a", "as_ref")
             }
+            // The operation has a copy of any value.
+            &Shape::Value { of, .. } => return self::argument(i, &Shape::Value { of, owned: true }),
+            Shape::Ref { to, .. } if matches!(**to, Shape::Value { .. }) => {
+                let Shape::Value { of, .. } = **to else { unreachable!("it is one") };
+                let to = Box::new(Shape::Value { of, owned: true });
+                return self::argument(i, &Shape::Ref { mutable: false, to });
+            }
             Shape::Scalar(_) | Shape::Plain(_) | Shape::Object(_) | Shape::Ref { .. } => return argument,
             // The wrapper has made these, and the operation takes them with it.
             Shape::String | Shape::Vec(_) | Shape::Nested(_) => return argument,
@@ -374,9 +381,10 @@ fn start_wrapper(function: &Function, start: &Start) -> String {
         let _ = writeln!(slots_of, "            let slot{i} = slots[{i}].cast::<{}>();", object.path);
     }
     let body = format!(
-        "{}            start(async move {{ {}.await }}, |value, out, slots| {{\n{slots_of}{}            }})\n",
+        "{}{}            start({}, move |value, out, slots| {{\n{slots_of}{}            }})\n",
+        types(function),
         prepared(function, &arguments),
-        call(function, &arguments),
+        future(function, &call(function, &arguments)),
         stored(function)
     );
     extern_function(&start.symbol, &declared, &body)

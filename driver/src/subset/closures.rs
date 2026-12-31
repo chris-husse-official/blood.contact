@@ -13,8 +13,14 @@ use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, ClosureKind, FnSig, GenericArgsRef, Ty};
 use rustc_span::sym;
 
-/// The type parameters of a function that stand for closures, by their number.
-pub type Bounds<'tcx> = Vec<(u32, Bound<'tcx>)>;
+/// The type parameters of a function that stand for closures.
+#[derive(Default)]
+pub struct Bounds<'tcx> {
+    /// By their number.
+    known: Vec<(u32, Bound<'tcx>)>,
+    /// Whether the function has no other type parameters of its own.
+    pub are_all: bool,
+}
 
 /// What a bound such as `Fn(A) -> R` says.
 #[derive(Clone, Copy)]
@@ -29,27 +35,28 @@ type Found<'tcx> = Result<Closure, Refusal<'tcx>>;
 
 const NAMED: &str = "is a closure whose arguments have a lifetime with a name: leave the lifetime out";
 const LENDS: &str =
-    "is a closure that gives a borrow, which Blood cannot promise to keep: let it give a value of its own";
+    "is a borrow that the closure gives, and Blood cannot promise to keep it: let it give a value of its own";
+const OPEN: &str = "is a type that the caller chooses, and Blood has to know those of a closure: write a function for one type";
 const THREADS: &str =
     "is a closure that other threads may call: Blood lends one to the thread of the call only";
 
-/// The bounds of a function without those that say what its closures are.
-pub fn without<'tcx>(
-    closures: &Option<Bounds<'tcx>>,
-    bounds: Vec<ty::Clause<'tcx>>,
-) -> Vec<ty::Clause<'tcx>> {
-    let Some(closures) = closures else { return bounds };
-    let is_known =
-        |ty: Ty<'tcx>| parameter(ty).is_some_and(|index| closures.iter().any(|(i, _)| *i == index));
-    let is_other = |bound: &ty::Clause<'tcx>| {
-        let of = match bound.kind().skip_binder() {
-            ty::ClauseKind::Trait(bound) => bound.self_ty(),
-            ty::ClauseKind::Projection(bound) => bound.projection_term.self_ty(),
-            _ => return true,
+impl<'tcx> Bounds<'tcx> {
+    pub fn has(&self, index: u32) -> bool {
+        self.known.iter().any(|(i, _)| *i == index)
+    }
+
+    /// The bounds of the function without those that say what its closures are.
+    pub fn without(&self, bounds: Vec<ty::Clause<'tcx>>) -> Vec<ty::Clause<'tcx>> {
+        let is_other = |bound: &ty::Clause<'tcx>| {
+            let of = match bound.kind().skip_binder() {
+                ty::ClauseKind::Trait(bound) => bound.self_ty(),
+                ty::ClauseKind::Projection(bound) => bound.projection_term.self_ty(),
+                _ => return true,
+            };
+            !parameter(of).is_some_and(|index| self.has(index))
         };
-        !is_known(of)
-    };
-    bounds.into_iter().filter(is_other).collect()
+        bounds.into_iter().filter(is_other).collect()
+    }
 }
 
 fn parameter(ty: Ty<'_>) -> Option<u32> {
@@ -60,12 +67,8 @@ fn parameter(ty: Ty<'_>) -> Option<u32> {
 }
 
 impl<'tcx> Collector<'_, 'tcx> {
-    /// What the type parameters of `item` say if each stands for a closure. `None`: there is another one, or none.
-    pub fn closure_bounds(
-        &self,
-        item: DefId,
-        args: GenericArgsRef<'tcx>,
-    ) -> Result<Option<Bounds<'tcx>>, String> {
+    /// Which type parameters of `item` stand for closures.
+    pub fn closure_bounds(&self, item: DefId, args: GenericArgsRef<'tcx>) -> Result<Bounds<'tcx>, String> {
         let tcx = self.tcx;
         let own = &tcx.generics_of(item).own_params;
         let own: Vec<_> =
@@ -80,7 +83,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 bounds.iter().filter_map(|b| b.as_trait_clause()).filter(|b| of(b.self_ty().skip_binder()))
             };
             let call = traits().find_map(|b| Some((tcx.fn_trait_kind_from_def_id(b.def_id())?, b)));
-            let Some((kind, call)) = call else { return Ok(None) };
+            let Some((kind, call)) = call else { continue };
             let name = generic.name;
             for bound in traits() {
                 let is_auto = tcx.trait_is_auto(bound.def_id());
@@ -131,7 +134,8 @@ impl<'tcx> Collector<'_, 'tcx> {
             };
             found.push((index, self.bound(item, kind, parameters, result)));
         }
-        Ok((!found.is_empty()).then_some(found))
+        let are_all = found.len() == own.len();
+        Ok(Bounds { known: found, are_all })
     }
 
     fn bound(
@@ -147,14 +151,14 @@ impl<'tcx> Collector<'_, 'tcx> {
     }
 
     /// The closure that a parameter of the type `ty` takes, if it takes one.
-    pub fn closure(&self, closures: &Option<Bounds<'tcx>>, item: DefId, ty: Ty<'tcx>) -> Option<Found<'tcx>> {
+    pub fn closure(&self, closures: &Bounds<'tcx>, item: DefId, ty: Ty<'tcx>) -> Option<Found<'tcx>> {
         let tcx = self.tcx;
         let (of, passed) = match *ty.kind() {
             ty::Ref(_, of, mutability) => (of, if mutability.is_mut() { "&mut " } else { "&" }),
             _ => (ty, ""),
         };
         if let Some(index) = parameter(of) {
-            let (_, bound) = closures.as_ref()?.iter().find(|(i, _)| *i == index)?;
+            let (_, bound) = closures.known.iter().find(|(i, _)| *i == index)?;
             return Some(self.described(*bound, passed));
         }
         let refuse = |why: &'static str| Some(Err(Refusal { ty, why: why.into() }));
@@ -193,6 +197,13 @@ impl<'tcx> Collector<'_, 'tcx> {
         let ty::Tuple(parameters) = *bound.parameters.kind() else {
             return Err(Refusal { ty: bound.parameters, why: UNSUPPORTED.into() });
         };
+        for ty in parameters.iter().chain([bound.result]) {
+            let is_open =
+                |part: ty::GenericArg<'tcx>| part.as_type().is_some_and(|ty| self.value(ty).is_some());
+            if ty.walk().any(is_open) {
+                return Err(Refusal { ty, why: OPEN.into() });
+            }
+        }
         let parameters = parameters.iter().map(|ty| self.given(ty)).collect::<Result<_, _>>()?;
         let (ok, error) = match *bound.result.kind() {
             ty::Adt(adt, args) if self.is_result(adt) => (args.type_at(0), Some(args.type_at(1))),

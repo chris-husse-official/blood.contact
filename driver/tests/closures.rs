@@ -101,10 +101,10 @@ fn what_closures_cannot_get_or_give() {
     refused("pub fn f(g: impl Fn(&mut String))", &["`&mut String`"]);
     refused("pub fn f(g: impl Fn(&mut [u8]))", &["`&mut [u8]`"]);
     refused("pub fn f(g: impl Fn(&dyn Fn()))", &["`g`"]);
-    refused("pub fn f(g: impl Fn(i128))", &["`i128`"]);
-    refused("pub fn f(g: impl Fn(&str) -> &str)", &["`&str`", "gives a borrow"]);
-    refused("pub fn f(g: impl Fn() -> &'static str)", &["gives a borrow"]);
-    refused("pub fn f(g: impl Fn(&str) -> Held<'_>)", &["`Held<", "gives a borrow"]);
+    refused("pub fn f(g: impl Fn(i128))", &["the closure `g` has `i128` in its type"]);
+    refused("pub fn f(g: impl Fn(&str) -> &str)", &["`&str`", "a borrow that the closure gives"]);
+    refused("pub fn f(g: impl Fn() -> &'static str)", &["a borrow that the closure gives"]);
+    refused("pub fn f(g: impl Fn(&str) -> Held<'_>)", &["`Held<", "a borrow that the closure gives"]);
     refused("pub fn f(g: impl Fn() -> Result<u8, std::fmt::Error>)", &["Error"]);
 }
 
