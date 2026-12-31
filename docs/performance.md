@@ -41,6 +41,20 @@ How far to trust them: the machine was shared, with a load of 30 to 45, and its 
 run is itself the minimum of 60 samples. Differences under 1 ns, or under 10 % in the slow rows, mean nothing. There are
 no instruction counts: this machine does not let users read the hardware counters (`perf_event_paranoid` is 4).
 
+## A loop over what Rust lends
+
+`for m in regex.find_iter(text)`, 20,000,000 matches, nanoseconds per match, the minimum of 20 rounds, contract v3. Rust
+has the same loop; its `next` may be inlined, and Blood's call is not.
+
+| what the loop does with a match | Rust | Blood before | Blood |
+| --- | ---: | ---: | ---: |
+| only count it | 6.8 | 15.8 | 15.5 |
+| `m.end()` | 16.1 | 22.8 | 15.8 |
+| `m.as_str()` | 16.9 | 26.4 | 16.5 |
+
+Before, a `Match` was passed as an address: see "Inline `Copy` types" in the design. Rust is
+faster at counting because it can build `next` into the loop and leave out what the loop does not use.
+
 ## What is left
 
 - **A result with a second word**, about 1 ns: the word goes through memory. `Option` and `Result` did not get faster,

@@ -187,12 +187,16 @@ the fix.
 after `out`. Blood passes empty storage of the size given in the view. If the result has no object
 (`None`, `Err`, a panic), Rust leaves the slot untouched and Blood frees it without running `Drop`.
 
-**Inline `Copy` types** (private fields, such as `RopeSlice`) use the same mechanism: Rust writes into a slot
-and arguments pass the address. Only the Blood side differs: inline bytes instead of a `Box`, and no `Drop`.
+**Inline `Copy` types** (private fields, such as `RopeSlice`): Rust writes a result into a slot, as for an owned object,
+but Blood holds the bytes inline instead of in a `Box`, and there is no `Drop`. As an argument, by value or as `&`, one
+of up to four words is that many `u64` parameters. Each is a `MaybeUninit` in Rust, since padding has no value. A larger
+one, and a `&mut`, is the address of the bytes. This is not only about the address: Rust has written the value word by word
+just before, and if Blood copied it as a whole to have an address to pass, the processor would have to wait for those
+writes. That cost 7 to 10 ns for each match of a regex.
 
 **Drop** is `drop_in_place` on the storage and returns the same `Reply`.
 
-### 3. The view file (schema v2)
+### 3. The view file (schema v3)
 
 One JSON file per consumer crate: `schema_version`, crate, rustc version, target, library digest, source
 file digests, types, functions, skipped items. It carries **no layouts** except the size of
