@@ -121,6 +121,8 @@ fn closures_that_rust_keeps() {
 #[test]
 fn closures_that_are_more_than_that() {
     refused("pub fn f<G: Fn() + Other>(g: G)", &["`G`", "Other"]);
+    // Whether Rust may copy one has to stand in its own bounds: the wrapper looks at these.
+    refused("pub fn f<G: FnMut()>(g: G) where Option<G>: Clone", &["generic"]);
     refused("pub fn f(g: fn(u8))", &["`g`", "function pointer", "`impl Fn(..)`"]);
 }
 

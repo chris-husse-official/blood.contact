@@ -44,6 +44,24 @@ pub fn push_all<T>(queue: &mut Queue<T>, two: (T, u64), more: [T; 2], none: Opti
     two.1
 }
 
+/// A pair in the first place of a pair, and an array of arrays.
+#[cfg_attr(blood, blood::expose)]
+pub type Pairs<T> = Vec<((T, u64), u64)>;
+
+/// The same values in another order.
+#[cfg_attr(blood, blood::visible)]
+pub fn shuffled<T>(pairs: Option<((T, u64), u64)>, square: [[T; 2]; 2]) -> (Option<(T, (u64, u64))>, [T; 4]) {
+    let [[a, b], [c, d]] = square;
+    (pairs.map(|((value, a), b)| (value, (a, b))), [d, c, b, a])
+}
+
+/// What the closure gives, taken apart.
+#[cfg_attr(blood, blood::visible)]
+pub fn made<T>(f: impl FnOnce() -> (((T, u64), u64), [[T; 2]; 2])) -> (Option<(T, (u64, u64))>, [T; 4]) {
+    let (pairs, square) = f();
+    shuffled(Some(pairs), square)
+}
+
 /// Panics while it has a value and a queue in its hands.
 #[cfg_attr(blood, blood::visible)]
 pub fn lose<T>(queue: Queue<T>, value: T) -> u64 {

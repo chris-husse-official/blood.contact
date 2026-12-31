@@ -186,3 +186,17 @@ test "each value of a list ends once" {
         assert containers.heap_in_use() < before + 16_000
     }
 }
+
+/// Nothing reads the values after the call, which is put in place here: they live until it ends all the same.
+test "values that only the call needs" {
+    provide { containers.Rust } {
+        let seen: Vec<Order> = []
+        let list: Vec<Order> = [order(4), order(3)]
+        containers.each_copy(order(1), [order(2)], .Some([order(9)]), mut list) { move value => seen.push(move value) }
+        assert seen == [order(1), order(2), order(9), order(3), order(4)]
+        let seen: Vec<Wide> = []
+        let list: Vec<Wide> = [Wide { id: 2, name: name_of(2) }]
+        containers.each_copy(Wide { id: 1, name: name_of(1) }, [], .None, mut list) { move value => seen.push(move value) }
+        assert seen == [Wide { id: 1, name: name_of(1) }, Wide { id: 2, name: name_of(2) }]
+    }
+}

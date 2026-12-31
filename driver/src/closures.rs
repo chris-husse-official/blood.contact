@@ -79,6 +79,8 @@ pub struct Closure {
     pub kind: Kind,
     /// `None`: it is lent for the length of the call.
     pub kept: Option<Kept>,
+    /// Whether Rust can have several of it, by the bounds of the parameter. All call the same closure of Blood's.
+    pub is_copied: bool,
     /// What stands before and after the closure in the call, such as `&` or `rt::boxed::Box::new(` and `)`.
     pub passed: (&'static str, &'static str),
     pub parameters: Vec<Given>,
@@ -264,7 +266,7 @@ pub fn unit() -> Shape {
 
 pub const PRELUDE: &str = r#"
     /// Sets the mark of a closure for the time in which it runs. Blood's closures may change what they capture, so
-    /// one that Rust may share must not start again before it has ended.
+    /// one that Rust may share or copy must not start again before it has ended.
     struct Running<'a>(&'a rt::cell::Cell<bool>);
 
     impl<'a> Running<'a> {
@@ -429,8 +431,10 @@ pub fn argument(a: &str, closure: &Closure) -> Argument {
         // The state of a `Fn` is only lent to it, so it may run any number of times at once.
         (Some(_), Kind::Fn | Kind::FnMut) => format!("let {a}_kept = &{a}_kept;"),
         (Some(_), Kind::FnOnce) => format!("let {a}_kept = {a}_kept.give();"),
-        (None, Kind::Fn) => format!("let _running = Running::new({a}_mark);"),
-        (None, Kind::FnMut | Kind::FnOnce) => format!("borrowed({a}_mark);"),
+        (None, kind) if kind == Kind::Fn || closure.is_copied => {
+            format!("let _running = Running::new({a}_mark);")
+        }
+        (None, _) => format!("borrowed({a}_mark);"),
     };
     let mut parameters =
         format!("{a}: extern \"C\" fn({}) -> Reply, {a}_context: *mut rt::ffi::c_void", declared.join(", "));

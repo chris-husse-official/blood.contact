@@ -27,6 +27,7 @@ pub struct Bounds<'tcx> {
 pub struct Bound<'tcx> {
     kind: ClosureKind,
     kept: Option<Kept>,
+    is_copied: bool,
     /// A tuple.
     parameters: Ty<'tcx>,
     result: Ty<'tcx>,
@@ -125,8 +126,10 @@ impl<'tcx> Collector<'_, 'tcx> {
                     kept.get_or_insert_default();
                 }
             }
+            let has = |item| traits().any(|bound| tcx.is_lang_item(bound.def_id(), item));
+            // Bounds that say so in passing, such as `Option<F>: Clone`, are refused with all others.
+            let is_copied = has(LangItem::Clone) || has(LangItem::Copy);
             if let Some(kept) = &mut kept {
-                let has = |item| traits().any(|bound| tcx.is_lang_item(bound.def_id(), item));
                 if has(LangItem::Copy) || has(LangItem::Clone) && kind != ClosureKind::Fn {
                     return Err(format!(
                         "`{name}` is a closure that Rust may keep and copy, and Blood's state for one exists once: \
@@ -148,7 +151,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                     "`{name}` is a closure that may give anything: say what, as in `Fn() -> u64`"
                 ));
             };
-            found.push((index, self.bound(item, (kind, kept), parameters, result)));
+            found.push((index, Bound { is_copied, ..self.bound(item, (kind, kept), parameters, result) }));
         }
         Ok(Bounds { known: found })
     }
@@ -171,7 +174,7 @@ impl<'tcx> Collector<'_, 'tcx> {
     ) -> Bound<'tcx> {
         let tcx = self.tcx;
         let freed = |ty| generic::normalized(tcx, item, tcx.liberate_late_bound_regions(item, ty));
-        Bound { kind, kept, parameters: freed(parameters), result: freed(result) }
+        Bound { kind, kept, is_copied: false, parameters: freed(parameters), result: freed(result) }
     }
 
     /// The closure that a parameter of the type `ty` takes, if it takes one.
@@ -283,7 +286,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             ClosureKind::FnOnce => Kind::FnOnce,
         };
         let (result, error) = (answer(ok)?, error.map(answer).transpose()?);
-        Ok(Closure { kind, kept: bound.kept, passed, parameters, result, error })
+        Ok(Closure { kind, kept: bound.kept, is_copied: bound.is_copied, passed, parameters, result, error })
     }
 
     /// Refuses a closure that Rust may keep and give a value to that Rust makes: that could be at a time when nobody
