@@ -125,10 +125,19 @@ are cached together. `cargo-blood` then writes library and view to a temporary d
 into place, so Blood never reads a half-written pair.
 
 **Panics.** `cargo-blood` forces `panic = "unwind"` on native whatever the crate's profile says
-**[proved]**; otherwise `catch_unwind` cannot work. On wasm32 a panic aborts, which is already a trap.
+**[proved]**; otherwise `catch_unwind` cannot work. On wasm32 Rust aborts whatever the profile says: the message goes to
+`stderr` (nowhere on `wasm32-unknown-unknown`), then the machine traps with `unreachable`. No status 2 comes back, no
+exit code either, and Blood lets nobody call the instance again.
 
-**Allocator.** Native: both sides use libc `malloc`. wasm32: a base crate (`blood-rs`) sets a
-`#[global_allocator]` that calls `blood_alloc` / `blood_free`.
+**Allocator.** One `malloc` for both sides, everywhere. Native, it is libc's. On wasm32 it is that of Blood's runtime,
+which takes every page past `__heap_base` as its own, so a second allocator would write into its blocks. Rust's `std`
+calls `malloc` on `wasm32-wasip1` and finds Blood's; for `wasm32-unknown-unknown`, where `std` brings an allocator, the
+driver adds a `#[global_allocator]` on `malloc`. A crate with one of its own is refused on wasm32.
+
+**wasm32.** `wasm32-wasip1` for programs, `wasm32-unknown-unknown` for libraries of a page: they are what Blood builds for.
+`cargo blood build --target` puts the C library that Rust's `std` needs on WASI into `libblood_rust.a`; the linker takes
+what is used, so a program imports `fd_write` and `proc_exit` and little else. There are no threads, and what needs
+sockets does not compile (`tokio` says so itself).
 
 ### 2. The wrapper contract
 
@@ -160,12 +169,14 @@ and nothing else.
 **Arguments.** Scalars by value; `&str`, `&[T]`, `&mut [T]` as pointer and length; `&T`, `&mut T` and `T` of an owned
 object as the address of its storage, lent mutably for `&mut T` (see §4). `T` by value is read out of the storage, which
 Blood then frees. A plain struct, enum or `Option` is its words: each a `u64` parameter if there are at most four,
-otherwise one pointer to all of them. A `u64` that does not fit `usize` on wasm32 is reported as status 2.
+otherwise one pointer to all of them. A `u64` that does not fit `usize` on wasm32 is reported as status 2, before the
+function runs.
 
 **Owned buffers.** The buffer of a `String` or `Vec<scalar>` is a `malloc` block with room for `capacity` elements (none if that is
 0), and it is Blood's from then on, to keep and to `free`. Rust's allocator uses `malloc` on every Unix, so nothing is
-copied there; elsewhere, or if the crate or a dependency has a `#[global_allocator]`, the wrapper makes a `malloc` copy.
-Blood keeps a block of more than 4 KB as it is and moves a smaller one to its own pools. It does not check the UTF-8
+copied there, nor on wasm32; elsewhere, or if the crate or a dependency has a `#[global_allocator]`, the wrapper makes a `malloc` copy.
+Blood keeps a block of more than 4 KB as it is and moves a smaller one to its own pools (on wasm32 it has none, and keeps
+every block). It does not check the UTF-8
 that Rust promises. The elements of `Vec<usize>` have 64 bits on every target.
 
 **Slices of structs** (`&[Point]`) are shared memory, so the layouts must match. The driver compares
@@ -252,7 +263,8 @@ without `priv` it can **[both proved]**.
 
 ### 5. The Blood compiler side
 
-- **Manifest:** one new `Ffi` field names the output directory. The library is linked like any archive and
+- **Manifest:** one new `Ffi` field names the output directory: `rust: Rust { dir: "rust-out" }`. A library for another target
+  has a directory of its own, `targets: [RustTarget { target: "wasm32-wasi", dir: "rust-wasi" }]`; each is checked by itself. The library is linked like any archive and
   the `__blood_*` symbols are admitted without listing them.
 - **Import:** the compiler reads the view and renders Blood items into an in-memory source unit through the
   existing overlay path (`drive/qv2/capture.blood`). Nothing is written to disk; the items go through the
@@ -315,14 +327,14 @@ Blood closures as `impl Fn` · fakes.
 2. **The in-memory import.** The overlay path was read, not exercised.
 3. **`view str` from a lent pointer.** Needs the compiler addition in §5. If it proves hard, `&str` results
    stay refused; they are not quietly copied.
-4. **wasm32 and wasm2c.** Nothing has run there. Rust's wasm targets are not installed.
+4. **wasm32 and wasm2c.** Done: `just wasm`.
 5. **Rust stack overflow** (deeply recursive parsing) kills the process and is not a trap. `sqlparser` has a
    recursion limit; Blood's thread stack size against it is unchecked.
 6. **Driver-generated wrappers of this shape.** `ropey` ran with hand-written ones.
 
 ## Left to the builder
 
-Manifest field spelling, JSON key names, module placement, which host runs wasm32 tests, order within the
+Manifest field spelling, JSON key names, module placement, order within the
 M4 backlog.
 
 ## 9. What the hardening changed

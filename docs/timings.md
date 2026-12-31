@@ -55,3 +55,15 @@ warm runs each, for `shapes` with x64 three warm ones.
 | `just test`, warm | 0.7 s |
 | `just rust`, nothing changed | 1.1 s |
 | `just loop-time`, six runs | 628, 629, 646, 836, 1371 and 2684 ms |
+
+## wasm32: `just wasm`
+
+2026-12-31, load 20 to 30 from other work. `logs/blood-wasm2`, `logs/std-wasm2`. Six suites with 45 tests, two programs that trap
+and a library for a page; each program is built twice, run in node, turned into C and run again.
+
+| `just wasm` | Time |
+|---|---|
+| empty databases, all C compiled again, Rust libraries there | 9.3 s |
+| nothing changed | 2.1 to 4.3 s |
+
+Compiling the Rust libraries for wasm32 for the first time takes another 10 s, most of it `tiktoken-rs`.

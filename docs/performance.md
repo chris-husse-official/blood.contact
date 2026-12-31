@@ -84,6 +84,35 @@ Rust with the same runtime. Nanoseconds per call, the minimum of 40 samples, at 
   microseconds in both languages: another thread has to wake up.
 - A program that is one task of the runtime can start and wait without leaving it, which Blood cannot.
 
+## On wasm32
+
+The same program for `wasm32-wasip1`, in node 24 and through wasm2c and clang `-O2`; "Rust" is the call made by Rust on the
+same machine. Nanoseconds per call, the least of two runs, at a load of 20 to 30.
+
+| call | native: Rust | Blood | node: Rust | Blood | wasm2c: Rust | Blood |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `getter: &self -> u64` | 0.5 | 0.5 | 0.3 | 2.2 | 0.7 | 1.5 |
+| `&mut self, Point -> ()` | 1.3 | 1.4 | 2.7 | 3.2 | 2.0 | 2.5 |
+| `-> Option<Point>` | 0.8 | 2.1 | 2.3 | 8.0 | 2.2 | 5.9 |
+| `-> Result<f64, E>, ok` | 1.0 | 2.1 | 2.2 | 8.4 | 1.9 | 5.9 |
+| `&str (12 B) -> u64` | 0.4 | 0.8 | 0.5 | 7.6 | 0.8 | 5.1 |
+| `-> String, 16 B` | 23.6 | 26.5 | 34.9 | 39.8 | 25.6 | 30.9 |
+| `-> String, 10,000 B` | 104.0 | 110.4 | 107.0 | 133.9 | 91.4 | 108.9 |
+| `-> Vec<u32>, 10,000` | 344.3 | 350.4 | 674.1 | 830.3 | 775.2 | 835.8 |
+| `object: new and drop` | 20.4 | 26.4 | 27.4 | 45.6 | 26.4 | 38.7 |
+| `ropey: insert` | 65.6 | 68.0 | 115.8 | 113.7 | 101.2 | 101.3 |
+| `tiktoken: 83 B -> 20 tokens` | 3305 | 3311 | 4892 | 4880 | 5599 | 5607 |
+
+- A small call costs 2 to 8 ns: a `Reply` comes back through memory there, as wasm functions return one value.
+- Calls of Rust do not open Blood's guard against calls from outside, because Rust calls nothing back. With it, each cost
+  2 ns more. A `Vec` of 10,000 numbers took 1959 ns before Blood kept Rust's block there.
+- SIMD in the Rust library (`RUSTFLAGS="-C target-feature=+simd128" cargo blood build --target ..`) made ropey 10 % faster
+  and nothing else. It is off, and wasm2c needs the headers of `simde` for it.
+
+Sizes of the `.wasm` files with `--release`, everything included: a program that says hello 22 KB, the tests of `geom` 63 KB, of `shapes`
+107 KB, of `rope` 200 KB, of `threads` 232 KB, of `tokenize` 3.2 MB, nearly all of it the vocabulary. A library for a page that uses
+texts, lists and objects of `shapes` has 21 KB and imports nothing.
+
 ## Measure again
 
 ```
@@ -92,6 +121,7 @@ just bench            # --release
 just bench x64        # --dev
 just bench release 500
 just bench-net        # calls that wait
+just bench-wasm       # in node and through wasm2c
 ```
 
 The last argument is the number of samples; more help on a busy machine. Compare two versions only by taking turns

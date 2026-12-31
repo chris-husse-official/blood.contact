@@ -97,6 +97,18 @@ bench mode="release" runs="100":
     echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
     "{{work}}/speed-$1.exe" "$2"
 
+# The same on wasm32, in node and through wasm2c. Rust's calls are those that Rust makes on wasm32
+bench-wasm: _tools (_wasm-library "speed" "wasm32-wasip1" (root / "e2e/speed/rust-wasi"))
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}/e2e/speed"
+    "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood}}" work="{{work}}" _wasm-build speed-bench speedapp.main -O2
+    echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
+    echo "node $(node --version)"
+    node --no-warnings "{{root}}/e2e/wasm/run.mjs" "{{work}}/wasm/speed-bench/node.wasm"
+    echo "wasm2c and clang -O2"
+    "{{work}}/wasm/speed-bench/program"
+
 # Time calls that wait and started operations of `e2e/net` next to the same in Rust
 bench-net mode="release":
     #!/usr/bin/env bash
@@ -131,14 +143,20 @@ loop-time:
     echo "loop-time: $ms ms from the edit to the verdict (limit: 5000 ms)"
     ((ms <= 5000))
 
-# The suites without threads and sockets on wasm32: in node, and as C that wasm2c makes and clang compiles
-wasm: _tools _wasm-all
+# The suites without sockets on wasm32: in node, and as C that wasm2c makes and clang compiles
+wasm: _tools _wasm-libraries _wasm-all
+
+# One after the other: cargo writes a library again even if nothing has changed, so two builds of one crate disturb
+# each other.
+_wasm-libraries: (_wasm-suite-library "geom") (_wasm-suite-library "rope") (_wasm-suite-library "shapes") (_wasm-suite-library "tokenize") (_wasm-suite-library "speed") (_wasm-suite-library "threads") (_wasm-library "shapes" "wasm32-wasip1" (root / "e2e/wasm/rust-wasi")) (_wasm-library "shapes" "wasm32-unknown-unknown" (root / "e2e/wasm/rust-web"))
+
+_wasm-suite-library package: (_wasm-library package "wasm32-wasip1" (work / "wasm" / package / "rust-wasi"))
 
 [parallel]
-_wasm-all: (_wasm-suite "geom") (_wasm-suite "rope") (_wasm-suite "shapes") (_wasm-suite "tokenize") (_wasm-suite "speed") _wasm-ends _wasm-web
+_wasm-all: (_wasm-suite "geom") (_wasm-suite "rope") (_wasm-suite "shapes") (_wasm-suite "tokenize") (_wasm-suite "speed") (_wasm-suite "threads") _wasm-ends _wasm-web
 
 # `blood test` runs on the host only, so a program is made of the package's tests, with `e2e/wasm/tests.awk`.
-_wasm-suite package: (_wasm-library package "wasm32-wasip1" (root / "target/e2e/wasm" / package / "rust-wasi"))
+_wasm-suite package:
     #!/usr/bin/env bash
     set -euo pipefail
     app="$1app" dir="{{work}}/wasm/$1"
@@ -154,15 +172,14 @@ _wasm-suite package: (_wasm-library package "wasm32-wasip1" (root / "target/e2e/
     cd "$dir"
     tests=$(wc -l < calls)
     if (($(cat calls left-out | wc -l) != $(cat "{{root}}/e2e/$1/src/"*_tests.blood | grep -c '^test "'))); then echo "$1 wasm: FAILED: tests.awk has not seen every test"; exit 1; fi
-    said=$("{{just_executable()}}" blood="{{blood}}" work="{{work}}" _wasm-run "$1" "$app.main" 0)
+    said=$("{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood}}" work="{{work}}" _wasm-run "$1" "$app.main" 0)
     if ! grep -qx "$tests tests, 0 failed" <<< "$said"; then
         printf '%s wasm: FAILED: not all of the %s tests ran\n' "$1" "$tests"; exit 1
     fi
     printf '%s wasm: %s tests passed in node and through wasm2c, %s bytes%s\n' "$1" "$tests" "$(wc -c < node.wasm)" "$(awk '{ printf "%s%s", NR == 1 ? ". Not these, which start processes: " : ", ", $0 }' left-out)"
 
-# Builds a program of the package in the working directory, runs it both ways, and writes what it wrote. It must end
-# with `status`, and write the same both ways.
-_wasm-run name main status:
+# Builds a program of the package in the working directory for wasm32, and as C.
+_wasm-build name main optimize:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{invocation_directory()}}"
@@ -175,15 +192,25 @@ _wasm-run name main status:
     done
     wabt=$(dirname "$(dirname "$(readlink -f "$(command -v wasm2c)")")")
     runtime="$wabt/share/wabt/wasm2c"
-    # clang takes some seconds. Nothing has changed if the program and this directory have not.
-    key=$(cat "$dir/c.wasm" "{{root}}/e2e/wasm/host.c" <(echo "$wabt") | sha256sum)
+    # clang takes some seconds. Nothing has changed if the program and the host have not.
+    key=$(cat "$dir/c.wasm" "{{root}}/e2e/wasm/host.c" <(echo "$wabt $3") | sha256sum)
     if [[ ! -x $dir/program || $(cat "$dir/key" 2> /dev/null) != "$key" ]]; then
         cd "$dir/c"
         wasm2c "$dir/c.wasm" --module-name prog --num-outputs 8 -o prog.c
-        printf '%s\0' prog_*.c "{{root}}/e2e/wasm/host.c" "$runtime/wasm-rt-impl.c" "$runtime/wasm-rt-mem-impl.c" | xargs -0 -P 8 -n 1 clang -O1 -w -I. -I"$wabt/include" -I"$runtime" -c
+        printf '%s\0' prog_*.c "{{root}}/e2e/wasm/host.c" "$runtime/wasm-rt-impl.c" "$runtime/wasm-rt-mem-impl.c" |
+            xargs -0 -P 8 -n 1 clang "$3" -w -I. -I"$wabt/include" -I"$runtime" -c
         clang prog_*.o host.o wasm-rt-impl.o wasm-rt-mem-impl.o -lm -o "$dir/program"
         echo "$key" > "$dir/key"
     fi
+
+# Builds a program like `_wasm-build`, runs it both ways, and writes what it wrote. It must end with `status`, and
+# write the same both ways.
+_wasm-run name main status:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{invocation_directory()}}"
+    "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood}}" work="{{work}}" _wasm-build "$1" "$2" -O1 >&2
+    dir="{{work}}/wasm/$1"
     for way in node c; do
         status=0
         if [[ $way == node ]]; then run=(node --no-warnings "{{root}}/e2e/wasm/run.mjs" "$dir/node.wasm"); else run=("$dir/program"); fi
@@ -198,11 +225,11 @@ _wasm-run name main status:
     cat "$dir/node.out"
 
 # How a panic in Rust ends a program, and a number that Rust's `usize` cannot hold
-_wasm-ends: (_wasm-library "shapes" "wasm32-wasip1" (root / "e2e/wasm/rust-wasi"))
+_wasm-ends:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{root}}/e2e/wasm"
-    run() { "{{just_executable()}}" blood="{{blood}}" work="{{work}}" _wasm-run "$@"; }
+    run() { "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood}}" work="{{work}}" _wasm-run "$@"; }
     panic=$(run panic wasmapp.panic.main 134)
     range=$(run range wasmapp.range.main 101)
     if [[ $panic != before || $range != 4294967295.0 ]]; then printf 'wasm: FAILED: a call did not stop the program\n%s\n%s\n' "$panic" "$range"; exit 1; fi
@@ -214,7 +241,7 @@ _wasm-ends: (_wasm-library "shapes" "wasm32-wasip1" (root / "e2e/wasm/rust-wasi"
     printf 'wasm: a panic and a number that is too large trap, in node and through wasm2c\n'
 
 # A library for a page, which imports nothing
-_wasm-web: (_wasm-library "shapes" "wasm32-unknown-unknown" (root / "e2e/wasm/rust-web"))
+_wasm-web:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "{{work}}/wasm/web"
