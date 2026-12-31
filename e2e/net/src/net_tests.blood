@@ -186,7 +186,7 @@ test "lent_objects_wait_and_start" {
 
 /// The operation depends on the choir, and not on the `ShouterRef` or the `Option` that is gone here.
 priv fn relay_first(c: net.Choir, other: net.Shouter) -> std.Option<net.StartedShouterRelay> needs { net.Rust } {
-    if c.voice(0) is .Some(first) { .Some(first.start_relay(.None, .Some(other))) } else { .None }
+    if c.voice(0) is .Some(first) { .Some(first.start_relay(.None, .Some(other.as_ref()))) } else { .None }
 }
 
 test "operations_that_functions_and_loops_started" {
@@ -199,7 +199,7 @@ test "operations_that_functions_and_loops_started" {
         let .Some(one) = relay_first(choir, other) else { return }
         let got: Vec<str> = [one.wait() ?? ""]
         if choir.voice(0) is .Some(first) {
-            let all: Vec<net.StartedShouterRelay> = [first.start_relay(.None, .Some(other)) for _ in 0..3]
+            let all: Vec<net.StartedShouterRelay> = [first.start_relay(.None, .Some(other.as_ref())) for _ in 0..3]
             for each in move all { got.push(each.wait() ?? "") }
         }
         got.sort()
@@ -214,7 +214,7 @@ test "an_operation_with_an_object_that_may_be_there" {
         defer net.Shouter.release(move a)
         defer net.Shouter.release(move b)
         a.close()
-        let relayed = a.start_relay(.Some("!"), .Some(b))
+        let relayed = a.start_relay(.Some("!"), .Some(b.as_ref()))
         assert !relayed.wait_timeout(std.time.millis(5))
         let sent = try b.send("late")
         assert relayed.wait() == .Some("LATE!") && sent is .Ok(_)

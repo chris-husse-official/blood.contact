@@ -16,7 +16,7 @@ test "references to objects of 12 bytes" {
         let own = lend.Token.new(9, 15, 1)
         defer lend.Token.release(move own)
         assert lend.is_before(a, b) && !lend.is_before(b, a) && lend.is_before(b, own) && !lend.is_before(own, b)
-        assert lend.end_of(.Some(own)) == 16 && lend.end_of(.None) == 0
+        assert lend.end_of(.Some(own.as_ref())) == 16 && lend.end_of(lists.token(2)) == 25 && lend.end_of(.None) == 0
         let copy = b.duplicate()
         assert copy.end() == 15 && copy.kind() == 1
         copy.release()
@@ -33,8 +33,8 @@ test "references to objects of 2 bytes" {
         let own = lend.Pixel.new(3, 0)
         defer lend.Pixel.release(move own)
         let assert .Some(p) = lists.pixel(1)
-        assert own.lighter(own).light() == 3 && own.is_lighter(p) && !p.is_lighter(own) && !p.is_lighter(p) && p.light() == 1 && p.alpha() == 255
-        assert lend.light_of(.Some(own)) == 3 && lend.light_of(.None) == 0
+        assert own.lighter(p).light() == 3 && p.lighter(own).light() == 3 && own.is_lighter(p) && !p.is_lighter(own) && !p.is_lighter(p) && p.light() == 1 && p.alpha() == 255
+        assert lend.light_of(.Some(own.as_ref())) == 3 && lend.light_of(lists.pixel(4)) == 4 && lend.light_of(.None) == 0
     }
 }
 
@@ -44,7 +44,7 @@ test "references to objects without bytes" {
         defer lend.Lists.release(move lists)
         let seen: u64 = 0
         for m in lists.marks() { if m.seen() { seen += 1 } }
-        assert seen == 4 && lists.mark(3) is .Some(_) && lists.mark(4) is .None && !lend.has_mark(.None)
+        assert seen == 4 && lists.mark(3) is .Some(_) && lists.mark(4) is .None && !lend.has_mark(.None) && lend.has_mark(lists.mark(0))
     }
 }
 

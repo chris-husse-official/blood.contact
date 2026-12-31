@@ -134,7 +134,7 @@ fn swaps_two_operations(a: net.Shouter, b: net.Shouter) needs { net.Rust } {
 }
 
 fn releases_what_may_be_there(a: net.Shouter, move b: net.Shouter) needs { net.Rust } {
-    let relayed = a.start_relay(.None, .Some(b))
+    let relayed = a.start_relay(.None, .Some(b.as_ref()))
     b.release() // refused: live_view
     relayed.cancel()
 }
@@ -156,7 +156,7 @@ fn releases_the_owner_after_a_function_started(move c: net.Choir) needs { net.Ru
     if move next is .Some(one) { one.cancel() }
 }
 
-fn relay_both(a: net.Shouter, b: net.Shouter) -> net.StartedShouterRelay needs { net.Rust } { a.start_relay(.None, .Some(b)) }
+fn relay_both(a: net.Shouter, b: net.Shouter) -> net.StartedShouterRelay needs { net.Rust } { a.start_relay(.None, .Some(b.as_ref())) }
 
 fn releases_what_a_function_relays(a: net.Shouter, move b: net.Shouter) needs { net.Rust } {
     let relayed = relay_both(a, b)
@@ -165,7 +165,7 @@ fn releases_what_a_function_relays(a: net.Shouter, move b: net.Shouter) needs { 
 }
 
 fn releases_what_a_list_relays(a: net.Shouter, move b: net.Shouter) needs { net.Rust } {
-    let all: Vec<net.StartedShouterRelay> = [a.start_relay(.None, .Some(b)) for _ in 0..2]
+    let all: Vec<net.StartedShouterRelay> = [a.start_relay(.None, .Some(b.as_ref())) for _ in 0..2]
     b.release() // refused: live_view
     for one in move all { one.cancel() }
 }

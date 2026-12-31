@@ -138,6 +138,19 @@ fn one_of_two_blocks_the_second(a: lend.Tree, move b: lend.Tree) -> str needs { 
     larger.name().to_owned()
 }
 
+/// A function takes what Rust lends, too, and its result keeps the object behind that.
+fn one_of_a_reference(mut tree: lend.Tree, other: lend.Tree) -> str needs { lend.Rust } {
+    let larger = lend.larger(other, tree.last())
+    tree.push(lend.Tree.new("x", [])) // refused: live_view
+    larger.name().to_owned()
+}
+
+/// The result may be the reference itself, as far as Blood knows, so it ends with the local that has it.
+fn one_of_a_local_reference(tree: lend.Tree) -> lend.TreeRef needs { lend.Rust } {
+    let last = tree.last()
+    lend.larger(last, tree) // refused: view_escapes
+}
+
 fn one_of_two_texts(mut a: str, mut b: str) -> u64 needs { lend.Rust } {
     let longer = lend.longer(a, b)
     b.push("x") // refused: live_view
@@ -168,7 +181,7 @@ fn optional_text_lends(mut text: str) -> u64 needs { lend.Rust } {
 }
 
 fn optional_tree_lends(move tree: lend.Tree) -> bool needs { lend.Rust } {
-    let kid = lend.kid_of(.Some(tree))
+    let kid = lend.kid_of(.Some(tree.as_ref()))
     tree.release() // refused: live_view
     kid is .Some(_)
 }
