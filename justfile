@@ -203,6 +203,20 @@ bench-net mode="release":
     echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
     "{{work_path}}/net-$1.exe"
 
+# Time calls that wait and started operations of `e2e/aio` next to the same in Rust
+bench-aio mode="release":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "{{work_path}}"
+    unset BLOOD_DEV_STRICT
+    export BLOOD_DEV_BACKEND=x64
+    flag=--release
+    if [[ $1 != release ]]; then flag=--dev; fi
+    cd "{{root}}/e2e/aio"
+    "{{blood_path}}" build $flag --db "{{work_path}}/aio-build-$1" aioapp.main -o "{{work_path}}/aio-$1.exe" < /dev/null
+    echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
+    "{{work_path}}/aio-$1.exe"
+
 # Time a megabyte of JSON to and from a list of Blood structs next to Rust's derives and Blood's own `std.json`
 bench-formats mode="release" runs="50":
     #!/usr/bin/env bash

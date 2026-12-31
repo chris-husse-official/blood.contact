@@ -5,6 +5,7 @@
 pub mod error;
 pub mod fs;
 pub mod hand;
+pub mod native;
 pub mod net;
 pub mod process;
 pub mod sync;

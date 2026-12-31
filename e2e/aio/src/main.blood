@@ -1,0 +1,93 @@
+/// Times what a program that waits for several things does, next to the same made by Rust: `just bench-aio`.
+namespace aioapp
+
+priv const NAMES: [str; 7] = [
+    "a call that does not wait", "a call that waits, ready at once", "one of two operations, ready at once"
+    "a number through a channel", "64 bytes to a server and back", "the same, with a way to stop", "64 KB to a server and back"
+]
+priv const ROUNDS: [u64; 7] = [1_000_000, 100_000, 20_000, 64_000, 2_000, 2_000, 500]
+
+/// Nanoseconds that `rounds` calls of case number `case` take.
+priv fn timed(case: u64, rounds: u64, address: str) -> u64 needs { aio.Rust } fails { aio.IoError } {
+    let (gate, bell, stop) = (aio.Semaphore.new(3), aio.Notify.new(), aio.CancellationToken.new())
+    defer aio.Semaphore.release(move gate)
+    defer aio.Notify.release(move bell)
+    defer aio.CancellationToken.release(move stop)
+    let sum: u64 = 0
+    let ns = if case < 4 {
+        let start = std.perf.now_ns()
+        match case {
+            0 => for _ in 0..rounds { sum += gate.available_permits() }
+            1 => for _ in 0..rounds { if (try gate.acquire()) is .Ok(permit) { permit.release() } }
+            2 => {
+                let stopped = stop.start_cancelled()
+                for _ in 0..rounds {
+                    bell.notify_one()
+                    let rung = bell.start_notified()
+                    if (try aio.wait_any([stopped.pending(), rung.pending()], .None)) is .Ok(.Some(i)) { sum += i }
+                    rung.wait()
+                }
+                stopped.cancel()
+            }
+            _ => {
+                let (to, from) = aio.channel<u64>(64)
+                for _ in 0..rounds / 64 {
+                    for i in 0..64 { if (try to.send(i)) is .Err(_) { break } }
+                    for _ in 0..64 { if from.recv() is .Some(i) { sum += i } }
+                }
+                to.release()
+                from.release()
+            }
+        }
+        std.perf.now_ns() - start
+    } else {
+        let stream = aio.TcpStream.connect(address)?
+        let size: u64 = if case == 6 { 65_536 } else { 64 }
+        let buffer: Vec<u8> = [0u8 for _ in 0..size]
+        let _ = try stream.set_nodelay(true)
+        let stopped = stop.start_cancelled()
+        let start = std.perf.now_ns()
+        for _ in 0..rounds {
+            if (try stream.write_all(buffer)) is .Err(_) { break }
+            if case == 5 {
+                let reading = stream.start_read_exact(move buffer)
+                let _ = try aio.wait_any([stopped.pending(), reading.pending()], .None)
+                let (back, all, read) = reading.wait()
+                stream = back
+                buffer = all
+                if read is .Ok(n) { sum += n }
+            } else if (try stream.read_exact(mut buffer)) is .Ok(n) { sum += n }
+        }
+        let ns = std.perf.now_ns() - start
+        stopped.cancel()
+        stream.release()
+        assert sum == rounds * buffer.len()
+        ns
+    }
+    let _ = std.u64.black_box(sum)
+    ns
+}
+
+priv fn per_call(ns: u64, rounds: u64) -> str {
+    let tenths = ns * 10 / rounds
+    "${tenths / 10}.${tenths % 10}"
+}
+
+priv fn table(title: str, runs: u64, address: str) needs { aio.Rust, std.sys.Stdio } fails { aio.IoError } {
+    std.sys.Stdio.eprintln("$title, ns per call: Rust, Blood")
+    for case in 0..NAMES.len() {
+        let rounds = ROUNDS[case]
+        let (rust, blood) = (u64.MAX, u64.MAX)
+        for _ in 0..runs {
+            rust = std.num.min(rust, aio.native_ns(case, rounds, address))
+            blood = std.num.min(blood, timed(case, rounds, address)?)
+        }
+        std.sys.Stdio.eprintln("  ${NAMES[case]}: ${per_call(rust, rounds)}, ${per_call(blood, rounds)}")
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { aio.IoError } {
+    let address = provide { aio.Rust } { aio.echo_server()? }
+    provide { aio.Rust } { table("Without a pool", 20, address)? }
+    provide { aio.Rust, std.tasks.PoolTasks } { scope { fork { let _ = try table("In a task of Blood's pool", 20, address) }.join_ok() } }
+}
