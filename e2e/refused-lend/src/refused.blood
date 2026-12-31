@@ -1,0 +1,149 @@
+/// What Blood must refuse around references to objects and other borrows: see `e2e/refused`. Everything else here has
+/// to be accepted.
+namespace refusedlendapp
+
+// ---- a reference keeps the object it stands in
+
+fn reference_blocks_change(mut tree: lend.Tree) -> bool needs { lend.Rust } {
+    let kid = tree.kid(0)
+    tree.push(lend.Tree.new("x", [])) // refused: live_view
+    kid is .Some(_)
+}
+
+fn reference_blocks_release(move tree: lend.Tree) -> str needs { lend.Rust } {
+    let last = tree.last()
+    tree.release() // refused: live_view
+    last.name().to_owned()
+}
+
+fn reference_cannot_escape() -> lend.TreeRef needs { lend.Rust } {
+    let tree = lend.Tree.new("x", [])
+    defer lend.Tree.release(move tree) // refused: live_view
+    tree.last() // refused: view_escapes
+}
+
+fn reference_of_a_reference_outlives_it(tree: lend.Tree) -> std.Option<lend.TreeRef> needs { lend.Rust } {
+    let last = tree.last()
+    last.last().kid(0)
+}
+
+fn part_of_a_reference_blocks_change(mut tree: lend.Tree) -> u64 needs { lend.Rust } {
+    let name = tree.last().name()
+    tree.push(lend.Tree.new("x", [])) // refused: live_view
+    name.len()
+}
+
+fn argument_of_its_own(mut tree: lend.Tree) needs { lend.Rust } {
+    let copy = tree.last().duplicate()
+    tree.push(move copy)
+}
+
+fn found_blocks_change(mut tree: lend.Tree) -> str needs { lend.Rust } fails { lend.Kind } {
+    let found = tree.find("a")?
+    tree.push(lend.Tree.new("x", [])) // refused: live_view
+    found.name().to_owned()
+}
+
+// ---- and only lends
+
+fn reference_is_not_released(tree: lend.Tree) needs { lend.Rust } {
+    let last = tree.last()
+    last.release() // refused: dot_call
+}
+
+fn reference_is_not_changed(tree: lend.Tree) needs { lend.Rust } {
+    let last = tree.last()
+    last.push(lend.Tree.new("x", [])) // refused: dot_call
+}
+
+fn reference_is_not_moved_into_rust(mut tree: lend.Tree, other: lend.Tree) needs { lend.Rust } {
+    tree.push(other.last()) // refused: type_mismatch
+}
+
+fn storage_of_a_reference(tree: lend.Tree) needs { lend.Rust } {
+    let _ = tree.last().cell // refused: sealed_field_read
+}
+
+struct Fake { x: u64 }
+
+impl lend.AnyTree for Fake { // refused: privacy_violation
+    fn shared(x: Self) -> [Fake] { [] }
+}
+
+fn made_by_hand() -> lend.TreeRef { lend.TreeRef {} } // refused: privacy_violation
+
+// ---- an iterator of references
+
+fn kept_items_block_change(mut tree: lend.Tree) -> u64 needs { lend.Rust } {
+    let walk = tree.walk()
+    let first = walk.next()
+    walk.release()
+    tree.push(lend.Tree.new("x", [])) // refused: live_view
+    if first is .Some(t) { t.sizes().len() } else { 0 }
+}
+
+fn last_item_blocks_change(mut tree: lend.Tree) -> bool needs { lend.Rust } {
+    let last = tree.walk().into_next()
+    tree.push(lend.Tree.new("x", [])) // refused: live_view
+    last is .Some(_)
+}
+
+// ---- every lender counts, and no more
+
+fn one_of_two_blocks_the_first(move a: lend.Tree, b: lend.Tree) -> str needs { lend.Rust } {
+    let larger = lend.larger(a, b)
+    a.release() // refused: live_view
+    larger.name().to_owned()
+}
+
+fn one_of_two_blocks_the_second(a: lend.Tree, move b: lend.Tree) -> str needs { lend.Rust } {
+    let larger = lend.larger(a, b)
+    b.release() // refused: live_view
+    larger.name().to_owned()
+}
+
+fn one_of_two_texts(mut a: str, mut b: str) -> u64 needs { lend.Rust } {
+    let longer = lend.longer(a, b)
+    b.push("x") // refused: live_view
+    longer.len()
+}
+
+fn name_is_free_of_the_tree(move tree: lend.Tree, name: str) -> view str needs { lend.Rust } {
+    let named = lend.Named.new(name, tree)
+    let name = named.name()
+    tree.release()
+    name
+}
+
+fn tree_of_a_name_blocks_release(move tree: lend.Tree, name: str) -> str needs { lend.Rust } {
+    let part = lend.Named.new(name, tree).tree()
+    tree.release() // refused: live_view
+    part.name().to_owned()
+}
+
+fn fixed_text_escapes() -> view str needs { lend.Rust } { lend.unit() }
+
+// ---- borrows inside an `Option`
+
+fn optional_text_lends(mut text: str) -> u64 needs { lend.Rust } {
+    let same = lend.text_or(.Some(text), "")
+    text.push("x") // refused: live_view
+    same.len()
+}
+
+fn optional_tree_lends(move tree: lend.Tree) -> bool needs { lend.Rust } {
+    let kid = lend.kid_of(.Some(tree))
+    tree.release() // refused: live_view
+    kid is .Some(_)
+}
+
+fn optional_value_passes_on(move tree: lend.Tree) -> bool needs { lend.Rust } {
+    let kid = lend.tree_of(.Some(lend.Named.new("x", tree)))
+    tree.release() // refused: live_view
+    kid is .Some(_)
+}
+
+fn optional_tree_is_moved(mut tree: lend.Tree, move kid: lend.Tree) needs { lend.Rust } {
+    let _ = tree.push_some(.Some(kid))
+    kid.release() // refused: use_after_move
+}

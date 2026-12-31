@@ -61,6 +61,8 @@ pub enum Shape {
     Object(Object),
     /// `&T`, `&mut T` of a plain value or an object
     Ref { mutable: bool, to: Box<Shape> },
+    /// `&T` in a result, of what is plain or `Copy`: a copy of it crosses.
+    Copied(Box<Shape>),
 }
 
 impl Shape {
@@ -68,9 +70,19 @@ impl Shape {
     pub fn opaque(&self) -> Option<&Object> {
         match self {
             Shape::Object(object) => Some(object),
+            Shape::Copied(copied) => copied.opaque(),
             Shape::Plain(Plain { kind: PlainKind::Option, variants }) => variants[1].fields[0].shape.opaque(),
             _ => None,
         }
+    }
+
+    /// What such an `Option` may hold, if that is an object or a borrow: `None` for plain data. As a parameter it
+    /// crosses like the value alone, with a `bool` in front.
+    pub fn optional(&self) -> Option<&Shape> {
+        let Shape::Plain(Plain { kind: PlainKind::Option, variants }) = self else { return None };
+        let some = &variants[1].fields[0].shape;
+        matches!(some, Shape::Str | Shape::Slice { .. } | Shape::Ref { .. } | Shape::Object(_))
+            .then_some(some)
     }
 
     /// The element types of the buffers that such a value may own.
@@ -81,7 +93,7 @@ impl Shape {
             Shape::Plain(plain) => {
                 plain.variants.iter().flat_map(|v| &v.fields).flat_map(|f| f.shape.buffers()).collect()
             }
-            Shape::Ref { to, .. } => to.buffers(),
+            Shape::Ref { to, .. } | Shape::Copied(to) => to.buffers(),
             Shape::Scalar(_) | Shape::Str | Shape::Slice { .. } | Shape::Object(_) => BTreeSet::new(),
         }
     }
@@ -477,9 +489,11 @@ impl<'tcx> Collector<'_, 'tcx> {
                         Ok(Shape::Slice { mutable, element: Box::new(self.element(element)?) })
                     }
                     _ => match self.shape(to)? {
-                        to @ (Shape::Plain(_) | Shape::Object(_) | Shape::String | Shape::Vec(_)) => {
-                            Ok(Shape::Ref { mutable, to: Box::new(to) })
-                        }
+                        to @ (Shape::Scalar(_)
+                        | Shape::Plain(_)
+                        | Shape::Object(_)
+                        | Shape::String
+                        | Shape::Vec(_)) => Ok(Shape::Ref { mutable, to: Box::new(to) }),
                         _ => refuse(UNSUPPORTED),
                     },
                 }
@@ -806,6 +820,15 @@ impl<'tcx> Collector<'_, 'tcx> {
             shape if !shape.buffers().is_empty() => {
                 "owns a text or a list, as only a result can: take `&str` or `&[T]` instead"
             }
+            shape if shape.optional().is_some() => match shape.optional() {
+                Some(Shape::Slice { mutable: true, .. } | Shape::Ref { mutable: true, .. }) => {
+                    "holds a `&mut`, and Blood lends nothing to be changed inside an `Option`"
+                }
+                Some(Shape::Ref { to, .. }) if !matches!(**to, Shape::Object(_)) => {
+                    "borrows what crosses as a copy: take the value without the `&`"
+                }
+                _ => return Ok(shape.clone()),
+            },
             Shape::Plain(_) if self.plain(ty).is_none() => {
                 "holds an object or a borrow, which only a result can do"
             }
@@ -819,22 +842,30 @@ impl<'tcx> Collector<'_, 'tcx> {
         Err(Refusal { ty, why })
     }
 
+    /// What crosses for a result, which can borrow.
     fn result(&self, ty: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
-        fn can_return(shape: &Shape) -> bool {
-            match shape {
-                Shape::Scalar(_) | Shape::Str | Shape::Slice { mutable: false, .. } | Shape::Object(_) => {
-                    true
-                }
-                Shape::String | Shape::Vec(_) => true,
-                Shape::Slice { mutable: true, .. } | Shape::Ref { .. } => false,
-                Shape::Message { .. } => unreachable!("only an error is one"),
-                Shape::Plain(plain) => {
-                    plain.variants.iter().flat_map(|v| &v.fields).all(|f| can_return(&f.shape))
-                }
-            }
-        }
         let shape = self.shape(ty)?;
-        if can_return(&shape) { Ok(shape) } else { Err(Refusal { ty, why: UNSUPPORTED }) }
+        let refuse = |why| Err(Refusal { ty, why });
+        match (&shape, ty.kind()) {
+            (Shape::Plain(Plain { kind: PlainKind::Option, .. }), ty::Adt(_, args)) => {
+                Ok(option(self.result(args.type_at(0))?))
+            }
+            (Shape::Slice { mutable: true, .. } | Shape::Ref { mutable: true, .. }, _) => refuse(
+                "is `&mut`, and Blood gets nothing from Rust to change in place: offer a function that changes it",
+            ),
+            // Blood gets a type of its own for a borrowed object, `TRef`.
+            (Shape::Ref { to, .. }, &ty::Ref(_, of, _)) => match &**to {
+                Shape::Object(object) if object.drop_symbol.is_some() => Ok(shape),
+                Shape::String => Ok(Shape::Str),
+                Shape::Vec(_) => {
+                    let ty::Adt(_, args) = of.kind() else { unreachable!("a `Vec` is one") };
+                    Ok(Shape::Slice { mutable: false, element: Box::new(self.element(args.type_at(0))?) })
+                }
+                to if to.buffers().is_empty() => Ok(Shape::Copied(Box::new(to.clone()))),
+                _ => refuse("owns a text or a list that stays in Rust: return its parts, or a copy of it"),
+            },
+            _ => Ok(shape),
+        }
     }
 
     /// The error `ty` of the function `item`: plain data, or else its text.

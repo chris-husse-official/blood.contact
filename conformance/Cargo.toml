@@ -1,5 +1,5 @@
 [workspace]
-members = ["expose", "geom", "plainlib", "rope", "shapes", "tokenize", "regex"]
+members = ["expose", "geom", "plainlib", "rope", "shapes", "tokenize", "regex", "lend"]
 resolver = "3"
 
 # On purpose: `cargo blood build` has to override it, or a panic would kill the Blood process.

@@ -221,11 +221,11 @@ fn expose_without_a_list_accounts_for_every_method() {
 #[test]
 fn methods_of_traits_in_the_view() {
     let view = compiled(
-        "use std::{cmp::Ordering, fmt, str::FromStr};
+        "use std::{cmp::Ordering, fmt, num::ParseIntError, str::FromStr};
          #[blood::visible] #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
          pub struct Name { text: String }
          impl fmt::Display for Name { fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(&self.text) } }
-         impl FromStr for Name { type Err = fmt::Error; fn from_str(s: &str) -> Result<Name, fmt::Error> { Ok(Name { text: s.into() }) } }
+         impl FromStr for Name { type Err = ParseIntError; fn from_str(s: &str) -> Result<Name, ParseIntError> { Ok(Name { text: s.into() }) } }
          impl PartialEq<str> for Name { fn eq(&self, other: &str) -> bool { self.text == other } }
 
          #[blood::visible] pub struct Words<'r, 'h> { by: &'r Name, rest: &'h str }
@@ -262,11 +262,57 @@ fn methods_of_traits_in_the_view() {
     assert_eq!(function("Words__next")["borrows"], passed_on(0, 1));
     assert_eq!(function("Name__hash")["params"].list().len(), 1);
     assert_eq!(function("Name__cmp")["result"]["kind"].str(), "ordering");
-    assert_eq!(function("Name__from_str")["error"]["name"].str(), "Error");
+    assert_eq!(function("Name__from_str")["error"]["name"].str(), "ParseIntError");
     assert_eq!(function("Own__next")["result"]["kind"].str(), "u8");
     assert_eq!(skipped(&view, "At::next"), "its `impl` holds for some lifetimes only");
     assert!(skipped(&view, "Own::next").starts_with("the type has a method of its own"));
     assert!(skipped(&view, "All::next").contains("`Hidden`"));
+}
+
+/// A `&` in a result: of an object, of a text or a list, and of what is plain or `Copy`, which crosses as a copy.
+#[test]
+fn references_and_options_in_the_view() {
+    let view = compiled(
+        "#[blood::visible] pub struct Obj { text: String, sizes: Vec<u16> }
+         #[blood::visible] pub struct P { pub x: u8 }
+         #[blood::visible] #[derive(Clone, Copy)] pub struct Cut<'a>(&'a str);
+         #[blood::visible] pub struct Cuts<'a>(Vec<Cut<'a>>);
+         impl Obj {
+             pub fn me(&self) -> Option<&Obj> { Some(self) }
+             pub fn text(&self) -> &String { &self.text }
+             pub fn sizes(&self) -> Option<&Vec<u16>> { Some(&self.sizes) }
+             pub fn size(&self) -> Option<&u16> { self.sizes.first() }
+         }
+         impl<'a> Cuts<'a> {
+             pub fn me(&self) -> &Cuts<'a> { self }
+             pub fn first(&self) -> Option<&Cut<'a>> { self.0.first() }
+         }
+         #[blood::visible] pub fn plain<'a>(_: &'a Obj, p: Option<&'a str>) -> Result<&'a P, u8> { p.map(|_| &P { x: 1 }).ok_or(1) }
+         #[blood::visible] pub fn same<'a>(x: Option<&'a str>) -> Option<&'a str> { x }
+         #[blood::visible] pub fn cut<'a>(x: Option<Cut<'a>>) -> &'a str { x.unwrap().0 }",
+    );
+    let json = |text: &str| Json::parse(text);
+    let result = |symbol: &str| {
+        let f = view["functions"].find("symbol", &format!("__blood_good__{symbol}"));
+        (f["result"].clone(), f["borrows"].clone())
+    };
+    let option = |of: &str| json(&format!(r#"{{"kind": "option", "of": {of}}}"#));
+    let reference =
+        |to: &str| format!(r#"{{"kind": "ref", "mut": false, "to": {{"kind": "named", "name": "{to}"}}}}"#);
+    assert_eq!(result("Obj__me"), (option(&reference("Obj")), from_parameter(0)));
+    assert_eq!(result("Obj__text"), (json(r#"{"kind": "str"}"#), from_parameter(0)));
+    let sizes = option(r#"{"kind": "slice", "mut": false, "of": {"kind": "u16"}}"#);
+    assert_eq!(result("Obj__sizes"), (sizes, from_parameter(0)));
+    assert_eq!(result("Obj__size"), (option(r#"{"kind": "u16"}"#), Json::Null));
+    // The `&` itself and what the object borrows.
+    assert_eq!(
+        result("Cuts__me"),
+        (json(&reference("Cuts")), json(r#"[[{"param": 0}], [{"param": 0, "lifetime": 0}]]"#))
+    );
+    assert_eq!(result("Cuts__first"), (option(r#"{"kind": "named", "name": "Cut"}"#), passed_on(0, 0)));
+    assert_eq!(result("plain"), (json(r#"{"kind": "named", "name": "P"}"#), Json::Null));
+    assert_eq!(result("same"), (option(r#"{"kind": "str"}"#), from_parameter(0)));
+    assert_eq!(result("cut"), (json(r#"{"kind": "str"}"#), passed_on(0, 0)));
 }
 
 /// How owned text, lists and errors as text appear.

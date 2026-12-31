@@ -3,11 +3,12 @@
 //! Everything here is read off rustc's types, never off the source text, so lifetimes that are left out or come
 //! through an alias count like written ones.
 
-use crate::subset::{Object, Shape};
+use crate::subset::{Object, Plain, PlainKind, Shape};
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_infer::infer::outlives::env::OutlivesEnvironment;
 use rustc_middle::ty::{self, FnSig, Region, Ty, TyCtxt, TypingEnv, Variance};
+use rustc_span::sym;
 use rustc_trait_selection::regions::OutlivesEnvironmentBuildExt;
 
 /// Where a lifetime of a result comes from.
@@ -57,7 +58,7 @@ pub fn sources<'tcx>(
 
     let known: Vec<_> = inputs.iter().map(|ty| outlives(tcx, item, &[*ty])).collect();
     let mut all = Vec::new();
-    for lifetime in lifetimes(tcx, output).into_iter() {
+    for lifetime in kept(tcx, output, result) {
         if lifetime.is_static() {
             all.push(Vec::new());
             continue;
@@ -86,11 +87,26 @@ pub fn sources<'tcx>(
     Ok(all)
 }
 
-/// The lifetimes in the type of the `i`-th parameter, and what each stands for.
+/// The lifetimes in the result that matter to Blood. The one of a `&` does not if a copy crosses.
+fn kept<'tcx>(tcx: TyCtxt<'tcx>, output: Ty<'tcx>, result: &Shape) -> Vec<Region<'tcx>> {
+    match (result, output.kind()) {
+        (Shape::Plain(Plain { kind: PlainKind::Option, variants }), ty::Adt(_, args)) => {
+            kept(tcx, args.type_at(0), &variants[1].fields[0].shape)
+        }
+        (Shape::Copied(_), ty::Ref(_, to, _)) => lifetimes(tcx, *to),
+        _ => lifetimes(tcx, output),
+    }
+}
+
+/// The lifetimes in the type of the `i`-th parameter, and what each stands for. An `Option` adds nothing to them.
 fn places<'tcx>(tcx: TyCtxt<'tcx>, i: usize, ty: Ty<'tcx>) -> Vec<(Region<'tcx>, Source)> {
     let own = |ty| {
         let numbered = lifetimes(tcx, ty).into_iter().enumerate();
         numbered.map(|(n, r)| (r, Source { parameter: i, lifetime: Some(n) }))
+    };
+    let ty = match *ty.kind() {
+        ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Option, adt.did()) => args.type_at(0),
+        _ => ty,
     };
     match *ty.kind() {
         ty::Ref(outer, to, _) => {
@@ -201,7 +217,7 @@ fn check_source(
     if source.lifetime.is_some() {
         return Ok(());
     }
-    let why = match shape {
+    let why = match shape.optional().unwrap_or(shape) {
         // Blood sees the `&mut` end with the call, so it would allow a `&self` call while the result
         // is alive. With a `RefCell` inside, that call can free what the result points to.
         Shape::Ref { mutable: true, .. } => {

@@ -166,6 +166,18 @@ fn argument(i: usize, shape: &Shape) -> Argument {
         passed: a.clone(),
         moves: false,
     };
+    if let Some(some) = shape.optional() {
+        let Argument { declared, prepared, moves, .. } = argument(i, some);
+        return Argument {
+            declared: format!("{a}_some: bool, {declared}"),
+            prepared: format!(
+                "let {a} = if {a}_some {{ {prepared} rt::option::Option::Some({a}) }} \
+                 else {{ rt::option::Option::None }};"
+            ),
+            passed: a,
+            moves,
+        };
+    }
     let len = checked("usize", "u64", &format!("{a}_len"));
     match shape {
         Shape::Scalar("usize") => new(format!("{a}: u64"), checked("usize", "u64", &a)),
@@ -186,7 +198,9 @@ fn argument(i: usize, shape: &Shape) -> Argument {
             new(format!("{a}: {pointer} {element}, {a}_len: u64"), format!("{make}({a}, {len})"))
         }
         Shape::Plain(_) => new(format!("{a}: *const u64"), decode(shape, &a, 0)),
-        Shape::String | Shape::Vec(_) | Shape::Message { .. } => unreachable!("refused as a parameter"),
+        Shape::String | Shape::Vec(_) | Shape::Message { .. } | Shape::Copied(_) => {
+            unreachable!("refused as a parameter")
+        }
         Shape::Object(object) => {
             Argument { moves: true, ..new(format!("{a}: *mut {}", object.path), format!("{a}.read()")) }
         }
@@ -248,6 +262,7 @@ fn wrapper(function: &Function) -> String {
 fn objects(shape: &Shape) -> Vec<&Object> {
     match shape {
         Shape::Object(object) => vec![object],
+        Shape::Copied(shape) => objects(shape),
         Shape::Plain(plain) => {
             plain.variants.iter().flat_map(|v| &v.fields).flat_map(|f| objects(&f.shape)).collect()
         }

@@ -15,7 +15,7 @@ _default:
     @just --list --unsorted
 
 # Build the Rust libraries and views that the test packages import
-rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "rope" "rope") (_library "rope" "refused-rope") (_library "shapes" "shapes") (_library "tokenize" "tokenize") (_library "rx" "regex") (_library "rx" "refused-regex")
+rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "rope" "rope") (_library "rope" "refused-rope") (_library "shapes" "shapes") (_library "tokenize" "tokenize") (_library "rx" "regex") (_library "rx" "refused-regex") (_library "lend" "lend") (_library "lend" "refused-lend")
 
 _tools:
     cargo build --release
@@ -25,11 +25,11 @@ _library crate package:
 
 # All suites with `--dev`, every function compiled by the x64 backend
 [parallel]
-test: (_suite "geom" "x64") (_suite "rope" "x64") (_suite "shapes" "x64") (_suite "tokenize" "x64") (_suite "regex" "x64") refused
+test: (_suite "geom" "x64") (_suite "rope" "x64") (_suite "shapes" "x64") (_suite "tokenize" "x64") (_suite "regex" "x64") (_suite "lend" "x64") refused
 
 # `test`, and all suites compiled by LLVM, without and with optimization
 [parallel]
-full: test (_suite "geom" "debug") (_suite "rope" "debug") (_suite "shapes" "debug") (_suite "tokenize" "debug") (_suite "regex" "debug") (_suite "geom" "release") (_suite "rope" "release") (_suite "shapes" "release") (_suite "tokenize" "release") (_suite "regex" "release")
+full: test (_suite "geom" "debug") (_suite "rope" "debug") (_suite "shapes" "debug") (_suite "tokenize" "debug") (_suite "regex" "debug") (_suite "lend" "debug") (_suite "geom" "release") (_suite "rope" "release") (_suite "shapes" "release") (_suite "tokenize" "release") (_suite "regex" "release") (_suite "lend" "release")
 
 # Runs one package's tests. Each package and mode has a database of its own, so they can run at the same time.
 _suite package mode:
@@ -65,7 +65,7 @@ _suite package mode:
     printf '%s %s: %s tests passed in %s ms\n' "$1" "$2" "$ran" "$ms"
 
 # Compare what `e2e/refused*/` expect Blood to refuse with what it refuses, by line and error code
-refused: (_refused "refused") (_refused "refused-rope") (_refused "refused-regex")
+refused: (_refused "refused") (_refused "refused-rope") (_refused "refused-regex") (_refused "refused-lend")
 
 _refused package:
     #!/usr/bin/env bash

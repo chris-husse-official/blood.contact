@@ -41,15 +41,17 @@ fn types_that_cannot_cross() {
     );
     refused_fn("pub fn f(x: i128)", &["i128"]);
     refused_fn("pub fn f(x: Hidden)", &["Hidden", "blood::visible"]);
-    refused_fn("pub fn f(x: Option<Obj>)", &["Option<Obj>"]);
+    refused_fn("pub fn f(x: Option<&mut Obj>)", &["`x`", "`&mut`", "inside an `Option`"]);
+    refused_fn("pub fn f(x: Option<&mut [u8]>)", &["`x`", "`&mut`", "inside an `Option`"]);
+    refused_fn("pub fn f(x: Option<&P>)", &["`x`", "without the `&`"]);
     refused_fn("pub fn f(x: &Option<Obj>)", &["Option<Obj>"]);
-    refused_fn("pub fn f(x: Option<&str>)", &["Option<&str>"]);
     refused_fn("pub fn f(x: Result<u8, u8>)", &["Result<u8, u8>"]);
     refused_fn("pub fn f(x: &mut P)", &["&mut P"]);
     refused_fn("pub fn f(x: &mut str)", &["`&mut str`"]);
     refused_fn("pub fn f(x: &&str)", &["`&&str`"]);
-    refused_fn("pub fn f(x: &Obj) -> &Obj", &["&Obj"]);
-    refused_fn("pub fn f(x: &mut [u8]) -> &mut [u8]", &["&mut [u8]"]);
+    refused_fn("pub fn f(x: &mut Obj) -> &mut Obj", &["`&mut Obj`", "offer a function"]);
+    refused_fn("pub fn f(x: &mut Obj) -> &Obj", &["`x`", "&mut"]);
+    refused_fn("pub fn f(x: &mut [u8]) -> &mut [u8]", &["`&mut [u8]`", "offer a function"]);
     refused_fn("pub fn f() -> Result<u8, Obj>", &["Obj", "error"]);
     refused_fn("pub fn f() -> impl Copy", &["impl Copy"]);
 }
@@ -65,6 +67,11 @@ fn owned_text_and_lists_as_parameters() {
         let source = format!("{named} #[blood::visible] pub fn f(x: {ty}) {{}}");
         refused(&source, &["`f`", "`x`", &format!("`{ty}`"), "`&str`", "`&[T]`"]);
     }
+    let source =
+        format!("{named} #[blood::visible] pub fn f(x: &'static str) -> Option<&'static Named> {{ None }}");
+    refused(&source, &["`f`", "'static"]);
+    let source = format!("{named} #[blood::visible] pub fn f(x: &str) -> Option<&Named> {{ None }}");
+    refused(&source, &["`f`", "`&Named`", "stays in Rust"]);
     let method = "impl Named { pub fn len(&self) -> u8 { 0 } }";
     let public = "all fields of `Named` are public";
     refused(&format!("{named} {method}"), &["`Named::len`", public, "plain struct", "private field", "skip"]);
@@ -147,7 +154,6 @@ fn lifetimes_that_cannot_cross() {
     refused_fn("pub fn f(x: &'static str)", &["'static"]);
     refused_fn("pub fn f<'a, 'b: 'a>(x: &'a str, y: &'b str) -> &'a str", &["bound"]);
     refused_fn("pub fn f<'a>(x: &'a str) where 'a: 'static", &["bound"]);
-    refused_fn("pub fn f() -> &'static Obj", &["&'static Obj"]);
     // `x` is decoded into the wrapper's own stack frame: the result would dangle.
     refused(
         "#[blood::visible] pub struct P { pub a: u8 }
@@ -292,7 +298,6 @@ fn lifetimes_that_the_types_link() {
 
 #[test]
 fn borrowed_types_inside_other_types() {
-    refused_borrow("fn f(x: Option<Cut<'_>>) {}", &["`x`", "Option<Cut<'_>>"]);
     refused_borrow("fn f(x: &[Cut<'_>]) {}", &["`x`", "cannot be the element of a slice"]);
     refused_borrow("fn f(x: &Obj) -> Vec<Cut<'_>> { vec![] }", &["Vec<Cut<'_>>"]);
     refused(

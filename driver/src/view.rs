@@ -137,6 +137,7 @@ fn type_use(shape: &Shape) -> String {
         Shape::Ref { mutable, to } => {
             format!(r#"{{"kind": "ref", "mut": {mutable}, "to": {}}}"#, type_use(to))
         }
+        Shape::Copied(shape) => type_use(shape),
         Shape::String => r#"{"kind": "string"}"#.into(),
         Shape::Vec(element) => format!(r#"{{"kind": "vec", "of": {}}}"#, type_use(&Shape::Scalar(element))),
         Shape::Message { name, .. } => named(name),
