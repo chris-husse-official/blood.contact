@@ -32,12 +32,12 @@ priv fn release(move t: Things) needs { speed.Rust } {
 }
 
 /// Nanoseconds that `rounds` calls of case number `case` take.
-priv fn timed(mut t: Things, case: u64, rounds: u64) -> u64 needs { speed.Rust } {
+priv fn timed(mut t: Things, case: u64, rounds: u64) -> u64 needs { std.sys.Clock, speed.Rust } {
     let p = speed.Point { x: 3.0, y: 4.0 }
     let short = "a short text"
     let sum: u64 = 0
     let real = 0.0
-    let start = std.perf.now_ns()
+    let start = std.sys.Clock.now()
     match case {
         0 => for _ in 0..rounds { sum = sum.wrapping_add(t.track.len()) }
         1 => for _ in 0..rounds { t.track.touch() }
@@ -64,7 +64,7 @@ priv fn timed(mut t: Things, case: u64, rounds: u64) -> u64 needs { speed.Rust }
         22 => for _ in 0..rounds { sum = sum.wrapping_add(speed.rope_slice(t.rope, 10, 500).len_chars()) }
         _ => for _ in 0..rounds { sum = sum.wrapping_add(t.bpe.encode_ordinary(SENTENCE).len()) }
     }
-    let end = std.perf.now_ns()
+    let end = std.sys.Clock.now()
     let _ = sum.black_box()
     let _ = real.to_bits().black_box()
     end - start

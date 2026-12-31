@@ -1,0 +1,12 @@
+/// A panic in Rust, which is a trap of the machine here: no exit code, and nothing after it runs.
+namespace wasmapp.panic
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host, shapes.Rust } {
+        std.sys.Stdio.write_out("before\n")?
+        // Rust owns the object when it panics.
+        let t = shapes.Token.new(1, "text").renamed("", true)
+        defer t.release()
+        std.sys.Stdio.write_out("after\n")?
+    }
+}

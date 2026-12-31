@@ -1,0 +1,11 @@
+/// A number that doesn't fit into the `usize` of Rust, which has 32 bits here: a trap of Blood, before the function runs.
+namespace wasmapp.range
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host, shapes.Rust } {
+        let most: u64 = 4294967295
+        std.sys.Stdio.write_out("${shapes.scalars(0, false, 0.0, most, 0)}\n")?
+        // Cut off, it would be 0.
+        std.sys.Stdio.write_out("${shapes.scalars(0, false, 0.0, most + 1, 0)}\n")?
+    }
+}
