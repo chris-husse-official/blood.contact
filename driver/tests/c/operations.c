@@ -47,7 +47,66 @@ static void until_polled(const Gate *g, uint64_t times) {
     while (D(Gate__polls)(g).word < times) thrd_sleep(&(struct timespec){.tv_nsec = 100000}, NULL);
 }
 
+Reply D(0first)(const uint64_t *operations, uint64_t count);
+Reply D(0listen)(const uint64_t *operations, uint64_t count, void (*ring)(uint64_t, void *), void *context);
+Reply D(0leave)(const uint64_t *operations, uint64_t count, uint64_t bell);
+
+static mtx_t lock;
+static cnd_t rung;
+static int rings;
+
+static void ring(uint64_t bell, void *context) {
+    CHECK(context == &rings);
+    CHECK(__atomic_add_fetch((uint32_t *)(uintptr_t)bell, 1, __ATOMIC_SEQ_CST) >= 1);
+    mtx_lock(&lock);
+    rings++;
+    cnd_broadcast(&rung);
+    mtx_unlock(&lock);
+}
+
+static void until_rung(int times) {
+    mtx_lock(&lock);
+    while (rings < times) cnd_wait(&rung, &lock);
+    mtx_unlock(&lock);
+}
+
+/* One thread waits for several operations, in a way of its own. */
+static void several(void) {
+    const uint64_t numbers[] = {1, 2, 3};
+    CHECK(mtx_init(&lock, mtx_plain) == thrd_success && cnd_init(&rung) == thrd_success);
+    for (int i = 0; i < 100; i++) {
+        Gate *a = gate(), *b = gate();
+        const uint64_t all[] = {started(D(0start_Gate__sum)(a, numbers, 3)), started(D(0start_Gate__sum)(b, numbers, 2))};
+        rings = 0;
+        CHECK(D(0first)(all, 2).word == 0 && D(0first)(all, 0).word == 0);
+        uint64_t bell = started(D(0listen)(all, 2, ring, &rings));
+        CHECK(*(uint32_t *)(uintptr_t)bell == 0 && D(0first)(all, 2).word == 0);
+        CHECK(D(Gate__open)(b).status == 0);
+        until_rung(1);
+        CHECK(*(uint32_t *)(uintptr_t)bell == 1 && D(0first)(all, 2).word == 2 && D(0first)(all, 1).word == 0);
+        CHECK(D(0leave)(all, 2, bell).status == 0);
+        /* It rings no more, and each can be waited for alone. */
+        CHECK(D(Gate__open)(a).status == 0);
+        CHECK(D(0wait_Gate__sum)(all[0]).word == 6 && D(0wait_Gate__sum)(all[1]).word == 3);
+        CHECK(rings == 1);
+        end(a);
+        end(b);
+    }
+    /* The caller leaves while the bell rings: nothing is used after it is gone. */
+    for (int i = 0; i < 300; i++) {
+        Gate *g = gate();
+        const uint64_t all[] = {started(D(0start_Gate__sum)(g, numbers, 3))};
+        uint64_t bell = started(D(0listen)(all, 1, ring, &rings));
+        if (i % 2) until_polled(g, 1);
+        CHECK(D(Gate__open)(g).status == 0);
+        CHECK(D(0leave)(all, 1, bell).status == 0);
+        CHECK(D(0wait_Gate__sum)(all[0]).word == 6);
+        end(g);
+    }
+}
+
 int main(void) {
+    several();
     uint64_t out[3];
     const uint64_t second = 1000000000;
 

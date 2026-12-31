@@ -210,8 +210,12 @@ fn source(source: &Source) -> String {
 /// What works for every operation that Blood has started.
 fn operations(krate: &Crate) -> Option<String> {
     let start = |f: &Function| f.awaited.as_ref().is_some_and(|awaited| awaited.start.is_some());
-    let [wait_for, cancel] = crate::operations::shared_symbols(krate).map(|symbol| string(&symbol));
-    krate.functions.iter().any(start).then(|| format!(r#"{{"wait_for": {wait_for}, "cancel": {cancel}}}"#))
+    krate.functions.iter().any(start).then(|| {
+        let symbols = crate::operations::shared_symbols(krate);
+        let one = |(name, symbol): (&str, &String)| format!(r#""{name}": {}"#, string(symbol));
+        let all: Vec<_> = crate::operations::SHARED.into_iter().zip(&symbols).map(one).collect();
+        format!("{{{}}}", all.join(", "))
+    })
 }
 
 fn skipped(s: &Skipped) -> String {

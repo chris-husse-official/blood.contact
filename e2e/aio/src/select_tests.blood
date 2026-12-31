@@ -1,0 +1,140 @@
+/// One thread that waits for several operations of tokio's, and Blood tasks that are cancelled while they wait.
+namespace aioapp
+
+test "the first of several operations" {
+    provide { aio.Rust } {
+        let slow = aio.start_sleep(std.time.millis(100_000))
+        let fast = aio.start_sleep(std.time.millis(3))
+        let bell = aio.Notify.new()
+        let rung = bell.start_notified()
+        assert (try aio.wait_any([slow.pending(), fast.pending(), rung.pending()], .None)) == .Ok(.Some(1))
+        assert fast.is_finished() && !slow.is_finished() && !rung.is_finished()
+        fast.wait()
+        // A time limit, and none left.
+        assert (try aio.wait_any([slow.pending(), rung.pending()], .Some(std.time.millis(2)))) == .Ok(.None)
+        assert (try aio.wait_any([slow.pending(), rung.pending()], .Some(std.time.millis(0)))) == .Ok(.None)
+        bell.notify_one()
+        assert (try aio.wait_any([slow.pending(), rung.pending()], .None)) == .Ok(.Some(1))
+        // It has ended already, so nobody has to wait. The first in the list counts.
+        let done = aio.start_sleep(std.time.millis(0))
+        assert done.wait_timeout(std.time.millis(60_000))
+        assert (try aio.wait_any([slow.pending(), rung.pending(), done.pending()], .None)) == .Ok(.Some(1))
+        assert (try aio.wait_any([done.pending(), rung.pending()], .None)) == .Ok(.Some(0))
+        done.wait()
+        rung.wait()
+        slow.cancel()
+        bell.release()
+    }
+}
+
+/// A server for lines that ends when it is told to: one thread waits for the next line, and for the end.
+test "a loop that waits for lines and for the end" {
+    provide { aio.Rust } {
+        let (client, server) = pair()?
+        let stop = aio.CancellationToken.new()
+        let (from, to) = server.into_split()
+        let lines = aio.TcpReader.new(move from).lines()
+        let end = stop.start_cancelled()
+        let next = lines.start_next_line()
+        let heard: Vec<str> = []
+        let failed = false
+        for i in 0..100 { if (try client.write_all("line $i\n")) is .Err(_) { failed = true } }
+        loop {
+            match try aio.wait_any([end.pending(), next.pending()], .None) {
+                .Ok(.Some(1)) => {
+                    let (back, line) = next.wait()
+                    next = back.start_next_line()
+                    if line is .Ok(.Some(text)) { heard.push(text) }
+                    if heard.len() == 100 { stop.cancel() }
+                }
+                _ => break
+            }
+        }
+        end.wait()
+        next.cancel().release()
+        to.release()
+        stop.release()
+        client.release()
+        assert !failed && heard == ["line $i" for i in 0..100]
+    }
+}
+
+/// Waits for bytes that never come. The task that does so is cancelled, and gets the socket and its list back.
+priv fn waits_in_vain(started: std.sync.Latch) -> str needs { aio.Rust } fails { aio.IoError } {
+    let (client, server) = pair()?
+    let reading = server.start_read([1, 2, 3, 4])
+    started.count_down()
+    let ended = reading.wait_cancel(.None)
+    // The task has been cancelled, and still the list is Rust's until here.
+    let (server, list) = reading.cancel()
+    // As good as before, and a call that waits goes on to its end in a cancelled task: what it was lent stays lent.
+    let sent = try client.write_all(b"ab")
+    let got = try server.read(mut list)
+    client.release()
+    server.release()
+    "$ended ${sent is .Ok(_)} ${got is .Ok(2)} ${list == [97, 98, 3, 4]}"
+}
+
+test "a task that is cancelled while it waits for a read" {
+    provide { aio.Rust, std.tasks.PoolTasks } {
+        for _ in 0..20 {
+            let started = std.sync.Latch.new(1)
+            let said = std.sync.Mutex.new("")
+            scope {
+                let task = fork {
+                    let how = waits_in_vain(started) ?? "no connection"
+                    said.with { mut said => said = how }
+                }
+                started.wait()
+                task.cancel()
+            }
+            let said = std.sync.Mutex.into_inner(move said)
+            assert said == "false true true true"
+        }
+    }
+}
+
+test "a cancelled task that waits for several" {
+    provide { aio.Rust, std.tasks.PoolTasks } {
+        let bell = aio.Notify.new()
+        let started = std.sync.Latch.new(1)
+        let said = std.sync.Mutex.new("")
+        scope {
+            let task = fork {
+                let (a, b) = (bell.start_notified(), aio.start_sleep(std.time.millis(100_000)))
+                started.count_down()
+                let first = try aio.wait_any([a.pending(), b.pending()], .None)
+                let again = try aio.wait_any([a.pending(), b.pending()], .Some(std.time.millis(100_000)))
+                // What has ended goes before the cancellation.
+                bell.notify_waiters()
+                assert a.wait_timeout(std.time.millis(60_000))
+                let ended = try aio.wait_any([a.pending(), b.pending()], .None)
+                a.wait()
+                b.cancel()
+                said.with { mut said => said = "${first is .Err(_)} ${again is .Err(_)} ${ended == .Ok(.Some(0))}" }
+            }
+            started.wait()
+            task.cancel()
+        }
+        bell.release()
+        assert std.sync.Mutex.into_inner(move said) == "true true true"
+    }
+}
+
+/// Far more operations than the threads that Blood can have: one waits for all of them.
+test "a thousand operations and one thread" {
+    provide { aio.Rust } {
+        let bell = aio.Notify.new()
+        let waiting = Vec.new_linear<aio.StartedNotifyNotified>()
+        for _ in 0..1000 { waiting.push_linear(bell.start_notified()) }
+        let none = try aio.wait_any([one.pending() for one in waiting], .Some(std.time.millis(1)))
+        bell.notify_one()
+        let some = try aio.wait_any([one.pending() for one in waiting], .None)
+        let ended: u64 = 0
+        Vec.drain_with(move waiting) { move one =>
+            if one.is_finished() { ended += 1; one.wait() } else { one.cancel() }
+        }
+        bell.release()
+        assert none == .Ok(.None) && some is .Ok(.Some(_)) && ended == 1
+    }
+}
