@@ -1,0 +1,98 @@
+/// What Blood must refuse around Rust's containers of Blood's values: see `e2e/refused`. Everything else here has to be
+/// accepted.
+namespace refusedgenericapp
+
+priv struct Order { priv id: u64, priv name: str }
+
+fn use_after_it_went_in(mut queue: generic.Queue<Order>, move order: Order) -> u64 needs { generic.Rust } {
+    queue.push_back(move order)
+    order.id // refused: use_after_move
+}
+
+fn queue_used_after_release(move queue: generic.Queue<Order>) -> u64 needs { generic.Rust } {
+    queue.release()
+    queue.len() // refused: use_after_move
+}
+
+fn queue_forgotten() needs { generic.Rust } {
+    let queue = generic.Queue.new<Order>()
+    queue.push_back(Order { id: 1, name: "a" }) // refused: linear_not_consumed
+}
+
+// ---- a value that Rust lends
+
+fn change_while_lent(mut queue: generic.Queue<Order>) -> u64 needs { generic.Rust } {
+    let first = queue.front()
+    queue.clear() // refused: live_view
+    if first is .Some(order) { order.id } else { 0 }
+}
+
+fn release_while_lent(move queue: generic.Queue<Order>) -> u64 needs { generic.Rust } {
+    let first = queue.front()
+    queue.release() // refused: live_view
+    if first is .Some(order) { order.id } else { 0 }
+}
+
+fn outlives_the_queue() -> Option<view Order> needs { generic.Rust } {
+    let queue = generic.single(Order { id: 1, name: "a" })
+    let first = queue.front()
+    queue.release() // refused: live_view
+    first // refused: view_escapes
+}
+
+fn part_outlives_the_queue(move queue: generic.Queue<Order>) -> view str needs { generic.Rust } {
+    let name: view str = if queue.front() is .Some(order) { order.name } else { "" }
+    queue.release() // refused: live_view
+    name // refused: view_escapes
+}
+
+fn moved_out_of_the_queue(queue: generic.Queue<Order>) -> Option<Order> needs { generic.Rust } {
+    queue.front() // refused: type_mismatch
+}
+
+// ---- types that cannot go in
+
+priv linear struct Token { priv id: u64 }
+
+fn linear_value() needs { generic.Rust } {
+    let queue = generic.Queue.new<Token>() // refused: type_argument
+    queue.release()
+}
+
+fn borrowed_value(text: str) needs { generic.Rust } {
+    let queue = generic.Queue.new<view str>() // refused: type_argument
+    queue.push_back(text)
+    queue.release()
+}
+
+fn value_of_one_thread() needs { generic.Rust } {
+    let queue = generic.Queue.new<std.Pinned>() // refused: trait_impl
+    queue.release()
+}
+
+fn values_without_order() needs { generic.Rust } {
+    let line = generic.Line.new<Order>() // refused: trait_impl
+    line.release()
+}
+
+fn another_type(mut queue: generic.Queue<Order>) needs { generic.Rust } {
+    queue.push_back("text") // refused: type_mismatch
+}
+
+fn two_queues_are_two_types(queue: generic.Queue<u64>) -> u64 needs { generic.Rust } {
+    orders(queue) // refused: type_mismatch
+}
+
+fn orders(queue: generic.Queue<Order>) -> u64 needs { generic.Rust } { queue.len() }
+
+fn part_of_a_text(mut queue: generic.Queue<str>, text: str) needs { generic.Rust } {
+    queue.push_back(text[1..3]) // refused: convention_mismatch
+}
+
+struct Part { text: view str }
+
+fn struct_that_borrows(text: str) needs { generic.Rust } {
+    let queue = generic.Queue.new<Part>() // refused: type_argument
+    queue.push_back(Part { text })
+    queue.release()
+}

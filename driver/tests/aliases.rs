@@ -217,7 +217,10 @@ fn plain_generic_types() {
 
 #[test]
 fn aliases_that_cannot_be_exposed() {
-    refused("#[blood::expose] pub type All<T> = std::collections::BTreeSet<T>;", &["`All`", "parameters"]);
+    refused(
+        "pub struct Few<const N: usize>([u8; N]); #[blood::expose] pub type All<const N: usize> = Few<N>;",
+        &["`All`", "a constant as a parameter"],
+    );
     refused("#[blood::expose] pub type Byte = u8;", &["`Byte`", "struct or enum"]);
     refused("#[blood::expose] pub type Bytes = Vec<u8>;", &["`Bytes`", "crosses", "as it is"]);
     refused("#[blood::expose] pub type Name = String;", &["`Name`", "crosses", "as it is"]);

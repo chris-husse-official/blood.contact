@@ -134,3 +134,25 @@ pub type PrettyLog = Log<fn(&serde_json::Value) -> String>;
 pub fn pretty_log() -> PrettyLog {
     Log { write: |value| format!("{value:#}"), lines: Vec::new() }
 }
+
+/// Values of a type that Blood gives, each under a key of any type that serde knows.
+pub struct Keyed<T>(Vec<(String, T)>);
+
+#[cfg_attr(blood, blood::expose)]
+pub type Shelf<T> = Keyed<T>;
+
+#[cfg_attr(blood, blood::visible)]
+pub fn shelf<T>() -> Shelf<T> {
+    Keyed(Vec::new())
+}
+
+impl<T: PartialEq> Keyed<T> {
+    pub fn put<K: Serialize>(&mut self, key: &K, value: T) -> Result<(), serde_json::Error> {
+        self.0.push((serde_json::to_string(key)?, value));
+        Ok(())
+    }
+
+    pub fn key_of<K: DeserializeOwned>(&self, value: &T) -> Option<K> {
+        self.0.iter().find(|(_, x)| x == value).and_then(|(key, _)| serde_json::from_str(key).ok())
+    }
+}

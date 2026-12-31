@@ -88,3 +88,14 @@ test "methods_of_a_type_with_parameters_of_its_own" {
         assert log.last<Vec<u64>>() == .Some([1, 2]) && log.last<Entry>() is .None
     }
 }
+
+test "a_type_of_blood_inside_and_another_through_serde" {
+    provide { formats.Rust } {
+        let shelf: formats.Shelf<Vec<str>> = formats.shelf()
+        defer formats.Shelf.release(move shelf)
+        shelf.put(entry("a", 1, .None), ["x", "y"])?
+        shelf.put(7u64, ["z"])?
+        assert shelf.key_of<Entry>(["x", "y"]) == .Some(entry("a", 1, .None))
+        assert shelf.key_of<u64>(["z"]) == .Some(7) && shelf.key_of<str>(["z"]) is .None && shelf.key_of<u64>([]) is .None
+    }
+}

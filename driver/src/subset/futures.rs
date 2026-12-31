@@ -94,6 +94,9 @@ impl<'tcx> Collector<'_, 'tcx> {
         let tcx = self.tcx;
         let spawn =
             self.runtime.spawn.clone().ok_or("the crate has no function that is marked `#[blood::spawn]`")?;
+        if !function.elements.is_empty() {
+            return Err("it has type parameters, and only a function without them can be started".into());
+        }
         if let Some(source) = function.borrows.iter().flatten().next() {
             return Err(format!(
                 "its result borrows from `{}`: only a result that owns its data outlives the call",

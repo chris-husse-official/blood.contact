@@ -72,8 +72,8 @@ fn what_a_blood_value_has_not() {
         &["`T` needs `Iterator`"],
     );
     refused(
-        "#[blood::visible] pub fn f<T>(_x: T) {}",
-        &["generic: expose a free function that picks the types"],
+        "#[blood::visible] pub fn f<T: Serialize, U>(_x: T, _y: U) {}",
+        &["`U` has neither `Serialize` nor `Deserialize`"],
     );
     refused(
         "#[blood::visible] pub fn f<const N: usize, T: Serialize>(_x: T) {}",

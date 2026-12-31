@@ -194,7 +194,7 @@ fn names_of_errors_that_clash() {
 
 #[test]
 fn functions_that_cannot_cross() {
-    refused_fn("pub fn f<T>(x: T)", &["generic", "free function"]);
+    refused_fn("pub fn f<T: Copy>(x: T)", &["generic", "free function"]);
     refused_fn("pub fn f(x: impl Copy)", &["generic"]);
     refused_fn("pub unsafe fn f()", &["unsafe"]);
     refused_fn("pub async fn f()", &["`f`"]);

@@ -32,15 +32,28 @@ impl Value {
     }
 }
 
-/// For what has other type parameters.
 const GENERIC: &str = "generic: expose a free function that picks the types";
-const GENERIC_METHOD: &str = "generic: expose it through a free function";
 
 impl<'tcx> Collector<'_, 'tcx> {
-    /// The type parameters of the function, or why Blood cannot fill one.
-    pub fn values(&mut self, item: DefId, is_method: bool) -> Result<Vec<Value>, String> {
+    /// Whether a type parameter that the function itself has is one with a trait of serde. One without is a value that Rust can only keep and
+    /// pass on: see [`crate::erased`].
+    pub fn asks_serde(&self, item: DefId) -> bool {
         let tcx = self.tcx;
-        let generic = if is_method { GENERIC_METHOD } else { GENERIC };
+        let own = &tcx.generics_of(item).own_params;
+        let bounds = tcx.predicates_of(item).instantiate_identity(tcx).predicates;
+        bounds.iter().any(|bound| match bound.kind().skip_binder() {
+            ClauseKind::Trait(of) => {
+                let krate = tcx.crate_name(of.def_id().krate);
+                own.iter().any(|p| of.self_ty().is_param(p.index))
+                    && matches!(krate.as_str(), "serde" | "serde_core")
+            }
+            _ => false,
+        })
+    }
+
+    /// The type parameters of the function, or why Blood cannot fill one.
+    pub fn values(&mut self, item: DefId) -> Result<Vec<Value>, String> {
+        let tcx = self.tcx;
         let generics = tcx.generics_of(item);
         let mut values = Vec::new();
         // Those of an `impl` are lifetimes, or a `pub type` says what they are.
@@ -55,7 +68,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                     kept: false,
                     is_named: !synthetic,
                 }),
-                GenericParamDefKind::Const { .. } => return Err(generic.into()),
+                GenericParamDefKind::Const { .. } => return Err(GENERIC.into()),
             }
         }
         let mut missing = None;
@@ -93,8 +106,11 @@ impl<'tcx> Collector<'_, 'tcx> {
                 _ => {}
             }
         }
-        if values.iter().any(|v| !v.write && !v.read) {
-            return Err(generic.into());
+        if let Some(Value { name, .. }) = values.iter().find(|v| !v.write && !v.read) {
+            return Err(format!(
+                "its type parameter `{name}` has neither `Serialize` nor `Deserialize`, but another one has: give it one \
+                 of them too, or expose two functions"
+            ));
         }
         if let Some((index, bound)) = missing {
             let name = &values.iter().find(|v| v.index == index).expect("it is from there").name;

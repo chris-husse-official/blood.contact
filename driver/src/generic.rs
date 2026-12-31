@@ -1,6 +1,7 @@
 //! Which `impl`s a type has: whether one holds for every lifetime, and, if a `pub type` gives the type its parameters,
 //! what the parameters of each `impl` stand for.
 
+use crate::erased;
 use crate::marks::ExposedType;
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
@@ -46,14 +47,13 @@ pub fn arguments<'tcx>(
 ) -> Option<Result<GenericArgsRef<'tcx>, String>> {
     let Some(alias) = t.alias else { return Some(Ok(GenericArgs::identity_for_item(tcx, method))) };
     let lifetime = |of: DefId| Region::new_late_param(tcx, method, ty::LateParamRegionKind::Named(of)).into();
-    let ty =
-        tcx.type_of(alias).instantiate(tcx, GenericArgs::for_item(tcx, alias, |p, _| lifetime(p.def_id)));
+    let of_alias = erased::arguments(tcx, alias, |_| erased::WORDS, |p| lifetime(p.def_id));
+    let ty = tcx.type_of(alias).instantiate(tcx, of_alias);
     Some(of_impl(tcx, tcx.parent(method), ty)?.map(|of_impl| {
-        GenericArgs::for_item(tcx, method, |p, _| match (of_impl.get(p.index as usize), &p.kind) {
-            (Some(known), _) => *known,
-            (None, ty::GenericParamDefKind::Lifetime) => lifetime(p.def_id),
-            // Its own: it stands for itself.
-            (None, _) => tcx.mk_param_from_def(p),
+        GenericArgs::for_item(tcx, method, |p, _| match of_impl.get(p.index as usize) {
+            Some(known) => *known,
+            None if matches!(p.kind, ty::GenericParamDefKind::Lifetime) => lifetime(p.def_id),
+            None => tcx.mk_param_from_def(p),
         })
     }))
 }
