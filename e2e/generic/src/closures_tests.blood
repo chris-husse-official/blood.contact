@@ -117,15 +117,11 @@ test "closures that fail" {
     }
 }
 
-test "threads and boxes" {
+test "closures in boxes" {
     provide { generic.Rust } {
         let job = generic.start(order(4), { move order => (order.name, large(order.id)) })
-        assert generic.finish(move job) == .Some((order(4).name, large(4)))
-        let jobs = Vec.new_linear<generic.Job<Vec<str>>>()
-        for i in 0..8 { jobs.push_linear(move generic.start(i, { move i => ["$i of a thread", "whose list has a buffer"] })) }
-        let all: Vec<str> = []
-        Vec.drain_with(move jobs) { move job => if generic.finish(move job) is .Some(texts) { all.push(texts[0].clone()) } }
-        assert all == ["$i of a thread" for i in 0..8]
+        assert generic.finish(move job) == (order(4).name, large(4))
+        generic.start(order(5), { move order => order.name }).release()
 
         let steps = generic.Steps.new<Order>()
         steps.then((), { mut _, mut order => order.id *= 2 })
@@ -144,7 +140,7 @@ test "a text that was lent" {
         let texts = listed(["b, a text with a buffer of its own", "c, a text with a buffer of its own", "a, a text with a buffer of its own"])
         generic.sort_by_key(mut texts, { text => text })
         let trimmed = generic.finish(move generic.start("  a text with a buffer of its own  ".clone(), { move text => text.trim() }))
-        assert trimmed == .Some("a text with a buffer of its own")
+        assert trimmed == "a text with a buffer of its own"
         assert values(move texts) == ["$start, a text with a buffer of its own" for start in ["a", "b", "c"]]
     }
 }
@@ -159,7 +155,8 @@ priv fn drop_in_closures() needs { generic.Rust } {
     few.release()
     let bad = try generic.try_map(listed([order(1), order(2), order(3)]), { move o => if o.id == 2 { .Err("no order: ${o.name}") } else { std.Result<Large, str>.Ok(large(o.id)) } })
     match move bad { .Err(_) => (), .Ok(list) => list.release() }
-    assert generic.finish(move generic.start(large(3), { move large => large.name })) is .Some(_)
+    assert generic.finish(move generic.start(large(3), { move large => large.name })) == large(3).name
+    generic.start(large(3), { move large => large.name }).release()
     let steps = generic.Steps.new<Large>()
     steps.then(order(1), { mut order, mut large => std.mem.swap(mut order.name, mut large.name) })
     { let done = steps.run(large(1)); assert done.name == order(1).name }

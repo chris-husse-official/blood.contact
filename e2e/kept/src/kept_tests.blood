@@ -174,3 +174,38 @@ test "values of any type on the threads of rayon" {
         odd.release()
     }
 }
+
+test "threads that give values of any type" {
+    provide { kept.Rust } {
+        let job = kept.start(Wide { name: LONG.clone(), parts: [7; 9] }, { move wide => (wide.parts[8], wide.name, wide.parts) })
+        assert kept.finish(move job) == .Some((7, LONG.clone(), [7u64; 9]))
+        let jobs = Vec.new_linear<kept.Job<Vec<str>>>()
+        for i in 0..8 { jobs.push_linear(move kept.start(i, { move i => ["$i of a thread", "whose list has a buffer"] })) }
+        let all: Vec<str> = []
+        Vec.drain_with(move jobs) { move job => if kept.finish(move job) is .Some(texts) { all.push(texts[0].clone()) } }
+        assert all == ["$i of a thread" for i in 0..8]
+    }
+}
+
+/// An object of Rust's in a state has to be released, so the closure comes with what does that if Rust never calls it.
+test "a state with an object" {
+    provide { kept.Rust } {
+        let before = kept.heap_in_use()
+        for _ in 0..100 {
+            let button = kept.Button.new()
+            button.on_click((), { mut _, x => x + 1 })
+            // Once: the closure ends the state itself.
+            let clicked = kept.finish(move kept.start_with_end(move kept.Rule.new((), { _, text => text == "a" }), { move rule => rule.release() }, { move rule => let holds = rule.holds("a"); rule.release(); holds }))
+            assert clicked == .Some(true)
+            // Never.
+            kept.drop_elsewhere_with_end(move kept.Rule.new((), { _, text => text == "a" }), { move rule => rule.release() }, { move rule => rule.release() })
+            // Many times, with the state to change and with a view of it.
+            button.on_click_with_end((move kept.Rule.new((), { _, text => text == "a" }), 0u32), { move state => let (rule, _) = move state; rule.release() }, { mut state, x => state.1 += x; if state.0.holds("a") { state.1 } else { 0 } })
+            assert button.click(2) == [3, 2] && button.click(3) == [4, 5]
+            assert kept.on_threads_with_end(4, 100, move kept.Rule.new((), { _, text => text == "a" }), { move rule => rule.release() }, { rule, i => if rule.holds("a") { i } else { 0 } }) == 79_800
+            button.release()
+        }
+        let after = kept.heap_in_use()
+        std.test.assert_msg(after < before + 20_000, "$before bytes, then $after")
+    }
+}

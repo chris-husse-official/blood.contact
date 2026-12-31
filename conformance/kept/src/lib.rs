@@ -70,6 +70,20 @@ impl Worker {
     }
 }
 
+/// The same for a value of any type.
+#[cfg_attr(blood, blood::expose(methods = [is_finished]))]
+pub type Job<T> = thread::JoinHandle<T>;
+
+#[cfg_attr(blood, blood::visible)]
+pub fn start<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Job<T> {
+    thread::spawn(work)
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub fn finish<T>(job: Job<T>) -> Option<T> {
+    job.join().ok()
+}
+
 /// Starts `count` threads that call the closure at once, `times` times each. The sum of what it gives.
 #[cfg_attr(blood, blood::visible)]
 pub fn on_threads(count: u64, times: u64, f: impl Fn(u64) -> u64 + Send + Sync + 'static) -> u64 {

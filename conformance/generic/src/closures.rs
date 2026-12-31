@@ -1,7 +1,6 @@
 //! Closures of Blood's that get and give values of any type of Blood's.
 
 use std::cmp::Ordering;
-use std::thread::JoinHandle;
 
 /// `Vec` itself: `retain`, `retain_mut`, `resize_with`, `pop_if`, `dedup_by`, `dedup_by_key`.
 #[cfg_attr(blood, blood::expose)]
@@ -64,18 +63,20 @@ pub fn change_last<T>(list: &mut List<T>, f: impl FnOnce(Option<T>) -> Option<T>
 
 // ---- closures that Rust keeps
 
-/// `std::thread::spawn`
-#[cfg_attr(blood, blood::expose(methods = [is_finished]))]
-pub type Job<T> = JoinHandle<T>;
+/// What is still to be done, or never is.
+#[cfg_attr(blood, blood::expose)]
+pub type Job<T> = Work<T>;
+
+pub struct Work<T>(Box<dyn FnOnce() -> T + Send>);
 
 #[cfg_attr(blood, blood::visible)]
 pub fn start<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Job<T> {
-    std::thread::spawn(work)
+    Work(Box::new(work))
 }
 
 #[cfg_attr(blood, blood::visible)]
-pub fn finish<T>(job: Job<T>) -> Option<T> {
-    job.join().ok()
+pub fn finish<T>(job: Job<T>) -> T {
+    (job.0)()
 }
 
 /// What happens to a value, in the order in which it was said: each closure may change it.

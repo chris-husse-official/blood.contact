@@ -65,6 +65,32 @@ test "a closure that waits for tokio itself" {
     }
 }
 
+/// A sender in the state of a closure: it is dropped by the closure, or by what comes with it if the closure never runs.
+test "tasks that send what they make" {
+    provide { net.Rust } {
+        let (to, from) = net.channel<Question>(2)
+        let task = net.spawn_blocking_with_end((move to, LONG_NAME.clone()), { move state => let (to, _) = move state; to.release() }, { move state =>
+            let (to, name) = move state
+            let sent: u64 = 0
+            for id in 0..100 { if (try to.send(Question { id, words: [name.clone()] })) is .Ok(_) { sent += 1 } }
+            to.release()
+            sent
+        })
+        let sum: u64 = 0
+        while from.recv() is .Some(question) { sum += question.id }
+        assert net.join(move task) == .Some(100)
+        assert sum == 4950
+        from.release()
+
+        let (never, waiting) = net.channel<Question>(2)
+        let stopped = net.spawn_after_with_end(600_000, move never, { move to => to.release() }, { move to => to.release() })
+        stopped.abort()
+        assert net.join(move stopped) is .None
+        assert waiting.recv() is .None
+        waiting.release()
+    }
+}
+
 @derive(std.Serde, std.Json, std.Eq)
 priv struct Question { priv id: u64, priv words: Vec<str> }
 

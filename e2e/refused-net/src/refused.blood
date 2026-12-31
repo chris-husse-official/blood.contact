@@ -326,3 +326,23 @@ fn forgets_a_task() needs { net.Rust } {
     let task = net.spawn_task((), { move _ => "" })
     task.abort() // refused: linear_not_consumed
 }
+
+fn sends_from_a_task(move to: net.Sender<Job>) -> net.Task<bool> needs { net.Rust } {
+    net.spawn_task_with_end(move to, { move to => to.release() }, { move to => let closed = to.is_closed(); to.release(); closed })
+}
+
+fn drops_a_sender(move to: net.Sender<Job>) -> net.Task<bool> needs { net.Rust } {
+    net.spawn_task(move to, { move to => let closed = to.is_closed(); to.release(); closed }) // refused: type_argument
+}
+
+fn forgets_the_sender(move to: net.Sender<Job>) -> net.Task<bool> needs { net.Rust } {
+    net.spawn_task_with_end(move to, { move to => to.release() }, { move to => to.is_closed() }) // refused: linear_not_consumed
+}
+
+fn ends_nothing(move to: net.Sender<Job>) -> net.Task<bool> needs { net.Rust } {
+    net.spawn_task_with_end(move to, { move _ => () }, { move to => to.release(); true }) // refused: linear_not_consumed
+}
+
+fn ends_a_shared_state(move to: net.Sender<Job>) needs { net.Rust } {
+    if (try net.App.serve_with_end(move to, { move to => to.release() }, { to, _, _, _ => to.release(); (200, "") })) is .Ok(app) { app.release() } // refused: moved_read_param
+}
