@@ -144,10 +144,13 @@ const CACHE: &str = "pub struct Cached<T> { all: Vec<T> }
 fn a_type_that_is_written_and_read() {
     let view = read_view(&built("formats").join("out"));
     let cache = view["types"].find("name", "Cache");
-    assert_eq!(cache["elements"], Json::parse(r#"[{"name": "T", "needs": ["read", "write"]}]"#));
+    assert_eq!(
+        cache["elements"],
+        Json::parse(r#"[{"name": "T", "needs": ["read", "write"], "exact": true}]"#)
+    );
     let find = |name: &str| view["functions"].find("name", name).clone();
     assert_eq!(find("save_elsewhere")["elements"], cache["elements"]);
-    let larger = Json::parse(r#"[{"name": "T", "needs": ["eq", "ord", "write"]}]"#);
+    let larger = Json::parse(r#"[{"name": "T", "needs": ["eq", "ord", "write"], "exact": true}]"#);
     assert_eq!(find("larger_as_json")["elements"], larger);
 }
 

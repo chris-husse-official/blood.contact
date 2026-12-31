@@ -95,6 +95,7 @@ and generic or `#[inline]` third-party methods have no symbol to call).
 others. Its name is the Blood namespace. `cargo blood build` runs, on that crate and with its own
 `Cargo.lock`, `cargo rustc --lib --crate-type staticlib` with `blood-rustc` as
 `RUSTC_WORKSPACE_WRAPPER`. One crate means one static library, one copy of Rust's `std`, one view.
+The crate is compiled for the CPU of the program: `x86-64-v3` on x86-64, or what `BLOOD_CPU` says.
 
 What the consumer crate may write:
 
