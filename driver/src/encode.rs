@@ -2,8 +2,10 @@
 //!
 //! - a scalar is one word, sign-extended or as its bits; `&str` and `&[T]` are two, pointer and length;
 //! - a plain struct is its fields in order;
+//! - a tuple or a short array is its parts in order;
 //! - an enum or `Option` is the number of the variant, then room for the largest one;
-//! - an owned `String` or `Vec` is three: pointer, length and capacity of a buffer that Blood takes over;
+//! - an owned `String` or `Vec` is three: pointer, length and capacity of a buffer that Blood takes over. A `Cow`
+//!   is turned into one;
 //! - an error that is not plain is its text, as a `String`;
 //! - an object is no word at all: it goes into its own slot;
 //! - a `&` of an object is one, its address. A `&` of what is plain or `Copy` crosses as a copy;
@@ -28,7 +30,7 @@ pub fn words(shape: &Shape) -> usize {
         Shape::Nested(_) => parcel::WORDS,
         Shape::Definition(_) => unreachable!("no use of a type"),
         Shape::Closure(_) => unreachable!("only a parameter"),
-        Shape::Copied(shape) => words(shape),
+        Shape::Copied(shape) | Shape::Cow(shape) => words(shape),
         Shape::Plain(plain) => {
             let fields = |v: &Variant| v.fields.iter().map(|f| words(&f.shape)).sum::<usize>();
             plain.is_tagged() as usize + plain.variants.iter().map(fields).max().unwrap_or(0)
@@ -48,8 +50,12 @@ impl Plain {
 
     /// A variant as a pattern or an expression, with `field(i)` for its i-th field.
     fn source(&self, variant: &Variant, field: impl Fn(usize) -> String) -> String {
-        if let PlainKind::Unit = self.kind {
-            return "()".into();
+        let all: String = (0..variant.fields.len()).map(|i| field(i) + ", ").collect();
+        match self.kind {
+            PlainKind::Unit => return "()".into(),
+            PlainKind::Tuple => return format!("({all})"),
+            PlainKind::Array => return format!("[{all}]"),
+            _ => {}
         }
         let fields = variant.fields.iter().enumerate().map(|(i, f)| format!("{}: {}", f.ident, field(i)));
         format!("{} {{ {} }}", variant.path, fields.collect::<Vec<_>>().join(", "))
@@ -94,6 +100,7 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
         Shape::Vec("usize") => hand_over(&format!("widened({value}, |x| x as u64)")),
         Shape::Vec("isize") => hand_over(&format!("widened({value}, |x| x as i64)")),
         Shape::Vec(_) => hand_over(value),
+        Shape::Cow(owned) => encode(owned, &format!("{value}.into_owned()"), at, slots),
         Shape::Message { has_display, .. } => {
             let format = if *has_display { "{e}" } else { "{e:?}" };
             hand_over(&format!("text_of({value}, |e| rt::format!(\"{format}\")).into_bytes()"))
@@ -179,6 +186,10 @@ pub const REFUSED: &str = "return PANICKED";
 fn decode_scalar(name: &str, word: &str) -> String {
     match name {
         "bool" => format!("{word} != 0"),
+        "char" => format!(
+            "match char::from_u32({word} as u32) \
+             {{ rt::option::Option::Some(c) => c, rt::option::Option::None => return PANICKED }}"
+        ),
         "f32" => format!("f32::from_bits({word} as u32)"),
         "f64" => format!("f64::from_bits({word})"),
         "usize" => checked("usize", "u64", word),

@@ -212,6 +212,39 @@ pub struct Bag {
     items: Vec<Item>,
 }
 
+/// `Iterator::fold` with two numbers
+#[cfg_attr(blood, blood::visible)]
+pub fn fold(list: &[u64], start: (u64, i32), f: impl FnMut((u64, i32), &u64) -> (u64, i32)) -> (u64, i32) {
+    list.iter().fold(start, f)
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub fn map_chars(text: &str, f: impl FnMut(char) -> char) -> String {
+    text.chars().map(f).collect()
+}
+
+/// `String::retain`
+#[cfg_attr(blood, blood::visible)]
+pub fn keep_chars(text: &str, f: impl FnMut(char) -> bool) -> String {
+    let mut text = text.to_owned();
+    text.retain(f);
+    text
+}
+
+/// What `enumerate` and `zip` give a closure: borrows in tuples.
+#[cfg_attr(blood, blood::visible)]
+pub fn label(text: &str, bag: &Bag, f: impl FnMut((&str, &Item)) -> (String, u64)) -> Vec<String> {
+    text.split(' ').zip(&bag.items).map(f).map(|(name, n)| format!("{name}{n}")).collect()
+}
+
+/// Gives a text of which each word is either borrowed or made.
+#[cfg_attr(blood, blood::visible)]
+pub fn each_cow(text: &str, f: impl FnMut(std::borrow::Cow<'_, str>)) {
+    text.split(' ')
+        .map(|word| if word.len() > 2 { word.to_uppercase().into() } else { std::borrow::Cow::Borrowed(word) })
+        .for_each(f);
+}
+
 /// An object of one byte, so a list has them at every address.
 #[cfg_attr(blood, blood::visible)]
 pub struct Tiny {

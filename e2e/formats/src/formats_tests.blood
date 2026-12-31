@@ -89,3 +89,15 @@ test "two_types_in_one_call" {
         assert formats.convert<Vec<Small>, Vec<Short>>([config])? == [Short { name: "n", note: .Some("why") }]
     }
 }
+
+test "a_value_and_the_rest_of_the_text" {
+    provide { formats.Rust } {
+        let text = "{\"name\": \"n\", \"note\": null} [1, 2]"
+        let (short, rest) = formats.next_json<Short>(text)?
+        assert short == Short { name: "n", note: .None }
+        assert rest == " [1, 2]"
+        let (sizes, end) = formats.next_json<Vec<u64>>(rest)?
+        assert sizes == [1, 2]
+        assert end == ""
+    }
+}

@@ -92,6 +92,14 @@ fn where_a_blood_value_cannot_stand() {
         "#[blood::visible] pub fn f<T: Serialize>(x: &T) -> &T { x }",
         &["the result `&T`", "is a borrow of a copy"],
     );
+    refused(
+        "#[blood::visible] pub fn f<T: DeserializeOwned + 'static>() -> &'static (T, u8) { loop {} }",
+        &["the result `&'static (T, u8)`", "is a borrow of a copy"],
+    );
+    refused(
+        "#[blood::visible] pub fn f<T: Serialize>(_x: (T, u8)) {}",
+        &["`_x` has the type `(T, u8)`", "a value of a type parameter, which only a result can do"],
+    );
 }
 
 #[test]

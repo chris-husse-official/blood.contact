@@ -416,6 +416,78 @@ fn names_that_clash() {
     );
 }
 
+/// Nobody can rename a type of another crate. It gets another name where it is exposed.
+#[test]
+fn foreign_types_get_another_name() {
+    let own = "#[blood::visible] pub struct File { pub x: u8 }";
+    let foreign = "pub mod m { #[blood::expose] pub use std::fs::File; }";
+    let advice = "`#[blood::expose] pub use std::fs::File as Other;`";
+    for source in [format!("{own} {foreign}"), format!("{foreign} {own}")] {
+        refused(&source, &["`File` has the same name in Blood as", advice]);
+    }
+    let two = "pub mod a { #[blood::expose] pub type T = std::rc::Rc<u8>; } pub mod b { #[blood::expose] pub type T = std::rc::Rc<u16>; }";
+    refused(two, &["`T` has the same name in Blood", "rename one"]);
+    // The advice works.
+    let dir = fresh_dir("renamed");
+    let source = format!("{own} pub mod m {{ #[blood::expose] pub use std::fs::File as Other; }}");
+    let out = compile(&dir, "good", &[], &source);
+    assert!(out.status.success(), "{}", stderr(&out));
+
+    // The name of a generic type is made from its arguments.
+    let list =
+        "pub struct List<T> { pub items: Vec<T> } #[blood::visible(data)] pub struct All { pub x: List<u8> }";
+    let f = "#[blood::visible] pub fn f() -> All { loop {} }";
+    let taken = "#[blood::visible] #[allow(non_camel_case_types)] pub struct List_u8 { pub x: u8 }";
+    refused(
+        &format!("{list} {f} {taken}"),
+        &["needs the name `List_u8` in Blood", "`#[blood::expose] pub type Other = List<u8>;`"],
+    );
+    let other = "#[blood::expose] pub type Other = List<u8>;";
+    let out = compile(&dir, "better", &[], &format!("{list} {f} {taken} {other}"));
+    assert!(out.status.success(), "{}", stderr(&out));
+
+    // The text of an error is named like the error, which has no other place for a name.
+    let error = "#[blood::visible] pub fn f() -> Result<u8, std::io::Error> { loop {} }";
+    let taken = "#[blood::visible] pub struct Error { pub code: u8 }";
+    refused(&format!("{error} {taken}"), &["rename `Error`, or return another error, such as a `String`"]);
+    let taken = "pub mod m { #[blood::expose] pub use std::fmt::Error; }";
+    refused(&format!("{error} {taken}"), &["`#[blood::expose] pub use std::fmt::Error as Other;`"]);
+}
+
+/// What a tuple with a borrow in it cannot hold, and where it cannot stand.
+#[test]
+fn tuples_that_cannot_cross() {
+    refused_fn(
+        "pub fn f(x: &Obj) -> (&Obj, Obj)",
+        &["(&Obj, Obj)", "`Obj`", "an object by value", "without the tuple"],
+    );
+    refused_fn("pub fn f(x: &Obj) -> Option<(u8, Obj)>", &["(u8, Obj)", "an object by value"]);
+    refused_fn("pub fn f(x: &mut Obj) -> (u8, &mut Obj)", &["`&mut Obj`", "is `&mut`", "without the tuple"]);
+    refused_fn(
+        "pub fn f(x: &str) -> (&str, Vec<String>)",
+        &["`Vec<String>`", "data of any size", "functions of their own"],
+    );
+    refused_fn("pub fn f(x: &str) -> (&str, u8, u8, u8, u8)", &["has more than four parts"]);
+    refused_fn("pub fn f(x: &str) -> (&str, Hidden)", &["it holds a `Hidden`", "blood::visible"]);
+    refused_fn(
+        "pub fn f(x: (&str, u8))",
+        &["`x`", "holds an object, a borrow or a value of a type parameter"],
+    );
+    refused_fn(
+        "pub fn f(x: Option<(&str, u8)>)",
+        &["`x`", "holds an object, a borrow or a value of a type parameter"],
+    );
+    refused_fn("pub fn f(x: &mut (u8, u8))", &["`x`", "change a copy"]);
+    refused_fn("pub fn f(x: &mut [(u8, u8)])", &["(u8, u8)", "element of a slice"]);
+    refused_fn("pub fn f(x: &mut [char])", &["`char`", "element of a slice"]);
+    refused_fn("pub fn f(x: &Obj) -> &Option<Obj>", &["stays in Rust"]);
+    refused_fn(
+        "pub fn f<'a>(x: std::borrow::Cow<'a, str>) -> &'a str",
+        &["borrows from `x`", "crosses as a copy"],
+    );
+    refused_fn("pub fn f(x: &'static [String])", &["`x`", "'static"]);
+}
+
 #[test]
 fn types_that_cannot_be_exposed() {
     refused("#[blood::expose] pub use std::vec::Vec;", &["`Vec`", "generic"]);

@@ -6,6 +6,7 @@ use indexmap::{map, set, IndexMap, IndexSet};
 
 #[cfg_attr(blood, blood::expose(methods = [
     new, with_capacity, capacity, len, is_empty, clear, truncate, reverse, sort_keys, swap_indices, keys, values,
+    iter, first,
     duplicate, eq, default, sort_by, retain,
 ]))]
 pub type Counts = IndexMap<String, u64>;
@@ -15,6 +16,10 @@ pub type Names<'a> = map::Keys<'a, String, u64>;
 
 #[cfg_attr(blood, blood::expose)]
 pub type Values<'a> = map::Values<'a, String, u64>;
+
+/// Its items are pairs: the name stays in Rust, the number is a copy.
+#[cfg_attr(blood, blood::expose)]
+pub type Entries<'a> = map::Iter<'a, String, u64>;
 
 /// Adds to the number of `name`. A name is only copied when it is new.
 #[cfg_attr(blood, blood::visible)]

@@ -90,6 +90,18 @@ fn forget_an_object(mut bag: calls.Bag) needs { calls.Rust } {
     bag.drain { move item => () } // refused: linear_not_consumed
 }
 
+fn keep_a_part(text: str, bag: calls.Bag) -> str needs { calls.Rust } {
+    let last: view str = ""
+    let _ = calls.label(text, bag) { pair => last = pair.0; ("", 0) } // refused: view_escapes
+    last.to_owned()
+}
+
+fn keep_an_object_of_a_pair(text: str, bag: calls.Bag) -> u64 needs { calls.Rust } {
+    let last: Option<calls.ItemRef> = .None
+    let _ = calls.label(text, bag) { pair => last = .Some(pair.1); ("", 0) } // refused: view_escapes
+    if last is .Some(item) { item.id() } else { 0 }
+}
+
 // What the call has borrowed is out of the closure's reach.
 
 fn change_while_lent(mut bag: calls.Bag) needs { calls.Rust } {

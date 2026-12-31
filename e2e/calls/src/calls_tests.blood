@@ -162,6 +162,25 @@ test "objects at any address" {
     }
 }
 
+test "tuples and characters" {
+    provide { calls.Rust } {
+        assert calls.fold([1, 2, 3], (10, -1), { sum, n => (sum.0 + n, -sum.1 * 2) }) == (16, 8)
+        assert calls.map_chars("abc🦀") { c => if c == 'b' { std.text.Char('é') } else { c } } == "aéc🦀"
+        assert calls.keep_chars("a1é2🦀") { c => c != '1' && c != '2' } == "aé🦀"
+        let bag = calls.Bag.fill(2) { i => calls.Item.new(i + 5, "x") }
+        defer calls.Bag.release(move bag)
+        let seen: Vec<str> = []
+        let labels = calls.label("one two three", bag) { pair =>
+            seen.push(pair.0.to_owned())
+            ("${pair.0}-", pair.1.id())
+        }
+        assert seen == ["one", "two"] && labels == ["one-5", "two-6"]
+        let words: Vec<str> = []
+        calls.each_cow("a long bc") { move word => words.push(word) }
+        assert words == ["a", "LONG", "bc"]
+    }
+}
+
 test "objects that change hands" {
     provide { calls.Rust } {
         let bag = calls.Bag.fill(4) { i => calls.Item.new(i, "x") }
