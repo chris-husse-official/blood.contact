@@ -34,6 +34,10 @@ impl<'tcx> Collector<'_, 'tcx> {
         t: &ExposedType,
         method: DefId,
     ) -> Option<Result<GenericArgsRef<'tcx>, String>> {
+        if self.asks_serde(method) {
+            // Its own parameters stand for themselves: see `values.rs`.
+            return generic::arguments(self.tcx, t, method);
+        }
         let args = match generic::arguments(self.tcx, t, method)? {
             Ok(args) => args,
             Err(why) => return Some(Err(why)),

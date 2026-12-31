@@ -11,6 +11,10 @@ pub type Sender<T> = mpsc::Sender<T>;
 #[cfg_attr(blood, blood::expose)]
 pub type Receiver<T> = mpsc::Receiver<T>;
 
+/// Why `try_recv` gives nothing.
+#[cfg_attr(blood, blood::expose)]
+pub use mpsc::error::TryRecvError as NotYet;
+
 #[cfg_attr(blood, blood::expose)]
 pub use tokio::sync::oneshot::channel as once;
 
@@ -74,7 +78,7 @@ pub fn seen<'g, T>(guard: &'g SharedGuard<'_, T>) -> &'g T {
 
 /// Puts another value there and gives back the one before.
 #[cfg_attr(blood, blood::visible)]
-pub fn exchange<T>(guard: &mut SharedGuard<'_, T>, value: T) -> T {
+pub fn put<T>(guard: &mut SharedGuard<'_, T>, value: T) -> T {
     std::mem::replace(&mut **guard, value)
 }
 
@@ -88,4 +92,36 @@ pub fn relay<T: Send + 'static>(mut from: Receiver<T>, to: Sender<T>) {
             }
         }
     });
+}
+
+/// The same, but it drops every other value, on the thread of the runtime that has it.
+#[cfg_attr(blood, blood::visible)]
+pub fn relay_half<T: Send + 'static>(mut from: Receiver<T>, to: Sender<T>) {
+    crate::spawn(async move {
+        let mut is_kept = true;
+        while let Some(value) = from.recv().await {
+            if is_kept && to.send(value).await.is_err() {
+                break;
+            }
+            is_kept = !is_kept;
+        }
+    });
+}
+
+/// The bytes that `malloc` has given out and not got back. 0 where that is not known.
+#[cfg_attr(blood, blood::visible)]
+pub fn heap_in_use() -> u64 {
+    #[cfg(target_env = "gnu")]
+    {
+        #[repr(C)]
+        struct Info([usize; 10]);
+        unsafe extern "C" {
+            safe fn mallinfo2() -> Info;
+        }
+        let Info(all) = mallinfo2();
+        // `uordblks`, and `hblkhd` for the blocks that are mapped.
+        (all[7] + all[4]) as u64
+    }
+    #[cfg(not(target_env = "gnu"))]
+    0
 }

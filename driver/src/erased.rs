@@ -35,13 +35,19 @@ pub const WORDS: usize = 8;
 const MODULE: &str = "__blood_any";
 
 /// The type that stands for Blood's, as the first run needs it: what it has, and not how. It has to be fine with
-/// whatever the crate forbids.
+/// whatever the crate forbids. Its fields are the ones of the second run, for the sizes of all types that hold one.
 pub const DECLARED: &str = r#"/// Added for Blood
 pub mod __blood_any {
     extern crate std as rt;
 
+    type Glue = unsafe extern "C" fn(operation: u64, a: u64, b: u64, captured: *const ()) -> u64;
+
     /// Any value of Blood
-    pub struct Any<const N: usize, const P: usize>([u64; N]);
+    #[repr(C)]
+    pub struct Any<const N: usize, const P: usize> {
+        glue: Glue,
+        words: [rt::mem::MaybeUninit<u64>; N],
+    }
 
     impl<const N: usize, const P: usize> rt::ops::Drop for Any<N, P> {
         fn drop(&mut self) {}
@@ -49,21 +55,21 @@ pub mod __blood_any {
 
     impl<const N: usize, const P: usize> rt::clone::Clone for Any<N, P> {
         fn clone(&self) -> Self {
-            Any(self.0)
+            Any { glue: self.glue, words: self.words }
         }
     }
 
     impl<const N: usize, const P: usize> rt::cmp::PartialEq for Any<N, P> {
-        fn eq(&self, other: &Self) -> bool {
-            self.0 == other.0
+        fn eq(&self, _: &Self) -> bool {
+            true
         }
     }
 
     impl<const N: usize, const P: usize> rt::cmp::Eq for Any<N, P> {}
 
     impl<const N: usize, const P: usize> rt::cmp::Ord for Any<N, P> {
-        fn cmp(&self, other: &Self) -> rt::cmp::Ordering {
-            rt::cmp::Ord::cmp(&self.0, &other.0)
+        fn cmp(&self, _: &Self) -> rt::cmp::Ordering {
+            rt::cmp::Ordering::Equal
         }
     }
 
@@ -74,9 +80,7 @@ pub mod __blood_any {
     }
 
     impl<const N: usize, const P: usize> rt::hash::Hash for Any<N, P> {
-        fn hash<H: rt::hash::Hasher>(&self, state: &mut H) {
-            rt::hash::Hash::hash(&self.0, state)
-        }
+        fn hash<H: rt::hash::Hasher>(&self, _: &mut H) {}
     }
 }"#;
 

@@ -246,3 +246,15 @@ fn types_that_are_told_apart() {
         );
     }
 }
+
+/// Blood makes room for the value, so the size that the view has is the one of the type with Blood's largest value.
+#[test]
+fn values_in_place_have_room() {
+    let view = view(
+        "pub struct Both<T> { a: T, b: Option<T>, c: u8 }
+         impl<T> Both<T> { pub fn new(a: T) -> Self { Both { a, b: None, c: 0 } } }
+         #[blood::expose] pub type Pair<T> = Both<T>;",
+    );
+    // Eight words and the glue for `a` and `b`, where the glue leaves room for `None`, and one word for `c`.
+    assert_eq!(view["types"].find("name", "Pair")["size"], Json::parse("152"));
+}

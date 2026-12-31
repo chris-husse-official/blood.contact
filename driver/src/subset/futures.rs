@@ -8,7 +8,7 @@
 //! #[blood::spawn]    fn spawn<F: Future<Output = ()> + Send + 'static>(future: F)
 //! ```
 
-use super::{Collector, Crate, ExposedType, Function, Object, Shape, Skipped, Start};
+use super::{Collector, Crate, ExposedType, Function, Object, Shape, Skipped, Start, values};
 use crate::borrows;
 use crate::generic;
 use crate::marks::Marked;
@@ -138,7 +138,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         // The wrapper has a place for every borrow that lasts, so all lifetimes are `'static` there.
         let send = tcx.get_diagnostic_item(sym::Send).expect("a trait of the standard library");
-        let env = TypingEnv::non_body_analysis(tcx, item);
+        let env = values::known_to_be_send(tcx, TypingEnv::non_body_analysis(tcx, item), &function.generics);
         let is_send = |ty| generic::implements(tcx, env, send, everywhere_static(tcx, ty));
         for ((name, _), ty) in function.parameters.iter().zip(signature.inputs()) {
             if !is_send(*ty) {

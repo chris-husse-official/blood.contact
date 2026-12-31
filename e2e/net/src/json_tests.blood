@@ -1,0 +1,72 @@
+/// `reqwest` itself, with values of Blood's own types as the bodies of requests and answers.
+namespace app
+
+@derive(std.Serde, std.Eq)
+struct Item { name: str, count: u32, note: std.Option<str> }
+
+@derive(std.Serde, std.Eq)
+struct Basket { id: u64, items: Vec<Item> }
+
+/// What a server says that knows less.
+@derive(std.Serde, std.Eq)
+struct Known { id: u64 }
+
+priv fn basket(id: u64) -> Basket {
+    Basket { id, items: [Item { name: "nut \"é\"", count: 3, note: .None }, Item { name: "", count: 0, note: .Some("x") }] }
+}
+
+test "a_body_and_an_answer_of_own_types" {
+    provide { net.Rust } {
+        let echo = net.Echo.listen()?
+        defer net.Echo.release(move echo)
+        let http = net.http()?
+        defer net.Http.release(move http)
+        let url = echo.url()
+
+        let response = net.post(http, url).json(basket(1)).send()?
+        assert response.json<Basket>()? == basket(1)
+        // Another type out of the same answer.
+        let response = net.post(http, url).json(basket(2)).send()?
+        assert response.json<Known>()? == Known { id: 2 }
+
+        let response = net.post(http, url).json("no basket").send()?
+        assert (try response.json<Basket>()) is .Err(e) && e.message.contains("error decoding response body")
+    }
+}
+
+test "calls_that_go_on_while_blood_does_not_wait" {
+    provide { net.Rust } {
+        let echo = net.Echo.listen()?
+        defer net.Echo.release(move echo)
+        let http = net.http()?
+        defer net.Http.release(move http)
+        let url = echo.url()
+
+        assert net.exchange<Basket, Known>(http, url, basket(3))? == Known { id: 3 }
+
+        // Each has a copy of its question, and the types of both sides stay its own on the threads of the runtime.
+        let some: Vec<net.StartedExchange<Basket>> = [net.start_exchange<Basket, Basket>(http, url, basket(i)) for i in 0..40]
+        let others: Vec<net.StartedExchange<Known>> = [net.start_exchange<Basket, Known>(http, url, basket(i)) for i in 0..40]
+        let right: u64 = 0
+        let i: u64 = 0
+        for one in move some {
+            if (try one.wait()) is .Ok(b) && b == basket(i) { right += 1 }
+            i += 1
+        }
+        i = 0
+        for one in move others {
+            if (try one.wait()) is .Ok(k) && k == (Known { id: i }) { right += 1 }
+            i += 1
+        }
+        assert right == 80
+
+        let response = net.post(http, url).json(basket(9)).send()?
+        let started = response.start_json<Basket>()
+        assert started.wait()? == basket(9)
+        net.start_exchange<Basket, Known>(http, url, basket(4)).cancel()
+
+        let both: net.StartedExchangeAsTwo<Vec<Basket>, Vec<Known>> = net.start_exchange_as_two(http, url, [basket(5), basket(6)])
+        let (first, second, third) = both.wait()?
+        assert first == [basket(5), basket(6)] && second == [Known { id: 5 }, Known { id: 6 }] && third == first
+    }
+}

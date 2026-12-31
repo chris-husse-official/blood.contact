@@ -269,11 +269,16 @@ pub fn module(krate: &Crate) -> String {
     source + "}\n"
 }
 
-fn drop_wrapper(Object { path, drop_symbol, elements, .. }: &Object) -> Option<String> {
+fn drop_wrapper(Object { path, drop_symbol, elements, size, .. }: &Object) -> Option<String> {
     let drop_symbol = drop_symbol.as_ref()?;
     if !elements.is_empty() {
-        let body = "            unsafe { rt::ptr::drop_in_place(object) }; Reply { status: 0, word: 0 }\n";
-        return Some(sized_function(drop_symbol, elements.len(), &[format!("object: *mut {path}")], body));
+        // The size is from the first run, which has another `Any`: see `erased.rs`.
+        let body = format!(
+            "            const {{ rt::assert!(rt::mem::size_of::<{path}>() <= {size} && rt::mem::align_of::<{path}>() <= 8) }};
+            unsafe {{ rt::ptr::drop_in_place(object) }}; Reply {{ status: 0, word: 0 }}
+"
+        );
+        return Some(sized_function(drop_symbol, elements.len(), &[format!("object: *mut {path}")], &body));
     }
     Some(format!(
         "
@@ -367,9 +372,14 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
         Shape::Element { number, .. } => {
             Argument { moves: true, ..new(format!("{a}: *const u64"), element("take", *number, &a)) }
         }
-        Shape::Value { of, owned } => {
+        Shape::Value { of, owned, list } => {
             let len = |of: &str| checked("usize", "u64", &format!("{a}_{of}_len"));
-            let make = if *owned { "owned" } else { "lent" };
+            let make = match (list, owned) {
+                (false, false) => "lent",
+                (false, true) => "owned",
+                (true, false) => "all_lent",
+                (true, true) => "all_owned",
+            };
             new(
                 format!("{a}_words: *const u64, {a}_words_len: u64, {a}_text: *const u8, {a}_text_len: u64"),
                 format!(

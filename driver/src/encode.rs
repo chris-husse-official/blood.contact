@@ -102,8 +102,12 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
             let format = if *has_display { "{e}" } else { "{e:?}" };
             hand_over(&format!("text_of({value}, |e| rt::format!(\"{format}\")).into_bytes()"))
         }
-        Shape::Value { of, .. } => format!(
-            "{{ let (words, text) = {value}.taken(t{of}); {}{}}} ",
+        Shape::Value { of, list, .. } => format!(
+            "{{ let (words, text) = {}; {}{}}} ",
+            match list {
+                true => format!("serde_bridge::Blood::all_taken({value}, t{of})"),
+                false => format!("{value}.taken(t{of})"),
+            },
             hand_over_at(at, "words"),
             hand_over_at(at + 3, "text.into_bytes()")
         ),

@@ -235,7 +235,8 @@ fn type_use(shape: &Shape) -> String {
             format!(r#"{{"kind": "ref", "mut": {mutable}, "to": {}}}"#, type_use(to))
         }
         Shape::Copied(shape) | Shape::Cow(shape) => type_use(shape),
-        Shape::Value { of, .. } => format!(r#"{{"kind": "value", "of": {of}}}"#),
+        Shape::Value { of, list: false, .. } => format!(r#"{{"kind": "value", "of": {of}}}"#),
+        Shape::Value { of, list: true, .. } => format!(r#"{{"kind": "value", "of": {of}, "list": true}}"#),
         Shape::String => r#"{"kind": "string"}"#.into(),
         Shape::Vec(element) => format!(r#"{{"kind": "vec", "of": {}}}"#, type_use(&Shape::Scalar(element))),
         Shape::Message { name, .. } => named(name),

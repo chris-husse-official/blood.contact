@@ -359,10 +359,12 @@ fn start_wrapper(function: &Function, start: &Start) -> String {
                 copied(format!("*a{i}"), "|a| *a", "as_ref")
             }
             // The operation has a copy of any value.
-            &Shape::Value { of, .. } => return self::argument(i, &Shape::Value { of, owned: true }),
+            &Shape::Value { of, list, .. } => {
+                return self::argument(i, &Shape::Value { of, owned: true, list });
+            }
             Shape::Ref { to, .. } if matches!(**to, Shape::Value { .. }) => {
-                let Shape::Value { of, .. } = **to else { unreachable!("it is one") };
-                let to = Box::new(Shape::Value { of, owned: true });
+                let Shape::Value { of, list, .. } = **to else { unreachable!("it is one") };
+                let to = Box::new(Shape::Value { of, owned: true, list });
                 return self::argument(i, &Shape::Ref { mutable: false, to });
             }
             Shape::Scalar(_) | Shape::Plain(_) | Shape::Object(_) | Shape::Ref { .. } => return argument,

@@ -4,6 +4,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 pub mod model;
+pub mod rows;
 pub mod sample;
 
 // The functions of a crate as they are, under names that say the format.
@@ -46,7 +47,9 @@ pub fn convert<T: Serialize, U: DeserializeOwned>(value: T) -> Result<U, serde_j
     serde_json::from_value(serde_json::to_value(value)?)
 }
 #[cfg_attr(blood, blood::visible)]
-pub fn q8<T: DeserializeOwned>(x: &str) -> Option<T> { serde_json::from_str(x).ok() }
+pub fn q8<T: DeserializeOwned>(x: &str) -> Option<T> {
+    serde_json::from_str(x).ok()
+}
 
 /// The value that the text starts with, and the rest of the text.
 #[cfg_attr(blood, blood::visible)]

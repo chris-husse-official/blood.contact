@@ -183,13 +183,19 @@ fn names_of_errors_that_clash() {
     let f = |error: &str| format!("#[blood::visible] pub fn f() -> Result<u8, {error}> {{ loop {{}} }}");
     let object = "#[blood::visible] #[derive(Debug)] pub struct Opaque { code: u8, v: Vec<u8> }";
     refused(&format!("{object} {}", f("Opaque")), &["`f`", "`Opaque`", "object", "remove its mark"]);
-    let taken = "#[blood::visible] pub struct Error { pub code: u8 }";
-    refused(&format!("{taken} {}", f("std::io::Error")), &["`f`", "io::Error`", "`Error`", "String"]);
+    // `std::io::Error` can be `IoError`, too.
+    let both = "#[blood::visible] pub struct Error { pub code: u8 }
+        #[blood::visible] pub struct IoError { pub code: u8 }";
+    refused(&format!("{both} {}", f("std::io::Error")), &["`f`", "io::Error`", "`Error`", "String"]);
     let taken = "#[blood::visible] pub struct Message { pub code: u8 }";
     refused(&format!("{taken} {}", f("String")), &["`f`", "`Message`"]);
     let other = "pub mod m { #[derive(Debug)] pub struct Error { code: u8 } }
         #[blood::visible] pub fn g() -> Result<u8, m::Error> { loop {} }";
-    refused(&format!("{} {other}", f("std::io::Error")), &["`g`", "m::Error`", "`Error`", "`f`"]);
+    let taken = "#[blood::visible] pub struct MError { pub code: u8 }";
+    refused(&format!("{} {other} {taken}", f("std::io::Error")), &["`g`", "m::Error`", "`Error`", "`f`"]);
+    let dir = fresh_dir("errors_with_modules");
+    let out = compile(&dir, "good", &[], &format!("{} {other}", f("std::io::Error")));
+    assert!(out.status.success(), "{}", stderr(&out));
 }
 
 #[test]
@@ -447,7 +453,8 @@ fn foreign_types_get_another_name() {
     assert!(out.status.success(), "{}", stderr(&out));
 
     // The text of an error is named like the error, which has no other place for a name.
-    let error = "#[blood::visible] pub fn f() -> Result<u8, std::io::Error> { loop {} }";
+    let error = "#[blood::visible] pub fn f() -> Result<u8, std::io::Error> { loop {} }
+        #[blood::visible] pub struct IoError { pub code: u8 }";
     let taken = "#[blood::visible] pub struct Error { pub code: u8 }";
     refused(&format!("{error} {taken}"), &["rename `Error`, or return another error, such as a `String`"]);
     let taken = "pub mod m { #[blood::expose] pub use std::fmt::Error; }";
