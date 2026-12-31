@@ -1,0 +1,715 @@
+#!/usr/bin/env python3
+"""Kinds of value in kinds of value, in every place where one crosses: a crate and a Blood test for all combinations.
+
+Each function of the crate takes or gives one type in one place. Every leaf of a value has a number of its own, so a
+value that arrives twice, or in the place of another, shows. Both sides write down what they have, and the test compares.
+
+`run.py` runs them. `generate.py --quick REFUSED` writes the suite `kinds` and its crate: a choice that runs in seconds.
+"""
+
+import argparse
+import os
+
+# ---- types: tuples with the name of the kind first
+
+LEAVES = [
+    "u64", "bool", "char", "f64", "unit", "Ordering", "Duration",
+    "String", "VecU64", "VecString", "Plain", "Owned", "Enum", "Copied", "Obj",
+    "T", "VecT", "Shelf",
+]
+BORROWS = ["str", "SliceU64", "RefT", "SliceT", "RefObj", "MutT", "MutObj"]
+
+RUST = {
+    "u64": "u64", "bool": "bool", "char": "char", "f64": "f64", "unit": "()", "Ordering": "std::cmp::Ordering",
+    "Duration": "std::time::Duration", "String": "String", "VecU64": "Vec<u64>", "VecString": "Vec<String>",
+    "Plain": "Plain", "Owned": "Owned", "Enum": "Enum", "Copied": "Copied", "Obj": "Obj", "T": "T", "VecT": "Vec<T>", "Shelf": "Shelf<T>",
+    "str": "&'a str", "SliceU64": "&'a [u64]", "RefT": "&'a T", "SliceT": "&'a [T]", "RefObj": "&'a Obj",
+    "MutT": "&'a mut T", "MutObj": "&'a mut Obj",
+}
+BLOOD = {
+    "u64": "u64", "bool": "bool", "char": "std.text.Char", "f64": "f64", "unit": "()", "Ordering": "std.Ordering",
+    "Duration": "std.time.Duration", "String": "str", "VecU64": "Vec<u64>", "VecString": "Vec<str>",
+    "Plain": "kinds.Plain", "Owned": "kinds.Owned", "Enum": "kinds.Enum", "Copied": "kinds.Copied", "Obj": "kinds.Obj",
+    "T": "{T}", "VecT": "Vec<{T}>", "Shelf": "kinds.Shelf<{T}>",
+    "str": "view str", "SliceU64": "[u64]", "RefT": "view {T}", "SliceT": "kinds.Values<{T}>", "RefObj": "kinds.ObjRef",
+    "MutT": "kinds.Place<{T}>", "MutObj": "kinds.ObjMut",
+}
+
+def is_leaf(x): return len(x) == 1
+
+def name(x):
+    if is_leaf(x): return x[0]
+    return "_".join([x[0]] + [name(part) for part in x[1:]])
+
+def leaves(x): return {x[0]} if is_leaf(x) else set().union(*(leaves(part) for part in x[1:]))
+
+def kinds(x): return {x[0]} if is_leaf(x) else {x[0]}.union(*(kinds(part) for part in x[1:]))
+
+def rust(x, lifetime="'a"):
+    if is_leaf(x): return RUST[x[0]].replace("'a ", lifetime + " " if lifetime else "")
+    parts = [rust(part, lifetime) for part in x[1:]]
+    return {
+        "opt": "Option<{0}>", "pair": "({0}, {1})", "arr": "[{0}; 2]", "vec": "Vec<{0}>", "box": "Box<{0}>",
+        "res": "Result<{0}, {1}>",
+    }[x[0]].format(*parts)
+
+def blood(x, t):
+    if is_leaf(x): return BLOOD[x[0]].replace("{T}", t)
+    parts = [blood(part, t) for part in x[1:]]
+    return {
+        "opt": "std.Option<{0}>", "pair": "({0}, {1})", "arr": "[{0}; 2]", "vec": "Vec<{0}>", "box": "std.Box<{0}>",
+        "res": "std.Result<{0}, {1}>",
+    }[x[0]].format(*parts)
+
+def has(x, *kinds): return bool(leaves(x) & set(kinds))
+def has_t(x): return has(x, "T", "VecT", "Shelf", "RefT", "SliceT", "MutT")
+def borrows(x): return has(x, *BORROWS)
+def is_linear(x): return has(x, "Obj", "T", "VecT", "Shelf", "MutT", "MutObj")
+
+def values(x):
+    """How many values of a type parameter there are, at most."""
+    if is_leaf(x): return {"T": 1, "RefT": 1, "MutT": 1, "VecT": 2, "Shelf": 2, "SliceT": 2}.get(x[0], 0)
+    return sum(values(part) for part in x[1:]) * (2 if x[0] in ("arr", "vec") else 1)
+
+# ---- the types that Blood puts in for `T`: how one is made of a number, and shown
+
+class Inst:
+    def __init__(self, key, type, make, show, copies=True):
+        self.key, self.type, self.make, self.show, self.copies = key, type, make, show, copies
+
+INSTS = [
+    Inst("text", "str", "long(n)", '"$x"'),
+    Inst("large", "Large", "Large { id: n, name: long(n), parts: [n; 9] }", '"${x.id} ${x.name} ${x.parts[8]}"'),
+    Inst("number", "u64", "n", '"$x"'),
+    Inst("odd", "Odd", "Odd { a: n.to_u32(), b: 1, c: n.to_u32() + 1 }", '"${x.a} ${x.b} ${x.c}"'),
+    Inst("wide", "Wide", "Wide { id: n, name: long(n) }", '"${x.id} ${x.name}"'),
+    Inst("pair", "(Option<str>, u8)", "(Option<str>.Some(long(n)), n.to_u8())", '"${x.0 ?? "none"} ${x.1}"'),
+    Inst("object", "kinds.Obj", "kinds.Obj.new(n)", "x.name()", copies=False),
+]
+
+# ---- Rust
+
+RUST_HEAD = """//! Made by `e2e/kinds/generate.py`: one function for each kind of value in each place.
+#![allow(clippy::all, warnings)]
+
+use std::future::Future;
+use std::pin::pin;
+use std::sync::Arc;
+use std::task::{Context, Poll, Wake, Waker};
+
+#[blood::visible]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Obj(String);
+
+impl Obj {
+    pub fn new(n: u64) -> Obj { Obj(long(n)) }
+    pub fn name(&self) -> String { self.0.clone() }
+}
+
+/// Its fields are its own, and it is `Copy`.
+#[blood::visible]
+#[derive(Clone, Copy)]
+pub struct Copied { a: u64, b: u8 }
+
+impl Copied {
+    pub fn new(n: u64) -> Copied { Copied { a: n, b: 7 } }
+    pub fn number(&self) -> u64 { self.a * 10 + self.b as u64 }
+}
+
+#[blood::visible]
+#[derive(Clone, Copy, PartialEq)]
+pub struct Plain { pub a: u8, pub b: (bool, u64) }
+
+#[blood::visible]
+#[derive(Clone, PartialEq)]
+pub struct Owned { pub name: String, pub n: u64 }
+
+#[blood::visible]
+#[derive(Clone, PartialEq)]
+pub enum Enum { Empty, Number(u64), Text { text: String } }
+
+/// An object that holds values of Blood's.
+pub struct Rack<T>(Vec<T>);
+
+#[blood::expose]
+pub type Shelf<T> = Rack<T>;
+
+impl<T> Rack<T> {
+    pub fn new() -> Self { Rack(Vec::new()) }
+    pub fn push(&mut self, value: T) { self.0.push(value) }
+    pub fn len(&self) -> usize { self.0.len() }
+    pub fn at(&self, i: usize) -> Option<&T> { self.0.get(i) }
+}
+
+struct Thread(std::thread::Thread);
+impl Wake for Thread { fn wake(self: Arc<Self>) { self.0.unpark() } }
+
+#[blood::block_on]
+pub fn block_on<F: Future>(future: F) -> F::Output {
+    let mut future = pin!(future);
+    let waker = Waker::from(Arc::new(Thread(std::thread::current())));
+    loop {
+        match future.as_mut().poll(&mut Context::from_waker(&waker)) {
+            Poll::Ready(value) => return value,
+            Poll::Pending => std::thread::park(),
+        }
+    }
+}
+
+#[blood::spawn]
+pub fn spawn<F: Future<Output = ()> + Send + 'static>(future: F) { std::thread::spawn(|| block_on(future)); }
+
+/// Gives way once, so that a future has a state to keep.
+async fn turn() {
+    let mut done = false;
+    std::future::poll_fn(move |c| if done { Poll::Ready(()) } else { done = true; c.waker().wake_by_ref(); Poll::Pending }).await
+}
+
+fn long(n: u64) -> String { format!("text number {n} that has a buffer of its own") }
+
+/// What nobody frees, so that a value may borrow it for as long as it likes. It is written down, or it would count as lost.
+fn keep<X: ?Sized>(x: &'static mut X) -> &'static mut X {
+    static ALL: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
+    ALL.lock().unwrap().push(std::ptr::from_mut(x).cast::<u8>() as usize);
+    x
+}
+
+/// Where the leaves of a value come from.
+struct Src<'a, T> { n: u64, k: u64, t: usize, pattern: u64, values: Vec<Option<T>>, lent: &'a [T], changed: Vec<Option<&'a mut T>> }
+
+impl<'a, T> Src<'a, T> {
+    fn new(seed: u64, pattern: u64) -> Self { Src { n: seed, k: 0, t: 0, pattern, values: vec![], lent: &[], changed: vec![] } }
+    fn next(&mut self) -> u64 { self.n += 1; self.n }
+    fn some(&mut self) -> bool { self.k += 1; match self.pattern { 0 => true, 1 => false, _ => self.k % 2 == 1 } }
+    fn count(&mut self) -> usize { match self.pattern { 0 => 2, 1 => 0, _ => 1 } }
+    fn value(&mut self) -> T { self.t += 1; self.values[self.t - 1].take().unwrap() }
+    fn lent(&mut self) -> &'a T { self.t += 1; &self.lent[self.t - 1] }
+    fn lent_all(&mut self) -> &'a [T] { let count = self.count(); self.t += count; &self.lent[self.t - count..self.t] }
+    fn changed(&mut self) -> &'a mut T { self.t += 1; self.changed[self.t - 1].take().unwrap() }
+}
+
+/// What one side has seen. A value of a type parameter is a `T` in the text.
+struct Out<T> { text: String, values: Vec<T> }
+
+impl<T> Out<T> {
+    fn new() -> Self { Out { text: String::new(), values: vec![] } }
+    fn say(&mut self, what: impl std::fmt::Display) { self.text += &format!("{what};"); }
+}
+
+"""
+
+R_MAKE = {
+    "u64": "s.next()", "bool": "s.next() % 2 == 0", "char": "char::from_u32(960 + s.next() as u32 % 100).unwrap()",
+    "f64": "s.next() as f64 + 0.5", "unit": "()",
+    "Ordering": "[std::cmp::Ordering::Less, std::cmp::Ordering::Equal, std::cmp::Ordering::Greater][s.next() as usize % 3]",
+    "Duration": "std::time::Duration::from_nanos(s.next())", "String": "long(s.next())",
+    "VecU64": "(0..s.count()).map(|_| s.next()).collect()", "VecString": "(0..s.count()).map(|_| long(s.next())).collect()",
+    "Plain": "Plain { a: s.next() as u8, b: (s.next() % 2 == 0, s.next()) }", "Owned": "Owned { name: long(s.next()), n: s.next() }",
+    "Enum": "{ let n = s.next(); match n % 3 { 0 => Enum::Empty, 1 => Enum::Number(n), _ => Enum::Text { text: long(n) } } }",
+    "Copied": "Copied::new(s.next())", "Obj": "Obj::new(s.next())", "T": "s.value()", "VecT": "(0..s.count()).map(|_| s.value()).collect()",
+    "Shelf": "Rack((0..s.count()).map(|_| s.value()).collect())",
+    "str": "keep(String::leak(long(s.next())))", "SliceU64": "{ let all: Vec<u64> = (0..s.count()).map(|_| s.next()).collect(); keep(Vec::leak(all)) }",
+    "RefT": "s.lent()", "SliceT": "s.lent_all()", "RefObj": "keep(Box::leak(Box::new(Obj::new(s.next()))))",
+    "MutT": "s.changed()", "MutObj": "keep(Box::leak(Box::new(Obj::new(s.next()))))",
+}
+R_SHOW = {
+    "u64": "o.say(x);", "bool": "o.say(x);", "char": "o.say(x as u32);", "f64": "o.say(x.to_bits());", "unit": 'o.say("unit");',
+    "Ordering": "o.say(x as i8 + 1);", "Duration": "o.say(x.as_nanos());", "String": "o.say(x);",
+    "VecU64": "o.say(x.len()); for y in x { o.say(y); }", "VecString": "o.say(x.len()); for y in x { o.say(y); }",
+    "Plain": "o.say(x.a); o.say(x.b.0); o.say(x.b.1);", "Owned": "o.say(x.name); o.say(x.n);",
+    "Enum": 'match x { Enum::Empty => o.say("empty"), Enum::Number(n) => o.say(n), Enum::Text { text } => o.say(text) }',
+    "Copied": "o.say(x.number());", "Obj": "o.say(x.name());", "T": 'o.say("T"); o.values.push(x);',
+    "VecT": 'o.say(x.len()); for y in x { o.say("T"); o.values.push(y); }',
+    "Shelf": 'o.say(x.0.len()); for y in x.0 { o.say("T"); o.values.push(y); }',
+    "str": "o.say(x);", "SliceU64": "o.say(x.len()); for y in x { o.say(y); }", "RefT": 'o.say("T"); o.values.push(x.clone());',
+    "SliceT": 'o.say(x.len()); for y in x { o.say("T"); o.values.push(y.clone()); }', "RefObj": "o.say(x.name());",
+}
+
+def r_make(x):
+    if is_leaf(x): return R_MAKE[x[0]]
+    parts = [f"mk_{name(part)}(s)" for part in x[1:]]
+    return {
+        "opt": "if s.some() {{ Some({0}) }} else {{ None }}", "pair": "({0}, {1})", "arr": "[{0}, {0}]",
+        "vec": "(0..s.count()).map(|_| {0}).collect()", "box": "Box::new({0})", "res": "if s.some() {{ Ok({0}) }} else {{ Err({1}) }}",
+    }[x[0]].format(*parts)
+
+def r_show(x):
+    if is_leaf(x): return R_SHOW[x[0]]
+    show = [f"sh_{name(part)}" for part in x[1:]]
+    return {
+        "opt": 'match x {{ Some(y) => {{ o.say("some"); {0}(y, o) }} None => o.say("none") }}', "pair": "{0}(x.0, o); {1}(x.1, o);",
+        "arr": "for y in x {{ {0}(y, o) }}", "vec": "o.say(x.len()); for y in x {{ {0}(y, o) }}", "box": "{0}(*x, o);",
+        "res": 'match x {{ Ok(y) => {{ o.say("ok"); {0}(y, o) }} Err(y) => {{ o.say("err"); {1}(y, o) }} }}',
+    }[x[0]].format(*show)
+
+# ---- Blood
+
+BLOOD_HEAD = """/// Made by `e2e/kinds/generate.py`: what crosses in each place, against what was sent.
+namespace kindsapp
+
+@derive(Eq)
+priv struct Large { priv id: u64, priv name: str, priv parts: [u64; 9] }
+@derive(Eq, Copy)
+priv struct Odd { priv a: u32, priv b: u32, priv c: u32 }
+@align(32) @derive(Eq)
+priv struct Wide { priv id: u64, priv name: str }
+
+priv fn long(n: u64) -> str { "text number $n that has a buffer of its own" }
+
+/// Where the leaves of a value come from, as in Rust.
+priv struct Src { priv n: u64, priv k: u64 = 0, priv t: u64 = 500, priv pattern: u64 }
+
+priv fn src(n: u64, pattern: u64) -> Src { Src { n, pattern } }
+priv fn Src.next(mut s: Src) -> u64 { s.n += 1; s.n }
+priv fn Src.value(mut s: Src) -> u64 { s.t += 1; s.t - 1 }
+priv fn Src.some(mut s: Src) -> bool { s.k += 1; if s.pattern == 0 { true } else if s.pattern == 1 { false } else { s.k % 2 == 1 } }
+priv fn Src.count(s: Src) -> u64 { if s.pattern == 0 { 2 } else if s.pattern == 1 { 0 } else { 1 } }
+
+priv struct Out { priv text: str = "", priv values: Vec<str> = [] }
+priv fn Out.say(mut o: Out, what: str) { o.text.push(what); o.text.push(";") }
+priv fn Out.value(mut o: Out, what: str) { o.say("T"); o.values.push(what.clone()) }
+priv fn Out.all(o: Out) -> str { "${o.text}|${std.text.join(o.values, ",")}" }
+"""
+
+B_MAKE = {
+    "u64": "s.next()", "bool": "s.next() % 2 == 0", "char": "std.text.Char(960 + s.next().to_u32() % 100)", "f64": "s.next().to_f64() + 0.5",
+    "unit": "()", "Ordering": "{ let n = s.next() % 3; if n == 0 { .Less } else if n == 1 { .Equal } else { .Greater } }",
+    "Duration": "std.time.Duration { ns: s.next().to_i64() }", "String": "long(s.next())",
+    "VecU64": "[s.next() for _ in 0..s.count()]", "VecString": "[long(s.next()) for _ in 0..s.count()]",
+    "Plain": "{ let a = s.next(); let b = s.next(); kinds.Plain { a: a.to_u8(), b: (b % 2 == 0, s.next()) } }",
+    "Owned": "{ let a = s.next(); kinds.Owned { name: long(a), n: s.next() } }",
+    "Enum": "{ let n = s.next(); if n % 3 == 0 { .Empty } else if n % 3 == 1 { .Number(n) } else { .Text { text: long(n) } } }",
+    "Copied": "kinds.Copied.new(s.next())", "Obj": "kinds.Obj.new(s.next())", "T": "el_{I}(s.value())",
+    "VecT": "{ let v = Vec.new_linear<{T}>(); for _ in 0..s.count() { v.push_linear(move el_{I}(s.value())) }; v }",
+    "Shelf": "{ let v = kinds.Shelf.new<{T}>(); for _ in 0..s.count() { v.push(el_{I}(s.value())) }; v }",
+}
+B_SHOW = {
+    "u64": 'o.say("$x")', "bool": 'o.say("$x")', "char": 'let c: u32 = x; o.say("$c")', "f64": 'o.say("${x.to_bits()}")', "unit": 'let _ = x; o.say("unit")',
+    "Ordering": 'o.say(match x { .Less => "0", .Equal => "1", .Greater => "2" })', "Duration": 'o.say("${x.ns}")', "String": "o.say(x)",
+    "VecU64": 'o.say("${x.len()}"); for y in x { o.say("$y") }', "VecString": 'o.say("${x.len()}"); for y in x { o.say(y) }',
+    "Plain": 'o.say("${x.a}"); o.say("${x.b.0}"); o.say("${x.b.1}")', "Owned": 'o.say(x.name); o.say("${x.n}")',
+    "Enum": 'match x { .Empty => o.say("empty"), .Number(n) => o.say("$n"), .Text { text } => o.say(text) }',
+    "Copied": 'o.say("${x.number()}")', "Obj": "o.say(x.name())", "T": "o.value(shown_{I}(x))",
+    "VecT": 'o.say("${x.len()}"); for y in x { o.value(shown_{I}(y)) }',
+    "Shelf": 'o.say("${x.len()}"); for i in 0..x.len() { if x.at(i) is .Some(y) { o.value(shown_{I}(y)) } }',
+    "str": "o.say(x)", "SliceU64": 'o.say("${x.len()}"); for y in x { o.say("$y") }', "RefT": "o.value(shown_{I}(x))",
+    "SliceT": 'o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_{I}(x.get(i))) }', "RefObj": "o.say(x.name())",
+    "MutT": "o.value(shown_{I}(x.get()))", "MutObj": "o.say(x.name())",
+}
+# What ends a value of its own, after it is shown.
+B_END = {"Obj": "x.release()", "Shelf": "x.release()", "T": "std.Ends.end<{T}>(move x)", "VecT": "for y in move x { std.Ends.end<{T}>(move y) }", "MutT": "x.release()", "MutObj": "x.release()"}
+
+def b_make(x, inst):
+    if is_leaf(x): return B_MAKE[x[0]].replace("{T}", inst.type).replace("{I}", inst.key)
+    parts = [f"mk_{name(part)}_{inst.key}(mut s)" for part in x[1:]]
+    of = blood(x[1], inst.type)
+    return {
+        "opt": "if s.some() {{ .Some({0}) }} else {{ .None }}", "pair": "({0}, {1})", "arr": "[{0}, {0}]",
+        "vec": "{{ let v = Vec.new_linear<" + of + ">(); for _ in 0..s.count() {{ v.push_linear(move {0}) }}; v }}",
+        "box": "std.Box.new({0})", "res": "if s.some() {{ .Ok({0}) }} else {{ .Err({1}) }}",
+    }[x[0]].format(*parts)
+
+def b_show(x, inst, moved):
+    if is_leaf(x):
+        text = B_SHOW[x[0]] + ("; " + B_END[x[0]] if moved else "")
+        return text.replace("{T}", inst.type).replace("{I}", inst.key)
+    calls = []
+    for part in x[1:]:
+        own = moved and is_linear(part)
+        calls.append((f"sh_{name(part)}_{inst.key}" + ("" if own else "_v"), "move " if own else ""))
+    show = [f"{f}({move}%s, mut o)" for f, move in calls]
+    m = "move " if moved else ""
+    all = {
+        "opt": f'match {m}x {{ .Some(y) => {{ o.say("some"); {show[0] % "y"} }}, .None => o.say("none") }}',
+        "vec": f'o.say("${{x.len()}}"); for y in {m}x {{ {show[0] % "y"} }}',
+        "box": show[0] % ("std.Box.into_inner(move x)" if moved else "x.view()"),
+    }
+    if x[0] == "pair":
+        if moved: return f"let (a, b) = move x; {show[0] % 'a'}; {show[1] % 'b'}"
+        return f"{show[0] % 'x.0'}; {show[1] % 'x.1'}"
+    if x[0] == "arr":
+        if moved: return f"for y in move x {{ {show[0] % 'y'} }}"
+        return f"{show[0] % 'x[0]'}; {show[0] % 'x[1]'}"
+    if x[0] == "res":
+        return f'match {m}x {{ .Ok(y) => {{ o.say("ok"); {show[0] % "y"} }}, .Err(y) => {{ o.say("err"); {show[1] % "y"} }} }}'
+    return all[x[0]]
+
+# ---- the places
+
+# The state of a closure that Rust keeps. It has a text, so that what the closure gives could borrow from it.
+STATE = "(seed, pattern, long(seed))"
+
+class Case:
+    """One function: its source in Rust, and the lines of its test for one seed and pattern."""
+    def __init__(self, place, x, i):
+        self.x, self.place, self.name = x, place, f"{place}_{name(x)}"
+        insts = [t for t in INSTS if t.copies] if has(x, "RefT", "SliceT") and place.startswith("param") else INSTS
+        # Blood has no way to take an array of values apart that each need an end.
+        if "arr" in kinds(x): insts = [t for t in insts if t.copies]
+        self.inst = insts[i % len(insts)]
+        self.i = i
+
+    def of(self, inst):
+        self.inst = inst
+        return self
+
+    def generics(self, *more):
+        life = ["'a"] if borrows(self.x) and self.place in ("result", "fallible", "error", "awaited", "started") else []
+        bound = "T: Clone" if self.place in ("param", "param_awaited", "change") and has(self.x, "RefT", "SliceT") else "T"
+        if self.place in ("param_started", "param_kept", "started", *KEPT) and has_t(self.x): bound = "T: Send + 'static"
+        if life: bound += " + 'a" if ":" in bound else ": 'a"
+        all = life + ([bound] if has_t(self.x) else []) + list(more)
+        return f"<{', '.join(all)}>" if all else ""
+
+    def source_params(self):
+        """What a function needs that makes a value, how it does that, and the arguments in Blood with what is made before and after."""
+        x, t = self.x, self.inst.type
+        rust_params, setup, args, before, after = ["seed: u64", "pattern: u64"], ["let s = &mut Src::new(seed, pattern);"], ["seed", "pattern"], [], []
+        count = values(x)
+        life = "'a " if self.place in ("result", "fallible", "error", "awaited", "started") else ""
+        if has(x, "T", "VecT", "Shelf"):
+            rust_params.append("values: Vec<T>")
+            setup.append("s.values = values.into_iter().map(Some).collect();")
+            before.append(f"let values = Vec.new_linear<{t}>(); for i in 500u64..{500 + count} {{ values.push_linear(move el_{self.inst.key}(i)) }}")
+            args.append("move values")
+        elif has(x, "RefT", "SliceT", "MutT"):
+            pass
+        if has(x, "RefT", "SliceT", "MutT"):
+            mutable = has(x, "MutT")
+            rust_params.append(f"shelf: &{life}{'mut ' if mutable else ''}Shelf<T>")
+            setup.append("s.changed = shelf.0.iter_mut().map(Some).collect();" if mutable else "s.lent = &shelf.0;")
+            before.append(f"let shelf = kinds.Shelf.new<{t}>(); for i in 500u64..{500 + count} {{ shelf.push(el_{self.inst.key}(i)) }}")
+            args.append("mut shelf" if mutable else "shelf")
+            after.append("shelf.release()")
+        elif borrows(x) and life:
+            mutable = has(x, "MutObj")
+            rust_params.append(f"owner: &{life}{'mut ' if mutable else ''}Obj")
+            before.append("let owner = kinds.Obj.new(1)")
+            args.append("mut owner" if mutable else "owner")
+            after.append("owner.release()")
+        if not has_t(x): setup = [line.replace("Src::new", "Src::<()>::new") for line in setup]
+        return rust_params, " ".join(setup), args, before, after
+
+    def shown(self, value="x"):
+        """Shows a value of Rust's: the text, and the values of the type parameter."""
+        if has_t(self.x): return f"let mut o = Out::new(); sh_{name(self.x)}({value}, &mut o); (o.text, o.values)", "(String, Vec<T>)"
+        return f"let mut o = Out::<()>::new(); sh_{name(self.x)}({value}, &mut o); o.text", "String"
+
+    def rust(self):
+        x, place, n = self.x, self.place, name(self.x)
+        call_kind = ["FnOnce", "Fn", "FnMut"][self.i % 3]
+        kind = "impl " + call_kind
+        mutable = "mut " if self.i % 3 == 2 else ""
+        attr = "#[blood::visible]\n"
+        if place in ("param", "param_awaited", "param_started"):
+            body, gives = self.shown()
+            is_async = "" if place == "param" else "async "
+            wait = "" if place == "param" else "turn().await; "
+            return f"{attr}pub {is_async}fn {self.name}{self.generics()}(x: {rust(x, '')}) -> {gives} {{ {wait}{body} }}\n"
+        if place == "change":
+            body, gives = self.shown("old")
+            params, setup, *_ = self.source_params()
+            return f"{attr}pub fn {self.name}{self.generics()}(x: &mut {rust(x, '')}, {', '.join(params)}) -> {gives} {{ {setup} let old = std::mem::replace(x, mk_{n}(s)); {body} }}\n"
+        if place in ("answer", "answer_ok", "answer_err", "kept_answer"):
+            body, gives = self.shown()
+            of = rust(x)
+            made = {"answer": of, "answer_ok": f"Result<{of}, String>", "answer_err": f"Result<u64, {of}>", "kept_answer": of}[place]
+            call = {"answer": "let x = f();", "kept_answer": "let x = f();", "answer_ok": "let x = f().unwrap();", "answer_err": "let x = f().unwrap_err();"}[place]
+            if place == "kept_answer":
+                return f"{attr}pub fn {self.name}{self.generics()}({mutable}f: Box<dyn {call_kind}() -> {of} + Send>) -> {gives} {{ {call} {body} }}\n"
+            return f"{attr}pub fn {self.name}{self.generics()}({mutable}f: {kind}() -> {made}) -> {gives} {{ {call} {body} }}\n"
+        if place == "element":
+            return f"#[blood::expose(methods = [new, push_back, pop_back])]\npub type {self.name}{'<T>' if has_t(x) else ''} = std::collections::VecDeque<{rust(x)}>;\n"
+        params, setup, *_ = self.source_params()
+        if place in ("both", "kept_both", "changed_both", "kept_changed"):
+            body, gives = self.shown()
+            of = rust(x)
+            if place in CHANGED:
+                type = f"impl FnMut(&mut {of}) -> {of}" if place == "changed_both" else f"Box<dyn FnMut(&mut {of}) -> {of} + Send>"
+                body = body.replace(f"sh_{n}(x, &mut o);", f"sh_{n}(x, &mut o); sh_{n}(y, &mut o);")
+                return f"{attr}pub fn {self.name}{self.generics()}({', '.join(params)}, mut f: {type}) -> {gives} {{ {setup} let mut x = mk_{n}(s); let y = f(&mut x); {body} }}\n"
+            type = f"{kind}({of}) -> {of}" if place == "both" else f"Box<dyn {call_kind}({of}) -> {of} + Send>"
+            return f"{attr}pub fn {self.name}{self.generics()}({', '.join(params)}, {mutable}f: {type}) -> {gives} {{ {setup} let x = f(mk_{n}(s)); {body} }}\n"
+        if place in ("arg", "arg_changed", "kept_arg"):
+            of = rust(x, "")
+            if place == "arg_changed":
+                body, gives = self.shown()
+                return f"{attr}pub fn {self.name}{self.generics()}({', '.join(params)}, mut f: impl FnMut(&mut {of}) -> String) -> (String, {gives[1:-1] if has_t(x) else gives}) {{ {setup} let mut x = mk_{n}(s); let said = f(&mut x); {body.replace('(o.text, o.values)', '(said, o.text, o.values)') if has_t(x) else body.replace('; o.text', '; (said, o.text)')} }}\n"
+            if place == "kept_arg":
+                return f"{attr}pub fn {self.name}{self.generics()}({', '.join(params)}, {mutable}f: Box<dyn {call_kind}({of}) -> String + Send>) -> String {{ {setup} f(mk_{n}(s)) }}\n"
+            return f"{attr}pub fn {self.name}{self.generics()}({', '.join(params)}, {mutable}f: {kind}({of}) -> String) -> String {{ {setup} f(mk_{n}(s)) }}\n"
+        of = rust(x)
+        head = f"{attr}pub {'async ' if place in ('awaited', 'started') else ''}fn {self.name}{self.generics()}({', '.join(params)})"
+        wait = "turn().await; " if place in ("awaited", "started") else ""
+        if place == "fallible": return f"{head} -> Result<{of}, String> {{ if seed == 0 {{ return Err(\"no value\".into()) }} {setup} Ok(mk_{n}(s)) }}\n"
+        if place == "error": return f"{head} -> Result<u64, {of}> {{ {setup} Err(mk_{n}(s)) }}\n"
+        return f"{head} -> {of} {{ {wait}{setup} mk_{n}(s) }}\n"
+
+    # ---- in Blood
+
+    def made(self, seed="seed"): return f"mk_{name(self.x)}_{self.inst.key}(mut src({seed}, pattern))"
+
+    def show(self, value, moved=None):
+        """An expression for what a value of Blood's is."""
+        moved = is_linear(self.x) if moved is None else moved
+        return f"said_{name(self.x)}_{self.inst.key}{'' if moved else '_v'}({'move ' if moved else ''}{value})"
+
+    def said(self, value):
+        """An expression for what Rust has shown."""
+        if has_t(self.x): return f"said_of_{self.inst.key}(move {value})"
+        return f'"${{{value}}}|"'
+
+    def blood(self):
+        x, place, f = self.x, self.place, f"kinds.{self.name}"
+        lines = []
+        def compare(got, want): lines.append(f'same("{self.name}", pattern, {got}, {want})')
+        own = self.show(self.made() if is_linear(x) else self.made())
+        if place in ("param", "param_awaited", "param_started"):
+            y = self.owned_of_borrow()
+            made = f"mk_{name(y)}_{self.inst.key}(mut src(seed, pattern))"
+            lines.append(f"let value = {made}")
+            take = "move " if is_linear(x) else ""
+            call = f"kinds.start_{self.name}" if place == "param_started" else f
+            if borrows(x) and x[0] == "opt":
+                lines.append(f"let got = if value is .Some(some) {{ {call}(.Some(some)) }} else {{ {call}(.None) }}")
+            else:
+                given = "(value.0, value.1)" if borrows(x) and x[0] == "pair" else f"{take}value"
+                lines.append(f"let got = {call}({given}){'.wait()' if place == 'param_started' else ''}")
+            compare(self.said("got"), self.of_owned(y).show(made))
+            if y != x and is_linear(y): lines.append(f"let _ = {self.of_owned(y).show('value')}")
+            return lines
+        if place == "change":
+            lines.append(f"let value = {self.made()}")
+            _, _, args, before, after = self.source_params()
+            args = [a.replace("seed", "seed + 50") for a in args]
+            lines += before
+            lines.append(f"let got = {f}(mut value, {', '.join(args)})")
+            compare(self.said("got"), own)
+            compare(self.show("value"), self.show(self.made("seed + 50")))
+            return lines + after
+        if place in ("answer", "answer_ok", "answer_err", "kept_answer"):
+            t = f"<{self.inst.type}>" if has_t(x) and place != "kept_answer" else ""
+            e = f"std.Result<{blood(x, self.inst.type)}, str>.Ok(" if place == "answer_ok" else f"std.Result<u64, {blood(x, self.inst.type)}>.Err(" if place == "answer_err" else ""
+            value = f"{e}{self.made()})" if e else self.made()
+            if place == "kept_answer":
+                lines.append(f"let got = {f}({STATE}, {{ {self.state()}state => {value.replace('(seed, pattern)', '(state.0, state.1)')} }})")
+            else:
+                lines.append(f"let got = {f}{t}({{ => {value} }})")
+            compare(self.said("got"), own)
+            return lines
+        if place == "element":
+            lines.append(f"let all = {f}.new{'<' + self.inst.type + '>' if has_t(x) else ''}()")
+            move = "move " if is_linear(x) else ""
+            for seed in ("seed", "seed + 50"): lines.append(f"all.push_back({self.made(seed)})")
+            for seed in ("seed + 50", "seed"):
+                lines.append(f"if {move}all.pop_back() is .Some(e) {{ {self.error_line(self.show(self.made(seed)))} }} else {{ assert false }}")
+            return lines + ["all.release()"]
+        _, _, args, before, after = self.source_params()
+        lines += before
+        if place in ("both", "kept_both", "changed_both", "kept_changed"):
+            state_arg, state = (f"{STATE}, ", f"{'mut ' if place == 'kept_changed' else self.state()}state, ") if place in KEPT else ("", "")
+            if place in CHANGED:
+                new, old = self.made("seed + 50"), self.made()
+                if place in KEPT: new, old = new.replace("seed + 50, pattern", "state.0 + 50, state.1"), old.replace("(seed, pattern)", "(state.0, state.1)")
+                lines.append(f"let got = {f}({', '.join(args)}, {state_arg}{{ {state}mut x => x = {new}; {old} }})")
+                own = "move " if is_linear(x) else ""
+                show = f"sh_{name(x)}_{self.inst.key}{'' if own else '_v'}"
+                lines += ["let both = Out {}", f"{show}({own}{self.made('seed + 50')}, mut both)", f"{show}({own}{self.made()}, mut both)"]
+                compare(self.said("got"), "both.all()")
+                return lines + after
+            lines.append(f"let got = {f}({', '.join(args)}, {state_arg}{{ {state}{self.moved()}x => x }})")
+            compare(self.said("got"), own)
+            return lines + after
+        if place in ("arg", "kept_arg", "arg_changed"):
+            if place == "arg_changed":
+                n = name(x)
+                shown = self.show("x", False)
+                lines.append(f"let (said, {'text, values' if has_t(x) else 'text'}) = {f}({', '.join(args)}, {{ mut x => let said = {shown}; x = {self.made('seed + 50')}; said }})")
+                compare("said", own)
+                compare(self.said("(text, values)") if has_t(x) else self.said("text"), self.show(self.made("seed + 50")))
+                return lines + after
+            mode = "mut " if has(x, "MutObj", "MutT") else self.moved()
+            moved = mode == "move " and is_linear(x)
+            # The value itself, and no place to put one.
+            shown = Case(place, ("T",), self.i).of(self.inst).show("x", False) if x == ("MutT",) else self.show("x", moved)
+            state_arg, state = (f"{STATE}, ", f"{self.state()}_, ") if place == "kept_arg" else ("", "")
+            lines.append(f"let got = {f}({', '.join(args)}, {state_arg}{{ {state}{mode}x => {shown} }})")
+            compare("got", own if not borrows(x) else self.expected())
+            return lines + after
+        want = self.expected() if borrows(x) else own
+        call = f"{'kinds.start_' + self.name if place == 'started' else f}({', '.join(args)}){'.wait()' if place == 'started' else ''}"
+        if place in ("error", "fallible"):
+            if borrows(x):
+                return lines + [f"defer {{ {line} }}" for line in after] + [f"let got = {call}?"] + self.compared("got", want)
+            lines.append(f"let got = try {call}")
+            lines.append(f"if move got is .{'Err' if place == 'error' else 'Ok'}(e) {{ {self.error_line(want)} }} else {{ assert false }}")
+            return lines + after
+        lines.append(f"{{\n            let got = {call}")
+        lines += self.compared("got", want)
+        lines.append("}")
+        return lines + after
+
+    def compared(self, got, want):
+        """Compares a result. One that borrows cannot be moved to another function together with what it owns."""
+        x = self.x
+        if not (x[0] == "pair" and borrows(x) and is_linear(x)): return [f'same("{self.name}", pattern, {self.show(got)}, {want})']
+        lines = [f"let (left, right) = move {got}", "let o = Out {}"]
+        for part, value in zip(x[1:], ("left", "right")):
+            own = is_linear(part)
+            lines.append(f"sh_{name(part)}_{self.inst.key}{'' if own else '_v'}({'move ' if own else ''}{value}, mut o)")
+        return lines + [f'same("{self.name}", pattern, o.all(), {want})']
+
+    def error_line(self, want):
+        return f'same("{self.name}", pattern, {self.show("e")}, {want})'
+
+    def moved(self):
+        """How a closure gets the value."""
+        return "move " if has(self.x, "T", "VecT", "Shelf", "Obj", "String", "Owned", "VecU64", "VecString", "Enum") or self.is_streamed() else ""
+
+    def state(self):
+        """How a closure that Rust keeps gets its state."""
+        return ["move ", "", "mut "][self.i % 3]
+
+    def is_streamed(self):
+        def held(x): return x[0] in ("vec", "box", "res") or not is_leaf(x) and any(held(part) for part in x[1:])
+        return held(self.x)
+
+    def of_owned(self, y): return Case(self.place, y, self.i).of(self.inst)
+
+    def owned_of_borrow(self):
+        def owned(x):
+            if is_leaf(x): return ({"str": "String", "SliceU64": "VecU64", "RefT": "T", "SliceT": "VecT", "RefObj": "Obj", "MutObj": "Obj", "MutT": "T"}.get(x[0], x[0]),)
+            return (x[0],) + tuple(owned(part) for part in x[1:])
+        return owned(self.x)
+
+    def expected(self):
+        """What a value with borrows is, from the same one that owns all it has."""
+        y = Case(self.place, self.owned_of_borrow(), self.i)
+        y.inst = self.inst
+        return y.show(y.made())
+
+# Where Rust gets a closure that it may keep, and where Blood changes what a closure gets.
+KEPT = ["kept_arg", "kept_answer", "kept_both", "kept_changed"]
+CHANGED = ["arg_changed", "changed_both", "kept_changed"]
+ANSWERS = ["answer", "answer_ok", "answer_err", "kept_answer", "both", "kept_both", "changed_both", "kept_changed"]
+
+PLACES = [
+    "both", "kept_both", "changed_both", "kept_changed",
+    "param", "change", "result", "fallible", "error", "arg", "arg_changed", "answer", "answer_ok", "answer_err", "kept_arg", "kept_answer",
+    "param_awaited", "param_started", "awaited", "started", "element",
+]
+
+def is_simple_borrow(x):
+    """A borrow alone, in an `Option`, or next to something that is copied."""
+    copied = ("u64", "bool", "char", "f64", "unit", "Ordering", "Duration", "Plain")
+    return is_leaf(x) or x[0] == "opt" and is_leaf(x[1]) or x[0] == "pair" and all(borrows(p) and is_leaf(p) or p[0] in copied for p in x[1:])
+
+def wanted(place, x):
+    """Whether the place can have the type at all, for reasons of Rust's or of this program's."""
+    if borrows(x):
+        # A closure cannot get a borrow of nothing.
+        if place in ("change", *ANSWERS, "arg_changed", "param_started", "error", "element"): return False
+        # What is changed is in "change". The others are made here of a value that has all of it.
+        if place in ("param", "param_awaited") and (has(x, "MutT", "MutObj") or not is_simple_borrow(x)): return False
+    # The two would have to come from two containers.
+    if has(x, "MutT") and has(x, "RefT", "SliceT"): return False
+    # That is a function that can fail: see "fallible".
+    if place in ("result", "awaited", "started") and x[0] == "res": return False
+    # What is no exposed type is a text as an error, and has no parts to compare.
+    if place == "error" and not x[0] in ("Plain", "Owned", "Enum", "Copied", "Obj", "Shelf", "u64"): return False
+    # A closure changes an object through its methods, and puts no other in its place.
+    if place in CHANGED and x == ("Obj",): return False
+    return True
+
+def types(depth):
+    leaf = [(l,) for l in LEAVES + BORROWS]
+    levels = [leaf]
+    for _ in range(depth - 1):
+        inner = levels[-1]
+        next = []
+        for x in inner:
+            next += [("opt", x), ("pair", x, ("u64",)), ("pair", ("u64",), x), ("arr", x), ("vec", x), ("box", x), ("res", x, ("String",))]
+        levels.append(next)
+    # Each two leaves next to each other.
+    pairs = [("pair", (a,), (b,)) for a in LEAVES + BORROWS for b in LEAVES + BORROWS if a != "u64" and b != "u64"]
+    return [x for level in levels for x in level] + (pairs if depth > 1 else [])
+
+def program(cases):
+    used, insts = {}, {}
+    def add(x, inst=None):
+        if inst is None:
+            if name(x) in used: return
+            used[name(x)] = x
+        else:
+            if (name(x), inst.key) in insts: return
+            insts[name(x), inst.key] = (x, inst)
+        if not is_leaf(x):
+            for part in x[1:]: add(part, inst)
+    for c in cases:
+        add(c.x)
+        for x in (c.x, c.owned_of_borrow()): add(x, c.inst)
+    krate = RUST_HEAD
+    for n, x in used.items():
+        life = "'a, " if borrows(x) else ""
+        lent = "'a" if borrows(x) else "'_"
+        krate += f"fn mk_{n}<{life}T>(s: &mut Src<{lent}, T>) -> {rust(x)} {{ {r_make(x)} }}\n"
+        if not has(x, "MutT", "MutObj"):
+            bound = ": Clone" if has(x, "RefT", "SliceT") else ""
+            krate += f"fn sh_{n}<T{bound}>(x: {rust(x, '')}, o: &mut Out<T>) {{ {r_show(x)} }}\n"
+    for c in cases: krate += "\n" + c.rust()
+    source = BLOOD_HEAD
+    source += '\npriv fn same(name: str, pattern: u64, got: str, want: str) needs { std.test.Asserts } { std.test.assert_msg(got == want, "$name, pattern $pattern\\n got: $got\\nwant: $want") }\n'
+    for inst in {c.inst.key: c.inst for c in cases}.values():
+        source += f"\npriv fn el_{inst.key}(n: u64) -> {inst.type} needs {{ kinds.Rust }} {{ {inst.make} }}\n"
+        source += f"priv fn shown_{inst.key}(x: {inst.type}) -> str needs {{ kinds.Rust }} {{ {inst.show} }}\n"
+        source += f"priv fn said_of_{inst.key}(move said: (str, Vec<{inst.type}>)) -> str needs {{ kinds.Rust }} {{\n    let (text, values) = move said\n    let all: Vec<str> = [shown_{inst.key}(one) for one in values]\n    for one in move values {{ std.Ends.end<{inst.type}>(move one) }}\n    \"$text|${{std.text.join(all, \",\")}}\"\n}}\n"
+    for (n, key), (x, inst) in insts.items():
+        type = blood(x, inst.type)
+        if not borrows(x): source += f"\npriv fn mk_{n}_{key}(mut s: Src) -> {type} needs {{ kinds.Rust }} {{ {b_make(x, inst)} }}\n"
+        for moved in ([True, False] if is_linear(x) else [False]):
+            v, m = ("", "move ") if moved else ("_v", "")
+            source += f"priv fn sh_{n}_{key}{v}({m}x: {type}, mut o: Out) needs {{ kinds.Rust }} {{ {b_show(x, inst, moved)} }}\n"
+            source += f"priv fn said_{n}_{key}{v}({m}x: {type}) -> str needs {{ kinds.Rust }} {{ let o = Out {{}}; sh_{n}_{key}{v}({m}x, mut o); o.all() }}\n"
+    for c in cases:
+        body = "\n".join("            " + line for line in c.blood())
+        source += f'\ntest "{c.name}" {{\n    provide {{ kinds.Rust }} {{\n        for pattern in 0u64..3 {{\n            let seed: u64 = 100\n{body}\n        }}\n    }}\n}}\n'
+    return krate, source
+
+def cases_of(depth, shard=(0, 1)):
+    """All cases of a depth, or every n-th from the one on. The type of Blood that a case has depends on its number, so it
+    stays the same whatever is left out."""
+    cases = [(place, x) for x in types(depth) for place in PLACES if wanted(place, x)]
+    cases = [Case(place, x, i) for i, (place, x) in enumerate(dict.fromkeys(cases))]
+    at, of = shard
+    return [c for i, c in enumerate(cases) if i % of == at]
+
+def quick(refused):
+    """A few cases that together have each kind in each place, and each kind in each other one."""
+    seen, chosen = set(), []
+    def new(c):
+        inner = [c.x] if is_leaf(c.x) else [c.x, *c.x[1:]]
+        met = {(c.place, part[0]) for part in inner} | {(c.x[0], i, part[0]) for i, part in enumerate(c.x[1:]) if not is_leaf(c.x)}
+        return met - seen
+    # Whatever has most that is new comes first: the deeper ones.
+    for least in (4, 3, 2, 1):
+        for c in cases_of(2):
+            if c.name in refused or len(new(c)) < least: continue
+            seen.update(new(c))
+            chosen.append(c)
+    return chosen
+
+def main():
+    args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    args.add_argument("--quick", metavar="REFUSED", help="write the suite `kinds`, without what the `refused.tsv` of a run with `--depth 2` names")
+    args = args.parse_args()
+    here = os.path.dirname(os.path.abspath(__file__))
+    if not args.quick: return print(len(cases_of(1)), len(cases_of(2)), len(cases_of(3)), "cases of depth 1, 2 and 3")
+    with open(args.quick) as file: refused = {line.split("\t")[0] for line in file}
+    cases = quick(refused)
+    krate, source = program(cases)
+    for path, text in ((f"{here}/../../conformance/kinds/src/lib.rs", krate), (f"{here}/src/kinds_tests.blood", source)):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as file: file.write(text)
+    print(len(cases), "cases")
+
+if __name__ == "__main__": main()
