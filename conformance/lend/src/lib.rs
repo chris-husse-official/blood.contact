@@ -70,6 +70,10 @@ impl Tree {
         WALKS.fetch_add(1, Relaxed);
         Walk { todo: vec![self] }
     }
+    /// The trees below this one with more sizes than `than`. In Rust alone, the result could be `impl Iterator`.
+    pub fn larger_kids(&self, than: usize) -> Filtered<'_> {
+        Box::new(self.walk().skip(1).filter(move |tree| tree.sizes.len() > than))
+    }
     /// The kids themselves, taken out of the tree.
     pub fn into_kids(self) -> IntoKids {
         IntoKids { kids: self.kids.into_iter() }
@@ -88,6 +92,10 @@ impl Tree {
 pub struct Walk<'t> {
     todo: Vec<&'t Tree>,
 }
+
+/// Any iterator over trees.
+#[cfg_attr(blood, blood::expose(methods = [next]))]
+pub type Filtered<'t> = Box<dyn Iterator<Item = &'t Tree> + 't>;
 
 static WALKS: AtomicUsize = AtomicUsize::new(0);
 

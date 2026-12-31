@@ -27,6 +27,33 @@ pub fn lifetimes<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Vec<Region<'tcx>> {
     found
 }
 
+/// The type as its `pub type` spells it, if it is exposed under one, and how many lifetimes that has.
+pub type Alias<'a, 'tcx> = &'a dyn Fn(Ty<'tcx>) -> Option<(Ty<'tcx>, usize)>;
+
+/// The lifetimes of the type that Blood keeps a lender for. A type under a `pub type` has those of the `pub type`:
+/// where that says `'a` twice, a method may rely on it, so the two may not differ, nor may `'static` be shorter.
+fn counted<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    alias: Alias<'_, 'tcx>,
+    ty: Ty<'tcx>,
+) -> Result<Vec<Region<'tcx>>, String> {
+    if let ty::Ref(outer, to, _) = *ty.kind() {
+        return Ok([vec![outer], counted(tcx, alias, to)?].concat());
+    }
+    let Some((spelled, count)) = alias(ty) else { return Ok(lifetimes(tcx, ty)) };
+    let mut found = vec![None; count];
+    for (name, stands_for) in lifetimes(tcx, spelled).into_iter().zip(lifetimes(tcx, ty)) {
+        let known = match name.kind() {
+            ty::ReEarlyParam(parameter) => *found[parameter.index as usize].get_or_insert(stands_for),
+            _ => name,
+        };
+        if known != stands_for {
+            return Err(format!("`{ty}` is not `{spelled}`, as Blood knows it, for any lifetimes"));
+        }
+    }
+    Ok(found.into_iter().flatten().collect())
+}
+
 /// The sources of each lifetime in the result `output`, in the order in which they stand in it. One without a
 /// source is `'static`. An error never borrows: it is a copy.
 ///
@@ -39,6 +66,7 @@ pub fn sources<'tcx>(
     output: Ty<'tcx>,
     result: &Shape,
     parameters: &[(String, Shape)],
+    alias: Alias<'_, 'tcx>,
 ) -> Result<Vec<Vec<Source>>, String> {
     let inputs = signature.inputs();
     // `'a: 'b`, `'a: 'static` and trait bounds can turn one lifetime into another, so that the
@@ -48,17 +76,17 @@ pub fn sources<'tcx>(
     if bounded {
         return Err("it has a bound on a lifetime".into());
     }
-    if let Some(i) = inputs.iter().position(|ty| lifetimes(tcx, *ty).iter().any(|r| r.is_static())) {
+    let lent: Vec<Vec<(Region<'tcx>, Source)>> =
+        inputs.iter().enumerate().map(|(i, ty)| places(tcx, alias, i, *ty)).collect::<Result<_, _>>()?;
+    if let Some(i) = lent.iter().position(|places| places.iter().any(|(r, _)| r.is_static())) {
         return Err(format!("`{}` is borrowed for `'static`, which Blood cannot promise", parameters[i].0));
     }
-    let lent: Vec<Vec<(Region<'tcx>, Source)>> =
-        inputs.iter().enumerate().map(|(i, ty)| places(tcx, i, *ty)).collect();
     check_links(tcx, inputs, &lent, parameters)?;
     check_implied(tcx, item, signature)?;
 
     let known: Vec<_> = inputs.iter().map(|ty| outlives(tcx, item, &[*ty])).collect();
     let mut all = Vec::new();
-    for lifetime in kept(tcx, output, result) {
+    for lifetime in kept(tcx, alias, output, result)? {
         if lifetime.is_static() {
             all.push(Vec::new());
             continue;
@@ -88,21 +116,31 @@ pub fn sources<'tcx>(
 }
 
 /// The lifetimes in the result that matter to Blood. The one of a `&` does not if a copy crosses.
-fn kept<'tcx>(tcx: TyCtxt<'tcx>, output: Ty<'tcx>, result: &Shape) -> Vec<Region<'tcx>> {
+fn kept<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    alias: Alias<'_, 'tcx>,
+    output: Ty<'tcx>,
+    result: &Shape,
+) -> Result<Vec<Region<'tcx>>, String> {
     match (result, output.kind()) {
         (Shape::Plain(Plain { kind: PlainKind::Option, variants }), ty::Adt(_, args)) => {
-            kept(tcx, args.type_at(0), &variants[1].fields[0].shape)
+            kept(tcx, alias, args.type_at(0), &variants[1].fields[0].shape)
         }
-        (Shape::Copied(_), ty::Ref(_, to, _)) => lifetimes(tcx, *to),
-        _ => lifetimes(tcx, output),
+        (Shape::Copied(_), ty::Ref(_, to, _)) => counted(tcx, alias, *to),
+        _ => counted(tcx, alias, output),
     }
 }
 
 /// The lifetimes in the type of the `i`-th parameter, and what each stands for. An `Option` adds nothing to them.
-fn places<'tcx>(tcx: TyCtxt<'tcx>, i: usize, ty: Ty<'tcx>) -> Vec<(Region<'tcx>, Source)> {
+fn places<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    alias: Alias<'_, 'tcx>,
+    i: usize,
+    ty: Ty<'tcx>,
+) -> Result<Vec<(Region<'tcx>, Source)>, String> {
     let own = |ty| {
-        let numbered = lifetimes(tcx, ty).into_iter().enumerate();
-        numbered.map(|(n, r)| (r, Source { parameter: i, lifetime: Some(n) }))
+        let numbered = counted(tcx, alias, ty)?.into_iter().enumerate();
+        Ok(numbered.map(|(n, r)| (r, Source { parameter: i, lifetime: Some(n) })).collect::<Vec<_>>())
     };
     let ty = match *ty.kind() {
         ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Option, adt.did()) => args.type_at(0),
@@ -110,9 +148,9 @@ fn places<'tcx>(tcx: TyCtxt<'tcx>, i: usize, ty: Ty<'tcx>) -> Vec<(Region<'tcx>,
     };
     match *ty.kind() {
         ty::Ref(outer, to, _) => {
-            [(outer, Source { parameter: i, lifetime: None })].into_iter().chain(own(to)).collect()
+            Ok([vec![(outer, Source { parameter: i, lifetime: None })], own(to)?].concat())
         }
-        _ => own(ty).collect(),
+        _ => own(ty),
     }
 }
 

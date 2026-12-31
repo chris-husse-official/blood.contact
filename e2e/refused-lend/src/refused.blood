@@ -103,6 +103,13 @@ fn item_kept_after_the_loop(move tree: lend.Tree) -> u64 needs { lend.Rust } {
     if last is .Some(t) { t.sizes().len() } else { 0 }
 }
 
+fn item_of_any_iterator(move tree: lend.Tree) -> u64 needs { lend.Rust } {
+    let last: Option<lend.TreeRef> = .None
+    for t in tree.larger_kids(0) { last = .Some(t) }
+    tree.release() // refused: live_view
+    if last is .Some(t) { t.sizes().len() } else { 0 }
+}
+
 fn used_after_the_loop(tree: lend.Tree) needs { lend.Rust } {
     let walk = tree.walk()
     for _ in walk { }

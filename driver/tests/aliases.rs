@@ -75,6 +75,58 @@ fn borrows_in_a_collection() {
     );
 }
 
+/// The way out for `impl Iterator`, which has no name: a trait object, whose type can have one.
+#[test]
+fn iterators_without_a_name() {
+    let view = view(
+        "#[blood::expose] pub type Longer<'a> = Box<dyn Iterator<Item = &'a str> + 'a>;
+         #[blood::visible] pub fn longer(text: &str, than: usize) -> Longer<'_> {
+             Box::new(text.split(' ').filter(move |w| w.len() > than))
+         }",
+    );
+    let of_longer: Vec<_> = functions(&view);
+    assert!(of_longer.contains(&"Longer::next".into()), "{of_longer:?} {:?}", view["skipped"]);
+    let borrows = |name| view["functions"].find("name", name)["borrows"].clone();
+    assert_eq!(borrows("longer"), Json::parse(r#"[[{"param": 0}]]"#));
+    assert_eq!(borrows("next"), Json::parse(r#"[[{"param": 0, "lifetime": 0}]]"#));
+    refused(
+        "#[blood::visible] pub fn f(text: &str) -> impl Iterator<Item = &str> { text.split(' ') }",
+        &["`f`", "has no name", "Box<dyn Iterator", "#[blood::expose] pub type"],
+    );
+    refused(
+        "#[blood::expose] pub type Bytes<'a> = Box<dyn Iterator<Item = &'a mut u8> + 'a>;
+         #[blood::visible] pub fn f(bytes: &mut [u8]) -> Bytes<'_> { Box::new(bytes.iter_mut()) }",
+        &["`f`", "`&mut`"],
+    );
+}
+
+/// The `pub type` says which lifetimes a type has. A value for others would not be one of that type.
+#[test]
+fn lifetimes_of_the_alias() {
+    let source = "
+        pub struct Two<'a, T>(&'a str, T);
+        impl<'a> Two<'a, &'a str> { pub fn swap(&mut self) { std::mem::swap(&mut self.0, &mut self.1) } }
+        impl<'a, T> Two<'a, T> { pub fn first(&self) -> &'a str { self.0 } }
+        #[blood::expose] pub type Same<'a> = Two<'a, &'a str>;
+        #[blood::expose] pub type Fixed = Two<'static, &'static [u8]>;
+        #[blood::visible] pub fn first(two: &Fixed) -> &str { two.0 }";
+    let all = view(source);
+    assert_eq!(functions(&all), ["Fixed::first", "Same::first", "Same::swap", "first"]);
+    let types = &all["types"];
+    assert_eq!(types.find("name", "Same")["lifetimes"], Json::Number(1));
+    assert_eq!(types.find("name", "Fixed").keys(), ["name", "kind", "size", "drop"]);
+    let first = all["functions"].find("symbol", "__blood_good__Same__first");
+    assert_eq!(first["borrows"], Json::parse(r#"[[{"param": 0, "lifetime": 0}]]"#));
+    for function in [
+        "pub fn f<'a, 'b>(a: &'a str, b: &'b str) -> Two<'a, &'b str> { Two(a, b) }",
+        "pub fn f<'a, 'b>(two: Two<'a, &'b str>) {}",
+        "pub fn f<'a>(a: &'a str) -> Two<'a, &'a [u8]> { Two(a, &[]) }",
+        "pub fn f<'a>(two: &Two<'a, &'static [u8]>) {}",
+    ] {
+        refused(&format!("{source} #[blood::visible] {function}"), &["`f`", "as Blood knows it"]);
+    }
+}
+
 /// An `impl` counts if it is for these parameters, and for every lifetime.
 #[test]
 fn impls_that_hold() {

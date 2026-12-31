@@ -251,6 +251,8 @@ struct Refusal<'tcx> {
 
 const NOT_LISTED: &str = "not in the list of `blood::expose`";
 const UNSUPPORTED: &str = "cannot cross to Blood";
+const NAMELESS: &str = "has no name, and Blood needs one: `Box<dyn Iterator<Item = ..> + '_>` can have one, from \
+                        `#[blood::expose] pub type`";
 /// How a generic type is exposed.
 const EXAMPLE: &str = "`#[blood::expose] pub type Name = Type<u8>;`";
 const GENERIC: &str =
@@ -393,7 +395,8 @@ impl<'tcx> Collector<'_, 'tcx> {
             None
         };
         let is_copy = self.is_copy(t);
-        let lifetimes = borrows::lifetimes(tcx, ty).len();
+        // Those of a type that is not generic are its parameters, too.
+        let lifetimes = tcx.generics_of(t.named()).count();
         let ty = self.erased(ty);
         if !ty.is_sized(tcx, env) {
             return refuse(self, "has no fixed size, so Blood cannot store it");
@@ -413,9 +416,9 @@ impl<'tcx> Collector<'_, 'tcx> {
                 Err(why) => return refuse(self, &format!("cannot be exposed: {why}. Rename it")),
             }
         }
-        let arguments = match tcx.generics_of(t.named()).count() {
+        let arguments = match lifetimes {
             0 => String::new(),
-            parameters => format!("<{}>", vec!["'static"; parameters].join(", ")),
+            _ => format!("<{}>", vec!["'static"; lifetimes].join(", ")),
         };
         let (name, path) = (t.name.to_string(), format!("{}{arguments}", self.paths[&t.named()]));
         let object = Object { name, path, size: layout.size.bytes(), lifetimes, drop_symbol };
@@ -553,6 +556,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 }
                 None => refuse(UNSUPPORTED),
             },
+            ty::Alias(ty::Opaque, _) => refuse(NAMELESS),
             _ => refuse(UNSUPPORTED),
         }
     }
@@ -832,6 +836,10 @@ impl<'tcx> Collector<'_, 'tcx> {
         let error = error.map(|e| tcx.try_normalize_erasing_regions(env, e).unwrap_or(e));
         let message_type = error.and_then(|e| self.named_error(e));
         let error = error.map(|e| self.error_type(item, e)).transpose()?;
+        let alias = |ty| {
+            let exposed = self.exposed_as(ty)?;
+            exposed.alias.map(|alias| (exposed.ty(tcx), tcx.generics_of(alias).count()))
+        };
         let bounds = tcx.predicates_of(item);
         // Those of the `impl` hold for every lifetime then: `generic::arguments` has seen to that.
         let bounds = if of_alias {
@@ -839,7 +847,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         } else {
             bounds.instantiate(tcx, args).predicates
         };
-        let borrows = borrows::sources(tcx, item, bounds, signature, ok, &result, &parameters)?;
+        let borrows = borrows::sources(tcx, item, bounds, signature, ok, &result, &parameters, &alias)?;
 
         let (path, name, blood_name) = match owner {
             Some(owner) => (

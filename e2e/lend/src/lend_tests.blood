@@ -137,6 +137,10 @@ test "for loops" {
         let pairs: u64 = 0
         for t in root.walk() { for _ in t.walk() { pairs += 1 } }
         assert pairs == 11
+        assert [t.name().to_owned() for t in root.larger_kids(0)] == ["a", "a2"]
+        let last: Option<lend.TreeRef> = .None
+        for t in root.larger_kids(0) { last = .Some(t) }
+        assert last is .Some(t) && root.kid(0) is .Some(a) && t.is_same(a.kid(1) ?? t)
     }
 }
 
