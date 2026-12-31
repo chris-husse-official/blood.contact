@@ -1,7 +1,7 @@
 /// Times calls into Rust, each next to the same call made by Rust: `just bench`.
 namespace speedapp
 
-priv const NAMES: [str; 29] = [
+priv const NAMES: [str; 32] = [
     "getter: &self -> u64", "&mut self -> ()", "scalars -> f64", "&mut self, Point -> ()", "Point, Point -> Point",
     "&self, f64 -> enum", "-> Option<Point>", "-> Result<f64, E>, ok", "-> Result<f64, E>, err",
     "&str (12 B) -> u64", "&str (1 KB) -> u64", "&self -> &str",
@@ -9,11 +9,12 @@ priv const NAMES: [str; 29] = [
     "-> Vec<u32>, 0", "-> Vec<u32>, 16", "-> Vec<u32>, 10,000",
     "object: new and drop", "object of 3464 B",
     "ropey: insert", "ropey: len_chars", "ropey: slice, len_chars", "tiktoken: 83 B -> 20 tokens",
-    "1,000 calls of a closure", "sort_by_key: 100,000", "retain: 100,000", "replace_all: 1,000 words", "1,000 of one that Rust keeps"
+    "1,000 calls of a closure", "sort_by_key: 100,000", "retain: 100,000", "replace_all: 1,000 words", "1,000 of one that Rust keeps",
+    "-> Option<object>, None", "-> Option<object>, Some", "Option<object> -> u64, None"
 ]
 
 /// Calls per measurement of each case, so that one takes some ten microseconds.
-priv const ROUNDS: [u64; 29] = [10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 2000, 1000, 100, 2000, 1000, 50, 500, 200, 500, 5000, 500, 20, 20, 1, 1, 1, 20]
+priv const ROUNDS: [u64; 32] = [10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 2000, 1000, 100, 2000, 1000, 50, 500, 200, 500, 5000, 500, 20, 20, 1, 1, 1, 20, 5000, 500, 5000]
 
 priv const SENTENCE: str = "The quick brown fox jumps over the lazy dog, twice a day, and thinks nothing of it."
 
@@ -70,7 +71,10 @@ priv fn timed(mut t: Things, case: u64, rounds: u64) -> u64 needs { std.sys.Cloc
         25 => for _ in 0..rounds { sum = sum.wrapping_add(speed.sort_numbers() { n => n ^ 5 }) }
         26 => for _ in 0..rounds { sum = sum.wrapping_add(speed.retain_numbers() { n => n % 3 == 0 }) }
         27 => for _ in 0..rounds { sum = sum.wrapping_add(speed.replace_words() { c => if c.len() == 1 { "word" } else { "words" } }) }
-        _ => for _ in 0..rounds { sum = sum.wrapping_add(t.kept.sum_of(1000)) }
+        28 => for _ in 0..rounds { sum = sum.wrapping_add(t.kept.sum_of(1000)) }
+        29 => for _ in 0..rounds { if speed.found("") is .Some(x) { x.release() } }
+        30 => for _ in 0..rounds { if speed.found(short) is .Some(x) { x.release() } }
+        _ => for _ in 0..rounds { sum = sum.wrapping_add(speed.finished(.None)) }
     }
     let end = std.sys.Clock.now()
     let _ = sum.black_box()
@@ -83,6 +87,9 @@ priv fn per_call(ns: u64, rounds: u64) -> str {
     let tenths = (ns * 10 + rounds / 2) / rounds
     "${tenths / 10}.${tenths % 10}"
 }
+
+/// The number of the case in Rust, which has four more for closures that it inlines.
+priv fn in_rust(case: u64) -> u32 { (if case < 29 { case } else { case + 4 }).to_u32() }
 
 /// Whether Rust is also measured with the closure built into its loop.
 priv fn has_inlined(case: u64) -> bool { case >= 24 && case < 28 }
@@ -113,7 +120,7 @@ pub fn main() fails { std.sys.IoError } {
                     let fresh = speed.Rope.from_str(t.long)
                     std.mem.replace(mut t.rope, move fresh).release()
                 }
-                rust = std.num.min(rust, speed.native(case.to_u32(), rounds))
+                rust = std.num.min(rust, speed.native(in_rust(case), rounds))
                 if has_inlined(case) { inlined = std.num.min(inlined, speed.native(case.to_u32() + 5, rounds)) }
                 blood = std.num.min(blood, timed(mut t, case, rounds))
             }

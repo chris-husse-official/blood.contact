@@ -93,6 +93,18 @@ impl Large {
     }
 }
 
+/// A track, or none for an empty name.
+#[cfg_attr(blood, blood::visible)]
+pub fn found(name: &str) -> Option<Track> {
+    if name.is_empty() { None } else { Some(Track::new(name)) }
+}
+
+/// Takes the track, and there may be none.
+#[cfg_attr(blood, blood::visible)]
+pub fn finished(track: Option<Track>) -> u64 {
+    track.map_or(0, |t| t.len())
+}
+
 #[cfg_attr(blood, blood::visible)]
 pub fn midpoint(a: Point, b: Point) -> Point {
     Point { x: (a.x + b.x) / 2.0, y: (a.y + b.y) / 2.0 }

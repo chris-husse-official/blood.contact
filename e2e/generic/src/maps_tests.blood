@@ -125,3 +125,23 @@ test "maps end each value once" {
         assert generic.heap_in_use() < before + 16_000
     }
 }
+
+/// Rust keeps the words of a value and looks at a key where it is.
+test "values_and_keys_allocate_nothing" {
+    provide { generic.Rust } {
+        let (table, queue) = (generic.Table.new<Seat, u64>(), generic.Queue.new<str>())
+        let keys = [seat(i) for i in 0..20u64]
+        for i in 0..20u64 { let _ = table.insert(keys[i].clone(), i); queue.push_back("a text that has a buffer of its own, $i") }
+        let before = std.perf.heap_allocs()
+        for i in 0..20u64 {
+            assert table.get(keys[i]) is .Some(n) && n == i && table.contains_key(keys[i])
+            assert queue.front() is .Some(text) && text.len() > 23
+            if queue.pop_front() is .Some(text) { queue.push_back(move text) }
+        }
+        table.sort_keys()
+        table.retain({ key, n => n > 2 })
+        assert table.shift_remove(keys[5]) == .Some(5) && std.perf.heap_allocs() == before
+        table.release()
+        queue.release()
+    }
+}

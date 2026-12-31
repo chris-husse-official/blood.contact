@@ -139,6 +139,15 @@ pub fn native(case: u32, rounds: u64) -> u64 {
         30 => time(rounds, |_| sort_numbers(|n| n ^ 5)),
         31 => time(rounds, |_| retain_numbers(|n| n % 3 == 0)),
         32 => time(rounds, |_| replace_words(|c| short_text(c.len()))),
+        33 | 34 => {
+            let f = far!(|name: &str| -> Option<Track> { found(name) });
+            let name = if case == 33 { "" } else { short };
+            time(rounds, |_| f(black_box(name)))
+        }
+        35 => {
+            let f = far!(|track: Option<Track>| -> u64 { finished(track) });
+            time(rounds, |_| f(black_box(None)))
+        }
         _ => 0,
     }
 }
