@@ -469,7 +469,7 @@ impl<'de, const N: usize> Deserialize<'de> for Blood<'static, N> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let Some(shape) = EXPECTED.with(|e| e[N].get()) else {
             return Err(de::Error::custom(
-                "the Rust library makes a Blood value on another thread than the one that called it",
+                "the Rust library makes a Blood value where no call says of which type: on another thread, or in a drop",
             ));
         };
         let (words, text) = read(shape, d)?;
