@@ -25,8 +25,8 @@
 
 use crate::subset::{Crate, Function, Shape, Start};
 use crate::wrappers::{
-    Argument, argument, call, declared_arguments, extern_function, future, in_registers, needs_out, prepared,
-    sized_function, slots, stored, types,
+    Argument, argument, buffers, call, declared_arguments, extern_function, future, in_registers, needs_out,
+    prepared, sized_function, slots, stored, types,
 };
 use std::fmt::Write;
 
@@ -486,10 +486,11 @@ fn start_wrapper(function: &Function, start: &Start, krate: &Crate) -> String {
         let _ = writeln!(slots_of, "            let slot{i} = slots[{i}].cast::<{}>();", object.path);
     }
     let body = format!(
-        "{}{}            start({}, move |value, out, slots| {{\n{slots_of}{}            }})\n",
+        "{}{}            start({}, move |value, out, slots| {{\n{}{slots_of}{}            }})\n",
         types(function),
         prepared(function, &arguments),
         future(function, &call(function, &arguments)),
+        buffers(function),
         stored(function)
     );
     if function.elements.is_empty() {

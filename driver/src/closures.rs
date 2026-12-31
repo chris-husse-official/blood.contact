@@ -47,6 +47,7 @@
 use crate::borrows::Source;
 use crate::encode::{REFUSED, decode, encode, is_tagged, words};
 use crate::erased::Parameter;
+use crate::parcel;
 use crate::subset::{Function, Object, Plain, PlainKind, Shape, Variant};
 use crate::wrappers::Argument;
 use rustc_hir::def_id::DefId;
@@ -391,6 +392,9 @@ pub const PRELUDE: &str = r#"
 /// The parameters of the wrapper for the closure `a`, and the closure that the wrapper passes on.
 pub fn argument(a: &str, closure: &Closure) -> Argument {
     let mut body = String::new();
+    if closure.parameters.iter().any(|given| matches!(given.shape, Shape::Nested(_))) {
+        let _ = writeln!(body, "{}", parcel::KEPT);
+    }
     let (mut declared, mut passed) = (Vec::new(), Vec::new());
     let mut slots = 0;
     for (i, Given { shape, changed, .. }) in closure.parameters.iter().enumerate() {

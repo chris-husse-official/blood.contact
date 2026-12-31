@@ -1,0 +1,33 @@
+namespace looseapp
+
+test "a result that calls Blood when it ends" {
+    provide { loose.Rust } {
+        loose.at_end((), { _ => let _ = loose.names(5) })
+        let all = loose.tickets(100, 5)
+        assert all.len() == 5
+        for i in 0..5 { assert all[i].id == 100 + i }
+        // The result of the inner call needs more room than the thread has kept, and other blocks.
+        loose.at_end((), { _ => let _ = loose.names(3000) })
+        let all = loose.tickets(100, 500)
+        for i in 0..all.len() { assert all[i].id == 100 + i }
+    }
+}
+
+test "an argument that calls Blood when it ends" {
+    provide { loose.Rust } {
+        let tickets = [loose.Number { id: 1 }, loose.Number { id: 2 }]
+        loose.at_end((), { _ => let _ = loose.names(2) })
+        let all = loose.labels(tickets)
+        assert all == ["ticket 1", "ticket 2"]
+        // The buffers are still there for the next one.
+        assert loose.names(1) == ["name 0"]
+    }
+}
+
+test "what a closure gets calls Blood when it ends" {
+    provide { loose.Rust } {
+        loose.at_end((), { _ => let _ = loose.names(5) })
+        let sum = loose.with_tickets(100, 5, { move all => all[0].id + all[4].id + loose.names(3).len() })
+        assert sum == 207
+    }
+}

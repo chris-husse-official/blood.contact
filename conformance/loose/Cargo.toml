@@ -1,0 +1,12 @@
+[package]
+name = "loose"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+plainlib = { path = "../plainlib" }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.145"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }

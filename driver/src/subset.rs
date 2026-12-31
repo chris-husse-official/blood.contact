@@ -383,6 +383,11 @@ impl Function {
         self.parameters.iter().any(|(_, shape)| matches!(shape, Shape::Nested(_)))
     }
 
+    /// Whether the result, or the error, crosses as one.
+    pub fn gives_a_stream(&self) -> bool {
+        [&self.result].into_iter().chain(&self.error).any(|shape| matches!(shape, Shape::Nested(_)))
+    }
+
     /// What Rust hands to Blood: the result, and what it passes to closures.
     fn handed(&self) -> impl Iterator<Item = &Shape> {
         let closures = self.parameters.iter().filter_map(|(_, shape)| match shape {
@@ -764,6 +769,10 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                     "is plain data with a type parameter. Give it a private field, which makes it an object, or \
                      give the parameter a type",
                 );
+                return None;
+            }
+            if matches!(&plain, Shape::Plain(Plain { kind: PlainKind::Ordering, .. })) {
+                self.error(t.span, t.name.as_str(), "needs no mark: Blood has this type");
                 return None;
             }
             return Some(plain);

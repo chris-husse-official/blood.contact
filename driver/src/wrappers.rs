@@ -583,7 +583,8 @@ fn wrapper(
     let enter =
         if function.awaited.is_some() { String::new() } else { format!("            {}\n", entered(krate)) };
     let body = format!(
-        "{enter}{}{}            let value = {call};\n{}{}",
+        "{}{enter}{}{}            let value = {call};\n{}{}",
+        buffers(function),
         types(function),
         prepared(function, &arguments),
         given_back(function),
@@ -804,6 +805,11 @@ fn given_back(function: &Function) -> String {
         let _ = writeln!(body, "            unsafe {{ a{i}_out.write(hand_over({buffer})) }};");
         body
     }) + &lists
+}
+
+/// The statement that has to come first if [`stored`] writes a stream.
+pub fn buffers(function: &Function) -> String {
+    if function.gives_a_stream() { format!("            {}\n", parcel::KEPT) } else { String::new() }
 }
 
 /// The statement that hands the variable `value` to Blood and gives the `Reply`.

@@ -146,7 +146,7 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
         Shape::Nested(nested) => {
             let rest: String = (1..parcel::WORDS).map(|k| put(at + k, &format!("parts[{k}]"))).collect();
             format!(
-                "{{ let parts = stream::pack({value}, {}); {}{rest}}} ",
+                "{{ let parts = stream::pack({value}, {}, &mut kept); {}{rest}}} ",
                 parcel::stack_to_write(nested.is_deep),
                 put(at, "parts[0]")
             )
