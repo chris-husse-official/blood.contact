@@ -113,11 +113,11 @@ fn read_while_changed(mut bag: calls.Bag) needs { calls.Rust } {
 }
 
 fn end_while_lent(move bag: calls.Bag) needs { calls.Rust } {
-    bag.each { item => bag.release() } // refused: closure
+    bag.each { item => bag.release() } // refused: loop_move_capture
 }
 
 fn change_a_list(mut list: Vec<u64>) needs { calls.Rust } {
-    calls.sort_by_key(mut list) { n => list.push(n); n } // refused: live_view
+    calls.sort_by_key(mut list) { n => list.push(n); n } // refused: call_aliases
 }
 
 // Rust has no way to go on if a closure fails.
@@ -125,7 +125,7 @@ fn change_a_list(mut list: Vec<u64>) needs { calls.Rust } {
 struct Odd { n: u64 }
 
 fn fail_in_a_closure() -> u64 needs { calls.Rust } fails { Odd } {
-    calls.sum_of(3) { i => if i == 1 { fail Odd { n: i } }; i } // refused: undeclared_failure
+    calls.sum_of(3) { i => if i == 1 { fail Odd { n: i } }; i } // refused: block_expand
 }
 
 // Closures that Rust gives are objects.

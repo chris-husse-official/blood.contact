@@ -154,6 +154,40 @@ test "objects that are lent" {
     }
 }
 
+test "closures inside closures" {
+    provide { calls.Rust } {
+        let bag = calls.Bag.fill(2) { i => calls.Item.new(i, "a$i") }
+        let other = calls.Bag.fill(2) { i => calls.Item.new(i, "b$i") }
+        defer { bag.release(); other.release() }
+        // The inner closure changes what the outer one was lent to change.
+        bag.each_mut { mut a =>
+            other.each_mut { mut b =>
+                let (x, y) = (a.name().to_owned(), b.name().to_owned())
+                let (both, less) = ("$x+$y", "$y-")
+                a.rename(both)
+                b.rename(less)
+            }
+        }
+        let names = ""
+        bag.each { a =>
+            names.push("${a.name()}:")
+            other.each { b => names.push(" ${a.id()}${b.name()}") }
+            names.push("\n")
+        }
+        assert names == "a0+b0+b1: 0b0-- 0b1--\na1+b0-+b1-: 1b0-- 1b1--\n"
+        // One that sees, inside of one that changes, and the other way round.
+        bag.each_mut { mut a => other.retain { b => let name = b.name().to_owned(); a.rename(name); b.id() == a.id() || b.id() == 1 } }
+        other.each { b => bag.each_mut { mut a => let name = "${b.name()}!"; a.rename(name) } }
+        names = ""
+        bag.each { a => names.push("${a.name()} ") }
+        assert names == "b1--! b1--! " && other.len() == 1
+        // The inner one sees what the outer one owns.
+        let n: u64 = 0
+        bag.drain { move a => other.each({ b => n += a.id() + b.id() }); a.release() }
+        assert n == 3 && calls.live() == 1
+    }
+}
+
 test "objects at any address" {
     provide { calls.Rust } {
         let seen: Vec<u8> = []
