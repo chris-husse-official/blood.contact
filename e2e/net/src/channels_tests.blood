@@ -167,6 +167,14 @@ priv fn lose_values() needs { net.Rust } {
     let _ = to.send_replace(big(1))
     to.release()
     from.release()
+    // A list goes with the operation that has it, before and after it has made another of it.
+    let gate = net.Notify.const_new()
+    net.start_turned([big(i) for i in 0..3], gate).cancel()
+    gate.notify_one()
+    let ready = net.start_turned([big(i) for i in 0..3], gate)
+    assert ready.wait_timeout(std.time.millis(60_000))
+    ready.cancel()
+    gate.release()
 }
 
 test "each value ends once, wherever it is dropped" {
@@ -177,5 +185,28 @@ test "each value ends once, wherever it is dropped" {
         // What other tests have left on the threads of the runtime comes and goes meanwhile. A value has 64 KiB, so one that
         // is lost in each round is six times this.
         assert net.heap_in_use() < before + 1_048_576
+    }
+}
+
+test "an operation has a list of values" {
+    provide { net.Rust } {
+        let gate = net.Notify.const_new()
+        for n in 0..40 {
+            let turned = net.start_turned([job(i) for i in 0..n], gate)
+            assert !turned.is_finished()
+            // The values are dropped with the operation, whether it has begun, or has them ready for nobody.
+            net.start_turned([big(i) for i in 0..n % 4], gate).cancel()
+            gate.notify_one()
+            let back = turned.wait()
+            assert back.len() == n
+            for i in 0..n { assert back[i].id == n - 1 - i && back[i].steps[0] == "first of ${n - 1 - i}" }
+            let ready = net.start_turned([job(i) for i in 0..n], gate)
+            gate.notify_one()
+            assert ready.wait_timeout(std.time.millis(60_000))
+            ready.cancel()
+        }
+        gate.notify_one()
+        assert net.turned<str>(["a", "b", "c"], gate) == ["c", "b", "a"]
+        gate.release()
     }
 }

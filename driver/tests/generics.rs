@@ -356,7 +356,10 @@ fn values_without_copies() {
     let needs = |name: &str| view["functions"].find("name", name)["elements"].list()[0]["needs"].clone();
     let (none, clone) = (Json::parse("[]"), Json::parse(r#"["clone"]"#));
     assert_eq!((needs("push_back"), needs("pop_front")), (none.clone(), none));
-    assert_eq!((needs("duplicate"), needs("twice"), needs("all")), (clone.clone(), clone.clone(), clone.clone()));
+    assert_eq!(
+        (needs("duplicate"), needs("twice"), needs("all")),
+        (clone.clone(), clone.clone(), clone.clone())
+    );
     assert_eq!(needs("push"), clone);
     assert_eq!(view["types"].find("name", "Copied")["elements"].list()[0]["needs"], clone);
     assert_eq!(view["types"].find("name", "Queue")["elements"].list()[0]["needs"], Json::parse("[]"));
@@ -486,7 +489,10 @@ fn lists_of_values() {
     assert_eq!(find("parted")["result"], two);
     assert_eq!(parameter("sort", 0), Json::parse(&slice(true)));
     assert_eq!(find("sort")["elements"], Json::parse(r#"[{"name": "T", "needs": ["eq", "ord"]}]"#));
-    assert_eq!(parameter("more", 0), Json::parse(&format!(r#"{{"kind": "ref", "mut": true, "to": {values}}}"#)));
+    assert_eq!(
+        parameter("more", 0),
+        Json::parse(&format!(r#"{{"kind": "ref", "mut": true, "to": {values}}}"#))
+    );
     assert_eq!(parameter("more", 1), option(&slice(false)));
     // What the containers have themselves.
     assert_eq!(find("into_sorted_vec")["result"], Json::parse(values));
@@ -502,7 +508,10 @@ fn lists_that_are_no_values() {
     refused("#[blood::visible] pub fn first<T>(values: &[T]) -> Option<&T> { values.first() }", &[copy]);
     refused("#[blood::visible] pub fn half<T>(values: &[T]) -> &[T] { &values[1..] }", &[copy]);
     refused("#[blood::visible] pub fn last<T>(values: &mut Vec<T>) -> &mut T { &mut values[0] }", &[copy]);
-    refused("#[blood::visible] pub fn count<T>(values: &Vec<T>) -> usize { values.len() }", &["take a `&[T]`"]);
+    refused(
+        "#[blood::visible] pub fn count<T>(values: &Vec<T>) -> usize { values.len() }",
+        &["take a `&[T]`"],
+    );
     refused(
         "#[blood::visible] pub fn pairs<T>(values: Vec<(T, u64)>) -> usize { values.len() }",
         &["`Vec<(T, u64)>`", "a list of its own for each part"],

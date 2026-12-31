@@ -1,0 +1,87 @@
+/// Closures that Blood lends to a call that waits: they run on the caller's thread, while it waits.
+namespace aioapp
+
+test "a value that several watch" {
+    provide { aio.Rust, std.tasks.PoolTasks } {
+        let (to, from) = aio.watch<Vec<str>>([])
+        let seen = scope {
+            let all: Vec<std.tasks.Task<u64, std.tasks.NoError>> = [fork {
+                let mine = to.subscribe()
+                // What the closure changes is the task's own.
+                let looked: u64 = 0
+                let count = match try mine.wait_for({ all => looked += 1; all.len() == 100 }) {
+                    .Ok(found) => {
+                        let n = found.deref().len()
+                        found.release()
+                        n
+                    }
+                    .Err(_) => 0
+                }
+                mine.release()
+                if looked > 0 { count + i } else { 0 }
+            } for i in 0..4]
+            for i in 0..100 { to.send_modify({ mut all => all.push("number $i, too long for the handle") }) }
+            let sum: u64 = 0
+            for one in move all { sum += one.join_ok() }
+            sum
+        }
+        assert seen == 406
+        // No value will come that fits.
+        to.release()
+        let is_over = match try from.wait_for({ all => all.is_empty() }) {
+            .Ok(found) => {
+                found.release()
+                false
+            }
+            .Err(_) => true
+        }
+        from.release()
+        assert is_over
+    }
+}
+
+/// The thread of the closure is one that waits. It may do all the same what any other does.
+test "a closure that waits, too" {
+    provide { aio.Rust, std.tasks.PoolTasks } {
+        let (to, from) = aio.watch(0u64)
+        let gone_on = aio.Notify.new()
+        let sum: u64 = 0
+        let found = scope {
+            let telling = fork {
+                for i in 1..11 {
+                    // The closure looks at one value at a time: it holds a lock while it runs.
+                    let _ = try to.send(i)
+                    aio.sleep(std.time.millis(1))
+                }
+            }
+            let found = match try from.wait_for({ value =>
+                let now: u64 = value.to_owned()
+                aio.sleep(std.time.millis(1))
+                gone_on.notify_one()
+                gone_on.notified()
+                let halves = scope {
+                    let all: Vec<std.tasks.Task<u64, std.tasks.NoError>> = [fork { aio.sleep(std.time.millis(1)); now } for _ in 0..2]
+                    let halves: u64 = 0
+                    for one in move all { halves += one.join_ok() }
+                    halves
+                }
+                sum += halves
+                now == 10
+            }) {
+                .Ok(found) => {
+                    let value: u64 = found.deref().to_owned()
+                    found.release()
+                    value
+                }
+                .Err(_) => 0
+            }
+            telling.join_ok()
+            found
+        }
+        gone_on.release()
+        to.release()
+        from.release()
+        assert found == 10
+        assert sum >= 20 && sum % 2 == 0
+    }
+}

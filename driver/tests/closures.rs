@@ -122,7 +122,6 @@ fn closures_that_rust_keeps() {
 fn closures_that_are_more_than_that() {
     refused("pub fn f<G: Fn() + Other>(g: G)", &["`G`", "Other"]);
     refused("pub fn f(g: fn(u8))", &["`g`", "function pointer", "`impl Fn(..)`"]);
-    refused("pub async fn f(g: impl Fn())", &["async", "`Send + 'static`"]);
 }
 
 #[test]
@@ -238,7 +237,10 @@ fn closures_and_containers() {
 #[test]
 fn values_of_a_type_parameter_that_cannot_cross() {
     refused("pub fn f<T>(g: impl Fn() -> (String, T))", &["`(String, T)`"]);
-    refused("pub fn f<T>(g: impl Fn() -> Vec<(T, u64)>)", &["`Vec<(T, u64)>`", "a list of its own for each part"]);
+    refused(
+        "pub fn f<T>(g: impl Fn() -> Vec<(T, u64)>)",
+        &["`Vec<(T, u64)>`", "a list of its own for each part"],
+    );
     refused("pub fn f<T>(g: impl Fn(&T) -> &T)", &["a borrow that the closure gives"]);
     refused("pub fn f<T>(g: impl Fn(&mut Option<T>))", &["`&mut Option<T>`"]);
 }
