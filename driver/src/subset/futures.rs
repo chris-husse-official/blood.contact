@@ -15,7 +15,7 @@ use crate::marks::Marked;
 use rustc_hir::LangItem;
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
-use rustc_middle::ty::{self, FnSig, Ty, TyCtxt, TypeFoldable, TypingEnv};
+use rustc_middle::ty::{self, FnSig, Ty, TyCtxt, TypingEnv};
 use rustc_span::{DUMMY_SP, sym};
 use rustc_trait_selection::traits::{ObligationCause, ObligationCtxt};
 use std::collections::HashSet;
@@ -136,10 +136,11 @@ impl<'tcx> Collector<'_, 'tcx> {
                 lent.push(i);
             }
         }
-        // The wrapper has a place for every borrow that lasts, so all lifetimes are `'static` there.
+        // With the function's own lifetimes, about which nothing is known: what is `Send` for some of them only is not
+        // for those of the operation.
         let send = tcx.get_diagnostic_item(sym::Send).expect("a trait of the standard library");
         let env = values::known_to_be_send(tcx, TypingEnv::non_body_analysis(tcx, item), &function.generics);
-        let is_send = |ty| generic::implements(tcx, env, send, everywhere_static(tcx, ty));
+        let is_send = |ty| generic::implements(tcx, env, send, ty);
         for ((name, _), ty) in function.parameters.iter().zip(signature.inputs()) {
             if !is_send(*ty) {
                 return Err(format!("`{name}` cannot go to another thread: `{ty}` is not `Send`"));
@@ -207,10 +208,6 @@ pub fn check_names(krate: &mut Crate) {
 pub fn start_name(f: &Function) -> String {
     let owner = f.owner.as_ref().map(|owner| format!("{owner}::")).unwrap_or_default();
     format!("{owner}start_{}", f.name)
-}
-
-fn everywhere_static<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Ty<'tcx> {
-    ty.fold_with(&mut ty::RegionFolder::new(tcx, &mut |_, _| tcx.lifetimes.re_static))
 }
 
 /// Whether the function takes a future of any type, and asks no more of it than the wrappers can promise.

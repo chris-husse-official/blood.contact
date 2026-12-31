@@ -112,6 +112,56 @@ fn futures_in_the_view() {
     assert!(!format!("{:?}", function(&view, "direct")).contains("async"));
 }
 
+/// The compiler panics at its end if it has shortened a path and then reports nothing, so this crate has no warnings.
+#[test]
+fn types_that_are_not_send_in_a_crate_without_warnings() {
+    let source = format!(
+        "#![allow(unused_imports)]
+         {RUNTIME}
+         #[blood::visible] pub struct Local(std::rc::Rc<u8>);
+         #[blood::visible] pub async fn local() -> Local {{ Local(Default::default()) }}
+         #[blood::visible] pub async fn of_local(local: &Local) -> u8 {{ *local.0 }}
+         #[blood::visible] pub async fn holds() {{ let r = std::rc::Rc::new(1); later().await; drop(r) }}
+         async fn later() {{}}",
+        RUNTIME = RUNTIME.replace("] fn ", "] pub fn ")
+    );
+    let dir = fresh_dir("not-send");
+    let out = compile(&dir, "demo", &[], &source);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stderr(&out), "");
+    let view = Json::parse(&std::fs::read_to_string(dir.join("libdemo.bview.json")).unwrap());
+    assert!(reason(&view, "start_local").contains("`Local` is not `Send`"), "{}", reason(&view, "start_local"));
+    assert!(reason(&view, "start_of_local").contains("`local` cannot go to another thread"));
+    assert!(reason(&view, "start_holds").contains("its future is not `Send`"));
+}
+
+/// Where a type is `Send` for some lifetimes only, the runtime cannot have it: the operation says nothing about them.
+#[test]
+fn futures_that_are_send_for_some_lifetimes_only() {
+    let view = view(&format!(
+        "{RUNTIME}
+         #[blood::visible] pub struct Obj(u8);
+         pub struct Some<'a>(&'a u8, *const ());
+         unsafe impl Send for Some<'static> {{}}
+         pub struct All<'a>(&'a u8, *const ());
+         unsafe impl Send for All<'_> {{}}
+         impl Future for Some<'_> {{ type Output = u8; fn poll(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<u8> {{ Poll::Ready(*self.0) }} }}
+         impl Future for All<'_> {{ type Output = u8; fn poll(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<u8> {{ Poll::Ready(*self.0) }} }}
+         #[blood::visible] pub fn some(obj: &Obj) -> Some<'_> {{ Some(&obj.0, std::ptr::null()) }}
+         #[blood::visible] pub fn all(obj: &Obj) -> All<'_> {{ All(&obj.0, std::ptr::null()) }}
+         #[blood::visible] pub fn opaque(obj: &Obj) -> impl Future<Output = u8> {{ some(obj) }}
+         #[blood::visible] pub async fn inside(obj: &Obj) -> u8 {{ some(obj).await }}
+         #[blood::visible] pub async fn all_inside(obj: &Obj) -> u8 {{ all(obj).await }}"
+    ));
+    for name in ["some", "opaque", "inside"] {
+        assert_eq!(function(&view, name)["async"]["start"], Json::Null, "{name}");
+        assert!(reason(&view, &format!("start_{name}")).contains("its future is not `Send`"), "{name}");
+    }
+    for name in ["all", "all_inside"] {
+        assert_ne!(function(&view, name)["async"]["start"], Json::Null, "{name}");
+    }
+}
+
 /// The operation gets values of its own of all that crosses as a copy, also of what is behind a `&`.
 #[test]
 fn data_that_an_operation_keeps() {
