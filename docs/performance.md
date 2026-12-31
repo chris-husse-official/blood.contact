@@ -82,25 +82,23 @@ its own, and may build the calls into its loop.
 
 ## A closure of Blood that Rust calls
 
-Milliseconds or nanoseconds for the whole row, the minimum of 60 samples at a load of 2, contract v3. "Rust" calls a closure
-of its own through a pointer (`&mut dyn FnMut`), as it has to call Blood's; "Rust, inlined" builds it into the loop.
+The time of each row as a whole, the minimum of 80 samples at a load of 15 to 20, contract v3. "Rust" calls a closure of
+its own through a pointer (`&mut dyn FnMut`), as it has to call Blood's; "Rust, inlined" builds it into the loop.
 
 | | Rust | Blood before | Blood | dev | Rust, inlined |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 1,000 calls of `i => i ^ 5` | 1.0 µs | 5.4 µs | 1.8 µs | 14.1 µs | 0.2 µs |
-| `sort_by_key` of 100,000 numbers | 4.2 ms | 23.0 ms | 8.8 ms | 50.4 ms | 1.3 ms |
-| `Vec::retain` of 100,000 numbers | 0.20 ms | 0.66 ms | 0.29 ms | 1.7 ms | 0.06 ms |
-| `Regex::replace_all`, 1,000 matches, a text for each | 72 µs | 78 µs | 77 µs | 117 µs | 72 µs |
-| 1,000 calls of a closure that Rust keeps | 1.0 µs | | 3.6 µs | 25.8 µs | |
+| 1,000 calls of `i => i ^ 5` | 1.0 to 1.3 µs | 5.4 µs | 3.1 µs | 14 to 18 µs | 0.2 µs |
+| `sort_by_key` of 100,000 numbers | 4.2 ms | 23.0 ms | 11.7 ms | 50 to 63 ms | 1.3 ms |
+| `Vec::retain` of 100,000 numbers | 0.20 ms | 0.66 ms | 0.38 ms | 1.7 to 2.1 ms | 0.06 ms |
+| `Regex::replace_all`, 1,000 matches, a text for each | 71 µs | 78 µs | 77 µs | 114 µs | 72 µs |
+| 1,000 calls of a closure that Rust keeps | 1.0 µs | | 3.6 µs | 26 to 29 µs | |
 
-- A closure for the time of a call costs 1 to 1.5 ns per call more than Rust's own behind a pointer. The callback saves and restores
-  what the thread keeps for Blood: whether a task may be interrupted, and how far the scratch arena is used.
-- "Before", the callback called two functions of the runtime each time to find that there was nothing to drop, and it reached
-  the closure through a second pointer. Now it looks first, and the imported function is `@inline`, so the closure of the
-  caller is part of the callback.
-- One that Rust keeps has its function and its state behind pointers, 2.5 ns more.
-- Rust can build its own closures into the loop, which it cannot do with Blood's. For a sort by a simple key of many
-  numbers, sort in Blood.
+- A call of Blood's closure costs about 2 ns more than one of Rust's own behind a pointer. The callback saves and restores
+  what the thread keeps for Blood (whether a task may be interrupted, and how far the scratch arena is used), and it
+  reaches the closure through a second pointer.
+- "Before", it called two functions of the runtime each time to find that there was nothing to drop. Now it looks first.
+- Rust can build its own closures into the loop, which it cannot do with Blood's. To sort many numbers by a simple key,
+  sort in Blood.
 - A closure for the time of a call allocates nothing (`closures_allocate_nothing` in `e2e/speed`). One that Rust keeps
   is one `Box` in Rust, or an `Arc` if Rust clones it.
 
