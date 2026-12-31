@@ -24,10 +24,13 @@ extern crate rustc_span;
 extern crate rustc_target;
 extern crate rustc_trait_selection;
 
+mod borrows;
 mod encode;
+mod generic;
 mod marks;
 mod operations;
 mod subset;
+mod traits;
 mod view;
 mod wrappers;
 

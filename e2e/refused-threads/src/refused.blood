@@ -202,3 +202,80 @@ layer Count.Of(t: view threads.Tally): Count needs { threads.Rust } { // refused
 fn label_sent(c: std.sync.Channel<threads.Label>, m: threads.Meter) needs { threads.Rust } {
     let _ = c.send(m.label()) // refused: trait_impl
 }
+
+// ---- what Rust lends goes where a `&T` and a `&mut T` may go
+
+fn lent_meter_read_by_two(d: threads.Desk) needs { threads.Rust, std.tasks.Tasks } {
+    let m = d.meter()
+    let _ = all { m.hit(1), m.hit(2) }
+}
+
+fn lent_tally_read_by_two(d: threads.Desk) needs { threads.Rust, std.tasks.Tasks } {
+    let t = d.tally()
+    let _ = all { t.add(1), t.add(2) } // refused: worker_violation
+}
+
+fn desk_lends_in_two_threads(d: threads.Desk) needs { threads.Rust, std.tasks.Tasks } {
+    let _ = all { d.meter().hits(), d.meter().hits() } // refused: worker_violation
+}
+
+fn changeable_meter_read_by_two(mut d: threads.Desk) needs { threads.Rust, std.tasks.Tasks } {
+    let m = d.meter_mut()
+    let _ = all { m.hit(1), m.hit(2) }
+    m.release()
+}
+
+fn changeable_meter_changed_by_two(mut d: threads.Desk) needs { threads.Rust, std.tasks.Tasks } {
+    let m = d.meter_mut()
+    let _ = all { m.rename("a"), m.rename("b") } // refused: worker_violation
+    m.release()
+}
+
+fn changeable_tally_read_by_two(mut d: threads.Desk) needs { threads.Rust, std.tasks.Tasks } {
+    let t = d.tally_mut()
+    let _ = all { t.add(1), t.add(2) } // refused: worker_violation
+    t.release()
+}
+
+fn changeable_meter_is_released(mut d: threads.Desk) needs { threads.Rust } {
+    let m = d.meter_mut()
+    m.hit(1) // refused: linear_not_consumed
+}
+
+// ---- nothing reads an object while Rust lends it as `&mut`, also one that several threads may read
+
+fn rack_read_while_it_lends(mut r: threads.Rack) -> u64 needs { threads.Rust } {
+    let .Some(m) = r.first_mut() else { return 0 }
+    let hits = r.hits() // refused: live_view
+    m.release()
+    hits
+}
+
+fn rack_read_by_a_thread_while_it_lends(mut r: threads.Rack) -> u64 needs { threads.Rust, std.tasks.Tasks } {
+    let .Some(m) = r.first_mut() else { return 0 }
+    let hits = scope { fork { r.hits() }.join_ok() } // refused: live_view
+    m.release()
+    hits
+}
+
+fn rack_read_while_it_is_drained(mut r: threads.Rack) -> u64 needs { threads.Rust } {
+    let taken = r.taken()
+    let hits = r.hits() // refused: live_view
+    taken.release()
+    hits
+}
+
+fn rack_read_in_a_loop_that_drains_it(mut r: threads.Rack) -> u64 needs { threads.Rust } {
+    let hits: u64 = 0
+    for m in r.taken() {
+        hits += r.hits() // refused: live_view
+        m.release()
+    }
+    hits
+}
+
+fn rack_lends_twice(mut r: threads.Rack) needs { threads.Rust } {
+    let .Some(m) = r.first_mut() else { return }
+    if r.first_mut() is .Some(n) { n.release() } // refused: live_view
+    m.release()
+}

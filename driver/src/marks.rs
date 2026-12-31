@@ -5,7 +5,7 @@ use rustc_ast::tokenstream::TokenTree;
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{DefId, LocalDefId};
 use rustc_hir::{AttrArgs, Attribute, HirId, Node, UseKind};
-use rustc_middle::ty::TyCtxt;
+use rustc_middle::ty::{self, Ty, TyCtxt};
 use rustc_span::{Ident, Span, Symbol};
 
 pub struct Marked {
@@ -18,11 +18,25 @@ pub struct Marked {
 
 pub struct ExposedType {
     pub item: DefId,
+    /// The `pub type` that gives a generic type its parameters, if there is one.
+    pub alias: Option<DefId>,
     /// Its name in Blood.
     pub name: Symbol,
     /// Where the consumer crate defines or re-exports it.
     pub span: Span,
     pub methods: Methods,
+}
+
+impl ExposedType {
+    /// What the consumer crate calls it by.
+    pub fn named(&self) -> DefId {
+        self.alias.unwrap_or(self.item)
+    }
+
+    /// The type, with the lifetimes of [`Self::named`].
+    pub fn ty<'tcx>(&self, tcx: TyCtxt<'tcx>) -> Ty<'tcx> {
+        tcx.type_of(self.named()).instantiate_identity()
+    }
 }
 
 /// Which of the type's public inherent methods Blood gets.
@@ -44,7 +58,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Marked {
         match tcx.def_kind(item) {
             DefKind::Struct | DefKind::Enum if is_marked(tcx, item, "visible") => {
                 let (name, span) = (tcx.item_name(item), tcx.def_span(item));
-                marked.types.push(ExposedType { item, name, span, methods: Methods::All });
+                marked.types.push(ExposedType { item, alias: None, name, span, methods: Methods::All });
             }
             DefKind::Fn if is_marked(tcx, item, "visible") => marked.functions.push(item),
             DefKind::Fn if is_marked(tcx, item, "block_on") => {
@@ -52,6 +66,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Marked {
             }
             DefKind::Fn if is_marked(tcx, item, "spawn") => only(tcx, &mut marked.spawn, item, "spawn"),
             DefKind::Use => marked.types.extend(re_exported(tcx, local)),
+            DefKind::TyAlias => marked.types.extend(with_parameters(tcx, local)),
             _ => {}
         }
     }
@@ -111,8 +126,11 @@ fn check(tcx: TyCtxt<'_>) {
                         _ => "belongs on the free function that hands a future to your runtime",
                     },
                     "blood::expose" => match kind {
-                        Some(DefKind::Use) => continue,
-                        _ => "belongs on the `pub use` of a type from another crate",
+                        Some(DefKind::Use | DefKind::TyAlias) => continue,
+                        _ => {
+                            "belongs on the `pub use` of a type from another crate, or on a `pub type` for a \
+                             generic type with its parameters"
+                        }
                     },
                     "blood::skip" => match kind {
                         Some(DefKind::AssocFn) if is_exposed_method(tcx, owner.to_def_id()) => continue,
@@ -133,6 +151,50 @@ fn check(tcx: TyCtxt<'_>) {
 
 /// The type that a `use` marked `blood::expose` names.
 fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<ExposedType> {
+    let (mark, methods) = expose(tcx, item)?;
+    let error = |span, message: &str| {
+        tcx.dcx().span_err(span, message.to_string());
+        None
+    };
+    let (path, kind) = tcx.hir_expect_item(item).expect_use();
+    let UseKind::Single(name) = kind else {
+        return error(mark, "`blood::expose` takes one type at a time: give each its own `pub use`");
+    };
+    let span = tcx.def_span(item);
+    match path.res.type_ns {
+        Some(Res::Def(DefKind::Struct | DefKind::Enum, def)) if def.is_local() => {
+            error(span, &format!("`{name}` is a type of this crate: mark its definition `#[blood::visible]`"))
+        }
+        Some(Res::Def(DefKind::Struct | DefKind::Enum, def)) => {
+            Some(ExposedType { item: def, alias: None, name: name.name, span, methods })
+        }
+        _ => error(span, &format!("`{name}` is no struct or enum, and `blood::expose` takes nothing else")),
+    }
+}
+
+/// The type that a `type` marked `blood::expose` stands for.
+fn with_parameters(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<ExposedType> {
+    let (_, methods) = expose(tcx, item)?;
+    let (alias, name, span) = (item.to_def_id(), tcx.item_name(item.to_def_id()), tcx.def_span(item));
+    let ty = tcx.type_of(alias).instantiate_identity();
+    let problem = match ty.kind() {
+        _ if tcx.generics_of(alias).requires_monomorphization(tcx) => {
+            "has parameters of its own. Blood can only see types with all their parameters given"
+        }
+        ty::Adt(adt, args) if adt.did().is_local() && args.types().next().is_none() => {
+            "stands for a type of this crate that is not generic: mark its definition `#[blood::visible]`"
+        }
+        ty::Adt(adt, _) if !adt.is_union() => {
+            return Some(ExposedType { item: adt.did(), alias: Some(alias), name, span, methods });
+        }
+        _ => "is no struct or enum, and `blood::expose` takes nothing else",
+    };
+    tcx.dcx().span_err(span, format!("`{name}` {problem}"));
+    None
+}
+
+/// Where the mark `blood::expose` of the item stands, if it has one, and the methods that it says.
+fn expose(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<(Span, Methods)> {
     let marks = marks(tcx, item.to_def_id(), "expose");
     let mark = marks.first()?;
     let error = |span, message: &str| {
@@ -142,10 +204,6 @@ fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<ExposedType> {
     if let Some(second) = marks.get(1) {
         return error(second.span(), "`blood::expose` stands here twice");
     }
-    let (path, kind) = tcx.hir_expect_item(item).expect_use();
-    let UseKind::Single(name) = kind else {
-        return error(mark.span(), "`blood::expose` takes one type at a time: give each its own `pub use`");
-    };
     let Some(methods) = methods(mark) else {
         return error(
             mark.span(),
@@ -158,16 +216,7 @@ fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<ExposedType> {
     {
         return error(second.span, &format!("`{second}` is listed twice"));
     }
-    let span = tcx.def_span(item);
-    match path.res.type_ns {
-        Some(Res::Def(DefKind::Struct | DefKind::Enum, def)) if def.is_local() => {
-            error(span, &format!("`{name}` is a type of this crate: mark its definition `#[blood::visible]`"))
-        }
-        Some(Res::Def(DefKind::Struct | DefKind::Enum, def)) => {
-            Some(ExposedType { item: def, name: name.name, span, methods })
-        }
-        _ => error(span, &format!("`{name}` is no struct or enum, and `blood::expose` takes nothing else")),
-    }
+    Some((mark.span(), methods))
 }
 
 /// The arguments of `blood::expose`, or `None` if they are anything but `methods = [first, second]`.

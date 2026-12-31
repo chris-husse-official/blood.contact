@@ -5,7 +5,8 @@
 //! - an enum or `Option` is the number of the variant, then room for the largest one;
 //! - an owned `String` or `Vec` is three: pointer, length and capacity of a buffer that Blood takes over;
 //! - an error that is not plain is its text, as a `String`;
-//! - an object is no word at all: it goes into its own slot.
+//! - an object is no word at all: it goes into its own slot;
+//! - a `&` of an object is one, its address. A `&` of what is plain or `Copy` crosses as a copy.
 //!
 //! Of a result, the first word is returned and the others go to memory (see [`crate::wrappers`]).
 //!
@@ -20,6 +21,7 @@ pub fn words(shape: &Shape) -> usize {
         Shape::Str | Shape::Slice { .. } => 2,
         Shape::String | Shape::Vec(_) | Shape::Message { .. } => 3,
         Shape::Object(_) => 0,
+        Shape::Copied(shape) => words(shape),
         Shape::Plain(plain) => {
             let fields = |v: &Variant| v.fields.iter().map(|f| words(&f.shape)).sum::<usize>();
             plain.is_tagged() as usize + plain.variants.iter().map(fields).max().unwrap_or(0)
@@ -29,7 +31,7 @@ pub fn words(shape: &Shape) -> usize {
 
 impl Plain {
     fn is_tagged(&self) -> bool {
-        matches!(self.kind, PlainKind::Enum(_) | PlainKind::Option)
+        matches!(self.kind, PlainKind::Enum(_) | PlainKind::Option | PlainKind::Ordering)
     }
 
     /// A variant as a pattern or an expression, with `field(i)` for its i-th field.
@@ -87,22 +89,39 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
             *slots += 1;
             format!("slot{}.write({value}); ", *slots - 1)
         }
-        Shape::Ref { .. } => unreachable!("refused as a result"),
-        Shape::Plain(plain) => {
-            let mut arms = String::new();
-            for (number, variant) in plain.variants.iter().enumerate() {
-                let _ = write!(arms, "{} => {{ ", plain.source(variant, |i| format!("f{i}")));
-                if plain.is_tagged() {
-                    arms += &put(at, &number.to_string());
-                }
-                for (i, offset) in field_offsets(plain, variant, at).into_iter().enumerate() {
-                    arms += &encode(&variant.fields[i].shape, &format!("f{i}"), offset, slots);
-                }
-                arms += "} ";
+        Shape::Ref { mutable: true, .. } => put(at, &format!("rt::ptr::from_mut({value}) as usize as u64")),
+        Shape::Ref { .. } => put(at, &format!("rt::ptr::from_ref({value}) as usize as u64")),
+        // `value` is a `&`. So are the fields that a pattern finds behind it.
+        Shape::Copied(copied) => match &**copied {
+            Shape::Plain(plain) => {
+                encode_plain(plain, value, at, slots, |f| Shape::Copied(Box::new(f.clone())))
             }
-            format!("match {value} {{ {arms}}} ")
-        }
+            copied => encode(copied, &format!("(*{value})"), at, slots),
+        },
+        Shape::Plain(plain) => encode_plain(plain, value, at, slots, Shape::clone),
     }
+}
+
+/// `field` says how the variable that a pattern binds to a field crosses.
+fn encode_plain(
+    plain: &Plain,
+    value: &str,
+    at: usize,
+    slots: &mut usize,
+    field: impl Fn(&Shape) -> Shape,
+) -> String {
+    let mut arms = String::new();
+    for (number, variant) in plain.variants.iter().enumerate() {
+        let _ = write!(arms, "{} => {{ ", plain.source(variant, |i| format!("f{i}")));
+        if plain.is_tagged() {
+            arms += &put(at, &number.to_string());
+        }
+        for (i, offset) in field_offsets(plain, variant, at).into_iter().enumerate() {
+            arms += &encode(&field(&variant.fields[i].shape), &format!("f{i}"), offset, slots);
+        }
+        arms += "} ";
+    }
+    format!("match {value} {{ {arms}}} ")
 }
 
 /// An expression for the plain value whose words start at `at` in the array `words`. It returns from the wrapper,

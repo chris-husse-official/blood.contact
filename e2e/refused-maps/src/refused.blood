@@ -1,0 +1,69 @@
+/// What Blood must refuse around collections of Rust: see `e2e/refused`. Everything else here has to be accepted.
+namespace refusedmapsapp
+
+fn change_while_walking(mut counts: maps.Counts) needs { maps.Rust } {
+    for name in counts.keys() { let _ = maps.add(mut counts, name, 1) } // refused: call_aliases
+}
+
+fn clear_while_walking(mut counts: maps.Counts) needs { maps.Rust } {
+    for n in counts.values() {
+        if n == 0 { counts.clear() } // refused: live_view
+    }
+}
+
+fn name_kept_over_a_change(mut counts: maps.Counts) -> u64 needs { maps.Rust } {
+    let name = maps.name_at(counts, 0) ?? ""
+    counts.clear() // refused: live_view
+    name.len()
+}
+
+fn name_outlives_the_map(move counts: maps.Counts) -> view str needs { maps.Rust } {
+    let first: view str = ""
+    for name in counts.keys() { first = name; break }
+    counts.release() // refused: live_view
+    first // refused: view_escapes
+}
+
+fn walk_outlives_the_map(move counts: maps.Counts) needs { maps.Rust } {
+    let names = counts.keys()
+    counts.release() // refused: live_view
+    names.release()
+}
+
+// ---- a set of words keeps the text, and a word of it only the text
+
+fn text_of_a_set(mut text: str) -> u64 needs { maps.Rust } {
+    let all = maps.words(text)
+    text.push("x") // refused: live_view
+    let n = all.len()
+    all.release()
+    n
+}
+
+fn text_of_a_word(mut text: str) -> u64 needs { maps.Rust } {
+    let all = maps.words(text)
+    let first = all.first() ?? ""
+    all.release()
+    text.push("x") // refused: live_view
+    first.len()
+}
+
+fn word_outlives_the_set(text: str) -> view str needs { maps.Rust } {
+    let all = maps.words(text)
+    let first = all.first() ?? ""
+    all.release()
+    first
+}
+
+fn duplicate_keeps_the_text(mut text: str) needs { maps.Rust } {
+    let all = maps.words(text)
+    let copy = all.duplicate()
+    all.release()
+    text.push("x") // refused: live_view
+    copy.release()
+}
+
+fn set_is_released(text: str) -> u64 needs { maps.Rust } {
+    let all = maps.words(text)
+    all.len() // refused: linear_not_consumed
+}

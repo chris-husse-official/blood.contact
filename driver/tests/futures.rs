@@ -48,11 +48,16 @@ fn futures_in_the_view() {
          #[blood::visible] pub struct Client {{ name: String }}
          #[blood::visible] pub struct Local(std::rc::Rc<u8>);
          #[blood::visible] pub enum Bad {{ Closed }}
+         #[blood::visible] #[derive(Clone, Copy)] pub struct Plain {{ n: u8 }}
+         #[blood::visible] pub struct Pool {{ all: Vec<Client> }}
+         impl Pool {{ pub fn first(&mut self) -> &mut Client {{ &mut self.all[0] }} }}
          impl Client {{
              pub async fn new(name: &str) -> Client {{ Client {{ name: name.into() }} }}
              pub async fn fetch(&self, path: &str) -> Result<String, Bad> {{ Ok(format!(\"{{}}{{path}}\", self.name)) }}
              pub async fn name(&self) -> &str {{ &self.name }}
              pub async fn rename(&mut self, name: &str) {{ self.name = name.into() }}
+             pub async fn relay(&self, mark: Option<&str>, all: Option<&[u8]>, other: Option<&Client>) -> u32 {{ 1 }}
+             pub async fn owns(&self, other: Option<Client>, label: Option<&Plain>) -> u32 {{ 1 }}
              pub fn boxed<'a>(&'a self) -> Pin<Box<dyn Future<Output = u32> + Send + 'a>> {{ Box::pin(async {{ 7 }}) }}
          }}
          #[blood::visible] pub fn later(n: u32) -> impl Future<Output = u32> {{ async move {{ n + 1 }} }}
@@ -60,6 +65,7 @@ fn futures_in_the_view() {
          #[blood::visible] pub async fn of_local(local: &Local) -> u8 {{ *local.0 }}
          #[blood::visible] #[derive(Clone, Copy)] pub struct Label<'a>(&'a str);
          #[blood::visible] pub async fn of_label(label: Label<'_>) -> usize {{ label.0.len() }}
+         #[blood::visible] pub async fn of_no_label(label: Option<Label<'_>>) -> usize {{ 0 }}
          #[blood::visible] pub async fn at_label(label: &Label<'_>) -> usize {{ label.0.len() }}
          #[blood::visible] pub async fn holds() {{ let r = std::rc::Rc::new(1); later(1).await; drop(r) }}
          #[blood::visible] pub async fn taken() {{}}
@@ -77,18 +83,24 @@ fn futures_in_the_view() {
     for name in ["new", "boxed", "later"] {
         assert_ne!(*start(name), Json::Null, "{name}");
     }
+    // What may be there is lent as well. A copy is not.
+    assert_eq!(start("relay")["lent"], Json::parse("[0, 3]"));
+    assert_eq!(start("owns")["lent"], Json::parse("[0]"));
+    // The wrapper that waits also comes in the form for a client that the pool lends.
+    assert_eq!(function(&view, "rename")["lent_symbol"].str(), "__blood_demo__0lent__Client__rename");
     assert_eq!(start("new")["lent"].list().len(), 0);
     assert_eq!(view["operations"]["cancel"].str(), "__blood_demo__0cancel");
 
     // These can be called, but not started.
     assert_eq!(function(&view, "name")["result"]["kind"].str(), "str");
-    assert_eq!(function(&view, "name")["borrows"], Json::parse("0"));
+    assert_eq!(function(&view, "name")["borrows"], Json::parse(r#"[[{"param": 0}]]"#));
     for (item, why) in [
         ("Client::start_name", "borrows from `self`"),
         ("Client::start_rename", "`self` is `&mut`"),
         ("start_local", "result cannot come from another thread"),
         ("start_of_local", "`local` cannot go to another thread"),
         ("start_of_label", "`label` holds a borrow of its own"),
+        ("start_of_no_label", "`label` holds a borrow of its own"),
         ("start_at_label", "`label` holds a borrow of its own"),
         ("start_holds", "its future is not `Send`"),
         ("start_taken", "has a function `start_taken` already"),

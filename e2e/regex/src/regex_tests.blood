@@ -1,0 +1,158 @@
+/// The boundary to the Rust crate `regex`: values and iterators that borrow from a regex, from a text or from both.
+namespace regexapp
+
+priv const LOG: str = "2026-01-02 error disk\n2026-03-04 info été\n2026-05-06 error net 🦀\n"
+
+test "is_match_and_errors" {
+    provide { rx.Rust } {
+        let re = rx.Regex.new(r"\d{4}")?
+        defer rx.Regex.release(move re)
+        assert re.is_match(LOG) && !re.is_match("no digits")
+        assert re.as_str() == r"\d{4}" && re.to_string() == r"\d{4}"
+        let failed = try { rx.Regex.new("a(b")?.release(); "" } catch { rx.Error { message } => message }
+        assert failed.contains("unclosed group")
+    }
+}
+
+test "find" {
+    provide { rx.Rust } {
+        let re = rx.Regex.new("[a-zé]+")?
+        defer rx.Regex.release(move re)
+        let assert .Some(m) = re.find(LOG)
+        assert m.as_str() == "error" && m.start() == 11 && m.end() == 16 && m.len() == 5 && !m.is_empty()
+        assert re.find_at(LOG, 38) is .Some(late) && late.as_str() == "été"
+        assert re.find("123") is .None
+        assert m.eq(m) && !(re.find_at(LOG, 13) is .Some(part) && part.eq(m))
+    }
+}
+
+/// Matches are kept after the iterator and the regex are gone: they borrow from the text alone.
+test "matches_outlive_what_found_them" {
+    provide { rx.Rust } {
+        let re = rx.Regex.new(r"\w+ing\b")?
+        let text = "sing while walking home and singing".clone()
+        let kept: Vec<rx.Match> = []
+        for m in re.find_iter(text) { kept.push(m) }
+        re.release()
+        assert [m.as_str().clone() for m in kept] == ["sing", "walking", "singing"]
+        assert kept[2].start() == 28
+    }
+}
+
+/// The text of a match outlives the match itself.
+fn first_word(text: str) -> std.Option<view str> from { text } needs { rx.Rust } fails { rx.Error } {
+    let re = rx.Regex.new(r"\w+")?
+    let found = re.find(text)
+    re.release()
+    if found is .Some(m) { .Some(m.as_str()) } else { .None }
+}
+
+test "text_outlives_match" {
+    provide { rx.Rust } {
+        assert first_word("  été 🦀")? is .Some(word) && word == "été"
+        assert first_word("🦀")? is .None
+    }
+}
+
+test "captures" {
+    provide { rx.Rust } {
+        let re = rx.Regex.new(r"(?P<year>\d+)-(?P<month>\d+)-(?P<day>\d+) (error)?")?
+        defer rx.Regex.release(move re)
+        let names: Vec<str> = []
+        for name in re.capture_names() { names.push((name ?? "-").to_owned()) }
+        assert names == ["-", "year", "month", "day", "-"] && re.captures_len() == 5
+
+        let assert .Some(c) = re.captures(LOG)
+        assert c.name("month") is .Some(m) && m.as_str() == "01"
+        assert c.name("week") is .None && c.get(9) is .None
+        let day = c.get(3)
+        assert c.get_match().as_str() == "2026-01-02 error" && c.len() == 5
+        c.release()
+        // A group borrows from the text, not from the captures.
+        assert day is .Some(d) && d.as_str() == "02"
+
+        let (groups, unmatched): (u64, u64) = (0, 0)
+        for c in re.captures_iter(LOG) {
+            for group in c.iter() { if group is .Some(_) { groups += 1 } else { unmatched += 1 } }
+            c.release()
+        }
+        assert groups == 14 && unmatched == 1
+    }
+}
+
+test "split_and_replace" {
+    provide { rx.Rust } {
+        let re = rx.Regex.new(r"\s*,\s*")?
+        defer rx.Regex.release(move re)
+        assert [part.to_owned() for part in re.split("a , b,c,, é")] == ["a", "b", "c", "", "é"]
+        let two = re.splitn("a,b,c", 2)
+        assert two.next() is .Some(a) && a == "a" && two.next() is .Some(rest) && rest == "b,c" && two.next() is .None
+        two.release()
+        let swap = rx.Regex.new(r"(?P<a>\w+) (\w+)")?
+        assert rx.replace_all(swap, "one two, three four", "$$2 $$a") == "two one, four three"
+        swap.release()
+    }
+}
+
+/// A part of a text can be searched like the text, by an iterator for each part.
+test "each_line_of_a_text" {
+    provide { rx.Rust } {
+        let re = rx.Regex.new(r"\d+")?
+        defer rx.Regex.release(move re)
+        let first: Vec<rx.Match> = []
+        for line in std.text.lines_views(LOG) {
+            for m in re.find_iter(line) { first.push(m); break }
+        }
+        assert [m.as_str().to_owned() for m in first] == ["2026", "2026", "2026"] && first[1].start() == 0
+        let captures = re.captures(LOG[11..])
+        assert captures is .Some(c) && c.get_match().as_str() == "2026"
+        if move captures is .Some(c) { c.release() }
+    }
+}
+
+/// Each setter gives back the builder, as a `&mut` that ends here.
+test "builder" {
+    provide { rx.Rust } {
+        let builder = rx.RegexBuilder.new("^b.d$")
+        defer rx.RegexBuilder.release(move builder)
+        let same = builder.case_insensitive(true)
+        same.multi_line(true).release()
+        same.release()
+        let re = builder.build()?
+        assert [m.as_str().to_owned() for m in re.find_iter("bad\nBUD\nabed")] == ["bad", "BUD"]
+        re.release()
+        builder.size_limit(10).release()
+        let why = try { builder.build()?.release(); "" } catch { rx.Error { message } => message }
+        assert why.contains("size limit")
+    }
+}
+
+test "duplicate_is_an_object_of_its_own" {
+    provide { rx.Rust } {
+        let re = rx.Regex.new("a+")?
+        let other = re.duplicate()
+        re.release()
+        assert other.find("baa") is .Some(m) && m.as_str() == "aa"
+        other.release()
+    }
+}
+
+/// Random texts and patterns, searched from Blood match by match, and in Rust alone.
+test "find_iter_matches_oracle" (seed: u64) {
+    provide { rx.Rust } {
+        let rng = std.rand.seeded(seed)
+        let characters = ["a", "b", " ", "\n", "é", "你", "🦀", "\u{0}"]
+        let patterns = ["a*", "[ab]+", r"\w+", "é|你b?", "(?m)^.", ".", ""]
+        let text = ""
+        for _ in 0..rng.below(400) { text.push(characters[rng.below(8)]) }
+        let re = rx.Regex.new(patterns[rng.below(7)])?
+        let found: Vec<u64> = []
+        for m in re.find_iter(text) {
+            assert m.as_str() == text[m.start()..m.end()]
+            found.push(m.start())
+            found.push(m.end())
+        }
+        assert found == rx.oracle_find_all(re, text)
+        re.release()
+    }
+}

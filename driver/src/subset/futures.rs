@@ -9,13 +9,14 @@
 //! ```
 
 use super::{Collector, Crate, ExposedType, Function, Object, Shape, Skipped, Start};
+use crate::borrows;
+use crate::generic;
 use crate::marks::Marked;
 use rustc_hir::LangItem;
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_middle::ty::{self, FnSig, Ty, TyCtxt, TypeFoldable, TypingEnv};
 use rustc_span::{DUMMY_SP, sym};
-use rustc_trait_selection::infer::InferCtxtExt;
 use rustc_trait_selection::traits::{ObligationCause, ObligationCtxt};
 use std::collections::HashSet;
 
@@ -53,14 +54,14 @@ impl<'tcx> Collector<'_, 'tcx> {
     /// What the function gives in the end if it returns `ty`, a future. A future that is exposed as an object is one.
     pub fn future_output(&self, item: DefId, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
         let tcx = self.tcx;
-        if ty.ty_adt_def().is_some_and(|adt| self.exposed(adt.did()).is_some()) {
+        if self.exposed_as(ty).is_some() {
             return None;
         }
-        let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(TypingEnv::non_body_analysis(tcx, item));
-        let future = tcx.require_lang_item(LangItem::Future, DUMMY_SP);
-        if !infcx.type_implements_trait(future, [ty], env).must_apply_modulo_regions() {
+        let env = TypingEnv::non_body_analysis(tcx, item);
+        if !generic::implements(tcx, env, tcx.require_lang_item(LangItem::Future, DUMMY_SP), ty) {
             return None;
         }
+        let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(env);
         let ocx = ObligationCtxt::new(&infcx);
         let output = Ty::new_projection(tcx, tcx.require_lang_item(LangItem::FutureOutput, DUMMY_SP), [ty]);
         let output = ocx.normalize(&ObligationCause::dummy(), env, output);
@@ -93,15 +94,19 @@ impl<'tcx> Collector<'_, 'tcx> {
         let tcx = self.tcx;
         let spawn =
             self.runtime.spawn.clone().ok_or("the crate has no function that is marked `#[blood::spawn]`")?;
-        if let Some(lender) = function.borrows {
+        if let Some(source) = function.borrows.iter().flatten().next() {
             return Err(format!(
                 "its result borrows from `{}`: only a result that owns its data outlives the call",
-                function.parameters[lender].0
+                function.parameters[source.parameter].0
             ));
         }
         let mut lent = Vec::new();
         for (i, (name, shape)) in function.parameters.iter().enumerate() {
-            let ty = signature.inputs()[i];
+            let shape = shape.optional().unwrap_or(shape);
+            let ty = match signature.inputs()[i].kind() {
+                ty::Adt(adt, args) if self.is_option(*adt) => args.type_at(0),
+                _ => signature.inputs()[i],
+            };
             if let Shape::Ref { mutable: true, .. } | Shape::Slice { mutable: true, .. } = shape {
                 return Err(format!(
                     "`{name}` is `&mut`, which Blood lends for one call: take it by value to start it"
@@ -112,7 +117,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 ty::Ref(_, target, _) => *target,
                 _ => ty,
             };
-            if !self.lifetimes(target).is_empty() {
+            if !borrows::lifetimes(tcx, target).is_empty() {
                 return Err(format!(
                     "`{name}` holds a borrow of its own, which would have to outlive the call"
                 ));
@@ -126,7 +131,8 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         // The wrapper has a place for every borrow that lasts, so all lifetimes are `'static` there.
         let send = tcx.get_diagnostic_item(sym::Send).expect("a trait of the standard library");
-        let is_send = |ty| self.implements(item, everywhere_static(tcx, ty), send);
+        let env = TypingEnv::non_body_analysis(tcx, item);
+        let is_send = |ty| generic::implements(tcx, env, send, everywhere_static(tcx, ty));
         for ((name, _), ty) in function.parameters.iter().zip(signature.inputs()) {
             if !is_send(*ty) {
                 return Err(format!("`{name}` cannot go to another thread: `{ty}` is not `Send`"));

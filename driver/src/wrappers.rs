@@ -81,6 +81,12 @@ const PRELUDE: &str = r#"
         buffer.into_iter().map(widen).collect()
     }
 
+    fn hash_of<T: rt::hash::Hash>(value: &T) -> u64 {
+        let mut hasher = rt::hash::DefaultHasher::new();
+        value.hash(&mut hasher);
+        rt::hash::Hasher::finish(&hasher)
+    }
+
     fn text_of<E>(error: E, print: impl rt::ops::FnOnce(&E) -> rt::string::String) -> rt::string::String {
         let text = print(&error);
         // Here and not at the end of the function: if this panics, the text is freed.
@@ -127,7 +133,13 @@ pub fn module(krate: &Crate) -> String {
             source += &drop_wrapper(object).unwrap_or_default();
         }
     }
-    krate.functions.iter().for_each(|f| source += &wrapper(f));
+    for f in &krate.functions {
+        source += &wrapper(f, &f.symbol, argument);
+        if let Some(symbol) = &f.lent_symbol {
+            source +=
+                &wrapper(f, symbol, |i, shape| if i == 0 { lent_self(shape) } else { argument(i, shape) });
+        }
+    }
     source += &operations(krate);
     source + "}\n"
 }
@@ -164,6 +176,18 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
         passed: a.clone(),
         moves: false,
     };
+    if let Some(some) = shape.optional() {
+        let Argument { declared, prepared, moves, .. } = argument(i, some);
+        return Argument {
+            declared: format!("{a}_some: bool, {declared}"),
+            prepared: format!(
+                "let {a} = if {a}_some {{ {prepared} rt::option::Option::Some({a}) }} \
+                 else {{ rt::option::Option::None }};"
+            ),
+            passed: a,
+            moves,
+        };
+    }
     let len = checked("usize", "u64", &format!("{a}_len"));
     match shape {
         Shape::Scalar("usize") => new(format!("{a}: u64"), checked("usize", "u64", &a)),
@@ -187,7 +211,9 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
             let (declared, prepared) = plain_argument(&a, shape);
             new(declared, prepared)
         }
-        Shape::String | Shape::Vec(_) | Shape::Message { .. } => unreachable!("refused as a parameter"),
+        Shape::String | Shape::Vec(_) | Shape::Message { .. } | Shape::Copied(_) => {
+            unreachable!("refused as a parameter")
+        }
         Shape::Object(object) => {
             Argument { moves: true, ..new(format!("{a}: *mut {}", object.path), format!("{a}.read()")) }
         }
@@ -201,6 +227,19 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
                 Argument { passed: format!("&{a}"), ..new(declared, prepared) }
             }
         },
+    }
+}
+
+/// `self` of a method on what Rust lent as `&mut`: a slot of Blood's that holds the address. Blood passes that as
+/// `mut`, so its checker sees that the object changes.
+fn lent_self(shape: &Shape) -> Argument {
+    let Shape::Ref { mutable: true, to } = shape else { unreachable!("only a `&mut self` method has one") };
+    let Shape::Object(object) = &**to else { unreachable!("only an object is lent as `&mut`") };
+    Argument {
+        declared: "a0: *mut u64".into(),
+        prepared: format!("let a0 = unsafe {{ &mut *(a0.read() as usize as *mut {}) }};", object.path),
+        passed: "a0".into(),
+        moves: false,
     }
 }
 
@@ -222,7 +261,8 @@ pub fn call(function: &Function, arguments: &[Argument]) -> String {
     format!("{}({passed})", function.path)
 }
 
-fn wrapper(function: &Function) -> String {
+/// The wrapper `symbol` for the function, with its arguments as `argument` prepares them.
+fn wrapper(function: &Function, symbol: &str, argument: impl Fn(usize, &Shape) -> Argument) -> String {
     let arguments: Vec<Argument> =
         function.parameters.iter().enumerate().map(|(i, (_, s))| argument(i, s)).collect();
     let mut declared = declared_result(function);
@@ -233,7 +273,7 @@ fn wrapper(function: &Function) -> String {
         call = format!("{}(async move {{ {call}.await }})", awaited.block_on);
     }
     let body = format!("{}            let value = {call};\n{}", prepared(&arguments), stored(function));
-    extern_function(&function.symbol, &declared, &body)
+    extern_function(symbol, &declared, &body)
 }
 
 pub fn extern_function(symbol: &str, declared: &[String], body: &str) -> String {
@@ -305,6 +345,7 @@ pub fn stored(function: &Function) -> String {
 fn objects(shape: &Shape) -> Vec<&Object> {
     match shape {
         Shape::Object(object) => vec![object],
+        Shape::Copied(shape) => objects(shape),
         Shape::Plain(plain) => {
             plain.variants.iter().flat_map(|v| &v.fields).flat_map(|f| objects(&f.shape)).collect()
         }

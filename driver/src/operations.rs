@@ -343,14 +343,24 @@ pub fn shared_symbols(krate: &Crate) -> [String; 2] {
 fn start_wrapper(function: &Function, start: &Start) -> String {
     let kept = |(i, (_, shape)): (usize, &(String, Shape))| {
         let argument = argument(i, shape);
-        let (more, passed) = match shape {
-            Shape::Str => (format!(" let a{i} = rt::string::String::from(a{i});"), format!("&a{i}")),
-            Shape::Slice { .. } => (format!(" let a{i} = copied(a{i});"), format!("&a{i}")),
+        // A copy of what is behind a `&`, or of what may be there.
+        let optional = shape.optional();
+        let copied = |plain: String, optionally: &str, passed: &str| match optional {
+            Some(_) => (format!(" let a{i} = a{i}.map({optionally});"), format!("a{i}.{passed}()")),
+            None => (format!(" let a{i} = {plain};"), format!("&a{i}")),
+        };
+        let (more, passed) = match optional.unwrap_or(shape) {
+            Shape::Str => {
+                copied(format!("rt::string::String::from(a{i})"), "rt::string::String::from", "as_deref")
+            }
+            Shape::Slice { .. } => copied(format!("copied(a{i})"), "copied", "as_deref"),
             Shape::Ref { to, .. } if matches!(**to, Shape::Object(_)) && !start.lent.contains(&i) => {
-                (format!(" let a{i} = *a{i};"), format!("&a{i}"))
+                copied(format!("*a{i}"), "|a| *a", "as_ref")
             }
             Shape::Scalar(_) | Shape::Plain(_) | Shape::Object(_) | Shape::Ref { .. } => return argument,
-            Shape::String | Shape::Vec(_) | Shape::Message { .. } => unreachable!("refused as a parameter"),
+            Shape::String | Shape::Vec(_) | Shape::Message { .. } | Shape::Copied(_) => {
+                unreachable!("refused as a parameter")
+            }
         };
         Argument { prepared: argument.prepared + &more, passed, ..argument }
     };

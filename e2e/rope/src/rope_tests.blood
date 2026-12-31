@@ -130,3 +130,41 @@ priv fn word(r: rope.Rope) -> std.Option<view str> from { r } needs { rope.Rust 
     let line = all.get_line(1) ?? return .None
     line.as_str()
 }
+
+/// `lines()` and `chunks()` are iterators of the crate that borrow the rope. Their items borrow the rope, too, and
+/// not the iterator.
+test "lines_and_chunks" {
+    provide { rope.Rust } {
+        let text = "one\ntwö\n\nfour".repeat(300)
+        let r = rope.Rope.from_str(text)
+        defer rope.Rope.release(move r)
+        let lines = r.lines()
+        let first = lines.next()
+        let read = if first is .Some(line) { rope.slice_text(line) } else { "" }
+        for line in lines { read.push(line.as_str() ?? rope.slice_text(line)) }
+        assert read == text && first is .Some(line) && line.as_str() is .Some(t) && t == "one\n"
+        let chunks = r.chunks()
+        let again = chunks.duplicate()
+        let (joined, count) = ("", 0u64)
+        for chunk in chunks { joined.push(chunk); count += 1 }
+        assert joined == text && count > 1
+        assert again.next() is .Some(chunk) && text.starts_with(chunk)
+        again.release()
+    }
+}
+
+/// A line that is in one piece is read where it is.
+test "lines_are_not_copied" {
+    provide { rope.Rust } {
+        let r = rope.Rope.from_str("a\nbc\ndef")
+        defer rope.Rope.release(move r)
+        let lines = r.lines().reversed()
+        let before = std.perf.heap_allocs()
+        let len: u64 = 0
+        while lines.next() is .Some(line) { if line.as_str() is .Some(text) { len += text.len() } }
+        assert std.perf.heap_allocs() == before && len == 0
+        while lines.prev() is .Some(line) { if line.as_str() is .Some(text) { len += text.len() } }
+        assert len == 8
+        lines.release()
+    }
+}

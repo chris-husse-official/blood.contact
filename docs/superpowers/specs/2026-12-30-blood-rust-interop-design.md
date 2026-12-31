@@ -218,12 +218,22 @@ pinned by `Cargo.lock`, which is one of the listed files.
   becomes `struct <Name> { message: str }`, taken from `Display`, or `Debug` if there is none.
 - Types aligned above 8 bytes are refused in v1. All three chosen crates need 8 **[proved]**.
 
-**Lifetime rules.** A result may borrow from exactly one parameter. Refused in v1: a lifetime that links
-two parameters (a method that stores a borrowed argument), a result borrowing from several, `'static`
-references to objects, a result borrowing from an inline `Copy` value itself (that value may be a
-temporary copy), and a result borrowing from a `&mut` object. Rust keeps such an object exclusively lent
-while the result lives; Blood would still allow `&self` calls, and one of them could free what the result
-points to **[proved: use after free]**. A `Copy` type that passes on its own `'a`, as `RopeSlice` does, is fine.
+**Lifetime rules.** The view lists, for each lifetime in a result, the parameters it may come from, and whether it is
+the borrow of the parameter or one that the parameter's type passes on. Blood keeps one private lender for each, so a
+regex match depends on the text and not on the iterator. Refused: a lifetime that links two parameters where one can
+keep what the other lends (behind `&mut` or a cell), a signature that is only valid if one lifetime outlives another,
+parameters borrowed for `'static`, a result borrowing from an inline `Copy` value itself (that value may be a temporary
+copy), and an object that borrows from a `&mut` slice. What a body may rely on is more than its signature says: rustc
+lets it assume that every type there is well-formed, the self type of the `impl` and the output of a future included
+**[proved: use after free]**. So the rules look at all of these. A trait counts only if the type implements it for every
+lifetime: Blood's types have none, so an `impl Display for E<'static>` says nothing about a value that Blood holds.
+
+**Exclusive borrows.** Rust keeps an object exclusively lent while a result borrowed from its `&mut` lives. Without
+that, a `&self` call could free what the result points to **[proved: use after free]**. Blood's checker kept to it
+inside one function only; now what a call lends out of a `mut` argument of a `linear` type also keeps the argument from
+being read, behind calls, elements, fields and closures (`LoanMeta.alone`). That makes `&mut self -> &T`, types that
+hold a `&mut` (`Drain`, `IterMut`) and `&mut T` results possible. A `&mut T` is a `linear` `TMut`: a private slot with
+the address, and lenders. Its `&mut self` methods have a wrapper of their own that takes `mut` of the slot.
 
 **Threads.** The import's service is `shareable`, so any task may call Rust, and the types say what may be passed
 there. The view has what rustc says of each opaque type (`send`, `sync`), and the Blood type gets a marker from it:
@@ -234,14 +244,17 @@ there. The view has what rustc says of each opaque type (`send`, `sync`), and th
 | `Send` | `linear struct` with a `std.Unshared` | no | yes |
 | anything else | `linear struct` with a `std.Pinned` | no | no |
 
+What Rust lends of a `T` follows Rust's rules for borrows: tasks may share a `TRef` if `T` is `Sync`, and a `TMut` goes
+where a `T` goes.
+
 **Async.** The crate names the function that runs a future (`#[blood::block_on]`), and the one that hands it to the
 runtime (`#[blood::spawn]`): the driver knows no runtime. An `async fn`, or one that returns `impl Future`, is then
 two things in Blood:
 
 - `fetch(..)` waits for the result. The thread gives its place in Blood's pool away meanwhile.
-- `start_fetch(..)` returns an operation, a `linear` value that ends with `wait` or `cancel`. It holds a view of every
-  object that it was started with, so none can go away or change before. A text or a slice is copied. Refused for
-  `&mut` arguments, for results that borrow, and if the future or a part of it is not `Send`.
+- `start_fetch(..)` returns an operation, a `linear` value that ends with `wait` or `cancel`. It borrows every
+  object that it was started with, so none can go away or change before. A text or a slice is copied. Refused for `&mut`
+  arguments, for results that borrow, and if the future or a part of it is not `Send`.
 
 A panic in the task traps where Blood waits, and so does a runtime that stops. `cancel` returns when Rust uses nothing
 of the operation any more. Waiting in Rust does not notice that a task of Blood was cancelled: use `wait_timeout`.

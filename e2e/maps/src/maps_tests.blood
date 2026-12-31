@@ -1,0 +1,67 @@
+/// The boundary to the Rust crate `indexmap`: collections whose keys Rust owns, or that keep parts of a text of Blood.
+namespace mapsapp
+
+priv fn counted(text: str) -> maps.Counts needs { maps.Rust } {
+    let counts = maps.Counts.new()
+    for word in std.text.split_views(text, " ") { let _ = maps.add(mut counts, word, 1) }
+    counts
+}
+
+test "counts" {
+    provide { maps.Rust } {
+        let counts = counted("b a é b a b")
+        defer maps.Counts.release(move counts)
+        assert counts.len() == 3 && maps.get(counts, "b") == .Some(3) && maps.get(counts, "c") is .None
+        assert [name.to_owned() for name in counts.keys()] == ["b", "a", "é"]
+        assert [n for n in counts.values()] == [3, 2, 1]
+        counts.sort_keys()
+        assert maps.name_at(counts, 0) is .Some(name) && name == "a" && maps.name_at(counts, 3) is .None
+        maps.sort_by_count(mut counts)
+        let other = counts.duplicate()
+        assert maps.remove(mut counts, "b") == .Some(3) && !counts.eq(other) && other.len() == 3
+        other.release()
+        counts.truncate(1)
+        assert [name.to_owned() for name in counts.keys()] == ["a"]
+        counts.clear()
+        assert counts.is_empty() && counts.capacity() >= 3
+        for _ in counts.keys() { assert false }
+    }
+}
+
+/// The words of a set are parts of the text, so they outlive the set and what it was walked with.
+fn longest(text: str) -> view str needs { maps.Rust } {
+    let all = maps.words(text)
+    let best: view str = ""
+    for word in all.iter() { if word.len() > best.len() { best = word } }
+    all.release()
+    best
+}
+
+test "words" {
+    provide { maps.Rust } {
+        let text = "the cat and the other cat"
+        assert longest(text) == "other"
+        let all = maps.words(text)
+        defer maps.Words.release(move all)
+        assert all.len() == 4 && all.get_index(1) is .Some(word) && word == "cat" && all.get_index(4) is .None
+        let first = all.first() ?? ""
+        let copy = all.duplicate()
+        assert copy.eq(all)
+        copy.release()
+        assert first == "the" && all.last() is .Some(last) && last == "other"
+    }
+}
+
+/// The names are read where Rust keeps them.
+test "walking_copies_nothing" {
+    provide { maps.Rust } {
+        let counts = maps.Counts.with_capacity(1000)
+        defer maps.Counts.release(move counts)
+        for i in 0..1000 { let _ = maps.add(mut counts, "name $i", i) }
+        let names = counts.keys()
+        let before = std.perf.heap_allocs()
+        let bytes: u64 = 0
+        for name in names { bytes += name.len() }
+        assert bytes == 7890 && std.perf.heap_allocs() == before
+    }
+}

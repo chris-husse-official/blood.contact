@@ -71,7 +71,7 @@ fn view_geom() {
     assert_eq!(view["lib_digest"].str(), digest(&out.join("libblood_rust.a")));
 
     let name = view["functions"].find("symbol", "__blood_geom__Polygon__name");
-    assert_eq!(name["borrows"], Json::Number(0));
+    assert_eq!(name["borrows"], from_parameter(0));
     assert_eq!(name["result"]["kind"].str(), "str");
 
     assert_eq!(view["skipped"].list().len(), 1);
@@ -100,7 +100,9 @@ fn expose_plainlib() {
     assert_eq!((moment["kind"].str(), &moment["size"]), ("inline", &Json::Number(16)));
 
     assert_eq!(skipped(&view, "Counter::add_all"), "generic: expose it through a free function");
-    assert_eq!(skipped(&view, "Counter::words"), "the result `Vec<String>` cannot cross to Blood");
+    assert!(
+        skipped(&view, "Counter::words").contains("`Vec<String>` is generic, so Blood needs a name for it")
+    );
     assert_eq!(skipped(&view, "Moment::reset"), "not in the list of `blood::expose`");
     assert_eq!(view["skipped"].list().len(), 3);
     // What the list leaves out was the user's choice; the rest has to be said.
@@ -133,19 +135,20 @@ fn expose_ropey() {
     let out = dir.join("out");
     let view = read_view(&out);
     let names: Vec<_> = view["functions"].list().iter().map(|f| f["name"].str()).collect();
-    let methods =
-        ["from_str", "len_chars", "len_lines", "insert", "bytes", "len_chars", "as_str", "get_line"];
+    let rope = ["from_str", "len_chars", "len_lines", "insert", "bytes", "lines", "chunks"];
+    let slice = ["len_chars", "as_str", "chunks", "get_line"];
+    let iterators = ["next", "reversed", "prev", "next", "duplicate"];
     let functions = ["slice", "remove", "text", "slice_text", "next_byte", "oracle_edit"];
-    assert_eq!(names, [&methods[..], &functions].concat());
+    assert_eq!(names, [&rope[..], &slice, &iterators, &functions].concat());
     for (name, kind) in [("Rope", "object"), ("RopeSlice", "inline"), ("Bytes", "object"), ("Edit", "struct")]
     {
         assert_eq!(view["types"].find("name", name)["kind"].str(), kind, "{name}");
     }
     for (symbol, borrows) in [
-        ("slice", Json::Number(0)),
-        ("RopeSlice__get_line", Json::Number(0)),
-        ("RopeSlice__as_str", Json::Number(0)),
-        ("Rope__bytes", Json::Number(0)),
+        ("slice", from_parameter(0)),
+        ("RopeSlice__get_line", passed_on(0, 0)),
+        ("RopeSlice__as_str", passed_on(0, 0)),
+        ("Rope__bytes", from_parameter(0)),
         ("slice_text", Json::Null),
         ("next_byte", Json::Null),
     ] {
@@ -173,6 +176,8 @@ fn expose_tiktoken() {
         ("decode", named("Error")),
         ("cl100k", named("Message")),
         ("oracle_encode", Json::Null),
+        // From the `Display` of `DecodeKeyError`.
+        ("to_string", Json::Null),
     ];
     assert_eq!(view["functions"].list().len(), errors.len());
     for (name, error) in errors {
@@ -211,6 +216,104 @@ fn expose_without_a_list_accounts_for_every_method() {
     );
     assert_eq!(skipped(&view, "File::open"), "generic: expose it through a free function");
     assert!(skipped(&view, "File::set_permissions").contains("`Permissions`"));
+}
+
+/// The methods that follow from the traits of the standard library. A list has to name them, like any other method.
+#[test]
+fn methods_of_traits_in_the_view() {
+    let view = compiled(
+        "use std::{cmp::Ordering, fmt, num::ParseIntError, str::FromStr};
+         #[blood::visible] #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+         pub struct Name { text: String }
+         impl fmt::Display for Name { fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(&self.text) } }
+         impl FromStr for Name { type Err = ParseIntError; fn from_str(s: &str) -> Result<Name, ParseIntError> { Ok(Name { text: s.into() }) } }
+         impl PartialEq<str> for Name { fn eq(&self, other: &str) -> bool { self.text == other } }
+
+         #[blood::visible] pub struct Words<'r, 'h> { by: &'r Name, rest: &'h str }
+         impl<'r, 'h> Iterator for Words<'r, 'h> { type Item = &'h str; fn next(&mut self) -> Option<Self::Item> { let _ = self.by; None } }
+         #[blood::visible] #[derive(Clone, Copy)] pub struct At<'h> { rest: &'h str }
+         impl Iterator for At<'static> { type Item = u8; fn next(&mut self) -> Option<u8> { let _ = self.rest; None } }
+         #[blood::visible] #[derive(Clone, Debug, PartialEq, Default)] pub struct Plain { pub x: u8 }
+         impl fmt::Display for Plain { fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, \"{}\", self.x) } }
+         #[blood::visible] pub struct Own { x: u8 }
+         impl Own { pub fn next(&mut self) -> u8 { self.x } }
+         impl Iterator for Own { type Item = u16; fn next(&mut self) -> Option<u16> { None } }
+         pub struct Hidden;
+         #[blood::visible] pub struct All { x: u8 }
+         impl Iterator for All { type Item = Hidden; fn next(&mut self) -> Option<Hidden> { let _ = self.x; None } }
+         #[blood::visible] pub fn turned(by: Ordering) -> Ordering { by.reverse() }",
+    );
+    let symbols: Vec<_> = view["functions"].list().iter().map(|f| f["symbol"].str()).collect();
+    let want = [
+        "Name__to_string",
+        "Name__duplicate",
+        "Name__eq",
+        "Name__cmp",
+        "Name__hash",
+        "Name__default",
+        "Name__from_str",
+        "Words__next",
+        "Plain__to_string",
+        "Plain__default",
+        "Own__next",
+        "turned",
+    ];
+    assert_eq!(symbols, want.map(|s| format!("__blood_good__{s}")));
+    let function = |symbol: &str| view["functions"].find("symbol", &format!("__blood_good__{symbol}"));
+    assert_eq!(function("Words__next")["borrows"], passed_on(0, 1));
+    assert_eq!(function("Name__hash")["params"].list().len(), 1);
+    assert_eq!(function("Name__cmp")["result"]["kind"].str(), "ordering");
+    assert_eq!(function("Name__from_str")["error"]["name"].str(), "ParseIntError");
+    assert_eq!(function("Own__next")["result"]["kind"].str(), "u8");
+    assert_eq!(skipped(&view, "At::next"), "its `impl` holds for some lifetimes only");
+    assert!(skipped(&view, "Own::next").starts_with("the type has a method of its own"));
+    assert!(skipped(&view, "All::next").contains("`Hidden`"));
+}
+
+/// A `&` in a result: of an object, of a text or a list, and of what is plain or `Copy`, which crosses as a copy.
+#[test]
+fn references_and_options_in_the_view() {
+    let view = compiled(
+        "#[blood::visible] pub struct Obj { text: String, sizes: Vec<u16> }
+         #[blood::visible] pub struct P { pub x: u8 }
+         #[blood::visible] #[derive(Clone, Copy)] pub struct Cut<'a>(&'a str);
+         #[blood::visible] pub struct Cuts<'a>(Vec<Cut<'a>>);
+         impl Obj {
+             pub fn me(&self) -> Option<&Obj> { Some(self) }
+             pub fn text(&self) -> &String { &self.text }
+             pub fn sizes(&self) -> Option<&Vec<u16>> { Some(&self.sizes) }
+             pub fn size(&self) -> Option<&u16> { self.sizes.first() }
+         }
+         impl<'a> Cuts<'a> {
+             pub fn me(&self) -> &Cuts<'a> { self }
+             pub fn first(&self) -> Option<&Cut<'a>> { self.0.first() }
+         }
+         #[blood::visible] pub fn plain<'a>(_: &'a Obj, p: Option<&'a str>) -> Result<&'a P, u8> { p.map(|_| &P { x: 1 }).ok_or(1) }
+         #[blood::visible] pub fn same<'a>(x: Option<&'a str>) -> Option<&'a str> { x }
+         #[blood::visible] pub fn cut<'a>(x: Option<Cut<'a>>) -> &'a str { x.unwrap().0 }",
+    );
+    let json = |text: &str| Json::parse(text);
+    let result = |symbol: &str| {
+        let f = view["functions"].find("symbol", &format!("__blood_good__{symbol}"));
+        (f["result"].clone(), f["borrows"].clone())
+    };
+    let option = |of: &str| json(&format!(r#"{{"kind": "option", "of": {of}}}"#));
+    let reference =
+        |to: &str| format!(r#"{{"kind": "ref", "mut": false, "to": {{"kind": "named", "name": "{to}"}}}}"#);
+    assert_eq!(result("Obj__me"), (option(&reference("Obj")), from_parameter(0)));
+    assert_eq!(result("Obj__text"), (json(r#"{"kind": "str"}"#), from_parameter(0)));
+    let sizes = option(r#"{"kind": "slice", "mut": false, "of": {"kind": "u16"}}"#);
+    assert_eq!(result("Obj__sizes"), (sizes, from_parameter(0)));
+    assert_eq!(result("Obj__size"), (option(r#"{"kind": "u16"}"#), Json::Null));
+    // The `&` itself and what the object borrows.
+    assert_eq!(
+        result("Cuts__me"),
+        (json(&reference("Cuts")), json(r#"[[{"param": 0}], [{"param": 0, "lifetime": 0}]]"#))
+    );
+    assert_eq!(result("Cuts__first"), (option(r#"{"kind": "named", "name": "Cut"}"#), passed_on(0, 0)));
+    assert_eq!(result("plain"), (json(r#"{"kind": "named", "name": "P"}"#), Json::Null));
+    assert_eq!(result("same"), (option(r#"{"kind": "str"}"#), from_parameter(0)));
+    assert_eq!(result("cut"), (json(r#"{"kind": "str"}"#), passed_on(0, 0)));
 }
 
 /// How owned text, lists and errors as text appear.
@@ -260,7 +363,7 @@ fn owned_results_in_the_view() {
         assert_eq!(function(name)["error"], json(&format!(r#"{{"kind": "named", "name": "{error}"}}"#)));
     }
     // The error is a copy. Only the result borrows.
-    assert_eq!(function("text")["borrows"], Json::Number(0));
+    assert_eq!(function("text")["borrows"], from_parameter(0));
 }
 
 /// A list of anything but scalars makes a type opaque, also when it leads back to the type itself.
@@ -285,8 +388,17 @@ fn recursive_types() {
     }
 }
 
-/// What a type with a lifetime borrows from is the business of each function: `borrows` names the parameter. If
-/// that is a value with a lifetime itself, its lender is meant, because nothing else is accepted.
+/// The one lifetime in a result comes from the `i`-th parameter itself.
+fn from_parameter(i: usize) -> Json {
+    Json::parse(&format!(r#"[[{{"param": {i}}}]]"#))
+}
+
+/// The one lifetime in a result is the `n`-th lifetime of the value that the `i`-th parameter passes.
+fn passed_on(i: usize, n: usize) -> Json {
+    Json::parse(&format!(r#"[[{{"param": {i}, "lifetime": {n}}}]]"#))
+}
+
+/// What a type with a lifetime borrows from is the business of each function: `borrows` says it.
 #[test]
 fn borrowed_types_in_the_view() {
     let view = compiled(
@@ -318,25 +430,71 @@ fn borrowed_types_in_the_view() {
     assert_eq!(kinds, ["object", "inline", "object", "inline"]);
     assert_eq!(view["types"].find("name", "Reading")["drop"].str(), "__blood_good__Reading__drop");
     let functions = view["functions"].list();
-    let borrows = functions.iter().map(|f| (f["name"].str(), f["borrows"] == Json::Number(0)));
+    let borrows = functions.iter().map(|f| (f["name"].str(), &f["borrows"]));
+    let (lent, passed, none) = (from_parameter(0), passed_on(0, 0), Json::Null);
     let want = [
-        ("cut", true),
-        ("hidden", true),
-        ("alias", true),
-        ("read", true),
-        ("write", false),
-        ("len", false),
-        ("part", true),
-        ("text", true),
-        ("public", true),
-        ("grow", false),
-        ("text", true),
-        ("both", false),
-        ("copied", false),
+        ("cut", &lent),
+        ("hidden", &lent),
+        ("alias", &lent),
+        ("read", &lent),
+        ("write", &none),
+        ("len", &none),
+        ("part", &passed),
+        ("text", &passed),
+        ("public", &passed),
+        ("grow", &none),
+        ("text", &lent),
+        ("both", &none),
+        ("copied", &none),
     ];
     assert_eq!(borrows.collect::<Vec<_>>(), want);
     let part = view["functions"].find("name", "part");
     assert_eq!(part["result"], Json::parse(r#"{"kind": "option", "of": {"kind": "named", "name": "Cut"}}"#));
+}
+
+/// Each lifetime of a result has its own sources, and a value hands on what it borrows whichever way it is passed.
+#[test]
+fn several_lifetimes_in_the_view() {
+    let view = compiled(
+        "#[blood::visible] pub struct Finder { v: Vec<u8> }
+         #[blood::visible] pub struct Hits<'f, 't>(&'f Finder, &'t str);
+         #[blood::visible] #[derive(Clone, Copy)] pub struct Hit<'t>(&'t str);
+         #[blood::visible] pub struct Parts<'h, 't>(&'h Hits<'t, 't>);
+         impl Finder {
+             pub fn hits<'f, 't>(&'f self, text: &'t str) -> Hits<'f, 't> { Hits(self, text) }
+             pub fn hit<'t>(&self, text: &'t str) -> Option<Hit<'t>> { Some(Hit(text)) }
+         }
+         impl<'f, 't> Hits<'f, 't> {
+             pub fn advance(&mut self) -> Option<Hit<'t>> { Some(Hit(self.1)) }
+             pub fn finder_text(&self) -> &'f [u8] { &self.0.v }
+             pub fn into_text(self) -> &'t str { self.1 }
+             pub fn part<'h>(&'h self) -> &'h str { self.1 }
+         }
+         impl<'h, 't> Parts<'h, 't> { pub fn first(&self) -> &'h str { self.0.1 } }
+         #[blood::visible] pub fn longer<'a>(x: &'a str, y: Hit<'a>) -> &'a str { if x.len() > 1 { x } else { y.0 } }
+         #[blood::visible] pub fn swapped<'a, 'b>(x: &'a Finder, y: &'b str) -> Hits<'a, 'b> { Hits(x, y) }
+         #[blood::visible] pub fn fixed() -> &'static str { \"\" }
+         #[blood::visible] pub fn fixed_hit() -> Option<Hit<'static>> { None }",
+    );
+    assert_eq!(view["types"].find("name", "Finder").keys(), ["name", "kind", "size", "drop", "send", "sync"]);
+    assert_eq!(view["types"].find("name", "Hits")["lifetimes"], Json::Number(2));
+    assert_eq!(view["types"].find("name", "Hit")["lifetimes"], Json::Number(1));
+    for (name, borrows) in [
+        ("hits", r#"[[{"param": 0}], [{"param": 1}]]"#),
+        ("hit", r#"[[{"param": 1}]]"#),
+        ("advance", r#"[[{"param": 0, "lifetime": 1}]]"#),
+        ("finder_text", r#"[[{"param": 0, "lifetime": 0}]]"#),
+        ("into_text", r#"[[{"param": 0, "lifetime": 1}]]"#),
+        ("part", r#"[[{"param": 0}]]"#),
+        // `Parts<'h, 't>` is only a type if `'t` outlives `'h`, so what it borrows for `'t` may come out as `'h`.
+        ("first", r#"[[{"param": 0, "lifetime": 0}, {"param": 0, "lifetime": 1}]]"#),
+        ("longer", r#"[[{"param": 0}, {"param": 1, "lifetime": 0}]]"#),
+        ("swapped", r#"[[{"param": 0}], [{"param": 1}]]"#),
+        ("fixed", "[[]]"),
+        ("fixed_hit", "[[]]"),
+    ] {
+        assert_eq!(view["functions"].find("name", name)["borrows"], Json::parse(borrows), "{name}");
+    }
 }
 
 /// A value can only be copied if it is `Copy` for every lifetime.

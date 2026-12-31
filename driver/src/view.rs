@@ -1,6 +1,7 @@
 //! The view: the JSON file that tells Blood what the library holds. `cargo-blood` adds the `sources`,
 //! because only cargo knows all of them, and their paths depend on where the view ends up.
 
+use crate::borrows::Source;
 use crate::fail;
 use crate::subset::{Crate, Field, Function, Object, PlainKind, Shape, Skipped, Start, Variant};
 use std::ffi::OsString;
@@ -49,17 +50,23 @@ fn relative(directory: &Path, file: &Path) -> String {
 fn definition(shape: &Shape) -> String {
     match shape {
         Shape::Object(object) => {
-            let Object { name, size, drop_symbol, send, sync, .. } = object;
+            let Object { name, size, lifetimes, drop_symbol, send, sync, .. } = object;
             let name = string(name);
+            let lifetimes = match lifetimes {
+                0 => String::new(),
+                n => format!(r#", "lifetimes": {n}"#),
+            };
             let threads = format!(r#""send": {send}, "sync": {sync}"#);
             match drop_symbol {
                 Some(drop) => {
                     let drop = string(drop);
                     format!(
-                        r#"{{"name": {name}, "kind": "object", "size": {size}, "drop": {drop}, {threads}}}"#
+                        r#"{{"name": {name}, "kind": "object", "size": {size}{lifetimes}, "drop": {drop}, {threads}}}"#
                     )
                 }
-                None => format!(r#"{{"name": {name}, "kind": "inline", "size": {size}, {threads}}}"#),
+                None => {
+                    format!(r#"{{"name": {name}, "kind": "inline", "size": {size}{lifetimes}, {threads}}}"#)
+                }
             }
         }
         Shape::Plain(plain) => match &plain.kind {
@@ -78,7 +85,9 @@ fn definition(shape: &Shape) -> String {
                 let variants = list(plain.variants.iter().map(variant));
                 format!(r#"{{"name": {}, "kind": "enum", "variants": {variants}}}"#, string(name))
             }
-            PlainKind::Unit | PlainKind::Option => unreachable!("not defined by the crate"),
+            PlainKind::Unit | PlainKind::Option | PlainKind::Ordering => {
+                unreachable!("not defined by the crate")
+            }
         },
         Shape::Message { name, .. } => format!(r#"{{"name": {}, "kind": "message"}}"#, string(name)),
         _ => unreachable!("not a definition"),
@@ -100,16 +109,23 @@ fn function(f: &Function) -> String {
         format!(r#", "async": {{"start": {}}}"#, optional(start))
     });
     format!(
-        r#"{{"owner": {}, "name": {}, "symbol": {}, "params": {}, "result": {}, "error": {}, "borrows": {}{}}}"#,
+        r#"{{"owner": {}, "name": {}, "symbol": {}, {}"params": {}, "result": {}, "error": {}, "borrows": {}{}}}"#,
         optional(f.owner.as_deref().map(string)),
         string(&f.name),
         string(&f.symbol),
+        f.lent_symbol.as_deref().map(|s| format!(r#""lent_symbol": {}, "#, string(s))).unwrap_or_default(),
         list(f.parameters.iter().map(parameter)),
         type_use(&f.result),
         optional(f.error.as_ref().map(type_use)),
-        optional(f.borrows.map(|i| i.to_string())),
+        optional((!f.borrows.is_empty()).then(|| list(f.borrows.iter().map(|s| list(s.iter().map(source)))))),
         awaited.unwrap_or_default(),
     )
+}
+
+/// The parameter that lends, or whose own borrow is passed on: then `lifetime` says which of its lifetimes.
+fn source(source: &Source) -> String {
+    let lifetime = source.lifetime.map(|n| format!(r#", "lifetime": {n}"#)).unwrap_or_default();
+    format!(r#"{{"param": {}{lifetime}}}"#, source.parameter)
 }
 
 /// What works for every operation that Blood has started.
@@ -143,12 +159,14 @@ fn type_use(shape: &Shape) -> String {
         Shape::Ref { mutable, to } => {
             format!(r#"{{"kind": "ref", "mut": {mutable}, "to": {}}}"#, type_use(to))
         }
+        Shape::Copied(shape) => type_use(shape),
         Shape::String => r#"{"kind": "string"}"#.into(),
         Shape::Vec(element) => format!(r#"{{"kind": "vec", "of": {}}}"#, type_use(&Shape::Scalar(element))),
         Shape::Message { name, .. } => named(name),
         Shape::Object(object) => named(&object.name),
         Shape::Plain(plain) => match &plain.kind {
             PlainKind::Unit => r#"{"kind": "unit"}"#.into(),
+            PlainKind::Ordering => r#"{"kind": "ordering"}"#.into(),
             PlainKind::Option => {
                 format!(r#"{{"kind": "option", "of": {}}}"#, type_use(&plain.variants[1].fields[0].shape))
             }

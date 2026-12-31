@@ -1,14 +1,20 @@
 //! Exposes `ropey`: a type that is changed in place, and types that borrow from it. `RopeSlice` is `Copy`, `Bytes`
-//! is not. The functions wrap what is generic or comes from a trait.
+//! is not, and neither are the iterators over lines and chunks. The functions wrap what is generic.
 
-#[cfg_attr(blood, blood::expose(methods = [from_str, insert, len_chars, len_lines, bytes]))]
+#[cfg_attr(blood, blood::expose(methods = [from_str, insert, len_chars, len_lines, bytes, lines, chunks]))]
 pub use ropey::Rope;
 
-#[cfg_attr(blood, blood::expose(methods = [len_chars, get_line, as_str]))]
+#[cfg_attr(blood, blood::expose(methods = [len_chars, get_line, as_str, chunks]))]
 pub use ropey::RopeSlice;
 
 #[cfg_attr(blood, blood::expose(methods = []))]
 pub use ropey::iter::Bytes;
+
+#[cfg_attr(blood, blood::expose(methods = [next, prev, reversed]))]
+pub use ropey::iter::Lines;
+
+#[cfg_attr(blood, blood::expose(methods = [next, duplicate]))]
+pub use ropey::iter::Chunks;
 
 /// The range `start..end` is not one of a text of `len` characters.
 #[cfg_attr(blood, blood::visible)]
