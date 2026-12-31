@@ -130,7 +130,13 @@ pub fn module(krate: &Crate) -> String {
 "
         );
     }
-    krate.functions.iter().for_each(|f| source += &wrapper(f));
+    for f in &krate.functions {
+        source += &wrapper(f, &f.symbol, argument);
+        if let Some(symbol) = &f.lent_symbol {
+            source +=
+                &wrapper(f, symbol, |i, shape| if i == 0 { lent_self(shape) } else { argument(i, shape) });
+        }
+    }
     source + "}\n"
 }
 
@@ -214,7 +220,21 @@ fn argument(i: usize, shape: &Shape) -> Argument {
     }
 }
 
-fn wrapper(function: &Function) -> String {
+/// `self` of a method on what Rust lent as `&mut`: a slot of Blood's that holds the address. Blood passes that as
+/// `mut`, so its checker sees that the object changes.
+fn lent_self(shape: &Shape) -> Argument {
+    let Shape::Ref { mutable: true, to } = shape else { unreachable!("only a `&mut self` method has one") };
+    let Shape::Object(object) = &**to else { unreachable!("only an object is lent as `&mut`") };
+    Argument {
+        declared: "a0: *mut u64".into(),
+        prepared: format!("let a0 = unsafe {{ &mut *(a0.read() as usize as *mut {}) }};", object.path),
+        passed: "a0".into(),
+        moves: false,
+    }
+}
+
+/// The wrapper `symbol` for the function, with its arguments as `argument` prepares them.
+fn wrapper(function: &Function, symbol: &str, argument: impl Fn(usize, &Shape) -> Argument) -> String {
     let arguments: Vec<Argument> =
         function.parameters.iter().enumerate().map(|(i, (_, s))| argument(i, s)).collect();
     let mut declared = vec!["out: *mut u64".to_string()];
@@ -253,7 +273,7 @@ fn wrapper(function: &Function) -> String {
 {body}        }})
     }}
 ",
-        function.symbol,
+        symbol,
         declared.join(", ")
     )
 }

@@ -75,6 +75,9 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
             *slots += 1;
             format!("slot{}.write({value}); ", *slots - 1)
         }
+        Shape::Ref { mutable: true, .. } => {
+            format!("*out.add({at}) = rt::ptr::from_mut({value}) as usize as u64; ")
+        }
         Shape::Ref { .. } => format!("*out.add({at}) = rt::ptr::from_ref({value}) as usize as u64; "),
         // `value` is a `&`. So are the fields that a pattern finds behind it.
         Shape::Copied(copied) => match &**copied {

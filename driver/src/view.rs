@@ -92,10 +92,11 @@ fn definition(shape: &Shape) -> String {
 fn function(f: &Function) -> String {
     let parameter = |(name, shape): &(String, Shape)| named_type(name, shape);
     format!(
-        r#"{{"owner": {}, "name": {}, "symbol": {}, "params": {}, "result": {}, "error": {}, "borrows": {}}}"#,
+        r#"{{"owner": {}, "name": {}, "symbol": {}, {}"params": {}, "result": {}, "error": {}, "borrows": {}}}"#,
         optional(f.owner.as_deref().map(string)),
         string(&f.name),
         string(&f.symbol),
+        f.lent_symbol.as_deref().map(|s| format!(r#""lent_symbol": {}, "#, string(s))).unwrap_or_default(),
         list(f.parameters.iter().map(parameter)),
         type_use(&f.result),
         optional(f.error.as_ref().map(type_use)),

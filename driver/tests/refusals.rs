@@ -50,8 +50,7 @@ fn types_that_cannot_cross() {
     refused_fn("pub fn f(x: &mut str)", &["`&mut str`"]);
     refused_fn("pub fn f(x: &&str)", &["`&&str`", "without the first `&`"]);
     refused_fn("pub fn f(x: &mut &[u8])", &["`&mut &[u8]`", "without the first `&`"]);
-    refused_fn("pub fn f(x: &mut Obj) -> &mut Obj", &["`&mut Obj`", "offer a function"]);
-    refused_fn("pub fn f(x: &mut Obj) -> &Obj", &["`x`", "&mut"]);
+    refused_fn("pub fn f(x: &mut Obj) -> Option<&mut P>", &["`&mut P`", "offer a function"]);
     refused_fn("pub fn f(x: &mut [u8]) -> &mut [u8]", &["`&mut [u8]`", "offer a function"]);
     refused_fn("pub fn f() -> Result<u8, Obj>", &["Obj", "error"]);
     refused_fn("pub fn f() -> impl Copy", &["impl Copy"]);
@@ -189,23 +188,7 @@ fn results_borrowed_from_a_copy_type() {
     );
 }
 
-/// Blood lets go of `&mut` when the call returns. A later call through `&self` could then free what the
-/// result points to: here `set` replaces the text that `get` has lent.
-#[test]
-fn results_borrowed_from_a_mutable_object() {
-    refused(
-        "use std::cell::RefCell;
-         #[blood::visible] pub struct S { c: RefCell<String> }
-         impl S {
-             pub fn get(&mut self) -> &str { self.c.get_mut() }
-             pub fn set(&self, s: &str) { *self.c.borrow_mut() = s.to_string(); }
-         }",
-        &["`S::get`", "`self`", "`&self` method", "free function"],
-    );
-    refused_fn("pub fn f(x: &mut Obj) -> Option<&[u8]>", &["`x`", "&mut"]);
-}
-
-/// The same for a function on types with a lifetime: `Cut` is `Copy`, `Reader` is not, and `Held` can take
+/// [`refused_fn`] for one on types with a lifetime: `Cut` is `Copy`, `Reader` is not, and `Held` can take
 /// something in through `&`.
 fn refused_borrow(function: &str, want: &[&str]) {
     let source = format!(
@@ -230,6 +213,12 @@ fn borrowed_types_that_link_two_parameters() {
          impl<'a> S<'a> { pub fn keep(&mut self, t: &'a str) { self.t = t } }",
         &["`S::keep`", "`self`", "`t`", "skip"],
     );
+    // Behind the `&mut` that a value holds is a place to keep it in, too.
+    refused(
+        "#[blood::visible] pub struct S<'a, 'b> { all: &'a mut Vec<&'b str> }
+         impl<'a, 'b> S<'a, 'b> { pub fn add(&mut self, t: &'b str) { self.all.push(t) } }",
+        &["`S::add`", "`self`", "`t`", "`'b`"],
+    );
     // The same within one parameter: such a value can keep a borrow of itself, and Rust then lends it forever.
     refused_borrow("fn f<'a>(x: &'a Held<'a>) {}", &["`x`", "`'a`", "twice"]);
 }
@@ -244,26 +233,11 @@ fn results_borrowed_from_a_borrowed_value() {
     }
 }
 
-/// Rust would lend these exclusively for as long as the value lives. Blood would lend them to be read.
+/// Blood lets others read a list that lends, and an object could change it meanwhile.
 #[test]
-fn types_borrowed_from_a_mutable_parameter() {
-    refused_borrow("fn f(x: &mut Obj) -> Reader<'_> { loop {} }", &["`x`", "&mut"]);
-    refused_borrow("fn f(x: &mut Obj) -> Option<Cut<'_>> { loop {} }", &["`x`", "&mut"]);
-    refused_borrow("fn f(x: &mut [u8]) -> Cut<'_> { loop {} }", &["`x`", "&mut"]);
-}
-
-/// Whoever has such a value is the only one to use what it points to, and Blood cannot promise that.
-#[test]
-fn types_that_hold_an_exclusive_borrow() {
-    let inner = "pub struct Inner<'a>(Option<&'a mut u8>);";
-    for field in ["&'a mut Vec<u8>", "Inner<'a>", "Vec<Inner<'a>>", "std::slice::IterMut<'a, u8>"] {
-        let source = format!("{inner} #[blood::visible] pub struct S<'a> {{ f: {field} }}");
-        refused(&source, &["`S`", "`&mut`", "only one"]);
-    }
-    refused(
-        "#[blood::visible] pub struct S<'a> { f: std::cell::RefMut<'a, u8> }",
-        &["`S`", "`&mut`", "only one"],
-    );
+fn objects_borrowed_from_a_mutable_slice() {
+    refused_borrow("fn f(x: &mut [u8]) -> Cut<'_> { loop {} }", &["`x`", "`&mut` slice", "Take a `&` slice"]);
+    refused_borrow("fn f(x: &mut [u8]) -> Option<Reader<'_>> { loop {} }", &["`x`", "`&mut` slice"]);
 }
 
 #[test]
@@ -383,7 +357,6 @@ fn names_that_clash() {
 #[test]
 fn types_that_cannot_be_exposed() {
     refused("#[blood::expose] pub use std::vec::Vec;", &["`Vec`", "generic"]);
-    refused("#[blood::expose] pub use std::fmt::Formatter;", &["`Formatter`", "`&mut`"]);
     refused("#[blood::expose] pub use std::arch::x86_64::__m128i;", &["`__m128i`", "16", "bad.rs:1"]);
     refused("#[blood::expose] pub use std::path::Path;", &["`Path`", "size"]);
     refused("#[blood::expose] pub use std::fs::copy;", &["`copy`", "struct or enum"]);

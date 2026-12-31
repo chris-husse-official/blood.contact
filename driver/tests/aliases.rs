@@ -100,6 +100,46 @@ fn iterators_without_a_name() {
     );
 }
 
+/// What an object lends through `&mut` is lent to one. Blood keeps the object from being read meanwhile, so a type
+/// may count on it, whether it holds the `&mut` itself or gives out parts of it.
+#[test]
+fn borrows_from_a_mutable_object() {
+    let view = view(
+        "#[blood::visible] pub struct Tree { name: std::cell::RefCell<String>, kids: Vec<Tree> }
+         #[blood::expose] pub type Drained<'a> = std::vec::Drain<'a, Tree>;
+         #[blood::visible] pub struct Pen<'a> { tree: &'a mut Tree }
+         #[blood::visible] #[derive(Clone, Copy)] pub struct Part<'a>(&'a str);
+         impl Tree {
+             pub fn drain(&mut self) -> Drained<'_> { self.kids.drain(..) }
+             pub fn name_mut(&mut self) -> &str { self.name.get_mut() }
+             pub fn first(&mut self) -> Option<&Tree> { self.kids.first() }
+             pub fn part(&mut self) -> Option<Part<'_>> { Some(Part(self.name.get_mut())) }
+             pub fn pen(&mut self) -> Pen<'_> { Pen { tree: self } }
+             pub fn kid(&mut self, i: usize) -> Option<&mut Tree> { self.kids.get_mut(i) }
+         }
+         impl<'a> Pen<'a> {
+             pub fn name(&mut self) -> &str { self.tree.name.get_mut() }
+             pub fn done(self) -> &'a Tree { self.tree }
+         }",
+    );
+    let borrows =
+        |name: &str| view["functions"].find("symbol", &format!("__blood_good__{name}"))["borrows"].clone();
+    for of_self in
+        ["Tree__drain", "Tree__name_mut", "Tree__first", "Tree__part", "Tree__pen", "Tree__kid", "Pen__name"]
+    {
+        assert_eq!(borrows(of_self), Json::parse(r#"[[{"param": 0}]]"#), "{of_self}");
+    }
+    assert_eq!(borrows("Pen__done"), Json::parse(r#"[[{"param": 0, "lifetime": 0}]]"#));
+    assert!(functions(&view).contains(&"Drained::next".into()));
+    // Of such a `&mut`, Blood calls the `&mut self` methods by where it is.
+    let lent: Vec<_> = (view["functions"].list().iter())
+        .filter(|f| f.keys().contains(&"lent_symbol"))
+        .map(|f| f["lent_symbol"].str())
+        .collect();
+    assert_eq!(lent.len(), 6, "{lent:?}");
+    assert!(lent.contains(&"__blood_good__0lent__Tree__drain"), "{lent:?}");
+}
+
 /// The `pub type` says which lifetimes a type has. A value for others would not be one of that type.
 #[test]
 fn lifetimes_of_the_alias() {
@@ -184,9 +224,6 @@ fn aliases_that_cannot_be_exposed() {
     let set = "std::collections::BTreeSet<String>";
     let twice = format!("#[blood::expose] pub type A = {set}; #[blood::expose] pub type B = {set};");
     refused(&twice, &["`B`", "already", "`A`"]);
-    for of in ["std::slice::IterMut<'a, u8>", "std::vec::IntoIter<&'a mut u8>"] {
-        refused(&format!("#[blood::expose] pub type Walk<'a> = {of};"), &["`Walk`", "`&mut`"]);
-    }
     refused(
         "#[blood::visible] pub fn f(x: &std::collections::BTreeSet<u8>) {}",
         &["`x`", "generic", "#[blood::expose] pub type"],

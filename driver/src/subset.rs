@@ -15,7 +15,7 @@ use rustc_middle::ty::{self, AdtDef, GenericArgs, GenericArgsRef, Ty, TyCtxt, Ty
 use rustc_span::{DUMMY_SP, Span, Symbol, kw, sym};
 use rustc_trait_selection::infer::InferCtxtExt;
 use rustc_trait_selection::traits::{ObligationCause, ObligationCtxt};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
 pub struct Crate {
     pub name: String,
@@ -86,6 +86,18 @@ impl Shape {
             .then_some(some)
     }
 
+    /// The object that such a result refers to as `&mut`. Blood calls its `&mut self` methods by where it is.
+    fn lent_mut(&self) -> Option<&Object> {
+        match (self, self.optional()) {
+            (_, Some(some)) => some.lent_mut(),
+            (Shape::Ref { mutable: true, to }, _) => match &**to {
+                Shape::Object(object) => Some(object),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
     /// The element types of the buffers that such a value may own.
     pub fn buffers(&self) -> BTreeSet<&'static str> {
         match self {
@@ -151,6 +163,8 @@ pub struct Function {
     pub name: String,
     pub path: String,
     pub symbol: String,
+    /// A second wrapper for a `&mut self` method, if Rust lends such objects as `&mut`: see [`Shape::lent_mut`].
+    pub lent_symbol: Option<String>,
     pub parameters: Vec<(String, Shape)>,
     /// The result, or `T` of a `Result<T, E>`.
     pub result: Shape,
@@ -200,7 +214,18 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
     types.extend(messages.collect::<BTreeMap<_, _>>().into_values());
     let results = functions.iter().flat_map(|f| [Some(&f.result), f.error.as_ref()]).flatten();
     let elements: BTreeSet<_> = types.iter().chain(results).flat_map(Shape::buffers).collect();
-    // No function or type has a name that starts with a digit, so none can have such a symbol.
+    // No function or type has a name that starts with a digit, so none can have the symbols that are made here.
+    let lent: BTreeSet<_> =
+        functions.iter().filter_map(|f| Some(f.result.lent_mut()?.name.clone())).collect();
+    for f in &mut functions {
+        if let Some((name, Shape::Ref { mutable: true, to })) = f.parameters.first()
+            && let ("self", Shape::Object(object)) = (name.as_str(), &**to)
+            && lent.contains(&object.name)
+        {
+            let item = f.symbol.strip_prefix(&collector.prefix).expect("every symbol starts with it");
+            f.lent_symbol = Some(format!("{}__0lent{item}", collector.prefix));
+        }
+    }
     let take = |element| Take { element, symbol: format!("{}__0take_{element}", collector.prefix) };
     Crate {
         takes: elements.into_iter().map(take).collect(),
@@ -316,11 +341,6 @@ impl<'tcx> Collector<'_, 'tcx> {
             error(&format!("is generic: give it its parameters, as in {EXAMPLE}"));
         } else if t.alias.is_some() && self.crosses_as_it_is(t.ty(tcx)) {
             error("needs no mark: such a value crosses to Blood as it is");
-        } else if !borrows::lifetimes(tcx, t.ty(tcx)).is_empty() && self.holds_exclusive_borrow(t.ty(tcx)) {
-            error(
-                "has a lifetime parameter and holds a `&mut`. Its value has to be the only one to use what it \
-                 borrows, and Blood lends an object to be read by others meanwhile",
-            );
         }
         if !self.paths.contains_key(&t.named()) {
             error("cannot be named from the crate root: make its module public or re-export it");
@@ -340,29 +360,6 @@ impl<'tcx> Collector<'_, 'tcx> {
         let named = |plain: &Plain| matches!(plain.kind, PlainKind::Struct(_) | PlainKind::Enum(_));
         ty.ty_adt_def().is_some_and(|adt| self.is_option(adt))
             || self.plain(ty).is_some_and(|shape| !matches!(shape, Shape::Plain(plain) if named(&plain)))
-    }
-
-    /// Whether a value of the type holds a `&mut` anywhere, private fields and other crates included. What is
-    /// behind a trait object does not show; there, it helps that nothing borrows from a `&mut` parameter.
-    fn holds_exclusive_borrow(&self, ty: Ty<'tcx>) -> bool {
-        let tcx = self.tcx;
-        let (mut seen, mut todo) = (HashSet::new(), vec![ty]);
-        while let Some(ty) = todo.pop() {
-            // The parameters of a type are parts of it, so they need not be put into its fields.
-            let mut parts = ty.walk();
-            while let Some(part) = parts.next() {
-                match part.as_type().map(|ty| ty.kind()) {
-                    Some(ty::Ref(_, _, mutability)) if mutability.is_mut() => return true,
-                    // These name types that the value does not hold.
-                    Some(ty::FnPtr(..) | ty::Dynamic(..)) => parts.skip_current_subtree(),
-                    Some(ty::Adt(adt, _)) if seen.insert(adt.did()) => {
-                        todo.extend(adt.all_fields().map(|f| tcx.type_of(f.did).instantiate_identity()));
-                    }
-                    _ => {}
-                }
-            }
-        }
-        false
     }
 
     /// Whether the type is `Copy` for every lifetime, and not only for `'static`.
@@ -880,6 +877,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             name: bare_name.to_string(),
             path,
             symbol,
+            lent_symbol: None,
             parameters,
             result,
             error,
@@ -926,10 +924,14 @@ impl<'tcx> Collector<'_, 'tcx> {
             (Shape::Plain(Plain { kind: PlainKind::Option, .. }), ty::Adt(_, args)) => {
                 Ok(option(self.result(args.type_at(0))?))
             }
+            // Blood gets a type of its own for a borrowed object: `TRef`, or `TMut`.
+            (Shape::Ref { mutable: true, to }, _) if matches!(&**to, Shape::Object(object) if object.drop_symbol.is_some()) => {
+                Ok(shape)
+            }
             (Shape::Slice { mutable: true, .. } | Shape::Ref { mutable: true, .. }, _) => refuse(
-                "is `&mut`, and Blood gets nothing from Rust to change in place: offer a function that changes it",
+                "is `&mut`, and of what Rust lends, Blood can change in place an object that is not `Copy`, and \
+                 nothing else: offer a function that changes it",
             ),
-            // Blood gets a type of its own for a borrowed object, `TRef`.
             (Shape::Ref { to, .. }, &ty::Ref(_, of, _)) => match &**to {
                 Shape::Object(object) if object.drop_symbol.is_some() => Ok(shape),
                 Shape::String => Ok(Shape::Str),

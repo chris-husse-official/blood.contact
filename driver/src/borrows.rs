@@ -255,15 +255,10 @@ fn check_source(
     if source.lifetime.is_some() {
         return Ok(());
     }
+    // An object that is lent as `&mut` lends on: Blood lets nobody read it, either, while the result lives.
     let why = match shape.optional().unwrap_or(shape) {
-        // Blood sees the `&mut` end with the call, so it would allow a `&self` call while the result
-        // is alive. With a `RefCell` inside, that call can free what the result points to.
-        Shape::Ref { mutable: true, .. } => {
-            "which is `&mut`. Make it a `&self` method, or change the object in one method or free \
-             function and borrow in another"
-        }
-        // The elements of a `&mut` slice are plain data, which only `&mut` can change. So it may lend, but
-        // not to a value that Blood would let others use at the same time.
+        // Blood lets others read the elements of a list that lends, so nothing may still change them. A slice
+        // or a text as the result cannot, but an object could.
         Shape::Slice { mutable: true, .. } if result.opaque().is_some() => {
             "which is a `&mut` slice. Take a `&` slice"
         }
