@@ -3,14 +3,14 @@ namespace netapp
 
 /// What a program writes that runs `run`, and which ends with a trap. A fork copies no threads, so it needs a runtime
 /// of its own.
-priv fn trapped(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts, net.Rust } fails { std.os.Errno } {
+priv fn trapped(trap: str = "assertion_failed", run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts, net.Rust } fails { std.os.Errno } {
     let (status, said) = std.test.child_report() {
         net.use_second_runtime()
         run()
         std.os.eprint("still running") ?? ()
     }?
     std.test.assert_msg(std.sys.wait_exit(status) is .Code(code) && code == 101, said)
-    std.test.assert_msg(said.contains("blood trap: assertion_failed") && !said.contains("still running"), said)
+    std.test.assert_msg(said.contains("blood trap: $trap") && !said.contains("still running"), said)
     said
 }
 
@@ -69,5 +69,24 @@ test "cancel_gives_the_objects_back" {
             assert s.next() == .Some("A")
             s.release()
         }
+    }
+}
+
+/// A trap in a closure ends the program, whoever has called it: no thread of the runtime goes on without it.
+test "a_trap_in_a_task_ends_the_program" {
+    provide { std.test.TrapChild, std.os.Libc, net.Rust } {
+        let said = trapped("bounds_check") {
+            let numbers: Vec<u64> = [1, 2]
+            let task = net.Task.spawn((move numbers, 2u64), { move state => "${state.0[state.1]}" })
+            let _ = task.join()
+            let _ = net.nap(600_000)
+        }?
+        assert !said.contains("panicked")
+        // A thread of the runtime must not wait for the runtime, and tokio refuses it.
+        let waits = trapped() {
+            let task = net.Task.spawn((), { move _ => "${net.nap(1)}" })
+            let _ = task.join()
+        }?
+        assert waits.contains("Cannot start a runtime from within a runtime")
     }
 }

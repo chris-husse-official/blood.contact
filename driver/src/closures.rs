@@ -7,6 +7,17 @@
 //! The wrapper makes a Rust closure from the two. That one borrows from the wrapper's own frame, so rustc itself makes
 //! sure that no function can keep it, and it is neither `Send` nor `Sync`.
 //!
+//! If the parameter asks for a lifetime, for `Send` or for `Sync`, or is a `Box<dyn Fn()>`, Rust may keep the closure and
+//! call it from anywhere, when Blood's frame is long gone. So Blood gives nothing of its frame: the C function captures
+//! nothing, and next to it comes a value of Blood's, the state, and the function to run with it (see `Kept` in
+//! [`PRELUDE`]). Each call passes the address of the state in front of the context. Blood takes the state out of there for
+//! a `FnOnce`, changes it in place for a `FnMut`, and only reads it for a `Fn`.
+//!
+//! ```text
+//! <name>: extern "C" fn(<arguments>, [answer: u64], state: u64, context) -> Reply, <name>_context: *mut c_void,
+//! <name>_end: extern "C" fn(state: u64, context), <name>_end_context: *mut c_void, <name>_state: *const u64
+//! ```
+//!
 //! What Rust passes to the closure crosses as a result does (see [`crate::encode`]), except that every word is an
 //! argument of its own. An opaque value stays where it is, and its address follows the words: Blood moves it out with a
 //! helper `0take`. A `&mut` of plain data is a copy, and the address of the original follows, for a helper `0put`.
@@ -45,12 +56,26 @@ pub enum Kind {
     FnOnce,
 }
 
-/// A parameter that takes a closure for the length of the call.
+/// What Rust may do with a closure that can outlive the call or leave the thread. Blood gives such a one as a value, its
+/// state, and a function that captures nothing.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct Kept {
+    /// Call it on another thread, or drop it there.
+    pub send: bool,
+    /// Call it on several at once.
+    pub sync: bool,
+    /// Make more of it, which all have the same state.
+    pub clone: bool,
+}
+
+/// A parameter that takes a closure.
 #[derive(Clone)]
 pub struct Closure {
     pub kind: Kind,
-    /// What stands in front of the closure in the call: nothing, `&` or `&mut `.
-    pub passed: &'static str,
+    /// `None`: it is lent for the length of the call.
+    pub kept: Option<Kept>,
+    /// What stands before and after the closure in the call, such as `&` or `rt::boxed::Box::new(` and `)`.
+    pub passed: (&'static str, &'static str),
     pub parameters: Vec<Given>,
     /// What it gives, or `T` of a `Result<T, E>`.
     pub result: Answer,
@@ -243,6 +268,66 @@ pub const PRELUDE: &str = r#"
         place.as_mut_ptr() as usize as u64
     }
 
+    /// The state of a closure that Rust keeps, as Blood's own words, and the function to run with it. Dropping it drops
+    /// the state.
+    ///
+    /// It is `Send` and `Sync` because Blood asks of the state what the bounds of the parameter say. Where they say
+    /// nothing, no code can have relied on either: the closure's type is a parameter there, or a `dyn` without them.
+    struct Kept {
+        end: extern "C" fn(u64, *mut rt::ffi::c_void),
+        /// Whether a call that has the state out to change it has not put it back.
+        is_lost: rt::cell::Cell<bool>,
+        // Blood's `Fn` closures may share a state that changes inside, an atomic one for example.
+        words: rt::cell::UnsafeCell<[rt::mem::MaybeUninit<u64>; KEPT]>,
+    }
+
+    /// Eight words for the state, which is in a box if it is larger, and two for the function.
+    const KEPT: usize = 10;
+
+    unsafe impl Send for Kept {}
+    unsafe impl Sync for Kept {}
+    // Blood's code never unwinds, so no one sees a state that is half changed.
+    impl rt::panic::UnwindSafe for Kept {}
+    impl rt::panic::RefUnwindSafe for Kept {}
+
+    impl Kept {
+        /// Takes the state over whose words are at `from`.
+        #[inline(always)]
+        unsafe fn take(end: extern "C" fn(u64, *mut rt::ffi::c_void), from: *const u64) -> Self {
+            let words = unsafe { from.cast::<rt::cell::UnsafeCell<_>>().read() };
+            Kept { end, is_lost: rt::cell::Cell::new(false), words }
+        }
+
+        /// Where the state is.
+        #[inline(always)]
+        fn place(&self) -> u64 {
+            self.words.get() as usize as u64
+        }
+
+        /// The same for a call that changes it. There is none if Blood stopped in the middle of another one.
+        #[inline(always)]
+        fn place_to_change(&self) -> u64 {
+            if self.is_lost.get() {
+                no_answer();
+            }
+            self.place()
+        }
+
+        /// Gives the state to Blood, which finds it at the address of the result.
+        #[inline(always)]
+        fn give(self) -> rt::mem::ManuallyDrop<Self> {
+            rt::mem::ManuallyDrop::new(self)
+        }
+    }
+
+    impl rt::ops::Drop for Kept {
+        fn drop(&mut self) {
+            if !self.is_lost.get() {
+                (self.end)(self.place(), rt::ptr::null_mut());
+            }
+        }
+    }
+
     #[cold]
     #[inline(never)]
     fn no_answer() -> ! {
@@ -288,25 +373,48 @@ pub fn argument(a: &str, closure: &Closure) -> Argument {
         body += "let mut answer = rt::mem::MaybeUninit::uninit();\n";
         passed.push("address(&mut answer)".into());
     }
+    if closure.kept.is_some() {
+        let place = if closure.kind == Kind::FnMut { "place_to_change" } else { "place" };
+        passed.push(format!("{a}_kept.{place}()"));
+    }
     declared.extend(passed.iter().map(|_| "u64"));
     declared.push("*mut rt::ffi::c_void");
-    passed.push(format!("{a}_context"));
+    // What Rust keeps captures nothing, and what it gets for that is the thread's that passes it.
+    passed.push(if closure.kept.is_some() { "rt::ptr::null_mut()".into() } else { format!("{a}_context") });
     let _ = writeln!(body, "let reply = {a}({});", passed.join(", "));
+    if closure.kept.is_some() && closure.kind == Kind::FnMut {
+        let _ = writeln!(body, "if reply.status == 0 {{ {a}_kept.is_lost.set(true); }}");
+    }
 
-    let start = match closure.kind {
-        Kind::Fn => format!("let _running = Running::new({a}_mark);"),
-        Kind::FnMut | Kind::FnOnce => format!("borrowed({a}_mark);"),
+    let start = match (closure.kept, closure.kind) {
+        // The state of a `Fn` is only lent to it, so it may run any number of times at once.
+        (Some(_), Kind::Fn | Kind::FnMut) => format!("let {a}_kept = &{a}_kept;"),
+        (Some(_), Kind::FnOnce) => format!("let {a}_kept = {a}_kept.give();"),
+        (None, Kind::Fn) => format!("let _running = Running::new({a}_mark);"),
+        (None, Kind::FnMut | Kind::FnOnce) => format!("borrowed({a}_mark);"),
     };
+    let mut parameters =
+        format!("{a}: extern \"C\" fn({}) -> Reply, {a}_context: *mut rt::ffi::c_void", declared.join(", "));
+    let mut prepared = format!("let {a}_mark = &rt::cell::Cell::new(false);");
+    if closure.kept.is_some() {
+        let _ = write!(
+            parameters,
+            ", {a}_end: extern \"C\" fn(u64, *mut rt::ffi::c_void), _{a}_end_context: *mut rt::ffi::c_void, \
+             {a}_state: *const u64"
+        );
+        let kept = format!("unsafe {{ Kept::take({a}_end, {a}_state) }}");
+        prepared = match closure.kept {
+            Some(Kept { clone: true, .. }) => format!("let {a}_kept = rt::sync::Arc::new({kept});"),
+            _ => format!("let {a}_kept = {kept};"),
+        };
+    }
+    let (before, after) = closure.passed;
     let names: Vec<_> = (0..closure.parameters.len()).map(|i| format!("x{i}")).collect();
     Argument {
-        declared: format!(
-            "{a}: extern \"C\" fn({}) -> Reply, {a}_context: *mut rt::ffi::c_void",
-            declared.join(", ")
-        ),
-        prepared: format!("let {a}_mark = &rt::cell::Cell::new(false);"),
+        declared: parameters,
+        prepared,
         passed: format!(
-            "{}move |{}| {{\n{start}\n{body}{}\n}}",
-            closure.passed,
+            "{before}move |{}| {{\n{start}\n{body}{}\n}}{after}",
             names.join(", "),
             answer(closure)
         ),

@@ -2,7 +2,7 @@
 //! because only cargo knows all of them, and their paths depend on where the view ends up.
 
 use crate::borrows::Source;
-use crate::closures::{Answer, Closure, Given};
+use crate::closures::{Answer, Closure, Given, Kept};
 use crate::erased::Parameter;
 use crate::exact;
 use crate::fail;
@@ -279,7 +279,7 @@ fn type_use(shape: &Shape) -> String {
 }
 
 /// `take` and `put` name the helpers that move a value to Blood and to Rust.
-fn closure_use(Closure { kind, parameters, result, error, .. }: &Closure) -> String {
+fn closure_use(Closure { kind, kept, parameters, result, error, .. }: &Closure) -> String {
     let helper = |key: &str, symbol: Option<&String>| {
         symbol.map(|symbol| format!(r#", "{key}": {}"#, string(symbol))).unwrap_or_default()
     };
@@ -294,9 +294,11 @@ fn closure_use(Closure { kind, parameters, result, error, .. }: &Closure) -> Str
         let put = helper("put", put.as_ref().map(|p| &p.symbol));
         format!(r#"{{"type": {}{put}}}"#, type_use(shape))
     };
+    let kept = kept.map(|Kept { send, sync, .. }| format!(r#""kept": {{"send": {send}, "sync": {sync}}}, "#));
     format!(
-        r#"{{"kind": "closure", "call": "{}", "params": {}, "result": {}, "error": {}}}"#,
+        r#"{{"kind": "closure", "call": "{}", {}"params": {}, "result": {}, "error": {}}}"#,
         kind.name(),
+        kept.unwrap_or_default(),
         list(parameters.iter().map(given)),
         answer(result),
         optional(error.as_ref().map(answer)),

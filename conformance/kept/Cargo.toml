@@ -1,0 +1,10 @@
+[package]
+name = "kept"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+rayon = "1.12"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }

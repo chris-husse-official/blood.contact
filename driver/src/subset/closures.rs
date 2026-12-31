@@ -6,7 +6,7 @@
 
 use super::{Collector, Refusal, STAYS, Shape, UNSUPPORTED};
 use crate::borrows;
-use crate::closures::{Answer, Closure, Given, Helped, Kind, fits};
+use crate::closures::{Answer, Closure, Given, Helped, Kept, Kind, fits};
 use crate::erased;
 use crate::generic;
 use rustc_hir::LangItem;
@@ -25,6 +25,7 @@ pub struct Bounds<'tcx> {
 #[derive(Clone, Copy)]
 pub struct Bound<'tcx> {
     kind: ClosureKind,
+    kept: Option<Kept>,
     /// A tuple.
     parameters: Ty<'tcx>,
     result: Ty<'tcx>,
@@ -36,8 +37,6 @@ const NAMED: &str = "is a closure whose arguments have a lifetime with a name: l
 const LENDS: &str =
     "is a borrow that the closure gives, and Blood cannot promise to keep it: let it give a value of its own";
 const OPEN: &str = "is a type that the caller chooses, and Blood has to know those of a closure: write a function for one type";
-const THREADS: &str =
-    "is a closure that other threads may call: Blood lends one to the thread of the call only";
 
 impl<'tcx> Bounds<'tcx> {
     pub fn has(&self, index: u32) -> bool {
@@ -50,6 +49,8 @@ impl<'tcx> Bounds<'tcx> {
             let of = match bound.kind().skip_binder() {
                 ty::ClauseKind::Trait(bound) => bound.self_ty(),
                 ty::ClauseKind::Projection(bound) => bound.projection_term.self_ty(),
+                // What Rust keeps holds no borrow, so it lives as long as anything.
+                ty::ClauseKind::TypeOutlives(bound) => bound.0,
                 _ => return true,
             };
             !parameter(of).is_some_and(|index| self.has(index))
@@ -84,14 +85,10 @@ impl<'tcx> Collector<'_, 'tcx> {
             let call = traits().find_map(|b| Some((tcx.fn_trait_kind_from_def_id(b.def_id())?, b)));
             let Some((kind, call)) = call else { continue };
             let name = generic.name;
+            let mut kept = None;
             for bound in traits() {
                 let is_auto = tcx.trait_is_auto(bound.def_id());
-                let of_threads = is_auto
-                    && (tcx.is_diagnostic_item(sym::Send, bound.def_id())
-                        || tcx.is_lang_item(bound.def_id(), LangItem::Sync));
-                if of_threads {
-                    return Err(format!("`{name}` {THREADS}"));
-                }
+                self.keep(&mut kept, bound.def_id());
                 let is_harmless = is_auto
                     || tcx.fn_trait_kind_from_def_id(bound.def_id()).is_some()
                     || [
@@ -109,16 +106,23 @@ impl<'tcx> Collector<'_, 'tcx> {
                 }
             }
             for bound in &bounds {
-                let ty::ClauseKind::TypeOutlives(ty::OutlivesPredicate(ty, lifetime)) =
-                    bound.kind().skip_binder()
-                else {
-                    continue;
-                };
-                if of(ty) {
+                if let ty::ClauseKind::TypeOutlives(ty::OutlivesPredicate(ty, _)) = bound.kind().skip_binder()
+                    && of(ty)
+                {
+                    kept.get_or_insert_default();
+                }
+            }
+            if let Some(kept) = &mut kept {
+                let has = |item| traits().any(|bound| tcx.is_lang_item(bound.def_id(), item));
+                if has(LangItem::Copy) || has(LangItem::Clone) && kind != ClosureKind::Fn {
                     return Err(format!(
-                        "`{name}` is a closure that has to live for `{lifetime}`, and Blood lends one for the call only"
+                        "`{name}` is a closure that Rust may keep and copy, and Blood's state for one exists once: \
+                         only a `Fn() + Clone` can share it"
                     ));
                 }
+                kept.clone = has(LangItem::Clone);
+                // Two of them can run at once if one of them can go to another thread.
+                kept.sync |= kept.clone && kept.send;
             }
             let result = bounds.iter().filter_map(|b| b.as_projection_clause()).find(|b| {
                 of(b.skip_binder().projection_term.self_ty())
@@ -131,30 +135,47 @@ impl<'tcx> Collector<'_, 'tcx> {
                     "`{name}` is a closure that may give anything: say what, as in `Fn() -> u64`"
                 ));
             };
-            found.push((index, self.bound(item, kind, parameters, result)));
+            found.push((index, self.bound(item, (kind, kept), parameters, result)));
         }
         Ok(Bounds { known: found })
+    }
+
+    /// Notes what the auto trait `item` lets Rust do with a closure, if it is one about threads.
+    fn keep(&self, kept: &mut Option<Kept>, item: DefId) {
+        if self.tcx.is_diagnostic_item(sym::Send, item) {
+            kept.get_or_insert_default().send = true;
+        } else if self.tcx.is_lang_item(item, LangItem::Sync) {
+            kept.get_or_insert_default().sync = true;
+        }
     }
 
     fn bound(
         &self,
         item: DefId,
-        kind: ClosureKind,
+        (kind, kept): (ClosureKind, Option<Kept>),
         parameters: ty::Binder<'tcx, Ty<'tcx>>,
         result: ty::Binder<'tcx, Ty<'tcx>>,
     ) -> Bound<'tcx> {
         let tcx = self.tcx;
         let freed = |ty| generic::normalized(tcx, item, tcx.liberate_late_bound_regions(item, ty));
-        Bound { kind, parameters: freed(parameters), result: freed(result) }
+        Bound { kind, kept, parameters: freed(parameters), result: freed(result) }
     }
 
     /// The closure that a parameter of the type `ty` takes, if it takes one.
     pub fn closure(&self, closures: &Bounds<'tcx>, item: DefId, ty: Ty<'tcx>) -> Option<Found<'tcx>> {
         let tcx = self.tcx;
         let (of, passed) = match *ty.kind() {
-            ty::Ref(_, of, mutability) => (of, if mutability.is_mut() { "&mut " } else { "&" }),
-            _ => (ty, ""),
+            ty::Ref(_, of, mutability) => (of, (if mutability.is_mut() { "&mut " } else { "&" }, "")),
+            // The allocator has no parameter of its own in a signature.
+            ty::Adt(adt, args) => match self.pointer(adt) {
+                Some(new) if matches!(args.type_at(0).kind(), ty::Dynamic(..)) => {
+                    (args.type_at(0), (new, ")"))
+                }
+                _ => (ty, ("", "")),
+            },
+            _ => (ty, ("", "")),
         };
+        let is_lent = ty.is_ref();
         if let Some(index) = parameter(of) {
             let (_, bound) = closures.known.iter().find(|(i, _)| *i == index)?;
             return Some(self.called(*bound, passed));
@@ -168,14 +189,11 @@ impl<'tcx> Collector<'_, 'tcx> {
             ty::Dynamic(bounds, _) => {
                 let principal = bounds.principal()?;
                 let kind = tcx.fn_trait_kind_from_def_id(principal.def_id())?;
-                if passed.is_empty() {
+                if passed.0.is_empty() {
                     return refuse(UNSUPPORTED);
                 }
-                if bounds.auto_traits().any(|item| {
-                    tcx.is_diagnostic_item(sym::Send, item) || tcx.is_lang_item(item, LangItem::Sync)
-                }) {
-                    return refuse(THREADS);
-                }
+                let mut kept = (!is_lent).then(Kept::default);
+                bounds.auto_traits().for_each(|item| self.keep(&mut kept, item));
                 let parameters = principal.map_bound(|principal| principal.args.type_at(0));
                 // Of a type, unlike of a bound, the body may assume that it is a valid one.
                 let mut is_named = false;
@@ -185,13 +203,27 @@ impl<'tcx> Collector<'_, 'tcx> {
                 }
                 let result =
                     bounds.projection_bounds().next()?.map_bound(|b| b.term.as_type()).transpose()?;
-                Some(self.called(self.bound(item, kind, parameters, result), passed))
+                Some(self.called(self.bound(item, (kind, kept), parameters, result), passed))
             }
             _ => None,
         }
     }
 
-    fn called(&self, bound: Bound<'tcx>, passed: &'static str) -> Found<'tcx> {
+    /// How a pointer that owns a closure is made.
+    fn pointer(&self, adt: ty::AdtDef<'tcx>) -> Option<&'static str> {
+        let is = |name| self.tcx.is_diagnostic_item(name, adt.did());
+        if adt.is_box() {
+            Some("rt::boxed::Box::new(")
+        } else if is(sym::Arc) {
+            Some("rt::sync::Arc::new(")
+        } else if is(sym::Rc) {
+            Some("rt::rc::Rc::new(")
+        } else {
+            None
+        }
+    }
+
+    fn called(&self, bound: Bound<'tcx>, passed: (&'static str, &'static str)) -> Found<'tcx> {
         let ty::Tuple(parameters) = *bound.parameters.kind() else {
             return Err(Refusal { ty: bound.parameters, why: UNSUPPORTED.into() });
         };
@@ -233,7 +265,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             ClosureKind::FnOnce => Kind::FnOnce,
         };
         let (result, error) = (answer(ok)?, error.map(answer).transpose()?);
-        Ok(Closure { kind, passed, parameters, result, error })
+        Ok(Closure { kind, kept: bound.kept, passed, parameters, result, error })
     }
 
     /// How an argument of a closure crosses: as a result does.
@@ -277,7 +309,13 @@ impl<'tcx> Collector<'_, 'tcx> {
         let types = inputs.map(|(i, ty)| if is_closure(i) { tcx.types.unit } else { *ty });
         let types: Vec<_> = types.chain([signature.output()]).collect();
         let of_others: Vec<_> = types.iter().flat_map(|ty| borrows::lifetimes(tcx, *ty)).collect();
-        for (i, ty) in signature.inputs().iter().enumerate().filter(|(i, _)| is_closure(*i)) {
+        // The lifetime of one that owns all it has says nothing about another.
+        let is_owned = |ty: Ty<'tcx>, i: usize| {
+            !ty.is_ref() && matches!(&parameters[i].1, Shape::Closure(closure) if closure.kept.is_some())
+        };
+        let lent =
+            signature.inputs().iter().enumerate().filter(|(i, ty)| is_closure(*i) && !is_owned(**ty, *i));
+        for (i, ty) in lent {
             let own = borrows::lifetimes(tcx, *ty);
             if own.iter().any(|lifetime| lifetime.is_static()) {
                 return Err(format!(
