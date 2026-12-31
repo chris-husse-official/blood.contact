@@ -46,3 +46,13 @@ formats! {
 pub fn convert<T: Serialize, U: DeserializeOwned>(value: T) -> Result<U, serde_json::Error> {
     serde_json::from_value(serde_json::to_value(value)?)
 }
+#[cfg_attr(blood, blood::visible)]
+pub fn q8<T: DeserializeOwned>(x: &str) -> Option<T> { serde_json::from_str(x).ok() }
+
+/// The value that the text starts with, and the rest of the text.
+#[cfg_attr(blood, blood::visible)]
+pub fn next_json<T: DeserializeOwned>(text: &str) -> Result<(T, &str), serde_json::Error> {
+    let mut values = serde_json::Deserializer::from_str(text).into_iter();
+    let value = values.next().unwrap_or_else(|| serde_json::from_str(""))?;
+    Ok((value, &text[values.byte_offset()..]))
+}

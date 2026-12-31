@@ -64,5 +64,9 @@ test "calls_that_go_on_while_blood_does_not_wait" {
         let started = response.start_json<Basket>()
         assert started.wait()? == basket(9)
         net.start_exchange<Basket, Known>(http, url, basket(4)).cancel()
+
+        let both: net.StartedExchangeAsTwo<Vec<Basket>, Vec<Known>> = net.start_exchange_as_two(http, url, [basket(5), basket(6)])
+        let (first, second, third) = both.wait()?
+        assert first == [basket(5), basket(6)] && second == [Known { id: 5 }, Known { id: 6 }] && third == first
     }
 }

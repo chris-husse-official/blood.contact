@@ -24,7 +24,7 @@ pub enum Data {
     /// By its Rust name; `char` is one, too.
     Scalar(&'static str),
     String,
-    /// `flat` if a result holds the elements as one block, as Rust has them in memory.
+    /// `flat` if the elements cross as one block, as Rust has them in memory.
     List {
         of: Box<Data>,
         flat: bool,
@@ -186,16 +186,22 @@ impl<'tcx> Collector<'_, 'tcx> {
         std::mem::take(&mut self.data.borrow_mut().reached)
     }
 
-    pub(super) fn report_not_data(&self, t: &ExposedType, NotData { ty, why, path }: &NotData<'tcx>) {
-        let path = path.iter().rev().map(|field| format!("`{field}`")).collect::<Vec<_>>().join(", ");
-        // Without a path it is the type itself.
-        let part =
-            if path.is_empty() { String::new() } else { format!("holds a `{ty}` (through {path}), which ") };
+    pub(super) fn report_not_data(&self, t: &ExposedType, why: &NotData<'tcx>) {
         let message = format!(
-            "is marked as `data`, but it {part}{why}. Give Blood another type for it, with \
-             `#[blood::expose(as = Type)] pub use`, or remove `data`, and Blood gets an object"
+            "is marked as `data`, but it {}. Give Blood another type for it, with \
+             `#[blood::expose(as = Type)] pub use`, or remove `data`, and Blood gets an object",
+            self.blame(why)
         );
         self.error(t.span, t.name.as_str(), &message);
+    }
+
+    /// What is wrong with the type, after "it", with the way to the part that is to blame.
+    pub(super) fn blame(&self, NotData { ty, why, path }: &NotData<'tcx>) -> String {
+        if path.is_empty() {
+            return why.to_string();
+        }
+        let path: Vec<_> = path.iter().rev().map(|field| format!("`{field}`")).collect();
+        format!("holds a `{ty}` (through {}), which {why}", path.join(", "))
     }
 
     /// The type as data, if it is.
@@ -252,8 +258,11 @@ impl<'tcx> Collector<'_, 'tcx> {
                 _ => false,
             };
             if types.iter().any(is_taken) || found.iter().any(|other| other.name == definition.name) {
-                let message =
-                    format!("needs the name `{}` in Blood, which another type has", definition.name);
+                let message = format!(
+                    "needs the name `{}` in Blood, which another type has: give it one of its own, as in \
+                     `#[blood::expose] pub type Other = {ty};`",
+                    definition.name
+                );
                 self.error(DUMMY_SP, &ty.to_string(), &message);
             }
             found.push(definition.clone());
@@ -326,7 +335,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 Ok(Data::Tuple(parts.iter().map(|part| self.look(part, added)).collect::<Result<_, _>>()?))
             }
             ty::Array(of, len) => {
-                let Some(len) = len.try_to_target_usize(tcx) else { return refuse(UNSUPPORTED) };
+                let Some(len) = self.array_len(len) else { return refuse(UNSUPPORTED) };
                 let of = self.look(of, added)?;
                 if len == 0 {
                     return refuse("is empty, and Blood has no such array");
@@ -531,12 +540,15 @@ impl<'tcx> Collector<'_, 'tcx> {
         Ok(Data::Named(name))
     }
 
-    /// Whether a result holds a list of these as one block. The two languages then have the same bytes for each.
+    /// Whether a list of these crosses as one block, in both directions. The two languages then have the same bytes for
+    /// each.
     fn is_flat(&self, ty: Ty<'tcx>, data: &Data) -> bool {
         match data {
             Data::Scalar(name) => *name != "char" && self.c_layout(ty).is_some(),
+            // One that crosses as another type is written as that.
             Data::Named(_) => {
-                ty.ty_adt_def().is_some_and(|adt| adt.is_struct())
+                let is_itself = |adt: AdtDef<'tcx>| !self.stand_ins.iter().any(|s| s.item == adt.did());
+                ty.ty_adt_def().is_some_and(|adt| adt.is_struct() && is_itself(adt))
                     && self.c_layout(ty).is_some_and(|(size, _)| size > 0)
             }
             _ => false,
@@ -592,7 +604,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 format!("({})", parts.iter().map(|part| self.source(part) + ",").collect::<String>())
             }
             ty::Array(of, len) => {
-                format!("[{}; {}]", self.source(of), len.try_to_target_usize(self.tcx).unwrap_or(0))
+                format!("[{}; {}]", self.source(of), self.array_len(len).unwrap_or(0))
             }
             ty::Adt(adt, args) => {
                 if let Some(ExposedType { alias: Some(alias), .. }) = self.exposed_as(ty)

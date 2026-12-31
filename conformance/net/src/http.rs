@@ -43,6 +43,18 @@ pub async fn exchange<Q: Serialize + Sync, A: DeserializeOwned>(
     response.error_for_status()?.json().await
 }
 
+/// The answer read as two types at once, and as one of them again.
+#[cfg_attr(blood, blood::visible)]
+pub async fn exchange_as_two<Q: Serialize + Sync, A: DeserializeOwned, B: DeserializeOwned>(
+    http: &Http,
+    url: &str,
+    questions: &[Q],
+) -> Result<(A, B, A), reqwest::Error> {
+    let send = || async { http.post(url).json(questions).send().await?.error_for_status() };
+    let (first, second) = tokio::try_join!(send(), send())?;
+    Ok((first.json().await?, second.json().await?, send().await?.json().await?))
+}
+
 /// Answers each request with the body that it has.
 #[cfg_attr(blood, blood::visible)]
 pub struct Echo {

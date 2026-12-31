@@ -24,6 +24,26 @@ fn name_outlives_the_map(move counts: maps.Counts) -> view str needs { maps.Rust
     first // refused: view_escapes
 }
 
+fn change_while_walking_entries(mut counts: maps.Counts) needs { maps.Rust } {
+    for (name, n) in counts.iter() {
+        if n == 0 { counts.clear() } // refused: live_view
+        assert name.len() > 0
+    }
+}
+
+fn entry_outlives_the_map(move counts: maps.Counts) -> u64 needs { maps.Rust } {
+    let entry = counts.first()
+    counts.release() // refused: live_view
+    if entry is .Some((name, _)) { name.len() } else { 0 }
+}
+
+/// The number is a copy.
+fn number_outlives_the_map(move counts: maps.Counts) -> u64 needs { maps.Rust } {
+    let n = if counts.first() is .Some((_, n)) { n } else { 0 }
+    counts.release()
+    n
+}
+
 fn walk_outlives_the_map(move counts: maps.Counts) needs { maps.Rust } {
     let names = counts.keys()
     counts.release() // refused: live_view

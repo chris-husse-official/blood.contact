@@ -112,6 +112,28 @@ fn futures_in_the_view() {
     assert!(!format!("{:?}", function(&view, "direct")).contains("async"));
 }
 
+/// The operation gets values of its own of all that crosses as a copy, also of what is behind a `&`.
+#[test]
+fn data_that_an_operation_keeps() {
+    let view = view(&format!(
+        "{RUNTIME}
+         use std::{{borrow::Cow, collections::BTreeMap}};
+         #[blood::visible] pub struct Obj {{ name: String }}
+         #[blood::visible] pub enum Tree {{ Leaf(char), All(Vec<Tree>) }}
+         #[blood::visible] pub async fn plain(a: char, b: &(u8, char), c: Option<[u8; 4]>, d: [u64; 9]) -> (char, [u8; 2]) {{ later().await; drop((c, d)); (a, [b.0; 2]) }}
+         #[blood::visible] pub async fn kept(a: Tree, b: &Tree, c: &[(u8, String)], d: Option<BTreeMap<String, u8>>) -> usize {{ later().await; drop((a, b, d)); c.len() }}
+         #[blood::visible] pub async fn cow(a: Cow<'static, str>, b: &Cow<'static, str>, c: Vec<Cow<'_, str>>) -> Cow<'static, str> {{ later().await; drop(c); format!(\"{{a}}{{b}}\").into() }}
+         #[blood::visible] pub async fn pair<'a>(a: &'a Obj, b: &str) -> (&'a str, usize) {{ later().await; (&a.name, b.len()) }}
+         async fn later() {{}}"
+    ));
+    let start = |name| &function(&view, name)["async"]["start"];
+    for name in ["plain", "kept", "cow"] {
+        assert_ne!(*start(name), Json::Null, "{name}: {}", reason(&view, &format!("start_{name}")));
+        assert_eq!(start(name)["lent"].list().len(), 0, "{name}");
+    }
+    assert!(reason(&view, "start_pair").contains("borrows from `a`"), "{}", reason(&view, "start_pair"));
+}
+
 #[test]
 fn nothing_starts_without_a_spawn() {
     let source = RUNTIME.replace("#[blood::spawn]", "");

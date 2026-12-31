@@ -144,7 +144,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             Some(value) if !is_list => {
                 let why = format!(
                     "holds a `{value}`: a value of Blood's own stands alone, in a `Vec` or in a slice, and in a \
-                     result in an `Option`. Make all of it the type parameter, or write a function that \
+                     result in an `Option` or a tuple. Make all of it the type parameter, or write a function that \
                      takes it apart"
                 );
                 Refusal { why: why.into(), ..refusal }

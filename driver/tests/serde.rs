@@ -92,7 +92,6 @@ fn where_a_blood_value_cannot_stand() {
     refused("#[blood::visible] pub fn f<T: Serialize>(_x: &mut [T]) {}", &["would change a copy"]);
     refused("#[blood::visible] pub fn f<T: Serialize>(x: &[T]) -> &[T] { x }", &["is a borrow of a copy"]);
     refused("#[blood::visible] pub fn f<T: Serialize>(_x: Vec<Option<T>>) {}", &["`_x` has the type", HOLDS]);
-    refused("#[blood::visible] pub fn f<T: Serialize>(_x: (u8, T)) {}", &["`_x` has the type", HOLDS]);
     refused("#[blood::visible] pub fn f<T: Serialize>(_x: Option<T>) {}", &["`_x` has the type", HOLDS]);
     refused(
         "#[blood::visible] pub fn f<T: DeserializeOwned>() -> Vec<Vec<T>> { todo!() }",
@@ -101,6 +100,14 @@ fn where_a_blood_value_cannot_stand() {
     refused(
         "#[blood::visible] pub fn f<T: Serialize>(x: &T) -> &T { x }",
         &["the result `&T`", "is a borrow of a copy"],
+    );
+    refused(
+        "#[blood::visible] pub fn f<T: DeserializeOwned + 'static>() -> &'static (T, u8) { loop {} }",
+        &["the result `&'static (T, u8)`", "is a borrow of a copy"],
+    );
+    refused(
+        "#[blood::visible] pub fn f<T: Serialize>(_x: (T, u8)) {}",
+        &["`_x` has the type `(T, u8)`", HOLDS],
     );
 }
 

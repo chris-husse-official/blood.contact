@@ -370,7 +370,7 @@ fn start_wrapper(function: &Function, start: &Start) -> String {
             Shape::Scalar(_) | Shape::Plain(_) | Shape::Object(_) | Shape::Ref { .. } => return argument,
             // The wrapper has made these, and the operation takes them with it.
             Shape::String | Shape::Vec(_) | Shape::Nested(_) => return argument,
-            Shape::Message { .. } | Shape::Copied(_) | Shape::Definition(_) => {
+            Shape::Message { .. } | Shape::Copied(_) | Shape::Cow(_) | Shape::Definition(_) => {
                 unreachable!("refused as a parameter")
             }
         };

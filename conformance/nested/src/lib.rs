@@ -21,6 +21,16 @@ pub enum Key {
     Nothing,
 }
 
+/// The same with a `bool` and padding.
+#[cfg_attr(blood, blood::visible)]
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Marked {
+    pub id: u32,
+    pub on: bool,
+    pub at: Point,
+}
+
 /// Holds itself in every way there is.
 #[cfg_attr(blood, blood::visible)]
 #[derive(Clone, Debug, PartialEq)]
@@ -135,6 +145,72 @@ pub fn mixed(first: Vec<String>, n: u8, tree: &Tree, name: &str, rest: &[String]
 #[cfg_attr(blood, blood::visible)]
 pub fn joined(text: String, bytes: Vec<u8>, sizes: Vec<usize>, points: Vec<Point>) -> String {
     format!("{text} {bytes:?} {sizes:?} {}", points.iter().map(|p| p.x + p.tag as f64).sum::<f64>())
+}
+
+/// Lists in a value that Blood sends, each one block.
+#[cfg_attr(blood, blood::visible)]
+pub fn sum(bytes: Option<Vec<u8>>) -> u64 {
+    bytes.unwrap_or_default().iter().map(|b| u64::from(*b)).sum()
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub fn marked(lists: &[Vec<Marked>]) -> u64 {
+    lists.iter().flatten().filter(|m| m.on).map(|m| u64::from(m.id) + m.at.x as u64 + u64::from(m.at.tag)).sum()
+}
+
+// ---- plain values without a name
+
+/// A plain struct may have such fields.
+#[cfg_attr(blood, blood::visible)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cell {
+    pub at: (u32, u32),
+    pub mark: char,
+    pub rgb: [u8; 3],
+}
+
+/// Crosses in registers.
+#[cfg_attr(blood, blood::visible)]
+pub fn next_letter(letter: char) -> char {
+    char::from_u32(letter as u32 + 1).unwrap_or('\0')
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub fn swapped(pair: (i8, char), three: &[f32; 3]) -> ([f32; 3], (char, i8)) {
+    ([three[2], three[1], three[0]], (pair.1, pair.0))
+}
+
+/// Too much for registers.
+#[cfg_attr(blood, blood::visible)]
+pub fn moved(cell: &Cell, by: (u32, u32), turn: Option<[usize; 3]>) -> Cell {
+    let rgb = turn.map_or(cell.rgb, |t| t.map(|i| cell.rgb[i]));
+    Cell { at: (cell.at.0 + by.0, cell.at.1 + by.1), rgb, ..*cell }
+}
+
+/// Only Rust gives away texts and lists in a tuple.
+#[cfg_attr(blood, blood::visible)]
+pub fn halves(text: &str) -> Option<(String, [Vec<u8>; 2])> {
+    let (first, second) = text.split_at_checked(text.len() / 2)?;
+    Some((text.to_uppercase(), [first.into(), second.into()]))
+}
+
+/// Tuples that Blood lays out in its own way, so they are written one by one.
+#[cfg_attr(blood, blood::visible)]
+pub fn total(pairs: &[(u8, u64)], letters: &[char]) -> (u64, String) {
+    (pairs.iter().map(|(n, of)| u64::from(*n) * of).sum(), letters.iter().collect())
+}
+
+/// Copies only if there is a tab. Blood has a text of its own in both cases.
+#[cfg_attr(blood, blood::visible)]
+pub fn no_tabs(text: &str) -> Cow<'_, str> {
+    if text.contains('\t') { text.replace('\t', " ").into() } else { text.into() }
+}
+
+/// Parts of either text, with a number: each stays tied to its own.
+#[cfg_attr(blood, blood::visible)]
+pub fn heads<'a, 'b>(first: &'a str, second: &'b str) -> (&'a str, (Option<&'b str>, usize)) {
+    let head = |text: &str| text.find(' ').unwrap_or(text.len());
+    (&first[..head(first)], ((!second.is_empty()).then(|| &second[..head(second)]), first.len() + second.len()))
 }
 
 #[cfg_attr(blood, blood::visible)]
