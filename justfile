@@ -97,6 +97,20 @@ bench mode="release" runs="100":
     echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
     "{{work}}/speed-$1.exe" "$2"
 
+# Time calls that wait and started operations of `e2e/net` next to the same in Rust
+bench-net mode="release":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "{{work}}"
+    unset BLOOD_DEV_STRICT
+    export BLOOD_DEV_BACKEND=x64
+    flag=--release
+    if [[ $1 != release ]]; then flag=--dev; fi
+    cd "{{root}}/e2e/net"
+    "{{blood}}" build $flag --db "{{work}}/net-build-$1" netapp.main -o "{{work}}/net-$1.exe" < /dev/null
+    echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
+    "{{work}}/net-$1.exe"
+
 # Change one line of a Blood test and time `test` for its package. Fails above 5 s
 loop-time:
     #!/usr/bin/env bash

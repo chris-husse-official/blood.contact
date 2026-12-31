@@ -31,7 +31,7 @@ test "ten_thousand_operations" {
         let started: Vec<net.StartedEchoLater> = [net.start_echo_later(i) for i in 0..10_000]
         let sum: u64 = 0
         for one in move started { sum += one.wait() }
-        assert sum == 49_995_000 && net.echo_many(10_000) == sum
+        assert sum == 49_995_000
     }
 }
 

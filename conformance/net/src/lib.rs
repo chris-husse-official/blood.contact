@@ -1,6 +1,9 @@
 //! tokio for Blood: timers, TCP, channels and HTTP. Every server listens on 127.0.0.1, on a port that the system
 //! chooses.
 
+mod native;
+pub use native::native_ns;
+
 use http_body_util::Full;
 use hyper::body::Bytes;
 use hyper::service::service_fn;
@@ -106,17 +109,6 @@ pub fn sum_of_squares(n: u64) -> impl Future<Output = u64> + Send {
 pub async fn panic_after(ms: u64, message: &str) {
     nap(ms).await;
     panic!("{message}");
-}
-
-/// `n` operations at the same time, all in Rust: what [`echo_later`] is compared with.
-#[cfg_attr(blood, blood::visible)]
-pub async fn echo_many(n: u64) -> u64 {
-    let tasks: Vec<_> = (0..n).map(|i| tokio::spawn(echo_later(i))).collect();
-    let mut sum = 0;
-    for task in tasks {
-        sum += task.await.expect("a number");
-    }
-    sum
 }
 
 // ---- TCP

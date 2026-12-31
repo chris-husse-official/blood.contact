@@ -64,6 +64,26 @@ Exact, and the same on every machine, so these are tests (`e2e/speed/src/speed_t
 | `Vec`, not empty | 1 |
 | object | 1 |
 
+## Waiting for Rust
+
+Calls of `async` functions and started operations of `e2e/net`, on tokio's runtime with 16 threads, next to the same in
+Rust with the same runtime. Nanoseconds per call, the minimum of 40 samples, at a load of 50 on the same machine.
+
+| what Blood does | Rust | Blood | Rust | Blood, in a task of its pool |
+| --- | ---: | ---: | ---: | ---: |
+| call, ready at once | 93 | 97 | 95 | 168 |
+| call, waits for the runtime once | 113 | 116 | 107 | 173 |
+| start and wait, one by one | 6307 | 4684 | 5045 | 4723 |
+| start and cancel | 298 | 326 | 287 | 390 |
+| start 10,000, then wait for all | 528 | 561 | 530 | 652 |
+| the same, with Rust in one task | 332 | | 287 | |
+
+- A call costs what `Runtime::block_on` costs. In a pool, 70 ns more: the thread gives its place to another one before
+  it waits, and takes it back after.
+- An operation costs two allocations in Rust, one of them tokio's own. Waiting right after the start takes some
+  microseconds in both languages: another thread has to wake up.
+- A program that is one task of the runtime can start and wait without leaving it, which Blood cannot.
+
 ## Measure again
 
 ```
@@ -71,6 +91,7 @@ just rust
 just bench            # --release
 just bench x64        # --dev
 just bench release 500
+just bench-net        # calls that wait
 ```
 
 The last argument is the number of samples; more help on a busy machine. Compare two versions only by taking turns
