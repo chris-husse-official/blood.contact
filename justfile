@@ -5,8 +5,8 @@ set positional-arguments
 root := justfile_directory()
 
 # The Blood compiler of `blood-fork/`, and the std store that this very binary has built.
-blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-gen2m"))
-export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-gen2m"))
+blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-gen2n"))
+export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-gen2n"))
 
 # Blood's databases of the test packages, and what is known about their last runs.
 work := root / "target/e2e"
@@ -226,19 +226,25 @@ loop-time:
     suite() { "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="$copy" suites="$copy/e2e" _suite geom x64; }
     # The first run is not timed: it makes the database if there is none.
     suite
-    best=
-    for i in 1 2 3 4 5; do
-        # A number that no earlier run has seen, so that nothing about this version is stored.
-        n=$(($(date +%s) * 10 + i))
-        sed "s/$line/assert geom.midpoint(at($n.0, -2.0), at($n.0, 4.0)) == at($n.0, 1.0)/" "$original" > "$file"
-        start=$(date +%s%N)
-        suite
-        ms=$((($(date +%s%N) - start) / 1000000))
-        if [[ -z $best ]] || ((ms < best)); then best=$ms; fi
+    failed=0
+    # An edit of a test compiles that test. A new test, one that no earlier run has seen either, changes the list as well.
+    for what in "an edit" "a new test"; do
+        best=
+        for i in 1 2 3 4 5; do
+            # A number that no earlier run has seen, so that nothing about this version is stored.
+            n=$(($(date +%s) * 10 + i))
+            sed "s/$line/assert geom.midpoint(at($n.0, -2.0), at($n.0, 4.0)) == at($n.0, 1.0)/" "$original" > "$file"
+            if [[ $what == "a new test" ]]; then printf '\ntest "number %s" { provide { geom.Rust } { assert geom.midpoint(at(%s.0, 0.0), at(%s.0, 2.0)) == at(%s.0, 1.0) } }\n' $n $n $n $n >> "$file"; fi
+            start=$(date +%s%N)
+            suite
+            ms=$((($(date +%s%N) - start) / 1000000))
+            if [[ -z $best ]] || ((ms < best)); then best=$ms; fi
+        done
+        # The fastest one: another program on this machine makes an edit slower, but not all five of them.
+        echo "loop-time: $best ms from $what to the verdict (limit: 1500 ms), load: $(cut -d ' ' -f 1-3 /proc/loadavg)"
+        if ((best > 1500)); then failed=1; fi
     done
-    # The fastest one: another program on this machine makes an edit slower, but not all five of them.
-    echo "loop-time: $best ms from the edit to the verdict (limit: 1500 ms), load: $(cut -d ' ' -f 1-3 /proc/loadavg)"
-    ((best <= 1500))
+    exit $failed
 
 # The suites without sockets on wasm32: in node, and as C that wasm2c makes and clang compiles
 wasm: _tools _wasm-libraries _wasm-all
