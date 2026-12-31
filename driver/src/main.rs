@@ -93,6 +93,10 @@ fn compile(rustc: &str, args: &[String]) {
     let Some((krate, library)) = collect.found else {
         return;
     };
+    if let Some(serde) = &krate.serde {
+        let path = serde.to_str().unwrap_or_else(|| fail("the path of serde is not UTF-8"));
+        args.push(format!("--extern={}={path}", wrappers::SERDE));
+    }
     run(&args, &mut Build { wrappers: wrappers::module(&krate) });
     let view = view::json(&krate, &digest(&library));
     let path = library.with_extension("bview.json");

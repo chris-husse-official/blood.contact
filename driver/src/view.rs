@@ -3,7 +3,7 @@
 
 use crate::borrows::Source;
 use crate::fail;
-use crate::subset::{Crate, Field, Function, Object, PlainKind, Shape, Skipped, Start, Variant};
+use crate::subset::{Crate, Field, Function, Object, PlainKind, Shape, Skipped, Start, Value, Variant};
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
@@ -21,6 +21,10 @@ pub fn json(krate: &Crate, library_digest: &str) -> String {
         ("skipped", lines(krate.skipped.iter().map(skipped))),
     ];
     members.extend(operations(krate).map(|value| ("operations", value)));
+    members.extend(krate.serde.is_some().then(|| {
+        let [shape, describe] = crate::wrappers::value_symbols(krate).map(|symbol| string(&symbol));
+        ("values", format!(r#"{{"shape": {shape}, "describe": {describe}}}"#))
+    }));
     let members: Vec<_> = members.iter().map(|(key, value)| format!("\"{key}\": {value}")).collect();
     format!("{{\n{}\n}}\n", members.join(",\n"))
 }
@@ -109,17 +113,26 @@ fn function(f: &Function) -> String {
         format!(r#", "async": {{"start": {}}}"#, optional(start))
     });
     format!(
-        r#"{{"owner": {}, "name": {}, "symbol": {}, {}"params": {}, "result": {}, "error": {}, "borrows": {}{}}}"#,
+        r#"{{"owner": {}, "name": {}, "symbol": {}, {}{}"params": {}, "result": {}, "error": {}, "borrows": {}{}}}"#,
         optional(f.owner.as_deref().map(string)),
         string(&f.name),
         string(&f.symbol),
         f.lent_symbol.as_deref().map(|s| format!(r#""lent_symbol": {}, "#, string(s))).unwrap_or_default(),
+        match f.generics.is_empty() {
+            true => String::new(),
+            false => format!(r#""generics": {}, "#, list(f.generics.iter().map(generic))),
+        },
         list(f.parameters.iter().map(parameter)),
         type_use(&f.result),
         optional(f.error.as_ref().map(type_use)),
         optional((!f.borrows.is_empty()).then(|| list(f.borrows.iter().map(|s| list(s.iter().map(source)))))),
         awaited.unwrap_or_default(),
     )
+}
+
+fn generic(value: &Value) -> String {
+    let Value { name, write, read, .. } = value;
+    format!(r#"{{"name": {}, "write": {write}, "read": {read}}}"#, string(name))
 }
 
 /// The parameter that lends, or whose own borrow is passed on: then `lifetime` says which of its lifetimes.
@@ -160,6 +173,7 @@ fn type_use(shape: &Shape) -> String {
             format!(r#"{{"kind": "ref", "mut": {mutable}, "to": {}}}"#, type_use(to))
         }
         Shape::Copied(shape) => type_use(shape),
+        Shape::Value { of, .. } => format!(r#"{{"kind": "value", "of": {of}}}"#),
         Shape::String => r#"{"kind": "string"}"#.into(),
         Shape::Vec(element) => format!(r#"{{"kind": "vec", "of": {}}}"#, type_use(&Shape::Scalar(element))),
         Shape::Message { name, .. } => named(name),

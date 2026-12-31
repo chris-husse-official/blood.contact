@@ -24,12 +24,15 @@ use rt::boxed::Box;
 use rt::cell::Cell;
 use rt::collections::BTreeMap;
 use rt::fmt;
+use rt::future::Future;
 use rt::marker::PhantomData;
 use rt::option::Option::{self, None, Some};
+use rt::pin::Pin;
 use rt::prelude::v1::*;
 use rt::result::Result::{self, Err, Ok};
 use rt::string::String;
 use rt::sync::RwLock;
+use rt::task::{Context, Poll};
 use rt::vec::Vec;
 
 /// How deeply the lists, maps, structs and enums of a value may be nested. `serde` recurses, and so does Blood.
@@ -426,6 +429,25 @@ impl<const N: usize> Drop for Expected<N> {
     fn drop(&mut self) {
         // A call within the call has its own types.
         let _ = EXPECTED.try_with(|e| e[N].set(self.before));
+    }
+}
+
+/// A future that knows the type it is to read, wherever it is polled.
+pub struct Expecting<const N: usize, F> {
+    shape: &'static Shape,
+    future: Pin<Box<F>>,
+}
+
+pub fn expecting<const N: usize, F: Future>(shape: &'static Shape, future: F) -> Expecting<N, F> {
+    Expecting { shape, future: Box::pin(future) }
+}
+
+impl<const N: usize, F: Future> Future for Expecting<N, F> {
+    type Output = F::Output;
+
+    fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<F::Output> {
+        let _expected = expect::<N>(self.shape);
+        self.future.as_mut().poll(context)
     }
 }
 

@@ -10,10 +10,19 @@ use rustc_span::{Ident, Span, Symbol};
 
 pub struct Marked {
     pub types: Vec<ExposedType>,
-    pub functions: Vec<DefId>,
+    pub functions: Vec<ExposedFunction>,
     /// The functions that run a future to its end, and that let one go on by itself.
     pub block_on: Option<DefId>,
     pub spawn: Option<DefId>,
+}
+
+/// A free function, of this crate or of another one.
+pub struct ExposedFunction {
+    pub item: DefId,
+    /// Its name in Blood.
+    pub name: Symbol,
+    /// Where the consumer crate defines or re-exports it.
+    pub span: Span,
 }
 
 pub struct ExposedType {
@@ -60,12 +69,15 @@ pub fn collect(tcx: TyCtxt<'_>) -> Marked {
                 let (name, span) = (tcx.item_name(item), tcx.def_span(item));
                 marked.types.push(ExposedType { item, alias: None, name, span, methods: Methods::All });
             }
-            DefKind::Fn if is_marked(tcx, item, "visible") => marked.functions.push(item),
+            DefKind::Fn if is_marked(tcx, item, "visible") => {
+                let (name, span) = (tcx.item_name(item), tcx.def_span(item));
+                marked.functions.push(ExposedFunction { item, name, span });
+            }
             DefKind::Fn if is_marked(tcx, item, "block_on") => {
                 only(tcx, &mut marked.block_on, item, "block_on")
             }
             DefKind::Fn if is_marked(tcx, item, "spawn") => only(tcx, &mut marked.spawn, item, "spawn"),
-            DefKind::Use => marked.types.extend(re_exported(tcx, local)),
+            DefKind::Use => re_exported(tcx, local, &mut marked),
             DefKind::TyAlias => marked.types.extend(with_parameters(tcx, local)),
             _ => {}
         }
@@ -128,7 +140,7 @@ fn check(tcx: TyCtxt<'_>) {
                     "blood::expose" => match kind {
                         Some(DefKind::Use | DefKind::TyAlias) => continue,
                         _ => {
-                            "belongs on the `pub use` of a type from another crate, or on a `pub type` for a \
+                            "belongs on the `pub use` of a type or function from another crate, or on a `pub type` for a \
                              generic type with its parameters"
                         }
                     },
@@ -149,16 +161,15 @@ fn check(tcx: TyCtxt<'_>) {
     }
 }
 
-/// The type that a `use` marked `blood::expose` names.
-fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<ExposedType> {
-    let (mark, methods) = expose(tcx, item)?;
+/// Adds the type or function that a `use` marked `blood::expose` names.
+fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId, marked: &mut Marked) {
+    let Some((mark, methods)) = expose(tcx, item) else { return };
     let error = |span, message: &str| {
         tcx.dcx().span_err(span, message.to_string());
-        None
     };
     let (path, kind) = tcx.hir_expect_item(item).expect_use();
     let UseKind::Single(name) = kind else {
-        return error(mark, "`blood::expose` takes one type at a time: give each its own `pub use`");
+        return error(mark, "`blood::expose` takes one item at a time: give each its own `pub use`");
     };
     let span = tcx.def_span(item);
     match path.res.type_ns {
@@ -166,9 +177,21 @@ fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<ExposedType> {
             error(span, &format!("`{name}` is a type of this crate: mark its definition `#[blood::visible]`"))
         }
         Some(Res::Def(DefKind::Struct | DefKind::Enum, def)) => {
-            Some(ExposedType { item: def, alias: None, name: name.name, span, methods })
+            marked.types.push(ExposedType { item: def, alias: None, name: name.name, span, methods });
         }
-        _ => error(span, &format!("`{name}` is no struct or enum, and `blood::expose` takes nothing else")),
+        _ => match path.res.value_ns {
+            Some(Res::Def(DefKind::Fn, def)) if def.is_local() => error(
+                span,
+                &format!("`{name}` is a function of this crate: mark its definition `#[blood::visible]`"),
+            ),
+            Some(Res::Def(DefKind::Fn, _)) if matches!(methods, Methods::Listed(_)) => {
+                error(span, &format!("`{name}` is a function, which has no methods"))
+            }
+            Some(Res::Def(DefKind::Fn, item)) => {
+                marked.functions.push(ExposedFunction { item, name: name.name, span });
+            }
+            _ => error(span, &format!("`{name}` is no struct, enum or function, and `blood::expose` takes nothing else")),
+        },
     }
 }
 

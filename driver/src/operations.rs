@@ -24,7 +24,8 @@
 
 use crate::subset::{Crate, Function, Shape, Start};
 use crate::wrappers::{
-    Argument, argument, call, declared_result, extern_function, needs_out, prepared, slots, stored,
+    Argument, argument, call, declared_result, declared_types, extern_function, future, needs_out, prepared,
+    slots, stored, types,
 };
 use std::fmt::Write;
 
@@ -357,6 +358,13 @@ fn start_wrapper(function: &Function, start: &Start) -> String {
             Shape::Ref { to, .. } if matches!(**to, Shape::Object(_)) && !start.lent.contains(&i) => {
                 copied(format!("*a{i}"), "|a| *a", "as_ref")
             }
+            // The operation has a copy of any value.
+            &Shape::Value { of, .. } => return self::argument(i, &Shape::Value { of, owned: true }),
+            Shape::Ref { to, .. } if matches!(**to, Shape::Value { .. }) => {
+                let Shape::Value { of, .. } = **to else { unreachable!("it is one") };
+                let to = Box::new(Shape::Value { of, owned: true });
+                return self::argument(i, &Shape::Ref { mutable: false, to });
+            }
             Shape::Scalar(_) | Shape::Plain(_) | Shape::Object(_) | Shape::Ref { .. } => return argument,
             Shape::String | Shape::Vec(_) | Shape::Message { .. } | Shape::Copied(_) => {
                 unreachable!("refused as a parameter")
@@ -365,16 +373,17 @@ fn start_wrapper(function: &Function, start: &Start) -> String {
         Argument { prepared: argument.prepared + &more, passed, ..argument }
     };
     let arguments: Vec<_> = function.parameters.iter().enumerate().map(kept).collect();
-    let declared: Vec<_> =
-        arguments.iter().map(|a| a.declared.clone()).filter(|declared| !declared.is_empty()).collect();
+    let mut declared = declared_types(function);
+    declared.extend(arguments.iter().map(|a| a.declared.clone()).filter(|declared| !declared.is_empty()));
     let mut slots_of = String::new();
     for (i, object) in slots(function).enumerate() {
         let _ = writeln!(slots_of, "            let slot{i} = slots[{i}].cast::<{}>();", object.path);
     }
     let body = format!(
-        "{}            start(async move {{ {}.await }}, |value, out, slots| {{\n{slots_of}{}            }})\n",
+        "{}{}            start({}, move |value, out, slots| {{\n{slots_of}{}            }})\n",
+        types(function),
         prepared(&arguments),
-        call(function, &arguments),
+        future(function, &call(function, &arguments)),
         stored(function)
     );
     extern_function(&start.symbol, &declared, &body)
