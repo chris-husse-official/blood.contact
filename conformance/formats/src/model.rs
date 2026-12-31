@@ -53,6 +53,36 @@ struct Pin {
     at: Place,
 }
 
+/// Keeps the fields that it does not know.
+#[derive(Serialize, Deserialize)]
+struct Open {
+    id: u32,
+    #[serde(flatten)]
+    at: Place,
+    #[serde(flatten)]
+    rest: BTreeMap<String, Vec<i8>>,
+    last: Option<bool>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind")]
+enum Notice {
+    Log {
+        level: u8,
+        #[serde(flatten)]
+        more: BTreeMap<String, Option<u8>>,
+    },
+    End,
+}
+
+#[derive(Serialize, Deserialize)]
+enum Change {
+    Set {
+        #[serde(flatten)]
+        all: BTreeMap<String, u8>,
+    },
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(transparent)]
 struct Nest {
@@ -123,6 +153,9 @@ types! {
     "Numbers": Numbers;
     "Config": Config;
     "Pin": Pin;
+    "Open": Open;
+    "Notice": Vec<Notice>;
+    "Change": Vec<Change>;
     "Nest": Nest;
     "Lists": Lists;
     "Figure": Vec<Figure>;

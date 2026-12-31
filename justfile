@@ -6,7 +6,7 @@ root := justfile_directory()
 
 # The Blood compiler of `blood-fork/`, and the std store that this very binary has built.
 blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-serde8"))
-export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-serde10"))
+export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-serde11"))
 
 # Blood's databases of the test packages, and what is known about their last runs.
 work := root / "target/e2e"
