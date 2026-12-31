@@ -107,6 +107,12 @@ fn edit_while_iterating(mut r: rope.Rope) needs { rope.Rust } {
     lines.release()
 }
 
+fn edit_in_the_loop(mut r: rope.Rope) needs { rope.Rust } {
+    for line in r.lines() {
+        if line.len_chars() == 0 { r.insert(0, "x") } // refused: live_view
+    }
+}
+
 fn chunk_blocks_edit(mut r: rope.Rope) -> bool needs { rope.Rust } {
     let chunks = r.chunks()
     let first = chunks.next()

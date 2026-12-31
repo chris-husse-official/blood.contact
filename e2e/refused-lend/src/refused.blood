@@ -88,6 +88,35 @@ fn last_item_blocks_change(mut tree: lend.Tree) -> bool needs { lend.Rust } {
     last is .Some(_)
 }
 
+// ---- a `for` over the crate's iterator
+
+fn change_in_the_loop(mut tree: lend.Tree) needs { lend.Rust } {
+    for t in tree.walk() {
+        if t.sizes().len() == 1 { tree.push(lend.Tree.new("x", [])) } // refused: live_view
+    }
+}
+
+fn item_kept_after_the_loop(move tree: lend.Tree) -> u64 needs { lend.Rust } {
+    let last: Option<lend.TreeRef> = .None
+    for t in tree.walk() { last = .Some(t) }
+    tree.release() // refused: live_view
+    if last is .Some(t) { t.sizes().len() } else { 0 }
+}
+
+fn used_after_the_loop(tree: lend.Tree) needs { lend.Rust } {
+    let walk = tree.walk()
+    for _ in walk { }
+    walk.release() // refused: use_after_move
+}
+
+fn object_left_in_the_loop(move tree: lend.Tree) needs { lend.Rust } {
+    for kid in tree.into_kids() { let _ = kid.name() } // refused: linear_not_consumed
+}
+
+fn borrowed_iterator(walk: lend.Walk) needs { lend.Rust } {
+    for _ in walk { } // refused: linear_copy
+}
+
 // ---- every lender counts, and no more
 
 fn one_of_two_blocks_the_first(move a: lend.Tree, b: lend.Tree) -> str needs { lend.Rust } {

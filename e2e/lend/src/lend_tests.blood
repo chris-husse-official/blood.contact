@@ -106,3 +106,78 @@ test "optional parameters" {
         assert root.last().name() == "c"
     }
 }
+
+fn first_long(tree: lend.Tree, len: u64) -> Option<lend.TreeRef> from { tree } needs { lend.Rust } {
+    for t in tree.walk() { if t.name().len() >= len { return .Some(t) } }
+    .None
+}
+
+/// A `for` asks the crate's own iterator for one item at a time and releases it on every way out.
+test "for loops" {
+    provide { lend.Rust } {
+        let root = family()
+        defer lend.Tree.release(move root)
+        let names = ""
+        for t in root.walk() {
+            if t.name() == "root" { continue }
+            if t.name() == "b" { break }
+            names.push(t.name())
+        }
+        assert names == "aa1a2"
+        assert first_long(root, 2) is .Some(t) && t.name() == "root" && first_long(root, 5) is .None
+        let walk = root.walk()
+        let _ = walk.next()
+        let sizes: u64 = 0
+        for t in walk { sizes += t.sizes().len() }
+        assert sizes == 3
+        assert [t.name().to_owned() for t in root.walk()] == ["root", "a", "a1", "a2", "b"]
+        let found = for t in root.walk() { if t.sizes() == [4] { break t.name() } } else { "" }
+        assert found == "a"
+        // One loop in another, over an item of the outer one.
+        let pairs: u64 = 0
+        for t in root.walk() { for _ in t.walk() { pairs += 1 } }
+        assert pairs == 11
+    }
+}
+
+fn found(tree: lend.Tree, name: str) -> u64 needs { lend.Rust } fails { std.NotFound } {
+    for t in tree.walk() {
+        if t.name() == name { return t.sizes().len() }
+        if t.name() == "a2" { fail std.NotFound {} }
+    }
+    0
+}
+
+test "a loop releases its iterator on every way out" {
+    provide { lend.Rust } {
+        let root = family()
+        defer lend.Tree.release(move root)
+        assert (try found(root, "nobody")) is .Err(_)
+        assert found(root, "a1")? == 0 && found(root, "root")? == 3
+        for t in root.walk() { if t.sizes().is_empty() { break } }
+        for _ in root.walk() { continue }
+        let walk = root.walk()
+        for t: lend.TreeRef in move walk { let _ = t.name() }
+        assert lend.open_walks() == 0
+    }
+}
+
+/// Each item is an object that the body has to use up. What the loop doesn't reach is dropped with the iterator.
+test "a loop over objects" {
+    provide { lend.Rust } {
+        let names = ""
+        for kid in family().into_kids() {
+            names.push(kid.name())
+            kid.release()
+        }
+        assert names == "ab"
+        for kid in family().into_kids() {
+            let last = kid.last().name().to_owned()
+            kid.release()
+            if last == "a2" { break }
+        }
+        let kids = [move kid for kid in family().into_kids()]
+        assert kids.len() == 2
+        for kid in move kids { kid.release() }
+    }
+}

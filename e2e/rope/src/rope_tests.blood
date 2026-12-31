@@ -141,14 +141,12 @@ test "lines_and_chunks" {
         let lines = r.lines()
         let first = lines.next()
         let read = if first is .Some(line) { rope.slice_text(line) } else { "" }
-        while lines.next() is .Some(line) { read.push(line.as_str() ?? rope.slice_text(line)) }
-        lines.release()
+        for line in lines { read.push(line.as_str() ?? rope.slice_text(line)) }
         assert read == text && first is .Some(line) && line.as_str() is .Some(t) && t == "one\n"
         let chunks = r.chunks()
         let again = chunks.duplicate()
         let (joined, count) = ("", 0u64)
-        while chunks.next() is .Some(chunk) { joined.push(chunk); count += 1 }
-        chunks.release()
+        for chunk in chunks { joined.push(chunk); count += 1 }
         assert joined == text && count > 1
         assert again.next() is .Some(chunk) && text.starts_with(chunk)
         again.release()

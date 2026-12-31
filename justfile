@@ -83,6 +83,26 @@ _refused package:
     fi
     printf '%s: %s uses refused as expected\n' "$1" "$(wc -l <<< "$want")"
 
+# A small grep in Blood around the crate `regex`, against the same program in Rust: same output, and the time of each
+demo pattern='fn \w+_ty\b' file='': _tools
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "{{work}}"
+    (cd "{{root}}/conformance" && "{{root}}/target/release/cargo-blood" blood build -p rx --out "{{root}}/demo/grep/rust-out" && cargo build --release -p rx --example grep)
+    (cd "{{root}}/demo/grep" && "{{blood}}" build --release grep.main -o "{{work}}/grep" --db "{{work}}/grep-db" < /dev/null)
+    text=$2
+    if [[ -z $text ]]; then
+        text="{{work}}/grep.txt"
+        find "{{root}}" -name '*.rs' -not -path '*/target/*' -exec cat {} + > "$text"
+    fi
+    declare -A said
+    for program in "{{work}}/grep" "{{root}}/conformance/target/release/examples/grep"; do
+        start=$(date +%s%N)
+        said[$program]=$("$program" "$1" "$text" | sha256sum)
+        printf '%s: %s us\n' "$program" $((($(date +%s%N) - start) / 1000))
+    done
+    [[ $(printf '%s\n' "${said[@]}" | sort -u | wc -l) == 1 ]] || { echo "demo: the outputs differ"; exit 1; }
+
 # Change one line of a Blood test and time `test` for its package. Fails above 5 s
 loop-time:
     #!/usr/bin/env bash

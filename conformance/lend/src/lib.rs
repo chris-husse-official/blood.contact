@@ -2,6 +2,7 @@
 //! `Option`s of borrows, and an iterator over references.
 
 use std::cmp::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 #[cfg_attr(blood, blood::visible)]
 #[derive(Clone, Debug, PartialEq)]
@@ -66,7 +67,12 @@ impl Tree {
         self.sizes.first()
     }
     pub fn walk(&self) -> Walk<'_> {
+        WALKS.fetch_add(1, Relaxed);
         Walk { todo: vec![self] }
+    }
+    /// The kids themselves, taken out of the tree.
+    pub fn into_kids(self) -> IntoKids {
+        IntoKids { kids: self.kids.into_iter() }
     }
     /// Either of two that Rust may lend.
     pub fn is_same(&self, other: &Tree) -> bool {
@@ -83,6 +89,20 @@ pub struct Walk<'t> {
     todo: Vec<&'t Tree>,
 }
 
+static WALKS: AtomicUsize = AtomicUsize::new(0);
+
+impl Drop for Walk<'_> {
+    fn drop(&mut self) {
+        WALKS.fetch_sub(1, Relaxed);
+    }
+}
+
+/// How many walks have not been dropped yet.
+#[cfg_attr(blood, blood::visible)]
+pub fn open_walks() -> usize {
+    WALKS.load(Relaxed)
+}
+
 impl<'t> Walk<'t> {
     /// Ends the walk. The result outlives it.
     pub fn into_next(self) -> Option<&'t Tree> {
@@ -96,6 +116,19 @@ impl<'t> Iterator for Walk<'t> {
         let tree = self.todo.pop()?;
         self.todo.extend(tree.kids.iter().rev());
         Some(tree)
+    }
+}
+
+/// An iterator whose items are objects of their own.
+#[cfg_attr(blood, blood::visible)]
+pub struct IntoKids {
+    kids: std::vec::IntoIter<Tree>,
+}
+
+impl Iterator for IntoKids {
+    type Item = Tree;
+    fn next(&mut self) -> Option<Tree> {
+        self.kids.next()
     }
 }
 

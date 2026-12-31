@@ -31,10 +31,8 @@ test "matches_outlive_what_found_them" {
     provide { rx.Rust } {
         let re = rx.Regex.new(r"\w+ing\b")?
         let text = "sing while walking home and singing".clone()
-        let matches = re.find_iter(text)
         let kept: Vec<rx.Match> = []
-        while matches.next() is .Some(m) { kept.push(m) }
-        matches.release()
+        for m in re.find_iter(text) { kept.push(m) }
         re.release()
         assert [m.as_str().clone() for m in kept] == ["sing", "walking", "singing"]
         assert kept[2].start() == 28
@@ -61,9 +59,7 @@ test "captures" {
         let re = rx.Regex.new(r"(?P<year>\d+)-(?P<month>\d+)-(?P<day>\d+) (error)?")?
         defer rx.Regex.release(move re)
         let names: Vec<str> = []
-        let left = re.capture_names()
-        while left.next() is .Some(name) { names.push((name ?? "-").to_owned()) }
-        left.release()
+        for name in re.capture_names() { names.push((name ?? "-").to_owned()) }
         assert names == ["-", "year", "month", "day", "-"] && re.captures_len() == 5
 
         let assert .Some(c) = re.captures(LOG)
@@ -76,14 +72,10 @@ test "captures" {
         assert day is .Some(d) && d.as_str() == "02"
 
         let (groups, unmatched): (u64, u64) = (0, 0)
-        let all = re.captures_iter(LOG)
-        while all.next() is .Some(c) {
-            let each = c.iter()
-            while each.next() is .Some(group) { if group is .Some(_) { groups += 1 } else { unmatched += 1 } }
-            each.release()
+        for c in re.captures_iter(LOG) {
+            for group in c.iter() { if group is .Some(_) { groups += 1 } else { unmatched += 1 } }
             c.release()
         }
-        all.release()
         assert groups == 14 && unmatched == 1
     }
 }
@@ -92,17 +84,29 @@ test "split_and_replace" {
     provide { rx.Rust } {
         let re = rx.Regex.new(r"\s*,\s*")?
         defer rx.Regex.release(move re)
-        let parts: Vec<str> = []
-        let split = re.split("a , b,c,, é")
-        while split.next() is .Some(part) { parts.push(part.to_owned()) }
-        split.release()
-        assert parts == ["a", "b", "c", "", "é"]
+        assert [part.to_owned() for part in re.split("a , b,c,, é")] == ["a", "b", "c", "", "é"]
         let two = re.splitn("a,b,c", 2)
         assert two.next() is .Some(a) && a == "a" && two.next() is .Some(rest) && rest == "b,c" && two.next() is .None
         two.release()
         let swap = rx.Regex.new(r"(?P<a>\w+) (\w+)")?
         assert rx.replace_all(swap, "one two, three four", "$$2 $$a") == "two one, four three"
         swap.release()
+    }
+}
+
+/// A part of a text can be searched like the text, by an iterator for each part.
+test "each_line_of_a_text" {
+    provide { rx.Rust } {
+        let re = rx.Regex.new(r"\d+")?
+        defer rx.Regex.release(move re)
+        let first: Vec<rx.Match> = []
+        for line in std.text.lines_views(LOG) {
+            for m in re.find_iter(line) { first.push(m); break }
+        }
+        assert [m.as_str().to_owned() for m in first] == ["2026", "2026", "2026"] && first[1].start() == 0
+        let captures = re.captures(LOG[11..])
+        assert captures is .Some(c) && c.get_match().as_str() == "2026"
+        if move captures is .Some(c) { c.release() }
     }
 }
 
@@ -126,13 +130,11 @@ test "find_iter_matches_oracle" (seed: u64) {
         for _ in 0..rng.below(400) { text.push(characters[rng.below(8)]) }
         let re = rx.Regex.new(patterns[rng.below(7)])?
         let found: Vec<u64> = []
-        let matches = re.find_iter(text)
-        while matches.next() is .Some(m) {
+        for m in re.find_iter(text) {
             assert m.as_str() == text[m.start()..m.end()]
             found.push(m.start())
             found.push(m.end())
         }
-        matches.release()
         assert found == rx.oracle_find_all(re, text)
         re.release()
     }

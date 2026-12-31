@@ -120,6 +120,13 @@ fn part_of_a_split_blocks_change(re: rx.Regex, mut text: str) -> u64 needs { rx.
     read(part)
 }
 
+fn match_kept_after_the_loop(re: rx.Regex, mut text: str) -> bool needs { rx.Rust } {
+    let last: std.Option<rx.Match> = .None
+    for m in re.find_iter(text) { last = .Some(m) }
+    text.push("a") // refused: live_view
+    last is .Some(_)
+}
+
 // ---- one user at a time, and one release
 
 fn iterator_is_released(re: rx.Regex, text: str) needs { rx.Rust } {
