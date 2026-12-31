@@ -72,7 +72,20 @@ enum Node {
     Array(usize, usize),
     Struct(Record),
     Enum(Enum),
+    /// Whatever the format has: `null`, a `bool`, a number, a text, a list, or a map with texts as keys. The first word
+    /// says which.
+    Any,
 }
+
+// What an `Any` is.
+const IS_NULL: u64 = 0;
+const IS_BOOL: u64 = 1;
+const IS_U64: u64 = 2;
+const IS_I64: u64 = 3;
+const IS_F64: u64 = 4;
+const IS_STR: u64 = 5;
+const IS_LIST: u64 = 6;
+const IS_MAP: u64 = 7;
 
 /// A struct, or a variant.
 struct Record {
@@ -141,7 +154,7 @@ struct Reader<'a> {
     starts: Vec<usize>,
 }
 
-/// The node is the same as another one: a transparent struct that holds itself needs a number before it has a kind.
+/// A name, and the node that is meant: a transparent struct that holds itself needs a number before it has a kind.
 const SAME: u64 = 22;
 
 impl Reader<'_> {
@@ -163,7 +176,7 @@ impl Reader<'_> {
             if self.words[start] != SAME {
                 return node;
             }
-            node = self.words[start + 1] as usize;
+            node = self.words[start + 3] as usize;
         }
         rt::panic!("Blood describes a type that holds nothing but itself")
     }
@@ -268,9 +281,11 @@ impl Reader<'_> {
                 })
             }
             SAME => {
+                self.text();
                 self.index();
                 Node::Unit
             }
+            23 => Node::Any,
             kind => rt::panic!("Blood describes a type of the unknown kind {kind}"),
         }
     }
@@ -511,6 +526,14 @@ impl Data<'_> {
             Node::Array(count, of) => (0..*count).fold(start, |at, _| self.skip(*of, at)),
             Node::Struct(record) => self.skip_record(record, start),
             Node::Enum(e) => self.skip_record(&e.variants[self.words[start] as usize], start + 1),
+            Node::Any => match self.words[start] {
+                IS_NULL => start + 1,
+                IS_STR => start + 3,
+                IS_LIST => (0..self.words[start + 1]).fold(start + 2, |at, _| self.skip(node, at)),
+                // The key is a text.
+                IS_MAP => (0..self.words[start + 1]).fold(start + 2, |at, _| self.skip(node, at + 2)),
+                _ => start + 2,
+            },
             _ => start + 1,
         }
     }
@@ -661,11 +684,59 @@ impl Serialize for Part<'_> {
                 self.end.set(end);
                 Ok(done)
             }
+            Node::Any => self.any(s),
         }
     }
 }
 
 impl Part<'_> {
+    fn any<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let words = self.data.words;
+        let mut at = self.start + 2;
+        let done = match words[self.start] {
+            IS_NULL => {
+                at = self.start + 1;
+                s.serialize_unit()?
+            }
+            IS_BOOL => s.serialize_bool(words[at - 1] != 0)?,
+            IS_U64 => s.serialize_u64(words[at - 1])?,
+            IS_I64 => s.serialize_i64(words[at - 1] as i64)?,
+            IS_F64 => s.serialize_f64(f64::from_bits(words[at - 1]))?,
+            IS_STR => {
+                at = self.start + 3;
+                s.serialize_str(self.data.text(self.start + 1))?
+            }
+            IS_LIST => {
+                let count = words[at - 1];
+                let mut s = s.serialize_seq(Some(count as usize))?;
+                for _ in 0..count {
+                    put!(self.data, self.node, at, |x| s.serialize_element(x));
+                }
+                s.end()?
+            }
+            IS_MAP => {
+                let count = words[at - 1];
+                let mut s = s.serialize_map(Some(count as usize))?;
+                self.entries(&mut s, count, &mut at)?;
+                s.end()?
+            }
+            kind => rt::panic!("a value of the unknown kind {kind}"),
+        };
+        self.end.set(at);
+        Ok(done)
+    }
+
+    /// The entries of an `Any` that is a map.
+    fn entries<M: SerializeMap>(&self, s: &mut M, count: u64, at: &mut usize) -> Result<(), M::Error> {
+        for _ in 0..count {
+            let key = self.data.text(*at);
+            let value = Part::new(self.data, self.node, *at + 2);
+            s.serialize_entry(key, &value)?;
+            *at = value.end();
+        }
+        Ok(())
+    }
+
     fn tuple<S: Serializer>(
         &self,
         s: S,
@@ -834,6 +905,25 @@ impl Part<'_> {
                     _ => Err(refused_inside(e, record, "an enum with a tag of its own")),
                 }
             }
+            Node::Any => match self.data.words[at] {
+                IS_NULL => {
+                    let mut s = s.serialize_map(Some(1))?;
+                    s.serialize_entry(tag, record.name)?;
+                    Ok((s.end()?, at + 1))
+                }
+                IS_MAP => {
+                    let count = self.data.words[at + 1];
+                    let mut s = s.serialize_map(Some(count as usize + 1))?;
+                    s.serialize_entry(tag, record.name)?;
+                    at += 2;
+                    Part::new(self.data, of, at).entries(&mut s, count, &mut at)?;
+                    Ok((s.end()?, at))
+                }
+                kind => {
+                    let kinds = ["", "a boolean", "an integer", "an integer", "a float", "a string"];
+                    Err(refused_inside(e, record, kinds.get(kind as usize).unwrap_or(&"a sequence")))
+                }
+            },
             Node::List(_) => Err(refused_inside(e, record, "a sequence")),
             Node::Tuple(_) | Node::Array(..) => Err(refused_inside(e, record, "a tuple")),
             Node::Option(_) => Err(refused_inside(e, record, "an optional")),
@@ -999,6 +1089,7 @@ impl<'de> DeserializeSeed<'de> for Make<'_> {
             }
             Node::Struct(record) => return make_record(d, out, record, record.name, false),
             Node::Enum(e) => return make_enum(d, out, e),
+            Node::Any => return d.deserialize_any(ToAny(out, node)),
         };
         out.words.push(word);
         Ok(())
@@ -1052,6 +1143,94 @@ impl<'de> Visitor<'de> for ToBytes<'_> {
             bytes.push(byte);
         }
         self.visit_bytes(&bytes)
+    }
+}
+
+/// The words of an `Any`, whose node is the second.
+struct ToAny<'o>(&'o mut Out, usize);
+
+impl ToAny<'_> {
+    fn put<E>(self, kind: u64, word: u64) -> Result<(), E> {
+        self.0.words.extend_from_slice(&[kind, word]);
+        Ok(())
+    }
+}
+
+impl<'de> Visitor<'de> for ToAny<'_> {
+    type Value = ();
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("any valid JSON value")
+    }
+
+    fn visit_bool<E: de::Error>(self, x: bool) -> Result<(), E> {
+        self.put(IS_BOOL, u64::from(x))
+    }
+
+    fn visit_u64<E: de::Error>(self, x: u64) -> Result<(), E> {
+        self.put(IS_U64, x)
+    }
+
+    fn visit_i64<E: de::Error>(self, x: i64) -> Result<(), E> {
+        self.put(if x < 0 { IS_I64 } else { IS_U64 }, x as u64)
+    }
+
+    fn visit_f64<E: de::Error>(self, x: f64) -> Result<(), E> {
+        // JSON has no such numbers.
+        if x.is_finite() { self.put(IS_F64, x.to_bits()) } else { self.visit_unit() }
+    }
+
+    fn visit_str<E: de::Error>(self, x: &str) -> Result<(), E> {
+        self.0.words.push(IS_STR);
+        self.0.put_text(x);
+        Ok(())
+    }
+
+    fn visit_none<E: de::Error>(self) -> Result<(), E> {
+        self.visit_unit()
+    }
+
+    fn visit_some<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
+        // Each could be around the next without an end.
+        self.0.enter()?;
+        d.deserialize_any(ToAny(&mut *self.0, self.1))?;
+        self.0.depth -= 1;
+        Ok(())
+    }
+
+    fn visit_unit<E: de::Error>(self) -> Result<(), E> {
+        self.0.words.push(IS_NULL);
+        Ok(())
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<(), A::Error> {
+        self.0.words.push(IS_LIST);
+        ToList(self.0, self.1).visit_seq(seq)
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
+        let ToAny(out, node) = self;
+        out.enter()?;
+        out.words.push(IS_MAP);
+        let start = out.words.len();
+        out.words.push(0);
+        while map.next_key_seed(AsText(out))?.is_some() {
+            map.next_value_seed(Make { out, node })?;
+            out.words[start] += 1;
+        }
+        out.depth -= 1;
+        Ok(())
+    }
+}
+
+/// A key of an `Any`.
+struct AsText<'o>(&'o mut Out);
+
+impl<'de> DeserializeSeed<'de> for AsText<'_> {
+    type Value = ();
+
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
+        d.deserialize_str(ToText(self.0))
     }
 }
 
