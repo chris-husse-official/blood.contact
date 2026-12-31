@@ -493,7 +493,7 @@ fn types_that_cannot_be_exposed() {
     refused("#[blood::expose] pub use std::vec::Vec;", &["`Vec`", "generic"]);
     refused("#[blood::expose] pub use std::arch::x86_64::__m128i;", &["`__m128i`", "16", "bad.rs:1"]);
     refused("#[blood::expose] pub use std::path::Path;", &["`Path`", "size"]);
-    refused("#[blood::expose] pub use std::fs::copy;", &["`std::fs::copy`", "generic"]);
+    refused("#[blood::expose] pub use std::io::copy;", &["`std::io::copy`", "generic"]);
     refused("#[blood::expose(data)] pub use std::thread::yield_now;", &["`yield_now`", "only a type"]);
     refused("#[blood::expose] pub use std::fmt::Display;", &["`Display`", "struct, enum or function"]);
     refused("#[blood::expose] pub use std::fs;", &["`fs`", "struct, enum or function"]);
@@ -553,8 +553,8 @@ fn foreign_types_that_cannot_be_named() {
 #[test]
 fn listed_methods_that_cannot_cross() {
     refused(
-        "#[blood::expose(methods = [open])] pub use std::fs::File;",
-        &["`File::open`", "generic", "free function", "bad.rs:1"],
+        "#[blood::expose(methods = [connect])] pub use std::net::TcpStream;",
+        &["`TcpStream::connect`", "generic", "free function", "bad.rs:1"],
     );
     refused(
         "#[blood::expose(methods = [sync_all, metadata])] pub use std::fs::File;",

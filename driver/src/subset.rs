@@ -4,6 +4,7 @@
 
 mod data;
 mod elements;
+mod fills;
 mod futures;
 mod values;
 
@@ -372,8 +373,9 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
             collector.scope = Vec::new();
             Ok(ty::GenericArgs::identity_for_item(tcx, item))
         } else {
-            collector.scope = erased::type_parameters(tcx, item);
-            erased::for_function(tcx, item)
+            let args = collector.function_arguments(item);
+            collector.scope = args.as_ref().map_or(vec![], |args| erased::new_parameters(tcx, item, args, 0));
+            args
         };
         match args.and_then(|args| collector.function((item, args), None, None, Some(f))) {
             Ok(function) => functions.push(function),
@@ -1217,7 +1219,13 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         } else {
             bounds.instantiate(tcx, args).predicates
         };
-        let bounds = bounds.into_iter().filter(|bound| !self.is_of_value(*bound)).collect();
+        let is_for_call = |bound: &ty::Clause<'tcx>| {
+            let mut all = Vec::new();
+            tcx.for_each_free_region(bound, |r| all.push(fills::is_for_call(r)));
+            !all.is_empty() && all.into_iter().all(|is| is)
+        };
+        let bounds =
+            bounds.into_iter().filter(|bound| !self.is_of_value(*bound) && !is_for_call(bound)).collect();
         borrows::check_bounds(tcx, bounds)?;
         let known = borrows::Known::in_body(tcx, item, args, signature, output);
         let borrows = borrows::sources(&known, signature, ok, &result, &parameters, &alias)?;

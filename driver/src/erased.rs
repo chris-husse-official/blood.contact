@@ -401,15 +401,23 @@ pub fn taken<'tcx>(tcx: TyCtxt<'tcx>, inputs: &[Ty<'tcx>]) -> BTreeSet<usize> {
     inputs.iter().filter_map(|ty| parameter(tcx, *ty)).collect()
 }
 
-/// The names of the type parameters that `item` has itself, if `args` gives it new ones, after the first `count`.
+/// The names of the type parameters that `item` has itself and for which `args` has new ones, after the first `count`.
 pub fn new_parameters<'tcx>(
     tcx: TyCtxt<'tcx>,
     item: DefId,
     args: GenericArgsRef<'tcx>,
     count: usize,
 ) -> Vec<Symbol> {
-    let is_new = |ty: Ty<'tcx>| parameter(tcx, ty).is_some_and(|p| p >= count);
-    if args.types().any(is_new) { type_parameters(tcx, item) } else { Vec::new() }
+    let own = tcx.generics_of(item).own_params.iter();
+    let is_new = |p: &&ty::GenericParamDef| {
+        args[p.index as usize].as_type().and_then(|ty| parameter(tcx, ty)).is_some_and(|p| p >= count)
+    };
+    // An `impl Trait` has no name of its own.
+    let name = |p: &ty::GenericParamDef| match p.kind {
+        ty::GenericParamDefKind::Type { synthetic: true, .. } => Symbol::intern(&format!("T{}", p.index)),
+        _ => p.name,
+    };
+    own.filter(is_new).map(name).collect()
 }
 
 /// `K: hash, V: ..` as the parameters of a type or a function.
@@ -426,53 +434,6 @@ pub fn spelled(name: &str) -> &'static str {
         "hash" => "Hash",
         _ => "Clone",
     }
-}
-
-/// The names of the type parameters that `item` has itself.
-pub fn type_parameters(tcx: TyCtxt<'_>, item: DefId) -> Vec<Symbol> {
-    let own = tcx.generics_of(item).own_params.iter();
-    // An `impl Trait` has no name of its own.
-    let name = |p: &ty::GenericParamDef| match p.kind {
-        ty::GenericParamDefKind::Type { synthetic: true, .. } => {
-            Some(Symbol::intern(&format!("T{}", p.index)))
-        }
-        ty::GenericParamDefKind::Type { .. } => Some(p.name),
-        _ => None,
-    };
-    own.filter_map(name).collect()
-}
-
-/// The arguments of a free function: a parameter for Blood in place of each of its own.
-pub fn for_function<'tcx>(tcx: TyCtxt<'tcx>, item: DefId) -> Result<GenericArgsRef<'tcx>, String> {
-    let args = GenericArgs::identity_for_item(tcx, item);
-    if !tcx.generics_of(item).requires_monomorphization(tcx) {
-        return Ok(args);
-    }
-    let args = with_own(tcx, item, args, |j| j).filter(|args| holds(tcx, item, args));
-    args.ok_or("generic: expose a free function that picks the types".into())
-}
-
-/// `args` with the stand-in number `number(j)` for the `j`-th type parameter that `item` has itself. `None` if it has
-/// a constant as a parameter.
-pub fn with_own<'tcx>(
-    tcx: TyCtxt<'tcx>,
-    item: DefId,
-    args: GenericArgsRef<'tcx>,
-    number: impl Fn(usize) -> usize,
-) -> Option<GenericArgsRef<'tcx>> {
-    let own = &tcx.generics_of(item).own_params;
-    if own.iter().any(|p| matches!(p.kind, ty::GenericParamDefKind::Const { .. })) {
-        return None;
-    }
-    let mut types = 0;
-    Some(GenericArgs::for_item(tcx, item, |p, _| {
-        if !own.iter().any(|o| o.index == p.index) || !matches!(p.kind, ty::GenericParamDefKind::Type { .. })
-        {
-            return args[p.index as usize];
-        }
-        types += 1;
-        stand_in(tcx, WORDS, number(types - 1)).into()
-    }))
 }
 
 /// Whether all bounds of `item` hold for `args`.

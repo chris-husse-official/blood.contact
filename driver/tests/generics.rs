@@ -178,3 +178,50 @@ fn what_a_map_asks_of_its_keys() {
     let next = view["functions"].list().iter().find(|f| f["name"].str() == "next").unwrap();
     assert_eq!(next["result"]["of"]["parts"].list().len(), 2);
 }
+
+/// Parameters with a natural choice, which Blood does not see: a `String` for `Into<String>`, and for the key that `get`
+/// looks for what the keys are.
+#[test]
+fn parameters_that_need_no_choice() {
+    let view = view(
+        "use std::collections::HashMap;
+         #[blood::expose] pub type Counts = HashMap<String, u64>;
+         #[blood::expose] pub type Squares = HashMap<u64, u64>;
+         #[blood::visible] pub struct Name(String);
+         impl Name {
+             pub fn new(name: impl Into<String>) -> Name { Name(name.into()) }
+             pub fn is<T: AsRef<str>>(&self, other: T) -> bool { self.0 == other.as_ref() }
+             pub fn hold<T: AsRef<str>>(&mut self, other: T) -> T { other }
+         }
+         #[blood::visible] pub fn total(numbers: impl IntoIterator<Item = u32>) -> u32 { numbers.into_iter().sum() }
+         #[blood::visible] pub fn count(name: &(impl AsRef<std::path::Path> + ?Sized), other: Option<impl ToString>) -> usize {
+             name.as_ref().as_os_str().len() + other.map_or(0, |o| o.to_string().len())
+         }
+         #[blood::visible] pub fn largest<T: Ord>(a: T, by: impl AsRef<[u32]>, b: T) -> T { if by.as_ref().len() > 1 { a } else { b.max(a) } }",
+    );
+    let types = |owner: &str, name: &str| {
+        let is_it = |f: &&Json| {
+            f["name"].str() == name
+                && (owner.is_empty() || !matches!(f["owner"], Json::Null) && f["owner"].str() == owner)
+        };
+        let f = view["functions"].list().iter().find(is_it).unwrap_or_else(|| panic!("no {owner}::{name}"));
+        f["params"].list().iter().map(|p| p["type"].clone()).collect::<Vec<_>>()
+    };
+    let json = Json::parse;
+    let (text, string) = (json(r#"{"kind": "str"}"#), json(r#"{"kind": "string"}"#));
+    assert_eq!(types("Counts", "get")[1], text);
+    assert_eq!(types("Counts", "remove")[1], text);
+    assert_eq!(types("Squares", "get")[1], json(r#"{"kind": "ref", "mut": false, "to": {"kind": "u64"}}"#));
+    assert_eq!(types("Name", "new")[0], string);
+    assert_eq!(types("Name", "is")[1], text);
+    // What comes back may be the argument, which only an own text can be.
+    assert_eq!(types("Name", "hold")[1], string);
+    assert_eq!(types("", "total")[0], json(r#"{"kind": "vec", "of": {"kind": "u32"}}"#));
+    assert_eq!(types("", "count")[0], text);
+    assert_eq!(
+        types("", "count")[1],
+        json(r#"{"kind": "stream", "of": {"kind": "option", "of": {"kind": "string"}}}"#)
+    );
+    let largest = types("", "largest");
+    assert_eq!((&largest[0], &largest[2]), (&json(r#"{"kind": "element", "name": "T"}"#), &largest[0]));
+}

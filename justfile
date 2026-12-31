@@ -157,6 +157,20 @@ bench-formats mode="release" runs="50":
     echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
     "{{work}}/formats-$1.exe" "$2"
 
+# Time 100,000 values in Rust's containers: Rust's own, those of Blood, and an instance for their type
+bench-generic mode="release" runs="20" count="100000":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "{{work}}"
+    unset BLOOD_DEV_STRICT
+    export BLOOD_DEV_BACKEND=x64
+    flag=--release
+    if [[ $1 != release ]]; then flag=--dev; fi
+    cd "{{root}}/e2e/generic"
+    "{{blood}}" build $flag --db "{{work}}/generic-build-$1" genericapp.main -o "{{work}}/generic-$1.exe" < /dev/null
+    echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
+    "{{work}}/generic-$1.exe" "$2" "$3"
+
 # Change one line of a Blood test and time `test` for its package. Fails above 5 s
 loop-time:
     #!/usr/bin/env bash

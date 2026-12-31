@@ -3,13 +3,11 @@
 //! A value brings along what it can do when it goes into Rust, and it is the container that says what this is. So a
 //! function that needs more of the values than one of its containers asks for cannot cross.
 
-use super::{Collector, NOT_FILLED};
+use super::Collector;
 use crate::erased::{self, Needs, Parameter};
-use crate::generic;
 use crate::marks::{ExposedType, Methods};
 use crate::traits::Method;
-use rustc_hir::def_id::DefId;
-use rustc_middle::ty::{FnSig, GenericArgsRef, Ty};
+use rustc_middle::ty::{FnSig, Ty};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl<'tcx> Collector<'_, 'tcx> {
@@ -48,25 +46,6 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         all.extend(least.into_iter().flat_map(|(p, of)| of.into_iter().map(move |need| (p, need))));
         self.elements.insert(t.name, all);
-    }
-
-    /// What `method` calls its parameters and those of its `impl`: see [`generic::arguments`]. One of its own is a new
-    /// parameter for Blood if it can be, and else one of the type's, like the type of the key that `get` looks for.
-    pub(super) fn arguments(
-        &self,
-        t: &ExposedType,
-        method: DefId,
-    ) -> Option<Result<GenericArgsRef<'tcx>, String>> {
-        let own = erased::type_parameters(self.tcx, method);
-        let args = match generic::arguments(self.tcx, t, method)? {
-            Ok(args) if !own.is_empty() => args,
-            other => return Some(other),
-        };
-        let count = t.elements.len();
-        let fresh = erased::with_own(self.tcx, method, args, |j| count + j);
-        let found =
-            std::iter::once(fresh).chain((0..count).map(|p| erased::with_own(self.tcx, method, args, |_| p)));
-        Some(found.flatten().find(|args| erased::holds(self.tcx, method, args)).ok_or(NOT_FILLED.into()))
     }
 
     /// The type parameters of a function that Blood calls with `args`, with what each needs.
