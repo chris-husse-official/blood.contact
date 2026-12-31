@@ -159,3 +159,82 @@ test "a thousand operations and one thread" {
         assert none == .Ok(.None) && some is .Ok(.Some(_)) && ended == 1
     }
 }
+
+/// Longer than Rust keeps in place.
+@derive(std.Eq)
+priv struct Order { priv id: u64, priv what: str, priv tags: Vec<str>, priv more: [u64; 4] }
+
+priv fn order(i: u64) -> Order { Order { id: i, what: "order number $i, which is a longer text", tags: ["a tag that is long enough to be somewhere else"], more: [i; 4] } }
+
+test "operations with values of any type" {
+    provide { aio.Rust } {
+        let (orders, coming) = aio.channel<Order>(1)
+        let (names, naming) = aio.channel<str>(1)
+        let (next_order, next_name) = (coming.start_recv(), naming.start_recv())
+        assert (try aio.wait_any([next_order.pending(), next_name.pending()], .Some(std.time.millis(1)))) == .Ok(.None)
+        let got: Vec<str> = []
+        for i in 0..100 {
+            // The second has to wait until the first is taken.
+            let sent = orders.start_send(order(2 * i))
+            let sending = orders.start_send(order(2 * i + 1))
+            for k in 0..2 {
+                assert (try aio.wait_any([next_name.pending(), next_order.pending()], .None)) == .Ok(.Some(1))
+                let (back, one) = next_order.wait()
+                assert one == .Some(order(2 * i + k))
+                next_order = back.start_recv()
+            }
+            assert (try sent.wait()) is .Ok(_)
+            assert (try sending.wait()) is .Ok(_)
+            assert (try names.start_send("name $i").wait()) is .Ok(_)
+            assert (try aio.wait_any([next_name.pending(), next_order.pending()], .None)) == .Ok(.Some(0))
+            let (back, one) = next_name.wait()
+            if one is .Some(name) { got.push(name) }
+            next_name = back.start_recv()
+        }
+        assert got == ["name $i" for i in 0..100]
+        // A send that fails, or is cancelled, drops the value.
+        next_name.cancel().release()
+        assert (try names.start_send("nobody hears this, whatever it says").wait()) is .Err(_)
+        let coming = next_order.cancel()
+        for i in 0..100 {
+            let first = orders.start_send(order(i))
+            assert (try first.wait()) is .Ok(_)
+            let (second, third) = (orders.start_send(order(i)), orders.start_send(order(i)))
+            third.cancel()
+            assert !second.is_finished()
+            second.cancel()
+            assert coming.recv() == .Some(order(i))
+            assert (try coming.try_recv()) is .Err(_)
+        }
+        names.release()
+        orders.release()
+        assert coming.recv() is .None
+        coming.release()
+    }
+}
+
+test "jobs, and what else happens" {
+    provide { aio.Rust } {
+        let jobs = aio.Jobs<Vec<str>>.new()
+        for i in 0..20 { jobs.spawn_blocking(i, { move i => ["job $i", "is done"] }).release() }
+        let stop = aio.CancellationToken.new()
+        let stopped = stop.start_cancelled()
+        let next = jobs.start_join_next()
+        let done: u64 = 0
+        loop {
+            match try aio.wait_any([stopped.pending(), next.pending()], .None) {
+                .Ok(.Some(1)) => {
+                    let (back, one) = next.wait()
+                    if one is .Ok(.Some(texts)) && texts[1] == "is done" { done += 1 }
+                    if done == 20 { stop.cancel() }
+                    next = back.start_join_next()
+                }
+                _ => break
+            }
+        }
+        stopped.wait()
+        stop.release()
+        next.cancel().release()
+        assert done == 20
+    }
+}

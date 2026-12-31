@@ -210,3 +210,25 @@ fn keeps_what_it_was_shown(mut from: aio.WatchReceiver<str>) needs { aio.Rust } 
 fn starts_with_a_closure(move from: aio.WatchReceiver<str>) needs { aio.Rust } {
     from.start_wait_for({ text => text.len() > 3 }).wait() // refused: dot_call
 }
+
+// ---- operations with values of any type
+
+fn receives_twice(move from: aio.Receiver<str>) needs { aio.Rust } {
+    let first = from.start_recv()
+    let second = from.start_recv() // refused: use_after_move
+    let (from, _) = first.wait()
+    from.release()
+    second.cancel().release()
+}
+
+fn ends_what_sends(move to: aio.Sender<str>) needs { aio.Rust } {
+    let sending = to.start_send("a text")
+    to.release() // refused: live_view
+    sending.cancel()
+}
+
+fn takes_one_type_for_another(move next: aio.StartedReceiverRecv<str>) -> Option<u64> needs { aio.Rust } {
+    let (from, one) = next.wait() // refused: type_mismatch
+    from.release()
+    one
+}

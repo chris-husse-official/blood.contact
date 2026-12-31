@@ -25,8 +25,8 @@
 
 use crate::subset::{Crate, Function, Shape, Start};
 use crate::wrappers::{
-    Argument, argument, call, declared_arguments, declared_result, extern_function, future, in_registers,
-    needs_out, prepared, slots, stored, types,
+    Argument, argument, call, declared_arguments, extern_function, future, in_registers, needs_out, prepared,
+    sized_function, slots, stored, types,
 };
 use std::fmt::Write;
 
@@ -397,7 +397,7 @@ pub fn operations(krate: &Crate) -> String {
                 format!("            unsafe {{ leave({all}, bell) }}; Reply {{ status: 0, word: 0 }}\n");
             source += &extern_function(&leave, &declared, &body);
         }
-        source += &start_wrapper(f, start);
+        source += &start_wrapper(f, start, krate);
         source += &wait_wrapper(f, start);
     }
     source
@@ -433,7 +433,7 @@ fn begin(krate: &Crate) -> String {
     )
 }
 
-fn start_wrapper(function: &Function, start: &Start) -> String {
+fn start_wrapper(function: &Function, start: &Start, krate: &Crate) -> String {
     let kept = |(i, (_, shape)): (usize, &(String, Shape))| {
         let argument = argument(i, shape);
         // Blood uses neither the object nor the elements until the operation has ended.
@@ -467,12 +467,13 @@ fn start_wrapper(function: &Function, start: &Start) -> String {
             }
             Shape::Scalar(_) | Shape::Plain(_) | Shape::Object(_) | Shape::Ref { .. } => return argument,
             // The wrapper has made these, and the operation takes them with it.
-            Shape::String | Shape::Vec(_) | Shape::Nested(_) | Shape::Closure(_) => return argument,
+            Shape::String | Shape::Vec(_) | Shape::Nested(_) | Shape::Closure(_) | Shape::Element { .. } => {
+                return argument;
+            }
             Shape::Message { .. }
             | Shape::Copied(_)
             | Shape::Cow(_)
-            | Shape::Definition(_)
-            | Shape::Element { .. } => {
+            | Shape::Definition(_) => {
                 unreachable!("refused as a parameter")
             }
         };
@@ -491,14 +492,20 @@ fn start_wrapper(function: &Function, start: &Start) -> String {
         future(function, &call(function, &arguments)),
         stored(function)
     );
-    extern_function(&start.symbol, &declared, &body)
+    if function.elements.is_empty() {
+        extern_function(&start.symbol, &declared, &body)
+    } else {
+        sized_function(&start.symbol, function, krate, &declared, &body)
+    }
 }
 
+/// The operation knows the types of its result, and those of the slots may have parameters: they are any pointers here.
 fn wait_wrapper(function: &Function, start: &Start) -> String {
-    let mut declared = declared_result(function);
+    let mut declared: Vec<_> = needs_out(function).then(|| "out: *mut u64".into()).into_iter().collect();
+    declared.extend(slots(function).enumerate().map(|(i, _)| format!("slot{i}: *mut u8")));
     declared.push("operation: u64".into());
     let out = if needs_out(function) { "out" } else { "rt::ptr::null_mut()" };
-    let slots: Vec<_> = slots(function).enumerate().map(|(i, _)| format!("slot{i}.cast()")).collect();
+    let slots: Vec<_> = slots(function).enumerate().map(|(i, _)| format!("slot{i}")).collect();
     let body = format!("            unsafe {{ wait(operation, {out}, &[{}]) }}\n", slots.join(", "));
     extern_function(&start.wait, &declared, &body)
 }

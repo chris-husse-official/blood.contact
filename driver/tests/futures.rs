@@ -272,6 +272,31 @@ fn closures_that_are_lent_to_a_call_that_waits() {
     assert_ne!(function(&view, "kept")["async"]["start"], Json::Null);
 }
 
+/// An operation may have values of Blood's and give them back, whatever their type is.
+#[test]
+fn operations_with_values_of_any_type() {
+    let view = view(&format!(
+        "{RUNTIME}
+         pub struct Slot<T>(Option<T>);
+         #[blood::expose] pub type Place<T> = Slot<T>;
+         impl<T> Slot<T> {{
+             pub async fn take(&mut self) -> Option<T> {{ self.0.take() }}
+             pub async fn offer(&self, value: T) -> Result<bool, T> {{ if self.0.is_some() {{ Err(value) }} else {{ Ok(true) }} }}
+             pub async fn is_empty(&self) -> bool {{ self.0.is_none() }}
+             pub async fn holds(&self, other: &T) -> usize {{ std::mem::size_of_val(other) }}
+             pub async fn first(&self) -> Option<&T> {{ self.0.as_ref() }}
+             pub async fn split(self, other: Slot<T>) -> (Slot<T>, Slot<T>) {{ (self, other) }}
+         }}
+         #[blood::visible] pub async fn both<A, B>(a: A, b: B) -> (B, A) {{ (b, a) }}
+         #[blood::visible] pub async fn made<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {{ f() }}"
+    ));
+    for name in ["take", "offer", "is_empty", "split", "both", "made"] {
+        assert_ne!(function(&view, name)["async"]["start"], Json::Null, "{name}");
+    }
+    assert!(reason(&view, "Place::start_holds").contains("`other` is a value that stays Blood's"));
+    assert!(reason(&view, "Place::start_first").contains("borrows from `self`"));
+}
+
 #[test]
 fn nothing_starts_without_a_spawn() {
     let source = RUNTIME.replace("#[blood::spawn]", "");
