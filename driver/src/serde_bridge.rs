@@ -871,7 +871,6 @@ impl Part<'_> {
         s.end()
     }
 
-    /// A struct, or the fields of a variant as one. `tag` is the tag that stands before the fields, and its value.
     /// Puts the fields of a flat record, and those of the map in it, into one map. Gives the end of the last.
     fn flat_entries<M: SerializeMap>(
         &self,
@@ -900,6 +899,7 @@ impl Part<'_> {
         Ok(at)
     }
 
+    /// A struct, or the fields of a variant as one. `tag` is the tag that stands before the fields, and its value.
     fn record<S: Serializer>(
         &self,
         s: S,
