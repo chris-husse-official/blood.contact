@@ -68,3 +68,36 @@ impl Span {
         self.to - self.from
     }
 }
+
+std::thread_local! {
+    static AT_END: std::cell::RefCell<Option<Box<dyn Fn()>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f` on this thread whenever a [`Ticket`] ends there.
+pub fn at_end(f: impl Fn() + 'static) {
+    AT_END.with(|at_end| *at_end.borrow_mut() = Some(Box::new(f)));
+}
+
+/// A number that says when it ends.
+pub struct Ticket {
+    id: u64,
+}
+
+impl Ticket {
+    pub fn new(id: u64) -> Ticket {
+        Ticket { id }
+    }
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+}
+
+impl Drop for Ticket {
+    fn drop(&mut self) {
+        AT_END.with(|at_end| {
+            if let Some(f) = &*at_end.borrow() {
+                f()
+            }
+        });
+    }
+}

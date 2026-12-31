@@ -383,6 +383,11 @@ impl Function {
         self.parameters.iter().any(|(_, shape)| matches!(shape, Shape::Nested(_)))
     }
 
+    /// Whether the result, or the error, crosses as one.
+    pub fn gives_a_stream(&self) -> bool {
+        [&self.result].into_iter().chain(&self.error).any(|shape| matches!(shape, Shape::Nested(_)))
+    }
+
     /// What Rust hands to Blood: the result, and what it passes to closures.
     fn handed(&self) -> impl Iterator<Item = &Shape> {
         let closures = self.parameters.iter().filter_map(|(_, shape)| match shape {

@@ -507,27 +507,50 @@ const STREAM: &str = r#"
         }
 
         rt::thread_local! {
-            /// The buffers of the last result. Blood has read it before it calls Rust again.
+            /// The buffers of the last result, for the next one.
             static KEPT: rt::cell::Cell<Parcel> = rt::cell::Cell::default();
         }
         /// The most bytes that a thread keeps.
         const KEEP: usize = 1 << 16;
 
+        /// The buffers of a result that Blood has yet to read, though the thread keeps them. They are the thread's again when
+        /// this is dropped, and nothing of the crate may run after that: the end of the value or of an argument can call
+        /// Blood, which can call Rust, whose result would take the place of this one. So a wrapper makes this before all else.
+        #[derive(Default)]
+        pub struct Kept(Option<rt::mem::ManuallyDrop<Parcel>>);
+
+        impl Drop for Kept {
+            #[inline]
+            fn drop(&mut self) {
+                if let Some(parcel) = &mut self.0 {
+                    // What Blood has called meanwhile may have left others there, which it has read by now.
+                    let _ = KEPT.try_with(|kept| kept.set(rt::mem::take(&mut **parcel)));
+                }
+            }
+        }
+
         /// Writes a result, and says where it is.
-        pub fn pack<T: Data>(value: T, stack: usize) -> [u64; 6] {
-            // If this panics, the program ends. A value that is too deep to be written could be too deep to be dropped,
-            // and would end it in a worse way.
-            let value = rt::mem::ManuallyDrop::new(value);
-            // A thread that is about to end has no buffers left.
-            let mut parcel = KEPT.try_with(rt::cell::Cell::take).unwrap_or_default();
+        pub fn pack<T: Data>(value: T, stack: usize, kept: &mut Kept) -> [u64; 6] {
+            // A thread that is about to end has no buffers any more.
+            let known = KEPT.try_with(rt::cell::Cell::take);
+            let keeps = known.is_ok() && kept.0.is_none();
+            let mut parcel = known.unwrap_or_default();
             parcel.stack = stack;
-            value.put(&mut parcel);
+            if stack == 0 {
+                value.put(&mut parcel);
+                rt::mem::drop(value);
+            } else {
+                // One that is too deep to be written could be too deep to be dropped, which would end the program in a worse
+                // way than the panic.
+                let value = rt::mem::ManuallyDrop::new(value);
+                value.put(&mut parcel);
+                rt::mem::drop(rt::mem::ManuallyDrop::into_inner(value));
+            }
             let Parcel { words, text, .. } = parcel;
             let (words, len, room) = words.into_raw_parts();
             let (text, text_len, text_room) = text.into_raw_parts();
-            let mut parts = [words as usize, len, text as usize, text_len, 0, 0];
-            let mut kept = false;
-            if room * 8 + text_room <= KEEP {
+            let mut parts = [words as usize, len, text as usize, text_len, room, text_room];
+            if keeps && room * 8 + text_room <= KEEP {
                 // Empty, but Blood still finds the value in them.
                 let buffers = unsafe {
                     Parcel {
@@ -536,14 +559,9 @@ const STREAM: &str = r#"
                         stack: 0,
                     }
                 };
-                let mut buffers = rt::mem::ManuallyDrop::new(buffers);
-                // If the thread keeps nothing any more, they are still here.
-                kept = KEPT.try_with(|k| k.set(rt::mem::take(&mut *buffers))).is_ok();
+                kept.0 = Some(rt::mem::ManuallyDrop::new(buffers));
+                (parts[4], parts[5]) = (0, 0);
             }
-            if !kept {
-                (parts[4], parts[5]) = (room, text_room);
-            }
-            rt::mem::drop(rt::mem::ManuallyDrop::into_inner(value));
             parts.map(|part| part as u64)
         }
 
@@ -759,6 +777,9 @@ fn implementation(definition: &Definition) -> String {
     };
     implement(&definition.source, &put, &get, &flat)
 }
+
+/// The statement that every place needs in front of all others in which [`crate::encode::encode`] writes a value of this kind.
+pub const KEPT: &str = "let mut kept = stream::Kept::default();";
 
 /// The expression for one argument, out of the stream `from`, and how the call takes it as the variable `name`.
 pub fn argument(source: &str, passed: Passed, name: &str) -> (String, String) {
