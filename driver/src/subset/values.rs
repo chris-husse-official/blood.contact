@@ -2,10 +2,13 @@
 //! without the type, and `serde` is that: a parameter with `Serialize`, `Deserialize` or `DeserializeOwned` becomes the
 //! type `Blood` of `serde_bridge.rs`, which holds any value together with the description of its type.
 
-use super::Collector;
+use super::{Collector, Shape};
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;
-use rustc_middle::ty::{Clause, ClauseKind, GenericParamDefKind, Ty};
+use rustc_middle::ty::{
+    self, Clause, ClauseKind, GenericParamDefKind, ParamEnv, TraitRef, Ty, TyCtxt, TypingEnv, Upcast,
+};
+use rustc_span::{DUMMY_SP, Symbol, sym};
 use std::path::PathBuf;
 
 /// One type parameter of a function.
@@ -29,15 +32,19 @@ impl Value {
     }
 }
 
+/// For what has other type parameters.
 const GENERIC: &str = "generic: expose a free function that picks the types";
+const GENERIC_METHOD: &str = "generic: expose it through a free function";
 
 impl<'tcx> Collector<'_, 'tcx> {
     /// The type parameters of the function, or why Blood cannot fill one.
-    pub fn values(&mut self, item: DefId) -> Result<Vec<Value>, String> {
+    pub fn values(&mut self, item: DefId, is_method: bool) -> Result<Vec<Value>, String> {
         let tcx = self.tcx;
+        let generic = if is_method { GENERIC_METHOD } else { GENERIC };
         let generics = tcx.generics_of(item);
         let mut values = Vec::new();
-        for parameter in (0..generics.count()).map(|i| generics.param_at(i, tcx)) {
+        // Those of an `impl` are lifetimes, or a `pub type` says what they are.
+        for parameter in &generics.own_params {
             match parameter.kind {
                 GenericParamDefKind::Lifetime => {}
                 GenericParamDefKind::Type { synthetic, .. } => values.push(Value {
@@ -48,7 +55,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                     kept: false,
                     is_named: !synthetic,
                 }),
-                GenericParamDefKind::Const { .. } => return Err(GENERIC.into()),
+                GenericParamDefKind::Const { .. } => return Err(generic.into()),
             }
         }
         let mut missing = None;
@@ -87,7 +94,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             }
         }
         if values.iter().any(|v| !v.write && !v.read) {
-            return Err(GENERIC.into());
+            return Err(generic.into());
         }
         if let Some((index, bound)) = missing {
             let name = &values.iter().find(|v| v.index == index).expect("it is from there").name;
@@ -107,6 +114,23 @@ impl<'tcx> Collector<'_, 'tcx> {
         self.values.iter().position(|v| ty.is_param(v.index))
     }
 
+    /// A value, or a list of values that crosses as one: Blood's own list, which has `std.Serde` if its elements do.
+    pub fn value_shape(&self, ty: Ty<'tcx>) -> Option<Shape> {
+        match ty.kind() {
+            ty::Adt(adt, args) if self.is_vec(*adt) => self.value_list(args.type_at(0)),
+            _ => {
+                let of = self.value(ty)?;
+                Some(Shape::Value { of, owned: self.values[of].is_owned(), list: false })
+            }
+        }
+    }
+
+    /// A list with such elements, if they are values.
+    pub fn value_list(&self, element: Ty<'tcx>) -> Option<Shape> {
+        let of = self.value(element)?;
+        Some(Shape::Value { of, owned: self.values[of].is_owned(), list: true })
+    }
+
     /// Whether the bound is about a value. A `Deserialize<'a>` lets the value borrow, but this one never does.
     pub fn is_of_value(&self, bound: Clause<'tcx>) -> bool {
         let ty = match bound.kind().skip_binder() {
@@ -124,3 +148,16 @@ const MOST: usize = 8;
 /// Where the crate is whose traits the bounds are. The wrappers use it by that, so the crate itself does not have to
 /// depend on it.
 pub type Serde = Option<PathBuf>;
+
+/// `env`, where a value can go to another thread and be used from several. The function may not ask for that, but the
+/// type that it gets is so, whatever Blood's type is: words and a text.
+pub fn known_to_be_send<'tcx>(tcx: TyCtxt<'tcx>, env: TypingEnv<'tcx>, values: &[Value]) -> TypingEnv<'tcx> {
+    let send = tcx.get_diagnostic_item(sym::Send).expect("a trait of the standard library");
+    let sync = tcx.require_lang_item(LangItem::Sync, DUMMY_SP);
+    let promised = values.iter().flat_map(|value| {
+        let ty = Ty::new_param(tcx, value.index, Symbol::intern(&value.name));
+        [send, sync].map(|of| TraitRef::new(tcx, of, [ty]).upcast(tcx))
+    });
+    let bounds = env.param_env.caller_bounds().iter().chain(promised);
+    TypingEnv { param_env: ParamEnv::new(tcx.mk_clauses_from_iter(bounds)), ..env }
+}

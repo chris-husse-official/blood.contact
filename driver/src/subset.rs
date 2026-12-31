@@ -119,8 +119,8 @@ pub enum Shape {
     /// `&T` in a result, of what is plain or `Copy`: a copy of it crosses.
     Copied(Box<Shape>),
     /// A value of the type that Blood gives for the function's type parameter with this number. As a parameter, `owned`
-    /// says that the wrapper makes a copy.
-    Value { of: usize, owned: bool },
+    /// says that the wrapper makes a copy. With `list` it is a `Vec` of them, or behind a `Ref` a slice.
+    Value { of: usize, owned: bool, list: bool },
     /// Data of any size, as a stream. A parameter of this shape takes the value, a `&` to it or a slice.
     Nested(Nested),
     /// What a type that is data of any size consists of.
@@ -665,8 +665,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         if let Some(object) = self.objects.get(&self.erased(ty)) {
             return Ok(Shape::Object(object.clone()));
         }
-        if let Some(of) = self.value(ty) {
-            return Ok(Shape::Value { of, owned: self.values[of].is_owned() });
+        if let Some(value) = self.value_shape(ty) {
+            return Ok(value);
         }
         let refuse = |why: &'static str| Err(Refusal { ty, why: why.into() });
         let not_data = match self.data_type(ty) {
@@ -676,6 +676,11 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         match *ty.kind() {
             ty::Ref(_, to, mutability) => {
                 let mutable = mutability.is_mut();
+                if let ty::Slice(element) = *to.kind()
+                    && let Some(list) = self.value_list(element)
+                {
+                    return Ok(Shape::Ref { mutable, to: Box::new(list) });
+                }
                 match *to.kind() {
                     ty::Str if !mutable => Ok(Shape::Str),
                     ty::Str => refuse(UNSUPPORTED),
@@ -978,15 +983,12 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             return Err(format!("unstable: it needs the feature `{feature}`"));
         }
         let generics = tcx.generics_of(item);
-        let is_generic = match owner.and_then(|owner| owner.alias) {
-            Some(_) => generics.own_requires_monomorphization(),
-            None => generics.requires_monomorphization(tcx),
-        };
-        self.values = match owner {
-            None if is_generic => self.values(item)?,
-            Some(_) if of_trait.is_none() && is_generic => {
-                return Err("generic: expose it through a free function".into());
-            }
+        // Those of the type itself, if no `pub type` says what they are.
+        let of_impl = owner.is_some_and(|owner| owner.alias.is_none())
+            && generics.parent.is_some_and(|of| tcx.generics_of(of).requires_monomorphization(tcx));
+        self.values = match of_trait {
+            None if of_impl => return Err("generic: expose it through a free function".into()),
+            None if generics.own_requires_monomorphization() => self.values(item, owner.is_some())?,
             _ => Vec::new(),
         };
         let signature = tcx.liberate_late_bound_regions(item, tcx.fn_sig(item).instantiate(tcx, args));

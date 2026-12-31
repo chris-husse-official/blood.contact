@@ -175,11 +175,31 @@ fn plain<T: Serialize>(x: &T) -> serde_json::Value {
     x
 }
 
+/// The value is the same as an element of a list that crosses as one, lent and copied, and after it came back.
+#[track_caller]
+fn in_a_list(shape: &'static Shape, value: &Value) {
+    fn json(x: &Blood<'_, 0>) -> Result<String, String> {
+        serde_json::to_string(x).map_err(|e| e.to_string())
+    }
+    let (words, text) = Value::all_taken(vec![value.clone(); 3], shape);
+    let len = value.clone().taken(shape).1.len();
+    assert_eq!((words[0], text.len()), (3, 3 * len));
+    for all in [Blood::all_lent(shape, &words, &text), Blood::all_owned(shape, &words, &text)] {
+        assert_eq!(all.len(), 3);
+        all.iter().for_each(|x| assert_eq!(json(x), json(value)));
+        assert_eq!(Blood::all_taken(all, shape), (words.clone(), text.clone()));
+    }
+    // What the library keeps of one does not hold the text of all.
+    let kept: Vec<Value> = Blood::all_owned(shape, &words, &text);
+    kept.into_iter().for_each(|x| assert_eq!(x.taken(shape).1.len(), len));
+}
+
 /// A value goes through every format in both directions as serde's derive has it.
 #[track_caller]
 fn same<T: Both + PartialEq + Debug>(shape: &'static Shape, x: &T) {
     let json = serde_json::to_vec(x).unwrap();
     let first = read_blood(&FORMATS[0], shape, &json).unwrap();
+    in_a_list(shape, &first);
     for format in &FORMATS {
         let theirs = write(format, x);
         assert_eq!(write(format, &first), theirs, "{}, writing {x:?}", format.name);
@@ -216,7 +236,9 @@ fn by_outcome(_: &str, _: &str) -> bool {
 #[track_caller]
 fn same_json_but<T: Both + Debug>(shape: &'static Shape, json: &[u8], agree: fn(&str, &str) -> bool) {
     let theirs = serde_json::from_slice::<T>(json).map(|x| plain(&x));
-    let ours = read_blood(&FORMATS[0], shape, json).map(|x| plain(&x));
+    let ours = read_blood(&FORMATS[0], shape, json);
+    ours.iter().for_each(|x| in_a_list(shape, x));
+    let ours = ours.map(|x| plain(&x));
     let theirs = theirs.map_err(|e| e.to_string());
     match (&ours, &theirs) {
         (Err(ours), Err(theirs)) if agree(ours, theirs) => {}
@@ -642,6 +664,7 @@ fn a_list_of_nothing() {
     let bytes = [0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01];
     assert!(read_blood(&FORMATS[6], shape, &bytes).is_err());
     let few = read_blood(&FORMATS[6], shape, &[3]).unwrap();
+    in_a_list(shape, &few);
     assert_eq!(few.taken(shape), (vec![3], String::new()));
 }
 

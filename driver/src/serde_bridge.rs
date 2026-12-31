@@ -401,6 +401,46 @@ impl<'a, const N: usize> Blood<'a, N> {
         rt::assert!(rt::ptr::eq(self.shape, shape), "Rust gives a value of another Blood type");
         (self.words.into_owned(), self.text.into_owned())
     }
+
+    /// The elements of a list that Blood sent as one value: they share its text.
+    pub fn all_lent(shape: &'static Shape, words: &'a [u64], text: &'a str) -> Vec<Self> {
+        each(shape, words, text, |from, to| Blood::lent(shape, &words[from..to], text))
+    }
+
+    /// The same for a call that may keep them. Each has a text of its own, so one that is kept holds no other.
+    pub fn all_owned(shape: &'static Shape, words: &[u64], text: &str) -> Vec<Self> {
+        each(shape, words, text, |from, _| {
+            let mut out = Out::new(shape);
+            Data { nodes: &shape.nodes, words, text }.copy(shape.root, from, &mut out);
+            Blood { shape, words: Cow::Owned(out.words), text: Cow::Owned(out.text) }
+        })
+    }
+
+    /// The words and the text of all of them as one list, for Blood to read.
+    pub fn all_taken(all: Vec<Self>, shape: &'static Shape) -> (Vec<u64>, String) {
+        let mut out = Out::new(shape);
+        out.words.reserve(1 + all.iter().map(|x| x.words.len()).sum::<usize>());
+        out.words.push(all.len() as u64);
+        for x in all {
+            rt::assert!(rt::ptr::eq(x.shape, shape), "Rust gives a value of another Blood type");
+            Data { nodes: &shape.nodes, words: &x.words, text: &x.text }.copy(shape.root, 0, &mut out);
+        }
+        (out.words, out.text)
+    }
+}
+
+/// `make` gets where each element of the list starts and ends.
+fn each<T>(shape: &'static Shape, words: &[u64], text: &str, make: impl Fn(usize, usize) -> T) -> Vec<T> {
+    let data = Data { nodes: &shape.nodes, words, text };
+    // Only elements without words can be more than there are words.
+    let mut all = Vec::with_capacity(words.len().min(words[0] as usize));
+    let mut at = 1;
+    for _ in 0..words[0] {
+        let end = data.skip(shape.root, at);
+        all.push(make(at, end));
+        at = end;
+    }
+    all
 }
 
 impl<const N: usize> fmt::Debug for Blood<'_, N> {
@@ -423,8 +463,7 @@ impl<'de, const N: usize> Deserialize<'de> for Blood<'static, N> {
                 "the Rust library makes a Blood value on another thread than the one that called it",
             ));
         };
-        let mut out =
-            Out { nodes: &shape.nodes, words: Vec::new(), text: String::new(), depth: 0, marks: Vec::new() };
+        let mut out = Out::new(shape);
         Make { out: &mut out, node: shape.root }.deserialize(d)?;
         Ok(Blood { shape, words: Cow::Owned(out.words), text: Cow::Owned(out.text) })
     }
@@ -542,6 +581,70 @@ impl Data<'_> {
     fn skip_record(&self, record: &Record, start: usize) -> usize {
         let there = record.fields.iter().filter(|f| record.has(f, self.words, start));
         there.fold(start + record.bit_words, |at, f| self.skip(f.of, at))
+    }
+
+    /// Puts the part at the end of `out`, with its texts, and says where the next one starts.
+    fn copy(&self, node: usize, start: usize, out: &mut Out) -> usize {
+        let as_it_is = |out: &mut Out, end: usize| {
+            out.words.extend_from_slice(&self.words[start..end]);
+            end
+        };
+        match &self.nodes[node] {
+            Node::Str => {
+                out.put_text(self.text(start));
+                start + 2
+            }
+            Node::Option(of) if self.words[start] != 0 => {
+                let at = as_it_is(out, start + 1);
+                self.copy(*of, at, out)
+            }
+            Node::List(of) => {
+                let at = as_it_is(out, start + 1);
+                (0..self.words[start]).fold(at, |at, _| self.copy(*of, at, out))
+            }
+            Node::Map(key, value) => {
+                let at = as_it_is(out, start + 1);
+                (0..self.words[start]).fold(at, |at, _| {
+                    let at = self.copy(*key, at, out);
+                    self.copy(*value, at, out)
+                })
+            }
+            Node::Tuple(parts) => parts.iter().fold(start, |at, of| self.copy(*of, at, out)),
+            Node::Array(count, of) => (0..*count).fold(start, |at, _| self.copy(*of, at, out)),
+            Node::Struct(record) => self.copy_record(record, start, out),
+            Node::Enum(e) => {
+                let at = as_it_is(out, start + 1);
+                self.copy_record(&e.variants[self.words[start] as usize], at, out)
+            }
+            Node::Any => match self.words[start] {
+                IS_STR => {
+                    out.words.push(IS_STR);
+                    out.put_text(self.text(start + 1));
+                    start + 3
+                }
+                IS_LIST => {
+                    let at = as_it_is(out, start + 2);
+                    (0..self.words[start + 1]).fold(at, |at, _| self.copy(node, at, out))
+                }
+                IS_MAP => {
+                    let at = as_it_is(out, start + 2);
+                    (0..self.words[start + 1]).fold(at, |at, _| {
+                        out.put_text(self.text(at));
+                        self.copy(node, at + 2, out)
+                    })
+                }
+                _ => as_it_is(out, self.skip(node, start)),
+            },
+            // No text in it.
+            _ => as_it_is(out, self.skip(node, start)),
+        }
+    }
+
+    fn copy_record(&self, record: &Record, start: usize, out: &mut Out) -> usize {
+        let first = start + record.bit_words;
+        out.words.extend_from_slice(&self.words[start..first]);
+        let there = record.fields.iter().filter(|f| record.has(f, self.words, start));
+        there.fold(first, |at, f| self.copy(f.of, at, out))
     }
 
     /// How many fields are there.
@@ -1011,6 +1114,10 @@ struct Mark {
 }
 
 impl Out {
+    fn new(shape: &'static Shape) -> Out {
+        Out { nodes: &shape.nodes, words: Vec::new(), text: String::new(), depth: 0, marks: Vec::new() }
+    }
+
     /// Goes into a list, a map, a struct or an enum. An error ends the whole value, so only success has to come out.
     fn enter<E: de::Error>(&mut self) -> Result<(), E> {
         if self.depth == MAX_DEPTH {

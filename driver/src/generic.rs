@@ -49,9 +49,11 @@ pub fn arguments<'tcx>(
     let ty =
         tcx.type_of(alias).instantiate(tcx, GenericArgs::for_item(tcx, alias, |p, _| lifetime(p.def_id)));
     Some(of_impl(tcx, tcx.parent(method), ty)?.map(|of_impl| {
-        GenericArgs::for_item(tcx, method, |p, _| match of_impl.get(p.index as usize) {
-            Some(known) => *known,
-            None => lifetime(p.def_id),
+        GenericArgs::for_item(tcx, method, |p, _| match (of_impl.get(p.index as usize), &p.kind) {
+            (Some(known), _) => *known,
+            (None, ty::GenericParamDefKind::Lifetime) => lifetime(p.def_id),
+            // Its own: it stands for itself.
+            (None, _) => tcx.mk_param_from_def(p),
         })
     }))
 }
