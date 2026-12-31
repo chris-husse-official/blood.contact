@@ -3,6 +3,7 @@
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+pub mod model;
 pub mod sample;
 
 // The functions of a crate as they are, under names that say the format.

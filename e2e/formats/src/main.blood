@@ -1,0 +1,52 @@
+/// How long a megabyte of JSON takes to become a list of structs, and back: `just bench-formats`.
+namespace formatsapp
+
+@derive(std.Serde, std.Json, std.Eq)
+pub struct Row { pub id: u64, pub name: str, pub price: f64, pub active: bool, pub note: std.Option<str>, pub sizes: Vec<u32> }
+
+fn rows(count: u64) -> Vec<Row> {
+    [Row {
+        id: i * 7919, name: "row number $i", price: i.to_f64() * 1.25 + 0.1, active: i % 3 == 0,
+        note: if i % 2 == 0 { .Some("a \"note\" on $i") } else { .None }, sizes: [i.to_u32(), 2, 30000]
+    } for i in 0..count]
+}
+
+/// Microseconds, with the place of what was measured.
+fn line(name: str, ns: u64) -> str {
+    let name = name.clone()
+    while name.len() < 40 { name.push(" ") }
+    "$name${ns / 1000} us\n"
+}
+
+/// The least time of `runs` measurements for each. They take turns, so all see the same load.
+pub fn main() fails { std.sys.IoError, formats.Error, std.json.Bad } {
+    provide { std.sys.Host, formats.Rust } {
+        let args = std.os.args()
+        let runs: u64 = if args.len() > 0 { std.num.parse_u64(args[0]) ?? 50 } else { 50 }
+        let all = rows(10000)
+        let text = formats.to_json(all)?
+        let least: [u64; 7] = [std.u64.MAX; 7]
+        for _ in 0..runs {
+            for case in 0..least.len() {
+                let start = std.sys.Clock.now()
+                let taken = match case {
+                    0 => formats.time_rows(text, 1, true)
+                    1 => { let _ = formats.to_json(all)?.len().black_box(); 0 }
+                    2 => { let _ = std.json.encode(all).len().black_box(); 0 }
+                    3 => { let _ = std.serde.sent<Vec<Row>>(all).words.len().black_box(); 0 }
+                    4 => formats.time_rows(text, 1, false)
+                    5 => { let _ = formats.from_json<Vec<Row>>(text)?.len().black_box(); 0 }
+                    _ => { let _ = std.json.decode<Vec<Row>>(text)?.len().black_box(); 0 }
+                }
+                let ns = if taken == 0 { std.sys.Clock.now() - start } else { taken }
+                least[case] = std.num.min(least[case], ns)
+            }
+        }
+        std.sys.Stdio.write_out("${text.len()} bytes\n")?
+        let names = [
+            "write: Rust, derived", "write: Blood through serde_json", "write: Blood's std.json", "write: only Blood's part"
+            "read: Rust, derived", "read: Blood through serde_json", "read: Blood's std.json"
+        ]
+        for case in 0..names.len() { std.sys.Stdio.write_out(line(names[case], least[case]))? }
+    }
+}

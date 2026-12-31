@@ -94,3 +94,27 @@ oracle! {
     "postcard": postcard::to_stdvec, postcard::from_bytes;
     "bincode": bincode::serialize, bincode::deserialize;
 }
+
+#[derive(Serialize, Deserialize)]
+struct Row {
+    id: u64,
+    name: String,
+    price: f64,
+    active: bool,
+    note: Option<String>,
+    sizes: Vec<u32>,
+}
+
+/// The nanoseconds that Rust takes at best to read `text` as a list of rows, and to write that again.
+#[cfg_attr(blood, blood::visible)]
+pub fn time_rows(text: &str, runs: u32, write: bool) -> u64 {
+    let rows: Vec<Row> = serde_json::from_str(text).unwrap();
+    let time = |run: &dyn Fn() -> usize| {
+        let start = std::time::Instant::now();
+        std::hint::black_box(run());
+        start.elapsed().as_nanos() as u64
+    };
+    let reads = || serde_json::from_str::<Vec<Row>>(text).unwrap().len();
+    let writes = || serde_json::to_string(&rows).unwrap().len();
+    (0..runs).map(|_| if write { time(&writes) } else { time(&reads) }).min().unwrap()
+}
