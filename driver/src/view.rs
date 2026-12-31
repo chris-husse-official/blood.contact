@@ -17,7 +17,7 @@ use std::path::{Component, Path, PathBuf};
 pub fn json(krate: &Crate, library_digest: &str) -> String {
     let rustc = rustc_interface::util::rustc_version_str().expect("a released rustc has a version");
     let mut members = vec![
-        ("schema_version", "4".into()),
+        ("schema_version", "5".into()),
         ("crate", string(&krate.name)),
         ("rustc", string(&format!("rustc {rustc}"))),
         ("target", string(&krate.target)),

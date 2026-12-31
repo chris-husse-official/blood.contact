@@ -61,6 +61,10 @@ pub fn repeated<T: Clone>(value: T, count: usize) -> crate::Queue<T> {
 #[cfg_attr(blood, blood::visible)]
 pub fn caught<T>(queue: crate::Queue<T>, value: T) -> bool {
     let all = (queue, value);
+    // Where a panic ends the program, there is none to catch.
+    if cfg!(panic = "abort") {
+        return true;
+    }
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         let (mut queue, value) = all;
         queue.push_back(value);

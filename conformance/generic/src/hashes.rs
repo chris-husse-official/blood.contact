@@ -48,5 +48,9 @@ impl Hasher for Refuser {
 /// Whether a panic of the hash function came back.
 #[cfg_attr(blood, blood::visible)]
 pub fn refused_hash<K: Hash>(key: K) -> bool {
+    // Where a panic ends the program, there is none to catch.
+    if cfg!(panic = "abort") {
+        return true;
+    }
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| key.hash(&mut Refuser))).is_err()
 }
