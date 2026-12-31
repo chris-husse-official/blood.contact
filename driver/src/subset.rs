@@ -60,6 +60,15 @@ impl Crate {
             .any(|f| f.takes_a_stream() || is_stream(&f.result) || f.error.as_ref().is_some_and(is_stream))
     }
 
+    /// Whether Rust writes or reads values of Blood that it keeps.
+    pub fn keeps_serde_values(&self) -> bool {
+        let of_types = self.types.iter().filter_map(|shape| match shape {
+            Shape::Object(object) => Some(&object.elements),
+            _ => None,
+        });
+        of_types.chain(self.functions.iter().map(|f| &f.elements)).flatten().any(|e| e.uses_serde())
+    }
+
     /// Says of each type and value of data whether it can hold itself.
     fn find_recursive(&mut self) {
         let (recursive, holders) = parcel::recursive(&self.data);

@@ -3,6 +3,7 @@
 //! type `Blood` of `serde_bridge.rs`, which holds any value together with the description of its type.
 
 use super::{Collector, Refusal, Shape};
+use crate::erased;
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{
@@ -35,20 +36,62 @@ impl Value {
 const GENERIC: &str = "generic: expose a free function that picks the types";
 
 impl<'tcx> Collector<'_, 'tcx> {
-    /// Whether a type parameter that the function itself has is one with a trait of serde. One without is a value that Rust can only keep and
-    /// pass on: see [`crate::erased`].
+    /// Whether the type parameters that the function itself has are values that cross as words and a text. That is
+    /// the faster way for all that serde does with one. A function that wants more of a value, or keeps it in a
+    /// generic type, gets the value itself: see [`crate::erased`].
     pub fn asks_serde(&self, item: DefId) -> bool {
         let tcx = self.tcx;
         let own = &tcx.generics_of(item).own_params;
-        let bounds = tcx.predicates_of(item).instantiate_identity(tcx).predicates;
-        bounds.iter().any(|bound| match bound.kind().skip_binder() {
-            ClauseKind::Trait(of) => {
-                let krate = tcx.crate_name(of.def_id().krate);
-                own.iter().any(|p| of.self_ty().is_param(p.index))
-                    && matches!(krate.as_str(), "serde" | "serde_core")
+        let is_own = |ty: Ty<'tcx>| own.iter().any(|p| ty.is_param(p.index));
+        let mut without: Vec<u32> = (own.iter().filter(|p| !matches!(p.kind, GenericParamDefKind::Lifetime)))
+            .map(|p| p.index)
+            .collect();
+        let count = without.len();
+        // More than serde, and all of it is something that such a value can do.
+        let (mut has_more, mut is_possible) = (false, true);
+        for bound in tcx.predicates_of(item).instantiate_identity(tcx).predicates {
+            match bound.kind().skip_binder() {
+                ClauseKind::Trait(of) if is_own(of.self_ty()) => {
+                    if erased::is_of_serde(tcx, of.def_id()) {
+                        without.retain(|index| !of.self_ty().is_param(*index));
+                    } else if matches!(erased::known(tcx, of.def_id()), Some("eq" | "ord" | "hash")) {
+                        has_more = true;
+                    } else if !self.is_of_all_data(of.def_id()) {
+                        is_possible = false;
+                    }
+                }
+                ClauseKind::TypeOutlives(of) if is_own(of.0) => is_possible = false,
+                _ => {}
             }
-            _ => false,
-        })
+        }
+        if without.len() == count {
+            return false;
+        }
+        let signature = tcx.fn_sig(item).instantiate_identity().skip_binder();
+        let holds_own = |ty: Ty<'tcx>| ty.walk().filter_map(|part| part.as_type()).any(is_own);
+        let is_kept = signature.inputs_and_output.iter().flat_map(|ty| ty.walk()).any(|part| {
+            matches!(part.as_type().map(Ty::kind), Some(ty::Adt(adt, args))
+                if self.types.iter().any(|t| t.item == adt.did() && !t.elements.is_empty())
+                    && args.types().any(holds_own))
+        });
+        let is_optional = signature.inputs().iter().any(
+            |ty| matches!(ty.kind(), ty::Adt(adt, args) if self.is_option(*adt) && is_own(args.type_at(0))),
+        );
+        !(is_possible && (has_more || is_kept || is_optional || !without.is_empty()))
+    }
+
+    /// Whether any value that is only data has the trait.
+    fn is_of_all_data(&self, trait_: DefId) -> bool {
+        let tcx = self.tcx;
+        let name = tcx.item_name(trait_);
+        let is_plain = matches!(
+            name.as_str(),
+            "Clone" | "Send" | "Sync" | "Unpin" | "Debug" | "UnwindSafe" | "RefUnwindSafe"
+        );
+        is_plain && tcx.crate_name(trait_.krate).as_str() == "core"
+            || [LangItem::Sized, LangItem::MetaSized, LangItem::PointeeSized]
+                .iter()
+                .any(|sized| tcx.is_lang_item(trait_, *sized))
     }
 
     /// The type parameters of the function, or why Blood cannot fill one.
@@ -80,16 +123,11 @@ impl<'tcx> Collector<'_, 'tcx> {
                     };
                     let name = tcx.item_name(of.def_id());
                     let krate = of.def_id().krate;
-                    let is_serde = matches!(tcx.crate_name(krate).as_str(), "serde" | "serde_core");
+                    let is_serde = erased::is_of_serde(tcx, of.def_id());
                     match name.as_str() {
                         "Serialize" if is_serde => value.write = true,
                         "Deserialize" | "DeserializeOwned" if is_serde => value.read = true,
-                        // Any value that is only data has these.
-                        "Clone" | "Send" | "Sync" | "Unpin" | "Debug" | "UnwindSafe" | "RefUnwindSafe"
-                            if tcx.crate_name(krate).as_str() == "core" => {}
-                        _ if [LangItem::Sized, LangItem::MetaSized, LangItem::PointeeSized]
-                            .iter()
-                            .any(|sized| tcx.is_lang_item(of.def_id(), *sized)) => {}
+                        _ if self.is_of_all_data(of.def_id()) => {}
                         _ => missing = missing.or(Some((value.index, name))),
                     }
                     if is_serde && self.serde.is_none() {

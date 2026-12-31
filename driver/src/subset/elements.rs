@@ -8,8 +8,13 @@ use crate::erased::{self, Needs, Parameter};
 use crate::generic;
 use crate::marks::{ExposedType, Methods};
 use crate::traits::Method;
+use rustc_hir::Mutability;
 use rustc_hir::def_id::DefId;
-use rustc_middle::ty::{FnSig, GenericArgsRef, Ty};
+use rustc_middle::ty::{self, FnSig, GenericArgsRef, Ty};
+use std::collections::HashSet;
+
+/// How many types one may be made of.
+const MOST_SEEN: usize = 1000;
 
 impl<'tcx> Collector<'_, 'tcx> {
     /// Settles what the values in the type have: what the `pub type` says, what the methods need that take a value,
@@ -80,7 +85,14 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         // A method of a trait has no more bounds than its `impl`, except on parameters that the wrapper gives.
         let mut needs = erased::needs_of(tcx, if is_of_trait { tcx.parent(item) } else { item }, args)?;
-        for (_, has, _) in self.containers(&[signature.output()]) {
+        let future_gives = self.future_output(item, signature.output());
+        let output = future_gives.unwrap_or(signature.output());
+        for (name, has, of) in self.containers(&[output]) {
+            // What the type can make a value with stays in it, and only what asks for the same may touch it then.
+            let is_missing = |n: &&(usize, _)| n.1 == "read" && of.contains(&n.0) && !has.contains(*n);
+            if let Some((p, need)) = needs.iter().find(is_missing) {
+                return Err(self.not_asked(&name, *p, erased::spelled(need)));
+            }
             needs.extend(has);
         }
         for (name, has, of) in self.containers(signature.inputs()) {
@@ -92,15 +104,74 @@ impl<'tcx> Collector<'_, 'tcx> {
                     q == p && (*need != "eq" || !missing.contains(&(*p, "ord")))
                 });
                 let bounds = bounds.map(|(_, need)| erased::spelled(need)).collect::<Vec<_>>().join(" + ");
-                let parameter = self.scope[*p];
-                return Err(format!(
-                    "it needs `{parameter}: {bounds}`, and `{name}` does not ask that of its values. Write \
-                     `pub type {name}<{parameter}: {bounds}>` if it should"
-                ));
+                return Err(self.not_asked(&name, *p, &bounds));
             }
             needs.extend(has);
         }
+        if let Some((p, _)) = needs.iter().find(|(_, need)| *need == "read") {
+            if self.scope.len() > erased::MOST_READ {
+                return Err(format!("it has more than {} type parameters", erased::MOST_READ));
+            }
+            let types = signature.inputs().iter().chain([&output]);
+            if let Some((ty, by)) = types.filter_map(|ty| Some((*ty, self.hides(*ty)?))).next() {
+                return Err(format!(
+                    "it can make values of the type `{}` and has the type `{ty}` in its signature, which holds a \
+                     `{by}`. That could keep the code that makes them, and nobody would know for which type of Blood: \
+                     give the result a type of its own",
+                    self.scope[*p]
+                ));
+            }
+        }
         Ok(erased::named(&self.scope, &needs))
+    }
+
+    fn not_asked(&self, name: &str, p: usize, bounds: &str) -> String {
+        let parameter = self.scope[p];
+        format!(
+            "it needs `{parameter}: {bounds}`, and `{name}` does not ask that of its values. Write \
+             `pub type {name}<{parameter}: {bounds}>` if it should"
+        )
+    }
+
+    /// The part of the type in which Rust could keep a function for one type of Blood where the type itself does not
+    /// say so: any trait object that need not live forever, and any pointer to a function. One that lives forever is
+    /// about no type parameter, because [`erased::needs`] allows none with `T: 'static`.
+    fn hides(&self, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
+        let mut parameter = ty.peel_refs();
+        while let Some(held) = parameter.boxed_ty() {
+            parameter = held.peel_refs();
+        }
+        // The caller gave that, and nobody can put another one there.
+        if parameter.is_trait() && !matches!(ty.kind(), ty::Ref(_, _, Mutability::Mut)) {
+            return None;
+        }
+        self.found_in(ty, &mut HashSet::new())
+    }
+
+    fn found_in(&self, ty: Ty<'tcx>, seen: &mut HashSet<Ty<'tcx>>) -> Option<Ty<'tcx>> {
+        // A type whose fields never come to an end can hold anything.
+        if seen.len() > MOST_SEEN {
+            return Some(ty);
+        }
+        if !seen.insert(ty) {
+            return None;
+        }
+        match ty.kind() {
+            ty::Dynamic(_, lives) => (!lives.is_static()).then_some(ty),
+            // Of an alias that stays one nobody knows what it holds.
+            ty::FnPtr(..) | ty::Alias(..) => Some(ty),
+            // The arguments as well as the fields: a `Vec` has an address of bytes, and says of what in passing.
+            ty::Adt(adt, args) => args.types().find_map(|of| self.found_in(of, seen)).or_else(|| {
+                adt.all_fields().find_map(|field| {
+                    self.found_in(generic::normalized(self.tcx, adt.did(), field.ty(self.tcx, args)), seen)
+                })
+            }),
+            ty::Ref(_, of, _) | ty::RawPtr(of, _) | ty::Slice(of) | ty::Array(of, _) => {
+                self.found_in(*of, seen)
+            }
+            ty::Tuple(parts) => parts.iter().find_map(|part| self.found_in(part, seen)),
+            _ => None,
+        }
     }
 
     /// The generic types in `types`: the name of each, what its values have, and its parameters.

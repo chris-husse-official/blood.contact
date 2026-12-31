@@ -102,3 +102,46 @@ test "a_type_of_blood_inside_and_another_through_serde" {
         assert shelf.key_of<u64, Vec<str>>([]) is .None
     }
 }
+
+@derive(std.Serde, std.Eq)
+struct Large { a: [u64; 6], b: str, c: Vec<Entry>, d: f64 }
+
+test "a_container_that_rust_saves_and_loads" {
+    provide { formats.Rust } {
+        let cache: formats.Cache<Entry> = formats.Cache.new()
+        defer formats.Cache.release(move cache)
+        assert cache.put("k", entry("é", 1, .None)) is .None && cache.put("k", entry("b", 2, .Some(0.5))) == .Some(entry("é", 1, .None))
+        cache.put_json("j", "{\"count\":3,\"name\":\"c\"}")?
+        let text = cache.save()?
+        assert text == "{\"puts\":2,\"entries\":{\"j\":{\"name\":\"c\",\"count\":3,\"price\":null},\"k\":{\"name\":\"b\",\"count\":2,\"price\":0.5}}}"
+        let again: formats.Cache<Entry> = formats.Cache.load(text)?
+        defer formats.Cache.release(move again)
+        assert again.get("k") is .Some(e) && e == entry("b", 2, .Some(0.5)) && again.get("x") is .None
+        // Bad input leaves nothing behind: `a` was read already.
+        match move try formats.Cache.load<Entry>("{\"puts\":1,\"entries\":{\"a\":{\"name\":\"a\",\"count\":1},\"b\":{\"name\":1}}}") {
+            .Ok(cache) => { formats.Cache.release(move cache); assert false }
+            .Err(e) => assert e.message == "invalid type: integer `1`, expected a string at line 1 column 61"
+        }
+        assert (try again.put_json("k", "{\"name\":\"x\"}")) is .Err(e) && e.message.contains("missing field `count`")
+
+        let bytes = formats.save_elsewhere(again)?
+        assert formats.from_msgpack<std.json.Value>(bytes)?.get("puts")?.as_u64() == .Some(2)
+    }
+}
+
+test "values_of_every_size_in_a_container" {
+    provide { formats.Rust } {
+        let large = Large { a: [1, 2, 3, 4, 5, 6], b: "text", c: [entry("a", 1, .None)], d: -0.5 }
+        let cache: formats.Cache<Large> = formats.Cache.new()
+        defer formats.Cache.release(move cache)
+        assert cache.put("l", large.clone()) is .None
+        let again: formats.Cache<Large> = formats.Cache.load(cache.save()?)?
+        defer formats.Cache.release(move again)
+        assert again.get("l") is .Some(l) && l == large
+
+        let texts: formats.Cache<str> = formats.Cache.load("{\"puts\":0,\"entries\":{\"\":\"\",\"a\":\"b\"}}")?
+        defer formats.Cache.release(move texts)
+        assert texts.get("a") is .Some(t) && t == "b" && texts.save()? == "{\"puts\":0,\"entries\":{\"\":\"\",\"a\":\"b\"}}"
+        assert formats.larger_as_json("a", "b")? == "\"b\"" && formats.larger_as_json(7u8, 3)? == "7"
+    }
+}
