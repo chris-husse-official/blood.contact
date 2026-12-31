@@ -10,7 +10,7 @@ use super::rt;
 use super::serde::de::{Deserialize, Deserializer, Error};
 use super::serde::ser::{Serialize, Serializer};
 use super::serde_bridge::{self, Blood};
-use crate::__blood_any::{Any, ELSEWHERE, ask, making, remember};
+use crate::__blood_any::{Any, Bits, ELSEWHERE, ask, making, remember};
 use rt::mem::MaybeUninit;
 use rt::option::Option::{self, None, Some};
 use rt::prelude::v1::*;
@@ -70,7 +70,7 @@ unsafe fn handle(glue: u64, low: u64, high: u64) -> u64 {
     serde_bridge::describe(low, high, sent.words(), sent.text())
 }
 
-impl<const N: usize, const P: usize> Serialize for Any<N, P> {
+impl<const N: usize, const P: usize> Serialize for Bits<N, P> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let glue = self.glue();
         let sent = unsafe { Sent::ask(glue, WRITE, self.address()) };
@@ -79,7 +79,7 @@ impl<const N: usize, const P: usize> Serialize for Any<N, P> {
     }
 }
 
-impl<'de, const N: usize, const P: usize> Deserialize<'de> for Any<N, P> {
+impl<'de, const N: usize, const P: usize> Deserialize<'de> for Bits<N, P> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let Some(mut making) = making::<P>(N) else { return Err(D::Error::custom(ELSEWHERE)) };
         if making.shape == 0 {
@@ -96,7 +96,19 @@ impl<'de, const N: usize, const P: usize> Deserialize<'de> for Any<N, P> {
         let to = value.as_mut_ptr() as usize as u64;
         unsafe {
             ask(making.glue, READ, parts.as_ptr() as usize as u64, to);
-            Ok(Any::take(making.glue, value.as_ptr().cast()))
+            Ok(Bits::take(making.glue, value.as_ptr().cast()))
         }
+    }
+}
+
+impl<const N: usize, const P: usize> Serialize for Any<N, P> {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        self.0.serialize(s)
+    }
+}
+
+impl<'de, const N: usize, const P: usize> Deserialize<'de> for Any<N, P> {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        Bits::deserialize(d).map(Any)
     }
 }

@@ -238,7 +238,10 @@ fn closures_and_containers() {
 #[test]
 fn values_of_a_type_parameter_that_cannot_cross() {
     refused("pub fn f<T>(g: impl Fn() -> (String, T))", &["`(String, T)`"]);
-    refused("pub fn f<T>(g: impl Fn() -> Vec<(T, u64)>)", &["`Vec<(T, u64)>`", "a list of its own for each part"]);
+    refused(
+        "pub fn f<T>(g: impl Fn() -> Vec<(T, u64)>)",
+        &["`Vec<(T, u64)>`", "a list of its own for each part"],
+    );
     refused("pub fn f<T>(g: impl Fn(&T) -> &T)", &["a borrow that the closure gives"]);
     refused("pub fn f<T>(g: impl Fn(&mut Option<T>))", &["`&mut Option<T>`"]);
 }

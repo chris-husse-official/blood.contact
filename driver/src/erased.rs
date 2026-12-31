@@ -5,6 +5,8 @@
 //! `Any<N, P>` holds the value's own `N` words, whatever they mean, and the address of a function of Blood that
 //! knows. Nothing is allocated for it. A larger value is behind a pointer, on Blood's side.
 //!
+//! For a parameter with the bound `T: Copy` it is a `Bits<N, P>`, which has the same and nothing to drop.
+//!
 //! `P` is the number of the type parameter. Two parameters are thus two types to Rust, and what it says about a
 //! signature with them in it says which parameter stands where.
 //!
@@ -22,7 +24,10 @@ use crate::marks::ExposedType;
 use rustc_hir::LangItem;
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
-use rustc_middle::ty::{self, Clause, ClauseKind, GenericArg, GenericArgs, GenericArgsRef, Ty, TyCtxt, Upcast};
+use rustc_middle::ty::elaborate::elaborate;
+use rustc_middle::ty::{
+    self, Clause, ClauseKind, GenericArg, GenericArgs, GenericArgsRef, Ty, TyCtxt, Upcast,
+};
 use rustc_span::{Symbol, sym};
 use rustc_trait_selection::traits::{Obligation, ObligationCause, ObligationCtxt};
 use std::collections::BTreeSet;
@@ -43,12 +48,24 @@ pub mod __blood_any {
 
     type Glue = unsafe extern "C" fn(operation: u64, a: u64, b: u64, captured: *const ()) -> u64;
 
-    /// Any value of Blood
+    /// Any value of Blood that can be copied bit by bit
     #[repr(C)]
-    pub struct Any<const N: usize, const P: usize> {
+    pub struct Bits<const N: usize, const P: usize> {
         glue: Glue,
         words: [rt::mem::MaybeUninit<u64>; N],
     }
+
+    impl<const N: usize, const P: usize> rt::marker::Copy for Bits<N, P> {}
+
+    impl<const N: usize, const P: usize> rt::clone::Clone for Bits<N, P> {
+        fn clone(&self) -> Self {
+            *self
+        }
+    }
+
+    /// Any value of Blood
+    #[repr(transparent)]
+    pub struct Any<const N: usize, const P: usize>(pub Bits<N, P>);
 
     impl<const N: usize, const P: usize> rt::ops::Drop for Any<N, P> {
         fn drop(&mut self) {}
@@ -56,65 +73,66 @@ pub mod __blood_any {
 
     impl<const N: usize, const P: usize> rt::clone::Clone for Any<N, P> {
         fn clone(&self) -> Self {
-            Any { glue: self.glue, words: self.words }
+            Any(self.0)
         }
     }
+@BOTH@}"#;
 
-    impl<const N: usize, const P: usize> rt::cmp::PartialEq for Any<N, P> {
+/// What both types of [`DECLARED`] have.
+const DECLARED_FOR_BOTH: &str = r#"
+    impl<const N: usize, const P: usize> rt::cmp::PartialEq for @NAME@<N, P> {
         fn eq(&self, _: &Self) -> bool {
             true
         }
     }
 
-    impl<const N: usize, const P: usize> rt::cmp::Eq for Any<N, P> {}
+    impl<const N: usize, const P: usize> rt::cmp::Eq for @NAME@<N, P> {}
 
-    impl<const N: usize, const P: usize> rt::cmp::Ord for Any<N, P> {
+    impl<const N: usize, const P: usize> rt::cmp::Ord for @NAME@<N, P> {
         fn cmp(&self, _: &Self) -> rt::cmp::Ordering {
             rt::cmp::Ordering::Equal
         }
     }
 
-    impl<const N: usize, const P: usize> rt::cmp::PartialOrd for Any<N, P> {
+    impl<const N: usize, const P: usize> rt::cmp::PartialOrd for @NAME@<N, P> {
         fn partial_cmp(&self, other: &Self) -> rt::option::Option<rt::cmp::Ordering> {
             rt::option::Option::Some(rt::cmp::Ord::cmp(self, other))
         }
     }
 
-    impl<const N: usize, const P: usize> rt::hash::Hash for Any<N, P> {
+    impl<const N: usize, const P: usize> rt::hash::Hash for @NAME@<N, P> {
         fn hash<H: rt::hash::Hasher>(&self, _: &mut H) {}
     }
 
-    impl<const N: usize, const P: usize> rt::fmt::Display for Any<N, P> {
+    impl<const N: usize, const P: usize> rt::fmt::Display for @NAME@<N, P> {
         fn fmt(&self, _: &mut rt::fmt::Formatter<'_>) -> rt::fmt::Result {
             rt::result::Result::Ok(())
         }
     }
 
-    impl<const N: usize, const P: usize> rt::fmt::Debug for Any<N, P> {
+    impl<const N: usize, const P: usize> rt::fmt::Debug for @NAME@<N, P> {
         fn fmt(&self, _: &mut rt::fmt::Formatter<'_>) -> rt::fmt::Result {
             rt::result::Result::Ok(())
         }
     }
 
-    impl<const N: usize, const P: usize> rt::default::Default for Any<N, P> {
+    impl<const N: usize, const P: usize> rt::default::Default for @NAME@<N, P> {
         fn default() -> Self {
             rt::unimplemented!()
         }
     }
-@SERDE@}"#;
+"#;
 
 /// What [`DECLARED`] has as well if the crate uses serde itself, by the name [`crate::wrappers::SERDE`].
 const DECLARED_FOR_SERDE: &str = r#"
-    extern crate __blood_serde as serde;
-
-    impl<const N: usize, const P: usize> self::serde::Serialize for Any<N, P> {
-        fn serialize<S: self::serde::Serializer>(&self, _: S) -> rt::result::Result<S::Ok, S::Error> {
+    impl<const N: usize, const P: usize> serde::Serialize for @NAME@<N, P> {
+        fn serialize<S: serde::Serializer>(&self, _: S) -> rt::result::Result<S::Ok, S::Error> {
             rt::unimplemented!()
         }
     }
 
-    impl<'de, const N: usize, const P: usize> self::serde::Deserialize<'de> for Any<N, P> {
-        fn deserialize<D: self::serde::Deserializer<'de>>(_: D) -> rt::result::Result<Self, D::Error> {
+    impl<'de, const N: usize, const P: usize> serde::Deserialize<'de> for @NAME@<N, P> {
+        fn deserialize<D: serde::Deserializer<'de>>(_: D) -> rt::result::Result<Self, D::Error> {
             rt::unimplemented!()
         }
     }
@@ -122,7 +140,17 @@ const DECLARED_FOR_SERDE: &str = r#"
 
 /// The module for the first run.
 pub fn declared(has_serde: bool) -> String {
-    DECLARED.replace("@SERDE@", if has_serde { DECLARED_FOR_SERDE } else { "" })
+    let mut both = String::new();
+    if has_serde {
+        both += "\n    extern crate __blood_serde as serde;\n";
+    }
+    for name in ["Any", "Bits"] {
+        both += &DECLARED_FOR_BOTH.replace("@NAME@", name);
+        if has_serde {
+            both += &DECLARED_FOR_SERDE.replace("@NAME@", name).replace("serde::", "self::serde::");
+        }
+    }
+    DECLARED.replace("@BOTH@", &both)
 }
 
 /// The same for the second run.
@@ -152,36 +180,38 @@ pub const SOURCE: &str = r#"mod __blood_any {
     const END_SHOWN: u64 = 11;
     const MAKE: u64 = 12;
 
-    /// A value of Blood, moved here bit by bit. Some of the bits can be padding.
+    /// The words of a value of Blood, moved here bit by bit, and the function that knows the value. Some of the bits can be
+    /// padding.
+    ///
+    /// By itself this stands for a type that is `Copy` in Blood, for `T: Copy`: nothing has to end, and a copy is the same
+    /// bits. Blood sees to it that such a value has all of itself in these words.
     ///
     /// Being words, it is `Send` and `Sync`. Blood lets no value in here that has to stay with its thread.
+    #[derive(Clone, Copy)]
     #[repr(C)]
-    pub struct Any<const N: usize, const P: usize> {
+    pub struct Bits<const N: usize, const P: usize> {
         glue: Glue,
         words: [MaybeUninit<u64>; N],
     }
 
-    impl<const N: usize, const P: usize> Any<N, P> {
+    /// A value of Blood. It is dropped and copied as Blood says.
+    #[repr(transparent)]
+    pub struct Any<const N: usize, const P: usize>(pub Bits<N, P>);
+
+    impl<const N: usize, const P: usize> Bits<N, P> {
         /// Takes the value over whose words are at `from`. An address of Blood's has 64 bits on every target.
         #[inline(always)]
         pub unsafe fn take(glue: u64, from: *const u64) -> Self {
             unsafe {
                 let glue = rt::mem::transmute::<usize, Glue>(glue as usize);
-                Any { glue, words: from.cast::<[MaybeUninit<u64>; N]>().read() }
+                Bits { glue, words: from.cast::<[MaybeUninit<u64>; N]>().read() }
             }
-        }
-
-        /// The value whose words are at `from`, and which stays Blood's.
-        #[inline(always)]
-        pub unsafe fn lent(glue: u64, from: *const u64) -> ManuallyDrop<Self> {
-            ManuallyDrop::new(unsafe { Self::take(glue, from) })
         }
 
         /// Gives the value away: all its words but the first go to `to[1]` and on, and the first one is returned.
         #[inline(always)]
         pub unsafe fn give(self, to: *mut u64) -> u64 {
-            let this = ManuallyDrop::new(self);
-            let words = this.words.as_ptr().cast::<u64>();
+            let words = self.words.as_ptr().cast::<u64>();
             unsafe {
                 rt::ptr::copy_nonoverlapping(
                     words.add(1).cast::<MaybeUninit<u64>>(),
@@ -196,8 +226,7 @@ pub const SOURCE: &str = r#"mod __blood_any {
         /// Gives the value away, all its words to `to` and on.
         #[inline(always)]
         pub unsafe fn give_all(self, to: *mut u64) {
-            let this = ManuallyDrop::new(self);
-            unsafe { to.cast::<[MaybeUninit<u64>; N]>().write(this.words) }
+            unsafe { to.cast::<[MaybeUninit<u64>; N]>().write(self.words) }
         }
 
         /// Where the value is.
@@ -224,6 +253,62 @@ pub const SOURCE: &str = r#"mod __blood_any {
         }
     }
 
+    impl<const N: usize, const P: usize> Any<N, P> {
+        /// See [`Bits::take`].
+        #[inline(always)]
+        pub unsafe fn take(glue: u64, from: *const u64) -> Self {
+            Any(unsafe { Bits::take(glue, from) })
+        }
+
+        #[inline(always)]
+        fn into_bits(self) -> Bits<N, P> {
+            ManuallyDrop::new(self).0
+        }
+
+        /// See [`Bits::give`].
+        #[inline(always)]
+        pub unsafe fn give(self, to: *mut u64) -> u64 {
+            unsafe { self.into_bits().give(to) }
+        }
+
+        /// See [`Bits::give_all`].
+        #[inline(always)]
+        pub unsafe fn give_all(self, to: *mut u64) {
+            unsafe { self.into_bits().give_all(to) }
+        }
+
+        /// Where the value is.
+        #[inline(always)]
+        pub fn address(&self) -> u64 {
+            self.0.address()
+        }
+
+        /// See [`Bits::address_mut`].
+        #[inline(always)]
+        pub fn address_mut(&mut self) -> u64 {
+            self.0.address_mut()
+        }
+    }
+
+    /// Both types: the words of a value and its glue.
+    pub trait Stand {
+        fn glue(&self) -> u64;
+    }
+
+    impl<const N: usize, const P: usize> Stand for Bits<N, P> {
+        #[inline(always)]
+        fn glue(&self) -> u64 {
+            Bits::glue(self)
+        }
+    }
+
+    impl<const N: usize, const P: usize> Stand for Any<N, P> {
+        #[inline(always)]
+        fn glue(&self) -> u64 {
+            self.0.glue()
+        }
+    }
+
     /// What becomes of the values of a list of Blood's: see [`list`].
     #[derive(Clone, Copy)]
     pub enum How {
@@ -237,13 +322,9 @@ pub const SOURCE: &str = r#"mod __blood_any {
 
     /// Blood's list as one of Rust's, each value with its glue. `list` is the address of the values, how many there are,
     /// and for how many the block has room. Blood moves them all in one call.
-    pub unsafe fn list<const N: usize, const P: usize>(
-        glue: u64,
-        list: [u64; 3],
-        how: How,
-    ) -> rt::vec::Vec<ManuallyDrop<Any<N, P>>> {
+    pub unsafe fn list<V: Stand>(glue: u64, list: [u64; 3], how: How) -> rt::vec::Vec<ManuallyDrop<V>> {
         let count = list[1] as usize;
-        let mut all = rt::vec::Vec::<ManuallyDrop<Any<N, P>>>::with_capacity(count);
+        let mut all = rt::vec::Vec::<ManuallyDrop<V>>::with_capacity(count);
         let from = [list[0], list[1], list[2], how as u64, glue];
         unsafe {
             ask(glue, FILL_LIST, all.as_mut_ptr() as usize as u64, from.as_ptr() as usize as u64);
@@ -258,13 +339,13 @@ pub const SOURCE: &str = r#"mod __blood_any {
     }
 
     /// Moves the values back to where [`list`] has found them.
-    pub unsafe fn put_back<const N: usize, const P: usize>(glue: u64, all: &[ManuallyDrop<Any<N, P>>], to: u64) {
+    pub unsafe fn put_back<V: Stand>(glue: u64, all: &[ManuallyDrop<V>], to: u64) {
         let to = [to, all.len() as u64];
         unsafe { ask(glue, EMPTY_LIST, all.as_ptr() as usize as u64, to.as_ptr() as usize as u64) };
     }
 
     /// A list of Blood's own with these values, as the three words of [`list`].
-    pub fn give_list<const N: usize, const P: usize>(mut all: rt::vec::Vec<Any<N, P>>) -> [u64; 3] {
+    pub fn give_list<V: Stand>(mut all: rt::vec::Vec<V>) -> [u64; 3] {
         // Every value of one type has the same glue here: the one that its container asks for, or one that does more.
         let rt::option::Option::Some(first) = all.first() else { return [0; 3] };
         let (glue, count) = (first.glue(), all.len());
@@ -286,7 +367,7 @@ pub const SOURCE: &str = r#"mod __blood_any {
     impl<const N: usize, const P: usize> rt::ops::Drop for Any<N, P> {
         #[inline]
         fn drop(&mut self) {
-            self.ask(DROP, 0);
+            self.0.ask(DROP, 0);
         }
     }
 
@@ -294,21 +375,71 @@ pub const SOURCE: &str = r#"mod __blood_any {
         #[inline]
         fn clone(&self) -> Self {
             let mut words = [MaybeUninit::uninit(); N];
-            self.ask(CLONE, words.as_mut_ptr() as usize as u64);
-            Any { glue: self.glue, words }
+            self.0.ask(CLONE, words.as_mut_ptr() as usize as u64);
+            Any(Bits { glue: self.0.glue, words })
         }
     }
+
+    // All else a value can do for its bits, and `Any` asks these.
 
     impl<const N: usize, const P: usize> rt::cmp::PartialEq for Any<N, P> {
         #[inline]
         fn eq(&self, other: &Self) -> bool {
-            self.ask(EQ, other.address()) != 0
+            self.0 == other.0
         }
     }
 
     impl<const N: usize, const P: usize> rt::cmp::Eq for Any<N, P> {}
 
     impl<const N: usize, const P: usize> rt::cmp::Ord for Any<N, P> {
+        #[inline]
+        fn cmp(&self, other: &Self) -> rt::cmp::Ordering {
+            rt::cmp::Ord::cmp(&self.0, &other.0)
+        }
+    }
+
+    impl<const N: usize, const P: usize> rt::cmp::PartialOrd for Any<N, P> {
+        #[inline]
+        fn partial_cmp(&self, other: &Self) -> rt::option::Option<rt::cmp::Ordering> {
+            rt::option::Option::Some(rt::cmp::Ord::cmp(self, other))
+        }
+    }
+
+    impl<const N: usize, const P: usize> rt::hash::Hash for Any<N, P> {
+        #[inline]
+        fn hash<H: rt::hash::Hasher>(&self, state: &mut H) {
+            rt::hash::Hash::hash(&self.0, state)
+        }
+    }
+
+    impl<const N: usize, const P: usize> rt::fmt::Display for Any<N, P> {
+        fn fmt(&self, f: &mut rt::fmt::Formatter<'_>) -> rt::fmt::Result {
+            rt::fmt::Display::fmt(&self.0, f)
+        }
+    }
+
+    impl<const N: usize, const P: usize> rt::fmt::Debug for Any<N, P> {
+        fn fmt(&self, f: &mut rt::fmt::Formatter<'_>) -> rt::fmt::Result {
+            rt::fmt::Display::fmt(&self.0, f)
+        }
+    }
+
+    impl<const N: usize, const P: usize> rt::default::Default for Any<N, P> {
+        fn default() -> Self {
+            Any(rt::default::Default::default())
+        }
+    }
+
+    impl<const N: usize, const P: usize> rt::cmp::PartialEq for Bits<N, P> {
+        #[inline]
+        fn eq(&self, other: &Self) -> bool {
+            self.ask(EQ, other.address()) != 0
+        }
+    }
+
+    impl<const N: usize, const P: usize> rt::cmp::Eq for Bits<N, P> {}
+
+    impl<const N: usize, const P: usize> rt::cmp::Ord for Bits<N, P> {
         #[inline]
         fn cmp(&self, other: &Self) -> rt::cmp::Ordering {
             match self.ask(CMP, other.address()) {
@@ -319,7 +450,7 @@ pub const SOURCE: &str = r#"mod __blood_any {
         }
     }
 
-    impl<const N: usize, const P: usize> rt::cmp::PartialOrd for Any<N, P> {
+    impl<const N: usize, const P: usize> rt::cmp::PartialOrd for Bits<N, P> {
         #[inline]
         fn partial_cmp(&self, other: &Self) -> rt::option::Option<rt::cmp::Ordering> {
             rt::option::Option::Some(rt::cmp::Ord::cmp(self, other))
@@ -347,7 +478,7 @@ pub const SOURCE: &str = r#"mod __blood_any {
         }
     }
 
-    impl<const N: usize, const P: usize> rt::hash::Hash for Any<N, P> {
+    impl<const N: usize, const P: usize> rt::hash::Hash for Bits<N, P> {
         #[inline]
         fn hash<H: rt::hash::Hasher>(&self, state: &mut H) {
             // Blood tells what the value is made of, and `state` hashes that. A digest of Blood's has no secret, so
@@ -386,7 +517,7 @@ pub const SOURCE: &str = r#"mod __blood_any {
     }
 
     /// Blood has one text for a value.
-    impl<const N: usize, const P: usize> rt::fmt::Display for Any<N, P> {
+    impl<const N: usize, const P: usize> rt::fmt::Display for Bits<N, P> {
         fn fmt(&self, f: &mut rt::fmt::Formatter<'_>) -> rt::fmt::Result {
             let mut room = [MaybeUninit::<u64>::uninit(); 5];
             let place = room.as_mut_ptr() as usize as u64;
@@ -397,7 +528,7 @@ pub const SOURCE: &str = r#"mod __blood_any {
         }
     }
 
-    impl<const N: usize, const P: usize> rt::fmt::Debug for Any<N, P> {
+    impl<const N: usize, const P: usize> rt::fmt::Debug for Bits<N, P> {
         fn fmt(&self, f: &mut rt::fmt::Formatter<'_>) -> rt::fmt::Result {
             rt::fmt::Display::fmt(self, f)
         }
@@ -423,7 +554,7 @@ pub const SOURCE: &str = r#"mod __blood_any {
             const { [const { rt::cell::Cell::new(rt::option::Option::None) }; 8] };
     }
 
-    /// Until this is dropped, an `Any<N, P>` that Rust makes on this thread is of the type that the glue is for.
+    /// Until this is dropped, an `Any<N, P>` or `Bits<N, P>` that Rust makes on this thread is of the type that the glue is for.
     pub struct Expected<const P: usize> {
         before: rt::option::Option<Making>,
         /// Not `Send`: it belongs to its thread.
@@ -472,14 +603,14 @@ pub const SOURCE: &str = r#"mod __blood_any {
     pub const ELSEWHERE: &str =
         "the Rust library makes a Blood value on another thread than the one that called it";
 
-    impl<const N: usize, const P: usize> rt::default::Default for Any<N, P> {
+    impl<const N: usize, const P: usize> rt::default::Default for Bits<N, P> {
         fn default() -> Self {
             let rt::option::Option::Some(making) = making::<P>(N) else { rt::panic!("{}", ELSEWHERE) };
             let mut words = [MaybeUninit::<u64>::uninit(); N];
             let to = words.as_mut_ptr();
             unsafe {
                 ask(making.glue, MAKE, to as usize as u64, 0);
-                Any::take(making.glue, to.cast())
+                Bits::take(making.glue, to.cast())
             }
         }
     }
@@ -505,8 +636,9 @@ impl Parameter {
 }
 
 /// What a value of Blood can do in Rust: the name in the view, and the traits in Rust that ask for it.
-const TRAITS: [(&str, &[Known]); 8] = [
+const TRAITS: [(&str, &[Known]); 9] = [
     ("clone", &[Known::Lang(LangItem::Clone)]),
+    ("copy", &[Known::Lang(LangItem::Copy)]),
     ("eq", &[Known::Lang(LangItem::PartialEq), Known::Named(sym::Eq)]),
     ("ord", &[Known::Lang(LangItem::PartialOrd), Known::Named(sym::Ord)]),
     ("hash", &[Known::Named(sym::Hash)]),
@@ -554,30 +686,50 @@ pub fn known(tcx: TyCtxt<'_>, trait_: DefId) -> Option<&'static str> {
 /// restricted to the types that do.
 pub const BROUGHT: &str = "clone";
 
-fn any(tcx: TyCtxt<'_>) -> DefId {
+/// The two types that stand for Blood's: any one, and one that is `Copy`.
+const STANDS: [&str; 2] = ["Any", "Bits"];
+
+fn stand(tcx: TyCtxt<'_>, is_copy: bool) -> DefId {
     let module = tcx.module_children_local(CRATE_DEF_ID).iter().find(|c| c.ident.as_str() == MODULE);
     let module = module.expect("a part of the crate").res.def_id().expect_local();
-    let any = tcx.module_children_local(module).iter().find(|c| c.ident.as_str() == "Any");
-    any.expect("a type of the module").res.def_id()
+    let name = STANDS[is_copy as usize];
+    let stand = tcx.module_children_local(module).iter().find(|c| c.ident.as_str() == name);
+    stand.expect("a type of the module").res.def_id()
 }
 
 /// The type for the parameter number `p`, for values of `size` words, or of the type with this size.
-pub fn stand_in(tcx: TyCtxt<'_>, size: usize, p: usize) -> Ty<'_> {
+pub fn stand_in(tcx: TyCtxt<'_>, size: usize, p: usize, is_copy: bool) -> Ty<'_> {
     if let Some(number) = exact::ty(tcx, size) {
         return number;
     }
     let number = |n: usize| GenericArg::from(ty::Const::from_target_usize(tcx, n as u64));
-    let any = any(tcx);
-    Ty::new_adt(tcx, tcx.adt_def(any), tcx.mk_args(&[number(size), number(p)]))
+    Ty::new_adt(tcx, tcx.adt_def(stand(tcx, is_copy)), tcx.mk_args(&[number(size), number(p)]))
+}
+
+/// The number of the parameter that the type stands for, if it does, and whether its values are `Copy`.
+fn stands_for<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Option<(usize, bool)> {
+    let ty::Adt(adt, args) = ty.kind() else { return None };
+    let is_ours = adt.did().is_local()
+        && tcx.opt_item_name(tcx.parent(adt.did())).is_some_and(|name| name.as_str() == MODULE);
+    let name = is_ours.then(|| tcx.item_name(adt.did()))?;
+    let which = STANDS.iter().position(|stand| name.as_str() == *stand)?;
+    Some((args.const_at(1).try_to_target_usize(tcx).expect("a number") as usize, which == 1))
 }
 
 /// The number of the parameter that the type stands for, if it does.
 pub fn parameter<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Option<usize> {
-    let ty::Adt(adt, args) = ty.kind() else { return None };
-    let is_any = adt.did().is_local()
-        && tcx.item_name(adt.did()).as_str() == "Any"
-        && tcx.opt_item_name(tcx.parent(adt.did())).is_some_and(|name| name.as_str() == MODULE);
-    is_any.then(|| args.const_at(1).try_to_target_usize(tcx).expect("a number") as usize)
+    stands_for(tcx, ty).map(|(p, _)| p)
+}
+
+/// Whether `item` asks that its type parameter with this index is `Copy`, by itself or by a trait that says so.
+pub fn is_copy(tcx: TyCtxt<'_>, item: DefId, index: u32) -> bool {
+    let bounds = tcx.predicates_of(item).instantiate_identity(tcx).predicates;
+    elaborate(tcx, bounds).any(|bound| match bound.kind().skip_binder() {
+        ClauseKind::Trait(of) => {
+            of.self_ty().is_param(index) && tcx.is_lang_item(of.def_id(), LangItem::Copy)
+        }
+        _ => false,
+    })
 }
 
 /// The parameters in the type, in the order of their numbers.
@@ -585,7 +737,8 @@ fn parameters<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> BTreeSet<usize> {
     ty.walk().filter_map(|part| parameter(tcx, part.as_type()?)).collect()
 }
 
-/// How the wrappers write the type where it can have any size: `wrappers::sized_function` knows this text.
+/// How the wrappers write the type where it can have any size, and be `Copy` or not: `wrappers::sized_function` knows this
+/// text.
 pub fn path(p: usize) -> String {
     format!("crate::{MODULE}::Any<N{p}, {p}>")
 }
@@ -601,10 +754,10 @@ pub fn sizes(count: usize, exact: &[usize]) -> Vec<Vec<usize>> {
 }
 
 /// How the wrappers write the type for a value of this size.
-pub fn path_of_size(size: usize, p: usize) -> String {
+pub fn path_of_size(size: usize, p: usize, element: &Parameter) -> String {
     match exact::name(size) {
         Some(name) => name.into(),
-        None => format!("crate::{MODULE}::Any<{size}, {p}>"),
+        None => format!("crate::{MODULE}::{}<{size}, {p}>", STANDS[element.needs.contains("copy") as usize]),
     }
 }
 
@@ -619,7 +772,7 @@ pub fn arguments<'tcx>(
     GenericArgs::for_item(tcx, item, |p, _| match p.kind {
         ty::GenericParamDefKind::Type { .. } => {
             types += 1;
-            stand_in(tcx, size(types - 1), types - 1).into()
+            stand_in(tcx, size(types - 1), types - 1, is_copy(tcx, item, p.index)).into()
         }
         _ => lifetime(p),
     })
@@ -760,6 +913,7 @@ pub fn named(names: &[Symbol], needs: &Needs) -> Vec<Parameter> {
 /// The bound in Rust that says the same.
 pub fn spelled(name: &str) -> &'static str {
     match name {
+        "copy" => "Copy",
         "eq" => "PartialEq",
         "ord" => "Ord",
         "hash" => "Hash",
@@ -799,23 +953,46 @@ pub fn holds<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, args: GenericArgsRef<'tcx>) -
 
 /// If `ty` is the type `t` with other parameters: which of them stands for each of `t`'s own. Without lifetimes.
 pub fn matched<'tcx>(tcx: TyCtxt<'tcx>, t: &ExposedType, ty: Ty<'tcx>) -> Option<Vec<usize>> {
+    matched_if(tcx, t, ty, &|is_copy, other| is_copy == other)
+}
+
+/// Whether `ty` is the type `t` but for a bound `T: Copy`, which one of the two has.
+pub fn differs_in_copy<'tcx>(tcx: TyCtxt<'tcx>, t: &ExposedType, ty: Ty<'tcx>) -> bool {
+    matched_if(tcx, t, ty, &|_, _| true).is_some() && matched(tcx, t, ty).is_none()
+}
+
+/// A container of values that are `Copy` is another type than one of any values, so `same` says whether two are one.
+fn matched_if<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    t: &ExposedType,
+    ty: Ty<'tcx>,
+    same: &dyn Fn(bool, bool) -> bool,
+) -> Option<Vec<usize>> {
     let pattern = tcx.erase_and_anonymize_regions(t.ty(tcx));
     if t.elements.is_empty() {
         return (pattern == ty).then(Vec::new);
     }
     let mut found = vec![None; t.elements.len()];
-    if !fits(tcx, pattern, ty, &mut found) {
+    if !fits(tcx, pattern, ty, &mut found, same) {
         return None;
     }
     found.into_iter().collect()
 }
 
-fn fits<'tcx>(tcx: TyCtxt<'tcx>, pattern: Ty<'tcx>, ty: Ty<'tcx>, found: &mut [Option<usize>]) -> bool {
-    if let Some(own) = parameter(tcx, pattern) {
-        let Some(p) = parameter(tcx, ty) else { return false };
+fn fits<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    pattern: Ty<'tcx>,
+    ty: Ty<'tcx>,
+    found: &mut [Option<usize>],
+    same: &dyn Fn(bool, bool) -> bool,
+) -> bool {
+    if let Some((own, is_copy)) = stands_for(tcx, pattern) {
+        let Some((p, _)) = stands_for(tcx, ty).filter(|(_, other)| same(is_copy, *other)) else {
+            return false;
+        };
         return *found[own].get_or_insert(p) == p;
     }
-    let mut both = |a: Ty<'tcx>, b: Ty<'tcx>| fits(tcx, a, b, found);
+    let mut both = |a: Ty<'tcx>, b: Ty<'tcx>| fits(tcx, a, b, found, same);
     match (pattern.kind(), ty.kind()) {
         (ty::Adt(a, of_a), ty::Adt(b, of_b)) if a == b => {
             of_a.iter().zip(of_b.iter()).all(|(a, b)| match (a.as_type(), b.as_type()) {
@@ -836,7 +1013,9 @@ pub fn readable(message: String, scope: &[Symbol]) -> String {
     let mut message = message;
     for (p, name) in scope.iter().enumerate() {
         for path in [format!("{MODULE}::"), String::new()] {
-            message = message.replace(&format!("{path}Any<{WORDS}, {p}>"), name.as_str());
+            for stand in STANDS {
+                message = message.replace(&format!("{path}{stand}<{WORDS}, {p}>"), name.as_str());
+            }
         }
     }
     message

@@ -38,7 +38,7 @@ pub fn ty(tcx: TyCtxt<'_>, size: usize) -> Option<Ty<'_>> {
 /// What the wrappers do with a value for a type parameter, whichever type stands for it. `@SERDE@` is for the crates in
 /// which Rust writes or reads such values.
 const VALUE: &str = "
-    use crate::__blood_any::{self as any, Any};
+    use crate::__blood_any::{self as any, Any, Bits};
 
     trait Value:
         rt::clone::Clone + rt::cmp::Eq + rt::cmp::Ord + rt::hash::Hash
@@ -123,30 +123,32 @@ const VALUE: &str = "
         }
     }
 
-    impl<const N: usize, const P: usize> Value for Any<N, P> {
+    macro_rules! stands {
+        ($Stand:ident) => {
+    impl<const N: usize, const P: usize> Value for $Stand<N, P> {
         const WORDS: usize = N;
         #[inline(always)]
-        unsafe fn take(glue: u64, from: *const u64) -> Self { unsafe { Any::take(glue, from) } }
+        unsafe fn take(glue: u64, from: *const u64) -> Self { unsafe { $Stand::take(glue, from) } }
         #[inline(always)]
-        unsafe fn give(self, to: *mut u64) -> u64 { unsafe { Any::give(self, to) } }
+        unsafe fn give(self, to: *mut u64) -> u64 { unsafe { $Stand::give(self, to) } }
         #[inline(always)]
-        unsafe fn give_all(self, to: *mut u64) { unsafe { Any::give_all(self, to) } }
+        unsafe fn give_all(self, to: *mut u64) { unsafe { $Stand::give_all(self, to) } }
         #[inline(always)]
-        fn address(&self) -> u64 { Any::address(self) }
+        fn address(&self) -> u64 { $Stand::address(self) }
         #[inline(always)]
-        fn address_mut(&mut self) -> u64 { Any::address_mut(self) }
+        fn address_mut(&mut self) -> u64 { $Stand::address_mut(self) }
         unsafe fn take_list(glue: u64, from: *const u64) -> rt::vec::Vec<Self> {
-            let all = unsafe { any::list::<N, P>(glue, from.cast::<[u64; 3]>().read(), any::How::Taken) };
+            let all = unsafe { any::list::<Self>(glue, from.cast::<[u64; 3]>().read(), any::How::Taken) };
             let (start, len, capacity) = all.into_raw_parts();
             unsafe { rt::vec::Vec::from_raw_parts(start.cast(), len, capacity) }
         }
         unsafe fn lend_list<'a>(glue: u64, from: *const u64, count: usize) -> Lent<'a, Self> {
             let list = [from as usize as u64, count as u64, 0];
-            Lent::Here(unsafe { any::list::<N, P>(glue, list, any::How::Lent) })
+            Lent::Here(unsafe { any::list::<Self>(glue, list, any::How::Lent) })
         }
         unsafe fn change_list<'a>(glue: u64, from: *const u64, count: usize) -> Changed<'a, Self> {
             let to = from as usize as u64;
-            let all = unsafe { any::list::<N, P>(glue, [to, count as u64, 0], any::How::Changed) };
+            let all = unsafe { any::list::<Self>(glue, [to, count as u64, 0], any::How::Changed) };
             Changed::Here { all, glue, to }
         }
         fn give_list(list: rt::vec::Vec<Self>) -> [u64; 3] { any::give_list(list) }
@@ -154,6 +156,10 @@ const VALUE: &str = "
             unsafe { any::put_back(glue, all, to) }
         }
     }
+        };
+    }
+    stands!(Any);
+    stands!(Bits);
 ";
 
 /// The same for a number, which is the first bytes of its one word: every target that Blood has is little-endian.

@@ -83,8 +83,9 @@ impl<'tcx> Collector<'_, 'tcx> {
         let inputs: Vec<_> = signature.inputs().iter().copied().chain(closures.types()).collect();
         for (name, has, of) in self.containers(&inputs) {
             // A value that Rust makes does not come from one that is there.
-            let is_missing =
-                |n: &&(usize, _)| of.contains(&n.0) && !has.contains(*n) && ![erased::BROUGHT, "default"].contains(&n.1);
+            let is_missing = |n: &&(usize, _)| {
+                of.contains(&n.0) && !has.contains(*n) && ![erased::BROUGHT, "default"].contains(&n.1)
+            };
             let missing: Needs = needs.iter().filter(is_missing).copied().collect();
             if let Some((p, _)) = missing.first() {
                 let bounds = missing.iter().filter(|(q, need)| {

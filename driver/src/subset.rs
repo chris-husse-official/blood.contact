@@ -566,6 +566,14 @@ const EXAMPLE: &str = "`#[blood::expose] pub type Name = Type<u8>;`";
 const GENERIC: &str =
     "is generic, so Blood needs a name for it with these parameters: `#[blood::expose] pub type`";
 
+/// For a container `name` of any values where the values are `Copy`, or the other way round.
+fn other_copies(name: Symbol) -> String {
+    format!(
+        "is `{name}` but for the bound `Copy`, and values with it are of another type in Rust: ask for it both in \
+         `pub type {name}<T: Copy>` and here, or in neither"
+    )
+}
+
 struct Collector<'a, 'tcx> {
     tcx: TyCtxt<'tcx>,
     /// What every symbol of this crate starts with.
@@ -997,6 +1005,10 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             ty::Adt(adt, args)
                 if args.types().next().is_some() && self.is_nameable(adt) && !self.is_result(adt) =>
             {
+                let erased = self.erased(ty);
+                if let Some(t) = self.types.iter().find(|t| erased::differs_in_copy(self.tcx, t, erased)) {
+                    return Err(Refusal { ty, why: other_copies(t.name).into() });
+                }
                 let NotData { ty: part, why, .. } = not_data;
                 let holds = if part != ty {
                     format!("holds a `{part}`, which ")

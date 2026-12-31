@@ -1,6 +1,9 @@
 //! Lists of any type of Blood, and more containers of Rust's libraries.
 
+pub mod copies;
+pub mod graphs;
 pub mod lists;
+pub mod more;
 pub mod native;
 pub mod texts;
 pub mod tokens;

@@ -42,7 +42,7 @@
 
 use crate::closures;
 use crate::encode::{buffer, checked, decode, element, encode, words};
-use crate::erased;
+use crate::erased::{self, Parameter};
 use crate::exact;
 use crate::operations::operations;
 use crate::parcel;
@@ -325,7 +325,7 @@ fn drop_wrapper(Object { path, drop_symbol, elements, size, .. }: &Object, krate
         body += &format!("            {enter}\n");
         body += "            unsafe { rt::ptr::drop_in_place(object) }; Reply { status: 0, word: 0 }\n";
         let declared = [format!("object: *mut {path}")];
-        return Some(sized_function(drop_symbol, elements.len(), &krate.exact, &declared, &body));
+        return Some(sized_function(drop_symbol, elements, &krate.exact, &declared, &body));
     }
     Some(format!(
         "
@@ -598,7 +598,7 @@ fn wrapper(
     if function.elements.is_empty() {
         extern_function(symbol, &declared, &body)
     } else {
-        sized_function(symbol, function.elements.len(), &krate.exact, &declared, &body)
+        sized_function(symbol, &function.elements, &krate.exact, &declared, &body)
     }
 }
 
@@ -614,13 +614,20 @@ pub fn takes(shape: &Shape, p: usize) -> bool {
 }
 
 /// The same function for each size that a value of Blood can have: `V0`, `V1`, .. in the inner one are the types that
-/// stand for the `count` type parameters. `sizes` has a byte for each.
-fn sized_function(symbol: &str, count: usize, exact: &[usize], declared: &[String], body: &str) -> String {
+/// stand for the type parameters `elements`. `sizes` has a byte for each.
+fn sized_function(
+    symbol: &str,
+    elements: &[Parameter],
+    exact: &[usize],
+    declared: &[String],
+    body: &str,
+) -> String {
+    let count = elements.len();
     let with = |text: &str, ty: &dyn Fn(usize) -> String| {
         (0..count).fold(text.to_string(), |text, p| text.replace(&erased::path(p), &ty(p)))
     };
     let declared = declared.join(", ");
-    let outside = with(&declared, &|p| erased::path_of_size(erased::WORDS, p));
+    let outside = with(&declared, &|p| erased::path_of_size(erased::WORDS, p, &elements[p]));
     let inside = |text: &str| with(text, &|p| format!("V{p}"));
     let names: Vec<_> = (parameters(&declared).iter().filter_map(|p| p.split_once(": ")))
         .map(|(name, ty)| if inside(ty) == ty { name.to_string() } else { format!("{name}.cast()") })
@@ -631,11 +638,13 @@ fn sized_function(symbol: &str, count: usize, exact: &[usize], declared: &[Strin
     for (i, sizes) in all.iter().enumerate() {
         let number = sizes.iter().rev().fold(0, |all, n| all << 8 | n);
         let pattern = if i + 1 == all.len() { "_".to_string() } else { number.to_string() };
-        let list = sizes.iter().enumerate().map(|(p, size)| erased::path_of_size(*size, p));
+        let list = sizes.iter().enumerate().map(|(p, size)| erased::path_of_size(*size, p, &elements[p]));
         let list = list.collect::<Vec<_>>().join(", ");
         writeln!(arms, "            {pattern} => sized::<{list}>({names}),").unwrap();
     }
-    let types = (0..count).map(|p| format!("V{p}: Value")).collect::<Vec<_>>().join(", ");
+    let copy = |e: &Parameter| if e.needs.contains("copy") { " + rt::marker::Copy" } else { "" };
+    let types = elements.iter().enumerate().map(|(p, e)| format!("V{p}: Value{}", copy(e)));
+    let types = types.collect::<Vec<_>>().join(", ");
     let (declared, body) = (inside(&declared), inside(body));
     format!(
         "

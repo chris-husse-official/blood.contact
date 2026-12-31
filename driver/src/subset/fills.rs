@@ -126,12 +126,14 @@ impl<'tcx> Collector<'_, 'tcx> {
             // Numbers without gaps: a parameter that Rust fills has none.
             let known = self.candidates(item, args, p, of_type);
             // A text that only has to be written somewhere is lent, and not moved.
-            let text_first = known.first().is_some_and(|ty| *ty == tcx.types.str_) && self.is_written(item, p);
+            let text_first =
+                known.first().is_some_and(|ty| *ty == tcx.types.str_) && self.is_written(item, p);
             found = (found.iter())
                 .flat_map(|some| {
                     let number = |ty: &&Ty<'tcx>| erased::parameter(tcx, **ty).is_some_and(|n| n >= count);
-                    let new =
-                        erased::stand_in(tcx, erased::WORDS, count + some.iter().filter(number).count());
+                    let number = count + some.iter().filter(number).count();
+                    let is_copy = erased::is_copy(tcx, item, p.index);
+                    let new = erased::stand_in(tcx, erased::WORDS, number, is_copy);
                     let all = if text_first {
                         known.iter().copied().chain([new]).collect::<Vec<_>>()
                     } else {

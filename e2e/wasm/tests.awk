@@ -1,5 +1,5 @@
-# The tests of a Blood file as functions, for a program that runs them. A test that starts a process of its own is
-# left out: `left_out` names it.
+# The tests of a Blood file as functions, for a program that runs them. A test that starts a process of its own, or in
+# which one thread waits for another (`// needs threads`), is left out: `left_out` names it.
 /^namespace / { ns = $2 }
 # A test may have no documentation, but neither may a comment that documents nothing.
 { sub(/^\/\/\/ /, "// ") }
@@ -17,7 +17,7 @@ inside && /^    provide \{ .* \} \{$/ {
 }
 inside && /^}/ {
     inside = 0
-    if (needs ~ /TrapChild/) { print name >> left_out; next }
+    if (needs ~ /TrapChild/ || body ~ /\/\/ needs threads/) { print name >> left_out; next }
     call = sprintf("test_%s_%d", file, ++n)
     print (seeded ? "seeded" : "once"), ns "." call, (pool ? "std.tasks.PoolTasks" : "") >> calls
     printf "pub fn %s(%s) -> bool needs { std.sys.Stdio, %s } {\n", call, (seeded ? "seed: u64" : ""), needs

@@ -203,8 +203,8 @@ fn names_of_errors_that_clash() {
 
 #[test]
 fn functions_that_cannot_cross() {
-    refused_fn("pub fn f<T: Copy>(x: T)", &["`T: Copy`", "free function"]);
-    refused_fn("pub fn f(x: impl Copy)", &["Copy`"]);
+    refused_fn("pub fn f<T: std::fmt::Binary>(x: T)", &["`T: Binary`", "free function"]);
+    refused_fn("pub fn f(x: impl std::fmt::Octal)", &["Octal`"]);
     refused_fn("pub unsafe fn f()", &["unsafe"]);
     refused_fn("pub async fn f()", &["`f`"]);
 }

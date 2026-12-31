@@ -279,7 +279,7 @@ _wasm-suite package:
     if ! grep -qx "$tests tests, 0 failed" <<< "$said"; then
         printf '%s wasm: FAILED: not all of the %s tests ran\n' "$1" "$tests"; exit 1
     fi
-    printf '%s wasm: %s tests passed in node and through wasm2c, %s bytes%s\n' "$1" "$tests" "$(wc -c < node.wasm)" "$(awk '{ printf "%s%s", NR == 1 ? ". Not these, which start processes: " : ", ", $0 }' left-out)"
+    printf '%s wasm: %s tests passed in node and through wasm2c, %s bytes%s\n' "$1" "$tests" "$(wc -c < node.wasm)" "$(awk '{ printf "%s%s", NR == 1 ? ". Not these, which start processes or threads: " : ", ", $0 }' left-out)"
 
 # Builds a program of the package in the working directory for wasm32, and as C.
 _wasm-build name main optimize:
