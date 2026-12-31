@@ -584,7 +584,7 @@ fn a_type_that_holds_itself_and_deep_input() {
     struct Tree(Vec<Tree>);
     let mut s = Shapes::default();
     // The transparent struct 0 is the list 1 of 0.
-    s.add(&[22, 1]);
+    s.add(&[22, 0, 0, 1]);
     s.add(&[16, 0]);
     let shape = s.finish(15, 0);
     same_json::<Tree>(shape, b"[[],[[]]]");
@@ -593,6 +593,43 @@ fn a_type_that_holds_itself_and_deep_input() {
     // Without a limit of its own, the format would let this overflow the stack.
     let deep: Vec<u8> = [0x91].repeat(1_000_000);
     assert!(read_blood(&FORMATS[3], shape, &deep).unwrap_err().contains("recursion limit exceeded"));
+}
+
+#[test]
+fn any_value() {
+    let mut s = Shapes::default();
+    let any = s.add(&[23]);
+    let shape = s.finish(40, any);
+    let json = r#"{"a":[null,true,-1,18446744073709551615,0.5,"é"],"b":{"":{}},"c":[]}"#;
+    same_json::<serde_json::Value>(shape, json.as_bytes());
+    damaged::<serde_json::Value>(shape, json);
+    noise(shape, &serde_json::from_str::<serde_json::Value>(json).unwrap());
+    same_json::<serde_json::Value>(shape, "[".repeat(10_000).as_bytes());
+    // Beside fields of its own.
+    #[derive(Serialize, Deserialize, PartialEq, Debug)]
+    struct Event {
+        id: u64,
+        data: serde_json::Value,
+        more: Option<serde_json::Value>,
+    }
+    let mut s = Shapes::default();
+    let (any, u64) = (s.add(&[23]), s.add(&[U64]));
+    let some = s.add(&[15, any]);
+    let fields = [("id", "", 0, u64), ("data", "", 0, any), ("more", "", MAY_MISS | BY_NAME_ONLY, some)];
+    let root = s.structure("Event", 0, &fields);
+    let shape = s.finish(41, root);
+    damaged::<Event>(shape, r#"{"id":1,"data":{"x":[1]},"more":null}"#);
+    same_json::<Event>(shape, br#"{"id":1,"data":null,"more":{"a":{}}}"#);
+    #[derive(Serialize, Deserialize, PartialEq, Debug)]
+    #[serde(tag = "t")]
+    enum Tagged {
+        Of(serde_json::Value),
+    }
+    let mut s = Shapes::default();
+    let any = s.add(&[23]);
+    let root = s.variants("Tagged", 0, ["t", ""], &[("Of", 1, 0, &[("0", "", 0, any)])]);
+    let shape = s.finish(42, root);
+    same_json::<Tagged>(shape, br#"{"t":"Of","x":1}"#);
 }
 
 #[test]
@@ -673,19 +710,20 @@ fn speed() {
     let root = s.add(&[16, order]);
     let shape = s.finish(30, root);
     let _expected = expect::<0>(shape);
-    fn best<T>(mut run: impl FnMut() -> T) -> f64 {
-        let time = |run: &mut dyn FnMut() -> T| {
+    /// The best of many runs of each. They take turns, so that both see the same load.
+    fn best<T, U>(mut a: impl FnMut() -> T, mut b: impl FnMut() -> U) -> (f64, f64) {
+        fn time<T>(run: &mut impl FnMut() -> T) -> f64 {
             let start = std::time::Instant::now();
             std::hint::black_box(run());
             start.elapsed().as_secs_f64() * 1e3
-        };
-        (0..60).map(|_| time(&mut run)).fold(f64::MAX, f64::min)
+        }
+        (0..400).fold((f64::MAX, f64::MAX), |least, _| (least.0.min(time(&mut a)), least.1.min(time(&mut b))))
     }
     for format in FORMATS.iter().filter(|f| f.name != "yaml" && f.name != "toml" && f.name != "pretty json") {
         let bytes = write(format, &orders).unwrap();
         let ours: Value = read(format, &bytes).unwrap();
-        let writing = (best(|| write(format, &orders)), best(|| write(format, &ours)));
-        let reading = (best(|| read::<Vec<Order>>(format, &bytes)), best(|| read::<Value>(format, &bytes)));
+        let writing = best(|| write(format, &orders), || write(format, &ours));
+        let reading = best(|| read::<Vec<Order>>(format, &bytes), || read::<Value>(format, &bytes));
         println!(
             "{:14} {:7} bytes: write {:.2} ms, derive {:.2}; read {:.2} ms, derive {:.2}",
             format.name,
@@ -695,5 +733,63 @@ fn speed() {
             reading.1,
             reading.0
         );
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+enum Tree {
+    Leaf(i64),
+    Fork(Box<Tree>, Box<Tree>),
+}
+
+fn tree() -> &'static Shape {
+    let mut s = Shapes::default();
+    let number = s.add(&[9]);
+    let itself = number + 1;
+    let fork = [("0", "", 0, itself), ("1", "", 0, itself)];
+    let root =
+        s.variants("Tree", 0, ["", ""], &[("Leaf", 1, 0, &[("0", "", 0, number)]), ("Fork", 2, 0, &fork)]);
+    assert_eq!(root, itself);
+    s.finish(43, root)
+}
+
+/// The stack that the deepest value takes, for each format: a process of its own for each try.
+#[test]
+#[ignore = "a measurement"]
+fn stack_need() {
+    if let Ok(job) = std::env::var("STACK_NEED") {
+        let (format, kib) = job.split_once(' ').unwrap();
+        let (format, kib): (usize, usize) = (format.parse().unwrap(), kib.parse().unwrap());
+        let shape = tree();
+        let mut value = Tree::Leaf(1);
+        for _ in 0..55 {
+            value = Tree::Fork(Box::new(value), Box::new(Tree::Leaf(0)));
+        }
+        let bytes = write(&FORMATS[format], &value).unwrap();
+        let run = move || match read_blood(&FORMATS[format], shape, &bytes) {
+            Ok(value) => println!("read, written: {:?}", write(&FORMATS[format], &value).map(|_| ())),
+            Err(e) => println!("{e}"),
+        };
+        std::thread::Builder::new().stack_size(kib * 1024).spawn(run).unwrap().join().unwrap();
+        return;
+    }
+    for format in 0..FORMATS.len() {
+        for kib in [16, 32, 48, 64, 96, 128, 192, 256, 384, 512, 1024, 2048] {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["stack_need", "--ignored", "--exact", "--nocapture"])
+                .env("STACK_NEED", format!("{format} {kib}"))
+                .output()
+                .unwrap();
+            if out.status.success() {
+                let said = String::from_utf8_lossy(&out.stdout).into_owned();
+                let line = said
+                    .lines()
+                    .find(|l| !l.is_empty() && !l.starts_with("running"))
+                    .unwrap_or("")
+                    .to_string();
+                println!("{}: {kib} KiB: {line}", FORMATS[format].name);
+                break;
+            }
+        }
     }
 }
