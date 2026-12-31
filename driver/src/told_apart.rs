@@ -10,7 +10,7 @@ use crate::erased;
 use rustc_hir::def::DefKind;
 use rustc_middle::mir::mono::MonoItem;
 use rustc_middle::mir::visit::Visitor;
-use rustc_middle::mir::{Body, Const, ConstOperand, Location};
+use rustc_middle::mir::{Const, ConstOperand, Location};
 use rustc_middle::ty::{self, EarlyBinder, GenericArgsRef, Instance, TyCtxt, TypingEnv};
 use rustc_span::sym;
 use std::collections::HashSet;
@@ -57,9 +57,16 @@ impl<'tcx> Look<'tcx> {
     }
 
     /// Code that runs in the compiler: a constant, or a function that one calls. It is in no list.
-    fn constant(&mut self, instance: Instance<'tcx>, body: &'tcx Body<'tcx>) {
-        if self.seen.insert(instance) {
-            In { look: self, instance, is_constant: true }.visit_body(body);
+    fn constant(&mut self, instance: Instance<'tcx>) {
+        let (tcx, item) = (self.tcx, instance.def_id());
+        if !self.seen.insert(instance) {
+            return;
+        }
+        if tcx.is_ctfe_mir_available(item) {
+            In { look: self, instance, is_constant: true }.visit_body(tcx.mir_for_ctfe(item));
+        } else if tcx.trivial_const(item).is_none() {
+            // Nobody knows what is in it. A trivial one is a literal.
+            self.asks = true;
         }
     }
 }
@@ -89,7 +96,7 @@ impl<'tcx> Visitor<'tcx> for In<'_, 'tcx> {
                 && matches!(called.def, ty::InstanceKind::Item(_))
                 && tcx.is_const_fn(called.def_id())
             {
-                self.look.constant(called, tcx.mir_for_ctfe(called.def_id()));
+                self.look.constant(called);
             }
         }
         let Const::Unevaluated(of, _) = known else { return };
@@ -104,7 +111,7 @@ impl<'tcx> Visitor<'tcx> for In<'_, 'tcx> {
         } else if let Ok(Some(found)) = Instance::try_resolve(tcx, env, of.def, of.args)
             && !matches!(tcx.def_kind(found.def_id()), DefKind::Fn | DefKind::AssocFn)
         {
-            self.look.constant(found, tcx.mir_for_ctfe(found.def_id()));
+            self.look.constant(found);
         } else {
             // Nobody knows what is in it.
             self.look.asks = true;

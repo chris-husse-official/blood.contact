@@ -221,9 +221,11 @@ fn parameters_that_need_no_choice() {
 fn types_that_are_told_apart() {
     let view = view(
         "#[blood::visible] pub fn later<T: Send + 'static>(x: T) { std::thread::spawn(move || drop(x)); }
-         #[blood::visible] pub fn pass<'a, T: 'a>(x: T, _: &'a str) -> T { let all: Box<dyn Fn() + 'a> = Box::new(|| ()); all(); x }",
+         #[blood::visible] pub fn pass<'a, T: 'a>(x: T, _: &'a str) -> T { let all: Box<dyn Fn() + 'a> = Box::new(|| ()); all(); x }
+         // With constants of the standard library, of which some have no code.
+         #[blood::visible] pub fn same<T: PartialEq>(x: T, y: T) -> bool { let all = [x, y]; (0..2).zip(all.iter()).next_back().is_some_and(|(_, last)| *last == all[0]) }",
     );
-    assert_eq!(view["functions"].list().len(), 2);
+    assert_eq!(view["functions"].list().len(), 3);
     let common = "use std::any::{Any, TypeId}; use std::collections::HashMap; use std::sync::Mutex;";
     let cases = [
         // By its name.
