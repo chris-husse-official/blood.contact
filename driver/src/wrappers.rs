@@ -372,9 +372,14 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
         Shape::Element { number, .. } => {
             Argument { moves: true, ..new(format!("{a}: *const u64"), element("take", *number, &a)) }
         }
-        Shape::Value { of, owned } => {
+        Shape::Value { of, owned, list } => {
             let len = |of: &str| checked("usize", "u64", &format!("{a}_{of}_len"));
-            let make = if *owned { "owned" } else { "lent" };
+            let make = match (list, owned) {
+                (false, false) => "lent",
+                (false, true) => "owned",
+                (true, false) => "all_lent",
+                (true, true) => "all_owned",
+            };
             new(
                 format!("{a}_words: *const u64, {a}_words_len: u64, {a}_text: *const u8, {a}_text_len: u64"),
                 format!(

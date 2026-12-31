@@ -69,7 +69,11 @@ fn closures_of_methods() {
     );
     let each = view["functions"].find("name", "each");
     assert_eq!(each["params"].list()[1]["type"]["kind"].str(), "closure");
-    assert!(view["skipped"].find("item", "OfByte::map")["reason"].str().contains("is a type that the caller chooses"));
+    assert!(
+        view["skipped"].find("item", "OfByte::map")["reason"]
+            .str()
+            .contains("is a type that the caller chooses")
+    );
 }
 
 #[test]

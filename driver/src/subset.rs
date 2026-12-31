@@ -144,8 +144,8 @@ pub enum Shape {
     /// lends is the address of these words.
     Element { number: usize, name: String },
     /// A value of the type that Blood gives for the function's type parameter with this number. As a parameter, `owned`
-    /// says that the wrapper makes a copy.
-    Value { of: usize, owned: bool },
+    /// says that the wrapper makes a copy. With `list` it is a `Vec` of them, or behind a `Ref` a slice.
+    Value { of: usize, owned: bool, list: bool },
     /// Data of any size, as a stream. A parameter of this shape takes the value, a `&` to it or a slice.
     Nested(Nested),
     /// What a type that is data of any size consists of.
@@ -860,8 +860,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         if let Some(object) = self.object(ty) {
             return Ok(Shape::Object(object));
         }
-        if let Some(of) = self.value(ty) {
-            return Ok(Shape::Value { of, owned: self.values[of].is_owned() });
+        if let Some(value) = self.value_shape(ty) {
+            return Ok(value);
         }
         let refuse = |why: &'static str| Err(Refusal { ty, why: why.into() });
         let not_data = match self.data_type(ty) {
@@ -871,6 +871,11 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         match *ty.kind() {
             ty::Ref(_, to, mutability) => {
                 let mutable = mutability.is_mut();
+                if let ty::Slice(element) = *to.kind()
+                    && let Some(list) = self.value_list(element)
+                {
+                    return Ok(Shape::Ref { mutable, to: Box::new(list) });
+                }
                 match *to.kind() {
                     ty::Str if !mutable => Ok(Shape::Str),
                     ty::Str => refuse(UNSUPPORTED),
@@ -1134,7 +1139,11 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 Some(why) => Err(why.clone()),
                 None => {
                     // Its own type parameters come after those of the type.
-                    self.scope = [&t.elements[..], &erased::type_parameters(tcx, method.def_id)].concat();
+                    let own = match self.asks_serde(method.def_id) {
+                        true => Vec::new(),
+                        false => erased::type_parameters(tcx, method.def_id),
+                    };
+                    self.scope = [&t.elements[..], &own].concat();
                     let function =
                         args.and_then(|args| self.function((method.def_id, args), Some(t), None, None));
                     self.scope = t.elements.clone();
@@ -1209,10 +1218,13 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         let generics = tcx.generics_of(item);
         let of_alias = owner.is_some_and(|owner| owner.alias.is_some());
         let is_generic = generics.requires_monomorphization(tcx);
-        // For a method of a `pub type` and for a free function, `args` has a type for each parameter that is no closure.
+        // For all other functions with type parameters, `args` has a type for each that stands for no closure.
         let closures = self.closure_bounds(item, args)?;
-        self.values =
-            if owner.is_none() && self.asks_serde(item) { self.values(item, &closures)? } else { Vec::new() };
+        self.values = if of_trait.is_none() && self.asks_serde(item) {
+            self.values(item, &closures)?
+        } else {
+            Vec::new()
+        };
         let signature = tcx.liberate_late_bound_regions(item, tcx.fn_sig(item).instantiate(tcx, args));
         if signature.safety.is_unsafe() || tcx.codegen_fn_attrs(item).safe_target_features {
             return Err("unsafe to call: expose a safe free function around it".into());
@@ -1235,7 +1247,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                     return Err(format!("the closure `{name}` has `{ty}` in its type, which {why}"));
                 }
                 Some(closure) => Shape::Closure(Box::new(closure.map_err(refused)?)),
-                None => self.parameter(*ty).map_err(refused)?,
+                None => self.parameter(*ty).map_err(|e| refused(self.about_value(e)))?,
             };
             parameters.push((name, shape));
         }
@@ -1247,7 +1259,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             }
             _ => (output, None),
         };
-        let result = self.result(ok).map_err(|Refusal { ty, why }| format!("the result `{ty}` {why}"))?;
+        let result = self.result(ok).map_err(|e| if ok.is_ref() { e } else { self.about_value(e) });
+        let result = result.map_err(|Refusal { ty, why }| format!("the result `{ty}` {why}"))?;
         // The error may be written as `<T as FromStr>::Err`.
         let error = error.map(|e| generic::normalized(tcx, item, e));
         let message_type = error.and_then(|e| self.named_error(e));

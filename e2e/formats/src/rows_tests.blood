@@ -1,0 +1,104 @@
+/// Many values of one type: tables, and texts with one value after the other.
+namespace formatsapp
+
+@derive(std.Serde, std.Eq)
+struct Entry { name: str, count: u32, price: std.Option<f64> }
+
+priv fn entry(name: str, count: u32, price: std.Option<f64>) -> Entry { Entry { name: name.clone(), count, price } }
+
+test "tables" {
+    provide { formats.Rust } {
+        let rows = [entry("nut, \"é\"", 3, .Some(0.5)), entry("", 0, .None)]
+        let text = formats.to_csv(rows)?
+        assert text == "name,count,price\n\"nut, \"\"é\"\"\",3,0.5\n,0,\n"
+        assert formats.from_csv<Entry>(text)? == rows
+        let none: Vec<Entry> = []
+        assert formats.to_csv(none)? == "" && formats.from_csv<Entry>("")? == none
+        assert (try formats.from_csv<Entry>("name,count,price\na,1,\nb,-1,\n")) is .Err(e) && e.message.contains("line: 3") && e.message.contains("invalid digit")
+
+        // Every row has its own part of one text.
+        let many = [entry("row $i", i.to_u32(), .Some(i.to_f64())) for i in 0u64..2000]
+        assert formats.from_csv<Entry>(formats.to_csv(many)?)? == many
+    }
+}
+
+test "lists_that_rust_takes_apart" {
+    provide { formats.Rust } {
+        let (a, b, c) = (entry("a", 1, .None), entry("bb", 2, .Some(1.0)), entry("", 3, .None))
+        assert formats.reversed([a.clone(), b.clone(), a.clone(), c.clone()]) == .Some([c, b, a.clone(), a])
+        let none: Vec<Entry> = []
+        assert formats.reversed(none) is .None
+        let lists: Vec<Vec<str>> = [["x", ""], ["y"]]
+        assert formats.reversed(lists) == .Some([["y"], ["x", ""]])
+        assert formats.reversed(lists[..1]) == .Some([["x", ""]])
+        assert formats.reversed([(), (), ()]) == .Some([(), (), ()])
+    }
+}
+
+test "values_one_after_the_other" {
+    provide { formats.Rust } {
+        let stream = formats.JsonStream.new("{\"name\":\"a\",\"count\":1} [1,2]\n3 \n{\"name\":4}\n")
+        defer formats.JsonStream.release(move stream)
+        assert stream.next<Entry>()? == .Some(entry("a", 1, .None))
+        assert stream.next<Vec<u8>>()? == .Some([1, 2])
+        assert stream.next<u64>()? == .Some(3)
+        assert (try stream.next<Entry>()) is .Err(e) && e.message.contains("invalid type: integer `4`, expected a string")
+        stream.push(entry("b", 2, .None))?
+        assert stream.rest() == "{\"name\":\"b\",\"count\":2,\"price\":null}\n"
+        assert stream.next<Entry>()? == .Some(entry("b", 2, .None))
+        assert stream.next<Entry>()? is .None
+    }
+}
+
+test "a_store_of_values_of_any_type" {
+    provide { formats.Rust } {
+        let store = formats.Store.new()
+        defer formats.Store.release(move store)
+        assert store.put<Entry, Entry>("k", entry("a", 1, .None))? is .None
+        assert store.get<Entry>("k") == .Some(entry("a", 1, .None))
+        // Rust has JSON, so another type gets what fits it, or nothing.
+        assert store.get<u64>("k") is .None && store.get<Entry>("other") is .None
+        assert store.put<u64, Entry>("k", 7)? == .Some(entry("a", 1, .None))
+        assert store.get<i8>("k") == .Some(7)
+        assert (try store.put<str, Entry>("k", "x")) is .Err(_)
+    }
+}
+
+test "methods_of_what_rust_lends" {
+    provide { formats.Rust } {
+        let stores = formats.Stores.new()
+        defer formats.Stores.release(move stores)
+        {
+            let second = stores.at_mut(1)
+            defer second.release()
+            assert second.put<Entry, u64>("k", entry("a", 1, .None))? is .None
+            assert second.get<Entry>("k") == .Some(entry("a", 1, .None))
+        }
+        assert stores.at(0) is .Some(first) && first.get<Entry>("k") is .None
+        assert stores.at(1) is .Some(second) && second.get<Entry>("k") == .Some(entry("a", 1, .None))
+    }
+}
+
+test "methods_of_a_type_with_parameters_of_its_own" {
+    provide { formats.Rust } {
+        let log = formats.pretty_log()
+        defer formats.PrettyLog.release(move log)
+        assert log.last<Entry>() is .None
+        assert log.add(entry("a", 1, .None))? == 1 && log.add([1u64, 2])? == 2
+        assert log.last<Vec<u64>>() == .Some([1, 2]) && log.last<Entry>() is .None
+    }
+}
+
+test "a_type_of_blood_inside_and_another_through_serde" {
+    provide { formats.Rust } {
+        let shelf: formats.Shelf<Vec<str>> = formats.shelf()
+        defer formats.Shelf.release(move shelf)
+        shelf.put(entry("a", 1, .None), ["x", "y"])?
+        shelf.put(7u64, ["z"])?
+        let first: std.Option<Entry> = shelf.key_of(["x", "y"])
+        let second: std.Option<u64> = shelf.key_of(["z"])
+        let none: std.Option<str> = shelf.key_of(["z"])
+        assert first == .Some(entry("a", 1, .None)) && second == .Some(7) && none is .None
+        assert shelf.key_of<u64, Vec<str>>([]) is .None
+    }
+}
