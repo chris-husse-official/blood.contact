@@ -10,7 +10,7 @@
 //! | `Box` | what is in it |
 //! | list, set | its length, then the elements |
 //! | map | its length, then each key and its value |
-//! | list of numbers or of structs that both languages lay out like C, in a result | its length, then the elements as Rust has them, filled up to a whole word |
+//! | list of numbers or of structs that both languages lay out like C | its length, then the elements as Rust has them, filled up to a whole word |
 //!
 //! A **result** stays in Rust's buffers while Blood reads it. The result of the wrapper is six words: the start and the length of the
 //! words and of the texts, and the two capacities. The capacities are 0 if the buffers belong to the thread, which
@@ -138,7 +138,7 @@ const STREAM: &str = r#"
             fn word(&mut self) -> u64 {
                 match self.words.next() {
                     Some(word) => *word,
-                    None => rt::panic!("the stream from Blood ends too early"),
+                    None => too_long(),
                 }
             }
 
@@ -148,11 +148,42 @@ const STREAM: &str = r#"
                 text
             }
 
-            /// The length of a list, as much of it as may be true before the elements are read.
-            fn len(&mut self) -> (usize, usize) {
-                let len = self.word() as usize;
-                (len, len.min(self.words.len()))
+            /// A list whose elements were written one after the other.
+            fn each<T: Data>(&mut self) -> Vec<T> {
+                let len = self.word();
+                // As much room as may be needed before the elements are read.
+                let mut list = Vec::with_capacity((len as usize).min(self.words.len()));
+                list.extend((0..len).map(|_| T::get(self)));
+                list
             }
+
+            /// A list that Blood has written as it is in memory, for a type that both lay out in the same way.
+            fn block<T: Data>(&mut self) -> Vec<T> {
+                let len = self.word();
+                let size = len.checked_mul(rt::mem::size_of::<T>() as u64);
+                let words = self.words.as_slice();
+                let (Some(size), Ok(len)) = (size, usize::try_from(len)) else { too_long() };
+                if size.div_ceil(8) > words.len() as u64 {
+                    too_long()
+                }
+                self.words = words[size.div_ceil(8) as usize..].iter();
+                let mut list = Vec::with_capacity(len);
+                // Any bytes are a number, and `is_valid` looks at those that are none. Words have the alignment.
+                unsafe {
+                    let start = words.as_ptr().cast::<T>();
+                    if !(0..len).all(|i| T::is_valid(start.add(i))) {
+                        rt::panic!("a byte from Blood is no `bool`");
+                    }
+                    rt::ptr::copy_nonoverlapping(start, list.as_mut_ptr(), len);
+                    list.set_len(len);
+                }
+                list
+            }
+        }
+
+        #[cold]
+        fn too_long() -> ! {
+            rt::panic!("the stream from Blood ends too early")
         }
 
         pub trait Data: Sized + 'static {
@@ -162,6 +193,19 @@ const STREAM: &str = r#"
             /// The elements of a list, without its length.
             fn put_all(list: &[Self], to: &mut Parcel) {
                 list.iter().for_each(|one| one.put(to));
+            }
+
+            /// A list, with its length.
+            fn get_all(from: &mut Reader<'_>) -> Vec<Self> {
+                from.each()
+            }
+
+            /// Whether the bytes there are a value, for a type of which a list is one block.
+            ///
+            /// # Safety
+            /// They have to be initialized.
+            unsafe fn is_valid(_: *const Self) -> bool {
+                true
             }
         }
 
@@ -181,11 +225,13 @@ const STREAM: &str = r#"
                     fn put_all(list: &[Self], to: &mut Parcel) {
                         to.block(list);
                     }
+                    fn get_all(from: &mut Reader<'_>) -> Vec<Self> {
+                        from.block()
+                    }
                 }
             )*};
         }
         numbers! {
-            bool: w => w != 0, x => x as u64;
             u8: w => w as u8, x => x as u64;
             u16: w => w as u16, x => x as u64;
             u32: w => w as u32, x => x as u64;
@@ -216,10 +262,32 @@ const STREAM: &str = r#"
                     fn put_all(list: &[Self], to: &mut Parcel) {
                         to.block(list);
                     }
+                    #[cfg(target_pointer_width = "64")]
+                    fn get_all(from: &mut Reader<'_>) -> Vec<Self> {
+                        from.block()
+                    }
                 }
             )*};
         }
         sizes! { usize, u64; isize, i64; }
+
+        impl Data for bool {
+            fn put(&self, to: &mut Parcel) {
+                to.word(*self as u64);
+            }
+            fn get(from: &mut Reader<'_>) -> Self {
+                from.word() != 0
+            }
+            fn put_all(list: &[Self], to: &mut Parcel) {
+                to.block(list);
+            }
+            fn get_all(from: &mut Reader<'_>) -> Vec<Self> {
+                from.block()
+            }
+            unsafe fn is_valid(bytes: *const Self) -> bool {
+                unsafe { bytes.cast::<u8>().read() < 2 }
+            }
+        }
 
         impl Data for char {
             fn put(&self, to: &mut Parcel) {
@@ -303,10 +371,7 @@ const STREAM: &str = r#"
                 to.all(self);
             }
             fn get(from: &mut Reader<'_>) -> Self {
-                let (len, sure) = from.len();
-                let mut list = Vec::with_capacity(sure);
-                list.extend((0..len).map(|_| T::get(from)));
-                list
+                T::get_all(from)
             }
         }
 
@@ -316,7 +381,7 @@ const STREAM: &str = r#"
                 self.iter().for_each(|one| one.put(to));
             }
             fn get(from: &mut Reader<'_>) -> Self {
-                Vec::get(from).into()
+                from.each().into()
             }
         }
 
@@ -669,11 +734,20 @@ fn implementation(definition: &Definition) -> String {
     }
     let (put, get) = (checked("to") + &put, checked("from") + &get);
     let flat = if definition.is_flat {
-        "\n            fn put_all(list: &[Self], to: &mut Parcel) { to.block(list) }"
+        let field = |(_, ident, _): &(String, String, Data)| {
+            format!(" && Data::is_valid(&raw const (*bytes).{ident})")
+        };
+        let checks: String = definition.variants[0].fields.iter().map(field).collect();
+        format!(
+            "
+            fn put_all(list: &[Self], to: &mut Parcel) {{ to.block(list) }}
+            fn get_all(from: &mut Reader<'_>) -> Vec<Self> {{ from.block() }}
+            unsafe fn is_valid(bytes: *const Self) -> bool {{ unsafe {{ true{checks} }} }}"
+        )
     } else {
-        ""
+        String::new()
     };
-    implement(&definition.source, &put, &get, flat)
+    implement(&definition.source, &put, &get, &flat)
 }
 
 /// The expression for one argument, out of the stream `from`, and how the call takes it as the variable `name`.

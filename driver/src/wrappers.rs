@@ -321,7 +321,7 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
     match shape {
         Shape::Scalar("usize") => new(format!("{a}: u64"), checked("usize", "u64", &a)),
         Shape::Scalar("isize") => new(format!("{a}: i64"), checked("isize", "i64", &a)),
-        Shape::Scalar(name) => new(format!("{a}: {name}"), a.clone()),
+        Shape::Scalar(name) if *name != "char" => new(format!("{a}: {name}"), a.clone()),
         // Blood's `str` is always UTF-8.
         Shape::Str => new(
             format!("{a}: *const u8, {a}_len: u64"),
@@ -336,7 +336,7 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
             let (pointer, make) = if *mutable { ("*mut", "slice_mut") } else { ("*const", "slice") };
             new(format!("{a}: {pointer} {element}, {a}_len: u64"), format!("{make}({a}, {len})"))
         }
-        Shape::Plain(_) => {
+        Shape::Plain(_) | Shape::Scalar("char") => {
             let (declared, prepared) = plain_argument(&a, shape);
             Argument { moves: shape.holds_element(), ..new(declared, prepared) }
         }
@@ -357,7 +357,11 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
             let prepared = format!("let {a} = {value};");
             Argument { declared: String::new(), prepared, passed, moves: false }
         }
-        Shape::Message { .. } | Shape::Copied(_) | Shape::Definition(_) => {
+        Shape::Message { .. }
+        | Shape::Copied(_)
+        | Shape::Cow(_)
+        | Shape::Definition(_)
+        | Shape::Scalar(_) => {
             unreachable!("refused as a parameter")
         }
         Shape::Element { number, .. } => {

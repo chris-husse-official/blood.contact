@@ -81,7 +81,11 @@ pub fn sources<'tcx>(
     let (tcx, inputs) = (known.tcx, signature.inputs());
     let lent: Vec<Vec<(Region<'tcx>, Source)>> =
         inputs.iter().enumerate().map(|(i, ty)| places(tcx, alias, i, *ty)).collect::<Result<_, _>>()?;
-    if let Some(i) = lent.iter().position(|places| places.iter().any(|(r, _)| r.is_static())) {
+    // The value of a stream is made for the call, and a `Cow` in it owns its text.
+    let is_owned = |s: &Source| s.lifetime.is_some() && matches!(parameters[s.parameter].1, Shape::Nested(_));
+    let for_static =
+        |places: &Vec<(Region<'tcx>, Source)>| places.iter().any(|(r, s)| r.is_static() && !is_owned(s));
+    if let Some(i) = lent.iter().position(for_static) {
         return Err(format!("`{}` is borrowed for `'static`, which Blood cannot promise", parameters[i].0));
     }
     check_links(known, inputs, &lent, parameters)?;
@@ -127,7 +131,20 @@ fn kept<'tcx>(
         (Shape::Plain(Plain { kind: PlainKind::Option, variants }), ty::Adt(_, args)) => {
             kept(tcx, alias, args.type_at(0), &variants[1].fields[0].shape)
         }
-        (Shape::Copied(_), ty::Ref(_, to, _)) => counted(tcx, alias, *to),
+        (Shape::Copied(copied), ty::Ref(_, to, _)) => kept(tcx, alias, *to, copied),
+        // What it points to may borrow for longer, but Blood does not get to that.
+        (Shape::Str | Shape::Slice { .. }, ty::Ref(lifetime, ..)) => Ok(vec![*lifetime]),
+        (Shape::Plain(Plain { kind: PlainKind::Tuple, variants }), ty::Tuple(parts)) => {
+            let parts = parts.iter().zip(&variants[0].fields);
+            Ok(parts
+                .map(|(part, field)| kept(tcx, alias, part, &field.shape))
+                .collect::<Result<Vec<_>, _>>()?
+                .concat())
+        }
+        // Copies, whatever a `Cow` among them borrows.
+        (Shape::Nested(_) | Shape::Cow(_) | Shape::Plain(Plain { kind: PlainKind::Array, .. }), _) => {
+            Ok(vec![])
+        }
         _ => counted(tcx, alias, output),
     }
 }
@@ -312,6 +329,10 @@ fn check_source(
     result: &Shape,
     lifetimes: usize,
 ) -> Result<(), String> {
+    // A `Cow` in it is one that owns its text.
+    if let Shape::Nested(_) = shape {
+        return Err(format!("its result borrows from `{name}`, which crosses as a copy"));
+    }
     // What a value borrows itself, Blood keeps for it, whichever way the value is passed.
     if source.lifetime.is_some() {
         return Ok(());
@@ -338,7 +359,6 @@ fn check_source(
             Shape::Plain(_) => "which crosses as a copy",
             _ => return Ok(()),
         },
-        Shape::Nested(_) => "which crosses as a copy",
         _ => return Ok(()),
     };
     Err(format!("its result borrows from `{name}`, {why}"))
