@@ -2,8 +2,9 @@
 //! without the type, and `serde` is that: a parameter with `Serialize`, `Deserialize` or `DeserializeOwned` becomes the
 //! type `Blood` of `serde_bridge.rs`, which holds any value together with the description of its type.
 
+use super::closures::Bounds;
 use super::{Collector, Refusal, Shape};
-use crate::erased;
+use crate::{closures, erased};
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{
@@ -41,12 +42,14 @@ impl<'tcx> Collector<'_, 'tcx> {
     /// generic type, gets the value itself: see [`crate::erased`].
     pub fn asks_serde(&self, item: DefId) -> bool {
         let tcx = self.tcx;
-        let own = &tcx.generics_of(item).own_params;
-        let is_own = |ty: Ty<'tcx>| own.iter().any(|p| ty.is_param(p.index));
-        let mut without: Vec<u32> = (own.iter().filter(|p| !matches!(p.kind, GenericParamDefKind::Lifetime)))
+        let own = tcx.generics_of(item).own_params.iter();
+        let own: Vec<u32> = own
+            .filter(|p| !matches!(p.kind, GenericParamDefKind::Lifetime))
             .map(|p| p.index)
+            .filter(|index| !closures::is_one(tcx, item, *index))
             .collect();
-        let count = without.len();
+        let is_own = |ty: Ty<'tcx>| own.iter().any(|index| ty.is_param(*index));
+        let mut without = own.clone();
         // More than serde, and all of it is something that such a value can do.
         let (mut has_more, mut is_possible) = (false, true);
         for bound in tcx.predicates_of(item).instantiate_identity(tcx).predicates {
@@ -64,7 +67,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 _ => {}
             }
         }
-        if without.len() == count {
+        if without.len() == own.len() {
             return false;
         }
         let signature = tcx.fn_sig(item).instantiate_identity().skip_binder();
@@ -94,8 +97,8 @@ impl<'tcx> Collector<'_, 'tcx> {
                 .any(|sized| tcx.is_lang_item(trait_, *sized))
     }
 
-    /// The type parameters of the function, or why Blood cannot fill one.
-    pub fn values(&mut self, item: DefId) -> Result<Vec<Value>, String> {
+    /// The type parameters of the function that stand for no closure, or why Blood cannot fill one.
+    pub fn values(&mut self, item: DefId, closures: &Bounds<'tcx>) -> Result<Vec<Value>, String> {
         let tcx = self.tcx;
         let generics = tcx.generics_of(item);
         let mut values = Vec::new();
@@ -103,6 +106,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         for parameter in &generics.own_params {
             match parameter.kind {
                 GenericParamDefKind::Lifetime => {}
+                GenericParamDefKind::Type { .. } if closures.has(parameter.index) => {}
                 GenericParamDefKind::Type { synthetic, .. } => values.push(Value {
                     name: parameter.name.to_string(),
                     index: parameter.index,

@@ -16,6 +16,7 @@
 //!   Nothing with that bound crosses.
 //! - Blood checks the types that Rust cannot see: `Queue<str>` and `Queue<u64>` are two types there.
 
+use crate::closures;
 use crate::generic;
 use crate::marks::ExposedType;
 use rustc_hir::LangItem;
@@ -23,7 +24,7 @@ use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_middle::ty::{self, Clause, ClauseKind, GenericArg, GenericArgs, GenericArgsRef, Ty, TyCtxt};
 use rustc_span::{Symbol, sym};
-use rustc_trait_selection::traits::{self, ObligationCause, ObligationCtxt};
+use rustc_trait_selection::traits::{Obligation, ObligationCause, ObligationCtxt};
 use std::collections::BTreeSet;
 
 /// How many words a value can have in place. Each parameter of a type has a size of its own.
@@ -426,9 +427,19 @@ fn is_for_all(tcx: TyCtxt<'_>, trait_: DefId) -> bool {
     lang.iter().any(|item| tcx.is_lang_item(trait_, *item)) || tcx.is_diagnostic_item(sym::Send, trait_)
 }
 
-/// The bounds that hold where `item` is called with `args`.
+/// The bounds that hold where `item` is called with `args`. Those on closures are for [`crate::closures`].
 fn bounds<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, args: GenericArgsRef<'tcx>) -> Vec<Clause<'tcx>> {
-    tcx.predicates_of(item).instantiate(tcx, args).predicates
+    let mut bounds = tcx.predicates_of(item).instantiate(tcx, args).predicates;
+    bounds.retain(|bound| {
+        let of = match bound.kind().skip_binder() {
+            ClauseKind::Trait(of) => of.self_ty(),
+            ClauseKind::Projection(of) => of.projection_term.self_ty(),
+            ClauseKind::TypeOutlives(of) => of.0,
+            _ => return true,
+        };
+        !matches!(of.kind(), ty::Param(_))
+    });
+    bounds
 }
 
 /// What the method or function `item` needs.
@@ -467,11 +478,12 @@ pub fn spelled(name: &str) -> &'static str {
     }
 }
 
-/// The names of the type parameters that `item` has itself.
+/// The names of the type parameters that `item` has itself, without those that stand for closures.
 pub fn type_parameters(tcx: TyCtxt<'_>, item: DefId) -> Vec<Symbol> {
     let own = tcx.generics_of(item).own_params.iter();
     // An `impl Trait` has no name of its own.
     let name = |p: &ty::GenericParamDef| match p.kind {
+        ty::GenericParamDefKind::Type { .. } if closures::is_one(tcx, item, p.index) => None,
         ty::GenericParamDefKind::Type { synthetic: true, .. } => {
             Some(Symbol::intern(&format!("T{}", p.index)))
         }
@@ -491,8 +503,8 @@ pub fn for_function<'tcx>(tcx: TyCtxt<'tcx>, item: DefId) -> Result<GenericArgsR
     args.ok_or("generic: expose a free function that picks the types".into())
 }
 
-/// `args` with the stand-in number `number(j)` for the `j`-th type parameter that `item` has itself. `None` if it has
-/// a constant as a parameter.
+/// `args` with the stand-in number `number(j)` for the `j`-th of the [`type_parameters`] of `item`. One that stands for
+/// a closure stays what it is. `None` if `item` has a constant as a parameter.
 pub fn with_own<'tcx>(
     tcx: TyCtxt<'tcx>,
     item: DefId,
@@ -505,8 +517,10 @@ pub fn with_own<'tcx>(
     }
     let mut types = 0;
     Some(GenericArgs::for_item(tcx, item, |p, _| {
-        if !own.iter().any(|o| o.index == p.index) || !matches!(p.kind, ty::GenericParamDefKind::Type { .. })
-        {
+        let is_own = own.iter().any(|o| o.index == p.index)
+            && matches!(p.kind, ty::GenericParamDefKind::Type { .. })
+            && !closures::is_one(tcx, item, p.index);
+        if !is_own {
             return args[p.index as usize];
         }
         types += 1;
@@ -519,9 +533,8 @@ pub fn holds<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, args: GenericArgsRef<'tcx>) -
     let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(generic::without_bounds());
     let ocx = ObligationCtxt::new(&infcx);
     let cause = ObligationCause::dummy();
-    let bounds = tcx.predicates_of(item).instantiate(tcx, args);
-    let bounds = ocx.normalize(&cause, env, bounds);
-    ocx.register_obligations(traits::predicates_for_generics(|_, _| cause.clone(), env, bounds));
+    let bounds = ocx.normalize(&cause, env, bounds(tcx, item, args));
+    ocx.register_obligations(bounds.into_iter().map(|bound| Obligation::new(tcx, cause.clone(), env, bound)));
     ocx.evaluate_obligations_error_on_ambiguity().is_empty()
 }
 

@@ -177,3 +177,26 @@ test "pairs_of_an_address" {
         assert (try formats.to_pairs(Entry { name: "a", count: 1, price: .Some(0.5) })) is .Ok(t) && t == "name=a&count=1&price=0.5"
     }
 }
+
+/// Between two values that Rust reads for one call, a closure has it read others, of a type with the same size in Rust.
+test "a_closure_that_reads_while_rust_does" {
+    provide { formats.Rust } {
+        let kinds = 0u64
+        let cache: formats.Cache<Vec<u32>> = formats.load_lines("[1]\n[\"a\"]\n[2,3]\n[]", { line =>
+            // This drops a container and fails, too.
+            let texts: std.Option<formats.Cache<str>> = try formats.Cache.load<str>("{\"puts\":0,\"entries\":{\"k\":\"v\",\"l\":$line}}")
+            match move texts { .Some(texts) => formats.Cache.release(move texts), .None => () }
+            let other: std.Option<formats.Cache<str>> = try formats.load_lines<str>("\"x\"\n\"y\"", { _ => true })
+            match move other {
+                .Some(other) => {
+                    if other.get("1") is .Some(y) && y == "y" { kinds += 1 }
+                    formats.Cache.release(move other)
+                }
+                .None => ()
+            }
+            !line.contains("a")
+        })?
+        defer formats.Cache.release(move cache)
+        assert kinds == 4 && cache.save()? == "{\"puts\":3,\"entries\":{\"0\":[1],\"2\":[2,3],\"3\":[]}}"
+    }
+}

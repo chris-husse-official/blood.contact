@@ -156,3 +156,27 @@ test "find_iter_matches_oracle" (seed: u64) {
         re.release()
     }
 }
+
+/// `Regex::replace_all` with a closure that gets the captures of each match.
+test "replace_all_with_a_closure" {
+    provide { rx.Rust } {
+        let re = rx.Regex.new(r"(?P<word>[a-zé]+)|(\d+)")?
+        defer rx.Regex.release(move re)
+        let numbers: u64 = 0
+        let said = rx.replace_all_with(re, "été 12 and 3") { c =>
+            if c.name("word") is .Some(word) { "<${word.as_str()}>" } else {
+                numbers += 1
+                "#$numbers"
+            }
+        }
+        assert said == "<été> #1 <and> #2" && numbers == 2
+        // A closure can use the regex that is at work.
+        assert rx.replace_all_with(re, "a b") { c => if re.is_match("x") { "y" } else { "z" } } == "y y"
+        // And start another replacement.
+        let nested = rx.replace_all_with(re, "ab 1") { c =>
+            let assert .Some(all) = c.get(0)
+            rx.replace_all_with(re, all.as_str()) { inner => "[${all.len()}]" }
+        }
+        assert nested == "[2] [1]"
+    }
+}

@@ -176,3 +176,22 @@ fn what_could_hide_a_reader() {
         refused(&source, &["`f` cannot be exposed", "Loader<'a>", by, "give the result a type of its own"]);
     }
 }
+
+/// A closure can stand beside a value of any type, but cannot be about one.
+#[test]
+fn closures_and_values() {
+    refused(
+        "#[blood::visible] pub fn f<T: Serialize>(x: &T, g: impl Fn(T)) {}",
+        &["the closure `g` has `T` in its type", "the caller chooses"],
+    );
+    refused(
+        "#[blood::visible] pub fn f<T: DeserializeOwned>(g: impl Fn(&str) -> Option<T>) -> u8 { 0 }",
+        &["the closure `g` has `Option<T>` in its type", "the caller chooses"],
+    );
+    // This one has only the fault that is asked for, so the closure beside the value is none.
+    refused(
+        "#[blood::visible] pub fn f<T: Serialize>(x: &T, g: impl Fn(u8)) {}
+         #[blood::visible] pub fn h(x: i128) {}",
+        &["`h` cannot be exposed"],
+    );
+}

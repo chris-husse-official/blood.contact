@@ -8,7 +8,6 @@ use crate::erased::{self, Needs, Parameter};
 use crate::generic;
 use crate::marks::{ExposedType, Methods};
 use crate::traits::Method;
-use rustc_hir::Mutability;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, FnSig, GenericArgsRef, Ty};
 use std::collections::HashSet;
@@ -137,12 +136,8 @@ impl<'tcx> Collector<'_, 'tcx> {
     /// say so: any trait object that need not live forever, and any pointer to a function. One that lives forever is
     /// about no type parameter, because [`erased::needs`] allows none with `T: 'static`.
     fn hides(&self, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
-        let mut parameter = ty.peel_refs();
-        while let Some(held) = parameter.boxed_ty() {
-            parameter = held.peel_refs();
-        }
-        // The caller gave that, and nobody can put another one there.
-        if parameter.is_trait() && !matches!(ty.kind(), ty::Ref(_, _, Mutability::Mut)) {
+        // One that the caller gives for the call, and nobody can put another one there.
+        if ty.boxed_ty().unwrap_or(ty).peel_refs().is_trait() {
             return None;
         }
         self.found_in(ty, &mut HashSet::new())

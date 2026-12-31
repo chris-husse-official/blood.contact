@@ -111,8 +111,36 @@ pub fn native(case: u32, rounds: u64) -> u64 {
             let bpe = tiktoken_rs::cl100k_base_singleton();
             time(rounds, |_| f(black_box(bpe), black_box(SENTENCE)).len())
         }
+        // Blood's closure is behind a pointer, and so are these. From 28 on, they are not, and Rust inlines them.
+        24 => {
+            let f: &dyn Fn(u64) -> u64 = black_box(&|i| i ^ 5);
+            time(rounds, |_| sum_of(1000, f))
+        }
+        25 => {
+            let mut g = |n: &u64| n ^ 5;
+            let f: &mut dyn FnMut(&u64) -> u64 = black_box(&mut g);
+            time(rounds, |_| sort_numbers(&mut *f))
+        }
+        26 => {
+            let mut g = |n: &u64| n % 3 == 0;
+            let f: &mut dyn FnMut(&u64) -> bool = black_box(&mut g);
+            time(rounds, |_| retain_numbers(&mut *f))
+        }
+        27 => {
+            let mut g = |c: &Captures<'_>| short_text(c.len());
+            let f: &mut dyn FnMut(&Captures<'_>) -> String = black_box(&mut g);
+            time(rounds, |_| replace_words(&mut *f))
+        }
+        28 => time(rounds, |_| sum_of(black_box(1000), |i| i ^ 5)),
+        29 => time(rounds, |_| sort_numbers(|n| n ^ 5)),
+        30 => time(rounds, |_| retain_numbers(|n| n % 3 == 0)),
+        31 => time(rounds, |_| replace_words(|c| short_text(c.len()))),
         _ => 0,
     }
+}
+
+fn short_text(groups: usize) -> String {
+    if groups == 1 { "word".into() } else { "words".into() }
 }
 
 const SENTENCE: &str = "The quick brown fox jumps over the lazy dog, twice a day, and thinks nothing of it.";

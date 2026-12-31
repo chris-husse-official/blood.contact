@@ -215,3 +215,18 @@ pub fn save_elsewhere<T: Serialize + Sync>(cache: &Cache<T>) -> Result<Vec<u8>, 
 pub fn larger_as_json<T: Serialize + PartialOrd>(a: T, b: T) -> Result<String, serde_json::Error> {
     serde_json::to_string(if a > b { &a } else { &b })
 }
+
+/// Reads each line, and asks before it reads the next one.
+#[cfg_attr(blood, blood::visible)]
+pub fn load_lines<T: Serialize + DeserializeOwned>(
+    lines: &str,
+    mut wanted: impl FnMut(&str) -> bool,
+) -> Result<Cache<T>, serde_json::Error> {
+    let mut cache = Cached::new();
+    for (i, line) in lines.lines().enumerate() {
+        if wanted(line) {
+            cache.put(i.to_string(), serde_json::from_str(line)?);
+        }
+    }
+    Ok(cache)
+}
