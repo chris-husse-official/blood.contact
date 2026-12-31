@@ -45,3 +45,8 @@ pub fn list<T>(mut tape: std.Tape, below: u64, one: |mut std.Tape| -> T) -> Vec<
     for _ in 0..tape.pick(below) { list.push(one(mut tape)) }
     list
 }
+
+/// Rust's `usize::MAX`: a `usize` is a `u64` in Blood, but no greater number than this reaches Rust.
+pub fn usize_max() -> u64 {
+    if std.os.target() is .Wasm { 4294967295 } else { std.u64.MAX }
+}

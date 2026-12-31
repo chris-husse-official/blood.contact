@@ -321,7 +321,7 @@ test "set::tests::try_reserve" {
         assert set.capacity() == 0
         assert (try set.try_reserve(100)) is .Ok(_)
         assert set.capacity() >= 100
-        assert (try set.try_reserve(std.u64.MAX)) is .Err(_)
+        assert (try set.try_reserve(indexmap_port.usize_max())) is .Err(_)
     }
 }
 
@@ -359,7 +359,7 @@ test "set::tests::remove" {
         let remove: Vec<i32> = [4, 12, 8, 7]
         for value in remove_fail { assert set.swap_remove_full(value) is .None }
         for value in remove {
-            let index = if set.get_full(value) is .Some((at, _)) { at } else { std.u64.MAX }
+            let index = if set.get_full(value) is .Some((at, _)) { at } else { indexmap_port.usize_max() }
             assert set.swap_remove_full(value) == .Some((index, value))
         }
         for value in insert { assert set.get(value) is .Some(_) != remove.contains(value) }

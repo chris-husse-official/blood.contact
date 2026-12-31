@@ -88,3 +88,8 @@ case = "Rust: `impl<K, V, S> RawEntryApiV1<K, V, S> for IndexMap<K, V, S>`. Bloo
 what = "`collect` into a collection of the crate, where the items are single values: by hand from a list."
 needs = "`FromIterator<T>` and `From<Vec<T>>` of an exposed type could give it a constructor `from`, as `Default` gives it `default`."
 case = "Rust: `impl<T: Hash + Eq> FromIterator<T> for IndexSet<T>`. Blood: `indexmap.IndexSet.from([1, 2])`."
+
+[borrowed-values]
+what = "A container of Blood's borrowed texts, as `IndexSet<&str>`: a type of its own for each such instance, filled by a function written by hand."
+needs = "A type parameter stands for an owned, `Storable` type of Blood. For `view str` the container would borrow from every text that is put into it, which Blood's `from` can say of the arguments of one call, but not of a call that changes the container."
+case = "Rust: `pub type Words<'t> = IndexSet<&'t str>;`. Blood: `indexmap.set_from<view str>(text.split_views(\" \"))`."

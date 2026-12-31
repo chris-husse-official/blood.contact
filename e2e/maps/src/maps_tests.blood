@@ -1,24 +1,25 @@
-/// The boundary to the Rust crate `indexmap`: collections whose keys Rust owns, or that keep parts of a text of Blood.
+/// What the crate's own tests in `indexmap/` can't ask, on the same bridge: where Rust keeps texts of Blood, what a walk
+/// or a closure costs, and collections that keep parts of a text.
 namespace mapsapp
 
-priv fn counted(text: str) -> maps.Counts needs { maps.Rust } {
-    let counts = maps.Counts.new()
-    for word in std.text.split_views(text, " ") { let _ = maps.add(mut counts, word, 1) }
+priv fn counted(text: str) -> indexmap.IndexMap<str, u64> needs { indexmap.Rust } {
+    let counts = indexmap.IndexMap.new<str, u64>()
+    for word in std.text.split_views(text, " ") { counts.entry(word.to_owned()).or_insert(0).with({ mut n => n += 1 }) }
     counts
 }
 
 test "counts" {
-    provide { maps.Rust } {
+    provide { indexmap.Rust } {
         let counts = counted("b a é b a b")
-        defer maps.Counts.release(move counts)
-        assert counts.len() == 3 && maps.get(counts, "b") == .Some(3) && maps.get(counts, "c") is .None
+        defer counts.release()
+        assert counts.len() == 3 && counts.get("b") is .Some(3) && counts.get("c") is .None
         assert [name.to_owned() for name in counts.keys()] == ["b", "a", "é"]
         assert [n for n in counts.values()] == [3, 2, 1]
         counts.sort_keys()
-        assert maps.name_at(counts, 0) is .Some(name) && name == "a" && maps.name_at(counts, 3) is .None
-        maps.sort_by_count(mut counts)
+        assert counts.get_index(0) is .Some((name, _)) && name == "a" && counts.get_index(3) is .None
+        counts.sort_by { a, m, b, n => if m != n { std.Ord.cmp(n, m) } else { std.Ord.cmp(a, b) } }
         let other = counts.duplicate()
-        assert maps.remove(mut counts, "b") == .Some(3) && !counts.eq(other) && other.len() == 3
+        assert counts.shift_remove("b") == .Some(3) && !counts.eq(other) && other.len() == 3
         other.release()
         counts.truncate(1)
         assert [name.to_owned() for name in counts.keys()] == ["a"]
@@ -30,9 +31,9 @@ test "counts" {
 
 /// A loop over pairs: a name where Rust keeps it, and a number.
 test "entries" {
-    provide { maps.Rust } {
+    provide { indexmap.Rust } {
         let counts = counted("b a é b a b")
-        defer maps.Counts.release(move counts)
+        defer counts.release()
         let (names, sum): (Vec<str>, u64) = ([], 0)
         for (name, n) in counts.iter() {
             names.push(name.to_owned())
@@ -50,8 +51,8 @@ test "entries" {
 }
 
 /// The words of a set are parts/// The words of a set are parts of the text, so they outlive the set and what it was walked with.
-fn longest(text: str) -> view str needs { maps.Rust } {
-    let all = maps.words(text)
+fn longest(text: str) -> view str needs { indexmap.Rust } {
+    let all = indexmap.words(text)
     let best: view str = ""
     for word in all.iter() { if word.len() > best.len() { best = word } }
     all.release()
@@ -59,11 +60,11 @@ fn longest(text: str) -> view str needs { maps.Rust } {
 }
 
 test "words" {
-    provide { maps.Rust } {
+    provide { indexmap.Rust } {
         let text = "the cat and the other cat"
         assert longest(text) == "other"
-        let all = maps.words(text)
-        defer maps.Words.release(move all)
+        let all = indexmap.words(text)
+        defer all.release()
         assert all.len() == 4 && all.get_index(1) is .Some(word) && word == "cat" && all.get_index(4) is .None
         let first = all.first() ?? ""
         let copy = all.duplicate()
@@ -75,10 +76,10 @@ test "words" {
 
 /// The names are read where Rust keeps them.
 test "walking_copies_nothing" {
-    provide { maps.Rust } {
-        let counts = maps.Counts.with_capacity(1000)
-        defer maps.Counts.release(move counts)
-        for i in 0..1000 { let _ = maps.add(mut counts, "name $i", i) }
+    provide { indexmap.Rust } {
+        let counts = indexmap.IndexMap.with_capacity<str, u64>(1000)
+        defer counts.release()
+        for i in 0..1000 { let _ = counts.insert("name $i", i) }
         let (names, entries) = (counts.keys(), counts.iter())
         let before = std.perf.heap_allocs()
         let bytes: u64 = 0
@@ -90,11 +91,11 @@ test "walking_copies_nothing" {
 
 /// `IndexMap::sort_by` and `IndexMap::retain` themselves. The names are lent to the closure, and the numbers can change.
 test "sorting and sifting with closures" {
-    provide { maps.Rust } {
-        let counts = maps.Counts.new()
-        defer maps.Counts.release(move counts)
+    provide { indexmap.Rust } {
+        let counts = indexmap.IndexMap.new<str, u64>()
+        defer counts.release()
         let fruit: Vec<(str, u64)> = [("fig", 3), ("apple", 1), ("lime", 3), ("pear", 2)]
-        for (name, n) in fruit { let _ = maps.add(mut counts, name, n) }
+        for (name, n) in fruit { let _ = counts.insert(name.clone(), n) }
         counts.sort_by { a, n, b, m => if n > m { .Less } else if n < m { .Greater } else if a > b { .Less } else { .Greater } }
         assert [name.to_owned() for name in counts.keys()] == ["lime", "fig", "pear", "apple"]
         let dropped: Vec<str> = []
@@ -102,19 +103,23 @@ test "sorting and sifting with closures" {
             n *= 10
             if n > 15 { true } else { dropped.push(name.to_owned()); false }
         }
-        assert dropped == ["apple"] && counts.len() == 3 && maps.get(counts, "pear") is .Some(20)
+        assert dropped == ["apple"] && counts.len() == 3 && counts.get("pear") is .Some(20)
         let made: u64 = 0
-        assert maps.get_or_insert_with(mut counts, "pear") { made += 1; 7 } == 20 && made == 0
-        assert maps.get_or_insert_with(mut counts, "plum") { made += 1; 7 } == 7 && made == 1
+        let pear = counts.entry("pear").or_insert_with({ => made += 1; 7 })
+        assert pear.get() == 20 && made == 0
+        pear.release()
+        let plum = counts.entry("plum").or_insert_with({ => made += 1; 7 })
+        assert plum.get() == 7 && made == 1
+        plum.release()
     }
 }
 
 /// A closure is a part of the caller's frame, whatever it captures.
 test "a closure costs no allocation" {
-    provide { maps.Rust } {
-        let counts = maps.Counts.new()
-        defer maps.Counts.release(move counts)
-        for i in 0..100 { let _ = maps.add(mut counts, "name $i", i) }
+    provide { indexmap.Rust } {
+        let counts = indexmap.IndexMap.new<str, u64>()
+        defer counts.release()
+        for i in 0..100 { let _ = counts.insert("name $i", i) }
         let (runs, bytes, least): (u64, u64, u64) = (0, 0, 50)
         let before = std.perf.heap_allocs()
         counts.retain { name, mut n => runs += 1; bytes += name.len(); n >= least }

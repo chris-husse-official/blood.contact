@@ -17,10 +17,10 @@ inside && /^    provide \{ .* \} \{$/ {
 }
 inside && /^}/ {
     inside = 0
-    if (needs ~ /TrapChild/ || body ~ /\/\/ needs threads/) { print name >> left_out; next }
+    if ((needs body) ~ /TrapChild/ || body ~ /\/\/ needs threads/) { print name >> left_out; next }
     call = sprintf("test_%s_%d", file, ++n)
     print (seeded ? "seeded" : "once"), ns "." call, (pool ? "std.tasks.PoolTasks" : "") >> calls
-    printf "pub fn %s(%s) -> bool needs { std.sys.Stdio, %s } {\n", call, (seeded ? "seed: u64" : ""), needs
+    printf "pub fn %s(%s) -> bool needs { std.sys.Stdio, std.test.Asserts, %s } {\n", call, (seeded ? "seed: u64" : ""), needs
     printf "    try {\n    %s.begin(\"%s\")?\n%s    true\n    } catch { _ => false }\n}\n", app, name, body
     next
 }

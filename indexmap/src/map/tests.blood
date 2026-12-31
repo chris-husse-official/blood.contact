@@ -197,10 +197,10 @@ test "map::tests::reserve" {
             assert map.capacity() == capacity
             assert map.get(i) is .Some(v) && v == i * i
         }
-        let _ = map.insert(capacity, std.u64.MAX)
+        let _ = map.insert(capacity, indexmap_port.usize_max())
         assert map.len() == capacity + 1
         assert map.capacity() > capacity
-        assert map.get(capacity) is .Some(v) && v == std.u64.MAX
+        assert map.get(capacity) is .Some(v) && v == indexmap_port.usize_max()
     }
 }
 
@@ -211,7 +211,7 @@ test "map::tests::try_reserve" {
         assert map.capacity() == 0
         assert (try map.try_reserve(100)) is .Ok(_)
         assert map.capacity() >= 100
-        assert (try map.try_reserve(std.u64.MAX)) is .Err(_)
+        assert (try map.try_reserve(indexmap_port.usize_max())) is .Err(_)
     }
 }
 
@@ -249,7 +249,7 @@ test "map::tests::remove" {
         let remove: Vec<i32> = [4, 12, 8, 7]
         for key in remove_fail { assert map.swap_remove_full(key) is .None }
         for key in remove {
-            let index = if map.get_full(key) is .Some((at, _, _)) { at } else { std.u64.MAX }
+            let index = if map.get_full(key) is .Some((at, _, _)) { at } else { indexmap_port.usize_max() }
             assert map.swap_remove_full(key) == .Some((index, key, key))
         }
         for key in insert { assert map.get(key) is .Some(_) != remove.contains(key) }
@@ -885,7 +885,7 @@ test "map::tests::test_move_index_out_of_bounds_0_10" {
 }
 
 test "map::tests::test_move_index_out_of_bounds_0_max" {
-    provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } { assert move_index_oob(0, std.u64.MAX)?.contains("index out of bounds") }
+    provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } { assert move_index_oob(0, indexmap_port.usize_max())?.contains("index out of bounds") }
 }
 
 test "map::tests::test_move_index_out_of_bounds_10_0" {
@@ -893,7 +893,7 @@ test "map::tests::test_move_index_out_of_bounds_10_0" {
 }
 
 test "map::tests::test_move_index_out_of_bounds_max_0" {
-    provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } { assert move_index_oob(std.u64.MAX, 0)?.contains("index out of bounds") }
+    provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } { assert move_index_oob(indexmap_port.usize_max(), 0)?.contains("index out of bounds") }
 }
 
 /// What stands at a place, if there is one: `Some(&mut 1)` is `.Some(1)`.

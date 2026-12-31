@@ -23,7 +23,7 @@ _default:
     @just --list --unsorted
 
 # Build the Rust libraries and views that the test packages import
-rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "rope" "rope") (_library "rope" "refused-rope") (_library "shapes" "shapes") (_library "tokenize" "tokenize") (_library "speed" "speed") (_library "threads" "threads") (_library "threads" "refused-threads") (_library "net" "net") (_library "net" "refused-net") (_library "aio" "aio") (_library "aio" "refused-aio") (_library "web" "web") (_library "rx" "regex") (_library "rx" "refused-regex") (_library "lend" "lend") (_library "lend" "refused-lend") (_library "maps" "maps") (_library "maps" "refused-maps") (_library "generic" "generic") (_library "generic" "refused-generic") (_library "containers" "containers") (_library "containers" "refused-containers") (_library "json" "json") (_library "nested" "nested") (_library "sql" "sql") (_library "formats" "formats") (_library "formats" "refused-formats") (_library "calls" "calls") (_library "calls" "refused-calls") (_library "loose" "loose") (_library "kept" "kept") (_library "kept" "refused-kept") (_library "calls" "plugin")
+rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "rope" "rope") (_library "rope" "refused-rope") (_library "shapes" "shapes") (_library "tokenize" "tokenize") (_library "speed" "speed") (_library "threads" "threads") (_library "threads" "refused-threads") (_library "net" "net") (_library "net" "refused-net") (_library "aio" "aio") (_library "aio" "refused-aio") (_library "web" "web") (_library "rx" "regex") (_library "rx" "refused-regex") (_library "lend" "lend") (_library "lend" "refused-lend") (_port-library "indexmap" (root / "indexmap/rust-out")) (_port-library "indexmap" (root / "e2e/maps/rust-out")) (_port-library "indexmap" (root / "e2e/refused-maps/rust-out")) (_library "generic" "generic") (_library "generic" "refused-generic") (_library "containers" "containers") (_library "containers" "refused-containers") (_library "json" "json") (_library "nested" "nested") (_library "sql" "sql") (_library "formats" "formats") (_library "formats" "refused-formats") (_library "calls" "calls") (_library "calls" "refused-calls") (_library "loose" "loose") (_library "kept" "kept") (_library "kept" "refused-kept") (_library "calls" "plugin")
 
 _tools:
     cargo build --release
@@ -33,18 +33,57 @@ _library crate package:
 
 # All suites with `--dev`, every function compiled by the x64 backend
 [parallel]
-test: (_suite "geom" "x64") (_suite "rope" "x64") (_suite "shapes" "x64") (_suite "tokenize" "x64") (_suite "regex" "x64") (_suite "lend" "x64") (_suite "maps" "x64") (_suite "generic" "x64") (_suite "containers" "x64") (_suite "speed" "x64") (_suite "threads" "x64") (_suite "net" "x64") (_suite "aio" "x64") (_suite "web" "x64") (_suite "json" "x64") (_suite "nested" "x64") (_suite "sql" "x64") (_suite "formats" "x64") (_suite "calls" "x64") (_suite "loose" "x64") (_suite "kept" "x64") refused
+test: (_port "indexmap" "x64") (_suite "geom" "x64") (_suite "rope" "x64") (_suite "shapes" "x64") (_suite "tokenize" "x64") (_suite "regex" "x64") (_suite "lend" "x64") (_suite "maps" "x64") (_suite "generic" "x64") (_suite "containers" "x64") (_suite "speed" "x64") (_suite "threads" "x64") (_suite "net" "x64") (_suite "aio" "x64") (_suite "web" "x64") (_suite "json" "x64") (_suite "nested" "x64") (_suite "sql" "x64") (_suite "formats" "x64") (_suite "calls" "x64") (_suite "loose" "x64") (_suite "kept" "x64") refused
 
 # `test`, and all suites compiled by LLVM, without and with optimization
 [parallel]
-full: test _oracle (_suite "geom" "debug") (_suite "rope" "debug") (_suite "shapes" "debug") (_suite "tokenize" "debug") (_suite "regex" "debug") (_suite "lend" "debug") (_suite "maps" "debug") (_suite "generic" "debug") (_suite "containers" "debug") (_suite "speed" "debug") (_suite "threads" "debug") (_suite "net" "debug") (_suite "aio" "debug") (_suite "web" "debug") (_suite "json" "debug") (_suite "nested" "debug") (_suite "sql" "debug") (_suite "formats" "debug") (_suite "geom" "release") (_suite "rope" "release") (_suite "shapes" "release") (_suite "tokenize" "release") (_suite "regex" "release") (_suite "lend" "release") (_suite "maps" "release") (_suite "generic" "release") (_suite "containers" "release") (_suite "speed" "release") (_suite "threads" "release") (_suite "net" "release") (_suite "aio" "release") (_suite "web" "release") (_suite "json" "release") (_suite "nested" "release") (_suite "sql" "release") (_suite "formats" "release") (_suite "calls" "debug") (_suite "calls" "release") (_suite "loose" "debug") (_suite "kept" "debug") (_suite "loose" "release") (_suite "kept" "release") (_plugin "debug") (_plugin "release")
+full: test _oracle (_port "indexmap" "debug") (_port "indexmap" "release") (_suite "geom" "debug") (_suite "rope" "debug") (_suite "shapes" "debug") (_suite "tokenize" "debug") (_suite "regex" "debug") (_suite "lend" "debug") (_suite "maps" "debug") (_suite "generic" "debug") (_suite "containers" "debug") (_suite "speed" "debug") (_suite "threads" "debug") (_suite "net" "debug") (_suite "aio" "debug") (_suite "web" "debug") (_suite "json" "debug") (_suite "nested" "debug") (_suite "sql" "debug") (_suite "formats" "debug") (_suite "geom" "release") (_suite "rope" "release") (_suite "shapes" "release") (_suite "tokenize" "release") (_suite "regex" "release") (_suite "lend" "release") (_suite "maps" "release") (_suite "generic" "release") (_suite "containers" "release") (_suite "speed" "release") (_suite "threads" "release") (_suite "net" "release") (_suite "aio" "release") (_suite "web" "release") (_suite "json" "release") (_suite "nested" "release") (_suite "sql" "release") (_suite "formats" "release") (_suite "calls" "debug") (_suite "calls" "release") (_suite "loose" "debug") (_suite "kept" "debug") (_suite "loose" "release") (_suite "kept" "release") (_plugin "debug") (_plugin "release")
+
+# A crate's own tests in Blood, as docs/porting.md describes: `just port indexmap`, or with `full` in all three modes
+port crate how="x64": _tools (_port-library (crate) (root / crate / "rust-out"))
+    #!/usr/bin/env bash
+    set -euo pipefail
+    just() { "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" "$@"; }
+    case $2 in
+        x64) just _port "$1" x64 ;;
+        full) just _port "$1" x64; just _port "$1" debug; just _port "$1" release ;;
+        *) echo "port: \`$2\` is neither \`x64\` nor \`full\`"; exit 1 ;;
+    esac
+
+# Write `upstream.tests`: what the crate tests itself, in the version that its port.toml names. Fetches and runs them
+port-list crate: _port-tool
+    cd "{{root}}" && target/release/port list "{{crate}}" "{{work_path}}/port-{{crate}}"
+
+# Look whether every test of the crate has its translation or a reason for none, without running anything
+port-check crate: _port-tool
+    cd "{{root}}" && target/release/port check "{{crate}}"
+
+# Write docs/coverage.md
+coverage: _port-tool
+    cd "{{root}}" && target/release/port coverage
+
+_port-tool:
+    cargo build --release --quiet -p port
+
+_port-library crate out:
+    cd "{{root}}/{{crate}}/bridge" && "{{root}}/target/release/cargo-blood" blood build --out "{{out}}"
+
+# The tests in `src/`, and with the x64 backend also what the others are stopped by.
+_port crate mode: (_suite crate mode root)
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ $2 == x64 ]]; then
+        cd "{{root}}"
+        target/release/port check "$1"
+        BLOOD_DEV_BACKEND=x64 BLOOD_DEV_STRICT=1 target/release/port pending "$1" "{{blood_path}}" "{{work_path}}/port-$1"
+    fi
 
 # What serde makes of a Blood value, against what it makes of the same type in Rust, in every format
 _oracle:
     cd conformance && cargo test --quiet --release -p formats
 
 # Runs one package's tests. Each package and mode has a database of its own, so they can run at the same time.
-_suite package mode:
+_suite package mode dir=suites:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "{{work_path}}"
@@ -56,7 +95,7 @@ _suite package mode:
         x64) export BLOOD_DEV_BACKEND=x64 BLOOD_DEV_STRICT=1 BLOOD_DEV_STATS="$stats"; : > "$stats" ;;
         release) flag=--release ;;
     esac
-    cd "{{suites}}/$1"
+    cd "$3/$1"
     start=$(date +%s%N)
     status=0
     said=$("{{blood_path}}" test $flag --db "$db" < /dev/null 2>&1) || status=$?
@@ -306,30 +345,37 @@ wasm: _tools _wasm-libraries _wasm-all
 
 # One after the other: cargo writes a library again even if nothing has changed, so two builds of one crate disturb
 # each other.
-_wasm-libraries: (_wasm-suite-library "geom") (_wasm-suite-library "rope") (_wasm-suite-library "shapes") (_wasm-suite-library "tokenize") (_wasm-suite-library "speed") (_wasm-suite-library "threads") (_wasm-suite-library "lend") (_wasm-suite-library "json") (_wasm-suite-library "nested") (_wasm-suite-library "generic") (_wasm-suite-library "containers") (_wasm-suite-library "formats") (_wasm-suite-library "loose") (_wasm-suite-library "calls") (_wasm-library "shapes" "wasm32-wasip1" (root / "e2e/wasm/rust-wasi")) (_wasm-library "shapes" "wasm32-unknown-unknown" (root / "e2e/wasm/rust-web"))
+_wasm-libraries: (_wasm-port-library "indexmap") (_wasm-suite-library "geom") (_wasm-suite-library "rope") (_wasm-suite-library "shapes") (_wasm-suite-library "tokenize") (_wasm-suite-library "speed") (_wasm-suite-library "threads") (_wasm-suite-library "lend") (_wasm-suite-library "json") (_wasm-suite-library "nested") (_wasm-suite-library "generic") (_wasm-suite-library "containers") (_wasm-suite-library "formats") (_wasm-suite-library "loose") (_wasm-suite-library "calls") (_wasm-library "shapes" "wasm32-wasip1" (root / "e2e/wasm/rust-wasi")) (_wasm-library "shapes" "wasm32-unknown-unknown" (root / "e2e/wasm/rust-web"))
+
+_wasm-port-library crate:
+    cd "{{root}}/{{crate}}/bridge" && "{{root}}/target/release/cargo-blood" blood build --target wasm32-wasip1 --out "{{work_path}}/wasm/{{crate}}/rust-wasi"
 
 _wasm-suite-library package: (_wasm-library package "wasm32-wasip1" (work_path / "wasm" / package / "rust-wasi"))
 
 [parallel]
-_wasm-all: (_wasm-suite "geom") (_wasm-suite "rope") (_wasm-suite "shapes") (_wasm-suite "tokenize") (_wasm-suite "speed") (_wasm-suite "threads") (_wasm-suite "lend") (_wasm-suite "json") (_wasm-suite "nested") (_wasm-suite "generic") (_wasm-suite "containers") (_wasm-suite "formats") (_wasm-suite "loose") (_wasm-suite "calls") _wasm-ends _wasm-web
+_wasm-all: (_wasm-suite "indexmap" root) (_wasm-suite "geom") (_wasm-suite "rope") (_wasm-suite "shapes") (_wasm-suite "tokenize") (_wasm-suite "speed") (_wasm-suite "threads") (_wasm-suite "lend") (_wasm-suite "json") (_wasm-suite "nested") (_wasm-suite "generic") (_wasm-suite "containers") (_wasm-suite "formats") (_wasm-suite "loose") (_wasm-suite "calls") _wasm-ends _wasm-web
 
 # `blood test` runs on the host only, so a program is made of the package's tests, with `e2e/wasm/tests.awk`.
-_wasm-suite package:
+_wasm-suite package dir=suites:
     #!/usr/bin/env bash
     set -euo pipefail
-    app="$1app" dir="{{work_path}}/wasm/$1"
+    from="$2/$1" dir="{{work_path}}/wasm/$1"
+    app=$(sed -n 's/^Package { name: "\([a-z_]*\)".*/\1/p' "$from/package.blood")
     mkdir -p "$dir/src"
     : > "$dir/calls" > "$dir/left-out"
-    write() { if ! cmp -s - "$1" <<< "$2"; then printf '%s\n' "$2" > "$1"; fi; }
+    write() { mkdir -p "$(dirname "$1")"; if ! cmp -s - "$1" <<< "$2"; then printf '%s\n' "$2" > "$1"; fi; }
     write "$dir/package.blood" "Package { name: \"$app\", src: \"src\", ffi: Ffi { rust: Rust { dir: \"rust-out\", targets: [RustTarget { target: \"wasm32-wasi\", dir: \"rust-wasi\" }] } } }"
-    for file in "{{root}}/e2e/$1/src/"*_tests.blood; do
-        name=$(basename "$file" _tests.blood)
-        write "$dir/src/$name.blood" "$(awk -v file="$name" -v app="$app" -v calls="$dir/calls" -v left_out="$dir/left-out" -f "{{root}}/e2e/wasm/tests.awk" "$file")"
+    mapfile -t files < <(cd "$from/src" && find . -name '*tests.blood' -printf '%P\n' | sort)
+    for file in "${files[@]}"; do
+        name=${file%.blood}
+        # What is called `tests`, a file or a directory, is no part of a program.
+        to=${name%_tests} to=${to//tests/suite}
+        write "$dir/src/$to.blood" "$(awk -v file="${name//\//_}" -v app="$app" -v calls="$dir/calls" -v left_out="$dir/left-out" -f "{{root}}/e2e/wasm/tests.awk" "$from/src/$file")"
     done
     write "$dir/src/main.blood" "$(awk -v app="$app" -v crate="$1" -f "{{root}}/e2e/wasm/main.awk" "$dir/calls")"
     cd "$dir"
     tests=$(wc -l < calls)
-    if (($(cat calls left-out | wc -l) != $(cat "{{root}}/e2e/$1/src/"*_tests.blood | grep -c '^test "'))); then echo "$1 wasm: FAILED: tests.awk has not seen every test"; exit 1; fi
+    if (($(cat calls left-out | wc -l) != $(cd "$from/src" && cat "${files[@]}" | grep -c '^test "'))); then echo "$1 wasm: FAILED: tests.awk has not seen every test"; exit 1; fi
     said=$("{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" _wasm-run "$1" "$app.main" 0)
     if ! grep -qx "$tests tests, 0 failed" <<< "$said"; then
         printf '%s wasm: FAILED: not all of the %s tests ran\n' "$1" "$tests"; exit 1

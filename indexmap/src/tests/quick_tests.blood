@@ -270,14 +270,14 @@ test "tests/quick.rs - drain_full" (seed: u64) {
 
 priv fn any_bound(mut tape: std.Tape) -> indexmap.Bound {
     // Half of the numbers are so small that they can be in the map.
-    let n = if tape.bool() { tape.pick(120) } else { tape.uint_span(0, std.u64.MAX) }
+    let n = if tape.bool() { tape.pick(120) } else { tape.uint_span(0, indexmap_port.usize_max()) }
     match tape.pick(3) { 0 => .Included(n), 1 => .Excluded(n), _ => .Unbounded }
 }
 
 /// What `Vec::drain` leaves of `keys`, or none if it panics.
 priv fn drained(keys: [u8], start: indexmap.Bound, end: indexmap.Bound) -> Option<Vec<u8>> {
-    let first = match start { .Included(n) => n, .Excluded(n) => if n == std.u64.MAX { return .None } else { n + 1 }, .Unbounded => 0 }
-    let after = match end { .Included(n) => if n == std.u64.MAX { return .None } else { n + 1 }, .Excluded(n) => n, .Unbounded => keys.len() }
+    let first = match start { .Included(n) => n, .Excluded(n) => if n == indexmap_port.usize_max() { return .None } else { n + 1 }, .Unbounded => 0 }
+    let after = match end { .Included(n) => if n == indexmap_port.usize_max() { return .None } else { n + 1 }, .Excluded(n) => n, .Unbounded => keys.len() }
     if first > after || after > keys.len() { return .None }
     .Some([keys[i] for i in 0..keys.len() if i < first || i >= after])
 }
@@ -316,7 +316,7 @@ test "tests/quick.rs - extract_if_odd" (seed: u64) {
             let odd = [k for k in map.keys() if k % 2 == 1]
             let even = [k for k in map.keys() if k % 2 != 1]
 
-            let (extracted, _) = indexmap.map_extract_if(mut map, .Unbounded, .Unbounded, std.u64.MAX, { k, _ => k % 2 == 1 })
+            let (extracted, _) = indexmap.map_extract_if(mut map, .Unbounded, .Unbounded, indexmap_port.usize_max(), { k, _ => k % 2 == 1 })
 
             assert even.all({ k => map.contains_key(k) }) && [k for k in map.keys()] == even && extracted == odd
         })
@@ -326,7 +326,7 @@ test "tests/quick.rs - extract_if_odd" (seed: u64) {
 test "tests/quick.rs - extract_if_odd_limit" (seed: u64) {
     provide { indexmap.Rust } {
         indexmap_port.quick(seed, { mut tape =>
-            let (insert, limit) = (u8s(mut tape), tape.uint_span(0, std.u64.MAX))
+            let (insert, limit) = (u8s(mut tape), tape.uint_span(0, indexmap_port.usize_max()))
             let map = indexmap.IndexMap.new<u8, str>()
             defer map.release()
             for x in insert { let _ = map.insert(x, "$x") }
@@ -776,7 +776,7 @@ test "tests/quick.rs - equality" (seed: u64) {
             let reference: Map<i8, i8> = Map.new()
             do_ops(ops1, mut map, mut reference)
             let ops2 = ops1.clone()
-            for r in indexmap_port.list(mut tape, 100, { mut tape => tape.uint_span(0, std.u64.MAX) }) {
+            for r in indexmap_port.list(mut tape, 100, { mut tape => tape.uint_span(0, indexmap_port.usize_max()) }) {
                 if !ops2.is_empty() { let _ = ops2.try_remove(r % ops2.len()) }
             }
             let map2 = indexmap.FnvMap.default<i8, i8>()

@@ -8,7 +8,7 @@ test "tests/quick.rs - select_nth_unstable" (seed: u64) {
                 let map = indexmap.map_from<i8, i8>([k for (k, _) in keyvals], [v for (_, v) in keyvals])
                 defer map.release()
 
-                let idx = tape.uint_span(0, std.u64.MAX) % map.len()
+                let idx = tape.uint_span(0, indexmap_port.usize_max()) % map.len()
 
                 let (fst, at, _, lst) = map.select_nth_unstable_keys(idx)
 

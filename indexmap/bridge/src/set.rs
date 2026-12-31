@@ -10,6 +10,21 @@ pub use upstream::set::MutableValues;
 #[cfg_attr(blood, blood::expose(traits = [MutableValues, IntoIterator]))]
 pub type IndexSet<T: Hash + Eq + Ord> = upstream::IndexSet<T>;
 
+/// The words of a text of Blood, where they are in it.
+#[cfg_attr(blood, blood::expose(methods = [len, first, last, get_index, iter, duplicate, eq]))]
+pub type Words<'t> = upstream::IndexSet<&'t str>;
+
+#[cfg_attr(blood, blood::expose)]
+pub type EachWord<'a, 't> = set::Iter<'a, &'t str>;
+
+/// The different words of `text`, in the order in which they come.
+///
+/// By hand: borrowed-values.
+#[cfg_attr(blood, blood::visible)]
+pub fn words(text: &str) -> Words<'_> {
+    text.split_whitespace().collect()
+}
+
 /// The same with another hasher.
 #[cfg_attr(blood, blood::expose(methods = [default, insert, iter, len]))]
 pub type FnvSet<T: Hash + Eq + Ord> = upstream::IndexSet<T, fnv::FnvBuildHasher>;

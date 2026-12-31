@@ -39,8 +39,8 @@ pub type IntoValues<K, V> = map::IntoValues<K, V>;
 pub type MapSplice<'a, K: Hash + Eq + Ord, V: PartialEq> =
     map::Splice<'a, Zip<vec::IntoIter<K>, vec::IntoIter<V>>, K, V, RandomState>;
 
-// The bounds of all entries are those of the map, though Rust asks for less: a value answers later only what the function
-// asks of it that puts it into the map (gap `value-asks`).
+// All types of a family have the bounds of the map, though Rust asks for less here: a value that comes into the map through
+// an entry has only the operations that the entry's bounds name, and `eq` of the map would trap on it.
 #[cfg_attr(blood, blood::expose)]
 pub type Entry<'a, K: Hash + Eq + Ord, V: PartialEq> = map::Entry<'a, K, V>;
 #[cfg_attr(blood, blood::expose)]

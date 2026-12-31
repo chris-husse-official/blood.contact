@@ -18,7 +18,7 @@ test "src/map.rs - map::IndexMap<K,V,S>::extract_if (line 367)" {
     provide { indexmap.Rust } {
         let map = indexmap.map_from<i32, i32>([x for x in 0..8i32], [x for x in 0..8i32])
         defer map.release()
-        let (keys, values) = indexmap.map_extract_if(mut map, .Unbounded, .Unbounded, std.u64.MAX, { k, _ => k % 2 == 0 })
+        let (keys, values) = indexmap.map_extract_if(mut map, .Unbounded, .Unbounded, indexmap_port.usize_max(), { k, _ => k % 2 == 0 })
         let extracted = indexmap.map_from(move keys, move values)
         defer extracted.release()
 
