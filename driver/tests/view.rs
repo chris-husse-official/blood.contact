@@ -132,9 +132,9 @@ fn expose_ropey() {
     let out = dir.join("out");
     let view = read_view(&out);
     let names: Vec<_> = view["functions"].list().iter().map(|f| f["name"].str()).collect();
-    let rope = ["from_str", "len_chars", "len_lines", "insert", "bytes", "lines", "chunks"];
+    let rope = ["from_str", "len_chars", "len_lines", "insert", "char", "bytes", "chars", "lines", "chunks"];
     let slice = ["len_chars", "as_str", "chunks", "get_line"];
-    let iterators = ["next", "reversed", "prev", "next", "duplicate"];
+    let iterators = ["next", "reversed", "prev", "next", "reversed", "prev", "next", "duplicate"];
     let functions = ["slice", "remove", "text", "slice_text", "next_byte", "oracle_edit"];
     assert_eq!(names, [&rope[..], &slice, &iterators, &functions].concat());
     for (name, kind) in [("Rope", "object"), ("RopeSlice", "inline"), ("Bytes", "object"), ("Edit", "struct")]

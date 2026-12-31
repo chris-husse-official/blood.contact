@@ -157,7 +157,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                     .flat_map(|i| tcx.associated_items(*i).in_definition_order())
                     .any(|other| other.opt_name().is_some_and(|other| other.as_str() == name))
             }
-            None => self.functions.iter().any(|f| tcx.item_name(*f).as_str() == name),
+            None => self.functions.iter().any(|f| f.name.as_str() == name),
         };
         if taken {
             return Err(format!("the crate has a function `{name}` already"));

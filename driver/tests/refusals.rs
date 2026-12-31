@@ -373,8 +373,8 @@ fn marks_that_mean_nothing() {
     );
     refused("#[blood::expose] pub struct S;", &["blood::expose", "pub use"]);
     refused("#[blood::visible] pub use std::fs::File;", &["blood::visible"]);
-    refused("#[blood::expose] pub use std::fs::*;", &["blood::expose", "one type"]);
-    refused("#[blood::expose] pub use std::fs::{File, Metadata};", &["blood::expose", "one type"]);
+    refused("#[blood::expose] pub use std::fs::*;", &["blood::expose", "one item"]);
+    refused("#[blood::expose] pub use std::fs::{File, Metadata};", &["blood::expose", "one item"]);
     for arguments in
         ["(open)", "()", "(methods = open)", "(methods = [a b])", "(methods = [a], b)", " = \"a\""]
     {
@@ -469,8 +469,14 @@ fn tuples_that_cannot_cross() {
     );
     refused_fn("pub fn f(x: &str) -> (&str, u8, u8, u8, u8)", &["has more than four parts"]);
     refused_fn("pub fn f(x: &str) -> (&str, Hidden)", &["it holds a `Hidden`", "blood::visible"]);
-    refused_fn("pub fn f(x: (&str, u8))", &["`x`", "holds an object or a borrow"]);
-    refused_fn("pub fn f(x: Option<(&str, u8)>)", &["`x`", "holds an object or a borrow"]);
+    refused_fn(
+        "pub fn f(x: (&str, u8))",
+        &["`x`", "holds an object, a borrow or a value of a type parameter"],
+    );
+    refused_fn(
+        "pub fn f(x: Option<(&str, u8)>)",
+        &["`x`", "holds an object, a borrow or a value of a type parameter"],
+    );
     refused_fn("pub fn f(x: &mut (u8, u8))", &["`x`", "change a copy"]);
     refused_fn("pub fn f(x: &mut [(u8, u8)])", &["(u8, u8)", "element of a slice"]);
     refused_fn("pub fn f(x: &mut [char])", &["`char`", "element of a slice"]);
@@ -487,9 +493,10 @@ fn types_that_cannot_be_exposed() {
     refused("#[blood::expose] pub use std::vec::Vec;", &["`Vec`", "generic"]);
     refused("#[blood::expose] pub use std::arch::x86_64::__m128i;", &["`__m128i`", "16", "bad.rs:1"]);
     refused("#[blood::expose] pub use std::path::Path;", &["`Path`", "size"]);
-    refused("#[blood::expose] pub use std::fs::copy;", &["`copy`", "struct or enum"]);
-    refused("#[blood::expose] pub use std::fmt::Display;", &["`Display`", "struct or enum"]);
-    refused("#[blood::expose] pub use std::fs;", &["`fs`", "struct or enum"]);
+    refused("#[blood::expose] pub use std::fs::copy;", &["`std::fs::copy`", "generic"]);
+    refused("#[blood::expose(data)] pub use std::thread::yield_now;", &["`yield_now`", "only a type"]);
+    refused("#[blood::expose] pub use std::fmt::Display;", &["`Display`", "struct, enum or function"]);
+    refused("#[blood::expose] pub use std::fs;", &["`fs`", "struct, enum or function"]);
     refused(
         "mod m { pub struct S { v: u8 } } #[blood::expose] pub use m::S;",
         &["`S`", "of this crate", "blood::visible"],

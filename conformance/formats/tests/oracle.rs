@@ -1,0 +1,699 @@
+//! `driver/src/serde_bridge.rs` against serde's own derive: a type described as Blood describes it must give the same
+//! bytes in every format, accept the same input, and refuse the rest with the same words.
+
+extern crate serde;
+extern crate std as rt;
+
+#[path = "../../../driver/src/serde_bridge.rs"]
+#[allow(dead_code)]
+mod serde_bridge;
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_bridge::{Blood, Shape, describe, expect, known, shape};
+use std::collections::BTreeMap;
+use std::fmt::Debug;
+
+type Value = Blood<'static, 0>;
+
+// ---- descriptions, as `std.serde.Shapes` makes them
+
+#[derive(Default)]
+struct Shapes {
+    nodes: Vec<Vec<u64>>,
+    text: String,
+}
+
+const BOOL: u64 = 1;
+const U8: u64 = 2;
+const U32: u64 = 4;
+const U64: u64 = 5;
+const I8: u64 = 6;
+const I32: u64 = 8;
+const I64: u64 = 9;
+const F32: u64 = 10;
+const F64: u64 = 11;
+const CHAR: u64 = 12;
+const STR: u64 = 13;
+
+const MAY_MISS: u64 = 1;
+const BY_NAME_ONLY: u64 = 2;
+
+type Field = (&'static str, &'static str, u64, u64);
+
+impl Shapes {
+    fn add(&mut self, node: &[u64]) -> u64 {
+        self.nodes.push(node.to_vec());
+        self.nodes.len() as u64 - 1
+    }
+
+    fn text(&mut self, text: &str) -> [u64; 2] {
+        let start = self.text.len();
+        self.text.push_str(text);
+        [start as u64, text.len() as u64]
+    }
+
+    fn fields(&mut self, node: &mut Vec<u64>, flags: u64, fields: &[Field]) {
+        node.extend([flags, fields.len() as u64]);
+        for (name, alias, about, of) in fields {
+            node.extend(self.text(name));
+            node.extend(self.text(alias));
+            node.extend([*about, *of]);
+        }
+    }
+
+    fn structure(&mut self, name: &str, flags: u64, fields: &[Field]) -> u64 {
+        let mut node = vec![20];
+        node.extend(self.text(name));
+        self.fields(&mut node, flags, fields);
+        self.add(&node)
+    }
+
+    /// Each variant with its form and fields.
+    fn variants(
+        &mut self,
+        name: &str,
+        flags: u64,
+        tags: [&str; 2],
+        all: &[(&str, u64, u64, &[Field])],
+    ) -> u64 {
+        let mut node = vec![21];
+        node.extend(self.text(name));
+        node.push(flags);
+        node.extend(self.text(tags[0]));
+        node.extend(self.text(tags[1]));
+        node.push(all.len() as u64);
+        for (name, form, flags, fields) in all {
+            node.extend(self.text(name));
+            node.push(*form);
+            self.fields(&mut node, *flags, fields);
+        }
+        self.add(&node)
+    }
+
+    fn finish(self, id: u64, root: u64) -> &'static Shape {
+        let mut words = vec![root, self.nodes.len() as u64];
+        for node in &self.nodes {
+            words.push(node.len() as u64);
+            words.extend(node);
+        }
+        let handle = describe(id, 0, &words, &self.text);
+        assert_eq!(handle, known(id, 0));
+        unsafe { shape(handle) }
+    }
+}
+
+// ---- the formats
+
+struct Format {
+    name: &'static str,
+    /// Structs can be lists of values without names in it.
+    binary: bool,
+}
+
+trait Both: Serialize + DeserializeOwned {}
+impl<T: Serialize + DeserializeOwned> Both for T {}
+
+const FORMATS: [Format; 8] = [
+    Format { name: "json", binary: false },
+    Format { name: "pretty json", binary: false },
+    Format { name: "yaml", binary: false },
+    Format { name: "msgpack", binary: true },
+    Format { name: "named msgpack", binary: false },
+    Format { name: "toml", binary: false },
+    Format { name: "postcard", binary: true },
+    Format { name: "bincode", binary: true },
+];
+
+fn write<T: Serialize>(format: &Format, x: &T) -> Result<Vec<u8>, String> {
+    fn text<E: ToString>(r: Result<String, E>) -> Result<Vec<u8>, String> {
+        r.map(String::into_bytes).map_err(|e| e.to_string())
+    }
+    match format.name {
+        "json" => text(serde_json::to_string(x)),
+        "pretty json" => text(serde_json::to_string_pretty(x)),
+        "yaml" => text(serde_yaml_ng::to_string(x)),
+        "msgpack" => rmp_serde::to_vec(x).map_err(|e| e.to_string()),
+        "named msgpack" => rmp_serde::to_vec_named(x).map_err(|e| e.to_string()),
+        "toml" => text(toml::to_string(x)),
+        "postcard" => postcard::to_stdvec(x).map_err(|e| e.to_string()),
+        _ => bincode::serialize(x).map_err(|e| e.to_string()),
+    }
+}
+
+fn read<T: DeserializeOwned>(format: &Format, bytes: &[u8]) -> Result<T, String> {
+    let text = || std::str::from_utf8(bytes).unwrap();
+    match format.name {
+        "json" | "pretty json" => serde_json::from_slice(bytes).map_err(|e| e.to_string()),
+        "yaml" => serde_yaml_ng::from_str(text()).map_err(|e| e.to_string()),
+        "msgpack" | "named msgpack" => rmp_serde::from_slice(bytes).map_err(|e| e.to_string()),
+        "toml" => toml::from_str(text()).map_err(|e| e.to_string()),
+        "postcard" => postcard::from_bytes(bytes).map_err(|e| e.to_string()),
+        _ => bincode::deserialize(bytes).map_err(|e| e.to_string()),
+    }
+}
+
+fn read_blood(format: &Format, shape: &'static Shape, bytes: &[u8]) -> Result<Value, String> {
+    let _expected = expect::<0>(shape);
+    read(format, bytes)
+}
+
+/// What the value is, however it came. An `Option` that is not there gets its `None` only in Blood, so none is shown.
+fn plain<T: Serialize>(x: &T) -> serde_json::Value {
+    fn strip(x: &mut serde_json::Value) {
+        match x {
+            serde_json::Value::Object(all) => {
+                all.retain(|_, x| !x.is_null());
+                all.values_mut().for_each(strip);
+            }
+            serde_json::Value::Array(all) => all.iter_mut().for_each(strip),
+            _ => {}
+        }
+    }
+    let mut x = serde_json::to_value(x).unwrap();
+    strip(&mut x);
+    x
+}
+
+/// A value goes through every format in both directions as serde's derive has it.
+#[track_caller]
+fn same<T: Both + PartialEq + Debug>(shape: &'static Shape, x: &T) {
+    let json = serde_json::to_vec(x).unwrap();
+    let first = read_blood(&FORMATS[0], shape, &json).unwrap();
+    for format in &FORMATS {
+        let theirs = write(format, x);
+        assert_eq!(write(format, &first), theirs, "{}, writing {x:?}", format.name);
+        let Ok(bytes) = theirs else { continue };
+        let back = read::<T>(format, &bytes);
+        let ours = read_blood(format, shape, &bytes);
+        match (back, ours) {
+            (Ok(back), Ok(ours)) => {
+                assert_eq!(&back, x, "{}", format.name);
+                assert_eq!(plain(&ours), plain(x), "{}, reading {x:?}", format.name);
+            }
+            // serde cannot read everything that it writes in a binary format. If the bridge can, it must be right.
+            (Err(_), Ok(ours)) if format.binary => assert_eq!(plain(&ours), plain(x), "{}", format.name),
+            (back, ours) => {
+                assert!(format.binary, "{}: {back:?} {ours:?}", format.name);
+                assert_eq!(back.err(), ours.err(), "{}, reading {x:?}", format.name);
+            }
+        }
+    }
+}
+
+/// JSON gives the same value or the same error.
+#[track_caller]
+fn same_json<T: Both + Debug>(shape: &'static Shape, json: &[u8]) {
+    same_json_but::<T>(shape, json, |ours, theirs| ours == theirs);
+}
+
+/// serde first keeps the whole value where its type is inside it, and then has lost where an error is. The bridge reads
+/// on if it can, so it finds the first error, and knows the line.
+fn by_outcome(_: &str, _: &str) -> bool {
+    true
+}
+
+#[track_caller]
+fn same_json_but<T: Both + Debug>(shape: &'static Shape, json: &[u8], agree: fn(&str, &str) -> bool) {
+    let theirs = serde_json::from_slice::<T>(json).map(|x| plain(&x));
+    let ours = read_blood(&FORMATS[0], shape, json).map(|x| plain(&x));
+    let theirs = theirs.map_err(|e| e.to_string());
+    match (&ours, &theirs) {
+        (Err(ours), Err(theirs)) if agree(ours, theirs) => {}
+        _ => assert_eq!(ours, theirs, "{}", String::from_utf8_lossy(json)),
+    }
+}
+
+/// Small, and the same in every run.
+struct Random(u64);
+
+impl Random {
+    fn below(&mut self, n: usize) -> usize {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (self.0 >> 33) as usize % n
+    }
+}
+
+/// The input, damaged in many ways: bytes and tokens removed, doubled, swapped and replaced.
+#[track_caller]
+fn damaged<T: Both + Debug>(shape: &'static Shape, json: &str) {
+    damaged_but::<T>(shape, json, |ours, theirs| ours == theirs);
+}
+
+#[track_caller]
+fn damaged_but<T: Both + Debug>(shape: &'static Shape, json: &str, agree: fn(&str, &str) -> bool) {
+    same_json::<T>(shape, json.as_bytes());
+    let mut random = Random(json.len() as u64);
+    let tokens: Vec<&str> = json.split_inclusive(['{', '}', '[', ']', ',', ':']).collect();
+    let odd = [
+        "null",
+        "{}",
+        "[]",
+        "\"x\"",
+        "-1",
+        "1e999",
+        "300",
+        "1.5",
+        "true",
+        "}",
+        "]",
+        "\"\\ud800\"",
+        "99999999999999999999",
+    ];
+    for _ in 0..3000 {
+        let mut now: Vec<&str> = tokens.clone();
+        for _ in 0..1 + random.below(3) {
+            let (i, j) = (random.below(now.len()), random.below(now.len()));
+            match random.below(5) {
+                0 => now[i] = "",
+                1 => now[i] = now[j],
+                2 => now.swap(i, j),
+                3 => now.insert(i, odd[random.below(odd.len())]),
+                _ => now[i] = odd[random.below(odd.len())],
+            }
+        }
+        same_json_but::<T>(shape, now.concat().as_bytes(), agree);
+        let mut bytes = json.as_bytes().to_vec();
+        let i = random.below(bytes.len());
+        match random.below(3) {
+            0 => bytes.truncate(i),
+            1 => bytes[i] = random.below(256) as u8,
+            _ => bytes[i] ^= 1 << random.below(8),
+        }
+        same_json_but::<T>(shape, &bytes, agree);
+    }
+}
+
+/// Whatever the bytes are, there is a value or an error, and both sides agree on which.
+fn noise<T: Both + Debug>(shape: &'static Shape, x: &T) {
+    let mut random = Random(7);
+    for format in FORMATS.iter().filter(|f| !matches!(f.name, "yaml" | "toml")) {
+        let Ok(bytes) = write(format, x) else { continue };
+        for _ in 0..2000 {
+            let mut bytes = bytes.clone();
+            for _ in 0..1 + random.below(3) {
+                let i = random.below(bytes.len());
+                bytes[i] = random.below(256) as u8;
+            }
+            let theirs = read::<T>(format, &bytes).is_ok();
+            assert_eq!(read_blood(format, shape, &bytes).is_ok(), theirs, "{}: {bytes:?}", format.name);
+        }
+    }
+}
+
+// ---- the tests
+
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
+struct Line {
+    name: String,
+    count: u32,
+    price: f64,
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
+struct Order {
+    id: u64,
+    note: Option<String>,
+    paid: bool,
+    lines: Vec<Line>,
+    tags: BTreeMap<String, i32>,
+}
+
+fn order() -> &'static Shape {
+    let mut s = Shapes::default();
+    let [u32, u64, i32, f64, text, bool] = [U32, U64, I32, F64, STR, BOOL].map(|k| s.add(&[k]));
+    let line = s.structure("Line", 0, &[("name", "", 0, text), ("count", "", 0, u32), ("price", "", 0, f64)]);
+    let (lines, note, tags) = (s.add(&[16, line]), s.add(&[15, text]), s.add(&[17, text, i32]));
+    let fields = [
+        ("id", "", 0, u64),
+        ("note", "", MAY_MISS | BY_NAME_ONLY, note),
+        ("paid", "", 0, bool),
+        ("lines", "", 0, lines),
+        ("tags", "", 0, tags),
+    ];
+    let root = s.structure("Order", 0, &fields);
+    s.finish(1, root)
+}
+
+fn an_order() -> Order {
+    let line = |name: &str, count| Line { name: name.into(), count, price: 0.5 };
+    Order {
+        id: 7,
+        note: Some("fäst \"x\"".into()),
+        paid: true,
+        lines: vec![line("nut", 3), line("", 0)],
+        tags: [("a".into(), -1), ("b".into(), i32::MAX)].into(),
+    }
+}
+
+#[test]
+fn a_struct() {
+    same(order(), &an_order());
+    same(order(), &Order { note: Some(String::new()), lines: vec![], tags: BTreeMap::new(), ..an_order() });
+}
+
+#[test]
+fn a_struct_from_damaged_input() {
+    damaged::<Order>(order(), &serde_json::to_string(&an_order()).unwrap());
+    noise(order(), &an_order());
+}
+
+#[test]
+fn fields_in_any_order() {
+    let json = br#"{"tags":{"k":1},"extra":[{"deep":null}],"lines":[{"price":1,"name":"n","count":2}],"paid":false,"id":1}"#;
+    same_json::<Order>(order(), json);
+    let value = read_blood(&FORMATS[0], order(), json).unwrap();
+    let (words, text) = value.taken(order());
+    assert_eq!(text, "kn");
+    assert_eq!(words, [0, 1, 0, 1, 1, 1, 2, 1f64.to_bits(), 1, 0, 1, 1]);
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Debug)]
+struct Numbers {
+    a: i8,
+    b: i64,
+    c: f32,
+    d: char,
+    e: (u8, String),
+    f: [u8; 3],
+    g: Option<Option<u8>>,
+    h: (),
+}
+
+#[test]
+fn every_kind_of_value() {
+    let mut s = Shapes::default();
+    let [i8, i64, f32, char, u8, text, unit] = [I8, I64, F32, CHAR, U8, STR, 0].map(|k| s.add(&[k]));
+    let (pair, array, some) = (s.add(&[18, 2, u8, text]), s.add(&[19, 3, u8]), s.add(&[15, u8]));
+    let some = s.add(&[15, some]);
+    let named =
+        [("a", i8), ("b", i64), ("c", f32), ("d", char), ("e", pair), ("f", array), ("g", some), ("h", unit)];
+    let fields =
+        named.map(|(name, of)| (name, "", if name == "g" { MAY_MISS | BY_NAME_ONLY } else { 0 }, of));
+    let root = s.structure("Numbers", 0, &fields);
+    let shape = s.finish(2, root);
+    let x = Numbers {
+        a: -128,
+        b: i64::MIN,
+        c: 0.1,
+        d: '\u{1F600}',
+        e: (1, "é".into()),
+        f: [1, 2, 3],
+        g: Some(Some(4)),
+        h: (),
+    };
+    same(shape, &x);
+    noise(shape, &x);
+    damaged::<Numbers>(shape, &serde_json::to_string(&x).unwrap());
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Debug)]
+#[serde(deny_unknown_fields)]
+struct Config {
+    #[serde(alias = "user")]
+    name: String,
+    #[serde(default = "port")]
+    port: u16,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    roles: Vec<String>,
+}
+
+fn port() -> u16 {
+    8080
+}
+
+#[test]
+fn defaults_aliases_and_unknown_fields() {
+    let mut s = Shapes::default();
+    let (text, number) = (s.add(&[STR]), s.add(&[3]));
+    let roles = s.add(&[16, text]);
+    let fields = [("name", "user", 0, text), ("port", "", MAY_MISS, number), ("roles", "", MAY_MISS, roles)];
+    let root = s.structure("Config", 1, &fields);
+    let shape = s.finish(3, root);
+    same(shape, &Config { name: "n".into(), port: 1, roles: vec!["r".into()] });
+    let some = read_blood(&FORMATS[0], shape, br#"{"user":"n"}"#).unwrap();
+    assert_eq!(serde_json::to_string(&some).unwrap(), r#"{"name":"n"}"#);
+    // Blood fills the defaults in, so only what is refused can be compared.
+    for json in [
+        r#"{"user":"n","x":1}"#,
+        r#"{"user":"n","name":"m"}"#,
+        r#"{"port":1}"#,
+        r#"[]"#,
+        "3",
+        r#"{"name":"n","port":70000}"#,
+    ] {
+        let theirs = serde_json::from_str::<Config>(json).unwrap_err().to_string();
+        assert_eq!(read_blood(&FORMATS[0], shape, json.as_bytes()).unwrap_err(), theirs);
+    }
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Debug)]
+struct Pin {
+    label: String,
+    #[serde(flatten)]
+    at: Place,
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
+struct Place {
+    x: i64,
+    y: i64,
+}
+
+#[test]
+fn a_flattened_struct() {
+    let mut s = Shapes::default();
+    let (text, number) = (s.add(&[STR]), s.add(&[I64]));
+    let root = s.structure("Pin", 2, &[("label", "", 0, text), ("x", "", 0, number), ("y", "", 0, number)]);
+    let shape = s.finish(4, root);
+    same(shape, &Pin { label: "l".into(), at: Place { x: 1, y: -1 } });
+}
+
+macro_rules! figure {
+    ($name:ident, $(#[$about:meta])*) => {
+        #[derive(Serialize, Deserialize, PartialEq, Debug)]
+        $(#[$about])*
+        enum $name {
+            Empty,
+            At(Place),
+            Box { w: u8, name: Option<String> },
+            Sizes(BTreeMap<String, u64>),
+        }
+
+        impl $name {
+            fn all() -> [$name; 5] {
+                [
+                    $name::Empty,
+                    $name::At(Place { x: 1, y: 2 }),
+                    $name::Box { w: 3, name: None },
+                    $name::Box { w: 3, name: Some("n".into()) },
+                    $name::Sizes([("k".into(), 9)].into()),
+                ]
+            }
+        }
+    };
+}
+
+figure!(External,);
+figure!(Internal, #[serde(tag = "type")]);
+figure!(Adjacent, #[serde(tag = "t", content = "c")]);
+figure!(Untagged, #[serde(untagged)]);
+
+fn figure(of: &str, id: u64, flags: u64, tags: [&str; 2]) -> &'static Shape {
+    let mut s = Shapes::default();
+    let [i64, u8, text, u64] = [I64, U8, STR, U64].map(|k| s.add(&[k]));
+    let (place, name) =
+        (s.structure("Place", 0, &[("x", "", 0, i64), ("y", "", 0, i64)]), s.add(&[15, text]));
+    let sizes = s.add(&[17, text, u64]);
+    let variants: [(&str, u64, u64, &[Field]); 4] = [
+        ("Empty", 0, 0, &[]),
+        ("At", 1, 0, &[("0", "", 0, place)]),
+        ("Box", 3, 0, &[("w", "", 0, u8), ("name", "", MAY_MISS | BY_NAME_ONLY, name)]),
+        ("Sizes", 1, 0, &[("0", "", 0, sizes)]),
+    ];
+    let root = s.variants(of, flags, tags, &variants);
+    s.finish(id, root)
+}
+
+#[test]
+fn an_enum() {
+    let shape = figure("External", 10, 0, ["", ""]);
+    for x in External::all() {
+        // TOML has no enum at the top.
+        same(shape, &x);
+        noise(shape, &x);
+        damaged::<External>(shape, &serde_json::to_string(&x).unwrap());
+    }
+}
+
+#[test]
+fn an_enum_with_an_internal_tag() {
+    let shape = figure("Internal", 11, 0, ["type", ""]);
+    for x in Internal::all() {
+        same(shape, &x);
+        damaged_but::<Internal>(shape, &serde_json::to_string(&x).unwrap(), by_outcome);
+    }
+    for json in [
+        r#"{"x":1,"y":2,"type":"At"}"#,
+        r#"{"k":5,"type":"Sizes"}"#,
+        r#"{"w":1,"type":"Box","name":"n"}"#,
+        r#"{"type":"At","x":1,"type":"At","y":2}"#,
+    ] {
+        same_json_but::<Internal>(shape, json.as_bytes(), |ours, theirs| ours.starts_with(theirs));
+    }
+}
+
+#[test]
+fn an_enum_with_an_adjacent_tag() {
+    let shape = figure("Adjacent", 12, 0, ["t", "c"]);
+    for x in Adjacent::all() {
+        same(shape, &x);
+        damaged_but::<Adjacent>(shape, &serde_json::to_string(&x).unwrap(), by_outcome);
+    }
+    for json in [r#"{"c":{"x":1,"y":2},"t":"At"}"#, r#"{"c":1,"t":"At"}"#, r#"{"t":"At"}"#, r#"{"c":{}}"#] {
+        same_json_but::<Adjacent>(shape, json.as_bytes(), |ours, theirs| ours.starts_with(theirs));
+    }
+}
+
+#[test]
+fn an_enum_without_a_tag() {
+    let shape = figure("Untagged", 13, 4, ["", ""]);
+    for x in Untagged::all() {
+        same(shape, &x);
+        damaged::<Untagged>(shape, &serde_json::to_string(&x).unwrap());
+    }
+}
+
+#[test]
+fn a_variant_with_positions() {
+    #[derive(Serialize, Deserialize, PartialEq, Debug)]
+    enum Move {
+        To(i32, i32),
+    }
+    let mut s = Shapes::default();
+    let i32 = s.add(&[I32]);
+    let root = s.variants("Move", 0, ["", ""], &[("To", 2, 0, &[("0", "", 0, i32), ("1", "", 0, i32)])]);
+    let shape = s.finish(14, root);
+    same(shape, &vec![Move::To(1, -1)][0]);
+    damaged::<Move>(shape, r#"{"To":[1,-1]}"#);
+}
+
+#[test]
+fn a_type_that_holds_itself_and_deep_input() {
+    #[derive(Serialize, Deserialize, PartialEq, Debug)]
+    struct Tree(Vec<Tree>);
+    let mut s = Shapes::default();
+    // The transparent struct 0 is the list 1 of 0.
+    s.add(&[22, 1]);
+    s.add(&[16, 0]);
+    let shape = s.finish(15, 0);
+    same_json::<Tree>(shape, b"[[],[[]]]");
+    let deep = "[".repeat(100_000);
+    same_json::<Tree>(shape, deep.as_bytes());
+    // Without a limit of its own, the format would let this overflow the stack.
+    let deep: Vec<u8> = [0x91].repeat(1_000_000);
+    assert!(read_blood(&FORMATS[3], shape, &deep).unwrap_err().contains("recursion limit exceeded"));
+}
+
+#[test]
+fn a_list_of_nothing() {
+    let mut s = Shapes::default();
+    s.add(&[0]);
+    s.add(&[16, 0]);
+    let shape = s.finish(16, 1);
+    // `postcard` believes the length: 2^63 elements in ten bytes.
+    let bytes = [0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x01];
+    assert!(read_blood(&FORMATS[6], shape, &bytes).is_err());
+    let few = read_blood(&FORMATS[6], shape, &[3]).unwrap();
+    assert_eq!(few.taken(shape), (vec![3], String::new()));
+}
+
+#[test]
+fn rows_and_pairs() {
+    let mut s = Shapes::default();
+    let [u32, f64, text] = [U32, F64, STR].map(|k| s.add(&[k]));
+    let root = s.structure("Line", 0, &[("name", "", 0, text), ("count", "", 0, u32), ("price", "", 0, f64)]);
+    let shape = s.finish(17, root);
+    let _expected = expect::<0>(shape);
+    let rows = "price,name,count\n0.5,nut,3\n1.5,\"a,b\",4\n";
+    let theirs: Vec<Line> =
+        csv::Reader::from_reader(rows.as_bytes()).deserialize().map(Result::unwrap).collect();
+    let ours: Vec<Value> =
+        csv::Reader::from_reader(rows.as_bytes()).deserialize().map(Result::unwrap).collect();
+    fn table<T: Serialize>(all: &[T]) -> String {
+        let mut to = csv::Writer::from_writer(Vec::new());
+        all.iter().for_each(|x| to.serialize(x).unwrap());
+        String::from_utf8(to.into_inner().unwrap()).unwrap()
+    }
+    assert_eq!(table(&ours), table(&theirs));
+    let pairs = serde_urlencoded::to_string(&theirs[1]).unwrap();
+    let ours: Value = serde_urlencoded::from_str(&pairs).unwrap();
+    assert_eq!(serde_urlencoded::to_string(&ours).unwrap(), pairs);
+}
+
+#[test]
+fn the_expected_type_is_that_of_the_innermost_call() {
+    let of = |id, kind| {
+        let mut s = Shapes::default();
+        s.add(&[kind]);
+        s.finish(id, 0)
+    };
+    let (text, number) = (of(20, STR), of(21, U8));
+    let get = |json| serde_json::from_str::<Value>(json);
+    let _outer = expect::<0>(text);
+    {
+        let _inner = expect::<0>(number);
+        assert_eq!(get("3").unwrap().taken(number).0, [3]);
+    }
+    assert_eq!(get("\"a\"").unwrap().taken(text).1, "a");
+    let elsewhere = std::thread::spawn(|| serde_json::from_str::<Value>("3").unwrap_err().to_string());
+    assert!(elsewhere.join().unwrap().contains("another thread"));
+}
+
+/// `cargo test --release -p formats -- --ignored --nocapture`
+#[test]
+#[ignore = "a measurement"]
+fn speed() {
+    let line = |i: u32| Line { name: format!("article {i}"), count: i, price: f64::from(i) / 8.0 };
+    let orders: Vec<Order> = (0..4500)
+        .map(|i| Order { id: i, lines: (0..3).map(|k| line(i as u32 * 3 + k)).collect(), ..an_order() })
+        .collect();
+    let mut s = Shapes::default();
+    let [u32, u64, i32, f64, text, bool] = [U32, U64, I32, F64, STR, BOOL].map(|k| s.add(&[k]));
+    let line = s.structure("Line", 0, &[("name", "", 0, text), ("count", "", 0, u32), ("price", "", 0, f64)]);
+    let (lines, note, tags) = (s.add(&[16, line]), s.add(&[15, text]), s.add(&[17, text, i32]));
+    let fields = [
+        ("id", "", 0, u64),
+        ("note", "", 3, note),
+        ("paid", "", 0, bool),
+        ("lines", "", 0, lines),
+        ("tags", "", 0, tags),
+    ];
+    let order = s.structure("Order", 0, &fields);
+    let root = s.add(&[16, order]);
+    let shape = s.finish(30, root);
+    let _expected = expect::<0>(shape);
+    fn best<T>(mut run: impl FnMut() -> T) -> f64 {
+        let time = |run: &mut dyn FnMut() -> T| {
+            let start = std::time::Instant::now();
+            std::hint::black_box(run());
+            start.elapsed().as_secs_f64() * 1e3
+        };
+        (0..60).map(|_| time(&mut run)).fold(f64::MAX, f64::min)
+    }
+    for format in FORMATS.iter().filter(|f| f.name != "yaml" && f.name != "toml" && f.name != "pretty json") {
+        let bytes = write(format, &orders).unwrap();
+        let ours: Value = read(format, &bytes).unwrap();
+        let writing = (best(|| write(format, &orders)), best(|| write(format, &ours)));
+        let reading = (best(|| read::<Vec<Order>>(format, &bytes)), best(|| read::<Value>(format, &bytes)));
+        println!(
+            "{:14} {:7} bytes: write {:.2} ms, derive {:.2}; read {:.2} ms, derive {:.2}",
+            format.name,
+            bytes.len(),
+            writing.1,
+            writing.0,
+            reading.1,
+            reading.0
+        );
+    }
+}
