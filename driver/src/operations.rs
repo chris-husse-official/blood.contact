@@ -8,7 +8,8 @@
 //! ```
 //!
 //! An operation belongs to one caller, who ends it once, and uses it from one thread at a time. The objects it was
-//! started with as `&T` have to stay until it has ended. Nothing else is borrowed: a text or a slice is copied.
+//! started with as `&T` have to stay until it has ended, and nobody may even read an object or a slice that it was started
+//! with as `&mut`. Nothing else is borrowed: a text or a `&` slice is copied.
 //!
 //! The operation and its future live in one block. A small task that the runtime runs, and that owns a half of the
 //! block, polls the future there. So the caller can drop the future itself, at any time, and be sure that nothing
@@ -225,7 +226,7 @@ const PRELUDE: &str = r#"
             progress: Mutex::new(Progress { step: Step::Running(future), task: rt::option::Option::None }),
             store,
         });
-        spawn(Task(operation.clone()));
+        begin(Task(operation.clone()));
         Reply { status: 0, word: Arc::into_raw(operation) as usize as u64 }
     }
 
@@ -292,6 +293,56 @@ const PRELUDE: &str = r#"
         true
     }
 
+    /// The number of the first operation that has finished, from 1, or 0.
+    fn first(operations: &[u64]) -> u64 {
+        let ended = |operation: &u64| unsafe { head(*operation) }.finished.load(Ordering::Acquire);
+        operations.iter().position(ended).map_or(0, |i| i as u64 + 1)
+    }
+
+    /// Rings for a thread of the caller's that waits for several operations, in a way of its own.
+    #[repr(C)]
+    struct Bell {
+        /// The caller's: its address says which bell it is.
+        word: rt::sync::atomic::AtomicU32,
+        ring: extern "C" fn(u64, *mut rt::ffi::c_void),
+        context: *mut rt::ffi::c_void,
+    }
+
+    /// `ring` may be called on every thread: see [`listen`].
+    unsafe impl rt::marker::Send for Bell {}
+    unsafe impl rt::marker::Sync for Bell {}
+
+    impl Wake for Bell {
+        /// The word stays until this returns, even if the caller has left meanwhile.
+        fn wake(self: Arc<Self>) {
+            (self.ring)(&self.word as *const _ as usize as u64, self.context);
+        }
+    }
+
+    /// `ring` is called, on any thread, with the address of a word that is 0 at first, once for each of these that ends
+    /// from now on. One that has ended before is seen by [`first`] after this.
+    fn listen(
+        operations: &[u64],
+        ring: extern "C" fn(u64, *mut rt::ffi::c_void),
+        context: *mut rt::ffi::c_void,
+    ) -> u64 {
+        let bell = Arc::new(Bell { word: rt::sync::atomic::AtomicU32::new(0), ring, context });
+        for operation in operations {
+            let waiter = Waker::from(bell.clone());
+            *lock(&unsafe { head(*operation) }.waiter) = rt::option::Option::Some(waiter);
+        }
+        Arc::into_raw(bell) as usize as u64
+    }
+
+    /// The caller waits no more, and has nothing to do with the bell from here on.
+    unsafe fn leave(operations: &[u64], bell: u64) {
+        for operation in operations {
+            let waiter = lock(&unsafe { head(*operation) }.waiter).take();
+            rt::mem::drop(waiter);
+        }
+        rt::mem::drop(unsafe { Arc::from_raw(bell as usize as *const Bell) });
+    }
+
     fn cancel(operation: u64) -> Reply {
         let ended = Ended(operation as usize as *const Head);
         let head = unsafe { head(operation) };
@@ -301,6 +352,9 @@ const PRELUDE: &str = r#"
         if dropped { Reply { status: 0, word: 0 } } else { PANICKED }
     }
 "#;
+
+/// What works for every operation, or for several: also the keys in the view.
+pub const SHARED: [&str; 5] = ["wait_for", "cancel", "first", "listen", "leave"];
 
 /// The wrappers for all functions that can be started, and what they need. Nothing if there is none.
 pub fn operations(krate: &Crate) -> String {
@@ -324,11 +378,24 @@ pub fn operations(krate: &Crate) -> String {
 ",
                 awaited.block_on, start.spawn
             );
-            let [wait_for, cancel] = shared_symbols(krate);
+            source += &begin(krate);
+            let [wait_for, cancel, first, listen, leave] = shared_symbols(krate);
             let word = "Reply { status: 0, word: wait_for(unsafe { head(operation) }, nanoseconds) as u64 }";
             let declared = ["operation: u64", "nanoseconds: u64"].map(String::from);
             source += &extern_function(&wait_for, &declared, &format!("            {word}\n"));
             source += &extern_function(&cancel, &declared[..1], "            cancel(operation)\n");
+            let all = "unsafe { slice(operations, count as usize) }";
+            let given = ["operations: *const u64", "count: u64"].map(String::from);
+            let word = format!("            Reply {{ status: 0, word: first({all}) }}\n");
+            source += &extern_function(&first, &given, &word);
+            let bell = ["ring: extern \"C\" fn(u64, *mut rt::ffi::c_void)", "context: *mut rt::ffi::c_void"];
+            let declared = [&given[..], &bell.map(String::from)].concat();
+            let word = format!("            Reply {{ status: 0, word: listen({all}, ring, context) }}\n");
+            source += &extern_function(&listen, &declared, &word);
+            let declared = [&given[..], &["bell: u64".into()]].concat();
+            let body =
+                format!("            unsafe {{ leave({all}, bell) }}; Reply {{ status: 0, word: 0 }}\n");
+            source += &extern_function(&leave, &declared, &body);
         }
         source += &start_wrapper(f, start);
         source += &wait_wrapper(f, start);
@@ -336,14 +403,43 @@ pub fn operations(krate: &Crate) -> String {
     source
 }
 
-/// Of the functions that work for every operation: `wait_for` and `cancel`.
-pub fn shared_symbols(krate: &Crate) -> [String; 2] {
-    ["wait_for", "cancel"].map(|name| format!("__blood_{}__0{name}", krate.name))
+/// Of the functions that work for every operation.
+pub fn shared_symbols(krate: &Crate) -> [String; 5] {
+    SHARED.map(|name| format!("__blood_{}__0{name}", krate.name))
+}
+
+/// Hands a new operation to the runtime. If the crate can get the thread ready for that, the future first goes to where it
+/// waits: whoever has started an operation can rely on that, as after a call in Rust that returns a future. One that ends
+/// there needs no task. The task asks a future again that has not, so no wake is lost.
+fn begin(krate: &Crate) -> String {
+    let Some(enter) = &krate.enter else {
+        return "
+    fn begin(task: impl rt::future::Future<Output = ()> + rt::marker::Send + 'static) {
+        spawn(task)
+    }
+"
+        .into();
+    };
+    format!(
+        "
+    fn begin(mut task: impl rt::future::Future<Output = ()> + rt::marker::Unpin + rt::marker::Send + 'static) {{
+        {enter}();
+        let mut context = Context::from_waker(Waker::noop());
+        if rt::pin::Pin::new(&mut task).poll(&mut context).is_pending() {{
+            spawn(task);
+        }}
+    }}
+"
+    )
 }
 
 fn start_wrapper(function: &Function, start: &Start) -> String {
     let kept = |(i, (_, shape)): (usize, &(String, Shape))| {
         let argument = argument(i, shape);
+        // Blood uses neither the object nor the elements until the operation has ended.
+        if start.taken.contains(&i) {
+            return argument;
+        }
         // A copy of what is behind a `&`, or of what may be there.
         let optional = shape.optional();
         let copied = |plain: String, optionally: &str, passed: &str| match optional {

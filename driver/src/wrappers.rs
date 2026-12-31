@@ -41,12 +41,12 @@
 //! The call itself stands outside `unsafe`, so rustc checks that it is a safe one.
 
 use crate::closures;
-use crate::encode::{checked, decode, element, encode, words};
+use crate::encode::{buffer, checked, decode, element, encode, words};
 use crate::erased;
 use crate::exact;
 use crate::operations::operations;
 use crate::parcel;
-use crate::subset::{Crate, Function, Nested, Object, Shape};
+use crate::subset::{Crate, Function, Nested, Object, Shape, is_loose};
 use std::fmt::Write;
 
 const PRELUDE: &str = r#"
@@ -111,6 +111,16 @@ const PRELUDE: &str = r#"
             rt::result::Result::Err(_) => rt::panic!("a number from Blood does not fit this target"),
         };
         rt::iter::Iterator::collect(rt::iter::Iterator::map(list.iter(), fits))
+    }
+
+    /// Blood counts nanoseconds in an `i64`, which are 292 years.
+    fn nanoseconds(of: &rt::time::Duration) -> u64 {
+        rt::cmp::Ord::min(of.as_nanos(), i64::MAX as u128) as u64
+    }
+
+    /// No time is left where Blood's is negative, as in `end - now`.
+    fn duration(nanoseconds: u64) -> rt::time::Duration {
+        rt::time::Duration::from_nanos(rt::cmp::Ord::max(nanoseconds as i64, 0) as u64)
     }
 
     fn hash_of<T: rt::hash::Hash>(value: &T) -> u64 {
@@ -262,7 +272,7 @@ pub fn module(krate: &Crate) -> String {
     }
     for shape in &krate.types {
         if let Shape::Object(object) = shape {
-            source += &drop_wrapper(object, &krate.exact).unwrap_or_default();
+            source += &drop_wrapper(object, krate).unwrap_or_default();
         }
     }
     if krate.uses_streams() {
@@ -278,17 +288,16 @@ pub fn module(krate: &Crate) -> String {
         source += closures::PRELUDE;
     }
     for f in krate.functions.iter().chain(&krate.helpers) {
-        source += &wrapper(f, &f.symbol, &krate.exact, argument);
+        source += &wrapper(f, &f.symbol, krate, argument);
         if let Some(symbol) = &f.lent_symbol {
-            source +=
-                &wrapper(
-                    f,
-                    symbol,
-                    &krate.exact,
-                    |i, shape| {
-                        if i == 0 { lent_self(shape) } else { argument(i, shape) }
-                    },
-                );
+            source += &wrapper(
+                f,
+                symbol,
+                krate,
+                |i, shape| {
+                    if i == 0 { lent_self(shape) } else { argument(i, shape) }
+                },
+            );
         }
     }
     if krate.serde.is_some() || krate.keeps_serde_values() {
@@ -301,11 +310,9 @@ pub fn module(krate: &Crate) -> String {
     source + "}\n"
 }
 
-fn drop_wrapper(
-    Object { path, drop_symbol, elements, size, .. }: &Object,
-    exact: &[usize],
-) -> Option<String> {
+fn drop_wrapper(Object { path, drop_symbol, elements, size, .. }: &Object, krate: &Crate) -> Option<String> {
     let drop_symbol = drop_symbol.as_ref()?;
+    let enter = entered(krate);
     if !elements.is_empty() {
         // The size is from the first run, which has another `Any`: see `erased.rs`.
         let mut body = format!(
@@ -315,18 +322,24 @@ fn drop_wrapper(
         for (p, _) in elements.iter().enumerate().filter(|(_, e)| e.is_read()) {
             let _ = writeln!(body, "            let _making{p} = serde_any::expect_none::<{p}>();");
         }
+        body += &format!("            {enter}\n");
         body += "            unsafe { rt::ptr::drop_in_place(object) }; Reply { status: 0, word: 0 }\n";
         let declared = [format!("object: *mut {path}")];
-        return Some(sized_function(drop_symbol, elements.len(), exact, &declared, &body));
+        return Some(sized_function(drop_symbol, elements.len(), &krate.exact, &declared, &body));
     }
     Some(format!(
         "
     #[unsafe(no_mangle)]
     pub extern \"C\" fn {drop_symbol}(object: *mut {path}) -> Reply {{
-        guard(|| {{ unsafe {{ rt::ptr::drop_in_place(object) }}; Reply {{ status: 0, word: 0 }} }})
+        guard(|| {{ {enter} unsafe {{ rt::ptr::drop_in_place(object) }}; Reply {{ status: 0, word: 0 }} }})
     }}
 "
     ))
+}
+
+/// Runs the crate's function that gets the thread ready, if there is one.
+fn entered(krate: &Crate) -> String {
+    krate.enter.as_ref().map(|path| format!("{path}();")).unwrap_or_default()
 }
 
 /// How one parameter arrives, and what the wrapper does with it.
@@ -379,7 +392,7 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
     match shape {
         Shape::Scalar("usize") => new(format!("{a}: u64"), checked("usize", "u64", &a)),
         Shape::Scalar("isize") => new(format!("{a}: i64"), checked("isize", "i64", &a)),
-        Shape::Scalar(name) if *name != "char" => new(format!("{a}: {name}"), a.clone()),
+        Shape::Scalar(name) if !is_loose(name) => new(format!("{a}: {name}"), a.clone()),
         // Blood's `str` is always UTF-8.
         Shape::Str => new(
             format!("{a}: *const u8, {a}_len: u64"),
@@ -394,7 +407,7 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
             let (pointer, make) = if *mutable { ("*mut", "slice_mut") } else { ("*const", "slice") };
             new(format!("{a}: {pointer} {element}, {a}_len: u64"), format!("{make}({a}, {len})"))
         }
-        Shape::Plain(_) | Shape::Scalar("char") => {
+        Shape::Plain(_) | Shape::Scalar(_) => {
             let (declared, prepared) = plain_argument(&a, shape);
             Argument { moves: shape.holds_element(), ..new(declared, prepared) }
         }
@@ -416,11 +429,7 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
             Argument { declared: String::new(), prepared, passed, moves: false }
         }
         Shape::Closure(closure) => closures::argument(&a, closure),
-        Shape::Message { .. }
-        | Shape::Copied(_)
-        | Shape::Cow(_)
-        | Shape::Definition(_)
-        | Shape::Scalar(_) => {
+        Shape::Message { .. } | Shape::Copied(_) | Shape::Cow(_) | Shape::Definition(_) => {
             unreachable!("refused as a parameter")
         }
         Shape::Element { number, .. } => {
@@ -446,6 +455,16 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
         }
         Shape::Object(object) => {
             Argument { moves: true, ..new(format!("{a}: *mut {}", object.path), format!("{a}.read()")) }
+        }
+        Shape::Ref { mutable: true, to } if matches!(**to, Shape::String | Shape::Vec(_)) => {
+            let Argument { declared, prepared, .. } = argument(i, to);
+            Argument {
+                declared: format!("{declared}, {a}_out: *mut [u64; 3]"),
+                // A future takes what it uses, and the list has to be here afterwards.
+                prepared: prepared.replacen("let ", "let mut ", 1) + &format!(" let {a}_at = &mut {a};"),
+                passed: format!("{a}_at"),
+                moves: false,
+            }
         }
         Shape::Ref { mutable, to } => match &**to {
             Shape::Object(object) if *mutable => {
@@ -521,7 +540,7 @@ pub fn call(function: &Function, arguments: &[Argument]) -> String {
 fn wrapper(
     function: &Function,
     symbol: &str,
-    exact: &[usize],
+    krate: &Crate,
     argument: impl Fn(usize, &Shape) -> Argument,
 ) -> String {
     let arguments: Vec<Argument> =
@@ -539,16 +558,19 @@ fn wrapper(
         // The call is a part of the future: it may need the runtime as well.
         call = format!("{}({})", awaited.block_on, future(function, &call));
     }
+    let enter =
+        if function.awaited.is_some() { String::new() } else { format!("            {}\n", entered(krate)) };
     let body = format!(
-        "{}{}            let value = {call};\n{}",
+        "{enter}{}{}            let value = {call};\n{}{}",
         types(function),
         prepared(function, &arguments),
+        given_back(function),
         stored(function)
     );
     if function.elements.is_empty() {
         extern_function(symbol, &declared, &body)
     } else {
-        sized_function(symbol, function.elements.len(), exact, &declared, &body)
+        sized_function(symbol, function.elements.len(), &krate.exact, &declared, &body)
     }
 }
 
@@ -712,6 +734,17 @@ pub fn prepared(function: &Function, arguments: &[Argument]) -> String {
     body
 }
 
+/// The statements that hand each text or list that the call may have changed back to Blood.
+fn given_back(function: &Function) -> String {
+    let parameters = function.parameters.iter().enumerate();
+    let changed = parameters.filter_map(|(i, (_, shape))| Some((i, shape.changed_buffer()?)));
+    changed.fold(String::new(), |mut body, (i, shape)| {
+        let buffer = buffer(shape, &format!("a{i}"));
+        let _ = writeln!(body, "            unsafe {{ a{i}_out.write(hand_over({buffer})) }};");
+        body
+    })
+}
+
 /// The statement that hands the variable `value` to Blood and gives the `Reply`.
 pub fn stored(function: &Function) -> String {
     let mut slots = 0;
@@ -720,14 +753,20 @@ pub fn stored(function: &Function) -> String {
         format!("{{ let mut word = 0; unsafe {{ {stored}}} Reply {{ status: {status}, word }} }}")
     };
     let result = store(&function.result, 0);
-    match &function.error {
-        None => format!("            {result}\n"),
-        Some(error) => format!(
-            "            match value {{\n                rt::result::Result::Ok(value) => {result}\n                \
+    let turned = if function.is_turned {
+        "            let value = rt::option::Option::transpose(value);\n"
+    } else {
+        ""
+    };
+    turned.to_string()
+        + &match &function.error {
+            None => format!("            {result}\n"),
+            Some(error) => format!(
+                "            match value {{\n                rt::result::Result::Ok(value) => {result}\n                \
              rt::result::Result::Err(value) => {}\n            }}\n",
-            store(error, 1)
-        ),
-    }
+                store(error, 1)
+            ),
+        }
 }
 
 /// The objects in a result, in the order in which [`encode`] numbers their slots.

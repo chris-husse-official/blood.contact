@@ -57,6 +57,8 @@ pub struct Crate {
     pub serde: Serde,
     /// The numbers that the generic types are compiled for: see [`crate::exact`].
     pub exact: Vec<usize>,
+    /// The path of the function that gets a thread ready for calls that are not `async`.
+    pub enter: Option<String>,
 }
 
 impl Crate {
@@ -177,6 +179,14 @@ pub enum Shape {
 }
 
 impl Shape {
+    /// The `String` or the `Vec` behind a `&mut`.
+    pub fn changed_buffer(&self) -> Option<&Shape> {
+        match self {
+            Shape::Ref { mutable: true, to } if matches!(**to, Shape::String | Shape::Vec(_)) => Some(to),
+            _ => None,
+        }
+    }
+
     /// The opaque type in a result, if it has one. In a tuple there can be more: this is the first.
     pub fn opaque(&self) -> Option<&Object> {
         match self {
@@ -211,11 +221,11 @@ impl Shape {
         }
     }
 
-    /// Whether a tuple, an array or a `char` is a part of such plain data. Blood does not lay them out as Rust does, so
+    /// Whether a tuple, an array, a `char` or a `Duration` is a part of such plain data. Blood does not lay them out as Rust does, so
     /// it cannot read a slice of them in place.
     fn has_loose_parts(&self) -> bool {
         match self {
-            Shape::Scalar(name) => *name == "char",
+            Shape::Scalar(name) => is_loose(name),
             Shape::Plain(Plain { kind: PlainKind::Tuple | PlainKind::Array, .. }) => true,
             Shape::Plain(plain) => {
                 plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.has_loose_parts())
@@ -340,6 +350,8 @@ pub struct Function {
     pub awaited: Option<Awaited>,
     /// What stands before and after the call, if its result goes into a box.
     pub around: (String, String),
+    /// Whether it gives an `Option<Result<T, E>>` that crosses as a `Result<Option<T>, E>`.
+    pub is_turned: bool,
 }
 
 impl Function {
@@ -382,8 +394,11 @@ pub struct Start {
     /// The wrapper that starts it, and the one that waits for its result.
     pub symbol: String,
     pub wait: String,
-    /// The parameters that the operation borrows until it has ended. It has copies of all others.
+    /// The parameters that the operation borrows until it has ended.
     pub lent: Vec<usize>,
+    /// The ones that it may change until then, an object or a slice: Blood gives each away, and gets it back at the end.
+    /// The operation has copies of all others.
+    pub taken: Vec<usize>,
 }
 
 /// Describes the crate. Everything that cannot cross is reported as a compile error, or as skipped if the
@@ -398,14 +413,14 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
             let holder = marked.types.iter().find(|t| t.is_data).expect("one that reaches it");
             let (name, span) = (tcx.item_name(item), holder.span);
             paths.entry(item).or_insert_with(|| data::path_of(tcx, item));
-            let (methods, elements) = (Methods::None, Vec::new());
             marked.types.push(ExposedType {
                 item,
                 alias: None,
                 name,
                 span,
-                methods,
-                elements,
+                methods: Methods::None,
+                traits: Vec::new(),
+                elements: Vec::new(),
                 is_data: false,
             });
         } else {
@@ -485,6 +500,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
         skipped: collector.skipped,
         serde: collector.serde,
         exact: collector.exact,
+        enter: collector.runtime.enter,
     };
     futures::check_names(&mut krate);
     krate.find_recursive();
@@ -500,7 +516,12 @@ fn paths_from_root(tcx: TyCtxt<'_>) -> HashMap<DefId, String> {
             let Res::Def(kind, item) = child.res else { continue };
             if !matches!(
                 kind,
-                DefKind::Struct | DefKind::Enum | DefKind::TyAlias | DefKind::Fn | DefKind::Mod
+                DefKind::Struct
+                    | DefKind::Enum
+                    | DefKind::TyAlias
+                    | DefKind::Trait
+                    | DefKind::Fn
+                    | DefKind::Mod
             ) || !child.vis.is_accessible_from(CRATE_DEF_ID, tcx)
                 || child.ident.name == kw::Underscore
                 || paths.contains_key(&item)
@@ -532,7 +553,8 @@ struct Refusal<'tcx> {
 const NOT_FILLED: &str = "generic: expose it through a free function";
 const NOT_LISTED: &str = "not in the list of `blood::expose`";
 const UNSUPPORTED: &str = "cannot cross to Blood";
-const CHANGES_A_COPY: &str = "would change a copy: only objects can be changed in place";
+const CHANGES_A_COPY: &str =
+    "would change a copy: only objects, texts and lists of numbers can be changed in place";
 const STAYS: &str = "owns a text or a list that stays in Rust: return its parts, or a copy of it";
 const NAMELESS: &str = "has no name, and Blood needs one:";
 /// How a generic type is exposed.
@@ -660,6 +682,16 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         }
         if !self.paths.contains_key(&t.named()) {
             error("cannot be named from the crate root: make its module public or re-export it");
+        }
+        for of in &t.traits {
+            let name = tcx.item_name(*of);
+            if !self.paths.contains_key(of) {
+                error(&format!(
+                    "gets methods of `{name}`, which cannot be named from the crate root: re-export the trait"
+                ));
+            } else if !generic::implements(tcx, generic::env_of(tcx, t), *of, t.ty(tcx)) {
+                error(&format!("does not implement `{name}`, at least not for every lifetime"));
+            }
         }
         for other in &self.types[..i] {
             if self.erased(other.ty(tcx)) == self.erased(t.ty(tcx)) {
@@ -789,6 +821,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         }
         match *ty.kind() {
             ty::Char => Some(Shape::Scalar("char")),
+            ty::Adt(adt, _) if self.is_duration(adt) => Some(Shape::Scalar("duration")),
             ty::Tuple(parts) if TUPLES.contains(&parts.len()) => {
                 parts.iter().map(|part| self.data(part, unexposed)).collect::<Option<_>>().map(tuple)
             }
@@ -977,7 +1010,9 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                     refuse("is private to its crate, so it cannot be exposed to Blood")
                 }
             }
-            ty::Alias(ty::Opaque, _) => refuse("has no name, and Blood needs one: return it alone, or in an `Option` or a `Result`"),
+            ty::Alias(ty::Opaque, _) => {
+                refuse("has no name, and Blood needs one: return it alone, or in an `Option` or a `Result`")
+            }
             // rustc wants the name of a type only for a message that it gets to see.
             _ => match not_data {
                 NotData { ty: part, why, .. } if part == ty => refuse(why),
@@ -1009,6 +1044,13 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
 
     fn is_string(&self, adt: AdtDef<'tcx>) -> bool {
         self.tcx.is_lang_item(adt.did(), LangItem::String)
+    }
+
+    /// Whether it is the `Duration` of the standard library, and the crate says nothing else about that.
+    fn is_duration(&self, adt: AdtDef<'tcx>) -> bool {
+        self.tcx.is_diagnostic_item(Symbol::intern("Duration"), adt.did())
+            && self.exposed(adt.did()).is_none()
+            && !self.stand_ins.iter().any(|s| s.item == adt.did())
     }
 
     fn is_vec(&self, adt: AdtDef<'tcx>) -> bool {
@@ -1045,6 +1087,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             // In Blood these have 64 bits on every target.
             ty::Int(ty::IntTy::Isize) | ty::Uint(ty::UintTy::Usize) => (size == 8).then_some((size, align)),
             ty::Bool | ty::Int(_) | ty::Uint(_) | ty::Float(_) => Some((size, align)),
+            ty::Adt(adt, _) if self.is_duration(adt) => None,
             ty::Adt(adt, args) if adt.is_struct() => {
                 let (mut end, mut max_align) = (0u64, 1);
                 for (i, field) in adt.non_enum_variant().fields.iter().enumerate() {
@@ -1074,10 +1117,21 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         let tcx = self.tcx;
         let impls = tcx.inherent_impls(t.item).iter();
         let items = impls.flat_map(|i| tcx.associated_items(*i).in_definition_order());
-        let methods: Vec<_> = items
+        let mut methods: Vec<_> = items
             .filter(|f| f.is_fn() && tcx.visibility(f.def_id).is_public())
             .filter_map(|f| Some((f, self.arguments(t, f.def_id)?)))
             .collect();
+        for (method, args) in self.methods_of_traits(t) {
+            if methods.iter().any(|(m, _)| m.name() == method.name()) {
+                let reason = format!(
+                    "`{}` has it, and the type has a method of its own, or of an earlier trait, with that name",
+                    tcx.item_name(tcx.parent(method.def_id))
+                );
+                self.skipped.push(Skipped { item: format!("{}::{}", t.name, method.name()), reason });
+            } else {
+                methods.push((method, args));
+            }
+        }
         self.scope = t.elements.clone();
         let is_plain = !self.objects.contains_key(&self.erased(t.ty(tcx)));
         let of_traits: Vec<_> = (traits::METHODS.iter())
@@ -1095,8 +1149,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             };
             for name in names.iter().filter(|n| !has(n.name)) {
                 let message = format!(
-                    "has no public method `{name}`, neither of its own nor from a trait that Blood knows. A \
-                     method of another trait is reached through a free function"
+                    "has no public method `{name}`, neither of its own nor from a trait that Blood knows. For a \
+                     method of another trait, name that: `traits = [Trait]`"
                 );
                 self.error(name.span, t.name.as_str(), &message);
             }
@@ -1264,7 +1318,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             return Err("unsafe to call: expose a safe free function around it".into());
         }
 
-        let is_filled = of_alias || is_generic;
+        let of_named = tcx.trait_of_assoc(item);
+        let is_filled = of_alias || is_generic || of_named.is_some();
         let signature = match of_trait {
             Some(m) => generic::normalized(tcx, item, m.signature(tcx, signature)),
             None if is_filled => generic::normalized(tcx, item, signature),
@@ -1296,10 +1351,10 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         self.check_made(&parameters, &elements)?;
         let future_gives = self.future_output(item, signature.output());
         let output = future_gives.unwrap_or(signature.output());
+        let turned = self.turned(output);
         let (ok, error) = match *output.kind() {
-            ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => {
-                (args.type_at(0), Some(args.type_at(1)))
-            }
+            _ if turned.is_some() => turned.map(|(some, error)| (some, Some(error))).expect("it is"),
+            ty::Adt(adt, args) if self.is_result(adt) => (args.type_at(0), Some(args.type_at(1))),
             _ => (output, None),
         };
         let result = self.result(ok).map_err(|e| if ok.is_ref() { e } else { self.about_value(e) });
@@ -1314,8 +1369,9 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             exposed.alias.map(|alias| (exposed.ty(tcx), count(alias)))
         };
         let bounds = tcx.predicates_of(item);
-        // Those of the `impl` hold for every lifetime then: `generic::arguments` has seen to that.
-        let bounds = if of_alias {
+        // Those of the `impl` hold for every lifetime then: `generic::arguments` has seen to that, and `check_type` to
+        // those of a trait that the mark names.
+        let bounds = if of_alias || of_named.is_some() {
             bounds.instantiate_own(tcx, args).map(|(bound, _)| bound).collect()
         } else {
             bounds.instantiate(tcx, args).predicates
@@ -1342,15 +1398,20 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
 
         let (path, name, blood_name) = match owner {
             Some(owner) => (
-                match of_trait {
-                    Some(m) => {
+                match (of_trait, of_named) {
+                    (Some(m), _) => {
                         let object = self.objects.get(&self.erased(owner.ty(tcx))).map(|object| &object.path);
                         m.call(object.unwrap_or(&self.paths[&owner.named()]))
                     }
-                    None if !owner.elements.is_empty() => {
+                    (None, Some(of)) => {
+                        let object = self.objects.get(&self.erased(owner.ty(tcx))).map(|object| &object.path);
+                        let path = object.unwrap_or(&self.paths[&owner.named()]);
+                        format!("<{path} as {}>::{ident}", self.paths[&of])
+                    }
+                    _ if !owner.elements.is_empty() => {
                         format!("<{}>::{ident}", self.objects[&self.erased(owner.ty(tcx))].path)
                     }
-                    None => format!("{}::{ident}", self.paths[&owner.named()]),
+                    _ => format!("{}::{ident}", self.paths[&owner.named()]),
                 },
                 format!("{}__{bare_name}", owner.name),
                 format!("{}::{bare_name}", owner.name),
@@ -1382,6 +1443,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             elements,
             awaited: None,
             around: boxed.map(|boxed| boxed.around).unwrap_or_default(),
+            is_turned: turned.is_some(),
         };
         if let Some(block_on) = block_on {
             let start = match self.start(item, owner, signature, output, &function) {
@@ -1424,6 +1486,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             Shape::Ref { to, .. } if matches!(**to, Shape::Str | Shape::Slice { .. }) => {
                 "borrows a borrow: take it without the first `&`"
             }
+            // Rust changes a copy, and Blood gets that back.
+            shape if shape.changed_buffer().is_some() => return Ok(shape.clone()),
             Shape::Ref { mutable: true, .. } => CHANGES_A_COPY,
             Shape::Ref { to, .. } if to.holds_element() => return Ok(shape),
             shape if shape.owns_buffer() => {
@@ -1511,6 +1575,18 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         }
     }
 
+    /// `Option<T>` and `E` for an `Option<Result<T, E>>` that cannot cross as data: a stream or a set of tasks gives
+    /// those.
+    fn turned(&self, ty: Ty<'tcx>) -> Option<(Ty<'tcx>, Ty<'tcx>)> {
+        let ty::Adt(option, args) = *ty.kind() else { return None };
+        let ty::Adt(result, of) = *args.types().next()?.kind() else { return None };
+        if !self.is_option(option) || !self.is_result(result) || self.result(ty).is_ok() {
+            return None;
+        }
+        let some = Ty::new_adt(self.tcx, option, self.tcx.mk_args(&[of.type_at(0).into()]));
+        Some((some, of.type_at(1)))
+    }
+
     /// The error `ty` of the function `item`: plain data, or else its text.
     fn error_type(&self, item: DefId, ty: Ty<'tcx>) -> Result<Shape, String> {
         let tcx = self.tcx;
@@ -1522,7 +1598,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             return Ok(self.nested(ty, data, Passed::ByValue));
         }
         match (self.data(ty, &mut unexposed), unexposed.first()) {
-            (None | Some(Shape::String | Shape::Vec(_) | Shape::Cow(_) | Shape::Scalar("char")), _) => {}
+            (None | Some(Shape::String | Shape::Vec(_) | Shape::Cow(_)), _) => {}
+            (Some(Shape::Scalar(name)), _) if is_loose(name) => {}
             (Some(Shape::Plain(Plain { kind: PlainKind::Tuple | PlainKind::Array, .. })), _) => {}
             (Some(data), None) => return Ok(data),
             (Some(_), Some(part)) => {
@@ -1631,6 +1708,11 @@ fn scalar(ty: Ty<'_>) -> Option<&'static str> {
         ty::Float(float @ (ty::FloatTy::F32 | ty::FloatTy::F64)) => Some(float.name_str()),
         _ => None,
     }
+}
+
+/// Whether a value of this scalar is not in Blood's memory what it is in Rust's.
+pub fn is_loose(scalar: &str) -> bool {
+    matches!(scalar, "char" | "duration")
 }
 
 /// How many parts a tuple may have: as many as Blood's standard library can compare.

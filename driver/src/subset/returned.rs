@@ -68,11 +68,13 @@ impl<'tcx> Collector<'_, 'tcx> {
     fn call_method(&mut self, t: &ExposedType, kind: ClosureKind) -> Result<Function, String> {
         let tcx = self.tcx;
         let alias = t.alias.expect("only a `pub type` can name one");
-        let of_trait = self.held(t.ty(tcx)).and_then(|held| held.principal_def_id()).expect("a closure has one");
+        let of_trait =
+            self.held(t.ty(tcx)).and_then(|held| held.principal_def_id()).expect("a closure has one");
         // Whose parameters all lifetimes are, as for the methods of other types.
         let item = tcx.associated_items(of_trait).in_definition_order().find(|m| m.is_fn());
         let item = item.expect("the function that calls it").def_id;
-        let lifetime = |of: DefId| Region::new_late_param(tcx, item, ty::LateParamRegionKind::Named(of)).into();
+        let lifetime =
+            |of: DefId| Region::new_late_param(tcx, item, ty::LateParamRegionKind::Named(of)).into();
         let args = erased::arguments(tcx, alias, |_| erased::WORDS, |p| lifetime(p.def_id));
         let ty = tcx.type_of(alias).instantiate(tcx, args);
         let held = self.held(ty).expect("it was one with other lifetimes");
@@ -97,7 +99,9 @@ impl<'tcx> Collector<'_, 'tcx> {
         for (i, ty) in gets.iter().enumerate() {
             let name = format!("arg{i}");
             if self.closure(&Default::default(), item, ty).is_some() {
-                return Err(format!("`{name}` is a closure itself, and Blood can give one to a function only"));
+                return Err(format!(
+                    "`{name}` is a closure itself, and Blood can give one to a function only"
+                ));
             }
             let shape = self.parameter(ty).map_err(|e| refused(&name, e))?;
             parameters.push((name, shape));
@@ -113,8 +117,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             ty::Adt(adt, args) if self.is_result(adt) => (args.type_at(0), Some(args.type_at(1))),
             _ => (gives, None),
         };
-        let result =
-            self.result(ok).map_err(|Refusal { ty, why }| format!("the result `{ty}` {why}"))?;
+        let result = self.result(ok).map_err(|Refusal { ty, why }| format!("the result `{ty}` {why}"))?;
         let error = error.map(|e| self.error_type(item, e)).transpose()?;
         let aliased = |ty| {
             let exposed = self.exposed_as(ty)?;
@@ -142,17 +145,26 @@ impl<'tcx> Collector<'_, 'tcx> {
             elements: object.elements,
             awaited: None,
             around: Default::default(),
+            is_turned: false,
         })
     }
 
     /// The result `output` of `item` with an `impl Trait` in it replaced by the box that has a name. `None`: there is none
     /// in it.
-    pub fn boxed(&self, item: DefId, output: Ty<'tcx>, closures: &Bounds<'tcx>) -> Result<Option<Boxed<'tcx>>, String> {
+    pub fn boxed(
+        &self,
+        item: DefId,
+        output: Ty<'tcx>,
+        closures: &Bounds<'tcx>,
+    ) -> Result<Option<Boxed<'tcx>>, String> {
         let tcx = self.tcx;
         let is_opaque = |ty: Ty<'tcx>| matches!(ty.kind(), ty::Alias(ty::Opaque, _));
         if is_opaque(output) {
             let Some((output, path)) = self.named_box(item, output, closures)? else { return Ok(None) };
-            return Ok(Some(Boxed { output, around: ("rt::boxed::Box::new(".into(), format!(") as {path}")) }));
+            return Ok(Some(Boxed {
+                output,
+                around: ("rt::boxed::Box::new(".into(), format!(") as {path}")),
+            }));
         }
         let ty::Adt(adt, args) = *output.kind() else { return Ok(None) };
         if !(self.is_option(adt) || self.is_result(adt)) || !is_opaque(args.type_at(0)) {
@@ -173,8 +185,12 @@ impl<'tcx> Collector<'_, 'tcx> {
     ) -> Result<Option<(Ty<'tcx>, String)>, String> {
         let tcx = self.tcx;
         let ty::Alias(ty::Opaque, of) = *ty.kind() else { unreachable!("asked for one that is") };
-        let bounds: Vec<ty::Clause<'tcx>> =
-            tcx.item_bounds(of.def_id).instantiate(tcx, of.args).iter().map(|b| plain(tcx, item, b)).collect();
+        let bounds: Vec<ty::Clause<'tcx>> = tcx
+            .item_bounds(of.def_id)
+            .instantiate(tcx, of.args)
+            .iter()
+            .map(|b| plain(tcx, item, b))
+            .collect();
         let is_future = |b: &ty::Clause<'tcx>| {
             b.as_trait_clause().is_some_and(|b| tcx.is_lang_item(b.def_id(), rustc_hir::LangItem::Future))
         };

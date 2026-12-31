@@ -1,0 +1,141 @@
+//! The methods that a type gets from a trait that `blood::expose` names.
+
+mod common;
+
+use common::json::Json;
+use common::*;
+
+fn view(source: &str) -> Json {
+    let dir = fresh_dir("extension");
+    let out = compile(&dir, "good", &[], source);
+    assert!(out.status.success(), "{source}\n{}", stderr(&out));
+    Json::parse(&std::fs::read_to_string(dir.join("libgood.bview.json")).unwrap())
+}
+
+fn refused(source: &str, want: &[&str]) {
+    let out = compile(&fresh_dir("extension"), "bad", &[], source);
+    assert_eq!(out.status.code(), Some(1), "accepted:\n{source}\n{}", stderr(&out));
+    for part in want {
+        assert!(stderr(&out).contains(part), "no `{part}` for\n{source}\nin\n{}", stderr(&out));
+    }
+}
+
+fn names(view: &Json) -> Vec<String> {
+    let of = |f: &Json| format!("{}::{}", f["owner"].str(), f["name"].str());
+    let mut all: Vec<_> = view["functions"].list().iter().map(of).collect();
+    all.sort();
+    all
+}
+
+fn reason<'a>(view: &'a Json, item: &str) -> &'a str {
+    let skipped = view["skipped"].list().iter().find(|s| s["item"].str() == item);
+    skipped.unwrap_or_else(|| panic!("no {item} in {view:?}"))["reason"].str()
+}
+
+#[test]
+fn listed_methods_of_a_trait() {
+    let view = view(
+        "pub use std::io::{Read, Write};
+         #[blood::expose(methods = [read, write_all, shutdown_all, flush], traits = [Read, Write, Close])]
+         pub use std::net::TcpStream;
+         pub trait Close { fn shutdown_all(&self) -> bool; }
+         impl Close for TcpStream { fn shutdown_all(&self) -> bool { self.shutdown(std::net::Shutdown::Both).is_ok() } }",
+    );
+    assert_eq!(
+        names(&view),
+        ["TcpStream::flush", "TcpStream::read", "TcpStream::shutdown_all", "TcpStream::write_all"]
+    );
+    let read = view["functions"].find("name", "read");
+    assert_eq!(read["result"], Json::parse(r#"{"kind": "usize"}"#));
+    assert_eq!(reason(&view, "TcpStream::read_to_end"), "not in the list of `blood::expose`");
+}
+
+/// Without a list, Blood gets every method that can cross. One of the type's own comes before one of a trait.
+#[test]
+fn every_method_of_a_trait() {
+    let view = view(
+        "pub trait Tools {
+             fn len(&self) -> usize { 7 }
+             fn twice(&self) -> usize { 2 }
+             fn any<T: std::any::Any>(&self, value: T, other: std::marker::PhantomData<T>) {}
+             fn made() -> Self where Self: Sized;
+             fn sent(&self) -> u8 where Self: Send { 1 }
+             fn cell(&self) -> u8 where Self: AsRef<str> { 1 }
+             async fn later(&self) -> u8 { 1 }
+         }
+         impl<T: Default> Tools for std::collections::VecDeque<T> { fn made() -> Self { Self::new() } }
+         #[blood::expose(traits = [Tools])] pub type Numbers = std::collections::VecDeque<f64>;",
+    );
+    let all = names(&view);
+    for name in ["Numbers::twice", "Numbers::made", "Numbers::sent", "Numbers::len"] {
+        assert!(all.iter().any(|n| n == name), "{name} in {all:?}");
+    }
+    assert!(!all.iter().any(|n| n == "Numbers::cell"), "{all:?}");
+    assert!(reason(&view, "Numbers::len").contains("a method of its own"), "{view:?}");
+    assert!(reason(&view, "Numbers::cell").contains("bounds"), "{view:?}");
+    assert!(reason(&view, "Numbers::later").contains("block_on"), "{view:?}");
+}
+
+/// The trait has to be there for every lifetime that the type can have.
+#[test]
+fn a_trait_for_some_lifetimes_only() {
+    refused(
+        "pub trait Keep { fn keep(&self) {} }
+         impl Keep for std::str::Chars<'static> {}
+         #[blood::expose(traits = [Keep])] pub use std::str::Chars;",
+        &["`Chars`", "`Keep`", "every lifetime"],
+    );
+    let view = view(
+        "pub trait Rest { fn rest(&self) -> usize; }
+         impl<'a> Rest for std::str::Chars<'a> { fn rest(&self) -> usize { self.as_str().len() } }
+         #[blood::expose(methods = [as_str, rest], traits = [Rest])] pub use std::str::Chars;",
+    );
+    assert_eq!(names(&view), ["Chars::as_str", "Chars::rest"]);
+}
+
+/// A result can borrow what the trait says it does.
+#[test]
+fn borrows_through_a_trait() {
+    let view = view(
+        "pub trait Least { fn least(&self) -> Option<&str>; }
+         impl Least for std::collections::BTreeSet<String> {
+             fn least(&self) -> Option<&str> { self.iter().next().map(|s| s.as_str()) }
+         }
+         #[blood::expose(methods = [new, least], traits = [Least])]
+         pub type Names = std::collections::BTreeSet<String>;",
+    );
+    let least = view["functions"].find("name", "least");
+    assert_eq!(least["borrows"], Json::parse(r#"[[{"param": 0}]]"#));
+}
+
+/// `next` of a trait makes a type one that Blood's `for` can go through, like Rust's iterators.
+#[test]
+fn next_of_a_trait() {
+    let view = view(
+        "pub trait Steps { fn next(&mut self) -> Option<u64>; }
+         impl Steps for std::ops::Range<u64> { fn next(&mut self) -> Option<u64> { Iterator::next(self) } }
+         impl Steps for std::fs::File { fn next(&mut self) -> Option<u64> { None } }
+         #[blood::expose(methods = [next], traits = [Steps])] pub use std::fs::File;",
+    );
+    assert_eq!(names(&view), ["File::next"]);
+}
+
+#[test]
+fn traits_that_make_no_sense() {
+    let of = |traits: &str, rest: &str| {
+        format!("{rest} #[blood::expose(methods = [flush], traits = {traits})] pub use std::fs::File;")
+    };
+    refused(&of("[Write]", ""), &["there is no trait `Write` in this module", "pub use"]);
+    refused(&of("[Write, Write]", "pub use std::io::Write;"), &["`Write` is listed twice"]);
+    refused(&of("Write", "pub use std::io::Write;"), &["blood::expose", "traits = [First]"]);
+    let own = "pub trait Mine { fn flush(&self) {} }";
+    refused(&of("[Mine]", own), &["`File`", "does not implement `Mine`"]);
+    let of_type = "pub trait To<T> { fn flush(&self) {} } impl To<u8> for File {}";
+    refused(&of("[To]", of_type), &["`To`", "parameters of its own"]);
+    refused(
+        "mod inner { trait Hidden { fn a(&self) {} } impl Hidden for File {}
+         #[blood::expose(methods = [a], traits = [Hidden])] pub use std::fs::File; }",
+        &["`Hidden`", "cannot be named from the crate root"],
+    );
+    refused("#[blood::expose(traits = [A])] pub use std::mem::swap;", &["`swap`", "function"]);
+}

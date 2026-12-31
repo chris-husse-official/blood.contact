@@ -6,7 +6,12 @@
 //! ```text
 //! #[blood::block_on] fn block_on<F: Future>(future: F) -> F::Output
 //! #[blood::spawn]    fn spawn<F: Future<Output = ()> + Send + 'static>(future: F)
+//! #[blood::enter]    fn enter()
 //! ```
+//!
+//! The last one is for functions that are not `async` and still use the runtime, such as tokio's `UnixListener::bind`
+//! and `interval`: each such call, and each drop of an object, runs it first. Nothing in a signature says which ones
+//! need it. With it, an operation has begun when Blood gets it: see [`crate::operations`].
 
 use super::{Collector, Crate, ExposedType, Function, Object, Shape, Skipped, Start, values};
 use crate::borrows;
@@ -15,7 +20,7 @@ use crate::marks::Marked;
 use rustc_hir::LangItem;
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
-use rustc_middle::ty::{self, FnSig, Ty, TyCtxt, TypeFoldable, TypingEnv};
+use rustc_middle::ty::{self, FnSig, Ty, TyCtxt, TypingEnv};
 use rustc_span::{DUMMY_SP, sym};
 use rustc_trait_selection::traits::{ObligationCause, ObligationCtxt};
 use std::collections::HashSet;
@@ -25,19 +30,27 @@ use std::collections::HashSet;
 pub struct Runtime {
     block_on: Option<String>,
     spawn: Option<String>,
+    pub enter: Option<String>,
 }
 
 impl<'tcx> Collector<'_, 'tcx> {
     /// Reports a marked function that is not of the one form that the wrappers can call.
     pub fn check_runtime(&mut self, marked: &Marked) {
-        for (item, mark) in [(marked.block_on, "block_on"), (marked.spawn, "spawn")] {
+        for (item, mark) in [(marked.block_on, "block_on"), (marked.spawn, "spawn"), (marked.enter, "enter")]
+        {
             let Some(item) = item else { continue };
             let (name, path) = (self.tcx.item_name(item), self.paths.get(&item).cloned());
             let form = match mark {
                 "block_on" => format!("fn {name}<F: Future>(future: F) -> F::Output"),
+                "enter" => format!("fn {name}()"),
                 _ => format!("fn {name}<F: Future<Output = ()> + Send + 'static>(future: F)"),
             };
-            if !runs_any_future(self.tcx, item, mark == "spawn") {
+            let fits = if mark == "enter" {
+                is_plain_call(self.tcx, item)
+            } else {
+                runs_any_future(self.tcx, item, mark == "spawn")
+            };
+            if !fits {
                 let message = format!("is marked `blood::{mark}`, so it has to be `{form}`");
                 self.error(self.tcx.def_span(item), name.as_str(), &message);
             } else if path.is_none() {
@@ -46,6 +59,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             }
             match mark {
                 "block_on" => self.runtime.block_on = path,
+                "enter" => self.runtime.enter = path,
                 _ => self.runtime.spawn = path,
             }
         }
@@ -103,16 +117,17 @@ impl<'tcx> Collector<'_, 'tcx> {
                 function.parameters[source.parameter].0
             ));
         }
-        let mut lent = Vec::new();
+        let (mut lent, mut given_away) = (Vec::new(), Vec::new());
         for (i, (name, shape)) in function.parameters.iter().enumerate() {
             let shape = shape.optional().unwrap_or(shape);
             let ty = match signature.inputs()[i].kind() {
                 ty::Adt(adt, args) if self.is_option(*adt) => args.type_at(0),
                 _ => signature.inputs()[i],
             };
-            if let Shape::Ref { mutable: true, .. } | Shape::Slice { mutable: true, .. } = shape {
+            if shape.changed_buffer().is_some() {
                 return Err(format!(
-                    "`{name}` is `&mut`, which Blood lends for one call: take it by value to start it"
+                    "`{name}` is a list or a text that Rust makes longer, and Blood gets it back at the end of a call: \
+                     start a function that fills a `&mut [u8]`, or one that returns what it has read"
                 ));
             }
             // The wrapper makes these, and nothing in them borrows.
@@ -129,17 +144,31 @@ impl<'tcx> Collector<'_, 'tcx> {
                     "`{name}` holds a borrow of its own, which would have to outlive the call"
                 ));
             }
+            match shape {
+                Shape::Slice { mutable: true, .. } => given_away.push(i),
+                Shape::Ref { mutable: true, to } => match &**to {
+                    Shape::Object(Object { drop_symbol: Some(_), .. }) => given_away.push(i),
+                    _ => {
+                        return Err(format!(
+                            "`{name}` is a `&mut` of a `Copy` value, which has no place of its own in Blood: take it by \
+                             value to start it"
+                        ));
+                    }
+                },
+                _ => {}
+            }
             // A `Copy` value is lent as a temporary copy, so the operation gets one of its own.
-            if let Shape::Ref { to, .. } = shape
+            if let Shape::Ref { mutable: false, to } = shape
                 && let Shape::Object(Object { drop_symbol: Some(_), .. }) = **to
             {
                 lent.push(i);
             }
         }
-        // The wrapper has a place for every borrow that lasts, so all lifetimes are `'static` there.
+        // With the function's own lifetimes, about which nothing is known: what is `Send` for some of them only is not
+        // for those of the operation.
         let send = tcx.get_diagnostic_item(sym::Send).expect("a trait of the standard library");
         let env = values::known_to_be_send(tcx, TypingEnv::non_body_analysis(tcx, item), &function.generics);
-        let is_send = |ty| generic::implements(tcx, env, send, everywhere_static(tcx, ty));
+        let is_send = |ty| generic::implements(tcx, env, send, ty);
         for ((name, _), ty) in function.parameters.iter().zip(signature.inputs()) {
             if !is_send(*ty) {
                 return Err(format!("`{name}` cannot go to another thread: `{ty}` is not `Send`"));
@@ -184,6 +213,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             symbol: format!("{}__0start_{of}", self.prefix),
             wait: format!("{}__0wait_{of}", self.prefix),
             lent,
+            taken: given_away,
         })
     }
 }
@@ -209,8 +239,13 @@ pub fn start_name(f: &Function) -> String {
     format!("{owner}start_{}", f.name)
 }
 
-fn everywhere_static<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Ty<'tcx> {
-    ty.fold_with(&mut ty::RegionFolder::new(tcx, &mut |_, _| tcx.lifetimes.re_static))
+/// Whether the function takes nothing and gives nothing.
+fn is_plain_call(tcx: TyCtxt<'_>, item: DefId) -> bool {
+    let signature = tcx.fn_sig(item).instantiate_identity().skip_binder();
+    tcx.generics_of(item).own_params.is_empty()
+        && signature.inputs().is_empty()
+        && signature.output().is_unit()
+        && signature.safety.is_safe()
 }
 
 /// Whether the function takes a future of any type, and asks no more of it than the wrappers can promise.

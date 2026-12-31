@@ -50,6 +50,32 @@ impl<'tcx> Collector<'_, 'tcx> {
         Some(self.filled(method, args, t.elements.len(), &of_type).ok_or(super::NOT_FILLED.into()))
     }
 
+    /// The methods of the traits that the mark of `t` names, each with what it calls `Self` and its parameters.
+    pub(super) fn methods_of_traits(
+        &self,
+        t: &ExposedType,
+    ) -> Vec<(&'tcx ty::AssocItem, Result<GenericArgsRef<'tcx>, String>)> {
+        let tcx = self.tcx;
+        let items = t.traits.iter().flat_map(|of| tcx.associated_items(*of).in_definition_order());
+        let args = |method: DefId| {
+            let lifetime = |of| {
+                let kind = ty::LateParamRegionKind::Named(of);
+                GenericArg::from(ty::Region::new_late_param(tcx, method, kind))
+            };
+            let of_type = erased::arguments(tcx, t.named(), |_| erased::WORDS, |p| lifetime(p.def_id));
+            let ty = tcx.type_of(t.named()).instantiate(tcx, of_type);
+            let args = GenericArgs::for_item(tcx, method, |p, _| match p.kind {
+                _ if p.index == 0 => ty.into(),
+                GenericParamDefKind::Lifetime => lifetime(p.def_id),
+                _ => tcx.mk_param_from_def(p),
+            });
+            let has_types = tcx.generics_of(method).own_requires_monomorphization();
+            let why = if has_types { super::NOT_FILLED } else { "its bounds do not hold for this type" };
+            self.filled(method, args, t.elements.len(), &[]).ok_or(why.to_string())
+        };
+        items.filter(|item| item.is_fn()).map(|item| (item, args(item.def_id))).collect()
+    }
+
     /// The same for a free function.
     pub(super) fn function_arguments(&self, item: DefId) -> Result<GenericArgsRef<'tcx>, String> {
         let args = GenericArgs::identity_for_item(self.tcx, item);
@@ -132,7 +158,7 @@ impl<'tcx> Collector<'_, 'tcx> {
     ) -> Vec<Ty<'tcx>> {
         let tcx = self.tcx;
         let is_it = |ty: Ty<'tcx>| ty.is_param(p.index);
-        let signature = tcx.fn_sig(item).instantiate_identity().skip_binder();
+        let signature = tcx.liberate_late_bound_regions(item, tcx.fn_sig(item).instantiate_identity());
         let uses = |ty: Ty<'tcx>| ty.walk().filter_map(|part| part.as_type()).filter(|ty| is_it(*ty)).count();
         // The wrapper names no parameter: the compiler has to see from the arguments what it is.
         if signature.inputs().iter().all(|ty| uses(*ty) == 0) {
@@ -149,9 +175,11 @@ impl<'tcx> Collector<'_, 'tcx> {
             ClauseKind::TypeOutlives(of) => is_it(of.0),
             _ => false,
         });
+        // An `async` function has all its parameters in its result, whatever the future gives in the end.
+        let output = self.future_output(item, signature.output()).unwrap_or(signature.output());
         // See `is_for_call`.
         let is_alone = !is_bound
-            && uses(signature.output()) == 0
+            && uses(output) == 0
             && signature.inputs().iter().map(|ty| uses(*ty)).sum::<usize>() == 1
             && signature.inputs().iter().any(|ty| is_it(*ty));
         let for_call = ty::Region::new_late_param(tcx, item, ty::LateParamRegionKind::Anon(NEW + p.index));
@@ -174,13 +202,17 @@ impl<'tcx> Collector<'_, 'tcx> {
                     match target {
                         Some(target) if named(sym::Into) => found.push(target),
                         Some(target) if named(sym::AsRef) || named(sym::Borrow) => match *target.kind() {
-                            ty::Slice(of) if of != tcx.types.u8 => {
+                            // Bytes need not be a text, and Blood passes a text for them as well.
+                            ty::Slice(of) => {
                                 found.push(target);
+                                found.extend(is_alone.then(|| Ty::new_imm_ref(tcx, for_call, target)));
                                 found.extend(new_list(of));
                             }
                             _ => text(&mut found),
                         },
                         None if named(sym::ToString) || named(sym::Display) => text(&mut found),
+                        // An address, a name or a URL of some library: a text, if that is one.
+                        None if !is_general(tcx, of.def_id()) => text(&mut found),
                         _ => {}
                     }
                 }
@@ -198,6 +230,13 @@ impl<'tcx> Collector<'_, 'tcx> {
         found.retain(|ty| !ty.has_param() && !ty.has_aliases() && (is_short(ty) || !has_lifetime(ty)));
         found
     }
+}
+
+/// Whether the trait says what a value can do, and nothing about what it means. Of the traits of `std`, only the one for
+/// addresses is another.
+fn is_general(tcx: TyCtxt<'_>, trait_: DefId) -> bool {
+    let of_std = [sym::core, sym::alloc, sym::std].contains(&tcx.crate_name(trait_.krate));
+    of_std && tcx.item_name(trait_).as_str() != "ToSocketAddrs"
 }
 
 /// What a value of the type can be looked for by: a `String` by a `str`.

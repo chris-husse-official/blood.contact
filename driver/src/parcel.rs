@@ -4,6 +4,7 @@
 //! | Value | In the stream |
 //! |---|---|
 //! | scalar, `char` | one word, sign-extended or as its bits |
+//! | `Duration` | one word, the nanoseconds |
 //! | `String` | its length; the bytes go to the texts |
 //! | struct, tuple, array | its parts in order |
 //! | enum, `Option`, `Result` | the number of the variant, then the parts of that one only |
@@ -298,6 +299,15 @@ const STREAM: &str = r#"
                     Some(c) => c,
                     None => rt::panic!("a number from Blood is no `char`"),
                 }
+            }
+        }
+
+        impl Data for rt::time::Duration {
+            fn put(&self, to: &mut Parcel) {
+                to.word(super::nanoseconds(self));
+            }
+            fn get(from: &mut Reader<'_>) -> Self {
+                super::duration(from.word())
             }
         }
 

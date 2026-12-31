@@ -251,6 +251,7 @@ impl Helpers<'_> {
             generics: Vec::new(),
             awaited: None,
             around: Default::default(),
+            is_turned: false,
         });
         symbol
     }

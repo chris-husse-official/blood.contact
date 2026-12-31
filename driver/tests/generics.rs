@@ -216,6 +216,47 @@ fn parameters_that_need_no_choice() {
     assert_eq!((&largest[0], &largest[2]), (&json(r#"{"kind": "element", "name": "T"}"#), &largest[0]));
 }
 
+/// A trait of a library that a text has: that is what its name, address or URL is written as.
+#[test]
+fn a_text_for_a_trait_of_a_library() {
+    let view = view(
+        "pub trait Place { fn at(&self) -> usize; }
+         impl Place for str { fn at(&self) -> usize { self.len() } }
+         impl Place for String { fn at(&self) -> usize { self.len() } }
+         impl<T: Place + ?Sized> Place for &T { fn at(&self) -> usize { (**self).at() } }
+         #[blood::visible] pub fn go(to: impl Place) -> usize { to.at() }
+         #[blood::visible] pub fn look<P: Place + ?Sized>(at: &P) -> usize { at.at() }
+         #[blood::visible] pub fn port(of: impl std::net::ToSocketAddrs) -> Option<u16> { Some(of.to_socket_addrs().ok()?.next()?.port()) }
+         #[blood::block_on] pub fn run<F: Future>(_: F) -> F::Output { todo!() }
+         #[blood::spawn] pub fn spawn<F: Future<Output = ()> + Send + 'static>(_: F) {}
+         #[blood::visible] pub async fn later<P: Place + Send>(to: P) -> usize { to.at() }
+         #[blood::visible] pub async fn back<P: Place + Send>(to: P) -> P { to }
+         #[blood::visible] pub fn hash(of: impl AsRef<[u8]>) -> usize { of.as_ref().len() }
+         #[blood::visible] pub async fn write(what: impl AsRef<[u8]> + Send) -> usize { what.as_ref().len() }
+         #[blood::visible] pub fn sum<B: AsRef<[u8]> + ?Sized>(of: &B) -> usize { of.as_ref().len() }
+         #[blood::visible] pub fn keep<B: AsRef<[u8]>>(of: B) -> B { of }",
+    );
+    let of = |name: &str| view["functions"].find("name", name);
+    let text = Json::parse(r#"{"kind": "str"}"#);
+    for name in ["go", "look", "port", "later"] {
+        assert_eq!(of(name)["params"].list()[0]["type"], text, "{name}");
+    }
+    assert_eq!(of("back")["params"].list()[0]["type"], Json::parse(r#"{"kind": "string"}"#));
+    assert!(!matches!(of("later")["async"]["start"], Json::Null), "{:?}", of("later"));
+    // Bytes need not be a text: Blood passes a text for them as well.
+    let bytes = Json::parse(r#"{"kind": "slice", "mut": false, "of": {"kind": "u8"}}"#);
+    for name in ["hash", "write", "sum"] {
+        assert_eq!(of(name)["params"].list()[0]["type"], bytes, "{name}");
+    }
+    assert!(!matches!(of("write")["async"]["start"], Json::Null), "{:?}", of("write"));
+    let list = Json::parse(r#"{"kind": "vec", "of": {"kind": "u8"}}"#);
+    assert_eq!(of("keep")["params"].list()[0]["type"], list);
+    refused(
+        "#[blood::visible] pub fn show(what: impl std::fmt::Debug) { println!(\"{what:?}\") }",
+        &["Debug`", "no type of Blood"],
+    );
+}
+
 /// `T: 'static` is fine for passing a value on, as `spawn` does. Whatever asks for its type is not.
 #[test]
 fn types_that_are_told_apart() {

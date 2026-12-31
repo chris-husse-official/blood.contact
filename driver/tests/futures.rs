@@ -56,11 +56,14 @@ fn futures_in_the_view() {
              pub async fn fetch(&self, path: &str) -> Result<String, Bad> {{ Ok(format!(\"{{}}{{path}}\", self.name)) }}
              pub async fn name(&self) -> &str {{ &self.name }}
              pub async fn rename(&mut self, name: &str) {{ self.name = name.into() }}
+             pub async fn fill(&mut self, by: &Client, of: &[u8], into: &mut [u8], other: &mut Client) -> usize {{ into.len() }}
              pub async fn relay(&self, mark: Option<&str>, all: Option<&[u8]>, other: Option<&Client>) -> u32 {{ 1 }}
              pub async fn owns(&self, other: Option<Client>, label: Option<&Plain>) -> u32 {{ 1 }}
              pub fn boxed<'a>(&'a self) -> Pin<Box<dyn Future<Output = u32> + Send + 'a>> {{ Box::pin(async {{ 7 }}) }}
          }}
          #[blood::visible] pub fn later(n: u32) -> impl Future<Output = u32> {{ async move {{ n + 1 }} }}
+         #[blood::visible] #[derive(Clone, Copy)] pub struct Hidden {{ n: u8 }}
+         #[blood::visible] pub async fn step(plain: &mut Hidden) {{ plain.n += 1 }}
          #[blood::visible] pub async fn local() -> Local {{ Local(Default::default()) }}
          #[blood::visible] pub async fn of_local(local: &Local) -> u8 {{ *local.0 }}
          #[blood::visible] #[derive(Clone, Copy)] pub struct Label<'a>(&'a str);
@@ -86,6 +89,15 @@ fn futures_in_the_view() {
     // What may be there is lent as well. A copy is not.
     assert_eq!(start("relay")["lent"], Json::parse("[0, 3]"));
     assert_eq!(start("owns")["lent"], Json::parse("[0]"));
+    // What it may change, it has until it ends.
+    assert_eq!(
+        (&start("rename")["lent"], &start("rename")["taken"]),
+        (&Json::parse("[]"), &Json::parse("[0]"))
+    );
+    assert_eq!(
+        (&start("fill")["lent"], &start("fill")["taken"]),
+        (&Json::parse("[1]"), &Json::parse("[0, 3, 4]"))
+    );
     // The wrapper that waits also comes in the form for a client that the pool lends.
     assert_eq!(function(&view, "rename")["lent_symbol"].str(), "__blood_demo__0lent__Client__rename");
     assert_eq!(start("new")["lent"].list().len(), 0);
@@ -96,7 +108,7 @@ fn futures_in_the_view() {
     assert_eq!(function(&view, "name")["borrows"], Json::parse(r#"[[{"param": 0}]]"#));
     for (item, why) in [
         ("Client::start_name", "borrows from `self`"),
-        ("Client::start_rename", "`self` is `&mut`"),
+        ("start_step", "`plain` is a `&mut` of a `Copy` value"),
         ("start_local", "result cannot come from another thread"),
         ("start_of_local", "`local` cannot go to another thread"),
         ("start_of_label", "`label` holds a borrow of its own"),
@@ -110,6 +122,107 @@ fn futures_in_the_view() {
         assert!(reason(&view, item).contains(why), "{item}: {}", reason(&view, item));
     }
     assert!(!format!("{:?}", function(&view, "direct")).contains("async"));
+}
+
+/// A stream of results gives `Option<Result<T, E>>`. If that is no data, `T` crosses in the `Option`, and the error alone.
+#[test]
+fn an_error_inside_an_option() {
+    let view = view(&format!(
+        "{RUNTIME}
+         #[blood::visible] pub struct Socket {{ all: Vec<u8> }}
+         #[blood::visible] pub struct Sockets {{ all: Vec<Socket> }}
+         impl Sockets {{
+             pub async fn next(&mut self) -> Option<Result<Socket, std::num::ParseIntError>> {{ Some(Ok(self.all.pop()?)) }}
+             pub fn first(&mut self) -> Option<Result<&mut Socket, String>> {{ self.all.first_mut().map(Ok) }}
+             pub fn size(&self) -> Option<Result<u8, String>> {{ None }}
+         }}
+         #[blood::expose] pub type Jobs<T> = std::collections::VecDeque<T>;
+         #[blood::visible] pub fn job<T>(jobs: &mut Jobs<T>) -> Option<Result<T, std::num::ParseFloatError>> {{ jobs.pop_front().map(Ok) }}"
+    ));
+    let of = |f: &str, key: &str| function(&view, f)[key]["kind"].str().to_string();
+    for (f, of_error) in [("next", "named"), ("first", "named"), ("job", "named")] {
+        assert_eq!((of(f, "result"), of(f, "error")), ("option".into(), of_error.into()), "{f}");
+    }
+    assert_eq!(function(&view, "next")["error"]["name"].str(), "ParseIntError");
+    assert_ne!(function(&view, "next")["async"]["start"], Json::Null);
+    // Data stays what it is.
+    assert_eq!(function(&view, "size")["error"], Json::Null);
+}
+
+/// A text or a list that a function changes goes to Rust as a copy, and what Rust has then comes back.
+#[test]
+fn texts_and_lists_that_change() {
+    let view = view(&format!(
+        "{RUNTIME}
+         #[blood::visible] pub struct Socket {{ all: Vec<u8> }}
+         impl Socket {{
+             pub async fn read_to_end<'a>(&'a mut self, into: &'a mut Vec<u8>) -> Result<usize, String> {{ into.append(&mut self.all); Ok(into.len()) }}
+             pub fn line(&self, line: &mut String, sizes: &mut Vec<usize>, signs: &mut Vec<isize>) -> Option<String> {{
+                 line.push('x'); sizes.push(1); signs.push(-1); None
+             }}
+             pub fn all(&self, line: &mut Vec<f64>) -> &[u8] {{ line.clear(); &self.all }}
+         }}"
+    ));
+    let of = |f: &str, i: usize| function(&view, f)["params"].list()[i]["type"].clone();
+    let list = Json::parse(r#"{"kind": "ref", "mut": true, "to": {"kind": "vec", "of": {"kind": "u8"}}}"#);
+    assert_eq!(of("read_to_end", 1), list);
+    assert_eq!(of("line", 1), Json::parse(r#"{"kind": "ref", "mut": true, "to": {"kind": "string"}}"#));
+    let why = reason(&view, "Socket::start_read_to_end");
+    assert!(why.contains("`into` is a list or a text that Rust makes longer"), "{why}");
+}
+
+/// The compiler panics at its end if it has shortened a path and then reports nothing, so this crate has no warnings.
+#[test]
+fn types_that_are_not_send_in_a_crate_without_warnings() {
+    let source = format!(
+        "#![allow(unused_imports)]
+         {RUNTIME}
+         #[blood::visible] pub struct Local(std::rc::Rc<u8>);
+         #[blood::visible] pub async fn local() -> Local {{ Local(Default::default()) }}
+         #[blood::visible] pub async fn of_local(local: &Local) -> u8 {{ *local.0 }}
+         #[blood::visible] pub async fn holds() {{ let r = std::rc::Rc::new(1); later().await; drop(r) }}
+         async fn later() {{}}",
+        RUNTIME = RUNTIME.replace("] fn ", "] pub fn ")
+    );
+    let dir = fresh_dir("not-send");
+    let out = compile(&dir, "demo", &[], &source);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stderr(&out), "");
+    let view = Json::parse(&std::fs::read_to_string(dir.join("libdemo.bview.json")).unwrap());
+    assert!(
+        reason(&view, "start_local").contains("`Local` is not `Send`"),
+        "{}",
+        reason(&view, "start_local")
+    );
+    assert!(reason(&view, "start_of_local").contains("`local` cannot go to another thread"));
+    assert!(reason(&view, "start_holds").contains("its future is not `Send`"));
+}
+
+/// Where a type is `Send` for some lifetimes only, the runtime cannot have it: the operation says nothing about them.
+#[test]
+fn futures_that_are_send_for_some_lifetimes_only() {
+    let view = view(&format!(
+        "{RUNTIME}
+         #[blood::visible] pub struct Obj(u8);
+         pub struct Some<'a>(&'a u8, *const ());
+         unsafe impl Send for Some<'static> {{}}
+         pub struct All<'a>(&'a u8, *const ());
+         unsafe impl Send for All<'_> {{}}
+         impl Future for Some<'_> {{ type Output = u8; fn poll(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<u8> {{ Poll::Ready(*self.0) }} }}
+         impl Future for All<'_> {{ type Output = u8; fn poll(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<u8> {{ Poll::Ready(*self.0) }} }}
+         #[blood::visible] pub fn some(obj: &Obj) -> Some<'_> {{ Some(&obj.0, std::ptr::null()) }}
+         #[blood::visible] pub fn all(obj: &Obj) -> All<'_> {{ All(&obj.0, std::ptr::null()) }}
+         #[blood::visible] pub fn opaque(obj: &Obj) -> impl Future<Output = u8> {{ some(obj) }}
+         #[blood::visible] pub async fn inside(obj: &Obj) -> u8 {{ some(obj).await }}
+         #[blood::visible] pub async fn all_inside(obj: &Obj) -> u8 {{ all(obj).await }}"
+    ));
+    for name in ["some", "opaque", "inside"] {
+        assert_eq!(function(&view, name)["async"]["start"], Json::Null, "{name}");
+        assert!(reason(&view, &format!("start_{name}")).contains("its future is not `Send`"), "{name}");
+    }
+    for name in ["all", "all_inside"] {
+        assert_ne!(function(&view, name)["async"]["start"], Json::Null, "{name}");
+    }
 }
 
 /// The operation gets values of its own of all that crosses as a copy, also of what is behind a `&`.
@@ -261,4 +374,29 @@ fn futures_that_cannot_be_run() {
     );
     refused("#[blood::block_on] struct S;", &["`blood::block_on` belongs on the free function"]);
     refused("#[blood::spawn(now)] fn f() {}", &["`blood::spawn` takes no arguments"]);
+}
+
+/// The function for calls that are not `async` and use the runtime all the same: `e2e/aio` makes such calls.
+#[test]
+fn a_function_that_gets_the_thread_ready() {
+    view(
+        "#[blood::enter] fn enter() {} #[blood::visible] pub struct S(u8); impl S { pub fn f(&self) -> u8 { self.0 } }",
+    );
+    let form = ["`ready` is marked `blood::enter`, so it has to be `fn ready()`"];
+    for function in [
+        "fn ready(now: bool) {}",
+        "fn ready() -> bool { true }",
+        "fn ready<T>() {}",
+        "async fn ready() {}",
+        "unsafe fn ready() {}",
+    ] {
+        refused(&format!("#[blood::enter] {function}"), &form);
+    }
+    refused("mod m { #[blood::enter] fn ready() {} }", &["cannot be named from the crate root"]);
+    refused("#[blood::enter] fn a() {} #[blood::enter] fn b() {}", &["`blood::enter` marks `a` already"]);
+    refused(
+        "#[blood::enter] struct S;",
+        &["`blood::enter` belongs on the free function that gets a thread ready"],
+    );
+    refused("#[blood::enter(now)] fn f() {}", &["`blood::enter` takes no arguments"]);
 }

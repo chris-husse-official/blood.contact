@@ -1,6 +1,6 @@
 //! Values as `u64` words, the same on every target:
 //!
-//! - a scalar is one word, sign-extended or as its bits; `&str` and `&[T]` are two, pointer and length;
+//! - a scalar is one word, sign-extended or as its bits, and a `Duration` its nanoseconds; `&str` and `&[T]` are two, pointer and length;
 //! - a plain struct is its fields in order;
 //! - a tuple or a short array is its parts in order;
 //! - an enum or `Option` is the number of the variant, then room for the largest one;
@@ -94,15 +94,13 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
     let hand_over = |buffer: &str| hand_over_at(at, buffer);
     match shape {
         Shape::Scalar("f32" | "f64") => put(at, &format!("{value}.to_bits() as u64")),
+        Shape::Scalar("duration") => put(at, &format!("nanoseconds(&{value})")),
         Shape::Scalar(_) => put(at, &format!("{value} as u64")),
         Shape::Str | Shape::Slice { .. } => {
             put(at, &format!("{value}.as_ptr() as usize as u64"))
                 + &put(at + 1, &format!("{value}.len() as u64"))
         }
-        Shape::String => hand_over(&format!("{value}.into_bytes()")),
-        Shape::Vec("usize") => hand_over(&format!("widened({value}, |x| x as u64)")),
-        Shape::Vec("isize") => hand_over(&format!("widened({value}, |x| x as i64)")),
-        Shape::Vec(_) => hand_over(value),
+        Shape::String | Shape::Vec(_) => hand_over(&buffer(shape, value)),
         Shape::Cow(owned) => encode(owned, &format!("{value}.into_owned()"), at, slots),
         Shape::Message { has_display, .. } => {
             let format = if *has_display { "{e}" } else { "{e:?}" };
@@ -149,6 +147,17 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
             copied => encode(copied, &format!("(*{value})"), at, slots),
         },
         Shape::Plain(plain) => encode_plain(plain, value, at, slots, Shape::clone),
+    }
+}
+
+/// The `Vec` that Blood takes over for the `String` or the `Vec` `value`.
+pub fn buffer(shape: &Shape, value: &str) -> String {
+    match shape {
+        Shape::String => format!("{value}.into_bytes()"),
+        Shape::Vec("usize") => format!("widened({value}, |x| x as u64)"),
+        Shape::Vec("isize") => format!("widened({value}, |x| x as i64)"),
+        Shape::Vec(_) => value.into(),
+        _ => unreachable!("owns no buffer"),
     }
 }
 
@@ -211,6 +220,7 @@ fn decode_scalar(name: &str, word: &str) -> String {
             "match char::from_u32({word} as u32) \
              {{ rt::option::Option::Some(c) => c, rt::option::Option::None => return PANICKED }}"
         ),
+        "duration" => format!("duration({word})"),
         "f32" => format!("f32::from_bits({word} as u32)"),
         "f64" => format!("f64::from_bits({word})"),
         "usize" => checked("usize", "u64", word),

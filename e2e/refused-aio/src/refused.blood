@@ -1,0 +1,187 @@
+/// What Blood must not do with a socket or a list that an operation of tokio's still uses: see `e2e/refused`. Everything
+/// else here has to be accepted.
+namespace refusedaioapp
+
+// ---- a list that a waiting read fills belongs to the operation
+
+fn reads_into_a_list(move s: aio.TcpStream, move buf: Vec<u8>) -> u8 needs { aio.Rust } {
+    let (s, buf, got) = s.start_read(move buf).wait()
+    s.release()
+    if got is .Ok(n) && n > 0 { buf[0] } else { 0 }
+}
+
+fn looks_at_the_list_too_early(move s: aio.TcpStream, move buf: Vec<u8>) -> u8 needs { aio.Rust } {
+    let reading = s.start_read(move buf)
+    let first = buf[0] // refused: use_after_move
+    let (s, _) = reading.cancel()
+    s.release()
+    first
+}
+
+fn writes_into_the_list_too_early(move s: aio.TcpStream, move buf: Vec<u8>) needs { aio.Rust } {
+    let reading = s.start_read(move buf)
+    buf[0] = 1 // refused: use_after_move
+    let (s, _) = reading.cancel()
+    s.release()
+}
+
+fn makes_the_list_longer_too_early(move s: aio.TcpStream, move buf: Vec<u8>) needs { aio.Rust } {
+    let reading = s.start_read(move buf)
+    buf.push(1) // refused: use_after_move
+    let (s, _) = reading.cancel()
+    s.release()
+}
+
+fn drops_the_list_too_early(move s: aio.TcpStream, move buf: Vec<u8>) needs { aio.Rust } {
+    let reading = s.start_read(move buf)
+    let _ = move buf // refused: use_after_move
+    let (s, _) = reading.cancel()
+    s.release()
+}
+
+fn two_reads_into_one_list(a: aio.UdpSocket, b: aio.UdpSocket, move buf: Vec<u8>) needs { aio.Rust } {
+    let first = a.start_recv(move buf)
+    let second = b.start_recv(move buf) // refused: use_after_move
+    let _ = first.cancel()
+    let _ = second.cancel()
+}
+
+/// Somebody else looks at it, so it cannot be given away.
+fn lends_a_list_that_is_viewed(s: aio.UdpSocket, move buf: Vec<u8>) -> u8 needs { aio.Rust } {
+    let start = buf[..1]
+    let reading = s.start_recv(move buf) // refused: live_view
+    let first = start[0]
+    let _ = reading.cancel()
+    first
+}
+
+fn takes_the_list_out(reading: aio.StartedUdpSocketRecv) -> u8 { reading.held_1[0] } // refused: sealed_field_read
+
+// ---- so does a socket that is changed
+
+fn uses_the_socket_too_early(move s: aio.TcpStream) needs { aio.Rust } {
+    let reading = s.start_read([0])
+    let _ = try s.nodelay() // refused: use_after_move
+    let (s, _) = reading.cancel()
+    s.release()
+}
+
+fn two_reads_from_one_stream(move s: aio.TcpStream) needs { aio.Rust } {
+    let first = s.start_read([0])
+    let second = s.start_read([0]) // refused: use_after_move
+    let (s, _) = first.cancel()
+    s.release()
+    let (s, _) = second.cancel()
+    s.release()
+}
+
+fn releases_the_socket_too_early(move s: aio.TcpStream) needs { aio.Rust } {
+    let reading = s.start_read([0])
+    s.release() // refused: use_after_move
+    let (s, _) = reading.cancel()
+    s.release()
+}
+
+fn gives_the_socket_of_another_back(mut s: aio.TcpStream) needs { aio.Rust } {
+    let (back, _) = s.start_read([0]).cancel()
+    s = move back
+}
+
+fn keeps_the_socket_of_another(mut s: aio.TcpStream) needs { aio.Rust } {
+    let reading = s.start_read([0])
+    let (mine, _) = reading.cancel() // refused: mut_place_empty
+    mine.release()
+}
+
+/// `recv` only looks at the socket, so others may do the same.
+fn two_reads_from_one_datagram_socket(s: aio.UdpSocket) needs { aio.Rust } {
+    let (a, b) = (s.start_recv([0]), s.start_recv([0]))
+    let _ = a.cancel()
+    let _ = b.cancel()
+}
+
+fn releases_a_socket_that_is_read(move s: aio.UdpSocket) needs { aio.Rust } {
+    let reading = s.start_recv([0])
+    s.release() // refused: live_view
+    let _ = reading.cancel()
+}
+
+// ---- the operation ends, and gives everything back
+
+fn forgets_a_read(move s: aio.TcpStream) needs { aio.Rust } {
+    let reading = s.start_read([0]) // refused: linear_not_consumed
+}
+
+fn forgets_what_comes_back(move s: aio.TcpStream) needs { aio.Rust } {
+    let _ = s.start_read([0]).wait() // refused: linear_not_consumed
+}
+
+fn forgets_what_a_cancelled_one_gives_back(move s: aio.TcpStream) needs { aio.Rust } {
+    let (_, buf) = s.start_read([0]).cancel() // refused: linear_not_consumed
+    assert buf.len() == 1
+}
+
+fn waits_twice(move s: aio.TcpStream) needs { aio.Rust } {
+    let reading = s.start_read([0])
+    let (a, _, _) = reading.wait()
+    a.release()
+    let (b, _) = reading.cancel() // refused: use_after_move
+    b.release()
+}
+
+// ---- guards
+
+fn unlocks_what_is_read(names: aio.Shared<str>) -> str needs { aio.Rust } {
+    let guard = names.read()
+    let name = guard.deref()
+    let length = name.len()
+    guard.release() // refused: live_view
+    if length > 3 { "long" } else { if name == "a" { "a" } else { "b" } }
+}
+
+fn releases_a_lock_that_is_held(move names: aio.Shared<str>) needs { aio.Rust } {
+    let guard = names.read()
+    names.release() // refused: live_view
+    guard.release()
+}
+
+fn forgets_a_permit(gate: aio.Semaphore) needs { aio.Rust } {
+    match try gate.try_acquire() { // refused: linear_not_consumed
+        .Ok(permit) => assert permit.num_permits() == 1
+        .Err(_) => ()
+    }
+}
+
+// ---- waiting for several
+
+fn waits_for_two(a: aio.StartedSleep, b: aio.StartedSleep) -> bool needs { aio.Rust } {
+    (try aio.wait_any([a.pending(), b.pending()], .None)) is .Ok(.Some(0))
+}
+
+fn ends_what_is_waited_for(move a: aio.StartedSleep) needs { aio.Rust } {
+    let all = [a.pending()]
+    a.wait() // refused: live_view
+    let _ = try aio.wait_any(all, .None)
+}
+
+fn waits_for_what_has_ended(move a: aio.StartedSleep) needs { aio.Rust } {
+    a.cancel()
+    let _ = try aio.wait_any([a.pending()], .None) // refused: use_after_move
+}
+
+fn keeps_what_is_waited_for() -> aio.Pending needs { aio.Rust } {
+    let a = aio.start_sleep(std.time.millis(1))
+    let one = a.pending()
+    a.cancel() // refused: live_view
+    one // refused: view_escapes
+}
+
+fn makes_one_up() -> aio.Pending { aio.Pending { operation: 1, pin: std.Pinned {}, lender: [] } } // refused: privacy_violation
+
+fn takes_one_to_another_task(a: aio.StartedSleep) needs { aio.Rust, std.tasks.Tasks } {
+    let one = a.pending()
+    scope {
+        let there = fork { let _ = try aio.wait_any([one], .None) } // refused: worker_violation
+        there.join_ok()
+    }
+}

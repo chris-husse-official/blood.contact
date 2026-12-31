@@ -4,7 +4,7 @@
 //! What counts as data never depends on the target. Which lists are copied as one block does, and the view says
 //! which.
 
-use super::{Collector, Object, Plain, PlainKind, Shape, UNSUPPORTED, scalar};
+use super::{Collector, Object, Plain, PlainKind, Shape, UNSUPPORTED, is_loose, scalar};
 use crate::generic;
 use crate::marks::{ExposedType, Methods, StandIn};
 use rustc_hir::LangItem;
@@ -327,6 +327,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         let boxed = |data| Ok(Box::new(data));
         match *ty.kind() {
             ty::Char => Ok(Data::Scalar("char")),
+            ty::Adt(adt, _) if self.is_duration(adt) => Ok(Data::Scalar("duration")),
             ty::Tuple(parts) if parts.is_empty() => Ok(Data::Unit),
             // What `Eq` and the like have in Blood's standard library.
             ty::Tuple(parts) if parts.len() > 4 => refuse("has more than four parts, too many for Blood"),
@@ -340,7 +341,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 if len == 0 {
                     return refuse("is empty, and Blood has no such array");
                 }
-                if len > 32 && !matches!(of, Data::Scalar(name) if name != "char") {
+                if len > 32 && !matches!(of, Data::Scalar(name) if !is_loose(name)) {
                     return refuse("is a long array of things that are no numbers: use a `Vec`");
                 }
                 Ok(Data::Array(boxed(of)?, len))
@@ -544,7 +545,7 @@ impl<'tcx> Collector<'_, 'tcx> {
     /// each.
     fn is_flat(&self, ty: Ty<'tcx>, data: &Data) -> bool {
         match data {
-            Data::Scalar(name) => *name != "char" && self.c_layout(ty).is_some(),
+            Data::Scalar(name) => !is_loose(name) && self.c_layout(ty).is_some(),
             // One that crosses as another type is written as that.
             Data::Named(_) => {
                 let is_itself = |adt: AdtDef<'tcx>| !self.stand_ins.iter().any(|s| s.item == adt.did());

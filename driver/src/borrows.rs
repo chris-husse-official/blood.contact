@@ -364,7 +364,7 @@ fn check_source(
                      Return the part by value{or_its_own}"
                 ));
             }
-            Shape::Plain(_) => "which crosses as a copy",
+            Shape::Plain(_) | Shape::String | Shape::Vec(_) => "which crosses as a copy",
             // The copy has the same buffers, but Rust would give the address of the copy itself.
             Shape::Element { .. } => {
                 return Err(format!(
