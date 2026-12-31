@@ -145,3 +145,35 @@ test "values_of_every_size_in_a_container" {
         assert formats.larger_as_json("a", "b")? == "\"b\"" && formats.larger_as_json(7u8, 3)? == "7"
     }
 }
+
+/// What `json!` is for, with Blood's own literals, and `Value`'s parts by their place.
+test "json_that_no_type_describes" {
+    provide { formats.Rust } {
+        let lines: Vec<std.json.Value> = [formats.convert(entry("a", 1, .None))?, .Null, formats.convert(["x", "y"])?]
+        let doc = std.json.object()
+        doc.push("kind", .Str("order"))
+        doc.push("lines", std.json.Value.from_items(lines))
+        let doc = doc.finish()
+        let bytes = formats.to_json_bytes(doc)?
+        assert formats.from_json_bytes<std.json.Value>(bytes)? == doc
+        assert formats.to_json(doc)? == "{\"kind\":\"order\",\"lines\":[{\"count\":1,\"name\":\"a\",\"price\":null},null,[\"x\",\"y\"]]}"
+        assert doc.pointer("/lines/2/1")? == .Str("y")
+        // A part of it as a type.
+        assert formats.convert<std.json.Value, Entry>(doc.pointer("/lines/0")?)? == entry("a", 1, .None)
+    }
+}
+
+@derive(std.Serde, std.Eq)
+struct Query { q: str, page: u32 = 1, @std.Json(rename: "in", omit_empty: true) place: std.Option<str> = .None }
+
+/// What a form or the end of an address holds: texts, and only a flat struct.
+test "pairs_of_an_address" {
+    provide { formats.Rust } {
+        assert formats.to_pairs(Query { q: "a b&c=é" })? == "q=a+b%26c%3D%C3%A9&page=1"
+        assert formats.from_pairs<Query>("q=a+b%26&in=x&page=7&other=1")? == Query { q: "a b&", page: 7, place: .Some("x") }
+        assert formats.from_pairs<Query>("q=%FF")?.q == "\u{FFFD}"
+        assert (try formats.from_pairs<Query>("q=a&page=-1")) is .Err(e) && e.message == "invalid digit found in string"
+        assert (try formats.from_pairs<Query>("page=1")) is .Err(e) && e.message == "missing field `q`"
+        assert (try formats.to_pairs(Entry { name: "a", count: 1, price: .Some(0.5) })) is .Ok(t) && t == "name=a&count=1&price=0.5"
+    }
+}

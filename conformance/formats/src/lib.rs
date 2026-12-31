@@ -16,6 +16,8 @@ pub use serde_json::from_str as from_json;
 pub use serde_json::to_string as to_json;
 #[cfg_attr(blood, blood::expose)]
 pub use serde_json::to_string_pretty as to_pretty_json;
+#[cfg_attr(blood, blood::expose)]
+pub use serde_json::to_vec as to_json_bytes;
 
 /// Each of the other formats has an error of its own, which crosses as its text.
 macro_rules! formats {
@@ -45,10 +47,6 @@ formats! {
 #[cfg_attr(blood, blood::visible)]
 pub fn convert<T: Serialize, U: DeserializeOwned>(value: T) -> Result<U, serde_json::Error> {
     serde_json::from_value(serde_json::to_value(value)?)
-}
-#[cfg_attr(blood, blood::visible)]
-pub fn q8<T: DeserializeOwned>(x: &str) -> Option<T> {
-    serde_json::from_str(x).ok()
 }
 
 /// The value that the text starts with, and the rest of the text.

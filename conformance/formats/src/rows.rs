@@ -202,9 +202,12 @@ impl<T: Serialize + DeserializeOwned> Cached<T> {
 /// On a thread of its own, which Blood has never seen.
 #[cfg_attr(blood, blood::visible)]
 pub fn save_elsewhere<T: Serialize + Sync>(cache: &Cache<T>) -> Result<Vec<u8>, String> {
-    std::thread::scope(|scope| scope.spawn(|| rmp_serde::to_vec_named(cache)).join())
-        .map_err(|_| "it panicked".to_string())?
-        .map_err(|e| e.to_string())
+    let write = || rmp_serde::to_vec_named(cache).map_err(|e| e.to_string());
+    // Wasm has no threads.
+    if cfg!(target_family = "wasm") {
+        return write();
+    }
+    std::thread::scope(|scope| scope.spawn(write).join()).map_err(|_| "it panicked".to_string())?
 }
 
 /// Needs more of a value than serde alone.
