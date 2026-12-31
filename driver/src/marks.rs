@@ -17,6 +17,8 @@ pub struct Marked {
     pub stand_ins: Vec<StandIn>,
     /// The functions that run a future to its end, and that let one go on by itself.
     pub block_on: Option<DefId>,
+    /// The function that gets a thread ready for calls that are not `async`.
+    pub enter: Option<DefId>,
     pub spawn: Option<DefId>,
     /// The types of Blood that have containers of their own, as their sizes: see [`exact`].
     pub exact: BTreeSet<usize>,
@@ -107,6 +109,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Marked {
         functions: Vec::new(),
         stand_ins: Vec::new(),
         block_on: None,
+        enter: None,
         spawn: None,
         exact: BTreeSet::new(),
     };
@@ -134,6 +137,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Marked {
             DefKind::Fn if is_marked(tcx, item, "block_on") => {
                 only(tcx, &mut marked.block_on, item, "block_on")
             }
+            DefKind::Fn if is_marked(tcx, item, "enter") => only(tcx, &mut marked.enter, item, "enter"),
             DefKind::Fn if is_marked(tcx, item, "spawn") => only(tcx, &mut marked.spawn, item, "spawn"),
             DefKind::Use => re_exported(tcx, local, &mut marked),
             DefKind::TyAlias => {
@@ -186,7 +190,9 @@ fn check(tcx: TyCtxt<'_>) {
             {
                 let name = attribute.path().iter().map(|s| s.as_str()).collect::<Vec<_>>().join("::");
                 let problem = match name.as_str() {
-                    "blood::skip" | "blood::block_on" | "blood::spawn" if !attribute.is_word() => {
+                    "blood::skip" | "blood::block_on" | "blood::spawn" | "blood::enter"
+                        if !attribute.is_word() =>
+                    {
                         "takes no arguments"
                     }
                     "blood::visible" if !attribute.is_word() => match (kind, arguments(attribute)) {
@@ -210,6 +216,10 @@ fn check(tcx: TyCtxt<'_>) {
                         Some(DefKind::Fn) => continue,
                         _ => "belongs on the free function that hands a future to your runtime",
                     },
+                    "blood::enter" => match kind {
+                        Some(DefKind::Fn) => continue,
+                        _ => "belongs on the free function that gets a thread ready for your runtime",
+                    },
                     "blood::expose" => match kind {
                         Some(DefKind::Use | DefKind::TyAlias) => continue,
                         _ => {
@@ -225,7 +235,7 @@ fn check(tcx: TyCtxt<'_>) {
                     },
                     _ => {
                         "is not a mark that Blood knows: use `blood::visible`, `blood::expose` or `blood::skip`, and \
-                         `blood::block_on` or `blood::spawn` for futures"
+                         `blood::block_on`, `blood::spawn` or `blood::enter` for futures"
                     }
                 };
                 tcx.dcx().span_err(attribute.span(), format!("`{name}` {problem}"));

@@ -375,3 +375,28 @@ fn futures_that_cannot_be_run() {
     refused("#[blood::block_on] struct S;", &["`blood::block_on` belongs on the free function"]);
     refused("#[blood::spawn(now)] fn f() {}", &["`blood::spawn` takes no arguments"]);
 }
+
+/// The function for calls that are not `async` and use the runtime all the same: `e2e/aio` makes such calls.
+#[test]
+fn a_function_that_gets_the_thread_ready() {
+    view(
+        "#[blood::enter] fn enter() {} #[blood::visible] pub struct S(u8); impl S { pub fn f(&self) -> u8 { self.0 } }",
+    );
+    let form = ["`ready` is marked `blood::enter`, so it has to be `fn ready()`"];
+    for function in [
+        "fn ready(now: bool) {}",
+        "fn ready() -> bool { true }",
+        "fn ready<T>() {}",
+        "async fn ready() {}",
+        "unsafe fn ready() {}",
+    ] {
+        refused(&format!("#[blood::enter] {function}"), &form);
+    }
+    refused("mod m { #[blood::enter] fn ready() {} }", &["cannot be named from the crate root"]);
+    refused("#[blood::enter] fn a() {} #[blood::enter] fn b() {}", &["`blood::enter` marks `a` already"]);
+    refused(
+        "#[blood::enter] struct S;",
+        &["`blood::enter` belongs on the free function that gets a thread ready"],
+    );
+    refused("#[blood::enter(now)] fn f() {}", &["`blood::enter` takes no arguments"]);
+}

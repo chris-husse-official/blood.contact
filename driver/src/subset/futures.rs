@@ -6,7 +6,12 @@
 //! ```text
 //! #[blood::block_on] fn block_on<F: Future>(future: F) -> F::Output
 //! #[blood::spawn]    fn spawn<F: Future<Output = ()> + Send + 'static>(future: F)
+//! #[blood::enter]    fn enter()
 //! ```
+//!
+//! The last one is for functions that are not `async` and still use the runtime, such as tokio's `UnixListener::bind`
+//! and `interval`: each such call, and each drop of an object, runs it first. Nothing in a signature says which ones
+//! need it.
 
 use super::{Collector, Crate, ExposedType, Function, Object, Shape, Skipped, Start, values};
 use crate::borrows;
@@ -25,19 +30,27 @@ use std::collections::HashSet;
 pub struct Runtime {
     block_on: Option<String>,
     spawn: Option<String>,
+    pub enter: Option<String>,
 }
 
 impl<'tcx> Collector<'_, 'tcx> {
     /// Reports a marked function that is not of the one form that the wrappers can call.
     pub fn check_runtime(&mut self, marked: &Marked) {
-        for (item, mark) in [(marked.block_on, "block_on"), (marked.spawn, "spawn")] {
+        for (item, mark) in [(marked.block_on, "block_on"), (marked.spawn, "spawn"), (marked.enter, "enter")]
+        {
             let Some(item) = item else { continue };
             let (name, path) = (self.tcx.item_name(item), self.paths.get(&item).cloned());
             let form = match mark {
                 "block_on" => format!("fn {name}<F: Future>(future: F) -> F::Output"),
+                "enter" => format!("fn {name}()"),
                 _ => format!("fn {name}<F: Future<Output = ()> + Send + 'static>(future: F)"),
             };
-            if !runs_any_future(self.tcx, item, mark == "spawn") {
+            let fits = if mark == "enter" {
+                is_plain_call(self.tcx, item)
+            } else {
+                runs_any_future(self.tcx, item, mark == "spawn")
+            };
+            if !fits {
                 let message = format!("is marked `blood::{mark}`, so it has to be `{form}`");
                 self.error(self.tcx.def_span(item), name.as_str(), &message);
             } else if path.is_none() {
@@ -46,6 +59,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             }
             match mark {
                 "block_on" => self.runtime.block_on = path,
+                "enter" => self.runtime.enter = path,
                 _ => self.runtime.spawn = path,
             }
         }
@@ -223,6 +237,15 @@ pub fn check_names(krate: &mut Crate) {
 pub fn start_name(f: &Function) -> String {
     let owner = f.owner.as_ref().map(|owner| format!("{owner}::")).unwrap_or_default();
     format!("{owner}start_{}", f.name)
+}
+
+/// Whether the function takes nothing and gives nothing.
+fn is_plain_call(tcx: TyCtxt<'_>, item: DefId) -> bool {
+    let signature = tcx.fn_sig(item).instantiate_identity().skip_binder();
+    tcx.generics_of(item).own_params.is_empty()
+        && signature.inputs().is_empty()
+        && signature.output().is_unit()
+        && signature.safety.is_safe()
 }
 
 /// Whether the function takes a future of any type, and asks no more of it than the wrappers can promise.

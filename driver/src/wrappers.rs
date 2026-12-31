@@ -272,7 +272,7 @@ pub fn module(krate: &Crate) -> String {
     }
     for shape in &krate.types {
         if let Shape::Object(object) = shape {
-            source += &drop_wrapper(object, &krate.exact).unwrap_or_default();
+            source += &drop_wrapper(object, krate).unwrap_or_default();
         }
     }
     if krate.uses_streams() {
@@ -288,17 +288,16 @@ pub fn module(krate: &Crate) -> String {
         source += closures::PRELUDE;
     }
     for f in krate.functions.iter().chain(&krate.helpers) {
-        source += &wrapper(f, &f.symbol, &krate.exact, argument);
+        source += &wrapper(f, &f.symbol, krate, argument);
         if let Some(symbol) = &f.lent_symbol {
-            source +=
-                &wrapper(
-                    f,
-                    symbol,
-                    &krate.exact,
-                    |i, shape| {
-                        if i == 0 { lent_self(shape) } else { argument(i, shape) }
-                    },
-                );
+            source += &wrapper(
+                f,
+                symbol,
+                krate,
+                |i, shape| {
+                    if i == 0 { lent_self(shape) } else { argument(i, shape) }
+                },
+            );
         }
     }
     if krate.serde.is_some() || krate.keeps_serde_values() {
@@ -311,11 +310,9 @@ pub fn module(krate: &Crate) -> String {
     source + "}\n"
 }
 
-fn drop_wrapper(
-    Object { path, drop_symbol, elements, size, .. }: &Object,
-    exact: &[usize],
-) -> Option<String> {
+fn drop_wrapper(Object { path, drop_symbol, elements, size, .. }: &Object, krate: &Crate) -> Option<String> {
     let drop_symbol = drop_symbol.as_ref()?;
+    let enter = entered(krate);
     if !elements.is_empty() {
         // The size is from the first run, which has another `Any`: see `erased.rs`.
         let mut body = format!(
@@ -325,18 +322,24 @@ fn drop_wrapper(
         for (p, _) in elements.iter().enumerate().filter(|(_, e)| e.is_read()) {
             let _ = writeln!(body, "            let _making{p} = serde_any::expect_none::<{p}>();");
         }
+        body += &format!("            {enter}\n");
         body += "            unsafe { rt::ptr::drop_in_place(object) }; Reply { status: 0, word: 0 }\n";
         let declared = [format!("object: *mut {path}")];
-        return Some(sized_function(drop_symbol, elements.len(), exact, &declared, &body));
+        return Some(sized_function(drop_symbol, elements.len(), &krate.exact, &declared, &body));
     }
     Some(format!(
         "
     #[unsafe(no_mangle)]
     pub extern \"C\" fn {drop_symbol}(object: *mut {path}) -> Reply {{
-        guard(|| {{ unsafe {{ rt::ptr::drop_in_place(object) }}; Reply {{ status: 0, word: 0 }} }})
+        guard(|| {{ {enter} unsafe {{ rt::ptr::drop_in_place(object) }}; Reply {{ status: 0, word: 0 }} }})
     }}
 "
     ))
+}
+
+/// Runs the crate's function that gets the thread ready, if there is one.
+fn entered(krate: &Crate) -> String {
+    krate.enter.as_ref().map(|path| format!("{path}();")).unwrap_or_default()
 }
 
 /// How one parameter arrives, and what the wrapper does with it.
@@ -537,7 +540,7 @@ pub fn call(function: &Function, arguments: &[Argument]) -> String {
 fn wrapper(
     function: &Function,
     symbol: &str,
-    exact: &[usize],
+    krate: &Crate,
     argument: impl Fn(usize, &Shape) -> Argument,
 ) -> String {
     let arguments: Vec<Argument> =
@@ -555,8 +558,10 @@ fn wrapper(
         // The call is a part of the future: it may need the runtime as well.
         call = format!("{}({})", awaited.block_on, future(function, &call));
     }
+    let enter =
+        if function.awaited.is_some() { String::new() } else { format!("            {}\n", entered(krate)) };
     let body = format!(
-        "{}{}            let value = {call};\n{}{}",
+        "{enter}{}{}            let value = {call};\n{}{}",
         types(function),
         prepared(function, &arguments),
         given_back(function),
@@ -565,7 +570,7 @@ fn wrapper(
     if function.elements.is_empty() {
         extern_function(symbol, &declared, &body)
     } else {
-        sized_function(symbol, function.elements.len(), exact, &declared, &body)
+        sized_function(symbol, function.elements.len(), &krate.exact, &declared, &body)
     }
 }
 

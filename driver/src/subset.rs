@@ -57,6 +57,8 @@ pub struct Crate {
     pub serde: Serde,
     /// The numbers that the generic types are compiled for: see [`crate::exact`].
     pub exact: Vec<usize>,
+    /// The path of the function that gets a thread ready for calls that are not `async`.
+    pub enter: Option<String>,
 }
 
 impl Crate {
@@ -498,6 +500,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
         skipped: collector.skipped,
         serde: collector.serde,
         exact: collector.exact,
+        enter: collector.runtime.enter,
     };
     futures::check_names(&mut krate);
     krate.find_recursive();

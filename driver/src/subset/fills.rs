@@ -202,8 +202,10 @@ impl<'tcx> Collector<'_, 'tcx> {
                     match target {
                         Some(target) if named(sym::Into) => found.push(target),
                         Some(target) if named(sym::AsRef) || named(sym::Borrow) => match *target.kind() {
-                            ty::Slice(of) if of != tcx.types.u8 => {
+                            // Bytes need not be a text, and Blood passes a text for them as well.
+                            ty::Slice(of) => {
                                 found.push(target);
+                                found.extend(is_alone.then(|| Ty::new_imm_ref(tcx, for_call, target)));
                                 found.extend(new_list(of));
                             }
                             _ => text(&mut found),

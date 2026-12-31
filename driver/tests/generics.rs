@@ -230,7 +230,11 @@ fn a_text_for_a_trait_of_a_library() {
          #[blood::block_on] pub fn run<F: Future>(_: F) -> F::Output { todo!() }
          #[blood::spawn] pub fn spawn<F: Future<Output = ()> + Send + 'static>(_: F) {}
          #[blood::visible] pub async fn later<P: Place + Send>(to: P) -> usize { to.at() }
-         #[blood::visible] pub async fn back<P: Place + Send>(to: P) -> P { to }",
+         #[blood::visible] pub async fn back<P: Place + Send>(to: P) -> P { to }
+         #[blood::visible] pub fn hash(of: impl AsRef<[u8]>) -> usize { of.as_ref().len() }
+         #[blood::visible] pub async fn write(what: impl AsRef<[u8]> + Send) -> usize { what.as_ref().len() }
+         #[blood::visible] pub fn sum<B: AsRef<[u8]> + ?Sized>(of: &B) -> usize { of.as_ref().len() }
+         #[blood::visible] pub fn keep<B: AsRef<[u8]>>(of: B) -> B { of }",
     );
     let of = |name: &str| view["functions"].find("name", name);
     let text = Json::parse(r#"{"kind": "str"}"#);
@@ -239,6 +243,14 @@ fn a_text_for_a_trait_of_a_library() {
     }
     assert_eq!(of("back")["params"].list()[0]["type"], Json::parse(r#"{"kind": "string"}"#));
     assert!(!matches!(of("later")["async"]["start"], Json::Null), "{:?}", of("later"));
+    // Bytes need not be a text: Blood passes a text for them as well.
+    let bytes = Json::parse(r#"{"kind": "slice", "mut": false, "of": {"kind": "u8"}}"#);
+    for name in ["hash", "write", "sum"] {
+        assert_eq!(of(name)["params"].list()[0]["type"], bytes, "{name}");
+    }
+    assert!(!matches!(of("write")["async"]["start"], Json::Null), "{:?}", of("write"));
+    let list = Json::parse(r#"{"kind": "vec", "of": {"kind": "u8"}}"#);
+    assert_eq!(of("keep")["params"].list()[0]["type"], list);
     refused(
         "#[blood::visible] pub fn show(what: impl std::fmt::Debug) { println!(\"{what:?}\") }",
         &["Debug`", "no type of Blood"],

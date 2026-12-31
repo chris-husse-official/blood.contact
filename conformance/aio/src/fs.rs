@@ -1,5 +1,6 @@
 //! Files.
 
+pub use std::os::fd::AsRawFd;
 pub use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 #[cfg_attr(blood, blood::expose)]
@@ -8,7 +9,7 @@ pub use std::fs::Metadata;
 pub use std::io::SeekFrom;
 #[cfg_attr(blood, blood::expose)]
 pub use tokio::fs::DirEntry;
-#[cfg_attr(blood, blood::expose(traits = [AsyncReadExt, AsyncWriteExt, AsyncSeekExt]))]
+#[cfg_attr(blood, blood::expose(traits = [AsyncReadExt, AsyncWriteExt, AsyncSeekExt, AsRawFd]))]
 pub use tokio::fs::File;
 #[cfg_attr(blood, blood::expose)]
 pub use tokio::fs::OpenOptions;
