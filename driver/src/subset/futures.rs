@@ -120,6 +120,15 @@ impl<'tcx> Collector<'_, 'tcx> {
         let (mut lent, mut given_away) = (Vec::new(), Vec::new());
         for (i, (name, shape)) in function.parameters.iter().enumerate() {
             let shape = shape.optional().unwrap_or(shape);
+            // A call that waits polls the future on the caller's thread until it is done, so it may have the closure.
+            if let Shape::Closure(closure) = shape
+                && closure.kept.is_none()
+            {
+                return Err(format!(
+                    "`{name}` is a closure that Blood lends until the call ends: ask for `Send + 'static`, and Blood \
+                     gives one away"
+                ));
+            }
             let ty = match signature.inputs()[i].kind() {
                 ty::Adt(adt, args) if self.is_option(*adt) => args.type_at(0),
                 _ => signature.inputs()[i],

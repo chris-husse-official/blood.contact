@@ -339,10 +339,11 @@ impl<'tcx> Collector<'_, 'tcx> {
     }
 
     /// The signature with `()` for each closure, for the questions about what a result borrows. Refused if a lifetime
-    /// links a closure to anything else.
+    /// links a closure to another parameter or to what the call `gives` in the end.
     pub fn without_closures(
         &self,
         signature: FnSig<'tcx>,
+        gives: Ty<'tcx>,
         parameters: &[(String, Shape)],
     ) -> Result<FnSig<'tcx>, String> {
         let tcx = self.tcx;
@@ -353,7 +354,8 @@ impl<'tcx> Collector<'_, 'tcx> {
         let inputs = signature.inputs().iter().enumerate();
         let types = inputs.map(|(i, ty)| if is_closure(i) { tcx.types.unit } else { *ty });
         let types: Vec<_> = types.chain([signature.output()]).collect();
-        let of_others: Vec<_> = types.iter().flat_map(|ty| borrows::lifetimes(tcx, *ty)).collect();
+        // A future ends with the call, and only what it gives comes to Blood.
+        let of_others: Vec<_> = types[..parameters.len()].iter().chain([&gives]).flat_map(|ty| borrows::lifetimes(tcx, *ty)).collect();
         // The lifetime of one that owns all it has says nothing about another.
         let is_owned = |ty: Ty<'tcx>, i: usize| {
             !ty.is_ref() && matches!(&parameters[i].1, Shape::Closure(closure) if closure.kept.is_some())

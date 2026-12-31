@@ -1,6 +1,6 @@
 //! What tasks tell each other, and the values that they share.
 
-use tokio::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard, mpsc};
+use tokio::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard, mpsc, watch};
 use tokio::task::JoinSet;
 use tokio_stream::wrappers::ReceiverStream;
 
@@ -44,3 +44,12 @@ pub type Sender<T> = mpsc::Sender<T>;
 pub type Receiver<T> = mpsc::Receiver<T>;
 #[cfg_attr(blood, blood::expose(methods = [new, close, next], traits = [StreamExt]))]
 pub type Received<T> = ReceiverStream<T>;
+
+#[cfg_attr(blood, blood::expose)]
+pub use tokio::sync::watch::channel as watch;
+#[cfg_attr(blood, blood::expose)]
+pub type WatchSender<T> = watch::Sender<T>;
+#[cfg_attr(blood, blood::expose)]
+pub type WatchReceiver<T> = watch::Receiver<T>;
+#[cfg_attr(blood, blood::expose(traits = [Deref]))]
+pub type Watched<'a, T> = watch::Ref<'a, T>;

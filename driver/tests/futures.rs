@@ -247,6 +247,31 @@ fn data_that_an_operation_keeps() {
     assert!(reason(&view, "start_pair").contains("borrows from `a`"), "{}", reason(&view, "start_pair"));
 }
 
+/// A call that waits lends a closure as any other does: the future has it, is not `Send` for that reason, and so is polled
+/// on the caller's thread only, before the call ends. What goes on after the call cannot have it.
+#[test]
+fn closures_that_are_lent_to_a_call_that_waits() {
+    let view = view(&format!(
+        "{RUNTIME}
+         #[blood::visible] pub struct Lines(Vec<String>);
+         impl Lines {{
+             pub async fn each(&self, mut f: impl FnMut(&str)) {{ for line in &self.0 {{ f(line) }} }}
+             pub async fn find(&self, f: &dyn Fn(&str) -> bool) -> Option<&str> {{ self.0.iter().map(|x| &x[..]).find(|x| f(x)) }}
+         }}
+         #[blood::visible] pub async fn first<R>(f: impl FnOnce() -> R) -> R {{ f() }}
+         #[blood::visible] pub async fn kept(f: impl Fn(u8) + Send + Sync + 'static) {{ f(1) }}"
+    ));
+    for name in ["each", "find", "first"] {
+        let f = function(&view, name);
+        let closure = f["params"].list().last().unwrap();
+        assert_eq!(closure["type"]["kind"].str(), "closure", "{name}");
+        assert!(!format!("{closure:?}").contains("kept"), "{name}");
+        assert_eq!(f["async"]["start"], Json::Null, "{name}");
+    }
+    assert!(reason(&view, "Lines::start_each").contains("`f` is a closure that Blood lends"));
+    assert_ne!(function(&view, "kept")["async"]["start"], Json::Null);
+}
+
 #[test]
 fn nothing_starts_without_a_spawn() {
     let source = RUNTIME.replace("#[blood::spawn]", "");
