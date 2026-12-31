@@ -15,7 +15,7 @@ _default:
     @just --list --unsorted
 
 # Build the Rust libraries and views that the test packages import
-rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "rope" "rope") (_library "rope" "refused-rope") (_library "shapes" "shapes") (_library "tokenize" "tokenize") (_library "speed" "speed") (_library "threads" "threads") (_library "threads" "refused-threads") (_library "net" "net") (_library "net" "refused-net") (_library "rx" "regex") (_library "rx" "refused-regex") (_library "lend" "lend") (_library "lend" "refused-lend") (_library "maps" "maps") (_library "maps" "refused-maps") (_library "generic" "generic") (_library "generic" "refused-generic") (_library "json" "json") (_library "nested" "nested") (_library "sql" "sql") (_library "formats" "formats") (_library "formats" "refused-formats") (_library "calls" "calls") (_library "calls" "refused-calls") (_library "kept" "kept") (_library "kept" "refused-kept")
+rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "rope" "rope") (_library "rope" "refused-rope") (_library "shapes" "shapes") (_library "tokenize" "tokenize") (_library "speed" "speed") (_library "threads" "threads") (_library "threads" "refused-threads") (_library "net" "net") (_library "net" "refused-net") (_library "rx" "regex") (_library "rx" "refused-regex") (_library "lend" "lend") (_library "lend" "refused-lend") (_library "maps" "maps") (_library "maps" "refused-maps") (_library "generic" "generic") (_library "generic" "refused-generic") (_library "json" "json") (_library "nested" "nested") (_library "sql" "sql") (_library "formats" "formats") (_library "formats" "refused-formats") (_library "calls" "calls") (_library "calls" "refused-calls") (_library "kept" "kept") (_library "kept" "refused-kept") (_library "calls" "plugin")
 
 _tools:
     cargo build --release
@@ -29,7 +29,7 @@ test: (_suite "geom" "x64") (_suite "rope" "x64") (_suite "shapes" "x64") (_suit
 
 # `test`, and all suites compiled by LLVM, without and with optimization
 [parallel]
-full: test (_suite "geom" "debug") (_suite "rope" "debug") (_suite "shapes" "debug") (_suite "tokenize" "debug") (_suite "regex" "debug") (_suite "lend" "debug") (_suite "maps" "debug") (_suite "generic" "debug") (_suite "speed" "debug") (_suite "threads" "debug") (_suite "net" "debug") (_suite "json" "debug") (_suite "nested" "debug") (_suite "sql" "debug") (_suite "formats" "debug") (_suite "geom" "release") (_suite "rope" "release") (_suite "shapes" "release") (_suite "tokenize" "release") (_suite "regex" "release") (_suite "lend" "release") (_suite "maps" "release") (_suite "generic" "release") (_suite "speed" "release") (_suite "threads" "release") (_suite "net" "release") (_suite "json" "release") (_suite "nested" "release") (_suite "sql" "release") (_suite "formats" "release") (_suite "calls" "debug") (_suite "calls" "release") (_suite "kept" "debug") (_suite "kept" "release")
+full: test (_suite "geom" "debug") (_suite "rope" "debug") (_suite "shapes" "debug") (_suite "tokenize" "debug") (_suite "regex" "debug") (_suite "lend" "debug") (_suite "maps" "debug") (_suite "generic" "debug") (_suite "speed" "debug") (_suite "threads" "debug") (_suite "net" "debug") (_suite "json" "debug") (_suite "nested" "debug") (_suite "sql" "debug") (_suite "formats" "debug") (_suite "geom" "release") (_suite "rope" "release") (_suite "shapes" "release") (_suite "tokenize" "release") (_suite "regex" "release") (_suite "lend" "release") (_suite "maps" "release") (_suite "generic" "release") (_suite "speed" "release") (_suite "threads" "release") (_suite "net" "release") (_suite "json" "release") (_suite "nested" "release") (_suite "sql" "release") (_suite "formats" "release") (_suite "calls" "debug") (_suite "calls" "release") (_suite "kept" "debug") (_suite "kept" "release") (_plugin "debug") (_plugin "release")
 
 # Runs one package's tests. Each package and mode has a database of its own, so they can run at the same time.
 _suite package mode:
@@ -63,6 +63,21 @@ _suite package mode:
         fi
     fi
     printf '%s %s: %s tests passed in %s ms\n' "$1" "$2" "$ran" "$ms"
+
+# A library of Blood's in a program in C: a trap fails the call, and ends the program inside a closure that Rust calls
+_plugin mode:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out="{{work}}/plugin-$1"
+    mkdir -p "$out"
+    flag=
+    if [[ $1 == release ]]; then flag=--release; fi
+    cd "{{root}}/e2e/plugin"
+    said=$("{{blood}}" build $flag --db "$out/db" --emit cdylib --emit-header "$out/plugin.h" pluginapp -o "$out/libplugin.so" < /dev/null 2>&1) || { printf 'plugin %s: FAILED\n%s\n' "$1" "$said"; exit 1; }
+    cc -I"$out" plugin.c -o "$out/host" -L"$out" -lplugin -Wl,-rpath,"$out"
+    said=$("$out/host" < /dev/null 2>&1) || { printf 'plugin %s: FAILED\n%s\n' "$1" "$said"; exit 1; }
+    if [[ $said != *$'\nok' || $said == *'still running'* ]]; then printf 'plugin %s: FAILED\n%s\n' "$1" "$said"; exit 1; fi
+    printf 'plugin %s: ok\n' "$1"
 
 # Compare what `e2e/refused*/` expect Blood to refuse with what it refuses, by line and error code
 refused: (_refused "refused") (_refused "refused-rope") (_refused "refused-threads") (_refused "refused-net") (_refused "refused-regex") (_refused "refused-lend") (_refused "refused-maps") (_refused "refused-generic") (_refused "refused-formats") (_refused "refused-calls") (_refused "refused-kept")

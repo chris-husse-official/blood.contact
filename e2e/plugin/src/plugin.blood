@@ -1,0 +1,41 @@
+/// A library for a program in C, which a trap in Blood does not end: the call gives 0 and says why. See `plugin.c`, and `just _plugin`.
+namespace pluginapp
+
+/// Reads a list, in Blood.
+@export("plugin_read")
+pub fn read(i: u64) -> u64 {
+    let list: Vec<u64> = [1, 2]
+    list[i]
+}
+
+/// Reads it in a closure that Rust calls.
+@export("plugin_sum")
+pub fn sum(n: u64) -> u64 {
+    provide { calls.Rust } {
+        let list: Vec<u64> = [1, 2]
+        calls.sum_of(n) { i => list[i] }
+    }
+}
+
+/// Reads it after Rust has called a closure and is done.
+@export("plugin_sum_then_read")
+pub fn sum_then_read(i: u64) -> u64 {
+    provide { calls.Rust } {
+        let list: Vec<u64> = [1, 2]
+        let sum = calls.sum_of(2) { i => list[i] }
+        sum + list[i]
+    }
+}
+
+/// Rust panics, and its frames are gone when Blood hears of it.
+@export("plugin_panic")
+pub fn panic() -> u64 {
+    provide { calls.Rust } { calls.panic_now() }
+    1
+}
+
+/// The same inside a closure that Rust calls.
+@export("plugin_panic_inside")
+pub fn panic_inside() -> u64 {
+    provide { calls.Rust } { calls.sum_of(1) { i => calls.panic_now(); i } }
+}
