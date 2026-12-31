@@ -108,6 +108,18 @@ fn uses_what_it_owns(move c: net.Connection) needs { net.Rust } {
     c.release() // refused: use_after_move
 }
 
+fn keeps_an_operation(mut started: Vec<net.StartedShouterNext>, s: net.Shouter) needs { net.Rust } {
+    started.push(s.start_next())
+}
+
+fn releases_what_a_function_keeps() needs { net.Rust } {
+    let started: Vec<net.StartedShouterNext> = []
+    let s = net.Shouter.new(1)
+    keeps_an_operation(mut started, s)
+    s.release() // refused: live_view
+    for one in move started { one.cancel() }
+}
+
 fn releases_after_the_end(move s: net.Shouter) needs { net.Rust } {
     let next = s.start_next()
     next.cancel()
