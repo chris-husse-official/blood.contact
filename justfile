@@ -208,7 +208,7 @@ bench-containers mode="release" runs="20" count="100000":
     echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
     "{{work_path}}/containers-$1.exe" "$2" "$3"
 
-# Change one line of a Blood test and time `test` for its package. Fails if the fastest of five edits takes over 1.5 s
+# Change one line of a Blood test, then add a test, and time `test` for its package. Fails if the fastest of five takes over 1.5 s
 loop-time:
     #!/usr/bin/env bash
     set -euo pipefail
