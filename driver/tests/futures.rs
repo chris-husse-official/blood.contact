@@ -124,6 +124,31 @@ fn futures_in_the_view() {
     assert!(!format!("{:?}", function(&view, "direct")).contains("async"));
 }
 
+/// A stream of results gives `Option<Result<T, E>>`. If that is no data, `T` crosses in the `Option`, and the error alone.
+#[test]
+fn an_error_inside_an_option() {
+    let view = view(&format!(
+        "{RUNTIME}
+         #[blood::visible] pub struct Socket {{ all: Vec<u8> }}
+         #[blood::visible] pub struct Sockets {{ all: Vec<Socket> }}
+         impl Sockets {{
+             pub async fn next(&mut self) -> Option<Result<Socket, std::num::ParseIntError>> {{ Some(Ok(self.all.pop()?)) }}
+             pub fn first(&mut self) -> Option<Result<&mut Socket, String>> {{ self.all.first_mut().map(Ok) }}
+             pub fn size(&self) -> Option<Result<u8, String>> {{ None }}
+         }}
+         #[blood::expose] pub type Jobs<T> = std::collections::VecDeque<T>;
+         #[blood::visible] pub fn job<T>(jobs: &mut Jobs<T>) -> Option<Result<T, std::num::ParseFloatError>> {{ jobs.pop_front().map(Ok) }}"
+    ));
+    let of = |f: &str, key: &str| function(&view, f)[key]["kind"].str().to_string();
+    for (f, of_error) in [("next", "named"), ("first", "named"), ("job", "named")] {
+        assert_eq!((of(f, "result"), of(f, "error")), ("option".into(), of_error.into()), "{f}");
+    }
+    assert_eq!(function(&view, "next")["error"]["name"].str(), "ParseIntError");
+    assert_ne!(function(&view, "next")["async"]["start"], Json::Null);
+    // Data stays what it is.
+    assert_eq!(function(&view, "size")["error"], Json::Null);
+}
+
 /// A text or a list that a function changes goes to Rust as a copy, and what Rust has then comes back.
 #[test]
 fn texts_and_lists_that_change() {

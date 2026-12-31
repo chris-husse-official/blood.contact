@@ -145,6 +145,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             elements: object.elements,
             awaited: None,
             around: Default::default(),
+            is_turned: false,
         })
     }
 

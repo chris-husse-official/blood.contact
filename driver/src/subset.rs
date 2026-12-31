@@ -348,6 +348,8 @@ pub struct Function {
     pub awaited: Option<Awaited>,
     /// What stands before and after the call, if its result goes into a box.
     pub around: (String, String),
+    /// Whether it gives an `Option<Result<T, E>>` that crosses as a `Result<Option<T>, E>`.
+    pub is_turned: bool,
 }
 
 impl Function {
@@ -1346,10 +1348,10 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         self.check_made(&parameters, &elements)?;
         let future_gives = self.future_output(item, signature.output());
         let output = future_gives.unwrap_or(signature.output());
+        let turned = self.turned(output);
         let (ok, error) = match *output.kind() {
-            ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => {
-                (args.type_at(0), Some(args.type_at(1)))
-            }
+            _ if turned.is_some() => turned.map(|(some, error)| (some, Some(error))).expect("it is"),
+            ty::Adt(adt, args) if self.is_result(adt) => (args.type_at(0), Some(args.type_at(1))),
             _ => (output, None),
         };
         let result = self.result(ok).map_err(|e| if ok.is_ref() { e } else { self.about_value(e) });
@@ -1438,6 +1440,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             elements,
             awaited: None,
             around: boxed.map(|boxed| boxed.around).unwrap_or_default(),
+            is_turned: turned.is_some(),
         };
         if let Some(block_on) = block_on {
             let start = match self.start(item, owner, signature, output, &function) {
@@ -1567,6 +1570,18 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             (Shape::Nested(Nested { passed: Passed::ByRef | Passed::AsSlice, .. }), _) => refuse(STAYS),
             _ => Ok(shape),
         }
+    }
+
+    /// `Option<T>` and `E` for an `Option<Result<T, E>>` that cannot cross as data: a stream or a set of tasks gives
+    /// those.
+    fn turned(&self, ty: Ty<'tcx>) -> Option<(Ty<'tcx>, Ty<'tcx>)> {
+        let ty::Adt(option, args) = *ty.kind() else { return None };
+        let ty::Adt(result, of) = *args.types().next()?.kind() else { return None };
+        if !self.is_option(option) || !self.is_result(result) || self.result(ty).is_ok() {
+            return None;
+        }
+        let some = Ty::new_adt(self.tcx, option, self.tcx.mk_args(&[of.type_at(0).into()]));
+        Some((some, of.type_at(1)))
     }
 
     /// The error `ty` of the function `item`: plain data, or else its text.

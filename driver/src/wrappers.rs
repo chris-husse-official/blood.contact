@@ -748,14 +748,20 @@ pub fn stored(function: &Function) -> String {
         format!("{{ let mut word = 0; unsafe {{ {stored}}} Reply {{ status: {status}, word }} }}")
     };
     let result = store(&function.result, 0);
-    match &function.error {
-        None => format!("            {result}\n"),
-        Some(error) => format!(
-            "            match value {{\n                rt::result::Result::Ok(value) => {result}\n                \
+    let turned = if function.is_turned {
+        "            let value = rt::option::Option::transpose(value);\n"
+    } else {
+        ""
+    };
+    turned.to_string()
+        + &match &function.error {
+            None => format!("            {result}\n"),
+            Some(error) => format!(
+                "            match value {{\n                rt::result::Result::Ok(value) => {result}\n                \
              rt::result::Result::Err(value) => {}\n            }}\n",
-            store(error, 1)
-        ),
-    }
+                store(error, 1)
+            ),
+        }
 }
 
 /// The objects in a result, in the order in which [`encode`] numbers their slots.
