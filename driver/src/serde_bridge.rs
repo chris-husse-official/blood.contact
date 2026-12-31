@@ -2014,6 +2014,16 @@ impl<'de> Visitor<'de> for ToTagged<'_> {
         let i = map.next_value_seed(ToVariant(self.e))?;
         self.out.words.push(i as u64);
         let record = &self.e.variants[i];
+        if record.form == Form::Unit {
+            // Whatever else is there says nothing, also if its key is no name.
+            while let Some(key) = map.next_key_seed(ToTag { tag: self.tag, depth })? {
+                if key.is_none() {
+                    return Err(de::Error::duplicate_field(self.tag));
+                }
+                map.next_value::<IgnoredAny>()?;
+            }
+            return Ok(());
+        }
         if let Some(beside) = self.beside(record) {
             let map = Rejoined { before: &before, value: None, rest: map };
             return record_from_map(self.out, beside, Some(self.tag), map);

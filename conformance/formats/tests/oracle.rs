@@ -710,6 +710,32 @@ fn an_enum_with_an_internal_tag() {
     }
 }
 
+/// Beside the tag of a variant without fields, serde does not care what there is, and a key can be anything.
+#[test]
+fn keys_that_are_no_text() {
+    let shape = figure("Internal", 71, 0, ["type", ""]);
+    let [map, tag, name, seven]: [&[u8]; 4] = [b"\x82", b"\xa4type", b"\xa5Empty", b"\x91\x07"];
+    let msgpack = &FORMATS[3];
+    // A list, a map, nothing, a number, and a text; and the tag once more.
+    for (key, is_good) in [
+        (&b"\x91\x01"[..], true),
+        (b"\x81\x01\x02", true),
+        (b"\xc0", true),
+        (b"\x05", true),
+        (b"\xa1k", true),
+        (tag, false),
+    ] {
+        let after = [map, tag, name, key, seven].concat();
+        let before = [map, key, seven, tag, name].concat();
+        for bytes in [after, before] {
+            let theirs = read::<Internal>(msgpack, &bytes);
+            let ours = read_blood(msgpack, shape, &bytes);
+            assert_eq!(theirs.is_ok(), is_good, "{key:x?}: {theirs:?}");
+            assert_eq!(ours.map(|x| plain(&x)).ok(), theirs.map(|x| plain(&x)).ok(), "{bytes:x?}");
+        }
+    }
+}
+
 #[test]
 fn an_enum_with_an_adjacent_tag() {
     let shape = figure("Adjacent", 12, 0, ["t", "c"]);
