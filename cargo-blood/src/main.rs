@@ -168,6 +168,22 @@ struct Built {
     messages: String,
 }
 
+/// The CPU to compile the crate for: the one that Blood compiles the program for, by the same `BLOOD_CPU`, `choice`. No
+/// library is for a newer one than its program. It also makes both move values with loads and stores of the same width:
+/// the CPU waits for a while when a load needs the bytes of several stores before it.
+///
+/// `RUSTFLAGS` come later, and win.
+fn cpu<'c>(target: &str, choice: &'c str) -> Option<&'c str> {
+    match choice {
+        _ if !target.starts_with("x86_64") => None,
+        "" => Some("x86-64-v3"),
+        "generic" | "none" => None,
+        // Flags of Clang's.
+        _ if choice.starts_with('-') => None,
+        _ => Some(choice),
+    }
+}
+
 /// Runs cargo. When it only checks what an earlier run did, there is nothing to tell the user.
 fn compile(options: &Options, driver: &Path, project: &Project, again: bool) -> Result<Built> {
     let mut rustc = cargo("rustc");
@@ -186,6 +202,10 @@ fn compile(options: &Options, driver: &Path, project: &Project, again: bool) -> 
         // it does notice a changed argument.
         .args(["--", "--cfg", &format!("blood_driver=\"{}\"", digest(driver, driver)?)])
         .env("RUSTC_WORKSPACE_WRAPPER", driver);
+    let choice = std::env::var("BLOOD_CPU").unwrap_or_default();
+    if let Some(cpu) = cpu(options.target.as_deref().unwrap_or(std::env::consts::ARCH), choice.trim()) {
+        rustc.arg(format!("-Ctarget-cpu={cpu}"));
+    }
     if let Some(target) = options.target.as_ref().filter(|t| t.contains("-wasi")) {
         // The C library that Rust's `std` needs is a part of the toolchain, and Blood brings none for WASI. Rust
         // expects the program's linker to add it.
@@ -438,5 +458,15 @@ mod tests {
         assert!(remove_output(&out).is_err());
         assert_eq!(fs::read_to_string(out.join("notes.txt")).unwrap(), "mine");
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_library_is_for_the_cpu_of_its_program() {
+        assert_eq!(cpu("x86_64", ""), Some("x86-64-v3"));
+        assert_eq!(cpu("x86_64-unknown-linux-gnu", "x86-64-v4"), Some("x86-64-v4"));
+        assert_eq!(cpu("x86_64", "generic"), None);
+        assert_eq!(cpu("x86_64", "-mno-sha"), None);
+        assert_eq!(cpu("wasm32-wasip1", ""), None);
+        assert_eq!(cpu("aarch64", "native"), None);
     }
 }

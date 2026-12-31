@@ -204,7 +204,8 @@ pub const SOURCE: &str = r#"mod __blood_any {
         pub unsafe fn take(glue: u64, from: *const u64) -> Self {
             unsafe {
                 let glue = rt::mem::transmute::<usize, Glue>(glue as usize);
-                Bits { glue, words: from.cast::<[MaybeUninit<u64>; N]>().read() }
+                let word = |i| from.cast::<MaybeUninit<u64>>().add(i).read_volatile();
+                Bits { glue, words: rt::array::from_fn(word) }
             }
         }
 
