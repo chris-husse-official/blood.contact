@@ -8,7 +8,8 @@
 //! ```
 //!
 //! An operation belongs to one caller, who ends it once, and uses it from one thread at a time. The objects it was
-//! started with as `&T` have to stay until it has ended. Nothing else is borrowed: a text or a slice is copied.
+//! started with as `&T` have to stay until it has ended, and nobody may even read an object or a slice that it was started
+//! with as `&mut`. Nothing else is borrowed: a text or a `&` slice is copied.
 //!
 //! The operation and its future live in one block. A small task that the runtime runs, and that owns a half of the
 //! block, polls the future there. So the caller can drop the future itself, at any time, and be sure that nothing
@@ -344,6 +345,10 @@ pub fn shared_symbols(krate: &Crate) -> [String; 2] {
 fn start_wrapper(function: &Function, start: &Start) -> String {
     let kept = |(i, (_, shape)): (usize, &(String, Shape))| {
         let argument = argument(i, shape);
+        // Blood uses neither the object nor the elements until the operation has ended.
+        if start.taken.contains(&i) {
+            return argument;
+        }
         // A copy of what is behind a `&`, or of what may be there.
         let optional = shape.optional();
         let copied = |plain: String, optionally: &str, passed: &str| match optional {

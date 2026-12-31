@@ -41,7 +41,7 @@
 //! The call itself stands outside `unsafe`, so rustc checks that it is a safe one.
 
 use crate::closures;
-use crate::encode::{checked, decode, element, encode, words};
+use crate::encode::{buffer, checked, decode, element, encode, words};
 use crate::erased;
 use crate::exact;
 use crate::operations::operations;
@@ -453,6 +453,16 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
         Shape::Object(object) => {
             Argument { moves: true, ..new(format!("{a}: *mut {}", object.path), format!("{a}.read()")) }
         }
+        Shape::Ref { mutable: true, to } if matches!(**to, Shape::String | Shape::Vec(_)) => {
+            let Argument { declared, prepared, .. } = argument(i, to);
+            Argument {
+                declared: format!("{declared}, {a}_out: *mut [u64; 3]"),
+                // A future takes what it uses, and the list has to be here afterwards.
+                prepared: prepared.replacen("let ", "let mut ", 1) + &format!(" let {a}_at = &mut {a};"),
+                passed: format!("{a}_at"),
+                moves: false,
+            }
+        }
         Shape::Ref { mutable, to } => match &**to {
             Shape::Object(object) if *mutable => {
                 new(format!("{a}: *mut {}", object.path), format!("&mut *{a}"))
@@ -546,9 +556,10 @@ fn wrapper(
         call = format!("{}({})", awaited.block_on, future(function, &call));
     }
     let body = format!(
-        "{}{}            let value = {call};\n{}",
+        "{}{}            let value = {call};\n{}{}",
         types(function),
         prepared(function, &arguments),
+        given_back(function),
         stored(function)
     );
     if function.elements.is_empty() {
@@ -716,6 +727,17 @@ pub fn prepared(function: &Function, arguments: &[Argument]) -> String {
         let _ = writeln!(body, "            {}", argument.prepared);
     }
     body
+}
+
+/// The statements that hand each text or list that the call may have changed back to Blood.
+fn given_back(function: &Function) -> String {
+    let parameters = function.parameters.iter().enumerate();
+    let changed = parameters.filter_map(|(i, (_, shape))| Some((i, shape.changed_buffer()?)));
+    changed.fold(String::new(), |mut body, (i, shape)| {
+        let buffer = buffer(shape, &format!("a{i}"));
+        let _ = writeln!(body, "            unsafe {{ a{i}_out.write(hand_over({buffer})) }};");
+        body
+    })
 }
 
 /// The statement that hands the variable `value` to Blood and gives the `Reply`.

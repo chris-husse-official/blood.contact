@@ -56,11 +56,14 @@ fn futures_in_the_view() {
              pub async fn fetch(&self, path: &str) -> Result<String, Bad> {{ Ok(format!(\"{{}}{{path}}\", self.name)) }}
              pub async fn name(&self) -> &str {{ &self.name }}
              pub async fn rename(&mut self, name: &str) {{ self.name = name.into() }}
+             pub async fn fill(&mut self, by: &Client, of: &[u8], into: &mut [u8], other: &mut Client) -> usize {{ into.len() }}
              pub async fn relay(&self, mark: Option<&str>, all: Option<&[u8]>, other: Option<&Client>) -> u32 {{ 1 }}
              pub async fn owns(&self, other: Option<Client>, label: Option<&Plain>) -> u32 {{ 1 }}
              pub fn boxed<'a>(&'a self) -> Pin<Box<dyn Future<Output = u32> + Send + 'a>> {{ Box::pin(async {{ 7 }}) }}
          }}
          #[blood::visible] pub fn later(n: u32) -> impl Future<Output = u32> {{ async move {{ n + 1 }} }}
+         #[blood::visible] #[derive(Clone, Copy)] pub struct Hidden {{ n: u8 }}
+         #[blood::visible] pub async fn step(plain: &mut Hidden) {{ plain.n += 1 }}
          #[blood::visible] pub async fn local() -> Local {{ Local(Default::default()) }}
          #[blood::visible] pub async fn of_local(local: &Local) -> u8 {{ *local.0 }}
          #[blood::visible] #[derive(Clone, Copy)] pub struct Label<'a>(&'a str);
@@ -86,6 +89,15 @@ fn futures_in_the_view() {
     // What may be there is lent as well. A copy is not.
     assert_eq!(start("relay")["lent"], Json::parse("[0, 3]"));
     assert_eq!(start("owns")["lent"], Json::parse("[0]"));
+    // What it may change, it has until it ends.
+    assert_eq!(
+        (&start("rename")["lent"], &start("rename")["taken"]),
+        (&Json::parse("[]"), &Json::parse("[0]"))
+    );
+    assert_eq!(
+        (&start("fill")["lent"], &start("fill")["taken"]),
+        (&Json::parse("[1]"), &Json::parse("[0, 3, 4]"))
+    );
     // The wrapper that waits also comes in the form for a client that the pool lends.
     assert_eq!(function(&view, "rename")["lent_symbol"].str(), "__blood_demo__0lent__Client__rename");
     assert_eq!(start("new")["lent"].list().len(), 0);
@@ -96,7 +108,7 @@ fn futures_in_the_view() {
     assert_eq!(function(&view, "name")["borrows"], Json::parse(r#"[[{"param": 0}]]"#));
     for (item, why) in [
         ("Client::start_name", "borrows from `self`"),
-        ("Client::start_rename", "`self` is `&mut`"),
+        ("start_step", "`plain` is a `&mut` of a `Copy` value"),
         ("start_local", "result cannot come from another thread"),
         ("start_of_local", "`local` cannot go to another thread"),
         ("start_of_label", "`label` holds a borrow of its own"),
@@ -110,6 +122,28 @@ fn futures_in_the_view() {
         assert!(reason(&view, item).contains(why), "{item}: {}", reason(&view, item));
     }
     assert!(!format!("{:?}", function(&view, "direct")).contains("async"));
+}
+
+/// A text or a list that a function changes goes to Rust as a copy, and what Rust has then comes back.
+#[test]
+fn texts_and_lists_that_change() {
+    let view = view(&format!(
+        "{RUNTIME}
+         #[blood::visible] pub struct Socket {{ all: Vec<u8> }}
+         impl Socket {{
+             pub async fn read_to_end<'a>(&'a mut self, into: &'a mut Vec<u8>) -> Result<usize, String> {{ into.append(&mut self.all); Ok(into.len()) }}
+             pub fn line(&self, line: &mut String, sizes: &mut Vec<usize>, signs: &mut Vec<isize>) -> Option<String> {{
+                 line.push('x'); sizes.push(1); signs.push(-1); None
+             }}
+             pub fn all(&self, line: &mut Vec<f64>) -> &[u8] {{ line.clear(); &self.all }}
+         }}"
+    ));
+    let of = |f: &str, i: usize| function(&view, f)["params"].list()[i]["type"].clone();
+    let list = Json::parse(r#"{"kind": "ref", "mut": true, "to": {"kind": "vec", "of": {"kind": "u8"}}}"#);
+    assert_eq!(of("read_to_end", 1), list);
+    assert_eq!(of("line", 1), Json::parse(r#"{"kind": "ref", "mut": true, "to": {"kind": "string"}}"#));
+    let why = reason(&view, "Socket::start_read_to_end");
+    assert!(why.contains("`into` is a list or a text that Rust makes longer"), "{why}");
 }
 
 /// The compiler panics at its end if it has shortened a path and then reports nothing, so this crate has no warnings.

@@ -177,6 +177,14 @@ pub enum Shape {
 }
 
 impl Shape {
+    /// The `String` or the `Vec` behind a `&mut`.
+    pub fn changed_buffer(&self) -> Option<&Shape> {
+        match self {
+            Shape::Ref { mutable: true, to } if matches!(**to, Shape::String | Shape::Vec(_)) => Some(to),
+            _ => None,
+        }
+    }
+
     /// The opaque type in a result, if it has one. In a tuple there can be more: this is the first.
     pub fn opaque(&self) -> Option<&Object> {
         match self {
@@ -382,8 +390,11 @@ pub struct Start {
     /// The wrapper that starts it, and the one that waits for its result.
     pub symbol: String,
     pub wait: String,
-    /// The parameters that the operation borrows until it has ended. It has copies of all others.
+    /// The parameters that the operation borrows until it has ended.
     pub lent: Vec<usize>,
+    /// The ones that it may change until then, an object or a slice: Blood gives each away, and gets it back at the end.
+    /// The operation has copies of all others.
+    pub taken: Vec<usize>,
 }
 
 /// Describes the crate. Everything that cannot cross is reported as a compile error, or as skipped if the
@@ -537,7 +548,8 @@ struct Refusal<'tcx> {
 const NOT_FILLED: &str = "generic: expose it through a free function";
 const NOT_LISTED: &str = "not in the list of `blood::expose`";
 const UNSUPPORTED: &str = "cannot cross to Blood";
-const CHANGES_A_COPY: &str = "would change a copy: only objects can be changed in place";
+const CHANGES_A_COPY: &str =
+    "would change a copy: only objects, texts and lists of numbers can be changed in place";
 const STAYS: &str = "owns a text or a list that stays in Rust: return its parts, or a copy of it";
 const NAMELESS: &str = "has no name, and Blood needs one:";
 /// How a generic type is exposed.
@@ -1468,6 +1480,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             Shape::Ref { to, .. } if matches!(**to, Shape::Str | Shape::Slice { .. }) => {
                 "borrows a borrow: take it without the first `&`"
             }
+            // Rust changes a copy, and Blood gets that back.
+            shape if shape.changed_buffer().is_some() => return Ok(shape.clone()),
             Shape::Ref { mutable: true, .. } => CHANGES_A_COPY,
             Shape::Ref { to, .. } if to.holds_element() => return Ok(shape),
             shape if shape.owns_buffer() => {

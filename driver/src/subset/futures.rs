@@ -103,16 +103,17 @@ impl<'tcx> Collector<'_, 'tcx> {
                 function.parameters[source.parameter].0
             ));
         }
-        let mut lent = Vec::new();
+        let (mut lent, mut given_away) = (Vec::new(), Vec::new());
         for (i, (name, shape)) in function.parameters.iter().enumerate() {
             let shape = shape.optional().unwrap_or(shape);
             let ty = match signature.inputs()[i].kind() {
                 ty::Adt(adt, args) if self.is_option(*adt) => args.type_at(0),
                 _ => signature.inputs()[i],
             };
-            if let Shape::Ref { mutable: true, .. } | Shape::Slice { mutable: true, .. } = shape {
+            if shape.changed_buffer().is_some() {
                 return Err(format!(
-                    "`{name}` is `&mut`, which Blood lends for one call: take it by value to start it"
+                    "`{name}` is a list or a text that Rust makes longer, and Blood gets it back at the end of a call: \
+                     start a function that fills a `&mut [u8]`, or one that returns what it has read"
                 ));
             }
             // The wrapper makes these, and nothing in them borrows.
@@ -129,8 +130,21 @@ impl<'tcx> Collector<'_, 'tcx> {
                     "`{name}` holds a borrow of its own, which would have to outlive the call"
                 ));
             }
+            match shape {
+                Shape::Slice { mutable: true, .. } => given_away.push(i),
+                Shape::Ref { mutable: true, to } => match &**to {
+                    Shape::Object(Object { drop_symbol: Some(_), .. }) => given_away.push(i),
+                    _ => {
+                        return Err(format!(
+                            "`{name}` is a `&mut` of a `Copy` value, which has no place of its own in Blood: take it by \
+                             value to start it"
+                        ));
+                    }
+                },
+                _ => {}
+            }
             // A `Copy` value is lent as a temporary copy, so the operation gets one of its own.
-            if let Shape::Ref { to, .. } = shape
+            if let Shape::Ref { mutable: false, to } = shape
                 && let Shape::Object(Object { drop_symbol: Some(_), .. }) = **to
             {
                 lent.push(i);
@@ -185,6 +199,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             symbol: format!("{}__0start_{of}", self.prefix),
             wait: format!("{}__0wait_{of}", self.prefix),
             lent,
+            taken: given_away,
         })
     }
 }

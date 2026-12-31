@@ -59,10 +59,13 @@ fn types_that_cannot_cross() {
 #[test]
 fn changes_of_data() {
     let named = "#[blood::visible] pub struct Named { pub id: u8, pub text: Option<String> }";
-    for ty in ["String", "Vec<u8>", "Vec<String>", "Named"] {
+    for ty in ["Vec<String>", "Vec<char>", "Named"] {
         let source = format!("{named} #[blood::visible] pub fn f(x: &mut {ty}) {{}}");
-        refused(&source, &["`f`", "`x`", &format!("`&mut {ty}`"), "change a copy", "only objects"]);
+        refused(&source, &["`f`", "`x`", &format!("`&mut {ty}`"), "change a copy", "only objects, texts"]);
     }
+    let kept = "pub fn f<'a>(all: &mut Vec<u8>, text: &'a mut String) -> &'a str";
+    refused_fn(kept, &["borrows from `text`", "crosses as a copy"]);
+    refused_fn("pub fn f(text: Option<&mut String>)", &["`text`", "inside an `Option`"]);
     let method = "impl Named { pub fn grow(&mut self) {} }";
     refused(&format!("{named} {method}"), &["`Named::grow`", "`&mut Named`", "change a copy", "skip"]);
     let borrow = "#[blood::visible] pub fn f(x: &Named) -> &str { loop {} }";
@@ -557,8 +560,8 @@ fn foreign_types_that_cannot_be_named() {
 #[test]
 fn listed_methods_that_cannot_cross() {
     refused(
-        "#[blood::expose(methods = [connect])] pub use std::net::TcpStream;",
-        &["`TcpStream::connect`", "generic", "free function", "bad.rs:1"],
+        "#[blood::expose(methods = [args])] pub use std::process::Command;",
+        &["`Command::args`", "generic", "free function", "bad.rs:1"],
     );
     refused(
         "#[blood::expose(methods = [sync_all, metadata])] pub use std::fs::File;",

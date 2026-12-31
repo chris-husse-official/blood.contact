@@ -17,7 +17,7 @@ use std::path::{Component, Path, PathBuf};
 pub fn json(krate: &Crate, library_digest: &str) -> String {
     let rustc = rustc_interface::util::rustc_version_str().expect("a released rustc has a version");
     let mut members = vec![
-        ("schema_version", "3".into()),
+        ("schema_version", "4".into()),
         ("crate", string(&krate.name)),
         ("rustc", string(&format!("rustc {rustc}"))),
         ("target", string(&krate.target)),
@@ -150,13 +150,14 @@ fn definition(krate: &Crate, shape: &Shape) -> String {
 fn function(f: &Function) -> String {
     let parameter = |(name, shape): &(String, Shape)| named_type(name, shape);
     let awaited = f.awaited.as_ref().map(|awaited| {
-        let start = awaited.start.as_ref().map(|Start { type_name, symbol, wait, lent, .. }| {
+        let start = awaited.start.as_ref().map(|Start { type_name, symbol, wait, lent, taken, .. }| {
             format!(
-                r#"{{"type": {}, "symbol": {}, "wait": {}, "lent": {}}}"#,
+                r#"{{"type": {}, "symbol": {}, "wait": {}, "lent": {}, "taken": {}}}"#,
                 string(type_name),
                 string(symbol),
                 string(wait),
                 list(lent.iter().map(usize::to_string)),
+                list(taken.iter().map(usize::to_string)),
             )
         });
         format!(r#", "async": {{"start": {}}}"#, optional(start))
