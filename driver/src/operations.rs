@@ -30,9 +30,9 @@ use crate::wrappers::{
 use std::fmt::Write;
 
 const PRELUDE: &str = r#"
-    use rt::sync::atomic::{AtomicBool, Ordering};
-    use rt::sync::{Arc, Mutex, MutexGuard};
-    use rt::task::{Context, Poll, Wake, Waker};
+    use self::rt::sync::atomic::{AtomicBool, Ordering};
+    use self::rt::sync::{Arc, Mutex, MutexGuard};
+    use self::rt::task::{Context, Poll, Wake, Waker};
 
     /// The elements of a slice are plain data without a drop, but they need not be `Clone`.
     fn copied<T>(slice: &[T]) -> rt::vec::Vec<T> {

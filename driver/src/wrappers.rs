@@ -116,7 +116,7 @@ const PRELUDE: &str = r#"
 
 /// The buffer belongs to Blood from here on.
 const HAND_OVER: &str = r#"
-    use parts as hand_over;
+    use self::parts as hand_over;
 "#;
 
 /// The same if Rust's buffers are no blocks of `malloc`: Blood gets a copy that is one.

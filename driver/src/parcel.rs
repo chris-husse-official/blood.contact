@@ -78,10 +78,10 @@ pub const WORDS: usize = 6;
 const STREAM: &str = r#"
     mod stream {
         use super::rt;
-        use rt::prelude::rust_2021::*;
-        use rt::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
-        use rt::hash::{BuildHasher, Hash};
-        use rt::mem::MaybeUninit;
+        use self::rt::prelude::rust_2021::*;
+        use self::rt::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+        use self::rt::hash::{BuildHasher, Hash};
+        use self::rt::mem::MaybeUninit;
 
         /// A stream that is being written. Not every word is a number: the padding of a struct has no value.
         #[derive(Default)]

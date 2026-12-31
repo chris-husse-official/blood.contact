@@ -197,6 +197,39 @@ fn compiled(source: &str) -> Json {
     Json::parse(&fs::read_to_string(dir.join("libgood.bview.json")).unwrap())
 }
 
+/// The wrappers mean the same whatever edition the crate has. Futures need 2018 or later.
+#[test]
+fn every_edition() {
+    let source = r#"
+        use std::collections::HashMap;
+        #[blood::visible] pub struct Named { pub name: String, pub ids: Vec<usize>, pub next: Option<Box<Named>> }
+        #[blood::visible] pub fn named(name: &str, all: &[Named]) -> Result<HashMap<String, Named>, String> { loop {} }
+        #[blood::visible] pub fn numbers(from: &[u32]) -> Vec<usize> { loop {} }
+        #[blood::visible] pub fn text(x: char, y: Option<&str>) -> String { loop {} }
+        #[blood::visible] pub struct Counter { at: u64 }
+        impl Counter {
+            pub fn new(at: u64) -> Counter { Counter { at: at } }
+            pub fn next(&mut self) -> Option<u64> { self.at += 1; Some(self.at) }
+        }
+    "#;
+    let futures = r#"
+        #[blood::visible] pub fn show(x: &Counter) -> impl std::future::Future<Output = u64> + Send + 'static { std::future::ready(x.at) }
+        #[blood::block_on] pub fn block_on<F: std::future::Future>(_: F) -> F::Output { loop {} }
+        #[blood::spawn] pub fn spawn<F: std::future::Future<Output = ()> + Send + 'static>(_: F) {}
+    "#;
+    let view = |edition: &str, source: &str| {
+        let dir = fresh_dir("edition");
+        let out = compile(&dir, "good", &[&format!("--edition={edition}")], source);
+        assert!(out.status.success(), "{edition}\n{}", stderr(&out));
+        let view = Json::parse(&fs::read_to_string(dir.join("libgood.bview.json")).unwrap());
+        assert_eq!(view["skipped"], Json::List(vec![]));
+        (view["types"].clone(), view["functions"].clone())
+    };
+    assert_eq!(view("2015", source), view("2024", source));
+    let source = format!("{source}{futures}");
+    assert_eq!(view("2018", &source), view("2021", &source));
+}
+
 /// Every method of these types either crosses or is listed with its reason, and the wrappers compile.
 #[test]
 fn expose_without_a_list_accounts_for_every_method() {
