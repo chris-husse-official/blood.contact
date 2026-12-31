@@ -26,6 +26,7 @@ extern crate rustc_trait_selection;
 
 mod borrows;
 mod encode;
+mod generic;
 mod marks;
 mod subset;
 mod traits;

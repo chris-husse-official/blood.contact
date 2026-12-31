@@ -3,14 +3,15 @@
 //! The description holds no compiler types, so it outlives the analysis run.
 
 use crate::borrows::{self, Source};
+use crate::generic;
 use crate::marks::{self, ExposedType, Methods};
-use crate::traits::{self, TraitMethod};
+use crate::traits::{self, Method, TraitMethod};
 use rustc_hir::LangItem;
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId, LOCAL_CRATE};
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_middle::middle::stability::EvalResult;
-use rustc_middle::ty::{self, AdtDef, Ty, TyCtxt, TypingEnv};
+use rustc_middle::ty::{self, AdtDef, GenericArgs, GenericArgsRef, Ty, TyCtxt, TypingEnv};
 use rustc_span::{DUMMY_SP, Span, Symbol, kw, sym};
 use rustc_trait_selection::infer::InferCtxtExt;
 use rustc_trait_selection::traits::{ObligationCause, ObligationCtxt};
@@ -183,7 +184,8 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
         functions.extend(collector.methods(t));
     }
     for item in marked.functions {
-        match collector.function(item, None, None) {
+        let args = GenericArgs::identity_for_item(tcx, item);
+        match collector.function((item, args), None, None) {
             Ok(function) => functions.push(function),
             Err(why) => {
                 let message = format!("cannot be exposed: {why}. Change the function, or remove its mark");
@@ -217,8 +219,10 @@ fn paths_from_root(tcx: TyCtxt<'_>) -> HashMap<DefId, String> {
     while let Some((module, module_path)) = modules.pop_front() {
         for child in tcx.module_children_local(module) {
             let Res::Def(kind, item) = child.res else { continue };
-            if !matches!(kind, DefKind::Struct | DefKind::Enum | DefKind::Fn | DefKind::Mod)
-                || !child.vis.is_accessible_from(CRATE_DEF_ID, tcx)
+            if !matches!(
+                kind,
+                DefKind::Struct | DefKind::Enum | DefKind::TyAlias | DefKind::Fn | DefKind::Mod
+            ) || !child.vis.is_accessible_from(CRATE_DEF_ID, tcx)
                 || child.ident.name == kw::Underscore
                 || paths.contains_key(&item)
             {
@@ -247,6 +251,10 @@ struct Refusal<'tcx> {
 
 const NOT_LISTED: &str = "not in the list of `blood::expose`";
 const UNSUPPORTED: &str = "cannot cross to Blood";
+/// How a generic type is exposed.
+const EXAMPLE: &str = "`#[blood::expose] pub type Name = Type<u8>;`";
+const GENERIC: &str =
+    "is generic, so Blood needs a name for it with these parameters: `#[blood::expose] pub type`";
 
 struct Collector<'a, 'tcx> {
     tcx: TyCtxt<'tcx>,
@@ -256,8 +264,8 @@ struct Collector<'a, 'tcx> {
     types: &'a [ExposedType],
     /// Every symbol so far, with the item it is for and where to report that one.
     symbols: HashMap<String, (String, Span)>,
-    /// The opaque types, once [`Self::exposed_type`] has described them.
-    objects: HashMap<DefId, Object>,
+    /// The opaque types without their lifetimes, once [`Self::exposed_type`] has described them.
+    objects: HashMap<Ty<'tcx>, Object>,
     /// The names of the errors that cross as text, each with its type, if it has one of that name, and the
     /// first function that returns it.
     messages: HashMap<String, (Option<DefId>, String)>,
@@ -271,6 +279,16 @@ impl<'tcx> Collector<'_, 'tcx> {
 
     fn exposed(&self, item: DefId) -> Option<&ExposedType> {
         self.types.iter().find(|t| t.item == item)
+    }
+
+    /// The type with what its parameters stand for, whatever its lifetimes are.
+    fn exposed_as(&self, ty: Ty<'tcx>) -> Option<&ExposedType> {
+        let ty = self.erased(ty);
+        self.types.iter().find(|t| self.erased(t.ty(self.tcx)) == ty)
+    }
+
+    fn erased(&self, ty: Ty<'tcx>) -> Ty<'tcx> {
+        self.tcx.erase_and_anonymize_regions(ty)
     }
 
     /// The symbol of the wrapper `name` for `item`, or why there can be none.
@@ -292,20 +310,21 @@ impl<'tcx> Collector<'_, 'tcx> {
     fn check_type(&self, i: usize) {
         let (tcx, t) = (self.tcx, &self.types[i]);
         let error = |message: &str| self.error(t.span, t.name.as_str(), message);
-        let generics = tcx.generics_of(t.item);
-        if generics.requires_monomorphization(tcx) {
-            error("is generic: Blood can only see types without parameters");
-        } else if !generics.is_empty() && self.holds_exclusive_borrow(t.item) {
+        if t.alias.is_none() && tcx.generics_of(t.item).requires_monomorphization(tcx) {
+            error(&format!("is generic: give it its parameters, as in {EXAMPLE}"));
+        } else if t.alias.is_some() && self.crosses_as_it_is(t.ty(tcx)) {
+            error("needs no mark: such a value crosses to Blood as it is");
+        } else if !borrows::lifetimes(tcx, t.ty(tcx)).is_empty() && self.holds_exclusive_borrow(t.ty(tcx)) {
             error(
                 "has a lifetime parameter and holds a `&mut`. Its value has to be the only one to use what it \
                  borrows, and Blood lends an object to be read by others meanwhile",
             );
         }
-        if !self.paths.contains_key(&t.item) {
+        if !self.paths.contains_key(&t.named()) {
             error("cannot be named from the crate root: make its module public or re-export it");
         }
         for other in &self.types[..i] {
-            if other.item == t.item {
+            if self.erased(other.ty(tcx)) == self.erased(t.ty(tcx)) {
                 error(&format!("is already exposed as `{}`: Blood needs one name for it", other.name));
             } else if other.name == t.name {
                 let path = tcx.def_path_str(other.item);
@@ -314,22 +333,30 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
     }
 
+    /// Whether this is a text, a list, an `Option`, or an order between two values.
+    fn crosses_as_it_is(&self, ty: Ty<'tcx>) -> bool {
+        let named = |plain: &Plain| matches!(plain.kind, PlainKind::Struct(_) | PlainKind::Enum(_));
+        ty.ty_adt_def().is_some_and(|adt| self.is_option(adt))
+            || self.plain(ty).is_some_and(|shape| !matches!(shape, Shape::Plain(plain) if named(&plain)))
+    }
+
     /// Whether a value of the type holds a `&mut` anywhere, private fields and other crates included. What is
     /// behind a trait object does not show; there, it helps that nothing borrows from a `&mut` parameter.
-    fn holds_exclusive_borrow(&self, item: DefId) -> bool {
+    fn holds_exclusive_borrow(&self, ty: Ty<'tcx>) -> bool {
         let tcx = self.tcx;
-        let (mut seen, mut todo) = (HashSet::from([item]), vec![item]);
-        while let Some(item) = todo.pop() {
-            for field in tcx.adt_def(item).all_fields() {
-                let mut parts = tcx.type_of(field.did).instantiate_identity().walk();
-                while let Some(part) = parts.next() {
-                    match part.as_type().map(|ty| ty.kind()) {
-                        Some(ty::Ref(_, _, mutability)) if mutability.is_mut() => return true,
-                        // These name types that the value does not hold.
-                        Some(ty::FnPtr(..) | ty::Dynamic(..)) => parts.skip_current_subtree(),
-                        Some(ty::Adt(adt, _)) if seen.insert(adt.did()) => todo.push(adt.did()),
-                        _ => {}
+        let (mut seen, mut todo) = (HashSet::new(), vec![ty]);
+        while let Some(ty) = todo.pop() {
+            // The parameters of a type are parts of it, so they need not be put into its fields.
+            let mut parts = ty.walk();
+            while let Some(part) = parts.next() {
+                match part.as_type().map(|ty| ty.kind()) {
+                    Some(ty::Ref(_, _, mutability)) if mutability.is_mut() => return true,
+                    // These name types that the value does not hold.
+                    Some(ty::FnPtr(..) | ty::Dynamic(..)) => parts.skip_current_subtree(),
+                    Some(ty::Adt(adt, _)) if seen.insert(adt.did()) => {
+                        todo.extend(adt.all_fields().map(|f| tcx.type_of(f.did).instantiate_identity()));
                     }
+                    _ => {}
                 }
             }
         }
@@ -337,9 +364,13 @@ impl<'tcx> Collector<'_, 'tcx> {
     }
 
     /// Whether the type is `Copy` for every lifetime, and not only for `'static`.
-    fn is_copy(&self, item: DefId, ty: Ty<'tcx>) -> bool {
-        let tcx = self.tcx;
-        let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(TypingEnv::non_body_analysis(tcx, item));
+    fn is_copy(&self, t: &ExposedType) -> bool {
+        let (tcx, ty) = (self.tcx, t.ty(self.tcx));
+        let env = match t.alias {
+            Some(_) => generic::without_bounds(),
+            None => TypingEnv::non_body_analysis(tcx, t.item),
+        };
+        let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(env);
         let ocx = ObligationCtxt::new(&infcx);
         ocx.register_bound(
             ObligationCause::dummy(),
@@ -353,7 +384,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 
     fn exposed_type(&mut self, t: &ExposedType) -> Option<Shape> {
         let (tcx, env) = (self.tcx, TypingEnv::fully_monomorphized());
-        let ty = tcx.type_of(t.item).instantiate_identity();
+        let ty = t.ty(tcx);
         if let Some(plain) = self.plain(ty) {
             return Some(plain);
         }
@@ -361,8 +392,9 @@ impl<'tcx> Collector<'_, 'tcx> {
             this.error(t.span, t.name.as_str(), message);
             None
         };
-        let is_copy = self.is_copy(t.item, ty);
-        let ty = tcx.erase_and_anonymize_regions(ty);
+        let is_copy = self.is_copy(t);
+        let lifetimes = borrows::lifetimes(tcx, ty).len();
+        let ty = self.erased(ty);
         if !ty.is_sized(tcx, env) {
             return refuse(self, "has no fixed size, so Blood cannot store it");
         }
@@ -381,15 +413,13 @@ impl<'tcx> Collector<'_, 'tcx> {
                 Err(why) => return refuse(self, &format!("cannot be exposed: {why}. Rename it")),
             }
         }
-        let lifetimes = tcx.generics_of(t.item).count();
-        let arguments = if lifetimes == 0 {
-            String::new()
-        } else {
-            format!("<{}>", vec!["'static"; lifetimes].join(", "))
+        let arguments = match tcx.generics_of(t.named()).count() {
+            0 => String::new(),
+            parameters => format!("<{}>", vec!["'static"; parameters].join(", ")),
         };
-        let (name, path) = (t.name.to_string(), format!("{}{arguments}", self.paths[&t.item]));
+        let (name, path) = (t.name.to_string(), format!("{}{arguments}", self.paths[&t.named()]));
         let object = Object { name, path, size: layout.size.bytes(), lifetimes, drop_symbol };
-        self.objects.insert(t.item, object.clone());
+        self.objects.insert(ty, object.clone());
         Some(Shape::Object(object))
     }
 
@@ -428,21 +458,27 @@ impl<'tcx> Collector<'_, 'tcx> {
                 let is_global = self.tcx.is_lang_item(allocator.did(), LangItem::GlobalAlloc);
                 scalar(args.type_at(0)).filter(|_| is_global).map(Shape::Vec)
             }
-            ty::Adt(adt, _) => self.data_adt(adt, unexposed),
+            ty::Adt(adt, args) => self.data_adt(ty, adt, args, unexposed),
             _ => None,
         }
     }
 
-    fn data_adt(&self, adt: AdtDef<'tcx>, unexposed: &mut Vec<DefId>) -> Option<Shape> {
+    fn data_adt(
+        &self,
+        ty: Ty<'tcx>,
+        adt: AdtDef<'tcx>,
+        args: GenericArgsRef<'tcx>,
+        unexposed: &mut Vec<DefId>,
+    ) -> Option<Shape> {
         let tcx = self.tcx;
         // What has a lifetime holds a borrow somewhere, and that is no data.
-        let has_lifetime = !tcx.generics_of(adt.did()).is_empty();
+        let has_lifetime = !borrows::lifetimes(tcx, ty).is_empty();
         if has_lifetime || adt.has_dtor(tcx) || adt.is_variant_list_non_exhaustive() {
             return None;
         }
-        let (name, path) = match self.exposed(adt.did()) {
-            Some(exposed) => (exposed.name.to_string(), self.paths[&adt.did()].clone()),
-            None if adt.is_union() || !self.is_nameable(adt) => return None,
+        let (name, path) = match self.exposed_as(ty) {
+            Some(exposed) => (exposed.name.to_string(), self.paths[&exposed.named()].clone()),
+            None if adt.is_union() || !args.is_empty() || !self.is_nameable(adt) => return None,
             None => {
                 unexposed.push(adt.did());
                 Default::default()
@@ -458,7 +494,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 if !adt.is_enum() && !field.vis.is_public() {
                     return None;
                 }
-                let shape = self.data(tcx.type_of(field.did).instantiate_identity(), unexposed)?;
+                let shape = self.data(field.ty(tcx, args), unexposed)?;
                 fields.push(Field {
                     name: field.name.to_string(),
                     ident: field.ident(tcx).to_string(),
@@ -499,8 +535,11 @@ impl<'tcx> Collector<'_, 'tcx> {
                 }
             }
             ty::Adt(adt, args) if self.is_option(adt) => Ok(option(self.shape(args.type_at(0))?)),
-            ty::Adt(adt, args) => match self.objects.get(&adt.did()) {
+            ty::Adt(adt, args) => match self.objects.get(&self.erased(ty)) {
                 Some(object) => Ok(Shape::Object(object.clone())),
+                None if args.types().next().is_some() && self.is_nameable(adt) && !self.is_result(adt) => {
+                    refuse(GENERIC)
+                }
                 None if adt.did().is_local() => refuse(self.how_to_expose(adt.did())),
                 // Only these can be exposed at all.
                 None if args.len() == args.regions().count() && !adt.is_union() => {
@@ -541,6 +580,10 @@ impl<'tcx> Collector<'_, 'tcx> {
         self.tcx.is_diagnostic_item(sym::Option, adt.did())
     }
 
+    fn is_result(&self, adt: AdtDef<'tcx>) -> bool {
+        self.tcx.is_diagnostic_item(sym::Result, adt.did())
+    }
+
     /// The element of a slice, which both languages read in place.
     fn element(&self, ty: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
         let plain = self.plain(ty).filter(|shape| shape.buffers().is_empty());
@@ -563,10 +606,10 @@ impl<'tcx> Collector<'_, 'tcx> {
             // In Blood these have 64 bits on every target.
             ty::Int(ty::IntTy::Isize) | ty::Uint(ty::UintTy::Usize) => (size == 8).then_some((size, align)),
             ty::Bool | ty::Int(_) | ty::Uint(_) | ty::Float(_) => Some((size, align)),
-            ty::Adt(adt, _) if adt.is_struct() => {
+            ty::Adt(adt, args) if adt.is_struct() => {
                 let (mut end, mut max_align) = (0u64, 1);
                 for (i, field) in adt.non_enum_variant().fields.iter().enumerate() {
-                    let (size, align) = self.c_layout(self.tcx.type_of(field.did).instantiate_identity())?;
+                    let (size, align) = self.c_layout(field.ty(self.tcx, args))?;
                     let offset = end.next_multiple_of(align);
                     if layout.fields.offset(i).bytes() != offset {
                         return None;
@@ -586,17 +629,22 @@ impl<'tcx> Collector<'_, 'tcx> {
         let tcx = self.tcx;
         let impls = tcx.inherent_impls(t.item).iter();
         let items = impls.flat_map(|i| tcx.associated_items(*i).in_definition_order());
-        let methods: Vec<_> = items.filter(|f| f.is_fn() && tcx.visibility(f.def_id).is_public()).collect();
-        let is_plain = self.plain(tcx.type_of(t.item).instantiate_identity()).is_some();
+        let methods: Vec<_> = items
+            .filter(|f| f.is_fn() && tcx.visibility(f.def_id).is_public())
+            .filter_map(|f| Some((f, generic::arguments(tcx, t, f.def_id)?)))
+            .collect();
+        let is_plain = self.plain(t.ty(tcx)).is_some();
         let of_traits: Vec<_> = (traits::METHODS.iter())
             .filter(|m| m.for_plain || !is_plain)
-            .filter_map(|m| Some((m, m.find(tcx, t.item)?)))
+            .filter_map(|m| Some((m, m.find(tcx, t)?)))
             // A `Copy` type is copied in Blood itself.
-            .filter(|(m, _)| m.name != "duplicate" || self.objects[&t.item].drop_symbol.is_some())
+            .filter(|(m, _)| {
+                m.name != "duplicate" || self.objects[&self.erased(t.ty(tcx))].drop_symbol.is_some()
+            })
             .collect();
         if let Methods::Listed(names) = &t.methods {
             let has = |name: Symbol| {
-                methods.iter().any(|m| m.name() == name)
+                methods.iter().any(|(m, _)| m.name() == name)
                     || of_traits.iter().any(|(m, _)| m.name == name.as_str())
             };
             for name in names.iter().filter(|n| !has(n.name)) {
@@ -622,14 +670,14 @@ impl<'tcx> Collector<'_, 'tcx> {
                 },
                 _ => None,
             };
-            if methods.iter().any(|m| m.name().as_str() == of_trait.name) {
+            if methods.iter().any(|(m, _)| m.name().as_str() == of_trait.name) {
                 // Then this is the one that the list means, too.
                 let reason = "the type has a method of its own with the name of this one from a trait".into();
                 self.skipped.push(Skipped { item, reason });
                 continue;
             }
             let function = implemented.and_then(|implemented| {
-                let has_self = tcx.associated_item(implemented).is_method();
+                let has_self = tcx.associated_item(implemented.0).is_method();
                 match no_self.as_ref().filter(|_| has_self) {
                     Some(why) => Err(why.clone()),
                     None => self.function(implemented, Some(t), Some(of_trait)),
@@ -643,7 +691,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 (Err(reason), None) => self.skipped.push(Skipped { item, reason }),
             }
         }
-        for method in methods {
+        for (method, args) in methods {
             let no_self = no_self.as_ref().filter(|_| method.is_method());
             let item = format!("{}::{}", t.name, method.name());
             // Where to report a method that has to cross, and what to do about it.
@@ -683,7 +731,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             };
             let function = match no_self {
                 Some(why) => Err(why.clone()),
-                None => self.function(method.def_id, Some(t), None),
+                None => args.and_then(|args| self.function((method.def_id, args), Some(t), None)),
             };
             match (function, required) {
                 (Ok(function), _) => functions.push(function),
@@ -707,7 +755,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 
     /// Why no method of the type can take `self`, and what helps, if it is plain and owns a text or a list.
     fn why_no_self(&self, t: &ExposedType) -> Option<String> {
-        let shape = self.plain(self.tcx.type_of(t.item).instantiate_identity())?;
+        let shape = self.plain(t.ty(self.tcx))?;
         if shape.buffers().is_empty() {
             return None;
         }
@@ -729,7 +777,7 @@ impl<'tcx> Collector<'_, 'tcx> {
     /// from a trait, `item` is the one in the `impl`.
     fn function(
         &mut self,
-        item: DefId,
+        (item, args): Method<'tcx>,
         owner: Option<&ExposedType>,
         of_trait: Option<&TraitMethod>,
     ) -> Result<Function, String> {
@@ -741,19 +789,26 @@ impl<'tcx> Collector<'_, 'tcx> {
         {
             return Err(format!("unstable: it needs the feature `{feature}`"));
         }
-        if of_trait.is_none() && tcx.generics_of(item).requires_monomorphization(tcx) {
+        let generics = tcx.generics_of(item);
+        let is_generic = match owner.and_then(|owner| owner.alias) {
+            Some(_) => generics.own_requires_monomorphization(),
+            None => generics.requires_monomorphization(tcx),
+        };
+        if of_trait.is_none() && is_generic {
             return Err(match owner {
                 Some(_) => "generic: expose it through a free function".into(),
                 None => "generic: expose a free function that picks the types".into(),
             });
         }
-        let signature = tcx.liberate_late_bound_regions(item, tcx.fn_sig(item).instantiate_identity());
+        let signature = tcx.liberate_late_bound_regions(item, tcx.fn_sig(item).instantiate(tcx, args));
         if signature.safety.is_unsafe() || tcx.codegen_fn_attrs(item).safe_target_features {
             return Err("unsafe to call: expose a safe free function around it".into());
         }
 
+        let of_alias = owner.is_some_and(|owner| owner.alias.is_some());
         let signature = match of_trait {
             Some(m) => traits::normalized(tcx, item, m.signature(tcx, signature)),
+            None if of_alias => traits::normalized(tcx, item, signature),
             None => signature,
         };
         let mut parameters = Vec::new();
@@ -775,16 +830,23 @@ impl<'tcx> Collector<'_, 'tcx> {
         let error = error.map(|e| tcx.try_normalize_erasing_regions(env, e).unwrap_or(e));
         let message_type = error.and_then(|e| self.named_error(e));
         let error = error.map(|e| self.error_type(item, e)).transpose()?;
-        let borrows = borrows::sources(tcx, item, signature, ok, &result, &parameters)?;
+        let bounds = tcx.predicates_of(item);
+        // Those of the `impl` hold for every lifetime then: `generic::arguments` has seen to that.
+        let bounds = if of_alias {
+            bounds.instantiate_own(tcx, args).map(|(bound, _)| bound).collect()
+        } else {
+            bounds.instantiate(tcx, args).predicates
+        };
+        let borrows = borrows::sources(tcx, item, bounds, signature, ok, &result, &parameters)?;
 
         let (path, name, blood_name) = match owner {
             Some(owner) => (
                 match of_trait {
                     Some(m) => {
-                        let object = self.objects.get(&owner.item).map(|object| &object.path);
-                        m.call(object.unwrap_or(&self.paths[&owner.item]))
+                        let object = self.objects.get(&self.erased(owner.ty(tcx))).map(|object| &object.path);
+                        m.call(object.unwrap_or(&self.paths[&owner.named()]))
                     }
-                    None => format!("{}::{ident}", self.paths[&owner.item]),
+                    None => format!("{}::{ident}", self.paths[&owner.named()]),
                 },
                 format!("{}__{bare_name}", owner.name),
                 format!("{}::{bare_name}", owner.name),

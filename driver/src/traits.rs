@@ -4,14 +4,19 @@
 //! of methods names them like the type's own. One that cannot cross, or whose name a method of the type has already,
 //! is recorded as skipped.
 
+use crate::generic::{self, FOR_SOME};
+use crate::marks::ExposedType;
 use rustc_hir::LangItem;
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
-use rustc_middle::ty::{self, FnSig, ImplPolarity, Ty, TyCtxt, TypingEnv};
+use rustc_middle::ty::{self, FnSig, GenericArgsRef, ImplPolarity, Ty, TyCtxt, TypingEnv};
 use rustc_span::{DUMMY_SP, sym};
 use rustc_trait_selection::regions::InferCtxtRegionExt;
 use rustc_trait_selection::traits::{ObligationCause, ObligationCtxt};
 use std::collections::HashSet;
+
+/// A method in an `impl`, and what its parameters and those of the `impl` stand for.
+pub type Method<'tcx> = (DefId, GenericArgsRef<'tcx>);
 
 /// A method that Blood gets for an `impl` of a trait.
 pub struct TraitMethod {
@@ -109,10 +114,20 @@ pub const METHODS: [TraitMethod; 8] = [
 ];
 
 impl TraitMethod {
-    /// The method in the `impl` for `item`, or why Blood cannot have it, if there is an `impl` at all.
-    pub fn find(&self, tcx: TyCtxt<'_>, item: DefId) -> Option<Result<DefId, String>> {
+    /// The method in the `impl` for the type `t`, or why Blood cannot have it, if there is an `impl` at all.
+    pub fn find<'tcx>(&self, tcx: TyCtxt<'tcx>, t: &ExposedType) -> Option<Result<Method<'tcx>, String>> {
         let wanted = (self.find)(tcx)?;
-        let ty = tcx.type_of(item).instantiate_identity();
+        let method = |of| {
+            let mut all = tcx.associated_items(of).in_definition_order();
+            all.find(|m| m.name().as_str() == self.implemented).map(|m| m.def_id)
+        };
+        if t.alias.is_some() {
+            return tcx.non_blanket_impls_for_ty(wanted, t.ty(tcx)).find_map(|of| {
+                let method = method(of).filter(|_| tcx.impl_polarity(of) == ImplPolarity::Positive)?;
+                Some(generic::arguments(tcx, t, method)?.map(|args| (method, args)))
+            });
+        }
+        let (item, ty) = (t.item, t.ty(tcx));
         let erased = |ty| tcx.erase_and_anonymize_regions(ty);
         let implemented = tcx.non_blanket_impls_for_ty(wanted, ty).find(|i| {
             let of = tcx.impl_trait_ref(*i).instantiate_identity();
@@ -128,10 +143,9 @@ impl TraitMethod {
         let holds_for_all = args.regions().all(|r| matches!(r.kind(), ty::ReEarlyParam(_)) && seen.insert(r))
             && tcx.predicates_of(implemented).predicates.is_empty();
         if !holds_for_all {
-            return Some(Err("its `impl` holds for some lifetimes only".into()));
+            return Some(Err(FOR_SOME.into()));
         }
-        let mut methods = tcx.associated_items(implemented).in_definition_order();
-        Some(Ok(methods.find(|m| m.name().as_str() == self.implemented)?.def_id))
+        method(implemented).map(|m| Ok((m, ty::GenericArgs::identity_for_item(tcx, m))))
     }
 
     /// What the wrapper calls for the type at `path`.

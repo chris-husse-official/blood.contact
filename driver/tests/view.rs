@@ -102,7 +102,9 @@ fn expose_plainlib() {
     assert_eq!((moment["kind"].str(), &moment["size"]), ("inline", &Json::Number(16)));
 
     assert_eq!(skipped(&view, "Counter::add_all"), "generic: expose it through a free function");
-    assert_eq!(skipped(&view, "Counter::words"), "the result `Vec<String>` cannot cross to Blood");
+    assert!(
+        skipped(&view, "Counter::words").contains("`Vec<String>` is generic, so Blood needs a name for it")
+    );
     assert_eq!(skipped(&view, "Moment::reset"), "not in the list of `blood::expose`");
     assert_eq!(view["skipped"].list().len(), 3);
     // What the list leaves out was the user's choice; the rest has to be said.
@@ -135,10 +137,11 @@ fn expose_ropey() {
     let out = dir.join("out");
     let view = read_view(&out);
     let names: Vec<_> = view["functions"].list().iter().map(|f| f["name"].str()).collect();
-    let methods =
-        ["from_str", "len_chars", "len_lines", "insert", "bytes", "len_chars", "as_str", "get_line"];
+    let rope = ["from_str", "len_chars", "len_lines", "insert", "bytes", "lines", "chunks"];
+    let slice = ["len_chars", "as_str", "chunks", "get_line"];
+    let iterators = ["next", "reversed", "prev", "next", "duplicate"];
     let functions = ["slice", "remove", "text", "slice_text", "next_byte", "oracle_edit"];
-    assert_eq!(names, [&methods[..], &functions].concat());
+    assert_eq!(names, [&rope[..], &slice, &iterators, &functions].concat());
     for (name, kind) in [("Rope", "object"), ("RopeSlice", "inline"), ("Bytes", "object"), ("Edit", "struct")]
     {
         assert_eq!(view["types"].find("name", name)["kind"].str(), kind, "{name}");

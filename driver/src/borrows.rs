@@ -7,7 +7,7 @@ use crate::subset::{Object, Plain, PlainKind, Shape};
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_infer::infer::outlives::env::OutlivesEnvironment;
-use rustc_middle::ty::{self, FnSig, Region, Ty, TyCtxt, TypingEnv, Variance};
+use rustc_middle::ty::{self, Clause, FnSig, Region, Ty, TyCtxt, TypingEnv, Variance};
 use rustc_span::sym;
 use rustc_trait_selection::regions::OutlivesEnvironmentBuildExt;
 
@@ -30,10 +30,11 @@ pub fn lifetimes<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Vec<Region<'tcx>> {
 /// The sources of each lifetime in the result `output`, in the order in which they stand in it. One without a
 /// source is `'static`. An error never borrows: it is a copy.
 ///
-/// Refuses what Blood could not hold the caller to.
+/// `bounds` are those of the function. Refuses what Blood could not hold the caller to.
 pub fn sources<'tcx>(
     tcx: TyCtxt<'tcx>,
     item: DefId,
+    bounds: Vec<Clause<'tcx>>,
     signature: FnSig<'tcx>,
     output: Ty<'tcx>,
     result: &Shape,
@@ -42,7 +43,6 @@ pub fn sources<'tcx>(
     let inputs = signature.inputs();
     // `'a: 'b`, `'a: 'static` and trait bounds can turn one lifetime into another, so that the
     // signature alone no longer says what is borrowed.
-    let bounds = tcx.predicates_of(item).instantiate_identity(tcx).predicates;
     let mut bounded = false;
     tcx.for_each_free_region(&bounds, |_| bounded = true);
     if bounded {
