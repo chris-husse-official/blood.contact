@@ -312,8 +312,9 @@ pub fn known(tcx: TyCtxt<'_>, trait_: DefId) -> Option<&'static str> {
     TRAITS.iter().find(|(_, traits)| traits.iter().any(|t| t.is(tcx, trait_))).map(|(name, _)| *name)
 }
 
-/// Every type of Blood that may go into a container is one of these, so no value has to say it.
-const ALWAYS: [&str; 1] = ["clone"];
+/// What each value brings along whatever function takes it, if its type has it. Only a function that asks for it is
+/// restricted to the types that do.
+pub const BROUGHT: &str = "clone";
 
 fn any(tcx: TyCtxt<'_>) -> DefId {
     let module = tcx.module_children_local(CRATE_DEF_ID).iter().find(|c| c.ident.as_str() == MODULE);
@@ -432,7 +433,6 @@ pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, 
             _ => {}
         }
     }
-    found.retain(|(_, name)| !ALWAYS.contains(name));
     Ok(found)
 }
 

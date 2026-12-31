@@ -1,0 +1,92 @@
+/// Objects of Rust as values in Rust's containers. A `Meter` counts the connections that are open, and one that is
+/// closed twice panics.
+namespace genericapp
+
+/// Holds an object, so it has no copies either.
+priv struct Session { priv conn: generic.Conn, priv name: str }
+
+impl std.Ends for Session {
+    fn end(move x: Self) {
+        let Session { conn, name: _ } = move x
+        std.Ends.end(move conn)
+    }
+}
+
+test "a_queue_of_objects" {
+    provide { generic.Rust } {
+        let meter = generic.Meter.new()
+        defer { meter.release() }
+        let queue = generic.Queue.new<generic.Conn>()
+        for id in 0..10u64 { queue.push_back(meter.connect(id)) }
+        assert meter.open() == 10
+        assert (if queue.front() is .Some(conn) { conn.id() } else { 99 }) == 0
+        // What comes out is this program's again.
+        if queue.pop_back() is .Some(conn) { assert conn.id() == 9; conn.release() }
+        assert meter.open() == 9
+        if queue.get_mut(3) is .Some(place) { assert place.with({ mut conn => conn.send("a") }) == 1 }
+        if queue.get_mut(3) is .Some(place) { assert place.with({ mut conn => conn.send("b") }) == 2 }
+        queue.truncate(4)
+        assert meter.open() == 4
+        if queue.get_mut(0) is .Some(place) { place.set(meter.connect(20)) }
+        assert meter.open() == 4
+        if queue.get_mut(0) is .Some(place) {
+            let before = place.replace(meter.connect(21))
+            assert before.id() == 20 && meter.open() == 5
+            before.release()
+        }
+        // Rust ends the rest.
+        queue.release()
+        assert meter.open() == 0
+    }
+}
+
+test "a_map_of_objects" {
+    provide { generic.Rust } {
+        let meter = generic.Meter.new()
+        defer { meter.release() }
+        let table = generic.Table.new<u64, Session>()
+        for id in 0..10u64 {
+            match table.insert(id % 7, Session { conn: meter.connect(id), name: "session number $id, whose name has a buffer" }) {
+                .Some(before) => { assert before.conn.id() == id - 7; std.Ends.end(move before) }
+                .None => assert id < 7
+            }
+        }
+        assert meter.open() == 7
+        let sum: u64 = 0
+        for (_, session) in table.iter() { sum += session.conn.id(); assert session.name == "session number ${session.conn.id()}, whose name has a buffer" }
+        assert sum == 7 + 8 + 9 + 3 + 4 + 5 + 6
+        if table.shift_remove(3) is .Some(session) { std.Ends.end(move session) }
+        table.retain({ id, session => id > 1 && session.conn.id() != 5 })
+        assert table.len() == 3 && meter.open() == 3
+        table.clear()
+        assert meter.open() == 0
+        let _ = std.Ends.end(move table.insert(1, Session { conn: meter.connect(1), name: "" }))
+        table.release()
+        assert meter.open() == 0
+    }
+}
+
+test "a_container_in_a_container" {
+    provide { generic.Rust } {
+        let meter = generic.Meter.new()
+        defer { meter.release() }
+        let queues = generic.Queue.new<generic.Queue<generic.Conn>>()
+        for n in 0..5u64 {
+            let queue = generic.Queue.new<generic.Conn>()
+            for id in 0..n { queue.push_back(meter.connect(id)) }
+            queues.push_back(move queue)
+        }
+        assert meter.open() == 10
+        if queues.get_mut(4) is .Some(place) { place.with({ mut queue => if queue.pop_front() is .Some(conn) { conn.release() } }) }
+        if queues.pop_back() is .Some(queue) { assert queue.len() == 3; queue.release() }
+        assert meter.open() == 6
+        // An `Option` and a list of Blood's, both with objects in them.
+        let lists = generic.Queue.new<Vec<Option<generic.Conn>>>()
+        lists.push_back([.Some(meter.connect(1)), .None, .Some(meter.connect(2))])
+        assert meter.open() == 8
+        lists.release()
+        assert meter.open() == 6
+        queues.release()
+        assert meter.open() == 0
+    }
+}

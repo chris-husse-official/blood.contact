@@ -81,8 +81,8 @@ impl<'tcx> Collector<'_, 'tcx> {
         // One that Rust passes to a closure has values that Blood has put there, or Blood puts some there now.
         let inputs: Vec<_> = signature.inputs().iter().copied().chain(closures.types()).collect();
         for (name, has, of) in self.containers(&inputs) {
-            let missing: Needs =
-                needs.iter().filter(|n| of.contains(&n.0) && !has.contains(n)).copied().collect();
+            let is_missing = |n: &&(usize, _)| of.contains(&n.0) && !has.contains(*n) && n.1 != erased::BROUGHT;
+            let missing: Needs = needs.iter().filter(is_missing).copied().collect();
             if let Some((p, _)) = missing.first() {
                 let bounds = missing.iter().filter(|(q, need)| {
                     // `Ord` says that already.
