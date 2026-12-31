@@ -12,7 +12,7 @@
 //! | map | its length, then each key and its value |
 //! | list of numbers or of structs that both languages lay out like C, in a result | its length, then the elements as Rust has them, filled up to a whole word |
 //!
-//! A **result** stays in Rust's buffers while Blood reads it. `out` gets six words: the start and the length of the
+//! A **result** stays in Rust's buffers while Blood reads it. The result of the wrapper is six words: the start and the length of the
 //! words and of the texts, and the two capacities. The capacities are 0 if the buffers belong to the thread, which
 //! writes the next result into them. Otherwise the caller gives the six words to `0release` when it has read the
 //! value.
@@ -30,7 +30,7 @@ use std::fmt::Write;
 /// the types and even without optimization.
 pub const DEPTH: u32 = 1000;
 
-/// The words in `out` for a result.
+/// The words that say where a result is.
 pub const WORDS: usize = 6;
 
 const STREAM: &str = r#"
@@ -410,8 +410,8 @@ const STREAM: &str = r#"
         /// The most bytes that a thread keeps.
         const KEEP: usize = 1 << 16;
 
-        /// Writes a result, and to `out` where it is.
-        pub unsafe fn pack<T: Data>(out: *mut u64, value: T) {
+        /// Writes a result, and says where it is.
+        pub fn pack<T: Data>(value: T) -> [u64; 6] {
             // If this panics, the program ends. A value that is too deep to be written could be too deep to be dropped,
             // and would end it in a worse way.
             let value = rt::mem::ManuallyDrop::new(value);
@@ -439,10 +439,8 @@ const STREAM: &str = r#"
             if !kept {
                 (parts[4], parts[5]) = (room, text_room);
             }
-            for (i, part) in parts.into_iter().enumerate() {
-                unsafe { *out.add(i) = part as u64 };
-            }
             rt::mem::drop(rt::mem::ManuallyDrop::into_inner(value));
+            parts.map(|part| part as u64)
         }
 
         /// Frees the buffers that [`pack`] has given away.

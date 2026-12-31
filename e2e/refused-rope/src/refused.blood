@@ -99,6 +99,34 @@ fn cloned(bytes: rope.Bytes) needs { rope.Rust } {
     second.release()
 }
 
+// ---- an iterator borrows the rope, and so do its items
+
+fn edit_while_iterating(mut r: rope.Rope) needs { rope.Rust } {
+    let lines = r.lines()
+    r.insert(0, "x") // refused: live_view
+    lines.release()
+}
+
+fn edit_in_the_loop(mut r: rope.Rope) needs { rope.Rust } {
+    for line in r.lines() {
+        if line.len_chars() == 0 { r.insert(0, "x") } // refused: live_view
+    }
+}
+
+fn chunk_blocks_edit(mut r: rope.Rope) -> bool needs { rope.Rust } {
+    let chunks = r.chunks()
+    let first = chunks.next()
+    chunks.release()
+    r.insert(0, "x") // refused: live_view
+    first is .Some(text) && text == "a"
+}
+
+fn iterator_cannot_escape() -> rope.Chunks needs { rope.Rust } {
+    let r = rope.Rope.from_str("abc")
+    defer rope.Rope.release(move r) // refused: live_view
+    r.chunks() // refused: view_escapes
+}
+
 // ---- what only the import may do
 
 fn storage_of_a_slice(s: rope.RopeSlice) needs { rope.Rust } {

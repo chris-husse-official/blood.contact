@@ -86,3 +86,15 @@ What data costs per element, or per value of 1 MB of JSON with 76,177 values. Th
 
 Rust gets a copy of an argument, so `&[String]` includes making all the `String`s. `std.json` of Blood parses the same 1 MB
 at 33.3 and prints it at 13.1 per value.
+
+## wasm32: `just wasm`
+
+2026-12-31, load 20 to 30 from other work. `logs/blood-wasm2`, `logs/std-wasm2`. Six suites with 45 tests, two programs that trap
+and a library for a page; each program is built twice, run in node, turned into C and run again.
+
+| `just wasm` | Time |
+|---|---|
+| empty databases, all C compiled again, Rust libraries there | 9.3 s |
+| nothing changed | 2.1 to 4.3 s |
+
+Compiling the Rust libraries for wasm32 for the first time takes another 10 s, most of it `tiktoken-rs`.

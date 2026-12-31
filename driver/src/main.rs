@@ -24,14 +24,19 @@ extern crate rustc_span;
 extern crate rustc_target;
 extern crate rustc_trait_selection;
 
+mod borrows;
 mod encode;
+mod generic;
 mod marks;
+mod operations;
 mod parcel;
 mod subset;
+mod traits;
 mod view;
 mod wrappers;
 
 use rustc_driver::{Callbacks, Compilation};
+use rustc_hir::def_id::LOCAL_CRATE;
 use rustc_interface::interface::{Compiler, Config};
 use rustc_middle::ty::TyCtxt;
 use rustc_session::config::CrateType;
@@ -140,9 +145,19 @@ impl Callbacks for Collect {
                  look for `-Cpanic` in `RUSTFLAGS` or in cargo's configuration",
             );
         }
+        if tcx.sess.target.is_like_wasm
+            && let Some(own) =
+                tcx.crates(()).iter().chain([&LOCAL_CRATE]).find(|&&krate| tcx.has_global_allocator(krate))
+        {
+            tcx.dcx().fatal(format!(
+                "`{}` has a `#[global_allocator]`. On wasm, Rust and Blood share one memory, so both must use Blood's \
+                 allocator: put `#[cfg(not(target_family = \"wasm\"))]` on it",
+                tcx.crate_name(*own)
+            ));
+        }
         let krate = subset::collect(tcx);
         tcx.dcx().abort_if_errors();
-        let name = tcx.crate_name(rustc_hir::def_id::LOCAL_CRATE);
+        let name = tcx.crate_name(LOCAL_CRATE);
         let library = rustc_session::output::out_filename(
             tcx.sess,
             CrateType::StaticLib,

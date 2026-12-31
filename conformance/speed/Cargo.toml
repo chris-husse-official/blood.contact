@@ -1,0 +1,11 @@
+[package]
+name = "speed"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+ropey = "=1.6.1"
+tiktoken-rs = "=0.12.1"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }

@@ -166,10 +166,10 @@ impl<'tcx> Collector<'_, 'tcx> {
     pub(super) fn reached_types(&self) -> Vec<DefId> {
         self.data.borrow_mut().reaching = true;
         for t in self.types.iter().filter(|t| t.is_data) {
-            if !self.tcx.generics_of(t.item).is_empty() {
+            if self.tcx.generics_of(t.named()).requires_monomorphization(self.tcx) {
                 continue; // Refused with better words later.
             }
-            let ty = self.tcx.type_of(t.item).instantiate_identity();
+            let ty = t.ty(self.tcx);
             if let Err(why) = self.data_type(ty) {
                 self.report_not_data(t, &why);
             }
@@ -214,7 +214,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 
     /// Whether the type crosses as words, so that the reason why it cannot cross in another way is worth reading.
     pub(super) fn is_fixed_size(&self, ty: Ty<'tcx>) -> bool {
-        self.plain(ty).is_some_and(|shape| shape.buffers().is_empty())
+        self.plain(ty).is_some_and(|shape| !shape.owns_buffer())
     }
 
     /// What the struct or enum `ty` consists of, which [`Self::data_type`] has accepted.
@@ -230,10 +230,7 @@ impl<'tcx> Collector<'_, 'tcx> {
     /// The types that a generic type has become. Each has a name made from the arguments.
     pub(super) fn generic_definitions(&self, types: &[Shape]) -> Vec<Definition> {
         let known = self.data.borrow();
-        let generic = known
-            .definitions
-            .iter()
-            .filter(|(ty, _)| matches!(ty.kind(), ty::Adt(_, args) if args.types().next().is_some()));
+        let generic = known.definitions.iter().filter(|(ty, _)| self.exposed_as(*ty).is_none());
         let mut found: Vec<Definition> = Vec::new();
         for (ty, definition) in generic {
             let is_taken = |other: &Shape| match other {
@@ -420,7 +417,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             return Ok(Data::Named(name.clone()));
         }
         let refuse = |why| Err(NotData { ty, why, path: Vec::new() });
-        let exposed = self.exposed(adt.did());
+        let exposed = self.exposed_as(ty);
         if args.regions().next().is_some() {
             return refuse("has a lifetime parameter, so it holds a borrow");
         }
@@ -463,7 +460,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 
         // The name first, because the fields may lead back here.
         let mut name = exposed.map_or(tcx.item_name(adt.did()), |t| t.name).to_string();
-        for arg in args.types() {
+        for arg in args.types().filter(|_| exposed.is_none()) {
             let part = self.look(arg, added)?;
             name = format!("{name}_{}", part.name());
         }
@@ -573,6 +570,11 @@ impl<'tcx> Collector<'_, 'tcx> {
                 format!("[{}; {}]", self.source(of), len.try_to_target_usize(self.tcx).unwrap_or(0))
             }
             ty::Adt(adt, args) => {
+                if let Some(ExposedType { alias: Some(alias), .. }) = self.exposed_as(ty)
+                    && let Some(path) = self.paths.get(alias)
+                {
+                    return path.clone();
+                }
                 let path = match self.paths.get(&adt.did()) {
                     Some(path) => path.clone(),
                     None => path_of(self.tcx, adt.did()),

@@ -5,8 +5,8 @@ set positional-arguments
 root := justfile_directory()
 
 # The Blood compiler of `blood-fork/`, and the std store that this very binary has built.
-blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-m3"))
-export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-m3"))
+blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-m5"))
+export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-m5"))
 
 # Blood's databases of the test packages, and what is known about their last runs.
 work := root / "target/e2e"
@@ -15,7 +15,7 @@ _default:
     @just --list --unsorted
 
 # Build the Rust libraries and views that the test packages import
-rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "json" "json") (_library "nested" "nested") (_library "rope" "rope") (_library "rope" "refused-rope") (_library "shapes" "shapes") (_library "sql" "sql") (_library "tokenize" "tokenize")
+rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "rope" "rope") (_library "rope" "refused-rope") (_library "shapes" "shapes") (_library "tokenize" "tokenize") (_library "speed" "speed") (_library "threads" "threads") (_library "threads" "refused-threads") (_library "net" "net") (_library "net" "refused-net") (_library "rx" "regex") (_library "rx" "refused-regex") (_library "lend" "lend") (_library "lend" "refused-lend") (_library "maps" "maps") (_library "maps" "refused-maps") (_library "json" "json") (_library "nested" "nested") (_library "sql" "sql")
 
 _tools:
     cargo build --release
@@ -25,11 +25,11 @@ _library crate package:
 
 # All suites with `--dev`, every function compiled by the x64 backend
 [parallel]
-test: (_suite "geom" "x64") (_suite "json" "x64") (_suite "nested" "x64") (_suite "rope" "x64") (_suite "shapes" "x64") (_suite "sql" "x64") (_suite "tokenize" "x64") refused
+test: (_suite "geom" "x64") (_suite "rope" "x64") (_suite "shapes" "x64") (_suite "tokenize" "x64") (_suite "regex" "x64") (_suite "lend" "x64") (_suite "maps" "x64") (_suite "speed" "x64") (_suite "threads" "x64") (_suite "net" "x64") (_suite "json" "x64") (_suite "nested" "x64") (_suite "sql" "x64") refused
 
 # `test`, and all suites compiled by LLVM, without and with optimization
 [parallel]
-full: test (_suite "geom" "debug") (_suite "json" "debug") (_suite "nested" "debug") (_suite "rope" "debug") (_suite "shapes" "debug") (_suite "sql" "debug") (_suite "tokenize" "debug") (_suite "geom" "release") (_suite "json" "release") (_suite "nested" "release") (_suite "rope" "release") (_suite "shapes" "release") (_suite "sql" "release") (_suite "tokenize" "release")
+full: test (_suite "geom" "debug") (_suite "rope" "debug") (_suite "shapes" "debug") (_suite "tokenize" "debug") (_suite "regex" "debug") (_suite "lend" "debug") (_suite "maps" "debug") (_suite "speed" "debug") (_suite "threads" "debug") (_suite "net" "debug") (_suite "json" "debug") (_suite "nested" "debug") (_suite "sql" "debug") (_suite "geom" "release") (_suite "rope" "release") (_suite "shapes" "release") (_suite "tokenize" "release") (_suite "regex" "release") (_suite "lend" "release") (_suite "maps" "release") (_suite "speed" "release") (_suite "threads" "release") (_suite "net" "release") (_suite "json" "release") (_suite "nested" "release") (_suite "sql" "release")
 
 # Runs one package's tests. Each package and mode has a database of its own, so they can run at the same time.
 _suite package mode:
@@ -65,7 +65,7 @@ _suite package mode:
     printf '%s %s: %s tests passed in %s ms\n' "$1" "$2" "$ran" "$ms"
 
 # Compare what `e2e/refused*/` expect Blood to refuse with what it refuses, by line and error code
-refused: (_refused "refused") (_refused "refused-rope")
+refused: (_refused "refused") (_refused "refused-rope") (_refused "refused-threads") (_refused "refused-net") (_refused "refused-regex") (_refused "refused-lend") (_refused "refused-maps")
 
 _refused package:
     #!/usr/bin/env bash
@@ -82,6 +82,66 @@ _refused package:
         exit 1
     fi
     printf '%s: %s uses refused as expected\n' "$1" "$(wc -l <<< "$want")"
+
+# A small grep in Blood around the crate `regex`, against the same program in Rust: same output, and the time of each
+demo pattern='fn \w+_ty\b' file='': _tools
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "{{work}}"
+    (cd "{{root}}/conformance" && "{{root}}/target/release/cargo-blood" blood build -p rx --out "{{root}}/demo/grep/rust-out" && cargo build --release -p rx --example grep)
+    (cd "{{root}}/demo/grep" && "{{blood}}" build --release grep.main -o "{{work}}/grep" --db "{{work}}/grep-db" < /dev/null)
+    text=$2
+    if [[ -z $text ]]; then
+        text="{{work}}/grep.txt"
+        find "{{root}}" -name '*.rs' -not -path '*/target/*' -exec cat {} + > "$text"
+    fi
+    declare -A said
+    for program in "{{work}}/grep" "{{root}}/conformance/target/release/examples/grep"; do
+        start=$(date +%s%N)
+        said[$program]=$("$program" "$1" "$text" | sha256sum)
+        printf '%s: %s us\n' "$program" $((($(date +%s%N) - start) / 1000))
+    done
+    [[ $(printf '%s\n' "${said[@]}" | sort -u | wc -l) == 1 ]] || { echo "demo: the outputs differ"; exit 1; }
+
+# Time calls into Rust next to the same calls made by Rust: `just bench` with optimization, `just bench x64` with `--dev`
+bench mode="release" runs="100":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "{{work}}"
+    unset BLOOD_DEV_STRICT
+    export BLOOD_DEV_BACKEND=x64
+    flag=--release
+    if [[ $1 != release ]]; then flag=--dev; fi
+    cd "{{root}}/e2e/speed"
+    "{{blood}}" build $flag --db "{{work}}/speed-build-$1" speedapp.main -o "{{work}}/speed-$1.exe" < /dev/null
+    echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
+    "{{work}}/speed-$1.exe" "$2"
+
+# The same on wasm32, in node and through wasm2c. Rust's calls are those that Rust makes on wasm32
+bench-wasm: _tools (_wasm-library "speed" "wasm32-wasip1" (root / "e2e/speed/rust-wasi"))
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}/e2e/speed"
+    "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood}}" work="{{work}}" _wasm-build speed-bench speedapp.main -O2
+    echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
+    echo "node $(node --version)"
+    node --no-warnings "{{root}}/e2e/wasm/run.mjs" "{{work}}/wasm/speed-bench/node.wasm"
+    echo "wasm2c and clang -O2"
+    "{{work}}/wasm/speed-bench/program"
+
+# Time calls that wait and started operations of `e2e/net` next to the same in Rust
+bench-net mode="release":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "{{work}}"
+    unset BLOOD_DEV_STRICT
+    export BLOOD_DEV_BACKEND=x64
+    flag=--release
+    if [[ $1 != release ]]; then flag=--dev; fi
+    cd "{{root}}/e2e/net"
+    "{{blood}}" build $flag --db "{{work}}/net-build-$1" netapp.main -o "{{work}}/net-$1.exe" < /dev/null
+    echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
+    "{{work}}/net-$1.exe"
 
 # Change one line of a Blood test and time `test` for its package. Fails above 5 s
 loop-time:
@@ -103,10 +163,114 @@ loop-time:
     echo "loop-time: $ms ms from the edit to the verdict (limit: 5000 ms)"
     ((ms <= 5000))
 
-# Tests on wasm32: not there yet
-wasm:
-    @echo "just wasm: not implemented. Tests on wasm32 come with the WASM milestone (M3, Task 11 of the plan)." >&2
-    @exit 1
+# The suites without sockets on wasm32: in node, and as C that wasm2c makes and clang compiles
+wasm: _tools _wasm-libraries _wasm-all
+
+# One after the other: cargo writes a library again even if nothing has changed, so two builds of one crate disturb
+# each other.
+_wasm-libraries: (_wasm-suite-library "geom") (_wasm-suite-library "rope") (_wasm-suite-library "shapes") (_wasm-suite-library "tokenize") (_wasm-suite-library "speed") (_wasm-suite-library "threads") (_wasm-library "shapes" "wasm32-wasip1" (root / "e2e/wasm/rust-wasi")) (_wasm-library "shapes" "wasm32-unknown-unknown" (root / "e2e/wasm/rust-web"))
+
+_wasm-suite-library package: (_wasm-library package "wasm32-wasip1" (work / "wasm" / package / "rust-wasi"))
+
+[parallel]
+_wasm-all: (_wasm-suite "geom") (_wasm-suite "rope") (_wasm-suite "shapes") (_wasm-suite "tokenize") (_wasm-suite "speed") (_wasm-suite "threads") _wasm-ends _wasm-web
+
+# `blood test` runs on the host only, so a program is made of the package's tests, with `e2e/wasm/tests.awk`.
+_wasm-suite package:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    app="$1app" dir="{{work}}/wasm/$1"
+    mkdir -p "$dir/src"
+    : > "$dir/calls" > "$dir/left-out"
+    write() { if ! cmp -s - "$1" <<< "$2"; then printf '%s\n' "$2" > "$1"; fi; }
+    write "$dir/package.blood" "Package { name: \"$app\", src: \"src\", ffi: Ffi { rust: Rust { dir: \"rust-out\", targets: [RustTarget { target: \"wasm32-wasi\", dir: \"rust-wasi\" }] } } }"
+    for file in "{{root}}/e2e/$1/src/"*_tests.blood; do
+        name=$(basename "$file" _tests.blood)
+        write "$dir/src/$name.blood" "$(awk -v file="$name" -v app="$app" -v calls="$dir/calls" -v left_out="$dir/left-out" -f "{{root}}/e2e/wasm/tests.awk" "$file")"
+    done
+    write "$dir/src/main.blood" "$(awk -v app="$app" -v crate="$1" -f "{{root}}/e2e/wasm/main.awk" "$dir/calls")"
+    cd "$dir"
+    tests=$(wc -l < calls)
+    if (($(cat calls left-out | wc -l) != $(cat "{{root}}/e2e/$1/src/"*_tests.blood | grep -c '^test "'))); then echo "$1 wasm: FAILED: tests.awk has not seen every test"; exit 1; fi
+    said=$("{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood}}" work="{{work}}" _wasm-run "$1" "$app.main" 0)
+    if ! grep -qx "$tests tests, 0 failed" <<< "$said"; then
+        printf '%s wasm: FAILED: not all of the %s tests ran\n' "$1" "$tests"; exit 1
+    fi
+    printf '%s wasm: %s tests passed in node and through wasm2c, %s bytes%s\n' "$1" "$tests" "$(wc -c < node.wasm)" "$(awk '{ printf "%s%s", NR == 1 ? ". Not these, which start processes: " : ", ", $0 }' left-out)"
+
+# Builds a program of the package in the working directory for wasm32, and as C.
+_wasm-build name main optimize:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{invocation_directory()}}"
+    dir="{{work}}/wasm/$1"
+    mkdir -p "$dir/c"
+    # The headers for SIMD that wasm2c's C needs are not part of wasm2c.
+    for way in node c; do
+        if [[ $way == c ]]; then export BLOOD_CPU=-mno-simd128; else unset BLOOD_CPU; fi
+        said=$("{{blood}}" build --release --target wasm32-wasi --db "$dir/db-$way" "$2" -o "$dir/$way.wasm" < /dev/null 2>&1) || { printf '%s: FAILED\n%s\n' "$1" "$said" >&2; exit 1; }
+    done
+    wabt=$(dirname "$(dirname "$(readlink -f "$(command -v wasm2c)")")")
+    runtime="$wabt/share/wabt/wasm2c"
+    # clang takes some seconds. Nothing has changed if the program and the host have not.
+    key=$(cat "$dir/c.wasm" "{{root}}/e2e/wasm/host.c" <(echo "$wabt $3") | sha256sum)
+    if [[ ! -x $dir/program || $(cat "$dir/key" 2> /dev/null) != "$key" ]]; then
+        cd "$dir/c"
+        wasm2c "$dir/c.wasm" --module-name prog --num-outputs 8 -o prog.c
+        printf '%s\0' prog_*.c "{{root}}/e2e/wasm/host.c" "$runtime/wasm-rt-impl.c" "$runtime/wasm-rt-mem-impl.c" |
+            xargs -0 -P 8 -n 1 clang "$3" -w -I. -I"$wabt/include" -I"$runtime" -c
+        clang prog_*.o host.o wasm-rt-impl.o wasm-rt-mem-impl.o -lm -o "$dir/program"
+        echo "$key" > "$dir/key"
+    fi
+
+# Builds a program like `_wasm-build`, runs it both ways, and writes what it wrote. It must end with `status`, and
+# write the same both ways.
+_wasm-run name main status:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{invocation_directory()}}"
+    "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood}}" work="{{work}}" _wasm-build "$1" "$2" -O1 >&2
+    dir="{{work}}/wasm/$1"
+    for way in node c; do
+        status=0
+        if [[ $way == node ]]; then run=(node --no-warnings "{{root}}/e2e/wasm/run.mjs" "$dir/node.wasm"); else run=("$dir/program"); fi
+        timeout 60 "${run[@]}" < /dev/null > "$dir/$way.out" 2> "$dir/$way.err" || status=$?
+        if ((status != $3)); then
+            printf '%s: FAILED: exit %s instead of %s (%s)\n' "$1" "$status" "$3" "$way" >&2
+            tail -n 20 "$dir/$way.out" "$dir/$way.err" >&2
+            exit 1
+        fi
+    done
+    diff "$dir/node.out" "$dir/c.out" >&2
+    cat "$dir/node.out"
+
+# How a panic in Rust ends a program, and a number that Rust's `usize` cannot hold
+_wasm-ends:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}/e2e/wasm"
+    run() { "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood}}" work="{{work}}" _wasm-run "$@"; }
+    panic=$(run panic wasmapp.panic.main 134)
+    range=$(run range wasmapp.range.main 101)
+    if [[ $panic != before || $range != 4294967295.0 ]]; then printf 'wasm: FAILED: a call did not stop the program\n%s\n%s\n' "$panic" "$range"; exit 1; fi
+    for way in node c; do
+        if ! grep -q 'asked to panic' "{{work}}/wasm/panic/$way.err" || ! grep -q '^wasm trap: ' "{{work}}/wasm/panic/$way.err"; then
+            printf 'wasm: FAILED: not what a panic says (%s)\n' "$way"; cat "{{work}}/wasm/panic/$way.err"; exit 1
+        fi
+    done
+    printf 'wasm: a panic and a number that is too large trap, in node and through wasm2c\n'
+
+# A library for a page, which imports nothing
+_wasm-web:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "{{work}}/wasm/web"
+    cd "{{root}}/e2e/wasm"
+    said=$("{{blood}}" build --release --target wasm32-unknown --emit cdylib --db "{{work}}/wasm/web/db" wasmapp.web -o "{{work}}/wasm/web/web.wasm" < /dev/null 2>&1) || { printf 'web: FAILED\n%s\n' "$said"; exit 1; }
+    printf 'web wasm: %s, %s bytes\n' "$(node web.mjs "{{work}}/wasm/web/web.wasm")" "$(wc -c < "{{work}}/wasm/web/web.wasm")"
+
+_wasm-library crate target out:
+    cd conformance && "{{root}}/target/release/cargo-blood" blood build -p {{crate}} --target {{target}} --out "{{out}}"
 
 # Build the compiler and its std store from `blood-fork/`, under a minute. Never replaces a pair that exists
 blood:

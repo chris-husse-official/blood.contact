@@ -186,6 +186,12 @@ fn compile(options: &Options, driver: &Path, project: &Project, again: bool) -> 
         // it does notice a changed argument.
         .args(["--", "--cfg", &format!("blood_driver=\"{}\"", digest(driver, driver)?)])
         .env("RUSTC_WORKSPACE_WRAPPER", driver);
+    if let Some(target) = options.target.as_ref().filter(|t| t.contains("-wasi")) {
+        // The C library that Rust's `std` needs is a part of the toolchain, and Blood brings none for WASI. Rust
+        // expects the program's linker to add it.
+        let libc = format!("native={SYSROOT}/lib/rustlib/{target}/lib/self-contained");
+        rustc.args(["-l", "static:+bundle=c", "-L", &libc]);
+    }
     let messages = if again { output_if_it_builds(&mut rustc)? } else { output(&mut rustc)? };
     // The crate itself is built last.
     let is_artifact = |line: &&str| string_member(line, "reason").as_deref() == Some("compiler-artifact");
