@@ -253,9 +253,8 @@ two things in Blood:
 
 - `fetch(..)` waits for the result. The thread gives its place in Blood's pool away meanwhile.
 - `start_fetch(..)` returns an operation, a `linear` value that ends with `wait` or `cancel`. It borrows every
-  object that it was started with, so none can go away or change before; started from a `TRef` or a `TMut`, it lasts no
-  longer than that. A text or a slice is copied. Refused for
-  `&mut` arguments, for results that borrow, and if the future or a part of it is not `Send`.
+  object that it was started with, so none can go away or change before. A text or a slice is copied. Refused for `&mut`
+  arguments, for results that borrow, and if the future or a part of it is not `Send`.
 
 A panic in the task traps where Blood waits, and so does a runtime that stops. `cancel` returns when Rust uses nothing
 of the operation any more. Waiting in Rust does not notice that a task of Blood was cancelled: use `wait_timeout`.

@@ -146,9 +146,37 @@ fn releases_the_owner_of_what_it_uses(move c: net.Choir) needs { net.Rust } {
     next.cancel()
 }
 
-/// An operation lasts no longer than the borrow that started it.
-fn returns_more_than_the_borrow(c: net.Choir) -> std.Option<net.StartedShouterNext> needs { net.Rust } {
-    if c.voice(0) is .Some(voice) { .Some(voice.start_next()) } else { .None } // refused: view_escapes
+fn next_of(c: net.Choir) -> std.Option<net.StartedShouterNext> needs { net.Rust } {
+    if c.voice(0) is .Some(voice) { .Some(voice.start_next()) } else { .None }
+}
+
+fn releases_the_owner_after_a_function_started(move c: net.Choir) needs { net.Rust } {
+    let next = next_of(c)
+    c.release() // refused: live_view
+    if move next is .Some(one) { one.cancel() }
+}
+
+fn relay_both(a: net.Shouter, b: net.Shouter) -> net.StartedShouterRelay needs { net.Rust } { a.start_relay(.None, .Some(b)) }
+
+fn releases_what_a_function_relays(a: net.Shouter, move b: net.Shouter) needs { net.Rust } {
+    let relayed = relay_both(a, b)
+    b.release() // refused: live_view
+    relayed.cancel()
+}
+
+fn releases_what_a_list_relays(a: net.Shouter, move b: net.Shouter) needs { net.Rust } {
+    let all: Vec<net.StartedShouterRelay> = [a.start_relay(.None, .Some(b)) for _ in 0..2]
+    b.release() // refused: live_view
+    for one in move all { one.cancel() }
+}
+
+fn changes_in_a_loop(mut c: net.Choir) needs { net.Rust } {
+    let all: Vec<net.StartedShouterNext> = []
+    for _ in 0..2 {
+        if c.voice(0) is .Some(voice) { all.push(voice.start_next()) }
+        if c.voice_mut(0) is .Some(voice) { voice.release() } // refused: live_view
+    }
+    for one in move all { one.cancel() }
 }
 
 fn changes_what_it_uses(mut c: net.Choir) needs { net.Rust } {

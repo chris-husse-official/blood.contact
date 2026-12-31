@@ -184,6 +184,29 @@ test "lent_objects_wait_and_start" {
     }
 }
 
+/// The operation depends on the choir, and not on the `ShouterRef` or the `Option` that is gone here.
+priv fn relay_first(c: net.Choir, other: net.Shouter) -> std.Option<net.StartedShouterRelay> needs { net.Rust } {
+    if c.voice(0) is .Some(first) { .Some(first.start_relay(.None, .Some(other))) } else { .None }
+}
+
+test "operations_that_functions_and_loops_started" {
+    provide { net.Rust } {
+        let (choir, other) = (net.Choir.new(1, 4), net.Shouter.new(4))
+        defer net.Choir.release(move choir)
+        defer net.Shouter.release(move other)
+        if choir.voice(0) is .Some(first) { first.close() }
+        for i in 0..4 { other.send("$i")? }
+        let .Some(one) = relay_first(choir, other) else { return }
+        let got: Vec<str> = [one.wait() ?? ""]
+        if choir.voice(0) is .Some(first) {
+            let all: Vec<net.StartedShouterRelay> = [first.start_relay(.None, .Some(other)) for _ in 0..3]
+            for each in move all { got.push(each.wait() ?? "") }
+        }
+        got.sort()
+        assert got == ["0", "1", "2", "3"]
+    }
+}
+
 /// An operation holds what it was started with, also what is in an `Option`.
 test "an_operation_with_an_object_that_may_be_there" {
     provide { net.Rust } {
