@@ -1,9 +1,13 @@
 //! What borrows look like at their edges: references to objects, results that borrow from several parameters,
 //! `Option`s of borrows, and an iterator over references.
 
+mod small;
+
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+
+pub use small::*;
 
 #[cfg_attr(blood, blood::visible)]
 #[derive(Clone, Debug, PartialEq)]
