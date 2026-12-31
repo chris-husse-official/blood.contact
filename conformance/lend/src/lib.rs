@@ -207,6 +207,27 @@ impl Iterator for IntoKids {
     }
 }
 
+/// An iterator whose items borrow from the iterator itself, so that each is gone with the next.
+#[cfg_attr(blood, blood::visible)]
+pub struct Paths<'t> {
+    walk: Walk<'t>,
+    path: String,
+}
+
+impl<'t> Paths<'t> {
+    pub fn next(&mut self) -> Option<&str> {
+        let name = self.walk.next()?.name();
+        self.path = format!("{}/{name}", self.path);
+        Some(&self.path)
+    }
+}
+
+impl Tree {
+    pub fn paths(&self) -> Paths<'_> {
+        Paths { walk: self.walk(), path: String::new() }
+    }
+}
+
 // ---- results that borrow from several parameters
 
 #[cfg_attr(blood, blood::visible)]

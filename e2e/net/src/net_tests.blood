@@ -186,7 +186,7 @@ test "lent_objects_wait_and_start" {
 
 /// The operation depends on the choir, and not on the `ShouterRef` or the `Option` that is gone here.
 priv fn relay_first(c: net.Choir, other: net.Shouter) -> std.Option<net.StartedShouterRelay> needs { net.Rust } {
-    if c.voice(0) is .Some(first) { .Some(first.start_relay(.None, .Some(other))) } else { .None }
+    if c.voice(0) is .Some(first) { .Some(first.start_relay(.None, .Some(other.as_ref()))) } else { .None }
 }
 
 /// A literal is a number, and only some numbers are a `char`.
@@ -223,7 +223,7 @@ test "operations_that_functions_and_loops_started" {
         let .Some(one) = relay_first(choir, other) else { return }
         let got: Vec<str> = [one.wait() ?? ""]
         if choir.voice(0) is .Some(first) {
-            let all: Vec<net.StartedShouterRelay> = [first.start_relay(.None, .Some(other)) for _ in 0..3]
+            let all: Vec<net.StartedShouterRelay> = [first.start_relay(.None, .Some(other.as_ref())) for _ in 0..3]
             for each in move all { got.push(each.wait() ?? "") }
         }
         got.sort()
@@ -238,7 +238,7 @@ test "an_operation_with_an_object_that_may_be_there" {
         defer net.Shouter.release(move a)
         defer net.Shouter.release(move b)
         a.close()
-        let relayed = a.start_relay(.Some("!"), .Some(b))
+        let relayed = a.start_relay(.Some("!"), .Some(b.as_ref()))
         assert !relayed.wait_timeout(std.time.millis(5))
         let sent = try b.send("late")
         assert relayed.wait() == .Some("LATE!") && sent is .Ok(_)
@@ -307,6 +307,15 @@ test "a_pool_full_of_waiting_tasks" {
         }
         s.release()
         assert got == n
+    }
+}
+
+test "an_operation_keeps_small_copies" {
+    provide { net.Rust } {
+        let started: Vec<net.StartedPaces> = [net.start_paces(net.Pace.new(i, 2), net.Pace.new(1, 3), if i == 0 { .None } else { .Some(net.Pace.new(5, 1)) }) for i in 0u32..3]
+        let all: Vec<u64> = [s.wait() for s in move started]
+        assert all == [3, 10, 12]
+        assert net.paces(net.Pace.new(0, 1), net.Pace.new(2, 2), .None) == 4
     }
 }
 

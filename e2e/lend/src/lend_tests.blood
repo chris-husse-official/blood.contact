@@ -96,16 +96,38 @@ test "optional parameters" {
         defer lend.Tree.release(move root)
         assert lend.describe(.None, .None, .None, .None, .None) == "None None None None None"
         let named = lend.Named.new("n", root)
-        let all = lend.describe(.Some("é"), .Some([1, 2]), .Some(root), .Some(named), .Some(3))
+        let all = lend.describe(.Some("é"), .Some([1, 2]), .Some(root.as_ref()), .Some(named), .Some(3))
         assert all == "Some(\"é\") Some([1, 2]) Some(\"root\") Some(\"n\") Some(3)"
         assert lend.describe(.Some(""), .Some([]), .None, .None, .None) == "Some(\"\") Some([]) None None None"
         assert lend.text_or(.None, "b") == "b" && lend.text_or(.Some("a"), "b") == "a"
-        assert lend.kid_of(.None) is .None && lend.kid_of(.Some(root)) is .Some(a) && a.name() == "a"
+        assert lend.kid_of(.None) is .None && lend.kid_of(.Some(root.as_ref())) is .Some(a) && a.name() == "a"
         assert lend.tree_of(.Some(named)) is .Some(t) && t.is_same(root) && lend.tree_of(.None) is .None
         assert !root.push_some(.None) && root.push_some(.Some(lend.Tree.new("c", [])))
         assert root.last().name() == "c"
     }
 }
+
+/// What Rust lends goes wherever a `&T` does, also where the result borrows from it, and an `Option` of it as it is.
+test "references as lenders" {
+    provide { lend.Rust } {
+        let root = family()
+        defer lend.Tree.release(move root)
+        assert lend.larger(root.last(), root).is_same(root) && lend.larger(root, root.last()).is_same(root)
+        let (a, b) = (root.kid(0) ?? root.last(), root.last())
+        assert lend.larger(a, b).name() == "a" && lend.larger(b, a).name() == "a"
+        assert lend.Named.new("x", root.last()).tree().name() == "b"
+        assert lend.kid_of(root.kid(0)) is .Some(a1) && a1.name() == "a1" && lend.kid_of(root.kid(1)) is .None
+        assert lend.kid_of(.Some(root.last())) is .None && first_of_first(root) is .Some(t) && t.name() == "a1"
+        assert lend.describe(.None, .None, root.kid(0), .None, .None) == "None None Some(\"a\") None None"
+        if root.kid_mut(0) is .Some(kid) {
+            assert lend.larger(kid, kid).is_same(kid) && lend.kid_of(.Some(kid.as_ref())) is .Some(a1) && a1.name() == "a1"
+            kid.release()
+        }
+    }
+}
+
+/// The result borrows from the tree, and not from the reference to it.
+fn first_of_first(tree: lend.Tree) -> Option<lend.TreeRef> from { tree } needs { lend.Rust } { lend.kid_of(tree.kid(0)) }
 
 fn first_long(tree: lend.Tree, len: u64) -> Option<lend.TreeRef> from { tree } needs { lend.Rust } {
     for t in tree.walk() { if t.name().len() >= len { return .Some(t) } }
@@ -141,6 +163,19 @@ test "for loops" {
         let last: Option<lend.TreeRef> = .None
         for t in root.larger_kids(0) { last = .Some(t) }
         assert last is .Some(t) && root.kid(0) is .Some(a) && t.is_same(a.kid(1) ?? t)
+    }
+}
+
+/// Each item borrows from the iterator, and is gone with the next one.
+test "an iterator lends its items" {
+    provide { lend.Rust } {
+        let root = family()
+        defer lend.Tree.release(move root)
+        let all: u64 = 0
+        for path in root.paths() { all += path.len() }
+        assert all == 5 + 7 + 10 + 13 + 15
+        assert [path.to_owned() for path in root.paths()][2] == "/root/a/a1"
+        assert lend.open_walks() == 0
     }
 }
 

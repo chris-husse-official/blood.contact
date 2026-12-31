@@ -13,8 +13,9 @@
 //! Each object in the result has a slot, in the order of the type; it is written only if the result holds
 //! the object. `&str` and slices are a pointer and a `u64` length, objects the address of their storage. A plain
 //! value is its words, each a `u64` parameter, or a pointer to them if it has more than [`REGISTER_WORDS`]. An
-//! object passed by value is moved out of its storage whatever the status is. A `Copy` type that is not plain
-//! crosses like an object, but it is copied, not moved, and nothing drops it.
+//! object passed by value is moved out of its storage whatever the status is. A `Copy` type that is not plain has a
+//! slot like an object, but nothing drops it, and as an argument, by value or as `&`, it is its bytes: as many `u64`
+//! parameters as they fill, at least one, or the address of its storage if these are more than [`REGISTER_WORDS`].
 //!
 //! A `String` or `Vec<T>` in the result belongs to the caller, as a pointer, a length and a capacity. The buffer
 //! is a `malloc` block of `capacity` elements: the caller uses it as its own and frees it with `free`. There is
@@ -243,7 +244,7 @@ pub fn value_symbols(krate: &Crate) -> [String; 2] {
     ["shape", "describe"].map(|name| format!("__blood_{}__0{name}", krate.name))
 }
 
-/// A plain value of more words than this is passed as a pointer to them.
+/// A plain value or a `Copy` object of more words than this is passed as a pointer to them.
 pub const REGISTER_WORDS: usize = 4;
 
 /// The source of the module that holds all wrappers.
@@ -338,6 +339,11 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
         moves: false,
     };
     if let Some(some) = shape.optional() {
+        // The value itself has to outlive the `if` that makes it.
+        let (some, passed) = match some {
+            Shape::Ref { to, .. } if in_registers(to).is_some() => (&**to, format!("{a}.as_ref()")),
+            some => (some, a.clone()),
+        };
         let Argument { declared, prepared, moves, .. } = argument(i, some);
         return Argument {
             declared: format!("{a}_some: bool, {declared}"),
@@ -345,9 +351,18 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
                 "let {a} = if {a}_some {{ {prepared} rt::option::Option::Some({a}) }} \
                  else {{ rt::option::Option::None }};"
             ),
-            passed: a,
+            passed,
             moves,
         };
+    }
+    if let (Shape::Object(object), Some(count)) = (shape, in_registers(shape)) {
+        // Padding has no value, and a `u64` may not say that of itself.
+        let names: Vec<_> = (0..count).map(|k| format!("{a}_{k}")).collect();
+        let declared =
+            names.iter().map(|name| format!("{name}: rt::mem::MaybeUninit<u64>")).collect::<Vec<_>>();
+        let words = names.join(", ");
+        let read = format!("let words = [{words}]; words.as_ptr().cast::<{}>().read()", object.path);
+        return new(declared.join(", "), read);
     }
     let len = checked("usize", "u64", &format!("{a}_len"));
     match shape {
@@ -425,7 +440,10 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
             Shape::Object(object) if *mutable => {
                 new(format!("{a}: *mut {}", object.path), format!("&mut *{a}"))
             }
-            Shape::Object(object) => new(format!("{a}: *const {}", object.path), format!("&*{a}")),
+            Shape::Object(object) if in_registers(to).is_none() => {
+                new(format!("{a}: *const {}", object.path), format!("&*{a}"))
+            }
+            Shape::Object(_) => Argument { passed: format!("&{a}"), ..argument(i, to) },
             // The value stays Blood's: it is a copy of its bits that the function sees, and nobody drops that.
             Shape::Element { number, .. } => Argument {
                 passed: format!("&*{a}"),
@@ -443,6 +461,13 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
             }
         },
     }
+}
+
+/// How many words a `Copy` object crosses as, if it is small enough.
+pub fn in_registers(shape: &Shape) -> Option<usize> {
+    let Shape::Object(Object { drop_symbol: None, size, .. }) = shape else { return None };
+    let count = (*size as usize).div_ceil(8).max(1);
+    (count <= REGISTER_WORDS).then_some(count)
 }
 
 /// `self` of a method on what Rust lent as `&mut`: a slot of Blood's that holds the address. Blood passes that as
