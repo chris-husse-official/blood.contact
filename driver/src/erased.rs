@@ -404,7 +404,13 @@ pub fn spelled(name: &str) -> &'static str {
 /// The names of the type parameters that `item` has itself.
 pub fn type_parameters(tcx: TyCtxt<'_>, item: DefId) -> Vec<Symbol> {
     let own = tcx.generics_of(item).own_params.iter();
-    own.filter(|p| matches!(p.kind, ty::GenericParamDefKind::Type { .. })).map(|p| p.name).collect()
+    // An `impl Trait` has no name of its own.
+    let name = |p: &ty::GenericParamDef| match p.kind {
+        ty::GenericParamDefKind::Type { synthetic: true, .. } => Some(Symbol::intern(&format!("T{}", p.index))),
+        ty::GenericParamDefKind::Type { .. } => Some(p.name),
+        _ => None,
+    };
+    own.filter_map(name).collect()
 }
 
 /// The arguments of a free function: a parameter for Blood in place of each of its own.

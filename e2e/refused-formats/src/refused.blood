@@ -1,0 +1,27 @@
+/// What Blood must refuse around functions for any type: see `e2e/refused`. Everything else here has to be accepted.
+namespace refusedformatsapp
+
+pub struct Plain { name: str }
+
+@derive(std.Serde)
+pub struct Described { name: str }
+
+fn written(value: Plain) -> str needs { formats.Rust } fails { formats.Error } {
+    formats.to_json(value)? // refused: trait_impl
+}
+
+fn read(text: str) -> Plain needs { formats.Rust } fails { formats.Error } {
+    formats.from_json<Plain>(text)? // refused: trait_impl
+}
+
+fn inside_a_list(text: str) -> Vec<Plain> needs { formats.Rust } fails { formats.Error } {
+    formats.from_json(text)? // refused: trait_impl
+}
+
+fn another_type(text: str) -> str needs { formats.Rust } fails { formats.Error } {
+    formats.from_json<Described>(text)? // refused: type_mismatch
+}
+
+fn described(text: str) -> str needs { formats.Rust } fails { formats.Error } {
+    formats.to_json(formats.from_json<Described>(text)?)?
+}
