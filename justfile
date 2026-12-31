@@ -143,6 +143,20 @@ bench-net mode="release":
     echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
     "{{work}}/net-$1.exe"
 
+# Time a megabyte of JSON to and from a list of Blood structs next to Rust's derives and Blood's own `std.json`
+bench-formats mode="release" runs="50":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "{{work}}"
+    unset BLOOD_DEV_STRICT
+    export BLOOD_DEV_BACKEND=x64
+    flag=--release
+    if [[ $1 != release ]]; then flag=--dev; fi
+    cd "{{root}}/e2e/formats"
+    "{{blood}}" build $flag --db "{{work}}/formats-build-$1" formatsapp.main -o "{{work}}/formats-$1.exe" < /dev/null
+    echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
+    "{{work}}/formats-$1.exe" "$2"
+
 # Change one line of a Blood test and time `test` for its package. Fails above 5 s
 loop-time:
     #!/usr/bin/env bash

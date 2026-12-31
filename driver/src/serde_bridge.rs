@@ -1,5 +1,5 @@
 // Blood's own types for Rust's `serde`. This file is no part of the driver: `wrappers.rs` puts it, as a module, into
-// each crate that has a function for any type with `Serialize` or `Deserialize`. `conformance/serde` compiles it too, to
+// each crate that has a function for any type with `Serialize` or `Deserialize`. `conformance/formats` compiles it too, to
 // test it against what serde's own derive does.
 //
 // Such a function is called with the type [`Blood`]. It holds a value as `u64` words and one text, which `std/serde.blood`
@@ -527,46 +527,58 @@ impl Data<'_> {
         }
         record.fields.iter().filter(|f| record.has(f, self.words, start)).count()
     }
+}
 
-    /// Calls `each` with each field, or without one that is missing. Gives the end of the last.
-    #[inline]
-    fn fields<E>(
-        &self,
-        record: &'static Record,
-        start: usize,
-        mut each: impl FnMut(&'static str, Option<&Part<'_>>) -> Result<(), E>,
-    ) -> Result<usize, E> {
+/// Evaluates `$put` with `$x` as the value at `$at`, and goes on to the next one. The frequent kinds have a call of
+/// their own with Rust's own type, as in the code that serde's derive makes: that is a third faster.
+macro_rules! put {
+    ($data:expr, $of:expr, $at:ident, |$x:ident| $put:expr) => {{
+        let data = $data;
+        macro_rules! word {
+            ($value:expr) => {{
+                let $x = &$value;
+                $put?;
+                $at += 1;
+            }};
+        }
+        match &data.nodes[$of] {
+            Node::Str => {
+                let $x = data.text($at);
+                $put?;
+                $at += 2;
+            }
+            Node::Bool => word!(data.words[$at] != 0),
+            Node::U32 => word!(data.words[$at] as u32),
+            Node::U64 => word!(data.words[$at]),
+            Node::I32 => word!(data.words[$at] as i32),
+            Node::I64 => word!(data.words[$at] as i64),
+            Node::F64 => word!(f64::from_bits(data.words[$at])),
+            _ => {
+                let part = Part::new(data, $of, $at);
+                let $x = &part;
+                $put?;
+                $at = part.end();
+            }
+        }
+    }};
+}
+
+/// Puts the fields of `$record`, whose words start at `$start`, with `$put` into anything of serde's that takes fields,
+/// and says with `$skip` which one is missing. Gives the end of the last.
+macro_rules! put_fields {
+    ($data:expr, $record:expr, $start:expr, |$name:ident, $x:ident| $put:expr, $skip:expr) => {{
+        let (data, record, start): (&Data<'_>, &'static Record, usize) = ($data, $record, $start);
         let mut at = start + record.bit_words;
         for field in &record.fields {
-            if !record.has(field, self.words, start) {
-                each(field.name, None)?;
-                continue;
+            let $name = field.name;
+            if record.has(field, data.words, start) {
+                put!(data, field.of, at, |$x| $put);
+            } else {
+                $skip?;
             }
-            let part = Part::new(self, field.of, at);
-            each(field.name, Some(&part))?;
-            at = part.end();
         }
-        Ok(at)
-    }
-}
-
-/// `each` for [`Data::fields`], for everything of serde's that takes fields.
-macro_rules! put_fields {
-    ($s:ident) => {
-        |name, part| match part {
-            Some(part) => $s.serialize_field(name, part),
-            None => $s.skip_field(name),
-        }
-    };
-}
-
-macro_rules! put_entries {
-    ($s:ident) => {
-        |name, part| match part {
-            Some(part) => $s.serialize_entry(name, part),
-            None => Ok(()),
-        }
-    };
+        at
+    }};
 }
 
 impl Serialize for Part<'_> {
@@ -608,19 +620,17 @@ impl Serialize for Part<'_> {
                 if self.word() == 0 {
                     return s.serialize_none();
                 }
-                let some = Part::new(self.data, *of, self.start + 1);
-                let done = s.serialize_some(&some)?;
-                self.end.set(some.end());
-                Ok(done)
+                let (mut at, done) = (self.start + 1, Cell::new(None));
+                put!(self.data, *of, at, |x| s.serialize_some(x).map(|ok| done.set(Some(ok))));
+                self.end.set(at);
+                Ok(done.into_inner().expect("it went well"))
             }
             Node::List(of) => {
                 let count = self.word();
                 let mut s = s.serialize_seq(Some(count as usize))?;
                 let mut at = self.start + 1;
                 for _ in 0..count {
-                    let part = Part::new(self.data, *of, at);
-                    s.serialize_element(&part)?;
-                    at = part.end();
+                    put!(self.data, *of, at, |x| s.serialize_element(x));
                 }
                 self.end.set(at);
                 s.end()
@@ -632,9 +642,8 @@ impl Serialize for Part<'_> {
                 for _ in 0..count {
                     let k = Part::new(self.data, *key, at);
                     // The value starts where the key ends, which is known before the key is written.
-                    let v = Part::new(self.data, *value, self.data.skip(*key, at));
-                    s.serialize_entry(&k, &v)?;
-                    at = v.end();
+                    at = self.data.skip(*key, at);
+                    put!(self.data, *value, at, |x| s.serialize_entry(&k, x));
                 }
                 self.end.set(at);
                 s.end()
@@ -666,9 +675,7 @@ impl Part<'_> {
         let mut s = s.serialize_tuple(count)?;
         let mut at = self.start;
         for i in 0..count {
-            let part = Part::new(self.data, of(i), at);
-            s.serialize_element(&part)?;
-            at = part.end();
+            put!(self.data, of(i), at, |x| s.serialize_element(x));
         }
         self.end.set(at);
         s.end()
@@ -688,7 +695,7 @@ impl Part<'_> {
             if let Some((tag, value)) = tag {
                 s.serialize_entry(tag, value)?;
             }
-            let end = self.data.fields(record, start, put_entries!(s))?;
+            let end = put_fields!(self.data, record, start, |name, x| s.serialize_entry(name, x), Ok(()));
             return Ok((s.end()?, end));
         }
         let count = self.data.count(record, start) + usize::from(tag.is_some());
@@ -696,7 +703,8 @@ impl Part<'_> {
         if let Some((tag, value)) = tag {
             s.serialize_field(tag, value)?;
         }
-        let end = self.data.fields(record, start, put_fields!(s))?;
+        let end =
+            put_fields!(self.data, record, start, |name, x| s.serialize_field(name, x), s.skip_field(name));
         Ok((s.end()?, end))
     }
 
@@ -745,10 +753,7 @@ impl Part<'_> {
             }
             Form::Tuple => {
                 let mut s = s.serialize_tuple_variant(e.name, number, record.name, record.fields.len())?;
-                let end = self.data.fields(record, start, |_, part| match part {
-                    Some(part) => s.serialize_field(part),
-                    None => Ok(()),
-                })?;
+                let end = put_fields!(self.data, record, start, |_name, x| s.serialize_field(x), Ok(()));
                 Ok((s.end()?, end))
             }
             Form::Record if record.flat => {
@@ -759,7 +764,13 @@ impl Part<'_> {
             Form::Record => {
                 let count = self.data.count(record, start);
                 let mut s = s.serialize_struct_variant(e.name, number, record.name, count)?;
-                let end = self.data.fields(record, start, put_fields!(s))?;
+                let end = put_fields!(
+                    self.data,
+                    record,
+                    start,
+                    |name, x| s.serialize_field(name, x),
+                    s.skip_field(name)
+                );
                 Ok((s.end()?, end))
             }
         }
@@ -799,9 +810,8 @@ impl Part<'_> {
                 at += 1;
                 for _ in 0..count {
                     let k = Part::new(self.data, *key, at);
-                    let v = Part::new(self.data, *value, self.data.skip(*key, at));
-                    s.serialize_entry(&k, &v)?;
-                    at = v.end();
+                    at = self.data.skip(*key, at);
+                    put!(self.data, *value, at, |x| s.serialize_entry(&k, x));
                 }
                 Ok((s.end()?, at))
             }
@@ -879,10 +889,8 @@ impl Serialize for Body<'_> {
             }
             Form::Tuple => {
                 let mut s = s.serialize_tuple(self.record.fields.len())?;
-                let end = data.fields(self.record, self.start, |_, part| match part {
-                    Some(part) => s.serialize_element(part),
-                    None => Ok(()),
-                })?;
+                let end =
+                    put_fields!(data, self.record, self.start, |_name, x| s.serialize_element(x), Ok(()));
                 (s.end()?, end)
             }
             Form::Record => self.part.record(s, self.record, self.e.name, self.start, None)?,
