@@ -70,7 +70,10 @@ fn a_closure_without_a_name_goes_into_a_box_that_has_one() {
     );
     assert_eq!(gives("pub fn f(mut n: u64) -> impl FnMut() -> u64 { move || { n += 1; n } }"), "Count");
     assert_eq!(gives("pub fn f(n: u64) -> Option<impl Fn(u64) -> u64> { Some(move |x| x + n) }"), "Step");
-    assert_eq!(gives("pub fn f(n: u64) -> Result<impl Fn(u64) -> u64, String> { Ok(move |x| x + n) }"), "Step");
+    assert_eq!(
+        gives("pub fn f(n: u64) -> Result<impl Fn(u64) -> u64, String> { Ok(move |x| x + n) }"),
+        "Step"
+    );
     assert_eq!(gives("pub fn f(text: &str) -> impl Iterator<Item = &str> { text.split(' ') }"), "Words");
 }
 
@@ -101,7 +104,10 @@ fn what_a_call_borrows() {
 /// A closure can store what it gets, so nothing that only the call borrows may have the lifetime of the box.
 #[test]
 fn what_a_call_puts_into_a_closure() {
-    refused("#[blood::expose] pub type Sink<'a> = Box<dyn FnMut(&'a str) + 'a>;", &["`Sink::call`", "cannot be exposed"]);
+    refused(
+        "#[blood::expose] pub type Sink<'a> = Box<dyn FnMut(&'a str) + 'a>;",
+        &["`Sink::call`", "cannot be exposed"],
+    );
 }
 
 #[test]
@@ -109,9 +115,11 @@ fn closures_that_stay_without_a_name() {
     let hint = "`#[blood::expose] pub type Name = Box<dyn Fn(u8) -> u8>;`";
     refused("#[blood::visible] pub fn f() -> impl Fn(u8) -> u8 { |x| x }", &["`f`", "has no name", hint]);
     // None of the named ones may borrow.
-    let borrows = "#[blood::visible] pub fn f(n: &str) -> impl Fn(u64) -> u64 { move |x| x + n.len() as u64 }";
+    let borrows =
+        "#[blood::visible] pub fn f(n: &str) -> impl Fn(u64) -> u64 { move |x| x + n.len() as u64 }";
     refused(borrows, &["`f`", "has no name", "+ 'a"]);
-    let two = "#[blood::visible] pub fn f<'a, 'b>(a: &'a str, b: &'b str) -> impl Fn(&str) -> bool + use<'a, 'b> {
+    let two =
+        "#[blood::visible] pub fn f<'a, 'b>(a: &'a str, b: &'b str) -> impl Fn(&str) -> bool + use<'a, 'b> {
                    move |t| t == a || t == b
                }";
     refused(two, &["`f`", "more than one lifetime"]);
@@ -121,7 +129,10 @@ fn closures_that_stay_without_a_name() {
 #[test]
 fn closures_that_hold_what_blood_gave() {
     let twice = "move |x| g(g(x))";
-    assert_eq!(gives(&format!("pub fn f(g: impl Fn(u64) -> u64 + 'static) -> impl Fn(u64) -> u64 {{ {twice} }}")), "LocalStep");
+    assert_eq!(
+        gives(&format!("pub fn f(g: impl Fn(u64) -> u64 + 'static) -> impl Fn(u64) -> u64 {{ {twice} }}")),
+        "LocalStep"
+    );
     let shared = "Fn(u64) -> u64 + Send + Sync + 'static";
     assert_eq!(gives(&format!("pub fn f(g: impl {shared}) -> impl Fn(u64) -> u64 {{ {twice} }}")), "Step");
     refused(
@@ -138,5 +149,8 @@ fn closures_that_hold_what_blood_gave() {
 fn closures_that_cannot_be_called() {
     let cut = "#[blood::expose] pub type Sort = Box<dyn Fn(&mut Vec<String>)>;";
     refused(cut, &["`Sort::call`", "cannot be exposed"]);
-    refused("#[blood::expose(methods = [run])] pub type Run = Box<dyn Fn()>;", &["`Run`", "only method", "`call`"]);
+    refused(
+        "#[blood::expose(methods = [run])] pub type Run = Box<dyn Fn()>;",
+        &["`Run`", "only method", "`call`"],
+    );
 }

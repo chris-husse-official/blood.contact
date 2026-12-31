@@ -398,14 +398,14 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
             let holder = marked.types.iter().find(|t| t.is_data).expect("one that reaches it");
             let (name, span) = (tcx.item_name(item), holder.span);
             paths.entry(item).or_insert_with(|| data::path_of(tcx, item));
-            let (methods, elements) = (Methods::None, Vec::new());
             marked.types.push(ExposedType {
                 item,
                 alias: None,
                 name,
                 span,
-                methods,
-                elements,
+                methods: Methods::None,
+                traits: Vec::new(),
+                elements: Vec::new(),
                 is_data: false,
             });
         } else {
@@ -500,7 +500,12 @@ fn paths_from_root(tcx: TyCtxt<'_>) -> HashMap<DefId, String> {
             let Res::Def(kind, item) = child.res else { continue };
             if !matches!(
                 kind,
-                DefKind::Struct | DefKind::Enum | DefKind::TyAlias | DefKind::Fn | DefKind::Mod
+                DefKind::Struct
+                    | DefKind::Enum
+                    | DefKind::TyAlias
+                    | DefKind::Trait
+                    | DefKind::Fn
+                    | DefKind::Mod
             ) || !child.vis.is_accessible_from(CRATE_DEF_ID, tcx)
                 || child.ident.name == kw::Underscore
                 || paths.contains_key(&item)
@@ -660,6 +665,16 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         }
         if !self.paths.contains_key(&t.named()) {
             error("cannot be named from the crate root: make its module public or re-export it");
+        }
+        for of in &t.traits {
+            let name = tcx.item_name(*of);
+            if !self.paths.contains_key(of) {
+                error(&format!(
+                    "gets methods of `{name}`, which cannot be named from the crate root: re-export the trait"
+                ));
+            } else if !generic::implements(tcx, generic::env_of(tcx, t), *of, t.ty(tcx)) {
+                error(&format!("does not implement `{name}`, at least not for every lifetime"));
+            }
         }
         for other in &self.types[..i] {
             if self.erased(other.ty(tcx)) == self.erased(t.ty(tcx)) {
@@ -978,7 +993,9 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                     refuse("is private to its crate, so it cannot be exposed to Blood")
                 }
             }
-            ty::Alias(ty::Opaque, _) => refuse("has no name, and Blood needs one: return it alone, or in an `Option` or a `Result`"),
+            ty::Alias(ty::Opaque, _) => {
+                refuse("has no name, and Blood needs one: return it alone, or in an `Option` or a `Result`")
+            }
             // rustc wants the name of a type only for a message that it gets to see.
             _ => match not_data {
                 NotData { ty: part, why, .. } if part == ty => refuse(why),
@@ -1083,10 +1100,21 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         let tcx = self.tcx;
         let impls = tcx.inherent_impls(t.item).iter();
         let items = impls.flat_map(|i| tcx.associated_items(*i).in_definition_order());
-        let methods: Vec<_> = items
+        let mut methods: Vec<_> = items
             .filter(|f| f.is_fn() && tcx.visibility(f.def_id).is_public())
             .filter_map(|f| Some((f, self.arguments(t, f.def_id)?)))
             .collect();
+        for (method, args) in self.methods_of_traits(t) {
+            if methods.iter().any(|(m, _)| m.name() == method.name()) {
+                let reason = format!(
+                    "`{}` has it, and the type has a method of its own, or of an earlier trait, with that name",
+                    tcx.item_name(tcx.parent(method.def_id))
+                );
+                self.skipped.push(Skipped { item: format!("{}::{}", t.name, method.name()), reason });
+            } else {
+                methods.push((method, args));
+            }
+        }
         self.scope = t.elements.clone();
         let is_plain = !self.objects.contains_key(&self.erased(t.ty(tcx)));
         let of_traits: Vec<_> = (traits::METHODS.iter())
@@ -1104,8 +1132,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             };
             for name in names.iter().filter(|n| !has(n.name)) {
                 let message = format!(
-                    "has no public method `{name}`, neither of its own nor from a trait that Blood knows. A \
-                     method of another trait is reached through a free function"
+                    "has no public method `{name}`, neither of its own nor from a trait that Blood knows. For a \
+                     method of another trait, name that: `traits = [Trait]`"
                 );
                 self.error(name.span, t.name.as_str(), &message);
             }
@@ -1273,7 +1301,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             return Err("unsafe to call: expose a safe free function around it".into());
         }
 
-        let is_filled = of_alias || is_generic;
+        let of_named = tcx.trait_of_assoc(item);
+        let is_filled = of_alias || is_generic || of_named.is_some();
         let signature = match of_trait {
             Some(m) => generic::normalized(tcx, item, m.signature(tcx, signature)),
             None if is_filled => generic::normalized(tcx, item, signature),
@@ -1323,8 +1352,9 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             exposed.alias.map(|alias| (exposed.ty(tcx), count(alias)))
         };
         let bounds = tcx.predicates_of(item);
-        // Those of the `impl` hold for every lifetime then: `generic::arguments` has seen to that.
-        let bounds = if of_alias {
+        // Those of the `impl` hold for every lifetime then: `generic::arguments` has seen to that, and `check_type` to
+        // those of a trait that the mark names.
+        let bounds = if of_alias || of_named.is_some() {
             bounds.instantiate_own(tcx, args).map(|(bound, _)| bound).collect()
         } else {
             bounds.instantiate(tcx, args).predicates
@@ -1351,15 +1381,20 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
 
         let (path, name, blood_name) = match owner {
             Some(owner) => (
-                match of_trait {
-                    Some(m) => {
+                match (of_trait, of_named) {
+                    (Some(m), _) => {
                         let object = self.objects.get(&self.erased(owner.ty(tcx))).map(|object| &object.path);
                         m.call(object.unwrap_or(&self.paths[&owner.named()]))
                     }
-                    None if !owner.elements.is_empty() => {
+                    (None, Some(of)) => {
+                        let object = self.objects.get(&self.erased(owner.ty(tcx))).map(|object| &object.path);
+                        let path = object.unwrap_or(&self.paths[&owner.named()]);
+                        format!("<{path} as {}>::{ident}", self.paths[&of])
+                    }
+                    _ if !owner.elements.is_empty() => {
                         format!("<{}>::{ident}", self.objects[&self.erased(owner.ty(tcx))].path)
                     }
-                    None => format!("{}::{ident}", self.paths[&owner.named()]),
+                    _ => format!("{}::{ident}", self.paths[&owner.named()]),
                 },
                 format!("{}__{bare_name}", owner.name),
                 format!("{}::{bare_name}", owner.name),

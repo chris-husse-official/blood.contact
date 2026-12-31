@@ -426,10 +426,7 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
             Argument { declared: String::new(), prepared, passed, moves: false }
         }
         Shape::Closure(closure) => closures::argument(&a, closure),
-        Shape::Message { .. }
-        | Shape::Copied(_)
-        | Shape::Cow(_)
-        | Shape::Definition(_) => {
+        Shape::Message { .. } | Shape::Copied(_) | Shape::Cow(_) | Shape::Definition(_) => {
             unreachable!("refused as a parameter")
         }
         Shape::Element { number, .. } => {

@@ -235,6 +235,7 @@ fn closures_and_values() {
 #[test]
 fn a_closure_that_holds_a_value() {
     let step = "#[blood::expose] pub type Step = Box<dyn Fn(u64) -> u64>;";
-    let holds = "pub fn f<T: Serialize + 'static>(t: T) -> impl Fn(u64) -> u64 { move |x| { let _ = &t; x } }";
+    let holds =
+        "pub fn f<T: Serialize + 'static>(t: T) -> impl Fn(u64) -> u64 { move |x| { let _ = &t; x } }";
     refused(&format!("{step} #[blood::visible] {holds}"), &["`f`", "holds values of `T`"]);
 }

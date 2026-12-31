@@ -130,7 +130,11 @@ fn types_that_are_not_send_in_a_crate_without_warnings() {
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(stderr(&out), "");
     let view = Json::parse(&std::fs::read_to_string(dir.join("libdemo.bview.json")).unwrap());
-    assert!(reason(&view, "start_local").contains("`Local` is not `Send`"), "{}", reason(&view, "start_local"));
+    assert!(
+        reason(&view, "start_local").contains("`Local` is not `Send`"),
+        "{}",
+        reason(&view, "start_local")
+    );
     assert!(reason(&view, "start_of_local").contains("`local` cannot go to another thread"));
     assert!(reason(&view, "start_holds").contains("its future is not `Send`"));
 }

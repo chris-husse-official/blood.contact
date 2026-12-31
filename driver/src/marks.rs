@@ -47,6 +47,8 @@ pub struct ExposedType {
     /// Where the consumer crate defines or re-exports it.
     pub span: Span,
     pub methods: Methods,
+    /// Whose methods it gets as well: `blood::expose(traits = [AsyncReadExt])`.
+    pub traits: Vec<DefId>,
     /// The type parameters of the `pub type`: Blood gives them, see [`erased`].
     pub elements: Vec<Symbol>,
     /// Whether it is marked as `data`: it crosses by value, with every type that its fields reach.
@@ -75,7 +77,7 @@ impl ExposedType {
     }
 }
 
-/// Which of the type's public inherent methods Blood gets.
+/// Which of the type's public methods Blood gets, of its own and of the traits that the mark names.
 pub enum Methods {
     /// `blood::visible`: every method that is not marked `blood::skip`.
     All,
@@ -92,6 +94,7 @@ pub enum Methods {
 struct Arguments {
     is_data: bool,
     methods: Option<Vec<Ident>>,
+    traits: Option<Vec<Ident>>,
     stand_in: Option<Ident>,
     exact: Option<Vec<Ident>>,
 }
@@ -113,8 +116,16 @@ pub fn collect(tcx: TyCtxt<'_>) -> Marked {
             DefKind::Struct | DefKind::Enum if is_marked(tcx, item, "visible") => {
                 let (name, span) = (tcx.item_name(item), tcx.def_span(item));
                 let is_data = marks(tcx, item, "visible").iter().any(|mark| !mark.is_word());
-                let (methods, elements) = (Methods::All, Vec::new());
-                marked.types.push(ExposedType { item, alias: None, name, span, methods, elements, is_data });
+                marked.types.push(ExposedType {
+                    item,
+                    alias: None,
+                    name,
+                    span,
+                    methods: Methods::All,
+                    traits: Vec::new(),
+                    elements: Vec::new(),
+                    is_data,
+                });
             }
             DefKind::Fn if is_marked(tcx, item, "visible") => {
                 let (name, span) = (tcx.item_name(item), tcx.def_span(item));
@@ -181,7 +192,13 @@ fn check(tcx: TyCtxt<'_>) {
                     "blood::visible" if !attribute.is_word() => match (kind, arguments(attribute)) {
                         (
                             Some(DefKind::Struct | DefKind::Enum),
-                            Some(Arguments { is_data: true, methods: None, stand_in: None, exact: None }),
+                            Some(Arguments {
+                                is_data: true,
+                                methods: None,
+                                traits: None,
+                                stand_in: None,
+                                exact: None,
+                            }),
                         ) => continue,
                         _ => "takes no arguments, except `data` on a struct or an enum",
                     },
@@ -219,7 +236,9 @@ fn check(tcx: TyCtxt<'_>) {
 
 /// Adds the type or function that a `use` marked `blood::expose` names.
 fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId, marked: &mut Marked) {
-    let Some((mark, Arguments { is_data, methods, stand_in, exact })) = expose(tcx, item) else { return };
+    let Some((mark, Arguments { is_data, methods, traits, stand_in, exact })) = expose(tcx, item) else {
+        return;
+    };
     let error = |span, message: &str| {
         tcx.dcx().span_err(span, message.to_string());
     };
@@ -244,7 +263,7 @@ fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId, marked: &mut Marked) {
                     span,
                     &format!("`{name}` is a function of this crate: mark its definition `#[blood::visible]`"),
                 ),
-                Some(Res::Def(DefKind::Fn, _)) if methods.is_some() => {
+                Some(Res::Def(DefKind::Fn, _)) if methods.is_some() || traits.is_some() => {
                     error(span, &format!("`{name}` is a function, which has no methods"))
                 }
                 Some(Res::Def(DefKind::Fn, _)) if is_data || stand_in.is_some() => {
@@ -271,27 +290,60 @@ fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId, marked: &mut Marked) {
             name: name.name,
             span,
             methods,
+            traits: named_traits(tcx, item, traits),
             elements: Vec::new(),
             is_data,
         });
     };
-    let module = tcx.parent_module_from_def_id(item).to_local_def_id();
-    let by = tcx.module_children_local(module).iter().find_map(|child| match child.res {
-        Res::Def(DefKind::Struct | DefKind::Enum, by) if child.ident.name == stand_in.name => Some(by),
-        _ => None,
-    });
-    match by {
+    match in_module(tcx, item, stand_in, |kind| matches!(kind, DefKind::Struct | DefKind::Enum)) {
         Some(by) => marked.stand_ins.push(StandIn { item: def, by, span }),
         None => error(stand_in.span, &format!("there is no struct or enum `{stand_in}` in this module")),
     }
 }
 
+/// What `name` is in the module in which `item` stands, among the items of some kinds.
+fn in_module(
+    tcx: TyCtxt<'_>,
+    item: LocalDefId,
+    name: Ident,
+    is_kind: impl Fn(DefKind) -> bool,
+) -> Option<DefId> {
+    let module = tcx.parent_module_from_def_id(item).to_local_def_id();
+    tcx.module_children_local(module).iter().find_map(|child| match child.res {
+        Res::Def(kind, found) if is_kind(kind) && child.ident.name == name.name => Some(found),
+        _ => None,
+    })
+}
+
+/// The traits that the mark of `item` lists.
+fn named_traits(tcx: TyCtxt<'_>, item: LocalDefId, names: Option<Vec<Ident>>) -> Vec<DefId> {
+    let error = |name: Ident, message: String| {
+        tcx.dcx().span_err(name.span, message);
+        None
+    };
+    let find = |name: Ident| {
+        let Some(found) = in_module(tcx, item, name, |kind| kind == DefKind::Trait) else {
+            let message = format!(
+                "there is no trait `{name}` in this module: bring it in with `pub use`, so that the wrappers can name it"
+            );
+            return error(name, message);
+        };
+        // The first one is `Self`.
+        if tcx.generics_of(found).own_params.len() > 1 {
+            let message = format!("`{name}` has parameters of its own, and nothing here says what they are");
+            return error(name, message);
+        }
+        Some(found)
+    };
+    names.into_iter().flatten().filter_map(find).collect()
+}
+
 const NOT_FOR_ANY: &str = "`exact` belongs on a `pub type` with a type parameter that Blood gives";
 
 /// The type that a `type` marked `blood::expose` stands for, and what its mark says about exact types.
-fn with_parameters(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<(Vec<usize>, ExposedType)> {
-    let (mark, Arguments { is_data, methods, stand_in, exact }) = expose(tcx, item)?;
-    let (alias, name, span) = (item.to_def_id(), tcx.item_name(item.to_def_id()), tcx.def_span(item));
+fn with_parameters(tcx: TyCtxt<'_>, local: LocalDefId) -> Option<(Vec<usize>, ExposedType)> {
+    let (mark, Arguments { is_data, methods, traits, stand_in, exact }) = expose(tcx, local)?;
+    let (alias, name, span) = (local.to_def_id(), tcx.item_name(local.to_def_id()), tcx.def_span(local));
     let ty = tcx.type_of(alias).instantiate_identity();
     let problem = match ty.kind() {
         _ if stand_in.is_some() => "cannot cross as another type: `as` belongs on a `pub use`",
@@ -321,7 +373,8 @@ fn with_parameters(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<(Vec<usize>, Exp
             let sizes = sizes.collect();
             let methods = methods.map_or(Methods::Possible, Methods::Listed);
             let item = adt.did();
-            let ty = ExposedType { item, alias: Some(alias), name, span, methods, elements, is_data };
+            let traits = named_traits(tcx, local, traits);
+            let ty = ExposedType { item, alias: Some(alias), name, span, methods, traits, elements, is_data };
             return Some((sizes, ty));
         }
         _ => "is no struct or enum, and `blood::expose` takes nothing else",
@@ -344,24 +397,26 @@ fn expose(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<(Span, Arguments)> {
     let Some(arguments) = arguments(mark) else {
         return error(
             mark.span(),
-            "`blood::expose` takes nothing, `data`, the methods to expose, `methods = [first, second]`, the numbers \
-             that a generic type is compiled for, `exact = [u64]`, or the type that Blood gets instead, `as = Type`",
+            "`blood::expose` takes nothing, `data`, the methods to expose, `methods = [first, second]`, the traits \
+             whose methods it gets as well, `traits = [First]`, the numbers that a generic type is compiled for, `exact = [u64]`, or the type that Blood gets instead, `as = Type`",
         );
     };
-    for names in [&arguments.methods, &arguments.exact].into_iter().flatten() {
+    for names in [&arguments.methods, &arguments.traits, &arguments.exact].into_iter().flatten() {
         let mut all = names.iter().enumerate();
         if let Some((_, second)) = all.find(|(i, n)| names[..*i].iter().any(|m| m.name == n.name)) {
             return error(second.span, &format!("`{second}` is listed twice"));
         }
     }
-    if arguments.stand_in.is_some() && (arguments.is_data || arguments.methods.is_some()) {
+    if arguments.stand_in.is_some()
+        && (arguments.is_data || arguments.methods.is_some() || arguments.traits.is_some())
+    {
         return error(mark.span(), "`as` stands alone: the type itself does not cross");
     }
     Some((mark.span(), arguments))
 }
 
 /// The arguments of a mark, or `None` if they are anything but some of `data`, `methods = [first, second]`,
-/// `exact = [first, second]` and `as = Type`, each at most once and with commas in between.
+/// `traits = [First]`, `exact = [first, second]` and `as = Type`, each at most once and with commas in between.
 fn arguments(mark: &Attribute) -> Option<Arguments> {
     let mut found = Arguments::default();
     let AttrArgs::Delimited(arguments) = &mark.get_normal_item().args else {
@@ -378,7 +433,7 @@ fn arguments(mark: &Attribute) -> Option<Arguments> {
         match (key.ident()?.0.as_str(), value) {
             ("data", []) if !found.is_data => found.is_data = true,
             (
-                key @ ("methods" | "exact"),
+                key @ ("methods" | "traits" | "exact"),
                 [
                     TokenTree::Token(Token { kind: TokenKind::Eq, .. }, _),
                     TokenTree::Delimited(_, _, Delimiter::Bracket, list),
@@ -392,7 +447,11 @@ fn arguments(mark: &Attribute) -> Option<Arguments> {
                         _ => return None,
                     }
                 }
-                let place = if key == "exact" { &mut found.exact } else { &mut found.methods };
+                let place = match key {
+                    "exact" => &mut found.exact,
+                    "traits" => &mut found.traits,
+                    _ => &mut found.methods,
+                };
                 if place.replace(names).is_some() {
                     return None;
                 }
