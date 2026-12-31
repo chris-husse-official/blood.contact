@@ -131,6 +131,19 @@ priv fn word(r: rope.Rope) -> std.Option<view str> from { r } needs { rope.Rust 
     line.as_str()
 }
 
+/// An iterator over `char`s, which are numbers here as there.
+test "chars" {
+    provide { rope.Rust } {
+        let r = rope.Rope.from_str("aé🦀\n")
+        defer rope.Rope.release(move r)
+        let codes: Vec<u64> = [c.to_u64() for c in r.chars()]
+        assert codes == [97, 233, 129408, 10] && r.char(1) == 'é'
+        let back = r.chars()
+        assert back.next() is .Some('a') && back.prev() is .Some('a') && back.prev() is .None
+        back.release()
+    }
+}
+
 /// `lines()` and `chunks()` are iterators of the crate that borrow the rope. Their items borrow the rope, too, and
 /// not the iterator.
 test "lines_and_chunks" {

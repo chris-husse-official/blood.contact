@@ -112,6 +112,10 @@ impl<'tcx> Collector<'_, 'tcx> {
                     "`{name}` is `&mut`, which Blood lends for one call: take it by value to start it"
                 ));
             }
+            // The wrapper makes these, and nothing in them borrows.
+            if let Shape::String | Shape::Vec(_) | Shape::Nested(_) = shape {
+                continue;
+            }
             // What a reference leads to is lent or copied, but nothing below that is.
             let target = match ty.kind() {
                 ty::Ref(_, target, _) => *target,
