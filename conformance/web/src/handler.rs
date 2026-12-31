@@ -5,8 +5,9 @@ use crate::server::Route;
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::rejection::{JsonRejection, QueryRejection};
-use axum::extract::{Query, RawPathParams};
-use axum::http::{HeaderMap, Method, StatusCode, Uri};
+use axum::extract::{FromRequest, FromRequestParts, Query, RawPathParams};
+use axum::http::StatusCode;
+use axum::http::request::Parts;
 use axum::response::IntoResponse;
 use axum::routing;
 use serde::Serialize;
@@ -19,20 +20,26 @@ pub type Response = axum::response::Response;
 /// A request that is there as a whole.
 #[cfg_attr(blood, blood::visible)]
 pub struct Request {
-    method: Method,
-    uri: Uri,
-    headers: HeaderMap,
+    parts: Parts,
     params: RawPathParams,
     body: Bytes,
 }
 
 impl Request {
+    async fn whole(request: axum::extract::Request) -> Result<Self, Response> {
+        let (mut parts, body) = request.into_parts();
+        let params = RawPathParams::from_request_parts(&mut parts, &()).await.map_err(IntoResponse::into_response)?;
+        // At most 2 MB, as for every extractor of axum.
+        let body = Bytes::from_request(axum::extract::Request::new(body), &()).await.map_err(IntoResponse::into_response)?;
+        Ok(Self { parts, params, body })
+    }
+
     pub fn method(&self) -> &str {
-        self.method.as_str()
+        self.parts.method.as_str()
     }
 
     pub fn path(&self) -> &str {
-        self.uri.path()
+        self.parts.uri.path()
     }
 
     /// The part of the path that the route calls `{name}`.
@@ -42,7 +49,7 @@ impl Request {
 
     /// A header that is a text.
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers.get(name)?.to_str().ok()
+        self.parts.headers.get(name)?.to_str().ok()
     }
 
     pub fn body(&self) -> &[u8] {
@@ -56,7 +63,7 @@ impl Request {
 
     /// What follows the `?` as axum's `Query<T>`.
     pub fn query<T: DeserializeOwned>(&self) -> Result<T, QueryRejection> {
-        Query::try_from_uri(&self.uri).map(|Query(value)| value)
+        Query::try_from_uri(&self.parts.uri).map(|Query(value)| value)
     }
 }
 
@@ -83,8 +90,11 @@ macro_rules! routes {
         #[cfg_attr(blood, blood::visible)]
         pub fn $method(handler: impl Fn(Request) -> Response + Send + Sync + 'static) -> Route {
             let handler = Arc::new(handler);
-            routing::$method(move |method, uri, headers, params, body| async move {
-                handler(Request { method, uri, headers, params, body })
+            routing::$method(move |request| async move {
+                match Request::whole(request).await {
+                    Ok(request) => handler(request),
+                    Err(refused) => refused,
+                }
             })
         }
     )*};

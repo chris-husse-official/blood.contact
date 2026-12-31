@@ -126,6 +126,43 @@ demo pattern='fn \w+_ty\b' file='': _tools
     done
     [[ $(printf '%s\n' "${said[@]}" | sort -u | wc -l) == 1 ]] || { echo "demo: the outputs differ"; exit 1; }
 
+# An HTTP server with axum whose handlers are Blood's, against the same program in Rust: how many requests a second each
+# answers, in the best of some rounds, and what one costs the server
+demo-server connections="64" seconds="2" rounds="3": _tools
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "{{work_path}}"
+    (cd "{{root}}/conformance" && "{{root}}/target/release/cargo-blood" blood build -p web --out "{{root}}/demo/server/rust-out" && cargo build --release -p web --examples)
+    (cd "{{root}}/demo/server" && "{{blood_path}}" build --release server.main -o "{{work_path}}/server" --db "{{work_path}}/server-db" < /dev/null)
+    examples="{{root}}/conformance/target/release/examples"
+    # The server and what asks it get threads of their own.
+    half=$(($(nproc) / 2))
+    serve() {
+        : > "{{work_path}}/server.txt"
+        taskset -c "0-$((half - 1))" "$1" 0 > "{{work_path}}/server.txt" & server=$!
+        trap 'kill "$server" 2> /dev/null || true' EXIT
+        for _ in {1..200}; do [[ -s "{{work_path}}/server.txt" ]] && break; sleep 0.05; done
+        url=$(head -n 1 "{{work_path}}/server.txt")
+    }
+    # It ends by itself on SIGTERM, with what it has served.
+    end() { kill -TERM "$server"; wait "$server"; trap - EXIT; tail -n 1 "{{work_path}}/server.txt"; }
+    serve "{{work_path}}/server"
+    "{{work_path}}/server" ask "$url"
+    end
+    echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
+    for program in "{{work_path}}/server" "$examples/server"; do
+        echo "$program"
+        for ((round = 0; round < $3; round++)); do
+            serve "$program"
+            taskset -c "$half-$((2 * half - 1))" "$examples/load" "$url" "$1" "$2"
+            awk -v ticks="$(getconf CLK_TCK)" '{ printf "CPU %d %d\n", $14 * 1000000 / ticks, $15 * 1000000 / ticks }' "/proc/$server/stat"
+            end > /dev/null
+        done | awk -v seconds="$2" '
+            /requests\/s/ { name = $1 " " $2; if ($3 > best[name]) { best[name] = $3; line[name] = $0 } all += $3 * seconds }
+            /^CPU/ { user += $2; kernel += $3 }
+            END { for (name in line) print "  " line[name]; printf "  each took %.1f us of the server itself and %.1f us of the kernel\n", user / all, kernel / all }'
+    done
+
 # Time calls into Rust next to the same calls made by Rust: `just bench` with optimization, `just bench x64` with `--dev`
 bench mode="release" runs="100":
     #!/usr/bin/env bash

@@ -10,5 +10,9 @@ serde = "1"
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 
+# For the examples: the server of `demo/server` in Rust, and the program that asks both.
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }
