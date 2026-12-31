@@ -18,7 +18,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::runtime::{Handle, Runtime};
 use tokio::sync::mpsc;
 use tokio::task::{AbortHandle, JoinSet};
@@ -176,6 +176,14 @@ impl From<std::io::Error> for NetError {
     }
 }
 
+/// On a port that the system chooses, with room for 1,024 clients that connect at once. `TcpListener::bind` has room for
+/// 128, and the system lets each further one wait for a second before it tries again.
+fn listen() -> std::io::Result<TcpListener> {
+    let socket = TcpSocket::new_v4()?;
+    socket.bind(([127, 0, 0, 1], 0).into())?;
+    socket.listen(1024)
+}
+
 /// Sends back every line. Stops, with all its connections, when it is dropped.
 #[cfg_attr(blood, blood::visible)]
 pub struct EchoServer {
@@ -186,7 +194,7 @@ pub struct EchoServer {
 
 impl EchoServer {
     pub async fn listen() -> Result<EchoServer, NetError> {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+        let listener = listen()?;
         let port = listener.local_addr()?.port();
         let lines = Arc::new(AtomicU64::new(0));
         let counted = lines.clone();
@@ -383,7 +391,7 @@ pub struct Site {
 
 impl Site {
     pub async fn listen(greeting: &str) -> Result<Site, NetError> {
-        let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+        let listener = listen()?;
         let port = listener.local_addr()?.port();
         let greeting: Arc<str> = greeting.into();
         let task = tokio::spawn(async move {
