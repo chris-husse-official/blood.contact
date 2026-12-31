@@ -7,13 +7,15 @@
 //! - an error that is not plain is its text, as a `String`;
 //! - an object is no word at all: it goes into its own slot;
 //! - a value of Blood's own type is [`erased::WORDS`], of which Rust reads and writes as many as it has;
-//! - a `&` of such a value or of an object is one, its address. A `&` of what is plain or `Copy` crosses as a copy.
+//! - a `&` of such a value or of an object is one, its address. A `&` of what is plain or `Copy` crosses as a copy;
+//! - data of any other size is the six words that say where its stream is (see [`crate::parcel`]).
 //!
 //! Of a result, the first word is returned and the others go to memory (see [`crate::wrappers`]).
 //!
 //! The functions here return Rust source.
 
 use crate::erased;
+use crate::parcel;
 use crate::subset::{Plain, PlainKind, Shape, Variant};
 use std::fmt::Write;
 
@@ -24,6 +26,8 @@ pub fn words(shape: &Shape) -> usize {
         Shape::String | Shape::Vec(_) | Shape::Message { .. } => 3,
         Shape::Object(_) => 0,
         Shape::Element { .. } => erased::WORDS,
+        Shape::Nested(_) => parcel::WORDS,
+        Shape::Definition(_) => unreachable!("no use of a type"),
         Shape::Copied(shape) => words(shape),
         Shape::Plain(plain) => {
             let fields = |v: &Variant| v.fields.iter().map(|f| words(&f.shape)).sum::<usize>();
@@ -96,6 +100,15 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
         Shape::Element { .. } => format!("{value}.give_all(out.add({at})); "),
         Shape::Ref { mutable: false, to } if matches!(**to, Shape::Element { .. }) => {
             put(at, &format!("{value}.address()"))
+        }
+        Shape::Definition(_) => unreachable!("no use of a type"),
+        Shape::Nested(nested) => {
+            let rest: String = (1..parcel::WORDS).map(|k| put(at + k, &format!("parts[{k}]"))).collect();
+            format!(
+                "{{ let parts = stream::pack({value}, {}); {}{rest}}} ",
+                parcel::stack_to_write(nested.is_deep),
+                put(at, "parts[0]")
+            )
         }
         Shape::Ref { mutable: true, .. } => put(at, &format!("rt::ptr::from_mut({value}) as usize as u64")),
         Shape::Ref { .. } => put(at, &format!("rt::ptr::from_ref({value}) as usize as u64")),

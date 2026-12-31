@@ -113,12 +113,17 @@ pub fn digest(file: &Path) -> String {
     stdout(&out).trim().to_string()
 }
 
-/// Compiles `source` as a consumer crate named `krate` with nothing but `blood-rustc`, into `dir`.
+/// Compiles `source` as a consumer crate named `krate` with nothing but `blood-rustc`, into `dir`. The edition is 2024
+/// unless the options name one.
 pub fn compile(dir: &Path, krate: &str, options: &[&str], source: &str) -> Output {
     let file = dir.join(format!("{krate}.rs"));
     std::fs::write(&file, source).unwrap();
+    let edition =
+        if options.iter().any(|o| o.starts_with("--edition")) { None } else { Some("--edition=2024") };
     Command::new(BLOOD_RUSTC)
-        .args(["rustc", "--edition=2024", "--crate-type=staticlib", "--cfg", "blood_driver=\"test\""])
+        .arg("rustc")
+        .args(edition)
+        .args(["--crate-type=staticlib", "--cfg", "blood_driver=\"test\""])
         .args(["--crate-name", krate, "--out-dir"])
         .arg(dir)
         .args(options)

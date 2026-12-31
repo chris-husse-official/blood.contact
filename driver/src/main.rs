@@ -32,6 +32,7 @@ mod erased;
 mod generic;
 mod marks;
 mod operations;
+mod parcel;
 mod subset;
 mod traits;
 mod view;
@@ -173,7 +174,10 @@ impl Callbacks for Collect {
     }
 
     fn after_crate_root_parsing(&mut self, compiler: &Compiler, krate: &mut rustc_ast::Crate) -> Compilation {
-        add_module(compiler, krate, "any", erased::DECLARED);
+        // Without `core`, a crate has no standard library beside it that the module could use.
+        if !krate.attrs.iter().any(|a| a.has_name(rustc_span::sym::no_core)) {
+            add_module(compiler, krate, "any", erased::DECLARED);
+        }
         Compilation::Continue
     }
 }
@@ -207,7 +211,9 @@ impl Callbacks for Build {
     }
 
     fn after_crate_root_parsing(&mut self, compiler: &Compiler, krate: &mut rustc_ast::Crate) -> Compilation {
-        add_module(compiler, krate, "any", erased::SOURCE);
+        if self.wrappers.contains("crate::__blood_any::") {
+            add_module(compiler, krate, "any", erased::SOURCE);
+        }
         add_module(compiler, krate, "wrappers", &self.wrappers);
         Compilation::Continue
     }

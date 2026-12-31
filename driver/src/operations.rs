@@ -24,14 +24,15 @@
 
 use crate::subset::{Crate, Function, Shape, Start};
 use crate::wrappers::{
-    Argument, argument, call, declared_result, extern_function, needs_out, prepared, slots, stored,
+    Argument, argument, call, declared_arguments, declared_result, extern_function, needs_out, prepared,
+    slots, stored,
 };
 use std::fmt::Write;
 
 const PRELUDE: &str = r#"
-    use rt::sync::atomic::{AtomicBool, Ordering};
-    use rt::sync::{Arc, Mutex, MutexGuard};
-    use rt::task::{Context, Poll, Wake, Waker};
+    use self::rt::sync::atomic::{AtomicBool, Ordering};
+    use self::rt::sync::{Arc, Mutex, MutexGuard};
+    use self::rt::task::{Context, Poll, Wake, Waker};
 
     /// The elements of a slice are plain data without a drop, but they need not be `Clone`.
     fn copied<T>(slice: &[T]) -> rt::vec::Vec<T> {
@@ -358,26 +359,23 @@ fn start_wrapper(function: &Function, start: &Start) -> String {
                 copied(format!("*a{i}"), "|a| *a", "as_ref")
             }
             Shape::Scalar(_) | Shape::Plain(_) | Shape::Object(_) | Shape::Ref { .. } => return argument,
-            Shape::String
-            | Shape::Vec(_)
-            | Shape::Message { .. }
-            | Shape::Copied(_)
-            | Shape::Element { .. } => {
+            // The wrapper has made these, and the operation takes them with it.
+            Shape::String | Shape::Vec(_) | Shape::Nested(_) => return argument,
+            Shape::Message { .. } | Shape::Copied(_) | Shape::Definition(_) | Shape::Element { .. } => {
                 unreachable!("refused as a parameter")
             }
         };
         Argument { prepared: argument.prepared + &more, passed, ..argument }
     };
     let arguments: Vec<_> = function.parameters.iter().enumerate().map(kept).collect();
-    let declared: Vec<_> =
-        arguments.iter().map(|a| a.declared.clone()).filter(|declared| !declared.is_empty()).collect();
+    let declared = declared_arguments(function, &arguments);
     let mut slots_of = String::new();
     for (i, object) in slots(function).enumerate() {
         let _ = writeln!(slots_of, "            let slot{i} = slots[{i}].cast::<{}>();", object.path);
     }
     let body = format!(
         "{}            start(async move {{ {}.await }}, |value, out, slots| {{\n{slots_of}{}            }})\n",
-        prepared(&arguments),
+        prepared(function, &arguments),
         call(function, &arguments),
         stored(function)
     );

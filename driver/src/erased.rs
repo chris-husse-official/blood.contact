@@ -84,7 +84,7 @@ pub mod __blood_any {
 pub const SOURCE: &str = r#"mod __blood_any {
     extern crate std as rt;
 
-    use rt::mem::{ManuallyDrop, MaybeUninit};
+    use self::rt::mem::{ManuallyDrop, MaybeUninit};
 
     /// A function of Blood: the number of the operation, and the addresses of one or two values. Blood's calling
     /// convention has a last parameter for what a closure captures. This one captures nothing.
