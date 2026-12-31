@@ -5,8 +5,8 @@ set positional-arguments
 root := justfile_directory()
 
 # The Blood compiler of `blood-fork/`, and the std store that this very binary has built.
-blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-serde1"))
-export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-serde1"))
+blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-refsa4"))
+export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-refsa4"))
 
 # Blood's databases of the test packages, and what is known about their last runs.
 work := root / "target/e2e"
