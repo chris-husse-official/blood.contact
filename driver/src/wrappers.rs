@@ -63,13 +63,30 @@ const PRELUDE: &str = r#"
         }
     }
 
-    /// `dst` may be anything if there is nothing to copy.
-    unsafe fn take<T: rt::marker::Copy, U>(parts: *const u64, dst: *mut U, to_blood: fn(T) -> U) -> u8 {
+    /// The buffer that [`hand_over`] gave away.
+    unsafe fn taken<T>(parts: *const u64) -> rt::vec::Vec<T> {
         unsafe {
             let (start, len, capacity) = (*parts, *parts.add(1), *parts.add(2));
-            let buffer = rt::vec::Vec::from_raw_parts(start as usize as *mut T, len as usize, capacity as usize);
-            for (i, element) in buffer.iter().enumerate() {
-                dst.add(i).write(to_blood(*element));
+            rt::vec::Vec::from_raw_parts(start as usize as *mut T, len as usize, capacity as usize)
+        }
+    }
+
+    /// `dst` may be anything if there is nothing to copy.
+    unsafe fn take<T: rt::marker::Copy>(parts: *const u64, dst: *mut T) -> u8 {
+        unsafe {
+            let buffer = taken::<T>(parts);
+            if !buffer.is_empty() {
+                rt::ptr::copy_nonoverlapping(buffer.as_ptr(), dst, buffer.len());
+            }
+        }
+        0
+    }
+
+    /// For the integers whose size depends on the target. Blood has only those of a fixed size.
+    unsafe fn take_widened<T: rt::marker::Copy, U>(parts: *const u64, dst: *mut U, widen: fn(T) -> U) -> u8 {
+        unsafe {
+            for (i, element) in taken::<T>(parts).into_iter().enumerate() {
+                dst.add(i).write(widen(element));
             }
         }
         0
@@ -92,18 +109,17 @@ pub fn module(krate: &Crate) -> String {
         }
     }
     for Take { element, symbol } in &krate.takes {
-        // Blood has only integers of a fixed size.
-        let in_blood = match *element {
-            "usize" => "u64",
-            "isize" => "i64",
-            element => element,
+        let (in_blood, take) = match *element {
+            "usize" => ("u64", "take_widened(parts, dst, |x: usize| x as u64)"),
+            "isize" => ("i64", "take_widened(parts, dst, |x: isize| x as i64)"),
+            element => (element, "take(parts, dst)"),
         };
         let _ = write!(
             source,
             "
     #[unsafe(no_mangle)]
     pub extern \"C\" fn {symbol}(parts: *const u64, dst: *mut {in_blood}) -> u8 {{
-        unsafe {{ take(parts, dst, |x: {element}| x as {in_blood}) }}
+        unsafe {{ {take} }}
     }}
 "
         );

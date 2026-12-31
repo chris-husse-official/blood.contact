@@ -58,6 +58,22 @@ test "a slice is changed in place" {
     }
 }
 
+/// A value that borrows from an object which is changed through `&`: the change waits until the value is released.
+test "a borrowed object that guards its owner" {
+    provide { shapes.Rust } {
+        let board = shapes.Board.new("old")
+        defer shapes.Board.release(move board)
+        let (first, second) = (board.read(), board.read())
+        assert first.text() == "old" && second.text() == "old"
+        first.release()
+        second.release()
+        board.write("new")
+        let last = board.read()
+        assert last.text() == "new"
+        last.release()
+    }
+}
+
 /// How a program ends that runs `run`: with the exit code of a trap, and with what it wrote.
 priv fn trapped(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
     let (status, said) = std.test.child_report(run)?
@@ -80,6 +96,16 @@ test "panics trap" {
             shapes.explode()
             std.os.eprint("still running") ?? ()
         }?
+        // Rust itself finds out that the text is being read. Blood lets both calls through, because both take `&self`.
+        let while_reading = trapped() {
+            let board = shapes.Board.new("old")
+            let reading = board.read()
+            board.write("new")
+            std.os.eprint("still running: ${reading.text()}") ?? ()
+            reading.release()
+            board.release()
+        }?
+        assert while_reading.contains("RefCell already borrowed")
         let while_printing = trapped() {
             let token = shapes.token_or_fault("panics") catch { shapes.Fault { message } => { std.os.eprint("still running: $message") ?? (); return } }
             if move token is .Some(t) { t.release() }

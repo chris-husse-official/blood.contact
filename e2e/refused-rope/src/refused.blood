@@ -1,0 +1,82 @@
+/// What Blood must refuse while something borrows from a rope: see `e2e/refused`. Everything else here has to be accepted.
+namespace refusedropeapp
+
+// ---- a slice keeps the rope as it is
+
+fn slice_blocks_edit(mut r: rope.Rope) -> str needs { rope.Rust } fails { rope.BadRange } {
+    let s = rope.slice(r, 2, 4)?
+    r.insert(0, "zz") // refused: live_view
+    rope.slice_text(s)
+}
+
+fn slice_blocks_remove(mut r: rope.Rope) -> str needs { rope.Rust } fails { rope.BadRange } {
+    let s = rope.slice(r, 2, 4)?
+    rope.remove(mut r, 0, 1)? // refused: live_view
+    rope.slice_text(s)
+}
+
+fn slice_blocks_release(move r: rope.Rope) -> str needs { rope.Rust } {
+    let assert .Ok(s) = try rope.slice(r, 2, 4)
+    r.release() // refused: live_view
+    rope.slice_text(s)
+}
+
+fn part_of_a_slice_blocks_edit(mut r: rope.Rope) -> u64 needs { rope.Rust } fails { rope.BadRange } {
+    let s = rope.slice(r, 2, 4)?
+    let line = s.get_line(0)
+    r.insert(0, "zz") // refused: live_view
+    if line is .Some(l) { l.len_chars() } else { 0 }
+}
+
+fn kept_slices_block_edit(mut r: rope.Rope) -> u64 needs { rope.Rust } fails { rope.BadRange } {
+    let kept: Vec<rope.RopeSlice> = []
+    for i in 0..3 { kept.push(rope.slice(r, i, 3)?) }
+    r.insert(0, "zz") // refused: live_view
+    kept[0].len_chars()
+}
+
+fn edit_after_the_last_use(mut r: rope.Rope) -> u64 needs { rope.Rust } fails { rope.BadRange } {
+    let n = rope.slice(r, 2, 4)?.len_chars()
+    r.insert(n, "zz")
+    n
+}
+
+// ---- and does not outlive it
+
+fn slice_of_a_parameter(r: rope.Rope) -> rope.RopeSlice from { r } needs { rope.Rust } fails { rope.BadRange } {
+    rope.slice(r, 0, 1)?
+}
+
+fn slice_cannot_escape() -> rope.RopeSlice needs { rope.Rust } fails { rope.BadRange } {
+    let r = rope.Rope.from_str("abc")
+    defer rope.Rope.release(move r) // refused: live_view
+    rope.slice(r, 0, 1)? // refused: view_escapes
+}
+
+fn slice_of_another_rope(a: rope.Rope, b: rope.Rope) -> rope.RopeSlice from { a } needs { rope.Rust } fails { rope.BadRange } {
+    rope.slice(b, 0, 1)? // refused: view_escapes
+}
+
+// ---- a borrowed object is released once, and before its owner
+
+fn never_released(r: rope.Rope) needs { rope.Rust } {
+    let bytes = r.bytes()
+    let _ = rope.next_byte(mut bytes) // refused: linear_not_consumed
+}
+
+fn released_after_its_owner(move r: rope.Rope) needs { rope.Rust } {
+    let bytes = r.bytes()
+    r.release() // refused: live_view
+    bytes.release()
+}
+
+fn cloned(bytes: rope.Bytes) needs { rope.Rust } {
+    let second = bytes.clone() // refused: copy_of_handle
+    second.release()
+}
+
+// ---- what only the import may do
+
+fn storage_of_a_slice(s: rope.RopeSlice) needs { rope.Rust } {
+    let _ = s.raw // refused: sealed_field_read
+}

@@ -71,6 +71,10 @@ impl Polygon {
     pub fn extend(&mut self, ps: &[Point]) {
         self.pts.extend_from_slice(ps);
     }
+    /// Panics if there is no point `i`, while the polygon is lent to be changed.
+    pub fn set(&mut self, i: u64, p: Point) {
+        self.pts[i as usize] = p;
+    }
     pub fn len(&self) -> u64 {
         self.pts.len() as u64
     }

@@ -1,0 +1,110 @@
+/// The boundary to the Rust crate `ropey`: an object that is changed in place, and values that borrow from it.
+namespace ropeapp
+
+/// Characters of one to four bytes, a zero byte and both kinds of line ends.
+priv const CHARACTERS: [str; 9] = ["a", "Z", " ", "\n", "\r\n", "é", "你", "🦀", "\u{0}"]
+
+priv fn random_text(mut rng: std.rand.Rng, most: u64) -> str {
+    let text = ""
+    for _ in 0..rng.below(most + 1) { text.push(CHARACTERS[rng.below(CHARACTERS.len())]) }
+    text
+}
+
+/// The same random edits in Blood, one call each, and in Rust alone.
+test "edits_match_oracle" (seed: u64) {
+    provide { rope.Rust } {
+        let rng = std.rand.seeded(seed)
+        // Long enough for a rope of more than one leaf.
+        let start = random_text(mut rng, 3000)
+        let r = rope.Rope.from_str(start)
+        defer rope.Rope.release(move r)
+        let edits: Vec<rope.Edit> = []
+        let inserted = ""
+        for _ in 0..50 {
+            let from = rng.below(r.len_chars() + 1)
+            let to = std.num.min(from + rng.below(20), r.len_chars())
+            let text = random_text(mut rng, 20)
+            rope.remove(mut r, from, to)?
+            r.insert(from, text)
+            edits.push(rope.Edit { start: from, end: to, len: text.len() })
+            inserted.push(text)
+        }
+        assert rope.text(r) == rope.oracle_edit(start, edits, inserted)
+    }
+}
+
+test "slice_roundtrip" {
+    provide { rope.Rust } {
+        let r = rope.Rope.from_str("héllo\n你好 🦀")
+        defer rope.Rope.release(move r)
+        assert r.len_chars() == 10 && r.len_lines() == 2
+        let all = rope.slice(r, 0, 10)?
+        let some = rope.slice(r, 1, 7)?
+        assert all.len_chars() == 10 && rope.slice_text(all) == rope.text(r)
+        assert some.len_chars() == 6 && rope.slice_text(some) == "éllo\n你"
+        assert rope.slice_text(rope.slice(r, 10, 10)?) == ""
+        // A slice is a value: a copy of it works as well as the first one.
+        let kept: Vec<rope.RopeSlice> = [some, all, some]
+        assert rope.slice_text(kept[2]) == "éllo\n你"
+    }
+}
+
+test "slice_of_a_slice" {
+    provide { rope.Rust } {
+        let r = rope.Rope.from_str("one\ntwo\nthree")
+        defer rope.Rope.release(move r)
+        let some = rope.slice(r, 2, 10)?
+        assert some.get_line(1) is .Some(line) && rope.slice_text(line) == "two\n"
+        assert some.get_line(3) is .None
+    }
+}
+
+test "slice_from_option_payload" {
+    provide { rope.Rust } {
+        let kept: Option<rope.Rope> = .Some(rope.Rope.from_str("abcdef"))
+        if kept is .Some(r) {
+            let assert .Ok(s) = try rope.slice(r, 2, 4)
+            assert rope.slice_text(s) == "cd"
+        }
+        if move kept is .Some(r) { r.release() }
+    }
+}
+
+/// A slice lives in Blood's own variable, so it costs nothing.
+test "slices_are_not_allocated" {
+    provide { rope.Rust } {
+        let r = rope.Rope.from_str("abcdef")
+        defer rope.Rope.release(move r)
+        let before = std.perf.heap_allocs()
+        for i in 0..6 { assert rope.slice(r, i, 6)?.len_chars() == 6 - i }
+        assert std.perf.heap_allocs() == before
+    }
+}
+
+test "bad_range_is_failure" {
+    provide { rope.Rust } {
+        let r = rope.Rope.from_str("abc")
+        defer rope.Rope.release(move r)
+        assert (try rope.slice(r, 1, 4)) is .Err(e) && e == .{ start: 1, end: 4, len: 3 }
+        assert (try rope.slice(r, 2, 1)) is .Err(e) && e == .{ start: 2, end: 1, len: 3 }
+        assert (try rope.remove(mut r, 3, 9)) is .Err(e) && e == .{ start: 3, end: 9, len: 3 }
+        // The rope is still what it was, and free to be changed.
+        rope.remove(mut r, 0, 1)?
+        assert rope.text(r) == "bc"
+    }
+}
+
+/// `Bytes` borrows, too, but it is not `Copy`: it stays one object, is changed in place, and has to be released.
+test "borrowed_object" {
+    provide { rope.Rust } {
+        let r = rope.Rope.from_str("a🦀")
+        defer rope.Rope.release(move r)
+        let bytes = r.bytes()
+        let read: Vec<u8> = []
+        while rope.next_byte(mut bytes) is .Some(b) { read.push(b) }
+        bytes.release()
+        assert read == std.bytes.of_str("a🦀")
+        r.insert(0, "x")
+        assert r.len_chars() == 3
+    }
+}

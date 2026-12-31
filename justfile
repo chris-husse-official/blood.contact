@@ -5,8 +5,8 @@ set positional-arguments
 root := justfile_directory()
 
 # The Blood compiler of `blood-fork/`, and the std store that this very binary has built.
-blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-m1"))
-export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-m1"))
+blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-m2"))
+export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-m2"))
 
 # Blood's databases of the test packages, and what is known about their last runs.
 work := root / "target/e2e"
@@ -15,7 +15,7 @@ _default:
     @just --list --unsorted
 
 # Build the Rust libraries and views that the test packages import
-rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "shapes" "shapes") (_library "tokenize" "tokenize")
+rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "rope" "rope") (_library "rope" "refused-rope") (_library "shapes" "shapes") (_library "tokenize" "tokenize")
 
 _tools:
     cargo build --release
@@ -25,11 +25,11 @@ _library crate package:
 
 # All suites with `--dev`, every function compiled by the x64 backend
 [parallel]
-test: (_suite "geom" "x64") (_suite "shapes" "x64") (_suite "tokenize" "x64") refused
+test: (_suite "geom" "x64") (_suite "rope" "x64") (_suite "shapes" "x64") (_suite "tokenize" "x64") refused
 
 # `test`, and all suites compiled by LLVM, without and with optimization
 [parallel]
-full: test (_suite "geom" "debug") (_suite "shapes" "debug") (_suite "tokenize" "debug") (_suite "geom" "release") (_suite "shapes" "release") (_suite "tokenize" "release")
+full: test (_suite "geom" "debug") (_suite "rope" "debug") (_suite "shapes" "debug") (_suite "tokenize" "debug") (_suite "geom" "release") (_suite "rope" "release") (_suite "shapes" "release") (_suite "tokenize" "release")
 
 # Runs one package's tests. Each package and mode has a database of its own, so they can run at the same time.
 _suite package mode:
@@ -64,22 +64,24 @@ _suite package mode:
     fi
     printf '%s %s: %s tests passed in %s ms\n' "$1" "$2" "$ran" "$ms"
 
-# Compare what `e2e/refused/` expects Blood to refuse with what it refuses, by line and error code
-refused:
+# Compare what `e2e/refused*/` expect Blood to refuse with what it refuses, by line and error code
+refused: (_refused "refused") (_refused "refused-rope")
+
+_refused package:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "{{work}}"
-    cd "{{root}}/e2e/refused"
-    said=$("{{blood}}" check --db "{{work}}/refused" < /dev/null 2>&1) || true
+    cd "{{root}}/e2e/$1"
+    said=$("{{blood}}" check --db "{{work}}/$1" < /dev/null 2>&1) || true
     want=$(sed -nE '/\/\/ refused: /{=;s/.*refused: //p}' src/refused.blood | paste -d ' ' - -)
     got=$(sed -nE 's/^\[[a-z]+\] rejected ([a-z_]+): .* at src\/refused\.blood:([0-9]+):.*$/\2 \1/p' <<< "$said" | sort -n)
     if [[ -z $want || $want != "$got" ]]; then
-        printf 'refused: FAILED: expected (<) and actual (>) refusals differ\n'
+        printf '%s: FAILED: expected (<) and actual (>) refusals differ\n' "$1"
         diff <(echo "$want") <(echo "$got") || true
         printf '%s\n' "$said"
         exit 1
     fi
-    printf 'refused: %s uses refused as expected\n' "$(wc -l <<< "$want")"
+    printf '%s: %s uses refused as expected\n' "$1" "$(wc -l <<< "$want")"
 
 # Change one line of a Blood test and time `test` for its package. Fails above 5 s
 loop-time:

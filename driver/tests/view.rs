@@ -128,14 +128,32 @@ fn expose_plainlib() {
     assert!(run.status.success(), "{:?}\n{}{}", run.status, stdout(&run), stderr(&run));
 }
 
-/// A crate from the registry: exposed the same way, and not among the sources.
+/// A crate from the registry: exposed the same way, and not among the sources. Two of its types borrow from `Rope`.
 #[test]
 fn expose_ropey() {
     let dir = built("rope");
     let out = dir.join("out");
     let view = read_view(&out);
     let names: Vec<_> = view["functions"].list().iter().map(|f| f["name"].str()).collect();
-    assert_eq!(names, ["from_str", "len_chars", "insert"]);
+    let methods =
+        ["from_str", "len_chars", "len_lines", "insert", "bytes", "len_chars", "as_str", "get_line"];
+    let functions = ["slice", "remove", "text", "slice_text", "next_byte", "oracle_edit"];
+    assert_eq!(names, [&methods[..], &functions].concat());
+    for (name, kind) in [("Rope", "object"), ("RopeSlice", "inline"), ("Bytes", "object"), ("Edit", "struct")]
+    {
+        assert_eq!(view["types"].find("name", name)["kind"].str(), kind, "{name}");
+    }
+    for (symbol, borrows) in [
+        ("slice", Json::Number(0)),
+        ("RopeSlice__get_line", Json::Number(0)),
+        ("RopeSlice__as_str", Json::Number(0)),
+        ("Rope__bytes", Json::Number(0)),
+        ("slice_text", Json::Null),
+        ("next_byte", Json::Null),
+    ] {
+        let symbol = format!("__blood_rope__{symbol}");
+        assert_eq!(view["functions"].find("symbol", &symbol)["borrows"], borrows, "{symbol}");
+    }
     assert_eq!(skipped(&view, "Rope::remove"), "not in the list of `blood::expose`");
     let sources = sources(&out, &view);
     let ends: Vec<_> = sources.iter().map(|s| s.rsplit_once("/conformance/").unwrap().1).collect();
@@ -270,6 +288,70 @@ fn recursive_types() {
     for name in ["ParseError", "Chain"] {
         assert_eq!(view["types"].find("name", name)["kind"].str(), "message", "{name}");
     }
+}
+
+/// What a type with a lifetime borrows from is the business of each function: `borrows` names the parameter. If
+/// that is a value with a lifetime itself, its lender is meant, because nothing else is accepted.
+#[test]
+fn borrowed_types_in_the_view() {
+    let view = compiled(
+        "use std::cell::{Ref, RefCell};
+         #[blood::visible] pub struct Text { t: RefCell<String>, all: String }
+         #[blood::visible] #[derive(Clone, Copy)] pub struct Cut<'a>(&'a str);
+         #[blood::visible] pub struct Reading<'a>(Ref<'a, String>);
+         #[blood::visible] #[derive(Clone, Copy)] pub struct Public<'a> { pub t: &'a str }
+         type Alias<'x> = Cut<'x>;
+         impl Text {
+             pub fn cut(&self) -> Cut<'_> { Cut(&self.all) }
+             pub fn hidden(&self) -> Option<Cut> { Some(Cut(&self.all)) }
+             pub fn alias(&self) -> Result<Alias<'_>, &'static str> { Ok(Cut(&self.all)) }
+             pub fn read(&self) -> Reading<'_> { Reading(self.t.borrow()) }
+             pub fn write(&self, t: &str) { *self.t.borrow_mut() = t.into() }
+         }
+         impl<'z> Cut<'z> {
+             pub fn len(&self) -> usize { self.0.len() }
+             pub fn part(&self, n: usize) -> Option<Self> { self.0.get(..n).map(Cut) }
+             pub fn text(self) -> &'z str { self.0 }
+             pub fn public(&self) -> Public<'z> { Public { t: self.0 } }
+             pub fn grow(&mut self) {}
+         }
+         impl Reading<'_> { pub fn text(&self) -> &str { &self.0 } }
+         #[blood::visible] pub fn both(x: Cut<'_>, y: &Cut<'_>, z: &Reading<'_>, w: Reading<'_>) -> bool { true }
+         #[blood::visible] pub fn copied(x: Cut<'_>) -> String { x.0.into() }",
+    );
+    let kinds = ["Text", "Cut", "Reading", "Public"].map(|t| view["types"].find("name", t)["kind"].str());
+    assert_eq!(kinds, ["object", "inline", "object", "inline"]);
+    assert_eq!(view["types"].find("name", "Reading")["drop"].str(), "__blood_good__Reading__drop");
+    let functions = view["functions"].list();
+    let borrows = functions.iter().map(|f| (f["name"].str(), f["borrows"] == Json::Number(0)));
+    let want = [
+        ("cut", true),
+        ("hidden", true),
+        ("alias", true),
+        ("read", true),
+        ("write", false),
+        ("len", false),
+        ("part", true),
+        ("text", true),
+        ("public", true),
+        ("grow", false),
+        ("text", true),
+        ("both", false),
+        ("copied", false),
+    ];
+    assert_eq!(borrows.collect::<Vec<_>>(), want);
+    let part = view["functions"].find("name", "part");
+    assert_eq!(part["result"], Json::parse(r#"{"kind": "option", "of": {"kind": "named", "name": "Cut"}}"#));
+}
+
+/// A value can only be copied if it is `Copy` for every lifetime.
+#[test]
+fn copy_for_static_only_is_an_object() {
+    let view = compiled(
+        "#[blood::visible] #[derive(Clone)] pub struct S<'a>(&'a str);
+         impl Copy for S<'static> {}",
+    );
+    assert_eq!(view["types"].find("name", "S")["kind"].str(), "object");
 }
 
 /// Such an enum is opaque like any other type that may grow, and `Copy` puts its bytes inline.

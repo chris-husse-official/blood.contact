@@ -4,6 +4,7 @@
 // The wrappers contain `unsafe`; a crate that forbids it for itself must still build.
 #![forbid(unsafe_code)]
 
+pub mod borrowed;
 pub mod owned;
 
 mod hidden {

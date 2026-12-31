@@ -35,3 +35,23 @@ warm runs each, for `shapes` with x64 three warm ones.
 | `just full`, warm | 1.7 to 2.1 s |
 | `just rust`, nothing changed | 0.6 s |
 | `just blood` | 25 s |
+
+## With `ropey`
+
+2026-12-31, load 12 to 20 from other work. Compiler and std store: `logs/blood-m2`, `logs/std-m2` (`blood-fork` at
+`66d9dd9`), the new defaults. The library of `e2e/rope` has 22.4 MB, that of `e2e/geom` 21.9 MB.
+
+`e2e/rope` alone, two cold and two warm runs each:
+
+| ms | cold | warm |
+|---|---|---|
+| x64 `--dev` | 1280 to 1307 | 465 to 470 |
+| LLVM `--dev` | 562 to 584 | 280 |
+| LLVM `--release` | 494 to 503 | 204 to 206 |
+
+| Command | Time |
+|---|---|
+| `just test`, empty databases | 2.9 and 3.5 s |
+| `just test`, warm | 0.7 s |
+| `just rust`, nothing changed | 1.1 s |
+| `just loop-time`, six runs | 628, 629, 646, 836, 1371 and 2684 ms |

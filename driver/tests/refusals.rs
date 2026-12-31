@@ -195,6 +195,138 @@ fn results_borrowed_from_a_mutable_object() {
     refused_fn("pub fn f(x: &mut Obj) -> Option<&[u8]>", &["`x`", "&mut"]);
 }
 
+/// The same for a function on types with a lifetime: `Cut` is `Copy`, `Reader` is not, and `Held` can take
+/// something in through `&`.
+fn refused_borrow(function: &str, want: &[&str]) {
+    let source = format!(
+        "use std::cell::Cell;
+         #[blood::visible] pub struct Obj {{ v: Vec<u8> }}
+         #[blood::visible] #[derive(Clone, Copy)] pub struct Cut<'a>(&'a str);
+         #[blood::visible] pub struct Reader<'a> {{ rest: &'a str }}
+         #[blood::visible] pub struct Held<'a>(Cell<&'a str>);
+         #[blood::visible] pub {function}"
+    );
+    refused(&source, &[&["`f`"], want].concat());
+}
+
+/// The lifetimes come from the types, however they are written: here most of them are left out.
+#[test]
+fn borrowed_types_that_link_two_parameters() {
+    // `f` may keep what the second one points to in the first one.
+    refused_borrow("fn f<'a>(x: &Held<'a>, y: &'a str) { x.0.set(y) }", &["`x`", "`y`", "`'a`"]);
+    refused_borrow("fn f<'a>(x: &mut Reader<'a>, y: Cut<'a>) { x.rest = y.0 }", &["`x`", "`y`", "`'a`"]);
+    refused_borrow("fn f<'a>(x: Cut<'a>, y: Cut<'a>) -> Cut<'a> { x }", &["more than one parameter"]);
+    refused(
+        "#[blood::visible] pub struct S<'a> { t: &'a str }
+         impl<'a> S<'a> { pub fn keep(&mut self, t: &'a str) { self.t = t } }",
+        &["`S::keep`", "`self`", "`t`", "skip"],
+    );
+    // The same within one parameter: such a value can keep a borrow of itself, and Rust then lends it forever.
+    refused_borrow("fn f<'a>(x: &'a Held<'a>) {}", &["`x`", "`'a`", "twice"]);
+}
+
+/// `Copy` values are inline in Blood, and the one that is lent may be a temporary.
+#[test]
+fn results_borrowed_from_a_borrowed_value() {
+    let copy = "#[blood::visible] #[derive(Clone, Copy)] pub struct S<'a> { t: &'a str }";
+    for result in ["&str", "S<'_>", "S", "Option<S<'_>>"] {
+        let method = format!("impl S<'_> {{ pub fn f(&self) -> {result} {{ loop {{}} }} }}");
+        refused(&format!("{copy} {method}"), &["`S::f`", "borrows from `self`", "`Copy`", "S<'a>"]);
+    }
+}
+
+/// Only a `Copy` value can hand out what it borrows itself.
+#[test]
+fn borrows_that_are_passed_on() {
+    for parameter in ["Reader<'a>", "&Reader<'a>"] {
+        let function = format!("fn f<'a>(x: {parameter}) -> &'a str {{ x.rest }}");
+        refused_borrow(&function, &["`x`", "passes on", "not `Copy`"]);
+    }
+    refused_borrow("fn f<'a>(x: &mut Cut<'a>) -> Cut<'a> { *x }", &["`x`", "&mut"]);
+    refused_borrow("fn f<'a>(x: &mut Reader<'a>) -> &'a str { x.rest }", &["`x`", "&mut"]);
+}
+
+/// Rust would lend these exclusively for as long as the value lives. Blood would lend them to be read.
+#[test]
+fn types_borrowed_from_a_mutable_parameter() {
+    refused_borrow("fn f(x: &mut Obj) -> Reader<'_> { loop {} }", &["`x`", "&mut"]);
+    refused_borrow("fn f(x: &mut Obj) -> Option<Cut<'_>> { loop {} }", &["`x`", "&mut"]);
+    refused_borrow("fn f(x: &mut [u8]) -> Cut<'_> { loop {} }", &["`x`", "&mut"]);
+}
+
+/// Whoever has such a value is the only one to use what it points to, and Blood cannot promise that.
+#[test]
+fn types_that_hold_an_exclusive_borrow() {
+    let inner = "pub struct Inner<'a>(Option<&'a mut u8>);";
+    for field in ["&'a mut Vec<u8>", "Inner<'a>", "Vec<Inner<'a>>", "std::slice::IterMut<'a, u8>"] {
+        let source = format!("{inner} #[blood::visible] pub struct S<'a> {{ f: {field} }}");
+        refused(&source, &["`S`", "`&mut`", "only one"]);
+    }
+    refused(
+        "#[blood::visible] pub struct S<'a> { f: std::cell::RefMut<'a, u8> }",
+        &["`S`", "`&mut`", "only one"],
+    );
+}
+
+#[test]
+fn borrowed_types_for_static() {
+    refused_borrow("fn f() -> Cut<'static> { Cut(\"\") }", &["'static"]);
+    refused_borrow("fn f(x: Cut<'static>) {}", &["`x`", "'static"]);
+    refused_borrow("fn f(x: &Held<'static>) {}", &["`x`", "'static"]);
+    refused(
+        "#[blood::visible] pub struct S<'a> { t: &'a str }
+         impl S<'static> { pub fn text(&self) -> &str { self.t } }",
+        &["`S::text`", "`self`", "'static"],
+    );
+}
+
+/// A type in a signature promises that it is well-formed. That can make one lifetime outlive another without a
+/// word about it, and the function may use it: each of these keeps `y` for longer than it is lent.
+#[test]
+fn lifetimes_that_the_types_link() {
+    let held = "fn f<'a, 'b>(x: &Held<'a>, y: &'b str) -> Result<(), &'a &'b str> { x.0.set(y); Ok(()) }";
+    refused_borrow(held, &["`'b`", "outlives", "`'a`"]);
+    let kept = "std::thread_local!(static KEPT: Cell<&'static str> = Cell::new(\"\"));";
+    let source = format!(
+        "use std::cell::Cell; {kept}
+         #[blood::visible] pub fn f<'b>(y: &'b str) -> Result<(), &'static &'b str> {{ KEPT.set(y); Ok(()) }}"
+    );
+    refused(&source, &["`f`", "`'b`", "outlives", "'static"]);
+    let source = format!(
+        "use std::cell::Cell; {kept}
+         #[blood::visible] pub struct Forever<'a>(&'a str) where 'a: 'static;
+         #[blood::visible] pub fn f<'b>(y: &'b str) -> Forever<'b> {{ KEPT.set(y); Forever(y) }}"
+    );
+    refused(&source, &["`f`", "`'b`", "outlives", "'static"]);
+}
+
+/// In Blood the type of a value says what it borrows from.
+#[test]
+fn borrowed_types_with_two_owners() {
+    refused(
+        "#[blood::visible] pub struct A { t: String }
+         #[blood::visible] pub struct B { t: String }
+         #[blood::visible] #[derive(Clone, Copy)] pub struct Cut<'a>(&'a str);
+         #[blood::visible] #[derive(Clone, Copy)] pub struct Part<'a>(&'a str);
+         impl<'a> Cut<'a> { pub fn part(&self) -> Part<'a> { Part(self.0) } }
+         #[blood::visible] pub fn cut(x: &A) -> Cut<'_> { Cut(&x.t) }
+         #[blood::visible] pub fn part(x: &B) -> Option<Part<'_>> { Some(Part(&x.t)) }",
+        // `Cut::part` passes on what `cut` borrows.
+        &["`Part`", "`A`", "`B`", "`part`", "`Cut::part`"],
+    );
+}
+
+#[test]
+fn borrowed_types_inside_other_types() {
+    refused_borrow("fn f(x: Option<Cut<'_>>) {}", &["`x`", "Option<Cut<'_>>"]);
+    refused_borrow("fn f(x: &[Cut<'_>]) {}", &["`x`", "cannot be the element of a slice"]);
+    refused_borrow("fn f(x: &Obj) -> Vec<Cut<'_>> { vec![] }", &["Vec<Cut<'_>>"]);
+    refused(
+        "pub struct S<'a>(&'a str); #[blood::visible] pub fn f(x: S<'_>) {}",
+        &["`f`", "`S<'_>`", "blood::visible"],
+    );
+}
+
 /// Blood reads these arrays in place, in declaration order.
 #[test]
 fn slices_need_the_c_layout() {
@@ -243,7 +375,7 @@ fn marks_that_mean_nothing() {
 #[test]
 fn types_that_cannot_be_visible() {
     refused("#[blood::visible] pub struct S<T> { pub t: T }", &["`S`", "generic"]);
-    refused("#[blood::visible] pub struct S<'a> { pub t: &'a str }", &["`S`", "lifetime"]);
+    refused("#[blood::visible] pub struct S<'a, 'b>(&'a str, &'b str);", &["`S`", "more than one lifetime"]);
     refused("#[blood::visible] #[repr(align(16))] pub struct S { a: u8 }", &["`S`", "16"]);
     refused("#[blood::visible] pub struct S { a: [u8] }", &["`S`", "size"]);
     refused("mod m { mod n { #[blood::visible] pub struct S { a: u8 } } }", &["`S`", "crate root"]);
@@ -271,7 +403,7 @@ fn names_that_clash() {
 #[test]
 fn types_that_cannot_be_exposed() {
     refused("#[blood::expose] pub use std::vec::Vec;", &["`Vec`", "generic"]);
-    refused("#[blood::expose] pub use std::path::Components;", &["`Components`", "lifetime"]);
+    refused("#[blood::expose] pub use std::fmt::Formatter;", &["`Formatter`", "`&mut`"]);
     refused("#[blood::expose] pub use std::arch::x86_64::__m128i;", &["`__m128i`", "16", "bad.rs:1"]);
     refused("#[blood::expose] pub use std::path::Path;", &["`Path`", "size"]);
     refused("#[blood::expose] pub use std::fs::copy;", &["`copy`", "struct or enum"]);
