@@ -158,7 +158,7 @@ impl<'tcx> Collector<'_, 'tcx> {
     ) -> Vec<Ty<'tcx>> {
         let tcx = self.tcx;
         let is_it = |ty: Ty<'tcx>| ty.is_param(p.index);
-        let signature = tcx.fn_sig(item).instantiate_identity().skip_binder();
+        let signature = tcx.liberate_late_bound_regions(item, tcx.fn_sig(item).instantiate_identity());
         let uses = |ty: Ty<'tcx>| ty.walk().filter_map(|part| part.as_type()).filter(|ty| is_it(*ty)).count();
         // The wrapper names no parameter: the compiler has to see from the arguments what it is.
         if signature.inputs().iter().all(|ty| uses(*ty) == 0) {
@@ -175,9 +175,11 @@ impl<'tcx> Collector<'_, 'tcx> {
             ClauseKind::TypeOutlives(of) => is_it(of.0),
             _ => false,
         });
+        // An `async` function has all its parameters in its result, whatever the future gives in the end.
+        let output = self.future_output(item, signature.output()).unwrap_or(signature.output());
         // See `is_for_call`.
         let is_alone = !is_bound
-            && uses(signature.output()) == 0
+            && uses(output) == 0
             && signature.inputs().iter().map(|ty| uses(*ty)).sum::<usize>() == 1
             && signature.inputs().iter().any(|ty| is_it(*ty));
         let for_call = ty::Region::new_late_param(tcx, item, ty::LateParamRegionKind::Anon(NEW + p.index));
@@ -207,6 +209,8 @@ impl<'tcx> Collector<'_, 'tcx> {
                             _ => text(&mut found),
                         },
                         None if named(sym::ToString) || named(sym::Display) => text(&mut found),
+                        // An address, a name or a URL of some library: a text, if that is one.
+                        None if !is_general(tcx, of.def_id()) => text(&mut found),
                         _ => {}
                     }
                 }
@@ -224,6 +228,13 @@ impl<'tcx> Collector<'_, 'tcx> {
         found.retain(|ty| !ty.has_param() && !ty.has_aliases() && (is_short(ty) || !has_lifetime(ty)));
         found
     }
+}
+
+/// Whether the trait says what a value can do, and nothing about what it means. Of the traits of `std`, only the one for
+/// addresses is another.
+fn is_general(tcx: TyCtxt<'_>, trait_: DefId) -> bool {
+    let of_std = [sym::core, sym::alloc, sym::std].contains(&tcx.crate_name(trait_.krate));
+    of_std && tcx.item_name(trait_).as_str() != "ToSocketAddrs"
 }
 
 /// What a value of the type can be looked for by: a `String` by a `str`.
