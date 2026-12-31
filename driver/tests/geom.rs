@@ -3,7 +3,6 @@
 mod common;
 
 use common::*;
-use std::io::Write;
 use std::path::Path;
 use std::process::Command;
 
@@ -81,8 +80,13 @@ fn panic_is_status_2() {
 fn driver_change_rebuilds() {
     let dir = fresh_dir("driver-change");
     let (cargo_blood, driver) = (dir.join("cargo-blood"), dir.join("blood-rustc"));
-    std::fs::copy(CARGO_BLOOD, &cargo_blood).unwrap();
-    std::fs::copy(BLOOD_RUSTC, &driver).unwrap();
+    // Another process writes them. A program can't start while it is open for writing, and what another test starts in
+    // the meantime would keep a file of this process open.
+    let shell = |script: &str, from: &str, to: &Path| {
+        assert!(Command::new("sh").args(["-c", script, "sh", from]).arg(to).status().unwrap().success());
+    };
+    shell("cp \"$1\" \"$2\"", CARGO_BLOOD, &cargo_blood);
+    shell("cp \"$1\" \"$2\"", BLOOD_RUSTC, &driver);
     let compiles = || {
         let out = blood_build(&cargo_blood, "geom", &dir).output().unwrap();
         assert!(out.status.success(), "{}", stderr(&out));
@@ -91,7 +95,7 @@ fn driver_change_rebuilds() {
     assert!(compiles(), "the first build");
     assert!(!compiles(), "nothing changed");
     // The same program at the same path, but another file: bytes after the end of an ELF are ignored.
-    std::fs::OpenOptions::new().append(true).open(&driver).unwrap().write_all(b"changed").unwrap();
+    shell("printf %s \"$1\" >> \"$2\"", "changed", &driver);
     assert!(compiles(), "the driver changed");
     assert!(!compiles(), "nothing changed since");
 }
