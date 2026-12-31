@@ -1044,3 +1044,33 @@ fn hidden_methods_are_skipped_unless_listed() {
     let view = view_of(&write_crate(&dir, "listed", library, &[("src/lib.rs", listed)]), &dir);
     assert!(has_function(&view, "__blood_listed__T__b"));
 }
+
+/// Looking at a type that turns out to be no data leaves nothing behind for the wrappers or for Blood.
+#[test]
+fn what_is_no_data_leaves_nothing() {
+    let view = compiled(
+        "use std::collections::HashSet;
+         #[blood::visible] pub struct Hidden { x: u8 }
+         #[blood::visible] pub struct Table { pub rows: Rows, pub marks: HashSet<Mark>, pub hidden: Hidden }
+         #[blood::visible] pub struct Marks { pub all: HashSet<Mark>, pub weights: HashSet<Weight> }
+         #[blood::visible] #[derive(Hash, PartialEq, Eq)] pub struct Mark(pub Vec<u8>);
+         #[blood::visible] pub struct Weight { pub mark: Mark, pub grams: f64 }
+         impl std::hash::Hash for Weight { fn hash<H: std::hash::Hasher>(&self, _: &mut H) {} }
+         impl PartialEq for Weight { fn eq(&self, _: &Weight) -> bool { true } }
+         impl Eq for Weight {}
+         pub struct Rows(pub Vec<(u8, Hidden)>);
+         impl<'a> IntoIterator for &'a Rows {
+             type Item = (&'a u8, &'a Hidden);
+             type IntoIter = std::vec::IntoIter<Self::Item>;
+             fn into_iter(self) -> Self::IntoIter { loop {} }
+         }
+         impl FromIterator<(u8, Hidden)> for Rows {
+             fn from_iter<T: IntoIterator<Item = (u8, Hidden)>>(_: T) -> Rows { loop {} }
+         }
+         #[blood::visible] pub fn weights() -> Vec<Weight> { loop {} }",
+    );
+    assert_eq!(view["types"].find("name", "Table")["kind"].str(), "object");
+    assert_eq!(view["types"].find("name", "Marks")["kind"].str(), "object");
+    // Blood could not look a number with a fraction up.
+    assert!(!view["types"].find("name", "Weight").keys().contains(&"key"));
+}

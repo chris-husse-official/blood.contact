@@ -63,3 +63,17 @@ test "bad_documents_fail" {
         assert (try json.read_config("{}")) is .Err(error) && error.message == "missing field `name` at line 1 column 2"
     }
 }
+
+/// `parse` stops at 128 levels itself. A value that Rust has built has no such end, and Blood takes 1000.
+test "deep_values" {
+    provide { json.Rust } {
+        assert (try json.parse("[".repeat(200))) is .Err(error) && error.message == "recursion limit exceeded at line 1 column 128"
+        assert json.to_string(json.nested(1000)) == "${"[".repeat(1000)}null${"]".repeat(1000)}"
+    }
+}
+
+test "too_deep_traps" {
+    provide { std.test.TrapChild } {
+        provide { json.Rust } { std.test.expect_trap_msg("assertion_failed", { => let _ = json.nested(10000) }) }
+    }
+}

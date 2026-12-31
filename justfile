@@ -15,7 +15,7 @@ _default:
     @just --list --unsorted
 
 # Build the Rust libraries and views that the test packages import
-rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "json" "json") (_library "nested" "nested") (_library "rope" "rope") (_library "rope" "refused-rope") (_library "shapes" "shapes") (_library "tokenize" "tokenize")
+rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "json" "json") (_library "nested" "nested") (_library "rope" "rope") (_library "rope" "refused-rope") (_library "shapes" "shapes") (_library "sql" "sql") (_library "tokenize" "tokenize")
 
 _tools:
     cargo build --release
@@ -25,11 +25,11 @@ _library crate package:
 
 # All suites with `--dev`, every function compiled by the x64 backend
 [parallel]
-test: (_suite "geom" "x64") (_suite "json" "x64") (_suite "nested" "x64") (_suite "rope" "x64") (_suite "shapes" "x64") (_suite "tokenize" "x64") refused
+test: (_suite "geom" "x64") (_suite "json" "x64") (_suite "nested" "x64") (_suite "rope" "x64") (_suite "shapes" "x64") (_suite "sql" "x64") (_suite "tokenize" "x64") refused
 
 # `test`, and all suites compiled by LLVM, without and with optimization
 [parallel]
-full: test (_suite "geom" "debug") (_suite "json" "debug") (_suite "nested" "debug") (_suite "rope" "debug") (_suite "shapes" "debug") (_suite "tokenize" "debug") (_suite "geom" "release") (_suite "json" "release") (_suite "nested" "release") (_suite "rope" "release") (_suite "shapes" "release") (_suite "tokenize" "release")
+full: test (_suite "geom" "debug") (_suite "json" "debug") (_suite "nested" "debug") (_suite "rope" "debug") (_suite "shapes" "debug") (_suite "sql" "debug") (_suite "tokenize" "debug") (_suite "geom" "release") (_suite "json" "release") (_suite "nested" "release") (_suite "rope" "release") (_suite "shapes" "release") (_suite "sql" "release") (_suite "tokenize" "release")
 
 # Runs one package's tests. Each package and mode has a database of its own, so they can run at the same time.
 _suite package mode:

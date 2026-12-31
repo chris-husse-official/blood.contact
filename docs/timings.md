@@ -55,3 +55,34 @@ warm runs each, for `shapes` with x64 three warm ones.
 | `just test`, warm | 0.7 s |
 | `just rust`, nothing changed | 1.1 s |
 | `just loop-time`, six runs | 628, 629, 646, 836, 1371 and 2684 ms |
+
+## With data of any size: `serde_json` and `sqlparser`
+
+2026-12-31, load 7 to 17 from other work, `blood-fork` on the branch `pattern/data`. `e2e/sql` imports the whole syntax
+tree of `sqlparser`, one cycle of about 570 types; the compiler makes 1975 functions for its 5 tests.
+
+| `e2e/sql` alone, ms | x64 `--dev` | LLVM `--dev` | LLVM `--release` |
+|---|---|---|---|
+| empty database | 24700 | 21100 | 27300 |
+| one line changed | 5400 to 5700 | 3200 to 3500 | not measured |
+| a program that uses none of the tree, one line changed | 590 to 600 | not measured | not measured |
+
+Over the project's limit of 5 s, for this suite only: the x64 backend compiles all functions again in every run. One line
+changed in `e2e/json` takes 640 to 670 ms. `just full` with empty databases takes 37 s, nearly all of it for `sql`; without
+a change 6 s.
+
+What data costs per element, or per value of 1 MB of JSON with 76,177 values. The least of 30 runs, in ns:
+
+| | Rust alone | Blood, `--release` | Blood, x64 `--dev` |
+|---|---|---|---|
+| `-> Vec<Point>`, 24 bytes each | 0.7 | 3.9 | 3.9 |
+| `-> Vec<String>` | 24.2 | 34.2 | 63.5 |
+| `-> Vec<Item>`, with a `String` in each | 24.3 | 38.3 | 78.6 |
+| `&str -> Value` | 94.4 | 163.6 | 379.4 |
+| `&[Point]` | 0.6 | 0.6 | 0.6 |
+| `&[String]` | 0.5 | 32.4 | 50.6 |
+| `&[Item]` | 1.5 | 41.9 | 68.6 |
+| `&Value -> String` | 17.3 | 111.0 | 196.4 |
+
+Rust gets a copy of an argument, so `&[String]` includes making all the `String`s. `std.json` of Blood parses the same 1 MB
+at 33.3 and prints it at 13.1 per value.

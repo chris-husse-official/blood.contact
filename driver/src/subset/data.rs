@@ -123,10 +123,36 @@ pub struct DataTypes<'tcx> {
     reaching: bool,
 }
 
+impl DataTypes<'_> {
+    /// Whether Blood can look the value up. `named` gets the types that it is made of.
+    fn can_be_key(&self, key: &Data, named: &mut HashSet<String>) -> bool {
+        match key {
+            Data::Scalar(name) => !name.starts_with('f'),
+            Data::Unit | Data::String => true,
+            Data::Tuple(parts) => parts.iter().all(|part| self.can_be_key(part, named)),
+            Data::Option(of) | Data::Boxed(of) | Data::List { of, .. } => self.can_be_key(of, named),
+            Data::Result(ok, error) => self.can_be_key(ok, named) && self.can_be_key(error, named),
+            Data::Named(name) => {
+                if !named.insert(name.clone()) {
+                    return true;
+                }
+                // It is not there while its own fields are looked at: a type that is a key inside itself.
+                let known = self.definitions.iter().find(|(_, d)| d.name == *name);
+                known.is_some_and(|(_, d)| {
+                    let mut fields = d.variants.iter().flat_map(|v| &v.fields);
+                    fields.all(|(_, _, data)| self.can_be_key(data, named))
+                })
+            }
+            _ => false,
+        }
+    }
+}
+
 /// What one question has added to [`DataTypes`]; if the answer is no, it goes away again.
 #[derive(Default)]
 struct Added<'tcx> {
     names: Vec<Ty<'tcx>>,
+    foreign: Vec<Ty<'tcx>>,
 }
 
 const BORROWED: &str = "is a borrow, and data owns all its parts";
@@ -174,6 +200,9 @@ impl<'tcx> Collector<'_, 'tcx> {
                 known.names.remove(ty);
             }
             known.definitions.retain(|(ty, _)| !added.names.contains(ty));
+            for ty in &added.foreign {
+                known.foreign.remove(ty);
+            }
         }
         found
     }
@@ -350,7 +379,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                     let data = self.look(by, added)?;
                     let Data::Named(_) = data else { return refuse(UNSUPPORTED) };
                     let foreign = Foreign::StandIn { source: self.source(ty), by: self.source(by) };
-                    self.data.borrow_mut().foreign.insert(ty, foreign);
+                    self.add_foreign(ty, foreign, added);
                     return Ok(data);
                 }
                 self.look_adt(ty, adt, args, added)
@@ -359,41 +388,24 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
     }
 
-    /// A key of a map or an element of a set.
-    fn key(&self, ty: Ty<'tcx>, added: &mut Added<'tcx>) -> Result<Box<Data>, NotData<'tcx>> {
-        let key = self.look(ty, added)?;
-        if self.mark_key(&key) {
-            Ok(Box::new(key))
-        } else {
-            Err(NotData { ty, why: NO_KEY, path: Vec::new() })
+    fn add_foreign(&self, ty: Ty<'tcx>, foreign: Foreign, added: &mut Added<'tcx>) {
+        if self.data.borrow_mut().foreign.insert(ty, foreign).is_none() {
+            added.foreign.push(ty);
         }
     }
 
-    /// Marks each type in `key` as (a part of) a key, if it can be one.
-    fn mark_key(&self, key: &Data) -> bool {
-        match key {
-            Data::Scalar(name) => !name.starts_with('f'),
-            Data::Unit | Data::String => true,
-            Data::Tuple(parts) => parts.iter().all(|part| self.mark_key(part)),
-            Data::Option(of) | Data::Boxed(of) | Data::List { of, .. } => self.mark_key(of),
-            Data::Result(ok, error) => self.mark_key(ok) && self.mark_key(error),
-            Data::Named(name) => {
-                let definition = {
-                    let mut known = self.data.borrow_mut();
-                    // It is not there while its own fields are looked at: a type that is a key inside itself.
-                    let Some((_, d)) = known.definitions.iter_mut().find(|(_, d)| d.name == *name) else {
-                        return false;
-                    };
-                    if d.is_key {
-                        return true;
-                    }
-                    d.is_key = true;
-                    d.clone()
-                };
-                definition.variants.iter().flat_map(|v| &v.fields).all(|(_, _, data)| self.mark_key(data))
-            }
-            _ => false,
+    /// A key of a map or an element of a set.
+    fn key(&self, ty: Ty<'tcx>, added: &mut Added<'tcx>) -> Result<Box<Data>, NotData<'tcx>> {
+        let key = self.look(ty, added)?;
+        let mut known = self.data.borrow_mut();
+        let mut named = HashSet::new();
+        if !known.can_be_key(&key, &mut named) {
+            return Err(NotData { ty, why: NO_KEY, path: Vec::new() });
         }
+        for (_, definition) in &mut known.definitions {
+            definition.is_key |= named.contains(&definition.name);
+        }
+        Ok(Box::new(key))
     }
 
     fn look_adt(
@@ -539,7 +551,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         // Before the parts: the value may hold the map.
         let foreign =
             Foreign::Map { source: self.source(ty), key: self.source(key), value: self.source(value) };
-        self.data.borrow_mut().foreign.insert(ty, foreign);
+        self.add_foreign(ty, foreign, added);
         Some(
             self.key(key, added).and_then(|key| {
                 Ok(Data::Map { key, value: Box::new(self.look(value, added)?), sorted: false })
