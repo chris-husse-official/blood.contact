@@ -1,0 +1,242 @@
+//! Functions that return a future, with a runtime that the crate brings: called until they are done, and started.
+
+mod common;
+
+use common::json::Json;
+use common::*;
+use std::path::Path;
+
+/// A runtime without any crate: `block_on` polls in the caller's thread, and each spawned future has its own.
+const RUNTIME: &str = "
+    use std::{future::Future, pin::{Pin, pin}, sync::Arc, task::{Context, Poll, Wake, Waker}, thread::Thread};
+    struct Unpark(Thread);
+    impl Wake for Unpark { fn wake(self: Arc<Self>) { self.0.unpark() } }
+    #[blood::block_on] fn block_on<F: Future>(future: F) -> F::Output {
+        let mut future = pin!(future);
+        let waker = Waker::from(Arc::new(Unpark(std::thread::current())));
+        loop {
+            match future.as_mut().poll(&mut Context::from_waker(&waker)) {
+                Poll::Ready(value) => return value,
+                Poll::Pending => std::thread::park(),
+            }
+        }
+    }
+    #[blood::spawn] fn spawn<F: Future<Output = ()> + Send + 'static>(future: F) {
+        std::thread::spawn(|| block_on(future));
+    }";
+
+fn view(source: &str) -> Json {
+    let dir = fresh_dir("futures");
+    let out = compile(&dir, "demo", &[], source);
+    assert!(out.status.success(), "{}", stderr(&out));
+    Json::parse(&std::fs::read_to_string(dir.join("libdemo.bview.json")).unwrap())
+}
+
+fn function<'a>(view: &'a Json, name: &str) -> &'a Json {
+    view["functions"].list().iter().find(|f| f["name"].str() == name).unwrap()
+}
+
+fn reason<'a>(view: &'a Json, item: &str) -> &'a str {
+    let skipped = view["skipped"].list().iter().find(|s| s["item"].str() == item);
+    skipped.unwrap_or_else(|| panic!("no {item} in {view:?}"))["reason"].str()
+}
+
+#[test]
+fn futures_in_the_view() {
+    let view = view(&format!(
+        "{RUNTIME}
+         #[blood::visible] pub struct Client {{ name: String }}
+         #[blood::visible] pub struct Local(std::rc::Rc<u8>);
+         #[blood::visible] pub enum Bad {{ Closed }}
+         #[blood::visible] #[derive(Clone, Copy)] pub struct Plain {{ n: u8 }}
+         #[blood::visible] pub struct Pool {{ all: Vec<Client> }}
+         impl Pool {{ pub fn first(&mut self) -> &mut Client {{ &mut self.all[0] }} }}
+         impl Client {{
+             pub async fn new(name: &str) -> Client {{ Client {{ name: name.into() }} }}
+             pub async fn fetch(&self, path: &str) -> Result<String, Bad> {{ Ok(format!(\"{{}}{{path}}\", self.name)) }}
+             pub async fn name(&self) -> &str {{ &self.name }}
+             pub async fn rename(&mut self, name: &str) {{ self.name = name.into() }}
+             pub async fn relay(&self, mark: Option<&str>, all: Option<&[u8]>, other: Option<&Client>) -> u32 {{ 1 }}
+             pub async fn owns(&self, other: Option<Client>, label: Option<&Plain>) -> u32 {{ 1 }}
+             pub fn boxed<'a>(&'a self) -> Pin<Box<dyn Future<Output = u32> + Send + 'a>> {{ Box::pin(async {{ 7 }}) }}
+         }}
+         #[blood::visible] pub fn later(n: u32) -> impl Future<Output = u32> {{ async move {{ n + 1 }} }}
+         #[blood::visible] pub async fn local() -> Local {{ Local(Default::default()) }}
+         #[blood::visible] pub async fn of_local(local: &Local) -> u8 {{ *local.0 }}
+         #[blood::visible] #[derive(Clone, Copy)] pub struct Label<'a>(&'a str);
+         #[blood::visible] pub async fn of_label(label: Label<'_>) -> usize {{ label.0.len() }}
+         #[blood::visible] pub async fn of_no_label(label: Option<Label<'_>>) -> usize {{ 0 }}
+         #[blood::visible] pub async fn at_label(label: &Label<'_>) -> usize {{ label.0.len() }}
+         #[blood::visible] pub async fn holds() {{ let r = std::rc::Rc::new(1); later(1).await; drop(r) }}
+         #[blood::visible] pub async fn taken() {{}}
+         #[blood::visible] pub fn start_taken() {{}}
+         #[blood::visible] pub fn direct() {{}}"
+    ));
+    let start = |name| &function(&view, name)["async"]["start"];
+    let fetch = function(&view, "fetch");
+    assert_eq!(fetch["result"]["kind"].str(), "string");
+    assert_eq!(fetch["error"]["name"].str(), "Bad");
+    assert_eq!(start("fetch")["type"].str(), "StartedClientFetch");
+    assert_eq!(start("fetch")["symbol"].str(), "__blood_demo__0start_Client__fetch");
+    assert_eq!(start("fetch")["wait"].str(), "__blood_demo__0wait_Client__fetch");
+    assert_eq!(start("fetch")["lent"].list().len(), 1);
+    for name in ["new", "boxed", "later"] {
+        assert_ne!(*start(name), Json::Null, "{name}");
+    }
+    // What may be there is lent as well. A copy is not.
+    assert_eq!(start("relay")["lent"], Json::parse("[0, 3]"));
+    assert_eq!(start("owns")["lent"], Json::parse("[0]"));
+    // The wrapper that waits also comes in the form for a client that the pool lends.
+    assert_eq!(function(&view, "rename")["lent_symbol"].str(), "__blood_demo__0lent__Client__rename");
+    assert_eq!(start("new")["lent"].list().len(), 0);
+    assert_eq!(view["operations"]["cancel"].str(), "__blood_demo__0cancel");
+
+    // These can be called, but not started.
+    assert_eq!(function(&view, "name")["result"]["kind"].str(), "str");
+    assert_eq!(function(&view, "name")["borrows"], Json::parse(r#"[[{"param": 0}]]"#));
+    for (item, why) in [
+        ("Client::start_name", "borrows from `self`"),
+        ("Client::start_rename", "`self` is `&mut`"),
+        ("start_local", "result cannot come from another thread"),
+        ("start_of_local", "`local` cannot go to another thread"),
+        ("start_of_label", "`label` holds a borrow of its own"),
+        ("start_of_no_label", "`label` holds a borrow of its own"),
+        ("start_at_label", "`label` holds a borrow of its own"),
+        ("start_holds", "its future is not `Send`"),
+        ("start_taken", "has a function `start_taken` already"),
+    ] {
+        let name = item.rsplit("start_").next().unwrap();
+        assert_eq!(*start(name), Json::Null, "{item}");
+        assert!(reason(&view, item).contains(why), "{item}: {}", reason(&view, item));
+    }
+    assert!(!format!("{:?}", function(&view, "direct")).contains("async"));
+}
+
+#[test]
+fn nothing_starts_without_a_spawn() {
+    let source = RUNTIME.replace("#[blood::spawn]", "");
+    let view = view(&format!("{source} #[blood::visible] pub async fn f() {{}}"));
+    assert_eq!(function(&view, "f")["async"]["start"], Json::Null);
+    assert!(!view.keys().contains(&"operations"));
+    assert!(reason(&view, "start_f").contains("#[blood::spawn]"));
+}
+
+/// Every way an operation can end, from C.
+#[test]
+fn operations_from_c() {
+    let source = format!(
+        "{RUNTIME}
+         use std::sync::{{Mutex, atomic::{{AtomicI64, Ordering::SeqCst}}}};
+         /// Ready when it is opened.
+         #[blood::visible] pub struct Gate {{ open: Mutex<(bool, Vec<Waker>)>, inside: AtomicI64, polls: AtomicI64 }}
+         /// Counts the futures that hold the gate.
+         struct Inside<'a>(&'a Gate);
+         impl Drop for Inside<'_> {{ fn drop(&mut self) {{ self.0.inside.fetch_sub(1, SeqCst); }} }}
+         impl Gate {{
+             pub fn new() -> Gate {{
+                 Gate {{ open: Mutex::default(), inside: AtomicI64::new(0), polls: AtomicI64::new(0) }}
+             }}
+             pub fn open(&self) {{
+                 let mut open = self.open.lock().unwrap();
+                 open.0 = true;
+                 open.1.drain(..).for_each(Waker::wake);
+             }}
+             pub fn inside(&self) -> i64 {{ self.inside.load(SeqCst) }}
+             pub fn polls(&self) -> i64 {{ self.polls.load(SeqCst) }}
+             async fn pass(&self) -> Inside<'_> {{
+                 self.inside.fetch_add(1, SeqCst);
+                 let inside = Inside(self);
+                 std::future::poll_fn(|context| {{
+                     self.polls.fetch_add(1, SeqCst);
+                     let mut open = self.open.lock().unwrap();
+                     if open.0 {{ return Poll::Ready(()) }}
+                     open.1.push(context.waker().clone());
+                     Poll::Pending
+                 }}).await;
+                 inside
+             }}
+             pub async fn echo(&self, text: &str) -> Result<String, String> {{
+                 let _inside = self.pass().await;
+                 if text.is_empty() {{ Err(\"empty\".into()) }} else {{ Ok(text.repeat(2)) }}
+             }}
+             pub async fn sum(&self, of: &[u64]) -> u64 {{ let _i = self.pass().await; of.iter().sum() }}
+             pub async fn copy(&self) -> Gate {{ let _i = self.pass().await; Gate::new() }}
+             pub async fn fail(&self) {{ let _i = self.pass().await; panic!(\"on purpose\") }}
+             pub async fn fail_late(&self) {{
+                 struct Late; impl Drop for Late {{ fn drop(&mut self) {{ panic!(\"in a drop\") }} }}
+                 let _late = Late; let _i = self.pass().await;
+             }}
+         }}
+         /// The runtime drops this one, as if it shut down.
+         static LOSE: AtomicI64 = AtomicI64::new(0);
+         #[blood::visible] pub fn lose(yes: bool) {{ LOSE.store(yes as i64, SeqCst) }}",
+        RUNTIME = RUNTIME.replace(
+            "std::thread::spawn(|| block_on(future));",
+            "if LOSE.load(SeqCst) == 0 { std::thread::spawn(|| block_on(future)); }"
+        )
+    );
+    let dir = fresh_dir("operations");
+    let krate = write_crate(&dir, "demo", "", &[("src/lib.rs", &source)]);
+    let build = blood_build_in(Path::new(CARGO_BLOOD), &krate, &dir).output().unwrap();
+    assert!(build.status.success(), "{}", stderr(&build));
+    let run = run_c("operations", &dir.join("out"));
+    assert!(run.status.success(), "{:?}\n{}{}", run.status, stdout(&run), stderr(&run));
+}
+
+fn refused(source: &str, want: &[&str]) {
+    let dir = fresh_dir("refused-futures");
+    let out = compile(&dir, "bad", &[], source);
+    assert_eq!(out.status.code(), Some(1), "accepted:\n{source}\n{}", stderr(&out));
+    for part in want {
+        assert!(stderr(&out).contains(part), "no `{part}` for\n{source}\nin\n{}", stderr(&out));
+    }
+}
+
+#[test]
+fn futures_that_cannot_be_run() {
+    let f = "#[blood::visible] pub async fn f() {}";
+    refused(
+        f,
+        &["`f` cannot be exposed", "#[blood::block_on] fn block_on<F: Future>(future: F) -> F::Output"],
+    );
+    refused(
+        &format!("{RUNTIME} #[blood::visible] pub async fn f() -> Vec<String> {{ vec![] }}"),
+        &["the result `Vec<String>`"],
+    );
+    refused(
+        &format!(
+            "{RUNTIME} #[blood::visible] pub fn f<'a, 'b>(a: &'a str, b: &'b str) -> Pin<Box<dyn Future<Output = &'a &'b str>>> {{ loop {{}} }}"
+        ),
+        &["`f`"],
+    );
+    let mark = "use std::future::Future; #[blood::block_on]";
+    for function in [
+        "fn run(f: impl Future<Output = ()>) {}",
+        "fn run<F: Future + Send>(f: F) -> F::Output { loop {} }",
+        "fn run<F: Future + 'static>(f: F) -> F::Output { loop {} }",
+        "fn run<F: Future>(f: &mut F) -> F::Output { loop {} }",
+        "async fn run<F: Future>(f: F) -> F::Output { f.await }",
+        "unsafe fn run<F: Future>(f: F) -> F::Output { loop {} }",
+    ] {
+        refused(
+            &format!("{mark} {function} {f}"),
+            &[
+                "`run` is marked `blood::block_on`, so it has to be `fn run<F: Future>(future: F) -> F::Output`",
+            ],
+        );
+    }
+    refused(
+        &format!(
+            "{RUNTIME} mod m {{ use super::*; #[blood::spawn] fn run<F: Future<Output = ()> + Sync>(f: F) {{}} }}"
+        ),
+        &["`blood::spawn` marks `spawn` already"],
+    );
+    refused(
+        &format!(
+            "{mark} fn go<F: Future>(f: F) -> F::Output {{ loop {{}} }} #[blood::spawn] fn run<F: Future<Output = ()> + Sync>(f: F) {{}}"
+        ),
+        &["has to be `fn run<F: Future<Output = ()> + Send + 'static>(future: F)`"],
+    );
+    refused("#[blood::block_on] struct S;", &["`blood::block_on` belongs on the free function"]);
+    refused("#[blood::spawn(now)] fn f() {}", &["`blood::spawn` takes no arguments"]);
+}

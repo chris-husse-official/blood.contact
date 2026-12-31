@@ -1,15 +1,37 @@
-//! A generic type whose parameters a `pub type` gives: which `impl`s it has, and what the parameters of each stand
-//! for.
+//! Which `impl`s a type has: whether one holds for every lifetime, and, if a `pub type` gives the type its parameters,
+//! what the parameters of each `impl` stand for.
 
 use crate::marks::ExposedType;
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_middle::ty::{
-    self, GenericArgs, GenericArgsRef, ParamEnv, Region, Ty, TyCtxt, TypingEnv, TypingMode,
+    self, GenericArgs, GenericArgsRef, ParamEnv, Region, TraitRef, Ty, TyCtxt, TypeFoldable,
+    TypeVisitableExt, TypingEnv, TypingMode,
 };
 use rustc_span::DUMMY_SP;
 use rustc_trait_selection::regions::InferCtxtRegionExt;
-use rustc_trait_selection::traits::{self, ObligationCause, ObligationCtxt};
+use rustc_trait_selection::traits::query::evaluate_obligation::InferCtxtExt;
+use rustc_trait_selection::traits::{self, Obligation, ObligationCause, ObligationCtxt};
+
+/// Whether `ty` has the trait whatever the lifetimes in it are. Every question about a trait goes through here: with
+/// its lifetimes erased, as code generation sees it, a type also has what an `impl` gives to `T<'static>` or to
+/// `T<'a, 'a>` alone. Such an `impl` can keep what the value borrows, and Blood would call it for any value.
+///
+/// If the trait has type parameters, as `PartialEq` has, all of them are `ty`.
+pub fn implements<'tcx>(tcx: TyCtxt<'tcx>, env: TypingEnv<'tcx>, trait_: DefId, ty: Ty<'tcx>) -> bool {
+    let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(env);
+    let args = GenericArgs::for_item(tcx, trait_, |_, _| ty.into());
+    let bound =
+        Obligation::new(tcx, ObligationCause::dummy(), env, TraitRef::new_from_args(tcx, trait_, args));
+    // An answer that needs infinitely many steps is an error of the build in the check below, and "no" in this one.
+    if !infcx.evaluate_obligation(&bound).is_ok_and(|said| said.may_apply()) {
+        return false;
+    }
+    let ocx = ObligationCtxt::new(&infcx);
+    ocx.register_obligation(bound);
+    ocx.evaluate_obligations_error_on_ambiguity().is_empty()
+        && ocx.resolve_regions(CRATE_DEF_ID, env, []).is_empty()
+}
 
 pub const FOR_SOME: &str = "its `impl` holds for some lifetimes only";
 
@@ -63,4 +85,29 @@ fn of_impl<'tcx>(tcx: TyCtxt<'tcx>, of: DefId, ty: Ty<'tcx>) -> Option<Result<Ge
 /// rely on them.
 pub fn without_bounds<'tcx>() -> TypingEnv<'tcx> {
     TypingEnv { typing_mode: TypingMode::non_body_analysis(), param_env: ParamEnv::empty() }
+}
+
+/// Where the parameters of the type `t` are used: only the bounds that hold for every value of it do.
+pub fn env_of<'tcx>(tcx: TyCtxt<'tcx>, t: &ExposedType) -> TypingEnv<'tcx> {
+    match t.alias {
+        Some(_) => without_bounds(),
+        None => TypingEnv::non_body_analysis(tcx, t.item),
+    }
+}
+
+/// What stands in `item`, with every `Self::Item` replaced by the type it stands for, lifetimes included.
+pub fn normalized<'tcx, T>(tcx: TyCtxt<'tcx>, item: DefId, value: T) -> T
+where
+    T: Copy + TypeFoldable<TyCtxt<'tcx>> + TypeVisitableExt<TyCtxt<'tcx>>,
+{
+    if !value.has_aliases() {
+        return value;
+    }
+    let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(TypingEnv::non_body_analysis(tcx, item));
+    let ocx = ObligationCtxt::new(&infcx);
+    let found = ocx.normalize(&ObligationCause::dummy(), env, value);
+    let holds = ocx.evaluate_obligations_error_on_ambiguity().is_empty()
+        && infcx.resolve_regions(CRATE_DEF_ID, env, []).is_empty();
+    // What stays an alias is refused where the types are looked at.
+    if holds { infcx.fully_resolve(found).unwrap_or(value) } else { value }
 }

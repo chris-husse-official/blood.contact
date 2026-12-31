@@ -1,4 +1,7 @@
-//! What a result borrows, and from which parameters.
+//! The lifetimes in a signature: what a result borrows, and from which parameters, and what a body could keep.
+//!
+//! This is what makes it safe to lend to Rust: the caller in Blood is only held to what [`sources`] returns, so
+//! every other relation between two lifetimes that the body may rely on is refused here.
 //!
 //! Everything here is read off rustc's types, never off the source text, so lifetimes that are left out or come
 //! through an alias count like written ones.
@@ -7,7 +10,7 @@ use crate::subset::{Object, Plain, PlainKind, Shape};
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_infer::infer::outlives::env::OutlivesEnvironment;
-use rustc_middle::ty::{self, Clause, FnSig, Region, Ty, TyCtxt, TypingEnv, Variance};
+use rustc_middle::ty::{self, Clause, FnSig, GenericArgsRef, Region, Ty, TyCtxt, TypingEnv, Variance};
 use rustc_span::sym;
 use rustc_trait_selection::regions::OutlivesEnvironmentBuildExt;
 
@@ -65,26 +68,25 @@ fn counted<'tcx>(
 /// The sources of each lifetime in the result `output`, in the order in which they stand in it. One without a
 /// source is `'static`. An error never borrows: it is a copy.
 ///
-/// Refuses what Blood could not hold the caller to. [`check_bounds`] has to come first.
+/// Refuses what Blood could not hold the caller to, if the body relies on no more than what is `known`.
+/// [`check_bounds`] has to come first.
 pub fn sources<'tcx>(
-    tcx: TyCtxt<'tcx>,
-    item: DefId,
+    known: &Known<'tcx>,
     signature: FnSig<'tcx>,
     output: Ty<'tcx>,
     result: &Shape,
     parameters: &[(String, Shape)],
     alias: Alias<'_, 'tcx>,
 ) -> Result<Vec<Vec<Source>>, String> {
-    let inputs = signature.inputs();
+    let (tcx, inputs) = (known.tcx, signature.inputs());
     let lent: Vec<Vec<(Region<'tcx>, Source)>> =
         inputs.iter().enumerate().map(|(i, ty)| places(tcx, alias, i, *ty)).collect::<Result<_, _>>()?;
     if let Some(i) = lent.iter().position(|places| places.iter().any(|(r, _)| r.is_static())) {
         return Err(format!("`{}` is borrowed for `'static`, which Blood cannot promise", parameters[i].0));
     }
-    check_links(tcx, inputs, &lent, parameters)?;
-    check_implied(tcx, item, signature)?;
+    check_links(known, inputs, &lent, parameters)?;
+    check_implied(known, inputs)?;
 
-    let known: Vec<_> = inputs.iter().map(|ty| outlives(tcx, item, &[*ty])).collect();
     let mut all = Vec::new();
     for lifetime in kept(tcx, alias, output, result)? {
         if lifetime.is_static() {
@@ -93,10 +95,9 @@ pub fn sources<'tcx>(
         }
         let mut sources = Vec::new();
         for (i, places) in lent.iter().enumerate() {
-            // What is borrowed for a longer lifetime may be handed out for a shorter one.
-            let reaches = |r: Region<'tcx>| {
-                r == lifetime || known[i].free_region_map().sub_free_regions(tcx, lifetime, r)
-            };
+            // What is borrowed for a longer lifetime may be handed out for a shorter one, and it does not matter
+            // which type says that it is longer.
+            let reaches = |r: Region<'tcx>| known.outlives(r, lifetime);
             let mut here: Vec<_> = places.iter().filter(|(r, _)| reaches(*r)).map(|(_, s)| *s).collect();
             // The parameter keeps what it borrows itself, for as long as it is lent.
             if here.iter().any(|s| s.lifetime.is_none()) {
@@ -154,35 +155,56 @@ fn places<'tcx>(
     }
 }
 
-/// Refuses a function that could keep what one parameter borrows inside another one, or inside itself. It needs
-/// one lifetime for both. If every type that names it may also stand for a shorter one, there is no place to
-/// keep anything in: that takes a `&mut` or a cell around the lifetime, which fix it.
+/// Refuses a function that could keep what one parameter borrows inside another one, or inside itself. It needs one
+/// lifetime for both, or one for the place that the other outlives. If every type that names the lifetime of a place
+/// may also stand for a shorter one, there is no place to keep anything in: that takes a `&mut` or a cell around the
+/// lifetime, which fix it.
 fn check_links<'tcx>(
-    tcx: TyCtxt<'tcx>,
+    known: &Known<'tcx>,
     inputs: &[Ty<'tcx>],
     lent: &[Vec<(Region<'tcx>, Source)>],
     parameters: &[(String, Shape)],
 ) -> Result<(), String> {
     let all: Vec<_> = lent.iter().flatten().collect();
-    for (n, (lifetime, source)) in all.iter().enumerate() {
-        let Some((_, first)) = all[..n].iter().find(|(other, _)| other == lifetime) else { continue };
-        let shrinks = |s: &Source| is_covariant(tcx, inputs[s.parameter], *lifetime);
-        if shrinks(first) && shrinks(source) {
-            continue;
+    let name = |s: &Source| &parameters[s.parameter].0;
+    let shrinks =
+        |(lifetime, s): &(Region<'tcx>, Source)| is_covariant(known.tcx, inputs[s.parameter], *lifetime);
+    for (n, place) in all.iter().enumerate() {
+        for other in &all[..n] {
+            let ((lifetime, source), (first_lifetime, first)) = (place, other);
+            if lifetime == first_lifetime {
+                if shrinks(place) && shrinks(other) {
+                    continue;
+                }
+                return Err(if first.parameter == source.parameter {
+                    format!(
+                        "the lifetime `{lifetime}` stands twice in the type of `{}`: leave out the one of the `&`",
+                        name(source)
+                    )
+                } else {
+                    format!(
+                        "the lifetime `{lifetime}` links `{}` and `{}`: give each a lifetime of its own",
+                        name(first),
+                        name(source)
+                    )
+                });
+            }
+            // What a type says of its own lifetimes is known wherever the value goes, so [`sources`] counts it.
+            if first.parameter == source.parameter {
+                continue;
+            }
+            for ((long, from), kept) in [(place, other), (other, place)] {
+                if known.outlives(*long, kept.0) && !shrinks(kept) {
+                    return Err(format!(
+                        "its types are only valid if `{long}` outlives `{}`, so it could keep what `{}` borrows \
+                         inside `{}`: give each a lifetime of its own",
+                        kept.0,
+                        name(from),
+                        name(&kept.1)
+                    ));
+                }
+            }
         }
-        let name = |s: &Source| &parameters[s.parameter].0;
-        return Err(if first.parameter == source.parameter {
-            format!(
-                "the lifetime `{lifetime}` stands twice in the type of `{}`: leave out the one of the `&`",
-                name(source)
-            )
-        } else {
-            format!(
-                "the lifetime `{lifetime}` links `{}` and `{}`: give each a lifetime of its own",
-                name(first),
-                name(source)
-            )
-        });
     }
     Ok(())
 }
@@ -213,28 +235,67 @@ fn is_covariant<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>, lifetime: Region<'tcx>) -
     }
 }
 
-/// What the types alone say about which lifetime outlives which.
-fn outlives<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, types: &[Ty<'tcx>]) -> OutlivesEnvironment<'tcx> {
-    let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(TypingEnv::non_body_analysis(tcx, item));
-    OutlivesEnvironment::new(&infcx, CRATE_DEF_ID, env, types.iter().copied())
+/// What types say about which lifetime outlives which, just by being types: `&'a &'b str` is only one if `'b`
+/// outlives `'a`.
+pub struct Known<'tcx> {
+    tcx: TyCtxt<'tcx>,
+    item: DefId,
+    env: OutlivesEnvironment<'tcx>,
+    /// All that stand in the types.
+    lifetimes: Vec<Region<'tcx>>,
 }
 
-/// Refuses a signature whose types make one lifetime outlive another: `&'a &'b str` is only a type if `'b`
-/// outlives `'a`, so the function may rely on it. It could then keep what is lent for `'b` in a place for `'a`.
-/// The type of one parameter may say so: then the caller has such a value, and Blood knows both of its owners.
-fn check_implied<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, signature: FnSig<'tcx>) -> Result<(), String> {
-    let known = outlives(tcx, item, signature.inputs_and_output);
-    let by_parameter: Vec<_> = signature.inputs().iter().map(|ty| outlives(tcx, item, &[*ty])).collect();
+impl<'tcx> Known<'tcx> {
+    /// What the body of `item` may rely on: that the types in its signature are valid, with what a future `gives`,
+    /// and those that its `impl` is for. rustc's `assumed_wf_types` says the same, but only for the crate that is
+    /// compiled.
+    pub fn in_body(
+        tcx: TyCtxt<'tcx>,
+        item: DefId,
+        args: GenericArgsRef<'tcx>,
+        signature: FnSig<'tcx>,
+        gives: Ty<'tcx>,
+    ) -> Self {
+        let mut types = signature.inputs_and_output.to_vec();
+        types.push(gives);
+        if let Some(of) = tcx.impl_of_assoc(item) {
+            types.push(tcx.type_of(of).instantiate(tcx, args));
+            if let Some(of_trait) = tcx.impl_opt_trait_ref(of) {
+                types.extend(of_trait.instantiate(tcx, args).args.types());
+            }
+        }
+        Known::by(tcx, item, types)
+    }
+
+    /// What these types say.
+    fn by(tcx: TyCtxt<'tcx>, item: DefId, types: Vec<Ty<'tcx>>) -> Self {
+        let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(TypingEnv::non_body_analysis(tcx, item));
+        let lifetimes = types.iter().flat_map(|ty| lifetimes(tcx, *ty)).collect();
+        let env = OutlivesEnvironment::new(&infcx, CRATE_DEF_ID, env, types);
+        Known { tcx, item, env, lifetimes }
+    }
+
+    /// Whether `long` is `short` or outlives it.
+    fn outlives(&self, long: Region<'tcx>, short: Region<'tcx>) -> bool {
+        long == short || self.env.free_region_map().sub_free_regions(self.tcx, short, long)
+    }
+}
+
+/// Refuses a function whose body may rely on one lifetime outliving another: it could then keep what is lent for the
+/// longer one in a place for the shorter one. The type of one parameter may say so, except about `'static`: then the
+/// caller has such a value, and Blood knows both of its owners. [`check_links`] looks at the other parameters.
+fn check_implied<'tcx>(known: &Known<'tcx>, inputs: &[Ty<'tcx>]) -> Result<(), String> {
+    let (tcx, item) = (known.tcx, known.item);
+    let by_parameter: Vec<_> = inputs.iter().map(|ty| Known::by(tcx, item, vec![*ty])).collect();
     let mut all = vec![tcx.lifetimes.re_static];
-    all.extend(signature.inputs_and_output.iter().flat_map(|ty| lifetimes(tcx, ty)));
+    all.extend(known.lifetimes.iter());
     // For the message: `'_` says little.
     all.sort_by_key(|r| !r.is_named(tcx));
     for long in all.iter().filter(|r| !r.is_static()) {
         for short in all.iter().filter(|r| *r != long) {
-            let says = |known: &OutlivesEnvironment<'tcx>| {
-                known.free_region_map().sub_free_regions(tcx, *short, *long)
-            };
-            if says(&known) && !by_parameter.iter().any(says) {
+            let is_known =
+                !short.is_static() && by_parameter.iter().any(|known| known.outlives(*long, *short));
+            if known.outlives(*long, *short) && !is_known {
                 return Err(format!(
                     "its types are only valid if `{long}` outlives `{short}`, which Blood cannot promise"
                 ));

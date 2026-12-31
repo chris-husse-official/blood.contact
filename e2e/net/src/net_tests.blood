@@ -1,0 +1,230 @@
+/// tokio from Blood: calls that wait, operations that go on by themselves, and how each can end. Nothing here
+/// reaches beyond 127.0.0.1.
+namespace netapp
+
+priv const LONG: u64 = 600_000
+
+test "a_call_waits_for_the_future" {
+    provide { net.Rust, std.sys.Clock.Live } {
+        let timer = std.time.Timer.start()
+        assert net.nap(30) == 30
+        assert timer.elapsed_ms() >= 30
+        assert net.echo(7) == 7 && net.echo_later(8) == 8
+        assert net.sum_of_squares(100) == 328_350
+    }
+}
+
+test "one_thread_waits_for_many" {
+    provide { net.Rust, std.sys.Clock.Live } {
+        let timer = std.time.Timer.start()
+        let naps: Vec<net.StartedNap> = [net.start_nap(200 + i % 7) for i in 0..100]
+        let sum: u64 = 0
+        for nap in move naps { sum += nap.wait() }
+        assert sum == 20_295
+        // 100 naps in a row take 20 s.
+        assert timer.elapsed_ms() < 5_000
+    }
+}
+
+test "ten_thousand_operations" {
+    provide { net.Rust } {
+        let started: Vec<net.StartedEchoLater> = [net.start_echo_later(i) for i in 0..10_000]
+        let sum: u64 = 0
+        for one in move started { sum += one.wait() }
+        assert sum == 49_995_000
+    }
+}
+
+test "an_operation_says_how_far_it_is" {
+    provide { net.Rust } {
+        let nap = net.start_nap(LONG)
+        assert !nap.is_finished()
+        assert !nap.wait_timeout(std.time.millis(5)) && !nap.wait_timeout(std.time.millis(-5))
+        nap.cancel()
+        let short = net.start_nap(1)
+        assert short.wait_timeout(std.time.seconds(60)) && short.is_finished()
+        assert short.wait() == 1
+        // One that has finished can still be thrown away, with what it gives.
+        let done = net.start_nap(0)
+        assert done.wait_timeout(std.time.seconds(60))
+        done.cancel()
+    }
+}
+
+/// The first one that finishes is enough.
+test "the_first_of_two" {
+    provide { net.Rust } {
+        let (slow, fast) = (net.start_nap(LONG), net.start_nap(5))
+        while !fast.wait_timeout(std.time.millis(1)) { assert !slow.is_finished() }
+        slow.cancel()
+        assert fast.wait() == 5
+    }
+}
+
+test "tcp_echo" {
+    provide { net.Rust } {
+        let server = net.EchoServer.listen()?
+        defer net.EchoServer.release(move server)
+        let c = net.Connection.open(server.port())?
+        defer net.Connection.release(move c)
+        assert c.ask("hello")? == "hello" && c.ask("")? == "" && c.ask("zażółć gęślą jaźń")? == "zażółć gęślą jaźń"
+        assert server.lines() == 3
+    }
+}
+
+/// An operation can own an object of Rust. Then nobody else has it, whatever becomes of the operation.
+test "an_operation_owns_a_connection" {
+    provide { net.Rust } {
+        let server = net.EchoServer.listen()?
+        defer net.EchoServer.release(move server)
+        let c = net.Connection.open(server.port())?
+        assert (try net.start_ask_last(move c, "last").wait()) is .Ok("last")
+        let d = net.Connection.open(server.port())?
+        net.start_ask_last(move d, "never mind").cancel()
+    }
+}
+
+test "many_connections_at_once" {
+    provide { net.Rust } {
+        let server = net.EchoServer.listen()?
+        let port = server.port()
+        let asked: Vec<net.StartedAsk> = [net.start_ask(port, "line $i") for i in 0..200]
+        let right: u64 = 0
+        let i: u64 = 0
+        for one in move asked {
+            if (try one.wait()) is .Ok(line) && line == "line $i" { right += 1 }
+            i += 1
+        }
+        assert right == 200 && server.lines() == 200
+        server.release()
+    }
+}
+
+test "errors_of_the_network" {
+    provide { net.Rust } {
+        let server = net.EchoServer.listen()?
+        let port = server.port()
+        {
+            defer net.EchoServer.release(move server)
+            assert net.ask(port, "a")? == "a"
+        }
+        // Whoever takes the port meanwhile is no server that sends lines back.
+        assert (try net.ask(port, "c")) is .Err(_) && (try net.start_ask(port, "c").wait()) is .Err(_)
+    }
+}
+
+test "a_connection_that_the_server_closes" {
+    provide { net.Rust } {
+        let server = net.EchoServer.listen()?
+        let opened = try net.Connection.open(server.port())
+        server.release()
+        let c = opened?
+        defer net.Connection.release(move c)
+        // The server may still answer once: its task ends when the runtime gets to it.
+        let last = try c.ask("a")
+        while last is .Ok(_) { last = try c.ask("a") }
+        assert last is .Err(.Closed)
+    }
+}
+
+/// A task of Rust at one end of two channels, Blood at the other.
+test "a_channel_to_a_task_of_rust" {
+    provide { net.Rust } {
+        let s = net.Shouter.new(2)
+        defer net.Shouter.release(move s)
+        s.send("one")?
+        s.send("two")?
+        assert s.next() == .Some("ONE") && s.next() == .Some("TWO")
+        // Nothing is there yet, so this one waits.
+        let next = s.start_next()
+        assert !next.wait_timeout(std.time.millis(5))
+        let sent = try s.send("three")
+        assert next.wait() == .Some("THREE") && sent is .Ok(_)
+        // The channels have room for a few texts, and nobody takes one.
+        let sending: Vec<net.StartedShouterSend> = [s.start_send("text $i") for i in 0..50]
+        let got: Vec<str> = [s.next() ?? "" for _ in 0..50]
+        let failed = false
+        for one in move sending { failed = (try one.wait()) is .Err(_) || failed }
+        assert !failed && got.len() == 50 && got.contains("TEXT 0") && got.contains("TEXT 49")
+        s.close()
+        assert s.next() is .None && (try s.send("late")) is .Err(closed) && closed.sent == 53
+    }
+}
+
+/// Types of tokio as they are.
+test "tokio_itself" {
+    provide { net.Rust } {
+        let n = net.Notify.const_new()
+        let told = n.start_notified()
+        assert !told.wait_timeout(std.time.millis(5))
+        n.notify_one()
+        told.wait()
+        n.release()
+
+        let s = net.Semaphore.new(1)
+        defer net.Semaphore.release(move s)
+        let permit = s.acquire()?
+        assert s.available_permits() == 0 && permit.num_permits() == 1
+        permit.release()
+        assert s.available_permits() == 1
+        s.close()
+        let refused = match try s.acquire() {
+            .Ok(permit) => { permit.release(); "" }
+            .Err(e) => e.message
+        }
+        assert refused == "semaphore closed"
+    }
+}
+
+test "http" {
+    provide { net.Rust } {
+        let site = net.Site.listen("Hello")?
+        defer net.Site.release(move site)
+        let client = net.Client.new()?
+        defer net.Client.release(move client)
+        let url = site.url()
+        assert client.get("$url/Blood")? == net.Page { status: 200, body: "Hello, Blood" }
+        assert client.get("$url/")?.status == 404
+        let pages: Vec<net.StartedClientGet> = [client.start_get("$url/$i") for i in 0..50]
+        let right: u64 = 0
+        let i: u64 = 0
+        for page in move pages {
+            if (try page.wait()) is .Ok(page) && page.body == "Hello, $i" { right += 1 }
+            i += 1
+        }
+        assert right == 50
+        assert (try client.get("no url")) is .Err(e) && e.message.contains("builder error")
+    }
+}
+
+/// Blood's own tasks go on while others wait in Rust, however many do.
+test "a_pool_full_of_waiting_tasks" {
+    provide { net.Rust, std.tasks.PoolTasks } {
+        let s = net.Shouter.new(1)
+        let n = std.tasks.Tasks.width() * 2
+        let got = scope {
+            let waiting: Vec<std.tasks.Task<bool, std.tasks.NoError>> = [fork { s.next() is .Some(_) } for _ in 0..n]
+            let sender = fork { for i in 0..n { s.send("$i") ?? () } }
+            let got: u64 = 0
+            for one in move waiting { if one.join_ok() { got += 1 } }
+            sender.join_ok()
+            got
+        }
+        s.release()
+        assert got == n
+    }
+}
+
+/// An operation that holds no object can go to another thread, and end there.
+test "an_operation_moves" {
+    provide { net.Rust, std.tasks.PoolTasks } {
+        let c: std.sync.Channel<net.StartedNap> = std.sync.Channel.new(1)
+        if c.send(net.start_nap(3)) is .Err(.Full { item } | .Closed { item }) { item.cancel() }
+        let ms = scope {
+            let other = fork { if (try c.recv()) is .Ok(nap) { nap.wait() } else { 0u64 } }
+            other.join_ok()
+        }
+        c.close_drain({ move nap => nap.cancel() })
+        assert ms == 3
+    }
+}

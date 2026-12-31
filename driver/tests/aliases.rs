@@ -154,7 +154,7 @@ fn lifetimes_of_the_alias() {
     assert_eq!(functions(&all), ["Fixed::first", "Same::first", "Same::swap", "first"]);
     let types = &all["types"];
     assert_eq!(types.find("name", "Same")["lifetimes"], Json::Number(1));
-    assert_eq!(types.find("name", "Fixed").keys(), ["name", "kind", "size", "drop"]);
+    assert_eq!(types.find("name", "Fixed").keys(), ["name", "kind", "size", "drop", "send", "sync"]);
     let first = all["functions"].find("symbol", "__blood_good__Same__first");
     assert_eq!(first["borrows"], Json::parse(r#"[[{"param": 0, "lifetime": 0}]]"#));
     for function in [

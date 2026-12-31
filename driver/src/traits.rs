@@ -7,13 +7,9 @@
 use crate::generic::{self, FOR_SOME};
 use crate::marks::ExposedType;
 use rustc_hir::LangItem;
-use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
-use rustc_infer::infer::TyCtxtInferExt;
-use rustc_middle::ty::{self, FnSig, GenericArgsRef, ImplPolarity, Ty, TyCtxt, TypingEnv};
+use rustc_hir::def_id::DefId;
+use rustc_middle::ty::{self, FnSig, GenericArgsRef, ImplPolarity, TyCtxt};
 use rustc_span::{DUMMY_SP, sym};
-use rustc_trait_selection::regions::InferCtxtRegionExt;
-use rustc_trait_selection::traits::{ObligationCause, ObligationCtxt};
-use std::collections::HashSet;
 
 /// A method in an `impl`, and what its parameters and those of the `impl` stand for.
 pub type Method<'tcx> = (DefId, GenericArgsRef<'tcx>);
@@ -136,13 +132,7 @@ impl TraitMethod {
             let for_item = of.self_ty().ty_adt_def().is_some_and(|adt| adt.did() == item);
             for_item && with_itself && tcx.impl_polarity(*i) == ImplPolarity::Positive
         })?;
-        // `impl T<'static>` and `impl<'a> T<'a, 'a>` hold for some values only.
-        let of = tcx.impl_trait_ref(implemented).instantiate_identity();
-        let mut seen = HashSet::new();
-        let ty::Adt(_, args) = of.self_ty().kind() else { return None };
-        let holds_for_all = args.regions().all(|r| matches!(r.kind(), ty::ReEarlyParam(_)) && seen.insert(r))
-            && tcx.predicates_of(implemented).predicates.is_empty();
-        if !holds_for_all {
+        if !generic::implements(tcx, generic::env_of(tcx, t), wanted, ty) {
             return Some(Err(FOR_SOME.into()));
         }
         method(implemented).map(|m| Ok((m, ty::GenericArgs::identity_for_item(tcx, m))))
@@ -169,20 +159,4 @@ impl TraitMethod {
         let first = implemented.inputs()[0];
         tcx.mk_fn_sig([first], returns, false, implemented.safety, implemented.abi)
     }
-}
-
-/// `signature` of `item` with every `Self::Item` replaced by the type it stands for, lifetimes included.
-pub fn normalized<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, signature: FnSig<'tcx>) -> FnSig<'tcx> {
-    let is_alias =
-        |ty: Ty<'tcx>| ty.walk().any(|p| p.as_type().is_some_and(|t| matches!(t.kind(), ty::Alias(..))));
-    if !signature.inputs_and_output.iter().any(is_alias) {
-        return signature;
-    }
-    let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(TypingEnv::non_body_analysis(tcx, item));
-    let ocx = ObligationCtxt::new(&infcx);
-    let found = ocx.normalize(&ObligationCause::dummy(), env, signature);
-    let holds = ocx.evaluate_obligations_error_on_ambiguity().is_empty()
-        && infcx.resolve_regions(CRATE_DEF_ID, env, []).is_empty();
-    // What stays an alias is refused where the types are looked at.
-    if holds { infcx.fully_resolve(found).unwrap_or(signature) } else { signature }
 }

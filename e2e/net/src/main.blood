@@ -1,0 +1,47 @@
+/// Times calls that wait and operations, each next to the same made by Rust: `just bench-net`.
+namespace netapp
+
+priv const NAMES: [str; 6] = [
+    "call, ready at once", "call, waits for the runtime once", "start and wait, one by one", "start and cancel"
+    "start all, then wait for all", "the same, Rust in one task"
+]
+
+/// Calls per measurement of each case. The last two are the 10,000 small operations.
+priv const ROUNDS: [u64; 6] = [100_000, 10_000, 2_000, 2_000, 10_000, 10_000]
+
+/// Nanoseconds that `rounds` calls of case number `case` take.
+priv fn timed(case: u64, rounds: u64) -> u64 needs { net.Rust } {
+    let sum: u64 = 0
+    let start = std.perf.now_ns()
+    match case {
+        0 => for i in 0..rounds { sum += net.echo(i) }
+        1 => for i in 0..rounds { sum += net.echo_later(i) }
+        2 => for i in 0..rounds { sum += net.start_echo_later(i).wait() }
+        3 => for _ in 0..rounds { net.start_nap(600_000).cancel() }
+        _ => {
+            let started: Vec<net.StartedEchoLater> = [net.start_echo_later(i) for i in 0..rounds]
+            for one in move started { sum += one.wait() }
+        }
+    }
+    let ns = std.perf.now_ns() - start
+    let _ = std.u64.black_box(sum)
+    ns
+}
+
+priv fn table(title: str, runs: u64) needs { net.Rust, std.sys.Stdio } {
+    std.sys.Stdio.eprintln("$title, ns per call: Rust, Blood")
+    for case in 0..NAMES.len() {
+        let rounds = ROUNDS[case]
+        let (rust, blood) = (u64.MAX, u64.MAX)
+        for _ in 0..runs {
+            rust = std.num.min(rust, net.native_ns(case, rounds))
+            blood = std.num.min(blood, timed(case, rounds))
+        }
+        std.sys.Stdio.eprintln("  ${NAMES[case]}: ${rust / rounds}, ${blood / rounds}")
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } {
+    provide { net.Rust } { table("Without a pool", 40) }
+    provide { net.Rust, std.tasks.PoolTasks } { scope { fork { table("In a task of Blood's pool", 40) }.join_ok() } }
+}

@@ -1,0 +1,168 @@
+/// What Blood must not do with an operation that goes on in Rust: see `e2e/refused`. Everything else here has to be
+/// accepted. `Shouter` is `Send` and `Sync`.
+namespace refusednetapp
+
+// ---- an operation ends, and once
+
+fn nap_is_waited_for() -> u64 needs { net.Rust } { net.start_nap(1).wait() }
+
+fn nap_is_forgotten() needs { net.Rust } {
+    let nap = net.start_nap(1)
+    let _ = nap.is_finished() // refused: linear_not_consumed
+}
+
+fn nap_is_thrown_away() needs { net.Rust } {
+    let _ = net.start_nap(1) // refused: linear_not_consumed
+}
+
+fn nap_is_forgotten_on_one_way(b: bool) needs { net.Rust } {
+    let nap = net.start_nap(1)
+    if b { nap.cancel() } // refused: linear_not_consumed
+}
+
+fn waits_twice() -> u64 needs { net.Rust } {
+    let nap = net.start_nap(1)
+    let ms = nap.wait()
+    ms + nap.wait() // refused: use_after_move
+}
+
+fn waits_after_cancel() -> u64 needs { net.Rust } {
+    let nap = net.start_nap(1)
+    nap.cancel()
+    nap.wait() // refused: use_after_move
+}
+
+fn asks_after_wait() -> bool needs { net.Rust } {
+    let nap = net.start_nap(1)
+    let _ = nap.wait()
+    nap.is_finished() // refused: use_after_move
+}
+
+fn cancels_in_a_loop() needs { net.Rust } {
+    let nap = net.start_nap(1)
+    for _ in 0..2 { nap.cancel() } // refused: use_after_move
+}
+
+fn copies_an_operation(nap: net.StartedNap) needs { net.Rust } {
+    let other = nap.clone() // refused: not_copyable
+    other.cancel()
+}
+
+// ---- it is made by Rust alone
+
+fn makes_an_operation() -> net.StartedNap { net.StartedNap { operation: 1, pin: std.Unshared {} } } // refused: privacy_violation
+
+fn reads_the_address(nap: net.StartedNap) -> u64 { nap.operation } // refused: sealed_field_read
+
+fn calls_the_wrapper() needs { net.Rust } { let _ = net.Rust.op0cancel(1) } // refused: sealed_field_write
+
+// ---- it holds the objects that it was started with
+
+fn two_operations_on_one_object(s: net.Shouter) -> bool needs { net.Rust } {
+    let (a, b) = (s.start_next(), s.start_next())
+    s.close()
+    let ended = a.wait() is .None
+    b.wait() is .None && ended
+}
+
+fn releases_what_it_uses(move s: net.Shouter) needs { net.Rust } {
+    let next = s.start_next()
+    s.release() // refused: live_view
+    next.cancel()
+}
+
+fn moves_what_it_uses(move s: net.Shouter) -> net.Shouter needs { net.Rust } {
+    let next = s.start_next()
+    let other = move s // refused: live_view
+    next.cancel()
+    other
+}
+
+fn replaces_what_it_uses(mut s: net.Shouter) needs { net.Rust } {
+    let next = s.start_next()
+    let other = net.Shouter.new(1)
+    std.mem.swap(mut s, mut other) // refused: live_view
+    next.cancel()
+    other.release()
+}
+
+fn returns_more_than_it_uses() -> net.StartedShouterNext needs { net.Rust } {
+    let s = net.Shouter.new(1)
+    defer net.Shouter.release(move s) // refused: live_view
+    s.start_next() // refused: view_escapes
+}
+
+fn outlives_what_it_uses() needs { net.Rust } {
+    let kept: Vec<net.StartedShouterNext> = []
+    for i in 0..2 {
+        let s = net.Shouter.new(i) // refused: live_view
+        kept.push(s.start_next())
+        s.release() // refused: view_escapes
+    }
+    for one in move kept { one.cancel() }
+}
+
+fn uses_what_it_owns(move c: net.Connection) needs { net.Rust } {
+    let asked = net.start_ask_last(move c, "a")
+    asked.cancel()
+    c.release() // refused: use_after_move
+}
+
+fn keeps_an_operation(mut started: Vec<net.StartedShouterNext>, s: net.Shouter) needs { net.Rust } {
+    started.push(s.start_next())
+}
+
+fn releases_what_a_function_keeps() needs { net.Rust } {
+    let started: Vec<net.StartedShouterNext> = []
+    let s = net.Shouter.new(1)
+    keeps_an_operation(mut started, s)
+    s.release() // refused: live_view
+    for one in move started { one.cancel() }
+}
+
+fn releases_after_the_end(move s: net.Shouter) needs { net.Rust } {
+    let next = s.start_next()
+    next.cancel()
+    s.release()
+}
+
+fn swaps_two_operations(a: net.Shouter, b: net.Shouter) needs { net.Rust } {
+    let (of_a, of_b) = (a.start_next(), b.start_next())
+    std.mem.swap(mut of_a, mut of_b) // refused: type_argument
+    of_a.cancel()
+    of_b.cancel()
+}
+
+// ---- one thread at a time
+
+fn nap_moves_to_a_thread(c: std.sync.Channel<net.StartedNap>) needs { net.Rust } {
+    if c.send(net.start_nap(1)) is .Err(.Full { item } | .Closed { item }) { item.cancel() }
+}
+
+fn two_threads_ask(nap: net.StartedNap) needs { net.Rust, std.tasks.Tasks } {
+    let _ = all { nap.is_finished(), nap.is_finished() } // refused: worker_violation
+}
+
+fn workers_ask(nap: net.StartedNap) needs { net.Rust, std.tasks.Tasks } {
+    std.tasks.par_for([1u64, 2, 3], { _ => { let _ = nap.is_finished() } }) // refused: worker_violation
+}
+
+fn a_thread_ends_it(move nap: net.StartedNap) needs { net.Rust, std.tasks.Tasks } {
+    scope {
+        let t = fork { nap.cancel() } // refused: worker_violation
+        t.join_ok()
+    }
+}
+
+fn shares_an_operation(move nap: net.StartedNap) needs { net.Rust } {
+    let shared = std.sync.Shared.new(move nap) // refused: trait_impl
+}
+
+fn sends_what_holds_an_object() {
+    let c: std.sync.Channel<net.StartedShouterNext> = std.sync.Channel.new(1) // refused: trait_impl
+    c.close()
+}
+
+// ---- the service is needed
+
+fn waits_without_the_library(move nap: net.StartedNap) -> u64 { nap.wait() } // refused: service_wiring

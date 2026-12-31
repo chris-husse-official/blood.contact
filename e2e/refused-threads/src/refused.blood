@@ -1,0 +1,204 @@
+/// What threads must not do with a value of Rust: see `e2e/refused`. Everything else here has to be accepted.
+/// `Meter` is `Send` and `Sync`, `Tally` is `Send`, `Handle` is neither.
+namespace refusedthreadsapp
+
+// ---- an object that is `Sync` may be read by several threads, and stays what it is meanwhile
+
+fn meter_is_read_by_two(m: threads.Meter) needs { threads.Rust, std.tasks.Tasks } {
+    let _ = all { m.hit(1), m.hit(2) }
+    std.tasks.par_for([1u64, 2, 3], { by => m.hit(by) })
+}
+
+fn change_while_a_thread_reads(mut m: threads.Meter) -> u64 needs { threads.Rust, std.tasks.Tasks } {
+    scope {
+        let t = fork { m.hits() }
+        m.rename("other") // refused: live_view
+        t.join_ok()
+    }
+}
+
+fn release_while_a_thread_reads(move m: threads.Meter) -> u64 needs { threads.Rust, std.tasks.Tasks } {
+    scope {
+        let t = fork { m.hits() }
+        m.release() // refused: live_view
+        t.join_ok()
+    }
+}
+
+fn change_in_two_threads(mut m: threads.Meter) needs { threads.Rust, std.tasks.Tasks } {
+    let _ = all { m.rename("a"), m.rename("b") } // refused: worker_violation
+}
+
+fn change_in_workers(mut m: threads.Meter) needs { threads.Rust, std.tasks.Tasks } {
+    std.tasks.par_for([1u64, 2, 3], { _ => m.rename("a") }) // refused: worker_violation
+}
+
+fn release_in_a_thread(move m: threads.Meter) needs { threads.Rust, std.tasks.Tasks } {
+    scope {
+        let t = fork { m.release() } // refused: worker_violation
+        t.join_ok()
+    }
+}
+
+fn shared_meter_is_no_copy(m: threads.Meter) needs { threads.Rust } {
+    let other = m.clone() // refused: not_copyable
+    other.release()
+}
+
+fn shared_meter_is_not_forgotten() needs { threads.Rust } {
+    let m = threads.Meter.new("m")
+    m.hit(1) // refused: linear_not_consumed
+}
+
+fn shared_meter_is_released_once(move m: threads.Meter) needs { threads.Rust } {
+    threads.Meter.release(move m)
+    m.hit(1) // refused: use_after_move
+}
+
+// ---- an object that is only `Send` belongs to one thread at a time
+
+fn tally_moves(c: std.sync.Channel<threads.Tally>) -> u64 needs { threads.Rust } fails { std.sync.ChannelClosed } {
+    let t = c.recv()?
+    let n = t.add(1)
+    if c.send(move t) is .Err(.Full { item } | .Closed { item }) { item.release() }
+    n
+}
+
+fn tally_in_a_lock(m: std.sync.Mutex<threads.Tally>) needs { threads.Rust, std.tasks.Tasks } {
+    let _ = all { m.with({ mut t => t.add(1) }), m.with({ mut t => t.add(2) }) }
+}
+
+fn tally_read_by_a_fork(t: threads.Tally) -> u64 needs { threads.Rust, std.tasks.Tasks } {
+    scope { fork { t.add(1) }.join_ok() } // refused: worker_violation
+}
+
+fn tally_read_by_two(t: threads.Tally) needs { threads.Rust, std.tasks.Tasks } {
+    let _ = all { t.add(1), t.add(2) } // refused: worker_violation
+}
+
+fn tally_read_by_workers(t: threads.Tally) needs { threads.Rust, std.tasks.Tasks } {
+    std.tasks.par_for([1u64, 2, 3], { by => { let _ = t.add(by) } }) // refused: worker_violation
+}
+
+fn tally_inside_a_struct(h: Holder) needs { threads.Rust, std.tasks.Tasks } {
+    std.tasks.par_for([1u64, 2, 3], { by => { let _ = h.tally.add(by) } }) // refused: worker_violation
+}
+
+linear struct Holder { tally: threads.Tally }
+
+fn tallies_mapped(ts: [threads.Tally]) needs { threads.Rust, std.tasks.Tasks } {
+    std.tasks.par_for(ts, { t => { let _ = t.add(1) } }) // refused: type_argument
+}
+
+fn meters_mapped(ms: [threads.Meter]) -> Vec<u64> needs { threads.Rust, std.tasks.Tasks } {
+    std.tasks.par_map(ms, { m => m.hits() })
+}
+
+fn tallies_mapped_to_numbers(ts: [threads.Tally]) -> Vec<u64> needs { threads.Rust, std.tasks.Tasks } {
+    std.tasks.par_map(ts, { t => t.add(1) }) // refused: trait_impl
+}
+
+fn tally_shared(move t: threads.Tally) needs { threads.Rust } {
+    let s = std.sync.Shared.new(move t) // refused: trait_impl
+    s.release_with({ move t => t.release() })
+}
+
+// ---- an object that is neither stays where it was made
+
+fn handle_made_and_used_in_a_worker(texts: [str]) -> Vec<u64> needs { threads.Rust, std.tasks.Tasks } {
+    std.tasks.par_map(texts, { text => {
+        let h = threads.Handle.new(text)
+        defer threads.Handle.release(move h)
+        h.owners()
+    } })
+}
+
+fn handle_read_by_a_fork(h: threads.Handle) -> u64 needs { threads.Rust, std.tasks.Tasks } {
+    scope { fork { h.owners() }.join_ok() } // refused: worker_violation
+}
+
+fn handle_read_by_workers(h: threads.Handle) -> Vec<u64> needs { threads.Rust, std.tasks.Tasks } {
+    std.tasks.par_map([1u64, 2], { _ => h.owners() }) // refused: worker_violation
+}
+
+fn handle_sent(c: std.sync.Channel<threads.Handle>, move h: threads.Handle) needs { threads.Rust } {
+    if c.send(move h) is .Err(.Full { item } | .Closed { item }) { item.release() } // refused: trait_impl
+}
+
+fn handle_in_a_lock(move h: threads.Handle) needs { threads.Rust } {
+    let m = std.sync.Mutex.new(move h) // refused: trait_impl
+    m.into_inner().release()
+}
+
+fn handle_out_of_a_fork() needs { threads.Rust, std.tasks.Tasks } {
+    scope {
+        let t = fork { threads.Handle.new("h") } // refused: worker_violation
+        t.join_ok().release()
+    }
+}
+
+// ---- what borrows from an object is as free as the object
+
+fn label_read_by_two(m: threads.Meter) -> u64 needs { threads.Rust, std.tasks.Tasks } {
+    let l = m.label()
+    let (a, b) = all { l.len(), l.len() }
+    a + b
+}
+
+fn label_blocks_change(mut m: threads.Meter) -> u64 needs { threads.Rust, std.tasks.Tasks } {
+    let l = m.label()
+    scope {
+        let t = fork { l.len() }
+        m.rename("other") // refused: live_view
+        t.join_ok()
+    }
+}
+
+fn latest_read_by_a_fork(t: threads.Tally) -> u64 needs { threads.Rust, std.tasks.Tasks } {
+    let l = t.latest()
+    scope { fork { l.get() }.join_ok() } // refused: worker_violation
+}
+
+fn latest_read_by_workers(t: threads.Tally) -> Vec<u64> needs { threads.Rust, std.tasks.Tasks } {
+    let l = t.latest()
+    std.tasks.par_map([1u64, 2], { _ => l.get() }) // refused: worker_violation
+}
+
+/// In Rust, a `&str` may cross to another thread whatever it borrows from.
+fn text_of_a_handle_read_by_two(h: threads.Handle) -> u64 needs { threads.Rust, std.tasks.Tasks } {
+    let text = h.text()
+    let (a, b) = all { text.len(), text.len() }
+    a + b
+}
+
+fn text_keeps_its_handle(move h: threads.Handle) -> u64 needs { threads.Rust, std.tasks.Tasks } {
+    let text = h.text()
+    scope {
+        let t = fork { text.len() }
+        h.release() // refused: live_view
+        t.join_ok()
+    }
+}
+
+// ---- a value in another value, or behind a function, is what it is
+
+struct Seen { tally: view threads.Tally }
+
+fn tally_in_a_struct(t: threads.Tally) needs { threads.Rust, std.tasks.Tasks } {
+    let seen = Seen { tally: t }
+    std.tasks.par_for([1u64], { by => { let _ = seen.tally.add(by) } }) // refused: worker_violation
+}
+
+fn tallies_in_a_list(ts: [threads.Tally]) needs { threads.Rust, std.tasks.Tasks } {
+    std.tasks.par_for([0u64], { i => { let _ = ts[i].add(1) } }) // refused: worker_violation
+}
+
+shareable service Count { fn next() -> u64 }
+
+layer Count.Of(t: view threads.Tally): Count needs { threads.Rust } { // refused: layer_service_mismatch
+    fn next() -> u64 { t.add(1) }
+}
+
+fn label_sent(c: std.sync.Channel<threads.Label>, m: threads.Meter) needs { threads.Rust } {
+    let _ = c.send(m.label()) // refused: trait_impl
+}

@@ -1,20 +1,24 @@
 //! One `extern "C"` function per exposed function, and one per object type that drops it:
 //!
 //! ```text
-//! __blood_<crate>__<Owner>__<name>(out: *mut u64, <slots>, <arguments>) -> u8   // 0 ok, 1 Err, 2 panicked
-//! __blood_<crate>__<Owner>__drop(object: *mut T) -> u8
-//! __blood_<crate>__0take_<T>(parts: *const u64, dst: *mut T) -> u8     // 64 bits each for usize and isize
+//! __blood_<crate>__<Owner>__<name>(out: *mut u64, <slots>, <arguments>) -> Reply { status: u64, word: u64 }
+//! __blood_<crate>__<Owner>__drop(object: *mut T) -> Reply
 //! ```
 //!
-//! Each object in the result has a slot, in the order of the type; it is written only if the result holds
-//! the object. `&str` and slices are a pointer and a `u64` length, plain values a pointer to their words
-//! (see [`crate::encode`]), objects the address of their storage. An object passed by value is moved out
-//! of its storage whatever the status is. A `Copy` type that is not plain crosses like an object, but it is
-//! copied, not moved, and nothing drops it.
+//! `status` is 0 for a result, 1 for the error of a `Result`, 2 for a panic. `word` is the first word of the
+//! result or error (see [`crate::encode`]), or 0. A `Reply` comes back in two registers, so most results never
+//! touch memory. The other words go to `out[1]` and on, each at its own index; `out[0]` is not written. `out` is
+//! only a parameter if the result or the error has more than one word.
 //!
-//! A `String` or `Vec<T>` in the result belongs to the caller, as a pointer, a length and a capacity. It passes
-//! these three words, unchanged and once, to the `0take` function of the element type, which copies the
-//! elements to `dst` and frees the buffer. There is one such function for each element type in use.
+//! Each object in the result has a slot, in the order of the type; it is written only if the result holds
+//! the object. `&str` and slices are a pointer and a `u64` length, objects the address of their storage. A plain
+//! value is its words, each a `u64` parameter, or a pointer to them if it has more than [`REGISTER_WORDS`]. An
+//! object passed by value is moved out of its storage whatever the status is. A `Copy` type that is not plain
+//! crosses like an object, but it is copied, not moved, and nothing drops it.
+//!
+//! A `String` or `Vec<T>` in the result belongs to the caller, as a pointer, a length and a capacity. The buffer
+//! is a `malloc` block of `capacity` elements: the caller uses it as its own and frees it with `free`. There is
+//! none if the capacity is 0. The elements of `Vec<usize>` and `Vec<isize>` have 64 bits on every target.
 //!
 //! The caller must not pass the address of one object as `&mut T` and, in the same call, a second time in
 //! any way: Rust relies on `&mut` being the only access. The wrappers cannot check that. Blood does, because
@@ -22,26 +26,40 @@
 //!
 //! The call itself stands outside `unsafe`, so rustc checks that it is a safe one.
 
-use crate::encode::{checked, decode, encode};
-use crate::subset::{Crate, Function, Object, Shape, Take};
+use crate::encode::{checked, decode, encode, words};
+use crate::operations::operations;
+use crate::subset::{Crate, Function, Object, Shape};
 use std::fmt::Write;
 
 const PRELUDE: &str = r#"
     // Named here so that the wrappers do not depend on the edition or the prelude of the crate.
     extern crate std as rt;
 
-    fn guard(call: impl rt::ops::FnOnce() -> u8) -> u8 {
+    #[repr(C)]
+    pub struct Reply {
+        status: u64,
+        word: u64,
+    }
+
+    const PANICKED: Reply = Reply { status: 2, word: 0 };
+
+    #[inline(always)]
+    fn guard(call: impl rt::ops::FnOnce() -> Reply) -> Reply {
         match rt::panic::catch_unwind(rt::panic::AssertUnwindSafe(call)) {
-            rt::result::Result::Ok(status) => status,
-            rt::result::Result::Err(payload) => {
-                // A payload can panic when it is dropped, and so can the payload of that panic.
-                let dropped = rt::panic::catch_unwind(rt::panic::AssertUnwindSafe(|| rt::mem::drop(payload)));
-                if let rt::result::Result::Err(second) = dropped {
-                    rt::mem::forget(second);
-                }
-                2
-            }
+            rt::result::Result::Ok(reply) => reply,
+            rt::result::Result::Err(payload) => panicked(payload),
         }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn panicked(payload: rt::boxed::Box<dyn rt::any::Any + rt::marker::Send>) -> Reply {
+        // A payload can panic when it is dropped, and so can the payload of that panic.
+        let dropped = rt::panic::catch_unwind(rt::panic::AssertUnwindSafe(|| rt::mem::drop(payload)));
+        if let rt::result::Result::Err(second) = dropped {
+            rt::mem::forget(second);
+        }
+        PANICKED
     }
 
     /// An empty slice may come with any pointer, null included.
@@ -53,43 +71,14 @@ const PRELUDE: &str = r#"
         if len == 0 { &mut [] } else { unsafe { rt::slice::from_raw_parts_mut(start, len) } }
     }
 
-    /// The buffer belongs to Blood from here on.
-    unsafe fn hand_over<T>(out: *mut u64, buffer: rt::vec::Vec<T>) {
+    fn parts<T>(buffer: rt::vec::Vec<T>) -> [u64; 3] {
         let (start, len, capacity) = buffer.into_raw_parts();
-        unsafe {
-            *out = start as usize as u64;
-            *out.add(1) = len as u64;
-            *out.add(2) = capacity as u64;
-        }
+        [start as usize as u64, len as u64, capacity as u64]
     }
 
-    /// The buffer that [`hand_over`] gave away.
-    unsafe fn taken<T>(parts: *const u64) -> rt::vec::Vec<T> {
-        unsafe {
-            let (start, len, capacity) = (*parts, *parts.add(1), *parts.add(2));
-            rt::vec::Vec::from_raw_parts(start as usize as *mut T, len as usize, capacity as usize)
-        }
-    }
-
-    /// `dst` may be anything if there is nothing to copy.
-    unsafe fn take<T: rt::marker::Copy>(parts: *const u64, dst: *mut T) -> u8 {
-        unsafe {
-            let buffer = taken::<T>(parts);
-            if !buffer.is_empty() {
-                rt::ptr::copy_nonoverlapping(buffer.as_ptr(), dst, buffer.len());
-            }
-        }
-        0
-    }
-
-    /// For the integers whose size depends on the target. Blood has only those of a fixed size.
-    unsafe fn take_widened<T: rt::marker::Copy, U>(parts: *const u64, dst: *mut U, widen: fn(T) -> U) -> u8 {
-        unsafe {
-            for (i, element) in taken::<T>(parts).into_iter().enumerate() {
-                dst.add(i).write(widen(element));
-            }
-        }
-        0
+    /// For the integers whose size depends on the target: the same buffer where they have 64 bits.
+    fn widened<T, U>(buffer: rt::vec::Vec<T>, widen: impl rt::ops::Fn(T) -> U) -> rt::vec::Vec<U> {
+        buffer.into_iter().map(widen).collect()
     }
 
     fn hash_of<T: rt::hash::Hash>(value: &T) -> u64 {
@@ -106,29 +95,43 @@ const PRELUDE: &str = r#"
     }
 "#;
 
+/// The buffer belongs to Blood from here on.
+const HAND_OVER: &str = r#"
+    use parts as hand_over;
+"#;
+
+/// The same if Rust's buffers are no blocks of `malloc`: Blood gets a copy that is one.
+const HAND_OVER_A_COPY: &str = r#"
+    fn hand_over<T: rt::marker::Copy>(buffer: rt::vec::Vec<T>) -> [u64; 3] {
+        unsafe extern "C" {
+            fn malloc(size: usize) -> *mut rt::ffi::c_void;
+        }
+        if buffer.is_empty() {
+            return parts(rt::vec::Vec::<T>::new());
+        }
+        let layout = rt::alloc::Layout::for_value(buffer.as_slice());
+        unsafe {
+            let copy = malloc(layout.size()).cast::<T>();
+            if copy.is_null() {
+                rt::alloc::handle_alloc_error(layout);
+            }
+            rt::ptr::copy_nonoverlapping(buffer.as_ptr(), copy, buffer.len());
+            [copy as usize as u64, buffer.len() as u64, buffer.len() as u64]
+        }
+    }
+"#;
+
+/// A plain value of more words than this is passed as a pointer to them.
+pub const REGISTER_WORDS: usize = 4;
+
 /// The source of the module that holds all wrappers.
 pub fn module(krate: &Crate) -> String {
-    let mut source = format!("mod __blood_wrappers {{{PRELUDE}");
+    let hand_over = if krate.uses_malloc { HAND_OVER } else { HAND_OVER_A_COPY };
+    let mut source = format!("mod __blood_wrappers {{{PRELUDE}{hand_over}");
     for shape in &krate.types {
         if let Shape::Object(object) = shape {
             source += &drop_wrapper(object).unwrap_or_default();
         }
-    }
-    for Take { element, symbol } in &krate.takes {
-        let (in_blood, take) = match *element {
-            "usize" => ("u64", "take_widened(parts, dst, |x: usize| x as u64)"),
-            "isize" => ("i64", "take_widened(parts, dst, |x: isize| x as i64)"),
-            element => (element, "take(parts, dst)"),
-        };
-        let _ = write!(
-            source,
-            "
-    #[unsafe(no_mangle)]
-    pub extern \"C\" fn {symbol}(parts: *const u64, dst: *mut {in_blood}) -> u8 {{
-        unsafe {{ {take} }}
-    }}
-"
-        );
     }
     for f in &krate.functions {
         source += &wrapper(f, &f.symbol, argument);
@@ -137,6 +140,7 @@ pub fn module(krate: &Crate) -> String {
                 &wrapper(f, symbol, |i, shape| if i == 0 { lent_self(shape) } else { argument(i, shape) });
         }
     }
+    source += &operations(krate);
     source + "}\n"
 }
 
@@ -145,26 +149,26 @@ fn drop_wrapper(Object { path, drop_symbol, .. }: &Object) -> Option<String> {
     Some(format!(
         "
     #[unsafe(no_mangle)]
-    pub extern \"C\" fn {drop_symbol}(object: *mut {path}) -> u8 {{
-        guard(|| {{ unsafe {{ rt::ptr::drop_in_place(object) }}; 0 }})
+    pub extern \"C\" fn {drop_symbol}(object: *mut {path}) -> Reply {{
+        guard(|| {{ unsafe {{ rt::ptr::drop_in_place(object) }}; Reply {{ status: 0, word: 0 }} }})
     }}
 "
     ))
 }
 
 /// How one parameter arrives, and what the wrapper does with it.
-struct Argument {
+pub struct Argument {
     /// The C parameters.
-    declared: String,
+    pub declared: String,
     /// Turns them into the variable `a<i>`.
-    prepared: String,
+    pub prepared: String,
     /// The argument of the call.
-    passed: String,
+    pub passed: String,
     /// The preparation takes the object out of its storage.
-    moves: bool,
+    pub moves: bool,
 }
 
-fn argument(i: usize, shape: &Shape) -> Argument {
+pub fn argument(i: usize, shape: &Shape) -> Argument {
     let a = format!("a{i}");
     let new = |declared: String, prepared: String| Argument {
         declared,
@@ -203,7 +207,10 @@ fn argument(i: usize, shape: &Shape) -> Argument {
             let (pointer, make) = if *mutable { ("*mut", "slice_mut") } else { ("*const", "slice") };
             new(format!("{a}: {pointer} {element}, {a}_len: u64"), format!("{make}({a}, {len})"))
         }
-        Shape::Plain(_) => new(format!("{a}: *const u64"), decode(shape, &a, 0)),
+        Shape::Plain(_) => {
+            let (declared, prepared) = plain_argument(&a, shape);
+            new(declared, prepared)
+        }
         Shape::String | Shape::Vec(_) | Shape::Message { .. } | Shape::Copied(_) => {
             unreachable!("refused as a parameter")
         }
@@ -215,7 +222,10 @@ fn argument(i: usize, shape: &Shape) -> Argument {
                 new(format!("{a}: *mut {}", object.path), format!("&mut *{a}"))
             }
             Shape::Object(object) => new(format!("{a}: *const {}", object.path), format!("&*{a}")),
-            to => Argument { passed: format!("&{a}"), ..new(format!("{a}: *const u64"), decode(to, &a, 0)) },
+            to => {
+                let (declared, prepared) = plain_argument(&a, to);
+                Argument { passed: format!("&{a}"), ..new(declared, prepared) }
+            }
         },
     }
 }
@@ -233,49 +243,102 @@ fn lent_self(shape: &Shape) -> Argument {
     }
 }
 
+/// The C parameters for a plain value, and the expression that makes it from them.
+fn plain_argument(a: &str, shape: &Shape) -> (String, String) {
+    let count = words(shape);
+    let decoded = decode(shape, "words", 0);
+    if count > REGISTER_WORDS {
+        return (format!("{a}: *const [u64; {count}]"), format!("let words = &*{a}; {decoded}"));
+    }
+    let names: Vec<_> = (0..count).map(|k| format!("{a}_{k}")).collect();
+    let declared = names.iter().map(|name| format!("{name}: u64")).collect::<Vec<_>>().join(", ");
+    (declared, format!("let words: [u64; {count}] = [{}]; {decoded}", names.join(", ")))
+}
+
+/// The variable `value` in the wrapper is the result of this.
+pub fn call(function: &Function, arguments: &[Argument]) -> String {
+    let passed = arguments.iter().map(|a| a.passed.as_str()).collect::<Vec<_>>().join(", ");
+    format!("{}({passed})", function.path)
+}
+
 /// The wrapper `symbol` for the function, with its arguments as `argument` prepares them.
 fn wrapper(function: &Function, symbol: &str, argument: impl Fn(usize, &Shape) -> Argument) -> String {
     let arguments: Vec<Argument> =
         function.parameters.iter().enumerate().map(|(i, (_, s))| argument(i, s)).collect();
-    let mut declared = vec!["out: *mut u64".to_string()];
-    let results = [Some(&function.result), function.error.as_ref()];
-    let slots = results.into_iter().flatten().flat_map(objects);
-    declared.extend(slots.enumerate().map(|(i, object)| format!("slot{i}: *mut {}", object.path)));
-    declared.extend(arguments.iter().map(|a| a.declared.clone()));
+    let mut declared = declared_result(function);
+    declared.extend(arguments.iter().map(|a| a.declared.clone()).filter(|d| !d.is_empty()));
+    let mut call = call(function, &arguments);
+    if let Some(awaited) = &function.awaited {
+        // The call is a part of the future: it may need the runtime as well.
+        call = format!("{}(async move {{ {call}.await }})", awaited.block_on);
+    }
+    let body = format!("{}            let value = {call};\n{}", prepared(&arguments), stored(function));
+    extern_function(symbol, &declared, &body)
+}
 
+pub fn extern_function(symbol: &str, declared: &[String], body: &str) -> String {
+    format!(
+        "
+    #[unsafe(no_mangle)]
+    pub extern \"C\" fn {symbol}({}) -> Reply {{
+        guard(|| {{
+{body}        }})
+    }}
+",
+        declared.join(", ")
+    )
+}
+
+/// The C parameters for the result: `out`, if it is needed, and the slots.
+pub fn declared_result(function: &Function) -> Vec<String> {
+    let mut declared = Vec::new();
+    if needs_out(function) {
+        declared.push("out: *mut u64".to_string());
+    }
+    let slots = slots(function).enumerate();
+    declared.extend(slots.map(|(i, object)| format!("slot{i}: *mut {}", object.path)));
+    declared
+}
+
+fn results(function: &Function) -> impl Iterator<Item = &Shape> {
+    [Some(&function.result), function.error.as_ref()].into_iter().flatten()
+}
+
+pub fn needs_out(function: &Function) -> bool {
+    results(function).any(|shape| words(shape) > 1)
+}
+
+pub fn slots(function: &Function) -> impl Iterator<Item = &Object> {
+    results(function).flat_map(objects)
+}
+
+/// The statements that make the arguments.
+pub fn prepared(arguments: &[Argument]) -> String {
     // Moves first: whichever way the wrapper returns, the caller's storage is then empty.
     let (moves, others): (Vec<_>, Vec<_>) = arguments.iter().partition(|a| a.moves);
     let mut body = String::new();
     for argument in moves.into_iter().chain(others) {
         let _ = writeln!(body, "            {}", argument.prepared);
     }
-    let passed = arguments.iter().map(|a| a.passed.as_str()).collect::<Vec<_>>().join(", ");
-    let _ = writeln!(body, "            let value = {}({passed});", function.path);
+    body
+}
 
+/// The statement that hands the variable `value` to Blood and gives the `Reply`.
+pub fn stored(function: &Function) -> String {
     let mut slots = 0;
-    let mut store =
-        |shape, status| format!("{{ unsafe {{ {}}} {status} }}", encode(shape, "value", 0, &mut slots));
+    let mut store = |shape, status| {
+        let stored = encode(shape, "value", 0, &mut slots);
+        format!("{{ let mut word = 0; unsafe {{ {stored}}} Reply {{ status: {status}, word }} }}")
+    };
     let result = store(&function.result, 0);
-    let _ = match &function.error {
-        None => writeln!(body, "            {result}"),
-        Some(error) => writeln!(
-            body,
+    match &function.error {
+        None => format!("            {result}\n"),
+        Some(error) => format!(
             "            match value {{\n                rt::result::Result::Ok(value) => {result}\n                \
-             rt::result::Result::Err(value) => {}\n            }}",
+             rt::result::Result::Err(value) => {}\n            }}\n",
             store(error, 1)
         ),
-    };
-    format!(
-        "
-    #[unsafe(no_mangle)]
-    pub extern \"C\" fn {}({}) -> u8 {{
-        guard(|| {{
-{body}        }})
-    }}
-",
-        symbol,
-        declared.join(", ")
-    )
+    }
 }
 
 /// The objects in a result, in the order in which [`encode`] numbers their slots.

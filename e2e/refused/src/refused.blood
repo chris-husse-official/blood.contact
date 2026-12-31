@@ -76,6 +76,6 @@ fn method_that_rust_skips(p: geom.Polygon) needs { geom.Rust } {
     let _ = p.debug_dump() // refused: dot_call
 }
 
-fn call_from_another_thread() needs { geom.Rust, std.tasks.Tasks } {
-    let _ = std.tasks.par_map([1.0f64]) { x => geom.midpoint(ORIGIN, ORIGIN) } // refused: service_wiring
+fn object_read_by_several_threads(p: geom.Polygon) needs { geom.Rust, std.tasks.Tasks } {
+    std.tasks.par_for([1.0f64], { _ => p.touch() }) // refused: worker_violation
 }

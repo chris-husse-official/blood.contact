@@ -2,19 +2,19 @@
 //!
 //! The description holds no compiler types, so it outlives the analysis run.
 
+mod futures;
+
 use crate::borrows::{self, Source};
 use crate::generic;
 use crate::marks::{self, ExposedType, Methods};
 use crate::traits::{self, Method, TraitMethod};
+use rustc_ast::expand::allocator::AllocatorKind;
 use rustc_hir::LangItem;
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId, LOCAL_CRATE};
-use rustc_infer::infer::TyCtxtInferExt;
 use rustc_middle::middle::stability::EvalResult;
 use rustc_middle::ty::{self, AdtDef, GenericArgs, GenericArgsRef, Ty, TyCtxt, TypingEnv};
 use rustc_span::{DUMMY_SP, Span, Symbol, kw, sym};
-use rustc_trait_selection::infer::InferCtxtExt;
-use rustc_trait_selection::traits::{ObligationCause, ObligationCtxt};
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
 pub struct Crate {
@@ -23,15 +23,10 @@ pub struct Crate {
     /// Each is a [`Shape::Plain`], a [`Shape::Object`] or a [`Shape::Message`].
     pub types: Vec<Shape>,
     pub functions: Vec<Function>,
-    pub takes: Vec<Take>,
+    /// Whether a buffer of scalars is a block of `malloc`, which `free` can end. Rust's own allocator uses
+    /// `malloc` on every Unix; elsewhere, or if a crate brings a `#[global_allocator]`, nobody knows.
+    pub uses_malloc: bool,
     pub skipped: Vec<Skipped>,
-}
-
-/// The function that copies a buffer of a result to Blood and frees it.
-pub struct Take {
-    /// The type of the elements.
-    pub element: &'static str,
-    pub symbol: String,
 }
 
 /// A public method of an exposed type that Blood does not get.
@@ -98,16 +93,15 @@ impl Shape {
         }
     }
 
-    /// The element types of the buffers that such a value may own.
-    pub fn buffers(&self) -> BTreeSet<&'static str> {
+    /// Whether such a value may own a buffer.
+    pub fn owns_buffer(&self) -> bool {
         match self {
-            Shape::String | Shape::Message { .. } => BTreeSet::from(["u8"]),
-            Shape::Vec(element) => BTreeSet::from([*element]),
+            Shape::String | Shape::Vec(_) | Shape::Message { .. } => true,
             Shape::Plain(plain) => {
-                plain.variants.iter().flat_map(|v| &v.fields).flat_map(|f| f.shape.buffers()).collect()
+                plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.owns_buffer())
             }
-            Shape::Ref { to, .. } | Shape::Copied(to) => to.buffers(),
-            Shape::Scalar(_) | Shape::Str | Shape::Slice { .. } | Shape::Object(_) => BTreeSet::new(),
+            Shape::Ref { to, .. } | Shape::Copied(to) => to.owns_buffer(),
+            Shape::Scalar(_) | Shape::Str | Shape::Slice { .. } | Shape::Object(_) => false,
         }
     }
 }
@@ -156,6 +150,9 @@ pub struct Object {
     pub lifetimes: usize,
     /// The wrapper that drops it. A `Copy` type has none: Blood keeps its bytes inline and copies them.
     pub drop_symbol: Option<String>,
+    /// Whether the type is `Send`, and whether it is `Sync`, each for every lifetime.
+    pub send: bool,
+    pub sync: bool,
 }
 
 pub struct Function {
@@ -171,6 +168,27 @@ pub struct Function {
     pub error: Option<Shape>,
     /// What each lifetime in the result comes from, in the order in which they stand in it. None: `'static`.
     pub borrows: Vec<Vec<Source>>,
+    /// Only for a function that returns a future. `result` and `error` are what the future gives.
+    pub awaited: Option<Awaited>,
+}
+
+pub struct Awaited {
+    /// The path of the function that runs the future to its end.
+    pub block_on: String,
+    pub start: Option<Start>,
+}
+
+/// The other way to call such a function: the future goes on by itself while Blood does something else.
+pub struct Start {
+    /// The path of the function that hands a future to the runtime.
+    pub spawn: String,
+    /// The type of the operation in Blood.
+    pub type_name: String,
+    /// The wrapper that starts it, and the one that waits for its result.
+    pub symbol: String,
+    pub wait: String,
+    /// The parameters that the operation borrows until it has ended. It has copies of all others.
+    pub lent: Vec<usize>,
 }
 
 /// Describes the crate. Everything that cannot cross is reported as a compile error, or as skipped if the
@@ -183,11 +201,14 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
         prefix: format!("__blood_{}", tcx.crate_name(LOCAL_CRATE)),
         paths: paths_from_root(tcx),
         types: &marked.types,
+        functions: &marked.functions,
+        runtime: Default::default(),
         symbols: HashMap::new(),
         objects: HashMap::new(),
         messages: HashMap::new(),
         skipped: Vec::new(),
     };
+    collector.check_runtime(&marked);
     // In this order because each step relies on what the one before has checked.
     marked.types.iter().enumerate().for_each(|(i, _)| collector.check_type(i));
     tcx.dcx().abort_if_errors();
@@ -197,7 +218,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
     for t in &marked.types {
         functions.extend(collector.methods(t));
     }
-    for item in marked.functions {
+    for &item in &marked.functions {
         let args = GenericArgs::identity_for_item(tcx, item);
         match collector.function((item, args), None, None) {
             Ok(function) => functions.push(function),
@@ -212,8 +233,6 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
         _ => None,
     });
     types.extend(messages.collect::<BTreeMap<_, _>>().into_values());
-    let results = functions.iter().flat_map(|f| [Some(&f.result), f.error.as_ref()]).flatten();
-    let elements: BTreeSet<_> = types.iter().chain(results).flat_map(Shape::buffers).collect();
     // No function or type has a name that starts with a digit, so none can have the symbols that are made here.
     let lent: BTreeSet<_> =
         functions.iter().filter_map(|f| Some(f.result.lent_mut()?.name.clone())).collect();
@@ -226,15 +245,17 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
             f.lent_symbol = Some(format!("{}__0lent{item}", collector.prefix));
         }
     }
-    let take = |element| Take { element, symbol: format!("{}__0take_{element}", collector.prefix) };
-    Crate {
-        takes: elements.into_iter().map(take).collect(),
+    let mut krate = Crate {
         name: tcx.crate_name(LOCAL_CRATE).to_string(),
         target: tcx.sess.opts.target_triple.tuple().to_string(),
+        uses_malloc: tcx.sess.target.families.iter().any(|f| f == "unix")
+            && tcx.allocator_kind(()) != Some(AllocatorKind::Global),
         types,
         functions,
         skipped: collector.skipped,
-    }
+    };
+    futures::check_names(&mut krate);
+    krate
 }
 
 /// A path for every type and function that code in a child module of the crate root can name.
@@ -289,6 +310,9 @@ struct Collector<'a, 'tcx> {
     prefix: String,
     paths: HashMap<DefId, String>,
     types: &'a [ExposedType],
+    /// The exposed free functions.
+    functions: &'a [DefId],
+    runtime: futures::Runtime,
     /// Every symbol so far, with the item it is for and where to report that one.
     symbols: HashMap<String, (String, Span)>,
     /// The opaque types without their lifetimes, once [`Self::exposed_type`] has described them.
@@ -362,25 +386,6 @@ impl<'tcx> Collector<'_, 'tcx> {
             || self.plain(ty).is_some_and(|shape| !matches!(shape, Shape::Plain(plain) if named(&plain)))
     }
 
-    /// Whether the type is `Copy` for every lifetime, and not only for `'static`.
-    fn is_copy(&self, t: &ExposedType) -> bool {
-        let (tcx, ty) = (self.tcx, t.ty(self.tcx));
-        let env = match t.alias {
-            Some(_) => generic::without_bounds(),
-            None => TypingEnv::non_body_analysis(tcx, t.item),
-        };
-        let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(env);
-        let ocx = ObligationCtxt::new(&infcx);
-        ocx.register_bound(
-            ObligationCause::dummy(),
-            env,
-            ty,
-            tcx.require_lang_item(LangItem::Copy, DUMMY_SP),
-        );
-        ocx.evaluate_obligations_error_on_ambiguity().is_empty()
-            && ocx.resolve_regions(CRATE_DEF_ID, env, []).is_empty()
-    }
-
     fn exposed_type(&mut self, t: &ExposedType) -> Option<Shape> {
         let (tcx, env) = (self.tcx, TypingEnv::fully_monomorphized());
         let ty = t.ty(tcx);
@@ -391,7 +396,10 @@ impl<'tcx> Collector<'_, 'tcx> {
             this.error(t.span, t.name.as_str(), message);
             None
         };
-        let is_copy = self.is_copy(t);
+        let has = |trait_| generic::implements(tcx, generic::env_of(tcx, t), trait_, ty);
+        let is_copy = has(tcx.require_lang_item(LangItem::Copy, DUMMY_SP));
+        let send = has(tcx.get_diagnostic_item(sym::Send).expect("a trait of the standard library"));
+        let sync = has(tcx.require_lang_item(LangItem::Sync, DUMMY_SP));
         // Those of a type that is not generic are its parameters, too.
         let lifetimes = tcx.generics_of(t.named()).count();
         let ty = self.erased(ty);
@@ -418,7 +426,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             _ => format!("<{}>", vec!["'static"; lifetimes].join(", ")),
         };
         let (name, path) = (t.name.to_string(), format!("{}{arguments}", self.paths[&t.named()]));
-        let object = Object { name, path, size: layout.size.bytes(), lifetimes, drop_symbol };
+        let object = Object { name, path, size: layout.size.bytes(), lifetimes, drop_symbol, send, sync };
         self.objects.insert(ty, object.clone());
         Some(Shape::Object(object))
     }
@@ -453,7 +461,6 @@ impl<'tcx> Collector<'_, 'tcx> {
                 Some(Shape::Plain(Plain { kind: PlainKind::Ordering, variants }))
             }
             ty::Adt(adt, args) if self.is_vec(adt) => {
-                // The take function frees the buffer with the global allocator.
                 let allocator = args.type_at(1).ty_adt_def()?;
                 let is_global = self.tcx.is_lang_item(allocator.did(), LangItem::GlobalAlloc);
                 scalar(args.type_at(0)).filter(|_| is_global).map(Shape::Vec)
@@ -589,7 +596,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 
     /// The element of a slice, which both languages read in place.
     fn element(&self, ty: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
-        let plain = self.plain(ty).filter(|shape| shape.buffers().is_empty());
+        let plain = self.plain(ty).filter(|shape| !shape.owns_buffer());
         let why = match plain {
             Some(shape) if self.c_layout(ty).is_some_and(|(size, _)| size > 0) => return Ok(shape),
             Some(Shape::Plain(Plain { kind: PlainKind::Struct(_), .. })) => {
@@ -759,7 +766,7 @@ impl<'tcx> Collector<'_, 'tcx> {
     /// Why no method of the type can take `self`, and what helps, if it is plain and owns a text or a list.
     fn why_no_self(&self, t: &ExposedType) -> Option<String> {
         let shape = self.plain(t.ty(self.tcx))?;
-        if shape.buffers().is_empty() {
+        if !shape.owns_buffer() {
             return None;
         }
         let is_enum = self.tcx.def_kind(t.item) == DefKind::Enum;
@@ -810,8 +817,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 
         let of_alias = owner.is_some_and(|owner| owner.alias.is_some());
         let signature = match of_trait {
-            Some(m) => traits::normalized(tcx, item, m.signature(tcx, signature)),
-            None if of_alias => traits::normalized(tcx, item, signature),
+            Some(m) => generic::normalized(tcx, item, m.signature(tcx, signature)),
+            None if of_alias => generic::normalized(tcx, item, signature),
             None => signature,
         };
         let mut parameters = Vec::new();
@@ -821,16 +828,17 @@ impl<'tcx> Collector<'_, 'tcx> {
             let shape = self.parameter(*ty).map_err(refused)?;
             parameters.push((name, shape));
         }
-        let (ok, error) = match *signature.output().kind() {
+        let future_gives = self.future_output(item, signature.output());
+        let output = future_gives.unwrap_or(signature.output());
+        let (ok, error) = match *output.kind() {
             ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => {
                 (args.type_at(0), Some(args.type_at(1)))
             }
-            _ => (signature.output(), None),
+            _ => (output, None),
         };
         let result = self.result(ok).map_err(|Refusal { ty, why }| format!("the result `{ty}` {why}"))?;
-        // The error may be written as `<T as FromStr>::Err`. No lifetime in it matters, because it is copied.
-        let env = TypingEnv::non_body_analysis(tcx, item);
-        let error = error.map(|e| tcx.try_normalize_erasing_regions(env, e).unwrap_or(e));
+        // The error may be written as `<T as FromStr>::Err`.
+        let error = error.map(|e| generic::normalized(tcx, item, e));
         let message_type = error.and_then(|e| self.named_error(e));
         let error = error.map(|e| self.error_type(item, e)).transpose()?;
         let alias = |ty| {
@@ -845,7 +853,8 @@ impl<'tcx> Collector<'_, 'tcx> {
             bounds.instantiate(tcx, args).predicates
         };
         borrows::check_bounds(tcx, bounds)?;
-        let borrows = borrows::sources(tcx, item, signature, ok, &result, &parameters, &alias)?;
+        let known = borrows::Known::in_body(tcx, item, args, signature, output);
+        let borrows = borrows::sources(&known, signature, ok, &result, &parameters, &alias)?;
 
         let (path, name, blood_name) = match owner {
             Some(owner) => (
@@ -866,13 +875,11 @@ impl<'tcx> Collector<'_, 'tcx> {
                 (path.clone(), ident.name.to_string(), ident.name.to_string())
             }
         };
+        let block_on = future_gives.map(|_| self.block_on()).transpose()?;
         // Last, because these reserve the names.
         let span = owner.filter(|_| !item.is_local()).map_or(tcx.def_span(item), |owner| owner.span);
         let symbol = self.symbol(&name, blood_name.clone(), span)?;
-        if let Some(Shape::Message { name, .. }) = &error {
-            self.messages.entry(name.clone()).or_insert((message_type, blood_name));
-        }
-        Ok(Function {
+        let mut function = Function {
             owner: owner.map(|o| o.name.to_string()),
             name: bare_name.to_string(),
             path,
@@ -882,13 +889,28 @@ impl<'tcx> Collector<'_, 'tcx> {
             result,
             error,
             borrows,
-        })
+            awaited: None,
+        };
+        if let Some(block_on) = block_on {
+            let start = match self.start(item, owner, signature, output, &function) {
+                Ok(start) => Some(start),
+                Err(reason) => {
+                    self.skipped.push(Skipped { item: futures::start_name(&function), reason });
+                    None
+                }
+            };
+            function.awaited = Some(Awaited { block_on, start });
+        }
+        if let Some(Shape::Message { name, .. }) = &function.error {
+            self.messages.entry(name.clone()).or_insert((message_type, blood_name));
+        }
+        Ok(function)
     }
 
     fn parameter(&self, ty: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
         let shape = self.shape(ty)?;
         let why = match &shape {
-            shape if !shape.buffers().is_empty() => {
+            shape if shape.owns_buffer() => {
                 "owns a text or a list, as only a result can: take `&str` or `&[T]` instead"
             }
             shape if shape.optional().is_some() => match shape.optional() {
@@ -939,7 +961,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                     let ty::Adt(_, args) = of.kind() else { unreachable!("a `Vec` is one") };
                     Ok(Shape::Slice { mutable: false, element: Box::new(self.element(args.type_at(0))?) })
                 }
-                to if to.buffers().is_empty() => Ok(Shape::Copied(Box::new(to.clone()))),
+                to if !to.owns_buffer() => Ok(Shape::Copied(Box::new(to.clone()))),
                 _ => refuse("owns a text or a list that stays in Rust: return its parts, or a copy of it"),
             },
             _ => Ok(shape),
@@ -984,15 +1006,15 @@ impl<'tcx> Collector<'_, 'tcx> {
             ));
         }
 
-        let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(env);
         let implements = |name| {
             let item = tcx.get_diagnostic_item(name).expect("a trait of the standard library");
-            infcx.type_implements_trait(item, [ty], env).must_apply_modulo_regions()
+            generic::implements(tcx, env, item, ty)
         };
         let has_display = implements(sym::Display);
         if !has_display && !implements(sym::Debug) {
             return Err(format!(
-                "the error `{ty}` is not plain data, and it has no text either: implement `Display` or `Debug`"
+                "the error `{ty}` is not plain data, and it has no text either: implement `Display` or `Debug`, \
+                 for every lifetime"
             ));
         }
         Ok(Shape::Message { name, has_display })
@@ -1003,6 +1025,18 @@ impl<'tcx> Collector<'_, 'tcx> {
         let adt = ty.ty_adt_def()?;
         let is_wrapper = adt.is_box() || self.is_string(adt) || self.is_vec(adt) || self.is_option(adt);
         (!is_wrapper).then_some(adt.did())
+    }
+}
+
+/// The name in Blood of a type that the crate defines.
+fn type_name(shape: &Shape) -> Option<String> {
+    match shape {
+        Shape::Object(Object { name, .. })
+        | Shape::Message { name, .. }
+        | Shape::Plain(Plain { kind: PlainKind::Struct(name) | PlainKind::Enum(name), .. }) => {
+            Some(name.clone())
+        }
+        _ => None,
     }
 }
 

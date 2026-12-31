@@ -1,0 +1,53 @@
+/// What a call into Rust allocates in Blood. Rust's own allocations are not counted.
+namespace speedapp
+
+test "values_text_and_views_allocate_nothing" {
+    provide { speed.Rust } {
+        let t = speed.Track.new("a track")
+        defer t.release()
+        let p = speed.Point { x: 3.0, y: 4.0 }
+        // The first push makes Rust allocate, and touches whatever else is only done once.
+        t.push(p)
+        let text = "a text of more than twenty-three bytes"
+        let before = std.perf.heap_allocs()
+        for _ in 0..10 {
+            t.push(p)
+            t.touch()
+            assert t.len() > 0 && t.scaled(2.0, 1) > 0.0
+            assert speed.midpoint(p, p) == p
+            assert t.side(1.0) is .Left | .Right
+            assert t.point(1) == .Some(p) && t.point(5000) is .None
+            assert (try t.height(0)) is .Ok(_) && (try t.height(5000)) is .Err(_)
+            assert speed.text_len(text) == text.len()
+            assert t.name() == "a track"
+        }
+        assert std.perf.heap_allocs() == before
+    }
+}
+
+/// Text and lists get one buffer at most, whether Rust's own is kept (more than 4 KB) or a smaller one is made.
+test "one_buffer_for_text_and_lists" {
+    provide { speed.Rust } {
+        for (len, want) in [(0u32, 0u64), (16, 0), (24, 1), (1000, 1), (10_000, 1)] {
+            let before = std.perf.heap_allocs()
+            let text = speed.text(len)
+            assert std.perf.heap_allocs() - before == want && text.len() == len.to_u64()
+        }
+        for (len, want) in [(0u32, 0u64), (1, 1), (16, 1), (10_000, 1)] {
+            let before = std.perf.heap_allocs()
+            let list = speed.numbers(len)
+            assert std.perf.heap_allocs() - before == want && list.len() == len.to_u64()
+        }
+    }
+}
+
+/// An object has one box, and a buffer of Rust's that Blood keeps is not copied.
+test "one_box_for_an_object" {
+    provide { speed.Rust } {
+        let before = (std.perf.heap_allocs(), std.perf.buffer_copies())
+        speed.Large.new(7).release()
+        assert std.perf.heap_allocs() - before.0 == 1
+        let list = speed.numbers(10_000)
+        assert list[9999] == 7 && std.perf.buffer_copies() == before.1
+    }
+}
