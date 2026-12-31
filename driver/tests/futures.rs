@@ -200,8 +200,8 @@ fn futures_that_cannot_be_run() {
         &["`f` cannot be exposed", "#[blood::block_on] fn block_on<F: Future>(future: F) -> F::Output"],
     );
     refused(
-        &format!("{RUNTIME} #[blood::visible] pub async fn f() -> Vec<String> {{ vec![] }}"),
-        &["the result `Vec<String>`"],
+        &format!("{RUNTIME} #[blood::visible] pub async fn f() -> Vec<i128> {{ vec![] }}"),
+        &["the result `Vec<i128>`"],
     );
     refused(
         &format!(

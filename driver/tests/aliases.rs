@@ -225,7 +225,7 @@ fn aliases_that_cannot_be_exposed() {
     let twice = format!("#[blood::expose] pub type A = {set}; #[blood::expose] pub type B = {set};");
     refused(&twice, &["`B`", "already", "`A`"]);
     refused(
-        "#[blood::visible] pub fn f(x: &std::collections::BTreeSet<u8>) {}",
+        "#[blood::visible] pub fn f(x: &std::collections::BinaryHeap<u8>) {}",
         &["`x`", "generic", "#[blood::expose] pub type"],
     );
     refused(

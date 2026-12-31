@@ -20,6 +20,15 @@
 //! is a `malloc` block of `capacity` elements: the caller uses it as its own and frees it with `free`. There is
 //! none if the capacity is 0. The elements of `Vec<usize>` and `Vec<isize>` have 64 bits on every target.
 //!
+//! `String` and `Vec<scalar>` as parameters are a pointer and a length, too: the wrapper copies them. Data of any
+//! other size crosses as a stream (see [`crate::parcel`]). If a result came in buffers of its own, its six words go
+//! back to
+//!
+//! ```text
+//! __blood_<crate>__0release(parts: *const u64) -> Reply
+//! __blood_<crate>__0stack() -> Reply                      // where the stack ends; only for types that hold themselves
+//! ```
+//!
 //! The caller must not pass the address of one object as `&mut T` and, in the same call, a second time in
 //! any way: Rust relies on `&mut` being the only access. The wrappers cannot check that. Blood does, because
 //! it lends the storage of a `&mut` parameter as `mut`. The same holds for a `&mut` slice.
@@ -28,7 +37,8 @@
 
 use crate::encode::{checked, decode, encode, words};
 use crate::operations::operations;
-use crate::subset::{Crate, Function, Object, Shape};
+use crate::parcel;
+use crate::subset::{Crate, Function, Nested, Object, Shape};
 use std::fmt::Write;
 
 const PRELUDE: &str = r#"
@@ -81,6 +91,15 @@ const PRELUDE: &str = r#"
         buffer.into_iter().map(widen).collect()
     }
 
+    /// A list of its own for Rust, of numbers whose size may depend on the target.
+    fn sized<T: rt::convert::TryFrom<U>, U: rt::marker::Copy>(list: &[U]) -> rt::vec::Vec<T> {
+        let fits = |x: &U| match T::try_from(*x) {
+            rt::result::Result::Ok(x) => x,
+            rt::result::Result::Err(_) => rt::panic!("a number from Blood does not fit this target"),
+        };
+        rt::iter::Iterator::collect(rt::iter::Iterator::map(list.iter(), fits))
+    }
+
     fn hash_of<T: rt::hash::Hash>(value: &T) -> u64 {
         let mut hasher = rt::hash::DefaultHasher::new();
         value.hash(&mut hasher);
@@ -97,7 +116,7 @@ const PRELUDE: &str = r#"
 
 /// The buffer belongs to Blood from here on.
 const HAND_OVER: &str = r#"
-    use parts as hand_over;
+    use self::parts as hand_over;
 "#;
 
 /// The same if Rust's buffers are no blocks of `malloc`: Blood gets a copy that is one.
@@ -194,6 +213,15 @@ pub fn module(krate: &Crate) -> String {
             source += &drop_wrapper(object).unwrap_or_default();
         }
     }
+    if krate.uses_streams() {
+        source += &parcel::module(&krate.data, &krate.foreign);
+        let body = "            unsafe { stream::release(parts) }; Reply { status: 0, word: 0 }\n";
+        source += &extern_function(&krate.release_symbol(), &["parts: *const u64".into()], body);
+        if let Some(symbol) = krate.stack_symbol() {
+            let body = "            Reply { status: 0, word: stream::stack_end() as u64 }\n";
+            source += &extern_function(&symbol, &[], body);
+        }
+    }
     for f in &krate.functions {
         source += &wrapper(f, &f.symbol, argument);
         if let Some(symbol) = &f.lent_symbol {
@@ -272,7 +300,24 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
             let (declared, prepared) = plain_argument(&a, shape);
             new(declared, prepared)
         }
-        Shape::String | Shape::Vec(_) | Shape::Message { .. } | Shape::Copied(_) => {
+        Shape::String => new(
+            format!("{a}: *const u8, {a}_len: u64"),
+            format!("rt::string::String::from(rt::str::from_utf8_unchecked(slice({a}, {len})))"),
+        ),
+        Shape::Vec(element) => {
+            let (in_blood, copy) = match *element {
+                "usize" => ("u64", "sized::<usize, u64>"),
+                "isize" => ("i64", "sized::<isize, i64>"),
+                element => (element, "<[_]>::to_vec"),
+            };
+            new(format!("{a}: *const {in_blood}, {a}_len: u64"), format!("{copy}(slice({a}, {len}))"))
+        }
+        Shape::Nested(Nested { source, passed, .. }) => {
+            let (value, passed) = parcel::argument(source, *passed, &a);
+            let prepared = format!("let {a} = {value};");
+            Argument { declared: String::new(), prepared, passed, moves: false }
+        }
+        Shape::Message { .. } | Shape::Copied(_) | Shape::Definition(_) => {
             unreachable!("refused as a parameter")
         }
         Shape::Object(object) => {
@@ -327,13 +372,14 @@ fn wrapper(function: &Function, symbol: &str, argument: impl Fn(usize, &Shape) -
     let arguments: Vec<Argument> =
         function.parameters.iter().enumerate().map(|(i, (_, s))| argument(i, s)).collect();
     let mut declared = declared_result(function);
-    declared.extend(arguments.iter().map(|a| a.declared.clone()).filter(|d| !d.is_empty()));
+    declared.extend(declared_arguments(function, &arguments));
     let mut call = call(function, &arguments);
     if let Some(awaited) = &function.awaited {
         // The call is a part of the future: it may need the runtime as well.
         call = format!("{}(async move {{ {call}.await }})", awaited.block_on);
     }
-    let body = format!("{}            let value = {call};\n{}", prepared(&arguments), stored(function));
+    let body =
+        format!("{}            let value = {call};\n{}", prepared(function, &arguments), stored(function));
     extern_function(symbol, &declared, &body)
 }
 
@@ -348,6 +394,12 @@ pub fn extern_function(symbol: &str, declared: &[String], body: &str) -> String 
 ",
         declared.join(", ")
     )
+}
+
+/// The C parameters for the arguments. A unit has none, and those that cross as a stream share theirs.
+pub fn declared_arguments(function: &Function, arguments: &[Argument]) -> Vec<String> {
+    let each = arguments.iter().map(|a| a.declared.clone()).filter(|declared| !declared.is_empty());
+    each.chain(function.takes_a_stream().then(|| parcel::PARAMETERS.into())).collect()
 }
 
 /// The C parameters for the result: `out`, if it is needed, and the slots.
@@ -374,10 +426,13 @@ pub fn slots(function: &Function) -> impl Iterator<Item = &Object> {
 }
 
 /// The statements that make the arguments.
-pub fn prepared(arguments: &[Argument]) -> String {
+pub fn prepared(function: &Function, arguments: &[Argument]) -> String {
     // Moves first: whichever way the wrapper returns, the caller's storage is then empty.
     let (moves, others): (Vec<_>, Vec<_>) = arguments.iter().partition(|a| a.moves);
     let mut body = String::new();
+    if function.takes_a_stream() {
+        let _ = writeln!(body, "            {}", parcel::reader(function.takes_deep_data()));
+    }
     for argument in moves.into_iter().chain(others) {
         let _ = writeln!(body, "            {}", argument.prepared);
     }

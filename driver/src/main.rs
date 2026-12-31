@@ -29,6 +29,7 @@ mod encode;
 mod generic;
 mod marks;
 mod operations;
+mod parcel;
 mod subset;
 mod traits;
 mod view;

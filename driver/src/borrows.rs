@@ -338,6 +338,7 @@ fn check_source(
             Shape::Plain(_) => "which crosses as a copy",
             _ => return Ok(()),
         },
+        Shape::Nested(_) => "which crosses as a copy",
         _ => return Ok(()),
     };
     Err(format!("its result borrows from `{name}`, {why}"))
