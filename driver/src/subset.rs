@@ -1093,10 +1093,12 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             let function = match no_self {
                 Some(why) => Err(why.clone()),
                 None => {
-                    // Its own type parameters come after those of the type.
-                    self.scope = [&t.elements[..], &erased::type_parameters(tcx, method.def_id)].concat();
-                    let function =
-                        args.and_then(|args| self.function((method.def_id, args), Some(t), None, None));
+                    let function = args.and_then(|args| {
+                        // Its own type parameters come after those of the type.
+                        let own = erased::new_parameters(tcx, method.def_id, args, t.elements.len());
+                        self.scope.extend(own);
+                        self.function((method.def_id, args), Some(t), None, None)
+                    });
                     self.scope = t.elements.clone();
                     function
                 }

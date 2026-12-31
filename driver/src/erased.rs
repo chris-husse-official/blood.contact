@@ -306,6 +306,10 @@ pub type Needs = BTreeSet<(usize, &'static str)>;
 pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, String> {
     let mut found = Needs::new();
     let mut left: Vec<(Clause<'tcx>, usize)> = bounds.iter().map(|b| (*b, 0)).collect();
+    // `T: 'a` alone says nothing, as no value of Blood borrows. With `'a: 'static` it does.
+    let static_too = bounds.iter().any(|bound| {
+        matches!(bound.kind().skip_binder(), ClauseKind::RegionOutlives(of) if !is_some_lifetime(of.1))
+    });
     while let Some((bound, depth)) = left.pop() {
         match bound.kind().skip_binder() {
             ClauseKind::Trait(of) => {
@@ -342,7 +346,9 @@ pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, 
                     }
                 }
             }
-            ClauseKind::TypeOutlives(ty::OutlivesPredicate(ty, _)) if !parameters(tcx, ty).is_empty() => {
+            ClauseKind::TypeOutlives(ty::OutlivesPredicate(ty, lifetime))
+                if !parameters(tcx, ty).is_empty() && (static_too || !is_some_lifetime(lifetime)) =>
+            {
                 return Err(TELLS_APART.into());
             }
             _ => {}
@@ -350,6 +356,11 @@ pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, 
     }
     found.retain(|(_, name)| !ALWAYS.contains(name));
     Ok(found)
+}
+
+/// Whether it is a lifetime that the caller chooses, and neither `'static` nor all of them.
+fn is_some_lifetime(lifetime: ty::Region<'_>) -> bool {
+    matches!(lifetime.kind(), ty::ReEarlyParam(_) | ty::ReLateParam(_) | ty::ReErased)
 }
 
 const TELLS_APART: &str = "it needs `T: 'static`, with which Rust can tell types apart, and all types of Blood are \
@@ -372,17 +383,33 @@ pub fn needs_of<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, args: GenericArgsRef<'tcx>
     needs(tcx, &bounds(tcx, item, args))
 }
 
-/// What the `pub type` itself asks for: `pub type Queue<T: PartialEq> = ..`. Rust ignores that, and Blood does not.
+/// What the `pub type` itself asks for, as in `pub type Queue<T: PartialEq> = ..`, and the type that it is for. Rust
+/// ignores the first, and Blood does not.
 pub fn written<'tcx>(tcx: TyCtxt<'tcx>, t: &ExposedType) -> Result<Needs, String> {
     let alias = t.alias.expect("only a `pub type` has parameters for Blood");
     let args = arguments(tcx, alias, |_| WORDS, |_| tcx.lifetimes.re_erased.into());
-    needs(tcx, &bounds(tcx, alias, args))
+    let mut all = needs(tcx, &bounds(tcx, alias, args))?;
+    if let ty::Adt(adt, of_type) = tcx.type_of(alias).instantiate(tcx, args).kind() {
+        // Its `Drop` has the same.
+        all.extend(needs(tcx, &bounds(tcx, adt.did(), of_type))?);
+    }
+    Ok(all)
 }
 
-/// Whether the function takes a value of Blood, and not only a borrow of one: what it needs, a container needs that
-/// holds the value from then on.
-pub fn takes_value<'tcx>(tcx: TyCtxt<'tcx>, inputs: &[Ty<'tcx>]) -> bool {
-    inputs.iter().any(|ty| !ty.is_ref() && parameter(tcx, *ty).is_some())
+/// The parameters of which the function takes a value, and not only a borrow of one.
+pub fn taken<'tcx>(tcx: TyCtxt<'tcx>, inputs: &[Ty<'tcx>]) -> BTreeSet<usize> {
+    inputs.iter().filter_map(|ty| parameter(tcx, *ty)).collect()
+}
+
+/// The names of the type parameters that `item` has itself, if `args` gives it new ones, after the first `count`.
+pub fn new_parameters<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    item: DefId,
+    args: GenericArgsRef<'tcx>,
+    count: usize,
+) -> Vec<Symbol> {
+    let is_new = |ty: Ty<'tcx>| parameter(tcx, ty).is_some_and(|p| p >= count);
+    if args.types().any(is_new) { type_parameters(tcx, item) } else { Vec::new() }
 }
 
 /// `K: hash, V: ..` as the parameters of a type or a function.

@@ -117,10 +117,19 @@ fn free_functions() {
 #[test]
 fn refusals() {
     let queue = "#[blood::expose] pub type Queue<T> = std::collections::VecDeque<T>;";
-    let cases: [(&str, &[&str]); 6] = [
+    let cases: [(&str, &[&str]); 9] = [
         // One of Rust's own types would stand for all of Blood's.
         ("#[blood::visible] pub fn keep<T: std::any::Any>(_: T) {}", &["`keep`", "tell types apart"]),
         ("#[blood::visible] pub fn keep<T: 'static>(_: T) {}", &["`keep`", "tell types apart"]),
+        (
+            "#[blood::visible] pub fn keep<'a, T: 'a>(_: T, _: &'a str) where 'a: 'static {}",
+            &["`keep`", "tell types apart"],
+        ),
+        ("#[blood::visible] pub fn keep<T>(_: T) where for<'a> T: 'a {}", &["`keep`", "tell types apart"]),
+        (
+            "pub struct Kept<T: 'static>(T); #[blood::expose] pub type All<T> = Kept<T>;",
+            &["`All` cannot be exposed", "tell types apart"],
+        ),
         ("#[blood::visible] pub fn copy<T: Copy>(_: T) {}", &["`copy`", "Copy"]),
         // The values in it were put there without what this needs.
         (
@@ -137,4 +146,35 @@ fn refusals() {
     for (source, want) in cases {
         refused(&format!("{queue}\n{source}"), want);
     }
+}
+
+/// A key has what no `insert` can do without, and not what one method more would like to have.
+#[test]
+fn what_a_map_asks_of_its_keys() {
+    let view = view(
+        "use std::{borrow::Borrow, collections::{BTreeMap, btree_map}, hash::Hash};
+         pub struct Table<K, V>(Vec<(K, V)>);
+         impl<K: Hash + Eq, V> Table<K, V> {
+             pub fn insert(&mut self, k: K, v: V) { self.0.push((k, v)) }
+             pub fn insert_sorted(&mut self, k: K, v: V) where K: Ord { self.0.push((k, v)); self.0.sort_by(|a, b| a.0.cmp(&b.0)) }
+             pub fn get<Q: ?Sized + Eq>(&self, k: &Q) -> Option<&V> where K: Borrow<Q> { self.0.iter().find(|e| e.0.borrow() == k).map(|e| &e.1) }
+         }
+         #[blood::expose] pub type Pairs<K, V> = Table<K, V>;
+         #[blood::expose] pub type Sorted<K, V> = BTreeMap<K, V>;
+         #[blood::expose] pub type InOrder<'a, K, V> = btree_map::Iter<'a, K, V>;",
+    );
+    let elements = |name: &str| view["types"].find("name", name)["elements"].clone();
+    let of = |key: &str| {
+        Json::parse(&format!(r#"[{{"name": "K", "needs": [{key}]}}, {{"name": "V", "needs": []}}]"#))
+    };
+    assert_eq!(elements("Pairs"), of(r#""eq", "hash""#));
+    assert_eq!(elements("Sorted"), of(r#""eq", "ord""#));
+    assert!(why(&view, "Pairs::insert_sorted").contains("it needs `K: Ord`"));
+    // The type of the key that `get` looks for is the type of the keys: no parameter of its own.
+    let get = view["functions"].list().iter().find(|f| f["name"].str() == "get").unwrap();
+    assert_eq!(get["elements"], elements("Pairs"));
+    // The `impl` has the bound `K: 'a`, which every value of Blood has.
+    assert_eq!(methods(&view, "InOrder"), ["next", "duplicate"]);
+    let next = view["functions"].list().iter().find(|f| f["name"].str() == "next").unwrap();
+    assert_eq!(next["result"]["of"]["parts"].list().len(), 2);
 }

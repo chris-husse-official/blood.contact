@@ -96,3 +96,38 @@ fn struct_that_borrows(text: str) needs { generic.Rust } {
     queue.push_back(Part { text })
     queue.release()
 }
+
+// ---- maps
+
+fn entry_after_a_change(mut table: generic.Table<str, Order>) -> u64 needs { generic.Rust } {
+    let first = table.get_index(0)
+    let _ = table.insert("b", Order { id: 2, name: "b" }) // refused: live_view
+    if first is .Some((_, order)) { order.id } else { 0 }
+}
+
+fn change_in_a_loop(mut table: generic.Table<str, Order>) needs { generic.Rust } {
+    for (key, _) in table.iter() {
+        let _ = table.shift_remove(key) // refused: call_aliases
+    }
+}
+
+fn key_outlives_the_map(move table: generic.Table<str, Order>) -> view str needs { generic.Rust } {
+    let last: view str = ""
+    for key in table.keys() { last = key }
+    table.release() // refused: live_view
+    last // refused: view_escapes
+}
+
+fn value_kept_as_its_own(sorted: generic.Sorted<str, Order>) -> Option<Order> needs { generic.Rust } {
+    sorted.get("a") // refused: type_mismatch
+}
+
+fn keys_without_hash() needs { generic.Rust } {
+    let table = generic.Table.new<Order, u64>() // refused: trait_impl
+    table.release()
+}
+
+fn heap_without_order() needs { generic.Rust } {
+    let heap = generic.Heap.new<Order>() // refused: trait_impl
+    heap.release()
+}

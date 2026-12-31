@@ -1,5 +1,7 @@
 //! Generic types and functions of Rust for any type of Blood.
 
+pub mod maps;
+
 use std::collections::VecDeque;
 
 #[cfg_attr(blood, blood::expose)]

@@ -10,10 +10,11 @@ use crate::marks::{ExposedType, Methods};
 use crate::traits::Method;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{FnSig, GenericArgsRef, Ty};
+use std::collections::{BTreeMap, BTreeSet};
 
 impl<'tcx> Collector<'_, 'tcx> {
-    /// Settles what the values in the type have: what the `pub type` says, what the methods need that take a value,
-    /// and what every method needs that is listed by name.
+    /// Settles what the values in the type have: what the `pub type` says, what every method needs that is listed by
+    /// name, and what no method can do without that takes such a value.
     pub(super) fn set_elements(&mut self, t: &ExposedType) {
         if t.elements.is_empty() {
             return;
@@ -24,23 +25,28 @@ impl<'tcx> Collector<'_, 'tcx> {
             Err(why) => return self.error(t.span, t.name.as_str(), &format!("cannot be exposed: {why}")),
         };
         self.scope = t.elements.clone();
+        // `insert` needs `K: Hash + Eq`, and `insert_sorted` needs `K: Ord`, too: that is more than a table does.
+        let mut least: BTreeMap<usize, BTreeSet<&'static str>> = BTreeMap::new();
         let items = tcx.inherent_impls(t.item).iter();
         for method in items.flat_map(|i| tcx.associated_items(*i).in_definition_order()) {
             if !method.is_fn() || !tcx.visibility(method.def_id).is_public() {
                 continue;
             }
             let Some(Ok(args)) = self.arguments(t, method.def_id) else { continue };
-            let is_listed = match &t.methods {
-                Methods::Listed(names) => names.iter().any(|n| n.name == method.name()),
-                _ => {
-                    let signature = tcx.fn_sig(method.def_id).instantiate(tcx, args).skip_binder();
-                    erased::takes_value(tcx, signature.inputs())
+            let Ok(needs) = erased::needs_of(tcx, method.def_id, args) else { continue };
+            if let Methods::Listed(names) = &t.methods {
+                if names.iter().any(|n| n.name == method.name()) {
+                    all.extend(needs.into_iter().filter(|(p, _)| *p < t.elements.len()));
                 }
-            };
-            if is_listed && let Ok(needs) = erased::needs_of(tcx, method.def_id, args) {
-                all.extend(needs.into_iter().filter(|(p, _)| *p < t.elements.len()));
+                continue;
+            }
+            let signature = tcx.fn_sig(method.def_id).instantiate(tcx, args).skip_binder();
+            for p in erased::taken(tcx, signature.inputs()) {
+                let of: BTreeSet<_> = needs.iter().filter(|n| n.0 == p).map(|n| n.1).collect();
+                least.entry(p).and_modify(|least| least.retain(|need| of.contains(need))).or_insert(of);
             }
         }
+        all.extend(least.into_iter().flat_map(|(p, of)| of.into_iter().map(move |need| (p, need))));
         self.elements.insert(t.name, all);
     }
 
