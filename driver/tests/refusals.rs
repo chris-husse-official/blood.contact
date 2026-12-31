@@ -200,8 +200,8 @@ fn names_of_errors_that_clash() {
 
 #[test]
 fn functions_that_cannot_cross() {
-    refused_fn("pub fn f<T: Copy>(x: T)", &["generic", "free function"]);
-    refused_fn("pub fn f(x: impl Copy)", &["generic"]);
+    refused_fn("pub fn f<T: Copy>(x: T)", &["`T: Copy`", "free function"]);
+    refused_fn("pub fn f(x: impl Copy)", &["Copy`"]);
     refused_fn("pub unsafe fn f()", &["unsafe"]);
     refused_fn("pub async fn f()", &["`f`"]);
 }
@@ -497,7 +497,7 @@ fn types_that_cannot_be_exposed() {
     refused("#[blood::expose] pub use std::vec::Vec;", &["`Vec`", "generic"]);
     refused("#[blood::expose] pub use std::arch::x86_64::__m128i;", &["`__m128i`", "16", "bad.rs:1"]);
     refused("#[blood::expose] pub use std::path::Path;", &["`Path`", "size"]);
-    refused("#[blood::expose] pub use std::io::copy;", &["`std::io::copy`", "generic"]);
+    refused("#[blood::expose] pub use std::io::copy;", &["`std::io::copy`", "`R: Read`"]);
     refused("#[blood::expose(data)] pub use std::thread::yield_now;", &["`yield_now`", "only a type"]);
     refused("#[blood::expose] pub use std::fmt::Display;", &["`Display`", "struct, enum or function"]);
     refused("#[blood::expose] pub use std::fs;", &["`fs`", "struct, enum or function"]);
