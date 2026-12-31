@@ -32,9 +32,10 @@ pub fn enter() {
     IS_READY.with(|is_ready| if !is_ready.get() { enter_for_good(is_ready) });
 }
 
+/// A closure of Blood's that a thread of the runtime calls may wait, too: another thread does the runtime's work then.
 #[cfg_attr(blood, blood::block_on)]
 pub fn block_on<F: Future>(future: F) -> F::Output {
-    RUNTIME.block_on(future)
+    tokio::task::block_in_place(|| RUNTIME.block_on(future))
 }
 
 #[cfg_attr(blood, blood::spawn)]
