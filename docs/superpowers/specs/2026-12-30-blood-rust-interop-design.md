@@ -33,7 +33,7 @@ just code in Rust.")
 ## Non-goals (for now)
 
 - macOS arm64 `--dev` (not testable here; port later).
-- Rust calling Blood; callbacks into Blood; async.
+- Rust calling Blood; callbacks into Blood.
 - Blood running cargo. Building Rust is a separate command.
 - Exposing a crate without anyone choosing which types.
 - Validating the crates. Tests look for errors at the boundary only.
@@ -225,9 +225,26 @@ temporary copy), and a result borrowing from a `&mut` object. Rust keeps such an
 while the result lives; Blood would still allow `&self` calls, and one of them could free what the result
 points to **[proved: use after free]**. A `Copy` type that passes on its own `'a`, as `RopeSlice` does, is fine.
 
-**Threads.** The import's service is not `shareable`, so Blood refuses Rust calls from parallel workers
-**[proved]**. This is what keeps `Rc`-style types safe from day one. `Send`/`Sync` support later has to
-make the service `shareable` only when every exposed type allows it.
+**Threads.** The import's service is `shareable`, so any task may call Rust, and the types say what may be passed
+there. The view has what rustc says of each opaque type (`send`, `sync`), and the Blood type gets a marker from it:
+
+| Rust | Blood type | shared by tasks | sent through a channel |
+| --- | --- | --- | --- |
+| `Send + Sync` | `struct` with a `std.Linear`, released once like any other | yes | yes |
+| `Send` | `linear struct` with a `std.Unshared` | no | yes |
+| anything else | `linear struct` with a `std.Pinned` | no | no |
+
+**Async.** The crate names the function that runs a future (`#[blood::block_on]`), and the one that hands it to the
+runtime (`#[blood::spawn]`): the driver knows no runtime. An `async fn`, or one that returns `impl Future`, is then
+two things in Blood:
+
+- `fetch(..)` waits for the result. The thread gives its place in Blood's pool away meanwhile.
+- `start_fetch(..)` returns an operation, a `linear` value that ends with `wait` or `cancel`. It holds a view of every
+  object that it was started with, so none can go away or change before. A text or a slice is copied. Refused for
+  `&mut` arguments, for results that borrow, and if the future or a part of it is not `Send`.
+
+A panic in the task traps where Blood waits, and so does a runtime that stops. `cancel` returns when Rust uses nothing
+of the operation any more. Waiting in Rust does not notice that a task of Blood was cancelled: use `wait_timeout`.
 
 **Effects.** Calling Rust needs the crate's service (`needs { Rope }`); `main` and tests provide it. The
 raw operations are `priv fn` inside the service, so user code cannot call `drop` with a made-up address;
@@ -290,7 +307,7 @@ digest, as the arm64 backend does. This does not depend on the importer, so it i
 **M4 backlog:** variable-length encoding for nested data (`Vec<Statement>`, `Box`ed enums) · `Vec`/`String`
 arguments by value · `Option<&T>` · tuples, fixed arrays · `char`, `i128` · `'static` references · chosen
 generic instances · iterators → `std.Iter` · `Box<dyn Trait>` handles · Rust traits as Blood services ·
-Blood closures as `impl Fn` · `Send`/`Sync` → `shareable` · fakes · async last.
+Blood closures as `impl Fn` · fakes.
 
 ## 8. Still unproved
 
