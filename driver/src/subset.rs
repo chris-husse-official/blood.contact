@@ -23,8 +23,9 @@ pub struct Crate {
     /// Each is a [`Shape::Plain`], a [`Shape::Object`] or a [`Shape::Message`].
     pub types: Vec<Shape>,
     pub functions: Vec<Function>,
-    /// The crate or one it depends on has a `#[global_allocator]`.
-    pub has_allocator: bool,
+    /// Whether a buffer of scalars is a block of `malloc`, which `free` can end. Rust's own allocator uses
+    /// `malloc` on every Unix; elsewhere, or if a crate brings a `#[global_allocator]`, nobody knows.
+    pub uses_malloc: bool,
     pub skipped: Vec<Skipped>,
 }
 
@@ -176,7 +177,8 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
     Crate {
         name: tcx.crate_name(LOCAL_CRATE).to_string(),
         target: tcx.sess.opts.target_triple.tuple().to_string(),
-        has_allocator: tcx.allocator_kind(()) == Some(AllocatorKind::Global),
+        uses_malloc: tcx.sess.target.families.iter().any(|f| f == "unix")
+            && tcx.allocator_kind(()) != Some(AllocatorKind::Global),
         types,
         functions,
         skipped: collector.skipped,

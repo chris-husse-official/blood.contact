@@ -88,23 +88,23 @@ const PRELUDE: &str = r#"
     }
 "#;
 
-/// The buffer belongs to Blood from here on. It is a block of `malloc`, because that is what Rust's own
-/// allocator uses for elements of up to 8 bytes.
+/// The buffer belongs to Blood from here on.
 const HAND_OVER: &str = r#"
     use parts as hand_over;
 "#;
 
-/// The same if the crate, or one it depends on, has a `#[global_allocator]`: only that one can free its
-/// blocks, so Blood gets a copy.
+/// The same if Rust's buffers are no blocks of `malloc`: Blood gets a copy that is one.
 const HAND_OVER_A_COPY: &str = r#"
     fn hand_over<T: rt::marker::Copy>(buffer: rt::vec::Vec<T>) -> [u64; 3] {
-        use rt::alloc::GlobalAlloc;
+        unsafe extern "C" {
+            fn malloc(size: usize) -> *mut rt::ffi::c_void;
+        }
         if buffer.is_empty() {
             return parts(rt::vec::Vec::<T>::new());
         }
         let layout = rt::alloc::Layout::for_value(buffer.as_slice());
         unsafe {
-            let copy = rt::alloc::System.alloc(layout).cast::<T>();
+            let copy = malloc(layout.size()).cast::<T>();
             if copy.is_null() {
                 rt::alloc::handle_alloc_error(layout);
             }
@@ -119,7 +119,7 @@ pub const REGISTER_WORDS: usize = 4;
 
 /// The source of the module that holds all wrappers.
 pub fn module(krate: &Crate) -> String {
-    let hand_over = if krate.has_allocator { HAND_OVER_A_COPY } else { HAND_OVER };
+    let hand_over = if krate.uses_malloc { HAND_OVER } else { HAND_OVER_A_COPY };
     let mut source = format!("mod __blood_wrappers {{{PRELUDE}{hand_over}");
     for shape in &krate.types {
         if let Shape::Object(object) = shape {

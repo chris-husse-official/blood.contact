@@ -135,12 +135,17 @@ into place, so Blood never reads a half-written pair.
 One `extern "C"` function per exposed function, the same on every target:
 
 ```
-__blood_<crate>__<Owner>__<name>(out: *mut u64, <args>) -> u8      // 0 ok · 1 Err · 2 panicked
+__blood_<crate>__<Owner>__<name>(out: *mut u64, <slots>, <args>) -> Reply { status: u64, word: u64 }
+                                                                    // status: 0 ok · 1 Err · 2 panicked
 ```
 
-**Rust encodes, Blood decodes.** `out` points at a Blood-owned array of `u64` words, sized from the
-type. The generated Rust code `match`es the value and writes it out, so Blood never reads Rust's enum
-tags, niches or field offsets, and the encoding is identical on wasm32.
+**Rust encodes, Blood decodes.** A result is a row of `u64` words. The generated Rust code `match`es the value and
+writes it out, so Blood never reads Rust's enum tags, niches or field offsets, and the encoding is identical on wasm32.
+
+**The first word comes back in `word`,** which is 0 if there is none. The other words go to `out[1]`, `out[2]`, ..,
+each at its own index; `out` is an array of Blood's, sized from the type. A function has the parameter `out` only if its
+result or its error has more than one word. A `Reply` is two registers on every 64-bit ABI, so a getter costs the call
+and nothing else.
 
 | Value | Words |
 |---|---|
@@ -148,34 +153,41 @@ tags, niches or field offsets, and the encoding is identical on wasm32.
 | plain struct | its fields in order |
 | enum, `Option` | variant number, then room for the largest variant |
 | owned object | not in the words: written into its own slot, see below |
-| `String`, `Vec<scalar>` | pointer, length, capacity; Blood copies it and the wrapper crate frees it |
+| `String`, `Vec<scalar>` | pointer, length, capacity |
 | `&str`, `&[T]` | pointer, length |
 | `Result` | status 0 or 1 chooses between `T`'s words and `E`'s words |
 
-**Arguments.** Scalars by value; `&str`, `&[T]`, `&mut [T]` as pointer and length; plain structs and enums
-as a pointer to their words; `&T`, `&mut T` and `T` of an owned object as the address of its storage, lent
-mutably for `&mut T` (see §4). `T` by value is read out of the storage, which Blood then frees. A `u64` that does not fit `usize` on wasm32 is reported as status 2.
+**Arguments.** Scalars by value; `&str`, `&[T]`, `&mut [T]` as pointer and length; `&T`, `&mut T` and `T` of an owned
+object as the address of its storage, lent mutably for `&mut T` (see §4). `T` by value is read out of the storage, which
+Blood then frees. A plain struct, enum or `Option` is its words: each a `u64` parameter if there are at most four,
+otherwise one pointer to all of them. A `u64` that does not fit `usize` on wasm32 is reported as status 2.
+
+**Owned buffers.** The buffer of a `String` or `Vec<scalar>` is a `malloc` block with room for `capacity` elements (none if that is
+0), and it is Blood's from then on, to keep and to `free`. Rust's allocator uses `malloc` on every Unix, so nothing is
+copied there; elsewhere, or if the crate or a dependency has a `#[global_allocator]`, the wrapper makes a `malloc` copy.
+Blood keeps a block of more than 4 KB as it is and moves a smaller one to its own pools. It does not check the UTF-8
+that Rust promises. The elements of `Vec<usize>` have 64 bits on every target.
 
 **Slices of structs** (`&[Point]`) are shared memory, so the layouts must match. The driver compares
 rustc's real offsets with C layout in declaration order and otherwise refuses, naming `#[repr(C)]` as
 the fix.
 
 **Owned objects in results.** The wrapper takes one extra `slot: *mut T` per owned object in the result type,
-right after `out`. Blood passes empty storage of the size given in the view. If the result has no object
+after `out`. Blood passes empty storage of the size given in the view. If the result has no object
 (`None`, `Err`, a panic), Rust leaves the slot untouched and Blood frees it without running `Drop`.
 
 **Inline `Copy` types** (private fields, such as `RopeSlice`) use the same mechanism: Rust writes into a slot
 and arguments pass the address. Only the Blood side differs: inline bytes instead of a `Box`, and no `Drop`.
 
-**Drop** is `drop_in_place` on the storage and returns the same status.
+**Drop** is `drop_in_place` on the storage and returns the same `Reply`.
 
-### 3. The view file (schema v1)
+### 3. The view file (schema v2)
 
 One JSON file per consumer crate: `schema_version`, crate, rustc version, target, library digest, source
 file digests, types, functions, skipped items. It carries **no layouts** except the size of
 owned objects and of inline `Copy` types (§4). Each function lists parameter and result types and, when the result borrows, which
 parameter it borrows from. The schema is defined once in the driver and once in the Blood reader, with a
-round-trip test.
+round-trip test. Its version also stands for the wrapper contract: a library with older wrappers is refused.
 
 **Staleness.** Blood refuses, naming `cargo blood build`, when the library does not match the view's
 digest, when the target differs, or when a local Rust source file listed in the view has changed since.
@@ -229,10 +241,11 @@ without `priv` it can **[both proved]**.
   existing overlay path (`drive/qv2/capture.blood`). Nothing is written to disk; the items go through the
   normal checker, ownership pass and foreign calls, so every backend works unchanged. Errors in user code
   point at the view, not at a phantom file.
-- **Two additions to the compiler or std**, because Blood source cannot express them safely:
+- **Three additions to the compiler or std**, because Blood source cannot express them safely:
   1. a zero-copy byte view of a `str`, for `&str` arguments;
   2. turning a lent (pointer, length) into `view str` / `view [T]`, or a lent object address into `view T`, tied to
-     its owner. Only rendered import units may use it.
+     its owner. Only rendered import units may use it;
+  3. taking over an owned buffer: `std.rust`, which only `std` and rendered import units can name.
 
 ### 6. `--dev` on x64 Linux — first, because it is the riskiest must-have
 
