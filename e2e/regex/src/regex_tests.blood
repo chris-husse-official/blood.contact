@@ -110,6 +110,23 @@ test "each_line_of_a_text" {
     }
 }
 
+/// Each setter gives back the builder, as a `&mut` that ends here.
+test "builder" {
+    provide { rx.Rust } {
+        let builder = rx.RegexBuilder.new("^b.d$")
+        defer rx.RegexBuilder.release(move builder)
+        let same = builder.case_insensitive(true)
+        same.multi_line(true).release()
+        same.release()
+        let re = builder.build()?
+        assert [m.as_str().to_owned() for m in re.find_iter("bad\nBUD\nabed")] == ["bad", "BUD"]
+        re.release()
+        builder.size_limit(10).release()
+        let why = try { builder.build()?.release(); "" } catch { rx.Error { message } => message }
+        assert why.contains("size limit")
+    }
+}
+
 test "duplicate_is_an_object_of_its_own" {
     provide { rx.Rust } {
         let re = rx.Regex.new("a+")?

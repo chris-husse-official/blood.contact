@@ -28,6 +28,10 @@ pub use regex::SubCaptureMatches;
 #[cfg_attr(blood, blood::expose)]
 pub use regex::SplitN;
 
+/// Its setters return the `&mut` they are called on.
+#[cfg_attr(blood, blood::expose)]
+pub use regex::RegexBuilder;
+
 /// `Regex::replace_all` for a replacement in the form `$1` or `$name`.
 #[cfg_attr(blood, blood::visible)]
 pub fn replace_all(regex: &Regex, haystack: &str, replacement: &str) -> String {

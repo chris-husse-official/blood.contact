@@ -143,3 +143,9 @@ fn iterator_is_released_once(re: rx.Regex, text: str) needs { rx.Rust } {
 fn next_needs_the_only_access(matches: rx.Matches) needs { rx.Rust } {
     let _ = matches.next() // refused: cannot_mutate_immutable_borrow
 }
+
+fn builder_has_one_user(mut builder: rx.RegexBuilder) needs { rx.Rust } {
+    let same = builder.unicode(false)
+    builder.unicode(true).release() // refused: live_view
+    same.release()
+}
