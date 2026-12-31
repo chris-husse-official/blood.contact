@@ -267,12 +267,43 @@ runtime (`#[blood::spawn]`): the driver knows no runtime. An `async fn`, or one 
 two things in Blood:
 
 - `fetch(..)` waits for the result. The thread gives its place in Blood's pool away meanwhile.
-- `start_fetch(..)` returns an operation, a `linear` value that ends with `wait` or `cancel`. It borrows every
-  object that it was started with, so none can go away or change before. A text or a slice is copied. Refused for `&mut`
-  arguments, for results that borrow, and if the future or a part of it is not `Send`.
+- `start_fetch(..)` returns an operation, a `linear` value that ends with `wait` or `cancel`. Refused for results that borrow,
+  for functions with type parameters, and if the future or a part of it is not `Send`.
 
-A panic in the task traps where Blood waits, and so does a runtime that stops. `cancel` returns when Rust uses nothing
-of the operation any more. Waiting in Rust does not notice that a task of Blood was cancelled: use `wait_timeout`.
+What an operation uses until it has ended is out of reach:
+
+| Rust | Blood |
+| --- | --- |
+| `&str`, `&[T]` | copied |
+| `&Object` | borrowed: nobody can release, move or change it, others may use it |
+| `&mut Object`, `self: &mut Object`, `&mut [T]` | moved into the operation, a `Vec<T>` for a slice; `wait` and `cancel` give it back |
+
+```text
+let reading = socket.start_read(move buffer)          // both belong to the operation now
+let (socket, buffer, got) = reading.wait()            // got: Result<u64, IoError>
+```
+
+Nothing is copied for the last row: an object is in a box and the elements of a list in a block, so both stay where they are
+while the operation is moved. An error does not leave by `fail` there, because what is given back would be lost with it.
+A `&mut String` or `&mut Vec<T>` can only be passed to a call that waits: Rust would make the list longer in a block of its own.
+
+A crate can also name a function that gets a thread ready (`#[blood::enter]`), which each call that is not `async` runs first:
+tokio's `interval` or `UnixListener::bind` panic without a runtime. With it, a started operation has already run to where it
+waits for the first time when Blood gets it, so `notified` started before `notify_waiters` is notified, as in Rust.
+
+**Several operations.** `wait_any([a.pending(), b.pending()], timeout)` waits until one has ended and says which, the first in the
+list if there are several; the others go on. That is `select!` for operations of different types. While it waits, `pending()` borrows the
+operations, so none can end. Rust wakes the thread by a word that Rust owns, so it cannot be gone when it rings late.
+
+**Cancellation.** A call that waits goes on to its end when its Blood task is cancelled: what it was lent stays lent, and nothing
+has to be undone. `wait_cancel` and `wait_any` do notice, and return. The operation still goes on then, with what it has, until the
+task calls `cancel`, which returns when Rust uses nothing of it any more. As the operation is `linear`, no path can forget that.
+
+A panic in the task traps where Blood waits, and so does a runtime that stops.
+
+**How many can wait.** A thread that waits in Rust is a thread of the system, and Blood has at most `max(256, 16 x processors)` of
+them, or a quarter of a lower limit of the process. So about 250 tasks can wait in calls at once, and the next one waits for a place.
+Operations have no such limit: one thread waits for thousands with `wait_any`.
 
 **Effects.** Calling Rust needs the crate's service (`needs { Rope }`); `main` and tests provide it. The
 raw operations are `priv fn` inside the service, so user code cannot call `drop` with a made-up address;
