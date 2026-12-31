@@ -99,3 +99,46 @@ test "each_worker_has_its_own_handles" {
         assert owners.all({ n => n == 2 })
     }
 }
+
+/// What Rust lends of an object that every thread may read, they may read as well.
+test "threads_share_what_rust_lends" {
+    provide { threads.Rust, std.tasks.PoolTasks } {
+        let d = threads.Desk.new()
+        defer threads.Desk.release(move d)
+        let xs: Vec<u64> = [x for x in 1..=1000]
+        {
+            let m = d.meter()
+            std.tasks.par_for(xs, { x => m.hit(x) })
+            assert m.hits() == 500_500 && d.tally().add(1) == 1
+        }
+        let m = d.meter_mut()
+        m.rename("lent")
+        std.tasks.par_for(xs, { x => m.hit(x) })
+        let (a, b) = all { m.hits(), m.name().len() }
+        m.release()
+        assert a == 1_001_000 && b == 4
+        let t = d.tally_mut()
+        assert t.add(4) == 5
+        t.release()
+    }
+}
+
+test "a_shared_object_lends_its_parts_to_be_changed" {
+    provide { threads.Rust } {
+        let r = threads.Rack.new(3)
+        defer threads.Rack.release(move r)
+        if r.first_mut() is .Some(m) {
+            m.rename("first")
+            m.hit(2)
+            assert m.name() == "first"
+            m.release()
+        }
+        assert r.hits() == 2
+        let names: Vec<str> = []
+        for m in r.taken() {
+            names.push(m.name().to_owned())
+            m.release()
+        }
+        assert names == ["m2", "m1", "first"] && r.hits() == 0
+    }
+}

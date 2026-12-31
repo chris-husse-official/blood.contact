@@ -103,6 +103,71 @@ impl Latest<'_> {
     }
 }
 
+/// Lends a `Meter`, which any thread may read, and a `Tally`, which none but this one may.
+#[cfg_attr(blood, blood::visible)]
+pub struct Desk {
+    meter: Meter,
+    tally: Tally,
+}
+
+impl Desk {
+    pub fn new() -> Desk {
+        Desk { meter: Meter::new("desk"), tally: Tally::new() }
+    }
+
+    pub fn meter(&self) -> &Meter {
+        &self.meter
+    }
+
+    pub fn meter_mut(&mut self) -> &mut Meter {
+        &mut self.meter
+    }
+
+    pub fn tally(&self) -> &Tally {
+        &self.tally
+    }
+
+    pub fn tally_mut(&mut self) -> &mut Tally {
+        &mut self.tally
+    }
+}
+
+/// `Send` and `Sync`, and lends its parts as `&mut`.
+#[cfg_attr(blood, blood::visible)]
+pub struct Rack {
+    meters: Vec<Meter>,
+}
+
+impl Rack {
+    pub fn new(meters: usize) -> Rack {
+        Rack { meters: (0..meters).map(|i| Meter::new(&format!("m{i}"))).collect() }
+    }
+
+    pub fn first_mut(&mut self) -> Option<&mut Meter> {
+        self.meters.first_mut()
+    }
+
+    /// Takes the last meters away, one by one. The rack has none while this goes on.
+    pub fn taken(&mut self) -> Taken<'_> {
+        Taken(self.meters.drain(..))
+    }
+
+    pub fn hits(&self) -> u64 {
+        self.meters.iter().map(Meter::hits).sum()
+    }
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub struct Taken<'a>(std::vec::Drain<'a, Meter>);
+
+impl Iterator for Taken<'_> {
+    type Item = Meter;
+
+    fn next(&mut self) -> Option<Meter> {
+        self.0.next_back()
+    }
+}
+
 /// Neither: the count of the `Rc` is changed without a lock, by two objects that do not know of each other.
 #[cfg_attr(blood, blood::visible)]
 pub struct Handle(Rc<String>);

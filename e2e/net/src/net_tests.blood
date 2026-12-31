@@ -151,6 +151,54 @@ test "a_channel_to_a_task_of_rust" {
     }
 }
 
+/// What Rust lends can be waited for and started like the object itself.
+test "lent_objects_wait_and_start" {
+    provide { net.Rust } {
+        let choir = net.Choir.new(2, 4)
+        defer net.Choir.release(move choir)
+        {
+            let .Some(first) = choir.voice(0) else { return }
+            first.send("a")?
+            // A text that is gone when the call returns: the operation has a copy.
+            let sent: Vec<net.StartedShouterSend> = [first.start_send("b$i") for i in 0..3]
+            let failed = false
+            for one in move sent { failed = (try one.wait()) is .Err(_) || failed }
+            assert !failed
+            assert first.next() == .Some("A")
+            // They were sent at once, so any of them can be the next.
+            let mark = "!${choir.voice(0) is .Some(_)}"
+            let relayed = first.start_relay(.Some(mark), .None)
+            let got: Vec<str> = [relayed.wait() ?? "", first.relay(.None, .None) ?? "", first.next() ?? ""]
+            assert got[0].ends_with("!true") && ["B0", "B1", "B2"].all({ b => got.any({ g => g.starts_with(b) }) })
+            first.start_next().cancel()
+        }
+        {
+            let .Some(second) = choir.voice_mut(1) else { return }
+            defer net.ShouterMut.release(move second)
+            second.close()
+            assert second.next() is .None
+            second.renew(4)
+            second.send("again")?
+            assert second.start_next().wait() == .Some("AGAIN")
+        }
+    }
+}
+
+/// An operation holds what it was started with, also what is in an `Option`.
+test "an_operation_with_an_object_that_may_be_there" {
+    provide { net.Rust } {
+        let (a, b) = (net.Shouter.new(2), net.Shouter.new(2))
+        defer net.Shouter.release(move a)
+        defer net.Shouter.release(move b)
+        a.close()
+        let relayed = a.start_relay(.Some("!"), .Some(b))
+        assert !relayed.wait_timeout(std.time.millis(5))
+        let sent = try b.send("late")
+        assert relayed.wait() == .Some("LATE!") && sent is .Ok(_)
+        assert a.start_relay(.None, .None).wait() is .None
+    }
+}
+
 /// Types of tokio as they are.
 test "tokio_itself" {
     provide { net.Rust } {

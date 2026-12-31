@@ -133,6 +133,39 @@ fn swaps_two_operations(a: net.Shouter, b: net.Shouter) needs { net.Rust } {
     of_b.cancel()
 }
 
+fn releases_what_may_be_there(a: net.Shouter, move b: net.Shouter) needs { net.Rust } {
+    let relayed = a.start_relay(.None, .Some(b))
+    b.release() // refused: live_view
+    relayed.cancel()
+}
+
+fn releases_the_owner_of_what_it_uses(move c: net.Choir) needs { net.Rust } {
+    let .Some(voice) = c.voice(0) else { c.release(); return }
+    let next = voice.start_next()
+    c.release() // refused: live_view
+    next.cancel()
+}
+
+/// An operation lasts no longer than the borrow that started it.
+fn returns_more_than_the_borrow(c: net.Choir) -> std.Option<net.StartedShouterNext> needs { net.Rust } {
+    if c.voice(0) is .Some(voice) { .Some(voice.start_next()) } else { .None } // refused: view_escapes
+}
+
+fn changes_what_it_uses(mut c: net.Choir) needs { net.Rust } {
+    let .Some(voice) = c.voice_mut(0) else { return }
+    let next = voice.start_next()
+    voice.renew(1) // refused: live_view
+    next.cancel()
+    voice.release()
+}
+
+fn releases_the_borrow_that_it_uses(mut c: net.Choir) needs { net.Rust } {
+    let .Some(voice) = c.voice_mut(0) else { return }
+    let next = voice.start_next()
+    voice.release() // refused: live_view
+    next.cancel()
+}
+
 // ---- one thread at a time
 
 fn nap_moves_to_a_thread(c: std.sync.Channel<net.StartedNap>) needs { net.Rust } {

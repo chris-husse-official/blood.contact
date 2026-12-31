@@ -276,6 +276,46 @@ impl Shouter {
     }
 }
 
+/// Lends the shouters that it has.
+#[cfg_attr(blood, blood::visible)]
+pub struct Choir {
+    voices: Vec<Shouter>,
+}
+
+impl Choir {
+    pub async fn new(voices: usize, room: usize) -> Choir {
+        let mut choir = Choir { voices: Vec::new() };
+        for _ in 0..voices {
+            choir.voices.push(Shouter::new(room).await);
+        }
+        choir
+    }
+
+    pub fn voice(&self, i: usize) -> Option<&Shouter> {
+        self.voices.get(i)
+    }
+
+    pub fn voice_mut(&mut self, i: usize) -> Option<&mut Shouter> {
+        self.voices.get_mut(i)
+    }
+}
+
+impl Shouter {
+    /// Starts anew, with other channels.
+    pub async fn renew(&mut self, room: usize) {
+        *self = Shouter::new(room).await;
+    }
+
+    /// Takes the next text, or else the next one of `other`, and shouts it with `mark` behind it.
+    pub async fn relay(&self, mark: Option<&str>, other: Option<&Shouter>) -> Option<String> {
+        let mut text = self.next().await;
+        if let (None, Some(other)) = (&text, other) {
+            text = other.next().await;
+        }
+        text.map(|text| text + mark.unwrap_or_default())
+    }
+}
+
 // ---- types of tokio itself
 
 #[cfg_attr(blood, blood::expose(methods = [const_new, notified, notify_one, notify_waiters]))]
