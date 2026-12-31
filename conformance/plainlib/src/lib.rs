@@ -22,6 +22,11 @@ impl Counter {
     pub fn add_all<I: IntoIterator<Item = u64>>(&mut self, items: I) {
         self.count += items.into_iter().sum::<u64>();
     }
+    pub fn read(&mut self, mut from: impl std::io::Read) -> std::io::Result<usize> {
+        let mut text = String::new();
+        self.count += from.read_to_string(&mut text)? as u64;
+        Ok(text.len())
+    }
     pub fn words(&self) -> Vec<String> {
         self.name.split(' ').map(String::from).collect()
     }

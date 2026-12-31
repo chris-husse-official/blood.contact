@@ -1,0 +1,159 @@
+/// Times Rust's containers with values of Blood in them, next to the same in Rust alone and to Blood's own: `just
+/// bench-generic`.
+namespace genericapp
+
+priv struct Item { priv id: u64, priv name: str }
+
+priv fn item(id: u64) -> Item { Item { id, name: "the name of number $id" } }
+
+priv fn mixed(i: u64) -> u64 { i.wrapping_mul(0x9E3779B97F4A7C15) }
+
+priv const NAMES: [str; 5] = ["IndexMap<u64, u64>", "IndexMap<str, Item>", "VecDeque<u64>", "VecDeque<Item>", "BinaryHeap<u64>"]
+
+/// Nanoseconds to put `count` values in, and to get them.
+priv fn timed(case: u64, count: u64) -> (u64, u64) needs { std.sys.Clock, generic.Rust } {
+    let sum: u64 = 0
+    let (start, filled): (u64, u64) = (0, 0)
+    match case {
+        0 => {
+            let all = generic.Table.new<u64, u64>()
+            let values = [(mixed(i), i) for i in 0..count]
+            start = std.sys.Clock.now()
+            for (key, value) in move values { let _ = all.insert(key, value) }
+            filled = std.sys.Clock.now()
+            for i in 0..count { if all.get(mixed(i)) is .Some(n) { sum = sum.wrapping_add(n) } }
+            let end = std.sys.Clock.now()
+            all.release()
+            let _ = sum.black_box()
+            return (filled - start, end - filled)
+        }
+        1 => {
+            let all = generic.Table.new<str, Item>()
+            let keys = ["the key $i" for i in 0..count]
+            let values = [("the key $i", item(i)) for i in 0..count]
+            start = std.sys.Clock.now()
+            for (key, value) in move values { let _ = all.insert(move key, move value) }
+            filled = std.sys.Clock.now()
+            for i in 0..count { if all.get(keys[i]) is .Some(found) { sum = sum.wrapping_add(found.id) } }
+            let end = std.sys.Clock.now()
+            all.release()
+            let _ = sum.black_box()
+            return (filled - start, end - filled)
+        }
+        2 => {
+            let all = generic.Queue.new<u64>()
+            start = std.sys.Clock.now()
+            for i in 0..count { all.push_back(i) }
+            filled = std.sys.Clock.now()
+            for _ in 0..count { if all.pop_front() is .Some(n) { sum = sum.wrapping_add(n) } }
+            let end = std.sys.Clock.now()
+            all.release()
+            let _ = sum.black_box()
+            return (filled - start, end - filled)
+        }
+        3 => {
+            let all = generic.Queue.new<Item>()
+            let values = [item(i) for i in 0..count]
+            start = std.sys.Clock.now()
+            for value in move values { all.push_back(move value) }
+            filled = std.sys.Clock.now()
+            for _ in 0..count { if all.pop_front() is .Some(found) { sum = sum.wrapping_add(found.id) } }
+            let end = std.sys.Clock.now()
+            all.release()
+            let _ = sum.black_box()
+            return (filled - start, end - filled)
+        }
+        _ => {
+            let all = generic.Heap.new<u64>()
+            start = std.sys.Clock.now()
+            for i in 0..count { all.push(mixed(i)) }
+            filled = std.sys.Clock.now()
+            for _ in 0..count { if all.pop() is .Some(n) { sum = sum.wrapping_add(n) } }
+            let end = std.sys.Clock.now()
+            all.release()
+            let _ = sum.black_box()
+            return (filled - start, end - filled)
+        }
+    }
+}
+
+/// The same with an instance of the map for these types, and with Blood's own map.
+priv fn others(case: u64, count: u64) -> (u64, u64) needs { std.sys.Clock, generic.Rust } {
+    let sum: u64 = 0
+    match case {
+        0 => {
+            let all = generic.Numbers.new()
+            let values = [(mixed(i), i) for i in 0..count]
+            let start = std.sys.Clock.now()
+            for (key, value) in move values { let _ = all.insert(key, value) }
+            let filled = std.sys.Clock.now()
+            for i in 0..count { if all.get(mixed(i)) is .Some(n) { sum = sum.wrapping_add(n) } }
+            let end = std.sys.Clock.now()
+            all.release()
+            let _ = sum.black_box()
+            (filled - start, end - filled)
+        }
+        1 => {
+            let all: Map<u64, u64> = Map.new()
+            let values = [(mixed(i), i) for i in 0..count]
+            let start = std.sys.Clock.now()
+            for (key, value) in move values { all.insert(key, value) }
+            let filled = std.sys.Clock.now()
+            for i in 0..count { sum = sum.wrapping_add(all.get(mixed(i)) ?? 0) }
+            let end = std.sys.Clock.now()
+            let _ = sum.black_box()
+            (filled - start, end - filled)
+        }
+        _ => {
+            let all: Map<str, Item> = Map.new()
+            let keys = ["the key $i" for i in 0..count]
+            let values = [("the key $i", item(i)) for i in 0..count]
+            let start = std.sys.Clock.now()
+            for (key, value) in move values { all.insert(move key, move value) }
+            let filled = std.sys.Clock.now()
+            for i in 0..count { if (try all.get(keys[i])) is .Ok(found) { sum = sum.wrapping_add(found.id) } }
+            let end = std.sys.Clock.now()
+            let _ = sum.black_box()
+            (filled - start, end - filled)
+        }
+    }
+}
+
+priv fn right(text: str, width: u64) -> str {
+    let out = ""
+    for _ in text.len()..std.num.max(width, text.len()) { out.push(" ") }
+    out.push(text)
+    out
+}
+
+/// `ns` / `count` with one digit after the point.
+priv fn each(ns: u64, count: u64) -> str {
+    let tenths = (ns * 10 + count / 2) / count
+    right("${tenths / 10}.${tenths % 10}", 10)
+}
+
+priv fn least(a: (u64, u64), b: (u64, u64)) -> (u64, u64) { (std.num.min(a.0, b.0), std.num.min(a.1, b.1)) }
+
+/// The least time of `runs` measurements, in nanoseconds for each value.
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host, generic.Rust } {
+        let args = std.os.args()
+        let runs: u64 = if args.len() > 0 { std.num.parse_u64(args[0]) ?? 20 } else { 20 }
+        let count: u64 = if args.len() > 1 { std.num.parse_u64(args[1]) ?? 100000 } else { 100000 }
+        let most = (std.u64.MAX, std.u64.MAX)
+        std.sys.Stdio.write_out("${right("ns for each of $count", 36)}${right("Rust: put", 10)}${right("Blood", 10)}${right("Rust: get", 10)}${right("Blood", 10)}\n")?
+        for case in 0..NAMES.len() {
+            let (rust, blood) = (most, most)
+            for _ in 0..runs {
+                rust = least(rust, generic.native(case.to_u32(), count))
+                blood = least(blood, timed(case, count))
+            }
+            std.sys.Stdio.write_out("${right(NAMES[case], 36)}${each(rust.0, count)}${each(blood.0, count)}${each(rust.1, count)}${each(blood.1, count)}\n")?
+        }
+        for case in 0..3 {
+            let blood = most
+            for _ in 0..runs { blood = least(blood, others(case, count)) }
+            std.sys.Stdio.write_out("${right(["an instance: IndexMap<u64, u64>", "Blood's own: Map<u64, u64>", "Blood's own: Map<str, Item>"][case], 36)}${right("", 10)}${each(blood.0, count)}${right("", 10)}${each(blood.1, count)}\n")?
+        }
+    }
+}

@@ -156,3 +156,77 @@ impl<T: PartialEq> Keyed<T> {
         self.0.iter().find(|(_, x)| x == value).and_then(|(key, _)| serde_json::from_str(key).ok())
     }
 }
+
+/// Has values of a type that Blood gives, and Rust writes and reads all of it.
+#[derive(Serialize, serde::Deserialize)]
+pub struct Cached<T> {
+    puts: u32,
+    entries: std::collections::BTreeMap<String, T>,
+}
+
+#[cfg_attr(blood, blood::expose)]
+#[allow(type_alias_bounds)]
+pub type Cache<T: Serialize + DeserializeOwned> = Cached<T>;
+
+impl<T: Serialize + DeserializeOwned> Cached<T> {
+    #[allow(clippy::new_without_default)]
+    pub fn new() -> Cached<T> {
+        Cached { puts: 0, entries: Default::default() }
+    }
+
+    pub fn put(&mut self, key: String, value: T) -> Option<T> {
+        self.puts += 1;
+        self.entries.insert(key, value)
+    }
+
+    pub fn get(&self, key: &str) -> Option<&T> {
+        self.entries.get(key)
+    }
+
+    pub fn save(&self) -> Result<String, serde_json::Error> {
+        serde_json::to_string(self)
+    }
+
+    pub fn load(text: &str) -> Result<Cached<T>, serde_json::Error> {
+        serde_json::from_str(text)
+    }
+
+    /// A value from one format as part of another.
+    pub fn put_json(&mut self, key: String, json: &str) -> Result<(), serde_json::Error> {
+        let value = serde_json::from_str(json)?;
+        self.entries.insert(key, value);
+        Ok(())
+    }
+}
+
+/// On a thread of its own, which Blood has never seen.
+#[cfg_attr(blood, blood::visible)]
+pub fn save_elsewhere<T: Serialize + Sync>(cache: &Cache<T>) -> Result<Vec<u8>, String> {
+    let write = || rmp_serde::to_vec_named(cache).map_err(|e| e.to_string());
+    // Wasm has no threads.
+    if cfg!(target_family = "wasm") {
+        return write();
+    }
+    std::thread::scope(|scope| scope.spawn(write).join()).map_err(|_| "it panicked".to_string())?
+}
+
+/// Needs more of a value than serde alone.
+#[cfg_attr(blood, blood::visible)]
+pub fn larger_as_json<T: Serialize + PartialOrd>(a: T, b: T) -> Result<String, serde_json::Error> {
+    serde_json::to_string(if a > b { &a } else { &b })
+}
+
+/// Reads each line, and asks before it reads the next one.
+#[cfg_attr(blood, blood::visible)]
+pub fn load_lines<T: Serialize + DeserializeOwned>(
+    lines: &str,
+    mut wanted: impl FnMut(&str) -> bool,
+) -> Result<Cache<T>, serde_json::Error> {
+    let mut cache = Cached::new();
+    for (i, line) in lines.lines().enumerate() {
+        if wanted(line) {
+            cache.put(i.to_string(), serde_json::from_str(line)?);
+        }
+    }
+    Ok(cache)
+}

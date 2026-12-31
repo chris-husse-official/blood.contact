@@ -102,3 +102,101 @@ test "a_type_of_blood_inside_and_another_through_serde" {
         assert shelf.key_of<u64, Vec<str>>([]) is .None
     }
 }
+
+@derive(std.Serde, std.Eq)
+struct Large { a: [u64; 6], b: str, c: Vec<Entry>, d: f64 }
+
+test "a_container_that_rust_saves_and_loads" {
+    provide { formats.Rust } {
+        let cache: formats.Cache<Entry> = formats.Cache.new()
+        defer formats.Cache.release(move cache)
+        assert cache.put("k", entry("é", 1, .None)) is .None && cache.put("k", entry("b", 2, .Some(0.5))) == .Some(entry("é", 1, .None))
+        cache.put_json("j", "{\"count\":3,\"name\":\"c\"}")?
+        let text = cache.save()?
+        assert text == "{\"puts\":2,\"entries\":{\"j\":{\"name\":\"c\",\"count\":3,\"price\":null},\"k\":{\"name\":\"b\",\"count\":2,\"price\":0.5}}}"
+        let again: formats.Cache<Entry> = formats.Cache.load(text)?
+        defer formats.Cache.release(move again)
+        assert again.get("k") is .Some(e) && e == entry("b", 2, .Some(0.5)) && again.get("x") is .None
+        // Bad input leaves nothing behind: `a` was read already.
+        match move try formats.Cache.load<Entry>("{\"puts\":1,\"entries\":{\"a\":{\"name\":\"a\",\"count\":1},\"b\":{\"name\":1}}}") {
+            .Ok(cache) => { formats.Cache.release(move cache); assert false }
+            .Err(e) => assert e.message == "invalid type: integer `1`, expected a string at line 1 column 61"
+        }
+        assert (try again.put_json("k", "{\"name\":\"x\"}")) is .Err(e) && e.message.contains("missing field `count`")
+
+        let bytes = formats.save_elsewhere(again)?
+        assert formats.from_msgpack<std.json.Value>(bytes)?.get("puts")?.as_u64() == .Some(2)
+    }
+}
+
+test "values_of_every_size_in_a_container" {
+    provide { formats.Rust } {
+        let large = Large { a: [1, 2, 3, 4, 5, 6], b: "text", c: [entry("a", 1, .None)], d: -0.5 }
+        let cache: formats.Cache<Large> = formats.Cache.new()
+        defer formats.Cache.release(move cache)
+        assert cache.put("l", large.clone()) is .None
+        let again: formats.Cache<Large> = formats.Cache.load(cache.save()?)?
+        defer formats.Cache.release(move again)
+        assert again.get("l") is .Some(l) && l == large
+
+        let texts: formats.Cache<str> = formats.Cache.load("{\"puts\":0,\"entries\":{\"\":\"\",\"a\":\"b\"}}")?
+        defer formats.Cache.release(move texts)
+        assert texts.get("a") is .Some(t) && t == "b" && texts.save()? == "{\"puts\":0,\"entries\":{\"\":\"\",\"a\":\"b\"}}"
+        assert formats.larger_as_json("a", "b")? == "\"b\"" && formats.larger_as_json(7u8, 3)? == "7"
+    }
+}
+
+/// What `json!` is for, with Blood's own literals, and `Value`'s parts by their place.
+test "json_that_no_type_describes" {
+    provide { formats.Rust } {
+        let lines: Vec<std.json.Value> = [formats.convert(entry("a", 1, .None))?, .Null, formats.convert(["x", "y"])?]
+        let doc = std.json.object()
+        doc.push("kind", .Str("order"))
+        doc.push("lines", std.json.Value.from_items(lines))
+        let doc = doc.finish()
+        let bytes = formats.to_json_bytes(doc)?
+        assert formats.from_json_bytes<std.json.Value>(bytes)? == doc
+        assert formats.to_json(doc)? == "{\"kind\":\"order\",\"lines\":[{\"count\":1,\"name\":\"a\",\"price\":null},null,[\"x\",\"y\"]]}"
+        assert doc.pointer("/lines/2/1")? == .Str("y")
+        // A part of it as a type.
+        assert formats.convert<std.json.Value, Entry>(doc.pointer("/lines/0")?)? == entry("a", 1, .None)
+    }
+}
+
+@derive(std.Serde, std.Eq)
+struct Query { q: str, page: u32 = 1, @std.Json(rename: "in", omit_empty: true) place: std.Option<str> = .None }
+
+/// What a form or the end of an address holds: texts, and only a flat struct.
+test "pairs_of_an_address" {
+    provide { formats.Rust } {
+        assert formats.to_pairs(Query { q: "a b&c=é" })? == "q=a+b%26c%3D%C3%A9&page=1"
+        assert formats.from_pairs<Query>("q=a+b%26&in=x&page=7&other=1")? == Query { q: "a b&", page: 7, place: .Some("x") }
+        assert formats.from_pairs<Query>("q=%FF")?.q == "\u{FFFD}"
+        assert (try formats.from_pairs<Query>("q=a&page=-1")) is .Err(e) && e.message == "invalid digit found in string"
+        assert (try formats.from_pairs<Query>("page=1")) is .Err(e) && e.message == "missing field `q`"
+        assert (try formats.to_pairs(Entry { name: "a", count: 1, price: .Some(0.5) })) is .Ok(t) && t == "name=a&count=1&price=0.5"
+    }
+}
+
+/// Between two values that Rust reads for one call, a closure has it read others, of a type with the same size in Rust.
+test "a_closure_that_reads_while_rust_does" {
+    provide { formats.Rust } {
+        let kinds = 0u64
+        let cache: formats.Cache<Vec<u32>> = formats.load_lines("[1]\n[\"a\"]\n[2,3]\n[]", { line =>
+            // This drops a container and fails, too.
+            let texts: std.Option<formats.Cache<str>> = try formats.Cache.load<str>("{\"puts\":0,\"entries\":{\"k\":\"v\",\"l\":$line}}")
+            match move texts { .Some(texts) => formats.Cache.release(move texts), .None => () }
+            let other: std.Option<formats.Cache<str>> = try formats.load_lines<str>("\"x\"\n\"y\"", { _ => true })
+            match move other {
+                .Some(other) => {
+                    if other.get("1") is .Some(y) && y == "y" { kinds += 1 }
+                    formats.Cache.release(move other)
+                }
+                .None => ()
+            }
+            !line.contains("a")
+        })?
+        defer formats.Cache.release(move cache)
+        assert kinds == 4 && cache.save()? == "{\"puts\":3,\"entries\":{\"0\":[1],\"2\":[2,3],\"3\":[]}}"
+    }
+}

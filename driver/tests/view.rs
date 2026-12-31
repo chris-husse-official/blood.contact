@@ -99,13 +99,14 @@ fn expose_plainlib() {
     assert_eq!(moment.keys(), ["name", "kind", "size", "send", "sync"]);
     assert_eq!((moment["kind"].str(), &moment["size"]), ("inline", &Json::Number(16)));
 
-    assert_eq!(skipped(&view, "Counter::add_all"), "generic: expose it through a free function");
+    assert!(has_function(&view, "__blood_expose__Counter__add_all"));
+    assert_eq!(skipped(&view, "Counter::read"), "generic: expose it through a free function");
     assert_eq!(view["functions"].find("name", "words")["result"]["kind"].str(), "stream");
     assert_eq!(skipped(&view, "Moment::reset"), "not in the list of `blood::expose`");
     assert_eq!(view["skipped"].list().len(), 2);
     // What the list leaves out was the user's choice; the rest has to be said.
     let messages = stderr(&build);
-    let want = "`Counter::add_all`: generic: expose it through a free function";
+    let want = "`Counter::read`: generic: expose it through a free function";
     assert!(messages.contains(want), "no {want} in\n{messages}");
     assert!(!messages.contains("reset"), "{messages}");
 
@@ -244,7 +245,8 @@ fn expose_without_a_list_accounts_for_every_method() {
         skipped(&view, "Duration::from_weeks"),
         "unstable: it needs the feature `duration_constructors`"
     );
-    assert_eq!(skipped(&view, "File::open"), "generic: expose it through a free function");
+    // An `AsRef<Path>` is a text.
+    assert!(has_function(&view, "__blood_good__File__open"));
     assert!(skipped(&view, "File::set_permissions").contains("`Permissions`"));
 }
 

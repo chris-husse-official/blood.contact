@@ -248,7 +248,13 @@ impl<'tcx> Collector<'_, 'tcx> {
             let changed = Some(Helped { source: self.source(to), symbol: String::new() });
             return Ok(Given { shape, changed, taken: None });
         }
-        Ok(Given { shape: self.result(ty)?, changed: None, taken: None })
+        let shape = self.result(ty)?;
+        let value = shape.optional().unwrap_or(&shape);
+        if shape.opaque().is_some() && !matches!(value, Shape::Object(_)) {
+            let why = "holds an object next to other values: pass them to the closure one by one";
+            return Err(Refusal { ty, why: why.into() });
+        }
+        Ok(Given { shape, changed: None, taken: None })
     }
 
     fn exposed_object(&self, ty: Ty<'tcx>) -> Option<String> {

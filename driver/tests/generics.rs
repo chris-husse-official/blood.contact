@@ -117,10 +117,9 @@ fn free_functions() {
 #[test]
 fn refusals() {
     let queue = "#[blood::expose] pub type Queue<T> = std::collections::VecDeque<T>;";
-    let cases: [(&str, &[&str]); 6] = [
+    let cases: [(&str, &[&str]); 5] = [
         // One of Rust's own types would stand for all of Blood's.
-        ("#[blood::visible] pub fn keep<T: std::any::Any>(_: T) {}", &["`keep`", "tell types apart"]),
-        ("#[blood::visible] pub fn keep<T: 'static>(_: T) {}", &["`keep`", "tell types apart"]),
+        ("#[blood::visible] pub fn keep<T: std::any::Any>(_: T) {}", &["`keep`", "tells types apart"]),
         ("#[blood::visible] pub fn copy<T: Copy>(_: T) {}", &["`copy`", "Copy"]),
         // The values in it were put there without what this needs.
         (
@@ -137,4 +136,127 @@ fn refusals() {
     for (source, want) in cases {
         refused(&format!("{queue}\n{source}"), want);
     }
+}
+
+/// A key has what no `insert` can do without, and not what one method more would like to have.
+#[test]
+fn what_a_map_asks_of_its_keys() {
+    let view = view(
+        "use std::{borrow::Borrow, collections::{BTreeMap, btree_map}, hash::Hash};
+         pub struct Table<K, V>(Vec<(K, V)>);
+         impl<K: Hash + Eq, V> Table<K, V> {
+             pub fn insert(&mut self, k: K, v: V) { self.0.push((k, v)) }
+             pub fn insert_sorted(&mut self, k: K, v: V) where K: Ord { self.0.push((k, v)); self.0.sort_by(|a, b| a.0.cmp(&b.0)) }
+             pub fn get<Q: ?Sized + Eq>(&self, k: &Q) -> Option<&V> where K: Borrow<Q> { self.0.iter().find(|e| e.0.borrow() == k).map(|e| &e.1) }
+         }
+         #[blood::expose] pub type Pairs<K, V> = Table<K, V>;
+         #[blood::expose] pub type Sorted<K, V> = BTreeMap<K, V>;
+         #[blood::expose] pub type InOrder<'a, K, V> = btree_map::Iter<'a, K, V>;",
+    );
+    let elements = |name: &str| view["types"].find("name", name)["elements"].clone();
+    let of = |key: &str| {
+        Json::parse(&format!(r#"[{{"name": "K", "needs": [{key}]}}, {{"name": "V", "needs": []}}]"#))
+    };
+    assert_eq!(elements("Pairs"), of(r#""eq", "hash""#));
+    assert_eq!(elements("Sorted"), of(r#""eq", "ord""#));
+    assert!(why(&view, "Pairs::insert_sorted").contains("it needs `K: Ord`"));
+    // The type of the key that `get` looks for is the type of the keys: no parameter of its own.
+    let get = view["functions"].list().iter().find(|f| f["name"].str() == "get").unwrap();
+    assert_eq!(get["elements"], elements("Pairs"));
+    // The `impl` has the bound `K: 'a`, which every value of Blood has.
+    assert_eq!(methods(&view, "InOrder"), ["next", "duplicate"]);
+    let next = view["functions"].list().iter().find(|f| f["name"].str() == "next").unwrap();
+    assert_eq!(next["result"]["of"]["parts"].list().len(), 2);
+}
+
+/// Parameters with a natural choice, which Blood does not see: a `String` for `Into<String>`, and for the key that `get`
+/// looks for what the keys are.
+#[test]
+fn parameters_that_need_no_choice() {
+    let view = view(
+        "use std::collections::HashMap;
+         #[blood::expose] pub type Counts = HashMap<String, u64>;
+         #[blood::expose] pub type Squares = HashMap<u64, u64>;
+         #[blood::visible] pub struct Name(String);
+         impl Name {
+             pub fn new(name: impl Into<String>) -> Name { Name(name.into()) }
+             pub fn is<T: AsRef<str>>(&self, other: T) -> bool { self.0 == other.as_ref() }
+             pub fn hold<T: AsRef<str>>(&mut self, other: T) -> T { other }
+         }
+         #[blood::visible] pub fn total(numbers: impl IntoIterator<Item = u32>) -> u32 { numbers.into_iter().sum() }
+         #[blood::visible] pub fn count(name: &(impl AsRef<std::path::Path> + ?Sized), other: Option<impl ToString>) -> usize {
+             name.as_ref().as_os_str().len() + other.map_or(0, |o| o.to_string().len())
+         }
+         #[blood::visible] pub fn largest<T: Ord>(a: T, by: impl AsRef<[u32]>, b: T) -> T { if by.as_ref().len() > 1 { a } else { b.max(a) } }",
+    );
+    let types = |owner: &str, name: &str| {
+        let is_it = |f: &&Json| {
+            f["name"].str() == name
+                && (owner.is_empty() || !matches!(f["owner"], Json::Null) && f["owner"].str() == owner)
+        };
+        let f = view["functions"].list().iter().find(is_it).unwrap_or_else(|| panic!("no {owner}::{name}"));
+        f["params"].list().iter().map(|p| p["type"].clone()).collect::<Vec<_>>()
+    };
+    let json = Json::parse;
+    let (text, string) = (json(r#"{"kind": "str"}"#), json(r#"{"kind": "string"}"#));
+    assert_eq!(types("Counts", "get")[1], text);
+    assert_eq!(types("Counts", "remove")[1], text);
+    assert_eq!(types("Squares", "get")[1], json(r#"{"kind": "ref", "mut": false, "to": {"kind": "u64"}}"#));
+    assert_eq!(types("Name", "new")[0], string);
+    assert_eq!(types("Name", "is")[1], text);
+    // What comes back may be the argument, which only an own text can be.
+    assert_eq!(types("Name", "hold")[1], string);
+    assert_eq!(types("", "total")[0], json(r#"{"kind": "vec", "of": {"kind": "u32"}}"#));
+    assert_eq!(types("", "count")[0], text);
+    assert_eq!(
+        types("", "count")[1],
+        json(r#"{"kind": "stream", "of": {"kind": "option", "of": {"kind": "string"}}}"#)
+    );
+    let largest = types("", "largest");
+    assert_eq!((&largest[0], &largest[2]), (&json(r#"{"kind": "element", "name": "T"}"#), &largest[0]));
+}
+
+/// `T: 'static` is fine for passing a value on, as `spawn` does. Whatever asks for its type is not.
+#[test]
+fn types_that_are_told_apart() {
+    let view = view(
+        "#[blood::visible] pub fn later<T: Send + 'static>(x: T) { std::thread::spawn(move || drop(x)); }
+         #[blood::visible] pub fn pass<'a, T: 'a>(x: T, _: &'a str) -> T { let all: Box<dyn Fn() + 'a> = Box::new(|| ()); all(); x }
+         // With constants of the standard library, of which some have no code.
+         #[blood::visible] pub fn same<T: PartialEq>(x: T, y: T) -> bool { let all = [x, y]; (0..2).zip(all.iter()).next_back().is_some_and(|(_, last)| *last == all[0]) }",
+    );
+    assert_eq!(view["functions"].list().len(), 3);
+    let common = "use std::any::{Any, TypeId}; use std::collections::HashMap; use std::sync::Mutex;";
+    let cases = [
+        // By its name.
+        "#[blood::visible] pub fn f<T: 'static>(_: T) -> bool { TypeId::of::<T>() == TypeId::of::<u64>() }",
+        // Kept as anything, and asked for later.
+        "static KEPT: Mutex<Vec<Box<dyn Any + Send>>> = Mutex::new(Vec::new());
+         #[blood::visible] pub fn f<T: Send + 'static>(x: T) { KEPT.lock().unwrap().push(Box::new(x)) }",
+        "static KEPT: Mutex<Vec<Box<dyn Any + Send>>> = Mutex::new(Vec::new());
+         #[blood::visible] pub fn f<T: 'static>() -> Option<T> { KEPT.lock().unwrap().pop()?.downcast().ok().map(|x| *x) }",
+        // In a constant, which only the compiler runs, and in a function that one calls.
+        "struct Id<T>(T); impl<T: 'static> Id<T> { const ID: TypeId = of::<T>(); } const fn of<T: 'static>() -> TypeId { TypeId::of::<T>() }
+         #[blood::visible] pub fn f<T: 'static>(_: T) -> bool { Id::<T>::ID == TypeId::of::<u64>() }",
+        // Of a type with the value in it.
+        "#[blood::visible] pub fn f<T: Send + 'static>(x: T) -> usize { let mut all: HashMap<TypeId, Box<dyn Any + Send>> = HashMap::new(); all.insert(TypeId::of::<Option<T>>(), Box::new(Some(x))); all.len() }",
+    ];
+    for case in cases {
+        refused(
+            &format!("{common}\n{case}"),
+            &["asks for the `TypeId` of a value of Blood", "bound like `T: 'static`"],
+        );
+    }
+}
+
+/// Blood makes room for the value, so the size that the view has is the one of the type with Blood's largest value.
+#[test]
+fn values_in_place_have_room() {
+    let view = view(
+        "pub struct Both<T> { a: T, b: Option<T>, c: u8 }
+         impl<T> Both<T> { pub fn new(a: T) -> Self { Both { a, b: None, c: 0 } } }
+         #[blood::expose] pub type Pair<T> = Both<T>;",
+    );
+    // Eight words and the glue for `a` and `b`, where the glue leaves room for `None`, and one word for `c`.
+    assert_eq!(view["types"].find("name", "Pair")["size"], Json::parse("152"));
 }

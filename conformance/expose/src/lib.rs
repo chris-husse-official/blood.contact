@@ -10,7 +10,7 @@ pub use plainlib::Span;
 #[cfg_attr(blood, blood::expose(methods = [new, seconds, ticks, advance]))]
 pub use plainlib::Stamp as Moment;
 
-/// Pins the generic `Counter::add_all`.
+/// `Counter::add_all` takes a list of its own. This one borrows.
 #[cfg_attr(blood, blood::visible)]
 pub fn add_all(counter: &mut Counter, items: &[u64]) {
     counter.add_all(items.iter().copied());

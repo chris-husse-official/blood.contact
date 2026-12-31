@@ -183,13 +183,19 @@ fn names_of_errors_that_clash() {
     let f = |error: &str| format!("#[blood::visible] pub fn f() -> Result<u8, {error}> {{ loop {{}} }}");
     let object = "#[blood::visible] #[derive(Debug)] pub struct Opaque { code: u8, v: Vec<u8> }";
     refused(&format!("{object} {}", f("Opaque")), &["`f`", "`Opaque`", "object", "remove its mark"]);
-    let taken = "#[blood::visible] pub struct Error { pub code: u8 }";
-    refused(&format!("{taken} {}", f("std::io::Error")), &["`f`", "io::Error`", "`Error`", "String"]);
+    // `std::io::Error` can be `IoError`, too.
+    let both = "#[blood::visible] pub struct Error { pub code: u8 }
+        #[blood::visible] pub struct IoError { pub code: u8 }";
+    refused(&format!("{both} {}", f("std::io::Error")), &["`f`", "io::Error`", "`Error`", "String"]);
     let taken = "#[blood::visible] pub struct Message { pub code: u8 }";
     refused(&format!("{taken} {}", f("String")), &["`f`", "`Message`"]);
     let other = "pub mod m { #[derive(Debug)] pub struct Error { code: u8 } }
         #[blood::visible] pub fn g() -> Result<u8, m::Error> { loop {} }";
-    refused(&format!("{} {other}", f("std::io::Error")), &["`g`", "m::Error`", "`Error`", "`f`"]);
+    let taken = "#[blood::visible] pub struct MError { pub code: u8 }";
+    refused(&format!("{} {other} {taken}", f("std::io::Error")), &["`g`", "m::Error`", "`Error`", "`f`"]);
+    let dir = fresh_dir("errors_with_modules");
+    let out = compile(&dir, "good", &[], &format!("{} {other}", f("std::io::Error")));
+    assert!(out.status.success(), "{}", stderr(&out));
 }
 
 #[test]
@@ -447,7 +453,8 @@ fn foreign_types_get_another_name() {
     assert!(out.status.success(), "{}", stderr(&out));
 
     // The text of an error is named like the error, which has no other place for a name.
-    let error = "#[blood::visible] pub fn f() -> Result<u8, std::io::Error> { loop {} }";
+    let error = "#[blood::visible] pub fn f() -> Result<u8, std::io::Error> { loop {} }
+        #[blood::visible] pub struct IoError { pub code: u8 }";
     let taken = "#[blood::visible] pub struct Error { pub code: u8 }";
     refused(&format!("{error} {taken}"), &["rename `Error`, or return another error, such as a `String`"]);
     let taken = "pub mod m { #[blood::expose] pub use std::fmt::Error; }";
@@ -457,11 +464,8 @@ fn foreign_types_get_another_name() {
 /// What a tuple with a borrow in it cannot hold, and where it cannot stand.
 #[test]
 fn tuples_that_cannot_cross() {
-    refused_fn(
-        "pub fn f(x: &Obj) -> (&Obj, Obj)",
-        &["(&Obj, Obj)", "`Obj`", "an object by value", "without the tuple"],
-    );
-    refused_fn("pub fn f(x: &Obj) -> Option<(u8, Obj)>", &["(u8, Obj)", "an object by value"]);
+    refused_fn("pub fn f(x: &Obj) -> &(u8, Obj)", &["(u8, Obj)", "stays in Rust"]);
+    refused_fn("pub fn f(x: (u8, Obj))", &["(u8, Obj)", "only a result can do"]);
     refused_fn("pub fn f(x: &mut Obj) -> (u8, &mut Obj)", &["`&mut Obj`", "is `&mut`", "without the tuple"]);
     refused_fn(
         "pub fn f(x: &str) -> (&str, Vec<String>)",
@@ -493,7 +497,7 @@ fn types_that_cannot_be_exposed() {
     refused("#[blood::expose] pub use std::vec::Vec;", &["`Vec`", "generic"]);
     refused("#[blood::expose] pub use std::arch::x86_64::__m128i;", &["`__m128i`", "16", "bad.rs:1"]);
     refused("#[blood::expose] pub use std::path::Path;", &["`Path`", "size"]);
-    refused("#[blood::expose] pub use std::fs::copy;", &["`std::fs::copy`", "generic"]);
+    refused("#[blood::expose] pub use std::io::copy;", &["`std::io::copy`", "generic"]);
     refused("#[blood::expose(data)] pub use std::thread::yield_now;", &["`yield_now`", "only a type"]);
     refused("#[blood::expose] pub use std::fmt::Display;", &["`Display`", "struct, enum or function"]);
     refused("#[blood::expose] pub use std::fs;", &["`fs`", "struct, enum or function"]);
@@ -553,8 +557,8 @@ fn foreign_types_that_cannot_be_named() {
 #[test]
 fn listed_methods_that_cannot_cross() {
     refused(
-        "#[blood::expose(methods = [open])] pub use std::fs::File;",
-        &["`File::open`", "generic", "free function", "bad.rs:1"],
+        "#[blood::expose(methods = [connect])] pub use std::net::TcpStream;",
+        &["`TcpStream::connect`", "generic", "free function", "bad.rs:1"],
     );
     refused(
         "#[blood::expose(methods = [sync_all, metadata])] pub use std::fs::File;",

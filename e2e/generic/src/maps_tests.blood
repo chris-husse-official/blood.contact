@@ -1,0 +1,115 @@
+/// Maps and heaps of Rust with keys and values of Blood's own types.
+namespace genericapp
+
+@derive(Eq, Ord, Hash)
+priv struct Seat { priv row: str, priv number: u32 }
+
+priv fn seat(i: u64) -> Seat { Seat { row: "row ${i / 10} with a name that has a buffer", number: (i % 10).to_u32() } }
+
+test "a table" {
+    provide { generic.Rust } {
+        let table = generic.Table.new<str, Order>()
+        for i in 0..100 { assert table.insert("key $i", order(i)) is .None }
+        assert table.len() == 100
+        for i in 0..100 { assert table.get("key $i") is .Some(found) && found == order(i) }
+        assert table.get("key 100") is .None && !table.contains_key("") && table.get_index_of("key 7") == .Some(7)
+        // The old value comes back.
+        assert table.insert("key 5", order(500)) == .Some(order(5)) && table.len() == 100
+        assert table.shift_remove("key 5") == .Some(order(500)) && table.get("key 5") is .None
+        assert table.get_full("key 9") is .Some((at, key, value)) && at == 8 && key == "key 9" && value == order(9)
+        assert table.pop() == .Some(("key 99", order(99)))
+        table.release()
+    }
+}
+
+test "own types as keys" {
+    provide { generic.Rust } {
+        let table = generic.Table.new<Seat, u64>()
+        for i in 0..50 { let _ = table.insert(seat(i), i) }
+        for i in 0..50 { assert table.get(seat(i)) is .Some(n) && n == i }
+        table.sort_keys()
+        let last: Option<Seat> = .None
+        for (key, i) in table.iter() {
+            assert key == seat(i)
+            if last is .Some(before) { assert before < key }
+            last = .Some(key.to_owned())
+        }
+        let sum: u64 = 0
+        for key in table.keys() { sum += key.number.to_u64() }
+        assert sum == 225
+        table.release()
+    }
+}
+
+test "in order" {
+    provide { generic.Rust } {
+        let sorted = generic.Sorted.new<Seat, Vec<str>>()
+        for i in 0..40 { let _ = sorted.insert(seat(39 - i), ["value $i", "and one with a buffer of its own"]) }
+        assert sorted.first_key_value() is .Some((key, value)) && key == seat(0) && value[0] == "value 39"
+        assert sorted.pop_last() is .Some((key, _)) && key == seat(39)
+        let i: u64 = 0
+        for (key, _) in sorted.iter() { assert key == seat(i); i += 1 }
+        assert i == 39
+        let seen: Vec<u32> = []
+        for (key, _) in generic.between(sorted, seat(7), seat(11)) { seen.push(key.number) }
+        assert seen == [7, 8, 9, 0]
+        sorted.release()
+    }
+}
+
+test "a heap" {
+    provide { generic.Rust } {
+        let heap = generic.Heap.new<Seat>()
+        for i in 0..50 { heap.push(seat(i * 7 % 50)) }
+        assert heap.peek() is .Some(first) && first == seat(49)
+        for i in 0..45 { assert heap.pop() is .Some(next) && next == seat(49 - i) }
+        assert heap.len() == 5
+        heap.release()
+    }
+}
+
+test "a cache forgets" {
+    provide { generic.Rust } {
+        let cache = generic.cache<str, Order>(3)
+        for i in 0..3 { assert cache.put("$i", order(i)) is .None }
+        assert cache.get("0") is .Some(found) && found == order(0)
+        assert cache.push("3", order(3)) == .Some(("1", order(1)))
+        assert cache.len() == 3 && cache.contains("0") && !cache.contains("1")
+        assert cache.pop_lru() == .Some(("2", order(2)))
+        cache.release()
+    }
+}
+
+/// Every way in which a map ends the keys and values that it has.
+priv fn drop_maps() needs { generic.Rust } {
+    let table = generic.Table.new<Seat, Order>()
+    for i in 0..20 { let _ = table.insert(seat(i), order(i)) }
+    // The key that is not needed ends in Rust, and the old value here.
+    { let old = table.insert(seat(3), order(33)); assert old is .Some(_) }
+    { let first = table.shift_remove_entry(seat(4)); assert first is .Some((_, _)) }
+    let copy = table.duplicate()
+    table.truncate(5)
+    { let entries = copy.iter(); let _ = entries.next(); entries.release() }
+    table.release()
+    copy.release()
+    let sorted = generic.Sorted.new<str, Large>()
+    for i in 0..20 { let _ = sorted.insert("key $i with a buffer of its own", large(i)) }
+    { let last = sorted.pop_last(); assert last is .Some(_) }
+    sorted.release()
+    let heap = generic.Heap.new<Order>()
+    for i in 0..20 { heap.push(order(i)) }
+    { let first = heap.pop(); assert first is .Some(_) }
+    heap.release()
+    let cache = generic.cache<str, Order>(2)
+    for i in 0..5 { let _ = cache.push("$i", order(i)) }
+    cache.release()
+}
+
+test "maps end each value once" {
+    provide { generic.Rust } {
+        for _ in 0..50 { drop_maps() }
+        let before = generic.heap_in_use()
+        for _ in 0..50 { drop_maps() }
+        assert generic.heap_in_use() == before
+    }
+}
