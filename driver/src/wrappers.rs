@@ -34,7 +34,7 @@
 //! it lends the storage of a `&mut` parameter as `mut`. The same holds for a `&mut` slice.
 //!
 //! A function with type parameters that Blood gives has more in front: how many words the values for each
-//! have, and for each type parameter of which it takes a value the function of Blood that knows the type. See
+//! have, and for each type parameter of which it takes or reads a value the function of Blood that knows the type. See
 //! [`crate::erased`].
 //!
 //! The call itself stands outside `unsafe`, so rustc checks that it is a safe one.
@@ -209,6 +209,18 @@ const ALLOCATOR: &str = r#"
 /// Named so that no crate of the user's can be meant.
 pub const SERDE: &str = "__blood_serde";
 
+/// What the wrappers need of serde.
+fn bridge(krate: &Crate) -> String {
+    let mut source = format!(
+        "\n    extern crate {SERDE} as serde;\n    mod serde_bridge {{\n{}\n    }}\n",
+        include_str!("serde_bridge.rs")
+    );
+    if krate.keeps_serde_values() {
+        source += &format!("    mod serde_any {{\n{}\n    }}\n", include_str!("serde_any.rs"));
+    }
+    source
+}
+
 /// For functions that take or give any value of Blood's: see `subset/values.rs`.
 fn values(krate: &Crate) -> String {
     let [shape, describe] = value_symbols(krate);
@@ -221,12 +233,8 @@ fn values(krate: &Crate) -> String {
         "            let words = unsafe {{ slice(words, words_len as usize) }};
             Reply {{ status: 0, word: serde_bridge::describe(low, high, words, {text}) }}\n"
     );
-    format!(
-        "\n    extern crate {SERDE} as serde;\n    mod serde_bridge {{\n{}\n    }}\n{}{}",
-        include_str!("serde_bridge.rs"),
-        extern_function(&shape, &id, &format!("            {known}\n")),
-        extern_function(&describe, &[&id[..], &description].concat(), &described)
-    )
+    extern_function(&shape, &id, &format!("            {known}\n"))
+        + &extern_function(&describe, &[&id[..], &description].concat(), &described)
 }
 
 /// The wrappers that give the number of a type's description, and that take the description.
@@ -266,6 +274,9 @@ pub fn module(krate: &Crate) -> String {
                 &wrapper(f, symbol, |i, shape| if i == 0 { lent_self(shape) } else { argument(i, shape) });
         }
     }
+    if krate.serde.is_some() || krate.keeps_serde_values() {
+        source += &bridge(krate);
+    }
     if krate.serde.is_some() {
         source += &values(krate);
     }
@@ -277,11 +288,14 @@ fn drop_wrapper(Object { path, drop_symbol, elements, size, .. }: &Object) -> Op
     let drop_symbol = drop_symbol.as_ref()?;
     if !elements.is_empty() {
         // The size is from the first run, which has another `Any`: see `erased.rs`.
-        let body = format!(
-            "            const {{ rt::assert!(rt::mem::size_of::<{path}>() <= {size} && rt::mem::align_of::<{path}>() <= 8) }};
-            unsafe {{ rt::ptr::drop_in_place(object) }}; Reply {{ status: 0, word: 0 }}
-"
+        let mut body = format!(
+            "            const {{ rt::assert!(rt::mem::size_of::<{path}>() <= {size} && rt::mem::align_of::<{path}>() <= 8) }};\n"
         );
+        // A value of this type can be dropped while a function runs that reads values of another one.
+        for (p, _) in elements.iter().enumerate().filter(|(_, e)| e.is_read()) {
+            let _ = writeln!(body, "            let _making{p} = serde_any::expect_none::<{p}>();");
+        }
+        body += "            unsafe { rt::ptr::drop_in_place(object) }; Reply { status: 0, word: 0 }\n";
         return Some(sized_function(drop_symbol, elements.len(), &[format!("object: *mut {path}")], &body));
     }
     Some(format!(
@@ -462,7 +476,9 @@ fn wrapper(function: &Function, symbol: &str, argument: impl Fn(usize, &Shape) -
     let arguments: Vec<Argument> =
         function.parameters.iter().enumerate().map(|(i, (_, s))| argument(i, s)).collect();
     let mut declared: Vec<_> = (0..function.elements.len())
-        .filter(|p| function.parameters.iter().any(|(_, shape)| takes(shape, *p)))
+        .filter(|p| {
+            function.elements[*p].is_read() || function.parameters.iter().any(|(_, shape)| takes(shape, *p))
+        })
         .map(|p| format!("g{p}: u64"))
         .collect();
     declared.extend(declared_result(function));
@@ -566,6 +582,11 @@ pub fn types(function: &Function) -> String {
         if value.read && function.awaited.is_none() {
             let _ = writeln!(body, "            let _expected{of} = serde_bridge::expect::<{of}>(t{of});");
         }
+    }
+    // A future of such a function runs on this thread: none of them can be started.
+    for (p, _) in function.elements.iter().enumerate().filter(|(_, e)| e.is_read()) {
+        let _ =
+            writeln!(body, "            let _making{p} = unsafe {{ serde_any::expect::<N{p}, {p}>(g{p}) }};");
     }
     body
 }

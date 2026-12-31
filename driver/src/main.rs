@@ -95,13 +95,17 @@ fn compile(rustc: &str, args: &[String]) {
     ];
     args.extend(own.map(String::from));
 
-    let mut collect = Collect { found: None };
+    // Under a name of our own, because the crate can have renamed it.
+    let own_serde = serde_of(&args);
+    args.extend(own_serde.as_ref().map(|path| format!("--extern={}={path}", wrappers::SERDE)));
+
+    let mut collect = Collect { found: None, has_serde: own_serde.is_some() };
     run(&args, &mut collect);
     // Without an error there is always a result, except for calls that only print something.
     let Some((krate, library)) = collect.found else {
         return;
     };
-    if let Some(serde) = &krate.serde {
+    if let (None, Some(serde)) = (own_serde, &krate.serde) {
         let path = serde.to_str().unwrap_or_else(|| fail("the path of serde is not UTF-8"));
         args.push(format!("--extern={}={path}", wrappers::SERDE));
     }
@@ -109,6 +113,18 @@ fn compile(rustc: &str, args: &[String]) {
     let view = view::json(&krate, &digest(&library));
     let path = library.with_extension("bview.json");
     std::fs::write(&path, view).unwrap_or_else(|e| fail(&format!("cannot write {}: {e}", path.display())));
+}
+
+/// Where the library is if the crate names serde, or the half of it with the traits, as a dependency.
+fn serde_of(args: &[String]) -> Option<String> {
+    let externs = args.windows(2).filter(|w| w[0] == "--extern").map(|w| &w[1]);
+    let paths = externs.chain(args.iter().filter(|a| a.starts_with("--extern="))).filter_map(|e| {
+        let (_, path) = e.trim_start_matches("--extern=").split_once('=')?;
+        let file = Path::new(path).file_stem()?.to_str()?;
+        let name = file.strip_prefix("lib")?.split('-').next()?;
+        matches!(name, "serde" | "serde_core").then(|| path.to_string())
+    });
+    paths.last()
 }
 
 /// Runs the compiler, and ends the process if it reports an error.
@@ -135,6 +151,7 @@ fn fail(message: &str) -> ! {
 struct Collect {
     /// The crate's description, and where the library will be.
     found: Option<(subset::Crate, PathBuf)>,
+    has_serde: bool,
 }
 
 impl Callbacks for Collect {
@@ -182,7 +199,7 @@ impl Callbacks for Collect {
     fn after_crate_root_parsing(&mut self, compiler: &Compiler, krate: &mut rustc_ast::Crate) -> Compilation {
         // Without `core`, a crate has no standard library beside it that the module could use.
         if !krate.attrs.iter().any(|a| a.has_name(rustc_span::sym::no_core)) {
-            add_module(compiler, krate, "any", erased::DECLARED);
+            add_module(compiler, krate, "any", &erased::declared(self.has_serde));
         }
         Compilation::Continue
     }

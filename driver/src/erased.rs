@@ -36,7 +36,7 @@ const MODULE: &str = "__blood_any";
 
 /// The type that stands for Blood's, as the first run needs it: what it has, and not how. It has to be fine with
 /// whatever the crate forbids. Its fields are the ones of the second run, for the sizes of all types that hold one.
-pub const DECLARED: &str = r#"/// Added for Blood
+const DECLARED: &str = r#"/// Added for Blood
 pub mod __blood_any {
     extern crate std as rt;
 
@@ -82,7 +82,29 @@ pub mod __blood_any {
     impl<const N: usize, const P: usize> rt::hash::Hash for Any<N, P> {
         fn hash<H: rt::hash::Hasher>(&self, _: &mut H) {}
     }
-}"#;
+@SERDE@}"#;
+
+/// What [`DECLARED`] has as well if the crate uses serde itself, by the name [`crate::wrappers::SERDE`].
+const DECLARED_FOR_SERDE: &str = r#"
+    extern crate __blood_serde as serde;
+
+    impl<const N: usize, const P: usize> self::serde::Serialize for Any<N, P> {
+        fn serialize<S: self::serde::Serializer>(&self, _: S) -> rt::result::Result<S::Ok, S::Error> {
+            rt::unimplemented!()
+        }
+    }
+
+    impl<'de, const N: usize, const P: usize> self::serde::Deserialize<'de> for Any<N, P> {
+        fn deserialize<D: self::serde::Deserializer<'de>>(_: D) -> rt::result::Result<Self, D::Error> {
+            rt::unimplemented!()
+        }
+    }
+"#;
+
+/// The module for the first run.
+pub fn declared(has_serde: bool) -> String {
+    DECLARED.replace("@SERDE@", if has_serde { DECLARED_FOR_SERDE } else { "" })
+}
 
 /// The same for the second run.
 pub const SOURCE: &str = r#"mod __blood_any {
@@ -158,6 +180,19 @@ pub const SOURCE: &str = r#"mod __blood_any {
         fn ask(&self, operation: u64, b: u64) -> u64 {
             unsafe { (self.glue)(operation, self.address(), b, rt::ptr::null()) }
         }
+
+        /// The address of the function that knows the value.
+        #[inline(always)]
+        pub fn glue(&self) -> u64 {
+            self.glue as usize as u64
+        }
+    }
+
+    /// Asks the function at `glue`, which need not be about a value.
+    #[inline(always)]
+    pub unsafe fn ask(glue: u64, operation: u64, a: u64, b: u64) -> u64 {
+        let glue = unsafe { rt::mem::transmute::<usize, Glue>(glue as usize) };
+        unsafe { glue(operation, a, b, rt::ptr::null()) }
     }
 
     impl<const N: usize, const P: usize> rt::ops::Drop for Any<N, P> {
@@ -219,26 +254,55 @@ pub struct Parameter {
     pub needs: BTreeSet<&'static str>,
 }
 
+impl Parameter {
+    /// Whether Rust may make a value for it by itself.
+    pub fn is_read(&self) -> bool {
+        self.needs.contains("read")
+    }
+
+    pub fn uses_serde(&self) -> bool {
+        self.is_read() || self.needs.contains("write")
+    }
+}
+
 /// What a value of Blood can do in Rust: the name in the view, and the traits in Rust that ask for it.
-const TRAITS: [(&str, &[Known]); 4] = [
+const TRAITS: [(&str, &[Known]); 6] = [
     ("clone", &[Known::Lang(LangItem::Clone)]),
     ("eq", &[Known::Lang(LangItem::PartialEq), Known::Named(sym::Eq)]),
     ("ord", &[Known::Lang(LangItem::PartialOrd), Known::Named(sym::Ord)]),
     ("hash", &[Known::Named(sym::Hash)]),
+    ("write", &[Known::Serde("Serialize")]),
+    ("read", &[Known::Serde("Deserialize"), Known::Serde("DeserializeOwned")]),
 ];
 
 enum Known {
     Lang(LangItem),
     Named(Symbol),
+    /// A trait of the crate, whichever of its two halves has it.
+    Serde(&'static str),
 }
+
+/// Whether the trait is one of serde's.
+pub fn is_of_serde(tcx: TyCtxt<'_>, trait_: DefId) -> bool {
+    matches!(tcx.crate_name(trait_.krate).as_str(), "serde" | "serde_core")
+}
+
+/// Parameters with a higher number cannot be read: `serde_any.rs` has room for so many.
+pub const MOST_READ: usize = 8;
 
 impl Known {
     fn is(&self, tcx: TyCtxt<'_>, trait_: DefId) -> bool {
         match self {
             Known::Lang(item) => tcx.is_lang_item(trait_, *item),
             Known::Named(name) => tcx.is_diagnostic_item(*name, trait_),
+            Known::Serde(name) => is_of_serde(tcx, trait_) && tcx.item_name(trait_).as_str() == *name,
         }
     }
+}
+
+/// What the trait is called in the view.
+pub fn known(tcx: TyCtxt<'_>, trait_: DefId) -> Option<&'static str> {
+    TRAITS.iter().find(|(_, traits)| traits.iter().any(|t| t.is(tcx, trait_))).map(|(name, _)| *name)
 }
 
 /// Every type of Blood that may go into a container is one of these, so no value has to say it.
@@ -318,11 +382,11 @@ pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, 
                 if all.is_empty() || is_for_all(tcx, of.def_id()) {
                     continue;
                 }
-                let known = TRAITS.iter().find(|(_, traits)| traits.iter().any(|t| t.is(tcx, of.def_id())));
-                if let (Some((name, _)), Some(p)) = (known, parameter(tcx, ty)) {
+                let known = known(tcx, of.def_id());
+                if let (Some(name), Some(p)) = (known, parameter(tcx, ty)) {
                     found.insert((p, name));
                     // In Rust, whatever has an order can be compared.
-                    if *name == "ord" {
+                    if name == "ord" {
                         found.insert((p, "eq"));
                     }
                 } else if tcx.is_diagnostic_item(sym::Any, of.def_id()) {
@@ -340,7 +404,7 @@ pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, 
                         }
                         // What the compiler itself gives to a tuple, say, needs the same of its parts.
                         _ => match known {
-                            Some((name, _)) => found.extend(all.into_iter().map(|p| (p, *name))),
+                            Some(name) => found.extend(all.into_iter().map(|p| (p, name))),
                             None => return Err(format!("it needs `{}`", of.trait_ref)),
                         },
                     }
@@ -432,6 +496,8 @@ pub fn spelled(name: &str) -> &'static str {
         "eq" => "PartialEq",
         "ord" => "Ord",
         "hash" => "Hash",
+        "write" => "Serialize",
+        "read" => "DeserializeOwned",
         _ => "Clone",
     }
 }

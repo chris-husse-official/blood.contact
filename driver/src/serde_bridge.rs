@@ -463,10 +463,16 @@ impl<'de, const N: usize> Deserialize<'de> for Blood<'static, N> {
                 "the Rust library makes a Blood value on another thread than the one that called it",
             ));
         };
-        let mut out = Out::new(shape);
-        Make { out: &mut out, node: shape.root }.deserialize(d)?;
-        Ok(Blood { shape, words: Cow::Owned(out.words), text: Cow::Owned(out.text) })
+        let (words, text) = read(shape, d)?;
+        Ok(Blood { shape, words: Cow::Owned(words), text: Cow::Owned(text) })
     }
+}
+
+/// The words and the text of a value of the type `shape`.
+pub fn read<'de, D: Deserializer<'de>>(shape: &'static Shape, d: D) -> Result<(Vec<u64>, String), D::Error> {
+    let mut out = Out::new(shape);
+    Make { out: &mut out, node: shape.root }.deserialize(d)?;
+    Ok((out.words, out.text))
 }
 
 /// Until this is dropped, a `Blood<N>` that is deserialized on this thread is of the type `shape`.

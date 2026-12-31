@@ -37,3 +37,25 @@ fn a_method(store: formats.Store) -> std.Option<Plain> needs { formats.Rust } {
 fn a_part_of_a_list(all: Vec<Described>) -> str needs { formats.Rust } fails { formats.Message } {
     formats.to_csv(all[1..])?
 }
+
+fn a_type_that_writes_its_values(text: str) -> bool needs { formats.Rust } fails { formats.Error } {
+    let cache = formats.Cache.load<Plain>(text)? // refused: trait_impl
+    formats.Cache.release(move cache)
+    true
+}
+
+// What a type says of itself has to make sense for every format.
+@derive(std.Serde) // refused: derive_attr
+pub struct Unread { @std.Json(raw: true) body: str }
+
+@derive(std.Serde) @std.Json(content: "c") // refused: derive_attr
+pub enum NoTag { A, B { x: u64 } }
+
+@derive(std.Serde) @std.Json(tag: "t", content: "t") // refused: derive_attr
+pub enum OneName { A, B { x: u64 } }
+
+@derive(std.Serde) @std.Json(tag: "t", untagged: true) // refused: derive_attr
+pub enum TwoForms { A, B { x: u64 } }
+
+@derive(std.Serde) // refused: derive_attr
+pub struct Holds { plain: Plain }

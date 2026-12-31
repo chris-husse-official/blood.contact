@@ -7,11 +7,18 @@ use common::*;
 use std::process::Command;
 
 /// What the first run of the compiler asks about serde.
-const STUB: &str = "pub trait Serialize {} pub trait Deserialize<'de>: Sized {}
+const STUB: &str = "pub trait Serialize { fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error>; }
+    pub trait Serializer: Sized { type Ok; type Error; }
+    pub trait Deserialize<'de>: Sized { fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error>; }
+    pub trait Deserializer<'de>: Sized { type Error; }
     pub trait DeserializeOwned: for<'de> Deserialize<'de> {}
-    impl<T: for<'de> Deserialize<'de>> DeserializeOwned for T {}";
+    impl<T: for<'de> Deserialize<'de>> DeserializeOwned for T {}
+    impl<T: Serialize> Serialize for Vec<T> {
+        fn serialize<S: Serializer>(&self, _: S) -> Result<S::Ok, S::Error> { loop {} }
+    }";
 
-fn refused(source: &str, want: &[&str]) {
+/// The directory of a stub of serde, and the option that makes it a dependency.
+fn with_stub() -> (FreshDir, String) {
     let dir = fresh_dir("serde");
     std::fs::write(dir.join("serde.rs"), STUB).unwrap();
     let stub = Command::new(BLOOD_RUSTC)
@@ -21,6 +28,11 @@ fn refused(source: &str, want: &[&str]) {
         .unwrap();
     assert!(stub.status.success(), "{}", stderr(&stub));
     let library = format!("serde={}", dir.join("libserde.rlib").display());
+    (dir, library)
+}
+
+fn refused(source: &str, want: &[&str]) {
+    let (dir, library) = with_stub();
     let source = format!("use serde::*; {source}");
     let out = compile(&dir, "bad", &["--extern", &library], &source);
     assert_eq!(out.status.code(), Some(1), "accepted:\n{source}\n{}", stderr(&out));
@@ -72,7 +84,7 @@ fn what_a_blood_value_has_not() {
         &["`T` needs `Iterator`"],
     );
     refused(
-        "#[blood::visible] pub fn f<T: Serialize, U>(_x: T, _y: U) {}",
+        "#[blood::visible] pub fn f<T: Serialize + Default, U>(_x: T, _y: U) {}",
         &["`U` has neither `Serialize` nor `Deserialize`"],
     );
     refused(
@@ -92,7 +104,6 @@ fn where_a_blood_value_cannot_stand() {
     refused("#[blood::visible] pub fn f<T: Serialize>(_x: &mut [T]) {}", &["would change a copy"]);
     refused("#[blood::visible] pub fn f<T: Serialize>(x: &[T]) -> &[T] { x }", &["is a borrow of a copy"]);
     refused("#[blood::visible] pub fn f<T: Serialize>(_x: Vec<Option<T>>) {}", &["`_x` has the type", HOLDS]);
-    refused("#[blood::visible] pub fn f<T: Serialize>(_x: Option<T>) {}", &["`_x` has the type", HOLDS]);
     refused(
         "#[blood::visible] pub fn f<T: DeserializeOwned>() -> Vec<Vec<T>> { todo!() }",
         &["the result `Vec<Vec<T>>`", HOLDS],
@@ -121,6 +132,63 @@ fn a_function_is_exposed_once() {
         "#[blood::visible] pub fn f() {} pub mod m { pub fn g() {} } #[blood::expose] pub use m::g;",
         &["`g` is a function of this crate: mark its definition `#[blood::visible]`"],
     );
+}
+
+const CACHE: &str = "pub struct Cached<T> { all: Vec<T> }
+    impl<T> Cached<T> { pub fn first(&self) -> Option<&T> { self.all.first() } }
+    impl<T: Serialize> Cached<T> { pub fn save(&self) -> String { String::new() } }
+    impl<T: DeserializeOwned> Cached<T> { pub fn load(_text: &str) -> Cached<T> { Cached { all: Vec::new() } } }";
+
+/// A generic type of Rust that holds values of Blood, and writes and reads them itself.
+#[test]
+fn a_type_that_is_written_and_read() {
+    let view = read_view(&built("formats").join("out"));
+    let cache = view["types"].find("name", "Cache");
+    assert_eq!(cache["elements"], Json::parse(r#"[{"name": "T", "needs": ["read", "write"]}]"#));
+    let find = |name: &str| view["functions"].find("name", name).clone();
+    assert_eq!(find("save_elsewhere")["elements"], cache["elements"]);
+    let larger = Json::parse(r#"[{"name": "T", "needs": ["eq", "ord", "write"]}]"#);
+    assert_eq!(find("larger_as_json")["elements"], larger);
+}
+
+#[test]
+fn a_type_has_to_ask_for_serde() {
+    let cache = format!("{CACHE} #[blood::expose] pub type Cache<T> = Cached<T>;");
+    for (function, bound) in [
+        ("f<T: Serialize>(_x: &Cache<T>)", "Serialize"),
+        ("f<T: DeserializeOwned>(_text: &str) -> Cache<T>", "DeserializeOwned"),
+    ] {
+        let source = format!("{cache} #[blood::visible] pub fn {function} {{ loop {{}} }}");
+        refused(&source, &["`f` cannot be exposed", &format!("pub type Cache<T: {bound}>")]);
+    }
+}
+
+/// A type that does not name `T` could keep what makes one, for another type of Blood than the one that is read next.
+#[test]
+fn what_could_hide_a_reader() {
+    let cache =
+        format!("{CACHE} #[blood::expose] pub type Cache<T: Serialize + DeserializeOwned> = Cached<T>;");
+    for (kept, by) in [("Box<dyn Fn(&str) + 'a>", "dyn"), ("fn(&'a str) -> bool", "fn(")] {
+        let source = format!(
+            "{cache} #[blood::visible] pub struct Loader<'a> {{ _load: Vec<Option<{kept}>> }}
+             #[blood::visible] pub fn f<'a, T: Serialize + DeserializeOwned>(_x: &'a Cache<T>) -> Loader<'a> {{ loop {{}} }}"
+        );
+        refused(&source, &["`f` cannot be exposed", "Loader<'a>", by, "give the result a type of its own"]);
+    }
+    // What lives forever can be about a `T` that does, too.
+    let kept = "#[blood::visible] pub struct Loader { _load: Vec<Box<dyn Fn(&str)>> }";
+    let f = "#[blood::visible] pub fn f<T: Serialize + DeserializeOwned";
+    let source = format!("{cache} {kept} {f} + 'static>(_x: &Cache<T>) -> Loader {{ loop {{}} }}");
+    refused(&source, &["`f` cannot be exposed", "`Loader`", "dyn", "give the result a type of its own"]);
+    let forever = "pub struct Forever<T: 'static>(Vec<T>);
+        #[blood::expose] pub type Kept<T: Serialize + DeserializeOwned> = Forever<T>;";
+    let source = format!("{forever} {kept} {f}>(_x: &Kept<T>) -> Loader {{ loop {{}} }}");
+    refused(&source, &["`f` cannot be exposed", "`Loader`", "dyn", "give the result a type of its own"]);
+    // One of another `T` cannot.
+    let (dir, library) = with_stub();
+    let source = format!("use serde::*; {cache} {kept} {f}>(_x: &Cache<T>) -> Loader {{ loop {{}} }}");
+    let out = compile(&dir, "good", &["--extern", &library], &source);
+    assert!(!stderr(&out).contains("cannot be exposed"), "{}", stderr(&out));
 }
 
 /// A closure can stand beside a value of any type, but cannot be about one.
