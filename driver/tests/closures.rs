@@ -122,7 +122,6 @@ fn closures_that_rust_keeps() {
 fn closures_that_are_more_than_that() {
     refused("pub fn f<G: Fn() + Other>(g: G)", &["`G`", "Other"]);
     refused("pub fn f(g: fn(u8))", &["`g`", "function pointer", "`impl Fn(..)`"]);
-    refused("pub async fn f(g: impl Fn())", &["async", "`Send + 'static`"]);
 }
 
 #[test]

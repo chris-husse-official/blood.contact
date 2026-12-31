@@ -247,6 +247,84 @@ fn data_that_an_operation_keeps() {
     assert!(reason(&view, "start_pair").contains("borrows from `a`"), "{}", reason(&view, "start_pair"));
 }
 
+/// A call that waits lends a closure as any other does: the future has it, is not `Send` for that reason, and so is polled
+/// on the caller's thread only, before the call ends. What goes on after the call cannot have it.
+#[test]
+fn closures_that_are_lent_to_a_call_that_waits() {
+    let view = view(&format!(
+        "{RUNTIME}
+         #[blood::visible] pub struct Lines(Vec<String>);
+         impl Lines {{
+             pub async fn each(&self, mut f: impl FnMut(&str)) {{ for line in &self.0 {{ f(line) }} }}
+             pub async fn find(&self, f: &dyn Fn(&str) -> bool) -> Option<&str> {{ self.0.iter().map(|x| &x[..]).find(|x| f(x)) }}
+         }}
+         #[blood::visible] pub async fn first<R>(f: impl FnOnce() -> R) -> R {{ f() }}
+         #[blood::visible] pub async fn kept(f: impl Fn(u8) + Send + Sync + 'static) {{ f(1) }}"
+    ));
+    for name in ["each", "find", "first"] {
+        let f = function(&view, name);
+        let closure = f["params"].list().last().unwrap();
+        assert_eq!(closure["type"]["kind"].str(), "closure", "{name}");
+        assert!(!format!("{closure:?}").contains("kept"), "{name}");
+        assert_eq!(f["async"]["start"], Json::Null, "{name}");
+    }
+    assert!(reason(&view, "Lines::start_each").contains("`f` is a closure that Blood lends"));
+    assert_ne!(function(&view, "kept")["async"]["start"], Json::Null);
+}
+
+/// An operation may have values of Blood's and give them back, whatever their type is.
+#[test]
+fn operations_with_values_of_any_type() {
+    let view = view(&format!(
+        "{RUNTIME}
+         pub struct Slot<T>(Option<T>);
+         #[blood::expose] pub type Place<T> = Slot<T>;
+         impl<T> Slot<T> {{
+             pub async fn take(&mut self) -> Option<T> {{ self.0.take() }}
+             pub async fn offer(&self, value: T) -> Result<bool, T> {{ if self.0.is_some() {{ Err(value) }} else {{ Ok(true) }} }}
+             pub async fn is_empty(&self) -> bool {{ self.0.is_none() }}
+             pub async fn holds(&self, other: &T) -> usize {{ std::mem::size_of_val(other) }}
+             pub async fn first(&self) -> Option<&T> {{ self.0.as_ref() }}
+             pub async fn split(self, other: Slot<T>) -> (Slot<T>, Slot<T>) {{ (self, other) }}
+         }}
+         #[blood::visible] pub async fn both<A, B>(a: A, b: B) -> (B, A) {{ (b, a) }}
+         #[blood::visible] pub async fn made<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {{ f() }}
+         #[blood::visible] pub async fn new<T: Default + Send + 'static>() -> T {{ T::default() }}
+         #[blood::visible] pub async fn twice<T: Copy + Send + 'static>(x: T) -> (T, T) {{ (x, x) }}"
+    ));
+    for name in ["take", "offer", "is_empty", "split", "both", "made", "twice"] {
+        assert_ne!(function(&view, name)["async"]["start"], Json::Null, "{name}");
+    }
+    assert!(reason(&view, "Place::start_holds").contains("`other` is a value that stays Blood's"));
+    assert!(reason(&view, "Place::start_first").contains("borrows from `self`"));
+    assert!(reason(&view, "start_new").contains("it may make a `T` by itself"));
+}
+
+/// The values of a list that Rust borrows are Blood's again when a call ends, so no operation can have them.
+#[test]
+fn operations_with_lists_of_values() {
+    let view = view(&format!(
+        "{RUNTIME}
+         #[blood::visible] pub async fn turned<T: Send + 'static>(mut list: Vec<T>) -> Vec<T> {{ list.reverse(); list }}
+         #[blood::visible] pub async fn all_of<T: Send + 'static>(list: Option<Vec<T>>) -> Option<Vec<T>> {{ list }}
+         #[blood::visible] pub async fn count<T: Sync>(list: &[T]) -> usize {{ list.len() }}
+         #[blood::visible] pub async fn count_some<T: Sync>(list: Option<&[T]>) -> usize {{ list.map_or(0, <[T]>::len) }}
+         #[blood::visible] pub async fn swap<T: Send>(list: &mut [T]) {{ list.reverse() }}
+         #[blood::visible] pub async fn fill<T: Send>(list: &mut Vec<T>) {{ list.clear() }}"
+    ));
+    for name in ["turned", "all_of"] {
+        assert_ne!(function(&view, name)["async"]["start"], Json::Null, "{name}");
+    }
+    for name in ["count", "count_some", "swap", "fill"] {
+        assert_eq!(function(&view, name)["async"]["start"], Json::Null, "{name}");
+        let reason = reason(&view, &format!("start_{name}"));
+        assert!(
+            reason.contains("`list` lends values that stay Blood's: take a `Vec` of them by value"),
+            "{reason}"
+        );
+    }
+}
+
 #[test]
 fn nothing_starts_without_a_spawn() {
     let source = RUNTIME.replace("#[blood::spawn]", "");

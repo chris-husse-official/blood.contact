@@ -281,3 +281,24 @@ test "values that hold a `&mut`" {
         note.release()
     }
 }
+
+/// What Rust lends is where it was. A loop has one box, for the iterator, however long it is.
+test "borrows_allocate_nothing" {
+    provide { lend.Rust } {
+        let root = family()
+        defer lend.Tree.release(move root)
+        let before = std.perf.heap_allocs()
+        for _ in 0..10 {
+            assert root.kid(0) is .Some(a) && a.name() == "a" && root.kid(9) is .None && root.last().sizes().is_empty()
+            assert (try root.find("a1")) is .Ok(_) && (try root.find("nobody")) is .Err(_)
+            assert root.place().row == 4 && root.first_size() is .Some(_) && lend.larger(root, root.last()).is_same(root)
+            assert lend.kid_of(.None) is .None && lend.text_or(.None, "b") == "b" && lend.end_of(.None) == 0
+        }
+        assert std.perf.heap_allocs() == before
+        let long: u64 = 0
+        for t in root.walk() { long += t.name().len() }
+        assert std.perf.heap_allocs() == before + 1
+        for path in root.paths() { long += path.len() }
+        assert std.perf.heap_allocs() == before + 2 && long > 0
+    }
+}

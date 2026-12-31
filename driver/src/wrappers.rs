@@ -325,7 +325,7 @@ fn drop_wrapper(Object { path, drop_symbol, elements, size, .. }: &Object, krate
         body += &format!("            {enter}\n");
         body += "            unsafe { rt::ptr::drop_in_place(object) }; Reply { status: 0, word: 0 }\n";
         let declared = [format!("object: *mut {path}")];
-        return Some(sized_function(drop_symbol, elements, &krate.exact, &declared, &body));
+        return Some(for_each_size(drop_symbol, elements, &krate.exact, &declared, &body));
     }
     Some(format!(
         "
@@ -573,13 +573,7 @@ fn wrapper(
 ) -> String {
     let arguments: Vec<Argument> =
         function.parameters.iter().enumerate().map(|(i, (_, s))| argument(i, s)).collect();
-    let mut declared: Vec<_> = (0..function.elements.len())
-        .filter(|p| {
-            function.elements[*p].is_made() || function.parameters.iter().any(|(_, shape)| takes(shape, *p))
-        })
-        .map(|p| format!("g{p}: u64"))
-        .collect();
-    declared.extend(declared_result(function));
+    let mut declared = declared_result(function);
     declared.extend(declared_arguments(function, &arguments));
     let mut call = call(function, &arguments);
     if let Some(awaited) = &function.awaited {
@@ -598,8 +592,25 @@ fn wrapper(
     if function.elements.is_empty() {
         extern_function(symbol, &declared, &body)
     } else {
-        sized_function(symbol, &function.elements, &krate.exact, &declared, &body)
+        sized_function(symbol, function, krate, &declared, &body)
     }
+}
+
+/// The same function for each size that the values of its type parameters can have, with what knows their types.
+pub fn sized_function(
+    symbol: &str,
+    function: &Function,
+    krate: &Crate,
+    declared: &[String],
+    body: &str,
+) -> String {
+    let is_needed = |p: &usize| {
+        function.elements[*p].is_made() || function.parameters.iter().any(|(_, shape)| takes(shape, *p))
+    };
+    let mut all: Vec<_> =
+        (0..function.elements.len()).filter(is_needed).map(|p| format!("g{p}: u64")).collect();
+    all.extend_from_slice(declared);
+    for_each_size(symbol, &function.elements, &krate.exact, &all, body)
 }
 
 /// Whether a value for the type parameter number `p` stands in the parameter.
@@ -615,7 +626,7 @@ pub fn takes(shape: &Shape, p: usize) -> bool {
 
 /// The same function for each size that a value of Blood can have: `V0`, `V1`, .. in the inner one are the types that
 /// stand for the type parameters `elements`. `sizes` has a byte for each.
-fn sized_function(
+fn for_each_size(
     symbol: &str,
     elements: &[Parameter],
     exact: &[usize],
@@ -694,7 +705,7 @@ pub fn types(function: &Function) -> String {
             let _ = writeln!(body, "            let _expected{of} = serde_bridge::expect::<{of}>(t{of});");
         }
     }
-    // A future of such a function runs on this thread: none of them can be started.
+    // A future of such a function runs on this thread: none that makes a value can be started.
     for (p, _) in function.elements.iter().enumerate().filter(|(_, e)| e.is_made()) {
         let words = format!("<{} as Value>::WORDS", erased::path(p));
         let _ = writeln!(

@@ -108,8 +108,11 @@ impl<'tcx> Collector<'_, 'tcx> {
         let tcx = self.tcx;
         let spawn =
             self.runtime.spawn.clone().ok_or("the crate has no function that is marked `#[blood::spawn]`")?;
-        if !function.elements.is_empty() {
-            return Err("it has type parameters, and only a function without them can be started".into());
+        if let Some(made) = function.elements.iter().find(|e| e.is_made()) {
+            return Err(format!(
+                "it may make a `{}` by itself, and Rust only knows how to for as long as a call lasts",
+                made.name
+            ));
         }
         if let Some(source) = function.borrows.iter().flatten().next() {
             return Err(format!(
@@ -120,6 +123,15 @@ impl<'tcx> Collector<'_, 'tcx> {
         let (mut lent, mut given_away) = (Vec::new(), Vec::new());
         for (i, (name, shape)) in function.parameters.iter().enumerate() {
             let shape = shape.optional().unwrap_or(shape);
+            // A call that waits polls the future on the caller's thread until it is done, so it may have the closure.
+            if let Shape::Closure(closure) = shape
+                && closure.kept.is_none()
+            {
+                return Err(format!(
+                    "`{name}` is a closure that Blood lends until the call ends: ask for `Send + 'static`, and Blood \
+                     gives one away"
+                ));
+            }
             let ty = match signature.inputs()[i].kind() {
                 ty::Adt(adt, args) if self.is_option(*adt) => args.type_at(0),
                 _ => signature.inputs()[i],
@@ -129,6 +141,23 @@ impl<'tcx> Collector<'_, 'tcx> {
                     "`{name}` is a list or a text that Rust makes longer, and Blood gets it back at the end of a call: \
                      start a function that fills a `&mut [u8]`, or one that returns what it has read"
                 ));
+            }
+            // Rust has their bits, and gives them back when the call ends.
+            let lends_values = match shape {
+                Shape::Slice { element, .. } => element.holds_element(),
+                Shape::Ref { to, .. } => matches!(**to, Shape::Values { .. }),
+                _ => false,
+            };
+            if lends_values {
+                return Err(format!(
+                    "`{name}` lends values that stay Blood's: take a `Vec` of them by value to start it"
+                ));
+            }
+            // Not even one with a drop is copied: it is lent as its bits.
+            if let Shape::Ref { to, .. } = shape
+                && to.holds_element()
+            {
+                return Err(format!("`{name}` is a value that stays Blood's: take it by value to start it"));
             }
             // The wrapper makes these, and nothing in them borrows.
             if let Shape::String | Shape::Vec(_) | Shape::Nested(_) = shape {

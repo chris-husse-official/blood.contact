@@ -1,6 +1,6 @@
 //! tokio's channels and locks for values of any type. The crate only gives them names, and tasks that pass values on.
 
-use tokio::sync::{broadcast, mpsc, oneshot, watch};
+use tokio::sync::{Notify, broadcast, mpsc, oneshot, watch};
 
 #[cfg_attr(blood, blood::expose)]
 pub use tokio::sync::mpsc::channel;
@@ -124,4 +124,12 @@ pub fn heap_in_use() -> u64 {
     }
     #[cfg(not(target_env = "gnu"))]
     0
+}
+
+/// The same values the other way round, once `gate` lets the caller in. An operation has them until then.
+#[cfg_attr(blood, blood::visible)]
+pub async fn turned<T: Send + 'static>(mut values: Vec<T>, gate: &Notify) -> Vec<T> {
+    gate.notified().await;
+    values.reverse();
+    values
 }

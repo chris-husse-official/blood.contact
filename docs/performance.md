@@ -159,6 +159,35 @@ Rust with the same runtime. Nanoseconds per call, the minimum of 40 samples, at 
   microseconds in both languages: another thread has to wake up.
 - A program that is one task of the runtime can start and wait without leaving it, which Blood cannot.
 
+What a program that waits for several things does (`just bench-aio`, crate `conformance/aio`), at a load of 10 to 20, the minimum of 20
+samples. Three runs differed by up to 20 % in the rows with a server.
+
+| what Blood does | Rust | Blood | Blood, in a task of its pool |
+| --- | ---: | ---: | ---: |
+| a call that does not wait, with `blood::enter` | 1.0 | 2.7 | 2.0 |
+| a call that waits, ready at once | 123 | 134 | 189 |
+| one of two operations, ready at once: `select!`, `start_` and `wait_any` | 200 | 117 | 173 |
+| a number through a channel | 256 | 292 | 394 |
+| 64 bytes to a server and back | 12,600 | 12,100 | 12,200 |
+| the same, with a way to stop: `select!`, `start_read_exact` and `wait_any` | 12,600 | 15,400 | 15,600 |
+| 64 KB to a server and back | 47,000 | 44,000 | 57,000 |
+
+- A buffer or a socket is moved into an operation and back, not copied.
+- An operation that has to wait is a task of the runtime, which wakes Blood's thread when it ends. That is one more
+  thread to wake than in Rust's `select!`, 1 to 3 µs, and now and then much more on a busy machine (one run in three had 33 µs).
+- An operation that is ready at once needs no task.
+
+An HTTP server (`just demo-server`): axum with handlers of Blood's next to the same program in Rust, 64 connections with one request at a
+time each, eight threads for the server and eight for what asks it, the best of 3 rounds at a load of 11.
+
+| requests per second | Rust | Blood |
+| --- | ---: | ---: |
+| `GET /`, a text | 420,000 | 388,000 |
+| `GET /notes/0`, JSON from a list behind a lock | 382,000 | 333,000 |
+| `POST /notes`, JSON in and out | 386,000 | 353,000 |
+| CPU time of the server itself for a request | 5.2 µs | 6.2 µs |
+| CPU time of the kernel for a request | 7.2 µs | 7.3 µs |
+
 ## On wasm32
 
 The same program for `wasm32-wasip1`, in node 24 and through wasm2c and clang `-O2`; "Rust" is the call made by Rust on the
@@ -196,6 +225,8 @@ just bench            # --release
 just bench x64        # --dev
 just bench release 500
 just bench-net        # calls that wait, and channels
+just bench-aio        # sockets, and waiting for one of several
+just demo-server      # requests per second of an HTTP server
 just bench-generic    # values of Blood in Rust's containers
 just bench-wasm       # in node and through wasm2c
 ```

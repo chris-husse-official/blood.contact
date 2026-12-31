@@ -47,6 +47,11 @@ test "one_box_for_an_object" {
         let before = (std.perf.heap_allocs(), std.perf.buffer_copies())
         speed.Large.new(7).release()
         assert std.perf.heap_allocs() - before.0 == 1
+        // Rust gets the room for an object before it knows whether there is one, and an address also for none.
+        let none = std.perf.heap_allocs()
+        if speed.found("") is .Some(track) { track.release(); assert false }
+        assert speed.finished(.None) == 0
+        assert std.perf.heap_allocs() - none == 2
         let list = speed.numbers(10_000)
         assert list[9999] == 7 && std.perf.buffer_copies() == before.1
     }

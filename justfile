@@ -5,8 +5,8 @@ set positional-arguments
 root := justfile_directory()
 
 # The Blood compiler of `blood-fork/`, and the std store that this very binary has built.
-blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-gen2n"))
-export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-gen2n"))
+blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-pf16"))
+export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-pf16"))
 
 # Blood's databases of the test packages, and what is known about their last runs.
 work := root / "target/e2e"
@@ -23,7 +23,7 @@ _default:
     @just --list --unsorted
 
 # Build the Rust libraries and views that the test packages import
-rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "rope" "rope") (_library "rope" "refused-rope") (_library "shapes" "shapes") (_library "tokenize" "tokenize") (_library "speed" "speed") (_library "threads" "threads") (_library "threads" "refused-threads") (_library "net" "net") (_library "net" "refused-net") (_library "aio" "aio") (_library "aio" "refused-aio") (_library "rx" "regex") (_library "rx" "refused-regex") (_library "lend" "lend") (_library "lend" "refused-lend") (_library "maps" "maps") (_library "maps" "refused-maps") (_library "generic" "generic") (_library "generic" "refused-generic") (_library "containers" "containers") (_library "containers" "refused-containers") (_library "json" "json") (_library "nested" "nested") (_library "sql" "sql") (_library "formats" "formats") (_library "formats" "refused-formats") (_library "calls" "calls") (_library "calls" "refused-calls") (_library "kept" "kept") (_library "kept" "refused-kept") (_library "calls" "plugin")
+rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "rope" "rope") (_library "rope" "refused-rope") (_library "shapes" "shapes") (_library "tokenize" "tokenize") (_library "speed" "speed") (_library "threads" "threads") (_library "threads" "refused-threads") (_library "net" "net") (_library "net" "refused-net") (_library "aio" "aio") (_library "aio" "refused-aio") (_library "web" "web") (_library "rx" "regex") (_library "rx" "refused-regex") (_library "lend" "lend") (_library "lend" "refused-lend") (_library "maps" "maps") (_library "maps" "refused-maps") (_library "generic" "generic") (_library "generic" "refused-generic") (_library "containers" "containers") (_library "containers" "refused-containers") (_library "json" "json") (_library "nested" "nested") (_library "sql" "sql") (_library "formats" "formats") (_library "formats" "refused-formats") (_library "calls" "calls") (_library "calls" "refused-calls") (_library "kept" "kept") (_library "kept" "refused-kept") (_library "calls" "plugin")
 
 _tools:
     cargo build --release
@@ -33,11 +33,11 @@ _library crate package:
 
 # All suites with `--dev`, every function compiled by the x64 backend
 [parallel]
-test: (_suite "geom" "x64") (_suite "rope" "x64") (_suite "shapes" "x64") (_suite "tokenize" "x64") (_suite "regex" "x64") (_suite "lend" "x64") (_suite "maps" "x64") (_suite "generic" "x64") (_suite "containers" "x64") (_suite "speed" "x64") (_suite "threads" "x64") (_suite "net" "x64") (_suite "aio" "x64") (_suite "json" "x64") (_suite "nested" "x64") (_suite "sql" "x64") (_suite "formats" "x64") (_suite "calls" "x64") (_suite "kept" "x64") refused
+test: (_suite "geom" "x64") (_suite "rope" "x64") (_suite "shapes" "x64") (_suite "tokenize" "x64") (_suite "regex" "x64") (_suite "lend" "x64") (_suite "maps" "x64") (_suite "generic" "x64") (_suite "containers" "x64") (_suite "speed" "x64") (_suite "threads" "x64") (_suite "net" "x64") (_suite "aio" "x64") (_suite "web" "x64") (_suite "json" "x64") (_suite "nested" "x64") (_suite "sql" "x64") (_suite "formats" "x64") (_suite "calls" "x64") (_suite "kept" "x64") refused
 
 # `test`, and all suites compiled by LLVM, without and with optimization
 [parallel]
-full: test (_suite "geom" "debug") (_suite "rope" "debug") (_suite "shapes" "debug") (_suite "tokenize" "debug") (_suite "regex" "debug") (_suite "lend" "debug") (_suite "maps" "debug") (_suite "generic" "debug") (_suite "containers" "debug") (_suite "speed" "debug") (_suite "threads" "debug") (_suite "net" "debug") (_suite "aio" "debug") (_suite "json" "debug") (_suite "nested" "debug") (_suite "sql" "debug") (_suite "formats" "debug") (_suite "geom" "release") (_suite "rope" "release") (_suite "shapes" "release") (_suite "tokenize" "release") (_suite "regex" "release") (_suite "lend" "release") (_suite "maps" "release") (_suite "generic" "release") (_suite "containers" "release") (_suite "speed" "release") (_suite "threads" "release") (_suite "net" "release") (_suite "aio" "release") (_suite "json" "release") (_suite "nested" "release") (_suite "sql" "release") (_suite "formats" "release") (_suite "calls" "debug") (_suite "calls" "release") (_suite "kept" "debug") (_suite "kept" "release") (_plugin "debug") (_plugin "release")
+full: test (_suite "geom" "debug") (_suite "rope" "debug") (_suite "shapes" "debug") (_suite "tokenize" "debug") (_suite "regex" "debug") (_suite "lend" "debug") (_suite "maps" "debug") (_suite "generic" "debug") (_suite "containers" "debug") (_suite "speed" "debug") (_suite "threads" "debug") (_suite "net" "debug") (_suite "aio" "debug") (_suite "web" "debug") (_suite "json" "debug") (_suite "nested" "debug") (_suite "sql" "debug") (_suite "formats" "debug") (_suite "geom" "release") (_suite "rope" "release") (_suite "shapes" "release") (_suite "tokenize" "release") (_suite "regex" "release") (_suite "lend" "release") (_suite "maps" "release") (_suite "generic" "release") (_suite "containers" "release") (_suite "speed" "release") (_suite "threads" "release") (_suite "net" "release") (_suite "aio" "release") (_suite "web" "release") (_suite "json" "release") (_suite "nested" "release") (_suite "sql" "release") (_suite "formats" "release") (_suite "calls" "debug") (_suite "calls" "release") (_suite "kept" "debug") (_suite "kept" "release") (_plugin "debug") (_plugin "release")
 
 # Runs one package's tests. Each package and mode has a database of its own, so they can run at the same time.
 _suite package mode:
@@ -126,6 +126,43 @@ demo pattern='fn \w+_ty\b' file='': _tools
     done
     [[ $(printf '%s\n' "${said[@]}" | sort -u | wc -l) == 1 ]] || { echo "demo: the outputs differ"; exit 1; }
 
+# An HTTP server with axum whose handlers are Blood's, against the same program in Rust: how many requests a second each
+# answers, in the best of some rounds, and what one costs the server
+demo-server connections="64" seconds="2" rounds="3": _tools
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "{{work_path}}"
+    (cd "{{root}}/conformance" && "{{root}}/target/release/cargo-blood" blood build -p web --out "{{root}}/demo/server/rust-out" && cargo build --release -p web --examples)
+    (cd "{{root}}/demo/server" && "{{blood_path}}" build --release server.main -o "{{work_path}}/server" --db "{{work_path}}/server-db" < /dev/null)
+    examples="{{root}}/conformance/target/release/examples"
+    # The server and what asks it get threads of their own.
+    half=$(($(nproc) / 2))
+    serve() {
+        : > "{{work_path}}/server.txt"
+        taskset -c "0-$((half - 1))" "$1" 0 > "{{work_path}}/server.txt" & server=$!
+        trap 'kill "$server" 2> /dev/null || true' EXIT
+        for _ in {1..200}; do [[ -s "{{work_path}}/server.txt" ]] && break; sleep 0.05; done
+        url=$(head -n 1 "{{work_path}}/server.txt")
+    }
+    # It ends by itself on SIGTERM, with what it has served.
+    end() { kill -TERM "$server"; wait "$server"; trap - EXIT; tail -n 1 "{{work_path}}/server.txt"; }
+    serve "{{work_path}}/server"
+    "{{work_path}}/server" ask "$url"
+    end
+    echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
+    for program in "{{work_path}}/server" "$examples/server"; do
+        echo "$program"
+        for ((round = 0; round < $3; round++)); do
+            serve "$program"
+            taskset -c "$half-$((2 * half - 1))" "$examples/load" "$url" "$1" "$2"
+            awk -v ticks="$(getconf CLK_TCK)" '{ printf "CPU %d %d\n", $14 * 1000000 / ticks, $15 * 1000000 / ticks }' "/proc/$server/stat"
+            end > /dev/null
+        done | awk -v seconds="$2" '
+            /requests\/s/ { name = $1 " " $2; if ($3 > best[name]) { best[name] = $3; line[name] = $0 } all += $3 * seconds }
+            /^CPU/ { user += $2; kernel += $3 }
+            END { for (name in line) print "  " line[name]; printf "  each took %.1f us of the server itself and %.1f us of the kernel\n", user / all, kernel / all }'
+    done
+
 # Time calls into Rust next to the same calls made by Rust: `just bench` with optimization, `just bench x64` with `--dev`
 bench mode="release" runs="100":
     #!/usr/bin/env bash
@@ -165,6 +202,20 @@ bench-net mode="release":
     "{{blood_path}}" build $flag --db "{{work_path}}/net-build-$1" netapp.main -o "{{work_path}}/net-$1.exe" < /dev/null
     echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
     "{{work_path}}/net-$1.exe"
+
+# Time calls that wait and started operations of `e2e/aio` next to the same in Rust
+bench-aio mode="release":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "{{work_path}}"
+    unset BLOOD_DEV_STRICT
+    export BLOOD_DEV_BACKEND=x64
+    flag=--release
+    if [[ $1 != release ]]; then flag=--dev; fi
+    cd "{{root}}/e2e/aio"
+    "{{blood_path}}" build $flag --db "{{work_path}}/aio-build-$1" aioapp.main -o "{{work_path}}/aio-$1.exe" < /dev/null
+    echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
+    "{{work_path}}/aio-$1.exe"
 
 # Time a megabyte of JSON to and from a list of Blood structs next to Rust's derives and Blood's own `std.json`
 bench-formats mode="release" runs="50":

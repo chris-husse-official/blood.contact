@@ -1,0 +1,138 @@
+/// A server with axum whose handlers are Blood's, called by reqwest. Nothing here reaches beyond 127.0.0.1.
+namespace webapp
+
+/// The status and the body of what comes back.
+priv fn answer(move request: web.RequestBuilder) -> (u16, str) needs { web.Rust } fails { web.Error } {
+    let reply = request.send()?
+    let status = reply.status().as_u16()
+    (status, reply.text()?)
+}
+
+/// A server that goes on until `end`.
+priv linear struct Server { priv url: str, priv stop: web.CancellationToken, priv serving: web.StartedServe }
+
+priv fn start(move router: web.Router) -> Server needs { web.Rust } fails { web.IoError } {
+    let listener = match try web.TcpListener.bind("127.0.0.1:0") {
+        .Ok(listener) => listener
+        .Err(e) => {
+            router.release()
+            fail e
+        }
+    }
+    let address = match try listener.local_addr() { .Ok(address) => address.to_string(), .Err(e) => e.message }
+    let stop = web.CancellationToken.new()
+    let serving = web.start_serve(move listener, move router, stop.duplicate())
+    Server { url: "http://$address", stop, serving }
+}
+
+priv fn Server.end(move server: Server) -> () needs { web.Rust } {
+    let Server { url: _, stop, serving } = move server
+    stop.cancel()
+    stop.release()
+    assert (try serving.wait()) is .Ok(_)
+}
+
+test "a service with JSON" {
+    provide { web.Rust } {
+        let notes = std.sync.Shared.new_mutex<Vec<Note>>([])
+        defer std.sync.Shared.release_mutex(move notes)
+        {
+            let server = start(service(notes))?
+            defer Server.end(move server)
+            let url = server.url
+            let client = web.client()?
+            defer web.Client.release(move client)
+            for i in 0..20 {
+                let reply = client.post("$url/notes").json(NewNote { text: "zażółć $i", tags: [if i % 2 == 0 { "even" } else { "odd" }] }).send()?
+                assert reply.status().as_u16() == 201
+                assert reply.json<Note>()? == Note { id: i, text: "zażółć $i", tags: [if i % 2 == 0 { "even" } else { "odd" }] }
+            }
+            assert client.get("$url/notes/3").send()?.json<Note>()?.text == "zażółć 3"
+            let odd = client.get("$url/notes?tag=odd&limit=3").send()?.json<Vec<Note>>()?
+            assert [note.id for note in odd] == [1, 3, 5]
+            assert client.get("$url/notes").send()?.json<Vec<Note>>()?.len() == 10
+            assert answer(client.get("$url/notes/99"))? == (404, "no such note")
+            assert answer(client.get("$url/nothing"))? == (404, "")
+            assert answer(client.delete("$url/notes"))?.0 == 405
+            let (status, why) = answer(client.get("$url/notes?limit=many"))?
+            assert status == 400 && why.contains("limit")
+            let (status, why) = answer(client.post("$url/notes").json(Search { tag: .None, limit: .None }))?
+            assert status == 400 && why.contains("missing field `text`")
+        }
+        assert notes.with_mutex({ mut all => all.len() }) == 20
+    }
+}
+
+/// The handlers run on the threads of the runtime. One that waits in a call does not stop the others.
+test "handlers that call another server" {
+    provide { web.Rust, std.tasks.PoolTasks } {
+        let inner = web.Router.new().route("/{name}", web.get((), { _, move request =>
+            let said = "hello ${request.param("name") ?? "nobody"}"
+            request.release()
+            web.text(200, said)
+        }))
+        let inner = start(move inner)?
+        defer Server.end(move inner)
+        let outer = web.Router.new().route("/{name}", web.get(inner.url.clone(), { inner_url, move request =>
+            let name = (request.param("name") ?? "nobody").to_owned()
+            request.release()
+            match try ask(inner_url, name) {
+                .Ok(said) => web.text(200, "$said, says the other")
+                .Err(e) => web.text(502, e.message)
+            }
+        }))
+        let outer = start(move outer)?
+        defer Server.end(move outer)
+        let client = web.client()?
+        defer web.Client.release(move client)
+        let asked: Vec<web.StartedRequestBuilderSend> = [client.get("${outer.url}/$i").start_send() for i in 0..200]
+        let (i, right): (u64, u64) = (0, 0)
+        for one in move asked {
+            if (try one.wait()) is .Ok(reply) && (try reply.text()) is .Ok(said) && said == "hello $i, says the other" { right += 1 }
+            i += 1
+        }
+        assert right == 200
+    }
+}
+
+priv fn ask(url: str, name: str) -> str needs { web.Rust } fails { web.Error } {
+    let client = web.client()?
+    defer web.Client.release(move client)
+    client.get("$url/$name").send()?.error_for_status()?.text()?
+}
+
+/// A request that has come is answered, however slow its handler is. None is taken after the stop.
+test "a server that ends gracefully" {
+    provide { web.Rust, std.tasks.PoolTasks } {
+        let gate = std.sync.Shared.new((std.sync.Latch.new(1), std.sync.Latch.new(1)))
+        defer std.sync.Shared.release(move gate)
+        let client = web.client()?
+        defer web.Client.release(move client)
+        let router = web.Router.new().route("/", web.get_with_end(gate.share(), { move mine => std.sync.Shared.release(move mine) }, { gate, move request =>
+            request.release()
+            gate.with { gate =>
+                gate.0.count_down()
+                gate.1.wait()
+            }
+            web.text(200, "in the end")
+        }))
+        let server = start(move router)?
+        let asking = client.get(server.url).start_send()
+        gate.with { gate => gate.0.wait() }
+        server.stop.cancel()
+        let is_waiting = (try web.wait_any([server.serving.pending()], .Some(std.time.millis(100)))) is .Ok(.None)
+        let is_closed = match try client.get(server.url).send() {
+            .Ok(reply) => {
+                reply.release()
+                false
+            }
+            .Err(_) => true
+        }
+        gate.with { gate => gate.1.count_down() }
+        let answered = try asking.wait()
+        Server.end(move server)
+        assert is_waiting
+        assert is_closed
+        assert (answered?).text()? == "in the end"
+    }
+}

@@ -1,0 +1,101 @@
+/// A service for notes with axum, whose handlers are Blood's. `conformance/web/examples/server.rs` is the same program in
+/// Rust. `server PORT` serves until SIGTERM or Ctrl-C, and ends when every request that has come is answered.
+/// `server ask URL` is a client for it, with reqwest.
+namespace server
+
+@derive(std.Serde)
+struct Note { id: u64, text: str, tags: Vec<str> }
+
+@derive(std.Serde)
+struct NewNote { text: str, tags: Vec<str> }
+
+/// `GET /`
+fn hello(_: (), move request: web.Request) -> web.Response needs { web.Rust } {
+    request.release()
+    web.text(200, "hello")
+}
+
+/// `POST /notes`
+fn add(notes: std.sync.Shared<std.sync.Mutex<Vec<Note>>>, move request: web.Request) -> web.Response needs { web.Rust } {
+    defer web.Request.release(move request)
+    match try request.json<NewNote>() {
+        .Ok(new) => {
+            let note = notes.with_mutex { mut all =>
+                let note = Note { id: all.len(), text: new.text.clone(), tags: new.tags.clone() }
+                all.push(note.clone())
+                note
+            }
+            web.json(201, note)
+        }
+        .Err(e) => web.text(400, e.message)
+    }
+}
+
+/// `GET /notes/{id}`
+fn show(notes: std.sync.Shared<std.sync.Mutex<Vec<Note>>>, move request: web.Request) -> web.Response needs { web.Rust } {
+    defer web.Request.release(move request)
+    let id: Option<u64> = try std.num.parse_u64(request.param("id") ?? "")
+    let found: Option<Note> = notes.with_mutex { mut all => if id is .Some(id) && id < all.len() { .Some(all[id].clone()) } else { .None } }
+    if found is .Some(note) { web.json(200, note) } else { web.text(404, "no such note") }
+}
+
+/// The routes, whose handlers share `notes` with the caller.
+fn service(notes: std.sync.Shared<std.sync.Mutex<Vec<Note>>>) -> web.Router needs { web.Rust } {
+    let end: fn(move std.sync.Shared<std.sync.Mutex<Vec<Note>>>) = { move mine => std.sync.Shared.release_mutex(move mine) }
+    let router = web.Router.new().route("/", web.get((), hello))
+    let router = router.route("/notes", web.post_with_end(notes.share(), end, add))
+    router.route("/notes/{id}", web.get_with_end(notes.share(), end, show))
+}
+
+/// A closed output is no reason to end.
+fn say(line: str) needs { std.sys.Stdio } { let _ = try std.sys.Stdio.write_out("$line\n") }
+
+fn unhear(move signal: web.StartedSignalRecv) needs { web.Rust } { signal.cancel().release() }
+
+/// Serves on `port` of this machine until one of the two signals comes.
+fn serve(port: str) needs { web.Rust, std.sys.Stdio } fails { web.IoError } {
+    let notes = std.sync.Shared.new_mutex<Vec<Note>>([])
+    defer std.sync.Shared.release_mutex(move notes)
+    let stop = web.CancellationToken.new()
+    defer web.CancellationToken.release(move stop)
+    let terminate = web.signal(web.SignalKind.terminate())?.start_recv()
+    defer unhear(move terminate)
+    let interrupt = web.signal(web.SignalKind.interrupt())?.start_recv()
+    defer unhear(move interrupt)
+    let listener = web.TcpListener.bind("127.0.0.1:$port")?
+    let address = match try listener.local_addr() { .Ok(address) => address.to_string(), .Err(e) => e.message }
+    let serving = web.start_serve(move listener, service(notes), stop.duplicate())
+    say("http://$address")
+    // A cancelled task ends the server as a signal does.
+    let _ = try web.wait_any([serving.pending(), terminate.pending(), interrupt.pending()], .None)
+    stop.cancel()
+    serving.wait()?
+    say("${notes.with_mutex({ mut all => all.len() })} notes at the end")
+}
+
+/// Leaves two notes at `url` and reads one of them again.
+fn ask(url: str) needs { web.Rust, std.sys.Stdio } fails { web.Error } {
+    let client = web.client()?
+    defer web.Client.release(move client)
+    for text in ["buy milk", "zażółć gęślą jaźń"] {
+        let note = client.post("$url/notes").json(NewNote { text: text.clone(), tags: ["demo"] }).send()?.error_for_status()?.json<Note>()?
+        let again = client.get("$url/notes/${note.id}").send()?.error_for_status()?.json<Note>()?
+        say("${again.id}: ${again.text}")
+    }
+}
+
+pub fn main() -> u8 {
+    provide { web.Rust, std.sys.SystemEnv, std.sys.SystemStdio } {
+        let args = std.os.args()
+        try {
+            if args.len() == 1 { serve(args[0])? } else if args.len() == 2 && args[0] == "ask" { ask(args[1])? } else {
+                std.sys.Stdio.eprintln("usage: server PORT | server ask URL")
+                return 2
+            }
+            0
+        } catch {
+            web.IoError { message, .. } => { std.sys.Stdio.eprintln(message); 1 }
+            web.Error { message, .. } => { std.sys.Stdio.eprintln(message); 1 }
+        }
+    }
+}
