@@ -176,6 +176,12 @@ pub const SOURCE: &str = r#"mod __blood_any {
             self.words.as_ptr() as usize as u64
         }
 
+        /// Where the value is, for Blood to put another one there. The glue fits that, too: it is of the same type.
+        #[inline(always)]
+        pub fn address_mut(&mut self) -> u64 {
+            self.words.as_mut_ptr() as usize as u64
+        }
+
         #[inline(always)]
         fn ask(&self, operation: u64, b: u64) -> u64 {
             unsafe { (self.glue)(operation, self.address(), b, rt::ptr::null()) }

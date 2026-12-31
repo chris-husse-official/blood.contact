@@ -249,6 +249,40 @@ fn types_that_are_told_apart() {
     }
 }
 
+/// What Blood may change in place: a `&mut` of the value itself, also in an `Option` or a tuple.
+#[test]
+fn values_to_change() {
+    let view = view(
+        "use std::collections::{BTreeMap, VecDeque, btree_map, vec_deque};
+         #[blood::expose] pub type Queue<T> = VecDeque<T>;
+         #[blood::expose] pub type Changing<'a, T> = vec_deque::IterMut<'a, T>;
+         #[blood::expose] pub type Sorted<K, V> = BTreeMap<K, V>;
+         #[blood::expose] pub type Entry<'a, K: Ord, V> = btree_map::Entry<'a, K, V>;
+         #[blood::expose] pub type Values<'a, K, V> = btree_map::IterMut<'a, K, V>;
+         #[blood::visible] pub fn first<T>(all: &mut Queue<T>) -> &mut T { &mut all[0] }",
+    );
+    let place = |name: &str| {
+        format!(r#"{{"kind": "ref", "mut": true, "to": {{"kind": "element", "name": "{name}"}}}}"#)
+    };
+    let of = |owner: &str, name: &str| {
+        let all = view["functions"].list();
+        all.iter().find(|f| f["owner"] == Json::parse(owner) && f["name"].str() == name).cloned().expect(name)
+    };
+    let some = |what: &str| Json::parse(&format!(r#"{{"kind": "option", "of": {what}}}"#));
+    assert_eq!(of("null", "first")["result"], Json::parse(&place("T")));
+    assert_eq!(of(r#""Queue""#, "get_mut")["result"], some(&place("T")));
+    assert_eq!(of(r#""Changing""#, "next")["result"], some(&place("T")));
+    // It is tied to the map, not to the entry, which is gone.
+    let entry = of(r#""Entry""#, "or_insert");
+    assert_eq!(entry["result"], Json::parse(&place("V")));
+    assert_eq!(entry["borrows"], Json::parse(r#"[[{"param": 0, "lifetime": 0}]]"#));
+    let both = format!(
+        r#"{{"kind": "tuple", "parts": [{{"kind": "ref", "mut": false, "to": {{"kind": "element", "name": "K"}}}}, {}]}}"#,
+        place("V")
+    );
+    assert_eq!(of(r#""Values""#, "next")["result"], some(&both));
+}
+
 /// Blood makes room for the value, so the size that the view has is the one of the type with Blood's largest value.
 #[test]
 fn values_in_place_have_room() {

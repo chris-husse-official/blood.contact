@@ -1442,6 +1442,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             (Shape::Ref { mutable: true, to }, _) if matches!(&**to, Shape::Object(object) if object.drop_symbol.is_some()) => {
                 Ok(shape)
             }
+            // And one for a value of its own that it may change: `Place<T>`.
+            (Shape::Ref { mutable: true, to }, _) if matches!(**to, Shape::Element { .. }) => Ok(shape),
             (Shape::Slice { mutable: true, .. } | Shape::Ref { mutable: true, .. }, _) => refuse(
                 "is `&mut`, and of what Rust lends, Blood can change in place an object that is not `Copy`, and \
                  nothing else: offer a function that changes it",
