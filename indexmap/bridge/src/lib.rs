@@ -1,7 +1,7 @@
 //! `indexmap` for Blood: a name for each of its types, and a function for what has no such name.
 //!
-//! Every function here is written by hand, and calls one function of the crate. The line `By hand:` says why
-//! `blood::expose` does not do it, with the name of the entry in `gaps.toml`.
+//! Every function here is written by hand, and calls one function of the crate. The line `By hand:` names
+//! the entry in `gaps.toml` that says why `blood::expose` does not do it.
 
 pub mod map;
 pub mod parallel;
@@ -16,7 +16,9 @@ pub type Bound = std::ops::Bound<usize>;
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::GetDisjointMutError;
 
-/// Where a value would go that a binary search didn't find: Blood's failures are types, not numbers.
+/// Where a value would go that a binary search didn't find.
+///
+/// By hand: scalar-error.
 #[cfg_attr(blood, blood::visible)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Missing {

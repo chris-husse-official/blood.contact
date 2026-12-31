@@ -1,0 +1,24 @@
+[[gap]]
+gap = "unsized-object"
+stops = ["no method `.as_slice`", "no method `.into_boxed_slice`", "no method `.get_range`", "no method `.get_range_mut`"]
+tests = [
+    "map::tests::get_range",
+    "map::tests::get_range_mut",
+    "map::tests::insert_sorted_by",
+    "map::tests::insert_sorted_by_key",
+    "map::tests::into_boxed_slice",
+    "map::tests::shift_remove_entry",
+    "map::tests::shift_remove_full",
+    "map::tests::shift_shift_remove_index",
+    "map::tests::sorted_unstable_by",
+]
+
+[[gap]]
+gap = "borrowed-default"
+stops = ["`indexmap.MapIter` has no associated function `default`"]
+tests = ["map::tests::iter_default"]
+
+[[gap]]
+gap = "partial-order"
+stops = ["false != true"]
+tests = ["map::tests::is_sorted_trivial"]

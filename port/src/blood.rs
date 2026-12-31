@@ -169,7 +169,7 @@ mod tests {
                 ("src/support_tests.blood", "pub fn trapped() { assert 1 == 1 }"),
                 (
                     "src/map/shared_tests.blood",
-                    "fn check(x: u64) { assert x == 1; std.test.assert_eq(\"x\", x, 1) }",
+                    "fn check(x: u64) needs { std.test.Asserts } fails { E } { assert x == 1; std.test.assert_eq(\"x\", x, 1) }",
                 ),
                 (
                     "src/map/tests.blood",

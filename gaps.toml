@@ -1,0 +1,45 @@
+[unsized-object]
+what = "x"
+needs = "x"
+[borrowed-default]
+what = "x"
+needs = "x"
+[partial-order]
+what = "x"
+needs = "x"
+[closure-in-type]
+what = "x"
+needs = "x"
+[const-generics]
+what = "x"
+needs = "x"
+[conversions]
+what = "x"
+needs = "x"
+[enum-of-objects]
+what = "x"
+needs = "x"
+[generic-traits]
+what = "x"
+needs = "x"
+[list-of-pairs]
+what = "x"
+needs = "x"
+[operators]
+what = "x"
+needs = "x"
+[other-instances]
+what = "x"
+needs = "x"
+[scalar-error]
+what = "x"
+needs = "x"
+[std-collections]
+what = "x"
+needs = "x"
+[trait-parameters]
+what = "x"
+needs = "x"
+[value-in-error]
+what = "x"
+needs = "x"

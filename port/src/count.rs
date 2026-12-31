@@ -65,17 +65,19 @@ fn is_used(tokens: &[Token], at: usize) -> bool {
         && (any(after, &["(", "!", ":", "<"]) || (any(before, &["(", ","]) && any(after, &[")", ","])))
 }
 
-/// The range of `{ .. }` that comes next, without passing a `;`.
+/// The range of `{ .. }` that comes next, without passing a `;`. In Blood `needs { .. }` and the like come before it.
 pub fn body(tokens: &[Token], from: usize) -> Option<Range<usize>> {
     let mut at = from;
     while at < tokens.len() {
-        if tokens[at].is("{") {
+        let clause = at > 0 && ["needs", "fails", "from"].iter().any(|word| tokens[at - 1].is(word));
+        if tokens[at].is("{") && !clause {
             return Some(at..closing(tokens, at));
         }
         if tokens[at].is(";") {
             return None;
         }
-        at = if tokens[at].is("(") || tokens[at].is("[") { closing(tokens, at) } else { at + 1 };
+        at =
+            if ["(", "[", "{"].iter().any(|mark| tokens[at].is(mark)) { closing(tokens, at) } else { at + 1 };
     }
     None
 }

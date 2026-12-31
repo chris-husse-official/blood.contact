@@ -4,9 +4,10 @@ use std::hash::{Hash, RandomState};
 use std::ops::{BitAnd, BitOr, BitXor, Sub};
 use std::vec;
 use upstream::set;
+pub use std::iter::IntoIterator;
 pub use upstream::set::MutableValues;
 
-#[cfg_attr(blood, blood::expose(traits = [MutableValues]))]
+#[cfg_attr(blood, blood::expose(traits = [MutableValues, IntoIterator]))]
 pub type IndexSet<T: Hash + Eq + Ord> = upstream::IndexSet<T>;
 
 /// The same with another hasher.

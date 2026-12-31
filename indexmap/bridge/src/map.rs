@@ -5,9 +5,10 @@ use std::iter::Zip;
 use std::vec;
 use upstream::GetDisjointMutError;
 use upstream::map;
+pub use std::iter::IntoIterator;
 pub use upstream::map::MutableKeys;
 
-#[cfg_attr(blood, blood::expose(traits = [MutableKeys]))]
+#[cfg_attr(blood, blood::expose(traits = [MutableKeys, IntoIterator]))]
 pub type IndexMap<K: Hash + Eq + Ord, V: PartialEq> = upstream::IndexMap<K, V>;
 
 /// The same with another hasher.
@@ -216,6 +217,17 @@ pub fn get_disjoint_indices_mut_2<K: Hash + Eq + Ord, V: PartialEq>(
     indices: [usize; 2],
 ) -> Result<(&K, &mut V, &K, &mut V), GetDisjointMutError> {
     map.get_disjoint_indices_mut(indices).map(|[a, b]| (a.0, a.1, b.0, b.1))
+}
+
+/// Without the keys: a tuple for Blood has no more than four parts.
+///
+/// By hand: const-generics.
+#[cfg_attr(blood, blood::visible)]
+pub fn get_disjoint_indices_mut_3<K: Hash + Eq + Ord, V: PartialEq>(
+    map: &mut IndexMap<K, V>,
+    indices: [usize; 3],
+) -> Result<(&mut V, &mut V, &mut V), GetDisjointMutError> {
+    map.get_disjoint_indices_mut(indices).map(|[a, b, c]| (a.1, b.1, c.1))
 }
 
 /// By hand: scalar-error.
