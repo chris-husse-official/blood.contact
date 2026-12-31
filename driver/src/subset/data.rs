@@ -5,6 +5,7 @@
 //! which.
 
 use super::{Collector, Object, Plain, PlainKind, Shape, UNSUPPORTED, scalar};
+use crate::generic;
 use crate::marks::{ExposedType, Methods, StandIn};
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;
@@ -54,6 +55,8 @@ pub struct Nested {
     /// The type of the value as Rust source.
     pub source: String,
     pub passed: Passed,
+    /// Whether a type in it can hold itself, so that a value has no fixed depth.
+    pub is_deep: bool,
 }
 
 /// How a function takes the value that the wrapper has made.
@@ -77,6 +80,8 @@ pub struct Definition {
     pub is_open: bool,
     /// Whether lists of it are copied as one block.
     pub is_flat: bool,
+    /// Whether it can hold itself.
+    pub is_recursive: bool,
     /// Whether it is, or is part of, a key of a map or an element of a set.
     pub is_key: bool,
 }
@@ -158,6 +163,10 @@ struct Added<'tcx> {
 const BORROWED: &str = "is a borrow, and data owns all its parts";
 const SHARED: &str = "is shared by all who hold it, and Blood would get a copy";
 const HIDES: &str = "has a private field, so Blood cannot see into it";
+pub const PACKED: &str = "is packed, so its fields cannot be borrowed: remove `packed`, or keep it private and expose \
+     functions that copy the fields";
+pub const NO_HASHER: &str = "has a hasher with no `Default`, so Rust cannot make one from what Blood sends: take a `Vec` of \
+     pairs, or derive `Default` for the hasher";
 const GROWS: &str = "holds itself with ever larger type arguments";
 const NO_KEY: &str = "cannot be a key in Blood: a key is a number, a `char`, a text, or made of these";
 
@@ -209,7 +218,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 
     /// How a value of the type `ty`, which is `data`, crosses.
     pub(super) fn nested(&self, ty: Ty<'tcx>, data: Data, passed: Passed) -> Shape {
-        Shape::Nested(Nested { data, source: self.source(ty), passed })
+        Shape::Nested(Nested { data, source: self.source(ty), passed, is_deep: false })
     }
 
     /// Whether the type crosses as words, so that the reason why it cannot cross in another way is worth reading.
@@ -356,10 +365,16 @@ impl<'tcx> Collector<'_, 'tcx> {
                     return Ok(Data::List { of: data, flat });
                 }
                 if is(sym::HashMap) || is(sym::BTreeMap) {
+                    if is(sym::HashMap) && !self.has_default(args.type_at(2)) {
+                        return refuse(NO_HASHER);
+                    }
                     let key = self.key(args.type_at(0), added)?;
                     return Ok(Data::Map { key, value: of(1, added)?, sorted: is(sym::BTreeMap) });
                 }
                 if is(sym::HashSet) || is(sym::BTreeSet) {
+                    if is(sym::HashSet) && !self.has_default(args.type_at(1)) {
+                        return refuse(NO_HASHER);
+                    }
                     return Ok(Data::Set {
                         of: self.key(args.type_at(0), added)?,
                         sorted: is(sym::BTreeSet),
@@ -383,6 +398,13 @@ impl<'tcx> Collector<'_, 'tcx> {
             }
             _ => refuse(UNSUPPORTED),
         }
+    }
+
+    /// Whether Rust can make a value of the type by itself.
+    fn has_default(&self, ty: Ty<'tcx>) -> bool {
+        let env = TypingEnv::fully_monomorphized();
+        let default = self.tcx.get_diagnostic_item(sym::Default);
+        default.is_some_and(|default| generic::implements(self.tcx, env, default, ty))
     }
 
     fn add_foreign(&self, ty: Ty<'tcx>, foreign: Foreign, added: &mut Added<'tcx>) {
@@ -428,6 +450,8 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         let refused = if adt.is_union() {
             Some("is a union")
+        } else if adt.repr().packed() {
+            Some(PACKED)
         } else if !self.is_nameable(adt) {
             Some("is private to its crate")
         } else if adt.has_dtor(tcx) {
@@ -500,6 +524,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             variants,
             is_open: adt.is_variant_list_non_exhaustive() && !adt.did().is_local(),
             is_flat: self.is_flat(ty, &Data::Named(name.clone())),
+            is_recursive: false,
             is_key: false,
         };
         self.data.borrow_mut().definitions.push((ty, definition));

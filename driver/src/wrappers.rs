@@ -26,6 +26,7 @@
 //!
 //! ```text
 //! __blood_<crate>__0release(parts: *const u64) -> Reply
+//! __blood_<crate>__0stack() -> Reply                      // where the stack ends; only for types that hold themselves
 //! ```
 //!
 //! The caller must not pass the address of one object as `&mut T` and, in the same call, a second time in
@@ -216,6 +217,10 @@ pub fn module(krate: &Crate) -> String {
         source += &parcel::module(&krate.data, &krate.foreign);
         let body = "            unsafe { stream::release(parts) }; Reply { status: 0, word: 0 }\n";
         source += &extern_function(&krate.release_symbol(), &["parts: *const u64".into()], body);
+        if let Some(symbol) = krate.stack_symbol() {
+            let body = "            Reply { status: 0, word: stream::stack_end() as u64 }\n";
+            source += &extern_function(&symbol, &[], body);
+        }
     }
     for f in &krate.functions {
         source += &wrapper(f, &f.symbol, argument);
@@ -426,7 +431,7 @@ pub fn prepared(function: &Function, arguments: &[Argument]) -> String {
     let (moves, others): (Vec<_>, Vec<_>) = arguments.iter().partition(|a| a.moves);
     let mut body = String::new();
     if function.takes_a_stream() {
-        let _ = writeln!(body, "            {}", parcel::READER);
+        let _ = writeln!(body, "            {}", parcel::reader(function.takes_deep_data()));
     }
     for argument in moves.into_iter().chain(others) {
         let _ = writeln!(body, "            {}", argument.prepared);

@@ -94,9 +94,13 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
             format!("slot{}.write({value}); ", *slots - 1)
         }
         Shape::Definition(_) => unreachable!("no use of a type"),
-        Shape::Nested(_) => {
+        Shape::Nested(nested) => {
             let rest: String = (1..parcel::WORDS).map(|k| put(at + k, &format!("parts[{k}]"))).collect();
-            format!("{{ let parts = stream::pack({value}); {}{rest}}} ", put(at, "parts[0]"))
+            format!(
+                "{{ let parts = stream::pack({value}, {}); {}{rest}}} ",
+                parcel::stack_to_write(nested.is_deep),
+                put(at, "parts[0]")
+            )
         }
         Shape::Ref { mutable: true, .. } => put(at, &format!("rt::ptr::from_mut({value}) as usize as u64")),
         Shape::Ref { .. } => put(at, &format!("rt::ptr::from_ref({value}) as usize as u64")),

@@ -395,8 +395,12 @@ fn recursive_types() {
     assert_eq!(*kids, Json::parse(&format!(r#"{{"kind": "vec", "of": {of}, "flat": false}}"#)));
     let tree = view["functions"].find("name", "tree");
     assert_eq!(tree["result"], Json::parse(&format!(r#"{{"kind": "stream", "of": {of}}}"#)));
-    let stream = Json::parse(r#"{"release": "__blood_good__0release", "depth": 1000}"#);
-    assert_eq!(view["stream"], stream);
+    let stream = &view["stream"];
+    assert_eq!(
+        (stream["release"].str(), stream["stack"].str()),
+        ("__blood_good__0release", "__blood_good__0stack")
+    );
+    assert_eq!(view["types"].find("name", "Tree")["recursive"], Json::Bool(true));
 }
 
 /// Types without a mark, that a type marked as `data` reaches, and the same generic type with two arguments.
@@ -418,14 +422,32 @@ fn data_reaches_its_parts() {
         {"name": "Value", "fields": [{"name": "0", "type": {"kind": "char"}}]},
         {"name": "In", "fields": [
             {"name": "0", "type": {"kind": "box", "of": {"kind": "named", "name": "Expr"}}},
-            {"name": "1", "type": {"kind": "named", "name": "List_Expr"}}]}], "stream": true}"#;
+            {"name": "1", "type": {"kind": "named", "name": "List_Expr"}}]}],
+        "stream": true, "recursive": true}"#;
     assert_eq!(*view["types"].find("name", "Expr"), Json::parse(expr));
+    // It holds expressions, and is in none of them.
+    let Json::Object(statement) = view["types"].find("name", "Statement") else { panic!("no object") };
+    assert!(statement.iter().all(|(key, _)| key != "recursive"));
     // Blood has to be able to look it up.
     assert_eq!(view["types"].find("name", "Quote")["key"], Json::Bool(true));
     let kinds = r#"{"kind": "stream", "of": {"kind": "map",
         "key": {"kind": "named", "name": "Kind"},
         "value": {"kind": "vec", "of": {"kind": "usize"}, "flat": true}, "sorted": false}}"#;
     assert_eq!(view["functions"].find("name", "kinds")["result"], Json::parse(kinds));
+}
+
+/// A struct that is packed crosses as its fields, which are copied and never borrowed.
+#[test]
+fn packed_structs_as_words() {
+    let view = compiled(
+        "#[blood::visible] #[repr(C, packed)] pub struct Packed { pub a: u8, pub b: u32 }
+         #[blood::visible] pub fn turn(x: Packed, y: &Packed, z: Option<Packed>) -> Packed { x }",
+    );
+    assert_eq!(view["types"].find("name", "Packed")["kind"].str(), "struct");
+    assert_eq!(
+        view["functions"].find("name", "turn")["result"],
+        Json::parse(r#"{"kind": "named", "name": "Packed"}"#)
+    );
 }
 
 /// The one lifetime in a result comes from the `i`-th parameter itself.

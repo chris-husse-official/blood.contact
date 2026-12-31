@@ -25,7 +25,10 @@ pub fn json(krate: &Crate, library_digest: &str) -> String {
     ];
     if krate.uses_streams() {
         let release = string(&krate.release_symbol());
-        members.push(("stream", format!(r#"{{"release": {release}, "depth": {}}}"#, parcel::DEPTH)));
+        let stack = krate.stack_symbol().map(|symbol| {
+            format!(r#", "stack": {}, "margin": {}"#, string(&symbol), parcel::margin(&krate.data))
+        });
+        members.push(("stream", format!(r#"{{"release": {release}{}}}"#, stack.unwrap_or_default())));
     }
     members.extend(operations(krate).map(|value| ("operations", value)));
     let members: Vec<_> = members.iter().map(|(key, value)| format!("\"{key}\": {value}")).collect();
@@ -67,7 +70,9 @@ fn definition(krate: &Crate, shape: &Shape) -> String {
                 };
                 list(fields.iter().map(one))
             };
-            let key = format!(r#", "stream": true{}"#, key_mark(name));
+            let recursive = krate.data.iter().any(|d| d.is_recursive && d.name == *name);
+            let recursive = if recursive { r#", "recursive": true"# } else { "" };
+            let key = format!(r#", "stream": true{recursive}{}"#, key_mark(name));
             if !is_enum {
                 let fields = fields(&variants[0].fields);
                 return format!(r#"{{"name": {}, "kind": "struct", "fields": {fields}{key}}}"#, string(name));

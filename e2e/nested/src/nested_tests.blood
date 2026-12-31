@@ -22,7 +22,8 @@ test "parts_are_what_rust_made" {
         let all = nested.make(11)
         assert all.small == (-1, -32768, -2147483648, -9223372036854775808)
         assert all.large == (255, 65535, 4294967295, 18446744073709551615)
-        assert all.sizes == (18446744073709551615, -9223372036854775808)
+        // The largest and the smallest number of the target.
+        assert all.sizes == (18446744073709551615, -9223372036854775808) || all.sizes == (4294967295, -2147483648)
         assert all.yes && all.letter == 129408 && all.cow == "cow" && all.unit == ()
         assert all.text == "aaaaaaaaaaa" && all.maybe == .Some(.Some(all.text.clone())) && all.outcome == .Err(all.text.clone())
         assert all.bytes == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] && all.bools[..4] == [true, false, false, true]
@@ -66,19 +67,64 @@ test "methods_of_data" {
 }
 
 test "deep_values" {
-    provide { nested.Rust } { assert nested.depth(nested.deep(1000)) == 1000 }
+    provide { nested.Rust } {
+        assert nested.depth(nested.deep(2000)) == 2000
+        assert nested.levels(nested.big(50)) == 50
+    }
 }
 
-/// A value nested too deeply ends the program before anything runs out of stack: in Rust for a result, in Blood for an
-/// argument.
-test "too_deep_traps" {
+/// A value nested too deeply ends the program before the stack does: here for a result, in the next test for an
+/// argument, whichever of the two languages gets there first.
+test "too_deep_results_trap" {
     provide { std.test.TrapChild } {
         provide { nested.Rust } {
-            std.test.expect_trap_msg("assertion_failed", { => let _ = nested.deep(1001) })
-            std.test.expect_trap_msg("assertion_failed", { => let _ = nested.deep(100000) })
-            std.test.expect_trap_msg("assertion_failed", { =>
-                let _ = nested.depth(.Boxed(Box.new(nested.deep(1000))))
-            })
+            std.test.expect_trap_msg("assertion_failed", { => let _ = nested.deep(1000000) })
+            std.test.expect_trap_msg("assertion_failed", { => let _ = nested.big(3000) })
         }
+    }
+}
+
+priv fn deep(levels: u64) -> nested.Tree {
+    let tree: nested.Tree = .Leaf
+    for _ in 0..levels { tree = .Boxed(Box.new(move tree)) }
+    tree
+}
+
+priv fn big(levels: u64) -> nested.Big {
+    let big = nested.Big { pad: [7; 1024], next: .None }
+    for _ in 1..levels { big = nested.Big { pad: [7; 1024], next: .Some(Box.new(move big)) } }
+    big
+}
+
+test "too_deep_arguments_trap" {
+    provide { std.test.TrapChild } {
+        provide { nested.Rust } {
+            std.test.expect_trap_msg("assertion_failed", { => let _ = nested.depth(deep(1000000)) })
+            std.test.expect_trap_msg("assertion_failed", { => let _ = nested.levels(big(3000)) })
+        }
+    }
+}
+
+/// What a thread has room for depends on its own stack, here one of a megabyte.
+test "small_stacks" {
+    provide { nested.Rust, std.sys.Threads.Live, std.test.TrapChild } {
+        assert on_thread(Job { trees: 500, bigs: 5, own: 5 }) == 510
+        std.test.expect_trap_msg("assertion_failed", { => let _ = on_thread(Job { trees: 100_000, bigs: 1, own: 1 }) })
+        std.test.expect_trap_msg("assertion_failed", { => let _ = on_thread(Job { trees: 1, bigs: 300, own: 1 }) })
+        std.test.expect_trap_msg("assertion_failed", { => let _ = on_thread(Job { trees: 1, bigs: 1, own: 300 }) })
+    }
+}
+
+/// How deep the values are that a thread takes from Rust, and the one that it gives to Rust.
+@derive(Copy)
+priv struct Job { priv trees: u64, priv bigs: u64, priv own: u64 }
+
+priv fn on_thread(job: Job) -> u64 needs { std.sys.Threads, nested.Rust } {
+    let small = std.sys.Thread.Options { stack_bytes: .Some(1 << 20) }
+    match std.sys.Thread.spawn(job, small, { move job =>
+        nested.depth(nested.deep(job.trees)) + nested.levels(nested.big(job.bigs)) + nested.levels(big(job.own))
+    }) {
+        .Ok(thread) => std.sys.Thread.join(move thread)
+        .Err(_) => 0
     }
 }

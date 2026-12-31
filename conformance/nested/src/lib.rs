@@ -178,6 +178,25 @@ pub fn depth(tree: &Tree) -> usize {
     depth
 }
 
+/// Each level takes a lot of stack.
+#[cfg_attr(blood, blood::visible)]
+pub struct Big {
+    pub pad: [u64; 1024],
+    pub next: Option<Box<Big>>,
+}
+
+/// `levels` of them, one in the other.
+#[cfg_attr(blood, blood::visible)]
+pub fn big(levels: usize) -> Big {
+    let big = |next| Big { pad: [levels as u64; 1024], next };
+    (1..levels).fold(big(None), |inner, _| big(Some(Box::new(inner))))
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub fn levels(big: &Big) -> usize {
+    std::iter::successors(Some(big), |big| big.next.as_deref()).count()
+}
+
 /// Methods of data get a copy of it.
 impl Tree {
     pub fn texts(&self) -> Vec<String> {

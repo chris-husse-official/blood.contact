@@ -20,15 +20,57 @@
 //! The **arguments** of one call share one stream, in the order of the parameters. The wrapper takes it after all
 //! others: words, their number, texts, their length.
 //!
-//! What is in a list, a box or a map is one level deeper than what holds it. A value with more than [`DEPTH`] levels
-//! does not cross: Rust panics before Blood gets to see it, and Blood traps before it calls Rust.
+//! A type that can hold itself has no end of its own, so both languages look at how much stack is left before each
+//! value of one. With less than [`margin`], Rust panics and Blood traps, before the stack itself ends the program.
+//! What a program may nest thus depends on its stack and on the types, and on nothing else.
 
 use crate::subset::{Data, Definition, Foreign, Passed};
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
-/// Reading a level takes both languages some stack. This many fit into a stack of 8 MB with a wide margin, whatever
-/// the types and even without optimization.
-pub const DEPTH: u32 = 1000;
+/// The stack that a value of a type that holds itself needs, up to the next one in it: room for a panic, and for the
+/// functions in between, which have every field of each type in between in their frames. The sizes count as they are
+/// on a 64-bit target, so the number is the same everywhere. Without optimization, both of Blood's backends need up to
+/// three quarters of what [`frames`] says for `sqlparser`'s large types, and Rust less.
+pub fn margin(definitions: &[Definition]) -> u64 {
+    let recursive = definitions.iter().filter(|d| d.is_recursive);
+    (1 << 16) + 2 * recursive.map(|d| frames(definitions, d)).max().unwrap_or(0)
+}
+
+/// The bytes of all fields of the type, and of those of what it holds that does not look at the stack itself.
+fn frames(definitions: &[Definition], definition: &Definition) -> u64 {
+    let fields = definition.variants.iter().flat_map(|v| &v.fields);
+    let own = fields.clone().map(|(_, _, data)| data.frame(definitions)).sum::<u64>();
+    let mut names = HashSet::new();
+    fields.for_each(|(_, _, data)| data.names(&mut names));
+    let held = definitions.iter().filter(|d| !d.is_recursive && names.contains(d.name.as_str()));
+    own + held.map(|d| frames(definitions, d)).max().unwrap_or(0)
+}
+
+/// The names of the types that hold themselves, and of those that hold one of these.
+pub fn recursive(definitions: &[Definition]) -> (HashSet<String>, HashSet<String>) {
+    let held: HashMap<&str, HashSet<&str>> = definitions
+        .iter()
+        .map(|d| {
+            let mut names = HashSet::new();
+            d.variants.iter().flat_map(|v| &v.fields).for_each(|(_, _, data)| data.names(&mut names));
+            (d.name.as_str(), names)
+        })
+        .collect();
+    let mut reached = HashMap::new();
+    for name in held.keys() {
+        let (mut seen, mut next) = (HashSet::new(), vec![*name]);
+        while let Some(name) = next.pop() {
+            next.extend(held[name].iter().copied().filter(|other| seen.insert(*other)));
+        }
+        reached.insert(*name, seen);
+    }
+    let own: HashSet<&str> =
+        reached.iter().filter(|(name, all)| all.contains(*name)).map(|(n, _)| *n).collect();
+    let holders = reached.iter().filter(|(name, all)| own.contains(*name) || !all.is_disjoint(&own));
+    let holders = holders.map(|(name, _)| name.to_string()).collect();
+    (own.into_iter().map(String::from).collect(), holders)
+}
 
 /// The words that say where a result is.
 pub const WORDS: usize = 6;
@@ -46,7 +88,7 @@ const STREAM: &str = r#"
         pub struct Parcel {
             words: Vec<MaybeUninit<u64>>,
             text: String,
-            depth: u32,
+            stack: usize,
         }
 
         impl Parcel {
@@ -58,14 +100,6 @@ const STREAM: &str = r#"
             fn text(&mut self, text: &str) {
                 self.word(text.len() as u64);
                 self.text.push_str(text);
-            }
-
-            #[inline]
-            fn deeper(&mut self) {
-                self.depth += 1;
-                if self.depth > DEPTH {
-                    rt::panic!("a value that is nested more than {DEPTH} levels deep cannot cross to Blood");
-                }
             }
 
             fn all<T: Data>(&mut self, list: &[T]) {
@@ -91,11 +125,13 @@ const STREAM: &str = r#"
         pub struct Reader<'a> {
             words: rt::slice::Iter<'a, u64>,
             text: &'a str,
+            stack: usize,
         }
 
         impl<'a> Reader<'a> {
-            pub fn new(words: &'a [u64], text: &'a str) -> Self {
-                Reader { words: words.iter(), text }
+            /// `stack` is where the stack ends, if a value may need to know.
+            pub fn new(words: &'a [u64], text: &'a str, stack: usize) -> Self {
+                Reader { words: words.iter(), text, stack }
             }
 
             #[inline]
@@ -125,9 +161,7 @@ const STREAM: &str = r#"
 
             /// The elements of a list, without its length.
             fn put_all(list: &[Self], to: &mut Parcel) {
-                to.deeper();
                 list.iter().for_each(|one| one.put(to));
-                to.depth -= 1;
             }
         }
 
@@ -224,9 +258,7 @@ const STREAM: &str = r#"
 
         impl<T: Data> Data for Box<T> {
             fn put(&self, to: &mut Parcel) {
-                to.deeper();
                 T::put(self, to);
-                to.depth -= 1;
             }
             fn get(from: &mut Reader<'_>) -> Self {
                 Box::new(T::get(from))
@@ -281,9 +313,7 @@ const STREAM: &str = r#"
         impl<T: Data> Data for VecDeque<T> {
             fn put(&self, to: &mut Parcel) {
                 to.word(self.len() as u64);
-                to.deeper();
                 self.iter().for_each(|one| one.put(to));
-                to.depth -= 1;
             }
             fn get(from: &mut Reader<'_>) -> Self {
                 Vec::get(from).into()
@@ -322,13 +352,11 @@ const STREAM: &str = r#"
         ) {
             let (at, mut len) = (to.words.len(), 0);
             to.word(0);
-            to.deeper();
             for (key, value) in entries {
                 key.put(to);
                 value.put(to);
                 len += 1;
             }
-            to.depth -= 1;
             to.words[at] = MaybeUninit::new(len);
         }
 
@@ -411,12 +439,13 @@ const STREAM: &str = r#"
         const KEEP: usize = 1 << 16;
 
         /// Writes a result, and says where it is.
-        pub fn pack<T: Data>(value: T) -> [u64; 6] {
+        pub fn pack<T: Data>(value: T, stack: usize) -> [u64; 6] {
             // If this panics, the program ends. A value that is too deep to be written could be too deep to be dropped,
             // and would end it in a worse way.
             let value = rt::mem::ManuallyDrop::new(value);
             // A thread that is about to end has no buffers left.
             let mut parcel = KEPT.try_with(rt::cell::Cell::take).unwrap_or_default();
+            parcel.stack = stack;
             value.put(&mut parcel);
             let Parcel { words, text, .. } = parcel;
             let (words, len, room) = words.into_raw_parts();
@@ -429,7 +458,7 @@ const STREAM: &str = r#"
                     Parcel {
                         words: Vec::from_raw_parts(words, 0, room),
                         text: String::from_raw_parts(text, 0, text_room),
-                        depth: 0,
+                        stack: 0,
                     }
                 };
                 let mut buffers = rt::mem::ManuallyDrop::new(buffers);
@@ -453,9 +482,133 @@ const STREAM: &str = r#"
         }
 "#;
 
+/// Where the stack of a thread ends. Only for a crate with types that hold themselves.
+const STACK: &str = r#"
+        /// Where the stack has come to, more or less.
+        #[inline]
+        fn here() -> usize {
+            let here = 0u8;
+            rt::hint::black_box(&raw const here).addr()
+        }
+
+        /// Stops a value that is nested too deeply, while there is still stack for that. A place below `stack` is on
+        /// another stack than expected, as a sanitizer has them, and says nothing.
+        #[inline]
+        fn check(stack: usize) {
+            if here().wrapping_sub(stack) < MARGIN {
+                too_deep();
+            }
+        }
+
+        #[cold]
+        #[inline(never)]
+        fn too_deep() -> ! {
+            rt::panic!("a value for Blood or from there is nested so deeply that the stack has no room for it");
+        }
+
+        /// Where the stack ends for a value that is written: it may use half of what is left, so that there is as much
+        /// again to drop it.
+        #[inline]
+        pub fn stack_to_write() -> usize {
+            let end = stack_end();
+            let half = here().saturating_sub(end) / 2;
+            end + half.saturating_sub(MARGIN)
+        }
+
+        #[cfg(target_family = "wasm")]
+        pub fn stack_end() -> usize {
+            // Blood links the stack in front of everything else.
+            0
+        }
+
+        /// The lowest address that the stack of this thread may use. Asked once per thread, for that takes some time.
+        #[cfg(any(all(target_os = "linux", target_env = "gnu"), target_vendor = "apple", windows))]
+        #[inline]
+        pub fn stack_end() -> usize {
+            rt::thread_local! {
+                static END: rt::cell::Cell<usize> = const { rt::cell::Cell::new(0) };
+            }
+            let known = END.get();
+            if known != 0 {
+                return known;
+            }
+            let end = ask().unwrap_or_else(assumed);
+            END.set(end);
+            end
+        }
+
+        #[cfg(not(any(
+            target_family = "wasm",
+            all(target_os = "linux", target_env = "gnu"),
+            target_vendor = "apple",
+            windows
+        )))]
+        #[inline]
+        pub fn stack_end() -> usize {
+            assumed()
+        }
+
+        /// For a system that does not say: threads have at least this much, as a rule.
+        #[cfg(not(target_family = "wasm"))]
+        fn assumed() -> usize {
+            here().saturating_sub(1 << 19)
+        }
+
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        #[cold]
+        fn ask() -> Option<usize> {
+            unsafe extern "C" {
+                fn pthread_self() -> usize;
+                fn pthread_getattr_np(thread: usize, attributes: *mut u64) -> i32;
+                fn pthread_attr_getstack(attributes: *const u64, start: *mut usize, size: *mut usize) -> i32;
+                fn pthread_attr_getguardsize(attributes: *const u64, size: *mut usize) -> i32;
+                fn pthread_attr_destroy(attributes: *mut u64) -> i32;
+            }
+            // More than any target needs for a `pthread_attr_t`.
+            let mut attributes = [0u64; 32];
+            let attributes = attributes.as_mut_ptr();
+            let (mut start, mut size, mut guard) = (0, 0, 0);
+            unsafe {
+                if pthread_getattr_np(pthread_self(), attributes) != 0 {
+                    return None;
+                }
+                let failed = pthread_attr_getstack(attributes, &mut start, &mut size)
+                    | pthread_attr_getguardsize(attributes, &mut guard);
+                pthread_attr_destroy(attributes);
+                // Some versions count the guard as a part of the stack.
+                (failed == 0).then_some(start + guard)
+            }
+        }
+
+        #[cfg(target_vendor = "apple")]
+        #[cold]
+        fn ask() -> Option<usize> {
+            unsafe extern "C" {
+                fn pthread_self() -> usize;
+                fn pthread_get_stackaddr_np(thread: usize) -> usize;
+                fn pthread_get_stacksize_np(thread: usize) -> usize;
+            }
+            unsafe { pthread_get_stackaddr_np(pthread_self()).checked_sub(pthread_get_stacksize_np(pthread_self())) }
+        }
+
+        #[cfg(windows)]
+        #[cold]
+        fn ask() -> Option<usize> {
+            unsafe extern "system" {
+                fn GetCurrentThreadStackLimits(low: *mut usize, high: *mut usize);
+            }
+            let (mut low, mut high) = (0, 0);
+            unsafe { GetCurrentThreadStackLimits(&mut low, &mut high) };
+            Some(low)
+        }
+"#;
+
 /// The module with everything that writes and reads streams.
 pub fn module(definitions: &[Definition], foreign: &[Foreign]) -> String {
-    let mut source = format!("{STREAM}\n        const DEPTH: u32 = {DEPTH};\n");
+    let mut source = STREAM.to_string();
+    if definitions.iter().any(|d| d.is_recursive) {
+        let _ = write!(source, "{STACK}\n        const MARGIN: usize = {};\n", margin(definitions));
+    }
     definitions.iter().for_each(|d| source += &implementation(d));
     for foreign in foreign {
         let (of, put, get) = match foreign {
@@ -506,12 +659,15 @@ fn implementation(definition: &Definition) -> String {
             get += &made;
         }
     }
+    let checked =
+        |of: &str| if definition.is_recursive { format!("check({of}.stack); ") } else { String::new() };
     if definition.is_enum {
         let open =
             if definition.is_open { "_ => rt::panic!(\"a variant that Blood does not know\") " } else { "" };
         put = format!("match self {{ {put}{open}}}");
         get = format!("match from.word() {{ {get}_ => rt::panic!(\"Blood knows other variants\") }}");
     }
+    let (put, get) = (checked("to") + &put, checked("from") + &get);
     let flat = if definition.is_flat {
         "\n            fn put_all(list: &[Self], to: &mut Parcel) { to.block(list) }"
     } else {
@@ -534,11 +690,86 @@ pub fn argument(source: &str, passed: Passed, name: &str) -> (String, String) {
 /// The parameters that all streamed arguments of a call share.
 pub const PARAMETERS: &str = "words: *const u64, words_len: u64, texts: *const u8, texts_len: u64";
 
-/// The statement that starts to read them.
-pub const READER: &str = "let mut from = unsafe { stream::Reader::new(slice(words, words_len as usize), \
-     rt::str::from_utf8_unchecked(slice(texts, texts_len as usize))) };";
+/// The statement that starts to read them. `is_deep` says whether one of them is of a type that holds itself.
+pub fn reader(is_deep: bool) -> String {
+    format!(
+        "let mut from = unsafe {{ stream::Reader::new(slice(words, words_len as usize), \
+         rt::str::from_utf8_unchecked(slice(texts, texts_len as usize)), {}) }};",
+        stack(is_deep)
+    )
+}
+
+/// How far down the stack may be used to read the arguments.
+fn stack(is_deep: bool) -> &'static str {
+    if is_deep { "stream::stack_end()" } else { "0" }
+}
+
+/// How far down it may be used to write a result.
+pub fn stack_to_write(is_deep: bool) -> &'static str {
+    if is_deep { "stream::stack_to_write()" } else { "0" }
+}
 
 impl Data {
+    /// The names of all definitions in it.
+    pub fn names<'a>(&'a self, names: &mut HashSet<&'a str>) {
+        match self {
+            Data::Named(name) => {
+                names.insert(name);
+            }
+            Data::List { of, .. }
+            | Data::Boxed(of)
+            | Data::Option(of)
+            | Data::Array(of, _)
+            | Data::Set { of, .. } => of.names(names),
+            Data::Result(a, b) | Data::Map { key: a, value: b, .. } => {
+                a.names(names);
+                b.names(names);
+            }
+            Data::Tuple(parts) => parts.iter().for_each(|part| part.names(names)),
+            Data::Unit | Data::Scalar(_) | Data::String => {}
+        }
+    }
+
+    /// Its bytes in memory, about as many as each language needs.
+    fn size(&self, definitions: &[Definition]) -> u64 {
+        match self {
+            Data::Unit => 0,
+            Data::Scalar(_) | Data::Boxed(_) => 8,
+            Data::String | Data::List { .. } => 24,
+            Data::Map { .. } | Data::Set { .. } => 64,
+            Data::Option(some) => 8 + some.size(definitions),
+            Data::Result(ok, error) => 8 + ok.size(definitions).max(error.size(definitions)),
+            Data::Tuple(parts) => parts.iter().map(|part| part.size(definitions)).sum(),
+            Data::Array(of, len) => of.size(definitions) * len,
+            // Ends: what holds itself does so in a box, a list or a map.
+            Data::Named(name) => {
+                let definition = definitions.iter().find(|d| d.name == *name).expect("defined");
+                let variants = definition.variants.iter();
+                let sizes =
+                    variants.map(|v| v.fields.iter().map(|(_, _, data)| data.size(definitions)).sum::<u64>());
+                8 + sizes.max().unwrap_or(0)
+            }
+        }
+    }
+
+    /// What a function that makes such a value has of it in its frame: the value, and what goes into a box or a list
+    /// before it is there.
+    fn frame(&self, definitions: &[Definition]) -> u64 {
+        let inside = match self {
+            Data::Unit | Data::Scalar(_) | Data::String | Data::Named(_) => 0,
+            Data::Boxed(of) | Data::List { of, .. } | Data::Set { of, .. } | Data::Option(of) => {
+                of.frame(definitions)
+            }
+            // Its elements are made in place.
+            Data::Array(of, _) => of.frame(definitions),
+            Data::Result(a, b) | Data::Map { key: a, value: b, .. } => {
+                a.frame(definitions) + b.frame(definitions)
+            }
+            Data::Tuple(parts) => parts.iter().map(|part| part.frame(definitions)).sum(),
+        };
+        self.size(definitions) + inside
+    }
+
     /// The type for the view.
     pub fn json(&self, named: &dyn Fn(&str) -> String) -> String {
         let of = |kind: &str, of: &Data| format!(r#"{{"kind": "{kind}", "of": {}}}"#, of.json(named));

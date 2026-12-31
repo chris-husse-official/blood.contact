@@ -11,6 +11,7 @@ use self::data::NotData;
 use crate::borrows::{self, Source};
 use crate::generic;
 use crate::marks::{self, ExposedType, Marked, Methods, StandIn};
+use crate::parcel;
 use crate::traits::{self, Method, TraitMethod};
 use rustc_ast::expand::allocator::AllocatorKind;
 use rustc_hir::LangItem;
@@ -21,7 +22,7 @@ use rustc_middle::ty::{self, AdtDef, GenericArgs, GenericArgsRef, Ty, TyCtxt, Ty
 use rustc_span::{DUMMY_SP, Span, Symbol, kw, sym};
 use rustc_target::spec::Os;
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 pub struct Crate {
     pub name: String,
@@ -48,6 +49,32 @@ impl Crate {
         self.functions
             .iter()
             .any(|f| f.takes_a_stream() || is_stream(&f.result) || f.error.as_ref().is_some_and(is_stream))
+    }
+
+    /// Says of each type and value of data whether it can hold itself.
+    fn find_recursive(&mut self) {
+        let (recursive, holders) = parcel::recursive(&self.data);
+        self.data.iter_mut().for_each(|d| d.is_recursive = recursive.contains(&d.name));
+        for f in &mut self.functions {
+            let parameters = f.parameters.iter_mut().map(|(_, shape)| shape);
+            for shape in parameters.chain([&mut f.result]).chain(&mut f.error) {
+                if let Shape::Nested(nested) = shape {
+                    let mut names = HashSet::new();
+                    nested.data.names(&mut names);
+                    nested.is_deep = names.iter().any(|name| holders.contains(*name));
+                }
+            }
+        }
+    }
+
+    /// The wrapper that says where the stack ends, if a type can hold itself. Blood's side asks it, too.
+    pub fn stack_symbol(&self) -> Option<String> {
+        let is_deep = |shape: &Shape| matches!(shape, Shape::Nested(Nested { is_deep: true, .. }));
+        let mut shapes = self
+            .functions
+            .iter()
+            .flat_map(|f| f.parameters.iter().map(|(_, shape)| shape).chain([&f.result]).chain(&f.error));
+        shapes.any(is_deep).then(|| format!("__blood_{}__0stack", self.name))
     }
 
     /// The wrapper that frees the buffers of a result. No function has such a name.
@@ -209,6 +236,11 @@ impl Function {
     pub fn takes_a_stream(&self) -> bool {
         self.parameters.iter().any(|(_, shape)| matches!(shape, Shape::Nested(_)))
     }
+
+    /// Whether any argument is of a type that can hold itself.
+    pub fn takes_deep_data(&self) -> bool {
+        self.parameters.iter().any(|(_, shape)| matches!(shape, Shape::Nested(Nested { is_deep: true, .. })))
+    }
 }
 
 pub struct Awaited {
@@ -305,6 +337,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
         skipped: collector.skipped,
     };
     futures::check_names(&mut krate);
+    krate.find_recursive();
     krate
 }
 
@@ -635,6 +668,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                                 data: Data::List { of, flat: false },
                                 source: format!("rt::vec::Vec<{}>", self.source(element)),
                                 passed: Passed::AsSlice,
+                                is_deep: false,
                             }))
                         }
                     },
@@ -659,11 +693,15 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 if args.types().next().is_some() && self.is_nameable(adt) && !self.is_result(adt) =>
             {
                 let NotData { ty: part, why, .. } = not_data;
-                if part == ty {
+                let holds = if part != ty {
+                    format!("holds a `{part}`, which ")
+                } else if [data::NO_HASHER, data::PACKED].contains(&why) {
+                    String::new()
+                } else {
                     return refuse(GENERIC);
-                }
+                };
                 let why = format!(
-                    "is no data: it holds a `{part}`, which {why}. As an object it needs a name: `#[blood::expose] \
+                    "is no data: it {holds}{why}. As an object it needs a name: `#[blood::expose] \
                      pub type`"
                 );
                 Err(Refusal { ty, why: why.into() })

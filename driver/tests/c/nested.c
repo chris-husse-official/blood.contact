@@ -39,9 +39,14 @@ int main(void) {
     CHECK(GOT(N(points)(out, 100000)) == 0 && out[1] == 300001 && out[4] >= out[1]);
     CHECK(N(0release)(out).status == 0);
 
-    /* The deepest value, one that is deeper, and one that would be too deep to be dropped. */
+    /* A deep value and its way back, and one that the stack has no room for, in each direction. */
     CHECK(GOT(N(deep)(out, 1000)) == 0 && out[1] == 1001);
-    CHECK(GOT(N(deep)(out, 1001)) == 2);
+    static uint64_t words[1000001];
+    memcpy(words, (void *)(uintptr_t)out[0], 1001 * sizeof words[0]);
+    Reply depth = N(depth)(words, 1001, "", 0);
+    CHECK(depth.status == 0 && depth.word == 1000);
     CHECK(GOT(N(deep)(out, 1000000)) == 2);
+    for (int i = 0; i < 1000000; i++) words[i] = words[0];
+    CHECK(N(depth)(words, 1000001, "", 0).status == 2);
     return 0;
 }

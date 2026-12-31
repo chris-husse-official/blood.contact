@@ -74,6 +74,16 @@ fn changes_of_data() {
     refused(&source, &["`f`", "`&Named`", "stays in Rust"]);
 }
 
+/// The wrappers would borrow the fields, which may be at any address.
+#[test]
+fn packed_data() {
+    let packed = "#[blood::visible] #[repr(C, packed)] pub struct Packed { pub a: u8, pub b: u32 }";
+    for function in ["f() -> Vec<Packed>", "f(x: Option<Box<Packed>>)", "f() -> Option<Vec<Packed>>"] {
+        let source = format!("{packed} #[blood::visible] pub fn {function} {{ loop {{}} }}");
+        refused(&source, &["`f`", "`Packed`", "is packed"]);
+    }
+}
+
 #[test]
 fn parts_that_are_no_data() {
     let of = |element: &str, why: &[&str]| {
@@ -93,6 +103,12 @@ fn parts_that_are_no_data() {
     of("Rc<u8>", &["is shared by all who hold it", "a copy", "As an object it needs a name"]);
     of("Arc<u8>", &["is shared by all who hold it"]);
     refused_fn("pub fn f(x: std::collections::HashMap<u32, Obj>)", &["`Obj`", "private field"]);
+    let hasher = "pub struct Seeded(u64);
+        impl std::hash::BuildHasher for Seeded { type Hasher = std::hash::DefaultHasher; fn build_hasher(&self) -> Self::Hasher { loop {} } }";
+    for ty in ["HashMap<u8, u8, Seeded>", "HashSet<u8, Seeded>"] {
+        let function = format!("#[blood::visible] pub fn f(x: std::collections::{ty}) {{}}");
+        refused(&format!("{hasher} {function}"), &["`f`", ty, "no `Default`"]);
+    }
     refused_fn(
         "pub fn f() -> std::collections::BTreeMap<[u8; 2], u8>",
         &["`[u8; 2]`", "cannot be a key in Blood"],

@@ -28,6 +28,26 @@ test "trees_come_and_go_unchanged" {
     }
 }
 
+/// `sqlparser` stops at 50 levels itself. A program can build more, and each takes much stack: as many as there is
+/// room for cross, and with more the program ends before the stack does.
+test "deep_queries" {
+    provide { sql.Rust, std.test.TrapChild } {
+        assert sql.levels(sql.nested(50)) == 50
+        std.test.expect_trap_msg("assertion_failed", { => let _ = sql.levels(sql.nested(5000)) })
+    }
+}
+
+/// The types are large, but a thread with a small stack has room for a query of the usual depth.
+test "small_stacks" {
+    provide { sql.Rust, std.sys.Threads.Live } {
+        let small = std.sys.Thread.Options { stack_bytes: .Some(1 << 20) }
+        match std.sys.Thread.spawn(4u64, small, { move levels => sql.levels(sql.nested(levels)) }) {
+            .Ok(thread) => assert std.sys.Thread.join(move thread) == 4
+            .Err(_) => assert false
+        }
+    }
+}
+
 priv fn name(text: str) -> sql.Ident {
     let nowhere = sql.Location { line: 0, column: 0 }
     sql.Ident { value: text.clone(), quote_style: .None, span: sql.Span { start: nowhere, end: nowhere } }
@@ -94,7 +114,7 @@ priv fn nested(depth: u64) -> sql.Statement needs { sql.Rust } fails { sql.Parse
     .Query(std.Box.new(move query))
 }
 
-/// The largest types there are, as deep as a value may be: the stack is large enough on both sides.
+/// The parser would refuse the deeper one, and the stack is large enough for it on both sides.
 test "deep_trees" {
     provide { sql.Rust } {
         assert sql.to_sql(nested(2)?) == "SELECT 2 + ((1))"
@@ -105,7 +125,7 @@ test "deep_trees" {
 test "too_deep_traps" {
     provide { std.test.TrapChild } {
         provide { sql.Rust } {
-            let deep = nested(1001)?
+            let deep = nested(100_000)?
             std.test.expect_trap_msg("assertion_failed", { => let _ = sql.to_sql(deep) })
         }
     }

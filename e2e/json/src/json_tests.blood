@@ -64,7 +64,8 @@ test "bad_documents_fail" {
     }
 }
 
-/// `parse` stops at 128 levels itself. A value that Rust has built has no such end, and Blood takes 1000.
+/// `parse` stops at 128 levels itself. A value that Rust has built has no such end, and Blood
+/// takes what there is stack for.
 test "deep_values" {
     provide { json.Rust } {
         assert (try json.parse("[".repeat(200))) is .Err(error) && error.message == "recursion limit exceeded at line 1 column 128"
@@ -74,6 +75,6 @@ test "deep_values" {
 
 test "too_deep_traps" {
     provide { std.test.TrapChild } {
-        provide { json.Rust } { std.test.expect_trap_msg("assertion_failed", { => let _ = json.nested(10000) }) }
+        provide { json.Rust } { std.test.expect_trap_msg("assertion_failed", { => let _ = json.nested(1000000) }) }
     }
 }
