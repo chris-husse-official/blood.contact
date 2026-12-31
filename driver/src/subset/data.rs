@@ -5,6 +5,7 @@
 //! which.
 
 use super::{Collector, Object, Plain, PlainKind, Shape, UNSUPPORTED, is_loose, scalar};
+use crate::erased;
 use crate::generic;
 use crate::marks::{ExposedType, Methods, StandIn};
 use rustc_hir::LangItem;
@@ -458,7 +459,12 @@ impl<'tcx> Collector<'_, 'tcx> {
         {
             return map;
         }
-        let refused = if adt.is_union() {
+        let refused = if erased::parameter(tcx, ty).is_some() {
+            Some(
+                "is a value of Blood, which crosses alone, in an `Option`, a tuple or an array, and in a `Vec` or a slice \
+                 that holds nothing else: make a list of its own for each part",
+            )
+        } else if adt.is_union() {
             Some("is a union")
         } else if adt.repr().packed() {
             Some(PACKED)

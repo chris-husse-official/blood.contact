@@ -126,6 +126,10 @@ pub const SOURCE: &str = r#"mod __blood_any {
     /// What the answer to `HASH` is for a text and for a list. Any other one is a number of words.
     const HASHED_TEXT: u64 = 10;
     const HASHED_LIST: u64 = 11;
+    const FILL_LIST: u64 = 6;
+    const EMPTY_LIST: u64 = 7;
+    const GIVE_LIST: u64 = 8;
+    const END_LIST: u64 = 9;
 
     /// A value of Blood, moved here bit by bit. Some of the bits can be padding.
     ///
@@ -197,6 +201,58 @@ pub const SOURCE: &str = r#"mod __blood_any {
         pub fn glue(&self) -> u64 {
             self.glue as usize as u64
         }
+    }
+
+    /// What becomes of the values of a list of Blood's: see [`list`].
+    #[derive(Clone, Copy)]
+    pub enum How {
+        /// The list ends, and its values are Rust's.
+        Taken = 0,
+        /// They stay Blood's, and nothing may drop or change them.
+        Lent = 1,
+        /// They are Rust's until [`put_back`].
+        Changed = 2,
+    }
+
+    /// Blood's list as one of Rust's, each value with its glue. `list` is the address of the values, how many there are,
+    /// and for how many the block has room. Blood moves them all in one call.
+    pub unsafe fn list<const N: usize, const P: usize>(
+        glue: u64,
+        list: [u64; 3],
+        how: How,
+    ) -> rt::vec::Vec<ManuallyDrop<Any<N, P>>> {
+        let count = list[1] as usize;
+        let mut all = rt::vec::Vec::<ManuallyDrop<Any<N, P>>>::with_capacity(count);
+        let from = [list[0], list[1], list[2], how as u64, glue];
+        unsafe {
+            ask(glue, FILL_LIST, all.as_mut_ptr() as usize as u64, from.as_ptr() as usize as u64);
+            all.set_len(count);
+        }
+        all
+    }
+
+    /// Frees the block of the list whose three words are at `from`.
+    pub unsafe fn end_list(glue: u64, from: *const u64) {
+        unsafe { ask(glue, END_LIST, from as usize as u64, 0) };
+    }
+
+    /// Moves the values back to where [`list`] has found them.
+    pub unsafe fn put_back<const N: usize, const P: usize>(glue: u64, all: &[ManuallyDrop<Any<N, P>>], to: u64) {
+        let to = [to, all.len() as u64];
+        unsafe { ask(glue, EMPTY_LIST, all.as_ptr() as usize as u64, to.as_ptr() as usize as u64) };
+    }
+
+    /// A list of Blood's own with these values, as the three words of [`list`].
+    pub fn give_list<const N: usize, const P: usize>(mut all: rt::vec::Vec<Any<N, P>>) -> [u64; 3] {
+        // Every value of one type has the same glue here: the one that its container asks for, or one that does more.
+        let rt::option::Option::Some(first) = all.first() else { return [0; 3] };
+        let (glue, count) = (first.glue(), all.len());
+        let mut to = [count as u64, 0, 0];
+        unsafe {
+            all.set_len(0);
+            ask(glue, GIVE_LIST, all.as_ptr() as usize as u64, to.as_mut_ptr() as usize as u64);
+        }
+        to
     }
 
     /// Asks the function at `glue`, which need not be about a value.
@@ -523,9 +579,13 @@ pub fn written<'tcx>(tcx: TyCtxt<'tcx>, t: &ExposedType) -> Result<Needs, String
     Ok(all)
 }
 
-/// The parameters of which the function takes a value, and not only a borrow of one.
+/// The parameters of which the function takes a value or a `Vec`, and not only a borrow of one.
 pub fn taken<'tcx>(tcx: TyCtxt<'tcx>, inputs: &[Ty<'tcx>]) -> BTreeSet<usize> {
-    inputs.iter().filter_map(|ty| parameter(tcx, *ty)).collect()
+    let value = |ty: Ty<'tcx>| match *ty.kind() {
+        ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Vec, adt.did()) => args.type_at(0),
+        _ => ty,
+    };
+    inputs.iter().filter_map(|ty| parameter(tcx, value(*ty))).collect()
 }
 
 /// The names of the type parameters that `item` has itself and for which `args` has new ones, after the first `count`.

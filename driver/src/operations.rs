@@ -467,9 +467,12 @@ fn start_wrapper(function: &Function, start: &Start, krate: &Crate) -> String {
             }
             Shape::Scalar(_) | Shape::Plain(_) | Shape::Object(_) | Shape::Ref { .. } => return argument,
             // The wrapper has made these, and the operation takes them with it.
-            Shape::String | Shape::Vec(_) | Shape::Nested(_) | Shape::Closure(_) | Shape::Element { .. } => {
-                return argument;
-            }
+            Shape::String
+            | Shape::Vec(_)
+            | Shape::Nested(_)
+            | Shape::Closure(_)
+            | Shape::Element { .. }
+            | Shape::Values { .. } => return argument,
             Shape::Message { .. }
             | Shape::Copied(_)
             | Shape::Cow(_)

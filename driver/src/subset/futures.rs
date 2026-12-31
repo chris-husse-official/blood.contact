@@ -142,6 +142,17 @@ impl<'tcx> Collector<'_, 'tcx> {
                      start a function that fills a `&mut [u8]`, or one that returns what it has read"
                 ));
             }
+            // Rust has their bits, and gives them back when the call ends.
+            let lends_values = match shape {
+                Shape::Slice { element, .. } => element.holds_element(),
+                Shape::Ref { to, .. } => matches!(**to, Shape::Values { .. }),
+                _ => false,
+            };
+            if lends_values {
+                return Err(format!(
+                    "`{name}` lends values that stay Blood's: take a `Vec` of them by value to start it"
+                ));
+            }
             // Not even one with a drop is copied: it is lent as its bits.
             if let Shape::Ref { to, .. } = shape
                 && to.holds_element()

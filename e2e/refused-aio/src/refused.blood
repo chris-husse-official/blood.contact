@@ -232,3 +232,14 @@ fn takes_one_type_for_another(move next: aio.StartedReceiverRecv<str>) -> Option
     from.release()
     one
 }
+
+fn fills_a_list_that_blood_has(move from: aio.Receiver<str>) needs { aio.Rust } {
+    let texts: Vec<str> = []
+    from.start_recv_many(mut texts, 10).cancel() // refused: dot_call
+}
+
+fn uses_jobs_that_are_joined(move jobs: aio.Jobs<str>) needs { aio.Rust } {
+    let joining = jobs.start_join_all()
+    jobs.abort_all() // refused: use_after_move
+    joining.cancel()
+}

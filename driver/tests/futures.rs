@@ -297,6 +297,28 @@ fn operations_with_values_of_any_type() {
     assert!(reason(&view, "Place::start_first").contains("borrows from `self`"));
 }
 
+/// The values of a list that Rust borrows are Blood's again when a call ends, so no operation can have them.
+#[test]
+fn operations_with_lists_of_values() {
+    let view = view(&format!(
+        "{RUNTIME}
+         #[blood::visible] pub async fn turned<T: Send + 'static>(mut list: Vec<T>) -> Vec<T> {{ list.reverse(); list }}
+         #[blood::visible] pub async fn all_of<T: Send + 'static>(list: Option<Vec<T>>) -> Option<Vec<T>> {{ list }}
+         #[blood::visible] pub async fn count<T: Sync>(list: &[T]) -> usize {{ list.len() }}
+         #[blood::visible] pub async fn count_some<T: Sync>(list: Option<&[T]>) -> usize {{ list.map_or(0, <[T]>::len) }}
+         #[blood::visible] pub async fn swap<T: Send>(list: &mut [T]) {{ list.reverse() }}
+         #[blood::visible] pub async fn fill<T: Send>(list: &mut Vec<T>) {{ list.clear() }}"
+    ));
+    for name in ["turned", "all_of"] {
+        assert_ne!(function(&view, name)["async"]["start"], Json::Null, "{name}");
+    }
+    for name in ["count", "count_some", "swap", "fill"] {
+        assert_eq!(function(&view, name)["async"]["start"], Json::Null, "{name}");
+        let reason = reason(&view, &format!("start_{name}"));
+        assert!(reason.contains("`list` lends values that stay Blood's: take a `Vec` of them by value"), "{reason}");
+    }
+}
+
 #[test]
 fn nothing_starts_without_a_spawn() {
     let source = RUNTIME.replace("#[blood::spawn]", "");

@@ -457,3 +457,59 @@ fn bounds_that_no_value_has() {
         refused(&format!("#[blood::visible] pub {f}"), &[&want]);
     }
 }
+
+/// `Vec<T>` crosses by value and behind `&mut`, `&[T]` and `&mut [T]` as parameters, and `&[T]` as what Rust lends.
+#[test]
+fn lists_of_values() {
+    let view = view(
+        "use std::collections::{BinaryHeap, VecDeque};
+         #[blood::expose] pub type Queue<T> = VecDeque<T>;
+         #[blood::expose] pub type Heap<T: Ord> = BinaryHeap<T>;
+         #[blood::visible] pub fn all<T>(values: Vec<T>) -> Queue<T> { values.into() }
+         #[blood::visible] pub fn parted<T>(values: Option<Vec<T>>) -> (Vec<T>, Vec<T>) {
+             (values.unwrap_or_default(), Vec::new())
+         }
+         #[blood::visible] pub fn sort<T: Ord>(values: &mut [T]) { values.sort() }
+         #[blood::visible] pub fn more<T: Clone>(values: &mut Vec<T>, from: Option<&[T]>) {
+             values.extend_from_slice(from.unwrap_or(&[]));
+         }",
+    );
+    let find = |name: &str| view["functions"].find("name", name).clone();
+    let parameter = |name: &str, i: usize| find(name)["params"].list()[i]["type"].clone();
+    let values = r#"{"kind": "values", "name": "T"}"#;
+    let slice =
+        |change| format!(r#"{{"kind": "slice", "mut": {change}, "of": {{"kind": "element", "name": "T"}}}}"#);
+    let option = |of: &str| Json::parse(&format!(r#"{{"kind": "option", "of": {of}}}"#));
+    assert_eq!(parameter("all", 0), Json::parse(values));
+    assert_eq!(parameter("parted", 0), option(values));
+    let two = Json::parse(&format!(r#"{{"kind": "tuple", "parts": [{values}, {values}]}}"#));
+    assert_eq!(find("parted")["result"], two);
+    assert_eq!(parameter("sort", 0), Json::parse(&slice(true)));
+    assert_eq!(find("sort")["elements"], Json::parse(r#"[{"name": "T", "needs": ["eq", "ord"]}]"#));
+    assert_eq!(parameter("more", 0), Json::parse(&format!(r#"{{"kind": "ref", "mut": true, "to": {values}}}"#)));
+    assert_eq!(parameter("more", 1), option(&slice(false)));
+    // What the containers have themselves.
+    assert_eq!(find("into_sorted_vec")["result"], Json::parse(values));
+    let parts = find("as_slices");
+    let two = format!(r#"{{"kind": "tuple", "parts": [{0}, {0}]}}"#, slice(false));
+    assert_eq!(parts["result"], Json::parse(&two));
+    assert_eq!(parts["borrows"], Json::parse(r#"[[{"param": 0}], [{"param": 0}]]"#));
+}
+
+#[test]
+fn lists_that_are_no_values() {
+    let copy = "whose values Rust only has during the call";
+    refused("#[blood::visible] pub fn first<T>(values: &[T]) -> Option<&T> { values.first() }", &[copy]);
+    refused("#[blood::visible] pub fn half<T>(values: &[T]) -> &[T] { &values[1..] }", &[copy]);
+    refused("#[blood::visible] pub fn last<T>(values: &mut Vec<T>) -> &mut T { &mut values[0] }", &[copy]);
+    refused("#[blood::visible] pub fn count<T>(values: &Vec<T>) -> usize { values.len() }", &["take a `&[T]`"]);
+    refused(
+        "#[blood::visible] pub fn pairs<T>(values: Vec<(T, u64)>) -> usize { values.len() }",
+        &["`Vec<(T, u64)>`", "a list of its own for each part"],
+    );
+    refused(
+        "#[blood::expose] pub type Queue<T> = std::collections::VecDeque<T>;
+         #[blood::visible] pub fn change<T>(queue: &mut Queue<T>) -> &mut [T] { queue.make_contiguous() }",
+        &["is `&mut`"],
+    );
+}

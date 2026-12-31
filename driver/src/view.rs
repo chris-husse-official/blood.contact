@@ -259,6 +259,7 @@ fn type_use(shape: &Shape) -> String {
             format!(r#"{{"kind": "named", "name": {}, "of": {of}}}"#, string(&object.name))
         }
         Shape::Object(object) => named(&object.name),
+        Shape::Values { name, .. } => format!(r#"{{"kind": "values", "name": {}}}"#, string(name)),
         Shape::Element { name, .. } => format!(r#"{{"kind": "element", "name": {}}}"#, string(name)),
         Shape::Plain(plain) => match &plain.kind {
             PlainKind::Unit => r#"{"kind": "unit"}"#.into(),

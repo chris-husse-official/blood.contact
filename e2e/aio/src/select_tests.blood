@@ -292,3 +292,35 @@ test "operations with objects of Rust's as values" {
         to.release()
     }
 }
+
+test "many values at once" {
+    provide { aio.Rust } {
+        let (orders, coming) = aio.channel<Order>(8)
+        for i in 0..8 { assert (try orders.send(order(i))) is .Ok(_) }
+        let got: Vec<Order> = [order(100)]
+        assert coming.recv_many(mut got, 5) == 5
+        assert coming.recv_many(mut got, 100) == 3
+        assert got == [order(i) for i in [100u64, 0, 1, 2, 3, 4, 5, 6, 7]]
+        orders.release()
+        assert coming.recv_many(mut got, 100) == 0 && got.len() == 9
+        coming.release()
+    }
+}
+
+test "all jobs at once" {
+    provide { aio.Rust } {
+        let jobs = aio.Jobs<Vec<str>>.new()
+        for i in 0..20 { jobs.spawn_blocking(i, { move i => ["job $i", "is done"] }).release() }
+        let all = jobs.join_all()
+        assert all.len() == 20 && all.all({ texts => texts.len() == 2 && texts[1] == "is done" })
+        let more = aio.Jobs<Vec<str>>.new()
+        for i in 0..20 { more.spawn_blocking(i, { move i => ["job $i"] }).release() }
+        let joining = more.start_join_all()
+        assert (try aio.wait_any([joining.pending()], .None)) == .Ok(.Some(0))
+        assert joining.wait().len() == 20
+        // The operation has the jobs, and ends with them.
+        let last = aio.Jobs<Vec<str>>.new()
+        for i in 0..20 { last.spawn_blocking(i, { move i => ["job $i"] }).release() }
+        last.start_join_all().cancel()
+    }
+}
