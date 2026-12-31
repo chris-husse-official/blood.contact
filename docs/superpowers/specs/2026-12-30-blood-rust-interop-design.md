@@ -206,12 +206,19 @@ pinned by `Cargo.lock`, which is one of the listed files.
   becomes `struct <Name> { message: str }`, taken from `Display`, or `Debug` if there is none.
 - Types aligned above 8 bytes are refused in v1. All three chosen crates need 8 **[proved]**.
 
-**Lifetime rules.** A result may borrow from exactly one parameter. Refused in v1: a lifetime that links
-two parameters (a method that stores a borrowed argument), a result borrowing from several, `'static`
-references to objects, a result borrowing from an inline `Copy` value itself (that value may be a
-temporary copy), and a result borrowing from a `&mut` object. Rust keeps such an object exclusively lent
-while the result lives; Blood would still allow `&self` calls, and one of them could free what the result
-points to **[proved: use after free]**. A `Copy` type that passes on its own `'a`, as `RopeSlice` does, is fine.
+**Lifetime rules.** The view lists, for each lifetime in a result, the parameters it may come from, and whether it is
+the borrow of the parameter or one that the parameter's type passes on. Blood keeps one private lender for each, so a
+regex match depends on the text and not on the iterator. Refused: a lifetime that links two parameters where one can
+keep what the other lends (behind `&mut` or a cell), a signature that is only valid if one lifetime outlives another,
+parameters borrowed for `'static`, a result borrowing from an inline `Copy` value itself (that value may be a temporary
+copy), and an object that borrows from a `&mut` slice.
+
+**Exclusive borrows.** Rust keeps an object exclusively lent while a result borrowed from its `&mut` lives. Without
+that, a `&self` call could free what the result points to **[proved: use after free]**. Blood's checker kept to it
+inside one function only; now what a call lends out of a `mut` argument of a `linear` type also keeps the argument from
+being read, behind calls, elements, fields and closures (`LoanMeta.alone`). That makes `&mut self -> &T`, types that
+hold a `&mut` (`Drain`, `IterMut`) and `&mut T` results possible. A `&mut T` is a `linear` `TMut`: a private slot with
+the address, and lenders. Its `&mut self` methods have a wrapper of their own that takes `mut` of the slot.
 
 **Threads.** The import's service is not `shareable`, so Blood refuses Rust calls from parallel workers
 **[proved]**. This is what keeps `Rc`-style types safe from day one. `Send`/`Sync` support later has to
