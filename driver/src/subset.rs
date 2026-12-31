@@ -10,11 +10,12 @@ use rustc_hir::def_id::{CRATE_DEF_ID, DefId, LOCAL_CRATE};
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_infer::infer::outlives::env::OutlivesEnvironment;
 use rustc_middle::middle::stability::EvalResult;
-use rustc_middle::ty::{self, AdtDef, FnSig, Region, Ty, TyCtxt, TypingEnv};
+use rustc_middle::ty::{self, AdtDef, FnSig, Region, TraitRef, Ty, TyCtxt, TypingEnv};
 use rustc_span::{DUMMY_SP, Span, kw, sym};
 use rustc_trait_selection::infer::InferCtxtExt;
 use rustc_trait_selection::regions::OutlivesEnvironmentBuildExt;
-use rustc_trait_selection::traits::{ObligationCause, ObligationCtxt};
+use rustc_trait_selection::traits::query::evaluate_obligation::InferCtxtExt as _;
+use rustc_trait_selection::traits::{Obligation, ObligationCause, ObligationCtxt};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 pub struct Crate {
@@ -113,6 +114,9 @@ pub struct Object {
     pub size: u64,
     /// The wrapper that drops it. A `Copy` type has none: Blood keeps its bytes inline and copies them.
     pub drop_symbol: Option<String>,
+    /// Whether the type is `Send`, and whether it is `Sync`, each for every lifetime.
+    pub send: bool,
+    pub sync: bool,
 }
 
 pub struct Function {
@@ -312,17 +316,17 @@ impl<'tcx> Collector<'_, 'tcx> {
         false
     }
 
-    /// Whether the type is `Copy` for every lifetime, and not only for `'static`.
-    fn is_copy(&self, item: DefId, ty: Ty<'tcx>) -> bool {
+    /// Whether the type has the trait for every lifetime, and not only for `'static`.
+    fn implements(&self, item: DefId, ty: Ty<'tcx>, trait_: DefId) -> bool {
         let tcx = self.tcx;
         let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(TypingEnv::non_body_analysis(tcx, item));
+        // An answer that needs infinitely many steps is an error of the build in the check below, and "no" in this one.
+        let bound = Obligation::new(tcx, ObligationCause::dummy(), env, TraitRef::new(tcx, trait_, [ty]));
+        if !infcx.evaluate_obligation(&bound).is_ok_and(|said| said.may_apply()) {
+            return false;
+        }
         let ocx = ObligationCtxt::new(&infcx);
-        ocx.register_bound(
-            ObligationCause::dummy(),
-            env,
-            ty,
-            tcx.require_lang_item(LangItem::Copy, DUMMY_SP),
-        );
+        ocx.register_obligation(bound);
         ocx.evaluate_obligations_error_on_ambiguity().is_empty()
             && ocx.resolve_regions(CRATE_DEF_ID, env, []).is_empty()
     }
@@ -337,7 +341,10 @@ impl<'tcx> Collector<'_, 'tcx> {
             this.error(t.span, t.name.as_str(), message);
             None
         };
-        let is_copy = self.is_copy(t.item, ty);
+        let is_copy = self.implements(t.item, ty, tcx.require_lang_item(LangItem::Copy, DUMMY_SP));
+        let send = tcx.get_diagnostic_item(sym::Send).expect("a trait of the standard library");
+        let send = self.implements(t.item, ty, send);
+        let sync = self.implements(t.item, ty, tcx.require_lang_item(LangItem::Sync, DUMMY_SP));
         let ty = tcx.erase_and_anonymize_regions(ty);
         if !ty.is_sized(tcx, env) {
             return refuse(self, "has no fixed size, so Blood cannot store it");
@@ -359,7 +366,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         let lifetime = if tcx.generics_of(t.item).is_empty() { "" } else { "<'static>" };
         let (name, path) = (t.name.to_string(), format!("{}{lifetime}", self.paths[&t.item]));
-        let object = Object { name, path, size: layout.size.bytes(), drop_symbol };
+        let object = Object { name, path, size: layout.size.bytes(), drop_symbol, send, sync };
         self.objects.insert(t.item, object.clone());
         Some(Shape::Object(object))
     }

@@ -96,7 +96,7 @@ fn expose_plainlib() {
     assert_eq!(view["types"].find("name", "Counter")["kind"].str(), "object");
     assert_eq!(view["types"].find("name", "Span")["kind"].str(), "struct");
     let moment = view["types"].find("name", "Moment");
-    assert_eq!(moment.keys(), ["name", "kind", "size"]);
+    assert_eq!(moment.keys(), ["name", "kind", "size", "send", "sync"]);
     assert_eq!((moment["kind"].str(), &moment["size"]), ("inline", &Json::Number(16)));
 
     assert_eq!(skipped(&view, "Counter::add_all"), "generic: expose it through a free function");

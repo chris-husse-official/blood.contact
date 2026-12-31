@@ -207,6 +207,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "threads"
+version = "0.0.0"
+
+[[package]]
 name = "tiktoken-rs"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

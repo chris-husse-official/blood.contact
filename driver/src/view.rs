@@ -2,7 +2,7 @@
 //! because only cargo knows all of them, and their paths depend on where the view ends up.
 
 use crate::fail;
-use crate::subset::{Crate, Field, Function, PlainKind, Shape, Skipped, Variant};
+use crate::subset::{Crate, Field, Function, Object, PlainKind, Shape, Skipped, Variant};
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
@@ -47,13 +47,17 @@ fn relative(directory: &Path, file: &Path) -> String {
 fn definition(shape: &Shape) -> String {
     match shape {
         Shape::Object(object) => {
-            let (name, size) = (string(&object.name), object.size);
-            match &object.drop_symbol {
+            let Object { name, size, drop_symbol, send, sync, .. } = object;
+            let name = string(name);
+            let threads = format!(r#""send": {send}, "sync": {sync}"#);
+            match drop_symbol {
                 Some(drop) => {
                     let drop = string(drop);
-                    format!(r#"{{"name": {name}, "kind": "object", "size": {size}, "drop": {drop}}}"#)
+                    format!(
+                        r#"{{"name": {name}, "kind": "object", "size": {size}, "drop": {drop}, {threads}}}"#
+                    )
                 }
-                None => format!(r#"{{"name": {name}, "kind": "inline", "size": {size}}}"#),
+                None => format!(r#"{{"name": {name}, "kind": "inline", "size": {size}, {threads}}}"#),
             }
         }
         Shape::Plain(plain) => match &plain.kind {
