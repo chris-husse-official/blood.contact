@@ -268,7 +268,10 @@ two things in Blood:
 
 - `fetch(..)` waits for the result. The thread gives its place in Blood's pool away meanwhile.
 - `start_fetch(..)` returns an operation, a `linear` value that ends with `wait` or `cancel`. Refused for results that borrow,
-  for functions with type parameters, and if the future or a part of it is not `Send`.
+  for closures that Blood lends, for a `T` that serde may read, and if the future or a part of it is not `Send`.
+
+`channel.recv()` and `start_recv()` work for values of any type of Blood's, and for objects of Rust's such as a connection:
+`StartedReceiverRecv<T>`. What an operation has when it is cancelled, or has got and nobody asked for, ends as it does in a container.
 
 What an operation uses until it has ended is out of reach:
 
@@ -304,6 +307,17 @@ A panic in the task traps where Blood waits, and so does a runtime that stops.
 **How many can wait.** A thread that waits in Rust is a thread of the system, and Blood has at most `max(256, 16 x processors)` of
 them, or a quarter of a lower limit of the process. So about 250 tasks can wait in calls at once, and the next one waits for a place.
 Operations have no such limit: one thread waits for thousands with `wait_any`.
+
+**A server.** `demo/server` is an HTTP service: axum's `Router`, handlers that are functions of Blood with a state that they share,
+axum's `Json` with Blood's structs, and a stop that lets every request that has come be answered. Of `conformance/web`, these parts had to be
+written in Rust, because what stands in axum has no form that Blood can call:
+
+| By hand | Why | What would remove it |
+| --- | --- | --- |
+| `serve` | `axum::serve` returns a builder whose type cannot be named, and is awaited by `IntoFuture` | builder results of any type |
+| `get`, `post`, `Request` | a handler of axum is an `async` closure with extractors as its parameters, found by traits for each number of them | nothing: a macro per handler would still be Rust |
+| `text`, `json` | `impl IntoResponse` for tuples and `Json<T>` | trait parameters that a chosen type fills |
+| `client` | `ClientBuilder` is `self -> Self`, and only its proxy setting is needed | nothing, it could be exposed |
 
 **Effects.** Calling Rust needs the crate's service (`needs { Rope }`); `main` and tests provide it. The
 raw operations are `priv fn` inside the service, so user code cannot call `drop` with a made-up address;
@@ -352,7 +366,10 @@ box for each value (an allocation for each, and Rust's containers are fast becau
 - **Traps and panics** do not cross. A trap in a closure that Rust calls ends the program, because the frames of Rust between the two
   parts of Blood cannot be unwound; so does one in a library of Blood's that is loaded by a C program, which otherwise recovers from
   traps. A panic of Rust stops at the innermost call into Rust and is a trap there.
-- **Refused:** `async` functions with a closure that they do not keep; bounds `Copy`, and `Clone` with `FnMut` or `FnOnce`; closures that
+- **In a call that waits**, a closure is lent as in any other: `watch.wait_for({ value => value > limit })`. The future has the closure,
+  so it is not `Send`, and `block_on` promises no more than `F: Future`: safe Rust can poll it on the caller's thread only, and not
+  after the call. The closure may itself wait, or start tasks. A `start_` form does not exist then.
+- **Refused:** bounds `Copy`, and `Clone` with `FnMut` or `FnOnce`; closures that
   give a borrow, or get another closure; a result that holds a closure which Blood only lent.
 
 Rejected: copying what a closure captures to the heap when Rust keeps it (a hidden copy, and the type of a Blood closure does not
