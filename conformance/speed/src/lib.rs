@@ -129,6 +129,21 @@ pub fn sum_of(n: u64, f: impl Fn(u64) -> u64) -> u64 {
     (0..n).fold(0, |sum, i| sum.wrapping_add(f(i)))
 }
 
+/// A closure that Rust keeps.
+#[cfg_attr(blood, blood::visible)]
+pub struct Kept(Box<dyn Fn(u64) -> u64 + Send + Sync>);
+
+#[cfg_attr(blood, blood::visible)]
+pub fn keep(f: impl Fn(u64) -> u64 + Send + Sync + 'static) -> Kept {
+    Kept(Box::new(f))
+}
+
+impl Kept {
+    pub fn sum_of(&self, n: u64) -> u64 {
+        sum_of(n, &self.0)
+    }
+}
+
 /// 100,000 numbers in no order.
 fn mixed() -> &'static [u64] {
     static ALL: OnceLock<Vec<u64>> = OnceLock::new();

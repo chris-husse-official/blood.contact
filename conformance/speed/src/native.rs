@@ -111,7 +111,7 @@ pub fn native(case: u32, rounds: u64) -> u64 {
             let bpe = tiktoken_rs::cl100k_base_singleton();
             time(rounds, |_| f(black_box(bpe), black_box(SENTENCE)).len())
         }
-        // Blood's closure is behind a pointer, and so are these. From 28 on, they are not, and Rust inlines them.
+        // Blood's closure is behind a pointer, and so are these. From 29 on, they are not, and Rust inlines them.
         24 => {
             let f: &dyn Fn(u64) -> u64 = black_box(&|i| i ^ 5);
             time(rounds, |_| sum_of(1000, f))
@@ -131,10 +131,14 @@ pub fn native(case: u32, rounds: u64) -> u64 {
             let f: &mut dyn FnMut(&Captures<'_>) -> String = black_box(&mut g);
             time(rounds, |_| replace_words(&mut *f))
         }
-        28 => time(rounds, |_| sum_of(black_box(1000), |i| i ^ 5)),
-        29 => time(rounds, |_| sort_numbers(|n| n ^ 5)),
-        30 => time(rounds, |_| retain_numbers(|n| n % 3 == 0)),
-        31 => time(rounds, |_| replace_words(|c| short_text(c.len()))),
+        28 => {
+            let kept = keep(|i| i ^ 5);
+            time(rounds, |_| black_box(&kept).sum_of(1000))
+        }
+        29 => time(rounds, |_| sum_of(black_box(1000), |i| i ^ 5)),
+        30 => time(rounds, |_| sort_numbers(|n| n ^ 5)),
+        31 => time(rounds, |_| retain_numbers(|n| n % 3 == 0)),
+        32 => time(rounds, |_| replace_words(|c| short_text(c.len()))),
         _ => 0,
     }
 }
