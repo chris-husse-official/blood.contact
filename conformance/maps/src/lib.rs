@@ -6,7 +6,7 @@ use indexmap::{map, set, IndexMap, IndexSet};
 
 #[cfg_attr(blood, blood::expose(methods = [
     new, with_capacity, capacity, len, is_empty, clear, truncate, reverse, sort_keys, swap_indices, keys, values,
-    duplicate, eq, default,
+    duplicate, eq, default, sort_by, retain,
 ]))]
 pub type Counts = IndexMap<String, u64>;
 
@@ -29,6 +29,12 @@ pub fn add(counts: &mut Counts, name: &str, by: u64) -> u64 {
             by
         }
     }
+}
+
+/// The number of `name`, which `make` gives if there is none yet.
+#[cfg_attr(blood, blood::visible)]
+pub fn get_or_insert_with(counts: &mut Counts, name: &str, make: impl FnOnce() -> u64) -> u64 {
+    *counts.entry(name.into()).or_insert_with(make)
 }
 
 #[cfg_attr(blood, blood::visible)]

@@ -2,6 +2,7 @@
 //!
 //! The description holds no compiler types, so it outlives the analysis run.
 
+mod closures;
 mod data;
 mod futures;
 
@@ -9,6 +10,7 @@ pub use self::data::{Data, Definition, Foreign, Nested, Passed};
 
 use self::data::NotData;
 use crate::borrows::{self, Source};
+use crate::closures::{self as calls, Closure};
 use crate::generic;
 use crate::marks::{self, ExposedType, Marked, Methods, StandIn};
 use crate::parcel;
@@ -30,6 +32,8 @@ pub struct Crate {
     /// Each is a [`Shape::Plain`], a [`Shape::Object`], a [`Shape::Message`] or a [`Shape::Definition`].
     pub types: Vec<Shape>,
     pub functions: Vec<Function>,
+    /// What moves values between Rust and a closure of Blood's: see [`crate::closures`].
+    pub helpers: Vec<Function>,
     /// Whether a buffer of scalars is a block of `malloc`, which `free` can end. Rust's own allocator uses
     /// `malloc` on every Unix, and on wasm; elsewhere, or if a crate brings a `#[global_allocator]`, nobody knows.
     pub uses_malloc: bool,
@@ -45,36 +49,48 @@ pub struct Crate {
 impl Crate {
     /// Whether any value crosses as a stream.
     pub fn uses_streams(&self) -> bool {
-        let is_stream = |shape: &Shape| matches!(shape, Shape::Nested(_));
-        self.functions
-            .iter()
-            .any(|f| f.takes_a_stream() || is_stream(&f.result) || f.error.as_ref().is_some_and(is_stream))
+        self.shapes().any(|shape| matches!(shape, Shape::Nested(_)))
+    }
+
+    /// Every shape that crosses in a call, in either direction.
+    fn shapes(&self) -> impl Iterator<Item = &Shape> {
+        let functions = self.functions.iter().chain(&self.helpers);
+        functions.flat_map(|f| {
+            let of_closures = f.parameters.iter().filter_map(|(_, shape)| match shape {
+                Shape::Closure(closure) => Some(closure.parameters.iter().map(|p| &p.shape)),
+                _ => None,
+            });
+            let own = f.parameters.iter().map(|(_, shape)| shape).chain([&f.result]).chain(&f.error);
+            own.chain(of_closures.flatten())
+        })
     }
 
     /// Says of each type and value of data whether it can hold itself.
     fn find_recursive(&mut self) {
         let (recursive, holders) = parcel::recursive(&self.data);
         self.data.iter_mut().for_each(|d| d.is_recursive = recursive.contains(&d.name));
-        for f in &mut self.functions {
-            let parameters = f.parameters.iter_mut().map(|(_, shape)| shape);
-            for shape in parameters.chain([&mut f.result]).chain(&mut f.error) {
-                if let Shape::Nested(nested) = shape {
-                    let mut names = HashSet::new();
-                    nested.data.names(&mut names);
-                    nested.is_deep = names.iter().any(|name| holders.contains(*name));
+        let look_at = |shape: &mut Shape| {
+            if let Shape::Nested(nested) = shape {
+                let mut names = HashSet::new();
+                nested.data.names(&mut names);
+                nested.is_deep = names.iter().any(|name| holders.contains(*name));
+            }
+        };
+        for f in self.functions.iter_mut().chain(&mut self.helpers) {
+            for (_, shape) in &mut f.parameters {
+                match shape {
+                    Shape::Closure(closure) => closure.shapes().for_each(look_at),
+                    shape => look_at(shape),
                 }
             }
+            [&mut f.result].into_iter().chain(&mut f.error).for_each(look_at);
         }
     }
 
     /// The wrapper that says where the stack ends, if a type can hold itself. Blood's side asks it, too.
     pub fn stack_symbol(&self) -> Option<String> {
         let is_deep = |shape: &Shape| matches!(shape, Shape::Nested(Nested { is_deep: true, .. }));
-        let mut shapes = self
-            .functions
-            .iter()
-            .flat_map(|f| f.parameters.iter().map(|(_, shape)| shape).chain([&f.result]).chain(&f.error));
-        shapes.any(is_deep).then(|| format!("__blood_{}__0stack", self.name))
+        self.shapes().any(is_deep).then(|| format!("__blood_{}__0stack", self.name))
     }
 
     /// The wrapper that frees the buffers of a result. No function has such a name.
@@ -117,6 +133,8 @@ pub enum Shape {
     Nested(Nested),
     /// What a type that is data of any size consists of.
     Definition(Definition),
+    /// A closure of Blood's, only as a parameter.
+    Closure(Box<Closure>),
 }
 
 impl Shape {
@@ -160,7 +178,7 @@ impl Shape {
             }
             Shape::Ref { to, .. } | Shape::Copied(to) => to.owns_buffer(),
             Shape::Scalar(_) | Shape::Str | Shape::Slice { .. } | Shape::Object(_) => false,
-            Shape::Nested(_) | Shape::Definition(_) => false,
+            Shape::Nested(_) | Shape::Definition(_) | Shape::Closure(_) => false,
         }
     }
 }
@@ -237,6 +255,19 @@ impl Function {
         self.parameters.iter().any(|(_, shape)| matches!(shape, Shape::Nested(_)))
     }
 
+    /// What Rust hands to Blood: the result, and what it passes to closures.
+    fn handed(&self) -> impl Iterator<Item = &Shape> {
+        let closures = self.parameters.iter().filter_map(|(_, shape)| match shape {
+            Shape::Closure(closure) => Some(&closure.parameters),
+            _ => None,
+        });
+        closures.flatten().map(|given| &given.shape).chain([&self.result])
+    }
+
+    pub fn takes_a_closure(&self) -> bool {
+        self.parameters.iter().any(|(_, shape)| matches!(shape, Shape::Closure(_)))
+    }
+
     /// Whether any argument is of a type that can hold itself.
     pub fn takes_deep_data(&self) -> bool {
         self.parameters.iter().any(|(_, shape)| matches!(shape, Shape::Nested(Nested { is_deep: true, .. })))
@@ -311,8 +342,11 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
     let generic = collector.generic_definitions(&types);
     types.extend(generic.into_iter().map(Shape::Definition));
     // No function or type has a name that starts with a digit, so none can have the symbols that are made here.
-    let lent: BTreeSet<_> =
-        functions.iter().filter_map(|f| Some(f.result.lent_mut()?.name.clone())).collect();
+    let lent: BTreeSet<_> = functions
+        .iter()
+        .flat_map(Function::handed)
+        .filter_map(|s| Some(s.lent_mut()?.name.clone()))
+        .collect();
     for f in &mut functions {
         if let Some((name, Shape::Ref { mutable: true, to })) = f.parameters.first()
             && let ("self", Shape::Object(object)) = (name.as_str(), &**to)
@@ -322,6 +356,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
             f.lent_symbol = Some(format!("{}__0lent{item}", collector.prefix));
         }
     }
+    let helpers = calls::helpers(&collector.prefix, &mut functions);
     let is_unix = tcx.sess.target.families.iter().any(|f| f == "unix");
     let is_wasm = tcx.sess.target.is_like_wasm;
     let mut krate = Crate {
@@ -332,6 +367,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
         needs_allocator: is_wasm && tcx.sess.target.os == Os::Unknown,
         types,
         functions,
+        helpers,
         data: collector.definitions(),
         foreign: collector.foreign(),
         skipped: collector.skipped,
@@ -956,7 +992,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             Some(_) => generics.own_requires_monomorphization(),
             None => generics.requires_monomorphization(tcx),
         };
-        if of_trait.is_none() && is_generic {
+        let closures = self.closure_bounds(item, args)?;
+        if of_trait.is_none() && is_generic && closures.is_none() {
             return Err(match owner {
                 Some(_) => "generic: expose it through a free function".into(),
                 None => "generic: expose a free function that picks the types".into(),
@@ -977,7 +1014,10 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         for (i, (ty, ident)) in signature.inputs().iter().zip(tcx.fn_arg_idents(item)).enumerate() {
             let name = ident.map_or(format!("arg{i}"), |ident| ident.name.to_string());
             let refused = |Refusal { ty, why }| format!("`{name}` has the type `{ty}`, which {why}");
-            let shape = self.parameter(*ty).map_err(refused)?;
+            let shape = match self.closure(&closures, item, *ty) {
+                Some(closure) => Shape::Closure(Box::new(closure.map_err(refused)?)),
+                None => self.parameter(*ty).map_err(refused)?,
+            };
             parameters.push((name, shape));
         }
         let future_gives = self.future_output(item, signature.output());
@@ -1004,7 +1044,15 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         } else {
             bounds.instantiate(tcx, args).predicates
         };
-        borrows::check_bounds(tcx, bounds)?;
+        borrows::check_bounds(tcx, closures::without(&closures, bounds))?;
+        let signature = self.without_closures(signature, &parameters)?;
+        if future_gives.is_some() && parameters.iter().any(|(_, shape)| matches!(shape, Shape::Closure(_))) {
+            return Err(
+                "it is `async` or returns a future, and Blood lends a closure only for a call that does not \
+                        wait"
+                    .into(),
+            );
+        }
         let known = borrows::Known::in_body(tcx, item, args, signature, output);
         let borrows = borrows::sources(&known, signature, ok, &result, &parameters, &alias)?;
 

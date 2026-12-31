@@ -35,6 +35,7 @@
 //!
 //! The call itself stands outside `unsafe`, so rustc checks that it is a safe one.
 
+use crate::closures;
 use crate::encode::{checked, decode, encode, words};
 use crate::operations::operations;
 use crate::parcel;
@@ -222,7 +223,10 @@ pub fn module(krate: &Crate) -> String {
             source += &extern_function(&symbol, &[], body);
         }
     }
-    for f in &krate.functions {
+    if krate.functions.iter().any(Function::takes_a_closure) {
+        source += closures::PRELUDE;
+    }
+    for f in krate.functions.iter().chain(&krate.helpers) {
         source += &wrapper(f, &f.symbol, argument);
         if let Some(symbol) = &f.lent_symbol {
             source +=
@@ -317,6 +321,7 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
             let prepared = format!("let {a} = {value};");
             Argument { declared: String::new(), prepared, passed, moves: false }
         }
+        Shape::Closure(closure) => closures::argument(&a, closure),
         Shape::Message { .. } | Shape::Copied(_) | Shape::Definition(_) => {
             unreachable!("refused as a parameter")
         }

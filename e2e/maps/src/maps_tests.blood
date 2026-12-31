@@ -65,3 +65,38 @@ test "walking_copies_nothing" {
         assert bytes == 7890 && std.perf.heap_allocs() == before
     }
 }
+
+/// `IndexMap::sort_by` and `IndexMap::retain` themselves. The names are lent to the closure, and the numbers can change.
+test "sorting and sifting with closures" {
+    provide { maps.Rust } {
+        let counts = maps.Counts.new()
+        defer maps.Counts.release(move counts)
+        let fruit: Vec<(str, u64)> = [("fig", 3), ("apple", 1), ("lime", 3), ("pear", 2)]
+        for (name, n) in fruit { let _ = maps.add(mut counts, name, n) }
+        counts.sort_by { a, n, b, m => if n > m { .Less } else if n < m { .Greater } else if a > b { .Less } else { .Greater } }
+        assert [name.to_owned() for name in counts.keys()] == ["lime", "fig", "pear", "apple"]
+        let dropped: Vec<str> = []
+        counts.retain { name, mut n =>
+            n *= 10
+            if n > 15 { true } else { dropped.push(name.to_owned()); false }
+        }
+        assert dropped == ["apple"] && counts.len() == 3 && maps.get(counts, "pear") is .Some(20)
+        let made: u64 = 0
+        assert maps.get_or_insert_with(mut counts, "pear") { made += 1; 7 } == 20 && made == 0
+        assert maps.get_or_insert_with(mut counts, "plum") { made += 1; 7 } == 7 && made == 1
+    }
+}
+
+/// A closure is a part of the caller's frame, whatever it captures.
+test "a closure costs no allocation" {
+    provide { maps.Rust } {
+        let counts = maps.Counts.new()
+        defer maps.Counts.release(move counts)
+        for i in 0..100 { let _ = maps.add(mut counts, "name $i", i) }
+        let (runs, bytes, least): (u64, u64, u64) = (0, 0, 50)
+        let before = std.perf.heap_allocs()
+        counts.retain { name, mut n => runs += 1; bytes += name.len(); n >= least }
+        assert std.perf.heap_allocs() == before
+        assert runs == 100 && bytes == 690 && counts.len() == 50
+    }
+}

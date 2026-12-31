@@ -2,6 +2,7 @@
 //! because only cargo knows all of them, and their paths depend on where the view ends up.
 
 use crate::borrows::Source;
+use crate::closures::{Answer, Closure, Given};
 use crate::fail;
 use crate::parcel;
 use crate::subset::{
@@ -23,6 +24,9 @@ pub fn json(krate: &Crate, library_digest: &str) -> String {
         ("functions", lines(krate.functions.iter().map(function))),
         ("skipped", lines(krate.skipped.iter().map(skipped))),
     ];
+    if !krate.helpers.is_empty() {
+        members.push(("helpers", lines(krate.helpers.iter().map(function))));
+    }
     if krate.uses_streams() {
         let release = string(&krate.release_symbol());
         let stack = krate.stack_symbol().map(|symbol| {
@@ -191,6 +195,7 @@ fn type_use(shape: &Shape) -> String {
     match shape {
         Shape::Nested(Nested { data, .. }) => format!(r#"{{"kind": "stream", "of": {}}}"#, data.json(&named)),
         Shape::Definition(_) => unreachable!("no use of a type"),
+        Shape::Closure(closure) => closure_use(closure),
         Shape::Scalar(name) => format!(r#"{{"kind": "{name}"}}"#),
         Shape::Str => r#"{"kind": "str"}"#.into(),
         Shape::Slice { mutable, element } => {
@@ -213,6 +218,31 @@ fn type_use(shape: &Shape) -> String {
             PlainKind::Struct(name) | PlainKind::Enum(name) => named(name),
         },
     }
+}
+
+/// `take` and `put` name the helpers that move a value to Blood and to Rust.
+fn closure_use(Closure { kind, parameters, result, error, .. }: &Closure) -> String {
+    let helper = |key: &str, symbol: Option<&String>| {
+        symbol.map(|symbol| format!(r#", "{key}": {}"#, string(symbol))).unwrap_or_default()
+    };
+    let given = |Given { shape, changed, taken }: &Given| {
+        let of = type_use(shape);
+        let of =
+            if changed.is_some() { format!(r#"{{"kind": "ref", "mut": true, "to": {of}}}"#) } else { of };
+        let put = helper("put", changed.as_ref().map(|c| &c.symbol));
+        format!(r#"{{"type": {of}{}{put}}}"#, helper("take", taken.as_ref()))
+    };
+    let answer = |Answer { shape, put }: &Answer| {
+        let put = helper("put", put.as_ref().map(|p| &p.symbol));
+        format!(r#"{{"type": {}{put}}}"#, type_use(shape))
+    };
+    format!(
+        r#"{{"kind": "closure", "call": "{}", "params": {}, "result": {}, "error": {}}}"#,
+        kind.name(),
+        list(parameters.iter().map(given)),
+        answer(result),
+        optional(error.as_ref().map(answer)),
+    )
 }
 
 fn optional(json: Option<String>) -> String {
