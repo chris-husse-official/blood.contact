@@ -36,17 +36,19 @@ pub type ValuesMut<'a, K, V> = map::ValuesMut<'a, K, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type IntoValues<K, V> = map::IntoValues<K, V>;
 #[cfg_attr(blood, blood::expose)]
-pub type MapSplice<'a, K: Hash + Eq + Ord, V> =
+pub type MapSplice<'a, K: Hash + Eq + Ord, V: PartialEq> =
     map::Splice<'a, Zip<vec::IntoIter<K>, vec::IntoIter<V>>, K, V, RandomState>;
 
+// The bounds of all entries are those of the map, though Rust asks for less: a value answers later only what the function
+// asks of it that puts it into the map (gap `value-asks`).
 #[cfg_attr(blood, blood::expose)]
-pub type Entry<'a, K: Hash + Eq + Ord, V> = map::Entry<'a, K, V>;
+pub type Entry<'a, K: Hash + Eq + Ord, V: PartialEq> = map::Entry<'a, K, V>;
 #[cfg_attr(blood, blood::expose)]
-pub type OccupiedEntry<'a, K, V> = map::OccupiedEntry<'a, K, V>;
+pub type OccupiedEntry<'a, K: Hash + Eq + Ord, V: PartialEq> = map::OccupiedEntry<'a, K, V>;
 #[cfg_attr(blood, blood::expose)]
-pub type VacantEntry<'a, K: Hash + Eq + Ord, V> = map::VacantEntry<'a, K, V>;
+pub type VacantEntry<'a, K: Hash + Eq + Ord, V: PartialEq> = map::VacantEntry<'a, K, V>;
 #[cfg_attr(blood, blood::expose)]
-pub type IndexedEntry<'a, K, V> = map::IndexedEntry<'a, K, V>;
+pub type IndexedEntry<'a, K: Hash + Eq + Ord, V: PartialEq> = map::IndexedEntry<'a, K, V>;
 
 /// By hand: list-of-pairs.
 #[cfg_attr(blood, blood::visible)]
@@ -251,24 +253,24 @@ pub fn map_binary_search_by_key<K: Hash + Eq + Ord, V: PartialEq, B: Ord>(
 
 /// By hand: enum-of-objects.
 #[cfg_attr(blood, blood::visible)]
-pub fn occupied<K: Hash + Eq + Ord, V>(entry: Entry<'_, K, V>) -> Option<OccupiedEntry<'_, K, V>> {
+pub fn occupied<K: Hash + Eq + Ord, V: PartialEq>(entry: Entry<'_, K, V>) -> Option<OccupiedEntry<'_, K, V>> {
     if let map::Entry::Occupied(entry) = entry { Some(entry) } else { None }
 }
 
 /// By hand: enum-of-objects.
 #[cfg_attr(blood, blood::visible)]
-pub fn vacant<K: Hash + Eq + Ord, V>(entry: Entry<'_, K, V>) -> Option<VacantEntry<'_, K, V>> {
+pub fn vacant<K: Hash + Eq + Ord, V: PartialEq>(entry: Entry<'_, K, V>) -> Option<VacantEntry<'_, K, V>> {
     if let map::Entry::Vacant(entry) = entry { Some(entry) } else { None }
 }
 
 /// By hand: conversions.
 #[cfg_attr(blood, blood::visible)]
-pub fn indexed_from<K, V>(entry: OccupiedEntry<'_, K, V>) -> IndexedEntry<'_, K, V> {
+pub fn indexed_from<K: Hash + Eq + Ord, V: PartialEq>(entry: OccupiedEntry<'_, K, V>) -> IndexedEntry<'_, K, V> {
     entry.into()
 }
 
 /// By hand: conversions.
 #[cfg_attr(blood, blood::visible)]
-pub fn occupied_from<K, V>(entry: IndexedEntry<'_, K, V>) -> OccupiedEntry<'_, K, V> {
+pub fn occupied_from<K: Hash + Eq + Ord, V: PartialEq>(entry: IndexedEntry<'_, K, V>) -> OccupiedEntry<'_, K, V> {
     entry.into()
 }

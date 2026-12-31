@@ -1,0 +1,12 @@
+namespace indexmap_port.tests
+
+test "tests/equivalent_trait.rs - test_string_str" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from<str, i32>(["a", "b", "x", "y"], [1, 2, 3, 4])
+        defer map.release()
+
+        assert map.contains_key("a")
+        assert !map.contains_key("z")
+        assert map.swap_remove("b") == .Some(2)
+    }
+}

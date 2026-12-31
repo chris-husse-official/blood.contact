@@ -6,15 +6,15 @@ use upstream::map::raw_entry_v1 as raw;
 use upstream::map::raw_entry_v1::RawEntryApiV1;
 
 #[cfg_attr(blood, blood::expose)]
-pub type RawEntryBuilder<'a, K: Hash + Eq, V> = raw::RawEntryBuilder<'a, K, V, RandomState>;
+pub type RawEntryBuilder<'a, K: Hash + Eq + Ord, V: PartialEq> = raw::RawEntryBuilder<'a, K, V, RandomState>;
 #[cfg_attr(blood, blood::expose)]
-pub type RawEntryBuilderMut<'a, K: Hash + Eq, V> = raw::RawEntryBuilderMut<'a, K, V, RandomState>;
+pub type RawEntryBuilderMut<'a, K: Hash + Eq + Ord, V: PartialEq> = raw::RawEntryBuilderMut<'a, K, V, RandomState>;
 #[cfg_attr(blood, blood::expose)]
-pub type RawEntryMut<'a, K: Hash, V> = raw::RawEntryMut<'a, K, V, RandomState>;
+pub type RawEntryMut<'a, K: Hash + Eq + Ord, V: PartialEq> = raw::RawEntryMut<'a, K, V, RandomState>;
 #[cfg_attr(blood, blood::expose)]
-pub type RawOccupiedEntryMut<'a, K, V> = raw::RawOccupiedEntryMut<'a, K, V, RandomState>;
+pub type RawOccupiedEntryMut<'a, K: Hash + Eq + Ord, V: PartialEq> = raw::RawOccupiedEntryMut<'a, K, V, RandomState>;
 #[cfg_attr(blood, blood::expose)]
-pub type RawVacantEntryMut<'a, K: Hash, V> = raw::RawVacantEntryMut<'a, K, V, RandomState>;
+pub type RawVacantEntryMut<'a, K: Hash + Eq + Ord, V: PartialEq> = raw::RawVacantEntryMut<'a, K, V, RandomState>;
 
 /// By hand: generic-traits.
 #[cfg_attr(blood, blood::visible)]
@@ -38,12 +38,12 @@ pub fn hash_one<K: Hash + Eq + Ord, V: PartialEq>(map: &IndexMap<K, V>, key: &K)
 
 /// By hand: enum-of-objects.
 #[cfg_attr(blood, blood::visible)]
-pub fn raw_occupied<K: Hash, V>(entry: RawEntryMut<'_, K, V>) -> Option<RawOccupiedEntryMut<'_, K, V>> {
+pub fn raw_occupied<K: Hash + Eq + Ord, V: PartialEq>(entry: RawEntryMut<'_, K, V>) -> Option<RawOccupiedEntryMut<'_, K, V>> {
     if let raw::RawEntryMut::Occupied(entry) = entry { Some(entry) } else { None }
 }
 
 /// By hand: enum-of-objects.
 #[cfg_attr(blood, blood::visible)]
-pub fn raw_vacant<K: Hash, V>(entry: RawEntryMut<'_, K, V>) -> Option<RawVacantEntryMut<'_, K, V>> {
+pub fn raw_vacant<K: Hash + Eq + Ord, V: PartialEq>(entry: RawEntryMut<'_, K, V>) -> Option<RawVacantEntryMut<'_, K, V>> {
     if let raw::RawEntryMut::Vacant(entry) = entry { Some(entry) } else { None }
 }
