@@ -823,13 +823,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "maps"
-version = "0.0.0"
-dependencies = [
- "indexmap",
-]
-
-[[package]]
 name = "matchit"
 version = "0.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
