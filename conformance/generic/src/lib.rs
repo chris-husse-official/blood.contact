@@ -1,0 +1,55 @@
+//! Generic types and functions of Rust for any type of Blood.
+
+use std::collections::VecDeque;
+
+#[cfg_attr(blood, blood::expose)]
+pub type Queue<T> = VecDeque<T>;
+
+/// A queue whose values can be compared.
+#[cfg_attr(blood, blood::expose(methods = [new, push_back, len, contains, eq, duplicate]))]
+pub type Line<T: PartialEq> = std::collections::LinkedList<T>;
+
+/// A type parameter of a function, and not of a type.
+#[cfg_attr(blood, blood::visible)]
+pub fn single<U>(value: U) -> Queue<U> {
+    [value].into()
+}
+
+/// Two queues whose values differ in size.
+#[cfg_attr(blood, blood::visible)]
+pub fn rotate<A, B>(a: &mut Queue<A>, b: &mut Queue<B>) {
+    a.rotate_left(a.len().min(1));
+    b.rotate_left(b.len().min(1));
+}
+
+/// Takes a value whether or not there is one.
+#[cfg_attr(blood, blood::visible)]
+pub fn push_some<T>(queue: &mut Queue<T>, value: Option<T>) -> bool {
+    value.map(|value| queue.push_back(value)).is_some()
+}
+
+/// Panics while it has a value and a queue in its hands.
+#[cfg_attr(blood, blood::visible)]
+pub fn lose<T>(queue: Queue<T>, value: T) -> u64 {
+    let all = (queue, value);
+    all.0.len() as u64
+}
+
+/// The bytes that `malloc` has given out and not got back, for a test that nothing is left behind. 0 where that is not
+/// known.
+#[cfg_attr(blood, blood::visible)]
+pub fn heap_in_use() -> u64 {
+    #[cfg(target_env = "gnu")]
+    {
+        #[repr(C)]
+        struct Info([usize; 10]);
+        unsafe extern "C" {
+            safe fn mallinfo2() -> Info;
+        }
+        let Info(all) = mallinfo2();
+        // `uordblks`, and `hblkhd` for the blocks that are mapped.
+        (all[7] + all[4]) as u64
+    }
+    #[cfg(not(target_env = "gnu"))]
+    0
+}

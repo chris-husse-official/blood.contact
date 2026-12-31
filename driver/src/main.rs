@@ -7,6 +7,8 @@
 //! 1. analysis only: find the marked items and describe them ([`subset`]), or refuse them;
 //! 2. the real build, with the generated wrappers ([`wrappers`]) added to the crate.
 //!
+//! Both runs also have the type that stands for those of Blood ([`erased`]).
+//!
 //! Then the view ([`view`]) is written beside the library, where cargo caches both together.
 #![feature(rustc_private)]
 
@@ -27,6 +29,7 @@ extern crate rustc_trait_selection;
 mod borrows;
 mod closures;
 mod encode;
+mod erased;
 mod generic;
 mod marks;
 mod operations;
@@ -86,6 +89,8 @@ fn compile(rustc: &str, args: &[String]) {
         "--check-cfg=cfg(blood_driver, values(any()))",
         "-Zcrate-attr=feature(register_tool)",
         "-Zcrate-attr=register_tool(blood)",
+        // For Blood they are: see `erased::written`.
+        "-Atype_alias_bounds",
     ];
     args.extend(own.map(String::from));
 
@@ -172,6 +177,30 @@ impl Callbacks for Collect {
         self.found = Some((krate, library.as_path().to_path_buf()));
         Compilation::Stop
     }
+
+    fn after_crate_root_parsing(&mut self, compiler: &Compiler, krate: &mut rustc_ast::Crate) -> Compilation {
+        // Without `core`, a crate has no standard library beside it that the module could use.
+        if !krate.attrs.iter().any(|a| a.has_name(rustc_span::sym::no_core)) {
+            add_module(compiler, krate, "any", erased::DECLARED);
+        }
+        Compilation::Continue
+    }
+}
+
+/// Adds a module to the crate that its source does not have. The `name` of each is different: rustc takes two texts
+/// with one name for the same text.
+fn add_module(compiler: &Compiler, krate: &mut rustc_ast::Crate, name: &str, source: &str) {
+    use rustc_parse::parser::{AllowConstBlockItems, ForceCollect};
+    let name = rustc_span::FileName::Custom(format!("blood {name}"));
+    let strip = rustc_parse::lexer::StripTokens::Nothing;
+    let parser = rustc_parse::new_parser_from_source_str(&compiler.sess.psess, name, source.into(), strip);
+    let mut parser = rustc_parse::unwrap_or_emit_fatal(parser);
+    match parser.parse_item(ForceCollect::No, AllowConstBlockItems::No) {
+        Ok(item) => krate.items.push(item.expect("it is one module")),
+        Err(error) => {
+            error.emit();
+        }
+    }
 }
 
 /// The second run.
@@ -187,18 +216,10 @@ impl Callbacks for Build {
     }
 
     fn after_crate_root_parsing(&mut self, compiler: &Compiler, krate: &mut rustc_ast::Crate) -> Compilation {
-        use rustc_parse::parser::{AllowConstBlockItems, ForceCollect};
-        let name = rustc_span::FileName::Custom("blood wrappers".into());
-        let strip = rustc_parse::lexer::StripTokens::Nothing;
-        let parser =
-            rustc_parse::new_parser_from_source_str(&compiler.sess.psess, name, self.wrappers.clone(), strip);
-        let mut parser = rustc_parse::unwrap_or_emit_fatal(parser);
-        match parser.parse_item(ForceCollect::No, AllowConstBlockItems::No) {
-            Ok(item) => krate.items.push(item.expect("the wrappers are one module")),
-            Err(error) => {
-                error.emit();
-            }
+        if self.wrappers.contains("crate::__blood_any::") {
+            add_module(compiler, krate, "any", erased::SOURCE);
         }
+        add_module(compiler, krate, "wrappers", &self.wrappers);
         Compilation::Continue
     }
 }

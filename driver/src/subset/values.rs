@@ -6,7 +6,7 @@ use super::Collector;
 use super::closures::Bounds;
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;
-use rustc_middle::ty::{Clause, ClauseKind, GenericParamDefKind, Ty};
+use rustc_middle::ty::{Clause, ClauseKind, GenericParamDefKind, Ty, TyKind};
 use std::path::PathBuf;
 
 /// One type parameter of a function.
@@ -33,6 +33,21 @@ impl Value {
 const GENERIC: &str = "generic: expose a free function that picks the types";
 
 impl<'tcx> Collector<'_, 'tcx> {
+    /// Whether a type parameter of the function has a trait of serde. One without is a value that Rust can only keep and
+    /// pass on: see [`crate::erased`].
+    pub fn asks_serde(&self, item: DefId) -> bool {
+        let tcx = self.tcx;
+        let bounds = tcx.predicates_of(item).instantiate_identity(tcx).predicates;
+        bounds.iter().any(|bound| match bound.kind().skip_binder() {
+            ClauseKind::Trait(of) => {
+                let krate = tcx.crate_name(of.def_id().krate);
+                matches!(of.self_ty().kind(), TyKind::Param(_))
+                    && matches!(krate.as_str(), "serde" | "serde_core")
+            }
+            _ => false,
+        })
+    }
+
     /// The type parameters of the function that stand for no closure, or why Blood cannot fill one.
     pub fn values(&mut self, item: DefId, closures: &Bounds<'tcx>) -> Result<Vec<Value>, String> {
         let tcx = self.tcx;
@@ -88,8 +103,11 @@ impl<'tcx> Collector<'_, 'tcx> {
                 _ => {}
             }
         }
-        if values.iter().any(|v| !v.write && !v.read) {
-            return Err(GENERIC.into());
+        if let Some(Value { name, .. }) = values.iter().find(|v| !v.write && !v.read) {
+            return Err(format!(
+                "its type parameter `{name}` has neither `Serialize` nor `Deserialize`, but another one has: give it one \
+                 of them too, or expose two functions"
+            ));
         }
         if let Some((index, bound)) = missing {
             let name = &values.iter().find(|v| v.index == index).expect("it is from there").name;

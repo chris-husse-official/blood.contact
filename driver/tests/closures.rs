@@ -69,7 +69,7 @@ fn closures_of_methods() {
     );
     let each = view["functions"].find("name", "each");
     assert_eq!(each["params"].list()[1]["type"]["kind"].str(), "closure");
-    assert!(view["skipped"].find("item", "OfByte::map")["reason"].str().starts_with("generic: "));
+    assert!(view["skipped"].find("item", "OfByte::map")["reason"].str().contains("is a type that the caller chooses"));
 }
 
 #[test]
@@ -91,7 +91,7 @@ fn closures_that_are_more_than_that() {
     refused("pub fn f<G: Fn() + Sync>(g: G)", &["`G`", "other threads"]);
     refused("pub fn f(g: &(dyn Fn() + Sync))", &["`g`", "other threads"]);
     refused("pub fn f<G: Fn() + Other>(g: G)", &["`G`", "Other"]);
-    refused("pub fn f<R, G: Fn() -> R>(g: G)", &["generic"]);
+    refused("pub fn f<R, G: Fn() -> R>(g: G)", &["`R`", "the caller chooses"]);
     refused("pub fn f(g: fn(u8))", &["`g`", "function pointer", "`impl Fn(..)`"]);
     refused("pub async fn f(g: impl Fn())", &["async"]);
 }
@@ -120,4 +120,21 @@ fn helpers() {
     assert_eq!(helpers[1]["symbol"].str(), "__blood_good__0put1");
     let without = view("#[blood::visible] pub fn g(h: impl Fn(&Obj, &str, P) -> Option<bool>) {}");
     assert!(!format!("{without:?}").contains("helpers"));
+}
+
+/// A closure is none of the types that Blood fills in, wherever it stands among them.
+#[test]
+fn next_to_types_of_blood() {
+    let view = view(
+        "#[blood::expose] pub type Queue<T> = std::collections::VecDeque<T>;
+         #[blood::visible] pub fn f<F, T, G: FnMut(u8)>(g: F, x: T, h: G) -> T where F: Fn(u8) -> u64 { loop {} }
+         #[blood::visible] pub fn all<T: Ord>(q: Queue<T>, g: impl Fn(u8) -> u64) -> Queue<T> { loop {} }",
+    );
+    let f = view["functions"].find("name", "f");
+    let kinds: Vec<_> = f["params"].list().iter().map(|p| format!("{:?}", p["type"]["kind"])).collect();
+    assert_eq!(kinds, ["\"closure\"", "\"element\"", "\"closure\""]);
+    assert_eq!(f["elements"].list().len(), 1);
+    // A closure that gets one of them is left out for now, and says so.
+    let skipped = view["skipped"].find("item", "Queue::retain");
+    assert!(format!("{skipped:?}").contains("Blood has to know those of a closure"), "{skipped:?}");
 }

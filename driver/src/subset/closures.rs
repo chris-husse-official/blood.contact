@@ -7,6 +7,7 @@
 use super::{Collector, Refusal, STAYS, Shape, UNSUPPORTED};
 use crate::borrows;
 use crate::closures::{Answer, Closure, Given, Helped, Kind, fits};
+use crate::erased;
 use crate::generic;
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;
@@ -18,8 +19,6 @@ use rustc_span::sym;
 pub struct Bounds<'tcx> {
     /// By their number.
     known: Vec<(u32, Bound<'tcx>)>,
-    /// Whether the function has no other type parameters of its own.
-    pub are_all: bool,
 }
 
 /// What a bound such as `Fn(A) -> R` says.
@@ -134,8 +133,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             };
             found.push((index, self.bound(item, kind, parameters, result)));
         }
-        let are_all = found.len() == own.len();
-        Ok(Bounds { known: found, are_all })
+        Ok(Bounds { known: found })
     }
 
     fn bound(
@@ -159,7 +157,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         };
         if let Some(index) = parameter(of) {
             let (_, bound) = closures.known.iter().find(|(i, _)| *i == index)?;
-            return Some(self.described(*bound, passed));
+            return Some(self.called(*bound, passed));
         }
         let refuse = |why: &'static str| Some(Err(Refusal { ty, why: why.into() }));
         match *of.kind() {
@@ -187,19 +185,21 @@ impl<'tcx> Collector<'_, 'tcx> {
                 }
                 let result =
                     bounds.projection_bounds().next()?.map_bound(|b| b.term.as_type()).transpose()?;
-                Some(self.described(self.bound(item, kind, parameters, result), passed))
+                Some(self.called(self.bound(item, kind, parameters, result), passed))
             }
             _ => None,
         }
     }
 
-    fn described(&self, bound: Bound<'tcx>, passed: &'static str) -> Found<'tcx> {
+    fn called(&self, bound: Bound<'tcx>, passed: &'static str) -> Found<'tcx> {
         let ty::Tuple(parameters) = *bound.parameters.kind() else {
             return Err(Refusal { ty: bound.parameters, why: UNSUPPORTED.into() });
         };
         for ty in parameters.iter().chain([bound.result]) {
-            let is_open =
-                |part: ty::GenericArg<'tcx>| part.as_type().is_some_and(|ty| self.value(ty).is_some());
+            let is_open = |part: ty::GenericArg<'tcx>| {
+                part.as_type()
+                    .is_some_and(|ty| self.value(ty).is_some() || erased::parameter(self.tcx, ty).is_some())
+            };
             if ty.walk().any(is_open) {
                 return Err(Refusal { ty, why: OPEN.into() });
             }

@@ -33,10 +33,15 @@
 //! any way: Rust relies on `&mut` being the only access. The wrappers cannot check that. Blood does, because
 //! it lends the storage of a `&mut` parameter as `mut`. The same holds for a `&mut` slice.
 //!
+//! A function with type parameters that Blood gives has more in front: how many words the values for each
+//! have, and for each type parameter of which it takes a value the function of Blood that knows the type. See
+//! [`crate::erased`].
+//!
 //! The call itself stands outside `unsafe`, so rustc checks that it is a safe one.
 
 use crate::closures;
-use crate::encode::{checked, decode, encode, words};
+use crate::encode::{checked, decode, element, encode, words};
+use crate::erased;
 use crate::operations::operations;
 use crate::parcel;
 use crate::subset::{Crate, Function, Nested, Object, Shape};
@@ -268,8 +273,12 @@ pub fn module(krate: &Crate) -> String {
     source + "}\n"
 }
 
-fn drop_wrapper(Object { path, drop_symbol, .. }: &Object) -> Option<String> {
+fn drop_wrapper(Object { path, drop_symbol, elements, .. }: &Object) -> Option<String> {
     let drop_symbol = drop_symbol.as_ref()?;
+    if !elements.is_empty() {
+        let body = "            unsafe { rt::ptr::drop_in_place(object) }; Reply { status: 0, word: 0 }\n";
+        return Some(sized_function(drop_symbol, elements.len(), &[format!("object: *mut {path}")], body));
+    }
     Some(format!(
         "
     #[unsafe(no_mangle)]
@@ -333,7 +342,7 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
         }
         Shape::Plain(_) | Shape::Scalar("char") => {
             let (declared, prepared) = plain_argument(&a, shape);
-            new(declared, prepared)
+            Argument { moves: shape.holds_element(), ..new(declared, prepared) }
         }
         Shape::String => new(
             format!("{a}: *const u8, {a}_len: u64"),
@@ -360,6 +369,9 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
         | Shape::Scalar(_) => {
             unreachable!("refused as a parameter")
         }
+        Shape::Element { number, .. } => {
+            Argument { moves: true, ..new(format!("{a}: *const u64"), element("take", *number, &a)) }
+        }
         Shape::Value { of, owned } => {
             let len = |of: &str| checked("usize", "u64", &format!("{a}_{of}_len"));
             let make = if *owned { "owned" } else { "lent" };
@@ -381,6 +393,16 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
                 new(format!("{a}: *mut {}", object.path), format!("&mut *{a}"))
             }
             Shape::Object(object) => new(format!("{a}: *const {}", object.path), format!("&*{a}")),
+            // The value stays Blood's: it is a copy of its bits that the function sees, and nobody drops that.
+            Shape::Element { number, .. } => Argument {
+                passed: format!("&*{a}"),
+                ..new(format!("{a}: *const u64"), element("lent", *number, &a))
+            },
+            to if to.holds_element() => {
+                let (declared, prepared) = plain_argument(&a, to);
+                let prepared = format!("rt::mem::ManuallyDrop::new({{ {prepared} }})");
+                Argument { passed: format!("&*{a}"), ..new(declared, prepared) }
+            }
             Shape::Value { .. } => Argument { passed: format!("&{a}"), ..argument(i, to) },
             to => {
                 let (declared, prepared) = plain_argument(&a, to);
@@ -429,7 +451,11 @@ pub fn call(function: &Function, arguments: &[Argument]) -> String {
 fn wrapper(function: &Function, symbol: &str, argument: impl Fn(usize, &Shape) -> Argument) -> String {
     let arguments: Vec<Argument> =
         function.parameters.iter().enumerate().map(|(i, (_, s))| argument(i, s)).collect();
-    let mut declared = declared_result(function);
+    let mut declared: Vec<_> = (0..function.elements.len())
+        .filter(|p| function.parameters.iter().any(|(_, shape)| takes(shape, *p)))
+        .map(|p| format!("g{p}: u64"))
+        .collect();
+    declared.extend(declared_result(function));
     declared.extend(declared_arguments(function, &arguments));
     let mut call = call(function, &arguments);
     if let Some(awaited) = &function.awaited {
@@ -442,7 +468,78 @@ fn wrapper(function: &Function, symbol: &str, argument: impl Fn(usize, &Shape) -
         prepared(function, &arguments),
         stored(function)
     );
-    extern_function(symbol, &declared, &body)
+    if function.elements.is_empty() {
+        extern_function(symbol, &declared, &body)
+    } else {
+        sized_function(symbol, function.elements.len(), &declared, &body)
+    }
+}
+
+/// Whether a value for the type parameter number `p` stands in the parameter.
+fn takes(shape: &Shape, p: usize) -> bool {
+    match shape {
+        Shape::Element { number, .. } => *number == p,
+        Shape::Ref { to, .. } => takes(to, p),
+        Shape::Plain(plain) => plain.variants.iter().flat_map(|v| &v.fields).any(|f| takes(&f.shape, p)),
+        _ => false,
+    }
+}
+
+/// The same function for each number of words that a value of Blood can have in place: `N0`, `N1`, .. in `declared` and
+/// `body`, one for each of the `count` type parameters. `sizes` has a byte for each.
+fn sized_function(symbol: &str, count: usize, declared: &[String], body: &str) -> String {
+    let large = |text: &str| {
+        let mut text = text.to_string();
+        for p in 0..count {
+            text = text.replace(&format!("<N{p}, "), &format!("<{}, ", erased::WORDS));
+        }
+        text
+    };
+    let declared = declared.join(", ");
+    let names: Vec<_> = (parameters(&declared).iter().filter_map(|p| p.split_once(": ")))
+        .map(|(name, ty)| if large(ty) == ty { name.to_string() } else { format!("{name}.cast()") })
+        .collect();
+    let (names, outside) = (names.join(", "), large(&declared));
+    let mut arms = String::new();
+    let all = erased::sizes(count);
+    for (i, sizes) in all.iter().enumerate() {
+        let number = sizes.iter().rev().fold(0, |all, n| all << 8 | n);
+        let pattern = if i + 1 == all.len() { "_".to_string() } else { number.to_string() };
+        let list = sizes.iter().map(usize::to_string).collect::<Vec<_>>().join(", ");
+        writeln!(arms, "            {pattern} => sized::<{list}>({names}),").unwrap();
+    }
+    let constants = (0..count).map(|p| format!("const N{p}: usize")).collect::<Vec<_>>().join(", ");
+    format!(
+        "
+    #[unsafe(no_mangle)]
+    pub extern \"C\" fn {symbol}(sizes: u64, {outside}) -> Reply {{
+        fn sized<{constants}>({declared}) -> Reply {{
+            guard(|| {{
+{body}            }})
+        }}
+        match sizes {{
+{arms}        }}
+    }}
+"
+    )
+}
+
+/// The C parameters in a list of them, whose types can have commas, too.
+fn parameters(declared: &str) -> Vec<&str> {
+    let (mut found, mut depth, mut start) = (Vec::new(), 0, 0);
+    for (i, c) in declared.char_indices() {
+        match c {
+            '<' | '[' | '(' => depth += 1,
+            '>' | ']' | ')' => depth -= 1,
+            ',' if depth == 0 => {
+                found.push(declared[start..i].trim());
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    found.push(declared[start..].trim());
+    found
 }
 
 /// The C parameters for the types that Blood fills in: the number of each one's description.

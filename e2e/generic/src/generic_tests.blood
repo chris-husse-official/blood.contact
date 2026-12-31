@@ -1,0 +1,106 @@
+/// Containers of Rust that hold values of Blood's own types.
+namespace genericapp
+
+@derive(Eq, Ord, Hash)
+priv struct Order { priv id: u64, priv name: str, priv lines: Vec<str> }
+
+/// More than Rust keeps in place.
+@derive(Eq, Ord, Hash)
+priv struct Large { priv name: str, priv parts: [u64; 9] }
+
+@derive(Eq)
+priv enum Event { Quit, Key { code: u32 }, Text { text: str, at: Option<u64> } }
+
+priv fn order(id: u64) -> Order { Order { id, name: "order number $id, whose name has a buffer", lines: ["first line of order $id", "second"] } }
+
+priv fn large(i: u64) -> Large { Large { name: "large number $i, whose name has a buffer", parts: [i; 9] } }
+
+/// Puts 100 values into a queue, looks at them, takes out some, and drops the queue with the rest.
+priv fn exercise<T: std.Clone + std.Portable + std.Shareable + std.Storable + std.Eq>(make: (u64) -> T) needs { generic.Rust } {
+    let queue = generic.Queue.new<T>()
+    for i in 0..100 { queue.push_back(make(i)) }
+    assert queue.len() == 100
+    for i in 0..100 { assert queue.get(i) is .Some(seen) && seen == make(i) }
+    assert queue.get(100) is .None
+    let copy = queue.duplicate()
+    for i in 0..40 { assert queue.pop_front() is .Some(got) && got == make(i) }
+    assert queue.front() is .Some(first) && first == make(40)
+    queue.truncate(10)
+    assert queue.back() is .Some(last) && last == make(49)
+    queue.release()
+    assert copy.pop_back() == .Some(make(99))
+    copy.release()
+}
+
+test "a queue of anything" {
+    provide { generic.Rust } {
+        exercise({ i => i })
+        exercise({ i => i.to_u8() })
+        exercise({ i => i % 2 == 0 })
+        exercise({ _ => () })
+        exercise({ i => "text $i, which is too long to be kept in the handle itself" })
+        exercise({ i => ["$i", "text $i, which is too long to be kept in the handle itself"] })
+        exercise({ i => if i % 3 == 0 { Option<str>.None } else { Option<str>.Some("text $i") } })
+        exercise(order)
+        exercise(large)
+        exercise({ i => if i % 3 == 0 { Event.Quit } else if i % 3 == 1 { Event.Key { code: i.to_u32() } } else { Event.Text { text: "text $i", at: .Some(i) } } })
+    }
+}
+
+/// Moves values into Rust and drops them there in every way: from the queue, with the queue, with a copy of it, before
+/// they are in one, and on the way back.
+priv fn drop_everywhere() needs { generic.Rust } {
+    let queue = generic.Queue.new<Order>()
+    for i in 0..10 { queue.push_back(order(i)) }
+    { let back = queue.pop_front(); assert back is .Some(_) }
+    queue.truncate(5)
+    let copy = queue.duplicate()
+    copy.clear()
+    copy.push_back(order(1))
+    copy.release()
+    queue.release()
+    let queue = generic.single(order(1))
+    assert generic.push_some(mut queue, .Some(order(2))) && !generic.push_some(mut queue, .None)
+    assert generic.lose(move queue, order(3)) == 2
+    let large_ones = generic.single(large(1))
+    large_ones.push_back(large(2))
+    large_ones.truncate(1)
+    large_ones.release()
+}
+
+test "each value ends once" {
+    provide { generic.Rust } {
+        // Until `malloc` and Blood keep no more for later than they have.
+        for _ in 0..50 { drop_everywhere() }
+        let before = generic.heap_in_use()
+        for _ in 0..50 { drop_everywhere() }
+        assert generic.heap_in_use() == before
+    }
+}
+
+test "queues of different sizes in one call" {
+    provide { generic.Rust } {
+        let (small, big) = (generic.Queue.new<u64>(), generic.Queue.new<Order>())
+        for i in 0..3 { small.push_back(i); big.push_back(order(i)) }
+        generic.rotate(mut small, mut big)
+        assert small.front() is .Some(one) && one == 1 && big.front() is .Some(first) && first == order(1)
+        small.release()
+        big.release()
+    }
+}
+
+test "values that can be compared" {
+    provide { generic.Rust } {
+        let line = generic.Line.new<str>()
+        line.push_back("one")
+        line.push_back("a text that is too long to be kept in the handle itself")
+        let text = "before a text that is too long to be kept in the handle itself after"
+        assert line.contains("one") && line.contains(text[7..62]) && !line.contains(text) && !line.contains("")
+        let copy = line.duplicate()
+        assert copy.eq(line)
+        copy.push_back("x")
+        assert !copy.eq(line)
+        copy.release()
+        line.release()
+    }
+}

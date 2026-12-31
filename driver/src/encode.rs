@@ -8,13 +8,15 @@
 //!   is turned into one;
 //! - an error that is not plain is its text, as a `String`;
 //! - an object is no word at all: it goes into its own slot;
-//! - a `&` of an object is one, its address. A `&` of what is plain or `Copy` crosses as a copy;
+//! - a value of Blood's own type is [`erased::WORDS`], of which Rust reads and writes as many as it has;
+//! - a `&` of such a value or of an object is one, its address. A `&` of what is plain or `Copy` crosses as a copy;
 //! - data of any other size is the six words that say where its stream is (see [`crate::parcel`]).
 //!
 //! Of a result, the first word is returned and the others go to memory (see [`crate::wrappers`]).
 //!
 //! The functions here return Rust source.
 
+use crate::erased;
 use crate::parcel;
 use crate::subset::{Plain, PlainKind, Shape, Variant};
 use std::fmt::Write;
@@ -25,6 +27,7 @@ pub fn words(shape: &Shape) -> usize {
         Shape::Str | Shape::Slice { .. } => 2,
         Shape::String | Shape::Vec(_) | Shape::Message { .. } => 3,
         Shape::Object(_) => 0,
+        Shape::Element { .. } => erased::WORDS,
         // The buffer with the words of the value, and its text.
         Shape::Value { .. } => 6,
         Shape::Nested(_) => parcel::WORDS,
@@ -114,6 +117,11 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
             *slots += 1;
             format!("slot{}.write({value}); ", *slots - 1)
         }
+        Shape::Element { .. } if at == 0 => format!("word = {value}.give(out); "),
+        Shape::Element { .. } => format!("{value}.give_all(out.add({at})); "),
+        Shape::Ref { mutable: false, to } if matches!(**to, Shape::Element { .. }) => {
+            put(at, &format!("{value}.address()"))
+        }
         Shape::Definition(_) => unreachable!("no use of a type"),
         Shape::Closure(_) => unreachable!("only a parameter"),
         Shape::Nested(nested) => {
@@ -164,6 +172,7 @@ fn encode_plain(
 pub fn decode(shape: &Shape, words: &str, at: usize) -> String {
     match shape {
         Shape::Scalar(name) => decode_scalar(name, &format!("{words}[{at}]")),
+        Shape::Element { number, .. } => element("take", *number, &format!("{words}.as_ptr().add({at})")),
         Shape::Plain(plain) => {
             let source = |variant: &Variant| {
                 let offsets = field_offsets(plain, variant, at);
@@ -182,6 +191,11 @@ pub fn decode(shape: &Shape, words: &str, at: usize) -> String {
 
 /// What an expression of [`decode`] does with words that are no value.
 pub const REFUSED: &str = "return PANICKED";
+
+/// An expression for the value of Blood whose words start at `from`.
+pub fn element(how: &str, number: usize, from: &str) -> String {
+    format!("<{}>::{how}(g{number}, {from})", erased::path(number))
+}
 
 fn decode_scalar(name: &str, word: &str) -> String {
     match name {

@@ -32,6 +32,8 @@ use crate::borrows::Source;
 use crate::encode::{REFUSED, decode, encode, is_tagged, words};
 use crate::subset::{Function, Object, Plain, PlainKind, Shape, Variant};
 use crate::wrappers::Argument;
+use rustc_hir::def_id::DefId;
+use rustc_middle::ty::TyCtxt;
 use std::collections::HashMap;
 use std::fmt::Write;
 
@@ -97,6 +99,15 @@ impl Closure {
         let answers = [&mut self.result].into_iter().chain(&mut self.error).map(|answer| &mut answer.shape);
         self.parameters.iter_mut().map(|p| &mut p.shape).chain(answers)
     }
+}
+
+/// Whether the type parameter number `index` of `item` stands for a closure: a bound says how to call it.
+pub fn is_one(tcx: TyCtxt<'_>, item: DefId, index: u32) -> bool {
+    tcx.predicates_of(item).predicates.iter().any(|(bound, _)| {
+        let Some(bound) = bound.as_trait_clause() else { return false };
+        tcx.fn_trait_kind_from_def_id(bound.def_id()).is_some()
+            && bound.self_ty().skip_binder().is_param(index)
+    })
 }
 
 /// Whether the value fits into the word of the `Reply`, or into that and the status.
@@ -188,6 +199,7 @@ impl Helpers<'_> {
             result,
             error: None,
             borrows,
+            elements: Vec::new(),
             generics: Vec::new(),
             awaited: None,
         });

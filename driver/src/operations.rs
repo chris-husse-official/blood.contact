@@ -372,7 +372,8 @@ fn start_wrapper(function: &Function, start: &Start) -> String {
             | Shape::Copied(_)
             | Shape::Cow(_)
             | Shape::Definition(_)
-            | Shape::Closure(_) => {
+            | Shape::Closure(_)
+            | Shape::Element { .. } => {
                 unreachable!("refused as a parameter")
             }
         };
