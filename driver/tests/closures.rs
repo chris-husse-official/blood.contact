@@ -78,26 +78,51 @@ fn closures_of_methods() {
 
 #[test]
 fn closures_that_live_too_long() {
-    refused("pub fn f(g: impl Fn() + 'static)", &["`impl Fn() + 'static`", "'static", "for the call only"]);
-    refused("pub fn f<'a>(g: impl Fn() + 'a, x: &'a str)", &["`'a`", "for the call only"]);
     refused("pub fn f(g: &'static dyn Fn())", &["`g`", "'static"]);
     refused("pub fn f<'a>(g: &'a dyn Fn(), x: &Held<'a>)", &["`'a`", "closure `g`", "leave it out"]);
     refused("pub fn f<'a>(g: &'a dyn Fn()) -> &'a str", &["`'a`", "closure `g`"]);
     refused("pub fn f<'a>(g: &'a mut dyn FnMut(&'a str), x: &str)", &["`g`", "lifetime with a name"]);
     refused("pub fn f<G: Fn()>(g: G) -> Option<G>", &["the result `G`"]);
     refused("pub fn f<G: Fn()>(g: G, all: &mut Vec<G>)", &["`all`"]);
-    refused("pub fn f(g: Box<dyn Fn()>)", &["`g`"]);
+    refused("pub fn f(g: std::cell::Cell<Box<dyn Fn()>>)", &["`g`"]);
+}
+
+/// What Rust may keep is a value of Blood's, of which the bounds say what it has to be.
+#[test]
+fn closures_that_rust_keeps() {
+    for (signature, send, sync) in [
+        ("pub fn f(g: impl Fn() + 'static)", false, false),
+        ("pub fn f<'a>(g: impl Fn() + 'a, x: &'a str)", false, false),
+        ("pub fn f<'a>(g: Box<dyn Fn(u8) -> String + 'a>, x: &'a str)", false, false),
+        ("pub fn f(g: Box<dyn FnMut(&str)>)", false, false),
+        ("pub fn f(g: std::rc::Rc<dyn Fn()>)", false, false),
+        ("pub fn f(g: impl FnOnce() + Send + 'static)", true, false),
+        ("pub fn f(g: Box<dyn FnOnce(Obj) -> Obj + Send>)", true, false),
+        ("pub fn f(g: impl Fn() + Send)", true, false),
+        ("pub fn f(g: &(dyn Fn() + Sync))", false, true),
+        ("pub fn f<G>(g: G) where G: Fn() + Sync + Send + 'static + std::panic::UnwindSafe + std::panic::RefUnwindSafe", true, true),
+        ("pub fn f(g: std::sync::Arc<dyn Fn(u8) -> Result<u8, String> + Send + Sync>)", true, true),
+        // All copies have one state.
+        ("pub fn f(g: impl Fn() + Clone + 'static)", false, false),
+        ("pub fn f(g: impl Fn() + Clone + Send + 'static)", true, true),
+    ] {
+        let kept = closure(signature).contains("\"kept\"");
+        assert!(kept, "{signature}");
+        let view = view(&format!("#[blood::visible] {signature} {{ loop {{}} }}"));
+        let kept = &view["functions"].find("name", "f")["params"].list()[0]["type"]["kept"];
+        assert_eq!(*kept, Json::parse(&format!(r#"{{"send": {send}, "sync": {sync}}}"#)), "{signature}");
+    }
+    let copy = "a closure that Rust may keep and copy";
+    refused("pub fn f(g: impl Fn() + Copy + 'static)", &[copy]);
+    refused("pub fn f(g: impl FnMut() + Clone + Send)", &[copy]);
 }
 
 #[test]
 fn closures_that_are_more_than_that() {
-    refused("pub fn f(g: impl Fn() + Send)", &["`impl Fn() + Send`", "other threads"]);
-    refused("pub fn f<G: Fn() + Sync>(g: G)", &["`G`", "other threads"]);
-    refused("pub fn f(g: &(dyn Fn() + Sync))", &["`g`", "other threads"]);
     refused("pub fn f<G: Fn() + Other>(g: G)", &["`G`", "Other"]);
     refused("pub fn f<R, G: Fn() -> R>(g: G)", &["`R`", "the caller chooses"]);
     refused("pub fn f(g: fn(u8))", &["`g`", "function pointer", "`impl Fn(..)`"]);
-    refused("pub async fn f(g: impl Fn())", &["async"]);
+    refused("pub async fn f(g: impl Fn())", &["async", "`Send + 'static`"]);
 }
 
 #[test]

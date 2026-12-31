@@ -1280,9 +1280,11 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         let bounds = closures.without(bounds).into_iter().filter(|bound| !self.is_of_value(*bound)).collect();
         borrows::check_bounds(tcx, bounds)?;
         let signature = self.without_closures(signature, &parameters)?;
-        if future_gives.is_some() && parameters.iter().any(|(_, shape)| matches!(shape, Shape::Closure(_))) {
+        let is_lent = |shape: &Shape| matches!(shape, Shape::Closure(closure) if closure.kept.is_none());
+        if future_gives.is_some() && parameters.iter().any(|(_, shape)| is_lent(shape)) {
             return Err(
-                "it is `async` or returns a future, and Blood lends a closure only for a call that does not wait"
+                "it is `async` or returns a future, and Blood lends a closure only for a call that does not wait: ask for \
+                 `Send + 'static`, and Blood gives one away"
                     .into(),
             );
         }
