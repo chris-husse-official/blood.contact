@@ -507,7 +507,6 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
             f.lent_symbol = Some(format!("{}__0lent{item}", collector.prefix));
         }
     }
-    let helpers = calls::helpers(&collector.prefix, &mut functions);
     let is_unix = tcx.sess.target.families.iter().any(|f| f == "unix");
     let is_wasm = tcx.sess.target.is_like_wasm;
     let mut krate = Crate {
@@ -518,7 +517,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
         needs_allocator: is_wasm && tcx.sess.target.os == Os::Unknown,
         types,
         functions,
-        helpers,
+        helpers: Vec::new(),
         data: collector.definitions(),
         foreign: collector.foreign(),
         skipped: collector.skipped,
@@ -528,6 +527,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
     };
     futures::check_names(&mut krate);
     exact::settle(&mut krate, &marked.types);
+    krate.helpers = calls::helpers(&collector.prefix, &mut krate.functions);
     krate.find_recursive();
     krate
 }
@@ -787,7 +787,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             None
         };
         let has = |trait_| generic::implements(tcx, generic::env_of(tcx, t), trait_, ty);
-        let is_copy = has(tcx.require_lang_item(LangItem::Copy, DUMMY_SP));
+        // Blood knows no type that is copied and has a type parameter of Rust: such a value has one owner there, and `clone`.
+        let is_copy = t.elements.is_empty() && has(tcx.require_lang_item(LangItem::Copy, DUMMY_SP));
         let send = has(tcx.get_diagnostic_item(sym::Send).expect("a trait of the standard library"));
         let sync = has(tcx.require_lang_item(LangItem::Sync, DUMMY_SP));
         // Those of a type that is not generic are its parameters, too.

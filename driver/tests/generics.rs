@@ -641,3 +641,19 @@ fn lists_that_are_no_values() {
         &["is `&mut`"],
     );
 }
+
+/// Values go from one container into the other, whichever comes first.
+#[test]
+fn containers_that_ask_for_different_things() {
+    for parameters in ["to: &mut Line<T>, from: &mut Queue<T>", "from: &mut Queue<T>, to: &mut Line<T>"] {
+        refused(
+            &format!(
+                "use std::collections::{{LinkedList, VecDeque}};
+                 #[blood::expose] pub type Queue<T> = VecDeque<T>;
+                 #[blood::expose(methods = [new, contains])] pub type Line<T: PartialEq> = LinkedList<T>;
+                 #[blood::visible] pub fn pour<T>({parameters}) {{ to.extend(from.drain(..)) }}"
+            ),
+            &["it needs `T: PartialEq`, and `Queue` does not ask that of its values", "pub type Queue<T: PartialEq>"],
+        );
+    }
+}

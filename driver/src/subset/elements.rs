@@ -76,18 +76,21 @@ impl<'tcx> Collector<'_, 'tcx> {
         let mut needs = erased::needs_of(tcx, if is_of_trait { tcx.parent(item) } else { item }, args)?;
         let future_gives = self.future_output(item, signature.output());
         let output = future_gives.unwrap_or(signature.output());
-        for (name, has, of) in self.containers(&[output]) {
+        let results = self.containers(&[output]);
+        // One that Rust passes to a closure has values that Blood has put there, or Blood puts some there now.
+        let inputs: Vec<_> = signature.inputs().iter().copied().chain(closures.types()).collect();
+        let inputs = self.containers(&inputs);
+        // A value may go from any of them into any other, so each is held against what all of them ask for together.
+        needs.extend(results.iter().chain(&inputs).flat_map(|(_, has, _)| has.iter().copied()));
+        for (name, has, of) in &results {
             // What the type can make a value with stays in it, and only what asks for the same may touch it then. A
             // default needs nothing that could stay, except for what `hides` finds.
             let is_missing = |n: &&(usize, _)| n.1 == "read" && of.contains(&n.0) && !has.contains(*n);
             if let Some((p, need)) = needs.iter().find(is_missing) {
-                return Err(self.not_asked(&name, *p, erased::spelled(need)));
+                return Err(self.not_asked(name, *p, erased::spelled(need)));
             }
-            needs.extend(has);
         }
-        // One that Rust passes to a closure has values that Blood has put there, or Blood puts some there now.
-        let inputs: Vec<_> = signature.inputs().iter().copied().chain(closures.types()).collect();
-        for (name, has, of) in self.containers(&inputs) {
+        for (name, has, of) in &inputs {
             // A value that Rust makes does not come from one that is there.
             let is_missing = |n: &&(usize, _)| {
                 of.contains(&n.0) && !has.contains(*n) && ![erased::BROUGHT, "default"].contains(&n.1)
@@ -99,9 +102,8 @@ impl<'tcx> Collector<'_, 'tcx> {
                     q == p && (*need != "eq" || !missing.contains(&(*p, "ord")))
                 });
                 let bounds = bounds.map(|(_, need)| erased::spelled(need)).collect::<Vec<_>>().join(" + ");
-                return Err(self.not_asked(&name, *p, &bounds));
+                return Err(self.not_asked(name, *p, &bounds));
             }
-            needs.extend(has);
         }
         if let Some((p, _)) = needs.iter().find(|(_, need)| erased::MADE.contains(need)) {
             if self.scope.len() > erased::MOST_MADE {

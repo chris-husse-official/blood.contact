@@ -116,6 +116,41 @@ test "values that can be compared" {
     }
 }
 
+/// A closure gets a queue and a value, and gives a queue; and queues lie in a queue.
+test "whole queues in closures and in queues" {
+    provide { generic.Rust } {
+        let queue = generic.Queue.new<Order>()
+        queue.push_back(order(1))
+        let queue = generic.passed(queue, { all, more =>
+            assert all.pop_front() is .Some(first) && first == order(1)
+            all.push_back(more)
+            all.push_back(order(3))
+            all
+        }, order(2))
+        let all = generic.Queues.new<Order>()
+        all.push_back(queue)
+        all.push_back(generic.single(order(4)))
+        assert all.pop_front() is .Some(queue)
+        assert queue.pop_front() is .Some(second) && second == order(2)
+        assert queue.pop_front() is .Some(third) && third == order(3)
+        assert queue.pop_front() is .None
+        queue.release()
+        all.release()
+    }
+}
+
+/// Rust copies such a value; in Blood it has one owner, and `duplicate`.
+test "a type that Rust copies and that has a type parameter" {
+    provide { generic.Rust } {
+        let queue = generic.single(order(1))
+        queue.push_back(order(2))
+        let id = generic.IdOf.of(queue)
+        let same = id.duplicate()
+        assert id.number() == 2 && same.number() == 2
+        queue.release()
+    }
+}
+
 /// Each part of a value goes to its own place, however the tuples and arrays are nested.
 test "values in tuples of tuples" {
     provide { generic.Rust } {

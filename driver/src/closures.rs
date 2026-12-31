@@ -46,11 +46,11 @@
 
 use crate::borrows::Source;
 use crate::encode::{REFUSED, decode, encode, is_tagged, words};
+use crate::erased::Parameter;
 use crate::subset::{Function, Object, Plain, PlainKind, Shape, Variant};
 use crate::wrappers::Argument;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::TyCtxt;
-use std::collections::HashMap;
 use std::fmt::Write;
 
 /// How often, and by whom at once, a closure may be called.
@@ -133,7 +133,7 @@ impl Closure {
     }
 
     /// Whether each part of the `Result` comes by itself.
-    fn is_parted(&self) -> bool {
+    pub fn is_parted(&self) -> bool {
         self.error.is_some() && self.answers().any(|answer| answer.in_room)
     }
 
@@ -167,52 +167,63 @@ pub fn fits(shape: &Shape, is_part: bool) -> bool {
     is_plain && shape.opaque().is_none() && words(shape) <= most
 }
 
-/// Names the helpers of all closures, and describes each as a function.
+/// Names the helpers of all closures, and describes each as a function. One for a generic object has the type parameters of the
+/// function that takes the closure, so these have to be settled.
 pub fn helpers(prefix: &str, functions: &mut [Function]) -> Vec<Function> {
-    let mut made = Helpers { prefix, symbols: HashMap::new(), functions: Vec::new() };
-    let parameters = functions.iter_mut().flat_map(|f| &mut f.parameters);
-    for (_, shape) in parameters {
+    let mut made = Helpers { prefix, symbols: Vec::new(), functions: Vec::new() };
+    let parameters = functions.iter_mut().flat_map(|f| f.parameters.iter_mut().map(|(_, shape)| (shape, &f.elements)));
+    for (shape, elements) in parameters {
         let Shape::Closure(closure) = shape else { continue };
         for given in &mut closure.parameters {
             if let Some(object) = given.shape.opaque() {
-                given.taken = Some(made.take(object));
+                given.taken = Some(made.take(object, elements));
             }
             if let Some(Helped { source, symbol }) = &mut given.changed {
                 let path = format!(
                     "(|to: u64, value: {source}| unsafe {{ *(to as usize as *mut {source}) = value }})"
                 );
-                *symbol = made.put(path, &given.shape);
+                *symbol = made.put(path, &given.shape, elements_in(&given.shape, elements));
             }
         }
         let is_result = closure.error.is_some() && !closure.is_parted();
+        // A helper that writes a whole `Result` has the type of its other part, too.
+        let of_each = closure.answers().map(|answer| elements_in(&answer.shape, elements));
+        let of_whole = of_each.max_by_key(Vec::len).unwrap_or_default();
         let answers =
             [(&mut closure.result, "Ok")].into_iter().chain(closure.error.as_mut().map(|e| (e, "Err")));
         for (answer, variant) in answers {
             let Some(Helped { source, symbol }) = &mut answer.put else { continue };
-            let value =
-                if is_result { format!("rt::result::Result::{variant}(value)") } else { "value".into() };
+            let (value, of) = match is_result {
+                true => (format!("rt::result::Result::{variant}(value)"), of_whole.clone()),
+                false => ("value".into(), elements_in(&answer.shape, elements)),
+            };
             let path =
                 format!("(|to: u64, value| unsafe {{ (to as usize as *mut {source}).write({value}) }})");
-            *symbol = made.put(path, &answer.shape);
+            *symbol = made.put(path, &answer.shape, of);
         }
     }
     made.functions
 }
 
+/// `elements`, if an object in the value has any of them.
+fn elements_in(value: &Shape, elements: &[Parameter]) -> Vec<Parameter> {
+    if value.objects().iter().any(|object| !object.of.is_empty()) { elements.to_vec() } else { Vec::new() }
+}
+
 struct Helpers<'a> {
     prefix: &'a str,
-    /// By what the helper does.
-    symbols: HashMap<String, String>,
+    /// By what the helper does, and for which type parameters.
+    symbols: Vec<(String, Vec<Parameter>, String)>,
     functions: Vec<Function>,
 }
 
 impl Helpers<'_> {
-    fn put(&mut self, path: String, value: &Shape) -> String {
+    fn put(&mut self, path: String, value: &Shape, elements: Vec<Parameter>) -> String {
         let parameters = vec![("to".into(), Shape::Scalar("u64")), ("value".into(), value.clone())];
-        self.add("put", path, parameters, unit(), Vec::new())
+        self.add("put", (path, elements), parameters, unit(), Vec::new())
     }
 
-    fn take(&mut self, object: &Object) -> String {
+    fn take(&mut self, object: &Object, elements: &[Parameter]) -> String {
         let of = &object.path;
         // The value borrows for the length of the call only. What lends to it in Blood is one of its own locals.
         let (lender, lends) = match object.lifetimes {
@@ -222,23 +233,24 @@ impl Helpers<'_> {
         let path = format!("(|from: u64{lender}| unsafe {{ (from as usize as *const {of}).read() }})");
         let parameters = [("from".into(), Shape::Scalar("u64"))].into_iter().chain(lends).collect();
         let borrows = vec![vec![Source { parameter: 1, lifetime: None }]; object.lifetimes];
-        self.add("take", path, parameters, Shape::Object(object.clone()), borrows)
+        let result = Shape::Object(object.clone());
+        self.add("take", (path, elements_in(&result, elements)), parameters, result, borrows)
     }
 
     fn add(
         &mut self,
         name: &str,
-        path: String,
+        (path, elements): (String, Vec<Parameter>),
         parameters: Vec<(String, Shape)>,
         result: Shape,
         borrows: Vec<Vec<Source>>,
     ) -> String {
-        if let Some(symbol) = self.symbols.get(&path) {
+        if let Some((.., symbol)) = self.symbols.iter().find(|(p, e, _)| (p, e) == (&path, &elements)) {
             return symbol.clone();
         }
         let name = format!("{name}{}", self.functions.len());
         let symbol = format!("{}__0{name}", self.prefix);
-        self.symbols.insert(path.clone(), symbol.clone());
+        self.symbols.push((path.clone(), elements.clone(), symbol.clone()));
         self.functions.push(Function {
             owner: None,
             name,
@@ -249,7 +261,7 @@ impl Helpers<'_> {
             result,
             error: None,
             borrows,
-            elements: Vec::new(),
+            elements,
             generics: Vec::new(),
             awaited: None,
             around: Default::default(),

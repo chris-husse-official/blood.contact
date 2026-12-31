@@ -62,6 +62,40 @@ pub fn made<T>(f: impl FnOnce() -> (((T, u64), u64), [[T; 2]; 2])) -> (Option<(T
     shuffled(Some(pairs), square)
 }
 
+/// Queues in a queue.
+#[cfg_attr(blood, blood::expose)]
+pub type Queues<T> = VecDeque<VecDeque<T>>;
+
+/// Lets a closure have a whole queue, and takes the one that it gives.
+#[cfg_attr(blood, blood::visible)]
+pub fn passed<T>(queue: Queue<T>, f: impl FnOnce(Queue<T>, T) -> Queue<T>, more: T) -> Queue<T> {
+    f(queue, more)
+}
+
+/// A number that belongs to one kind of value only. Rust copies it.
+pub struct Id<T>(u32, std::marker::PhantomData<fn() -> T>);
+
+impl<T> Clone for Id<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for Id<T> {}
+
+#[cfg_attr(blood, blood::expose)]
+pub type IdOf<T> = Id<T>;
+
+impl<T> Id<T> {
+    pub fn of(queue: &VecDeque<T>) -> Id<T> {
+        Id(queue.len() as u32, std::marker::PhantomData)
+    }
+
+    pub fn number(self) -> u32 {
+        self.0
+    }
+}
+
 /// Panics while it has a value and a queue in its hands.
 #[cfg_attr(blood, blood::visible)]
 pub fn lose<T>(queue: Queue<T>, value: T) -> u64 {
