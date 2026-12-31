@@ -3,12 +3,17 @@
 namespace genericapp
 
 /// Holds an object, so it has no copies either.
+@derive(std.Ends)
 priv struct Session { priv conn: generic.Conn, priv name: str }
 
-impl std.Ends for Session {
+/// Says itself how it ends: the second connection first.
+priv struct Pair { priv first: generic.Conn, priv second: generic.Conn }
+
+impl std.Ends for Pair {
     fn end(move x: Self) {
-        let Session { conn, name: _ } = move x
-        std.Ends.end(move conn)
+        let Pair { first, second } = move x
+        std.Ends.end(move second)
+        std.Ends.end(move first)
     }
 }
 
@@ -87,6 +92,56 @@ test "a_container_in_a_container" {
         lists.release()
         assert meter.open() == 6
         queues.release()
+        assert meter.open() == 0
+    }
+}
+
+test "a_container_ends_values_of_blood_as_they_say" {
+    provide { generic.Rust } {
+        let meter = generic.Meter.new()
+        defer { meter.release() }
+        let queue = generic.Queue.new<Pair>()
+        for id in 0..6u64 { queue.push_back(Pair { first: meter.connect(id), second: meter.connect(id) }) }
+        if queue.pop_front() is .Some(pair) { assert pair.first.id() == 0; std.Ends.end(move pair) }
+        assert meter.open() == 10
+        queue.release()
+        assert meter.open() == 0
+    }
+}
+
+test "objects_that_go_through_closures" {
+    provide { generic.Rust } {
+        let meter = generic.Meter.new()
+        defer { meter.release() }
+        let ids = generic.List.new<u64>()
+        for id in 0..5u64 { ids.push(id) }
+        // A closure makes them, looks at them, and takes them.
+        let conns = generic.map(move ids, { move id => meter.connect(id) })
+        assert meter.open() == 5
+        generic.sort_by_key(mut conns, { conn => 100 - conn.id() })
+        conns.retain({ conn => conn.id() != 2 })
+        assert meter.open() == 4
+        let queues = generic.map(move conns, { move conn => generic.single(move conn) })
+        assert meter.open() == 4
+        let left = generic.map(move queues, { move queue =>
+            let id = if queue.front() is .Some(conn) { conn.id() } else { 99 }
+            queue.release()
+            id
+        })
+        assert meter.open() == 0
+        assert left.len() == 4 && left.pop() == .Some(0) && left.pop() == .Some(1)
+        left.release()
+    }
+}
+
+test "objects_and_a_panic" {
+    provide { generic.Rust } {
+        let meter = generic.Meter.new()
+        defer { meter.release() }
+        let queue = generic.Queue.new<generic.Conn>()
+        for id in 0..3u64 { queue.push_back(meter.connect(id)) }
+        assert meter.open() == 3
+        assert generic.caught(move queue, meter.connect(9))
         assert meter.open() == 0
     }
 }

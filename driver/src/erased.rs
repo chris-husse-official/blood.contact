@@ -122,6 +122,10 @@ pub const SOURCE: &str = r#"mod __blood_any {
     const EQ: u64 = 2;
     const CMP: u64 = 3;
     const HASH: u64 = 4;
+    const END_HASHED: u64 = 5;
+    /// What the answer to `HASH` is for a text and for a list. Any other one is a number of words.
+    const HASHED_TEXT: u64 = 10;
+    const HASHED_LIST: u64 = 11;
 
     /// A value of Blood, moved here bit by bit. Some of the bits can be padding.
     ///
@@ -245,10 +249,50 @@ pub const SOURCE: &str = r#"mod __blood_any {
         }
     }
 
+    /// The `count` bytes at `address`, which need not be one if there are none.
+    #[inline(always)]
+    unsafe fn bytes<'a>(address: u64, count: u64) -> &'a [u8] {
+        if count == 0 {
+            return &[];
+        }
+        unsafe { rt::slice::from_raw_parts(address as usize as *const u8, count as usize) }
+    }
+
+    /// A list of words of Blood's, which ends also if the hash function panics.
+    struct EndHashed {
+        glue: Glue,
+        place: u64,
+    }
+
+    impl rt::ops::Drop for EndHashed {
+        fn drop(&mut self) {
+            unsafe { (self.glue)(END_HASHED, self.place, 0, rt::ptr::null()) };
+        }
+    }
+
     impl<const N: usize, const P: usize> rt::hash::Hash for Any<N, P> {
         #[inline]
         fn hash<H: rt::hash::Hasher>(&self, state: &mut H) {
-            state.write_u64(self.ask(HASH, 0));
+            // Blood tells what the value is made of, and `state` hashes that. A digest of Blood's has no secret, so
+            // whoever chooses the keys could choose ones that all meet, whatever `state` adds to it.
+            let mut room = [MaybeUninit::<u64>::uninit(); 10];
+            let place = room.as_mut_ptr() as usize as u64;
+            let count = self.ask(HASH, place);
+            // As far as `count` says, Blood has filled it.
+            let word = |i: usize| unsafe { room[i].assume_init() };
+            match count {
+                1 => state.write_u64(word(0)),
+                HASHED_TEXT => {
+                    // As a `str` does it.
+                    state.write(unsafe { bytes(word(0), word(1)) });
+                    state.write_u8(0xff);
+                }
+                HASHED_LIST => {
+                    let _end = EndHashed { glue: self.glue, place };
+                    state.write(unsafe { bytes(word(8), word(9) * 8) });
+                }
+                count => state.write(unsafe { bytes(place, count * 8) }),
+            }
         }
     }
 }"#;

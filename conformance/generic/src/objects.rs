@@ -56,3 +56,30 @@ impl Drop for Conn {
 pub fn repeated<T: Clone>(value: T, count: usize) -> crate::Queue<T> {
     std::iter::repeat_n(value, count).collect()
 }
+
+/// Panics with a queue and a value in its hands, and catches that itself.
+#[cfg_attr(blood, blood::visible)]
+pub fn caught<T>(queue: crate::Queue<T>, value: T) -> bool {
+    let all = (queue, value);
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        let (mut queue, value) = all;
+        queue.push_back(value);
+        std::panic::panic_any(queue.len());
+    }))
+    .is_err()
+}
+
+/// Rust lets one thread at a time have it, but not share it: a container of Blood's values needs both.
+#[cfg_attr(blood, blood::visible)]
+#[derive(Default)]
+pub struct Tally(std::cell::Cell<u64>);
+
+impl Tally {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn count(&self) -> u64 {
+        self.0.replace(self.0.get() + 1)
+    }
+}

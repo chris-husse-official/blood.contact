@@ -1,6 +1,7 @@
 //! Functions that call a closure of Blood's while they run: every way to take one, and everything that crosses.
 
 pub mod given;
+pub mod values;
 
 use std::cmp::Ordering;
 use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
