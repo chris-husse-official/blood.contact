@@ -34,6 +34,7 @@ mod marks;
 mod operations;
 mod parcel;
 mod subset;
+mod told_apart;
 mod traits;
 mod view;
 mod wrappers;
@@ -219,6 +220,14 @@ impl Callbacks for Build {
             add_module(compiler, krate, "any", erased::SOURCE);
         }
         add_module(compiler, krate, "wrappers", &self.wrappers);
+        Compilation::Continue
+    }
+
+    fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
+        if self.wrappers.contains("crate::__blood_any::") {
+            told_apart::check(tcx);
+            tcx.dcx().abort_if_errors();
+        }
         Compilation::Continue
     }
 }

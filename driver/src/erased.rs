@@ -12,8 +12,8 @@
 //!
 //! - Every value brings the function for its type. It has what the parameter's bounds ask for, so each method only
 //!   gets to Blood if the values in the container are known to have what it needs: [`needs`].
-//! - What `T: 'static` allows, telling types apart at run time, would take a value of one type for one of another.
-//!   Nothing with that bound crosses.
+//! - Whatever tells types apart at run time would take a value of one type for one of another. [`crate::told_apart`]
+//!   sees to it that nothing in the library does.
 //! - Blood checks the types that Rust cannot see: `Queue<str>` and `Queue<u64>` are two types there.
 
 use crate::generic;
@@ -306,10 +306,6 @@ pub type Needs = BTreeSet<(usize, &'static str)>;
 pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, String> {
     let mut found = Needs::new();
     let mut left: Vec<(Clause<'tcx>, usize)> = bounds.iter().map(|b| (*b, 0)).collect();
-    // `T: 'a` alone says nothing, as no value of Blood borrows. With `'a: 'static` it does.
-    let static_too = bounds.iter().any(|bound| {
-        matches!(bound.kind().skip_binder(), ClauseKind::RegionOutlives(of) if !is_some_lifetime(of.1))
-    });
     while let Some((bound, depth)) = left.pop() {
         match bound.kind().skip_binder() {
             ClauseKind::Trait(of) => {
@@ -346,11 +342,6 @@ pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, 
                     }
                 }
             }
-            ClauseKind::TypeOutlives(ty::OutlivesPredicate(ty, lifetime))
-                if !parameters(tcx, ty).is_empty() && (static_too || !is_some_lifetime(lifetime)) =>
-            {
-                return Err(TELLS_APART.into());
-            }
             _ => {}
         }
     }
@@ -358,13 +349,8 @@ pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, 
     Ok(found)
 }
 
-/// Whether it is a lifetime that the caller chooses, and neither `'static` nor all of them.
-fn is_some_lifetime(lifetime: ty::Region<'_>) -> bool {
-    matches!(lifetime.kind(), ty::ReEarlyParam(_) | ty::ReLateParam(_) | ty::ReErased)
-}
-
-const TELLS_APART: &str = "it needs `T: 'static`, with which Rust can tell types apart, and all types of Blood are \
-                           one to it";
+const TELLS_APART: &str =
+    "it needs `T: Any`, with which Rust tells types apart, and all types of Blood are one to it";
 
 /// Whether all types of Blood that a container may hold have the trait in Rust.
 fn is_for_all(tcx: TyCtxt<'_>, trait_: DefId) -> bool {
@@ -434,6 +420,22 @@ pub fn spelled(name: &str) -> &'static str {
         "hash" => "Hash",
         _ => "Clone",
     }
+}
+
+/// How a call names the new parameters among those that `item` has itself, if it has some: `::<.., _>`.
+pub fn named_in_call<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, args: GenericArgsRef<'tcx>) -> String {
+    let own = tcx.generics_of(item).own_params.iter();
+    let of = own.filter_map(|p| match p.kind {
+        ty::GenericParamDefKind::Type { synthetic: false, .. } => {
+            Some(parameter(tcx, args[p.index as usize].expect_ty()).map(path))
+        }
+        _ => None,
+    });
+    let of: Vec<Option<String>> = of.collect();
+    if of.iter().all(Option::is_none) {
+        return String::new();
+    }
+    format!("::<{}>", of.into_iter().map(|path| path.unwrap_or("_".into())).collect::<Vec<_>>().join(", "))
 }
 
 /// Whether all bounds of `item` hold for `args`.

@@ -117,19 +117,9 @@ fn free_functions() {
 #[test]
 fn refusals() {
     let queue = "#[blood::expose] pub type Queue<T> = std::collections::VecDeque<T>;";
-    let cases: [(&str, &[&str]); 9] = [
+    let cases: [(&str, &[&str]); 5] = [
         // One of Rust's own types would stand for all of Blood's.
-        ("#[blood::visible] pub fn keep<T: std::any::Any>(_: T) {}", &["`keep`", "tell types apart"]),
-        ("#[blood::visible] pub fn keep<T: 'static>(_: T) {}", &["`keep`", "tell types apart"]),
-        (
-            "#[blood::visible] pub fn keep<'a, T: 'a>(_: T, _: &'a str) where 'a: 'static {}",
-            &["`keep`", "tell types apart"],
-        ),
-        ("#[blood::visible] pub fn keep<T>(_: T) where for<'a> T: 'a {}", &["`keep`", "tell types apart"]),
-        (
-            "pub struct Kept<T: 'static>(T); #[blood::expose] pub type All<T> = Kept<T>;",
-            &["`All` cannot be exposed", "tell types apart"],
-        ),
+        ("#[blood::visible] pub fn keep<T: std::any::Any>(_: T) {}", &["`keep`", "tells types apart"]),
         ("#[blood::visible] pub fn copy<T: Copy>(_: T) {}", &["`copy`", "Copy"]),
         // The values in it were put there without what this needs.
         (
@@ -224,4 +214,35 @@ fn parameters_that_need_no_choice() {
     );
     let largest = types("", "largest");
     assert_eq!((&largest[0], &largest[2]), (&json(r#"{"kind": "element", "name": "T"}"#), &largest[0]));
+}
+
+/// `T: 'static` is fine for passing a value on, as `spawn` does. Whatever asks for its type is not.
+#[test]
+fn types_that_are_told_apart() {
+    let view = view(
+        "#[blood::visible] pub fn later<T: Send + 'static>(x: T) { std::thread::spawn(move || drop(x)); }
+         #[blood::visible] pub fn pass<'a, T: 'a>(x: T, _: &'a str) -> T { let all: Box<dyn Fn() + 'a> = Box::new(|| ()); all(); x }",
+    );
+    assert_eq!(view["functions"].list().len(), 2);
+    let common = "use std::any::{Any, TypeId}; use std::collections::HashMap; use std::sync::Mutex;";
+    let cases = [
+        // By its name.
+        "#[blood::visible] pub fn f<T: 'static>(_: T) -> bool { TypeId::of::<T>() == TypeId::of::<u64>() }",
+        // Kept as anything, and asked for later.
+        "static KEPT: Mutex<Vec<Box<dyn Any + Send>>> = Mutex::new(Vec::new());
+         #[blood::visible] pub fn f<T: Send + 'static>(x: T) { KEPT.lock().unwrap().push(Box::new(x)) }",
+        "static KEPT: Mutex<Vec<Box<dyn Any + Send>>> = Mutex::new(Vec::new());
+         #[blood::visible] pub fn f<T: 'static>() -> Option<T> { KEPT.lock().unwrap().pop()?.downcast().ok().map(|x| *x) }",
+        // In a constant, which only the compiler runs, and in a function that one calls.
+        "struct Id<T>(T); impl<T: 'static> Id<T> { const ID: TypeId = of::<T>(); } const fn of<T: 'static>() -> TypeId { TypeId::of::<T>() }
+         #[blood::visible] pub fn f<T: 'static>(_: T) -> bool { Id::<T>::ID == TypeId::of::<u64>() }",
+        // Of a type with the value in it.
+        "#[blood::visible] pub fn f<T: Send + 'static>(x: T) -> usize { let mut all: HashMap<TypeId, Box<dyn Any + Send>> = HashMap::new(); all.insert(TypeId::of::<Option<T>>(), Box::new(Some(x))); all.len() }",
+    ];
+    for case in cases {
+        refused(
+            &format!("{common}\n{case}"),
+            &["asks for the `TypeId` of a value of Blood", "bound like `T: 'static`"],
+        );
+    }
 }

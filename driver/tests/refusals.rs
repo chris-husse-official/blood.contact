@@ -457,11 +457,8 @@ fn foreign_types_get_another_name() {
 /// What a tuple with a borrow in it cannot hold, and where it cannot stand.
 #[test]
 fn tuples_that_cannot_cross() {
-    refused_fn(
-        "pub fn f(x: &Obj) -> (&Obj, Obj)",
-        &["(&Obj, Obj)", "`Obj`", "an object by value", "without the tuple"],
-    );
-    refused_fn("pub fn f(x: &Obj) -> Option<(u8, Obj)>", &["(u8, Obj)", "an object by value"]);
+    refused_fn("pub fn f(x: &Obj) -> &(u8, Obj)", &["(u8, Obj)", "stays in Rust"]);
+    refused_fn("pub fn f(x: (u8, Obj))", &["(u8, Obj)", "only a result can do"]);
     refused_fn("pub fn f(x: &mut Obj) -> (u8, &mut Obj)", &["`&mut Obj`", "is `&mut`", "without the tuple"]);
     refused_fn(
         "pub fn f(x: &str) -> (&str, Vec<String>)",

@@ -138,12 +138,15 @@ pub enum Shape {
 }
 
 impl Shape {
-    /// The opaque type in a result, if it has one.
+    /// The opaque type in a result, if it has one. In a tuple there can be more: this is the first.
     pub fn opaque(&self) -> Option<&Object> {
         match self {
             Shape::Object(object) => Some(object),
             Shape::Copied(copied) => copied.opaque(),
             Shape::Plain(Plain { kind: PlainKind::Option, variants }) => variants[1].fields[0].shape.opaque(),
+            Shape::Plain(Plain { kind: PlainKind::Tuple, variants }) => {
+                variants[0].fields.iter().find_map(|part| part.shape.opaque())
+            }
             _ => None,
         }
     }
@@ -1252,6 +1255,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 (path.clone(), bare_name.to_string(), bare_name.to_string())
             }
         };
+        let path = if of_trait.is_none() { path + &erased::named_in_call(tcx, item, args) } else { path };
         let block_on = future_gives.map(|_| self.block_on()).transpose()?;
         // Last, because these reserve the names.
         let named_at = owner.map(|owner| owner.span).or(free.map(|free| free.span));
@@ -1345,9 +1349,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             {
                 let part = |of: Ty<'tcx>| {
                     let shape = self.result(of)?;
-                    let why = if shape.opaque().is_some() {
-                        "is an object by value, which crosses alone or in an `Option`: return it without the tuple"
-                    } else if shape.lent_mut().is_some() {
+                    let why = if shape.lent_mut().is_some() {
                         "is `&mut`, which crosses alone or in an `Option`: return it without the tuple"
                     } else if let Shape::Nested(_) = shape.optional().unwrap_or(&shape) {
                         "is data of any size next to a borrow: return the two from functions of their own"
