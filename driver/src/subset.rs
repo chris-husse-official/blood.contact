@@ -7,6 +7,7 @@ mod data;
 mod elements;
 mod fills;
 mod futures;
+mod returned;
 mod values;
 
 pub use self::data::{Data, Definition, Foreign, Nested, Passed};
@@ -337,6 +338,8 @@ pub struct Function {
     pub elements: Vec<Parameter>,
     /// Only for a function that returns a future. `result` and `error` are what the future gives.
     pub awaited: Option<Awaited>,
+    /// What stands before and after the call, if its result goes into a box.
+    pub around: (String, String),
 }
 
 impl Function {
@@ -531,8 +534,7 @@ const NOT_LISTED: &str = "not in the list of `blood::expose`";
 const UNSUPPORTED: &str = "cannot cross to Blood";
 const CHANGES_A_COPY: &str = "would change a copy: only objects can be changed in place";
 const STAYS: &str = "owns a text or a list that stays in Rust: return its parts, or a copy of it";
-const NAMELESS: &str = "has no name, and Blood needs one: `Box<dyn Iterator<Item = ..> + '_>` can have one, from \
-                        `#[blood::expose] pub type`";
+const NAMELESS: &str = "has no name, and Blood needs one:";
 /// How a generic type is exposed.
 const EXAMPLE: &str = "`#[blood::expose] pub type Name = Type<u8>;`";
 const GENERIC: &str =
@@ -975,7 +977,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                     refuse("is private to its crate, so it cannot be exposed to Blood")
                 }
             }
-            ty::Alias(ty::Opaque, _) => refuse(NAMELESS),
+            ty::Alias(ty::Opaque, _) => refuse("has no name, and Blood needs one: return it alone, or in an `Option` or a `Result`"),
             // rustc wants the name of a type only for a message that it gets to see.
             _ => match not_data {
                 NotData { ty: part, why, .. } if part == ty => refuse(why),
@@ -1065,6 +1067,9 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     fn methods(&mut self, t: &ExposedType) -> Vec<Function> {
         if let Methods::None = t.methods {
             return Vec::new();
+        }
+        if let Some(functions) = self.methods_of_closure(t) {
+            return functions;
         }
         let tcx = self.tcx;
         let impls = tcx.inherent_impls(t.item).iter();
@@ -1265,6 +1270,14 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             None if is_filled => generic::normalized(tcx, item, signature),
             None => signature,
         };
+        let boxed = self.boxed(item, signature.output(), &closures)?;
+        let signature = match &boxed {
+            Some(boxed) => {
+                let types: Vec<_> = signature.inputs().iter().copied().chain([boxed.output]).collect();
+                ty::FnSig { inputs_and_output: tcx.mk_type_list(&types), ..signature }
+            }
+            None => signature,
+        };
         let elements = self.elements_of((item, args), of_trait.is_some(), signature, &closures)?;
         let mut parameters = Vec::new();
         for (i, (ty, ident)) in signature.inputs().iter().zip(tcx.fn_arg_idents(item)).enumerate() {
@@ -1368,6 +1381,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             borrows,
             elements,
             awaited: None,
+            around: boxed.map(|boxed| boxed.around).unwrap_or_default(),
         };
         if let Some(block_on) = block_on {
             let start = match self.start(item, owner, signature, output, &function) {

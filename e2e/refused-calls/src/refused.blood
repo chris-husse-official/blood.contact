@@ -127,3 +127,65 @@ struct Odd { n: u64 }
 fn fail_in_a_closure() -> u64 needs { calls.Rust } fails { Odd } {
     calls.sum_of(3) { i => if i == 1 { fail Odd { n: i } }; i } // refused: undeclared_failure
 }
+
+// Closures that Rust gives are objects.
+
+fn forget_a_closure() -> u64 needs { calls.Rust } {
+    let add = calls.adder(1)
+    add.call(1) // refused: linear_not_consumed
+}
+
+fn call_what_is_gone() -> u64 needs { calls.Rust } {
+    let add = calls.adder(1)
+    add.release()
+    add.call(1) // refused: use_after_move
+}
+
+/// It runs once.
+fn call_twice(item: str) needs { calls.Rust } fails { calls.Refused } {
+    let rename = calls.renamer(calls.Item.new(1, item))
+    rename.call("a")?.release()
+    rename.call("b")?.release() // refused: use_after_move
+}
+
+/// The closure would read a text that has gone.
+fn outlive_a_text() -> calls.Test needs { calls.Rust } {
+    let text = "text".clone()
+    calls.longer_than(text) // refused: view_escapes
+}
+
+fn end_what_a_closure_borrows(move bag: calls.Bag) needs { calls.Rust } {
+    let find = calls.finder(bag)
+    bag.release() // refused: live_view
+    let _ = find.call(1)
+    find.release()
+}
+
+fn change_what_a_closure_borrows(mut bag: calls.Bag) needs { calls.Rust } {
+    let find = calls.finder(bag)
+    bag.push(calls.Item.new(1, "y")) // refused: live_view
+    find.release()
+}
+
+/// What it gives lives as long as the bag.
+fn keep_what_was_found(move bag: calls.Bag) -> u64 needs { calls.Rust } {
+    let find = calls.finder(bag)
+    let item = find.call(1)
+    find.release()
+    bag.release() // refused: live_view
+    if item is .Some(item) { item.id() } else { 0 }
+}
+
+/// Its counter is not for other threads, and Rust may call `twice` from any.
+fn share_what_is_local() -> calls.Rule needs { calls.Rust } {
+    calls.twice_with_end(calls.local_adder(1), { move add => add.release() }, { add, x => add.call(x) }) // refused: trait_impl
+}
+
+fn share_what_changes() -> calls.Rule needs { calls.Rust } {
+    calls.twice_with_end(calls.counter(1), { move next => next.release() }, { next, x => x }) // refused: trait_impl
+}
+
+/// Rust keeps the closure for longer than the text lives.
+fn keep_what_a_closure_borrows(text: str) -> calls.Rule needs { calls.Rust } {
+    calls.twice_with_end(calls.longer_than(text), { move longer => longer.release() }, { longer, x => x }) // refused: type_argument
+}

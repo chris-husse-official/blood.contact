@@ -53,6 +53,11 @@ const PRELUDE: &str = r#"
     // Named here so that the wrappers do not depend on the edition or the prelude of the crate.
     extern crate std as rt;
 
+    /// Calls a closure of Rust's.
+    macro_rules! called {
+        ($closure:expr $(, $argument:expr)*) => { ($closure)($($argument),*) };
+    }
+
     #[repr(C)]
     pub struct Reply {
         status: u64,
@@ -508,7 +513,8 @@ pub fn call(function: &Function, arguments: &[Argument]) -> String {
     let named = function.generics.iter().enumerate().filter(|(_, value)| value.is_named);
     let types = named.map(|(of, _)| format!("serde_bridge::Blood<'_, {of}>")).collect::<Vec<_>>().join(", ");
     let types = if types.is_empty() { types } else { format!("::<{types}>") };
-    format!("{}{types}({passed})", function.path)
+    let (before, after) = &function.around;
+    format!("{before}{}{types}({passed}){after}", function.path)
 }
 
 /// The wrapper `symbol` for the function, with its arguments as `argument` prepares them.

@@ -50,6 +50,11 @@ impl<'tcx> Bounds<'tcx> {
         self.known.iter().any(|(i, _)| *i == index)
     }
 
+    /// Whether the type stands for a closure that Rust gets for the time of the call only.
+    pub fn is_lent(&self, ty: Ty<'tcx>) -> bool {
+        parameter(ty).is_some_and(|index| self.known.iter().any(|(i, bound)| *i == index && bound.kept.is_none()))
+    }
+
     /// The bounds of the function without those that say what its closures are.
     pub fn without(&self, bounds: Vec<ty::Clause<'tcx>>) -> Vec<ty::Clause<'tcx>> {
         let is_other = |bound: &ty::Clause<'tcx>| {
