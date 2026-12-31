@@ -312,8 +312,9 @@ test "a_pool_full_of_waiting_tasks" {
 
 test "an_operation_keeps_small_copies" {
     provide { net.Rust } {
-        let started = [net.start_paces(net.Pace.new(i, 2), net.Pace.new(1, 3), if i == 0 { .None } else { .Some(net.Pace.new(5, 1)) }) for i in 0..3]
-        assert [s.wait() for s in move started] == [3u64, 10, 12]
+        let started: Vec<net.StartedPaces> = [net.start_paces(net.Pace.new(i, 2), net.Pace.new(1, 3), if i == 0 { .None } else { .Some(net.Pace.new(5, 1)) }) for i in 0u32..3]
+        let all: Vec<u64> = [s.wait() for s in move started]
+        assert all == [3, 10, 12]
         assert net.paces(net.Pace.new(0, 1), net.Pace.new(2, 2), .None) == 4
     }
 }
