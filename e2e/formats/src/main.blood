@@ -25,7 +25,11 @@ pub fn main() fails { std.sys.IoError, formats.Error, std.json.Bad } {
         let runs: u64 = if args.len() > 0 { std.num.parse_u64(args[0]) ?? 50 } else { 50 }
         let all = rows(10000)
         let text = formats.to_json(all)?
-        let least: [u64; 7] = [std.u64.MAX; 7]
+        let kept: formats.Cache<Row> = formats.Cache.new()
+        defer formats.Cache.release(move kept)
+        for row in all { let _ = kept.put("${row.id}", row.clone()) }
+        let saved = kept.save()?
+        let least: [u64; 10] = [std.u64.MAX; 10]
         for _ in 0..runs {
             for case in 0..least.len() {
                 let start = std.sys.Clock.now()
@@ -36,7 +40,10 @@ pub fn main() fails { std.sys.IoError, formats.Error, std.json.Bad } {
                     3 => { let _ = std.serde.sent<Vec<Row>>(all).words.len().black_box(); 0 }
                     4 => formats.time_rows(text, 1, false)
                     5 => { let _ = formats.from_json<Vec<Row>>(text)?.len().black_box(); 0 }
-                    _ => { let _ = std.json.decode<Vec<Row>>(text)?.len().black_box(); 0 }
+                    6 => { let _ = std.json.decode<Vec<Row>>(text)?.len().black_box(); 0 }
+                    7 => { let _ = formats.reversed(all) is .Some(_); 0 }
+                    8 => { let _ = kept.save()?.len().black_box(); 0 }
+                    _ => { formats.Cache.release(formats.Cache.load<Row>(saved)?); 0 }
                 }
                 let ns = if taken == 0 { std.sys.Clock.now() - start } else { taken }
                 least[case] = std.num.min(least[case], ns)
@@ -46,6 +53,7 @@ pub fn main() fails { std.sys.IoError, formats.Error, std.json.Bad } {
         let names = [
             "write: Rust, derived", "write: Blood through serde_json", "write: Blood's std.json", "write: only Blood's part"
             "read: Rust, derived", "read: Blood through serde_json", "read: Blood's std.json"
+            "a list there and back, one by one", "write: a map that Rust keeps", "read: a map that Rust keeps"
         ]
         for case in 0..names.len() { std.sys.Stdio.write_out(line(names[case], least[case]))? }
     }

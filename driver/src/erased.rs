@@ -12,11 +12,10 @@
 //!
 //! - Every value brings the function for its type. It has what the parameter's bounds ask for, so each method only
 //!   gets to Blood if the values in the container are known to have what it needs: [`needs`].
-//! - What `T: 'static` allows, telling types apart at run time, would take a value of one type for one of another.
-//!   Nothing with that bound crosses.
+//! - Whatever tells types apart at run time would take a value of one type for one of another. [`crate::told_apart`]
+//!   sees to it that nothing in the library does.
 //! - Blood checks the types that Rust cannot see: `Queue<str>` and `Queue<u64>` are two types there.
 
-use crate::closures;
 use crate::generic;
 use crate::marks::ExposedType;
 use rustc_hir::LangItem;
@@ -36,13 +35,19 @@ pub const WORDS: usize = 8;
 const MODULE: &str = "__blood_any";
 
 /// The type that stands for Blood's, as the first run needs it: what it has, and not how. It has to be fine with
-/// whatever the crate forbids.
-pub const DECLARED: &str = r#"/// Added for Blood
+/// whatever the crate forbids. Its fields are the ones of the second run, for the sizes of all types that hold one.
+const DECLARED: &str = r#"/// Added for Blood
 pub mod __blood_any {
     extern crate std as rt;
 
+    type Glue = unsafe extern "C" fn(operation: u64, a: u64, b: u64, captured: *const ()) -> u64;
+
     /// Any value of Blood
-    pub struct Any<const N: usize, const P: usize>([u64; N]);
+    #[repr(C)]
+    pub struct Any<const N: usize, const P: usize> {
+        glue: Glue,
+        words: [rt::mem::MaybeUninit<u64>; N],
+    }
 
     impl<const N: usize, const P: usize> rt::ops::Drop for Any<N, P> {
         fn drop(&mut self) {}
@@ -50,21 +55,21 @@ pub mod __blood_any {
 
     impl<const N: usize, const P: usize> rt::clone::Clone for Any<N, P> {
         fn clone(&self) -> Self {
-            Any(self.0)
+            Any { glue: self.glue, words: self.words }
         }
     }
 
     impl<const N: usize, const P: usize> rt::cmp::PartialEq for Any<N, P> {
-        fn eq(&self, other: &Self) -> bool {
-            self.0 == other.0
+        fn eq(&self, _: &Self) -> bool {
+            true
         }
     }
 
     impl<const N: usize, const P: usize> rt::cmp::Eq for Any<N, P> {}
 
     impl<const N: usize, const P: usize> rt::cmp::Ord for Any<N, P> {
-        fn cmp(&self, other: &Self) -> rt::cmp::Ordering {
-            rt::cmp::Ord::cmp(&self.0, &other.0)
+        fn cmp(&self, _: &Self) -> rt::cmp::Ordering {
+            rt::cmp::Ordering::Equal
         }
     }
 
@@ -75,11 +80,31 @@ pub mod __blood_any {
     }
 
     impl<const N: usize, const P: usize> rt::hash::Hash for Any<N, P> {
-        fn hash<H: rt::hash::Hasher>(&self, state: &mut H) {
-            rt::hash::Hash::hash(&self.0, state)
+        fn hash<H: rt::hash::Hasher>(&self, _: &mut H) {}
+    }
+@SERDE@}"#;
+
+/// What [`DECLARED`] has as well if the crate uses serde itself, by the name [`crate::wrappers::SERDE`].
+const DECLARED_FOR_SERDE: &str = r#"
+    extern crate __blood_serde as serde;
+
+    impl<const N: usize, const P: usize> self::serde::Serialize for Any<N, P> {
+        fn serialize<S: self::serde::Serializer>(&self, _: S) -> rt::result::Result<S::Ok, S::Error> {
+            rt::unimplemented!()
         }
     }
-}"#;
+
+    impl<'de, const N: usize, const P: usize> self::serde::Deserialize<'de> for Any<N, P> {
+        fn deserialize<D: self::serde::Deserializer<'de>>(_: D) -> rt::result::Result<Self, D::Error> {
+            rt::unimplemented!()
+        }
+    }
+"#;
+
+/// The module for the first run.
+pub fn declared(has_serde: bool) -> String {
+    DECLARED.replace("@SERDE@", if has_serde { DECLARED_FOR_SERDE } else { "" })
+}
 
 /// The same for the second run.
 pub const SOURCE: &str = r#"mod __blood_any {
@@ -155,6 +180,19 @@ pub const SOURCE: &str = r#"mod __blood_any {
         fn ask(&self, operation: u64, b: u64) -> u64 {
             unsafe { (self.glue)(operation, self.address(), b, rt::ptr::null()) }
         }
+
+        /// The address of the function that knows the value.
+        #[inline(always)]
+        pub fn glue(&self) -> u64 {
+            self.glue as usize as u64
+        }
+    }
+
+    /// Asks the function at `glue`, which need not be about a value.
+    #[inline(always)]
+    pub unsafe fn ask(glue: u64, operation: u64, a: u64, b: u64) -> u64 {
+        let glue = unsafe { rt::mem::transmute::<usize, Glue>(glue as usize) };
+        unsafe { glue(operation, a, b, rt::ptr::null()) }
     }
 
     impl<const N: usize, const P: usize> rt::ops::Drop for Any<N, P> {
@@ -216,26 +254,55 @@ pub struct Parameter {
     pub needs: BTreeSet<&'static str>,
 }
 
+impl Parameter {
+    /// Whether Rust may make a value for it by itself.
+    pub fn is_read(&self) -> bool {
+        self.needs.contains("read")
+    }
+
+    pub fn uses_serde(&self) -> bool {
+        self.is_read() || self.needs.contains("write")
+    }
+}
+
 /// What a value of Blood can do in Rust: the name in the view, and the traits in Rust that ask for it.
-const TRAITS: [(&str, &[Known]); 4] = [
+const TRAITS: [(&str, &[Known]); 6] = [
     ("clone", &[Known::Lang(LangItem::Clone)]),
     ("eq", &[Known::Lang(LangItem::PartialEq), Known::Named(sym::Eq)]),
     ("ord", &[Known::Lang(LangItem::PartialOrd), Known::Named(sym::Ord)]),
     ("hash", &[Known::Named(sym::Hash)]),
+    ("write", &[Known::Serde("Serialize")]),
+    ("read", &[Known::Serde("Deserialize"), Known::Serde("DeserializeOwned")]),
 ];
 
 enum Known {
     Lang(LangItem),
     Named(Symbol),
+    /// A trait of the crate, whichever of its two halves has it.
+    Serde(&'static str),
 }
+
+/// Whether the trait is one of serde's.
+pub fn is_of_serde(tcx: TyCtxt<'_>, trait_: DefId) -> bool {
+    matches!(tcx.crate_name(trait_.krate).as_str(), "serde" | "serde_core")
+}
+
+/// Parameters with a higher number cannot be read: `serde_any.rs` has room for so many.
+pub const MOST_READ: usize = 8;
 
 impl Known {
     fn is(&self, tcx: TyCtxt<'_>, trait_: DefId) -> bool {
         match self {
             Known::Lang(item) => tcx.is_lang_item(trait_, *item),
             Known::Named(name) => tcx.is_diagnostic_item(*name, trait_),
+            Known::Serde(name) => is_of_serde(tcx, trait_) && tcx.item_name(trait_).as_str() == *name,
         }
     }
+}
+
+/// What the trait is called in the view.
+pub fn known(tcx: TyCtxt<'_>, trait_: DefId) -> Option<&'static str> {
+    TRAITS.iter().find(|(_, traits)| traits.iter().any(|t| t.is(tcx, trait_))).map(|(name, _)| *name)
 }
 
 /// Every type of Blood that may go into a container is one of these, so no value has to say it.
@@ -315,11 +382,11 @@ pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, 
                 if all.is_empty() || is_for_all(tcx, of.def_id()) {
                     continue;
                 }
-                let known = TRAITS.iter().find(|(_, traits)| traits.iter().any(|t| t.is(tcx, of.def_id())));
-                if let (Some((name, _)), Some(p)) = (known, parameter(tcx, ty)) {
+                let known = known(tcx, of.def_id());
+                if let (Some(name), Some(p)) = (known, parameter(tcx, ty)) {
                     found.insert((p, name));
                     // In Rust, whatever has an order can be compared.
-                    if *name == "ord" {
+                    if name == "ord" {
                         found.insert((p, "eq"));
                     }
                 } else if tcx.is_diagnostic_item(sym::Any, of.def_id()) {
@@ -337,14 +404,11 @@ pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, 
                         }
                         // What the compiler itself gives to a tuple, say, needs the same of its parts.
                         _ => match known {
-                            Some((name, _)) => found.extend(all.into_iter().map(|p| (p, *name))),
+                            Some(name) => found.extend(all.into_iter().map(|p| (p, name))),
                             None => return Err(format!("it needs `{}`", of.trait_ref)),
                         },
                     }
                 }
-            }
-            ClauseKind::TypeOutlives(ty::OutlivesPredicate(ty, _)) if !parameters(tcx, ty).is_empty() => {
-                return Err(TELLS_APART.into());
             }
             _ => {}
         }
@@ -353,8 +417,8 @@ pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, 
     Ok(found)
 }
 
-const TELLS_APART: &str = "it needs `T: 'static`, with which Rust can tell types apart, and all types of Blood are \
-                           one to it";
+const TELLS_APART: &str =
+    "it needs `T: Any`, with which Rust tells types apart, and all types of Blood are one to it";
 
 /// Whether all types of Blood that a container may hold have the trait in Rust.
 fn is_for_all(tcx: TyCtxt<'_>, trait_: DefId) -> bool {
@@ -383,17 +447,41 @@ pub fn needs_of<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, args: GenericArgsRef<'tcx>
     needs(tcx, &bounds(tcx, item, args))
 }
 
-/// What the `pub type` itself asks for: `pub type Queue<T: PartialEq> = ..`. Rust ignores that, and Blood does not.
+/// What the `pub type` itself asks for, as in `pub type Queue<T: PartialEq> = ..`, and the type that it is for. Rust
+/// ignores the first, and Blood does not.
 pub fn written<'tcx>(tcx: TyCtxt<'tcx>, t: &ExposedType) -> Result<Needs, String> {
     let alias = t.alias.expect("only a `pub type` has parameters for Blood");
     let args = arguments(tcx, alias, |_| WORDS, |_| tcx.lifetimes.re_erased.into());
-    needs(tcx, &bounds(tcx, alias, args))
+    let mut all = needs(tcx, &bounds(tcx, alias, args))?;
+    if let ty::Adt(adt, of_type) = tcx.type_of(alias).instantiate(tcx, args).kind() {
+        // Its `Drop` has the same.
+        all.extend(needs(tcx, &bounds(tcx, adt.did(), of_type))?);
+    }
+    Ok(all)
 }
 
-/// Whether the function takes a value of Blood, and not only a borrow of one: what it needs, a container needs that
-/// holds the value from then on.
-pub fn takes_value<'tcx>(tcx: TyCtxt<'tcx>, inputs: &[Ty<'tcx>]) -> bool {
-    inputs.iter().any(|ty| !ty.is_ref() && parameter(tcx, *ty).is_some())
+/// The parameters of which the function takes a value, and not only a borrow of one.
+pub fn taken<'tcx>(tcx: TyCtxt<'tcx>, inputs: &[Ty<'tcx>]) -> BTreeSet<usize> {
+    inputs.iter().filter_map(|ty| parameter(tcx, *ty)).collect()
+}
+
+/// The names of the type parameters that `item` has itself and for which `args` has new ones, after the first `count`.
+pub fn new_parameters<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    item: DefId,
+    args: GenericArgsRef<'tcx>,
+    count: usize,
+) -> Vec<Symbol> {
+    let own = tcx.generics_of(item).own_params.iter();
+    let is_new = |p: &&ty::GenericParamDef| {
+        args[p.index as usize].as_type().and_then(|ty| parameter(tcx, ty)).is_some_and(|p| p >= count)
+    };
+    // An `impl Trait` has no name of its own.
+    let name = |p: &ty::GenericParamDef| match p.kind {
+        ty::GenericParamDefKind::Type { synthetic: true, .. } => Symbol::intern(&format!("T{}", p.index)),
+        _ => p.name,
+    };
+    own.filter(is_new).map(name).collect()
 }
 
 /// `K: hash, V: ..` as the parameters of a type or a function.
@@ -408,58 +496,26 @@ pub fn spelled(name: &str) -> &'static str {
         "eq" => "PartialEq",
         "ord" => "Ord",
         "hash" => "Hash",
+        "write" => "Serialize",
+        "read" => "DeserializeOwned",
         _ => "Clone",
     }
 }
 
-/// The names of the type parameters that `item` has itself, without those that stand for closures.
-pub fn type_parameters(tcx: TyCtxt<'_>, item: DefId) -> Vec<Symbol> {
+/// How a call names the new parameters among those that `item` has itself, if it has some: `::<.., _>`.
+pub fn named_in_call<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, args: GenericArgsRef<'tcx>) -> String {
     let own = tcx.generics_of(item).own_params.iter();
-    // An `impl Trait` has no name of its own.
-    let name = |p: &ty::GenericParamDef| match p.kind {
-        ty::GenericParamDefKind::Type { .. } if closures::is_one(tcx, item, p.index) => None,
-        ty::GenericParamDefKind::Type { synthetic: true, .. } => {
-            Some(Symbol::intern(&format!("T{}", p.index)))
+    let of = own.filter_map(|p| match p.kind {
+        ty::GenericParamDefKind::Type { synthetic: false, .. } => {
+            Some(parameter(tcx, args[p.index as usize].expect_ty()).map(path))
         }
-        ty::GenericParamDefKind::Type { .. } => Some(p.name),
         _ => None,
-    };
-    own.filter_map(name).collect()
-}
-
-/// The arguments of a free function: a parameter for Blood in place of each of its own.
-pub fn for_function<'tcx>(tcx: TyCtxt<'tcx>, item: DefId) -> Result<GenericArgsRef<'tcx>, String> {
-    let args = GenericArgs::identity_for_item(tcx, item);
-    if !tcx.generics_of(item).requires_monomorphization(tcx) {
-        return Ok(args);
+    });
+    let of: Vec<Option<String>> = of.collect();
+    if of.iter().all(Option::is_none) {
+        return String::new();
     }
-    let args = with_own(tcx, item, args, |j| j).filter(|args| holds(tcx, item, args));
-    args.ok_or("generic: expose a free function that picks the types".into())
-}
-
-/// `args` with the stand-in number `number(j)` for the `j`-th of the [`type_parameters`] of `item`. One that stands for
-/// a closure stays what it is. `None` if `item` has a constant as a parameter.
-pub fn with_own<'tcx>(
-    tcx: TyCtxt<'tcx>,
-    item: DefId,
-    args: GenericArgsRef<'tcx>,
-    number: impl Fn(usize) -> usize,
-) -> Option<GenericArgsRef<'tcx>> {
-    let own = &tcx.generics_of(item).own_params;
-    if own.iter().any(|p| matches!(p.kind, ty::GenericParamDefKind::Const { .. })) {
-        return None;
-    }
-    let mut types = 0;
-    Some(GenericArgs::for_item(tcx, item, |p, _| {
-        let is_own = own.iter().any(|o| o.index == p.index)
-            && matches!(p.kind, ty::GenericParamDefKind::Type { .. })
-            && !closures::is_one(tcx, item, p.index);
-        if !is_own {
-            return args[p.index as usize];
-        }
-        types += 1;
-        stand_in(tcx, WORDS, number(types - 1)).into()
-    }))
+    format!("::<{}>", of.into_iter().map(|path| path.unwrap_or("_".into())).collect::<Vec<_>>().join(", "))
 }
 
 /// Whether all bounds of `item` hold for `args`.

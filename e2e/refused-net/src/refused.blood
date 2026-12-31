@@ -247,3 +247,54 @@ fn waits_for_another_type(http: net.Http) -> Question needs { net.Rust } fails {
 fn an_operation_of_another_type(http: net.Http) -> net.StartedExchange<Question> needs { net.Rust } {
     net.start_exchange<Question, Answer>(http, "", Question { n: 1 }) // refused: type_mismatch
 }
+
+// ---- values that go through tokio's channels and locks
+
+struct Job { name: str }
+
+fn sends(to: net.Sender<Job>, move job: Job) -> bool needs { net.Rust } { (try to.send(move job)) is .Ok(_) }
+
+fn uses_what_it_has_sent(to: net.Sender<Job>, move job: Job) -> str needs { net.Rust } {
+    let _ = net.offer(to, move job)
+    job.name // refused: use_after_move
+}
+
+fn receives_something_else(mut from: net.Receiver<Job>) -> Option<str> needs { net.Rust } { from.recv() } // refused: type_mismatch
+
+fn forgets_a_receiver() needs { net.Rust } {
+    let (to, from) = net.channel<Job>(1) // refused: linear_not_consumed
+    to.release()
+}
+
+fn uses_a_sender_that_is_gone(move to: net.OnceSender<Job>) -> bool needs { net.Rust } {
+    let _ = to.send(Job { name: "a" })
+    to.is_closed() // refused: use_after_move
+}
+
+fn looks_into_a_lock(lock: net.Shared<Job>) -> str needs { net.Rust } {
+    let guard = lock.lock()
+    defer net.SharedGuard.release(move guard)
+    net.seen(guard).name.clone()
+}
+
+fn keeps_what_a_guard_lends(lock: net.Shared<Job>) -> str needs { net.Rust } {
+    let guard = lock.lock()
+    let job = net.seen(guard)
+    guard.release() // refused: live_view
+    job.name // refused: view_escapes
+}
+
+fn looks_after_it_puts(lock: net.Shared<Job>) -> str needs { net.Rust } {
+    let guard = lock.lock()
+    defer net.SharedGuard.release(move guard)
+    let job = net.seen(guard)
+    let _ = net.put(mut guard, Job { name: "b" }) // refused: live_view
+    job.name.clone()
+}
+
+fn ends_a_lock_that_is_held(move lock: net.Shared<Job>) -> Job needs { net.Rust } {
+    let guard = lock.lock()
+    let job = lock.into_inner() // refused: live_view
+    guard.release()
+    job
+}

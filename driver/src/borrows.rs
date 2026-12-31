@@ -34,7 +34,15 @@ pub fn lifetimes<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Vec<Region<'tcx>> {
 /// longer says what is borrowed.
 pub fn check_bounds<'tcx>(tcx: TyCtxt<'tcx>, bounds: Vec<Clause<'tcx>>) -> Result<(), String> {
     let mut bounded = false;
-    tcx.for_each_free_region(&bounds, |_| bounded = true);
+    for bound in bounds {
+        // `u64: 'a` holds for every lifetime, and so does it for a value of Blood.
+        if let ty::ClauseKind::TypeOutlives(of) = bound.kind().skip_binder()
+            && lifetimes(tcx, of.0).is_empty()
+        {
+            continue;
+        }
+        tcx.for_each_free_region(&bound, |_| bounded = true);
+    }
     if bounded { Err("it has a bound on a lifetime".into()) } else { Ok(()) }
 }
 

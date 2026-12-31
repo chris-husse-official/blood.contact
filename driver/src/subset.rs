@@ -5,6 +5,7 @@
 mod closures;
 mod data;
 mod elements;
+mod fills;
 mod futures;
 mod values;
 
@@ -72,6 +73,15 @@ impl Crate {
             let own = f.parameters.iter().map(|(_, shape)| shape).chain([&f.result]).chain(&f.error);
             own.chain(of_closures.flatten())
         })
+    }
+
+    /// Whether Rust writes or reads values of Blood that it keeps.
+    pub fn keeps_serde_values(&self) -> bool {
+        let of_types = self.types.iter().filter_map(|shape| match shape {
+            Shape::Object(object) => Some(&object.elements),
+            _ => None,
+        });
+        of_types.chain(self.functions.iter().map(|f| &f.elements)).flatten().any(|e| e.uses_serde())
     }
 
     /// Says of each type and value of data whether it can hold itself.
@@ -155,12 +165,15 @@ pub enum Shape {
 }
 
 impl Shape {
-    /// The opaque type in a result, if it has one.
+    /// The opaque type in a result, if it has one. In a tuple there can be more: this is the first.
     pub fn opaque(&self) -> Option<&Object> {
         match self {
             Shape::Object(object) => Some(object),
             Shape::Copied(copied) => copied.opaque(),
             Shape::Plain(Plain { kind: PlainKind::Option, variants }) => variants[1].fields[0].shape.opaque(),
+            Shape::Plain(Plain { kind: PlainKind::Tuple, variants }) => {
+                variants[0].fields.iter().find_map(|part| part.shape.opaque())
+            }
             _ => None,
         }
     }
@@ -407,8 +420,9 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
             collector.scope = Vec::new();
             Ok(ty::GenericArgs::identity_for_item(tcx, item))
         } else {
-            collector.scope = erased::type_parameters(tcx, item);
-            erased::for_function(tcx, item)
+            let args = collector.function_arguments(item);
+            collector.scope = args.as_ref().map_or(vec![], |args| erased::new_parameters(tcx, item, args, 0));
+            args
         };
         match args.and_then(|args| collector.function((item, args), None, None, Some(f))) {
             Ok(function) => functions.push(function),
@@ -1138,14 +1152,15 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             let function = match no_self {
                 Some(why) => Err(why.clone()),
                 None => {
-                    // Its own type parameters come after those of the type.
-                    let own = match self.asks_serde(method.def_id) {
-                        true => Vec::new(),
-                        false => erased::type_parameters(tcx, method.def_id),
-                    };
-                    self.scope = [&t.elements[..], &own].concat();
-                    let function =
-                        args.and_then(|args| self.function((method.def_id, args), Some(t), None, None));
+                    let is_serde = self.asks_serde(method.def_id);
+                    let function = args.and_then(|args| {
+                        // Its own type parameters come after those of the type.
+                        if !is_serde {
+                            let own = erased::new_parameters(tcx, method.def_id, args, t.elements.len());
+                            self.scope.extend(own);
+                        }
+                        self.function((method.def_id, args), Some(t), None, None)
+                    });
                     self.scope = t.elements.clone();
                     function
                 }
@@ -1277,7 +1292,13 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         } else {
             bounds.instantiate(tcx, args).predicates
         };
-        let bounds = closures.without(bounds).into_iter().filter(|bound| !self.is_of_value(*bound)).collect();
+        let is_for_call = |bound: &ty::Clause<'tcx>| {
+            let mut all = Vec::new();
+            tcx.for_each_free_region(bound, |r| all.push(fills::is_for_call(r)));
+            !all.is_empty() && all.into_iter().all(|is| is)
+        };
+        let bounds = closures.without(bounds).into_iter();
+        let bounds = bounds.filter(|bound| !self.is_of_value(*bound) && !is_for_call(bound)).collect();
         borrows::check_bounds(tcx, bounds)?;
         let signature = self.without_closures(signature, &parameters)?;
         let is_lent = |shape: &Shape| matches!(shape, Shape::Closure(closure) if closure.kept.is_none());
@@ -1313,6 +1334,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 (path.clone(), bare_name.to_string(), bare_name.to_string())
             }
         };
+        let path = if of_trait.is_none() { path + &erased::named_in_call(tcx, item, args) } else { path };
         let block_on = future_gives.map(|_| self.block_on()).transpose()?;
         // Last, because these reserve the names.
         let named_at = owner.map(|owner| owner.span).or(free.map(|free| free.span));
@@ -1406,9 +1428,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             {
                 let part = |of: Ty<'tcx>| {
                     let shape = self.result(of)?;
-                    let why = if shape.opaque().is_some() {
-                        "is an object by value, which crosses alone or in an `Option`: return it without the tuple"
-                    } else if shape.lent_mut().is_some() {
+                    let why = if shape.lent_mut().is_some() {
                         "is `&mut`, which crosses alone or in an `Option`: return it without the tuple"
                     } else if let Shape::Nested(_) = shape.optional().unwrap_or(&shape) {
                         "is data of any size next to a borrow: return the two from functions of their own"
@@ -1488,9 +1508,9 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                  its mark, and Blood gets its text"
             ));
         }
-        let name = named.map_or("Message".into(), |item| tcx.item_name(item).to_string());
+        let simple = named.map_or("Message".into(), |item| tcx.item_name(item).to_string());
         let instead = "return another error, such as a `String`";
-        let clash = match self.messages.get(&name) {
+        let clash = |name: &str| match self.messages.get(name) {
             Some((other, function)) if *other != named => {
                 Some((format!("the error of `{function}`"), format!("{instead}, from one of the two")))
             }
@@ -1499,7 +1519,14 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 (format!("`{}`", tcx.def_path_str(t.item)), format!("{how}, or {instead}"))
             }),
         };
-        if let Some((other, how)) = clash {
+        // `watch::error::SendError` next to `mpsc::error::SendError` is `WatchSendError`.
+        let is_taken = |name: &str| {
+            self.messages.get(name).is_some_and(|(other, _)| *other != named)
+                || self.types.iter().any(|t| t.name.as_str() == name)
+        };
+        let longer = named.filter(|_| is_taken(&simple)).and_then(|item| self.with_module(item));
+        let name = longer.filter(|name| !is_taken(name)).unwrap_or(simple);
+        if let Some((other, how)) = clash(&name) {
             return Err(format!(
                 "the error `{ty}` crosses as its text under the name `{name}`, which {other} has already: {how}"
             ));
@@ -1517,6 +1544,21 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             ));
         }
         Ok(Shape::Message { name, has_display })
+    }
+
+    /// The name of `item` after the one of its module, if that says something: many a module is called `error`.
+    fn with_module(&self, item: DefId) -> Option<String> {
+        let tcx = self.tcx;
+        let modules = std::iter::successors(tcx.opt_parent(item), |of| tcx.opt_parent(*of));
+        let module = modules
+            .filter_map(|of| tcx.opt_item_name(of))
+            .find(|name| !matches!(name.as_str(), "error" | "errors" | "err"))?;
+        let words = module.as_str().split('_').filter(|word| !word.is_empty());
+        let capital = |word: &str| {
+            let mut rest = word.chars();
+            rest.next().into_iter().flat_map(char::to_uppercase).chain(rest).collect::<String>()
+        };
+        Some(words.map(capital).collect::<String>() + tcx.item_name(item).as_str())
     }
 
     /// The type that gives an error its name, if it has one that says something about the error.

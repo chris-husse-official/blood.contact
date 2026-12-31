@@ -128,6 +128,7 @@ fn closures_that_are_more_than_that() {
 #[test]
 fn what_closures_cannot_get_or_give() {
     refused("pub fn f(g: impl Fn(&mut String))", &["`&mut String`"]);
+    refused("pub fn f(g: impl Fn((u8, Obj)))", &["`(u8, Obj)`", "one by one"]);
     refused("pub fn f(g: impl Fn(&mut [u8]))", &["`&mut [u8]`"]);
     refused("pub fn f(g: impl Fn(&dyn Fn()))", &["`g`"]);
     refused("pub fn f(g: impl Fn(i128))", &["the closure `g` has `i128` in its type"]);
