@@ -207,6 +207,41 @@ fn of_an_element(mut notes: std.Vec<lend.Note>) -> u64 needs { lend.Rust } {
     text.len()
 }
 
+// A slice, or a struct that holds one, is a way to the objects, and not one of them.
+
+struct Page { notes: [lend.Note], number: u64 }
+
+fn first_text(mut notes: [lend.Note]) -> view str from { notes } needs { lend.Rust } { notes[0].text() }
+
+fn text_on(mut page: Page) -> view str from { page } needs { lend.Rust } { page.notes[0].text() }
+
+fn change_all(notes: [lend.Note]) needs { lend.Rust } { for n in notes { n.set("another text") } }
+
+fn behind_a_slice(mut notes: [lend.Note]) -> u64 needs { lend.Rust } {
+    let text = first_text(mut notes)
+    change_all(notes) // refused: live_view
+    text.len()
+}
+
+fn behind_a_slice_of_a_list(mut notes: std.Vec<lend.Note>) -> u64 needs { lend.Rust } {
+    let text = first_text(mut notes)
+    notes[0].set("another text") // refused: live_view
+    text.len()
+}
+
+fn behind_a_struct(mut notes: [lend.Note]) -> u64 needs { lend.Rust } {
+    let page = Page { notes, number: 1 }
+    let text = text_on(mut page)
+    change_all(notes) // refused: live_view
+    text.len()
+}
+
+fn behind_a_callback(mut notes: [lend.Note], text_of: fn(mut [lend.Note]) -> view str) -> u64 needs { lend.Rust } {
+    let text = text_of(mut notes)
+    change_all(notes) // refused: live_view
+    text.len()
+}
+
 fn then_it_is_free(mut note: lend.Note) -> u64 needs { lend.Rust } {
     let size = note.text().len()
     note.set("x")
