@@ -1,0 +1,5 @@
+[package]
+name = "port"
+version = "0.0.0"
+edition = "2024"
+description = "Checks that every test of a Rust crate has its test in Blood"

@@ -1,0 +1,26 @@
+namespace indexmap_port.map
+
+test "map::tests::it_works" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<i32, ()>()
+        defer map.release()
+        assert map.is_empty() == true
+        let _ = map.insert(1, ())
+        let _ = map.insert(1, ())
+        assert map.len() == 1
+        assert map.get(1) is .Some(_)
+        assert map.is_empty() == false
+    }
+}
+
+test "map::tests::insert_before_oob" {
+    provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } {
+        assert indexmap_port.panicked({ =>
+            let map = indexmap.IndexMap.new<u32, ()>()
+            defer map.release()
+            let _ = map.insert_before(0, 'a', ())
+            let _ = map.insert_before(1, 'b', ())
+            let _ = map.insert_before(3, 'd', ())
+        })?.contains("index out of bounds")
+    }
+}
