@@ -2,7 +2,13 @@
 namespace refusedmapsapp
 
 fn change_while_walking(mut counts: maps.Counts) needs { maps.Rust } {
-    for name in counts.keys() { let _ = maps.add(mut counts, name, 1) } // refused: live_view
+    for name in counts.keys() { let _ = maps.add(mut counts, name, 1) } // refused: call_aliases
+}
+
+fn clear_while_walking(mut counts: maps.Counts) needs { maps.Rust } {
+    for n in counts.values() {
+        if n == 0 { counts.clear() } // refused: live_view
+    }
 }
 
 fn name_kept_over_a_change(mut counts: maps.Counts) -> u64 needs { maps.Rust } {

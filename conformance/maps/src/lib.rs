@@ -2,7 +2,7 @@
 //! `Counts` owns its keys. Those of `Words` stay in the text that they were found in. The functions wrap what is
 //! generic or takes a `String`.
 
-use indexmap::{IndexMap, IndexSet, map, set};
+use indexmap::{map, set, IndexMap, IndexSet};
 
 #[cfg_attr(blood, blood::expose(methods = [
     new, with_capacity, capacity, len, is_empty, clear, truncate, reverse, sort_keys, swap_indices, keys, values,
