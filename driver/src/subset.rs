@@ -847,7 +847,8 @@ impl<'tcx> Collector<'_, 'tcx> {
         } else {
             bounds.instantiate(tcx, args).predicates
         };
-        let borrows = borrows::sources(tcx, item, bounds, signature, ok, &result, &parameters, &alias)?;
+        borrows::check_bounds(tcx, bounds)?;
+        let borrows = borrows::sources(tcx, item, signature, ok, &result, &parameters, &alias)?;
 
         let (path, name, blood_name) = match owner {
             Some(owner) => (

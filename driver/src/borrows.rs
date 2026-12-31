@@ -27,6 +27,14 @@ pub fn lifetimes<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Vec<Region<'tcx>> {
     found
 }
 
+/// `'a: 'b`, `'a: 'static` and trait bounds can turn one lifetime into another, so that the signature alone no
+/// longer says what is borrowed.
+pub fn check_bounds<'tcx>(tcx: TyCtxt<'tcx>, bounds: Vec<Clause<'tcx>>) -> Result<(), String> {
+    let mut bounded = false;
+    tcx.for_each_free_region(&bounds, |_| bounded = true);
+    if bounded { Err("it has a bound on a lifetime".into()) } else { Ok(()) }
+}
+
 /// The type as its `pub type` spells it, if it is exposed under one, and how many lifetimes that has.
 pub type Alias<'a, 'tcx> = &'a dyn Fn(Ty<'tcx>) -> Option<(Ty<'tcx>, usize)>;
 
@@ -57,11 +65,10 @@ fn counted<'tcx>(
 /// The sources of each lifetime in the result `output`, in the order in which they stand in it. One without a
 /// source is `'static`. An error never borrows: it is a copy.
 ///
-/// `bounds` are those of the function. Refuses what Blood could not hold the caller to.
+/// Refuses what Blood could not hold the caller to. [`check_bounds`] has to come first.
 pub fn sources<'tcx>(
     tcx: TyCtxt<'tcx>,
     item: DefId,
-    bounds: Vec<Clause<'tcx>>,
     signature: FnSig<'tcx>,
     output: Ty<'tcx>,
     result: &Shape,
@@ -69,13 +76,6 @@ pub fn sources<'tcx>(
     alias: Alias<'_, 'tcx>,
 ) -> Result<Vec<Vec<Source>>, String> {
     let inputs = signature.inputs();
-    // `'a: 'b`, `'a: 'static` and trait bounds can turn one lifetime into another, so that the
-    // signature alone no longer says what is borrowed.
-    let mut bounded = false;
-    tcx.for_each_free_region(&bounds, |_| bounded = true);
-    if bounded {
-        return Err("it has a bound on a lifetime".into());
-    }
     let lent: Vec<Vec<(Region<'tcx>, Source)>> =
         inputs.iter().enumerate().map(|(i, ty)| places(tcx, alias, i, *ty)).collect::<Result<_, _>>()?;
     if let Some(i) = lent.iter().position(|places| places.iter().any(|(r, _)| r.is_static())) {
