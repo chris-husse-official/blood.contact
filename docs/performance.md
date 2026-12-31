@@ -72,7 +72,7 @@ its own, and may build the calls into its loop.
 | Blood's own `Map<u64, u64>` | | 10.7 | | | 4.8 | |
 | Blood's own `Map<str, Item>` | | 37.0 | | | 37.6 | |
 
-- With any type, each comparison, hash and drop is a call into Blood, 1 to 2 ns. That is most of what a heap does.
+- With any type, each comparison, hash and drop is a call into Blood, and a heap does little else.
 - An exact number costs what the call itself costs: a heap of `u64` pops as fast as in Rust. Each such type makes the library longer to
   build. For `conformance/generic`, whose maps have two parameters, two of them took a full build from 6 s to 17 s and
   the library from 24.8 MB to 28.8 MB.
