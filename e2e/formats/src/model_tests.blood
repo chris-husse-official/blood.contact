@@ -22,6 +22,15 @@ struct Place { x: i64, y: std.Option<i64> }
 struct Pin { label: str, @std.Json(flatten: true) at: Place }
 
 @derive(std.Serde)
+struct Open { id: u32, @std.Json(flatten: true) at: Place, @std.Json(flatten: true) rest: std.BTreeMap<str, Vec<i8>>, last: std.Option<bool> }
+
+@derive(std.Serde) @std.Json(tag: "kind")
+enum Notice { Log { level: u8, @std.Json(flatten: true) more: std.BTreeMap<str, std.Option<u8>> }, End }
+
+@derive(std.Serde)
+enum Change { Set { @std.Json(flatten: true) all: std.BTreeMap<str, u8> } }
+
+@derive(std.Serde)
 @std.Json(transparent: true)
 struct Nest { inner: Vec<Nest> }
 
@@ -68,7 +77,7 @@ fn agree<T: std.Serde>(name: str, text: str) -> str needs { formats.Rust } {
     let blood = echo<T>(text)
     // Rust keeps the fields of these until it knows what they are, so of two errors it may find the other one first. And it
     // then also looks at a number in a field that it goes on to ignore.
-    let is_kept = name == "Event" || name == "Pin"
+    let is_kept = name == "Event" || name == "Pin" || name == "Open" || name == "Notice"
     let both_refuse = rust.starts_with("error: ") && blood.starts_with("error: ")
     let same = blood == rust || (both_refuse && (is_kept || without_place(blood) == without_place(rust)))
         || (is_kept && rust.contains("number out of range") && text.contains("more"))
@@ -110,6 +119,20 @@ test "structs" {
         }
         assert agree_on_damaged<Pin>("Pin", "{\"x\":1,\"label\":\"here\",\"y\":-2,\"other\":[{}]}") == ""
         assert agree_on_damaged<Nest>("Nest", "[[],[[]]]") == ""
+    }
+}
+
+/// Whatever a struct does not know is in its map.
+test "all_other_fields" {
+    provide { formats.Rust } {
+        assert agree_on_damaged<Open>("Open", "{\"b\":[1],\"y\":-2,\"last\":true,\"id\":7,\"a\":[2,-3],\"x\":1,\"\":[]}") == ""
+        assert agree<Open>("Open", "{\"id\":7,\"x\":1}") == "" && agree<Open>("Open", "[7,1]") == ""
+        assert agree_on_damaged<Vec<Notice>>("Notice", "[{\"kind\":\"Log\",\"z\":1,\"level\":3,\"b\":null},{\"level\":1,\"kind\":\"Log\"},{\"kind\":\"End\"}]") == ""
+        assert agree_on_damaged<Vec<Change>>("Change", "[{\"Set\":{\"1\":2,\"a\":4}},{\"Set\":{}}]") == ""
+        // Formats with other keys than texts, and one that says nothing about what follows.
+        let open = formats.from_json<Open>("{\"id\":7,\"x\":1,\"k\":[1,-2]}")?
+        assert formats.to_json(formats.from_msgpack<Open>(formats.to_msgpack(open)?)?)? == "{\"id\":7,\"x\":1,\"y\":null,\"k\":[1,-2],\"last\":null}"
+        assert (try formats.to_postcard(open)) is .Err(e) && e.message != ""
     }
 }
 

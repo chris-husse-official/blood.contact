@@ -59,3 +59,15 @@ pub enum TwoForms { A, B { x: u64 } }
 
 @derive(std.Serde) // refused: derive_attr
 pub struct Holds { plain: Plain }
+
+@derive(std.Serde) // refused: derive_attr
+pub struct TwoRests { @std.Json(flatten: true) a: std.Map<str, u8>, @std.Json(flatten: true) b: std.Map<str, u8> }
+
+@derive(std.Serde)
+pub struct Part { a: u8 }
+
+@derive(std.Serde) // refused: derive_attr
+pub struct RestFirst { @std.Json(flatten: true) rest: std.Map<str, u8>, @std.Json(flatten: true) part: Part }
+
+@derive(std.Json) // refused: derive_attr
+pub struct OnlyForSerde { @std.Json(flatten: true) rest: std.Map<str, u8> }
