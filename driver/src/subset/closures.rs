@@ -355,7 +355,11 @@ impl<'tcx> Collector<'_, 'tcx> {
         let types = inputs.map(|(i, ty)| if is_closure(i) { tcx.types.unit } else { *ty });
         let types: Vec<_> = types.chain([signature.output()]).collect();
         // A future ends with the call, and only what it gives comes to Blood.
-        let of_others: Vec<_> = types[..parameters.len()].iter().chain([&gives]).flat_map(|ty| borrows::lifetimes(tcx, *ty)).collect();
+        let of_others: Vec<_> = types[..parameters.len()]
+            .iter()
+            .chain([&gives])
+            .flat_map(|ty| borrows::lifetimes(tcx, *ty))
+            .collect();
         // The lifetime of one that owns all it has says nothing about another.
         let is_owned = |ty: Ty<'tcx>, i: usize| {
             !ty.is_ref() && matches!(&parameters[i].1, Shape::Closure(closure) if closure.kept.is_some())

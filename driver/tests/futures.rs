@@ -315,7 +315,10 @@ fn operations_with_lists_of_values() {
     for name in ["count", "count_some", "swap", "fill"] {
         assert_eq!(function(&view, name)["async"]["start"], Json::Null, "{name}");
         let reason = reason(&view, &format!("start_{name}"));
-        assert!(reason.contains("`list` lends values that stay Blood's: take a `Vec` of them by value"), "{reason}");
+        assert!(
+            reason.contains("`list` lends values that stay Blood's: take a `Vec` of them by value"),
+            "{reason}"
+        );
     }
 }
 
