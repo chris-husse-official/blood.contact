@@ -39,15 +39,15 @@ pub fn sample() -> Order {
 fn bytes(text: str) -> [u8] from { text } { text }
 
 @derive(std.Serde, std.Eq)
-struct Config { name: str, sizes: Vec<u32>, note: std.Option<str> }
+struct Small { name: str, sizes: Vec<u32>, note: std.Option<str> }
 
 test "json" {
     provide { formats.Rust } {
-        let config = Config { name: "héllo", sizes: [1, 2], note: .None }
+        let config = Small { name: "héllo", sizes: [1, 2], note: .None }
         let text = formats.to_json(config)?
         assert text == "{\"name\":\"héllo\",\"sizes\":[1,2],\"note\":null}"
-        assert formats.from_json<Config>(text)? == config
-        assert formats.from_json<Config>("{\"note\": \"x\", \"more\": [{}], \"sizes\": [], \"name\": \"\"}")? == Config { name: "", sizes: [], note: .Some("x") }
+        assert formats.from_json<Small>(text)? == config
+        assert formats.from_json<Small>("{\"note\": \"x\", \"more\": [{}], \"sizes\": [], \"name\": \"\"}")? == Small { name: "", sizes: [], note: .Some("x") }
         let sizes: Vec<u64> = formats.from_json("[18446744073709551615, 0]")?
         assert sizes == [18446744073709551615, 0]
     }
@@ -84,8 +84,8 @@ struct Short { name: str, note: std.Option<str> }
 
 test "two_types_in_one_call" {
     provide { formats.Rust } {
-        let config = Config { name: "n", sizes: [3], note: .Some("why") }
-        assert formats.convert<Config, Short>(config)? == Short { name: "n", note: .Some("why") }
-        assert formats.convert<Vec<Config>, Vec<Short>>([config])? == [Short { name: "n", note: .Some("why") }]
+        let config = Small { name: "n", sizes: [3], note: .Some("why") }
+        assert formats.convert<Small, Short>(config)? == Short { name: "n", note: .Some("why") }
+        assert formats.convert<Vec<Small>, Vec<Short>>([config])? == [Short { name: "n", note: .Some("why") }]
     }
 }

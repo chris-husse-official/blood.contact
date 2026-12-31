@@ -192,7 +192,8 @@ impl Reader<'_> {
         let (mut fields, mut names, mut sorted, mut bits) = (Vec::new(), Vec::new(), Vec::new(), 0);
         for i in 0..self.index() {
             let (name, alias, about, of) = (self.text(), self.text(), self.word(), self.of());
-            for name in [name, alias] {
+            // In the order that serde's derive has them in its messages.
+            for name in [name.min(alias), name.max(alias)] {
                 if !name.is_empty() {
                     names.push(name);
                     sorted.push((name, i));
@@ -1924,14 +1925,14 @@ impl<'de> Visitor<'de> for ToAdjacent<'_> {
                     let i = map.next_value_seed(ToAlone(e))?;
                     variant = Some(i);
                     if let Some(content) = &early {
-                        ToBody { out, e, i, named: false }.deserialize(Kept::<A::Error>::new(content))?;
+                        ToBody { out, e, i, named: true }.deserialize(Kept::<A::Error>::new(content))?;
                         done = true;
                     }
                 }
                 1 if done || early.is_some() => return Err(de::Error::duplicate_field(names[1])),
                 1 => match variant {
                     Some(i) => {
-                        map.next_value_seed(ToBody { out, e, i, named: false })?;
+                        map.next_value_seed(ToBody { out, e, i, named: true })?;
                         done = true;
                     }
                     None => early = Some(map.next_value_seed(Keep { depth: out.depth })?),
@@ -1968,6 +1969,7 @@ impl<'de> Visitor<'de> for ToAdjacent<'_> {
             self.out.words.push(i as u64);
             return Ok(());
         }
+        // A format that has no names for tag and content has none for the fields either, so a list will do.
         match seq.next_element_seed(ToBody { out: &mut *self.out, e: self.e, i, named: false })? {
             Some(()) => Ok(()),
             None => Err(de::Error::invalid_length(1, &self)),

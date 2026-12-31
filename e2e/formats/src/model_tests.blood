@@ -1,0 +1,159 @@
+/// All of `serde`'s data model with Blood's types, next to the same types in Rust: `conformance/formats/src/model.rs`.
+/// Both have to accept the same texts, write the same, and give the same errors.
+namespace formatsapp
+
+@derive(std.Serde)
+struct Numbers { a: u8, b: u16, c: u32, d: u64, e: i8, f: i16, g: i32, h: i64, i: f32, j: f64, k: std.text.Char }
+
+@derive(std.Serde)
+@std.Json(rename_all: "camelCase", deny_unknown_fields: true)
+struct Config {
+    user_name: str
+    @std.Json(rename: "port", alias: "p") listen_port: u16 = 8080
+    all_roles: Vec<str> = ["guest", "user"]
+    @std.Json(omit_empty: true) more: Vec<u8> = []
+    dark: std.Option<bool>
+}
+
+@derive(std.Serde)
+struct Place { x: i64, y: std.Option<i64> }
+
+@derive(std.Serde)
+struct Pin { label: str, @std.Json(flatten: true) at: Place }
+
+@derive(std.Serde)
+@std.Json(transparent: true)
+struct Nest { inner: Vec<Nest> }
+
+@derive(std.Serde)
+struct Lists {
+    fixed: [i16; 3]
+    pair: (str, std.Option<u8>)
+    set: std.BTreeSet<u32>
+    map: std.BTreeMap<i32, Vec<bool>>
+    result: std.Result<u8, str>
+    nested: std.Option<std.Box<Lists>>
+}
+
+@derive(std.Serde)
+@std.Json(rename_all: "snake_case")
+enum Figure { Empty, RoundThing(f64), Line(i32, i32), Box { w: u8, h: u8 } }
+
+@derive(std.Serde)
+@std.Json(tag: "kind")
+enum Event { Quit, Move(Place), Key { code: u32, repeat: std.Option<u8> } }
+
+@derive(std.Serde)
+@std.Json(tag: "t", content: "c")
+enum Beside { None, One(u8), Two(u8, str), Named { a: bool } }
+
+@derive(std.Serde)
+@std.Json(untagged: true)
+enum Either { Number(i64), Text(str), Both { a: u8, b: u8 }, Many(Vec<Either>) }
+
+/// What `formats.echo` does, with `T`.
+fn echo<T: std.Serde>(text: str) -> str needs { formats.Rust } {
+    try { formats.to_json<T>(formats.from_json<T>(text)?)? } catch { formats.Error { message } => "error: $message" }
+}
+
+/// What may differ in an error: where it is, because `serde` loses that inside enums with a tag, and Blood's types don't.
+/// And a variant goes by the name that it has in the input, and not by the one in the program.
+fn without_place(said: str) -> str {
+    said[..said.find(" at line ") ?? said.len()].lower().replace("_", "")
+}
+
+/// Compares both for `text`.
+fn agree<T: std.Serde>(name: str, text: str) needs { formats.Rust, std.test.Asserts } {
+    let rust = try { formats.echo(name, text)? } catch { formats.Message { message } => "error: $message" }
+    let blood = echo<T>(text)
+    // Rust keeps the fields of these until it knows what they are, so of two errors it may find the other one first. And it
+    // then also looks at a number in a field that it goes on to ignore.
+    let is_kept = name == "Event" || name == "Pin"
+    let both_refuse = rust.starts_with("error: ") && blood.starts_with("error: ")
+    let same = blood == rust || (both_refuse && (is_kept || without_place(blood) == without_place(rust)))
+        || (is_kept && rust.contains("number out of range") && text.contains("more"))
+    std.r#test.assert_msg(same, "$name from $text:\n$blood\n$rust")
+}
+
+/// The same for `text`, which both have to accept, for all its beginnings, and with other characters in each place.
+fn agree_on_damaged<T: std.Serde>(name: str, text: str) needs { formats.Rust, std.test.Asserts } {
+    agree<T>(name, text)
+    let said = echo<T>(text)
+    std.r#test.assert_msg(!said.starts_with("error: "), "$name from $text: $said")
+    for at in 0..text.len() {
+        if !text.is_char_boundary(at) { continue }
+        agree<T>(name, text[..at])
+        for with in ["", "0", "-", "\"", "[", "}", ",", "null", "\\u0000", "1e999", "é"] {
+            let end = at + 1
+            while end < text.len() && !text.is_char_boundary(end) { end += 1 }
+            agree<T>(name, "${text[..at]}$with${text[end..]}")
+        }
+    }
+}
+
+test "numbers" {
+    provide { formats.Rust } {
+        agree_on_damaged<Numbers>("Numbers", "{\"a\":255,\"b\":65535,\"c\":4294967295,\"d\":18446744073709551615,\"e\":-128,\"f\":-32768,\"g\":-2147483648,\"h\":-9223372036854775808,\"i\":0.1,\"j\":-1.5e-7,\"k\":\"🦀\"}")
+        agree<Numbers>("Numbers", "{\"a\":256}")
+        agree<Numbers>("Numbers", "{\"a\":-1}")
+        agree<Numbers>("Numbers", "{\"a\":1.0}")
+        agree<Numbers>("Numbers", "[1,2,3,4,5,6,7,8,9,10,\"k\"]")
+    }
+}
+
+test "structs" {
+    provide { formats.Rust } {
+        agree_on_damaged<Config>("Config", "{\"userName\":\"a\\nb\",\"p\":1,\"allRoles\":[],\"more\":[1,2],\"dark\":true}")
+        for text in ["{}", "{\"userName\":\"\"}", "{\"userName\":\"\",\"other\":1}", "{\"userName\":\"\",\"port\":1,\"p\":2}", "[\"x\"]", "[\"x\",1,[],[],null]", "null"] {
+            agree<Config>("Config", text)
+        }
+        agree_on_damaged<Pin>("Pin", "{\"x\":1,\"label\":\"here\",\"y\":-2,\"other\":[{}]}")
+        agree_on_damaged<Nest>("Nest", "[[],[[]]]")
+    }
+}
+
+test "lists_maps_and_results" {
+    provide { formats.Rust } {
+        agree_on_damaged<Lists>("Lists", "{\"fixed\":[1,-2,3],\"pair\":[\"a\",null],\"set\":[3,1,3],\"map\":{\"-1\":[true],\"2\":[]},\"result\":{\"Err\":\"no\"},\"nested\":null}")
+        agree_on_damaged<std.BTreeMap<str, std.Option<u8>>>("Map", "{\"b\":1,\"a\":null,\"b\":2}")
+    }
+}
+
+test "enums" {
+    provide { formats.Rust } {
+        agree_on_damaged<Vec<Figure>>("Figure", "[\"empty\",{\"round_thing\":1.5},{\"line\":[1,-1]},{\"box\":{\"w\":1,\"h\":2}},{\"box\":[3,4]}]")
+        agree_on_damaged<Vec<Event>>("Event", "[{\"kind\":\"Quit\"},{\"x\":1,\"kind\":\"Move\"},{\"kind\":\"Key\",\"code\":1,\"repeat\":2,\"more\":0}]")
+        agree_on_damaged<Vec<Beside>>("Beside", "[{\"t\":\"None\"},{\"t\":\"One\",\"c\":1},{\"c\":[1,\"x\"],\"t\":\"Two\"},{\"t\":\"Named\",\"c\":{\"a\":true}}]")
+        agree_on_damaged<Vec<Either>>("Either", "[-1,\"x\",{\"a\":1,\"b\":2},[[],[\"y\"]]]")
+    }
+}
+
+/// Input that would have no end, or claims to be much larger than it is.
+test "hostile_input" {
+    provide { formats.Rust } {
+        let deep = "[".repeat(200000)
+        agree<Nest>("Nest", deep)
+        agree<Vec<Either>>("Either", deep)
+        assert echo<std.json.Value>(deep).contains("recursion limit exceeded")
+        assert echo<Nest>("${"[".repeat(127)}${"]".repeat(127)}").len() == 254
+        // A length of 2^64 - 1, and as many lists inside each other as there are bytes.
+        let inputs: Vec<Vec<u8>> = [[255, 255, 255, 255, 255, 255, 255, 255, 255, 1], [1u8; 5000].to_vec(), [221, 255, 255, 255, 255]]
+        for data in inputs {
+            assert (try formats.from_postcard<Nest>(data)) is .Err(_)
+            assert (try formats.from_msgpack<Nest>(data)) is .Err(_)
+            assert (try formats.from_bincode<Vec<str>>(data)) is .Err(_)
+        }
+        assert (try formats.from_postcard<Vec<u64>>([255, 255, 255, 255, 255, 255, 255, 255, 255, 1])) is .Err(_)
+        assert (try formats.from_postcard<Vec<()>>([255, 255, 255, 255, 255, 255, 255, 255, 255, 1])) is .Err(_)
+    }
+}
+
+test "any_value" {
+    provide { formats.Rust } {
+        let value: std.json.Value = formats.from_yaml("a: [1, -2, 0.5, yes]\nb: ~\n")?
+        assert formats.to_json(value)? == "{\"a\":[1,-2,0.5,\"yes\"],\"b\":null}"
+        assert formats.from_msgpack<std.json.Value>(formats.to_msgpack(value)?)? == value
+        assert formats.convert<std.json.Value, Place>(std.json.decode("{\"x\": 3}")?)?.x == 3
+        assert (try formats.from_postcard<std.json.Value>([1, 2])) is .Err(_)
+    }
+}
