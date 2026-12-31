@@ -603,3 +603,40 @@ fn the_expected_type_is_that_of_the_innermost_call() {
     let elsewhere = std::thread::spawn(|| serde_json::from_str::<Value>("3").unwrap_err().to_string());
     assert!(elsewhere.join().unwrap().contains("another thread"));
 }
+
+/// `cargo test --release -p formats -- --ignored --nocapture`
+#[test]
+#[ignore = "a measurement"]
+fn speed() {
+    let line = |i: u32| Line { name: format!("article {i}"), count: i, price: f64::from(i) / 8.0 };
+    let orders: Vec<Order> = (0..4500)
+        .map(|i| Order { id: i, lines: (0..3).map(|k| line(i as u32 * 3 + k)).collect(), ..an_order() })
+        .collect();
+    let mut s = Shapes::default();
+    let [u32, u64, i32, f64, text, bool] = [U32, U64, I32, F64, STR, BOOL].map(|k| s.add(&[k]));
+    let line = s.structure("Line", 0, &[("name", "", 0, text), ("count", "", 0, u32), ("price", "", 0, f64)]);
+    let (lines, note, tags) = (s.add(&[16, line]), s.add(&[15, text]), s.add(&[17, text, i32]));
+    let fields = [("id", "", 0, u64), ("note", "", 3, note), ("paid", "", 0, bool), ("lines", "", 0, lines), ("tags", "", 0, tags)];
+    let order = s.structure("Order", 0, &fields);
+    let root = s.add(&[16, order]);
+    let shape = s.finish(30, root);
+    let _expected = expect::<0>(shape);
+    fn best<T>(mut run: impl FnMut() -> T) -> f64 {
+        let time = |run: &mut dyn FnMut() -> T| {
+            let start = std::time::Instant::now();
+            std::hint::black_box(run());
+            start.elapsed().as_secs_f64() * 1e3
+        };
+        (0..60).map(|_| time(&mut run)).fold(f64::MAX, f64::min)
+    }
+    for format in FORMATS.iter().filter(|f| f.name != "yaml" && f.name != "toml" && f.name != "pretty json") {
+        let bytes = write(format, &orders).unwrap();
+        let ours: Value = read(format, &bytes).unwrap();
+        let writing = (best(|| write(format, &orders)), best(|| write(format, &ours)));
+        let reading = (best(|| read::<Vec<Order>>(format, &bytes)), best(|| read::<Value>(format, &bytes)));
+        println!(
+            "{:14} {:7} bytes: write {:.2} ms, derive {:.2}; read {:.2} ms, derive {:.2}",
+            format.name, bytes.len(), writing.1, writing.0, reading.1, reading.0
+        );
+    }
+}
