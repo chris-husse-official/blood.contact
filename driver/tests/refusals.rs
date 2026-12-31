@@ -34,17 +34,16 @@ fn refused_fn(signature: &str, want: &[&str]) {
 
 #[test]
 fn types_that_cannot_cross() {
-    refused_fn("pub fn f() -> Vec<String>", &["`Vec<String>`"]);
+    refused_fn("pub fn f() -> Vec<Obj>", &["`Vec<Obj>`", "`Obj`, which has a private field"]);
     refused(
-        "#[blood::visible] pub struct S { v: u8 } impl S { pub fn list(&self) -> Vec<String> { vec![] } }",
-        &["`S::list`", "`Vec<String>`", "skip"],
+        "#[blood::visible] pub struct S { v: u8 } impl S { pub fn list(&self) -> Vec<S> { vec![] } }",
+        &["`S::list`", "`Vec<S>`", "skip"],
     );
     refused_fn("pub fn f(x: i128)", &["i128"]);
     refused_fn("pub fn f(x: Hidden)", &["Hidden", "blood::visible"]);
     refused_fn("pub fn f(x: Option<Obj>)", &["Option<Obj>"]);
     refused_fn("pub fn f(x: &Option<Obj>)", &["Option<Obj>"]);
     refused_fn("pub fn f(x: Option<&str>)", &["Option<&str>"]);
-    refused_fn("pub fn f(x: Result<u8, u8>)", &["Result<u8, u8>"]);
     refused_fn("pub fn f(x: &mut P)", &["&mut P"]);
     refused_fn("pub fn f(x: &mut str)", &["`&mut str`"]);
     refused_fn("pub fn f(x: &&str)", &["`&&str`"]);
@@ -54,32 +53,80 @@ fn types_that_cannot_cross() {
     refused_fn("pub fn f() -> impl Copy", &["impl Copy"]);
 }
 
-/// Blood owns its texts and lists, so Rust cannot take them over.
+/// Data crosses as a copy, so a change of it would be lost.
 #[test]
-fn owned_text_and_lists_as_parameters() {
-    for ty in ["String", "&String", "&mut String", "Option<String>", "Vec<u8>", "&Vec<u8>"] {
-        refused_fn(&format!("pub fn f(x: {ty})"), &["`x`", &format!("`{ty}`"), "`&str`", "`&[T]`"]);
-    }
+fn changes_of_data() {
     let named = "#[blood::visible] pub struct Named { pub id: u8, pub text: Option<String> }";
-    for ty in ["Named", "&Named", "Option<Named>"] {
-        let source = format!("{named} #[blood::visible] pub fn f(x: {ty}) {{}}");
-        refused(&source, &["`f`", "`x`", &format!("`{ty}`"), "`&str`", "`&[T]`"]);
+    for ty in ["String", "Vec<u8>", "Vec<String>", "Named"] {
+        let source = format!("{named} #[blood::visible] pub fn f(x: &mut {ty}) {{}}");
+        refused(&source, &["`f`", "`x`", &format!("`&mut {ty}`"), "change a copy", "only objects"]);
     }
-    let method = "impl Named { pub fn len(&self) -> u8 { 0 } }";
-    let public = "all fields of `Named` are public";
-    refused(&format!("{named} {method}"), &["`Named::len`", public, "plain struct", "private field", "skip"]);
-    let public = "all fields of `Kind` are public";
-    let kind = "#[blood::visible] pub enum Kind { A(String) } impl Kind { pub fn len(&self) -> u8 { 0 } }";
-    refused(kind, &["`Kind::len`", public, "plain enum", "struct of your own with a private field", "skip"]);
-    let slice = "#[blood::visible] pub fn f(x: &[Named]) {}";
-    refused(&format!("{named} {slice}"), &["`f`", "`Named`", "cannot be the element of a slice"]);
+    let method = "impl Named { pub fn grow(&mut self) {} }";
+    refused(&format!("{named} {method}"), &["`Named::grow`", "`&mut Named`", "change a copy", "skip"]);
+    let borrow = "#[blood::visible] pub fn f(x: &Named) -> &str { loop {} }";
+    refused(&format!("{named} {borrow}"), &["`f`", "borrows from `x`", "crosses as a copy"]);
 }
 
 #[test]
-fn lists_of_other_things() {
-    for element in ["P", "()", "&'static str", "Option<u8>", "Vec<u8>", "char", "i128"] {
-        refused_fn(&format!("pub fn f() -> Vec<{element}>"), &[&format!("`Vec<{element}>`")]);
+fn parts_that_are_no_data() {
+    let of = |element: &str, why: &[&str]| {
+        for list in [format!("Vec<{element}>"), format!("Box<{element}>")] {
+            let shown = format!("it holds a `{element}`");
+            refused_fn(&format!("pub fn f() -> {list}"), &[&[&*format!("`{list}`"), &*shown], why].concat());
+            refused_fn(&format!("pub fn f(x: {list})"), &[&[&*shown], why].concat());
+        }
+    };
+    of("i128", &[]);
+    of("&'static str", &["is a borrow, and data owns all its parts"]);
+    of("Box<str>", &[]);
+    of("Hidden", &["mark it `#[blood::visible]`"]);
+    of("(u8, u8, u8, u8, u8)", &["has more than four parts"]);
+    of("[String; 0]", &["is empty"]);
+    of("[String; 33]", &["use a `Vec`"]);
+    for shared in ["std::rc::Rc<u8>", "std::sync::Arc<u8>"] {
+        refused_fn(&format!("pub fn f(x: {shared})"), &["is shared by all who hold it", "a copy"]);
     }
+    refused_fn("pub fn f(x: std::collections::HashMap<u32, Obj>)", &["`Obj`", "private field"]);
+    refused_fn(
+        "pub fn f() -> std::collections::BTreeMap<[u8; 2], u8>",
+        &["`[u8; 2]`", "cannot be a key in Blood"],
+    );
+    refused(
+        "#[blood::visible] pub enum Never {} #[blood::visible] pub fn f(x: Vec<Never>) {}",
+        &["`f`", "`Never`", "no variants"],
+    );
+}
+
+/// `data` promises that Blood sees all of a type, so the first part that it cannot see is an error, with the way to it.
+#[test]
+fn types_marked_as_data() {
+    refused(
+        "#[blood::visible(data)] pub struct S { pub a: u8, b: Vec<u8> }",
+        &["`S`", "marked as `data`, but it has a private field", "blood::expose(as = Type)"],
+    );
+    refused(
+        "#[blood::visible(data)] pub struct S { pub a: Vec<T> }
+         pub struct T { pub u: Vec<U> }
+         pub enum U { A(std::sync::Arc<u8>) }",
+        &["`S`", "holds a `Arc<u8>` (through `S.a`, `T.u`, `U::A.0`)", "is shared", "or remove `data`"],
+    );
+    refused("#[blood::expose(data)] pub use std::time::Duration;", &["`Duration`", "private field"]);
+}
+
+/// A type that crosses as another one is converted by code of the crate.
+#[test]
+fn types_that_cross_as_another_one() {
+    let expose = "#[blood::expose(as = Num)] pub use std::time::Instant;";
+    let num = "#[blood::visible] pub struct Num { pub x: u64 }";
+    let from = "impl From<&Instant> for Num { fn from(_: &Instant) -> Num { loop {} } }";
+    let wanted =
+        &["`Instant` cannot cross as `Num`", "`impl From<&Instant> for Num`", "`impl From<Num> for Instant`"];
+    refused(&format!("{expose} {num}"), wanted);
+    refused(&format!("{expose} {num} {from}"), wanted);
+    refused(
+        "#[blood::expose(as = Num)] pub use std::time::Instant; #[blood::visible] pub struct Num { x: Vec<u8> }",
+        &["`Instant` cannot cross as `Num`"],
+    );
 }
 
 /// The arguments of `G` grow with every step into it. rustc cannot drop such a value, so a wrapper for `Grows`
@@ -420,26 +467,8 @@ fn types_that_cannot_be_exposed() {
     refused("mod m { mod n { #[blood::expose] pub use std::fs::File; } }", &["`File`", "crate root"]);
 }
 
-/// Advice that cannot be followed is worse than none.
-#[test]
-fn listed_method_of_a_foreign_type_that_owns_text() {
-    let dir = fresh_dir("foreign-text");
-    let library = "pub struct T { pub text: String } impl T { pub fn len(&self) -> u8 { 0 } }";
-    write_crate(&dir, "library", "", &[("src/lib.rs", library)]);
-    let source = "#[blood::expose(methods = [len])] pub use library::T;";
-    let krate =
-        write_crate(&dir, "consumer", "library = { path = \"../library\" }", &[("src/lib.rs", source)]);
-    let out = blood_build_in(Path::new(CARGO_BLOOD), &krate, &dir).output().unwrap();
-    let message = stderr(&out);
-    assert!(!out.status.success());
-    for want in ["`T::len`", "all fields of `T` are public", "struct of your own with a private field"] {
-        assert!(message.contains(want), "no {want} in\n{message}");
-    }
-    assert!(!message.contains("free function") && !message.contains("`&str`"), "{message}");
-}
-
 /// The same crate has to mean the same on every target. This one needs no standard library, so it gets past
-/// the analysis for targets that are not installed: `R` is plain data there, too, and not an object.
+/// the analysis for targets that are not installed: `R` is data there, too, and not an object.
 #[test]
 fn types_do_not_depend_on_the_target() {
     let source = r#"
@@ -455,10 +484,10 @@ fn types_do_not_depend_on_the_target() {
         #[lang = "global_alloc_ty"] pub struct Global;
         #[rustc_diagnostic_item = "Vec"] pub struct Vec<T, A = Global> { p: *const T, a: A }
         #[blood::visible] pub struct R { pub sizes: Vec<usize>, pub offsets: Vec<isize> }
-        #[blood::visible] pub fn f(x: R) { loop {} }
+        #[blood::visible] pub fn f(x: &mut R) { loop {} }
     "#;
     for target in ["x86_64-unknown-linux-gnu", "i686-unknown-linux-gnu", "wasm32-unknown-unknown"] {
-        refused_with(&["--target", target], source, &["`f`", "`R`", "owns a text or a list"]);
+        refused_with(&["--target", target], source, &["`f`", "`&mut R`", "change a copy"]);
     }
 }
 

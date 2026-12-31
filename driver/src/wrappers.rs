@@ -16,6 +16,14 @@
 //! these three words, unchanged and once, to the `0take` function of the element type, which copies the
 //! elements to `dst` and frees the buffer. There is one such function for each element type in use.
 //!
+//! Data of any other size crosses as a stream (see [`crate::parcel`]):
+//!
+//! ```text
+//! __blood_<crate>__0release(parts: *const u64) -> u8     // the six words of a result that has buffers of its own
+//! ```
+//!
+//! `String` and `Vec<scalar>` as parameters are a pointer and a length, too: the wrapper copies them.
+//!
 //! The caller must not pass the address of one object as `&mut T` and, in the same call, a second time in
 //! any way: Rust relies on `&mut` being the only access. The wrappers cannot check that. Blood does, because
 //! it lends the storage of a `&mut` parameter as `mut`. The same holds for a `&mut` slice.
@@ -23,7 +31,8 @@
 //! The call itself stands outside `unsafe`, so rustc checks that it is a safe one.
 
 use crate::encode::{checked, decode, encode};
-use crate::subset::{Crate, Function, Object, Shape, Take};
+use crate::parcel;
+use crate::subset::{Crate, Function, Nested, Object, Shape, Take};
 use std::fmt::Write;
 
 const PRELUDE: &str = r#"
@@ -92,6 +101,15 @@ const PRELUDE: &str = r#"
         0
     }
 
+    /// A list of its own for Rust, of numbers whose size may depend on the target.
+    fn sized<T: rt::convert::TryFrom<U>, U: rt::marker::Copy>(list: &[U]) -> rt::vec::Vec<T> {
+        let fits = |x: &U| match T::try_from(*x) {
+            rt::result::Result::Ok(x) => x,
+            rt::result::Result::Err(_) => rt::panic!("a number from Blood does not fit this target"),
+        };
+        rt::iter::Iterator::collect(rt::iter::Iterator::map(list.iter(), fits))
+    }
+
     fn text_of<E>(error: E, print: impl rt::ops::FnOnce(&E) -> rt::string::String) -> rt::string::String {
         let text = print(&error);
         // Here and not at the end of the function: if this panics, the text is freed.
@@ -122,6 +140,20 @@ pub fn module(krate: &Crate) -> String {
         unsafe {{ {take} }}
     }}
 "
+        );
+    }
+    if krate.uses_streams() {
+        source += &parcel::module(&krate.data, &krate.foreign);
+        let _ = write!(
+            source,
+            "
+    #[unsafe(no_mangle)]
+    pub extern \"C\" fn {}(parts: *const u64) -> u8 {{
+        unsafe {{ stream::release(parts) }}
+        0
+    }}
+",
+            krate.release_symbol()
         );
     }
     krate.functions.iter().for_each(|f| source += &wrapper(f));
@@ -180,7 +212,28 @@ fn argument(i: usize, shape: &Shape) -> Argument {
             new(format!("{a}: {pointer} {element}, {a}_len: u64"), format!("{make}({a}, {len})"))
         }
         Shape::Plain(_) => new(format!("{a}: *const u64"), decode(shape, &a, 0)),
-        Shape::String | Shape::Vec(_) | Shape::Message { .. } => unreachable!("refused as a parameter"),
+        Shape::String => new(
+            format!("{a}: *const u8, {a}_len: u64"),
+            format!("rt::string::String::from(rt::str::from_utf8_unchecked(slice({a}, {len})))"),
+        ),
+        Shape::Vec(element) => {
+            let (in_blood, copy) = match *element {
+                "usize" => ("u64", "sized::<usize, u64>"),
+                "isize" => ("i64", "sized::<isize, i64>"),
+                element => (element, "<[_]>::to_vec"),
+            };
+            new(format!("{a}: *const {in_blood}, {a}_len: u64"), format!("{copy}(slice({a}, {len}))"))
+        }
+        Shape::Nested(Nested { source, passed, .. }) => {
+            let (value, passed) = parcel::argument(source, *passed, &a);
+            Argument {
+                declared: String::new(),
+                prepared: format!("let {a} = {value};"),
+                passed,
+                moves: false,
+            }
+        }
+        Shape::Message { .. } | Shape::Definition(_) => unreachable!("refused as a parameter"),
         Shape::Object(object) => {
             Argument { moves: true, ..new(format!("{a}: *mut {}", object.path), format!("{a}.read()")) }
         }
@@ -201,11 +254,18 @@ fn wrapper(function: &Function) -> String {
     let results = [Some(&function.result), function.error.as_ref()];
     let slots = results.into_iter().flatten().flat_map(objects);
     declared.extend(slots.enumerate().map(|(i, object)| format!("slot{i}: *mut {}", object.path)));
-    declared.extend(arguments.iter().map(|a| a.declared.clone()));
+    declared.extend(arguments.iter().map(|a| a.declared.clone()).filter(|d| !d.is_empty()));
+    let has_stream = function.parameters.iter().any(|(_, shape)| matches!(shape, Shape::Nested(_)));
+    if has_stream {
+        declared.push(parcel::PARAMETERS.into());
+    }
 
     // Moves first: whichever way the wrapper returns, the caller's storage is then empty.
     let (moves, others): (Vec<_>, Vec<_>) = arguments.iter().partition(|a| a.moves);
     let mut body = String::new();
+    if has_stream {
+        let _ = writeln!(body, "            {}", parcel::READER);
+    }
     for argument in moves.into_iter().chain(others) {
         let _ = writeln!(body, "            {}", argument.prepared);
     }

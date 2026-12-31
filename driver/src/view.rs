@@ -2,12 +2,18 @@
 //! because only cargo knows all of them, and their paths depend on where the view ends up.
 
 use crate::fail;
-use crate::subset::{Crate, Field, Function, PlainKind, Shape, Skipped, Take, Variant};
+use crate::parcel;
+use crate::subset::{
+    Crate, Data, Definition, Field, Function, Nested, PlainKind, Shape, Skipped, Take, Variant,
+};
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
 pub fn json(krate: &Crate, library_digest: &str) -> String {
     let rustc = rustc_interface::util::rustc_version_str().expect("a released rustc has a version");
+    let stream = krate.uses_streams().then(|| {
+        format!(r#"{{"release": {}, "depth": {}}}"#, string(&krate.release_symbol()), parcel::DEPTH)
+    });
     let members = [
         ("schema_version", "1".into()),
         ("crate", string(&krate.name)),
@@ -15,9 +21,10 @@ pub fn json(krate: &Crate, library_digest: &str) -> String {
         ("target", string(&krate.target)),
         // `cargo-blood` looks for this line.
         ("lib_digest", string(library_digest)),
-        ("types", lines(krate.types.iter().map(definition))),
+        ("types", lines(krate.types.iter().map(|shape| definition(krate, shape)))),
         ("functions", lines(krate.functions.iter().map(function))),
         ("takes", lines(krate.takes.iter().map(take))),
+        ("stream", optional(stream)),
         ("skipped", lines(krate.skipped.iter().map(skipped))),
     ];
     format!("{{\n{}\n}}\n", members.map(|(key, value)| format!("\"{key}\": {value}")).join(",\n"))
@@ -45,8 +52,29 @@ fn relative(directory: &Path, file: &Path) -> String {
     })
 }
 
-fn definition(shape: &Shape) -> String {
+fn definition(krate: &Crate, shape: &Shape) -> String {
+    let key_mark = |name: &str| {
+        // As a key of a map in Blood, a type needs more than others.
+        if krate.data.iter().any(|d| d.is_key && d.name == name) { r#", "key": true"# } else { "" }
+    };
     match shape {
+        Shape::Definition(Definition { name, is_enum, variants, .. }) => {
+            let fields = |fields: &[(String, String, Data)]| {
+                let one = |(name, _, data): &(String, String, Data)| {
+                    format!(r#"{{"name": {}, "type": {}}}"#, string(name), data.json(&named))
+                };
+                list(fields.iter().map(one))
+            };
+            let key = format!(r#", "stream": true{}"#, key_mark(name));
+            if !is_enum {
+                let fields = fields(&variants[0].fields);
+                return format!(r#"{{"name": {}, "kind": "struct", "fields": {fields}{key}}}"#, string(name));
+            }
+            let variants = variants
+                .iter()
+                .map(|v| format!(r#"{{"name": {}, "fields": {}}}"#, string(&v.name), fields(&v.fields)));
+            format!(r#"{{"name": {}, "kind": "enum", "variants": {}{key}}}"#, string(name), list(variants))
+        }
         Shape::Object(object) => {
             let (name, size) = (string(&object.name), object.size);
             match &object.drop_symbol {
@@ -60,7 +88,8 @@ fn definition(shape: &Shape) -> String {
         Shape::Plain(plain) => match &plain.kind {
             PlainKind::Struct(name) => {
                 let fields = list(plain.variants[0].fields.iter().map(field));
-                format!(r#"{{"name": {}, "kind": "struct", "fields": {fields}}}"#, string(name))
+                let key = key_mark(name);
+                format!(r#"{{"name": {}, "kind": "struct", "fields": {fields}{key}}}"#, string(name))
             }
             PlainKind::Enum(name) => {
                 let variant = |v: &Variant| {
@@ -71,7 +100,8 @@ fn definition(shape: &Shape) -> String {
                     )
                 };
                 let variants = list(plain.variants.iter().map(variant));
-                format!(r#"{{"name": {}, "kind": "enum", "variants": {variants}}}"#, string(name))
+                let key = key_mark(name);
+                format!(r#"{{"name": {}, "kind": "enum", "variants": {variants}{key}}}"#, string(name))
             }
             PlainKind::Unit | PlainKind::Option => unreachable!("not defined by the crate"),
         },
@@ -110,10 +140,15 @@ fn named_type(name: &str, shape: &Shape) -> String {
     format!(r#"{{"name": {}, "type": {}}}"#, string(name), type_use(shape))
 }
 
+fn named(name: &str) -> String {
+    format!(r#"{{"kind": "named", "name": {}}}"#, string(name))
+}
+
 /// A type where it is used: the types of the crate appear by name.
 fn type_use(shape: &Shape) -> String {
-    let named = |name: &str| format!(r#"{{"kind": "named", "name": {}}}"#, string(name));
     match shape {
+        Shape::Nested(Nested { data, .. }) => format!(r#"{{"kind": "stream", "of": {}}}"#, data.json(&named)),
+        Shape::Definition(_) => unreachable!("no use of a type"),
         Shape::Scalar(name) => format!(r#"{{"kind": "{name}"}}"#),
         Shape::Str => r#"{"kind": "str"}"#.into(),
         Shape::Slice { mutable, element } => {

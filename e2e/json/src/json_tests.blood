@@ -1,0 +1,65 @@
+/// The boundary to `serde_json`: its own recursive `Value`, and a typed document that `serde` reads and writes.
+namespace jsonapp
+
+priv const DOCUMENT: str = """
+{"z":[1,-2,0.5,1e300,18446744073709551615],"a":{"héllo":"你好 🦀","":null,"t":[true,false,[],{}]},"m":"\\n\\u0000\\""}
+""".trim()
+
+test "values_match_oracle" {
+    provide { json.Rust } {
+        let value = json.parse(DOCUMENT)?
+        assert json.to_string(value) == json.oracle(DOCUMENT)?
+        assert json.to_string(value) == DOCUMENT.trim().replace("1e300", "1e+300")
+        let assert .Object(all) = value
+        assert all.keys_view() == ["z", "a", "m"]
+        assert all.lookup("z") is .Some(.Array(numbers)) && numbers == [
+            .Number(.Whole(1)), .Number(.Negative(-2)), .Number(.Float(0.5)), .Number(.Float(1e300)), .Number(.Whole(18446744073709551615))
+        ]
+    }
+}
+
+/// A document that Blood changes and Rust prints.
+test "changed_in_blood" {
+    provide { json.Rust } {
+        let value = json.parse("""
+{"list":[1,2],"gone":0,"last":{}}
+""".trim())?
+        let assert .Object(all) = move value
+        let _ = all.shift_remove("gone")
+        let assert .Some(.Array(list)) = all.replace("list", .Null)
+        list.push(.String("né\"w"))
+        all.insert("list", .Array(list))
+        let added: Map<str, json.Value> = Map.new()
+        added.insert("x", .Null)
+        added.insert("y", .Bool(true))
+        all.insert("added", .Object(added))
+        assert json.to_string(.Object(all)) == """
+{"list":[1,2,"né\\"w"],"last":{},"added":{"x":null,"y":true}}
+""".trim()
+    }
+}
+
+test "typed_documents" {
+    provide { json.Rust } {
+        let text = """
+{"name":"main","port":8080,"verbose":true,"ratio":0.25,"servers":[{"host":"a","address":[10,0,0,1],"role":{"kind":"primary"}},{"host":"b","address":[10,0,0,2],"role":{"kind":"replica","of":"a","lag":3}}],"labels":{"a":"1","b":"2"},"limits":{"cpu":[1,2,3]},"next":{"name":"other","port":1,"servers":[]}}
+""".trim()
+        let config = json.read_config(text)?
+        assert config.name == "main" && config.port == 8080 && config.verbose && config.ratio == .Some(0.25)
+        assert config.servers[1] == json.Server { host: "b", address: (10, 0, 0, 2), role: .Replica { of: "a", lag: .Some(3) } }
+        assert config.limits.lookup("cpu") is .Some(cpu) && cpu == [1, 2, 3]
+        assert config.next is .Some(next) && next.view().name == "other" && next.view().next is .None
+        assert json.read_config(json.write_config(config)?)? == config
+        config.servers.push(json.Server { host: "c", address: (1, 2, 3, 4), role: .Primary })
+        config.next = .None
+        let again = json.read_config(json.write_config(config)?)?
+        assert again == config && again.servers.len() == 3
+    }
+}
+
+test "bad_documents_fail" {
+    provide { json.Rust } {
+        assert (try json.parse("[1,")) is .Err(error) && error.message == "EOF while parsing a value at line 1 column 3"
+        assert (try json.read_config("{}")) is .Err(error) && error.message == "missing field `name` at line 1 column 2"
+    }
+}

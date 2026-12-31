@@ -1,0 +1,84 @@
+/// Data of any size by value: every type that a stream can hold, in both directions.
+namespace nestedapp
+
+/// Rust makes a value of every type, Blood reads it and writes it, and Rust compares.
+test "everything_comes_back" {
+    provide { nested.Rust } {
+        for n in 0..12 {
+            let all = nested.make(n)
+            assert nested.is_made(all, n)
+            assert nested.same(all) == all
+        }
+        // More than Rust keeps for the next result.
+        let large = nested.make(200)
+        assert nested.is_made(large, 200)
+        large.points[199] = nested.Point { x: 199.0, y: -0.5, tag: 0 }
+        assert !nested.is_made(large, 200)
+    }
+}
+
+test "parts_are_what_rust_made" {
+    provide { nested.Rust } {
+        let all = nested.make(11)
+        assert all.small == (-1, -32768, -2147483648, -9223372036854775808)
+        assert all.large == (255, 65535, 4294967295, 18446744073709551615)
+        assert all.sizes == (18446744073709551615, -9223372036854775808)
+        assert all.yes && all.letter == 129408 && all.cow == "cow" && all.unit == ()
+        assert all.text == "aaaaaaaaaaa" && all.maybe == .Some(.Some(all.text.clone())) && all.outcome == .Err(all.text.clone())
+        assert all.bytes == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] && all.bools[..4] == [true, false, false, true]
+        assert all.counts[10] == 10 && all.points[3] == nested.Point { x: 3.0, y: -0.5, tag: 3 }
+        assert all.lists[2] == ["", "a"] && all.three == ["a", "héllohéllo", "你好 🦀你好 🦀你好 🦀"] && all.hash[39] == 39
+        assert all.by_name.lookup("2") == .Some([2, 2]) && all.by_name.len() == 11
+        // In the order that both languages derive.
+        let keys = all.by_key.keys_cloned()
+        assert keys[..4] == [.Id(0), .Id(3), .Id(6), .Id(9)] && keys[5] == .Name { text: "\u{0}\u{0}\u{0}\u{0}", part: .Some(std.text.Char('é')) }
+        assert all.names.contains("4") && !all.names.contains("11")
+        assert all.keys.contains((2, .Nothing))
+    }
+}
+
+test "arguments_side_by_side" {
+    provide { nested.Rust } {
+        let tree: nested.Tree = .Many([.Text("x"), .Boxed(Box.new(.Leaf))])
+        assert nested.mixed(["a", "é"], 7, tree, "name", ["c"], .Some("d")) == "a+é+c+d 7 Many([Text(\"x\"), Boxed(Leaf)]) name"
+        assert nested.mixed([], 0, .Leaf, "", [], .None) == " 0 Leaf "
+        assert nested.joined("kept", [1, 2], [3], [nested.Point { x: 1.0, y: 2.0, tag: 3 }, nested.Point { x: 0.5, y: 0.0, tag: 0 }]) == "kept [1, 2] [3] 4.5"
+        assert nested.joined("", [], [], []) == " [] [] -0"
+    }
+}
+
+test "lists_and_failures" {
+    provide { nested.Rust } {
+        assert nested.points(3)[2] == nested.Point { x: 2.0, y: 0.0, tag: 7 }
+        assert nested.words("one two") == ["one", "two"]
+        assert nested.some_words("") is .None && nested.some_words("one") == .Some(["one"])
+        assert (try nested.check([])) is .Err(e) && e == .Nothing
+        assert (try nested.check(["a", "b!", "c!"])) is .Err(e) && e == .Items { bad: ["b!", "c!"] }
+        assert nested.check(["bb", "a"])?.get_cloned("bb") == .Some(2)
+    }
+}
+
+test "methods_of_data" {
+    provide { nested.Rust } {
+        let tree: nested.Tree = .Pair { left: Box.new(.Text("l")), right: .Some(Box.new(.Text("r"))) }
+        assert tree.texts() == ["l", "r"]
+    }
+}
+
+test "deep_values" {
+    provide { nested.Rust } { assert nested.depth(nested.deep(1000)) == 1000 }
+}
+
+/// A value nested too deeply ends the program before anything runs out of stack: in Rust for a result, in Blood for an
+/// argument.
+test "too_deep_traps" {
+    provide { std.test.TrapChild } {
+        provide { nested.Rust } {
+            std.test.expect_trap_msg("assertion_failed", { => let _ = nested.deep(1001) })
+            std.test.expect_trap_msg("assertion_failed", { => let _ = nested.deep(100000) })
+            std.test.expect_trap_msg("assertion_failed", { =>
+                let _ = nested.depth(.Boxed(Box.new(nested.deep(1000))))
+            })
+        }
+    }
+}

@@ -63,6 +63,7 @@ fn view_geom() {
         "types",
         "functions",
         "takes",
+        "stream",
         "skipped",
     ];
     assert_eq!(view.keys(), keys);
@@ -71,6 +72,7 @@ fn view_geom() {
     assert!(view["rustc"].str().starts_with("rustc 1.95.0-nightly ("), "{:?}", view["rustc"]);
     assert_eq!(view["lib_digest"].str(), digest(&out.join("libblood_rust.a")));
     assert!(view["takes"].list().is_empty());
+    assert_eq!(view["stream"], Json::Null);
 
     let name = view["functions"].find("symbol", "__blood_geom__Polygon__name");
     assert_eq!(name["borrows"], Json::Number(0));
@@ -102,14 +104,13 @@ fn expose_plainlib() {
     assert_eq!((moment["kind"].str(), &moment["size"]), ("inline", &Json::Number(16)));
 
     assert_eq!(skipped(&view, "Counter::add_all"), "generic: expose it through a free function");
-    assert_eq!(skipped(&view, "Counter::words"), "the result `Vec<String>` cannot cross to Blood");
+    assert_eq!(view["functions"].find("name", "words")["result"]["kind"].str(), "stream");
     assert_eq!(skipped(&view, "Moment::reset"), "not in the list of `blood::expose`");
-    assert_eq!(view["skipped"].list().len(), 3);
+    assert_eq!(view["skipped"].list().len(), 2);
     // What the list leaves out was the user's choice; the rest has to be said.
     let messages = stderr(&build);
-    for want in ["`Counter::add_all`: generic: expose it through a free function", "`Counter::words`"] {
-        assert!(messages.contains(want), "no {want} in\n{messages}");
-    }
+    let want = "`Counter::add_all`: generic: expose it through a free function";
+    assert!(messages.contains(want), "no {want} in\n{messages}");
     assert!(!messages.contains("reset"), "{messages}");
 
     let sources = sources(&out, &view);
@@ -268,7 +269,7 @@ fn owned_results_in_the_view() {
     assert_eq!(view["takes"], Json::List(takes.into()));
 }
 
-/// A list of anything but scalars makes a type opaque, also when it leads back to the type itself.
+/// A type whose parts are all public is data, also when it leads back to itself. An error without a mark is a text.
 #[test]
 fn recursive_types() {
     let view = compiled(
@@ -276,18 +277,61 @@ fn recursive_types() {
          #[blood::visible] pub struct Node { pub kids: Option<Vec<Node>> }
          #[blood::visible] pub enum Expr { One(u8), Two(Box<Expr>, Box<Expr>), All(Vec<(Expr, u8)>) }
          #[blood::visible] pub struct Pair { pub others: Option<Box<[Pair; 2]>>, pub tuple: (u8, u8) }
+         #[blood::visible] pub struct Closed { pub kids: Vec<Closed>, hidden: u8 }
          #[derive(Debug)] pub enum ParseError { Bad(u32), Many(Vec<ParseError>) }
          #[derive(Debug)] pub struct Chain { pub next: Option<Box<Chain>> }
          #[blood::visible] pub fn tree() -> Tree { loop {} }
+         #[blood::visible] pub fn all(x: &Pair, y: Expr, z: &[Node]) -> u8 { 0 }
          #[blood::visible] pub fn parse() -> Result<u8, ParseError> { loop {} }
          #[blood::visible] pub fn chain() -> Result<u8, Chain> { loop {} }",
     );
-    for name in ["Tree", "Node", "Expr", "Pair"] {
-        assert_eq!(view["types"].find("name", name)["kind"].str(), "object", "{name}");
+    for (name, kind) in [
+        ("Tree", "struct"),
+        ("Node", "struct"),
+        ("Expr", "enum"),
+        ("Pair", "struct"),
+        ("Closed", "object"),
+        ("ParseError", "message"),
+        ("Chain", "message"),
+    ] {
+        assert_eq!(view["types"].find("name", name)["kind"].str(), kind, "{name}");
     }
-    for name in ["ParseError", "Chain"] {
-        assert_eq!(view["types"].find("name", name)["kind"].str(), "message", "{name}");
-    }
+    let of = r#"{"kind": "named", "name": "Tree"}"#;
+    let kids = &view["types"].find("name", "Tree")["fields"].list()[1]["type"];
+    assert_eq!(*kids, Json::parse(&format!(r#"{{"kind": "vec", "of": {of}, "flat": false}}"#)));
+    let tree = view["functions"].find("name", "tree");
+    assert_eq!(tree["result"], Json::parse(&format!(r#"{{"kind": "stream", "of": {of}}}"#)));
+    let stream = Json::parse(r#"{"release": "__blood_good__0release", "depth": 1000}"#);
+    assert_eq!(view["stream"], stream);
+}
+
+/// Types without a mark, that a type marked as `data` reaches, and the same generic type with two arguments.
+#[test]
+fn data_reaches_its_parts() {
+    let view = compiled(
+        "#[blood::visible(data)] pub struct Statement { pub all: Vec<List<Expr>>, pub names: List<String> }
+         pub struct List<T> { pub items: Vec<T>, pub kind: Kind }
+         pub enum Expr { Value(char), In(Box<Expr>, List<Expr>) }
+         #[repr(C)] #[derive(Clone, Copy)] pub struct Point { pub x: f32, pub y: f32 }
+         #[derive(Hash, PartialEq, Eq)] pub enum Kind { Bare, Quoted(Quote) }
+         #[derive(Hash, PartialEq, Eq)] pub struct Quote(pub u8);
+         #[blood::visible] pub fn parse() -> Vec<Statement> { loop {} }
+         #[blood::visible] pub fn kinds() -> std::collections::HashMap<Kind, Vec<usize>> { loop {} }",
+    );
+    let names: Vec<_> = view["types"].list().iter().map(|t| t["name"].str()).collect();
+    assert_eq!(names, ["Statement", "Expr", "Kind", "Quote", "List_Expr", "List_String"]);
+    let expr = r#"{"name": "Expr", "kind": "enum", "variants": [
+        {"name": "Value", "fields": [{"name": "0", "type": {"kind": "char"}}]},
+        {"name": "In", "fields": [
+            {"name": "0", "type": {"kind": "box", "of": {"kind": "named", "name": "Expr"}}},
+            {"name": "1", "type": {"kind": "named", "name": "List_Expr"}}]}], "stream": true}"#;
+    assert_eq!(*view["types"].find("name", "Expr"), Json::parse(expr));
+    // Blood has to be able to look it up.
+    assert_eq!(view["types"].find("name", "Quote")["key"], Json::Bool(true));
+    let kinds = r#"{"kind": "stream", "of": {"kind": "map",
+        "key": {"kind": "named", "name": "Kind"},
+        "value": {"kind": "vec", "of": {"kind": "usize"}, "flat": true}, "sorted": false}}"#;
+    assert_eq!(view["functions"].find("name", "kinds")["result"], Json::parse(kinds));
 }
 
 /// What a type with a lifetime borrows from is the business of each function: `borrows` names the parameter. If

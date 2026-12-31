@@ -26,6 +26,7 @@ extern crate rustc_trait_selection;
 
 mod encode;
 mod marks;
+mod parcel;
 mod subset;
 mod view;
 mod wrappers;

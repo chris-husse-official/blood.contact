@@ -1,0 +1,47 @@
+/* What Blood never writes: the wrappers read streams that are wrong. Each is a panic, and nothing is read outside of
+ * the buffers. */
+#include "check.h"
+
+#define N(name) __blood_nested__##name
+uint8_t N(mixed)(uint64_t *out, uint8_t n, const char *name, uint64_t name_len, const uint64_t *words, uint64_t len,
+                 const char *texts, uint64_t texts_len);
+uint8_t N(check)(uint64_t *out, const uint64_t *words, uint64_t len, const char *texts, uint64_t texts_len);
+uint8_t N(is_made)(uint64_t *out, uint64_t n, const uint64_t *words, uint64_t len, const char *texts, uint64_t texts_len);
+uint8_t N(points)(uint64_t *out, uint64_t n);
+uint8_t N(deep)(uint64_t *out, uint64_t n);
+uint8_t N(depth)(uint64_t *out, const uint64_t *words, uint64_t len, const char *texts, uint64_t texts_len);
+uint8_t N(0release)(const uint64_t *parts);
+
+int main(void) {
+    uint64_t out[6];
+    /* ["é", "ab"], and what Rust says about it. */
+    const uint64_t good[] = {2, 2, 2};
+    CHECK(N(check)(out, good, 3, "\xc3\xa9" "ab", 4) == 0);
+    CHECK(out[1] == 5 && out[3] == 4 && out[4] == 0 && out[5] == 0);
+    CHECK(memcmp((char *)(uintptr_t)out[2], "ab\xc3\xa9", 4) == 0);
+
+    /* An end that comes too early, a list that is longer than all memory, a text that is, and half a character. */
+    CHECK(N(check)(out, good, 2, "\xc3\xa9" "ab", 4) == 2);
+    CHECK(N(check)(out, good, 0, "", 0) == 2);
+    const uint64_t many[] = {UINT64_MAX, 0, 0};
+    CHECK(N(check)(out, many, 3, "", 0) == 2);
+    const uint64_t large[] = {1, UINT64_MAX};
+    CHECK(N(check)(out, large, 2, "ab", 2) == 2);
+    const uint64_t half[] = {1, 1};
+    CHECK(N(check)(out, half, 2, "\xc3\xa9", 2) == 2);
+    /* A variant that is not there. */
+    const uint64_t variant[] = {0, 77, 0};
+    CHECK(N(mixed)(out, 1, "", 0, variant, 3, "", 0) == 2);
+
+    /* What is larger than what the thread keeps belongs to the caller. */
+    CHECK(N(points)(out, 3) == 0 && out[1] == 10 && out[4] == 0);
+    CHECK(((double *)(uintptr_t)out[0])[4] == 1.0);
+    CHECK(N(points)(out, 100000) == 0 && out[1] == 300001 && out[4] >= out[1]);
+    CHECK(N(0release)(out) == 0);
+
+    /* The deepest value, one that is deeper, and one that would be too deep to be dropped. */
+    CHECK(N(deep)(out, 1000) == 0 && out[1] == 1001);
+    CHECK(N(deep)(out, 1001) == 2);
+    CHECK(N(deep)(out, 1000000) == 2);
+    return 0;
+}

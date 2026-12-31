@@ -6,10 +6,12 @@
 //! - an owned `String` or `Vec` is three: pointer, length and capacity. Blood hands them to the function that
 //!   takes the buffer over (see [`crate::wrappers`]);
 //! - an error that is not plain is its text, as a `String`;
-//! - an object is no word at all: it goes into its own slot.
+//! - an object is no word at all: it goes into its own slot;
+//! - data of any other size is the six words that say where its stream is (see [`crate::parcel`]).
 //!
 //! The functions here return Rust source.
 
+use crate::parcel;
 use crate::subset::{Plain, PlainKind, Shape, Variant};
 use std::fmt::Write;
 
@@ -19,6 +21,8 @@ pub fn words(shape: &Shape) -> usize {
         Shape::Str | Shape::Slice { .. } => 2,
         Shape::String | Shape::Vec(_) | Shape::Message { .. } => 3,
         Shape::Object(_) => 0,
+        Shape::Nested(_) => parcel::WORDS,
+        Shape::Definition(_) => unreachable!("no use of a type"),
         Shape::Plain(plain) => {
             let fields = |v: &Variant| v.fields.iter().map(|f| words(&f.shape)).sum::<usize>();
             plain.is_tagged() as usize + plain.variants.iter().map(fields).max().unwrap_or(0)
@@ -73,7 +77,8 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
             *slots += 1;
             format!("slot{}.write({value}); ", *slots - 1)
         }
-        Shape::Ref { .. } => unreachable!("refused as a result"),
+        Shape::Ref { .. } | Shape::Definition(_) => unreachable!("refused as a result"),
+        Shape::Nested(_) => format!("stream::pack(out.add({at}), {value}); "),
         Shape::Plain(plain) => {
             let mut arms = String::new();
             for (number, variant) in plain.variants.iter().enumerate() {
