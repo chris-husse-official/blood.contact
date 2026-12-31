@@ -555,6 +555,35 @@ fn tuples_arrays_and_chars_in_the_view() {
     assert_eq!(function("nested")["result"], json(&option(&kind("u64"))));
 }
 
+/// Rust's `Duration` is the one of Blood, wherever a scalar can be. In memory the two differ.
+#[test]
+fn durations_in_the_view() {
+    let view = compiled(
+        "use std::time::Duration;
+         #[blood::visible] pub struct Pause { pub before: Duration, pub times: u32 }
+         #[blood::visible] pub struct Plan { pub all: Vec<Duration> }
+         #[blood::visible] pub fn twice(of: Duration, more: Option<Duration>, by: &Duration, pause: Pause) -> Duration { loop {} }
+         #[blood::visible] pub fn check() -> Result<(Duration, u8), String> { loop {} }
+         #[blood::visible] pub fn all(of: &[Duration], pauses: &[Pause]) -> Plan { loop {} }
+         #[blood::visible] pub fn each(f: impl Fn(Duration) -> Duration) { loop {} }",
+    );
+    let function = |name: &str| view["functions"].find("name", name);
+    let duration = Json::parse(r#"{"kind": "duration"}"#);
+    let twice = function("twice");
+    assert_eq!(twice["result"], duration);
+    let parameters = twice["params"].list();
+    assert_eq!(parameters[0]["type"], duration);
+    assert_eq!(parameters[1]["type"]["of"], duration);
+    assert_eq!(parameters[2]["type"]["to"], duration);
+    assert_eq!(view["types"].find("name", "Pause")["fields"].list()[0]["type"], duration);
+    assert_eq!(function("check")["result"]["parts"].list()[0], duration);
+    assert!(function("all")["params"].list().iter().all(|p| p["type"]["kind"].str() == "stream"));
+    assert_eq!(function("all")["result"]["kind"].str(), "stream");
+    let plan = &view["types"].find("name", "Plan")["fields"].list()[0]["type"];
+    assert_eq!((plan["kind"].str(), &plan["flat"], &plan["of"]), ("vec", &Json::Bool(false), &duration));
+    assert_eq!(function("each")["params"].list()[0]["type"]["params"].list().len(), 1);
+}
+
 /// A type whose fields are public looks like data. If it is none, the view says so, and why.
 #[test]
 fn objects_with_public_fields_in_the_view() {

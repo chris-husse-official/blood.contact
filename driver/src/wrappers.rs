@@ -46,7 +46,7 @@ use crate::erased;
 use crate::exact;
 use crate::operations::operations;
 use crate::parcel;
-use crate::subset::{Crate, Function, Nested, Object, Shape};
+use crate::subset::{Crate, Function, Nested, Object, Shape, is_loose};
 use std::fmt::Write;
 
 const PRELUDE: &str = r#"
@@ -111,6 +111,16 @@ const PRELUDE: &str = r#"
             rt::result::Result::Err(_) => rt::panic!("a number from Blood does not fit this target"),
         };
         rt::iter::Iterator::collect(rt::iter::Iterator::map(list.iter(), fits))
+    }
+
+    /// Blood counts nanoseconds in an `i64`, which are 292 years.
+    fn nanoseconds(of: &rt::time::Duration) -> u64 {
+        rt::cmp::Ord::min(of.as_nanos(), i64::MAX as u128) as u64
+    }
+
+    /// No time is left where Blood's is negative, as in `end - now`.
+    fn duration(nanoseconds: u64) -> rt::time::Duration {
+        rt::time::Duration::from_nanos(rt::cmp::Ord::max(nanoseconds as i64, 0) as u64)
     }
 
     fn hash_of<T: rt::hash::Hash>(value: &T) -> u64 {
@@ -379,7 +389,7 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
     match shape {
         Shape::Scalar("usize") => new(format!("{a}: u64"), checked("usize", "u64", &a)),
         Shape::Scalar("isize") => new(format!("{a}: i64"), checked("isize", "i64", &a)),
-        Shape::Scalar(name) if *name != "char" => new(format!("{a}: {name}"), a.clone()),
+        Shape::Scalar(name) if !is_loose(name) => new(format!("{a}: {name}"), a.clone()),
         // Blood's `str` is always UTF-8.
         Shape::Str => new(
             format!("{a}: *const u8, {a}_len: u64"),
@@ -394,7 +404,7 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
             let (pointer, make) = if *mutable { ("*mut", "slice_mut") } else { ("*const", "slice") };
             new(format!("{a}: {pointer} {element}, {a}_len: u64"), format!("{make}({a}, {len})"))
         }
-        Shape::Plain(_) | Shape::Scalar("char") => {
+        Shape::Plain(_) | Shape::Scalar(_) => {
             let (declared, prepared) = plain_argument(&a, shape);
             Argument { moves: shape.holds_element(), ..new(declared, prepared) }
         }
@@ -419,8 +429,7 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
         Shape::Message { .. }
         | Shape::Copied(_)
         | Shape::Cow(_)
-        | Shape::Definition(_)
-        | Shape::Scalar(_) => {
+        | Shape::Definition(_) => {
             unreachable!("refused as a parameter")
         }
         Shape::Element { number, .. } => {

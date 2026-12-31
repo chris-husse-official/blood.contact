@@ -211,11 +211,11 @@ impl Shape {
         }
     }
 
-    /// Whether a tuple, an array or a `char` is a part of such plain data. Blood does not lay them out as Rust does, so
+    /// Whether a tuple, an array, a `char` or a `Duration` is a part of such plain data. Blood does not lay them out as Rust does, so
     /// it cannot read a slice of them in place.
     fn has_loose_parts(&self) -> bool {
         match self {
-            Shape::Scalar(name) => *name == "char",
+            Shape::Scalar(name) => is_loose(name),
             Shape::Plain(Plain { kind: PlainKind::Tuple | PlainKind::Array, .. }) => true,
             Shape::Plain(plain) => {
                 plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.has_loose_parts())
@@ -789,6 +789,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         }
         match *ty.kind() {
             ty::Char => Some(Shape::Scalar("char")),
+            ty::Adt(adt, _) if self.is_duration(adt) => Some(Shape::Scalar("duration")),
             ty::Tuple(parts) if TUPLES.contains(&parts.len()) => {
                 parts.iter().map(|part| self.data(part, unexposed)).collect::<Option<_>>().map(tuple)
             }
@@ -1011,6 +1012,13 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         self.tcx.is_lang_item(adt.did(), LangItem::String)
     }
 
+    /// Whether it is the `Duration` of the standard library, and the crate says nothing else about that.
+    fn is_duration(&self, adt: AdtDef<'tcx>) -> bool {
+        self.tcx.is_diagnostic_item(Symbol::intern("Duration"), adt.did())
+            && self.exposed(adt.did()).is_none()
+            && !self.stand_ins.iter().any(|s| s.item == adt.did())
+    }
+
     fn is_vec(&self, adt: AdtDef<'tcx>) -> bool {
         self.tcx.is_diagnostic_item(sym::Vec, adt.did())
     }
@@ -1045,6 +1053,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             // In Blood these have 64 bits on every target.
             ty::Int(ty::IntTy::Isize) | ty::Uint(ty::UintTy::Usize) => (size == 8).then_some((size, align)),
             ty::Bool | ty::Int(_) | ty::Uint(_) | ty::Float(_) => Some((size, align)),
+            ty::Adt(adt, _) if self.is_duration(adt) => None,
             ty::Adt(adt, args) if adt.is_struct() => {
                 let (mut end, mut max_align) = (0u64, 1);
                 for (i, field) in adt.non_enum_variant().fields.iter().enumerate() {
@@ -1522,7 +1531,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             return Ok(self.nested(ty, data, Passed::ByValue));
         }
         match (self.data(ty, &mut unexposed), unexposed.first()) {
-            (None | Some(Shape::String | Shape::Vec(_) | Shape::Cow(_) | Shape::Scalar("char")), _) => {}
+            (None | Some(Shape::String | Shape::Vec(_) | Shape::Cow(_)), _) => {}
+            (Some(Shape::Scalar(name)), _) if is_loose(name) => {}
             (Some(Shape::Plain(Plain { kind: PlainKind::Tuple | PlainKind::Array, .. })), _) => {}
             (Some(data), None) => return Ok(data),
             (Some(_), Some(part)) => {
@@ -1631,6 +1641,11 @@ fn scalar(ty: Ty<'_>) -> Option<&'static str> {
         ty::Float(float @ (ty::FloatTy::F32 | ty::FloatTy::F64)) => Some(float.name_str()),
         _ => None,
     }
+}
+
+/// Whether a value of this scalar is not in Blood's memory what it is in Rust's.
+pub fn is_loose(scalar: &str) -> bool {
+    matches!(scalar, "char" | "duration")
 }
 
 /// How many parts a tuple may have: as many as Blood's standard library can compare.
