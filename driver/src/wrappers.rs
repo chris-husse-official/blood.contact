@@ -92,6 +92,12 @@ const PRELUDE: &str = r#"
         0
     }
 
+    fn hash_of<T: rt::hash::Hash>(value: &T) -> u64 {
+        let mut hasher = rt::hash::DefaultHasher::new();
+        value.hash(&mut hasher);
+        rt::hash::Hasher::finish(&hasher)
+    }
+
     fn text_of<E>(error: E, print: impl rt::ops::FnOnce(&E) -> rt::string::String) -> rt::string::String {
         let text = print(&error);
         // Here and not at the end of the function: if this panics, the text is freed.

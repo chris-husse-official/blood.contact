@@ -1,0 +1,138 @@
+/// What Blood must refuse while something borrows from a regex or a text: see `e2e/refused`. Everything else here has
+/// to be accepted.
+namespace refusedregexapp
+
+fn regex() -> rx.Regex needs { rx.Rust } fails { rx.Error } { rx.Regex.new("a+")? }
+fn read(text: str) -> u64 { text.len() }
+
+// ---- an iterator keeps both the regex and the text
+
+fn iterator_blocks_release_of_the_regex(text: str) needs { rx.Rust } fails { rx.Error } {
+    let re = regex()?
+    let matches = re.find_iter(text)
+    re.release() // refused: live_view
+    let _ = matches.next()
+    matches.release()
+}
+
+fn iterator_blocks_change_of_the_text(re: rx.Regex, mut text: str) needs { rx.Rust } {
+    let matches = re.find_iter(text)
+    text.push("a") // refused: live_view
+    let _ = matches.next()
+    matches.release()
+}
+
+fn iterator_cannot_escape(re: rx.Regex) -> rx.Matches needs { rx.Rust } {
+    let text = "aaa".clone()
+    re.find_iter(text) // refused: view_escapes
+}
+
+fn iterator_of_the_parameters(re: rx.Regex, text: str) -> rx.Matches needs { rx.Rust } { re.find_iter(text) }
+
+fn iterator_from_elsewhere_keeps_both(re: rx.Regex, mut text: str) needs { rx.Rust } {
+    let matches = iterator_of_the_parameters(re, text)
+    text.push("a") // refused: live_view
+    matches.release()
+}
+
+// ---- a match keeps the text, and only the text
+
+fn match_blocks_change_of_the_text(re: rx.Regex, mut text: str) -> u64 needs { rx.Rust } {
+    let matches = re.find_iter(text)
+    let first = matches.next()
+    matches.release()
+    text.push("a") // refused: live_view
+    if first is .Some(m) { m.len() } else { 0 }
+}
+
+fn kept_matches_block_change_of_the_text(re: rx.Regex, mut text: str) -> u64 needs { rx.Rust } {
+    let kept: Vec<rx.Match> = []
+    let matches = re.find_iter(text)
+    while matches.next() is .Some(m) { kept.push(m) }
+    matches.release()
+    text.push("a") // refused: live_view
+    kept.len()
+}
+
+fn match_cannot_escape(re: rx.Regex) -> std.Option<rx.Match> needs { rx.Rust } {
+    let text = "aaa".clone()
+    re.find(text) // refused: view_escapes
+}
+
+fn match_of_an_iterator_cannot_escape(re: rx.Regex) -> std.Option<rx.Match> needs { rx.Rust } {
+    let text = "aaa".clone()
+    let matches = re.find_iter(text)
+    let first = matches.next()
+    matches.release()
+    first // refused: view_escapes
+}
+
+fn match_outlives_the_rest(text: str) -> std.Option<rx.Match> needs { rx.Rust } fails { rx.Error } {
+    let re = regex()?
+    let matches = re.find_iter(text)
+    let first = matches.next()
+    matches.release()
+    re.release()
+    first
+}
+
+fn text_of_a_match_blocks_change(re: rx.Regex, mut text: str) -> u64 needs { rx.Rust } {
+    let found: view str = ""
+    if re.find(text) is .Some(m) { found = m.as_str() }
+    text.push("a") // refused: live_view
+    read(found)
+}
+
+fn change_after_the_last_use(re: rx.Regex, mut text: str) -> u64 needs { rx.Rust } {
+    let n = if re.find(text) is .Some(m) { read(m.as_str()) } else { 0 }
+    text.push("a")
+    n
+}
+
+// ---- values that borrow from values that borrow
+
+fn groups_keep_the_captures(re: rx.Regex, text: str) needs { rx.Rust } {
+    let assert .Some(c) = re.captures(text)
+    let groups = c.iter()
+    c.release() // refused: live_view
+    let _ = groups.next()
+    groups.release()
+}
+
+fn group_outlives_the_captures(re: rx.Regex, text: str) -> std.Option<rx.Match> needs { rx.Rust } {
+    let assert .Some(c) = re.captures(text)
+    let group = c.get(0)
+    c.release()
+    group
+}
+
+fn names_keep_the_regex(move re: rx.Regex) needs { rx.Rust } {
+    let names = re.capture_names()
+    re.release() // refused: live_view
+    names.release()
+}
+
+fn part_of_a_split_blocks_change(re: rx.Regex, mut text: str) -> u64 needs { rx.Rust } {
+    let split = re.split(text)
+    let part = split.next() ?? ""
+    split.release()
+    text.push("a") // refused: live_view
+    read(part)
+}
+
+// ---- one user at a time, and one release
+
+fn iterator_is_released(re: rx.Regex, text: str) needs { rx.Rust } {
+    let matches = re.find_iter(text)
+    let _ = matches.next() // refused: linear_not_consumed
+}
+
+fn iterator_is_released_once(re: rx.Regex, text: str) needs { rx.Rust } {
+    let matches = re.find_iter(text)
+    matches.release()
+    let _ = matches.next() // refused: use_after_move
+}
+
+fn next_needs_the_only_access(matches: rx.Matches) needs { rx.Rust } {
+    let _ = matches.next() // refused: cannot_mutate_immutable_borrow
+}

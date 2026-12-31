@@ -2,17 +2,17 @@
 //!
 //! The description holds no compiler types, so it outlives the analysis run.
 
+use crate::borrows::{self, Source};
 use crate::marks::{self, ExposedType, Methods};
+use crate::traits::{self, TraitMethod};
 use rustc_hir::LangItem;
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId, LOCAL_CRATE};
 use rustc_infer::infer::TyCtxtInferExt;
-use rustc_infer::infer::outlives::env::OutlivesEnvironment;
 use rustc_middle::middle::stability::EvalResult;
-use rustc_middle::ty::{self, AdtDef, FnSig, Region, Ty, TyCtxt, TypingEnv};
-use rustc_span::{DUMMY_SP, Span, kw, sym};
+use rustc_middle::ty::{self, AdtDef, Ty, TyCtxt, TypingEnv};
+use rustc_span::{DUMMY_SP, Span, Symbol, kw, sym};
 use rustc_trait_selection::infer::InferCtxtExt;
-use rustc_trait_selection::regions::OutlivesEnvironmentBuildExt;
 use rustc_trait_selection::traits::{ObligationCause, ObligationCtxt};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
@@ -64,6 +64,15 @@ pub enum Shape {
 }
 
 impl Shape {
+    /// The opaque type in a result, if it has one.
+    pub fn opaque(&self) -> Option<&Object> {
+        match self {
+            Shape::Object(object) => Some(object),
+            Shape::Plain(Plain { kind: PlainKind::Option, variants }) => variants[1].fields[0].shape.opaque(),
+            _ => None,
+        }
+    }
+
     /// The element types of the buffers that such a value may own.
     pub fn buffers(&self) -> BTreeSet<&'static str> {
         match self {
@@ -91,6 +100,8 @@ pub enum PlainKind {
     Struct(String),
     Enum(String),
     Option,
+    /// `core::cmp::Ordering`
+    Ordering,
 }
 
 #[derive(Clone)]
@@ -116,6 +127,8 @@ pub struct Object {
     /// Blood does that, with what the view says about each function.
     pub path: String,
     pub size: u64,
+    /// How many lifetimes the type has. For each, Blood keeps what the value borrows from.
+    pub lifetimes: usize,
     /// The wrapper that drops it. A `Copy` type has none: Blood keeps its bytes inline and copies them.
     pub drop_symbol: Option<String>,
 }
@@ -129,15 +142,8 @@ pub struct Function {
     /// The result, or `T` of a `Result<T, E>`.
     pub result: Shape,
     pub error: Option<Shape>,
-    /// The parameter that the result borrows from, or whose own borrow it passes on. Only a `Copy` value passes
-    /// one on, and nothing borrows from the value itself, so the parameter's type tells which of the two it is.
-    pub borrows: Option<usize>,
-}
-
-impl Function {
-    fn blood_name(&self) -> String {
-        self.owner.iter().chain([&self.name]).map(String::as_str).collect::<Vec<_>>().join("::")
-    }
+    /// What each lifetime in the result comes from, in the order in which they stand in it. None: `'static`.
+    pub borrows: Vec<Vec<Source>>,
 }
 
 /// Describes the crate. Everything that cannot cross is reported as a compile error, or as skipped if the
@@ -165,7 +171,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
         functions.extend(collector.methods(t));
     }
     for item in marked.functions {
-        match collector.function(item, None) {
+        match collector.function(item, None, None) {
             Ok(function) => functions.push(function),
             Err(why) => {
                 let message = format!("cannot be exposed: {why}. Change the function, or remove its mark");
@@ -173,7 +179,6 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
             }
         }
     }
-    collector.check_lenders(&functions);
     let messages = functions.iter().filter_map(|f: &Function| match &f.error {
         Some(message @ Shape::Message { name, .. }) => Some((name, message.clone())),
         _ => None,
@@ -228,6 +233,7 @@ struct Refusal<'tcx> {
     why: &'static str,
 }
 
+const NOT_LISTED: &str = "not in the list of `blood::expose`";
 const UNSUPPORTED: &str = "cannot cross to Blood";
 
 struct Collector<'a, 'tcx> {
@@ -277,8 +283,6 @@ impl<'tcx> Collector<'_, 'tcx> {
         let generics = tcx.generics_of(t.item);
         if generics.requires_monomorphization(tcx) {
             error("is generic: Blood can only see types without parameters");
-        } else if generics.count() > 1 {
-            error("has more than one lifetime parameter, and a value in Blood borrows from one owner");
         } else if !generics.is_empty() && self.holds_exclusive_borrow(t.item) {
             error(
                 "has a lifetime parameter and holds a `&mut`. Its value has to be the only one to use what it \
@@ -365,9 +369,14 @@ impl<'tcx> Collector<'_, 'tcx> {
                 Err(why) => return refuse(self, &format!("cannot be exposed: {why}. Rename it")),
             }
         }
-        let lifetime = if tcx.generics_of(t.item).is_empty() { "" } else { "<'static>" };
-        let (name, path) = (t.name.to_string(), format!("{}{lifetime}", self.paths[&t.item]));
-        let object = Object { name, path, size: layout.size.bytes(), drop_symbol };
+        let lifetimes = tcx.generics_of(t.item).count();
+        let arguments = if lifetimes == 0 {
+            String::new()
+        } else {
+            format!("<{}>", vec!["'static"; lifetimes].join(", "))
+        };
+        let (name, path) = (t.name.to_string(), format!("{}{arguments}", self.paths[&t.item]));
+        let object = Object { name, path, size: layout.size.bytes(), lifetimes, drop_symbol };
         self.objects.insert(t.item, object.clone());
         Some(Shape::Object(object))
     }
@@ -392,6 +401,15 @@ impl<'tcx> Collector<'_, 'tcx> {
             }
             ty::Adt(adt, args) if self.is_option(adt) => Some(option(self.data(args.type_at(0), unexposed)?)),
             ty::Adt(adt, _) if self.is_string(adt) => Some(Shape::String),
+            ty::Adt(adt, _) if self.tcx.is_lang_item(adt.did(), LangItem::OrderingEnum) => {
+                let variant = |name: &str| Variant {
+                    name: name.into(),
+                    path: format!("rt::cmp::Ordering::{name}"),
+                    fields: Vec::new(),
+                };
+                let variants = ["Less", "Equal", "Greater"].map(variant).to_vec();
+                Some(Shape::Plain(Plain { kind: PlainKind::Ordering, variants }))
+            }
             ty::Adt(adt, args) if self.is_vec(adt) => {
                 // The take function frees the buffer with the global allocator.
                 let allocator = args.type_at(1).ty_adt_def()?;
@@ -471,7 +489,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 Some(object) => Ok(Shape::Object(object.clone())),
                 None if adt.did().is_local() => refuse(self.how_to_expose(adt.did())),
                 // Only these can be exposed at all.
-                None if args.len() == args.regions().count() && args.len() < 2 && !adt.is_union() => {
+                None if args.len() == args.regions().count() && !adt.is_union() => {
                     if self.is_nameable(adt) {
                         refuse(self.how_to_expose(adt.did()))
                     } else {
@@ -555,11 +573,22 @@ impl<'tcx> Collector<'_, 'tcx> {
         let impls = tcx.inherent_impls(t.item).iter();
         let items = impls.flat_map(|i| tcx.associated_items(*i).in_definition_order());
         let methods: Vec<_> = items.filter(|f| f.is_fn() && tcx.visibility(f.def_id).is_public()).collect();
+        let is_plain = self.plain(tcx.type_of(t.item).instantiate_identity()).is_some();
+        let of_traits: Vec<_> = (traits::METHODS.iter())
+            .filter(|m| m.for_plain || !is_plain)
+            .filter_map(|m| Some((m, m.find(tcx, t.item)?)))
+            // A `Copy` type is copied in Blood itself.
+            .filter(|(m, _)| m.name != "duplicate" || self.objects[&t.item].drop_symbol.is_some())
+            .collect();
         if let Methods::Listed(names) = &t.methods {
-            for name in names.iter().filter(|n| methods.iter().all(|m| m.name() != n.name)) {
+            let has = |name: Symbol| {
+                methods.iter().any(|m| m.name() == name)
+                    || of_traits.iter().any(|(m, _)| m.name == name.as_str())
+            };
+            for name in names.iter().filter(|n| !has(n.name)) {
                 let message = format!(
-                    "has no public method `{name}` of its own. A method of a trait is reached through a \
-                     free function"
+                    "has no public method `{name}`, neither of its own nor from a trait that Blood knows. A \
+                     method of another trait is reached through a free function"
                 );
                 self.error(name.span, t.name.as_str(), &message);
             }
@@ -567,6 +596,39 @@ impl<'tcx> Collector<'_, 'tcx> {
 
         let no_self = self.why_no_self(t);
         let (mut functions, mut left_out) = (Vec::new(), Vec::new());
+        for (of_trait, implemented) in of_traits {
+            let item = format!("{}::{}", t.name, of_trait.name);
+            let listed = match &t.methods {
+                Methods::Listed(names) => match names.iter().find(|n| n.name.as_str() == of_trait.name) {
+                    Some(name) => Some(name.span),
+                    None => {
+                        self.skipped.push(Skipped { item, reason: NOT_LISTED.into() });
+                        continue;
+                    }
+                },
+                _ => None,
+            };
+            if methods.iter().any(|m| m.name().as_str() == of_trait.name) {
+                // Then this is the one that the list means, too.
+                let reason = "the type has a method of its own with the name of this one from a trait".into();
+                self.skipped.push(Skipped { item, reason });
+                continue;
+            }
+            let function = implemented.and_then(|implemented| {
+                let has_self = tcx.associated_item(implemented).is_method();
+                match no_self.as_ref().filter(|_| has_self) {
+                    Some(why) => Err(why.clone()),
+                    None => self.function(implemented, Some(t), Some(of_trait)),
+                }
+            });
+            match (function, listed) {
+                (Ok(function), _) => functions.push(function),
+                (Err(why), Some(span)) => {
+                    self.error(span, &item, &format!("cannot be exposed: {why}. Take it out of `methods`"));
+                }
+                (Err(reason), None) => self.skipped.push(Skipped { item, reason }),
+            }
+        }
         for method in methods {
             let no_self = no_self.as_ref().filter(|_| method.is_method());
             let item = format!("{}::{}", t.name, method.name());
@@ -600,15 +662,14 @@ impl<'tcx> Collector<'_, 'tcx> {
                         },
                     )),
                     None => {
-                        self.skipped
-                            .push(Skipped { item, reason: "not in the list of `blood::expose`".into() });
+                        self.skipped.push(Skipped { item, reason: NOT_LISTED.into() });
                         continue;
                     }
                 },
             };
             let function = match no_self {
                 Some(why) => Err(why.clone()),
-                None => self.function(method.def_id, Some(t)),
+                None => self.function(method.def_id, Some(t), None),
             };
             match (function, required) {
                 (Ok(function), _) => functions.push(function),
@@ -650,16 +711,23 @@ impl<'tcx> Collector<'_, 'tcx> {
         ))
     }
 
-    /// Describes a method of `owner` or a free function, or says why it cannot cross.
-    fn function(&mut self, item: DefId, owner: Option<&ExposedType>) -> Result<Function, String> {
+    /// Describes a method of `owner` or a free function, or says why it cannot cross. For a method that `owner` has
+    /// from a trait, `item` is the one in the `impl`.
+    fn function(
+        &mut self,
+        item: DefId,
+        owner: Option<&ExposedType>,
+        of_trait: Option<&TraitMethod>,
+    ) -> Result<Function, String> {
         let tcx = self.tcx;
         let ident = tcx.opt_item_ident(item).expect("a function has a name");
+        let bare_name = of_trait.map_or(ident.name, |m| Symbol::intern(m.name));
         if let EvalResult::Deny { feature, is_soft: false, .. } =
             tcx.eval_stability(item, None, DUMMY_SP, None)
         {
             return Err(format!("unstable: it needs the feature `{feature}`"));
         }
-        if tcx.generics_of(item).requires_monomorphization(tcx) {
+        if of_trait.is_none() && tcx.generics_of(item).requires_monomorphization(tcx) {
             return Err(match owner {
                 Some(_) => "generic: expose it through a free function".into(),
                 None => "generic: expose a free function that picks the types".into(),
@@ -670,6 +738,10 @@ impl<'tcx> Collector<'_, 'tcx> {
             return Err("unsafe to call: expose a safe free function around it".into());
         }
 
+        let signature = match of_trait {
+            Some(m) => traits::normalized(tcx, item, m.signature(tcx, signature)),
+            None => signature,
+        };
         let mut parameters = Vec::new();
         for (i, (ty, ident)) in signature.inputs().iter().zip(tcx.fn_arg_idents(item)).enumerate() {
             let name = ident.map_or(format!("arg{i}"), |ident| ident.name.to_string());
@@ -689,14 +761,19 @@ impl<'tcx> Collector<'_, 'tcx> {
         let error = error.map(|e| tcx.try_normalize_erasing_regions(env, e).unwrap_or(e));
         let message_type = error.and_then(|e| self.named_error(e));
         let error = error.map(|e| self.error_type(item, e)).transpose()?;
-        let borrows = self.borrowed_parameter(item, signature.inputs(), ok, &result, &parameters)?;
-        self.check_implied_lifetimes(item, signature)?;
+        let borrows = borrows::sources(tcx, item, signature, ok, &result, &parameters)?;
 
         let (path, name, blood_name) = match owner {
             Some(owner) => (
-                format!("{}::{ident}", self.paths[&owner.item]),
-                format!("{}__{}", owner.name, ident.name),
-                format!("{}::{}", owner.name, ident.name),
+                match of_trait {
+                    Some(m) => {
+                        let object = self.objects.get(&owner.item).map(|object| &object.path);
+                        m.call(object.unwrap_or(&self.paths[&owner.item]))
+                    }
+                    None => format!("{}::{ident}", self.paths[&owner.item]),
+                },
+                format!("{}__{bare_name}", owner.name),
+                format!("{}::{bare_name}", owner.name),
             ),
             None => {
                 let path = self.paths.get(&item).ok_or(
@@ -713,7 +790,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         Ok(Function {
             owner: owner.map(|o| o.name.to_string()),
-            name: ident.name.to_string(),
+            name: bare_name.to_string(),
             path,
             symbol,
             parameters,
@@ -817,217 +894,6 @@ impl<'tcx> Collector<'_, 'tcx> {
         let adt = ty.ty_adt_def()?;
         let is_wrapper = adt.is_box() || self.is_string(adt) || self.is_vec(adt) || self.is_option(adt);
         (!is_wrapper).then_some(adt.did())
-    }
-
-    /// Every lifetime in the type, as often as it stands there. Those that are not written are there, too.
-    fn lifetimes(&self, ty: Ty<'tcx>) -> Vec<Region<'tcx>> {
-        let mut found = Vec::new();
-        self.tcx.for_each_free_region(&ty, |r| found.push(r));
-        found
-    }
-
-    /// Refuses a signature whose types make one lifetime outlive another: `&'a &'b str` is only a type if `'b`
-    /// outlives `'a`, so the function may rely on it. It could then keep what is lent for `'b` in a place for `'a`.
-    /// The one such pair that says nothing about two parameters is a `&'a T<'b>` that is a parameter itself.
-    fn check_implied_lifetimes(&self, item: DefId, signature: FnSig<'tcx>) -> Result<(), String> {
-        let tcx = self.tcx;
-        let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(TypingEnv::non_body_analysis(tcx, item));
-        let known = OutlivesEnvironment::new(&infcx, CRATE_DEF_ID, env, signature.inputs_and_output);
-        let mut all = vec![tcx.lifetimes.re_static];
-        all.extend(signature.inputs_and_output.iter().flat_map(|ty| self.lifetimes(ty)));
-        // For the message: `'_` says little.
-        all.sort_by_key(|r| !r.is_named(tcx));
-        let is_parameter = |long: Region<'tcx>, short: Region<'tcx>| {
-            signature.inputs().iter().any(|ty| match *ty.kind() {
-                ty::Ref(outer, to, _) => outer == short && self.lifetimes(to).contains(&long),
-                _ => false,
-            })
-        };
-        for long in all.iter().filter(|r| !r.is_static()) {
-            for short in all.iter().filter(|r| *r != long) {
-                if known.free_region_map().sub_free_regions(tcx, *short, *long)
-                    && !is_parameter(*long, *short)
-                {
-                    return Err(format!(
-                        "its types are only valid if `{long}` outlives `{short}`, which Blood cannot promise"
-                    ));
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// The one parameter that the result `output` borrows from, if it borrows at all. An error never does: it
-    /// is a copy.
-    fn borrowed_parameter(
-        &self,
-        item: DefId,
-        inputs: &[Ty<'tcx>],
-        output: Ty<'tcx>,
-        result: &Shape,
-        parameters: &[(String, Shape)],
-    ) -> Result<Option<usize>, String> {
-        let tcx = self.tcx;
-        // `'a: 'b`, `'a: 'static` and trait bounds can turn one lifetime into another, so that the
-        // signature alone no longer says what is borrowed.
-        let bounds = tcx.predicates_of(item).instantiate_identity(tcx).predicates;
-        let mut bounded = false;
-        tcx.for_each_free_region(&bounds, |_| bounded = true);
-        if bounded {
-            return Err("it has a bound on a lifetime".into());
-        }
-        if let Some(i) = inputs.iter().position(|ty| self.lifetimes(*ty).iter().any(|r| r.is_static())) {
-            return Err(format!(
-                "`{}` is borrowed for `'static`, which Blood cannot promise",
-                parameters[i].0
-            ));
-        }
-        let borrowed = self.lifetimes(output);
-        if borrowed.iter().any(|r| r.is_static()) {
-            return Err("its result is borrowed for `'static`, not from a parameter".into());
-        }
-        let lent: Vec<_> = inputs.iter().map(|ty| self.lifetimes(*ty)).collect();
-        let lenders: Vec<usize> =
-            (0..lent.len()).filter(|i| lent[*i].iter().any(|r| borrowed.contains(r))).collect();
-        if lenders.len() > 1 {
-            return Err("its result may borrow from more than one parameter".into());
-        }
-        for (i, lifetimes) in lent.iter().enumerate() {
-            // Such a function may keep one of its arguments inside another.
-            if let Some((j, shared)) = lent[..i]
-                .iter()
-                .enumerate()
-                .find_map(|(j, other)| Some((j, other.iter().find(|r| lifetimes.contains(r))?)))
-            {
-                return Err(format!(
-                    "the lifetime `{shared}` links `{}` and `{}`: give each a lifetime of its own",
-                    parameters[j].0, parameters[i].0
-                ));
-            }
-            // And such a one, an argument inside itself.
-            if let [outer, inner] = lifetimes[..]
-                && outer == inner
-            {
-                return Err(format!(
-                    "the lifetime `{outer}` stands twice in the type of `{}`: leave out the one of the `&`",
-                    parameters[i].0
-                ));
-            }
-        }
-        let i = match lenders[..] {
-            [] if borrowed.is_empty() => return Ok(None),
-            [] => return Err("its result borrows from none of its parameters".into()),
-            [i] => i,
-            _ => unreachable!("checked above"),
-        };
-        let name = &parameters[i].0;
-        let borrows_from_value = matches!(*inputs[i].kind(), ty::Ref(outer, ..) if borrowed.contains(&outer));
-        let why = match &parameters[i].1 {
-            // Blood sees the `&mut` end with the call, so it would allow a `&self` call while the result
-            // is alive. With a `RefCell` inside, that call can free what the result points to.
-            Shape::Ref { mutable: true, .. } => {
-                "which is `&mut`. Make it a `&self` method, or change the object in one method or free \
-                 function and borrow in another"
-            }
-            // The elements of a `&mut` slice are plain data, which only `&mut` can change. So it may lend, but
-            // not to a value that Blood would let others use at the same time.
-            Shape::Slice { mutable: true, .. } if borrowed_type(result).is_some() => {
-                "which is a `&mut` slice. Take a `&` slice"
-            }
-            Shape::Ref { to, .. } => match &**to {
-                Shape::Object(Object { name: of, drop_symbol: None, .. }) if borrows_from_value => {
-                    let or_its_own = if lent[i].len() > 1 {
-                        format!(", or return what it borrows itself, with the lifetime `'a` of `{of}<'a>`")
-                    } else {
-                        String::new()
-                    };
-                    return Err(format!(
-                        "its result borrows from `{name}`, which is `Copy`: Blood may lend a temporary copy. \
-                         Return the part by value{or_its_own}"
-                    ));
-                }
-                Shape::Object(object) if !borrows_from_value && object.drop_symbol.is_some() => {
-                    return Err(passes_on(name));
-                }
-                Shape::Plain(_) => "which crosses as a copy",
-                _ => return Ok(Some(i)),
-            },
-            Shape::Object(Object { drop_symbol: Some(_), .. }) => return Err(passes_on(name)),
-            _ => return Ok(Some(i)),
-        };
-        Err(format!("its result borrows from `{name}`, {why}"))
-    }
-
-    /// Reports each function whose result borrows from another type than all results of its type before. In Blood,
-    /// what a value borrows from is a field, so it has one type.
-    fn check_lenders(&self, functions: &[Function]) {
-        /// The borrowed type in the result, and what it borrows from as far as `lenders` tells.
-        fn borrows<'a>(f: &'a Function, lenders: &Lenders<'a>) -> Option<(&'a str, String)> {
-            let made = borrowed_type(&f.result)?;
-            let lender = match &f.parameters[f.borrows?].1 {
-                Shape::Ref { to, .. } => &**to,
-                by_value => by_value,
-            };
-            let lender = match lender {
-                Shape::Object(Object { name, drop_symbol: Some(_), .. }) => name.clone(),
-                // It passes on its own.
-                Shape::Object(Object { name, .. }) => lenders.get(name.as_str())?.0.clone(),
-                Shape::Str => "&str".into(),
-                Shape::Slice { element, .. } => match &**element {
-                    Shape::Scalar(name) => format!("&[{name}]"),
-                    Shape::Plain(Plain { kind: PlainKind::Struct(name), .. }) => format!("&[{name}]"),
-                    _ => unreachable!("refused as an element"),
-                },
-                _ => unreachable!("refused as a lender"),
-            };
-            Some((made, lender))
-        }
-        /// By the name of the borrowed type, with the function that says so.
-        type Lenders<'a> = HashMap<&'a str, (String, &'a Function)>;
-
-        let mut lenders = Lenders::new();
-        loop {
-            let known = lenders.len();
-            for f in functions {
-                if let Some((made, lender)) = borrows(f, &lenders) {
-                    lenders.entry(made).or_insert((lender, f));
-                }
-            }
-            if lenders.len() == known {
-                break;
-            }
-        }
-        for f in functions {
-            let Some((made, lender)) = borrows(f, &lenders) else { continue };
-            let (other, first) = &lenders[made];
-            if *other != lender {
-                let message = format!(
-                    "cannot be exposed: the `{made}` in its result borrows from `{lender}`, and the one of `{}` \
-                     from `{other}`. In Blood, all values of a type borrow from the same type: return another \
-                     one, or leave out one of the two functions",
-                    first.blood_name()
-                );
-                self.error(self.symbols[&f.symbol].1, &f.blood_name(), &message);
-            }
-        }
-    }
-}
-
-fn passes_on(name: &str) -> String {
-    format!(
-        "its result passes on what `{name}` borrows itself, and `{name}` is not `Copy`. Borrow from `{name}`, with \
-         the lifetime of a `&` to it"
-    )
-}
-
-/// The opaque type in a result, by its name in Blood. If the result borrows, that type is what borrows.
-fn borrowed_type(result: &Shape) -> Option<&str> {
-    match result {
-        Shape::Object(object) => Some(&object.name),
-        Shape::Plain(Plain { kind: PlainKind::Option, variants }) => {
-            borrowed_type(&variants[1].fields[0].shape)
-        }
-        _ => None,
     }
 }
 

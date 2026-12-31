@@ -1,0 +1,41 @@
+//! Exposes the types of `regex` as they are. Nearly all of them borrow: from the regex, from the text or from both.
+//! The functions here are for what is generic, and for the tests.
+
+#[cfg_attr(blood, blood::expose)]
+pub use regex::Regex;
+
+#[cfg_attr(blood, blood::expose)]
+pub use regex::Match;
+
+#[cfg_attr(blood, blood::expose)]
+pub use regex::Matches;
+
+#[cfg_attr(blood, blood::expose)]
+pub use regex::Captures;
+
+#[cfg_attr(blood, blood::expose)]
+pub use regex::CaptureMatches;
+
+#[cfg_attr(blood, blood::expose)]
+pub use regex::Split;
+
+#[cfg_attr(blood, blood::expose)]
+pub use regex::CaptureNames;
+
+#[cfg_attr(blood, blood::expose)]
+pub use regex::SubCaptureMatches;
+
+#[cfg_attr(blood, blood::expose)]
+pub use regex::SplitN;
+
+/// `Regex::replace_all` for a replacement in the form `$1` or `$name`.
+#[cfg_attr(blood, blood::visible)]
+pub fn replace_all(regex: &Regex, haystack: &str, replacement: &str) -> String {
+    regex.replace_all(haystack, replacement).into_owned()
+}
+
+/// Where all matches start and end, found by a loop that never leaves Rust.
+#[cfg_attr(blood, blood::visible)]
+pub fn oracle_find_all(regex: &Regex, haystack: &str) -> Vec<u64> {
+    regex.find_iter(haystack).flat_map(|m| [m.start() as u64, m.end() as u64]).collect()
+}

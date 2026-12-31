@@ -28,7 +28,7 @@ pub fn words(shape: &Shape) -> usize {
 
 impl Plain {
     fn is_tagged(&self) -> bool {
-        matches!(self.kind, PlainKind::Enum(_) | PlainKind::Option)
+        matches!(self.kind, PlainKind::Enum(_) | PlainKind::Option | PlainKind::Ordering)
     }
 
     /// A variant as a pattern or an expression, with `field(i)` for its i-th field.
