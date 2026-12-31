@@ -528,6 +528,8 @@ impl<'tcx> Collector<'_, 'tcx> {
                         to @ (Shape::Scalar(_)
                         | Shape::Plain(_)
                         | Shape::Object(_)
+                        | Shape::Str
+                        | Shape::Slice { mutable: false, .. }
                         | Shape::String
                         | Shape::Vec(_)) => Ok(Shape::Ref { mutable, to: Box::new(to) }),
                         _ => refuse(UNSUPPORTED),
@@ -895,6 +897,9 @@ impl<'tcx> Collector<'_, 'tcx> {
                 "holds an object or a borrow, which only a result can do"
             }
             Shape::Ref { to, .. } if matches!(**to, Shape::Object(_)) => return Ok(shape),
+            Shape::Ref { to, .. } if matches!(**to, Shape::Str | Shape::Slice { .. }) => {
+                "borrows a borrow: take it without the first `&`"
+            }
             Shape::Ref { mutable: true, .. } => "would change a copy: only objects can be changed in place",
             Shape::Ref { .. } if self.plain(ty.peel_refs()).is_none() => {
                 "holds an object or a borrow, which only a result can do"

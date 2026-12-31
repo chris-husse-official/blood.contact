@@ -48,7 +48,8 @@ fn types_that_cannot_cross() {
     refused_fn("pub fn f(x: Result<u8, u8>)", &["Result<u8, u8>"]);
     refused_fn("pub fn f(x: &mut P)", &["&mut P"]);
     refused_fn("pub fn f(x: &mut str)", &["`&mut str`"]);
-    refused_fn("pub fn f(x: &&str)", &["`&&str`"]);
+    refused_fn("pub fn f(x: &&str)", &["`&&str`", "without the first `&`"]);
+    refused_fn("pub fn f(x: &mut &[u8])", &["`&mut &[u8]`", "without the first `&`"]);
     refused_fn("pub fn f(x: &mut Obj) -> &mut Obj", &["`&mut Obj`", "offer a function"]);
     refused_fn("pub fn f(x: &mut Obj) -> &Obj", &["`x`", "&mut"]);
     refused_fn("pub fn f(x: &mut [u8]) -> &mut [u8]", &["`&mut [u8]`", "offer a function"]);

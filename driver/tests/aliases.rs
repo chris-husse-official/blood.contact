@@ -54,6 +54,27 @@ fn maps_and_their_iterators() {
     assert_eq!(find("next")["result"], Json::parse(r#"{"kind": "option", "of": {"kind": "str"}}"#));
 }
 
+/// A `&` of a borrow gives the borrow itself, which outlives the iterator and the set that it was found in.
+#[test]
+fn borrows_in_a_collection() {
+    let view = view(
+        "use std::collections::{BTreeSet, btree_set};
+         #[blood::expose(methods = [iter])] pub type Words<'t> = BTreeSet<&'t str>;
+         #[blood::expose] pub type Each<'a, 't> = btree_set::Iter<'a, &'t str>;
+         #[blood::visible] pub fn words(text: &str) -> Words<'_> { text.split(' ').collect() }",
+    );
+    let borrows = |name| view["functions"].find("name", name)["borrows"].clone();
+    assert_eq!(view["types"].find("name", "Each")["lifetimes"], Json::Number(2));
+    assert_eq!(borrows("words"), Json::parse(r#"[[{"param": 0}]]"#));
+    assert_eq!(borrows("iter"), Json::parse(r#"[[{"param": 0}], [{"param": 0, "lifetime": 0}]]"#));
+    assert_eq!(borrows("next"), Json::parse(r#"[[{"param": 0, "lifetime": 1}]]"#));
+    refused(
+        "#[blood::expose(methods = [])] pub type Words<'t> = std::collections::BTreeSet<&'t str>;
+         #[blood::visible] pub fn add<'t>(words: &mut Words<'t>, word: &'t str) { words.insert(word); }",
+        &["`add`", "links `words` and `word`"],
+    );
+}
+
 /// An `impl` counts if it is for these parameters, and for every lifetime.
 #[test]
 fn impls_that_hold() {
