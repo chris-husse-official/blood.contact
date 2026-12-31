@@ -99,6 +99,16 @@ impl<'tcx> Collector<'_, 'tcx> {
             let call = traits().find_map(|b| Some((tcx.fn_trait_kind_from_def_id(b.def_id())?, b)));
             let Some((kind, call)) = call else { continue };
             let name = generic.name;
+            let inputs = tcx.fn_sig(item).instantiate_identity().skip_binder().inputs();
+            if inputs.iter().filter(|ty| of(ty.peel_refs())).count() > 1 {
+                return Err(format!(
+                    "`{name}` is the type of several closures, and each of Blood's has one of its own: give each \
+                     parameter a type parameter of its own"
+                ));
+            }
+            if !inputs.iter().flat_map(|ty| ty.walk()).any(|part| part.as_type().is_some_and(of)) {
+                return Err(format!("`{name}` is a closure that no parameter takes, so Blood cannot say which: leave it out"));
+            }
             let mut kept = None;
             for bound in traits() {
                 let is_auto = tcx.trait_is_auto(bound.def_id());
@@ -255,7 +265,6 @@ impl<'tcx> Collector<'_, 'tcx> {
             ty::Adt(adt, args) if self.is_result(adt) => (args.type_at(0), Some(args.type_at(1))),
             _ => (bound.result, None),
         };
-        let written = |ty| self.exposed_object(ty).unwrap_or_else(|| self.source(ty));
         let answer = |ty: Ty<'tcx>| {
             if !borrows::lifetimes(self.tcx, ty).is_empty() {
                 return Err(Refusal { ty, why: LENDS.into() });
@@ -263,7 +272,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             let shape = self.parameter(ty)?;
             let in_room = shape.holds_element();
             let put = (!in_room && !fits(&shape, error.is_some()))
-                .then(|| Helped { source: written(ty), symbol: String::new() });
+                .then(|| Helped { source: self.source(ty), symbol: String::new() });
             Ok(Answer { shape, put, in_room })
         };
         let kind = match bound.kind {
@@ -271,7 +280,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             ClosureKind::FnMut => Kind::FnMut,
             ClosureKind::FnOnce => Kind::FnOnce,
         };
-        let whole = error.map(|error| format!("rt::result::Result<{}, {}>", written(ok), written(error)));
+        let whole = error.map(|error| format!("rt::result::Result<{}, {}>", self.source(ok), self.source(error)));
         let (result, error) = (answer(ok)?, error.map(answer).transpose()?);
         let (kept, is_copied) = (bound.kept, bound.is_copied);
         let mut closure = Closure { kind, kept, is_copied, passed, parameters, result, error };
@@ -329,10 +338,6 @@ impl<'tcx> Collector<'_, 'tcx> {
             return Err(Refusal { ty, why: why.into() });
         }
         Ok(Given { shape, changed: None, taken: None })
-    }
-
-    fn exposed_object(&self, ty: Ty<'tcx>) -> Option<String> {
-        self.objects.get(&self.erased(ty)).map(|object| object.path.clone())
     }
 
     /// The signature with `()` for each closure, for the questions about what a result borrows. Refused if a lifetime

@@ -657,3 +657,25 @@ fn containers_that_ask_for_different_things() {
         );
     }
 }
+
+/// The message names the bound, also of a trait that has arguments.
+#[test]
+fn bounds_with_arguments_that_no_value_has() {
+    for bound in ["AsRef<T>", "std::ops::Add<T>", "std::iter::Sum<T>", "PartialOrd<u8>"] {
+        let name = bound.rsplit("::").next().unwrap();
+        refused(
+            &format!("#[blood::visible] pub fn f<T: {bound}>(x: T) {{}}"),
+            &[&format!("it needs `T: {name}`, which no type of Blood has for Rust")],
+        );
+    }
+}
+
+/// Rust's own closure stands for one type of Blood and not for each.
+#[test]
+fn a_closure_of_rust_with_a_type_parameter() {
+    refused(
+        "#[blood::expose] pub type Mapper<T> = Box<dyn Fn(T) -> T + Send + Sync>;
+         #[blood::visible] pub fn f<T>() -> Mapper<T> { Box::new(|x| x) }",
+        &["a closure of Rust's that gets or gives a value of a type parameter", "for one type"],
+    );
+}

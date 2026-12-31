@@ -255,3 +255,24 @@ fn reasons_without_a_report() {
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(stderr(&out), "");
 }
+
+/// Each closure of Blood's has a type of its own, and so has each parameter that takes one.
+#[test]
+fn one_type_parameter_for_several_closures() {
+    for parameters in ["a: F, b: F", "a: &F, b: F"] {
+        refused(
+            &format!("pub fn f<F: Fn(u64) -> u64>({parameters}) -> u64"),
+            &["`F` is the type of several closures", "a type parameter of its own"],
+        );
+    }
+    refused("pub fn f<F: Fn(u64) -> u64>(x: u64) -> u64", &["`F` is a closure that no parameter takes"]);
+}
+
+/// The way out is in the message.
+#[test]
+fn a_result_that_keeps_a_closure() {
+    refused(
+        "pub fn f<'a>(g: impl Fn(u8) -> bool + 'a) -> Held<'a>",
+        &["borrows from none of its parameters", "write `'static` for its lifetime"],
+    );
+}

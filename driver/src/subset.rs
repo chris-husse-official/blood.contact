@@ -592,6 +592,9 @@ const EXAMPLE: &str = "`#[blood::expose] pub type Name = Type<u8>;`";
 const GENERIC: &str =
     "is generic, so Blood needs a name for it with these parameters: `#[blood::expose] pub type`";
 
+const CLOSURE_OF_VALUES: &str = "is a closure of Rust's that gets or gives a value of a type parameter, and Blood can only call \
+                                 those for types of Rust: write a `pub type` for one type";
+
 /// For a container `name` of any values where the values are `Copy`, or the other way round.
 fn other_copies(name: Symbol) -> String {
     format!(
@@ -1045,6 +1048,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                     format!("holds a `{part}`, which ")
                 } else if [data::NO_HASHER, data::PACKED].contains(&why) {
                     String::new()
+                } else if args.types().next().is_some_and(|of| self.is_closure_of_values(of)) {
+                    return refuse(CLOSURE_OF_VALUES);
                 } else {
                     return refuse(GENERIC);
                 };
@@ -1080,6 +1085,13 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     /// Whether it is up to the crate that a slice of this plain type can be read in place.
     fn could_have_c_layout(&self, ty: Ty<'tcx>) -> bool {
         self.plain(ty).is_some_and(|shape| !shape.owns_buffer() && !shape.has_loose_parts())
+    }
+
+    /// Whether it is a `dyn Fn` that has a type parameter in its signature.
+    fn is_closure_of_values(&self, ty: Ty<'tcx>) -> bool {
+        let ty::Dynamic(bounds, _) = ty.kind() else { return false };
+        bounds.principal().is_some_and(|bound| self.tcx.fn_trait_kind_from_def_id(bound.def_id()).is_some())
+            && ty.walk().any(|part| part.as_type().is_some_and(|ty| erased::parameter(self.tcx, ty).is_some()))
     }
 
     /// Whether a consumer crate has a path to the type, or can get one.

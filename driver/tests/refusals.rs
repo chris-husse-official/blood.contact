@@ -590,9 +590,9 @@ fn panics_have_to_unwind() {
 /// Blood has the type, and no list of it.
 #[test]
 fn an_ordering_that_is_exposed_or_in_a_list() {
-    refused("#[blood::expose] pub use std::cmp::Ordering;", "`Ordering` needs no mark: Blood has this type");
+    refused("#[blood::expose] pub use std::cmp::Ordering;", &["`Ordering` needs no mark: Blood has this type"]);
     refused(
         "#[blood::visible] pub fn f() -> Vec<std::cmp::Ordering> { Vec::new() }",
-        "crosses alone, in an `Option` or in a tuple: use an enum of the crate's own, or a number",
+        &["crosses alone, in an `Option` or in a tuple: use an enum of the crate's own, or a number"],
     );
 }

@@ -609,6 +609,10 @@ impl<'tcx> Collector<'_, 'tcx> {
 
     /// The type as the wrappers write it.
     pub(super) fn source(&self, ty: Ty<'tcx>) -> String {
+        // With the type parameters of the function that it stands in.
+        if let Some(object) = self.object(ty) {
+            return object.path;
+        }
         match *ty.kind() {
             ty::Tuple(parts) => {
                 format!("({})", parts.iter().map(|part| self.source(part) + ",").collect::<String>())
