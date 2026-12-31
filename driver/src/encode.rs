@@ -23,6 +23,8 @@ pub fn words(shape: &Shape) -> usize {
         Shape::Str | Shape::Slice { .. } => 2,
         Shape::String | Shape::Vec(_) | Shape::Message { .. } => 3,
         Shape::Object(_) => 0,
+        // The buffer with the words of the value, and its text.
+        Shape::Value { .. } => 6,
         Shape::Nested(_) => parcel::WORDS,
         Shape::Definition(_) => unreachable!("no use of a type"),
         Shape::Copied(shape) => words(shape),
@@ -70,10 +72,11 @@ fn put(at: usize, word: &str) -> String {
 /// None of them can panic after the first write, so a buffer or an object has one owner at any time: Rust, or
 /// Blood after status 0 or 1. Only printing and dropping an error can panic, and it has no other parts.
 pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> String {
-    let hand_over = |buffer: &str| {
+    let hand_over_at = |at: usize, buffer: &str| {
         let parts: String = (0..3).map(|k| put(at + k, &format!("parts[{k}]"))).collect();
         format!("{{ let parts = hand_over({buffer}); {parts}}} ")
     };
+    let hand_over = |buffer: &str| hand_over_at(at, buffer);
     match shape {
         Shape::Scalar("f32" | "f64") => put(at, &format!("{value}.to_bits() as u64")),
         Shape::Scalar(_) => put(at, &format!("{value} as u64")),
@@ -89,6 +92,11 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
             let format = if *has_display { "{e}" } else { "{e:?}" };
             hand_over(&format!("text_of({value}, |e| rt::format!(\"{format}\")).into_bytes()"))
         }
+        Shape::Value { of, .. } => format!(
+            "{{ let (words, text) = {value}.taken(t{of}); {}{}}} ",
+            hand_over_at(at, "words"),
+            hand_over_at(at + 3, "text.into_bytes()")
+        ),
         Shape::Object(_) => {
             *slots += 1;
             format!("slot{}.write({value}); ", *slots - 1)

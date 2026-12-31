@@ -1,0 +1,91 @@
+/// Values of Blood's own types through `serde`: what each format makes of them is what it makes of the same types in Rust.
+namespace formatsapp
+
+@derive(std.Serde, std.Eq)
+pub enum Status { New, Paid(f64), Moved(i32, i32), Sent { by: str, days: u8 } }
+
+@derive(std.Serde, std.Eq)
+@std.Json(rename_all: "camelCase")
+pub struct Line { pub item_name: str, pub count: u32, pub price: f64, pub note: std.Option<str> = .None }
+
+@derive(std.Serde, std.Eq)
+pub struct Order {
+    pub id: u64
+    pub change: i64
+    pub tiny: i8
+    pub express: bool
+    pub letter: std.text.Char
+    pub buyer: std.Option<str>
+    pub seller: std.Option<str>
+    pub sizes: Vec<u16>
+    @std.Json(rename: "history") pub past: Vec<Status>
+    pub lines: Vec<Line>
+    pub tags: std.BTreeMap<str, i32>
+}
+
+pub fn sample() -> Order {
+    let tags: std.BTreeMap<str, i32> = std.BTreeMap.new()
+    tags.insert("a", 1)
+    tags.insert("b c", -2)
+    Order {
+        id: 1152921504606846976, change: -5, tiny: -128, express: true, letter: std.text.Char(0x1F980),
+        buyer: .Some("Zoë \"Z\"\n"), seller: .None, sizes: [0, 1, 65535],
+        past: [.New, .Paid(12.5), .Moved(-1, 2147483647), .Sent { by: "rail", days: 3 }],
+        lines: [Line { item_name: "你好", count: 2, price: 0.1 }, Line { item_name: "", count: 4294967295, price: -0.0, note: .Some("x") }],
+        tags
+    }
+}
+
+fn bytes(text: str) -> [u8] from { text } { text }
+
+@derive(std.Serde, std.Eq)
+struct Config { name: str, sizes: Vec<u32>, note: std.Option<str> }
+
+test "json" {
+    provide { formats.Rust } {
+        let config = Config { name: "héllo", sizes: [1, 2], note: .None }
+        let text = formats.to_json(config)?
+        assert text == "{\"name\":\"héllo\",\"sizes\":[1,2],\"note\":null}"
+        assert formats.from_json<Config>(text)? == config
+        assert formats.from_json<Config>("{\"note\": \"x\", \"more\": [{}], \"sizes\": [], \"name\": \"\"}")? == Config { name: "", sizes: [], note: .Some("x") }
+        let sizes: Vec<u64> = formats.from_json("[18446744073709551615, 0]")?
+        assert sizes == [18446744073709551615, 0]
+    }
+}
+
+test "every_format_writes_what_rust_writes" {
+    provide { formats.Rust } {
+        let order = sample()
+        assert bytes(formats.to_json(order)?) == formats.sample_bytes("json")?.view_of()
+        assert bytes(formats.to_toml(order)?) == formats.sample_bytes("toml")?.view_of()
+        assert bytes(formats.to_yaml(order)?) == formats.sample_bytes("yaml")?.view_of()
+        assert formats.to_msgpack(order)? == formats.sample_bytes("msgpack")?
+        assert formats.to_postcard(order)? == formats.sample_bytes("postcard")?
+        assert formats.to_bincode(order)? == formats.sample_bytes("bincode")?
+        assert formats.is_sample("json", bytes(formats.to_pretty_json(order)?))?
+    }
+}
+
+test "every_format_reads_what_rust_writes" {
+    provide { formats.Rust } {
+        let order = sample()
+        assert formats.from_json_bytes<Order>(formats.sample_bytes("json")?)? == order
+        assert formats.from_json<Order>(formats.to_pretty_json(order)?)? == order
+        assert formats.from_toml<Order>(formats.to_toml(order)?)? == order
+        assert formats.from_yaml<Order>(formats.to_yaml(order)?)? == order
+        assert formats.from_msgpack<Order>(formats.sample_bytes("msgpack")?)? == order
+        assert formats.from_postcard<Order>(formats.sample_bytes("postcard")?)? == order
+        assert formats.from_bincode<Order>(formats.sample_bytes("bincode")?)? == order
+    }
+}
+
+@derive(std.Serde, std.Eq)
+struct Short { name: str, note: std.Option<str> }
+
+test "two_types_in_one_call" {
+    provide { formats.Rust } {
+        let config = Config { name: "n", sizes: [3], note: .Some("why") }
+        assert formats.convert<Config, Short>(config)? == Short { name: "n", note: .Some("why") }
+        assert formats.convert<Vec<Config>, Vec<Short>>([config])? == [Short { name: "n", note: .Some("why") }]
+    }
+}

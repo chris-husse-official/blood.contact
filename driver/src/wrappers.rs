@@ -200,6 +200,34 @@ const ALLOCATOR: &str = r#"
     }
 "#;
 
+/// Named so that no crate of the user's can be meant.
+pub const SERDE: &str = "__blood_serde";
+
+/// For functions that take or give any value of Blood's: see `subset/values.rs`.
+fn values(krate: &Crate) -> String {
+    let [shape, describe] = value_symbols(krate);
+    let text = "unsafe { rt::str::from_utf8_unchecked(slice(text, text_len as usize)) }";
+    let known = "Reply { status: 0, word: serde_bridge::known(low, high) }";
+    let id = ["low: u64", "high: u64"].map(String::from);
+    let description =
+        ["words: *const u64", "words_len: u64", "text: *const u8", "text_len: u64"].map(String::from);
+    let described = format!(
+        "            let words = unsafe {{ slice(words, words_len as usize) }};
+            Reply {{ status: 0, word: serde_bridge::describe(low, high, words, {text}) }}\n"
+    );
+    format!(
+        "\n    extern crate {SERDE} as serde;\n    mod serde_bridge {{\n{}\n    }}\n{}{}",
+        include_str!("serde_bridge.rs"),
+        extern_function(&shape, &id, &format!("            {known}\n")),
+        extern_function(&describe, &[&id[..], &description].concat(), &described)
+    )
+}
+
+/// The wrappers that give the number of a type's description, and that take the description.
+pub fn value_symbols(krate: &Crate) -> [String; 2] {
+    ["shape", "describe"].map(|name| format!("__blood_{}__0{name}", krate.name))
+}
+
 /// A plain value of more words than this is passed as a pointer to them.
 pub const REGISTER_WORDS: usize = 4;
 
@@ -228,6 +256,9 @@ pub fn module(krate: &Crate) -> String {
             source +=
                 &wrapper(f, symbol, |i, shape| if i == 0 { lent_self(shape) } else { argument(i, shape) });
         }
+    }
+    if krate.serde.is_some() {
+        source += &values(krate);
     }
     source += &operations(krate);
     source + "}\n"
@@ -320,6 +351,19 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
         Shape::Message { .. } | Shape::Copied(_) | Shape::Definition(_) => {
             unreachable!("refused as a parameter")
         }
+        Shape::Value { of, owned } => {
+            let len = |of: &str| checked("usize", "u64", &format!("{a}_{of}_len"));
+            let make = if *owned { "owned" } else { "lent" };
+            new(
+                format!("{a}_words: *const u64, {a}_words_len: u64, {a}_text: *const u8, {a}_text_len: u64"),
+                format!(
+                    "serde_bridge::Blood::<{of}>::{make}(t{of}, slice({a}_words, {}), \
+                     rt::str::from_utf8_unchecked(slice({a}_text, {})))",
+                    len("words"),
+                    len("text")
+                ),
+            )
+        }
         Shape::Object(object) => {
             Argument { moves: true, ..new(format!("{a}: *mut {}", object.path), format!("{a}.read()")) }
         }
@@ -328,6 +372,7 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
                 new(format!("{a}: *mut {}", object.path), format!("&mut *{a}"))
             }
             Shape::Object(object) => new(format!("{a}: *const {}", object.path), format!("&*{a}")),
+            Shape::Value { .. } => Argument { passed: format!("&{a}"), ..argument(i, to) },
             to => {
                 let (declared, prepared) = plain_argument(&a, to);
                 Argument { passed: format!("&{a}"), ..new(declared, prepared) }
@@ -364,7 +409,11 @@ fn plain_argument(a: &str, shape: &Shape) -> (String, String) {
 /// The variable `value` in the wrapper is the result of this.
 pub fn call(function: &Function, arguments: &[Argument]) -> String {
     let passed = arguments.iter().map(|a| a.passed.as_str()).collect::<Vec<_>>().join(", ");
-    format!("{}({passed})", function.path)
+    // Any other type parameter is an `impl Serialize`, which an argument gives.
+    let named = function.generics.iter().enumerate().filter(|(_, value)| value.is_named);
+    let types = named.map(|(of, _)| format!("serde_bridge::Blood<'_, {of}>")).collect::<Vec<_>>().join(", ");
+    let types = if types.is_empty() { types } else { format!("::<{types}>") };
+    format!("{}{types}({passed})", function.path)
 }
 
 /// The wrapper `symbol` for the function, with its arguments as `argument` prepares them.
@@ -376,11 +425,40 @@ fn wrapper(function: &Function, symbol: &str, argument: impl Fn(usize, &Shape) -
     let mut call = call(function, &arguments);
     if let Some(awaited) = &function.awaited {
         // The call is a part of the future: it may need the runtime as well.
-        call = format!("{}(async move {{ {call}.await }})", awaited.block_on);
+        call = format!("{}({})", awaited.block_on, future(function, &call));
     }
-    let body =
-        format!("{}            let value = {call};\n{}", prepared(function, &arguments), stored(function));
+    let body = format!(
+        "{}{}            let value = {call};\n{}",
+        types(function),
+        prepared(function, &arguments),
+        stored(function)
+    );
     extern_function(symbol, &declared, &body)
+}
+
+/// The C parameters for the types that Blood fills in: the number of each one's description.
+pub fn declared_types(function: &Function) -> Vec<String> {
+    (0..function.generics.len()).map(|of| format!("t{of}: u64")).collect()
+}
+
+/// The statements that make the variable `t<of>` of each, and say which type the call is to read.
+pub fn types(function: &Function) -> String {
+    let mut body = String::new();
+    for (of, value) in function.generics.iter().enumerate() {
+        let _ = writeln!(body, "            let t{of} = unsafe {{ serde_bridge::shape(t{of}) }};");
+        if value.read && function.awaited.is_none() {
+            let _ = writeln!(body, "            let _expected{of} = serde_bridge::expect::<{of}>(t{of});");
+        }
+    }
+    body
+}
+
+/// The future of a call. It says which types it is to read each time it goes on: that may be on another thread.
+pub fn future(function: &Function, call: &str) -> String {
+    let read = function.generics.iter().enumerate().filter(|(_, value)| value.read);
+    read.fold(format!("async move {{ {call}.await }}"), |future, (of, _)| {
+        format!("serde_bridge::expecting::<{of}, _>(t{of}, {future})")
+    })
 }
 
 pub fn extern_function(symbol: &str, declared: &[String], body: &str) -> String {
@@ -396,10 +474,12 @@ pub fn extern_function(symbol: &str, declared: &[String], body: &str) -> String 
     )
 }
 
-/// The C parameters for the arguments. A unit has none, and those that cross as a stream share theirs.
+/// The C parameters for the types that Blood gives and for the arguments. A unit has none, and those that cross as a stream share theirs.
 pub fn declared_arguments(function: &Function, arguments: &[Argument]) -> Vec<String> {
-    let each = arguments.iter().map(|a| a.declared.clone()).filter(|declared| !declared.is_empty());
-    each.chain(function.takes_a_stream().then(|| parcel::PARAMETERS.into())).collect()
+    let mut declared = declared_types(function);
+    declared.extend(arguments.iter().map(|a| a.declared.clone()).filter(|declared| !declared.is_empty()));
+    declared.extend(function.takes_a_stream().then(|| parcel::PARAMETERS.to_string()));
+    declared
 }
 
 /// The C parameters for the result: `out`, if it is needed, and the slots.
