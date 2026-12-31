@@ -183,3 +183,112 @@ fn optional_tree_is_moved(mut tree: lend.Tree, move kid: lend.Tree) needs { lend
     let _ = tree.push_some(.Some(kid))
     kid.release() // refused: use_after_move
 }
+
+// ---- what is borrowed from a `&mut` has nobody beside it
+
+/// `set` frees the text that `text` lends.
+fn note_changes_through_a_shared_borrow(mut note: lend.Note) -> u64 needs { lend.Rust } {
+    let text = note.text()
+    note.set("x") // refused: live_view
+    text.len()
+}
+
+fn text_of(mut note: lend.Note) -> view str from { note } needs { lend.Rust } { note.text() }
+
+fn behind_a_function(mut note: lend.Note) -> u64 needs { lend.Rust } {
+    let text = text_of(mut note)
+    note.set("x") // refused: live_view
+    text.len()
+}
+
+fn of_an_element(mut notes: std.Vec<lend.Note>) -> u64 needs { lend.Rust } {
+    let text = text_of(mut notes[0])
+    notes[0].set("x") // refused: live_view
+    text.len()
+}
+
+fn then_it_is_free(mut note: lend.Note) -> u64 needs { lend.Rust } {
+    let size = note.text().len()
+    note.set("x")
+    size
+}
+
+fn drained_tree_is_read(mut tree: lend.Tree) -> u64 needs { lend.Rust } {
+    let all: u64 = 0
+    for kid in tree.drain() {
+        kid.release()
+        all += tree.sizes().len() // refused: live_view
+    }
+    all
+}
+
+fn drained_tree_is_released(move tree: lend.Tree) needs { lend.Rust } {
+    let kids = tree.drain()
+    tree.release() // refused: live_view
+    kids.release()
+}
+
+fn drain_cannot_escape() -> lend.Drained needs { lend.Rust } {
+    let tree = lend.Tree.new("x", [])
+    defer lend.Tree.release(move tree) // refused: live_view
+    tree.drain() // refused: view_escapes
+}
+
+fn edited_tree_is_read(mut tree: lend.Tree) -> str needs { lend.Rust } {
+    let edit = tree.edit()
+    let name = tree.name().to_owned() // refused: live_view
+    edit.release()
+    name
+}
+
+fn edited_tree_stays_lent(mut tree: lend.Tree) -> u64 needs { lend.Rust } {
+    let done = tree.edit().done()
+    let size = tree.sizes().len() // refused: live_view
+    size + done.sizes().len()
+}
+
+fn two_at_a_time(mut tree: lend.Tree) needs { lend.Rust } {
+    let one = tree.rename("a")
+    let two = tree.rename("b") // refused: live_view
+    one.release()
+    two.release()
+}
+
+fn lent_again(mut tree: lend.Tree) needs { lend.Rust } {
+    let one = tree.rename("a")
+    let two = one.rename("b")
+    one.release() // refused: live_view
+    two.release()
+}
+
+fn part_of_a_mutable_reference(mut tree: lend.Tree) -> u64 needs { lend.Rust } {
+    let same = tree.rename("a")
+    let name = same.name()
+    same.push(lend.Tree.new("x", [])) // refused: live_view
+    let size = name.len()
+    same.release()
+    size
+}
+
+fn part_outlives_a_mutable_reference(mut tree: lend.Tree) -> u64 needs { lend.Rust } {
+    let same = tree.rename("a")
+    let name = same.name()
+    same.release() // refused: live_view
+    name.len()
+}
+
+fn exchanged(move a: lend.Tree, mut b: lend.Tree) needs { lend.Rust } {
+    let (one, two) = (a.rename("a"), b.rename("b"))
+    std.mem.swap(mut one, mut two) // refused: type_argument
+    one.release()
+    a.release()
+    two.release()
+}
+
+fn mutable_reference_must_end(mut tree: lend.Tree) -> bool needs { lend.Rust } {
+    tree.kid_mut(0) is .None // refused: linear_not_consumed
+}
+
+fn mutable_reference_is_not_a_tree(mut tree: lend.Tree, mut into: lend.Tree) needs { lend.Rust } {
+    into.push(tree.rename("a")) // refused: type_mismatch
+}

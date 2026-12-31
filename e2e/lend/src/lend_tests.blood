@@ -185,3 +185,64 @@ test "a loop over objects" {
         for kid in move kids { kid.release() }
     }
 }
+
+/// Names every kid of the tree after it.
+fn number_kids(mut tree: lend.Tree) needs { lend.Rust } {
+    let n: u64 = 0
+    for each in tree.kids_mut() {
+        // What a `for` names cannot be changed.
+        let kid = move each
+        n += 1
+        kid.rename("${kid.name()}#$n").release()
+        kid.release()
+    }
+}
+
+test "`&mut` of an object" {
+    provide { lend.Rust } {
+        let root = family()
+        defer lend.Tree.release(move root)
+        root.rename("top").release()
+        assert root.name() == "top"
+        let assert .Some(a) = root.kid_mut(0)
+        a.push(lend.Tree.new("a3", [7]))
+        // All methods, and other functions with a `&`.
+        assert a.name() == "a" && a.is_same(a) && a.last().name() == "a3" && a.last().by_size(a) == .Equal
+        assert [t.name().to_owned() for t in a.walk()] == ["a", "a1", "a2", "a3"]
+        if a.kid_mut(1) is .Some(a2) {
+            let renamed = a2.rename("A2")
+            renamed.push(lend.Tree.new("deep", []))
+            renamed.release()
+            a2.release()
+        }
+        assert a.kid(1) is .Some(a2) && a2.name() == "A2" && a2.last().name() == "deep"
+        a.release()
+        if root.kid_mut(5) is .Some(nobody) { nobody.release(); assert false }
+        number_kids(mut root)
+        assert [t.name().to_owned() for t in root.larger_kids(0)] == ["a#1", "A2", "a3"]
+        assert root.pruned(1) == [2, 3]
+    }
+}
+
+test "values that hold a `&mut`" {
+    provide { lend.Rust } {
+        let root = family()
+        defer lend.Tree.release(move root)
+        let edit = root.edit()
+        edit.add("c")
+        edit.add("d")
+        assert edit.done().last().name() == "d" && root.kid(3) is .Some(_)
+        let names = ""
+        for kid in root.drain() {
+            names.push(kid.name())
+            kid.release()
+            if names == "ab" { break }
+        }
+        assert names == "ab" && root.kid(0) is .None
+        let note = lend.Note.new("one")
+        let size = note.text().len()
+        note.set("a longer text")
+        assert size == 3 && note.text() == "a longer text"
+        note.release()
+    }
+}

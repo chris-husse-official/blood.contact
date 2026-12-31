@@ -1,6 +1,7 @@
 //! What borrows look like at their edges: references to objects, results that borrow from several parameters,
 //! `Option`s of borrows, and an iterator over references.
 
+use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
@@ -78,6 +79,27 @@ impl Tree {
     pub fn into_kids(self) -> IntoKids {
         IntoKids { kids: self.kids.into_iter() }
     }
+    // Whoever has one of these is the only one to use the tree.
+    pub fn rename(&mut self, name: &str) -> &mut Tree {
+        self.name = name.into();
+        self
+    }
+    pub fn kid_mut(&mut self, i: usize) -> Option<&mut Tree> {
+        self.kids.get_mut(i)
+    }
+    pub fn kids_mut(&mut self) -> KidsMut<'_> {
+        self.kids.iter_mut()
+    }
+    pub fn drain(&mut self) -> Drained<'_> {
+        self.kids.drain(..)
+    }
+    pub fn pruned(&mut self, than: usize) -> &[u32] {
+        self.sizes.retain(|size| *size as usize > than);
+        &self.sizes
+    }
+    pub fn edit(&mut self) -> Edit<'_> {
+        Edit { tree: self }
+    }
     /// Either of two that Rust may lend.
     pub fn is_same(&self, other: &Tree) -> bool {
         std::ptr::eq(self, other)
@@ -96,6 +118,47 @@ pub struct Walk<'t> {
 /// Any iterator over trees.
 #[cfg_attr(blood, blood::expose(methods = [next]))]
 pub type Filtered<'t> = Box<dyn Iterator<Item = &'t Tree> + 't>;
+
+/// The kids, to be changed.
+#[cfg_attr(blood, blood::expose(methods = [next]))]
+pub type KidsMut<'t> = std::slice::IterMut<'t, Tree>;
+
+/// The kids on their way out. The tree has none of them any more, not even those that nobody asks for.
+#[cfg_attr(blood, blood::expose(methods = [next]))]
+pub type Drained<'t> = std::vec::Drain<'t, Tree>;
+
+/// A value that holds the `&mut` itself.
+#[cfg_attr(blood, blood::visible)]
+pub struct Edit<'t> {
+    tree: &'t mut Tree,
+}
+
+impl<'t> Edit<'t> {
+    pub fn add(&mut self, name: &str) {
+        self.tree.push(Tree::new(name, &[]));
+    }
+    pub fn done(self) -> &'t Tree {
+        self.tree
+    }
+}
+
+/// Its text can change through `&`, so what `text` lends would be gone if anyone called `set` meanwhile.
+#[cfg_attr(blood, blood::visible)]
+pub struct Note {
+    text: RefCell<String>,
+}
+
+impl Note {
+    pub fn new(text: &str) -> Note {
+        Note { text: RefCell::new(text.into()) }
+    }
+    pub fn text(&mut self) -> &str {
+        self.text.get_mut()
+    }
+    pub fn set(&self, text: &str) {
+        *self.text.borrow_mut() = text.into();
+    }
+}
 
 static WALKS: AtomicUsize = AtomicUsize::new(0);
 
