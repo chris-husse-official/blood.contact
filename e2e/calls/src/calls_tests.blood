@@ -188,6 +188,41 @@ test "closures inside closures" {
     }
 }
 
+/// Each closure has an arena of its own on top of its caller's, and what the caller has in its arena outlives them.
+test "closures with an arena" {
+    provide { calls.Rust } {
+        provide { std.mem.Arena } {
+            let mine: [str] = std.slice.new<str>(3, "of the caller, ${calls.live()}")
+            let sum = calls.sum_of(200) { i => provide { std.mem.Arena } {
+                let texts: [str] = std.slice.new<str>(i % 7 + 1, "of closure number $i")
+                texts[i % (i % 7 + 1)] = "another text for $i"
+                // A closure inside of it does the same.
+                let inner = calls.sum_of(3) { j => provide { std.mem.Arena } { let more: [str] = std.slice.new<str>(j + 1, "$j inside of $i"); more[j].len } }
+                let long: u64 = 0
+                for text in texts { long += text.len }
+                long + inner
+            } }
+            let expected: u64 = 0
+            for i: u64 in 0..200 {
+                let digits = "$i".len
+                expected += (i % 7) * (18 + digits) + 17 + digits + 3 * (12 + digits)
+            }
+            assert sum == expected && mine[0] == "of the caller, 0" && mine[1] == mine[2]
+        }
+    }
+}
+
+fn paths(depth: u64) -> u64 needs { calls.Rust } {
+    if depth == 0 { return 1 }
+    calls.sum_of(2) { i => i + paths(depth - 1) }
+}
+
+test "a closure calls the function that it is in" {
+    provide { calls.Rust } {
+        assert paths(3) == 15
+    }
+}
+
 test "objects at any address" {
     provide { calls.Rust } {
         let seen: Vec<u8> = []
