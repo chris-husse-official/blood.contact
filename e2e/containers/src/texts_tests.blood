@@ -85,15 +85,3 @@ priv fn trapped(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, s
     std.test.assert_msg(!said.contains("still running"), said)
     said
 }
-
-test "another thread cannot make a value" {
-    provide { std.test.TrapChild, std.os.Libc, containers.Rust } {
-        let said = trapped() {
-            let _ = containers.made_elsewhere<str>()
-            std.os.eprint("still running") ?? ()
-        }?
-        assert said.contains("on another thread than the one that called it")
-        // A number is one in Rust as well.
-        assert containers.made_elsewhere<u64>() == 0
-    }
-}

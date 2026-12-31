@@ -8,7 +8,9 @@ extern crate std as rt;
 #[allow(dead_code)]
 mod serde_bridge;
 
-use serde::de::DeserializeOwned;
+use serde::de::{
+    DeserializeOwned, DeserializeSeed, Deserializer, IntoDeserializer, MapAccess, SeqAccess, Visitor,
+};
 use serde::{Deserialize, Serialize};
 use serde_bridge::{Blood, Shape, describe, expect, known, shape};
 use std::collections::BTreeMap;
@@ -235,6 +237,7 @@ fn by_outcome(_: &str, _: &str) -> bool {
 
 #[track_caller]
 fn same_json_but<T: Both + Debug>(shape: &'static Shape, json: &[u8], agree: fn(&str, &str) -> bool) {
+    same_leniently::<T>(shape, json);
     let theirs = serde_json::from_slice::<T>(json).map(|x| plain(&x));
     let ours = read_blood(&FORMATS[0], shape, json);
     ours.iter().for_each(|x| in_a_list(shape, x));
@@ -320,6 +323,105 @@ fn noise<T: Both + Debug>(shape: &'static Shape, x: &T) {
             let theirs = read::<T>(format, &bytes).is_ok();
             assert_eq!(read_blood(format, shape, &bytes).is_ok(), theirs, "{}: {bytes:?}", format.name);
         }
+    }
+}
+
+// ---- a format that keeps what it could read
+
+/// A JSON value from which a list or a map ends at the first part that is wrong, as one that is still being written has
+/// it. If `cut`, their last part does not count either, though it could be read.
+#[derive(Clone, Copy)]
+struct Lenient<'a> {
+    value: &'a serde_json::Value,
+    cut: bool,
+}
+
+struct Parts<'a, I> {
+    left: I,
+    value: Option<&'a serde_json::Value>,
+    cut: bool,
+}
+
+/// What the visitor made of a part, unless it does not count.
+fn if_whole<T>(part: Result<T, serde_json::Error>, is_last: bool, cut: bool) -> Option<T> {
+    part.ok().filter(|_| !(is_last && cut))
+}
+
+impl<'de, 'a, I: ExactSizeIterator<Item = &'a serde_json::Value>> SeqAccess<'de> for Parts<'a, I> {
+    type Error = serde_json::Error;
+
+    fn next_element_seed<T: DeserializeSeed<'de>>(
+        &mut self,
+        seed: T,
+    ) -> Result<Option<T::Value>, Self::Error> {
+        let Some(value) = self.left.next() else { return Ok(None) };
+        Ok(if_whole(seed.deserialize(Lenient { value, cut: self.cut }), self.left.len() == 0, self.cut))
+    }
+}
+
+impl<'de, 'a, I: ExactSizeIterator<Item = (&'a String, &'a serde_json::Value)>> MapAccess<'de>
+    for Parts<'a, I>
+{
+    type Error = serde_json::Error;
+
+    fn next_key_seed<K: DeserializeSeed<'de>>(&mut self, seed: K) -> Result<Option<K::Value>, Self::Error> {
+        let Some((key, value)) = self.left.next() else { return Ok(None) };
+        self.value = Some(value);
+        let key = seed.deserialize(key.as_str().into_deserializer());
+        Ok(if_whole(key, self.left.len() == 0, self.cut))
+    }
+
+    fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, Self::Error> {
+        seed.deserialize(Lenient { value: self.value.take().unwrap(), cut: self.cut })
+    }
+}
+
+impl<'de> Deserializer<'de> for Lenient<'_> {
+    type Error = serde_json::Error;
+
+    fn deserialize_any<V: Visitor<'de>>(self, v: V) -> Result<V::Value, Self::Error> {
+        let cut = self.cut;
+        match self.value {
+            serde_json::Value::Array(all) => v.visit_seq(Parts { left: all.iter(), value: None, cut }),
+            serde_json::Value::Object(all) => v.visit_map(Parts { left: all.iter(), value: None, cut }),
+            other => other.clone().deserialize_any(v),
+        }
+    }
+
+    fn deserialize_option<V: Visitor<'de>>(self, v: V) -> Result<V::Value, Self::Error> {
+        if self.value.is_null() { v.visit_none() } else { v.visit_some(self) }
+    }
+
+    fn deserialize_newtype_struct<V: Visitor<'de>>(self, _: &str, v: V) -> Result<V::Value, Self::Error> {
+        v.visit_newtype_struct(self)
+    }
+
+    fn deserialize_enum<V: Visitor<'de>>(
+        self,
+        name: &'static str,
+        names: &'static [&'static str],
+        v: V,
+    ) -> Result<V::Value, Self::Error> {
+        self.value.clone().deserialize_enum(name, names, v)
+    }
+
+    serde::forward_to_deserialize_any! {
+        bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string bytes byte_buf unit unit_struct
+        seq tuple tuple_struct map struct identifier ignored_any
+    }
+}
+
+/// A half part that such a format has left out leaves nothing behind.
+#[track_caller]
+fn same_leniently<T: Both + Debug>(shape: &'static Shape, json: &[u8]) {
+    let Ok(value) = serde_json::from_slice(json) else { return };
+    for cut in [false, true] {
+        let from = Lenient { value: &value, cut };
+        let theirs = T::deserialize(from).map(|x| plain(&x)).ok();
+        let _expected = expect::<0>(shape);
+        let ours = Value::deserialize(from).ok();
+        ours.iter().for_each(|x| in_a_list(shape, x));
+        assert_eq!(ours.map(|x| plain(&x)), theirs, "cut: {cut}, {value}");
     }
 }
 
@@ -491,6 +593,49 @@ fn a_flattened_struct() {
     same(shape, &Pin { label: "l".into(), at: Place { x: 1, y: -1 } });
 }
 
+/// All that no other field takes.
+#[test]
+fn a_struct_with_the_rest() {
+    #[derive(Serialize, Deserialize, PartialEq, Debug)]
+    struct Rest {
+        id: u64,
+        #[serde(flatten)]
+        rest: BTreeMap<String, u64>,
+    }
+    let mut s = Shapes::default();
+    let [text, u64] = [STR, U64].map(|k| s.add(&[k]));
+    let rest = s.add(&[17, text, u64]);
+    let root = s.structure("Rest", 2, &[("id", "", 0, u64), ("", "", 4, rest)]);
+    let shape = s.finish(18, root);
+    same(shape, &Rest { id: 1, rest: [("a".into(), 2), ("b".into(), 3)].into() });
+    damaged_but::<Rest>(shape, r#"{"a":1,"id":2,"x":3}"#, by_outcome);
+}
+
+#[test]
+fn a_half_element_leaves_nothing() {
+    #[derive(Serialize, Deserialize, PartialEq, Debug)]
+    struct Doc {
+        parts: Vec<(String, u64, Option<Place>)>,
+        rest: Vec<u64>,
+    }
+    let mut s = Shapes::default();
+    let [text, u64, i64] = [STR, U64, I64].map(|k| s.add(&[k]));
+    let place = s.structure("Place", 0, &[("x", "", 0, i64), ("y", "", 0, i64)]);
+    let place = s.add(&[15, place]);
+    let part = s.add(&[18, 3, text, u64, place]);
+    let (parts, rest) = (s.add(&[16, part]), s.add(&[16, u64]));
+    let root = s.structure("Doc", 0, &[("parts", "", 0, parts), ("rest", "", 0, rest)]);
+    let shape = s.finish(19, root);
+    for json in [
+        r#"{"parts":[["a",2,null],["b","x",null]],"rest":[7,8]}"#,
+        r#"{"parts":[["a",2,null],["b",2,{"x":9,"y":"no"}]],"rest":[7,8]}"#,
+        r#"{"parts":[["a",2,null],["b",2,{"y":9,"x":1}]],"rest":[7,8]}"#,
+    ] {
+        same_json_but::<Doc>(shape, json.as_bytes(), |_, _| true);
+    }
+    damaged::<Doc>(shape, r#"{"parts":[["a",2,null],["b",2,{"x":9,"y":3}]],"rest":[7,8]}"#);
+}
+
 macro_rules! figure {
     ($name:ident, $(#[$about:meta])*) => {
         #[derive(Serialize, Deserialize, PartialEq, Debug)]
@@ -562,6 +707,32 @@ fn an_enum_with_an_internal_tag() {
         r#"{"type":"At","x":1,"type":"At","y":2}"#,
     ] {
         same_json_but::<Internal>(shape, json.as_bytes(), |ours, theirs| ours.starts_with(theirs));
+    }
+}
+
+/// Beside the tag of a variant without fields, serde does not care what there is, and a key can be anything.
+#[test]
+fn keys_that_are_no_text() {
+    let shape = figure("Internal", 71, 0, ["type", ""]);
+    let [map, tag, name, seven]: [&[u8]; 4] = [b"\x82", b"\xa4type", b"\xa5Empty", b"\x91\x07"];
+    let msgpack = &FORMATS[3];
+    // A list, a map, nothing, a number, and a text; and the tag once more.
+    for (key, is_good) in [
+        (&b"\x91\x01"[..], true),
+        (b"\x81\x01\x02", true),
+        (b"\xc0", true),
+        (b"\x05", true),
+        (b"\xa1k", true),
+        (tag, false),
+    ] {
+        let after = [map, tag, name, key, seven].concat();
+        let before = [map, key, seven, tag, name].concat();
+        for bytes in [after, before] {
+            let theirs = read::<Internal>(msgpack, &bytes);
+            let ours = read_blood(msgpack, shape, &bytes);
+            assert_eq!(theirs.is_ok(), is_good, "{key:x?}: {theirs:?}");
+            assert_eq!(ours.map(|x| plain(&x)).ok(), theirs.map(|x| plain(&x)).ok(), "{bytes:x?}");
+        }
     }
 }
 

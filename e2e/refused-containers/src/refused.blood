@@ -87,8 +87,8 @@ fn no_text(value: Silent) -> str needs { containers.Rust } {
     containers.padded(value, 5) // refused: trait_impl
 }
 
-fn no_default() -> Silent needs { containers.Rust } {
-    containers.made_elsewhere<Silent>() // refused: trait_impl
+fn no_default() -> Vec<Silent> needs { containers.Rust } {
+    containers.defaults<Silent>(1, { mut _ => () }) // refused: trait_impl
 }
 
 fn no_default_for_an_object(mut list: Vec<containers.Token>) -> Vec<containers.Token> needs { containers.Rust } {
