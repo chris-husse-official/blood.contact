@@ -102,6 +102,12 @@ fn outlives_what_it_uses() needs { net.Rust } {
     for one in move kept { one.cancel() }
 }
 
+fn uses_what_it_owns(move c: net.Connection) needs { net.Rust } {
+    let asked = net.start_ask_last(move c, "a")
+    asked.cancel()
+    c.release() // refused: use_after_move
+}
+
 fn releases_after_the_end(move s: net.Shouter) needs { net.Rust } {
     let next = s.start_next()
     next.cancel()

@@ -217,6 +217,12 @@ impl Connection {
     }
 }
 
+/// Asks for the last time. It owns the connection, so Blood can start it as well.
+#[cfg_attr(blood, blood::visible)]
+pub async fn ask_last(mut connection: Connection, line: &str) -> Result<String, NetError> {
+    connection.ask(line).await
+}
+
 /// Asks over a connection of its own.
 #[cfg_attr(blood, blood::visible)]
 pub async fn ask(port: u16, line: &str) -> Result<String, NetError> {

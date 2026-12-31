@@ -72,6 +72,18 @@ test "tcp_echo" {
     }
 }
 
+/// An operation can own an object of Rust. Then nobody else has it, whatever becomes of the operation.
+test "an_operation_owns_a_connection" {
+    provide { net.Rust } {
+        let server = net.EchoServer.listen()?
+        defer net.EchoServer.release(move server)
+        let c = net.Connection.open(server.port())?
+        assert (try net.start_ask_last(move c, "last").wait()) is .Ok("last")
+        let d = net.Connection.open(server.port())?
+        net.start_ask_last(move d, "never mind").cancel()
+    }
+}
+
 test "many_connections_at_once" {
     provide { net.Rust } {
         let server = net.EchoServer.listen()?

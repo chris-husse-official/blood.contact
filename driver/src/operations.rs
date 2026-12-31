@@ -349,7 +349,8 @@ fn start_wrapper(function: &Function, start: &Start) -> String {
             Shape::Ref { to, .. } if matches!(**to, Shape::Object(_)) && !start.lent.contains(&i) => {
                 (format!(" let a{i} = *a{i};"), format!("&a{i}"))
             }
-            _ => return argument,
+            Shape::Scalar(_) | Shape::Plain(_) | Shape::Object(_) | Shape::Ref { .. } => return argument,
+            Shape::String | Shape::Vec(_) | Shape::Message { .. } => unreachable!("refused as a parameter"),
         };
         Argument { prepared: argument.prepared + &more, passed, ..argument }
     };

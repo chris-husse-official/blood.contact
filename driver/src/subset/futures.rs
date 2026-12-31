@@ -94,28 +94,34 @@ impl<'tcx> Collector<'_, 'tcx> {
         let spawn =
             self.runtime.spawn.clone().ok_or("the crate has no function that is marked `#[blood::spawn]`")?;
         if let Some(lender) = function.borrows {
-            return Err(format!("its result borrows from `{}`", function.parameters[lender].0));
+            return Err(format!(
+                "its result borrows from `{}`: only a result that owns its data outlives the call",
+                function.parameters[lender].0
+            ));
         }
         let mut lent = Vec::new();
         for (i, (name, shape)) in function.parameters.iter().enumerate() {
             let ty = signature.inputs()[i];
-            match shape {
-                Shape::Ref { mutable: true, .. } | Shape::Slice { mutable: true, .. } => {
-                    return Err(format!("`{name}` is `&mut`, and Blood cannot lend it beyond the call"));
-                }
-                Shape::Ref { to, .. } if matches!(&**to, Shape::Object(Object { .. })) => {
-                    if !self.lifetimes(ty.peel_refs()).is_empty() {
-                        return Err(format!("`{name}` holds a borrow of its own"));
-                    }
-                    // A `Copy` value is lent as a temporary copy, so the operation gets one of its own.
-                    if matches!(&**to, Shape::Object(Object { drop_symbol: Some(_), .. })) {
-                        lent.push(i);
-                    }
-                }
-                Shape::Object(_) if !self.lifetimes(ty).is_empty() => {
-                    return Err(format!("`{name}` holds a borrow of its own"));
-                }
-                _ => {}
+            if let Shape::Ref { mutable: true, .. } | Shape::Slice { mutable: true, .. } = shape {
+                return Err(format!(
+                    "`{name}` is `&mut`, which Blood lends for one call: take it by value to start it"
+                ));
+            }
+            // What a reference leads to is lent or copied, but nothing below that is.
+            let target = match ty.kind() {
+                ty::Ref(_, target, _) => *target,
+                _ => ty,
+            };
+            if !self.lifetimes(target).is_empty() {
+                return Err(format!(
+                    "`{name}` holds a borrow of its own, which would have to outlive the call"
+                ));
+            }
+            // A `Copy` value is lent as a temporary copy, so the operation gets one of its own.
+            if let Shape::Ref { to, .. } = shape
+                && let Shape::Object(Object { drop_symbol: Some(_), .. }) = **to
+            {
+                lent.push(i);
             }
         }
         // The wrapper has a place for every borrow that lasts, so all lifetimes are `'static` there.

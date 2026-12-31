@@ -58,6 +58,9 @@ fn futures_in_the_view() {
          #[blood::visible] pub fn later(n: u32) -> impl Future<Output = u32> {{ async move {{ n + 1 }} }}
          #[blood::visible] pub async fn local() -> Local {{ Local(Default::default()) }}
          #[blood::visible] pub async fn of_local(local: &Local) -> u8 {{ *local.0 }}
+         #[blood::visible] #[derive(Clone, Copy)] pub struct Label<'a>(&'a str);
+         #[blood::visible] pub async fn of_label(label: Label<'_>) -> usize {{ label.0.len() }}
+         #[blood::visible] pub async fn at_label(label: &Label<'_>) -> usize {{ label.0.len() }}
          #[blood::visible] pub async fn holds() {{ let r = std::rc::Rc::new(1); later(1).await; drop(r) }}
          #[blood::visible] pub async fn taken() {{}}
          #[blood::visible] pub fn start_taken() {{}}
@@ -85,6 +88,8 @@ fn futures_in_the_view() {
         ("Client::start_rename", "`self` is `&mut`"),
         ("start_local", "result cannot come from another thread"),
         ("start_of_local", "`local` cannot go to another thread"),
+        ("start_of_label", "`label` holds a borrow of its own"),
+        ("start_at_label", "`label` holds a borrow of its own"),
         ("start_holds", "its future is not `Send`"),
         ("start_taken", "has a function `start_taken` already"),
     ] {
