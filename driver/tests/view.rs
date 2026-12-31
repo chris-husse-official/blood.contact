@@ -62,15 +62,13 @@ fn view_geom() {
         "sources",
         "types",
         "functions",
-        "takes",
         "skipped",
     ];
     assert_eq!(view.keys(), keys);
-    assert_eq!(view["schema_version"], Json::Number(1));
+    assert_eq!(view["schema_version"], Json::Number(2));
     assert_eq!(view["crate"].str(), "geom");
     assert!(view["rustc"].str().starts_with("rustc 1.95.0-nightly ("), "{:?}", view["rustc"]);
     assert_eq!(view["lib_digest"].str(), digest(&out.join("libblood_rust.a")));
-    assert!(view["takes"].list().is_empty());
 
     let name = view["functions"].find("symbol", "__blood_geom__Polygon__name");
     assert_eq!(name["borrows"], Json::Number(0));
@@ -98,7 +96,7 @@ fn expose_plainlib() {
     assert_eq!(view["types"].find("name", "Counter")["kind"].str(), "object");
     assert_eq!(view["types"].find("name", "Span")["kind"].str(), "struct");
     let moment = view["types"].find("name", "Moment");
-    assert_eq!(moment.keys(), ["name", "kind", "size"]);
+    assert_eq!(moment.keys(), ["name", "kind", "size", "send", "sync"]);
     assert_eq!((moment["kind"].str(), &moment["size"]), ("inline", &Json::Number(16)));
 
     assert_eq!(skipped(&view, "Counter::add_all"), "generic: expose it through a free function");
@@ -263,9 +261,6 @@ fn owned_results_in_the_view() {
     }
     // The error is a copy. Only the result borrows.
     assert_eq!(function("text")["borrows"], Json::Number(0));
-    let takes = ["f32", "i16", "u8", "usize"]
-        .map(|t| json(&format!(r#"{{"of": {{"kind": "{t}"}}, "symbol": "__blood_good__0take_{t}"}}"#)));
-    assert_eq!(view["takes"], Json::List(takes.into()));
 }
 
 /// A list of anything but scalars makes a type opaque, also when it leads back to the type itself.

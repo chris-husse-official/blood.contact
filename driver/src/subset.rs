@@ -2,19 +2,23 @@
 //!
 //! The description holds no compiler types, so it outlives the analysis run.
 
+mod futures;
+
 use crate::marks::{self, ExposedType, Methods};
+use rustc_ast::expand::allocator::AllocatorKind;
 use rustc_hir::LangItem;
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId, LOCAL_CRATE};
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_infer::infer::outlives::env::OutlivesEnvironment;
 use rustc_middle::middle::stability::EvalResult;
-use rustc_middle::ty::{self, AdtDef, FnSig, Region, Ty, TyCtxt, TypingEnv};
+use rustc_middle::ty::{self, AdtDef, FnSig, Region, TraitRef, Ty, TyCtxt, TypingEnv};
 use rustc_span::{DUMMY_SP, Span, kw, sym};
 use rustc_trait_selection::infer::InferCtxtExt;
 use rustc_trait_selection::regions::OutlivesEnvironmentBuildExt;
-use rustc_trait_selection::traits::{ObligationCause, ObligationCtxt};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use rustc_trait_selection::traits::query::evaluate_obligation::InferCtxtExt as _;
+use rustc_trait_selection::traits::{Obligation, ObligationCause, ObligationCtxt};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 pub struct Crate {
     pub name: String,
@@ -22,15 +26,10 @@ pub struct Crate {
     /// Each is a [`Shape::Plain`], a [`Shape::Object`] or a [`Shape::Message`].
     pub types: Vec<Shape>,
     pub functions: Vec<Function>,
-    pub takes: Vec<Take>,
+    /// Whether a buffer of scalars is a block of `malloc`, which `free` can end. Rust's own allocator uses
+    /// `malloc` on every Unix; elsewhere, or if a crate brings a `#[global_allocator]`, nobody knows.
+    pub uses_malloc: bool,
     pub skipped: Vec<Skipped>,
-}
-
-/// The function that copies a buffer of a result to Blood and frees it.
-pub struct Take {
-    /// The type of the elements.
-    pub element: &'static str,
-    pub symbol: String,
 }
 
 /// A public method of an exposed type that Blood does not get.
@@ -64,16 +63,15 @@ pub enum Shape {
 }
 
 impl Shape {
-    /// The element types of the buffers that such a value may own.
-    pub fn buffers(&self) -> BTreeSet<&'static str> {
+    /// Whether such a value may own a buffer.
+    pub fn owns_buffer(&self) -> bool {
         match self {
-            Shape::String | Shape::Message { .. } => BTreeSet::from(["u8"]),
-            Shape::Vec(element) => BTreeSet::from([*element]),
+            Shape::String | Shape::Vec(_) | Shape::Message { .. } => true,
             Shape::Plain(plain) => {
-                plain.variants.iter().flat_map(|v| &v.fields).flat_map(|f| f.shape.buffers()).collect()
+                plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.owns_buffer())
             }
-            Shape::Ref { to, .. } => to.buffers(),
-            Shape::Scalar(_) | Shape::Str | Shape::Slice { .. } | Shape::Object(_) => BTreeSet::new(),
+            Shape::Ref { to, .. } => to.owns_buffer(),
+            Shape::Scalar(_) | Shape::Str | Shape::Slice { .. } | Shape::Object(_) => false,
         }
     }
 }
@@ -118,6 +116,9 @@ pub struct Object {
     pub size: u64,
     /// The wrapper that drops it. A `Copy` type has none: Blood keeps its bytes inline and copies them.
     pub drop_symbol: Option<String>,
+    /// Whether the type is `Send`, and whether it is `Sync`, each for every lifetime.
+    pub send: bool,
+    pub sync: bool,
 }
 
 pub struct Function {
@@ -132,6 +133,27 @@ pub struct Function {
     /// The parameter that the result borrows from, or whose own borrow it passes on. Only a `Copy` value passes
     /// one on, and nothing borrows from the value itself, so the parameter's type tells which of the two it is.
     pub borrows: Option<usize>,
+    /// Only for a function that returns a future. `result` and `error` are what the future gives.
+    pub awaited: Option<Awaited>,
+}
+
+pub struct Awaited {
+    /// The path of the function that runs the future to its end.
+    pub block_on: String,
+    pub start: Option<Start>,
+}
+
+/// The other way to call such a function: the future goes on by itself while Blood does something else.
+pub struct Start {
+    /// The path of the function that hands a future to the runtime.
+    pub spawn: String,
+    /// The type of the operation in Blood.
+    pub type_name: String,
+    /// The wrapper that starts it, and the one that waits for its result.
+    pub symbol: String,
+    pub wait: String,
+    /// The parameters that the operation borrows until it has ended. It has copies of all others.
+    pub lent: Vec<usize>,
 }
 
 impl Function {
@@ -150,11 +172,14 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
         prefix: format!("__blood_{}", tcx.crate_name(LOCAL_CRATE)),
         paths: paths_from_root(tcx),
         types: &marked.types,
+        functions: &marked.functions,
+        runtime: Default::default(),
         symbols: HashMap::new(),
         objects: HashMap::new(),
         messages: HashMap::new(),
         skipped: Vec::new(),
     };
+    collector.check_runtime(&marked);
     // In this order because each step relies on what the one before has checked.
     marked.types.iter().enumerate().for_each(|(i, _)| collector.check_type(i));
     tcx.dcx().abort_if_errors();
@@ -164,7 +189,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
     for t in &marked.types {
         functions.extend(collector.methods(t));
     }
-    for item in marked.functions {
+    for &item in &marked.functions {
         match collector.function(item, None) {
             Ok(function) => functions.push(function),
             Err(why) => {
@@ -179,18 +204,17 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
         _ => None,
     });
     types.extend(messages.collect::<BTreeMap<_, _>>().into_values());
-    let results = functions.iter().flat_map(|f| [Some(&f.result), f.error.as_ref()]).flatten();
-    let elements: BTreeSet<_> = types.iter().chain(results).flat_map(Shape::buffers).collect();
-    // No function or type has a name that starts with a digit, so none can have such a symbol.
-    let take = |element| Take { element, symbol: format!("{}__0take_{element}", collector.prefix) };
-    Crate {
-        takes: elements.into_iter().map(take).collect(),
+    let mut krate = Crate {
         name: tcx.crate_name(LOCAL_CRATE).to_string(),
         target: tcx.sess.opts.target_triple.tuple().to_string(),
+        uses_malloc: tcx.sess.target.families.iter().any(|f| f == "unix")
+            && tcx.allocator_kind(()) != Some(AllocatorKind::Global),
         types,
         functions,
         skipped: collector.skipped,
-    }
+    };
+    futures::check_names(&mut krate);
+    krate
 }
 
 /// A path for every type and function that code in a child module of the crate root can name.
@@ -236,6 +260,9 @@ struct Collector<'a, 'tcx> {
     prefix: String,
     paths: HashMap<DefId, String>,
     types: &'a [ExposedType],
+    /// The exposed free functions.
+    functions: &'a [DefId],
+    runtime: futures::Runtime,
     /// Every symbol so far, with the item it is for and where to report that one.
     symbols: HashMap<String, (String, Span)>,
     /// The opaque types, once [`Self::exposed_type`] has described them.
@@ -320,17 +347,17 @@ impl<'tcx> Collector<'_, 'tcx> {
         false
     }
 
-    /// Whether the type is `Copy` for every lifetime, and not only for `'static`.
-    fn is_copy(&self, item: DefId, ty: Ty<'tcx>) -> bool {
+    /// Whether the type has the trait for every lifetime, and not only for `'static`.
+    fn implements(&self, item: DefId, ty: Ty<'tcx>, trait_: DefId) -> bool {
         let tcx = self.tcx;
         let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(TypingEnv::non_body_analysis(tcx, item));
+        // An answer that needs infinitely many steps is an error of the build in the check below, and "no" in this one.
+        let bound = Obligation::new(tcx, ObligationCause::dummy(), env, TraitRef::new(tcx, trait_, [ty]));
+        if !infcx.evaluate_obligation(&bound).is_ok_and(|said| said.may_apply()) {
+            return false;
+        }
         let ocx = ObligationCtxt::new(&infcx);
-        ocx.register_bound(
-            ObligationCause::dummy(),
-            env,
-            ty,
-            tcx.require_lang_item(LangItem::Copy, DUMMY_SP),
-        );
+        ocx.register_obligation(bound);
         ocx.evaluate_obligations_error_on_ambiguity().is_empty()
             && ocx.resolve_regions(CRATE_DEF_ID, env, []).is_empty()
     }
@@ -345,7 +372,10 @@ impl<'tcx> Collector<'_, 'tcx> {
             this.error(t.span, t.name.as_str(), message);
             None
         };
-        let is_copy = self.is_copy(t.item, ty);
+        let is_copy = self.implements(t.item, ty, tcx.require_lang_item(LangItem::Copy, DUMMY_SP));
+        let send = tcx.get_diagnostic_item(sym::Send).expect("a trait of the standard library");
+        let send = self.implements(t.item, ty, send);
+        let sync = self.implements(t.item, ty, tcx.require_lang_item(LangItem::Sync, DUMMY_SP));
         let ty = tcx.erase_and_anonymize_regions(ty);
         if !ty.is_sized(tcx, env) {
             return refuse(self, "has no fixed size, so Blood cannot store it");
@@ -367,7 +397,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         let lifetime = if tcx.generics_of(t.item).is_empty() { "" } else { "<'static>" };
         let (name, path) = (t.name.to_string(), format!("{}{lifetime}", self.paths[&t.item]));
-        let object = Object { name, path, size: layout.size.bytes(), drop_symbol };
+        let object = Object { name, path, size: layout.size.bytes(), drop_symbol, send, sync };
         self.objects.insert(t.item, object.clone());
         Some(Shape::Object(object))
     }
@@ -511,7 +541,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 
     /// The element of a slice, which both languages read in place.
     fn element(&self, ty: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
-        let plain = self.plain(ty).filter(|shape| shape.buffers().is_empty());
+        let plain = self.plain(ty).filter(|shape| !shape.owns_buffer());
         let why = match plain {
             Some(shape) if self.c_layout(ty).is_some_and(|(size, _)| size > 0) => return Ok(shape),
             Some(Shape::Plain(Plain { kind: PlainKind::Struct(_), .. })) => {
@@ -633,7 +663,7 @@ impl<'tcx> Collector<'_, 'tcx> {
     /// Why no method of the type can take `self`, and what helps, if it is plain and owns a text or a list.
     fn why_no_self(&self, t: &ExposedType) -> Option<String> {
         let shape = self.plain(self.tcx.type_of(t.item).instantiate_identity())?;
-        if shape.buffers().is_empty() {
+        if !shape.owns_buffer() {
             return None;
         }
         let is_enum = self.tcx.def_kind(t.item) == DefKind::Enum;
@@ -677,11 +707,13 @@ impl<'tcx> Collector<'_, 'tcx> {
             let shape = self.parameter(*ty).map_err(refused)?;
             parameters.push((name, shape));
         }
-        let (ok, error) = match *signature.output().kind() {
+        let future_gives = self.future_output(item, signature.output());
+        let output = future_gives.unwrap_or(signature.output());
+        let (ok, error) = match *output.kind() {
             ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => {
                 (args.type_at(0), Some(args.type_at(1)))
             }
-            _ => (signature.output(), None),
+            _ => (output, None),
         };
         let result = self.result(ok).map_err(|Refusal { ty, why }| format!("the result `{ty}` {why}"))?;
         // The error may be written as `<T as FromStr>::Err`. No lifetime in it matters, because it is copied.
@@ -690,7 +722,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         let message_type = error.and_then(|e| self.named_error(e));
         let error = error.map(|e| self.error_type(item, e)).transpose()?;
         let borrows = self.borrowed_parameter(item, signature.inputs(), ok, &result, &parameters)?;
-        self.check_implied_lifetimes(item, signature)?;
+        self.check_implied_lifetimes(item, signature, output)?;
 
         let (path, name, blood_name) = match owner {
             Some(owner) => (
@@ -705,13 +737,11 @@ impl<'tcx> Collector<'_, 'tcx> {
                 (path.clone(), ident.name.to_string(), ident.name.to_string())
             }
         };
+        let block_on = future_gives.map(|_| self.block_on()).transpose()?;
         // Last, because these reserve the names.
         let span = owner.filter(|_| !item.is_local()).map_or(tcx.def_span(item), |owner| owner.span);
         let symbol = self.symbol(&name, blood_name.clone(), span)?;
-        if let Some(Shape::Message { name, .. }) = &error {
-            self.messages.entry(name.clone()).or_insert((message_type, blood_name));
-        }
-        Ok(Function {
+        let mut function = Function {
             owner: owner.map(|o| o.name.to_string()),
             name: ident.name.to_string(),
             path,
@@ -720,13 +750,28 @@ impl<'tcx> Collector<'_, 'tcx> {
             result,
             error,
             borrows,
-        })
+            awaited: None,
+        };
+        if let Some(block_on) = block_on {
+            let start = match self.start(item, owner, signature, output, &function) {
+                Ok(start) => Some(start),
+                Err(reason) => {
+                    self.skipped.push(Skipped { item: futures::start_name(&function), reason });
+                    None
+                }
+            };
+            function.awaited = Some(Awaited { block_on, start });
+        }
+        if let Some(Shape::Message { name, .. }) = &function.error {
+            self.messages.entry(name.clone()).or_insert((message_type, blood_name));
+        }
+        Ok(function)
     }
 
     fn parameter(&self, ty: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
         let shape = self.shape(ty)?;
         let why = match &shape {
-            shape if !shape.buffers().is_empty() => {
+            shape if shape.owns_buffer() => {
                 "owns a text or a list, as only a result can: take `&str` or `&[T]` instead"
             }
             Shape::Plain(_) if self.plain(ty).is_none() => {
@@ -829,12 +874,19 @@ impl<'tcx> Collector<'_, 'tcx> {
     /// Refuses a signature whose types make one lifetime outlive another: `&'a &'b str` is only a type if `'b`
     /// outlives `'a`, so the function may rely on it. It could then keep what is lent for `'b` in a place for `'a`.
     /// The one such pair that says nothing about two parameters is a `&'a T<'b>` that is a parameter itself.
-    fn check_implied_lifetimes(&self, item: DefId, signature: FnSig<'tcx>) -> Result<(), String> {
+    fn check_implied_lifetimes(
+        &self,
+        item: DefId,
+        signature: FnSig<'tcx>,
+        output: Ty<'tcx>,
+    ) -> Result<(), String> {
         let tcx = self.tcx;
         let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(TypingEnv::non_body_analysis(tcx, item));
-        let known = OutlivesEnvironment::new(&infcx, CRATE_DEF_ID, env, signature.inputs_and_output);
+        // Not the same as the last of them if the function returns a future.
+        let types = signature.inputs_and_output.iter().chain([output]);
+        let known = OutlivesEnvironment::new(&infcx, CRATE_DEF_ID, env, types.clone());
         let mut all = vec![tcx.lifetimes.re_static];
-        all.extend(signature.inputs_and_output.iter().flat_map(|ty| self.lifetimes(ty)));
+        all.extend(types.flat_map(|ty| self.lifetimes(ty)));
         // For the message: `'_` says little.
         all.sort_by_key(|r| !r.is_named(tcx));
         let is_parameter = |long: Region<'tcx>, short: Region<'tcx>| {
@@ -1026,6 +1078,18 @@ fn borrowed_type(result: &Shape) -> Option<&str> {
         Shape::Object(object) => Some(&object.name),
         Shape::Plain(Plain { kind: PlainKind::Option, variants }) => {
             borrowed_type(&variants[1].fields[0].shape)
+        }
+        _ => None,
+    }
+}
+
+/// The name in Blood of a type that the crate defines.
+fn type_name(shape: &Shape) -> Option<String> {
+    match shape {
+        Shape::Object(Object { name, .. })
+        | Shape::Message { name, .. }
+        | Shape::Plain(Plain { kind: PlainKind::Struct(name) | PlainKind::Enum(name), .. }) => {
+            Some(name.clone())
         }
         _ => None,
     }

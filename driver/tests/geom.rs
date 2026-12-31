@@ -36,7 +36,7 @@ fn view_describes_geom() {
         r#""target": "x86_64-unknown-linux-gnu""#,
         r#"{"name": "Point", "kind": "struct", "fields": [{"name": "x", "type": {"kind": "f64"}}, {"name": "y", "type": {"kind": "f64"}}]}"#,
         r#"{"name": "GeomError", "kind": "enum", "variants": [{"name": "TooFewPoints", "fields": [{"name": "have", "type": {"kind": "u64"}}]}, {"name": "EmptyName", "fields": []}]}"#,
-        r#"{"name": "DropCounter", "kind": "object", "size": 8, "drop": "__blood_geom__DropCounter__drop"}"#,
+        r#"{"name": "DropCounter", "kind": "object", "size": 8, "drop": "__blood_geom__DropCounter__drop", "send": true, "sync": true}"#,
         r#"{"owner": "Polygon", "name": "name", "symbol": "__blood_geom__Polygon__name", "params": [{"name": "self", "type": {"kind": "ref", "mut": false, "to": {"kind": "named", "name": "Polygon"}}}], "result": {"kind": "str"}, "error": null, "borrows": 0}"#,
         r#"{"owner": null, "name": "midpoint", "symbol": "__blood_geom__midpoint", "params": [{"name": "a", "type": {"kind": "named", "name": "Point"}}, {"name": "b", "type": {"kind": "named", "name": "Point"}}], "result": {"kind": "named", "name": "Point"}, "error": null, "borrows": null}"#,
     ] {
