@@ -347,6 +347,9 @@ fn check_source(
     }
     // An object that is lent as `&mut` lends on: Blood lets nobody read it, either, while the result lives.
     let why = match shape.optional().unwrap_or(shape) {
+        Shape::Slice { element, .. } if element.holds_element() => {
+            "whose values Rust only has during the call: return which one it is, or take a `Vec`"
+        }
         // Blood lets others read the elements of a list that lends, so nothing may still change them. A slice
         // or a text as the result cannot, but an object could.
         Shape::Slice { mutable: true, .. } if result.opaque().is_some() => {
@@ -365,6 +368,9 @@ fn check_source(
                 ));
             }
             Shape::Plain(_) | Shape::String | Shape::Vec(_) => "which crosses as a copy",
+            Shape::Values { .. } => {
+                "whose values Rust only has during the call: return which one it is, or a value itself"
+            }
             // The copy has the same buffers, but Rust would give the address of the copy itself.
             Shape::Element { .. } => {
                 return Err(format!(

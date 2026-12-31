@@ -1,0 +1,80 @@
+/// What Blood must refuse around lists of its values that Rust gets and lends: see `e2e/refused`. Everything else here has
+/// to be accepted.
+namespace refusedcontainersapp
+
+priv struct Order { priv id: u64, priv name: str }
+
+fn used_after_rust_has_it(move list: Vec<Order>) -> u64 needs { containers.Rust } {
+    let queue = containers.queued(move list)
+    queue.release()
+    list.len() // refused: use_after_move
+}
+
+fn changed_and_read_at_once(mut list: Vec<str>) needs { containers.Rust } {
+    containers.extend_from_slice(mut list, list) // refused: live_view
+}
+
+fn taken_and_changed_at_once(move list: Vec<Order>) -> bool needs { containers.Rust } {
+    containers.caught(move list, mut list) // refused: use_after_move
+}
+
+fn changed_without_mut(list: [u64]) needs { containers.Rust } {
+    containers.par_sort(mut list) // refused: cannot_mutate_immutable_borrow
+}
+
+// ---- a slice that Rust lends
+
+fn change_while_lent(mut heap: containers.Heap<str>) -> u64 needs { containers.Rust } {
+    let all = heap.as_slice()
+    heap.push("a") // refused: live_view
+    all.len()
+}
+
+fn release_while_lent(move heap: containers.Heap<str>) -> u64 needs { containers.Rust } {
+    let all = heap.as_slice()
+    heap.release() // refused: live_view
+    all.len()
+}
+
+fn a_value_outlives_the_heap(move heap: containers.Heap<str>) -> view str needs { containers.Rust } {
+    let first = heap.as_slice().get(0)
+    heap.release() // refused: live_view
+    first // refused: view_escapes
+}
+
+fn a_slice_outlives_the_heap() -> containers.Values<str> needs { containers.Rust } {
+    let heap = containers.Heap.new<str>()
+    let all = heap.as_slice()
+    heap.release() // refused: live_view
+    all // refused: view_escapes
+}
+
+fn moved_out_of_a_slice(book: containers.Book<Order>) -> Order needs { containers.Rust } {
+    book.all().get(0) // refused: type_mismatch
+}
+
+fn kept_by_a_closure(book: containers.Book<str>) -> u64 needs { containers.Rust } {
+    let last: Option<containers.Values<str>> = .None
+    book.for_each_page({ page => last = .Some(page) }) // refused: view_escapes
+    if last is .Some(page) { page.len() } else { 0 }
+}
+
+// ---- what cannot go in, and what cannot be copied
+
+priv linear struct Receipt { priv id: u64 }
+
+fn a_linear_value(move all: Vec<Receipt>) needs { containers.Rust } {
+    let queue = containers.queued(move all) // refused: trait_impl
+    queue.release()
+}
+
+fn copies_of_objects(tokens: [containers.Token]) needs { containers.Rust } {
+    let all = Vec.new<containers.Token>()
+    containers.extend_from_slice(mut all, tokens) // refused: type_argument
+    containers.truncate(mut all, 0)
+}
+
+fn a_forgotten_list(move tokens: Vec<containers.Token>) needs { containers.Rust } {
+    let (first, rest) = containers.halves(move tokens, 1) // refused: linear_not_consumed
+    containers.queued(move first).release()
+}

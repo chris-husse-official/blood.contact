@@ -167,6 +167,9 @@ pub enum Shape {
     /// A value of the type that Blood gives for this parameter: its words, see [`erased`]. A `&` of one that Rust
     /// lends is the address of these words.
     Element { number: usize, name: String },
+    /// A `Vec` of such values. A slice of them is a [`Shape::Slice`]. Both are lists of Blood's own, which Rust cannot
+    /// read where they are: see [`crate::exact`].
+    Values { number: usize, name: String },
     /// A value of the type that Blood gives for the function's type parameter with this number. As a parameter, `owned`
     /// says that the wrapper makes a copy. With `list` it is a `Vec` of them, or behind a `Ref` a slice.
     Value { of: usize, owned: bool, list: bool },
@@ -257,6 +260,7 @@ impl Shape {
             | Shape::Nested(_)
             | Shape::Definition(_)
             | Shape::Element { .. }
+            | Shape::Values { .. }
             | Shape::Closure(_) => false,
         }
     }
@@ -264,7 +268,7 @@ impl Shape {
     /// Whether such a value has one of Blood's in it, which exists once.
     pub fn holds_element(&self) -> bool {
         match self {
-            Shape::Element { .. } => true,
+            Shape::Element { .. } | Shape::Values { .. } => true,
             Shape::Plain(plain) => {
                 plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.holds_element())
             }
@@ -848,6 +852,11 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             }
             ty::Adt(adt, args) if self.is_vec(adt) => {
                 let is_global = self.has_global_allocator(args.type_at(1));
+                // One that the crate exposes under a name is an object, and stays in Rust.
+                let element = erased::parameter(self.tcx, args.type_at(0));
+                if let Some(number) = element.filter(|_| is_global && self.exposed_with(ty).is_none()) {
+                    return Some(Shape::Values { number, name: self.scope.get(number)?.to_string() });
+                }
                 scalar(args.type_at(0)).filter(|_| is_global).map(Shape::Vec)
             }
             ty::Adt(adt, args) if self.tcx.is_diagnostic_item(sym::Cow, adt.did()) => {
@@ -965,7 +974,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                         | Shape::String
                         | Shape::Vec(_)
                         | Shape::Cow(_)
-                        | Shape::Element { .. }) => Ok(Shape::Ref { mutable, to: Box::new(to) }),
+                        | Shape::Element { .. }
+                        | Shape::Values { .. }) => Ok(Shape::Ref { mutable, to: Box::new(to) }),
                         Shape::Nested(_) if mutable => refuse(CHANGES_A_COPY),
                         Shape::Nested(nested) if nested.passed == Passed::ByValue => {
                             Ok(Shape::Nested(Nested { passed: Passed::ByRef, ..nested }))
@@ -1069,6 +1079,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     fn element(&self, ty: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
         let plain = self.plain(ty).filter(|shape| !shape.owns_buffer());
         let why = match plain {
+            // A list of these is another one in Rust: the wrapper moves the values.
+            Some(shape @ Shape::Element { .. }) => return Ok(shape),
             Some(shape) if self.c_layout(ty).is_some_and(|(size, _)| size > 0) => return Ok(shape),
             Some(Shape::Plain(Plain { kind: PlainKind::Struct(_), .. })) => {
                 "is not laid out as in C, so Blood cannot read a slice of it: add `#[repr(C)]` and use only \
@@ -1488,6 +1500,12 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             }
             // Rust changes a copy, and Blood gets that back.
             shape if shape.changed_buffer().is_some() => return Ok(shape.clone()),
+            Shape::Ref { mutable, to } if matches!(**to, Shape::Values { .. }) => {
+                if *mutable {
+                    return Ok(shape);
+                }
+                "is a list that Rust only reads: take a `&[T]`"
+            }
             Shape::Ref { mutable: true, .. } => CHANGES_A_COPY,
             Shape::Ref { to, .. } if to.holds_element() => return Ok(shape),
             shape if shape.owns_buffer() => {
@@ -1545,6 +1563,10 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             ),
             (Shape::Ref { to, .. }, &ty::Ref(_, of, _)) => match &**to {
                 Shape::Element { .. } => Ok(shape),
+                Shape::Values { number, name } => {
+                    let element = Box::new(Shape::Element { number: *number, name: name.clone() });
+                    Ok(Shape::Slice { mutable: false, element })
+                }
                 to if to.holds_element() => {
                     refuse("holds a value of Blood that stays in Rust: return a `&` of that value itself")
                 }

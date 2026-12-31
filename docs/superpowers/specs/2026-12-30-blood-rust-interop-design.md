@@ -327,6 +327,10 @@ of a function of Blood that knows the type. Rust calls that to drop, clone, comp
   choose ones that share a digest, and all of them would meet in one place of the map, whatever Rust adds.
 - A trap in a comparison, a hash or an end that Rust asks for ends the program, also in a library that a C program has loaded:
   Rust stands in the middle of a change then, and its container must not be used again.
+- `Vec<T>`, `&[T]`, `&mut [T]` and `Option`s of them are Blood's own lists: `shop.par_sort(mut orders)`. One call moves all values
+  over, and one moves them back in Rust's order, also if Rust panics. A `&[T]` that Rust lends is a `Values<T>`, which a `for` can go
+  through. A result cannot borrow from a list that Blood passes, since Rust sees a list that exists only for the call. A list of
+  something that has a `T` in it (`Vec<(T, u64)>`, `Vec<Vec<T>>`) is refused: such a function takes a list for each part.
 - For whole numbers a crate can ask for real instances, `blood::expose(exact = [u64])`. Programs do not see it, except by the clock.
 
 Rejected: compiling Rust for each type that a program uses (every change in Blood would start `rustc`), and a pointer to a

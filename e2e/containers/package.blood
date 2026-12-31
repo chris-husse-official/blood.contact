@@ -1,0 +1,1 @@
+Package { name: "containersapp", src: "src", ffi: Ffi { rust: Rust { dir: "rust-out" } } }

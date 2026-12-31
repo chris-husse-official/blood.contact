@@ -1,0 +1,58 @@
+/// Times lists of Blood's values that go to Rust and come back, next to the same in Rust alone: `just bench-containers`.
+namespace containersapp
+
+@derive(Eq, Ord)
+priv struct Item { priv id: u64, priv name: str }
+
+priv fn item(id: u64) -> Item { Item { id, name: "the name of number $id" } }
+
+priv const NAMES: [str; 4] = ["Vec<T> there, Vec<T> back", "&[T], one is looked at", "&mut Vec<T>, no change", "par_sort(&mut [T])"]
+
+priv fn timed<T: std.Clone + std.Portable + std.Shareable + std.Storable + std.Eq + std.Ord>(case: u64, move values: Vec<T>, move first: T) -> u64 needs { std.sys.Clock, containers.Rust } {
+    let list = move values
+    let start = std.sys.Clock.now()
+    match case {
+        0 => { list = containers.drained(containers.queued(move list)) }
+        1 => { let _ = containers.position(.Some(list[..]), first) }
+        2 => { containers.truncate(mut list, std.u32.MAX.to_u64()) }
+        _ => { containers.par_sort(mut list) }
+    }
+    let end = std.sys.Clock.now()
+    let _ = list.len().black_box()
+    end - start
+}
+
+priv fn right(text: str, width: u64) -> str {
+    let out = ""
+    for _ in text.len()..std.num.max(width, text.len()) { out.push(" ") }
+    out.push(text)
+    out
+}
+
+/// `ns` / `count` with two digits after the point.
+priv fn each(ns: u64, count: u64) -> str {
+    let parts = (ns * 100 + count / 2) / count
+    right("${parts / 100}.${parts / 10 % 10}${parts % 10}", 12)
+}
+
+/// The least time of `runs` measurements, in nanoseconds for each value.
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host, containers.Rust } {
+        let args = std.os.args()
+        let runs: u64 = if args.len() > 0 { std.num.parse_u64(args[0]) ?? 20 } else { 20 }
+        let count: u64 = if args.len() > 1 { std.num.parse_u64(args[1]) ?? 100000 } else { 100000 }
+        std.sys.Stdio.write_out("${right("ns for each of $count", 30)}${right("Rust: u64", 12)}${right("Blood", 12)}${right("Rust: Item", 12)}${right("Blood", 12)}\n")?
+        for case in 0..NAMES.len() {
+            let least: [u64; 4] = [std.u64.MAX; 4]
+            for _ in 0..runs {
+                least[0] = std.num.min(least[0], containers.native(case.to_u32(), count, true))
+                let numbers = [i.wrapping_mul(0x9E3779B97F4A7C15) for i in 0..count]
+                least[1] = std.num.min(least[1], timed<u64>(case, move numbers, 0))
+                least[2] = std.num.min(least[2], containers.native(case.to_u32(), count, false))
+                let items = [item(i.wrapping_mul(0x9E3779B97F4A7C15)) for i in 0..count]
+                least[3] = std.num.min(least[3], timed<Item>(case, move items, item(0)))
+            }
+            std.sys.Stdio.write_out("${right(NAMES[case], 30)}${each(least[0], count)}${each(least[1], count)}${each(least[2], count)}${each(least[3], count)}\n")?
+        }
+    }
+}
