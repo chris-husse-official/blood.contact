@@ -3,7 +3,10 @@
 
 use crate::borrows::Source;
 use crate::fail;
-use crate::subset::{Crate, Field, Function, Object, PlainKind, Shape, Skipped, Start, Value, Variant};
+use crate::parcel;
+use crate::subset::{
+    Crate, Data, Definition, Field, Function, Nested, Object, PlainKind, Shape, Skipped, Start, Value, Variant,
+};
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
@@ -16,10 +19,17 @@ pub fn json(krate: &Crate, library_digest: &str) -> String {
         ("target", string(&krate.target)),
         // `cargo-blood` looks for this line.
         ("lib_digest", string(library_digest)),
-        ("types", lines(krate.types.iter().map(definition))),
+        ("types", lines(krate.types.iter().map(|shape| definition(krate, shape)))),
         ("functions", lines(krate.functions.iter().map(function))),
         ("skipped", lines(krate.skipped.iter().map(skipped))),
     ];
+    if krate.uses_streams() {
+        let release = string(&krate.release_symbol());
+        let stack = krate.stack_symbol().map(|symbol| {
+            format!(r#", "stack": {}, "margin": {}"#, string(&symbol), parcel::margin(&krate.data))
+        });
+        members.push(("stream", format!(r#"{{"release": {release}{}}}"#, stack.unwrap_or_default())));
+    }
     members.extend(operations(krate).map(|value| ("operations", value)));
     members.extend(krate.serde.is_some().then(|| {
         let [shape, describe] = crate::wrappers::value_symbols(krate).map(|symbol| string(&symbol));
@@ -51,8 +61,31 @@ fn relative(directory: &Path, file: &Path) -> String {
     })
 }
 
-fn definition(shape: &Shape) -> String {
+fn definition(krate: &Crate, shape: &Shape) -> String {
+    let key_mark = |name: &str| {
+        // As a key of a map in Blood, a type needs more than others.
+        if krate.data.iter().any(|d| d.is_key && d.name == name) { r#", "key": true"# } else { "" }
+    };
     match shape {
+        Shape::Definition(Definition { name, is_enum, variants, .. }) => {
+            let fields = |fields: &[(String, String, Data)]| {
+                let one = |(name, _, data): &(String, String, Data)| {
+                    format!(r#"{{"name": {}, "type": {}}}"#, string(name), data.json(&named))
+                };
+                list(fields.iter().map(one))
+            };
+            let recursive = krate.data.iter().any(|d| d.is_recursive && d.name == *name);
+            let recursive = if recursive { r#", "recursive": true"# } else { "" };
+            let key = format!(r#", "stream": true{recursive}{}"#, key_mark(name));
+            if !is_enum {
+                let fields = fields(&variants[0].fields);
+                return format!(r#"{{"name": {}, "kind": "struct", "fields": {fields}{key}}}"#, string(name));
+            }
+            let variants = variants
+                .iter()
+                .map(|v| format!(r#"{{"name": {}, "fields": {}}}"#, string(&v.name), fields(&v.fields)));
+            format!(r#"{{"name": {}, "kind": "enum", "variants": {}{key}}}"#, string(name), list(variants))
+        }
         Shape::Object(object) => {
             let Object { name, size, lifetimes, drop_symbol, send, sync, .. } = object;
             let name = string(name);
@@ -76,7 +109,8 @@ fn definition(shape: &Shape) -> String {
         Shape::Plain(plain) => match &plain.kind {
             PlainKind::Struct(name) => {
                 let fields = list(plain.variants[0].fields.iter().map(field));
-                format!(r#"{{"name": {}, "kind": "struct", "fields": {fields}}}"#, string(name))
+                let key = key_mark(name);
+                format!(r#"{{"name": {}, "kind": "struct", "fields": {fields}{key}}}"#, string(name))
             }
             PlainKind::Enum(name) => {
                 let variant = |v: &Variant| {
@@ -87,7 +121,8 @@ fn definition(shape: &Shape) -> String {
                     )
                 };
                 let variants = list(plain.variants.iter().map(variant));
-                format!(r#"{{"name": {}, "kind": "enum", "variants": {variants}}}"#, string(name))
+                let key = key_mark(name);
+                format!(r#"{{"name": {}, "kind": "enum", "variants": {variants}{key}}}"#, string(name))
             }
             PlainKind::Unit | PlainKind::Option | PlainKind::Ordering => {
                 unreachable!("not defined by the crate")
@@ -160,10 +195,15 @@ fn named_type(name: &str, shape: &Shape) -> String {
     format!(r#"{{"name": {}, "type": {}}}"#, string(name), type_use(shape))
 }
 
+fn named(name: &str) -> String {
+    format!(r#"{{"kind": "named", "name": {}}}"#, string(name))
+}
+
 /// A type where it is used: the types of the crate appear by name.
 fn type_use(shape: &Shape) -> String {
-    let named = |name: &str| format!(r#"{{"kind": "named", "name": {}}}"#, string(name));
     match shape {
+        Shape::Nested(Nested { data, .. }) => format!(r#"{{"kind": "stream", "of": {}}}"#, data.json(&named)),
+        Shape::Definition(_) => unreachable!("no use of a type"),
         Shape::Scalar(name) => format!(r#"{{"kind": "{name}"}}"#),
         Shape::Str => r#"{"kind": "str"}"#.into(),
         Shape::Slice { mutable, element } => {
