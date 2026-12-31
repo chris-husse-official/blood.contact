@@ -101,6 +101,9 @@ use std::task::{Context, Poll, Wake, Waker};
 #[derive(Clone, Debug, PartialEq)]
 pub struct Obj(String);
 
+/// The type of a borrow comes from a function of Rust's.
+#[blood::visible]
+pub fn lent(x: &Obj) -> &Obj { x }
 impl Obj {
     pub fn new(n: u64) -> Obj { Obj(long(n)) }
     pub fn name(&self) -> String { self.0.clone() }
@@ -470,10 +473,12 @@ class Case:
             lines.append(f"let value = {made}")
             take = "move " if is_linear(x) else ""
             call = f"kinds.start_{self.name}" if place == "param_started" else f
+            # An `Option` or a tuple is of what is lent, and Blood has to say so.
+            lent = [{"RefObj": "kinds.lent({})", "SliceT": "{}.view_of()", "SliceU64": "{}.view_of()"}.get(part[0], "{}") for part in x[1:]]
             if borrows(x) and x[0] == "opt":
-                lines.append(f"let got = if value is .Some(some) {{ {call}(.Some(some)) }} else {{ {call}(.None) }}")
+                lines.append(f"let got = if value is .Some(some) {{ {call}(.Some({lent[0].format('some')})) }} else {{ {call}(.None) }}")
             else:
-                given = "(value.0, value.1)" if borrows(x) and x[0] == "pair" else f"{take}value"
+                given = f"({lent[0].format('value.0')}, {lent[1].format('value.1')})" if borrows(x) and x[0] == "pair" else f"{take}value"
                 lines.append(f"let got = {call}({given}){'.wait()' if place == 'param_started' else ''}")
             compare(self.said("got"), self.of_owned(y).show(made))
             if y != x and is_linear(y): lines.append(f"let _ = {self.of_owned(y).show('value')}")

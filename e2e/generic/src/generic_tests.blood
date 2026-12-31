@@ -121,20 +121,24 @@ test "whole queues in closures and in queues" {
     provide { generic.Rust } {
         let queue = generic.Queue.new<Order>()
         queue.push_back(order(1))
-        let queue = generic.passed(queue, { all, more =>
+        let queue = generic.passed(move queue, { move all, move more =>
             assert all.pop_front() is .Some(first) && first == order(1)
-            all.push_back(more)
+            all.push_back(move more)
             all.push_back(order(3))
-            all
+            move all
         }, order(2))
         let all = generic.Queues.new<Order>()
         all.push_back(queue)
         all.push_back(generic.single(order(4)))
-        assert all.pop_front() is .Some(queue)
-        assert queue.pop_front() is .Some(second) && second == order(2)
-        assert queue.pop_front() is .Some(third) && third == order(3)
-        assert queue.pop_front() is .None
-        queue.release()
+        match all.pop_front() {
+            .Some(first) => {
+                assert first.pop_front() is .Some(second) && second == order(2)
+                assert first.pop_front() is .Some(third) && third == order(3)
+                assert first.pop_front() is .None
+                first.release()
+            }
+            .None => assert false
+        }
         all.release()
     }
 }
@@ -146,7 +150,9 @@ test "a type that Rust copies and that has a type parameter" {
         queue.push_back(order(2))
         let id = generic.IdOf.of(queue)
         let same = id.duplicate()
-        assert id.number() == 2 && same.number() == 2
+        // `number` takes `self`, so each is used up.
+        let (one, other) = (id.number(), same.number())
+        assert one == 2 && other == 2
         queue.release()
     }
 }
