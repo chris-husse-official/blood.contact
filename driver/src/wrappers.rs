@@ -366,6 +366,7 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
         // The value itself has to outlive the `if` that makes it.
         let (some, passed) = match some {
             Shape::Ref { to, .. } if in_registers(to).is_some() => (&**to, format!("{a}.as_ref()")),
+            Shape::Slice { element, .. } if element.holds_element() => (some, format!("{a}.as_deref()")),
             some => (some, a.clone()),
         };
         let Argument { declared, prepared, moves, .. } = argument(i, some);
@@ -398,6 +399,17 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
             format!("{a}: *const u8, {a}_len: u64"),
             format!("rt::str::from_utf8_unchecked(slice({a}, {len}))"),
         ),
+        Shape::Slice { mutable, element } if element.holds_element() => {
+            let Shape::Element { number, .. } = **element else { unreachable!("refused as an element") };
+            let (how, mutable, lent) =
+                if *mutable { ("change_list", "mut ", "&mut *") } else { ("lend_list", "", "&*") };
+            let list = self::element(how, number, &format!("{a}, {len}"));
+            Argument {
+                prepared: format!("let {mutable}{a} = unsafe {{ {list} }};"),
+                passed: format!("{lent}{a}"),
+                ..new(format!("{a}: *const u64, {a}_len: u64"), String::new())
+            }
+        }
         Shape::Slice { mutable, element } => {
             let element = match &**element {
                 Shape::Scalar(name) => name,
@@ -435,6 +447,9 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
         Shape::Element { number, .. } => {
             Argument { moves: true, ..new(format!("{a}: *const u64"), element("take", *number, &a)) }
         }
+        Shape::Values { number, .. } => {
+            Argument { moves: true, ..new(format!("{a}: *const u64"), element("take_list", *number, &a)) }
+        }
         Shape::Value { of, owned, list } => {
             let len = |of: &str| checked("usize", "u64", &format!("{a}_{of}_len"));
             let make = match (list, owned) {
@@ -464,6 +479,18 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
                 prepared: prepared.replacen("let ", "let mut ", 1) + &format!(" let {a}_at = &mut {a};"),
                 passed: format!("{a}_at"),
                 moves: false,
+            }
+        }
+        // Rust has the list, and Blood gets what Rust makes of it.
+        Shape::Ref { mutable: true, to } if matches!(**to, Shape::Values { .. }) => {
+            let Argument { prepared, .. } = argument(i, to);
+            Argument {
+                prepared: prepared.replacen("let ", &format!("let {a}_out = {a}; let mut "), 1)
+                    // Nothing is left there if the call panics.
+                    + &format!(" unsafe {{ {a}_out.cast::<[u64; 3]>().write([0; 3]) }}; let {a}_at = &mut {a};"),
+                passed: format!("{a}_at"),
+                moves: true,
+                ..new(format!("{a}: *mut u64"), String::new())
             }
         }
         Shape::Ref { mutable, to } => match &**to {
@@ -517,7 +544,7 @@ fn lent_self(shape: &Shape) -> Argument {
 fn plain_argument(a: &str, shape: &Shape) -> (String, String) {
     let count = words(shape);
     let decoded = decode(shape, "words", 0);
-    if count > REGISTER_WORDS {
+    if count > REGISTER_WORDS || shape.holds_element() {
         return (format!("{a}: *const [u64; {count}]"), format!("let words = &*{a}; {decoded}"));
     }
     let names: Vec<_> = (0..count).map(|k| format!("{a}_{k}")).collect();
@@ -577,8 +604,8 @@ fn wrapper(
 /// Whether a value for the type parameter number `p` stands in the parameter.
 pub fn takes(shape: &Shape, p: usize) -> bool {
     match shape {
-        Shape::Element { number, .. } => *number == p,
-        Shape::Ref { to, .. } => takes(to, p),
+        Shape::Element { number, .. } | Shape::Values { number, .. } => *number == p,
+        Shape::Ref { to, .. } | Shape::Slice { element: to, .. } => takes(to, p),
         Shape::Closure(closure) => closure.answers().any(|answer| takes(&answer.shape, p)),
         Shape::Plain(plain) => plain.variants.iter().flat_map(|v| &v.fields).any(|f| takes(&f.shape, p)),
         _ => false,
@@ -737,12 +764,24 @@ pub fn prepared(function: &Function, arguments: &[Argument]) -> String {
 /// The statements that hand each text or list that the call may have changed back to Blood.
 fn given_back(function: &Function) -> String {
     let parameters = function.parameters.iter().enumerate();
-    let changed = parameters.filter_map(|(i, (_, shape))| Some((i, shape.changed_buffer()?)));
+    let changed = parameters.clone().filter_map(|(i, (_, shape))| Some((i, shape.changed_buffer()?)));
+    let lists = parameters.filter_map(|(i, (_, shape))| match shape {
+        Shape::Ref { mutable: true, to } => match **to {
+            Shape::Values { number, .. } => Some((i, number)),
+            _ => None,
+        },
+        _ => None,
+    });
+    let lists = lists.fold(String::new(), |mut body, (i, number)| {
+        let list = format!("<{}>::give_list(a{i})", erased::path(number));
+        let _ = writeln!(body, "            unsafe {{ a{i}_out.cast::<[u64; 3]>().write({list}) }};");
+        body
+    });
     changed.fold(String::new(), |mut body, (i, shape)| {
         let buffer = buffer(shape, &format!("a{i}"));
         let _ = writeln!(body, "            unsafe {{ a{i}_out.write(hand_over({buffer})) }};");
         body
-    })
+    }) + &lists
 }
 
 /// The statement that hands the variable `value` to Blood and gives the `Reply`.

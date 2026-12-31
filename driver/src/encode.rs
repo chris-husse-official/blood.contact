@@ -9,6 +9,7 @@
 //! - an error that is not plain is its text, as a `String`;
 //! - an object is no word at all: it goes into its own slot;
 //! - a value of Blood's own type is [`erased::WORDS`], of which Rust reads and writes as many as it has;
+//! - a `Vec` of such values is three, like any other: it is a list of Blood's on both ways;
 //! - a `&` of such a value or of an object is one, its address. A `&` of what is plain or `Copy` crosses as a copy;
 //! - data of any other size is the six words that say where its stream is (see [`crate::parcel`]).
 //!
@@ -25,7 +26,7 @@ pub fn words(shape: &Shape) -> usize {
     match shape {
         Shape::Scalar(_) | Shape::Ref { .. } => 1,
         Shape::Str | Shape::Slice { .. } => 2,
-        Shape::String | Shape::Vec(_) | Shape::Message { .. } => 3,
+        Shape::String | Shape::Vec(_) | Shape::Message { .. } | Shape::Values { .. } => 3,
         Shape::Object(_) => 0,
         Shape::Element { .. } => erased::WORDS,
         // The buffer with the words of the value, and its text.
@@ -119,6 +120,10 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
             *slots += 1;
             format!("slot{}.write({value}); ", *slots - 1)
         }
+        Shape::Values { number, .. } => {
+            let parts: String = (0..3).map(|k| put(at + k, &format!("parts[{k}]"))).collect();
+            format!("{{ let parts = <{}>::give_list({value}); {parts}}} ", erased::path(*number))
+        }
         Shape::Element { .. } if at == 0 => format!("word = {value}.give(out); "),
         Shape::Element { .. } => format!("{value}.give_all(out.add({at})); "),
         Shape::Ref { mutable: true, to } if matches!(**to, Shape::Element { .. }) => {
@@ -189,6 +194,7 @@ pub fn decode(shape: &Shape, words: &str, at: usize) -> String {
     match shape {
         Shape::Scalar(name) => decode_scalar(name, &format!("{words}[{at}]")),
         Shape::Element { number, .. } => element("take", *number, &format!("{words}.as_ptr().add({at})")),
+        Shape::Values { number, .. } => element("take_list", *number, &format!("{words}.as_ptr().add({at})")),
         Shape::Plain(plain) => {
             let source = |variant: &Variant| {
                 let offsets = field_offsets(plain, variant, at);
