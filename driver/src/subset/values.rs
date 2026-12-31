@@ -2,7 +2,7 @@
 //! without the type, and `serde` is that: a parameter with `Serialize`, `Deserialize` or `DeserializeOwned` becomes the
 //! type `Blood` of `serde_bridge.rs`, which holds any value together with the description of its type.
 
-use super::{Collector, Shape};
+use super::{Collector, Refusal, Shape};
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{
@@ -129,6 +129,28 @@ impl<'tcx> Collector<'_, 'tcx> {
     pub fn value_list(&self, element: Ty<'tcx>) -> Option<Shape> {
         let of = self.value(element)?;
         Some(Shape::Value { of, owned: self.values[of].is_owned(), list: true })
+    }
+
+    /// Says what to do about a value in a place where none can be.
+    pub fn about_value(&self, refusal: Refusal<'tcx>) -> Refusal<'tcx> {
+        let ty = refusal.ty.peel_refs();
+        let held = match self.value_shape(ty) {
+            // The place is right, and something else is wrong.
+            Some(_) => None,
+            None => ty.walk().filter_map(|part| part.as_type()).find(|part| self.value(*part).is_some()),
+        };
+        let is_list = matches!(ty.kind(), ty::Slice(of) if self.value(*of).is_some());
+        match held {
+            Some(value) if !is_list => {
+                let why = format!(
+                    "holds a `{value}`: a value of Blood's own stands alone, in a `Vec` or in a slice, and in a \
+                     result in an `Option`. Make all of it the type parameter, or write a function that \
+                     takes it apart"
+                );
+                Refusal { why: why.into(), ..refusal }
+            }
+            _ => refusal,
+        }
     }
 
     /// Whether the bound is about a value. A `Deserialize<'a>` lets the value borrow, but this one never does.

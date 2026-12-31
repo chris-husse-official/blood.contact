@@ -1006,7 +1006,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         for (i, (ty, ident)) in signature.inputs().iter().zip(tcx.fn_arg_idents(item)).enumerate() {
             let name = ident.map_or(format!("arg{i}"), |ident| ident.name.to_string());
             let refused = |Refusal { ty, why }| format!("`{name}` has the type `{ty}`, which {why}");
-            let shape = self.parameter(*ty).map_err(refused)?;
+            let shape = self.parameter(*ty).map_err(|e| refused(self.about_value(e)))?;
             parameters.push((name, shape));
         }
         let future_gives = self.future_output(item, signature.output());
@@ -1017,7 +1017,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             }
             _ => (output, None),
         };
-        let result = self.result(ok).map_err(|Refusal { ty, why }| format!("the result `{ty}` {why}"))?;
+        let result = self.result(ok).map_err(|e| self.about_value(e));
+        let result = result.map_err(|Refusal { ty, why }| format!("the result `{ty}` {why}"))?;
         // The error may be written as `<T as FromStr>::Err`.
         let error = error.map(|e| generic::normalized(tcx, item, e));
         let message_type = error.and_then(|e| self.named_error(e));
