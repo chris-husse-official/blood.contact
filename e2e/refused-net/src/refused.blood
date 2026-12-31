@@ -301,20 +301,20 @@ fn ends_a_lock_that_is_held(move lock: net.Shared<Job>) -> Job needs { net.Rust 
 
 // ---- a closure in a task or a server outlives the call that gives it
 
-fn spawns_a_closure(name: str) -> net.Task needs { net.Rust } { net.Task.spawn(name.clone(), { move name => "$name!" }) }
+fn spawns_a_closure(name: str) -> net.Task<str> needs { net.Rust } { net.spawn_task(name.clone(), { move name => "$name!" }) }
 
-fn spawns_what_it_borrows(name: str) -> net.Task needs { net.Rust } {
-    net.Task.spawn((), { move _ => "$name!" }) // refused: second_class_closure
+fn spawns_what_it_borrows(name: str) -> net.Task<str> needs { net.Rust } {
+    net.spawn_task((), { move _ => "$name!" }) // refused: second_class_closure
 }
 
-fn gives_a_task_a_view(names: Vec<str>) -> net.Task needs { net.Rust } {
-    net.Task.spawn(names.view_of(), { move names => "${names.len()}" }) // refused: type_argument
+fn gives_a_task_a_view(names: Vec<str>) -> net.Task<str> needs { net.Rust } {
+    net.spawn_task(names.view_of(), { move names => "${names.len()}" }) // refused: type_argument
 }
 
 fn uses_the_state_of_a_task() -> bool needs { net.Rust } {
     let names: Vec<str> = ["a"]
-    let task = net.Task.spawn(move names, { move names => "${names.len()}" })
-    names.is_empty() && task.join() is .None // refused: use_after_move
+    let task = net.spawn_task(move names, { move names => "${names.len()}" })
+    names.is_empty() && net.join(move task) is .None // refused: use_after_move
 }
 
 fn changes_what_requests_share() needs { net.Rust } {
@@ -323,6 +323,6 @@ fn changes_what_requests_share() needs { net.Rust } {
 }
 
 fn forgets_a_task() needs { net.Rust } {
-    let task = net.Task.spawn((), { move _ => "" })
+    let task = net.spawn_task((), { move _ => "" })
     task.abort() // refused: linear_not_consumed
 }

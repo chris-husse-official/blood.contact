@@ -77,15 +77,15 @@ test "a_trap_in_a_task_ends_the_program" {
     provide { std.test.TrapChild, std.os.Libc, net.Rust } {
         let said = trapped("bounds_check") {
             let numbers: Vec<u64> = [1, 2]
-            let task = net.Task.spawn((move numbers, 2u64), { move state => "${state.0[state.1]}" })
-            let _ = task.join()
+            let task = net.spawn_task((move numbers, 2u64), { move state => "${state.0[state.1]}" })
+            let _ = net.join(move task)
             let _ = net.nap(600_000)
         }?
         assert !said.contains("panicked")
         // A thread of the runtime must not wait for the runtime, and tokio refuses it.
         let waits = trapped() {
-            let task = net.Task.spawn((), { move _ => "${net.nap(1)}" })
-            let _ = task.join()
+            let task = net.spawn_task((), { move _ => "${net.nap(1)}" })
+            let _ = net.join(move task)
         }?
         assert waits.contains("Cannot start a runtime from within a runtime")
     }

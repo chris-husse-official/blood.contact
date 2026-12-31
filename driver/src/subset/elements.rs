@@ -4,6 +4,7 @@
 //! function that needs more of the values than one of its containers asks for cannot cross.
 
 use super::Collector;
+use super::closures::Bounds;
 use crate::erased::{self, Needs, Parameter};
 use crate::generic;
 use crate::marks::{ExposedType, Methods};
@@ -59,6 +60,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         (item, args): Method<'tcx>,
         is_of_trait: bool,
         signature: FnSig<'tcx>,
+        closures: &Bounds<'tcx>,
     ) -> Result<Vec<Parameter>, String> {
         let tcx = self.tcx;
         if self.scope.is_empty() {
@@ -76,7 +78,9 @@ impl<'tcx> Collector<'_, 'tcx> {
             }
             needs.extend(has);
         }
-        for (name, has, of) in self.containers(signature.inputs()) {
+        // One that Rust passes to a closure has values that Blood has put there, or Blood puts some there now.
+        let inputs: Vec<_> = signature.inputs().iter().copied().chain(closures.types()).collect();
+        for (name, has, of) in self.containers(&inputs) {
             let missing: Needs =
                 needs.iter().filter(|n| of.contains(&n.0) && !has.contains(n)).copied().collect();
             if let Some((p, _)) = missing.first() {

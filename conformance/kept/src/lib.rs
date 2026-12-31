@@ -119,6 +119,15 @@ pub fn par_map(list: &[u64], f: impl Fn(u64) -> u64 + Send + Sync) -> Vec<u64> {
     list.par_iter().map(|x| f(*x)).collect()
 }
 
+#[cfg_attr(blood, blood::expose(methods = [new, push, pop, len]))]
+pub type List<T> = Vec<T>;
+
+/// `into_par_iter().filter_map(f).collect()` for values of any type
+#[cfg_attr(blood, blood::visible)]
+pub fn par_filter_map<T: Send, U: Send>(list: List<T>, f: impl Fn(T) -> Option<U> + Send + Sync) -> List<U> {
+    list.into_par_iter().filter_map(f).collect()
+}
+
 /// `par_sort_by_key`
 #[cfg_attr(blood, blood::visible)]
 pub fn par_sort_by_key(list: &mut [u64], key: impl Fn(&u64) -> u64 + Sync) {

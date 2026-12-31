@@ -1,5 +1,6 @@
 //! Generic types and functions of Rust for any type of Blood.
 
+pub mod closures;
 pub mod maps;
 pub mod native;
 
@@ -29,6 +30,15 @@ pub fn rotate<A, B>(a: &mut Queue<A>, b: &mut Queue<B>) {
 #[cfg_attr(blood, blood::visible)]
 pub fn push_some<T>(queue: &mut Queue<T>, value: Option<T>) -> bool {
     value.map(|value| queue.push_back(value)).is_some()
+}
+
+/// Takes values inside a tuple and an array.
+#[cfg_attr(blood, blood::visible)]
+pub fn push_all<T>(queue: &mut Queue<T>, two: (T, u64), more: [T; 2], none: Option<(u8, T)>) -> u64 {
+    queue.push_back(two.0);
+    queue.extend(more);
+    queue.extend(none.map(|(_, value)| value));
+    two.1
 }
 
 /// Panics while it has a value and a queue in its hands.

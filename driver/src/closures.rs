@@ -18,6 +18,10 @@
 //! <name>_end: extern "C" fn(state: u64, context), <name>_end_context: *mut c_void, <name>_state: *const u64
 //! ```
 //!
+//! A value of a type parameter needs no helper, which would have to have the parameter as well: Blood writes its words to
+//! `room: u64`, an argument behind `answer`. The other part of such a `Result` is at `answer` by itself then, and the
+//! status is that of the part. A `&mut T` is the address of the value, which Blood takes out and puts back.
+//!
 //! What Rust passes to the closure crosses as a result does (see [`crate::encode`]), except that every word is an
 //! argument of its own. An opaque value stays where it is, and its address follows the words: Blood moves it out with a
 //! helper `0take`. A `&mut` of plain data is a copy, and the address of the original follows, for a helper `0put`.
@@ -29,6 +33,7 @@
 //! | 0 | the closure has no answer, because Blood is unwinding |
 //! | 1 | done; `word` is the value if that has one word, for a `Result` that of its `Ok` |
 //! | 2 | the `Err` of a `Result`; `word` is the value |
+//! | 1, 2 | the same with the words of the value at `room`, if it has one of a type parameter in it |
 //! | 3 | a helper `0put` has written the value to `answer` |
 //! | 1 + n | variant `n` of an `Option` or an enum that has two words, with the second one in `word` |
 //!
@@ -98,6 +103,8 @@ pub struct Answer {
     pub shape: Shape,
     /// If it does not fit into the `Reply`: the type of the whole answer, and the helper that writes it.
     pub put: Option<Helped>,
+    /// Whether its words go to `room`: it has a value of a type parameter in it.
+    pub in_room: bool,
 }
 
 #[derive(Clone)]
@@ -119,6 +126,22 @@ impl Kind {
 }
 
 impl Closure {
+    pub fn answers(&self) -> impl Iterator<Item = &Answer> {
+        [&self.result].into_iter().chain(&self.error)
+    }
+
+    /// Whether each part of the `Result` comes by itself.
+    fn is_parted(&self) -> bool {
+        self.error.is_some() && self.answers().any(|answer| answer.in_room)
+    }
+
+    /// Whether Blood has a value of Rust's out while the closure runs.
+    fn empties(&self) -> bool {
+        let is_one =
+            |given: &Given| matches!(&given.shape, Shape::Ref { mutable: true, to } if to.holds_element());
+        self.parameters.iter().any(is_one)
+    }
+
     /// Everything that crosses for a call of it.
     pub fn shapes(&mut self) -> impl Iterator<Item = &mut Shape> {
         let answers = [&mut self.result].into_iter().chain(&mut self.error).map(|answer| &mut answer.shape);
@@ -159,7 +182,7 @@ pub fn helpers(prefix: &str, functions: &mut [Function]) -> Vec<Function> {
                 *symbol = made.put(path, &given.shape);
             }
         }
-        let is_result = closure.error.is_some();
+        let is_result = closure.error.is_some() && !closure.is_parted();
         let answers =
             [(&mut closure.result, "Ok")].into_iter().chain(closure.error.as_mut().map(|e| (e, "Err")));
         for (answer, variant) in answers {
@@ -334,6 +357,14 @@ pub const PRELUDE: &str = r#"
         rt::panic!("a closure from Blood has ended without a value")
     }
 
+    /// Blood has stopped while it had a value of Rust's out to change it. Whoever drops that now drops what is gone.
+    #[cold]
+    #[inline(never)]
+    fn emptied() -> ! {
+        rt::eprintln!("a closure from Blood has ended without the value that it was to change");
+        rt::process::abort()
+    }
+
     #[cold]
     #[inline(never)]
     fn unfit() -> ! {
@@ -368,10 +399,13 @@ pub fn argument(a: &str, closure: &Closure) -> Argument {
             passed.push(format!("rt::ptr::from_mut(x{i}) as usize as u64"));
         }
     }
-    let is_put = closure.result.put.is_some() || closure.error.as_ref().is_some_and(|e| e.put.is_some());
-    if is_put {
+    if closure.answers().any(|answer| answer.put.is_some()) {
         body += "let mut answer = rt::mem::MaybeUninit::uninit();\n";
         passed.push("address(&mut answer)".into());
+    }
+    if let Some(count) = closure.answers().filter(|answer| answer.in_room).map(|a| words(&a.shape)).max() {
+        let _ = writeln!(body, "let mut room = [0u64; {count}];");
+        passed.push("room.as_mut_ptr() as usize as u64".into());
     }
     if closure.kept.is_some() {
         let place = if closure.kind == Kind::FnMut { "place_to_change" } else { "place" };
@@ -382,6 +416,9 @@ pub fn argument(a: &str, closure: &Closure) -> Argument {
     // What Rust keeps captures nothing, and what it gets for that is the thread's that passes it.
     passed.push(if closure.kept.is_some() { "rt::ptr::null_mut()".into() } else { format!("{a}_context") });
     let _ = writeln!(body, "let reply = {a}({});", passed.join(", "));
+    if closure.empties() {
+        body += "if reply.status == 0 { emptied(); }\n";
+    }
     if closure.kept.is_some() && closure.kind == Kind::FnMut {
         let _ = writeln!(body, "if reply.status == 0 {{ {a}_kept.is_lost.set(true); }}");
     }
@@ -432,7 +469,17 @@ fn answer(closure: &Closure) -> String {
     let mut arms = String::new();
     let results = [(&closure.result, "1", "Ok")].into_iter();
     for (answer, status, variant) in results.chain(closure.error.as_ref().map(|e| (e, "2", "Err"))) {
-        if answer.put.is_some() {
+        if answer.in_room || answer.put.is_some() && closure.is_parted() {
+            let value = match answer.in_room {
+                true => word(&answer.shape, "room"),
+                false => "answer.assume_init()".into(),
+            };
+            let value = match &closure.error {
+                Some(_) => format!("rt::result::Result::{variant}({value})"),
+                None => value,
+            };
+            let _ = write!(arms, "{status} => unsafe {{ {value} }}, ");
+        } else if answer.put.is_some() {
             if !arms.contains(PUT) {
                 arms += PUT;
             }

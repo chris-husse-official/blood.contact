@@ -64,16 +64,13 @@ fn closures_of_methods() {
          #[blood::expose] pub type OfByte<'a> = Of<'a, u8>;
          impl<'a, T> Of<'a, T> {
              pub fn each(&self, mut f: impl FnMut(&T)) { self.0.iter().for_each(|x| f(x)) }
-             pub fn map<R>(&self, f: impl FnMut(&T) -> R) -> Vec<R> { self.0.iter().map(f).collect() }
+             pub fn map<R>(&self, f: impl FnMut(&T) -> R) -> Option<R> { self.0.iter().map(f).next() }
          }",
     );
     let each = view["functions"].find("name", "each");
     assert_eq!(each["params"].list()[1]["type"]["kind"].str(), "closure");
-    assert!(
-        view["skipped"].find("item", "OfByte::map")["reason"]
-            .str()
-            .contains("is a type that the caller chooses")
-    );
+    let map = view["functions"].find("name", "map");
+    assert_eq!(map["elements"].list()[0]["name"].str(), "R");
 }
 
 #[test]
@@ -100,7 +97,11 @@ fn closures_that_rust_keeps() {
         ("pub fn f(g: Box<dyn FnOnce(Obj) -> Obj + Send>)", true, false),
         ("pub fn f(g: impl Fn() + Send)", true, false),
         ("pub fn f(g: &(dyn Fn() + Sync))", false, true),
-        ("pub fn f<G>(g: G) where G: Fn() + Sync + Send + 'static + std::panic::UnwindSafe + std::panic::RefUnwindSafe", true, true),
+        (
+            "pub fn f<G>(g: G) where G: Fn() + Sync + Send + 'static + std::panic::UnwindSafe + std::panic::RefUnwindSafe",
+            true,
+            true,
+        ),
         ("pub fn f(g: std::sync::Arc<dyn Fn(u8) -> Result<u8, String> + Send + Sync>)", true, true),
         // All copies have one state.
         ("pub fn f(g: impl Fn() + Clone + 'static)", false, false),
@@ -120,7 +121,6 @@ fn closures_that_rust_keeps() {
 #[test]
 fn closures_that_are_more_than_that() {
     refused("pub fn f<G: Fn() + Other>(g: G)", &["`G`", "Other"]);
-    refused("pub fn f<R, G: Fn() -> R>(g: G)", &["`R`", "the caller chooses"]);
     refused("pub fn f(g: fn(u8))", &["`g`", "function pointer", "`impl Fn(..)`"]);
     refused("pub async fn f(g: impl Fn())", &["async", "`Send + 'static`"]);
 }
@@ -164,7 +164,90 @@ fn next_to_types_of_blood() {
     let kinds: Vec<_> = f["params"].list().iter().map(|p| p["type"]["kind"].str()).collect();
     assert_eq!(kinds, ["closure", "element", "closure"]);
     assert_eq!(f["elements"].list().len(), 1);
-    // A closure that gets one of them is left out for now, and says so.
-    let skipped = view["skipped"].find("item", "Queue::retain");
-    assert!(format!("{skipped:?}").contains("Blood has to know those of a closure"), "{skipped:?}");
+    // A closure can get one of them, and give one.
+    for name in ["retain", "retain_mut", "resize_with", "pop_front_if"] {
+        assert_eq!(view["functions"].find("name", name)["owner"].str(), "Queue");
+    }
+}
+
+/// Values of Blood's own types: a borrow is an address, a value moves as its words, and what a closure gives goes into
+/// `room`.
+#[test]
+fn values_of_a_type_parameter() {
+    let element = |name: &str| format!(r#"{{"kind": "element", "name": "{name}"}}"#);
+    let same = |signature: &str, params: &[String], result: &str, error: &str| {
+        let view = view(&format!("#[blood::visible] {signature} {{ loop {{}} }}"));
+        let closure = &view["functions"].find("name", "f")["params"].list()[0]["type"];
+        let params: Vec<_> = params.iter().map(|p| format!(r#"{{"type": {p}}}"#)).collect();
+        assert_eq!(closure["params"], Json::parse(&format!("[{}]", params.join(", "))), "{signature}");
+        assert_eq!(closure["result"], Json::parse(result), "{signature}");
+        assert_eq!(closure["error"], Json::parse(error), "{signature}");
+    };
+    let (t, u) = (element("T"), element("U"));
+    let borrow = |of: &str, mutable: bool| format!(r#"{{"kind": "ref", "mut": {mutable}, "to": {of}}}"#);
+    let room = |of: &str| format!(r#"{{"type": {of}, "room": true}}"#);
+    let bool = r#"{"type": {"kind": "bool"}}"#;
+    same("pub fn f<T>(g: impl Fn(&T) -> bool)", &[borrow(&t, false)], bool, "null");
+    same("pub fn f<T>(g: &mut dyn FnMut(&mut T) -> bool)", &[borrow(&t, true)], bool, "null");
+    same("pub fn f<T, U>(g: impl FnMut(T) -> U)", &[t.clone()], &room(&u), "null");
+    let option = |of: &str| format!(r#"{{"kind": "option", "of": {of}}}"#);
+    same("pub fn f<T, U>(g: impl FnMut(Option<T>) -> Option<U>)", &[option(&t)], &room(&option(&u)), "null");
+    // Each part of a `Result` comes in the way that fits it.
+    same(
+        "pub fn f<T, U>(g: impl Fn(&T) -> Result<U, u8>)",
+        &[borrow(&t, false)],
+        &room(&u),
+        r#"{"type": {"kind": "u8"}}"#,
+    );
+    let view = view("#[blood::visible] pub fn f<T>(g: impl Fn() -> Result<T, String>) { loop {} }");
+    let error = &view["functions"].find("name", "f")["params"].list()[0]["type"]["error"];
+    assert_eq!(error["type"]["kind"].str(), "string");
+    let put = view["helpers"].find("symbol", error["put"].str());
+    assert_eq!(put["params"].list().len(), 2);
+}
+
+#[test]
+fn values_of_a_type_parameter_that_a_closure_keeps() {
+    let view = view(
+        "#[blood::expose] pub type Task<T> = std::thread::JoinHandle<T>;
+         #[blood::visible] pub fn go<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Task<T> {
+             std::thread::spawn(f)
+         }",
+    );
+    let go = view["functions"].find("name", "go");
+    assert_eq!(go["params"].list()[0]["type"]["result"]["room"], Json::parse("true"));
+}
+
+/// What a container asks of its values counts for a closure that gets one, too.
+#[test]
+fn closures_and_containers() {
+    let queue = "#[blood::expose] pub type Queue<T> = std::collections::VecDeque<T>;";
+    let good = view(&format!(
+        "{queue} #[blood::visible] pub fn f<T>(q: &Queue<T>, g: impl Fn(&Queue<T>, &T) -> bool) {{}}"
+    ));
+    let given = &good["functions"].find("name", "f")["params"].list()[1]["type"]["params"].list()[0]["type"];
+    assert_eq!(given["to"]["of"], Json::parse(r#"["T"]"#));
+    refused(
+        &format!(
+            "pub fn other() {{}} {queue} #[blood::visible] pub fn f<T: Ord>(g: impl Fn(&Queue<T>) -> T)"
+        ),
+        &["it needs `T: Ord`", "`Queue`"],
+    );
+}
+
+#[test]
+fn values_of_a_type_parameter_that_cannot_cross() {
+    refused("pub fn f<T>(g: impl Fn() -> (String, T))", &["`(String, T)`"]);
+    refused("pub fn f<T>(g: impl Fn() -> Vec<T>)", &["`Vec<T>`"]);
+    refused("pub fn f<T>(g: impl Fn(&T) -> &T)", &["a borrow that the closure gives"]);
+    refused("pub fn f<T>(g: impl Fn(&mut Option<T>))", &["`&mut Option<T>`"]);
+}
+
+/// Short names of types stand in the reasons of the view, also if rustc itself has nothing to report.
+#[test]
+fn reasons_without_a_report() {
+    let source = "#[blood::expose(methods = [new, len])] pub type List<T> = Vec<T>;";
+    let out = compile(&fresh_dir("closures"), "good", &[], source);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stderr(&out), "");
 }

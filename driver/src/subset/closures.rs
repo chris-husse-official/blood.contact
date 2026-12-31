@@ -7,8 +7,9 @@
 use super::{Collector, Refusal, STAYS, Shape, UNSUPPORTED};
 use crate::borrows;
 use crate::closures::{Answer, Closure, Given, Helped, Kept, Kind, fits};
-use crate::erased;
+use crate::erased::{self, Parameter};
 use crate::generic;
+use crate::wrappers::takes;
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, ClosureKind, FnSig, GenericArgsRef, Ty};
@@ -36,9 +37,15 @@ type Found<'tcx> = Result<Closure, Refusal<'tcx>>;
 const NAMED: &str = "is a closure whose arguments have a lifetime with a name: leave the lifetime out";
 const LENDS: &str =
     "is a borrow that the closure gives, and Blood cannot promise to keep it: let it give a value of its own";
+const PART: &str = "has a value of Blood in it that stays in Rust: pass a `&mut` of that value itself";
 const OPEN: &str = "is a type that the caller chooses, and Blood has to know those of a closure: write a function for one type";
 
 impl<'tcx> Bounds<'tcx> {
+    /// Every type that crosses when one of the closures is called.
+    pub fn types(&self) -> impl Iterator<Item = Ty<'tcx>> {
+        self.known.iter().flat_map(|(_, bound)| [bound.parameters, bound.result])
+    }
+
     pub fn has(&self, index: u32) -> bool {
         self.known.iter().any(|(i, _)| *i == index)
     }
@@ -228,10 +235,8 @@ impl<'tcx> Collector<'_, 'tcx> {
             return Err(Refusal { ty: bound.parameters, why: UNSUPPORTED.into() });
         };
         for ty in parameters.iter().chain([bound.result]) {
-            let is_open = |part: ty::GenericArg<'tcx>| {
-                part.as_type()
-                    .is_some_and(|ty| self.value(ty).is_some() || erased::parameter(self.tcx, ty).is_some())
-            };
+            let is_open =
+                |part: ty::GenericArg<'tcx>| part.as_type().is_some_and(|ty| self.value(ty).is_some());
             if ty.walk().any(is_open) {
                 return Err(Refusal { ty, why: OPEN.into() });
             }
@@ -241,6 +246,11 @@ impl<'tcx> Collector<'_, 'tcx> {
             ty::Adt(adt, args) if self.is_result(adt) => (args.type_at(0), Some(args.type_at(1))),
             _ => (bound.result, None),
         };
+        let holds = |ty: Ty<'tcx>| {
+            ty.walk().filter_map(|part| part.as_type()).any(|ty| erased::parameter(self.tcx, ty).is_some())
+        };
+        // A helper has no type parameters, so it cannot write a value that has one.
+        let is_parted = error.is_some_and(|error| holds(ok) || holds(error));
         let whole = |ty| match self.exposed_object(ty) {
             Some(path) => path,
             None => self.source(ty),
@@ -255,9 +265,11 @@ impl<'tcx> Collector<'_, 'tcx> {
                 return Err(Refusal { ty, why: LENDS.into() });
             }
             let shape = self.parameter(ty)?;
-            let put = (!fits(&shape, error.is_some()))
-                .then(|| Helped { source: source.clone(), symbol: String::new() });
-            Ok(Answer { shape, put })
+            let in_room = shape.holds_element();
+            let source = || if is_parted { whole(ty) } else { source.clone() };
+            let put = (!in_room && !fits(&shape, error.is_some()))
+                .then(|| Helped { source: source(), symbol: String::new() });
+            Ok(Answer { shape, put, in_room })
         };
         let kind = match bound.kind {
             ClosureKind::Fn => Kind::Fn,
@@ -268,14 +280,41 @@ impl<'tcx> Collector<'_, 'tcx> {
         Ok(Closure { kind, kept: bound.kept, passed, parameters, result, error })
     }
 
+    /// Refuses a closure that Rust may keep and give a value to that `serde` makes: that could be at a time when nobody
+    /// knows for which type of Blood it is, or while another function says so for its own.
+    pub fn check_made(&self, parameters: &[(String, Shape)], elements: &[Parameter]) -> Result<(), String> {
+        for (name, shape) in parameters {
+            let Shape::Closure(closure) = shape else { continue };
+            let gets = |p| closure.parameters.iter().any(|given| takes(&given.shape, p));
+            let made = elements.iter().enumerate().find(|(p, element)| element.is_read() && gets(*p));
+            if let (Some(_), Some((_, element))) = (closure.kept, made) {
+                return Err(format!(
+                    "`serde` can make values of the type `{}`, and Rust may keep the closure `{name}`, which gets some: \
+                     then nobody would know for which type of Blood one is made. Write a function for one type",
+                    element.name
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// How an argument of a closure crosses: as a result does.
     fn given(&self, ty: Ty<'tcx>) -> Result<Given, Refusal<'tcx>> {
+        if let ty::Ref(_, to, mutability) = *ty.kind()
+            && mutability.is_mut()
+            && erased::parameter(self.tcx, to).is_some()
+        {
+            return Ok(Given { shape: self.shape(ty)?, changed: None, taken: None });
+        }
         if let ty::Ref(_, to, mutability) = *ty.kind()
             && mutability.is_mut()
             && let Some(shape) = self.plain(to)
         {
             if shape.owns_buffer() {
                 return Err(Refusal { ty, why: STAYS.into() });
+            }
+            if shape.holds_element() {
+                return Err(Refusal { ty, why: PART.into() });
             }
             let changed = Some(Helped { source: self.source(to), symbol: String::new() });
             return Ok(Given { shape, changed, taken: None });

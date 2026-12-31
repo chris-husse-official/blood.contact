@@ -126,6 +126,9 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
         Shape::Ref { mutable: false, to } if matches!(**to, Shape::Element { .. }) => {
             put(at, &format!("{value}.address()"))
         }
+        Shape::Ref { to, .. } if matches!(**to, Shape::Element { .. }) => {
+            put(at, &format!("{value}.address_to_change()"))
+        }
         Shape::Definition(_) => unreachable!("no use of a type"),
         Shape::Closure(_) => unreachable!("only a parameter"),
         Shape::Nested(nested) => {

@@ -286,9 +286,10 @@ fn closure_use(Closure { kind, kept, parameters, result, error, .. }: &Closure) 
         let put = helper("put", changed.as_ref().map(|c| &c.symbol));
         format!(r#"{{"type": {of}{}{put}}}"#, helper("take", taken.as_ref()))
     };
-    let answer = |Answer { shape, put }: &Answer| {
+    let answer = |Answer { shape, put, in_room }: &Answer| {
         let put = helper("put", put.as_ref().map(|p| &p.symbol));
-        format!(r#"{{"type": {}{put}}}"#, type_use(shape))
+        let room = if *in_room { r#", "room": true"# } else { "" };
+        format!(r#"{{"type": {}{put}{room}}}"#, type_use(shape))
     };
     let kept = kept.map(|Kept { send, sync, .. }| format!(r#""kept": {{"send": {send}, "sync": {sync}}}, "#));
     format!(

@@ -1251,7 +1251,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             None if is_filled => generic::normalized(tcx, item, signature),
             None => signature,
         };
-        let elements = self.elements_of((item, args), of_trait.is_some(), signature)?;
+        let elements = self.elements_of((item, args), of_trait.is_some(), signature, &closures)?;
         let mut parameters = Vec::new();
         for (i, (ty, ident)) in signature.inputs().iter().zip(tcx.fn_arg_idents(item)).enumerate() {
             let name = ident.map_or(format!("arg{i}"), |ident| ident.name.to_string());
@@ -1266,6 +1266,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             };
             parameters.push((name, shape));
         }
+        self.check_made(&parameters, &elements)?;
         let future_gives = self.future_output(item, signature.output());
         let output = future_gives.unwrap_or(signature.output());
         let (ok, error) = match *output.kind() {

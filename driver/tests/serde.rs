@@ -191,6 +191,27 @@ fn what_could_hide_a_reader() {
     assert!(!stderr(&out).contains("cannot be exposed"), "{}", stderr(&out));
 }
 
+/// A closure that Rust keeps could get such a value when another function says for which type one is made.
+#[test]
+fn closures_that_get_what_serde_makes() {
+    let cache = format!("{CACHE} #[blood::expose] pub type Cache<T: DeserializeOwned> = Cached<T>;");
+    let f = |g: &str| {
+        format!(
+            "{cache} #[blood::visible] pub fn f<T: DeserializeOwned + 'static>(_x: &Cache<T>, g: {g}) {{}}"
+        )
+    };
+    refused(
+        &f("Box<dyn Fn(T)>"),
+        &["`f` cannot be exposed", "the closure `g`", "Write a function for one type"],
+    );
+    refused(&f("impl Fn(&T) + 'static"), &["`f` cannot be exposed", "the closure `g`"]);
+    let (dir, library) = with_stub();
+    for good in ["impl Fn(T)", "impl Fn(u8) -> T + 'static"] {
+        let out = compile(&dir, "good", &["--extern", &library], &format!("use serde::*; {}", f(good)));
+        assert!(!stderr(&out).contains("cannot be exposed"), "{good}\n{}", stderr(&out));
+    }
+}
+
 /// A closure can stand beside a value of any type, but cannot be about one.
 #[test]
 fn closures_and_values() {

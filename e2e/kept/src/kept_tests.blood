@@ -162,3 +162,15 @@ test "each state ends once on other threads" {
 test "a panic on another thread of Rust's" {
     provide { kept.Rust } { assert kept.panics_after(LONG.clone(), { move text => text.len() }) is .Some(n) && n == LONG.len() }
 }
+
+test "values of any type on the threads of rayon" {
+    provide { kept.Rust } {
+        let list = kept.List.new<Wide>()
+        for i in 0..2_000 { list.push(Wide { name: "$LONG $i", parts: [i; 9] }) }
+        // The state is shared, and every value is moved to the closure and back on the thread that runs it.
+        let odd = kept.par_filter_map(move list, 2u64, { by, move wide => if wide.parts[8] % by == 1 { Option<(str, u64)>.Some((wide.name, wide.parts[0])) } else { Option<(str, u64)>.None } })
+        assert odd.len() == 1_000
+        for i in 0..1_000 { assert odd.pop() == .Some(("$LONG ${1_999 - 2 * i}", 1_999 - 2 * i)) }
+        odd.release()
+    }
+}

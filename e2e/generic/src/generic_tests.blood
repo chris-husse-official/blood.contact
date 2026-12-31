@@ -47,6 +47,17 @@ test "a queue of anything" {
     }
 }
 
+test "values inside tuples and arrays" {
+    provide { generic.Rust } {
+        let queue = generic.Queue.new<Order>()
+        assert generic.push_all(mut queue, (order(1), 7), [order(2), order(3)], .Some((0, order(4)))) == 7
+        assert generic.push_all(mut queue, (order(5), 8), [order(6), order(7)], .None) == 8
+        for i in 1..8 { assert queue.pop_front() == .Some(order(i)) }
+        assert queue.is_empty()
+        queue.release()
+    }
+}
+
 /// Moves values into Rust and drops them there in every way: from the queue, with the queue, with a copy of it, before
 /// they are in one, and on the way back.
 priv fn drop_everywhere() needs { generic.Rust } {

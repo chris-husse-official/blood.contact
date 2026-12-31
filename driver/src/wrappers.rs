@@ -502,10 +502,11 @@ fn wrapper(function: &Function, symbol: &str, argument: impl Fn(usize, &Shape) -
 }
 
 /// Whether a value for the type parameter number `p` stands in the parameter.
-fn takes(shape: &Shape, p: usize) -> bool {
+pub fn takes(shape: &Shape, p: usize) -> bool {
     match shape {
         Shape::Element { number, .. } => *number == p,
         Shape::Ref { to, .. } => takes(to, p),
+        Shape::Closure(closure) => closure.answers().any(|answer| takes(&answer.shape, p)),
         Shape::Plain(plain) => plain.variants.iter().flat_map(|v| &v.fields).any(|f| takes(&f.shape, p)),
         _ => false,
     }

@@ -131,3 +131,52 @@ fn heap_without_order() needs { generic.Rust } {
     let heap = generic.Heap.new<Order>() // refused: trait_impl
     heap.release()
 }
+
+// ---- values in closures
+
+fn sorts(mut list: generic.List<Order>) needs { generic.Rust } { generic.sort_by_key(mut list, { order => order.id }) }
+
+fn keeps_what_it_sees(mut list: generic.List<Order>) -> u64 needs { generic.Rust } {
+    let seen: Vec<view Order> = []
+    list.retain({ order => seen.push(order); true }) // refused: view_escapes
+    seen.len()
+}
+
+fn gives_what_it_sees(mut list: generic.List<Order>) needs { generic.Rust } {
+    generic.sort_by_key<Order, view str>(mut list, { order => let name: view str = order.name; name }) // refused: type_argument
+}
+
+fn changes_what_it_sees(mut list: generic.List<Order>) needs { generic.Rust } {
+    list.retain({ order => order.id += 1; true }) // refused: cannot_mutate_immutable_borrow
+}
+
+fn takes_what_it_changes(mut list: generic.List<Order>) needs { generic.Rust } {
+    let taken: Vec<Order> = []
+    list.retain_mut({ mut order => taken.push(move order); true }) // refused: mut_place_empty
+}
+
+fn changes_the_list_inside(mut list: generic.List<Order>) needs { generic.Rust } {
+    list.retain({ _ => list.is_empty() }) // refused: call_aliases
+}
+
+fn mixes_types(mut list: generic.List<Order>) needs { generic.Rust } {
+    list.resize_with(2, { => "a text" }) // refused: type_mismatch
+}
+
+fn sorts_by_what_has_no_order(mut list: generic.List<u64>) needs { generic.Rust } {
+    generic.sort_by_key(mut list, { id => Order { id, name: "" } }) // refused: trait_impl
+}
+
+fn gives_an_object(mut list: generic.List<Order>) needs { generic.Rust } {
+    let made = generic.map(move list, { move order => generic.single(move order) }) // refused: type_argument
+    made.release()
+}
+
+fn starts_with_a_borrow(name: str) needs { generic.Rust } {
+    let job = generic.start<view str, str>(name.clone(), { move name => name.trim() }) // refused: type_argument
+    let _ = generic.finish(move job)
+}
+
+fn step_for_another_type(mut steps: generic.Steps<Order>) needs { generic.Rust } {
+    steps.then((), { mut _, mut text => text.push("a") }) // refused: dot_call
+}

@@ -11,40 +11,38 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::task::{AbortHandle, JoinHandle, JoinSet};
 
-/// A task that gives a text.
+/// A task that gives a value of Blood's.
+#[cfg_attr(blood, blood::expose(methods = [abort, is_finished]))]
+pub type Task<T> = JoinHandle<T>;
+
+/// `tokio::spawn`: the closure runs on a thread of the runtime.
 #[cfg_attr(blood, blood::visible)]
-pub struct Task(JoinHandle<String>);
+pub async fn spawn_task<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Task<T> {
+    tokio::spawn(async move { work() })
+}
 
-impl Task {
-    /// `tokio::spawn`: the closure runs on a thread of the runtime.
-    pub async fn spawn(work: impl FnOnce() -> String + Send + 'static) -> Task {
-        Task(tokio::spawn(async move { work() }))
-    }
+/// The same after `ms`. A task that is stopped before drops the closure, which has not run then.
+#[cfg_attr(blood, blood::visible)]
+pub async fn spawn_after<T: Send + 'static>(ms: u64, work: Box<dyn FnOnce() -> T + Send>) -> Task<T> {
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(ms)).await;
+        work()
+    })
+}
 
-    /// The same after `ms`. A task that is stopped before drops the closure, which has not run then.
-    pub async fn spawn_after(ms: u64, work: Box<dyn FnOnce() -> String + Send>) -> Task {
-        Task(tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(ms)).await;
-            work()
-        }))
-    }
+/// `tokio::task::spawn_blocking`: a thread that may wait.
+#[cfg_attr(blood, blood::visible)]
+pub async fn spawn_blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Task<T> {
+    tokio::task::spawn_blocking(work)
+}
 
-    /// `tokio::task::spawn_blocking`: a thread that may wait.
-    pub async fn spawn_blocking(work: impl FnOnce() -> String + Send + 'static) -> Task {
-        Task(tokio::task::spawn_blocking(work))
-    }
-
-    pub fn abort(&self) {
-        self.0.abort();
-    }
-
-    /// `None` for a task that was stopped.
-    pub async fn join(self) -> Option<String> {
-        match self.0.await {
-            Ok(text) => Some(text),
-            Err(error) if error.is_cancelled() => None,
-            Err(error) => std::panic::resume_unwind(error.into_panic()),
-        }
+/// `None` for a task that was stopped.
+#[cfg_attr(blood, blood::visible)]
+pub async fn join<T>(task: Task<T>) -> Option<T> {
+    match task.await {
+        Ok(value) => Some(value),
+        Err(error) if error.is_cancelled() => None,
+        Err(error) => std::panic::resume_unwind(error.into_panic()),
     }
 }
 

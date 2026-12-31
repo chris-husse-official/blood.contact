@@ -185,6 +185,8 @@ impl Callbacks for Collect {
         }
         let krate = subset::collect(tcx);
         tcx.dcx().abort_if_errors();
+        // rustc takes it for a bug if short names are made and nothing is reported. The reasons in the view have some.
+        tcx.dcx().reset_err_count();
         let name = tcx.crate_name(LOCAL_CRATE);
         let library = rustc_session::output::out_filename(
             tcx.sess,

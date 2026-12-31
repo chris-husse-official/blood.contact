@@ -72,6 +72,16 @@ fn keeps_a_text() needs { kept.Rust } {
     let _ = kept.Lines.new(move seen, { mut seen, line => seen.push(line) }) // refused: type_argument
 }
 
+// What it gives is a value of its own, and no part of the state that all threads share.
+
+fn gives_a_part(move list: kept.List<u64>) -> kept.List<str> needs { kept.Rust } {
+    kept.par_filter_map(move list, "abc", { text, move i => .Some(text[i..]) }) // refused: view_escapes
+}
+
+fn gives_a_copy(move list: kept.List<u64>) -> kept.List<str> needs { kept.Rust } {
+    kept.par_filter_map(move list, "abc", { text, move i => .Some(text[i..].clone()) })
+}
+
 // It reaches what any thread can, whoever provides it.
 
 fn uses_services() -> u64 needs { kept.Rust, Log } {
