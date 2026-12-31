@@ -1,5 +1,5 @@
 // Blood's own types for Rust's `serde`. This file is no part of the driver: `wrappers.rs` puts it, as a module, into
-// each crate that has a function for any type with `Serialize` or `Deserialize`. `conformance/serde` compiles it too, to
+// each crate that has a function for any type with `Serialize` or `Deserialize`. `conformance/formats` compiles it too, to
 // test it against what serde's own derive does.
 //
 // Such a function is called with the type [`Blood`]. It holds a value as `u64` words and one text, which `std/serde.blood`
@@ -72,7 +72,20 @@ enum Node {
     Array(usize, usize),
     Struct(Record),
     Enum(Enum),
+    /// Whatever the format has: `null`, a `bool`, a number, a text, a list, or a map with texts as keys. The first word
+    /// says which.
+    Any,
 }
+
+// What an `Any` is.
+const IS_NULL: u64 = 0;
+const IS_BOOL: u64 = 1;
+const IS_U64: u64 = 2;
+const IS_I64: u64 = 3;
+const IS_F64: u64 = 4;
+const IS_STR: u64 = 5;
+const IS_LIST: u64 = 6;
+const IS_MAP: u64 = 7;
 
 /// A struct, or a variant.
 struct Record {
@@ -141,7 +154,7 @@ struct Reader<'a> {
     starts: Vec<usize>,
 }
 
-/// The node is the same as another one: a transparent struct that holds itself needs a number before it has a kind.
+/// A name, and the node that is meant: a transparent struct that holds itself needs a number before it has a kind.
 const SAME: u64 = 22;
 
 impl Reader<'_> {
@@ -163,7 +176,7 @@ impl Reader<'_> {
             if self.words[start] != SAME {
                 return node;
             }
-            node = self.words[start + 1] as usize;
+            node = self.words[start + 3] as usize;
         }
         rt::panic!("Blood describes a type that holds nothing but itself")
     }
@@ -179,7 +192,8 @@ impl Reader<'_> {
         let (mut fields, mut names, mut sorted, mut bits) = (Vec::new(), Vec::new(), Vec::new(), 0);
         for i in 0..self.index() {
             let (name, alias, about, of) = (self.text(), self.text(), self.word(), self.of());
-            for name in [name, alias] {
+            // In the order that serde's derive has them in its messages.
+            for name in [name.min(alias), name.max(alias)] {
                 if !name.is_empty() {
                     names.push(name);
                     sorted.push((name, i));
@@ -268,9 +282,11 @@ impl Reader<'_> {
                 })
             }
             SAME => {
+                self.text();
                 self.index();
                 Node::Unit
             }
+            23 => Node::Any,
             kind => rt::panic!("Blood describes a type of the unknown kind {kind}"),
         }
     }
@@ -511,6 +527,14 @@ impl Data<'_> {
             Node::Array(count, of) => (0..*count).fold(start, |at, _| self.skip(*of, at)),
             Node::Struct(record) => self.skip_record(record, start),
             Node::Enum(e) => self.skip_record(&e.variants[self.words[start] as usize], start + 1),
+            Node::Any => match self.words[start] {
+                IS_NULL => start + 1,
+                IS_STR => start + 3,
+                IS_LIST => (0..self.words[start + 1]).fold(start + 2, |at, _| self.skip(node, at)),
+                // The key is a text.
+                IS_MAP => (0..self.words[start + 1]).fold(start + 2, |at, _| self.skip(node, at + 2)),
+                _ => start + 2,
+            },
             _ => start + 1,
         }
     }
@@ -527,46 +551,58 @@ impl Data<'_> {
         }
         record.fields.iter().filter(|f| record.has(f, self.words, start)).count()
     }
+}
 
-    /// Calls `each` with each field, or without one that is missing. Gives the end of the last.
-    #[inline]
-    fn fields<E>(
-        &self,
-        record: &'static Record,
-        start: usize,
-        mut each: impl FnMut(&'static str, Option<&Part<'_>>) -> Result<(), E>,
-    ) -> Result<usize, E> {
+/// Evaluates `$put` with `$x` as the value at `$at`, and goes on to the next one. The frequent kinds have a call of
+/// their own with Rust's own type, as in the code that serde's derive makes: that is a third faster.
+macro_rules! put {
+    ($data:expr, $of:expr, $at:ident, |$x:ident| $put:expr) => {{
+        let data = $data;
+        macro_rules! word {
+            ($value:expr) => {{
+                let $x = &$value;
+                $put?;
+                $at += 1;
+            }};
+        }
+        match &data.nodes[$of] {
+            Node::Str => {
+                let $x = data.text($at);
+                $put?;
+                $at += 2;
+            }
+            Node::Bool => word!(data.words[$at] != 0),
+            Node::U32 => word!(data.words[$at] as u32),
+            Node::U64 => word!(data.words[$at]),
+            Node::I32 => word!(data.words[$at] as i32),
+            Node::I64 => word!(data.words[$at] as i64),
+            Node::F64 => word!(f64::from_bits(data.words[$at])),
+            _ => {
+                let part = Part::new(data, $of, $at);
+                let $x = &part;
+                $put?;
+                $at = part.end();
+            }
+        }
+    }};
+}
+
+/// Puts the fields of `$record`, whose words start at `$start`, with `$put` into anything of serde's that takes fields,
+/// and says with `$skip` which one is missing. Gives the end of the last.
+macro_rules! put_fields {
+    ($data:expr, $record:expr, $start:expr, |$name:ident, $x:ident| $put:expr, $skip:expr) => {{
+        let (data, record, start): (&Data<'_>, &'static Record, usize) = ($data, $record, $start);
         let mut at = start + record.bit_words;
         for field in &record.fields {
-            if !record.has(field, self.words, start) {
-                each(field.name, None)?;
-                continue;
+            let $name = field.name;
+            if record.has(field, data.words, start) {
+                put!(data, field.of, at, |$x| $put);
+            } else {
+                $skip?;
             }
-            let part = Part::new(self, field.of, at);
-            each(field.name, Some(&part))?;
-            at = part.end();
         }
-        Ok(at)
-    }
-}
-
-/// `each` for [`Data::fields`], for everything of serde's that takes fields.
-macro_rules! put_fields {
-    ($s:ident) => {
-        |name, part| match part {
-            Some(part) => $s.serialize_field(name, part),
-            None => $s.skip_field(name),
-        }
-    };
-}
-
-macro_rules! put_entries {
-    ($s:ident) => {
-        |name, part| match part {
-            Some(part) => $s.serialize_entry(name, part),
-            None => Ok(()),
-        }
-    };
+        at
+    }};
 }
 
 impl Serialize for Part<'_> {
@@ -608,19 +644,17 @@ impl Serialize for Part<'_> {
                 if self.word() == 0 {
                     return s.serialize_none();
                 }
-                let some = Part::new(self.data, *of, self.start + 1);
-                let done = s.serialize_some(&some)?;
-                self.end.set(some.end());
-                Ok(done)
+                let (mut at, done) = (self.start + 1, Cell::new(None));
+                put!(self.data, *of, at, |x| s.serialize_some(x).map(|ok| done.set(Some(ok))));
+                self.end.set(at);
+                Ok(done.into_inner().expect("it went well"))
             }
             Node::List(of) => {
                 let count = self.word();
                 let mut s = s.serialize_seq(Some(count as usize))?;
                 let mut at = self.start + 1;
                 for _ in 0..count {
-                    let part = Part::new(self.data, *of, at);
-                    s.serialize_element(&part)?;
-                    at = part.end();
+                    put!(self.data, *of, at, |x| s.serialize_element(x));
                 }
                 self.end.set(at);
                 s.end()
@@ -632,9 +666,8 @@ impl Serialize for Part<'_> {
                 for _ in 0..count {
                     let k = Part::new(self.data, *key, at);
                     // The value starts where the key ends, which is known before the key is written.
-                    let v = Part::new(self.data, *value, self.data.skip(*key, at));
-                    s.serialize_entry(&k, &v)?;
-                    at = v.end();
+                    at = self.data.skip(*key, at);
+                    put!(self.data, *value, at, |x| s.serialize_entry(&k, x));
                 }
                 self.end.set(at);
                 s.end()
@@ -652,11 +685,59 @@ impl Serialize for Part<'_> {
                 self.end.set(end);
                 Ok(done)
             }
+            Node::Any => self.any(s),
         }
     }
 }
 
 impl Part<'_> {
+    fn any<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let words = self.data.words;
+        let mut at = self.start + 2;
+        let done = match words[self.start] {
+            IS_NULL => {
+                at = self.start + 1;
+                s.serialize_unit()?
+            }
+            IS_BOOL => s.serialize_bool(words[at - 1] != 0)?,
+            IS_U64 => s.serialize_u64(words[at - 1])?,
+            IS_I64 => s.serialize_i64(words[at - 1] as i64)?,
+            IS_F64 => s.serialize_f64(f64::from_bits(words[at - 1]))?,
+            IS_STR => {
+                at = self.start + 3;
+                s.serialize_str(self.data.text(self.start + 1))?
+            }
+            IS_LIST => {
+                let count = words[at - 1];
+                let mut s = s.serialize_seq(Some(count as usize))?;
+                for _ in 0..count {
+                    put!(self.data, self.node, at, |x| s.serialize_element(x));
+                }
+                s.end()?
+            }
+            IS_MAP => {
+                let count = words[at - 1];
+                let mut s = s.serialize_map(Some(count as usize))?;
+                self.entries(&mut s, count, &mut at)?;
+                s.end()?
+            }
+            kind => rt::panic!("a value of the unknown kind {kind}"),
+        };
+        self.end.set(at);
+        Ok(done)
+    }
+
+    /// The entries of an `Any` that is a map.
+    fn entries<M: SerializeMap>(&self, s: &mut M, count: u64, at: &mut usize) -> Result<(), M::Error> {
+        for _ in 0..count {
+            let key = self.data.text(*at);
+            let value = Part::new(self.data, self.node, *at + 2);
+            s.serialize_entry(key, &value)?;
+            *at = value.end();
+        }
+        Ok(())
+    }
+
     fn tuple<S: Serializer>(
         &self,
         s: S,
@@ -666,9 +747,7 @@ impl Part<'_> {
         let mut s = s.serialize_tuple(count)?;
         let mut at = self.start;
         for i in 0..count {
-            let part = Part::new(self.data, of(i), at);
-            s.serialize_element(&part)?;
-            at = part.end();
+            put!(self.data, of(i), at, |x| s.serialize_element(x));
         }
         self.end.set(at);
         s.end()
@@ -688,7 +767,7 @@ impl Part<'_> {
             if let Some((tag, value)) = tag {
                 s.serialize_entry(tag, value)?;
             }
-            let end = self.data.fields(record, start, put_entries!(s))?;
+            let end = put_fields!(self.data, record, start, |name, x| s.serialize_entry(name, x), Ok(()));
             return Ok((s.end()?, end));
         }
         let count = self.data.count(record, start) + usize::from(tag.is_some());
@@ -696,7 +775,8 @@ impl Part<'_> {
         if let Some((tag, value)) = tag {
             s.serialize_field(tag, value)?;
         }
-        let end = self.data.fields(record, start, put_fields!(s))?;
+        let end =
+            put_fields!(self.data, record, start, |name, x| s.serialize_field(name, x), s.skip_field(name));
         Ok((s.end()?, end))
     }
 
@@ -745,10 +825,7 @@ impl Part<'_> {
             }
             Form::Tuple => {
                 let mut s = s.serialize_tuple_variant(e.name, number, record.name, record.fields.len())?;
-                let end = self.data.fields(record, start, |_, part| match part {
-                    Some(part) => s.serialize_field(part),
-                    None => Ok(()),
-                })?;
+                let end = put_fields!(self.data, record, start, |_name, x| s.serialize_field(x), Ok(()));
                 Ok((s.end()?, end))
             }
             Form::Record if record.flat => {
@@ -759,7 +836,13 @@ impl Part<'_> {
             Form::Record => {
                 let count = self.data.count(record, start);
                 let mut s = s.serialize_struct_variant(e.name, number, record.name, count)?;
-                let end = self.data.fields(record, start, put_fields!(s))?;
+                let end = put_fields!(
+                    self.data,
+                    record,
+                    start,
+                    |name, x| s.serialize_field(name, x),
+                    s.skip_field(name)
+                );
                 Ok((s.end()?, end))
             }
         }
@@ -799,9 +882,8 @@ impl Part<'_> {
                 at += 1;
                 for _ in 0..count {
                     let k = Part::new(self.data, *key, at);
-                    let v = Part::new(self.data, *value, self.data.skip(*key, at));
-                    s.serialize_entry(&k, &v)?;
-                    at = v.end();
+                    at = self.data.skip(*key, at);
+                    put!(self.data, *value, at, |x| s.serialize_entry(&k, x));
                 }
                 Ok((s.end()?, at))
             }
@@ -824,6 +906,25 @@ impl Part<'_> {
                     _ => Err(refused_inside(e, record, "an enum with a tag of its own")),
                 }
             }
+            Node::Any => match self.data.words[at] {
+                IS_NULL => {
+                    let mut s = s.serialize_map(Some(1))?;
+                    s.serialize_entry(tag, record.name)?;
+                    Ok((s.end()?, at + 1))
+                }
+                IS_MAP => {
+                    let count = self.data.words[at + 1];
+                    let mut s = s.serialize_map(Some(count as usize + 1))?;
+                    s.serialize_entry(tag, record.name)?;
+                    at += 2;
+                    Part::new(self.data, of, at).entries(&mut s, count, &mut at)?;
+                    Ok((s.end()?, at))
+                }
+                kind => {
+                    let kinds = ["", "a boolean", "an integer", "an integer", "a float", "a string"];
+                    Err(refused_inside(e, record, kinds.get(kind as usize).unwrap_or(&"a sequence")))
+                }
+            },
             Node::List(_) => Err(refused_inside(e, record, "a sequence")),
             Node::Tuple(_) | Node::Array(..) => Err(refused_inside(e, record, "a tuple")),
             Node::Option(_) => Err(refused_inside(e, record, "an optional")),
@@ -879,10 +980,8 @@ impl Serialize for Body<'_> {
             }
             Form::Tuple => {
                 let mut s = s.serialize_tuple(self.record.fields.len())?;
-                let end = data.fields(self.record, self.start, |_, part| match part {
-                    Some(part) => s.serialize_element(part),
-                    None => Ok(()),
-                })?;
+                let end =
+                    put_fields!(data, self.record, self.start, |_name, x| s.serialize_element(x), Ok(()));
                 (s.end()?, end)
             }
             Form::Record => self.part.record(s, self.record, self.e.name, self.start, None)?,
@@ -991,6 +1090,7 @@ impl<'de> DeserializeSeed<'de> for Make<'_> {
             }
             Node::Struct(record) => return make_record(d, out, record, record.name, false),
             Node::Enum(e) => return make_enum(d, out, e),
+            Node::Any => return d.deserialize_any(ToAny(out, node)),
         };
         out.words.push(word);
         Ok(())
@@ -1044,6 +1144,94 @@ impl<'de> Visitor<'de> for ToBytes<'_> {
             bytes.push(byte);
         }
         self.visit_bytes(&bytes)
+    }
+}
+
+/// The words of an `Any`, whose node is the second.
+struct ToAny<'o>(&'o mut Out, usize);
+
+impl ToAny<'_> {
+    fn put<E>(self, kind: u64, word: u64) -> Result<(), E> {
+        self.0.words.extend_from_slice(&[kind, word]);
+        Ok(())
+    }
+}
+
+impl<'de> Visitor<'de> for ToAny<'_> {
+    type Value = ();
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("any valid JSON value")
+    }
+
+    fn visit_bool<E: de::Error>(self, x: bool) -> Result<(), E> {
+        self.put(IS_BOOL, u64::from(x))
+    }
+
+    fn visit_u64<E: de::Error>(self, x: u64) -> Result<(), E> {
+        self.put(IS_U64, x)
+    }
+
+    fn visit_i64<E: de::Error>(self, x: i64) -> Result<(), E> {
+        self.put(if x < 0 { IS_I64 } else { IS_U64 }, x as u64)
+    }
+
+    fn visit_f64<E: de::Error>(self, x: f64) -> Result<(), E> {
+        // JSON has no such numbers.
+        if x.is_finite() { self.put(IS_F64, x.to_bits()) } else { self.visit_unit() }
+    }
+
+    fn visit_str<E: de::Error>(self, x: &str) -> Result<(), E> {
+        self.0.words.push(IS_STR);
+        self.0.put_text(x);
+        Ok(())
+    }
+
+    fn visit_none<E: de::Error>(self) -> Result<(), E> {
+        self.visit_unit()
+    }
+
+    fn visit_some<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
+        // Each could be around the next without an end.
+        self.0.enter()?;
+        d.deserialize_any(ToAny(&mut *self.0, self.1))?;
+        self.0.depth -= 1;
+        Ok(())
+    }
+
+    fn visit_unit<E: de::Error>(self) -> Result<(), E> {
+        self.0.words.push(IS_NULL);
+        Ok(())
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<(), A::Error> {
+        self.0.words.push(IS_LIST);
+        ToList(self.0, self.1).visit_seq(seq)
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<(), A::Error> {
+        let ToAny(out, node) = self;
+        out.enter()?;
+        out.words.push(IS_MAP);
+        let start = out.words.len();
+        out.words.push(0);
+        while map.next_key_seed(AsText(out))?.is_some() {
+            map.next_value_seed(Make { out, node })?;
+            out.words[start] += 1;
+        }
+        out.depth -= 1;
+        Ok(())
+    }
+}
+
+/// A key of an `Any`.
+struct AsText<'o>(&'o mut Out);
+
+impl<'de> DeserializeSeed<'de> for AsText<'_> {
+    type Value = ();
+
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
+        d.deserialize_str(ToText(self.0))
     }
 }
 
@@ -1737,14 +1925,14 @@ impl<'de> Visitor<'de> for ToAdjacent<'_> {
                     let i = map.next_value_seed(ToAlone(e))?;
                     variant = Some(i);
                     if let Some(content) = &early {
-                        ToBody { out, e, i, named: false }.deserialize(Kept::<A::Error>::new(content))?;
+                        ToBody { out, e, i, named: true }.deserialize(Kept::<A::Error>::new(content))?;
                         done = true;
                     }
                 }
                 1 if done || early.is_some() => return Err(de::Error::duplicate_field(names[1])),
                 1 => match variant {
                     Some(i) => {
-                        map.next_value_seed(ToBody { out, e, i, named: false })?;
+                        map.next_value_seed(ToBody { out, e, i, named: true })?;
                         done = true;
                     }
                     None => early = Some(map.next_value_seed(Keep { depth: out.depth })?),
@@ -1781,6 +1969,7 @@ impl<'de> Visitor<'de> for ToAdjacent<'_> {
             self.out.words.push(i as u64);
             return Ok(());
         }
+        // A format that has no names for tag and content has none for the fields either, so a list will do.
         match seq.next_element_seed(ToBody { out: &mut *self.out, e: self.e, i, named: false })? {
             Some(()) => Ok(()),
             None => Err(de::Error::invalid_length(1, &self)),

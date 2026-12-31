@@ -5,8 +5,8 @@ set positional-arguments
 root := justfile_directory()
 
 # The Blood compiler of `blood-fork/`, and the std store that this very binary has built.
-blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-generics4"))
-export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-generics4"))
+blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-generics5"))
+export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-generics5"))
 
 # Blood's databases of the test packages, and what is known about their last runs.
 work := root / "target/e2e"
@@ -142,6 +142,20 @@ bench-net mode="release":
     "{{blood}}" build $flag --db "{{work}}/net-build-$1" netapp.main -o "{{work}}/net-$1.exe" < /dev/null
     echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
     "{{work}}/net-$1.exe"
+
+# Time a megabyte of JSON to and from a list of Blood structs next to Rust's derives and Blood's own `std.json`
+bench-formats mode="release" runs="50":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "{{work}}"
+    unset BLOOD_DEV_STRICT
+    export BLOOD_DEV_BACKEND=x64
+    flag=--release
+    if [[ $1 != release ]]; then flag=--dev; fi
+    cd "{{root}}/e2e/formats"
+    "{{blood}}" build $flag --db "{{work}}/formats-build-$1" formatsapp.main -o "{{work}}/formats-$1.exe" < /dev/null
+    echo "load: $(cut -d ' ' -f 1-3 /proc/loadavg), $(nproc) threads"
+    "{{work}}/formats-$1.exe" "$2"
 
 # Change one line of a Blood test and time `test` for its package. Fails above 5 s
 loop-time:
