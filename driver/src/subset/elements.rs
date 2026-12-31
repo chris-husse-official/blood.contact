@@ -6,15 +6,10 @@
 use super::Collector;
 use super::closures::Bounds;
 use crate::erased::{self, Needs, Parameter};
-use crate::generic;
 use crate::marks::{ExposedType, Methods};
 use crate::traits::Method;
-use rustc_hir::def_id::DefId;
-use rustc_middle::ty::{self, ClauseKind, FnSig, GenericArgsRef, Ty};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
-
-/// How many types one may be made of.
-const MOST_SEEN: usize = 1000;
+use rustc_middle::ty::{FnSig, Ty};
+use std::collections::{BTreeMap, BTreeSet};
 
 impl<'tcx> Collector<'_, 'tcx> {
     /// Settles what the values in the type have: what the `pub type` says, what every method needs that is listed by
@@ -84,7 +79,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         needs.extend(results.iter().chain(&inputs).flat_map(|(_, has, _)| has.iter().copied()));
         for (name, has, of) in &results {
             // What the type can make a value with stays in it, and only what asks for the same may touch it then. A
-            // default needs nothing that could stay, except for what `hides` finds.
+            // default needs nothing that could stay: `makers.rs` finds code that does.
             let is_missing = |n: &&(usize, _)| n.1 == "read" && of.contains(&n.0) && !has.contains(*n);
             if let Some((p, need)) = needs.iter().find(is_missing) {
                 return Err(self.not_asked(name, *p, erased::spelled(need)));
@@ -105,20 +100,8 @@ impl<'tcx> Collector<'_, 'tcx> {
                 return Err(self.not_asked(name, *p, &bounds));
             }
         }
-        if let Some((p, _)) = needs.iter().find(|(_, need)| erased::MADE.contains(need)) {
-            if self.scope.len() > erased::MOST_MADE {
-                return Err(format!("it has more than {} type parameters", erased::MOST_MADE));
-            }
-            let types = || signature.inputs().iter().chain([&output]);
-            let forever = self.can_live_forever(item, args) || types().any(|ty| self.asks_forever(*ty));
-            if let Some((ty, by)) = types().filter_map(|ty| Some((*ty, self.hides(*ty, forever)?))).next() {
-                return Err(format!(
-                    "it can make values of the type `{}` and has the type `{ty}` in its signature, which holds a \
-                     `{by}`. That could keep the code that makes them, and nobody would know for which type of Blood: \
-                     give the result a type of its own",
-                    self.scope[*p]
-                ));
-            }
+        if needs.iter().any(|(_, need)| erased::MADE.contains(need)) && self.scope.len() > erased::MOST_MADE {
+            return Err(format!("it has more than {} type parameters", erased::MOST_MADE));
         }
         Ok(erased::named(&self.scope, &needs))
     }
@@ -129,67 +112,6 @@ impl<'tcx> Collector<'_, 'tcx> {
             "it needs `{parameter}: {bounds}`, and `{name}` does not ask that of its values. Write \
              `pub type {name}<{parameter}: {bounds}>` if it should"
         )
-    }
-
-    /// The part of the type in which Rust could keep a function for one type of Blood where the type itself does not
-    /// say so: any trait object, and any pointer to a function. If no type parameter can live `forever`, a trait object
-    /// that does is about none.
-    fn hides(&self, ty: Ty<'tcx>, forever: bool) -> Option<Ty<'tcx>> {
-        // One that the caller gives for the call, and nobody can put another one there.
-        if ty.boxed_ty().unwrap_or(ty).peel_refs().is_trait() {
-            return None;
-        }
-        self.found_in(ty, forever, &mut HashSet::new())
-    }
-
-    /// Whether `item` has a bound such as `T: 'static`.
-    fn can_live_forever(&self, item: DefId, args: GenericArgsRef<'tcx>) -> bool {
-        let bounds = self.tcx.predicates_of(item).instantiate(self.tcx, args).predicates;
-        bounds.iter().any(|bound| match bound.kind().skip_binder() {
-            ClauseKind::TypeOutlives(of) => of.1.is_static(),
-            _ => false,
-        })
-    }
-
-    /// Whether a type in `ty` has such a bound: for a function that names the type it holds, too.
-    fn asks_forever(&self, ty: Ty<'tcx>) -> bool {
-        ty.walk().filter_map(|part| part.as_type()).any(|ty| match ty.kind() {
-            ty::Adt(adt, args) => self.can_live_forever(adt.did(), args),
-            _ => false,
-        })
-    }
-
-    fn found_in(&self, ty: Ty<'tcx>, forever: bool, seen: &mut HashSet<Ty<'tcx>>) -> Option<Ty<'tcx>> {
-        // A type whose fields never come to an end can hold anything.
-        if seen.len() > MOST_SEEN {
-            return Some(ty);
-        }
-        // The value of Blood itself brings its own function.
-        if !seen.insert(ty) || erased::parameter(self.tcx, ty).is_some() {
-            return None;
-        }
-        match ty.kind() {
-            ty::Dynamic(_, lives) => (forever || !lives.is_static()).then_some(ty),
-            // Of an alias that stays one nobody knows what it holds.
-            ty::FnPtr(..) | ty::Alias(..) => Some(ty),
-            // The arguments as well as the fields: a `Vec` has an address of bytes, and says of what in passing.
-            ty::Adt(adt, args) => {
-                args.types().find_map(|of| self.found_in(of, forever, seen)).or_else(|| {
-                    adt.all_fields().find_map(|field| {
-                        self.found_in(
-                            generic::normalized(self.tcx, adt.did(), field.ty(self.tcx, args)),
-                            forever,
-                            seen,
-                        )
-                    })
-                })
-            }
-            ty::Ref(_, of, _) | ty::RawPtr(of, _) | ty::Slice(of) | ty::Array(of, _) => {
-                self.found_in(*of, forever, seen)
-            }
-            ty::Tuple(parts) => parts.iter().find_map(|part| self.found_in(part, forever, seen)),
-            _ => None,
-        }
     }
 
     /// The generic types in `types`: the name of each, what its values have, and its parameters.

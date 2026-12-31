@@ -173,7 +173,7 @@ const STREAM: &str = r#"
                 unsafe {
                     let start = words.as_ptr().cast::<T>();
                     if !(0..len).all(|i| T::is_valid(start.add(i))) {
-                        rt::panic!("a byte from Blood is no `bool`");
+                        rt::panic!("the bytes of a list from Blood are no values of its type");
                     }
                     rt::ptr::copy_nonoverlapping(start, list.as_mut_ptr(), len);
                     list.set_len(len);
@@ -201,12 +201,13 @@ const STREAM: &str = r#"
                 from.each()
             }
 
-            /// Whether the bytes there are a value, for a type of which a list is one block.
+            /// Whether the bytes there are a value, for a type of which a list is one block. Each such type says it, so
+            /// that one of any other kind in a block is refused, and never goes unchecked.
             ///
             /// # Safety
             /// They have to be initialized.
             unsafe fn is_valid(_: *const Self) -> bool {
-                true
+                false
             }
         }
 
@@ -228,6 +229,9 @@ const STREAM: &str = r#"
                     }
                     fn get_all(from: &mut Reader<'_>) -> Vec<Self> {
                         from.block()
+                    }
+                    unsafe fn is_valid(_: *const Self) -> bool {
+                        true
                     }
                 }
             )*};
@@ -266,6 +270,9 @@ const STREAM: &str = r#"
                     #[cfg(target_pointer_width = "64")]
                     fn get_all(from: &mut Reader<'_>) -> Vec<Self> {
                         from.block()
+                    }
+                    unsafe fn is_valid(_: *const Self) -> bool {
+                        true
                     }
                 }
             )*};

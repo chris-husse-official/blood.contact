@@ -600,9 +600,9 @@ pub const SOURCE: &str = r#"mod __blood_any {
         MAKING.with(|all| all[P].set(rt::option::Option::Some(making)));
     }
 
-    /// Why there is none. Rust does not say what each thread makes.
+    /// Why there is none. Only where Blood drops an object of Rust's: `makers.rs` refuses all other code that would.
     pub const ELSEWHERE: &str =
-        "the Rust library makes a Blood value on another thread than the one that called it";
+        "the Rust library makes a Blood value where no call says of which type: on another thread, or in a drop";
 
     impl<const N: usize, const P: usize> rt::default::Default for Bits<N, P> {
         fn default() -> Self {
@@ -722,6 +722,30 @@ fn stands_for<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Option<(usize, bool)> {
 /// The number of the parameter that the type stands for, if it does.
 pub fn parameter<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Option<usize> {
     stands_for(tcx, ty).map(|(p, _)| p)
+}
+
+/// Whether the type is one that stands for Blood's, on any of the two ways: `Any` and `Bits` here, `Blood` of
+/// `serde_bridge.rs`.
+pub fn is_value<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> bool {
+    let ty::Adt(adt, _) = ty.kind() else { return false };
+    let item = adt.did();
+    let names = [("Any", MODULE), ("Bits", MODULE), ("Blood", "serde_bridge")];
+    is_added(tcx, item)
+        && names.contains(&(tcx.item_name(item).as_str(), tcx.item_name(tcx.parent(item)).as_str()))
+}
+
+/// Whether the item is in one of the modules that the driver has added.
+pub fn is_added(tcx: TyCtxt<'_>, item: DefId) -> bool {
+    let Some(item) = item.as_local() else { return false };
+    let mut module = tcx.parent_module_from_def_id(item);
+    while !module.is_top_level_module() {
+        let above = tcx.parent_module_from_def_id(module.to_local_def_id());
+        if above.is_top_level_module() {
+            return [MODULE, "__blood_wrappers"].contains(&tcx.item_name(module.to_def_id()).as_str());
+        }
+        module = above;
+    }
+    false
 }
 
 /// Whether `item` asks that its type parameter with this index is `Copy`, by itself or by a trait that says so.

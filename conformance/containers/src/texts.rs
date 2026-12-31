@@ -61,9 +61,3 @@ pub fn defaults<T: Default>(count: usize, mut change: impl FnMut(&mut T)) -> Vec
     all.push(T::default());
     all
 }
-
-/// Another thread makes the value, which cannot know of which type.
-#[cfg_attr(blood, blood::visible)]
-pub fn made_elsewhere<T: Default + Send>() -> T {
-    std::thread::scope(|s| s.spawn(T::default).join().unwrap_or_else(|why| std::panic::resume_unwind(why)))
-}

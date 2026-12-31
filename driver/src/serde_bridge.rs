@@ -469,7 +469,7 @@ impl<'de, const N: usize> Deserialize<'de> for Blood<'static, N> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let Some(shape) = EXPECTED.with(|e| e[N].get()) else {
             return Err(de::Error::custom(
-                "the Rust library makes a Blood value on another thread than the one that called it",
+                "the Rust library makes a Blood value where no call says of which type: on another thread, or in a drop",
             ));
         };
         let (words, text) = read(shape, d)?;
@@ -2014,6 +2014,16 @@ impl<'de> Visitor<'de> for ToTagged<'_> {
         let i = map.next_value_seed(ToVariant(self.e))?;
         self.out.words.push(i as u64);
         let record = &self.e.variants[i];
+        if record.form == Form::Unit {
+            // Whatever else is there says nothing, also if its key is no name.
+            while let Some(key) = map.next_key_seed(ToTag { tag: self.tag, depth })? {
+                if key.is_none() {
+                    return Err(de::Error::duplicate_field(self.tag));
+                }
+                map.next_value::<IgnoredAny>()?;
+            }
+            return Ok(());
+        }
         if let Some(beside) = self.beside(record) {
             let map = Rejoined { before: &before, value: None, rest: map };
             return record_from_map(self.out, beside, Some(self.tag), map);
