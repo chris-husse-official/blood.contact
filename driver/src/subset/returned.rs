@@ -189,11 +189,15 @@ impl<'tcx> Collector<'_, 'tcx> {
                      its bounds, and Blood gives one away"
                 ));
             }
-            if let Some(p) = erased::parameter(tcx, held) {
+            let of_value = match *held.kind() {
+                // One that is written with serde.
+                ty::Param(p) if !closures.has(p.index) => Some(p.name),
+                _ => erased::parameter(tcx, held).map(|p| self.scope[p]),
+            };
+            if let Some(name) = of_value {
                 return Err(format!(
-                    "the result `{ty}` holds values of `{}`, and its type does not say so: return the `Box<dyn ..>` itself, \
-                     with the bounds that this needs",
-                    self.scope[p]
+                    "the result `{ty}` holds values of `{name}`, and its type does not say so: return the `Box<dyn ..>` \
+                     itself, with the bounds that this needs"
                 ));
             }
         }
@@ -249,10 +253,10 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         let shown = ty.to_string();
         let name = if lifetimes.is_empty() { ("", "") } else { ("<'a>", " + 'a") };
-        let why = why.map_or(String::new(), |why| format!(" It {why}."));
+        let why = why.map_or(String::new(), |why| format!(". It {why}"));
         Err(format!(
             "the result `{shown}` {NAMELESS} `#[blood::expose] pub type Name{} = Box<{}{}>;`, and Rust's value goes into \
-             such a box.{why}",
+             such a box{why}",
             name.0,
             shown.replacen("impl ", "dyn ", 1),
             name.1,
