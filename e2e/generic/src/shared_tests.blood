@@ -1,0 +1,63 @@
+/// `dashmap`, which tasks of Blood fill at the same time, and `slotmap`, which gives out keys of its own.
+namespace genericapp
+
+priv fn count_words(all: generic.Shared<str, Order>, from: u64) needs { generic.Rust } {
+    for i in from..from + 200 {
+        let key = "word ${i % 50}"
+        if all.get_mut(key) is .Some(held) {
+            held.value_mut().with({ mut one => { one.id += 1 } })
+            held.release()
+            continue
+        }
+        // Another task can have been faster.
+        if all.insert(move key, order(1)) is .Some(before) {
+            if all.get_mut("word ${i % 50}") is .Some(held) {
+                held.value_mut().with({ mut one => { one.id += before.id } })
+                held.release()
+            }
+        }
+    }
+}
+
+test "tasks share a map of Rust" {
+    provide { generic.Rust, std.tasks.PoolTasks } {
+        let all = generic.Shared.new<str, Order>()
+        scope {
+            let (a, b, c) = (fork { count_words(all, 0) }, fork { count_words(all, 25) }, fork { count_words(all, 1000) })
+            a.join_ok()
+            b.join_ok()
+            c.join_ok()
+        }
+        assert all.len() == 50
+        let sum: u64 = 0
+        for i in 0..50 {
+            if all.get("word $i") is .Some(held) {
+                assert held.key() == "word $i" && held.value().name == order(1).name
+                sum += held.value().id
+                held.release()
+            }
+        }
+        assert sum == 600
+        assert all.remove("word 3") is .Some((key, _)) && key == "word 3" && !all.contains_key("word 3")
+        all.release()
+    }
+}
+
+test "slots with values of Blood" {
+    provide { generic.Rust } {
+        let slots = generic.Slots.new<Order>()
+        let keys = [slots.insert(order(i)) for i in 0..20]
+        for i in 0..20 { assert slots.get(keys[i]) is .Some(one) && one == order(i) }
+        assert slots.remove(keys[4]) == .Some(order(4)) && slots.remove(keys[4]) is .None
+        // The place is used again, under another key.
+        let again = slots.insert(order(100))
+        assert slots.get(keys[4]) is .None && slots.get(again) is .Some(one) && one.id == 100
+        if slots.get_mut(again) is .Some(place) { place.set(order(101)) }
+        let sum: u64 = 0
+        let each = slots.iter()
+        while each.next() is .Some((key, one)) { assert slots.contains_key(key); sum += one.id }
+        each.release()
+        assert sum == 190 - 4 + 101
+        slots.release()
+    }
+}

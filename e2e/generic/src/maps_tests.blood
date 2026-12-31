@@ -103,6 +103,15 @@ priv fn drop_maps() needs { generic.Rust } {
     let cache = generic.cache<str, Order>(2)
     for i in 0..5 { let _ = cache.push("$i", order(i)) }
     cache.release()
+    let shared = generic.Shared.new<str, Order>()
+    for i in 0..10 { let _ = shared.insert("a key with a buffer ${i % 7}", order(i)) }
+    { let one = shared.remove("a key with a buffer 1"); assert one is .Some(_) }
+    if shared.get_mut("a key with a buffer 2") is .Some(held) { held.value_mut().set(order(7)); held.release() }
+    shared.release()
+    let slots = generic.Slots.new<Large>()
+    let keys = [slots.insert(large(i)) for i in 0..10]
+    { let one = slots.remove(keys[3]); assert one is .Some(_) && slots.remove(keys[3]) is .None }
+    slots.release()
 }
 
 test "maps end each value once" {

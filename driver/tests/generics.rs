@@ -336,3 +336,45 @@ fn exact_types_that_make_no_sense() {
     refuse("exact = [u64]", "type Queue = std::collections::VecDeque<u64>", not_for_any);
     refuse("exact = [u64]", "use std::time::Duration", not_for_any);
 }
+
+/// `dashmap` writes its methods like this: the lifetime of the `impl` is not one of the type.
+#[test]
+fn a_lifetime_of_the_impl_alone() {
+    let source = "pub struct Map<K> { all: Vec<K> }
+         pub struct Held<'a, K>(&'a K);
+         impl<'a, K: 'a + Eq> Map<K> {
+             pub fn new() -> Self { Map { all: Vec::new() } }
+             pub fn first(&'a self) -> Option<Held<'a, K>> { self.all.first().map(Held) }
+             pub fn either(&'a self, _other: &'a [u8]) -> Held<'a, K> { Held(&self.all[0]) }
+             pub fn any() -> Option<Held<'a, K>> { None }
+         }
+         impl<'a, 'b: 'a, K: 'a> Held<'b, K> { pub fn shorter(&self) -> Option<&'a K> { None } }";
+    let of = format!(
+        "{source} #[blood::expose] pub type Table<K: Eq> = Map<K>; #[blood::expose] pub type Lent<'a, K> = Held<'a, K>;"
+    );
+    let view = view(&of);
+    let borrows = |name: &str| view["functions"].find("name", name)["borrows"].clone();
+    assert_eq!(borrows("first"), Json::parse(r#"[[{"param": 0}]]"#));
+    assert_eq!(borrows("either"), Json::parse(r#"[[{"param": 0}, {"param": 1}]]"#));
+    assert!(why(&view, "Lent::shorter").contains("lifetime"), "{}", why(&view, "Lent::shorter"));
+}
+
+/// Rust gets a copy of the words of a value that is lent to it, and the copy is gone when the call ends.
+#[test]
+fn results_that_borrow_from_a_value() {
+    let why = "`, a value of Blood that Rust only has during the call";
+    refused(
+        "#[blood::visible] pub fn larger<'a, T: Ord>(a: &'a T, b: &'a T) -> &'a T { a.max(b) }",
+        &[&format!("its result borrows from `a{why}")],
+    );
+    let view = view(
+        "pub struct Map<K>(Vec<K>);
+         #[blood::expose] pub type Table<K: Eq> = Map<K>;
+         impl<K: Eq> Map<K> {
+             pub fn get(&self, key: &K) -> Option<&K> { self.0.iter().find(|k| *k == key) }
+             pub fn get_or<'a>(&'a self, key: &'a K) -> &'a K { self.get(key).unwrap_or(key) }
+         }",
+    );
+    assert_eq!(methods(&view, "Table"), ["get"]);
+    assert!(self::why(&view, "Table::get_or").contains(why), "{}", self::why(&view, "Table::get_or"));
+}

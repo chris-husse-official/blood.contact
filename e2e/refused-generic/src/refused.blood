@@ -280,3 +280,32 @@ fn uses_a_place_twice(mut table: generic.Table<str, Order>) needs { generic.Rust
 fn makes_a_place() -> generic.Place<Order> { generic.Place { address: 8, pin: std.Linear.new(), lender_0: "" } } // refused: privacy_violation
 
 fn reads_where_it_is(place: generic.Place<Order>) -> u64 { place.address } // refused: sealed_field_read
+
+fn value_after_its_lock(all: generic.Shared<str, Order>) -> u64 needs { generic.Rust } {
+    if all.get("a") is .Some(held) {
+        let order = held.value()
+        held.release() // refused: live_view
+        return order.id
+    }
+    0
+}
+
+fn place_after_its_lock(all: generic.Shared<str, Order>) needs { generic.Rust } {
+    if all.get_mut("a") is .Some(held) {
+        let place = held.value_mut()
+        held.release() // refused: live_view
+        place.set(new_order())
+    }
+}
+
+fn lock_outlives_the_map(move all: generic.Shared<str, Order>) needs { generic.Rust } {
+    let held = all.get("a")
+    all.release() // refused: live_view
+    if held is .Some(held) { held.release() } // refused: view_escapes
+}
+
+fn slot_after_a_change(mut slots: generic.Slots<Order>, key: generic.Slot) -> u64 needs { generic.Rust } {
+    let order = slots.get(key)
+    let _ = slots.remove(key) // refused: live_view
+    if order is .Some(one) { one.id } else { 0 }
+}

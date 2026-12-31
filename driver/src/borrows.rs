@@ -365,6 +365,13 @@ fn check_source(
                 ));
             }
             Shape::Plain(_) => "which crosses as a copy",
+            // The copy has the same buffers, but Rust would give the address of the copy itself.
+            Shape::Element { .. } => {
+                return Err(format!(
+                    "its result borrows from `{name}`, a value of Blood that Rust only has during the call: return \
+                     which one it is, or take the value without the `&` and give it back"
+                ));
+            }
             _ => return Ok(()),
         },
         _ => return Ok(()),

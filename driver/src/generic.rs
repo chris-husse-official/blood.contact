@@ -6,13 +6,14 @@ use crate::marks::ExposedType;
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_middle::ty::{
-    self, GenericArgs, GenericArgsRef, ParamEnv, Region, TraitRef, Ty, TyCtxt, TypeFoldable,
+    self, GenericArg, GenericArgs, GenericArgsRef, ParamEnv, Region, TraitRef, Ty, TyCtxt, TypeFoldable,
     TypeVisitableExt, TypingEnv, TypingMode,
 };
 use rustc_span::DUMMY_SP;
 use rustc_trait_selection::regions::InferCtxtRegionExt;
 use rustc_trait_selection::traits::query::evaluate_obligation::InferCtxtExt;
 use rustc_trait_selection::traits::{self, Obligation, ObligationCause, ObligationCtxt};
+use std::collections::HashSet;
 
 /// Whether `ty` has the trait whatever the lifetimes in it are. Every question about a trait goes through here: with
 /// its lifetimes erased, as code generation sees it, a type also has what an `impl` gives to `T<'static>` or to
@@ -49,7 +50,7 @@ pub fn arguments<'tcx>(
     let lifetime = |of: DefId| Region::new_late_param(tcx, method, ty::LateParamRegionKind::Named(of)).into();
     let of_alias = erased::arguments(tcx, alias, |_| erased::WORDS, |p| lifetime(p.def_id));
     let ty = tcx.type_of(alias).instantiate(tcx, of_alias);
-    Some(of_impl(tcx, tcx.parent(method), ty)?.map(|of_impl| {
+    Some(of_impl(tcx, tcx.parent(method), ty, lifetime)?.map(|of_impl| {
         GenericArgs::for_item(tcx, method, |p, _| match of_impl.get(p.index as usize) {
             Some(known) => *known,
             None if matches!(p.kind, ty::GenericParamDefKind::Lifetime) => lifetime(p.def_id),
@@ -59,16 +60,31 @@ pub fn arguments<'tcx>(
 }
 
 /// The parameters with which the `impl` is one for `ty`. All types in the trait that it implements have to be `ty`.
-fn of_impl<'tcx>(tcx: TyCtxt<'tcx>, of: DefId, ty: Ty<'tcx>) -> Option<Result<GenericArgsRef<'tcx>, String>> {
+///
+/// An `impl<'a, K: 'a> Map<K>` can have a lifetime that its type does not. That is one of the method, which gets it from
+/// `lifetime`.
+fn of_impl<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    of: DefId,
+    ty: Ty<'tcx>,
+    lifetime: impl Fn(DefId) -> GenericArg<'tcx>,
+) -> Option<Result<GenericArgsRef<'tcx>, String>> {
     let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(without_bounds());
     let ocx = ObligationCtxt::new(&infcx);
     let cause = ObligationCause::dummy();
-    let args = infcx.fresh_args_for_item(DUMMY_SP, of);
     let named: Vec<Ty<'tcx>> = match tcx.impl_opt_trait_ref(of) {
-        Some(of_trait) => of_trait.instantiate(tcx, args).args.types().collect(),
-        None => vec![tcx.type_of(of).instantiate(tcx, args)],
+        Some(of_trait) => of_trait.instantiate_identity().args.types().collect(),
+        None => vec![tcx.type_of(of).instantiate_identity()],
     };
+    let mut in_type = HashSet::new();
+    named.iter().for_each(|ty| tcx.for_each_free_region(ty, |r| _ = in_type.insert(r)));
+    let fresh = infcx.fresh_args_for_item(DUMMY_SP, of);
+    let args = GenericArgs::for_item(tcx, of, |p, _| match tcx.mk_param_from_def(p).as_region() {
+        Some(own) if !in_type.contains(&own) => lifetime(p.def_id),
+        _ => fresh[p.index as usize],
+    });
     for named in named {
+        let named = ty::EarlyBinder::bind(named).instantiate(tcx, args);
         let named = ocx.normalize(&cause, env, named);
         ocx.eq(&cause, env, named, ty).ok()?;
     }
