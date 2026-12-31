@@ -24,9 +24,14 @@
 //! any way: Rust relies on `&mut` being the only access. The wrappers cannot check that. Blood does, because
 //! it lends the storage of a `&mut` parameter as `mut`. The same holds for a `&mut` slice.
 //!
+//! A function with type parameters that Blood gives has more in front: how many words the largest of the values
+//! has, and for each type parameter of which it takes a value the function of Blood that knows the type. See
+//! [`crate::erased`].
+//!
 //! The call itself stands outside `unsafe`, so rustc checks that it is a safe one.
 
-use crate::encode::{checked, decode, encode, words};
+use crate::encode::{checked, decode, element, encode, words};
+use crate::erased;
 use crate::operations::operations;
 use crate::subset::{Crate, Function, Object, Shape};
 use std::fmt::Write;
@@ -205,8 +210,12 @@ pub fn module(krate: &Crate) -> String {
     source + "}\n"
 }
 
-fn drop_wrapper(Object { path, drop_symbol, .. }: &Object) -> Option<String> {
+fn drop_wrapper(Object { path, drop_symbol, elements, .. }: &Object) -> Option<String> {
     let drop_symbol = drop_symbol.as_ref()?;
+    if !elements.is_empty() {
+        let body = "            unsafe { rt::ptr::drop_in_place(object) }; Reply { status: 0, word: 0 }\n";
+        return Some(sized_function(drop_symbol, &[format!("object: *mut {path}")], body));
+    }
     Some(format!(
         "
     #[unsafe(no_mangle)]
@@ -270,10 +279,13 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
         }
         Shape::Plain(_) => {
             let (declared, prepared) = plain_argument(&a, shape);
-            new(declared, prepared)
+            Argument { moves: shape.holds_element(), ..new(declared, prepared) }
         }
         Shape::String | Shape::Vec(_) | Shape::Message { .. } | Shape::Copied(_) => {
             unreachable!("refused as a parameter")
+        }
+        Shape::Element { number, .. } => {
+            Argument { moves: true, ..new(format!("{a}: *const u64"), element("take", *number, &a)) }
         }
         Shape::Object(object) => {
             Argument { moves: true, ..new(format!("{a}: *mut {}", object.path), format!("{a}.read()")) }
@@ -283,6 +295,16 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
                 new(format!("{a}: *mut {}", object.path), format!("&mut *{a}"))
             }
             Shape::Object(object) => new(format!("{a}: *const {}", object.path), format!("&*{a}")),
+            // The value stays Blood's: it is a copy of its bits that the function sees, and nobody drops that.
+            Shape::Element { number, .. } => Argument {
+                passed: format!("&*{a}"),
+                ..new(format!("{a}: *const u64"), element("lent", *number, &a))
+            },
+            to if to.holds_element() => {
+                let (declared, prepared) = plain_argument(&a, to);
+                let prepared = format!("rt::mem::ManuallyDrop::new({{ {prepared} }})");
+                Argument { passed: format!("&*{a}"), ..new(declared, prepared) }
+            }
             to => {
                 let (declared, prepared) = plain_argument(&a, to);
                 Argument { passed: format!("&{a}"), ..new(declared, prepared) }
@@ -326,7 +348,11 @@ pub fn call(function: &Function, arguments: &[Argument]) -> String {
 fn wrapper(function: &Function, symbol: &str, argument: impl Fn(usize, &Shape) -> Argument) -> String {
     let arguments: Vec<Argument> =
         function.parameters.iter().enumerate().map(|(i, (_, s))| argument(i, s)).collect();
-    let mut declared = declared_result(function);
+    let mut declared: Vec<_> = (0..function.elements.len())
+        .filter(|p| function.parameters.iter().any(|(_, shape)| takes(shape, *p)))
+        .map(|p| format!("g{p}: crate::__blood_any::Glue"))
+        .collect();
+    declared.extend(declared_result(function));
     declared.extend(arguments.iter().map(|a| a.declared.clone()).filter(|d| !d.is_empty()));
     let mut call = call(function, &arguments);
     if let Some(awaited) = &function.awaited {
@@ -334,7 +360,62 @@ fn wrapper(function: &Function, symbol: &str, argument: impl Fn(usize, &Shape) -
         call = format!("{}(async move {{ {call}.await }})", awaited.block_on);
     }
     let body = format!("{}            let value = {call};\n{}", prepared(&arguments), stored(function));
-    extern_function(symbol, &declared, &body)
+    if function.elements.is_empty() {
+        extern_function(symbol, &declared, &body)
+    } else {
+        sized_function(symbol, &declared, &body)
+    }
+}
+
+/// Whether a value for the type parameter number `p` stands in the parameter.
+fn takes(shape: &Shape, p: usize) -> bool {
+    match shape {
+        Shape::Element { number, .. } => *number == p,
+        Shape::Ref { to, .. } => takes(to, p),
+        Shape::Plain(plain) => plain.variants.iter().flat_map(|v| &v.fields).any(|f| takes(&f.shape, p)),
+        _ => false,
+    }
+}
+
+/// The same function for each number of words that a value of Blood can have in place: `N` in `declared` and `body`.
+fn sized_function(symbol: &str, declared: &[String], body: &str) -> String {
+    let declared = declared.join(", ");
+    let (mut names, mut depth) = (Vec::new(), 0);
+    let mut start = 0;
+    let mut parameters = Vec::new();
+    for (i, c) in declared.char_indices() {
+        match c {
+            '<' | '[' | '(' => depth += 1,
+            '>' | ']' | ')' => depth -= 1,
+            ',' if depth == 0 => {
+                parameters.push(&declared[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parameters.push(&declared[start..]);
+    for (name, ty) in parameters.iter().filter_map(|p| p.trim().split_once(": ")) {
+        names.push(if ty.contains("<N, ") { format!("{name}.cast()") } else { name.to_string() });
+    }
+    let (names, outside) = (names.join(", "), declared.replace("<N, ", &format!("<{}, ", erased::WORDS)));
+    let [.., large] = erased::SIZES;
+    let arms: String = erased::SIZES[..erased::SIZES.len() - 1]
+        .iter()
+        .map(|n| format!("{n} => sized::<{n}>({names}), "))
+        .collect();
+    format!(
+        "
+    #[unsafe(no_mangle)]
+    pub extern \"C\" fn {symbol}(size: u64, {outside}) -> Reply {{
+        fn sized<const N: usize>({declared}) -> Reply {{
+            guard(|| {{
+{body}            }})
+        }}
+        match size {{ {arms}_ => sized::<{large}>({names}) }}
+    }}
+"
+    )
 }
 
 pub fn extern_function(symbol: &str, declared: &[String], body: &str) -> String {

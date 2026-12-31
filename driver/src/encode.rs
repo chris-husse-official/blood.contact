@@ -6,12 +6,14 @@
 //! - an owned `String` or `Vec` is three: pointer, length and capacity of a buffer that Blood takes over;
 //! - an error that is not plain is its text, as a `String`;
 //! - an object is no word at all: it goes into its own slot;
-//! - a `&` of an object is one, its address. A `&` of what is plain or `Copy` crosses as a copy.
+//! - a value of Blood's own type is [`erased::WORDS`], of which Rust reads and writes as many as it has;
+//! - a `&` of such a value or of an object is one, its address. A `&` of what is plain or `Copy` crosses as a copy.
 //!
 //! Of a result, the first word is returned and the others go to memory (see [`crate::wrappers`]).
 //!
 //! The functions here return Rust source.
 
+use crate::erased;
 use crate::subset::{Plain, PlainKind, Shape, Variant};
 use std::fmt::Write;
 
@@ -21,6 +23,7 @@ pub fn words(shape: &Shape) -> usize {
         Shape::Str | Shape::Slice { .. } => 2,
         Shape::String | Shape::Vec(_) | Shape::Message { .. } => 3,
         Shape::Object(_) => 0,
+        Shape::Element { .. } => erased::WORDS,
         Shape::Copied(shape) => words(shape),
         Shape::Plain(plain) => {
             let fields = |v: &Variant| v.fields.iter().map(|f| words(&f.shape)).sum::<usize>();
@@ -89,6 +92,11 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
             *slots += 1;
             format!("slot{}.write({value}); ", *slots - 1)
         }
+        Shape::Element { .. } if at == 0 => format!("word = {value}.give(out); "),
+        Shape::Element { .. } => format!("{value}.give_all(out.add({at})); "),
+        Shape::Ref { mutable: false, to } if matches!(**to, Shape::Element { .. }) => {
+            put(at, &format!("{value}.address()"))
+        }
         Shape::Ref { mutable: true, .. } => put(at, &format!("rt::ptr::from_mut({value}) as usize as u64")),
         Shape::Ref { .. } => put(at, &format!("rt::ptr::from_ref({value}) as usize as u64")),
         // `value` is a `&`. So are the fields that a pattern finds behind it.
@@ -129,6 +137,7 @@ fn encode_plain(
 pub fn decode(shape: &Shape, words: &str, at: usize) -> String {
     match shape {
         Shape::Scalar(name) => decode_scalar(name, &format!("{words}[{at}]")),
+        Shape::Element { number, .. } => element("take", *number, &format!("{words}.as_ptr().add({at})")),
         Shape::Plain(plain) => {
             let source = |variant: &Variant| {
                 let offsets = field_offsets(plain, variant, at);
@@ -143,6 +152,11 @@ pub fn decode(shape: &Shape, words: &str, at: usize) -> String {
         }
         _ => unreachable!("only plain values are passed as words"),
     }
+}
+
+/// An expression for the value of Blood whose words start at `from`.
+pub fn element(how: &str, number: usize, from: &str) -> String {
+    format!("<{}>::{how}(g{number}, {from})", erased::path(number))
 }
 
 fn decode_scalar(name: &str, word: &str) -> String {

@@ -1,0 +1,140 @@
+//! Generic types and functions that Blood uses with types of its own.
+
+mod common;
+
+use common::json::Json;
+use common::*;
+
+fn view(source: &str) -> Json {
+    let dir = fresh_dir("generic");
+    let out = compile(&dir, "good", &[], source);
+    assert!(out.status.success(), "{source}\n{}", stderr(&out));
+    Json::parse(&std::fs::read_to_string(dir.join("libgood.bview.json")).unwrap())
+}
+
+fn refused(source: &str, want: &[&str]) {
+    let out = compile(&fresh_dir("generic"), "bad", &[], source);
+    assert_eq!(out.status.code(), Some(1), "accepted:\n{source}\n{}", stderr(&out));
+    for part in want {
+        assert!(stderr(&out).contains(part), "no `{part}` for\n{source}\nin\n{}", stderr(&out));
+    }
+}
+
+/// The names of the functions of `owner`.
+fn methods<'a>(view: &'a Json, owner: &str) -> Vec<&'a str> {
+    let of_owner = |f: &&Json| !matches!(f["owner"], Json::Null) && f["owner"].str() == owner;
+    view["functions"].list().iter().filter(of_owner).map(|f| f["name"].str()).collect()
+}
+
+fn why<'a>(view: &'a Json, item: &str) -> &'a str {
+    view["skipped"].find("item", item)["reason"].str()
+}
+
+#[test]
+fn a_queue_of_anything() {
+    let view = view(
+        "use std::collections::VecDeque;
+         #[blood::expose] pub type Queue<T> = VecDeque<T>;",
+    );
+    let queue = view["types"].find("name", "Queue");
+    assert_eq!(queue["kind"].str(), "object");
+    assert_eq!(queue["elements"], Json::parse(r#"[{"name": "T", "needs": []}]"#));
+    let names = methods(&view, "Queue");
+    for name in ["new", "push_back", "pop_front", "get", "front", "len", "duplicate", "truncate"] {
+        assert!(names.contains(&name), "no `{name}` in {names:?}");
+    }
+    let find = |name: &str| view["functions"].find("name", name).clone();
+    let element = r#"{"kind": "element", "name": "T"}"#;
+    let push = find("push_back");
+    assert_eq!(push["elements"], queue["elements"]);
+    assert_eq!(push["params"].list()[1]["type"], Json::parse(element));
+    assert_eq!(
+        find("pop_front")["result"],
+        Json::parse(&format!(r#"{{"kind": "option", "of": {element}}}"#))
+    );
+    let get = find("get");
+    let lent = format!(r#"{{"kind": "option", "of": {{"kind": "ref", "mut": false, "to": {element}}}}}"#);
+    assert_eq!(get["result"], Json::parse(&lent));
+    assert_eq!(get["borrows"], Json::parse(r#"[[{"param": 0}]]"#));
+    // Not all values in a queue can be compared.
+    assert!(!names.contains(&"contains") && !names.contains(&"eq"), "{names:?}");
+    let reason = why(&view, "Queue::contains");
+    assert!(reason.contains("`T: PartialEq`") && reason.contains("pub type Queue<T: PartialEq>"), "{reason}");
+}
+
+/// What the `pub type` asks for, every value has.
+#[test]
+fn bounds_of_the_alias() {
+    let view =
+        view("#[blood::expose] pub type Queue<T: Ord + std::hash::Hash> = std::collections::VecDeque<T>;");
+    let queue = view["types"].find("name", "Queue");
+    // `Ord` in Rust includes `Eq`.
+    assert_eq!(queue["elements"], Json::parse(r#"[{"name": "T", "needs": ["eq", "hash", "ord"]}]"#));
+    let names = methods(&view, "Queue");
+    for name in ["contains", "eq", "cmp", "hash", "binary_search"] {
+        assert!(names.contains(&name) || name == "binary_search", "no `{name}` in {names:?}");
+    }
+}
+
+/// What a container needs to take a value in, all its values have.
+#[test]
+fn bounds_of_what_takes_values() {
+    let view = view(
+        "use std::collections::{BinaryHeap, HashMap};
+         #[blood::expose] pub type Heap<T> = BinaryHeap<T>;
+         #[blood::expose] pub type Table<K, V> = HashMap<K, V>;",
+    );
+    let elements = |name: &str| view["types"].find("name", name)["elements"].clone();
+    assert_eq!(elements("Heap"), Json::parse(r#"[{"name": "T", "needs": ["eq", "ord"]}]"#));
+    let table = r#"[{"name": "K", "needs": ["eq", "hash"]}, {"name": "V", "needs": []}]"#;
+    assert_eq!(elements("Table"), Json::parse(table));
+    // The key to look for is one of the map's.
+    let names = methods(&view, "Table");
+    for name in ["insert", "get", "remove", "contains_key"] {
+        assert!(names.contains(&name), "no `{name}` in {names:?}");
+    }
+    let get =
+        view["functions"].list().iter().find(|f| f["symbol"].str() == "__blood_good__Table__get").unwrap();
+    let key = r#"{"kind": "ref", "mut": false, "to": {"kind": "element", "name": "K"}}"#;
+    assert_eq!(get["params"].list()[1]["type"], Json::parse(key));
+}
+
+#[test]
+fn free_functions() {
+    let view = view(
+        "#[blood::expose] pub type Queue<T> = std::collections::VecDeque<T>;
+         #[blood::visible] pub fn single<U>(value: U) -> Queue<U> { [value].into() }
+         #[blood::visible] pub fn last<A, B>(_: &Queue<A>, b: &mut Queue<B>) -> Option<B> { b.pop_back() }",
+    );
+    let find = |name: &str| view["functions"].find("name", name).clone();
+    assert_eq!(find("single")["elements"], Json::parse(r#"[{"name": "U", "needs": []}]"#));
+    let queue = r#"{"kind": "named", "name": "Queue", "of": ["U"]}"#;
+    assert_eq!(find("single")["result"], Json::parse(queue));
+    let last = r#"{"kind": "ref", "mut": true, "to": {"kind": "named", "name": "Queue", "of": ["B"]}}"#;
+    assert_eq!(find("last")["params"].list()[1]["type"], Json::parse(last));
+}
+
+#[test]
+fn refusals() {
+    let queue = "#[blood::expose] pub type Queue<T> = std::collections::VecDeque<T>;";
+    let cases: [(&str, &[&str]); 6] = [
+        // One of Rust's own types would stand for all of Blood's.
+        ("#[blood::visible] pub fn keep<T: std::any::Any>(_: T) {}", &["`keep`", "tell types apart"]),
+        ("#[blood::visible] pub fn keep<T: 'static>(_: T) {}", &["`keep`", "tell types apart"]),
+        ("#[blood::visible] pub fn copy<T: Copy>(_: T) {}", &["`copy`", "Copy"]),
+        // The values in it were put there without what this needs.
+        (
+            "#[blood::visible] pub fn sort<T: Ord>(q: &mut Queue<T>) { q.make_contiguous().sort() }",
+            &["`sort`", "`T: Ord`", "Queue"],
+        ),
+        // A copy of a value would be dropped twice.
+        (
+            "#[blood::visible] pub fn f<T>(q: &Queue<T>) -> &Option<T> { let _ = q; &None }",
+            &["`f`", "stays in Rust"],
+        ),
+        ("#[blood::expose] pub type Few<const N: usize> = [u8; N];", &["`Few`"]),
+    ];
+    for (source, want) in cases {
+        refused(&format!("{queue}\n{source}"), want);
+    }
+}

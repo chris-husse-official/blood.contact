@@ -358,7 +358,11 @@ fn start_wrapper(function: &Function, start: &Start) -> String {
                 copied(format!("*a{i}"), "|a| *a", "as_ref")
             }
             Shape::Scalar(_) | Shape::Plain(_) | Shape::Object(_) | Shape::Ref { .. } => return argument,
-            Shape::String | Shape::Vec(_) | Shape::Message { .. } | Shape::Copied(_) => {
+            Shape::String
+            | Shape::Vec(_)
+            | Shape::Message { .. }
+            | Shape::Copied(_)
+            | Shape::Element { .. } => {
                 unreachable!("refused as a parameter")
             }
         };

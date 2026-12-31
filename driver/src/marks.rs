@@ -1,5 +1,6 @@
 //! The `blood::` marks: what they expose, and which of them are mistakes.
 
+use crate::erased;
 use rustc_ast::token::{Delimiter, Token, TokenKind};
 use rustc_ast::tokenstream::TokenTree;
 use rustc_hir::def::{DefKind, Res};
@@ -25,6 +26,8 @@ pub struct ExposedType {
     /// Where the consumer crate defines or re-exports it.
     pub span: Span,
     pub methods: Methods,
+    /// The type parameters of the `pub type`: Blood gives them, see [`erased`].
+    pub elements: Vec<Symbol>,
 }
 
 impl ExposedType {
@@ -33,9 +36,19 @@ impl ExposedType {
         self.alias.unwrap_or(self.item)
     }
 
-    /// The type, with the lifetimes of [`Self::named`].
+    /// The type, with the lifetimes of [`Self::named`] and a stand-in for each of its type parameters.
     pub fn ty<'tcx>(&self, tcx: TyCtxt<'tcx>) -> Ty<'tcx> {
-        tcx.type_of(self.named()).instantiate_identity()
+        self.sized(tcx, erased::WORDS)
+    }
+
+    /// The same for values of Blood with `size` words.
+    pub fn sized<'tcx>(&self, tcx: TyCtxt<'tcx>, size: usize) -> Ty<'tcx> {
+        let ty = tcx.type_of(self.named());
+        if self.elements.is_empty() {
+            return ty.instantiate_identity();
+        }
+        let own = |p: &ty::GenericParamDef| tcx.mk_param_from_def(p);
+        ty.instantiate(tcx, erased::arguments(tcx, self.named(), size, own))
     }
 }
 
@@ -58,7 +71,14 @@ pub fn collect(tcx: TyCtxt<'_>) -> Marked {
         match tcx.def_kind(item) {
             DefKind::Struct | DefKind::Enum if is_marked(tcx, item, "visible") => {
                 let (name, span) = (tcx.item_name(item), tcx.def_span(item));
-                marked.types.push(ExposedType { item, alias: None, name, span, methods: Methods::All });
+                marked.types.push(ExposedType {
+                    item,
+                    alias: None,
+                    name,
+                    span,
+                    methods: Methods::All,
+                    elements: Vec::new(),
+                });
             }
             DefKind::Fn if is_marked(tcx, item, "visible") => marked.functions.push(item),
             DefKind::Fn if is_marked(tcx, item, "block_on") => {
@@ -166,7 +186,7 @@ fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<ExposedType> {
             error(span, &format!("`{name}` is a type of this crate: mark its definition `#[blood::visible]`"))
         }
         Some(Res::Def(DefKind::Struct | DefKind::Enum, def)) => {
-            Some(ExposedType { item: def, alias: None, name: name.name, span, methods })
+            Some(ExposedType { item: def, alias: None, name: name.name, span, methods, elements: Vec::new() })
         }
         _ => error(span, &format!("`{name}` is no struct or enum, and `blood::expose` takes nothing else")),
     }
@@ -178,14 +198,22 @@ fn with_parameters(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<ExposedType> {
     let (alias, name, span) = (item.to_def_id(), tcx.item_name(item.to_def_id()), tcx.def_span(item));
     let ty = tcx.type_of(alias).instantiate_identity();
     let problem = match ty.kind() {
-        _ if tcx.generics_of(alias).requires_monomorphization(tcx) => {
-            "has parameters of its own. Blood can only see types with all their parameters given"
+        _ if tcx
+            .generics_of(alias)
+            .own_params
+            .iter()
+            .any(|p| matches!(p.kind, ty::GenericParamDefKind::Const { .. })) =>
+        {
+            "has a constant as a parameter: give it a number"
         }
-        ty::Adt(adt, args) if adt.did().is_local() && args.types().next().is_none() => {
+        ty::Adt(adt, args) if adt.did().is_local() && args.non_erasable_generics().next().is_none() => {
             "stands for a type of this crate that is not generic: mark its definition `#[blood::visible]`"
         }
         ty::Adt(adt, _) if !adt.is_union() => {
-            return Some(ExposedType { item: adt.did(), alias: Some(alias), name, span, methods });
+            let parameters = tcx.generics_of(alias).own_params.iter();
+            let types = parameters.filter(|p| matches!(p.kind, ty::GenericParamDefKind::Type { .. }));
+            let elements = types.map(|p| p.name).collect();
+            return Some(ExposedType { item: adt.did(), alias: Some(alias), name, span, methods, elements });
         }
         _ => "is no struct or enum, and `blood::expose` takes nothing else",
     };

@@ -2,6 +2,7 @@
 //! because only cargo knows all of them, and their paths depend on where the view ends up.
 
 use crate::borrows::Source;
+use crate::erased::Parameter;
 use crate::fail;
 use crate::subset::{Crate, Field, Function, Object, PlainKind, Shape, Skipped, Start, Variant};
 use std::ffi::OsString;
@@ -50,13 +51,13 @@ fn relative(directory: &Path, file: &Path) -> String {
 fn definition(shape: &Shape) -> String {
     match shape {
         Shape::Object(object) => {
-            let Object { name, size, lifetimes, drop_symbol, send, sync, .. } = object;
+            let Object { name, size, lifetimes, drop_symbol, send, sync, elements, .. } = object;
             let name = string(name);
             let lifetimes = match lifetimes {
                 0 => String::new(),
                 n => format!(r#", "lifetimes": {n}"#),
             };
-            let threads = format!(r#""send": {send}, "sync": {sync}"#);
+            let threads = format!(r#""send": {send}, "sync": {sync}{}"#, parameters(elements));
             match drop_symbol {
                 Some(drop) => {
                     let drop = string(drop);
@@ -109,7 +110,7 @@ fn function(f: &Function) -> String {
         format!(r#", "async": {{"start": {}}}"#, optional(start))
     });
     format!(
-        r#"{{"owner": {}, "name": {}, "symbol": {}, {}"params": {}, "result": {}, "error": {}, "borrows": {}{}}}"#,
+        r#"{{"owner": {}, "name": {}, "symbol": {}, {}"params": {}, "result": {}, "error": {}, "borrows": {}{}{}}}"#,
         optional(f.owner.as_deref().map(string)),
         string(&f.name),
         string(&f.symbol),
@@ -118,8 +119,24 @@ fn function(f: &Function) -> String {
         type_use(&f.result),
         optional(f.error.as_ref().map(type_use)),
         optional((!f.borrows.is_empty()).then(|| list(f.borrows.iter().map(|s| list(s.iter().map(source)))))),
+        parameters(&f.elements),
         awaited.unwrap_or_default(),
     )
+}
+
+/// The type parameters that Blood gives, if there are some, and what each needs.
+fn parameters(elements: &[Parameter]) -> String {
+    let one = |p: &Parameter| {
+        format!(
+            r#"{{"name": {}, "needs": {}}}"#,
+            string(&p.name),
+            list(p.needs.iter().map(|need| string(need)))
+        )
+    };
+    match elements {
+        [] => String::new(),
+        all => format!(r#", "elements": {}"#, list(all.iter().map(one))),
+    }
 }
 
 /// The parameter that lends, or whose own borrow is passed on: then `lifetime` says which of its lifetimes.
@@ -163,7 +180,12 @@ fn type_use(shape: &Shape) -> String {
         Shape::String => r#"{"kind": "string"}"#.into(),
         Shape::Vec(element) => format!(r#"{{"kind": "vec", "of": {}}}"#, type_use(&Shape::Scalar(element))),
         Shape::Message { name, .. } => named(name),
+        Shape::Object(object) if !object.of.is_empty() => {
+            let of = list(object.of.iter().map(|name| string(name)));
+            format!(r#"{{"kind": "named", "name": {}, "of": {of}}}"#, string(&object.name))
+        }
         Shape::Object(object) => named(&object.name),
+        Shape::Element { name, .. } => format!(r#"{{"kind": "element", "name": {}}}"#, string(name)),
         Shape::Plain(plain) => match &plain.kind {
             PlainKind::Unit => r#"{"kind": "unit"}"#.into(),
             PlainKind::Ordering => r#"{"kind": "ordering"}"#.into(),
