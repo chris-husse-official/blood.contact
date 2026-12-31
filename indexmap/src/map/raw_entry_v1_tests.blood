@@ -1,0 +1,71 @@
+namespace indexmap_port.map
+
+test "src/map/raw_entry_v1.rs - map::raw_entry_v1::RawEntryApiV1::raw_entry_v1 (line 43)" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<str, i32>()
+        defer map.release()
+        indexmap.map_extend(mut map, ["a", "b", "c"], [100, 200, 300])
+
+        for k in ["a", "b", "c", "d", "e", "f"] {
+            let hash = indexmap.hash_one(map, k)
+            let i = map.get_index_of(k)
+            let kv = map.get_key_value(k)
+            let ikv = map.get_full(k)
+
+            assert indexmap.raw_entry_v1(map).from_key(k) == kv
+            assert indexmap.raw_entry_v1(map).from_hash(hash, { q => q == k }) == kv
+            assert indexmap.raw_entry_v1(map).from_key_hashed_nocheck(hash, k) == kv
+            assert indexmap.raw_entry_v1(map).from_hash_full(hash, { q => q == k }) == ikv
+            assert indexmap.raw_entry_v1(map).index_from_hash(hash, { q => q == k }) == i
+        }
+    }
+}
+
+test "src/map/raw_entry_v1.rs - map::raw_entry_v1::RawEntryApiV1::raw_entry_mut_v1 (line 97)" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<str, i32>()
+        defer map.release()
+        indexmap.map_extend(mut map, ["a", "b", "c"], [100, 200, 300])
+
+        // Existing key (insert and update)
+        if indexmap.raw_occupied(indexmap.raw_entry_mut_v1(mut map).from_key("a")) is .Some(entry) {
+            assert entry.index() == 0
+            assert entry.get() == 100
+            entry.get_mut().with({ mut v => v = v * 10 })
+            assert entry.insert(1111) == 1000
+            entry.release()
+        } else { std.test.fail_msg("no entry") }
+
+        assert indexmap.map_at(map, "a") == 1111
+        assert map.len() == 3
+
+        // Existing key (take)
+        let hash = indexmap.hash_one(map, "c")
+        if indexmap.raw_occupied(indexmap.raw_entry_mut_v1(mut map).from_key_hashed_nocheck(hash, "c")) is .Some(entry) {
+            assert entry.index() == 2
+            assert entry.shift_remove_entry() == ("c", 300)
+        } else { std.test.fail_msg("no entry") }
+        assert indexmap.raw_entry_v1(map).from_key("c") is .None
+        assert map.len() == 2
+
+        // Nonexistent key (insert and update)
+        let key = "d"
+        let hash = indexmap.hash_one(map, key)
+        if indexmap.raw_vacant(indexmap.raw_entry_mut_v1(mut map).from_hash(hash, { q => q == key })) is .Some(entry) {
+            assert entry.index() == 2
+            let (k, value) = entry.insert("d", 4000)
+            assert (k.get(), value.get()) == ("d", 4000)
+            k.release()
+            value.set(40000)
+        } else { std.test.fail_msg("an entry already") }
+        assert indexmap.map_at(map, "d") == 40000
+        assert map.len() == 3
+
+        if indexmap.raw_occupied(indexmap.raw_entry_mut_v1(mut map).from_hash(hash, { q => q == key })) is .Some(entry) {
+            assert entry.index() == 2
+            assert entry.swap_remove_entry() == ("d", 40000)
+        } else { std.test.fail_msg("no entry") }
+        assert map.get("d") is .None
+        assert map.len() == 2
+    }
+}

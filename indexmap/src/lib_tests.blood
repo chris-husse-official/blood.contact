@@ -1,0 +1,11 @@
+namespace indexmap_port
+
+test "src/lib.rs - (line 65)" {
+    provide { indexmap.Rust } {
+        let std_set = indexmap.set_from<i32>([i for i in 0..100i32])
+        defer std_set.release()
+        let fnv = indexmap.fnv_set_from<i32>([i for i in 0..100i32])
+        defer fnv.release()
+        assert indexmap.set_eq_fnv(std_set, fnv)
+    }
+}
