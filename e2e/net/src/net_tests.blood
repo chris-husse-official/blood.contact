@@ -189,6 +189,30 @@ priv fn relay_first(c: net.Choir, other: net.Shouter) -> std.Option<net.StartedS
     if c.voice(0) is .Some(first) { .Some(first.start_relay(.None, .Some(other.as_ref()))) } else { .None }
 }
 
+/// A literal is a number, and only some numbers are a `char`.
+priv fn letter(code: u32) -> std.text.Char { std.text.Char(code) }
+
+/// An operation has what it was given, whatever becomes of the values in Blood.
+test "operations_with_data" {
+    provide { net.Rust } {
+        let started: Vec<net.StartedLettersLater> = []
+        for i in 0u64..50 {
+            let parts: Vec<str> = ["b$i", "c"]
+            started.push(net.start_letters_later(letter('é'), (2, 7), if i % 2 == 0 { .Some(move parts) } else { .None }, [(letter('x'), 1), (letter('🦀'), (i % 3).to_u8())]))
+        }
+        let i: u64 = 0
+        for one in move started {
+            let middle = if i % 2 == 0 { "b${i}c" } else { "" }
+            let text = "é${middle}x${std.text.repeat("🦀", i % 3)}"
+            let (all, two) = one.wait()
+            assert all == "$text$text" && two == [7, 7]
+            i += 1
+        }
+        assert net.letters_later(letter('a'), (1, 0), .None, []) == ("a", [0, 0])
+        net.start_letters_later(letter('a'), (1, 0), .None, []).cancel()
+    }
+}
+
 test "operations_that_functions_and_loops_started" {
     provide { net.Rust } {
         let (choir, other) = (net.Choir.new(1, 4), net.Shouter.new(4))

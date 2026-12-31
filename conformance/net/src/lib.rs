@@ -1,6 +1,7 @@
 //! tokio for Blood: timers, TCP, channels and HTTP. Every server listens on 127.0.0.1, on a port that the system
 //! chooses.
 
+pub mod http;
 mod native;
 pub use native::native_ns;
 
@@ -90,6 +91,23 @@ pub async fn echo(n: u64) -> u64 {
 pub async fn echo_later(n: u64) -> u64 {
     tokio::task::yield_now().await;
     n
+}
+
+/// The operation has a value of its own of each of these, also of what is behind a `&`.
+#[cfg_attr(blood, blood::visible)]
+pub async fn letters_later(
+    first: char,
+    by: &(u8, u32),
+    rest: Option<Vec<String>>,
+    last: &[(char, u8)],
+) -> (String, [u32; 2]) {
+    let mut text = String::from(first);
+    for part in rest.into_iter().flatten() {
+        tokio::task::yield_now().await;
+        text.push_str(&part);
+    }
+    text.extend(last.iter().flat_map(|(letter, times)| std::iter::repeat_n(*letter, usize::from(*times))));
+    (text.repeat(usize::from(by.0)), [by.1; 2])
 }
 
 /// The squares of `0..n`, each from a task of its own.

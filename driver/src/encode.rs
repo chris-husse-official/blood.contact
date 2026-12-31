@@ -2,17 +2,21 @@
 //!
 //! - a scalar is one word, sign-extended or as its bits; `&str` and `&[T]` are two, pointer and length;
 //! - a plain struct is its fields in order;
+//! - a tuple or a short array is its parts in order;
 //! - an enum or `Option` is the number of the variant, then room for the largest one;
-//! - an owned `String` or `Vec` is three: pointer, length and capacity of a buffer that Blood takes over;
+//! - an owned `String` or `Vec` is three: pointer, length and capacity of a buffer that Blood takes over. A `Cow`
+//!   is turned into one;
 //! - an error that is not plain is its text, as a `String`;
 //! - an object is no word at all: it goes into its own slot;
-//! - a `&` of an object is one, its address. A `&` of what is plain or `Copy` crosses as a copy;
+//! - a value of Blood's own type is [`erased::WORDS`], of which Rust reads and writes as many as it has;
+//! - a `&` of such a value or of an object is one, its address. A `&` of what is plain or `Copy` crosses as a copy;
 //! - data of any other size is the six words that say where its stream is (see [`crate::parcel`]).
 //!
 //! Of a result, the first word is returned and the others go to memory (see [`crate::wrappers`]).
 //!
 //! The functions here return Rust source.
 
+use crate::erased;
 use crate::parcel;
 use crate::subset::{Plain, PlainKind, Shape, Variant};
 use std::fmt::Write;
@@ -23,16 +27,23 @@ pub fn words(shape: &Shape) -> usize {
         Shape::Str | Shape::Slice { .. } => 2,
         Shape::String | Shape::Vec(_) | Shape::Message { .. } => 3,
         Shape::Object(_) => 0,
+        Shape::Element { .. } => erased::WORDS,
         // The buffer with the words of the value, and its text.
         Shape::Value { .. } => 6,
         Shape::Nested(_) => parcel::WORDS,
         Shape::Definition(_) => unreachable!("no use of a type"),
-        Shape::Copied(shape) => words(shape),
+        Shape::Closure(_) => unreachable!("only a parameter"),
+        Shape::Copied(shape) | Shape::Cow(shape) => words(shape),
         Shape::Plain(plain) => {
             let fields = |v: &Variant| v.fields.iter().map(|f| words(&f.shape)).sum::<usize>();
             plain.is_tagged() as usize + plain.variants.iter().map(fields).max().unwrap_or(0)
         }
     }
+}
+
+/// Whether the first word says which variant it is.
+pub fn is_tagged(shape: &Shape) -> bool {
+    matches!(shape, Shape::Plain(plain) if plain.is_tagged())
 }
 
 impl Plain {
@@ -42,8 +53,12 @@ impl Plain {
 
     /// A variant as a pattern or an expression, with `field(i)` for its i-th field.
     fn source(&self, variant: &Variant, field: impl Fn(usize) -> String) -> String {
-        if let PlainKind::Unit = self.kind {
-            return "()".into();
+        let all: String = (0..variant.fields.len()).map(|i| field(i) + ", ").collect();
+        match self.kind {
+            PlainKind::Unit => return "()".into(),
+            PlainKind::Tuple => return format!("({all})"),
+            PlainKind::Array => return format!("[{all}]"),
+            _ => {}
         }
         let fields = variant.fields.iter().enumerate().map(|(i, f)| format!("{}: {}", f.ident, field(i)));
         format!("{} {{ {} }}", variant.path, fields.collect::<Vec<_>>().join(", "))
@@ -88,12 +103,17 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
         Shape::Vec("usize") => hand_over(&format!("widened({value}, |x| x as u64)")),
         Shape::Vec("isize") => hand_over(&format!("widened({value}, |x| x as i64)")),
         Shape::Vec(_) => hand_over(value),
+        Shape::Cow(owned) => encode(owned, &format!("{value}.into_owned()"), at, slots),
         Shape::Message { has_display, .. } => {
             let format = if *has_display { "{e}" } else { "{e:?}" };
             hand_over(&format!("text_of({value}, |e| rt::format!(\"{format}\")).into_bytes()"))
         }
-        Shape::Value { of, .. } => format!(
-            "{{ let (words, text) = {value}.taken(t{of}); {}{}}} ",
+        Shape::Value { of, list, .. } => format!(
+            "{{ let (words, text) = {}; {}{}}} ",
+            match list {
+                true => format!("serde_bridge::Blood::all_taken({value}, t{of})"),
+                false => format!("{value}.taken(t{of})"),
+            },
             hand_over_at(at, "words"),
             hand_over_at(at + 3, "text.into_bytes()")
         ),
@@ -101,7 +121,13 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
             *slots += 1;
             format!("slot{}.write({value}); ", *slots - 1)
         }
+        Shape::Element { .. } if at == 0 => format!("word = {value}.give(out); "),
+        Shape::Element { .. } => format!("{value}.give_all(out.add({at})); "),
+        Shape::Ref { mutable: false, to } if matches!(**to, Shape::Element { .. }) => {
+            put(at, &format!("{value}.address()"))
+        }
         Shape::Definition(_) => unreachable!("no use of a type"),
+        Shape::Closure(_) => unreachable!("only a parameter"),
         Shape::Nested(nested) => {
             let rest: String = (1..parcel::WORDS).map(|k| put(at + k, &format!("parts[{k}]"))).collect();
             format!(
@@ -150,6 +176,7 @@ fn encode_plain(
 pub fn decode(shape: &Shape, words: &str, at: usize) -> String {
     match shape {
         Shape::Scalar(name) => decode_scalar(name, &format!("{words}[{at}]")),
+        Shape::Element { number, .. } => element("take", *number, &format!("{words}.as_ptr().add({at})")),
         Shape::Plain(plain) => {
             let source = |variant: &Variant| {
                 let offsets = field_offsets(plain, variant, at);
@@ -166,9 +193,21 @@ pub fn decode(shape: &Shape, words: &str, at: usize) -> String {
     }
 }
 
+/// What an expression of [`decode`] does with words that are no value.
+pub const REFUSED: &str = "return PANICKED";
+
+/// An expression for the value of Blood whose words start at `from`.
+pub fn element(how: &str, number: usize, from: &str) -> String {
+    format!("<{}>::{how}(g{number}, {from})", erased::path(number))
+}
+
 fn decode_scalar(name: &str, word: &str) -> String {
     match name {
         "bool" => format!("{word} != 0"),
+        "char" => format!(
+            "match char::from_u32({word} as u32) \
+             {{ rt::option::Option::Some(c) => c, rt::option::Option::None => return PANICKED }}"
+        ),
         "f32" => format!("f32::from_bits({word} as u32)"),
         "f64" => format!("f64::from_bits({word})"),
         "usize" => checked("usize", "u64", word),

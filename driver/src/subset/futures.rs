@@ -8,7 +8,7 @@
 //! #[blood::spawn]    fn spawn<F: Future<Output = ()> + Send + 'static>(future: F)
 //! ```
 
-use super::{Collector, Crate, ExposedType, Function, Object, Shape, Skipped, Start};
+use super::{Collector, Crate, ExposedType, Function, Object, Shape, Skipped, Start, values};
 use crate::borrows;
 use crate::generic;
 use crate::marks::Marked;
@@ -94,6 +94,9 @@ impl<'tcx> Collector<'_, 'tcx> {
         let tcx = self.tcx;
         let spawn =
             self.runtime.spawn.clone().ok_or("the crate has no function that is marked `#[blood::spawn]`")?;
+        if !function.elements.is_empty() {
+            return Err("it has type parameters, and only a function without them can be started".into());
+        }
         if let Some(source) = function.borrows.iter().flatten().next() {
             return Err(format!(
                 "its result borrows from `{}`: only a result that owns its data outlives the call",
@@ -111,6 +114,10 @@ impl<'tcx> Collector<'_, 'tcx> {
                 return Err(format!(
                     "`{name}` is `&mut`, which Blood lends for one call: take it by value to start it"
                 ));
+            }
+            // The wrapper makes these, and nothing in them borrows.
+            if let Shape::String | Shape::Vec(_) | Shape::Nested(_) = shape {
+                continue;
             }
             // What a reference leads to is lent or copied, but nothing below that is.
             let target = match ty.kind() {
@@ -131,7 +138,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         // The wrapper has a place for every borrow that lasts, so all lifetimes are `'static` there.
         let send = tcx.get_diagnostic_item(sym::Send).expect("a trait of the standard library");
-        let env = TypingEnv::non_body_analysis(tcx, item);
+        let env = values::known_to_be_send(tcx, TypingEnv::non_body_analysis(tcx, item), &function.generics);
         let is_send = |ty| generic::implements(tcx, env, send, everywhere_static(tcx, ty));
         for ((name, _), ty) in function.parameters.iter().zip(signature.inputs()) {
             if !is_send(*ty) {

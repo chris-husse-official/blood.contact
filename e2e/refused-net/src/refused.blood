@@ -227,3 +227,23 @@ fn sends_what_holds_an_object() {
 // ---- the service is needed
 
 fn waits_without_the_library(move nap: net.StartedNap) -> u64 { nap.wait() } // refused: service_wiring
+
+// ---- an operation gives the type that it was started with
+
+@derive(std.Serde)
+struct Question { n: u64 }
+
+@derive(std.Serde)
+struct Answer { n: u64 }
+
+fn waits_for_the_answer(http: net.Http) -> Answer needs { net.Rust } fails { net.Error } {
+    net.start_exchange<Question, Answer>(http, "", Question { n: 1 }).wait()?
+}
+
+fn waits_for_another_type(http: net.Http) -> Question needs { net.Rust } fails { net.Error } {
+    net.start_exchange<Question, Answer>(http, "", Question { n: 1 }).wait()? // refused: type_mismatch
+}
+
+fn an_operation_of_another_type(http: net.Http) -> net.StartedExchange<Question> needs { net.Rust } {
+    net.start_exchange<Question, Answer>(http, "", Question { n: 1 }) // refused: type_mismatch
+}

@@ -51,3 +51,15 @@ test "one_box_for_an_object" {
         assert list[9999] == 7 && std.perf.buffer_copies() == before.1
     }
 }
+
+/// The closure and what it captures are in the frame of the caller.
+test "closures_allocate_nothing" {
+    provide { speed.Rust } {
+        let (runs, text): (u64, str) = (0, "a text of more than twenty-three bytes")
+        let before = std.perf.heap_allocs()
+        assert speed.sum_of(100) { i => runs += text.len(); i } == 4950
+        assert speed.sort_numbers() { n => runs += 1; n } == 0
+        assert speed.replace_words() { c => runs += c.len(); "w" } == 2000
+        assert std.perf.heap_allocs() == before && runs > 100_000
+    }
+}

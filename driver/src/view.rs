@@ -2,6 +2,8 @@
 //! because only cargo knows all of them, and their paths depend on where the view ends up.
 
 use crate::borrows::Source;
+use crate::closures::{Answer, Closure, Given};
+use crate::erased::Parameter;
 use crate::fail;
 use crate::parcel;
 use crate::subset::{
@@ -24,6 +26,9 @@ pub fn json(krate: &Crate, library_digest: &str) -> String {
         ("functions", lines(krate.functions.iter().map(function))),
         ("skipped", lines(krate.skipped.iter().map(skipped))),
     ];
+    if !krate.helpers.is_empty() {
+        members.push(("helpers", lines(krate.helpers.iter().map(function))));
+    }
     if krate.uses_streams() {
         let release = string(&krate.release_symbol());
         let stack = krate.stack_symbol().map(|symbol| {
@@ -88,13 +93,13 @@ fn definition(krate: &Crate, shape: &Shape) -> String {
             format!(r#"{{"name": {}, "kind": "enum", "variants": {}{key}}}"#, string(name), list(variants))
         }
         Shape::Object(object) => {
-            let Object { name, size, lifetimes, drop_symbol, send, sync, .. } = object;
+            let Object { name, size, lifetimes, drop_symbol, send, sync, elements, .. } = object;
             let name = string(name);
             let lifetimes = match lifetimes {
                 0 => String::new(),
                 n => format!(r#", "lifetimes": {n}"#),
             };
-            let threads = format!(r#""send": {send}, "sync": {sync}"#);
+            let threads = format!(r#""send": {send}, "sync": {sync}{}"#, parameters(elements));
             match drop_symbol {
                 Some(drop) => {
                     let drop = string(drop);
@@ -125,7 +130,11 @@ fn definition(krate: &Crate, shape: &Shape) -> String {
                 let key = key_mark(name);
                 format!(r#"{{"name": {}, "kind": "enum", "variants": {variants}{key}}}"#, string(name))
             }
-            PlainKind::Unit | PlainKind::Option | PlainKind::Ordering => {
+            PlainKind::Unit
+            | PlainKind::Option
+            | PlainKind::Ordering
+            | PlainKind::Tuple
+            | PlainKind::Array => {
                 unreachable!("not defined by the crate")
             }
         },
@@ -149,7 +158,7 @@ fn function(f: &Function) -> String {
         format!(r#", "async": {{"start": {}}}"#, optional(start))
     });
     format!(
-        r#"{{"owner": {}, "name": {}, "symbol": {}, {}{}"params": {}, "result": {}, "error": {}, "borrows": {}{}}}"#,
+        r#"{{"owner": {}, "name": {}, "symbol": {}, {}{}"params": {}, "result": {}, "error": {}, "borrows": {}{}{}}}"#,
         optional(f.owner.as_deref().map(string)),
         string(&f.name),
         string(&f.symbol),
@@ -162,8 +171,24 @@ fn function(f: &Function) -> String {
         type_use(&f.result),
         optional(f.error.as_ref().map(type_use)),
         optional((!f.borrows.is_empty()).then(|| list(f.borrows.iter().map(|s| list(s.iter().map(source)))))),
+        parameters(&f.elements),
         awaited.unwrap_or_default(),
     )
+}
+
+/// The type parameters that Blood gives, if there are some, and what each needs.
+fn parameters(elements: &[Parameter]) -> String {
+    let one = |p: &Parameter| {
+        format!(
+            r#"{{"name": {}, "needs": {}}}"#,
+            string(&p.name),
+            list(p.needs.iter().map(|need| string(need)))
+        )
+    };
+    match elements {
+        [] => String::new(),
+        all => format!(r#", "elements": {}"#, list(all.iter().map(one))),
+    }
 }
 
 fn generic(value: &Value) -> String {
@@ -205,6 +230,7 @@ fn type_use(shape: &Shape) -> String {
     match shape {
         Shape::Nested(Nested { data, .. }) => format!(r#"{{"kind": "stream", "of": {}}}"#, data.json(&named)),
         Shape::Definition(_) => unreachable!("no use of a type"),
+        Shape::Closure(closure) => closure_use(closure),
         Shape::Scalar(name) => format!(r#"{{"kind": "{name}"}}"#),
         Shape::Str => r#"{"kind": "str"}"#.into(),
         Shape::Slice { mutable, element } => {
@@ -213,12 +239,18 @@ fn type_use(shape: &Shape) -> String {
         Shape::Ref { mutable, to } => {
             format!(r#"{{"kind": "ref", "mut": {mutable}, "to": {}}}"#, type_use(to))
         }
-        Shape::Copied(shape) => type_use(shape),
-        Shape::Value { of, .. } => format!(r#"{{"kind": "value", "of": {of}}}"#),
+        Shape::Copied(shape) | Shape::Cow(shape) => type_use(shape),
+        Shape::Value { of, list: false, .. } => format!(r#"{{"kind": "value", "of": {of}}}"#),
+        Shape::Value { of, list: true, .. } => format!(r#"{{"kind": "value", "of": {of}, "list": true}}"#),
         Shape::String => r#"{"kind": "string"}"#.into(),
         Shape::Vec(element) => format!(r#"{{"kind": "vec", "of": {}}}"#, type_use(&Shape::Scalar(element))),
         Shape::Message { name, .. } => named(name),
+        Shape::Object(object) if !object.of.is_empty() => {
+            let of = list(object.of.iter().map(|name| string(name)));
+            format!(r#"{{"kind": "named", "name": {}, "of": {of}}}"#, string(&object.name))
+        }
         Shape::Object(object) => named(&object.name),
+        Shape::Element { name, .. } => format!(r#"{{"kind": "element", "name": {}}}"#, string(name)),
         Shape::Plain(plain) => match &plain.kind {
             PlainKind::Unit => r#"{"kind": "unit"}"#.into(),
             PlainKind::Ordering => r#"{"kind": "ordering"}"#.into(),
@@ -226,8 +258,45 @@ fn type_use(shape: &Shape) -> String {
                 format!(r#"{{"kind": "option", "of": {}}}"#, type_use(&plain.variants[1].fields[0].shape))
             }
             PlainKind::Struct(name) | PlainKind::Enum(name) => named(name),
+            PlainKind::Tuple => {
+                let parts = plain.variants[0].fields.iter().map(|part| type_use(&part.shape));
+                format!(r#"{{"kind": "tuple", "parts": {}}}"#, list(parts))
+            }
+            PlainKind::Array => {
+                let elements = &plain.variants[0].fields;
+                format!(
+                    r#"{{"kind": "array", "of": {}, "len": {}}}"#,
+                    type_use(&elements[0].shape),
+                    elements.len()
+                )
+            }
         },
     }
+}
+
+/// `take` and `put` name the helpers that move a value to Blood and to Rust.
+fn closure_use(Closure { kind, parameters, result, error, .. }: &Closure) -> String {
+    let helper = |key: &str, symbol: Option<&String>| {
+        symbol.map(|symbol| format!(r#", "{key}": {}"#, string(symbol))).unwrap_or_default()
+    };
+    let given = |Given { shape, changed, taken }: &Given| {
+        let of = type_use(shape);
+        let of =
+            if changed.is_some() { format!(r#"{{"kind": "ref", "mut": true, "to": {of}}}"#) } else { of };
+        let put = helper("put", changed.as_ref().map(|c| &c.symbol));
+        format!(r#"{{"type": {of}{}{put}}}"#, helper("take", taken.as_ref()))
+    };
+    let answer = |Answer { shape, put }: &Answer| {
+        let put = helper("put", put.as_ref().map(|p| &p.symbol));
+        format!(r#"{{"type": {}{put}}}"#, type_use(shape))
+    };
+    format!(
+        r#"{{"kind": "closure", "call": "{}", "params": {}, "result": {}, "error": {}}}"#,
+        kind.name(),
+        list(parameters.iter().map(given)),
+        answer(result),
+        optional(error.as_ref().map(answer)),
+    )
 }
 
 fn optional(json: Option<String>) -> String {

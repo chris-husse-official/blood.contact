@@ -32,9 +32,20 @@ pub use regex::SplitN;
 #[cfg_attr(blood, blood::expose)]
 pub use regex::RegexBuilder;
 
-/// `Regex::replace_all` for a replacement in the form `$1` or `$name`.
+/// `Regex::replace_all` for a replacement in the form `$1` or `$name`. Blood gets a text of its own.
 #[cfg_attr(blood, blood::visible)]
-pub fn replace_all(regex: &Regex, haystack: &str, replacement: &str) -> String {
+pub fn replace_all<'h>(regex: &Regex, haystack: &'h str, replacement: &str) -> std::borrow::Cow<'h, str> {
+    regex.replace_all(haystack, replacement)
+}
+
+/// `Regex::replace_all` with a closure. That function takes anything that is a `Replacer`, so its signature doesn't say
+/// that a closure will do.
+#[cfg_attr(blood, blood::visible)]
+pub fn replace_all_with(
+    regex: &Regex,
+    haystack: &str,
+    replacement: impl FnMut(&Captures<'_>) -> String,
+) -> String {
     regex.replace_all(haystack, replacement).into_owned()
 }
 

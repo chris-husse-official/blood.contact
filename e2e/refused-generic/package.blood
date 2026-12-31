@@ -1,0 +1,1 @@
+Package { name: "refusedgenericapp", src: "src", ffi: Ffi { rust: Rust { dir: "rust-out" } } }

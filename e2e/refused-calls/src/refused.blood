@@ -1,0 +1,129 @@
+/// What a closure cannot do with what Rust lends it, and what it cannot capture: see `e2e/refused`. Everything else here
+/// has to be accepted.
+namespace refusedcallsapp
+
+fn bag() -> calls.Bag needs { calls.Rust } { calls.Bag.fill(2) { i => calls.Item.new(i, "x") } }
+
+// What is lent is gone when the closure ends.
+
+fn keep_a_text() -> str needs { calls.Rust } {
+    let kept: view str = ""
+    calls.each_word("a b") { word => kept = word } // refused: view_escapes
+    kept.to_owned()
+}
+
+fn keep_a_list() -> u64 needs { calls.Rust } {
+    let kept: std.Option<view [u32]> = .None
+    let _ = calls.map_chunks([1, 2], 1) { chunk => kept = .Some(chunk); [1] } // refused: view_escapes
+    if kept is .Some(list) { list.len() } else { 0 }
+}
+
+fn keep_a_reference(bag: calls.Bag) -> u64 needs { calls.Rust } {
+    let kept: std.Option<calls.ItemRef> = .None
+    bag.each { item => kept = .Some(item) } // refused: view_escapes
+    if kept is .Some(item) { item.id() } else { 0 }
+}
+
+fn keep_a_name(bag: calls.Bag) -> str needs { calls.Rust } {
+    let kept: view str = ""
+    bag.each { item => kept = item.name() } // refused: view_escapes
+    kept.to_owned()
+}
+
+/// The object is the closure's own, but it borrows from a text of Rust's.
+fn keep_what_borrows() needs { calls.Rust } {
+    let kept: std.Option<calls.Part> = .None
+    calls.give_parts("a,b") { move part => kept = .Some(move part) } // refused: convention_mismatch
+    match move kept { .Some(part) => part.release(), .None => () }
+}
+
+fn swap(mut a: calls.ItemMut, mut b: calls.ItemMut) { std.mem.swap(mut a, mut b) } // refused: type_argument
+
+/// One `&mut` in the place of another.
+fn exchange(mut bag: calls.Bag, mut other: calls.Bag) needs { calls.Rust } {
+    bag.each_mut { mut a => other.each_mut { mut b => swap(mut a, mut b) } }
+}
+
+fn trade(mut a: calls.ItemMut, mut b: calls.ItemMut) {
+    let was = move a
+    a = move b
+    b = move was
+}
+
+fn exchange_by_moves(mut bag: calls.Bag, mut other: calls.Bag) needs { calls.Rust } {
+    bag.each_mut { mut a => other.each_mut { mut b => trade(mut a, mut b) } } // refused: view_escapes
+}
+
+fn trade_parts(mut a: calls.Part, mut b: calls.Part) {
+    let was = move a
+    a = move b // refused: ownership
+    b = move was
+}
+
+/// The outer closure would go on with what the inner one was lent.
+fn exchange_what_borrows() needs { calls.Rust } {
+    calls.give_parts("a,b") { mut a => calls.give_parts("c,d") { mut b => trade_parts(mut a, mut b) } }
+}
+
+fn swap_parts(mut a: calls.Part, mut b: calls.Part) { std.mem.swap(mut a, mut b) } // refused: type_argument
+
+fn swap_what_borrows() needs { calls.Rust } {
+    calls.give_parts("a,b") { mut a => calls.give_parts("c,d") { mut b => swap_parts(mut a, mut b) } }
+}
+
+fn move_into_what_is_lent() needs { calls.Rust } {
+    calls.give_parts("a,b") { mut a =>
+        calls.give_parts("c,d") { mut b =>
+            let was = move a // refused: closure
+            a = move b
+            b = move was
+        }
+    }
+}
+
+fn end_a_borrow(mut bag: calls.Bag) needs { calls.Rust } {
+    bag.each_mut { mut item => item.release() } // refused: mut_place_empty
+}
+
+/// Rust would go on with an object that has gone.
+fn forget_an_object(mut bag: calls.Bag) needs { calls.Rust } {
+    bag.drain { move item => () } // refused: linear_not_consumed
+}
+
+fn keep_a_part(text: str, bag: calls.Bag) -> str needs { calls.Rust } {
+    let last: view str = ""
+    let _ = calls.label(text, bag) { pair => last = pair.0; ("", 0) } // refused: view_escapes
+    last.to_owned()
+}
+
+fn keep_an_object_of_a_pair(text: str, bag: calls.Bag) -> u64 needs { calls.Rust } {
+    let last: Option<calls.ItemRef> = .None
+    let _ = calls.label(text, bag) { pair => last = .Some(pair.1); ("", 0) } // refused: view_escapes
+    if last is .Some(item) { item.id() } else { 0 }
+}
+
+// What the call has borrowed is out of the closure's reach.
+
+fn change_while_lent(mut bag: calls.Bag) needs { calls.Rust } {
+    bag.each { item => bag.push(calls.Item.new(1, "y")) } // refused: call_aliases
+}
+
+fn read_while_changed(mut bag: calls.Bag) needs { calls.Rust } {
+    bag.each_mut { mut item => item.rename("${bag.len()}") } // refused: call_aliases
+}
+
+fn end_while_lent(move bag: calls.Bag) needs { calls.Rust } {
+    bag.each { item => bag.release() } // refused: closure
+}
+
+fn change_a_list(mut list: Vec<u64>) needs { calls.Rust } {
+    calls.sort_by_key(mut list) { n => list.push(n); n } // refused: live_view
+}
+
+// Rust has no way to go on if a closure fails.
+
+struct Odd { n: u64 }
+
+fn fail_in_a_closure() -> u64 needs { calls.Rust } fails { Odd } {
+    calls.sum_of(3) { i => if i == 1 { fail Odd { n: i } }; i } // refused: undeclared_failure
+}
