@@ -58,24 +58,31 @@ faster at counting because it can build `next` into the loop and leave out what 
 ## Rust's containers with values of Blood
 
 `just bench-generic`: 100,000 values, nanoseconds for each to put it in and to get it (`pop` for the queue and the heap), the
-minimum of 20 rounds, at a load of 25. `Item` is a number and a text with a buffer. "Any" is the instance that takes every
+minimum of 40 rounds, at a load of 4. `Item` is a number and a text with a buffer. "Any" is the instance that takes every
 type of Blood; "exact" is the one that `#[blood::expose(exact = [u64])]` adds for this type. "Rust" does the same with a struct of
 its own, and may build the calls into its loop.
 
 | | put: Rust | any | exact | get: Rust | any | exact |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `IndexMap<u64, u64>` | 26.6 | 37.4 | 30.6 | 16.8 | 23.0 | 19.1 |
-| `IndexMap<str, Item>` | 45.8 | 80.4 | | 33.7 | 60.7 | |
-| `VecDeque<u64>` | 0.7 | 7.2 | 3.2 | 0.6 | 2.3 | 2.7 |
-| `VecDeque<Item>` | 3.8 | 10.1 | | 5.8 | 22.6 | |
-| `BinaryHeap<u64>` | 3.7 | 15.6 | 7.2 | 36.8 | 72.6 | 37.7 |
-| Blood's own `Map<u64, u64>` | | 10.7 | | | 4.8 | |
-| Blood's own `Map<str, Item>` | | 37.0 | | | 37.6 | |
+| `IndexMap<u64, u64>` | 26.4 | 40.0 | 30.3 | 16.2 | 23.4 | 19.6 |
+| `IndexMap<str, Item>` | 44.3 | 57 to 60 | | 33.3 | 37.7 | |
+| `VecDeque<u64>` | 0.7 | 6.9 | 2.8 | 0.6 | 2.4 | 2.2 |
+| `VecDeque<Item>` | 3.6 | 10.6 | | 5.7 | 13.0 | |
+| `BinaryHeap<u64>` | 3.7 | 16.8 | 6.5 | 37 | 73 | 37 |
+| Blood's own `Map<u64, u64>` | | 10.8 | | | 4.9 | |
+| Blood's own `Map<str, Item>` | | 37.3 | | | 37.5 | |
 
 - With any type, each comparison, hash and drop is a call into Blood, and a heap does little else.
-- An exact number costs what the call itself costs: a heap of `u64` pops as fast as in Rust. Each such type makes the library longer to
-  build. For `conformance/generic`, whose maps have two parameters, two of them took a full build from 6 s to 17 s and
-  the library from 24.8 MB to 28.8 MB.
+- An exact number costs what the call itself costs: a heap of `u64` pops as fast as in Rust.
+- `IndexMap<str, Item>` took 78 and 58 before. Rust read a key with one wide load right after Blood had written it with several narrow
+  stores, and the CPU waits for all of them then. Now Rust reads word by word. A value on its way back was the same the other way round, 22
+  for the queue of `Item`: `cargo blood build` now compiles the crate for the CPU of the program (`x86-64-v3`, or what `BLOOD_CPU` says), so
+  both sides move with the same width.
+- What is left in a `put` is mostly memory: a value of 4 words has room for 8, and the address of its glue. A size of 4 words would save 7 ns
+  with 100,000 values and none with 1,000, and give 16 instances of a map instead of 9. Not done.
+- An exact number has a price when the library is built, almost all of it in LLVM. `conformance/generic` has six maps with two parameters and
+  all their methods: 13 s without exact numbers, 23 s if a map of all methods asks for two, and 36 s when they held for the whole library.
+  Now they hold where they are asked for and where such values can go: 15 s. `methods = [..]` in the mark helps as well.
 - A map with texts as keys copies nothing. It asks Blood for the hash and for the comparison.
 - A channel costs what it costs in Rust. A struct with a text through two channels and a task of tokio, 64 at a time (the last row
   of `just bench-net`): 481 ns in Rust, 515 ns in Blood.

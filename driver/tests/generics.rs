@@ -436,15 +436,52 @@ fn numbers_as_themselves() {
              }}
              #[blood::visible] pub fn entries<'a, K, V>(of: &'a mut BTreeMap<K, V>) -> Entries<'a, K, V> {{
                  Entries(of.iter_mut())
-             }}"
+             }}
+             #[blood::visible] pub fn emptied<A: Ord>(of: BinaryHeap<A>) -> VecDeque<A> {{ of.into_iter().collect() }}
+             #[blood::visible] pub fn each<A>(of: &VecDeque<A>, f: impl Fn(&A)) {{ of.iter().for_each(f) }}
+             #[blood::visible] pub fn counted<A>(_: A) -> usize {{ 1 }}"
         ))
     };
     let (all, plain) = (of("(exact = [u8, i64, u64, i32])"), of(""));
     let sizes = r#"[{"type": "u8", "size": 16}, {"type": "u64", "size": 19}, {"type": "i32", "size": 22},
         {"type": "i64", "size": 23}]"#;
     assert_eq!(all["exact"], Json::parse(sizes));
-    // Blood sees no other difference.
-    assert_eq!((&all["types"], &all["functions"]), (&plain["types"], &plain["functions"]));
+    let one = |list: &Json, name: &str, p: usize| {
+        list.find("name", name)["elements"].list()[p].keys().contains(&"exact")
+    };
+    // The heap asked for them, and the queue gets its values. The map has values of its own.
+    for (name, p, is_exact) in
+        [("Heap", 0, true), ("Queue", 0, true), ("Sorted", 0, false), ("Sorted", 1, false)]
+    {
+        assert_eq!(one(&all["types"], name, p), is_exact, "{name}");
+        assert!(!one(&plain["types"], name, p), "{name}");
+    }
+    for (name, p, is_exact) in
+        [("emptied", 0, true), ("entries", 0, false), ("counted", 0, true), ("each", 0, true)]
+    {
+        assert_eq!(one(&all["functions"], name, p), is_exact, "{name}");
+    }
+    let method = |name: &str| {
+        all["functions"].list().iter().any(|f| {
+            f["owner"] == Json::String(name.into()) && f["elements"].list()[0].keys().contains(&"exact")
+        })
+    };
+    assert!(method("Heap") && method("Queue") && !method("Sorted") && !method("Each"));
+}
+
+/// Then nobody could say which one is meant.
+#[test]
+fn a_type_parameter_that_is_there_twice() {
+    let view = view(
+        "pub struct All<T>(Vec<T>);
+         impl<T> All<T> { pub fn put<U>(&mut self, value: T, _: U) { self.0.push(value) } }
+         #[blood::expose] pub type Both<U> = All<U>;",
+    );
+    assert!(
+        view["skipped"].find("item", "Both::put")["reason"]
+            .str()
+            .contains("it has a type parameter `U` of its own, and so has its type")
+    );
 }
 
 #[test]

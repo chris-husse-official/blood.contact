@@ -347,7 +347,16 @@ of a function of Blood that knows the type. Rust calls that to drop, clone, comp
   over, and one moves them back in Rust's order, also if Rust panics. A `&[T]` that Rust lends is a `Values<T>`, which a `for` can go
   through. A result cannot borrow from a list that Blood passes, since Rust sees a list that exists only for the call. A list of
   something that has a `T` in it (`Vec<(T, u64)>`, `Vec<Vec<T>>`) is refused: such a function takes a list for each part.
+- The other bounds: `Debug` and `Display` are both `std.Show`, since Blood has one text for a value and no second one with quotes.
+  `Default` is `std.Default`: `take`, `or_default` and `resize_with` get their value from Blood, on the thread of the call and only
+  while it lasts. `T: Copy` is `std.Copy`, and Rust duplicates such a value without asking, so all of it has to be in the words that
+  Rust gets: a type of more than 64 bytes traps at its first use, because Blood cannot refuse it by its size. Pass its parts, or a key.
+- `map.get("text")` on a map with `str` keys takes any text, also a part of another one, and allocates nothing on either side.
+- An error that holds a value (`SendError<T>`, `CapacityError<T>`) crosses as its text, and its value ends in Rust. If the text
+  itself would contain the value, the function is refused: return the value, `Result<(), T>`.
 - For whole numbers a crate can ask for real instances, `blood::expose(exact = [u64])`. Programs do not see it, except by the clock.
+  They hold for that type, for every type that its values can get to by a function of the crate, and for functions without a container. They are not for the whole library,
+  because each number multiplies the instances of every function: with two of them a map of two parameters is compiled 25 times and not 9.
 
 Rejected: compiling Rust for each type that a program uses (every change in Blood would start `rustc`), and a pointer to a
 box for each value (an allocation for each, and Rust's containers are fast because they have the values in one place).

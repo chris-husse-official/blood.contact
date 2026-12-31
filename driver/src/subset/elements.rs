@@ -66,6 +66,12 @@ impl<'tcx> Collector<'_, 'tcx> {
         if self.scope.is_empty() {
             return Ok(Vec::new());
         }
+        if let Some(twice) = (1..self.scope.len()).find(|p| self.scope[..*p].contains(&self.scope[*p])) {
+            return Err(format!(
+                "it has a type parameter `{}` of its own, and so has its type: call that one differently in the `pub type`",
+                self.scope[twice]
+            ));
+        }
         // A method of a trait has no more bounds than its `impl`, except on parameters that the wrapper gives.
         let mut needs = erased::needs_of(tcx, if is_of_trait { tcx.parent(item) } else { item }, args)?;
         let future_gives = self.future_output(item, signature.output());

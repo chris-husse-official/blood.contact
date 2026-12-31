@@ -1,6 +1,7 @@
 //! Maps and heaps, whose methods ask something of the keys.
 
-use std::collections::{BTreeMap, BinaryHeap, btree_map};
+use crate::Queue;
+use std::collections::{BTreeMap, BinaryHeap, HashMap, btree_map};
 use std::hash::Hash;
 
 /// `insert` needs `Hash` and `Eq`. With `Ord`, Blood also gets what sorts.
@@ -19,9 +20,19 @@ pub type Sorted<K: Ord, V> = BTreeMap<K, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type InOrder<'a, K, V> = btree_map::Iter<'a, K, V>;
 
-/// The largest value first. `u64` and `i32` are kept as themselves, here and in every other container.
+/// The largest value first. `u64` and `i32` are kept as themselves, here and in every container that gets its values.
 #[cfg_attr(blood, blood::expose(exact = [u64, i32]))]
 pub type Heap<T: Ord> = BinaryHeap<T>;
+
+/// So a queue keeps them like that, too.
+#[cfg_attr(blood, blood::visible)]
+pub fn queued<T: Ord>(heap: Heap<T>) -> Queue<T> {
+    heap.into_sorted_vec().into()
+}
+
+/// The same with two type parameters, of which each can be a number or something else.
+#[cfg_attr(blood, blood::expose(exact = [u64, i32], methods = [new, insert, get, get_mut, remove, len]))]
+pub type Few<K: Hash + Eq, V> = HashMap<K, V>;
 
 /// How many bytes Rust has for each value.
 #[cfg_attr(blood, blood::visible)]

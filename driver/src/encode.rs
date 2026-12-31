@@ -25,6 +25,7 @@ use std::fmt::Write;
 pub fn words(shape: &Shape) -> usize {
     match shape {
         Shape::Scalar(_) | Shape::Ref { .. } => 1,
+        Shape::Slice { element, .. } if element.holds_element() => 3,
         Shape::Str | Shape::Slice { .. } => 2,
         Shape::String | Shape::Vec(_) | Shape::Message { .. } | Shape::Values { .. } => 3,
         Shape::Object(_) => 0,
@@ -97,6 +98,14 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
         Shape::Scalar("f32" | "f64") => put(at, &format!("{value}.to_bits() as u64")),
         Shape::Scalar("duration") => put(at, &format!("nanoseconds(&{value})")),
         Shape::Scalar(_) => put(at, &format!("{value} as u64")),
+        // Where the first value is, how many there are, and how far apart.
+        Shape::Slice { element, .. } if element.holds_element() => {
+            let Shape::Element { number, .. } = **element else { unreachable!("a slice of values") };
+            let ty = erased::path(number);
+            put(at, &format!("{value}.first().map_or(0, |first| <{ty} as Value>::address(first))"))
+                + &put(at + 1, &format!("{value}.len() as u64"))
+                + &put(at + 2, &format!("rt::mem::size_of::<{ty}>() as u64"))
+        }
         Shape::Str | Shape::Slice { .. } => {
             put(at, &format!("{value}.as_ptr() as usize as u64"))
                 + &put(at + 1, &format!("{value}.len() as u64"))

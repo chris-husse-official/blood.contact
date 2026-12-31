@@ -1,4 +1,4 @@
-/// `Heap` is marked `exact = [u64, i32]`: Rust keeps these two as themselves, in all containers of the library.
+/// `Heap` is marked `exact = [u64, i32]`: Rust keeps these two as themselves, there and in `Queue`, which `queued` fills from it.
 namespace genericapp
 
 priv fn width_of<T: std.Clone + std.Portable + std.Shareable + std.Storable + std.Eq + std.Ord>() -> u64 needs { generic.Rust } {
@@ -75,5 +75,42 @@ test "a number next to a value of Blood" {
         for (_, n) in range { sum += n }
         assert sum == 13 + 12 + 11 + 10
         some.release()
+    }
+}
+
+/// `Few` asks for exact numbers itself. Each of its type parameters can be one, or none.
+test "a map of numbers and other values" {
+    provide { generic.Rust } {
+        let names = generic.Few.new<u64, str>()
+        for i in 0..50 { let _ = names.insert(i * i, "square of $i") }
+        { let old = names.insert(49, "seven"); assert old == .Some("square of 7") }
+        if names.get_mut(49) is .Some(place) { place.with({ mut name => name.push("!") }) }
+        assert names.get(49) is .Some(name) && name == "seven!"
+        { let gone = names.remove(0); assert gone == .Some("square of 0") && names.len() == 49 }
+        names.release()
+        let numbers = generic.Few.new<str, i32>()
+        for i in 0..50 { let _ = numbers.insert("number $i", -i.to_i32()) }
+        if numbers.get_mut("number 7") is .Some(place) { assert place.replace(1) == -7 }
+        assert numbers.get("number 7") == .Some(1) && numbers.get("number 8") == .Some(-8)
+        numbers.release()
+        let both = generic.Few.new<i32, u64>()
+        for i in 0..50 { let _ = both.insert(-i.to_i32(), i) }
+        assert both.get(-49) == .Some(49) && both.get(49) is .None && both.len() == 50
+        both.release()
+    }
+}
+
+test "from an exact container to another one" {
+    provide { generic.Rust } {
+        let heap = generic.Heap.new<i32>()
+        for i in 0..9 { heap.push((i * 5 % 9).to_i32() - 4) }
+        let queue = generic.queued(move heap)
+        for i in 0..9 { assert queue.get(i) == .Some(i.to_i32() - 4) }
+        queue.release()
+        let names = generic.Heap.new<str>()
+        for name in ["b", "c", "a"] { names.push(name.clone()) }
+        let queue = generic.queued(move names)
+        assert queue.get(0) is .Some(first) && first == "a" && queue.len() == 3
+        queue.release()
     }
 }

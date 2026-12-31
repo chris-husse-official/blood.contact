@@ -53,6 +53,8 @@ pub struct ExposedType {
     pub traits: Vec<DefId>,
     /// The type parameters of the `pub type`: Blood gives them, see [`erased`].
     pub elements: Vec<Symbol>,
+    /// Whether it asks for `exact` types.
+    pub is_exact: bool,
     /// Whether it is marked as `data`: it crosses by value, with every type that its fields reach.
     pub is_data: bool,
 }
@@ -127,6 +129,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Marked {
                     methods: Methods::All,
                     traits: Vec::new(),
                     elements: Vec::new(),
+                    is_exact: false,
                     is_data,
                 });
             }
@@ -302,6 +305,7 @@ fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId, marked: &mut Marked) {
             methods,
             traits: named_traits(tcx, item, traits),
             elements: Vec::new(),
+            is_exact: false,
             is_data,
         });
     };
@@ -372,6 +376,7 @@ fn with_parameters(tcx: TyCtxt<'_>, local: LocalDefId) -> Option<(Vec<usize>, Ex
             if exact.is_some() && elements.is_empty() {
                 tcx.dcx().span_err(mark, NOT_FOR_ANY);
             }
+            let is_exact = exact.is_some();
             let sizes = exact.into_iter().flatten().filter_map(|name| {
                 let size = exact::size(name.as_str());
                 if size.is_none() {
@@ -384,7 +389,17 @@ fn with_parameters(tcx: TyCtxt<'_>, local: LocalDefId) -> Option<(Vec<usize>, Ex
             let methods = methods.map_or(Methods::Possible, Methods::Listed);
             let item = adt.did();
             let traits = named_traits(tcx, local, traits);
-            let ty = ExposedType { item, alias: Some(alias), name, span, methods, traits, elements, is_data };
+            let ty = ExposedType {
+                item,
+                alias: Some(alias),
+                name,
+                span,
+                methods,
+                traits,
+                elements,
+                is_exact,
+                is_data,
+            };
             return Some((sizes, ty));
         }
         _ => "is no struct or enum, and `blood::expose` takes nothing else",

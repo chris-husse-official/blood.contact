@@ -5,6 +5,7 @@ pub mod graphs;
 pub mod lists;
 pub mod more;
 pub mod native;
+pub mod shared;
 pub mod texts;
 pub mod tokens;
 

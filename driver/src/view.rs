@@ -17,7 +17,7 @@ use std::path::{Component, Path, PathBuf};
 pub fn json(krate: &Crate, library_digest: &str) -> String {
     let rustc = rustc_interface::util::rustc_version_str().expect("a released rustc has a version");
     let mut members = vec![
-        ("schema_version", "6".into()),
+        ("schema_version", "7".into()),
         ("crate", string(&krate.name)),
         ("rustc", string(&format!("rustc {rustc}"))),
         ("target", string(&krate.target)),
@@ -185,9 +185,10 @@ fn function(f: &Function) -> String {
 fn parameters(elements: &[Parameter]) -> String {
     let one = |p: &Parameter| {
         format!(
-            r#"{{"name": {}, "needs": {}}}"#,
+            r#"{{"name": {}, "needs": {}{}}}"#,
             string(&p.name),
-            list(p.needs.iter().map(|need| string(need)))
+            list(p.needs.iter().map(|need| string(need))),
+            if p.is_exact { r#", "exact": true"# } else { "" }
         )
     };
     match elements {

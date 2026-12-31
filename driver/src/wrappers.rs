@@ -645,7 +645,8 @@ fn for_each_size(
         .collect();
     let names = names.join(", ");
     let mut arms = String::new();
-    let all = erased::sizes(count, exact);
+    let is_exact: Vec<_> = elements.iter().map(|e| e.is_exact).collect();
+    let all = erased::sizes(&is_exact, exact);
     for (i, sizes) in all.iter().enumerate() {
         let number = sizes.iter().rev().fold(0, |all, n| all << 8 | n);
         let pattern = if i + 1 == all.len() { "_".to_string() } else { number.to_string() };

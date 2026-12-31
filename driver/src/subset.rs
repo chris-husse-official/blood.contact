@@ -17,6 +17,7 @@ use crate::borrows::{self, Source};
 use crate::closures::{self as calls, Closure};
 use crate::encode::words;
 use crate::erased::{self, Needs, Parameter};
+use crate::exact;
 use crate::generic;
 use crate::marks::{self, ExposedFunction, ExposedType, Marked, Methods, StandIn};
 use crate::parcel;
@@ -247,6 +248,24 @@ impl Shape {
         }
     }
 
+    /// Every object that it is, holds or refers to.
+    pub fn objects(&self) -> Vec<&Object> {
+        match self {
+            Shape::Object(object) => vec![object],
+            Shape::Ref { to, .. } | Shape::Copied(to) | Shape::Cow(to) | Shape::Slice { element: to, .. } => {
+                to.objects()
+            }
+            Shape::Plain(plain) => {
+                plain.variants.iter().flat_map(|v| &v.fields).flat_map(|f| f.shape.objects()).collect()
+            }
+            Shape::Closure(closure) => {
+                let gets = closure.parameters.iter().map(|given| &given.shape);
+                gets.chain(closure.answers().map(|answer| &answer.shape)).flat_map(Shape::objects).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
     /// Whether such a value may own a buffer that crosses as it is.
     pub fn owns_buffer(&self) -> bool {
         match self {
@@ -425,6 +444,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
                 methods: Methods::None,
                 traits: Vec::new(),
                 elements: Vec::new(),
+                is_exact: false,
                 is_data: false,
             });
         } else {
@@ -507,6 +527,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
         enter: collector.runtime.enter,
     };
     futures::check_names(&mut krate);
+    exact::settle(&mut krate, &marked.types);
     krate.find_recursive();
     krate
 }
@@ -776,7 +797,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             return refuse(self, "has no fixed size, so Blood cannot store it");
         }
         let (mut size, mut align) = (0, 1);
-        for of_values in erased::sizes(t.elements.len(), &self.exact) {
+        for of_values in erased::sizes(&vec![true; t.elements.len()], &self.exact) {
             let ty = self.erased(t.sized(tcx, |p| of_values[p]));
             match tcx.layout_of(env.as_query_input(ty)) {
                 Ok(layout) => {

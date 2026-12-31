@@ -121,3 +121,18 @@ fn a_sender_that_is_forgotten() needs { containers.Rust } {
     let (sender, receiver) = containers.bounded<u64>(1) // refused: linear_not_consumed
     receiver.release()
 }
+
+// ---- a value that is shared
+
+fn read_after_the_last_one() -> u64 needs { containers.Rust } {
+    let shared = containers.Shared.new<str>("text")
+    let text = containers.value(shared)
+    shared.release() // refused: live_view
+    text.len()
+}
+
+fn kept_from_a_lock(of: containers.Locked<str>) -> u64 needs { containers.Rust } {
+    let kept = ""
+    containers.locked(of) { mut text => { kept = text } } // refused: ownership
+    kept.len()
+}

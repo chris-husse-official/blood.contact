@@ -623,6 +623,8 @@ pub struct Parameter {
     pub name: String,
     /// What Blood's type has to have: names from [`TRAITS`].
     pub needs: BTreeSet<&'static str>,
+    /// Whether the numbers that the crate asks for stand for themselves here: see [`crate::exact::settle`].
+    pub is_exact: bool,
 }
 
 impl Parameter {
@@ -744,11 +746,11 @@ pub fn path(p: usize) -> String {
     format!("crate::{MODULE}::Any<N{p}, {p}>")
 }
 
-/// Every choice of a size for each of `count` parameters, the largest last. The `exact` types count as sizes.
-pub fn sizes(count: usize, exact: &[usize]) -> Vec<Vec<usize>> {
-    let each = [exact, &SIZES].concat();
+/// Every choice of a size for each parameter, the largest last. Where `is_exact` says so, the `exact` types count as sizes.
+pub fn sizes(is_exact: &[bool], exact: &[usize]) -> Vec<Vec<usize>> {
     let mut all = vec![Vec::new()];
-    for _ in 0..count {
+    for is_exact in is_exact {
+        let each = [if *is_exact { exact } else { &[] }, &SIZES].concat();
         all = all.iter().flat_map(|some| each.iter().map(|n| [&some[..], &[*n]].concat())).collect();
     }
     all
@@ -908,7 +910,11 @@ pub fn new_parameters<'tcx>(
 /// `K: hash, V: ..` as the parameters of a type or a function.
 pub fn named(names: &[Symbol], needs: &Needs) -> Vec<Parameter> {
     let of = |p: usize| needs.iter().filter(|(q, _)| *q == p).map(|(_, name)| *name).collect();
-    names.iter().enumerate().map(|(p, name)| Parameter { name: name.to_string(), needs: of(p) }).collect()
+    names
+        .iter()
+        .enumerate()
+        .map(|(p, name)| Parameter { name: name.to_string(), needs: of(p), is_exact: false })
+        .collect()
 }
 
 /// The bound in Rust that says the same.
