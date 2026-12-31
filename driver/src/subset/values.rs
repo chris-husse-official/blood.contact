@@ -40,7 +40,8 @@ impl<'tcx> Collector<'_, 'tcx> {
         bounds.iter().any(|bound| match bound.kind().skip_binder() {
             ClauseKind::Trait(of) => {
                 let krate = tcx.crate_name(of.def_id().krate);
-                matches!(of.self_ty().kind(), TyKind::Param(_)) && matches!(krate.as_str(), "serde" | "serde_core")
+                matches!(of.self_ty().kind(), TyKind::Param(_))
+                    && matches!(krate.as_str(), "serde" | "serde_core")
             }
             _ => false,
         })

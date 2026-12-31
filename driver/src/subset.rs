@@ -1081,8 +1081,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         let of_alias = owner.is_some_and(|owner| owner.alias.is_some());
         let is_generic = generics.requires_monomorphization(tcx);
         // For a method of a `pub type` and for a free function, `args` has a type for each parameter.
-        self.values =
-            if owner.is_none() && self.asks_serde(item) { self.values(item)? } else { Vec::new() };
+        self.values = if owner.is_none() && self.asks_serde(item) { self.values(item)? } else { Vec::new() };
         let signature = tcx.liberate_late_bound_regions(item, tcx.fn_sig(item).instantiate(tcx, args));
         if signature.safety.is_unsafe() || tcx.codegen_fn_attrs(item).safe_target_features {
             return Err("unsafe to call: expose a safe free function around it".into());

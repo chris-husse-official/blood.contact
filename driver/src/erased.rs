@@ -406,7 +406,9 @@ pub fn type_parameters(tcx: TyCtxt<'_>, item: DefId) -> Vec<Symbol> {
     let own = tcx.generics_of(item).own_params.iter();
     // An `impl Trait` has no name of its own.
     let name = |p: &ty::GenericParamDef| match p.kind {
-        ty::GenericParamDefKind::Type { synthetic: true, .. } => Some(Symbol::intern(&format!("T{}", p.index))),
+        ty::GenericParamDefKind::Type { synthetic: true, .. } => {
+            Some(Symbol::intern(&format!("T{}", p.index)))
+        }
         ty::GenericParamDefKind::Type { .. } => Some(p.name),
         _ => None,
     };
