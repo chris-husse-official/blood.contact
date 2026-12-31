@@ -69,3 +69,19 @@ test "`&mut` of small objects" {
         assert lists.token(1) is .Some(t) && t.end() == 17 && lists.pixel(3) is .Some(p) && p.light() == 77
     }
 }
+
+/// Rust gets the bytes of such an object, whatever its size, and Blood keeps its own.
+test "copy objects of any size" {
+    provide { lend.Rust } {
+        let (a, b) = (lend.Uneven.new(1, 23, 45), lend.Uneven.new(255, 4_000_000_000, 254))
+        assert a.number() == 12_345 && a.turned().number() == 452_301 && a.turned().turned().number() == a.number()
+        assert b.number() == 400_002_550_254
+        let (w, n) = (lend.Wide.new(10, 9), lend.Nothing.new())
+        assert w.sum() == 28 && w.first() == 10 && n.count(n) == 2
+        assert lend.copies(a, w, b, n, .Some(a), .Some(w), "end") == "12345 28 400002550254 2 Some(12345) Some(28) end"
+        assert lend.copies(b, w, a, n, .None, .None, "") == "400002550254 28 12345 2 None None "
+        let all: u64 = 0
+        for one in [a, a.turned(), a] { all += one.number() }
+        assert all == 12_345 + 452_301 + 12_345
+    }
+}

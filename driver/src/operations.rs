@@ -24,8 +24,8 @@
 
 use crate::subset::{Crate, Function, Shape, Start};
 use crate::wrappers::{
-    Argument, argument, call, declared_arguments, declared_result, extern_function, future, needs_out,
-    prepared, slots, stored, types,
+    Argument, argument, call, declared_arguments, declared_result, extern_function, future, in_registers,
+    needs_out, prepared, slots, stored, types,
 };
 use std::fmt::Write;
 
@@ -355,6 +355,8 @@ fn start_wrapper(function: &Function, start: &Start) -> String {
                 copied(format!("rt::string::String::from(a{i})"), "rt::string::String::from", "as_deref")
             }
             Shape::Slice { .. } => copied(format!("copied(a{i})"), "copied", "as_deref"),
+            // The wrapper has made a copy already.
+            Shape::Ref { to, .. } if in_registers(to).is_some() => return argument,
             Shape::Ref { to, .. } if matches!(**to, Shape::Object(_)) && !start.lent.contains(&i) => {
                 copied(format!("*a{i}"), "|a| *a", "as_ref")
             }

@@ -123,6 +123,31 @@ pub fn sum_of_squares(n: u64) -> impl Future<Output = u64> + Send {
     }
 }
 
+/// Small, and no plain data: Blood passes its bytes, and the operation keeps them.
+#[cfg_attr(blood, blood::visible)]
+#[derive(Clone, Copy)]
+pub struct Pace {
+    ms: u32,
+    times: u8,
+}
+
+impl Pace {
+    pub fn new(ms: u32, times: u8) -> Pace {
+        Pace { ms, times }
+    }
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub async fn paces(first: Pace, then: &Pace, last: Option<Pace>) -> u64 {
+    let mut all = 0;
+    for pace in [Some(first), Some(*then), last].into_iter().flatten() {
+        for _ in 0..pace.times {
+            all += nap(pace.ms as u64).await;
+        }
+    }
+    all
+}
+
 #[cfg_attr(blood, blood::visible)]
 pub async fn panic_after(ms: u64, message: &str) {
     nap(ms).await;
