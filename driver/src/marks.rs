@@ -11,6 +11,9 @@ use rustc_span::{Ident, Span, Symbol};
 pub struct Marked {
     pub types: Vec<ExposedType>,
     pub functions: Vec<DefId>,
+    /// The functions that run a future to its end, and that let one go on by itself.
+    pub block_on: Option<DefId>,
+    pub spawn: Option<DefId>,
 }
 
 pub struct ExposedType {
@@ -35,7 +38,7 @@ pub enum Methods {
 /// Finds the marked items. Marks that make no sense are reported as compile errors.
 pub fn collect(tcx: TyCtxt<'_>) -> Marked {
     check(tcx);
-    let mut marked = Marked { types: Vec::new(), functions: Vec::new() };
+    let mut marked = Marked { types: Vec::new(), functions: Vec::new(), block_on: None, spawn: None };
     for local in tcx.hir_crate_items(()).definitions() {
         let item = local.to_def_id();
         match tcx.def_kind(item) {
@@ -44,11 +47,23 @@ pub fn collect(tcx: TyCtxt<'_>) -> Marked {
                 marked.types.push(ExposedType { item, name, span, methods: Methods::All });
             }
             DefKind::Fn if is_marked(tcx, item, "visible") => marked.functions.push(item),
+            DefKind::Fn if is_marked(tcx, item, "block_on") => {
+                only(tcx, &mut marked.block_on, item, "block_on")
+            }
+            DefKind::Fn if is_marked(tcx, item, "spawn") => only(tcx, &mut marked.spawn, item, "spawn"),
             DefKind::Use => marked.types.extend(re_exported(tcx, local)),
             _ => {}
         }
     }
     marked
+}
+
+/// A crate has one runtime.
+fn only(tcx: TyCtxt<'_>, place: &mut Option<DefId>, item: DefId, mark: &str) {
+    if let Some(first) = place.replace(item) {
+        let message = format!("`blood::{mark}` marks `{}` already", tcx.def_path_str(first));
+        tcx.dcx().span_err(tcx.def_span(item), message);
+    }
 }
 
 fn marks<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, mark: &str) -> Vec<&'tcx Attribute> {
@@ -82,10 +97,18 @@ fn check(tcx: TyCtxt<'_>) {
             {
                 let name = attribute.path().iter().map(|s| s.as_str()).collect::<Vec<_>>().join("::");
                 let problem = match name.as_str() {
-                    "blood::visible" | "blood::skip" if !attribute.is_word() => "takes no arguments",
+                    "blood::visible" | "blood::skip" | "blood::block_on" | "blood::spawn"
+                        if !attribute.is_word() =>
+                    {
+                        "takes no arguments"
+                    }
                     "blood::visible" => match kind {
                         Some(DefKind::Struct | DefKind::Enum | DefKind::Fn) => continue,
                         _ => "belongs on a struct, an enum or a free function",
+                    },
+                    "blood::block_on" | "blood::spawn" => match kind {
+                        Some(DefKind::Fn) => continue,
+                        _ => "belongs on the free function that hands a future to your runtime",
                     },
                     "blood::expose" => match kind {
                         Some(DefKind::Use) => continue,
@@ -98,7 +121,8 @@ fn check(tcx: TyCtxt<'_>) {
                         }
                     },
                     _ => {
-                        "is not a mark that Blood knows: use `blood::visible`, `blood::expose` or `blood::skip`"
+                        "is not a mark that Blood knows: use `blood::visible`, `blood::expose` or `blood::skip`, and \
+                         `blood::block_on` or `blood::spawn` for futures"
                     }
                 };
                 tcx.dcx().span_err(attribute.span(), format!("`{name}` {problem}"));

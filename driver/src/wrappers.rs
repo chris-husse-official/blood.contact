@@ -27,6 +27,7 @@
 //! The call itself stands outside `unsafe`, so rustc checks that it is a safe one.
 
 use crate::encode::{checked, decode, encode, words};
+use crate::operations::operations;
 use crate::subset::{Crate, Function, Object, Shape};
 use std::fmt::Write;
 
@@ -127,6 +128,7 @@ pub fn module(krate: &Crate) -> String {
         }
     }
     krate.functions.iter().for_each(|f| source += &wrapper(f));
+    source += &operations(krate);
     source + "}\n"
 }
 
@@ -143,18 +145,18 @@ fn drop_wrapper(Object { path, drop_symbol, .. }: &Object) -> Option<String> {
 }
 
 /// How one parameter arrives, and what the wrapper does with it.
-struct Argument {
+pub struct Argument {
     /// The C parameters.
-    declared: String,
+    pub declared: String,
     /// Turns them into the variable `a<i>`.
-    prepared: String,
+    pub prepared: String,
     /// The argument of the call.
-    passed: String,
+    pub passed: String,
     /// The preparation takes the object out of its storage.
-    moves: bool,
+    pub moves: bool,
 }
 
-fn argument(i: usize, shape: &Shape) -> Argument {
+pub fn argument(i: usize, shape: &Shape) -> Argument {
     let a = format!("a{i}");
     let new = |declared: String, prepared: String| Argument {
         declared,
@@ -214,53 +216,89 @@ fn plain_argument(a: &str, shape: &Shape) -> (String, String) {
     (declared, format!("let words: [u64; {count}] = [{}]; {decoded}", names.join(", ")))
 }
 
+/// The variable `value` in the wrapper is the result of this.
+pub fn call(function: &Function, arguments: &[Argument]) -> String {
+    let passed = arguments.iter().map(|a| a.passed.as_str()).collect::<Vec<_>>().join(", ");
+    format!("{}({passed})", function.path)
+}
+
 fn wrapper(function: &Function) -> String {
     let arguments: Vec<Argument> =
         function.parameters.iter().enumerate().map(|(i, (_, s))| argument(i, s)).collect();
-    let results = || [Some(&function.result), function.error.as_ref()].into_iter().flatten();
+    let mut declared = declared_result(function);
+    declared.extend(arguments.iter().map(|a| a.declared.clone()).filter(|d| !d.is_empty()));
+    let mut call = call(function, &arguments);
+    if let Some(awaited) = &function.awaited {
+        // The call is a part of the future: it may need the runtime as well.
+        call = format!("{}(async move {{ {call}.await }})", awaited.block_on);
+    }
+    let body = format!("{}            let value = {call};\n{}", prepared(&arguments), stored(function));
+    extern_function(&function.symbol, &declared, &body)
+}
+
+pub fn extern_function(symbol: &str, declared: &[String], body: &str) -> String {
+    format!(
+        "
+    #[unsafe(no_mangle)]
+    pub extern \"C\" fn {symbol}({}) -> Reply {{
+        guard(|| {{
+{body}        }})
+    }}
+",
+        declared.join(", ")
+    )
+}
+
+/// The C parameters for the result: `out`, if it is needed, and the slots.
+pub fn declared_result(function: &Function) -> Vec<String> {
     let mut declared = Vec::new();
-    if results().any(|shape| words(shape) > 1) {
+    if needs_out(function) {
         declared.push("out: *mut u64".to_string());
     }
-    let slots = results().flat_map(objects);
-    declared.extend(slots.enumerate().map(|(i, object)| format!("slot{i}: *mut {}", object.path)));
-    declared.extend(arguments.iter().map(|a| a.declared.clone()).filter(|d| !d.is_empty()));
+    let slots = slots(function).enumerate();
+    declared.extend(slots.map(|(i, object)| format!("slot{i}: *mut {}", object.path)));
+    declared
+}
 
+fn results(function: &Function) -> impl Iterator<Item = &Shape> {
+    [Some(&function.result), function.error.as_ref()].into_iter().flatten()
+}
+
+pub fn needs_out(function: &Function) -> bool {
+    results(function).any(|shape| words(shape) > 1)
+}
+
+pub fn slots(function: &Function) -> impl Iterator<Item = &Object> {
+    results(function).flat_map(objects)
+}
+
+/// The statements that make the arguments.
+pub fn prepared(arguments: &[Argument]) -> String {
     // Moves first: whichever way the wrapper returns, the caller's storage is then empty.
     let (moves, others): (Vec<_>, Vec<_>) = arguments.iter().partition(|a| a.moves);
     let mut body = String::new();
     for argument in moves.into_iter().chain(others) {
         let _ = writeln!(body, "            {}", argument.prepared);
     }
-    let passed = arguments.iter().map(|a| a.passed.as_str()).collect::<Vec<_>>().join(", ");
-    let _ = writeln!(body, "            let value = {}({passed});", function.path);
+    body
+}
 
+/// The statement that hands the variable `value` to Blood and gives the `Reply`.
+pub fn stored(function: &Function) -> String {
     let mut slots = 0;
     let mut store = |shape, status| {
         let stored = encode(shape, "value", 0, &mut slots);
         format!("{{ let mut word = 0; unsafe {{ {stored}}} Reply {{ status: {status}, word }} }}")
     };
     let result = store(&function.result, 0);
-    let _ = match &function.error {
-        None => writeln!(body, "            {result}"),
-        Some(error) => writeln!(
-            body,
+    match &function.error {
+        None => format!("            {result}\n"),
+        Some(error) => format!(
             "            match value {{\n                rt::result::Result::Ok(value) => {result}\n                \
-             rt::result::Result::Err(value) => {}\n            }}",
+             rt::result::Result::Err(value) => {}\n            }}\n",
             store(error, 1)
         ),
-    };
-    format!(
-        "
-    #[unsafe(no_mangle)]
-    pub extern \"C\" fn {}({}) -> Reply {{
-        guard(|| {{
-{body}        }})
-    }}
-",
-        function.symbol,
-        declared.join(", ")
-    )
+    }
 }
 
 /// The objects in a result, in the order in which [`encode`] numbers their slots.

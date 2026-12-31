@@ -2,13 +2,13 @@
 //! because only cargo knows all of them, and their paths depend on where the view ends up.
 
 use crate::fail;
-use crate::subset::{Crate, Field, Function, Object, PlainKind, Shape, Skipped, Variant};
+use crate::subset::{Crate, Field, Function, Object, PlainKind, Shape, Skipped, Start, Variant};
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
 pub fn json(krate: &Crate, library_digest: &str) -> String {
     let rustc = rustc_interface::util::rustc_version_str().expect("a released rustc has a version");
-    let members = [
+    let mut members = vec![
         ("schema_version", "2".into()),
         ("crate", string(&krate.name)),
         ("rustc", string(&format!("rustc {rustc}"))),
@@ -19,7 +19,9 @@ pub fn json(krate: &Crate, library_digest: &str) -> String {
         ("functions", lines(krate.functions.iter().map(function))),
         ("skipped", lines(krate.skipped.iter().map(skipped))),
     ];
-    format!("{{\n{}\n}}\n", members.map(|(key, value)| format!("\"{key}\": {value}")).join(",\n"))
+    members.extend(operations(krate).map(|value| ("operations", value)));
+    let members: Vec<_> = members.iter().map(|(key, value)| format!("\"{key}\": {value}")).collect();
+    format!("{{\n{}\n}}\n", members.join(",\n"))
 }
 
 /// The `sources` of a view in `directory`. `files` holds each file and its digest in turn. All paths are
@@ -85,8 +87,20 @@ fn definition(shape: &Shape) -> String {
 
 fn function(f: &Function) -> String {
     let parameter = |(name, shape): &(String, Shape)| named_type(name, shape);
+    let awaited = f.awaited.as_ref().map(|awaited| {
+        let start = awaited.start.as_ref().map(|Start { type_name, symbol, wait, lent, .. }| {
+            format!(
+                r#"{{"type": {}, "symbol": {}, "wait": {}, "lent": {}}}"#,
+                string(type_name),
+                string(symbol),
+                string(wait),
+                list(lent.iter().map(usize::to_string)),
+            )
+        });
+        format!(r#", "async": {{"start": {}}}"#, optional(start))
+    });
     format!(
-        r#"{{"owner": {}, "name": {}, "symbol": {}, "params": {}, "result": {}, "error": {}, "borrows": {}}}"#,
+        r#"{{"owner": {}, "name": {}, "symbol": {}, "params": {}, "result": {}, "error": {}, "borrows": {}{}}}"#,
         optional(f.owner.as_deref().map(string)),
         string(&f.name),
         string(&f.symbol),
@@ -94,7 +108,15 @@ fn function(f: &Function) -> String {
         type_use(&f.result),
         optional(f.error.as_ref().map(type_use)),
         optional(f.borrows.map(|i| i.to_string())),
+        awaited.unwrap_or_default(),
     )
+}
+
+/// What works for every operation that Blood has started.
+fn operations(krate: &Crate) -> Option<String> {
+    let start = |f: &Function| f.awaited.as_ref().is_some_and(|awaited| awaited.start.is_some());
+    let [wait_for, cancel] = crate::operations::shared_symbols(krate).map(|symbol| string(&symbol));
+    krate.functions.iter().any(start).then(|| format!(r#"{{"wait_for": {wait_for}, "cancel": {cancel}}}"#))
 }
 
 fn skipped(s: &Skipped) -> String {
