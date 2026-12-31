@@ -15,7 +15,7 @@ _default:
     @just --list --unsorted
 
 # Build the Rust libraries and views that the test packages import
-rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "rope" "rope") (_library "rope" "refused-rope") (_library "shapes" "shapes") (_library "tokenize" "tokenize") (_library "speed" "speed") (_library "threads" "threads") (_library "threads" "refused-threads")
+rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "rope" "rope") (_library "rope" "refused-rope") (_library "shapes" "shapes") (_library "tokenize" "tokenize") (_library "speed" "speed") (_library "threads" "threads") (_library "threads" "refused-threads") (_library "net" "net") (_library "net" "refused-net")
 
 _tools:
     cargo build --release
@@ -25,11 +25,11 @@ _library crate package:
 
 # All suites with `--dev`, every function compiled by the x64 backend
 [parallel]
-test: (_suite "geom" "x64") (_suite "rope" "x64") (_suite "shapes" "x64") (_suite "tokenize" "x64") (_suite "speed" "x64") (_suite "threads" "x64") refused
+test: (_suite "geom" "x64") (_suite "rope" "x64") (_suite "shapes" "x64") (_suite "tokenize" "x64") (_suite "speed" "x64") (_suite "threads" "x64") (_suite "net" "x64") refused
 
 # `test`, and all suites compiled by LLVM, without and with optimization
 [parallel]
-full: test (_suite "geom" "debug") (_suite "rope" "debug") (_suite "shapes" "debug") (_suite "tokenize" "debug") (_suite "speed" "debug") (_suite "threads" "debug") (_suite "geom" "release") (_suite "rope" "release") (_suite "shapes" "release") (_suite "tokenize" "release") (_suite "speed" "release") (_suite "threads" "release")
+full: test (_suite "geom" "debug") (_suite "rope" "debug") (_suite "shapes" "debug") (_suite "tokenize" "debug") (_suite "speed" "debug") (_suite "threads" "debug") (_suite "net" "debug") (_suite "geom" "release") (_suite "rope" "release") (_suite "shapes" "release") (_suite "tokenize" "release") (_suite "speed" "release") (_suite "threads" "release") (_suite "net" "release")
 
 # Runs one package's tests. Each package and mode has a database of its own, so they can run at the same time.
 _suite package mode:
@@ -65,7 +65,7 @@ _suite package mode:
     printf '%s %s: %s tests passed in %s ms\n' "$1" "$2" "$ran" "$ms"
 
 # Compare what `e2e/refused*/` expect Blood to refuse with what it refuses, by line and error code
-refused: (_refused "refused") (_refused "refused-rope") (_refused "refused-threads")
+refused: (_refused "refused") (_refused "refused-rope") (_refused "refused-threads") (_refused "refused-net")
 
 _refused package:
     #!/usr/bin/env bash
