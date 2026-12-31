@@ -1,0 +1,177 @@
+/// tokio's files, other programs and signals from Blood.
+namespace aioapp
+
+/// The kind of what went wrong.
+priv fn kind_of<T: std.Copy>(done: std.Result<T, aio.IoError>) -> Option<aio.IoErrorKind> {
+    match done {
+        .Ok(_) => .None
+        .Err(e) => .Some(e.kind)
+    }
+}
+
+priv fn length(move about: aio.Metadata) -> u64 needs { aio.Rust } {
+    let length = about.len()
+    about.release()
+    length
+}
+
+test "a file" {
+    provide { aio.Rust, std.sys.SystemFs, std.sys.SystemEnv } {
+        std.r#test.with_temp_dir("aio", { dir =>
+            let path = "$dir/file"
+            let options = aio.OpenOptions.new()
+            defer aio.OpenOptions.release(move options)
+            options.read(true).release()
+            options.write(true).release()
+            options.create_new(true).release()
+            let file = options.open(path)?
+            {
+                defer aio.File.release(move file)
+                file.write_all(b"first\nsecond\n")?
+                assert file.seek(.Start(6))? == 6
+                let text = "> "
+                assert file.read_to_string(mut text)? == 7 && text == "> second\n"
+                assert file.seek(.End(-1))? == 12 && file.seek(.Current(-6))? == 6
+                file.write_u16(0x4142)?
+                file.flush()?
+                file.sync_all()?
+                assert length(file.metadata()?) == 13
+            }
+            assert aio.read_to_string(path)? == "first\nABcond\n"
+            // Not a text.
+            aio.write(path, [0u8, 255, 128])?
+            assert aio.read(path)? == [0u8, 255, 128]
+            assert kind_of(try aio.write("$dir/none/file", "")) is .Some(.NotFound)
+            aio.rename(path, "$dir/other")?
+            assert length(aio.metadata("$dir/other")?) == 3
+            aio.remove_file("$dir/other")?
+            assert kind_of(try aio.remove_file(path)) is .Some(.NotFound)
+        })?
+    }
+}
+
+test "a file that is written while Blood goes on" {
+    provide { aio.Rust, std.sys.SystemFs, std.sys.SystemEnv } {
+        std.r#test.with_temp_dir("aio", { dir =>
+            let paths = ["$dir/0", "$dir/1", "$dir/2"]
+            let content = Vec.zeroed_u8(100_000)
+            let first = aio.start_write(paths[0], content)
+            content[99_999] = 1
+            let second = aio.start_write(paths[1], content)
+            let third = aio.start_write(paths[2], "short")
+            let done = (try third.wait(), try second.wait(), try first.wait())
+            assert done == (.Ok(()), .Ok(()), .Ok(()))
+            let (a, b) = (aio.read(paths[0])?, aio.read(paths[1])?)
+            assert a.len() == 100_000 && a[99_999] == 0 && b == content && aio.read_to_string(paths[2])? == "short"
+        })?
+    }
+}
+
+test "the entries of a directory" {
+    provide { aio.Rust, std.sys.SystemFs, std.sys.SystemEnv } {
+        std.r#test.with_temp_dir("aio", { dir =>
+            aio.create_dir_all("$dir/a/b")?
+            aio.write("$dir/a/żółw", "12345")?
+            let entries = aio.read_dir("$dir/a")?
+            defer aio.ReadDir.release(move entries)
+            let found: Vec<str> = []
+            while entries.next_entry()? is .Some(entry) {
+                defer aio.DirEntry.release(move entry)
+                let about = entry.metadata()?
+                defer aio.Metadata.release(move about)
+                found.push("${aio.entry_name(entry)?} ${about.is_dir()} ${if about.is_file() { about.len() } else { 0 }}")
+            }
+            found.sort()
+            assert found == ["b true 0", "żółw false 5"]
+            aio.remove_dir_all("$dir/a")?
+            assert kind_of(try aio.remove_dir_all("$dir/a")) is .Some(.NotFound)
+        })?
+    }
+}
+
+/// `sh -c <script>`, with nothing to read. What each function of a builder returns is the builder itself, borrowed.
+priv fn shell(script: str) -> aio.Command needs { aio.Rust } {
+    let command = aio.Command.new("sh")
+    command.arg("-c").release()
+    command.arg(script).release()
+    command.stdin(aio.Stdio.null()).release()
+    command.kill_on_drop(true).release()
+    command
+}
+
+test "the output of a program" {
+    provide { aio.Rust } {
+        let command = shell("printf 'out\\377'; echo \"$$WORD\" >&2; exit 3")
+        defer aio.Command.release(move command)
+        command.env("WORD", "zażółć").release()
+        let output = command.output()?
+        assert output.status == aio.Exit { code: .Some(3), signal: .None }
+        assert output.stdout == b"out\xff" && std.text.from_utf8_lossy(output.stderr) == "zażółć\n"
+        let missing = aio.Command.new("no such program")
+        defer aio.Command.release(move missing)
+        assert kind_of(try missing.status()) is .Some(.NotFound)
+    }
+}
+
+/// What a program says, line by line, while it runs and gets more to read.
+test "a program that Blood talks to" {
+    provide { aio.Rust } {
+        let command = aio.Command.new("cat")
+        defer aio.Command.release(move command)
+        command.stdin(aio.Stdio.piped()).release()
+        command.stdout(aio.Stdio.piped()).release()
+        command.kill_on_drop(true).release()
+        let child = command.spawn()?
+        defer aio.Child.release(move child)
+        let assert .Some(input) = aio.take_stdin(mut child)
+        let assert .Some(output) = aio.take_stdout(mut child)
+        let lines = aio.ChildReader.new(move output).lines()
+        let heard: Vec<str> = []
+        for word in ["one", "two", "three"] {
+            let next = lines.start_next_line()
+            let sent = try input.write_all("$word\n")
+            let (back, line) = next.wait()
+            lines = move back
+            if sent is .Ok(_) && line is .Ok(.Some(text)) { heard.push(text) }
+        }
+        // `cat` ends when there is nothing more to come.
+        input.release()
+        let end = try lines.next_line()
+        lines.release()
+        assert heard == ["one", "two", "three"] && end == .Ok(.None)
+        assert child.wait()? == aio.Exit { code: .Some(0), signal: .None }
+    }
+}
+
+test "a program that is stopped" {
+    provide { aio.Rust } {
+        let command = shell("exec sleep 100")
+        defer aio.Command.release(move command)
+        let child = command.spawn()?
+        assert child.id() is .Some(_)
+        // An operation that waits for the end has the child, and gives it back.
+        let waiting = child.start_wait()
+        let ended = waiting.wait_timeout(std.time.millis(10))
+        let child = waiting.cancel()
+        defer aio.Child.release(move child)
+        assert !ended && child.try_wait()? is .None
+        child.start_kill()?
+        assert child.wait()? == aio.Exit { code: .None, signal: .Some(9) }
+        assert child.try_wait()? is .Some(_) && child.id() is .None
+    }
+}
+
+test "a signal" {
+    provide { aio.Rust } {
+        let signals = aio.signal(aio.SignalKind.user_defined1())?
+        let coming = signals.start_recv()
+        let quiet = !coming.wait_timeout(std.time.millis(10))
+        // The shell's parent is this process.
+        let command = shell("kill -USR1 $$PPID")
+        let sent = try command.status()
+        command.release()
+        let (signals, got) = coming.wait()
+        signals.release()
+        assert quiet && sent is .Ok(status) && status.code == .Some(0) && got is .Some(_)
+    }
+}

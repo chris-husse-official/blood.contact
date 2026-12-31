@@ -160,14 +160,22 @@ test "errors have a kind" {
     provide { aio.Rust } {
         let port = {
             let listener = aio.TcpListener.bind("127.0.0.1:0")?
-            let port = listener.local_addr()?.port()
-            listener.release()
-            port
+            defer aio.TcpListener.release(move listener)
+            listener.local_addr()?.port()
         }
         // Whoever takes the port meanwhile is the only way to get one.
         let refused = why_not("127.0.0.1:$port")
         assert refused.kind == .ConnectionRefused && refused.message.contains("refused")
         assert why_not("no address").kind == .InvalidInput
+        let long = try aio.UnixStream.connect("/${"x".repeat(200)}")
+        let kind = match long {
+            .Ok(socket) => {
+                socket.release()
+                aio.IoErrorKind.Other
+            }
+            .Err(e) => e.kind
+        }
+        assert kind == .InvalidInput
     }
 }
 
@@ -184,17 +192,20 @@ test "datagrams" {
         assert n == 4 && buf[..4] == b"ping" && from.port() == one.local_addr()?.port()
         // One socket, and several operations on it at once: each has a list of its own.
         let (first, second) = (two.start_recv_from(Vec.zeroed_u8(8)), two.start_recv_from(Vec.zeroed_u8(8)))
-        assert one.send_to(b"a", to)? == 1 && one.send_to(b"b", to)? == 1
+        let (sent_a, sent_b) = (try one.send_to(b"a", to), try one.send_to(b"b", to))
         let (a, got_a) = first.wait()
         let (b, got_b) = second.wait()
-        assert got_a is .Ok(_) && got_b is .Ok(_) && a[0] + b[0] == b"a"[0] + b"b"[0]
+        assert sent_a == .Ok(1) && sent_b == .Ok(1) && got_a is .Ok(_) && got_b is .Ok(_) && a[0] + b[0] == b"a"[0] + b"b"[0]
     }
 }
 
 test "a socket with a name in the file system" {
     provide { aio.Rust, std.sys.SystemFs, std.sys.SystemEnv } {
         std.r#test.with_temp_dir("aio", { dir =>
-            let path = "$dir/socket"
+            // The system takes no path of 108 bytes or more, and the runner's directories have long names.
+            let opened = aio.File.open(dir)?
+            defer aio.File.release(move opened)
+            let path = "/proc/self/fd/${opened.as_raw_fd()}/socket"
             let listener = aio.UnixListener.bind(path)?
             defer aio.UnixListener.release(move listener)
             let client = aio.UnixStream.connect(path)?
@@ -206,6 +217,7 @@ test "a socket with a name in the file system" {
             client.write_all(b"by name")?
             let buf = Vec.zeroed_u8(7)
             assert server.read_exact(mut buf)? == 7 && buf[..] == b"by name"
+            assert length(aio.metadata("$dir/socket")?) == 0
             // Both ends belong to this process.
             assert server.peer_cred()?.pid() == client.peer_cred()?.pid() && server.peer_cred()?.pid() is .Some(_)
         })?
