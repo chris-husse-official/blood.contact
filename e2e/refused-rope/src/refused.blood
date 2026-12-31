@@ -57,6 +57,30 @@ fn slice_of_another_rope(a: rope.Rope, b: rope.Rope) -> rope.RopeSlice from { a 
     rope.slice(b, 0, 1)? // refused: view_escapes
 }
 
+fn part_outlives_its_slice(r: rope.Rope) -> std.Option<view str> from { r } needs { rope.Rust } fails { rope.BadRange } {
+    rope.slice(r, 0, 1)?.as_str()
+}
+
+fn part_cannot_escape() -> std.Option<rope.RopeSlice> needs { rope.Rust } fails { rope.BadRange } {
+    let r = rope.Rope.from_str("abc")
+    defer rope.Rope.release(move r) // refused: live_view
+    let s = rope.slice(r, 0, 1)?
+    s.get_line(0) // refused: view_escapes
+}
+
+fn text_of_a_slice_blocks_edit(mut r: rope.Rope) -> bool needs { rope.Rust } fails { rope.BadRange } {
+    let text = rope.slice(r, 0, 1)?.as_str()
+    r.insert(0, "zz") // refused: live_view
+    text is .Some(t) && t == "a"
+}
+
+fn part_of_a_kept_slice_blocks_edit(mut r: rope.Rope) -> u64 needs { rope.Rust } fails { rope.BadRange } {
+    let last = rope.slice(r, 0, 3)?
+    for _ in 0..2 { if last.get_line(0) is .Some(line) { last = line } }
+    r.insert(0, "zz") // refused: live_view
+    last.len_chars()
+}
+
 // ---- a borrowed object is released once, and before its owner
 
 fn never_released(r: rope.Rope) needs { rope.Rust } {

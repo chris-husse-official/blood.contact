@@ -113,3 +113,27 @@ test "panics trap" {
         assert while_printing.contains("asked to panic")
     }
 }
+
+test "a value that borrows a text" {
+    provide { shapes.Rust } {
+        // One text is long, the other so short that Blood keeps it inside the variable.
+        for (text, last) in [("ab cd", "cd"), ("a text that is kept on the heap ".repeat(4), "heap")] {
+            let words = shapes.words(text)
+            let seen = ""
+            while words.next() is .Some(word) { seen = move word }
+            words.release()
+            assert seen == last
+        }
+    }
+}
+
+priv fn rest(xs: [i32]) -> [i32] from { xs } needs { shapes.Rust } { shapes.window(xs).tail().items() }
+
+test "a value that borrows a slice" {
+    provide { shapes.Rust } {
+        let xs: Vec<i32> = [1, -2, 3]
+        assert rest(xs) == [-2, 3] && rest(rest(rest(rest(xs)))).is_empty()
+        let w = shapes.window(xs)
+        assert w.tail().tail().items() == [3] && w.items().len() == 3
+    }
+}

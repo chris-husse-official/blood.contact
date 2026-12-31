@@ -108,3 +108,25 @@ test "borrowed_object" {
         assert r.len_chars() == 3
     }
 }
+
+/// What comes from a slice belongs to the rope, so it outlives the slice, and nothing is copied on the way.
+test "parts_outlive_the_slice" {
+    provide { rope.Rust } {
+        let r = rope.Rope.from_str("one\ntwo\nthree")
+        defer rope.Rope.release(move r)
+        let before = std.perf.heap_allocs()
+        assert word(r) is .Some(w) && w == "two\n"
+        assert std.perf.heap_allocs() == before
+        // Each round only knows the line of the round before.
+        let last = rope.slice(r, 4, 13)?
+        for _ in 0..3 { if last.get_line(0) is .Some(line) { last = line } }
+        assert last.as_str() is .Some(text) && text == "two\n"
+    }
+}
+
+/// The second line of the rope, where it is.
+priv fn word(r: rope.Rope) -> std.Option<view str> from { r } needs { rope.Rust } {
+    let assert .Ok(all) = try rope.slice(r, 0, r.len_chars())
+    let line = all.get_line(1) ?? return .None
+    line.as_str()
+}
