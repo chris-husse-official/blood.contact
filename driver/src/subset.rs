@@ -599,9 +599,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             return refuse(self, "has no fixed size, so Blood cannot store it");
         }
         let (mut size, mut align) = (0, 1);
-        let sizes = if t.elements.is_empty() { &[erased::WORDS][..] } else { &erased::SIZES };
-        for of_value in sizes {
-            let ty = self.erased(t.sized(tcx, *of_value));
+        for of_values in erased::sizes(t.elements.len()) {
+            let ty = self.erased(t.sized(tcx, |p| of_values[p]));
             match tcx.layout_of(env.as_query_input(ty)) {
                 Ok(layout) => {
                     size = size.max(layout.size.bytes());

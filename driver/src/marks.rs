@@ -48,11 +48,11 @@ impl ExposedType {
 
     /// The type, with the lifetimes of [`Self::named`] and a stand-in for each of its type parameters.
     pub fn ty<'tcx>(&self, tcx: TyCtxt<'tcx>) -> Ty<'tcx> {
-        self.sized(tcx, erased::WORDS)
+        self.sized(tcx, |_| erased::WORDS)
     }
 
-    /// The same for values of Blood with `size` words.
-    pub fn sized<'tcx>(&self, tcx: TyCtxt<'tcx>, size: usize) -> Ty<'tcx> {
+    /// The same if the values of Blood for each type parameter have `size` words.
+    pub fn sized<'tcx>(&self, tcx: TyCtxt<'tcx>, size: impl Fn(usize) -> usize) -> Ty<'tcx> {
         let ty = tcx.type_of(self.named());
         if self.elements.is_empty() {
             return ty.instantiate_identity();

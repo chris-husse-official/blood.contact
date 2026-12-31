@@ -47,7 +47,7 @@ pub fn arguments<'tcx>(
 ) -> Option<Result<GenericArgsRef<'tcx>, String>> {
     let Some(alias) = t.alias else { return Some(Ok(GenericArgs::identity_for_item(tcx, method))) };
     let lifetime = |of: DefId| Region::new_late_param(tcx, method, ty::LateParamRegionKind::Named(of)).into();
-    let of_alias = erased::arguments(tcx, alias, erased::WORDS, |p| lifetime(p.def_id));
+    let of_alias = erased::arguments(tcx, alias, |_| erased::WORDS, |p| lifetime(p.def_id));
     let ty = tcx.type_of(alias).instantiate(tcx, of_alias);
     Some(of_impl(tcx, tcx.parent(method), ty)?.map(|of_impl| {
         GenericArgs::for_item(tcx, method, |p, _| match of_impl.get(p.index as usize) {

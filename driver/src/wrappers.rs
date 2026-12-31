@@ -33,8 +33,8 @@
 //! any way: Rust relies on `&mut` being the only access. The wrappers cannot check that. Blood does, because
 //! it lends the storage of a `&mut` parameter as `mut`. The same holds for a `&mut` slice.
 //!
-//! A function with type parameters that Blood gives has more in front: how many words the largest of the values
-//! has, and for each type parameter of which it takes a value the function of Blood that knows the type. See
+//! A function with type parameters that Blood gives has more in front: how many words the values for each
+//! have, and for each type parameter of which it takes a value the function of Blood that knows the type. See
 //! [`crate::erased`].
 //!
 //! The call itself stands outside `unsafe`, so rustc checks that it is a safe one.
@@ -242,7 +242,7 @@ fn drop_wrapper(Object { path, drop_symbol, elements, .. }: &Object) -> Option<S
     let drop_symbol = drop_symbol.as_ref()?;
     if !elements.is_empty() {
         let body = "            unsafe { rt::ptr::drop_in_place(object) }; Reply { status: 0, word: 0 }\n";
-        return Some(sized_function(drop_symbol, &[format!("object: *mut {path}")], body));
+        return Some(sized_function(drop_symbol, elements.len(), &[format!("object: *mut {path}")], body));
     }
     Some(format!(
         "
@@ -395,7 +395,7 @@ fn wrapper(function: &Function, symbol: &str, argument: impl Fn(usize, &Shape) -
         function.parameters.iter().enumerate().map(|(i, (_, s))| argument(i, s)).collect();
     let mut declared: Vec<_> = (0..function.elements.len())
         .filter(|p| function.parameters.iter().any(|(_, shape)| takes(shape, *p)))
-        .map(|p| format!("g{p}: crate::__blood_any::Glue"))
+        .map(|p| format!("g{p}: u64"))
         .collect();
     declared.extend(declared_result(function));
     declared.extend(declared_arguments(function, &arguments));
@@ -409,7 +409,7 @@ fn wrapper(function: &Function, symbol: &str, argument: impl Fn(usize, &Shape) -
     if function.elements.is_empty() {
         extern_function(symbol, &declared, &body)
     } else {
-        sized_function(symbol, &declared, &body)
+        sized_function(symbol, function.elements.len(), &declared, &body)
     }
 }
 
@@ -423,45 +423,61 @@ fn takes(shape: &Shape, p: usize) -> bool {
     }
 }
 
-/// The same function for each number of words that a value of Blood can have in place: `N` in `declared` and `body`.
-fn sized_function(symbol: &str, declared: &[String], body: &str) -> String {
+/// The same function for each number of words that a value of Blood can have in place: `N0`, `N1`, .. in `declared` and
+/// `body`, one for each of the `count` type parameters. `sizes` has a byte for each.
+fn sized_function(symbol: &str, count: usize, declared: &[String], body: &str) -> String {
+    let large = |text: &str| {
+        let mut text = text.to_string();
+        for p in 0..count {
+            text = text.replace(&format!("<N{p}, "), &format!("<{}, ", erased::WORDS));
+        }
+        text
+    };
     let declared = declared.join(", ");
-    let (mut names, mut depth) = (Vec::new(), 0);
-    let mut start = 0;
-    let mut parameters = Vec::new();
+    let names: Vec<_> = (parameters(&declared).iter().filter_map(|p| p.split_once(": ")))
+        .map(|(name, ty)| if large(ty) == ty { name.to_string() } else { format!("{name}.cast()") })
+        .collect();
+    let (names, outside) = (names.join(", "), large(&declared));
+    let mut arms = String::new();
+    let all = erased::sizes(count);
+    for (i, sizes) in all.iter().enumerate() {
+        let number = sizes.iter().rev().fold(0, |all, n| all << 8 | n);
+        let pattern = if i + 1 == all.len() { "_".to_string() } else { number.to_string() };
+        let list = sizes.iter().map(usize::to_string).collect::<Vec<_>>().join(", ");
+        writeln!(arms, "            {pattern} => sized::<{list}>({names}),").unwrap();
+    }
+    let constants = (0..count).map(|p| format!("const N{p}: usize")).collect::<Vec<_>>().join(", ");
+    format!(
+        "
+    #[unsafe(no_mangle)]
+    pub extern \"C\" fn {symbol}(sizes: u64, {outside}) -> Reply {{
+        fn sized<{constants}>({declared}) -> Reply {{
+            guard(|| {{
+{body}            }})
+        }}
+        match sizes {{
+{arms}        }}
+    }}
+"
+    )
+}
+
+/// The C parameters in a list of them, whose types can have commas, too.
+fn parameters(declared: &str) -> Vec<&str> {
+    let (mut found, mut depth, mut start) = (Vec::new(), 0, 0);
     for (i, c) in declared.char_indices() {
         match c {
             '<' | '[' | '(' => depth += 1,
             '>' | ']' | ')' => depth -= 1,
             ',' if depth == 0 => {
-                parameters.push(&declared[start..i]);
+                found.push(declared[start..i].trim());
                 start = i + 1;
             }
             _ => {}
         }
     }
-    parameters.push(&declared[start..]);
-    for (name, ty) in parameters.iter().filter_map(|p| p.trim().split_once(": ")) {
-        names.push(if ty.contains("<N, ") { format!("{name}.cast()") } else { name.to_string() });
-    }
-    let (names, outside) = (names.join(", "), declared.replace("<N, ", &format!("<{}, ", erased::WORDS)));
-    let [.., large] = erased::SIZES;
-    let arms: String = erased::SIZES[..erased::SIZES.len() - 1]
-        .iter()
-        .map(|n| format!("{n} => sized::<{n}>({names}), "))
-        .collect();
-    format!(
-        "
-    #[unsafe(no_mangle)]
-    pub extern \"C\" fn {symbol}(size: u64, {outside}) -> Reply {{
-        fn sized<const N: usize>({declared}) -> Reply {{
-            guard(|| {{
-{body}            }})
-        }}
-        match size {{ {arms}_ => sized::<{large}>({names}) }}
-    }}
-"
-    )
+    found.push(declared[start..].trim());
+    found
 }
 
 pub fn extern_function(symbol: &str, declared: &[String], body: &str) -> String {

@@ -26,7 +26,7 @@ use rustc_span::{Symbol, sym};
 use rustc_trait_selection::traits::{self, ObligationCause, ObligationCtxt};
 use std::collections::BTreeSet;
 
-/// How many words a value can have in place. One size serves all parameters of a type: the largest that is needed.
+/// How many words a value can have in place. Each parameter of a type has a size of its own.
 pub const SIZES: [usize; 3] = [1, 3, 8];
 
 /// The words that a value takes where it crosses: Blood makes room for the largest size.
@@ -88,7 +88,7 @@ pub const SOURCE: &str = r#"mod __blood_any {
 
     /// A function of Blood: the number of the operation, and the addresses of one or two values. Blood's calling
     /// convention has a last parameter for what a closure captures. This one captures nothing.
-    pub type Glue = unsafe extern "C" fn(operation: u64, a: u64, b: u64, captured: *const ()) -> u64;
+    type Glue = unsafe extern "C" fn(operation: u64, a: u64, b: u64, captured: *const ()) -> u64;
 
     const DROP: u64 = 0;
     const CLONE: u64 = 1;
@@ -106,15 +106,18 @@ pub const SOURCE: &str = r#"mod __blood_any {
     }
 
     impl<const N: usize, const P: usize> Any<N, P> {
-        /// Takes the value over whose words are at `from`.
+        /// Takes the value over whose words are at `from`. An address of Blood's has 64 bits on every target.
         #[inline(always)]
-        pub unsafe fn take(glue: Glue, from: *const u64) -> Self {
-            Any { glue, words: unsafe { from.cast::<[MaybeUninit<u64>; N]>().read() } }
+        pub unsafe fn take(glue: u64, from: *const u64) -> Self {
+            unsafe {
+                let glue = rt::mem::transmute::<usize, Glue>(glue as usize);
+                Any { glue, words: from.cast::<[MaybeUninit<u64>; N]>().read() }
+            }
         }
 
         /// The value whose words are at `from`, and which stays Blood's.
         #[inline(always)]
-        pub unsafe fn lent(glue: Glue, from: *const u64) -> ManuallyDrop<Self> {
+        pub unsafe fn lent(glue: u64, from: *const u64) -> ManuallyDrop<Self> {
             ManuallyDrop::new(unsafe { Self::take(glue, from) })
         }
 
@@ -267,21 +270,30 @@ fn parameters<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> BTreeSet<usize> {
 
 /// How the wrappers write the type.
 pub fn path(p: usize) -> String {
-    format!("crate::{MODULE}::Any<N, {p}>")
+    format!("crate::{MODULE}::Any<N{p}, {p}>")
 }
 
-/// The arguments of `item` with a stand-in for each type and `lifetime` for each lifetime.
+/// Every choice of a size for each of `count` parameters, the largest last.
+pub fn sizes(count: usize) -> Vec<Vec<usize>> {
+    let mut all = vec![Vec::new()];
+    for _ in 0..count {
+        all = all.iter().flat_map(|some| SIZES.map(|n| [&some[..], &[n]].concat())).collect();
+    }
+    all
+}
+
+/// The arguments of `item` with a stand-in for each type, of `size` words, and `lifetime` for each lifetime.
 pub fn arguments<'tcx>(
     tcx: TyCtxt<'tcx>,
     item: DefId,
-    size: usize,
+    size: impl Fn(usize) -> usize,
     mut lifetime: impl FnMut(&ty::GenericParamDef) -> GenericArg<'tcx>,
 ) -> GenericArgsRef<'tcx> {
     let mut types = 0;
     GenericArgs::for_item(tcx, item, |p, _| match p.kind {
         ty::GenericParamDefKind::Type { .. } => {
             types += 1;
-            stand_in(tcx, size, types - 1).into()
+            stand_in(tcx, size(types - 1), types - 1).into()
         }
         _ => lifetime(p),
     })
@@ -363,7 +375,7 @@ pub fn needs_of<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, args: GenericArgsRef<'tcx>
 /// What the `pub type` itself asks for: `pub type Queue<T: PartialEq> = ..`. Rust ignores that, and Blood does not.
 pub fn written<'tcx>(tcx: TyCtxt<'tcx>, t: &ExposedType) -> Result<Needs, String> {
     let alias = t.alias.expect("only a `pub type` has parameters for Blood");
-    let args = arguments(tcx, alias, WORDS, |_| tcx.lifetimes.re_erased.into());
+    let args = arguments(tcx, alias, |_| WORDS, |_| tcx.lifetimes.re_erased.into());
     needs(tcx, &bounds(tcx, alias, args))
 }
 
