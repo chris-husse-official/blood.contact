@@ -293,6 +293,33 @@ of a function of Blood that knows the type. Rust calls that to drop, clone, comp
 Rejected: compiling Rust for each type that a program uses (every change in Blood would start `rustc`), and a pointer to a
 box for each value (an allocation for each, and Rust's containers are fast because they have the values in one place).
 
+**Closures.** A Blood closure goes wherever Rust takes an `Fn`, `FnMut` or `FnOnce`. What Blood writes depends on how long Rust has it:
+
+| Rust | Blood |
+| --- | --- |
+| `f: impl FnMut(&T) -> bool`, `&dyn Fn(A)`, `&mut dyn FnMut(A)` | a closure: `list.retain({ x => x > limit })` |
+| `f: impl Fn(A) -> R + Send + 'static`, `Box<dyn Fn(A) -> R>` | a state and a function that captures nothing: `button.on_click(move seen, { mut seen, x => .. })` |
+| the same, for a state that has to be released | `on_click_with_end(move sender, { move sender => sender.release() }, { sender, x => .. })` |
+| `-> impl Fn(A) -> R`, `-> Box<dyn Fn(A) -> R>` | an object with one method, `call` |
+
+- **During the call:** no allocation. Rust gets a C function and the address of the closure in Blood's frame; `rustc` makes sure that Rust
+  does not keep it, and that no other thread gets it. What Rust lends to the closure is a view that cannot leave it.
+- **For longer:** Blood's frame is gone by then, so the closure has none. Rust owns the state and drops it once, on whichever thread that
+  is. `Send`, `Sync` and `'static` of the bound ask for `Portable`, `Shareable` and `Storable` of the state. Such a function reaches
+  only `shareable` services, as a task does.
+- **From Rust:** `#[blood::expose] pub type Rule = Box<dyn Fn(u64) -> u64 + Send + Sync>;` gives a closure a type. A result `impl Fn(u64) -> u64`
+  goes into the box with a name whose bounds it meets, and so does any other `impl Trait`, alone or in an `Option` or a `Result`.
+- **A `Fn` that is called while it runs** panics, unless Rust keeps it: Blood's closure may change what it captures.
+- **Traps and panics** do not cross. A trap in a closure that Rust calls ends the program, because the frames of Rust between the two
+  parts of Blood cannot be unwound; so does one in a library of Blood's that is loaded by a C program, which otherwise recovers from
+  traps. A panic of Rust stops at the innermost call into Rust and is a trap there.
+- **Refused:** `async` functions with a closure that they do not keep; bounds `Copy`, and `Clone` with `FnMut` or `FnOnce`; closures that
+  give a borrow, or get another closure; a result that holds a closure which Blood only lent.
+
+Rejected: copying what a closure captures to the heap when Rust keeps it (a hidden copy, and the type of a Blood closure does not
+say what it captures, so nothing could check it for another thread), and a name made up for each `impl Fn` (it would change
+with the order of the functions).
+
 ### 5. The Blood compiler side
 
 - **Manifest:** one new `Ffi` field names the output directory: `rust: Rust { dir: "rust-out" }`. A library for another target
@@ -350,7 +377,7 @@ digest, as the arm64 backend does. This does not depend on the importer, so it i
 
 **M4 backlog:** variable-length encoding for nested data (`Vec<Statement>`, `Box`ed enums) · `Vec`/`String`
 arguments by value · `Option<&T>` · tuples, fixed arrays · `char`, `i128` · `'static` references · iterators → `std.Iter` · `Box<dyn Trait>` handles · Rust traits as Blood services ·
-Blood closures as `impl Fn` · fakes.
+fakes.
 
 ## 8. Still unproved
 
