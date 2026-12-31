@@ -5,7 +5,8 @@ use crate::borrows::Source;
 use crate::fail;
 use crate::parcel;
 use crate::subset::{
-    Crate, Data, Definition, Field, Function, Nested, Object, PlainKind, Shape, Skipped, Start, Value, Variant,
+    Crate, Data, Definition, Field, Function, Nested, Object, PlainKind, Shape, Skipped, Start, Value,
+    Variant,
 };
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};

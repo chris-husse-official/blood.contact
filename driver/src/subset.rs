@@ -24,8 +24,8 @@ use rustc_span::{DUMMY_SP, Span, Symbol, kw, sym};
 use rustc_target::spec::Os;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
-pub use values::Value;
 use values::Serde;
+pub use values::Value;
 
 pub struct Crate {
     pub name: String,

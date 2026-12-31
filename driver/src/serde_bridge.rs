@@ -12,8 +12,8 @@
 
 use super::rt;
 use super::serde::de::{
-    self, Deserialize, DeserializeSeed, Deserializer, EnumAccess, IgnoredAny, MapAccess, SeqAccess, Unexpected,
-    VariantAccess, Visitor,
+    self, Deserialize, DeserializeSeed, Deserializer, EnumAccess, IgnoredAny, MapAccess, SeqAccess,
+    Unexpected, VariantAccess, Visitor,
 };
 use super::serde::ser::{
     Serialize, SerializeMap, SerializeSeq, SerializeStruct, SerializeStructVariant, SerializeTuple,
@@ -589,7 +589,9 @@ impl Serialize for Part<'_> {
             Node::I64 => s.serialize_i64(self.word() as i64),
             Node::F32 => s.serialize_f32(f32::from_bits(self.word() as u32)),
             Node::F64 => s.serialize_f64(f64::from_bits(self.word())),
-            Node::Char => s.serialize_char(char::from_u32(self.word() as u32).expect("Blood's `Char` is one")),
+            Node::Char => {
+                s.serialize_char(char::from_u32(self.word() as u32).expect("Blood's `Char` is one"))
+            }
             Node::Str => {
                 self.end.set(self.start + 2);
                 s.serialize_str(self.data.text(self.start))
@@ -809,7 +811,13 @@ impl Part<'_> {
                     Tagging::External => {
                         let mut s = s.serialize_map(Some(2))?;
                         s.serialize_entry(tag, record.name)?;
-                        let body = Body { part: self, e: inner, record: variant, start: at + 1, end: Cell::new(at + 1) };
+                        let body = Body {
+                            part: self,
+                            e: inner,
+                            record: variant,
+                            start: at + 1,
+                            end: Cell::new(at + 1),
+                        };
                         s.serialize_entry(variant.name, &body)?;
                         Ok((s.end()?, body.end.get()))
                     }
@@ -833,7 +841,8 @@ impl Part<'_> {
 fn refused_inside<E: super::serde::ser::Error>(e: &Enum, record: &Record, what: &str) -> E {
     E::custom(rt::format_args!(
         "cannot serialize tagged newtype variant {}::{} containing {what}",
-        e.name, record.name
+        e.name,
+        record.name
     ))
 }
 
@@ -972,7 +981,10 @@ impl<'de> DeserializeSeed<'de> for Make<'_> {
             Node::List(of) => return d.deserialize_seq(ToList(out, *of)),
             Node::Map(key, value) => return d.deserialize_map(ToMap(out, *key, *value)),
             Node::Tuple(parts) => {
-                return d.deserialize_tuple(parts.len(), ToTuple { out, count: parts.len(), of: |i| parts[i], array: false });
+                return d.deserialize_tuple(
+                    parts.len(),
+                    ToTuple { out, count: parts.len(), of: |i| parts[i], array: false },
+                );
             }
             Node::Array(count, of) => {
                 return d.deserialize_tuple(*count, ToTuple { out, count: *count, of: |_| *of, array: true });
@@ -1268,7 +1280,8 @@ fn record_from_map<'de, A: MapAccess<'de>>(
 fn in_order(words: &mut Vec<u64>, first: usize, fields: &[(usize, usize)]) {
     let came = words[first..].to_vec();
     let ends = fields[1..].iter().map(|(_, start)| *start).chain([words.len()]);
-    let mut parts: Vec<_> = fields.iter().zip(ends).map(|(&(i, start), end)| (i, start - first..end - first)).collect();
+    let mut parts: Vec<_> =
+        fields.iter().zip(ends).map(|(&(i, start), end)| (i, start - first..end - first)).collect();
     parts.sort_unstable_by_key(|(i, _)| *i);
     words.truncate(first);
     for (_, part) in parts {
@@ -1476,7 +1489,9 @@ impl<'de> Visitor<'de> for ToEnum<'_> {
                 Ok(())
             }
             Form::Tuple => access.tuple_variant(record.fields.len(), ToRecord { out, record, named: false }),
-            Form::Record if record.flat => access.newtype_variant_seed(ToBody { out, e, i, named: true }.without_number()),
+            Form::Record if record.flat => {
+                access.newtype_variant_seed(ToBody { out, e, i, named: true }.without_number())
+            }
             Form::Record => access.struct_variant(record.names, ToRecord { out, record, named: false }),
         }
     }
@@ -1603,7 +1618,8 @@ impl<'de> Visitor<'de> for ToTagged<'_> {
             rest.push(one);
         }
         self.out.enter()?;
-        Make { out: &mut *self.out, node: record.fields[0].of }.deserialize(Kept::new(&Content::Seq(rest)))?;
+        Make { out: &mut *self.out, node: record.fields[0].of }
+            .deserialize(Kept::new(&Content::Seq(rest)))?;
         self.out.depth -= 1;
         Ok(())
     }
@@ -1640,7 +1656,9 @@ impl<'de, A: MapAccess<'de>> MapAccess<'de> for Rejoined<'_, A> {
     type Error = A::Error;
 
     fn next_key_seed<K: DeserializeSeed<'de>>(&mut self, seed: K) -> Result<Option<K::Value>, A::Error> {
-        let Some(((key, value), left)) = self.before.split_first() else { return self.rest.next_key_seed(seed) };
+        let Some(((key, value), left)) = self.before.split_first() else {
+            return self.rest.next_key_seed(seed);
+        };
         (self.before, self.value) = (left, Some(value));
         seed.deserialize(Kept::new(key)).map(Some)
     }
@@ -1682,7 +1700,11 @@ impl<'de> Visitor<'de> for ToHalf {
     }
 
     fn visit_u64<E: de::Error>(self, i: u64) -> Result<usize, E> {
-        if i > 1 && self.deny { Err(E::invalid_value(Unexpected::Unsigned(i), &self)) } else { Ok(i.min(2) as usize) }
+        if i > 1 && self.deny {
+            Err(E::invalid_value(Unexpected::Unsigned(i), &self))
+        } else {
+            Ok(i.min(2) as usize)
+        }
     }
 
     fn visit_str<E: de::Error>(self, name: &str) -> Result<usize, E> {
@@ -1793,7 +1815,11 @@ struct Keep {
 
 impl Keep {
     fn deeper<E: de::Error>(self) -> Result<Keep, E> {
-        if self.depth >= MAX_DEPTH { Err(E::custom("recursion limit exceeded")) } else { Ok(Keep { depth: self.depth + 1 }) }
+        if self.depth >= MAX_DEPTH {
+            Err(E::custom("recursion limit exceeded"))
+        } else {
+            Ok(Keep { depth: self.depth + 1 })
+        }
     }
 }
 
@@ -1914,7 +1940,11 @@ impl<'c, E: de::Error> Kept<'c, E> {
 
 /// Fails if a visitor has left something.
 fn all_read<T, E: de::Error>(value: T, left: usize, total: usize, what: &str) -> Result<T, E> {
-    if left == 0 { Ok(value) } else { Err(E::invalid_length(total, &rt::format!("fewer elements in {what}").as_str())) }
+    if left == 0 {
+        Ok(value)
+    } else {
+        Err(E::invalid_length(total, &rt::format!("fewer elements in {what}").as_str()))
+    }
 }
 
 impl<'de, E: de::Error> Deserializer<'de> for Kept<'_, E> {
@@ -1976,7 +2006,9 @@ impl<'de, E: de::Error> Deserializer<'de> for Kept<'_, E> {
         v: V,
     ) -> Result<V::Value, E> {
         match self.content {
-            Content::Text(_) => v.visit_enum(KeptEnum { variant: self.content, value: None, error: PhantomData }),
+            Content::Text(_) => {
+                v.visit_enum(KeptEnum { variant: self.content, value: None, error: PhantomData })
+            }
             Content::Map(all) => match all.as_slice() {
                 [(variant, value)] => {
                     v.visit_enum(KeptEnum { variant, value: Some(value), error: PhantomData })

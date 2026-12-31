@@ -55,7 +55,9 @@ impl<'tcx> Collector<'_, 'tcx> {
         for bound in tcx.predicates_of(item).instantiate_identity(tcx).predicates {
             match bound.kind().skip_binder() {
                 ClauseKind::Trait(of) => {
-                    let Some(value) = values.iter_mut().find(|v| of.self_ty().is_param(v.index)) else { continue };
+                    let Some(value) = values.iter_mut().find(|v| of.self_ty().is_param(v.index)) else {
+                        continue;
+                    };
                     let name = tcx.item_name(of.def_id());
                     let krate = of.def_id().krate;
                     let is_serde = matches!(tcx.crate_name(krate).as_str(), "serde" | "serde_core");

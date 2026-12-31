@@ -229,7 +229,9 @@ fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId, marked: &mut Marked) {
                 }
                 _ => error(
                     span,
-                    &format!("`{name}` is no struct, enum or function, and `blood::expose` takes nothing else"),
+                    &format!(
+                        "`{name}` is no struct, enum or function, and `blood::expose` takes nothing else"
+                    ),
                 ),
             }
             return;

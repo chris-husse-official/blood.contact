@@ -38,7 +38,10 @@ fn functions_of_other_crates_and_of_this_one() {
 
     let write = find("to_json");
     assert_eq!(write["generics"], Json::parse(r#"[{"name": "T", "write": true, "read": false}]"#));
-    assert_eq!(write["params"].list()[0]["type"], Json::parse(r#"{"kind": "ref", "mut": false, "to": {"kind": "value", "of": 0}}"#));
+    assert_eq!(
+        write["params"].list()[0]["type"],
+        Json::parse(r#"{"kind": "ref", "mut": false, "to": {"kind": "value", "of": 0}}"#)
+    );
     assert_eq!(write["result"], Json::parse(r#"{"kind": "string"}"#));
     assert_eq!(write["error"], Json::parse(r#"{"kind": "named", "name": "Error"}"#));
 
@@ -68,7 +71,10 @@ fn what_a_blood_value_has_not() {
         "#[blood::visible] pub fn f<T: Serialize + Iterator<Item = u8>>(_x: T) {}",
         &["`T` needs `Iterator`"],
     );
-    refused("#[blood::visible] pub fn f<T>(_x: T) {}", &["generic: expose a free function that picks the types"]);
+    refused(
+        "#[blood::visible] pub fn f<T>(_x: T) {}",
+        &["generic: expose a free function that picks the types"],
+    );
     refused(
         "#[blood::visible] pub fn f<const N: usize, T: Serialize>(_x: T) {}",
         &["generic: expose a free function that picks the types"],

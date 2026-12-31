@@ -70,7 +70,13 @@ impl Shapes {
     }
 
     /// Each variant with its form and fields.
-    fn variants(&mut self, name: &str, flags: u64, tags: [&str; 2], all: &[(&str, u64, u64, &[Field])]) -> u64 {
+    fn variants(
+        &mut self,
+        name: &str,
+        flags: u64,
+        tags: [&str; 2],
+        all: &[(&str, u64, u64, &[Field])],
+    ) -> u64 {
         let mut node = vec![21];
         node.extend(self.text(name));
         node.push(flags);
@@ -239,7 +245,21 @@ fn damaged_but<T: Both + Debug>(shape: &'static Shape, json: &str, agree: fn(&st
     same_json::<T>(shape, json.as_bytes());
     let mut random = Random(json.len() as u64);
     let tokens: Vec<&str> = json.split_inclusive(['{', '}', '[', ']', ',', ':']).collect();
-    let odd = ["null", "{}", "[]", "\"x\"", "-1", "1e999", "300", "1.5", "true", "}", "]", "\"\\ud800\"", "99999999999999999999"];
+    let odd = [
+        "null",
+        "{}",
+        "[]",
+        "\"x\"",
+        "-1",
+        "1e999",
+        "300",
+        "1.5",
+        "true",
+        "}",
+        "]",
+        "\"\\ud800\"",
+        "99999999999999999999",
+    ];
     for _ in 0..3000 {
         let mut now: Vec<&str> = tokens.clone();
         for _ in 0..1 + random.below(3) {
@@ -366,11 +386,22 @@ fn every_kind_of_value() {
     let [i8, i64, f32, char, u8, text, unit] = [I8, I64, F32, CHAR, U8, STR, 0].map(|k| s.add(&[k]));
     let (pair, array, some) = (s.add(&[18, 2, u8, text]), s.add(&[19, 3, u8]), s.add(&[15, u8]));
     let some = s.add(&[15, some]);
-    let named = [("a", i8), ("b", i64), ("c", f32), ("d", char), ("e", pair), ("f", array), ("g", some), ("h", unit)];
-    let fields = named.map(|(name, of)| (name, "", if name == "g" { MAY_MISS | BY_NAME_ONLY } else { 0 }, of));
+    let named =
+        [("a", i8), ("b", i64), ("c", f32), ("d", char), ("e", pair), ("f", array), ("g", some), ("h", unit)];
+    let fields =
+        named.map(|(name, of)| (name, "", if name == "g" { MAY_MISS | BY_NAME_ONLY } else { 0 }, of));
     let root = s.structure("Numbers", 0, &fields);
     let shape = s.finish(2, root);
-    let x = Numbers { a: -128, b: i64::MIN, c: 0.1, d: '\u{1F600}', e: (1, "é".into()), f: [1, 2, 3], g: Some(Some(4)), h: () };
+    let x = Numbers {
+        a: -128,
+        b: i64::MIN,
+        c: 0.1,
+        d: '\u{1F600}',
+        e: (1, "é".into()),
+        f: [1, 2, 3],
+        g: Some(Some(4)),
+        h: (),
+    };
     same(shape, &x);
     noise(shape, &x);
     damaged::<Numbers>(shape, &serde_json::to_string(&x).unwrap());
@@ -403,7 +434,14 @@ fn defaults_aliases_and_unknown_fields() {
     let some = read_blood(&FORMATS[0], shape, br#"{"user":"n"}"#).unwrap();
     assert_eq!(serde_json::to_string(&some).unwrap(), r#"{"name":"n"}"#);
     // Blood fills the defaults in, so only what is refused can be compared.
-    for json in [r#"{"user":"n","x":1}"#, r#"{"user":"n","name":"m"}"#, r#"{"port":1}"#, r#"[]"#, "3", r#"{"name":"n","port":70000}"#] {
+    for json in [
+        r#"{"user":"n","x":1}"#,
+        r#"{"user":"n","name":"m"}"#,
+        r#"{"port":1}"#,
+        r#"[]"#,
+        "3",
+        r#"{"name":"n","port":70000}"#,
+    ] {
         let theirs = serde_json::from_str::<Config>(json).unwrap_err().to_string();
         assert_eq!(read_blood(&FORMATS[0], shape, json.as_bytes()).unwrap_err(), theirs);
     }
@@ -464,7 +502,8 @@ figure!(Untagged, #[serde(untagged)]);
 fn figure(of: &str, id: u64, flags: u64, tags: [&str; 2]) -> &'static Shape {
     let mut s = Shapes::default();
     let [i64, u8, text, u64] = [I64, U8, STR, U64].map(|k| s.add(&[k]));
-    let (place, name) = (s.structure("Place", 0, &[("x", "", 0, i64), ("y", "", 0, i64)]), s.add(&[15, text]));
+    let (place, name) =
+        (s.structure("Place", 0, &[("x", "", 0, i64), ("y", "", 0, i64)]), s.add(&[15, text]));
     let sizes = s.add(&[17, text, u64]);
     let variants: [(&str, u64, u64, &[Field]); 4] = [
         ("Empty", 0, 0, &[]),
@@ -494,7 +533,12 @@ fn an_enum_with_an_internal_tag() {
         same(shape, &x);
         damaged_but::<Internal>(shape, &serde_json::to_string(&x).unwrap(), by_outcome);
     }
-    for json in [r#"{"x":1,"y":2,"type":"At"}"#, r#"{"k":5,"type":"Sizes"}"#, r#"{"w":1,"type":"Box","name":"n"}"#, r#"{"type":"At","x":1,"type":"At","y":2}"#] {
+    for json in [
+        r#"{"x":1,"y":2,"type":"At"}"#,
+        r#"{"k":5,"type":"Sizes"}"#,
+        r#"{"w":1,"type":"Box","name":"n"}"#,
+        r#"{"type":"At","x":1,"type":"At","y":2}"#,
+    ] {
         same_json_but::<Internal>(shape, json.as_bytes(), |ours, theirs| ours.starts_with(theirs));
     }
 }
@@ -572,8 +616,10 @@ fn rows_and_pairs() {
     let shape = s.finish(17, root);
     let _expected = expect::<0>(shape);
     let rows = "price,name,count\n0.5,nut,3\n1.5,\"a,b\",4\n";
-    let theirs: Vec<Line> = csv::Reader::from_reader(rows.as_bytes()).deserialize().map(Result::unwrap).collect();
-    let ours: Vec<Value> = csv::Reader::from_reader(rows.as_bytes()).deserialize().map(Result::unwrap).collect();
+    let theirs: Vec<Line> =
+        csv::Reader::from_reader(rows.as_bytes()).deserialize().map(Result::unwrap).collect();
+    let ours: Vec<Value> =
+        csv::Reader::from_reader(rows.as_bytes()).deserialize().map(Result::unwrap).collect();
     fn table<T: Serialize>(all: &[T]) -> String {
         let mut to = csv::Writer::from_writer(Vec::new());
         all.iter().for_each(|x| to.serialize(x).unwrap());
@@ -616,7 +662,13 @@ fn speed() {
     let [u32, u64, i32, f64, text, bool] = [U32, U64, I32, F64, STR, BOOL].map(|k| s.add(&[k]));
     let line = s.structure("Line", 0, &[("name", "", 0, text), ("count", "", 0, u32), ("price", "", 0, f64)]);
     let (lines, note, tags) = (s.add(&[16, line]), s.add(&[15, text]), s.add(&[17, text, i32]));
-    let fields = [("id", "", 0, u64), ("note", "", 3, note), ("paid", "", 0, bool), ("lines", "", 0, lines), ("tags", "", 0, tags)];
+    let fields = [
+        ("id", "", 0, u64),
+        ("note", "", 3, note),
+        ("paid", "", 0, bool),
+        ("lines", "", 0, lines),
+        ("tags", "", 0, tags),
+    ];
     let order = s.structure("Order", 0, &fields);
     let root = s.add(&[16, order]);
     let shape = s.finish(30, root);
@@ -636,7 +688,12 @@ fn speed() {
         let reading = (best(|| read::<Vec<Order>>(format, &bytes)), best(|| read::<Value>(format, &bytes)));
         println!(
             "{:14} {:7} bytes: write {:.2} ms, derive {:.2}; read {:.2} ms, derive {:.2}",
-            format.name, bytes.len(), writing.1, writing.0, reading.1, reading.0
+            format.name,
+            bytes.len(),
+            writing.1,
+            writing.0,
+            reading.1,
+            reading.0
         );
     }
 }

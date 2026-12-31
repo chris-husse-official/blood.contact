@@ -24,8 +24,8 @@
 
 use crate::subset::{Crate, Function, Shape, Start};
 use crate::wrappers::{
-    Argument, argument, call, declared_arguments, declared_result, extern_function, future, needs_out, prepared,
-    slots, stored, types,
+    Argument, argument, call, declared_arguments, declared_result, extern_function, future, needs_out,
+    prepared, slots, stored, types,
 };
 use std::fmt::Write;
 
