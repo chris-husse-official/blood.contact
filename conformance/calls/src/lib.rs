@@ -212,6 +212,29 @@ pub struct Bag {
     items: Vec<Item>,
 }
 
+/// An object of one byte, so a list has them at every address.
+#[cfg_attr(blood, blood::visible)]
+pub struct Tiny {
+    n: u8,
+}
+
+impl Tiny {
+    pub fn n(&self) -> u8 {
+        self.n
+    }
+    pub fn double(&mut self) {
+        self.n *= 2;
+    }
+}
+
+/// Lends each to be changed, and then all to be read.
+#[cfg_attr(blood, blood::visible)]
+pub fn each_tiny(count: u8, change: impl FnMut(&mut Tiny), read: impl FnMut(&Tiny)) {
+    let mut all: Vec<_> = (0..count).map(|n| Tiny { n }).collect();
+    all.iter_mut().for_each(change);
+    all.iter().for_each(read);
+}
+
 /// A part of a text, which it borrows.
 #[cfg_attr(blood, blood::visible)]
 pub struct Part<'t> {

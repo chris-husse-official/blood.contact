@@ -154,6 +154,14 @@ test "objects that are lent" {
     }
 }
 
+test "objects at any address" {
+    provide { calls.Rust } {
+        let seen: Vec<u8> = []
+        calls.each_tiny(5, { mut t => if t.n() != 3 { t.double() } }, { t => seen.push(t.n()) })
+        assert seen == [0, 2, 4, 3, 8]
+    }
+}
+
 test "objects that change hands" {
     provide { calls.Rust } {
         let bag = calls.Bag.fill(4) { i => calls.Item.new(i, "x") }
