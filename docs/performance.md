@@ -80,6 +80,20 @@ its own, and may build the calls into its loop.
 - A channel costs what it costs in Rust. A struct with a text through two channels and a task of tokio, 64 at a time (the last row
   of `just bench-net`): 481 ns in Rust, 515 ns in Blood.
 
+`just bench-containers`: lists of 100,000 values, nanoseconds for each value, at a load of 16. "Rust" passes a list of its own.
+
+| | Rust: `u64` | Blood, exact | Rust: `Item` | Blood |
+| --- | ---: | ---: | ---: | ---: |
+| `Vec<T>` there, `Vec<T>` back | 0 | 0.3 | 0 | 6.8 |
+| `&[T]`, one value is looked at | 0 | 0 | 0 | 3.4 |
+| `&mut Vec<T>`, no change | 0 | 0.3 | 0 | 6.8 |
+| `par_sort` of a `&mut [T]` (rayon) | 5.0 | 4.6 | 6.5 | 27 |
+
+- In Rust each value of Blood's has the address of its glue in front, so Rust needs a list of its own: 3.4 ns for each value and way,
+  all in one call. Most of it is memory that nobody has touched before; for lists of 100 values it is 1 to 2 ns.
+- Exact numbers are the same bytes on both sides. A slice stays where it is, and only a whole `Vec<u64>` that Rust takes over is copied.
+- What sorts and searches costs more than the move: each comparison is a call into Blood.
+
 ## A closure of Blood that Rust calls
 
 The time of each row as a whole, the minimum of 80 samples at a load of 15 to 20, contract v3. "Rust" calls a closure of

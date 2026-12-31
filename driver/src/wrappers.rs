@@ -403,11 +403,12 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
             let Shape::Element { number, .. } = **element else { unreachable!("refused as an element") };
             let (how, mutable, lent) =
                 if *mutable { ("change_list", "mut ", "&mut *") } else { ("lend_list", "", "&*") };
-            let list = self::element(how, number, &format!("{a}, {len}"));
+            // Blood has an address as a number of 64 bits, on every target.
+            let list = self::element(how, number, &format!("{a} as usize as *const u64, {len}"));
             Argument {
                 prepared: format!("let {mutable}{a} = unsafe {{ {list} }};"),
                 passed: format!("{lent}{a}"),
-                ..new(format!("{a}: *const u64, {a}_len: u64"), String::new())
+                ..new(format!("{a}: u64, {a}_len: u64"), String::new())
             }
         }
         Shape::Slice { mutable, element } => {
