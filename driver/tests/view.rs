@@ -469,6 +469,128 @@ fn data_reaches_its_parts() {
     assert_eq!(view["functions"].find("name", "kinds")["result"], Json::parse(kinds));
 }
 
+/// A `char`, a tuple and a short array cross as words like any plain value. In a result, a tuple may also hold borrows,
+/// each with its own lenders.
+#[test]
+fn tuples_arrays_and_chars_in_the_view() {
+    let view = compiled(
+        "use std::{borrow::Cow, collections::HashMap};
+         const SIZE: usize = 2 + 2;
+         #[blood::visible] pub struct Obj { name: String, sizes: HashMap<String, u64>, copied: Copied }
+         #[blood::visible] #[derive(Clone, Copy)] pub struct Copied(u8);
+         #[blood::visible] pub struct Cell { pub at: (u32, u32), pub mark: char, pub rgba: [u8; SIZE] }
+         #[blood::visible] pub struct Long { pub hash: [u8; 33] }
+         #[blood::visible] pub fn plain(a: char, b: (u8, char), c: &[u8; 32], d: Option<(f32, [i16; 2])>, e: &Cell) -> (Cell, [char; 2]) { loop {} }
+         #[blood::visible] pub fn owned(x: &str) -> Option<(String, [Vec<u8>; 2])> { loop {} }
+         #[blood::visible] pub fn sent(x: (String, u8), y: &[(u8, u8)], z: &[Cell], long: Long) -> [u8; 33] { loop {} }
+         #[blood::visible] pub fn cow<'a>(x: &'a str) -> Cow<'a, str> { x.into() }
+         #[blood::visible] pub fn cows<'a>(x: &'a str, y: &Obj) -> Vec<Cow<'a, str>> { vec![x.into()] }
+         #[blood::visible] pub fn part<'a>(x: &'a Cow<'static, str>, y: &str) -> usize { x.len() }
+         #[blood::visible] pub fn split<'a>(x: &'a str, y: &Obj) -> Option<(&'a str, &'a str, usize)> { loop {} }
+         #[blood::visible] pub fn two<'a, 'b>(x: &'a str, y: &'b Obj) -> Result<(&'b Obj, (Option<&'a str>, &'static str)), char> { loop {} }
+         #[blood::visible] pub struct Entries<'a>(std::collections::hash_map::Iter<'a, String, u64>);
+         impl<'a> Iterator for Entries<'a> { type Item = (&'a String, &'a u64); fn next(&mut self) -> Option<Self::Item> { self.0.next() } }
+         impl Obj { pub fn text(&self) -> Option<&Cow<'static, str>> { None } pub fn nested(&self) -> &Option<&'static u64> { loop {} } }",
+    );
+    let function = |name: &str| view["functions"].find("name", name);
+    let json = |text: &str| Json::parse(text);
+    let tuple = |parts: &[&str]| format!(r#"{{"kind": "tuple", "parts": [{}]}}"#, parts.join(", "));
+    let array = |of: &str, len: u8| format!(r#"{{"kind": "array", "of": {{"kind": "{of}"}}, "len": {len}}}"#);
+    let kind = |kind: &str| format!(r#"{{"kind": "{kind}"}}"#);
+    let named = |name: &str| format!(r#"{{"kind": "named", "name": "{name}"}}"#);
+    let option = |of: &str| format!(r#"{{"kind": "option", "of": {of}}}"#);
+
+    let cell = format!(
+        r#"{{"name": "Cell", "kind": "struct", "fields": [{{"name": "at", "type": {}}}, {{"name": "mark", "type": {}}}, {{"name": "rgba", "type": {}}}]}}"#,
+        tuple(&[&kind("u32"), &kind("u32")]),
+        kind("char"),
+        array("u8", 4)
+    );
+    assert_eq!(*view["types"].find("name", "Cell"), json(&cell));
+    assert_eq!(view["types"].find("name", "Long")["stream"], Json::Bool(true));
+    let parameters: Vec<_> = function("plain")["params"].list().iter().map(|p| p["type"].clone()).collect();
+    let reference = |to: &str| format!(r#"{{"kind": "ref", "mut": false, "to": {to}}}"#);
+    let want = [
+        kind("char"),
+        tuple(&[&kind("u8"), &kind("char")]),
+        reference(&array("u8", 32)),
+        option(&tuple(&[&kind("f32"), &array("i16", 2)])),
+        reference(&named("Cell")),
+    ];
+    assert_eq!(parameters, want.map(|w| json(&w)));
+    assert_eq!(function("plain")["result"], json(&tuple(&[&named("Cell"), &array("char", 2)])));
+    let bytes = r#"{"kind": "vec", "of": {"kind": "u8"}}"#;
+    let two = format!(r#"{{"kind": "array", "of": {bytes}, "len": 2}}"#);
+    assert_eq!(function("owned")["result"], json(&option(&tuple(&[&kind("string"), &two]))));
+    // Of any size, or a slice that the two languages do not lay out alike.
+    let sent = function("sent");
+    assert!(sent["params"].list().iter().all(|p| p["type"]["kind"].str() == "stream"), "{sent:?}");
+    assert_eq!(sent["result"]["kind"].str(), "stream");
+
+    // What is a copy borrows from nothing.
+    assert_eq!(
+        (&function("cow")["result"], &function("cow")["borrows"]),
+        (&json(&kind("string")), &Json::Null)
+    );
+    assert_eq!(
+        (function("cows")["result"]["kind"].str(), &function("cows")["borrows"]),
+        ("stream", &Json::Null)
+    );
+    assert_eq!(function("part")["params"].list()[0]["type"]["kind"].str(), "stream");
+    let borrows = |text: &str| json(text);
+    assert_eq!(
+        function("split")["result"],
+        json(&option(&tuple(&[&kind("str"), &kind("str"), &kind("usize")])))
+    );
+    assert_eq!(function("split")["borrows"], borrows(r#"[[{"param": 0}], [{"param": 0}]]"#));
+    let inner = tuple(&[&option(&kind("str")), &kind("str")]);
+    assert_eq!(function("two")["result"], json(&tuple(&[&reference(&named("Obj")), &inner])));
+    assert_eq!(function("two")["borrows"], borrows(r#"[[{"param": 1}], [{"param": 0}], []]"#));
+    assert_eq!(function("next")["result"], json(&option(&tuple(&[&kind("str"), &kind("u64")]))));
+    assert_eq!(function("next")["borrows"], passed_on(0, 0));
+    assert_eq!(function("text")["result"], json(&option(&kind("str"))));
+    assert_eq!(function("text")["borrows"], from_parameter(0));
+    assert_eq!(function("nested")["result"], json(&option(&kind("u64"))));
+}
+
+/// A type whose fields are public looks like data. If it is none, the view says so, and why.
+#[test]
+fn objects_with_public_fields_in_the_view() {
+    let view = compiled(
+        "#[blood::visible] pub struct Half { pub name: String, secret: u8 }
+         #[blood::visible] pub struct Holds { pub part: Inner }
+         #[blood::visible] pub enum Shared { Text(std::sync::Arc<u8>), Nothing }
+         #[blood::visible] pub struct Inner { x: u8 }
+         #[blood::visible] pub struct Whole { pub x: Vec<String> }",
+    );
+    for name in ["Half", "Holds", "Shared", "Inner"] {
+        assert_eq!(view["types"].find("name", name)["kind"].str(), "object", "{name}");
+    }
+    let half = skipped(&view, "Half");
+    assert!(half.contains("is an object") && half.contains("has a private field"), "{half}");
+    let holds = skipped(&view, "Holds");
+    assert!(holds.contains("holds a `Inner` (through `Holds.part`), which has a private field"), "{holds}");
+    assert!(skipped(&view, "Shared").contains("(through `Shared::Text.0`), which is shared"));
+    let items: Vec<_> = view["skipped"].list().iter().map(|s| s["item"].str()).collect();
+    assert_eq!(items, ["Half", "Holds", "Shared"], "nothing about `Inner`, which hides all it has");
+}
+
+/// The impl for a type that crosses as another one writes that other one.
+#[test]
+fn lists_of_stand_ins_are_no_blocks() {
+    let view = compiled(
+        "use std::os::unix::fs::PermissionsExt;
+         #[blood::expose(as = Mode)] pub use std::fs::Permissions;
+         #[blood::visible] pub struct Mode { pub bits: u32 }
+         impl From<&Permissions> for Mode { fn from(x: &Permissions) -> Mode { Mode { bits: x.mode() } } }
+         impl From<Mode> for Permissions { fn from(x: Mode) -> Permissions { Permissions::from_mode(x.bits) } }
+         #[blood::visible] pub fn all() -> Vec<Permissions> { vec![] }
+         #[blood::visible] pub fn modes() -> Vec<Mode> { vec![] }",
+    );
+    let flat = |name: &str| view["functions"].find("name", name)["result"]["of"]["flat"].clone();
+    assert_eq!((flat("modes"), flat("all")), (Json::Bool(true), Json::Bool(false)));
+}
+
 /// A struct that is packed crosses as its fields, which are copied and never borrowed.
 #[test]
 fn packed_structs_as_words() {

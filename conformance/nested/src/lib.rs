@@ -21,6 +21,16 @@ pub enum Key {
     Nothing,
 }
 
+/// The same with a `bool` and padding.
+#[cfg_attr(blood, blood::visible)]
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Marked {
+    pub id: u32,
+    pub on: bool,
+    pub at: Point,
+}
+
 /// Holds itself in every way there is.
 #[cfg_attr(blood, blood::visible)]
 #[derive(Clone, Debug, PartialEq)]
@@ -135,6 +145,17 @@ pub fn mixed(first: Vec<String>, n: u8, tree: &Tree, name: &str, rest: &[String]
 #[cfg_attr(blood, blood::visible)]
 pub fn joined(text: String, bytes: Vec<u8>, sizes: Vec<usize>, points: Vec<Point>) -> String {
     format!("{text} {bytes:?} {sizes:?} {}", points.iter().map(|p| p.x + p.tag as f64).sum::<f64>())
+}
+
+/// Lists in a value that Blood sends, each one block.
+#[cfg_attr(blood, blood::visible)]
+pub fn sum(bytes: Option<Vec<u8>>) -> u64 {
+    bytes.unwrap_or_default().iter().map(|b| u64::from(*b)).sum()
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub fn marked(lists: &[Vec<Marked>]) -> u64 {
+    lists.iter().flatten().filter(|m| m.on).map(|m| u64::from(m.id) + m.at.x as u64 + u64::from(m.at.tag)).sum()
 }
 
 #[cfg_attr(blood, blood::visible)]

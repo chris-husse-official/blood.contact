@@ -10,6 +10,8 @@ Reply N(is_made)(uint64_t n, const uint64_t *words, uint64_t len, const char *te
 Reply N(points)(uint64_t *out, uint64_t n);
 Reply N(deep)(uint64_t *out, uint64_t n);
 Reply N(depth)(const uint64_t *words, uint64_t len, const char *texts, uint64_t texts_len);
+Reply N(sum)(const uint64_t *words, uint64_t len, const char *texts, uint64_t texts_len);
+Reply N(marked)(const uint64_t *words, uint64_t len, const char *texts, uint64_t texts_len);
 Reply N(0release)(const uint64_t *parts);
 
 int main(void) {
@@ -32,6 +34,24 @@ int main(void) {
     /* A variant that is not there. */
     const uint64_t variant[] = {0, 77, 0};
     CHECK(GOT(N(mixed)(out, 1, "", 0, variant, 3, "", 0)) == 2);
+
+    /* A list as one block. What is left of the last word says nothing. */
+    const uint64_t bytes[] = {1, 9, 0x0101010101010101, 0xffffffffffffff02};
+    Reply sum = N(sum)(bytes, 4, "", 0);
+    CHECK(sum.status == 0 && sum.word == 10);
+    CHECK(N(sum)(bytes, 3, "", 0).status == 2);
+    const uint64_t all_memory[] = {1, UINT64_MAX, 0, 0};
+    CHECK(N(sum)(all_memory, 4, "", 0).status == 2);
+    /* 2^61 elements of 32 bytes: the size alone would be 0. */
+    const uint64_t overflow[] = {1, UINT64_C(1) << 59, 0, 0};
+    CHECK(N(marked)(overflow, 4, "", 0).status == 2);
+    struct { uint64_t lists, len; struct { uint32_t id; uint8_t on; double x, y; uint8_t tag; } all[2]; } marked =
+        {1, 2, {{5, 1, 2.0, 0.0, 3}, {100, 0, 0.0, 0.0, 0}}};
+    Reply m = N(marked)((uint64_t *)&marked, sizeof marked / 8, "", 0);
+    CHECK(m.status == 0 && m.word == 10);
+    /* No `bool`. */
+    marked.all[1].on = 2;
+    CHECK(N(marked)((uint64_t *)&marked, sizeof marked / 8, "", 0).status == 2);
 
     /* What is larger than what the thread keeps belongs to the caller. */
     CHECK(GOT(N(points)(out, 3)) == 0 && out[1] == 10 && out[4] == 0);
