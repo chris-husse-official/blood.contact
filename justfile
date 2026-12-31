@@ -5,8 +5,8 @@ set positional-arguments
 root := justfile_directory()
 
 # The Blood compiler of `blood-fork/`, and the std store that this very binary has built.
-blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-clos22"))
-export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-clos22"))
+blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-refsa12"))
+export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-refsa12"))
 
 # Blood's databases of the test packages, and what is known about their last runs.
 work := root / "target/e2e"
@@ -196,12 +196,12 @@ wasm: _tools _wasm-libraries _wasm-all
 
 # One after the other: cargo writes a library again even if nothing has changed, so two builds of one crate disturb
 # each other.
-_wasm-libraries: (_wasm-suite-library "geom") (_wasm-suite-library "rope") (_wasm-suite-library "shapes") (_wasm-suite-library "tokenize") (_wasm-suite-library "speed") (_wasm-suite-library "threads") (_wasm-suite-library "json") (_wasm-suite-library "nested") (_wasm-suite-library "generic") (_wasm-suite-library "formats") (_wasm-suite-library "calls") (_wasm-library "shapes" "wasm32-wasip1" (root / "e2e/wasm/rust-wasi")) (_wasm-library "shapes" "wasm32-unknown-unknown" (root / "e2e/wasm/rust-web"))
+_wasm-libraries: (_wasm-suite-library "geom") (_wasm-suite-library "rope") (_wasm-suite-library "shapes") (_wasm-suite-library "tokenize") (_wasm-suite-library "speed") (_wasm-suite-library "threads") (_wasm-suite-library "lend") (_wasm-suite-library "json") (_wasm-suite-library "nested") (_wasm-suite-library "generic") (_wasm-suite-library "formats") (_wasm-suite-library "calls") (_wasm-library "shapes" "wasm32-wasip1" (root / "e2e/wasm/rust-wasi")) (_wasm-library "shapes" "wasm32-unknown-unknown" (root / "e2e/wasm/rust-web"))
 
 _wasm-suite-library package: (_wasm-library package "wasm32-wasip1" (work / "wasm" / package / "rust-wasi"))
 
 [parallel]
-_wasm-all: (_wasm-suite "geom") (_wasm-suite "rope") (_wasm-suite "shapes") (_wasm-suite "tokenize") (_wasm-suite "speed") (_wasm-suite "threads") (_wasm-suite "json") (_wasm-suite "nested") (_wasm-suite "generic") (_wasm-suite "formats") (_wasm-suite "calls") _wasm-ends _wasm-web
+_wasm-all: (_wasm-suite "geom") (_wasm-suite "rope") (_wasm-suite "shapes") (_wasm-suite "tokenize") (_wasm-suite "speed") (_wasm-suite "threads") (_wasm-suite "lend") (_wasm-suite "json") (_wasm-suite "nested") (_wasm-suite "generic") (_wasm-suite "formats") (_wasm-suite "calls") _wasm-ends _wasm-web
 
 # `blood test` runs on the host only, so a program is made of the package's tests, with `e2e/wasm/tests.awk`.
 _wasm-suite package:
