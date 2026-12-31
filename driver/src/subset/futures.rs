@@ -11,7 +11,7 @@
 //!
 //! The last one is for functions that are not `async` and still use the runtime, such as tokio's `UnixListener::bind`
 //! and `interval`: each such call, and each drop of an object, runs it first. Nothing in a signature says which ones
-//! need it.
+//! need it. With it, an operation has begun when Blood gets it: see [`crate::operations`].
 
 use super::{Collector, Crate, ExposedType, Function, Object, Shape, Skipped, Start, values};
 use crate::borrows;

@@ -226,7 +226,7 @@ const PRELUDE: &str = r#"
             progress: Mutex::new(Progress { step: Step::Running(future), task: rt::option::Option::None }),
             store,
         });
-        spawn(Task(operation.clone()));
+        begin(Task(operation.clone()));
         Reply { status: 0, word: Arc::into_raw(operation) as usize as u64 }
     }
 
@@ -378,6 +378,7 @@ pub fn operations(krate: &Crate) -> String {
 ",
                 awaited.block_on, start.spawn
             );
+            source += &begin(krate);
             let [wait_for, cancel, first, listen, leave] = shared_symbols(krate);
             let word = "Reply { status: 0, word: wait_for(unsafe { head(operation) }, nanoseconds) as u64 }";
             let declared = ["operation: u64", "nanoseconds: u64"].map(String::from);
@@ -405,6 +406,31 @@ pub fn operations(krate: &Crate) -> String {
 /// Of the functions that work for every operation.
 pub fn shared_symbols(krate: &Crate) -> [String; 5] {
     SHARED.map(|name| format!("__blood_{}__0{name}", krate.name))
+}
+
+/// Hands a new operation to the runtime. If the crate can get the thread ready for that, the future first goes to where it
+/// waits: whoever has started an operation can rely on that, as after a call in Rust that returns a future. One that ends
+/// there needs no task. The task asks a future again that has not, so no wake is lost.
+fn begin(krate: &Crate) -> String {
+    let Some(enter) = &krate.enter else {
+        return "
+    fn begin(task: impl rt::future::Future<Output = ()> + rt::marker::Send + 'static) {
+        spawn(task)
+    }
+"
+        .into();
+    };
+    format!(
+        "
+    fn begin(mut task: impl rt::future::Future<Output = ()> + rt::marker::Unpin + rt::marker::Send + 'static) {{
+        {enter}();
+        let mut context = Context::from_waker(Waker::noop());
+        if rt::pin::Pin::new(&mut task).poll(&mut context).is_pending() {{
+            spawn(task);
+        }}
+    }}
+"
+    )
 }
 
 fn start_wrapper(function: &Function, start: &Start) -> String {

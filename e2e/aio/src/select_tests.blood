@@ -27,6 +27,27 @@ test "the first of several operations" {
     }
 }
 
+/// An operation has begun when Blood gets it: it has run to where it waits for the first time, or to its end.
+test "nothing is missed after the start" {
+    provide { aio.Rust } {
+        let bell = aio.Notify.new()
+        let missed: u64 = 0
+        for _ in 0..2000 {
+            let waiting = bell.start_notified()
+            // For those who wait now, and nobody else.
+            bell.notify_waiters()
+            if !waiting.wait_timeout(std.time.millis(50)) { missed += 1; bell.notify_one() }
+            waiting.wait()
+        }
+        bell.notify_one()
+        let at_once = bell.start_notified()
+        let ended = at_once.is_finished()
+        at_once.wait()
+        bell.release()
+        assert missed == 0 && ended
+    }
+}
+
 /// A server for lines that ends when it is told to: one thread waits for the next line, and for the end.
 test "a loop that waits for lines and for the end" {
     provide { aio.Rust } {
