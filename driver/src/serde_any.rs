@@ -4,17 +4,13 @@
 // The function that comes with each value knows its type. It says what serde sees of the value, as words and a text,
 // and makes one from such words. The other side is `std/rust/any_serde.blood` of Blood.
 //
-// `Deserialize` has no value that could bring the function. So the wrapper of a function that may read one says which
-// it is, for as long as the call lasts: see [`expect`]. The driver refuses each function that could give Rust something
-// to make such a value with at another time.
+// `Deserialize` has no value that could bring the function: see `Making` in `erased.rs`.
 
 use super::rt;
 use super::serde::de::{Deserialize, Deserializer, Error};
 use super::serde::ser::{Serialize, Serializer};
-use super::serde_bridge::{self, Blood, Shape};
-use crate::__blood_any::{Any, ask};
-use rt::cell::Cell;
-use rt::marker::PhantomData;
+use super::serde_bridge::{self, Blood};
+use crate::__blood_any::{Any, ELSEWHERE, ask, making, remember};
 use rt::mem::MaybeUninit;
 use rt::option::Option::{self, None, Some};
 use rt::prelude::v1::*;
@@ -61,93 +57,38 @@ impl Drop for Sent {
     }
 }
 
-/// The description of the type that `glue` is for.
+/// What `serde_bridge` calls the type that `glue` is for.
 ///
 /// # Safety
 /// See [`Sent::ask`].
-unsafe fn shape(glue: u64, low: u64, high: u64) -> &'static Shape {
-    let mut handle = serde_bridge::known(low, high);
-    if handle == 0 {
-        let sent = unsafe { Sent::ask(glue, DESCRIBE, 0) };
-        handle = serde_bridge::describe(low, high, sent.words(), sent.text());
+unsafe fn handle(glue: u64, low: u64, high: u64) -> u64 {
+    let known = serde_bridge::known(low, high);
+    if known != 0 {
+        return known;
     }
-    unsafe { serde_bridge::shape(handle) }
+    let sent = unsafe { Sent::ask(glue, DESCRIBE, 0) };
+    serde_bridge::describe(low, high, sent.words(), sent.text())
 }
 
 impl<const N: usize, const P: usize> Serialize for Any<N, P> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let glue = self.glue();
         let sent = unsafe { Sent::ask(glue, WRITE, self.address()) };
-        let shape = unsafe { shape(glue, sent.room[1], sent.room[2]) };
+        let shape = unsafe { serde_bridge::shape(handle(glue, sent.room[1], sent.room[2])) };
         Blood::<0>::lent(shape, sent.words(), sent.text()).serialize(s)
-    }
-}
-
-/// How a value for one type parameter is made.
-#[derive(Clone, Copy)]
-struct Making {
-    glue: u64,
-    /// The words that a value has in place.
-    size: usize,
-    /// Of the type, once it has been needed.
-    shape: Option<&'static Shape>,
-}
-
-rt::thread_local! {
-    /// For each type parameter of the running function that may be read.
-    static MAKING: [Cell<Option<Making>>; 8] = const { [const { Cell::new(None) }; 8] };
-}
-
-/// Until this is dropped, an `Any<N, P>` that is deserialized on this thread is of the type that the glue is for.
-pub struct Expected<const P: usize> {
-    before: Option<Making>,
-    /// Not `Send`: it belongs to its thread.
-    _thread: PhantomData<*const ()>,
-}
-
-/// # Safety
-/// `glue` is a function of Blood for the type of which each `Any<N, P>` in the call is, and it knows how to read one.
-#[inline]
-pub unsafe fn expect<const P: usize>(glue: u64, size: usize) -> Expected<P> {
-    expected(Some(Making { glue, size, shape: None }))
-}
-
-/// Until this is dropped, none can be made: for a value that is dropped while another function runs.
-#[inline]
-pub fn expect_none<const P: usize>() -> Expected<P> {
-    expected(None)
-}
-
-#[inline]
-fn expected<const P: usize>(making: Option<Making>) -> Expected<P> {
-    // A value can be dropped when its thread has ended already. Then nothing is read any more, either.
-    let before = MAKING.try_with(|all| all[P].replace(making)).unwrap_or(None);
-    Expected { before, _thread: PhantomData }
-}
-
-impl<const P: usize> Drop for Expected<P> {
-    #[inline]
-    fn drop(&mut self) {
-        let _ = MAKING.try_with(|all| all[P].set(self.before));
     }
 }
 
 impl<'de, const N: usize, const P: usize> Deserialize<'de> for Any<N, P> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let making = MAKING.with(|all| all[P].get()).filter(|making| making.size == N);
-        let Some(mut making) = making else {
-            return Err(D::Error::custom(
-                "the Rust library makes a Blood value on another thread than the one that called it",
-            ));
-        };
-        let shape = making.shape.unwrap_or_else(|| {
+        let Some(mut making) = making::<P>(N) else { return Err(D::Error::custom(ELSEWHERE)) };
+        if making.shape == 0 {
             let mut id = [0; 2];
             unsafe { ask(making.glue, IDENTIFY, 0, id.as_mut_ptr() as usize as u64) };
-            let shape = unsafe { shape(making.glue, id[0], id[1]) };
-            making.shape = Some(shape);
-            MAKING.with(|all| all[P].set(Some(making)));
-            shape
-        });
+            making.shape = unsafe { handle(making.glue, id[0], id[1]) };
+            remember::<P>(making);
+        }
+        let shape = unsafe { serde_bridge::shape(making.shape) };
         let (words, text) = serde_bridge::read(shape, d)?;
         let ([a, b, c], [d, e, f]) = (super::hand_over(words), super::hand_over(text.into_bytes()));
         let parts = [a, b, c, d, e, f];

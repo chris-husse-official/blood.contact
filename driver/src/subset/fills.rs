@@ -125,12 +125,19 @@ impl<'tcx> Collector<'_, 'tcx> {
         for p in own.iter().filter(is_type) {
             // Numbers without gaps: a parameter that Rust fills has none.
             let known = self.candidates(item, args, p, of_type);
+            // A text that only has to be written somewhere is lent, and not moved.
+            let text_first = known.first().is_some_and(|ty| *ty == tcx.types.str_) && self.is_written(item, p);
             found = (found.iter())
                 .flat_map(|some| {
                     let number = |ty: &&Ty<'tcx>| erased::parameter(tcx, **ty).is_some_and(|n| n >= count);
                     let new =
                         erased::stand_in(tcx, erased::WORDS, count + some.iter().filter(number).count());
-                    std::iter::once(new).chain(known.iter().copied()).map(|ty| [&some[..], &[ty]].concat())
+                    let all = if text_first {
+                        known.iter().copied().chain([new]).collect::<Vec<_>>()
+                    } else {
+                        std::iter::once(new).chain(known.iter().copied()).collect()
+                    };
+                    all.into_iter().map(|ty| [&some[..], &[ty]].concat())
                 })
                 .take(TRIES)
                 .collect();
@@ -146,6 +153,25 @@ impl<'tcx> Collector<'_, 'tcx> {
             })
         };
         found.into_iter().map(with).find(|args| erased::holds(tcx, item, args))
+    }
+
+    /// Whether an argument is a `p` itself or an `Option` of one, of which `item` wants nothing but the text.
+    fn is_written(&self, item: DefId, p: &ty::GenericParamDef) -> bool {
+        let tcx = self.tcx;
+        let is_it = |ty: Ty<'tcx>| ty.is_param(p.index);
+        let bounds = tcx.predicates_of(item).instantiate_identity(tcx).predicates;
+        let asks = |name| {
+            bounds.iter().any(|bound| match bound.kind().skip_binder() {
+                ClauseKind::Trait(of) => is_it(of.self_ty()) && tcx.is_diagnostic_item(name, of.def_id()),
+                _ => false,
+            })
+        };
+        let inputs = tcx.fn_sig(item).instantiate_identity().skip_binder().inputs();
+        let value = |ty: Ty<'tcx>| match *ty.kind() {
+            ty::Adt(adt, args) if self.is_option(adt) => args.type_at(0),
+            _ => ty,
+        };
+        (asks(sym::Display) || asks(sym::ToString)) && inputs.iter().any(|ty| is_it(value(*ty)))
     }
 
     /// What the parameter `p` of `item` could be, next to a new one of Blood.

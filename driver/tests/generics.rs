@@ -252,8 +252,58 @@ fn a_text_for_a_trait_of_a_library() {
     let list = Json::parse(r#"{"kind": "vec", "of": {"kind": "u8"}}"#);
     assert_eq!(of("keep")["params"].list()[0]["type"], list);
     refused(
-        "#[blood::visible] pub fn show(what: impl std::fmt::Debug) { println!(\"{what:?}\") }",
-        &["Debug`", "no type of Blood"],
+        "#[blood::visible] pub fn show(what: impl std::fmt::Pointer) { println!(\"{what:p}\") }",
+        &["Pointer`", "no type of Blood"],
+    );
+}
+
+/// Whatever has a text in Blood can be printed, and Rust can make what has a default in Blood.
+#[test]
+fn texts_and_defaults() {
+    let view = view(
+        "use std::{collections::HashMap, fmt::{Debug, Display}, hash::Hash};
+         #[blood::expose] pub type Table<K: Hash + Eq, V> = HashMap<K, V>;
+         #[blood::visible] pub fn printed<T: Debug>(values: &[T]) -> String { format!(\"{values:?}\") }
+         #[blood::visible] pub fn joined<T: Display>(values: Vec<T>, by: &T) -> String { format!(\"{}{by}\", values[0]) }
+         #[blood::visible] pub fn at<K: Hash + Eq, V: Default>(table: &mut Table<K, V>, key: K) -> &mut V {
+             table.entry(key).or_default()
+         }
+         #[blood::visible] pub fn made<T: Default>() -> T { T::default() }
+         #[blood::visible] pub fn said(what: impl Display) -> String { what.to_string() }",
+    );
+    let elements = |name: &str| view["functions"].find("name", name)["elements"].clone();
+    let one = |need: &str| Json::parse(&format!(r#"[{{"name": "T", "needs": ["{need}"]}}]"#));
+    assert_eq!(elements("printed"), one("show"));
+    assert_eq!(elements("joined"), one("show"));
+    assert_eq!(elements("made"), one("default"));
+    let at = r#"[{"name": "K", "needs": ["eq", "hash"]}, {"name": "V", "needs": ["default"]}]"#;
+    assert_eq!(elements("at"), Json::parse(at));
+    // It has a text, and that is all that is wanted of it: Blood lends one.
+    assert_eq!(view["functions"].find("name", "said")["params"].list()[0]["type"], Json::parse(r#"{"kind": "str"}"#));
+}
+
+/// A text that has the text of a value in it, where nobody asks whether it has one.
+#[test]
+fn an_error_with_a_value() {
+    refused(
+        "#[derive(Debug)] pub struct Wrong<T>(T);
+         #[blood::visible] pub fn checked<T>(value: T) -> Result<u8, Wrong<T>> { Err(Wrong(value)) }",
+        &["`checked`", "`Wrong<T>`", "has that of a value of Blood in it"],
+    );
+}
+
+/// The code that makes a value has to be known when it is made.
+#[test]
+fn defaults_at_another_time() {
+    refused(
+        "pub struct Later<T>(Vec<fn() -> T>);
+         #[blood::expose] pub type Makers<T> = Later<T>;
+         #[blood::visible] pub fn later<T: Default>() -> Makers<T> { Later(vec![T::default]) }",
+        &["`later`", "can make values of the type `T`", "`fn() -> T`"],
+    );
+    refused(
+        "#[blood::visible] pub fn keep<T: Default + 'static>(f: impl Fn(T) + 'static) { Box::leak(Box::new(f))(T::default()) }",
+        &["`keep`", "values of the type `T`", "may keep"],
     );
 }
 
@@ -448,7 +498,7 @@ fn results_that_borrow_from_a_value() {
 #[test]
 fn bounds_that_no_value_has() {
     for (bound, f) in [
-        ("Default", "fn f<T: Default>() -> T { T::default() }"),
+        ("Binary", "fn f<T: std::fmt::Binary>(x: T) -> String { format!(\"{x:b}\") }"),
         ("Copy", "fn f<T: Copy>(x: T) -> (T, T) { (x, x) }"),
     ] {
         let want = format!(

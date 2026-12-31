@@ -42,6 +42,7 @@ const VALUE: &str = "
 
     trait Value:
         rt::clone::Clone + rt::cmp::Eq + rt::cmp::Ord + rt::hash::Hash
+        + rt::default::Default + rt::fmt::Debug + rt::fmt::Display
         + rt::marker::Send + rt::marker::Sync + rt::marker::Unpin@SERDE@ + 'static
     {
         const WORDS: usize;

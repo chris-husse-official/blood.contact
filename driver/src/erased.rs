@@ -22,7 +22,7 @@ use crate::marks::ExposedType;
 use rustc_hir::LangItem;
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
-use rustc_middle::ty::{self, Clause, ClauseKind, GenericArg, GenericArgs, GenericArgsRef, Ty, TyCtxt};
+use rustc_middle::ty::{self, Clause, ClauseKind, GenericArg, GenericArgs, GenericArgsRef, Ty, TyCtxt, Upcast};
 use rustc_span::{Symbol, sym};
 use rustc_trait_selection::traits::{Obligation, ObligationCause, ObligationCtxt};
 use std::collections::BTreeSet;
@@ -83,6 +83,24 @@ pub mod __blood_any {
     impl<const N: usize, const P: usize> rt::hash::Hash for Any<N, P> {
         fn hash<H: rt::hash::Hasher>(&self, _: &mut H) {}
     }
+
+    impl<const N: usize, const P: usize> rt::fmt::Display for Any<N, P> {
+        fn fmt(&self, _: &mut rt::fmt::Formatter<'_>) -> rt::fmt::Result {
+            rt::result::Result::Ok(())
+        }
+    }
+
+    impl<const N: usize, const P: usize> rt::fmt::Debug for Any<N, P> {
+        fn fmt(&self, _: &mut rt::fmt::Formatter<'_>) -> rt::fmt::Result {
+            rt::result::Result::Ok(())
+        }
+    }
+
+    impl<const N: usize, const P: usize> rt::default::Default for Any<N, P> {
+        fn default() -> Self {
+            rt::unimplemented!()
+        }
+    }
 @SERDE@}"#;
 
 /// What [`DECLARED`] has as well if the crate uses serde itself, by the name [`crate::wrappers::SERDE`].
@@ -130,6 +148,9 @@ pub const SOURCE: &str = r#"mod __blood_any {
     const EMPTY_LIST: u64 = 7;
     const GIVE_LIST: u64 = 8;
     const END_LIST: u64 = 9;
+    const SHOW: u64 = 10;
+    const END_SHOWN: u64 = 11;
+    const MAKE: u64 = 12;
 
     /// A value of Blood, moved here bit by bit. Some of the bits can be padding.
     ///
@@ -351,6 +372,117 @@ pub const SOURCE: &str = r#"mod __blood_any {
             }
         }
     }
+
+    /// A text of Blood's, which ends also if what writes it panics.
+    struct EndShown {
+        glue: Glue,
+        place: u64,
+    }
+
+    impl rt::ops::Drop for EndShown {
+        fn drop(&mut self) {
+            unsafe { (self.glue)(END_SHOWN, self.place, 0, rt::ptr::null()) };
+        }
+    }
+
+    /// Blood has one text for a value.
+    impl<const N: usize, const P: usize> rt::fmt::Display for Any<N, P> {
+        fn fmt(&self, f: &mut rt::fmt::Formatter<'_>) -> rt::fmt::Result {
+            let mut room = [MaybeUninit::<u64>::uninit(); 5];
+            let place = room.as_mut_ptr() as usize as u64;
+            // The text of a text is the value itself, and nothing has to end.
+            let _end = (self.ask(SHOW, place) != 0).then_some(place).map(|place| EndShown { glue: self.glue, place });
+            let (start, count) = unsafe { (room[0].assume_init(), room[1].assume_init()) };
+            f.pad(unsafe { rt::str::from_utf8_unchecked(bytes(start, count)) })
+        }
+    }
+
+    impl<const N: usize, const P: usize> rt::fmt::Debug for Any<N, P> {
+        fn fmt(&self, f: &mut rt::fmt::Formatter<'_>) -> rt::fmt::Result {
+            rt::fmt::Display::fmt(self, f)
+        }
+    }
+
+    /// How a value for one type parameter is made.
+    ///
+    /// Where Rust makes a value by itself, there is none that could bring the function. So the wrapper of a function
+    /// whose bounds allow it says which one it is, for as long as the call lasts: see [`expect`]. The driver refuses each
+    /// function that could give Rust something to make such a value with at another time.
+    #[derive(Clone, Copy)]
+    pub struct Making {
+        pub glue: u64,
+        /// The words that a value has in place.
+        size: usize,
+        /// What `serde_any` calls the type once it has been needed, and 0 before.
+        pub shape: u64,
+    }
+
+    rt::thread_local! {
+        /// For each type parameter of the running function of which Rust may make a value.
+        static MAKING: [rt::cell::Cell<rt::option::Option<Making>>; 8] =
+            const { [const { rt::cell::Cell::new(rt::option::Option::None) }; 8] };
+    }
+
+    /// Until this is dropped, an `Any<N, P>` that Rust makes on this thread is of the type that the glue is for.
+    pub struct Expected<const P: usize> {
+        before: rt::option::Option<Making>,
+        /// Not `Send`: it belongs to its thread.
+        _thread: rt::marker::PhantomData<*const ()>,
+    }
+
+    /// # Safety
+    /// `glue` is a function of Blood for the type of which each `Any<N, P>` in the call is, and it knows how to make one.
+    #[inline]
+    pub unsafe fn expect<const P: usize>(glue: u64, size: usize) -> Expected<P> {
+        expected(rt::option::Option::Some(Making { glue, size, shape: 0 }))
+    }
+
+    /// Until this is dropped, none can be made: for a value that is dropped while another function runs.
+    #[inline]
+    pub fn expect_none<const P: usize>() -> Expected<P> {
+        expected(rt::option::Option::None)
+    }
+
+    #[inline]
+    fn expected<const P: usize>(making: rt::option::Option<Making>) -> Expected<P> {
+        // A value can be dropped when its thread has ended already. Then nothing is made any more, either.
+        let before = MAKING.try_with(|all| all[P].replace(making)).unwrap_or(rt::option::Option::None);
+        Expected { before, _thread: rt::marker::PhantomData }
+    }
+
+    impl<const P: usize> rt::ops::Drop for Expected<P> {
+        #[inline]
+        fn drop(&mut self) {
+            let _ = MAKING.try_with(|all| all[P].set(self.before));
+        }
+    }
+
+    /// How the running function makes a value of `size` words, if this is its thread.
+    #[inline]
+    pub fn making<const P: usize>(size: usize) -> rt::option::Option<Making> {
+        MAKING.with(|all| all[P].get()).filter(|making| making.size == size)
+    }
+
+    /// Keeps what the type is called, for the next value of the call.
+    pub fn remember<const P: usize>(making: Making) {
+        MAKING.with(|all| all[P].set(rt::option::Option::Some(making)));
+    }
+
+    /// Why there is none. Rust does not say what each thread makes.
+    pub const ELSEWHERE: &str =
+        "the Rust library makes a Blood value on another thread than the one that called it";
+
+    impl<const N: usize, const P: usize> rt::default::Default for Any<N, P> {
+        fn default() -> Self {
+            let rt::option::Option::Some(making) = making::<P>(N) else { rt::panic!("{}", ELSEWHERE) };
+            let mut words = [MaybeUninit::<u64>::uninit(); N];
+            let to = words.as_mut_ptr();
+            unsafe {
+                ask(making.glue, MAKE, to as usize as u64, 0);
+                Any::take(making.glue, to.cast())
+            }
+        }
+    }
 }"#;
 
 /// A type parameter that Blood gives.
@@ -363,21 +495,24 @@ pub struct Parameter {
 
 impl Parameter {
     /// Whether Rust may make a value for it by itself.
-    pub fn is_read(&self) -> bool {
-        self.needs.contains("read")
+    pub fn is_made(&self) -> bool {
+        MADE.iter().any(|need| self.needs.contains(need))
     }
 
     pub fn uses_serde(&self) -> bool {
-        self.is_read() || self.needs.contains("write")
+        self.needs.contains("read") || self.needs.contains("write")
     }
 }
 
 /// What a value of Blood can do in Rust: the name in the view, and the traits in Rust that ask for it.
-const TRAITS: [(&str, &[Known]); 6] = [
+const TRAITS: [(&str, &[Known]); 8] = [
     ("clone", &[Known::Lang(LangItem::Clone)]),
     ("eq", &[Known::Lang(LangItem::PartialEq), Known::Named(sym::Eq)]),
     ("ord", &[Known::Lang(LangItem::PartialOrd), Known::Named(sym::Ord)]),
     ("hash", &[Known::Named(sym::Hash)]),
+    // Blood has one text for a value.
+    ("show", &[Known::Named(sym::Display), Known::Named(sym::Debug)]),
+    ("default", &[Known::Named(sym::Default)]),
     ("write", &[Known::Serde("Serialize")]),
     ("read", &[Known::Serde("Deserialize"), Known::Serde("DeserializeOwned")]),
 ];
@@ -394,8 +529,11 @@ pub fn is_of_serde(tcx: TyCtxt<'_>, trait_: DefId) -> bool {
     matches!(tcx.crate_name(trait_.krate).as_str(), "serde" | "serde_core")
 }
 
-/// Parameters with a higher number cannot be read: `serde_any.rs` has room for so many.
-pub const MOST_READ: usize = 8;
+/// What lets Rust make a value.
+pub const MADE: [&str; 2] = ["read", "default"];
+
+/// Of parameters with a higher number Rust cannot make one: `MAKING` in [`SOURCE`] has room for so many.
+pub const MOST_MADE: usize = 8;
 
 impl Known {
     fn is(&self, tcx: TyCtxt<'_>, trait_: DefId) -> bool {
@@ -536,6 +674,12 @@ pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, 
     Ok(found)
 }
 
+/// Whether the text that the trait `of` gives for `ty` has the text of a value of Blood in it.
+pub fn shows_values<'tcx>(tcx: TyCtxt<'tcx>, of: DefId, ty: Ty<'tcx>) -> bool {
+    let bound = ty::TraitRef::new(tcx, of, [ty]).upcast(tcx);
+    needs(tcx, &[bound]).map_or(true, |needs| needs.iter().any(|(_, need)| *need == "show"))
+}
+
 const TELLS_APART: &str =
     "it needs `T: Any`, with which Rust tells types apart, and all types of Blood are one to it";
 
@@ -619,6 +763,8 @@ pub fn spelled(name: &str) -> &'static str {
         "eq" => "PartialEq",
         "ord" => "Ord",
         "hash" => "Hash",
+        "show" => "Display",
+        "default" => "Default",
         "write" => "Serialize",
         "read" => "DeserializeOwned",
         _ => "Clone",

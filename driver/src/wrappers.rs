@@ -318,9 +318,9 @@ fn drop_wrapper(Object { path, drop_symbol, elements, size, .. }: &Object, krate
         let mut body = format!(
             "            const {{ rt::assert!(rt::mem::size_of::<{path}>() <= {size} && rt::mem::align_of::<{path}>() <= 8) }};\n"
         );
-        // A value of this type can be dropped while a function runs that reads values of another one.
-        for (p, _) in elements.iter().enumerate().filter(|(_, e)| e.is_read()) {
-            let _ = writeln!(body, "            let _making{p} = serde_any::expect_none::<{p}>();");
+        // A value of this type can be dropped while a function runs that makes values of another one.
+        for (p, _) in elements.iter().enumerate().filter(|(_, e)| e.is_made()) {
+            let _ = writeln!(body, "            let _making{p} = crate::__blood_any::expect_none::<{p}>();");
         }
         body += &format!("            {enter}\n");
         body += "            unsafe { rt::ptr::drop_in_place(object) }; Reply { status: 0, word: 0 }\n";
@@ -575,7 +575,7 @@ fn wrapper(
         function.parameters.iter().enumerate().map(|(i, (_, s))| argument(i, s)).collect();
     let mut declared: Vec<_> = (0..function.elements.len())
         .filter(|p| {
-            function.elements[*p].is_read() || function.parameters.iter().any(|(_, shape)| takes(shape, *p))
+            function.elements[*p].is_made() || function.parameters.iter().any(|(_, shape)| takes(shape, *p))
         })
         .map(|p| format!("g{p}: u64"))
         .collect();
@@ -686,11 +686,11 @@ pub fn types(function: &Function) -> String {
         }
     }
     // A future of such a function runs on this thread: none of them can be started.
-    for (p, _) in function.elements.iter().enumerate().filter(|(_, e)| e.is_read()) {
+    for (p, _) in function.elements.iter().enumerate().filter(|(_, e)| e.is_made()) {
         let words = format!("<{} as Value>::WORDS", erased::path(p));
         let _ = writeln!(
             body,
-            "            let _making{p} = unsafe {{ serde_any::expect::<{p}>(g{p}, {words}) }};"
+            "            let _making{p} = unsafe {{ crate::__blood_any::expect::<{p}>(g{p}, {words}) }};"
         );
     }
     body

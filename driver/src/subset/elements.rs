@@ -71,7 +71,8 @@ impl<'tcx> Collector<'_, 'tcx> {
         let future_gives = self.future_output(item, signature.output());
         let output = future_gives.unwrap_or(signature.output());
         for (name, has, of) in self.containers(&[output]) {
-            // What the type can make a value with stays in it, and only what asks for the same may touch it then.
+            // What the type can make a value with stays in it, and only what asks for the same may touch it then. A
+            // default needs nothing that could stay, except for what `hides` finds.
             let is_missing = |n: &&(usize, _)| n.1 == "read" && of.contains(&n.0) && !has.contains(*n);
             if let Some((p, need)) = needs.iter().find(is_missing) {
                 return Err(self.not_asked(&name, *p, erased::spelled(need)));
@@ -81,7 +82,9 @@ impl<'tcx> Collector<'_, 'tcx> {
         // One that Rust passes to a closure has values that Blood has put there, or Blood puts some there now.
         let inputs: Vec<_> = signature.inputs().iter().copied().chain(closures.types()).collect();
         for (name, has, of) in self.containers(&inputs) {
-            let is_missing = |n: &&(usize, _)| of.contains(&n.0) && !has.contains(*n) && n.1 != erased::BROUGHT;
+            // A value that Rust makes does not come from one that is there.
+            let is_missing =
+                |n: &&(usize, _)| of.contains(&n.0) && !has.contains(*n) && ![erased::BROUGHT, "default"].contains(&n.1);
             let missing: Needs = needs.iter().filter(is_missing).copied().collect();
             if let Some((p, _)) = missing.first() {
                 let bounds = missing.iter().filter(|(q, need)| {
@@ -93,9 +96,9 @@ impl<'tcx> Collector<'_, 'tcx> {
             }
             needs.extend(has);
         }
-        if let Some((p, _)) = needs.iter().find(|(_, need)| *need == "read") {
-            if self.scope.len() > erased::MOST_READ {
-                return Err(format!("it has more than {} type parameters", erased::MOST_READ));
+        if let Some((p, _)) = needs.iter().find(|(_, need)| erased::MADE.contains(need)) {
+            if self.scope.len() > erased::MOST_MADE {
+                return Err(format!("it has more than {} type parameters", erased::MOST_MADE));
             }
             let types = || signature.inputs().iter().chain([&output]);
             let forever = self.can_live_forever(item, args) || types().any(|ty| self.asks_forever(*ty));

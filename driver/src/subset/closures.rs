@@ -286,16 +286,16 @@ impl<'tcx> Collector<'_, 'tcx> {
         Ok(Closure { kind, kept: bound.kept, passed, parameters, result, error })
     }
 
-    /// Refuses a closure that Rust may keep and give a value to that `serde` makes: that could be at a time when nobody
+    /// Refuses a closure that Rust may keep and give a value to that Rust makes: that could be at a time when nobody
     /// knows for which type of Blood it is, or while another function says so for its own.
     pub fn check_made(&self, parameters: &[(String, Shape)], elements: &[Parameter]) -> Result<(), String> {
         for (name, shape) in parameters {
             let Shape::Closure(closure) = shape else { continue };
             let gets = |p| closure.parameters.iter().any(|given| takes(&given.shape, p));
-            let made = elements.iter().enumerate().find(|(p, element)| element.is_read() && gets(*p));
+            let made = elements.iter().enumerate().find(|(p, element)| element.is_made() && gets(*p));
             if let (Some(_), Some((_, element))) = (closure.kept, made) {
                 return Err(format!(
-                    "`serde` can make values of the type `{}`, and Rust may keep the closure `{name}`, which gets some: \
+                    "Rust can make values of the type `{}`, and may keep the closure `{name}`, which gets some: \
                      then nobody would know for which type of Blood one is made. Write a function for one type",
                     element.name
                 ));

@@ -1664,10 +1664,18 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
 
         let implements = |name| {
             let item = tcx.get_diagnostic_item(name).expect("a trait of the standard library");
-            generic::implements(tcx, env, item, ty)
+            generic::implements(tcx, env, item, ty).then_some(item)
         };
-        let has_display = implements(sym::Display);
-        if !has_display && !implements(sym::Debug) {
+        let has_display = implements(sym::Display).is_some();
+        // An error comes from a function that need not have asked for the text of its values.
+        let text = implements(sym::Display).or(implements(sym::Debug));
+        if text.is_some_and(|of| erased::shows_values(tcx, of, ty)) {
+            return Err(format!(
+                "the text of the error `{ty}` has that of a value of Blood in it, which this value need not have: \
+                 return an error without the value"
+            ));
+        }
+        if text.is_none() {
             return Err(format!(
                 "the error `{ty}` is not plain data, and it has no text either: implement `Display` or `Debug`, \
                  for every lifetime"
