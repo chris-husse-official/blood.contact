@@ -1,11 +1,16 @@
 //! `upstream.tests`: every test of the crate, made from its source and from what cargo lists.
 
+use crate::blood;
 use crate::port::Upstream;
-use crate::rust::{Found, Target, doc_test, relative};
+use crate::rust::{Found, Target, doc_test, public, relative};
 use std::fmt::Write as _;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+
+/// Names that a crate shares with std's lists and iterators, or that a bridge writes in another way: that a test uses one
+/// says little about it.
+const COMMON: &[&str] = &["contains", "iter", "len", "new", "take"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -87,6 +92,11 @@ fn entries(said: &str, package: &Path) -> Result<Vec<Entry>, String> {
     if entries.is_empty() {
         return Err("cargo lists no tests".to_string());
     }
+    let mut api = public(&blood::files(&package.join("src"), "rs")?)?;
+    api.retain(|name| !COMMON.contains(&name.as_str()));
+    for found in entries.iter_mut().filter_map(|e| e.found.as_mut()) {
+        found.calls.retain(|name| api.contains(name));
+    }
     Ok(entries)
 }
 
@@ -101,21 +111,22 @@ fn documented(name: &str, package: &Path) -> Option<Found> {
 
 pub fn write(crate_name: &str, upstream: &Upstream, entries: &[Entry]) -> String {
     let mut text = format!(
-        "# The tests of {} {}. Made by `just port-list {crate_name}`, never by hand.\n# commit {}\n# For each: how many assertions, whether one of them is that it panics, where it is, its name.\n",
+        "# The tests of {} {}. Made by `just port-list {crate_name}`, never by hand.\n# commit {}\n# For each: how many assertions, whether one of them is that it panics, where it is, what it calls of the crate, its name.\n",
         upstream.name, upstream.version, upstream.commit
     );
     for entry in entries {
         match &entry.found {
             Some(f) => writeln!(
                 text,
-                "{}\t{}\t{}:{}\t{}",
+                "{}\t{}\t{}:{}\t{}\t{}",
                 f.assertions,
                 if f.panics { "panics" } else { "-" },
                 f.file,
                 f.line,
+                f.calls.iter().map(String::as_str).collect::<Vec<_>>().join(","),
                 entry.name
             ),
-            None => writeln!(text, "?\t-\t?\t{}", entry.name),
+            None => writeln!(text, "?\t-\t?\t\t{}", entry.name),
         }
         .unwrap();
     }
@@ -127,8 +138,8 @@ pub fn read(text: &str) -> Result<(String, Vec<Entry>), String> {
     let commit = text.lines().find_map(|l| l.strip_prefix("# commit ")).ok_or("no line `# commit`")?;
     let mut entries = Vec::new();
     for (i, line) in text.lines().enumerate().filter(|(_, l)| !l.starts_with('#')) {
-        let bad = || format!("line {}: not `assertions, panics, place, name`", i + 1);
-        let [count, panics, place, name] = line.splitn(4, '\t').collect::<Vec<_>>()[..] else {
+        let bad = || format!("line {}: not `assertions, panics, place, calls, name`", i + 1);
+        let [count, panics, place, calls, name] = line.splitn(5, '\t').collect::<Vec<_>>()[..] else {
             return Err(bad());
         };
         let found = match place.rsplit_once(':') {
@@ -137,6 +148,7 @@ pub fn read(text: &str) -> Result<(String, Vec<Entry>), String> {
                 line: line.parse().map_err(|_| bad())?,
                 assertions: count.parse().map_err(|_| bad())?,
                 panics: panics == "panics",
+                calls: calls.split(',').filter(|c| !c.is_empty()).map(str::to_string).collect(),
             }),
             None => None,
         };
@@ -157,7 +169,7 @@ mod tests {
             &[
                 (
                     "src/lib.rs",
-                    "//! ```\n//! assert!(true);\n//! ```\nmod tests { #[test] fn t() { assert!(1); } }",
+                    "//! ```\n//! assert!(true);\n//! ```\npub fn f() {} fn g() {} mod tests { #[test] fn t() { assert!(f()); g(); } }",
                 ),
                 ("tests/x.rs", "#[test] #[should_panic] fn t() {}"),
             ],
@@ -174,11 +186,11 @@ mod tests {
         assert_eq!(
             text.lines().skip(3).collect::<Vec<_>>(),
             [
-                "1\t-\tsrc/lib.rs:4\ttests::t",
-                "?\t-\t?\tmade::u",
-                "1\tpanics\ttests/x.rs:1\ttests/x.rs - t",
-                "1\t-\tsrc/lib.rs:1\tsrc/lib.rs - (line 1)",
-                "?\t-\t?\tsrc/lib.rs - f (line 9) - compile",
+                "1\t-\tsrc/lib.rs:4\tf\ttests::t",
+                "?\t-\t?\t\tmade::u",
+                "1\tpanics\ttests/x.rs:1\t\ttests/x.rs - t",
+                "1\t-\tsrc/lib.rs:1\t\tsrc/lib.rs - (line 1)",
+                "?\t-\t?\t\tsrc/lib.rs - f (line 9) - compile",
             ]
         );
         assert_eq!(read(&text).unwrap(), ("c0".to_string(), found));
@@ -188,8 +200,8 @@ mod tests {
     fn a_line_changed_by_hand_is_refused() {
         assert_eq!(
             read("# commit a\n3 src/a.rs:4 b").unwrap_err(),
-            "line 2: not `assertions, panics, place, name`"
+            "line 2: not `assertions, panics, place, calls, name`"
         );
-        assert!(read("3\t-\tsrc/a.rs:4\tb").is_err());
+        assert!(read("3\t-\tsrc/a.rs:4\tb,c").is_err());
     }
 }

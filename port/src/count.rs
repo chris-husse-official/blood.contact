@@ -1,4 +1,4 @@
-//! How many assertions a test makes, by its text. The same rule for Rust and for Blood:
+//! How many assertions a test makes and which functions it calls, by its text. The same rule for Rust and for Blood:
 //!
 //! - an `assert` of any kind counts one, whatever is in it: `assert!`, `assert_eq!`, `itertools::assert_equal(..)`,
 //!   `prop_assert!`, Blood's `assert`, `std.test.assert_eq(..)`
@@ -15,32 +15,56 @@ pub struct Helper<'a> {
     pub body: Range<usize>,
 }
 
-/// The assertions in `body`, and in the helpers it uses.
-pub fn assertions(tokens: &[Token], body: Range<usize>, helpers: &[Helper]) -> usize {
+/// `body`, and the bodies of the helpers it uses, each once.
+fn reached(tokens: &[Token], body: Range<usize>, helpers: &[Helper]) -> Vec<Range<usize>> {
     let mut used = BTreeSet::new();
-    let mut open = vec![body.clone()];
-    let mut count = 0;
-    while let Some(range) = open.pop() {
-        for at in range {
-            let token = &tokens[at];
-            if token.kind != Kind::Word || at.checked_sub(1).is_some_and(|before| tokens[before].is("fn")) {
-                continue;
-            }
-            let known: Vec<_> = helpers.iter().enumerate().filter(|(_, h)| h.name == token.text).collect();
-            if known.is_empty() {
-                count += usize::from(is_assertion(tokens, at));
-            } else if is_used(tokens, at) {
-                for (i, helper) in known {
-                    // One that is written in the body has been counted with the body.
-                    let inside = body.start <= helper.body.start && helper.body.end <= body.end;
-                    if !inside && used.insert(i) {
-                        open.push(helper.body.clone());
-                    }
+    let mut ranges = vec![body.clone()];
+    let mut next = 0;
+    while let Some(range) = ranges.get(next).cloned() {
+        next += 1;
+        for at in range.filter(|&at| is_name(tokens, at) && is_used(tokens, at)) {
+            for (i, helper) in helpers.iter().enumerate().filter(|(_, h)| h.name == tokens[at].text) {
+                // One that is written in the body has been counted with the body.
+                let inside = body.start <= helper.body.start && helper.body.end <= body.end;
+                if !inside && used.insert(i) {
+                    ranges.push(helper.body.clone());
                 }
             }
         }
     }
-    count
+    ranges
+}
+
+/// A word, but not the name of a function where it is written.
+fn is_name(tokens: &[Token], at: usize) -> bool {
+    tokens[at].kind == Kind::Word && !at.checked_sub(1).is_some_and(|before| tokens[before].is("fn"))
+}
+
+/// The assertions in `body`, and in the helpers it uses.
+pub fn assertions(tokens: &[Token], body: Range<usize>, helpers: &[Helper]) -> usize {
+    let counts =
+        |at: &usize| !helpers.iter().any(|h| h.name == tokens[*at].text) && is_assertion(tokens, *at);
+    reached(tokens, body, helpers)
+        .into_iter()
+        .flatten()
+        .filter(|&at| is_name(tokens, at))
+        .filter(counts)
+        .count()
+}
+
+/// The names in `body` and in the helpers it uses that may be functions.
+pub fn calls(tokens: &[Token], body: Range<usize>, helpers: &[Helper]) -> BTreeSet<String> {
+    let all = reached(tokens, body, helpers).into_iter().flatten();
+    let is_call = |at: usize| {
+        let after = |i: usize, mark| tokens.get(at + i).is_some_and(|t| t.is(mark));
+        let in_path = at > 0 && [":", "."].iter().any(|mark| tokens[at - 1].is(mark));
+        // `a(`, `a::<T>(` and Blood's `a<T>(`, or `T::a` as an argument.
+        after(1, "(")
+            || after(1, "<")
+            || (after(1, ":") && after(3, "<"))
+            || (in_path && (after(1, ")") || after(1, ",")))
+    };
+    all.filter(|&at| is_name(tokens, at) && is_call(at)).map(|at| tokens[at].text.to_string()).collect()
 }
 
 fn is_assertion(tokens: &[Token], at: usize) -> bool {

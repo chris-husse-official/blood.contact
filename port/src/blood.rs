@@ -1,7 +1,8 @@
 //! The tests that a port has in Blood.
 
-use crate::count::{Helper, assertions, body};
+use crate::count::{Helper, assertions, body, calls};
 use crate::lex::{Kind, Language, Token, closing, lex};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -10,6 +11,7 @@ pub struct Test {
     pub file: PathBuf,
     pub line: usize,
     pub assertions: usize,
+    pub calls: BTreeSet<String>,
     /// What a line `// Differs: ..` above the test says.
     pub differs: Option<String>,
     /// `@skip` and the like, which keep a test from running.
@@ -100,7 +102,8 @@ fn directory(files: &[PathBuf]) -> Result<Vec<Test>, String> {
                 name: unquoted(tokens[at + 1].text),
                 file: file.clone(),
                 line,
-                assertions: assertions(&tokens, body, &helpers),
+                assertions: assertions(&tokens, body.clone(), &helpers),
+                calls: calls(&tokens, body, &helpers),
                 differs: note.strip_prefix("Differs:").map(|n| n.trim().to_string()),
                 skipped: above
                     .iter()

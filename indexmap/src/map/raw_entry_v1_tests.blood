@@ -1,5 +1,6 @@
 namespace indexmap_port.map
 
+// Differs: `hash_one` of the bridge asks the map's `hasher` for the hash.
 test "src/map/raw_entry_v1.rs - map::raw_entry_v1::RawEntryApiV1::raw_entry_v1 (line 43)" {
     provide { indexmap.Rust } {
         let map = indexmap.IndexMap.new<str, i32>()
@@ -21,6 +22,7 @@ test "src/map/raw_entry_v1.rs - map::raw_entry_v1::RawEntryApiV1::raw_entry_v1 (
     }
 }
 
+// Differs: `hash_one` of the bridge asks the map's `hasher` for the hash.
 test "src/map/raw_entry_v1.rs - map::raw_entry_v1::RawEntryApiV1::raw_entry_mut_v1 (line 97)" {
     provide { indexmap.Rust } {
         let map = indexmap.IndexMap.new<str, i32>()

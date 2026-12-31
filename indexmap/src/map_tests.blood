@@ -175,6 +175,7 @@ test "src/map.rs - map::IndexMap<K,V,S> (line 1717)" {
     }
 }
 
+// Differs: `retain` is that of Rust's `String`; Blood's text has none.
 test "src/map.rs - map::IndexMap<K,V,S> (line 1748)" {
     provide { indexmap.Rust } {
         let map = indexmap.IndexMap.new<str, str>()
@@ -189,6 +190,7 @@ test "src/map.rs - map::IndexMap<K,V,S> (line 1748)" {
     }
 }
 
+// Differs: `retain` is that of Rust's `String`; Blood's text has none.
 test "src/map.rs - map::IndexMap<K,V,S> (line 1834)" {
     provide { indexmap.Rust } {
         let map = indexmap.IndexMap.new<str, str>()

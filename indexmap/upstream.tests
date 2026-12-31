@@ -1,251 +1,251 @@
 # The tests of indexmap 2.15.0. Made by `just port-list indexmap`, never by hand.
 # commit ddc939061a3edc33f5e4d55645b0385631e81dcd
-# For each: how many assertions, whether one of them is that it panics, where it is, its name.
-1	-	src/borsh.rs:105	borsh::borsh_tests::map_borsh_roundtrip
-1	-	src/borsh.rs:120	borsh::borsh_tests::set_borsh_roundtrip
-0	-	src/inner.rs:718	inner::assert_send_sync
-0	-	src/map/entry.rs:309	map::entry::assert_send_sync
-0	-	src/map/raw_entry_v1.rs:633	map::raw_entry_v1::assert_send_sync
-4	-	src/map/slice.rs:686	map::slice::tests::slice_get_index_mut
-2	-	src/map/slice.rs:782	map::slice::tests::slice_get_range
-8	-	src/map/slice.rs:561	map::slice::tests::slice_index
-4	-	src/map/slice.rs:617	map::slice::tests::slice_index_mut
-2	-	src/map/slice.rs:672	map::slice::tests::slice_new
-2	-	src/map/slice.rs:679	map::slice::tests::slice_new_mut
-5	-	src/map/slice.rs:791	map::slice::tests::slice_split_at_checked
-4	-	src/map/slice.rs:807	map::slice::tests::slice_split_at_mut_checked
-4	-	src/map/slice.rs:707	map::slice::tests::slice_split_first
-5	-	src/map/slice.rs:724	map::slice::tests::slice_split_first_mut
-4	-	src/map/slice.rs:744	map::slice::tests::slice_split_last
-5	-	src/map/slice.rs:761	map::slice::tests::slice_split_last_mut
-2	-	src/map/tests.rs:759	map::tests::clear
-1	-	src/map/tests.rs:1225	map::tests::disjoint_indices_mut_empty
-1	-	src/map/tests.rs:1247	map::tests::disjoint_indices_mut_fail_duplicate
-1	-	src/map/tests.rs:1214	map::tests::disjoint_indices_mut_fail_oob
-3	-	src/map/tests.rs:1233	map::tests::disjoint_indices_mut_success
-1	-	src/map/tests.rs:1080	map::tests::disjoint_mut_empty_map
-1	-	src/map/tests.rs:1089	map::tests::disjoint_mut_empty_param
-1	panics	src/map/tests.rs:1207	map::tests::disjoint_mut_multi_fail_duplicate_panic
-3	-	src/map/tests.rs:1190	map::tests::disjoint_mut_multi_fail_missing
-3	-	src/map/tests.rs:1110	map::tests::disjoint_mut_multi_success
-3	-	src/map/tests.rs:1163	map::tests::disjoint_mut_multi_success_borrow_key
-3	-	src/map/tests.rs:1136	map::tests::disjoint_mut_multi_success_unsized_key
-1	-	src/map/tests.rs:1096	map::tests::disjoint_mut_single_fail
-1	-	src/map/tests.rs:1103	map::tests::disjoint_mut_single_success
-2	-	src/map/tests.rs:535	map::tests::drain_range
-6	-	src/map/tests.rs:339	map::tests::entry
-2	-	src/map/tests.rs:362	map::tests::entry_and_modify
-2	-	src/map/tests.rs:374	map::tests::entry_or_default
-1	-	src/map/tests.rs:328	map::tests::extend
-1	-	src/map/tests.rs:556	map::tests::from_array
-6	-	src/map/tests.rs:457	map::tests::from_entries
-15	-	src/map/tests.rs:413	map::tests::get_index_entry
-4	-	src/map/tests.rs:587	map::tests::get_index_mut2
-5	-	src/map/tests.rs:610	map::tests::get_key_value_mut
-4	-	src/map/tests.rs:767	map::tests::get_range
-5	-	src/map/tests.rs:784	map::tests::get_range_mut
-5	-	src/map/tests.rs:167	map::tests::grow
-5	-	src/map/tests.rs:25	map::tests::insert
-1	-	src/map/tests.rs:68	map::tests::insert_2
-1	panics	src/map/tests.rs:751	map::tests::insert_before_oob
-7	-	src/map/tests.rs:45	map::tests::insert_full
-4	-	src/map/tests.rs:93	map::tests::insert_order
-6	-	src/map/tests.rs:139	map::tests::insert_sorted_bad
-4	-	src/map/tests.rs:1277	map::tests::insert_sorted_by
-4	-	src/map/tests.rs:1258	map::tests::insert_sorted_by_key
-2	-	src/map/tests.rs:719	map::tests::into_boxed_slice
-4	-	src/map/tests.rs:492	map::tests::into_keys
-4	-	src/map/tests.rs:525	map::tests::into_values
-7	-	src/map/tests.rs:1296	map::tests::is_sorted
-5	-	src/map/tests.rs:1319	map::tests::is_sorted_trivial
-4	-	src/map/tests.rs:5	map::tests::it_works
-1	-	src/map/tests.rs:566	map::tests::iter_default
-4	-	src/map/tests.rs:482	map::tests::keys
-3	-	src/map/tests.rs:733	map::tests::last_mut
-3	-	src/map/tests.rs:16	map::tests::new
-3	-	src/map/tests.rs:391	map::tests::occupied_entry_key
-4	-	src/map/tests.rs:313	map::tests::partial_eq_and_eq
-8	-	src/map/tests.rs:243	map::tests::remove
-1	-	src/map/tests.rs:279	map::tests::remove_to_empty
-9	-	src/map/tests.rs:197	map::tests::reserve
-7	-	src/map/tests.rs:112	map::tests::shift_insert
-1	panics	src/map/tests.rs:835	map::tests::shift_insert_oob
-9	-	src/map/tests.rs:658	map::tests::shift_remove_entry
-9	-	src/map/tests.rs:683	map::tests::shift_remove_full
-12	-	src/map/tests.rs:628	map::tests::shift_shift_remove_index
-8	-	src/map/tests.rs:226	map::tests::shrink_to_fit
-1	-	src/map/tests.rs:708	map::tests::sorted_unstable_by
-3	-	src/map/tests.rs:288	map::tests::swap_remove_index
-24	-	src/map/tests.rs:844	map::tests::test_binary_search_by
-24	-	src/map/tests.rs:920	map::tests::test_binary_search_by_key
-1	panics	src/map/tests.rs:1074	map::tests::test_move_index_out_of_bounds_0_10
-1	panics	src/map/tests.rs:1075	map::tests::test_move_index_out_of_bounds_0_max
-1	panics	src/map/tests.rs:1076	map::tests::test_move_index_out_of_bounds_10_0
-1	panics	src/map/tests.rs:1077	map::tests::test_move_index_out_of_bounds_max_0
-23	-	src/map/tests.rs:996	map::tests::test_partition_point
-4	-	src/map/tests.rs:217	map::tests::try_reserve
-1	-	src/map/tests.rs:822	map::tests::vacant_entry_shift_insert_at_len
-1	panics	src/map/tests.rs:812	map::tests::vacant_entry_shift_insert_oob
-4	-	src/map/tests.rs:502	map::tests::values
-4	-	src/map/tests.rs:512	map::tests::values_mut
-1	-	src/rayon/map.rs:643	rayon::map::tests::extend
-4	-	src/rayon/map.rs:603	rayon::map::tests::insert_order
-4	-	src/rayon/map.rs:654	rayon::map::tests::keys
-5	-	src/rayon/map.rs:625	rayon::map::tests::partial_eq_and_eq
-4	-	src/rayon/map.rs:665	rayon::map::tests::values
-4	-	src/rayon/map.rs:676	rayon::map::tests::values_mut
-21	-	src/rayon/set.rs:688	rayon::set::tests::comparisons
-1	-	src/rayon/set.rs:677	rayon::set::tests::extend
-4	-	src/rayon/set.rs:638	rayon::set::tests::insert_order
-1	-	src/rayon/set.rs:721	rayon::set::tests::iter_comparisons
-5	-	src/rayon/set.rs:660	rayon::set::tests::partial_eq_and_eq
-4	-	src/set/slice.rs:386	set::slice::tests::slice_index
-5	-	src/set/slice.rs:431	set::slice::tests::slice_split_at_checked
-2	-	src/set/tests.rs:804	set::tests::binary_search
-21	-	src/set/tests.rs:433	set::tests::comparisons
-3	-	src/set/tests.rs:709	set::tests::drain
-1	-	src/set/tests.rs:425	set::tests::extend
-2	-	src/set/tests.rs:748	set::tests::first
-1	-	src/set/tests.rs:564	set::tests::from_array
-3	-	src/set/tests.rs:844	set::tests::get_range
-4	-	src/set/tests.rs:274	set::tests::grow
-4	-	src/set/tests.rs:25	set::tests::insert
-1	-	src/set/tests.rs:67	set::tests::insert_2
-7	-	src/set/tests.rs:92	set::tests::insert_dup
-7	-	src/set/tests.rs:44	set::tests::insert_full
-4	-	src/set/tests.rs:111	set::tests::insert_order
-1	-	src/set/tests.rs:796	set::tests::insert_sorted
-4	-	src/set/tests.rs:1023	set::tests::is_sorted
-5	-	src/set/tests.rs:1039	set::tests::is_sorted_trivial
-4	-	src/set/tests.rs:5	set::tests::it_works
-1	-	src/set/tests.rs:466	set::tests::iter_comparisons
-1	-	src/set/tests.rs:572	set::tests::iter_default
-3	-	src/set/tests.rs:825	set::tests::last
-3	-	src/set/tests.rs:16	set::tests::new
-28	-	src/set/tests.rs:519	set::tests::ops
-4	-	src/set/tests.rs:410	set::tests::partial_eq_and_eq
-8	-	src/set/tests.rs:349	set::tests::remove
-4	-	src/set/tests.rs:157	set::tests::replace
-1	-	src/set/tests.rs:199	set::tests::replace_2
-2	-	src/set/tests.rs:262	set::tests::replace_change
-7	-	src/set/tests.rs:224	set::tests::replace_dup
-7	-	src/set/tests.rs:176	set::tests::replace_full
-4	-	src/set/tests.rs:243	set::tests::replace_order
-9	-	src/set/tests.rs:303	set::tests::reserve
-3	-	src/set/tests.rs:737	set::tests::retain
-7	-	src/set/tests.rs:130	set::tests::shift_insert
-9	-	src/set/tests.rs:642	set::tests::shift_remove_full
-9	-	src/set/tests.rs:667	set::tests::shift_remove_index
-9	-	src/set/tests.rs:859	set::tests::shift_take
-8	-	src/set/tests.rs:332	set::tests::shrink_to_fit
-1	-	src/set/tests.rs:699	set::tests::sort_by
-1	-	src/set/tests.rs:785	set::tests::sort_by_cached_key
-1	-	src/set/tests.rs:763	set::tests::sort_by_key
-1	-	src/set/tests.rs:618	set::tests::sort_unstable
-1	-	src/set/tests.rs:692	set::tests::sort_unstable_by
-1	-	src/set/tests.rs:774	set::tests::sort_unstable_by_key
-1	-	src/set/tests.rs:818	set::tests::sorted_unstable_by
-4	-	src/set/tests.rs:725	set::tests::split_off
-3	-	src/set/tests.rs:385	set::tests::swap_remove_index
-5	-	src/set/tests.rs:600	set::tests::swap_take
-4	-	src/set/tests.rs:586	set::tests::take
-24	-	src/set/tests.rs:884	set::tests::test_binary_search_by
-24	-	src/set/tests.rs:933	set::tests::test_binary_search_by_key
-23	-	src/set/tests.rs:982	set::tests::test_partition_point
-4	-	src/set/tests.rs:323	set::tests::try_reserve
-2	-	src/set/tests.rs:629	set::tests::try_reserve_exact
-2	-	tests/equivalent_trait.rs:31	tests/equivalent_trait.rs - test_lookup
-3	-	tests/equivalent_trait.rs:43	tests/equivalent_trait.rs - test_string_str
-0	-	tests/macros_full_path.rs:2	tests/macros_full_path.rs - test_create_map
-0	-	tests/macros_full_path.rs:12	tests/macros_full_path.rs - test_create_set
-2	-	tests/macros_full_path.rs:22	tests/macros_full_path.rs - test_map_shadow
-2	-	tests/macros_full_path.rs:36	tests/macros_full_path.rs - test_map_shadow_default
-1	-	tests/macros_full_path.rs:48	tests/macros_full_path.rs - test_set_shadow
-1	-	tests/macros_full_path.rs:55	tests/macros_full_path.rs - test_set_shadow_default
-1	-	tests/quick.rs:77	tests/quick.rs - contains
-1	-	tests/quick.rs:85	tests/quick.rs - contains_not
-3	-	tests/quick.rs:262	tests/quick.rs - drain_bounds
-1	-	tests/quick.rs:249	tests/quick.rs - drain_full
-1	-	tests/quick.rs:706	tests/quick.rs - equality
-1	-	tests/quick.rs:288	tests/quick.rs - extract_if_odd
-1	-	tests/quick.rs:306	tests/quick.rs - extract_if_odd_limit
-2	-	tests/quick.rs:464	tests/quick.rs - indexed_entry_move_index
-2	-	tests/quick.rs:409	tests/quick.rs - indexed_entry_swap_indices
-6	-	tests/quick.rs:351	tests/quick.rs - indexing
-1	-	tests/quick.rs:94	tests/quick.rs - insert_remove
-2	-	tests/quick.rs:116	tests/quick.rs - insert_sorted
-2	-	tests/quick.rs:133	tests/quick.rs - insert_sorted_by
-2	-	tests/quick.rs:153	tests/quick.rs - insert_sorted_by_key
-1	-	tests/quick.rs:107	tests/quick.rs - insertion_order
-3	-	tests/quick.rs:677	tests/quick.rs - keys_values
-3	-	tests/quick.rs:691	tests/quick.rs - keys_values_mut
-2	-	tests/quick.rs:450	tests/quick.rs - map_move_index
-2	-	tests/quick.rs:395	tests/quick.rs - map_swap_indices
-2	-	tests/quick.rs:454	tests/quick.rs - occupied_entry_move_index
-3	-	tests/quick.rs:481	tests/quick.rs - occupied_entry_shift_insert
-2	-	tests/quick.rs:399	tests/quick.rs - occupied_entry_swap_indices
-6	-	tests/quick.rs:663	tests/quick.rs - operations_i8
-6	-	tests/quick.rs:670	tests/quick.rs - operations_string
-1	-	tests/quick.rs:227	tests/quick.rs - pop
-2	-	tests/quick.rs:470	tests/quick.rs - raw_occupied_entry_move_index
-3	-	tests/quick.rs:490	tests/quick.rs - raw_occupied_entry_shift_insert
-2	-	tests/quick.rs:415	tests/quick.rs - raw_occupied_entry_swap_indices
-5	-	tests/quick.rs:173	tests/quick.rs - replace_index
-3	-	tests/quick.rs:724	tests/quick.rs - retain_ordered
-2	-	tests/quick.rs:813	tests/quick.rs - reverse
-8	-	tests/quick.rs:742	tests/quick.rs - select_nth_unstable
-2	-	tests/quick.rs:427	tests/quick.rs - set_move_index
-2	-	tests/quick.rs:373	tests/quick.rs - set_swap_indices
-2	-	tests/quick.rs:329	tests/quick.rs - shift_remove
-2	-	tests/quick.rs:776	tests/quick.rs - sort_1
-1	-	tests/quick.rs:801	tests/quick.rs - sort_2
-1	-	tests/quick.rs:807	tests/quick.rs - sort_3
-6	-	tests/quick.rs:200	tests/quick.rs - vacant_replace_index
-1	-	tests/quick.rs:242	tests/quick.rs - with_cap
-1	-	tests/tests.rs:4	tests/tests.rs - test_sort
-1	-	tests/tests.rs:19	tests/tests.rs - test_sort_set
-4	-	src/../README.md:22	src/../README.md - ReadmeDoctests (line 22)
-1	-	src/lib.rs:65	src/lib.rs - (line 65)
-4	-	src/macros.rs:77	src/macros.rs - macros::indexmap (line 77)
-2	-	src/macros.rs:25	src/macros.rs - macros::indexmap_with_default (line 25)
-4	-	src/macros.rs:6	src/macros.rs - macros::indexmap_with_default (line 6)
-4	-	src/macros.rs:184	src/macros.rs - macros::indexset (line 184)
-4	-	src/macros.rs:111	src/macros.rs - macros::indexset_with_default (line 111)
-3	-	src/macros.rs:130	src/macros.rs - macros::indexset_with_default (line 130)
-4	-	src/map.rs:86	src/map.rs - map::IndexMap (line 86)
-1	-	src/map.rs:1891	src/map.rs - map::IndexMap<K,V,RandomState>::from (line 1891)
-2	-	src/map.rs:1706	src/map.rs - map::IndexMap<K,V,S> (line 1706)
-1	panics	src/map.rs:1717	src/map.rs - map::IndexMap<K,V,S> (line 1717)
-2	-	src/map.rs:1748	src/map.rs - map::IndexMap<K,V,S> (line 1748)
-1	panics	src/map.rs:1761	src/map.rs - map::IndexMap<K,V,S> (line 1761)
-6	-	src/map.rs:1789	src/map.rs - map::IndexMap<K,V,S> (line 1789)
-1	panics	src/map.rs:1806	src/map.rs - map::IndexMap<K,V,S> (line 1806)
-2	-	src/map.rs:1834	src/map.rs - map::IndexMap<K,V,S> (line 1834)
-1	panics	src/map.rs:1847	src/map.rs - map::IndexMap<K,V,S> (line 1847)
-5	-	src/map.rs:810	src/map.rs - map::IndexMap<K,V,S>::append (line 810)
-2	-	src/map.rs:367	src/map.rs - map::IndexMap<K,V,S>::extract_if (line 367)
-1	-	src/map.rs:1574	src/map.rs - map::IndexMap<K,V,S>::get_disjoint_indices_mut (line 1574)
-1	-	src/map.rs:973	src/map.rs - map::IndexMap<K,V,S>::get_disjoint_mut (line 973)
-15	-	src/map.rs:596	src/map.rs - map::IndexMap<K,V,S>::insert_before (line 596)
-3	-	src/map.rs:1169	src/map.rs - map::IndexMap<K,V,S>::pop_if (line 1169)
-15	-	src/map.rs:668	src/map.rs - map::IndexMap<K,V,S>::shift_insert (line 668)
-1	panics	src/map.rs:696	src/map.rs - map::IndexMap<K,V,S>::shift_insert (line 696)
-2	-	src/map.rs:782	src/map.rs - map::IndexMap<K,V,S>::splice (line 782)
-14	-	src/map/iter.rs:395	src/map/iter.rs - map::iter::Keys<'_,K,V> (line 395)
-1	panics	src/map/iter.rs:429	src/map/iter.rs - map::iter::Keys<'_,K,V> (line 429)
-17	-	src/map/raw_entry_v1.rs:97	src/map/raw_entry_v1.rs - map::raw_entry_v1::RawEntryApiV1::raw_entry_mut_v1 (line 97)
-5	-	src/map/raw_entry_v1.rs:43	src/map/raw_entry_v1.rs - map::raw_entry_v1::RawEntryApiV1::raw_entry_v1 (line 43)
-0	-	src/map/serde_seq.rs:10	src/map/serde_seq.rs - map::serde_seq (line 10)
-0	-	src/map/serde_seq.rs:120	src/map/serde_seq.rs - map::serde_seq::deserialize (line 120)
-0	-	src/map/serde_seq.rs:67	src/map/serde_seq.rs - map::serde_seq::serialize (line 67)
-4	-	src/set.rs:80	src/set.rs - set::IndexSet (line 80)
-1	-	src/set.rs:1406	src/set.rs - set::IndexSet<T,RandomState>::from (line 1406)
-6	-	src/set.rs:1349	src/set.rs - set::IndexSet<T,S> (line 1349)
-1	panics	src/set.rs:1366	src/set.rs - set::IndexSet<T,S> (line 1366)
-4	-	src/set.rs:715	src/set.rs - set::IndexSet<T,S>::append (line 715)
-2	-	src/set.rs:285	src/set.rs - set::IndexSet<T,S>::extract_if (line 285)
-15	-	src/set.rs:492	src/set.rs - set::IndexSet<T,S>::insert_before (line 492)
-3	-	src/set.rs:925	src/set.rs - set::IndexSet<T,S>::pop_if (line 925)
-15	-	src/set.rs:542	src/set.rs - set::IndexSet<T,S>::shift_insert (line 542)
-1	panics	src/set.rs:570	src/set.rs - set::IndexSet<T,S>::shift_insert (line 570)
-2	-	src/set.rs:684	src/set.rs - set::IndexSet<T,S>::splice (line 684)
+# For each: how many assertions, whether one of them is that it panics, where it is, what it calls of the crate, its name.
+1	-	src/borsh.rs:105	insert	borsh::borsh_tests::map_borsh_roundtrip
+1	-	src/borsh.rs:120		borsh::borsh_tests::set_borsh_roundtrip
+0	-	src/inner.rs:718		inner::assert_send_sync
+0	-	src/map/entry.rs:309		map::entry::assert_send_sync
+0	-	src/map/raw_entry_v1.rs:633		map::raw_entry_v1::assert_send_sync
+4	-	src/map/slice.rs:686	as_mut_slice,get_index_mut	map::slice::tests::slice_get_index_mut
+2	-	src/map/slice.rs:782	as_mut_slice,get_range	map::slice::tests::slice_get_range
+8	-	src/map/slice.rs:561	as_slice,keys,values	map::slice::tests::slice_index
+4	-	src/map/slice.rs:617	as_mut_slice,iter_mut,values_mut	map::slice::tests::slice_index_mut
+2	-	src/map/slice.rs:672	is_empty	map::slice::tests::slice_new
+2	-	src/map/slice.rs:679	is_empty,new_mut	map::slice::tests::slice_new_mut
+5	-	src/map/slice.rs:791	as_slice,is_empty,split_at_checked	map::slice::tests::slice_split_at_checked
+4	-	src/map/slice.rs:807	as_mut_slice,split_at_mut_checked	map::slice::tests::slice_split_at_mut_checked
+4	-	src/map/slice.rs:707	as_mut_slice,new_mut,split_first	map::slice::tests::slice_split_first
+5	-	src/map/slice.rs:724	as_mut_slice,new_mut,split_first_mut	map::slice::tests::slice_split_first_mut
+4	-	src/map/slice.rs:744	as_mut_slice,new_mut,split_last	map::slice::tests::slice_split_last
+5	-	src/map/slice.rs:761	as_mut_slice,new_mut,split_last_mut	map::slice::tests::slice_split_last_mut
+2	-	src/map/tests.rs:759	clear	map::tests::clear
+1	-	src/map/tests.rs:1225	get_disjoint_indices_mut,insert	map::tests::disjoint_indices_mut_empty
+1	-	src/map/tests.rs:1247	get_disjoint_indices_mut,insert	map::tests::disjoint_indices_mut_fail_duplicate
+1	-	src/map/tests.rs:1214	get_disjoint_indices_mut,insert	map::tests::disjoint_indices_mut_fail_oob
+3	-	src/map/tests.rs:1233	get_disjoint_indices_mut,insert	map::tests::disjoint_indices_mut_success
+1	-	src/map/tests.rs:1080	get_disjoint_mut	map::tests::disjoint_mut_empty_map
+1	-	src/map/tests.rs:1089	get_disjoint_mut,insert	map::tests::disjoint_mut_empty_param
+1	panics	src/map/tests.rs:1207	get_disjoint_mut,insert	map::tests::disjoint_mut_multi_fail_duplicate_panic
+3	-	src/map/tests.rs:1190	get_disjoint_mut,insert	map::tests::disjoint_mut_multi_fail_missing
+3	-	src/map/tests.rs:1110	get_disjoint_mut,insert	map::tests::disjoint_mut_multi_success
+3	-	src/map/tests.rs:1163	get_disjoint_mut,insert	map::tests::disjoint_mut_multi_success_borrow_key
+3	-	src/map/tests.rs:1136	get_disjoint_mut,insert	map::tests::disjoint_mut_multi_success_unsized_key
+1	-	src/map/tests.rs:1096	get_disjoint_mut,insert	map::tests::disjoint_mut_single_fail
+1	-	src/map/tests.rs:1103	get_disjoint_mut,insert	map::tests::disjoint_mut_single_success
+2	-	src/map/tests.rs:535	drain,get_index_of,keys	map::tests::drain_range
+6	-	src/map/tests.rs:339	entry,get,index,insert,key,or_insert	map::tests::entry
+2	-	src/map/tests.rs:362	and_modify,entry,get,insert	map::tests::entry_and_modify
+2	-	src/map/tests.rs:374	entry,insert,or_default	map::tests::entry_or_default
+1	-	src/map/tests.rs:328		map::tests::extend
+1	-	src/map/tests.rs:556	insert	map::tests::from_array
+6	-	src/map/tests.rs:457	entry,get,get_index_entry,index,key	map::tests::from_entries
+15	-	src/map/tests.rs:413	first_entry,get,get_index_entry,insert,key,last_entry,swap_remove	map::tests::get_index_entry
+4	-	src/map/tests.rs:587	get_index,get_index_mut2,insert	map::tests::get_index_mut2
+5	-	src/map/tests.rs:610	get_key_value_mut,insert	map::tests::get_key_value_mut
+4	-	src/map/tests.rs:767	get_range,is_empty	map::tests::get_range
+5	-	src/map/tests.rs:784	get_range_mut,insert,is_empty	map::tests::get_range_mut
+5	-	src/map/tests.rs:167	get,insert,with_capacity	map::tests::grow
+5	-	src/map/tests.rs:25	get,insert,with_capacity	map::tests::insert
+1	-	src/map/tests.rs:68	get,insert,keys,with_capacity	map::tests::insert_2
+1	panics	src/map/tests.rs:751	insert_before	map::tests::insert_before_oob
+7	-	src/map/tests.rs:45	get_full,insert_full,with_capacity	map::tests::insert_full
+4	-	src/map/tests.rs:93	get_index,insert,keys	map::tests::insert_order
+6	-	src/map/tests.rs:139	first,insert,insert_sorted,keys,last,move_index	map::tests::insert_sorted_bad
+4	-	src/map/tests.rs:1277	as_slice,insert_sorted_by,reverse	map::tests::insert_sorted_by
+4	-	src/map/tests.rs:1258	as_slice,insert_sorted_by_key,sort_by_key	map::tests::insert_sorted_by_key
+2	-	src/map/tests.rs:719	insert,into_boxed_slice	map::tests::into_boxed_slice
+4	-	src/map/tests.rs:492	into_keys,keys	map::tests::into_keys
+4	-	src/map/tests.rs:525	into_values,values	map::tests::into_values
+7	-	src/map/tests.rs:1296	is_sorted,is_sorted_by,is_sorted_by_key,replace_index	map::tests::is_sorted
+5	-	src/map/tests.rs:1319	insert,is_sorted,is_sorted_by,is_sorted_by_key,reverse	map::tests::is_sorted_trivial
+4	-	src/map/tests.rs:5	get,insert,is_empty	map::tests::it_works
+1	-	src/map/tests.rs:566		map::tests::iter_default
+4	-	src/map/tests.rs:482	keys	map::tests::keys
+3	-	src/map/tests.rs:733	get,insert,last_mut	map::tests::last_mut
+3	-	src/map/tests.rs:16	capacity,is_empty	map::tests::new
+3	-	src/map/tests.rs:391	entry,insert,key	map::tests::occupied_entry_key
+4	-	src/map/tests.rs:313	insert,swap_remove	map::tests::partial_eq_and_eq
+8	-	src/map/tests.rs:243	get,get_full,insert,keys,swap_remove_full	map::tests::remove
+1	-	src/map/tests.rs:279	is_empty,swap_remove	map::tests::remove_to_empty
+9	-	src/map/tests.rs:197	capacity,get,insert,reserve	map::tests::reserve
+7	-	src/map/tests.rs:112	get_index,keys,shift_insert	map::tests::shift_insert
+1	panics	src/map/tests.rs:835	shift_insert	map::tests::shift_insert_oob
+9	-	src/map/tests.rs:658	as_slice,insert,shift_remove_entry	map::tests::shift_remove_entry
+9	-	src/map/tests.rs:683	as_slice,insert,shift_remove_full	map::tests::shift_remove_full
+12	-	src/map/tests.rs:628	as_slice,insert,shift_remove_index	map::tests::shift_shift_remove_index
+8	-	src/map/tests.rs:226	capacity,get,insert,shrink_to_fit	map::tests::shrink_to_fit
+1	-	src/map/tests.rs:708	as_slice,sorted_unstable_by	map::tests::sorted_unstable_by
+3	-	src/map/tests.rs:288	insert,keys,swap_remove,swap_remove_index	map::tests::swap_remove_index
+24	-	src/map/tests.rs:844	binary_search_by	map::tests::test_binary_search_by
+24	-	src/map/tests.rs:920	binary_search_by_key	map::tests::test_binary_search_by_key
+1	panics	src/map/tests.rs:1074	move_index	map::tests::test_move_index_out_of_bounds_0_10
+1	panics	src/map/tests.rs:1075	move_index	map::tests::test_move_index_out_of_bounds_0_max
+1	panics	src/map/tests.rs:1076	move_index	map::tests::test_move_index_out_of_bounds_10_0
+1	panics	src/map/tests.rs:1077	move_index	map::tests::test_move_index_out_of_bounds_max_0
+23	-	src/map/tests.rs:996	partition_point	map::tests::test_partition_point
+4	-	src/map/tests.rs:217	capacity,try_reserve	map::tests::try_reserve
+1	-	src/map/tests.rs:822	entry,get_index,insert,shift_insert	map::tests::vacant_entry_shift_insert_at_len
+1	panics	src/map/tests.rs:812	entry,insert,shift_insert	map::tests::vacant_entry_shift_insert_oob
+4	-	src/map/tests.rs:502	values	map::tests::values
+4	-	src/map/tests.rs:512	values,values_mut	map::tests::values_mut
+1	-	src/rayon/map.rs:643		rayon::map::tests::extend
+4	-	src/rayon/map.rs:603	get_index,insert,par_keys	rayon::map::tests::insert_order
+4	-	src/rayon/map.rs:654	keys,par_keys	rayon::map::tests::keys
+5	-	src/rayon/map.rs:625	insert,par_eq,swap_remove	rayon::map::tests::partial_eq_and_eq
+4	-	src/rayon/map.rs:665	par_values,values	rayon::map::tests::values
+4	-	src/rayon/map.rs:676	par_values,par_values_mut,values	rayon::map::tests::values_mut
+21	-	src/rayon/set.rs:688	par_is_disjoint,par_is_subset,par_is_superset	rayon::set::tests::comparisons
+1	-	src/rayon/set.rs:677		rayon::set::tests::extend
+4	-	src/rayon/set.rs:638	get_index,insert	rayon::set::tests::insert_order
+1	-	src/rayon/set.rs:721	par_difference,par_intersection,par_symmetric_difference,par_union	rayon::set::tests::iter_comparisons
+5	-	src/rayon/set.rs:660	insert,par_eq,swap_remove	rayon::set::tests::partial_eq_and_eq
+4	-	src/set/slice.rs:386	as_slice	set::slice::tests::slice_index
+5	-	src/set/slice.rs:431	as_slice,is_empty,split_at_checked	set::slice::tests::slice_split_at_checked
+2	-	src/set/tests.rs:804	binary_search,insert	set::tests::binary_search
+21	-	src/set/tests.rs:433	is_disjoint,is_subset,is_superset	set::tests::comparisons
+3	-	src/set/tests.rs:709	as_slice,drain,insert	set::tests::drain
+1	-	src/set/tests.rs:425		set::tests::extend
+2	-	src/set/tests.rs:748	clear,first,insert	set::tests::first
+1	-	src/set/tests.rs:564		set::tests::from_array
+3	-	src/set/tests.rs:844	get_range	set::tests::get_range
+4	-	src/set/tests.rs:274	get,insert,with_capacity	set::tests::grow
+4	-	src/set/tests.rs:25	get,insert,with_capacity	set::tests::insert
+1	-	src/set/tests.rs:67	get,insert,with_capacity	set::tests::insert_2
+7	-	src/set/tests.rs:92	get_full,insert	set::tests::insert_dup
+7	-	src/set/tests.rs:44	get_full,insert_full,with_capacity	set::tests::insert_full
+4	-	src/set/tests.rs:111	get_index,insert	set::tests::insert_order
+1	-	src/set/tests.rs:796	insert_sorted	set::tests::insert_sorted
+4	-	src/set/tests.rs:1023	is_sorted,is_sorted_by,is_sorted_by_key,replace_index	set::tests::is_sorted
+5	-	src/set/tests.rs:1039	insert,is_sorted,is_sorted_by,is_sorted_by_key,reverse	set::tests::is_sorted_trivial
+4	-	src/set/tests.rs:5	get,insert,is_empty	set::tests::it_works
+1	-	src/set/tests.rs:466	difference,intersection,symmetric_difference,union	set::tests::iter_comparisons
+1	-	src/set/tests.rs:572		set::tests::iter_default
+3	-	src/set/tests.rs:825	clear,insert,last,pop	set::tests::last
+3	-	src/set/tests.rs:16	capacity,is_empty	set::tests::new
+28	-	src/set/tests.rs:519		set::tests::ops
+4	-	src/set/tests.rs:410	insert,swap_remove	set::tests::partial_eq_and_eq
+8	-	src/set/tests.rs:349	get,get_full,insert,swap_remove_full	set::tests::remove
+4	-	src/set/tests.rs:157	get,replace,with_capacity	set::tests::replace
+1	-	src/set/tests.rs:199	get,replace,with_capacity	set::tests::replace_2
+2	-	src/set/tests.rs:262	replace	set::tests::replace_change
+7	-	src/set/tests.rs:224	get_full,replace	set::tests::replace_dup
+7	-	src/set/tests.rs:176	get_full,replace_full,with_capacity	set::tests::replace_full
+4	-	src/set/tests.rs:243	get_index,replace	set::tests::replace_order
+9	-	src/set/tests.rs:303	capacity,get,insert,reserve	set::tests::reserve
+3	-	src/set/tests.rs:737	as_slice,retain	set::tests::retain
+7	-	src/set/tests.rs:130	get_index,shift_insert	set::tests::shift_insert
+9	-	src/set/tests.rs:642	as_slice,insert,shift_remove_full	set::tests::shift_remove_full
+9	-	src/set/tests.rs:667	as_slice,insert,shift_remove_index	set::tests::shift_remove_index
+9	-	src/set/tests.rs:859	as_slice,insert,shift_take	set::tests::shift_take
+8	-	src/set/tests.rs:332	capacity,get,insert,shrink_to_fit	set::tests::shrink_to_fit
+1	-	src/set/tests.rs:699	as_slice,insert,sort_by	set::tests::sort_by
+1	-	src/set/tests.rs:785	as_slice,insert,sort_by_cached_key	set::tests::sort_by_cached_key
+1	-	src/set/tests.rs:763	as_slice,insert,sort_by_key	set::tests::sort_by_key
+1	-	src/set/tests.rs:618	as_slice,insert,sort_unstable	set::tests::sort_unstable
+1	-	src/set/tests.rs:692	as_slice,sort_unstable_by	set::tests::sort_unstable_by
+1	-	src/set/tests.rs:774	as_slice,insert,sort_unstable_by_key	set::tests::sort_unstable_by_key
+1	-	src/set/tests.rs:818	as_slice,sort_unstable_by	set::tests::sorted_unstable_by
+4	-	src/set/tests.rs:725	as_slice,split_off	set::tests::split_off
+3	-	src/set/tests.rs:385	insert,swap_remove,swap_remove_index	set::tests::swap_remove_index
+5	-	src/set/tests.rs:600	as_slice,insert,swap_take	set::tests::swap_take
+4	-	src/set/tests.rs:586	insert	set::tests::take
+24	-	src/set/tests.rs:884	binary_search_by	set::tests::test_binary_search_by
+24	-	src/set/tests.rs:933	binary_search_by_key	set::tests::test_binary_search_by_key
+23	-	src/set/tests.rs:982	partition_point	set::tests::test_partition_point
+4	-	src/set/tests.rs:323	capacity,try_reserve	set::tests::try_reserve
+2	-	src/set/tests.rs:629	capacity,insert,shrink_to_fit,try_reserve_exact	set::tests::try_reserve_exact
+2	-	tests/equivalent_trait.rs:31	contains_key	tests/equivalent_trait.rs - test_lookup
+3	-	tests/equivalent_trait.rs:43	contains_key,swap_remove	tests/equivalent_trait.rs - test_string_str
+0	-	tests/macros_full_path.rs:2		tests/macros_full_path.rs - test_create_map
+0	-	tests/macros_full_path.rs:12		tests/macros_full_path.rs - test_create_set
+2	-	tests/macros_full_path.rs:22		tests/macros_full_path.rs - test_map_shadow
+2	-	tests/macros_full_path.rs:36		tests/macros_full_path.rs - test_map_shadow_default
+1	-	tests/macros_full_path.rs:48		tests/macros_full_path.rs - test_set_shadow
+1	-	tests/macros_full_path.rs:55		tests/macros_full_path.rs - test_set_shadow_default
+1	-	tests/quick.rs:77	get,insert	tests/quick.rs - contains
+1	-	tests/quick.rs:85	get,insert	tests/quick.rs - contains_not
+3	-	tests/quick.rs:262	contains_key,drain,insert,keys	tests/quick.rs - drain_bounds
+1	-	tests/quick.rs:249	drain,insert,is_empty,swap_remove	tests/quick.rs - drain_full
+1	-	tests/quick.rs:706	entry,insert,is_empty,or_insert_with,remove,remove_entry,swap_remove,swap_remove_entry	tests/quick.rs - equality
+1	-	tests/quick.rs:288	contains_key,extract_if,insert,keys	tests/quick.rs - extract_if_odd
+1	-	tests/quick.rs:306	contains_key,extract_if,insert,keys	tests/quick.rs - extract_if_odd_limit
+2	-	tests/quick.rs:464	get_index_entry,get_index_of,insert,keys,move_index,remove	tests/quick.rs - indexed_entry_move_index
+2	-	tests/quick.rs:409	get_index_entry,get_index_of,keys,swap_indices	tests/quick.rs - indexed_entry_swap_indices
+6	-	tests/quick.rs:351	get_index,get_index_mut,keys	tests/quick.rs - indexing
+1	-	tests/quick.rs:94	get,insert,swap_remove	tests/quick.rs - insert_remove
+2	-	tests/quick.rs:116	entry,insert,insert_sorted,into_mut	tests/quick.rs - insert_sorted
+2	-	tests/quick.rs:133	entry,insert,insert_sorted_by,into_mut,sorted_by	tests/quick.rs - insert_sorted_by
+2	-	tests/quick.rs:153	entry,insert,insert_sorted_by_key,into_mut	tests/quick.rs - insert_sorted_by_key
+1	-	tests/quick.rs:107	insert,keys	tests/quick.rs - insertion_order
+3	-	tests/quick.rs:677	contains_key,entry,insert,keys,or_insert_with,remove,remove_entry,swap_remove,swap_remove_entry,values	tests/quick.rs - keys_values
+3	-	tests/quick.rs:691	contains_key,entry,insert,keys,or_insert_with,remove,remove_entry,swap_remove,swap_remove_entry,values_mut	tests/quick.rs - keys_values_mut
+2	-	tests/quick.rs:450	get_index_of,insert,keys,move_index,remove	tests/quick.rs - map_move_index
+2	-	tests/quick.rs:395	get_index_of,keys,swap_indices	tests/quick.rs - map_swap_indices
+2	-	tests/quick.rs:454	entry,get_index_of,insert,keys,move_index,remove	tests/quick.rs - occupied_entry_move_index
+3	-	tests/quick.rs:481	entry,get_index_of,insert,keys,pop,shift_insert,shrink_to_fit	tests/quick.rs - occupied_entry_shift_insert
+2	-	tests/quick.rs:399	entry,get_index_of,keys,swap_indices	tests/quick.rs - occupied_entry_swap_indices
+6	-	tests/quick.rs:663	contains_key,entry,get,insert,keys,or_insert_with,remove,remove_entry,swap_remove,swap_remove_entry	tests/quick.rs - operations_i8
+6	-	tests/quick.rs:670	contains_key,entry,get,insert,keys,or_insert_with,remove,remove_entry,swap_remove,swap_remove_entry	tests/quick.rs - operations_string
+1	-	tests/quick.rs:227	insert,pop,reverse	tests/quick.rs - pop
+2	-	tests/quick.rs:470	from_key,get_index_of,insert,keys,move_index,raw_entry_mut_v1,remove	tests/quick.rs - raw_occupied_entry_move_index
+3	-	tests/quick.rs:490	from_key,get_index_of,insert,keys,pop,raw_entry_mut_v1,shift_insert,shrink_to_fit	tests/quick.rs - raw_occupied_entry_shift_insert
+2	-	tests/quick.rs:415	from_key,get_index_of,keys,raw_entry_mut_v1,swap_indices	tests/quick.rs - raw_occupied_entry_swap_indices
+5	-	tests/quick.rs:173	contains_key,get_index,get_index_of,index,insert,is_empty,replace_index	tests/quick.rs - replace_index
+3	-	tests/quick.rs:724	contains_key,keys,retain	tests/quick.rs - retain_ordered
+2	-	tests/quick.rs:813	entry,get,insert,or_insert,reverse	tests/quick.rs - reverse
+8	-	tests/quick.rs:742	get_index_of,is_empty,keys,select_nth_unstable_keys	tests/quick.rs - select_nth_unstable
+2	-	tests/quick.rs:427	get_index_of,insert,move_index,remove	tests/quick.rs - set_move_index
+2	-	tests/quick.rs:373	get_index_of,swap_indices	tests/quick.rs - set_swap_indices
+2	-	tests/quick.rs:329	get,insert,keys,shift_remove	tests/quick.rs - shift_remove
+2	-	tests/quick.rs:776	reverse,sort_by,sort_by_key	tests/quick.rs - sort_1
+1	-	tests/quick.rs:801	sort_by,sort_by_key	tests/quick.rs - sort_2
+1	-	tests/quick.rs:807	sort_by_cached_key,sort_by_key	tests/quick.rs - sort_3
+6	-	tests/quick.rs:200	contains_key,entry,get_index,get_index_of,insert,is_empty,key,replace_index	tests/quick.rs - vacant_replace_index
+1	-	tests/quick.rs:242	capacity,with_capacity	tests/quick.rs - with_cap
+1	-	tests/tests.rs:4	sorted_by	tests/tests.rs - test_sort
+1	-	tests/tests.rs:19	sorted_by	tests/tests.rs - test_sort_set
+4	-	src/../README.md:22	get_index,get_index_of,insert,keys	src/../README.md - ReadmeDoctests (line 22)
+1	-	src/lib.rs:65		src/lib.rs - (line 65)
+4	-	src/macros.rs:77	get,keys	src/macros.rs - macros::indexmap (line 77)
+2	-	src/macros.rs:25	insert	src/macros.rs - macros::indexmap_with_default (line 25)
+4	-	src/macros.rs:6	get,keys	src/macros.rs - macros::indexmap_with_default (line 6)
+4	-	src/macros.rs:184		src/macros.rs - macros::indexset (line 184)
+4	-	src/macros.rs:111		src/macros.rs - macros::indexset_with_default (line 111)
+3	-	src/macros.rs:130	insert	src/macros.rs - macros::indexset_with_default (line 130)
+4	-	src/map.rs:86	entry,get,or_insert	src/map.rs - map::IndexMap (line 86)
+1	-	src/map.rs:1891		src/map.rs - map::IndexMap<K,V,RandomState>::from (line 1891)
+2	-	src/map.rs:1706	insert	src/map.rs - map::IndexMap<K,V,S> (line 1706)
+1	panics	src/map.rs:1717	insert	src/map.rs - map::IndexMap<K,V,S> (line 1717)
+2	-	src/map.rs:1748	insert,retain	src/map.rs - map::IndexMap<K,V,S> (line 1748)
+1	panics	src/map.rs:1761	insert	src/map.rs - map::IndexMap<K,V,S> (line 1761)
+6	-	src/map.rs:1789	insert,reverse,sort_keys	src/map.rs - map::IndexMap<K,V,S> (line 1789)
+1	panics	src/map.rs:1806	insert	src/map.rs - map::IndexMap<K,V,S> (line 1806)
+2	-	src/map.rs:1834	insert,retain	src/map.rs - map::IndexMap<K,V,S> (line 1834)
+1	panics	src/map.rs:1847	insert	src/map.rs - map::IndexMap<K,V,S> (line 1847)
+5	-	src/map.rs:810	append,capacity,keys	src/map.rs - map::IndexMap<K,V,S>::append (line 810)
+2	-	src/map.rs:367	extract_if,keys	src/map.rs - map::IndexMap<K,V,S>::extract_if (line 367)
+1	-	src/map.rs:1574	get_disjoint_indices_mut	src/map.rs - map::IndexMap<K,V,S>::get_disjoint_indices_mut (line 1574)
+1	-	src/map.rs:973	get_disjoint_mut	src/map.rs - map::IndexMap<K,V,S>::get_disjoint_mut (line 973)
+15	-	src/map.rs:596	get_index_of,insert_before	src/map.rs - map::IndexMap<K,V,S>::insert_before (line 596)
+3	-	src/map.rs:1169	as_slice,pop_if	src/map.rs - map::IndexMap<K,V,S>::pop_if (line 1169)
+15	-	src/map.rs:668	get_index_of,shift_insert	src/map.rs - map::IndexMap<K,V,S>::shift_insert (line 668)
+1	panics	src/map.rs:696	shift_insert	src/map.rs - map::IndexMap<K,V,S>::shift_insert (line 696)
+2	-	src/map.rs:782	splice	src/map.rs - map::IndexMap<K,V,S>::splice (line 782)
+14	-	src/map/iter.rs:395	insert,keys,reverse,sort_keys	src/map/iter.rs - map::iter::Keys<'_,K,V> (line 395)
+1	panics	src/map/iter.rs:429	insert,keys	src/map/iter.rs - map::iter::Keys<'_,K,V> (line 429)
+17	-	src/map/raw_entry_v1.rs:97	from_hash,from_key,from_key_hashed_nocheck,get,get_mut,hasher,index,insert,raw_entry_mut_v1,raw_entry_v1,shift_remove_entry,swap_remove_entry	src/map/raw_entry_v1.rs - map::raw_entry_v1::RawEntryApiV1::raw_entry_mut_v1 (line 97)
+5	-	src/map/raw_entry_v1.rs:43	from_hash,from_hash_full,from_key,from_key_hashed_nocheck,get,get_full,get_index_of,get_key_value,hasher,index_from_hash,raw_entry_v1	src/map/raw_entry_v1.rs - map::raw_entry_v1::RawEntryApiV1::raw_entry_v1 (line 43)
+0	-	src/map/serde_seq.rs:10		src/map/serde_seq.rs - map::serde_seq (line 10)
+0	-	src/map/serde_seq.rs:120		src/map/serde_seq.rs - map::serde_seq::deserialize (line 120)
+0	-	src/map/serde_seq.rs:67		src/map/serde_seq.rs - map::serde_seq::serialize (line 67)
+4	-	src/set.rs:80		src/set.rs - set::IndexSet (line 80)
+1	-	src/set.rs:1406		src/set.rs - set::IndexSet<T,RandomState>::from (line 1406)
+6	-	src/set.rs:1349	insert,reverse,sort	src/set.rs - set::IndexSet<T,S> (line 1349)
+1	panics	src/set.rs:1366	insert	src/set.rs - set::IndexSet<T,S> (line 1366)
+4	-	src/set.rs:715	append,capacity	src/set.rs - set::IndexSet<T,S>::append (line 715)
+2	-	src/set.rs:285	extract_if	src/set.rs - set::IndexSet<T,S>::extract_if (line 285)
+15	-	src/set.rs:492	get_index_of,insert_before	src/set.rs - set::IndexSet<T,S>::insert_before (line 492)
+3	-	src/set.rs:925	as_slice,pop_if	src/set.rs - set::IndexSet<T,S>::pop_if (line 925)
+15	-	src/set.rs:542	get_index_of,shift_insert	src/set.rs - set::IndexSet<T,S>::shift_insert (line 542)
+1	panics	src/set.rs:570	shift_insert	src/set.rs - set::IndexSet<T,S>::shift_insert (line 570)
+2	-	src/set.rs:684	splice	src/set.rs - set::IndexSet<T,S>::splice (line 684)

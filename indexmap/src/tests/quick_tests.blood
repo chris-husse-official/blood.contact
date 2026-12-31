@@ -176,8 +176,9 @@ test "tests/quick.rs - replace_index" (seed: u64) {
         indexmap_port.quick_or_discard(seed, { mut tape =>
             let (insert, index, new_key) = (u8s(mut tape), any_u8(mut tape).to_u64(), any_u8(mut tape))
             if insert.is_empty() { false } else {
-                let map = units(insert)
+                let map = indexmap.IndexMap.new<u8, ()>()
                 defer map.release()
+                for key in insert { let _ = map.insert(key, ()) }
                 if index < map.len() {
                     let (old, there) = indexmap.map_replace_index(mut map, index, new_key)
                     if old is .Some(old_key) { assert old_key == new_key || !map.contains_key(old_key) }
@@ -201,8 +202,9 @@ test "tests/quick.rs - vacant_replace_index" (seed: u64) {
         indexmap_port.quick_or_discard(seed, { mut tape =>
             let (insert, index, new_key) = (u8s(mut tape), any_u8(mut tape).to_u64(), any_u8(mut tape))
             if insert.is_empty() { false } else {
-                let map = units(insert)
+                let map = indexmap.IndexMap.new<u8, ()>()
                 defer map.release()
+                for key in insert { let _ = map.insert(key, ()) }
                 let old_key: Option<u8> = match map.get_index(index) { .Some((key, _)) => .Some(key), .None => .None }
                 if old_key is .Some(old_key) {
                     if indexmap.vacant(map.entry(new_key)) is .Some(entry) {
@@ -683,6 +685,7 @@ priv fn are_equivalent<K: std.Clone + std.Portable + std.Shareable + std.Storabl
     true
 }
 
+// Differs: `contains_key` is asked of std's map, where Blood calls it `contains`.
 test "tests/quick.rs - operations_i8" (seed: u64) {
     provide { indexmap.Rust } {
         indexmap_port.quick(seed, { mut tape =>
@@ -701,6 +704,7 @@ priv fn any_word(mut tape: std.Tape) -> str {
     std.text.join([std.text.from_scalar('a' + tape.pick(26).to_u32()) for _ in 0..len], "")
 }
 
+// Differs: `contains_key` is asked of std's map, where Blood calls it `contains`.
 test "tests/quick.rs - operations_string" (seed: u64) {
     provide { indexmap.Rust } {
         indexmap_port.quick(seed, { mut tape =>
@@ -831,9 +835,9 @@ test "tests/quick.rs - sort_1" (seed: u64) {
     }
 }
 
-priv fn assert_sorted_by(input: [(i8, i8)], cmp: |(i8, i8), (i8, i8)| -> Ordering) needs { std.test.Asserts } {
+priv fn assert_sorted_by_key(input: [(i8, i8)], key: |(i8, i8)| -> i32) needs { std.test.Asserts } {
     let sorted = input.to_vec()
-    sorted.sort_by(cmp)
+    sorted.sort_by_key({ t => key(t) })
     assert input == sorted
 }
 
@@ -843,7 +847,7 @@ test "tests/quick.rs - sort_2" (seed: u64) {
             let keyvals = pairs(mut tape)
             let map = map_of(keyvals)
             map.sort_by({ _, v1, _, v2 => std.Ord.cmp(v1, v2) })
-            assert_sorted_by([pair for pair in map.into_iter()], { a, b => std.Ord.cmp(a.1, b.1) })
+            assert_sorted_by_key([pair for pair in map.into_iter()], { t => t.1.to_i32() })
         })
     }
 }
@@ -854,7 +858,7 @@ test "tests/quick.rs - sort_3" (seed: u64) {
             let keyvals = pairs(mut tape)
             let map = map_of(keyvals)
             map.sort_by_cached_key({ k, _ => -k.to_i32() })
-            assert_sorted_by([pair for pair in map.into_iter()], { a, b => std.Ord.cmp(b.0, a.0) })
+            assert_sorted_by_key([pair for pair in map.into_iter()], { t => -t.0.to_i32() })
         })
     }
 }
@@ -877,6 +881,7 @@ priv fn reversed(input: [(i8, i8)]) -> Vec<(i8, i8)> {
     ans
 }
 
+// Differs: `entry`, `or_insert` and `get` are those of std's map.
 test "tests/quick.rs - reverse" (seed: u64) {
     provide { indexmap.Rust } {
         indexmap_port.quick(seed, { mut tape =>

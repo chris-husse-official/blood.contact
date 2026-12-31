@@ -174,6 +174,7 @@ mod tests {
             file: "p".into(),
             line: 1,
             assertions: 0,
+            calls: Default::default(),
             differs: None,
             skipped: false,
         };

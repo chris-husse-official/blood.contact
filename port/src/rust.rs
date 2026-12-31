@@ -3,9 +3,9 @@
 //! The names come from `cargo test -- --list`. This looks for the text that belongs to a name, without knowing
 //! Rust's grammar: modules, functions and macros are enough.
 
-use crate::count::{Helper, assertions, body};
+use crate::count::{Helper, assertions, body, calls};
 use crate::lex::{Kind, Language, Token, closing, lex};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -18,6 +18,8 @@ pub struct Found {
     pub assertions: usize,
     /// Passes by panicking.
     pub panics: bool,
+    /// What it calls. In `upstream.tests` only the functions of the crate's API.
+    pub calls: BTreeSet<String>,
 }
 
 /// One target of cargo's: the library, or a file in `tests/`.
@@ -131,7 +133,8 @@ impl Target {
         let marked =
             |f: &&Function| file.tokens[f.attributes.clone()].iter().any(|t| t.text.ends_with("test"));
         let found = file.functions.iter().filter(tests).find(marked).or(file.functions.iter().find(tests))?;
-        let mut count = assertions(&file.tokens, found.body.clone(), &self.helpers(module.file, found));
+        let helpers = self.helpers(module.file, found);
+        let mut count = assertions(&file.tokens, found.body.clone(), &helpers);
         // Quickcheck's tests say with a `bool` whether they hold.
         let signature = &file.tokens[found.at..found.body.start];
         let answers = signature.windows(2).any(|t| t[0].is(">") && t[1].is("bool"));
@@ -143,6 +146,7 @@ impl Target {
             line: file.tokens[found.at].line,
             assertions: count + usize::from(panics),
             panics,
+            calls: calls(&file.tokens, found.body.clone(), &helpers),
         })
     }
 
@@ -172,6 +176,7 @@ impl Target {
                     line: tokens[at].line,
                     assertions: inside + usize::from(panics),
                     panics,
+                    calls: &calls(&of.tokens, made.body.clone(), &[]) | &calls(tokens, at + 2..end, &[]),
                 });
             }
             at += 3;
@@ -179,8 +184,8 @@ impl Target {
         None
     }
 
-    /// What a test can use of its file: functions that are no tests themselves and are not inside of another one, and
-    /// macros.
+    /// What a test can use of its file: functions that are no tests themselves, no methods and not inside of another one,
+    /// and macros.
     fn helpers(&self, file: usize, test: &Function) -> Vec<Helper<'static>> {
         let file = &self.files[file];
         let hidden = |f: &Function| {
@@ -189,7 +194,10 @@ impl Target {
         };
         let is_test =
             |f: &Function| file.tokens[f.attributes.clone()].iter().any(|t| t.text.ends_with("test"));
-        let functions = file.functions.iter().filter(|f| !is_test(f) && !hidden(f) && f.at != test.at);
+        // A method is called with a dot, and a variable may have its name.
+        let is_method = |f: &Function| file.tokens[f.at..f.body.start].iter().any(|t| t.is("self"));
+        let functions =
+            file.functions.iter().filter(|f| !is_test(f) && !hidden(f) && !is_method(f) && f.at != test.at);
         functions
             .map(|f| Helper { name: f.name, body: f.body.clone() })
             .chain(file.macros.iter().cloned())
@@ -229,6 +237,34 @@ fn macros(tokens: &[Token<'static>]) -> Vec<Helper<'static>> {
     starts.map(|i| Helper { name: tokens[i + 2].text, body: i + 3..closing(tokens, i + 3) }).collect()
 }
 
+/// The names of the functions in the files that anybody may call: `pub fn`, and what a `pub trait` has.
+pub fn public(files: &[PathBuf]) -> Result<BTreeSet<String>, String> {
+    let mut found = BTreeSet::new();
+    for file in files {
+        let source = std::fs::read_to_string(file).map_err(|error| format!("{}: {error}", file.display()))?;
+        let tokens = lex(&source, Language::Rust);
+        let mut trait_end = 0;
+        // Where the qualifiers of an item start: after `pub`, and not after `pub(crate)`.
+        let mut public = false;
+        for at in 0..tokens.len().saturating_sub(1) {
+            let token = &tokens[at];
+            if token.is("pub") {
+                public = !tokens[at + 1].is("(");
+            } else if public && token.is("trait") {
+                trait_end = body(&tokens, at + 2).map_or(trait_end, |b| b.end);
+            } else if token.is("fn") && (public || at < trait_end) && tokens[at + 1].kind == Kind::Word {
+                found.insert(tokens[at + 1].text.to_string());
+            }
+            if !["pub", "const", "async", "unsafe", "extern"].iter().any(|word| token.is(word))
+                && token.kind != Kind::Text
+            {
+                public = false;
+            }
+        }
+    }
+    Ok(found)
+}
+
 /// `#[path = "x.rs"]` right before `mod` at `at`.
 fn path_attribute(tokens: &[Token], at: usize) -> Option<String> {
     let from = at.saturating_sub(12);
@@ -259,7 +295,8 @@ pub fn doc_test(source: &str, file: &str, line: usize) -> Option<Found> {
     let panics = info.contains("should_panic");
     let helpers = functions_of(&tokens);
     let count = assertions(&tokens, 0..tokens.len(), &helpers) + usize::from(panics);
-    Some(Found { file: file.to_string(), line, assertions: count, panics })
+    let calls = calls(&tokens, 0..tokens.len(), &helpers);
+    Some(Found { file: file.to_string(), line, assertions: count, panics, calls })
 }
 
 fn functions_of<'a>(tokens: &[Token<'a>]) -> Vec<Helper<'a>> {
@@ -339,6 +376,12 @@ mod tests {
     }
 
     #[test]
+    fn a_method_is_no_helper() {
+        let source = "impl S { fn first(&self) { assert!(1); } } #[test] fn t() { let (first, x) = y; assert!(first); }";
+        assert_eq!(count("method", source, "t"), Some((1, false)));
+    }
+
+    #[test]
     fn another_test_is_no_helper() {
         let source = "#[test] fn insert() { assert!(1); } #[test] fn t() { insert(1); assert!(2); }";
         assert_eq!(count("other", source, "t"), Some((1, false)));
@@ -366,6 +409,27 @@ mod tests {
         assert_eq!(count("property", source, "a"), Some((1, false)));
         assert_eq!(count("property", source, "b"), Some((1, false)));
         assert_eq!(count("property", source, "c"), Some((1, false)));
+    }
+
+    #[test]
+    fn what_a_test_calls() {
+        let source = "fn check(m: Map) { m.first::<u8>(); } fn other() { m.second() }
+            #[test] fn t() { check(Map::new(1)); let third: u8 = 2; each(Map::fourth); s.fifth = third; }";
+        let (target, dir) = target("calls", &[("src/lib.rs", source)]);
+        let calls = target.find("t", &dir).unwrap().calls;
+        assert_eq!(
+            calls.iter().map(String::as_str).collect::<Vec<_>>(),
+            ["check", "each", "first", "fourth", "new"]
+        );
+    }
+
+    #[test]
+    fn what_anybody_may_call() {
+        let source = "pub const unsafe fn a() {} pub(crate) fn b() {} fn c() {} pub struct S { x: fn(u8) }
+            pub trait T { fn d(&self); fn e() { fn inside() {} } } trait U { fn f(); } pub extern \"C\" fn g() {}";
+        let dir = directory("public", &[("a.rs", source)]);
+        let found = public(&[dir.join("a.rs")]).unwrap();
+        assert_eq!(found.iter().map(String::as_str).collect::<Vec<_>>(), ["a", "d", "e", "g", "inside"]);
     }
 
     #[test]

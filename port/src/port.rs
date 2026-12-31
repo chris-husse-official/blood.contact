@@ -282,11 +282,34 @@ fn compare(entry: &Entry, test: &Test, place: &str, dir: &Path) -> Vec<String> {
             at(entry)
         ));
     }
+    let note = test.differs.as_deref().unwrap_or("");
+    for name in found.calls.iter().filter(|name| !is_called(name, &test.calls)) {
+        if !note.split(|c: char| c != '_' && !c.is_alphanumeric()).any(|word| word == name) {
+            errors.push(format!(
+                "{place}: `{}` calls `{name}` in Rust{}, and not here: say why above it in `// Differs: ..`",
+                entry.name,
+                at(entry)
+            ));
+        }
+    }
     let expected = blood::place(&found.file);
     if test.file.strip_prefix(dir).is_ok_and(|f| f != Path::new(&expected)) {
         errors.push(format!("{place}: `{}` belongs in `{expected}`, after its file in Rust", entry.name));
     }
     errors
+}
+
+/// Whether one of the `calls` has the name, or has it in a longer one, as a function of the bridge does: `set_drain`,
+/// `get_disjoint_mut_2`.
+fn is_called(name: &str, calls: &BTreeSet<String>) -> bool {
+    let in_name = |call: &String| {
+        let mut starts = call.match_indices(name).map(|(at, _)| at);
+        starts.any(|at| {
+            let (before, after) = (&call[..at], &call[at + name.len()..]);
+            (before.is_empty() || before.ends_with('_')) && (after.is_empty() || after.starts_with('_'))
+        })
+    };
+    calls.iter().any(in_name)
 }
 
 fn exclusion(table: &Table) -> Result<Exclusion, String> {
@@ -364,8 +387,8 @@ mod tests {
     use crate::blood::testing::directory;
 
     const PORT: &str = "[upstream]\nname = \"a\"\nversion = \"1.0.0\"\nrepository = \"r\"\ncommit = \"c0\"\nlicence = \"MIT\"\n";
-    const TESTS: &str = "# commit c0\n2\t-\tsrc/m.rs:3\tm::one\n1\tpanics\tsrc/m.rs:9\tm::two\n1\t-\tsrc/m.rs:12\tm::three\n?\t-\t?\tm::four\n";
-    const ONE: &str = "test \"m::one\" { assert a; assert b }\n";
+    const TESTS: &str = "# commit c0\n2\t-\tsrc/m.rs:3\tsort\tm::one\n1\tpanics\tsrc/m.rs:9\t\tm::two\n1\t-\tsrc/m.rs:12\t\tm::three\n?\t-\t?\t\tm::four\n";
+    const ONE: &str = "test \"m::one\" { assert a.map_sort(); assert b }\n";
     const TWO: &str = "test \"m::two\" { assert panics() }\n";
     const EXCLUDED: &str = "[[gap]]\ngap = \"g\"\nstops = [\"no method\"]\ntests = [\"m::three\"]\n[[internal]]\nwhy = \"calls the private `x`\"\ntests = [\"m::four\"]\n";
     const THREE: &str = "test \"m::three\" { assert c }\n";
@@ -405,7 +428,8 @@ mod tests {
     fn every_mistake_is_found() {
         let doubled = format!("{ONE}{ONE}{TWO}");
         let foreign = format!("{ONE}{TWO}test \"m::five\" {{ }}\n");
-        let fewer = format!("test \"m::one\" {{ assert a }}\n{TWO}");
+        let fewer = format!("test \"m::one\" {{ assert a.sort() }}\n{TWO}");
+        let other_call = ONE.replace("map_sort", "unsorted") + TWO;
         let skipped = format!("{ONE}@skip(\"later\")\n{TWO}");
         let in_both = format!("{ONE}{TWO}{THREE}");
         let empty_note = format!("// Differs:\n{ONE}{TWO}");
@@ -432,6 +456,10 @@ mod tests {
             (
                 &[("a/src/m_tests.blood", &fewer)],
                 "src/m_tests.blood:1: `m::one` has 1 assertions, and in Rust 2 (src/m.rs:3): say why above it in `// Differs: ..`",
+            ),
+            (
+                &[("a/src/m_tests.blood", &other_call)],
+                "src/m_tests.blood:1: `m::one` calls `sort` in Rust (src/m.rs:3), and not here: say why above it in `// Differs: ..`",
             ),
             (
                 &[("a/src/m_tests.blood", &skipped)],
@@ -515,7 +543,12 @@ mod tests {
 
     #[test]
     fn a_note_explains_another_number() {
-        let noted = format!("// Differs: one covers both.\ntest \"m::one\" {{ assert a }}\n{TWO}");
+        let noted = format!("// Differs: one covers both.\ntest \"m::one\" {{ assert a.sort() }}\n{TWO}");
         assert_eq!(errors("noted", &[("a/src/m_tests.blood", &noted)]), [""; 0]);
+        let noted = format!(
+            "// Differs: std's list has a `sort` of its own.\n{}{TWO}",
+            ONE.replace("map_sort", "order")
+        );
+        assert_eq!(errors("noted2", &[("a/src/m_tests.blood", &noted)]), [""; 0]);
     }
 }
