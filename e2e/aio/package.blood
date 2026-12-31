@@ -1,0 +1,1 @@
+Package { name: "aioapp", src: "src", ffi: Ffi { rust: Rust { dir: "rust-out" } } }
