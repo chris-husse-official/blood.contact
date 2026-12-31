@@ -95,7 +95,10 @@ test "a_type_of_blood_inside_and_another_through_serde" {
         defer formats.Shelf.release(move shelf)
         shelf.put(entry("a", 1, .None), ["x", "y"])?
         shelf.put(7u64, ["z"])?
-        assert shelf.key_of<Entry>(["x", "y"]) == .Some(entry("a", 1, .None))
-        assert shelf.key_of<u64>(["z"]) == .Some(7) && shelf.key_of<str>(["z"]) is .None && shelf.key_of<u64>([]) is .None
+        let first: std.Option<Entry> = shelf.key_of(["x", "y"])
+        let second: std.Option<u64> = shelf.key_of(["z"])
+        let none: std.Option<str> = shelf.key_of(["z"])
+        assert first == .Some(entry("a", 1, .None)) && second == .Some(7) && none is .None
+        assert shelf.key_of<u64, Vec<str>>([]) is .None
     }
 }

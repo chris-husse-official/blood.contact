@@ -1099,7 +1099,11 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 Some(why) => Err(why.clone()),
                 None => {
                     // Its own type parameters come after those of the type.
-                    self.scope = [&t.elements[..], &erased::type_parameters(tcx, method.def_id)].concat();
+                    let own = match self.asks_serde(method.def_id) {
+                        true => Vec::new(),
+                        false => erased::type_parameters(tcx, method.def_id),
+                    };
+                    self.scope = [&t.elements[..], &own].concat();
                     let function =
                         args.and_then(|args| self.function((method.def_id, args), Some(t), None, None));
                     self.scope = t.elements.clone();
