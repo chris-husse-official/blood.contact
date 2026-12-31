@@ -278,6 +278,21 @@ of the operation any more. Waiting in Rust does not notice that a task of Blood 
 raw operations are `priv fn` inside the service, so user code cannot call `drop` with a made-up address;
 without `priv` it can **[both proved]**.
 
+**Generic types and functions.** `#[blood::expose] pub type Table<K: Hash + Eq, V> = IndexMap<K, V>;` is a generic type in Blood,
+and a program puts its own types into it without a line of Rust: `maps.Table<str, Order>`. Rust cannot compile a container for
+a type that it has never seen, so it has one instance for all of them, whose element is the value's own words and the address
+of a function of Blood that knows the type. Rust calls that to drop, clone, compare or hash. The bounds in Rust are the bounds in Blood.
+
+- A value moves into Rust and out of it once, like any other value; Rust drops what is left. What Rust lends of it (`&V`) is a view
+  tied to the container. A `&mut V` is a `Place<V>`, which is used up by the change that it is for.
+- Only `Portable`, `Shareable` and `Storable` types can go in, since Rust may keep a value anywhere and drop it on any thread.
+- To Rust, all types of Blood are one. Code that tells types apart at run time (`TypeId`) would mix them up, so the finished library
+  is searched for it.
+- For whole numbers a crate can ask for real instances, `blood::expose(exact = [u64])`. Programs do not see it, except by the clock.
+
+Rejected: compiling Rust for each type that a program uses (every change in Blood would start `rustc`), and a pointer to a
+box for each value (an allocation for each, and Rust's containers are fast because they have the values in one place).
+
 ### 5. The Blood compiler side
 
 - **Manifest:** one new `Ffi` field names the output directory: `rust: Rust { dir: "rust-out" }`. A library for another target
@@ -334,8 +349,7 @@ digest, as the arm64 backend does. This does not depend on the importer, so it i
   tier; WASM after each batch; `sqlparser` after the second.
 
 **M4 backlog:** variable-length encoding for nested data (`Vec<Statement>`, `Box`ed enums) · `Vec`/`String`
-arguments by value · `Option<&T>` · tuples, fixed arrays · `char`, `i128` · `'static` references · chosen
-generic instances · iterators → `std.Iter` · `Box<dyn Trait>` handles · Rust traits as Blood services ·
+arguments by value · `Option<&T>` · tuples, fixed arrays · `char`, `i128` · `'static` references · iterators → `std.Iter` · `Box<dyn Trait>` handles · Rust traits as Blood services ·
 Blood closures as `impl Fn` · fakes.
 
 ## 8. Still unproved
