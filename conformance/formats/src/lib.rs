@@ -3,6 +3,8 @@
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+pub mod sample;
+
 // The functions of a crate as they are, under names that say the format.
 #[cfg_attr(blood, blood::expose)]
 pub use serde_json::from_slice as from_json_bytes;
