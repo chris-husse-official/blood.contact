@@ -2,6 +2,7 @@
 //! without the type, and `serde` is that: a parameter with `Serialize`, `Deserialize` or `DeserializeOwned` becomes the
 //! type `Blood` of `serde_bridge.rs`, which holds any value together with the description of its type.
 
+use super::closures::Bounds;
 use super::{Collector, Refusal, Shape};
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;
@@ -51,8 +52,8 @@ impl<'tcx> Collector<'_, 'tcx> {
         })
     }
 
-    /// The type parameters of the function, or why Blood cannot fill one.
-    pub fn values(&mut self, item: DefId) -> Result<Vec<Value>, String> {
+    /// The type parameters of the function that stand for no closure, or why Blood cannot fill one.
+    pub fn values(&mut self, item: DefId, closures: &Bounds<'tcx>) -> Result<Vec<Value>, String> {
         let tcx = self.tcx;
         let generics = tcx.generics_of(item);
         let mut values = Vec::new();
@@ -60,6 +61,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         for parameter in &generics.own_params {
             match parameter.kind {
                 GenericParamDefKind::Lifetime => {}
+                GenericParamDefKind::Type { .. } if closures.has(parameter.index) => {}
                 GenericParamDefKind::Type { synthetic, .. } => values.push(Value {
                     name: parameter.name.to_string(),
                     index: parameter.index,

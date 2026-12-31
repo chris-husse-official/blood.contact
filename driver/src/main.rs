@@ -27,6 +27,7 @@ extern crate rustc_target;
 extern crate rustc_trait_selection;
 
 mod borrows;
+mod closures;
 mod encode;
 mod erased;
 mod generic;

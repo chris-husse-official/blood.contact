@@ -39,6 +39,7 @@
 //!
 //! The call itself stands outside `unsafe`, so rustc checks that it is a safe one.
 
+use crate::closures;
 use crate::encode::{checked, decode, element, encode, words};
 use crate::erased;
 use crate::operations::operations;
@@ -255,7 +256,10 @@ pub fn module(krate: &Crate) -> String {
             source += &extern_function(&symbol, &[], body);
         }
     }
-    for f in &krate.functions {
+    if krate.functions.iter().any(Function::takes_a_closure) {
+        source += closures::PRELUDE;
+    }
+    for f in krate.functions.iter().chain(&krate.helpers) {
         source += &wrapper(f, &f.symbol, argument);
         if let Some(symbol) = &f.lent_symbol {
             source +=
@@ -362,6 +366,7 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
             let prepared = format!("let {a} = {value};");
             Argument { declared: String::new(), prepared, passed, moves: false }
         }
+        Shape::Closure(closure) => closures::argument(&a, closure),
         Shape::Message { .. }
         | Shape::Copied(_)
         | Shape::Cow(_)
@@ -529,11 +534,12 @@ fn sized_function(symbol: &str, count: usize, declared: &[String], body: &str) -
     )
 }
 
-/// The C parameters in a list of them, whose types can have commas, too.
+/// The C parameters in a list of them, whose types can have commas, too. The type of a closure has an arrow.
 fn parameters(declared: &str) -> Vec<&str> {
     let (mut found, mut depth, mut start) = (Vec::new(), 0, 0);
     for (i, c) in declared.char_indices() {
         match c {
+            '>' if declared[..i].ends_with('-') => {}
             '<' | '[' | '(' => depth += 1,
             '>' | ']' | ')' => depth -= 1,
             ',' if depth == 0 => {

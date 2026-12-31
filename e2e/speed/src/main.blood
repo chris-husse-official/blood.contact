@@ -1,18 +1,19 @@
 /// Times calls into Rust, each next to the same call made by Rust: `just bench`.
 namespace speedapp
 
-priv const NAMES: [str; 24] = [
+priv const NAMES: [str; 28] = [
     "getter: &self -> u64", "&mut self -> ()", "scalars -> f64", "&mut self, Point -> ()", "Point, Point -> Point",
     "&self, f64 -> enum", "-> Option<Point>", "-> Result<f64, E>, ok", "-> Result<f64, E>, err",
     "&str (12 B) -> u64", "&str (1 KB) -> u64", "&self -> &str",
     "-> String, 0 B", "-> String, 16 B", "-> String, 10,000 B",
     "-> Vec<u32>, 0", "-> Vec<u32>, 16", "-> Vec<u32>, 10,000",
     "object: new and drop", "object of 3464 B",
-    "ropey: insert", "ropey: len_chars", "ropey: slice, len_chars", "tiktoken: 83 B -> 20 tokens"
+    "ropey: insert", "ropey: len_chars", "ropey: slice, len_chars", "tiktoken: 83 B -> 20 tokens",
+    "1,000 calls of a closure", "sort_by_key: 100,000", "retain: 100,000", "replace_all: 1,000 words"
 ]
 
 /// Calls per measurement of each case, so that one takes some ten microseconds.
-priv const ROUNDS: [u64; 24] = [10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 2000, 1000, 100, 2000, 1000, 50, 500, 200, 500, 5000, 500, 20]
+priv const ROUNDS: [u64; 28] = [10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 2000, 1000, 100, 2000, 1000, 50, 500, 200, 500, 5000, 500, 20, 20, 1, 1, 1]
 
 priv const SENTENCE: str = "The quick brown fox jumps over the lazy dog, twice a day, and thinks nothing of it."
 
@@ -62,7 +63,11 @@ priv fn timed(mut t: Things, case: u64, rounds: u64) -> u64 needs { std.sys.Cloc
         20 => for i in 0..rounds { t.rope.insert(i, "ab") }
         21 => for _ in 0..rounds { sum = sum.wrapping_add(t.rope.len_chars()) }
         22 => for _ in 0..rounds { sum = sum.wrapping_add(speed.rope_slice(t.rope, 10, 500).len_chars()) }
-        _ => for _ in 0..rounds { sum = sum.wrapping_add(t.bpe.encode_ordinary(SENTENCE).len()) }
+        23 => for _ in 0..rounds { sum = sum.wrapping_add(t.bpe.encode_ordinary(SENTENCE).len()) }
+        24 => for _ in 0..rounds { sum = sum.wrapping_add(speed.sum_of(1000) { i => i ^ 5 }) }
+        25 => for _ in 0..rounds { sum = sum.wrapping_add(speed.sort_numbers() { n => n ^ 5 }) }
+        26 => for _ in 0..rounds { sum = sum.wrapping_add(speed.retain_numbers() { n => n % 3 == 0 }) }
+        _ => for _ in 0..rounds { sum = sum.wrapping_add(speed.replace_words() { c => if c.len() == 1 { "word" } else { "words" } }) }
     }
     let end = std.sys.Clock.now()
     let _ = sum.black_box()
@@ -95,7 +100,7 @@ pub fn main() fails { std.sys.IoError } {
         std.sys.Stdio.write_out("${right("ns per call", 30)}${right("Rust", 10)}${right("Blood", 10)}${right("more", 10)}\n")?
         for case in 0..NAMES.len() {
             let rounds = ROUNDS[case]
-            let (rust, blood) = (std.u64.MAX, std.u64.MAX)
+            let (rust, inlined, blood) = (std.u64.MAX, std.u64.MAX, std.u64.MAX)
             for _ in 0..runs {
                 if case == 20 {
                     // Every measurement inserts into a rope of the same size, as Rust's does.
@@ -103,10 +108,11 @@ pub fn main() fails { std.sys.IoError } {
                     std.mem.replace(mut t.rope, move fresh).release()
                 }
                 rust = std.num.min(rust, speed.native(case.to_u32(), rounds))
+                if case >= 24 { inlined = std.num.min(inlined, speed.native(case.to_u32() + 4, rounds)) }
                 blood = std.num.min(blood, timed(mut t, case, rounds))
             }
             let more = if blood > rust { per_call(blood - rust, rounds) } else { "-${per_call(rust - blood, rounds)}" }
-            std.sys.Stdio.write_out("${right(NAMES[case], 30)}${right(per_call(rust, rounds), 10)}${right(per_call(blood, rounds), 10)}${right(more, 10)}\n")?
+            std.sys.Stdio.write_out("${right(NAMES[case], 30)}${right(per_call(rust, rounds), 10)}${right(per_call(blood, rounds), 10)}${right(more, 10)}${if case >= 24 { ", ${per_call(inlined, rounds)} if Rust inlines the closure" } else { "" }}\n")?
         }
     }
 }

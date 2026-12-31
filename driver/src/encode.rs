@@ -32,12 +32,18 @@ pub fn words(shape: &Shape) -> usize {
         Shape::Value { .. } => 6,
         Shape::Nested(_) => parcel::WORDS,
         Shape::Definition(_) => unreachable!("no use of a type"),
+        Shape::Closure(_) => unreachable!("only a parameter"),
         Shape::Copied(shape) | Shape::Cow(shape) => words(shape),
         Shape::Plain(plain) => {
             let fields = |v: &Variant| v.fields.iter().map(|f| words(&f.shape)).sum::<usize>();
             plain.is_tagged() as usize + plain.variants.iter().map(fields).max().unwrap_or(0)
         }
     }
+}
+
+/// Whether the first word says which variant it is.
+pub fn is_tagged(shape: &Shape) -> bool {
+    matches!(shape, Shape::Plain(plain) if plain.is_tagged())
 }
 
 impl Plain {
@@ -121,6 +127,7 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
             put(at, &format!("{value}.address()"))
         }
         Shape::Definition(_) => unreachable!("no use of a type"),
+        Shape::Closure(_) => unreachable!("only a parameter"),
         Shape::Nested(nested) => {
             let rest: String = (1..parcel::WORDS).map(|k| put(at + k, &format!("parts[{k}]"))).collect();
             format!(
@@ -185,6 +192,9 @@ pub fn decode(shape: &Shape, words: &str, at: usize) -> String {
         _ => unreachable!("only plain values are passed as words"),
     }
 }
+
+/// What an expression of [`decode`] does with words that are no value.
+pub const REFUSED: &str = "return PANICKED";
 
 /// An expression for the value of Blood whose words start at `from`.
 pub fn element(how: &str, number: usize, from: &str) -> String {

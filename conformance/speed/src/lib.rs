@@ -3,6 +3,9 @@
 
 pub mod native;
 
+use regex::Regex;
+use std::sync::OnceLock;
+
 #[cfg_attr(blood, blood::expose(methods = [from_str, insert, len_chars]))]
 pub use ropey::Rope;
 
@@ -119,4 +122,42 @@ pub fn rope_slice(rope: &Rope, start: usize, end: usize) -> RopeSlice<'_> {
 #[cfg_attr(blood, blood::visible)]
 pub fn cl100k() -> CoreBPE {
     tiktoken_rs::cl100k_base().expect("the table is part of the crate")
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub fn sum_of(n: u64, f: impl Fn(u64) -> u64) -> u64 {
+    (0..n).fold(0, |sum, i| sum.wrapping_add(f(i)))
+}
+
+/// 100,000 numbers in no order.
+fn mixed() -> &'static [u64] {
+    static ALL: OnceLock<Vec<u64>> = OnceLock::new();
+    ALL.get_or_init(|| (0..100_000u64).map(|i| i.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 20).collect())
+}
+
+/// Sorts a copy of the numbers with `sort_by_key`, and gives the first.
+#[cfg_attr(blood, blood::visible)]
+pub fn sort_numbers(key: impl FnMut(&u64) -> u64) -> u64 {
+    let mut all = mixed().to_vec();
+    all.sort_by_key(key);
+    all[0]
+}
+
+/// How many of the numbers `Vec::retain` leaves.
+#[cfg_attr(blood, blood::visible)]
+pub fn retain_numbers(keep: impl FnMut(&u64) -> bool) -> u64 {
+    let mut all = mixed().to_vec();
+    all.retain(keep);
+    all.len() as u64
+}
+
+#[cfg_attr(blood, blood::expose(methods = [len]))]
+pub use regex::Captures;
+
+/// Replaces the 1,000 words of a text with `Regex::replace_all`, and gives the length of the result.
+#[cfg_attr(blood, blood::visible)]
+pub fn replace_words(replacement: impl FnMut(&Captures<'_>) -> String) -> u64 {
+    static WORDS: OnceLock<(Regex, String)> = OnceLock::new();
+    let (regex, text) = WORDS.get_or_init(|| (Regex::new("[a-z]+").unwrap(), "some words ".repeat(500)));
+    regex.replace_all(text, replacement).len() as u64
 }

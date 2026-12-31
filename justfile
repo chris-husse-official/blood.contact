@@ -5,8 +5,8 @@ set positional-arguments
 root := justfile_directory()
 
 # The Blood compiler of `blood-fork/`, and the std store that this very binary has built.
-blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-serde6"))
-export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-serde7"))
+blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-clos15"))
+export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-clos15"))
 
 # Blood's databases of the test packages, and what is known about their last runs.
 work := root / "target/e2e"
@@ -15,7 +15,7 @@ _default:
     @just --list --unsorted
 
 # Build the Rust libraries and views that the test packages import
-rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "rope" "rope") (_library "rope" "refused-rope") (_library "shapes" "shapes") (_library "tokenize" "tokenize") (_library "speed" "speed") (_library "threads" "threads") (_library "threads" "refused-threads") (_library "net" "net") (_library "net" "refused-net") (_library "rx" "regex") (_library "rx" "refused-regex") (_library "lend" "lend") (_library "lend" "refused-lend") (_library "maps" "maps") (_library "maps" "refused-maps") (_library "generic" "generic") (_library "generic" "refused-generic") (_library "json" "json") (_library "nested" "nested") (_library "sql" "sql") (_library "formats" "formats") (_library "formats" "refused-formats")
+rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "rope" "rope") (_library "rope" "refused-rope") (_library "shapes" "shapes") (_library "tokenize" "tokenize") (_library "speed" "speed") (_library "threads" "threads") (_library "threads" "refused-threads") (_library "net" "net") (_library "net" "refused-net") (_library "rx" "regex") (_library "rx" "refused-regex") (_library "lend" "lend") (_library "lend" "refused-lend") (_library "maps" "maps") (_library "maps" "refused-maps") (_library "generic" "generic") (_library "generic" "refused-generic") (_library "json" "json") (_library "nested" "nested") (_library "sql" "sql") (_library "formats" "formats") (_library "formats" "refused-formats") (_library "calls" "calls") (_library "calls" "refused-calls")
 
 _tools:
     cargo build --release
@@ -25,11 +25,11 @@ _library crate package:
 
 # All suites with `--dev`, every function compiled by the x64 backend
 [parallel]
-test: (_suite "geom" "x64") (_suite "rope" "x64") (_suite "shapes" "x64") (_suite "tokenize" "x64") (_suite "regex" "x64") (_suite "lend" "x64") (_suite "maps" "x64") (_suite "generic" "x64") (_suite "speed" "x64") (_suite "threads" "x64") (_suite "net" "x64") (_suite "json" "x64") (_suite "nested" "x64") (_suite "sql" "x64") (_suite "formats" "x64") refused
+test: (_suite "geom" "x64") (_suite "rope" "x64") (_suite "shapes" "x64") (_suite "tokenize" "x64") (_suite "regex" "x64") (_suite "lend" "x64") (_suite "maps" "x64") (_suite "generic" "x64") (_suite "speed" "x64") (_suite "threads" "x64") (_suite "net" "x64") (_suite "json" "x64") (_suite "nested" "x64") (_suite "sql" "x64") (_suite "formats" "x64") (_suite "calls" "x64") refused
 
 # `test`, and all suites compiled by LLVM, without and with optimization
 [parallel]
-full: test (_suite "geom" "debug") (_suite "rope" "debug") (_suite "shapes" "debug") (_suite "tokenize" "debug") (_suite "regex" "debug") (_suite "lend" "debug") (_suite "maps" "debug") (_suite "generic" "debug") (_suite "speed" "debug") (_suite "threads" "debug") (_suite "net" "debug") (_suite "json" "debug") (_suite "nested" "debug") (_suite "sql" "debug") (_suite "formats" "debug") (_suite "geom" "release") (_suite "rope" "release") (_suite "shapes" "release") (_suite "tokenize" "release") (_suite "regex" "release") (_suite "lend" "release") (_suite "maps" "release") (_suite "generic" "release") (_suite "speed" "release") (_suite "threads" "release") (_suite "net" "release") (_suite "json" "release") (_suite "nested" "release") (_suite "sql" "release") (_suite "formats" "release")
+full: test (_suite "geom" "debug") (_suite "rope" "debug") (_suite "shapes" "debug") (_suite "tokenize" "debug") (_suite "regex" "debug") (_suite "lend" "debug") (_suite "maps" "debug") (_suite "generic" "debug") (_suite "speed" "debug") (_suite "threads" "debug") (_suite "net" "debug") (_suite "json" "debug") (_suite "nested" "debug") (_suite "sql" "debug") (_suite "formats" "debug") (_suite "geom" "release") (_suite "rope" "release") (_suite "shapes" "release") (_suite "tokenize" "release") (_suite "regex" "release") (_suite "lend" "release") (_suite "maps" "release") (_suite "generic" "release") (_suite "speed" "release") (_suite "threads" "release") (_suite "net" "release") (_suite "json" "release") (_suite "nested" "release") (_suite "sql" "release") (_suite "formats" "release") (_suite "calls" "debug") (_suite "calls" "release")
 
 # Runs one package's tests. Each package and mode has a database of its own, so they can run at the same time.
 _suite package mode:
@@ -65,7 +65,7 @@ _suite package mode:
     printf '%s %s: %s tests passed in %s ms\n' "$1" "$2" "$ran" "$ms"
 
 # Compare what `e2e/refused*/` expect Blood to refuse with what it refuses, by line and error code
-refused: (_refused "refused") (_refused "refused-rope") (_refused "refused-threads") (_refused "refused-net") (_refused "refused-regex") (_refused "refused-lend") (_refused "refused-maps") (_refused "refused-generic") (_refused "refused-formats")
+refused: (_refused "refused") (_refused "refused-rope") (_refused "refused-threads") (_refused "refused-net") (_refused "refused-regex") (_refused "refused-lend") (_refused "refused-maps") (_refused "refused-generic") (_refused "refused-formats") (_refused "refused-calls")
 
 _refused package:
     #!/usr/bin/env bash
@@ -74,7 +74,7 @@ _refused package:
     cd "{{root}}/e2e/$1"
     said=$("{{blood}}" check --db "{{work}}/$1" < /dev/null 2>&1) || true
     want=$(sed -nE '/\/\/ refused: /{=;s/.*refused: //p}' src/refused.blood | paste -d ' ' - -)
-    got=$(sed -nE 's/^\[[a-z]+\] rejected ([a-z_]+): .* at src\/refused\.blood:([0-9]+):.*$/\2 \1/p' <<< "$said" | sort -n)
+    got=$(sed -nE 's/^\[[a-z]+\] (rejected|unsupported) ([a-z_]+): .* at src\/refused\.blood:([0-9]+):.*$/\3 \2/p' <<< "$said" | sort -n)
     if [[ -z $want || $want != "$got" ]]; then
         printf '%s: FAILED: expected (<) and actual (>) refusals differ\n' "$1"
         diff <(echo "$want") <(echo "$got") || true
@@ -196,12 +196,12 @@ wasm: _tools _wasm-libraries _wasm-all
 
 # One after the other: cargo writes a library again even if nothing has changed, so two builds of one crate disturb
 # each other.
-_wasm-libraries: (_wasm-suite-library "geom") (_wasm-suite-library "rope") (_wasm-suite-library "shapes") (_wasm-suite-library "tokenize") (_wasm-suite-library "speed") (_wasm-suite-library "threads") (_wasm-suite-library "json") (_wasm-suite-library "nested") (_wasm-suite-library "generic") (_wasm-library "shapes" "wasm32-wasip1" (root / "e2e/wasm/rust-wasi")) (_wasm-library "shapes" "wasm32-unknown-unknown" (root / "e2e/wasm/rust-web"))
+_wasm-libraries: (_wasm-suite-library "geom") (_wasm-suite-library "rope") (_wasm-suite-library "shapes") (_wasm-suite-library "tokenize") (_wasm-suite-library "speed") (_wasm-suite-library "threads") (_wasm-suite-library "json") (_wasm-suite-library "nested") (_wasm-suite-library "generic") (_wasm-suite-library "calls") (_wasm-library "shapes" "wasm32-wasip1" (root / "e2e/wasm/rust-wasi")) (_wasm-library "shapes" "wasm32-unknown-unknown" (root / "e2e/wasm/rust-web"))
 
 _wasm-suite-library package: (_wasm-library package "wasm32-wasip1" (work / "wasm" / package / "rust-wasi"))
 
 [parallel]
-_wasm-all: (_wasm-suite "geom") (_wasm-suite "rope") (_wasm-suite "shapes") (_wasm-suite "tokenize") (_wasm-suite "speed") (_wasm-suite "threads") (_wasm-suite "json") (_wasm-suite "nested") (_wasm-suite "generic") _wasm-ends _wasm-web
+_wasm-all: (_wasm-suite "geom") (_wasm-suite "rope") (_wasm-suite "shapes") (_wasm-suite "tokenize") (_wasm-suite "speed") (_wasm-suite "threads") (_wasm-suite "json") (_wasm-suite "nested") (_wasm-suite "generic") (_wasm-suite "calls") _wasm-ends _wasm-web
 
 # `blood test` runs on the host only, so a program is made of the package's tests, with `e2e/wasm/tests.awk`.
 _wasm-suite package:

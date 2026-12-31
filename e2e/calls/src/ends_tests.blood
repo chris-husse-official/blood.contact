@@ -1,0 +1,37 @@
+/// How a program ends if a closure doesn't: Rust's frames are on the stack between the two parts of Blood.
+namespace callsapp
+
+/// What a program writes that runs `run`, and which ends with a trap.
+priv fn trapped(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("still running") ?? ()
+    }?
+    std.test.assert_msg(std.sys.wait_exit(status) is .Code(code) && code == 101, "status $status: $said")
+    std.test.assert_msg(!said.contains("still running"), said)
+    said
+}
+
+test "a trap inside a closure" {
+    provide { std.test.TrapChild, std.os.Libc, calls.Rust } {
+        let list: Vec<u64> = [1, 2]
+        let said = trapped() { let _ = calls.sum_of(5) { i => list[i] } }?
+        std.test.assert_msg(said.contains("blood trap: bounds_check"), said)
+        std.test.assert_msg(!said.contains("panicked"), said)
+    }
+}
+
+test "a panic after a closure has run" {
+    provide { std.test.TrapChild, std.os.Libc, calls.Rust } {
+        let said = trapped() { calls.call_and_panic() { n => std.os.eprint("closure $n;") ?? () } }?
+        std.test.assert_msg(said.contains("closure 1;") && said.contains("after the closure") && said.contains("blood trap: assertion_failed"), said)
+    }
+}
+
+/// The panic stops at the inner call. Nothing unwinds through Blood, or through the outer one.
+test "a panic in a call that a closure makes" {
+    provide { std.test.TrapChild, std.os.Libc, calls.Rust } {
+        let said = trapped() { let _ = calls.sum_of(2) { i => calls.panic_now(); i } }?
+        std.test.assert_msg(std.text.count(said, "panicked at") == 1 && said.contains("inside a closure") && said.contains("blood trap: assertion_failed"), said)
+    }
+}

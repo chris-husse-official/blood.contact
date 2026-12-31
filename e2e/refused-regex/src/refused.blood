@@ -149,3 +149,17 @@ fn builder_has_one_user(mut builder: rx.RegexBuilder) needs { rx.Rust } {
     builder.unicode(true).release() // refused: live_view
     same.release()
 }
+
+// ---- a closure is lent the captures for one call
+
+fn captures_are_not_kept(re: rx.Regex, text: str) -> u64 needs { rx.Rust } {
+    let last: std.Option<rx.CapturesRef> = .None
+    let _ = rx.replace_all_with(re, text) { c => last = .Some(c); "" } // refused: view_escapes
+    if last is .Some(c) { c.len() } else { 0 }
+}
+
+fn a_match_in_a_closure_is_not_kept(re: rx.Regex, text: str) -> u64 needs { rx.Rust } {
+    let last: std.Option<rx.Match> = .None
+    let _ = rx.replace_all_with(re, text) { c => last = c.get(0); "" } // refused: view_escapes
+    if last is .Some(m) { m.len() } else { 0 }
+}

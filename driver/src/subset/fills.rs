@@ -5,6 +5,7 @@
 //! about lifetimes is not looked at there. So a candidate has none in it, except where none could matter.
 
 use super::Collector;
+use crate::closures;
 use crate::erased;
 use crate::generic;
 use crate::marks::ExposedType;
@@ -66,7 +67,10 @@ impl<'tcx> Collector<'_, 'tcx> {
     ) -> Option<GenericArgsRef<'tcx>> {
         let tcx = self.tcx;
         let own = &tcx.generics_of(item).own_params;
-        let is_type = |p: &&ty::GenericParamDef| matches!(p.kind, GenericParamDefKind::Type { .. });
+        // One that stands for a closure stays what it is.
+        let is_type = |p: &&ty::GenericParamDef| {
+            matches!(p.kind, GenericParamDefKind::Type { .. }) && !closures::is_one(tcx, item, p.index)
+        };
         if own.iter().any(|p| matches!(p.kind, GenericParamDefKind::Const { .. })) {
             return None;
         }

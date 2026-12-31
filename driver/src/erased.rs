@@ -23,7 +23,7 @@ use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_middle::ty::{self, Clause, ClauseKind, GenericArg, GenericArgs, GenericArgsRef, Ty, TyCtxt};
 use rustc_span::{Symbol, sym};
-use rustc_trait_selection::traits::{self, ObligationCause, ObligationCtxt};
+use rustc_trait_selection::traits::{Obligation, ObligationCause, ObligationCtxt};
 use std::collections::BTreeSet;
 
 /// How many words a value can have in place. Each parameter of a type has a size of its own.
@@ -363,9 +363,19 @@ fn is_for_all(tcx: TyCtxt<'_>, trait_: DefId) -> bool {
     lang.iter().any(|item| tcx.is_lang_item(trait_, *item)) || tcx.is_diagnostic_item(sym::Send, trait_)
 }
 
-/// The bounds that hold where `item` is called with `args`.
+/// The bounds that hold where `item` is called with `args`. Those on closures are for [`crate::closures`].
 fn bounds<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, args: GenericArgsRef<'tcx>) -> Vec<Clause<'tcx>> {
-    tcx.predicates_of(item).instantiate(tcx, args).predicates
+    let mut bounds = tcx.predicates_of(item).instantiate(tcx, args).predicates;
+    bounds.retain(|bound| {
+        let of = match bound.kind().skip_binder() {
+            ClauseKind::Trait(of) => of.self_ty(),
+            ClauseKind::Projection(of) => of.projection_term.self_ty(),
+            ClauseKind::TypeOutlives(of) => of.0,
+            _ => return true,
+        };
+        !matches!(of.kind(), ty::Param(_))
+    });
+    bounds
 }
 
 /// What the method or function `item` needs.
@@ -447,9 +457,8 @@ pub fn holds<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, args: GenericArgsRef<'tcx>) -
     let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(generic::without_bounds());
     let ocx = ObligationCtxt::new(&infcx);
     let cause = ObligationCause::dummy();
-    let bounds = tcx.predicates_of(item).instantiate(tcx, args);
-    let bounds = ocx.normalize(&cause, env, bounds);
-    ocx.register_obligations(traits::predicates_for_generics(|_, _| cause.clone(), env, bounds));
+    let bounds = ocx.normalize(&cause, env, bounds(tcx, item, args));
+    ocx.register_obligations(bounds.into_iter().map(|bound| Obligation::new(tcx, cause.clone(), env, bound)));
     ocx.evaluate_obligations_error_on_ambiguity().is_empty()
 }
 
