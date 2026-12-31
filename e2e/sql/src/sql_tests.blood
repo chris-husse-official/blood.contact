@@ -1,0 +1,122 @@
+/// The boundary to `sqlparser`: its syntax tree, over five hundred types of the crate itself, as values of Blood.
+namespace sqlapp
+
+/// One of many kinds, each for a dialect that has it.
+priv const STATEMENTS: [(sql.Sql, str); 12] = [
+    (.Generic, "SELECT a, b AS c, count(*) FROM t WHERE a > 1 AND b LIKE 'x%' GROUP BY a HAVING count(*) > 2 ORDER BY 1 DESC LIMIT 10 OFFSET 5")
+    (.Generic, "WITH r AS (SELECT 1 UNION ALL SELECT 2) SELECT * FROM r JOIN s ON r.x = s.x LEFT JOIN u USING (y)")
+    (.Generic, "SELECT CASE WHEN a IS NULL THEN 'none' ELSE CAST(a AS VARCHAR(10)) END, EXTRACT(YEAR FROM d), (SELECT max(x) FROM y) FROM t")
+    (.Generic, "INSERT INTO t (a, b) VALUES (1, 'two'), (NULL, -3.5e2)")
+    (.Generic, "BEGIN; UPDATE t SET a = a + 1 WHERE b IN (1, 2, 3); DELETE FROM t WHERE c BETWEEN 1 AND 2; COMMIT")
+    (.Ansi, "CREATE TABLE t (id INT PRIMARY KEY, name VARCHAR(20) NOT NULL DEFAULT 'é', FOREIGN KEY (id) REFERENCES u (id))")
+    (.Postgres, "SELECT DISTINCT ON (a) a, x::jsonb -> 'k' FROM t WHERE tags && ARRAY['p', 'q'] FOR UPDATE SKIP LOCKED")
+    (.Postgres, "INSERT INTO t VALUES ($1) ON CONFLICT (id) DO UPDATE SET n = excluded.n RETURNING id")
+    (.Postgres, "ALTER TABLE t ADD COLUMN c TIMESTAMP WITH TIME ZONE, DROP COLUMN IF EXISTS d CASCADE")
+    (.MySql, "SELECT `a b` FROM `t` LIMIT 2, 3")
+    (.Sqlite, "CREATE VIRTUAL TABLE IF NOT EXISTS t USING fts5(a, b)")
+    (.DuckDb, "SELECT {'a': 1, 'b': [1, 2]}, MAP {'k': 5}, list_transform(l, x -> x + 1) FROM t")
+]
+
+/// Every statement comes to Blood and goes back as it was: Rust prints each part of both.
+test "trees_come_and_go_unchanged" {
+    provide { sql.Rust } {
+        for (dialect, text) in STATEMENTS {
+            let all = sql.parse(dialect, text)?
+            assert sql.debug(all) == sql.oracle_debug(dialect, text)?
+            assert sql.parse(dialect, text)? == all
+        }
+    }
+}
+
+priv fn name(text: str) -> sql.Ident {
+    let nowhere = sql.Location { line: 0, column: 0 }
+    sql.Ident { value: text.clone(), quote_style: .None, span: sql.Span { start: nowhere, end: nowhere } }
+}
+
+/// `body` with `prefix` before the name of each table that it reads, however deep that is.
+priv fn move_tables(move body: sql.SetExpr, prefix: str) -> sql.SetExpr {
+    match move body {
+        .Select(boxed) => {
+            let select = std.Box.into_inner(move boxed)
+            select.r#from = [sql.TableWithJoins { relation: move_table(one.relation.clone(), prefix), joins: one.joins.clone() } for one in select.r#from]
+            .Select(std.Box.new(move select))
+        }
+        .SetOperation { left, op, set_quantifier, right } => .SetOperation {
+            left: std.Box.new(move_tables(std.Box.into_inner(move left), prefix)), op, set_quantifier
+            right: std.Box.new(move_tables(std.Box.into_inner(move right), prefix))
+        }
+        other => other
+    }
+}
+
+priv fn move_table(move table: sql.TableFactor, prefix: str) -> sql.TableFactor {
+    match move table {
+        .Table { name: path, alias, args, with_hints, version, with_ordinality, partitions, json_path, sample, index_directives, inheritance } => {
+            path.f0.insert(0, .Identifier(name(prefix))) ?? ()
+            .Table { name: path, alias, args, with_hints, version, with_ordinality, partitions, json_path, sample, index_directives, inheritance }
+        }
+        .Derived { lateral, subquery, alias, sample } => {
+            let query = std.Box.into_inner(move subquery)
+            query.body = std.Box.new(move_tables(std.Box.into_inner(move query.body), prefix))
+            .Derived { lateral, subquery: std.Box.new(move query), alias, sample }
+        }
+        other => other
+    }
+}
+
+/// Blood changes a tree and Rust prints it.
+test "changed_in_blood" {
+    provide { sql.Rust } {
+        let all = sql.parse(.Generic, "SELECT a FROM t UNION SELECT b FROM (SELECT b FROM u, v) AS w")?
+        let assert .Query(boxed) = all.pop()?
+        let query = std.Box.into_inner(move boxed)
+        query.body = std.Box.new(move_tables(std.Box.into_inner(move query.body), "archive"))
+        assert sql.to_sql(.Query(std.Box.new(move query))) == "SELECT a FROM archive.t UNION SELECT b FROM (SELECT b FROM archive.u, archive.v) AS w"
+    }
+}
+
+priv fn number(n: u64) -> sql.Expr {
+    let nowhere = sql.Location { line: 0, column: 0 }
+    .Value(sql.ValueWithSpan { value: .Number("$n", false), span: sql.Span { start: nowhere, end: nowhere } })
+}
+
+/// `depth` pairs of parentheses around a 1 that Blood has put there.
+priv fn nested(depth: u64) -> sql.Statement needs { sql.Rust } fails { sql.ParserError, std.NotFound } {
+    let all = sql.parse(.Generic, "SELECT a")?
+    let assert .Query(boxed) = all.pop()?
+    let query = std.Box.into_inner(move boxed)
+    let assert .Select(body) = std.Box.into_inner(move query.body)
+    let select = std.Box.into_inner(move body)
+    let inner = number(1)
+    for _ in 0..depth { inner = .Nested(std.Box.new(move inner)) }
+    select.projection[0] = .UnnamedExpr(.BinaryOp { left: std.Box.new(number(2)), op: .Plus, right: std.Box.new(move inner) })
+    query.body = std.Box.new(.Select(std.Box.new(move select)))
+    .Query(std.Box.new(move query))
+}
+
+/// The largest types there are, as deep as a value may be: the stack is large enough on both sides.
+test "deep_trees" {
+    provide { sql.Rust } {
+        assert sql.to_sql(nested(2)?) == "SELECT 2 + ((1))"
+        assert sql.to_sql(nested(990)?).len() == 1992
+    }
+}
+
+test "too_deep_traps" {
+    provide { std.test.TrapChild } {
+        provide { sql.Rust } {
+            let deep = nested(1001)?
+            std.test.expect_trap_msg("assertion_failed", { => let _ = sql.to_sql(deep) })
+        }
+    }
+}
+
+test "errors_of_the_crate" {
+    provide { sql.Rust } {
+        assert (try sql.parse(.Generic, "SELECT FROM WHERE")) is .Err(.ParserError(message)) && message.starts_with("Expected: ")
+        assert (try sql.parse(.Generic, "SELECT 'open")) is .Err(.TokenizerError(message)) && message.contains("Unterminated string literal")
+        let deep = ""
+        for _ in 0..200 { deep.push("(") }
+        assert (try sql.parse(.Generic, "SELECT $deep")) is .Err(.RecursionLimitExceeded)
+    }
+}

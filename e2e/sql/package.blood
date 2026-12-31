@@ -1,0 +1,1 @@
+Package { name: "sqlapp", src: "src", ffi: Ffi { rust: Rust { dir: "rust-out" } } }
