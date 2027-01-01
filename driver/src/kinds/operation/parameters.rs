@@ -76,11 +76,12 @@ impl<'tcx> Collector<'_, 'tcx> {
                         ));
                     }
                 },
-                Shape::Ref { mutable: false, to } => match &**to {
-                    Shape::Object(Object { drop_symbol: Some(_), .. }) => lent.push(i),
-                    // A `Copy` value is lent as a temporary copy, so the operation gets one of its own.
-                    _ => {}
-                },
+                // A `Copy` value is lent as a temporary copy, so the operation gets one of its own.
+                Shape::Ref { mutable: false, to } => {
+                    if let Shape::Object(Object { drop_symbol: Some(_), .. }) = **to {
+                        lent.push(i);
+                    }
+                }
                 // The operation has the value itself, or a copy.
                 Shape::Scalar(_)
                 | Shape::Plain(_)

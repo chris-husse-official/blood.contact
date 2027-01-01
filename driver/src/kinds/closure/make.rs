@@ -1,6 +1,6 @@
 //! The code of a wrapper that hands values to a closure of Blood's, and takes what it gives.
 
-use super::{Answer, Closure, Given, runtime};
+use super::{Closure, Given, runtime};
 use crate::encode::{REFUSED, decode, encode, is_tagged, words};
 use crate::kinds::{closure_kept, closure_lent};
 use crate::parcel;

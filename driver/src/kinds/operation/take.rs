@@ -43,7 +43,6 @@ impl<'tcx> Collector<'_, 'tcx> {
         output: Ty<'tcx>,
         function: &Function,
     ) -> Result<Start, String> {
-        let tcx = self.tcx;
         let spawn =
             self.runtime.spawn.clone().ok_or("the crate has no function that is marked `#[blood::spawn]`")?;
         if let Some(made) = function.elements.iter().find(|e| e.is_made()) {
