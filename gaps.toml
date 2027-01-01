@@ -29,11 +29,6 @@ what = "A type that holds the closure it was made with: `ExtractIf<'_, K, V, F>`
 needs = "The closure's type needs a name, and `Box<dyn FnMut(&K, &mut V) -> bool + 'a>` is one that the driver takes. The crate's own method is generic over the closure (`extract_if<F>`), so a function by hand makes the box: the driver could choose the box for `F` where a `pub type` has the result with it."
 case = "Rust: `pub type Extract<'a, K, V> = map::ExtractIf<'a, K, V, Box<dyn FnMut(&K, &mut V) -> bool + 'a>>;`."
 
-[const-generics]
-what = "Functions for an array of any length, as `get_disjoint_mut<const N: usize>([&K; N])`: by hand, one for each length."
-needs = "A length that Blood's call says (`[K; N]` is a type in Blood too) would be one more thing the call's instance depends on; or a list of lengths at the attribute."
-case = "Rust: `pub fn firsts<const N: usize>(list: &[u64]) -> [u64; N]`."
-
 [enum-of-objects]
 what = "An enum that borrows and has objects in its variants, as `Entry { Occupied(..), Vacant(..) }`: a `match` on it is a function written by hand for each variant."
 needs = "It is an object now, since it has a lifetime. With objects in all its variants it can cross as an enum of Blood's that holds them, as an `Option` of an object does."
@@ -171,7 +166,27 @@ what = "A `pub const` of a type that is an object, as tantivy's `TEXT` and `STRI
 needs = "`expose` on a constant could make a function without parameters that gives a new value of it each time."
 case = "Rust: `pub const TEXT: TextOptions = ..`. Blood: `schema.add_text_field(\"title\", tantivy.TEXT())`."
 
-[not-replaced]
-what = "Nothing is missing: `expose` can give these since a gap was closed, and the function by hand is still there. Ranges and other `impl Trait` parameters, `==`, `map[key]`, `From`, lists of pairs, and errors that hold a value of Blood."
-needs = "Work in the bridges alone: `traits = [Index(..), From(..)]` or nothing at all in the place of the function, and the tests with the names that `expose` gives. indexmap/bridge has an example of each."
-case = "Rust: a function with the line `By hand: not-replaced.`"
+[impls-for-std]
+what = "A trait of Rust's for a type of its own, with a type of the crate as its parameter: `text == rope`, `String::from(rope)`, `Cow::from(rope)`. By hand, as a method of the type."
+needs = "`traits = [..]` goes through the `impl`s for the exposed type and a borrow of it (driver/src/subset/instances.rs). These are `impl`s for a `str`, a `String` or a `Vec`, and a method on those can only be a free function for Blood."
+case = "Rust: `impl From<Rope> for String`. Blood: `ropey.string_from(rope)`."
+
+[closure-by-trait]
+what = "A closure for a parameter with a trait of the crate's own, which it has for every function: `re.replace(text, |caps: &Captures| ..)`, where `F: FnMut(&Captures) -> T` is a `Replacer`. By hand, with the closure's bound."
+needs = "The driver takes a parameter for a closure if its bound is `Fn`, `FnMut` or `FnOnce` (driver/src/subset/closures.rs). Here that is the bound of an `impl<F: FnMut(..)> Replacer for F`, and the mark would have to say it: `with = [replace(R = impl FnMut)]`."
+case = "Rust: `impl<F: FnMut(&str) -> String> Replacer for F {}`, `pub fn replace<R: Replacer>(r: R)`. Blood: `replace({ text => text.upper() })`."
+
+[iterator-parameters]
+what = "An iterator of Blood's as an argument. A list is given as a whole, so what an iterator does late, says about how many there are, or gives after its first `None` is lost. By hand, with a closure that gives the next one."
+needs = "An erased iterator of Rust's that calls `next` of Blood's, as an erased value does for `Eq` and `Hash`, and that ends with the call."
+case = "Rust: `pub fn take_two(all: impl Iterator<Item = u32>) -> u32`. Blood: an iterator that never ends."
+
+[borrowed-data]
+what = "A public struct that borrows can only be had from Rust: `NoExpand(text)`, a tuple struct with a `&str` in it. By hand, as an argument of its own."
+needs = "An object that borrows has the functions that the crate has for it, and none that fills in its fields. The driver could make one, `NoExpand.new(text)`, for a struct whose fields are all public."
+case = "Rust: `pub struct NoExpand<'s>(pub &'s str);`. Blood: `NoExpand.new(text)`."
+
+[errors-that-borrow]
+what = "An error that borrows from an argument: `try_push_str` gives the text back that did not fit. Blood gets what the error says."
+needs = "An error is a value of its own, since a `catch` can keep it for longer than the argument lives. It could hold a copy of the text."
+case = "Rust: `pub fn push<'a>(&mut self, text: &'a str) -> Result<(), Full<&'a str>>`. Blood: `text.push(other)` in a `catch`, with `error.element() == other`."

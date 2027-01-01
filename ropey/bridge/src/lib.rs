@@ -8,7 +8,8 @@ mod texts;
 use std::borrow::Cow;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-pub use std::iter::ExactSizeIterator;
+pub use std::convert::From;
+pub use std::iter::{ExactSizeIterator, FromIterator};
 
 pub use texts::{max_bytes, test_file};
 
@@ -16,59 +17,47 @@ pub use texts::{max_bytes, test_file};
 pub trait ByHand {
     /// `self == text`, and that `text == self` is the same.
     ///
-    /// By hand: not-replaced.
+    /// By hand: impls-for-std.
     fn eq_text(&self, text: &str) -> bool;
     /// `self == text` for a `String`, and that `text == self` is the same.
     ///
-    /// By hand: not-replaced.
+    /// By hand: impls-for-std.
     fn eq_string(&self, text: String) -> bool;
     /// `self == text` for a `Cow`, and that `text == self` is the same.
     ///
-    /// By hand: not-replaced.
+    /// By hand: impls-for-std.
     fn eq_cow(&self, text: Cow<'_, str>) -> bool;
     /// `self == rope`.
     ///
-    /// By hand: not-replaced.
+    /// By hand: impls-for-std.
     fn eq_rope(&self, rope: &upstream::Rope) -> bool;
     /// `Into<String>`.
     ///
-    /// By hand: not-replaced.
+    /// By hand: impls-for-std.
     fn into_string(&self) -> String;
     /// `Into<Cow<str>>`.
     ///
-    /// By hand: not-replaced.
+    /// By hand: impls-for-std.
     fn into_cow(&self) -> Cow<'_, str>;
     /// Whether `into_cow` borrows, which Blood does not see in a text.
     ///
-    /// By hand: not-replaced.
+    /// By hand: impls-for-std.
     fn into_cow_borrows(&self) -> bool;
     /// `Hash::hash`, with a new hasher of the tests of the crate, and what that gives in the end.
     ///
-    /// By hand: not-replaced.
+    /// By hand: other-instances.
     fn hash_test(&self) -> u64;
 }
 
 /// What only a `Rope` has.
 pub trait Whole: Sized {
-    /// `from_reader`. The reader has these bytes.
-    ///
-    /// By hand: not-replaced.
-    fn from_reader_of(bytes: &[u8]) -> std::io::Result<Self>;
     /// `write_to`, into a list.
     ///
-    /// By hand: not-replaced.
+    /// By hand: other-instances.
     fn write_to_list(&self) -> Vec<u8>;
-    /// `From<RopeSlice>`.
-    ///
-    /// By hand: not-replaced.
-    fn from_slice(slice: upstream::RopeSlice<'_>) -> Self;
-    /// `FromIterator<&str>`, with the chunks of a rope.
-    ///
-    /// By hand: not-replaced.
-    fn from_iter_chunks(chunks: upstream::iter::Chunks<'_>) -> Self;
     /// `Hash::hash_slice` for a list of two ropes, which are `self` and `other`, and what the hasher of a `HashMap` gives.
     ///
-    /// By hand: not-replaced.
+    /// By hand: other-instances.
     fn hash_slice_with(&self, other: &Self) -> u64;
 }
 
@@ -132,19 +121,10 @@ fn cow(from: &impl ToCow) -> Cow<'_, str> {
 }
 
 impl Whole for upstream::Rope {
-    fn from_reader_of(bytes: &[u8]) -> std::io::Result<Self> {
-        Self::from_reader(bytes)
-    }
     fn write_to_list(&self) -> Vec<u8> {
         let mut list = Vec::new();
         self.write_to(&mut list).expect("a list takes everything");
         list
-    }
-    fn from_slice(slice: upstream::RopeSlice<'_>) -> Self {
-        slice.into()
-    }
-    fn from_iter_chunks(chunks: upstream::iter::Chunks<'_>) -> Self {
-        Self::from_iter(chunks)
     }
     fn hash_slice_with(&self, other: &Self) -> u64 {
         let mut hasher = DefaultHasher::new();
@@ -210,7 +190,7 @@ impl FromText for upstream::iter::Lines<'_> {
     }
 }
 
-#[cfg_attr(blood, blood::expose(traits = [ByHand, Whole, Checked]))]
+#[cfg_attr(blood, blood::expose(traits = [ByHand, Whole, Checked, From, FromIterator], with = [from_reader(reader = &[u8])]))]
 pub use upstream::Rope;
 #[cfg_attr(blood, blood::expose(traits = [Chunked]))]
 pub use upstream::RopeBuilder;

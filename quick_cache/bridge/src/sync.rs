@@ -168,18 +168,6 @@ pub async fn get_or_insert_async<K: Hash + Eq + Clone + Send + Sync, V: Clone + 
     cache.get_or_insert_async(key, async { with() }).await
 }
 
-/// What was not inserted.
-///
-/// By hand: not-replaced.
-#[cfg_attr(blood, blood::visible)]
-pub fn try_insert<K: Hash + Eq + Clone, V: Clone>(
-    cache: &SyncCache<K, V>,
-    key: K,
-    value: V,
-) -> Option<(K, V)> {
-    cache.try_insert(key, value).err()
-}
-
 #[cfg_attr(blood, blood::expose)]
 pub type SyncWeightedCache<K: Hash + Eq + Clone, V: Clone> = sync::Cache<K, V, ClosureWeighter<K, V>>;
 #[cfg_attr(blood, blood::expose)]

@@ -2,13 +2,13 @@
 
 use crate::erased;
 use crate::exact;
-use rustc_ast::token::{Delimiter, Token, TokenKind};
+use rustc_ast::token::{Delimiter, LitKind, Token, TokenKind};
 use rustc_ast::tokenstream::{TokenStream, TokenTree};
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId, LocalDefId};
 use rustc_hir::{AttrArgs, Attribute, HirId, Node, UseKind};
 use rustc_middle::ty::{self, Ty, TyCtxt};
-use rustc_span::{Ident, Span, Symbol};
+use rustc_span::{Ident, Span, Symbol, kw};
 use std::collections::BTreeSet;
 use std::fmt;
 
@@ -139,9 +139,22 @@ pub struct With {
 #[derive(Clone)]
 pub struct Picked {
     pub by: Option<ty::Mutability>,
+    /// The type, or that of the elements for `&[u8]`. `_` is what Blood gets without a mark.
     pub name: Ident,
-    /// None for a type of the language, as `u64`, and for `String`.
+    pub is_slice: bool,
+    /// None for a type of the language, as `u64`, for `String`, and for a number.
     pub item: Option<DefId>,
+}
+
+impl Picked {
+    /// The value of a `const` parameter.
+    pub fn number(&self) -> Option<u64> {
+        self.name.as_str().parse().ok()
+    }
+
+    pub fn is_any(&self) -> bool {
+        self.name.name == kw::Underscore
+    }
 }
 
 impl With {
@@ -152,6 +165,9 @@ impl With {
 
     /// What the method is called if there is more than one of it: `layer_retry`.
     pub fn name(&self) -> Symbol {
+        if self.last() == kw::Underscore {
+            return self.method.name;
+        }
         let mut name = format!("{}_", self.method);
         for (i, c) in self.last().as_str().char_indices() {
             if i > 0 && c.is_uppercase() {
@@ -170,7 +186,10 @@ impl fmt::Display for Picked {
             Some(_) => "&",
             None => "",
         };
-        write!(f, "{by}{}", self.name)
+        match self.is_slice {
+            true => write!(f, "{by}[{}]", self.name),
+            false => write!(f, "{by}{}", self.name),
+        }
     }
 }
 
@@ -530,10 +549,13 @@ fn expose(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<(Span, Arguments)> {
         return error(mark.span(), "`as` stands alone: the type itself does not cross");
     }
     for (_, picked) in arguments.with.iter_mut().flat_map(|with| &mut with.types) {
-        if erased::simple(tcx, picked.name.name).is_some() {
+        if erased::simple(tcx, picked.name.name).is_some() || picked.number().is_some() || picked.is_any() {
             continue;
         }
         let is_type = |kind| matches!(kind, DefKind::Struct | DefKind::Enum | DefKind::TyAlias);
+        if picked.is_slice {
+            return error(picked.name.span, "a slice in `with` is one of numbers or of texts, as `&[u8]`");
+        }
         picked.item = in_module(tcx, item, picked.name, is_type);
         if picked.item.is_none() {
             return error(picked.name.span, &format!("there is no type `{}` in this module", picked.name));
@@ -627,8 +649,20 @@ fn with(tokens: &[&TokenTree]) -> Option<With> {
             [ty] => (None, *ty),
             _ => return None,
         };
+        if let TokenTree::Delimited(_, _, Delimiter::Bracket, of) = ty {
+            let [[TokenTree::Token(of, _)]] = &parts(of).iter().map(|of| &of[..]).collect::<Vec<_>>()[..] else { return None };
+            let of = of.ident()?.0;
+            return (by == Some(ty::Mutability::Not)).then_some((name.ident()?.0, Picked { by, name: of, is_slice: true, item: None }));
+        }
         let TokenTree::Token(ty, _) = ty else { return None };
-        Some((name.ident()?.0, Picked { by, name: ty.ident()?.0, item: None }))
+        let what = match ty.kind {
+            TokenKind::Literal(number) if number.kind == LitKind::Integer && number.suffix.is_none() && by.is_none() => {
+                number.symbol.as_str().parse::<u64>().ok()?;
+                Ident::new(number.symbol, ty.span)
+            }
+            _ => ty.ident()?.0,
+        };
+        Some((name.ident()?.0, Picked { by, name: what, is_slice: false, item: None }))
     });
     Some(With { method: method.ident()?.0, types: types.collect::<Option<_>>()? })
 }

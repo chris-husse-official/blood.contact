@@ -1,7 +1,7 @@
 namespace regex_port
 
 priv fn replacement(caps: regex.Captures) -> std.Result<str, str> needs { regex.Rust } {
-    if caps.at(0).len() >= 5 { .Err("word too long") } else { .Ok("${caps.at(0).len()}") }
+    if caps.index_usize(0).len() >= 5 { .Err("word too long") } else { .Ok("${caps.index_usize(0).len()}") }
 }
 
 /// `replace_all` with a closure that may fail, which the crate leaves to its users.
@@ -37,7 +37,7 @@ test "src/regex/string.rs - regex::string::Regex (line 100)" {
 
         let fields: Vec<(view str, i64, bool)> = []
         for caps in re.captures_iter(hay) {
-            let (_, f1, f2, f3) = caps.extract_3()
+            let (_, (f1, f2, f3)) = caps.extract_3()
             caps.release()
             fields.push((f1, std.num.parse_i64(f2)?, f3 == "true"))
         }
@@ -106,9 +106,9 @@ test "src/regex/string.rs - regex::string::Regex::captures (line 341)" {
         // Note that this will panic on an invalid index. In this case, these
         // accesses are always correct because the overall regex will only
         // match when these capture groups match.
-        assert caps.at(0) == "'Citizen Kane' (1941)"
-        assert caps.at(1) == "Citizen Kane"
-        assert caps.at(2) == "1941"
+        assert caps.index_usize(0) == "'Citizen Kane' (1941)"
+        assert caps.index_usize(1) == "Citizen Kane"
+        assert caps.index_usize(2) == "1941"
     }
 }
 
@@ -126,9 +126,9 @@ test "src/regex/string.rs - regex::string::Regex::captures (line 364)" {
         // Note that this will panic on an invalid group name. In this case,
         // these accesses are always correct because the overall regex will
         // only match when these capture groups match.
-        assert caps.at(0) == "'Citizen Kane' (1941)"
-        assert caps.named("title") == "Citizen Kane"
-        assert caps.named("year") == "1941"
+        assert caps.index_usize(0) == "'Citizen Kane' (1941)"
+        assert caps.index_str("title") == "Citizen Kane"
+        assert caps.index_str("year") == "1941"
     }
 }
 
@@ -139,7 +139,7 @@ test "src/regex/string.rs - regex::string::Regex::captures (line 393)" {
         let hay = "Not my favorite movie: 'Citizen Kane' (1941)."
         let assert .Some(caps) = re.captures(hay)
         defer caps.release()
-        let (full, title, year) = caps.extract_2()
+        let (full, (title, year)) = caps.extract_2()
         assert full == "'Citizen Kane' (1941)"
         assert title == "Citizen Kane"
         assert year == "1941"
@@ -154,7 +154,7 @@ test "src/regex/string.rs - regex::string::Regex::captures_iter (line 430)" {
 
         let movies: Vec<(view str, i64)> = []
         for caps in re.captures_iter(hay) {
-            let (_, title, year) = caps.extract_2()
+            let (_, (title, year)) = caps.extract_2()
             caps.release()
             movies.push((title, std.num.parse_i64(year)?))
         }
@@ -175,16 +175,16 @@ test "src/regex/string.rs - regex::string::Regex::captures_iter (line 449)" {
         defer it.release()
         let assert .Some(caps) = it.next()
         defer caps.release()
-        assert caps.named("title") == "Citizen Kane"
-        assert caps.named("year") == "1941"
+        assert caps.index_str("title") == "Citizen Kane"
+        assert caps.index_str("year") == "1941"
         let assert .Some(caps) = it.next()
         defer caps.release()
-        assert caps.named("title") == "The Wizard of Oz"
-        assert caps.named("year") == "1939"
+        assert caps.index_str("title") == "The Wizard of Oz"
+        assert caps.index_str("year") == "1939"
         let assert .Some(caps) = it.next()
         defer caps.release()
-        assert caps.named("title") == "M"
-        assert caps.named("year") == "1931"
+        assert caps.index_str("title") == "M"
+        assert caps.index_str("year") == "1931"
     }
 }
 
@@ -348,7 +348,7 @@ test "src/regex/string.rs - regex::string::Regex::replace (line 733)" {
     provide { regex.Rust } {
         let re = regex.Regex.new(r"([^,\s]+),\s+(\S+)")?
         defer re.release()
-        let result = re.replace_by("Springsteen, Bruce", { caps => "${caps.at(2)} ${caps.at(1)}" })
+        let result = re.replace_by("Springsteen, Bruce", { caps => "${caps.index_usize(2)} ${caps.index_usize(1)}" })
         assert result == "Bruce Springsteen"
     }
 }
@@ -465,7 +465,7 @@ test "src/regex/string.rs - regex::string::Regex::captures_at (line 1182)" {
         // We get a match here, but it's probably not intended.
         let assert .Some(caps) = re.captures(hay[2..])
         defer caps.release()
-        assert caps.at(0) == "chew"
+        assert caps.index_usize(0) == "chew"
         // No match because the  assertions take the context into account.
         assert !regex_port.is_some(re.captures_at(hay, 2))
     }
@@ -611,10 +611,10 @@ test "src/regex/string.rs - regex::string::Captures (line 1681)" {
         defer re.release()
         let assert .Some(caps) = re.captures("toady")
         defer caps.release()
-        assert caps.at(0) == "toady"
-        assert caps.named("first") == "t"
-        assert caps.at(2) == "o"
-        assert caps.named("last") == "y"
+        assert caps.index_usize(0) == "toady"
+        assert caps.index_str("first") == "t"
+        assert caps.index_usize(2) == "o"
+        assert caps.index_str("last") == "y"
     }
 }
 
@@ -661,7 +661,7 @@ test "src/regex/string.rs - regex::string::Captures<'h>::extract (line 1812)" {
         let hay = "On 2010-03-14, I became a Tennessee lamb."
         let assert .Some(caps) = re.captures(hay)
         defer caps.release()
-        let (full, year, month, day) = caps.extract_3()
+        let (full, (year, month, day)) = caps.extract_3()
         assert full == "2010-03-14"
         assert year == "2010"
         assert month == "03"
@@ -677,7 +677,7 @@ test "src/regex/string.rs - regex::string::Captures<'h>::extract (line 1830)" {
 
         let dates: Vec<(view str, view str, view str)> = []
         for caps in re.captures_iter(hay) {
-            let (_, y, m, d) = caps.extract_3()
+            let (_, (y, m, d)) = caps.extract_3()
             caps.release()
             dates.push((y, m, d))
         }
@@ -810,7 +810,7 @@ test "src/regex/string.rs - regex::string::Replacer (line 2484)" {
         let re = regex.Regex.new(r"(?<last>[^,\s]+),\s+(?<first>\S+)")?
         defer re.release()
         let result = re.replace_by("Springsteen, Bruce", { caps =>
-            let (first, last) = (caps.named("first"), caps.named("last"))
+            let (first, last) = (caps.index_str("first"), caps.index_str("last"))
             "$first $last"
         })
         assert result == "Bruce Springsteen"

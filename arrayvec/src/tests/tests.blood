@@ -24,7 +24,7 @@ test "tests/tests.rs - test_simple" {
 test "tests/tests.rs - test_clone_simple" {
     provide { arrayvec.Rust } {
         let data = [1i32, 2, 3, 4, 5, 6, 7]
-        let vec = arrayvec.ArrayVec7.from_array<i32>(data.to_vec())
+        let vec = arrayvec.ArrayVec7.from<i32>(data)
         defer vec.release()
         let _ = vec.pop()
 
@@ -95,7 +95,7 @@ test "tests/tests.rs - test_extend_from_slice_error" {
 
 test "tests/tests.rs - test_try_from_slice_error" {
     provide { arrayvec.Rust } {
-        match try arrayvec.ArrayVec2.try_from_slice<i32>([1, 2, 3]) {
+        match try arrayvec.ArrayVec2.try_from<i32>([1, 2, 3]) {
             .Ok(vec) => { vec.release(); assert false }
             .Err(_) => {}
         }
@@ -108,16 +108,16 @@ test "tests/tests.rs - test_u16_index" {
         let vec = arrayvec.ArrayVec4096.new<u8>()
         defer vec.release()
         for _ in 0..n {
-            assert (try vec.try_push(1)) is .Ok(_)
+            assert arrayvec_port.left(vec.try_push(1)) == .None
         }
-        assert (try vec.try_push(0)) is .Err(_)
+        assert arrayvec_port.left(vec.try_push(0)) == .Some(0)
         assert vec.len() == n
     }
 }
 
 test "tests/tests.rs - test_iter" {
     provide { arrayvec.Rust } {
-        let iter = arrayvec.ArrayVec3.from_array<i32>([1, 2, 3]).into_iter()
+        let iter = arrayvec.ArrayVec3.from<i32>([1, 2, 3]).into_iter()
         defer iter.release()
         assert iter.size_hint() == (3, .Some(3))
         assert iter.next_back() == .Some(3)
@@ -194,7 +194,7 @@ test "tests/tests.rs - test_still_works_with_option_arrayvec" {
 // Differs: what `extend` and `collect` get is a list, which the crate goes through as through the iterator.
 test "tests/tests.rs - test_drain" {
     provide { arrayvec.Rust } {
-        let v = arrayvec.ArrayVec8.from_array<i32>([0 for _ in 0..8])
+        let v = arrayvec.ArrayVec8.from<i32>([0; 8])
         defer v.release()
         let _ = v.pop()
         v.drain(.Included(0), .Excluded(7)).release()
@@ -221,7 +221,7 @@ test "tests/tests.rs - test_drain" {
 // Differs: what `extend` and `collect` get is a list, which the crate goes through as through the iterator.
 test "tests/tests.rs - test_drain_range_inclusive" {
     provide { arrayvec.Rust } {
-        let v = arrayvec.ArrayVec8.from_array<i32>([0 for _ in 0..8])
+        let v = arrayvec.ArrayVec8.from<i32>([0; 8])
         defer v.release()
         v.drain(.Included(0), .Included(7)).release()
         assert arrayvec_port.listed(v.as_slice()) == []
@@ -246,7 +246,7 @@ test "tests/tests.rs - test_drain_range_inclusive" {
 
 test "tests/tests.rs - test_drain_range_inclusive_oob" {
     provide { std.test.TrapChild, std.os.Libc, arrayvec.Rust } {
-        let v = arrayvec.ArrayVec0.from_array<i32>([])
+        let v = arrayvec.ArrayVec0.from<i32>()
         defer v.release()
         assert arrayvec_port.panicked({ => v.drain(.Included(0), .Included(0)).release() })?.contains("panicked")
     }
@@ -254,7 +254,7 @@ test "tests/tests.rs - test_drain_range_inclusive_oob" {
 
 test "tests/tests.rs - test_retain" {
     provide { arrayvec.Rust } {
-        let v = arrayvec.ArrayVec8.from_array<u64>([0 for _ in 0..8])
+        let v = arrayvec.ArrayVec8.from<u64>([0; 8])
         defer v.release()
         {
             let all = v.iter_mut()
@@ -279,7 +279,7 @@ test "tests/tests.rs - test_retain" {
 
 test "tests/tests.rs - test_retain_panic" {
     provide { std.test.TrapChild, std.os.Libc, arrayvec.Rust } {
-        let v = arrayvec.ArrayVec3.from_array<i32>([1, 2, 3])
+        let v = arrayvec.ArrayVec3.from<i32>([1, 2, 3])
         defer v.release()
         let said = arrayvec_port.trapped({ => v.retain({ elt =>
             match elt {
@@ -294,7 +294,7 @@ test "tests/tests.rs - test_retain_panic" {
 
 test "tests/tests.rs - test_drain_oob" {
     provide { std.test.TrapChild, std.os.Libc, arrayvec.Rust } {
-        let v = arrayvec.ArrayVec8.from_array<i32>([0 for _ in 0..8])
+        let v = arrayvec.ArrayVec8.from<i32>([0; 8])
         defer v.release()
         let _ = v.pop()
         assert arrayvec_port.panicked({ => v.drain(.Included(0), .Excluded(8)).release() })?.contains("panicked")
@@ -338,8 +338,8 @@ test "tests/tests.rs - test_drop_panic_into_iter" {
 
 test "tests/tests.rs - test_insert" {
     provide { arrayvec.Rust } {
-        let v = arrayvec.ArrayVec0.from_array<i32>([])
-        assert (try v.try_push(1)) is .Err(_)
+        let v = arrayvec.ArrayVec0.from<i32>()
+        assert arrayvec_port.left(v.try_push(1)) == .Some(1)
         v.release()
 
         let v = arrayvec.ArrayVec3.new<i32>()
@@ -349,28 +349,28 @@ test "tests/tests.rs - test_insert" {
         v.insert(2, 2)
         assert arrayvec_port.listed(v.as_slice()) == [0, 1, 2]
 
-        let ret2 = try v.try_insert(1, 9)
+        let ret2 = v.try_insert(1, 9)
         assert arrayvec_port.listed(v.as_slice()) == [0, 1, 2]
-        assert ret2 is .Err(_)
+        assert arrayvec_port.left(ret2) == .Some(9)
         v.release()
 
-        let v = arrayvec.ArrayVec1.from_array<i32>([2])
+        let v = arrayvec.ArrayVec1.from<i32>([2])
         defer v.release()
-        assert (try v.try_insert(0, 1)) is .Err(_)
-        assert (try v.try_insert(1, 1)) is .Err(_)
+        assert arrayvec_port.left(v.try_insert(0, 1)) == .Some(1)
+        assert arrayvec_port.left(v.try_insert(1, 1)) == .Some(1)
     }
 }
 
 test "tests/tests.rs - test_into_inner_1" {
     provide { arrayvec.Rust } {
-        let v = arrayvec.ArrayVec2.from_array<i32>([1, 2])
+        let v = arrayvec.ArrayVec2.from<i32>([1, 2])
         let _ = v.pop()
         let u = v.duplicate()
         defer u.release()
-        let (array, same) = v.into_inner_or_self()
-        let assert .Some(v) = same
-        assert array is .None && v.eq(u)
-        v.release()
+        match v.into_inner() {
+            .Ok(_) => std.test.fail_msg("there was room left")
+            .Err(v) => { assert v.eq(u); v.release() }
+        }
     }
 }
 
@@ -381,7 +381,7 @@ test "tests/tests.rs - test_into_inner_2" {
         v.push("b")
         v.push("c")
         v.push("d")
-        assert array_of(v.into_inner_or_self()) == ["a", "b", "c", "d"]
+        assert array_of(move v) == ["a", "b", "c", "d"]
     }
 }
 
@@ -389,32 +389,30 @@ test "tests/tests.rs - test_into_inner_3" {
     provide { arrayvec.Rust } {
         let v = arrayvec.ArrayVec4.new<i32>()
         v.extend([i for i in 1..=4i32])
-        assert array_of(v.into_inner_or_self()) == [1, 2, 3, 4]
+        assert array_of(move v) == [1, 2, 3, 4]
     }
 }
 
+// Differs: the `match` says that there was room left.
 test "tests/tests.rs - test_take" {
     provide { arrayvec.Rust } {
         let v1 = arrayvec.ArrayVec4.new<i32>()
         v1.extend([i for i in 1..=4i32])
         let v2 = v1.take()
-        let (array, same) = v1.into_inner_or_self()
-        assert array is .None
-        let assert .Some(v1) = same
-        v1.release()
-        assert array_of(v2.into_inner_or_self()) == [1, 2, 3, 4]
+        match v1.into_inner() {
+            .Ok(_) => std.test.fail_msg("there was room left")
+            .Err(v1) => v1.release()
+        }
+        assert array_of(move v2) == [1, 2, 3, 4]
     }
 }
 
 /// Rust's `into_inner().unwrap()`.
-priv fn array_of<T: std.Clone + std.Eq + std.Portable + std.Shareable + std.Storable>(move inner: (Option<Vec<T>>, Option<arrayvec.ArrayVec4<T>>)) -> Vec<T> needs { arrayvec.Rust } {
-    let (array, same) = move inner
-    match move same {
-        .Some(vec) => vec.release()
-        .None => {}
+priv fn array_of<T: std.Clone + std.Eq + std.Portable + std.Shareable + std.Storable>(move vec: arrayvec.ArrayVec4<T>) -> Vec<T> needs { arrayvec.Rust, std.test.Asserts } {
+    match vec.into_inner() {
+        .Ok(array) => array.to_vec()
+        .Err(vec) => { vec.release(); std.test.fail_msg("there is room left"); [] }
     }
-    let assert .Some(array) = array
-    array
 }
 
 test "tests/tests.rs - test_write" {
@@ -531,22 +529,24 @@ test "tests/tests.rs - test_string_push" {
         let text = "abcαβγ"
         let s = arrayvec.ArrayString8.new()
         for c in text.chars() {
-            if (try s.try_push(c)) is .Err(_) { break }
+            if s.try_push(c) is .Err(_) { break }
         }
         assert "abcαβ" == s.to_string()
         s.push(std.text.Char('x'))
         assert "abcαβx" == s.to_string()
-        assert (try s.try_push(std.text.Char('x'))) is .Err(_)
+        assert s.try_push(std.text.Char('x')) is .Err(_)
     }
 }
 
+// Differs: each of the two results is an object, and looked at by itself.
 test "tests/tests.rs - test_insert_at_length" {
     provide { arrayvec.Rust } {
         let v = arrayvec.ArrayVec8.new<str>()
         defer v.release()
-        let result1 = try v.try_insert(0, "a")
-        let result2 = try v.try_insert(1, "b")
-        assert result1 is .Ok(_) && result2 is .Ok(_)
+        let result1 = v.try_insert(0, "a")
+        let result2 = v.try_insert(1, "b")
+        assert arrayvec_port.left(result1) == .None
+        assert arrayvec_port.left(result2) == .None
         assert arrayvec_port.listed(v.as_slice()) == ["a", "b"]
     }
 }
@@ -555,7 +555,7 @@ test "tests/tests.rs - test_insert_out_of_bounds" {
     provide { std.test.TrapChild, std.os.Libc, arrayvec.Rust } {
         let v = arrayvec.ArrayVec8.new<str>()
         defer v.release()
-        assert arrayvec_port.panicked({ => let _ = try v.try_insert(1, "test") })?.contains("out of bounds")
+        assert arrayvec_port.panicked({ => let _ = arrayvec_port.left(v.try_insert(1, "test")) })?.contains("out of bounds")
     }
 }
 
@@ -578,7 +578,7 @@ test "tests/tests.rs - test_pop_at" {
 
 test "tests/tests.rs - test_sizes" {
     provide { arrayvec.Rust } {
-        let v = arrayvec.Bytes65536.from_array([0 for _ in 0..1 << 16])
+        let v = arrayvec.Bytes65536.from([0; 65536])
         defer v.release()
         assert [0u8 for _ in 0..v.len()] == v.as_slice()
     }
@@ -680,5 +680,46 @@ test "tests/tests.rs - test_arraystring_zero_filled_has_some_sanity_checks" {
         let string = arrayvec.ArrayString4.zero_filled()
         assert arrayvec.as_str(string) == "\0\0\0\0"
         assert string.len() == 4
+    }
+}
+
+/// Counts how often one of them ends.
+priv struct Bump { priv flag: std.sync.Shared<Atomic<i32>> }
+
+impl std.Ends for Bump {
+    fn end(move x: Self) {
+        let Bump { flag } = move x
+        let _ = std.sync.Shared.with(flag, { n => n.fetch_add(1, .Relaxed) })
+        flag.release()
+    }
+}
+
+impl std.Eq for Bump { fn eq(a: Self, b: Self) -> bool { let _ = a; let _ = b; true } }
+
+priv fn bump(flag: std.sync.Shared<Atomic<i32>>) -> Bump { Bump { flag: flag.share() } }
+
+priv fn got(flag: std.sync.Shared<Atomic<i32>>) -> i32 { std.sync.Shared.with(flag, { n => n.load(.Relaxed) }) }
+
+// Differs: the `match` says that it is an error.
+test "tests/tests.rs - test_drop_in_insert" {
+    provide { arrayvec.Rust } {
+        let flag = std.sync.Shared.new(Atomic.new(0i32))
+        defer flag.release()
+
+        {
+            let array = arrayvec.ArrayVec2.new<Bump>()
+            array.push(bump(flag))
+            array.insert(0, bump(flag))
+            assert got(flag) == 0
+            let ret = array.try_insert(1, bump(flag))
+            assert got(flag) == 0
+            match ret {
+                .Ok(_) => std.test.fail_msg("there is no room for a third")
+                .Err(error) => std.Ends.end(error.element())
+            }
+            assert got(flag) == 1
+            array.release()
+        }
+        assert got(flag) == 3
     }
 }

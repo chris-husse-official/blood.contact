@@ -4,7 +4,7 @@ namespace ropey_port
 test "src/lib.rs - (line 25)" {
     provide { ropey.Rust } {
         // Load a text.
-        let text = ropey.Rope.from_reader_of(std.bytes.of_str(std.text.repeat("A great line.\n", 600)))?
+        let text = ropey.Rope.from_reader(std.bytes.of_str(std.text.repeat("A great line.\n", 600)))?
         defer text.release()
 
         // Print the 516th line (zero-indexed) to see the terrible

@@ -506,28 +506,28 @@ test "tests::test_borrow" {
 test "tests::test_from" {
     provide { smallvec.Rust } {
         {
-            let small_vec = smallvec.U32s2.from_ref([1])
+            let small_vec = smallvec.U32s2.from_slice_([1])
             defer small_vec.release()
             assert small_vec.as_slice() == [1]
         }
         {
-            let small_vec = smallvec.U32s2.from_ref([1, 2, 3])
+            let small_vec = smallvec.U32s2.from_slice_([1, 2, 3])
             defer small_vec.release()
             assert small_vec.as_slice() == [1, 2, 3]
         }
 
         let vec: Vec<u8> = []
-        let small_vec = smallvec.small_from_3(vec)
+        let small_vec = smallvec.SmallVec3.from_vec_<u8>(vec)
         assert smallvec_port.listed(small_vec.as_slice()) == []
         small_vec.release()
 
         let vec: Vec<u8> = [1, 2, 3, 4, 5]
-        let small_vec = smallvec.small_from_3(vec)
+        let small_vec = smallvec.SmallVec3.from_vec_<u8>(vec)
         assert smallvec_port.listed(small_vec.as_slice()) == [1, 2, 3, 4, 5]
         small_vec.release()
 
         let vec: Vec<u8> = [1, 2, 3, 4, 5]
-        let small_vec = smallvec.small_from_1(vec)
+        let small_vec = smallvec.SmallVec1.from_vec_<u8>(vec)
         assert smallvec_port.listed(small_vec.as_slice()) == [1, 2, 3, 4, 5]
         small_vec.release()
 
@@ -535,8 +535,8 @@ test "tests::test_from" {
         assert smallvec_port.listed(small_vec.as_slice()) == [1]
         small_vec.release()
 
-        let small_vec = smallvec.SmallVec128.from_array<u8>([99 for _ in 0..128])
-        assert smallvec_port.listed(small_vec.as_slice()) == [99u8 for _ in 0..128]
+        let small_vec = smallvec.U8s128.from_array([99; 128])
+        assert small_vec.as_slice() == [99u8 for _ in 0..128]
         small_vec.release()
     }
 }
@@ -558,7 +558,7 @@ test "tests::test_from_slice" {
 
 test "tests::test_exact_size_iterator" {
     provide { smallvec.Rust } {
-        let vec = smallvec.U32s2.from_ref([1, 2, 3])
+        let vec = smallvec.U32s2.from_slice_([1, 2, 3])
         let all = vec.duplicate().into_iter()
         defer all.release()
         assert all.len() == 3
@@ -638,23 +638,21 @@ test "tests::test_into_vec" {
 
 test "tests::test_into_inner" {
     provide { smallvec.Rust } {
-        let (array, same) = smallvec.SmallVec2.from_iter<u8>([0, 1]).into_inner_or_self()
-        assert array == .Some([0, 1])
-        match move same { .Some(vec) => vec.release(), .None => {} }
+        assert match smallvec.SmallVec2.from_iter<u8>([0, 1]).into_inner() { .Ok(array) => array == [0, 1], .Err(vec) => { vec.release(); false } }
 
         let vec = smallvec.SmallVec2.from_iter<u8>([0])
         defer vec.release()
-        let (array, same) = vec.duplicate().into_inner_or_self()
-        let assert .Some(same) = same
-        assert array is .None && same.eq(vec)
-        same.release()
+        match vec.duplicate().into_inner() {
+            .Ok(_) => std.test.fail_msg("it has not as many as are inline")
+            .Err(same) => { assert same.eq(vec); same.release() }
+        }
 
         let vec = smallvec.SmallVec2.from_iter<u8>([0, 1, 2])
         defer vec.release()
-        let (array, same) = vec.duplicate().into_inner_or_self()
-        let assert .Some(same) = same
-        assert array is .None && same.eq(vec)
-        same.release()
+        match vec.duplicate().into_inner() {
+            .Ok(_) => std.test.fail_msg("it has not as many as are inline")
+            .Err(same) => { assert same.eq(vec); same.release() }
+        }
     }
 }
 

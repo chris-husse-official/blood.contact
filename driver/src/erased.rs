@@ -1066,6 +1066,9 @@ pub fn named_in_call<'tcx>(
                 false => picked(ty),
             }))
         }
+        ty::GenericParamDefKind::Const { .. } => {
+            Some(args[p.index as usize].expect_const().try_to_target_usize(tcx).map(|number| number.to_string()))
+        }
         _ => None,
     });
     let of: Vec<Option<String>> = of.collect();

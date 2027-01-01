@@ -159,6 +159,10 @@ fn kept<'tcx>(
                 .collect::<Result<Vec<_>, _>>()?
                 .concat())
         }
+        (Shape::Plain(Plain { kind: PlainKind::Several, variants }), ty::Array(of, _)) => {
+            let all = variants[0].fields.iter().map(|part| kept(tcx, alias, *of, &part.shape));
+            Ok(all.collect::<Result<Vec<_>, _>>()?.concat())
+        }
         // Copies, whatever a `Cow` among them borrows.
         (Shape::Nested(_) | Shape::Cow(_) | Shape::Rows(_) | Shape::Plain(Plain { kind: PlainKind::Array, .. }), _) => {
             Ok(vec![])

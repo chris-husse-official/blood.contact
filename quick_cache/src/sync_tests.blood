@@ -598,11 +598,11 @@ test "sync::tests::test_try_insert" {
         let cache = quick_cache.SyncCache.new<i32, i32>(100)
         defer cache.release()
 
-        assert quick_cache.try_insert(cache, 1, 10) is .None
+        assert cache.try_insert(1, 10) is .Ok(())
         assert cache.get(1) == .Some(10)
 
         // Insert same key overwrites the previous value.
-        assert quick_cache.try_insert(cache, 1, 20) is .None
+        assert cache.try_insert(1, 20) is .Ok(())
         assert cache.get(1) == .Some(20)
     }
 }

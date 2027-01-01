@@ -12,9 +12,9 @@ test "src/lib.rs - (line 1388)" {
         defer re.release()
         let assert .Some(caps) = re.captures("2010-03-14")
         defer caps.release()
-        assert caps.named("year") == "2010"
-        assert caps.named("month") == "03"
-        assert caps.named("day") == "14"
+        assert caps.index_str("year") == "2010"
+        assert caps.index_str("month") == "03"
+        assert caps.index_str("day") == "14"
     }
 }
 
@@ -26,7 +26,7 @@ test "src/lib.rs - (line 1410)" {
 
         let dates: Vec<(view str, view str, view str)> = []
         for caps in re.captures_iter(hay) {
-            let (_, year, month, day) = caps.extract_3()
+            let (_, (year, month, day)) = caps.extract_3()
             caps.release()
             dates.push((year, month, day))
         }
@@ -66,7 +66,7 @@ test "src/lib.rs - (line 1484)" {
 
 test "src/lib.rs - (line 1508)" {
     provide { regex.Rust } {
-        let set = regex.RegexSet.new_of([r"\w+", r"\d+", r"\pL+", r"foo", r"bar", r"barfoo", r"foobar"])?
+        let set = regex.RegexSet.new([r"\w+", r"\d+", r"\pL+", r"foo", r"bar", r"barfoo", r"foobar"])?
         defer set.release()
         // Iterate over and collect all of the matches.
         let matches = [index for index in set.matches("foobar").into_iter()]

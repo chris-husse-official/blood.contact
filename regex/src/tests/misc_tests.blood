@@ -7,7 +7,7 @@ priv fn inner(s: str) -> u64 needs { regex.Rust } fails { regex.Error } {
     defer re.release()
     let assert .Some(caps) = re.captures(s)
     defer caps.release()
-    caps.named("number").len()
+    caps.index_str("number").len()
 }
 
 priv fn ones_and_zeroes(count: u64) -> str {
@@ -56,9 +56,9 @@ test "tests/lib.rs - misc::capture_index" {
         defer re.release()
         let assert .Some(cap) = re.captures("abc")
         defer cap.release()
-        assert cap.at(0) == "abc"
-        assert cap.at(1) == "abc"
-        assert cap.named("name") == "abc"
+        assert cap.index_usize(0) == "abc"
+        assert cap.index_usize(1) == "abc"
+        assert cap.index_str("name") == "abc"
     }
 }
 
@@ -69,7 +69,7 @@ test "tests/lib.rs - misc::capture_index_panic_usize" {
         defer re.release()
         let assert .Some(cap) = re.captures("abc")
         defer cap.release()
-        assert regex_port.panicked({ => let _ = cap.at(2) })?.contains("no group at index '2'")
+        assert regex_port.panicked({ => let _ = cap.index_usize(2) })?.contains("no group at index '2'")
     }
 }
 
@@ -80,7 +80,7 @@ test "tests/lib.rs - misc::capture_index_panic_name" {
         defer re.release()
         let assert .Some(cap) = re.captures("abc")
         defer cap.release()
-        assert regex_port.panicked({ => let _ = cap.named("bad name") })?.contains("no group named 'bad name'")
+        assert regex_port.panicked({ => let _ = cap.index_str("bad name") })?.contains("no group named 'bad name'")
     }
 }
 

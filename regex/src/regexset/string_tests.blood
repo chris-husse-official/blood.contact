@@ -6,7 +6,7 @@ test "src/regexset/string.rs - regexset::string::RegexSet (line 45)" {
         let hay = "barfoo"
 
         // Compile a set matching any of our patterns.
-        let set = regex.RegexSet.new_of(["foo", "bar"])?
+        let set = regex.RegexSet.new(["foo", "bar"])?
         defer set.release()
         // Compile each pattern independently.
         let patterns = set.patterns_copied()
@@ -31,7 +31,7 @@ test "src/regexset/string.rs - regexset::string::RegexSet (line 45)" {
 
 test "src/regexset/string.rs - regexset::string::RegexSet (line 96)" {
     provide { regex.Rust } {
-        let set = regex.RegexSet.new_of([r"[a-z]+@[a-z]+\.(com|org|net)", r"[a-z]+\.(com|org|net)"])?
+        let set = regex.RegexSet.new([r"[a-z]+@[a-z]+\.(com|org|net)", r"[a-z]+\.(com|org|net)"])?
         defer set.release()
         // Ask whether any regexes in the set match.
         assert set.is_match("foo@example.com")
@@ -49,7 +49,7 @@ test "src/regexset/string.rs - regexset::string::RegexSet (line 96)" {
 
 test "src/regexset/string.rs - regexset::string::RegexSet::new (line 148)" {
     provide { regex.Rust } {
-        let set = regex.RegexSet.new_of([r"\w+", r"\d+"])?
+        let set = regex.RegexSet.new([r"\w+", r"\d+"])?
         defer set.release()
         assert set.is_match("foo")
     }
@@ -67,7 +67,7 @@ test "src/regexset/string.rs - regexset::string::RegexSet::empty (line 171)" {
 
 test "src/regexset/string.rs - regexset::string::RegexSet::is_match (line 202)" {
     provide { regex.Rust } {
-        let set = regex.RegexSet.new_of([r"\w+", r"\d+"])?
+        let set = regex.RegexSet.new([r"\w+", r"\d+"])?
         defer set.release()
         assert set.is_match("foo")
         assert !set.is_match("☃")
@@ -76,7 +76,7 @@ test "src/regexset/string.rs - regexset::string::RegexSet::is_match (line 202)" 
 
 test "src/regexset/string.rs - regexset::string::RegexSet::is_match_at (line 233)" {
     provide { regex.Rust } {
-        let set = regex.RegexSet.new_of([r"\bbar\b", r"(?m)^bar$"])?
+        let set = regex.RegexSet.new([r"\bbar\b", r"(?m)^bar$"])?
         defer set.release()
         let hay = "foobar"
         // We get a match here, but it's probably not intended.
@@ -88,7 +88,7 @@ test "src/regexset/string.rs - regexset::string::RegexSet::is_match_at (line 233
 
 test "src/regexset/string.rs - regexset::string::RegexSet::matches (line 266)" {
     provide { regex.Rust } {
-        let set = regex.RegexSet.new_of([r"\w+", r"\d+", r"\pL+", r"foo", r"bar", r"barfoo", r"foobar"])?
+        let set = regex.RegexSet.new([r"\w+", r"\d+", r"\pL+", r"foo", r"bar", r"barfoo", r"foobar"])?
         defer set.release()
         let matches = [index for index in set.matches("foobar").into_iter()]
         assert matches == [0, 2, 3, 4, 6]
@@ -102,7 +102,7 @@ test "src/regexset/string.rs - regexset::string::RegexSet::matches (line 266)" {
 
 test "src/regexset/string.rs - regexset::string::RegexSet::matches_at (line 312)" {
     provide { regex.Rust } {
-        let set = regex.RegexSet.new_of([r"\bbar\b", r"(?m)^bar$"])?
+        let set = regex.RegexSet.new([r"\bbar\b", r"(?m)^bar$"])?
         defer set.release()
         let hay = "foobar"
         // We get matches here, but it's probably not intended.
@@ -119,10 +119,10 @@ test "src/regexset/string.rs - regexset::string::RegexSet::len (line 388)" {
         let set = regex.RegexSet.empty()
         defer set.release()
         assert set.len() == 0
-        let set = regex.RegexSet.new_of([r"[0-9]"])?
+        let set = regex.RegexSet.new([r"[0-9]"])?
         defer set.release()
         assert set.len() == 1
-        let set = regex.RegexSet.new_of([r"[0-9]", r"[a-z]"])?
+        let set = regex.RegexSet.new([r"[0-9]", r"[a-z]"])?
         defer set.release()
         assert set.len() == 2
     }
@@ -133,7 +133,7 @@ test "src/regexset/string.rs - regexset::string::RegexSet::is_empty (line 404)" 
         let set = regex.RegexSet.empty()
         defer set.release()
         assert set.is_empty()
-        let set = regex.RegexSet.new_of([r"[0-9]"])?
+        let set = regex.RegexSet.new([r"[0-9]"])?
         defer set.release()
         assert !set.is_empty()
     }
@@ -141,7 +141,7 @@ test "src/regexset/string.rs - regexset::string::RegexSet::is_empty (line 404)" 
 
 test "src/regexset/string.rs - regexset::string::RegexSet::patterns (line 424)" {
     provide { regex.Rust } {
-        let set = regex.RegexSet.new_of([r"\w+", r"\d+", r"\pL+", r"foo", r"bar", r"barfoo", r"foobar"])?
+        let set = regex.RegexSet.new([r"\w+", r"\d+", r"\pL+", r"foo", r"bar", r"barfoo", r"foobar"])?
         defer set.release()
         let patterns = set.patterns_copied()
         let matches = [patterns[index].clone() for index in set.matches("foobar").into_iter()]
@@ -151,7 +151,7 @@ test "src/regexset/string.rs - regexset::string::RegexSet::patterns (line 424)" 
 
 test "src/regexset/string.rs - regexset::string::SetMatches::matched_any (line 466)" {
     provide { regex.Rust } {
-        let set = regex.RegexSet.new_of([r"[a-z]+@[a-z]+\.(com|org|net)", r"[a-z]+\.(com|org|net)"])?
+        let set = regex.RegexSet.new([r"[a-z]+@[a-z]+\.(com|org|net)", r"[a-z]+\.(com|org|net)"])?
         defer set.release()
         let matches = set.matches("foo@example.com")
         defer matches.release()
@@ -161,7 +161,7 @@ test "src/regexset/string.rs - regexset::string::SetMatches::matched_any (line 4
 
 test "src/regexset/string.rs - regexset::string::SetMatches::matched_all (line 485)" {
     provide { regex.Rust } {
-        let set = regex.RegexSet.new_of([r"^foo", r"[a-z]+\.com"])?
+        let set = regex.RegexSet.new([r"^foo", r"[a-z]+\.com"])?
         defer set.release()
         let matches = set.matches("foo.example.com")
         defer matches.release()
@@ -171,7 +171,7 @@ test "src/regexset/string.rs - regexset::string::SetMatches::matched_all (line 4
 
 test "src/regexset/string.rs - regexset::string::SetMatches::matched (line 512)" {
     provide { regex.Rust } {
-        let set = regex.RegexSet.new_of([r"[a-z]+@[a-z]+\.(com|org|net)", r"[a-z]+\.(com|org|net)"])?
+        let set = regex.RegexSet.new([r"[a-z]+@[a-z]+\.(com|org|net)", r"[a-z]+\.(com|org|net)"])?
         defer set.release()
         let matches = set.matches("example.com")
         defer matches.release()
@@ -182,7 +182,7 @@ test "src/regexset/string.rs - regexset::string::SetMatches::matched (line 512)"
 
 test "src/regexset/string.rs - regexset::string::SetMatches::len (line 540)" {
     provide { regex.Rust } {
-        let set = regex.RegexSet.new_of([r"[a-z]+@[a-z]+\.(com|org|net)", r"[a-z]+\.(com|org|net)"])?
+        let set = regex.RegexSet.new([r"[a-z]+@[a-z]+\.(com|org|net)", r"[a-z]+\.(com|org|net)"])?
         defer set.release()
         let matches = set.matches("example.com")
         defer matches.release()
@@ -195,7 +195,7 @@ test "src/regexset/string.rs - regexset::string::SetMatches::len (line 540)" {
 
 test "src/regexset/string.rs - regexset::string::SetMatches::iter (line 566)" {
     provide { regex.Rust } {
-        let set = regex.RegexSet.new_of([r"[0-9]", r"[a-z]", r"[A-Z]", r"\p{Greek}"])?
+        let set = regex.RegexSet.new([r"[0-9]", r"[a-z]", r"[A-Z]", r"\p{Greek}"])?
         defer set.release()
         let hay = "βa1"
         let matched = set.matches(hay)
@@ -207,7 +207,7 @@ test "src/regexset/string.rs - regexset::string::SetMatches::iter (line 566)" {
 
 test "src/regexset/string.rs - regexset::string::SetMatches::iter (line 583)" {
     provide { regex.Rust } {
-        let set = regex.RegexSet.new_of([r"[0-9]", r"[a-z]", r"[A-Z]", r"\p{Greek}"])?
+        let set = regex.RegexSet.new([r"[0-9]", r"[a-z]", r"[A-Z]", r"\p{Greek}"])?
         defer set.release()
 
         let hay = "βa1"
@@ -221,7 +221,7 @@ test "src/regexset/string.rs - regexset::string::SetMatches::iter (line 583)" {
 
 test "src/regexset/string.rs - regexset::string::SetMatchesIntoIter (line 635)" {
     provide { regex.Rust } {
-        let set = regex.RegexSet.new_of([r"[0-9]", r"[a-z]", r"[A-Z]", r"\p{Greek}"])?
+        let set = regex.RegexSet.new([r"[0-9]", r"[a-z]", r"[A-Z]", r"\p{Greek}"])?
         defer set.release()
 
         let hay = "βa1"

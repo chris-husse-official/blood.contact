@@ -9,11 +9,11 @@ use super::instances::{Of, Offered};
 use crate::erased;
 use crate::marks::{ExposedFunction, ExposedType, Picked, With};
 use rustc_hir::def_id::DefId;
-use rustc_middle::ty::{self, GenericParamDefKind, Ty, TyCtxt};
+use rustc_middle::ty::{self, GenericArg, GenericParamDefKind, Ty, TyCtxt};
 use rustc_span::Symbol;
 
-/// The number of each parameter that a mark picks, and its type.
-pub(super) type Choice<'tcx> = Vec<(u32, Ty<'tcx>)>;
+/// The number of each parameter that a mark picks, and its type, or its value.
+pub(super) type Choice<'tcx> = Vec<(u32, GenericArg<'tcx>)>;
 
 impl<'tcx> Collector<'_, 'tcx> {
     /// The public methods that the type has by itself, with what they call their parameters.
@@ -77,11 +77,19 @@ impl<'tcx> Collector<'_, 'tcx> {
     pub(super) fn choice(&self, item: DefId, with: &With, elements: &[Symbol]) -> Result<Choice<'tcx>, String> {
         let tcx = self.tcx;
         let mut names = elements.to_vec();
-        with.types.iter().map(|(name, picked)| {
+        with.types.iter().filter(|(_, picked)| !picked.is_any()).map(|(name, picked)| {
             let index = parameter(tcx, item, name.name).ok_or_else(|| {
                 format!("`{}` has no type parameter and no argument `{name}` with one", with.method)
             })?;
-            Ok((index, self.picked(item, index, picked, &mut names)))
+            let kind = &tcx.generics_of(item).param_at(index as usize, tcx).kind;
+            match (kind, picked.number()) {
+                (GenericParamDefKind::Const { .. }, Some(number)) => {
+                    Ok((index, ty::Const::from_target_usize(tcx, number).into()))
+                }
+                (GenericParamDefKind::Const { .. }, None) => Err(format!("`{name}` is a number, and `{picked}` is none")),
+                (_, Some(number)) => Err(format!("`{name}` is a type, and `{number}` is none")),
+                _ => Ok((index, self.picked(item, index, picked, &mut names).into())),
+            }
         }).collect()
     }
 
@@ -109,6 +117,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 tcx.type_of(def).instantiate(tcx, args)
             }
         };
+        let ty = if picked.is_slice { Ty::new_slice(tcx, ty) } else { ty };
         match picked.by {
             None => ty,
             Some(mutability) => Ty::new_ref(tcx, for_call(), ty, mutability),
@@ -140,11 +149,11 @@ impl<'tcx> Collector<'_, 'tcx> {
     }
 }
 
-/// The type parameter of `item` with the name, or the one that is the type of the argument with the name.
+/// The parameter of `item` with the name, or the one that is the type of the argument with the name.
 fn parameter(tcx: TyCtxt<'_>, item: DefId, name: Symbol) -> Option<u32> {
     let own = &tcx.generics_of(item).own_params;
     let types = own.iter().filter(|p| matches!(p.kind, GenericParamDefKind::Type { .. }));
-    if let Some(p) = types.clone().find(|p| p.name == name) {
+    if let Some(p) = own.iter().find(|p| p.name == name && !matches!(p.kind, GenericParamDefKind::Lifetime)) {
         return Some(p.index);
     }
     let at = tcx.fn_arg_idents(item).iter().position(|of| of.is_some_and(|of| of.name == name))?;

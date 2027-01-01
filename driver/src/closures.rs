@@ -268,6 +268,7 @@ impl Helpers<'_> {
             around: Default::default(),
             is_turned: false,
             through: "",
+            arrays: Vec::new(),
         });
         symbol
     }

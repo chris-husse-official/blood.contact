@@ -47,3 +47,8 @@ pub fn Numbers.take(mut n: Numbers, count: u64) -> Vec<i32> {
 }
 
 priv fn copied<T: std.Clone>(value: T) -> T { value.clone() }
+
+/// What did not fit: `result.err().map(|error| error.element())`.
+pub fn left<T: std.Clone + std.Eq + std.Portable + std.Shareable + std.Storable>(move result: Result<(), arrayvec.Overflow<T>>) -> Option<T> needs { arrayvec.Rust } {
+    match move result { .Ok(_) => .None, .Err(error) => .Some(error.element()) }
+}

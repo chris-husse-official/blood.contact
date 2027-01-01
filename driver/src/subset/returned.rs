@@ -146,6 +146,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             awaited: None,
             around: Default::default(),
             through: "",
+            arrays: Vec::new(),
             is_turned: false,
         })
     }

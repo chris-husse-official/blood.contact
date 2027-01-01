@@ -8,7 +8,10 @@ pub use std::iter::IntoIterator;
 pub use std::ops::{Index, IndexMut};
 use upstream::dense;
 
-#[cfg_attr(blood, blood::expose(traits = [Index, IndexMut, IntoIterator]))]
+#[cfg_attr(blood, blood::expose(
+    traits = [Index, IndexMut, IntoIterator],
+    with = [get_disjoint_mut(N = 2), get_disjoint_mut(N = 3)],
+))]
 pub type DenseSlotMap<V> = upstream::DenseSlotMap<DefaultKey, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type DenseSlotMapIter<'a, V> = dense::Iter<'a, DefaultKey, V>;
@@ -24,27 +27,6 @@ pub type DenseSlotMapValuesMut<'a, V> = dense::ValuesMut<'a, DefaultKey, V>;
 pub type DenseSlotMapDrain<'a, V> = dense::Drain<'a, DefaultKey, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type DenseSlotMapIntoIter<V> = dense::IntoIter<DefaultKey, V>;
-
-/// By hand: const-generics.
-#[cfg_attr(blood, blood::visible)]
-pub fn dense_get_disjoint_mut_2<V>(
-    map: &mut DenseSlotMap<V>,
-    a: DefaultKey,
-    b: DefaultKey,
-) -> Option<(&mut V, &mut V)> {
-    map.get_disjoint_mut([a, b]).map(|[a, b]| (a, b))
-}
-
-/// By hand: const-generics.
-#[cfg_attr(blood, blood::visible)]
-pub fn dense_get_disjoint_mut_3<V>(
-    map: &mut DenseSlotMap<V>,
-    a: DefaultKey,
-    b: DefaultKey,
-    c: DefaultKey,
-) -> Option<(&mut V, &mut V, &mut V)> {
-    map.get_disjoint_mut([a, b, c]).map(|[a, b, c]| (a, b, c))
-}
 
 /// The same for values that serde can write, with a key of its own: one type has one name in Blood, and with that one set
 /// of bounds.

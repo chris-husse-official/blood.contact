@@ -59,7 +59,12 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
   `impl RangeBounds<usize>` two arguments, where it starts and where it ends: `map.drain(.Included(1), .Unbounded)`. `collect` of an iterator gives a list. What is generic over
   another trait (`impl AsContextMut`, `D: Document`) needs its type from the mark: `expose(with = [writer(D = TantivyDocument), get_func(store = &mut Context)])`. For several types list the
   method several times, and each name says for which it is: `layer_retry`, `layer_timeout`. A free function is listed with its own name, `expose(with = [f(T = X)])`. What the method makes of a
-  picked borrow cannot be its result. What neither does, as a tuple for a parameter, needs a free function by hand.
+  picked borrow cannot be its result. `&[u8]` picks a slice of numbers or texts, and `_` is what Blood gets without the mark, for when both are wanted:
+  `with = [replace(R = _), replace(R = &[u8])]`. What neither does, as a tuple for a parameter, needs a free function by hand.
+- **An array of any length** (`const N: usize`) needs its lengths: `with = [get_disjoint_mut(N = 2), get_disjoint_mut(N = 3)]` gives `map.get_disjoint_mut_2(a, b)`. An array of numbers, texts or
+  values is one in Blood too, of up to 128 words. One of borrows or objects is an argument for each element, and as a result a tuple of two to four, the element itself for one, and `()` for none.
+- **A name that is taken**, by a method of the type or by a trait before it, gets a `_` at its end: `from_slice` of the type and `from_slice_` of the trait.
+- **An error with parameters** is an object if it has a name for these, `pub type Overflow<T> = CapacityError<T>;`, and what it says for all others. An error that borrows has no such name.
 - `cargo blood build` prints what it leaves out and why, and the view has the same list under `skipped`.
 
 ## 3. How a Rust type looks in Blood

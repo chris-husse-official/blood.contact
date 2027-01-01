@@ -107,3 +107,19 @@ test "src/array_string.rs - array_string::ArrayString<CAP>::remove (line 359)" {
         assert s.remove(0) == 'o'
     }
 }
+
+// Differs: an error that is an object is matched on, and `?` does not pass it on.
+test "src/array_string.rs - array_string::ArrayString<CAP>::try_push (line 218)" {
+    provide { arrayvec.Rust } {
+        let string = arrayvec.ArrayString2.new()
+
+        assert string.try_push(std.text.Char('a')) is .Ok(_)
+        assert string.try_push(std.text.Char('b')) is .Ok(_)
+
+        let overflow = string.try_push(std.text.Char('c'))
+
+        assert string.to_string() == "ab"
+        let assert .Err(error) = overflow
+        assert error.element() == 'c'
+    }
+}

@@ -53,3 +53,87 @@ test "a picked type that brings a parameter" {
         assert socket.peek(mut state) == 8080
     }
 }
+
+priv fn text(i: u32) -> str { "value $i, which is a longer text" }
+
+priv fn shelves() -> forms.Shelves<str, str> needs { forms.Rust } {
+    let all = forms.Shelves.new<str, str>()
+    for i in 0u32..5 { all.push("key $i", text(i)) }
+    all
+}
+
+test "arrays of any length, for the lengths of the mark" {
+    provide { forms.Rust } {
+        let all = shelves()
+        defer all.release()
+        match all.both_1("key 1") {
+            .Some(v) => v.with({ mut v => v = "$v!" })
+            .None => std.test.fail_msg("it is there")
+        }
+        let (one, none) = all.both_2("key 1", "key 9")
+        let assert .Some(v) = one
+        v.with({ mut v => { assert v == "${text(1)}!"; v = text(1) } })
+        assert match none { .Some(v) => { v.release(); false }, .None => true }
+        let (a, b, c) = all.both_3("key 2", "key 0", "key 4")
+        let assert .Some(a) = a
+        let assert .Some(b) = b
+        let assert .Some(c) = c
+        a.with({ mut a => { assert a == text(2); a = "two" } })
+        b.with({ mut b => { assert b == text(0); b = "none" } })
+        c.with({ mut c => { assert c == text(4); c = "four" } })
+        assert all.first_3() == (5, ("key 0", "key 1", "key 2"))
+        assert all.first_1() == (5, "key 0")
+        assert all.first_0() == (5, ())
+        all.both_0()
+        assert all.at_0() is .Ok(())
+        match all.at_2([0, 2]) {
+            .Ok(((_, first), (key, value))) => {
+                assert key == "key 2"
+                first.release()
+                value.with({ mut v => assert v == "two" })
+            }
+            .Err(_) => std.test.fail_msg("both are there")
+        }
+    }
+}
+
+test "arrays of an exact length as arguments" {
+    provide { forms.Rust } {
+        let all = shelves()
+        defer all.release()
+        assert match all.all_2("key 1", "key 9") { .Some((a, b)) => { a.release(); b.release(); false }, .None => true }
+        let assert .Some((a, b, c, d)) = all.all_4("key 3", "key 2", "key 1", "key 0")
+        a.with({ mut a => a = "first" })
+        b.release()
+        c.release()
+        d.with({ mut d => d = "last" })
+        assert all.pairs_0() == 0
+        assert all.pairs_2([("x", "1"), ("y", "2")]) == 2
+        assert all.total_2([1, 2]) == 10
+        assert all.total_6([1, 2, 3, 4, 5, 6]) == 28
+        match all.at_3([0, 3, 6]) {
+            .Ok((x, y, z)) => {
+                let ((x, last), (y, first), (z, two)) = (move x, move y, move z)
+                assert x == "key 0" && y == "key 3" && z == "y"
+                first.with({ mut v => assert v == "first" })
+                last.with({ mut v => assert v == "last" })
+                two.with({ mut v => assert v == "2" })
+            }
+            .Err(_) => std.test.fail_msg("all are there")
+        }
+        assert match all.at_3([0, 1, 7]) {
+            .Ok(((_, a), (_, b), (_, c))) => { a.release(); b.release(); c.release(); false }
+            .Err(bad) => bad == 7
+        }
+    }
+}
+
+test "objects in an array, one by one" {
+    provide { forms.Rust } {
+        let (a, b) = (forms.Socket.new(1), forms.Socket.new(2))
+        defer a.release()
+        defer b.release()
+        assert forms.joined(a, b, forms.Socket.new(3)) == 123
+        assert forms.joined(b, b, forms.Socket.new(4)) == 224
+    }
+}

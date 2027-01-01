@@ -582,7 +582,12 @@ fn plain_argument(a: &str, shape: &Shape) -> (String, String) {
 
 /// The variable `value` in the wrapper is the result of this.
 pub fn call(function: &Function, arguments: &[Argument]) -> String {
-    let mut passed = arguments.iter().map(|a| a.passed.as_str()).collect::<Vec<_>>().join(", ");
+    let mut all: Vec<String> = arguments.iter().map(|a| a.passed.clone()).collect();
+    for (at, len) in function.arrays.iter().rev() {
+        let array = format!("[{}]", all[*at..at + len].join(", "));
+        all.splice(*at..at + len, [array]);
+    }
+    let mut passed = all.join(", ");
     if !function.through.is_empty() {
         passed = format!("{}({passed}", function.through).replacen(&arguments[0].passed, &format!("{})", arguments[0].passed), 1);
     }

@@ -138,7 +138,7 @@ test "src/map.rs - map::IndexMap<K,V,S>::get_disjoint_mut (line 973)" {
     provide { indexmap.Rust } {
         let map = indexmap.IndexMap.from_iter<i32, u32>([(1, 'a'), (3, 'b'), (2, 'c')])
         defer map.release()
-        let (a, b, c) = indexmap.get_disjoint_mut_3(mut map, [2, 1, 0])
+        let (a, b, c) = map.get_disjoint_mut_3(2, 1, 0)
         assert (value(move a), value(move b), value(move c)) == (.Some('c'), .Some('a'), .None)
     }
 }
@@ -147,7 +147,7 @@ test "src/map.rs - map::IndexMap<K,V,S>::get_disjoint_indices_mut (line 1574)" {
     provide { indexmap.Rust } {
         let map = indexmap.IndexMap.from_iter<i32, u32>([(1, 'a'), (3, 'b'), (2, 'c')])
         defer map.release()
-        let (k1, v1, k2, v2) = indexmap.get_disjoint_indices_mut_2(mut map, [2, 0])?
+        let ((k1, v1), (k2, v2)) = map.get_disjoint_indices_mut_2([2, 0])?
         assert (k1, value(.Some(move v1)), k2, value(.Some(move v2))) == (2, .Some('c'), 1, .Some('a'))
     }
 }

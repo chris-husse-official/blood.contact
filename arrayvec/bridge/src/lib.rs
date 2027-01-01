@@ -9,42 +9,27 @@ use std::fmt::Debug;
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Serialize, de::DeserializeOwned};
-use upstream::CapacityError;
 
 pub use std::io::Write;
-pub use std::iter::{DoubleEndedIterator, ExactSizeIterator, IntoIterator, Iterator};
+pub use std::convert::{From, TryFrom};
+pub use std::iter::{DoubleEndedIterator, ExactSizeIterator, Extend, FromIterator, IntoIterator, Iterator};
 pub use zeroize::Zeroize;
 
 /// The elements of an `ArrayVec`, one after the other, to change them.
 #[cfg_attr(blood, blood::expose)]
 pub type IterMut<'a, T: PartialEq> = std::slice::IterMut<'a, T>;
 
+/// What did not fit, with the element itself in it. An error can't borrow, so that of a text has no such name, and Blood
+/// gets what it says.
+#[cfg_attr(blood, blood::expose)]
+pub type Overflow<T: PartialEq> = upstream::CapacityError<T>;
+#[cfg_attr(blood, blood::expose)]
+pub type CharOverflow = upstream::CapacityError<char>;
+
 /// What an `ArrayVec` of any capacity has besides its methods.
 pub trait ByHand: Sized {
     type Item;
 
-    /// `From<[T; CAP]>`. The list has to have as many as there is room for.
-    ///
-    /// By hand: not-replaced.
-    fn from_array(array: Vec<Self::Item>) -> Self;
-    /// `TryFrom<&[T]>`.
-    ///
-    /// By hand: not-replaced.
-    fn try_from_slice(slice: &[Self::Item]) -> Result<Self, CapacityError>
-    where
-        Self::Item: Clone;
-    /// `FromIterator`.
-    ///
-    /// By hand: not-replaced.
-    fn from_iter(items: Vec<Self::Item>) -> Self;
-    /// `Extend`.
-    ///
-    /// By hand: not-replaced.
-    fn extend(&mut self, items: Vec<Self::Item>);
-    /// `into_inner`: the array, or the `ArrayVec` if it has room left.
-    ///
-    /// By hand: not-replaced.
-    fn into_inner_or_self(self) -> (Option<Vec<Self::Item>>, Option<Self>);
     /// That of the slice which an `ArrayVec` is, too.
     ///
     /// By hand: slices-that-change.
@@ -54,28 +39,6 @@ pub trait ByHand: Sized {
 impl<T, const CAP: usize> ByHand for upstream::ArrayVec<T, CAP> {
     type Item = T;
 
-    fn from_array(array: Vec<T>) -> Self {
-        let array: [T; CAP] = array.try_into().ok().expect("as many as there is room for");
-        Self::from(array)
-    }
-    fn try_from_slice(slice: &[T]) -> Result<Self, CapacityError>
-    where
-        T: Clone,
-    {
-        slice.try_into()
-    }
-    fn from_iter(items: Vec<T>) -> Self {
-        items.into_iter().collect()
-    }
-    fn extend(&mut self, items: Vec<T>) {
-        Extend::extend(self, items)
-    }
-    fn into_inner_or_self(self) -> (Option<Vec<T>>, Option<Self>) {
-        match self.into_inner() {
-            Ok(array) => (Some(array.into()), None),
-            Err(vec) => (None, Some(vec)),
-        }
-    }
     fn iter_mut(&mut self) -> std::slice::IterMut<'_, T> {
         self.as_mut_slice().iter_mut()
     }
@@ -91,7 +54,7 @@ pub fn clone_from<T: PartialEq + Clone>(to: &mut ArrayVec4<T>, from: &ArrayVec4<
 
 macro_rules! vecs {
     ($($capacity:literal $vec:ident $into_iter:ident $drain:ident)*) => {$(
-        #[cfg_attr(blood, blood::expose(traits = [ByHand, IntoIterator]))]
+        #[cfg_attr(blood, blood::expose(traits = [ByHand, IntoIterator, From, TryFrom, FromIterator, Extend]))]
         pub type $vec<T: PartialEq> = upstream::ArrayVec<T, $capacity>;
         #[cfg_attr(blood, blood::expose(traits = [Iterator, DoubleEndedIterator, ExactSizeIterator]))]
         pub type $into_iter<T: PartialEq> = upstream::IntoIter<T, $capacity>;
@@ -127,7 +90,7 @@ pub type U64s0 = upstream::ArrayVec<u64, 0>;
 pub type U64s10 = upstream::ArrayVec<u64, 10>;
 #[cfg_attr(blood, blood::expose(traits = [Write]))]
 pub type Bytes8 = upstream::ArrayVec<u8, 8>;
-#[cfg_attr(blood, blood::expose(traits = [ByHand], methods = [from_array, len, as_slice]))]
+#[cfg_attr(blood, blood::expose(traits = [From], methods = [from, len, as_slice]))]
 pub type Bytes65536 = upstream::ArrayVec<u8, 65536>;
 #[cfg_attr(blood, blood::expose(traits = [Formats]))]
 pub type U32s0 = upstream::ArrayVec<u32, 0>;

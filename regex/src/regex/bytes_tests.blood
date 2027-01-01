@@ -1,7 +1,7 @@
 namespace regex_port
 
 priv fn replacement_bytes(caps: regex.BytesCaptures) -> std.Result<Vec<u8>, str> needs { regex.Rust } {
-    if caps.at(0).len() >= 5 { .Err("word too long") } else { .Ok(std.bytes.of_str("${caps.at(0).len()}")) }
+    if caps.index_usize(0).len() >= 5 { .Err("word too long") } else { .Ok(std.bytes.of_str("${caps.index_usize(0).len()}")) }
 }
 
 /// `replace_all` with a closure that may fail, which the crate leaves to its users.
@@ -42,7 +42,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex (line 101)" {
 
         let fields: Vec<([u8], i64, bool)> = []
         for caps in re.captures_iter(hay) {
-            let (_, f1, f2, f3) = caps.extract_3()
+            let (_, (f1, f2, f3)) = caps.extract_3()
             caps.release()
             fields.push((f1, std.num.parse_i64_bytes(f2)?, f3 == b"true"))
         }
@@ -64,8 +64,8 @@ test "src/regex/bytes.rs - regex::bytes::Regex (line 140)" {
         defer re.release()
         let assert .Some(caps) = re.captures(hay)
         defer caps.release()
-        assert caps.named("f1") == regex_port.bytes(b"foo")
-        assert caps.named("f2") == b"\xf0\x9f\x92\xa9"
+        assert caps.index_str("f1") == regex_port.bytes(b"foo")
+        assert caps.index_str("f2") == b"\xf0\x9f\x92\xa9"
     }
 }
 
@@ -126,9 +126,9 @@ test "src/regex/bytes.rs - regex::bytes::Regex::captures (line 343)" {
         // Note that this will panic on an invalid index. In this case, these
         // accesses are always correct because the overall regex will only
         // match when these capture groups match.
-        assert caps.at(0) == b"'Citizen Kane' (1941)"
-        assert caps.at(1) == b"Citizen Kane"
-        assert caps.at(2) == b"1941"
+        assert caps.index_usize(0) == b"'Citizen Kane' (1941)"
+        assert caps.index_usize(1) == b"Citizen Kane"
+        assert caps.index_usize(2) == b"1941"
     }
 }
 
@@ -146,9 +146,9 @@ test "src/regex/bytes.rs - regex::bytes::Regex::captures (line 366)" {
         // Note that this will panic on an invalid group name. In this case,
         // these accesses are always correct because the overall regex will
         // only match when these capture groups match.
-        assert caps.at(0) == b"'Citizen Kane' (1941)"
-        assert caps.named("title") == b"Citizen Kane"
-        assert caps.named("year") == b"1941"
+        assert caps.index_usize(0) == b"'Citizen Kane' (1941)"
+        assert caps.index_str("title") == b"Citizen Kane"
+        assert caps.index_str("year") == b"1941"
     }
 }
 
@@ -159,7 +159,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex::captures (line 395)" {
         let hay = b"Not my favorite movie: 'Citizen Kane' (1941)."
         let assert .Some(caps) = re.captures(hay)
         defer caps.release()
-        let (full, title, year) = caps.extract_2()
+        let (full, (title, year)) = caps.extract_2()
         assert full == b"'Citizen Kane' (1941)"
         assert title == b"Citizen Kane"
         assert year == b"1941"
@@ -174,7 +174,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex::captures_iter (line 432)" {
 
         let movies: Vec<([u8], i64)> = []
         for caps in re.captures_iter(hay) {
-            let (_, title, year) = caps.extract_2()
+            let (_, (title, year)) = caps.extract_2()
             caps.release()
             movies.push((title, std.num.parse_i64_bytes(year)?))
         }
@@ -195,16 +195,16 @@ test "src/regex/bytes.rs - regex::bytes::Regex::captures_iter (line 453)" {
         defer it.release()
         let assert .Some(caps) = it.next()
         defer caps.release()
-        assert caps.named("title") == b"Citizen Kane"
-        assert caps.named("year") == b"1941"
+        assert caps.index_str("title") == b"Citizen Kane"
+        assert caps.index_str("year") == b"1941"
         let assert .Some(caps) = it.next()
         defer caps.release()
-        assert caps.named("title") == b"The Wizard of Oz"
-        assert caps.named("year") == b"1939"
+        assert caps.index_str("title") == b"The Wizard of Oz"
+        assert caps.index_str("year") == b"1939"
         let assert .Some(caps) = it.next()
         defer caps.release()
-        assert caps.named("title") == b"M"
-        assert caps.named("year") == b"1931"
+        assert caps.index_str("title") == b"M"
+        assert caps.index_str("year") == b"1931"
     }
 }
 
@@ -355,7 +355,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex::replace (line 734)" {
     provide { regex.Rust } {
         let re = regex.BytesRegex.new(r"[^01]+")?
         defer re.release()
-        assert re.replace_by_text(b"1078910", b"") == regex_port.bytes(b"1010")
+        assert re.replace(b"1078910", b"") == regex_port.bytes(b"1010")
     }
 }
 
@@ -367,7 +367,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex::replace (line 746)" {
             let buf: Vec<u8> = []
             for group in [2u64, 1] {
                 if group == 1 { buf.push(32) }
-                for byte in caps.at(group) { buf.push(byte) }
+                for byte in caps.index_usize(group) { buf.push(byte) }
             }
             buf
         })
@@ -379,7 +379,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex::replace (line 765)" {
     provide { regex.Rust } {
         let re = regex.BytesRegex.new(r"(?<last>[^,\s]+),\s+(?<first>\S+)")?
         defer re.release()
-        let result = re.replace_by_text(b"Springsteen, Bruce", b"$first $last")
+        let result = re.replace(b"Springsteen, Bruce", b"$first $last")
         assert result == regex_port.bytes(b"Bruce Springsteen")
     }
 }
@@ -388,7 +388,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex::replace (line 781)" {
     provide { regex.Rust } {
         let re = regex.BytesRegex.new(r"(?<first>\w+)\s+(?<second>\w+)")?
         defer re.release()
-        let result = re.replace_by_text(b"deep fried", b"${first}_$second")
+        let result = re.replace(b"deep fried", b"${first}_$second")
         assert result == regex_port.bytes(b"deep_fried")
     }
 }
@@ -419,7 +419,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex::replace_all (line 887)" {
         let re = regex.BytesRegex.new(r"(?m)^(\S+)[\s--\r\n]+(\S+)$")?
         defer re.release()
         let hay = b"\nGreetings  1973\nWild\t1973\nBornToRun\t\t\t\t1975\nDarkness                    1978\nTheRiver 1980\n"
-        let new = re.replace_all_by_text(hay, b"$2 $1")
+        let new = re.replace_all(hay, b"$2 $1")
         assert new == regex_port.bytes(b"\n1973 Greetings\n1973 Wild\n1975 BornToRun\n1978 Darkness\n1980 TheRiver\n")
     }
 }
@@ -429,7 +429,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex::replacen (line 952)" {
         let re = regex.BytesRegex.new(r"(?m)^(\S+)[\s--\r\n]+(\S+)$")?
         defer re.release()
         let hay = b"\nGreetings  1973\nWild\t1973\nBornToRun\t\t\t\t1975\nDarkness                    1978\nTheRiver 1980\n"
-        let new = re.replacen_by_text(hay, 2, b"$2 $1")
+        let new = re.replacen(hay, 2, b"$2 $1")
         assert new == regex_port.bytes(b"\n1973 Greetings\n1973 Wild\nBornToRun\t\t\t\t1975\nDarkness                    1978\nTheRiver 1980\n")
     }
 }
@@ -487,7 +487,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex::captures_at (line 1195)" {
         // We get a match here, but it's probably not intended.
         let assert .Some(caps) = re.captures(hay[2..])
         defer caps.release()
-        assert caps.at(0) == b"chew"
+        assert caps.index_usize(0) == b"chew"
         // No match because the  assertions take the context into account.
         assert !regex_port.is_some_bytes(re.captures_at(hay, 2))
     }
@@ -633,10 +633,10 @@ test "src/regex/bytes.rs - regex::bytes::Captures (line 1675)" {
         defer re.release()
         let assert .Some(caps) = re.captures(b"toady")
         defer caps.release()
-        assert caps.at(0) == b"toady"
-        assert caps.named("first") == b"t"
-        assert caps.at(2) == b"o"
-        assert caps.named("last") == b"y"
+        assert caps.index_usize(0) == b"toady"
+        assert caps.index_str("first") == b"t"
+        assert caps.index_usize(2) == b"o"
+        assert caps.index_str("last") == b"y"
     }
 }
 
@@ -683,7 +683,7 @@ test "src/regex/bytes.rs - regex::bytes::Captures<'h>::extract (line 1805)" {
         let hay = b"On 2010-03-14, I became a Tennessee lamb."
         let assert .Some(caps) = re.captures(hay)
         defer caps.release()
-        let (full, year, month, day) = caps.extract_3()
+        let (full, (year, month, day)) = caps.extract_3()
         assert full == b"2010-03-14"
         assert year == b"2010"
         assert month == b"03"
@@ -699,7 +699,7 @@ test "src/regex/bytes.rs - regex::bytes::Captures<'h>::extract (line 1823)" {
 
         let dates: Vec<([u8], [u8], [u8])> = []
         for caps in re.captures_iter(hay) {
-            let (_, y, m, d) = caps.extract_3()
+            let (_, (y, m, d)) = caps.extract_3()
             caps.release()
             dates.push((y, m, d))
         }
@@ -833,9 +833,9 @@ test "src/regex/bytes.rs - regex::bytes::Replacer (line 2479)" {
         defer re.release()
         let result = re.replace_by(b"Springsteen, Bruce", { caps =>
             let dst: Vec<u8> = []
-            for byte in caps.named("first") { dst.push(byte) }
+            for byte in caps.index_str("first") { dst.push(byte) }
             dst.push(32)
-            for byte in caps.named("last") { dst.push(byte) }
+            for byte in caps.index_str("last") { dst.push(byte) }
             dst
         })
         assert result == b"Bruce Springsteen"

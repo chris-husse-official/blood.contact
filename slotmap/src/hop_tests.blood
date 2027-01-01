@@ -13,7 +13,7 @@ test "hop::tests::disjoint" {
         let keys = [k for k in sm.keys()]
         for i in 0..keys.len() {
             for j in 0..keys.len() {
-                if slotmap.hop_get_disjoint_mut_2(mut sm, keys[i], keys[j]) is .Some((r0, r1)) {
+                if sm.get_disjoint_mut_2(keys[i], keys[j]) is .Some((r0, r1)) {
                     let (a, b) = (r0.get(), r1.get())
                     a ^= b
                     b = b.wrapping_add(a)
@@ -28,7 +28,7 @@ test "hop::tests::disjoint" {
         for i in 0..keys.len() {
             for j in 0..keys.len() {
                 for k in 0..keys.len() {
-                    if slotmap.hop_get_disjoint_mut_3(mut sm, keys[i], keys[j], keys[k]) is .Some((r0, r1, r2)) {
+                    if sm.get_disjoint_mut_3(keys[i], keys[j], keys[k]) is .Some((r0, r1, r2)) {
                         let (a, b, c) = (r0.get(), r1.get(), r2.get())
                         a ^= b
                         a = a.wrapping_add(c)
@@ -207,9 +207,9 @@ test "src/hop.rs - hop::HopSlotMap<K,V>::get_disjoint_mut (line 780)" {
         let kb = sm.insert("apples")
         let kc = sm.insert("charlie")
         let _ = sm.remove(kc) // Make key c invalid.
-        assert slotmap_port.none_of_3(slotmap.hop_get_disjoint_mut_3(mut sm, ka, kb, kc)) // Has invalid key.
-        assert slotmap_port.none_of_2(slotmap.hop_get_disjoint_mut_2(mut sm, ka, ka)) // Not disjoint.
-        let assert .Some((a, b)) = slotmap.hop_get_disjoint_mut_2(mut sm, ka, kb)
+        assert slotmap_port.none_of_3(sm.get_disjoint_mut_3(ka, kb, kc)) // Has invalid key.
+        assert slotmap_port.none_of_2(sm.get_disjoint_mut_2(ka, ka)) // Not disjoint.
+        let assert .Some((a, b)) = sm.get_disjoint_mut_2(ka, kb)
         slotmap_port.swap(move a, move b)
         assert sm.index(ka) == "apples"
         assert sm.index(kb) == "butter"

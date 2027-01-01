@@ -34,7 +34,7 @@ test "sparse_secondary::tests::disjoint" {
         let keys = [k for k in sm.keys()]
         for i in 0..keys.len() {
             for j in 0..keys.len() {
-                if slotmap.sparse_get_disjoint_mut_2(mut sec, keys[i], keys[j]) is .Some((r0, r1)) {
+                if sec.get_disjoint_mut_2(keys[i], keys[j]) is .Some((r0, r1)) {
                     let (a, b) = (r0.get(), r1.get())
                     a ^= b
                     b = b.wrapping_add(a)
@@ -49,7 +49,7 @@ test "sparse_secondary::tests::disjoint" {
         for i in 0..keys.len() {
             for j in 0..keys.len() {
                 for k in 0..keys.len() {
-                    if slotmap.sparse_get_disjoint_mut_3(mut sec, keys[i], keys[j], keys[k]) is .Some((r0, r1, r2)) {
+                    if sec.get_disjoint_mut_3(keys[i], keys[j], keys[k]) is .Some((r0, r1, r2)) {
                         let (a, b, c) = (r0.get(), r1.get(), r2.get())
                         a ^= b
                         a = a.wrapping_add(c)
@@ -446,9 +446,9 @@ test "src/sparse_secondary.rs - sparse_secondary::SparseSecondaryMap<K,V,S>::get
         let kc = sm.insert(())
         let _ = sec.insert(kc, "charlie")
         let _ = sec.remove(kc) // Make key c invalid.
-        assert slotmap_port.none_of_3(slotmap.sparse_get_disjoint_mut_3(mut sec, ka, kb, kc)) // Has invalid key.
-        assert slotmap_port.none_of_2(slotmap.sparse_get_disjoint_mut_2(mut sec, ka, ka)) // Not disjoint.
-        let assert .Some((a, b)) = slotmap.sparse_get_disjoint_mut_2(mut sec, ka, kb)
+        assert slotmap_port.none_of_3(sec.get_disjoint_mut_3(ka, kb, kc)) // Has invalid key.
+        assert slotmap_port.none_of_2(sec.get_disjoint_mut_2(ka, ka)) // Not disjoint.
+        let assert .Some((a, b)) = sec.get_disjoint_mut_2(ka, kb)
         slotmap_port.swap(move a, move b)
         assert sec.index(ka) == "apples"
         assert sec.index(kb) == "butter"

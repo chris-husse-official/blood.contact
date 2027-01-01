@@ -8,7 +8,7 @@ test "src/lib.rs - (line 15)" {
 
         let results: Vec<(view str, u64, view str)> = []
         for caps in re.captures_iter(hay) {
-            let (_, path, lineno, line) = caps.extract_3()
+            let (_, (path, lineno, line)) = caps.extract_3()
             caps.release()
             results.push((path, std.num.parse_u64(lineno)?, line))
         }
@@ -41,7 +41,7 @@ test "src/lib.rs - (line 123)" {
         defer re.release()
         let assert .Some(caps) = re.captures("Hello Murphy!")
         defer caps.release()
-        assert caps.named("name") == "Murphy"
+        assert caps.index_str("name") == "Murphy"
     }
 }
 
@@ -55,7 +55,7 @@ test "src/lib.rs - (line 181)" {
         let hay = "Homer J. Simpson"
         let assert .Some(caps) = re.captures(hay)
         defer caps.release()
-        assert caps.at(1) == "J"
+        assert caps.index_usize(1) == "J"
     }
 }
 
@@ -67,7 +67,7 @@ test "src/lib.rs - (line 221)" {
         let hay = "Homer J. Simpson"
         let assert .Some(caps) = re.captures(hay)
         defer caps.release()
-        assert caps.named("middle") == "J"
+        assert caps.index_str("middle") == "J"
     }
 }
 
@@ -105,7 +105,7 @@ test "src/lib.rs - (line 295)" {
         let hay = "What do 1865-04-14, 1881-07-02, 1901-09-06 and 1963-11-22 have in common?"
         let dates: Vec<(view str, view str, view str)> = []
         for caps in re.captures_iter(hay) {
-            // The views outlive `caps`: they borrow from `hay`, where those of `caps.named("y")` borrow from `caps`.
+            // The views outlive `caps`: they borrow from `hay`, where those of `caps.index_str("y")` borrow from `caps`.
             let assert .Some(year) = caps.name("y")
             let assert .Some(month) = caps.name("m")
             let assert .Some(day) = caps.name("d")
@@ -128,7 +128,7 @@ test "src/lib.rs - (line 327)" {
         let hay = "What do 1865-04-14, 1881-07-02, 1901-09-06 and 1963-11-22 have in common?"
         let dates: Vec<(view str, view str, view str)> = []
         for caps in re.captures_iter(hay) {
-            let (_, year, month, day) = caps.extract_3()
+            let (_, (year, month, day)) = caps.extract_3()
             dates.push((year, month, day))
             caps.release()
         }
@@ -169,7 +169,7 @@ test "src/lib.rs - (line 379)" {
 
 test "src/lib.rs - (line 405)" {
     provide { regex.Rust } {
-        let set = regex.RegexSet.new_of([r"\w+", r"\d+", r"\pL+", r"foo", r"bar", r"barfoo", r"foobar"])?
+        let set = regex.RegexSet.new([r"\w+", r"\d+", r"\pL+", r"foo", r"bar", r"barfoo", r"foobar"])?
         defer set.release()
         // Iterate over and collect all of the matches. Each match corresponds to the
         // ID of the matching pattern.

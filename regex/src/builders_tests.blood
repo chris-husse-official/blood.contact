@@ -164,24 +164,24 @@ test "src/builders.rs - builders::string::RegexBuilder::ignore_whitespace (line 
         defer re.release()
         let assert .Some(caps) = re.captures("Harry Potter")
         defer caps.release()
-        assert caps.named("first") == "Harry"
-        assert caps.named("last") == "Potter"
+        assert caps.index_str("first") == "Harry"
+        assert caps.index_str("last") == "Potter"
         let assert .Some(caps) = re.captures("Harry J. Potter")
         defer caps.release()
-        assert caps.named("first") == "Harry"
+        assert caps.index_str("first") == "Harry"
         // Since a middle name/initial isn't required for an overall match,
         // we can't assume that 'initial' or 'middle' will be populated!
         assert caps.name("initial") is .Some(m) && m.as_str() == "J"
         assert caps.name("middle") is .None
-        assert caps.named("last") == "Potter"
+        assert caps.index_str("last") == "Potter"
         let assert .Some(caps) = re.captures("Harry James Potter")
         defer caps.release()
-        assert caps.named("first") == "Harry"
+        assert caps.index_str("first") == "Harry"
         // Since a middle name/initial isn't required for an overall match,
         // we can't assume that 'initial' or 'middle' will be populated!
         assert caps.name("initial") is .None
         assert caps.name("middle") is .Some(m) && m.as_str() == "James"
-        assert caps.named("last") == "Potter"
+        assert caps.index_str("last") == "Potter"
     }
 }
 
@@ -229,7 +229,7 @@ test "src/builders.rs - builders::string::RegexBuilder::nest_limit (line 768)" {
 
 test "src/builders.rs - builders::string::RegexSetBuilder::unicode (line 850)" {
     provide { regex.Rust } {
-        let builder = regex.RegexSetBuilder.new_of([r"\w"])
+        let builder = regex.RegexSetBuilder.new([r"\w"])
         defer builder.release()
         builder.unicode(false).release()
         let re = builder.build()?
@@ -237,7 +237,7 @@ test "src/builders.rs - builders::string::RegexSetBuilder::unicode (line 850)" {
         // Normally greek letters would be included in \w, but since
         // Unicode mode is disabled, it only matches ASCII letters.
         assert !re.is_match("δ")
-        let builder = regex.RegexSetBuilder.new_of([r"s"])
+        let builder = regex.RegexSetBuilder.new([r"s"])
         defer builder.release()
         builder.case_insensitive(true).release()
         builder.unicode(false).release()
@@ -253,7 +253,7 @@ test "src/builders.rs - builders::string::RegexSetBuilder::unicode (line 850)" {
 
 test "src/builders.rs - builders::string::RegexSetBuilder::case_insensitive (line 888)" {
     provide { regex.Rust } {
-        let builder = regex.RegexSetBuilder.new_of([r"foo(?-i:bar)quux"])
+        let builder = regex.RegexSetBuilder.new([r"foo(?-i:bar)quux"])
         defer builder.release()
         builder.case_insensitive(true).release()
         let re = builder.build()?
@@ -268,7 +268,7 @@ test "src/builders.rs - builders::string::RegexSetBuilder::case_insensitive (lin
 
 test "src/builders.rs - builders::string::RegexSetBuilder::multi_line (line 931)" {
     provide { regex.Rust } {
-        let builder = regex.RegexSetBuilder.new_of([r"^foo$"])
+        let builder = regex.RegexSetBuilder.new([r"^foo$"])
         defer builder.release()
         builder.multi_line(true).release()
         let re = builder.build()?
@@ -279,7 +279,7 @@ test "src/builders.rs - builders::string::RegexSetBuilder::multi_line (line 931)
 
 test "src/builders.rs - builders::string::RegexSetBuilder::dot_matches_new_line (line 961)" {
     provide { regex.Rust } {
-        let builder = regex.RegexSetBuilder.new_of([r"foo.bar"])
+        let builder = regex.RegexSetBuilder.new([r"foo.bar"])
         defer builder.release()
         builder.dot_matches_new_line(true).release()
         let re = builder.build()?
@@ -291,7 +291,7 @@ test "src/builders.rs - builders::string::RegexSetBuilder::dot_matches_new_line 
 
 test "src/builders.rs - builders::string::RegexSetBuilder::crlf (line 999)" {
     provide { regex.Rust } {
-        let builder = regex.RegexSetBuilder.new_of([r"^foo$"])
+        let builder = regex.RegexSetBuilder.new([r"^foo$"])
         defer builder.release()
         builder.multi_line(true).release()
         builder.crlf(true).release()
@@ -306,7 +306,7 @@ test "src/builders.rs - builders::string::RegexSetBuilder::crlf (line 999)" {
 
 test "src/builders.rs - builders::string::RegexSetBuilder::crlf (line 1017)" {
     provide { regex.Rust } {
-        let builder = regex.RegexSetBuilder.new_of([r"^\n"])
+        let builder = regex.RegexSetBuilder.new([r"^\n"])
         defer builder.release()
         builder.multi_line(true).release()
         builder.crlf(true).release()
@@ -318,7 +318,7 @@ test "src/builders.rs - builders::string::RegexSetBuilder::crlf (line 1017)" {
 
 test "src/builders.rs - builders::string::RegexSetBuilder::line_terminator (line 1055)" {
     provide { regex.Rust } {
-        let builder = regex.RegexSetBuilder.new_of([r"^foo$"])
+        let builder = regex.RegexSetBuilder.new([r"^foo$"])
         defer builder.release()
         builder.multi_line(true).release()
         builder.line_terminator(0u8).release()
@@ -331,7 +331,7 @@ test "src/builders.rs - builders::string::RegexSetBuilder::line_terminator (line
 
 test "src/builders.rs - builders::string::RegexSetBuilder::line_terminator (line 1070)" {
     provide { regex.Rust } {
-        let builder = regex.RegexSetBuilder.new_of([r"."])
+        let builder = regex.RegexSetBuilder.new([r"."])
         defer builder.release()
         builder.line_terminator(0u8).release()
         let re = builder.build()?
@@ -343,7 +343,7 @@ test "src/builders.rs - builders::string::RegexSetBuilder::line_terminator (line
 
 test "src/builders.rs - builders::string::RegexSetBuilder::line_terminator (line 1088)" {
     provide { regex.Rust } {
-        let builder = regex.RegexSetBuilder.new_of([r"."])
+        let builder = regex.RegexSetBuilder.new([r"."])
         defer builder.release()
         builder.line_terminator(0x80).release()
         assert regex_port.is_err(try builder.build())
@@ -351,7 +351,7 @@ test "src/builders.rs - builders::string::RegexSetBuilder::line_terminator (line
         // cause regex compilation to fail. You actually have to make use
         // of it in the regex in a way that leads to matching invalid
         // UTF-8. If you don't, then regex compilation will succeed!
-        let builder = regex.RegexSetBuilder.new_of([r"a"])
+        let builder = regex.RegexSetBuilder.new([r"a"])
         defer builder.release()
         builder.line_terminator(0x80).release()
         assert !regex_port.is_err(try builder.build())
@@ -371,7 +371,7 @@ test "src/builders.rs - builders::string::RegexSetBuilder::ignore_whitespace (li
             (?<last>\p{Uppercase}\w*)
             \b
         "
-        let builder = regex.RegexSetBuilder.new_of([pat])
+        let builder = regex.RegexSetBuilder.new([pat])
         defer builder.release()
         builder.ignore_whitespace(true).release()
         let re = builder.build()?
@@ -388,7 +388,7 @@ test "src/builders.rs - builders::string::RegexSetBuilder::octal (line 1207)" {
         // Normally this pattern would not compile, with an error message
         // about backreferences not being supported. But with octal mode
         // enabled, octal escape sequences work.
-        let builder = regex.RegexSetBuilder.new_of([r"\141"])
+        let builder = regex.RegexSetBuilder.new([r"\141"])
         defer builder.release()
         builder.octal(true).release()
         let re = builder.build()?
@@ -404,7 +404,7 @@ test "src/builders.rs - builders::string::RegexSetBuilder::size_limit (line 1249
             // It may surprise you how big some seemingly small patterns can
             // be! Since \w is Unicode aware, this generates a regex that can
             // match approximately 140,000 distinct codepoints.
-            let builder = regex.RegexSetBuilder.new_of([r"\w"])
+            let builder = regex.RegexSetBuilder.new([r"\w"])
             defer builder.release()
             builder.size_limit(45000).release()
             assert regex_port.is_err(try builder.build())
@@ -414,11 +414,11 @@ test "src/builders.rs - builders::string::RegexSetBuilder::size_limit (line 1249
 
 test "src/builders.rs - builders::string::RegexSetBuilder::nest_limit (line 1344)" {
     provide { regex.Rust } {
-        let builder = regex.RegexSetBuilder.new_of([r"a"])
+        let builder = regex.RegexSetBuilder.new([r"a"])
         defer builder.release()
         builder.nest_limit(0).release()
         assert !regex_port.is_err(try builder.build())
-        let builder = regex.RegexSetBuilder.new_of([r"ab"])
+        let builder = regex.RegexSetBuilder.new([r"ab"])
         defer builder.release()
         builder.nest_limit(0).release()
         assert regex_port.is_err(try builder.build())
@@ -596,24 +596,24 @@ test "src/builders.rs - builders::bytes::RegexBuilder::ignore_whitespace (line 1
         defer re.release()
         let assert .Some(caps) = re.captures(b"Harry Potter")
         defer caps.release()
-        assert caps.named("first") == regex_port.bytes(b"Harry")
-        assert caps.named("last") == regex_port.bytes(b"Potter")
+        assert caps.index_str("first") == regex_port.bytes(b"Harry")
+        assert caps.index_str("last") == regex_port.bytes(b"Potter")
         let assert .Some(caps) = re.captures(b"Harry J. Potter")
         defer caps.release()
-        assert caps.named("first") == regex_port.bytes(b"Harry")
+        assert caps.index_str("first") == regex_port.bytes(b"Harry")
         // Since a middle name/initial isn't required for an overall match,
         // we can't assume that 'initial' or 'middle' will be populated!
         assert caps.name("initial") is .Some(m) && m.as_bytes() == regex_port.bytes(b"J")
         assert caps.name("middle") is .None
-        assert caps.named("last") == regex_port.bytes(b"Potter")
+        assert caps.index_str("last") == regex_port.bytes(b"Potter")
         let assert .Some(caps) = re.captures(b"Harry James Potter")
         defer caps.release()
-        assert caps.named("first") == regex_port.bytes(b"Harry")
+        assert caps.index_str("first") == regex_port.bytes(b"Harry")
         // Since a middle name/initial isn't required for an overall match,
         // we can't assume that 'initial' or 'middle' will be populated!
         assert caps.name("initial") is .None
         assert caps.name("middle") is .Some(m) && m.as_bytes() == regex_port.bytes(b"James")
-        assert caps.named("last") == regex_port.bytes(b"Potter")
+        assert caps.index_str("last") == regex_port.bytes(b"Potter")
     }
 }
 
@@ -662,7 +662,7 @@ test "src/builders.rs - builders::bytes::RegexBuilder::nest_limit (line 1947)" {
 // Differs: `as_bytes` of a text: here the literal is one of bytes.
 test "src/builders.rs - builders::bytes::RegexSetBuilder::unicode (line 2025)" {
     provide { regex.Rust } {
-        let builder = regex.BytesRegexSetBuilder.new_of([r"\w"])
+        let builder = regex.BytesRegexSetBuilder.new([r"\w"])
         defer builder.release()
         builder.unicode(false).release()
         let re = builder.build()?
@@ -670,7 +670,7 @@ test "src/builders.rs - builders::bytes::RegexSetBuilder::unicode (line 2025)" {
         // Normally greek letters would be included in \w, but since
         // Unicode mode is disabled, it only matches ASCII letters.
         assert !re.is_match(b"\xce\xb4")
-        let builder = regex.BytesRegexSetBuilder.new_of([r"s"])
+        let builder = regex.BytesRegexSetBuilder.new([r"s"])
         defer builder.release()
         builder.case_insensitive(true).release()
         builder.unicode(false).release()
@@ -686,7 +686,7 @@ test "src/builders.rs - builders::bytes::RegexSetBuilder::unicode (line 2025)" {
 
 test "src/builders.rs - builders::bytes::RegexSetBuilder::unicode (line 2052)" {
     provide { regex.Rust } {
-        let builder = regex.BytesRegexSetBuilder.new_of([r"."])
+        let builder = regex.BytesRegexSetBuilder.new([r"."])
         defer builder.release()
         builder.unicode(false).release()
         let re = builder.build()?
@@ -699,7 +699,7 @@ test "src/builders.rs - builders::bytes::RegexSetBuilder::unicode (line 2052)" {
 
 test "src/builders.rs - builders::bytes::RegexSetBuilder::case_insensitive (line 2079)" {
     provide { regex.Rust } {
-        let builder = regex.BytesRegexSetBuilder.new_of([r"foo(?-i:bar)quux"])
+        let builder = regex.BytesRegexSetBuilder.new([r"foo(?-i:bar)quux"])
         defer builder.release()
         builder.case_insensitive(true).release()
         let re = builder.build()?
@@ -714,7 +714,7 @@ test "src/builders.rs - builders::bytes::RegexSetBuilder::case_insensitive (line
 
 test "src/builders.rs - builders::bytes::RegexSetBuilder::multi_line (line 2122)" {
     provide { regex.Rust } {
-        let builder = regex.BytesRegexSetBuilder.new_of([r"^foo$"])
+        let builder = regex.BytesRegexSetBuilder.new([r"^foo$"])
         defer builder.release()
         builder.multi_line(true).release()
         let re = builder.build()?
@@ -725,7 +725,7 @@ test "src/builders.rs - builders::bytes::RegexSetBuilder::multi_line (line 2122)
 
 test "src/builders.rs - builders::bytes::RegexSetBuilder::dot_matches_new_line (line 2152)" {
     provide { regex.Rust } {
-        let builder = regex.BytesRegexSetBuilder.new_of([r"foo.bar"])
+        let builder = regex.BytesRegexSetBuilder.new([r"foo.bar"])
         defer builder.release()
         builder.dot_matches_new_line(true).release()
         let re = builder.build()?
@@ -737,7 +737,7 @@ test "src/builders.rs - builders::bytes::RegexSetBuilder::dot_matches_new_line (
 
 test "src/builders.rs - builders::bytes::RegexSetBuilder::crlf (line 2190)" {
     provide { regex.Rust } {
-        let builder = regex.BytesRegexSetBuilder.new_of([r"^foo$"])
+        let builder = regex.BytesRegexSetBuilder.new([r"^foo$"])
         defer builder.release()
         builder.multi_line(true).release()
         builder.crlf(true).release()
@@ -752,7 +752,7 @@ test "src/builders.rs - builders::bytes::RegexSetBuilder::crlf (line 2190)" {
 
 test "src/builders.rs - builders::bytes::RegexSetBuilder::crlf (line 2208)" {
     provide { regex.Rust } {
-        let builder = regex.BytesRegexSetBuilder.new_of([r"^\n"])
+        let builder = regex.BytesRegexSetBuilder.new([r"^\n"])
         defer builder.release()
         builder.multi_line(true).release()
         builder.crlf(true).release()
@@ -764,7 +764,7 @@ test "src/builders.rs - builders::bytes::RegexSetBuilder::crlf (line 2208)" {
 
 test "src/builders.rs - builders::bytes::RegexSetBuilder::line_terminator (line 2246)" {
     provide { regex.Rust } {
-        let builder = regex.BytesRegexSetBuilder.new_of([r"^foo$"])
+        let builder = regex.BytesRegexSetBuilder.new([r"^foo$"])
         defer builder.release()
         builder.multi_line(true).release()
         builder.line_terminator(0u8).release()
@@ -777,7 +777,7 @@ test "src/builders.rs - builders::bytes::RegexSetBuilder::line_terminator (line 
 
 test "src/builders.rs - builders::bytes::RegexSetBuilder::line_terminator (line 2261)" {
     provide { regex.Rust } {
-        let builder = regex.BytesRegexSetBuilder.new_of([r"."])
+        let builder = regex.BytesRegexSetBuilder.new([r"."])
         defer builder.release()
         builder.line_terminator(0u8).release()
         let re = builder.build()?
@@ -789,7 +789,7 @@ test "src/builders.rs - builders::bytes::RegexSetBuilder::line_terminator (line 
 
 test "src/builders.rs - builders::bytes::RegexSetBuilder::line_terminator (line 2281)" {
     provide { regex.Rust } {
-        let builder = regex.BytesRegexSetBuilder.new_of([r"."])
+        let builder = regex.BytesRegexSetBuilder.new([r"."])
         defer builder.release()
         builder.unicode(false).release()
         builder.line_terminator(0x80).release()
@@ -810,7 +810,7 @@ test "src/builders.rs - builders::bytes::RegexSetBuilder::ignore_whitespace (lin
             (?<last>\p{Uppercase}\w*)
             \b
         "
-        let builder = regex.BytesRegexSetBuilder.new_of([pat])
+        let builder = regex.BytesRegexSetBuilder.new([pat])
         defer builder.release()
         builder.ignore_whitespace(true).release()
         let re = builder.build()?
@@ -827,7 +827,7 @@ test "src/builders.rs - builders::bytes::RegexSetBuilder::octal (line 2391)" {
         // Normally this pattern would not compile, with an error message
         // about backreferences not being supported. But with octal mode
         // enabled, octal escape sequences work.
-        let builder = regex.BytesRegexSetBuilder.new_of([r"\141"])
+        let builder = regex.BytesRegexSetBuilder.new([r"\141"])
         defer builder.release()
         builder.octal(true).release()
         let re = builder.build()?
@@ -843,7 +843,7 @@ test "src/builders.rs - builders::bytes::RegexSetBuilder::size_limit (line 2433)
             // It may surprise you how big some seemingly small patterns can
             // be! Since \w is Unicode aware, this generates a regex that can
             // match approximately 140,000 distinct codepoints.
-            let builder = regex.BytesRegexSetBuilder.new_of([r"\w"])
+            let builder = regex.BytesRegexSetBuilder.new([r"\w"])
             defer builder.release()
             builder.size_limit(45000).release()
             assert regex_port.is_err(try builder.build())
@@ -853,11 +853,11 @@ test "src/builders.rs - builders::bytes::RegexSetBuilder::size_limit (line 2433)
 
 test "src/builders.rs - builders::bytes::RegexSetBuilder::nest_limit (line 2528)" {
     provide { regex.Rust } {
-        let builder = regex.BytesRegexSetBuilder.new_of([r"a"])
+        let builder = regex.BytesRegexSetBuilder.new([r"a"])
         defer builder.release()
         builder.nest_limit(0).release()
         assert !regex_port.is_err(try builder.build())
-        let builder = regex.BytesRegexSetBuilder.new_of([r"ab"])
+        let builder = regex.BytesRegexSetBuilder.new([r"ab"])
         defer builder.release()
         builder.nest_limit(0).release()
         assert regex_port.is_err(try builder.build())

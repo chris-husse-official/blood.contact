@@ -108,7 +108,7 @@ test "tests/lib.rs - replace::closure_returning_reference" {
     provide { regex.Rust } {
         let re = regex.Regex.new(r"([0-9]+)")?
         defer re.release()
-        assert re.replace_by("age: 26", { captures => captures.at(1)[0..1].clone() }) == "age: 2"
+        assert re.replace_by("age: 26", { captures => captures.index_usize(1)[0..1].clone() }) == "age: 2"
     }
 }
 

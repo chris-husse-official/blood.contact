@@ -170,3 +170,67 @@ impl Port<u32> {
         self.0
     }
 }
+
+/// Functions for arrays of any length.
+pub struct Shelf<K, V>(Vec<(K, V)>);
+
+#[cfg_attr(blood, blood::expose(with = [
+    both(N = 0), both(N = 1), both(N = 2), both(N = 3), all(N = 2), all(N = 4), at(N = 2), at(N = 3), first(N = 0), first(N = 1), first(N = 3),
+    at(N = 0), pairs(N = 2), pairs(N = 0), total(N = 2), total(N = 6),
+]))]
+pub type Shelves<K: PartialEq, V> = Shelf<K, V>;
+
+impl<K: PartialEq, V> Shelf<K, V> {
+    pub fn new() -> Self {
+        Shelf(Vec::new())
+    }
+
+    pub fn push(&mut self, key: K, value: V) {
+        self.0.push((key, value));
+    }
+
+    /// The values of these keys, as `get_disjoint_mut` of a map.
+    pub fn both<const N: usize>(&mut self, keys: [&K; N]) -> [Option<&mut V>; N] {
+        let mut found = [const { None }; N];
+        for (key, value) in &mut self.0 {
+            if let Some(i) = keys.iter().position(|k| *k == key) {
+                found[i] = Some(value);
+            }
+        }
+        found
+    }
+
+    pub fn all<const N: usize>(&mut self, keys: [&K; N]) -> Option<[&mut V; N]> {
+        let found = self.both(keys);
+        found.iter().all(Option::is_some).then(|| found.map(Option::unwrap))
+    }
+
+    pub fn at<const N: usize>(&mut self, places: [usize; N]) -> Result<[(&K, &mut V); N], usize> {
+        if let Some(bad) = places.iter().find(|i| **i >= self.0.len()) {
+            return Err(*bad);
+        }
+        let all = self.0.get_disjoint_mut(places).map_err(|_| usize::MAX)?;
+        Ok(all.map(|(k, v)| (&*k, v)))
+    }
+
+    /// As `extract` of a regex: nothing but the caller says how many.
+    pub fn first<const N: usize>(&self) -> (usize, [&K; N]) {
+        (self.0.len(), std::array::from_fn(|i| &self.0[i].0))
+    }
+
+    pub fn pairs<const N: usize>(&mut self, all: [(K, V); N]) -> usize {
+        self.0.extend(all);
+        N
+    }
+
+    pub fn total<const N: usize>(&self, of: [u64; N]) -> u64 {
+        of.iter().sum::<u64>() + self.0.len() as u64
+    }
+}
+
+/// Objects by value and by reference, each an argument of its own.
+#[cfg_attr(blood, blood::visible)]
+pub fn joined(of: [&Port<u32>; 2], with: [Port<u32>; 1]) -> u32 {
+    let [with] = with;
+    of[0].0 * 100 + of[1].0 * 10 + with.0
+}

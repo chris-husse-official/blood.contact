@@ -3,7 +3,7 @@ namespace regex_port
 /// What a case asks of a set of regexes for texts, and the answer.
 priv fn suite_string_set(case: regex.Case) -> regex.Found needs { regex.Rust } {
     if !case.overlapping || !case.match_all || case.anchored || case.bounds != (0, case.haystack.len()) || !case.utf8 { return .Skip }
-    let builder = regex.RegexSetBuilder.new_of(case.regexes)
+    let builder = regex.RegexSetBuilder.new(case.regexes)
     builder.case_insensitive(case.case_insensitive).release()
     builder.unicode(case.unicode).release()
     builder.line_terminator(case.line_terminator).release()

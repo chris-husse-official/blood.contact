@@ -1295,7 +1295,7 @@ test "rope::tests::from_rope_slice_01" {
         let r1 = ropey.Rope.from_str(ROPE_TEXT)
         defer r1.release()
         let s = r1.slice(.Unbounded, .Unbounded)
-        let r2 = ropey.Rope.from_slice(s)
+        let r2 = ropey.Rope.from_rope_slice(s)
         defer r2.release()
         assert r1.eq(r2)
         assert s.eq_rope(r2)
@@ -1307,7 +1307,7 @@ test "rope::tests::from_rope_slice_02" {
         let r1 = ropey.Rope.from_str(ROPE_TEXT)
         defer r1.release()
         let s = r1.slice(.Included(0), .Excluded(24))
-        let r2 = ropey.Rope.from_slice(s)
+        let r2 = ropey.Rope.from_rope_slice(s)
         defer r2.release()
         assert s.eq_rope(r2)
     }
@@ -1318,7 +1318,7 @@ test "rope::tests::from_rope_slice_03" {
         let r1 = ropey.Rope.from_str(ROPE_TEXT)
         defer r1.release()
         let s = r1.slice(.Included(13), .Excluded(89))
-        let r2 = ropey.Rope.from_slice(s)
+        let r2 = ropey.Rope.from_rope_slice(s)
         defer r2.release()
         assert s.eq_rope(r2)
     }
@@ -1329,7 +1329,7 @@ test "rope::tests::from_rope_slice_04" {
         let r1 = ropey.Rope.from_str(ROPE_TEXT)
         defer r1.release()
         let s = r1.slice(.Included(13), .Excluded(41))
-        let r2 = ropey.Rope.from_slice(s)
+        let r2 = ropey.Rope.from_rope_slice(s)
         defer r2.release()
         assert s.eq_rope(r2)
     }
@@ -1339,7 +1339,7 @@ test "rope::tests::from_iter_01" {
     provide { ropey.Rust } {
         let r1 = ropey.Rope.from_str(ROPE_TEXT)
         defer r1.release()
-        let r2 = ropey.Rope.from_iter_chunks(r1.chunks())
+        let r2 = ropey.Rope.from_iter_string([chunk.to_owned() for chunk in r1.chunks()])
         defer r2.release()
         assert r1.eq(r2)
     }

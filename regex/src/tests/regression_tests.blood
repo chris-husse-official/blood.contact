@@ -35,7 +35,7 @@ test "tests/lib.rs - regression::regression_captures_rep" {
         defer re.release()
         let assert .Some(caps) = re.captures("abx")
         defer caps.release()
-        assert caps.named("foo") == "x"
+        assert caps.index_str("foo") == "x"
     }
 }
 

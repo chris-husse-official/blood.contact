@@ -3,7 +3,7 @@ namespace ropey_port
 
 test "tests/from_reader.rs - from_reader_01" {
     provide { ropey.Rust } {
-        let rope = ropey.Rope.from_reader_of(std.bytes.of_str(ropey.test_file("test_text.txt")))?
+        let rope = ropey.Rope.from_reader(std.bytes.of_str(ropey.test_file("test_text.txt")))?
         defer rope.release()
 
         assert rope.eq_text(ropey.test_file("test_text.txt"))
@@ -16,7 +16,7 @@ test "tests/from_reader.rs - from_reader_01" {
 
 test "tests/from_reader.rs - from_reader_02" {
     provide { ropey.Rust } {
-        let rope = ropey.Rope.from_reader_of(std.bytes.of_str(""))?
+        let rope = ropey.Rope.from_reader(std.bytes.of_str(""))?
         defer rope.release()
 
         assert rope.eq_text("")
@@ -36,7 +36,7 @@ test "tests/from_reader.rs - from_reader_03" {
         text[6133] = 0b0100_0000
 
         // Try to read the data, and verify that we get the right error.
-        match try ropey.Rope.from_reader_of(text) {
+        match try ropey.Rope.from_reader(text) {
             .Ok(rope) => {
                 rope.release()
                 std.test.fail_msg("Should have returned an invalid data error.")

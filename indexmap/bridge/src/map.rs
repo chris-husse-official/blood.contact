@@ -1,7 +1,6 @@
 use std::hash::{Hash, RandomState};
 use std::ops::RangeBounds;
 use std::vec;
-use upstream::GetDisjointMutError;
 use upstream::map;
 pub use rayon::iter::{FromParallelIterator, IntoParallelIterator, ParallelExtend};
 pub use std::cmp::PartialEq;
@@ -14,6 +13,10 @@ pub use upstream::map::MutableKeys;
 #[cfg_attr(blood, blood::expose(traits = [
     MutableKeys, IntoIterator, FromIterator, Extend, Index, IndexMut, RawEntryApiV1,
     IntoParallelIterator, FromParallelIterator, ParallelExtend,
+], with = [
+    get_disjoint_mut(N = 0), get_disjoint_mut(N = 1), get_disjoint_mut(N = 2), get_disjoint_mut(N = 3),
+    get_disjoint_mut(N = 4), get_disjoint_indices_mut(N = 0), get_disjoint_indices_mut(N = 1),
+    get_disjoint_indices_mut(N = 2), get_disjoint_indices_mut(N = 3),
 ]))]
 pub type IndexMap<K: Hash + Eq + Ord, V: PartialEq> = upstream::IndexMap<K, V>;
 
@@ -89,83 +92,6 @@ pub fn map_extract_if<K: Hash + Eq + Ord, V: PartialEq>(
     pred: impl FnMut(&K, &mut V) -> bool,
 ) -> Vec<(K, V)> {
     map.extract_if(range, pred).take(most).collect()
-}
-
-/// By hand: const-generics.
-#[cfg_attr(blood, blood::visible)]
-pub fn get_disjoint_mut_is_empty<K: Hash + Eq + Ord, V: PartialEq>(map: &mut IndexMap<K, V>) -> bool {
-    map.get_disjoint_mut([] as [&K; 0]).is_empty()
-}
-
-/// By hand: const-generics.
-#[cfg_attr(blood, blood::visible)]
-pub fn get_disjoint_mut_1<K: Hash + Eq + Ord, V: PartialEq>(map: &mut IndexMap<K, V>, a: K) -> Option<&mut V> {
-    let [a] = map.get_disjoint_mut([&a]);
-    a
-}
-
-/// By hand: const-generics.
-#[cfg_attr(blood, blood::visible)]
-pub fn get_disjoint_mut_2<K: Hash + Eq + Ord, V: PartialEq>(
-    map: &mut IndexMap<K, V>,
-    keys: [K; 2],
-) -> (Option<&mut V>, Option<&mut V>) {
-    map.get_disjoint_mut(keys.each_ref()).into()
-}
-
-/// By hand: const-generics.
-#[cfg_attr(blood, blood::visible)]
-pub fn get_disjoint_mut_3<K: Hash + Eq + Ord, V: PartialEq>(
-    map: &mut IndexMap<K, V>,
-    keys: [K; 3],
-) -> (Option<&mut V>, Option<&mut V>, Option<&mut V>) {
-    map.get_disjoint_mut(keys.each_ref()).into()
-}
-
-/// By hand: const-generics.
-#[cfg_attr(blood, blood::visible)]
-pub fn get_disjoint_mut_4<K: Hash + Eq + Ord, V: PartialEq>(
-    map: &mut IndexMap<K, V>,
-    keys: [K; 4],
-) -> (Option<&mut V>, Option<&mut V>, Option<&mut V>, Option<&mut V>) {
-    map.get_disjoint_mut(keys.each_ref()).into()
-}
-
-/// By hand: const-generics.
-#[cfg_attr(blood, blood::visible)]
-pub fn get_disjoint_indices_mut_is_empty<K: Hash + Eq + Ord, V: PartialEq>(
-    map: &mut IndexMap<K, V>,
-) -> Result<bool, GetDisjointMutError> {
-    map.get_disjoint_indices_mut([]).map(|none| none.is_empty())
-}
-
-/// By hand: const-generics.
-#[cfg_attr(blood, blood::visible)]
-pub fn get_disjoint_indices_mut_1<K: Hash + Eq + Ord, V: PartialEq>(
-    map: &mut IndexMap<K, V>,
-    a: usize,
-) -> Result<(&K, &mut V), GetDisjointMutError> {
-    map.get_disjoint_indices_mut([a]).map(|[a]| a)
-}
-
-/// By hand: const-generics.
-#[cfg_attr(blood, blood::visible)]
-pub fn get_disjoint_indices_mut_2<K: Hash + Eq + Ord, V: PartialEq>(
-    map: &mut IndexMap<K, V>,
-    indices: [usize; 2],
-) -> Result<(&K, &mut V, &K, &mut V), GetDisjointMutError> {
-    map.get_disjoint_indices_mut(indices).map(|[a, b]| (a.0, a.1, b.0, b.1))
-}
-
-/// Without the keys: a tuple for Blood has no more than four parts.
-///
-/// By hand: const-generics.
-#[cfg_attr(blood, blood::visible)]
-pub fn get_disjoint_indices_mut_3<K: Hash + Eq + Ord, V: PartialEq>(
-    map: &mut IndexMap<K, V>,
-    indices: [usize; 3],
-) -> Result<(&mut V, &mut V, &mut V), GetDisjointMutError> {
-    map.get_disjoint_indices_mut(indices).map(|[a, b, c]| (a.1, b.1, c.1))
 }
 
 /// By hand: enum-of-objects.

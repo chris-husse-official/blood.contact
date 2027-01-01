@@ -67,11 +67,10 @@ fn every_method_of_a_trait() {
          #[blood::expose(traits = [Tools])] pub type Numbers = std::collections::VecDeque<f64>;",
     );
     let all = names(&view);
-    for name in ["Numbers::twice", "Numbers::made", "Numbers::sent", "Numbers::len"] {
+    for name in ["Numbers::twice", "Numbers::made", "Numbers::sent", "Numbers::len", "Numbers::len_"] {
         assert!(all.iter().any(|n| n == name), "{name} in {all:?}");
     }
     assert!(!all.iter().any(|n| n == "Numbers::cell"), "{all:?}");
-    assert!(reason(&view, "Numbers::len").contains("a method of its own"), "{view:?}");
     assert!(reason(&view, "Numbers::cell").contains("bounds"), "{view:?}");
     assert!(reason(&view, "Numbers::later").contains("block_on"), "{view:?}");
 }
@@ -225,7 +224,11 @@ const PICKED: &str = "
         pub fn layer<L: Layer>(&mut self, layer: L) { self.1.push(layer.name()) }
         pub fn take_all(&mut self, mut store: impl AsStore<Data = T>, more: u32) -> u32 { let _ = store.data(); more }
         pub fn remove<I: IntoIterator<Item = D>, D: Key>(&mut self, all: I) { self.1.extend(all.into_iter().map(D::key)) }
+        pub fn sum<const N: usize>(&self, of: [u64; N]) -> u64 { of.iter().sum() }
+        pub fn lent<const N: usize>(&mut self, _: [&T; N]) -> [Option<&mut T>; N] { [const { None }; N] }
         pub fn plain(&self) -> usize { self.1.len() }
+        pub fn replace(&mut self, by: impl AsRef<[u8]>) -> usize { by.as_ref().len() }
+        pub fn add(&mut self, text: impl Into<String>) { self.1.push(text.into()) }
     }
     pub fn pick<L: Layer>(layer: &L) -> String { layer.name() }
 ";
@@ -238,17 +241,30 @@ fn types_that_the_mark_picks() {
          pub use upstream::Retry;
          pub use upstream::Timeout;
          #[blood::expose] pub type Store<T> = upstream::Shop<T>;
-         #[blood::expose(with = [layer(L = Retry), layer(L = Timeout), take_all(store = &mut Store), remove(D = String)])]
+         #[blood::expose(with = [layer(L = Retry), layer(L = Timeout), take_all(store = &mut Store), remove(D = String),
+             sum(N = 3), lent(N = 0), lent(N = 1), lent(N = 2), replace(by = &[u8]), add(text = _), add(text = String)])]
          pub type Linker<T> = upstream::Inner<T>;"
     ));
     let of_linker = view["functions"].list().iter().filter(|f| f["owner"] == Json::String("Linker".into()));
     let methods: Vec<_> = of_linker.map(|f| f["name"].str()).collect();
-    assert_eq!(methods, ["layer_retry", "layer_timeout", "take_all", "remove", "plain"]);
+    assert_eq!(methods, ["layer_retry", "layer_timeout", "take_all", "remove", "sum", "lent_0", "lent_1", "lent_2", "plain", "replace", "add", "add_string"]);
     let find = |name: &str| view["functions"].find("name", name)["params"].list()[1]["type"].clone();
     assert_eq!(find("layer_timeout"), Json::parse(r#"{"kind": "named", "name": "Timeout"}"#));
     let store = r#"{"kind": "ref", "mut": true, "to": {"kind": "named", "name": "Store", "of": ["T"]}}"#;
     assert_eq!(find("take_all"), Json::parse(store));
     assert_eq!(find("remove")["of"]["of"]["kind"].str(), "string");
+    assert_eq!(find("replace"), Json::parse(r#"{"kind": "slice", "mut": false, "of": {"kind": "u8"}}"#));
+    assert_eq!(find("add_string")["kind"].str(), "string");
+    // Without a copy of what it holds an array is no array for Blood: one argument for each, and a tuple.
+    assert_eq!(find("sum"), Json::parse(r#"{"kind": "array", "of": {"kind": "u64"}, "len": 3}"#));
+    let shape = |name: &str| {
+        let f = view["functions"].find("name", name);
+        let names: Vec<_> = f["params"].list().iter().map(|p| p["name"].str()).collect();
+        (names.join(" "), f["result"]["kind"].str().to_string())
+    };
+    assert_eq!(shape("lent_0"), ("self".into(), "unit".into()));
+    assert_eq!(shape("lent_1"), ("self _".into(), "option".into()));
+    assert_eq!(shape("lent_2"), ("self __0 __1".into(), "tuple".into()));
 }
 
 #[test]
@@ -273,4 +289,60 @@ fn types_that_the_mark_cannot_pick() {
     bad("layer(L = Retry), layer(L = Retry)", &["`layer` has `Retry` twice"]);
     bad("plain(L = Retry)", &["`plain` has no type parameter and no argument `L`"]);
     bad("layer(L)", &["`with = [method(T = Type)]`"]);
+    bad("layer(L = 2)", &["`L` is a type, and `2` is none"]);
+    bad("sum(N = Retry)", &["`N` is a number, and `Retry` is none"]);
+    bad("sum(N = -1)", &["`with = [method(T = Type)]`"]);
+    bad("sum(N = 2), sum(N = 2)", &["`sum` has `2` twice"]);
+    bad("replace(by = &[Retry])", &["a slice in `with` is one of numbers or of texts, as `&[u8]`"]);
+    bad("replace(by = &mut [u8])", &["`with = [method(T = Type)]`"]);
+    bad("lent(N = 5)", &["`Linker::lent`", "`[&T; 5]`, which cannot cross to Blood"]);
+}
+
+/// A method of the type goes first, as in Rust. The one of the trait keeps its name with a `_`.
+#[test]
+fn methods_of_a_trait_whose_name_is_taken() {
+    let view = view(
+        "pub trait Grow<T> { fn grow(&mut self, by: T); }
+         pub trait More { fn more(&self) -> u32; }
+         pub mod upstream { pub struct Plant<T>(pub u32, T); impl<T> Plant<T> { pub fn grow(&mut self) { self.0 += 1 } pub fn more(&self) -> u32 { 1 } pub fn more_(&self) -> u32 { 2 } } }
+         impl<T> Grow<u32> for upstream::Plant<T> { fn grow(&mut self, by: u32) { self.0 += by } }
+         impl<T> More for upstream::Plant<T> { fn more(&self) -> u32 { 3 } }
+         #[blood::expose(traits = [Grow, More])] pub type Plant = upstream::Plant<u8>;",
+    );
+    assert_eq!(names(&view), ["Plant::grow", "Plant::grow_", "Plant::more", "Plant::more_"]);
+    assert!(reason(&view, "Plant::more_").contains("a method of its own"), "{view:?}");
+}
+
+/// `borrow` of several `Borrow<T>`: only the result says which one is meant, so the wrapper has to.
+#[test]
+fn a_trait_whose_parameter_only_the_result_has() {
+    let view = view(
+        "pub use std::borrow::Borrow;
+         pub struct Ids<T>(Vec<u32>, T);
+         impl<T> Borrow<[u32]> for Ids<T> { fn borrow(&self) -> &[u32] { &self.0 } }
+         #[blood::expose(traits = [Borrow])] pub type Numbers = Ids<u8>;",
+    );
+    assert!(names(&view).iter().any(|name| name.starts_with("Numbers::borrow")), "{view:?}");
+}
+
+/// A name for the error with one parameter leaves it a text with others.
+#[test]
+fn a_generic_error_with_a_name_for_some_parameters() {
+    let view = view(
+        "pub mod upstream {
+             #[derive(Debug)] pub struct Full<T>(T);
+             impl<T> Full<T> { pub fn element(self) -> T { self.0 } }
+             pub struct Shelf<T>(Vec<T>);
+             impl<T> Shelf<T> {
+                 pub fn push(&mut self, x: T) -> Result<(), Full<T>> { Err(Full(x)) }
+                 pub fn label<'a>(&mut self, text: &'a str) -> Result<(), Full<&'a str>> { Err(Full(text)) }
+             }
+         }
+         #[blood::expose] pub type Left<T> = upstream::Full<T>;
+         #[blood::expose] pub type Shelf<T> = upstream::Shelf<T>;",
+    );
+    assert_eq!(names(&view), ["Left::element", "Shelf::label", "Shelf::push"]);
+    assert_eq!(view["functions"].find("name", "push")["error"]["name"].str(), "Left");
+    assert_eq!(view["functions"].find("name", "label")["error"]["name"].str(), "Full");
+    assert_eq!(view["types"].find("name", "Full")["kind"].str(), "message");
 }

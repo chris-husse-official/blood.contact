@@ -102,8 +102,8 @@ impl<'tcx> Collector<'_, 'tcx> {
         choice: &Choice<'tcx>,
     ) -> Option<GenericArgsRef<'tcx>> {
         let tcx = self.tcx;
-        let chosen = |index: u32| choice.iter().find(|(of, _)| *of == index).map(|(_, ty)| *ty);
-        let args = GenericArgs::for_item(tcx, item, |p, _| chosen(p.index).map_or(args[p.index as usize], Into::into));
+        let chosen = |index: u32| choice.iter().find(|(of, _)| *of == index).map(|(_, is)| *is);
+        let args = GenericArgs::for_item(tcx, item, |p, _| chosen(p.index).unwrap_or(args[p.index as usize]));
         let own = &tcx.generics_of(item).own_params;
         // One that stands for a closure stays what it is.
         let is_type = |p: &&ty::GenericParamDef| {
@@ -111,7 +111,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 && !closures::is_one(tcx, item, p.index)
                 && chosen(p.index).is_none()
         };
-        if own.iter().any(|p| matches!(p.kind, GenericParamDefKind::Const { .. })) {
+        if own.iter().any(|p| matches!(p.kind, GenericParamDefKind::Const { .. }) && chosen(p.index).is_none()) {
             return None;
         }
         let mut found: Vec<Vec<Ty<'tcx>>> = vec![Vec::new()];
@@ -122,7 +122,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 own.and_then(|_| types.next()).map_or(args[p.index as usize], |ty| (*ty).into())
             })
         };
-        let picked: BTreeSet<usize> = choice.iter().flat_map(|(_, ty)| erased::new_in(tcx, *ty, count)).collect();
+        let picked: BTreeSet<usize> = choice.iter().filter_map(|(_, is)| is.as_type()).flat_map(|ty| erased::new_in(tcx, ty, count)).collect();
         let first = count + picked.len();
         for p in own.iter().filter(is_type) {
             found = (found.iter())

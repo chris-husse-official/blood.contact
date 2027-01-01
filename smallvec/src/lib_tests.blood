@@ -6,7 +6,7 @@ test "src/lib.rs - ExtendFromSlice (line 314)" {
 
         let small_vec = smallvec.U8s8.new()
         defer small_vec.release()
-        smallvec.trait_extend_from_slice(mut small_vec, ['T', 'e', 's', 't', '!'])
+        small_vec.extend_from_slice_(['T', 'e', 's', 't', '!'])
         assert small_vec.as_slice() == ['T', 'e', 's', 't', '!']
     }
 }

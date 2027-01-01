@@ -203,7 +203,7 @@ impl Shape {
             Shape::Object(object) => Some(object),
             Shape::Copied(copied) => copied.opaque(),
             Shape::Plain(Plain { kind: PlainKind::Option, variants }) => variants[1].fields[0].shape.opaque(),
-            Shape::Plain(Plain { kind: PlainKind::Tuple, variants }) => {
+            Shape::Plain(Plain { kind: PlainKind::Tuple | PlainKind::Several, variants }) => {
                 variants[0].fields.iter().find_map(|part| part.shape.opaque())
             }
             _ => None,
@@ -335,6 +335,8 @@ pub enum PlainKind {
     Tuple,
     /// Short, with a field for each element.
     Array,
+    /// An array of what is no data, as `[Option<&mut V>; 2]`. Blood has a tuple for it, its only element, or nothing.
+    Several,
 }
 
 #[derive(Clone)]
@@ -407,6 +409,8 @@ pub struct Function {
     pub is_turned: bool,
     /// What the wrapper puts in front of `self` to get to what the exposed pointer leads to.
     pub through: &'static str,
+    /// Where the arguments for an array begin, and how many it has.
+    pub arrays: Vec<(usize, usize)>,
 }
 
 impl Function {
@@ -913,7 +917,9 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             ty::Array(of, len) => {
                 let len = self.array_len(len).filter(|len| (1..=ARRAY_WORDS).contains(len))?;
                 let of = self.data(of, unexposed)?;
-                (words(&of) as u64 * len <= ARRAY_WORDS)
+                // A value of Blood has no stream to cross in.
+                let most = if of.holds_element() { ARRAY_WORDS * 4 } else { ARRAY_WORDS };
+                (words(&of) as u64 * len <= most)
                     .then(|| plain_parts(PlainKind::Array, vec![of; len as usize]))
             }
             ty::Tuple(fields) if fields.is_empty() => {
@@ -979,6 +985,13 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             ty::Adt(adt, args) => self.data_adt(ty, adt, args, unexposed),
             _ => None,
         }
+    }
+
+    /// How many an array has whose elements cross one by one: as arguments of their own, or as the parts of a tuple.
+    fn several(&self, ty: Ty<'tcx>) -> Option<usize> {
+        let ty::Array(_, len) = *ty.kind() else { return None };
+        let len = self.array_len(len)? as usize;
+        (len < 2 || TUPLES.contains(&len)).then_some(len)
     }
 
     /// The length of an array, which can be the value of a constant.
@@ -1103,6 +1116,14 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                     })
                 };
                 Ok(tuple(parts.iter().map(shape).collect::<Result<_, _>>()?))
+            }
+            ty::Array(of, _) if self.several(ty).is_some() => {
+                let len = self.several(ty).expect("it is");
+                let shape = self.shape(of).map_err(|Refusal { ty: part, why }| Refusal {
+                    ty,
+                    why: format!("{UNSUPPORTED}: it holds a `{part}`, which {why}").into(),
+                })?;
+                Ok(plain_parts(PlainKind::Several, vec![shape; len]))
             }
             ty::Adt(adt, args)
                 if args.types().next().is_some() && self.is_nameable(adt) && !self.is_result(adt) =>
@@ -1253,9 +1274,13 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         }
         let tcx = self.tcx;
         let mut methods = self.own_methods(t);
-        for some in self.methods_of_traits(t) {
+        for mut some in self.methods_of_traits(t) {
             let of = tcx.parent(some.method.def_id);
-            if methods.iter().any(|m| m.name == some.name && tcx.parent(m.method.def_id) != of) {
+            let is_taken = |name| methods.iter().any(|m: &Offered<'_>| m.name == name && tcx.parent(m.method.def_id) != of);
+            if is_taken(some.name) {
+                some.name = Symbol::intern(&format!("{}_", some.name));
+            }
+            if is_taken(some.name) {
                 let reason = format!(
                     "`{}` has it, and the type has a method of its own, or of an earlier trait, with that name",
                     tcx.item_name(of)
@@ -1486,10 +1511,12 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             }
             None => signature,
         };
+        let names = tcx.fn_arg_idents(item).iter().enumerate();
+        let names = names.map(|(i, ident)| ident.map_or(format!("arg{i}"), |ident| ident.name.to_string()));
+        let (signature, names, arrays) = self.one_by_one(signature, names.collect());
         let elements = self.elements_of((item, args), of_trait.is_some(), signature, &closures)?;
         let mut parameters = Vec::new();
-        for (i, (ty, ident)) in signature.inputs().iter().zip(tcx.fn_arg_idents(item)).enumerate() {
-            let name = ident.map_or(format!("arg{i}"), |ident| ident.name.to_string());
+        for (ty, name) in signature.inputs().iter().zip(names) {
             let refused = |Refusal { ty, why }| format!("`{name}` has the type `{ty}`, which {why}");
             let shape = match self.closure(&closures, item, *ty) {
                 Some(Err(why)) if why.ty != *ty => {
@@ -1557,8 +1584,18 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                     (None, Some(of)) => {
                         let object = self.objects.get(&self.erased(owner.ty(tcx))).map(|object| &object.path);
                         let path = object.unwrap_or(&self.paths[&owner.named()]);
-                        // The arguments say which `impl` it is.
-                        let more = vec!["_"; tcx.generics_of(of).own_params.iter().filter(is_named).count()].join(", ");
+                        // The arguments say which `impl` it is, or else the type of the result does.
+                        let inputs = tcx.fn_sig(item).instantiate_identity().skip_binder().inputs();
+                        let of_arguments = |p: &ty::GenericParamDef| {
+                            let mut parts = inputs.iter().flat_map(|ty| ty.walk()).filter_map(|part| part.as_type());
+                            parts.any(|ty| ty.is_param(p.index))
+                        };
+                        let named = tcx.generics_of(of).own_params.iter().filter(is_named);
+                        let named = named.map(|p| match args[p.index as usize].as_type().filter(|_| !of_arguments(p)) {
+                            Some(ty) => spelled(tcx, ty).unwrap_or("_".into()),
+                            None => "_".into(),
+                        });
+                        let more = named.collect::<Vec<_>>().join(", ");
                         let more = if more.is_empty() { more } else { format!("<{more}>") };
                         format!("<{}{} as {}{more}>::{ident}", self_is.by, behind(path), self.paths[&of])
                     }
@@ -1599,6 +1636,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             around: boxed.map(|boxed| boxed.around).unwrap_or_default(),
             is_turned: turned.is_some(),
             through,
+            arrays,
         };
         if let Some(block_on) = block_on {
             let start = match self.start(item, owner, signature, output, &function) {
@@ -1614,6 +1652,32 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             self.messages.entry(name.clone()).or_insert((message_type, blood_name));
         }
         Ok(function)
+    }
+
+    /// The signature with an argument for each element of an array that cannot cross as a whole, and where those are.
+    fn one_by_one(
+        &self,
+        signature: ty::FnSig<'tcx>,
+        names: Vec<String>,
+    ) -> (ty::FnSig<'tcx>, Vec<String>, Vec<(usize, usize)>) {
+        let (mut types, mut all, mut arrays) = (Vec::new(), Vec::new(), Vec::new());
+        for (ty, name) in signature.inputs().iter().zip(names) {
+            if let ty::Array(of, _) = *ty.kind()
+                && let Some(len) = self.several(*ty)
+                && self.parameter(*ty).is_err()
+                && self.parameter(of).is_ok()
+            {
+                arrays.push((types.len(), len));
+                types.extend((0..len).map(|_| of));
+                let named = |i| if len == 1 { name.clone() } else { format!("{name}_{i}") };
+                all.extend((0..len).map(named));
+            } else {
+                types.push(*ty);
+                all.push(name);
+            }
+        }
+        types.push(signature.output());
+        (ty::FnSig { inputs_and_output: self.tcx.mk_type_list(&types), ..signature }, all, arrays)
     }
 
     /// The signature of a method of what the exposed pointer `owner` leads to, as one of the pointer: with that as `self`. And
@@ -1755,6 +1819,16 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 };
                 Ok(tuple(parts.iter().map(part).collect::<Result<_, _>>()?))
             }
+            (Shape::Plain(Plain { kind: PlainKind::Several, variants }), &ty::Array(of, _)) => {
+                let shape = self.result(of)?;
+                let some = shape.optional().unwrap_or(&shape);
+                let of_objects = shape.lent_mut().is_some() && variants[0].fields.len() > 1;
+                if of_objects || matches!(some, Shape::Nested(_)) {
+                    let why = format!("holds a `{of}`, which can be no part of an array for Blood");
+                    return Err(Refusal { ty, why: why.into() });
+                }
+                Ok(plain_parts(PlainKind::Several, vec![shape; variants[0].fields.len()]))
+            }
             // Blood gets a type of its own for a borrowed object: `TRef`, or `TMut`.
             (Shape::Ref { mutable: true, to }, _) if matches!(&**to, Shape::Object(object) if object.drop_symbol.is_some()) => {
                 Ok(shape)
@@ -1836,7 +1910,9 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         }
 
         let named = self.named_error(ty);
-        if named.is_some_and(|item| self.exposed(item).is_some()) {
+        // A generic one can have a name for other parameters, which leaves it unnamed with these.
+        let is_named = |item| !tcx.generics_of(item).requires_monomorphization(tcx) || self.result(ty).is_ok();
+        if named.is_some_and(|item| self.exposed(item).is_some() && is_named(item)) {
             return Err(format!(
                 "the error `{ty}` borrows, and an error can only be a value of its own: remove its mark, and Blood \
                  gets its text"
@@ -1947,6 +2023,19 @@ fn scalar(ty: Ty<'_>) -> Option<&'static str> {
 /// Whether a value of this scalar is not in Blood's memory what it is in Rust's.
 pub fn is_loose(scalar: &str) -> bool {
     matches!(scalar, "char" | "duration")
+}
+
+/// How the wrappers write a type without a path: a number, a text, a value of Blood, or several of them.
+fn spelled<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Option<String> {
+    if let Some(number) = erased::parameter(tcx, ty) {
+        return Some(erased::path(number));
+    }
+    match *ty.kind() {
+        ty::Slice(of) => Some(format!("[{}]", spelled(tcx, of)?)),
+        ty::Str => Some("str".into()),
+        _ if ty.is_primitive() => Some(ty.to_string()),
+        _ => None,
+    }
 }
 
 /// How many parts a tuple may have: as many as Blood's standard library can compare.

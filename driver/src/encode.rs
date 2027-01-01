@@ -61,7 +61,7 @@ impl Plain {
         match self.kind {
             PlainKind::Unit => return "()".into(),
             PlainKind::Tuple => return format!("({all})"),
-            PlainKind::Array => return format!("[{all}]"),
+            PlainKind::Array | PlainKind::Several => return format!("[{all}]"),
             _ => {}
         }
         let fields = variant.fields.iter().enumerate().map(|(i, f)| format!("{}: {}", f.ident, field(i)));

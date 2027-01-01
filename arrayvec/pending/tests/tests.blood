@@ -74,10 +74,12 @@ test "tests/tests.rs - test_drop" {
             array.push(bumps(flag, 1))
             array.push(bumps(flag, 2))
             array.push(bumps(flag, 0))
-            let push4 = try array.try_push(bumps(flag, 1))
+            let push4 = array.try_push(bumps(flag, 1))
             assert got(flag) == 0
-            let assert .Err(error) = push4
-            std.Ends.end(error.element())
+            match push4 {
+                .Ok(_) => std.test.fail_msg("there is no room for a fourth")
+                .Err(error) => std.Ends.end(error.element())
+            }
             assert got(flag) == 1
             std.Ends.end(move array.pop())
             assert got(flag) == 1
@@ -95,12 +97,14 @@ test "tests/tests.rs - test_drop" {
             array.push(bump(flag))
             array.push(bump(flag))
             array.push(bump(flag))
-            let (inner, same) = array.into_inner_or_self()
-            let assert .Some(inner) = inner
-            assert inner.len() == 3
-            match move same { .Some(rest) => rest.release(), .None => {} }
-            assert got(flag) == 0
-            inner.drain_with({ move b => std.Ends.end(move b) })
+            match array.into_inner() {
+                .Ok(inner) => {
+                    assert inner.len() == 3
+                    assert got(flag) == 0
+                    inner.drain_with({ move b => std.Ends.end(move b) })
+                }
+                .Err(array) => { array.release(); std.test.fail_msg("there was room left") }
+            }
             assert got(flag) == 3
         }
 
@@ -140,32 +144,10 @@ test "tests/tests.rs - test_drop" {
     }
 }
 
-test "tests/tests.rs - test_drop_in_insert" {
-    provide { arrayvec.Rust } {
-        let flag = std.sync.Shared.new(Atomic.new(0i32))
-        defer flag.release()
-
-        {
-            let array = arrayvec.ArrayVec2.new<Bump>()
-            array.push(bump(flag))
-            array.insert(0, bump(flag))
-            assert got(flag) == 0
-            let ret = try array.try_insert(1, bump(flag))
-            assert got(flag) == 0
-            assert ret is .Err(_)
-            let assert .Err(error) = ret
-            std.Ends.end(error.element())
-            assert got(flag) == 1
-            array.release()
-        }
-        assert got(flag) == 3
-    }
-}
-
 test "tests/tests.rs - test_into_iter_slices" {
     provide { arrayvec.Rust } {
         // Dropped moved-out prefix + one-past-the-end (`index == len == CAP`).
-        let iter = arrayvec.ArrayVec3.from_array<i32>([1, 2, 3]).into_iter()
+        let iter = arrayvec.ArrayVec3.from<i32>([1, 2, 3]).into_iter()
         let _ = iter.next()
         assert arrayvec_port.listed(iter.as_slice()) == [2, 3]
         iter.as_mut_slice().at(0).set(20)
@@ -181,7 +163,7 @@ test "tests/tests.rs - test_into_iter_slices" {
 
         // Live exclusive `&mut` in moved-out prefix must remain writable.
         let (a, b) = (std.sync.Shared.new(Atomic.new(1i32)), std.sync.Shared.new(Atomic.new(2i32)))
-        let iter = arrayvec.ArrayVec2.from_array<Cell>([Cell { at: a.share() }, Cell { at: b.share() }]).into_iter()
+        let iter = arrayvec.ArrayVec2.from<Cell>([Cell { at: a.share() }, Cell { at: b.share() }]).into_iter()
         let assert .Some(first) = iter.next()
         first.put(10)
         assert iter.as_slice().get(0).got() == 2

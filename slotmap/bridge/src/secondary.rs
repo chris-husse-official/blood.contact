@@ -8,7 +8,10 @@ pub use std::iter::IntoIterator;
 pub use std::ops::{Index, IndexMut};
 use upstream::secondary;
 
-#[cfg_attr(blood, blood::expose(traits = [Index, IndexMut, IntoIterator]))]
+#[cfg_attr(blood, blood::expose(
+    traits = [Index, IndexMut, IntoIterator],
+    with = [get_disjoint_mut(N = 2), get_disjoint_mut(N = 3)],
+))]
 pub type SecondaryMap<V: PartialEq> = upstream::SecondaryMap<DefaultKey, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type SecondaryMapIter<'a, V: PartialEq> = secondary::Iter<'a, DefaultKey, V>;
@@ -30,27 +33,6 @@ pub type SecondaryMapEntry<'a, V: PartialEq> = secondary::Entry<'a, DefaultKey, 
 pub type SecondaryMapOccupiedEntry<'a, V: PartialEq> = secondary::OccupiedEntry<'a, DefaultKey, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type SecondaryMapVacantEntry<'a, V: PartialEq> = secondary::VacantEntry<'a, DefaultKey, V>;
-
-/// By hand: const-generics.
-#[cfg_attr(blood, blood::visible)]
-pub fn secondary_get_disjoint_mut_2<V: PartialEq>(
-    map: &mut SecondaryMap<V>,
-    a: DefaultKey,
-    b: DefaultKey,
-) -> Option<(&mut V, &mut V)> {
-    map.get_disjoint_mut([a, b]).map(|[a, b]| (a, b))
-}
-
-/// By hand: const-generics.
-#[cfg_attr(blood, blood::visible)]
-pub fn secondary_get_disjoint_mut_3<V: PartialEq>(
-    map: &mut SecondaryMap<V>,
-    a: DefaultKey,
-    b: DefaultKey,
-    c: DefaultKey,
-) -> Option<(&mut V, &mut V, &mut V)> {
-    map.get_disjoint_mut([a, b, c]).map(|[a, b, c]| (a, b, c))
-}
 
 /// By hand: enum-of-objects.
 #[cfg_attr(blood, blood::visible)]

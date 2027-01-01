@@ -3,7 +3,7 @@ namespace regex_port
 /// What a case asks of a set of regexes for bytes, and the answer.
 priv fn suite_bytes_set(case: regex.Case) -> regex.Found needs { regex.Rust } {
     if !case.overlapping || !case.match_all || case.anchored || case.bounds != (0, case.haystack.len()) || case.utf8 { return .Skip }
-    let builder = regex.BytesRegexSetBuilder.new_of(case.regexes)
+    let builder = regex.BytesRegexSetBuilder.new(case.regexes)
     builder.case_insensitive(case.case_insensitive).release()
     builder.unicode(case.unicode).release()
     builder.line_terminator(case.line_terminator).release()

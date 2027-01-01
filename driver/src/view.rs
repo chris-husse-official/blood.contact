@@ -141,7 +141,8 @@ fn definition(krate: &Crate, shape: &Shape) -> String {
             | PlainKind::Ordering
             | PlainKind::Bound
             | PlainKind::Tuple
-            | PlainKind::Array => {
+            | PlainKind::Array
+            | PlainKind::Several => {
                 unreachable!("not defined by the crate")
             }
         },
@@ -293,6 +294,12 @@ fn type_use(shape: &Shape) -> String {
                 let parts = plain.variants[0].fields.iter().map(|part| type_use(&part.shape));
                 format!(r#"{{"kind": "tuple", "parts": {}}}"#, list(parts))
             }
+            // Blood has no array of what it cannot copy.
+            PlainKind::Several => match &plain.variants[0].fields[..] {
+                [] => r#"{"kind": "unit"}"#.into(),
+                [one] => type_use(&one.shape),
+                parts => format!(r#"{{"kind": "tuple", "parts": {}}}"#, list(parts.iter().map(|part| type_use(&part.shape)))),
+            },
             PlainKind::Array => {
                 let elements = &plain.variants[0].fields;
                 format!(
