@@ -8,7 +8,7 @@ Blood programs use Rust crates as if they were packages of Blood. `README.md` ha
 - `docs/porting.md`: the rules for porting a crate by its own tests.
 
 ## Build and test
-- The gates name every tool that is missing. On NixOS, or with nix, `nix run .` opens a shell that has them all.
+- The gates name every tool that is missing.
 - Setup: `git submodule update --init` (the fork of the compiler, `blood-fork/`), Blood 0.0.28 in `~/.blood/bin/blood`, which
   compiles it, then `just blood`.
 - After a change in Rust or the driver: `just rust`. After a change in Blood: `just test`.

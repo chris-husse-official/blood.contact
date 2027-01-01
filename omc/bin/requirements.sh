@@ -19,7 +19,6 @@ requirements() {
     if ((${#missing[@]})); then
         printf 'This machine lacks what the gate needs:\n' >&2
         printf '  - %s\n' "${missing[@]}" >&2
-        printf 'Install it, or with nix enter the environment that has it all: nix run .\n' >&2
         exit 1
     fi
 }
