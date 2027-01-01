@@ -793,6 +793,35 @@ fn what_leads_nowhere_may_ask_for_less() {
     assert!(methods(&view, "Ranked").contains(&"iter"));
 }
 
+/// A value that a function gets to look at stays with the caller. One that it can keep, or copy, does not.
+#[test]
+fn what_is_only_looked_at_gets_in_nowhere() {
+    let source = |bounds: &str, of: &str, function: &str| {
+        format!(
+            "#[repr(transparent)] pub struct Row<T>([T]);
+             impl<T> Row<T> {{ {function} }}
+             pub struct Look<'a, T>(&'a mut [T]);
+             impl<'a, T> Look<'a, T> {{
+                 pub fn row(self) -> &'a {of} Row<T> {{ unsafe {{ &mut *(self.0 as *mut [T] as *mut Row<T>) }} }}
+             }}
+             #[blood::expose] pub type Rows<'a, T: Ord> = &'a {of} Row<T>;
+             #[blood::expose] pub type List<T: Ord> = Vec<T>;
+             #[blood::expose] pub type Looks<'a, T{bounds}> = Look<'a, T>;
+             #[blood::visible] pub fn look<'a, T: Ord>(list: &'a mut List<T>) -> Looks<'a, T> {{ Look(list) }}"
+        )
+    };
+    let find = "pub fn find(&self, one: &T) -> bool where T: Ord { self.0.contains(one) }";
+    view(&source("", "", find));
+    view(&source("", "mut", find));
+    for put in [
+        "pub fn put(&mut self, one: T) where T: Ord { self.0[0] = one; self.0.sort() }",
+        "pub fn put(&mut self, one: &T) where T: Ord + Clone { self.0[0] = one.clone(); self.0.sort() }",
+    ] {
+        refused(&source("", "mut", put), &["`look`", "`T: Ord", "pub type Looks<T: "]);
+        view(&source(": Ord + Clone", "mut", put));
+    }
+}
+
 /// Code that the result keeps, for values that come later.
 #[test]
 fn what_keeps_an_order_asks_for_it() {

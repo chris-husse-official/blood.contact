@@ -95,10 +95,16 @@ impl<'tcx> Collector<'_, 'tcx> {
         // One that holds nothing of the others leads to none of them.
         let results = self.places(&[output]).into_iter().filter(|(_, _, ty)| holds(tcx, *ty).shares);
         let all: Vec<_> = inputs.iter().cloned().chain(results).collect();
-        let values: Vec<_> = signature.inputs().iter().copied().chain(closures.results()).collect();
+        let needs = erased::needs_of(tcx, item, args);
+        let is_cloned = |p| {
+            needs.as_ref().map_or(true, |all| ["clone", "copy"].iter().any(|need| all.contains(&(p, *need))))
+        };
+        let values = signature.inputs().iter().copied();
+        let values = values.filter(|ty| looked_at(tcx, *ty, signature).is_none_or(is_cloned));
+        let values: Vec<_> = values.chain(closures.results()).collect();
         let mut open = self.values_in(&values);
         // Rust makes one that has what this function asks.
-        if let Ok(needs) = erased::needs_of(tcx, item, args) {
+        if let Ok(needs) = &needs {
             open.extend(needs.iter().filter(|(_, need)| erased::MADE.contains(need)).map(|(p, _)| *p));
         }
         let of = |all: &[(Symbol, Vec<usize>, Ty<'tcx>)], p: usize| -> Vec<Place> {
@@ -138,6 +144,16 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         found
     }
+}
+
+/// The parameter of which `ty` is a borrow that ends with the call, as the key that a map looks for: nothing can keep that,
+/// but a copy of it.
+fn looked_at<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>, signature: ty::FnSig<'tcx>) -> Option<usize> {
+    let ty::Ref(lifetime, to, ty::Mutability::Not) = *ty.kind() else { return None };
+    let mut count = 0;
+    tcx.for_each_free_region(&signature, |r| count += usize::from(r == lifetime));
+    let is_free = matches!(lifetime.kind(), ty::ReLateParam(_)) && count == 1;
+    is_free.then(|| erased::parameter(tcx, to)).flatten()
 }
 
 pub(super) fn holds<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Holds {
