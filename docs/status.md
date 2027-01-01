@@ -3,7 +3,7 @@
 State of 2027-01-01, with the fork of Blood at `5231de34`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
 How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [porting.md](porting.md), speed in [performance.md](performance.md).
 
-**In short:** 34 Rust crates are used from Blood, in 22 test packages with 707 tests, in `opendal/`, `tantivy/`, `datafusion/`, `wasmtime/` and `typst/` with 82, and in the ports of `indexmap`, `slotmap`, `lru`, `arrayvec`, `smallvec`, `regex`, `ropey`, `dashmap` and `quick_cache` with 1403 more. 408 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
+**In short:** 34 Rust crates are used from Blood, in 22 test packages with 707 tests, in `opendal/`, `tantivy/`, `datafusion/`, `wasmtime/` and `typst/` with 82, and in the ports of `indexmap`, `slotmap`, `lru`, `arrayvec`, `smallvec`, `regex`, `ropey`, `dashmap`, `quick_cache` and `crossbeam-channel` with 1841 more. 408 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
 debug and release; 15 of these packages and the ports also run on wasm32, in node, through wasm2c and in wasmtime, without the tests that start processes or threads. **Only the crates with a number in the last column of the first table are measured by their own tests.** For every other crate the tests are ours: they show that what we tried
 works, not that the crate's API is complete.
 
@@ -35,7 +35,8 @@ works, not that the crate's API is complete.
 | `tiktoken-rs` | 0.12.1 | `conformance/tokenize` | `tokenize` (4) | yes | not ported |
 | `sqlparser` | 0.64.0 | `conformance/sql` | `sql` (7) | not run | not ported |
 | `rayon` | 1.12.0 | `conformance/kept`, `containers`, `indexmap/bridge` | `kept` (22), `containers` | no threads there | not ported |
-| `petgraph`, `crossbeam-channel` | 0.8.3, 0.5.17 | `conformance/containers` | `containers` (25) | yes | not ported |
+| `petgraph` | 0.8.3 | `conformance/containers` | `containers` (25) | yes | not ported |
+| `crossbeam-channel` | 0.5.17 | `crossbeam-channel/bridge`, `conformance/containers` | `crossbeam-channel/` (438), `containers` (25) | yes | **438 of 464** |
 | `quick_cache` | 0.6.24 | `quick_cache/bridge`, `conformance/containers` | `quick_cache/` (46), `containers` (25) | yes | **46 of 58** |
 | `slotmap` | 1.1.1 | `slotmap/bridge`, `conformance/generic` | `slotmap/` (177), `generic` | yes | **177 of 205** |
 | `lru` | 0.18.5 | `lru/bridge`, `conformance/generic` | `lru/` (93), `generic` (45) | yes | **93 of 105** |
@@ -151,6 +152,14 @@ Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `
 - Both caches, `SyncCache` and `UnsyncCache`, and each once more with a weight that a closure of Blood says (`SyncWeightedCache`, `UnsyncWeightedCache`): a type of Blood can't implement the crate's `Weighter`. A `Lifecycle` of one's own does not cross.
 - By hand: `entry` and what it answers, the results with a guard in them, the `async` forms. Four tests with a hundred tasks run 100 rounds and not 2,000 or 5,000.
 - A call that waits for the value of somebody else (`get_value_or_guard`, `entry`) holds a thread of Blood's pool meanwhile. For the `async` forms the pool gets another one.
+
+### crossbeam-channel
+
+- **464 tests** of its own: 438 pass, 206 of them on wasm32 (the others need threads). 6 are stopped by a gap, a channel that is sent through a channel of its own type (`own-type-in-bounds`, bug 26). 20 mean something in Rust only: 17 are about the syntax of `select!`.
+- 23 types, 92 functions. By hand: `Select` and `SelectedOperation` with their methods, since Rust's keeps what it borrows (`linked-lifetimes`), and `never` for times. Blood has no `select!`: a test says `sel.recv(r)`, `sel.select()` and `oper.recv(r)`.
+- The `Select` of the bridge holds a clone of each end that was added. So a channel counts as connected until `sel.release()`, as it does in Rust until the borrow is over.
+- A task that waits in a call of Rust keeps its thread of Blood's pool. The pool gets another one every 200 ms, so a hundred tasks that wait for each other take about 20 s (`goroutines::main`).
+- Times have a second more to be over by than in Rust, since the machine is shared.
 
 ### tiktoken-rs
 
@@ -279,6 +288,8 @@ Add new ones at the end of the table, with the smallest program that shows it. "
 | 23 | compiler | What a link cannot use is refused with `unprovable package link inputs (dev)`, without the file and the reason. Seen with a library over the limit, which was 512 MB and is 2 GB now | look for a file that is missing, too large or a linker script | 2027-01-01 |
 | 24 | driver | `rows.into_iter().map(|x| -> Result<T, E> { .. }).collect::<Result<Vec<T>, E>>()` for a type parameter `T` is refused: std may reuse the room of the old list, and keeps the address of code for that | a loop that pushes | 2027-01-01 |
 | 25 | std | Blood's handler for SIGSEGV, SIGILL and SIGFPE raises the signal again to end the program by it, and relies on `SA_RESETHAND` for that. If a library has put its own handler before it that passes the signal on, as wasmtime does, the handler gets the signal a second time and ends the program with `exit 139` instead. The report is complete. `wasmtime/src/ends_tests.blood` has it | none needed. `signal(signo, SIG_DFL)` before the `raise` in `compiler/llvm/llvm_crash_unwind.blood` would do | 2027-01-01 |
+| 26 | compiler | A type cannot use itself as the argument of a type with a bound that it derives: `pub struct Need<T: std.Show> { pub v: std.Vec<T> }`, `@derive(std.Show) pub struct Link { pub next: Need<Link> }` gives `no impl of std.Show for Link`. Start at `compiler/check/types` | none | 2027-01-01 |
+| 27 | compiler | A view chosen by `if` as an argument is refused in `lower`: `linear struct Handle { n: i64 }`, `priv fn n_of(h: Handle) -> i64 { h.n }`, `n_of(if first { a } else { b })` gives `BIR ownership rule FillOccupied` | `if` around the calls, or `chosen ?? b` with an `Option<view Handle>` | 2027-01-01 |
 
 Smaller things that are known: a closure that Rust keeps, or that gets a `mut`, costs 2.5 ns more per call than one that Rust only borrows. `None` for an object as an argument still makes a box. Arrays of values that have to be ended cannot be taken apart
 in Blood. A type parameter that the user never wrote (`T0`) appears in some messages and has to be written if the others are. A pool of eight x64 workers is shared by all sessions of a user.
@@ -306,7 +317,7 @@ in Blood. A type parameter that the user never wrote (`T0`) appears in some mess
    - **A speed gate that counts instructions.** Times on a shared machine are too noisy to fail on. Counting by `ptrace` steps worked without special rights.
    - One current reference: done, [bridge.md](bridge.md).
 2. **The gaps, by what they unblock.** By tests: `unsized-object` (42). By functions written by hand, which every next crate will need again: `trait-parameters` (14), `operators` (10), `const-generics` (9), `scalar-error` (6), `generic-traits` (5), `list-of-pairs` (5).
-3. **The porting loop** of [porting.md](porting.md) for the crates in the table above: port the crate's own tests, collect gaps, build, judge, again. Next are `petgraph` and `crossbeam-channel`. tokio has over 1,500 tests: split it by file.
+3. **The porting loop** of [porting.md](porting.md) for the crates in the table above: port the crate's own tests, collect gaps, build, judge, again. Next is `petgraph`. tokio has over 1,500 tests: split it by file.
    For tokio on wasm32 begin with the five features named above.
 4. **A skill for importing a crate** that does this loop by itself and knows when to stop ("When to stop on a gap" in porting.md).
 5. **New crates** after that.

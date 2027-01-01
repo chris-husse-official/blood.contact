@@ -1,0 +1,286 @@
+/// The examples in the documentation of `src/lib.rs` of crossbeam-channel, MIT or Apache-2.0.
+namespace channel_port
+
+test "crossbeam-channel/src/lib.rs - (line 7)" {
+    provide { crossbeam_channel.Rust } {
+        // Create a channel of unbounded capacity.
+        let (s, r) = crossbeam_channel.unbounded<str>()
+        defer s.release()
+        defer r.release()
+        // Send a message into the channel.
+        channel_port.ok(try s.send("Hello, world!"))
+        // Receive the message from the channel.
+        assert (try r.recv()) == .Ok("Hello, world!")
+    }
+}
+
+test "crossbeam-channel/src/lib.rs - (line 35)" {
+    provide { crossbeam_channel.Rust } {
+        // Create a channel that can hold at most 5 messages at a time.
+        let (s, r) = crossbeam_channel.bounded<u64>(5)
+        defer s.release()
+        defer r.release()
+        // Can send only 5 messages without blocking.
+        for i in 0..5 { channel_port.ok(try s.send(i)) }
+    }
+}
+
+test "crossbeam-channel/src/lib.rs - (line 52)" {
+    provide { crossbeam_channel.Rust } {
+        // Create an unbounded channel.
+        let (s, r) = crossbeam_channel.unbounded<u64>()
+        defer s.release()
+        defer r.release()
+        // Can send any number of messages into the channel without blocking.
+        for i in 0..1000 { channel_port.ok(try s.send(i)) }
+    }
+}
+
+test "crossbeam-channel/src/lib.rs - (line 67)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        // Create a zero-capacity channel.
+        let (s, r) = crossbeam_channel.bounded<str>(0)
+        defer r.release()
+        // Sending blocks until a receive operation appears on the other side.
+        let s_ = channel_port.handed(move s)
+        defer s_.release()
+        scope {
+            let t1 = fork {
+                let s = channel_port.take(s_)
+                defer s.release()
+                channel_port.ok(try s.send("Hi!"))
+            }
+            // Receiving blocks until a send operation appears on the other side.
+            assert (try r.recv()) == .Ok("Hi!")
+            t1.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/lib.rs - (line 85)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s1, r1) = crossbeam_channel.bounded<i32>(0)
+        defer s1.release()
+        defer r1.release()
+        let s2 = s1.duplicate()
+        let r2 = r1.duplicate()
+        // Spawn a thread that receives a message and then sends one.
+        let s2_ = channel_port.handed(move s2)
+        defer s2_.release()
+        let r2_ = channel_port.handed(move r2)
+        defer r2_.release()
+        scope {
+            let t1 = fork {
+                let s2 = channel_port.take(s2_)
+                defer s2.release()
+                let r2 = channel_port.take(r2_)
+                defer r2.release()
+                let _ = channel_port.ok(try r2.recv())
+                channel_port.ok(try s2.send(2))
+            }
+            // Send a message and then receive one.
+            channel_port.ok(try s1.send(1))
+            let _ = channel_port.ok(try r1.recv())
+            t1.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/lib.rs - (line 106)" {
+    provide { crossbeam_channel.Rust } {
+        let (s1, r1) = crossbeam_channel.unbounded<i32>()
+        defer s1.release()
+        defer r1.release()
+        let s2 = s1.duplicate()
+        defer s2.release()
+        let r2 = r1.duplicate()
+        defer r2.release()
+        let s3 = s2.duplicate()
+        defer s3.release()
+        let r3 = r2.duplicate()
+        defer r3.release()
+        channel_port.ok(try s1.send(10))
+        channel_port.ok(try s2.send(20))
+        channel_port.ok(try s3.send(30))
+        assert (try r3.recv()) == .Ok(10)
+        assert (try r1.recv()) == .Ok(20)
+        assert (try r2.recv()) == .Ok(30)
+    }
+}
+
+test "crossbeam-channel/src/lib.rs - (line 124)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.bounded<i32>(0)
+        defer s.release()
+        defer r.release()
+        scope {
+            // Spawn a thread that receives a message and then sends one.
+            let t1 = fork {
+                let _ = channel_port.ok(try r.recv())
+                channel_port.ok(try s.send(2))
+            }
+            // Send a message and then receive one.
+            channel_port.ok(try s.send(1))
+            let _ = channel_port.ok(try r.recv())
+            t1.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/lib.rs - (line 149)" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer r.release()
+        channel_port.ok(try s.send(1))
+        channel_port.ok(try s.send(2))
+        channel_port.ok(try s.send(3))
+        // The only sender is dropped, disconnecting the channel.
+        s.release()
+        // The remaining messages can be received.
+        assert (try r.recv()) == .Ok(1)
+        assert (try r.recv()) == .Ok(2)
+        assert (try r.recv()) == .Ok(3)
+        // There are no more messages in the channel.
+        assert r.is_empty()
+        // Note that calling `r.recv()` does not block.
+        // Instead, `Err(RecvError)` is returned immediately.
+        assert (try r.recv()) == .Err(.{})
+    }
+}
+
+test "crossbeam-channel/src/lib.rs - (line 183)" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.bounded<str>(1)
+        defer r.release()
+        // Send a message into the channel.
+        channel_port.ok(try s.send("foo"))
+        // This call would block because the channel is full.
+        // s.send("bar").unwrap();
+        // Receive the message.
+        assert (try r.recv()) == .Ok("foo")
+        // This call would block because the channel is empty.
+        // r.recv();
+        // Try receiving a message without blocking.
+        assert (try r.try_recv()) == .Err(.Empty)
+        // Disconnect the channel.
+        s.release()
+        // This call doesn't block because the channel is now disconnected.
+        assert (try r.recv()) == .Err(.{})
+    }
+}
+
+test "crossbeam-channel/src/lib.rs - (line 216)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer r.release()
+        let s_ = channel_port.handed(move s)
+        defer s_.release()
+        scope {
+            let t1 = fork {
+                let s = channel_port.take(s_)
+                channel_port.ok(try s.send(1))
+                channel_port.ok(try s.send(2))
+                channel_port.ok(try s.send(3))
+                s.release()
+                // Disconnect the channel.
+            }
+            // Collect all messages from the channel.
+            // Note that the call to `collect` blocks until the sender is dropped.
+            let v = channel_port.collected_iter(r)
+            assert v == [1, 2, 3]
+            t1.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/lib.rs - (line 239)" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer s.release()
+        defer r.release()
+        channel_port.ok(try s.send(1))
+        channel_port.ok(try s.send(2))
+        channel_port.ok(try s.send(3))
+        // No need to drop the sender.
+        // Receive all messages currently in the channel.
+        let v = channel_port.collected_try_iter(r)
+        assert v == [1, 2, 3]
+    }
+}
+
+test "crossbeam-channel/src/lib.rs - (line 268)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s1, r1) = crossbeam_channel.unbounded<i32>()
+        defer r1.release()
+        let (s2, r2) = crossbeam_channel.unbounded<i32>()
+        defer r2.release()
+        let s1_ = channel_port.handed(move s1)
+        defer s1_.release()
+        let s2_ = channel_port.handed(move s2)
+        defer s2_.release()
+        scope {
+            let t1 = fork {
+                let s1 = channel_port.take(s1_)
+                defer s1.release()
+                channel_port.ok(try s1.send(10))
+            }
+            let t2 = fork {
+                let s2 = channel_port.take(s2_)
+                defer s2.release()
+                channel_port.ok(try s2.send(20))
+            }
+            // At most one of these two receive operations will be executed.
+            {
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let _ = sel.recv(r1)
+                let _ = sel.recv(r2)
+                match (try sel.select_timeout(std.time.seconds(1))) {
+                    .Ok(oper) => {
+                        if oper.index() == 0 { assert (try oper.recv(r1)) == .Ok(10) } else if oper.index() == 1 { assert (try oper.recv(r2)) == .Ok(20) } else {
+                            oper.release()
+                            assert false
+                        }
+                    },
+                    .Err(_) => {},
+                }
+            }
+            t1.join_ok()
+            t2.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/lib.rs - (line 303)" {
+    provide { crossbeam_channel.Rust } {
+        let start = crossbeam_channel.Instant.now()
+        let ticker = crossbeam_channel.tick(std.time.millis(50))
+        defer ticker.release()
+        let timeout = crossbeam_channel.after(std.time.seconds(1))
+        defer timeout.release()
+        while true {
+            {
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let _ = sel.recv_clock(ticker)
+                let _ = sel.recv_clock(timeout)
+                let oper = sel.select()
+                if oper.index() == 0 {
+                    let _ = (try oper.recv_clock(ticker))
+                    let _ = start.elapsed()
+                } else if oper.index() == 1 {
+                    let _ = (try oper.recv_clock(timeout))
+                    break
+                } else {
+                    oper.release()
+                    assert false
+                }
+            }
+        }
+    }
+}

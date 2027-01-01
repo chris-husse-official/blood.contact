@@ -1,0 +1,1211 @@
+/// Tests copied from Go and manually rewritten in Rust. From `tests/golang.rs` of crossbeam-channel, MIT or Apache-2.0.
+namespace channel_port
+
+/// A channel as Go's are: both ends in one, which every task can close. It is used as `Mutex<Chan<T>>`.
+pub linear struct Chan<T: std.Portable + std.Shareable + std.Storable + std.Ends> {
+    s: Option<crossbeam_channel.Sender<T>>,
+    r: Option<crossbeam_channel.Receiver<T>>,
+    /// The receiver to use when `r` is `None`: Go blocks on receiving from nil.
+    nil_r: crossbeam_channel.Receiver<T>,
+    /// The sender to use when `s` is `None`: Go blocks on sending to nil.
+    nil_s: crossbeam_channel.Sender<T>,
+    /// Keeps the channel of `nil_s` from being disconnected.
+    nil_sr: crossbeam_channel.Receiver<T>,
+}
+
+priv fn make<T: ?Discard + std.Portable + std.Shareable + std.Storable + std.Ends>(cap: u64) -> Mutex<Chan<T>> needs { crossbeam_channel.Rust } {
+    let (s, r) = crossbeam_channel.bounded<T>(cap)
+    let (nil_s, nil_sr) = crossbeam_channel.bounded<T>(0)
+    Mutex.new(Chan { s: .Some(s), r: .Some(r), nil_r: crossbeam_channel.never<T>(), nil_s, nil_sr })
+}
+
+priv fn drop_chan<T: ?Discard + std.Portable + std.Shareable + std.Storable + std.Ends>(move c: Mutex<Chan<T>>) needs { crossbeam_channel.Rust } {
+    let Chan { s, r, nil_r, nil_s, nil_sr } = Mutex.into_inner(move c)
+    match move s {
+        .Some(s) => s.release(),
+        .None => {},
+    }
+    match move r {
+        .Some(r) => r.release(),
+        .None => {},
+    }
+    nil_r.release()
+    nil_s.release()
+    nil_sr.release()
+}
+
+priv fn tx<T: ?Discard + std.Portable + std.Shareable + std.Storable + std.Ends>(c: Mutex<Chan<T>>) -> crossbeam_channel.Sender<T> needs { crossbeam_channel.Rust } {
+    Mutex.with(c, { mut inner => if inner.s is .Some(end) { end.duplicate() } else { inner.nil_s.duplicate() } })
+}
+
+priv fn rx<T: ?Discard + std.Portable + std.Shareable + std.Storable + std.Ends>(c: Mutex<Chan<T>>) -> crossbeam_channel.Receiver<T> needs { crossbeam_channel.Rust } {
+    Mutex.with(c, { mut inner => if inner.r is .Some(end) { end.duplicate() } else { inner.nil_r.duplicate() } })
+}
+
+/// Whether the message went, which Go's does not say.
+priv fn sends<T: ?Discard + std.Portable + std.Shareable + std.Storable + std.Ends>(c: Mutex<Chan<T>>, move msg: T) -> bool needs { crossbeam_channel.Rust } {
+    assert Mutex.with(c, { mut inner => inner.s is .Some(_) })
+    let s = tx(c)
+    defer s.release()
+    (try s.send(move msg)) is .Ok(_)
+}
+
+priv fn send<T: ?Discard + std.Portable + std.Shareable + std.Storable + std.Ends>(c: Mutex<Chan<T>>, move msg: T) needs { crossbeam_channel.Rust } { let _ = sends(c, move msg) }
+
+priv fn recv<T: ?Discard + std.Portable + std.Shareable + std.Storable + std.Ends>(c: Mutex<Chan<T>>) -> Option<T> needs { crossbeam_channel.Rust } {
+    let r = rx(c)
+    defer r.release()
+    (try r.recv()).ok()
+}
+
+priv fn try_recv<T: ?Discard + std.Portable + std.Shareable + std.Storable + std.Ends>(c: Mutex<Chan<T>>) -> Option<T> needs { crossbeam_channel.Rust } {
+    let r = rx(c)
+    defer r.release()
+    (try r.try_recv()).ok()
+}
+
+priv fn close_s<T: ?Discard + std.Portable + std.Shareable + std.Storable + std.Ends>(c: Mutex<Chan<T>>) needs { crossbeam_channel.Rust } {
+    match Mutex.with(c, { mut inner => std.mem.replace(mut inner.s, .None) }) {
+        .Some(s) => s.release(),
+        .None => assert false,
+    }
+}
+
+priv fn close_r<T: ?Discard + std.Portable + std.Shareable + std.Storable + std.Ends>(c: Mutex<Chan<T>>) needs { crossbeam_channel.Rust } {
+    match Mutex.with(c, { mut inner => std.mem.replace(mut inner.r, .None) }) {
+        .Some(r) => r.release(),
+        .None => assert false,
+    }
+}
+
+/// `select! { recv(rx(c)) -> v => .Some(v), default => .None }`
+priv fn select_rx<T: std.Portable + std.Shareable + std.Storable + std.Ends>(c: Mutex<Chan<T>>) -> Option<std.Result<T, crossbeam_channel.RecvError>> needs { crossbeam_channel.Rust } {
+    let r = rx(c)
+    defer r.release()
+    let sel = crossbeam_channel.Select.new()
+    defer sel.release()
+    let _ = sel.recv(r)
+    match (try sel.try_select()) {
+        .Ok(oper) => .Some((try oper.recv(r))),
+        .Err(_) => .None,
+    }
+}
+
+/// `select! { send(tx(c), v) -> _ => true, default => false }`
+priv fn select_tx<T: std.Portable + std.Shareable + std.Storable + std.Ends>(c: Mutex<Chan<T>>, move v: T) -> bool needs { crossbeam_channel.Rust } {
+    let s = tx(c)
+    defer s.release()
+    let sel = crossbeam_channel.Select.new()
+    defer sel.release()
+    let _ = sel.send(s)
+    match (try sel.try_select()) {
+        .Ok(oper) => {
+            let _ = (try oper.send(s, move v))
+            true
+        },
+        .Err(_) => false,
+    }
+}
+
+/// `select!` with `recv(rx(c))` for each of them: which one it was, and what it gave.
+priv fn select_of<T: std.Portable + std.Shareable + std.Storable + std.Ends>(a: Mutex<Chan<T>>, b: Mutex<Chan<T>>) -> (u64, std.Result<T, crossbeam_channel.RecvError>) needs { crossbeam_channel.Rust } {
+    let r1 = rx(a)
+    defer r1.release()
+    let r2 = rx(b)
+    defer r2.release()
+    let sel = crossbeam_channel.Select.new()
+    defer sel.release()
+    let _ = sel.recv(r1)
+    let _ = sel.recv(r2)
+    let oper = sel.select()
+    if oper.index() == 0 { (0, (try oper.recv(r1))) } else { (1, (try oper.recv(r2))) }
+}
+
+priv fn doubleselect_sender(n: i32, c1: Mutex<Chan<i32>>, c2: Mutex<Chan<i32>>, c3: Mutex<Chan<i32>>, c4: Mutex<Chan<i32>>) needs { crossbeam_channel.Rust } {
+    let s1 = tx(c1)
+    let s2 = tx(c2)
+    let s3 = tx(c3)
+    let s4 = tx(c4)
+    for i in 0..n {
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let _ = sel.send(s1)
+        let _ = sel.send(s2)
+        let _ = sel.send(s3)
+        let _ = sel.send(s4)
+        let oper = sel.select()
+        let at = oper.index()
+        if at == 0 { let _ = (try oper.send(s1, i)) } else if at == 1 { let _ = (try oper.send(s2, i)) } else if at == 2 { let _ = (try oper.send(s3, i)) } else { let _ = (try oper.send(s4, i)) }
+    }
+    s1.release()
+    s2.release()
+    s3.release()
+    s4.release()
+    close_s(c4)
+    close_s(c3)
+    close_s(c2)
+    close_s(c1)
+}
+
+priv fn mux(out: Mutex<Chan<i32>>, inp: Mutex<Chan<i32>>, done: Mutex<Chan<bool>>) needs { crossbeam_channel.Rust } {
+    while recv(inp) is .Some(v) { send(out, v) }
+    send(done, true)
+}
+
+priv fn recver(inp: Mutex<Chan<i32>>) needs { crossbeam_channel.Rust } {
+    let seen = Set.new<i32>()
+    while recv(inp) is .Some(v) { assert seen.insert(v) }
+}
+
+priv fn chain(ch: Mutex<Chan<i32>>, val: i32, inp: Mutex<Chan<i32>>, out: Mutex<Chan<i32>>) needs { crossbeam_channel.Rust } {
+    let _ = recv(inp)
+    assert recv(ch) == .Some(val)
+    send(out, 1)
+}
+
+/// The part of `nonblock::main` for one type, which is there four times in Rust.
+priv fn nonblock_of<T: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable + std.Ends>(ticker: crossbeam_channel.Clock, buffer: u64, sent: T, got: T) needs { crossbeam_channel.Rust, std.tasks.Tasks } {
+    let sync = make<bool>(0)
+    defer drop_chan(move sync)
+    let c = make<T>(buffer)
+    defer drop_chan(move c)
+    assert select_rx(c) is .None
+    scope {
+        let receiver = fork {
+            assert channel_port.some(recv(c)) == sent
+            send(sync, true)
+        }
+        let tries: u64 = 0
+        while !select_tx(c, sent.clone()) {
+            tries += 1
+            assert tries <= 10_000
+            nap(ticker)
+        }
+        let _ = recv(sync)
+        let sender = fork {
+            send(c, got.clone())
+            send(sync, true)
+        }
+        if buffer > 0 { let _ = recv(sync) }
+        let tries: u64 = 0
+        while true {
+            if select_rx(c) is .Some(v) {
+                assert channel_port.ok(v) == got
+                break
+            }
+            tries += 1
+            assert tries <= 10_000
+            nap(ticker)
+        }
+        if buffer == 0 { let _ = recv(sync) }
+        receiver.join_ok()
+        sender.join_ok()
+    }
+}
+
+priv fn nap(ticker: crossbeam_channel.Clock) needs { crossbeam_channel.Rust, std.tasks.Tasks } {
+    let _ = channel_port.ok(try ticker.recv())
+    let _ = channel_port.ok(try ticker.recv())
+    for _ in 0..3 { channel_port.yield_now() }
+}
+
+/// `send(a, b)` of `select::main`: how many were sent.
+priv fn send_both(a: Option<view Mutex<Chan<u32>>>, b: Option<view Mutex<Chan<u32>>>, shift: Atomic<u32>, counter: Atomic<u32>) -> i32 needs { crossbeam_channel.Rust } {
+    let i: i32 = 0
+    let never = make<u32>(0)
+    defer drop_chan(move never)
+    let a_waits = a is .Some(_)
+    let b_waits = b is .Some(_)
+    while true {
+        let s1 = if a_waits { tx(a ?? never) } else { tx(never) }
+        defer s1.release()
+        let s2 = if b_waits { tx(b ?? never) } else { tx(never) }
+        defer s2.release()
+        let v1 = 1u32 << shift.load(.SeqCst)
+        let v2 = 1u32 << shift.load(.SeqCst)
+        let _ = counter.fetch_add(2, .SeqCst)
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let _ = sel.send(s1)
+        let _ = sel.send(s2)
+        match (try sel.try_select()) {
+            .Ok(oper) => {
+                i += 1
+                if oper.index() == 0 {
+                    let _ = (try oper.send(s1, v1))
+                    a_waits = false
+                } else {
+                    let _ = (try oper.send(s2, v2))
+                    b_waits = false
+                }
+            },
+            .Err(_) => { break },
+        }
+        let _ = shift.fetch_add(1, .SeqCst)
+    }
+    i
+}
+
+/// `recv1`, `recv2` and `recv3` of `select7`.
+priv fn recv_by(how: u64, c: Mutex<Chan<i32>>) needs { crossbeam_channel.Rust } {
+    if how == 1 {
+        let _ = channel_port.some(recv(c))
+    } else if how == 2 {
+        let r = rx(c)
+        defer r.release()
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let _ = sel.recv(r)
+        let oper = sel.select()
+        let _ = (try oper.recv(r))
+    } else {
+        let c2 = make<i32>(1)
+        defer drop_chan(move c2)
+        let _ = select_of(c, c2)
+    }
+}
+
+/// `send1`, `send2` and `send3` of `select7`.
+priv fn send_by(how: u64, recv: u64) needs { crossbeam_channel.Rust, std.tasks.Tasks } {
+    let c = make<i32>(1)
+    defer drop_chan(move c)
+    let c2 = make<i32>(1)
+    defer drop_chan(move c2)
+    scope {
+        let t = fork { recv_by(recv, c) }
+        channel_port.yield_now()
+        if how == 1 {
+            send(c, 1)
+        } else {
+            let s = tx(c)
+            defer s.release()
+            let s2 = tx(c2)
+            defer s2.release()
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.send(s)
+            if how == 3 { let _ = sel.send(s2) }
+            let oper = sel.select()
+            if oper.index() == 0 { let _ = (try oper.send(s, 1)) } else {
+                let _ = (try oper.send(s2, 1))
+                // Nobody waits for what was sent to the other one: in Rust the task is left behind.
+                send(c, 1)
+            }
+        }
+        t.join_ok()
+    }
+}
+
+priv fn generate(ch: Mutex<Chan<i32>>) needs { crossbeam_channel.Rust } {
+    let i: i32 = 2
+    while sends(ch, i) { i += 1 }
+}
+
+priv fn filter(in_ch: Mutex<Chan<i32>>, out_ch: Mutex<Chan<i32>>, prime: i32) needs { crossbeam_channel.Rust } {
+    while recv(in_ch) is .Some(i) {
+        if i % prime != 0 && !sends(out_ch, i) { break }
+    }
+    close_r(in_ch)
+}
+
+priv fn sieve(primes: Mutex<Chan<i32>>, ch: Mutex<Chan<i32>>) needs { crossbeam_channel.Rust, std.tasks.Tasks } {
+    let prime = channel_port.some(recv(ch))
+    if !sends(primes, prime) {
+        close_r(ch)
+        return
+    }
+    let ch1 = make<i32>(1)
+    defer drop_chan(move ch1)
+    scope {
+        let t = fork { filter(ch, ch1, prime) }
+        sieve(primes, ch1)
+        t.join_ok()
+    }
+}
+
+pub struct ZeroSize {}
+
+priv fn send_all(c: Mutex<Chan<i32>>, n: i32) needs { crossbeam_channel.Rust } { for i in 0..n { send(c, i) } }
+
+/// What the task in the two tests of `select` and a race does.
+priv fn either(c1: Mutex<Chan<i32>>, c2: Mutex<Chan<i32>>, done: Mutex<Chan<bool>>) needs { crossbeam_channel.Rust } {
+    let r1 = rx(c1)
+    defer r1.release()
+    let r2 = rx(c2)
+    defer r2.release()
+    let sel = crossbeam_channel.Select.new()
+    defer sel.release()
+    let _ = sel.recv(r1)
+    let _ = sel.recv(r2)
+    let is_ready = match (try sel.try_select()) {
+        .Ok(oper) => {
+            if oper.index() == 0 { let _ = (try oper.recv(r1)) } else { let _ = (try oper.recv(r2)) }
+            true
+        },
+        .Err(_) => false,
+    }
+    send(done, is_ready)
+}
+
+/// The last two tasks of `test_select_stress`: `n` messages through each of the four, whichever is ready.
+priv fn through_all(c: std.Vec<Mutex<Chan<i32>>>, n: u64, sends: bool) needs { crossbeam_channel.Rust } {
+    let counts: std.Vec<u64> = [0, 0, 0, 0]
+    let ss: std.Vec<crossbeam_channel.Sender<i32>> = [tx(c[i]) for i in 0u64..4]
+    let rs: std.Vec<crossbeam_channel.Receiver<i32>> = [rx(c[i]) for i in 0u64..4]
+    let order: std.Vec<u64> = if sends { [0, 1, 2, 3] } else { [3, 2, 0, 1] }
+    for _ in 0..4 * n {
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let opers: std.Vec<u64> = [u64.MAX, u64.MAX, u64.MAX, u64.MAX]
+        for i in order {
+            if counts[i] < n { opers[i] = if sends { sel.send(ss[i]) } else { sel.recv(rs[i]) } }
+        }
+        let oper = sel.select()
+        let at: u64 = 0
+        while opers[at] != oper.index() { at += 1 }
+        if sends { let _ = (try oper.send(ss[at], 0)) } else { let _ = (try oper.recv(rs[at])) }
+        counts[at] += 1
+    }
+    for s in move ss { s.release() }
+    for r in move rs { r.release() }
+}
+
+pub struct Mt {}
+
+/// Beside each channel the next value to send and the next one to receive, and how many went in all.
+priv struct Vals {
+    sv: std.Vec<Atomic<i32>>,
+    rv: std.Vec<Atomic<i32>>,
+}
+
+/// Total sent and received messages.
+priv struct Totals {
+    tots: Atomic<u32>,
+    totr: Atomic<u32>,
+}
+
+priv const MESSAGES_PER_CHANNEL: i32 = 76
+priv const MESSAGES_RANGE_LEN: i32 = 100
+priv const END: i32 = 10000
+
+priv fn nrand(n: i32, randx: Mutex<i32>) -> i32 {
+    Mutex.with(randx, { mut x =>
+        x += 10007
+        if x >= 1000000 { x -= 1000000 }
+        x % n
+    })
+}
+
+priv fn expected(v: i32, v0: i32) -> i32 {
+    assert v == v0
+    if v % MESSAGES_RANGE_LEN == MESSAGES_PER_CHANNEL - 1 { END } else { v + 1 }
+}
+
+/// `n` channels with their numbers, and after them one that is closed.
+priv fn mkchan(cap: u64, n: u64, mut cval: i32) -> (std.Vec<Mutex<Chan<i32>>>, Vals) needs { crossbeam_channel.Rust } {
+    let ca: std.Vec<Mutex<Chan<i32>>> = [make<i32>(cap) for _ in 0..n]
+    let nc = make<i32>(0)
+    close_r(nc)
+    close_s(nc)
+    ca.push(move nc)
+    let sv: std.Vec<Atomic<i32>> = []
+    let rv: std.Vec<Atomic<i32>> = []
+    for _ in 0..n {
+        cval += MESSAGES_RANGE_LEN
+        sv.push(Atomic.new(cval))
+        rv.push(Atomic.new(cval))
+    }
+    sv.push(Atomic.new(0))
+    rv.push(Atomic.new(0))
+    (ca, Vals { sv, rv })
+}
+
+priv fn has_sent(ca: std.Vec<Mutex<Chan<i32>>>, vals: Vals, tot: Totals, i: u64) -> bool needs { crossbeam_channel.Rust } {
+    let _ = tot.tots.fetch_add(1, .SeqCst)
+    let v = vals.sv[i].load(.SeqCst)
+    let esv = expected(v, v)
+    vals.sv[i].store(esv, .SeqCst)
+    if esv == END { close_s(ca[i]) }
+    esv == END
+}
+
+priv fn has_received(ca: std.Vec<Mutex<Chan<i32>>>, vals: Vals, tot: Totals, i: u64, v: i32) -> bool needs { crossbeam_channel.Rust } {
+    let _ = tot.totr.fetch_add(1, .SeqCst)
+    let erv = expected(vals.rv[i].load(.SeqCst), v)
+    vals.rv[i].store(erv, .SeqCst)
+    if erv == END { close_r(ca[i]) }
+    erv == END
+}
+
+priv fn send_vals(ca: std.Vec<Mutex<Chan<i32>>>, vals: Vals, tot: Totals, randx: Mutex<i32>, i: u64) needs { crossbeam_channel.Rust, std.tasks.Tasks } {
+    while true {
+        for _ in 0..nrand(10, randx) + 1 { channel_port.yield_now() }
+        assert sends(ca[i], vals.sv[i].load(.SeqCst))
+        if has_sent(ca, vals, tot, i) { break }
+    }
+}
+
+priv fn recv_vals(ca: std.Vec<Mutex<Chan<i32>>>, vals: Vals, tot: Totals, randx: Mutex<i32>, i: u64) needs { crossbeam_channel.Rust, std.tasks.Tasks } {
+    while true {
+        for _ in 0..nrand(10, randx) { channel_port.yield_now() }
+        let v = channel_port.some(recv(ca[i]))
+        if has_received(ca, vals, tot, i, v) { break }
+    }
+}
+
+priv fn sel_vals(ca: std.Vec<Mutex<Chan<i32>>>, vals: Vals, tot: Totals, randx: Mutex<i32>, from_: std.Vec<u64>, to: std.Vec<u64>) needs { crossbeam_channel.Rust, std.tasks.Tasks } {
+    // local chans running
+    let a: u64 = 0
+    for i in from_ {
+        if Mutex.with(ca[i], { mut inner => inner.r is .Some(_) }) { a += 1 }
+    }
+    for i in to {
+        if Mutex.with(ca[i], { mut inner => inner.s is .Some(_) }) { a += 1 }
+    }
+    while a != 0 {
+        for _ in 0..nrand(5, randx) + 1 { channel_port.yield_now() }
+        let rs: std.Vec<crossbeam_channel.Receiver<i32>> = [rx(ca[from_[k]]) for k in 0u64..4]
+        let ss: std.Vec<crossbeam_channel.Sender<i32>> = [tx(ca[to[k]]) for k in 0u64..4]
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            for r in rs { let _ = sel.recv(r) }
+            for s in ss { let _ = sel.send(s) }
+            let oper = sel.select()
+            let at = oper.index()
+            if at < 4 {
+                let v = channel_port.ok(try oper.recv(rs[at]))
+                if has_received(ca, vals, tot, from_[at], v) { a -= 1 }
+            } else {
+                let i = to[at - 4]
+                let _ = (try oper.send(ss[at - 4], vals.sv[i].load(.SeqCst)))
+                if has_sent(ca, vals, tot, i) { a -= 1 }
+            }
+        }
+        for r in move rs { r.release() }
+        for s in move ss { s.release() }
+    }
+}
+
+/// `test1` to `test6`: who sends directly, who receives directly, and the four and four of each select.
+priv fn run_vals(cap: u64, n: u64, mut cval: i32, tot: Totals, randx: Mutex<i32>, senders: std.Vec<u64>, receivers: std.Vec<u64>, selects: std.Vec<(std.Vec<u64>, std.Vec<u64>)>) needs { crossbeam_channel.Rust, std.tasks.Tasks } {
+    let (ca, vals) = mkchan(cap, n, mut cval)
+    scope {
+        let ss = [fork { send_vals(ca, vals, tot, randx, i) } for i in senders]
+        let rs = [fork { recv_vals(ca, vals, tot, randx, i) } for i in receivers]
+        let both = [fork { sel_vals(ca, vals, tot, randx, selects[k].0, selects[k].1) } for k in 0..selects.len()]
+        for t in move ss { t.join_ok() }
+        for t in move rs { t.join_ok() }
+        for t in move both { t.join_ok() }
+    }
+    for c in move ca { drop_chan(move c) }
+}
+
+// Differs: that each `recv` of `done` and each new number of the `recver` is as expected is asserted. In Rust it is an `unwrap` or a `panic!`.
+@timeout(ms: 120_000)
+test "tests/golang.rs - doubleselect::main" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let iterations: i32 = 10_000
+        let c1 = make<i32>(0)
+        defer drop_chan(move c1)
+        let c2 = make<i32>(0)
+        defer drop_chan(move c2)
+        let c3 = make<i32>(0)
+        defer drop_chan(move c3)
+        let c4 = make<i32>(0)
+        defer drop_chan(move c4)
+        let done = make<bool>(0)
+        defer drop_chan(move done)
+        let cmux = make<i32>(0)
+        defer drop_chan(move cmux)
+        scope {
+            let t1 = fork { doubleselect_sender(iterations, c1, c2, c3, c4) }
+            let t2 = fork { mux(cmux, c1, done) }
+            let t3 = fork { mux(cmux, c2, done) }
+            let t4 = fork { mux(cmux, c3, done) }
+            let t5 = fork { mux(cmux, c4, done) }
+            let t6 = fork {
+                for _ in 0..4 { assert recv(done) == .Some(true) }
+                close_s(cmux)
+            }
+            recver(cmux)
+            t1.join_ok()
+            t2.join_ok()
+            t3.join_ok()
+            t4.join_ok()
+            t5.join_ok()
+            t6.join_ok()
+        }
+    }
+}
+
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
+test "tests/golang.rs - fifo::asynch_fifo" {
+    provide { crossbeam_channel.Rust } {
+        let n: i32 = 10
+        let ch = make<i32>(10)
+        defer drop_chan(move ch)
+        for i in 0..n { send(ch, i) }
+        for i in 0..n { assert recv(ch) == .Some(i) }
+    }
+}
+
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
+test "tests/golang.rs - fifo::synch_fifo" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let n: i32 = 10
+        let ch = make<i32>(0)
+        defer drop_chan(move ch)
+        // The first one is `start`, and each task has the next one for its `out`.
+        let links: std.Vec<Mutex<Chan<i32>>> = [make<i32>(0) for _ in 0..n + 1]
+        scope {
+            let ts = [fork { chain(ch, i, links[i.to_u64()], links[i.to_u64() + 1]) } for i in 0..n]
+            send(links[0], 0)
+            for i in 0..n { send(ch, i) }
+            let _ = recv(links[n.to_u64()])
+            for t in move ts { t.join_ok() }
+        }
+        for c in move links { drop_chan(move c) }
+    }
+}
+
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
+// The pool gets another thread every 200 ms for those that wait in Rust.
+@timeout(ms: 120_000)
+test "tests/golang.rs - goroutines::main" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let n: u64 = 100
+        // From the leftmost to the rightmost.
+        let links: std.Vec<Mutex<Chan<i32>>> = [make<i32>(0) for _ in 0..n + 1]
+        scope {
+            let ts = [fork { send(links[i], channel_port.some(recv(links[i + 1]))) } for i in 0..n]
+            let t = fork { send(links[n], 1) }
+            assert recv(links[0]) is .Some(_)
+            t.join_ok()
+            for t in move ts { t.join_ok() }
+        }
+        for c in move links { drop_chan(move c) }
+    }
+}
+
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
+test "tests/golang.rs - nonblock::main" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let ticker = crossbeam_channel.tick(std.time.nanos(10_000))
+        defer ticker.release()
+        for buffer in 0u64..2 {
+            nonblock_of<i32>(ticker, buffer, 123, 234)
+            nonblock_of<i64>(ticker, buffer, 123_456, 234_567)
+            nonblock_of<bool>(ticker, buffer, true, true)
+            nonblock_of<str>(ticker, buffer, "hello", "hello again")
+        }
+    }
+}
+
+test "tests/golang.rs - select::main" {
+    provide { crossbeam_channel.Rust } {
+        let shift: Atomic<u32> = Atomic.new(0)
+        let counter: Atomic<u32> = Atomic.new(0)
+        let a = make<u32>(1)
+        defer drop_chan(move a)
+        let b = make<u32>(1)
+        defer drop_chan(move b)
+        assert send_both(.Some(a), .Some(b), shift, counter) == 2
+        let av = channel_port.some(recv(a))
+        let bv = channel_port.some(recv(b))
+        assert (av | bv) == 3
+        assert send_both(.Some(a), .None, shift, counter) == 1
+        assert counter.load(.SeqCst) == 10
+    }
+}
+
+// Differs: which of the two was ready is asserted, where Rust panics in the arm of the other one, and so is that a sender is there.
+test "tests/golang.rs - select4::main" {
+    provide { crossbeam_channel.Rust } {
+        let c = make<i32>(1)
+        defer drop_chan(move c)
+        let c1 = make<i32>(0)
+        defer drop_chan(move c1)
+        send(c, 42)
+        assert select_of(c1, c) == (1, .Ok(42))
+    }
+}
+
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
+test "tests/golang.rs - select6::main" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let c1 = make<bool>(0)
+        defer drop_chan(move c1)
+        let c2 = make<bool>(0)
+        defer drop_chan(move c2)
+        let c3 = make<bool>(0)
+        defer drop_chan(move c3)
+        scope {
+            let t1 = fork { let _ = recv(c1) }
+            let t2 = fork {
+                let (at, _) = select_of(c1, c2)
+                assert at == 1
+                send(c3, true)
+                let _ = recv(c1)
+            }
+            let t3 = fork { send(c2, true) }
+            let _ = recv(c3)
+            send(c1, true)
+            send(c1, true)
+            t1.join_ok()
+            t2.join_ok()
+            t3.join_ok()
+        }
+    }
+}
+
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
+test "tests/golang.rs - select7::main" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        for recv in 1u64..4 {
+            for send in 1u64..4 { send_by(send, recv) }
+        }
+    }
+}
+
+// Differs: the tasks end when nobody reads the primes any more. In Rust they are left waiting.
+test "tests/golang.rs - sieve1::main" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let primes = make<i32>(1)
+        defer drop_chan(move primes)
+        let ch = make<i32>(1)
+        defer drop_chan(move ch)
+        scope {
+            let t1 = fork { generate(ch) }
+            let t2 = fork { sieve(primes, ch) }
+            for item in [2i32, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97] {
+                assert channel_port.some(recv(primes)) == item
+            }
+            close_r(primes)
+            t1.join_ok()
+            t2.join_ok()
+        }
+    }
+}
+
+// Differs: neither this nor Rust's test calls `send` or `recv`, which are in the helpers of the file.
+test "tests/golang.rs - zerosize::zero_size_struct" {
+    provide { crossbeam_channel.Rust } {
+        let c = make<ZeroSize>(0)
+        drop_chan(move c)
+    }
+}
+
+// Differs: neither this nor Rust's test calls `send` or `recv`, which are in the helpers of the file.
+test "tests/golang.rs - zerosize::zero_size_array" {
+    provide { crossbeam_channel.Rust } {
+        let c = make<[u8; 0]>(0)
+        drop_chan(move c)
+    }
+}
+
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
+@timeout(ms: 120_000)
+test "tests/golang.rs - chan_test::test_chan" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let n: i32 = 200
+        let messages_count: i32 = 100
+        for cap in 0..n {
+            {
+                // Ensure that receive from empty chan blocks.
+                let c = make<i32>(cap.to_u64())
+                defer drop_chan(move c)
+                let recv1: Atomic<u64> = Atomic.new(0)
+                let recv2: Atomic<u64> = Atomic.new(0)
+                scope {
+                    let t1 = fork {
+                        let _ = recv(c)
+                        recv1.store(1, .SeqCst)
+                    }
+                    let t2 = fork {
+                        let _ = recv(c)
+                        recv2.store(1, .SeqCst)
+                    }
+                    channel_port.pause(std.time.millis(1))
+                    assert recv1.load(.SeqCst) == 0 && recv2.load(.SeqCst) == 0
+                    // Ensure that non-blocking receive does not block.
+                    assert select_rx(c) is .None
+                    assert select_rx(c) is .None
+                    send(c, 0)
+                    send(c, 0)
+                    t1.join_ok()
+                    t2.join_ok()
+                }
+            }
+            {
+                // Ensure that send to full chan blocks.
+                let c = make<i32>(cap.to_u64())
+                defer drop_chan(move c)
+                send_all(c, cap)
+                let sent: Atomic<u64> = Atomic.new(0)
+                scope {
+                    let t = fork {
+                        send(c, 0)
+                        sent.store(1, .SeqCst)
+                    }
+                    channel_port.pause(std.time.millis(1))
+                    assert sent.load(.SeqCst) == 0
+                    // Ensure that non-blocking send does not block.
+                    assert !select_tx(c, 0)
+                    let _ = recv(c)
+                    t.join_ok()
+                }
+            }
+            {
+                // Ensure that we receive 0 from closed chan.
+                let c = make<i32>(cap.to_u64())
+                defer drop_chan(move c)
+                send_all(c, cap)
+                close_s(c)
+                for i in 0..cap { assert recv(c) == .Some(i) }
+                assert recv(c) is .None
+                assert try_recv(c) is .None
+            }
+            {
+                // Ensure that close unblocks receive.
+                let c = make<i32>(cap.to_u64())
+                defer drop_chan(move c)
+                let done = make<bool>(0)
+                defer drop_chan(move done)
+                scope {
+                    let t = fork {
+                        let v = try_recv(c)
+                        send(done, v is .None)
+                    }
+                    channel_port.pause(std.time.millis(1))
+                    close_s(c)
+                    assert recv(done) == .Some(true)
+                    t.join_ok()
+                }
+            }
+            {
+                // Send many integers,
+                // ensure that we receive them non-corrupted in FIFO order.
+                let c = make<i32>(cap.to_u64())
+                defer drop_chan(move c)
+                // Same, but using recv2.
+                for _ in 0..2 {
+                    scope {
+                        let t = fork { send_all(c, messages_count) }
+                        for i in 0..messages_count { assert recv(c) == .Some(i) }
+                        t.join_ok()
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
+test "tests/golang.rs - chan_test::test_nonblock_recv_race" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        for _ in 0..1000 {
+            let c = make<i32>(1)
+            defer drop_chan(move c)
+            send(c, 1)
+            scope {
+                let t = fork { assert select_rx(c) is .Some(_) }
+                close_s(c)
+                let _ = recv(c)
+                t.join_ok()
+            }
+        }
+    }
+}
+
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
+@timeout(ms: 120_000)
+test "tests/golang.rs - chan_test::test_nonblock_select_race" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let done = make<bool>(1)
+        defer drop_chan(move done)
+        for _ in 0..1000 {
+            let c1 = make<i32>(1)
+            defer drop_chan(move c1)
+            let c2 = make<i32>(1)
+            defer drop_chan(move c2)
+            send(c1, 1)
+            scope {
+                let t = fork { either(c1, c2, done) }
+                send(c2, 1)
+                let _ = select_rx(c1)
+                assert recv(done) == .Some(true)
+                t.join_ok()
+            }
+        }
+    }
+}
+
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
+@timeout(ms: 120_000)
+test "tests/golang.rs - chan_test::test_nonblock_select_race2" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let done = make<bool>(1)
+        defer drop_chan(move done)
+        for _ in 0..1000 {
+            let c1 = make<i32>(1)
+            defer drop_chan(move c1)
+            let c2 = make<i32>(0)
+            defer drop_chan(move c2)
+            send(c1, 1)
+            scope {
+                let t = fork { either(c1, c2, done) }
+                close_s(c2)
+                let _ = select_rx(c1)
+                assert recv(done) == .Some(true)
+                t.join_ok()
+            }
+        }
+    }
+}
+
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
+test "tests/golang.rs - chan_test::test_self_select" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        // Ensure that send/recv on the same chan in select
+        // does not crash nor deadlock.
+        for cap in [0u64, 10] {
+            let c = make<i32>(cap)
+            defer drop_chan(move c)
+            scope {
+                let ts = [fork {
+                    let s = tx(c)
+                    defer s.release()
+                    let r = rx(c)
+                    defer r.release()
+                    for i in 0..1000 {
+                        let sel = crossbeam_channel.Select.new()
+                        defer sel.release()
+                        let sends_first = p == 0 || i % 2 == 0
+                        if !sends_first { let _ = sel.recv(r) }
+                        let send_at = sel.send(s)
+                        if sends_first { let _ = sel.recv(r) }
+                        let oper = sel.select()
+                        if oper.index() == send_at { let _ = (try oper.send(s, p)) } else {
+                            let v = (try oper.recv(r)).ok()
+                            assert !(cap == 0 && v == .Some(p))
+                        }
+                    }
+                } for p in 0i32..2]
+                for t in move ts { t.join_ok() }
+            }
+        }
+    }
+}
+
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
+@timeout(ms: 120_000)
+test "tests/golang.rs - chan_test::test_select_stress" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let n: u64 = 10_000
+        let c: std.Vec<Mutex<Chan<i32>>> = [make<i32>(cap) for cap in [0u64, 0, 2, 3]]
+        // There are 4 goroutines that send N values on each of the chans,
+        // + 4 goroutines that receive N values on each of the chans,
+        // + 1 goroutine that sends N values on each of the chans in a single select,
+        // + 1 goroutine that receives N values on each of the chans in a single select.
+        // All these sends, receives and selects interact chaotically at runtime,
+        // but we are careful that this whole construct does not deadlock.
+        scope {
+            let senders = [fork { for _ in 0..n { send(c[k], 0) } } for k in 0u64..4]
+            let receivers = [fork { for _ in 0..n { let _ = recv(c[k]) } } for k in 0u64..4]
+            let t1 = fork { through_all(c, n, false) }
+            let t2 = fork { through_all(c, n, true) }
+            for t in move senders { t.join_ok() }
+            for t in move receivers { t.join_ok() }
+            t1.join_ok()
+            t2.join_ok()
+        }
+        for x in move c { drop_chan(move x) }
+    }
+}
+
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
+@timeout(ms: 120_000)
+test "tests/golang.rs - chan_test::test_select_fairness" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let trials: u64 = 10_000
+        let c1 = make<u8>(trials + 1)
+        defer drop_chan(move c1)
+        let c2 = make<u8>(trials + 1)
+        defer drop_chan(move c2)
+        for _ in 0..trials + 1 {
+            send(c1, 1)
+            send(c2, 2)
+        }
+        let c3 = make<u8>(0)
+        defer drop_chan(move c3)
+        let c4 = make<u8>(0)
+        defer drop_chan(move c4)
+        let out = make<u8>(0)
+        defer drop_chan(move out)
+        let done = make<u8>(0)
+        defer drop_chan(move done)
+        scope {
+            let t = fork {
+                let rs: std.Vec<crossbeam_channel.Receiver<u8>> = [rx(c3), rx(c4), rx(c1), rx(c2)]
+                let to = tx(out)
+                let end = rx(done)
+                while true {
+                    let sel = crossbeam_channel.Select.new()
+                    defer sel.release()
+                    for r in rs { let _ = sel.recv(r) }
+                    let oper = sel.select()
+                    let at = oper.index()
+                    let b = channel_port.ok(try oper.recv(rs[at]))
+                    let sel = crossbeam_channel.Select.new()
+                    defer sel.release()
+                    let _ = sel.send(to)
+                    let _ = sel.recv(end)
+                    let oper = sel.select()
+                    if oper.index() == 0 { let _ = (try oper.send(to, b)) } else {
+                        let _ = (try oper.recv(end))
+                        break
+                    }
+                }
+                for r in move rs { r.release() }
+                to.release()
+                end.release()
+            }
+            let cnt1: u64 = 0
+            let cnt2: u64 = 0
+            for _ in 0..trials {
+                match recv(out) {
+                    .Some(1) => { cnt1 += 1 },
+                    .Some(2) => { cnt2 += 1 },
+                    _ => { assert false },
+                }
+            }
+            // If the select in the goroutine is fair,
+            // cnt1 and cnt2 should be about the same value.
+            // With 10,000 trials, the expected margin of error at
+            // a confidence level of five nines is 4.4172 / (2 * Sqrt(10000)).
+            let r = cnt1.to_f64() / trials.to_f64()
+            let e = if r < 0.5 { 0.5 - r } else { r - 0.5 }
+            assert e <= 4.4172 / (2.0 * 100.0)
+            close_s(done)
+            t.join_ok()
+        }
+    }
+}
+
+// Differs: a message has the type `Mt` instead of `Box<dyn Any>`, that the full channel takes none is asserted, and neither this nor Rust's test calls `recv`.
+test "tests/golang.rs - chan_test::test_chan_send_interface" {
+    provide { crossbeam_channel.Rust } {
+        let c = make<Mt>(1)
+        defer drop_chan(move c)
+        send(c, Mt {})
+        assert !select_tx(c, Mt {})
+        let s = tx(c)
+        defer s.release()
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let _ = sel.send(s)
+        let _ = sel.send(s)
+        match (try sel.try_select()) {
+            .Ok(oper) => { let _ = (try oper.send(s, Mt {})) },
+            .Err(_) => {},
+        }
+    }
+}
+
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
+@timeout(ms: 120_000)
+test "tests/golang.rs - chan_test::test_pseudo_random_send" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let n: u64 = 100
+        for cap in 0..n {
+            let c = make<i32>(cap)
+            defer drop_chan(move c)
+            let ones: Atomic<u64> = Atomic.new(0)
+            scope {
+                let t = fork {
+                    for _ in 0..n {
+                        channel_port.yield_now()
+                        if channel_port.some(recv(c)) == 1 { let _ = ones.fetch_add(1, .SeqCst) }
+                    }
+                }
+                let s = tx(c)
+                defer s.release()
+                for _ in 0..n {
+                    let sel = crossbeam_channel.Select.new()
+                    defer sel.release()
+                    let _ = sel.send(s)
+                    let _ = sel.send(s)
+                    let oper = sel.select()
+                    let message: i32 = if oper.index() == 0 { 1 } else { 0 }
+                    let _ = (try oper.send(s, message))
+                }
+                t.join_ok()
+            }
+            let n1 = ones.load(.SeqCst)
+            let n0 = n - n1
+            assert n0 > n / 10 && n1 > n / 10
+        }
+    }
+}
+
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
+@timeout(ms: 120_000)
+test "tests/golang.rs - chan_test::test_multi_consumer" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let nwork: u64 = 23
+        let niter: u64 = 271_828
+        let pn: std.Vec<i32> = [2, 3, 7, 11, 13, 17, 19, 23, 27, 31]
+        let q = make<i32>(nwork * 3)
+        defer drop_chan(move q)
+        let results = make<i32>(nwork * 3)
+        defer drop_chan(move results)
+        let expect: Atomic<i64> = Atomic.new(0)
+        scope {
+            let t = fork {
+                scope {
+                    let workers = [fork {
+                        while recv(q) is .Some(v) {
+                            if pn[w % pn.len()] == v { channel_port.yield_now() }
+                            send(results, v)
+                        }
+                    } for w in 0..nwork]
+                    for i in 0..niter {
+                        let v = pn[i % pn.len()]
+                        let _ = expect.fetch_add(v.to_i64(), .SeqCst)
+                        send(q, v)
+                    }
+                    close_s(q)
+                    for t in move workers { t.join_ok() }
+                }
+                close_s(results)
+            }
+            let n: u64 = 0
+            let s: i64 = 0
+            while recv(results) is .Some(v) {
+                n += 1
+                s += v.to_i64()
+            }
+            t.join_ok()
+            assert n == niter && s == expect.load(.SeqCst)
+        }
+    }
+}
+
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
+test "tests/golang.rs - chan_test::test_select_duplicate_channel" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        // This test makes sure we can queue a G on
+        // the same channel multiple times.
+        let c = make<i32>(0)
+        defer drop_chan(move c)
+        let d = make<i32>(0)
+        defer drop_chan(move d)
+        let e = make<i32>(0)
+        defer drop_chan(move e)
+        scope {
+            let t1 = fork {
+                let rs: std.Vec<crossbeam_channel.Receiver<i32>> = [rx(c), rx(d), rx(e)]
+                {
+                    let sel = crossbeam_channel.Select.new()
+                    defer sel.release()
+                    for r in rs { let _ = sel.recv(r) }
+                    let oper = sel.select()
+                    let at = oper.index()
+                    let _ = (try oper.recv(rs[at]))
+                }
+                for r in move rs { r.release() }
+                send(e, 9)
+            }
+            channel_port.pause(std.time.millis(1))
+            let t2 = fork { let _ = recv(c) }
+            channel_port.pause(std.time.millis(1))
+            send(d, 7)
+            let _ = recv(e)
+            send(c, 8)
+            t1.join_ok()
+            t2.join_ok()
+        }
+    }
+}
+
+// Differs: the tasks are joined instead of counted in `nproc`, and `expect` and the sending and receiving of each value are assertions.
+@timeout(ms: 120_000)
+test "tests/golang.rs - chan::main" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let tot = Totals { tots: Atomic.new(0), totr: Atomic.new(0) }
+        let randx: Mutex<i32> = Mutex.new(0)
+        let cval: i32 = 0
+        for cap in [0u64, 1, 10, 100] {
+            // Direct send to direct recv
+            run_vals(cap, 4, mut cval, tot, randx, [0, 1, 2, 3], [0, 1, 2, 3], [])
+            // Direct send to select recv
+            run_vals(cap, 4, mut cval, tot, randx, [0, 1, 2, 3], [], [([0, 1, 2, 3], [4, 4, 4, 4])])
+            // Select send to direct recv
+            run_vals(cap, 4, mut cval, tot, randx, [], [0, 1, 2, 3], [([4, 4, 4, 4], [0, 1, 2, 3])])
+            // Select send to select recv, 4 channels
+            run_vals(cap, 4, mut cval, tot, randx, [], [], [([4, 4, 4, 4], [0, 1, 2, 3]), ([0, 1, 2, 3], [4, 4, 4, 4])])
+            // Select send to select recv, 8 channels
+            run_vals(cap, 8, mut cval, tot, randx, [], [], [([4, 5, 6, 7], [0, 1, 2, 3]), ([0, 1, 2, 3], [4, 5, 6, 7])])
+            // Direct and select send to direct and select recv
+            run_vals(cap, 12, mut cval, tot, randx, [4, 5, 6, 7], [8, 9, 10, 11], [([4, 5, 6, 7], [0, 1, 2, 3]), ([0, 1, 2, 3], [8, 9, 10, 11])])
+        }
+        let _ = Mutex.into_inner(move randx)
+        // buffer sizes, tests 1,2,3,4 channels, test 5 channels, test 6 channels, sends/recvs on a channel
+        let t: u32 = 4 * (4 * 4 + 8 + 12) * 76
+        assert tot.tots.load(.SeqCst) == t && tot.totr.load(.SeqCst) == t
+    }
+}
+
+// Differs: `h` is asserted where Rust panics, and the tasks end when the channel is closed. In Rust they are left waiting.
+test "tests/golang.rs - chan1::main" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        // sent messages, receiving "goroutines", channel buffering
+        let n: u64 = 1000
+        let m: u64 = 10
+        let w: u64 = 2
+        let h: Mutex<std.Vec<u64>> = Mutex.new([0u64 for _ in 0..n])
+        let c = make<u64>(w)
+        scope {
+            let ts = [fork {
+                while recv(c) is .Some(r) {
+                    Mutex.with(h, { mut data =>
+                        assert data[r] == 1
+                        data[r] = 2
+                    })
+                }
+            } for _ in 0..m]
+            channel_port.yield_now()
+            for r in 0..n {
+                Mutex.with(h, { mut data =>
+                    assert data[r] == 0
+                    data[r] = 1
+                })
+                send(c, r)
+            }
+            close_s(c)
+            for t in move ts { t.join_ok() }
+        }
+        drop_chan(move c)
+        assert Mutex.into_inner(move h) == [2u64 for _ in 0..n]
+    }
+}

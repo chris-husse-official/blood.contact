@@ -1,0 +1,467 @@
+# The tests of crossbeam-channel 0.5.17. Made by `just port-list crossbeam-channel`, never by hand.
+# commit 2920c984290229ab4e0ca0452ef09e48a82063f3
+# For each: how many assertions, whether one of them is that it panics, where it is, what it calls of the crate, its name.
+1	-	tests/after.rs:47	after,capacity	tests/after.rs - capacity
+1	-	tests/after.rs:299	after,recv	tests/after.rs - fairness
+1	-	tests/after.rs:317	after,recv	tests/after.rs - fairness_duplicates
+6	-	tests/after.rs:18	after,recv,try_recv	tests/after.rs - fire
+9	-	tests/after.rs:57	after,is_empty,is_full,try_recv	tests/after.rs - len_empty_full
+1	-	tests/after.rs:230	after,ready,recv,try_recv	tests/after.rs - ready
+5	-	tests/after.rs:94	after,recv,try_recv	tests/after.rs - recv
+0	-	tests/after.rs:154	after,recv	tests/after.rs - recv_race
+9	-	tests/after.rs:110	after,recv_timeout,try_recv	tests/after.rs - recv_timeout
+0	-	tests/after.rs:132	after,recv	tests/after.rs - recv_two
+1	-	tests/after.rs:186	after,index,recv,select	tests/after.rs - select
+0	-	tests/after.rs:273	after,try_recv	tests/after.rs - stress_clone
+0	-	tests/after.rs:167	after,recv	tests/after.rs - stress_default
+5	-	tests/after.rs:78	after,try_recv	tests/after.rs - try_recv
+2	-	tests/array.rs:33	bounded,capacity	tests/array.rs - capacity
+0	-	tests/array.rs:661	bounded,recv,send	tests/array.rs - channel_through_channel
+1	-	tests/array.rs:345	bounded,recv	tests/array.rs - disconnect_wakes_receiver
+2	-	tests/array.rs:328	bounded,send	tests/array.rs - disconnect_wakes_sender
+2	-	tests/array.rs:509	bounded,recv,send	tests/array.rs - drops
+1	-	tests/array.rs:589	bounded,recv,send	tests/array.rs - fairness
+1	-	tests/array.rs:614	bounded,recv,send	tests/array.rs - fairness_duplicates
+14	-	tests/array.rs:262	bounded,recv,send	tests/array.rs - len
+24	-	tests/array.rs:42	bounded,is_empty,is_full,recv,send	tests/array.rs - len_empty_full
+0	-	tests/array.rs:566	bounded,send,try_recv	tests/array.rs - linearizable
+1	-	tests/array.rs:386	bounded,recv,send	tests/array.rs - mpmc
+5	-	tests/array.rs:702	bounded,send	tests/array.rs - panic_on_drop
+4	-	tests/array.rs:101	bounded,recv,send	tests/array.rs - recv
+4	-	tests/array.rs:246	bounded,recv,send	tests/array.rs - recv_after_disconnect
+1	-	tests/array.rs:640	bounded,recv,send	tests/array.rs - recv_in_send
+3	-	tests/array.rs:124	bounded,recv_timeout,send	tests/array.rs - recv_timeout
+3	-	tests/array.rs:168	bounded,recv,send	tests/array.rs - send
+3	-	tests/array.rs:228	bounded,send,send_timeout,try_send	tests/array.rs - send_after_disconnect
+8	-	tests/array.rs:192	bounded,recv,send,send_timeout	tests/array.rs - send_timeout
+2	-	tests/array.rs:220	bounded,send_timeout	tests/array.rs - send_timeout_nonfull_expired
+4	-	tests/array.rs:20	bounded,recv,recv_timeout,send,try_recv	tests/array.rs - smoke
+2	-	tests/array.rs:361	bounded,recv,send	tests/array.rs - spsc
+0	-	tests/array.rs:439	bounded,send,try_iter	tests/array.rs - stress_iter
+0	-	tests/array.rs:421	bounded,recv,send	tests/array.rs - stress_oneshot
+1	-	tests/array.rs:472	bounded,recv_timeout,send_timeout	tests/array.rs - stress_timeout_two_threads
+3	-	tests/array.rs:81	bounded,send,try_recv	tests/array.rs - try_recv
+7	-	tests/array.rs:145	bounded,recv,try_recv,try_send	tests/array.rs - try_send
+0	-	tests/golang.rs:2128	bounded,never,recv,send	tests/golang.rs - chan1::main
+0	-	tests/golang.rs:2054	bounded,never,recv,send	tests/golang.rs - chan::main
+0	-	tests/golang.rs:960	bounded,never,recv,send,try_recv	tests/golang.rs - chan_test::test_chan
+0	-	tests/golang.rs:1425	bounded,never,recv,send	tests/golang.rs - chan_test::test_chan_send_interface
+0	-	tests/golang.rs:1489	bounded,never,recv,send	tests/golang.rs - chan_test::test_multi_consumer
+0	-	tests/golang.rs:1107	bounded,never,recv,send	tests/golang.rs - chan_test::test_nonblock_recv_race
+0	-	tests/golang.rs:1131	bounded,never,recv,send	tests/golang.rs - chan_test::test_nonblock_select_race
+0	-	tests/golang.rs:1167	bounded,never,recv,send	tests/golang.rs - chan_test::test_nonblock_select_race2
+0	-	tests/golang.rs:1444	bounded,never,recv,send	tests/golang.rs - chan_test::test_pseudo_random_send
+0	-	tests/golang.rs:1541	bounded,never,recv,send	tests/golang.rs - chan_test::test_select_duplicate_channel
+0	-	tests/golang.rs:1358	bounded,never,recv,send	tests/golang.rs - chan_test::test_select_fairness
+0	-	tests/golang.rs:1249	bounded,index,never,recv,select,send	tests/golang.rs - chan_test::test_select_stress
+0	-	tests/golang.rs:1203	bounded,never,recv,send	tests/golang.rs - chan_test::test_self_select
+0	-	tests/golang.rs:308	bounded,never,recv,send	tests/golang.rs - doubleselect::main
+0	-	tests/golang.rs:339	bounded,never,recv,send	tests/golang.rs - fifo::asynch_fifo
+0	-	tests/golang.rs:360	bounded,never,recv,send	tests/golang.rs - fifo::synch_fifo
+0	-	tests/golang.rs:388	bounded,never,recv,send	tests/golang.rs - goroutines::main
+0	-	tests/golang.rs:461	bounded,never,recv,send,tick	tests/golang.rs - nonblock::main
+1	-	tests/golang.rs:736	bounded,never,recv,send,unbounded	tests/golang.rs - select2::main
+1	-	tests/golang.rs:784	bounded,never,recv,send	tests/golang.rs - select4::main
+0	-	tests/golang.rs:800	bounded,never,recv,send	tests/golang.rs - select6::main
+0	-	tests/golang.rs:871	bounded,never,recv,send	tests/golang.rs - select7::main
+4	-	tests/golang.rs:679	bounded,never,recv,send	tests/golang.rs - select::main
+0	-	tests/golang.rs:918	bounded,never,recv,send	tests/golang.rs - sieve1::main
+0	-	tests/golang.rs:950	bounded,never,recv,send	tests/golang.rs - zerosize::zero_size_array
+0	-	tests/golang.rs:944	bounded,never,recv,send	tests/golang.rs - zerosize::zero_size_struct
+1	-	tests/iter.rs:7	recv,send,unbounded	tests/iter.rs - nested_recv_iter
+3	-	tests/iter.rs:100	send,unbounded	tests/iter.rs - recv_into_iter_borrowed
+3	-	tests/iter.rs:86	send,unbounded	tests/iter.rs - recv_into_iter_owned
+1	-	tests/iter.rs:30	recv,send,unbounded	tests/iter.rs - recv_iter_break
+0	-	tests/iter.rs:58	send,try_iter,unbounded	tests/iter.rs - recv_try_iter
+2	-	tests/list.rs:33	capacity,unbounded	tests/list.rs - capacity
+0	-	tests/list.rs:553	recv,send,unbounded	tests/list.rs - channel_through_channel
+1	-	tests/list.rs:250	recv,unbounded	tests/list.rs - disconnect_wakes_receiver
+2	-	tests/list.rs:412	recv,send,try_send,unbounded	tests/list.rs - drops
+1	-	tests/list.rs:492	recv,send,unbounded	tests/list.rs - fairness
+1	-	tests/list.rs:517	recv,send,unbounded	tests/list.rs - fairness_duplicates
+6	-	tests/list.rs:229	recv,send,unbounded	tests/list.rs - len
+18	-	tests/list.rs:40	is_empty,is_full,recv,send,unbounded	tests/list.rs - len_empty_full
+0	-	tests/list.rs:469	send,try_recv,unbounded	tests/list.rs - linearizable
+2	-	tests/list.rs:291	recv,send,try_recv,unbounded	tests/list.rs - mpmc
+4	-	tests/list.rs:91	recv,send,unbounded	tests/list.rs - recv
+4	-	tests/list.rs:213	recv,send,unbounded	tests/list.rs - recv_after_disconnect
+1	-	tests/list.rs:543	recv,send,unbounded	tests/list.rs - recv_in_send
+3	-	tests/list.rs:114	recv_timeout,send,unbounded	tests/list.rs - recv_timeout
+2	-	tests/list.rs:135	recv_timeout,send,unbounded	tests/list.rs - recv_timeout_nonempty_expired
+2	-	tests/list.rs:160	send,unbounded	tests/list.rs - send
+3	-	tests/list.rs:195	send,send_timeout,try_send,unbounded	tests/list.rs - send_after_disconnect
+2	-	tests/list.rs:176	send_timeout,unbounded	tests/list.rs - send_timeout
+4	-	tests/list.rs:20	recv,recv_timeout,send,try_recv,try_send,unbounded	tests/list.rs - smoke
+2	-	tests/list.rs:266	recv,send,unbounded	tests/list.rs - spsc
+0	-	tests/list.rs:596	send,try_iter,unbounded	tests/list.rs - stack_overflow
+0	-	tests/list.rs:346	send,try_iter,unbounded	tests/list.rs - stress_iter
+0	-	tests/list.rs:328	recv,send,unbounded	tests/list.rs - stress_oneshot
+1	-	tests/list.rs:379	recv_timeout,send,unbounded	tests/list.rs - stress_timeout_two_threads
+3	-	tests/list.rs:71	send,try_recv,unbounded	tests/list.rs - try_recv
+2	-	tests/list.rs:144	try_send,unbounded	tests/list.rs - try_send
+0	-	tests/mpsc.rs:309	recv,send,unbounded	tests/mpsc.rs - channel_tests::chan_gone_concurrent
+0	-	tests/mpsc.rs:937	recv,send,unbounded	tests/mpsc.rs - channel_tests::destroy_upgraded_shared_port_when_sender_still_active
+0	-	tests/mpsc.rs:215	send,unbounded	tests/mpsc.rs - channel_tests::drop_full
+0	-	tests/mpsc.rs:221	send,unbounded	tests/mpsc.rs - channel_tests::drop_full_shared
+1	-	tests/mpsc.rs:961	send,unbounded	tests/mpsc.rs - channel_tests::issue_32114
+2	-	tests/mpsc.rs:403	recv,send,unbounded	tests/mpsc.rs - channel_tests::no_runtime
+1	-	tests/mpsc.rs:516	recv,unbounded	tests/mpsc.rs - channel_tests::oneshot_multi_task_recv_then_close
+1	-	tests/mpsc.rs:505	recv,send,unbounded	tests/mpsc.rs - channel_tests::oneshot_multi_task_recv_then_send
+0	-	tests/mpsc.rs:530	unbounded	tests/mpsc.rs - channel_tests::oneshot_multi_thread_close_stress
+1	-	tests/mpsc.rs:568	recv,unbounded	tests/mpsc.rs - channel_tests::oneshot_multi_thread_recv_close_stress
+0	-	tests/mpsc.rs:547	send,unbounded	tests/mpsc.rs - channel_tests::oneshot_multi_thread_send_close_stress
+1	-	tests/mpsc.rs:595	recv,send,unbounded	tests/mpsc.rs - channel_tests::oneshot_multi_thread_send_recv_stress
+0	-	tests/mpsc.rs:426	unbounded	tests/mpsc.rs - channel_tests::oneshot_single_thread_close_chan_first
+0	-	tests/mpsc.rs:419	unbounded	tests/mpsc.rs - channel_tests::oneshot_single_thread_close_port_first
+2	-	tests/mpsc.rs:491	try_recv,unbounded	tests/mpsc.rs - channel_tests::oneshot_single_thread_peek_close
+2	-	tests/mpsc.rs:483	send,try_recv,unbounded	tests/mpsc.rs - channel_tests::oneshot_single_thread_peek_data
+1	-	tests/mpsc.rs:499	try_recv,unbounded	tests/mpsc.rs - channel_tests::oneshot_single_thread_peek_open
+1	-	tests/mpsc.rs:441	recv,unbounded	tests/mpsc.rs - channel_tests::oneshot_single_thread_recv_chan_close
+3	-	tests/mpsc.rs:653	recv_timeout,send,unbounded	tests/mpsc.rs - channel_tests::oneshot_single_thread_recv_timeout
+1	-	tests/mpsc.rs:433	send,unbounded	tests/mpsc.rs - channel_tests::oneshot_single_thread_send_port_close
+1	-	tests/mpsc.rs:448	recv,send,unbounded	tests/mpsc.rs - channel_tests::oneshot_single_thread_send_then_recv
+1	-	tests/mpsc.rs:476	recv,unbounded	tests/mpsc.rs - channel_tests::oneshot_single_thread_try_recv_closed
+1	-	tests/mpsc.rs:469	recv,send,unbounded	tests/mpsc.rs - channel_tests::oneshot_single_thread_try_recv_open
+1	-	tests/mpsc.rs:462	send,unbounded	tests/mpsc.rs - channel_tests::oneshot_single_thread_try_send_closed
+2	-	tests/mpsc.rs:455	recv,send,unbounded	tests/mpsc.rs - channel_tests::oneshot_single_thread_try_send_open
+0	-	tests/mpsc.rs:272	recv,send,unbounded	tests/mpsc.rs - channel_tests::port_gone_concurrent
+0	-	tests/mpsc.rs:282	recv,send,unbounded	tests/mpsc.rs - channel_tests::port_gone_concurrent_shared
+0	-	tests/mpsc.rs:743	recv,send,unbounded	tests/mpsc.rs - channel_tests::recv_a_lot
+1	-	tests/mpsc.rs:389	recv,send,unbounded	tests/mpsc.rs - channel_tests::recv_from_outside_runtime
+2	-	tests/mpsc.rs:697	recv_timeout,unbounded	tests/mpsc.rs - channel_tests::recv_timeout_upgrade
+1	-	tests/mpsc.rs:369	recv,send,unbounded	tests/mpsc.rs - channel_tests::send_from_outside_runtime
+0	-	tests/mpsc.rs:788	recv,send,unbounded	tests/mpsc.rs - channel_tests::shared_chan_stress
+2	-	tests/mpsc.rs:760	recv,recv_timeout,send,unbounded	tests/mpsc.rs - channel_tests::shared_recv_timeout
+1	-	tests/mpsc.rs:208	recv,send,unbounded	tests/mpsc.rs - channel_tests::smoke
+1	-	tests/mpsc.rs:293	recv,unbounded	tests/mpsc.rs - channel_tests::smoke_chan_gone
+1	-	tests/mpsc.rs:300	recv,unbounded	tests/mpsc.rs - channel_tests::smoke_chan_gone_shared
+1	-	tests/mpsc.rs:249	send,unbounded	tests/mpsc.rs - channel_tests::smoke_port_gone
+2	-	tests/mpsc.rs:229	recv,send,unbounded	tests/mpsc.rs - channel_tests::smoke_shared
+1	-	tests/mpsc.rs:256	send,unbounded	tests/mpsc.rs - channel_tests::smoke_shared_port_gone
+1	-	tests/mpsc.rs:263	send,unbounded	tests/mpsc.rs - channel_tests::smoke_shared_port_gone2
+1	-	tests/mpsc.rs:239	recv,send,unbounded	tests/mpsc.rs - channel_tests::smoke_threads
+1	-	tests/mpsc.rs:612	recv,send,unbounded	tests/mpsc.rs - channel_tests::stream_send_recv_stress
+1	-	tests/mpsc.rs:320	recv,send,unbounded	tests/mpsc.rs - channel_tests::stress
+2	-	tests/mpsc.rs:708	recv_timeout,send,unbounded	tests/mpsc.rs - channel_tests::stress_recv_timeout_shared
+2	-	tests/mpsc.rs:666	recv_timeout,send,unbounded	tests/mpsc.rs - channel_tests::stress_recv_timeout_two_threads
+2	-	tests/mpsc.rs:339	recv,send,try_recv,unbounded	tests/mpsc.rs - channel_tests::stress_shared
+1	-	tests/mpsc.rs:809	recv,send,unbounded	tests/mpsc.rs - channel_tests::test_nested_recv_iter
+3	-	tests/mpsc.rs:898	send,unbounded	tests/mpsc.rs - channel_tests::test_recv_into_iter_borrowed
+3	-	tests/mpsc.rs:884	send,unbounded	tests/mpsc.rs - channel_tests::test_recv_into_iter_owned
+1	-	tests/mpsc.rs:830	recv,send,unbounded	tests/mpsc.rs - channel_tests::test_recv_iter_break
+1	-	tests/mpsc.rs:856	send,try_iter,unbounded	tests/mpsc.rs - channel_tests::test_recv_try_iter
+4	-	tests/mpsc.rs:910	recv,send,try_recv,unbounded	tests/mpsc.rs - channel_tests::try_recv_states
+6	-	tests/mpsc.rs:1793	recv,send,try_recv,unbounded	tests/mpsc.rs - select_tests::both_ready
+1	-	tests/mpsc.rs:1855	recv,send,try_recv,unbounded	tests/mpsc.rs - select_tests::cloning
+1	-	tests/mpsc.rs:1879	recv,send,try_recv,unbounded	tests/mpsc.rs - select_tests::cloning2
+0	-	tests/mpsc.rs:1902	recv,send,unbounded	tests/mpsc.rs - select_tests::cloning3
+1	-	tests/mpsc.rs:1752	recv,unbounded	tests/mpsc.rs - select_tests::closed
+0	-	tests/mpsc.rs:2014	recv,send,unbounded	tests/mpsc.rs - select_tests::oneshot_data_waiting
+0	-	tests/mpsc.rs:1924	recv,send,unbounded	tests/mpsc.rs - select_tests::preflight1
+0	-	tests/mpsc.rs:1933	recv,send,unbounded	tests/mpsc.rs - select_tests::preflight2
+0	-	tests/mpsc.rs:1943	recv,send,unbounded	tests/mpsc.rs - select_tests::preflight3
+0	-	tests/mpsc.rs:1953	recv,send,unbounded	tests/mpsc.rs - select_tests::preflight4
+0	-	tests/mpsc.rs:1962	recv,send,unbounded	tests/mpsc.rs - select_tests::preflight5
+0	-	tests/mpsc.rs:1972	recv,send,unbounded	tests/mpsc.rs - select_tests::preflight6
+0	-	tests/mpsc.rs:1982	recv,unbounded	tests/mpsc.rs - select_tests::preflight7
+0	-	tests/mpsc.rs:1991	recv,send,unbounded	tests/mpsc.rs - select_tests::preflight8
+0	-	tests/mpsc.rs:2002	recv,send,unbounded	tests/mpsc.rs - select_tests::preflight9
+0	-	tests/mpsc.rs:2056	recv,send,unbounded	tests/mpsc.rs - select_tests::shared_data_waiting
+4	-	tests/mpsc.rs:1710	recv,send,unbounded	tests/mpsc.rs - select_tests::smoke
+1	-	tests/mpsc.rs:1735	recv,send,unbounded	tests/mpsc.rs - select_tests::smoke2
+0	-	tests/mpsc.rs:2033	recv,send,unbounded	tests/mpsc.rs - select_tests::stream_data_waiting
+2	-	tests/mpsc.rs:1822	recv,send,unbounded	tests/mpsc.rs - select_tests::stress
+1	-	tests/mpsc.rs:2078	bounded,recv,send	tests/mpsc.rs - select_tests::sync1
+1	-	tests/mpsc.rs:2087	bounded,recv,send	tests/mpsc.rs - select_tests::sync2
+4	-	tests/mpsc.rs:2102	bounded,recv,send,unbounded	tests/mpsc.rs - select_tests::sync3
+2	-	tests/mpsc.rs:1764	recv,send,unbounded	tests/mpsc.rs - select_tests::unblocks
+0	-	tests/mpsc.rs:1080	bounded,recv,send	tests/mpsc.rs - sync_channel_tests::chan_gone_concurrent
+0	-	tests/mpsc.rs:1586	bounded,recv,send	tests/mpsc.rs - sync_channel_tests::destroy_upgraded_shared_port_when_sender_still_active
+0	-	tests/mpsc.rs:990	bounded,send	tests/mpsc.rs - sync_channel_tests::drop_full
+0	-	tests/mpsc.rs:1683	bounded,recv,try_send	tests/mpsc.rs - sync_channel_tests::issue_15761
+1	-	tests/mpsc.rs:1338	bounded,recv	tests/mpsc.rs - sync_channel_tests::oneshot_multi_task_recv_then_close
+1	-	tests/mpsc.rs:1327	bounded,recv,send	tests/mpsc.rs - sync_channel_tests::oneshot_multi_task_recv_then_send
+0	-	tests/mpsc.rs:1352	bounded	tests/mpsc.rs - sync_channel_tests::oneshot_multi_thread_close_stress
+1	-	tests/mpsc.rs:1390	bounded,recv	tests/mpsc.rs - sync_channel_tests::oneshot_multi_thread_recv_close_stress
+0	-	tests/mpsc.rs:1369	bounded,send	tests/mpsc.rs - sync_channel_tests::oneshot_multi_thread_send_close_stress
+1	-	tests/mpsc.rs:1416	bounded,recv,send	tests/mpsc.rs - sync_channel_tests::oneshot_multi_thread_send_recv_stress
+0	-	tests/mpsc.rs:1233	bounded	tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_close_chan_first
+0	-	tests/mpsc.rs:1226	bounded	tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_close_port_first
+2	-	tests/mpsc.rs:1313	bounded,try_recv	tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_peek_close
+2	-	tests/mpsc.rs:1305	bounded,send,try_recv	tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_peek_data
+1	-	tests/mpsc.rs:1321	bounded,try_recv	tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_peek_open
+1	-	tests/mpsc.rs:1248	bounded,recv	tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_recv_chan_close
+1	-	tests/mpsc.rs:1240	bounded,send	tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_send_port_close
+1	-	tests/mpsc.rs:1255	bounded,recv,send	tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_send_then_recv
+1	-	tests/mpsc.rs:1289	bounded,recv	tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_recv_closed
+2	-	tests/mpsc.rs:1296	bounded,send,try_recv	tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_recv_closed_with_data
+1	-	tests/mpsc.rs:1282	bounded,recv,send	tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_recv_open
+1	-	tests/mpsc.rs:1269	bounded,try_send	tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_send_closed
+1	-	tests/mpsc.rs:1276	bounded,try_send	tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_send_closed2
+2	-	tests/mpsc.rs:1262	bounded,recv,try_send	tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_send_open
+0	-	tests/mpsc.rs:1043	bounded,recv,send	tests/mpsc.rs - sync_channel_tests::port_gone_concurrent
+0	-	tests/mpsc.rs:1053	bounded,recv,send	tests/mpsc.rs - sync_channel_tests::port_gone_concurrent_shared
+0	-	tests/mpsc.rs:1474	bounded,recv,send	tests/mpsc.rs - sync_channel_tests::recv_a_lot
+2	-	tests/mpsc.rs:1006	bounded,recv_timeout,send	tests/mpsc.rs - sync_channel_tests::recv_timeout
+1	-	tests/mpsc.rs:1610	bounded,recv,send	tests/mpsc.rs - sync_channel_tests::send1
+1	-	tests/mpsc.rs:1620	bounded,send	tests/mpsc.rs - sync_channel_tests::send2
+2	-	tests/mpsc.rs:1630	bounded,send	tests/mpsc.rs - sync_channel_tests::send3
+2	-	tests/mpsc.rs:1641	bounded,recv,send,unbounded	tests/mpsc.rs - sync_channel_tests::send4
+0	-	tests/mpsc.rs:1491	bounded,recv,send	tests/mpsc.rs - sync_channel_tests::shared_chan_stress
+1	-	tests/mpsc.rs:983	bounded,recv,send	tests/mpsc.rs - sync_channel_tests::smoke
+1	-	tests/mpsc.rs:1064	bounded,recv	tests/mpsc.rs - sync_channel_tests::smoke_chan_gone
+1	-	tests/mpsc.rs:1071	bounded,recv	tests/mpsc.rs - sync_channel_tests::smoke_chan_gone_shared
+1	-	tests/mpsc.rs:1027	bounded,send	tests/mpsc.rs - sync_channel_tests::smoke_port_gone
+2	-	tests/mpsc.rs:996	bounded,recv,send	tests/mpsc.rs - sync_channel_tests::smoke_shared
+1	-	tests/mpsc.rs:1034	bounded,send	tests/mpsc.rs - sync_channel_tests::smoke_shared_port_gone2
+1	-	tests/mpsc.rs:1017	bounded,recv,send	tests/mpsc.rs - sync_channel_tests::smoke_threads
+1	-	tests/mpsc.rs:1433	bounded,recv,send	tests/mpsc.rs - sync_channel_tests::stream_send_recv_stress
+1	-	tests/mpsc.rs:1091	bounded,recv,send	tests/mpsc.rs - sync_channel_tests::stress
+3	-	tests/mpsc.rs:1141	bounded,recv,recv_timeout,send,try_recv	tests/mpsc.rs - sync_channel_tests::stress_recv_timeout_shared
+2	-	tests/mpsc.rs:1110	bounded,recv_timeout,send	tests/mpsc.rs - sync_channel_tests::stress_recv_timeout_two_threads
+2	-	tests/mpsc.rs:1190	bounded,recv,send,try_recv	tests/mpsc.rs - sync_channel_tests::stress_shared
+1	-	tests/mpsc.rs:1512	bounded,recv,send	tests/mpsc.rs - sync_channel_tests::test_nested_recv_iter
+1	-	tests/mpsc.rs:1533	bounded,recv,send,try_send	tests/mpsc.rs - sync_channel_tests::test_recv_iter_break
+4	-	tests/mpsc.rs:1559	bounded,recv,send,try_recv	tests/mpsc.rs - sync_channel_tests::try_recv_states
+1	-	tests/mpsc.rs:1662	bounded,try_send	tests/mpsc.rs - sync_channel_tests::try_send1
+2	-	tests/mpsc.rs:1668	bounded,try_send	tests/mpsc.rs - sync_channel_tests::try_send2
+2	-	tests/mpsc.rs:1675	bounded,try_send	tests/mpsc.rs - sync_channel_tests::try_send3
+1	-	tests/never.rs:59	capacity,never	tests/never.rs - capacity
+3	-	tests/never.rs:65	is_empty,is_full,never	tests/never.rs - len_empty_full
+0	-	tests/never.rs:21	never,recv,send,unbounded	tests/never.rs - optional
+6	-	tests/never.rs:82	never,recv_timeout	tests/never.rs - recv_timeout
+0	-	tests/never.rs:13	never,recv	tests/never.rs - smoke
+1	-	tests/never.rs:40	never,recv,tick	tests/never.rs - tick_n
+2	-	tests/never.rs:73	never,try_recv	tests/never.rs - try_recv
+2	-	tests/ready.rs:291	bounded,ready,recv,send,try_recv,try_send	tests/ready.rs - both_ready
+1	-	tests/ready.rs:678	bounded,ready,recv,send,try_recv,try_send	tests/ready.rs - channel_through_channel
+1	-	tests/ready.rs:317	ready,recv,send,try_recv,unbounded	tests/ready.rs - cloning1
+0	-	tests/ready.rs:348	ready,recv,send,try_recv,unbounded	tests/ready.rs - cloning2
+5	-	tests/ready.rs:107	recv,send,try_ready,try_recv,unbounded	tests/ready.rs - default
+5	-	tests/ready.rs:231	ready_timeout,try_ready	tests/ready.rs - default_only
+4	-	tests/ready.rs:191	bounded,ready_timeout,recv,send,try_ready,try_recv,try_send,unbounded	tests/ready.rs - default_when_disconnected
+3	-	tests/ready.rs:59	ready_timeout,recv,send,try_recv,unbounded	tests/ready.rs - disconnected
+4	-	tests/ready.rs:419	ready,recv,send,try_recv,try_send,unbounded	tests/ready.rs - duplicate_operations
+1	-	tests/ready.rs:737	after,bounded,ready,recv,send,tick,try_recv,unbounded	tests/ready.rs - fairness1
+4	-	tests/ready.rs:785	bounded,index,is_empty,ready,recv,select,send,try_recv,unbounded	tests/ready.rs - fairness2
+4	-	tests/ready.rs:452	ready,recv,send,try_recv,try_send,unbounded	tests/ready.rs - nesting
+0	-	tests/ready.rs:373	ready,recv,send,try_recv,unbounded	tests/ready.rs - preflight1
+2	-	tests/ready.rs:386	ready,recv,send,try_recv,unbounded	tests/ready.rs - preflight2
+1	-	tests/ready.rs:403	ready,recv,send,try_recv,unbounded	tests/ready.rs - preflight3
+2	-	tests/ready.rs:659	bounded,ready_timeout,recv,send,try_send,unbounded	tests/ready.rs - send_recv_same_channel
+4	-	tests/ready.rs:17	ready,recv,send,try_recv,unbounded	tests/ready.rs - smoke1
+2	-	tests/ready.rs:39	ready,recv,send,try_recv,unbounded	tests/ready.rs - smoke2
+3	-	tests/ready.rs:570	bounded,ready,recv,send,try_recv,try_send	tests/ready.rs - stress_mixed
+2	-	tests/ready.rs:493	bounded,ready,recv,send,try_recv,unbounded	tests/ready.rs - stress_recv
+4	-	tests/ready.rs:533	bounded,ready,recv,send,try_send	tests/ready.rs - stress_send
+2	-	tests/ready.rs:607	bounded,ready_timeout,recv,send,try_recv,try_send	tests/ready.rs - stress_timeout_two_threads
+4	-	tests/ready.rs:144	ready_timeout,recv,send,try_ready,try_recv,unbounded	tests/ready.rs - timeout
+2	-	tests/ready.rs:248	bounded,index,ready_timeout,recv,select_timeout,send,try_recv	tests/ready.rs - unblocks
+5	-	tests/same_channel.rs:10	after,same_channel	tests/same_channel.rs - after_same_channel
+6	-	tests/same_channel.rs:26	bounded,same_channel	tests/same_channel.rs - array_same_channel
+2	-	tests/same_channel.rs:106	bounded,same_channel,unbounded	tests/same_channel.rs - different_flavors_same_channel
+6	-	tests/same_channel.rs:43	same_channel,unbounded	tests/same_channel.rs - list_same_channel
+3	-	tests/same_channel.rs:60	never,same_channel	tests/same_channel.rs - never_same_channel
+5	-	tests/same_channel.rs:73	same_channel,tick	tests/same_channel.rs - tick_same_channel
+6	-	tests/same_channel.rs:89	bounded,same_channel	tests/same_channel.rs - zero_same_channel
+2	-	tests/select.rs:383	bounded,index,recv,select,send	tests/select.rs - both_ready
+1	-	tests/select.rs:951	bounded,index,recv,select,send	tests/select.rs - channel_through_channel
+1	-	tests/select.rs:506	index,recv,select,send,try_recv,unbounded	tests/select.rs - cloning1
+0	-	tests/select.rs:538	index,recv,select,send,unbounded	tests/select.rs - cloning2
+2	-	tests/select.rs:135	index,recv,send,try_select,unbounded	tests/select.rs - default
+5	-	tests/select.rs:316	select_timeout,try_select	tests/select.rs - default_only
+4	-	tests/select.rs:261	bounded,index,recv,select_timeout,send,try_select,unbounded	tests/select.rs - default_when_disconnected
+3	-	tests/select.rs:73	index,recv,select_timeout,send,unbounded	tests/select.rs - disconnected
+4	-	tests/select.rs:613	index,recv,select,send,unbounded	tests/select.rs - duplicate_operations
+1	-	tests/select.rs:1122	after,bounded,index,recv,select,send,tick,unbounded	tests/select.rs - fairness1
+4	-	tests/select.rs:1171	bounded,index,is_empty,recv,select,send,unbounded	tests/select.rs - fairness2
+2	-	tests/select.rs:1067	bounded,index,recv,select_timeout,send,try_recv,unbounded	tests/select.rs - linearizable_timeout
+2	-	tests/select.rs:1012	bounded,index,recv,send,try_recv,try_select,unbounded	tests/select.rs - linearizable_try
+3	-	tests/select.rs:410	bounded,index,recv,select_timeout,send,try_recv,try_select	tests/select.rs - loop_try
+3	-	tests/select.rs:898	bounded,index,recv,select,send,try_recv	tests/select.rs - matching
+3	-	tests/select.rs:924	bounded,index,recv,select,send,try_recv	tests/select.rs - matching_with_leftover
+4	-	tests/select.rs:647	index,recv,select,send,unbounded	tests/select.rs - nesting
+0	-	tests/select.rs:564	index,recv,select,send,unbounded	tests/select.rs - preflight1
+2	-	tests/select.rs:578	index,recv,select,send,try_recv,unbounded	tests/select.rs - preflight2
+1	-	tests/select.rs:596	index,recv,select,send,unbounded	tests/select.rs - preflight3
+3	-	tests/select.rs:1290	bounded,index,recv,select,send	tests/select.rs - reuse
+3	-	tests/select.rs:1262	bounded,index,recv,select,send,try_recv	tests/select.rs - send_and_clone
+1	-	tests/select.rs:867	bounded,index,recv,select_timeout,send,unbounded	tests/select.rs - send_recv_same_channel
+2	-	tests/select.rs:16	index,recv,select,send,unbounded	tests/select.rs - smoke1
+1	-	tests/select.rs:46	index,recv,select,send,unbounded	tests/select.rs - smoke2
+3	-	tests/select.rs:771	bounded,index,recv,select,send	tests/select.rs - stress_mixed
+2	-	tests/select.rs:692	bounded,index,recv,select,send,unbounded	tests/select.rs - stress_recv
+4	-	tests/select.rs:733	bounded,index,recv,select,send	tests/select.rs - stress_send
+2	-	tests/select.rs:809	bounded,index,recv,select_timeout,send	tests/select.rs - stress_timeout_two_threads
+3	-	tests/select.rs:1233	bounded,index,recv,select,send,try_recv	tests/select.rs - sync_and_clone
+2	-	tests/select.rs:193	index,recv,select_timeout,send,try_select,unbounded	tests/select.rs - timeout
+2	-	tests/select.rs:335	bounded,index,recv,select_timeout,send	tests/select.rs - unblocks
+2	-	tests/select_macro.rs:266	bounded,recv,send	tests/select_macro.rs - both_ready
+0	-	tests/select_macro.rs:1085	recv,unbounded	tests/select_macro.rs - case_blocks
+0	-	tests/select_macro.rs:693	bounded,recv,send	tests/select_macro.rs - channel_through_channel
+1	-	tests/select_macro.rs:338	recv,send,try_recv,unbounded	tests/select_macro.rs - cloning1
+0	-	tests/select_macro.rs:365	recv,send,unbounded	tests/select_macro.rs - cloning2
+2	-	tests/select_macro.rs:102	recv,send,unbounded	tests/select_macro.rs - default
+3	-	tests/select_macro.rs:214		tests/select_macro.rs - default_only
+0	-	tests/select_macro.rs:1136	bounded,recv,send	tests/select_macro.rs - default_syntax
+4	-	tests/select_macro.rs:183	bounded,recv,send,unbounded	tests/select_macro.rs - default_when_disconnected
+0	-	tests/select_macro.rs:1293	bounded,recv,send	tests/select_macro.rs - deref
+1	-	tests/select_macro.rs:1570	bounded,recv	tests/select_macro.rs - disconnect_wakes_receiver
+1	-	tests/select_macro.rs:1552	bounded,send	tests/select_macro.rs - disconnect_wakes_sender
+3	-	tests/select_macro.rs:60	recv,send,unbounded	tests/select_macro.rs - disconnected
+0	-	tests/select_macro.rs:422	recv,send,unbounded	tests/select_macro.rs - duplicate_operations
+3	-	tests/select_macro.rs:1269	recv,send,unbounded	tests/select_macro.rs - evaluate
+1	-	tests/select_macro.rs:835	after,bounded,recv,send,tick,unbounded	tests/select_macro.rs - fairness1
+4	-	tests/select_macro.rs:863	bounded,is_empty,recv,send,unbounded	tests/select_macro.rs - fairness2
+1	-	tests/select_macro.rs:903	bounded,recv,send,unbounded	tests/select_macro.rs - fairness_recv
+1	-	tests/select_macro.rs:928	bounded,send,unbounded	tests/select_macro.rs - fairness_send
+0	-	tests/select_macro.rs:1164	recv,send,unbounded	tests/select_macro.rs - handles_on_heap
+0	-	tests/select_macro.rs:1120	recv,send,unbounded	tests/select_macro.rs - infer_types
+0	-	tests/select_macro.rs:741	bounded,recv,send,try_recv,unbounded	tests/select_macro.rs - linearizable_default
+0	-	tests/select_macro.rs:788	bounded,recv,send,try_recv,unbounded	tests/select_macro.rs - linearizable_timeout
+2	-	tests/select_macro.rs:288	bounded,recv,send,try_recv	tests/select_macro.rs - loop_try
+2	-	tests/select_macro.rs:650	bounded,recv,send,try_recv	tests/select_macro.rs - matching
+2	-	tests/select_macro.rs:671	bounded,recv,send,try_recv	tests/select_macro.rs - matching_with_leftover
+0	-	tests/select_macro.rs:1111	recv,send,unbounded	tests/select_macro.rs - move_handles
+2	-	tests/select_macro.rs:437	recv,send,unbounded	tests/select_macro.rs - nesting
+0	-	tests/select_macro.rs:1179	recv,send,unbounded	tests/select_macro.rs - once_blocks
+0	-	tests/select_macro.rs:1215	recv,unbounded	tests/select_macro.rs - once_receiver
+0	-	tests/select_macro.rs:1230	send,unbounded	tests/select_macro.rs - once_sender
+1	panics	tests/select_macro.rs:477	recv	tests/select_macro.rs - panic_receiver
+1	panics	tests/select_macro.rs:462	send	tests/select_macro.rs - panic_sender
+0	-	tests/select_macro.rs:1245	recv,unbounded	tests/select_macro.rs - parse_nesting
+0	-	tests/select_macro.rs:386	recv,send,unbounded	tests/select_macro.rs - preflight1
+2	-	tests/select_macro.rs:396	recv,send,try_recv,unbounded	tests/select_macro.rs - preflight2
+1	-	tests/select_macro.rs:409	recv,send,unbounded	tests/select_macro.rs - preflight3
+4	-	tests/select_macro.rs:1392	bounded,recv,send	tests/select_macro.rs - recv
+2	-	tests/select_macro.rs:1429	bounded,recv,send	tests/select_macro.rs - recv_timeout
+0	-	tests/select_macro.rs:1064	never,recv,send,unbounded	tests/select_macro.rs - references
+0	-	tests/select_macro.rs:1326	bounded,recv,send	tests/select_macro.rs - result_types
+1	-	tests/select_macro.rs:1156	recv,unbounded	tests/select_macro.rs - same_variable_name
+3	-	tests/select_macro.rs:1489	bounded,recv,send	tests/select_macro.rs - send
+0	-	tests/select_macro.rs:633	bounded,recv,send,unbounded	tests/select_macro.rs - send_recv_same_channel
+2	-	tests/select_macro.rs:1523	bounded,recv,send	tests/select_macro.rs - send_timeout
+2	-	tests/select_macro.rs:21	recv,send,unbounded	tests/select_macro.rs - smoke1
+1	-	tests/select_macro.rs:41	recv,send,unbounded	tests/select_macro.rs - smoke2
+2	-	tests/select_macro.rs:557	bounded,recv,send	tests/select_macro.rs - stress_mixed
+2	-	tests/select_macro.rs:488	bounded,recv,send,unbounded	tests/select_macro.rs - stress_recv
+2	-	tests/select_macro.rs:524	bounded,recv,send	tests/select_macro.rs - stress_send
+1	-	tests/select_macro.rs:590	bounded,recv,send	tests/select_macro.rs - stress_timeout_two_threads
+2	-	tests/select_macro.rs:138	recv,send,unbounded	tests/select_macro.rs - timeout
+0	-	tests/select_macro.rs:1588	recv,send,unbounded	tests/select_macro.rs - trailing_comma
+2	-	tests/select_macro.rs:1361	bounded,recv,send	tests/select_macro.rs - try_recv
+2	-	tests/select_macro.rs:1458	bounded,recv,send	tests/select_macro.rs - try_send
+2	-	tests/select_macro.rs:232	bounded,recv,send	tests/select_macro.rs - unblocks
+2	-	tests/select_macro.rs:948	recv,send,unbounded	tests/select_macro.rs - unfairness
+2	-	tests/select_macro.rs:985	recv,send,unbounded	tests/select_macro.rs - unfairness_timeout
+2	-	tests/select_macro.rs:1024	recv,send,unbounded	tests/select_macro.rs - unfairness_try
+0	-	tests/thread_locals.rs:17	recv,send,unbounded,with	tests/thread_locals.rs - use_while_exiting
+1	-	tests/tick.rs:69	capacity,tick	tests/tick.rs - capacity
+1	-	tests/tick.rs:307	recv,tick	tests/tick.rs - fairness
+1	-	tests/tick.rs:330	recv,tick	tests/tick.rs - fairness_duplicates
+6	-	tests/tick.rs:18	recv,tick,try_recv	tests/tick.rs - fire
+8	-	tests/tick.rs:47	recv,tick,try_recv	tests/tick.rs - intervals
+9	-	tests/tick.rs:79	is_empty,is_full,tick,try_recv	tests/tick.rs - len_empty_full
+1	-	tests/tick.rs:259	after,ready,recv,tick,try_recv	tests/tick.rs - ready
+5	-	tests/tick.rs:117	recv,tick,try_recv	tests/tick.rs - recv
+0	-	tests/tick.rs:184	recv,tick	tests/tick.rs - recv_race
+10	-	tests/tick.rs:134	recv_timeout,tick	tests/tick.rs - recv_timeout
+0	-	tests/tick.rs:158	recv,tick	tests/tick.rs - recv_two
+1	-	tests/tick.rs:216	after,index,recv,select,tick	tests/tick.rs - select
+0	-	tests/tick.rs:197	recv,tick	tests/tick.rs - stress_default
+6	-	tests/tick.rs:100	tick,try_recv	tests/tick.rs - try_recv
+2	-	tests/zero.rs:27	bounded,capacity	tests/zero.rs - capacity
+0	-	tests/zero.rs:549	bounded,recv,send	tests/zero.rs - channel_through_channel
+1	-	tests/zero.rs:238	bounded,recv	tests/zero.rs - disconnect_wakes_receiver
+1	-	tests/zero.rs:222	bounded,send	tests/zero.rs - disconnect_wakes_sender
+2	-	tests/zero.rs:402	bounded,recv,send	tests/zero.rs - drops
+2	-	tests/zero.rs:454	bounded,recv,send	tests/zero.rs - fairness
+2	-	tests/zero.rs:488	bounded,recv,send	tests/zero.rs - fairness_duplicates
+7	-	tests/zero.rs:189	bounded,recv,send	tests/zero.rs - len
+12	-	tests/zero.rs:34	bounded,is_empty,is_full,recv,send	tests/zero.rs - len_empty_full
+1	-	tests/zero.rs:279	bounded,recv,send	tests/zero.rs - mpmc
+4	-	tests/zero.rs:79	bounded,recv,send	tests/zero.rs - recv
+0	-	tests/zero.rs:527	bounded,recv,send	tests/zero.rs - recv_in_send
+3	-	tests/zero.rs:102	bounded,recv_timeout,send	tests/zero.rs - recv_timeout
+3	-	tests/zero.rs:143	bounded,recv,send	tests/zero.rs - send
+4	-	tests/zero.rs:165	bounded,recv,send_timeout	tests/zero.rs - send_timeout
+2	-	tests/zero.rs:20	bounded,try_recv,try_send	tests/zero.rs - smoke
+2	-	tests/zero.rs:254	bounded,recv,send	tests/zero.rs - spsc
+0	-	tests/zero.rs:332	bounded,send,try_iter,try_send	tests/zero.rs - stress_iter
+0	-	tests/zero.rs:314	bounded,recv,send	tests/zero.rs - stress_oneshot
+1	-	tests/zero.rs:365	bounded,recv_timeout,send_timeout	tests/zero.rs - stress_timeout_two_threads
+3	-	tests/zero.rs:59	bounded,send,try_recv	tests/zero.rs - try_recv
+4	-	tests/zero.rs:123	bounded,recv,try_send	tests/zero.rs - try_send
+1	-	src/channel.rs:1320	send,unbounded	crossbeam-channel/src/channel.rs - channel::IntoIter (line 1320)
+1	-	src/channel.rs:1222	send,unbounded	crossbeam-channel/src/channel.rs - channel::Iter (line 1222)
+2	-	src/channel.rs:695	recv,send,unbounded	crossbeam-channel/src/channel.rs - channel::Receiver (line 695)
+3	-	src/channel.rs:1040	bounded,capacity,unbounded	crossbeam-channel/src/channel.rs - channel::Receiver<T>::capacity (line 1040)
+2	-	src/channel.rs:965	is_empty,send,unbounded	crossbeam-channel/src/channel.rs - channel::Receiver<T>::is_empty (line 965)
+2	-	src/channel.rs:991	bounded,is_full,send	crossbeam-channel/src/channel.rs - channel::Receiver<T>::is_full (line 991)
+1	-	src/channel.rs:1072	send,unbounded	crossbeam-channel/src/channel.rs - channel::Receiver<T>::iter (line 1072)
+2	-	src/channel.rs:1015	send,unbounded	crossbeam-channel/src/channel.rs - channel::Receiver<T>::len (line 1015)
+2	-	src/channel.rs:802	recv,send,unbounded	crossbeam-channel/src/channel.rs - channel::Receiver<T>::recv (line 802)
+3	-	src/channel.rs:904	recv_deadline,send,unbounded	crossbeam-channel/src/channel.rs - channel::Receiver<T>::recv_deadline (line 904)
+3	-	src/channel.rs:858	recv_timeout,send,unbounded	crossbeam-channel/src/channel.rs - channel::Receiver<T>::recv_timeout (line 858)
+2	-	src/channel.rs:1135	same_channel,unbounded	crossbeam-channel/src/channel.rs - channel::Receiver<T>::same_channel (line 1135)
+1	-	src/channel.rs:1104	send,try_iter,unbounded	crossbeam-channel/src/channel.rs - channel::Receiver<T>::try_iter (line 1104)
+3	-	src/channel.rs:753	send,try_recv,unbounded	crossbeam-channel/src/channel.rs - channel::Receiver<T>::try_recv (line 753)
+1	-	src/channel.rs:343	recv,send,unbounded	crossbeam-channel/src/channel.rs - channel::Sender (line 343)
+3	-	src/channel.rs:616	bounded,capacity,unbounded	crossbeam-channel/src/channel.rs - channel::Sender<T>::capacity (line 616)
+2	-	src/channel.rs:550	is_empty,send,unbounded	crossbeam-channel/src/channel.rs - channel::Sender<T>::is_empty (line 550)
+2	-	src/channel.rs:573	bounded,is_full,send	crossbeam-channel/src/channel.rs - channel::Sender<T>::is_full (line 573)
+2	-	src/channel.rs:594	send,unbounded	crossbeam-channel/src/channel.rs - channel::Sender<T>::len (line 594)
+2	-	src/channel.rs:640	same_channel,unbounded	crossbeam-channel/src/channel.rs - channel::Sender<T>::same_channel (line 640)
+4	-	src/channel.rs:421	bounded,recv,send	crossbeam-channel/src/channel.rs - channel::Sender<T>::send (line 421)
+4	-	src/channel.rs:508	bounded,recv,send_deadline	crossbeam-channel/src/channel.rs - channel::Sender<T>::send_deadline (line 508)
+4	-	src/channel.rs:462	bounded,recv,send_timeout	crossbeam-channel/src/channel.rs - channel::Sender<T>::send_timeout (line 462)
+3	-	src/channel.rs:391	bounded,try_send	crossbeam-channel/src/channel.rs - channel::Sender<T>::try_send (line 391)
+1	-	src/channel.rs:1270	send,try_iter,unbounded	crossbeam-channel/src/channel.rs - channel::TryIter (line 1270)
+0	-	src/channel.rs:141	after,recv,unbounded	crossbeam-channel/src/channel.rs - channel::after (line 141)
+2	-	src/channel.rs:156	after,recv	crossbeam-channel/src/channel.rs - channel::after (line 156)
+0	-	src/channel.rs:196	at,recv,unbounded	crossbeam-channel/src/channel.rs - channel::at (line 196)
+2	-	src/channel.rs:211	at,recv	crossbeam-channel/src/channel.rs - channel::at (line 211)
+2	-	src/channel.rs:67	bounded,recv,send	crossbeam-channel/src/channel.rs - channel::bounded (line 67)
+1	-	src/channel.rs:90	bounded,recv,send	crossbeam-channel/src/channel.rs - channel::bounded (line 90)
+1	-	src/channel.rs:243	after,never,recv,send,unbounded	crossbeam-channel/src/channel.rs - channel::never (line 243)
+0	-	src/channel.rs:284	recv,tick	crossbeam-channel/src/channel.rs - channel::tick (line 284)
+6	-	src/channel.rs:299	recv,tick	crossbeam-channel/src/channel.rs - channel::tick (line 299)
+0	-	src/channel.rs:24	recv,send,unbounded	crossbeam-channel/src/channel.rs - channel::unbounded (line 24)
+1	-	src/err.rs:137	into_inner,send,unbounded	crossbeam-channel/src/err.rs - err::SendError<T>::into_inner (line 137)
+1	-	src/err.rs:248	into_inner,send_timeout,unbounded	crossbeam-channel/src/err.rs - err::SendTimeoutError<T>::into_inner (line 248)
+1	-	src/err.rs:185	bounded,into_inner,try_send	crossbeam-channel/src/err.rs - err::TrySendError<T>::into_inner (line 185)
+3	-	src/lib.rs:106	recv,send,unbounded	crossbeam-channel/src/lib.rs - (line 106)
+0	-	src/lib.rs:124	bounded,recv,send	crossbeam-channel/src/lib.rs - (line 124)
+5	-	src/lib.rs:149	is_empty,recv,send,unbounded	crossbeam-channel/src/lib.rs - (line 149)
+3	-	src/lib.rs:183	bounded,recv,send,try_recv	crossbeam-channel/src/lib.rs - (line 183)
+1	-	src/lib.rs:216	send,unbounded	crossbeam-channel/src/lib.rs - (line 216)
+1	-	src/lib.rs:239	send,try_iter,unbounded	crossbeam-channel/src/lib.rs - (line 239)
+2	-	src/lib.rs:268	recv,send,unbounded	crossbeam-channel/src/lib.rs - (line 268)
+0	-	src/lib.rs:303	after,recv,tick	crossbeam-channel/src/lib.rs - (line 303)
+0	-	src/lib.rs:35	bounded,send	crossbeam-channel/src/lib.rs - (line 35)
+0	-	src/lib.rs:52	send,unbounded	crossbeam-channel/src/lib.rs - (line 52)
+1	-	src/lib.rs:67	bounded,recv,send	crossbeam-channel/src/lib.rs - (line 67)
+1	-	src/lib.rs:7	recv,send,unbounded	crossbeam-channel/src/lib.rs - (line 7)
+0	-	src/lib.rs:85	bounded,recv,send	crossbeam-channel/src/lib.rs - (line 85)
+0	-	src/select.rs:555	index,recv,select	crossbeam-channel/src/select.rs - select::Select (line 555)
+0	-	src/select.rs:574	is_empty,ready,recv,try_recv	crossbeam-channel/src/select.rs - select::Select (line 574)
+1	-	src/select.rs:627	try_select	crossbeam-channel/src/select.rs - select::Select<'a>::new (line 627)
+1	-	src/select.rs:649	new_biased,try_select	crossbeam-channel/src/select.rs - select::Select<'a>::new_biased (line 649)
+2	-	src/select.rs:1013	ready,recv,send,try_recv,unbounded	crossbeam-channel/src/select.rs - select::Select<'a>::ready (line 1013)
+2	-	src/select.rs:1107	ready_deadline,recv,send,try_recv,unbounded	crossbeam-channel/src/select.rs - select::Select<'a>::ready_deadline (line 1107)
+2	-	src/select.rs:1060	ready_timeout,recv,send,try_recv,unbounded	crossbeam-channel/src/select.rs - select::Select<'a>::ready_timeout (line 1060)
+0	-	src/select.rs:692	recv,unbounded	crossbeam-channel/src/select.rs - select::Select<'a>::recv (line 692)
+4	-	src/select.rs:722	index,recv,remove,select,send,unbounded	crossbeam-channel/src/select.rs - select::Select<'a>::remove (line 722)
+2	-	src/select.rs:822	index,recv,select,send,unbounded	crossbeam-channel/src/select.rs - select::Select<'a>::select (line 822)
+2	-	src/select.rs:916	index,recv,select_deadline,send,unbounded	crossbeam-channel/src/select.rs - select::Select<'a>::select_deadline (line 916)
+2	-	src/select.rs:866	index,recv,select_timeout,send,unbounded	crossbeam-channel/src/select.rs - select::Select<'a>::select_timeout (line 866)
+0	-	src/select.rs:670	send,unbounded	crossbeam-channel/src/select.rs - select::Select<'a>::send (line 670)
+2	-	src/select.rs:968	recv,send,try_ready,try_recv,unbounded	crossbeam-channel/src/select.rs - select::Select<'a>::try_ready (line 968)
+2	-	src/select.rs:777	index,recv,send,try_select,unbounded	crossbeam-channel/src/select.rs - select::Select<'a>::try_select (line 777)
+2	-	src/select.rs:1196	bounded,index,recv,select,send	crossbeam-channel/src/select.rs - select::SelectedOperation<'_>::index (line 1196)
+2	-	src/select.rs:1265	bounded,index,recv,select	crossbeam-channel/src/select.rs - select::SelectedOperation<'_>::recv (line 1265)
+2	-	src/select.rs:1231	bounded,index,select,send	crossbeam-channel/src/select.rs - select::SelectedOperation<'_>::send (line 1231)
+3	-	src/select_macro.rs:1017	recv,send,unbounded	crossbeam-channel/src/select_macro.rs - select_macro::select (line 1017)
+0	-	src/select_macro.rs:1036	recv,send,unbounded	crossbeam-channel/src/select_macro.rs - select_macro::select (line 1036)
+0	-	src/select_macro.rs:1063	recv,send,unbounded	crossbeam-channel/src/select_macro.rs - select_macro::select (line 1063)
+1	-	src/select_macro.rs:1090	never,recv,send,unbounded	crossbeam-channel/src/select_macro.rs - select_macro::select (line 1090)

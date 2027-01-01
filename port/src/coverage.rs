@@ -1,6 +1,7 @@
 //! `docs/coverage.md`: what of each crate is proven.
 
 use crate::port::{Gaps, Kind, Port};
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 pub fn write(ports: &[Port], gaps: &Gaps) -> String {
@@ -61,12 +62,14 @@ pub fn fallen(old: &str, ports: &[Port]) -> Vec<String> {
     found
 }
 
-/// Gaps that stop no test and explain no function: closed, or misspelt somewhere.
-pub fn unused<'a>(ports: &[Port], gaps: &'a Gaps) -> Vec<&'a str> {
+/// Gaps that stop no test and explain no function: closed, or misspelt somewhere. `elsewhere` are those that bridges
+/// without a port name.
+pub fn unused<'a>(ports: &[Port], elsewhere: &BTreeSet<String>, gaps: &'a Gaps) -> Vec<&'a str> {
     let used = |name: &str| {
-        ports
-            .iter()
-            .any(|p| p.exclusions.iter().any(|e| e.gap == name) || p.by_hand.iter().any(|(_, g)| g == name))
+        elsewhere.contains(name)
+            || ports.iter().any(|p| {
+                p.exclusions.iter().any(|e| e.gap == name) || p.by_hand.iter().any(|(_, g)| g == name)
+            })
     };
     gaps.keys().map(String::as_str).filter(|name| !used(name)).collect()
 }
@@ -124,7 +127,8 @@ mod tests {
             text.contains("| `g` | 2 | 0 | No g |\n| `h` | 0 | 1 | Given up for now. No h |\n"),
             "{text}"
         );
-        assert_eq!(unused(&[port(3)], &gaps()), ["i"]);
+        assert_eq!(unused(&[port(3)], &BTreeSet::new(), &gaps()), ["i"]);
+        assert_eq!(unused(&[port(3)], &BTreeSet::from(["i".to_string()]), &gaps()), [""; 0]);
     }
 
     #[test]

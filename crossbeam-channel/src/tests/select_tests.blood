@@ -1,0 +1,1405 @@
+/// Tests for channel selection using the `Select` struct. From `tests/select.rs` of crossbeam-channel, MIT or Apache-2.0.
+namespace channel_port
+
+test "tests/select.rs - smoke1" {
+    provide { crossbeam_channel.Rust } {
+        let (s1, r1) = crossbeam_channel.unbounded<u64>()
+        defer s1.release()
+        defer r1.release()
+        let (s2, r2) = crossbeam_channel.unbounded<u64>()
+        defer s2.release()
+        defer r2.release()
+        channel_port.ok(try s1.send(1))
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let oper1 = sel.recv(r1)
+        let oper2 = sel.recv(r2)
+        let oper = sel.select()
+        if oper.index() == oper1 { assert (try oper.recv(r1)) == .Ok(1) } else if oper.index() == oper2 {
+            oper.release()
+            assert false
+        } else {
+            oper.release()
+            assert false
+        }
+        channel_port.ok(try s2.send(2))
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let oper1 = sel.recv(r1)
+        let oper2 = sel.recv(r2)
+        let oper = sel.select()
+        if oper.index() == oper1 {
+            oper.release()
+            assert false
+        } else if oper.index() == oper2 { assert (try oper.recv(r2)) == .Ok(2) } else {
+            oper.release()
+            assert false
+        }
+    }
+}
+
+test "tests/select.rs - smoke2" {
+    provide { crossbeam_channel.Rust } {
+        let (_s1, r1) = crossbeam_channel.unbounded<i32>()
+        defer _s1.release()
+        defer r1.release()
+        let (_s2, r2) = crossbeam_channel.unbounded<i32>()
+        defer _s2.release()
+        defer r2.release()
+        let (_s3, r3) = crossbeam_channel.unbounded<i32>()
+        defer _s3.release()
+        defer r3.release()
+        let (_s4, r4) = crossbeam_channel.unbounded<i32>()
+        defer _s4.release()
+        defer r4.release()
+        let (s5, r5) = crossbeam_channel.unbounded<i32>()
+        defer s5.release()
+        defer r5.release()
+        channel_port.ok(try s5.send(5))
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let oper1 = sel.recv(r1)
+        let oper2 = sel.recv(r2)
+        let oper3 = sel.recv(r3)
+        let oper4 = sel.recv(r4)
+        let oper5 = sel.recv(r5)
+        let oper = sel.select()
+        if oper.index() == oper1 {
+            oper.release()
+            assert false
+        } else if oper.index() == oper2 {
+            oper.release()
+            assert false
+        } else if oper.index() == oper3 {
+            oper.release()
+            assert false
+        } else if oper.index() == oper4 {
+            oper.release()
+            assert false
+        } else if oper.index() == oper5 { assert (try oper.recv(r5)) == .Ok(5) } else {
+            oper.release()
+            assert false
+        }
+    }
+}
+
+test "tests/select.rs - disconnected" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s1, r1) = crossbeam_channel.unbounded<i32>()
+        defer r1.release()
+        let (s2, r2) = crossbeam_channel.unbounded<i32>()
+        defer r2.release()
+        let s1_ = channel_port.handed(move s1)
+        defer s1_.release()
+        scope {
+            let t1 = fork {
+                let s1 = channel_port.take(s1_)
+                s1.release()
+                channel_port.pause(std.time.millis(500))
+                channel_port.ok(try s2.send(5))
+            }
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let oper1 = sel.recv(r1)
+            let oper2 = sel.recv(r2)
+            match (try sel.select_timeout(std.time.millis(1000))) {
+                .Err(_) => { assert false },
+                .Ok(oper) => {
+                    if oper.index() == oper1 { assert (try oper.recv(r1)) is .Err(_) } else if oper.index() == oper2 {
+                        oper.release()
+                        assert false
+                    } else {
+                        oper.release()
+                        assert false
+                    }
+                },
+            }
+            let _ = channel_port.ok(try r2.recv())
+            t1.join_ok()
+        }
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let oper1 = sel.recv(r1)
+        let oper2 = sel.recv(r2)
+        match (try sel.select_timeout(std.time.millis(1000))) {
+            .Err(_) => { assert false },
+            .Ok(oper) => {
+                if oper.index() == oper1 { assert (try oper.recv(r1)) is .Err(_) } else if oper.index() == oper2 {
+                    oper.release()
+                    assert false
+                } else {
+                    oper.release()
+                    assert false
+                }
+            },
+        }
+        let s2_ = channel_port.handed(move s2)
+        defer s2_.release()
+        scope {
+            let t2 = fork {
+                let s2 = channel_port.take(s2_)
+                channel_port.pause(std.time.millis(500))
+                s2.release()
+            }
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let oper1 = sel.recv(r2)
+            match (try sel.select_timeout(std.time.millis(1000))) {
+                .Err(_) => { assert false },
+                .Ok(oper) => {
+                    if oper.index() == oper1 { assert (try oper.recv(r2)) is .Err(_) } else {
+                        oper.release()
+                        assert false
+                    }
+                },
+            }
+            t2.join_ok()
+        }
+    }
+}
+
+test "tests/select.rs - default" {
+    provide { crossbeam_channel.Rust } {
+        let (s1, r1) = crossbeam_channel.unbounded<i32>()
+        defer r1.release()
+        let (s2, r2) = crossbeam_channel.unbounded<i32>()
+        defer s2.release()
+        defer r2.release()
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let _oper1 = sel.recv(r1)
+        let _oper2 = sel.recv(r2)
+        match (try sel.try_select()) {
+            .Err(_) => {},
+            .Ok(oper) => {
+                oper.release()
+                assert false
+            },
+        }
+        s1.release()
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let oper1 = sel.recv(r1)
+        let oper2 = sel.recv(r2)
+        match (try sel.try_select()) {
+            .Err(_) => { assert false },
+            .Ok(oper) => {
+                if oper.index() == oper1 { assert (try oper.recv(r1)) is .Err(_) } else if oper.index() == oper2 {
+                    oper.release()
+                    assert false
+                } else {
+                    oper.release()
+                    assert false
+                }
+            },
+        }
+        channel_port.ok(try s2.send(2))
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let oper1 = sel.recv(r2)
+        match (try sel.try_select()) {
+            .Err(_) => { assert false },
+            .Ok(oper) => {
+                if oper.index() == oper1 { assert (try oper.recv(r2)) == .Ok(2) } else {
+                    oper.release()
+                    assert false
+                }
+            },
+        }
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let _oper1 = sel.recv(r2)
+        match (try sel.try_select()) {
+            .Err(_) => {},
+            .Ok(oper) => {
+                oper.release()
+                assert false
+            },
+        }
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        match (try sel.try_select()) {
+            .Err(_) => {},
+            .Ok(oper) => {
+                oper.release()
+                assert false
+            },
+        }
+    }
+}
+
+test "tests/select.rs - timeout" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (_s1, r1) = crossbeam_channel.unbounded<i32>()
+        defer _s1.release()
+        defer r1.release()
+        let (s2, r2) = crossbeam_channel.unbounded<i32>()
+        defer s2.release()
+        defer r2.release()
+        scope {
+            let t1 = fork {
+                channel_port.pause(std.time.millis(1500))
+                channel_port.ok(try s2.send(2))
+            }
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let oper1 = sel.recv(r1)
+            let oper2 = sel.recv(r2)
+            match (try sel.select_timeout(std.time.millis(1000))) {
+                .Err(_) => {},
+                .Ok(oper) => {
+                    if oper.index() == oper1 {
+                        oper.release()
+                        assert false
+                    } else if oper.index() == oper2 {
+                        oper.release()
+                        assert false
+                    } else {
+                        oper.release()
+                        assert false
+                    }
+                },
+            }
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let oper1 = sel.recv(r1)
+            let oper2 = sel.recv(r2)
+            match (try sel.select_timeout(std.time.millis(1000))) {
+                .Err(_) => { assert false },
+                .Ok(oper) => {
+                    if oper.index() == oper1 {
+                        oper.release()
+                        assert false
+                    } else if oper.index() == oper2 { assert (try oper.recv(r2)) == .Ok(2) } else {
+                        oper.release()
+                        assert false
+                    }
+                },
+            }
+            t1.join_ok()
+        }
+        scope {
+            let (s, r) = crossbeam_channel.unbounded<i32>()
+            defer r.release()
+            let s_ = channel_port.handed(move s)
+            defer s_.release()
+            let t2 = fork {
+                let s = channel_port.take(s_)
+                channel_port.pause(std.time.millis(500))
+                s.release()
+            }
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            match (try sel.select_timeout(std.time.millis(1000))) {
+                .Err(_) => {
+                    let sel = crossbeam_channel.Select.new()
+                    defer sel.release()
+                    let oper1 = sel.recv(r)
+                    match (try sel.try_select()) {
+                        .Err(_) => { assert false },
+                        .Ok(oper) => {
+                            if oper.index() == oper1 { assert (try oper.recv(r)) is .Err(_) } else {
+                                oper.release()
+                                assert false
+                            }
+                        },
+                    }
+                },
+                .Ok(oper) => {
+                    oper.release()
+                    assert false
+                },
+            }
+            t2.join_ok()
+        }
+    }
+}
+
+test "tests/select.rs - default_when_disconnected" {
+    provide { crossbeam_channel.Rust } {
+        let (gone_s, r) = crossbeam_channel.unbounded<i32>()
+        gone_s.release()
+        defer r.release()
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let oper1 = sel.recv(r)
+        match (try sel.try_select()) {
+            .Err(_) => { assert false },
+            .Ok(oper) => {
+                if oper.index() == oper1 { assert (try oper.recv(r)) is .Err(_) } else {
+                    oper.release()
+                    assert false
+                }
+            },
+        }
+        let (gone_s, r) = crossbeam_channel.unbounded<i32>()
+        gone_s.release()
+        defer r.release()
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let oper1 = sel.recv(r)
+        match (try sel.select_timeout(std.time.millis(1000))) {
+            .Err(_) => { assert false },
+            .Ok(oper) => {
+                if oper.index() == oper1 { assert (try oper.recv(r)) is .Err(_) } else {
+                    oper.release()
+                    assert false
+                }
+            },
+        }
+        let (s, gone_r) = crossbeam_channel.bounded<i32>(0)
+        defer s.release()
+        gone_r.release()
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let oper1 = sel.send(s)
+        match (try sel.try_select()) {
+            .Err(_) => { assert false },
+            .Ok(oper) => {
+                if oper.index() == oper1 { assert (try oper.send(s, 0)) is .Err(_) } else {
+                    oper.release()
+                    assert false
+                }
+            },
+        }
+        let (s, gone_r) = crossbeam_channel.bounded<i32>(0)
+        defer s.release()
+        gone_r.release()
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let oper1 = sel.send(s)
+        match (try sel.select_timeout(std.time.millis(1000))) {
+            .Err(_) => { assert false },
+            .Ok(oper) => {
+                if oper.index() == oper1 { assert (try oper.send(s, 0)) is .Err(_) } else {
+                    oper.release()
+                    assert false
+                }
+            },
+        }
+    }
+}
+
+// Differs: an operation has to be released, so both `is_err` are a `match`. And what has to be over by a time may be up to a second later here, since the machine does other things as well.
+test "tests/select.rs - default_only" {
+    provide { crossbeam_channel.Rust } {
+        let start = crossbeam_channel.Instant.now()
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        match (try sel.try_select()) {
+            .Ok(oper) => { oper.release(); assert false },
+            .Err(_) => {},
+        }
+        let now = crossbeam_channel.Instant.now()
+        assert now.duration_since(start) <= std.time.millis(50 + 1000)
+        let start = crossbeam_channel.Instant.now()
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        match (try sel.select_timeout(std.time.millis(500))) {
+            .Ok(oper) => { oper.release(); assert false },
+            .Err(_) => {},
+        }
+        let now = crossbeam_channel.Instant.now()
+        assert now.duration_since(start) >= std.time.millis(450)
+        assert now.duration_since(start) <= std.time.millis(550 + 1000)
+    }
+}
+
+test "tests/select.rs - unblocks" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s1, r1) = crossbeam_channel.bounded<i32>(0)
+        defer s1.release()
+        defer r1.release()
+        let (s2, r2) = crossbeam_channel.bounded<i32>(0)
+        defer s2.release()
+        defer r2.release()
+        scope {
+            let t1 = fork {
+                channel_port.pause(std.time.millis(500))
+                channel_port.ok(try s2.send(2))
+            }
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let oper1 = sel.recv(r1)
+            let oper2 = sel.recv(r2)
+            match (try sel.select_timeout(std.time.millis(1000))) {
+                .Err(_) => { assert false },
+                .Ok(oper) => {
+                    if oper.index() == oper1 {
+                        oper.release()
+                        assert false
+                    } else if oper.index() == oper2 { assert (try oper.recv(r2)) == .Ok(2) } else {
+                        oper.release()
+                        assert false
+                    }
+                },
+            }
+            t1.join_ok()
+        }
+        scope {
+            let t2 = fork {
+                channel_port.pause(std.time.millis(500))
+                assert channel_port.ok(try r1.recv()) == 1
+            }
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let oper1 = sel.send(s1)
+            let oper2 = sel.send(s2)
+            match (try sel.select_timeout(std.time.millis(1000))) {
+                .Err(_) => { assert false },
+                .Ok(oper) => {
+                    if oper.index() == oper1 { channel_port.ok(try oper.send(s1, 1)) } else if oper.index() == oper2 {
+                        oper.release()
+                        assert false
+                    } else {
+                        oper.release()
+                        assert false
+                    }
+                },
+            }
+            t2.join_ok()
+        }
+    }
+}
+
+test "tests/select.rs - both_ready" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s1, r1) = crossbeam_channel.bounded<i32>(0)
+        defer s1.release()
+        defer r1.release()
+        let (s2, r2) = crossbeam_channel.bounded<i32>(0)
+        defer s2.release()
+        defer r2.release()
+        scope {
+            let t1 = fork {
+                channel_port.pause(std.time.millis(500))
+                channel_port.ok(try s1.send(1))
+                assert channel_port.ok(try r2.recv()) == 2
+            }
+            for _ in 0..2 {
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let oper1 = sel.recv(r1)
+                let oper2 = sel.send(s2)
+                let oper = sel.select()
+                if oper.index() == oper1 { assert (try oper.recv(r1)) == .Ok(1) } else if oper.index() == oper2 { channel_port.ok(try oper.send(s2, 2)) } else {
+                    oper.release()
+                    assert false
+                }
+            }
+            t1.join_ok()
+        }
+    }
+}
+
+test "tests/select.rs - loop_try" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let runs: u64 = 20
+        for _ in 0..runs {
+            let (s1, r1) = crossbeam_channel.bounded<i32>(0)
+            defer s1.release()
+            defer r1.release()
+            let (s2, r2) = crossbeam_channel.bounded<i32>(0)
+            defer s2.release()
+            defer r2.release()
+            let (s_end, r_end) = crossbeam_channel.bounded<()>(0)
+            defer r_end.release()
+            let s_end_ = channel_port.handed(move s_end)
+            defer s_end_.release()
+            scope {
+                let t1 = fork {
+                    while true {
+                        let done = false
+                        let sel = crossbeam_channel.Select.new()
+                        defer sel.release()
+                        let oper1 = sel.send(s1)
+                        match (try sel.try_select()) {
+                            .Err(_) => {},
+                            .Ok(oper) => {
+                                if oper.index() == oper1 {
+                                    let _ = (try oper.send(s1, 1))
+                                    done = true
+                                } else {
+                                    oper.release()
+                                    assert false
+                                }
+                            },
+                        }
+                        if done { break }
+                        let sel = crossbeam_channel.Select.new()
+                        defer sel.release()
+                        let oper1 = sel.recv(r_end)
+                        match (try sel.try_select()) {
+                            .Err(_) => {},
+                            .Ok(oper) => {
+                                if oper.index() == oper1 {
+                                    let _ = (try oper.recv(r_end))
+                                    done = true
+                                } else {
+                                    oper.release()
+                                    assert false
+                                }
+                            },
+                        }
+                        if done { break }
+                    }
+                }
+                let t2 = fork {
+                    while true {
+                        if (try r2.try_recv()) is .Ok(x) {
+                            assert x == 2
+                            break
+                        }
+                        let done = false
+                        let sel = crossbeam_channel.Select.new()
+                        defer sel.release()
+                        let oper1 = sel.recv(r_end)
+                        match (try sel.try_select()) {
+                            .Err(_) => {},
+                            .Ok(oper) => {
+                                if oper.index() == oper1 {
+                                    let _ = (try oper.recv(r_end))
+                                    done = true
+                                } else {
+                                    oper.release()
+                                    assert false
+                                }
+                            },
+                        }
+                        if done { break }
+                    }
+                }
+                let t3 = fork {
+                    let s_end = channel_port.take(s_end_)
+                    channel_port.pause(std.time.millis(500))
+                    let sel = crossbeam_channel.Select.new()
+                    defer sel.release()
+                    let oper1 = sel.recv(r1)
+                    let oper2 = sel.send(s2)
+                    match (try sel.select_timeout(std.time.millis(1000))) {
+                        .Err(_) => {},
+                        .Ok(oper) => {
+                            if oper.index() == oper1 { assert (try oper.recv(r1)) == .Ok(1) } else if oper.index() == oper2 { assert (try oper.send(s2, 2)) is .Ok(_) } else {
+                                oper.release()
+                                assert false
+                            }
+                        },
+                    }
+                    s_end.release()
+                }
+                t1.join_ok()
+                t2.join_ok()
+                t3.join_ok()
+            }
+        }
+    }
+}
+
+test "tests/select.rs - cloning1" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        scope {
+            let (s1, r1) = crossbeam_channel.unbounded<i32>()
+            defer r1.release()
+            let (_s2, r2) = crossbeam_channel.unbounded<i32>()
+            defer _s2.release()
+            defer r2.release()
+            let (s3, r3) = crossbeam_channel.unbounded<()>()
+            defer s3.release()
+            let s1_ = channel_port.handed(move s1)
+            defer s1_.release()
+            let r3_ = channel_port.handed(move r3)
+            defer r3_.release()
+            let t1 = fork {
+                let s1 = channel_port.take(s1_)
+                defer s1.release()
+                let r3 = channel_port.take(r3_)
+                defer r3.release()
+                let _ = channel_port.ok(try r3.recv())
+                s1.duplicate().release()
+                assert (try r3.try_recv()) is .Err(_)
+                channel_port.ok(try s1.send(1))
+                let _ = channel_port.ok(try r3.recv())
+            }
+            channel_port.ok(try s3.send(()))
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let oper1 = sel.recv(r1)
+            let oper2 = sel.recv(r2)
+            let oper = sel.select()
+            if oper.index() == oper1 { let _ = (try oper.recv(r1)) } else if oper.index() == oper2 { let _ = (try oper.recv(r2)) } else {
+                oper.release()
+                assert false
+            }
+            channel_port.ok(try s3.send(()))
+            t1.join_ok()
+        }
+    }
+}
+
+test "tests/select.rs - cloning2" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s1, r1) = crossbeam_channel.unbounded<()>()
+        defer s1.release()
+        let (s2, r2) = crossbeam_channel.unbounded<()>()
+        defer s2.release()
+        let (_s3, _r3) = crossbeam_channel.unbounded<()>()
+        defer _s3.release()
+        defer _r3.release()
+        let r1_ = channel_port.handed(move r1)
+        defer r1_.release()
+        let r2_ = channel_port.handed(move r2)
+        defer r2_.release()
+        scope {
+            let t1 = fork {
+                let r1 = channel_port.take(r1_)
+                defer r1.release()
+                let r2 = channel_port.take(r2_)
+                defer r2.release()
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let oper1 = sel.recv(r1)
+                let oper2 = sel.recv(r2)
+                let oper = sel.select()
+                if oper.index() == oper1 {
+                    oper.release()
+                    assert false
+                } else if oper.index() == oper2 { let _ = (try oper.recv(r2)) } else {
+                    oper.release()
+                    assert false
+                }
+            }
+            channel_port.pause(std.time.millis(500))
+            s1.duplicate().release()
+            channel_port.ok(try s2.send(()))
+            t1.join_ok()
+        }
+    }
+}
+
+test "tests/select.rs - preflight1" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.unbounded<()>()
+        defer s.release()
+        defer r.release()
+        channel_port.ok(try s.send(()))
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let oper1 = sel.recv(r)
+        let oper = sel.select()
+        if oper.index() == oper1 { let _ = (try oper.recv(r)) } else {
+            oper.release()
+            assert false
+        }
+    }
+}
+
+test "tests/select.rs - preflight2" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.unbounded<()>()
+        defer r.release()
+        s.duplicate().release()
+        channel_port.ok(try s.send(()))
+        s.release()
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let oper1 = sel.recv(r)
+        let oper = sel.select()
+        if oper.index() == oper1 { assert (try oper.recv(r)) == .Ok(()) } else {
+            oper.release()
+            assert false
+        }
+        assert (try r.try_recv()) == .Err(.Disconnected)
+    }
+}
+
+test "tests/select.rs - preflight3" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.unbounded<()>()
+        defer r.release()
+        s.duplicate().release()
+        channel_port.ok(try s.send(()))
+        s.release()
+        let _ = channel_port.ok(try r.recv())
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let oper1 = sel.recv(r)
+        let oper = sel.select()
+        if oper.index() == oper1 { assert (try oper.recv(r)) is .Err(_) } else {
+            oper.release()
+            assert false
+        }
+    }
+}
+
+test "tests/select.rs - duplicate_operations" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer s.release()
+        defer r.release()
+        let hit = [false, false, false, false]
+        while hit.any({ hit => !hit }) {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let oper0 = sel.recv(r)
+            let oper1 = sel.recv(r)
+            let oper2 = sel.send(s)
+            let oper3 = sel.send(s)
+            let oper = sel.select()
+            if oper.index() == oper0 {
+                assert (try oper.recv(r)) is .Ok(_)
+                hit[0] = true
+            } else if oper.index() == oper1 {
+                assert (try oper.recv(r)) is .Ok(_)
+                hit[1] = true
+            } else if oper.index() == oper2 {
+                assert (try oper.send(s, 0)) is .Ok(_)
+                hit[2] = true
+            } else if oper.index() == oper3 {
+                assert (try oper.send(s, 0)) is .Ok(_)
+                hit[3] = true
+            } else {
+                oper.release()
+                assert false
+            }
+        }
+    }
+}
+
+test "tests/select.rs - nesting" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer s.release()
+        defer r.release()
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let oper1 = sel.send(s)
+        let oper = sel.select()
+        if oper.index() == oper1 {
+            assert (try oper.send(s, 0)) is .Ok(_)
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let oper1 = sel.recv(r)
+            let oper = sel.select()
+            if oper.index() == oper1 {
+                assert (try oper.recv(r)) == .Ok(0)
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let oper1 = sel.send(s)
+                let oper = sel.select()
+                if oper.index() == oper1 {
+                    assert (try oper.send(s, 1)) is .Ok(_)
+                    let sel = crossbeam_channel.Select.new()
+                    defer sel.release()
+                    let oper1 = sel.recv(r)
+                    let oper = sel.select()
+                    if oper.index() == oper1 { assert (try oper.recv(r)) == .Ok(1) } else {
+                        oper.release()
+                        assert false
+                    }
+                } else {
+                    oper.release()
+                    assert false
+                }
+            } else {
+                oper.release()
+                assert false
+            }
+        } else {
+            oper.release()
+            assert false
+        }
+    }
+}
+
+@timeout(ms: 120_000)
+test "tests/select.rs - stress_recv" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let rounds: u64 = 10_000
+        let (s1, r1) = crossbeam_channel.unbounded<u64>()
+        defer s1.release()
+        defer r1.release()
+        let (s2, r2) = crossbeam_channel.bounded<u64>(5)
+        defer s2.release()
+        defer r2.release()
+        let (s3, r3) = crossbeam_channel.bounded<()>(100)
+        defer s3.release()
+        defer r3.release()
+        scope {
+            let t1 = fork {
+                for i in 0..rounds {
+                    channel_port.ok(try s1.send(i))
+                    let _ = channel_port.ok(try r3.recv())
+                    channel_port.ok(try s2.send(i))
+                    let _ = channel_port.ok(try r3.recv())
+                }
+            }
+            for i in 0..rounds {
+                for _ in 0..2 {
+                    let sel = crossbeam_channel.Select.new()
+                    defer sel.release()
+                    let oper1 = sel.recv(r1)
+                    let oper2 = sel.recv(r2)
+                    let oper = sel.select()
+                    if oper.index() == oper1 { assert (try oper.recv(r1)) == .Ok(i) } else if oper.index() == oper2 { assert (try oper.recv(r2)) == .Ok(i) } else {
+                        oper.release()
+                        assert false
+                    }
+                    channel_port.ok(try s3.send(()))
+                }
+            }
+            t1.join_ok()
+        }
+    }
+}
+
+@timeout(ms: 120_000)
+test "tests/select.rs - stress_send" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let rounds: u64 = 10_000
+        let (s1, r1) = crossbeam_channel.bounded<u64>(0)
+        defer s1.release()
+        defer r1.release()
+        let (s2, r2) = crossbeam_channel.bounded<u64>(0)
+        defer s2.release()
+        defer r2.release()
+        let (s3, r3) = crossbeam_channel.bounded<()>(100)
+        defer s3.release()
+        defer r3.release()
+        scope {
+            let t1 = fork {
+                for i in 0..rounds {
+                    assert channel_port.ok(try r1.recv()) == i
+                    assert channel_port.ok(try r2.recv()) == i
+                    let _ = channel_port.ok(try r3.recv())
+                }
+            }
+            for i in 0..rounds {
+                for _ in 0..2 {
+                    let sel = crossbeam_channel.Select.new()
+                    defer sel.release()
+                    let oper1 = sel.send(s1)
+                    let oper2 = sel.send(s2)
+                    let oper = sel.select()
+                    if oper.index() == oper1 { assert (try oper.send(s1, i)) is .Ok(_) } else if oper.index() == oper2 { assert (try oper.send(s2, i)) is .Ok(_) } else {
+                        oper.release()
+                        assert false
+                    }
+                }
+                channel_port.ok(try s3.send(()))
+            }
+            t1.join_ok()
+        }
+    }
+}
+
+test "tests/select.rs - stress_mixed" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let rounds: u64 = 10_000
+        let (s1, r1) = crossbeam_channel.bounded<u64>(0)
+        defer s1.release()
+        defer r1.release()
+        let (s2, r2) = crossbeam_channel.bounded<u64>(0)
+        defer s2.release()
+        defer r2.release()
+        let (s3, r3) = crossbeam_channel.bounded<()>(100)
+        defer s3.release()
+        defer r3.release()
+        scope {
+            let t1 = fork {
+                for i in 0..rounds {
+                    channel_port.ok(try s1.send(i))
+                    assert channel_port.ok(try r2.recv()) == i
+                    let _ = channel_port.ok(try r3.recv())
+                }
+            }
+            for i in 0..rounds {
+                for _ in 0..2 {
+                    let sel = crossbeam_channel.Select.new()
+                    defer sel.release()
+                    let oper1 = sel.recv(r1)
+                    let oper2 = sel.send(s2)
+                    let oper = sel.select()
+                    if oper.index() == oper1 { assert (try oper.recv(r1)) == .Ok(i) } else if oper.index() == oper2 { assert (try oper.send(s2, i)) is .Ok(_) } else {
+                        oper.release()
+                        assert false
+                    }
+                }
+                channel_port.ok(try s3.send(()))
+            }
+            t1.join_ok()
+        }
+    }
+}
+
+test "tests/select.rs - stress_timeout_two_threads" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let rounds: u64 = 20
+        let (s, r) = crossbeam_channel.bounded<u64>(2)
+        defer s.release()
+        defer r.release()
+        scope {
+            let t1 = fork {
+                for i in 0..rounds {
+                    if i % 2 == 0 { channel_port.pause(std.time.millis(500)) }
+                    while true {
+                        let sel = crossbeam_channel.Select.new()
+                        defer sel.release()
+                        let oper1 = sel.send(s)
+                        match (try sel.select_timeout(std.time.millis(100))) {
+                            .Err(_) => {},
+                            .Ok(oper) => {
+                                if oper.index() == oper1 {
+                                    assert (try oper.send(s, i)) is .Ok(_)
+                                    break
+                                } else {
+                                    oper.release()
+                                    assert false
+                                }
+                            },
+                        }
+                    }
+                }
+            }
+            let t2 = fork {
+                for i in 0..rounds {
+                    if i % 2 == 0 { channel_port.pause(std.time.millis(500)) }
+                    while true {
+                        let sel = crossbeam_channel.Select.new()
+                        defer sel.release()
+                        let oper1 = sel.recv(r)
+                        match (try sel.select_timeout(std.time.millis(100))) {
+                            .Err(_) => {},
+                            .Ok(oper) => {
+                                if oper.index() == oper1 {
+                                    assert (try oper.recv(r)) == .Ok(i)
+                                    break
+                                } else {
+                                    oper.release()
+                                    assert false
+                                }
+                            },
+                        }
+                    }
+                }
+            }
+            t1.join_ok()
+            t2.join_ok()
+        }
+    }
+}
+
+test "tests/select.rs - send_recv_same_channel" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.bounded<i32>(0)
+        defer s.release()
+        defer r.release()
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let oper1 = sel.send(s)
+        let oper2 = sel.recv(r)
+        match (try sel.select_timeout(std.time.millis(100))) {
+            .Err(_) => {},
+            .Ok(oper) => {
+                if oper.index() == oper1 {
+                    oper.release()
+                    assert false
+                } else if oper.index() == oper2 {
+                    oper.release()
+                    assert false
+                } else {
+                    oper.release()
+                    assert false
+                }
+            },
+        }
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer s.release()
+        defer r.release()
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let oper1 = sel.send(s)
+        let oper2 = sel.recv(r)
+        match (try sel.select_timeout(std.time.millis(100))) {
+            .Err(_) => { assert false },
+            .Ok(oper) => {
+                if oper.index() == oper1 { assert (try oper.send(s, 0)) is .Ok(_) } else if oper.index() == oper2 {
+                    oper.release()
+                    assert false
+                } else {
+                    oper.release()
+                    assert false
+                }
+            },
+        }
+    }
+}
+
+test "tests/select.rs - matching" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let threads: u64 = 44
+        let (s, r) = crossbeam_channel.bounded<u64>(0)
+        defer s.release()
+        defer r.release()
+        scope {
+            let all1 = [fork {
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let oper1 = sel.recv(r)
+                let oper2 = sel.send(s)
+                let oper = sel.select()
+                if oper.index() == oper1 { assert (try oper.recv(r)) != .Ok(i) } else if oper.index() == oper2 { assert (try oper.send(s, i)) is .Ok(_) } else {
+                    oper.release()
+                    assert false
+                }
+            } for i in 0..threads]
+            for t in move all1 { t.join_ok() }
+        }
+        assert (try r.try_recv()) == .Err(.Empty)
+    }
+}
+
+test "tests/select.rs - matching_with_leftover" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let threads: u64 = 55
+        let (s, r) = crossbeam_channel.bounded<u64>(0)
+        defer s.release()
+        defer r.release()
+        scope {
+            let all1 = [fork {
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let oper1 = sel.recv(r)
+                let oper2 = sel.send(s)
+                let oper = sel.select()
+                if oper.index() == oper1 { assert (try oper.recv(r)) != .Ok(i) } else if oper.index() == oper2 { assert (try oper.send(s, i)) is .Ok(_) } else {
+                    oper.release()
+                    assert false
+                }
+            } for i in 0..threads]
+            channel_port.ok(try s.send(u64.MAX))
+            for t in move all1 { t.join_ok() }
+        }
+        assert (try r.try_recv()) == .Err(.Empty)
+    }
+}
+
+@timeout(ms: 120_000)
+test "tests/select.rs - linearizable_try" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let rounds: u64 = 100_000
+        for step in 0..2 {
+            let (start_s, start_r) = crossbeam_channel.bounded<()>(0)
+            defer start_s.release()
+            defer start_r.release()
+            let (end_s, end_r) = crossbeam_channel.bounded<()>(0)
+            defer end_s.release()
+            defer end_r.release()
+            let (s1, r1) = if step == 0 { crossbeam_channel.bounded<i32>(1) } else { crossbeam_channel.unbounded<i32>() }
+            defer s1.release()
+            defer r1.release()
+            let (s2, r2) = if step == 0 { crossbeam_channel.bounded<i32>(1) } else { crossbeam_channel.unbounded<i32>() }
+            defer s2.release()
+            defer r2.release()
+            scope {
+                let t1 = fork {
+                    for _ in 0..rounds {
+                        channel_port.ok(try start_s.send(()))
+                        channel_port.ok(try s1.send(1))
+                        let sel = crossbeam_channel.Select.new()
+                        defer sel.release()
+                        let oper1 = sel.recv(r1)
+                        let oper2 = sel.recv(r2)
+                        match (try sel.try_select()) {
+                            .Err(_) => { assert false },
+                            .Ok(oper) => {
+                                if oper.index() == oper1 { assert (try oper.recv(r1)) is .Ok(_) } else if oper.index() == oper2 { assert (try oper.recv(r2)) is .Ok(_) } else {
+                                    oper.release()
+                                    assert false
+                                }
+                            },
+                        }
+                        channel_port.ok(try end_s.send(()))
+                        let _ = (try r2.try_recv())
+                    }
+                }
+                for _ in 0..rounds {
+                    let _ = channel_port.ok(try start_r.recv())
+                    channel_port.ok(try s2.send(1))
+                    let _ = (try r1.try_recv())
+                    let _ = channel_port.ok(try end_r.recv())
+                }
+                t1.join_ok()
+            }
+        }
+    }
+}
+
+@timeout(ms: 120_000)
+test "tests/select.rs - linearizable_timeout" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let rounds: u64 = 100_000
+        for step in 0..2 {
+            let (start_s, start_r) = crossbeam_channel.bounded<()>(0)
+            defer start_s.release()
+            defer start_r.release()
+            let (end_s, end_r) = crossbeam_channel.bounded<()>(0)
+            defer end_s.release()
+            defer end_r.release()
+            let (s1, r1) = if step == 0 { crossbeam_channel.bounded<i32>(1) } else { crossbeam_channel.unbounded<i32>() }
+            defer s1.release()
+            defer r1.release()
+            let (s2, r2) = if step == 0 { crossbeam_channel.bounded<i32>(1) } else { crossbeam_channel.unbounded<i32>() }
+            defer s2.release()
+            defer r2.release()
+            scope {
+                let t1 = fork {
+                    for _ in 0..rounds {
+                        channel_port.ok(try start_s.send(()))
+                        channel_port.ok(try s1.send(1))
+                        let sel = crossbeam_channel.Select.new()
+                        defer sel.release()
+                        let oper1 = sel.recv(r1)
+                        let oper2 = sel.recv(r2)
+                        match (try sel.select_timeout(std.time.millis(0))) {
+                            .Err(_) => { assert false },
+                            .Ok(oper) => {
+                                if oper.index() == oper1 { assert (try oper.recv(r1)) is .Ok(_) } else if oper.index() == oper2 { assert (try oper.recv(r2)) is .Ok(_) } else {
+                                    oper.release()
+                                    assert false
+                                }
+                            },
+                        }
+                        channel_port.ok(try end_s.send(()))
+                        let _ = (try r2.try_recv())
+                    }
+                }
+                for _ in 0..rounds {
+                    let _ = channel_port.ok(try start_r.recv())
+                    channel_port.ok(try s2.send(1))
+                    let _ = (try r1.try_recv())
+                    let _ = channel_port.ok(try end_r.recv())
+                }
+                t1.join_ok()
+            }
+        }
+    }
+}
+
+test "tests/select.rs - fairness1" {
+    provide { crossbeam_channel.Rust } {
+        let rounds: u64 = 10_000
+        let (s1, r1) = crossbeam_channel.bounded<()>(rounds)
+        defer s1.release()
+        defer r1.release()
+        let (s2, r2) = crossbeam_channel.unbounded<()>()
+        defer s2.release()
+        defer r2.release()
+        for _ in 0..rounds {
+            channel_port.ok(try s1.send(()))
+            channel_port.ok(try s2.send(()))
+        }
+        let hits = [0u64, 0, 0, 0]
+        for _ in 0..rounds {
+            let after = crossbeam_channel.after(std.time.millis(0))
+            defer after.release()
+            let tick = crossbeam_channel.tick(std.time.millis(0))
+            defer tick.release()
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let oper1 = sel.recv(r1)
+            let oper2 = sel.recv(r2)
+            let oper3 = sel.recv_clock(after)
+            let oper4 = sel.recv_clock(tick)
+            let oper = sel.select()
+            if oper.index() == oper1 {
+                let _ = channel_port.ok(try oper.recv(r1))
+                hits[0] += 1
+            } else if oper.index() == oper2 {
+                let _ = channel_port.ok(try oper.recv(r2))
+                hits[1] += 1
+            } else if oper.index() == oper3 {
+                let _ = channel_port.ok(try oper.recv_clock(after))
+                hits[2] += 1
+            } else if oper.index() == oper4 {
+                let _ = channel_port.ok(try oper.recv_clock(tick))
+                hits[3] += 1
+            } else {
+                oper.release()
+                assert false
+            }
+        }
+        assert hits.all({ x => x >= rounds / hits.len() / 2 })
+    }
+}
+
+@timeout(ms: 120_000)
+test "tests/select.rs - fairness2" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let rounds: u64 = 10_000
+        let (s1, r1) = crossbeam_channel.unbounded<()>()
+        defer s1.release()
+        defer r1.release()
+        let (s2, r2) = crossbeam_channel.bounded<()>(1)
+        defer s2.release()
+        defer r2.release()
+        let (s3, r3) = crossbeam_channel.bounded<()>(0)
+        defer s3.release()
+        defer r3.release()
+        scope {
+            let t1 = fork {
+                for _ in 0..rounds {
+                    let sel = crossbeam_channel.Select.new()
+                    defer sel.release()
+                    let oper1: Option<u64> = .None
+                    let oper2: Option<u64> = .None
+                    if s1.is_empty() { oper1 = .Some(sel.send(s1)) }
+                    if s2.is_empty() { oper2 = .Some(sel.send(s2)) }
+                    let oper3 = sel.send(s3)
+                    let oper = sel.select()
+                    if oper1 == .Some(oper.index()) { assert (try oper.send(s1, ())) is .Ok(_) } else if oper2 == .Some(oper.index()) { assert (try oper.send(s2, ())) is .Ok(_) } else if oper.index() == oper3 { assert (try oper.send(s3, ())) is .Ok(_) } else {
+                        oper.release()
+                        assert false
+                    }
+                }
+            }
+            let hits = [0u64, 0, 0]
+            for _ in 0..rounds {
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let oper1 = sel.recv(r1)
+                let oper2 = sel.recv(r2)
+                let oper3 = sel.recv(r3)
+                let oper = sel.select()
+                if oper.index() == oper1 {
+                    let _ = channel_port.ok(try oper.recv(r1))
+                    hits[0] += 1
+                } else if oper.index() == oper2 {
+                    let _ = channel_port.ok(try oper.recv(r2))
+                    hits[1] += 1
+                } else if oper.index() == oper3 {
+                    let _ = channel_port.ok(try oper.recv(r3))
+                    hits[2] += 1
+                } else {
+                    oper.release()
+                    assert false
+                }
+            }
+            assert hits.all({ x => x >= rounds / hits.len() / 50 })
+            t1.join_ok()
+        }
+    }
+}
+
+test "tests/select.rs - sync_and_clone" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let threads: u64 = 20
+        let (s, r) = crossbeam_channel.bounded<u64>(0)
+        defer s.release()
+        defer r.release()
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let oper1 = sel.recv(r)
+        let oper2 = sel.send(s)
+        scope {
+            let all1 = [fork {
+                let sel = sel.duplicate()
+                defer sel.release()
+                let oper = sel.select()
+                if oper.index() == oper1 { assert (try oper.recv(r)) != .Ok(i) } else if oper.index() == oper2 { assert (try oper.send(s, i)) is .Ok(_) } else {
+                    oper.release()
+                    assert false
+                }
+            } for i in 0..threads]
+            for t in move all1 { t.join_ok() }
+        }
+        assert (try r.try_recv()) == .Err(.Empty)
+    }
+}
+
+test "tests/select.rs - send_and_clone" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let threads: u64 = 20
+        let (s, r) = crossbeam_channel.bounded<u64>(0)
+        defer s.release()
+        defer r.release()
+        let sel = crossbeam_channel.Select.new()
+        defer sel.release()
+        let oper1 = sel.recv(r)
+        let oper2 = sel.send(s)
+        let (sels_s, sels) = crossbeam_channel.bounded<crossbeam_channel.Select>(threads)
+        defer sels_s.release()
+        defer sels.release()
+        for _ in 0..threads { channel_port.ok(try sels_s.send(sel.duplicate())) }
+        scope {
+            let all1 = [fork {
+                let sel = channel_port.take(sels)
+                defer sel.release()
+                let oper = sel.select()
+                if oper.index() == oper1 { assert (try oper.recv(r)) != .Ok(i) } else if oper.index() == oper2 { assert (try oper.send(s, i)) is .Ok(_) } else {
+                    oper.release()
+                    assert false
+                }
+            } for i in 0..threads]
+            for t in move all1 { t.join_ok() }
+        }
+        assert (try r.try_recv()) == .Err(.Empty)
+    }
+}
+
+test "tests/select.rs - reuse" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let rounds: u64 = 10_000
+        let (s1, r1) = crossbeam_channel.bounded<u64>(0)
+        defer s1.release()
+        defer r1.release()
+        let (s2, r2) = crossbeam_channel.bounded<u64>(0)
+        defer s2.release()
+        defer r2.release()
+        let (s3, r3) = crossbeam_channel.bounded<()>(100)
+        defer s3.release()
+        defer r3.release()
+        scope {
+            let t1 = fork {
+                for i in 0..rounds {
+                    channel_port.ok(try s1.send(i))
+                    assert channel_port.ok(try r2.recv()) == i
+                    let _ = channel_port.ok(try r3.recv())
+                }
+            }
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let oper1 = sel.recv(r1)
+            let oper2 = sel.send(s2)
+            for i in 0..rounds {
+                for _ in 0..2 {
+                    let oper = sel.select()
+                    if oper.index() == oper1 { assert (try oper.recv(r1)) == .Ok(i) } else if oper.index() == oper2 { assert (try oper.send(s2, i)) is .Ok(_) } else {
+                        oper.release()
+                        assert false
+                    }
+                }
+                channel_port.ok(try s3.send(()))
+            }
+            t1.join_ok()
+        }
+    }
+}

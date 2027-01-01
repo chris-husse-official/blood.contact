@@ -133,9 +133,19 @@ fn reasons<'a>(said: &str, names: &[&'a str]) -> BTreeMap<&'a str, Vec<String>> 
     let mut found: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     let mut current = None;
     let mut failing = false;
+    let mut refused = None;
     for line in said.lines() {
+        if let Some(name) = line.strip_prefix("refused ").and_then(|l| l.strip_suffix(": same as above")) {
+            let above = refused.and_then(|above| found.get(above)).cloned();
+            (current, failing) = (None, false);
+            if let (Some(name), Some(above)) = (named(name), above) {
+                found.insert(name, above);
+            }
+            continue;
+        }
         if let Some((name, reason)) = line.strip_prefix("refused ").and_then(|l| l.split_once(": [")) {
             current = named(name);
+            refused = current;
             failing = false;
             if let Some(name) = current {
                 found.entry(name).or_default().push(format!("[{reason}"));
@@ -221,6 +231,17 @@ refused app.m::one: [check] rejected dot_call: no method `.as_slice` on `M` (m::
         assert_eq!(errors.len(), 2, "{errors:#?}");
         assert!(errors[0].starts_with("`m::one` is stopped by something that exclusions.toml does not name for `g`: [check] rejected dot_call: no method `.typo`"), "{errors:#?}");
         assert_eq!(errors[1], "exclusions.toml: `gone` stops none of the tests with the gap `g` any more");
+    }
+
+    #[test]
+    fn what_stops_another_one_too_counts_for_it() {
+        let said = format!(
+            "{REFUSED}refused app.m::two: same as above\nlisted=0 picked=2 executed=0 passed=0 failed=0 skipped=0 refused=2\n"
+        );
+        assert_eq!(judge(&port(&["as_slice", "typo"]), &said).unwrap(), [""; 0]);
+        let errors = judge(&port(&["as_slice"]), &said).unwrap();
+        assert_eq!(errors.len(), 2, "{errors:#?}");
+        assert!(errors[1].starts_with("`m::two` is stopped by something"), "{errors:#?}");
     }
 
     #[test]

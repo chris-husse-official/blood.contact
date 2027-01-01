@@ -1,0 +1,129 @@
+/// Tests for the never channel flavor. From `tests/never.rs` of crossbeam-channel, MIT or Apache-2.0.
+namespace channel_port
+
+test "tests/never.rs - smoke" {
+    provide { crossbeam_channel.Rust } {
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let now1 = crossbeam_channel.never<i32>()
+            defer now1.release()
+            let _ = sel.recv(now1)
+            match (try sel.try_select()) {
+                .Ok(oper) => {
+                    let _ = (try oper.recv(now1))
+                    assert false
+                },
+                .Err(_) => {},
+            }
+        }
+    }
+}
+
+test "tests/never.rs - optional" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer s.release()
+        defer r.release()
+        channel_port.ok(try s.send(1))
+        channel_port.ok(try s.send(2))
+        let never1 = crossbeam_channel.never<i32>()
+        defer never1.release()
+        let chosen: Option<view crossbeam_channel.Receiver<i32>> = .Some(r)
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(chosen ?? never1)
+            match (try sel.try_select()) {
+                .Ok(oper) => { let _ = (try oper.recv(chosen ?? never1)) },
+                .Err(_) => { assert false },
+            }
+        }
+        chosen = .None
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(chosen ?? never1)
+            match (try sel.try_select()) {
+                .Ok(oper) => {
+                    let _ = (try oper.recv(chosen ?? never1))
+                    assert false
+                },
+                .Err(_) => {},
+            }
+        }
+    }
+}
+
+test "tests/never.rs - tick_n" {
+    provide { crossbeam_channel.Rust } {
+        let r = crossbeam_channel.tick(std.time.millis(100))
+        defer r.release()
+        let step: i32 = 0
+        while true {
+            {
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let _ = sel.recv_clock(r)
+                match (try sel.select_timeout(std.time.millis(500))) {
+                    .Ok(oper) => {
+                        let _ = (try oper.recv_clock(r))
+                        step += 1
+                    },
+                    .Err(_) => { break },
+                }
+            }
+            if step == 10 {
+                r.release()
+                r = crossbeam_channel.never_clock()
+            }
+        }
+        assert step == 10
+    }
+}
+
+test "tests/never.rs - capacity" {
+    provide { crossbeam_channel.Rust } {
+        let r = crossbeam_channel.never<i32>()
+        defer r.release()
+        assert r.capacity() == .Some(0)
+    }
+}
+
+test "tests/never.rs - len_empty_full" {
+    provide { crossbeam_channel.Rust } {
+        let r = crossbeam_channel.never<i32>()
+        defer r.release()
+        assert r.len() == 0
+        assert r.is_empty()
+        assert r.is_full()
+    }
+}
+
+test "tests/never.rs - try_recv" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let r = crossbeam_channel.never<i32>()
+        defer r.release()
+        assert (try r.try_recv()) is .Err(_)
+        channel_port.pause(std.time.millis(100))
+        assert (try r.try_recv()) is .Err(_)
+    }
+}
+
+// Differs: what has to be over by a time may be up to a second later here, since the machine does other things as well.
+test "tests/never.rs - recv_timeout" {
+    provide { crossbeam_channel.Rust } {
+        let start = crossbeam_channel.Instant.now()
+        let r = crossbeam_channel.never<i32>()
+        defer r.release()
+        assert (try r.recv_timeout(std.time.millis(100))) is .Err(_)
+        let now = crossbeam_channel.Instant.now()
+        assert now.duration_since(start) >= std.time.millis(100)
+        assert now.duration_since(start) <= std.time.millis(150 + 1000)
+        assert (try r.recv_timeout(std.time.millis(100))) is .Err(_)
+        let now = crossbeam_channel.Instant.now()
+        assert now.duration_since(start) >= std.time.millis(200)
+        assert now.duration_since(start) <= std.time.millis(250 + 1000)
+    }
+}

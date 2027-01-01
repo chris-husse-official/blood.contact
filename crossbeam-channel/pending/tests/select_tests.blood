@@ -1,0 +1,52 @@
+/// Tests for channel selection using the `Select` struct. From `tests/select.rs` of crossbeam-channel, MIT or Apache-2.0.
+namespace channel_port.tests
+
+// Differs: the message is a struct with the next receiver, and not a `Box<dyn Any + Send>`, which Blood has no need of.
+test "tests/select.rs - channel_through_channel" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let count: u64 = 1000
+        for cap in 0u64..3 {
+            let (s, r) = crossbeam_channel.bounded<Link>(cap)
+            scope {
+                let s_ = channel_port.handed(move s)
+                defer s_.release()
+                let t1 = fork {
+                    let s = channel_port.take(s_)
+                    for _ in 0..count {
+                        let (new_s, new_r) = crossbeam_channel.bounded<Link>(cap)
+                        {
+                            let sel = crossbeam_channel.Select.new()
+                            defer sel.release()
+                            let oper1 = sel.send(s)
+                            let oper = sel.select()
+                            assert oper.index() == oper1
+                            assert (try oper.send(s, Link { next: new_r })) is .Ok(_)
+                        }
+                        s.release()
+                        s = new_s
+                    }
+                    s.release()
+                }
+                let r_ = channel_port.handed(move r)
+                defer r_.release()
+                let t2 = fork {
+                    let r = channel_port.take(r_)
+                    for _ in 0..count {
+                        let sel = crossbeam_channel.Select.new()
+                        let oper1 = sel.recv(r)
+                        let oper = sel.select()
+                        assert oper.index() == oper1
+                        let next = next_of(channel_port.ok(try oper.recv(r)))
+                        sel.release()
+                        r.release()
+                        r = next
+                    }
+                    r.release()
+                }
+                t1.join_ok()
+                t2.join_ok()
+            }
+        }
+    }
+}

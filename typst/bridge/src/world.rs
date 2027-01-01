@@ -187,7 +187,7 @@ pub fn compile(world: &World) -> Result<Document, Problems> {
 }
 
 /// The warnings of a document that compiles or not. typst remembers what it has compiled, so asking after
-/// [`compile`] is cheap. By hand: an object next to a list of data.
+/// [`compile`] is cheap. By hand: object-beside-list.
 #[cfg_attr(blood, blood::visible)]
 pub fn warnings(world: &World) -> Vec<diagnostics::Diagnostic> {
     diagnostics::all(world, &upstream::compile::<Document>(world).warnings)

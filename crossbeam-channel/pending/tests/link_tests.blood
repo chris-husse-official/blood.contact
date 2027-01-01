@@ -1,0 +1,10 @@
+namespace channel_port.tests
+
+/// What `Box<dyn Any + Send>` with the receiver of the next channel is in the tests that send a channel through a channel.
+@derive(std.Ends) pub struct Link { pub next: crossbeam_channel.Receiver<Link> }
+
+/// What is in a `Link`, out of it.
+pub fn next_of(move link: Link) -> crossbeam_channel.Receiver<Link> {
+    let Link { next } = move link
+    next
+}

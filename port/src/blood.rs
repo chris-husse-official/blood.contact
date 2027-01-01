@@ -176,7 +176,7 @@ mod tests {
                 ),
                 (
                     "src/map/tests.blood",
-                    "test \"a::b\" {\n  check(1); check(2)\n  assert trapped() == \"assert\"\n}\n\n// Differs: two\n// checks in one.\ntest \"c $$\" (seed: u64) { let assert .Some(a) = f(); assert a && b }\n@skip(\"later\")\ntest \"d\" { }\n",
+                    "test \"a::b\" {\n  check(1); check(2)\n  assert trapped() == \"assert\"\n}\n\n// Differs: two\n// checks in one.\ntest \"c $$\" (seed: u64) { let assert .Some(a) = f(); assert a && b; if b { assert false } }\n@skip(\"later\")\ntest \"d\" { }\n",
                 ),
             ],
         );

@@ -113,6 +113,30 @@ pub fn all(root: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
+/// The gaps that the bridges without a port name, as `By hand: <gap>` or `the gap <gap>` in any comment.
+pub fn gaps_elsewhere(root: &Path) -> Result<BTreeSet<String>, String> {
+    let entries = std::fs::read_dir(root).map_err(|error| format!("{}: {error}", root.display()))?;
+    let mut gaps = BTreeSet::new();
+    for dir in entries.flatten().map(|e| e.path()) {
+        let source = dir.join("bridge/src");
+        if dir.join("port.toml").is_file() || !source.is_dir() {
+            continue;
+        }
+        for file in blood::files(&source, "rs")? {
+            let text =
+                std::fs::read_to_string(&file).map_err(|error| format!("{}: {error}", file.display()))?;
+            let comments = text.lines().filter_map(|l| Some(l.split_once("//")?.1));
+            let named = comments.flat_map(|l| {
+                ["By hand: ", "the gap "].into_iter().filter_map(move |before| {
+                    l.split_once(before)?.1.split(|c: char| c != '-' && !c.is_ascii_lowercase()).next()
+                })
+            });
+            gaps.extend(named.map(str::to_string));
+        }
+    }
+    Ok(gaps)
+}
+
 impl Port {
     /// Reads and checks the port of `name`. An error means that a file cannot be read at all.
     pub fn read(root: &Path, name: &str, gaps: &Gaps) -> Result<Port, String> {
@@ -565,6 +589,23 @@ mod tests {
             ONE.replace("map_sort", "order")
         );
         assert_eq!(errors("noted2", &[("a/src/m_tests.blood", &noted)]), [""; 0]);
+    }
+
+    #[test]
+    fn gaps_of_bridges_without_a_port() {
+        let dir = directory(
+            "elsewhere",
+            &[
+                (
+                    "a/bridge/src/lib.rs",
+                    "//! By hand: g.\n\n    /// By hand: h.\n/// `f`. By hand: i (`T`).\n// This is the gap j.\nlet x = \"the gap l\";\n",
+                ),
+                ("b/port.toml", ""),
+                ("b/bridge/src/lib.rs", "/// By hand: m.\n"),
+                ("c/src/lib.rs", "/// By hand: k.\n"),
+            ],
+        );
+        assert_eq!(gaps_elsewhere(&dir).unwrap().into_iter().collect::<Vec<_>>(), ["g", "h", "i", "j"]);
     }
 
     #[test]

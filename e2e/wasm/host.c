@@ -92,6 +92,44 @@ u32 w2c_wasi__snapshot__preview1_clock_time_get(Wasi *w, u32 clock, u64 precisio
     return put(w, at, &ns, 8);
 }
 
+static u64 load_long(const u8 *at) {
+    u64 n;
+    memcpy(&n, at, 8);
+    return n;
+}
+
+/* Waits for the clock, which is what a program without files can wait for: as long as the shortest of the times. */
+u32 w2c_wasi__snapshot__preview1_poll_oneoff(Wasi *w, u32 questions, u32 answers, u32 count, u32 done) {
+    u8 *asked = bytes(w, questions, (u64)count * 48);
+    if (!asked || !bytes(w, answers, (u64)count * 32)) return WASI_FAULT;
+    if (!count) return WASI_INVAL;
+    u64 first = UINT64_MAX;
+    for (int answering = 0; answering < 2; answering++) {
+        u32 events = 0;
+        for (u32 i = 0; i < count; i++) {
+            const u8 *one = asked + 48 * i;
+            u32 clock = load(one + 16);
+            if (one[8] != 0) return WASI_BADF;
+            if (clock > 1) return WASI_INVAL;
+            struct timespec now;
+            clock_gettime(clock == 0 ? CLOCK_REALTIME : CLOCK_MONOTONIC, &now);
+            u64 ns = (u64)now.tv_sec * 1000000000u + (u64)now.tv_nsec, left = load_long(one + 24);
+            if (one[40] & 1) left = left > ns ? left - ns : 0;
+            if (!answering) {
+                if (left < first) first = left;
+            } else if ((one[40] & 1) ? left == 0 : left <= first) {
+                u8 event[32] = {0};
+                memcpy(event, one, 8);
+                put(w, answers + 32 * events++, event, 32);
+            }
+        }
+        if (answering) return put(w, done, &events, 4);
+        struct timespec time = {(time_t)(first / 1000000000u), (long)(first % 1000000000u)};
+        while (nanosleep(&time, &time) && errno == EINTR) {}
+    }
+    return WASI_INVAL;
+}
+
 u32 w2c_wasi__snapshot__preview1_random_get(Wasi *w, u32 at, u32 len) {
     u8 *to = bytes(w, at, len);
     if (!to) return WASI_FAULT;

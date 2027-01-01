@@ -1,0 +1,183 @@
+/// The examples in the documentation of `src/select_macro.rs` of crossbeam-channel, MIT or Apache-2.0.
+namespace channel_port
+
+test "crossbeam-channel/src/select_macro.rs - select_macro::select (line 1017)" {
+    provide { crossbeam_channel.Rust } {
+        let (s1, r1) = crossbeam_channel.unbounded<i32>()
+        defer s1.release()
+        defer r1.release()
+        let (s2, r2) = crossbeam_channel.unbounded<i32>()
+        defer s2.release()
+        defer r2.release()
+        channel_port.ok(try s1.send(10))
+        // Since both operations are initially ready, a random one will be executed.
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(r1)
+            let _ = sel.send(s2)
+            let oper = sel.select()
+            if oper.index() == 0 { assert (try oper.recv(r1)) == .Ok(10) } else if oper.index() == 1 {
+                let res = (try oper.send(s2, 20))
+                assert res == .Ok(())
+                assert (try r2.recv()) == .Ok(20)
+            } else {
+                oper.release()
+                assert false
+            }
+        }
+    }
+}
+
+test "crossbeam-channel/src/select_macro.rs - select_macro::select (line 1036)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s1, r1) = crossbeam_channel.unbounded<i32>()
+        defer r1.release()
+        let (s2, r2) = crossbeam_channel.unbounded<i32>()
+        defer r2.release()
+        let s1_ = channel_port.handed(move s1)
+        defer s1_.release()
+        let s2_ = channel_port.handed(move s2)
+        defer s2_.release()
+        scope {
+            let t1 = fork {
+                let s1 = channel_port.take(s1_)
+                defer s1.release()
+                channel_port.pause(std.time.seconds(1))
+                channel_port.ok(try s1.send(10))
+            }
+            let t2 = fork {
+                let s2 = channel_port.take(s2_)
+                defer s2.release()
+                channel_port.pause(std.time.millis(500))
+                channel_port.ok(try s2.send(20))
+            }
+            // None of the operations are initially ready.
+            {
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let _ = sel.recv(r1)
+                let _ = sel.recv(r2)
+                match (try sel.try_select()) {
+                    .Ok(oper) => {
+                        if oper.index() == 0 {
+                            let msg = (try oper.recv(r1))
+                            assert false
+                        } else if oper.index() == 1 {
+                            let msg = (try oper.recv(r2))
+                            assert false
+                        } else {
+                            oper.release()
+                            assert false
+                        }
+                    },
+                    .Err(_) => {},
+                }
+            }
+            t1.join_ok()
+            t2.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/select_macro.rs - select_macro::select (line 1063)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s1, r1) = crossbeam_channel.unbounded<i32>()
+        defer r1.release()
+        let (s2, r2) = crossbeam_channel.unbounded<i32>()
+        defer r2.release()
+        let s1_ = channel_port.handed(move s1)
+        defer s1_.release()
+        let s2_ = channel_port.handed(move s2)
+        defer s2_.release()
+        scope {
+            let t1 = fork {
+                let s1 = channel_port.take(s1_)
+                defer s1.release()
+                channel_port.pause(std.time.seconds(1))
+                channel_port.ok(try s1.send(10))
+            }
+            let t2 = fork {
+                let s2 = channel_port.take(s2_)
+                defer s2.release()
+                channel_port.pause(std.time.millis(500))
+                channel_port.ok(try s2.send(20))
+            }
+            // None of the two operations will become ready within 100 milliseconds.
+            {
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let _ = sel.recv(r1)
+                let _ = sel.recv(r2)
+                match (try sel.select_timeout(std.time.millis(100))) {
+                    .Ok(oper) => {
+                        if oper.index() == 0 {
+                            let msg = (try oper.recv(r1))
+                            assert false
+                        } else if oper.index() == 1 {
+                            let msg = (try oper.recv(r2))
+                            assert false
+                        } else {
+                            oper.release()
+                            assert false
+                        }
+                    },
+                    .Err(_) => {},
+                }
+            }
+            t1.join_ok()
+            t2.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/select_macro.rs - select_macro::select (line 1090)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s1, r1) = crossbeam_channel.unbounded<i32>()
+        defer r1.release()
+        let (s2, r2) = crossbeam_channel.unbounded<i32>()
+        defer r2.release()
+        let s1_ = channel_port.handed(move s1)
+        defer s1_.release()
+        let s2_ = channel_port.handed(move s2)
+        defer s2_.release()
+        scope {
+            let t1 = fork {
+                let s1 = channel_port.take(s1_)
+                defer s1.release()
+                channel_port.pause(std.time.seconds(1))
+                channel_port.ok(try s1.send(10))
+            }
+            let t2 = fork {
+                let s2 = channel_port.take(s2_)
+                defer s2.release()
+                channel_port.pause(std.time.millis(500))
+                channel_port.ok(try s2.send(20))
+            }
+            // This receiver can be a `Some` or a `None`.
+            let chosen: Option<view crossbeam_channel.Receiver<i32>> = .Some(r2)
+            let never1 = crossbeam_channel.never<i32>()
+            defer never1.release()
+            // None of the two operations will become ready within 100 milliseconds.
+            {
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let _ = sel.recv(r1)
+                let _ = sel.recv(chosen ?? never1)
+                let oper = sel.select()
+                if oper.index() == 0 {
+                    let msg = (try oper.recv(r1))
+                    assert false
+                } else if oper.index() == 1 { assert (try oper.recv(chosen ?? never1)) == .Ok(20) } else {
+                    oper.release()
+                    assert false
+                }
+            }
+            t1.join_ok()
+            t2.join_ok()
+        }
+    }
+}

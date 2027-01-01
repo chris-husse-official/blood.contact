@@ -1,0 +1,129 @@
+/// Tests for `same_channel`. From `tests/same_channel.rs` of crossbeam-channel, MIT or Apache-2.0.
+namespace channel_port
+
+test "tests/same_channel.rs - after_same_channel" {
+    provide { crossbeam_channel.Rust } {
+        let r = crossbeam_channel.after(std.time.millis(50))
+        defer r.release()
+        let r2 = r.duplicate()
+        defer r2.release()
+        assert r.same_channel(r2)
+        let r3 = crossbeam_channel.after(std.time.millis(50))
+        defer r3.release()
+        assert !r.same_channel(r3)
+        assert !r2.same_channel(r3)
+        let r4 = crossbeam_channel.after(std.time.millis(100))
+        defer r4.release()
+        assert !r.same_channel(r4)
+        assert !r2.same_channel(r4)
+    }
+}
+
+test "tests/same_channel.rs - array_same_channel" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.bounded<u64>(1)
+        defer s.release()
+        defer r.release()
+        let s2 = s.duplicate()
+        defer s2.release()
+        assert s.same_channel(s2)
+        let r2 = r.duplicate()
+        defer r2.release()
+        assert r.same_channel(r2)
+        let (s3, r3) = crossbeam_channel.bounded<u64>(1)
+        defer s3.release()
+        defer r3.release()
+        assert !s.same_channel(s3)
+        assert !s2.same_channel(s3)
+        assert !r.same_channel(r3)
+        assert !r2.same_channel(r3)
+    }
+}
+
+test "tests/same_channel.rs - list_same_channel" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.unbounded<u64>()
+        defer s.release()
+        defer r.release()
+        let s2 = s.duplicate()
+        defer s2.release()
+        assert s.same_channel(s2)
+        let r2 = r.duplicate()
+        defer r2.release()
+        assert r.same_channel(r2)
+        let (s3, r3) = crossbeam_channel.unbounded<u64>()
+        defer s3.release()
+        defer r3.release()
+        assert !s.same_channel(s3)
+        assert !s2.same_channel(s3)
+        assert !r.same_channel(r3)
+        assert !r2.same_channel(r3)
+    }
+}
+
+test "tests/same_channel.rs - never_same_channel" {
+    provide { crossbeam_channel.Rust } {
+        let r = crossbeam_channel.never<u64>()
+        defer r.release()
+        let r2 = r.duplicate()
+        defer r2.release()
+        assert r.same_channel(r2)
+        // Never channel are always equal to one another.
+        let r3 = crossbeam_channel.never<u64>()
+        defer r3.release()
+        assert r.same_channel(r3)
+        assert r2.same_channel(r3)
+    }
+}
+
+test "tests/same_channel.rs - tick_same_channel" {
+    provide { crossbeam_channel.Rust } {
+        let r = crossbeam_channel.tick(std.time.millis(50))
+        defer r.release()
+        let r2 = r.duplicate()
+        defer r2.release()
+        assert r.same_channel(r2)
+        let r3 = crossbeam_channel.tick(std.time.millis(50))
+        defer r3.release()
+        assert !r.same_channel(r3)
+        assert !r2.same_channel(r3)
+        let r4 = crossbeam_channel.tick(std.time.millis(100))
+        defer r4.release()
+        assert !r.same_channel(r4)
+        assert !r2.same_channel(r4)
+    }
+}
+
+test "tests/same_channel.rs - zero_same_channel" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.bounded<u64>(0)
+        defer s.release()
+        defer r.release()
+        let s2 = s.duplicate()
+        defer s2.release()
+        assert s.same_channel(s2)
+        let r2 = r.duplicate()
+        defer r2.release()
+        assert r.same_channel(r2)
+        let (s3, r3) = crossbeam_channel.bounded<u64>(0)
+        defer s3.release()
+        defer r3.release()
+        assert !s.same_channel(s3)
+        assert !s2.same_channel(s3)
+        assert !r.same_channel(r3)
+        assert !r2.same_channel(r3)
+    }
+}
+
+test "tests/same_channel.rs - different_flavors_same_channel" {
+    provide { crossbeam_channel.Rust } {
+        let (s1, r1) = crossbeam_channel.bounded<u64>(0)
+        defer s1.release()
+        defer r1.release()
+        let (s2, r2) = crossbeam_channel.unbounded<u64>()
+        defer s2.release()
+        defer r2.release()
+        assert !s1.same_channel(s2)
+        assert !r1.same_channel(r2)
+    }
+}

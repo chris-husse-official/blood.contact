@@ -220,3 +220,18 @@ case = "Rust: `pub trait Shape { fn area(&self) -> f64; } pub fn sum(all: &dyn S
 what = "A `pub const` of a type that is an object, as tantivy's `TEXT` and `STRING`: a function by hand for each."
 needs = "`expose` on a constant could make a function without parameters that gives a new value of it each time."
 case = "Rust: `pub const TEXT: TextOptions = ..`. Blood: `schema.add_text_field(\"title\", tantivy.TEXT())`."
+
+[own-type-in-bounds]
+what = "A type of Blood whose own field is a type of Rust's with the type itself as a parameter: `struct Link { next: Receiver<Link> }`, a channel that is sent through a channel."
+needs = "The bound of `Receiver<T>` asks for `T: std.Ends`, and whether `Link` has it is asked while `Link` is being looked at, before its `@derive` counts. It is the same without Rust: `struct Need<T: std.Show> { v: std.Vec<T> }` and `@derive(std.Show) struct Chain { next: Need<Chain> }` (blood-fork/compiler/check/types, the traits' evidence)."
+case = "Blood: `@derive(std.Ends) struct Link { next: crossbeam_channel.Receiver<Link> }`."
+
+[linked-lifetimes]
+what = "A method that keeps a borrow in `self` for the lifetime of the type: `fn recv<T>(&mut self, r: &'a Receiver<T>)` of `Select<'a>`. By hand, as an object that keeps a clone of each."
+needs = "The driver refuses it (\"the lifetime `'a` links `self` and `r`\"), since nothing in the signature that Blood sees says that `self` borrows from `r` after the call. Blood would need a way to add a borrow to an object that is there already."
+case = "Rust: `impl<'a> Names<'a> { pub fn add(&mut self, name: &'a Name) }`. Blood: `names.add(name)`, and `name` cannot end before `names`."
+
+[types-of-rust]
+what = "A type of Rust's as an argument of a generic function of the crate: `never::<Instant>()`, where the result is known as `Clock`. By hand, one function for each type."
+needs = "A type parameter stands for a type of Blood. An object as an argument has no way into Rust's generic code, which would have to be made for that type when the bridge is built."
+case = "Rust: `pub type Clock = Receiver<Instant>; pub use upstream::never;`. Blood: `let clock: Clock = crossbeam_channel.never<Instant>()`."
