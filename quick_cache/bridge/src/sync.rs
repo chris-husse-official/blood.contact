@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use std::time::Duration;
 #[cfg(not(target_family = "wasm"))]
 use tokio::runtime::Runtime;
-use upstream::sync::{self, EntryAction, EntryResult, GuardResult};
+use upstream::sync::{self, EntryAction, GuardResult};
 
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::sync::LockContention;
@@ -53,7 +53,7 @@ fn action<T>((action, given): (Action, Option<T>)) -> EntryAction<T> {
     }
 }
 
-/// By hand: enum-of-objects.
+/// By hand: generic-data.
 #[cfg_attr(blood, blood::visible)]
 pub fn entry<'a, K: Hash + Eq + Clone, V: Clone, T>(
     cache: &'a SyncCache<K, V>,
@@ -64,7 +64,7 @@ pub fn entry<'a, K: Hash + Eq + Clone, V: Clone, T>(
     cache.entry(key, timeout, |key, value| action(on_occupied(key, value)))
 }
 
-/// By hand: enum-of-objects.
+/// By hand: generic-data.
 #[cfg_attr(blood, blood::visible)]
 pub async fn entry_async<'a, K: Hash + Eq + Clone + Send + Sync, V: Clone + Send + Sync, T>(
     cache: &'a SyncCache<K, V>,
@@ -72,50 +72,6 @@ pub async fn entry_async<'a, K: Hash + Eq + Clone + Send + Sync, V: Clone + Send
     on_occupied: impl FnOnce(&K, &mut V) -> (Action, Option<T>),
 ) -> SyncEntryResult<'a, K, V, T> {
     cache.entry_async(key, |key, value| action(on_occupied(key, value))).await
-}
-
-/// By hand: enum-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn retained<'r, K: Hash + Eq + Clone, V: Clone, T>(result: &'r SyncEntryResult<'_, K, V, T>) -> Option<&'r T> {
-    if let EntryResult::Retained(given) = result { Some(given) } else { None }
-}
-
-/// By hand: enum-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn removed<'r, K: Hash + Eq + Clone, V: Clone, T>(result: &'r SyncEntryResult<'_, K, V, T>) -> Option<(&'r K, &'r V)> {
-    if let EntryResult::Removed(key, value) = result { Some((key, value)) } else { None }
-}
-
-/// By hand: enum-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn replaced<'a, K: Hash + Eq + Clone, V: Clone, T>(result: SyncEntryResult<'a, K, V, T>) -> Option<(SyncGuard<'a, K, V>, V)> {
-    if let EntryResult::Replaced(guard, old) = result { Some((guard, old)) } else { None }
-}
-
-/// By hand: enum-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn vacant<'a, K: Hash + Eq + Clone, V: Clone, T>(result: SyncEntryResult<'a, K, V, T>) -> Option<SyncGuard<'a, K, V>> {
-    if let EntryResult::Vacant(guard) = result { Some(guard) } else { None }
-}
-
-/// By hand: enum-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn timed_out<K: Hash + Eq + Clone, V: Clone, T>(result: &SyncEntryResult<'_, K, V, T>) -> bool {
-    matches!(result, EntryResult::Timeout)
-}
-
-/// By hand: enum-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn value<K: Hash + Eq + Clone, V: Clone>(result: &SyncGuardResult<'_, K, V>) -> Option<V> {
-    if let GuardResult::Value(value) = result { Some(value.clone()) } else { None }
-}
-
-/// By hand: enum-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn guard<'a, K: Hash + Eq + Clone, V: Clone>(
-    result: SyncGuardResult<'a, K, V>,
-) -> Option<SyncGuard<'a, K, V>> {
-    if let GuardResult::Guard(guard) = result { Some(guard) } else { None }
 }
 
 /// As a `GuardResult`, which the crate gives where nothing is `async`.
@@ -190,7 +146,7 @@ pub type SyncWeightedEntryResult<'a, K: Hash + Eq + Clone, V: Clone, T> = sync::
     T,
 >;
 
-/// By hand: enum-of-objects.
+/// By hand: generic-data.
 #[cfg_attr(blood, blood::visible)]
 pub fn weighted_entry<'a, K: Hash + Eq + Clone, V: Clone, T>(
     cache: &'a SyncWeightedCache<K, V>,
@@ -199,28 +155,4 @@ pub fn weighted_entry<'a, K: Hash + Eq + Clone, V: Clone, T>(
     on_occupied: impl FnOnce(&K, &mut V) -> (Action, Option<T>),
 ) -> SyncWeightedEntryResult<'a, K, V, T> {
     cache.entry(key, timeout, |key, value| action(on_occupied(key, value)))
-}
-
-/// By hand: enum-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn weighted_retained<'r, K: Hash + Eq + Clone, V: Clone, T>(result: &'r SyncWeightedEntryResult<'_, K, V, T>) -> Option<&'r T> {
-    if let EntryResult::Retained(given) = result { Some(given) } else { None }
-}
-
-/// By hand: enum-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn weighted_removed<'r, K: Hash + Eq + Clone, V: Clone, T>(result: &'r SyncWeightedEntryResult<'_, K, V, T>) -> Option<(&'r K, &'r V)> {
-    if let EntryResult::Removed(key, value) = result { Some((key, value)) } else { None }
-}
-
-/// By hand: enum-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn weighted_replaced<'a, K: Hash + Eq + Clone, V: Clone, T>(result: SyncWeightedEntryResult<'a, K, V, T>) -> Option<(SyncWeightedGuard<'a, K, V>, V)> {
-    if let EntryResult::Replaced(guard, old) = result { Some((guard, old)) } else { None }
-}
-
-/// By hand: enum-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn weighted_vacant<'a, K: Hash + Eq + Clone, V: Clone, T>(result: SyncWeightedEntryResult<'a, K, V, T>) -> Option<SyncWeightedGuard<'a, K, V>> {
-    if let EntryResult::Vacant(guard) = result { Some(guard) } else { None }
 }

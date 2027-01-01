@@ -5,37 +5,81 @@ namespace quick_cache_port
 
 /// The guard in `GuardResult::Guard`.
 pub fn guard<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable + std.Storable, V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move result: quick_cache.SyncGuardResult<K, V>) -> quick_cache.SyncGuard<K, V> needs { quick_cache.Rust } {
-    let assert .Some(guard) = quick_cache.guard(move result)
+    let assert .Guard(guard) = result.variant()
     guard
 }
 
 /// Whether it is `GuardResult::Value(value)`.
 pub fn is_value<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable + std.Storable, V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move result: quick_cache.SyncGuardResult<K, V>, value: V) -> bool needs { quick_cache.Rust } {
-    let same = if quick_cache.value(result) is .Some(found) { found == value } else { false }
-    result.release()
-    same
+    match result.variant() {
+        .Value(found) => found == value
+        .Guard(guard) => { guard.release(); false }
+        .Timeout => false
+    }
+}
+
+/// What an `EntryResult` holds besides a guard, which ends here.
+pub enum Held<K, V, T> { Retained(T), Removed(K, V), Replaced(V), Vacant, Timeout }
+
+pub fn held<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable + std.Storable, V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable, T: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move result: quick_cache.SyncEntryResult<K, V, T>) -> Held<K, V, T> needs { quick_cache.Rust } {
+    match result.variant() {
+        .Retained(given) => .Retained(given)
+        .Removed(key, value) => .Removed(key, value)
+        .Replaced(guard, old) => { guard.release(); .Replaced(old) }
+        .Vacant(guard) => { guard.release(); .Vacant }
+        .Timeout => .Timeout
+    }
+}
+
+pub fn weighted_held<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable + std.Storable, V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable, T: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move result: quick_cache.SyncWeightedEntryResult<K, V, T>) -> Held<K, V, T> needs { quick_cache.Rust } {
+    match result.variant() {
+        .Retained(given) => .Retained(given)
+        .Removed(key, value) => .Removed(key, value)
+        .Replaced(guard, old) => { guard.release(); .Replaced(old) }
+        .Vacant(guard) => { guard.release(); .Vacant }
+        .Timeout => .Timeout
+    }
+}
+
+/// The guard in `EntryResult::Vacant`.
+pub fn vacant<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable + std.Storable, V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable, T: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move result: quick_cache.SyncEntryResult<K, V, T>) -> Option<quick_cache.SyncGuard<K, V>> needs { quick_cache.Rust } {
+    match result.variant() {
+        .Vacant(guard) => .Some(guard)
+        .Replaced(guard, _) => { guard.release(); .None }
+        .Retained(_) | .Removed(_, _) | .Timeout => .None
+    }
+}
+
+/// The guard and the old value in `EntryResult::Replaced`.
+pub fn replaced<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable + std.Storable, V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable, T: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move result: quick_cache.SyncEntryResult<K, V, T>) -> Option<(quick_cache.SyncGuard<K, V>, V)> needs { quick_cache.Rust } {
+    match result.variant() {
+        .Replaced(guard, old) => .Some((guard, old))
+        .Vacant(guard) => { guard.release(); .None }
+        .Retained(_) | .Removed(_, _) | .Timeout => .None
+    }
+}
+
+/// The guard and the old value in `EntryResult::Replaced`.
+pub fn weighted_replaced<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable + std.Storable, V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable, T: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move result: quick_cache.SyncWeightedEntryResult<K, V, T>) -> Option<(quick_cache.SyncWeightedGuard<K, V>, V)> needs { quick_cache.Rust } {
+    match result.variant() {
+        .Replaced(guard, old) => .Some((guard, old))
+        .Vacant(guard) => { guard.release(); .None }
+        .Retained(_) | .Removed(_, _) | .Timeout => .None
+    }
 }
 
 /// Whether it is `EntryResult::Retained(given)`.
 pub fn is_retained<T: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move result: quick_cache.SyncEntryResult<i32, i32, T>, given: T) -> bool needs { quick_cache.Rust } {
-    let same = if quick_cache.retained(result) is .Some(found) { found == given } else { false }
-    result.release()
-    same
+    held(move result) is .Retained(found) && found == given
 }
 
 /// Whether it is `EntryResult::Removed(key, value)`.
 pub fn is_removed(move result: quick_cache.SyncEntryResult<i32, i32, ()>, key: i32, value: i32) -> bool needs { quick_cache.Rust } {
-    let same = quick_cache.removed(result) is .Some((k, v)) && k == key && v == value
-    result.release()
-    same
+    held(move result) is .Removed(k, v) && k == key && v == value
 }
 
 /// Whether it is `EntryResult::Timeout`.
-pub fn is_timeout(move result: quick_cache.SyncEntryResult<i32, i32, i32>) -> bool needs { quick_cache.Rust } {
-    let is_it = quick_cache.timed_out(result)
-    result.release()
-    is_it
-}
+pub fn is_timeout(move result: quick_cache.SyncEntryResult<i32, i32, i32>) -> bool needs { quick_cache.Rust } { held(move result) is .Timeout }
 
 /// `EntryAction::Retain(*v)`.
 pub fn retain(_k: i32, v: i32) -> (quick_cache.Action, Option<i32>) { (.Retain, .Some(v)) }

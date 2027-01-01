@@ -52,7 +52,7 @@ pub fn is_tagged(shape: &Shape) -> bool {
 
 impl Plain {
     fn is_tagged(&self) -> bool {
-        matches!(self.kind, PlainKind::Enum(_) | PlainKind::Option | PlainKind::Ordering | PlainKind::Bound)
+        matches!(self.kind, PlainKind::Enum(_) | PlainKind::Option | PlainKind::Ordering | PlainKind::Bound | PlainKind::Parts(_))
     }
 
     /// A variant as a pattern or an expression, with `field(i)` for its i-th field.
@@ -209,6 +209,10 @@ fn encode_plain(
             arms += &encode(&field(&variant.fields[i].shape), &format!("f{i}"), offset, slots);
         }
         arms += "} ";
+    }
+    // The crate may say that there are more to come, and then rustc wants to hear about them.
+    if let PlainKind::Parts(_) = plain.kind {
+        arms += "#[allow(unreachable_patterns)] _ => rt::unreachable!() ";
     }
     format!("match {value} {{ {arms}}} ")
 }

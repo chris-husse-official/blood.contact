@@ -64,6 +64,8 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 - **An array of any length** (`const N: usize`) needs its lengths: `with = [get_disjoint_mut(N = 2), get_disjoint_mut(N = 3)]` gives `map.get_disjoint_mut_2(a, b)`. An array of numbers, texts or
   values is one in Blood too, of up to 128 words. One of borrows or objects is an argument for each element, and as a result a tuple of two to four, the element itself for one, and `()` for none.
 - **A name that is taken**, by a method of the type or by a trait before it, gets a `_` at its end: `from_slice` of the type and `from_slice_` of the trait.
+- **An enum that is an object**, since it borrows or holds objects, has `variant`, which takes it apart: `match map.entry(key).variant() { .Occupied(entry) => .., .Vacant(entry) => .. }`.
+  Each object in it needs a name of its own, `pub type OccupiedEntry<..> = ..;`. The type of the answer is called `EntryVariant`, and the enum is used up. The other methods of the enum stay.
 - **An error with parameters** is an object if it has a name for these, `pub type Overflow<T> = CapacityError<T>;`, and what it says for all others. An error that borrows has no such name.
 - `cargo blood build` prints what it leaves out and why, and the view has the same list under `skipped`.
 
@@ -197,6 +199,7 @@ unwinds, 1 done or `Ok`, 2 `Err`, 3 the answer is in Rust's room, `1 + n` varian
 | `sources` | local files with their digests, relative to the view. No crates of the registry: `Cargo.lock` is in the list |
 | `types` | `struct`, `enum` (with `stream`, `recursive`, `key` if so), `object` (`size`, `align` if it is more than a word, `drop`, `send`, `sync`, `lifetimes`, `elements`), `inline` (`Copy` with private fields), `message` (an error as its text) |
 | `functions` | `owner`, `name`, `symbol`, `params`, `result`, `error`, `borrows`; and if there is a reason `lent_symbol`, `generics`, `elements`, `async` |
+| a `result` of the kind `parts` | `name` and `variants` with their `fields`: the type that only this function gives, for an enum of objects |
 | `skipped` | `item`, `reason` |
 | `helpers`, `exact`, `stream`, `operations`, `values` | only if a function needs them |
 

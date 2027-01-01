@@ -2,6 +2,7 @@
 
 pub mod errors;
 pub mod lists;
+pub mod parts;
 pub mod picked;
 pub mod ranges;
 pub mod slices;

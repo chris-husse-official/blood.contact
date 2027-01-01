@@ -18,15 +18,3 @@ pub type RawEntryMut<'a, K: Hash + Eq + Ord, V: PartialEq> = raw::RawEntryMut<'a
 pub type RawOccupiedEntryMut<'a, K: Hash + Eq + Ord, V: PartialEq> = raw::RawOccupiedEntryMut<'a, K, V, RandomState>;
 #[cfg_attr(blood, blood::expose)]
 pub type RawVacantEntryMut<'a, K: Hash + Eq + Ord, V: PartialEq> = raw::RawVacantEntryMut<'a, K, V, RandomState>;
-
-/// By hand: enum-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn raw_occupied<K: Hash + Eq + Ord, V: PartialEq>(entry: RawEntryMut<'_, K, V>) -> Option<RawOccupiedEntryMut<'_, K, V>> {
-    if let raw::RawEntryMut::Occupied(entry) = entry { Some(entry) } else { None }
-}
-
-/// By hand: enum-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn raw_vacant<K: Hash + Eq + Ord, V: PartialEq>(entry: RawEntryMut<'_, K, V>) -> Option<RawVacantEntryMut<'_, K, V>> {
-    if let raw::RawEntryMut::Vacant(entry) = entry { Some(entry) } else { None }
-}

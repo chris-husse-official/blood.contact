@@ -150,7 +150,7 @@ test "sync::tests::test_entry_actions" {
 
         // Remove then re-enter same key -> Vacant
         let result = quick_cache.entry(cache, 1, .None, { k, v => quick_cache_port.retain(k, v) })
-        let assert .Some(g) = quick_cache.vacant(result)
+        let assert .Some(g) = quick_cache_port.vacant(result)
         let _ = g.insert(99)
         assert cache.get(1) == .Some(99)
 
@@ -158,20 +158,20 @@ test "sync::tests::test_entry_actions" {
         let old_val = 0
         let result = quick_cache.entry<i32, i32, ()>(cache, 2, .None, { _k, v => old_val = v; (.ReplaceWithGuard, .None) })
         assert old_val == 20
-        let assert .Some((g, old)) = quick_cache.replaced(result)
+        let assert .Some((g, old)) = quick_cache_port.replaced(result)
         assert old == 20
         let _ = g.insert(old_val + 100)
         assert cache.get(2) == .Some(120)
 
         // ReplaceWithGuard then abandon guard -> entry gone
         let result = quick_cache.entry<i32, i32, ()>(cache, 2, .None, { _k, _v => (.ReplaceWithGuard, .None) })
-        let assert .Some((g, _old)) = quick_cache.replaced(result)
+        let assert .Some((g, _old)) = quick_cache_port.replaced(result)
         g.release()
         assert cache.get(2) is .None
 
         // Vacant key -> guard
         let result = quick_cache.entry(cache, 3, .None, { k, v => quick_cache_port.retain(k, v) })
-        let assert .Some(g) = quick_cache.vacant(result)
+        let assert .Some(g) = quick_cache_port.vacant(result)
         let _ = g.insert(30)
         assert cache.get(3) == .Some(30)
     }
@@ -190,28 +190,24 @@ test "sync::tests::test_entry_weight_tracking" {
 
         // Retain without mutation - weight unchanged
         let result = quick_cache.weighted_entry(cache, 1, .None, { _k, _v => (.Retain, .Some(())) })
-        assert quick_cache.weighted_retained(result) is .Some(_)
-        result.release()
+        assert quick_cache_port.weighted_held(result) is .Retained(_)
         assert cache.weight() == 10
 
         // Mutate to longer string - weight increases
         let result = quick_cache.weighted_entry(cache, 1, .None, { _k, mut v => v = "${v} world"; (.Retain, .Some(())) })
-        assert quick_cache.weighted_retained(result) is .Some(_)
-        result.release()
+        assert quick_cache_port.weighted_held(result) is .Retained(_)
         assert cache.weight() == 16 // "hello world" (11) + "world" (5)
         assert cache.get(1) == .Some("hello world")
 
         // Mutate to empty string - weight to zero, entry stays
         let result = quick_cache.weighted_entry(cache, 1, .None, { _k, mut v => v = ""; (.Retain, .Some(())) })
-        assert quick_cache.weighted_retained(result) is .Some(_)
-        result.release()
+        assert quick_cache_port.weighted_held(result) is .Retained(_)
         assert cache.weight() == 5 // "" (0) + "world" (5)
         assert cache.get(1) == .Some("")
 
         // Remove - weight decremented
         let result = quick_cache.weighted_entry<u64, str, ()>(cache, 2, .None, { _k, _v => (.Remove, .None) })
-        assert quick_cache.weighted_removed(result) is .Some((k, _)) && k == 2
-        result.release()
+        assert quick_cache_port.weighted_held(result) is .Removed(k, _) && k == 2
         assert cache.weight() == 0
         assert cache.len() == 1
 
@@ -219,7 +215,7 @@ test "sync::tests::test_entry_weight_tracking" {
         cache.insert(3, "hello")
         assert cache.weight() == 5
         let result = quick_cache.weighted_entry<u64, str, ()>(cache, 3, .None, { _k, _v => (.ReplaceWithGuard, .None) })
-        let assert .Some((g, _old)) = quick_cache.weighted_replaced(result)
+        let assert .Some((g, _old)) = quick_cache_port.weighted_replaced(result)
         assert cache.weight() == 0
         let _ = g.insert("hello world!!")
         assert cache.weight() == 13
@@ -237,7 +233,7 @@ test "sync::tests::test_entry_eviction" {
         assert cache.len() == 2
 
         let result = quick_cache.entry(cache, 3, .None, { k, v => quick_cache_port.retain(k, v) })
-        let assert .Some(g) = quick_cache.vacant(result)
+        let assert .Some(g) = quick_cache_port.vacant(result)
         let _ = g.insert(30)
         assert cache.len() <= 2
         assert cache.get(3) == .Some(30)
@@ -246,7 +242,7 @@ test "sync::tests::test_entry_eviction" {
         let none = quick_cache.SyncCache.new<i32, i32>(0)
         defer none.release()
         let result = quick_cache.entry(none, 1, .None, { k, v => quick_cache_port.retain(k, v) })
-        let assert .Some(g) = quick_cache.vacant(result)
+        let assert .Some(g) = quick_cache_port.vacant(result)
         let _ = g.insert(10)
         assert none.get(1) is .None
     }
@@ -295,7 +291,7 @@ test "sync::tests::test_entry_concurrent_placeholder_guard_abandoned" {
 
             quick_cache_port.meet(there, 2)
             let result = quick_cache.entry(cache, 1, .None, { k, v => quick_cache_port.retain(k, v) })
-            let assert .Some(g) = quick_cache.vacant(result)
+            let assert .Some(g) = quick_cache_port.vacant(result)
             let _ = g.insert(99)
             assert cache.get(1) == .Some(99)
             handle.join_ok()
@@ -381,7 +377,7 @@ test "sync::tests::test_entry_concurrent_action_after_wait" {
 
             quick_cache_port.meet(there, 2)
             let result = quick_cache.entry<i32, i32, ()>(cache, 1, .None, { _k, _v => (.ReplaceWithGuard, .None) })
-            let assert .Some((g, old)) = quick_cache.replaced(result)
+            let assert .Some((g, old)) = quick_cache_port.replaced(result)
             assert old == 42
             let _ = g.insert(100)
             assert cache.get(1) == .Some(100)
@@ -424,7 +420,7 @@ test "sync::tests::test_entry_concurrent_stress" {
                     let key = (t * ops + i) % keys
                     let result = quick_cache.entry(cache, key, .Some(std.time.millis(10)), { _k, v => (.Retain, .Some(v)) })
                     // Differs: nothing is removed or replaced here, so this asks for no more than what is vacant.
-                    if quick_cache.vacant(result) is .Some(g) { let _ = g.insert(key * 10) }
+                    if quick_cache_port.vacant(result) is .Some(g) { let _ = g.insert(key * 10) }
                 }
             } for t in 0..threads]
             for t in move all { t.join_ok() }
@@ -459,14 +455,14 @@ test "sync::tests::test_entry_async_actions" {
 
         // ReplaceWithGuard
         let result = quick_cache.entry_async<i32, i32, ()>(cache, 2, { _k, _v => (.ReplaceWithGuard, .None) })
-        let assert .Some((g, old)) = quick_cache.replaced(result)
+        let assert .Some((g, old)) = quick_cache_port.replaced(result)
         assert old == 20
         let _ = g.insert(42)
         assert cache.get(2) == .Some(42)
 
         // Vacant
         let result = quick_cache.entry_async(cache, 3, { k, v => quick_cache_port.retain(k, v) })
-        let assert .Some(g) = quick_cache.vacant(result)
+        let assert .Some(g) = quick_cache_port.vacant(result)
         let _ = g.insert(99)
         assert cache.get(3) == .Some(99)
     }
@@ -512,7 +508,7 @@ test "sync::tests::test_entry_async_concurrent_guard_abandoned" {
 
             quick_cache_port.meet(there, 2)
             let result = quick_cache.entry_async(cache, 1, { k, v => quick_cache_port.retain(k, v) })
-            let assert .Some(g) = quick_cache.vacant(result)
+            let assert .Some(g) = quick_cache_port.vacant(result)
             let _ = g.insert(99)
             holder.join_ok()
         }
@@ -646,8 +642,7 @@ test "src/sync.rs - sync::Cache<Key,Val,We,B,L>::entry (line 687)" {
 
         // Mutate in place: increment a counter
         let result = quick_cache.entry(cache, "counter", .None, { _k, mut v => v += 1; (.Retain, .Some(v)) })
-        assert quick_cache.retained(result) is .Some(v) && v == 1
-        result.release()
+        assert quick_cache_port.held(result) is .Retained(v) && v == 1
         assert cache.get("counter") == .Some(1)
     }
 }

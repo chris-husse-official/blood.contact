@@ -1,12 +1,16 @@
 namespace dashmap_port
 
+// Differs: `variant` takes the entry, so another one goes on.
 test "mapref::entry::tests::test_insert_entry_into_vacant" {
     provide { dashmap.Rust } {
         let map = dashmap.DashMap.new<u32, u32>()
         defer map.release()
 
+        match map.entry(1).variant() {
+            .Vacant(entry) => entry.release()
+            .Occupied(entry) => { entry.release(); std.test.fail_msg("nothing is there") }
+        }
         let entry = map.entry(1)
-        assert dashmap.is_vacant(entry)
 
         let entry = entry.insert_entry(2)
         assert entry.get() == 2
@@ -16,14 +20,18 @@ test "mapref::entry::tests::test_insert_entry_into_vacant" {
     }
 }
 
+// Differs: `variant` takes the entry, so another one goes on.
 test "mapref::entry::tests::test_insert_entry_into_occupied" {
     provide { dashmap.Rust } {
         let map = dashmap.DashMap.new<u32, u32>()
         defer map.release()
         map.insert(1, 1000)
 
+        match map.entry(1).variant() {
+            .Occupied(entry) => { assert entry.get() == 1000; entry.release() }
+            .Vacant(entry) => { entry.release(); std.test.fail_msg("something is there") }
+        }
         let entry = map.entry(1)
-        assert dashmap.occupied_get(entry) == .Some(1000)
 
         let entry = entry.insert_entry(2)
         assert entry.get() == 2

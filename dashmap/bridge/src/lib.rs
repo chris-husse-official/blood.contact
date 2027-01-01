@@ -82,17 +82,3 @@ pub fn view_keys<K: Hash + Eq, V>(view: &ReadOnlyView<K, V>) -> Parts<'_, K> {
 pub fn view_values<K: Hash + Eq, V>(view: &ReadOnlyView<K, V>) -> Parts<'_, V> {
     Opaque(Box::new(view.values()))
 }
-
-/// By hand: enum-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn is_vacant<K: Hash + Eq, V>(entry: &Entry<'_, K, V>) -> bool {
-    matches!(entry, upstream::Entry::Vacant(_))
-}
-
-/// What an occupied entry holds.
-///
-/// By hand: enum-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn occupied_get<'e, K: Hash + Eq, V>(entry: &'e Entry<'_, K, V>) -> Option<&'e V> {
-    if let upstream::Entry::Occupied(entry) = entry { Some(entry.get()) } else { None }
-}

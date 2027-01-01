@@ -203,9 +203,12 @@ test "src/secondary.rs - secondary::OccupiedEntry<'a,K,V>::get (line 1100)" {
         let k = sm.insert(1)
         let _ = sec.insert(k, 10)
         let assert .Some(entry) = sec.entry(k)
-        if slotmap.secondary_occupied(move entry) is .Some(o) {
-            assert o.get() == 10
-            o.release()
+        match entry.variant() {
+            .Occupied(o) => {
+                assert o.get() == 10
+                o.release()
+            }
+            .Vacant(other) => other.release()
         }
     }
 }
@@ -219,9 +222,12 @@ test "src/secondary.rs - secondary::OccupiedEntry<'a,K,V>::get_mut (line 1124)" 
         let k = sm.insert(1)
         let _ = sec.insert(k, 10)
         let assert .Some(entry) = sec.entry(k)
-        if slotmap.secondary_occupied(move entry) is .Some(o) {
-            o.get_mut().set(20)
-            o.release()
+        match entry.variant() {
+            .Occupied(o) => {
+                o.get_mut().set(20)
+                o.release()
+            }
+            .Vacant(other) => other.release()
         }
         assert sec.index(k) == 20
     }
@@ -236,11 +242,14 @@ test "src/secondary.rs - secondary::OccupiedEntry<'a,K,V>::insert (line 1179)" {
         let k = sm.insert(1)
         let _ = sec.insert(k, 10)
         let assert .Some(entry) = sec.entry(k)
-        if slotmap.secondary_occupied(move entry) is .Some(o) {
-            let v = o.insert(20)
-            assert v == 10
-            assert o.get() == 20
-            o.release()
+        match entry.variant() {
+            .Occupied(o) => {
+                let v = o.insert(20)
+                assert v == 10
+                assert o.get() == 20
+                o.release()
+            }
+            .Vacant(other) => other.release()
         }
     }
 }
@@ -255,11 +264,15 @@ test "src/secondary.rs - secondary::OccupiedEntry<'a,K,V>::into_mut (line 1151)"
         let _ = sec.insert(k, 0)
 
         let assert .Some(entry) = sec.entry(k)
-        let r = if slotmap.secondary_occupied(move entry) is .Some(o) {
-            o.into_mut() // v outlives the entry.
-        } else {
-            let assert .Some(place) = sm.get_mut(k)
-            place
+        let r = match entry.variant() {
+            .Occupied(o) => {
+                o.into_mut() // v outlives the entry.
+            }
+            .Vacant(other) => {
+                other.release()
+                let assert .Some(place) = sm.get_mut(k)
+                place
+            }
         }
         r.set(1)
         assert (sm.index(k), sec.index(k)) == (0, 1)
@@ -289,9 +302,12 @@ test "src/secondary.rs - secondary::OccupiedEntry<'a,K,V>::remove (line 1202)" {
         let k = sm.insert(1)
         let _ = sec.insert(k, 10)
         let assert .Some(entry) = sec.entry(k)
-        if slotmap.secondary_occupied(move entry) is .Some(o) {
-            assert o.remove() == 10
-            assert sec.contains_key(k) == false
+        match entry.variant() {
+            .Occupied(o) => {
+                assert o.remove() == 10
+                assert sec.contains_key(k) == false
+            }
+            .Vacant(other) => other.release()
         }
     }
 }
@@ -308,9 +324,12 @@ test "src/secondary.rs - secondary::OccupiedEntry<'a,K,V>::remove_entry (line 10
         entry.or_insert("bar").release()
 
         if sec.entry(foo) is .Some(entry) {
-            if slotmap.secondary_occupied(move entry) is .Some(o) {
-                let (key, value) = o.remove_entry()
-                assert key.eq(foo) && value == "bar"
+            match entry.variant() {
+                .Occupied(o) => {
+                    let (key, value) = o.remove_entry()
+                    assert key.eq(foo) && value == "bar"
+                }
+                .Vacant(other) => other.release()
             }
         }
         assert sec.contains_key(foo) == false
@@ -667,10 +686,13 @@ test "src/secondary.rs - secondary::VacantEntry<'a,K,V>::insert (line 1255)" {
         defer sec.release()
         let k = sm.insert(1)
         let assert .Some(entry) = sec.entry(k)
-        if slotmap.secondary_vacant(move entry) is .Some(v) {
-            let new_val = v.insert(3)
-            assert new_val.get() == 3
-            new_val.release()
+        match entry.variant() {
+            .Vacant(v) => {
+                let new_val = v.insert(3)
+                assert new_val.get() == 3
+                new_val.release()
+            }
+            .Occupied(other) => other.release()
         }
     }
 }
@@ -683,9 +705,12 @@ test "src/secondary.rs - secondary::VacantEntry<'a,K,V>::key (line 1233)" {
         defer sec.release()
         let k = sm.insert(1)
         let assert .Some(entry) = sec.entry(k)
-        if slotmap.secondary_vacant(move entry) is .Some(v) {
-            assert v.key().eq(k)
-            v.release()
+        match entry.variant() {
+            .Vacant(v) => {
+                assert v.key().eq(k)
+                v.release()
+            }
+            .Occupied(other) => other.release()
         }
     }
 }

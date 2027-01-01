@@ -226,15 +226,13 @@ test "tests::test_value_or_guard" {
                     quick_cache_port.meet(there, tasks)
                     while true {
                         let result = cache.get_value_or_guard((1, 1), .Some(std.time.millis(1)))
-                        if quick_cache.value(result) is .Some(v) {
-                            assert v == 1
-                            result.release()
-                            break
-                        }
-                        // What is no guard either is a timeout.
-                        if quick_cache.guard(result) is .Some(g) {
-                            if entered.fetch_add(1, .Relaxed) == solve_at { let assert .Ok(_) = g.insert(1) } else { g.release() }
-                            break
+                        match result.variant() {
+                            .Value(v) => { assert v == 1; break }
+                            .Guard(g) => {
+                                if entered.fetch_add(1, .Relaxed) == solve_at { let assert .Ok(_) = g.insert(1) } else { g.release() }
+                                break
+                            }
+                            .Timeout => {}
                         }
                     }
                 } for _ in 0..tasks]
@@ -290,15 +288,13 @@ test "tests::test_value_or_guard_async" {
                     quick_cache_port.meet(there, tasks)
                     while true {
                         let result = quick_cache.get_value_or_guard_async_within(cache, (1, 1), std.time.millis(1))
-                        if quick_cache.value(result) is .Some(v) {
-                            assert v == 1
-                            result.release()
-                            break
-                        }
-                        // What is no guard either is a timeout.
-                        if quick_cache.guard(result) is .Some(g) {
-                            if entered.fetch_add(1, .Relaxed) == solve_at { let assert .Ok(_) = g.insert(1) } else { g.release() }
-                            break
+                        match result.variant() {
+                            .Value(v) => { assert v == 1; break }
+                            .Guard(g) => {
+                                if entered.fetch_add(1, .Relaxed) == solve_at { let assert .Ok(_) = g.insert(1) } else { g.release() }
+                                break
+                            }
+                            .Timeout => {}
                         }
                     }
                 } for _ in 0..tasks]

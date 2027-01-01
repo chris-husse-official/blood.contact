@@ -103,10 +103,12 @@ test "tests/quick.rs - insert_sorted" (seed: u64) {
             for (key, value) in insert {
                 let _ = hmap.put(key, value)
                 let _ = map.insert_sorted(key, value)
-                if indexmap.occupied(map2.entry(key)) is .Some(e) { e.into_mut().set(value) }
-                else if indexmap.vacant(map2.entry(key)) is .Some(e) {
-                    let (_, place) = e.insert_sorted(value)
-                    place.release()
+                match map2.entry(key).variant() {
+                    .Occupied(e) => { e.into_mut().set(value) }
+                    .Vacant(e) => {
+                        let (_, place) = e.insert_sorted(value)
+                        place.release()
+                    }
                 }
             }
             let hsorted = hmap.entries()
@@ -129,10 +131,12 @@ test "tests/quick.rs - insert_sorted_by" (seed: u64) {
             for (key, value) in insert {
                 let _ = hmap.put(key, value)
                 let _ = map.insert_sorted_by(key, value, { key1, _, key2, _ => std.Ord.cmp(key2, key1) })
-                if indexmap.occupied(map2.entry(key)) is .Some(e) { e.into_mut().set(value) }
-                else if indexmap.vacant(map2.entry(key)) is .Some(e) {
-                    let (_, place) = e.insert_sorted_by(value, { key1, _, key2, _ => std.Ord.cmp(key2, key1) })
-                    place.release()
+                match map2.entry(key).variant() {
+                    .Occupied(e) => { e.into_mut().set(value) }
+                    .Vacant(e) => {
+                        let (_, place) = e.insert_sorted_by(value, { key1, _, key2, _ => std.Ord.cmp(key2, key1) })
+                        place.release()
+                    }
                 }
             }
             let hsorted = hmap.entries()
@@ -157,10 +161,12 @@ test "tests/quick.rs - insert_sorted_by_key" (seed: u64) {
             for (key, value) in insert {
                 let _ = hmap.put(key, value)
                 let _ = map.insert_sorted_by_key(key, value, { k, _ => by_size(k) })
-                if indexmap.occupied(map2.entry(key)) is .Some(e) { e.into_mut().set(value) }
-                else if indexmap.vacant(map2.entry(key)) is .Some(e) {
-                    let (_, place) = e.insert_sorted_by_key(value, { k, _ => by_size(k) })
-                    place.release()
+                match map2.entry(key).variant() {
+                    .Occupied(e) => { e.into_mut().set(value) }
+                    .Vacant(e) => {
+                        let (_, place) = e.insert_sorted_by_key(value, { k, _ => by_size(k) })
+                        place.release()
+                    }
                 }
             }
             let hsorted = hmap.entries()
@@ -208,16 +214,19 @@ test "tests/quick.rs - vacant_replace_index" (seed: u64) {
                 for key in insert { let _ = map.insert(key, ()) }
                 let old_key: Option<u8> = match map.get_index(index) { .Some((key, _)) => .Some(key), .None => .None }
                 if old_key is .Some(old_key) {
-                    if indexmap.vacant(map.entry(new_key)) is .Some(entry) {
-                        let (replaced_key, entry) = entry.replace_index(index)
-                        assert old_key == replaced_key
-                        assert entry.key() == new_key
-                        entry.release()
-                        assert !map.contains_key(old_key)
-                        assert map.get_index_of(new_key) == .Some(index)
-                        assert map.get_index(index) is .Some((key, _)) && key == new_key
-                        true
-                    } else { false }
+                    match map.entry(new_key).variant() {
+                        .Vacant(entry) => {
+                            let (replaced_key, entry) = entry.replace_index(index)
+                            assert old_key == replaced_key
+                            assert entry.key() == new_key
+                            entry.release()
+                            assert !map.contains_key(old_key)
+                            assert map.get_index_of(new_key) == .Some(index)
+                            assert map.get_index(index) is .Some((key, _)) && key == new_key
+                            true
+                        }
+                        .Occupied(other) => { other.release(); false }
+                    }
                 } else {
                     indexmap_port.must_fail({ => let _ = map.replace_index(index, new_key) })
                     true
@@ -431,7 +440,10 @@ test "tests/quick.rs - occupied_entry_swap_indices" (seed: u64) {
         indexmap_port.quick_or_discard(seed, { mut tape =>
             swaps_indices(mut tape, { mut map, from, to =>
                 let key = key_at(map, from)
-                if indexmap.occupied(map.entry(key)) is .Some(entry) { entry.swap_indices(to) } else { std.test.fail_msg("no entry") }
+                match map.entry(key).variant() {
+                    .Occupied(entry) => { entry.swap_indices(to) }
+                    .Vacant(other) => { other.release(); std.test.fail_msg("no entry") }
+                }
             })
         })
     }
@@ -452,7 +464,10 @@ test "tests/quick.rs - raw_occupied_entry_swap_indices" (seed: u64) {
         indexmap_port.quick_or_discard(seed, { mut tape =>
             swaps_indices(mut tape, { mut map, from, to =>
                 let key = key_at(map, from)
-                if indexmap.raw_occupied(map.raw_entry_mut_v1().from_key(key)) is .Some(entry) { entry.swap_indices(to) } else { std.test.fail_msg("no entry") }
+                match map.raw_entry_mut_v1().from_key(key).variant() {
+                    .Occupied(entry) => { entry.swap_indices(to) }
+                    .Vacant(other) => { other.release(); std.test.fail_msg("no entry") }
+                }
             })
         })
     }
@@ -493,7 +508,10 @@ test "tests/quick.rs - occupied_entry_move_index" (seed: u64) {
         indexmap_port.quick_or_discard(seed, { mut tape =>
             moves_index(mut tape, { mut map, from, to =>
                 let key = key_at(map, from)
-                if indexmap.occupied(map.entry(key)) is .Some(entry) { entry.move_index(to) } else { std.test.fail_msg("no entry") }
+                match map.entry(key).variant() {
+                    .Occupied(entry) => { entry.move_index(to) }
+                    .Vacant(other) => { other.release(); std.test.fail_msg("no entry") }
+                }
             })
         })
     }
@@ -514,7 +532,10 @@ test "tests/quick.rs - raw_occupied_entry_move_index" (seed: u64) {
         indexmap_port.quick_or_discard(seed, { mut tape =>
             moves_index(mut tape, { mut map, from, to =>
                 let key = key_at(map, from)
-                if indexmap.raw_occupied(map.raw_entry_mut_v1().from_key(key)) is .Some(entry) { entry.move_index(to) } else { std.test.fail_msg("no entry") }
+                match map.raw_entry_mut_v1().from_key(key).variant() {
+                    .Occupied(entry) => { entry.move_index(to) }
+                    .Vacant(other) => { other.release(); std.test.fail_msg("no entry") }
+                }
             })
         })
     }
@@ -524,7 +545,10 @@ test "tests/quick.rs - occupied_entry_shift_insert" (seed: u64) {
     provide { indexmap.Rust } {
         indexmap_port.quick_or_discard(seed, { mut tape =>
             shift_inserts(mut tape, { mut map, i, key =>
-                if indexmap.vacant(map.entry(key)) is .Some(entry) { entry.shift_insert(i, ()).release() } else { std.test.fail_msg("an entry already") }
+                match map.entry(key).variant() {
+                    .Vacant(entry) => { entry.shift_insert(i, ()).release() }
+                    .Occupied(other) => { other.release(); std.test.fail_msg("an entry already") }
+                }
             })
         })
     }
@@ -534,11 +558,14 @@ test "tests/quick.rs - raw_occupied_entry_shift_insert" (seed: u64) {
     provide { indexmap.Rust } {
         indexmap_port.quick_or_discard(seed, { mut tape =>
             shift_inserts(mut tape, { mut map, i, key =>
-                if indexmap.raw_vacant(map.raw_entry_mut_v1().from_key(key)) is .Some(entry) {
-                    let (key, value) = entry.shift_insert(i, key, ())
-                    key.release()
-                    value.release()
-                } else { std.test.fail_msg("an entry already") }
+                match map.raw_entry_mut_v1().from_key(key).variant() {
+                    .Vacant(entry) => {
+                        let (key, value) = entry.shift_insert(i, key, ())
+                        key.release()
+                        value.release()
+                    }
+                    .Occupied(other) => { other.release(); std.test.fail_msg("an entry already") }
+                }
             })
         })
     }
@@ -645,7 +672,10 @@ priv fn do_ops<K: std.Clone + std.Portable + std.Shareable + std.Storable + std.
                 let _ = b.remove(k)
             }
             .RemoveEntry(k) => {
-                if indexmap.occupied(a.entry(k.clone())) is .Some(ent) { let _ = ent.swap_remove_entry() }
+                match a.entry(k.clone()).variant() {
+                    .Occupied(ent) => { let _ = ent.swap_remove_entry() }
+                    .Vacant(other) => other.release()
+                }
                 let _ = b.remove(k)
             }
         }
@@ -668,7 +698,10 @@ priv fn do_ops_fnv<K: std.Clone + std.Portable + std.Shareable + std.Storable + 
                 let _ = b.remove(k)
             }
             .RemoveEntry(k) => {
-                if indexmap.occupied(a.entry(k.clone())) is .Some(ent) { let _ = ent.swap_remove_entry() }
+                match a.entry(k.clone()).variant() {
+                    .Occupied(ent) => { let _ = ent.swap_remove_entry() }
+                    .Vacant(other) => other.release()
+                }
                 let _ = b.remove(k)
             }
         }

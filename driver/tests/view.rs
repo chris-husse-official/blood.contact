@@ -603,7 +603,9 @@ fn objects_with_public_fields_in_the_view() {
     assert!(holds.contains("holds a `Inner` (through `Holds.part`), which has a private field"), "{holds}");
     assert!(skipped(&view, "Shared").contains("(through `Shared::Text.0`), which is shared"));
     let items: Vec<_> = view["skipped"].list().iter().map(|s| s["item"].str()).collect();
-    assert_eq!(items, ["Half", "Holds", "Shared"], "nothing about `Inner`, which hides all it has");
+    // Its variants could cross one by one, if each part of them could.
+    assert!(skipped(&view, "Shared::variant").contains("in `Text`, which"));
+    assert_eq!(items, ["Half", "Holds", "Shared", "Shared::variant"], "nothing about `Inner`, which hides all it has");
 }
 
 /// The impl for a type that crosses as another one writes that other one.

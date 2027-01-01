@@ -35,22 +35,6 @@ pub type SparseSecondaryMapOccupiedEntry<'a, V: PartialEq> =
 #[cfg_attr(blood, blood::expose)]
 pub type SparseSecondaryMapVacantEntry<'a, V: PartialEq> = sparse_secondary::VacantEntry<'a, DefaultKey, V>;
 
-/// By hand: enum-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn sparse_occupied<V: PartialEq>(
-    entry: SparseSecondaryMapEntry<'_, V>,
-) -> Option<SparseSecondaryMapOccupiedEntry<'_, V>> {
-    if let sparse_secondary::Entry::Occupied(entry) = entry { Some(entry) } else { None }
-}
-
-/// By hand: enum-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn sparse_vacant<V: PartialEq>(
-    entry: SparseSecondaryMapEntry<'_, V>,
-) -> Option<SparseSecondaryMapVacantEntry<'_, V>> {
-    if let sparse_secondary::Entry::Vacant(entry) = entry { Some(entry) } else { None }
-}
-
 /// The same for values that serde can write, with a key of its own: one type has one name in Blood, and with that one set
 /// of bounds.
 #[cfg_attr(blood, blood::expose(methods = [new, insert, remove, get, contains_key, duplicate, values]))]

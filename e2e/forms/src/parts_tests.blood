@@ -1,0 +1,60 @@
+/// Enums that hold objects: `variant` takes one apart.
+namespace formsapp
+
+test "an entry is what it is" {
+    provide { forms.Rust } {
+        let slot = forms.OneSlot.new<str, i32>()
+        defer slot.release()
+        match slot.place("a").variant() {
+            .Taken(taken) => { taken.release(); std.test.fail_msg("nothing is there") }
+            .Free(free) => { assert free.key() == "a"; free.fill(1) }
+        }
+        match slot.place("a").variant() {
+            .Taken(taken) => { assert taken.get() == 1; assert taken.swap(2) == 1; taken.release() }
+            .Free(free) => { free.release(); std.test.fail_msg("it is taken") }
+        }
+        assert slot.value() == .Some(2)
+    }
+}
+
+/// What came, as a text. Every part is used once.
+priv fn said(move answer: forms.AnswerOf<str>) -> str needs { forms.Rust } {
+    match answer.variant() {
+        .Nothing => "nothing"
+        .Value(value) => value
+        .Both(token, value) => { let n = token.number(); token.release(); "$n $value" }
+        .Named { token, name, count } => { let n = token.number(); token.release(); "$n $name ${count ?? 0}" }
+        .Tokens(a, b) => { let (m, n) = (a.number(), b.number()); a.release(); b.release(); "$m $n" }
+    }
+}
+
+test "variants with any number of parts" {
+    provide { forms.Rust } {
+        let before = forms.live_tokens()
+        assert said(forms.answer(0, "x")) == "nothing"
+        assert said(forms.answer(1, "x")) == "x"
+        assert said(forms.answer(2, "x")) == "2 x"
+        assert said(forms.answer(3, "x")) == "3 three 33"
+        assert said(forms.answer(4, "x")) == "4 5"
+        // One that is not taken apart ends as before.
+        forms.answer(4, "x").release()
+        assert forms.live_tokens() == before
+    }
+}
+
+test "variants that borrow" {
+    provide { forms.Rust } {
+        let token = forms.Token.new(7)
+        defer token.release()
+        let (text, numbers): (str, Vec<u32>) = ("word", [1, 2])
+        let all: Vec<str> = []
+        for kind in 0..3u32 {
+            match forms.see(text, token, numbers, kind).variant() {
+                .Word(word) => all.push(word.to_owned())
+                .Token(token) => all.push("${token.number()}")
+                .Numbers(list) => all.push("${list.len()} ${list[1]}")
+            }
+        }
+        assert all == ["word", "7", "2 2"]
+    }
+}

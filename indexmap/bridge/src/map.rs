@@ -93,15 +93,3 @@ pub fn map_extract_if<K: Hash + Eq + Ord, V: PartialEq>(
 ) -> Vec<(K, V)> {
     map.extract_if(range, pred).take(most).collect()
 }
-
-/// By hand: enum-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn occupied<K: Hash + Eq + Ord, V: PartialEq>(entry: Entry<'_, K, V>) -> Option<OccupiedEntry<'_, K, V>> {
-    if let map::Entry::Occupied(entry) = entry { Some(entry) } else { None }
-}
-
-/// By hand: enum-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn vacant<K: Hash + Eq + Ord, V: PartialEq>(entry: Entry<'_, K, V>) -> Option<VacantEntry<'_, K, V>> {
-    if let map::Entry::Vacant(entry) = entry { Some(entry) } else { None }
-}

@@ -337,7 +337,10 @@ test "map::tests::entry" {
         assert e.key() == 2
         e.release()
         // To look into an entry is to give it away, so this asks for it a second time.
-        if indexmap.occupied(map.entry(2)) is .Some(e) { assert e.get() == "2"; e.release() } else { std.test.fail_msg("vacant") }
+        match map.entry(2).variant() {
+            .Occupied(e) => { assert e.get() == "2"; e.release() }
+            .Vacant(other) => { other.release(); std.test.fail_msg("vacant") }
+        }
         let e = map.entry(2).or_insert("4")
         assert e.get() == "2"
         e.release()
@@ -398,13 +401,14 @@ test "map::tests::occupied_entry_key" {
         let map = indexmap.IndexMap.new<Tagged, str>()
         defer map.release()
         let _ = map.insert(k1, "value")
-        if indexmap.occupied(map.entry(k2)) is .Some(e) {
-            // `OccupiedEntry::key` should reference the key in the map, not the key that was used to find the entry.
-            assert e.key().tag == "k1"
-            assert e.key().tag != "k2"
-            e.release()
-        } else {
-            std.test.fail_msg("vacant")
+        match map.entry(k2).variant() {
+            .Occupied(e) => {
+                // `OccupiedEntry::key` should reference the key in the map, not the key that was used to find the entry.
+                assert e.key().tag == "k1"
+                assert e.key().tag != "k2"
+                e.release()
+            }
+            .Vacant(other) => { other.release(); std.test.fail_msg("vacant") }
         }
     }
 }
@@ -470,14 +474,15 @@ test "map::tests::from_entries" {
         let map = indexmap.IndexMap.from_iter<i32, str>([(1, "1"), (2, "2"), (3, "3")])
         defer map.release()
 
-        if indexmap.occupied(map.entry(1)) is .Some(e) {
-            let e = indexmap.IndexedEntry.from(e)
-            assert e.index() == 0
-            assert e.key() == 1
-            assert e.get() == "1"
-            e.release()
-        } else {
-            std.test.fail_msg("vacant")
+        match map.entry(1).variant() {
+            .Occupied(e) => {
+                let e = indexmap.IndexedEntry.from(e)
+                assert e.index() == 0
+                assert e.key() == 1
+                assert e.get() == "1"
+                e.release()
+            }
+            .Vacant(other) => { other.release(); std.test.fail_msg("vacant") }
         }
 
         if map.get_index_entry(1) is .Some(e) {
@@ -674,7 +679,10 @@ test "map::tests::vacant_entry_shift_insert_oob" {
             let map = indexmap.IndexMap.new<u32, u32>()
             defer map.release()
             let _ = map.insert(0, 0)
-            if indexmap.vacant(map.entry(1)) is .Some(entry) { entry.shift_insert(5, 10).release() }
+            match map.entry(1).variant() {
+                .Vacant(entry) => { entry.shift_insert(5, 10).release() }
+                .Occupied(other) => other.release()
+            }
         })?.contains("index out of bounds")
     }
 }
@@ -685,7 +693,10 @@ test "map::tests::vacant_entry_shift_insert_at_len" {
         defer map.release()
         let _ = map.insert(0, 0)
         let len = map.len()
-        if indexmap.vacant(map.entry(1)) is .Some(entry) { entry.shift_insert(len, 10).release() } else { std.test.fail_msg("occupied") }
+        match map.entry(1).variant() {
+            .Vacant(entry) => { entry.shift_insert(len, 10).release() }
+            .Occupied(other) => { other.release(); std.test.fail_msg("occupied") }
+        }
         assert map.get_index(1) is .Some((k, v)) && k == 1 && v == 10
     }
 }

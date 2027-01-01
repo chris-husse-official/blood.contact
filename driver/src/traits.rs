@@ -4,6 +4,7 @@
 //! of methods names them like the type's own. One that cannot cross, or whose name a method of the type has already,
 //! is recorded as skipped.
 
+use crate::erased;
 use crate::generic::{self, FOR_SOME};
 use crate::marks::ExposedType;
 use rustc_hir::LangItem;
@@ -37,7 +38,7 @@ enum Returns {
     Hash,
 }
 
-pub const METHODS: [TraitMethod; 8] = [
+pub const METHODS: [TraitMethod; 9] = [
     TraitMethod {
         name: "next",
         path: ("rt::iter::Iterator", "next"),
@@ -107,12 +108,46 @@ pub const METHODS: [TraitMethod; 8] = [
         },
         result: Returns::Same,
     },
+    // No trait has it, and this one is there for each type: `From<T> for T` gives the value back, and what crosses is the
+    // variant that it is.
+    TraitMethod {
+        name: VARIANT,
+        path: ("rt::convert::From<_>", "from"),
+        for_plain: false,
+        implemented: "from",
+        find: |tcx| tcx.get_diagnostic_item(sym::From),
+        result: Returns::Same,
+    },
 ];
+
+/// Takes an enum apart that is an object.
+pub const VARIANT: &str = "variant";
+
+/// `from` of the `impl` that gives a value of `t` back as it is.
+fn itself<'tcx>(tcx: TyCtxt<'tcx>, from: DefId, t: &ExposedType) -> Result<Method<'tcx>, String> {
+    let is_itself = |of: &DefId| {
+        let of = tcx.impl_trait_ref(*of).instantiate_identity();
+        of.self_ty().is_param(0) && of.args.type_at(1) == of.self_ty()
+    };
+    let of = tcx.trait_impls_of(from).blanket_impls().iter().copied().find(is_itself).ok_or("`From` is not what it was")?;
+    let method = tcx.associated_items(of).in_definition_order().next().expect("its one method").def_id;
+    let lifetime = |p: &ty::GenericParamDef| {
+        ty::Region::new_late_param(tcx, method, ty::LateParamRegionKind::Named(p.def_id)).into()
+    };
+    let args = erased::arguments(tcx, t.named(), |_| erased::WORDS, lifetime);
+    let ty = tcx.type_of(t.named()).instantiate(tcx, args);
+    Ok((method, tcx.mk_args(&[ty.into()])))
+}
 
 impl TraitMethod {
     /// The method in the `impl` for the type `t`, or why Blood cannot have it, if there is an `impl` at all.
     pub fn find<'tcx>(&self, tcx: TyCtxt<'tcx>, t: &ExposedType) -> Option<Result<Method<'tcx>, String>> {
         let wanted = (self.find)(tcx)?;
+        if self.name == VARIANT {
+            let of = t.ty(tcx).ty_adt_def()?;
+            // One that has no data is made by nobody, and a union says nothing of what it is.
+            return (of.is_enum() && !of.variants().is_empty()).then(|| itself(tcx, wanted, t));
+        }
         let method = |of| {
             let mut all = tcx.associated_items(of).in_definition_order();
             all.find(|m| m.name().as_str() == self.implemented).map(|m| m.def_id)

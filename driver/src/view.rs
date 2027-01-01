@@ -142,7 +142,8 @@ fn definition(krate: &Crate, shape: &Shape) -> String {
             | PlainKind::Bound
             | PlainKind::Tuple
             | PlainKind::Array
-            | PlainKind::Several => {
+            | PlainKind::Several
+            | PlainKind::Parts(_) => {
                 unreachable!("not defined by the crate")
             }
         },
@@ -300,6 +301,17 @@ fn type_use(shape: &Shape) -> String {
                 [one] => type_use(&one.shape),
                 parts => format!(r#"{{"kind": "tuple", "parts": {}}}"#, list(parts.iter().map(|part| type_use(&part.shape)))),
             },
+            PlainKind::Parts(name) => {
+                let variant = |v: &Variant| {
+                    let fields = list(v.fields.iter().map(field));
+                    format!(r#"{{"name": {}, "fields": {fields}}}"#, string(&v.name))
+                };
+                format!(
+                    r#"{{"kind": "parts", "name": {}, "variants": {}}}"#,
+                    string(name),
+                    list(plain.variants.iter().map(variant))
+                )
+            }
             PlainKind::Array => {
                 let elements = &plain.variants[0].fields;
                 format!(

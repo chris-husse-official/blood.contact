@@ -29,11 +29,6 @@ what = "A type that holds the closure it was made with: `ExtractIf<'_, K, V, F>`
 needs = "The closure's type needs a name, and `Box<dyn FnMut(&K, &mut V) -> bool + 'a>` is one that the driver takes. The crate's own method is generic over the closure (`extract_if<F>`), so a function by hand makes the box: the driver could choose the box for `F` where a `pub type` has the result with it."
 case = "Rust: `pub type Extract<'a, K, V> = map::ExtractIf<'a, K, V, Box<dyn FnMut(&K, &mut V) -> bool + 'a>>;`."
 
-[enum-of-objects]
-what = "An enum that borrows and has objects in its variants, as `Entry { Occupied(..), Vacant(..) }`: a `match` on it is a function written by hand for each variant."
-needs = "It is an object now, since it has a lifetime. With objects in all its variants it can cross as an enum of Blood's that holds them, as an `Option` of an object does."
-case = "Rust: `pub type Entry<'a, K, V> = map::Entry<'a, K, V>;`. Blood: `match map.entry(k) { .Occupied(e) => .., .Vacant(e) => .. }`."
-
 [borrowed-values]
 what = "A container of Blood's borrowed texts, as `IndexSet<&str>`: a type of its own for each such instance, filled by a function written by hand."
 needs = "A type parameter stands for an owned, `Storable` type of Blood. For `view str` the container would borrow from every text that is put into it, which Blood's `from` can say of the arguments of one call, but not of a call that changes the container."

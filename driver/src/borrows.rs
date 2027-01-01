@@ -6,6 +6,7 @@
 //! Everything here is read off rustc's types, never off the source text, so lifetimes that are left out or come
 //! through an alias count like written ones.
 
+use crate::generic;
 use crate::subset::{Object, Passed, Plain, PlainKind, Shape};
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
@@ -161,6 +162,13 @@ fn kept<'tcx>(
         }
         (Shape::Plain(Plain { kind: PlainKind::Several, variants }), ty::Array(of, _)) => {
             let all = variants[0].fields.iter().map(|part| kept(tcx, alias, *of, &part.shape));
+            Ok(all.collect::<Result<Vec<_>, _>>()?.concat())
+        }
+        (Shape::Plain(Plain { kind: PlainKind::Parts(_), variants }), ty::Adt(adt, args)) => {
+            let fields = adt.variants().iter().flat_map(|v| &v.fields).zip(variants.iter().flat_map(|v| &v.fields));
+            let all = fields.map(|(field, part)| {
+                kept(tcx, alias, generic::normalized(tcx, adt.did(), field.ty(tcx, args)), &part.shape)
+            });
             Ok(all.collect::<Result<Vec<_>, _>>()?.concat())
         }
         // Copies, whatever a `Cow` among them borrows.

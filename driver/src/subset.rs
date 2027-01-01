@@ -206,6 +206,9 @@ impl Shape {
             Shape::Plain(Plain { kind: PlainKind::Tuple | PlainKind::Several, variants }) => {
                 variants[0].fields.iter().find_map(|part| part.shape.opaque())
             }
+            Shape::Plain(Plain { kind: PlainKind::Parts(_), variants }) => {
+                variants.iter().flat_map(|v| &v.fields).find_map(|part| part.shape.opaque())
+            }
             _ => None,
         }
     }
@@ -337,6 +340,9 @@ pub enum PlainKind {
     Array,
     /// An array of what is no data, as `[Option<&mut V>; 2]`. Blood has a tuple for it, its only element, or nothing.
     Several,
+    /// What an enum that is an object consists of: its variants hold objects, borrows or values of Blood. It has a name of
+    /// its own.
+    Parts(String),
 }
 
 #[derive(Clone)]
@@ -1513,7 +1519,11 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         };
         let names = tcx.fn_arg_idents(item).iter().enumerate();
         let names = names.map(|(i, ident)| ident.map_or(format!("arg{i}"), |ident| ident.name.to_string()));
-        let (signature, names, arrays) = self.one_by_one(signature, names.collect());
+        let mut names: Vec<String> = names.collect();
+        if of_trait.is_some_and(|of| of.name == traits::VARIANT) {
+            names[0] = "self".into();
+        }
+        let (signature, names, arrays) = self.one_by_one(signature, names);
         let elements = self.elements_of((item, args), of_trait.is_some(), signature, &closures)?;
         let mut parameters = Vec::new();
         for (ty, name) in signature.inputs().iter().zip(names) {
@@ -1537,7 +1547,9 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             ty::Adt(adt, args) if self.is_result(adt) => (args.type_at(0), Some(args.type_at(1))),
             _ => (output, None),
         };
-        let result = self.result(ok).map_err(|e| if ok.is_ref() { e } else { self.about_value(e) });
+        let takes_apart = of_trait.is_some_and(|of| of.name == traits::VARIANT);
+        let result = if takes_apart { self.parts(ok, owner.expect("a method")) } else { self.result(ok) };
+        let result = result.map_err(|e| if ok.is_ref() { e } else { self.about_value(e) });
         let result = result.map_err(|Refusal { ty, why }| format!("the result `{ty}` {why}"))?;
         // The error may be written as `<T as FromStr>::Err`.
         let error = error.map(|e| generic::normalized(tcx, item, e));
@@ -1551,7 +1563,9 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         let bounds = tcx.predicates_of(item);
         // Those of the `impl` hold for every lifetime then: `generic::arguments` has seen to that, and `check_type` to
         // those of a trait that the mark names.
-        let bounds = if of_alias || of_named.is_some() {
+        let bounds = if takes_apart {
+            Vec::new()
+        } else if of_alias || of_named.is_some() {
             bounds.instantiate_own(tcx, args).map(|(bound, _)| bound).collect()
         } else {
             bounds.instantiate(tcx, args).predicates
@@ -1791,6 +1805,42 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             _ => return Ok(shape),
         };
         Err(Refusal { ty, why: why.into() })
+    }
+
+    /// The variants of the enum `ty`, which is the object `owner`, each with what it holds.
+    fn parts(&self, ty: Ty<'tcx>, owner: &ExposedType) -> Result<Shape, Refusal<'tcx>> {
+        let tcx = self.tcx;
+        let refuse = |why: String| Err(Refusal { ty, why: why.into() });
+        let ty::Adt(adt, args) = *ty.kind() else { unreachable!("an enum") };
+        let name = format!("{}Variant", owner.name);
+        if self.types.iter().any(|t| t.name.as_str() == name) {
+            return refuse(format!("needs the name `{name}` in Blood for its variants, which another type has"));
+        }
+        let mut variants = Vec::new();
+        for variant in adt.variants() {
+            let of = variant.ident(tcx);
+            if variant.is_field_list_non_exhaustive() {
+                return refuse(format!("may get more fields in `{of}`, as the crate says"));
+            }
+            let mut fields = Vec::new();
+            for field in &variant.fields {
+                let part = generic::normalized(tcx, adt.did(), field.ty(tcx, args));
+                let shape = self.result(part).map_err(|Refusal { ty: part, why }| {
+                    let why = format!("holds a `{part}` in `{of}`, which {why}");
+                    Refusal { ty, why: why.into() }
+                })?;
+                if shape.lent_mut().is_some() {
+                    return refuse(format!("holds the `&mut` `{part}` in `{of}`, which crosses alone or in an `Option`"));
+                }
+                if let Shape::Nested(_) = shape.optional().unwrap_or(&shape) {
+                    return refuse(format!("holds a `{part}` in `{of}`, which is data of any size"));
+                }
+                fields.push(Field { name: field.name.to_string(), ident: field.ident(tcx).to_string(), shape });
+            }
+            let path = format!("{}::{of}", self.paths[&owner.named()]);
+            variants.push(Variant { name: variant.name.to_string(), path, fields });
+        }
+        Ok(Shape::Plain(Plain { kind: PlainKind::Parts(name), variants }))
     }
 
     /// What crosses for a result, which can borrow.

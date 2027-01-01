@@ -123,7 +123,7 @@ below, and one file of each kind (unit, integration, doc), and lands them. Then 
 | `iter.count()`, `.all(..)` on a range | `[() for _ in iter].len()`, `[i for i in 0..n].all({ i => .. })` |
 | `(3..9).rev()` | `[11 - i for i in 3..9i32]`: a range has a type by its suffix, and `rev` gives `u64` |
 | `itertools::assert_equal(a, b)`, `zip` | compare two lists; a counter, or `.next()` beside the loop |
-| `match map.entry(k) { Occupied(e) => .. }` | `if indexmap.occupied(map.entry(k)) is .Some(e) { .. }` (gap `enum-of-objects`) |
+| `match map.entry(k) { Occupied(e) => .. }` | `match map.entry(k).variant() { .Occupied(e) => .., .Vacant(e) => .. }` |
 | `*map.get_mut(&k).unwrap() += 1`, `*entry.or_insert(0) += 1` | `map.get_mut(k)` gives a place: `.get()`, `.set(x)`, `.with({ mut v => v += 1 })`; one that isn't used up needs `.release()` |
 | a closure returns a key that borrows | a function with an owned result, as `fn by_size(k: i32) -> (u32, i32)` |
 | a closure with `\|(a, b)\|` | `{ pair => let (a, b) = pair; .. }` |
