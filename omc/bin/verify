@@ -7,15 +7,17 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 parts=(kinds driver-tests full wasm edits)
 list() { local name; for name in "${parts[@]}"; do if [[ $name == kinds ]]; then printf 'kinds %s/8\n' {0..7}; else echo "$name"; fi; done; }
+timed() { local from=$(date +%s) status=0; "$@" || status=$?; echo "verify: \`$*\` took $(($(date +%s) - from)) s, exit $status"; return "$status"; }
 run_part() {
     case $1 in
         # Without a shard, all of them.
-        kinds) just kinds ${2:+2 "$2"} ;;
-        full) just full && just _ratchet ;;
-        *) just "$1" ;;
+        kinds) timed just kinds ${2:+2 "$2"} ;;
+        full) timed just full && just _ratchet ;;
+        *) timed just "$1" ;;
     esac
 }
 if [[ ${1:-} == --list ]]; then list; exit; fi
+one=
 if [[ ${1:-} == --part ]]; then
     shift
     if ! grep -qxF -- "$*" <(list); then echo "verify: there is no part \`$*\`. \`omc/bin/verify --list\` lists them" >&2; exit 2; fi
@@ -24,29 +26,28 @@ fi
 source omc/bin/requirements.sh
 requirements cargo rustup just git cc clang node nm curl wasm2c python3
 source omc/bin/blood.sh
-if [[ -z ${one:-} ]] && (($#)); then exec just "$@"; fi
+if [[ -z $one ]] && (($#)); then exec just "$@"; fi
 # `kinds` only needs the driver, which its recipe builds.
-if [[ ${one:-} != kinds* ]]; then omc/bin/build; export BLOOD_BUILT=1; fi
+if [[ $one != kinds* ]]; then omc/bin/build; export BLOOD_BUILT=1; fi
 # One gate at a time over all worktrees: some tests have time limits, and two gates at once break them.
 logs=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/logs
 mkdir -p "$logs"
 exec {gate}> "$logs/.gate-lock"
 flock "$gate"
 start=$(date +%s)
-timed() { local from=$(date +%s) status=0; run_part "$@" || status=$?; echo "verify: \`$*\` took $(($(date +%s) - from)) s, exit $status"; return "$status"; }
 status=0
-if [[ -n ${one:-} ]]; then
+if [[ -n $one ]]; then
     read -ra words <<< "$one"
-    timed "${words[@]}" || status=$?
+    run_part "${words[@]}" || status=$?
     exit "$status"
 fi
 for name in "${parts[@]}"; do
     case $name in
         # All kinds need most of the time. They give way to the others, some of whose tests have time limits.
-        kinds) timed kinds & kinds=$! ;;
+        kinds) run_part kinds & kinds=$! ;;
         # By itself: it compares as many edits as it gets done in its time.
-        edits) wait "$kinds" || status=1; timed edits || status=1 ;;
-        *) timed "$name" || status=1 ;;
+        edits) wait "$kinds" || status=1; run_part edits || status=1 ;;
+        *) run_part "$name" || status=1 ;;
     esac
 done
 echo "verify: $(($(date +%s) - start)) s after the build"

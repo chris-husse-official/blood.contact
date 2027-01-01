@@ -29,7 +29,7 @@ class Verify(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root)
         self.log = self.root / "log"
         self.file("omc/bin/verify", VERIFY.read_text())
-        self.file("omc/bin/build", '#!/usr/bin/env bash\necho build >> "$LOG"\n')
+        self.file("omc/bin/build", '#!/usr/bin/env bash\necho build >> "$LOG"\n[[ $FAILS != build ]]\n')
         self.file("omc/bin/requirements.sh", 'requirements() { echo requirements >> "$LOG"; }\n')
         self.file("omc/bin/blood.sh", 'echo blood.sh >> "$LOG"\n')
         self.file("path/just", JUST)
@@ -42,10 +42,10 @@ class Verify(unittest.TestCase):
         path.write_text(text)
         path.chmod(0o755)
 
-    def verify(self, *words, fails=""):
+    def verify(self, *words, fails="", **more):
         """Runs it: what it gives back, and the calls of the stand-ins."""
         self.log.write_text("")
-        env = os.environ | {"PATH": f"{self.root / 'path'}:{os.environ['PATH']}", "LOG": str(self.log), "FAILS": fails}
+        env = os.environ | {"PATH": f"{self.root / 'path'}:{os.environ['PATH']}", "LOG": str(self.log), "FAILS": fails} | more
         ran = subprocess.run([self.root / "omc/bin/verify", *words], env=env, capture_output=True, text=True)
         return ran, self.log.read_text().splitlines()
 
@@ -67,12 +67,16 @@ class Verify(unittest.TestCase):
         self.assertEqual(sorted(self.recipes(calls)), sorted([*parts, "_ratchet"]))
 
     def test_order_of_the_whole(self):
-        _, calls = self.verify()
+        ran, calls = self.verify()
         self.assertEqual(calls[:3], ["requirements", "blood.sh", "build"])
         self.assertEqual([name for name in self.recipes(calls) if name != "kinds"], ["driver-tests", "full", "_ratchet", "wasm", "edits"])
         self.assertLess(calls.index("just kinds"), calls.index("just wasm"))
         self.assertLess(calls.index("just wasm"), calls.index("end kinds"))
         self.assertEqual(calls[-2:], ["just edits", "end edits"])
+        # The time of `full` is without the ratchet. `kinds` ends at any time after `wasm` has begun.
+        said = re.sub(r"\d+ s", "N s", ran.stdout).splitlines()
+        want = [f"verify: `just {name}` took N s, exit 0" for name in ["driver-tests", "full", "wasm", "kinds", "edits"]]
+        self.assertEqual(sorted(said), sorted([*want, "verify: N s after the build"]))
 
     def test_a_failure_stops_no_other_part(self):
         for fails in ["kinds", "driver-tests", "full", "_ratchet", "wasm", "edits"]:
@@ -82,6 +86,16 @@ class Verify(unittest.TestCase):
                 # Only the ratchet needs what was before it.
                 want = {"kinds", "driver-tests", "full", "_ratchet", "wasm", "edits"} - ({"_ratchet"} if fails == "full" else set())
                 self.assertEqual(set(self.recipes(calls)), want)
+
+    def test_a_failed_build_ends_it(self):
+        for words in [[], ["--part", "full"]]:
+            with self.subTest(words):
+                ran, calls = self.verify(*words, fails="build")
+                self.assertNotEqual(ran.returncode, 0)
+                self.assertEqual(calls, ["requirements", "blood.sh", "build"])
+
+    def test_the_environment_names_no_part(self):
+        self.assertEqual(set(self.recipes(self.verify(one="edits")[1])), {"kinds", "driver-tests", "full", "_ratchet", "wasm", "edits"})
 
     def test_each_part_by_itself(self):
         lines = self.verify("--list")[0].stdout.splitlines()
@@ -118,6 +132,12 @@ class Lists(unittest.TestCase):
         ports = self.just("ports").splitlines()
         self.assertEqual(sorted(ports), sorted(folders | others))
         self.assertNotIn("landing_page", ports)
+
+    def test_a_shard_of_kinds_has_the_depth_of_all(self):
+        whole = re.findall(r'^kinds depth="(\d+)"', (ROOT / "justfile").read_text(), re.M)
+        shard = re.findall(r"just kinds \$\{2:\+(\d+) ", VERIFY.read_text())
+        self.assertEqual(len(whole), 1)
+        self.assertEqual(whole, shard)
 
     def test_page_names_the_release_it_is_built_with(self):
         built = re.findall(r"^  RELEASE: (\S+)$", (ROOT / ".github/workflows/pages.yml").read_text(), re.M)
