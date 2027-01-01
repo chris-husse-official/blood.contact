@@ -30,28 +30,17 @@ WHY = "The text says that `a` comes from f, and line 1 calls f."
 
 
 class Site(Case):
-    """A small site in a repository, with one reference that is accepted."""
+    """A small site, with one reference that is accepted. There is no git."""
     def setUp(self):
         super().setUp()
-        self.git("init", "-q")
         self.file("examples/one/src/main.blood", CODE)
         self.file(PRINTED, "1\n")
         self.file(PAGE, USE)
-        allowed = mock.patch.object(lock, "ALLOWED", ())
-        allowed.start()
-        self.addCleanup(allowed.stop)
-        self.first = self.commit()
+        for name, none in [("ALLOWED", ()), ("COPIED", {})]:
+            patched = mock.patch.object(lock, name, none)
+            patched.start()
+            self.addCleanup(patched.stop)
         self.accept(CALL, WHY)
-
-    def git(self, *words, root=None):
-        ran = subprocess.run(["git", "-C", root or self.root, "-c", "user.name=a", "-c", "user.email=a@b", "-c", "commit.gpgsign=false", *words], capture_output=True, text=True)
-        self.assertEqual(ran.returncode, 0, ran.stderr)
-        return ran.stdout.strip()
-
-    def commit(self):
-        self.git("add", "-A")
-        self.git("commit", "-qm", "a")
-        return self.git("rev-parse", "HEAD")
 
     def run_(self, *words):
         out = io.StringIO()
@@ -82,13 +71,21 @@ class Lock(Site):
         self.run_("check")
         self.assertIn("nothing is open", self.run_("review"))
         entry, = self.entries()
-        self.assertEqual(list(entry), ["reference", "used_in", "code", "text", "commit", "why"])
-        self.assertEqual((entry["reference"], entry["used_in"], entry["commit"], entry["why"]), (CALL, [PAGE], self.first, WHY))
-        self.assertRegex(entry["code"] + entry["text"], r"\A[0-9a-f]{128}\Z")
+        self.assertEqual(list(entry), ["reference", "used_in", "code", "text", "why"])
+        self.assertEqual((entry["reference"], entry["used_in"], entry["why"]), (CALL, [PAGE], WHY))
+        self.assertEqual((entry["code"], entry["text"]), ("let a = f(x)\nlet b = a\n", 'v.text("a is what f says.")\n'))
+
+    def test_every_byte_is_kept(self):
+        for line in ["'" * 3, '"""', "a\\nb \\", "a\tb ", 'say "x" \\"', "é < & ${a} 🦀", "a\x7fb", "'", ""]:
+            with self.subTest(line):
+                self.file("examples/one/src/main.blood", f"// site: call\nb\n    // {line}\nb\n// site: end\n")
+                self.file(PAGE, USE.replace("a is what", line.replace("\\", "").replace('"', "") + "a is what"))
+                self.accept(CALL, f"Another reason for the code {line!r}.")
+                self.run_("check")
 
     def test_changed_code(self):
         self.file("examples/one/src/main.blood", CODE.replace("f(x)", "g(x)"))
-        said = ["the code has changed", CALL, "- let a = f(x)", "+ let a = g(x)", "  let b = a", self.first, f"{PAGE}:2:", '"a is what f says."', WHY, f"just site-accept '{CALL}' \"<why the text fits the code>\""]
+        said = ["the code has changed", CALL, "- let a = f(x)", "+ let a = g(x)", "  let b = a", f"{PAGE}:2:", '"a is what f says."', WHY, f"just site-accept '{CALL}' \"<why the text fits the code>\""]
         self.fails(*said)
         review = self.run_("review")
         for word in said:
@@ -96,41 +93,18 @@ class Lock(Site):
 
     def test_changed_text(self):
         self.file(PAGE, USE.replace("what f says", "what g says"))
-        said = self.fails("the text beside it has changed", CALL, '"a is what g says."', "let a = f(x)", "just site-accept", no=["the code has changed"])
+        said = self.fails("the text beside it has changed", CALL, '- v.text("a is what f says.")', '+ v.text("a is what g says.")', f"{PAGE}:2", "let a = f(x)", "just site-accept", no=["the code has changed"])
         self.assertNotIn("+ let", said)
 
     def test_both_have_changed(self):
         self.file("examples/one/src/main.blood", CODE.replace("f(x)", "g(x)"))
         self.file(PAGE, USE.replace("what f says", "what g says"))
-        self.fails("the code and the text beside it have changed")
+        self.fails("the code and the text beside it have changed", "- let a = f(x)", "+ let a = g(x)", '- v.text("a is what f says.")', '+ v.text("a is what g says.")')
 
     def test_what_changes_nothing_that_is_shown(self):
         self.file("examples/one/src/main.blood", "\n" + CODE.replace("\nlet", "\n    let").replace("f(x)", 'f(x) // refused: type'))
         self.file(PAGE, "\n" + USE.replace("v.text", "  v.text").replace('")\n', '")  \n\n'))
         self.run_("check")
-
-    def test_a_shallow_clone(self):
-        """It needs the history only for the old code, and says so where that is missing."""
-        self.commit()
-        self.file("other", "")
-        self.commit()
-        clone = self.root / "clone"
-        self.git("clone", "-q", "--depth", "1", f"file://{self.root}", clone)
-        with redirect_stdout(io.StringIO()):
-            lock.main(clone, ["check"])
-        (clone / "examples/one/src/main.blood").write_text(CODE.replace("f(x)", "g(x)"))
-        with self.assertRaises(SiteError) as raised:
-            lock.main(clone, ["check"])
-        for word in ["the code has changed", f"{self.first}, which is not in this clone", f"git fetch --depth 1 origin {self.first}", "  let a = g(x)"]:
-            self.assertIn(word, str(raised.exception))
-        self.assertNotIn("f(x)", str(raised.exception))
-
-    def test_an_entry_that_names_another_commit(self):
-        self.file("examples/one/src/main.blood", CODE.replace("f(x)", "g(x)"))
-        other = self.commit()
-        path = self.root / lock.LOCK
-        path.write_text(path.read_text().replace(self.first, other))
-        self.fails("the code has changed", f"{other} does not have the accepted code", "let a = g(x)")
 
     def test_a_reference_to_nothing(self):
         self.file(PAGE, USE.replace("#call", "#gone"))
@@ -138,7 +112,19 @@ class Lock(Site):
 
     def test_an_entry_without_a_use(self):
         self.file(PAGE, "")
-        self.fails(f"{lock.LOCK}:", CALL, "nothing on the site uses it", "Take its entry out")
+        self.fails(f"{lock.LOCK}:", CALL, "nothing on the site uses it", f"just site-drop '{CALL}'")
+
+    def test_dropping_an_entry(self):
+        before = (self.root / lock.LOCK).read_text()
+        self.fails("the site uses it", f"{PAGE}:4", command=("drop", CALL))
+        for words in [(), (CALL, PRINTED), (PRINTED,), ("*",)]:
+            with self.subTest(words):
+                self.fails("one reference", command=("drop", *words))
+        self.assertEqual((self.root / lock.LOCK).read_text(), before)
+        self.file(PAGE, "")
+        self.assertIn(CALL, self.run_("drop", CALL))
+        self.run_("check")
+        self.assertNotIn(CALL, (self.root / lock.LOCK).read_text())
 
     def test_a_use_without_an_entry(self):
         (self.root / lock.LOCK).unlink()
@@ -154,8 +140,8 @@ class Lock(Site):
         self.file("landing_page/app/other.blood", f'code_rows("{CALL}", "", mut v)\n')
         self.fails("landing_page/app/other.blood:1: ", "// beside: end")
         self.file("landing_page/app/other.blood", USE)
-        self.fails("it is used in other files", "landing_page/app/other.blood:2:", f"{PAGE}:2:")
-        self.accept(CALL, WHY)
+        self.fails("it is used in other files", "landing_page/app/other.blood:2", f"{PAGE}:2")
+        self.accept(CALL, "Both files say that a comes from f.")
         self.assertEqual(self.entries()[0]["used_in"], ["landing_page/app/other.blood", PAGE])
         self.run_("check")
 
@@ -165,6 +151,8 @@ class Lock(Site):
             ("// beside: end\n", ":5:", "ends nothing"),
             (f"// beside: {PRINTED}\nv.text(\"a\")\n// beside: end\n", ":5:", "this file does not use"),
             (f"// beside: {CALL}\n\n// beside: end\n", ":5:", "no text"),
+            (f"// beside: {CALL}\nv.class(\"foo\"); v.attr(\"data-a\", if b {{ \"c\" }} else {{ \"d\" }})\n// beside: end\n", ":5:", "no text"),
+            (f"// beside: {CALL}\nv.text(\"1 + 2\")\ncode_rows(\"{CALL}\", \"\", mut v)\n// beside: end\n", ":5:", "no text"),
             (f"// beside: {CALL}\nv.text(\"a\")\n// beside: {CALL}\nb\n// beside: end\n", ":7:", "line 5"),
             (f"//beside: {CALL}\n", ":5:", "`// beside: <reference>`"),
             (f"a // beside: {CALL}\n", ":5:", "a line of its own"),
@@ -179,7 +167,7 @@ class Lock(Site):
                         f'code_rows("{CALL}", "", mut v)\ncode_text("{PRINTED}", mut v)\n')
         said = self.fails("first", "second")
         self.assertEqual((said.count('"first"'), said.count('"second"')), (2, 1))
-        self.accept(CALL, WHY)
+        self.accept(CALL, "The first text and the second are both about f.")
         self.accept(PRINTED, "The text says first, and 1 is first.")
         self.run_("check")
         self.assertEqual([entry["reference"] for entry in self.entries()], [PRINTED, CALL])
@@ -189,25 +177,25 @@ class Lock(Site):
     def test_a_file_that_is_no_lock(self):
         path = self.root / lock.LOCK
         good = path.read_text()
-        for text in ["<<<<<<< HEAD\n" + good, good + good[good.index("[["):], good.replace("why =", "because ="), good.replace(WHY, " "), good.replace(self.first, "--output=a"), good.replace(f'["{PAGE}"]', '"a"'), good.replace(f'["{PAGE}"]', "[1]"), "reference = 1\n"]:
+        for text in ["<<<<<<< HEAD\n" + good, good + good[good.index("[["):], good.replace("why =", "because ="), good.replace(WHY, " "), good.replace(WHY, "<why the text fits the code>"), good + good[good.index("[["):].replace("#call", "#zzz"), good.replace("code = ", "commit = 1\ncode = "), good.replace(f'["{PAGE}"]', '"a"'), good.replace(f'["{PAGE}"]', "[1]"), "reference = 1\n"]:
             with self.subTest(text):
                 path.write_text(text)
                 self.fails(lock.LOCK)
+        for text, word in [(good.replace(WHY, "<why the text fits the code>"), "stands for what you write"), (good + good[good.index("[["):].replace("#call", "#zzz"), "has the reason of")]:
+            path.write_text(text)
+            self.fails(lock.LOCK, word)
 
 
 class Accept(Site):
     def test_what_it_writes(self):
         self.file("examples/one/src/main.blood", CODE.replace("f(x)", "g(x)"))
-        new = self.commit()
-        self.file("examples/one/README.md", "later\n")
-        self.commit()
         why = 'It says "g", and \\ line 1 has it: é.'
         self.assertIn(CALL, self.accept(CALL, why))
-        self.assertEqual((self.entries()[0]["commit"], self.entries()[0]["why"]), (new, why))
+        self.assertEqual((self.entries()[0]["code"], self.entries()[0]["why"]), ("let a = g(x)\nlet b = a\n", why))
         self.run_("check")
 
     def test_no_reason(self):
-        for why in ["", "  ", "ok", "a\nb c d", PRINTED]:
+        for why in ["", "  ", "ok", "a\nb c d", PRINTED, "<why the text fits the code>", "<why it fits>", "It fits: <Why the text fits>"]:
             with self.subTest(why):
                 self.fails("one sentence", "why the text fits the code", command=("accept", CALL, why))
 
@@ -218,26 +206,28 @@ class Accept(Site):
                 self.fails("one reference", command=("accept", *words))
         self.assertEqual((self.root / lock.LOCK).read_text(), before)
 
-    def test_code_that_is_not_committed(self):
-        before = (self.root / lock.LOCK).read_text()
-        self.file("examples/one/src/main.blood", CODE.replace("f(x)", "g(x)"))
-        self.fails("not committed yet", "git commit", "examples/one/src/main.blood", command=("accept", CALL, WHY))
-        self.file("examples/one/src/new.blood", CODE)
-        self.file(PAGE, USE.replace("main.blood", "new.blood"))
-        self.fails("not committed yet", command=("accept", CALL.replace("main", "new"), WHY))
-        self.assertEqual((self.root / lock.LOCK).read_text(), before)
+    def test_a_reason_that_is_there_already(self):
+        """Neither that of another reference, nor the old one for something new."""
+        self.file(PAGE, USE + USE.replace(CALL, PRINTED).replace("code_rows", "code_text").replace(', "", mut', ", mut"))
+        self.fails("the reason of", CALL, command=("accept", PRINTED, WHY.replace(" ", "  ").upper()))
+        self.accept(PRINTED, "It is 1, which is what f says.")
+        for name, text in [("examples/one/src/main.blood", CODE.replace("f(x)", "g(x)")), (PAGE, (self.root / PAGE).read_text().replace("what f says", "what g says", 1))]:
+            with self.subTest(name):
+                self.file("examples/one/src/main.blood", CODE)
+                self.file(name, text)
+                self.fails("the reason that it had before", command=("accept", CALL, WHY))
 
-    def test_another_change_of_the_file_does_not_matter(self):
-        self.file("examples/one/src/main.blood", CODE + "// more\n")
+    def test_a_reason_can_be_written_better(self):
         self.accept(CALL, WHY)
-        self.assertEqual(self.entries()[0]["commit"], self.first)
+        self.accept(CALL, "A better reason than the first.")
+        self.run_("check")
 
     def test_the_command(self):
         ran = subprocess.run([sys.executable, "-I", TOOLS / "lock.py", "accept", "a"], capture_output=True, text=True)
         self.assertEqual((ran.returncode, ran.stdout), (1, ""))
         self.assertIn("one reference", ran.stderr)
         self.assertNotIn("Traceback", ran.stderr)
-        self.fails("check", "review", "accept", command=("all",))
+        self.fails("check", "review", "accept", "drop", command=("all",))
 
 
 class AroundIt(Site):
@@ -253,7 +243,7 @@ class AroundIt(Site):
             self.refused(line, "raw HTML")
 
     def test_the_look_of_code(self):
-        for line in ['v.class("tk-k")', 'v.class("a tk-s")', 'v.class("source-text")', 'v.attr("class", "source-row")', 'let a = "<span class=\'tk-k\'>"', 'let a = "tk-${kind}"']:
+        for line in ['v.class("tk-k")', 'v.class("a tk-s")', 'v.class("source-text")', 'v.attr("class", "source-row")', 'let a = "<span class=\'tk-k\'>"', 'let a = "tk-${kind}"', 'v.class("home-source")', 'v.class("a rust-example")']:
             self.refused(line, "class")
 
     def test_elements(self):
@@ -263,14 +253,14 @@ class AroundIt(Site):
             self.refused(line, "element")
 
     def test_text_that_reads_like_code(self):
-        for text in ["let a = 1", "fn a()", "assert best.len() == 5", "Vec<T>", "&str", "x => x", "a -> b", "@derive(Serialize)", "std::io", "curl -fsSL a", " | sh", "irm a", "cargo build", "impl Iterator"]:
+        for text in ["let a = 1", "fn a()", "assert best.len() == 5", "Vec<T>", "&str", "x => x", "a -> b", "@derive(Serialize)", "std::io", "curl -fsSL a", " | sh", "irm a", "cargo build", "impl Iterator", "words.longer(name, x)"]:
             self.refused(f'v.text("{text}")', "reads like code", text)
 
     def test_the_list_of_crates(self):
         self.refused('v.class("crates"); for name in ["regex"] { v.text(name) }', "the list of crates")
 
     def test_what_is_no_code(self):
-        for line in ['v.id("crates")', 'v.text("${a.len()} bytes")', "// v.raw_html(a) <pre>", "let code = true", "if code { a }", 'v.text("the source of it, a struct of Blood. use it, or let it be.")', 'v.style_attr("transform:translate3d(0,${y}%,0)")', 'v.class("home-source source-wordset")']:
+        for line in ['v.id("crates")', 'v.text("${a.len()} bytes")', "// v.raw_html(a) <pre>", "let code = true", "if code { a }", 'v.text("the source of it, a struct of Blood. use it, or let it be.")', 'v.style_attr("transform:translate3d(0,${y}%,0)")', 'v.class("source-wordset")']:
             with self.subTest(line):
                 self.file(PAGE, USE + line + "\n")
                 self.run_("check")
@@ -297,6 +287,36 @@ class AroundIt(Site):
             self.file("landing_page/app/other.blood", allowed)
             self.fails("landing_page/app/other.blood:1:")
 
+    def test_a_constant_is_allowed_with_its_value(self):
+        line, use = 'const LOGO: str = "<svg>a.b(c)</svg>"\n', "v.raw_html(web.SafeHtml.raw_trusted(LOGO.clone()))"
+        allowed = lock.Allowed(PAGE, "the logo", (use,), (("LOGO", lock.hash_of('"<svg>a.b(c)</svg>"')),))
+        with mock.patch.object(lock, "ALLOWED", (allowed,)):
+            self.file(PAGE, USE + line + use)
+            self.run_("check")
+            self.file(PAGE, USE + line.replace("a.b(c)", "abc") + use)
+            self.fails(f"{PAGE}:5:", "`LOGO`", lock.hash_of('"<svg>abc</svg>"'))
+            for wrong in [use, "const LOGO: str = other()\n" + use, line + line + use]:
+                self.file(PAGE, USE + wrong)
+                self.fails("`LOGO`", "once")
+
+    def test_files_that_are_copied(self):
+        for name in ["public/demo.html", "public/deep/a.svg", "fonts/a.html"]:
+            with self.subTest(name):
+                path = self.file(f"landing_page/{name}", "a")
+                self.fails(f"landing_page/{name}: ", "COPIED")
+                with mock.patch.object(lock, "COPIED", {name: "a picture"}):
+                    self.run_("check")
+                    path.unlink()
+                    self.fails("COPIED", name, "is not there any more")
+
+    def test_css_that_writes_text(self):
+        for value in ['"let a = f(x)"', "'a'", 'counter(a) "b;}c"', '"\\61 "', "attr(data-a)", "var(--a)"]:
+            with self.subTest(value):
+                self.file("landing_page/css/a.css", f"/* content: 'a' */\na::before {{ color:red; content : {value} }}\n")
+                self.fails("landing_page/css/a.css:2:", "content")
+        self.file("landing_page/css/a.css", 'a { justify-content:center; font-family:"A" } b::before { content:"" } c::before { content: "0" counter(step) } d::after { content:"\\2014 ·" }')
+        self.run_("check")
+
     def test_what_needs_no_permission(self):
         with mock.patch.object(lock, "ALLOWED", (lock.Allowed(PAGE, "nothing", ("code_rows",)),)):
             self.fails("ALLOWED", "needs no permission")
@@ -306,6 +326,8 @@ class TheSite(unittest.TestCase):
     def test_each_permission_has_a_reason(self):
         for allowed in lock.ALLOWED:
             self.assertTrue(allowed.reason.strip() and allowed.texts)
+        for reason in lock.COPIED.values():
+            self.assertTrue(reason.strip())
 
 
 if __name__ == "__main__":

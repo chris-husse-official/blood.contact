@@ -116,6 +116,10 @@ site-review:
 site-accept *WORDS:
     @python3 -I "{{root}}/landing_page/tools/lock.py" accept "$@"
 
+# Take out an entry of references.lock that nothing on the website uses any more
+site-drop *WORDS:
+    @python3 -I "{{root}}/landing_page/tools/lock.py" drop "$@"
+
 # Stops if anything is open, or if code is on the website without a reference to a tested file
 site-check:
     @python3 -I "{{root}}/landing_page/tools/lock.py" check

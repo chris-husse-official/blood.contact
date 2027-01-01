@@ -19,9 +19,13 @@ and stops if one is not there, or if a use and its section do not name the same 
 these tools, `tools/test_*.py`.
 
 Somebody has to have read each piece of code with the text beside it. In the page's source that text stands between `// beside: <reference>`
-and `// beside: end`, and `references.lock` has why it fits. When either changes, the build stops until it is accepted again: `just site-review`
-shows what is open, `just site-accept` accepts one. Code that comes onto the page another way stops it too; what may is in `ALLOWED` in
-`tools/lock.py`, with the reason.
+and `// beside: end`. A new sentence about the code goes inside: nobody is asked to read what stands outside. `references.lock` keeps the code
+and the text that were accepted, and why they fit. It needs no commit for that, so a branch can be squashed. When either changes, the build
+stops and shows what has changed until it is accepted again: `just site-review` shows what is open, `just site-accept` accepts one,
+`just site-drop` takes out an entry that nothing uses.
+
+Code that comes onto the page another way stops the build too, also in the CSS and in the files of `public/` and `fonts/`, which are copied as
+they are. What may is in `ALLOWED` and `COPIED` in `tools/lock.py`, with the reason.
 
 `tools/facts.py` counts on each build what the page says in numbers: the crates are those that our suites name in their `Cargo.toml`, the tests
 of the crates are the sums of `docs/coverage.md`, and the feature map is `features.toml`. The build stops when one of them cannot be read.

@@ -115,11 +115,11 @@ compiler ─┬─ check
 
 ### The lock file
 
-`landing_page/references.lock` has for each use of a reference: the reference, where it is used, a hash of the section, a hash of the text that stands with it, and one sentence on why they fit.
+`landing_page/references.lock` has for each reference: where it is used, the code of the section and the text that stands with it as they were accepted, and one sentence on why they fit.
 
-- The build fails if a reference leads nowhere, if either hash differs, or if the file has an entry that nothing uses.
-- The message shows the old and the new code, the text, and what to do. The old code is found through git.
-- `just site-review` lists what is open. `just site-accept <reference> "<why it still fits>"` writes the entry. It takes one reference at a time; there is no "accept all".
+- The build fails if a reference leads nowhere, if the code or the text is another one than in the file, or if the file has an entry that nothing uses.
+- The message shows the old and the new code, the old and the new text, and what to do. Both old ones are in the file and not looked for in git: the jobs have no history, and a squashed branch loses its commits.
+- `just site-review` lists what is open. `just site-accept <reference> "<why it still fits>"` writes the entry. It takes one reference at a time; there is no "accept all". `just site-drop <reference>` takes out an entry that nothing uses.
 - `omc/AGENTS.md` gets the rule: read the new code and the text around it, correct the text if it no longer fits, and only then accept. The pull request shows the entry, so a person can see what was decided.
 
 ### What is generated

@@ -3,6 +3,7 @@
     python3 -I landing_page/tools/lock.py check                       build.sh and `just check`: stops if anything is open
     just site-review                                                  shows all that is open, and the command to accept it
     just site-accept '<reference>' "<why the text fits the code>"     writes one entry of references.lock
+    just site-drop '<reference>'                                      takes out an entry that nothing uses any more
 
 The text that stands with a reference is marked in the site's source, in each file that uses it. One text can stand with more than one
 reference, and a reference can have more than one text:
@@ -11,34 +12,34 @@ reference, and a reference can have more than one text:
     v.text("the view borrows x without copying its five bytes.")
     // beside: end
 
-An entry is open again when the code or the text has changed. Both are compared as they are shown: the code without its markers, and the
-text with all white space made equal.
+The code and the text that were accepted are in the entry, so what has changed can be shown in any clone. An entry is open again when either
+is another one than the page has now. The code is compared as it is shown, without its markers, and the text with all white space made equal.
 
-It also looks for code that comes onto the page without a reference. What may do so is in ALLOWED, with the reason.
+It also looks for code that comes onto the page without a reference: in the site's sources, in its CSS, and in the files that are copied as they
+are. What may do so is in ALLOWED and COPIED, with the reason.
 """
 import difflib
+import fnmatch
 import hashlib
 import json
 import re
 import shlex
-import subprocess
 import sys
-import tempfile
 import tomllib
-from collections.abc import Iterator
-from dataclasses import asdict, dataclass
+from collections.abc import Iterable, Iterator
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from colour import tokens  # noqa: E402
 from sections import SiteError  # noqa: E402
-from site_data import Shown, looked_up, read, site_files  # noqa: E402
+from site_data import FUNCTIONS, Shown, read, site_files  # noqa: E402
 
 LOCK = "landing_page/references.lock"
-HEAD = """# Each piece of code that the website shows, and why the text beside it fits. `just site-accept` writes it, one entry at a time, after
-# somebody has read both. The build stops when `code` or `text` has another hash: landing_page/tools/lock.py says more.
+HEAD = """# Each piece of code that the website shows, the text beside it, and why the text fits. `just site-accept` writes one entry, after somebody
+# has read both, and `just site-drop` takes one out that nothing uses. The build stops when the page has another code or text than this.
 """
-HASH, COMMIT = re.compile(r"[0-9a-f]{64}"), re.compile(r"[0-9a-f]{40}")
+PLACE = "<why the text fits the code>"
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,8 @@ class Allowed:
     file: str
     reason: str
     texts: tuple[str, ...]
+    # Constants that the pieces name, each with the hash of its literal: another value needs somebody to look at it again.
+    values: tuple[tuple[str, str], ...] = ()
 
 
 ALLOWED = (
@@ -57,6 +60,32 @@ ALLOWED = (
     )),
     Allowed("landing_page/app/code.blood", "the function that draws the words of a reference in a list: they come from a tested file too", (
         r'v.code { v => v.class(class); v.text(code_data_word(at, part)) }',
+    )),
+    Allowed("landing_page/app/ex_borrowing.blood", "the panels for code: all that is in them comes from references", (
+        r"""v.div { v =>
+    v.class("home-source")
+    if p < 0.08 { v.attr("data-lit", "x") } else if p > 0.92 { v.attr("data-lit", "y") }
+    v.style_attr("--ink:translate3d(${borrow_fmt(tx, 2u64)}ch,${borrow_fmt(ty, 2u64)}em,0) scaleY(${borrow_fmt(sy, 3u64)})")
+    code_rows("examples/borrowing/bridge/src/lib.rs#longer", "result returns x y", mut v)
+}""",
+        r"""v.div { v =>
+    v.class("rust-example")
+    v.style_attr("--arguments:${ink}")
+    if p < 0.5 { code_rows("examples/borrowing/src/main.blood#call", "arguments", mut v) }
+    else { code_rows("examples/borrowing/src/main.blood#call-swapped", "arguments", mut v) }
+}""",
+        r"""v.div { v =>
+    v.class("home-source")
+    v.style_attr("--arguments:${ink}")
+    if p < 0.5 { code_rows("examples/borrowing/refused/src/move_too_soon.blood#refused", "arguments mark", mut v) }
+    else { code_rows("examples/borrowing/refused/src/move_too_soon_swapped.blood#refused", "arguments mark", mut v) }
+}""",
+    )),
+    Allowed("landing_page/app/ex_derives.blood", "the panel for code: all that is in it comes from a reference", (
+        r"""v.div { v =>
+    v.class("home-source")
+    code_rows("examples/serde/src/main.blood#observation", "mark", mut v)
+}""",
     )),
     Allowed("landing_page/app/ex_derives.blood", "the name of one crate, in a sentence", (
         r'v.code { v => v.text("serde_json") }',
@@ -73,13 +102,13 @@ ALLOWED = (
     )),
     Allowed("landing_page/builder/main.blood", "a picture: the filters that make the edges of the ink rough", (
         r'v.raw_html(web.SafeHtml.raw_trusted(SITE_INK_SVG.clone()))',
-    )),
+    ), (("SITE_INK_SVG", "5f5562af9627b3f67cb2f9d632ac5c7be1d2a79eddb00d025a804a1f7e94c30a"),)),
     Allowed("landing_page/builder/main.blood", "a picture: the name of the site with its drop", (
         r'v.raw_html(web.SafeHtml.raw_trusted(MAP_LOCKUP.clone()))',
-    )),
+    ), (("MAP_LOCKUP", "834a4bada0645d6c24fb261e45dbcfc9bdaa1f4135cfa7d6d910f7547552d331"),)),
     Allowed("landing_page/builder/main.blood", "the footer: whose work this is, with links, and a script of one line that sees whether there is WebGL", (
         r'v.raw_html(web.SafeHtml.raw_trusted(SITE_FOOTER_HTML.clone()))',
-    )),
+    ), (("SITE_FOOTER_HTML", "9ee8bfad66dc0125d94e2a9c5b4736363d04644bf78f12f2fd6f462385852c51"),)),
     Allowed("landing_page/builder/main.blood", "the crates: facts.py takes their names from the suites that use them", (
         r'v.class("crates"); for name in bl_app.CRATES { v.li { v => v.text(name) } }',
     )),
@@ -99,6 +128,15 @@ ALLOWED = (
     )),
 )
 
+# The files that the build copies to the site as they are, from the folders in COPIES.
+COPIES = ("public", "fonts")
+COPIED = {
+    "public/favicon.svg": "a picture: the icon of the site",
+    "public/footer-signature.svg": "a picture: the writing at the end of the page, which the CSS uses as a mask",
+    "fonts/*.woff2": "the fonts",
+    "fonts/*-OFL.txt": "the licences of the fonts, which have to be beside them",
+}
+
 
 @dataclass(frozen=True)
 class Entry:
@@ -106,7 +144,6 @@ class Entry:
     used_in: list[str]
     code: str
     text: str
-    commit: str
     why: str
 
 
@@ -128,7 +165,7 @@ def besides(file: str, text: str, used: set[str]) -> dict[str, list[Text]]:
     lines, found = text.split("\n"), {}
     begun: dict[str, int] = {}
     last = 0
-    literals = {text.count("\n", 0, begin) + 1 for kind, begin, end in tokens(text, "blood") if kind == "string" and re.search(r"[^\W\d_]", text[begin:end])}
+    literals = _read_by_people(text)
     for kind, begin, end in tokens(text, "blood"):
         said = text[begin:end].rstrip()
         if kind != "comment" or not re.match(r"[/*!\s]*beside\s*:", said, re.I):
@@ -141,7 +178,7 @@ def besides(file: str, text: str, used: set[str]) -> dict[str, list[Text]]:
             if not begun:
                 raise wrong(number, "`// beside: end` ends nothing")
             if not any(last < line < number for line in literals):
-                raise wrong(last, "there is no text between this and `// beside: end`")
+                raise wrong(last, "between this and `// beside: end` there is no text that the page shows")
             for reference in begun:
                 found.setdefault(reference, []).append(Text(file, last + 1, tuple(lines[last:number - 1])))
             begun = {}
@@ -156,12 +193,36 @@ def besides(file: str, text: str, used: set[str]) -> dict[str, list[Text]]:
     return found
 
 
+# What is in these is not read by anybody.
+UNSEEN = {"class", "id", "style_attr", "attr", "bool_attr", "data", "role", "type_attr", "href", "src", "key", "el", "svg_el", *FUNCTIONS}
+
+
+def _read_by_people(text: str) -> set[int]:
+    """The lines with a literal that has letters and is given to something that shows it."""
+    lines, calls, before = set(), [], ""
+    for kind, begin, end in tokens(text, "blood"):
+        said = text[begin:end]
+        if said == "(":
+            calls.append(before)
+        elif said == ")" and calls:
+            calls.pop()
+        elif kind == "string" and re.search(r"[^\W\d_]", said) and not (calls and calls[-1] in UNSEEN):
+            lines.add(text.count("\n", 0, begin) + 1)
+        before = said
+    return lines
+
+
 def hash_of(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def text_hash(texts: list[Text]) -> str:
-    return hash_of("\n".join(" ".join(" ".join(text.lines).split()) for text in texts))
+def accepted_text(texts: list[Text]) -> str:
+    """The texts as the entry keeps them."""
+    return "\n\n".join("\n".join(_dedented(text.lines)) for text in texts)
+
+
+def same_text(one: str, other: str) -> bool:
+    return one.split() == other.split()
 
 
 # The file
@@ -173,72 +234,69 @@ def entries(root: Path) -> dict[str, Entry]:
     again = f"`git log -p {LOCK}` shows how it was"
     try:
         loaded = tomllib.loads(path.read_text(encoding="utf-8"))
-        made = [Entry(**entry) for entry in loaded.pop("reference")]
+        made = [Entry(**entry) for entry in loaded.pop("reference", [])]
     except (tomllib.TOMLDecodeError, UnicodeDecodeError, TypeError, KeyError, AttributeError) as error:
         raise SiteError(f"{LOCK}: this is not what `just site-accept` writes: {error}. {again}") from None
     for entry in made:
+        if what := _unfit(entry.why) if isinstance(entry.why, str) else "it is no text":
+            raise SiteError(f"{LOCK}: the reason of `{entry.reference}` is none: {what}. Read both and accept it again, or see how it was: {again}")
         fits = all(isinstance(value, str) for name, value in asdict(entry).items() if name != "used_in") and isinstance(entry.used_in, list) and all(isinstance(file, str) for file in entry.used_in)
-        if not (fits and HASH.fullmatch(entry.code) and HASH.fullmatch(entry.text) and COMMIT.fullmatch(entry.commit) and entry.why.strip()):
+        if not fits:
             raise SiteError(f"{LOCK}: the entry of `{entry.reference}` is not what `just site-accept` writes. {again}")
     names = [entry.reference for entry in made]
     if loaded or names != sorted(set(names)):
         raise SiteError(f"{LOCK}: it has each reference once, sorted, and nothing else. {again}")
-    return {entry.reference: entry for entry in made}
+    for i, entry in enumerate(made):
+        if other := _same_reason(entry.why, made[:i]):
+            raise SiteError(f"{LOCK}: `{entry.reference}` has the reason of `{other}`. Each has its own, as each was read by itself. {again}")
+    return {entry.reference: replace(entry, code=entry.code.removesuffix("\n"), text=entry.text.removesuffix("\n")) for entry in made}
+
+
+def _unfit(why: str) -> str | None:
+    """Why this is no reason."""
+    if "<why" in why.lower():
+        return f"`{PLACE}` stands for what you write"
+    if len(why.split()) < 3 or not why.isprintable():
+        return "it is one sentence on one line, which says why the text fits the code, so that a reader can check it"
+    return None
+
+
+def _same_reason(why: str, others: Iterable[Entry]) -> str | None:
+    return next((entry.reference for entry in others if entry.why.casefold().split() == why.casefold().split()), None)
+
+
+def _toml(value: str) -> str:
+    """A text over several lines, as it is where TOML can have it so."""
+    if "'''" in value or re.search(r"[\x00-\x08\x0b-\x1f\x7f]", value):
+        value = "\n".join(json.dumps(line, ensure_ascii=False)[1:-1].replace("\x7f", "\\u007f") for line in value.split("\n"))
+        return f'"""\n{value}\n"""'
+    return f"'''\n{value}\n'''"
 
 
 def write(root: Path, made: dict[str, Entry]) -> None:
     out = [HEAD]
     for _, entry in sorted(made.items()):
-        out.append("\n[[reference]]\n" + "".join(f"{name} = {json.dumps(value, ensure_ascii=False)}\n" for name, value in asdict(entry).items()))
+        out.append("\n[[reference]]\n" + "".join(f"{name} = {_toml(value) if name in ('code', 'text') else json.dumps(value, ensure_ascii=False)}\n" for name, value in asdict(entry).items()))
     (root / LOCK).write_text("".join(out), encoding="utf-8")
-
-
-# The code in git
-
-def git(root: Path, *words: str) -> bytes | None:
-    ran = subprocess.run(["git", "-C", root, *words], capture_output=True)
-    return None if ran.returncode else ran.stdout
-
-
-def code_at(root: Path, commit: str, reference: str) -> str | None:
-    """What the reference stood for in a commit, or None."""
-    name = reference.partition("#")[0]
-    there = git(root, "show", f"{commit}:{name}")
-    if there is None:
-        return None
-    with tempfile.TemporaryDirectory() as folder:
-        path = Path(folder) / name
-        path.parent.mkdir(parents=True)
-        path.write_bytes(there)
-        try:
-            return looked_up(Path(folder), "code_str", reference, "")[0]
-        except (SiteError, UnicodeDecodeError):
-            return None
 
 
 # What is open
 
-def _code(root: Path, now: str, entry: Entry | None) -> list[str]:
-    """The code as a person reads it, with its changes since the accepted version where that can be found."""
-    plain = ["    The code:", *(f"        {line}".rstrip() for line in now.split("\n"))]
-    if not entry or entry.code == hash_of(now):
-        return plain
-    before = code_at(root, entry.commit, entry.reference)
-    if before is not None and hash_of(before) == entry.code:
-        both = before.split("\n"), now.split("\n")
-        changes = list(difflib.unified_diff(*both, lineterm="", n=max(map(len, both))))[3:]
-        return [f"    The code, `-` as it was accepted (commit {entry.commit}), `+` as it is now:", *(f"      {line[0]} {line[1:]}".rstrip() for line in changes)]
-    if git(root, "cat-file", "-e", f"{entry.commit}^{{commit}}") is None:
-        return [f"    What has changed cannot be shown: the accepted version is in commit {entry.commit}, which is not in this clone.",
-                f"    `git fetch --depth 1 origin {entry.commit}` may bring it.", *plain]
-    return [f"    What has changed cannot be shown: the commit {entry.commit} does not have the accepted code.", *plain]
+def _piece(what: str, now: str, before: str | None) -> list[str]:
+    """The code or the text as a person reads it, with what has changed since it was accepted."""
+    if before is None:
+        return [f"    {what}:", *(f"        {line}".rstrip() for line in now.split("\n"))]
+    both = before.split("\n"), now.split("\n")
+    changes = list(difflib.unified_diff(*both, lineterm="", n=max(map(len, both))))[3:]
+    return [f"    {what}, `-` as it was accepted, `+` as it is now:", *(f"      {line[0]} {line[1:]}".rstrip() for line in changes)]
 
 
 def _open(root: Path, reference: str, one: Shown, texts: list[Text], entry: Entry | None) -> str | None:
     """What a person has to know to accept this, or None: it is accepted as it is."""
     files = sorted({file for file, _, _ in one.uses})
+    now, code, text = accepted_text(texts), False, False
     if entry:
-        code, text, moved = entry.code != hash_of(one.code), entry.text != text_hash(texts), entry.used_in != files
+        code, text, moved = entry.code != one.code, not same_text(entry.text, now), entry.used_in != files
         if not (code or text or moved):
             return None
         reasons = [f"it is used in other files than when it was accepted, which were {', '.join(entry.used_in)}"] if moved else []
@@ -250,15 +308,18 @@ def _open(root: Path, reference: str, one: Shown, texts: list[Text], entry: Entr
             reasons = ["the text beside it has changed since it was accepted with the code"]
         reason = ", and ".join(reasons)
     else:
-        code, reason = True, "nobody has accepted it yet with the text beside it"
-    out = [f"{reference}: {reason}.", "", *_code(root, one.code, entry)]
-    for text in texts:
-        out += ["", f"    The text beside it, {text.file}:{text.first}:", *(f"        {line}" for line in _dedented(text.lines))]
+        reason = "nobody has accepted it yet with the text beside it"
+    out = [f"{reference}: {reason}.", "", *_piece("The code", one.code, entry.code if code else None)]
+    if text:
+        places = ", ".join(f"{file}:{','.join(str(one.first) for one in texts if one.file == file)}" for file in files)
+        out += ["", *_piece(f"The text beside it, {places}", now, entry.text)]
+    else:
+        for one_text in texts:
+            out += ["", *_piece(f"The text beside it, {one_text.file}:{one_text.first}", "\n".join(_dedented(one_text.lines)), None)]
     if entry:
         out += ["", f"    It was accepted because: {entry.why}"]
-    out += ["", "    What to do: read the code and the text. If the text does not fit the code, correct it there."
-            + (" Commit the code, if it is not committed yet." if code else "") + " Then accept this one:",
-            f"        just site-accept {shlex.quote(reference)} \"<why the text fits the code>\""]
+    out += ["", "    What to do: read the code and the text. If the text does not fit the code, correct it there. Then accept this one:",
+            f"        just site-accept {shlex.quote(reference)} \"{PLACE}\""]
     return "\n".join(out)
 
 
@@ -300,33 +361,50 @@ def problems(root: Path) -> list[str]:
     found += [what for what in wrong.values() if what]
     found += [what for reference, one in sorted(shown.items()) if reference not in wrong and (what := _open(root, reference, one, texts[reference], made.get(reference)))]
     for reference in sorted(made.keys() - shown.keys()):
-        found.append(f"{LOCK}: this is the entry of `{reference}`, and nothing on the site uses it. Take its entry out, from `[[reference]]` to `why`.\n"
-                     "    If the code has only moved, accept it under its new name.")
+        found.append(f"{LOCK}: this is the entry of `{reference}`, and nothing on the site uses it. Take it out:\n"
+                     f"        just site-drop {shlex.quote(reference)}\n    If the code has only moved, accept it under its new name.")
     return found
 
 
 def accept(root: Path, words: list[str]) -> str:
-    how = 'just site-accept \'<reference>\' "<why the text fits the code>"'
+    how = f'just site-accept \'<reference>\' "{PLACE}"'
     if len(words) != 2:
         raise SiteError(f"this takes one reference and one sentence, and there is no way to accept more at once:\n    {how}")
     reference, why = words[0], words[1].strip()
     shown, texts, wrong = locked(root)
     if reference not in shown:
         raise SiteError(f"`{reference}` is not one reference that the site uses. It uses:\n    " + "\n    ".join(sorted(shown)))
-    if len(why.split()) < 3 or not why.isprintable():
-        raise SiteError(f"the reason is one sentence on one line: why the text fits the code, so that a reader can check it.\n    {how}")
+    if what := _unfit(why):
+        raise SiteError(f"the reason has to be one sentence: {what}.\n    {how}")
     if reference in wrong:
         raise SiteError(wrong[reference] or "\n".join(what for what in wrong.values() if what))
-    one, name = shown[reference], reference.partition("#")[0]
-    if code_at(root, "HEAD", reference) != one.code:
-        raise SiteError(f"`{reference}` is not committed yet as it is now, and the entry names the commit where the accepted code can be read. First:\n"
-                        f"    git add {shlex.quote(name)} && git commit")
-    commit = git(root, "log", "-1", "--format=%H", "HEAD", "--", name).decode().strip()
     made = entries(root)
-    made[reference] = Entry(reference, sorted({file for file, _, _ in one.uses}), hash_of(one.code), text_hash(texts[reference]), commit, why)
+    old = made.pop(reference, None)
+    if other := _same_reason(why, made.values()):
+        raise SiteError(f"this is the reason of `{other}` already. Say what fits here, in this code and this text.")
+    new = Entry(reference, sorted({file for file, _, _ in shown[reference].uses}), shown[reference].code, accepted_text(texts[reference]), why)
+    if old and _same_reason(why, [old]) and (old.code != new.code or not same_text(old.text, new.text)):
+        raise SiteError("this is the reason that it had before, and the code or the text is another one now. Read both again and say why they fit now:\n    just site-review")
+    write(root, made | {reference: new})
+    return f"{LOCK}: accepted `{reference}`. {_left(root)}"
+
+
+def drop(root: Path, words: list[str]) -> str:
+    made = entries(root)
+    if len(words) != 1 or words[0] not in made:
+        raise SiteError(f"this takes one reference that {LOCK} has and nothing on the site uses:\n    just site-drop '<reference>'")
+    reference = words[0]
+    _, shown = read(root)
+    if reference in shown:
+        raise SiteError(f"`{reference}` stays, as the site uses it: {', '.join(f'{file}:{line}' for file, line, _ in shown[reference].uses)}")
+    del made[reference]
     write(root, made)
+    return f"{LOCK}: `{reference}` is out. {_left(root)}"
+
+
+def _left(root: Path) -> str:
     left = len(problems(root))
-    return f"{LOCK}: accepted `{reference}`. " + (f"{left} more open: just site-review" if left else "Nothing is open.")
+    return f"{left} more open: just site-review" if left else "Nothing is open."
 
 
 # Code that comes onto the page without a reference
@@ -336,12 +414,12 @@ ELEMENTS = {"code", "pre", "kbd", "samp"}
 # What only code has. It finds what somebody types without a thought, not everything.
 READS = re.compile(r"""
     \blet\ (?:mut\ )?\w+\ ?[:=] | \bfn\ \w+ | \bimpl\ [A-Z] | \b(?:struct|enum|trait)\ [A-Z]\w*\ ?[{<(] | \bassert\b
-  | :: | => | -> | \b[A-Z]\w*<[\w&] | \A"\s*&\w | @\w[\w.]*\( | \.\w+\(\)
+  | \w\.[a-z_]\w*\((?!\)) | :: | => | -> | \b[A-Z]\w*<[\w&] | \A"\s*&\w | @\w[\w.]*\( | \.\w+\(\)
   | \|\s*(?:sh|bash|iex)\b | \A"\s*(?:\$\ )?(?:curl|irm|cargo|git|npm|sudo)\ [^\s]
 """, re.X)
 IN_TEXT = [
     (re.compile(rf"\b(?:{'|'.join(RAW)})\b"), "raw HTML"),
-    (re.compile(r"\btk-|\bsource-(?:text|row)\b"), "a class that makes text look like code"),
+    (re.compile(r"\btk-|\b(?:source-(?:text|row)|home-source|rust-example)\b"), "a class that makes text look like code"),
     (re.compile(rf'\A"(?:{"|".join(ELEMENTS)})"\Z|<(?:{"|".join(ELEMENTS)})\b'), "an element for code"),
 ]
 
@@ -361,7 +439,37 @@ def _ways(said: list[tuple[str, str]]) -> Iterator[tuple[int, str]]:
             yield i, "an element for code"
 
 
+def copied(root: Path) -> Iterator[str]:
+    """The files that go to the site as they are."""
+    site, used = root / "landing_page", set()
+    for path in sorted(path for folder in COPIES for path in (site / folder).rglob("*") if not path.is_dir()):
+        file = str(path.relative_to(site))
+        fits = [pattern for pattern in COPIED if fnmatch.fnmatchcase(file, pattern)]
+        used.update(fits)
+        if not fits:
+            yield (f"landing_page/{file}: the build copies this to the site, and nobody has said what it is.\n"
+                   "    Code comes onto the page by reference only: landing_page/app/code.blood. If it has none, COPIED in landing_page/tools/lock.py takes the file with the reason.")
+    for pattern in COPIED.keys() - used:
+        yield f"landing_page/tools/lock.py: COPIED has `{pattern}`, which is not there any more. Take it out."
+
+
+TEXT_OF_CSS = re.compile(r"""(?<![\w-])content\s*:\s*((?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^;}"'])*)""", re.S)
+
+
+def in_css(root: Path) -> Iterator[str]:
+    """`content:` with letters, or with a text that is somewhere else."""
+    for path in sorted((root / "landing_page/css").rglob("*.css")):
+        css = re.sub(r"/\*.*?\*/", lambda found: re.sub(r"[^\n]", " ", found[0]), path.read_text(encoding="utf-8"), flags=re.S)
+        for found in TEXT_OF_CSS.finditer(css):
+            value = re.sub(r"\\([0-9a-fA-F]{1,6})\s?", lambda sign: chr(min(int(sign[1], 16), 0x10FFFF)), found[1])
+            if re.search(r"\b(?:attr|var)\(", value) or any(re.search(r"[^\W\d_]", text) for text in re.findall(r"""\"[^"]*"|'[^']*'""", value)):
+                yield (f"{path.relative_to(root)}:{css.count(chr(10), 0, found.start()) + 1}: `{_short(found[0])}` writes text onto the page, where nobody looks for it.\n"
+                       "    CSS may write signs and numbers. A text belongs into the site's sources, and code comes by reference: landing_page/app/code.blood.")
+
+
 def around(root: Path) -> Iterator[str]:
+    yield from copied(root)
+    yield from in_css(root)
     used: set[tuple[Allowed, str]] = set()
     for path in site_files(root):
         file, text = str(path.relative_to(root)), path.read_text(encoding="utf-8")
@@ -371,6 +479,15 @@ def around(root: Path) -> Iterator[str]:
         found = [token for token in tokens(text, "blood") if token[0] != "comment"]
         said = [(kind, text[begin:end]) for kind, begin, end in found]
         ways, free = list(_ways(said)), set()
+        for name, value in (value for allowed in ALLOWED if allowed.file == file for value in allowed.values):
+            at = [i for i in range(len(said) - 5) if [word for _, word in said[i:i + 5]] == ["const", name, ":", "str", "="] and said[i + 5][0] == "string"]
+            if len(at) != 1:
+                yield f"{file}: ALLOWED in landing_page/tools/lock.py has the constant `{name}`, which has to be here once, as `const {name}: str = \"...\"`."
+                continue
+            free.add(at[0] + 5)
+            if (now := hash_of(said[at[0] + 5][1])) != value:
+                yield (f"{file}:{text.count(chr(10), 0, found[at[0]][1]) + 1}: the constant `{name}` goes onto the page as raw HTML, and its value is not the one that was allowed.\n"
+                       f"    Read it. If there is no code in it, this is its hash for ALLOWED in landing_page/tools/lock.py:\n        {now}")
         for allowed in ALLOWED:
             for piece in allowed.texts if allowed.file == file else ():
                 words = [(kind, piece[begin:end]) for kind, begin, end in tokens(piece, "blood") if kind != "comment"]
@@ -404,6 +521,8 @@ def _short(text: str) -> str:
 def main(root: Path, words: list[str]) -> None:
     if words[:1] == ["accept"]:
         print(accept(root, words[1:]))
+    elif words[:1] == ["drop"]:
+        print(drop(root, words[1:]))
     elif words == ["check"]:
         if found := problems(root):
             raise SiteError("\n\n".join([*found, f"The website cannot be built until this is done, {len(found)} in all. landing_page/tools/lock.py says how it works."]))
@@ -412,7 +531,7 @@ def main(root: Path, words: list[str]) -> None:
         found = problems(root)
         print("\n\n".join([*found, f"{len(found)} open"]) if found else "nothing is open")
     else:
-        raise SiteError("lock.py check | review | accept <reference> <why>")
+        raise SiteError("lock.py check | review | accept <reference> <why> | drop <reference>")
 
 
 if __name__ == "__main__":

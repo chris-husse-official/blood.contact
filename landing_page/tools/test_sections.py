@@ -83,6 +83,14 @@ class Sections(Case):
                 self.fails(f"// site: one\na\n{line}\n// site: end\n", "a.blood:3:")
         self.assertEqual(self.of('// site: one\n"http://site.org" // the site: a\n// site: end\n')["one"].lines, ('"http://site.org" // the site: a',))
 
+    def test_what_is_outside_of_a_section_is_not_shown(self):
+        for line in ["// site of the crash", "/// Site: of the crash", 'let a = "// site: end"', "// sitepart"]:
+            with self.subTest(line):
+                self.assertEqual(self.of(f"{line}\n// site: one\na\n// site: end\n{line}\n")["one"].lines, ("a",))
+        for line in ["// site:", "// site: Two Words", "//site: two", "// site: end", 'a // site: two']:
+            with self.subTest(line):
+                self.fails(f"// site: one\na\n// site: end\n{line}\n", "a.blood:4:")
+
     def test_a_marker_in_a_heredoc(self):
         for inside in ["# site: two", "don't\n# site-part: a \"x\"\nit's", "x # site-part"]:
             with self.subTest(inside):

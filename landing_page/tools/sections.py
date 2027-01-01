@@ -9,8 +9,8 @@
 - The text of a part goes from the first quote to the last one, so quotes in it need no escape. It is on its line exactly once.
   A line can have more than one part, and a part can have others in it.
 - Not shown: the markers, the parts, and `// refused: ...`, which tells `just example` what the compiler refuses there.
-- What only looks like one of these would be shown, so it is an error: `// site part: ...`, `// site:` with no name, a marker in a string
-  or in a heredoc.
+- A marker with a mistake in it is an error: `// site:` with no name, an end without a beginning. In a section so is what only looks like a
+  marker, as it would be shown: `// site part: ...`, a marker in a string or in a heredoc.
 - The indentation that all lines of a section have is taken off.
 """
 import os
@@ -99,7 +99,7 @@ def sections(path: Path) -> dict[str, Section]:
                 if at == len(lines) and (begin < from_ < end < to or from_ < begin < to < end):
                     raise wrong(number, f"the parts `{other}` and `{part[1]}` overlap, and neither is in the other")
             parts[part[1]] = (len(lines), begin, end)
-        if looks := alike.search(code):
+        if begun and (looks := alike.search(code)):
             raise wrong(number, f"this looks like a marker and is none, so it would be shown: `{code[looks.start():].strip()}`")
         if begun:
             lines.append(code)

@@ -104,11 +104,11 @@ code_text("examples/serde/expected/herschel.txt", mut v)      // a whole file, f
 **Interfaces:** consumes `sections()`. Produces `just site-review`, `just site-accept <reference> "<why it fits>"`.
 
 - The text that stands with a reference is what is between the comments `// beside: <reference>` and `// beside: end` in the site's source. Each use needs one, in the same file.
-- An entry of `references.lock` (TOML, sorted by reference): `reference`, `used_in`, `code` and `text` (sha256), `commit` (where the accepted code can be read), `why`.
+- An entry of `references.lock` (TOML, sorted by reference): `reference`, `used_in`, `code` and `text` (as they were accepted), `why`. No commit: a squashed branch loses it.
 
 - [ ] Tests first, each with the message that a person sees: changed code, changed text, reference to nothing, entry without a use, use without an entry, use without `beside`, `site-accept` with an empty reason or two references.
 - [ ] Tests for the way around: `raw_html` with anything that is not one of the named constants for pictures, a class `tk-`, `source-text` or `source-row`, `v.pre` and `v.code` outside the code functions. The list of what is allowed is in `lock.py`, each with a reason.
-- [ ] Write it. For changed code the message shows a diff with the accepted version, which `git show <commit>:<file>` gives. In a shallow clone without that commit it says so and shows the new code.
+- [ ] Write it. For changed code or text the message shows a diff with the accepted version, which is in the entry, so it works in a shallow clone too.
 - [ ] `just site-review` lists all that is open, with code, text and the command to accept. `just check` runs the tests of the tools and the check of the lock.
 - [ ] Read each section with its text, correct the text where it does not fit, and accept them one by one.
 - [ ] Add the rule to `omc/AGENTS.md`: read the new code and the text beside it, correct the text if it no longer fits, and only then accept. Commit.
