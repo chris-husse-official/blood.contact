@@ -1,0 +1,206 @@
+/// The feature map: every feature of Rust that we know of, and what Blood can do with it. The rows are features.toml.
+namespace bl_app
+
+priv const MAP_TABS_SEL: str = "#map .bs-chart-tabs"
+priv const MAP_NAMES: [str; 6] = ["all", "works", "not yet", "never", "not tried", "left out"]
+priv const MAP_KEYS: [str; 6] = ["", "y", "n", "x", "u", "o"]
+
+@derive(Copy, Eq, Show)
+pub enum MapMsg { Tab(u32), Search, Scroll }
+
+pub struct MapRow {
+    pub id: str, pub state: str, pub rust: str, pub note: str, pub crates: str, pub part: bool,
+    /// What a search looks in, in small letters.
+    pub words: str,
+    /// For a title: its text. Empty for a feature.
+    pub title: str,
+}
+
+pub struct MapState {
+    pub rows: Vec<MapRow>, pub tab: u32, pub query: str, pub spot: TabSpot, pub reduced: bool, pub muted: bool, pub raf_on: bool,
+}
+
+priv fn map_rows() -> Vec<MapRow> {
+    let out: Vec<MapRow> = []
+    for line in MAP_DATA.split("¦") {
+        let p = line.split("¶")
+        if p[0] == "g" {
+            out.push(MapRow { id: p[1].clone(), state: "g", rust: "", note: p[3].clone(), crates: "", part: false, words: "", title: p[2].clone() })
+        } else {
+            let rust = p[2].replace("¨", "\"")
+            let note = p[3].replace("¨", "\"")
+            let words = "${p[0]} $rust $note ${p[4]}".lower()
+            out.push(MapRow { id: p[0].clone(), state: p[1].clone(), rust: move rust, note: move note, crates: p[4].clone(), part: p[5] == "1", words: move words, title: "" })
+        }
+    }
+    out
+}
+
+pub fn map_new(_init: str) -> MapState {
+    MapState { rows: map_rows(), tab: 0u32, query: "", spot: TabSpot.new(0u32), reduced: false, muted: false, raf_on: false }
+}
+
+pub fn map_init(mut s: MapState, mut cmds: web.Cmds<MapMsg>) {
+    cmds.match_media(4u32, "(prefers-reduced-motion: reduce)")
+    cmds.observe_resize(5u32, MAP_TABS_SEL)
+    cmds.fonts_ready(2u32)
+    s.spot.request_measure(1u32, MAP_TABS_SEL, mut cmds)
+}
+
+pub fn map_on(mut s: MapState, move msg: MapMsg, ev: web.Event, mut cmds: web.Cmds<MapMsg>) -> bool {
+    match msg {
+        .Tab(i) => {
+            s.tab = i
+            let reduced = s.reduced
+            let _ = s.spot.select(i, reduced)
+            map_wake(mut s, mut cmds)
+        }
+        .Search => { s.query = ev.value.clone() }
+        .Scroll => { let _ = s.spot.on_scroll(web.ScrollEvent.parse(ev.value)) }
+    }
+    true
+}
+
+priv fn map_wake(mut s: MapState, mut cmds: web.Cmds<MapMsg>) {
+    if (s.spot.left.moving || s.spot.right.moving) && !s.raf_on { cmds.raf(3u32); s.raf_on = true }
+}
+
+pub fn map_notify(mut s: MapState, kind: u32, req_id: u32, payload: str, mut cmds: web.Cmds<MapMsg>) -> bool {
+    if kind == web.HOST_MEASURE_ALL.to_u32() && req_id == 1u32 {
+        let tab = s.tab
+        let changed = s.spot.apply_measure(payload, tab)
+        map_wake(mut s, mut cmds)
+        return changed
+    }
+    if kind == web.HOST_RESIZE.to_u32() || kind == web.HOST_FONTS_READY.to_u32() { s.spot.request_measure(1u32, MAP_TABS_SEL, mut cmds); return false }
+    if kind == web.HOST_MEDIA.to_u32() { s.reduced = payload.trim() == "1"; return false }
+    if kind == web.HOST_RAF.to_u32() {
+        s.raf_on = false
+        let fe = web.FrameEvent.parse(payload)
+        let reduced = s.reduced
+        let _ = s.spot.step(mot_dt(fe.dt_ms), reduced)
+        map_wake(mut s, mut cmds)
+        return true
+    }
+    false
+}
+
+priv fn map_fits(s: MapState, r: MapRow, query: str) -> bool {
+    if s.tab != 0u32 && r.state != MAP_KEYS[s.tab.to_u64()] { return false }
+    query.is_empty() || r.words.contains(query)
+}
+
+priv fn map_count(s: MapState, state: str) -> u64 {
+    let n = 0u64
+    for r in s.rows { if r.state == state { n += 1 } }
+    n
+}
+
+/// A note, with what stands between backticks as code.
+priv fn map_note(text: str, mut v: web.View<MapMsg>) {
+    let code = false
+    for part in text.split("`") {
+        if !part.is_empty() { if code { v.code { v => v.text(part.clone()) } } else { v.span { v => v.text(part.clone()) } } }
+        code = !code
+    }
+}
+
+priv fn map_word(state: str) -> str {
+    match state { "y" => "works", "n" => "not yet", "x" => "never", "u" => "not tried", "o" => "left out", _ => "" }
+}
+
+priv fn map_row(r: MapRow, mut v: web.View<MapMsg>) {
+    v.li { v =>
+        v.id("f-${r.id}"); v.class(if r.part { "part" } else { "" }); v.attr("data-is", r.state)
+        v.span { v => v.class("is"); v.text(map_word(r.state)) }
+        v.code { v => v.class("rust"); v.text(r.rust.clone()) }
+        v.p { v =>
+            map_note(r.note, mut v)
+            if !r.crates.is_empty() { v.span { v => v.class("who"); v.text(" ${r.crates}") } }
+        }
+    }
+}
+
+pub fn map_draw(s: MapState, mut v: web.View<MapMsg>) {
+    let query = s.query.trim().lower()
+    v.div { v =>
+        v.id("map")
+        v.div { v =>
+            v.class("map-dots"); v.aria_hidden()
+            for r in s.rows {
+                if r.state == "g" || r.state == "h" || r.state == "o" { continue }
+                v.span { v => v.attr("data-is", r.state); v.attr("title", r.rust); if !map_fits(s, r, query) { v.attr("data-off", "") } }
+            }
+        }
+        v.div { v =>
+            v.class("map-bar")
+            v.div { v =>
+                v.class("bs-chart-tabs"); v.role("tablist"); v.aria_label("Which features")
+                s.spot.list_attrs(mut v)
+                v.on_scroll(.Scroll)
+                for i in 0u32..6 {
+                    let active = i == s.tab
+                    let n = if i == 0u32 { 0u64 } else { map_count(s, MAP_KEYS[i.to_u64()]) }
+                    v.button { v =>
+                        v.type_attr("button"); v.role("tab"); v.aria("selected", if active { "true" } else { "false" })
+                        if active { v.attr("data-current", "") }
+                        v.style_attr(s.spot.tab_style(i, s.tab))
+                        v.on_click(.Tab(i)); v.text(if i == 0u32 { "all" } else { "${MAP_NAMES[i.to_u64()]} $n" })
+                    }
+                }
+                s.spot.draw_anchor(mut v)
+            }
+            v.label { v =>
+                v.class("live-field map-find"); v.attr("for", "map-find")
+                v.span { v => v.text("find") }
+                v.input { v =>
+                    v.id("map-find"); v.type_attr("search"); v.attr("placeholder", "HashMap, tokio, &mut"); v.attr("spellcheck", "false"); v.attr("autocomplete", "off"); v.attr("autocapitalize", "off")
+                    v.value_prop(s.query); v.on_input(.Search)
+                }
+            }
+        }
+        let total = s.rows.len()
+        let any = false
+        let i = 0u64
+        while i < total {
+            let end = i + 1u64
+            let (shown, works, all) = (0u64, 0u64, 0u64)
+            while end < total && s.rows[end].state != "g" {
+                let state = s.rows[end].state
+                if state != "h" && state != "o" { all += 1; if state == "y" { works += 1 } }
+                if state != "h" && map_fits(s, s.rows[end], query) { shown += 1 }
+                end += 1
+            }
+            if shown > 0 { any = true; map_group(s, i, end, works, all, query, mut v) }
+            i = end
+        }
+        if !any { v.p { v => v.class("map-none"); v.text("nothing here has that in it.") } }
+    }
+}
+
+priv fn map_group(s: MapState, from: u64, end: u64, works: u64, all: u64, query: str, mut v: web.View<MapMsg>) {
+    v.section { v =>
+        v.id("g-${s.rows[from].id}"); v.class("bs-band")
+        v.div { v =>
+            v.class("bs-rail")
+            v.h2 { v => v.text(s.rows[from].title.clone()) }
+            v.p { v => v.span { v => v.class("bs-stamp"); v.text("$works") }; v.text(" of $all work.") }
+            v.p { v => v.text(s.rows[from].note.clone()) }
+        }
+        v.div { v =>
+            v.class("bs-body bs-explain")
+            v.ul { v =>
+                v.class("map-rows")
+                for k in from + 1u64..end {
+                    // A feature in parts shows itself above the first of them that fits.
+                    if s.rows[k].state == "h" {
+                        let j = k + 1u64
+                        let has = false
+                        while j < end && s.rows[j].part { if map_fits(s, s.rows[j], query) { has = true }; j += 1 }
+                        if has { map_row(s.rows[k], mut v) }
+                    } else if map_fits(s, s.rows[k], query) { map_row(s.rows[k], mut v) }
+                }
+            }
+        }
+    }
+}

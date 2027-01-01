@@ -1,0 +1,14 @@
+# The crate that the page calls from Blood. A workspace of its own, so that nothing else builds it.
+[package]
+name = "rx"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+regex = "=1.13.2"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }
+
+[workspace]

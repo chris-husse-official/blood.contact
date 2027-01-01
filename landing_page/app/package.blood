@@ -1,0 +1,9 @@
+/// Everything on the pages that moves, as one WebAssembly module.
+Package {
+    name: "blood_lang_app"
+    src: "."
+    entry: "bl_app.root"
+    deps: [Dep { name: "web", caps: [] }]
+    test_caps: []
+    ffi: Ffi { symbols: ["bw_*"], rust: Rust { dir: "rust-web" } }
+}

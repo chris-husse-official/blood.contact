@@ -1,0 +1,58 @@
+# Builds the website in landing_page/ with a release of the compiler, and publishes it. RELEASE and BRIDGE belong together:
+# the compiler, and the commit of this repository whose driver writes the views it reads. A new release changes both.
+name: pages
+on:
+  push:
+    branches: [main]
+    paths: [landing_page/**, .github/workflows/pages.yml]
+  workflow_dispatch:
+env:
+  RELEASE: v0.0.28-rust.1
+  BRIDGE: 7156054d7599bdd44032f508c03dae22c669ad5e
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
+      - name: Compiler
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -yqq --no-install-recommends clang lld
+          curl -fsSL https://github.com/chris-husse-official/blood-rustc/releases/download/$RELEASE/install.sh | sh
+          # The page shows both compilers at work, so the official one of the same version is there too.
+          version=${RELEASE#v}; curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "${version%%-*}"
+          { echo "BLOOD_COMPILER=$HOME/.blood-rust/bin/blood"; echo "BLOOD_STD_STORE=$HOME/.blood-rust/$RELEASE/default/std-store"; } >> "$GITHUB_ENV"
+      - name: Site
+        run: |
+          git worktree add --detach ../bridge "$BRIDGE"
+          rm -rf ../bridge/landing_page; cp -r landing_page ../bridge/
+          ../bridge/landing_page/build.sh
+          mv ../bridge/landing_page/dist dist
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
+        with:
+          path: dist
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

@@ -1,0 +1,186 @@
+/// Live exhibit: the Rust crate `regex`, called from Blood, in the page's own module.
+namespace bl_app
+
+priv const LIVE_TABS_SEL: str = "#live .bs-chart-tabs"
+priv const LIVE_REQ_SPOT: u32 = 1u32
+priv const LIVE_REQ_FONTS: u32 = 2u32
+priv const LIVE_REQ_RAF: u32 = 3u32
+priv const LIVE_REQ_REDUCED: u32 = 4u32
+priv const LIVE_REQ_RESIZE: u32 = 5u32
+
+priv const LIVE_NAMES: [str; 4] = ["words", "dates", "unicode", "broken"]
+priv const LIVE_PATTERNS: [str; 4] = [r"\w+ing\b", r"\d{4}-\d{2}-\d{2}", r"\p{Greek}+|🦀", "a(b"]
+priv const LIVE_TEXTS: [str; 4] = [
+    "sing while walking home and singing",
+    "2026-01-02 error disk, 2026-05-06 error net",
+    "αίμα is blood, and 🦀 is rust",
+    "a pattern that the crate refuses",
+]
+/// What the crate says about the first sample. The page shows it before the module is loaded.
+priv const LIVE_FIRST: str = "ok 0-4 11-18 28-35"
+
+pub struct LiveState {
+    pub tab: u32
+    pub pattern: str
+    pub text: str
+    pub answer: str
+    pub spot: TabSpot
+    pub reduced: bool
+    pub muted: bool
+    pub raf_on: bool
+}
+
+@derive(Copy, Eq, Show)
+pub enum LiveMsg {
+    Tab(u32)
+    Pattern
+    Text
+    Scroll
+}
+
+pub fn live_new(_init: str) -> LiveState {
+    LiveState {
+        tab: 0u32, pattern: LIVE_PATTERNS[0].clone(), text: LIVE_TEXTS[0].clone(), answer: LIVE_FIRST.clone(),
+        spot: TabSpot.new(0u32), reduced: false, muted: false, raf_on: false,
+    }
+}
+
+pub fn live_init(mut s: LiveState, mut cmds: web.Cmds<LiveMsg>) {
+    cmds.match_media(LIVE_REQ_REDUCED, "(prefers-reduced-motion: reduce)")
+    cmds.observe_resize(LIVE_REQ_RESIZE, LIVE_TABS_SEL)
+    cmds.fonts_ready(LIVE_REQ_FONTS)
+    s.spot.request_measure(LIVE_REQ_SPOT, LIVE_TABS_SEL, mut cmds)
+}
+
+/// Changes what is asked. `app_event` then asks the crate, and fills `answer`.
+pub fn live_on(mut s: LiveState, msg: LiveMsg, ev: web.Event, mut cmds: web.Cmds<LiveMsg>) {
+    match msg {
+        .Tab(i) => {
+            let at = i.to_u64()
+            s.pattern = LIVE_PATTERNS[at].clone()
+            s.text = LIVE_TEXTS[at].clone()
+            s.tab = i
+            let reduced = s.reduced
+            let _ = s.spot.select(i, reduced)
+            sfx_tab(1.0, false, s.muted || s.reduced, mut cmds)
+            live_wake(mut s, mut cmds)
+        }
+        .Pattern => { s.pattern = ev.value.clone() }
+        .Text => { s.text = ev.value.clone() }
+        .Scroll => { let _ = s.spot.on_scroll(web.ScrollEvent.parse(ev.value)) }
+    }
+}
+
+priv fn live_wake(mut s: LiveState, mut cmds: web.Cmds<LiveMsg>) {
+    if (s.spot.left.moving || s.spot.right.moving) && !s.raf_on {
+        cmds.raf(LIVE_REQ_RAF)
+        s.raf_on = true
+    }
+}
+
+pub fn live_notify(mut s: LiveState, kind: u32, req_id: u32, payload: str, mut cmds: web.Cmds<LiveMsg>) -> bool {
+    if kind == web.HOST_MEASURE_ALL.to_u32() && req_id == LIVE_REQ_SPOT {
+        let tab = s.tab
+        let changed = s.spot.apply_measure(payload, tab)
+        live_wake(mut s, mut cmds)
+        return changed
+    }
+    if kind == web.HOST_RESIZE.to_u32() || kind == web.HOST_FONTS_READY.to_u32() {
+        s.spot.request_measure(LIVE_REQ_SPOT, LIVE_TABS_SEL, mut cmds)
+        return false
+    }
+    if kind == web.HOST_MEDIA.to_u32() { s.reduced = payload.trim() == "1"; return false }
+    if kind == web.HOST_CUSTOM.to_u32() {
+        let bm = web.BroadcastMsg.parse(payload)
+        if bm.topic == "mute" { s.muted = bm.data == "1" }
+        return false
+    }
+    if kind == web.HOST_RAF.to_u32() {
+        s.raf_on = false
+        let fe = web.FrameEvent.parse(payload)
+        let reduced = s.reduced
+        let _ = s.spot.step(mot_dt(fe.dt_ms), reduced)
+        live_wake(mut s, mut cmds)
+        return true
+    }
+    false
+}
+
+priv fn live_field(name: str, id: str, value: str, msg: LiveMsg, mut v: web.View<LiveMsg>) {
+    v.label { v =>
+        v.class("live-field"); v.attr("for", id)
+        v.span { v => v.text(name) }
+        v.input { v =>
+            v.id(id); v.type_attr("text"); v.attr("spellcheck", "false"); v.attr("autocomplete", "off"); v.attr("autocapitalize", "off")
+            v.value_prop(value); v.on_input(msg)
+        }
+    }
+}
+
+/// The text, with every match stamped.
+priv fn live_matches(s: LiveState, mut v: web.View<LiveMsg>) -> u64 {
+    let (at, n) = (0u64, 0u64)
+    for part in s.answer.split(" ") {
+        let dash = part.find("-") ?? 0
+        if dash == 0 { continue }
+        let from = std.num.parse_u64(part[0..dash]) ?? 0
+        let to = std.num.parse_u64(part[dash + 1..]) ?? 0
+        if from > at { v.span { v => v.text(s.text[at..from].clone()) } }
+        v.mark { v => v.text(s.text[from..to].clone()) }
+        at = to
+        n += 1
+    }
+    if at < s.text.len() { v.span { v => v.text(s.text[at..].clone()) } }
+    n
+}
+
+pub fn live_draw(s: LiveState, mut v: web.View<LiveMsg>) {
+    let failed = s.answer.starts_with("error ")
+    v.section { v =>
+        v.id("live"); v.class("bs-band")
+        v.div { v =>
+            v.class("bs-rail")
+            v.h2 { v => v.text("a crate, live") }
+            v.p { v => v.code { v => v.text("regex") }; v.text(" is a Rust crate. here Blood calls it, in your browser.") }
+            v.p { v => v.text("both are in one WebAssembly module, which imports nothing.") }
+        }
+        v.div { v =>
+            v.class("bs-body bs-explain")
+            v.div { v =>
+                v.class("bs-charts-head bs-charts-head-only")
+                v.div { v =>
+                    v.class("bs-chart-tabs"); v.role("tablist"); v.aria_label("Samples")
+                    s.spot.list_attrs(mut v)
+                    v.on_scroll(.Scroll)
+                    for i in 0u32..4 {
+                        let active = i == s.tab
+                        v.button { v =>
+                            v.type_attr("button"); v.role("tab"); v.aria("selected", if active { "true" } else { "false" })
+                            if active { v.attr("data-current", "") }
+                            v.style_attr(s.spot.tab_style(i, s.tab))
+                            v.on_click(.Tab(i)); v.text(LIVE_NAMES[i.to_u64()])
+                        }
+                    }
+                    s.spot.draw_anchor(mut v)
+                }
+            }
+            v.p { v => v.class("try"); v.text("find a pattern in a text. "); v.span { v => v.class("try-act"); v.text("change either of them.") } }
+            v.div { v =>
+                v.class("live-fields")
+                live_field("pattern", "live-pattern", s.pattern, .Pattern, mut v)
+                live_field("text", "live-text", s.text, .Text, mut v)
+            }
+            v.div { v =>
+                v.class("live-result"); v.attr("aria-live", "polite")
+                if failed {
+                    v.pre { v => v.class("live-error"); v.text(s.answer[6..].clone()) }
+                    v.p { v => v.span { v => v.class("bs-stamp"); v.text("regex.Error") }; v.text(" the crate's own message, caught in Blood.") }
+                } else {
+                    let n = 0u64
+                    v.p { v => v.class("live-text"); n = live_matches(s, mut v) }
+                    v.p { v => v.span { v => v.class("bs-stamp"); v.text(if n == 1 { "1 match" } else { "$n matches" }) }; v.text(" found by Rust, drawn by Blood.") }
+                }
+            }
+        }
+    }
+}

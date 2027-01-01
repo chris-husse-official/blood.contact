@@ -1,0 +1,75 @@
+/* What blood.contact adds to the sheet. */
+.rd-page .live-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:1.4em 2.4em}
+.rd-page .live-field span{display:block;color:#a2a2a2}
+.rd-page .live-field input{display:block;box-sizing:border-box;width:100%;margin:.2em 0 0;padding:.35em 0 .5em;background:none;border:0;border-bottom:1px solid #505050;border-radius:0;color:#fff;font:inherit;font-size:1.1em}
+.rd-page .live-field input:focus{border-color:var(--bs-red);box-shadow:0 1px var(--bs-red)}
+.rd-page .live-result{min-height:10.5em;padding-top:2.4em;line-height:var(--bs-lh)}
+.rd-page .live-result p{margin:0}.rd-page .live-result p+p,.rd-page .live-result pre+p{margin-top:1.6em}
+.rd-page .live-result .live-text{font-size:clamp(20px,2.9vw,36px);line-height:1.5;color:#686460;overflow-wrap:anywhere;white-space:pre-wrap;text-wrap:wrap}
+.rd-page .live-text mark{background:var(--bs-red);color:#0a0a0a}
+.rd-page .live-result .live-error{color:#ff4258;font-size:1.3em;line-height:1.45;white-space:pre-wrap}
+.rd-page .cross,.rd-page .crates,.rd-page .nots{list-style:none;margin:0;padding:0}
+.rd-page .cross li{display:grid;grid-template-columns:23ch minmax(24px,1fr) 28ch 20ch;gap:0 2ch;align-items:center;padding:.55em 0}
+.rd-page .cross code{white-space:nowrap}.rd-page .cross .from{color:#a8a195}.rd-page .cross .note{color:#a2a2a2}
+.rd-page .wire{height:1px;position:relative;background:repeating-linear-gradient(90deg,var(--bs-red) 0 2px,transparent 2px 5px)}
+.rd-page .wire::after{content:"";position:absolute;right:0;top:-3px;width:7px;height:7px;border-radius:50%;background:var(--bs-red)}
+.rd-page .crates{display:flex;flex-wrap:wrap;gap:.2em 1.2em;font-size:clamp(19px,2vw,26px);line-height:1.6}
+.rd-page .after{margin:1.6em 0 0;line-height:var(--bs-lh)}
+.rd-page .nots li{position:relative;padding-left:2.4ch;line-height:var(--bs-lh)}.rd-page .nots li+li{margin-top:.6em}.rd-page .nots li::before{content:"×";position:absolute;left:0;color:#ff4258}
+.rd-page .colophon{color:#909090;text-align:center;padding:0 24px 64px;font-size:13px}.rd-page .colophon a{text-decoration:underline;text-underline-offset:.28em;text-decoration-color:#555}
+@media(max-width:1240px){.rd-page .cross li{grid-template-columns:22ch minmax(20px,1fr) 27ch}.rd-page .cross .note{display:none}}
+@media(max-width:860px){.rd-page .live-fields{grid-template-columns:minmax(0,1fr)}.rd-page .cross li{grid-template-columns:minmax(0,1fr)}.rd-page .wire{width:64px;margin:.5em 0}}
+
+/* Without WebGL the plain bars stay; theirs are hidden after two frames whether or not anything was drawn. */
+html[data-no-gl] #bench .bs-fallback-bars { display: grid !important; }
+
+/* The gear stands in the empty right half of the hero, and below the links where there is none. */
+.rd-page main:has(#gear),.rd-page .bs-wide-main{position:relative}
+#gear{position:absolute;z-index:2;top:52px;right:-14px;width:420px;pointer-events:none}
+#gear canvas{display:block;width:100%;aspect-ratio:264/384}
+@media(max-width:1240px){#gear{position:static;width:min(340px,86%);margin:-24px auto 40px}}
+@media(max-width:860px){#gear{margin-bottom:-90px}}
+html[data-no-gl] #gear{display:none}
+
+/* The feature map. */
+.map-head{padding-top:clamp(40px,5vw,84px)}.rd-page .map-head a.bs-lockup{display:inline-flex}
+.rd-page .map-head h1{margin:1.5em 0 .7em;font-weight:400;font-size:clamp(22px,2.6vw,34px)!important;text-transform:uppercase;letter-spacing:.06em!important;color:#fff}
+.rd-page .map-head p{margin:0;max-width:66ch;line-height:var(--bs-lh);color:#fff}.rd-page .map-head p+p{margin-top:1em;color:#8f8c86}
+.rd-page .map-dots{display:flex;flex-wrap:wrap;gap:4px;margin:3em 0 2.6em}
+.rd-page .map-dots span{width:13px;height:13px;background:var(--bs-red);transition:opacity .2s}
+.rd-page .map-dots span[data-is=n]{background:repeating-linear-gradient(135deg,#6a6762 0 1px,transparent 1px 4px)}
+.rd-page .map-dots span[data-is=x]{background:linear-gradient(45deg,transparent 45%,#ece8e1 45% 55%,transparent 55%),linear-gradient(-45deg,transparent 45%,#ece8e1 45% 55%,transparent 55%)}
+.rd-page .map-dots span[data-is=u]{background:radial-gradient(circle,#a8a49c 0 2px,transparent 2.5px)}
+.rd-page .map-dots span[data-off]{opacity:.14}
+.rd-page .map-bar{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,300px);gap:1em 3em;align-items:end;padding:1.1em 0 .9em;background:#090909}
+.rd-page .map-find{display:flex;gap:1.2ch;align-items:baseline}.rd-page .map-find input::placeholder{color:#605d58}
+.rd-page .map-rows{list-style:none;margin:0;padding:0}
+.rd-page .map-rows li{display:grid;grid-template-columns:11ch minmax(0,1.15fr) minmax(0,1fr);gap:0 2.2ch;padding:.62em 0;line-height:1.55;scroll-margin-top:90px}
+.rd-page .map-rows .is{position:relative;padding-left:2.2ch;color:#8f8c86;white-space:nowrap}
+.rd-page .map-rows .is::before{content:"";position:absolute;left:0;top:.42em;width:10px;height:10px}
+.rd-page [data-is=y] .is{color:#ff4258}.rd-page [data-is=y] .is::before{background:var(--bs-red)}
+.rd-page [data-is=n] .is::before{background:repeating-linear-gradient(135deg,#8a8680 0 1px,transparent 1px 3px)}
+.rd-page [data-is=x] .is{color:#ece8e1}.rd-page [data-is=x] .is::before{content:"×";top:-.08em}
+.rd-page [data-is=u] .is::before{content:"?";top:-.02em}.rd-page [data-is=o] .is::before{content:"–";top:-.02em}
+.rd-page .map-rows .rust{color:#fff;overflow-wrap:anywhere;white-space:pre-wrap}
+.rd-page .map-rows li:not([data-is=y]):not([data-is=h]) .rust{color:#b9b4aa}
+.rd-page .map-rows p{margin:0;color:#8f8c86;text-wrap:pretty}.rd-page .map-rows p code{color:#c9c4ba}.rd-page .map-rows .who{color:#5f5c57}
+.rd-page .map-rows [data-is=h]{padding-top:1.5em}.rd-page .map-rows [data-is=h] .is{display:none}.rd-page .map-rows [data-is=h] .rust{grid-column:1/3}
+.rd-page .map-rows .part .rust{padding-left:2.2ch}
+.rd-page .map-none{padding:5em 0;color:#8f8c86}
+.rd-page .start-discord.here,.rd-page a.more{color:#ff4258;text-decoration:underline;text-underline-offset:.28em;text-decoration-color:#7a1a28}.rd-page a.more:hover{color:#fff}
+@media(max-width:860px){.rd-page .map-bar{grid-template-columns:minmax(0,1fr)}.rd-page .map-rows li{grid-template-columns:minmax(0,1fr)}.rd-page .map-rows [data-is=h] .rust{grid-column:auto}.rd-page .map-rows .part .rust{padding-left:0}.rd-page .map-dots{gap:3px}.rd-page .map-dots span{width:10px;height:10px}}
+
+/* Importing a crate, and the two compilers. */
+.rd-page .steps{list-style:none;margin:0;padding:0}.rd-page .steps li{display:grid;grid-template-columns:24ch minmax(0,1fr);gap:0 3ch;align-items:start}.rd-page .steps li+li{margin-top:1.4em}
+.rd-page .steps h3{margin:0;padding-top:1em;font:inherit;color:#fff}.rd-page .steps p{margin:.3em 0 0;color:#a2a2a2;text-wrap:pretty}
+.rd-page .steps pre,.rd-page .files pre,.rd-page .said{margin:0;padding:1em 1.3em;background:#151311;color:#fff;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+.rd-page .means{list-style:none;margin:2em 0 0;padding:0}.rd-page .means li{position:relative;padding-left:2.4ch;line-height:var(--bs-lh)}.rd-page .means li+li{margin-top:.5em}.rd-page .means li::before{content:"";position:absolute;left:0;top:.6em;width:7px;height:7px;border-radius:50%;background:var(--bs-red)}
+@media(max-width:1100px){.rd-page .steps li{grid-template-columns:minmax(0,1fr)}.rd-page .steps pre{margin-top:.7em}.rd-page .steps h3{padding-top:.4em}}
+.rd-page .hot{color:#ff4258}
+.rd-page .hero-warning{max-width:86ch}
+.rd-page .files input{position:absolute;opacity:0}.rd-page .files label{display:inline-block;margin:0 1.6em .5em 0;padding-bottom:.42em;color:#a0a0a0;cursor:pointer;box-shadow:0 1px #505050}
+.rd-page .files label:hover{color:#e4e4e4}.rd-page .files input:checked+label{color:#fff;box-shadow:0 3px var(--bs-red)}.rd-page .files input:focus-visible+label{outline:1px solid var(--bs-red);outline-offset:4px}
+.rd-page .files pre{display:none;margin-top:1.1em}.rd-page .files #file-package:checked~pre:nth-of-type(1),.rd-page .files #file-main:checked~pre:nth-of-type(2){display:block}
+@media(max-width:860px){.rd-page .steps pre,.rd-page .files pre,.rd-page .said{white-space:pre;overflow-wrap:normal;overflow-x:auto;scrollbar-width:none;font-size:13px}}
+.rd-page .soon{margin-top:1em!important;color:#a2a2a2!important}

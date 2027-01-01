@@ -1,0 +1,15 @@
+/// The one place where the page calls Rust.
+namespace bl_app
+
+/// "ok 0-4 11-18" with the bytes of each match, or "error <what the crate says>".
+pub fn live_ask(pattern: str, text: str) -> str needs { rx.Rust } {
+    try {
+        let regex = rx.Regex.new(pattern)?
+        defer rx.Regex.release(move regex)
+        let out = "ok".clone()
+        for m in regex.find_iter(text) { out.push(" ${m.start()}-${m.end()}") }
+        out
+    } catch {
+        rx.Error { message } => "error $message"
+    }
+}
