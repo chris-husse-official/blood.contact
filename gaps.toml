@@ -103,3 +103,23 @@ case = "Rust: `pub struct Options { pub append: bool, pub since: Option<Timestam
 what = "Code of a crate that runs before `main` (`#[ctor]`, `inventory::submit!`, `linkme`): it is not in the program, so services that make themselves known that way are missing."
 needs = "A linker takes an object out of a static library only if something asks for a symbol in it, and nobody asks for these. rustc keeps them for its own programs with a list of all `#[used]` statics. `cargo blood build` could make one object of all that have an `.init_array`, or write such a list into the object of the wrappers."
 case = "Rust: `#[ctor::ctor(unsafe)] fn start() { READY.store(true, Relaxed) }` in a dependency. Blood: `ready()` is false. In `opendal` the bridge calls `install_default()` instead."
+
+[lists-of-objects]
+what = "Lists, slices and arrays of objects of Rust: `&[DefaultKey]`, `Vec<Object>`, `[Object; 2]`, and tuples of them as parameters."
+needs = "An object is an address of a place of its size and alignment, which Blood does not see. A slice of them can be lent as `&[T]` of a type parameter is: a length, and a call (or a step known from the view) for each element, each a reference that borrows. An owned list moves the objects out one by one. For `Copy` objects, whose bytes Blood holds already, a copy of the list would do."
+case = "Rust: `pub fn keys_as_slice(&self) -> &[DefaultKey]`. Blood: `map.keys_as_slice()[0]`."
+
+[range-results]
+what = "A `Range<usize>` as a result, as `Match::range`. By hand, as a tuple of its start and its end."
+needs = "`Range<T>` of plain data is plain data with two fields, and could cross as a tuple, or as a type of Blood's std."
+case = "Rust: `pub fn range(&self) -> Range<usize>`. Blood: `m.range()`."
+
+[trait-objects]
+what = "`&dyn Trait` and `Box<dyn Trait>` for a trait of the crate's own, with a type that Blood has as an object: `searcher.search(&dyn Query, ..)`, `Box<dyn Query>` out of a `TermQuery`, `Arc<dyn TableProvider>`, `dyn Array`."
+needs = "`pub type Query = Box<dyn Query>` is an object already, so what is missing is the way into it: a constructor `from` for each exposed type that implements the trait, and a `&dyn Trait` parameter that takes a reference to any of them, one wrapper for each. Which types those are, rustc knows."
+case = "Rust: `pub trait Shape { fn area(&self) -> f64; } pub fn sum(all: &dyn Shape) -> f64`. Blood: `sum(square)`."
+
+[constants]
+what = "A `pub const` of a type that is an object, as tantivy's `TEXT` and `STRING`: a function by hand for each."
+needs = "`expose` on a constant could make a function without parameters that gives a new value of it each time."
+case = "Rust: `pub const TEXT: TextOptions = ..`. Blood: `schema.add_text_field(\"title\", tantivy.TEXT())`."
