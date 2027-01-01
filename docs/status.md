@@ -180,12 +180,10 @@ Add new ones at the end of the table, with the smallest program that shows it. "
 
 | # | Where | What happens | Way around | Seen |
 |---|---|---|---|---|
-| 9 | import | Errors in generated source point to `view.bview.json:<line>`, a line of a text that nobody can open | none | 2027-01-01 |
 | 10 | compiler | In a function that gets `mut a`, an object that borrows, a text made in the argument of a call on `a` is refused (`BorrowedReturn`): `a.grow("${a.len()}!")`. The cause is known: a BIR function does not carry what a call lets escape (`own_call_inout_loans`, `compiler/prove/verify_bir_own.blood`) | a `let` before the call | 2027-01-01 |
 | 11 | compiler | A new test in a package with many tests checks the whole package again (about 1 s). Cause unknown, start at `compiler/query/wave/engine.blood` | none | reported 2027-01-01 |
 | 12 | compiler | A new name for an error type is a build from nothing | none | reported 2027-01-01 |
 | 13 | justfile | `just kinds 1` ends with a `FAULT`: a shard of so few cases makes a crate without `Values`, and its test names it | depth 2 or 3 | 2027-01-01 |
-| 14 | justfile | `_suite` says that not everything was compiled by the x64 backend if a package has more than about 500 tests: it reads the statistics of the last image only | smaller packages | reported 2027-01-01 |
 | 15 | cargo-blood | Two builds of one crate and target at once can end with "has no view for it". Never a wrong library | one after the other | reported 2026-12-31 |
 | 16 | driver | A type parameter that nobody has to choose may be filled with `()`: axum's `Router::layer` and `route_layer` cross as `layer(())`, which does nothing. The author sees no note | a function by hand for each layer | 2027-01-01 |
 | 17 | std | A value with a `Mutex` or an atomic in it, lent to Rust as `&T` or `&[T]`, is refused only by accident: by `let _ = x` in `std/ends.blood` and `let _ = value` in `std/rust/any.blood`. Without these lines a change would reach only a copy. The message does not say what is wrong | keep both lines; a check of its own is missing | review, 2027-01-01 |
