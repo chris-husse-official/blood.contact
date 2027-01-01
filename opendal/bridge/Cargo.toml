@@ -1,0 +1,22 @@
+[package]
+name = "opendal-bridge"
+version = "0.0.0"
+edition = "2024"
+
+# Blood calls the library by this name.
+[lib]
+name = "opendal"
+
+[dependencies]
+upstream = { package = "opendal", version = "=0.60.0", default-features = false, features = ["auto-simulate", "executors-tokio", "layers-retry", "layers-timeout", "services-fs"] }
+tokio = { version = "1", features = ["rt-multi-thread"] }
+# A `Lister` is a stream.
+tokio-stream = { version = "0.1", default-features = false }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }
+
+[workspace]
+
+[profile.release]
+panic = "abort"

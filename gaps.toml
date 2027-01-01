@@ -104,7 +104,12 @@ what = "A tuple with an object and data of any size in it, as `(Document, Vec<Di
 needs = "`result` in driver/src/subset.rs takes every tuple that is not plain for one that borrows, and refuses `Shape::Nested` in it. Nested data would need its buffer next to the object's."
 case = "Rust: `pub fn compile(text: &str) -> (Document, Vec<Diagnostic>)`, where `Document` is an object and `Diagnostic` has a `String`."
 
-[aligned-object]
-what = "An object that is aligned to 16 bytes or more, as everything with an `AtomicU128` (typst's `LazyHash`) or a vector of SIMD in it: the bridge puts that field into a `Box`."
-needs = "Blood stores an object in place, in words of 8 bytes. The driver could box such an object by itself, or Blood's type could have the alignment (`@align`), which `Vec` and the generated code would have to keep."
-case = "Rust: `#[repr(align(16))] pub struct Wide(u8);` with `#[blood::visible]`."
+[object-in-data]
+what = "A public struct that holds a type with private fields is an object as a whole, so Blood can neither read nor fill in its other fields: `WriteOptions { if_not_changed: Option<Metadata>, append: bool, .. }`."
+needs = "`expose(as = Type)` with a type and two conversions by hand does it for values that are small enough to be copied. For a real object, a struct of Blood's that owns an object: the words of the others and a slot for it, as a tuple in a result has (driver/src/encode.rs), also in streams and in both directions."
+case = "Rust: `pub struct Options { pub append: bool, pub since: Option<Timestamp> }` with `Timestamp(jiff::Timestamp)`. Blood: `options.append = true`."
+
+[code-before-main]
+what = "Code of a crate that runs before `main` (`#[ctor]`, `inventory::submit!`, `linkme`): it is not in the program, so services that make themselves known that way are missing."
+needs = "A linker takes an object out of a static library only if something asks for a symbol in it, and nobody asks for these. rustc keeps them for its own programs with a list of all `#[used]` statics. `cargo blood build` could make one object of all that have an `.init_array`, or write such a list into the object of the wrappers."
+case = "Rust: `#[ctor::ctor(unsafe)] fn start() { READY.store(true, Relaxed) }` in a dependency. Blood: `ready()` is false. In `opendal` the bridge calls `install_default()` instead."

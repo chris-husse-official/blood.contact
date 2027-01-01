@@ -1,0 +1,94 @@
+/// The options of the operations, and what goes wrong, by its kind.
+namespace opendal_tests
+
+test "errors by kind" {
+    provide { opendal.Rust, std.sys.SystemFs, std.sys.SystemEnv } {
+        std.r#test.with_temp_dir("opendal", { dir =>
+            let op = files(dir)?
+            defer op.release()
+            write(op, "file", "x")?
+            op.create_dir("dir/")?
+            assert kind_of(try op.stat("none")) is .Some(.NotFound)
+            assert kind_of(try write(op, "dir/", "x")) is .Some(.IsADirectory)
+            assert kind_of(try op.create_dir("file")) is .Some(.NotADirectory)
+            assert kind_of(try op.copy_("file", "file")) is .Some(.IsSameFile)
+            assert kind_of(try op.rename("none", "other")) is .Some(.NotFound)
+            let fresh = opendal.WriteOptions.default()
+            fresh.if_not_exists = true
+            assert kind_of(try op.write_options("file", opendal.buffer("y"), fresh)) is .Some(.ConditionNotMatch)
+            assert read(op, "file")? == "x"
+            let failed = match try op.stat("none") {
+                .Ok(_) => ""
+                .Err(e) => if e.is_temporary { "" } else { e.message }
+            }
+            assert failed.starts_with("NotFound (permanent) at stat") && failed.contains("path: none")
+        })?
+    }
+}
+
+test "what a file says about itself" {
+    provide { opendal.Rust } {
+        let op = memory()?
+        defer op.release()
+        let options = opendal.WriteOptions.default()
+        options.content_type = .Some("text/html")
+        options.cache_control = .Some("max-age=60")
+        let own: Map<str, str> = Map.new()
+        own.put("author", "Żaneta")
+        options.user_metadata = .Some(own)
+        op.write_options("page.html", opendal.buffer("<p>"), options)?
+        let about = op.stat("page.html")?
+        assert about.content_type == .Some("text/html") && about.cache_control == .Some("max-age=60") && about.content_encoding is .None
+        assert about.user_metadata is .Some(own) && own.len() == 1 && own.lookup("author") == .Some("Żaneta")
+        // Only if it is still the one that was seen.
+        let same = opendal.WriteOptions.default()
+        same.if_not_changed = .Some(about)
+        // That needs a tag or a version, which this service does not give.
+        assert kind_of(try op.write_options("page.html", opendal.buffer("<h1>"), same)) is .Some(.ConfigInvalid)
+    }
+}
+
+test "a part of a list" {
+    provide { opendal.Rust } {
+        let op = memory()?
+        defer op.release()
+        for path in ["a/1.txt", "a/2.log", "a/b/3.txt", "c/4.txt"] { write(op, path, path)? }
+        let options = opendal.ListOptions.default()
+        options.recursive = true
+        assert paths([f.clone() for f in op.list_options("a/", options)? if f.metadata.mode == .FILE]) == ["a/1.txt", "a/2.log", "a/b/3.txt"]
+        options.glob = .Some("**/*.txt")
+        assert paths(op.list_options("/", options)?) == ["a/1.txt", "a/b/3.txt", "c/4.txt"]
+    }
+}
+
+test "append to a file" {
+    provide { opendal.Rust, std.sys.SystemFs, std.sys.SystemEnv } {
+        std.r#test.with_temp_dir("opendal", { dir =>
+            let op = files(dir)?
+            defer op.release()
+            let options = opendal.WriteOptions.default()
+            options.append = true
+            for word in ["one", " two", " three"] { op.write_options("words", opendal.buffer(word), options)? }
+            assert read(op, "words")? == "one two three"
+        })?
+    }
+}
+
+test "ranges" {
+    provide { opendal.Rust } {
+        let middle = opendal.BytesRange.new(2, .Some(3))
+        assert middle.to_header() == "bytes=2-4" && middle.offset() == 2 && !middle.is_full() && opendal.BytesRange.suffix(5).to_header() == "bytes=-5"
+        let back = opendal.BytesRange.from_str("bytes=2-4")?
+        assert back.size() == .Some(3)
+        assert kind_of(try opendal.BytesRange.from_str("x")) is .Some(_)
+    }
+}
+
+test "layers: a limit, and more than one try" {
+    provide { opendal.Rust } {
+        let op = opendal.with_retry(opendal.with_timeout(memory()?, std.time.millis(10_000)), 3, std.time.millis(1))
+        defer op.release()
+        write(op, "x", "1")?
+        assert read(op, "x")? == "1" && kind_of(try op.stat("y")) is .Some(.NotFound)
+    }
+}

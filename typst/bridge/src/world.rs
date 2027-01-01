@@ -48,9 +48,8 @@ type Files = Box<dyn Fn(Path) -> Result<Vec<u8>, Missing> + Send + Sync>;
 /// An implementation of the trait `World`. It asks for each file once, until [`World::forget`].
 #[cfg_attr(blood, blood::visible)]
 pub struct World {
-    // Boxed: a `LazyHash` is aligned to 16 bytes, and an object of Blood to 8.
-    library: Box<LazyHash<Library>>,
-    book: Box<LazyHash<FontBook>>,
+    library: LazyHash<Library>,
+    book: LazyHash<FontBook>,
     fonts: Vec<Font>,
     main: FileId,
     files: Files,
@@ -72,8 +71,8 @@ impl World {
         let main = VirtualPath::new(main).map_err(|e| e.to_string())?;
         let fonts = embedded().to_vec();
         Ok(World {
-            library: Box::new(LazyHash::new(Library::default())),
-            book: Box::new(LazyHash::new(FontBook::from_fonts(&fonts))),
+            library: LazyHash::new(Library::default()),
+            book: LazyHash::new(FontBook::from_fonts(&fonts)),
             fonts,
             main: RootedPath::new(VirtualRoot::Project, main).intern(),
             files: Box::new(files),
@@ -95,7 +94,7 @@ impl World {
         let count = fonts.len() as u64;
         fonts.append(&mut self.fonts);
         self.fonts = fonts;
-        *self.book = LazyHash::new(FontBook::from_fonts(&self.fonts));
+        self.book = LazyHash::new(FontBook::from_fonts(&self.fonts));
         count
     }
 
@@ -106,7 +105,7 @@ impl World {
 
     /// What a document finds in `sys.inputs`.
     fn build(&mut self, inputs: Dict) {
-        *self.library = LazyHash::new(Library::builder().with_inputs(inputs).build());
+        self.library = LazyHash::new(Library::builder().with_inputs(inputs).build());
     }
 
     /// `sys.inputs` as the command line has it, all texts.

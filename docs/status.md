@@ -3,7 +3,7 @@
 State of 2027-01-01, with the fork of Blood at `5231de34`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
 How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [porting.md](porting.md), speed in [performance.md](performance.md).
 
-**In short:** 31 Rust crates are used from Blood, in 24 test packages with 740 tests, and in the port of `indexmap` with 181 more. 408 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
+**In short:** 32 Rust crates are used from Blood, in 22 test packages with 701 tests, in `opendal/` with 16, in `wasmtime/` and `typst/` with 21 each, and in the port of `indexmap` with 181 more. 408 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
 debug and release; 15 of these packages and the port also run on wasm32, in node, through wasm2c and in wasmtime, without the tests that start processes or threads. **Only `indexmap` is measured by its own tests.** For every other crate the tests are ours: they show that what we tried
 works, not that the crate's API is complete.
 
@@ -21,6 +21,7 @@ works, not that the crate's API is complete.
 | Crate | Version | Bridge crate | Suite (tests) | wasm32 | By the crate's own tests |
 |---|---|---|---|---|---|
 | `indexmap` | 2.15.0 | `indexmap/bridge` | `indexmap/` (181), `e2e/maps` (6) | yes | **181 of 248** |
+| `opendal` | 0.60.0 | `opendal/bridge` | `opendal/` (16) | not tried | not ported |
 | `tokio`, `tokio-stream`, `tokio-util` | 1.55.1, 0.1.19, 0.7.20 | `conformance/aio`, `net` | `aio` (39), `net` (43) | not these suites, see below | not ported |
 | `axum` | 0.8.9 | `conformance/web` | `web` (3), `demo/server` | no | not ported |
 | `reqwest` | 0.13.6 | `conformance/web`, `net` | `web` (3), `net` | no | not ported |
@@ -37,7 +38,7 @@ works, not that the crate's API is complete.
 | `wasmtime` | 47.0.4 | `wasmtime/bridge` | `wasmtime/` (21) | no | not ported |
 | `typst` | 0.15.1 | `typst/bridge` | `typst/` (21) | no | not ported |
 
-Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `lend` (19), `kinds` (343), `nested` (13), `calls` (34), `speed` (4), and `plugin`, a C program with a Blood library.
+Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `lend` (22), `kinds` (343), `nested` (13), `calls` (34), `speed` (4), and `plugin`, a C program with a Blood library.
 
 ### indexmap: the only one that is ported
 
@@ -123,6 +124,13 @@ Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `
 - **Works:** `par_sort` of Blood's values, parallel `map`, `filter_map` and `sort_by_key` with closures of Blood that threads share, and the parallel iterators of `indexmap`.
 - **By hand:** all of it: parallel iterators are traits with `impl` results. An alias with `traits = [ParallelIterator]` and a list of methods gives `for_each` and `count`. See bug 3.
 
+### opendal
+
+- **Works:** `Operator` with the services `memory` and `fs`, 287 functions of 32 types, 47 of them `async`, and each of those can be started and waited for later. Read, write, stat, list, delete, copy, rename and exists with all their option structs; readers, writers, listers and deleters in pieces; errors by kind; layers for retries and timeouts. 20 operations give the same results and error messages as in Rust, in memory and on disk.
+- **Names:** Blood keeps `copy`, `clone` and `release` for itself, so a method called so gets a `_`: `op.copy_("a", "b")`.
+- **By hand:** `with_retry`, `with_timeout`, `delete_all`, `slice`, `buffer`. `Timestamp`, `Metadata`, `Entry` and `Error` cross as types of the bridge's own (`expose(as = ..)`).
+- **Left out:** 114 methods. Services register themselves before `main`, which a static library loses (`code-before-main` in `gaps.toml`), so the bridge calls `install_default()`. No service on the network was tried.
+
 ### Containers: petgraph, smallvec, arrayvec, crossbeam-channel, quick_cache, lru, dashmap, slotmap
 
 They hold any type of Blood, and objects of Rust's where the crate does not ask for `Clone`. One to three tests each.
@@ -145,7 +153,7 @@ Most of these are an alias or a function away: the driver's note says which.
 - **Works:** modules from text and bytes, what they import and export, `Store<T>` and `Linker<T>` with a state of any type of Blood, host functions that are closures of Blood with a state of their own and that see the `Caller`, its state and its memory;
   typed and untyped calls, memories, globals, tables of functions, linking of modules, `InstancePre`, fuel, epochs with a deadline or a closure, traps as `Reason.Trap(.MemoryOutOfBounds)` with the functions that were running. What a host function fails with
   comes back to the caller as it was. 35 types and 266 functions, of them 59 of `Config`.
-- **Signals:** wasmtime's handlers come after Blood's and pass on what is not theirs. Traps of WebAssembly are values, also on threads of Blood's and inside each other. A trap of Blood's in a host function ends the program, as in every closure. A fault outside of WebAssembly still gets Blood's report (bug 20).
+- **Signals:** wasmtime's handlers come after Blood's and pass on what is not theirs. Traps of WebAssembly are values, also on threads of Blood's and inside each other. A trap of Blood's in a host function ends the program, as in every closure. A fault outside of WebAssembly still gets Blood's report (bug 23).
 - **By hand:** whatever takes `impl AsContext` or `impl AsContextMut`, which is nearly everything that touches a store: it takes a `Context` here, which a store and a caller give with `as_context_mut()`. `func_wrap` and `TypedFunc` have one function for each of some signatures.
 - **Left out:** references as values (`Val` with a function or an `externref` in it: a `Value` says only whether it is null; functions go through tables and exports), `Store::limiter`, `SharedMemory`, tags, `Module::deserialize` (`unsafe`), components, async, and WASI: `wasmtime-wasi` brings tokio and was not tried.
 - **Programs of Blood inside:** `wasmtime/src/wasi.blood` is a host for `wasm32-wasi` whose six functions of WASI are closures of Blood. Every program of `just wasm` runs in it, and writes and ends as in node. They need only `fd_read`, `fd_write`, `proc_exit`, `random_get`, `clock_time_get` and `sched_yield`; a file or an argument would need more.
@@ -216,7 +224,10 @@ Add new ones at the end of the table, with the smallest program that shows it. "
 | 17 | std | A value with a `Mutex` or an atomic in it, lent to Rust as `&T` or `&[T]`, is refused only by accident: by `let _ = x` in `std/ends.blood` and `let _ = value` in `std/rust/any.blood`. Without these lines a change would reach only a copy. The message does not say what is wrong | keep both lines; a check of its own is missing | review, 2027-01-01 |
 | 18 | import | `wait_any([], .None)` waits for ever | give a timeout, or look at the list first | by reading, 2027-01-01 |
 | 19 | driver | A `#[blood::enter]` with an empty body compiles, and the first operation panics with tokio's "no reactor running" | take the body from `conformance/aio/src/lib.rs` | review, 2027-01-01 |
-| 20 | std | Blood's handler for SIGSEGV, SIGILL and SIGFPE raises the signal again to end the program by it, and relies on `SA_RESETHAND` for that. If a library has put its own handler before it that passes the signal on, as wasmtime does, the handler gets the signal a second time and ends the program with `exit 139` instead. The report is complete. `wasmtime/src/ends_tests.blood` has it | none needed. `signal(signo, SIG_DFL)` before the `raise` in `compiler/llvm/llvm_crash_unwind.blood` would do | 2027-01-01 |
+| 20 | driver | A closure of Blood's cannot answer with an object that is `Copy`: `takes a closure that gives a `Bits`, whose bytes only Rust reads`. docs/bridge.md has `y` for this | answer with data | 2027-01-01 |
+| 21 | compiler | A test that ends with `?` on an error of a crate prints its type and tag only, `returned error opendal.OpendalError (tag 1)`, and not its message | `try`, then `assert` on the message | 2027-01-01 |
+| 22 | compiler | 21 of the 407 tests of the fork's `compiler/drive_core/workspace` fail here, most with `PkgFault` (tag 3) for external packages, two in `dc_expect`. No gate runs them. Cause not looked for | none | 2027-01-01 |
+| 23 | std | Blood's handler for SIGSEGV, SIGILL and SIGFPE raises the signal again to end the program by it, and relies on `SA_RESETHAND` for that. If a library has put its own handler before it that passes the signal on, as wasmtime does, the handler gets the signal a second time and ends the program with `exit 139` instead. The report is complete. `wasmtime/src/ends_tests.blood` has it | none needed. `signal(signo, SIG_DFL)` before the `raise` in `compiler/llvm/llvm_crash_unwind.blood` would do | 2027-01-01 |
 
 Smaller things that are known: a closure that Rust keeps, or that gets a `mut`, costs 2.5 ns more per call than one that Rust only borrows. `None` for an object as an argument still makes a box. Arrays of values that have to be ended cannot be taken apart
 in Blood. A type parameter that the user never wrote (`T0`) appears in some messages and has to be written if the others are. A pool of eight x64 workers is shared by all sessions of a user.
