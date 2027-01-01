@@ -169,6 +169,23 @@ command. `sql` is the hard case: the syntax tree of `sqlparser` has 570 types th
   not. Why is not known yet.
 - A new name for an error type is still a build from nothing.
 
+## Lists of texts and trees
+
+2026-12-31, at a load of 7 to 17, the least of 30 runs, nanoseconds for each element, or for each of the 76,177 values in 1 MB of JSON. Older than the other tables, made before closures
+and generic types came, and no recipe repeats it: read it for the order of magnitude.
+
+| | Rust alone | Blood | dev |
+| --- | ---: | ---: | ---: |
+| `-> Vec<String>` | 24.2 | 34.2 | 63.5 |
+| `-> Vec<Item>`, with a `String` in each | 24.3 | 38.3 | 78.6 |
+| `&str -> serde_json::Value` | 94.4 | 163.6 | 379.4 |
+| `&[Point]` | 0.6 | 0.6 | 0.6 |
+| `&[String]` | 0.5 | 32.4 | 50.6 |
+| `&[Item]` | 1.5 | 41.9 | 68.6 |
+| `&serde_json::Value -> String` | 17.3 | 111.0 | 196.4 |
+
+Rust gets a copy of an argument, so `&[String]` includes making all the `String`s. Blood's own `std.json` reads the same 1 MB at 33.3 and writes it at 13.1 per value.
+
 ## Waiting for Rust
 
 Calls of `async` functions and started operations of `e2e/net`, on tokio's runtime with 16 threads, next to the same in
@@ -259,6 +276,7 @@ just bench-aio        # sockets, and waiting for one of several
 just demo-server      # requests per second of an HTTP server
 just bench-generic    # values of Blood in Rust's containers
 just bench-containers # lists of values of Blood
+just bench-formats    # JSON to and from Blood's structs
 just loop-time        # from an edit to the verdict
 just bench-wasm       # in node and through wasm2c
 ```

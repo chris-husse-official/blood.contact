@@ -2,6 +2,10 @@
 
 Status: hardened draft for approval · 2026-12-30
 
+> **Built, and partly overtaken (2027-01-01).** How the bridge works now is in [docs/bridge.md](../../bridge.md), what works and what is missing in [docs/status.md](../../status.md). Read this page for the
+> reasons. Where it differs, bridge.md holds: closures go both ways (the non-goals say they don't), the view has `schema_version` 7 (not 3), results may borrow from `&mut`, and most of §8 "Still unproved" has been
+> proved by the suites. §7 to §9 tell history.
+
 Every claim marked **[proved]** was run against Blood 0.0.28 (debug and `--release`, LLVM) or cargo on
 this machine; sources are in `spike3/` (local, not committed). §9 lists what changed in the hardening
 and why, §8 what is still unproved.
