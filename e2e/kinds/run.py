@@ -51,13 +51,13 @@ class Run:
         done = subprocess.run(command, cwd=dir, env=os.environ | more, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         return done.returncode, done.stdout.decode(errors="replace")
 
-    def generate(self, cases):
-        """Writes the crate and the test without what is refused, and builds the crate."""
+    def generate(self, cases, is_draft):
+        """Writes the crate and the test without what is refused, and builds the crate. A draft is not optimized: a quarter of the time."""
         left = [c for c in cases if c.name not in self.refused]
         krate, source = generate.program(left)
         self.write(f"{self.crate}/src/lib.rs", krate)
         self.write(f"{self.package}/src/kinds_tests.blood", source)
-        return left, self.said(self.crate, self.args.driver, "blood", "build", "--out", f"{self.package}/rust-out")
+        return left, self.said(self.crate, self.args.driver, "blood", "build", "--out", f"{self.package}/rust-out", **({"CARGO_PROFILE_RELEASE_OPT_LEVEL": "0"} if is_draft else {}))
 
     def fault(self, what, text):
         self.faults += 1
@@ -103,13 +103,18 @@ class Run:
 
     def prepare(self, cases):
         """Builds the crate and checks the test for `cases()` without what is refused, and gives what is left."""
+        # What the import leaves out is known once there is a view, whose library nobody runs: so the first one is a draft.
+        is_draft = True
         while True:
-            left, (status, text) = self.generate(cases())
+            left, (status, text) = self.generate(cases(), is_draft)
             if status:
                 if self.refuse(re.findall(r"^error: `(\w+?)(?:::\w+)?` (.*)$", text, re.M)): continue
                 return self.fault("the crate", text)
             status, text = self.said(self.package, self.args.blood, "check", "--db", f"{self.args.work}/check")
-            if status == 0: return left
+            was_draft, is_draft = is_draft, False
+            if status == 0:
+                if was_draft: continue
+                return left
             missing = re.findall(r"`kinds::(\w+?)(?:::\w+)?` is not imported: (.*?) \(src", text)
             # `start_f` starts what `f` awaits.
             if self.refuse((name.removeprefix("start_"), why) for name, why in missing): continue
@@ -123,7 +128,7 @@ def main():
     args.add_argument("--depth", type=int, default=1)
     args.add_argument("--shards", default="0/1")
     args.add_argument("--modes", default="x64")
-    args.add_argument("--lanes", type=int, default=5)
+    args.add_argument("--lanes", type=int, default=8)
     args.add_argument("--only", default="")
     args.add_argument("--quick", action="store_true")
     args.add_argument("--refused", type=os.path.abspath)
