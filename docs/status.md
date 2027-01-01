@@ -4,7 +4,7 @@ State of 2027-01-01, with the fork of Blood at `5231de34`. The numbers come from
 How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [porting.md](porting.md), speed in [performance.md](performance.md).
 
 **In short:** 31 Rust crates are used from Blood, in 24 test packages with 740 tests, and in the port of `indexmap` with 181 more. 408 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
-debug and release; 15 of these packages and the port also run on wasm32, in node and through wasm2c, without the tests that start processes or threads. **Only `indexmap` is measured by its own tests.** For every other crate the tests are ours: they show that what we tried
+debug and release; 15 of these packages and the port also run on wasm32, in node, through wasm2c and in wasmtime, without the tests that start processes or threads. **Only `indexmap` is measured by its own tests.** For every other crate the tests are ours: they show that what we tried
 works, not that the crate's API is complete.
 
 - [Crates](#crates)
@@ -148,6 +148,7 @@ Most of these are an alias or a function away: the driver's note says which.
 - **Signals:** wasmtime's handlers come after Blood's and pass on what is not theirs. Traps of WebAssembly are values, also on threads of Blood's and inside each other. A trap of Blood's in a host function ends the program, as in every closure. A fault outside of WebAssembly still gets Blood's report (bug 20).
 - **By hand:** whatever takes `impl AsContext` or `impl AsContextMut`, which is nearly everything that touches a store: it takes a `Context` here, which a store and a caller give with `as_context_mut()`. `func_wrap` and `TypedFunc` have one function for each of some signatures.
 - **Left out:** references as values (`Val` with a function or an `externref` in it: a `Value` says only whether it is null; functions go through tables and exports), `Store::limiter`, `SharedMemory`, tags, `Module::deserialize` (`unsafe`), components, async, and WASI: `wasmtime-wasi` brings tokio and was not tried.
+- **Programs of Blood inside:** `wasmtime/src/wasi.blood` is a host for `wasm32-wasi` whose six functions of WASI are closures of Blood. Every program of `just wasm` runs in it, and writes and ends as in node. They need only `fd_read`, `fd_write`, `proc_exit`, `random_get`, `clock_time_get` and `sched_yield`; a file or an argument would need more.
 - **Not the newest:** 48 and later need `MaybeUninit<[T; N]>::as_mut`, which the nightly in `rust-toolchain.toml` does not have. 52.0.1 is the newest release.
 - From nothing the library takes 7 minutes of processor time, about 2 min 20 s here, and with the dependencies in kache 9 s. The suite adds 2 s to `just check`.
 
