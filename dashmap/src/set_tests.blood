@@ -1,0 +1,179 @@
+namespace dashmap_port
+
+test "set::tests::test_basic" {
+    provide { dashmap.Rust } {
+        let set = dashmap.DashSet.new<i32>()
+        defer set.release()
+        set.insert(0)
+        assert dashmap_port.get_unwrap_key_is(set, 0, 0)
+    }
+}
+
+test "set::tests::test_default" {
+    provide { dashmap.Rust } {
+        let set = dashmap.DashSet.default<u32>()
+        defer set.release()
+        set.insert(0)
+        assert dashmap_port.get_unwrap_key_is(set, 0, 0)
+    }
+}
+
+test "set::tests::test_multiple_hashes" {
+    provide { dashmap.Rust } {
+        let set = dashmap.DashSet.default<u32>()
+        defer set.release()
+
+        for i in 0u32..100 { assert set.insert(i) }
+        for i in 0u32..100 { assert !set.insert(i) }
+        for i in 0u32..100 { assert set.remove(i) == .Some(i) }
+        for i in 0u32..100 { assert set.remove(i) is .None }
+    }
+}
+
+test "src/set.rs - set::DashSet<K,RandomState>::new (line 58)" {
+    provide { dashmap.Rust } {
+        let set = dashmap.DashSet.new<str>()
+        defer set.release()
+        let _ = set.insert("Veloren")
+    }
+}
+
+test "src/set.rs - set::DashSet<K,RandomState>::with_capacity (line 72)" {
+    provide { dashmap.Rust } {
+        let set = dashmap.DashSet.with_capacity<i32>(2)
+        defer set.release()
+        set.insert(2)
+        let _ = set.insert(8)
+    }
+}
+
+test "src/set.rs - set::DashSet<K,S>::with_hasher (line 89)" {
+    provide { dashmap.Rust } {
+        let s = dashmap.RandomState.new()
+        let set = dashmap.DashSet.with_hasher<str>(s)
+
+        defer set.release()
+        let _ = set.insert("Veloren")
+    }
+}
+
+test "src/set.rs - set::DashSet<K,S>::with_capacity_and_hasher (line 105)" {
+    provide { dashmap.Rust } {
+        let s = dashmap.RandomState.new()
+        let set = dashmap.DashSet.with_capacity_and_hasher<i32>(2, s)
+
+        defer set.release()
+        set.insert(2)
+        let _ = set.insert(8)
+    }
+}
+
+test "src/set.rs - set::DashSet<K,S>::insert (line 200)" {
+    provide { dashmap.Rust } {
+        let set = dashmap.DashSet.new<str>()
+        defer set.release()
+        let _ = set.insert("I am the key!")
+    }
+}
+
+test "src/set.rs - set::DashSet<K,S>::remove (line 214)" {
+    provide { dashmap.Rust } {
+        let set = dashmap.DashSet.new<str>()
+        defer set.release()
+        set.insert("Jack")
+        assert dashmap_port.unwrap(set.remove("Jack")) == "Jack"
+    }
+}
+
+test "src/set.rs - set::DashSet<K,S>::remove_if (line 232)" {
+    provide { dashmap.Rust } {
+        let set = dashmap.DashSet.new<str>()
+        defer set.release()
+        set.insert("Sam")
+        let _ = set.remove_if("Sam", { player => player.starts_with("Ja") })
+        assert set.contains("Sam")
+    }
+}
+
+test "src/set.rs - set::DashSet<K,S>::remove_if (line 240)" {
+    provide { dashmap.Rust } {
+        let set = dashmap.DashSet.new<str>()
+        defer set.release()
+        set.insert("Sam")
+        let _ = set.remove_if("Jacob", { player => player.starts_with("Ja") })
+        assert !set.contains("Jacob")
+    }
+}
+
+test "src/set.rs - set::DashSet<K,S>::iter (line 261)" {
+    provide { dashmap.Rust } {
+        let set = dashmap.DashSet.new<str>()
+        defer set.release()
+        set.insert("hello")
+        let c: i32 = 0
+        let all = set.iter()
+        while all.next() is .Some(one) { one.release(); c += 1 }
+        all.release()
+        assert c == 1
+    }
+}
+
+test "src/set.rs - set::DashSet<K,S>::get (line 278)" {
+    provide { dashmap.Rust } {
+        let set = dashmap.DashSet.new<str>()
+        defer set.release()
+        set.insert("Bosnian Bill")
+        assert dashmap_port.get_unwrap_key_is(set, "Bosnian Bill", "Bosnian Bill")
+    }
+}
+
+test "src/set.rs - set::DashSet<K,S>::retain (line 303)" {
+    provide { dashmap.Rust } {
+        let set = dashmap.DashSet.new<str>()
+        defer set.release()
+        set.insert("Albin")
+        set.insert("Jones")
+        set.insert("Charlie")
+        set.retain({ name => name.contains("i") })
+        assert set.len() == 2
+    }
+}
+
+test "src/set.rs - set::DashSet<K,S>::len (line 321)" {
+    provide { dashmap.Rust } {
+        let set = dashmap.DashSet.new<str>()
+        defer set.release()
+        set.insert("Albin")
+        set.insert("Jones")
+        set.insert("Charlie")
+        assert set.len() == 3
+    }
+}
+
+test "src/set.rs - set::DashSet<K,S>::is_empty (line 338)" {
+    provide { dashmap.Rust } {
+        let set = dashmap.DashSet.new<()>()
+        defer set.release()
+        assert set.is_empty()
+    }
+}
+
+test "src/set.rs - set::DashSet<K,S>::clear (line 352)" {
+    provide { dashmap.Rust } {
+        let set = dashmap.DashSet.new<str>()
+        defer set.release()
+        set.insert("Albin")
+        assert !set.is_empty()
+        set.clear()
+        assert set.is_empty()
+    }
+}
+
+test "src/set.rs - set::DashSet<K,S>::contains (line 374)" {
+    provide { dashmap.Rust } {
+        let set = dashmap.DashSet.new<str>()
+        defer set.release()
+        set.insert("Dakota Cherries")
+        assert set.contains("Dakota Cherries")
+    }
+}

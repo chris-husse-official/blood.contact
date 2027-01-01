@@ -1,0 +1,47 @@
+namespace slotmap_port
+
+test "src/secondary.rs - secondary::SecondaryMap<K,V>::get_disjoint_unchecked_mut (line 639)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.SlotMap.new<()>()
+        defer sm.release()
+        let sec = slotmap.SecondaryMap.new<str>()
+        defer sec.release()
+        let ka = sm.insert(())
+        let _ = sec.insert(ka, "butter")
+        let kb = sm.insert(())
+        let _ = sec.insert(kb, "apples")
+        let (a, b) = sec.get_disjoint_unchecked_mut(ka, kb)
+        slotmap_port.swap(move a, move b)
+        assert slotmap.secondary_at(sec, ka) == "apples"
+        assert slotmap.secondary_at(sec, kb) == "butter"
+    }
+}
+
+test "src/secondary.rs - secondary::SecondaryMap<K,V>::get_unchecked (line 491)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.SlotMap.new<str>()
+        defer sm.release()
+        let key = sm.insert("foo")
+        let sec = slotmap.SecondaryMap.new<str>()
+        defer sec.release()
+        let _ = sec.insert(key, "bar")
+        assert sec.get_unchecked(key) == "bar"
+        let _ = sec.remove(key)
+        // sec.get_unchecked(key) is now dangerous!
+    }
+}
+
+test "src/secondary.rs - secondary::SecondaryMap<K,V>::get_unchecked_mut (line 540)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.SlotMap.new<str>()
+        defer sm.release()
+        let key = sm.insert("foo")
+        let sec = slotmap.SecondaryMap.new<str>()
+        defer sec.release()
+        let _ = sec.insert(key, "bar")
+        sec.get_unchecked_mut(key).set("baz")
+        assert slotmap.secondary_at(sec, key) == "baz"
+        let _ = sec.remove(key)
+        // sec.get_unchecked_mut(key) is now dangerous!
+    }
+}

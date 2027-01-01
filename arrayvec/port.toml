@@ -1,0 +1,9 @@
+# See docs/porting.md. The commit is the one that the published version was made of.
+[upstream]
+name = "arrayvec"
+version = "0.7.9"
+repository = "https://github.com/bluss/arrayvec"
+commit = "f1a57539648565150cace9873f86240a7186aa0e"
+licence = "MIT OR Apache-2.0"
+# How its own tests are run, from the features to the packages.
+test = ["--all-features"]

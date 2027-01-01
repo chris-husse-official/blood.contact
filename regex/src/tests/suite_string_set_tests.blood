@@ -1,0 +1,30 @@
+namespace regex_port
+
+/// What a case asks of a set of regexes for texts, and the answer.
+priv fn suite_string_set(case: regex.Case) -> regex.Found needs { regex.Rust } {
+    if !case.overlapping || !case.match_all || case.anchored || case.bounds != (0, case.haystack.len()) || !case.utf8 { return .Skip }
+    let builder = regex.RegexSetBuilder.new_of(case.regexes)
+    builder.case_insensitive(case.case_insensitive).release()
+    builder.unicode(case.unicode).release()
+    builder.line_terminator(case.line_terminator).release()
+    let made = try builder.build()
+    builder.release()
+    match move made {
+        .Err(regex.Error { message }) => .NoCompile(message)
+        .Ok(re) => {
+            defer re.release()
+            let hay = try { std.text.from_utf8_slice(case.haystack)? } catch { _ => return .NoCompile("haystack is not valid UTF-8") }
+            if case.additional_name == "is_match" { return .Matched(re.is_match(hay)) }
+            let matched = re.matches(hay)
+            defer matched.release()
+            .Which([id for id in matched.iter()])
+        }
+    }
+}
+
+// Differs: the runner of `regex-test` is called in the bridge (`expand`, `test_iter`). What it asks of a regex is the function above: `is_match`, `matches`. `matched` and `matches` of Rust's text are `regex-test`'s.
+test "tests/lib.rs - suite_string_set::default" {
+    provide { regex.Rust } {
+        assert regex.run_suite(["is_match", "which"], { move case => suite_string_set(case) }) == ""
+    }
+}

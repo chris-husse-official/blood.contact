@@ -1,0 +1,100 @@
+namespace slotmap_port
+
+test "hop::tests::check_drops" {
+    provide { slotmap.Rust } {
+        let drops = std.sync.Shared.new(Atomic.new(0u64))
+        defer drops.release()
+
+        {
+            let clone = {
+                // Insert 1000 items.
+                let sm = slotmap.HopSlotMap.new<slotmap_port.CountDrop>()
+                defer sm.release()
+                let sm_keys = [sm.insert(slotmap_port.count_drop(drops)) for _ in 0..1000]
+
+                // Remove even keys.
+                for i in 0..1000 { if i % 2 == 0 { std.Ends.end(move sm.remove(sm_keys[i])) } }
+
+                // Should only have dropped 500 so far.
+                assert std.sync.Shared.with(drops, { n => n.load(.Relaxed) }) == 500
+
+                // Let's clone ourselves and then die.
+                sm.duplicate()
+            }
+
+            // Now all original items should have been dropped exactly once.
+            assert std.sync.Shared.with(drops, { n => n.load(.Relaxed) }) == 1000
+
+            // Reuse some empty slots.
+            for _ in 0..250 { let _ = clone.insert(slotmap_port.count_drop(drops)) }
+            clone.release()
+        }
+
+        // 1000 + 750 drops in total should have happened.
+        assert std.sync.Shared.with(drops, { n => n.load(.Relaxed) }) == 1750
+    }
+}
+
+test "hop::tests::slotmap_serde" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.SavedHopSlotMap.with_key<(slotmap.SavedKey, i32)>()
+        defer sm.release()
+        // Self-referential structure.
+        let first = sm.insert_with_key({ k => (k, 23i32) })
+        let second = sm.insert((first, 42))
+
+        // Make some empty slots.
+        let empties = [sm.insert((first, 0)), sm.insert((first, 0))]
+        for k in empties { let _ = sm.remove(k) }
+
+        let third = sm.insert((second, 0))
+        slotmap.saved_hop_at_mut(mut sm, first).with({ mut pair => pair.0 = third })
+
+        let ser = slotmap.hop_to_json(sm)?
+        let de = slotmap.hop_from_json<(slotmap.SavedKey, i32)>(ser)?
+        defer de.release()
+        assert de.len() == sm.len()
+
+        let smkv = [(k.data().as_ffi(), v.0.data().as_ffi(), v.1) for (k, v) in sm.iter()]
+        let dekv = [(k.data().as_ffi(), v.0.data().as_ffi(), v.1) for (k, v) in de.iter()]
+        smkv.sort()
+        dekv.sort()
+        assert smkv == dekv
+    }
+}
+
+test "src/hop.rs - hop::HopSlotMap<K,V>::get_disjoint_unchecked_mut (line 844)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.HopSlotMap.new<str>()
+        defer sm.release()
+        let ka = sm.insert("butter")
+        let kb = sm.insert("apples")
+        let (a, b) = sm.get_disjoint_unchecked_mut(ka, kb)
+        slotmap_port.swap(move a, move b)
+        assert slotmap.hop_at(sm, ka) == "apples"
+        assert slotmap.hop_at(sm, kb) == "butter"
+    }
+}
+
+test "src/hop.rs - hop::HopSlotMap<K,V>::get_unchecked (line 708)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.HopSlotMap.new<str>()
+        defer sm.release()
+        let key = sm.insert("bar")
+        assert sm.get_unchecked(key) == "bar"
+        let _ = sm.remove(key)
+        // sm.get_unchecked(key) is now dangerous!
+    }
+}
+
+test "src/hop.rs - hop::HopSlotMap<K,V>::get_unchecked_mut (line 754)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.HopSlotMap.new<str>()
+        defer sm.release()
+        let key = sm.insert("foo")
+        sm.get_unchecked_mut(key).set("bar")
+        assert slotmap.hop_at(sm, key) == "bar"
+        let _ = sm.remove(key)
+        // sm.get_unchecked_mut(key) is now dangerous!
+    }
+}

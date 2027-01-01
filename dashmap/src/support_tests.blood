@@ -1,0 +1,26 @@
+/// For all tests, whatever they are about.
+///
+/// What a map lends locks a part of it until it is given back. Both happen in each of these.
+namespace dashmap_port
+
+/// `Option::unwrap`.
+pub fn unwrap<T: ?Discard>(move opt: Option<T>) -> T {
+    let assert .Some(found) = move opt
+    found
+}
+
+/// `assert_eq!(*map.get(&key).unwrap(), value)`.
+pub fn get_unwrap_value_is<K: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable + std.Hash, V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(map: dashmap.DashMap<K, V>, key: K, value: V) -> bool needs { dashmap.Rust } {
+    let held = dashmap_port.unwrap(map.get(key))
+    let same = held.value() == value
+    held.release()
+    same
+}
+
+/// `assert_eq!(*set.get(&key).unwrap(), expected)`.
+pub fn get_unwrap_key_is<K: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable + std.Hash>(set: dashmap.DashSet<K>, key: K, expected: K) -> bool needs { dashmap.Rust } {
+    let assert .Some(held) = set.get(key)
+    let same = held.key() == expected
+    held.release()
+    same
+}

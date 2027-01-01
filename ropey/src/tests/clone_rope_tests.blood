@@ -1,0 +1,34 @@
+/// The test in `tests/clone_rope.rs`.
+namespace ropey_port
+
+test "tests/clone_rope.rs - clone_rope" {
+    provide { ropey.Rust } {
+        let rope1 = ropey.Rope.from_str(ropey.test_file("test_text.txt"))
+        defer rope1.release()
+        let rope2 = rope1.duplicate()
+        defer rope2.release()
+
+        // Do identical insertions into both ropes
+        rope1.insert(432, "Hello ")
+        rope1.insert(2345, "world! ")
+        rope1.insert(5256, "How are ")
+        rope1.insert(53, "you ")
+        rope1.insert(768, "doing?\r\n")
+
+        rope2.insert(432, "Hello ")
+        rope2.insert(2345, "world! ")
+        rope2.insert(5256, "How are ")
+        rope2.insert(53, "you ")
+        rope2.insert(768, "doing?\r\n")
+
+        // Make sure they match
+        let matches = ropey_port.zip([a for a in rope1.chars()], [b for b in rope2.chars()]).all({ pair => pair.0 == pair.1 })
+        assert matches
+
+        // Insert something into the clone, and make sure they don't match
+        // afterwards.
+        rope2.insert(3891, "I'm doing fine, thanks!")
+        let matches = ropey_port.zip([a for a in rope1.chars()], [b for b in rope2.chars()]).all({ pair => pair.0 == pair.1 })
+        assert !matches
+    }
+}

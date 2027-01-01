@@ -1,0 +1,9 @@
+# See docs/porting.md. The commit is the one that the published version was made of.
+[upstream]
+name = "dashmap"
+version = "6.2.1"
+repository = "https://github.com/xacrimon/dashmap"
+commit = "749ed1f965115e9e1920d2fc7ae65f633858b021"
+licence = "MIT"
+# How its own tests are run, from the features to the packages.
+test = []

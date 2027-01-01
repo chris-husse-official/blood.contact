@@ -1,0 +1,45 @@
+/// The tests in the documentation in `src/lib.rs`.
+namespace ropey_port
+
+test "src/lib.rs - (line 25)" {
+    provide { ropey.Rust } {
+        // Load a text.
+        let text = ropey.Rope.from_reader_of(std.bytes.of_str(std.text.repeat("A great line.\n", 600)))?
+        defer text.release()
+
+        // Print the 516th line (zero-indexed) to see the terrible
+        // writing.
+        let written = text.line(515).to_string()
+
+        // Get the start/end char indices of the line.
+        let start_idx = text.line_to_char(515)
+        let end_idx = text.line_to_char(516)
+
+        // Remove the line...
+        text.remove(.Included(start_idx), .Excluded(end_idx))
+
+        // ...and replace it with something better.
+        text.insert(start_idx, "The flowers are... so... dunno.\n")
+
+        // Print the changes, along with the previous few lines for context.
+        let start_idx = text.line_to_char(511)
+        let end_idx = text.line_to_char(516)
+        let _ = text.slice(.Included(start_idx), .Excluded(end_idx)).to_string()
+
+        // Write the file back out to disk.
+        let _ = text.write_to_list()
+    }
+}
+
+priv fn byte_to_char(rope: ropey.Rope, byte_idx: u64) -> u64 needs { ropey.Rust } {
+    let (chunk, b, c, _) = rope.chunk_at_byte(byte_idx)
+    c + ropey.byte_to_char_idx(chunk, byte_idx - b)
+}
+
+test "src/lib.rs - (line 93)" {
+    provide { ropey.Rust } {
+        let rope = ropey.Rope.from_str(ropey.test_file("non_ascii.txt"))
+        defer rope.release()
+        let _ = byte_to_char(rope, 1000)
+    }
+}

@@ -1,0 +1,61 @@
+# The tests of quick_cache 0.6.24. Made by `just port-list quick_cache`, never by hand.
+# commit 3a1461084b86ce433198e44bcf16aa07837eaa6e
+# For each: how many assertions, whether one of them is that it panics, where it is, what it calls of the crate, its name.
+2	-	src/linked_slab.rs:273	capacity,insert,reserve,with_capacity	linked_slab::tests::reserve_avoids_realloc
+2	-	src/shard.rs:1460		shard::tests::entry_overhead
+2	-	src/shard.rs:1428	capacity,reserve	shard::tests::reserve_caps_ghost_headroom
+4	-	src/sync.rs:1040	build,drain,estimated_items_capacity,insert,shards,weight_capacity,with_options	sync::tests::test_drain
+12	-	src/sync.rs:1120	entry,get,insert	sync::tests::test_entry_actions
+7	-	src/sync.rs:1517	entry_async,get,insert	sync::tests::test_entry_async_actions
+1	-	src/sync.rs:1584	entry_async,get,get_value_or_guard,insert,join	sync::tests::test_entry_async_concurrent_guard_abandoned
+2	-	src/sync.rs:1615	get,get_or_insert_async	sync::tests::test_entry_async_concurrent_stress
+1	-	src/sync.rs:1560	entry_async,get_value_or_guard,insert,join	sync::tests::test_entry_async_concurrent_wait
+4	-	src/sync.rs:1414	entry,get,get_value_or_guard,insert,join	sync::tests::test_entry_concurrent_action_after_wait
+1	-	src/sync.rs:1376	entry,get_value_or_guard,insert,join	sync::tests::test_entry_concurrent_multiple_waiters
+1	-	src/sync.rs:1308	entry,get,get_value_or_guard,insert,join	sync::tests::test_entry_concurrent_placeholder_guard_abandoned
+1	-	src/sync.rs:1283	entry,get_value_or_guard,insert,join	sync::tests::test_entry_concurrent_placeholder_wait
+2	-	src/sync.rs:1467	entry,get,insert,join	sync::tests::test_entry_concurrent_stress
+4	-	src/sync.rs:1251	entry,get,insert	sync::tests::test_entry_eviction
+2	-	src/sync.rs:1338	entry,get_value_or_guard,insert,join	sync::tests::test_entry_timeout
+15	-	src/sync.rs:1192	clear,entry,get,insert,weight,with_weighter	sync::tests::test_entry_weight_tracking
+2	-	src/sync.rs:1790	get,get_value_or_guard,insert	sync::tests::test_guard_drop_after_overwrite_insert
+2	-	src/sync.rs:1806	get,get_value_or_guard,insert,remove	sync::tests::test_guard_drop_after_remove_and_reuse
+1	-	src/sync.rs:1769	get_value_or_guard,idx,shared	sync::tests::test_guard_leak
+3	-	src/sync.rs:1012	build,estimated_items_capacity,insert,shards,weight_capacity,with_options	sync::tests::test_iter
+1	-	src/sync.rs:969	get,insert,join	sync::tests::test_multiple_threads
+5	-	src/sync.rs:1095	get,insert,remove_if	sync::tests::test_remove_if
+6	-	src/sync.rs:1069	capacity,insert,set_capacity,weight	sync::tests::test_set_capacity
+2	-	src/sync.rs:1654	insert,try_contains_key	sync::tests::test_try_contains_key
+1	-	src/sync.rs:1663	insert,try_contains_key,write	sync::tests::test_try_contains_key_contended
+2	-	src/sync.rs:1672	insert,try_get	sync::tests::test_try_get
+1	-	src/sync.rs:1681	insert,try_get,write	sync::tests::test_try_get_contended
+4	-	src/sync.rs:1730	get,try_insert	sync::tests::test_try_insert
+2	-	src/sync.rs:1742	get,read,try_insert	sync::tests::test_try_insert_contended
+4	-	src/sync.rs:1751	end_request,get,read,try_insert_with_lifecycle	sync::tests::test_try_insert_with_lifecycle
+2	-	src/sync.rs:1689	insert,try_peek	sync::tests::test_try_peek
+1	-	src/sync.rs:1698	insert,try_peek,write	sync::tests::test_try_peek_contended
+3	-	src/sync.rs:1706	insert,try_remove	sync::tests::test_try_remove
+2	-	src/sync.rs:1718	get,insert,read,try_remove	sync::tests::test_try_remove_contended
+0	-	src/lib.rs:384	get	tests::test_borrow_keys
+7	-	src/lib.rs:297	get,insert	tests::test_capacity_one
+4	-	src/lib.rs:331	get,get_mut,insert,replace,validate,weight,with_weighter	tests::test_change_get_mut_change_weight
+1	-	src/lib.rs:322	get,insert,with_weighter	tests::test_custom_cost
+1	-	src/lib.rs:376	get,insert	tests::test_equivalent
+2	-	src/lib.rs:393	get_mut,get_or_insert_with	tests::test_get_or_insert
+3	-	src/lib.rs:595	get,get_or_insert_async	tests::test_get_or_insert_async
+8	-	src/lib.rs:443	get_or_insert_async,get_or_insert_with,get_value_or_guard,get_value_or_guard_async,insert	tests::test_get_or_insert_sync
+6	-	src/lib.rs:423	get_mut_or_guard,get_or_insert_with,get_ref_or_guard,insert	tests::test_get_or_insert_unsync
+0	-	src/lib.rs:283		tests::test_new
+7	-	src/lib.rs:517	get,get_value_or_guard,insert,retain	tests::test_retain_sync
+7	-	src/lib.rs:484	get,get_ref_or_guard,insert,retain	tests::test_retain_unsync
+2	-	src/lib.rs:557	get_mut,get_value_or_guard,insert	tests::test_value_or_guard
+3	-	src/lib.rs:638	get,get_value_or_guard_async,insert	tests::test_value_or_guard_async
+5	-	src/unsync.rs:649	get,insert,remove_if,validate	unsync::tests::test_remove_if
+6	-	src/unsync.rs:592	capacity,insert,set_capacity,validate,weight	unsync::tests::test_set_capacity
+2	-	src/unsync.rs:621	capacity,insert,set_capacity,validate,weight	unsync::tests::test_set_capacity_with_ghosts
+9	-	src/unsync.rs:559	contains_key,get,get_mut,insert,weight,with_weighter	unsync::tests::test_zero_weights
+0	-	src/lib.rs:119	insert,with_weighter	src/lib.rs - Weighter (line 119)
+0	-	src/options.rs:18	build,estimated_items_capacity,weight_capacity,with_options	src/options.rs - options::OptionsBuilder (line 18)
+2	-	src/sync.rs:687	entry,get,insert	src/sync.rs - sync::Cache<Key,Val,We,B,L>::entry (line 687)
+0	-	src/sync.rs:128	build,estimated_items_capacity,weight_capacity,with_options	src/sync.rs - sync::Cache<Key,Val,We,B,L>::with_options (line 128)
+0	-	src/unsync.rs:79	build,estimated_items_capacity,weight_capacity,with_options	src/unsync.rs - unsync::Cache<Key,Val,We,B,L>::with_options (line 79)

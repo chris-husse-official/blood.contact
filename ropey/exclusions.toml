@@ -1,0 +1,78 @@
+# The tests of ropey that do not pass from Blood, and why.
+
+[[internal]]
+why = "the module `crlf` is private"
+tests = [
+    "crlf::tests::crlf_segmenter_01",
+    "crlf::tests::crlf_segmenter_02",
+    "crlf::tests::is_break_01",
+    "crlf::tests::nearest_internal_break_01",
+    "crlf::tests::nearest_internal_break_02",
+    "crlf::tests::nearest_internal_break_03",
+    "crlf::tests::nearest_internal_break_04",
+    "crlf::tests::seam_is_break_01",
+    "crlf::tests::seam_is_break_02",
+]
+
+[[internal]]
+why = "`from_str` of the iterators is `pub(crate)`"
+tests = [
+    "iter::tests::bytes_07",
+    "iter::tests::bytes_reverse_04",
+    "iter::tests::chars_07",
+    "iter::tests::chars_reverse_04",
+    "iter::tests::chunks_reverse_04",
+    "iter::tests::lines_reverse_04",
+]
+
+[[internal]]
+why = "`RopeSlice::is_light` is `pub(crate)`"
+tests = [
+    "slice::tests::byte_slice_04",
+    "slice::tests::byte_slice_05",
+    "slice::tests::slice_04",
+    "slice::tests::slice_05",
+]
+
+[[internal]]
+why = "these functions of `str_utils` are `pub(crate)`"
+tests = [
+    "str_utils::tests::ends_with_line_break_01",
+    "str_utils::tests::ends_with_line_break_02",
+    "str_utils::tests::ends_with_line_break_03",
+    "str_utils::tests::ends_with_line_break_04",
+    "str_utils::tests::last_line_start_byte_idx_unicode_01",
+    "str_utils::tests::last_line_start_byte_idx_unicode_02",
+    "str_utils::tests::trim_line_break_unicode_01",
+]
+
+[[internal]]
+why = "the module `tree` is private"
+tests = [
+    "tree::node::tests::crlf_corner_case_01",
+    "tree::node::tests::crlf_corner_case_02",
+    "tree::node::tests::line_to_byte_01",
+    "tree::node::tests::line_to_char_01",
+    "tree::node_children::tests::search_char_idx_01",
+    "tree::node_children::tests::search_char_idx_02",
+    "tree::node_children::tests::search_char_idx_range_01",
+    "tree::node_children::tests::search_char_idx_range_02",
+    "tree::node_children::tests::search_line_break_idx_01",
+    "tree::node_children::tests::search_line_break_idx_02",
+    "tree::node_children::tests::search_line_break_idx_03",
+    "tree::node_children::tests::search_line_break_idx_04",
+    "tree::node_text::inner::tests::insert_str_01",
+    "tree::node_text::inner::tests::insert_str_02",
+    "tree::node_text::inner::tests::insert_str_03",
+    "tree::node_text::inner::tests::remove_range_01",
+    "tree::node_text::inner::tests::remove_range_02",
+    "tree::node_text::inner::tests::remove_range_03",
+    "tree::node_text::inner::tests::remove_range_04",
+    "tree::node_text::inner::tests::small_string_basics",
+    "tree::node_text::inner::tests::split_off_01",
+    "tree::node_text::inner::tests::split_off_02",
+    "tree::node_text::inner::tests::split_off_03",
+    "tree::node_text::inner::tests::truncate_01",
+    "tree::node_text::inner::tests::truncate_02",
+    "tree::node_text::inner::tests::truncate_03",
+]

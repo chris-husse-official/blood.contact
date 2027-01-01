@@ -1,0 +1,96 @@
+# The tests of smallvec 1.16.7. Made by `just port-list smallvec`, never by hand.
+# commit e159bb3369c2271e2138d65bd805f6bf3c890af3
+# For each: how many assertions, whether one of them is that it panics, where it is, what it calls of the crate, its name.
+0	-	src/tests.rs:1162		tests::const_generics
+14	-	src/tests.rs:1166	capacity,from_const_with_len_unchecked,new_const	tests::const_new
+4	-	src/tests.rs:129	capacity,drain,push	tests::drain
+6	-	src/tests.rs:225	drain,push,spilled	tests::drain_drop_panics_inline_and_spilled
+2	-	src/tests.rs:1240	drain_filter,from_slice	tests::drain_filter
+5	-	src/tests.rs:1251	drain_filter	tests::drain_filter_boxed_inline_heap_and_panic_unwind
+1	-	src/tests.rs:165	drain	tests::drain_forget
+3	-	src/tests.rs:1291	drain_filter,from_slice,keep_rest	tests::drain_keep_rest
+3	-	src/tests.rs:1309	drain_filter,keep_rest,push	tests::drain_keep_rest_zero_inline_capacity
+1	panics	src/tests.rs:579	drain	tests::drain_overflow
+2	-	src/tests.rs:152	drain,push	tests::drain_rev
+0	-	src/tests.rs:1198		tests::empty_macro
+4	-	src/tests.rs:1147	capacity,grow,push,spilled	tests::grow_spilled_same_size
+5	-	src/tests.rs:1111	capacity,clear,grow,push,spilled	tests::grow_to_shrink
+1	-	src/tests.rs:519	insert_many	tests::insert_many_panic::panic_early_at_end
+1	-	src/tests.rs:487	insert_many	tests::insert_many_panic::panic_early_at_start
+1	-	src/tests.rs:503	insert_many	tests::insert_many_panic::panic_early_in_middle
+1	-	src/tests.rs:551	insert_many	tests::insert_many_panic::panic_late_at_end
+1	-	src/tests.rs:535	insert_many	tests::insert_many_panic::panic_late_at_start
+2	-	src/tests.rs:255	push	tests::into_iter
+8	-	src/tests.rs:283	push	tests::into_iter_drop
+4	-	src/tests.rs:240	push,spilled	tests::into_iter_drop_panics_inline_and_spilled
+2	-	src/tests.rs:269	push	tests::into_iter_rev
+0	-	src/tests.rs:107		tests::issue_4
+1	-	src/tests.rs:111		tests::issue_5
+0	-	src/tests.rs:1334	truncate	tests::max_dont_panic
+1	panics	src/tests.rs:1342	remove	tests::max_remove
+1	panics	src/tests.rs:1349	swap_remove	tests::max_swap_remove
+1	-	src/tests.rs:1128		tests::resumable_extend
+2	-	src/tests.rs:839	pop,shrink_to_fit,spilled	tests::shrink_to_fit_unspill
+4	-	src/tests.rs:704	push	tests::test_as_mut
+3	-	src/tests.rs:693	push	tests::test_as_ref
+3	-	src/tests.rs:717	push	tests::test_borrow
+4	-	src/tests.rs:730	push	tests::test_borrow_mut
+4	-	src/tests.rs:334	capacity,push,reserve,reserve_exact,shrink_to_fit,spilled	tests::test_capacity
+2	-	src/tests.rs:1217	push	tests::test_clone_from
+4	-	src/tests.rs:1039	dedup,from_slice,is_empty	tests::test_dedup
+1	-	src/tests.rs:80	push	tests::test_double_spill
+1	panics	src/tests.rs:615	push	tests::test_drop_panic_smallvec
+2	-	src/tests.rs:631	push	tests::test_eq
+3	-	src/tests.rs:785	drain	tests::test_exact_size_iterator
+2	-	src/tests.rs:600	extend_from_slice,push	tests::test_extend_from_slice
+7	-	src/tests.rs:745	as_slice	tests::test_from
+2	-	src/tests.rs:776	from_slice	tests::test_from_slice
+6	-	src/tests.rs:869	from_vec	tests::test_from_vec
+2	-	src/tests.rs:670		tests::test_hash
+1	-	src/tests.rs:52	push	tests::test_inline
+2	-	src/tests.rs:586	insert_from_slice,push	tests::test_insert_from_slice
+2	-	src/tests.rs:372	insert_many,push	tests::test_insert_many
+2	-	src/tests.rs:418	insert_many,push	tests::test_insert_many_long_hint
+2	-	src/tests.rs:1204	insert_many,push	tests::test_insert_many_overflow
+2	-	src/tests.rs:398	insert_many,push	tests::test_insert_many_short_hint
+1	panics	src/tests.rs:1356	insert	tests::test_insert_out_of_bounds
+3	-	src/tests.rs:857	into_inner	tests::test_into_inner
+6	-	src/tests.rs:793	as_mut_slice,as_slice	tests::test_into_iter_as_slice
+2	-	src/tests.rs:807		tests::test_into_iter_clone
+2	-	src/tests.rs:831		tests::test_into_iter_clone_empty_smallvec
+2	-	src/tests.rs:819		tests::test_into_iter_clone_partially_consumed_iterator
+2	-	src/tests.rs:848	into_vec	tests::test_into_vec
+2	-	src/tests.rs:568	capacity,grow	tests::test_invalid_grow
+4	-	src/tests.rs:650	push	tests::test_ord
+2	-	src/tests.rs:1058	push,resize	tests::test_resize
+12	-	src/tests.rs:902	from_slice,pop,push,retain	tests::test_retain
+5	-	src/tests.rs:937	retain	tests::test_retain_panic_preserves_unprocessed_tail
+3	-	src/tests.rs:999	as_slice,retain	tests::test_retain_patterns_and_zst
+2	-	src/tests.rs:1087	push	tests::test_serde
+3	-	src/tests.rs:60	push	tests::test_spill
+5	-	src/tests.rs:353	insert,push,remove,spilled,swap_remove,truncate	tests::test_truncate
+6	-	src/tests.rs:116	capacity,is_empty,spilled,with_capacity	tests::test_with_capacity
+3	-	src/tests.rs:1070		tests::test_write
+3	-	src/tests.rs:26	push,spilled	tests::test_zero
+0	-	src/tests.rs:1141		tests::uninhabited
+0	-	src/tests.rs:1201	push	tests::zero_size_items
+1	-	tests/macro.rs:5		tests/macro.rs - smallvec
+2	-	src/lib.rs:651	drain_filter,from_slice,keep_rest	src/lib.rs - DrainFilter<'_,T,F>::keep_rest (line 651)
+2	-	src/lib.rs:314	extend_from_slice	src/lib.rs - ExtendFromSlice (line 314)
+4	-	src/lib.rs:889	push,spilled	src/lib.rs - SmallVec (line 889)
+0	-	src/lib.rs:907	push	src/lib.rs - SmallVec (line 907)
+2	-	src/lib.rs:1344	append	src/lib.rs - SmallVec<A>::append (line 1344)
+1	-	src/lib.rs:1228	from_slice,remove	src/lib.rs - SmallVec<A>::drain_filter (line 1228)
+2	-	src/lib.rs:1257	drain_filter,from_slice	src/lib.rs - SmallVec<A>::drain_filter (line 1257)
+1	-	src/lib.rs:1022	from_buf	src/lib.rs - SmallVec<A>::from_buf (line 1022)
+1	-	src/lib.rs:1043	from_buf_and_len	src/lib.rs - SmallVec<A>::from_buf_and_len (line 1043)
+1	-	src/lib.rs:1062	from_buf_and_len_unchecked	src/lib.rs - SmallVec<A>::from_buf_and_len_unchecked (line 1062)
+1	-	src/lib.rs:2110	from_buf,from_elem	src/lib.rs - SmallVec<A>::from_elem (line 2110)
+5	-	src/lib.rs:1956	as_mut_ptr,as_ptr,capacity,from_raw_parts,insert_from_slice,reserve,set_len,spilled,truncate	src/lib.rs - SmallVec<A>::from_raw_parts (line 1956)
+1	-	src/lib.rs:979	from_vec	src/lib.rs - SmallVec<A>::from_vec (line 979)
+2	-	src/lib.rs:1895	resize_with	src/lib.rs - SmallVec<A>::resize_with (line 1895)
+2	-	src/lib.rs:959	capacity,is_empty,with_capacity	src/lib.rs - SmallVec<A>::with_capacity (line 959)
+3	-	src/lib.rs:197		src/lib.rs - smallvec (line 197)
+1	-	src/lib.rs:209	from_buf	src/lib.rs - smallvec (line 209)
+3	-	src/lib.rs:258		src/lib.rs - smallvec_inline (line 258)
+1	-	src/lib.rs:270	from_buf	src/lib.rs - smallvec_inline (line 270)

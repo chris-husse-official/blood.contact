@@ -1,0 +1,129 @@
+namespace quick_cache_port
+
+test "unsync::tests::test_zero_weights" {
+    provide { quick_cache.Rust } {
+        let weighter = quick_cache.weighter<u32, u32, ()>((), { _, _key, val => val.to_u64() })
+        let cache = quick_cache.UnsyncWeightedCache.with_weighter<u32, u32>(100, 100, weighter)
+        defer cache.release()
+        cache.insert(0, 0)
+        assert cache.weight() == 0
+        for i in 1u32..100 {
+            cache.insert(i, i)
+            cache.insert(i, i)
+        }
+        assert cache.get(0) == .Some(0)
+        assert cache.contains_key(0)
+        let a = cache.weight()
+        if cache.get_mut(0) is .Some(held) {
+            quick_cache.weighted_deref_mut(mut held).with({ mut v => { v += 1 } })
+            held.release()
+        }
+        assert cache.weight() == a + 1
+        for i in 1u32..100 {
+            cache.insert(i, i)
+            cache.insert(i, i)
+        }
+        assert cache.get(0) is .None
+        assert !cache.contains_key(0)
+
+        cache.insert(0, 1)
+        let a = cache.weight()
+        if cache.get_mut(0) is .Some(held) {
+            quick_cache.weighted_deref_mut(mut held).with({ mut v => { v -= 1 } })
+            held.release()
+        }
+        assert cache.weight() == a - 1
+        for i in 1u32..100 {
+            cache.insert(i, i)
+            cache.insert(i, i)
+        }
+        assert cache.get(0) == .Some(0)
+        assert cache.contains_key(0)
+    }
+}
+
+// Differs: `validate` is there only in the tests of the crate.
+test "unsync::tests::test_set_capacity" {
+    provide { quick_cache.Rust } {
+        let cache = quick_cache.UnsyncCache.new<i32, i32>(100)
+        defer cache.release()
+        for i in 0i32..80 { cache.insert(i, i) }
+        let initial_len = cache.len()
+        assert initial_len <= 80
+
+        // Set to smaller capacity
+        cache.set_capacity(50)
+        assert cache.len() <= 50
+        assert cache.weight() <= 50
+
+        // Set to larger capacity
+        cache.set_capacity(200)
+        assert cache.capacity() == 200
+
+        // Insert more items
+        for i in 100i32..180 { cache.insert(i, i) }
+        assert cache.len() <= 180
+        assert cache.weight() <= 200
+    }
+}
+
+// Differs: `validate` is there only in the tests of the crate.
+test "unsync::tests::test_set_capacity_with_ghosts" {
+    provide { quick_cache.Rust } {
+        // Create a cache that will generate ghost entries
+        let cache = quick_cache.UnsyncCache.new<i32, i32>(50)
+        defer cache.release()
+
+        // Insert items to fill the cache
+        for i in 0i32..100 { cache.insert(i, i) }
+
+        // Set to smaller capacity - should trim both resident and ghost entries
+        cache.set_capacity(25)
+        assert cache.weight() <= 25
+
+        // Set back to larger capacity
+        cache.set_capacity(100)
+        assert cache.capacity() == 100
+
+        // Insert more items
+        for i in 100i32..150 { cache.insert(i, i) }
+    }
+}
+
+// Differs: `validate` is there only in the tests of the crate.
+test "unsync::tests::test_remove_if" {
+    provide { quick_cache.Rust } {
+        let cache = quick_cache.UnsyncCache.new<i32, i32>(100)
+        defer cache.release()
+
+        // Insert test data
+        cache.insert(1, 10)
+        cache.insert(2, 20)
+        cache.insert(3, 30)
+
+        // Test removing with predicate that returns true
+        let removed = cache.remove_if(2, { v => v == 20 })
+        assert removed == .Some((2, 20))
+        assert cache.get(2) is .None
+
+        // Test removing with predicate that returns false
+        let not_removed = cache.remove_if(3, { v => v == 999 })
+        assert not_removed is .None
+        assert cache.get(3) == .Some(30)
+
+        // Test removing non-existent key
+        let not_found = cache.remove_if(999, { _ => true })
+        assert not_found is .None
+    }
+}
+
+test "src/unsync.rs - unsync::Cache<Key,Val,We,B,L>::with_options (line 79)" {
+    provide { quick_cache.Rust } {
+        let options = quick_cache.OptionsBuilder.new()
+        defer options.release()
+        options.estimated_items_capacity(10000).release()
+        options.weight_capacity(10000).release()
+        let cache = quick_cache.UnsyncCache.with_options<(str, u64), str>(options.build()?, .{}, quick_cache.DefaultHashBuilder.default(), quick_cache.UnsyncLifecycle.default())
+        cache.release()
+    }
+}

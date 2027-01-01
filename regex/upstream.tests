@@ -1,0 +1,324 @@
+# The tests of regex 1.13.2. Made by `just port-list regex`, never by hand.
+# commit 4226f214c56e584304520adb9080bcc4c792390e
+# For each: how many assertions, whether one of them is that it panics, where it is, what it calls of the crate, its name.
+1	-	src/regex/bytes.rs:2756		regex::bytes::tests::test_debug_output_ascii_escape
+1	-	src/regex/bytes.rs:2731		regex::bytes::tests::test_debug_output_invalid_utf8
+1	-	src/regex/bytes.rs:2768		regex::bytes::tests::test_debug_output_match_in_middle
+1	-	src/regex/bytes.rs:2719		regex::bytes::tests::test_debug_output_valid_utf8
+1	-	src/regex/bytes.rs:2743	as_bytes	regex::bytes::tests::test_debug_output_various_unicode
+2	-	src/regex/bytes.rs:2710	is_empty	regex::bytes::tests::test_empty_match
+5	-	src/regex/bytes.rs:2698	as_bytes,end,is_empty,start	regex::bytes::tests::test_match_properties
+0	-	tests/fuzz/mod.rs:59	is_match	tests/lib.rs - fuzz::fail_branch_prevents_match
+0	-	tests/fuzz/mod.rs:33	is_match	tests/lib.rs - fuzz::meta_stopat_specialize_start_states
+0	-	tests/fuzz/mod.rs:43	is_match	tests/lib.rs - fuzz::meta_stopat_specialize_start_states_min
+0	-	tests/fuzz/mod.rs:142	is_match	tests/lib.rs - fuzz::minimum_len_overflow
+0	-	tests/fuzz/mod.rs:81	is_match	tests/lib.rs - fuzz::slow_big_empty_chain
+0	-	tests/fuzz/mod.rs:90	is_match	tests/lib.rs - fuzz::slow_big_empty_chain2
+0	-	tests/fuzz/mod.rs:99	is_match	tests/lib.rs - fuzz::slow_big_empty_chain3
+0	-	tests/fuzz/mod.rs:108	is_match	tests/lib.rs - fuzz::slow_big_empty_chain4
+0	-	tests/fuzz/mod.rs:117	is_match	tests/lib.rs - fuzz::slow_big_empty_chain5
+0	-	tests/fuzz/mod.rs:126	is_match	tests/lib.rs - fuzz::slow_big_empty_chain6
+3	-	tests/misc.rs:32	captures	tests/lib.rs - misc::capture_index
+1	-	tests/misc.rs:57	captures	tests/lib.rs - misc::capture_index_lifetime
+1	panics	tests/misc.rs:50	captures	tests/lib.rs - misc::capture_index_panic_name
+1	panics	tests/misc.rs:42	captures	tests/lib.rs - misc::capture_index_panic_usize
+9	-	tests/misc.rs:69	as_str,captures,end,get,name,start	tests/lib.rs - misc::capture_misc
+3	-	tests/misc.rs:21	capture_names,captures_len	tests/lib.rs - misc::capture_names
+1	-	tests/misc.rs:116	is_match	tests/lib.rs - misc::dfa_handles_pathological_case
+2	-	tests/misc.rs:152	is_match	tests/lib.rs - misc::re_bytes_macro
+2	-	tests/misc.rs:140	is_match	tests/lib.rs - misc::re_macro
+3	-	tests/misc.rs:11	as_str	tests/lib.rs - misc::regex_string
+10	-	tests/misc.rs:94	as_str,captures	tests/lib.rs - misc::sub_capture_matches
+1	-	tests/misc.rs:4		tests/lib.rs - misc::unclosed_group_error
+4	-	tests/regression.rs:11		tests/lib.rs - regression::invalid_regexes_no_crash
+2	-	tests/regression.rs:59	is_match	tests/lib.rs - regression::regression_bad_word_boundary
+1	-	tests/regression.rs:77		tests/lib.rs - regression::regression_big_regex_overflow
+1	-	tests/regression.rs:42	captures	tests/lib.rs - regression::regression_captures_rep
+1	-	tests/regression.rs:84	find_iter	tests/lib.rs - regression::regression_complete_literals_suffix_incorrect
+1	-	tests/regression.rs:36		tests/lib.rs - regression::regression_invalid_flags_expression
+1	-	tests/regression.rs:30		tests/lib.rs - regression::regression_invalid_repetition_expr
+1	-	tests/regression.rs:20	find_iter,range	tests/lib.rs - regression::regression_many_repeat_stack_overflow
+1	-	tests/regression.rs:51	find_iter	tests/lib.rs - regression::regression_nfa_stops1
+1	-	tests/regression.rs:70		tests/lib.rs - regression::regression_unicode_perl_not_enabled
+1	-	tests/regression_fuzz.rs:37		tests/lib.rs - regression_fuzz::big_regex_fails_to_compile
+1	-	tests/regression_fuzz.rs:26		tests/lib.rs - regression_fuzz::empty_any_errors_no_panic
+1	-	tests/regression_fuzz.rs:56	is_match	tests/lib.rs - regression_fuzz::fail_branch_prevents_match
+0	-	tests/regression_fuzz.rs:18		tests/lib.rs - regression_fuzz::fuzz1
+1	-	tests/regression_fuzz.rs:46		tests/lib.rs - regression_fuzz::todo
+1	-	tests/replace.rs:14		tests/lib.rs - replace::all
+1	-	tests/replace.rs:115		tests/lib.rs - replace::capture_longest_possible_name
+1	-	tests/replace.rs:84		tests/lib.rs - replace::closure_returning_reference
+1	-	tests/replace.rs:92		tests/lib.rs - replace::closure_returning_value
+1	-	tests/replace.rs:16		tests/lib.rs - replace::double_dollar
+1	-	tests/replace.rs:12		tests/lib.rs - replace::first
+1	-	tests/replace.rs:15		tests/lib.rs - replace::groups
+1	-	tests/replace.rs:140		tests/lib.rs - replace::impl_cow_str_borrowed
+1	-	tests/replace.rs:148		tests/lib.rs - replace::impl_cow_str_borrowed_ref
+1	-	tests/replace.rs:156		tests/lib.rs - replace::impl_cow_str_owned
+1	-	tests/replace.rs:164		tests/lib.rs - replace::impl_cow_str_owned_ref
+1	-	tests/replace.rs:124		tests/lib.rs - replace::impl_string
+1	-	tests/replace.rs:132		tests/lib.rs - replace::impl_string_ref
+1	-	tests/replace.rs:52		tests/lib.rs - replace::literal_dollar1
+1	-	tests/replace.rs:60		tests/lib.rs - replace::literal_dollar2
+1	-	tests/replace.rs:102		tests/lib.rs - replace::match_at_start_replace_with_empty
+1	-	tests/replace.rs:26		tests/lib.rs - replace::named
+1	-	tests/replace.rs:68		tests/lib.rs - replace::no_expand1
+1	-	tests/replace.rs:76		tests/lib.rs - replace::no_expand2
+1	-	tests/replace.rs:42		tests/lib.rs - replace::number_hyphen
+1	-	tests/replace.rs:13		tests/lib.rs - replace::plus
+1	-	tests/replace.rs:174	replacen	tests/lib.rs - replace::replacen_no_captures
+1	-	tests/replace.rs:180	replacen	tests/lib.rs - replace::replacen_with_captures
+1	-	tests/replace.rs:44		tests/lib.rs - replace::simple_expand
+1	-	tests/replace.rs:112		tests/lib.rs - replace::single_empty_match
+1	-	tests/replace.rs:34		tests/lib.rs - replace::trim
+1	-	tests/suite_bytes.rs:11	build,captures,captures_iter,case_insensitive,end,expand,find_iter,is_match,line_terminator,matched,matches,start,unicode	tests/lib.rs - suite_bytes::default
+1	-	tests/suite_bytes_set.rs:9	build,case_insensitive,expand,is_match,line_terminator,matched,matches,unicode	tests/lib.rs - suite_bytes_set::default
+1	-	tests/suite_string.rs:11	build,captures,captures_iter,case_insensitive,end,expand,find_iter,is_match,line_terminator,matched,matches,start,unicode	tests/lib.rs - suite_string::default
+1	-	tests/suite_string_set.rs:9	build,case_insensitive,expand,is_match,line_terminator,matched,matches,unicode	tests/lib.rs - suite_string_set::default
+2	-	src/builders.rs:1479	build,case_insensitive,is_match	src/builders.rs - builders::bytes::RegexBuilder::case_insensitive (line 1479)
+1	-	src/builders.rs:1590	as_bytes,build,crlf,find,multi_line	src/builders.rs - builders::bytes::RegexBuilder::crlf (line 1590)
+1	-	src/builders.rs:1608	build,crlf,find_iter,multi_line,range	src/builders.rs - builders::bytes::RegexBuilder::crlf (line 1608)
+1	-	src/builders.rs:1552	as_bytes,build,dot_matches_new_line,find	src/builders.rs - builders::bytes::RegexBuilder::dot_matches_new_line (line 1552)
+10	-	src/builders.rs:1750	as_bytes,build,captures,ignore_whitespace,name	src/builders.rs - builders::bytes::RegexBuilder::ignore_whitespace (line 1750)
+1	-	src/builders.rs:1648	build,find,line_terminator,multi_line,range	src/builders.rs - builders::bytes::RegexBuilder::line_terminator (line 1648)
+2	-	src/builders.rs:1663	build,is_match,line_terminator	src/builders.rs - builders::bytes::RegexBuilder::line_terminator (line 1663)
+1	-	src/builders.rs:1683	build,line_terminator,unicode	src/builders.rs - builders::bytes::RegexBuilder::line_terminator (line 1683)
+1	-	src/builders.rs:1522	build,find,multi_line,range	src/builders.rs - builders::bytes::RegexBuilder::multi_line (line 1522)
+2	-	src/builders.rs:1947	build,nest_limit	src/builders.rs - builders::bytes::RegexBuilder::nest_limit (line 1947)
+1	-	src/builders.rs:1818	build,is_match,octal	src/builders.rs - builders::bytes::RegexBuilder::octal (line 1818)
+1	-	src/builders.rs:1860	build,size_limit	src/builders.rs - builders::bytes::RegexBuilder::size_limit (line 1860)
+1	-	src/builders.rs:1712	as_bytes,build,find,swap_greed	src/builders.rs - builders::bytes::RegexBuilder::swap_greed (line 1712)
+2	-	src/builders.rs:1426	as_bytes,build,case_insensitive,is_match,unicode	src/builders.rs - builders::bytes::RegexBuilder::unicode (line 1426)
+1	-	src/builders.rs:1452	build,is_match,unicode	src/builders.rs - builders::bytes::RegexBuilder::unicode (line 1452)
+2	-	src/builders.rs:2079	build,case_insensitive,is_match	src/builders.rs - builders::bytes::RegexSetBuilder::case_insensitive (line 2079)
+1	-	src/builders.rs:2190	build,crlf,is_match,multi_line	src/builders.rs - builders::bytes::RegexSetBuilder::crlf (line 2190)
+1	-	src/builders.rs:2208	build,crlf,is_match,multi_line	src/builders.rs - builders::bytes::RegexSetBuilder::crlf (line 2208)
+1	-	src/builders.rs:2152	build,dot_matches_new_line,is_match	src/builders.rs - builders::bytes::RegexSetBuilder::dot_matches_new_line (line 2152)
+4	-	src/builders.rs:2342	build,ignore_whitespace,is_match	src/builders.rs - builders::bytes::RegexSetBuilder::ignore_whitespace (line 2342)
+1	-	src/builders.rs:2246	build,is_match,line_terminator,multi_line	src/builders.rs - builders::bytes::RegexSetBuilder::line_terminator (line 2246)
+2	-	src/builders.rs:2261	build,is_match,line_terminator	src/builders.rs - builders::bytes::RegexSetBuilder::line_terminator (line 2261)
+1	-	src/builders.rs:2281	build,line_terminator,unicode	src/builders.rs - builders::bytes::RegexSetBuilder::line_terminator (line 2281)
+1	-	src/builders.rs:2122	build,is_match,multi_line	src/builders.rs - builders::bytes::RegexSetBuilder::multi_line (line 2122)
+2	-	src/builders.rs:2528	build,nest_limit	src/builders.rs - builders::bytes::RegexSetBuilder::nest_limit (line 2528)
+1	-	src/builders.rs:2391	build,is_match,octal	src/builders.rs - builders::bytes::RegexSetBuilder::octal (line 2391)
+1	-	src/builders.rs:2433	build,size_limit	src/builders.rs - builders::bytes::RegexSetBuilder::size_limit (line 2433)
+2	-	src/builders.rs:2025	as_bytes,build,case_insensitive,is_match,unicode	src/builders.rs - builders::bytes::RegexSetBuilder::unicode (line 2025)
+1	-	src/builders.rs:2052	build,is_match,unicode	src/builders.rs - builders::bytes::RegexSetBuilder::unicode (line 2052)
+2	-	src/builders.rs:309	build,case_insensitive,is_match	src/builders.rs - builders::string::RegexBuilder::case_insensitive (line 309)
+1	-	src/builders.rs:420	as_str,build,crlf,find,multi_line	src/builders.rs - builders::string::RegexBuilder::crlf (line 420)
+1	-	src/builders.rs:438	build,crlf,find_iter,multi_line,range	src/builders.rs - builders::string::RegexBuilder::crlf (line 438)
+1	-	src/builders.rs:382	as_str,build,dot_matches_new_line,find	src/builders.rs - builders::string::RegexBuilder::dot_matches_new_line (line 382)
+10	-	src/builders.rs:577	as_str,build,captures,ignore_whitespace,name	src/builders.rs - builders::string::RegexBuilder::ignore_whitespace (line 577)
+1	-	src/builders.rs:478	build,find,line_terminator,multi_line,range	src/builders.rs - builders::string::RegexBuilder::line_terminator (line 478)
+2	-	src/builders.rs:493	build,is_match,line_terminator	src/builders.rs - builders::string::RegexBuilder::line_terminator (line 493)
+2	-	src/builders.rs:511	build,line_terminator	src/builders.rs - builders::string::RegexBuilder::line_terminator (line 511)
+1	-	src/builders.rs:352	build,find,multi_line,range	src/builders.rs - builders::string::RegexBuilder::multi_line (line 352)
+2	-	src/builders.rs:768	build,nest_limit	src/builders.rs - builders::string::RegexBuilder::nest_limit (line 768)
+1	-	src/builders.rs:639	build,is_match,octal	src/builders.rs - builders::string::RegexBuilder::octal (line 639)
+1	-	src/builders.rs:681	build,size_limit	src/builders.rs - builders::string::RegexBuilder::size_limit (line 681)
+1	-	src/builders.rs:539	as_str,build,find,swap_greed	src/builders.rs - builders::string::RegexBuilder::swap_greed (line 539)
+2	-	src/builders.rs:271	build,case_insensitive,is_match,unicode	src/builders.rs - builders::string::RegexBuilder::unicode (line 271)
+2	-	src/builders.rs:888	build,case_insensitive,is_match	src/builders.rs - builders::string::RegexSetBuilder::case_insensitive (line 888)
+1	-	src/builders.rs:1017	build,crlf,is_match,multi_line	src/builders.rs - builders::string::RegexSetBuilder::crlf (line 1017)
+1	-	src/builders.rs:999	build,crlf,is_match,multi_line	src/builders.rs - builders::string::RegexSetBuilder::crlf (line 999)
+1	-	src/builders.rs:961	build,dot_matches_new_line,is_match	src/builders.rs - builders::string::RegexSetBuilder::dot_matches_new_line (line 961)
+4	-	src/builders.rs:1158	build,ignore_whitespace,is_match	src/builders.rs - builders::string::RegexSetBuilder::ignore_whitespace (line 1158)
+1	-	src/builders.rs:1055	build,is_match,line_terminator,multi_line	src/builders.rs - builders::string::RegexSetBuilder::line_terminator (line 1055)
+2	-	src/builders.rs:1070	build,is_match,line_terminator	src/builders.rs - builders::string::RegexSetBuilder::line_terminator (line 1070)
+2	-	src/builders.rs:1088	build,line_terminator	src/builders.rs - builders::string::RegexSetBuilder::line_terminator (line 1088)
+1	-	src/builders.rs:931	build,is_match,multi_line	src/builders.rs - builders::string::RegexSetBuilder::multi_line (line 931)
+2	-	src/builders.rs:1344	build,nest_limit	src/builders.rs - builders::string::RegexSetBuilder::nest_limit (line 1344)
+1	-	src/builders.rs:1207	build,is_match,octal	src/builders.rs - builders::string::RegexSetBuilder::octal (line 1207)
+1	-	src/builders.rs:1249	build,size_limit	src/builders.rs - builders::string::RegexSetBuilder::size_limit (line 1249)
+2	-	src/builders.rs:850	build,case_insensitive,is_match,unicode	src/builders.rs - builders::string::RegexSetBuilder::unicode (line 850)
+1	-	src/bytes.rs:17	as_bytes,captures_iter,name	src/bytes.rs - bytes (line 16)
+2	-	src/bytes.rs:37	captures,extract	src/bytes.rs - bytes (line 36)
+0	-	src/lib.rs:124	captures	src/lib.rs - (line 123)
+3	-	README.md:34	captures	src/lib.rs - (line 1388)
+1	-	README.md:56	captures_iter,extract	src/lib.rs - (line 1410)
+2	-	README.md:89	is_match	src/lib.rs - (line 1443)
+1	-	README.md:130	as_bytes,captures_iter,name	src/lib.rs - (line 1484)
+1	-	src/lib.rs:16	captures_iter,extract	src/lib.rs - (line 15)
+3	-	README.md:154	matched,matches	src/lib.rs - (line 1508)
+1	-	src/lib.rs:182	captures	src/lib.rs - (line 181)
+1	-	src/lib.rs:222	captures	src/lib.rs - (line 221)
+1	-	src/lib.rs:241	is_match	src/lib.rs - (line 240)
+1	-	src/lib.rs:256	is_match	src/lib.rs - (line 255)
+1	-	src/lib.rs:278	as_str,find_iter	src/lib.rs - (line 277)
+1	-	src/lib.rs:296	as_str,captures_iter,name	src/lib.rs - (line 295)
+1	-	src/lib.rs:328	captures_iter,extract	src/lib.rs - (line 327)
+1	-	src/lib.rs:359	replace_all	src/lib.rs - (line 358)
+1	-	src/lib.rs:380	replace_all	src/lib.rs - (line 379)
+3	-	src/lib.rs:406	matched,matches	src/lib.rs - (line 405)
+1	-	src/lib.rs:42	is_match	src/lib.rs - (line 41)
+2	-	src/lib.rs:506	is_match	src/lib.rs - (line 505)
+2	-	src/lib.rs:593	end,find,range,start	src/lib.rs - (line 592)
+1	-	src/lib.rs:607	find,range	src/lib.rs - (line 606)
+2	-	src/lib.rs:622	as_str,find_iter	src/lib.rs - (line 621)
+2	-	src/lib.rs:719	as_str,find	src/lib.rs - (line 718)
+2	-	src/lib.rs:773	as_bytes,find_iter,range	src/lib.rs - (line 772)
+1	-	src/lib.rs:830	as_str,find	src/lib.rs - (line 829)
+1	-	src/lib.rs:844	as_str,find	src/lib.rs - (line 843)
+1	-	src/lib.rs:854	end,find_iter,start	src/lib.rs - (line 853)
+1	-	src/lib.rs:865	as_str,find	src/lib.rs - (line 864)
+1	-	src/lib.rs:878	as_str,find	src/lib.rs - (line 877)
+7	-	src/regex/bytes.rs:2117	capture_locations,captures_read,get,range	src/regex/bytes.rs - regex::bytes::CaptureLocations (line 2117)
+3	-	src/regex/bytes.rs:2154	capture_locations,captures_read,get	src/regex/bytes.rs - regex::bytes::CaptureLocations::get (line 2154)
+2	-	src/regex/bytes.rs:2177	capture_locations,captures_read	src/regex/bytes.rs - regex::bytes::CaptureLocations::len (line 2177)
+2	-	src/regex/bytes.rs:2189	capture_locations	src/regex/bytes.rs - regex::bytes::CaptureLocations::len (line 2189)
+4	-	src/regex/bytes.rs:1675	captures	src/regex/bytes.rs - regex::bytes::Captures (line 1675)
+1	-	src/regex/bytes.rs:1912	captures,expand	src/regex/bytes.rs - regex::bytes::Captures<'h>::expand (line 1912)
+4	-	src/regex/bytes.rs:1805	captures,extract	src/regex/bytes.rs - regex::bytes::Captures<'h>::extract (line 1805)
+1	-	src/regex/bytes.rs:1823	captures_iter,extract	src/regex/bytes.rs - regex::bytes::Captures<'h>::extract (line 1823)
+1	-	src/regex/bytes.rs:1846	captures_iter,extract	src/regex/bytes.rs - regex::bytes::Captures<'h>::extract (line 1846)
+2	-	src/regex/bytes.rs:1703	as_bytes,captures,get	src/regex/bytes.rs - regex::bytes::Captures<'h>::get (line 1703)
+1	-	src/regex/bytes.rs:1728	as_bytes,captures,get_match	src/regex/bytes.rs - regex::bytes::Captures<'h>::get_match (line 1728)
+5	-	src/regex/bytes.rs:1942	as_bytes,captures	src/regex/bytes.rs - regex::bytes::Captures<'h>::iter (line 1942)
+1	-	src/regex/bytes.rs:1970	captures	src/regex/bytes.rs - regex::bytes::Captures<'h>::len (line 1970)
+2	-	src/regex/bytes.rs:1757	as_bytes,captures,name	src/regex/bytes.rs - regex::bytes::Captures<'h>::name (line 1757)
+6	-	src/regex/bytes.rs:1522	as_bytes,end,find,is_empty,range,start	src/regex/bytes.rs - regex::bytes::Match (line 1522)
+1	-	src/regex/bytes.rs:2656	replace	src/regex/bytes.rs - regex::bytes::NoExpand (line 2656)
+1	-	src/regex/bytes.rs:101	captures_iter,extract	src/regex/bytes.rs - regex::bytes::Regex (line 101)
+2	-	src/regex/bytes.rs:140	as_bytes,captures	src/regex/bytes.rs - regex::bytes::Regex (line 140)
+1	-	src/regex/bytes.rs:81	find,range	src/regex/bytes.rs - regex::bytes::Regex (line 81)
+1	-	src/regex/bytes.rs:1322	as_str	src/regex/bytes.rs - regex::bytes::Regex::as_str (line 1322)
+5	-	src/regex/bytes.rs:1460	capture_locations,captures_read,get	src/regex/bytes.rs - regex::bytes::Regex::capture_locations (line 1460)
+6	-	src/regex/bytes.rs:1348	capture_names	src/regex/bytes.rs - regex::bytes::Regex::capture_names (line 1348)
+4	-	src/regex/bytes.rs:1365	capture_names	src/regex/bytes.rs - regex::bytes::Regex::capture_names (line 1365)
+6	-	src/regex/bytes.rs:343	as_bytes,captures,get	src/regex/bytes.rs - regex::bytes::Regex::captures (line 343)
+6	-	src/regex/bytes.rs:366	as_bytes,captures,get,name	src/regex/bytes.rs - regex::bytes::Regex::captures (line 366)
+3	-	src/regex/bytes.rs:395	captures,extract	src/regex/bytes.rs - regex::bytes::Regex::captures (line 395)
+2	-	src/regex/bytes.rs:1195	captures,captures_at	src/regex/bytes.rs - regex::bytes::Regex::captures_at (line 1195)
+1	-	src/regex/bytes.rs:432	captures_iter,extract	src/regex/bytes.rs - regex::bytes::Regex::captures_iter (line 432)
+6	-	src/regex/bytes.rs:453	captures_iter	src/regex/bytes.rs - regex::bytes::Regex::captures_iter (line 453)
+4	-	src/regex/bytes.rs:1394	captures_len	src/regex/bytes.rs - regex::bytes::Regex::captures_len (line 1394)
+4	-	src/regex/bytes.rs:1240	capture_locations,captures_read,get	src/regex/bytes.rs - regex::bytes::Regex::captures_read (line 1240)
+2	-	src/regex/bytes.rs:1276	capture_locations,captures_read,captures_read_at	src/regex/bytes.rs - regex::bytes::Regex::captures_read_at (line 1276)
+2	-	src/regex/bytes.rs:273	as_bytes,find,range	src/regex/bytes.rs - regex::bytes::Regex::find (line 273)
+2	-	src/regex/bytes.rs:1158	find,find_at,range	src/regex/bytes.rs - regex::bytes::Regex::find_at (line 1158)
+1	-	src/regex/bytes.rs:301	as_bytes,find_iter	src/regex/bytes.rs - regex::bytes::Regex::find_iter (line 301)
+1	-	src/regex/bytes.rs:247	is_match	src/regex/bytes.rs - regex::bytes::Regex::is_match (line 247)
+2	-	src/regex/bytes.rs:1126	is_match,is_match_at	src/regex/bytes.rs - regex::bytes::Regex::is_match_at (line 1126)
+3	-	src/regex/bytes.rs:219		src/regex/bytes.rs - regex::bytes::Regex::new (line 219)
+1	-	src/regex/bytes.rs:734	replace	src/regex/bytes.rs - regex::bytes::Regex::replace (line 734)
+1	-	src/regex/bytes.rs:746	replace	src/regex/bytes.rs - regex::bytes::Regex::replace (line 746)
+1	-	src/regex/bytes.rs:765	replace	src/regex/bytes.rs - regex::bytes::Regex::replace (line 765)
+1	-	src/regex/bytes.rs:781	replace	src/regex/bytes.rs - regex::bytes::Regex::replace (line 781)
+1	-	src/regex/bytes.rs:797	replace	src/regex/bytes.rs - regex::bytes::Regex::replace (line 797)
+2	-	src/regex/bytes.rs:845	captures_iter,end,get,replace_all,start	src/regex/bytes.rs - regex::bytes::Regex::replace_all (line 845)
+1	-	src/regex/bytes.rs:887	replace_all	src/regex/bytes.rs - regex::bytes::Regex::replace_all (line 887)
+1	-	src/regex/bytes.rs:952	replacen	src/regex/bytes.rs - regex::bytes::Regex::replacen (line 952)
+1	-	src/regex/bytes.rs:1056	shortest_match	src/regex/bytes.rs - regex::bytes::Regex::shortest_match (line 1056)
+2	-	src/regex/bytes.rs:1088	shortest_match,shortest_match_at	src/regex/bytes.rs - regex::bytes::Regex::shortest_match_at (line 1088)
+1	-	src/regex/bytes.rs:495	split	src/regex/bytes.rs - regex::bytes::Regex::split (line 495)
+4	-	src/regex/bytes.rs:510	split	src/regex/bytes.rs - regex::bytes::Regex::split (line 510)
+2	-	src/regex/bytes.rs:541	split	src/regex/bytes.rs - regex::bytes::Regex::split (line 541)
+1	-	src/regex/bytes.rs:561	split	src/regex/bytes.rs - regex::bytes::Regex::split (line 561)
+1	-	src/regex/bytes.rs:575	as_bytes,split	src/regex/bytes.rs - regex::bytes::Regex::split (line 575)
+1	-	src/regex/bytes.rs:589	split	src/regex/bytes.rs - regex::bytes::Regex::split (line 589)
+1	-	src/regex/bytes.rs:604	split	src/regex/bytes.rs - regex::bytes::Regex::split (line 604)
+1	-	src/regex/bytes.rs:640	splitn	src/regex/bytes.rs - regex::bytes::Regex::splitn (line 640)
+7	-	src/regex/bytes.rs:651	is_empty,splitn	src/regex/bytes.rs - regex::bytes::Regex::splitn (line 651)
+8	-	src/regex/bytes.rs:1431	static_captures_len	src/regex/bytes.rs - regex::bytes::Regex::static_captures_len (line 1431)
+1	-	src/regex/bytes.rs:2479	replace	src/regex/bytes.rs - regex::bytes::Replacer (line 2479)
+0	-	src/regex/bytes.rs:2527	by_ref,replace_all	src/regex/bytes.rs - regex::bytes::Replacer::by_ref (line 2527)
+3	-	src/regex/bytes.rs:21	captures,is_match	src/regex/bytes.rs - regex::bytes::__bytes_regex (line 21)
+1	panics	src/regex/bytes.rs:33	is_match	src/regex/bytes.rs - regex::bytes::__bytes_regex (line 33)
+7	-	src/regex/string.rs:2122	capture_locations,captures_read,get,range	src/regex/string.rs - regex::string::CaptureLocations (line 2122)
+3	-	src/regex/string.rs:2159	capture_locations,captures_read,get	src/regex/string.rs - regex::string::CaptureLocations::get (line 2159)
+2	-	src/regex/string.rs:2182	capture_locations,captures_read	src/regex/string.rs - regex::string::CaptureLocations::len (line 2182)
+2	-	src/regex/string.rs:2194	capture_locations	src/regex/string.rs - regex::string::CaptureLocations::len (line 2194)
+4	-	src/regex/string.rs:1681	captures	src/regex/string.rs - regex::string::Captures (line 1681)
+1	-	src/regex/string.rs:1919	captures,expand	src/regex/string.rs - regex::string::Captures<'h>::expand (line 1919)
+4	-	src/regex/string.rs:1812	captures,extract	src/regex/string.rs - regex::string::Captures<'h>::extract (line 1812)
+1	-	src/regex/string.rs:1830	captures_iter,extract	src/regex/string.rs - regex::string::Captures<'h>::extract (line 1830)
+1	-	src/regex/string.rs:1853	captures_iter,extract	src/regex/string.rs - regex::string::Captures<'h>::extract (line 1853)
+2	-	src/regex/string.rs:1709	as_str,captures,get	src/regex/string.rs - regex::string::Captures<'h>::get (line 1709)
+1	-	src/regex/string.rs:1734	as_str,captures,get_match	src/regex/string.rs - regex::string::Captures<'h>::get_match (line 1734)
+5	-	src/regex/string.rs:1949	as_str,captures	src/regex/string.rs - regex::string::Captures<'h>::iter (line 1949)
+1	-	src/regex/string.rs:1977	captures	src/regex/string.rs - regex::string::Captures<'h>::len (line 1977)
+2	-	src/regex/string.rs:1764	as_str,captures,name	src/regex/string.rs - regex::string::Captures<'h>::name (line 1764)
+6	-	src/regex/string.rs:1525	as_str,end,find,is_empty,range,start	src/regex/string.rs - regex::string::Match (line 1525)
+1	-	src/regex/string.rs:2640	replace	src/regex/string.rs - regex::string::NoExpand (line 2640)
+1	-	src/regex/string.rs:100	captures_iter,extract	src/regex/string.rs - regex::string::Regex (line 100)
+4	-	src/regex/string.rs:135	find,split	src/regex/string.rs - regex::string::Regex (line 135)
+1	-	src/regex/string.rs:80	find,range	src/regex/string.rs - regex::string::Regex (line 80)
+1	-	src/regex/string.rs:1317	as_str	src/regex/string.rs - regex::string::Regex::as_str (line 1317)
+5	-	src/regex/string.rs:1459	capture_locations,captures_read,get	src/regex/string.rs - regex::string::Regex::capture_locations (line 1459)
+6	-	src/regex/string.rs:1343	capture_names	src/regex/string.rs - regex::string::Regex::capture_names (line 1343)
+4	-	src/regex/string.rs:1360	capture_names	src/regex/string.rs - regex::string::Regex::capture_names (line 1360)
+6	-	src/regex/string.rs:341	as_str,captures,get	src/regex/string.rs - regex::string::Regex::captures (line 341)
+6	-	src/regex/string.rs:364	as_str,captures,get,name	src/regex/string.rs - regex::string::Regex::captures (line 364)
+3	-	src/regex/string.rs:393	captures,extract	src/regex/string.rs - regex::string::Regex::captures (line 393)
+2	-	src/regex/string.rs:1182	captures,captures_at	src/regex/string.rs - regex::string::Regex::captures_at (line 1182)
+1	-	src/regex/string.rs:430	captures_iter,extract	src/regex/string.rs - regex::string::Regex::captures_iter (line 430)
+6	-	src/regex/string.rs:449	captures_iter	src/regex/string.rs - regex::string::Regex::captures_iter (line 449)
+4	-	src/regex/string.rs:1389	captures_len	src/regex/string.rs - regex::string::Regex::captures_len (line 1389)
+4	-	src/regex/string.rs:1232	capture_locations,captures_read,get	src/regex/string.rs - regex::string::Regex::captures_read (line 1232)
+2	-	src/regex/string.rs:1271	capture_locations,captures_read,captures_read_at	src/regex/string.rs - regex::string::Regex::captures_read_at (line 1271)
+2	-	src/regex/string.rs:271	as_str,find,range	src/regex/string.rs - regex::string::Regex::find (line 271)
+2	-	src/regex/string.rs:1143	find,find_at,range	src/regex/string.rs - regex::string::Regex::find_at (line 1143)
+1	-	src/regex/string.rs:299	as_str,find_iter	src/regex/string.rs - regex::string::Regex::find_iter (line 299)
+1	-	src/regex/string.rs:245	is_match	src/regex/string.rs - regex::string::Regex::is_match (line 245)
+2	-	src/regex/string.rs:1109	is_match,is_match_at	src/regex/string.rs - regex::string::Regex::is_match_at (line 1109)
+3	-	src/regex/string.rs:217		src/regex/string.rs - regex::string::Regex::new (line 217)
+1	-	src/regex/string.rs:721	replace	src/regex/string.rs - regex::string::Regex::replace (line 721)
+1	-	src/regex/string.rs:733	replace	src/regex/string.rs - regex::string::Regex::replace (line 733)
+1	-	src/regex/string.rs:748	replace	src/regex/string.rs - regex::string::Regex::replace (line 748)
+1	-	src/regex/string.rs:764	replace	src/regex/string.rs - regex::string::Regex::replace (line 764)
+1	-	src/regex/string.rs:780	replace	src/regex/string.rs - regex::string::Regex::replace (line 780)
+2	-	src/regex/string.rs:828	captures_iter,end,get,replace_all,start	src/regex/string.rs - regex::string::Regex::replace_all (line 828)
+1	-	src/regex/string.rs:870	replace_all	src/regex/string.rs - regex::string::Regex::replace_all (line 870)
+1	-	src/regex/string.rs:935	replacen	src/regex/string.rs - regex::string::Regex::replacen (line 935)
+1	-	src/regex/string.rs:1039	shortest_match	src/regex/string.rs - regex::string::Regex::shortest_match (line 1039)
+2	-	src/regex/string.rs:1071	shortest_match,shortest_match_at	src/regex/string.rs - regex::string::Regex::shortest_match_at (line 1071)
+1	-	src/regex/string.rs:491	split	src/regex/string.rs - regex::string::Regex::split (line 491)
+4	-	src/regex/string.rs:504	split	src/regex/string.rs - regex::string::Regex::split (line 504)
+2	-	src/regex/string.rs:531	split	src/regex/string.rs - regex::string::Regex::split (line 531)
+1	-	src/regex/string.rs:548	split	src/regex/string.rs - regex::string::Regex::split (line 548)
+2	-	src/regex/string.rs:561	split	src/regex/string.rs - regex::string::Regex::split (line 561)
+1	-	src/regex/string.rs:579	split	src/regex/string.rs - regex::string::Regex::split (line 579)
+1	-	src/regex/string.rs:591	split	src/regex/string.rs - regex::string::Regex::split (line 591)
+1	-	src/regex/string.rs:627	splitn	src/regex/string.rs - regex::string::Regex::splitn (line 627)
+7	-	src/regex/string.rs:638	is_empty,splitn	src/regex/string.rs - regex::string::Regex::splitn (line 638)
+8	-	src/regex/string.rs:1426	static_captures_len	src/regex/string.rs - regex::string::Regex::static_captures_len (line 1426)
+1	-	src/regex/string.rs:2484	replace	src/regex/string.rs - regex::string::Replacer (line 2484)
+0	-	src/regex/string.rs:2531	by_ref,replace_all	src/regex/string.rs - regex::string::Replacer::by_ref (line 2531)
+3	-	src/regex/string.rs:21	captures,is_match	src/regex/string.rs - regex::string::regex (line 21)
+1	panics	src/regex/string.rs:33	is_match	src/regex/string.rs - regex::string::regex (line 33)
+4	-	src/regexset/bytes.rs:100	is_empty,is_match,matches	src/regexset/bytes.rs - regexset::bytes::RegexSet (line 100)
+1	-	src/regexset/bytes.rs:49	as_bytes,find,matches,patterns	src/regexset/bytes.rs - regexset::bytes::RegexSet (line 49)
+2	-	src/regexset/bytes.rs:175	empty,is_empty,is_match	src/regexset/bytes.rs - regexset::bytes::RegexSet::empty (line 175)
+2	-	src/regexset/bytes.rs:408	empty,is_empty	src/regexset/bytes.rs - regexset::bytes::RegexSet::is_empty (line 408)
+2	-	src/regexset/bytes.rs:206	as_bytes,is_match	src/regexset/bytes.rs - regexset::bytes::RegexSet::is_match (line 206)
+2	-	src/regexset/bytes.rs:237	is_match,is_match_at	src/regexset/bytes.rs - regexset::bytes::RegexSet::is_match_at (line 237)
+3	-	src/regexset/bytes.rs:392	empty	src/regexset/bytes.rs - regexset::bytes::RegexSet::len (line 392)
+3	-	src/regexset/bytes.rs:270	matched,matches	src/regexset/bytes.rs - regexset::bytes::RegexSet::matches (line 270)
+2	-	src/regexset/bytes.rs:316	matches,matches_at	src/regexset/bytes.rs - regexset::bytes::RegexSet::matches_at (line 316)
+1	-	src/regexset/bytes.rs:152	is_match	src/regexset/bytes.rs - regexset::bytes::RegexSet::new (line 152)
+1	-	src/regexset/bytes.rs:428	matches,patterns	src/regexset/bytes.rs - regexset::bytes::RegexSet::patterns (line 428)
+1	-	src/regexset/bytes.rs:570	as_bytes,matches	src/regexset/bytes.rs - regexset::bytes::SetMatches::iter (line 570)
+1	-	src/regexset/bytes.rs:587	as_bytes,matches	src/regexset/bytes.rs - regexset::bytes::SetMatches::iter (line 587)
+2	-	src/regexset/bytes.rs:544	matches	src/regexset/bytes.rs - regexset::bytes::SetMatches::len (line 544)
+2	-	src/regexset/bytes.rs:516	matched,matches	src/regexset/bytes.rs - regexset::bytes::SetMatches::matched (line 516)
+1	-	src/regexset/bytes.rs:489	matched_all,matches	src/regexset/bytes.rs - regexset::bytes::SetMatches::matched_all (line 489)
+1	-	src/regexset/bytes.rs:470	matched_any,matches	src/regexset/bytes.rs - regexset::bytes::SetMatches::matched_any (line 470)
+1	-	src/regexset/bytes.rs:639	as_bytes,matches	src/regexset/bytes.rs - regexset::bytes::SetMatchesIntoIter (line 639)
+1	-	src/regexset/string.rs:45	as_str,find,matches,patterns	src/regexset/string.rs - regexset::string::RegexSet (line 45)
+4	-	src/regexset/string.rs:96	is_empty,is_match,matches	src/regexset/string.rs - regexset::string::RegexSet (line 96)
+2	-	src/regexset/string.rs:171	empty,is_empty,is_match	src/regexset/string.rs - regexset::string::RegexSet::empty (line 171)
+2	-	src/regexset/string.rs:404	empty,is_empty	src/regexset/string.rs - regexset::string::RegexSet::is_empty (line 404)
+2	-	src/regexset/string.rs:202	is_match	src/regexset/string.rs - regexset::string::RegexSet::is_match (line 202)
+2	-	src/regexset/string.rs:233	is_match,is_match_at	src/regexset/string.rs - regexset::string::RegexSet::is_match_at (line 233)
+3	-	src/regexset/string.rs:388	empty	src/regexset/string.rs - regexset::string::RegexSet::len (line 388)
+3	-	src/regexset/string.rs:266	matched,matches	src/regexset/string.rs - regexset::string::RegexSet::matches (line 266)
+2	-	src/regexset/string.rs:312	matches,matches_at	src/regexset/string.rs - regexset::string::RegexSet::matches_at (line 312)
+1	-	src/regexset/string.rs:148	is_match	src/regexset/string.rs - regexset::string::RegexSet::new (line 148)
+1	-	src/regexset/string.rs:424	matches,patterns	src/regexset/string.rs - regexset::string::RegexSet::patterns (line 424)
+1	-	src/regexset/string.rs:566	matches	src/regexset/string.rs - regexset::string::SetMatches::iter (line 566)
+1	-	src/regexset/string.rs:583	matches	src/regexset/string.rs - regexset::string::SetMatches::iter (line 583)
+2	-	src/regexset/string.rs:540	matches	src/regexset/string.rs - regexset::string::SetMatches::len (line 540)
+2	-	src/regexset/string.rs:512	matched,matches	src/regexset/string.rs - regexset::string::SetMatches::matched (line 512)
+1	-	src/regexset/string.rs:485	matched_all,matches	src/regexset/string.rs - regexset::string::SetMatches::matched_all (line 485)
+1	-	src/regexset/string.rs:466	matched_any,matches	src/regexset/string.rs - regexset::string::SetMatches::matched_any (line 466)
+1	-	src/regexset/string.rs:635	matches	src/regexset/string.rs - regexset::string::SetMatchesIntoIter (line 635)

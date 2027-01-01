@@ -1,0 +1,41 @@
+/// The tests in `tests/shrink_to_fit.rs`.
+namespace ropey_port
+
+test "tests/shrink_to_fit.rs - shrink_to_fit" {
+    provide { ropey.Rust } {
+        let tape = std.tape.fresh(3)
+        let rope = ropey.Rope.new()
+        defer rope.release()
+
+        // Do a bunch of random incoherent inserts
+        for _ in 0..4096 {
+            let len = std.num.max(rope.len_chars(), 1)
+            rope.insert(tape.pick(len), "Hello ")
+            rope.insert(tape.pick(len), "world! ")
+            rope.insert(tape.pick(len), "How are ")
+            rope.insert(tape.pick(len), "you ")
+            rope.insert(tape.pick(len), "doing?\r\n")
+            rope.insert(tape.pick(len), "Let's ")
+            rope.insert(tape.pick(len), "keep ")
+            rope.insert(tape.pick(len), "inserting ")
+            rope.insert(tape.pick(len), "more ")
+            rope.insert(tape.pick(len), "items.\r\n")
+            rope.insert(tape.pick(len), "こんいちは、")
+            rope.insert(tape.pick(len), "みんなさん！")
+        }
+
+        let rope2 = rope.duplicate()
+        defer rope2.release()
+        rope.shrink_to_fit()
+
+        assert rope.eq(rope2)
+        assert rope.capacity() < rope2.capacity()
+
+        // Make sure the rope is sound
+        rope.assert_integrity_of_tree()
+        rope.assert_invariants_of_tree()
+
+        rope2.assert_integrity_of_tree()
+        rope2.assert_invariants_of_tree()
+    }
+}

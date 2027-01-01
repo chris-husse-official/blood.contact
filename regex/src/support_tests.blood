@@ -1,0 +1,49 @@
+/// For all tests, whatever crate they are about.
+namespace regex_port
+
+/// What `run` writes before Rust's panic in it ends the program. The process that runs it is a child, so the test goes on.
+pub fn panicked(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("no panic") ?? ()
+    }?
+    std.test.assert_msg(std.sys.wait_exit(status) is .Code(code) && code == 101 && !said.contains("no panic"), "status $status: $said")
+    said
+}
+
+/// What Blood writes before a trap of its own in `run` ends the program, as where Rust's closure or `drop` panics.
+pub fn trapped(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("no trap") ?? ()
+    }?
+    std.test.assert_msg(!(std.sys.wait_exit(status) is .Code(0)) && !said.contains("no trap"), "status $status: $said")
+    said
+}
+
+/// Whether a regex could not be made. Rust's `is_err` ends the one that could, too.
+pub fn is_err<T: ?Discard + std.Ends>(move made: std.Result<T, regex.Error>) -> bool {
+    match move made {
+        .Ok(made) => { std.Ends.end(move made); false }
+        .Err(_) => true
+    }
+}
+
+/// Whether there are groups. They end here, as Rust's temporary does.
+pub fn is_some(move groups: Option<regex.Captures>) -> bool needs { regex.Rust } {
+    match move groups {
+        .Some(groups) => { groups.release(); true }
+        .None => false
+    }
+}
+
+/// `is_some`, for the groups of bytes.
+pub fn is_some_bytes(move groups: Option<regex.BytesCaptures>) -> bool needs { regex.Rust } {
+    match move groups {
+        .Some(groups) => { groups.release(); true }
+        .None => false
+    }
+}
+
+/// Bytes as a slice of them: a literal alone is an array, whose length is a part of its type.
+pub fn bytes(list: [u8]) -> [u8] from { list } { list }

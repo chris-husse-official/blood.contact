@@ -1,0 +1,27 @@
+namespace smallvec_port
+
+test "src/lib.rs - DrainFilter<'_,T,F>::keep_rest (line 651)" {
+    provide { smallvec.Rust } {
+        let vec = smallvec.U32s2.from_slice(['a', 'b', 'c'])
+        defer vec.release()
+        let drain = vec.drain_filter({ _ => true })
+
+        assert drain.next() == .Some('a')
+
+        // This call keeps 'b' and 'c' in the vec.
+        drain.keep_rest()
+
+        // If we wouldn't call `keep_rest()`,
+        // `vec` would be empty.
+        assert vec.as_slice() == ['b', 'c']
+    }
+}
+
+test "src/lib.rs - SmallVec<A>::from_buf_and_len_unchecked (line 1062)" {
+    provide { smallvec.Rust } {
+        let small_vec = smallvec.SmallVec8.from_buf_and_len_unchecked<i32>([1, 2, 3, 4, 5, 0, 0, 0], 5)
+        defer small_vec.release()
+
+        assert smallvec_port.listed(small_vec.as_slice()) == [1, 2, 3, 4, 5]
+    }
+}

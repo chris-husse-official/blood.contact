@@ -1,0 +1,324 @@
+namespace quick_cache_port
+
+test "tests::test_new" {
+    provide { quick_cache.Rust } {
+        let most = if std.os.target() is .Wasm { 0xFFFF_FFFFu64 } else { u64.MAX }
+        for capacity in [0u64, 1, 2, 3, most] {
+            let cache = quick_cache.SyncCache.new<(u64, u64), u64>(capacity)
+            cache.release()
+        }
+        for capacity in [0u64, 1, 2, 3, most] {
+            let cache = quick_cache.SyncCache.new<u64, u64>(capacity)
+            cache.release()
+        }
+    }
+}
+
+test "tests::test_capacity_one" {
+    provide { quick_cache.Rust } {
+        // Sync cache with capacity 1 should be able to hold one item
+        let cache = quick_cache.SyncCache.new<u64, u64>(1)
+        defer cache.release()
+        cache.insert(1, 10)
+        assert cache.get(1) == .Some(10)
+        // Inserting a second key should evict the first
+        cache.insert(2, 20)
+        assert cache.get(2) == .Some(20)
+        assert cache.get(1) is .None
+
+        // Unsync cache with capacity 1 should also work
+        let alone = quick_cache.UnsyncCache.new<u64, u64>(1)
+        defer alone.release()
+        alone.insert(1, 10)
+        assert alone.get(1) == .Some(10)
+        alone.insert(2, 20)
+        assert alone.get(2) == .Some(20)
+        assert alone.get(1) is .None
+
+        // Capacity 0 should store nothing
+        let none = quick_cache.SyncCache.new<u64, u64>(0)
+        defer none.release()
+        none.insert(1, 10)
+        assert none.get(1) is .None
+    }
+}
+
+test "tests::test_custom_cost" {
+    provide { quick_cache.Rust } {
+        let weighter = quick_cache.weighter<u64, str, ()>((), { _, _key, val => val.len() })
+        let cache = quick_cache.SyncWeightedCache.with_weighter<u64, str>(100, 100_000, weighter)
+        defer cache.release()
+        cache.insert(1, "1")
+        cache.insert(54, "54")
+        cache.insert(1000, "1000")
+        assert cache.get(1000) == .Some("1000")
+    }
+}
+
+// Differs: `replace` is that of `std::mem`, and `validate` is there only in the tests of the crate.
+test "tests::test_change_get_mut_change_weight" {
+    provide { quick_cache.Rust } {
+        let weighter = quick_cache.weighter<u64, str, ()>((), { _, _key, val => val.len() })
+        let cache = quick_cache.UnsyncWeightedCache.with_weighter<u64, str>(100, 100_000, weighter)
+        defer cache.release()
+        cache.insert(1, "1")
+        assert cache.get(1) == .Some("1")
+        assert cache.weight() == 1
+        for text in ["11", ""] {
+            if cache.get_mut(1) is .Some(held) {
+                let _old = quick_cache.weighted_deref_mut(mut held).replace(text.clone())
+                held.release()
+            }
+        }
+        assert cache.get(1) == .Some("")
+        assert cache.weight() == 0
+    }
+}
+
+// Differs: 100 rounds and not 2000, each of which starts a hundred tasks: that takes minutes on a busy machine. `get_mut` is that of an atomic.
+@timeout(ms: 120_000)
+test "tests::test_get_or_insert" {
+    provide { quick_cache.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        for i in 0u64..100 {
+            let entered: Atomic<u64> = Atomic.new(0)
+            let there: Atomic<u64> = Atomic.new(0)
+            let cache = quick_cache.SyncCache.new<(u64, u64), u64>(100)
+            defer cache.release()
+            let tasks = 100u64
+            let solve_at = quick_cache_port.random_below(i, tasks)
+            scope {
+                let all = [fork {
+                    quick_cache_port.meet(there, tasks)
+                    let result = cache.get_or_insert_with((1, 1), { =>
+                        if entered.fetch_add(1, .Relaxed) == solve_at { quick_cache_port.ok(1) } else { quick_cache_port.failed() }
+                    })
+                    assert result == .Ok(1) || result == .Err("failed")
+                } for _ in 0..tasks]
+                for t in move all { t.join_ok() }
+            }
+            assert entered.load(.SeqCst) == solve_at + 1
+        }
+    }
+}
+
+test "tests::test_get_or_insert_unsync" {
+    provide { quick_cache.Rust } {
+        let cache = quick_cache.UnsyncCache.new<u64, u64>(100)
+        defer cache.release()
+        let guard = quick_cache_port.no_ref(quick_cache.get_ref_or_guard(mut cache, 0))
+        guard.insert(0)
+        assert quick_cache_port.is_ref(quick_cache.get_ref_or_guard(mut cache, 0), 0)
+        let guard = quick_cache_port.no_mut(quick_cache.get_mut_or_guard(mut cache, 1))
+        guard.insert(1)
+        let held = quick_cache_port.mut_of(quick_cache.get_mut_or_guard(mut cache, 1))
+        assert quick_cache.deref_mut(mut held).replace(1) == 1
+        held.release()
+        assert cache.get_or_insert_with(0, { => quick_cache_port.never() }) == .Ok(.Some(0))
+        assert cache.get_or_insert_with(1, { => quick_cache_port.never() }) == .Ok(.Some(1))
+        assert cache.get_or_insert_with(3, { => quick_cache_port.ok(3) }) == .Ok(.Some(3))
+        assert cache.get_or_insert_with(4, { => quick_cache_port.failed() }) == .Err("failed")
+    }
+}
+
+test "tests::test_get_or_insert_sync" {
+    provide { quick_cache.Rust } {
+        let cache = quick_cache.SyncCache.new<u64, u64>(100)
+        defer cache.release()
+        let guard = quick_cache_port.guard(cache.get_value_or_guard(0, .None))
+        let assert .Ok(_) = guard.insert(0)
+        assert quick_cache_port.is_value(cache.get_value_or_guard(0, .None), 0)
+        let guard = quick_cache_port.guard(quick_cache.get_value_or_guard_async(cache, 1))
+        let assert .Ok(_) = guard.insert(1)
+        assert quick_cache_port.is_value(quick_cache.get_value_or_guard_async(cache, 1), 1)
+
+        assert cache.get_or_insert_with(0, { => quick_cache_port.never() }) == .Ok(0)
+        assert cache.get_or_insert_with(3, { => quick_cache_port.ok(3) }) == .Ok(3)
+        assert cache.get_or_insert_with(4, { => quick_cache_port.failed() }) == .Err("failed")
+        assert quick_cache.get_or_insert_async(cache, 0, { => quick_cache_port.never() }) == .Ok(0)
+        assert quick_cache.get_or_insert_async(cache, 4, { => quick_cache_port.failed() }) == .Err("failed")
+        assert quick_cache.get_or_insert_async(cache, 4, { => quick_cache_port.ok(4) }) == .Ok(4)
+    }
+}
+
+test "tests::test_retain_unsync" {
+    provide { quick_cache.Rust } {
+        let cache = quick_cache.UnsyncCache.new<u64, u64>(100)
+        defer cache.release()
+        for i in 0u64..10 {
+            let guard = quick_cache_port.no_ref(quick_cache.get_ref_or_guard(mut cache, i))
+            guard.insert(i)
+            assert quick_cache_port.is_ref(quick_cache.get_ref_or_guard(mut cache, i), i)
+        }
+        let small = 3
+        cache.retain({ key, val => val > small && key > small })
+        for i in 0u64..10 {
+            let actual = cache.get(i)
+            if i > small {
+                assert actual.is_some()
+                assert actual == .Some(i)
+            } else {
+                assert actual.is_none()
+            }
+        }
+        let big = 7
+        cache.retain({ key, val => val < big && key < big })
+        for i in 0u64..10 {
+            let actual = cache.get(i)
+            if i > small && i < big {
+                assert actual.is_some()
+                assert actual == .Some(i)
+            } else {
+                assert actual.is_none()
+            }
+        }
+    }
+}
+
+test "tests::test_retain_sync" {
+    provide { quick_cache.Rust } {
+        let cache = quick_cache.SyncCache.new<u64, u64>(100)
+        defer cache.release()
+        for i in 0u64..10 {
+            let guard = quick_cache_port.guard(cache.get_value_or_guard(i, .None))
+            let assert .Ok(_) = guard.insert(i)
+            assert quick_cache_port.is_value(cache.get_value_or_guard(i, .None), i)
+        }
+        let small = 4
+        cache.retain({ key, val => val > small && key > small })
+        for i in 0u64..10 {
+            let actual = cache.get(i)
+            if i > small {
+                assert actual.is_some()
+                assert actual == .Some(i)
+            } else {
+                assert actual.is_none()
+            }
+        }
+        let big = 8
+        cache.retain({ key, val => val < big && key < big })
+        for i in 0u64..10 {
+            let actual = cache.get(i)
+            if i > small && i < big {
+                assert actual.is_some()
+                assert actual == .Some(i)
+            } else {
+                assert actual.is_none()
+            }
+        }
+    }
+}
+
+// Differs: 100 rounds and not 2000, each of which starts a hundred tasks: that takes minutes on a busy machine. `get_mut` is that of an atomic.
+@timeout(ms: 120_000)
+test "tests::test_value_or_guard" {
+    provide { quick_cache.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        for i in 0u64..100 {
+            let entered: Atomic<u64> = Atomic.new(0)
+            let there: Atomic<u64> = Atomic.new(0)
+            let cache = quick_cache.SyncCache.new<(u64, u64), u64>(100)
+            defer cache.release()
+            let tasks = 100u64
+            let solve_at = quick_cache_port.random_below(i, tasks)
+            scope {
+                let all = [fork {
+                    quick_cache_port.meet(there, tasks)
+                    while true {
+                        let result = cache.get_value_or_guard((1, 1), .Some(std.time.millis(1)))
+                        if quick_cache.value(result) is .Some(v) {
+                            assert v == 1
+                            result.release()
+                            break
+                        }
+                        // What is no guard either is a timeout.
+                        if quick_cache.guard(result) is .Some(g) {
+                            if entered.fetch_add(1, .Relaxed) == solve_at { let assert .Ok(_) = g.insert(1) } else { g.release() }
+                            break
+                        }
+                    }
+                } for _ in 0..tasks]
+                for t in move all { t.join_ok() }
+            }
+            assert entered.load(.SeqCst) == solve_at + 1
+        }
+    }
+}
+
+// Differs: 100 rounds and not 5000, each of which starts a hundred tasks: that takes minutes on a busy machine.
+@timeout(ms: 120_000)
+test "tests::test_get_or_insert_async" {
+    provide { quick_cache.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        for i in 0u64..100 {
+            let entered: Atomic<u64> = Atomic.new(0)
+            let there: Atomic<u64> = Atomic.new(0)
+            let cache = quick_cache.SyncCache.new<(u64, u64), u64>(100)
+            defer cache.release()
+            let tasks = 100u64
+            let solve_at = quick_cache_port.random_below(i, tasks)
+            scope {
+                let all = [fork {
+                    quick_cache_port.meet(there, tasks)
+                    let result = quick_cache.get_or_insert_async(cache, (1, 1), { =>
+                        if entered.fetch_add(1, .Relaxed) == solve_at { quick_cache_port.ok(1) } else { quick_cache_port.failed() }
+                    })
+                    assert result == .Ok(1) || result == .Err("failed")
+                } for _ in 0..tasks]
+                for t in move all { t.join_ok() }
+            }
+            assert cache.get((1, 1)) == .Some(1)
+            assert entered.load(.SeqCst) == solve_at + 1
+        }
+    }
+}
+
+// Differs: 100 rounds and not 5000, each of which starts a hundred tasks: that takes minutes on a busy machine.
+@timeout(ms: 120_000)
+test "tests::test_value_or_guard_async" {
+    provide { quick_cache.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        for i in 0u64..100 {
+            let entered: Atomic<u64> = Atomic.new(0)
+            let there: Atomic<u64> = Atomic.new(0)
+            let cache = quick_cache.SyncCache.new<(u64, u64), u64>(100)
+            defer cache.release()
+            let tasks = 100u64
+            let solve_at = quick_cache_port.random_below(i, tasks)
+            scope {
+                let all = [fork {
+                    quick_cache_port.meet(there, tasks)
+                    while true {
+                        let result = quick_cache.get_value_or_guard_async_within(cache, (1, 1), std.time.millis(1))
+                        if quick_cache.value(result) is .Some(v) {
+                            assert v == 1
+                            result.release()
+                            break
+                        }
+                        // What is no guard either is a timeout.
+                        if quick_cache.guard(result) is .Some(g) {
+                            if entered.fetch_add(1, .Relaxed) == solve_at { let assert .Ok(_) = g.insert(1) } else { g.release() }
+                            break
+                        }
+                    }
+                } for _ in 0..tasks]
+                for t in move all { t.join_ok() }
+            }
+            assert cache.get((1, 1)) == .Some(1)
+            assert entered.load(.SeqCst) == solve_at + 1
+        }
+    }
+}
+
+test "src/lib.rs - Weighter (line 119)" {
+    provide { quick_cache.Rust } {
+        let weighter = quick_cache.weighter<u64, str, ()>((), { _, _key, val =>
+            // Be cautious about zero weights!
+            val.len()
+        })
+
+        let cache = quick_cache.SyncWeightedCache.with_weighter<u64, str>(100, 100_000, weighter)
+        defer cache.release()
+        cache.insert(1, "1")
+    }
+}

@@ -1,0 +1,9 @@
+# See docs/porting.md. The commit is the one that the published version was made of.
+[upstream]
+name = "slotmap"
+version = "1.1.1"
+repository = "https://github.com/orlp/slotmap"
+commit = "2d56154b9b628f7d7a506f24ebc4f55a13ec8fed"
+licence = "Zlib"
+# How its own tests are run, from the features to the packages.
+test = ["--features", "serde"]

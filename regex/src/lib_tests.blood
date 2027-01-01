@@ -1,0 +1,307 @@
+namespace regex_port
+
+test "src/lib.rs - (line 15)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?m)^([^:]+):([0-9]+):(.+)$")?
+        defer re.release()
+        let hay = "path/to/foo:54:Blue Harvest\npath/to/bar:90:Something, Something, Something, Dark Side\npath/to/baz:3:It's a Trap!\n"
+
+        let results: Vec<(view str, u64, view str)> = []
+        for caps in re.captures_iter(hay) {
+            let (_, path, lineno, line) = caps.extract_3()
+            caps.release()
+            results.push((path, std.num.parse_u64(lineno)?, line))
+        }
+        assert results == [
+            ("path/to/foo", 54, "Blue Harvest"),
+            ("path/to/bar", 90, "Something, Something, Something, Dark Side"),
+            ("path/to/baz", 3, "It's a Trap!"),
+        ]
+    }
+}
+
+test "src/lib.rs - (line 41)" {
+    provide { regex.Rust } {
+        // In Rust a static holds the regex, made at its first use.
+        let re = regex.Regex.new(r"bar|baz")?
+        defer re.release()
+
+        let hay = "path/to/foo:54:Blue Harvest\npath/to/bar:90:Something, Something, Something, Dark Side\npath/to/baz:3:It's a Trap!\n"
+
+        let matches = 0u64
+        for line in hay.lines() { if re.is_match(line) { matches += 1 } }
+        assert matches == 2
+    }
+}
+
+// Differs: Rust prints the name.
+test "src/lib.rs - (line 123)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"Hello (?<name>\w+)!")?
+        defer re.release()
+        let assert .Some(caps) = re.captures("Hello Murphy!")
+        defer caps.release()
+        assert caps.named("name") == "Murphy"
+    }
+}
+
+test "src/lib.rs - (line 181)" {
+    provide { regex.Rust } {
+        // We use 'unwrap()' here because it would be a bug in our program if the
+        // pattern failed to compile to a regex. Panicking in the presence of a bug
+        // is okay.
+        let re = regex.Regex.new(r"Homer (.)\. Simpson")?
+        defer re.release()
+        let hay = "Homer J. Simpson"
+        let assert .Some(caps) = re.captures(hay)
+        defer caps.release()
+        assert caps.at(1) == "J"
+    }
+}
+
+test "src/lib.rs - (line 221)" {
+    provide { regex.Rust } {
+        // Note that (?P<middle>.) is a different way to spell the same thing.
+        let re = regex.Regex.new(r"Homer (?<middle>.)\. Simpson")?
+        defer re.release()
+        let hay = "Homer J. Simpson"
+        let assert .Some(caps) = re.captures(hay)
+        defer caps.release()
+        assert caps.named("middle") == "J"
+    }
+}
+
+test "src/lib.rs - (line 240)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"^\d{4}-\d{2}-\d{2}$")?
+        defer re.release()
+        assert re.is_match("2010-03-14")
+    }
+}
+
+test "src/lib.rs - (line 255)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"^\d{4}-\d{2}-\d{2}$")?
+        defer re.release()
+        assert re.is_match("𝟚𝟘𝟙𝟘-𝟘𝟛-𝟙𝟜")
+    }
+}
+
+test "src/lib.rs - (line 277)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")?
+        defer re.release()
+        let hay = "What do 1865-04-14, 1881-07-02, 1901-09-06 and 1963-11-22 have in common?"
+        // 'm' is a 'Match', and 'as_str()' returns the matching part of the haystack.
+        let dates = [m.as_str() for m in re.find_iter(hay)]
+        assert dates == ["1865-04-14", "1881-07-02", "1901-09-06", "1963-11-22"]
+    }
+}
+
+test "src/lib.rs - (line 295)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?<y>[0-9]{4})-(?<m>[0-9]{2})-(?<d>[0-9]{2})")?
+        defer re.release()
+        let hay = "What do 1865-04-14, 1881-07-02, 1901-09-06 and 1963-11-22 have in common?"
+        let dates: Vec<(view str, view str, view str)> = []
+        for caps in re.captures_iter(hay) {
+            // The views outlive `caps`: they borrow from `hay`, where those of `caps.named("y")` borrow from `caps`.
+            let assert .Some(year) = caps.name("y")
+            let assert .Some(month) = caps.name("m")
+            let assert .Some(day) = caps.name("d")
+            dates.push((year.as_str(), month.as_str(), day.as_str()))
+            caps.release()
+        }
+        assert dates == [
+            ("1865", "04", "14"),
+            ("1881", "07", "02"),
+            ("1901", "09", "06"),
+            ("1963", "11", "22"),
+        ]
+    }
+}
+
+test "src/lib.rs - (line 327)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")?
+        defer re.release()
+        let hay = "What do 1865-04-14, 1881-07-02, 1901-09-06 and 1963-11-22 have in common?"
+        let dates: Vec<(view str, view str, view str)> = []
+        for caps in re.captures_iter(hay) {
+            let (_, year, month, day) = caps.extract_3()
+            dates.push((year, month, day))
+            caps.release()
+        }
+        assert dates == [
+            ("1865", "04", "14"),
+            ("1881", "07", "02"),
+            ("1901", "09", "06"),
+            ("1963", "11", "22"),
+        ]
+    }
+}
+
+test "src/lib.rs - (line 358)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?<y>\d{4})-(?<m>\d{2})-(?<d>\d{2})")?
+        defer re.release()
+        let before = "1973-01-05, 1975-08-25 and 1980-10-18"
+        let after = re.replace_all(before, "$$m/$$d/$$y")
+        assert after == "01/05/1973, 08/25/1975 and 10/18/1980"
+    }
+}
+
+test "src/lib.rs - (line 379)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?x)
+          (?P<y>\d{4}) # the year, including all Unicode digits
+          -
+          (?P<m>\d{2}) # the month, including all Unicode digits
+          -
+          (?P<d>\d{2}) # the day, including all Unicode digits
+        ")?
+        defer re.release()
+        let before = "1973-01-05, 1975-08-25 and 1980-10-18"
+        let after = re.replace_all(before, "$$m/$$d/$$y")
+        assert after == "01/05/1973, 08/25/1975 and 10/18/1980"
+    }
+}
+
+test "src/lib.rs - (line 405)" {
+    provide { regex.Rust } {
+        let set = regex.RegexSet.new_of([r"\w+", r"\d+", r"\pL+", r"foo", r"bar", r"barfoo", r"foobar"])?
+        defer set.release()
+        // Iterate over and collect all of the matches. Each match corresponds to the
+        // ID of the matching pattern.
+        let matches = [index for index in set.matches("foobar").into_iter()]
+        assert matches == [0, 2, 3, 4, 6]
+        // You can also test whether a particular regex matched:
+        let matches = set.matches("foobar")
+        defer matches.release()
+        assert !matches.matched(5)
+        assert matches.matched(6)
+    }
+}
+
+test "src/lib.rs - (line 505)" {
+    provide { regex.Rust } {
+        // In Rust a static holds the regex, made at its first use.
+        let re = regex.Regex.new(r"...")?
+        defer re.release()
+        assert re.is_match("abc")
+        assert !re.is_match("ac")
+    }
+}
+
+test "src/lib.rs - (line 592)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?i)Δ+")?
+        defer re.release()
+        let assert .Some(m) = re.find("ΔδΔ")
+        assert (m.start(), m.end()) == (0, 6)
+        // alternatively:
+        assert m.range_pair() == (0, 6)
+    }
+}
+
+test "src/lib.rs - (line 606)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[\pN\p{Greek}\p{Cherokee}]+")?
+        defer re.release()
+        let assert .Some(m) = re.find("abcΔᎠβⅠᏴγδⅡxyz")
+        assert m.range_pair() == (3, 23)
+    }
+}
+
+test "src/lib.rs - (line 621)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[\p{Greek}&&\pL]+")?
+        defer re.release()
+        let subs = [m.as_str() for m in re.find_iter("ΔδΔ𐅌ΔδΔ")]
+        assert subs == ["ΔδΔ", "ΔδΔ"]
+        // If we just matches on Greek, then all codepoints would match!
+        let re = regex.Regex.new(r"\p{Greek}+")?
+        defer re.release()
+        let subs = [m.as_str() for m in re.find_iter("ΔδΔ𐅌ΔδΔ")]
+        assert subs == ["ΔδΔ𐅌ΔδΔ"]
+    }
+}
+
+test "src/lib.rs - (line 718)" {
+    provide { regex.Rust } {
+        let haystack = "samwise"
+        // If 'samwise' comes first in our alternation, then it is
+        // preferred as a match, even if the regex engine could
+        // technically detect that 'sam' led to a match earlier.
+        let re = regex.Regex.new(r"samwise|sam")?
+        defer re.release()
+        assert re.find(haystack) is .Some(m) && m.as_str() == "samwise"
+        // But if 'sam' comes first, then it will match instead.
+        // In this case, it is impossible for 'samwise' to match
+        // because 'sam' is a prefix of it.
+        let re = regex.Regex.new(r"sam|samwise")?
+        defer re.release()
+        assert re.find(haystack) is .Some(m) && m.as_str() == "sam"
+    }
+}
+
+// Differs: `as_bytes` of a text: here the literal is one of bytes.
+test "src/lib.rs - (line 772)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"")?
+        defer re.release()
+        let ranges = [m.range_pair() for m in re.find_iter("💩")]
+        assert ranges == [(0, 0), (4, 4)]
+        let re = regex.BytesRegex.new(r"")?
+        defer re.release()
+        let ranges = [m.range_pair() for m in re.find_iter(b"\xf0\x9f\x92\xa9")]
+        assert ranges == [(0, 0), (1, 1), (2, 2), (3, 3), (4, 4)]
+    }
+}
+
+test "src/lib.rs - (line 829)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?i)a+(?-i)b+")?
+        defer re.release()
+        let assert .Some(m) = re.find("AaAaAbbBBBb")
+        assert m.as_str() == "AaAaAbb"
+    }
+}
+
+test "src/lib.rs - (line 843)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?m)^line \d+")?
+        defer re.release()
+        let assert .Some(m) = re.find("line one\nline 2\n")
+        assert m.as_str() == "line 2"
+    }
+}
+
+test "src/lib.rs - (line 853)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?m)^")?
+        defer re.release()
+        let last: Option<regex.Match> = .None
+        for m in re.find_iter("test\n") { last = .Some(m) }
+        let assert .Some(m) = last
+        assert (m.start(), m.end()) == (5, 5)
+    }
+}
+
+test "src/lib.rs - (line 864)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?mR)^foo$")?
+        defer re.release()
+        let assert .Some(m) = re.find("\r\nfoo\r\n")
+        assert m.as_str() == "foo"
+    }
+}
+
+test "src/lib.rs - (line 877)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?-u:\b).+(?-u:\b)")?
+        defer re.release()
+        let assert .Some(m) = re.find("$$$$abc$$$$")
+        assert m.as_str() == "abc"
+    }
+}

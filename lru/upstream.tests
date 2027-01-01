@@ -1,0 +1,108 @@
+# The tests of lru 0.18.5. Made by `just port-list lru`, never by hand.
+# commit f1e972197053a6814e77b77afacb51f03fc03170
+# For each: how many assertions, whether one of them is that it panics, where it is, what it calls of the crate, its name.
+3	-	src/lib.rs:3326	get,iter_mut,put	tests::iter_mut_stacked_borrows_violation
+4	-	src/lib.rs:2682	clear,get,put	tests::test_clear
+8	-	src/lib.rs:3282	pop_lru,put	tests::test_clone
+8	-	src/lib.rs:3304	pop_lru,put,unbounded	tests::test_clone_unbounded
+3	-	src/lib.rs:2562	put	tests::test_contains
+5	-	src/lib.rs:3182	find_and_promote,pop_lru,put	tests::test_find_and_promote
+5	-	src/lib.rs:3212	find_and_promote,pop_lru,put	tests::test_find_and_promote_multiple_matches_picks_first_in_mru_order
+5	-	src/lib.rs:3197	find_and_promote,pop_lru,put	tests::test_find_and_promote_no_match
+2	-	src/lib.rs:3245	get_key_value,put	tests::test_get_key_value
+4	-	src/lib.rs:3261	get_key_value,get_key_value_mut,put	tests::test_get_key_value_mut
+4	-	src/lib.rs:2435	cap,get,get_mut,put	tests::test_get_mut_and_update
+2	-	src/lib.rs:3070	get_mut,put	tests::test_get_mut_with_borrow
+4	-	src/lib.rs:2329	get_or_insert_mut_ref	tests::test_get_or_insert_mut_ref
+9	-	src/lib.rs:2190	get_or_insert_ref,is_empty	tests::test_get_or_insert_ref
+2	-	src/lib.rs:3058	get,put	tests::test_get_with_borrow
+8	-	src/lib.rs:2934	put	tests::test_into_iter
+16	-	src/lib.rs:2801	iter_mut,put	tests::test_iter_backwards
+11	-	src/lib.rs:2909	put	tests::test_iter_clone
+16	-	src/lib.rs:2762	iter_mut,put	tests::test_iter_forwards
+16	-	src/lib.rs:2841	iter_mut,put	tests::test_iter_forwards_and_backwards
+8	-	src/lib.rs:2880	put	tests::test_iter_multiple_threads
+2	-	src/lib.rs:2746	peek,put	tests::test_multiple_threads
+1	-	src/lib.rs:3082	put	tests::test_no_memory_leaks
+1	-	src/lib.rs:3104	clear,put	tests::test_no_memory_leaks_with_clear
+1	-	src/lib.rs:3150	pop,put	tests::test_no_memory_leaks_with_pop
+1	-	src/lib.rs:3127	clear,put	tests::test_no_memory_leaks_with_resize
+1	-	src/lib.rs:3034	put,retain,unbounded	tests::test_no_memory_leaks_with_retain
+3	-	src/lib.rs:2486	peek,put	tests::test_peek
+5	-	src/lib.rs:2528	clear,get,peek_lru,put	tests::test_peek_lru
+5	-	src/lib.rs:2545	clear,get,peek_mru,put	tests::test_peek_mru
+4	-	src/lib.rs:2503	peek_mut,put	tests::test_peek_mut
+7	-	src/lib.rs:2575	get,pop,put	tests::test_pop
+7	-	src/lib.rs:2594	get,pop_entry,put	tests::test_pop_entry
+8	-	src/lib.rs:2612	get,pop_lru,put	tests::test_pop_lru
+8	-	src/lib.rs:2647	get,pop_mru,put	tests::test_pop_mru
+0	-	src/lib.rs:3342	get,pop,put	tests::test_pop_panicking_key_drop_keeps_list_consistent
+6	-	src/lib.rs:3227	demote,pop_lru,promote,push	tests::test_promote_and_demote
+8	-	src/lib.rs:2141	cap,get,is_empty,put	tests::test_put_and_get
+4	-	src/lib.rs:2422	cap,get,get_mut,put	tests::test_put_and_get_mut
+10	-	src/lib.rs:2156	cap,get,get_or_insert,is_empty,put	tests::test_put_and_get_or_insert
+10	-	src/lib.rs:2287	cap,get,get_or_insert_mut,is_empty,put	tests::test_put_and_get_or_insert_mut
+10	-	src/lib.rs:2308	cap,get,get_or_insert_mut_with_key,is_empty,put	tests::test_put_and_get_or_insert_mut_with_key
+10	-	src/lib.rs:2173	cap,get,get_or_insert_with_key,is_empty,put	tests::test_put_and_get_or_insert_with_key
+9	-	src/lib.rs:2464	get,put	tests::test_put_removes_oldest
+5	-	src/lib.rs:2453	get,put	tests::test_put_update
+5	-	src/lib.rs:2697	get,put,resize	tests::test_resize_larger
+5	-	src/lib.rs:2714	get,put,resize	tests::test_resize_smaller
+11	-	src/lib.rs:2978	peek,put,retain	tests::test_retain
+3	-	src/lib.rs:3020	is_empty,put,retain	tests::test_retain_all_and_none
+2	-	src/lib.rs:2732	get,put	tests::test_send
+5	-	src/lib.rs:2955	pop,put	tests::test_that_pop_actually_detaches_node
+5	-	src/lib.rs:2215	try_get_or_insert	tests::test_try_get_or_insert
+4	-	src/lib.rs:2345	put,try_get_or_insert_mut	tests::test_try_get_or_insert_mut
+6	-	src/lib.rs:2394	try_get_or_insert_mut_ref	tests::test_try_get_or_insert_mut_ref
+4	-	src/lib.rs:2365	put,try_get_or_insert_mut_with_key	tests::test_try_get_or_insert_mut_with_key
+7	-	src/lib.rs:2267	try_get_or_insert_ref	tests::test_try_get_or_insert_ref
+5	-	src/lib.rs:2241	try_get_or_insert_with_key	tests::test_try_get_or_insert_with_key
+1	-	src/lib.rs:2116	put,unbounded	tests::test_unbounded
+1	-	src/lib.rs:2126	put,with_hasher	tests::test_with_hasher
+9	-	src/lib.rs:29	get,get_mut,put	src/lib.rs - (line 29)
+1	-	src/lib.rs:1648	cap,get	src/lib.rs - LruCache<K,V,S>::cap (line 1648)
+4	-	src/lib.rs:1698	clear,put	src/lib.rs - LruCache<K,V,S>::clear (line 1698)
+3	-	src/lib.rs:1254	put	src/lib.rs - LruCache<K,V,S>::contains (line 1254)
+5	-	src/lib.rs:1459	demote,get,pop_lru,put	src/lib.rs - LruCache<K,V,S>::demote (line 1459)
+4	-	src/lib.rs:1502	find_and_promote,pop_lru,put	src/lib.rs - LruCache<K,V,S>::find_and_promote (line 1502)
+3	-	src/lib.rs:446	get,put	src/lib.rs - LruCache<K,V,S>::get (line 446)
+3	-	src/lib.rs:518	get_key_value,put	src/lib.rs - LruCache<K,V,S>::get_key_value (line 518)
+5	-	src/lib.rs:555	get_key_value,get_key_value_mut,put	src/lib.rs - LruCache<K,V,S>::get_key_value_mut (line 555)
+3	-	src/lib.rs:482	get_mut,put	src/lib.rs - LruCache<K,V,S>::get_mut (line 482)
+4	-	src/lib.rs:600	get_or_insert,put	src/lib.rs - LruCache<K,V,S>::get_or_insert (line 600)
+4	-	src/lib.rs:866	get_or_insert_mut,put	src/lib.rs - LruCache<K,V,S>::get_or_insert_mut (line 866)
+3	-	src/lib.rs:943	get_or_insert_mut_ref	src/lib.rs - LruCache<K,V,S>::get_or_insert_mut_ref (line 943)
+4	-	src/lib.rs:896	get_or_insert_mut_with_key,put	src/lib.rs - LruCache<K,V,S>::get_or_insert_mut_with_key (line 896)
+6	-	src/lib.rs:677	get_or_insert_ref	src/lib.rs - LruCache<K,V,S>::get_or_insert_ref (line 677)
+4	-	src/lib.rs:629	get_or_insert_with_key,put	src/lib.rs - LruCache<K,V,S>::get_or_insert_with_key (line 629)
+2	-	src/lib.rs:1631	is_empty,put	src/lib.rs - LruCache<K,V,S>::is_empty (line 1631)
+0	-	src/lib.rs:1722	put	src/lib.rs - LruCache<K,V,S>::iter (line 1722)
+0	-	src/lib.rs:1749	iter_mut,put	src/lib.rs - LruCache<K,V,S>::iter_mut (line 1749)
+4	-	src/lib.rs:1608	put	src/lib.rs - LruCache<K,V,S>::len (line 1608)
+2	-	src/lib.rs:1138	peek,put	src/lib.rs - LruCache<K,V,S>::peek (line 1138)
+1	-	src/lib.rs:1193	peek_lru,put	src/lib.rs - LruCache<K,V,S>::peek_lru (line 1193)
+1	-	src/lib.rs:1224	peek_mru,put	src/lib.rs - LruCache<K,V,S>::peek_mru (line 1224)
+2	-	src/lib.rs:1165	peek_mut,put	src/lib.rs - LruCache<K,V,S>::peek_mut (line 1165)
+4	-	src/lib.rs:1280	pop,put	src/lib.rs - LruCache<K,V,S>::pop (line 1280)
+5	-	src/lib.rs:1325	pop,pop_entry,put	src/lib.rs - LruCache<K,V,S>::pop_entry (line 1325)
+4	-	src/lib.rs:1362	get,pop_lru,put	src/lib.rs - LruCache<K,V,S>::pop_lru (line 1362)
+4	-	src/lib.rs:1390	get,pop_mru,put	src/lib.rs - LruCache<K,V,S>::pop_mru (line 1390)
+3	-	src/lib.rs:1418	get,pop_lru,promote,put	src/lib.rs - LruCache<K,V,S>::promote (line 1418)
+7	-	src/lib.rs:352	get,push	src/lib.rs - LruCache<K,V,S>::push (line 352)
+5	-	src/lib.rs:330	get,put	src/lib.rs - LruCache<K,V,S>::put (line 330)
+5	-	src/lib.rs:1663	get,put,resize	src/lib.rs - LruCache<K,V,S>::resize (line 1663)
+5	-	src/lib.rs:1549	get,put,retain	src/lib.rs - LruCache<K,V,S>::retain (line 1549)
+5	-	src/lib.rs:727	put,try_get_or_insert	src/lib.rs - LruCache<K,V,S>::try_get_or_insert (line 727)
+4	-	src/lib.rs:993	put,try_get_or_insert_mut	src/lib.rs - LruCache<K,V,S>::try_get_or_insert_mut (line 993)
+5	-	src/lib.rs:1081	try_get_or_insert_mut_ref	src/lib.rs - LruCache<K,V,S>::try_get_or_insert_mut_ref (line 1081)
+5	-	src/lib.rs:1028	put,try_get_or_insert_mut_with_key	src/lib.rs - LruCache<K,V,S>::try_get_or_insert_mut_with_key (line 1028)
+6	-	src/lib.rs:814	try_get_or_insert_ref	src/lib.rs - LruCache<K,V,S>::try_get_or_insert_ref (line 814)
+5	-	src/lib.rs:761	put,try_get_or_insert_with_key	src/lib.rs - LruCache<K,V,S>::try_get_or_insert_with_key (line 761)
+0	-	src/lib.rs:288	unbounded_with_hasher	src/lib.rs - LruCache<K,V,S>::unbounded_with_hasher (line 288)
+0	-	src/lib.rs:269	with_hasher	src/lib.rs - LruCache<K,V,S>::with_hasher (line 269)
+0	-	src/lib.rs:226		src/lib.rs - LruCache<K,V>::new (line 226)
+0	-	src/lib.rs:240	sparse	src/lib.rs - LruCache<K,V>::sparse (line 240)
+0	-	src/lib.rs:253	unbounded	src/lib.rs - LruCache<K,V>::unbounded (line 253)
+0	-	src/lib.rs:3377	get_or_insert,unbounded	src/lib.rs - _test_lifetimes (line 3377)
+0	-	src/lib.rs:3382	peek_lru,unbounded	src/lib.rs - _test_lifetimes (line 3382)

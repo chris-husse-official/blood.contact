@@ -1,0 +1,101 @@
+namespace dashmap_port
+
+priv fn construct_sample_map() -> dashmap.DashMap<i32, str> needs { dashmap.Rust } {
+    let map = dashmap.DashMap.new<i32, str>()
+    map.insert(1, "one")
+    map.insert(10, "ten")
+    map.insert(27, "twenty seven")
+    map.insert(45, "forty five")
+    map
+}
+
+test "read_only::tests::test_properties" {
+    provide { dashmap.Rust } {
+        let map = construct_sample_map()
+        defer map.release()
+        let view = map.duplicate().into_read_only()
+
+        assert view.is_empty() == map.is_empty()
+        assert view.len() == map.len()
+        assert view.capacity() == map.capacity()
+
+        let new_map = view.into_inner()
+        defer new_map.release()
+        assert new_map.is_empty() == map.is_empty()
+        assert new_map.len() == map.len()
+        assert new_map.capacity() == map.capacity()
+    }
+}
+
+test "read_only::tests::test_get" {
+    provide { dashmap.Rust } {
+        let map = construct_sample_map()
+        defer map.release()
+        let view = map.duplicate().into_read_only()
+        defer view.release()
+
+        let all = map.iter()
+        while all.next() is .Some(entry) {
+            let key = entry.key()
+            assert view.contains_key(key)
+
+            let map_entry = dashmap_port.unwrap(map.get(key))
+            assert view.get(key) == .Some(map_entry.value())
+
+            let key_value = dashmap_port.unwrap(view.get_key_value(key))
+            assert key_value.0 == map_entry.key()
+            assert key_value.1 == map_entry.value()
+            map_entry.release()
+            entry.release()
+        }
+        all.release()
+    }
+}
+
+test "read_only::tests::test_iters" {
+    provide { dashmap.Rust } {
+        let map = construct_sample_map()
+        defer map.release()
+        let view = map.duplicate().into_read_only()
+        defer view.release()
+
+        let visited_items: Vec<(i32, str)> = []
+        let items = dashmap.view_iter(view)
+        while items.next() is .Some((key, value)) {
+            let _ = map.contains_key(key)
+            let map_entry = dashmap_port.unwrap(map.get(key))
+            assert key == map_entry.key()
+            assert value == map_entry.value()
+            map_entry.release()
+            visited_items.push((key, value.to_owned()))
+        }
+        items.release()
+
+        let visited_keys: Vec<i32> = []
+        let keys = dashmap.view_keys(view)
+        while keys.next() is .Some(key) {
+            let _ = map.contains_key(key)
+            let map_entry = dashmap_port.unwrap(map.get(key))
+            assert key == map_entry.key()
+            assert view.get(key) == .Some(map_entry.value())
+            map_entry.release()
+            visited_keys.push(key)
+        }
+        keys.release()
+
+        let visited_values: Vec<str> = []
+        let values = dashmap.view_values(view)
+        while values.next() is .Some(value) { visited_values.push(value.to_owned()) }
+        values.release()
+
+        let all = map.iter()
+        while all.next() is .Some(entry) {
+            let (key, value) = (entry.key(), entry.value())
+            assert visited_keys.contains(key)
+            assert visited_values.contains(value)
+            assert visited_items.any({ it => it.0 == key && it.1 == value })
+            entry.release()
+        }
+        all.release()
+    }
+}

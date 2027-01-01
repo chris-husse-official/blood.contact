@@ -1,0 +1,110 @@
+/// For all tests, whatever crate they are about.
+namespace slotmap_port
+
+/// What `run` writes before Rust's panic in it ends the program. The process that runs it is a child, so the test goes on.
+pub fn panicked(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("no panic") ?? ()
+    }?
+    std.test.assert_msg(std.sys.wait_exit(status) is .Code(code) && code == 101 && !said.contains("no panic"), "status $status: $said")
+    said
+}
+
+/// QuickCheck's `TestResult::must_fail`: whether `run` panics.
+pub fn must_fail(run: || -> ()) needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } {
+    match try panicked(run) {
+        .Ok(said) => { std.test.assert_msg(said.contains("panicked"), said) }
+        .Err(_) => { std.test.fail_msg("no child process to run it in") }
+    }
+}
+
+/// Runs `property` as often as QuickCheck does: 100 times or a little more, spread over the 8 seeds of a test. The same
+/// seed gives the same values again.
+pub fn quick(seed: u64, property: |mut std.Tape| -> ()) {
+    for trial in 0..13u64 {
+        let tape = std.tape.fresh_biased(1000 * seed + trial)
+        property(mut tape)
+    }
+}
+
+/// `quick` for a property that may discard its values, which is `false`: others are drawn instead of them.
+pub fn quick_or_discard(seed: u64, property: |mut std.Tape| -> bool) needs { std.test.Asserts } {
+    let (trial, held) = (0u64, 0u64)
+    while held < 13 {
+        std.test.assert_msg(trial < 1000, "more than 100 discarded for each one that isn't")
+        let tape = std.tape.fresh_biased(1000 * seed + trial)
+        if property(mut tape) { held += 1 }
+        trial += 1
+    }
+}
+
+/// Fewer than `below` values. QuickCheck's own size is 100.
+pub fn list<T>(mut tape: std.Tape, below: u64, one: |mut std.Tape| -> T) -> Vec<T> {
+    let list: Vec<T> = []
+    for _ in 0..tape.pick(below) { list.push(one(mut tape)) }
+    list
+}
+
+/// Rust's `usize::MAX`: a `usize` is a `u64` in Blood, but no greater number than this reaches Rust.
+pub fn usize_max() -> u64 {
+    if std.os.target() is .Wasm { 4294967295 } else { std.u64.MAX }
+}
+
+/// The values of two places, exchanged, as `std::mem::swap` does.
+pub fn swap(move a: slotmap.Place<str>, move b: slotmap.Place<str>) needs { slotmap.Rust } {
+    let of_a = a.replace(b.get().to_owned())
+    b.set(of_a)
+}
+
+/// Keys as a set of their numbers, each of which stands for one key: a key of Rust's can't be in a `Set`.
+pub fn key_set(keys: [slotmap.DefaultKey]) -> Set<u64> needs { slotmap.Rust } { set_of([k.data().as_ffi() for k in keys]) }
+
+/// What the properties of the crate do, one after the other: what, and with which value.
+pub fn operation(mut tape: std.Tape) -> (u8, u32) { (tape.uint_span(0, 255).to_u8(), tape.uint_span(0, 4294967295).to_u32()) }
+
+/// `Result::unwrap`, where the call can't be left.
+pub fn ok<T: ?Discard, E>(move result: Result<T, E>) -> T {
+    let assert .Ok(value) = move result
+    value
+}
+
+/// `pair == (key, value)`.
+pub fn is_pair(pair: (slotmap.DefaultKey, i32), key: slotmap.DefaultKey, value: i32) -> bool needs { slotmap.Rust } {
+    pair.0.eq(key) && pair.1 == value
+}
+
+/// `list.into_iter().collect::<HashSet<_>>()`.
+pub fn set_of<T: std.Clone + std.Eq + std.Hash>(list: [T]) -> Set<T> {
+    let set: Set<T> = Set.new()
+    for x in list { let _ = set.insert(x.clone()) }
+    set
+}
+
+/// `places == None`, as `get_disjoint_mut` gives it for two keys: places have to be released.
+pub fn none_of_2<T: std.Clone + std.Portable + std.Shareable + std.Storable>(move places: Option<(slotmap.Place<T>, slotmap.Place<T>)>) -> bool needs { slotmap.Rust } {
+    match move places {
+        .Some((a, b)) => { a.release(); b.release(); false }
+        .None => true
+    }
+}
+
+pub fn none_of_3<T: std.Clone + std.Portable + std.Shareable + std.Storable>(move places: Option<(slotmap.Place<T>, slotmap.Place<T>, slotmap.Place<T>)>) -> bool needs { slotmap.Rust } {
+    match move places {
+        .Some((a, b, c)) => { a.release(); b.release(); c.release(); false }
+        .None => true
+    }
+}
+
+/// Counts how often one of them ends.
+pub struct CountDrop { priv drops: std.sync.Shared<Atomic<u64>> }
+
+impl std.Ends for CountDrop {
+    fn end(move x: Self) {
+        let CountDrop { drops } = move x
+        let _ = std.sync.Shared.with(drops, { n => n.fetch_add(1, .Relaxed) })
+        drops.release()
+    }
+}
+
+pub fn count_drop(drops: std.sync.Shared<Atomic<u64>>) -> CountDrop { CountDrop { drops: drops.share() } }

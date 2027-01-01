@@ -1,0 +1,179 @@
+namespace slotmap_port
+
+test "dense::tests::check_drops" {
+    provide { slotmap.Rust } {
+        let drops = std.sync.Shared.new(Atomic.new(0u64))
+        defer drops.release()
+
+        {
+            let clone = {
+                // Insert 1000 items.
+                let sm = slotmap.DenseSlotMap.new<slotmap_port.CountDrop>()
+                defer sm.release()
+                let sm_keys = [sm.insert(slotmap_port.count_drop(drops)) for _ in 0..1000]
+
+                // Remove even keys.
+                for i in 0..1000 { if i % 2 == 0 { std.Ends.end(move sm.remove(sm_keys[i])) } }
+
+                // Should only have dropped 500 so far.
+                assert std.sync.Shared.with(drops, { n => n.load(.Relaxed) }) == 500
+
+                // Let's clone ourselves and then die.
+                sm.duplicate()
+            }
+
+            // Now all original items should have been dropped exactly once.
+            assert std.sync.Shared.with(drops, { n => n.load(.Relaxed) }) == 1000
+
+            // Reuse some empty slots.
+            for _ in 0..250 { let _ = clone.insert(slotmap_port.count_drop(drops)) }
+            clone.release()
+        }
+
+        // 1000 + 750 drops in total should have happened.
+        assert std.sync.Shared.with(drops, { n => n.load(.Relaxed) }) == 1750
+    }
+}
+
+test "dense::tests::slotmap_serde" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.SavedDenseSlotMap.with_key<(slotmap.SavedKey, i32)>()
+        defer sm.release()
+        // Self-referential structure.
+        let first = sm.insert_with_key({ k => (k, 23i32) })
+        let second = sm.insert((first, 42))
+
+        // Make some empty slots.
+        let empties = [sm.insert((first, 0)), sm.insert((first, 0))]
+        for k in empties { let _ = sm.remove(k) }
+
+        let third = sm.insert((second, 0))
+        slotmap.saved_dense_at_mut(mut sm, first).with({ mut pair => pair.0 = third })
+
+        let ser = slotmap.dense_to_json(sm)?
+        let de = slotmap.dense_from_json<(slotmap.SavedKey, i32)>(ser)?
+        defer de.release()
+        assert de.len() == sm.len()
+
+        let smkv = [(k.data().as_ffi(), v.0.data().as_ffi(), v.1) for (k, v) in sm.iter()]
+        let dekv = [(k.data().as_ffi(), v.0.data().as_ffi(), v.1) for (k, v) in de.iter()]
+        smkv.sort()
+        dekv.sort()
+        assert smkv == dekv
+    }
+}
+
+test "src/dense.rs - dense::DenseSlotMap<K,V>::as_mut_slices (line 961)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.DenseSlotMap.new<i32>()
+        defer sm.release()
+        let _ = sm.insert(40)
+        let _ = sm.insert(50)
+        let k = sm.insert(60)
+        let (keys, values) = sm.as_mut_slices()
+        let retired: Vec<slotmap.DefaultKey> = []
+        for i in 0..keys.len() {
+            values[i] += 5
+            if values[i] >= 65 { retired.push(keys[i]) }
+        }
+        assert retired.len() == 1 && retired[0].eq(k)
+    }
+}
+
+test "src/dense.rs - dense::DenseSlotMap<K,V>::as_slices (line 940)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.DenseSlotMap.new<i32>()
+        defer sm.release()
+        let _ = sm.insert(10)
+        let _ = sm.insert(8)
+        let _ = sm.insert(6)
+        let (keys, values) = sm.as_slices()
+        for i in 0..keys.len() { assert slotmap.dense_at(sm, keys[i]) == values.get(i) }
+    }
+}
+
+test "src/dense.rs - dense::DenseSlotMap<K,V>::get_disjoint_unchecked_mut (line 727)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.DenseSlotMap.new<str>()
+        defer sm.release()
+        let ka = sm.insert("butter")
+        let kb = sm.insert("apples")
+        let (a, b) = sm.get_disjoint_unchecked_mut(ka, kb)
+        slotmap_port.swap(move a, move b)
+        assert slotmap.dense_at(sm, ka) == "apples"
+        assert slotmap.dense_at(sm, kb) == "butter"
+    }
+}
+
+test "src/dense.rs - dense::DenseSlotMap<K,V>::get_unchecked (line 584)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.DenseSlotMap.new<str>()
+        defer sm.release()
+        let key = sm.insert("bar")
+        assert sm.get_unchecked(key) == "bar"
+        let _ = sm.remove(key)
+        // sm.get_unchecked(key) is now dangerous!
+    }
+}
+
+test "src/dense.rs - dense::DenseSlotMap<K,V>::get_unchecked_mut (line 636)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.DenseSlotMap.new<str>()
+        defer sm.release()
+        let key = sm.insert("foo")
+        sm.get_unchecked_mut(key).set("bar")
+        assert slotmap.dense_at(sm, key) == "bar"
+        let _ = sm.remove(key)
+        // sm.get_unchecked_mut(key) is now dangerous!
+    }
+}
+
+test "src/dense.rs - dense::DenseSlotMap<K,V>::keys_as_slice (line 871)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.DenseSlotMap.new<i32>()
+        defer sm.release()
+        let k1 = sm.insert(1)
+        let k2 = sm.insert(2)
+        let _ = sm.remove(k1)
+        let _ = sm.insert(3)
+        let key_slice = sm.keys_as_slice()
+
+        // The order is arbitrary, but we can check if the keys are present.
+        assert key_slice.any({ k => k.eq(k2) })
+        assert key_slice.len() == 2
+
+        // The keys correspond to the values.
+        assert sm.values_as_slice().get(0) == slotmap.dense_at(sm, key_slice[0])
+    }
+}
+
+// Differs: `for n in mut slice` is what `iter_mut` does.
+test "src/dense.rs - dense::DenseSlotMap<K,V>::values_as_mut_slice (line 918)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.DenseSlotMap.new<i32>()
+        let _ = sm.insert(1)
+        let _ = sm.insert(2)
+        let _ = sm.insert(3)
+        sm.values_as_mut_slice().with({ mut slice => for n in mut slice { n *= 3 } })
+        let values: Set<i32> = slotmap_port.set_of([v for (_, v) in sm.into_iter()])
+        let check: Set<i32> = slotmap_port.set_of([3, 6, 9])
+        assert values == check
+    }
+}
+
+test "src/dense.rs - dense::DenseSlotMap<K,V>::values_as_slice (line 894)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.DenseSlotMap.new<i32>()
+        defer sm.release()
+        let _ = sm.insert(10)
+        let _ = sm.insert(20)
+        let _ = sm.insert(30)
+        let value_slice = sm.values_as_slice()
+        let values: Set<i32> = slotmap_port.set_of([v for v in value_slice])
+        let check: Set<i32> = slotmap_port.set_of([10, 20, 30])
+        assert values == check
+
+        // The keys correspond to the values.
+        assert value_slice.get(0) == slotmap.dense_at(sm, sm.keys_as_slice()[0])
+    }
+}

@@ -1,0 +1,9 @@
+# See docs/porting.md. The commit is the one that the published version was made of.
+[upstream]
+name = "quick_cache"
+version = "0.6.24"
+repository = "https://github.com/arthurprs/quick-cache"
+commit = "3a1461084b86ce433198e44bcf16aa07837eaa6e"
+licence = "MIT"
+# How its own tests are run, from the features to the packages.
+test = []

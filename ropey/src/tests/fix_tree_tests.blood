@@ -1,0 +1,16 @@
+/// The tests in `tests/fix_tree.rs`.
+namespace ropey_port
+
+test "tests/fix_tree.rs - remove_at_chunk_boundery" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ropey.test_file("medium.txt"))
+        defer r.release()
+        // remove exactly at a chunk boundry
+        // to trigger an edgecase in fix_tree_seam
+        r.remove(.Included(31354), .Excluded(58881))
+
+        // Verify rope integrity
+        r.assert_integrity_of_tree()
+        r.assert_invariants_of_tree()
+    }
+}

@@ -1,0 +1,85 @@
+namespace regex_port
+
+test "tests/lib.rs - regression::invalid_regexes_no_crash" {
+    provide { regex.Rust } {
+        assert regex_port.is_err(try regex.Regex.new("(*)"))
+        assert regex_port.is_err(try regex.Regex.new("(?:?)"))
+        assert regex_port.is_err(try regex.Regex.new("(?)"))
+        assert regex_port.is_err(try regex.Regex.new("*"))
+    }
+}
+
+test "tests/lib.rs - regression::regression_many_repeat_stack_overflow" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new("^.{1,2500}")?
+        defer re.release()
+        assert [m.range_pair() for m in re.find_iter("a")] == [(0, 1)]
+    }
+}
+
+test "tests/lib.rs - regression::regression_invalid_repetition_expr" {
+    provide { regex.Rust } {
+        assert regex_port.is_err(try regex.Regex.new("(?m){1,1}"))
+    }
+}
+
+test "tests/lib.rs - regression::regression_invalid_flags_expression" {
+    provide { regex.Rust } {
+        assert !regex_port.is_err(try regex.Regex.new("(((?x)))"))
+    }
+}
+
+test "tests/lib.rs - regression::regression_captures_rep" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"([a-f]){2}(?P<foo>[x-z])")?
+        defer re.release()
+        let assert .Some(caps) = re.captures("abx")
+        defer caps.release()
+        assert caps.named("foo") == "x"
+    }
+}
+
+test "tests/lib.rs - regression::regression_nfa_stops1" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"\bs(?:[ab])")?
+        defer re.release()
+        assert [m for m in re.find_iter(b"s\xe4")].len() == 0
+    }
+}
+
+test "tests/lib.rs - regression::regression_bad_word_boundary" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?i:(?:\b|_)win(?:32|64|dows)?(?:\b|_))")?
+        defer re.release()
+        let hay = "ubi-Darwin-x86_64.tar.gz"
+        assert !re.is_match(hay)
+        let hay = "ubi-Windows-x86_64.zip"
+        assert re.is_match(hay)
+    }
+}
+
+test "tests/lib.rs - regression::regression_unicode_perl_not_enabled" {
+    provide { regex.Rust } {
+        let pat = r"(\d+\s?(years|year|y))?\s?(\d+\s?(months|month|m))?\s?(\d+\s?(weeks|week|w))?\s?(\d+\s?(days|day|d))?\s?(\d+\s?(hours|hour|h))?"
+        assert !regex_port.is_err(try regex.Regex.new(pat))
+    }
+}
+
+test "tests/lib.rs - regression::regression_big_regex_overflow" {
+    provide { regex.Rust } {
+        let pat = r" {2147483516}{2147483416}{5}"
+        assert regex_port.is_err(try regex.Regex.new(pat))
+    }
+}
+
+test "tests/lib.rs - regression::regression_complete_literals_suffix_incorrect" {
+    provide { regex.Rust } {
+        let needles: Vec<str> = ["aA", "bA", "cA", "dA", "eA", "fA", "gA", "hA", "iA", "jA", "kA", "lA", "mA", "nA", "oA", "pA", "qA", "rA", "sA", "tA", "uA", "vA", "wA", "xA", "yA", "zA"]
+        let pattern = ""
+        for needle in needles { pattern.push(if pattern == "" { needle } else { "|$needle" }) }
+        let re = regex.Regex.new(pattern)?
+        defer re.release()
+        let hay = "FUBAR"
+        assert [m for m in re.find_iter(hay)].len() == 0
+    }
+}

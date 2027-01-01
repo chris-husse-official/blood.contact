@@ -1,0 +1,43 @@
+/// For all tests, whatever crate they are about.
+namespace smallvec_port
+
+/// What `run` writes before Rust's panic in it ends the program. The process that runs it is a child, so the test goes on.
+pub fn panicked(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("no panic") ?? ()
+    }?
+    std.test.assert_msg(std.sys.wait_exit(status) is .Code(code) && code == 101 && !said.contains("no panic"), "status $status: $said")
+    said
+}
+
+/// What Blood writes before a trap of its own in `run` ends the program, as where Rust's closure or `drop` panics.
+pub fn trapped(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("no trap") ?? ()
+    }?
+    std.test.assert_msg(!(std.sys.wait_exit(status) is .Code(0)) && !said.contains("no trap"), "status $status: $said")
+    said
+}
+
+/// Copies of what a slice of Rust's holds.
+pub fn listed<T: std.Clone + std.Portable + std.Shareable + std.Storable>(values: smallvec.Values<T>) -> Vec<T> needs { smallvec.Rust } {
+    let list: Vec<T> = []
+    for i in 0..values.len() { list.push(copied(values.get(i))) }
+    list
+}
+
+/// What an iterator still has.
+pub fn rest<T>(next: || -> Option<T>) -> Vec<T> {
+    let list: Vec<T> = []
+    while next() is .Some(x) { list.push(x) }
+    list
+}
+
+priv fn copied<T: std.Clone>(value: T) -> T { value.clone() }
+
+/// Rust's `usize::MAX`: a `usize` is a `u64` in Blood, but no greater number than this reaches Rust.
+pub fn usize_max() -> u64 {
+    if std.os.target() is .Wasm { 4294967295 } else { std.u64.MAX }
+}

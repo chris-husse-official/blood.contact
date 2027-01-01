@@ -1,0 +1,23 @@
+[package]
+name = "ropey-bridge"
+version = "0.0.0"
+edition = "2024"
+
+# Blood calls the library by this name.
+[lib]
+name = "ropey"
+
+[dependencies]
+# `small_chunks`: chunks of 9 bytes, as the crate has them in its own unit tests. With those of 984 bytes that everybody else gets, a
+# text in a test is one chunk, and there is nothing to go wrong between two.
+upstream = { package = "ropey", version = "=1.6.1", features = ["small_chunks"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }
+
+# A workspace of its own, so that no other port has a say in the versions of `Cargo.lock`.
+[workspace]
+
+# On purpose: `cargo blood build` has to override it, or a panic would kill the Blood process.
+[profile.release]
+panic = "abort"

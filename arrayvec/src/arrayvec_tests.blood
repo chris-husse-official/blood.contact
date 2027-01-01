@@ -1,0 +1,272 @@
+namespace arrayvec_port
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::new (line 74)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec16.new<i32>()
+        defer array.release()
+        array.push(1)
+        array.push(2)
+        assert arrayvec_port.listed(array.as_slice()) == [1, 2]
+        assert array.capacity() == 16
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::new_const (line 96)" {
+    provide { arrayvec.Rust } {
+        arrayvec.ArrayVec1024.new_const<u8>().release()
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::len (line 108)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec3.from_array<i32>([1, 2, 3])
+        defer array.release()
+        let _ = array.pop()
+        assert array.len() == 2
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::is_empty (line 120)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec1.from_array<i32>([1])
+        defer array.release()
+        let _ = array.pop()
+        assert array.is_empty() == true
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::capacity (line 132)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec3.from_array<i32>([1, 2, 3])
+        defer array.release()
+        assert array.capacity() == 3
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::is_full (line 143)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec1.new<i32>()
+        defer array.release()
+        assert !array.is_full()
+        array.push(1)
+        assert array.is_full()
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::remaining_capacity (line 155)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec3.from_array<i32>([1, 2, 3])
+        defer array.release()
+        let _ = array.pop()
+        assert array.remaining_capacity() == 1
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::push (line 170)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec2.new<i32>()
+        defer array.release()
+        array.push(1)
+        array.push(2)
+        assert arrayvec_port.listed(array.as_slice()) == [1, 2]
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::try_push (line 190)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec2.new<i32>()
+        defer array.release()
+        let push1 = try array.try_push(1)
+        let push2 = try array.try_push(2)
+        assert push1 is .Ok(_)
+        assert push2 is .Ok(_)
+
+        assert arrayvec_port.listed(array.as_slice()) == [1, 2]
+
+        let overflow = try array.try_push(3)
+
+        assert overflow is .Err(_)
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::truncate (line 242)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec5.from_array<i32>([1, 2, 3, 4, 5])
+        defer array.release()
+        array.truncate(3)
+        assert arrayvec_port.listed(array.as_slice()) == [1, 2, 3]
+        array.truncate(4)
+        assert arrayvec_port.listed(array.as_slice()) == [1, 2, 3]
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::insert (line 276)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec2.new<str>()
+        defer array.release()
+        array.insert(0, "x")
+        array.insert(0, "y")
+        assert arrayvec_port.listed(array.as_slice()) == ["y", "x"]
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::try_insert (line 300)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec2.new<str>()
+        defer array.release()
+        assert (try array.try_insert(0, "x")) is .Ok(_)
+        assert (try array.try_insert(0, "y")) is .Ok(_)
+        assert (try array.try_insert(0, "z")) is .Err(_)
+        assert arrayvec_port.listed(array.as_slice()) == ["y", "x"]
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::pop (line 341)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec2.new<i32>()
+        defer array.release()
+        array.push(1)
+
+        assert array.pop() == .Some(1)
+        assert array.pop() == .None
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::swap_remove (line 363)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec3.from_array<i32>([1, 2, 3])
+        defer array.release()
+        assert array.swap_remove(0) == 1
+        assert arrayvec_port.listed(array.as_slice()) == [3, 2]
+
+        assert array.swap_remove(1) == 2
+        assert arrayvec_port.listed(array.as_slice()) == [3]
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::swap_pop (line 388)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec3.from_array<i32>([1, 2, 3])
+        defer array.release()
+        assert array.swap_pop(0) == .Some(1)
+        assert arrayvec_port.listed(array.as_slice()) == [3, 2]
+
+        assert array.swap_pop(10) == .None
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::remove (line 413)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec3.from_array<i32>([1, 2, 3])
+        defer array.release()
+        let removed_elt = array.remove(0)
+        assert removed_elt == 1
+        assert arrayvec_port.listed(array.as_slice()) == [2, 3]
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::pop_at (line 434)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec3.from_array<i32>([1, 2, 3])
+        defer array.release()
+        assert array.pop_at(0).is_some()
+        assert arrayvec_port.listed(array.as_slice()) == [2, 3]
+
+        assert array.pop_at(2).is_none()
+        assert array.pop_at(10).is_none()
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::retain (line 459)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec4.from_array<i32>([1, 2, 3, 4])
+        defer array.release()
+        array.retain({ x => x & 1 != 0 })
+        assert arrayvec_port.listed(array.as_slice()) == [1, 3]
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::try_extend_from_slice (line 591)" {
+    provide { arrayvec.Rust } {
+        let vec = arrayvec.U64s10.new()
+        defer vec.release()
+        vec.push(1)
+        vec.try_extend_from_slice([2, 3])?
+        assert vec.as_slice() == [1, 2, 3]
+    }
+}
+
+// Differs: what `collect` gets is a list, which the crate goes through as through the iterator.
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::drain (line 635)" {
+    provide { arrayvec.Rust } {
+        let v1 = arrayvec.ArrayVec3.from_array<i32>([1, 2, 3])
+        defer v1.release()
+        let drained = [x for x in v1.drain(.Included(0), .Excluded(2))]
+        let v2 = arrayvec.ArrayVec3.from_iter<i32>(drained)
+        defer v2.release()
+        assert arrayvec_port.listed(v1.as_slice()) == [3]
+        assert arrayvec_port.listed(v2.as_slice()) == [1, 2]
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::take (line 716)" {
+    provide { arrayvec.Rust } {
+        let v = arrayvec.ArrayVec4.from_array<i32>([0, 1, 2, 3])
+        defer v.release()
+        let (array, same) = v.take().into_inner_or_self()
+        let assert .Some(array) = array
+        assert [0i32, 1, 2, 3] == array
+        assert v.is_empty()
+        match move same { .Some(rest) => rest.release(), .None => {} }
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP> (line 786)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec3.from_array<i32>([1, 2, 3])
+        defer array.release()
+        assert array.len() == 3
+        assert array.capacity() == 3
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP> (line 811)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec4.try_from_slice<i32>([1, 2, 3])?
+        defer array.release()
+        assert array.len() == 3
+        assert array.capacity() == 4
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::&'aArrayVec<T,CAP> (line 838)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec3.from_array<i32>([1, 2, 3])
+        defer array.release()
+        let all = array.as_slice()
+        for i in 0..all.len() {
+            // ...
+            let _ = all.get(i)
+        }
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::&'amutArrayVec<T,CAP> (line 855)" {
+    provide { arrayvec.Rust } {
+        let array = arrayvec.ArrayVec3.from_array<i32>([1, 2, 3])
+        defer array.release()
+        for elt in array.iter_mut() {
+            // ...
+            elt.release()
+        }
+    }
+}
+
+test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP> (line 874)" {
+    provide { arrayvec.Rust } {
+        for elt in arrayvec.ArrayVec3.from_array<i32>([1, 2, 3]).into_iter() {
+            // ...
+            let _ = elt
+        }
+    }
+}

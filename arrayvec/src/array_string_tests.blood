@@ -1,0 +1,109 @@
+namespace arrayvec_port
+
+test "src/array_string.rs - array_string::ArrayString<CAP>::new (line 57)" {
+    provide { arrayvec.Rust } {
+        let string = arrayvec.ArrayString16.new()
+        string.push_str("foo")
+        assert string.to_string() == "foo"
+        assert string.capacity() == 16
+    }
+}
+
+test "src/array_string.rs - array_string::ArrayString<CAP>::new_const (line 76)" {
+    provide { arrayvec.Rust } {
+        let _ = arrayvec.ArrayString1024.new_const()
+    }
+}
+
+test "src/array_string.rs - array_string::ArrayString<CAP>::from (line 100)" {
+    provide { arrayvec.Rust } {
+        let string = arrayvec.ArrayString3.from("foo")?
+        assert string.to_string() == "foo"
+        assert string.len() == 3
+        assert string.capacity() == 3
+    }
+}
+
+test "src/array_string.rs - array_string::ArrayString<CAP>::from_byte_string (line 118)" {
+    provide { arrayvec.Rust } {
+        let _ = arrayvec.ArrayString11.from_byte_string(['h', 'e', 'l', 'l', 'o', ' ', 'w', 'o', 'r', 'l', 'd'])?
+    }
+}
+
+test "src/array_string.rs - array_string::ArrayString<CAP>::zero_filled (line 138)" {
+    provide { arrayvec.Rust } {
+        let string = arrayvec.ArrayString16.zero_filled()
+        assert string.len() == 16
+    }
+}
+
+test "src/array_string.rs - array_string::ArrayString<CAP>::capacity (line 159)" {
+    provide { arrayvec.Rust } {
+        let string = arrayvec.ArrayString3.new()
+        assert string.capacity() == 3
+    }
+}
+
+test "src/array_string.rs - array_string::ArrayString<CAP>::is_full (line 170)" {
+    provide { arrayvec.Rust } {
+        let string = arrayvec.ArrayString1.new()
+        assert !string.is_full()
+        string.push_str("A")
+        assert string.is_full()
+    }
+}
+
+test "src/array_string.rs - array_string::ArrayString<CAP>::remaining_capacity (line 182)" {
+    provide { arrayvec.Rust } {
+        let string = arrayvec.ArrayString3.from("abc")?
+        let _ = string.pop()
+        assert string.remaining_capacity() == 1
+    }
+}
+
+test "src/array_string.rs - array_string::ArrayString<CAP>::push (line 197)" {
+    provide { arrayvec.Rust } {
+        let string = arrayvec.ArrayString2.new()
+        string.push(std.text.Char('a'))
+        string.push(std.text.Char('b'))
+        assert string.to_string() == "ab"
+    }
+}
+
+test "src/array_string.rs - array_string::ArrayString<CAP>::push_str (line 249)" {
+    provide { arrayvec.Rust } {
+        let string = arrayvec.ArrayString2.new()
+        string.push_str("a")
+        string.push_str("d")
+        assert string.to_string() == "ad"
+    }
+}
+
+test "src/array_string.rs - array_string::ArrayString<CAP>::pop (line 302)" {
+    provide { arrayvec.Rust } {
+        let s = arrayvec.ArrayString3.from("foo")?
+        assert s.pop() == .Some(std.text.Char('o'))
+        assert s.pop() == .Some(std.text.Char('o'))
+        assert s.pop() == .Some(std.text.Char('f'))
+        assert s.pop() == .None
+    }
+}
+
+test "src/array_string.rs - array_string::ArrayString<CAP>::truncate (line 329)" {
+    provide { arrayvec.Rust } {
+        let string = arrayvec.ArrayString6.from("foobar")?
+        string.truncate(3)
+        assert string.to_string() == "foo"
+        string.truncate(4)
+        assert string.to_string() == "foo"
+    }
+}
+
+test "src/array_string.rs - array_string::ArrayString<CAP>::remove (line 359)" {
+    provide { arrayvec.Rust } {
+        let s = arrayvec.ArrayString3.from("foo")?
+        assert s.remove(0) == 'f'
+        assert s.remove(1) == 'o'
+        assert s.remove(0) == 'o'
+    }
+}
