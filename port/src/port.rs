@@ -114,7 +114,7 @@ pub fn all(root: &Path) -> Result<Vec<String>, String> {
 }
 
 /// The lines `By hand: <gap>.` in the bridges of crates whose own tests are not ported: the file of each, and the gap. One
-/// with `//!` is for all that is in its file.
+/// with `//!` is for all that is in its file, and what stands in brackets behind the name says more.
 pub fn others_by_hand(root: &Path, gaps: &Gaps) -> Result<Vec<(String, String)>, String> {
     let entries = std::fs::read_dir(root).map_err(|error| format!("{}: {error}", root.display()))?;
     let dirs = entries.flatten().map(|e| e.path());
@@ -125,9 +125,13 @@ pub fn others_by_hand(root: &Path, gaps: &Gaps) -> Result<Vec<(String, String)>,
             let path = file.display().to_string();
             let source = std::fs::read_to_string(&file).map_err(|error| format!("{path}: {error}"))?;
             for line in source.lines().map(str::trim) {
-                let said = line.strip_prefix("///").or(line.strip_prefix("//!"));
-                let Some(gap) = said.and_then(|l| l.strip_prefix(" By hand: ")) else { continue };
-                let gap = gap.trim_end_matches('.');
+                let is_doc = line.starts_with("///") || line.starts_with("//!");
+                let Some((_, said)) = line.split_once("By hand: ").filter(|_| is_doc) else { continue };
+                let gap = said.split(['.', '(']).next().unwrap_or("").trim_end();
+                // A reason in words, where nothing is missing that could be built.
+                if gap.contains(' ') {
+                    continue;
+                }
                 if !gaps.contains_key(gap) {
                     return Err(format!("{path}: it names the gap `{gap}`, which gaps.toml does not have"));
                 }
@@ -573,13 +577,13 @@ mod tests {
             ("a/port.toml", PORT),
             ("a/bridge/src/lib.rs", BRIDGE),
             ("b/bridge/src/lib.rs", BRIDGE),
-            ("b/bridge/src/data.rs", "//! By hand: g.\n"),
+            ("b/bridge/src/data.rs", "//! By hand: g.\n/// `A::new`. By hand: g (`B`).\n/// By hand: it is a choice.\n"),
         ];
         let root = directory("others", &all);
         let gaps = super::gaps(&root).unwrap();
         let found = others_by_hand(&root, &gaps).unwrap();
         assert!(
-            found.len() == 2 && found.iter().all(|(file, gap)| file.contains("/b/") && gap == "g"),
+            found.len() == 3 && found.iter().all(|(file, gap)| file.contains("/b/") && gap == "g"),
             "{found:?}"
         );
         let error = others_by_hand(&root, &Gaps::new()).unwrap_err();

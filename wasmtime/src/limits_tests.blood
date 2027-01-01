@@ -1,0 +1,96 @@
+/// Fuel and epochs: how a host ends what does not end by itself.
+namespace wasmtime_port
+
+priv const LOOPS: str = r#"
+(module
+  (func (export "forever") (loop $again (br $again)))
+  (func (export "fibonacci") (param $n i32) (result i32)
+    (if (result i32) (i32.lt_s (local.get $n) (i32.const 2))
+      (then (local.get $n))
+      (else (i32.add
+        (call 1 (i32.sub (local.get $n) (i32.const 1)))
+        (call 1 (i32.sub (local.get $n) (i32.const 2))))))))"#
+
+/// An engine with these settings, and a store that has an instance of `LOOPS`.
+priv fn limited<T: std.Portable + std.Shareable + std.Storable + std.Ends>(move state: T, fuel: bool) -> (wasmtime.Engine, wasmtime.Store<T>, wasmtime.Instance) needs { wasmtime.Rust } fails { wasmtime.Failure, wasmtime.Error } {
+    let config = wasmtime.Config.new()
+    defer config.release()
+    if fuel { config.consume_fuel(true).release() } else { config.epoch_interruption(true).release() }
+    let engine = wasmtime.Engine.new(config)?
+    errdefer engine.release()
+    let module = wasmtime.module(engine, LOOPS)?
+    defer module.release()
+    let store: wasmtime.Store<T> = wasmtime.Store.new(engine, move state)
+    errdefer store.release()
+    let linker: wasmtime.Linker<T> = wasmtime.Linker.new(engine)
+    defer linker.release()
+    let instance = wasmtime.instantiate(linker, mut store, module)?
+    (move engine, move store, instance)
+}
+
+/// `examples/fuel.rs`
+test "fuel" {
+    provide { wasmtime.Rust } {
+        let (engine, store, instance) = limited((), true)?
+        defer { store.release(); engine.release() }
+        store.set_fuel(10_000)?
+        let context = store.as_context_mut()
+        defer context.release()
+        let fibonacci = func(instance, mut context, "fibonacci")?
+        let burned: Vec<u64> = []
+        let stopped = loop (n: i32 = 1) {
+            let before = context.get_fuel()?
+            match try fibonacci.invoke(mut context, [.I32(n)]) {
+                .Ok(_) => burned.push(before - context.get_fuel()?)
+                .Err(e) => { assert e.reason == .Trap(.OutOfFuel); break n }
+            }
+            context.set_fuel(10_000)?
+            continue(n + 1)
+        }
+        assert burned == wasmtime.oracle_fuel(LOOPS, 10_000) && burned.len() > 10 && stopped.to_u64() == burned.len() + 1
+        assert (try func(instance, mut context, "forever")?.invoke(mut context, [])) is .Err(e) && e.reason == .Trap(.OutOfFuel)
+        assert context.get_fuel()? == 0
+    }
+    provide { wasmtime.Rust } {
+        let (store, _) = started((), LOOPS)?
+        defer store.release()
+        assert (try store.set_fuel(1)) is .Err(e) && e.message.contains("fuel is not configured")
+    }
+}
+
+/// `examples/epochs.rs`: another thread says that it is time.
+test "an epoch that another thread ends" {
+    provide { wasmtime.Rust, std.tasks.PoolTasks } {
+        let (engine, store, instance) = limited((), false)?
+        defer { store.release(); engine.release() }
+        store.set_epoch_deadline(1)
+        let context = store.as_context_mut()
+        defer context.release()
+        let forever = func(instance, mut context, "forever")?
+        scope {
+            let ticks = fork { std.tasks.sleep(std.time.millis(20)) ?? (); engine.increment_epoch() }
+            assert (try forever.invoke(mut context, [])) is .Err(e) && e.reason == .Trap(.Interrupt)
+            ticks.join_ok()
+        }
+    }
+}
+
+/// `Store::epoch_deadline_callback`
+test "a closure that decides whether to go on" {
+    provide { wasmtime.Rust } {
+        let (engine, store, instance) = limited(0u64, false)?
+        defer { store.release(); engine.release() }
+        store.set_epoch_deadline(1)
+        // No tick from now, so it is asked again at the next turn of the loop.
+        wasmtime.on_epoch(mut store, 5u64, { mut left, mut context =>
+            context.data_mut().with({ mut asked => asked += 1 })
+            left -= 1
+            if left == 0 { .Err(.Host("this took too long")) } else { .Ok(0) }
+        })
+        engine.increment_epoch()
+        let context = store.as_context_mut()
+        defer context.release()
+        assert (try func(instance, mut context, "forever")?.invoke(mut context, [])) is .Err(e) && e.reason == .Host("this took too long")
+        assert context.data() == 5
+    }
+}

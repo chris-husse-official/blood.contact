@@ -191,7 +191,7 @@ _suite package mode dir=suites:
     export BLOOD_DEV_BACKEND=llvm
     flag=--dev
     case $2 in
-        x64) export BLOOD_DEV_BACKEND=x64 BLOOD_DEV_STRICT=1 BLOOD_DEV_STATS="$stats"; : > "$stats" ;;
+        x64) export BLOOD_DEV_BACKEND=x64 BLOOD_DEV_STRICT=1 BLOOD_DEV_STATS="$stats"; rm -f "$stats" "$stats.images" ;;
         release) flag=--release ;;
     esac
     cd "$3/$1"
@@ -209,8 +209,12 @@ _suite package mode dir=suites:
     ran=$(sed -nE 's/^ok .*executed=([0-9]+) .*/\1/p' <<< "$said")
     if [[ $2 == x64 ]]; then
         # Strict mode refuses a run without x64, but not single functions that LLVM has compiled.
-        used=$(< "$stats")
-        if [[ $used != "backend=x64 "*" direct_roots=$ran roots=$ran "*" companion=0 "* ]]; then
+        # A package with more than 512 tests has an image for each 512, and a line of its own for each.
+        used=$(cat "$stats.images" 2> /dev/null) || true
+        sum=$(awk '{ split("", v); for (i = 1; i <= NF; i++) if (split($i, kv, "=") == 2) v[kv[1]] = kv[2]
+                     direct += v["direct_roots"]; roots += v["roots"]; if (v["backend"] != "x64" || v["companion"] != "0") other = 1 }
+                   END { print direct + 0, roots + 0, other + 0 }' <<< "$used")
+        if [[ $sum != "$ran $ran 0" ]]; then
             printf '%s x64: FAILED: the %s tests pass, but not everything was compiled by the x64 backend\n%s\n' "$1" "$ran" "${used:-no statistics: another backend was used}"
             exit 1
         fi
@@ -453,8 +457,16 @@ edits seed="809" seconds="40" lanes="4": _tools
     mkdir -p "{{work_path}}"
     "{{root}}/target/release/edits" --blood "{{blood_path}}" --cargo-blood "{{root}}/target/release/cargo-blood" --work "{{work_path}}/edits" --seed "$1" --seconds "$2" --lanes "$3" --new-every 25
 
-# The suites without sockets on wasm32: in node, and as C that wasm2c makes and clang compiles
-wasm: _tools _wasm-libraries _wasm-all
+# The suites without sockets on wasm32: in node, as C that wasm2c makes and clang compiles, and in a program of Blood with wasmtime in it
+wasm: _tools _wasm-libraries _wasm-host _wasm-all
+
+# The program of Blood that runs the others: wasmtime/src/wasi.blood
+_wasm-host: (_port-library "wasmtime" (root / "wasmtime/rust-out"))
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "{{work_path}}/wasm"
+    cd "{{root}}/wasmtime"
+    BLOOD_DEV_BACKEND=x64 BLOOD_DEV_STRICT=1 "{{blood_path}}" build --dev --db "{{work_path}}/wasm/host-db" wasmtime_port.main -o "{{work_path}}/wasm/host" < /dev/null
 
 # One target directory for each crate, as in `rust`. The two builds of `shapes` for a page's sake come after: two builds
 # of one crate disturb each other.
@@ -503,7 +515,7 @@ _wasm-suite package dir=suites:
     if ! grep -qx "$tests tests, 0 failed" <<< "$said"; then
         printf '%s wasm: FAILED: not all of the %s tests ran\n' "$1" "$tests"; exit 1
     fi
-    printf '%s wasm: %s tests passed in node and through wasm2c, %s bytes%s\n' "$1" "$tests" "$(wc -c < node.wasm)" "$(awk '{ printf "%s%s", NR == 1 ? ". Not these, which start processes or threads: " : ", ", $0 }' left-out)"
+    printf '%s wasm: %s tests passed in node, through wasm2c and in wasmtime, %s bytes%s\n' "$1" "$tests" "$(wc -c < node.wasm)" "$(awk '{ printf "%s%s", NR == 1 ? ". Not these, which start processes or threads: " : ", ", $0 }' left-out)"
 
 # Builds a program of the package in the working directory for wasm32, and as C.
 _wasm-build name main optimize:
@@ -532,18 +544,18 @@ _wasm-build name main optimize:
         echo "$key" > "$dir/key"
     fi
 
-# Builds a program like `_wasm-build`, runs it both ways, and writes what it wrote. It must end with `status`, and
-# write the same both ways.
-_wasm-run name main status:
+# Builds a program like `_wasm-build`, runs it in all three ways, and writes what it wrote. It must end with `status`,
+# and write the same each time.
+_wasm-run name main status input="/dev/null":
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{invocation_directory()}}"
     "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" _wasm-build "$1" "$2" -O1 >&2
     dir="{{work_path}}/wasm/$1"
-    for way in node c; do
+    for way in node c blood; do
         status=0
-        if [[ $way == node ]]; then run=(node --no-warnings "{{root}}/e2e/wasm/run.mjs" "$dir/node.wasm"); else run=("$dir/program"); fi
-        timeout 60 "${run[@]}" < /dev/null > "$dir/$way.out" 2> "$dir/$way.err" || status=$?
+        if [[ $way == node ]]; then run=(node --no-warnings "{{root}}/e2e/wasm/run.mjs" "$dir/node.wasm"); elif [[ $way == c ]]; then run=("$dir/program"); else run=("{{work_path}}/wasm/host" "$dir/node.wasm"); fi
+        timeout 60 "${run[@]}" < "$4" > "$dir/$way.out" 2> "$dir/$way.err" || status=$?
         if ((status != $3)); then
             printf '%s: FAILED: exit %s instead of %s (%s)\n' "$1" "$status" "$3" "$way" >&2
             tail -n 20 "$dir/$way.out" "$dir/$way.err" >&2
@@ -551,23 +563,28 @@ _wasm-run name main status:
         fi
     done
     diff "$dir/node.out" "$dir/c.out" >&2
+    diff "$dir/node.out" "$dir/blood.out" >&2
     cat "$dir/node.out"
 
-# How a panic in Rust ends a program, and a number that Rust's `usize` cannot hold
+# A program that reads, how a panic in Rust ends one, and a number that Rust's `usize` cannot hold
 _wasm-ends:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{root}}/e2e/wasm"
     run() { "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" _wasm-run "$@"; }
+    mkdir -p "{{work_path}}/wasm/words"
+    printf 'b a\nb' > "{{work_path}}/wasm/words/input"
+    words=$(run words wasmapp.words.main 3 "{{work_path}}/wasm/words/input")
+    if [[ $words != $'3 words, 2 different\nb: 2' ]]; then printf 'wasm: FAILED: the words are wrong\n%s\n' "$words"; exit 1; fi
     panic=$(run panic wasmapp.panic.main 134)
     range=$(run range wasmapp.range.main 101)
     if [[ $panic != before || $range != 4294967295.0 ]]; then printf 'wasm: FAILED: a call did not stop the program\n%s\n%s\n' "$panic" "$range"; exit 1; fi
-    for way in node c; do
+    for way in node c blood; do
         if ! grep -q 'asked to panic' "{{work_path}}/wasm/panic/$way.err" || ! grep -q '^wasm trap: ' "{{work_path}}/wasm/panic/$way.err"; then
             printf 'wasm: FAILED: not what a panic says (%s)\n' "$way"; cat "{{work_path}}/wasm/panic/$way.err"; exit 1
         fi
     done
-    printf 'wasm: a panic and a number that is too large trap, in node and through wasm2c\n'
+    printf 'wasm: a panic and a number that is too large trap, in node, through wasm2c and in wasmtime\n'
 
 # A library for a page, which imports nothing
 _wasm-web:

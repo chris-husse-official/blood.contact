@@ -167,7 +167,7 @@ command. `sql` is the hard case: the syntax tree of `sqlparser` has 570 types th
 - `just loop-time` fails if an edit or a new test in `geom` takes more than 1.5 s.
 - In `calls`, with more than 30 tests, a new one checks the whole package again, which is most of the 2.8 s. In `sql`, with 7, it does
   not. Why is not known yet.
-- A new name for an error type is still a build from nothing.
+- A new name for a struct or enum in the signature of a function is still a build from nothing. One for an error in `fails` is not.
 
 ## Lists of texts and trees
 

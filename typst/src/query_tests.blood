@@ -1,0 +1,52 @@
+/// Questions to a document that is there, as `typst query` asks them.
+namespace typst_port
+
+@derive(std.Serde, std.Eq)
+struct Note { page: u32, text: str, tags: Vec<str> }
+
+@derive(std.Serde)
+struct Heading { func: str, level: u32, body: std.json.Value }
+
+priv const REPORT: str = r#"
+#metadata((page: 1, text: "first", tags: ("a", "b"))) <note>
+= One
+== Inner <inner>
+#metadata((page: 2, text: "second", tags: ())) <note>
+= Two
+#figure(rect(), caption: [A box])"#
+
+test "metadata as values of Blood" {
+    provide { typst.Rust } {
+        let world = alone(REPORT)?
+        defer world.release()
+        let document = typst.compile(world)?
+        defer document.release()
+        let notes: Vec<Note> = typst.query(document, world, "<note>", .Some("value"))?
+        assert notes == [Note { page: 1, text: "first", tags: ["a", "b"] }, Note { page: 2, text: "second", tags: [] }]
+        let levels: Vec<u32> = typst.query(document, world, "heading", .Some("level"))?
+        assert levels == [1, 2, 1]
+        let inner: Vec<u32> = typst.query(document, world, "heading.where(level: 2)", .Some("level"))?
+        assert inner == [2]
+        let none: Vec<u32> = typst.query(document, world, "<nothing>", .None)?
+        assert none == []
+    }
+}
+
+/// Why the answer is no list of numbers.
+priv fn why(document: typst.Document, world: typst.World, selector: str, field: Option<view str>) -> str needs { typst.Rust } {
+    match try typst.query<u32>(document, world, selector, field) { .Ok(_) => "found", .Err(why) => why.message }
+}
+
+test "questions that have no answer" {
+    provide { typst.Rust } {
+        let world = alone(REPORT)?
+        defer world.release()
+        let document = typst.compile(world)?
+        defer document.release()
+        assert why(document, world, "heading", .Some("value")).contains("value")
+        assert why(document, world, "1 +", .None) == "expected expression"
+        assert why(document, world, "5", .None).starts_with("expected")
+        // Notes are no numbers.
+        std.test.assert_msg(why(document, world, "<note>", .Some("value")).contains("invalid type"), why(document, world, "<note>", .Some("value")))
+    }
+}

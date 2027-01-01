@@ -3,8 +3,8 @@
 State of 2027-01-01, with the fork of Blood at `5231de34`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
 How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [porting.md](porting.md), speed in [performance.md](performance.md).
 
-**In short:** 32 Rust crates are used from Blood, in 23 test packages with 709 tests, in `opendal/`, `tantivy/` and `datafusion/` with 40, and in the port of `indexmap` with 227 more. 422 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
-debug and release; 15 of these packages and the port also run on wasm32, in node and through wasm2c, without the tests that start processes or threads. **Only `indexmap` is measured by its own tests.** For every other crate the tests are ours: they show that what we tried
+**In short:** 34 Rust crates are used from Blood, in 23 test packages with 730 tests, in `opendal/`, `tantivy/`, `datafusion/`, `wasmtime/` and `typst/` with 82, and in the port of `indexmap` with 227 more. 422 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
+debug and release; 15 of these packages and the port also run on wasm32, in node, through wasm2c and in wasmtime, without the tests that start processes or threads. **Only `indexmap` is measured by its own tests.** For every other crate the tests are ours: they show that what we tried
 works, not that the crate's API is complete.
 
 - [Crates](#crates)
@@ -34,9 +34,11 @@ works, not that the crate's API is complete.
 | `ropey` | 1.6.1 | `conformance/rope` | `rope` (11) | yes | not ported |
 | `tiktoken-rs` | 0.12.1 | `conformance/tokenize` | `tokenize` (4) | yes | not ported |
 | `sqlparser` | 0.64.0 | `conformance/sql` | `sql` (7) | not run | not ported |
-| `rayon` | 1.12.0 | `conformance/kept`, `containers`, `indexmap/bridge` | `kept` (19), `containers` | no threads there | not ported |
+| `rayon` | 1.12.0 | `conformance/kept`, `containers`, `indexmap/bridge` | `kept` (22), `containers` | no threads there | not ported |
 | `petgraph`, `smallvec`, `arrayvec`, `crossbeam-channel`, `quick_cache` | 0.8.3, 1.16.7, 0.7.9, 0.5.17, 0.6.24 | `conformance/containers` | `containers` (25) | yes | not ported |
 | `lru`, `dashmap`, `slotmap` | 0.18.5, 6.2.1, 1.1.1 | `conformance/generic` | `generic` (45) | yes | not ported |
+| `wasmtime` | 47.0.4 | `wasmtime/bridge` | `wasmtime/` (21) | no | not ported |
+| `typst` | 0.15.1 | `typst/bridge` | `typst/` (21) | no | not ported |
 
 Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `lend` (25), `kinds` (343), `nested` (13), `calls` (34), `speed` (4), and `plugin`, a C program with a Blood library.
 
@@ -162,6 +164,26 @@ They hold any type of Blood, and objects of Rust's where the crate does not ask 
 
 Most of these are an alias or a function away: the driver's note says which.
 
+### wasmtime
+
+- **Works:** modules from text and bytes, what they import and export, `Store<T>` and `Linker<T>` with a state of any type of Blood, host functions that are closures of Blood with a state of their own and that see the `Caller`, its state and its memory;
+  typed and untyped calls, memories, globals, tables of functions, linking of modules, `InstancePre`, fuel, epochs with a deadline or a closure, traps as `Reason.Trap(.MemoryOutOfBounds)` with the functions that were running. What a host function fails with
+  comes back to the caller as it was. 35 types and 266 functions, of them 59 of `Config`.
+- **Signals:** wasmtime's handlers come after Blood's and pass on what is not theirs. Traps of WebAssembly are values, also on threads of Blood's and inside each other. A trap of Blood's in a host function ends the program, as in every closure. A fault outside of WebAssembly still gets Blood's report (bug 25).
+- **By hand:** whatever takes `impl AsContext` or `impl AsContextMut`, which is nearly everything that touches a store: it takes a `Context` here, which a store and a caller give with `as_context_mut()`. `func_wrap` and `TypedFunc` have one function for each of some signatures.
+- **Left out:** references as values (`Val` with a function or an `externref` in it: a `Value` says only whether it is null; functions go through tables and exports), `Store::limiter`, `SharedMemory`, tags, `Module::deserialize` (`unsafe`), components, async, and WASI: `wasmtime-wasi` brings tokio and was not tried.
+- **Programs of Blood inside:** `wasmtime/src/wasi.blood` is a host for `wasm32-wasi` whose six functions of WASI are closures of Blood. Every program of `just wasm` runs in it, and writes and ends as in node. They need only `fd_read`, `fd_write`, `proc_exit`, `random_get`, `clock_time_get` and `sched_yield`; a file or an argument would need more.
+- **Not the newest:** 48 and later need `MaybeUninit<[T; N]>::as_mut`, which the nightly in `rust-toolchain.toml` does not have. 52.0.1 is the newest release.
+- From nothing the library takes 7 minutes of processor time, about 2 min 20 s here, and with the dependencies in kache 9 s. The suite adds 2 s to `just check`.
+
+### typst
+
+- **Works:** a `World` whose files and packages come from a closure of Blood's, with the fonts of typst-assets and others from bytes; `sys.inputs` from texts or from any value with serde, the date, documents with their pages, sizes, texts and what they say about themselves, errors and warnings with file, line, column, hints and the calls that led there, PDF with its standards, SVG, and `query` with the answer as values of Blood. PDF and SVG of the readme's document are byte for byte what Rust makes alone.
+- **By hand:** the trait `World`, which Blood cannot implement, so the bridge has one that remembers each file until `forget`; `compile` and `warnings`, which are one function in typst; and what stands in `&[Page]`.
+- **Left out:** HTML, PNG (`typst-render`), bundles, files attached to a PDF, downloading packages (the closure is asked for their files), and looking at the content of a document other than by `query`.
+- typst remembers what it has compiled for all worlds of a process: a program that runs for long calls `typst.evict`.
+- From nothing the dependencies take about 17 minutes of processor time, 3 min 49 s here, and with them in kache the library takes 11 s. The suite takes 5 s. The library has 221 MB, 1.3 GB with what cargo keeps.
+
 ## What the bridge can do, by kind of feature
 
 The table of kinds and positions is in [bridge.md](bridge.md#where-each-kind-can-stand).
@@ -192,7 +214,7 @@ The table of kinds and positions is in [bridge.md](bridge.md#where-each-kind-can
 - `a.eq(b)`, not `a == b`: traits in Blood are pure, and a call into Rust is not.
 - About 250 Blood tasks can wait in calls at the same time (`max(256, 16 x processors)` threads). Started operations have no such limit.
 - A trap inside a closure that Rust calls ends the program. So does a stack overflow in Rust.
-- A library in which something asks for the `TypeId` of a type parameter, or keeps code that makes one (`async_trait`, `erased_serde`, a rayon closure that reads a `T`), is refused as a whole.
+- A library in which something asks for the `TypeId` of a type parameter, or keeps code that makes one (`async_trait`, `erased_serde`, a rayon closure that reads a `T`), is refused as a whole. Only for values that are kept as `dyn Any` is there a mark, `blood::keeps_any`.
 - A generic function is compiled for each combination of sizes: `(3 + exact numbers)^parameters` times. Four parameters would be expensive.
 - `T: Copy` of more than 64 bytes traps at its first use, not when it is compiled.
 - A straight chain of more than 64 types, each in the next, is refused. A ring of types, as in a syntax tree, is not.
@@ -205,18 +227,17 @@ Add new ones at the end of the table, with the smallest program that shows it. "
 
 | # | Where | What happens | Way around | Seen |
 |---|---|---|---|---|
-| 9 | import | Errors in generated source point to `view.bview.json:<line>`, a line of a text that nobody can open | none | 2027-01-01 |
-| 10 | compiler | In a function that gets `mut a`, an object that borrows, a text made in the argument of a call on `a` is refused (`BorrowedReturn`): `a.grow("${a.len()}!")`. The cause is known: a BIR function does not carry what a call lets escape (`own_call_inout_loans`, `compiler/prove/verify_bir_own.blood`) | a `let` before the call | 2027-01-01 |
+| 10 | compiler | In a function that gets `mut a`, an object that borrows, a text made in the argument of a call on `a` is refused (`BorrowedReturn`): `a.grow("${a.len()}!")`. The cause is known: a BIR function does not carry what a call lets escape (`own_call_inout_loans`, `compiler/prove/verify_bir_own.blood`). It is a redesign: the table of what escapes has to go into the format of BIR, and the verifier, which trusts nobody, has to check it. Assuming it for each argument refuses right code, as the comment there says | a `let` before the call | 2027-01-01 |
 | 11 | compiler | A new test in a package with many tests checks the whole package again (about 1 s). Cause unknown, start at `compiler/query/wave/engine.blood` | none | reported 2027-01-01 |
-| 12 | compiler | A new name for an error type is a build from nothing | none | reported 2027-01-01 |
+| 12 | compiler | A new name for a struct or enum that is in the signature of a function makes the whole image anew: 126 of 126 functions, 1.0 s against 0.2 s. It is not about errors, as was reported: a new name for an error in `fails`, a type used only inside a body and one more parameter are patches. `BLOOD_DEV_STATS` has no reason in `.miss`, so it is decided before `x64_project_delta` (`compiler/emit/dev/x64.blood`) | none | measured 2027-01-01 |
 | 13 | justfile | `just kinds 1` ends with a `FAULT`: a shard of so few cases makes a crate without `Values`, and its test names it | depth 2 or 3 | 2027-01-01 |
-| 14 | justfile | `_suite` says that not everything was compiled by the x64 backend if a package has more than about 500 tests: it reads the statistics of the last image only | smaller packages | reported 2027-01-01 |
-| 17 | std | A value with a `Mutex` or an atomic in it, lent to Rust as `&T` or `&[T]`, is refused only by accident: by `let _ = x` in `std/ends.blood` and `let _ = value` in `std/rust/any.blood`. Without these lines a change would reach only a copy. The message does not say what is wrong | keep both lines; a check of its own is missing | review, 2027-01-01 |
+| 17 | std | A value with a `Mutex` or an atomic in it, lent to Rust as `&T` or `&[T]`, is refused only by accident: by `let _ = x` in `std/ends.blood` and `let _ = value` in `std/rust/any.blood`. Without these lines a change would reach only a copy. `blood check` accepts it if the type has `impl std.Ends` by hand, and only a build or test refuses it, with a message about `.clone()` in `std.rust.hold`. Without such an impl the hint asks for `@derive(std.Ends)`, which does not help. No test fails if the lines go. A bound of its own needs a new marker trait next to `Shareable` (`compiler/own/types/classify.blood`, the kinds of bounds and their codec) | keep both lines; a check of its own is missing | review, 2027-01-01 |
 | 20 | driver | A closure of Blood's cannot answer with an object that is `Copy`: `takes a closure that gives a `Bits`, whose bytes only Rust reads`. docs/bridge.md has `y` for this | answer with data | 2027-01-01 |
 | 21 | compiler | A test that ends with `?` on an error of a crate prints its type and tag only, `returned error opendal.OpendalError (tag 1)`, and not its message | `try`, then `assert` on the message | 2027-01-01 |
 | 22 | compiler | 21 of the 407 tests of the fork's `compiler/drive_core/workspace` fail here, most with `PkgFault` (tag 3) for external packages, two in `dc_expect`. No gate runs them. Cause not looked for | none | 2027-01-01 |
 | 23 | compiler | What a link cannot use is refused with `unprovable package link inputs (dev)`, without the file and the reason. Seen with a library over the limit, which was 512 MB and is 2 GB now | look for a file that is missing, too large or a linker script | 2027-01-01 |
 | 24 | driver | `rows.into_iter().map(|x| -> Result<T, E> { .. }).collect::<Result<Vec<T>, E>>()` for a type parameter `T` is refused: std may reuse the room of the old list, and keeps the address of code for that | a loop that pushes | 2027-01-01 |
+| 25 | std | Blood's handler for SIGSEGV, SIGILL and SIGFPE raises the signal again to end the program by it, and relies on `SA_RESETHAND` for that. If a library has put its own handler before it that passes the signal on, as wasmtime does, the handler gets the signal a second time and ends the program with `exit 139` instead. The report is complete. `wasmtime/src/ends_tests.blood` has it | none needed. `signal(signo, SIG_DFL)` before the `raise` in `compiler/llvm/llvm_crash_unwind.blood` would do | 2027-01-01 |
 
 Smaller things that are known: a closure that Rust keeps, or that gets a `mut`, costs 2.5 ns more per call than one that Rust only borrows. `None` for an object as an argument still makes a box. Arrays of values that have to be ended cannot be taken apart
 in Blood. A type parameter that the user never wrote (`T0`) appears in some messages and has to be written if the others are. A pool of eight x64 workers is shared by all sessions of a user.

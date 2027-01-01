@@ -141,9 +141,9 @@ priv fn end_on_threads() needs { kept.Rust } {
 
 /// Whether `run`, which does the same each time, leaves nothing on the heap of `malloc`. What is left behind once is left behind
 /// each time. But `malloc` itself takes 32 bytes now and then, where it gets more memory from the system: so one time out of
-/// five without more is enough.
+/// twenty without more is enough. Five were too few: what it keeps needs up to six times to settle.
 priv fn leaves_nothing(run: || -> ()) -> bool needs { kept.Rust } {
-    for _ in 0..5 {
+    for _ in 0..20 {
         let before = kept.heap_in_use()
         run()
         if kept.heap_in_use() == before { return true }
@@ -232,6 +232,22 @@ test "answers that the state could lend" {
         assert kept.last_of(3, (LONG.clone(), 0u64), { mut state => state.0.push("!"); state.0.clone() }) == .Some("$LONG!!!")
         assert kept.last_of(2, (LONG.clone(), 0u64), { mut state => state.1 += 1; (state.1, state.0.clone()) }) == .Some((2u64, LONG.clone()))
         assert kept.shared_last_of(3, (LONG.clone(), 5u64), { state => "${state.0} ${state.1}" }) == .Some("$LONG 5")
+    }
+}
+
+priv fn fill_attic() needs { kept.Rust } {
+    let attic = kept.Attic.new()
+    attic.keep(two())
+    attic.keep_number(7)
+    attic.keep(Wide { name: LONG.clone(), parts: [1; 9] })
+    assert attic.number(1) == .Some(7)
+    attic.release()
+}
+
+test "values that Rust keeps as anything" {
+    provide { kept.Rust } {
+        for _ in 0..50 { fill_attic() }
+        assert leaves_nothing({ => for _ in 0..50 { fill_attic() } })
     }
 }
 

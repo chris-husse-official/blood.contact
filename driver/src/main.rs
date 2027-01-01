@@ -104,6 +104,8 @@ fn compile(rustc: &str, args: &[String]) {
         "--check-cfg=cfg(blood)",
         "--check-cfg=cfg(blood_driver, values(any()))",
         "-Zcrate-attr=feature(register_tool)",
+        // For a mark on the crate itself.
+        "-Zcrate-attr=feature(custom_inner_attributes)",
         "-Zcrate-attr=register_tool(blood)",
         // For Blood they are: see `erased::written`.
         "-Atype_alias_bounds",
@@ -248,6 +250,10 @@ impl Callbacks for Build {
         // The first run reported the crate's own lints. The wrappers are not the user's code: a crate
         // with `#![forbid(unsafe_code)]` has kept its promise.
         config.opts.lint_cap = Some(rustc_lint_defs::Level::Allow);
+        if self.wrappers.contains("crate::__blood_any::") {
+            config.override_queries =
+                Some(|_, providers| providers.queries.resolve_instance_raw = told_apart::resolve);
+        }
     }
 
     fn after_crate_root_parsing(&mut self, compiler: &Compiler, krate: &mut rustc_ast::Crate) -> Compilation {

@@ -1,0 +1,52 @@
+/// What is left behind, and what happens when Blood stops in the middle.
+namespace typst_port
+
+/// How a program ends that runs `run`, and what it writes.
+priv fn ended(run: || -> ()) -> (str, str) needs { std.test.TrapChild, std.os.Libc } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("still running") ?? ()
+    }?
+    (match std.sys.wait_exit(status) { .Code(code) => "exit $code", .Signal(signal) => "signal $signal", _ => "else" }, said)
+}
+
+priv fn reads_what_is_not_there(texts: Vec<str>) needs { typst.Rust } fails { typst.Message } {
+    let world = typst.World.new("main.typ", texts.clone(), { texts, move path => .Ok(std.bytes.of_str(texts[path.path.len()])) })?
+    defer world.release()
+    let _ = typst.warnings(world)
+}
+
+test "a trap in the closure that reads files" {
+    provide { std.test.TrapChild, std.os.Libc, typst.Rust } {
+        let (status, said) = ended() { let _ = try reads_what_is_not_there([]) }?
+        std.test.assert_msg(status == "exit 101" && said.contains("blood trap: bounds_check") && !said.contains("still running"), "$status: $said")
+    }
+}
+
+priv fn a_round() needs { typst.Rust } fails { typst.Message } {
+    let world = world_of([("main.typ", "#include \"part.typ\"\n#read(\"gone\")"), ("part.typ", "a part that is long enough for a buffer")])?
+    defer world.release()
+    match try typst.compile(world) { .Ok(document) => document.release(), .Err(_) => () }
+    let good = alone("= Title\n#metadata(5) <n>")?
+    defer good.release()
+    match try typst.compile(good) {
+        .Ok(document) => {
+            defer document.release()
+            let _ = try typst.query<u32>(document, good, "<n>", .Some("value"))
+        }
+        .Err(_) => ()
+    }
+    // typst remembers every result until it is told not to.
+    typst.evict(0)
+}
+
+/// A text that is lost in each round would be over 48,000 bytes. Without a PDF: each one leaves some bytes in Rust alone, too.
+test "nothing is left behind" {
+    provide { typst.Rust } {
+        for _ in 0..500 { a_round()? }
+        let before = typst.heap_in_use()
+        for _ in 0..1000 { a_round()? }
+        let after = typst.heap_in_use()
+        std.test.assert_msg(after < before + 24_000, "$before bytes, then $after")
+    }
+}

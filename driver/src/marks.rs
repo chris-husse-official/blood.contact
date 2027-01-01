@@ -5,7 +5,7 @@ use crate::exact;
 use rustc_ast::token::{Delimiter, Token, TokenKind};
 use rustc_ast::tokenstream::TokenTree;
 use rustc_hir::def::{DefKind, Res};
-use rustc_hir::def_id::{DefId, LocalDefId};
+use rustc_hir::def_id::{CRATE_DEF_ID, DefId, LocalDefId};
 use rustc_hir::{AttrArgs, Attribute, HirId, Node, UseKind};
 use rustc_middle::ty::{self, Ty, TyCtxt};
 use rustc_span::{Ident, Span, Symbol};
@@ -215,7 +215,7 @@ fn check(tcx: TyCtxt<'_>) {
             {
                 let name = attribute.path().iter().map(|s| s.as_str()).collect::<Vec<_>>().join("::");
                 let problem = match name.as_str() {
-                    "blood::skip" | "blood::block_on" | "blood::spawn" | "blood::enter"
+                    "blood::skip" | "blood::block_on" | "blood::spawn" | "blood::enter" | "blood::keeps_any"
                         if !attribute.is_word() =>
                     {
                         "takes no arguments"
@@ -244,6 +244,10 @@ fn check(tcx: TyCtxt<'_>) {
                     "blood::enter" => match kind {
                         Some(DefKind::Fn) => continue,
                         _ => "belongs on the free function that gets a thread ready for your runtime",
+                    },
+                    "blood::keeps_any" => match kind {
+                        Some(DefKind::Mod) if owner.def_id == CRATE_DEF_ID => continue,
+                        _ => "belongs on the crate: `#![cfg_attr(blood, blood::keeps_any)]` at its top",
                     },
                     "blood::expose" => match kind {
                         Some(DefKind::Use | DefKind::TyAlias) => continue,

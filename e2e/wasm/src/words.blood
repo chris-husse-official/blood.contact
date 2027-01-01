@@ -1,0 +1,19 @@
+/// Counts the words of what it reads, and ends with how many there are.
+namespace wasmapp.words
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let input = std.bytes.Bytes.new()
+        while std.sys.Stdio.read_in(mut input)? > 0 {}
+        let words: Map<str, u64> = Map.new()
+        let count: u64 = 0
+        for word in std.text.from_utf8_lossy(input.into_vec()).split_whitespace() {
+            count += 1
+            words.insert(word.clone(), (words.get(word) ?? 0) + 1)
+        }
+        std.sys.Stdio.write_out("$count words, ${words.len()} different\n")?
+        for (word, n) in words.entries() { if n > 1 { std.sys.Stdio.write_out("$word: $n\n")? } }
+        std.sys.Stdio.eprintln("done")
+        count.to_u8()
+    }
+}

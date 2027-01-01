@@ -1,0 +1,66 @@
+/// What several files of tests need.
+namespace typst_port
+
+/// The document of the readme of typst.
+const FIBONACCI: str = r#"
+#set page(width: 10cm, height: auto)
+#set heading(numbering: "1.")
+
+= Fibonacci sequence
+The Fibonacci sequence is defined through the
+recurrence relation $F_n = F_(n-1) + F_(n-2)$.
+It can also be expressed in _closed form:_
+
+$ F_n = round(1 / sqrt(5) phi.alt^n), quad
+  phi.alt = (1 + sqrt(5)) / 2 $
+
+#let count = 8
+#let nums = range(1, count + 1)
+#let fib(n) = (
+  if n <= 2 { 1 }
+  else { fib(n - 1) + fib(n - 2) }
+)
+
+The first #count numbers of the sequence are:
+
+#align(center, table(
+  columns: count,
+  ..nums.map(n => $F_#n$),
+  ..nums.map(n => str(fib(n))),
+))
+"#
+
+/// A world of these files, as pairs of a path and a text. Those of a package start with its name.
+fn world_of(files: Vec<(str, str)>) -> typst.World needs { typst.Rust } fails { typst.Message } {
+    typst.World.new("main.typ", files.clone(), { files, move path =>
+        let name = match path.package { .Some(package) => "$package/${path.path}", .None => path.path }
+        for (known, text) in files {
+            if known == name { return .Ok(std.bytes.of_str(text)) }
+        }
+        .Err(.NotFound)
+    })?
+}
+
+fn alone(text: str) -> typst.World needs { typst.Rust } fails { typst.Message } { world_of([("main.typ", text.clone())])? }
+
+fn says(text: str) -> str needs { typst.Rust } fails { typst.Message } {
+    let world = alone(text)?
+    defer world.release()
+    first_page(world)
+}
+
+/// The text of the first page, or why there is none.
+fn first_page(world: typst.World) -> str needs { typst.Rust } {
+    match try typst.compile(world) {
+        .Ok(document) => { defer document.release(); document.page_text(0) ?? "no page" }
+        .Err(problems) => "error: ${problems.errors[0].message}"
+    }
+}
+
+/// Why there is no document.
+fn problems(world: typst.World) -> typst.Problems needs { typst.Rust, std.test.Asserts } {
+    match try typst.compile(world) {
+        .Ok(document) => { document.release(); std.test.fail_msg("it compiles"); typst.Problems { errors: [], warnings: [] } }
+        .Err(problems) => problems
+    }
+}

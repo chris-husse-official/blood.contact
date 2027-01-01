@@ -1,0 +1,137 @@
+/// A host for programs that Blood makes for `wasm32-wasi`: wasmtime runs them, and what they ask of WASI are closures of
+/// Blood. `just wasm` runs each of its programs in it, as in node. As `wasmtime program.wasm`: what the program writes
+/// comes when it has ended, and its status is the one of this program.
+namespace wasmtime_port
+
+/// What the program sees of the world. The clock goes on by a millisecond each time that it is looked at, and the numbers
+/// come from a seed.
+priv struct Console { input: Vec<u8>, read: u64, output: Vec<u8>, errors: Vec<u8>, clock: u64, random: std.rand.Rng }
+
+/// "Bad file descriptor", as WASI numbers it.
+priv const BADF: i32 = 8
+
+/// Parts of the program's memory. Its addresses are unsigned.
+priv fn load(mut caller: wasmtime.Caller<Console>, at: i32, size: u64) -> Vec<u8> needs { wasmtime.Rust } fails { wasmtime.Failure } {
+    let bytes: Vec<u8> = Vec.filled(size, 0u8)
+    let memory = memory_of(mut caller)?
+    let context = caller.as_context_mut()
+    defer context.release()
+    memory.load(context, at.to_u32().to_u64(), mut bytes)?
+    bytes
+}
+
+priv fn save(mut caller: wasmtime.Caller<Console>, at: i32, bytes: Vec<u8>) needs { wasmtime.Rust } fails { wasmtime.Failure } {
+    let memory = memory_of(mut caller)?
+    let context = caller.as_context_mut()
+    defer context.release()
+    memory.store(mut context, at.to_u32().to_u64(), bytes)?
+}
+
+priv fn memory_of(mut caller: wasmtime.Caller<Console>) -> wasmtime.Memory needs { wasmtime.Rust } fails { wasmtime.Failure } {
+    if caller.get_export("memory") is .Some(found) && found.into_memory() is .Some(memory) { return memory }
+    fail wasmtime.Failure { reason: .Host("the program has no memory"), message: "", frames: [] }
+}
+
+priv fn number(bytes: Vec<u8>, at: u64) -> u32 {
+    let n = 0u32
+    for i in 0u64..4 { n |= bytes[at + i].to_u32() << (8 * i).to_u32() }
+    n
+}
+
+priv fn little_endian(n: u64, size: u64) -> Vec<u8> { [((n >> (8 * i).to_u32()) & 255).to_u8() for i in 0..size] }
+
+/// The buffers of a list of them: an address and a size each.
+priv fn buffers(mut caller: wasmtime.Caller<Console>, at: i32, count: i32) -> Vec<(i32, u64)> needs { wasmtime.Rust } fails { wasmtime.Failure } {
+    let list = load(mut caller, at, count.to_u64() * 8)?
+    [(number(list, 8 * i).to_i32(), number(list, 8 * i + 4).to_u64()) for i in 0..count.to_u64()]
+}
+
+priv fn write(mut caller: wasmtime.Caller<Console>, file: i32, list: i32, count: i32, written: i32) -> i32 needs { wasmtime.Rust } fails { wasmtime.Failure } {
+    if file != 1 && file != 2 { return BADF }
+    let total = 0u64
+    for (at, size) in buffers(mut caller, list, count)? {
+        let bytes = load(mut caller, at, size)?
+        total += size
+        caller.data_mut().with({ mut console => if file == 1 { console.output.append_cloned(bytes) } else { console.errors.append_cloned(bytes) } })
+    }
+    save(mut caller, written, little_endian(total, 4))?
+    0
+}
+
+priv fn read(mut caller: wasmtime.Caller<Console>, file: i32, list: i32, count: i32, done: i32) -> i32 needs { wasmtime.Rust } fails { wasmtime.Failure } {
+    if file != 0 { return BADF }
+    let total = 0u64
+    for (at, size) in buffers(mut caller, list, count)? {
+        let part = caller.data_mut().with({ mut console =>
+            let end = std.num.min(console.read + size, console.input.len())
+            let part = console.input[console.read..end].to_vec()
+            console.read = end
+            part
+        })
+        total += part.len()
+        save(mut caller, at, part)?
+    }
+    save(mut caller, done, little_endian(total, 4))?
+    0
+}
+
+/// Why a function of the host's stops the program.
+priv fn answer<T>(move result: Result<T, wasmtime.Failure>) -> Result<T, wasmtime.Reason> {
+    match move result { .Ok(value) => .Ok(value), .Err(e) => .Err(e.reason) }
+}
+
+/// Runs a program to its end, and gives its status, what it has written, and what has stopped it.
+priv fn run_program(path: str, input: Vec<u8>) -> (i32, Vec<u8>, Vec<u8>) needs { wasmtime.Rust } fails { wasmtime.Failure, wasmtime.Error } {
+    let engine = wasmtime.Engine.default()
+    defer engine.release()
+    let module = wasmtime.Module.from_file(engine, path)?
+    defer module.release()
+    let linker: wasmtime.Linker<Console> = wasmtime.Linker.new(engine)
+    defer linker.release()
+    let wasi = "wasi_snapshot_preview1"
+    wasmtime.wrap_i32x4_to_i32(mut linker, wasi, "fd_write", (), { _, mut caller, file, list, count, written => answer(try write(mut caller, file, list, count, written)) })?
+    wasmtime.wrap_i32x4_to_i32(mut linker, wasi, "fd_read", (), { _, mut caller, file, list, count, done => answer(try read(mut caller, file, list, count, done)) })?
+    wasmtime.wrap_i32(mut linker, wasi, "proc_exit", (), { _, mut _, status => .Err(.Exit(status)) })?
+    wasmtime.wrap_0_to_i32(mut linker, wasi, "sched_yield", (), { _, mut _ => .Ok(0) })?
+    wasmtime.wrap_i32_i32_to_i32(mut linker, wasi, "random_get", (), { _, mut caller, at, size =>
+        let bytes = caller.data_mut().with({ mut console => [(console.random.next() & 255).to_u8() for _ in 0..size.to_u32()] })
+        answer(try { save(mut caller, at, bytes)?; 0 })
+    })?
+    let type = wasmtime.func_type(engine, [.I32, .I64, .I32], [.I32])?
+    wasmtime.func_new(mut linker, wasi, "clock_time_get", move type, (), { _, mut caller, move values =>
+        let now = caller.data_mut().with({ mut console => console.clock += 1_000_000; console.clock })
+        let .I32(at) = values[2] else { return .Err(.Other) }
+        answer(try { save(mut caller, at, little_endian(now, 8))?; [wasmtime.Value.I32(0)] })
+    })?
+    let console = Console { input: input.clone(), read: 0, output: [], errors: [], clock: 0, random: std.rand.seeded(809) }
+    let store: wasmtime.Store<Console> = wasmtime.Store.new(engine, move console)
+    defer store.release()
+    let instance = wasmtime.instantiate(linker, mut store, module)?
+    let context = store.as_context_mut()
+    defer context.release()
+    let .Some(start) = instance.func(mut context, "_start") else { fail wasmtime.Failure { reason: .Other, message: "no program", frames: [] } }
+    let ended = try start.invoke(mut context, [])
+    let (status, why) = match ended {
+        .Ok(_) => (0i32, "")
+        .Err(e) => match e.reason { .Exit(status) => (status, ""), _ => (134i32, "wasm trap: ${e.message}\n") }
+    }
+    context.data_mut().with({ mut console => console.errors.append_cloned(std.bytes.of_str(why)) })
+    let console = context.data()
+    (status, console.output.clone(), console.errors.clone())
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, wasmtime.Failure, wasmtime.Error } {
+    provide { std.sys.Host, wasmtime.Rust } {
+        let args = std.os.args()
+        if args.len() != 1 {
+            std.sys.Stdio.eprintln("usage: wasi PROGRAM.wasm")
+            return 2
+        }
+        let input = std.bytes.Bytes.new()
+        while std.sys.Stdio.read_in(mut input)? > 0 {}
+        let (status, output, errors) = run_program(args[0], input.into_vec())?
+        std.sys.Stdio.write_out(output)?
+        std.sys.Stdio.write_err_bytes(errors)?
+        status.to_u8()
+    }
+}
