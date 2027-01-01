@@ -209,6 +209,7 @@ Add new ones at the end of the table, with the smallest program that shows it. "
 | 19 | driver | A `#[blood::enter]` with an empty body compiles, and the first operation panics with tokio's "no reactor running" | take the body from `conformance/aio/src/lib.rs` | review, 2027-01-01 |
 | 20 | driver | A closure of Blood's cannot answer with an object that is `Copy`: `takes a closure that gives a `Bits`, whose bytes only Rust reads`. docs/bridge.md has `y` for this | answer with data | 2027-01-01 |
 | 21 | compiler | A test that ends with `?` on an error of a crate prints its type and tag only, `returned error opendal.OpendalError (tag 1)`, and not its message | `try`, then `assert` on the message | 2027-01-01 |
+| 22 | compiler | 21 of the 407 tests of the fork's `compiler/drive_core/workspace` fail here, most with `PkgFault` (tag 3) for external packages, two in `dc_expect`. No gate runs them. Cause not looked for | none | 2027-01-01 |
 
 Smaller things that are known: a closure that Rust keeps, or that gets a `mut`, costs 2.5 ns more per call than one that Rust only borrows. `None` for an object as an argument still makes a box. Arrays of values that have to be ended cannot be taken apart
 in Blood. A type parameter that the user never wrote (`T0`) appears in some messages and has to be written if the others are. A pool of eight x64 workers is shared by all sessions of a user.
