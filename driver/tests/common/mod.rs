@@ -93,8 +93,24 @@ fn manifest_dir() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// Builds a conformance crate from nothing. The library and the view are in `out`.
+/// A built conformance crate. The library and the view are in `out`. With `BLOOD_BUILT=1`, as the gates set it after
+/// `just build`, they are copies of what that has built with this very driver. Otherwise they are built from nothing.
 pub fn built(krate: &str) -> FreshDir {
+    let dir = fresh_dir(krate);
+    if std::env::var("BLOOD_BUILT").is_ok_and(|set| set == "1") {
+        let from = manifest_dir().join("../e2e").join(krate).join("rust-out");
+        std::fs::create_dir(dir.join("out")).unwrap();
+        for file in ["libblood_rust.a", "view.bview.json"] {
+            std::fs::copy(from.join(file), dir.join("out").join(file))
+                .unwrap_or_else(|e| panic!("no {file} of `{krate}`, run `just build`: {e}"));
+        }
+        return dir;
+    }
+    built_anew(krate)
+}
+
+/// Like `built`, always from nothing: for what a view says about where it is.
+pub fn built_anew(krate: &str) -> FreshDir {
     let dir = fresh_dir(krate);
     let out = blood_build(Path::new(CARGO_BLOOD), krate, &dir).output().unwrap();
     assert!(out.status.success(), "{}", stderr(&out));

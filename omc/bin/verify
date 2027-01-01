@@ -7,9 +7,21 @@ source omc/bin/requirements.sh
 requirements cargo rustup just git cc clang node nm curl wasm2c python3
 source omc/bin/blood.sh
 if (($#)); then exec just "$@"; fi
-cargo test --release
-just rust
-just full
-just wasm
-just kinds
-just edits
+omc/bin/build
+# One gate at a time over all worktrees: some tests have time limits, and two gates at once break them.
+exec {gate}> "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/logs/.gate-lock"
+flock "$gate"
+start=$(date +%s)
+export BLOOD_BUILT=1
+part() { local from=$(date +%s) status=0; just "$@" || status=$?; echo "verify: \`just $*\` took $(($(date +%s) - from)) s, exit $status"; return "$status"; }
+status=0
+# All kinds need most of the time. They give way to the others, some of whose tests have time limits.
+part kinds & kinds=$!
+part driver-tests || status=1
+part full || status=1
+part wasm || status=1
+wait "$kinds" || status=1
+# By itself: it compares as many edits as it gets done in its time.
+part edits || status=1
+echo "verify: $(($(date +%s) - start)) s after the build"
+exit "$status"

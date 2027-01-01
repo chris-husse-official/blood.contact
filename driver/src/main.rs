@@ -54,6 +54,10 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, exit};
 
+/// A compiler cache for the dependencies, which are plain Rust. It knows nothing of the view, so the exposed crate and
+/// the other members of its workspace never go through it.
+const CACHE: &str = "BLOOD_RUSTC_CACHE";
+
 fn main() {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let Some((command, rest)) = args.split_first() else { fail("this is run by `cargo blood build`") };
@@ -65,6 +69,11 @@ fn main() {
             let [directory, files @ ..] = rest else { fail("`--sources` needs a directory") };
             println!("{}", view::sources(Path::new(directory), files));
         }
+        // As `RUSTC_WRAPPER` in front of `RUSTC_WORKSPACE_WRAPPER`, which is this program too.
+        Some(wrapped) if rest.len() > 1 && std::env::current_exe().is_ok_and(|own| own == Path::new(wrapped)) => {
+            let error = Command::new(command).args(rest).env_remove(CACHE).exec();
+            fail(&format!("cannot run {}: {error}", command.display()));
+        }
         _ if is_consumer(rest) => {
             let text = |a: &OsString| match a.to_str() {
                 Some(a) => a.to_string(),
@@ -73,7 +82,11 @@ fn main() {
             compile(&text(command), &rest.iter().map(text).collect::<Vec<_>>());
         }
         _ => {
-            let error = Command::new(command).args(rest).exec();
+            let cache = std::env::var_os(CACHE).filter(|cache| !cache.is_empty());
+            let error = match cache {
+                Some(cache) => Command::new(cache).arg(command).args(rest).exec(),
+                None => Command::new(command).args(rest).exec(),
+            };
             fail(&format!("cannot run {}: {error}", command.display()));
         }
     }

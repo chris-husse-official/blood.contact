@@ -245,6 +245,9 @@ An open question of naming: `visible` and `expose` differ in whether a method th
 
 | Command | What it does | Time |
 |---|---|---|
+| `just build` | compiler, driver, tools, every library and view, `blood check` of every package | 1 min 41 s from nothing with the compiler there and some dependencies in kache, 1.3 s if nothing changed |
+| `just check` | `just build`, then the tests of the driver, all suites on strict x64, the refused uses | after the build 33 s on empty databases, 17 s after that |
+| `just verify` | `just check` and LLVM debug and release, wasm32, all eight shards of `kinds`, `edits` | after the build 6 min 26 s on empty databases, 3 min 35 s after that |
 | `just blood` | compiler and std store from `blood-fork/` | 1 min 18 s, 9 min of CPU |
 | `just rust` | driver, tools, and the Rust library and view of every package | 6 min the first time, 6 to 8 s if nothing changed. Once 2 min 17 s after other recipes had run: cargo built dependencies again, cause not looked at |
 | `just test` | all suites on strict x64 `--dev`, the port, the refused uses | 55 s on empty databases, 31 to 34 s after that, 28 s of it the port |

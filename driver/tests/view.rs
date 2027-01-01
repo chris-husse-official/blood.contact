@@ -50,7 +50,7 @@ fn digests_are_blake3() {
 
 #[test]
 fn view_geom() {
-    let dir = built("geom");
+    let dir = built_anew("geom");
     let out = dir.join("out");
     let view = read_view(&out);
     let keys = [
@@ -129,7 +129,7 @@ fn expose_plainlib() {
 /// A crate from the registry: exposed the same way, and not among the sources. Two of its types borrow from `Rope`.
 #[test]
 fn expose_ropey() {
-    let dir = built("rope");
+    let dir = built_anew("rope");
     let out = dir.join("out");
     let view = read_view(&out);
     let names: Vec<_> = view["functions"].list().iter().map(|f| f["name"].str()).collect();

@@ -10,7 +10,15 @@ if [[ -z ${BLOOD_COMPILER:-} || -z ${BLOOD_STD_STORE:-} ]]; then
     # One gate at a time: two would install or build the same thing.
     exec {blood_lock}> "$logs/.blood-lock"
     flock "$blood_lock"
-    if [[ ! -e blood-fork/package.blood ]]; then git submodule update --init blood-fork {blood_lock}>&-; fi
+    if [[ ! -e blood-fork/package.blood ]]; then 
+        # A worktree takes it from the primary checkout, which can have commits that nobody has pushed.
+        primary=$(dirname "$logs")/blood-fork from=()
+        if [[ -e $primary/package.blood && ! $primary -ef blood-fork ]]; then
+            git -C "$primary" config uploadpack.allowAnySHA1InWant true
+            from=(-c protocol.file.allow=always -c "submodule.blood-fork.url=$primary")
+        fi
+        git "${from[@]}" submodule update --init --no-recommend-shallow blood-fork {blood_lock}>&-
+    fi
     if [[ ! -x ~/.blood/bin/blood ]]; then sh blood-fork/tools/install/install.sh --version 0.0.28 {blood_lock}>&-; fi
     # The tree of the files as they are now, changed and new ones too, without touching the index.
     index=$(mktemp)

@@ -1,5 +1,5 @@
-//! `cargo blood build [-p CRATE] [--target T] [--out DIR]`: builds one crate with `blood-rustc` into
-//! `DIR/libblood_rust.a` and `DIR/view.bview.json`.
+//! `cargo blood build [-p CRATE] [--target T] [--out DIR]..`: builds one crate with `blood-rustc` into
+//! `DIR/libblood_rust.a` and `DIR/view.bview.json`, for each `DIR`.
 //!
 //! The view lists the local files that the library was built from, each with its digest, and Blood refuses the
 //! library when one of them has changed. Environment variables that the build reads, such as `RUSTFLAGS` or
@@ -17,7 +17,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio, exit};
 
-const USAGE: &str = "usage: cargo blood build [-p CRATE] [--target T] [--out DIR]";
+const USAGE: &str = "usage: cargo blood build [-p CRATE] [--target T] [--out DIR]..";
 const LIBRARY: &str = "libblood_rust.a";
 const VIEW: &str = "view.bview.json";
 /// The toolchain that `blood-rustc` is a part of. Dependencies have to come from the same one.
@@ -35,7 +35,8 @@ fn main() {
 struct Options {
     package: Option<String>,
     target: Option<String>,
-    out: PathBuf,
+    /// The same library goes to all of them, each with a view that names the sources from there.
+    outs: Vec<PathBuf>,
 }
 
 impl Options {
@@ -45,23 +46,26 @@ impl Options {
         if args.next().as_deref() != Some("build") {
             return Err(USAGE.into());
         }
-        let mut options = Options { package: None, target: None, out: "rust-out".into() };
+        let mut options = Options { package: None, target: None, outs: Vec::new() };
         while let Some(option) = args.next() {
             let mut value = || args.next().ok_or(format!("`{option}` needs a value\n{USAGE}"));
             match option.as_str() {
                 "-p" => options.package = Some(value()?),
                 "--target" => options.target = Some(value()?),
-                "--out" => options.out = value()?.into(),
+                "--out" => options.outs.push(value()?.into()),
                 _ => return Err(format!("unknown option `{option}`\n{USAGE}")),
             }
+        }
+        if options.outs.is_empty() {
+            options.outs.push("rust-out".into());
         }
         Ok(options)
     }
 }
 
 fn build(options: &Options) -> Result<()> {
-    let out = resolve(&options.out)?;
-    check_replaceable(&out)?;
+    let outs = options.outs.iter().map(|out| resolve(out)).collect::<Result<Vec<_>>>()?;
+    outs.iter().try_for_each(|out| check_replaceable(out))?;
     let own = std::env::current_exe().map_err(|e| format!("cannot find myself: {e}"))?;
     let driver = own.with_file_name("blood-rustc");
     let metadata = output(cargo("metadata").args(["--format-version", "1", "--no-deps"]))?;
@@ -80,7 +84,7 @@ fn build(options: &Options) -> Result<()> {
     let mut changed = None;
     for attempt in 0..ATTEMPTS {
         let generated: Vec<_> =
-            [&project.target, &project.build, &out].iter().filter_map(|d| d.canonicalize().ok()).collect();
+            [&project.target, &project.build].into_iter().chain(&outs).filter_map(|d| d.canonicalize().ok()).collect();
         let before = digests(&driver, last.files.iter().filter(|f| f.is_file()))?;
         let inputs = rerun_scripts(&driver, &last, &generated)?;
         let built = compile(options, &driver, &project, attempt > 0)?;
@@ -109,9 +113,12 @@ fn build(options: &Options) -> Result<()> {
         if certain {
             last.write(&record)?;
             let line = digest_line(&built.digest);
-            let list = source_list(&driver, &resolved_out(&out)?, &after)?;
-            let view = built.view.replacen(&line, &format!("{line},\n\"sources\": {list}"), 1);
-            return publish(&built.library, &view, &out);
+            for out in &outs {
+                let list = source_list(&driver, &resolved_out(out)?, &after)?;
+                let view = built.view.replacen(&line, &format!("{line},\n\"sources\": {list}"), 1);
+                publish(&built.library, &view, out)?;
+            }
+            return Ok(());
         }
         let differs = |file: &&PathBuf| before.get(*file) != after.get(*file);
         changed = after.keys().chain(before.keys()).find(differs).or(misread.map(|(file, _)| file)).cloned();
@@ -202,6 +209,10 @@ fn compile(options: &Options, driver: &Path, project: &Project, again: bool) -> 
         // it does notice a changed argument.
         .args(["--", "--cfg", &format!("blood_driver=\"{}\"", digest(driver, driver)?)])
         .env("RUSTC_WORKSPACE_WRAPPER", driver);
+    // The driver gives the dependencies to the cache, and keeps the crate itself out of it.
+    if std::env::var_os("BLOOD_RUSTC_CACHE").is_some_and(|cache| !cache.is_empty()) {
+        rustc.env("RUSTC_WRAPPER", driver);
+    }
     let choice = std::env::var("BLOOD_CPU").unwrap_or_default();
     if let Some(cpu) = cpu(options.target.as_deref().unwrap_or(std::env::consts::ARCH), choice.trim()) {
         rustc.arg(format!("-Ctarget-cpu={cpu}"));

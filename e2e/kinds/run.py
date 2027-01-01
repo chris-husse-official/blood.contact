@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
 """Runs all combinations of kinds of value, or a part of them: each one works or is refused with a reason.
 
-    run.py --driver CARGO_BLOOD --blood BLOOD --work DIR [--depth N] [--shards A,B/N] [--modes x64,debug,release,asan]
+    run.py --driver CARGO_BLOOD --blood BLOOD --work DIR [--depth N] [--shards A,B/N] [--modes x64,debug,release,asan] [--lanes N]
     run.py --driver CARGO_BLOOD --blood BLOOD --work DIR --quick
 
 `--quick` writes the suite `kinds` anew, after a change of `generate.py` or of what is refused.
 
 The driver refuses some functions, and the import leaves some out. Both say why, and the reasons are in `DIR/refused.tsv`:
-read them after a change. Whatever else goes wrong is a fault, and the run ends with it.
+read them after a change. Each shard has a directory of its own, `DIR/shard-I-N`, and `--lanes` of them run at once. Whatever else goes wrong is a fault, and the run ends with it.
 """
 
 import argparse
+import copy
 import os
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -112,15 +114,25 @@ def main():
     args.add_argument("--depth", type=int, default=1)
     args.add_argument("--shards", default="0/1")
     args.add_argument("--modes", default="x64")
+    args.add_argument("--lanes", type=int, default=5)
     args.add_argument("--quick", action="store_true")
     run = Run(args.parse_args())
     if run.args.quick:
         run.quick()
         return 1 if run.faults else 0
     numbers, of = run.args.shards.split("/")
-    for number in range(int(of)) if numbers == "all" else map(int, numbers.split(",")):
-        run.shard(number, int(of))
-        run.write(f"{run.args.work}/refused.tsv", "".join(f"{name}\t{why}\n" for name, why in sorted(run.refused.items())))
+    def shard(number):
+        # A case is in one shard only, so no shard has to know what another one has found.
+        args = copy.copy(run.args)
+        args.work = f"{args.work}/shard-{number}-{of}"
+        one = Run(args)
+        one.shard(number, int(of))
+        return one
+    with ThreadPoolExecutor(run.args.lanes) as lanes:
+        for one in lanes.map(shard, range(int(of)) if numbers == "all" else map(int, numbers.split(","))):
+            run.refused |= one.refused
+            run.faults += one.faults
+    run.write(f"{run.args.work}/refused.tsv", "".join(f"{name}\t{why}\n" for name, why in sorted(run.refused.items())))
     reasons = {re.sub("`[^`]*`", "`..`", why) for why in run.refused.values()}
     print(f"{len(run.refused)} refused, for {len(reasons)} reasons")
     return 1 if run.faults else 0
