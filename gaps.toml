@@ -200,8 +200,3 @@ case = "Rust: `impl<'a> Names<'a> { pub fn add(&mut self, name: &'a Name) }`. Bl
 what = "A type of Rust's as an argument of a generic function of the crate: `never::<Instant>()`, where the result is known as `Clock`. By hand, one function for each type."
 needs = "A type parameter stands for a type of Blood. An object as an argument has no way into Rust's generic code, which would have to be made for that type when the bridge is built."
 case = "Rust: `pub type Clock = Receiver<Instant>; pub use upstream::never;`. Blood: `let clock: Clock = crossbeam_channel.never<Instant>()`."
-
-[not-replaced]
-what = "Nothing is missing: `expose` can give these since a gap was closed, and the function by hand is still there. Ranges and other `impl Trait` parameters, `==`, `map[key]`, `From`, lists of pairs, and errors that hold a value of Blood."
-needs = "Work in the bridges alone: `traits = [Index(..), From(..)]` or nothing at all in the place of the function, and the tests with the names that `expose` gives. indexmap/bridge has an example of each."
-case = "Rust: a function with the line `By hand: not-replaced.`"

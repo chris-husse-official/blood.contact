@@ -318,7 +318,7 @@ in Blood. A type parameter that the user never wrote (`T0`) appears in some mess
    - **Split the shared lists.** The package lists in the justfile and `gaps.toml` are single lines and one file that every port changes. One file for each gap, and packages found by directory.
    - **A speed gate that counts instructions.** Times on a shared machine are too noisy to fail on. Counting by `ptrace` steps worked without special rights.
    - One current reference: done, [bridge.md](bridge.md).
-2. **The gaps, by what they unblock.** By tests: `ends-and-clone` (12), `slices-that-change` (5), `lists-of-objects` (4), `equivalent` and `crate-serde` (3 each). First of all `not-replaced`: functions that `expose` gives by now. By functions written by hand, which every next crate will need again: `other-instances`, `lists-of-objects`.
+2. **The gaps, by what they unblock.** By tests: `ends-and-clone` (12), `slices-that-change` (5), `lists-of-objects` (4), `equivalent` and `crate-serde` (3 each). By functions written by hand, which every next crate will need again: `other-instances`, `lists-of-objects`.
 3. **The porting loop** of [porting.md](porting.md) for the crates in the table above: port the crate's own tests, collect gaps, build, judge, again. Next is `petgraph`. tokio has over 1,500 tests: split it by file.
    For tokio on wasm32 begin with the five features named above.
 4. **A skill for importing a crate** that does this loop by itself and knows when to stop ("When to stop on a gap" in porting.md).

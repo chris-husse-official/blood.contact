@@ -7,6 +7,7 @@ A test of the crate passes from Blood, or is stopped by a gap, or calls somethin
 | Crate | Version | Tests | Pass | Gap | Internal | Rust only | Target | By hand |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | arrayvec | 0.7.9 | 113 | 98 | 6 | 2 | 7 | 0 | 10 |
+| crossbeam-channel | 0.5.17 | 464 | 438 | 6 | 0 | 20 | 0 | 8 |
 | dashmap | 6.2.1 | 66 | 65 | 0 | 1 | 0 | 0 | 3 |
 | indexmap | 2.15.0 | 248 | 227 | 3 | 1 | 17 | 0 | 13 |
 | lru | 0.18.5 | 105 | 93 | 9 | 0 | 3 | 0 | 0 |
@@ -26,6 +27,7 @@ Here it counts those of all bridges, also of crates whose own tests are not port
 |---|---:|---:|---|
 | `unsafe-functions` | 20 | 0 | Given up for now. Functions that Rust calls `unsafe`, as `get_unchecked`. |
 | `ends-and-clone` | 12 | 0 | A value of Blood that says how it ends (`std.Ends`, as one that counts its ends does) and can be copied by Rust: `SlotMap<CountDrop>::clone`. |
+| `own-type-in-bounds` | 6 | 0 | A type of Blood whose own field is a type of Rust's with the type itself as a parameter: `struct Link { next: Receiver<Link> }`, a channel that is sent through a channel. |
 | `slices-that-change` | 5 | 1 | `&mut [T]` and `&mut [u64]` as a result: `values_as_mut_slice`, `as_mut_slice`, `deref_mut`. |
 | `lists-of-objects` | 4 | 14 | Lists, slices and arrays of objects of Rust: `&[DefaultKey]`, `Vec<Object>`, `[Object; 2]`, and tuples of them as parameters. |
 | `crate-serde` | 3 | 18 | Serde of a type of the crate: `serde_json::to_string(&map)`, and an object of Rust (a key) inside a value of Blood that Rust writes. By hand, one function for each type and direction. |
@@ -37,10 +39,10 @@ Here it counts those of all bridges, also of crates whose own tests are not port
 | `other-instances` | 0 | 31 | A type parameter that could be several types, where the mark `with = [writer(D = TantivyDocument)]` does not help: the type is a tuple or an alias of its own, the bound has a lifetime (`V: Value<'a>`), the trait has the parameter (`a == b` with another hasher), or the result borrows from what the picked type borrows. |
 | `crate-traits` | 0 | 18 | A type of Blood that has a trait of the crate's own, and functions with such a bound: a key type of one's own (`new_key_type!`), `K: Key`. By hand, a type in the bridge for each, and an alias of each generic type for each of them. |
 | `trait-objects` | 0 | 15 | `&dyn Trait` and `Box<dyn Trait>` for a trait of the crate's own, with a type that Blood has as an object: `searcher.search(&dyn Query, ..)`, `Box<dyn Query>` out of a `TermQuery`, `Arc<dyn TableProvider>`, `dyn Array`. |
+| `generic-data` | 0 | 9 | An enum or a struct of public data with a type parameter: `EntryAction<T> { Retain(T), Remove, .. }` as the answer of a closure, or as an error, `SendTimeoutError<T>`. By hand, as a plain enum beside an `Option<T>`. |
 | `impls-for-std` | 0 | 8 | A trait of Rust's for a type of its own, with a type of the crate as its parameter: `text == rope`, `String::from(rope)`, `Cow::from(rope)`. By hand, as a method of the type. |
 | `hidden` | 0 | 7 | What a crate has for its own tests, and hides from its documentation: `Rope::assert_integrity`, `RopeBuilder::_append_chunk`. |
 | `collect-borrows` | 0 | 6 | `collect` of an iterator whose items are borrows, where it can't be gone through one by one: rayon's `ParKeys`. By hand, as `cloned().collect()`. |
-| `generic-data` | 0 | 4 | An enum or a struct of public data with a type parameter: `EntryAction<T> { Retain(T), Remove, .. }` as the answer of a closure. By hand, as a plain enum beside an `Option<T>`. |
 | `clone-from` | 0 | 3 | `a.clone_from(&b)`, which keeps the memory that `a` has. By hand. |
 | `deref-methods` | 0 | 3 | The methods of what a type of the crate derefs to, as `SmallVec::get`, which is the slice's. By hand, or `as_slice`, which lends all of it. |
 | `object-in-error` | 0 | 3 | A `Result` whose error is an object: `get_value_or_guard_async` and `get_ref_or_guard` give the guard to insert the value as the error. By hand, as an enum of the crate's or as two options. |
@@ -49,6 +51,7 @@ Here it counts those of all bridges, also of crates whose own tests are not port
 | `constants` | 0 | 2 | A `pub const` of a type that is an object, as tantivy's `TEXT` and `STRING`: a function by hand for each. |
 | `iterator-parameters` | 0 | 2 | An iterator of Blood's as an argument. A list is given as a whole, so what an iterator does late, says about how many there are, or gives after its first `None` is lost. By hand, with a closure that gives the next one. |
 | `lent-generic-object` | 0 | 2 | A reference to an object that has type parameters, from a function or for a closure: `Linker<T>` methods that return `&mut Self`, a host function with `&mut Caller<'_, T>`. |
+| `linked-lifetimes` | 0 | 2 | A method that keeps a borrow in `self` for the lifetime of the type: `fn recv<T>(&mut self, r: &'a Receiver<T>)` of `Select<'a>`. By hand, as an object that keeps a clone of each. |
 | `object-in-data` | 0 | 2 | A public struct that holds a type with private fields is an object as a whole, so Blood can neither read nor fill in its other fields: `WriteOptions { if_not_changed: Option<Metadata>, append: bool, .. }`. |
 | `range-results` | 0 | 2 | A `Range<usize>` as a result, as `Match::range`. By hand, as a tuple of its start and its end. |
 | `borrowed-data` | 0 | 1 | A public struct that borrows can only be had from Rust: `NoExpand(text)`, a tuple struct with a `&str` in it. By hand, as an argument of its own. |
@@ -60,3 +63,4 @@ Here it counts those of all bridges, also of crates whose own tests are not port
 | `future-parameters` | 0 | 1 | A future as an argument: `get_or_insert_async(&key, async { .. })`. By hand, with a closure that the future calls. |
 | `lists-of-texts` | 0 | 1 | A `&[String]` that Rust lends, as `RegexSet::patterns`. By hand, as a copy. |
 | `object-beside-list` | 0 | 1 | A tuple with an object and data of any size in it, as `(Document, Vec<Diagnostic>)`, also in a `Result`: two functions, or a struct that is an object. |
+| `types-of-rust` | 0 | 1 | A type of Rust's as an argument of a generic function of the crate: `never::<Instant>()`, where the result is known as `Clock`. By hand, one function for each type. |
