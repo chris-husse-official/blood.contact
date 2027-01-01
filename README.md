@@ -3,8 +3,8 @@
 Blood programs use Rust crates as if they were packages of Blood: Rust's types are types of Blood, `Result` is a failure, what borrows in Rust is a view that Blood checks, and nobody writes
 glue on the Blood side. A small Rust crate says what it exposes, one line for each type. That works for crates that know nothing of Blood.
 
-The Blood side needs a **fork of the compiler** (commit `667335288962fd0e5ff6d89a79ab55a71c1b999e`, on top of `a17279c` of [anomalyco/blood](https://github.com/anomalyco/blood)). Released versions of Blood cannot
-read a Rust library. The fork is not published yet.
+The Blood side needs a **fork of the compiler** ([chris-husse/blood-rustc](https://github.com/chris-husse/blood-rustc), branch `spike-rust-view`, on top of `a17279c` of [anomalyco/blood](https://github.com/anomalyco/blood)). Released versions of Blood cannot
+read a Rust library. It is the submodule `blood-fork/`.
 
 ## An example
 
@@ -64,10 +64,10 @@ This test is one of `e2e/regex`, which exposes more of the crate.
 
 ## Build and test
 
-You need Rust through rustup (the nightly in `rust-toolchain.toml` comes by itself), [just](https://github.com/casey/just), a C compiler, and Blood 0.0.28 in `~/.blood/bin/blood`, which compiles the fork. Put the fork
-into `blood-fork/`.
+You need Rust through rustup (the nightly in `rust-toolchain.toml` comes by itself), [just](https://github.com/casey/just), a C compiler, and Blood 0.0.28 in `~/.blood/bin/blood`, which compiles the fork.
 
 ```
+git submodule update --init   # the compiler, into blood-fork/
 just blood      # the compiler and the store of its std library, into logs/
 just rust       # the driver, and the Rust libraries of all test packages
 just test       # all suites with --dev

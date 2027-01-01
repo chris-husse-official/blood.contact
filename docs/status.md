@@ -1,6 +1,6 @@
 # Status: what works, what does not, and where to go on
 
-State of 2027-01-01, with the fork of Blood at `66733528`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
+State of 2027-01-01, with the fork of Blood at `5231de34`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
 How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [porting.md](porting.md), speed in [performance.md](performance.md).
 
 **In short:** 29 Rust crates are used from Blood, in 22 test packages with 696 tests, and in the port of `indexmap` with 181 more. 408 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
@@ -234,12 +234,11 @@ in Blood. A type parameter that the user never wrote (`T0`) appears in some mess
 Larger changes that the same review proposes, none of them urgent: only the driver decides what crosses (the renderer now drops nothing in the matrix, but 42 places still can); facts of a type computed once; closures share the code of parameters and results; one way for serde instead of two.
 An open question of naming: `visible` and `expose` differ in whether a method that cannot cross is an error, which neither name says.
 
-**For the merge into Blood itself:** the fork is 179 commits and 288 files with 18,572 new lines on top of `a17279c`. No reviewer takes that at once: cut it by feature, along the kinds of the view. Upstream's rules ask for `schema_version: 1` for a first version. The fork is not published yet, so the commit above
-cannot be fetched from anywhere.
+**For the merge into Blood itself:** the fork is 179 commits and 288 files with 18,572 new lines on top of `a17279c`. No reviewer takes that at once: cut it by feature, along the kinds of the view. Upstream's rules ask for `schema_version: 1` for a first version.
 
 ### How to set up
 
-1. Put the fork into `blood-fork/` (not tracked here), at the commit at the top of this page. Blood 0.0.28 has to be installed in `~/.blood/bin/blood`: it compiles the fork's compiler.
+1. `git submodule update --init` fetches the fork into `blood-fork/`, at the commit at the top of this page. Blood 0.0.28 has to be installed in `~/.blood/bin/blood`: it compiles the fork's compiler.
 2. `just blood` builds the compiler and the store of its standard library, `logs/blood-core3` and `logs/std-core3`. It never replaces a pair. For another one: `export BLOOD_COMPILER=.. BLOOD_STD_STORE=..` for every later command.
 3. `just rust`, then `just test`. `rust-toolchain.toml` names the nightly, and rustup fetches it with the first `cargo` command.
 4. For wasm: `rustup target add wasm32-wasip1 wasm32-unknown-unknown`, node, wabt (`wasm2c`), clang.
