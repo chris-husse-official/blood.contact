@@ -1,6 +1,6 @@
 # Status: what works, what does not, and where to go on
 
-State of 2027-01-01, with the fork of Blood at `5231de34`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
+State of 2027-01-01, with the fork of Blood at `c82c0949`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
 How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [add-crate.md](add-crate.md), speed in [performance.md](performance.md).
 
 **In short:** 34 Rust crates are used from Blood. The bridge itself is tested with Rust of our own: `rust/` (161 tests, and 153 uses that have to be refused), `kinds` (566) and `kept` (22), green on x86-64 Linux with strict x64
