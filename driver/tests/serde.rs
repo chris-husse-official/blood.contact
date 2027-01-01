@@ -151,7 +151,7 @@ fn a_type_that_is_written_and_read() {
     );
     let find = |name: &str| view["functions"].find("name", name).clone();
     assert_eq!(find("save_elsewhere")["elements"], cache["elements"]);
-    let larger = Json::parse(r#"[{"name": "T", "needs": ["eq", "ord", "write"], "exact": true}]"#);
+    let larger = Json::parse(r#"[{"name": "T", "needs": ["eq", "partial_ord", "write"], "exact": true}]"#);
     assert_eq!(find("larger_as_json")["elements"], larger);
 }
 

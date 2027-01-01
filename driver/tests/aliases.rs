@@ -43,7 +43,7 @@ fn maps_and_their_iterators() {
     );
     let names =
         ["Counts::clear", "Counts::duplicate", "Counts::eq", "Counts::keys", "Counts::len", "Counts::new"];
-    let of_names = ["Names::duplicate", "Names::next", "get", "same"];
+    let of_names = ["Names::default", "Names::duplicate", "Names::next", "get", "same"];
     assert_eq!(functions(&view), [&names[..], &of_names].concat());
     let types = view["types"].list();
     assert_eq!((types.len(), types[0]["kind"].str(), types[1]["kind"].str()), (2, "object", "object"));
@@ -52,6 +52,8 @@ fn maps_and_their_iterators() {
     assert_eq!(find("keys")["borrows"], Json::parse(r#"[[{"param": 0}]]"#));
     assert_eq!(find("next")["borrows"], Json::parse(r#"[[{"param": 0, "lifetime": 0}]]"#));
     assert_eq!(find("next")["result"], Json::parse(r#"{"kind": "option", "of": {"kind": "str"}}"#));
+    // The keys of no map borrow nothing.
+    assert_eq!(find("default")["borrows"], Json::parse("[[]]"));
 }
 
 /// A `&` of a borrow gives the borrow itself, which outlives the iterator and the set that it was found in.

@@ -64,7 +64,7 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 | a `Copy` type with private fields | a `Copy` struct that holds its bytes |
 | `&T`, `&mut T` of an object, as a result | `TRef` (copies, no release), `TMut` (has to be released) |
 | `Result<T, E>` | `T`, and the function `fails { E }` |
-| `E` that is data | the same struct or enum; any other error is `E { message: str }`, its `Display` |
+| `E` that is a struct or enum of data | the same struct or enum. Any other error that can cross makes the function give a `std.Result<T, E>`, and one that cannot is `E { message: str }`, its `Display` |
 | `X<'a>` that borrows from an argument | a value that the checker ties to that argument |
 | an iterator: anything with `next(&mut self) -> Option<X>` | works in `for`, which also ends it |
 | `T`, a type parameter | any type of Blood that is `Portable`, `Shareable`, `Storable`, and objects that are `Send + Sync` |
@@ -78,7 +78,7 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 
 Operators and traits of Blood do not apply to objects: it is `a.eq(b)`, `a.to_string()`, `a.duplicate()`. The message for `a == b` says so.
 
-Bounds of a type parameter: `Clone` is `std.Clone`, `Eq` `std.Eq`, `Ord` `std.Ord`, `Hash` `std.Hash`, `Debug` and `Display` both `std.Show`, `Default` `std.Default`, `Copy`
+Bounds of a type parameter: `Clone` is `std.Clone`, `Eq` `std.Eq`, `Ord` and `PartialOrd` `std.Ord` (code that asks for `PartialOrd` alone sees that a NaN is in no order), `Hash` `std.Hash`, `Debug` and `Display` both `std.Show`, `Default` `std.Default`, `Copy`
 `std.Copy`, serde's `std.Serde`. Without `Clone`, a value may be one that has to be ended: `std.Ends`, which objects have and `@derive(std.Ends)` gives.
 
 ### Where each kind can stand
@@ -110,7 +110,8 @@ take what a result takes, an `async` function what a function takes, a closure t
 | `Vec<S>` | y | - | - | y | y | - | - | - |
 | `Vec<(T, u32)>`, `Vec<Object>`, `&[Object]`, `Box<Object>`, `Arc<Object>`, `&[&str]`, `Vec<&str>`, `u128`, `&Path`, `Range`, `NonZero` | - | - | - | - | - | - | - | - |
 
-As the error of a `Result`, data and `T` cross as they are, and an error of another crate as its text. An object, a list of plain structs and a tuple with a `T` in it cannot be one.
+The error of a `Result` can be whatever its value can be, if it owns all it has. A struct or an enum with a name is what the Blood function `fails` with. For any other error, as the number of `binary_search`, a `T`, a tuple or an object, it gives a
+`std.Result<T, E>`. An error that cannot cross, as one of another crate, crosses as its text.
 
 `e2e/kinds` tests kinds inside tuples, arrays and options in 21 places; `just kinds` makes more of them. What it refuses is listed with reasons in
 `target/e2e/kinds/refused.tsv`. The broken cell is in [status.md](status.md).

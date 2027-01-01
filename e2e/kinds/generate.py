@@ -550,7 +550,7 @@ class Case:
         if place in ("error", "fallible"):
             if borrows(x):
                 return lines + [f"defer {{ {line} }}" for line in after] + [f"let got = {call}?"] + self.compared("got", want)
-            lines.append(f"let got = try {call}")
+            lines.append(f"let got = {'try ' if place == 'fallible' or is_failure(x) else ''}{call}")
             lines.append(f"if move got is .{'Err' if place == 'error' else 'Ok'}(e) {{ {self.error_line(want)} }} else {{ assert false }}")
             return lines + after
         lines.append("{")
@@ -614,6 +614,17 @@ PLACES = [
     "param_awaited", "param_started", "awaited", "started", "element",
 ]
 
+def is_error_text(x):
+    """A text, and what is no data but inside of something that only data is in."""
+    if x[0] == "box" and is_error_text(x[1]): return True
+    within = bool(kinds(x) & {"vec", "box", "res", "arr", "VecString"})
+    return x == ("String",) or within and has(x, "Obj") or within and "arr" not in kinds(x) and has(x, "Ordering")
+
+def is_failure(x):
+    """What a function of Blood's can fail with: a struct or an enum that has a name, and is data. It gives a `Result` for
+    any other error."""
+    return x[0] in ("Plain", "Owned", "Enum")
+
 def is_simple_borrow(x):
     """A borrow alone, in an `Option`, or next to something that is copied."""
     copied = ("u64", "bool", "char", "f64", "unit", "Ordering", "Duration", "Plain")
@@ -630,8 +641,8 @@ def wanted(place, x):
     if has(x, "MutT") and has(x, "RefT", "SliceT"): return False
     # That is a function that can fail: see "fallible".
     if place in ("result", "awaited", "started") and x[0] == "res": return False
-    # What is no exposed type is a text as an error, and has no parts to compare.
-    if place == "error" and not x[0] in ("Plain", "Owned", "Enum", "Copied", "Obj", "Shelf", "u64"): return False
+    # An error that cannot cross as it is crosses as its text, with no parts to compare.
+    if place == "error" and is_error_text(x): return False
     # A closure changes an object through its methods, and puts no other in its place.
     if place in CHANGED and x == ("Obj",): return False
     return True

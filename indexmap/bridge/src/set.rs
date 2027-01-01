@@ -1,5 +1,4 @@
-use crate::{Bound, Missing};
-use std::cmp::Ordering;
+use crate::Bound;
 use std::hash::{Hash, RandomState};
 use std::ops::{BitAnd, BitOr, BitXor, Sub};
 use std::vec;
@@ -135,44 +134,4 @@ pub fn set_extract_if<T: Hash + Eq + Ord>(
     pred: impl FnMut(&T) -> bool,
 ) -> Vec<T> {
     set.extract_if((from, to), pred).take(most).collect()
-}
-
-/// The old value, or where the new one is already, with that value.
-///
-/// By hand: value-in-error.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_replace_index<T: Hash + Eq + Ord>(
-    set: &mut IndexSet<T>,
-    index: usize,
-    value: T,
-) -> (Option<T>, Option<(usize, T)>) {
-    match set.replace_index(index, value) {
-        Ok(old) => (Some(old), None),
-        Err(there) => (None, Some(there)),
-    }
-}
-
-/// By hand: scalar-error.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_binary_search<T: Hash + Eq + Ord>(set: &IndexSet<T>, value: &T) -> Result<usize, Missing> {
-    set.binary_search(value).map_err(|at| Missing { at })
-}
-
-/// By hand: scalar-error.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_binary_search_by<T: Hash + Eq + Ord>(
-    set: &IndexSet<T>,
-    f: impl FnMut(&T) -> Ordering,
-) -> Result<usize, Missing> {
-    set.binary_search_by(f).map_err(|at| Missing { at })
-}
-
-/// By hand: scalar-error.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_binary_search_by_key<T: Hash + Eq + Ord, B: Ord>(
-    set: &IndexSet<T>,
-    key: &B,
-    f: impl FnMut(&T) -> B,
-) -> Result<usize, Missing> {
-    set.binary_search_by_key(key, f).map_err(|at| Missing { at })
 }

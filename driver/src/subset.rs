@@ -266,6 +266,16 @@ impl Shape {
         }
     }
 
+    /// Whether such a result is or holds a borrow.
+    fn borrows(&self) -> bool {
+        match self {
+            Shape::Str | Shape::Slice { .. } | Shape::Ref { .. } | Shape::Copied(_) => true,
+            Shape::Object(object) => object.lifetimes > 0,
+            Shape::Plain(plain) => plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.borrows()),
+            _ => false,
+        }
+    }
+
     /// Whether such a value may own a buffer that crosses as it is.
     pub fn owns_buffer(&self) -> bool {
         match self {
@@ -1660,17 +1670,17 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     fn error_type(&self, item: DefId, ty: Ty<'tcx>) -> Result<Shape, String> {
         let tcx = self.tcx;
         let env = TypingEnv::non_body_analysis(tcx, item);
-        let mut unexposed = Vec::new();
-        if self.plain(ty).is_none()
-            && let Ok(data @ Data::Named(_)) = self.data_type(ty)
+        // Whatever a result can be, if it is a value of its own and more than a text.
+        if let Ok(shape) = self.result(ty)
+            && !shape.borrows()
+            && !self.data_type(ty).is_ok_and(|data| data.is_text())
         {
-            return Ok(self.nested(ty, data, Passed::ByValue));
+            return Ok(shape);
         }
+        let mut unexposed = Vec::new();
         match (self.data(ty, &mut unexposed), unexposed.first()) {
-            (None | Some(Shape::String | Shape::Vec(_) | Shape::Cow(_)), _) => {}
-            (Some(Shape::Scalar(name)), _) if is_loose(name) => {}
+            (None | Some(Shape::String | Shape::Cow(_)), _) | (_, None) => {}
             (Some(Shape::Plain(Plain { kind: PlainKind::Tuple | PlainKind::Array, .. })), _) => {}
-            (Some(data), None) => return Ok(data),
             (Some(_), Some(part)) => {
                 let part_path = tcx.def_path_str(part);
                 let how = self.how_to_expose(*part);
@@ -1681,8 +1691,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         let named = self.named_error(ty);
         if named.is_some_and(|item| self.exposed(item).is_some()) {
             return Err(format!(
-                "the error `{ty}` is an object in Blood, and an error can only be plain data or a text: remove \
-                 its mark, and Blood gets its text"
+                "the error `{ty}` borrows, and an error can only be a value of its own: remove its mark, and Blood \
+                 gets its text"
             ));
         }
         let simple = named.map_or("Message".into(), |item| tcx.item_name(item).to_string());

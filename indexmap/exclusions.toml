@@ -59,26 +59,6 @@ tests = [
 ]
 
 [[gap]]
-gap = "borrowed-default"
-stops = [
-    "no impl of `std.Default` for `indexmap.",
-]
-tests = [
-    "map::tests::iter_default",
-    "set::tests::iter_default",
-]
-
-[[gap]]
-gap = "partial-order"
-stops = [
-    "false != true",
-]
-tests = [
-    "map::tests::is_sorted_trivial",
-    "set::tests::is_sorted_trivial",
-]
-
-[[gap]]
 gap = "borsh"
 stops = [
     "no method `.to_borsh`",

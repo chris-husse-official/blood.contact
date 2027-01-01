@@ -51,7 +51,11 @@ fn types_that_cannot_cross() {
     refused_fn("pub fn f(x: &mut &[u8])", &["`&mut &[u8]`", "without the first `&`"]);
     refused_fn("pub fn f(x: &mut Obj) -> Option<&mut P>", &["`&mut P`", "offer a function"]);
     refused_fn("pub fn f(x: &mut [u8]) -> &mut [u8]", &["`&mut [u8]`", "offer a function"]);
-    refused_fn("pub fn f() -> Result<u8, Obj>", &["Obj", "error"]);
+    let lent = "#[blood::visible] pub struct Lent<'a>(&'a str);";
+    refused(
+        &format!("{lent} #[blood::visible] pub fn f(x: &str) -> Result<u8, Lent<'_>> {{ Ok(1) }}"),
+        &["`f`", "the error `Lent<'_>` borrows", "a value of its own"],
+    );
     refused_fn("pub fn f() -> impl Copy", &["impl Copy"]);
 }
 
@@ -184,8 +188,6 @@ fn errors_that_have_no_text() {
 #[test]
 fn names_of_errors_that_clash() {
     let f = |error: &str| format!("#[blood::visible] pub fn f() -> Result<u8, {error}> {{ loop {{}} }}");
-    let object = "#[blood::visible] #[derive(Debug)] pub struct Opaque { code: u8, v: Vec<u8> }";
-    refused(&format!("{object} {}", f("Opaque")), &["`f`", "`Opaque`", "object", "remove its mark"]);
     // `std::io::Error` can be `IoError`, too.
     let both = "#[blood::visible] pub struct Error { pub code: u8 }
         #[blood::visible] pub struct IoError { pub code: u8 }";

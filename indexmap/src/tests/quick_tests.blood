@@ -180,16 +180,17 @@ test "tests/quick.rs - replace_index" (seed: u64) {
                 defer map.release()
                 for key in insert { let _ = map.insert(key, ()) }
                 if index < map.len() {
-                    let (old, there) = indexmap.map_replace_index(mut map, index, new_key)
-                    if old is .Some(old_key) { assert old_key == new_key || !map.contains_key(old_key) }
-                    if there is .Some((i, key)) {
-                        assert key == new_key
-                        index = i
+                    match map.replace_index(index, new_key) {
+                        .Ok(old_key) => { assert old_key == new_key || !map.contains_key(old_key) }
+                        .Err((i, key)) => {
+                            assert key == new_key
+                            index = i
+                        }
                     }
                     assert map.get_index_of(new_key) == .Some(index)
                     assert map.get_index(index) is .Some((key, _)) && key == new_key
                 } else {
-                    indexmap_port.must_fail({ => let _ = indexmap.map_replace_index(mut map, index, new_key) })
+                    indexmap_port.must_fail({ => let _ = map.replace_index(index, new_key) })
                 }
                 true
             }
@@ -218,7 +219,7 @@ test "tests/quick.rs - vacant_replace_index" (seed: u64) {
                         true
                     } else { false }
                 } else {
-                    indexmap_port.must_fail({ => let _ = indexmap.map_replace_index(mut map, index, new_key) })
+                    indexmap_port.must_fail({ => let _ = map.replace_index(index, new_key) })
                     true
                 }
             }

@@ -53,6 +53,7 @@ json json
 nested nested
 sql sql
 formats formats refused-formats
+forms forms
 calls calls refused-calls plugin
 loose loose
 kept kept refused-kept

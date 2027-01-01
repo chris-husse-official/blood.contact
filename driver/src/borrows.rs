@@ -120,14 +120,13 @@ pub fn sources<'tcx>(
             }
             sources.extend(here);
         }
-        if sources.is_empty() {
-            let takes_closure = parameters.iter().any(|(_, shape)| matches!(shape, Shape::Closure(_)));
-            let hint = if takes_closure {
-                ". One that keeps a closure of Blood's borrows nothing: write `'static` for its lifetime there"
-            } else {
-                ""
-            };
-            return Err(format!("its result borrows from none of its parameters{hint}"));
+        // No argument has the lifetime, so the caller may choose `'static`, as for `Iter::default()`. A closure could
+        // have it in a type that is not looked at here.
+        let takes_closure = parameters.iter().any(|(_, shape)| matches!(shape, Shape::Closure(_)));
+        if sources.is_empty() && takes_closure {
+            return Err("its result borrows from none of its parameters. One that keeps a closure of Blood's borrows \
+                        nothing: write `'static` for its lifetime there"
+                .into());
         }
         all.push(sources);
     }

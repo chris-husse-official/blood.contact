@@ -1,44 +1,5 @@
 namespace indexmap_port.set
 
-priv struct Item {}
-
-// Differs: Rust checks its two types in a function that is generic over iterators, and Blood has no such function.
-test "set::tests::iter_default" {
-    provide { indexmap.Rust } {
-        let items = indexmap.SetIter.default<Item>()
-        assert items.next() is .None
-        items.release()
-        let items = indexmap.SetIntoIter.default<Item>()
-        assert items.next() is .None
-        items.release()
-    }
-}
-
-priv fn expect_trivial(set: indexmap.IndexSet<i32>, e: [bool; 5]) needs { indexmap.Rust, std.test.Asserts } {
-    assert e[0] == set.is_sorted()
-    assert e[1] == set.is_sorted_by({ _, _ => true })
-    assert e[2] == set.is_sorted_by({ _, _ => false })
-    assert e[3] == set.is_sorted_by_key({ _ => 0.0f64 })
-    assert e[4] == set.is_sorted_by_key({ _ => std.f64.NAN })
-}
-
-test "set::tests::is_sorted_trivial" {
-    provide { indexmap.Rust } {
-        let set = indexmap.IndexSet.default<i32>()
-        defer set.release()
-        expect_trivial(set, [true, true, true, true, true])
-
-        let _ = set.insert(0)
-        expect_trivial(set, [true, true, true, true, true])
-
-        let _ = set.insert(1)
-        expect_trivial(set, [true, true, false, true, false])
-
-        set.reverse()
-        expect_trivial(set, [false, true, false, true, false])
-    }
-}
-
 test "set::tests::swap_take" {
     provide { indexmap.Rust } {
         let index_set = indexmap.IndexSet.new<i32>()

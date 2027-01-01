@@ -710,114 +710,111 @@ priv fn numbered(move values: Vec<i32>) -> indexmap.IndexMap<u64, i32> needs { i
 }
 
 /// `map.binary_search_by(|_, y| y.cmp(&x))`.
-priv fn search(map: indexmap.IndexMap<u64, i32>, x: i32) -> std.Result<u64, indexmap.Missing> needs { indexmap.Rust } {
-    try indexmap.map_binary_search_by(map, { _, y => std.Ord.cmp(y, x) })
+priv fn search(map: indexmap.IndexMap<u64, i32>, x: i32) -> std.Result<u64, u64> needs { indexmap.Rust } {
+    map.binary_search_by({ _, y => std.Ord.cmp(y, x) })
 }
-
-/// `Err(at)`.
-priv fn missing(at: u64) -> std.Result<u64, indexmap.Missing> { .Err(indexmap.Missing { at }) }
 
 test "map::tests::test_binary_search_by" {
     provide { indexmap.Rust } {
         // adapted from std's test for binary_search
         let b = numbered([])
-        assert search(b, 5) == missing(0)
+        assert search(b, 5) == .Err(0)
         b.release()
 
         let b = numbered([4])
-        assert search(b, 3) == missing(0)
+        assert search(b, 3) == .Err(0)
         assert search(b, 4) == .Ok(0)
-        assert search(b, 5) == missing(1)
+        assert search(b, 5) == .Err(1)
         b.release()
 
         let b = numbered([1, 2, 4, 6, 8, 9])
-        assert search(b, 5) == missing(3)
+        assert search(b, 5) == .Err(3)
         assert search(b, 6) == .Ok(3)
-        assert search(b, 7) == missing(4)
+        assert search(b, 7) == .Err(4)
         assert search(b, 8) == .Ok(4)
         b.release()
 
         let b = numbered([1, 2, 4, 5, 6, 8])
-        assert search(b, 9) == missing(6)
+        assert search(b, 9) == .Err(6)
         b.release()
 
         let b = numbered([1, 2, 4, 6, 7, 8, 9])
         assert search(b, 6) == .Ok(3)
-        assert search(b, 5) == missing(3)
+        assert search(b, 5) == .Err(3)
         assert search(b, 8) == .Ok(5)
         b.release()
 
         let b = numbered([1, 2, 4, 5, 6, 8, 9])
-        assert search(b, 7) == missing(5)
-        assert search(b, 0) == missing(0)
+        assert search(b, 7) == .Err(5)
+        assert search(b, 0) == .Err(0)
         b.release()
 
         let b = numbered([1, 3, 3, 3, 7])
-        assert search(b, 0) == missing(0)
+        assert search(b, 0) == .Err(0)
         assert search(b, 1) == .Ok(0)
-        assert search(b, 2) == missing(1)
+        assert search(b, 2) == .Err(1)
         assert search(b, 3) is .Ok(at) && at >= 1 && at <= 3
         assert search(b, 3) is .Ok(at) && at >= 1 && at <= 3
-        assert search(b, 4) == missing(4)
-        assert search(b, 5) == missing(4)
-        assert search(b, 6) == missing(4)
+        assert search(b, 4) == .Err(4)
+        assert search(b, 5) == .Err(4)
+        assert search(b, 6) == .Err(4)
         assert search(b, 7) == .Ok(4)
-        assert search(b, 8) == missing(5)
+        assert search(b, 8) == .Err(5)
         b.release()
     }
 }
 
 /// `map.binary_search_by_key(&x, |_, &y| y)`.
-priv fn search_by_key(map: indexmap.IndexMap<u64, i32>, x: i32) -> std.Result<u64, indexmap.Missing> needs { indexmap.Rust } {
-    try indexmap.map_binary_search_by_key(map, x, { _, y => y })
+priv fn search_by_key(map: indexmap.IndexMap<u64, i32>, x: i32) -> std.Result<u64, u64> needs { indexmap.Rust } {
+    map.binary_search_by_key(x, { _, y => y })
 }
 
 test "map::tests::test_binary_search_by_key" {
     provide { indexmap.Rust } {
         // adapted from std's test for binary_search
         let b = numbered([])
-        assert search_by_key(b, 5) == missing(0)
+        assert search_by_key(b, 5) == .Err(0)
         b.release()
 
         let b = numbered([4])
-        assert search_by_key(b, 3) == missing(0)
+        assert search_by_key(b, 3) == .Err(0)
         assert search_by_key(b, 4) == .Ok(0)
-        assert search_by_key(b, 5) == missing(1)
+        assert search_by_key(b, 5) == .Err(1)
         b.release()
 
         let b = numbered([1, 2, 4, 6, 8, 9])
-        assert search_by_key(b, 5) == missing(3)
+        assert search_by_key(b, 5) == .Err(3)
         assert search_by_key(b, 6) == .Ok(3)
-        assert search_by_key(b, 7) == missing(4)
+        assert search_by_key(b, 7) == .Err(4)
         assert search_by_key(b, 8) == .Ok(4)
         b.release()
 
         let b = numbered([1, 2, 4, 5, 6, 8])
-        assert search_by_key(b, 9) == missing(6)
+        assert search_by_key(b, 9) == .Err(6)
         b.release()
 
         let b = numbered([1, 2, 4, 6, 7, 8, 9])
         assert search_by_key(b, 6) == .Ok(3)
-        assert search_by_key(b, 5) == missing(3)
+        assert search_by_key(b, 5) == .Err(3)
         assert search_by_key(b, 8) == .Ok(5)
         b.release()
 
         let b = numbered([1, 2, 4, 5, 6, 8, 9])
-        assert search_by_key(b, 7) == missing(5)
-        assert search_by_key(b, 0) == missing(0)
+        assert search_by_key(b, 7) == .Err(5)
+        assert search_by_key(b, 0) == .Err(0)
         b.release()
 
         let b = numbered([1, 3, 3, 3, 7])
-        assert search_by_key(b, 0) == missing(0)
+        assert search_by_key(b, 0) == .Err(0)
         assert search_by_key(b, 1) == .Ok(0)
-        assert search_by_key(b, 2) == missing(1)
+        assert search_by_key(b, 2) == .Err(1)
         assert search_by_key(b, 3) is .Ok(at) && at >= 1 && at <= 3
         assert search_by_key(b, 3) is .Ok(at) && at >= 1 && at <= 3
-        assert search_by_key(b, 4) == missing(4)
-        assert search_by_key(b, 5) == missing(4)
-        assert search_by_key(b, 6) == missing(4)
+        assert search_by_key(b, 4) == .Err(4)
+        assert search_by_key(b, 5) == .Err(4)
+        assert search_by_key(b, 6) == .Err(4)
         assert search_by_key(b, 7) == .Ok(4)
-        assert search_by_key(b, 8) == missing(5)
+        assert search_by_key(b, 8) == .Err(5)
         b.release()
     }
 }
@@ -1092,8 +1089,70 @@ test "map::tests::is_sorted" {
         expect(map, [true, true, false, false, false, true, false])
 
         indexmap.map_at_index_mut(mut map, 5).set(25)
-        let (old, _) = indexmap.map_replace_index(mut map, 5, -1)
-        if old is .None { std.test.fail_msg("-1 is there already") }
+        if map.replace_index(5, -1) is .Err(_) { std.test.fail_msg("-1 is there already") }
         expect(map, [false, false, false, true, false, false, true])
+    }
+}
+
+priv struct K {}
+
+priv struct V {}
+
+// Differs: Rust checks its nine types in a function that is generic over iterators, and Blood has no such function. What
+// could change has an end, so it is taken apart.
+test "map::tests::iter_default" {
+    provide { indexmap.Rust } {
+        let items = indexmap.MapIter.default<K, V>()
+        assert items.next() is .None
+        items.release()
+        let items = indexmap.MapIterMut.default<K, V>()
+        match move items.next() { .None => (), .Some((_, v)) => { v.release(); std.test.fail_msg("an item of nothing") } }
+        items.release()
+        let items = indexmap.MapIterMut2.default<K, V>()
+        match move items.next() { .None => (), .Some((k, v)) => { k.release(); v.release(); std.test.fail_msg("an item of nothing") } }
+        items.release()
+        let items = indexmap.MapIntoIter.default<K, V>()
+        assert items.next() is .None
+        items.release()
+        let items = indexmap.Keys.default<K, V>()
+        assert items.next() is .None
+        items.release()
+        let items = indexmap.IntoKeys.default<K, V>()
+        assert items.next() is .None
+        items.release()
+        let items = indexmap.Values.default<K, V>()
+        assert items.next() is .None
+        items.release()
+        let items = indexmap.ValuesMut.default<K, V>()
+        match move items.next() { .None => (), .Some(v) => { v.release(); std.test.fail_msg("an item of nothing") } }
+        items.release()
+        let items = indexmap.IntoValues.default<K, V>()
+        assert items.next() is .None
+        items.release()
+    }
+}
+
+priv fn expect_trivial(map: indexmap.IndexMap<i32, i32>, e: [bool; 5]) needs { indexmap.Rust, std.test.Asserts } {
+    assert e[0] == map.is_sorted()
+    assert e[1] == map.is_sorted_by({ _, _, _, _ => true })
+    assert e[2] == map.is_sorted_by({ _, _, _, _ => false })
+    assert e[3] == map.is_sorted_by_key({ _, _ => 0.0f64 })
+    assert e[4] == map.is_sorted_by_key({ _, _ => std.f64.NAN })
+}
+
+test "map::tests::is_sorted_trivial" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<i32, i32>()
+        defer map.release()
+        expect_trivial(map, [true, true, true, true, true])
+
+        let _ = map.insert(0, 0)
+        expect_trivial(map, [true, true, true, true, true])
+
+        let _ = map.insert(1, 1)
+        expect_trivial(map, [true, true, false, true, false])
+
+        map.reverse()
+        expect_trivial(map, [false, true, false, true, false])
     }
 }

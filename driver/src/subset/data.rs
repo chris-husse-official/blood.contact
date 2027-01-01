@@ -49,6 +49,17 @@ pub enum Data {
     Named(String),
 }
 
+impl Data {
+    /// Whether it is a text and nothing else, in a box perhaps.
+    pub fn is_text(&self) -> bool {
+        match self {
+            Data::String => true,
+            Data::Boxed(of) => of.is_text(),
+            _ => false,
+        }
+    }
+}
+
 /// A value that crosses as a stream, or the parameter that takes one.
 #[derive(Clone)]
 pub struct Nested {

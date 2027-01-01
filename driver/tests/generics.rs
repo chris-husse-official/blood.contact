@@ -167,7 +167,7 @@ fn what_a_map_asks_of_its_keys() {
     let get = view["functions"].list().iter().find(|f| f["name"].str() == "get").unwrap();
     assert_eq!(get["elements"], elements("Pairs"));
     // The `impl` has the bound `K: 'a`, which every value of Blood has.
-    assert_eq!(methods(&view, "InOrder"), ["next", "duplicate"]);
+    assert_eq!(methods(&view, "InOrder"), ["next", "duplicate", "default"]);
     let next = view["functions"].list().iter().find(|f| f["name"].str() == "next").unwrap();
     assert_eq!(next["result"]["of"]["parts"].list().len(), 2);
 }

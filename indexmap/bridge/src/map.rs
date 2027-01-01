@@ -1,5 +1,4 @@
-use crate::{Bound, Missing};
-use std::cmp::Ordering;
+use crate::Bound;
 use std::hash::{Hash, RandomState};
 use std::iter::Zip;
 use std::vec;
@@ -140,21 +139,6 @@ pub fn map_extract_if<K: Hash + Eq + Ord, V: PartialEq>(
     map.extract_if((from, to), pred).take(most).unzip()
 }
 
-/// The old key, or where the new one is already, with that key.
-///
-/// By hand: value-in-error.
-#[cfg_attr(blood, blood::visible)]
-pub fn map_replace_index<K: Hash + Eq + Ord, V: PartialEq>(
-    map: &mut IndexMap<K, V>,
-    index: usize,
-    key: K,
-) -> (Option<K>, Option<(usize, K)>) {
-    match map.replace_index(index, key) {
-        Ok(old) => (Some(old), None),
-        Err(there) => (None, Some(there)),
-    }
-}
-
 /// By hand: const-generics.
 #[cfg_attr(blood, blood::visible)]
 pub fn get_disjoint_mut_is_empty<K: Hash + Eq + Ord, V: PartialEq>(map: &mut IndexMap<K, V>) -> bool {
@@ -230,25 +214,6 @@ pub fn get_disjoint_indices_mut_3<K: Hash + Eq + Ord, V: PartialEq>(
     indices: [usize; 3],
 ) -> Result<(&mut V, &mut V, &mut V), GetDisjointMutError> {
     map.get_disjoint_indices_mut(indices).map(|[a, b, c]| (a.1, b.1, c.1))
-}
-
-/// By hand: scalar-error.
-#[cfg_attr(blood, blood::visible)]
-pub fn map_binary_search_by<K: Hash + Eq + Ord, V: PartialEq>(
-    map: &IndexMap<K, V>,
-    f: impl FnMut(&K, &V) -> Ordering,
-) -> Result<usize, Missing> {
-    map.binary_search_by(f).map_err(|at| Missing { at })
-}
-
-/// By hand: scalar-error.
-#[cfg_attr(blood, blood::visible)]
-pub fn map_binary_search_by_key<K: Hash + Eq + Ord, V: PartialEq, B: Ord>(
-    map: &IndexMap<K, V>,
-    key: &B,
-    f: impl FnMut(&K, &V) -> B,
-) -> Result<usize, Missing> {
-    map.binary_search_by_key(key, f).map_err(|at| Missing { at })
 }
 
 /// By hand: enum-of-objects.

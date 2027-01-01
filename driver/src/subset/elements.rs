@@ -93,8 +93,8 @@ impl<'tcx> Collector<'_, 'tcx> {
             let missing: Needs = needs.iter().filter(is_missing).copied().collect();
             if let Some((p, _)) = missing.first() {
                 let bounds = missing.iter().filter(|(q, need)| {
-                    // `Ord` says that already.
-                    q == p && (*need != "eq" || !missing.contains(&(*p, "ord")))
+                    let is_said = |(r, other): &(usize, &str)| r == p && erased::implied(other).contains(need);
+                    q == p && !missing.iter().any(is_said)
                 });
                 let bounds = bounds.map(|(_, need)| erased::spelled(need)).collect::<Vec<_>>().join(" + ");
                 return Err(self.not_asked(name, *p, &bounds));
