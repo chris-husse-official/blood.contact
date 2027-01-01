@@ -1,8 +1,8 @@
 //! Maps and heaps, whose methods ask something of the keys.
 
 use crate::Queue;
-use std::collections::{BTreeMap, BinaryHeap, HashMap, btree_map};
-use std::hash::Hash;
+use std::collections::{BTreeMap, BinaryHeap, HashMap, btree_map, hash_map::DefaultHasher};
+use std::hash::{BuildHasherDefault, Hash};
 
 /// `insert` needs `Hash` and `Eq`. With `Ord`, Blood also gets what sorts.
 #[cfg_attr(blood, blood::expose)]
@@ -68,3 +68,9 @@ pub type Changing<'a, K, V> = indexmap::map::IterMut<'a, K, V>;
 
 #[cfg_attr(blood, blood::expose)]
 pub type EachOf<'a, T> = std::collections::vec_deque::IterMut<'a, T>;
+
+/// A map that can be compared, and what puts a value into it without asking that it can be: `entry` is left out.
+#[cfg_attr(blood, blood::expose)]
+pub type Ledger<K: Hash + Eq, V: PartialEq> = HashMap<K, V, BuildHasherDefault<DefaultHasher>>;
+#[cfg_attr(blood, blood::expose)]
+pub type LedgerEntry<'a, K: Hash + Eq, V> = std::collections::hash_map::Entry<'a, K, V>;

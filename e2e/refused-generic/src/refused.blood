@@ -434,3 +434,10 @@ priv linear struct Careless { priv conn: generic.Conn }
 impl std.Ends for Careless {
     fn end(move x: Self) { let Careless { conn } = move x; let _ = conn } // refused: linear_not_consumed
 }
+
+// ---- what would put a value in without what the container needs
+
+fn entry_that_asks_for_less(mut ledger: generic.Ledger<u64, u64>) needs { generic.Rust } {
+    let entry = generic.Ledger.entry(mut ledger, 1) // refused: unbound_name
+    entry.or_insert(2)
+}

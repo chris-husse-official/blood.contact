@@ -749,7 +749,10 @@ fn containers_that_ask_for_different_things() {
                  #[blood::expose(methods = [new, contains])] pub type Line<T: PartialEq> = LinkedList<T>;
                  #[blood::visible] pub fn pour<T>({parameters}) {{ to.extend(from.drain(..)) }}"
             ),
-            &["it needs `T: PartialEq`, and `Queue` does not ask that of its values", "pub type Queue<T: PartialEq>"],
+            &[
+                "it needs `T: PartialEq`, and `Queue` does not ask that of its values",
+                "pub type Queue<T: PartialEq>",
+            ],
         );
     }
 }
@@ -774,4 +777,111 @@ fn a_closure_of_rust_with_a_type_parameter() {
          #[blood::visible] pub fn f<T>() -> Mapper<T> { Box::new(|x| x) }",
         &["a closure of Rust's that gets or gives a value of a type parameter", "for one type"],
     );
+}
+
+/// A value has what the function asks that puts it in. So whatever leads into a container from outside has to ask for
+/// what the container's own functions need.
+#[test]
+fn what_leads_into_a_container_asks_for_the_same() {
+    let map = "use std::collections::hash_map;
+         #[blood::expose] pub type Map<K: std::hash::Hash + Eq, V: PartialEq> = std::collections::HashMap<K, V>;";
+    let entry = |bounds: &str| {
+        view(&format!("{map} #[blood::expose] pub type Entry<'a, K{bounds}> = hash_map::Entry<'a, K, V>;"))
+    };
+    let good = entry(": std::hash::Hash + Eq, V: PartialEq");
+    assert!(methods(&good, "Map").contains(&"entry"), "{:?}", methods(&good, "Map"));
+    let bad = entry(": std::hash::Hash + Eq, V");
+    let reason = why(&bad, "Map::entry");
+    for part in ["`V: PartialEq`", "`Entry`", "pub type Entry<V: PartialEq>"] {
+        assert!(reason.contains(part), "{reason}");
+    }
+
+    // It takes no value itself, but what it gives does.
+    let ends = "use std::{cell::RefCell, rc::Rc};
+         #[blood::visible] pub struct Inner<T>(Rc<RefCell<Vec<T>>>);
+         impl<T> Inner<T> { pub fn put(&self, value: T) { self.0.borrow_mut().push(value) } }
+         #[blood::visible] pub struct Outer<T>(Rc<RefCell<Vec<T>>>);
+         impl<T> Outer<T> { pub fn inner(&self) -> Inner<T> { Inner(self.0.clone()) } }";
+    let ends = |more: &str| ends.replace("#[blood::visible] pub struct", "pub struct") + more;
+    let aliases = |outs: &str| {
+        format!(
+            "#[blood::expose] pub type Ins<T> = Inner<T>; #[blood::expose] pub type Lead<T> = Outer<T>;
+             pub struct Out<T>(Rc<RefCell<Vec<T>>>);
+             impl<T: PartialEq> Out<T> {{ pub fn is_in(&self, value: &T) -> bool {{ self.0.borrow().contains(value) }} }}
+             #[blood::expose] pub type Outs<T{outs}> = Out<T>;"
+        )
+    };
+    let pair = "#[blood::visible] pub fn pair<T>() -> (Ins<T>, Outs<T>) {
+             let all = Rc::new(RefCell::new(Vec::new())); (Inner(all.clone()), Out(all)) }";
+    let lead = "#[blood::visible] pub fn lead<T>(from: &Outs<T>) -> Lead<T> { Outer(from.0.clone()) }";
+    for (function, name) in [(pair, "Ins"), (lead, "Lead")] {
+        refused(&ends(&(aliases(": PartialEq") + function)), &["`T: PartialEq`", &format!("`{name}`")]);
+        view(&ends(&(aliases("") + function)));
+    }
+}
+
+/// What holds nothing of the other container, and what no value can go into, may ask for less.
+#[test]
+fn what_leads_nowhere_may_ask_for_less() {
+    let view = view(
+        "use std::collections::{BTreeSet, btree_set};
+         #[blood::expose] pub type Ranked<T: Ord> = BTreeSet<T>;
+         #[blood::expose] pub type Each<'a, T> = btree_set::Iter<'a, T>;
+         #[blood::expose] pub type List<T> = Vec<T>;
+         pub struct Held<T> { _all: List<T> }
+         impl<T> Held<T> { pub fn put(&mut self, value: T) { self._all.push(value) } }
+         #[blood::expose] pub type Holder<T> = Held<T>;
+         #[blood::visible] pub fn to_list<T: Ord>(all: Ranked<T>) -> List<T> { all.into_iter().collect() }
+         #[blood::visible] pub fn to_holder<T: Ord>(all: Ranked<T>) -> Holder<T> { Held { _all: to_list(all) } }",
+    );
+    assert!(methods(&view, "Ranked").contains(&"iter"));
+}
+
+/// Code that the result keeps, for values that come later.
+#[test]
+fn what_keeps_an_order_asks_for_it() {
+    let source = |bounds: &str| {
+        format!(
+            "pub struct Sorted<T> {{ all: Vec<T>, by: fn(&T, &T) -> std::cmp::Ordering }}
+             impl<T> Sorted<T> {{ pub fn put(&mut self, value: T) {{ self.all.push(value); self.all.sort_by(self.by) }} }}
+             #[blood::expose] pub type Line<T{bounds}> = Sorted<T>;
+             #[blood::visible] pub fn line<T: Ord>() -> Line<T> {{ Sorted {{ all: Vec::new(), by: T::cmp }} }}"
+        )
+    };
+    refused(&source(""), &["`line`", "`T: Ord`", "pub type Line<T: Ord>"]);
+    view(&source(": Ord"));
+}
+
+/// A closure in a box as a type argument: what it gets has lifetimes of its own.
+#[test]
+fn a_type_that_holds_a_boxed_closure() {
+    let view = view(
+        "use std::collections::{HashMap, hash_map};
+         #[blood::expose] pub type Map<K: std::hash::Hash + Eq, V> = HashMap<K, V>;
+         #[blood::expose] pub type Taken<'a, K, V> = hash_map::ExtractIf<'a, K, V, Box<dyn FnMut(&K, &mut V) -> bool + 'a>>;
+         #[blood::visible] pub fn every_second<'a, K: std::hash::Hash + Eq, V>(map: &'a mut Map<K, V>) -> Taken<'a, K, V> {
+             let mut is_one = false;
+             map.extract_if(Box::new(move |_, _| { is_one = !is_one; is_one }))
+         }",
+    );
+    assert!(methods(&view, "Taken").contains(&"next"), "{:?}", view["skipped"]);
+}
+
+/// What a method asks of a parameter of its own says nothing about the values of the type.
+#[test]
+fn a_parameter_of_the_method_alone() {
+    let view = view(
+        "pub struct Inner<T>(Vec<T>);
+         impl<T> Inner<T> { pub fn beside<U: Ord>(&self, one: U, other: U) -> U { one.max(other) } }
+         pub trait More { fn more<U: std::hash::Hash + Eq>(&self, one: U, other: U) -> bool { one == other } }
+         impl<T> More for Inner<T> {}
+         #[blood::expose(traits = [More])] pub type List<T> = Inner<T>;",
+    );
+    assert_eq!(methods(&view, "List"), ["beside", "more"]);
+    assert_eq!(
+        view["types"].find("name", "List")["elements"],
+        Json::parse(r#"[{"name": "T", "needs": []}]"#)
+    );
+    let needs = r#"[{"name": "T", "needs": []}, {"name": "U", "needs": ["eq", "ord"]}]"#;
+    assert_eq!(view["functions"].find("name", "beside")["elements"], Json::parse(needs));
 }

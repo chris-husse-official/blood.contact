@@ -24,6 +24,7 @@ use crate::marks::ExposedType;
 use rustc_hir::LangItem;
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
+use rustc_middle::traits::BuiltinImplSource;
 use rustc_middle::ty::elaborate::elaborate;
 use rustc_middle::ty::{
     self, Clause, ClauseKind, GenericArg, GenericArgs, GenericArgsRef, Ty, TyCtxt, Upcast,
@@ -831,7 +832,8 @@ pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, 
     let mut found = Needs::new();
     let mut left: Vec<(Clause<'tcx>, usize)> = bounds.iter().map(|b| (*b, 0)).collect();
     while let Some((bound, depth)) = left.pop() {
-        match bound.kind().skip_binder() {
+        // Each lifetime of a `for<'a>` is as good as any other here.
+        match tcx.instantiate_bound_regions_with_erased(bound.kind()) {
             ClauseKind::Trait(of) => {
                 let ty = of.self_ty();
                 let all: BTreeSet<_> = of.trait_ref.args.types().flat_map(|ty| parameters(tcx, ty)).collect();
@@ -858,6 +860,8 @@ pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, 
                             let more = tcx.predicates_of(by.impl_def_id).instantiate(tcx, by.args);
                             left.extend(more.predicates.into_iter().map(|bound| (bound, depth + 1)));
                         }
+                        // A `dyn Trait` has its functions with it, whatever they ask of the values.
+                        Ok(rustc_middle::traits::ImplSource::Builtin(BuiltinImplSource::Object(_), _)) => {}
                         // What the compiler itself gives to a tuple, say, needs the same of its parts.
                         _ => match known {
                             Some(name) => found.extend(all.into_iter().map(|p| (p, name))),
@@ -883,8 +887,15 @@ const TELLS_APART: &str =
 
 /// Whether all types of Blood that a container may hold have the trait in Rust.
 fn is_for_all(tcx: TyCtxt<'_>, trait_: DefId) -> bool {
-    let lang =
-        [LangItem::Sized, LangItem::Sync, LangItem::Unpin, LangItem::MetaSized, LangItem::PointeeSized];
+    let lang = [
+        LangItem::Sized,
+        LangItem::Sync,
+        LangItem::Unpin,
+        LangItem::MetaSized,
+        LangItem::PointeeSized,
+        // Of the arguments of a closure, which are always one.
+        LangItem::Tuple,
+    ];
     lang.iter().any(|item| tcx.is_lang_item(trait_, *item)) || tcx.is_diagnostic_item(sym::Send, trait_)
 }
 

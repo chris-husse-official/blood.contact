@@ -36,8 +36,10 @@ test "nothing is missed after the start" {
             let waiting = bell.start_notified()
             // For those who wait now, and nobody else.
             bell.notify_waiters()
-            if !waiting.wait_timeout(std.time.millis(50)) { missed += 1; bell.notify_one() }
+            // One that was missed never ends by itself. On a busy machine, one that was not may take a while.
+            if !waiting.wait_timeout(std.time.millis(10_000)) { missed += 1; bell.notify_one() }
             waiting.wait()
+            if missed > 0 { break }
         }
         bell.notify_one()
         let at_once = bell.start_notified()
