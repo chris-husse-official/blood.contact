@@ -1,0 +1,53 @@
+namespace petgraph_port
+
+test "src/algo/scc/kosaraju_scc.rs - algo::scc::kosaraju_scc::kosaraju_scc (line 39)" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.new<i32, ()>()
+        defer graph.release()
+        let a = graph.add_node(1)
+        let b = graph.add_node(2)
+        let c = graph.add_node(3)
+        let d = graph.add_node(4)
+        let e = graph.add_node(5)
+        let f = graph.add_node(6)
+
+        graph.extend_with_edges_default(petgraph_port.plain([
+            (a, b), (b, c), (c, a),  // First SCC: a -> b -> c -> a
+            (d, e), (e, f), (f, d),  // Second SCC: d -> e -> f -> d
+            (c, d),                  // Connection between SCCs
+        ]))
+
+        // Graph structure:
+        // a ---> b       e ---> f
+        // ↑     ↓       ↑      |
+        // └---- c --->  d <----┘
+
+        let sccs = graph.kosaraju_scc()
+        assert sccs.len() == 2 // Two strongly connected components
+
+        // Each SCC contains 3 nodes
+        assert sccs[0].len() == 3
+        assert sccs[1].len() == 3
+    }
+}
+
+test "src/algo/scc/kosaraju_scc.rs - algo::scc::kosaraju_scc::kosaraju_scc (line 73)" {
+    provide { petgraph.Rust } {
+        let dag = petgraph.DiGraph.new<str, ()>()
+        defer dag.release()
+        let a = dag.add_node("A")
+        let b = dag.add_node("B")
+        let c = dag.add_node("C")
+
+        dag.extend_with_edges_default(petgraph_port.plain([(a, b), (b, c)]))
+        // A -> B -> C
+
+        let sccs = dag.kosaraju_scc()
+        assert sccs.len() == 3 // Each node is its own SCC
+
+        // Each SCC contains exactly one node
+        for scc in sccs {
+            assert scc.len() == 1
+        }
+    }
+}

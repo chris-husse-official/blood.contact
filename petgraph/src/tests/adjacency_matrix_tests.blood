@@ -1,0 +1,233 @@
+namespace petgraph_port
+
+/// Test cases format: (graph order, graph edges)
+fn adjacency_cases() -> Vec<(u64, Vec<(u16, u16)>)> {
+    [
+        // Empty Graphs
+        (0, []),
+        (1, []),
+        (2, []),
+        // Graph with a loop
+        (2, [(0, 0)]),
+        // Small Graphs
+        (5, [(0, 2), (0, 4), (1, 3), (3, 4)]),
+        (6, [(2, 3)]),
+        (9, [(1, 4), (2, 8), (3, 7), (4, 8), (5, 8)]),
+        // Complete Graphs
+        (2, [(0, 1)]),
+        (7, [(0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (0, 6), (1, 2), (1, 3), (1, 4), (1, 5), (1, 6), (2, 3), (2, 4), (2, 5), (2, 6), (3, 4), (3, 5), (3, 6), (4, 5), (4, 6), (5, 6)]),
+        // Petersen
+        (10, [(0, 1), (0, 4), (0, 5), (1, 2), (1, 6), (2, 3), (2, 7), (3, 4), (3, 8), (4, 9), (5, 7), (5, 8), (6, 8), (6, 9), (7, 9)]),
+    ]
+}
+
+/// What `is_adjacent` says of each pair of nodes, next to the edges.
+fn test_adjacency_matrix<Id: std.Clone + std.Eq>(ids: [Id], edges: [(Id, Id)], directed: bool, is_adjacent: |Id, Id| -> bool) needs { std.test.Asserts } {
+    for a in ids {
+        for b in ids {
+            let found = false
+            for (from, to) in edges {
+                if from == a && to == b || !directed && from == b && to == a { found = true }
+            }
+            assert is_adjacent(a, b) == found
+        }
+    }
+}
+
+// Differs: `test_adjacency_matrix` asserts for all graphs, in a closure for each; `edge_references_ends` gives the ends of the edges, where Rust has `map`,
+// `source` and `target`.
+test "tests/adjacency_matrix.rs - test_adjacency_matrix_for_graph_directed" {
+    provide { petgraph.Rust } {
+        for (order, edges) in petgraph_port.adjacency_cases() {
+            let g = petgraph.DiGraph16.with_capacity(order, edges.len())
+            defer g.release()
+
+            for _ in 0..order { let _ = g.add_node(()) }
+            g.extend_with_edges_default(edges)
+
+            let matrix = g.adjacency_matrix()
+            defer matrix.release()
+            petgraph_port.test_adjacency_matrix(g.node_identifiers(), g.edge_references_ends(), g.is_directed(), { a, b => g.is_adjacent(matrix, a, b) })
+        }
+    }
+}
+
+// Differs: `test_adjacency_matrix` asserts for all graphs, in a closure for each; `edge_references_ends` gives the ends of the edges, where Rust has `map`,
+// `source` and `target`.
+test "tests/adjacency_matrix.rs - test_adjacency_matrix_for_graph_undirected" {
+    provide { petgraph.Rust } {
+        for (order, edges) in petgraph_port.adjacency_cases() {
+            let g = petgraph.UnGraph16.with_capacity(order, edges.len())
+            defer g.release()
+
+            for _ in 0..order { let _ = g.add_node(()) }
+            g.extend_with_edges_default(edges)
+
+            let matrix = g.adjacency_matrix()
+            defer matrix.release()
+            petgraph_port.test_adjacency_matrix(g.node_identifiers(), g.edge_references_ends(), g.is_directed(), { a, b => g.is_adjacent(matrix, a, b) })
+        }
+    }
+}
+
+// Differs: `test_adjacency_matrix` asserts for all graphs, in a closure for each; `edge_references_ends` gives the ends of the edges, where Rust has `map`,
+// `source` and `target`.
+test "tests/adjacency_matrix.rs - test_adjacency_matrix_for_stable_graph_directed" {
+    provide { petgraph.Rust } {
+        for (order, edges) in petgraph_port.adjacency_cases() {
+            let g = petgraph.StableDiGraph16.with_capacity(order, edges.len())
+            defer g.release()
+
+            for _ in 0..order { let _ = g.add_node(()) }
+            g.extend_with_edges_default(edges)
+
+            let matrix = g.adjacency_matrix()
+            defer matrix.release()
+            petgraph_port.test_adjacency_matrix(g.node_identifiers(), g.edge_references_ends(), g.is_directed(), { a, b => g.is_adjacent(matrix, a, b) })
+        }
+    }
+}
+
+// Differs: `test_adjacency_matrix` asserts for all graphs, in a closure for each; `edge_references_ends` gives the ends of the edges, where Rust has `map`,
+// `source` and `target`.
+test "tests/adjacency_matrix.rs - test_adjacency_matrix_for_stable_graph_undirected" {
+    provide { petgraph.Rust } {
+        for (order, edges) in petgraph_port.adjacency_cases() {
+            let g = petgraph.StableUnGraph16.with_capacity(order, edges.len())
+            defer g.release()
+
+            for _ in 0..order { let _ = g.add_node(()) }
+            g.extend_with_edges_default(edges)
+
+            let matrix = g.adjacency_matrix()
+            defer matrix.release()
+            petgraph_port.test_adjacency_matrix(g.node_identifiers(), g.edge_references_ends(), g.is_directed(), { a, b => g.is_adjacent(matrix, a, b) })
+        }
+    }
+}
+
+// Differs: `test_adjacency_matrix` asserts for all graphs, in a closure for each; `edge_references_ends` gives the ends of the edges, where Rust has `map`,
+// `source` and `target`.
+test "tests/adjacency_matrix.rs - test_adjacency_matrix_for_graph_map_directed" {
+    provide { petgraph.Rust } {
+        for (order, edges) in petgraph_port.adjacency_cases() {
+            let g = petgraph.DiGraphMap16.with_capacity(order, edges.len())
+            defer g.release()
+
+            for i in 0..order { let _ = g.add_node(i.to_u16()) }
+            for (a, b) in edges { let _ = g.add_edge(a, b, ()) }
+
+            let matrix = g.adjacency_matrix()
+            defer matrix.release()
+            petgraph_port.test_adjacency_matrix(g.node_identifiers(), g.edge_references_ends(), g.is_directed(), { a, b => g.is_adjacent(matrix, a, b) })
+        }
+    }
+}
+
+// Differs: `test_adjacency_matrix` asserts for all graphs, in a closure for each; `edge_references_ends` gives the ends of the edges, where Rust has `map`,
+// `source` and `target`.
+test "tests/adjacency_matrix.rs - test_adjacency_matrix_for_graph_map_undirected" {
+    provide { petgraph.Rust } {
+        for (order, edges) in petgraph_port.adjacency_cases() {
+            let g = petgraph.UnGraphMap16.with_capacity(order, edges.len())
+            defer g.release()
+
+            for i in 0..order { let _ = g.add_node(i.to_u16()) }
+            for (a, b) in edges { let _ = g.add_edge(a, b, ()) }
+
+            let matrix = g.adjacency_matrix()
+            defer matrix.release()
+            petgraph_port.test_adjacency_matrix(g.node_identifiers(), g.edge_references_ends(), g.is_directed(), { a, b => g.is_adjacent(matrix, a, b) })
+        }
+    }
+}
+
+// Differs: `test_adjacency_matrix` asserts for all graphs, in a closure for each; `edge_references_ends` gives the ends of the edges, where Rust has `map`,
+// `source` and `target`.
+test "tests/adjacency_matrix.rs - test_adjacency_matrix_for_matrix_graph_directed" {
+    provide { petgraph.Rust } {
+        for (order, edges) in petgraph_port.adjacency_cases() {
+            let g = petgraph.DiMatrix16.with_capacity(order)
+            defer g.release()
+
+            for _ in 0..order { let _ = g.add_node(()) }
+            g.extend_with_edges_default(edges)
+
+            let matrix = g.adjacency_matrix()
+            defer matrix.release()
+            petgraph_port.test_adjacency_matrix(g.node_identifiers(), g.edge_references_ends(), g.is_directed(), { a, b => g.is_adjacent(matrix, a, b) })
+        }
+    }
+}
+
+// Differs: `test_adjacency_matrix` asserts for all graphs, in a closure for each; `edge_references_ends` gives the ends of the edges, where Rust has `map`,
+// `source` and `target`.
+test "tests/adjacency_matrix.rs - test_adjacency_matrix_for_matrix_graph_undirected" {
+    provide { petgraph.Rust } {
+        for (order, edges) in petgraph_port.adjacency_cases() {
+            let g = petgraph.UnMatrix16.with_capacity(order)
+            defer g.release()
+
+            for _ in 0..order { let _ = g.add_node(()) }
+            g.extend_with_edges_default(edges)
+
+            let matrix = g.adjacency_matrix()
+            defer matrix.release()
+            petgraph_port.test_adjacency_matrix(g.node_identifiers(), g.edge_references_ends(), g.is_directed(), { a, b => g.is_adjacent(matrix, a, b) })
+        }
+    }
+}
+
+// Differs: `test_adjacency_matrix` asserts for all graphs, in a closure for each; `edge_references_ends` gives the ends of the edges, where Rust has `map`,
+// `source` and `target`.
+test "tests/adjacency_matrix.rs - test_adjacency_matrix_for_csr_directed" {
+    provide { petgraph.Rust } {
+        for (order, edges) in petgraph_port.adjacency_cases() {
+            let g = petgraph.DiCsr16.new()
+            defer g.release()
+
+            for _ in 0..order { let _ = g.add_node(()) }
+            for (a, b) in edges { let _ = g.add_edge(a, b, ()) }
+
+            let matrix = g.adjacency_matrix()
+            defer matrix.release()
+            petgraph_port.test_adjacency_matrix(g.node_identifiers(), g.edge_references_ends(), g.is_directed(), { a, b => g.is_adjacent(matrix, a, b) })
+        }
+    }
+}
+
+// Differs: `test_adjacency_matrix` asserts for all graphs, in a closure for each; `edge_references_ends` gives the ends of the edges, where Rust has `map`,
+// `source` and `target`.
+test "tests/adjacency_matrix.rs - test_adjacency_matrix_for_csr_undirected" {
+    provide { petgraph.Rust } {
+        for (order, edges) in petgraph_port.adjacency_cases() {
+            let g = petgraph.UnCsr16.new()
+            defer g.release()
+
+            for _ in 0..order { let _ = g.add_node(()) }
+            for (a, b) in edges { let _ = g.add_edge(a, b, ()) }
+
+            let matrix = g.adjacency_matrix()
+            defer matrix.release()
+            petgraph_port.test_adjacency_matrix(g.node_identifiers(), g.edge_references_ends(), g.is_directed(), { a, b => g.is_adjacent(matrix, a, b) })
+        }
+    }
+}
+
+// Differs: `test_adjacency_matrix` asserts for all graphs, in a closure for each; `edge_references_ends` gives the ends of the edges, where Rust has `map`,
+// `source` and `target`; a `List` is always directed, so `is_directed` is written as `true`.
+test "tests/adjacency_matrix.rs - test_adjacency_matrix_for_adj_list" {
+    provide { petgraph.Rust } {
+        for (order, edges) in petgraph_port.adjacency_cases() {
+            let g = petgraph.List16.with_capacity(order)
+            defer g.release()
+
+            for _ in 0..order { let _ = g.add_node() }
+            for (a, b) in edges { let _ = g.add_edge(a, b, ()) }
+
+            let matrix = g.adjacency_matrix()
+            defer matrix.release()
+            petgraph_port.test_adjacency_matrix(g.node_identifiers(), g.edge_references_ends(), true, { a, b => g.is_adjacent(matrix, a, b) })
+        }
+    }
+}

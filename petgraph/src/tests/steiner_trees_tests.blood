@@ -1,0 +1,220 @@
+namespace petgraph_port
+
+/// What a test says of the tree for `terminals`: it has them all, and no circle, and its edges weigh this much.
+fn assert_steiner_tree(graph: petgraph.SteinerGraph, terminals: [petgraph.Node], weight: i32) needs { petgraph.Rust, std.test.Asserts } {
+    let st = graph.steiner_tree([t for t in terminals])
+    defer st.release()
+    let weights = 0i32
+    for w in st.edge_weights_() { weights += w }
+    let steiner_tree_nodes = st.node_identifiers()
+    for t in terminals { assert steiner_tree_nodes.contains(t) }
+    assert st.edge_count() == st.node_count() - 1
+    assert st.connected_components() == 1
+    assert weights == weight
+}
+
+// Differs: `assert_steiner_tree` has the calls of its namesake: `all`, `connected_components`, `edge_count`, `edge_weights`, `node_count` and `node_indices`.
+test "tests/steiner_trees.rs - test::b01_vienna_test" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.SteinerGraph.new_undirected()
+        defer graph.release()
+        for _ in 0..51u64 { let _ = graph.add_node(()) }
+        graph.extend_with_edges_([
+            (2, 8, 8),
+            (2, 21, 7),
+            (2, 32, 2),
+            (4, 5, 8),
+            (7, 29, 7),
+            (11, 3, 7),
+            (14, 31, 9),
+            (17, 6, 7),
+            (17, 42, 6),
+            (18, 19, 2),
+            (18, 28, 1),
+            (18, 43, 1),
+            (19, 2, 5),
+            (20, 7, 3),
+            (20, 14, 7),
+            (20, 16, 8),
+            (20, 27, 2),
+            (20, 38, 8),
+            (20, 40, 10),
+            (20, 48, 2),
+            (21, 12, 7),
+            (21, 17, 5),
+            (21, 18, 10),
+            (22, 10, 6),
+            (22, 20, 2),
+            (22, 21, 2),
+            (22, 40, 8),
+            (22, 43, 7),
+            (25, 34, 4),
+            (27, 34, 4),
+            (28, 5, 8),
+            (28, 24, 5),
+            (29, 9, 5),
+            (29, 33, 7),
+            (30, 5, 4),
+            (30, 15, 1),
+            (30, 16, 2),
+            (33, 35, 3),
+            (34, 20, 10),
+            (34, 30, 2),
+            (36, 2, 8),
+            (36, 4, 6),
+            (36, 11, 9),
+            (36, 39, 7),
+            (36, 49, 9),
+            (36, 50, 10),
+            (40, 15, 10),
+            (40, 23, 3),
+            (41, 1, 5),
+            (41, 22, 8),
+            (41, 25, 5),
+            (41, 36, 2),
+            (41, 44, 7),
+            (41, 47, 7),
+            (42, 6, 9),
+            (42, 46, 10),
+            (44, 24, 8),
+            (44, 39, 3),
+            (45, 26, 6),
+            (45, 28, 1),
+            (47, 37, 3),
+            (47, 45, 10),
+            (50, 13, 1),
+        ])
+        petgraph_port.assert_steiner_tree(graph, petgraph_port.ns([48, 49, 22, 35, 27, 12, 37, 34, 24]), 82)
+    }
+}
+
+// Differs: `assert_steiner_tree` has the calls of its namesake: `all`, `connected_components`, `edge_count`, `edge_weights`, `node_count` and `node_indices`.
+test "tests/steiner_trees.rs - test::b07_vienna_test" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.SteinerGraph.new_undirected()
+        defer graph.release()
+        for _ in 0..76u64 { let _ = graph.add_node(()) }
+        graph.extend_with_edges_([
+            (7, 17, 6),
+            (7, 69, 1),
+            (8, 25, 10),
+            (8, 39, 1),
+            (9, 70, 4),
+            (15, 2, 3),
+            (15, 20, 1),
+            (18, 45, 2),
+            (18, 74, 7),
+            (19, 7, 9),
+            (19, 64, 7),
+            (22, 34, 5),
+            (23, 9, 5),
+            (25, 19, 7),
+            (26, 72, 6),
+            (27, 3, 10),
+            (27, 36, 10),
+            (27, 40, 3),
+            (28, 6, 6),
+            (28, 48, 7),
+            (28, 63, 9),
+            (29, 21, 4),
+            (30, 29, 1),
+            (30, 41, 8),
+            (30, 62, 2),
+            (32, 34, 3),
+            (32, 74, 9),
+            (33, 7, 10),
+            (38, 7, 6),
+            (38, 54, 8),
+            (38, 60, 10),
+            (38, 65, 2),
+            (39, 2, 6),
+            (40, 3, 10),
+            (41, 1, 9),
+            (41, 21, 7),
+            (41, 23, 7),
+            (42, 12, 2),
+            (42, 30, 2),
+            (42, 53, 3),
+            (42, 56, 10),
+            (42, 74, 1),
+            (43, 4, 8),
+            (43, 51, 9),
+            (43, 54, 5),
+            (43, 55, 6),
+            (43, 71, 2),
+            (44, 10, 1),
+            (44, 26, 3),
+            (44, 28, 9),
+            (44, 36, 4),
+            (44, 43, 8),
+            (44, 46, 2),
+            (44, 57, 2),
+            (44, 68, 2),
+            (45, 1, 6),
+            (46, 49, 10),
+            (46, 52, 2),
+            (47, 27, 5),
+            (47, 38, 5),
+            (47, 41, 10),
+            (48, 14, 2),
+            (48, 22, 7),
+            (50, 73, 1),
+            (51, 8, 4),
+            (51, 15, 7),
+            (52, 16, 9),
+            (53, 16, 10),
+            (54, 66, 6),
+            (56, 20, 6),
+            (56, 75, 2),
+            (57, 58, 9),
+            (58, 5, 10),
+            (59, 11, 9),
+            (60, 18, 5),
+            (60, 31, 5),
+            (60, 35, 8),
+            (60, 61, 1),
+            (60, 67, 10),
+            (61, 32, 9),
+            (61, 37, 9),
+            (63, 24, 10),
+            (65, 16, 3),
+            (65, 33, 2),
+            (65, 42, 6),
+            (65, 44, 4),
+            (65, 50, 1),
+            (65, 59, 1),
+            (67, 20, 3),
+            (67, 39, 6),
+            (70, 13, 8),
+            (71, 70, 4),
+            (72, 9, 1),
+            (74, 37, 4),
+        ])
+        petgraph_port.assert_steiner_tree(graph, petgraph_port.ns([55, 52, 60, 63, 24, 26, 70, 36, 29, 51, 23, 59, 14]), 111)
+    }
+}
+
+// Differs: a weight is an `i32`, as in the other two; `assert_steiner_tree` has the calls of its namesake: `all`, `connected_components`, `edge_count`,
+// `edge_weights`, `node_count` and `node_indices`.
+test "tests/steiner_trees.rs - test::example_kous_paper" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.SteinerGraph.new_undirected()
+        defer graph.release()
+        for _ in 0..9u64 { let _ = graph.add_node(()) }
+        graph.extend_with_edges_([
+            (0, 1, 20),
+            (0, 8, 1),
+            (1, 2, 8),
+            (1, 5, 1),
+            (2, 4, 2),
+            (2, 3, 9),
+            (3, 4, 2),
+            (4, 8, 1),
+            (4, 4, 1),
+            (5, 6, 1),
+            (6, 7, 0), // Note: In the Kou Paper this is 0.5, but the nodes are not present in terminals, so we approximate this with 0
+            (7, 8, 0), // Note: In the Kou Paper this is 0.5, but the nodes are not present in terminals, so we approximate this with 0
+        ])
+        petgraph_port.assert_steiner_tree(graph, petgraph_port.ns([0, 1, 2, 3]), 8)
+    }
+}

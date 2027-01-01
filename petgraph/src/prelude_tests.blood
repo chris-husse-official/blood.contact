@@ -1,0 +1,6 @@
+namespace petgraph_port
+
+test "src/prelude.rs - prelude (line 3)" {
+    provide { petgraph.Rust } {
+    }
+}

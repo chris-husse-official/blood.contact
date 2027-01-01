@@ -1,0 +1,42 @@
+namespace petgraph_port
+
+test "tests/operator.rs - test_complement" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.new<(), ()>()
+        defer graph.release()
+        let a = graph.add_node(())
+        let b = graph.add_node(())
+        let c = graph.add_node(())
+        let d = graph.add_node(())
+
+        graph.extend_with_edges_default(petgraph_port.plain([(a, b), (b, c), (c, d)]))
+        let output = petgraph.DiGraph.new<(), ()>()
+        defer output.release()
+
+        graph.complement(mut output, ())
+
+        let expected_res = petgraph.DiGraph.new<(), ()>()
+        defer expected_res.release()
+        let a = expected_res.add_node(())
+        let b = expected_res.add_node(())
+        let c = expected_res.add_node(())
+        let d = expected_res.add_node(())
+        expected_res.extend_with_edges_default(petgraph_port.plain([
+            (a, c),
+            (a, d),
+            (b, a),
+            (b, d),
+            (c, a),
+            (c, b),
+            (d, a),
+            (d, b),
+            (d, c),
+        ]))
+
+        for x in graph.node_indices() {
+            for y in graph.node_indices() {
+                assert output.contains_edge(x, y) == expected_res.contains_edge(x, y)
+            }
+        }
+    }
+}

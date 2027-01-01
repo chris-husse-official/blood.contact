@@ -1,0 +1,257 @@
+namespace petgraph_port
+
+// Differs: comprehensions and a loop stand for `map`.
+test "tests/unionfind.rs - uf_test" {
+    provide { petgraph.Rust } {
+        let n = 8u32
+        let u = petgraph.UnionFind.new(n.to_u64())
+        defer u.release()
+        for i in 0..n {
+            assert u.find(i) == i
+            assert u.find_mut(i) == i
+            assert !u.union(i, i)
+        }
+
+        let _ = u.union(0, 1)
+        assert u.find(0) == u.find(1)
+        let _ = u.union(1, 3)
+        let _ = u.union(1, 4)
+        let _ = u.union(4, 7)
+        assert u.find(0) == u.find(3)
+        assert u.find(1) == u.find(3)
+        assert u.find(0) != u.find(2)
+        assert u.find(7) == u.find(0)
+        let _ = u.union(5, 6)
+        assert u.find(6) == u.find(5)
+        assert u.find(6) != u.find(7)
+
+        // check that there are now 3 disjoint sets
+        let set = petgraph_port.set_from([u.find(i) for i in 0..n])
+        assert set.len() == 3
+    }
+}
+
+// Differs: comprehensions and a loop stand for `map`.
+test "tests/unionfind.rs - uf_test_checked" {
+    provide { petgraph.Rust } {
+        let n = 8u32
+        let u = petgraph.UnionFind.new(n.to_u64())
+        defer u.release()
+        for i in 0..n {
+            assert u.try_find(i) == .Some(i)
+            assert u.try_find_mut(i) == .Some(i)
+            assert u.try_union(i, i) == .Ok(false)
+        }
+
+        assert u.try_union(0, 1) is .Ok(_)
+        assert u.try_find(0) == u.try_find(1)
+        assert u.try_find(0) is .Some(_)
+        assert u.try_union(1, 3) is .Ok(_)
+        assert u.try_union(1, 4) is .Ok(_)
+        assert u.try_union(4, 7) is .Ok(_)
+        assert u.try_find(0) == u.try_find(3)
+        assert u.try_find(1) == u.try_find(3)
+        assert u.try_find(0) is .Some(_)
+        assert u.try_find(1) is .Some(_)
+        assert u.try_find(0) != u.try_find(2)
+        assert u.try_find(7) == u.try_find(0)
+        assert u.try_union(5, 6) is .Ok(_)
+        assert u.try_find(6) == u.try_find(5)
+        assert u.try_find(6) != u.try_find(7)
+
+        // check that there are now 3 disjoint sets
+        let set = petgraph_port.set_from([u.find(i) for i in 0..n])
+        assert set.len() == 3
+    }
+}
+
+// Differs: comprehensions and a loop stand for `map`.
+test "tests/unionfind.rs - uf_test_with_equiv" {
+    provide { petgraph.Rust } {
+        let n = 8u32
+        let u = petgraph.UnionFind.new(n.to_u64())
+        defer u.release()
+        for i in 0..n {
+            assert u.find(i) == i
+            assert u.find_mut(i) == i
+            assert u.equiv(i, i)
+        }
+
+        let _ = u.union(0, 1)
+        assert u.equiv(0, 1)
+        let _ = u.union(1, 3)
+        let _ = u.union(1, 4)
+        let _ = u.union(4, 7)
+        assert u.equiv(0, 7)
+        assert u.equiv(1, 3)
+        assert !u.equiv(0, 2)
+        assert u.equiv(7, 0)
+        let _ = u.union(5, 6)
+        assert u.equiv(6, 5)
+        assert !u.equiv(6, 7)
+
+        // check that there are now 3 disjoint sets
+        let set = petgraph_port.set_from([u.find(i) for i in 0..n])
+        assert set.len() == 3
+    }
+}
+
+// Differs: comprehensions and a loop stand for `map`.
+test "tests/unionfind.rs - uf_test_with_checked_equiv" {
+    provide { petgraph.Rust } {
+        let n = 8u32
+        let u = petgraph.UnionFind.new(n.to_u64())
+        defer u.release()
+        for i in 0..n {
+            assert u.find(i) == i
+            assert u.find_mut(i) == i
+            assert u.try_equiv(i, i) == .Ok(true)
+        }
+
+        let _ = u.union(0, 1)
+        assert u.try_equiv(0, 1) == .Ok(true)
+        let _ = u.union(1, 3)
+        let _ = u.union(1, 4)
+        let _ = u.union(4, 7)
+        assert u.try_equiv(0, 7) == .Ok(true)
+        assert u.try_equiv(1, 3) == .Ok(true)
+        assert u.try_equiv(0, 2) == .Ok(false)
+        assert u.try_equiv(7, 0) == .Ok(true)
+        let _ = u.union(5, 6)
+        assert u.try_equiv(6, 5) == .Ok(true)
+        assert u.try_equiv(6, 7) == .Ok(false)
+
+        // check that there are now 3 disjoint sets
+        let set = petgraph_port.set_from([u.find(i) for i in 0..n])
+        assert set.len() == 3
+    }
+}
+
+// Differs: the seed is fixed.
+test "tests/unionfind.rs - uf_rand" {
+    provide { petgraph.Rust } {
+        let n = 1u32 << 14
+        let tape = std.tape.fresh(7)
+        let u = petgraph.UnionFind.new(n.to_u64())
+        defer u.release()
+        for _ in 0..100u64 {
+            let a = tape.pick(n.to_u64()).to_u32()
+            let b = tape.pick(n.to_u64()).to_u32()
+            let ar = u.find(a)
+            let br = u.find(b)
+            assert (ar != br) == u.union(a, b)
+        }
+    }
+}
+
+// Differs: the seed is fixed.
+test "tests/unionfind.rs - uf_u8" {
+    provide { petgraph.Rust } {
+        let n = 256u64
+        let tape = std.tape.fresh(7)
+        let u = petgraph.UnionFind8.new(n)
+        defer u.release()
+        for _ in 0..(n * 8) {
+            let a = tape.pick(256).to_u8()
+            let b = tape.pick(256).to_u8()
+            let ar = u.find(a)
+            let br = u.find(b)
+            assert (ar != br) == u.union(a, b)
+        }
+    }
+}
+
+// Differs: the seed is fixed.
+test "tests/unionfind.rs - uf_u8_checked" {
+    provide { petgraph.Rust } {
+        let n = 256u64
+        let tape = std.tape.fresh(7)
+        let u = petgraph.UnionFind8.new(n)
+        defer u.release()
+        for _ in 0..(n * 8) {
+            let a = tape.pick(256).to_u8()
+            let b = tape.pick(256).to_u8()
+            let ar = petgraph_port.some(u.try_find(a))
+            let br = petgraph_port.some(u.try_find(b))
+            assert u.try_union(a, b) == .Ok(ar != br)
+        }
+    }
+}
+
+// Differs: the length of the list is asserted as well; comprehensions and a loop stand for `all`.
+test "tests/unionfind.rs - labeling" {
+    provide { petgraph.Rust } {
+        let u = petgraph.UnionFind.new(48)
+        for i in 0..24u32 {
+            let _ = u.union(i + 1, i)
+        }
+        for i in 25..47u32 {
+            let _ = u.union(i, i + 1)
+        }
+        let _ = u.union(23, 25)
+        let _ = u.union(24, 23)
+        let v = u.into_labeling()
+        assert v.len() == 48
+        for x in v { assert x == v[0] }
+    }
+}
+
+// Differs: comprehensions and a loop stand for `map`.
+test "tests/unionfind.rs - uf_incremental" {
+    provide { petgraph.Rust } {
+        let u = petgraph.UnionFind.new_empty()
+        defer u.release()
+        assert u.new_set() == 0
+        assert u.new_set() == 1
+        assert u.len() == 2
+        let _ = u.union(0, 1)
+        assert u.find(0) == u.find(1)
+        assert u.new_set() == 2
+        assert u.new_set() == 3
+        let _ = u.union(1, 3)
+        assert u.new_set() == 4
+        let _ = u.union(1, 4)
+        assert u.new_set() == 5
+        assert u.new_set() == 6
+        assert u.new_set() == 7
+        assert u.len() == 8
+        let _ = u.union(4, 7)
+        assert u.find(0) == u.find(3)
+        assert u.find(1) == u.find(3)
+        assert u.find(0) != u.find(2)
+        assert u.find(7) == u.find(0)
+        let _ = u.union(5, 6)
+        assert u.find(6) == u.find(5)
+        assert u.find(6) != u.find(7)
+
+        // check that there are now 3 disjoint sets
+        let set = petgraph_port.set_from([u.find(i) for i in 0..u.len().to_u32()])
+        assert set.len() == 3
+    }
+}
+
+test "tests/unionfind.rs - uf_test_out_of_bounds" {
+    provide { petgraph.Rust } {
+        let n = 8u32
+        let u = petgraph.UnionFind.new(n.to_u64())
+        defer u.release()
+        for i in 0..n {
+            let _ = u.find(i)
+            let _ = u.find_mut(i)
+            let _ = u.union(i, i)
+        }
+
+        assert u.try_find(50) == .None
+        assert u.try_find_mut(50) == .None
+
+        assert u.try_union(1, 50) == .Err(50)
+        assert u.try_union(50, 1) == .Err(50)
+        assert u.try_union(30, 50) == .Err(30)
+        assert u.try_union(50, 30) == .Err(50)
+
+        assert u.try_equiv(1, 50) == .Err(50)
+        assert u.try_equiv(50, 1) == .Err(50)
+        assert u.try_equiv(30, 50) == .Err(30)
+        assert u.try_equiv(50, 30) == .Err(50)
+    }
+}

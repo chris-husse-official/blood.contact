@@ -1,0 +1,31 @@
+namespace petgraph_port
+
+test "src/algo/steiner_tree.rs - algo::steiner_tree::steiner_tree (line 152)" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.SteinerGraph.default()
+        defer graph.release()
+        let a = graph.add_node(())
+        let b = graph.add_node(())
+        let c = graph.add_node(())
+        let d = graph.add_node(())
+        let e = graph.add_node(())
+        let f = graph.add_node(())
+        graph.extend_with_edges_(petgraph_port.plain_weighted([
+            (a, b, 7i32),
+            (a, f, 6),
+            (b, c, 1),
+            (b, f, 5),
+            (c, d, 1),
+            (c, e, 3),
+            (d, e, 1),
+            (d, f, 4),
+            (e, f, 10),
+        ]))
+        let terminals = [a, c, e, f]
+        let tree = graph.steiner_tree(terminals)
+        defer tree.release()
+        let sum = 0i32
+        for weight in tree.edge_weights_() { sum += weight }
+        assert sum == 12
+    }
+}

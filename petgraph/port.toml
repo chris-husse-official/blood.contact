@@ -1,0 +1,9 @@
+# See docs/porting.md. The commit is the one that the published version was made of.
+[upstream]
+name = "petgraph"
+version = "0.8.3"
+repository = "https://github.com/petgraph/petgraph"
+commit = "162903562ce5b00cdba390a0d9c1bb80f1c75bf5"
+licence = "MIT OR Apache-2.0"
+# How its own tests are run, from the features to the packages.
+test = []

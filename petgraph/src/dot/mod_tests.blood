@@ -1,0 +1,167 @@
+namespace petgraph_port
+
+fn simple_graph() -> petgraph.TextDiGraph needs { petgraph.Rust } {
+    let graph = petgraph.TextDiGraph.new()
+    let a = graph.add_node("A")
+    let b = graph.add_node("B")
+    let _ = graph.add_edge(a, b, "edge_label")
+    move graph
+}
+
+// Differs: Rust only runs it or prints: what its comments say, or what the graph has then, is asserted here.
+test "src/dot/mod.rs - dot::Dot (line 17)" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.new<str, ()>()
+        defer graph.release()
+        let _ = graph.add_node("A")
+        let _ = graph.add_node("B")
+        let _ = graph.add_node("C")
+        let _ = graph.add_node("D")
+        graph.extend_with_edges_default([
+            (0, 1), (0, 2), (0, 3),
+            (1, 2), (1, 3),
+            (2, 3),
+        ])
+
+        // In this case the output looks like this:
+        // Differs: a value of Blood has its `Show` text where Rust has `Debug`, which puts a text in quotes.
+        assert graph.dot_with_config([.EdgeNoLabel]) == r#"digraph {
+    0 [ label = "A" ]
+    1 [ label = "B" ]
+    2 [ label = "C" ]
+    3 [ label = "D" ]
+    0 -> 1 [ ]
+    0 -> 2 [ ]
+    0 -> 3 [ ]
+    1 -> 2 [ ]
+    1 -> 3 [ ]
+    2 -> 3 [ ]
+}
+"#
+
+        // If you need multiple config options, just list them all in the slice.
+        assert graph.dot_with_config([.EdgeNoLabel, .NodeIndexLabel]).contains("    3 [ label = \"3\" ]\n    0 -> 1 [ ]\n")
+    }
+}
+
+// Differs: Rust only runs it or prints: what its comments say, or what the graph has then, is asserted here; each edge is added by itself and not by
+// `extend_with_edges`.
+test "src/dot/mod.rs - dot::Dot<'a,G>::with_attr_getters (line 96)" {
+    provide { petgraph.Rust } {
+        let deps = petgraph.TextDiGraph.new()
+        defer deps.release()
+        let pg = deps.add_node("petgraph")
+        let fb = deps.add_node("fixedbitset")
+        let qc = deps.add_node("quickcheck")
+        let rand = deps.add_node("rand")
+        let libc = deps.add_node("libc")
+        // Differs: `extend_with_edges` is `add_edge` for each here.
+        for (a, b) in [(pg, fb), (pg, qc), (qc, rand), (rand, libc), (qc, libc)] { let _ = deps.add_edge(a, b, "") }
+
+        let dot = deps.dot_with_attr_getters([.EdgeNoLabel, .NodeNoLabel], { _ => "color = blue" }, { s => "label = \"${s[0..4]}\"" })
+        // This outputs:
+        assert dot == r#"digraph {
+    0 [ label = "petg"]
+    1 [ label = "fixe"]
+    2 [ label = "quic"]
+    3 [ label = "rand"]
+    4 [ label = "libc"]
+    0 -> 1 [ color = blue]
+    0 -> 2 [ color = blue]
+    2 -> 3 [ color = blue]
+    3 -> 4 [ color = blue]
+    2 -> 4 [ color = blue]
+}
+"#
+    }
+}
+
+// Differs: `simple_graph` makes the graph, with `add_edge` and `add_node`.
+test "dot::test::test_nodeindexlable_option" {
+    provide { petgraph.Rust } {
+        let graph = petgraph_port.simple_graph()
+        defer graph.release()
+        let dot = graph.dot_with_config([.NodeIndexLabel])
+        assert dot == "digraph {\n    0 [ label = \"0\" ]\n    1 [ label = \"1\" ]\n    0 -> 1 [ label = \"\\\"edge_label\\\"\" ]\n}\n"
+    }
+}
+
+// Differs: `simple_graph` makes the graph, with `add_edge` and `add_node`.
+test "dot::test::test_edgeindexlable_option" {
+    provide { petgraph.Rust } {
+        let graph = petgraph_port.simple_graph()
+        defer graph.release()
+        let dot = graph.dot_with_config([.EdgeIndexLabel])
+        assert dot == "digraph {\n    0 [ label = \"\\\"A\\\"\" ]\n    1 [ label = \"\\\"B\\\"\" ]\n    0 -> 1 [ label = \"0\" ]\n}\n"
+    }
+}
+
+// Differs: `simple_graph` makes the graph, with `add_edge` and `add_node`.
+test "dot::test::test_edgenolable_option" {
+    provide { petgraph.Rust } {
+        let graph = petgraph_port.simple_graph()
+        defer graph.release()
+        let dot = graph.dot_with_config([.EdgeNoLabel])
+        assert dot == "digraph {\n    0 [ label = \"\\\"A\\\"\" ]\n    1 [ label = \"\\\"B\\\"\" ]\n    0 -> 1 [ ]\n}\n"
+    }
+}
+
+// Differs: `simple_graph` makes the graph, with `add_edge` and `add_node`.
+test "dot::test::test_nodenolable_option" {
+    provide { petgraph.Rust } {
+        let graph = petgraph_port.simple_graph()
+        defer graph.release()
+        let dot = graph.dot_with_config([.NodeNoLabel])
+        assert dot == "digraph {\n    0 [ ]\n    1 [ ]\n    0 -> 1 [ label = \"\\\"edge_label\\\"\" ]\n}\n"
+    }
+}
+
+// Differs: `simple_graph` makes the graph, with `add_edge` and `add_node`.
+test "dot::test::test_rankdir_bt_option" {
+    provide { petgraph.Rust } {
+        let graph = petgraph_port.simple_graph()
+        defer graph.release()
+        let dot = graph.dot_with_config([.RankDir(.TB)])
+        assert dot == "digraph {\n    rankdir=\"TB\"\n    0 [ label = \"\\\"A\\\"\" ]\n    1 [ label = \"\\\"B\\\"\" ]\n    0 -> 1 [ label = \"\\\"edge_label\\\"\" ]\n}\n"
+    }
+}
+
+// Differs: `simple_graph` makes the graph, with `add_edge` and `add_node`.
+test "dot::test::test_rankdir_tb_option" {
+    provide { petgraph.Rust } {
+        let graph = petgraph_port.simple_graph()
+        defer graph.release()
+        let dot = graph.dot_with_config([.RankDir(.BT)])
+        assert dot == "digraph {\n    rankdir=\"BT\"\n    0 [ label = \"\\\"A\\\"\" ]\n    1 [ label = \"\\\"B\\\"\" ]\n    0 -> 1 [ label = \"\\\"edge_label\\\"\" ]\n}\n"
+    }
+}
+
+// Differs: `simple_graph` makes the graph, with `add_edge` and `add_node`.
+test "dot::test::test_rankdir_lr_option" {
+    provide { petgraph.Rust } {
+        let graph = petgraph_port.simple_graph()
+        defer graph.release()
+        let dot = graph.dot_with_config([.RankDir(.LR)])
+        assert dot == "digraph {\n    rankdir=\"LR\"\n    0 [ label = \"\\\"A\\\"\" ]\n    1 [ label = \"\\\"B\\\"\" ]\n    0 -> 1 [ label = \"\\\"edge_label\\\"\" ]\n}\n"
+    }
+}
+
+// Differs: `simple_graph` makes the graph, with `add_edge` and `add_node`.
+test "dot::test::test_rankdir_rl_option" {
+    provide { petgraph.Rust } {
+        let graph = petgraph_port.simple_graph()
+        defer graph.release()
+        let dot = graph.dot_with_config([.RankDir(.RL)])
+        assert dot == "digraph {\n    rankdir=\"RL\"\n    0 [ label = \"\\\"A\\\"\" ]\n    1 [ label = \"\\\"B\\\"\" ]\n    0 -> 1 [ label = \"\\\"edge_label\\\"\" ]\n}\n"
+    }
+}
+
+// Differs: `simple_graph` makes the graph, with `add_edge` and `add_node`; the closure gets the text of `weight`.
+test "dot::test::test_with_attr_getters" {
+    provide { petgraph.Rust } {
+        let graph = petgraph_port.simple_graph()
+        defer graph.release()
+        let dot = graph.dot_with_attr_getters([.NodeNoLabel, .EdgeNoLabel], { weight => "label = \"${weight.upper()}\"" }, { weight => "label = \"${weight.lower()}\"" })
+        assert dot == "digraph {\n    0 [ label = \"a\"]\n    1 [ label = \"b\"]\n    0 -> 1 [ label = \"EDGE_LABEL\"]\n}\n"
+    }
+}

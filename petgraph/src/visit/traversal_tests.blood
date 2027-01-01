@@ -1,0 +1,35 @@
+namespace petgraph_port
+
+test "src/visit/traversal.rs - visit::traversal::Bfs (line 237)" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.new<i32, ()>()
+        defer graph.release()
+        let a = graph.add_node(0)
+
+        let bfs = graph.bfs_new(a)
+        defer bfs.release()
+        while graph.bfs_next(mut bfs) is .Some(nx) {
+            // we can access `graph` mutably here still
+            petgraph_port.set(graph.index_node_index(nx) + 1, graph.node_weight_mut(nx))
+        }
+
+        assert graph.index_node_index(a) == 1
+    }
+}
+
+test "src/visit/traversal.rs - visit::traversal::Dfs (line 21)" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.new<i32, ()>()
+        defer graph.release()
+        let a = graph.add_node(0)
+
+        let dfs = graph.dfs_new(a)
+        defer dfs.release()
+        while graph.dfs_next(mut dfs) is .Some(nx) {
+            // we can access `graph` mutably here still
+            petgraph_port.set(graph.index_node_index(nx) + 1, graph.node_weight_mut(nx))
+        }
+
+        assert graph.index_node_index(a) == 1
+    }
+}

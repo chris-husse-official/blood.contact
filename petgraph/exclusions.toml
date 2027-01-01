@@ -1,0 +1,19 @@
+# The tests of petgraph that do not pass from Blood, and why.
+
+[[gap]]
+gap = "lent-generic-object"
+stops = ["no method `.retain_edges` on `petgraph.UnGraph<i32, i32>`"]
+tests = [
+    "tests/graph.rs - retain",
+]
+
+[[internal]]
+why = "private functions of `dominators`, `dot`, `matrix_graph` and `steiner_tree`, which the crate gives nobody"
+tests = [
+    "algo::dominators::tests::test_iter_dominators",
+    "algo::steiner_tree::test::test_compute_metric_closure",
+    "algo::steiner_tree::test::test_remove_non_terminal_nodes",
+    "algo::steiner_tree::test::test_subgraph_from_metric_closure",
+    "dot::test::test_escape",
+    "matrix_graph::tests::test_id_storage",
+]

@@ -1,0 +1,32 @@
+namespace petgraph_port
+
+test "src/algo/matching.rs - algo::matching::maximum_matching (line 344)" {
+    provide { petgraph.Rust } {
+        // The example graph:
+        //
+        //    +-- b ---- d ---- f
+        //   /    |      |
+        //  a     |      |
+        //   \    |      |
+        //    +-- c ---- e
+        //
+        // Maximum matching: { (a, b), (c, e), (d, f) }
+
+        let graph = petgraph.UnGraph.new_undirected<(), ()>()
+        defer graph.release()
+        let a = graph.add_node(())
+        let b = graph.add_node(())
+        let c = graph.add_node(())
+        let d = graph.add_node(())
+        let e = graph.add_node(())
+        let f = graph.add_node(())
+        graph.extend_with_edges_default(petgraph_port.plain([(a, b), (a, c), (b, c), (b, d), (c, e), (d, e), (d, f)]))
+
+        let matching = graph.maximum_matching()
+        defer matching.release()
+        assert matching.contains_edge(a, b)
+        assert matching.contains_edge(c, e)
+        assert matching.mate(d) == .Some(f)
+        assert matching.mate(f) == .Some(d)
+    }
+}

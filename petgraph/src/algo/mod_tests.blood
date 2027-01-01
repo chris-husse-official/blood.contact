@@ -1,0 +1,118 @@
+namespace petgraph_port
+
+test "src/algo/mod.rs - algo::condensation (line 402)" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.new<(), ()>()
+        defer graph.release()
+        let a = graph.add_node(()) // node with no weight
+        let b = graph.add_node(())
+        let c = graph.add_node(())
+        let d = graph.add_node(())
+        let e = graph.add_node(())
+        let f = graph.add_node(())
+        let g = graph.add_node(())
+        let h = graph.add_node(())
+
+        graph.extend_with_edges_default(petgraph_port.plain([
+            (a, b),
+            (b, c),
+            (c, d),
+            (d, a),
+            (b, e),
+            (e, f),
+            (f, g),
+            (g, h),
+            (h, e)
+        ]))
+
+        // a ----> b ----> e ----> f
+        // ^       |       ^       |
+        // |       v       |       v
+        // d <---- c       h <---- g
+
+        // Differs: the parts of the new graph come, and the graph is made of them here.
+        let (nodes, edges) = graph.duplicate().condensation(false)
+        let condensed_graph = petgraph.DiGraph.new<u64, ()>()
+        defer condensed_graph.release()
+        for node in nodes { let _ = condensed_graph.add_node(node.len()) }
+        condensed_graph.extend_with_edges_(edges)
+        let big_a = petgraph.Node { index: 0 }
+        let big_b = petgraph.Node { index: 1 }
+        assert condensed_graph.node_count() == 2
+        assert condensed_graph.edge_count() == 9
+        assert [x for x in condensed_graph.neighbors(big_a)] == [big_a, big_a, big_a, big_a]
+        assert [x for x in condensed_graph.neighbors(big_b)] == [big_a, big_b, big_b, big_b, big_b]
+    }
+}
+
+test "src/algo/mod.rs - algo::condensation (line 444)" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.new<(), ()>()
+        defer graph.release()
+        let a = graph.add_node(()) // node with no weight
+        let b = graph.add_node(())
+        let c = graph.add_node(())
+        let d = graph.add_node(())
+        let e = graph.add_node(())
+        let f = graph.add_node(())
+        let g = graph.add_node(())
+        let h = graph.add_node(())
+
+        graph.extend_with_edges_default(petgraph_port.plain([
+           (a, b),
+           (b, c),
+           (c, d),
+           (d, a),
+           (b, e),
+           (e, f),
+           (f, g),
+           (g, h),
+           (h, e)
+        ]))
+        // Differs: the parts of the new graph come, and the graph is made of them here.
+        let (nodes, edges) = graph.duplicate().condensation(true)
+        let acyclic_condensed_graph = petgraph.DiGraph.new<u64, ()>()
+        defer acyclic_condensed_graph.release()
+        for node in nodes { let _ = acyclic_condensed_graph.add_node(node.len()) }
+        acyclic_condensed_graph.extend_with_edges_(edges)
+        let big_a = petgraph.Node { index: 0 }
+        let big_b = petgraph.Node { index: 1 }
+        assert acyclic_condensed_graph.node_count() == 2
+        assert acyclic_condensed_graph.edge_count() == 1
+        assert [x for x in acyclic_condensed_graph.neighbors(big_b)] == [big_a]
+    }
+}
+
+test "src/algo/mod.rs - algo::connected_components (line 102)" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.new<(), ()>()
+        defer graph.release()
+        let a = graph.add_node(()) // node with no weight
+        let b = graph.add_node(())
+        let c = graph.add_node(())
+        let d = graph.add_node(())
+        let e = graph.add_node(())
+        let f = graph.add_node(())
+        let g = graph.add_node(())
+        let h = graph.add_node(())
+
+        graph.extend_with_edges_default(petgraph_port.plain([
+            (a, b),
+            (b, c),
+            (c, d),
+            (d, a),
+            (e, f),
+            (f, g),
+            (g, h),
+            (h, e)
+        ]))
+        // a ----> b       e ----> f
+        // ^       |       ^       |
+        // |       v       |       v
+        // d <---- c       h <---- g
+
+        assert graph.connected_components() == 2
+        let _ = graph.add_edge(b, e, ())
+        assert graph.connected_components() == 1
+    }
+}

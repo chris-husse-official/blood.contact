@@ -1,0 +1,97 @@
+namespace petgraph_port
+
+test "src/algo/min_spanning_tree.rs - algo::min_spanning_tree::min_spanning_tree (line 43)" {
+    provide { petgraph.Rust } {
+        let g = petgraph.UnGraph.new_undirected<(), f64>()
+        defer g.release()
+        let a = g.add_node(())
+        let b = g.add_node(())
+        let c = g.add_node(())
+        let d = g.add_node(())
+        let e = g.add_node(())
+        let f = g.add_node(())
+        g.extend_with_edges_([
+            (0, 1, 2.0),
+            (0, 3, 4.0),
+            (1, 2, 1.0),
+            (1, 5, 7.0),
+            (2, 4, 5.0),
+            (4, 5, 1.0),
+            (3, 4, 1.0),
+        ])
+
+        // The graph looks like this:
+        //     2       1
+        // a ----- b ----- c
+        // | 4     | 7     |
+        // d       f       | 5
+        // | 1     | 1     |
+        // \------ e ------/
+
+        let mst = petgraph.UnGraph.from_elements<(), f64>(g.min_spanning_tree())
+        defer mst.release()
+        assert g.node_count() == mst.node_count()
+        assert mst.node_count() - 1 == mst.edge_count()
+
+        // The resulting minimum spanning tree looks like this:
+        //     2       1
+        // a ----- b ----- c
+        // | 4
+        // d       f
+        // | 1     | 1
+        // \------ e
+
+        let edge_weight_vec = mst.edge_weights_()
+        // Differs: floats have an order of their own, so no `partial_cmp`.
+        edge_weight_vec.sort()
+        assert edge_weight_vec == [1.0, 1.0, 1.0, 2.0, 4.0]
+    }
+}
+
+test "src/algo/min_spanning_tree.rs - algo::min_spanning_tree::min_spanning_tree_prim (line 215)" {
+    provide { petgraph.Rust } {
+        let g = petgraph.UnGraph.new_undirected<(), f64>()
+        defer g.release()
+        let a = g.add_node(())
+        let b = g.add_node(())
+        let c = g.add_node(())
+        let d = g.add_node(())
+        let e = g.add_node(())
+        let f = g.add_node(())
+        g.extend_with_edges_([
+            (0, 1, 2.0),
+            (0, 3, 4.0),
+            (1, 2, 1.0),
+            (1, 5, 7.0),
+            (2, 4, 5.0),
+            (4, 5, 1.0),
+            (3, 4, 1.0),
+        ])
+
+        // The graph looks like this:
+        //     2       1
+        // a ----- b ----- c
+        // | 4     | 7     |
+        // d       f       | 5
+        // | 1     | 1     |
+        // \------ e ------/
+
+        let mst = petgraph.UnGraph.from_elements<(), f64>(g.min_spanning_tree_prim())
+        defer mst.release()
+        assert g.node_count() == mst.node_count()
+        assert mst.node_count() - 1 == mst.edge_count()
+
+        // The resulting minimum spanning tree looks like this:
+        //     2       1
+        // a ----- b ----- c
+        // | 4
+        // d       f
+        // | 1     | 1
+        // \------ e
+
+        let edge_weight_vec = mst.edge_weights_()
+        // Differs: floats have an order of their own, so no `partial_cmp`.
+        edge_weight_vec.sort()
+        assert edge_weight_vec == [1.0, 1.0, 1.0, 2.0, 4.0]
+    }
+}

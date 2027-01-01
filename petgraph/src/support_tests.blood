@@ -1,0 +1,147 @@
+/// For all tests, whatever crate they are about.
+namespace petgraph_port
+
+/// What `run` writes before Rust's panic in it ends the program. The process that runs it is a child, so the test goes on.
+pub fn panicked(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("no panic") ?? ()
+    }?
+    std.test.assert_msg(std.sys.wait_exit(status) is .Code(code) && code == 101 && !said.contains("no panic"), "status $status: $said")
+    said
+}
+
+/// QuickCheck's `TestResult::must_fail`: whether `run` panics.
+pub fn must_fail(run: || -> ()) needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } {
+    match try panicked(run) {
+        .Ok(said) => { std.test.assert_msg(said.contains("panicked"), said) }
+        .Err(_) => { std.test.fail_msg("no child process to run it in") }
+    }
+}
+
+/// Runs `property` as often as QuickCheck does: 100 times or a little more, spread over the 8 seeds of a test. The same
+/// seed gives the same values again.
+pub fn quick(seed: u64, property: |mut std.Tape| -> ()) {
+    for trial in 0..13u64 {
+        let tape = std.tape.fresh_biased(1000 * seed + trial)
+        property(mut tape)
+    }
+}
+
+/// `quick` for a property that may discard its values, which is `false`: others are drawn instead of them.
+pub fn quick_or_discard(seed: u64, property: |mut std.Tape| -> bool) needs { std.test.Asserts } {
+    let (trial, held) = (0u64, 0u64)
+    while held < 13 {
+        std.test.assert_msg(trial < 1000, "more than 100 discarded for each one that isn't")
+        let tape = std.tape.fresh_biased(1000 * seed + trial)
+        if property(mut tape) { held += 1 }
+        trial += 1
+    }
+}
+
+/// Fewer than `below` values. QuickCheck's own size is 100.
+pub fn list<T>(mut tape: std.Tape, below: u64, one: |mut std.Tape| -> T) -> Vec<T> {
+    let list: Vec<T> = []
+    for _ in 0..tape.pick(below) { list.push(one(mut tape)) }
+    list
+}
+
+/// Rust's `usize::MAX`: a `usize` is a `u64` in Blood, but no greater number than this reaches Rust.
+pub fn usize_max() -> u64 {
+    if std.os.target() is .Wasm { 4294967295 } else { std.u64.MAX }
+}
+
+/// `node_index`, `NodeIndex::new`.
+pub fn n(index: u64) -> petgraph.Node { petgraph.Node { index } }
+
+/// `edge_index`, `EdgeIndex::new`.
+pub fn e(index: u64) -> petgraph.Edge { petgraph.Edge { index } }
+
+/// The nodes with these numbers.
+pub fn ns(indices: [u64]) -> Vec<petgraph.Node> { [petgraph.Node { index } for index in indices] }
+
+/// `graph[index] = value`, as `set(value, graph.node_weight_mut(index))`: the value is there before the place is lent.
+pub fn set<T: std.Clone + std.Portable + std.Shareable + std.Storable>(move value: T, move place: Option<petgraph.Place<T>>) needs { petgraph.Rust, std.test.Asserts } {
+    match move place {
+        .Some(place) => { place.set(move value) }
+        .None => { std.test.fail_msg("no such node or edge") }
+    }
+}
+
+/// The numbers of nodes, sorted.
+pub fn sorted(nodes: [petgraph.Node]) -> Vec<u64> {
+    let indices = [node.index for node in nodes]
+    indices.sort()
+    indices
+}
+
+/// Nodes as a set.
+pub fn set_of(nodes: [petgraph.Node]) -> Set<u64> { petgraph_port.set_from([node.index for node in nodes]) }
+
+/// The distinct elements of a list.
+pub fn set_from<T: std.Clone + std.Eq + std.Hash>(list: [T]) -> Set<T> {
+    let set: Set<T> = Set.new()
+    for one in list { let _ = set.insert(one.clone()) }
+    set
+}
+
+/// `option.unwrap()`.
+pub fn some<T: std.Clone>(option: Option<T>) -> T needs { std.test.Asserts } {
+    let assert .Some(value) = option
+    value.clone()
+}
+
+/// The edges of `iterator.listed()` with the types of their indices.
+pub fn listed<E: std.Clone + std.Storable>(edges: [(u32, u32, u32, E)]) -> Vec<(petgraph.Node, petgraph.Node, petgraph.Edge, E)> {
+    let list: Vec<(petgraph.Node, petgraph.Node, petgraph.Edge, E)> = []
+    for (source, target, id, weight) in edges {
+        list.push((petgraph_port.n(source.to_u64()), petgraph_port.n(target.to_u64()), petgraph_port.e(id.to_u64()), weight.clone()))
+    }
+    list
+}
+
+/// The index of each edge of `iterator.listed()`.
+pub fn ids<E: std.Storable>(edges: [(u32, u32, u32, E)]) -> Vec<petgraph.Edge> { [petgraph_port.e(id.to_u64()) for (_, _, id, _) in edges] }
+
+/// `neighbors.detach()`, where `neighbors` is not needed any more.
+pub fn detached<E: std.Clone + std.Default + std.Eq + std.Ord + std.Portable + std.Shareable + std.Show + std.Storable>(move neighbors: petgraph.Neighbors<E>) -> petgraph.WalkNeighbors needs { petgraph.Rust } {
+    defer neighbors.release()
+    neighbors.detach()
+}
+
+/// `neighbors.detach()`, where `neighbors` is not needed any more.
+pub fn stable_detached<E: std.Clone + std.Default + std.Eq + std.Ord + std.Portable + std.Shareable + std.Show + std.Storable>(move neighbors: petgraph.StableNeighbors<E>) -> petgraph.StableWalkNeighbors needs { petgraph.Rust } {
+    defer neighbors.release()
+    neighbors.detach()
+}
+
+/// How many an iterator with a known end gives.
+pub fn length(move indices: petgraph.NodeIndices) -> u64 needs { petgraph.Rust } {
+    defer indices.release()
+    indices.len()
+}
+
+/// The same for edges.
+pub fn edge_length(move indices: petgraph.EdgeIndices) -> u64 needs { petgraph.Rust } {
+    defer indices.release()
+    indices.len()
+}
+
+/// The nodes in the order of their indices.
+pub fn in_order(nodes: [petgraph.Node]) -> Vec<petgraph.Node> { petgraph_port.ns(petgraph_port.sorted(nodes)) }
+
+/// Edges between nodes, with the numbers that `extend_with_edges` takes.
+pub fn plain(edges: [(petgraph.Node, petgraph.Node)]) -> Vec<(u32, u32)> { [(a.index.to_u32(), b.index.to_u32()) for (a, b) in edges] }
+
+/// The same for edges with a weight.
+pub fn plain_weighted<E: std.Clone + std.Storable>(edges: [(petgraph.Node, petgraph.Node, E)]) -> Vec<(u32, u32, E)> {
+    let list: Vec<(u32, u32, E)> = []
+    for (a, b, weight) in edges { list.push((a.index.to_u32(), b.index.to_u32(), weight.clone())) }
+    list
+}
+
+/// Paths with the numbers of their nodes.
+pub fn paths_of(paths: [Vec<petgraph.Node>]) -> Vec<Vec<u64>> { [[node.index for node in path] for path in paths] }
+
+/// The same as a set, of the paths that a test expects.
+pub fn path_set(paths: [Vec<u64>]) -> Set<Vec<u64>> { petgraph_port.set_from(paths) }

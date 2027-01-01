@@ -17,6 +17,9 @@ inside && /^    provide \{ .* \} \{$/ {
     # What a function needs is named after the service, not after the pool that is behind it.
     pool = sub(/std\.tasks\.PoolTasks/, "std.tasks.Tasks", needs)
 }
+# The `}` in a raw text over several lines ends no test.
+inside && !raw && /r#"/ && !/r#".*"#/ { raw = 1; body = body $0 "\n"; next }
+inside && raw { if (/"#/) raw = 0; body = body $0 "\n"; next }
 inside && /^}/ {
     inside = 0
     if ((needs body) ~ /TrapChild/ || body ~ /\/\/ needs threads/) { print name >> left_out; next }

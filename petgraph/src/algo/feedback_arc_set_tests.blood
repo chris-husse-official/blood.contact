@@ -1,0 +1,25 @@
+namespace petgraph_port
+
+// Differs: the indices come at once, without `id` and `map`.
+test "src/algo/feedback_arc_set.rs - algo::feedback_arc_set::greedy_feedback_arc_set (line 38)" {
+    provide { petgraph.Rust } {
+        let g = petgraph.StableDiGraph.from_edges_default<(), ()>([
+            (0, 1),
+            (1, 2),
+            (2, 3),
+            (3, 4),
+            (4, 5),
+            (5, 0),
+            (4, 1),
+            (1, 3),
+        ])
+        defer g.release()
+
+        assert g.is_cyclic_directed()
+
+        // Remove edges in feedback arc set from original graph
+        for edge_id in g.greedy_feedback_arc_set() { let _ = g.remove_edge(edge_id) }
+
+        assert !g.is_cyclic_directed()
+    }
+}

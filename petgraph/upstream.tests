@@ -1,0 +1,425 @@
+# The tests of petgraph 0.8.3. Made by `just port-list petgraph`, never by hand.
+# commit 162903562ce5b00cdba390a0d9c1bb80f1c75bf5
+# For each: how many assertions, whether one of them is that it panics, where it is, what it calls of the crate, its name.
+8	-	src/acyclic.rs:784	add_edge,add_node,get_position,inner,neighbors,node_count,node_identifiers,nodes_iter,try_add_edge,try_from_graph	acyclic::tests::test_acyclic_graph
+10	-	src/acyclic.rs:817	add_node,contains_edge,get_position,inner,map,neighbors,node_count,node_identifiers,node_references,nodes_iter,remove_node,try_add_edge	acyclic::tests::test_acyclic_graph_add_remove
+0	-	src/acyclic.rs:885	add_node,try_update_edge	acyclic::tests::test_multiedge_allowed
+9	-	src/algo/bridges.rs:134	add_edge,add_node,bridges,edge_references,from_index,map,min,neighbors,new_undirected,next,node_bound,pop,source,target,to_index	algo::bridges::tests::test_bridges
+7	-	src/algo/dominators.rs:323	dominators,immediately_dominated_by,map,next,strict_dominators	algo::dominators::tests::test_iter_dominators
+2	-	src/algo/simple_paths.rs:294	all_simple_paths,from_edges,from_fn,index,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_all_simple_paths
+2	-	src/algo/simple_paths.rs:547	add_node,all_simple_paths,from_fn,index,is_empty,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_all_simple_paths_corner_cases
+1	-	src/algo/simple_paths.rs:536	all_simple_paths,from_edges,from_fn,index,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_all_simple_paths_directed
+1	-	src/algo/simple_paths.rs:495	all_simple_paths,from_edges,from_fn,index,is_empty,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_all_simple_paths_empty
+1	-	src/algo/simple_paths.rs:433	all_simple_paths,from_edges,from_fn,index,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_all_simple_paths_ignores_cycle
+1	-	src/algo/simple_paths.rs:505	all_simple_paths_multi,from_edges,from_fn,index,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_all_simple_paths_on_non_trivial_graph
+1	-	src/algo/simple_paths.rs:385	all_simple_paths_multi,from_edges,from_fn,index,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_digraph_multi_target_paths
+1	-	src/algo/simple_paths.rs:409	all_simple_paths_multi,from_edges,from_fn,index,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_digraph_multi_target_paths_cutoff
+1	-	src/algo/simple_paths.rs:373	all_simple_paths_multi,from_edges,from_fn,index,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_multi_target_paths
+1	-	src/algo/simple_paths.rs:397	all_simple_paths_multi,from_edges,from_fn,index,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_multi_target_paths_cutoff
+1	-	src/algo/simple_paths.rs:443	all_simple_paths_multi,from_edges,from_fn,index,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_multi_target_paths_in_cycle
+1	-	src/algo/simple_paths.rs:421	all_simple_paths_multi,from_edges,from_fn,index,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_multi_target_paths_inline
+1	-	src/algo/simple_paths.rs:578	all_simple_paths_multi,from_edges,from_fn,index,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_multi_target_paths_min_intermediate_nodes
+1	-	src/algo/simple_paths.rs:483	all_simple_paths_multi,from_edges,from_fn,index,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_multi_target_source_is_target
+1	-	src/algo/simple_paths.rs:350	all_simple_paths,from_edges,from_fn,index,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_no_simple_paths
+2	-	src/algo/simple_paths.rs:335	all_simple_paths,from_edges,from_fn,index,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_one_simple_path
+1	-	src/algo/simple_paths.rs:363	all_simple_paths,from_edges,from_fn,index,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_path_graph
+1	-	src/algo/simple_paths.rs:455	all_simple_paths,from_edges,from_fn,index,is_empty,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_simple_path_source_target
+2	-	src/algo/simple_paths.rs:465	all_simple_paths,from_edges,from_fn,index,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_simple_paths_cutoff
+1	-	src/algo/simple_paths.rs:596	add_edge,add_node,all_simple_paths,from_fn,is_empty,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_simple_paths_from_node_to_itself_in_complete_graph
+1	-	src/algo/simple_paths.rs:566	all_simple_paths,from_edges,from_fn,index,map,neighbors_directed,next,node_count,pop	algo::simple_paths::test::test_simple_paths_min_intermediate_nodes
+2	-	src/algo/steiner_tree.rs:228	add_node,dijkstra,edge_weight,extend_with_edges,find_edge,from_edges,map,new_undirected,to_index,weight	algo::steiner_tree::test::test_compute_metric_closure
+1	-	src/algo/steiner_tree.rs:349	add_node,extend_with_edges,is_empty,neighbors,new_undirected,node_identifiers,union	algo::steiner_tree::test::test_remove_non_terminal_nodes
+3	-	src/algo/steiner_tree.rs:282	add_node,dijkstra,edge_endpoints,edge_references,edge_weight,extend_with_edges,find_edge_undirected,floyd_warshall_path,from_edges,from_elements,from_index,map,min_spanning_tree,new_undirected,retain_edges,source,target,to_index,weight	algo::steiner_tree::test::test_subgraph_from_metric_closure
+8	-	src/algo/tred.rs:155	add_edge,add_node,add_node_with_capacity,dag_transitive_reduction_closure,edge_endpoints,edge_indices_from,find_edge,index,neighbors,node_count,node_indices,with_capacity	algo::tred::test_easy_tred
+8	-	src/csr.rs:917	add_edge,edge_count,neighbors_slice,node_count,with_nodes	csr::tests::csr1
+4	-	src/csr.rs:1009	add_edge,from_sorted_edges,is_visited,move_to,next,node_count,reset	csr::tests::csr_dfs
+5	-	src/csr.rs:976	edge_count,from_sorted_edges,neighbors_slice,node_count	csr::tests::csr_from
+1	panics	src/csr.rs:961	from_sorted_edges	csr::tests::csr_from_error_1
+1	panics	src/csr.rs:969	from_sorted_edges	csr::tests::csr_from_error_2
+5	-	src/csr.rs:988	edge_count,from_sorted_edges,neighbors_slice,node_count	csr::tests::csr_from_undirected
+0	-	src/csr.rs:1044	from_sorted_edges,tarjan_scc	csr::tests::csr_tarjan
+4	-	src/csr.rs:940	add_edge,edge_count,node_count,with_nodes	csr::tests::csr_undirected
+8	-	src/csr.rs:1185	add_edge,add_node,edge_count,neighbors_slice,node_count	csr::tests::test_add_node
+6	-	src/csr.rs:1207	add_edge,add_node,edge_count,neighbors_slice,node_count	csr::tests::test_add_node_with_existing_edges
+2	-	src/csr.rs:1063	all,bellman_ford,from_sorted_edges	csr::tests::test_bellman_ford
+1	-	src/csr.rs:1087	bellman_ford,from_sorted_edges	csr::tests::test_bellman_ford_neg_cycle
+3	-	src/csr.rs:1156	edge_references,edges,from_sorted_edges,source,target,weight	csr::tests::test_edge_references
+1	-	src/csr.rs:1103	find_negative_cycle,from_sorted_edges	csr::tests::test_find_neg_cycle1
+1	-	src/csr.rs:1119	find_negative_cycle,from_sorted_edges	csr::tests::test_find_neg_cycle2
+1	-	src/csr.rs:1134	find_negative_cycle,from_sorted_edges	csr::tests::test_find_neg_cycle3
+1	-	src/csr.rs:1149	find_negative_cycle,from_sorted_edges	csr::tests::test_find_neg_cycle4
+4	-	src/csr.rs:1228	add_node,next,node_references	csr::tests::test_node_references
+1	-	src/dot/mod.rs:425	add_edge,add_node,with_config	dot::test::test_edgeindexlable_option
+1	-	src/dot/mod.rs:432	add_edge,add_node,with_config	dot::test::test_edgenolable_option
+1	-	src/dot/mod.rs:400		dot::test::test_escape
+1	-	src/dot/mod.rs:418	add_edge,add_node,with_config	dot::test::test_nodeindexlable_option
+1	-	src/dot/mod.rs:439	add_edge,add_node,with_config	dot::test::test_nodenolable_option
+1	-	src/dot/mod.rs:449	add_edge,add_node,with_config	dot::test::test_rankdir_bt_option
+1	-	src/dot/mod.rs:477	add_edge,add_node,with_config	dot::test::test_rankdir_lr_option
+1	-	src/dot/mod.rs:491	add_edge,add_node,with_config	dot::test::test_rankdir_rl_option
+1	-	src/dot/mod.rs:463	add_edge,add_node,with_config	dot::test::test_rankdir_tb_option
+1	-	src/dot/mod.rs:505	add_edge,add_node,weight,with_attr_getters	dot::test::test_with_attr_getters
+0	-	src/graph_impl/stable_graph/mod.rs:2488	add_edge,add_node,end,next,with_capacity	graph_impl::stable_graph::dfs
+4	-	src/graph_impl/stable_graph/mod.rs:2542	add_node,edge_count,end,extend_with_edges,node_count,remove_node,with_capacity	graph_impl::stable_graph::extend_with_edges
+0	-	src/graph_impl/stable_graph/mod.rs:2456	add_edge,add_node,end,neighbors,remove_node,with_capacity	graph_impl::stable_graph::stable_graph
+4	-	src/graph_impl/stable_graph/mod.rs:2514	add_edge,add_node,edge_count,end,node_count,remove_node,retain_nodes,with_capacity	graph_impl::stable_graph::test_retain_nodes
+1	-	src/graph_impl/stable_graph/mod.rs:2564	add_edge,add_node,edges,edges_directed,end,node_indices,reverse,with_capacity	graph_impl::stable_graph::test_reverse
+0	-	src/graph_impl/stable_graph/mod.rs:2599	add_edge,add_node,end,remove_edge,reverse,with_capacity	graph_impl::stable_graph::test_reverse_after_remove_edges
+0	-	src/graph_impl/stable_graph/mod.rs:2580	add_edge,add_node,end,remove_node,reverse,with_capacity	graph_impl::stable_graph::test_reverse_after_remove_nodes
+2	-	src/matrix_graph.rs:1528	add_edge,add_node,edge_count,node_count	matrix_graph::tests::test_add_edge
+5	-	src/matrix_graph.rs:1542	add_edge,add_node,edge_count,has_edge,node_count	matrix_graph::tests::test_add_edge_with_extension
+2	-	src/matrix_graph.rs:1593	add_edge,add_node,edge_weight	matrix_graph::tests::test_add_edge_with_weights
+2	-	src/matrix_graph.rs:1605	add_edge,add_node,edge_weight,new_undirected	matrix_graph::tests::test_add_edge_with_weights_undirected
+7	-	src/matrix_graph.rs:2054	add_node,add_or_update_edge,has_edge	matrix_graph::tests::test_add_or_update_edge
+12	-	src/matrix_graph.rs:1634	add_edge,add_node,clear,edge_count,neighbors_directed,node_count	matrix_graph::tests::test_clear
+9	-	src/matrix_graph.rs:1667	add_edge,add_node,clear,edge_count,neighbors,new_undirected,node_count	matrix_graph::tests::test_clear_undirected
+2	-	src/matrix_graph.rs:1492	edge_count,node_count	matrix_graph::tests::test_default
+1	-	src/matrix_graph.rs:1886	edge_references,from_edges	matrix_graph::tests::test_edge_references
+1	-	src/matrix_graph.rs:1903	edge_references,from_edges	matrix_graph::tests::test_edge_references_undirected
+14	-	src/matrix_graph.rs:1820	edges_directed,from_edges,node_index	matrix_graph::tests::test_edges_directed
+1	-	src/matrix_graph.rs:1874	edges,node_index	matrix_graph::tests::test_edges_of_absent_node_is_empty_iterator
+7	-	src/matrix_graph.rs:1851	edges,from_edges,node_index	matrix_graph::tests::test_edges_undirected
+4	-	src/matrix_graph.rs:1561	add_edge,add_node,has_edge	matrix_graph::tests::test_has_edge
+4	-	src/matrix_graph.rs:1920	remove,with_capacity_and_hasher	matrix_graph::tests::test_id_storage
+1	-	src/matrix_graph.rs:2020	add_node,kosaraju_scc,node_index,remove_node	matrix_graph::tests::test_kosaraju_scc_with_removed_node
+5	-	src/matrix_graph.rs:1575	add_edge,add_node,edge_count,has_edge,node_count,with_capacity	matrix_graph::tests::test_matrix_resize
+3	-	src/matrix_graph.rs:1724	add_edge,add_node,neighbors	matrix_graph::tests::test_neighbors
+1	-	src/matrix_graph.rs:1880	neighbors,node_index	matrix_graph::tests::test_neighbors_of_absent_node_is_empty_iterator
+3	-	src/matrix_graph.rs:1743	add_edge,add_node,neighbors,new_undirected	matrix_graph::tests::test_neighbors_undirected
+2	-	src/matrix_graph.rs:1485	edge_count,node_count	matrix_graph::tests::test_new
+1	-	src/matrix_graph.rs:1806	add_edge,add_node,node_identifiers	matrix_graph::tests::test_node_identifiers
+4	-	src/matrix_graph.rs:1506	add_node,edge_count,node_count	matrix_graph::tests::test_node_indexing
+7	-	src/matrix_graph.rs:1945	add_edge,add_node,edge_count,edge_weight,has_edge,remove_edge	matrix_graph::tests::test_not_zero
+1	panics	src/matrix_graph.rs:1969	add_edge,add_node	matrix_graph::tests::test_not_zero_asserted
+7	-	src/matrix_graph.rs:1980	add_edge,add_node,edge_count,edge_weight,has_edge,remove_edge	matrix_graph::tests::test_not_zero_float
+3	-	src/matrix_graph.rs:2069	add_edge,add_node,try_remove_edge	matrix_graph::tests::test_remove_edge
+2	-	src/matrix_graph.rs:1517	add_node,edge_count,node_count,remove_node	matrix_graph::tests::test_remove_node
+3	-	src/matrix_graph.rs:1762	add_edge,add_node,neighbors,node_count,remove_node	matrix_graph::tests::test_remove_node_and_edges
+3	-	src/matrix_graph.rs:1784	add_edge,add_node,neighbors,new_undirected,node_count,remove_node	matrix_graph::tests::test_remove_node_and_edges_undirected
+1	-	src/matrix_graph.rs:2003	add_node,node_index,remove_node,tarjan_scc	matrix_graph::tests::test_tarjan_scc_with_removed_node
+2	-	src/matrix_graph.rs:2082	try_add_node,with_capacity	matrix_graph::tests::test_try_add_node
+5	-	src/matrix_graph.rs:2036	add_edge,add_node,try_update_edge	matrix_graph::tests::test_try_update_edge
+2	-	src/matrix_graph.rs:1499	edge_count,node_count,with_capacity	matrix_graph::tests::test_with_capacity
+1	-	src/visit/undirected_adaptor.rs:183	from_edges,node_identifiers	visit::undirected_adaptor::tests::test_is_reachable
+2	-	src/visit/undirected_adaptor.rs:247	from_edges,neighbors,node_identifiers	visit::undirected_adaptor::tests::test_neighbors_count
+2	-	src/visit/undirected_adaptor.rs:201	astar,from_edges,map,node_identifiers	visit::undirected_adaptor::tests::test_undirected_adaptor_can_traverse
+1	-	src/visit/undirected_adaptor.rs:216	edges,from_edges,map,node_identifiers,target	visit::undirected_adaptor::tests::test_undirected_edge_refs_point_both_ways
+2	-	tests/adjacency_matrix.rs:169	add_edge,add_node,adjacency_matrix,edge_references,is_adjacent,is_directed,map,node_identifiers,source,target,with_capacity	tests/adjacency_matrix.rs - test_adjacency_matrix_for_adj_list
+2	-	tests/adjacency_matrix.rs:159	add_edge,add_node,adjacency_matrix,edge_references,is_adjacent,is_directed,map,node_identifiers,source,target	tests/adjacency_matrix.rs - test_adjacency_matrix_for_csr_directed
+2	-	tests/adjacency_matrix.rs:164	add_edge,add_node,adjacency_matrix,edge_references,is_adjacent,is_directed,map,node_identifiers,source,target	tests/adjacency_matrix.rs - test_adjacency_matrix_for_csr_undirected
+2	-	tests/adjacency_matrix.rs:53	add_node,adjacency_matrix,edge_references,extend_with_edges,is_adjacent,is_directed,map,node_identifiers,source,target,with_capacity	tests/adjacency_matrix.rs - test_adjacency_matrix_for_graph_directed
+2	-	tests/adjacency_matrix.rs:106	add_edge,add_node,adjacency_matrix,edge_references,is_adjacent,is_directed,map,node_identifiers,source,target,with_capacity	tests/adjacency_matrix.rs - test_adjacency_matrix_for_graph_map_directed
+2	-	tests/adjacency_matrix.rs:112	add_edge,add_node,adjacency_matrix,edge_references,is_adjacent,is_directed,map,node_identifiers,source,target,with_capacity	tests/adjacency_matrix.rs - test_adjacency_matrix_for_graph_map_undirected
+2	-	tests/adjacency_matrix.rs:58	add_node,adjacency_matrix,edge_references,extend_with_edges,is_adjacent,is_directed,map,node_identifiers,source,target,with_capacity	tests/adjacency_matrix.rs - test_adjacency_matrix_for_graph_undirected
+2	-	tests/adjacency_matrix.rs:133	add_node,adjacency_matrix,edge_references,extend_with_edges,is_adjacent,is_directed,map,node_identifiers,source,target,with_capacity	tests/adjacency_matrix.rs - test_adjacency_matrix_for_matrix_graph_directed
+2	-	tests/adjacency_matrix.rs:139	add_node,adjacency_matrix,edge_references,extend_with_edges,is_adjacent,is_directed,map,node_identifiers,source,target,with_capacity	tests/adjacency_matrix.rs - test_adjacency_matrix_for_matrix_graph_undirected
+2	-	tests/adjacency_matrix.rs:78	add_node,adjacency_matrix,edge_references,extend_with_edges,is_adjacent,is_directed,map,node_identifiers,source,target,with_capacity	tests/adjacency_matrix.rs - test_adjacency_matrix_for_stable_graph_directed
+2	-	tests/adjacency_matrix.rs:84	add_node,adjacency_matrix,edge_references,extend_with_edges,is_adjacent,is_directed,map,node_identifiers,source,target,with_capacity	tests/adjacency_matrix.rs - test_adjacency_matrix_for_stable_graph_undirected
+1	-	tests/articulation_points.rs:131	add_edge,add_node,articulation_points,new_undirected	tests/articulation_points.rs - art_3x3_grid
+1	-	tests/articulation_points.rs:81	add_edge,add_node,articulation_points,new_undirected	tests/articulation_points.rs - art_clique
+1	-	tests/articulation_points.rs:113	add_edge,add_node,articulation_points,new_undirected	tests/articulation_points.rs - art_disconnected_graph
+1	-	tests/articulation_points.rs:45	add_edge,add_node,articulation_points,new_undirected	tests/articulation_points.rs - art_linear_chain
+1	-	tests/articulation_points.rs:97	add_edge,add_node,articulation_points,new_undirected	tests/articulation_points.rs - art_simple1
+1	-	tests/articulation_points.rs:166	add_edge,add_node,articulation_points,new_undirected	tests/articulation_points.rs - art_simple2
+1	-	tests/articulation_points.rs:9	add_node,articulation_points,new_undirected	tests/articulation_points.rs - art_single_node
+1	-	tests/articulation_points.rs:62	add_edge,add_node,articulation_points,new_undirected	tests/articulation_points.rs - art_star_graph
+1	-	tests/articulation_points.rs:19	add_edge,add_node,articulation_points,map,new_undirected	tests/articulation_points.rs - art_two_connected_components
+1	-	tests/coloring.rs:21	add_node,dsatur_coloring,extend_with_edges,new_undirected	tests/coloring.rs - dsatur_coloring_bipartite
+2	-	tests/coloring.rs:5	add_node,dsatur_coloring,extend_with_edges,new_undirected	tests/coloring.rs - dsatur_coloring_cycle6
+1	-	tests/dinics.rs:5	add_node,dinics,extend_with_edges	tests/dinics.rs - test_dinics_a
+1	-	tests/dinics.rs:19	add_node,dinics,extend_with_edges	tests/dinics.rs - test_dinics_b
+1	-	tests/dinics.rs:41	add_node,dinics,extend_with_edges	tests/dinics.rs - test_dinics_c
+1	-	tests/dinics.rs:66	add_node,dinics,extend_with_edges	tests/dinics.rs - test_dinics_d
+1	-	tests/dinics.rs:89	add_node,dinics,extend_with_edges	tests/dinics.rs - test_dinics_e
+1	-	tests/dinics.rs:114	add_node,dinics,extend_with_edges	tests/dinics.rs - test_dinics_f
+1	-	tests/dinics.rs:139	add_edge,add_node,dinics	tests/dinics.rs - test_dinics_g
+1	-	tests/dinics.rs:168	add_node,dinics,extend_with_edges,remove_node	tests/dinics.rs - test_dinics_stable_graph
+1	-	tests/floyd_warshall.rs:287	add_node,extend_with_edges,floyd_warshall,weight	tests/floyd_warshall.rs - floyd_warshall_multiple_edges
+1	-	tests/floyd_warshall.rs:253	add_node,extend_with_edges,floyd_warshall,source,target	tests/floyd_warshall.rs - floyd_warshall_negative_cycle
+1	-	tests/floyd_warshall.rs:6	add_node,extend_with_edges,floyd_warshall	tests/floyd_warshall.rs - floyd_warshall_uniform_weight
+1	-	tests/floyd_warshall.rs:117	add_node,extend_with_edges,floyd_warshall,source,target	tests/floyd_warshall.rs - floyd_warshall_weighted
+1	-	tests/floyd_warshall.rs:185	add_node,extend_with_edges,floyd_warshall,new_undirected,source,target	tests/floyd_warshall.rs - floyd_warshall_weighted_undirected
+6	-	tests/ford_fulkerson.rs:8	add_node,extend_with_edges,ford_fulkerson	tests/ford_fulkerson.rs - test_ford_fulkerson
+3	-	tests/ford_fulkerson.rs:128	add_edge,add_node,ford_fulkerson,remove_edge	tests/ford_fulkerson.rs - test_ford_fulkerson_stable_graphs
+11	-	tests/graph.rs:134	add_edge,add_node,next	tests/graph.rs - bfs
+6	-	tests/graph.rs:229	add_edge,add_node,is_bipartite_undirected,new_undirected,remove_edge	tests/graph.rs - bipartite
+5	-	tests/graph.rs:1000	condensation,edge_count,from_edges,is_cyclic_directed,node_count	tests/graph.rs - condensation
+4	-	tests/graph.rs:1036	add_edge,add_node,connected_components,into_edge_type	tests/graph.rs - connected_comp
+11	-	tests/graph.rs:194	add_edge,add_node,edge_count,edge_indices,find_edge,is_cyclic_undirected,node_count,node_indices,raw_edges,remove_edge,source,target	tests/graph.rs - cyclic
+2	-	tests/graph.rs:1920	add_node,from_edges,map,node_indices,nodes	tests/graph.rs - degree_sequence
+5	-	tests/graph.rs:79	add_edge,add_node	tests/graph.rs - dfs
+1	-	tests/graph.rs:105	add_edge,add_node	tests/graph.rs - dfs_order
+14	-	tests/graph.rs:2176	all,break_value,depth_first_search,edge_count,edge_references,end,from_edges,index,map,node_count,reverse,source,target,visit,visit_map	tests/graph.rs - dfs_visit
+2	-	tests/graph.rs:426	add_edge,add_node,dijkstra,map,new_undirected,node_weight,weight	tests/graph.rs - dijk
+1	-	tests/graph.rs:1982	add_edge,add_node	tests/graph.rs - dot
+2	-	tests/graph.rs:2300	contains_edge,eq,filter_elements,from_elements,is_isomorphic_matching,remove_node	tests/graph.rs - filter_elements
+1	-	tests/graph.rs:2006	add_edge,add_node,next,node_identifiers	tests/graph.rs - filtered
+10	-	tests/graph.rs:2037	add_edge,add_node,from_fn,new_undirected,next,weight	tests/graph.rs - filtered_edge_reverse
+1	-	tests/graph.rs:2279	add_edge,from_edges,next	tests/graph.rs - filtered_post_order
+9	-	tests/graph.rs:1762	edge_count,edge_indices,find_edge,from_edges,neighbors,node_count,node_indices,raw_edges,source,target	tests/graph.rs - from_edges
+1	-	tests/graph.rs:1223	add_edge,add_node,detach,edges_directed,index_twice_mut,map,neighbors_directed,next,next_edge,node_count,node_weights_mut,weight	tests/graph.rs - index_twice_mut
+3	-	tests/graph.rs:778	add_edge,add_node,is_cyclic_directed	tests/graph.rs - is_cyclic_directed
+4	-	tests/graph.rs:310	add_edge,add_node,edges_connecting,id,is_empty,next,remove	tests/graph.rs - iter_multi_edges
+5	-	tests/graph.rs:340	add_edge,add_node,edges_connecting,id,is_empty,new_undirected,next,remove	tests/graph.rs - iter_multi_undirected_edges
+1	-	tests/graph.rs:300	add_edge,add_node,edge_count	tests/graph.rs - multi
+2	-	tests/graph.rs:1958	add_edge,add_node,neighbors,neighbors_directed	tests/graph.rs - neighbor_order
+11	-	tests/graph.rs:1825	add_node,clear,detach,edges,extend_with_edges,map,neighbors,neighbors_directed,neighbors_undirected,new_undirected,next_node,target	tests/graph.rs - neighbors_selfloops
+1	panics	tests/graph.rs:1074	add_node,remove_node	tests/graph.rs - oob_index
+10	-	tests/graph.rs:1776	edge_count,edge_endpoints,edge_indices,find_edge,from_edges,node_count,node_indices,raw_edges,retain_edges,source,target	tests/graph.rs - retain
+2	-	tests/graph.rs:836	add_edge,add_node,extend_with_edges,find_edge,from_edges,into_edge_type,kosaraju_scc,remove_edge	tests/graph.rs - scc
+5	-	tests/graph.rs:173	add_edge,add_node,find_edge,find_edge_undirected,remove_edge	tests/graph.rs - selfloop
+2	-	tests/graph.rs:918	add_edge,add_node,extend_with_edges,find_edge,from_edges,into_edge_type,remove_edge,run	tests/graph.rs - tarjan_scc
+1	-	tests/graph.rs:591	add_edge,add_node,astar,weight	tests/graph.rs - test_astar_admissible_inconsistent
+3	-	tests/graph.rs:498	add_edge,add_node,astar,dijkstra,map,node_indices,weight	tests/graph.rs - test_astar_manhattan_heuristic
+3	-	tests/graph.rs:468	add_edge,add_node,astar,dijkstra,weight	tests/graph.rs - test_astar_null_heuristic
+1	-	tests/graph.rs:556	add_edge,add_node,astar,weight	tests/graph.rs - test_astar_runtime_optimal
+15	-	tests/graph.rs:2417	add_edge,add_node,immediate_dominator,root,simple_fast	tests/graph.rs - test_dominators_simple_fast
+6	-	tests/graph.rs:2377	all,connected_components,edge_references,from_edges,from_fn,is_visited,next,weight	tests/graph.rs - test_edge_filtered
+2	-	tests/graph.rs:1364	add_edge,add_node,edges_directed,from_fn,node_indices,weight	tests/graph.rs - test_edge_filtered_iterators_directed
+8	-	tests/graph.rs:1298	add_edge,add_node,edges,edges_directed,map,node_indices,reverse,source,target	tests/graph.rs - test_edge_iterators_directed
+8	-	tests/graph.rs:1412	add_edge,add_node,edges,edges_directed,map,node_indices,source,target	tests/graph.rs - test_edge_iterators_undir
+4	-	tests/graph.rs:3175	add_edge,add_node,edges_connecting,id,map,new_undirected	tests/graph.rs - test_edges_connecting_iteration_order
+8	-	tests/graph.rs:2996	edges_directed,find_edge,from_edges,from_index,id,map	tests/graph.rs - test_edges_directed_iteration_order
+4	-	tests/graph.rs:2888	edges,find_edge,from_edges,from_index,id,map	tests/graph.rs - test_edges_iteration_order
+14	-	tests/graph.rs:1644	add_edge,add_node,edge_count,edge_endpoints,edge_indices,filter_map,find_edge,new_undirected,node_count,node_indices,node_weight,raw_edges,retain_edges,source,target	tests/graph.rs - test_filter_map
+14	-	tests/graph.rs:1703	add_edge,add_node,edge_count,edge_endpoints,edge_indices,filter_map_owned,find_edge,new_undirected,node_count,node_indices,node_weight,raw_edges,retain_edges,source,target	tests/graph.rs - test_filter_map_owned
+7	-	tests/graph.rs:1557	add_edge,add_node,edge_references,has_path_connecting,source,target	tests/graph.rs - test_has_path
+8	-	tests/graph.rs:1602	add_edge,add_node,edge_count,edge_weight,map,new_undirected,node_count,node_weight	tests/graph.rs - test_map
+8	-	tests/graph.rs:1623	add_edge,add_node,edge_count,edge_weight,map,map_owned,new_undirected,node_count,node_weight	tests/graph.rs - test_map_owned
+8	-	tests/graph.rs:2680	from_edges,from_index,neighbors_directed	tests/graph.rs - test_neighbors_directed_iteration_order
+4	-	tests/graph.rs:2625	from_edges,from_index,neighbors	tests/graph.rs - test_neighbors_iteration_order
+8	-	tests/graph.rs:2779	from_edges,from_index,neighbors_undirected	tests/graph.rs - test_neighbors_undirected_iteration_order
+2	-	tests/graph.rs:1387	add_edge,add_node,edges_directed,from_fn,index,node_indices,source,target	tests/graph.rs - test_node_filtered_iterators_directed
+3	-	tests/graph.rs:729	add_edge,add_node,extend_with_edges,node_count,raw_edges,source,target,toposort	tests/graph.rs - test_toposort
+1	-	tests/graph.rs:768	add_edge,add_node,toposort	tests/graph.rs - test_toposort_eq
+3	-	tests/graph.rs:2607	try_add_edge,try_add_node,with_capacity	tests/graph.rs - test_try_add_edge
+2	-	tests/graph.rs:2598	try_add_node,with_capacity	tests/graph.rs - test_try_add_node
+7	-	tests/graph.rs:1127	add_edge,add_node,edge_count,edge_weights_mut,node_count,node_weights_mut,raw_edges,raw_nodes,weight	tests/graph.rs - test_weight_iterators
+8	-	tests/graph.rs:1473	add_edge,add_node,clear,is_cyclic_directed,neighbors_directed,next,node_count,node_identifiers,raw_edges,source,target,toposort,with_initials	tests/graph.rs - toposort_generic
+6	-	tests/graph.rs:400	add_node,edge_count,edge_weight,new_undirected,try_update_edge	tests/graph.rs - try_update_edge
+0	-	tests/graph.rs:1099	add_node,with_capacity	tests/graph.rs - u8_index
+1	panics	tests/graph.rs:1108	add_node,with_capacity	tests/graph.rs - u8_index_overflow
+1	panics	tests/graph.rs:1117	add_edge,add_node,with_capacity	tests/graph.rs - u8_index_overflow_edges
+18	-	tests/graph.rs:40	add_edge,add_node,edge_count,edge_indices,find_edge,neighbors,new_undirected,node_count,node_indices,raw_edges,remove_node,source,target	tests/graph.rs - undirected
+6	-	tests/graph.rs:374	add_node,edge_count,edge_weight,new_undirected,update_edge	tests/graph.rs - update_edge
+3	-	tests/graph.rs:1084	add_edge,add_node,next,with_capacity	tests/graph.rs - usize_index
+7	-	tests/graph.rs:1180	add_edge,add_node,detach,find_edge,neighbors_directed,next	tests/graph.rs - walk_edges
+3	-	tests/graph.rs:688	add_edge,add_node,externals,new_undirected	tests/graph.rs - without
+1	-	tests/graph6.rs:17	add_node,extend_with_edges,get_graph6_representation,with_capacity	tests/graph6.rs - generic_graph6_encoder_test_cases
+4	-	tests/graph6.rs:192	add_edge,add_node,edge_count,from_graph6_string,graph6_string,node_count	tests/graph6.rs - graph6_for_csr_test_cases
+4	-	tests/graph6.rs:125	add_edge,add_node,edge_count,from_graph6_string,graph6_string,node_count,with_capacity	tests/graph6.rs - graph6_for_graph_map_test_cases
+4	-	tests/graph6.rs:60	add_node,edge_count,extend_with_edges,from_graph6_string,graph6_string,node_count,with_capacity	tests/graph6.rs - graph6_for_graph_test_cases
+4	-	tests/graph6.rs:160	add_node,edge_count,extend_with_edges,from_graph6_string,graph6_string,node_count,with_capacity	tests/graph6.rs - graph6_for_matrix_graph_test_cases
+4	-	tests/graph6.rs:92	add_node,edge_count,extend_with_edges,from_graph6_string,graph6_string,node_count,with_capacity	tests/graph6.rs - graph6_for_stable_graph_test_cases
+2	-	tests/graph6.rs:38	from_graph6_representation	tests/graph6.rs - graph6_generic_decoder_test_cases
+5	-	tests/graphmap.rs:153	add_edge,add_node,next	tests/graphmap.rs - dfs
+1	-	tests/graphmap.rs:191	add_edge,add_node,all_edges,map	tests/graphmap.rs - edge_iterator
+6	-	tests/graphmap.rs:64	add_edge,add_node,edges_directed,next	tests/graphmap.rs - edges_directed
+9	-	tests/graphmap.rs:212	edge_count,from_edges,neighbors,node_count,with_config	tests/graphmap.rs - from_edges
+3	-	tests/graphmap.rs:238	add_edge,add_node,with_capacity	tests/graphmap.rs - graphmap_directed
+2	-	tests/graphmap.rs:366	add_edge,add_node,neighbors_directed,next	tests/graphmap.rs - neighbors_incoming_includes_self_loops
+9	-	tests/graphmap.rs:93	add_edge,add_node,edge_count,edge_weight,neighbors,remove_edge	tests/graphmap.rs - remov
+10	-	tests/graphmap.rs:129	add_edge,edge_count,edge_weight,neighbors,remove_edge,with_capacity	tests/graphmap.rs - remove_directed
+2	-	tests/graphmap.rs:115	add_edge,all_edges,neighbors,remove_node	tests/graphmap.rs - remove_node
+1	-	tests/graphmap.rs:277	from_edges,kosaraju_scc	tests/graphmap.rs - scc
+2	-	tests/graphmap.rs:390	add_edge,add_node,neighbors_directed,next,remove_edge	tests/graphmap.rs - self_loops_can_be_removed
+7	-	tests/graphmap.rs:15	add_edge,add_node,dijkstra,edge_count,edge_weight,node_count,weight,with_config	tests/graphmap.rs - simple
+1	-	tests/graphmap.rs:349	all_edges,all_edges_mut,from_edges	tests/graphmap.rs - test_all_edges_mut
+2	-	tests/graphmap.rs:433	add_edge,add_node,contains_edge	tests/graphmap.rs - test_alternative_hasher
+2	-	tests/graphmap.rs:329	add_edge,add_node,from_graph,is_isomorphic	tests/graphmap.rs - test_from_graph
+1	-	tests/graphmap.rs:299	edge_references,from_edges,into_graph,source,target,weight	tests/graphmap.rs - test_into_graph
+2	-	tests/graphmap.rs:378	add_edge,add_node,neighbors,next	tests/graphmap.rs - undirected_neighbors_includes_self_loops
+2	-	tests/iso.rs:315	add_node,is_empty,is_isomorphic,node_count,node_index,update_edge,with_capacity	tests/iso.rs - coxeter_di_iso
+2	-	tests/iso.rs:323	add_node,is_empty,is_isomorphic,node_count,node_index,update_edge,with_capacity	tests/iso.rs - coxeter_undi_iso
+2	-	tests/iso.rs:289	add_node,is_empty,is_isomorphic,node_count,node_index,update_edge,with_capacity	tests/iso.rs - full_iso
+2	-	tests/iso.rs:345	add_node,is_empty,is_isomorphic,node_count,node_index,update_edge,with_capacity	tests/iso.rs - g12_undir_iso
+2	-	tests/iso.rs:331	add_node,is_empty,is_isomorphic,node_count,node_index,update_edge,with_capacity	tests/iso.rs - g14_dir_not_iso
+2	-	tests/iso.rs:338	add_node,is_empty,is_isomorphic,node_count,node_index,update_edge,with_capacity	tests/iso.rs - g14_undir_not_iso
+2	-	tests/iso.rs:352	add_node,is_empty,is_isomorphic,node_count,node_index,update_edge,with_capacity	tests/iso.rs - g3_not_iso
+4	-	tests/iso.rs:359	add_node,edge_count,is_empty,is_isomorphic,node_count,node_index,update_edge,with_capacity	tests/iso.rs - g8_not_iso
+7	-	tests/iso.rs:377	add_edge,add_node,is_isomorphic	tests/iso.rs - iso1
+5	-	tests/iso.rs:400	add_edge,add_node,is_isomorphic	tests/iso.rs - iso2
+2	-	tests/iso.rs:469	add_node,is_empty,is_isomorphic,node_count,node_index,update_edge,with_capacity	tests/iso.rs - iso_100n_100e
+2	-	tests/iso.rs:477	add_node,is_empty,is_isomorphic,node_count,node_index,update_edge,with_capacity	tests/iso.rs - iso_large
+2	-	tests/iso.rs:447	edge_index,from_edges,is_isomorphic_matching	tests/iso.rs - iso_matching
+2	panics	tests/iso.rs:487	from_edges,is_isomorphic	tests/iso.rs - iso_multigraph_failure
+2	-	tests/iso.rs:496	from_edges,is_isomorphic,is_isomorphic_subgraph	tests/iso.rs - iso_subgraph
+5	-	tests/iso.rs:520	add_edge,add_node,all,from_edges,is_empty,next,node_count,node_index,subgraph_isomorphisms_iter,update_edge,with_capacity	tests/iso.rs - iter_subgraph
+2	-	tests/iso.rs:504	from_edges,next,subgraph_isomorphisms_iter	tests/iso.rs - iter_subgraph_empty
+2	-	tests/iso.rs:263	add_node,is_empty,is_isomorphic,node_count,node_index,update_edge,with_capacity	tests/iso.rs - petersen_iso
+2	-	tests/iso.rs:279	add_node,is_empty,is_isomorphic,node_count,node_index,update_edge,with_capacity	tests/iso.rs - petersen_undir_iso
+2	-	tests/iso.rs:298	add_node,is_empty,is_isomorphic,node_count,node_index,update_edge,with_capacity	tests/iso.rs - praust_dir_no_iso
+2	-	tests/iso.rs:307	add_node,is_empty,is_isomorphic,node_count,node_index,update_edge,with_capacity	tests/iso.rs - praust_undir_no_iso
+4	-	tests/iso.rs:368	add_node,edge_count,is_empty,is_isomorphic,node_count,node_index,update_edge,with_capacity	tests/iso.rs - s12_not_iso
+1	-	tests/johnson.rs:221	add_node,extend_with_edges,johnson,parallel_johnson,weight	tests/johnson.rs - johnson_multiple_edges
+2	-	tests/johnson.rs:202	add_node,extend_with_edges,johnson,parallel_johnson,weight	tests/johnson.rs - johnson_negative_cycle
+1	-	tests/johnson.rs:12	add_node,extend_with_edges,johnson,parallel_johnson	tests/johnson.rs - johnson_uniform_weight
+1	-	tests/johnson.rs:106	add_node,extend_with_edges,johnson,parallel_johnson,weight	tests/johnson.rs - johnson_weighted
+1	-	tests/johnson.rs:151	add_node,extend_with_edges,johnson,new_undirected,parallel_johnson,weight	tests/johnson.rs - johnson_weighted_undirected
+1	-	tests/k_shortest_path.rs:7	add_node,extend_with_edges,k_shortest_path	tests/k_shortest_path.rs - second_shortest_path
+1	panics	tests/list.rs:198	add_edge,add_node	tests/list.rs - add_edge_oob
+1	panics	tests/list.rs:208	add_edge,add_node	tests/list.rs - add_edge_oob_2
+1	panics	tests/list.rs:187	add_edge,add_node,clear	tests/list.rs - add_edge_vacant
+1	-	tests/list.rs:242	add_edge,add_node	tests/list.rs - dot
+4	-	tests/list.rs:224	add_edge,add_node,neighbors,with_capacity	tests/list.rs - iterators_undir
+6	-	tests/list.rs:46	add_node,clear,node_bound,node_count,node_indices,node_references	tests/list.rs - node_bound
+4	-	tests/list.rs:24	add_node,next,node_indices	tests/list.rs - node_indices
+2	-	tests/list.rs:172	add_edge,add_node,edges,map,neighbors,next,node_indices,source,target	tests/list.rs - test_edge_iterators
+4	-	tests/list.rs:149	add_edge,add_node,edge_count,edge_endpoints,edge_indices_from,edge_references,edge_weight,edge_weight_mut,id,next,node_indices,source,target,weight	tests/list.rs - test_edge_references
+2	-	tests/list.rs:139	add_edge,add_node,next	tests/list.rs - test_edges_directed
+1	-	tests/list.rs:217	add_edge,add_node,node_indices,node_references	tests/list.rs - test_node_references
+1	-	tests/list.rs:93	add_edge,add_node,node_bound,tarjan_scc	tests/list.rs - test_tarjan_scc
+2	-	tests/matching.rs:57	edges,from_edges,greedy_matching,nodes	tests/matching.rs - greedy_disjoint
+2	-	tests/matching.rs:49	edges,greedy_matching,nodes	tests/matching.rs - greedy_empty
+0	-	tests/matching.rs:65	edges,from_edges,greedy_matching,map,nodes	tests/matching.rs - greedy_odd_path
+0	-	tests/matching.rs:73	edges,from_edges,greedy_matching,map,nodes	tests/matching.rs - greedy_star
+2	-	tests/matching.rs:134	from_edges,is_perfect,maximum_matching,remove_node	tests/matching.rs - is_perfect_in_stable_graph
+2	-	tests/matching.rs:92	edges,from_edges,maximum_matching,nodes	tests/matching.rs - maximum_disjoint
+2	-	tests/matching.rs:84	edges,maximum_matching,nodes	tests/matching.rs - maximum_empty
+0	-	tests/matching.rs:109	edges,from_edges,map,maximum_matching,nodes,remove_node	tests/matching.rs - maximum_in_stable_graph
+2	-	tests/matching.rs:100	edges,from_edges,maximum_matching,nodes	tests/matching.rs - maximum_odd_path
+2	-	tests/maximal_cliques.rs:260	add_node,extend_with_edges,maximal_cliques	tests/maximal_cliques.rs - test_maximal_cliques_directed
+2	-	tests/maximal_cliques.rs:174	add_node,adjacency_matrix,extend_with_edges,is_adjacent,is_empty,neighbors,node_identifiers,pop,remove,with_capacity	tests/maximal_cliques.rs - test_maximal_cliques_directed_ref_sparse_graph
+2	-	tests/maximal_cliques.rs:150	add_node,extend_with_edges,maximal_cliques	tests/maximal_cliques.rs - test_maximal_cliques_directed_sparse_graph
+1	-	tests/maximal_cliques.rs:84	maximal_cliques	tests/maximal_cliques.rs - test_maximal_cliques_empty_graph
+2	-	tests/maximal_cliques.rs:308	add_node,adjacency_matrix,extend_with_edges,is_adjacent,is_empty,neighbors,node_identifiers,pop,remove,with_capacity	tests/maximal_cliques.rs - test_maximal_cliques_ref_directed
+1	-	tests/maximal_cliques.rs:93	adjacency_matrix,is_adjacent,is_empty,neighbors,node_identifiers,pop,remove,with_capacity	tests/maximal_cliques.rs - test_maximal_cliques_ref_empty_graph
+2	-	tests/maximal_cliques.rs:229	add_node,adjacency_matrix,extend_with_edges,is_adjacent,is_empty,neighbors,new_undirected,node_identifiers,pop,remove,with_capacity	tests/maximal_cliques.rs - test_maximal_cliques_ref_undirected
+2	-	tests/maximal_cliques.rs:198	add_node,extend_with_edges,maximal_cliques,new_undirected	tests/maximal_cliques.rs - test_maximal_cliques_undirected
+2	-	tests/maximal_cliques.rs:126	add_node,adjacency_matrix,extend_with_edges,is_adjacent,is_empty,neighbors,new_undirected,node_identifiers,pop,remove,with_capacity	tests/maximal_cliques.rs - test_maximal_cliques_undirected_ref_sparse_graph
+2	-	tests/maximal_cliques.rs:102	add_node,extend_with_edges,maximal_cliques,new_undirected	tests/maximal_cliques.rs - test_maximal_cliques_undirected_sparse_graph
+12	-	tests/min_spanning_tree.rs:9	add_edge,add_node,edge_count,find_edge,from_elements,min_spanning_tree,node_count	tests/min_spanning_tree.rs - mst_kruskal
+3	-	tests/min_spanning_tree.rs:168	contains_edge,edge_count,extend_with_edges,from_elements,min_spanning_tree,new_undirected,node_count	tests/min_spanning_tree.rs - mst_kruskal_test_cases
+8	-	tests/min_spanning_tree.rs:67	add_edge,add_node,edge_count,find_edge,from_elements,min_spanning_tree_prim,new_undirected,node_count	tests/min_spanning_tree.rs - mst_prim
+2	-	tests/min_spanning_tree.rs:156	edge_count,from_elements,min_spanning_tree_prim,new_undirected,node_count	tests/min_spanning_tree.rs - mst_prim_empty_graph
+2	-	tests/min_spanning_tree.rs:137	add_node,edge_count,from_elements,min_spanning_tree_prim,new_undirected,node_count	tests/min_spanning_tree.rs - mst_prim_graph_without_edges
+3	-	tests/min_spanning_tree.rs:189	contains_edge,edge_count,extend_with_edges,from_elements,min_spanning_tree_prim,new_undirected,node_count	tests/min_spanning_tree.rs - mst_prim_test_cases
+4	-	tests/min_spanning_tree.rs:111	add_edge,add_node,edge_count,edge_weight,find_edge,from_elements,min_spanning_tree_prim,new_undirected,node_count	tests/min_spanning_tree.rs - mst_prim_trivial_graph
+1	-	tests/operator.rs:6	add_node,complement,contains_edge,extend_with_edges,node_indices	tests/operator.rs - test_complement
+1	-	tests/page_rank.rs:65	add_node,extend_with_edges,page_rank	tests/page_rank.rs - test_page_rank
+1	-	tests/spfa.rs:245	add_node,extend_with_edges,node_indices,spfa,to_index,weight	tests/spfa.rs - spfa_multiple_edges
+1	-	tests/spfa.rs:230	add_node,extend_with_edges,node_indices,spfa,weight	tests/spfa.rs - spfa_negative_cycle
+1	-	tests/spfa.rs:303	add_edge,add_node,map,spfa,weight	tests/spfa.rs - spfa_no_neg_cycle
+1	-	tests/spfa.rs:7	add_node,extend_with_edges,node_indices,spfa,to_index	tests/spfa.rs - spfa_uniform_weight
+1	-	tests/spfa.rs:121	add_node,extend_with_edges,node_indices,spfa,to_index,weight	tests/spfa.rs - spfa_weighted
+1	-	tests/spfa.rs:176	add_node,extend_with_edges,new_undirected,node_indices,spfa,to_index,weight	tests/spfa.rs - spfa_weighted_undirected
+1	panics	tests/stable_graph.rs:298	add_edge,add_node	tests/stable_graph.rs - add_edge_oob
+1	panics	tests/stable_graph.rs:287	add_edge,add_node,remove_node	tests/stable_graph.rs - add_edge_vacant
+4	-	tests/stable_graph.rs:86	add_edge,add_node,all,clear_edges,edge_references,from_edges,neighbors,next,node_indices,remove_node	tests/stable_graph.rs - clear_edges
+1	-	tests/stable_graph.rs:400	add_edge,add_node	tests/stable_graph.rs - dot
+4	-	tests/stable_graph.rs:67	add_edge,add_node,clear,edge_bound,edge_count,remove_edge	tests/stable_graph.rs - edge_bound
+8	-	tests/stable_graph.rs:428	add_edge,add_node,remove_node	tests/stable_graph.rs - from
+0	-	tests/stable_graph.rs:467	add_edge,add_node,from_elements,min_spanning_tree,remove_node	tests/stable_graph.rs - from_min_spanning_tree
+4	-	tests/stable_graph.rs:336	add_edge,add_node,edges_connecting,id,is_empty,next,remove	tests/stable_graph.rs - iter_multi_edges
+5	-	tests/stable_graph.rs:366	add_edge,add_node,edges_connecting,id,is_empty,next,remove	tests/stable_graph.rs - iter_multi_undirected_edges
+5	-	tests/stable_graph.rs:314	add_node,extend_with_edges,neighbors,remove_node	tests/stable_graph.rs - iterators_undir
+4	-	tests/stable_graph.rs:51	add_node,clear,node_bound,node_count,remove_node	tests/stable_graph.rs - node_bound
+3	-	tests/stable_graph.rs:38	add_node,next,node_indices,remove_node	tests/stable_graph.rs - node_indices
+4	-	tests/stable_graph.rs:224	add_edge,add_node,edges,edges_directed,extend_with_edges,index,map,neighbors,next,node_bound,node_indices,remove_edge,remove_node,source,target	tests/stable_graph.rs - test_edge_iterators_directed
+4	-	tests/stable_graph.rs:261	add_edge,add_node,edges,edges_directed,extend_with_edges,next,node_indices,remove_edge,remove_node,source,target	tests/stable_graph.rs - test_edge_iterators_undir
+1	-	tests/stable_graph.rs:206	add_edge,add_node,edge_count,edge_references,extend_with_edges,next,remove_edge,remove_node	tests/stable_graph.rs - test_edge_references
+4	-	tests/stable_graph.rs:1236	add_edge,add_node,edges_connecting,id,map	tests/stable_graph.rs - test_edges_connecting_iteration_order
+3	-	tests/stable_graph.rs:197	add_edge,add_node,extend_with_edges,next,remove_edge,remove_node	tests/stable_graph.rs - test_edges_directed
+8	-	tests/stable_graph.rs:1057	edges_directed,find_edge,from_edges,from_index,id,map	tests/stable_graph.rs - test_edges_directed_iteration_order
+4	-	tests/stable_graph.rs:949	edges,find_edge,from_edges,from_index,id,map	tests/stable_graph.rs - test_edges_iteration_order
+3	-	tests/stable_graph.rs:212	add_edge,add_node,extend_with_edges,next,remove_edge,remove_node	tests/stable_graph.rs - test_edges_undirected
+15	-	tests/stable_graph.rs:558	add_edge,add_node,edge_count,edge_endpoints,edge_indices,edge_references,edge_weights,filter_map,find_edge,node_count,node_indices,node_weight,retain_edges,source,target,with_capacity	tests/stable_graph.rs - test_filter_map
+15	-	tests/stable_graph.rs:621	add_edge,add_node,edge_count,edge_endpoints,edge_indices,edge_references,edge_weights,filter_map_owned,find_edge,node_count,node_indices,node_weight,retain_edges,source,target,with_capacity	tests/stable_graph.rs - test_filter_map_owned
+8	-	tests/stable_graph.rs:516	add_edge,add_node,edge_count,edge_weight,map,node_count,node_weight,with_capacity	tests/stable_graph.rs - test_map
+8	-	tests/stable_graph.rs:537	add_edge,add_node,edge_count,edge_weight,map,map_owned,node_count,node_weight,with_capacity	tests/stable_graph.rs - test_map_owned
+8	-	tests/stable_graph.rs:741	from_edges,from_index,neighbors_directed	tests/stable_graph.rs - test_neighbors_directed_iteration_order
+4	-	tests/stable_graph.rs:686	from_edges,from_index,neighbors	tests/stable_graph.rs - test_neighbors_iteration_order
+8	-	tests/stable_graph.rs:840	from_edges,from_index,neighbors_undirected	tests/stable_graph.rs - test_neighbors_undirected_iteration_order
+1	-	tests/stable_graph.rs:307	add_edge,add_node,from_edges,map,node_indices,node_references,remove_node	tests/stable_graph.rs - test_node_references
+1	-	tests/stable_graph.rs:130	add_edge,add_node,from_edges,kosaraju_scc,node_bound,remove_node	tests/stable_graph.rs - test_scc
+1	-	tests/stable_graph.rs:146	add_edge,add_node,from_edges,node_bound,remove_node,tarjan_scc	tests/stable_graph.rs - test_tarjan_scc
+9	-	tests/stable_graph.rs:484	add_edge,add_node,edge_count,edge_weights_mut,node_count,node_weights_mut,remove_node	tests/stable_graph.rs - weights_mut_iterator
+4	-	tests/steiner_trees.rs:369	all,connected_components,edge_count,edge_weights,node_count,node_indices,steiner_tree	tests/steiner_trees.rs - test::b01_vienna_test
+4	-	tests/steiner_trees.rs:381	all,connected_components,edge_count,edge_weights,node_count,node_indices,steiner_tree	tests/steiner_trees.rs - test::b07_vienna_test
+4	-	tests/steiner_trees.rs:394	all,connected_components,edge_count,edge_weights,node_count,node_indices,steiner_tree	tests/steiner_trees.rs - test::example_kous_paper
+1	-	tests/unionfind.rs:166	all,into_labeling,union	tests/unionfind.rs - labeling
+18	-	tests/unionfind.rs:181	find,map,new_empty,new_set,union	tests/unionfind.rs - uf_incremental
+1	-	tests/unionfind.rs:124	find,union	tests/unionfind.rs - uf_rand
+11	-	tests/unionfind.rs:9	find,find_mut,map,union	tests/unionfind.rs - uf_test
+19	-	tests/unionfind.rs:37	find,map,try_find,try_find_mut,try_union	tests/unionfind.rs - uf_test_checked
+10	-	tests/unionfind.rs:214	find,find_mut,try_equiv,try_find,try_find_mut,try_union,union	tests/unionfind.rs - uf_test_out_of_bounds
+11	-	tests/unionfind.rs:96	find,find_mut,map,try_equiv,union	tests/unionfind.rs - uf_test_with_checked_equiv
+11	-	tests/unionfind.rs:68	equiv,find,find_mut,map,union	tests/unionfind.rs - uf_test_with_equiv
+1	-	tests/unionfind.rs:138	find,union	tests/unionfind.rs - uf_u8
+1	-	tests/unionfind.rs:152	try_find,try_union	tests/unionfind.rs - uf_u8_checked
+0	-	src/algo/articulation_points.rs:28	add_edge,add_node,articulation_points,map,new_undirected	src/algo/articulation_points.rs - algo::articulation_points::articulation_points (line 28)
+1	-	src/algo/astar.rs:45	add_node,astar,extend_with_edges,weight	src/algo/astar.rs - algo::astar::astar (line 45)
+4	-	src/algo/bellman_ford.rs:41	add_node,bellman_ford,extend_with_edges,from_edges	src/algo/bellman_ford.rs - algo::bellman_ford::bellman_ford (line 41)
+1	-	src/algo/bellman_ford.rs:150	find_negative_cycle,from_edges	src/algo/bellman_ford.rs - algo::bellman_ford::find_negative_cycle (line 150)
+1	-	src/algo/bridges.rs:25	add_edge,add_node,bridges,id,map,new_undirected	src/algo/bridges.rs - algo::bridges::bridges (line 25)
+2	-	src/algo/coloring.rs:32	add_node,dsatur_coloring,extend_with_edges,new_undirected	src/algo/coloring.rs - algo::coloring::dsatur_coloring (line 32)
+1	-	src/algo/dijkstra.rs:252	add_node,bidirectional_dijkstra,extend_with_edges	src/algo/dijkstra.rs - algo::dijkstra::bidirectional_dijkstra (line 252)
+1	-	src/algo/dijkstra.rs:40	add_node,dijkstra,extend_with_edges	src/algo/dijkstra.rs - algo::dijkstra::dijkstra (line 40)
+2	-	src/algo/dijkstra.rs:120	add_node,extend_with_edges,with_dynamic_goal	src/algo/dijkstra.rs - algo::dijkstra::with_dynamic_goal (line 120)
+2	-	src/algo/feedback_arc_set.rs:38	from_edges,greedy_feedback_arc_set,id,is_cyclic_directed,map,remove_edge	src/algo/feedback_arc_set.rs - algo::feedback_arc_set::greedy_feedback_arc_set (line 38)
+1	-	src/algo/floyd_warshall.rs:34	add_node,extend_with_edges,floyd_warshall,source,target	src/algo/floyd_warshall.rs - algo::floyd_warshall::floyd_warshall (line 34)
+2	-	src/algo/floyd_warshall.rs:141	add_node,extend_with_edges,floyd_warshall_path,source,target	src/algo/floyd_warshall.rs - algo::floyd_warshall::floyd_warshall_path (line 141)
+1	-	src/algo/johnson.rs:47	add_node,extend_with_edges,johnson,weight	src/algo/johnson.rs - algo::johnson::johnson (line 47)
+1	-	src/algo/k_shortest_path.rs:36	add_node,extend_with_edges,k_shortest_path	src/algo/k_shortest_path.rs - algo::k_shortest_path::k_shortest_path (line 36)
+4	-	src/algo/matching.rs:344	add_node,contains_edge,extend_with_edges,mate,maximum_matching,new_undirected	src/algo/matching.rs - algo::matching::maximum_matching (line 344)
+0	-	src/algo/maximal_cliques.rs:92	add_node,from_edges,maximal_cliques	src/algo/maximal_cliques.rs - algo::maximal_cliques::maximal_cliques (line 92)
+1	-	src/algo/maximum_flow/dinics.rs:47	add_node,dinics,extend_with_edges	src/algo/maximum_flow/dinics.rs - algo::maximum_flow::dinics::dinics (line 47)
+1	-	src/algo/maximum_flow/ford_fulkerson.rs:138	add_node,extend_with_edges,ford_fulkerson	src/algo/maximum_flow/ford_fulkerson.rs - algo::maximum_flow::ford_fulkerson::ford_fulkerson (line 138)
+3	-	src/algo/min_spanning_tree.rs:43	add_node,edge_count,edge_weights,extend_with_edges,from_elements,min_spanning_tree,new_undirected,node_count	src/algo/min_spanning_tree.rs - algo::min_spanning_tree::min_spanning_tree (line 43)
+3	-	src/algo/min_spanning_tree.rs:215	add_node,edge_count,edge_weights,extend_with_edges,from_elements,min_spanning_tree_prim,new_undirected,node_count	src/algo/min_spanning_tree.rs - algo::min_spanning_tree::min_spanning_tree_prim (line 215)
+4	-	src/algo/mod.rs:402	add_node,condensation,edge_count,extend_with_edges,neighbors,node_count	src/algo/mod.rs - algo::condensation (line 402)
+3	-	src/algo/mod.rs:444	add_node,condensation,edge_count,extend_with_edges,neighbors,node_count	src/algo/mod.rs - algo::condensation (line 444)
+2	-	src/algo/mod.rs:102	add_edge,add_node,connected_components,extend_with_edges	src/algo/mod.rs - algo::connected_components (line 102)
+2	-	src/algo/page_rank.rs:33	add_node,extend_with_edges,page_rank	src/algo/page_rank.rs - algo::page_rank::page_rank (line 33)
+3	-	src/algo/scc/kosaraju_scc.rs:39	add_node,extend_with_edges,kosaraju_scc	src/algo/scc/kosaraju_scc.rs - algo::scc::kosaraju_scc::kosaraju_scc (line 39)
+2	-	src/algo/scc/kosaraju_scc.rs:73	add_node,extend_with_edges,kosaraju_scc	src/algo/scc/kosaraju_scc.rs - algo::scc::kosaraju_scc::kosaraju_scc (line 73)
+2	-	src/algo/scc/tarjan_scc.rs:180	add_node,extend_with_edges,map,tarjan_scc	src/algo/scc/tarjan_scc.rs - algo::scc::tarjan_scc::tarjan_scc (line 180)
+1	-	src/algo/scc/tarjan_scc.rs:213	add_node,extend_with_edges,run	src/algo/scc/tarjan_scc.rs - algo::scc::tarjan_scc::tarjan_scc (line 213)
+2	-	src/algo/scc/tarjan_scc.rs:241	add_node,extend_with_edges,new_undirected,tarjan_scc	src/algo/scc/tarjan_scc.rs - algo::scc::tarjan_scc::tarjan_scc (line 241)
+2	-	src/algo/simple_paths.rs:43	add_node,all_simple_paths,extend_with_edges	src/algo/simple_paths.rs - algo::simple_paths::all_simple_paths (line 43)
+1	-	src/algo/simple_paths.rs:180	add_node,all_simple_paths_multi,extend_with_edges	src/algo/simple_paths.rs - algo::simple_paths::all_simple_paths_multi (line 180)
+4	-	src/algo/spfa.rs:38	add_node,extend_with_edges,from_edges,spfa,weight	src/algo/spfa.rs - algo::spfa::spfa (line 38)
+1	-	src/algo/steiner_tree.rs:152	add_node,edge_weights,extend_with_edges,steiner_tree	src/algo/steiner_tree.rs - algo::steiner_tree::steiner_tree (line 152)
+1	-	src/algo/tred.rs:48	add_node,dag_to_toposorted_adjacency_list,extend_with_edges,index,map,neighbors	src/algo/tred.rs - algo::tred::dag_to_toposorted_adjacency_list (line 48)
+0	-	src/csr.rs:181	from_sorted_edges	src/csr.rs - csr::Csr<N,E,Ty,Ix>::from_sorted_edges (line 181)
+4	-	src/csr.rs:131	edge_count,node_count,with_nodes	src/csr.rs - csr::Csr<N,E,Ty,Ix>::with_nodes (line 131)
+0	-	src/dot/mod.rs:17	add_node,extend_with_edges,with_config	src/dot/mod.rs - dot::Dot (line 17)
+0	-	src/dot/mod.rs:96	add_node,extend_with_edges,with_attr_getters	src/dot/mod.rs - dot::Dot<'a,G>::with_attr_getters (line 96)
+0	-	src/graph_impl/mod.rs:342	add_node,extend_with_edges	src/graph_impl/mod.rs - graph_impl::Graph (line 342)
+0	-	src/graph_impl/mod.rs:1494	add_node,extend_with_edges	src/graph_impl/mod.rs - graph_impl::Graph<N,E,Ty,Ix>::extend_with_edges (line 1494)
+1	-	src/graph_impl/mod.rs:1672	add_node,extend_with_edges,filter_map,node_count	src/graph_impl/mod.rs - graph_impl::Graph<N,E,Ty,Ix>::filter_map (line 1672)
+1	-	src/graph_impl/mod.rs:1738	add_node,extend_with_edges,filter_map_owned,node_count	src/graph_impl/mod.rs - graph_impl::Graph<N,E,Ty,Ix>::filter_map_owned (line 1738)
+0	-	src/graph_impl/mod.rs:1465	from_edges	src/graph_impl/mod.rs - graph_impl::Graph<N,E,Ty,Ix>::from_edges (line 1465)
+3	-	src/graph_impl/mod.rs:1272	add_edge,add_node,detach,index_twice_mut,neighbors_directed,next,next_edge	src/graph_impl/mod.rs - graph_impl::Graph<N,E,Ty,Ix>::index_twice_mut (line 1272)
+1	-	src/graph_impl/mod.rs:1540	add_node,edge_weight,edge_weights,extend_with_edges,map,new_undirected	src/graph_impl/mod.rs - graph_impl::Graph<N,E,Ty,Ix>::map (line 1540)
+1	-	src/graph_impl/mod.rs:1604	add_node,edge_weight,edge_weights,extend_with_edges,map_owned,new_undirected	src/graph_impl/mod.rs - graph_impl::Graph<N,E,Ty,Ix>::map_owned (line 1604)
+0	-	src/graph_impl/mod.rs:1149	add_node,find,node_indices	src/graph_impl/mod.rs - graph_impl::Graph<N,E,Ty,Ix>::node_indices (line 1149)
+3	-	src/graph_impl/mod.rs:2320	add_edge,add_node,detach,neighbors_directed,next,next_edge	src/graph_impl/mod.rs - graph_impl::WalkNeighbors (line 2320)
+0	-	src/graph_impl/stable_graph/mod.rs:1416	add_node,extend_with_edges	src/graph_impl/stable_graph/mod.rs - graph_impl::stable_graph::StableGraph<N,E,Ty,Ix>::extend_with_edges (line 1416)
+2	-	src/graph_impl/stable_graph/mod.rs:1242	add_node,extend_with_edges,filter_map,node_count,node_weight	src/graph_impl/stable_graph/mod.rs - graph_impl::stable_graph::StableGraph<N,E,Ty,Ix>::filter_map (line 1242)
+2	-	src/graph_impl/stable_graph/mod.rs:1331	add_node,extend_with_edges,filter_map_owned,node_count,node_weight	src/graph_impl/stable_graph/mod.rs - graph_impl::stable_graph::StableGraph<N,E,Ty,Ix>::filter_map_owned (line 1331)
+0	-	src/graph_impl/stable_graph/mod.rs:1081	from_edges	src/graph_impl/stable_graph/mod.rs - graph_impl::stable_graph::StableGraph<N,E,Ty,Ix>::from_edges (line 1081)
+1	-	src/graph_impl/stable_graph/mod.rs:1110	add_node,edge_weight,edge_weights,extend_with_edges,map	src/graph_impl/stable_graph/mod.rs - graph_impl::stable_graph::StableGraph<N,E,Ty,Ix>::map (line 1110)
+1	-	src/graph_impl/stable_graph/mod.rs:1173	add_node,edge_weight,edge_weights,extend_with_edges,map_owned	src/graph_impl/stable_graph/mod.rs - graph_impl::stable_graph::StableGraph<N,E,Ty,Ix>::map_owned (line 1173)
+3	-	src/graph_impl/stable_graph/mod.rs:2109	add_edge,add_node,detach,neighbors_directed,next,next_edge	src/graph_impl/stable_graph/mod.rs - graph_impl::stable_graph::WalkNeighbors (line 2109)
+4	-	src/graphmap.rs:343	add_edge,contains_edge,edge_count,node_count	src/graphmap.rs - graphmap::GraphMap<N,E,Ty,S>::add_edge (line 343)
+0	-	src/graphmap.rs:262	from_edges	src/graphmap.rs - graphmap::GraphMap<N,E,Ty,S>::from_edges (line 262)
+2	-	src/graphmap.rs:406	add_edge,edge_count,remove_edge	src/graphmap.rs - graphmap::GraphMap<N,E,Ty,S>::remove_edge (line 406)
+2	-	src/lib.rs:15	dijkstra,from_edges,from_elements,from_index,min_spanning_tree,raw_edges,with_config	src/lib.rs - (line 14)
+1	-	src/lib.rs:178	add_edge,add_node,extend_with_edges,from_edges,from_index,node_weight,node_weight_mut	src/lib.rs - (line 177)
+0	-	src/lib.rs:237	from_edges,node_identifiers,remove_node	src/lib.rs - (line 236)
+1	-	src/lib.rs:288	from_edges,from_elements,min_spanning_tree,raw_edges	src/lib.rs - (line 287)
+0	-	src/lib.rs:319	add_node,extend_with_edges,map,new_undirected	src/lib.rs - (line 318)
+0	-	src/lib.rs:358	add_node,edge_weight,extend_with_edges,id,new_undirected,with_attr_getters	src/lib.rs - (line 357)
+0	-	src/matrix_graph.rs:657	from_edges	src/matrix_graph.rs - matrix_graph::MatrixGraph<N,E,S,Ty,Null,Ix>::from_edges (line 657)
+1	-	src/operator.rs:18	add_node,complement,contains_edge,extend_with_edges,node_indices	src/operator.rs - operator::complement (line 18)
+0	-	src/prelude.rs:3		src/prelude.rs - prelude (line 3)
+1	-	src/unionfind.rs:248	capacity,new_set,with_capacity	src/unionfind.rs - unionfind::UnionFind<K>::capacity (line 248)
+1	-	src/unionfind.rs:272	capacity,reserve	src/unionfind.rs - unionfind::UnionFind<K>::reserve (line 272)
+1	-	src/unionfind.rs:304	capacity,new_empty,reserve_exact	src/unionfind.rs - unionfind::UnionFind<K>::reserve_exact (line 304)
+3	-	src/unionfind.rs:397	capacity,new_set,shrink_to,with_capacity	src/unionfind.rs - unionfind::UnionFind<K>::shrink_to (line 397)
+2	-	src/unionfind.rs:369	capacity,new_set,shrink_to_fit,with_capacity	src/unionfind.rs - unionfind::UnionFind<K>::shrink_to_fit (line 369)
+1	-	src/visit/dfsvisit.rs:163	depth_first_search,end,from_edges,index,node_count,reverse	src/visit/dfsvisit.rs - visit::dfsvisit::depth_first_search (line 163)
+1	-	src/visit/dfsvisit.rs:202	depth_first_search,from_edges	src/visit/dfsvisit.rs - visit::dfsvisit::depth_first_search (line 202)
+1	-	src/visit/traversal.rs:237	add_node,next	src/visit/traversal.rs - visit::traversal::Bfs (line 237)
+1	-	src/visit/traversal.rs:21	add_node,next	src/visit/traversal.rs - visit::traversal::Dfs (line 21)

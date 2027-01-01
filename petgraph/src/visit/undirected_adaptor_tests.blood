@@ -1,0 +1,62 @@
+namespace petgraph_port
+
+fn linear_edges() -> Vec<(u32, u32)> { [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)] }
+
+test "visit::undirected_adaptor::tests::test_is_reachable" {
+    provide { petgraph.Rust } {
+        // create a linear digraph, choose a node in the centre and check all nodes are visited
+        // by a dfs
+        let graph = petgraph.DiGraph.from_edges_default<(), ()>(petgraph_port.linear_edges())
+        defer graph.release()
+        let nodes = petgraph_port.in_order(graph.node_identifiers())
+        let ungraph = graph.undirected()
+        defer ungraph.release()
+        assert petgraph_port.in_order(ungraph.dfs_iter(ungraph.dfs_new(nodes[2]))) == nodes
+    }
+}
+
+// Differs: the targets come as a list, and the true path is written out, without `map`.
+test "visit::undirected_adaptor::tests::test_undirected_adaptor_can_traverse" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.from_edges_default<(), ()>(petgraph_port.linear_edges())
+        defer graph.release()
+        let nodes = petgraph_port.in_order(graph.node_identifiers())
+        let ungraph = graph.undirected()
+        defer ungraph.release()
+        let path = ungraph.astar(nodes[5], { n => n == nodes[0] }, { => 1 }, { _ => 0 })
+        // Differs: the true path is written as a list, where Rust has `map` over the numbers.
+        assert path == .Some((5, [nodes[5], nodes[4], nodes[3], nodes[2], nodes[1], nodes[0]]))
+    }
+}
+
+// Differs: the targets come as a list, and the true path is written out, without `map` and `target`.
+test "visit::undirected_adaptor::tests::test_undirected_edge_refs_point_both_ways" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.from_edges_default<(), ()>(petgraph_port.linear_edges())
+        defer graph.release()
+        let nodes = petgraph_port.in_order(graph.node_identifiers())
+        let ungraph = graph.undirected()
+        defer ungraph.release()
+
+        let expected_edge_targets: Vec<Vec<u64>> = [[1], [0, 2], [1, 3], [2, 4], [3, 5], [4]]
+        for i in 0..nodes.len() {
+            // Differs: `edges` gives the `target` of each edge at once, so there is nothing to `map`.
+            let targets = ungraph.edges(nodes[i])
+            assert petgraph_port.set_of(targets) == petgraph_port.set_from(expected_edge_targets[i])
+        }
+    }
+}
+
+// Differs: two equal steps are a loop here.
+test "visit::undirected_adaptor::tests::test_neighbors_count" {
+    provide { petgraph.Rust } {
+        for _ in 0..2u64 {
+            let graph = petgraph.DiGraph.from_edges_default<(), ()>(petgraph_port.linear_edges())
+            defer graph.release()
+            let nodes = petgraph_port.in_order(graph.node_identifiers())
+            let ungraph = graph.undirected()
+            defer ungraph.release()
+            assert ungraph.neighbors(nodes[1]).len() == 2
+        }
+    }
+}
