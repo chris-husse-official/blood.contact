@@ -6,7 +6,7 @@
 //! Everything here is read off rustc's types, never off the source text, so lifetimes that are left out or come
 //! through an alias count like written ones.
 
-use crate::subset::{Object, Plain, PlainKind, Shape};
+use crate::subset::{Object, Passed, Plain, PlainKind, Shape};
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_infer::infer::outlives::env::OutlivesEnvironment;
@@ -89,8 +89,11 @@ pub fn sources<'tcx>(
     let (tcx, inputs) = (known.tcx, signature.inputs());
     let lent: Vec<Vec<(Region<'tcx>, Source)>> =
         inputs.iter().enumerate().map(|(i, ty)| places(tcx, alias, i, *ty)).collect::<Result<_, _>>()?;
-    // The value of a stream is made for the call, and a `Cow` in it owns its text.
-    let is_owned = |s: &Source| s.lifetime.is_some() && matches!(parameters[s.parameter].1, Shape::Nested(_));
+    // The value of a stream is made for the call, and a `Cow` in it owns its text. A `&str` in it does not.
+    let is_owned = |s: &Source| {
+        let shape = &parameters[s.parameter].1;
+        s.lifetime.is_some() && matches!(shape, Shape::Nested(nested) if nested.passed != Passed::AsTexts)
+    };
     let for_static =
         |places: &Vec<(Region<'tcx>, Source)>| places.iter().any(|(r, s)| r.is_static() && !is_owned(s));
     if let Some(i) = lent.iter().position(for_static) {

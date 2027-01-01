@@ -239,10 +239,11 @@ fn data_that_an_operation_keeps() {
          #[blood::visible] pub async fn pair<'a>(a: &'a Obj, b: &str) -> (&'a str, usize) {{ later().await; (&a.name, b.len()) }}
          pub trait Path: Send {{}} impl Path for &str {{}}
          #[blood::visible] pub async fn exact(at: impl Path) {{ later().await; drop(at) }}
+         #[blood::visible] pub async fn texts(all: &[&str], to: &str) -> usize {{ later().await; all.len() + to.len() }}
          async fn later() {{}}"
     ));
     let start = |name| &function(&view, name)["async"]["start"];
-    for name in ["plain", "kept", "cow", "exact"] {
+    for name in ["plain", "kept", "cow", "exact", "texts"] {
         assert_ne!(*start(name), Json::Null, "{name}: {}", reason(&view, &format!("start_{name}")));
         assert_eq!(start(name)["lent"].list().len(), 0, "{name}");
     }
@@ -460,7 +461,7 @@ fn futures_that_cannot_be_run() {
 #[test]
 fn a_function_that_gets_the_thread_ready() {
     view(
-        "#[blood::enter] fn enter() {} #[blood::visible] pub struct S(u8); impl S { pub fn f(&self) -> u8 { self.0 } }",
+        "#[blood::enter] fn enter() { println!() } #[blood::visible] pub struct S(u8); impl S { pub fn f(&self) -> u8 { self.0 } }",
     );
     let form = ["`ready` is marked `blood::enter`, so it has to be `fn ready()`"];
     for function in [
@@ -473,10 +474,38 @@ fn a_function_that_gets_the_thread_ready() {
         refused(&format!("#[blood::enter] {function}"), &form);
     }
     refused("mod m { #[blood::enter] fn ready() {} }", &["cannot be named from the crate root"]);
-    refused("#[blood::enter] fn a() {} #[blood::enter] fn b() {}", &["`blood::enter` marks `a` already"]);
+    refused(
+        "#[blood::enter] fn a() { println!() } #[blood::enter] fn b() { println!() }",
+        &["`blood::enter` marks `a` already"],
+    );
     refused(
         "#[blood::enter] struct S;",
         &["`blood::enter` belongs on the free function that gets a thread ready"],
     );
     refused("#[blood::enter(now)] fn f() {}", &["`blood::enter` takes no arguments"]);
+}
+
+/// Without a runtime around it, the first operation would panic in the crate, far from the mistake.
+#[test]
+fn an_enter_that_enters_nothing() {
+    refused(
+        "#[blood::enter] fn ready() {}",
+        &["`ready` is marked `blood::enter` and does nothing", "std::mem::forget"],
+    );
+    let runtime = |rest: &str| {
+        format!(
+            "pub struct Runtime; pub struct Guard<'r>(&'r Runtime);
+             impl Runtime {{ fn enter(&self) -> Guard<'_> {{ println!(); Guard(self) }} }}
+             impl Drop for Guard<'_> {{ fn drop(&mut self) {{ println!() }} }}
+             static RUNTIME: Runtime = Runtime;
+             #[blood::enter] fn ready() {{ {rest} }}"
+        )
+    };
+    let said = |rest: &str| {
+        let out = compile(&fresh_dir("enter"), "good", &[], &runtime(rest));
+        assert!(out.status.success(), "{}", stderr(&out));
+        stderr(&out).contains("drops a `Guard<'_>`")
+    };
+    assert!(said("let _guard = RUNTIME.enter();") && said("RUNTIME.enter();"));
+    assert!(!said("std::mem::forget(RUNTIME.enter())"));
 }

@@ -1540,6 +1540,14 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         const HOLDS_MORE: &str =
             "holds an object, a borrow or a value of a type parameter, which only a result can do";
         const COPIED: &str = "borrows what crosses as a copy: take the value without the `&`";
+        if is_list_of_texts(ty) {
+            return Ok(Shape::Nested(Nested {
+                data: Data::List { of: Box::new(Data::String), flat: false },
+                source: "rt::vec::Vec<rt::string::String>".into(),
+                passed: Passed::AsTexts,
+                is_deep: false,
+            }));
+        }
         let shape = self.shape(ty)?;
         if let Some(part) = self.only_given(ty) {
             let why = format!(
@@ -1662,7 +1670,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 }
                 _ => refuse(STAYS),
             },
-            (Shape::Nested(Nested { passed: Passed::ByRef | Passed::AsSlice, .. }), _) => refuse(STAYS),
+            (Shape::Nested(Nested { passed: Passed::ByRef | Passed::AsSlice | Passed::AsTexts, .. }), _) => refuse(STAYS),
             _ => Ok(shape),
         }
     }
@@ -1843,4 +1851,12 @@ fn option(some: Shape) -> Shape {
         kind: PlainKind::Option,
         variants: vec![variant("None", Vec::new()), variant("Some", vec![some])],
     })
+}
+
+/// Whether it is `&[&str]`. Blood's texts are owned, so the wrapper borrows from each.
+fn is_list_of_texts(ty: Ty<'_>) -> bool {
+    let lent = |ty: Ty<'_>| matches!(ty.kind(), ty::Ref(_, _, mutability) if mutability.is_not());
+    let list = ty.peel_refs();
+    lent(ty) && matches!(ty.kind(), ty::Ref(_, to, _) if *to == list) && matches!(list.kind(), ty::Slice(of) if lent(*of)
+        && matches!(of.kind(), ty::Ref(_, to, _) if to.is_str()))
 }

@@ -613,8 +613,7 @@ test "map::tests::get_key_value_mut" {
         let _ = map.insert(1, 2)
         let _ = map.insert(3, 4)
 
-        if map.get_key_value_mut(3) is .Some(found) {
-            let (key, value) = found
+        if map.get_key_value_mut(3) is .Some((key, value)) {
             assert key == 3
             assert value.get() == 4
             value.set(7)

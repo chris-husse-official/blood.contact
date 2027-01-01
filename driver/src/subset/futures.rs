@@ -20,6 +20,7 @@ use crate::marks::Marked;
 use rustc_hir::LangItem;
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
+use rustc_middle::mir::{self, StatementKind, TerminatorKind};
 use rustc_middle::ty::{self, FnSig, Ty, TyCtxt, TypingEnv};
 use rustc_span::{DUMMY_SP, sym};
 use rustc_trait_selection::traits::{ObligationCause, ObligationCtxt};
@@ -56,11 +57,46 @@ impl<'tcx> Collector<'_, 'tcx> {
             } else if path.is_none() {
                 let message = "cannot be named from the crate root: make its module public or re-export it";
                 self.error(self.tcx.def_span(item), name.as_str(), message);
+            } else if mark == "enter" {
+                self.check_enter(item);
             }
             match mark {
                 "block_on" => self.runtime.block_on = path,
                 "enter" => self.runtime.enter = path,
                 _ => self.runtime.spawn = path,
+            }
+        }
+    }
+
+    /// Looks for the two ways to write one that enters nothing, which show only when the first operation panics.
+    fn check_enter(&self, item: DefId) {
+        let tcx = self.tcx;
+        let (name, body) = (tcx.item_name(item), tcx.optimized_mir(item));
+        let blocks = body.basic_blocks.iter();
+        let is_nothing = |statement: &mir::Statement<'_>| {
+            matches!(
+                statement.kind,
+                StatementKind::Nop | StatementKind::StorageLive(_) | StatementKind::StorageDead(_)
+            )
+        };
+        if blocks.clone().all(|block| {
+            matches!(block.terminator().kind, TerminatorKind::Return | TerminatorKind::Goto { .. })
+                && block.statements.iter().all(is_nothing)
+        }) {
+            let message = "is marked `blood::enter` and does nothing: after it, the thread has to be inside the runtime, as \
+                           `std::mem::forget(RUNTIME.enter())` leaves it with tokio";
+            self.error(tcx.def_span(item), name.as_str(), message);
+        }
+        for block in blocks {
+            let TerminatorKind::Drop { place, .. } = block.terminator().kind else { continue };
+            let ty = place.ty(body, tcx).ty;
+            // A guard borrows from what it is a guard of.
+            if ty.walk().any(|part| part.as_region().is_some()) {
+                let message = format!(
+                    "`{name}` is marked `blood::enter` and drops a `{ty}`. If that is what keeps the thread inside the runtime, \
+                     the thread is outside again: give it to `std::mem::forget`, once for each thread"
+                );
+                tcx.dcx().span_warn(block.terminator().source_info.span, message);
             }
         }
     }

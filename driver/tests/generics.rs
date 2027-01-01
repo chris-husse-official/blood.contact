@@ -823,6 +823,39 @@ fn a_type_that_holds_a_boxed_closure() {
     assert!(methods(&view, "Taken").contains(&"next"), "{:?}", view["skipped"]);
 }
 
+/// `()` is the argument of the alias, and it meets the bound of `layer`. But nothing connects the two.
+#[test]
+fn a_type_of_the_alias_for_a_parameter_that_has_nothing_to_do_with_it() {
+    let view = view(
+        "pub trait Layer<S> { type Service; fn layer(&self, inner: S) -> Self::Service; }
+         impl<S> Layer<S> for () { type Service = S; fn layer(&self, inner: S) -> S { inner } }
+         pub struct Router<S> { state: S, calls: u64 }
+         impl<S> Router<S> {
+             pub fn layer<L: Layer<u64> + Clone>(&mut self, by: L) { let _ = (by, &self.state); self.calls += 1; }
+             pub fn calls(&self) -> u64 { self.calls }
+         }
+         #[blood::expose] pub type Routes = Router<()>;
+         #[blood::visible] pub fn routes() -> Routes { Router { state: (), calls: 0 } }",
+    );
+    assert_eq!(methods(&view, "Routes"), ["calls"]);
+    assert!(why(&view, "Routes::layer").contains("generic"), "{:?}", view["skipped"]);
+}
+
+/// No bound connects `S2` with `S`. But it is there where a set has its `S`.
+#[test]
+fn another_value_of_the_type_has_the_same_arguments() {
+    let view = view(
+        "use std::{collections::hash_map::RandomState, hash::BuildHasher};
+         pub struct Set<T, S> { all: Vec<T>, by: S }
+         impl<T: PartialEq, S: BuildHasher> Set<T, S> {
+             pub fn is_part_of<S2: BuildHasher>(&self, other: &Set<T, S2>) -> bool { let _ = (&self.by, &other.by); self.all.iter().all(|one| other.all.contains(one)) }
+         }
+         #[blood::expose] pub type Names<T: PartialEq> = Set<T, RandomState>;
+         #[blood::visible] pub fn names<T: PartialEq>() -> Names<T> { Set { all: Vec::new(), by: RandomState::new() } }",
+    );
+    assert_eq!(methods(&view, "Names"), ["is_part_of"], "{:?}", view["skipped"]);
+}
+
 /// What a method asks of a parameter of its own says nothing about the values of the type.
 #[test]
 fn a_parameter_of_the_method_alone() {
