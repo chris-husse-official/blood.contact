@@ -1,0 +1,345 @@
+namespace petgraph_port
+
+/// (reference implementation)
+/// Finds maximal cliques containing all the vertices in r, some of the
+/// vertices in p, and none of the vertices in x.
+///
+/// By default, only works on undirected graphs. It can be used on directed graphs
+/// if the graph is symmetric. I.e., if an edge (u, v) exists, then (v, u) also exists.
+///
+/// `adjacent` gives the neighbors of a node that are adjacent to it by the matrix.
+fn bron_kerbosch_ref(adjacent: |petgraph.Node| -> Vec<petgraph.Node>, move r: Set<petgraph.Node>, move p: Set<petgraph.Node>, move x: Set<petgraph.Node>) -> Vec<Set<petgraph.Node>> {
+    let cliques: Vec<Set<petgraph.Node>> = []
+    if p.is_empty() && x.is_empty() {
+        cliques.push(r)
+        return cliques
+    }
+    let todo: Vec<petgraph.Node> = []
+    for v in p.items_view() { todo.push(v) }
+    for v in todo {
+        let _ = p.remove(v)
+        let next_r = r.clone()
+        let _ = next_r.insert(v)
+
+        let neighbors = petgraph_port.set_from(adjacent(v))
+        let next_p = p.clone().intersection(neighbors.clone())
+        let next_x = x.clone().intersection(neighbors)
+
+        for clique in petgraph_port.bron_kerbosch_ref(adjacent, next_r, next_p, next_x) { cliques.push(clique.clone()) }
+
+        let _ = x.insert(v)
+    }
+    cliques
+}
+
+/// (reference implementation)
+/// Find all maximal cliques in a graph.
+///
+/// By default, only works on undirected graphs. It can be used on directed graphs
+/// if the graph is symmetric. I.e., if an edge (u, v) exists, then (v, u) also exists.
+fn maximal_cliques_ref(node_identifiers: [petgraph.Node], adjacent: |petgraph.Node| -> Vec<petgraph.Node>) -> Vec<Set<petgraph.Node>> {
+    petgraph_port.bron_kerbosch_ref(adjacent, Set.new(), petgraph_port.set_from(node_identifiers), Set.new())
+}
+
+test "tests/maximal_cliques.rs - test_maximal_cliques_empty_graph" {
+    provide { petgraph.Rust } {
+        // empty graph should not yield any cliques
+        let g = petgraph.DiGraph.new<i32, ()>()
+        defer g.release()
+        let cliques = g.maximal_cliques()
+        let expected_cliques: Vec<Set<petgraph.Node>> = [Set.new()]
+        assert expected_cliques == cliques
+    }
+}
+
+// Differs: `maximal_cliques_ref` is written in Blood, with sets of its own, where Rust has `is_empty`, `pop`, `remove` and `with_capacity`.
+test "tests/maximal_cliques.rs - test_maximal_cliques_ref_empty_graph" {
+    provide { petgraph.Rust } {
+        // empty graph should not yield any cliques
+        let g = petgraph.DiGraph.new<i32, ()>()
+        defer g.release()
+        let matrix = g.adjacency_matrix()
+        defer matrix.release()
+        let cliques = petgraph_port.maximal_cliques_ref(g.node_identifiers(), { v => [u for u in g.neighbors(v) if g.is_adjacent(matrix, u, v)] })
+        let expected_cliques: Vec<Set<petgraph.Node>> = [Set.new()]
+        assert expected_cliques == cliques
+    }
+}
+
+test "tests/maximal_cliques.rs - test_maximal_cliques_undirected_sparse_graph" {
+    provide { petgraph.Rust } {
+        // c     d
+        //
+        // b --- a
+        let g = petgraph.UnGraph.new_undirected<i32, ()>()
+        defer g.release()
+
+        let a = g.add_node(0)
+        let b = g.add_node(1)
+        let c = g.add_node(2)
+        let d = g.add_node(3)
+
+        g.extend_with_edges_default(petgraph_port.plain([(a, b), (b, a)]))
+
+        let cliques = g.maximal_cliques()
+
+        let expected_cliques: Vec<Vec<petgraph.Node>> = [[a, b], [c], [d]]
+        assert expected_cliques.len() == cliques.len()
+
+        for v in expected_cliques {
+            assert cliques.contains(petgraph_port.set_from(v))
+        }
+    }
+}
+
+// Differs: `maximal_cliques_ref` is written in Blood, with sets of its own, where Rust has `is_empty`, `pop`, `remove` and `with_capacity`.
+test "tests/maximal_cliques.rs - test_maximal_cliques_undirected_ref_sparse_graph" {
+    provide { petgraph.Rust } {
+        // c     d
+        //
+        // b --- a
+        let g = petgraph.UnGraph.new_undirected<i32, ()>()
+        defer g.release()
+
+        let a = g.add_node(0)
+        let b = g.add_node(1)
+        let c = g.add_node(2)
+        let d = g.add_node(3)
+
+        g.extend_with_edges_default(petgraph_port.plain([(a, b), (b, a)]))
+
+        let matrix = g.adjacency_matrix()
+        defer matrix.release()
+        let cliques = petgraph_port.maximal_cliques_ref(g.node_identifiers(), { v => [u for u in g.neighbors(v) if g.is_adjacent(matrix, u, v)] })
+
+        let expected_cliques: Vec<Vec<petgraph.Node>> = [[a, b], [c], [d]]
+        assert expected_cliques.len() == cliques.len()
+
+        for v in expected_cliques {
+            assert cliques.contains(petgraph_port.set_from(v))
+        }
+    }
+}
+
+test "tests/maximal_cliques.rs - test_maximal_cliques_directed_sparse_graph" {
+    provide { petgraph.Rust } {
+        // c     d
+        //
+        // b <-> a
+        let g = petgraph.DiGraph.new<i32, ()>()
+        defer g.release()
+
+        let a = g.add_node(0)
+        let b = g.add_node(1)
+        let c = g.add_node(2)
+        let d = g.add_node(3)
+
+        g.extend_with_edges_default(petgraph_port.plain([(a, b), (b, a)]))
+
+        let cliques = g.maximal_cliques()
+
+        let expected_cliques: Vec<Vec<petgraph.Node>> = [[a, b], [c], [d]]
+        assert expected_cliques.len() == cliques.len()
+
+        for v in expected_cliques {
+            assert cliques.contains(petgraph_port.set_from(v))
+        }
+    }
+}
+
+// Differs: `maximal_cliques_ref` is written in Blood, with sets of its own, where Rust has `is_empty`, `pop`, `remove` and `with_capacity`.
+test "tests/maximal_cliques.rs - test_maximal_cliques_directed_ref_sparse_graph" {
+    provide { petgraph.Rust } {
+        // c     d
+        //
+        // b <-> a
+        let g = petgraph.DiGraph.new<i32, ()>()
+        defer g.release()
+
+        let a = g.add_node(0)
+        let b = g.add_node(1)
+        let c = g.add_node(2)
+        let d = g.add_node(3)
+
+        g.extend_with_edges_default(petgraph_port.plain([(a, b), (b, a)]))
+
+        let matrix = g.adjacency_matrix()
+        defer matrix.release()
+        let cliques = petgraph_port.maximal_cliques_ref(g.node_identifiers(), { v => [u for u in g.neighbors(v) if g.is_adjacent(matrix, u, v)] })
+
+        let expected_cliques: Vec<Vec<petgraph.Node>> = [[a, b], [c], [d]]
+        assert expected_cliques.len() == cliques.len()
+
+        for v in expected_cliques {
+            assert cliques.contains(petgraph_port.set_from(v))
+        }
+    }
+}
+
+test "tests/maximal_cliques.rs - test_maximal_cliques_undirected" {
+    provide { petgraph.Rust } {
+        // f - d - e - a
+        //     |   | /
+        //     c - b
+        let g = petgraph.UnGraph.new_undirected<i32, ()>()
+        defer g.release()
+        let a = g.add_node(0)
+        let b = g.add_node(1)
+        let c = g.add_node(2)
+        let d = g.add_node(3)
+        let e = g.add_node(4)
+        let f = g.add_node(5)
+        g.extend_with_edges_default(petgraph_port.plain([(a, b), (a, e), (b, e), (b, c), (c, d), (d, e), (e, f)]))
+
+        let cliques = g.maximal_cliques()
+
+        let expected_cliques: Vec<Vec<petgraph.Node>> = [
+            [a, b, e],
+            [b, c],
+            [c, d],
+            [d, e],
+            [e, f],
+        ]
+        assert expected_cliques.len() == cliques.len()
+
+        for v in expected_cliques {
+            assert cliques.contains(petgraph_port.set_from(v))
+        }
+    }
+}
+
+// Differs: `maximal_cliques_ref` is written in Blood, with sets of its own, where Rust has `is_empty`, `pop`, `remove` and `with_capacity`.
+test "tests/maximal_cliques.rs - test_maximal_cliques_ref_undirected" {
+    provide { petgraph.Rust } {
+        // f - d - e - a
+        //     |   | /
+        //     c - b
+        let g = petgraph.UnGraph.new_undirected<i32, ()>()
+        defer g.release()
+        let a = g.add_node(0)
+        let b = g.add_node(1)
+        let c = g.add_node(2)
+        let d = g.add_node(3)
+        let e = g.add_node(4)
+        let f = g.add_node(5)
+        g.extend_with_edges_default(petgraph_port.plain([(a, b), (a, e), (b, e), (b, c), (c, d), (d, e), (e, f)]))
+
+        let matrix = g.adjacency_matrix()
+        defer matrix.release()
+        let cliques = petgraph_port.maximal_cliques_ref(g.node_identifiers(), { v => [u for u in g.neighbors(v) if g.is_adjacent(matrix, u, v)] })
+
+        let expected_cliques: Vec<Vec<petgraph.Node>> = [
+            [a, b, e],
+            [b, c],
+            [c, d],
+            [d, e],
+            [e, f],
+        ]
+        assert expected_cliques.len() == cliques.len()
+
+        for v in expected_cliques {
+            assert cliques.contains(petgraph_port.set_from(v))
+        }
+    }
+}
+
+test "tests/maximal_cliques.rs - test_maximal_cliques_directed" {
+    provide { petgraph.Rust } {
+        // f <-> d <-> e <-> a
+        //       ^     ^     ^
+        //       |     |     |
+        //       v     v     |
+        //       c <-> b <---|
+        let g = petgraph.DiGraph.new<i32, ()>()
+        defer g.release()
+        let a = g.add_node(0)
+        let b = g.add_node(1)
+        let c = g.add_node(2)
+        let d = g.add_node(3)
+        let e = g.add_node(4)
+        let f = g.add_node(5)
+        g.extend_with_edges_default(petgraph_port.plain([
+            (a, b),
+            (b, a),
+            (a, e),
+            (e, a),
+            (b, e),
+            (e, b),
+            (b, c),
+            (c, b),
+            (c, d),
+            (d, c),
+            (d, e),
+            (e, d),
+            (d, f),
+            (f, d),
+        ]))
+
+        let cliques = g.maximal_cliques()
+
+        let expected_cliques: Vec<Vec<petgraph.Node>> = [
+            [a, b, e],
+            [b, c],
+            [c, d],
+            [d, e],
+            [d, f],
+        ]
+        assert expected_cliques.len() == cliques.len()
+
+        for v in expected_cliques {
+            assert cliques.contains(petgraph_port.set_from(v))
+        }
+    }
+}
+
+// Differs: `maximal_cliques_ref` is written in Blood, with sets of its own, where Rust has `is_empty`, `pop`, `remove` and `with_capacity`.
+test "tests/maximal_cliques.rs - test_maximal_cliques_ref_directed" {
+    provide { petgraph.Rust } {
+        // f <-> d <-> e <-> a
+        //       ^     ^     ^
+        //       |     |     |
+        //       v     v     |
+        //       c <-> b <---|
+        let g = petgraph.DiGraph.new<i32, ()>()
+        defer g.release()
+        let a = g.add_node(0)
+        let b = g.add_node(1)
+        let c = g.add_node(2)
+        let d = g.add_node(3)
+        let e = g.add_node(4)
+        let f = g.add_node(5)
+        g.extend_with_edges_default(petgraph_port.plain([
+            (a, b),
+            (b, a),
+            (a, e),
+            (e, a),
+            (b, e),
+            (e, b),
+            (b, c),
+            (c, b),
+            (c, d),
+            (d, c),
+            (d, e),
+            (e, d),
+            (d, f),
+            (f, d),
+        ]))
+
+        let matrix = g.adjacency_matrix()
+        defer matrix.release()
+        let cliques = petgraph_port.maximal_cliques_ref(g.node_identifiers(), { v => [u for u in g.neighbors(v) if g.is_adjacent(matrix, u, v)] })
+
+        let expected_cliques: Vec<Vec<petgraph.Node>> = [
+            [a, b, e],
+            [b, c],
+            [c, d],
+            [d, e],
+            [d, f],
+        ]
+        assert expected_cliques.len() == cliques.len()
+
+        for v in expected_cliques {
+            assert cliques.contains(petgraph_port.set_from(v))
+        }
+    }
+}

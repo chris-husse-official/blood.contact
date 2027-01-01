@@ -1,0 +1,256 @@
+namespace petgraph_port
+
+fn list_node_count(g: petgraph.List<()>, n: u64) needs { petgraph.Rust, std.test.Asserts } {
+    assert n == g.node_count()
+    assert g.node_bound() == n
+    let indices = g.node_indices()
+    assert indices.len() == n
+    let count = 0u64
+    for _ in move indices { count += 1 }
+    assert count == n
+    assert g.node_references().len() == n
+}
+
+fn list_scc_graph() -> petgraph.List<()> needs { petgraph.Rust } {
+    let gr = petgraph.List.new<()>()
+    for _ in 0..9u64 { let _ = gr.add_node() }
+    let edges: Vec<(u32, u32)> = [(6, 0), (0, 3), (3, 6), (8, 6), (8, 2), (2, 5), (5, 8), (7, 5), (1, 7)]
+    for (a, b) in edges {
+        let _ = gr.add_edge(a, b, ())
+    }
+    // make an identical replacement of n(4) and leave a hole
+    let x = gr.add_node()
+    let _ = gr.add_edge(7, x, ())
+    let _ = gr.add_edge(x, 1, ())
+    gr
+}
+
+fn make_list() -> petgraph.List<i32> needs { petgraph.Rust } {
+    let gr = petgraph.List.new<i32>()
+    let c = 0i32
+    for _ in 0..=9u64 { let _ = gr.add_node() }
+    let edges: Vec<(u32, u32)> = [
+        (6, 0),
+        (0, 3),
+        (3, 6),
+        (8, 6),
+        (8, 2),
+        (2, 5),
+        (5, 8),
+        (7, 5),
+        (1, 7),
+        (7, 9),
+        (8, 6), // parallel edge
+        (9, 1),
+        (9, 9),
+        (9, 9),
+    ]
+    for (from, to) in edges {
+        let _ = gr.add_edge(from, to, c)
+        c += 1
+    }
+    gr
+}
+
+/// `edges!`: where each edge leads to, and its weight.
+fn list_edges(gr: petgraph.List<i32>, x: u32) -> Vec<(u32, i32)> needs { petgraph.Rust } {
+    let list: Vec<(u32, i32)> = []
+    for r in gr.edges(x) {
+        defer r.release()
+        list.push((r.target(), r.weight().to_owned()))
+    }
+    list
+}
+
+test "tests/list.rs - node_indices" {
+    provide { petgraph.Rust } {
+        let g = petgraph.List.new<()>()
+        defer g.release()
+        let a = g.add_node()
+        let b = g.add_node()
+        let c = g.add_node()
+        let iter = g.node_indices()
+        defer iter.release()
+        assert iter.next() == .Some(a)
+        assert iter.next() == .Some(b)
+        assert iter.next() == .Some(c)
+        assert iter.next() == .None
+    }
+}
+
+// Differs: `list_node_count` has the calls of `test_node_count`: `node_bound`, `node_indices` and `node_references`.
+test "tests/list.rs - node_bound" {
+    provide { petgraph.Rust } {
+        let g = petgraph.List.new<()>()
+        defer g.release()
+        petgraph_port.list_node_count(g, 0)
+        for i in 0..10u64 {
+            let _ = g.add_node()
+            petgraph_port.list_node_count(g, i + 1)
+        }
+        g.clear()
+        petgraph_port.list_node_count(g, 0)
+    }
+}
+
+// Differs: a helper makes the graph, with `add_edge` and `add_node`.
+test "tests/list.rs - test_tarjan_scc" {
+    provide { petgraph.Rust } {
+        let gr = petgraph_port.list_scc_graph()
+        defer gr.release()
+
+        let x = gr.node_bound().to_u32() - 1
+        // normalize the result and compare with the answer.
+        let res = gr.tarjan_scc()
+        for i in 0..res.len() { res[i].sort() }
+        // sort by minimum element
+        res.sort()
+        assert res == [[0, 3, 6], [1, 7, x], [2, 5, 8], [4]]
+    }
+}
+
+// Differs: a helper makes the graph, with `add_edge` and `add_node`; the whole list is compared, where Rust calls `next`.
+test "tests/list.rs - test_edges_directed" {
+    provide { petgraph.Rust } {
+        let gr = petgraph_port.make_list()
+        defer gr.release()
+        let x = 9u32
+        assert petgraph_port.list_edges(gr, x) == [(1, 11), (x, 12), (x, 13)]
+        assert petgraph_port.list_edges(gr, 0) == [(3, 1)]
+    }
+}
+
+// Differs: a helper makes the graph, with `add_edge` and `add_node`; the whole list is compared, where Rust calls `next`.
+test "tests/list.rs - test_edge_references" {
+    provide { petgraph.Rust } {
+        let gr = petgraph_port.make_list()
+        defer gr.release()
+        let count = 0u64
+        for i in gr.edge_references() {
+            defer i.release()
+            let id = i.id()
+            assert gr.edge_endpoints(id) == .Some((i.source(), i.target()))
+            assert gr.edge_weight(id) == .Some(i.weight())
+            count += 1
+        }
+        assert gr.edge_count() == count
+        for n in gr.node_indices() {
+            for e in gr.edge_indices_from(n) {
+                if gr.edge_weight_mut(e) is .Some(r) { r.set(1) }
+            }
+        }
+        for i in gr.edge_references() {
+            defer i.release()
+            assert i.weight() == 1
+        }
+    }
+}
+
+// Differs: a helper makes the graph, with `add_edge` and `add_node`; the whole list is compared, where Rust calls `next`; a comprehension stands for `map`.
+test "tests/list.rs - test_edge_iterators" {
+    provide { petgraph.Rust } {
+        let gr = petgraph_port.make_list()
+        defer gr.release()
+        for i in gr.node_indices() {
+            let targets: Vec<u32> = []
+            for r in gr.edges(i) {
+                defer r.release()
+                assert r.source() == i
+                targets.push(r.target())
+            }
+            assert gr.neighbors(i) == targets
+        }
+    }
+}
+
+test "tests/list.rs - add_edge_vacant" {
+    provide { std.test.TrapChild, std.os.Libc, petgraph.Rust } {
+        let said = petgraph_port.panicked({ =>
+            let g = petgraph.List.new<i32>()
+            defer g.release()
+            let a = g.add_node()
+            let b = g.add_node()
+            let _ = g.add_node()
+            g.clear()
+            let _ = g.add_edge(a, b, 1)
+        })?
+        assert said.contains("is not a valid node")
+    }
+}
+
+test "tests/list.rs - add_edge_oob" {
+    provide { std.test.TrapChild, std.os.Libc, petgraph.Rust } {
+        let said = petgraph_port.panicked({ =>
+            let g = petgraph.List.new<i32>()
+            defer g.release()
+            let a = g.add_node()
+            let _ = g.add_node()
+            let _ = g.add_node()
+            let _ = g.add_edge(a, 4, 1)
+        })?
+        assert said.contains("is not a valid node")
+    }
+}
+
+test "tests/list.rs - add_edge_oob_2" {
+    provide { std.test.TrapChild, std.os.Libc, petgraph.Rust } {
+        let said = petgraph_port.panicked({ =>
+            let g = petgraph.List.new<i32>()
+            defer g.release()
+            let a = g.add_node()
+            let _ = g.add_node()
+            let _ = g.add_node()
+            let _ = g.add_edge(4, a, 1)
+        })?
+        assert said.contains("index out of bounds")
+    }
+}
+
+// Differs: a helper makes the graph, with `add_edge` and `add_node`.
+test "tests/list.rs - test_node_references" {
+    provide { petgraph.Rust } {
+        let gr = petgraph_port.list_scc_graph()
+        defer gr.release()
+
+        assert gr.node_references() == [x for x in gr.node_indices()]
+    }
+}
+
+test "tests/list.rs - iterators_undir" {
+    provide { petgraph.Rust } {
+        let g = petgraph.List.with_capacity<i32>(2)
+        defer g.release()
+        let a = g.add_node()
+        let b = g.add_node()
+        let c = g.add_node()
+        let d = g.add_node()
+        let edges: Vec<(u32, u32, i32)> = [(a, b, 1), (a, c, 2), (b, c, 3), (c, c, 4), (a, d, 5)]
+        for (from, to, w) in edges {
+            let _ = g.add_edge(from, to, w)
+        }
+
+        assert g.neighbors(a) == [b, c, d]
+        assert g.neighbors(c) == [c]
+        assert g.neighbors(d) == []
+
+        assert g.neighbors(b) == [c]
+    }
+}
+
+test "tests/list.rs - dot" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.List.new<u8>()
+        defer gr.release()
+        let a = gr.add_node()
+        let b = gr.add_node()
+        let _ = gr.add_edge(a, a, 10)
+        let _ = gr.add_edge(a, b, 20)
+        assert gr.dot_with_config([]) == r#"digraph {
+    0 [ label = "()" ]
+    1 [ label = "()" ]
+    0 -> 0 [ label = "10" ]
+    0 -> 1 [ label = "20" ]
+}
+"#
+    }
+}

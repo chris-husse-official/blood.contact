@@ -1,0 +1,45 @@
+namespace petgraph_port
+
+test "src/algo/johnson.rs - algo::johnson::johnson (line 47)" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.new<(), i32>()
+        defer graph.release()
+        let a = graph.add_node(())
+        let b = graph.add_node(())
+        let c = graph.add_node(())
+        let d = graph.add_node(())
+
+        graph.extend_with_edges_(petgraph_port.plain_weighted([
+           (a, b, 1),
+           (a, c, 4),
+           (a, d, 10),
+           (b, c, 2),
+           (b, d, 2),
+           (c, d, 2)
+        ]))
+
+        //     ----- b --------
+        //    |      ^         | 2
+        //    |    1 |    4    v
+        //  2 |      a ------> c
+        //    |   10 |         | 2
+        //    |      v         v
+        //     --->  d <-------
+
+        let expected_res = petgraph_port.costs_of([
+           ((a, a), 0), ((a, b), 1), ((a, c), 3), ((a, d), 3),
+           ((b, b), 0), ((b, c), 2), ((b, d), 2),
+           ((c, c), 0), ((c, d), 2),
+           ((d, d), 0),
+        ])
+
+        let res = graph.johnson({ edge => edge.weight() })?
+
+        let nodes = [a, b, c, d]
+        for node1 in nodes {
+            for node2 in nodes {
+                assert petgraph_port.cost_at(res, node1, node2) == petgraph_port.cost_at(expected_res, node1, node2)
+            }
+        }
+    }
+}

@@ -467,7 +467,7 @@ edits seed="809" seconds="40" lanes="4": _tools
     "{{root}}/target/release/edits" --blood "{{blood_path}}" --cargo-blood "{{root}}/target/release/cargo-blood" --work "{{work_path}}/edits" --seed "$1" --seconds "$2" --lanes "$3" --new-every 25
 
 # The ports that run on wasm32, too.
-wasm_ports := "indexmap slotmap lru arrayvec smallvec regex ropey dashmap quick_cache crossbeam-channel"
+wasm_ports := "indexmap slotmap lru arrayvec smallvec regex ropey dashmap quick_cache crossbeam-channel petgraph"
 
 # The suites without sockets on wasm32: in node, as C that wasm2c makes and clang compiles, and in a program of Blood with wasmtime in it
 wasm: _tools _wasm-libraries _wasm-host _wasm-all

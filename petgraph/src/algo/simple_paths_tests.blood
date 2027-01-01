@@ -1,0 +1,385 @@
+namespace petgraph_port
+
+test "src/algo/simple_paths.rs - algo::simple_paths::all_simple_paths (line 43)" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.new<str, i32>()
+        defer graph.release()
+
+        let a = graph.add_node("a")
+        let b = graph.add_node("b")
+        let c = graph.add_node("c")
+        let d = graph.add_node("d")
+
+        graph.extend_with_edges_(petgraph_port.plain_weighted([(a, b, 1), (b, c, 1), (c, d, 1), (a, b, 1), (b, d, 1)]))
+
+        let paths = graph.all_simple_paths(a, d, 0, .None, .None)
+
+        assert paths.len() == 4
+
+        // Take only 2 paths.
+        let paths = graph.all_simple_paths(a, d, 0, .None, .Some(2))
+
+        assert paths.len() == 2
+
+    }
+}
+
+test "src/algo/simple_paths.rs - algo::simple_paths::all_simple_paths_multi (line 180)" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.new<str, i32>()
+        defer graph.release()
+
+        let a = graph.add_node("a")
+        let b = graph.add_node("b")
+        let c = graph.add_node("c")
+        let d = graph.add_node("d")
+        graph.extend_with_edges_(petgraph_port.plain_weighted([(a, b, 1), (b, c, 1), (b, d, 1)]))
+
+        // Find paths from "a" to either "c" or "d".
+        let targets = petgraph_port.set_from([c, d])
+        let paths = petgraph_port.paths_of(graph.all_simple_paths_multi(a, targets, 0, .None))
+
+        paths.sort()
+        let expected_paths: Vec<Vec<u64>> = [
+            [a.index, b.index, c.index],
+            [a.index, b.index, d.index],
+        ]
+
+        assert paths == expected_paths
+
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_all_simple_paths" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.from_edges_default<i32, i32>([
+            (0, 1),
+            (0, 2),
+            (0, 3),
+            (1, 2),
+            (1, 3),
+            (2, 3),
+            (2, 4),
+            (3, 2),
+            (3, 4),
+            (4, 2),
+            (4, 5),
+            (5, 2),
+            (5, 3),
+        ])
+        defer graph.release()
+
+        let expexted_simple_paths_0_to_5: Vec<Vec<u64>> = [
+            [0, 1, 2, 3, 4, 5],
+            [0, 1, 2, 4, 5],
+            [0, 1, 3, 2, 4, 5],
+            [0, 1, 3, 4, 5],
+            [0, 2, 3, 4, 5],
+            [0, 2, 4, 5],
+            [0, 3, 2, 4, 5],
+            [0, 3, 4, 5],
+        ]
+
+        let actual_simple_paths_0_to_5 = petgraph_port.set_from(petgraph_port.paths_of(graph.all_simple_paths(petgraph_port.n(0), petgraph_port.n(5), 0, .None, .None)))
+        assert actual_simple_paths_0_to_5.len() == 8
+        assert petgraph_port.path_set(expexted_simple_paths_0_to_5) == actual_simple_paths_0_to_5
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_one_simple_path" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.from_edges_default<i32, i32>([(0, 1), (2, 1)])
+        defer graph.release()
+
+        let expexted_simple_paths_0_to_1: Vec<Vec<u64>> = [[0, 1]]
+        let actual_simple_paths_0_to_1 = petgraph_port.paths_of(graph.all_simple_paths(petgraph_port.n(0), petgraph_port.n(1), 0, .None, .None))
+
+        assert actual_simple_paths_0_to_1.len() == 1
+        assert expexted_simple_paths_0_to_1 == actual_simple_paths_0_to_1
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_no_simple_paths" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.from_edges_default<i32, i32>([(0, 1), (2, 1)])
+        defer graph.release()
+
+        let actual_simple_paths_0_to_2 = petgraph_port.paths_of(graph.all_simple_paths(petgraph_port.n(0), petgraph_port.n(2), 0, .None, .None))
+
+        assert actual_simple_paths_0_to_2.len() == 0
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_path_graph" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.UnGraph.from_edges_default<i32, i32>([(0, 1), (1, 2), (2, 3)])
+        defer graph.release()
+        let paths = petgraph_port.paths_of(graph.all_simple_paths(petgraph_port.n(0), petgraph_port.n(3), 0, .None, .None))
+        assert paths == [[0, 1, 2, 3]]
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_multi_target_paths" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.UnGraph.from_edges_default<i32, i32>([(0, 1), (1, 2), (2, 3), (2, 4)])
+        defer graph.release()
+        let targets = petgraph_port.set_from([petgraph_port.n(3), petgraph_port.n(4)])
+        let paths = petgraph_port.set_from(petgraph_port.paths_of(graph.all_simple_paths_multi(petgraph_port.n(0), targets, 0, .None)))
+        let expected = petgraph_port.path_set([[0, 1, 2, 3], [0, 1, 2, 4]])
+        assert paths == expected
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_digraph_multi_target_paths" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.from_edges_default<i32, ()>([(0, 1), (1, 2), (2, 3), (2, 4)])
+        defer graph.release()
+        let targets = petgraph_port.set_from([petgraph_port.n(3), petgraph_port.n(4)])
+        let paths = petgraph_port.set_from(petgraph_port.paths_of(graph.all_simple_paths_multi(petgraph_port.n(0), targets, 0, .None)))
+        let expected = petgraph_port.path_set([[0, 1, 2, 3], [0, 1, 2, 4]])
+        assert paths == expected
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_multi_target_paths_cutoff" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.UnGraph.from_edges_default<i32, ()>([(0, 1), (1, 2), (2, 3), (2, 4)])
+        defer graph.release()
+        let targets = petgraph_port.set_from([petgraph_port.n(3), petgraph_port.n(4)])
+        let paths = petgraph_port.set_from(petgraph_port.paths_of(graph.all_simple_paths_multi(petgraph_port.n(0), targets, 0, .Some(2))))
+        let expected = petgraph_port.path_set([[0, 1, 2, 3], [0, 1, 2, 4]])
+        assert paths == expected
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_digraph_multi_target_paths_cutoff" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.from_edges_default<i32, ()>([(0, 1), (1, 2), (2, 3), (2, 4)])
+        defer graph.release()
+        let targets = petgraph_port.set_from([petgraph_port.n(3), petgraph_port.n(4)])
+        let paths = petgraph_port.set_from(petgraph_port.paths_of(graph.all_simple_paths_multi(petgraph_port.n(0), targets, 0, .Some(2))))
+        let expected = petgraph_port.path_set([[0, 1, 2, 3], [0, 1, 2, 4]])
+        assert paths == expected
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_multi_target_paths_inline" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.UnGraph.from_edges_default<i32, ()>([(0, 1), (1, 2), (2, 3)])
+        defer graph.release()
+        let targets = petgraph_port.set_from([petgraph_port.n(2), petgraph_port.n(3)])
+        let paths = petgraph_port.set_from(petgraph_port.paths_of(graph.all_simple_paths_multi(petgraph_port.n(0), targets, 0, .None)))
+        let expected = petgraph_port.path_set([[0, 1, 2], [0, 1, 2, 3]])
+        assert paths == expected
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_all_simple_paths_ignores_cycle" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.from_edges_default<i32, ()>([(0, 1), (1, 2), (2, 0), (1, 3)])
+        defer graph.release()
+        let paths = petgraph_port.paths_of(graph.all_simple_paths(petgraph_port.n(0), petgraph_port.n(3), 0, .None, .None))
+        assert paths == [[0, 1, 3]]
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_multi_target_paths_in_cycle" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.from_edges_default<i32, ()>([(0, 1), (1, 2), (2, 0), (1, 3)])
+        defer graph.release()
+        let targets = petgraph_port.set_from([petgraph_port.n(2), petgraph_port.n(3)])
+        let paths = petgraph_port.set_from(petgraph_port.paths_of(graph.all_simple_paths_multi(petgraph_port.n(0), targets, 0, .None)))
+        let expected = petgraph_port.path_set([[0, 1, 2], [0, 1, 3]])
+        assert paths == expected
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_simple_path_source_target" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.UnGraph.from_edges_default<i32, ()>([(0, 1), (1, 2), (2, 3)])
+        defer graph.release()
+        let paths = petgraph_port.paths_of(graph.all_simple_paths(petgraph_port.n(1), petgraph_port.n(1), 0, .None, .None))
+        assert paths.is_empty()
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_simple_paths_cutoff" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.UnGraph.from_edges_default<i32, ()>([(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)])
+        defer graph.release()
+        let paths = petgraph_port.set_from(petgraph_port.paths_of(graph.all_simple_paths(petgraph_port.n(0), petgraph_port.n(1), 0, .Some(0), .None)))
+        assert paths == petgraph_port.path_set([[0, 1]])
+
+        let paths = petgraph_port.set_from(petgraph_port.paths_of(graph.all_simple_paths(petgraph_port.n(0), petgraph_port.n(1), 0, .Some(1), .None)))
+        let expected = petgraph_port.path_set([[0, 1], [0, 2, 1], [0, 3, 1]])
+        assert paths == expected
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_multi_target_source_is_target" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.UnGraph.from_edges_default<i32, ()>([(0, 1), (1, 2)])
+        defer graph.release()
+        let targets = petgraph_port.set_from([petgraph_port.n(0), petgraph_port.n(1), petgraph_port.n(2)])
+        let paths = petgraph_port.set_from(petgraph_port.paths_of(graph.all_simple_paths_multi(petgraph_port.n(0), targets, 0, .None)))
+        let expected = petgraph_port.path_set([[0, 1], [0, 1, 2]])
+        assert paths == expected
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_all_simple_paths_empty" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.UnGraph.from_edges_default<i32, ()>([(0, 1), (1, 2), (2, 3)])
+        defer graph.release()
+        let paths = petgraph_port.paths_of(graph.all_simple_paths(petgraph_port.n(0), petgraph_port.n(3), 0, .Some(1), .None))
+        assert paths.is_empty()
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_all_simple_paths_on_non_trivial_graph" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.from_edges_default<i32, ()>([
+            (0, 1),
+            (1, 2),
+            (2, 3),
+            (3, 4),
+            (0, 5),
+            (1, 5),
+            (1, 3),
+            (5, 4),
+            (4, 2),
+            (4, 3),
+        ])
+        defer graph.release()
+        let targets = petgraph_port.set_from([petgraph_port.n(2), petgraph_port.n(3)])
+        let paths = petgraph_port.set_from(petgraph_port.paths_of(graph.all_simple_paths_multi(petgraph_port.n(1), targets, 0, .None)))
+        let expected = petgraph_port.path_set([
+            [1, 2],
+            [1, 5, 4, 2],
+            [1, 3, 4, 2],
+            [1, 3],
+            [1, 2, 3],
+            [1, 5, 4, 3],
+            [1, 5, 4, 2, 3],
+        ])
+        assert paths == expected
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_all_simple_paths_directed" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.from_edges_default<i32, ()>([(1, 2), (2, 3), (3, 2), (2, 1)])
+        defer graph.release()
+        let paths = petgraph_port.set_from(petgraph_port.paths_of(graph.all_simple_paths(petgraph_port.n(1), petgraph_port.n(3), 0, .None, .None)))
+        let expected = petgraph_port.path_set([[1, 2, 3]])
+        assert paths == expected
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_all_simple_paths_corner_cases" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.new<i32, ()>()
+        defer graph.release()
+        let _ = graph.add_node(0)
+        let _ = graph.add_node(1)
+
+        let paths = petgraph_port.paths_of(graph.all_simple_paths(petgraph_port.n(0), petgraph_port.n(0), 0, .None, .None))
+        assert paths.is_empty()
+
+        let paths = petgraph_port.paths_of(graph.all_simple_paths(petgraph_port.n(0), petgraph_port.n(1), 0, .None, .None))
+        assert paths.is_empty()
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_simple_paths_min_intermediate_nodes" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.UnGraph.from_edges_default<i32, ()>([(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)])
+        defer graph.release()
+        let paths = petgraph_port.set_from(petgraph_port.paths_of(graph.all_simple_paths(petgraph_port.n(0), petgraph_port.n(1), 2, .None, .None)))
+        let expected = petgraph_port.path_set([[0, 2, 3, 1], [0, 3, 2, 1]])
+        assert paths == expected
+    }
+}
+
+// Differs: `paths_of` gives the numbers of the nodes, where Rust has `index` and `map`; Rust's list has the calls inside of `all_simple_paths` itself too:
+// `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_multi_target_paths_min_intermediate_nodes" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.UnGraph.from_edges_default<i32, ()>([(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)])
+        defer graph.release()
+        let targets = petgraph_port.set_from([petgraph_port.n(1), petgraph_port.n(3)])
+        let paths = petgraph_port.set_from(petgraph_port.paths_of(graph.all_simple_paths_multi(petgraph_port.n(0), targets, 2, .None)))
+        let expected = petgraph_port.path_set([
+            [0, 2, 3, 1],
+            [0, 3, 2, 1],
+            [0, 1, 2, 3],
+            [0, 2, 1, 3],
+        ])
+        assert paths == expected
+    }
+}
+
+// Differs: Rust's list has the calls inside of `all_simple_paths` itself too: `from_fn`, `neighbors_directed`, `next`, `node_count` and `pop`.
+test "algo::simple_paths::test::test_simple_paths_from_node_to_itself_in_complete_graph" {
+    provide { petgraph.Rust } {
+        // Create a directed graph
+        let graph = petgraph.DiGraph.new<str, ()>()
+        defer graph.release()
+
+        let a = graph.add_node("A")
+        let b = graph.add_node("B")
+        let c = graph.add_node("C")
+
+        // Add edges for complete graph (every node connected to every other node)
+        let _ = graph.add_edge(a, b, ())
+        let _ = graph.add_edge(a, c, ())
+        let _ = graph.add_edge(b, a, ())
+        let _ = graph.add_edge(b, c, ())
+        let _ = graph.add_edge(c, a, ())
+        let _ = graph.add_edge(c, b, ())
+
+        // Find all simple paths from A to A
+        let paths = graph.all_simple_paths(a, a, 0, .None, .None)
+
+        // The only simple path from a node to itself is a path of length 1 (just the node itself).
+        assert paths.is_empty()
+    }
+}

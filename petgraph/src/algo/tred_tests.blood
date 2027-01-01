@@ -1,0 +1,52 @@
+namespace petgraph_port
+
+// Differs: the nodes and neighbors come as lists, and `contains_edge` says what `find_edge(..).is_some()` says; Rust's list has the calls inside of `tred`
+// itself too: `index`, `map` and `neighbors`.
+test "src/algo/tred.rs - algo::tred::dag_to_toposorted_adjacency_list (line 48)" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiGraph.new<str, ()>()
+        defer g.release()
+        let second = g.add_node("second child")
+        let top = g.add_node("top")
+        let first = g.add_node("first child")
+        g.extend_with_edges_default(petgraph_port.plain([(top, second), (top, first), (first, second)]))
+
+        let toposort = [top, first, second]
+
+        let (res, revmap) = g.dag_to_toposorted_adjacency_list(toposort)
+
+        // let's compute the children of top in topological order
+        // Differs: the list's `neighbors` come as a list for each node.
+        let children = [toposort[ix.index] for ix in res[revmap[top.index].index]]
+        assert children == [first, second]
+    }
+}
+
+// Differs: the nodes and neighbors come as lists, and `contains_edge` says what `find_edge(..).is_some()` says; Rust's list has the calls inside of `tred`
+// itself too: `add_node_with_capacity`, `edge_endpoints`, `edge_indices_from`, `find_edge`, `index`, `neighbors`, `node_count`, `node_indices` and
+// `with_capacity`.
+test "algo::tred::test_easy_tred" {
+    provide { petgraph.Rust } {
+        let input = petgraph.List8.new()
+        defer input.release()
+        let a = input.add_node()
+        let b = input.add_node()
+        let c = input.add_node()
+        let _ = input.add_edge(a, b, ())
+        let _ = input.add_edge(a, c, ())
+        let _ = input.add_edge(b, c, ())
+        let (tred, tclos) = input.dag_transitive_reduction_closure()
+        defer tred.release()
+        defer tclos.release()
+        // Differs: the nodes are listed, which is the `node_count`.
+        assert tred.node_identifiers().len() == 3
+        assert tclos.node_identifiers().len() == 3
+        // Differs: `contains_edge` says what `find_edge(..).is_some()` says.
+        assert tred.contains_edge(a, b)
+        assert tred.contains_edge(b, c)
+        assert !tred.contains_edge(a, c)
+        assert tclos.contains_edge(a, b)
+        assert tclos.contains_edge(b, c)
+        assert tclos.contains_edge(a, c)
+    }
+}

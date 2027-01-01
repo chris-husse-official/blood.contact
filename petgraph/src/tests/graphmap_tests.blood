@@ -1,0 +1,373 @@
+namespace petgraph_port
+
+/// Compare two scc sets, in which no order matters.
+fn assert_map_sccs_eq(res: [Vec<i32>], answer: [Vec<i32>]) needs { std.test.Asserts } {
+    // normalize the result and compare with the answer.
+    let (res, answer) = ([scc.clone() for scc in res], [scc.clone() for scc in answer])
+    for i in 0..res.len() { res[i].sort() }
+    res.sort()
+    for i in 0..answer.len() { answer[i].sort() }
+    answer.sort()
+    assert res == answer
+}
+
+fn scc_edges() -> Vec<(i32, i32, u32)> {
+    [(6, 0, 0), (0, 3, 1), (3, 6, 2), (8, 6, 3), (8, 2, 4), (2, 5, 5), (5, 8, 6), (7, 5, 7), (1, 7, 8), (7, 4, 9), (4, 1, 10)]
+}
+
+// Differs: a name is a number, as the texts of Blood are no `Copy`; `Dot` is only imported in Rust, and its `with_config`.
+test "tests/graphmap.rs - simple" {
+    provide { petgraph.Rust } {
+        //let root = TypedArena::<Node<_>>::new();
+        let gr = petgraph.UnGraphMap.new<u32, i32>()
+        defer gr.release()
+        //let node = |&: name: &'static str| Ptr(root.alloc(Node(name.to_string())));
+        let a = gr.add_node('A')
+        let b = gr.add_node('B')
+        let c = gr.add_node('C')
+        let d = gr.add_node('D')
+        let e = gr.add_node('E')
+        let f = gr.add_node('F')
+        let _ = gr.add_edge(a, b, 7)
+        let _ = gr.add_edge(a, c, 9)
+        let _ = gr.add_edge(a, d, 14)
+        let _ = gr.add_edge(b, c, 10)
+        let _ = gr.add_edge(c, d, 2)
+        let _ = gr.add_edge(d, e, 9)
+        let _ = gr.add_edge(b, f, 15)
+        let _ = gr.add_edge(c, f, 11)
+
+        assert gr.add_edge(e, f, 5) == .None
+
+        // duplicate edges
+        assert gr.add_edge(f, b, 16) == .Some(15)
+        assert gr.add_edge(f, e, 6) == .Some(5)
+
+        assert gr.node_count() == 6
+        assert gr.edge_count() == 9
+
+        // check updated edge weight
+        assert gr.edge_weight(e, f) == .Some(6)
+        let scores = gr.dijkstra(a, .None, { weight => weight })
+                scores.sort()
+        assert scores == [
+                ('A', 0),
+                ('B', 7),
+                ('C', 9),
+                ('D', 11),
+                ('E', 20),
+                ('F', 20)
+            ]
+    }
+}
+
+// Differs: a name is a number, as the texts of Blood are no `Copy`.
+test "tests/graphmap.rs - edges_directed" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraphMap.new<u32, i32>()
+        defer gr.release()
+        let a = gr.add_node('A')
+        let b = gr.add_node('B')
+        let c = gr.add_node('C')
+        let d = gr.add_node('D')
+        let e = gr.add_node('E')
+        let f = gr.add_node('F')
+        let _ = gr.add_edge(a, b, 7)
+        let _ = gr.add_edge(a, c, 9)
+        let _ = gr.add_edge(a, d, 14)
+        let _ = gr.add_edge(b, c, 10)
+        let _ = gr.add_edge(c, d, 2)
+        let _ = gr.add_edge(d, e, 9)
+        let _ = gr.add_edge(b, f, 15)
+        let _ = gr.add_edge(c, f, 11)
+
+        let edges_out = gr.edges_directed(c, .Outgoing)
+        defer edges_out.release()
+        assert edges_out.next() == .Some((c, d, 2))
+        assert edges_out.next() == .Some((c, f, 11))
+        assert edges_out.next() == .None
+
+        let edges_in = gr.edges_directed(c, .Incoming)
+        defer edges_in.release()
+        assert edges_in.next() == .Some((a, c, 9))
+        assert edges_in.next() == .Some((b, c, 10))
+        assert edges_in.next() == .None
+    }
+}
+
+// Differs: a name is a number, as the texts of Blood are no `Copy`.
+test "tests/graphmap.rs - remov" {
+    provide { petgraph.Rust } {
+        let g = petgraph.UnGraphMap.new<i32, i32>()
+        defer g.release()
+        let _ = g.add_node(1)
+        let _ = g.add_node(2)
+        let _ = g.add_edge(1, 2, -1)
+
+        assert g.edge_weight(1, 2) == .Some(-1)
+        assert g.edge_weight(2, 1) == .Some(-1)
+        assert [x for x in g.neighbors(1)].len() == 1
+
+        let noexist = g.remove_edge(2, 3)
+        assert noexist == .None
+
+        let exist = g.remove_edge(2, 1)
+        assert exist == .Some(-1)
+        assert g.edge_count() == 0
+        assert g.edge_weight(1, 2) == .None
+        assert g.edge_weight(2, 1) == .None
+        assert [x for x in g.neighbors(1)].len() == 0
+    }
+}
+
+// Differs: a name is a number, as the texts of Blood are no `Copy`.
+test "tests/graphmap.rs - remove_node" {
+    provide { petgraph.Rust } {
+        // From #431
+        let graph = petgraph.DiGraphMap.new<u32, ()>()
+        defer graph.release()
+        let _ = graph.add_edge(1, 2, ())
+        let _ = graph.remove_node(2)
+
+        let neighbors: Vec<u32> = [x for x in graph.neighbors(1)]
+        assert neighbors == []
+
+        let edges = [x for x in graph.all_edges()]
+        assert edges == []
+    }
+}
+
+test "tests/graphmap.rs - remove_directed" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiGraphMap.with_capacity<i32, i32>(0, 0)
+        defer g.release()
+        let _ = g.add_edge(1, 2, -1)
+
+        assert g.edge_weight(1, 2) == .Some(-1)
+        assert g.edge_weight(2, 1) == .None
+        assert [x for x in g.neighbors(1)].len() == 1
+
+        let noexist = g.remove_edge(2, 3)
+        assert noexist == .None
+
+        let exist = g.remove_edge(2, 1)
+        assert exist == .None
+        let exist = g.remove_edge(1, 2)
+        assert exist == .Some(-1)
+        assert g.edge_count() == 0
+        assert g.edge_weight(1, 2) == .None
+        assert g.edge_weight(2, 1) == .None
+        assert [x for x in g.neighbors(1)].len() == 0
+    }
+}
+
+// Differs: a name is a number, as the texts of Blood are no `Copy`.
+test "tests/graphmap.rs - dfs" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.UnGraphMap.default<u32, f64>()
+        defer gr.release()
+        let h = gr.add_node('H')
+        let i = gr.add_node('I')
+        let j = gr.add_node('J')
+        let k = gr.add_node('K')
+        // Z is disconnected.
+        let z = gr.add_node('Z')
+        let _ = gr.add_edge(h, i, 1.0)
+        let _ = gr.add_edge(h, j, 3.0)
+        let _ = gr.add_edge(i, j, 1.0)
+        let _ = gr.add_edge(i, k, 2.0)
+
+        assert gr.dfs_next(h).len() == 4
+        assert gr.dfs_next(z).len() == 1
+
+        assert gr.dfs_iter(h).len() == 4
+        assert gr.dfs_iter(i).len() == 4
+        assert gr.dfs_iter(z).len() == 1
+    }
+}
+
+// Differs: a name is a number, as the texts of Blood are no `Copy`; a comprehension stands for `map`.
+test "tests/graphmap.rs - edge_iterator" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.UnGraphMap.new<u32, i32>()
+        defer gr.release()
+        let h = gr.add_node('H')
+        let i = gr.add_node('I')
+        let j = gr.add_node('J')
+        let k = gr.add_node('K')
+        let _ = gr.add_edge(h, i, 1)
+        let _ = gr.add_edge(h, j, 2)
+        let _ = gr.add_edge(i, j, 3)
+        let _ = gr.add_edge(i, k, 4)
+
+        let real_edges: Vec<(u32, u32, i32)> = [(a, b, w) for (a, b, w) in gr.all_edges()]
+        let expected_edges: Vec<(u32, u32, i32)> = [('H', 'I', 1), ('H', 'J', 2), ('I', 'J', 3), ('I', 'K', 4)]
+
+        assert petgraph_port.set_from(real_edges) == petgraph_port.set_from(expected_edges)
+    }
+}
+
+// Differs: a name is a number, as the texts of Blood are no `Copy`; `Dot` is only imported in Rust, and its `with_config`.
+test "tests/graphmap.rs - from_edges" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.UnGraphMap.from_edges_<u32, i32>([('a', 'b', 1), ('a', 'c', 2), ('c', 'd', 3)])
+        defer gr.release()
+        assert gr.node_count() == 4
+        assert gr.edge_count() == 3
+        assert gr.index_edge('a', 'c') == 2
+
+        let gr = petgraph.UnGraphMap.from_edges_default<i32, ()>([(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)])
+        defer gr.release()
+        assert gr.node_count() == 4
+        assert gr.edge_count() == 6
+        assert [x for x in gr.neighbors(0)].len() == 3
+        assert [x for x in gr.neighbors(1)].len() == 3
+        assert [x for x in gr.neighbors(2)].len() == 3
+        assert [x for x in gr.neighbors(3)].len() == 3
+    }
+}
+
+// Differs: a name is a number, as the texts of Blood are no `Copy`.
+test "tests/graphmap.rs - graphmap_directed" {
+    provide { petgraph.Rust } {
+        //let root = TypedArena::<Node<_>>::new();
+        let gr = petgraph.DiGraphMap.with_capacity<u32, ()>(0, 0)
+        defer gr.release()
+        //let node = |&: name: &'static str| Ptr(root.alloc(Node(name.to_string())));
+        let a = gr.add_node('A')
+        let b = gr.add_node('B')
+        let c = gr.add_node('C')
+        let d = gr.add_node('D')
+        let e = gr.add_node('E')
+        let edges = [(a, b), (a, c), (a, d), (b, c), (c, d), (d, e), (b, b)]
+        gr.extend([(a, b, ()) for (a, b) in edges])
+
+        // Add reverse edges -- ok!
+        assert gr.add_edge(e, d, ()) == .None
+        // duplicate edge - no
+        assert gr.add_edge(a, b, ()) is .Some(_)
+
+        // duplicate self loop - no
+        assert gr.add_edge(b, b, ()) is .Some(_)
+    }
+}
+
+// Differs: the two lists are compared in `assert_sccs_eq`, by one assertion.
+test "tests/graphmap.rs - scc" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraphMap.from_edges_<i32, u32>(petgraph_port.scc_edges())
+        defer gr.release()
+
+        petgraph_port.assert_map_sccs_eq(gr.kosaraju_scc(), [[0, 3, 6], [1, 4, 7], [2, 5, 8]])
+    }
+}
+
+// Differs: the number of the edges is asserted as well; `raw_edges_` gives each edge with its ends, where Rust has `edge_references`, `source`, `target` and
+// `weight`.
+test "tests/graphmap.rs - test_into_graph" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraphMap.from_edges_<i32, u32>(petgraph_port.scc_edges())
+        defer gr.release()
+
+        let (nodes, edges) = gr.duplicate().into_graph_()
+
+        // node weigths in `graph` are node identifiers in `gr`.
+        for (a, b, weight) in edges {
+            let aw = nodes[a.to_u64()]
+            let bw = nodes[b.to_u64()]
+            assert gr.index_edge(aw, bw) == weight
+        }
+        assert edges.len() == 11
+    }
+}
+
+// Differs: the expected graph is given as lists of nodes and edges, and not made with `add_edge` and `add_node`.
+test "tests/graphmap.rs - test_from_graph" {
+    provide { petgraph.Rust } {
+        let (nodes, edges): (Vec<u32>, Vec<(u32, u32, u32)>) = ([12, 13, 14, 42], [(0, 1, 1000), (1, 2, 999), (2, 0, 1111)])
+
+        let graph = petgraph.DiGraphMap.from_graph_<u32, u32>(nodes.clone(), edges.clone())
+        defer graph.release()
+
+        assert graph.is_isomorphic_to_graph(nodes, edges)
+        assert graph.index_edge(12, 13) == 1000
+    }
+}
+
+test "tests/graphmap.rs - test_all_edges_mut" {
+    provide { petgraph.Rust } {
+        // graph with edge weights equal to in+out
+        let graph = petgraph.DiGraphMap.from_edges_<u32, u32>([(0, 1, 1), (1, 2, 3), (2, 0, 2)])
+        defer graph.release()
+
+        // change it so edge weight is equal to 2 * (in+out)
+        for (start, end, weight) in graph.all_edges_mut() { weight.set((start + end) * 2) }
+
+        // test it
+        for (start, end, weight) in graph.all_edges() { assert (start + end) * 2 == weight }
+    }
+}
+
+test "tests/graphmap.rs - neighbors_incoming_includes_self_loops" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraphMap.new<(), ()>()
+        defer graph.release()
+
+        let _ = graph.add_node(())
+        let _ = graph.add_edge((), (), ())
+
+        let neighbors = graph.neighbors_directed((), .Incoming)
+        defer neighbors.release()
+        assert neighbors.next() == .Some(())
+        assert neighbors.next() == .None
+    }
+}
+
+test "tests/graphmap.rs - undirected_neighbors_includes_self_loops" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.UnGraphMap.new<(), ()>()
+        defer graph.release()
+
+        let _ = graph.add_node(())
+        let _ = graph.add_edge((), (), ())
+
+        let neighbors = graph.neighbors(())
+        defer neighbors.release()
+        assert neighbors.next() == .Some(())
+        assert neighbors.next() == .None
+    }
+}
+
+// Differs: two equal steps are a loop here.
+test "tests/graphmap.rs - self_loops_can_be_removed" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraphMap.new<(), ()>()
+        defer graph.release()
+
+        let _ = graph.add_node(())
+        let _ = graph.add_edge((), (), ())
+
+        let _ = graph.remove_edge((), ())
+
+        for direction in [petgraph.Direction.Outgoing, petgraph.Direction.Incoming] {
+            let neighbors = graph.neighbors_directed((), direction)
+            defer neighbors.release()
+            assert neighbors.next() == .None
+        }
+    }
+}
+
+test "tests/graphmap.rs - test_alternative_hasher" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.FxGraphMap.new<u32, u32>()
+        defer gr.release()
+        let _ = gr.add_node(1)
+        let _ = gr.add_node(2)
+        let _ = gr.add_node(3)
+
+        let _ = gr.add_edge(1, 2, 1)
+
+        assert gr.contains_edge(1, 2)
+        assert !gr.contains_edge(1, 3)
+    }
+}

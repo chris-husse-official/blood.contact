@@ -1,0 +1,21 @@
+namespace petgraph_port
+
+// Differs: Rust only runs it or prints: what its comments say, or what the graph has then, is asserted here; a comprehension stands for `map`.
+test "src/algo/articulation_points.rs - algo::articulation_points::articulation_points (line 28)" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.UnGraph.new_undirected<str, ()>()
+        defer gr.release()
+        let a = gr.add_node("A")
+        let b = gr.add_node("B")
+        let c = gr.add_node("C")
+
+        let _ = gr.add_edge(a, b, ())
+        let _ = gr.add_edge(b, c, ())
+
+        // Articulation Points: ["B"]
+        let points = gr.articulation_points()
+        assert points.len() == 1
+        assert points.contains(b)
+        assert gr.node_weight(b) == .Some("B")
+    }
+}

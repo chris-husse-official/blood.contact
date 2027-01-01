@@ -1,0 +1,2458 @@
+namespace petgraph_port
+
+/// What the graph says about its edges, for `assert_consistent`.
+fn assert_di_consistent<N: std.Clone + std.Default + std.Eq + std.Ord + std.Portable + std.Shareable + std.Show + std.Storable, E: std.Clone + std.Default + std.Eq + std.Ord + std.Portable + std.Shareable + std.Show + std.Storable>(g: petgraph.DiGraph<N, E>) needs { petgraph.Rust, std.test.Asserts } {
+    assert g.node_count() == petgraph_port.length(g.node_indices())
+    assert g.edge_count() == petgraph_port.edge_length(g.edge_indices())
+    for (source, target, _) in g.raw_edges_() {
+        std.test.assert_msg(g.find_edge(petgraph_port.n(source.to_u64()), petgraph_port.n(target.to_u64())) is .Some(_), "Edge not in graph! $source to $target")
+    }
+}
+
+/// The same for an undirected graph.
+fn assert_un_consistent<N: std.Clone + std.Default + std.Eq + std.Ord + std.Portable + std.Shareable + std.Show + std.Storable, E: std.Clone + std.Default + std.Eq + std.Ord + std.Portable + std.Shareable + std.Show + std.Storable>(g: petgraph.UnGraph<N, E>) needs { petgraph.Rust, std.test.Asserts } {
+    assert g.node_count() == petgraph_port.length(g.node_indices())
+    assert g.edge_count() == petgraph_port.edge_length(g.edge_indices())
+    for (source, target, _) in g.raw_edges_() {
+        std.test.assert_msg(g.find_edge(petgraph_port.n(source.to_u64()), petgraph_port.n(target.to_u64())) is .Some(_), "Edge not in graph! $source to $target")
+    }
+}
+
+fn assert_is_topo_order<N: std.Clone + std.Default + std.Eq + std.Ord + std.Portable + std.Shareable + std.Show + std.Storable, E: std.Clone + std.Default + std.Eq + std.Ord + std.Portable + std.Shareable + std.Show + std.Storable>(gr: petgraph.DiGraph<N, E>, order: [petgraph.Node]) needs { petgraph.Rust, std.test.Asserts } {
+    assert gr.node_count() == order.len()
+    // check all the edges of the graph
+    for (a, b, _) in gr.raw_edges_() {
+        let (ai, bi): (Option<u64>, Option<u64>) = (.None, .None)
+        for i in 0..order.len() {
+            if order[i].index == a.to_u64() { ai = .Some(i) }
+            if order[i].index == b.to_u64() { bi = .Some(i) }
+        }
+        std.test.assert_msg(petgraph_port.some(ai) < petgraph_port.some(bi), "Topo order: assertion that node $a is before $b failed")
+    }
+}
+
+/// Compare two scc sets. Inside each scc, the order does not matter,
+/// but the order of the sccs is significant.
+fn assert_sccs_eq(res: [Vec<petgraph.Node>], answer: [Vec<u64>], scc_order_matters: bool) needs { std.test.Asserts } {
+    // normalize the result and compare with the answer.
+    let res = [petgraph_port.sorted(scc) for scc in res]
+    let answer = [scc.clone() for scc in answer]
+    for i in 0..answer.len() { answer[i].sort() }
+    if !scc_order_matters {
+        res.sort()
+        answer.sort()
+    }
+    assert res == answer
+}
+
+// Differs: the helpers `assert_di_consistent`, `assert_un_consistent` and `assert_is_topo_order` call `edge_indices` and `node_indices`; what Rust asks of each
+// edge with `source` and `target` comes in a list or as the closure's argument.
+test "tests/graph.rs - undirected" {
+    provide { petgraph.Rust } {
+        let og = petgraph.UnGraph.new_undirected<i32, i32>()
+        defer og.release()
+        let a = og.add_node(0)
+        let b = og.add_node(1)
+        let c = og.add_node(2)
+        let d = og.add_node(3)
+        let _ = og.add_edge(a, b, 0)
+        let _ = og.add_edge(a, c, 1)
+        let _ = og.add_edge(c, a, 2)
+        let _ = og.add_edge(a, a, 3)
+        let _ = og.add_edge(b, c, 4)
+        let _ = og.add_edge(b, a, 5)
+        let _ = og.add_edge(a, d, 6)
+        assert og.node_count() == 4
+        assert og.edge_count() == 7
+
+        assert og.find_edge(a, b) is .Some(_)
+        assert og.find_edge(d, a) is .Some(_)
+        assert og.find_edge(a, a) is .Some(_)
+
+        for (source, target, _) in og.raw_edges_() {
+            let (source, target) = (petgraph_port.n(source.to_u64()), petgraph_port.n(target.to_u64()))
+            assert og.find_edge(source, target) is .Some(_)
+            assert og.find_edge(target, source) is .Some(_)
+        }
+
+        assert [x for x in og.neighbors(b)] == [a, c, a]
+
+        let _ = og.remove_node(a)
+        assert [x for x in og.neighbors(b)] == [c]
+        assert og.node_count() == 3
+        assert og.edge_count() == 1
+        assert og.find_edge(a, b) == .None
+        assert og.find_edge(d, a) == .None
+        assert og.find_edge(a, a) == .None
+        assert og.find_edge(b, c) is .Some(_)
+        petgraph_port.assert_un_consistent(og)
+    }
+}
+
+test "tests/graph.rs - dfs" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.new<str, f64>()
+        defer gr.release()
+        let h = gr.add_node("H")
+        let i = gr.add_node("I")
+        let j = gr.add_node("J")
+        let k = gr.add_node("K")
+        // Z is disconnected.
+        let _ = gr.add_node("Z")
+        let _ = gr.add_edge(h, i, 1.0)
+        let _ = gr.add_edge(h, j, 3.0)
+        let _ = gr.add_edge(i, j, 1.0)
+        let _ = gr.add_edge(i, k, 2.0)
+
+        assert gr.dfs_iter(gr.dfs_new(h)).len() == 4
+        assert gr.dfs_iter_clone(gr.dfs_new(h)).len() == 4
+
+        let reversed = gr.reversed()
+        defer reversed.release()
+        assert reversed.dfs_iter(gr.dfs_new(h)).len() == 1
+
+        assert reversed.dfs_iter(gr.dfs_new(k)).len() == 3
+
+        assert gr.dfs_iter(gr.dfs_new(i)).len() == 3
+    }
+}
+
+test "tests/graph.rs - dfs_order" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.new<str, ()>()
+        defer gr.release()
+        let h = gr.add_node("H")
+        let i = gr.add_node("I")
+        let j = gr.add_node("J")
+        let k = gr.add_node("K")
+        let _ = gr.add_edge(h, i, ())
+        let _ = gr.add_edge(h, j, ())
+        let _ = gr.add_edge(h, k, ())
+        let _ = gr.add_edge(i, k, ())
+        let _ = gr.add_edge(k, i, ())
+
+        //      H
+        //    / | \
+        //   I  J  K
+        //    \___/
+        //
+        // J cannot be visited between I and K in a depth-first search from H
+
+        let seen_i = false
+        let seen_k = false
+        for node in gr.dfs_iter(gr.dfs_new(h)) {
+            if i == node { seen_i = true }
+            if k == node { seen_k = true }
+            assert !(j == node && seen_i != seen_k)
+        }
+    }
+}
+
+test "tests/graph.rs - bfs" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.new<str, f64>()
+        defer gr.release()
+        let h = gr.add_node("H")
+        let i = gr.add_node("I")
+        let j = gr.add_node("J")
+        let k = gr.add_node("K")
+        // Z is disconnected.
+        let _ = gr.add_node("Z")
+        let _ = gr.add_edge(h, i, 1.0)
+        let _ = gr.add_edge(h, j, 3.0)
+        let _ = gr.add_edge(i, j, 1.0)
+        let _ = gr.add_edge(i, k, 2.0)
+
+        assert gr.bfs_iter(gr.bfs_new(h)).len() == 4
+        assert gr.bfs_iter_clone(gr.bfs_new(h)).len() == 4
+
+        let reversed = gr.reversed()
+        defer reversed.release()
+        assert reversed.bfs_iter(gr.bfs_new(h)).len() == 1
+
+        assert reversed.bfs_iter(gr.bfs_new(k)).len() == 3
+
+        assert gr.bfs_iter(gr.bfs_new(i)).len() == 3
+
+        let bfs = gr.bfs_new(h)
+        defer bfs.release()
+        let nx = gr.bfs_next(mut bfs)
+        assert nx == .Some(h)
+
+        let nx1 = gr.bfs_next(mut bfs)
+        assert nx1 == .Some(i) || nx1 == .Some(j)
+
+        let nx2 = gr.bfs_next(mut bfs)
+        assert nx2 == .Some(i) || nx2 == .Some(j)
+        assert nx1 != nx2
+
+        let nx = gr.bfs_next(mut bfs)
+        assert nx == .Some(k)
+        assert gr.bfs_next(mut bfs) == .None
+    }
+}
+
+test "tests/graph.rs - selfloop" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.new<str, f64>()
+        defer gr.release()
+        let a = gr.add_node("A")
+        let b = gr.add_node("B")
+        let c = gr.add_node("C")
+        let _ = gr.add_edge(a, b, 7.0)
+        let _ = gr.add_edge(c, a, 6.0)
+        let sed = gr.add_edge(a, a, 2.0)
+
+        assert gr.find_edge(a, b) is .Some(_)
+        assert gr.find_edge(b, a) == .None
+        assert gr.find_edge_undirected(b, a) is .Some(_)
+        assert gr.find_edge(a, a) is .Some(_)
+
+        let _ = gr.remove_edge(sed)
+        assert gr.find_edge(a, a) == .None
+    }
+}
+
+// Differs: the helpers `assert_di_consistent`, `assert_un_consistent` and `assert_is_topo_order` call `edge_count`, `edge_indices`, `find_edge`, `node_count`,
+// `node_indices` and `raw_edges`; what Rust asks of each edge with `source` and `target` comes in a list or as the closure's argument.
+test "tests/graph.rs - cyclic" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.new<str, f64>()
+        defer gr.release()
+        let a = gr.add_node("A")
+        let b = gr.add_node("B")
+        let c = gr.add_node("C")
+
+        assert !gr.is_cyclic_undirected()
+        let _ = gr.add_edge(a, b, 7.0)
+        let _ = gr.add_edge(c, a, 6.0)
+        assert !gr.is_cyclic_undirected()
+        {
+            let e = gr.add_edge(a, a, 0.0)
+            assert gr.is_cyclic_undirected()
+            let _ = gr.remove_edge(e)
+            assert !gr.is_cyclic_undirected()
+        }
+
+        {
+            let e = gr.add_edge(b, c, 0.0)
+            assert gr.is_cyclic_undirected()
+            let _ = gr.remove_edge(e)
+            assert !gr.is_cyclic_undirected()
+        }
+
+        let d = gr.add_node("D")
+        let e = gr.add_node("E")
+        let _ = gr.add_edge(b, d, 0.0)
+        let _ = gr.add_edge(d, e, 0.0)
+        assert !gr.is_cyclic_undirected()
+        let _ = gr.add_edge(c, e, 0.0)
+        assert gr.is_cyclic_undirected()
+        petgraph_port.assert_di_consistent(gr)
+    }
+}
+
+test "tests/graph.rs - bipartite" {
+    provide { petgraph.Rust } {
+        {
+            let gr = petgraph.UnGraph.new_undirected<str, f64>()
+            defer gr.release()
+            let a = gr.add_node("A")
+            let b = gr.add_node("B")
+            let c = gr.add_node("C")
+
+            let d = gr.add_node("D")
+            let e = gr.add_node("E")
+            let f = gr.add_node("F")
+
+            let _ = gr.add_edge(a, d, 7.0)
+            let _ = gr.add_edge(b, d, 6.0)
+
+            assert gr.is_bipartite_undirected(a)
+
+            let e_index = gr.add_edge(a, b, 6.0)
+
+            assert !gr.is_bipartite_undirected(a)
+
+            let _ = gr.remove_edge(e_index)
+
+            assert gr.is_bipartite_undirected(a)
+
+            let _ = gr.add_edge(b, e, 7.0)
+            let _ = gr.add_edge(b, f, 6.0)
+            let _ = gr.add_edge(c, e, 6.0)
+
+            assert gr.is_bipartite_undirected(a)
+        }
+        {
+            let gr = petgraph.UnGraph.new_undirected<str, f64>()
+            defer gr.release()
+            let a = gr.add_node("A")
+            let b = gr.add_node("B")
+            let c = gr.add_node("C")
+            let d = gr.add_node("D")
+            let e = gr.add_node("E")
+
+            let f = gr.add_node("F")
+            let g = gr.add_node("G")
+            let h = gr.add_node("H")
+
+            let _ = gr.add_edge(a, f, 7.0)
+            let _ = gr.add_edge(a, g, 7.0)
+            let _ = gr.add_edge(a, h, 7.0)
+
+            let _ = gr.add_edge(b, f, 6.0)
+            let _ = gr.add_edge(b, g, 6.0)
+            let _ = gr.add_edge(b, h, 6.0)
+
+            let _ = gr.add_edge(c, f, 6.0)
+            let _ = gr.add_edge(c, g, 6.0)
+            let _ = gr.add_edge(c, h, 6.0)
+
+            let _ = gr.add_edge(d, f, 6.0)
+            let _ = gr.add_edge(d, g, 6.0)
+            let _ = gr.add_edge(d, h, 6.0)
+
+            let _ = gr.add_edge(e, f, 6.0)
+            let _ = gr.add_edge(e, g, 6.0)
+            let _ = gr.add_edge(e, h, 6.0)
+
+            assert gr.is_bipartite_undirected(a)
+
+            let _ = gr.add_edge(a, b, 6.0)
+
+            assert !gr.is_bipartite_undirected(a)
+        }
+    }
+}
+
+test "tests/graph.rs - multi" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.new<str, ()>()
+        defer gr.release()
+        let a = gr.add_node("a")
+        let b = gr.add_node("b")
+        let _ = gr.add_edge(a, b, ())
+        let _ = gr.add_edge(a, b, ())
+        assert gr.edge_count() == 2
+    }
+}
+
+// Differs: three equal steps are a loop here.
+test "tests/graph.rs - iter_multi_edges" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.new<str, ()>()
+        defer gr.release()
+        let a = gr.add_node("a")
+        let b = gr.add_node("b")
+        let c = gr.add_node("c")
+
+        let connecting_edges: Set<u64> = Set.new()
+
+        let _ = gr.add_edge(a, a, ())
+        let _ = connecting_edges.insert(gr.add_edge(a, b, ()).index)
+        let _ = gr.add_edge(a, c, ())
+        let _ = gr.add_edge(c, b, ())
+        let _ = connecting_edges.insert(gr.add_edge(a, b, ()).index)
+        let _ = gr.add_edge(b, a, ())
+
+        let iter = gr.edges_connecting(a, b)
+        defer iter.release()
+
+        for _ in 0..2u64 {
+            let assert .Some(edge) = iter.next()
+            let edge_id = edge.id()
+            edge.release()
+            assert connecting_edges.contains(edge_id.index)
+            let _ = connecting_edges.remove(edge_id.index)
+        }
+
+        if iter.next() is .Some(edge) {
+            edge.release()
+            assert "another edge" == ""
+        }
+        assert connecting_edges.is_empty()
+    }
+}
+
+// Differs: three equal steps are a loop here.
+test "tests/graph.rs - iter_multi_undirected_edges" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.UnGraph.new_undirected<str, ()>()
+        defer gr.release()
+        let a = gr.add_node("a")
+        let b = gr.add_node("b")
+        let c = gr.add_node("c")
+
+        let connecting_edges: Set<u64> = Set.new()
+
+        let _ = gr.add_edge(a, a, ())
+        let _ = connecting_edges.insert(gr.add_edge(a, b, ()).index)
+        let _ = gr.add_edge(a, c, ())
+        let _ = gr.add_edge(c, b, ())
+        let _ = connecting_edges.insert(gr.add_edge(a, b, ()).index)
+        let _ = connecting_edges.insert(gr.add_edge(b, a, ()).index)
+
+        let iter = gr.edges_connecting(a, b)
+        defer iter.release()
+
+        for _ in 0..3u64 {
+            let assert .Some(edge) = iter.next()
+            let edge_id = edge.id()
+            edge.release()
+            assert connecting_edges.contains(edge_id.index)
+            let _ = connecting_edges.remove(edge_id.index)
+        }
+
+        if iter.next() is .Some(edge) {
+            edge.release()
+            assert "another edge" == ""
+        }
+        assert connecting_edges.is_empty()
+    }
+}
+
+test "tests/graph.rs - update_edge" {
+    provide { petgraph.Rust } {
+        {
+            let gr = petgraph.DiGraph.new<str, i32>()
+            defer gr.release()
+            let a = gr.add_node("a")
+            let b = gr.add_node("b")
+            let e = gr.update_edge(a, b, 1)
+            let f = gr.update_edge(a, b, 2)
+            let _ = gr.update_edge(b, a, 3)
+            assert gr.edge_count() == 2
+            assert e == f
+            assert gr.edge_weight(f) == .Some(2)
+        }
+
+        {
+            let gr = petgraph.UnGraph.new_undirected<str, i32>()
+            defer gr.release()
+            let a = gr.add_node("a")
+            let b = gr.add_node("b")
+            let e = gr.update_edge(a, b, 1)
+            let f = gr.update_edge(b, a, 2)
+            assert gr.edge_count() == 1
+            assert e == f
+            assert gr.edge_weight(f) == .Some(2)
+        }
+    }
+}
+
+test "tests/graph.rs - try_update_edge" {
+    provide { petgraph.Rust } {
+        {
+            let gr = petgraph.DiGraph.new<str, i32>()
+            defer gr.release()
+            let a = gr.add_node("a")
+            let b = gr.add_node("b")
+            let e = gr.try_update_edge(a, b, 1)?
+            let f = gr.try_update_edge(a, b, 2)?
+            let _ = gr.try_update_edge(b, a, 3)?
+            assert gr.edge_count() == 2
+            assert e == f
+            assert gr.edge_weight(f) == .Some(2)
+        }
+
+        {
+            let gr = petgraph.UnGraph.new_undirected<str, i32>()
+            defer gr.release()
+            let a = gr.add_node("a")
+            let b = gr.add_node("b")
+            let e = gr.try_update_edge(a, b, 1)?
+            let f = gr.try_update_edge(b, a, 2)?
+            assert gr.edge_count() == 1
+            assert e == f
+            assert gr.edge_weight(f) == .Some(2)
+        }
+    }
+}
+
+// Differs: the nodes of `Bfs` are asserted to be there, which Rust prints; comprehensions, loops and patterns stand for `map`.
+test "tests/graph.rs - dijk" {
+    provide { petgraph.Rust } {
+        let g = petgraph.UnGraph.new_undirected<str, i32>()
+        defer g.release()
+        let a = g.add_node("A")
+        let b = g.add_node("B")
+        let c = g.add_node("C")
+        let d = g.add_node("D")
+        let e = g.add_node("E")
+        let f = g.add_node("F")
+        let _ = g.add_edge(a, b, 7)
+        let _ = g.add_edge(c, a, 9)
+        let _ = g.add_edge(a, d, 14)
+        let _ = g.add_edge(b, c, 10)
+        let _ = g.add_edge(d, c, 2)
+        let _ = g.add_edge(d, e, 9)
+        let _ = g.add_edge(b, f, 15)
+        let _ = g.add_edge(c, f, 11)
+        let _ = g.add_edge(e, f, 6)
+        for no in g.bfs_iter(g.bfs_new(a)) { assert g.node_weight(no) is .Some(_) }
+
+        let scores = g.dijkstra(a, .None, { e => e.weight() })
+        let scores: Vec<(str, i32)> = [(g.index_node_index(n).to_owned(), s) for (n, s) in scores.entries()]
+        scores.sort()
+        assert scores == [("A", 0), ("B", 7), ("C", 9), ("D", 11), ("E", 20), ("F", 20)]
+
+        let scores = g.dijkstra(a, .Some(c), { e => e.weight() })
+        assert scores.get(c)? == 9
+    }
+}
+
+test "tests/graph.rs - test_astar_null_heuristic" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiGraph.new<str, i32>()
+        defer g.release()
+        let a = g.add_node("A")
+        let b = g.add_node("B")
+        let c = g.add_node("C")
+        let d = g.add_node("D")
+        let e = g.add_node("E")
+        let f = g.add_node("F")
+        let _ = g.add_edge(a, b, 7)
+        let _ = g.add_edge(c, a, 9)
+        let _ = g.add_edge(a, d, 14)
+        let _ = g.add_edge(b, c, 10)
+        let _ = g.add_edge(d, c, 2)
+        let _ = g.add_edge(d, e, 9)
+        let _ = g.add_edge(b, f, 15)
+        let _ = g.add_edge(c, f, 11)
+        let _ = g.add_edge(e, f, 6)
+
+        let path = g.astar(a, { finish => finish == e }, { e => e.weight() }, { _ => 0 })
+        assert path == .Some((23, [a, d, e]))
+
+        // check against dijkstra
+        let dijkstra_run = g.dijkstra(a, .Some(e), { e => e.weight() })
+        assert dijkstra_run.get(e)? == 23
+
+        let path = g.astar(e, { finish => finish == b }, { e => e.weight() }, { _ => 0 })
+        assert path == .None
+    }
+}
+
+// Differs: comprehensions, loops and patterns stand for `map`.
+test "tests/graph.rs - test_astar_manhattan_heuristic" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiGraph.new<(f32, f32), f32>()
+        defer g.release()
+        let a = g.add_node((0.0, 0.0))
+        let b = g.add_node((2.0, 0.0))
+        let c = g.add_node((1.0, 1.0))
+        let d = g.add_node((0.0, 2.0))
+        let e = g.add_node((3.0, 2.0))
+        let f = g.add_node((4.0, 2.0))
+        let _ = g.add_node((5.0, 5.0)) // no path to node
+        let _ = g.add_edge(a, b, 2.0)
+        let _ = g.add_edge(a, d, 4.0)
+        let _ = g.add_edge(b, c, 1.0)
+        let _ = g.add_edge(b, f, 7.0)
+        let _ = g.add_edge(c, e, 5.0)
+        let _ = g.add_edge(e, f, 1.0)
+        let _ = g.add_edge(d, e, 1.0)
+
+        let path = g.astar_f32(a, { finish => finish == f }, { e => e.weight() }, { node => petgraph_port.manhattan_heuristic(g, f, node) })
+
+        // Find expected optimal path with A*
+        assert path == .Some((6.0, [a, d, e, f]))
+
+        // Find all shortest paths with Dijkstra
+        let dijkstra_run = g.dijkstra_f32(a, .None, { e => e.weight() })
+
+        // Search for all goals and compare against Dijkstra's cost.
+        for goal in g.node_indices() {
+            let cost: Option<f32> = if dijkstra_run.contains(goal) { .Some(dijkstra_run.get(goal)?) } else { .None }
+            let h = petgraph_port.manhattan_heuristic(g, goal, goal)
+            if cost is .Some(cost) { std.test.assert_msg(h <= cost, "Heuristic must be admissible. (${goal.index}) g=$cost, h=$h.") }
+
+            let astar_path = g.astar_f32(a, { n => n == goal }, { e => e.weight() }, { node => petgraph_port.manhattan_heuristic(g, goal, node) })
+            let of_path: Option<f32> = match astar_path { .Some((cost, _)) => .Some(cost), .None => .None }
+            assert of_path == cost
+        }
+    }
+}
+
+test "tests/graph.rs - test_astar_runtime_optimal" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiGraph.new<str, i32>()
+        defer g.release()
+        let a = g.add_node("A")
+        let b = g.add_node("B")
+        let c = g.add_node("C")
+        let d = g.add_node("D")
+        let e = g.add_node("E")
+        let _ = g.add_edge(a, b, 2)
+        let _ = g.add_edge(a, c, 3)
+        let _ = g.add_edge(b, d, 3)
+        let _ = g.add_edge(c, d, 1)
+        let _ = g.add_edge(d, e, 1)
+
+        let times_called = 0u64
+
+        let _ = g.astar(a, { n => n == e }, { edge =>
+            times_called += 1
+            edge.weight()
+        }, { _ => 0 })
+
+        // A* is runtime optimal in the sense it won't expand more nodes than needed, for the given
+        // heuristic. Here, A* should expand, in order: A, B, C, D, E. This should should ask for the
+        // costs of edges (A, B), (A, C), (B, D), (C, D), (D, E). Node D will be added to `visit_next`
+        // twice, but should only be expanded once. If it is erroneously expanded twice, it will call
+        // for (D, E) again and `times_called` will be 6.
+        assert times_called == 5
+    }
+}
+
+test "tests/graph.rs - test_astar_admissible_inconsistent" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiGraph.new<str, i32>()
+        defer g.release()
+        let a = g.add_node("A")
+        let b = g.add_node("B")
+        let c = g.add_node("C")
+        let d = g.add_node("D")
+        let _ = g.add_edge(a, b, 3)
+        let _ = g.add_edge(b, c, 3)
+        let _ = g.add_edge(c, d, 3)
+        let _ = g.add_edge(a, c, 8)
+        let _ = g.add_edge(a, d, 10)
+
+        let optimal = g.astar(a, { n => n == d }, { e => e.weight() }, { n =>
+            match g.index_node_index(n) {
+                "A" => 9,
+                "B" => 6,
+                "C" => 0,
+                _ => 0,
+            }
+        })
+        assert optimal == .Some((9, [a, b, c, d]))
+    }
+}
+
+test "tests/graph.rs - without" {
+    provide { petgraph.Rust } {
+        let og = petgraph.UnGraph.new_undirected<i32, i32>()
+        defer og.release()
+        let a = og.add_node(0)
+        let b = og.add_node(1)
+        let c = og.add_node(2)
+        let d = og.add_node(3)
+        let _ = og.add_edge(a, b, 0)
+        let _ = og.add_edge(a, c, 1)
+        let v = [x for x in og.externals(.Outgoing)]
+        assert v == [d]
+
+        let og = petgraph.DiGraph.new<i32, i32>()
+        defer og.release()
+        let a = og.add_node(0)
+        let b = og.add_node(1)
+        let c = og.add_node(2)
+        let d = og.add_node(3)
+        let _ = og.add_edge(a, b, 0)
+        let _ = og.add_edge(a, c, 1)
+        let init = [x for x in og.externals(.Incoming)]
+        let term = [x for x in og.externals(.Outgoing)]
+        assert init == [a, d]
+        assert term == [b, c, d]
+    }
+}
+
+// Differs: what Rust asks of each edge with `source` and `target` comes in a list or as the closure's argument; each edge is added by itself and not by
+// `extend_with_edges`.
+test "tests/graph.rs - test_toposort" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.new<str, f64>()
+        defer gr.release()
+        let a = gr.add_node("A")
+        let b = gr.add_node("B")
+        let c = gr.add_node("C")
+        let d = gr.add_node("D")
+        let e = gr.add_node("E")
+        let f = gr.add_node("F")
+        let g = gr.add_node("G")
+        let edges: Vec<(petgraph.Node, petgraph.Node, f64)> = [
+            (a, b, 7.0),
+            (a, d, 5.0),
+            (d, b, 9.0),
+            (b, c, 8.0),
+            (b, e, 7.0),
+            (c, e, 5.0),
+            (d, e, 15.0),
+            (d, f, 6.0),
+            (f, e, 8.0),
+            (f, g, 11.0),
+            (e, g, 9.0),
+        ]
+        for (from, to, weight) in edges { let _ = gr.add_edge(from, to, weight) }
+
+        // add a disjoint part
+        let h = gr.add_node("H")
+        let i = gr.add_node("I")
+        let j = gr.add_node("J")
+        let _ = gr.add_edge(h, i, 1.0)
+        let _ = gr.add_edge(h, j, 3.0)
+        let _ = gr.add_edge(i, j, 1.0)
+
+        let order = gr.toposort()?
+        assert order.len() == gr.node_count()
+
+        assert_is_topo_order(gr, order)
+    }
+}
+
+test "tests/graph.rs - test_toposort_eq" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiGraph.new<str, ()>()
+        defer g.release()
+        let a = g.add_node("A")
+        let b = g.add_node("B")
+        let _ = g.add_edge(a, b, ())
+
+        assert (try g.toposort()) == .Ok([a, b])
+    }
+}
+
+test "tests/graph.rs - is_cyclic_directed" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.new<str, f64>()
+        defer gr.release()
+        let a = gr.add_node("A")
+        let b = gr.add_node("B")
+        let c = gr.add_node("C")
+        let d = gr.add_node("D")
+        let e = gr.add_node("E")
+        let f = gr.add_node("F")
+        let g = gr.add_node("G")
+        let _ = gr.add_edge(a, b, 7.0)
+        let _ = gr.add_edge(a, d, 5.0)
+        let _ = gr.add_edge(d, b, 9.0)
+        let _ = gr.add_edge(b, c, 8.0)
+        let _ = gr.add_edge(b, e, 7.0)
+        let _ = gr.add_edge(c, e, 5.0)
+        let _ = gr.add_edge(d, e, 15.0)
+        let _ = gr.add_edge(d, f, 6.0)
+        let _ = gr.add_edge(f, e, 8.0)
+        let _ = gr.add_edge(f, g, 11.0)
+        let _ = gr.add_edge(e, g, 9.0)
+
+        assert !gr.is_cyclic_directed()
+
+        // add a disjoint part
+        let h = gr.add_node("H")
+        let i = gr.add_node("I")
+        let j = gr.add_node("J")
+        let _ = gr.add_edge(h, i, 1.0)
+        let _ = gr.add_edge(h, j, 3.0)
+        let _ = gr.add_edge(i, j, 1.0)
+        assert !gr.is_cyclic_directed()
+
+        let _ = gr.add_edge(g, e, 0.0)
+        assert gr.is_cyclic_directed()
+    }
+}
+
+// Differs: the two lists are compared in `assert_sccs_eq`, by one assertion.
+test "tests/graph.rs - scc" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.from_edges_default<(), ()>([(6, 0), (0, 3), (3, 6), (8, 6), (8, 2), (2, 5), (5, 8), (7, 5), (1, 7), (7, 4), (4, 1)])
+
+        petgraph_port.assert_sccs_eq(gr.kosaraju_scc(), [[0, 3, 6], [2, 5, 8], [1, 4, 7]], true)
+        // Reversed edges gives the same sccs (when sorted)
+        let reversed = gr.reversed()
+        petgraph_port.assert_sccs_eq(reversed.kosaraju_scc(), [[1, 4, 7], [2, 5, 8], [0, 3, 6]], true)
+        reversed.release()
+
+        // Test an undirected graph just for fun.
+        // Sccs are just connected components.
+        let hr = gr.into_edge_type_()
+        defer hr.release()
+        // Delete an edge to disconnect it
+        let assert .Some(ed) = hr.find_edge(petgraph_port.n(6), petgraph_port.n(8))
+        assert hr.remove_edge(ed) is .Some(_)
+
+        petgraph_port.assert_sccs_eq(hr.kosaraju_scc(), [[0, 3, 6], [1, 2, 4, 5, 7, 8]], false)
+
+        // acyclic non-tree, #14
+        let gr = petgraph.DiGraph.new<i32, ()>()
+        defer gr.release()
+        for i in 0..4i32 { let _ = gr.add_node(i) }
+        let _ = gr.add_edge(petgraph_port.n(3), petgraph_port.n(2), ())
+        let _ = gr.add_edge(petgraph_port.n(3), petgraph_port.n(1), ())
+        let _ = gr.add_edge(petgraph_port.n(2), petgraph_port.n(0), ())
+        let _ = gr.add_edge(petgraph_port.n(1), petgraph_port.n(0), ())
+
+        petgraph_port.assert_sccs_eq(gr.kosaraju_scc(), [[0], [1], [2], [3]], true)
+
+        // Kosaraju bug from PR #60
+        let gr = petgraph.DiGraph.new<(), ()>()
+        defer gr.release()
+        gr.extend_with_edges_default([(0, 0), (1, 0), (2, 0), (2, 1), (2, 2)])
+        let _ = gr.add_node(())
+        // no order for the disconnected one
+        petgraph_port.assert_sccs_eq(gr.kosaraju_scc(), [[0], [1], [2], [3]], false)
+    }
+}
+
+/// The heuristic of a test, for a goal.
+fn manhattan_heuristic(g: petgraph.DiGraph<(f32, f32), f32>, goal: petgraph.Node, node: petgraph.Node) -> f32 needs { petgraph.Rust } {
+    let here = g.index_node_index(node)
+    let there = g.index_node_index(goal)
+    (there.0 - here.0).abs() + (there.1 - here.1).abs()
+}
+
+// Differs: the two lists are compared in `assert_sccs_eq`, by one assertion; each list is given in the order of Rust, as its order says nothing in
+// `assert_sccs_eq`.
+test "tests/graph.rs - tarjan_scc" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.from_edges_default<(), ()>([(6, 0), (0, 3), (3, 6), (8, 6), (8, 2), (2, 5), (5, 8), (7, 5), (1, 7), (7, 4), (4, 1)])
+
+        let tarjan_scc = petgraph.TarjanScc.new()
+        defer tarjan_scc.release()
+
+        let result: Vec<Vec<petgraph.Node>> = []
+        gr.tarjan_scc_run(mut tarjan_scc, { move scc => result.push(scc) })
+        petgraph_port.assert_sccs_eq(result, [[0, 3, 6], [2, 5, 8], [1, 4, 7]], true)
+
+        // Test an undirected graph just for fun.
+        // Sccs are just connected components.
+        let hr = gr.into_edge_type_()
+        defer hr.release()
+        // Delete an edge to disconnect it
+        let assert .Some(ed) = hr.find_edge(petgraph_port.n(6), petgraph_port.n(8))
+        assert hr.remove_edge(ed) is .Some(_)
+
+        let result: Vec<Vec<petgraph.Node>> = []
+        hr.tarjan_scc_run(mut tarjan_scc, { move scc => result.push(scc) })
+        petgraph_port.assert_sccs_eq(result, [[1, 2, 4, 5, 7, 8], [0, 3, 6]], false)
+
+        // acyclic non-tree, #14
+        let gr = petgraph.DiGraph.new<i32, ()>()
+        defer gr.release()
+        for i in 0..4i32 { let _ = gr.add_node(i) }
+        let _ = gr.add_edge(petgraph_port.n(3), petgraph_port.n(2), ())
+        let _ = gr.add_edge(petgraph_port.n(3), petgraph_port.n(1), ())
+        let _ = gr.add_edge(petgraph_port.n(2), petgraph_port.n(0), ())
+        let _ = gr.add_edge(petgraph_port.n(1), petgraph_port.n(0), ())
+
+        let result: Vec<Vec<petgraph.Node>> = []
+        gr.tarjan_scc_run(mut tarjan_scc, { move scc => result.push(scc) })
+        petgraph_port.assert_sccs_eq(result, [[0], [1], [2], [3]], true)
+
+        // Kosaraju bug from PR #60
+        let gr = petgraph.DiGraph.new<(), ()>()
+        defer gr.release()
+        gr.extend_with_edges_default([(0, 0), (1, 0), (2, 0), (2, 1), (2, 2)])
+        let _ = gr.add_node(())
+        // no order for the disconnected one
+        let result: Vec<Vec<petgraph.Node>> = []
+        gr.tarjan_scc_run(mut tarjan_scc, { move scc => result.push(scc) })
+        petgraph_port.assert_sccs_eq(result, [[0], [1], [2], [3]], false)
+    }
+}
+
+// Differs: the number of the parts is asserted as well.
+test "tests/graph.rs - condensation" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.from_edges_default<(), ()>([(6, 0), (0, 3), (3, 6), (8, 6), (8, 2), (2, 3), (2, 5), (5, 8), (7, 5), (1, 7), (7, 4), (4, 1)])
+        defer gr.release()
+
+        // make_acyclic = true
+
+        let (nodes, edges) = gr.duplicate().condensation(true)
+        let cond = petgraph.DiGraph.from_edges_<(), ()>(edges)
+        defer cond.release()
+
+        assert nodes.len() == 3
+        assert cond.node_count() == 3
+        assert cond.edge_count() == 2
+        std.test.assert_msg(!cond.is_cyclic_directed(), "Assertion failed: acyclic")
+
+        // make_acyclic = false
+
+        let (nodes, edges) = gr.duplicate().condensation(false)
+
+        assert nodes.len() == 3
+        assert edges.len() == gr.edge_count()
+    }
+}
+
+test "tests/graph.rs - connected_comp" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.new<i32, ()>()
+        for i in 0..9i32 { let _ = gr.add_node(i) }
+        for (a, b) in [(6u64, 0u64), (0, 3), (3, 6), (8, 6), (8, 2), (2, 5), (5, 8), (7, 5), (1, 7), (7, 4), (4, 1)] {
+            let _ = gr.add_edge(petgraph_port.n(a), petgraph_port.n(b), ())
+        }
+        assert gr.connected_components() == 1
+
+        let _ = gr.add_node(9)
+        let _ = gr.add_node(10)
+        assert gr.connected_components() == 3
+
+        let _ = gr.add_edge(petgraph_port.n(9), petgraph_port.n(10), ())
+        assert gr.connected_components() == 2
+
+        let gr = gr.into_edge_type_()
+        defer gr.release()
+        assert gr.connected_components() == 2
+    }
+}
+
+test "tests/graph.rs - oob_index" {
+    provide { std.test.TrapChild, std.os.Libc, petgraph.Rust } {
+        let said = petgraph_port.panicked({ =>
+            let gr = petgraph.DiGraph.new<i32, ()>()
+            defer gr.release()
+            let a = gr.add_node(0)
+            let b = gr.add_node(1)
+            let _ = gr.remove_node(a)
+            let _ = gr.index_node_index(b)
+        })?
+        assert said.contains("index out of bounds")
+    }
+}
+
+test "tests/graph.rs - usize_index" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraphUsize.with_capacity<i32, f64>(0, 0)
+        defer gr.release()
+        let a = gr.add_node(0)
+        let b = gr.add_node(1)
+        let e = gr.add_edge(a, b, 1.2)
+        let dfs = gr.dfs_new(a)
+        defer dfs.release()
+        while gr.dfs_next(mut dfs) is .Some(nx) {
+            petgraph_port.set(gr.index_node_index(nx) + 1, gr.node_weight_mut(nx))
+        }
+        assert gr.index_node_index(a) == 1
+        assert gr.index_node_index(b) == 2
+        assert gr.index_edge_index(e) == 1.2
+    }
+}
+
+// Differs: Rust only runs it or prints: what its comments say, or what the graph has then, is asserted here.
+test "tests/graph.rs - u8_index" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.UnGraph8.with_capacity(0, 0)
+        defer gr.release()
+        for _ in 0..255u64 { let _ = gr.add_node(()) }
+        assert gr.node_count() == 255
+    }
+}
+
+test "tests/graph.rs - u8_index_overflow" {
+    provide { std.test.TrapChild, std.os.Libc, petgraph.Rust } {
+        let said = petgraph_port.panicked({ =>
+            let gr = petgraph.UnGraph8.with_capacity(0, 0)
+            defer gr.release()
+            for _ in 0..256u64 { let _ = gr.add_node(()) }
+        })?
+        assert said.contains("NodeIxLimit")
+    }
+}
+
+// Differs: the two nodes are no letters.
+test "tests/graph.rs - u8_index_overflow_edges" {
+    provide { std.test.TrapChild, std.os.Libc, petgraph.Rust } {
+        let said = petgraph_port.panicked({ =>
+            let gr = petgraph.UnGraph8.with_capacity(0, 0)
+            defer gr.release()
+            let a = gr.add_node(())
+            let b = gr.add_node(())
+            for _ in 0..256u64 { let _ = gr.add_edge(a, b, ()) }
+        })?
+        assert said.contains("EdgeIxLimit")
+    }
+}
+
+// Differs: what Rust asks of each edge with `weight` comes in a list or as the closure's argument.
+test "tests/graph.rs - test_weight_iterators" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.new<str, f64>()
+        defer gr.release()
+        let a = gr.add_node("A")
+        let b = gr.add_node("B")
+        let c = gr.add_node("C")
+        let d = gr.add_node("D")
+        let e = gr.add_node("E")
+        let f = gr.add_node("F")
+        let g = gr.add_node("G")
+        let _ = gr.add_edge(a, b, 7.0)
+        let _ = gr.add_edge(a, d, 5.0)
+        let _ = gr.add_edge(d, b, 9.0)
+        let _ = gr.add_edge(b, c, 8.0)
+        let _ = gr.add_edge(b, e, 7.0)
+        let _ = gr.add_edge(c, e, 5.0)
+        let _ = gr.add_edge(d, e, 15.0)
+        let _ = gr.add_edge(d, f, 6.0)
+        let _ = gr.add_edge(f, e, 8.0)
+        let _ = gr.add_edge(f, g, 11.0)
+        let _ = gr.add_edge(e, g, 9.0)
+
+        let (nodes, edges) = (0u64, 0u64)
+        for weight in gr.node_weights_mut() {
+            weight.release()
+            nodes += 1
+        }
+        for weight in gr.edge_weights_mut() {
+            weight.release()
+            edges += 1
+        }
+        assert nodes == gr.node_count()
+        assert edges == gr.edge_count()
+
+        // add a disjoint part
+        let h = gr.add_node("H")
+        let i = gr.add_node("I")
+        let j = gr.add_node("J")
+        let _ = gr.add_edge(h, i, 1.0)
+        let _ = gr.add_edge(h, j, 3.0)
+        let _ = gr.add_edge(i, j, 1.0)
+
+        let (nodes, edges) = (0u64, 0u64)
+        for weight in gr.node_weights_mut() {
+            weight.release()
+            nodes += 1
+        }
+        for weight in gr.edge_weights_mut() {
+            weight.release()
+            edges += 1
+        }
+        assert nodes == gr.node_count()
+        assert edges == gr.edge_count()
+
+        for nw in gr.node_weights_mut() { nw.set("x") }
+        for node in gr.raw_nodes_() { assert node == "x" }
+
+        let old = gr.duplicate()
+        defer old.release()
+        let index = 0u64
+        for ew in gr.edge_weights_mut() {
+            let weight = -ew.get()
+            assert old.index_edge_index(petgraph_port.e(index)) == -weight
+            ew.set(weight)
+            index += 1
+        }
+        let index = 0u64
+        for (_, _, weight) in gr.raw_edges_() {
+            assert weight == -old.index_edge_index(petgraph_port.e(index))
+            index += 1
+        }
+    }
+}
+
+// Differs: `detached` calls `detach` and releases the iterator.
+test "tests/graph.rs - walk_edges" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.new<f64, f64>()
+        defer gr.release()
+        let a = gr.add_node(0.0)
+        let b = gr.add_node(1.0)
+        let c = gr.add_node(2.0)
+        let d = gr.add_node(3.0)
+        let e0 = gr.add_edge(a, b, 0.0)
+        let e1 = gr.add_edge(a, d, 0.0)
+        let e2 = gr.add_edge(b, c, 0.0)
+        let e3 = gr.add_edge(c, a, 0.0)
+
+        // Set edge weights to difference: target - source.
+        let dfs = gr.dfs_new(a)
+        defer dfs.release()
+        while gr.dfs_next(mut dfs) is .Some(source) {
+            let edges = petgraph_port.detached(gr.neighbors_directed(source, .Outgoing))
+            defer edges.release()
+            while gr.walk_next(mut edges) is .Some((edge, target)) {
+                petgraph_port.set(gr.index_node_index(target) - gr.index_node_index(source), gr.edge_weight_mut(edge))
+            }
+        }
+        assert gr.index_edge_index(e0) == 1.0
+        assert gr.index_edge_index(e1) == 3.0
+        assert gr.index_edge_index(e2) == 1.0
+        assert gr.index_edge_index(e3) == -2.0
+
+        let nedges = 0u64
+        let dfs = gr.dfs_new(a)
+        defer dfs.release()
+        while gr.dfs_next(mut dfs) is .Some(node) {
+            let edges = petgraph_port.detached(gr.neighbors_directed(node, .Incoming))
+            defer edges.release()
+            while gr.walk_next(mut edges) is .Some((edge, source)) {
+                assert gr.find_edge(source, node) == .Some(edge)
+                nedges += 1
+            }
+
+            let edges = petgraph_port.detached(gr.neighbors_directed(node, .Outgoing))
+            defer edges.release()
+            while gr.walk_next(mut edges) is .Some((edge, target)) {
+                assert gr.find_edge(node, target) == .Some(edge)
+                nedges += 1
+            }
+        }
+        assert nedges == 8
+    }
+}
+
+// Differs: `detached` calls `detach` and releases the iterator; comprehensions, loops and patterns stand for `map`.
+test "tests/graph.rs - index_twice_mut" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.new<f64, f64>()
+        defer gr.release()
+        let a = gr.add_node(0.0)
+        let b = gr.add_node(0.0)
+        let c = gr.add_node(0.0)
+        let d = gr.add_node(0.0)
+        let e = gr.add_node(0.0)
+        let f = gr.add_node(0.0)
+        let g = gr.add_node(0.0)
+        let _ = gr.add_edge(a, b, 7.0)
+        let _ = gr.add_edge(a, d, 5.0)
+        let _ = gr.add_edge(d, b, 9.0)
+        let _ = gr.add_edge(b, c, 8.0)
+        let _ = gr.add_edge(b, e, 7.0)
+        let _ = gr.add_edge(c, e, 5.0)
+        let _ = gr.add_edge(d, e, 15.0)
+        let _ = gr.add_edge(d, f, 6.0)
+        let _ = gr.add_edge(f, e, 8.0)
+        let _ = gr.add_edge(f, g, 11.0)
+        let _ = gr.add_edge(e, g, 9.0)
+
+        for dir in [petgraph.Direction.Incoming, petgraph.Direction.Outgoing] {
+            for nw in gr.node_weights_mut() { nw.set(0.0) }
+
+            // walk the graph and sum incoming edges
+            let dfs = gr.dfs_new(a)
+            defer dfs.release()
+            while gr.dfs_next(mut dfs) is .Some(node) {
+                let edges = petgraph_port.detached(gr.neighbors_directed(node, dir))
+                defer edges.release()
+                while gr.walk_next_edge(mut edges) is .Some(edge) {
+                    let (nw, ew) = gr.index_twice_mut_(node, edge)
+                    let sum = nw.get() + ew.get()
+                    nw.set(sum)
+                    ew.release()
+                }
+            }
+
+            // check the sums
+            for i in 0..gr.node_count() {
+                let ni = petgraph_port.n(i)
+                let s = 0.0f64
+                for e in gr.edges_directed(ni, dir) {
+                    defer e.release()
+                    s += e.weight()
+                }
+                assert s == gr.index_node_index(ni)
+            }
+        }
+    }
+}
+
+/// Edges of `make_edge_iterator_graph`, and the order in which they are made.
+fn edges_of_iterator_graph() -> Vec<(u32, u32, f64)> {
+    let (a, b, c, d, e, f, g) = (0u32, 1u32, 2u32, 3u32, 4u32, 5u32, 6u32)
+    [(a, b, 7.0), (a, d, 5.0), (d, b, 9.0), (b, c, 8.0), (b, e, 7.0), (c, c, 8.0), (c, e, 5.0), (d, e, 15.0), (d, f, 6.0), (f, e, 8.0), (f, g, 11.0), (e, g, 9.0)]
+}
+
+// Differs: `make_edge_iterator_graph` is a list of edges, from which the graph is made; what Rust asks of each edge with `source` and `target` comes in a list
+// or as the closure's argument; the graph is made from the list of edges of `make_edge_iterator_graph`, and not with `add_edge` and `add_node`; comprehensions,
+// loops and patterns stand for `map`.
+test "tests/graph.rs - test_edge_iterators_directed" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.from_edges_<f64, f64>(petgraph_port.edges_of_iterator_graph())
+        defer gr.release()
+        let reversed = gr.reversed()
+        defer reversed.release()
+
+        for i in gr.node_indices() {
+            assert petgraph_port.listed(gr.edges_directed(i, .Outgoing).listed()) == petgraph_port.listed(gr.edges(i).listed())
+
+            // Reversed reverses edges, so target and source need to be reversed once more.
+            assert [(source, target) for (source, target, _, _) in petgraph_port.listed(gr.edges_directed(i, .Outgoing).listed())] == [(target, source) for (source, target, _) in reversed.edges_directed(i, .Incoming)]
+
+            for (source, _, _, _) in petgraph_port.listed(gr.edges_directed(i, .Outgoing).listed()) { std.test.assert_msg(source == i, "outgoing edges should have a fixed source") }
+            for (_, target, _) in reversed.edges_directed(i, .Incoming) { std.test.assert_msg(target == i, "reversed incoming edges should have a fixed target") }
+        }
+
+        let reversed_gr = gr.duplicate()
+        defer reversed_gr.release()
+        reversed_gr.reverse()
+
+        for i in gr.node_indices() {
+            // Compare against reversed graphs two different ways: using .reverse() and Reversed.
+            // `EdgeReference`'s `==` says that the index and the weight are the same.
+            assert [(id, weight) for (_, _, id, weight) in petgraph_port.listed(gr.edges_directed(i, .Incoming).listed())] == [(id, weight) for (_, _, id, weight) in petgraph_port.listed(reversed_gr.edges(i).listed())]
+
+            // Reversed reverses edges, so target and source need to be reversed once more.
+            assert [(source, target) for (source, target, _, _) in petgraph_port.listed(gr.edges_directed(i, .Incoming).listed())] == [(target, source) for (source, target, _) in reversed.edges(i)]
+
+            for (_, target, _, _) in petgraph_port.listed(gr.edges_directed(i, .Incoming).listed()) { std.test.assert_msg(target == i, "incoming edges should have a fixed target") }
+            for (source, _, _) in reversed.edges_directed(i, .Outgoing) { std.test.assert_msg(source == i, "reversed outgoing edges should have a fixed source") }
+        }
+    }
+}
+
+// Differs: both directions are a loop here, with one assertion; `make_edge_iterator_graph` is a list of edges, from which the graph is made; what Rust asks of
+// each edge with `weight` comes in a list or as the closure's argument; the graph is made from the list of edges of `make_edge_iterator_graph`, and not with
+// `add_edge` and `add_node`.
+test "tests/graph.rs - test_edge_filtered_iterators_directed" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.from_edges_<f64, f64>(petgraph_port.edges_of_iterator_graph())
+        defer gr.release()
+
+        for i in gr.node_indices() {
+            for direction in [petgraph.Direction.Outgoing, petgraph.Direction.Incoming] {
+                assert gr.edge_filtered_from_fn_edges_directed({ weight => weight > 8.0 }, i, direction) == [(source, target, id) for (source, target, id, weight) in petgraph_port.listed(gr.edges_directed(i, direction).listed()) if weight > 8.0]
+            }
+        }
+    }
+}
+
+// Differs: both directions are a loop here, with one assertion; `make_edge_iterator_graph` is a list of edges, from which the graph is made; what Rust asks of
+// each edge with `source` and `target` comes in a list or as the closure's argument; the graph is made from the list of edges of `make_edge_iterator_graph`,
+// and not with `add_edge` and `add_node`.
+test "tests/graph.rs - test_node_filtered_iterators_directed" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.from_edges_<f64, f64>(petgraph_port.edges_of_iterator_graph())
+        defer gr.release()
+        // < 5 makes sure there are edges going both ways between included and excluded nodes (e -> g, f -> e)
+
+        for i in gr.node_indices() {
+            for direction in [petgraph.Direction.Outgoing, petgraph.Direction.Incoming] {
+                assert gr.node_filtered_from_fn_edges_directed({ node => node.index < 5 }, i, direction) == [(source, target, id) for (source, target, id, _) in petgraph_port.listed(gr.edges_directed(i, direction).listed()) if source.index < 5 && target.index < 5]
+            }
+        }
+    }
+}
+
+// Differs: `make_edge_iterator_graph` is a list of edges, from which the graph is made; what Rust asks of each edge with `source` and `target` comes in a list
+// or as the closure's argument; the graph is made from the list of edges of `make_edge_iterator_graph`, and not with `add_edge` and `add_node`; comprehensions,
+// loops and patterns stand for `map`.
+test "tests/graph.rs - test_edge_iterators_undir" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.UnGraph.from_edges_<f64, f64>(petgraph_port.edges_of_iterator_graph())
+        defer gr.release()
+
+        for i in gr.node_indices() {
+            assert petgraph_port.listed(gr.edges_directed(i, .Outgoing).listed()) == petgraph_port.listed(gr.edges(i).listed())
+
+            // Reversed reverses edges, so target and source need to be reversed once more.
+            assert [(source, target) for (source, target, _, _) in petgraph_port.listed(gr.edges_directed(i, .Outgoing).listed())] == [(target, source) for (source, target, _) in gr.reversed_edges_directed(i, .Incoming)]
+
+            for (source, _, _, _) in petgraph_port.listed(gr.edges_directed(i, .Outgoing).listed()) { std.test.assert_msg(source == i, "outgoing edges should have a fixed source") }
+            for (_, target, _) in gr.reversed_edges_directed(i, .Incoming) { std.test.assert_msg(target == i, "reversed incoming edges should have a fixed target") }
+        }
+
+        for i in gr.node_indices() {
+            assert [(id, weight) for (_, _, id, weight) in petgraph_port.listed(gr.edges_directed(i, .Incoming).listed())] == [(id, weight) for (_, _, id, weight) in petgraph_port.listed(gr.edges(i).listed())]
+
+            // Reversed reverses edges, so target and source need to be reversed once more.
+            assert [(source, target) for (source, target, _, _) in petgraph_port.listed(gr.edges_directed(i, .Incoming).listed())] == [(target, source) for (source, target, _) in gr.reversed_edges(i)]
+
+            for (_, target, _, _) in petgraph_port.listed(gr.edges_directed(i, .Incoming).listed()) { std.test.assert_msg(target == i, "incoming edges should have a fixed target") }
+            for (source, _, _) in gr.reversed_edges_directed(i, .Outgoing) { std.test.assert_msg(source == i, "reversed outgoing edges should have a fixed source") }
+        }
+    }
+}
+
+// Differs: the helpers `assert_di_consistent`, `assert_un_consistent` and `assert_is_topo_order` call `node_count` and `raw_edges`; what Rust asks of each edge
+// with `source` and `target` comes in a list or as the closure's argument.
+test "tests/graph.rs - toposort_generic" {
+    provide { petgraph.Rust } {
+        // This is a DAG, visit it in order
+        let gr = petgraph.DiGraph.new<(str, f64), f64>()
+        defer gr.release()
+        let b = gr.add_node(("B", 0.0))
+        let a = gr.add_node(("A", 0.0))
+        let c = gr.add_node(("C", 0.0))
+        let d = gr.add_node(("D", 0.0))
+        let e = gr.add_node(("E", 0.0))
+        let f = gr.add_node(("F", 0.0))
+        let g = gr.add_node(("G", 0.0))
+        let _ = gr.add_edge(a, b, 7.0)
+        let _ = gr.add_edge(a, d, 5.0)
+        let _ = gr.add_edge(d, b, 9.0)
+        let _ = gr.add_edge(b, c, 8.0)
+        let _ = gr.add_edge(b, e, 7.0)
+        let _ = gr.add_edge(c, e, 5.0)
+        let _ = gr.add_edge(d, e, 15.0)
+        let _ = gr.add_edge(d, f, 6.0)
+        let _ = gr.add_edge(f, e, 8.0)
+        let _ = gr.add_edge(f, g, 11.0)
+        let _ = gr.add_edge(e, g, 9.0)
+
+        assert !gr.is_cyclic_directed()
+        let index = 0.0f64
+        let topo = gr.topo_new()
+        while gr.topo_next(mut topo) is .Some(nx) {
+            let name = gr.index_node_index(nx).0.clone()
+            petgraph_port.set((name, index), gr.node_weight_mut(nx))
+            index += 1.0
+        }
+        topo.release()
+
+        let order: Vec<petgraph.Node> = []
+        index = 0.0
+        let topo = gr.topo_new()
+        while gr.topo_next(mut topo) is .Some(nx) {
+            order.push(nx)
+            assert gr.index_node_index(nx).1 == index
+            index += 1.0
+        }
+        topo.release()
+        petgraph_port.assert_is_topo_order(gr, order)
+
+        {
+            order.clear()
+            let init_nodes: Vec<petgraph.Node> = [n for n in gr.node_identifiers() if [x for x in gr.neighbors_directed(n, .Incoming)].is_empty()]
+            let topo = gr.topo_with_initials(init_nodes)
+            while gr.topo_next(mut topo) is .Some(nx) { order.push(nx) }
+            topo.release()
+            petgraph_port.assert_is_topo_order(gr, order)
+        }
+
+        {
+            // test `with_initials` API using nodes with incoming edges
+            order.clear()
+            let topo = gr.topo_with_initials(gr.node_identifiers())
+            while gr.topo_next(mut topo) is .Some(nx) { order.push(nx) }
+            topo.release()
+            petgraph_port.assert_is_topo_order(gr, order)
+        }
+
+        {
+            order.clear()
+            let topo = gr.topo_new()
+            while gr.topo_next(mut topo) is .Some(nx) { order.push(nx) }
+            topo.release()
+            petgraph_port.assert_is_topo_order(gr, order)
+        }
+        let gr2 = gr.duplicate()
+        defer gr2.release()
+        let _ = gr.add_edge(e, d, -1.0)
+        assert gr.is_cyclic_directed()
+        assert (try gr.toposort()) is .Err(_)
+        let _ = gr2.add_edge(d, d, 0.0)
+        assert gr2.is_cyclic_directed()
+        assert (try gr2.toposort()) is .Err(_)
+    }
+}
+
+test "tests/graph.rs - test_has_path" {
+    provide { petgraph.Rust } {
+        // This is a DAG, visit it in order
+        let gr = petgraph.DiGraph.new<(str, f64), f64>()
+        defer gr.release()
+        let b = gr.add_node(("B", 0.0))
+        let a = gr.add_node(("A", 0.0))
+        let c = gr.add_node(("C", 0.0))
+        let d = gr.add_node(("D", 0.0))
+        let e = gr.add_node(("E", 0.0))
+        let f = gr.add_node(("F", 0.0))
+        let g = gr.add_node(("G", 0.0))
+        let _ = gr.add_edge(a, b, 7.0)
+        let _ = gr.add_edge(a, d, 5.0)
+        let _ = gr.add_edge(d, b, 9.0)
+        let _ = gr.add_edge(b, c, 8.0)
+        let _ = gr.add_edge(b, e, 7.0)
+        let _ = gr.add_edge(c, e, 5.0)
+        let _ = gr.add_edge(d, e, 15.0)
+        let _ = gr.add_edge(d, f, 6.0)
+        let _ = gr.add_edge(f, e, 8.0)
+        let _ = gr.add_edge(f, g, 11.0)
+        let _ = gr.add_edge(e, g, 9.0)
+        // disconnected island
+
+        let h = gr.add_node(("H", 0.0))
+        let i = gr.add_node(("I", 0.0))
+        let _ = gr.add_edge(h, i, 2.0)
+        let _ = gr.add_edge(i, h, -2.0)
+
+        let state = petgraph.DfsSpace.default()
+        defer state.release()
+
+        let _ = gr.add_edge(b, a, 99.0)
+
+        assert gr.has_path_connecting(c, c)
+
+        for edge in gr.edge_references() {
+            defer edge.release()
+            assert gr.has_path_connecting(edge.source(), edge.target())
+        }
+        assert gr.has_path_connecting_in(a, g, mut state)
+        assert !gr.has_path_connecting_in(a, h, mut state)
+        assert gr.has_path_connecting(a, c)
+        assert gr.has_path_connecting_in(a, c, mut state)
+        assert !gr.has_path_connecting_in(h, a, mut state)
+    }
+}
+
+test "tests/graph.rs - test_map" {
+    provide { petgraph.Rust } {
+        let g = petgraph.UnGraph.new_undirected<str, i32>()
+        defer g.release()
+        let a = g.add_node("A")
+        let b = g.add_node("B")
+        let c = g.add_node("C")
+        let ab = g.add_edge(a, b, 7)
+        let bc = g.add_edge(b, c, 14)
+        let ca = g.add_edge(c, a, 9)
+
+        let g2: petgraph.UnGraph<str, i32> = g.map({ _, name => "map-$name" }, { _, weight => weight * 2 })
+        defer g2.release()
+        assert g2.node_count() == 3
+        assert g2.node_weight(a) == .Some("map-A")
+        assert g2.node_weight(b) == .Some("map-B")
+        assert g2.node_weight(c) == .Some("map-C")
+        assert g2.edge_count() == 3
+        assert g2.edge_weight(ab) == .Some(14)
+        assert g2.edge_weight(bc) == .Some(28)
+        assert g2.edge_weight(ca) == .Some(18)
+    }
+}
+
+test "tests/graph.rs - test_map_owned" {
+    provide { petgraph.Rust } {
+        let g = petgraph.UnGraph.new_undirected<str, i32>()
+        let a = g.add_node("A")
+        let b = g.add_node("B")
+        let c = g.add_node("C")
+        let ab = g.add_edge(a, b, 7)
+        let bc = g.add_edge(b, c, 14)
+        let ca = g.add_edge(c, a, 9)
+
+        let g2: petgraph.UnGraph<str, i32> = g.map_owned({ _, move name => "map-$name" }, { _, move weight => weight * 2 })
+        defer g2.release()
+        assert g2.node_count() == 3
+        assert g2.node_weight(a) == .Some("map-A")
+        assert g2.node_weight(b) == .Some("map-B")
+        assert g2.node_weight(c) == .Some("map-C")
+        assert g2.edge_count() == 3
+        assert g2.edge_weight(ab) == .Some(14)
+        assert g2.edge_weight(bc) == .Some(28)
+        assert g2.edge_weight(ca) == .Some(18)
+    }
+}
+
+// Differs: `retain_edges` gives its closure where the edge leads in the place of the graph; the helpers `assert_di_consistent`, `assert_un_consistent` and
+// `assert_is_topo_order` call `edge_indices` and `find_edge`; what Rust asks of each edge with `source` and `target` comes in a list or as the closure's
+// argument.
+test "tests/graph.rs - test_filter_map" {
+    provide { petgraph.Rust } {
+        let g = petgraph.UnGraph.new_undirected<str, i32>()
+        defer g.release()
+        let a = g.add_node("A")
+        let b = g.add_node("B")
+        let c = g.add_node("C")
+        let d = g.add_node("D")
+        let e = g.add_node("E")
+        let f = g.add_node("F")
+        let _ = g.add_edge(a, b, 7)
+        let _ = g.add_edge(c, a, 9)
+        let _ = g.add_edge(a, d, 14)
+        let _ = g.add_edge(b, c, 10)
+        let _ = g.add_edge(d, c, 2)
+        let _ = g.add_edge(d, e, 9)
+        let _ = g.add_edge(b, f, 15)
+        let _ = g.add_edge(c, f, 11)
+        let _ = g.add_edge(e, f, 6)
+
+        let g2: petgraph.UnGraph<str, i32> = g.filter_map({ _, name => .Some(name.to_owned()) }, { _, weight => if weight >= 10 { .Some(weight) } else { .None } })
+        defer g2.release()
+        assert g2.edge_count() == 4
+        for (_, _, weight) in g2.raw_edges_() { assert weight >= 10 }
+        assert g2.node_count() == g.node_count()
+        // Check if node indices are compatible
+        for i in g.node_indices() { assert g2.node_weight(i) == g.node_weight(i) }
+
+        let g3: petgraph.UnGraph<str, i32> = g.filter_map({ i, name => if i == a || i == e { .None } else { .Some(name.to_owned()) } }, { i, weight =>
+            let (source, target) = petgraph_port.some(g.edge_endpoints(i))
+            // don't map edges from a removed node
+            assert source != a
+            assert target != a
+            assert source != e
+            assert target != e
+            .Some(weight)
+        })
+        defer g3.release()
+        assert g3.node_count() == g.node_count() - 2
+        assert g3.edge_count() == g.edge_count() - 5
+        petgraph_port.assert_un_consistent(g3)
+
+        let g4 = g.duplicate()
+        defer g4.release()
+        g4.retain_edges_({ ends, _ =>
+            let (s, t) = ends
+            !(s == a || s == e || t == a || t == e)
+        })
+        assert g4.edge_count() == g.edge_count() - 5
+        petgraph_port.assert_un_consistent(g4)
+    }
+}
+
+// Differs: `retain_edges` gives its closure where the edge leads in the place of the graph; the helpers `assert_di_consistent`, `assert_un_consistent` and
+// `assert_is_topo_order` call `edge_indices` and `find_edge`; what Rust asks of each edge with `source` and `target` comes in a list or as the closure's
+// argument.
+test "tests/graph.rs - test_filter_map_owned" {
+    provide { petgraph.Rust } {
+        let g = petgraph.UnGraph.new_undirected<str, i32>()
+        defer g.release()
+        let a = g.add_node("A")
+        let b = g.add_node("B")
+        let c = g.add_node("C")
+        let d = g.add_node("D")
+        let e = g.add_node("E")
+        let f = g.add_node("F")
+        let _ = g.add_edge(a, b, 7)
+        let _ = g.add_edge(c, a, 9)
+        let _ = g.add_edge(a, d, 14)
+        let _ = g.add_edge(b, c, 10)
+        let _ = g.add_edge(d, c, 2)
+        let _ = g.add_edge(d, e, 9)
+        let _ = g.add_edge(b, f, 15)
+        let _ = g.add_edge(c, f, 11)
+        let _ = g.add_edge(e, f, 6)
+
+        let g2: petgraph.UnGraph<str, i32> = g.duplicate().filter_map_owned({ _, move name => .Some(name) }, { _, move weight => if weight >= 10 { .Some(weight) } else { .None } })
+        defer g2.release()
+        assert g2.edge_count() == 4
+        for (_, _, weight) in g2.raw_edges_() { assert weight >= 10 }
+        assert g2.node_count() == g.node_count()
+        // Check if node indices are compatible
+        for i in g.node_indices() { assert g2.node_weight(i) == g.node_weight(i) }
+
+        let g3: petgraph.UnGraph<str, i32> = g.duplicate().filter_map_owned({ i, move name => if i == a || i == e { .None } else { .Some(name) } }, { i, move weight =>
+            let (source, target) = petgraph_port.some(g.edge_endpoints(i))
+            // don't map edges from a removed node
+            assert source != a
+            assert target != a
+            assert source != e
+            assert target != e
+            .Some(weight)
+        })
+        defer g3.release()
+        assert g3.node_count() == g.node_count() - 2
+        assert g3.edge_count() == g.edge_count() - 5
+        petgraph_port.assert_un_consistent(g3)
+
+        let g4 = g.duplicate()
+        defer g4.release()
+        g4.retain_edges_({ ends, _ =>
+            let (s, t) = ends
+            !(s == a || s == e || t == a || t == e)
+        })
+        assert g4.edge_count() == g.edge_count() - 5
+        petgraph_port.assert_un_consistent(g4)
+    }
+}
+
+// Differs: the helpers `assert_di_consistent`, `assert_un_consistent` and `assert_is_topo_order` call `edge_indices`, `find_edge`, `node_indices` and
+// `raw_edges`; what Rust asks of each edge with `source` and `target` comes in a list or as the closure's argument.
+test "tests/graph.rs - from_edges" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.UnGraph.from_edges_default<(), ()>([(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)])
+        defer gr.release()
+        assert gr.node_count() == 4
+        assert gr.edge_count() == 6
+        for i in 0..4u64 { assert [x for x in gr.neighbors(petgraph_port.n(i))].len() == 3 }
+        petgraph_port.assert_un_consistent(gr)
+    }
+}
+
+/// `seen_walk`: the nodes that a walk gives, sorted.
+fn walked(gr: petgraph.DiGraph<str, ()>, move walk: petgraph.WalkNeighbors) -> Vec<petgraph.Node> needs { petgraph.Rust } {
+    let seen: Vec<petgraph.Node> = []
+    while gr.walk_next_node(mut walk) is .Some(n) { seen.push(n) }
+    walk.release()
+    seen.sort()
+    seen
+}
+
+// Differs: `detached` calls `detach` and releases the iterator; what Rust asks of each edge with `target` comes in a list or as the closure's argument;
+// `walked` goes over the walker, and the lists are new ones, where Rust has `clear` and `next_node`; comprehensions, loops and patterns stand for `map`.
+test "tests/graph.rs - neighbors_selfloops" {
+    provide { petgraph.Rust } {
+        // Directed graph
+        let gr = petgraph.DiGraph.new<str, ()>()
+        defer gr.release()
+        let a = gr.add_node("a")
+        let b = gr.add_node("b")
+        let c = gr.add_node("c")
+        gr.extend_with_edges_default([(0, 0), (0, 1), (2, 0), (0, 0)])
+
+        let out_edges = [a, a, b]
+        let in_edges = [a, a, c]
+        let undir_edges = [a, a, b, c]
+        let seen_out = [x for x in gr.neighbors(a)]
+        seen_out.sort()
+        assert seen_out == out_edges
+        let seen_in = [x for x in gr.neighbors_directed(a, .Incoming)]
+        seen_in.sort()
+        assert seen_in == in_edges
+
+        let seen_undir = [x for x in gr.neighbors_undirected(a)]
+        seen_undir.sort()
+        assert seen_undir == undir_edges
+
+        let seen_out = [target for (_, target, _, _) in petgraph_port.listed(gr.edges(a).listed())]
+        seen_out.sort()
+        assert seen_out == out_edges
+
+        assert petgraph_port.walked(gr, petgraph_port.detached(gr.neighbors(a))) == out_edges
+        assert petgraph_port.walked(gr, petgraph_port.detached(gr.neighbors_directed(a, .Incoming))) == in_edges
+        assert petgraph_port.walked(gr, petgraph_port.detached(gr.neighbors_undirected(a))) == undir_edges
+
+        // Undirected graph
+        let gr = petgraph.UnGraph.new_undirected<str, ()>()
+        defer gr.release()
+        let a = gr.add_node("a")
+        let b = gr.add_node("b")
+        let c = gr.add_node("c")
+        gr.extend_with_edges_default([(0, 0), (0, 1), (2, 0)])
+
+        let out_edges = [a, b, c]
+        let in_edges = [a, b, c]
+        let undir_edges = [a, b, c]
+        let seen_out = [x for x in gr.neighbors(a)]
+        seen_out.sort()
+        assert seen_out == out_edges
+
+        let seen_out = [target for (_, target, _, _) in petgraph_port.listed(gr.edges(a).listed())]
+        seen_out.sort()
+        assert seen_out == out_edges
+
+        let seen_in = [x for x in gr.neighbors_directed(a, .Incoming)]
+        seen_in.sort()
+        assert seen_in == in_edges
+
+        let seen_undir = [x for x in gr.neighbors_undirected(a)]
+        seen_undir.sort()
+        assert seen_undir == undir_edges
+    }
+}
+
+/// How often a node is at the end of an edge, of which its neighbors are given. Self loops count twice.
+fn degree<T: std.Eq>(neighbors: [T], original_node: T) -> u64 {
+    let degree = 0u64
+    for v in neighbors { degree += if v == original_node { 2 } else { 1 } }
+    degree
+}
+
+// Differs: comprehensions, loops and patterns stand for `map`.
+test "tests/graph.rs - degree_sequence" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.UnGraph.from_edges_default<u64, ()>([(0, 1), (1, 2), (1, 3), (2, 4), (3, 4), (4, 4), (4, 5), (3, 5)])
+        defer gr.release()
+        let _ = gr.add_node(0) // add isolated node
+        let degree_sequence = [petgraph_port.degree([n for n in gr.neighbors(i)], i) for i in gr.node_indices()]
+        degree_sequence.sort()
+        degree_sequence.reverse()
+        assert degree_sequence == [5, 3, 3, 2, 2, 1, 0]
+
+        let gr = petgraph.UnGraphMap.from_edges_default<i32, ()>([(0, 1), (1, 2), (1, 3), (2, 4), (3, 4), (4, 4), (4, 5), (3, 5)])
+        defer gr.release()
+        let _ = gr.add_node(6) // add isolated node
+        let degree_sequence = [petgraph_port.degree([n for n in gr.neighbors(i)], i) for i in gr.nodes()]
+        degree_sequence.sort()
+        degree_sequence.reverse()
+        assert degree_sequence == [5, 3, 3, 2, 2, 1, 0]
+    }
+}
+
+test "tests/graph.rs - neighbor_order" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.new<str, i32>()
+        defer gr.release()
+        let a = gr.add_node("a")
+        let b = gr.add_node("b")
+        let c = gr.add_node("c")
+        let _ = gr.add_edge(a, b, 0)
+        let _ = gr.add_edge(a, a, 1)
+
+        let _ = gr.add_edge(c, a, 2)
+
+        let _ = gr.add_edge(a, c, 3)
+
+        let _ = gr.add_edge(c, a, 4)
+        let _ = gr.add_edge(b, a, 5)
+
+        // neighbors (edges) are in lifo order, if it's a directed graph
+        assert [x for x in gr.neighbors(a)] == [c, a, b]
+        assert [x for x in gr.neighbors_directed(a, .Incoming)] == [b, c, c, a]
+    }
+}
+
+test "tests/graph.rs - dot" {
+    provide { petgraph.Rust } {
+        // test alternate formatting
+        // Differs: a value of Blood has its `Show` text where Rust has `Debug`, so the single \ turns into two and not four.
+        let gr = petgraph.DiGraph.new<Record, (i32, i32)>()
+        defer gr.release()
+        let a = gr.add_node(Record { a: 1, b: r"abc\" })
+        let _ = gr.add_edge(a, a, (1, 2))
+        assert gr.dot_with_config([]) == r#"digraph {
+    0 [ label = "Record { a: 1, b: abc\\ }" ]
+    0 -> 0 [ label = "(1, 2)" ]
+}
+"#
+    }
+}
+
+test "tests/graph.rs - filtered" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiGraph.new<str, i32>()
+        defer g.release()
+        let a = g.add_node("A")
+        let b = g.add_node("B")
+        let c = g.add_node("C")
+        let d = g.add_node("D")
+        let e = g.add_node("E")
+        let f = g.add_node("F")
+        let _ = g.add_edge(a, b, 7)
+        let _ = g.add_edge(c, a, 9)
+        let _ = g.add_edge(a, d, 14)
+        let _ = g.add_edge(b, c, 10)
+        let _ = g.add_edge(d, c, 2)
+        let _ = g.add_edge(d, e, 9)
+        let _ = g.add_edge(b, f, 15)
+        let _ = g.add_edge(c, f, 11)
+        let _ = g.add_edge(e, f, 6)
+
+        let po = g.node_filtered_post_order_next({ n => n != c && n != e }, a)
+        assert petgraph_port.set_of(po) == petgraph_port.set_of([n for n in g.node_identifiers() if n != c && n != e])
+    }
+}
+
+@derive(Eq, Ord, Show)
+enum E { A, B }
+impl std.Default for E { fn default() -> E { .A } }
+
+// Differs: what Rust asks of each edge with `weight` comes in a list or as the closure's argument.
+test "tests/graph.rs - filtered_edge_reverse" {
+    provide { petgraph.Rust } {
+        // Start with single node graph with loop
+        let g = petgraph.DiGraph.new<str, petgraph_port.E>()
+        defer g.release()
+        let a = g.add_node("A")
+        let _ = g.add_edge(a, a, .A)
+        assert petgraph_port.set_of(g.edge_filtered_from_fn_dfs_next({ edge => edge == .A }, a)) == petgraph_port.set_of([a])
+
+        // Check in reverse
+        assert petgraph_port.set_of(g.edge_filtered_from_fn_reversed_dfs_next({ edge => edge == .A }, a)) == petgraph_port.set_of([a])
+
+        let g = petgraph.DiGraph.new<str, petgraph_port.E>()
+        defer g.release()
+        let a = g.add_node("A")
+        let b = g.add_node("B")
+        let c = g.add_node("C")
+        let d = g.add_node("D")
+        let e = g.add_node("E")
+        let f = g.add_node("F")
+        let h = g.add_node("H")
+        let i = g.add_node("I")
+        let j = g.add_node("J")
+
+        let _ = g.add_edge(a, b, .A)
+        let _ = g.add_edge(b, c, .A)
+        let _ = g.add_edge(c, d, .B)
+        let _ = g.add_edge(d, e, .A)
+        let _ = g.add_edge(e, f, .A)
+        let _ = g.add_edge(e, h, .A)
+        let _ = g.add_edge(e, i, .A)
+        let _ = g.add_edge(i, j, .A)
+
+        // DFS down from a, filtered by E::A.
+        assert petgraph_port.set_of(g.edge_filtered_from_fn_dfs_next({ edge => edge == .A }, a)) == petgraph_port.set_of([a, b, c])
+
+        // Reversed DFS from f, filtered by E::A.
+        assert petgraph_port.set_of(g.edge_filtered_from_fn_reversed_dfs_next({ edge => edge == .A }, f)) == petgraph_port.set_of([d, e, f])
+
+        // Reversed DFS from j, filtered by E::A.
+        assert petgraph_port.set_of(g.edge_filtered_from_fn_reversed_dfs_next({ edge => edge == .A }, j)) == petgraph_port.set_of([d, e, i, j])
+
+        // Reversed DFS from c, filtered by E::A.
+        assert petgraph_port.set_of(g.edge_filtered_from_fn_reversed_dfs_next({ edge => edge == .A }, c)) == petgraph_port.set_of([a, b, c])
+
+        // Reversed DFS from c, filtered by E::B.
+        assert petgraph_port.set_of(g.edge_filtered_from_fn_reversed_dfs_next({ edge => edge == .B }, c)) == petgraph_port.set_of([c])
+
+        // Reversed DFS from d, filtered by E::B.
+        assert petgraph_port.set_of(g.edge_filtered_from_fn_reversed_dfs_next({ edge => edge == .B }, d)) == petgraph_port.set_of([c, d])
+
+        // Now let's test the same graph but undirected
+
+        let g = petgraph.UnGraph.new_undirected<str, petgraph_port.E>()
+        defer g.release()
+        let a = g.add_node("A")
+        let b = g.add_node("B")
+        let c = g.add_node("C")
+        let d = g.add_node("D")
+        let e = g.add_node("E")
+        let f = g.add_node("F")
+        let h = g.add_node("H")
+        let i = g.add_node("I")
+        let j = g.add_node("J")
+
+        let _ = g.add_edge(a, b, .A)
+        let _ = g.add_edge(b, c, .A)
+        let _ = g.add_edge(c, d, .B)
+        let _ = g.add_edge(d, e, .A)
+        let _ = g.add_edge(e, f, .A)
+        let _ = g.add_edge(e, h, .A)
+        let _ = g.add_edge(e, i, .A)
+        let _ = g.add_edge(i, j, .A)
+
+        assert petgraph_port.set_of(g.edge_filtered_from_fn_reversed_dfs_next({ edge => edge == .B }, d)) == petgraph_port.set_of([c, d])
+
+        assert petgraph_port.set_of(g.edge_filtered_from_fn_reversed_dfs_next({ edge => edge == .A }, h)) == petgraph_port.set_of([d, e, f, h, i, j])
+    }
+}
+
+// Differs: what Rust asks of each edge with `edge_references`, `index`, `source` and `target` comes in a list or as the closure's argument; comprehensions,
+// loops and patterns stand for `all` and `break_value`.
+test "tests/graph.rs - dfs_visit" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.from_edges_default<(), ()>([(0, 5), (0, 2), (0, 3), (0, 1), (1, 3), (2, 3), (2, 4), (4, 0), (4, 5)])
+        defer gr.release()
+
+        let invalid_time = std.u64.MAX
+        let discover_time = [invalid_time for _ in 0..gr.node_count()]
+        let finish_time = [invalid_time for _ in 0..gr.node_count()]
+        let has_tree_edge = gr.visit_map()
+        defer has_tree_edge.release()
+        let edges: Set<(petgraph.Node, petgraph.Node)> = Set.new()
+        let _ = gr.depth_first_search(.Some(petgraph_port.n(0)), { evt =>
+            match evt {
+                .Discover(n, t) => { discover_time[n.index] = t }
+                .Finish(n, t) => { finish_time[n.index] = t }
+                .TreeEdge(u, v) => {
+                    // v is an ancestor of u
+                    assert has_tree_edge.visit(v)
+                    assert discover_time[v.index] == invalid_time
+                    assert discover_time[u.index] != invalid_time
+                    assert finish_time[u.index] == invalid_time
+                    let _ = edges.insert((u, v))
+                }
+                .BackEdge(u, v) => {
+                    // u is an ancestor of v
+                    assert discover_time[v.index] != invalid_time
+                    assert finish_time[v.index] == invalid_time
+                    let _ = edges.insert((u, v))
+                }
+                .CrossForwardEdge(u, v) => { let _ = edges.insert((u, v)) }
+            }
+            .Continue
+        })
+        assert !discover_time.contains(invalid_time)
+        assert !finish_time.contains(invalid_time)
+        assert edges.len() == gr.edge_count()
+        assert edges.len() == gr.raw_edges_().len()
+        for (source, target, _) in gr.raw_edges_() { assert edges.contains((petgraph_port.n(source.to_u64()), petgraph_port.n(target.to_u64()))) }
+
+        // find path from 0 to 4
+        let predecessor = [petgraph.node_end() for _ in 0..gr.node_count()]
+        let start = petgraph_port.n(0)
+        let goal = petgraph_port.n(4)
+        let ret = gr.depth_first_search(.Some(start), { event =>
+            if event is .TreeEdge(u, v) {
+                predecessor[v.index] = u
+                if v == goal { .Break(u) } else { .Continue }
+            } else {
+                .Continue
+            }
+        })
+        // assert we did terminate early
+        assert ret is .Break(_)
+        assert predecessor.contains(petgraph.node_end())
+
+        let next = goal
+        let path: Vec<petgraph.Node> = [next]
+        while next != start {
+            let pred = predecessor[next.index]
+            path.push(pred)
+            next = pred
+        }
+        path.reverse()
+        assert path == [petgraph_port.n(0), petgraph_port.n(2), petgraph_port.n(4)]
+
+        // check that if we prune 2, we never see 4.
+        let start = petgraph_port.n(0)
+        let prune = petgraph_port.n(2)
+        let nongoal = petgraph_port.n(4)
+        let ret = gr.depth_first_search(.Some(start), { event =>
+            match event {
+                .Discover(n, _) => { if n == prune { .Prune } else { .Continue } }
+                .TreeEdge(u, v) => { if v == nongoal { .Break(u) } else { .Continue } }
+                _ => { .Continue }
+            }
+        })
+        assert !(ret is .Break(_))
+    }
+}
+
+test "tests/graph.rs - filtered_post_order" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.from_edges_default<(), ()>([(0, 2), (1, 2), (0, 3), (1, 4), (2, 4), (4, 5), (3, 5)])
+        defer gr.release()
+        // map reachable nodes
+        let dfs = gr.dfs_new(petgraph_port.n(0))
+        defer dfs.release()
+        while gr.dfs_next(mut dfs) is .Some(_) {}
+
+        let map = dfs.discovered()
+        defer map.release()
+        let _ = gr.add_edge(petgraph_port.n(0), petgraph_port.n(1), ())
+        let po: Vec<petgraph.Node> = []
+        let post_order = gr.post_order_new(petgraph_port.n(0))
+        defer post_order.release()
+        while gr.visited_post_order_next(map, mut post_order) is .Some(n) { po.push(n) }
+        assert !po.contains(petgraph_port.n(1))
+    }
+}
+
+// Differs: what Rust asks of each edge with `eq` comes in a list or as the closure's argument.
+test "tests/graph.rs - filter_elements" {
+    provide { petgraph.Rust } {
+        let nodes = ["A", "B", "C", "D", "E", "F"]
+        let edges: Vec<(u32, u32, i32)> = [(0, 1, 7), (2, 0, 9), (0, 3, 14), (1, 2, 10), (3, 2, 2), (3, 4, 9), (1, 5, 15), (2, 5, 11), (4, 5, 6)]
+        let g = petgraph.DiGraph.from_elements<str, i32>(petgraph.ElementList.new<str, i32>([n.clone() for n in nodes], edges.clone()))
+        defer g.release()
+        assert g.contains_edge(petgraph_port.n(1), petgraph_port.n(5))
+        let g2 = petgraph.DiGraph.from_elements<str, i32>(petgraph.ElementList.new<str, i32>([n.clone() for n in nodes], edges).filter_elements({ weight => weight != "B" }))
+        defer g2.release()
+        let _ = g.remove_node(petgraph_port.n(1))
+        assert g.is_isomorphic_matching(g2, { a, b => a == b }, { a, b => a == b })
+    }
+}
+
+// Differs: what Rust asks of each edge with `weight` comes in a list or as the closure's argument; comprehensions, loops and patterns stand for `all`.
+test "tests/graph.rs - test_edge_filtered" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.UnGraph.from_edges_<(), i32>([
+            // cycle
+            (0, 1, 7),
+            (1, 2, 9),
+            (2, 1, 14),
+            // cycle
+            (3, 4, 10),
+            (4, 5, 2),
+            (5, 3, 9),
+            // cross edges
+            (0, 3, -1),
+            (1, 4, -2),
+            (2, 5, -3),
+        ])
+        defer gr.release()
+        assert gr.connected_components() == 1
+        let positive_edges = gr.edge_filtered_from_fn_edge_references({ edge => edge >= 0 })
+        assert positive_edges.len() == 6
+        for weight in positive_edges { assert weight >= 0 }
+        assert gr.edge_filtered_from_fn_connected_components({ edge => edge >= 0 }) == 2
+
+        let dfs = gr.edge_filtered_from_fn_post_order_next({ edge => edge >= 0 }, petgraph_port.n(0))
+        defer dfs.release()
+
+        for node in [0u64, 1, 2] { assert dfs.is_visited(node) }
+        for node in [3u64, 4, 5] { assert !dfs.is_visited(node) }
+    }
+}
+
+test "tests/graph.rs - test_dominators_simple_fast" {
+    provide { petgraph.Rust } {
+        // Construct the following graph:
+        //
+        //                                  .-----.
+        //                                  |     <--------------------------------.
+        //          .--------+--------------|  r  |--------------.                 |
+        //          |        |              |     |              |                 |
+        //          |        |              '-----'              |                 |
+        //          |     .--V--.                             .--V--.              |
+        //          |     |     |                             |     |              |
+        //          |     |  b  |                             |  c  |--------.     |
+        //          |     |     |                             |     |        |     |
+        //          |     '-----'                             '-----'        |     |
+        //       .--V--.     |                                   |        .--V--.  |
+        //       |     |     |                                   |        |     |  |
+        //       |  a  <-----+                                   |   .----|  g  |  |
+        //       |     |     |                              .----'   |    |     |  |
+        //       '-----'     |                              |        |    '-----'  |
+        //          |        |                              |        |       |     |
+        //       .--V--.     |    .-----.                .--V--.     |       |     |
+        //       |     |     |    |     |                |     |     |       |     |
+        //       |  d  <-----+---->  e  <----.           |  f  |     |       |     |
+        //       |     |          |     |    |           |     |     |       |     |
+        //       '-----'          '-----'    |           '-----'     |       |     |
+        //          |     .-----.    |       |              |        |    .--V--.  |
+        //          |     |     |    |       |              |      .-'    |     |  |
+        //          '----->  l  |    |       |              |      |      |  j  |  |
+        //                |     |    '--.    |              |      |      |     |  |
+        //                '-----'       |    |              |      |      '-----'  |
+        //                   |       .--V--. |              |   .--V--.      |     |
+        //                   |       |     | |              |   |     |      |     |
+        //                   '------->  h  |-'              '--->  i  <------'     |
+        //                           |     |          .--------->     |            |
+        //                           '-----'          |         '-----'            |
+        //                              |          .-----.         |               |
+        //                              |          |     |         |               |
+        //                              '---------->  k  <---------'               |
+        //                                         |     |                         |
+        //                                         '-----'                         |
+        //                                            |                            |
+        //                                            '----------------------------'
+        //
+        // This graph has the following dominator tree:
+        //
+        //     r
+        //     |-- a
+        //     |-- b
+        //     |-- c
+        //     |   |-- f
+        //     |   `-- g
+        //     |       `-- j
+        //     |-- d
+        //     |   `-- l
+        //     |-- e
+        //     |-- i
+        //     |-- k
+        //     `-- h
+        //
+        // This graph and dominator tree are taken from figures 1 and 2 of "A Fast
+        // Algorithm for Finding Dominators in a Flowgraph" by Lengauer et al:
+        // http://www.cs.princeton.edu/courses/archive/spr03/cs423/download/dominators.pdf.
+
+        let graph = petgraph.DiGraph.new<str, ()>()
+        defer graph.release()
+
+        let r = graph.add_node("r")
+        let a = graph.add_node("a")
+        let b = graph.add_node("b")
+        let c = graph.add_node("c")
+        let d = graph.add_node("d")
+        let e = graph.add_node("e")
+        let f = graph.add_node("f")
+        let g = graph.add_node("g")
+        let h = graph.add_node("h")
+        let i = graph.add_node("i")
+        let j = graph.add_node("j")
+        let k = graph.add_node("k")
+        let l = graph.add_node("l")
+
+        let _ = graph.add_edge(r, a, ())
+        let _ = graph.add_edge(r, b, ())
+        let _ = graph.add_edge(r, c, ())
+        let _ = graph.add_edge(a, d, ())
+        let _ = graph.add_edge(b, a, ())
+        let _ = graph.add_edge(b, d, ())
+        let _ = graph.add_edge(b, e, ())
+        let _ = graph.add_edge(c, f, ())
+        let _ = graph.add_edge(c, g, ())
+        let _ = graph.add_edge(d, l, ())
+        let _ = graph.add_edge(e, h, ())
+        let _ = graph.add_edge(f, i, ())
+        let _ = graph.add_edge(g, i, ())
+        let _ = graph.add_edge(g, j, ())
+        let _ = graph.add_edge(h, e, ())
+        let _ = graph.add_edge(h, k, ())
+        let _ = graph.add_edge(i, k, ())
+        let _ = graph.add_edge(j, i, ())
+        let _ = graph.add_edge(k, r, ())
+        let _ = graph.add_edge(k, i, ())
+        let _ = graph.add_edge(l, h, ())
+
+        let doms = graph.simple_fast(r)
+        defer doms.release()
+
+        assert doms.root() == r
+        assert doms.immediate_dominator(r) == .None
+
+        assert doms.immediate_dominator(a) == .Some(r)
+        assert doms.immediate_dominator(b) == .Some(r)
+        assert doms.immediate_dominator(c) == .Some(r)
+        assert doms.immediate_dominator(f) == .Some(c)
+        assert doms.immediate_dominator(g) == .Some(c)
+        assert doms.immediate_dominator(j) == .Some(g)
+        assert doms.immediate_dominator(d) == .Some(r)
+        assert doms.immediate_dominator(l) == .Some(d)
+        assert doms.immediate_dominator(e) == .Some(r)
+        assert doms.immediate_dominator(i) == .Some(r)
+        assert doms.immediate_dominator(k) == .Some(r)
+        assert doms.immediate_dominator(h) == .Some(r)
+
+        let graph = graph.duplicate()
+        defer graph.release()
+        let z = graph.add_node("z")
+        let doms = graph.simple_fast(r)
+        defer doms.release()
+        assert doms.immediate_dominator(z) == .None
+    }
+}
+
+test "tests/graph.rs - test_try_add_node" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph8.with_capacity(256, 0)
+        defer graph.release()
+        for i in 0..255u64 { assert graph.try_add_node(())? == petgraph_port.n(i) }
+        assert (try graph.try_add_node(())) == .Err(.NodeIxLimit)
+    }
+}
+
+test "tests/graph.rs - test_try_add_edge" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph8.with_capacity(1, 512)
+        defer graph.release()
+        let a = graph.try_add_node(())?
+
+        assert (try graph.try_add_edge(a, petgraph_port.n(10), ())) == .Err(.NodeOutBounds)
+        for i in 0..255u64 { assert graph.try_add_edge(a, a, ())? == petgraph_port.e(i) }
+
+        assert (try graph.try_add_edge(a, a, ())) == .Err(.EdgeIxLimit)
+    }
+}
+
+@derive(Default, Eq, Ord, Show)
+struct Record {
+    a: i32
+    b: str
+}
+
+test "tests/graph.rs - test_neighbors_iteration_order" {
+    provide { petgraph.Rust } {
+        // The test graph looks like this:
+        //      5
+        //      |
+        //      v
+        // 0 -> 1 -> 3
+        // |    |
+        // v    v
+        // 2    4
+        let g = petgraph.DiGraph.from_edges_default<(), ()>([(0, 1), (0, 2), (1, 4), (1, 3), (5, 1)])
+        defer g.release()
+
+        let neighbors_0_dir = [x for x in g.neighbors(g.from_index(0))]
+        let neighbors_1_dir = [x for x in g.neighbors(g.from_index(1))]
+
+        assert neighbors_0_dir == [
+                g.from_index(2),
+                g.from_index(1)
+            ]
+        assert neighbors_1_dir == [
+                g.from_index(3),
+                g.from_index(4)
+            ]
+
+        let g = petgraph.UnGraph.from_edges_default<(), ()>([(0, 1), (0, 2), (1, 4), (1, 3), (5, 1)])
+        defer g.release()
+
+        let neighbors_0_undir = [x for x in g.neighbors(g.from_index(0))]
+        let neighbors_1_undir = [x for x in g.neighbors(g.from_index(1))]
+
+        assert neighbors_0_undir == [
+                g.from_index(2),
+                g.from_index(1)
+            ]
+        assert neighbors_1_undir == [
+                g.from_index(3),
+                g.from_index(4),
+                g.from_index(5),
+                g.from_index(0)
+            ]
+    }
+}
+
+test "tests/graph.rs - test_neighbors_directed_iteration_order" {
+    provide { petgraph.Rust } {
+        // The test graph looks like this:
+        //      5
+        //      |
+        //      v
+        // 0 -> 1 -> 3
+        // |    |
+        // v    v
+        // 2    4
+        let g = petgraph.DiGraph.from_edges_default<(), ()>([(0, 1), (0, 2), (1, 4), (1, 3), (5, 1)])
+        defer g.release()
+
+        let neighbors_0_outgoing_dir = [x for x in g.neighbors_directed(g.from_index(0), .Outgoing)]
+        let neighbors_0_incoming_dir = [x for x in g.neighbors_directed(g.from_index(0), .Incoming)]
+        let neighbors_1_outgoing_dir = [x for x in g.neighbors_directed(g.from_index(1), .Outgoing)]
+        let neighbors_1_incoming_dir = [x for x in g.neighbors_directed(g.from_index(1), .Incoming)]
+
+        assert neighbors_0_outgoing_dir == [
+                g.from_index(2),
+                g.from_index(1)
+            ]
+        assert neighbors_0_incoming_dir == []
+        assert neighbors_1_outgoing_dir == [
+                g.from_index(3),
+                g.from_index(4)
+            ]
+        assert neighbors_1_incoming_dir == [
+                g.from_index(5),
+                g.from_index(0)
+            ]
+
+        let g = petgraph.UnGraph.from_edges_default<(), ()>([(0, 1), (0, 2), (1, 4), (1, 3), (5, 1)])
+        defer g.release()
+
+        let neighbors_0_outgoing_undir = [x for x in g.neighbors_directed(g.from_index(0), .Outgoing)]
+        let neighbors_0_incoming_undir = [x for x in g.neighbors_directed(g.from_index(0), .Incoming)]
+        let neighbors_1_outgoing_undir = [x for x in g.neighbors_directed(g.from_index(1), .Outgoing)]
+        let neighbors_1_incoming_undir = [x for x in g.neighbors_directed(g.from_index(1), .Incoming)]
+
+        assert neighbors_0_outgoing_undir == [
+                g.from_index(2),
+                g.from_index(1)
+            ]
+        assert neighbors_0_incoming_undir == [
+                g.from_index(2),
+                g.from_index(1)
+            ]
+        assert neighbors_1_outgoing_undir == [
+                g.from_index(3),
+                g.from_index(4),
+                g.from_index(5),
+                g.from_index(0)
+            ]
+        assert neighbors_1_incoming_undir == [
+                g.from_index(3),
+                g.from_index(4),
+                g.from_index(5),
+                g.from_index(0)
+            ]
+    }
+}
+
+test "tests/graph.rs - test_neighbors_undirected_iteration_order" {
+    provide { petgraph.Rust } {
+        // The test graph looks like this:
+        //      5
+        //      |
+        //      v
+        // 0 -> 1 -> 3
+        // |    |
+        // v    v
+        // 2    4
+        let g = petgraph.DiGraph.from_edges_default<(), ()>([(0, 1), (0, 2), (1, 4), (1, 3), (5, 1)])
+        defer g.release()
+
+        let neighbors_0_outgoing_dir = [x for x in g.neighbors_undirected(g.from_index(0))]
+        let neighbors_0_incoming_dir = [x for x in g.neighbors_undirected(g.from_index(0))]
+        let neighbors_1_outgoing_dir = [x for x in g.neighbors_undirected(g.from_index(1))]
+        let neighbors_1_incoming_dir = [x for x in g.neighbors_undirected(g.from_index(1))]
+
+        assert neighbors_0_outgoing_dir == [
+                g.from_index(2),
+                g.from_index(1)
+            ]
+        assert neighbors_0_incoming_dir == [
+                g.from_index(2),
+                g.from_index(1)
+            ]
+        assert neighbors_1_outgoing_dir == [
+                g.from_index(3),
+                g.from_index(4),
+                g.from_index(5),
+                g.from_index(0)
+            ]
+        assert neighbors_1_incoming_dir == [
+                g.from_index(3),
+                g.from_index(4),
+                g.from_index(5),
+                g.from_index(0)
+            ]
+
+        let g = petgraph.UnGraph.from_edges_default<(), ()>([(0, 1), (0, 2), (1, 4), (1, 3), (5, 1)])
+        defer g.release()
+
+        let neighbors_0_outgoing_undir = [x for x in g.neighbors_undirected(g.from_index(0))]
+        let neighbors_0_incoming_undir = [x for x in g.neighbors_undirected(g.from_index(0))]
+        let neighbors_1_outgoing_undir = [x for x in g.neighbors_undirected(g.from_index(1))]
+        let neighbors_1_incoming_undir = [x for x in g.neighbors_undirected(g.from_index(1))]
+
+        assert neighbors_0_outgoing_undir == [
+                g.from_index(2),
+                g.from_index(1)
+            ]
+        assert neighbors_0_incoming_undir == [
+                g.from_index(2),
+                g.from_index(1)
+            ]
+        assert neighbors_1_outgoing_undir == [
+                g.from_index(3),
+                g.from_index(4),
+                g.from_index(5),
+                g.from_index(0)
+            ]
+        assert neighbors_1_incoming_undir == [
+                g.from_index(3),
+                g.from_index(4),
+                g.from_index(5),
+                g.from_index(0)
+            ]
+    }
+}
+
+// Differs: what Rust asks of each edge with `id` comes in a list or as the closure's argument; comprehensions, loops and patterns stand for `map`.
+test "tests/graph.rs - test_edges_iteration_order" {
+    provide { petgraph.Rust } {
+        // The test graph looks like this:
+        //      5
+        //      |
+        //      v
+        // 0 -> 1 -> 3
+        // |    |
+        // v    v
+        // 2    4
+        let g = petgraph.DiGraph.from_edges_default<(), ()>([(0, 1), (0, 2), (1, 4), (1, 3), (5, 1)])
+        defer g.release()
+
+        let edges_0_dir = petgraph_port.ids(g.edges(g.from_index(0)).listed())
+        let edges_1_dir = petgraph_port.ids(g.edges(g.from_index(1)).listed())
+
+        assert edges_0_dir == [
+                petgraph_port.some(g.find_edge(g.from_index(0), g.from_index(2))),
+                petgraph_port.some(g.find_edge(g.from_index(0), g.from_index(1)))
+            ]
+        assert edges_1_dir == [
+                petgraph_port.some(g.find_edge(g.from_index(1), g.from_index(3))),
+                petgraph_port.some(g.find_edge(g.from_index(1), g.from_index(4))),
+            ]
+
+        let g = petgraph.UnGraph.from_edges_default<(), ()>([(0, 1), (0, 2), (1, 4), (1, 3), (5, 1)])
+        defer g.release()
+
+        let edges_0_undir = petgraph_port.ids(g.edges(g.from_index(0)).listed())
+        let edges_1_undir = petgraph_port.ids(g.edges(g.from_index(1)).listed())
+
+        assert edges_0_undir == [
+                petgraph_port.some(g.find_edge(g.from_index(0), g.from_index(2))),
+                petgraph_port.some(g.find_edge(g.from_index(0), g.from_index(1))),
+            ]
+
+        assert edges_1_undir == [
+                petgraph_port.some(g.find_edge(g.from_index(1), g.from_index(3))),
+                petgraph_port.some(g.find_edge(g.from_index(1), g.from_index(4))),
+                petgraph_port.some(g.find_edge(g.from_index(1), g.from_index(5))),
+                petgraph_port.some(g.find_edge(g.from_index(1), g.from_index(0)))
+            ]
+    }
+}
+
+// Differs: what Rust asks of each edge with `id` comes in a list or as the closure's argument; comprehensions, loops and patterns stand for `map`.
+test "tests/graph.rs - test_edges_directed_iteration_order" {
+    provide { petgraph.Rust } {
+        // The test graph looks like this:
+        //      5
+        //      |
+        //      v
+        // 0 -> 1 -> 3
+        // |    |
+        // v    v
+        // 2    4
+        let g = petgraph.DiGraph.from_edges_default<(), ()>([(0, 1), (0, 2), (1, 4), (1, 3), (5, 1)])
+        defer g.release()
+
+        let edges_directed_0_outgoing_dir = petgraph_port.ids(g.edges_directed(g.from_index(0), .Outgoing).listed())
+        let edges_directed_0_incoming_dir = petgraph_port.ids(g.edges_directed(g.from_index(0), .Incoming).listed())
+        let edges_directed_1_outgoing_dir = petgraph_port.ids(g.edges_directed(g.from_index(1), .Outgoing).listed())
+        let edges_directed_1_incoming_dir = petgraph_port.ids(g.edges_directed(g.from_index(1), .Incoming).listed())
+
+        assert edges_directed_0_outgoing_dir == [
+                petgraph_port.some(g.find_edge(g.from_index(0), g.from_index(2))),
+                petgraph_port.some(g.find_edge(g.from_index(0), g.from_index(1)))
+            ]
+        assert edges_directed_0_incoming_dir == []
+        assert edges_directed_1_outgoing_dir == [
+                petgraph_port.some(g.find_edge(g.from_index(1), g.from_index(3))),
+                petgraph_port.some(g.find_edge(g.from_index(1), g.from_index(4)))
+            ]
+        assert edges_directed_1_incoming_dir == [
+                petgraph_port.some(g.find_edge(g.from_index(5), g.from_index(1))),
+                petgraph_port.some(g.find_edge(g.from_index(0), g.from_index(1)))
+            ]
+
+        let g = petgraph.UnGraph.from_edges_default<(), ()>([(0, 1), (0, 2), (1, 4), (1, 3), (5, 1)])
+        defer g.release()
+
+        let edges_directed_0_outgoing_undir = petgraph_port.ids(g.edges_directed(g.from_index(0), .Outgoing).listed())
+        let edges_directed_0_incoming_undir = petgraph_port.ids(g.edges_directed(g.from_index(0), .Incoming).listed())
+        let edges_directed_1_outgoing_undir = petgraph_port.ids(g.edges_directed(g.from_index(1), .Outgoing).listed())
+        let edges_directed_1_incoming_undir = petgraph_port.ids(g.edges_directed(g.from_index(1), .Incoming).listed())
+
+        assert edges_directed_0_outgoing_undir == [
+                petgraph_port.some(g.find_edge(g.from_index(0), g.from_index(2))),
+                petgraph_port.some(g.find_edge(g.from_index(0), g.from_index(1)))
+            ]
+        assert edges_directed_0_incoming_undir == [
+                petgraph_port.some(g.find_edge(g.from_index(0), g.from_index(2))),
+                petgraph_port.some(g.find_edge(g.from_index(0), g.from_index(1)))
+            ]
+        assert edges_directed_1_outgoing_undir == [
+                petgraph_port.some(g.find_edge(g.from_index(1), g.from_index(3))),
+                petgraph_port.some(g.find_edge(g.from_index(1), g.from_index(4))),
+                petgraph_port.some(g.find_edge(g.from_index(1), g.from_index(5))),
+                petgraph_port.some(g.find_edge(g.from_index(1), g.from_index(0)))
+            ]
+        assert edges_directed_1_incoming_undir == [
+                petgraph_port.some(g.find_edge(g.from_index(1), g.from_index(3))),
+                petgraph_port.some(g.find_edge(g.from_index(1), g.from_index(4))),
+                petgraph_port.some(g.find_edge(g.from_index(1), g.from_index(5))),
+                petgraph_port.some(g.find_edge(g.from_index(1), g.from_index(0)))
+            ]
+    }
+}
+
+// Differs: what Rust asks of each edge with `id` comes in a list or as the closure's argument; comprehensions, loops and patterns stand for `map`.
+test "tests/graph.rs - test_edges_connecting_iteration_order" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiGraph.new<(), u8>()
+        defer g.release()
+
+        let node_zero = g.add_node(())
+        let node_one = g.add_node(())
+
+        // Edges from node_zero to node_one
+        let edge_zero = g.add_edge(node_zero, node_one, 1)
+        let edge_one = g.add_edge(node_zero, node_one, 2)
+        let edge_two = g.add_edge(node_zero, node_one, 3)
+
+        // Edges from node_one to node_zero
+        let edge_three = g.add_edge(node_one, node_zero, 4)
+        let edge_four = g.add_edge(node_one, node_zero, 5)
+        let edge_five = g.add_edge(node_one, node_zero, 6)
+
+        let edges_connecting_one_to_two = petgraph_port.ids(g.edges_connecting(node_zero, node_one).listed())
+
+        assert edges_connecting_one_to_two == [edge_two, edge_one, edge_zero]
+
+        let edges_connecting_two_to_one = petgraph_port.ids(g.edges_connecting(node_one, node_zero).listed())
+
+        assert edges_connecting_two_to_one == [edge_five, edge_four, edge_three]
+
+        let g = petgraph.UnGraph.new_undirected<(), u8>()
+        defer g.release()
+
+        let node_zero = g.add_node(())
+        let node_one = g.add_node(())
+
+        // Edges from node_zero to node_one
+        let edge_zero = g.add_edge(node_zero, node_one, 1)
+        let edge_one = g.add_edge(node_zero, node_one, 2)
+        let edge_two = g.add_edge(node_zero, node_one, 3)
+
+        // Edges from node_one to node_zero
+        let edge_three = g.add_edge(node_one, node_zero, 4)
+        let edge_four = g.add_edge(node_one, node_zero, 5)
+        let edge_five = g.add_edge(node_one, node_zero, 6)
+
+        let edges_connecting_one_to_two = petgraph_port.ids(g.edges_connecting(node_zero, node_one).listed())
+
+        assert edges_connecting_one_to_two == [edge_two, edge_one, edge_zero, edge_five, edge_four, edge_three]
+
+        let edges_connecting_two_to_one = petgraph_port.ids(g.edges_connecting(node_one, node_zero).listed())
+
+        assert edges_connecting_two_to_one == [edge_five, edge_four, edge_three, edge_two, edge_one, edge_zero]
+    }
+}

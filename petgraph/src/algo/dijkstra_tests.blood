@@ -1,0 +1,130 @@
+namespace petgraph_port
+
+test "src/algo/dijkstra.rs - algo::dijkstra::bidirectional_dijkstra (line 252)" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.new<(), ()>()
+        defer graph.release()
+        let a = graph.add_node(())
+        let b = graph.add_node(())
+        let c = graph.add_node(())
+        let d = graph.add_node(())
+        let e = graph.add_node(())
+        let f = graph.add_node(())
+        let g = graph.add_node(())
+        let h = graph.add_node(())
+
+        graph.extend_with_edges_default(petgraph_port.plain([
+            (a, b),
+            (b, c),
+            (c, d),
+            (d, a),
+            (e, f),
+            (b, e),
+            (f, g),
+            (g, h),
+            (h, e),
+        ]))
+        // a ----> b ----> e ----> f
+        // ^       |       ^       |
+        // |       v       |       v
+        // d <---- c       h <---- g
+
+        let result = graph.bidirectional_dijkstra(a, g, { _ => 1 })
+        assert result == .Some(4)
+    }
+}
+
+// Differs: two maps are equal: their length and each entry are compared.
+test "src/algo/dijkstra.rs - algo::dijkstra::dijkstra (line 40)" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.new<(), ()>()
+        defer graph.release()
+        let a = graph.add_node(()) // node with no weight
+        let b = graph.add_node(())
+        let c = graph.add_node(())
+        let d = graph.add_node(())
+        let e = graph.add_node(())
+        let f = graph.add_node(())
+        let g = graph.add_node(())
+        let h = graph.add_node(())
+        // z will be in another connected component
+        let z = graph.add_node(())
+
+        graph.extend_with_edges_default(petgraph_port.plain([
+            (a, b),
+            (b, c),
+            (c, d),
+            (d, a),
+            (e, f),
+            (b, e),
+            (f, g),
+            (g, h),
+            (h, e),
+        ]))
+        // a ----> b ----> e ----> f
+        // ^       |       ^       |
+        // |       v       |       v
+        // d <---- c       h <---- g
+
+        let expected_res: Vec<(petgraph.Node, i32)> = [
+            (a, 3),
+            (b, 0),
+            (c, 1),
+            (d, 2),
+            (e, 1),
+            (f, 2),
+            (g, 3),
+            (h, 4),
+        ]
+        let res = graph.dijkstra(b, .None, { _ => 1 })
+        assert res.len() == expected_res.len()
+        for (node, cost) in expected_res { assert res.get(node)? == cost }
+        // z is not inside res because there is not path from b to z.
+    }
+}
+
+// Differs: two maps are equal: their length and each entry are compared.
+test "src/algo/dijkstra.rs - algo::dijkstra::with_dynamic_goal (line 120)" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.new<(), ()>()
+        defer graph.release()
+        let a = graph.add_node(()) // node with no weight
+        let b = graph.add_node(())
+        let c = graph.add_node(())
+        let d = graph.add_node(())
+        let e = graph.add_node(())
+        let f = graph.add_node(())
+        let g = graph.add_node(())
+        let h = graph.add_node(())
+        // z will be in another connected component
+        let z = graph.add_node(())
+
+        graph.extend_with_edges_default(petgraph_port.plain([
+            (a, b),
+            (b, c),
+            (c, d),
+            (d, a),
+            (e, f),
+            (b, e),
+            (f, g),
+            (g, h),
+            (h, e),
+        ]))
+        // a ----> b ----> e ----> f
+        // ^       |       ^       |
+        // |       v       |       v
+        // d <---- c       h <---- g
+
+        let expected_res: Vec<(petgraph.Node, i32)> = [
+            (b, 0),
+            (c, 1),
+            (d, 2),
+            (e, 1),
+            (f, 2),
+        ]
+        let res = graph.with_dynamic_goal(b, { node => node == d || node == f }, { _ => 1 })
+        assert res.scores.len() == expected_res.len()
+        for (node, cost) in expected_res { assert res.scores.get(node)? == cost }
+        assert res.goal_node == .Some(d) || res.goal_node == .Some(f)
+    }
+}

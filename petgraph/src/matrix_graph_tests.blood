@@ -1,0 +1,591 @@
+namespace petgraph_port
+
+test "matrix_graph::tests::test_new" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.new<i32, i32>()
+        defer g.release()
+        assert g.node_count() == 0
+        assert g.edge_count() == 0
+    }
+}
+
+test "matrix_graph::tests::test_default" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.default<i32, i32>()
+        defer g.release()
+        assert g.node_count() == 0
+        assert g.edge_count() == 0
+    }
+}
+
+test "matrix_graph::tests::test_with_capacity" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.with_capacity<i32, i32>(10)
+        defer g.release()
+        assert g.node_count() == 0
+        assert g.edge_count() == 0
+    }
+}
+
+test "matrix_graph::tests::test_node_indexing" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.new<u32, ()>()
+        defer g.release()
+        let a = g.add_node('a')
+        let b = g.add_node('b')
+        assert g.node_count() == 2
+        assert g.edge_count() == 0
+        assert g.index_node_index(a) == 'a'
+        assert g.index_node_index(b) == 'b'
+    }
+}
+
+test "matrix_graph::tests::test_remove_node" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.new<u32, ()>()
+        defer g.release()
+        let a = g.add_node('a')
+
+        let _ = g.remove_node(a)
+
+        assert g.node_count() == 0
+        assert g.edge_count() == 0
+    }
+}
+
+test "matrix_graph::tests::test_add_edge" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.new<u32, ()>()
+        defer g.release()
+        let a = g.add_node('a')
+        let b = g.add_node('b')
+        let c = g.add_node('c')
+        let _ = g.add_edge(a, b, ())
+        let _ = g.add_edge(b, c, ())
+        assert g.node_count() == 3
+        assert g.edge_count() == 2
+    }
+}
+
+test "matrix_graph::tests::test_add_edge_with_extension" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.new<u8, ()>()
+        defer g.release()
+        let _n0 = g.add_node(0)
+        let n1 = g.add_node(1)
+        let n2 = g.add_node(2)
+        let n3 = g.add_node(3)
+        let n4 = g.add_node(4)
+        let _n5 = g.add_node(5)
+        let _ = g.add_edge(n2, n1, ())
+        let _ = g.add_edge(n2, n3, ())
+        let _ = g.add_edge(n2, n4, ())
+        assert g.node_count() == 6
+        assert g.edge_count() == 3
+        assert g.has_edge(n2, n1)
+        assert g.has_edge(n2, n3)
+        assert g.has_edge(n2, n4)
+    }
+}
+
+test "matrix_graph::tests::test_has_edge" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.new<u32, ()>()
+        defer g.release()
+        let a = g.add_node('a')
+        let b = g.add_node('b')
+        let c = g.add_node('c')
+        let _ = g.add_edge(a, b, ())
+        let _ = g.add_edge(b, c, ())
+        assert g.has_edge(a, b)
+        assert g.has_edge(b, c)
+        assert !g.has_edge(a, c)
+        assert !g.has_edge(petgraph_port.n(10), petgraph_port.n(100)) // Non-existent nodes.
+    }
+}
+
+test "matrix_graph::tests::test_matrix_resize" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.with_capacity<u8, ()>(3)
+        defer g.release()
+        let n0 = g.add_node(0)
+        let n1 = g.add_node(1)
+        let n2 = g.add_node(2)
+        let n3 = g.add_node(3)
+        let _ = g.add_edge(n1, n0, ())
+        let _ = g.add_edge(n1, n1, ())
+        // Triggers a resize from capacity 3 to 4
+        let _ = g.add_edge(n2, n3, ())
+        assert g.node_count() == 4
+        assert g.edge_count() == 3
+        assert g.has_edge(n1, n0)
+        assert g.has_edge(n1, n1)
+        assert g.has_edge(n2, n3)
+    }
+}
+
+test "matrix_graph::tests::test_add_edge_with_weights" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.new<u32, bool>()
+        defer g.release()
+        let a = g.add_node('a')
+        let b = g.add_node('b')
+        let c = g.add_node('c')
+        let _ = g.add_edge(a, b, true)
+        let _ = g.add_edge(b, c, false)
+        assert g.edge_weight(a, b)
+        assert !g.edge_weight(b, c)
+    }
+}
+
+test "matrix_graph::tests::test_add_edge_with_weights_undirected" {
+    provide { petgraph.Rust } {
+        let g = petgraph.UnMatrix.new_undirected<u32, str>()
+        defer g.release()
+        let a = g.add_node('a')
+        let b = g.add_node('b')
+        let c = g.add_node('c')
+        let d = g.add_node('d')
+        let _ = g.add_edge(a, b, "ab")
+        let _ = g.add_edge(a, a, "aa")
+        let _ = g.add_edge(b, c, "bc")
+        let _ = g.add_edge(d, d, "dd")
+        assert g.edge_weight(a, b) == "ab"
+        assert g.edge_weight(b, c) == "bc"
+    }
+}
+
+test "matrix_graph::tests::test_clear" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.new<u32, ()>()
+        defer g.release()
+        let a = g.add_node('a')
+        let b = g.add_node('b')
+        let c = g.add_node('c')
+        assert g.node_count() == 3
+
+        let _ = g.add_edge(a, b, ())
+        let _ = g.add_edge(b, c, ())
+        let _ = g.add_edge(c, a, ())
+        assert g.edge_count() == 3
+
+        g.clear()
+
+        assert g.node_count() == 0
+        assert g.edge_count() == 0
+
+        let a = g.add_node('a')
+        let b = g.add_node('b')
+        let c = g.add_node('c')
+        assert g.node_count() == 3
+        assert g.edge_count() == 0
+
+        assert [x for x in g.neighbors_directed(a, .Incoming)] == []
+        assert [x for x in g.neighbors_directed(b, .Incoming)] == []
+        assert [x for x in g.neighbors_directed(c, .Incoming)] == []
+
+        assert [x for x in g.neighbors_directed(a, .Outgoing)] == []
+        assert [x for x in g.neighbors_directed(b, .Outgoing)] == []
+        assert [x for x in g.neighbors_directed(c, .Outgoing)] == []
+    }
+}
+
+test "matrix_graph::tests::test_clear_undirected" {
+    provide { petgraph.Rust } {
+        let g = petgraph.UnMatrix.new_undirected<u32, ()>()
+        defer g.release()
+        let a = g.add_node('a')
+        let b = g.add_node('b')
+        let c = g.add_node('c')
+        assert g.node_count() == 3
+
+        let _ = g.add_edge(a, b, ())
+        let _ = g.add_edge(b, c, ())
+        let _ = g.add_edge(c, a, ())
+        assert g.edge_count() == 3
+
+        g.clear()
+
+        assert g.node_count() == 0
+        assert g.edge_count() == 0
+
+        let a = g.add_node('a')
+        let b = g.add_node('b')
+        let c = g.add_node('c')
+        assert g.node_count() == 3
+        assert g.edge_count() == 0
+
+        assert [x for x in g.neighbors(a)] == []
+        assert [x for x in g.neighbors(b)] == []
+        assert [x for x in g.neighbors(c)] == []
+    }
+}
+
+test "matrix_graph::tests::test_neighbors" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.new<u32, ()>()
+        defer g.release()
+        let a = g.add_node('a')
+        let b = g.add_node('b')
+        let c = g.add_node('c')
+        let _ = g.add_edge(a, b, ())
+        let _ = g.add_edge(a, c, ())
+
+        let a_neighbors = petgraph_port.in_order([x for x in g.neighbors(a)])
+        assert a_neighbors == [b, c]
+
+        let b_neighbors = petgraph_port.in_order([x for x in g.neighbors(b)])
+        assert b_neighbors == []
+
+        let c_neighbors = petgraph_port.in_order([x for x in g.neighbors(c)])
+        assert c_neighbors == []
+    }
+}
+
+test "matrix_graph::tests::test_neighbors_undirected" {
+    provide { petgraph.Rust } {
+        let g = petgraph.UnMatrix.new_undirected<u32, ()>()
+        defer g.release()
+        let a = g.add_node('a')
+        let b = g.add_node('b')
+        let c = g.add_node('c')
+        let _ = g.add_edge(a, b, ())
+        let _ = g.add_edge(a, c, ())
+
+        let a_neighbors = petgraph_port.in_order([x for x in g.neighbors(a)])
+        assert a_neighbors == [b, c]
+
+        let b_neighbors = petgraph_port.in_order([x for x in g.neighbors(b)])
+        assert b_neighbors == [a]
+
+        let c_neighbors = petgraph_port.in_order([x for x in g.neighbors(c)])
+        assert c_neighbors == [a]
+    }
+}
+
+test "matrix_graph::tests::test_remove_node_and_edges" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.new<u32, ()>()
+        defer g.release()
+        let a = g.add_node('a')
+        let b = g.add_node('b')
+        let c = g.add_node('c')
+        let _ = g.add_edge(a, b, ())
+        let _ = g.add_edge(b, c, ())
+        let _ = g.add_edge(c, a, ())
+
+        // removing b should break the `a -> b` and `b -> c` edges
+        let _ = g.remove_node(b)
+
+        assert g.node_count() == 2
+
+        let a_neighbors = petgraph_port.in_order([x for x in g.neighbors(a)])
+        assert a_neighbors == []
+
+        let c_neighbors = petgraph_port.in_order([x for x in g.neighbors(c)])
+        assert c_neighbors == [a]
+    }
+}
+
+test "matrix_graph::tests::test_remove_node_and_edges_undirected" {
+    provide { petgraph.Rust } {
+        let g = petgraph.UnMatrix.new_undirected<u32, ()>()
+        defer g.release()
+        let a = g.add_node('a')
+        let b = g.add_node('b')
+        let c = g.add_node('c')
+        let _ = g.add_edge(a, b, ())
+        let _ = g.add_edge(b, c, ())
+        let _ = g.add_edge(c, a, ())
+
+        // removing a should break the `a - b` and `a - c` edges
+        let _ = g.remove_node(a)
+
+        assert g.node_count() == 2
+
+        let b_neighbors = petgraph_port.in_order([x for x in g.neighbors(b)])
+        assert b_neighbors == [c]
+
+        let c_neighbors = petgraph_port.in_order([x for x in g.neighbors(c)])
+        assert c_neighbors == [b]
+    }
+}
+
+test "matrix_graph::tests::test_node_identifiers" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.new<u32, ()>()
+        defer g.release()
+        let a = g.add_node('a')
+        let b = g.add_node('b')
+        let c = g.add_node('c')
+        let d = g.add_node('c')
+        let _ = g.add_edge(a, b, ())
+        let _ = g.add_edge(a, c, ())
+
+        let node_ids = petgraph_port.in_order([x for x in g.node_identifiers()])
+        assert node_ids == [a, b, c, d]
+    }
+}
+
+// Differs: `n` makes the index, as `node_index` does.
+test "matrix_graph::tests::test_edges_directed" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.from_edges_default<u32, bool>([
+            (0, 5),
+            (0, 2),
+            (0, 3),
+            (0, 1),
+            (1, 3),
+            (2, 3),
+            (2, 4),
+            (4, 0),
+            (6, 6),
+        ])
+        defer g.release()
+
+        assert g.edges_directed(petgraph_port.n(0), .Outgoing).listed().len() == 4
+        assert g.edges_directed(petgraph_port.n(1), .Outgoing).listed().len() == 1
+        assert g.edges_directed(petgraph_port.n(2), .Outgoing).listed().len() == 2
+        assert g.edges_directed(petgraph_port.n(3), .Outgoing).listed().len() == 0
+        assert g.edges_directed(petgraph_port.n(4), .Outgoing).listed().len() == 1
+        assert g.edges_directed(petgraph_port.n(5), .Outgoing).listed().len() == 0
+        assert g.edges_directed(petgraph_port.n(6), .Outgoing).listed().len() == 1
+
+        assert g.edges_directed(petgraph_port.n(0), .Incoming).listed().len() == 1
+        assert g.edges_directed(petgraph_port.n(1), .Incoming).listed().len() == 1
+        assert g.edges_directed(petgraph_port.n(2), .Incoming).listed().len() == 1
+        assert g.edges_directed(petgraph_port.n(3), .Incoming).listed().len() == 3
+        assert g.edges_directed(petgraph_port.n(4), .Incoming).listed().len() == 1
+        assert g.edges_directed(petgraph_port.n(5), .Incoming).listed().len() == 1
+        assert g.edges_directed(petgraph_port.n(6), .Incoming).listed().len() == 1
+    }
+}
+
+// Differs: `n` makes the index, as `node_index` does.
+test "matrix_graph::tests::test_edges_undirected" {
+    provide { petgraph.Rust } {
+        let g = petgraph.UnMatrix.from_edges_default<u32, bool>([
+            (0, 5),
+            (0, 2),
+            (0, 3),
+            (0, 1),
+            (1, 3),
+            (2, 3),
+            (2, 4),
+            (4, 0),
+            (6, 6),
+        ])
+        defer g.release()
+
+        assert g.edges(petgraph_port.n(0)).listed().len() == 5
+        assert g.edges(petgraph_port.n(1)).listed().len() == 2
+        assert g.edges(petgraph_port.n(2)).listed().len() == 3
+        assert g.edges(petgraph_port.n(3)).listed().len() == 3
+        assert g.edges(petgraph_port.n(4)).listed().len() == 2
+        assert g.edges(petgraph_port.n(5)).listed().len() == 1
+        assert g.edges(petgraph_port.n(6)).listed().len() == 1
+    }
+}
+
+// Differs: `n` makes the index, as `node_index` does.
+test "matrix_graph::tests::test_edges_of_absent_node_is_empty_iterator" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.new<u32, bool>()
+        defer g.release()
+        assert g.edges(petgraph_port.n(0)).listed().len() == 0
+    }
+}
+
+// Differs: `n` makes the index, as `node_index` does.
+test "matrix_graph::tests::test_neighbors_of_absent_node_is_empty_iterator" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.new<u32, bool>()
+        defer g.release()
+        assert [x for x in g.neighbors(petgraph_port.n(0))].len() == 0
+    }
+}
+
+test "matrix_graph::tests::test_edge_references" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.from_edges_default<u32, bool>([(0, 5), (0, 2), (0, 3), (0, 1), (1, 3), (2, 3), (2, 4), (4, 0), (6, 6)])
+        defer g.release()
+
+        assert g.edge_references_ends().len() == 9
+    }
+}
+
+test "matrix_graph::tests::test_edge_references_undirected" {
+    provide { petgraph.Rust } {
+        let g = petgraph.UnMatrix.from_edges_default<u32, bool>([(0, 5), (0, 2), (0, 3), (0, 1), (1, 3), (2, 3), (2, 4), (4, 0), (6, 6)])
+        defer g.release()
+
+        assert g.edge_references_ends().len() == 9
+    }
+}
+
+test "matrix_graph::tests::test_not_zero" {
+    provide { petgraph.Rust } {
+        let g = petgraph.NotZeroMatrix.default()
+        defer g.release()
+
+        let a = g.add_node(())
+        let b = g.add_node(())
+
+        assert !g.has_edge(a, b)
+        assert g.edge_count() == 0
+
+        g.add_edge(a, b, 12)
+
+        assert g.has_edge(a, b)
+        assert g.edge_count() == 1
+        assert g.edge_weight(a, b) == 12
+
+        let _ = g.remove_edge(a, b)
+
+        assert !g.has_edge(a, b)
+        assert g.edge_count() == 0
+    }
+}
+
+test "matrix_graph::tests::test_not_zero_asserted" {
+    provide { std.test.TrapChild, std.os.Libc, petgraph.Rust } {
+        let said = petgraph_port.panicked({ =>
+            let g = petgraph.NotZeroMatrix.default()
+            defer g.release()
+
+            let a = g.add_node(())
+            let b = g.add_node(())
+
+            g.add_edge(a, b, 0) // this should trigger an assertion
+        })?
+        assert said.contains("assertion failed: !value.is_zero()")
+    }
+}
+
+test "matrix_graph::tests::test_not_zero_float" {
+    provide { petgraph.Rust } {
+        let g = petgraph.NotZeroF32Matrix.default()
+        defer g.release()
+
+        let a = g.add_node(())
+        let b = g.add_node(())
+
+        assert !g.has_edge(a, b)
+        assert g.edge_count() == 0
+
+        g.add_edge(a, b, 12.0)
+
+        assert g.has_edge(a, b)
+        assert g.edge_count() == 1
+        assert g.edge_weight(a, b) == 12.0
+
+        let _ = g.remove_edge(a, b)
+
+        assert !g.has_edge(a, b)
+        assert g.edge_count() == 0
+    }
+}
+
+// Differs: `n` makes the index, as `node_index` does.
+test "matrix_graph::tests::test_tarjan_scc_with_removed_node" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.new<(), ()>()
+        defer g.release()
+
+        let _ = g.add_node(())
+        let b = g.add_node(())
+        let _ = g.add_node(())
+
+        let _ = g.remove_node(b)
+
+        assert g.tarjan_scc() == [[petgraph_port.n(0)], [petgraph_port.n(2)]]
+    }
+}
+
+// Differs: `n` makes the index, as `node_index` does.
+test "matrix_graph::tests::test_kosaraju_scc_with_removed_node" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.new<(), ()>()
+        defer g.release()
+
+        let _ = g.add_node(())
+        let b = g.add_node(())
+        let _ = g.add_node(())
+
+        let _ = g.remove_node(b)
+
+        assert g.kosaraju_scc() == [[petgraph_port.n(2)], [petgraph_port.n(0)]]
+    }
+}
+
+test "matrix_graph::tests::test_try_update_edge" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.new<u32, u32>()
+        defer g.release()
+        let a = g.add_node('a')
+        let b = g.add_node('b')
+        let c = g.add_node('c')
+        let _ = g.add_edge(a, b, 1)
+        let _ = g.add_edge(b, c, 2)
+        assert (try g.try_update_edge(a, b, 10)) == .Ok(.Some(1))
+        assert (try g.try_update_edge(a, b, 100)) == .Ok(.Some(10))
+        assert (try g.try_update_edge(a, c, 33)) == .Ok(.None)
+        assert (try g.try_update_edge(a, c, 66)) == .Ok(.Some(33))
+        assert (try g.try_update_edge(petgraph_port.n(10), petgraph_port.n(20), 5)) == .Err(.NodeMissed(10))
+    }
+}
+
+// Differs: the field `node_capacity` is private; that the edge between 10 and 20 is there needs as much.
+test "matrix_graph::tests::test_add_or_update_edge" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.new<u32, u32>()
+        defer g.release()
+        let a = g.add_node('a')
+        let b = g.add_node('b')
+        let c = g.add_node('c')
+        assert g.add_or_update_edge(a, b, 1)? == .None
+        assert g.add_or_update_edge(b, c, 2)? == .None
+        assert g.add_or_update_edge(a, b, 10)? == .Some(1)
+        assert g.add_or_update_edge(a, c, 33)? == .None
+        assert g.add_or_update_edge(petgraph_port.n(10), petgraph_port.n(20), 5)? == .None
+        assert g.has_edge(petgraph_port.n(10), petgraph_port.n(20))
+    }
+}
+
+test "matrix_graph::tests::test_remove_edge" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiMatrix.new<u32, u32>()
+        defer g.release()
+        let a = g.add_node('a')
+        let b = g.add_node('b')
+        let c = g.add_node('c')
+        let _ = g.add_edge(a, b, 1)
+        let _ = g.add_edge(b, c, 2)
+        assert g.try_remove_edge(a, b) == .Some(1)
+        assert g.try_remove_edge(a, b) == .None
+        assert g.try_remove_edge(a, c) == .None
+    }
+}
+
+test "matrix_graph::tests::test_try_add_node" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiMatrix8.with_capacity(255)
+        defer graph.release()
+        for i in 0..255u64 { assert graph.try_add_node(())? == petgraph_port.n(i) }
+        assert (try graph.try_add_node(())) == .Err(.NodeIxLimit)
+    }
+}
+
+// Differs: Rust only runs it or prints: what its comments say, or what the graph has then, is asserted here.
+test "src/matrix_graph.rs - matrix_graph::MatrixGraph<N,E,S,Ty,Null,Ix>::from_edges (line 657)" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiMatrix.from_edges_default<(), i32>([
+            (0, 1), (0, 2), (0, 3),
+            (1, 2), (1, 3),
+            (2, 3),
+        ])
+        defer gr.release()
+        assert gr.node_count() == 4
+        assert gr.edge_count() == 6
+    }
+}

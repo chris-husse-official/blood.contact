@@ -1,0 +1,68 @@
+namespace petgraph_port
+
+// Differs: a node is its field `index`, and no `index` is called.
+test "src/visit/dfsvisit.rs - visit::dfsvisit::depth_first_search (line 163)" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.from_edges_default<(), ()>([
+            (0, 1), (0, 2), (0, 3),
+            (1, 3),
+            (2, 3), (2, 4),
+            (4, 0), (4, 5),
+        ])
+        defer gr.release()
+
+        // record each predecessor, mapping node → node
+        let predecessor = [petgraph.node_end() for _ in 0..gr.node_count()]
+        let start = petgraph_port.n(0)
+        let goal = petgraph_port.n(5)
+        let _ = gr.depth_first_search(.Some(start), { event =>
+            if event is .TreeEdge(u, v) {
+                predecessor[v.index] = u
+                if v == goal { .Break(v) } else { .Continue }
+            } else {
+                .Continue
+            }
+        })
+
+        let next = goal
+        let path: Vec<petgraph.Node> = [next]
+        while next != start {
+            let pred = predecessor[next.index]
+            path.push(pred)
+            next = pred
+        }
+        path.reverse()
+        assert path == petgraph_port.ns([0, 2, 4, 5])
+    }
+}
+
+// Differs: what the search stopped with is asserted as well.
+test "src/visit/dfsvisit.rs - visit::dfsvisit::depth_first_search (line 202)" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.DiGraph.from_edges_default<(), ()>([(0, 1), (1, 2), (1, 1), (2, 1)])
+        defer gr.release()
+        let start = petgraph_port.n(0)
+        let back_edges = 0u64
+        let discover_time = 0u64
+        // Stop the search, the first time a BackEdge is encountered.
+        // Differs: the closure gives a `Control`; Rust takes a `Result` in its place too.
+        let result = gr.depth_first_search(.Some(start), { event =>
+            match event {
+                .Discover(_, t) => {
+                    discover_time = t
+                    .Continue
+                }
+                .BackEdge(_, to) => {
+                    back_edges += 1
+                    .Break(to)
+                }
+                _ => { .Continue }
+            }
+        })
+
+        // Even though the graph has more than one cycle,
+        // The number of back_edges visited by the search should always be 1.
+        assert back_edges == 1
+        assert result is .Break(_)
+    }
+}

@@ -1,0 +1,62 @@
+namespace petgraph_port
+
+fn bridge_nodes(g: petgraph.UnGraph<i8, i8>) -> Vec<(petgraph.Node, petgraph.Node)> needs { petgraph.Rust } { [(source, target) for (source, target, _) in g.bridges()] }
+
+// Differs: each bridge comes with its two ends and its index, so `id` and `map` are not called for it.
+test "src/algo/bridges.rs - algo::bridges::bridges (line 25)" {
+    provide { petgraph.Rust } {
+        // Create the following graph:
+        // 0----1    4
+        //      | __/|
+        // 5----2/---3
+
+        let g = petgraph.UnGraph.new_undirected<(), ()>()
+        defer g.release()
+        let n0 = g.add_node(())
+        let n1 = g.add_node(())
+        let n2 = g.add_node(())
+        let n3 = g.add_node(())
+        let n4 = g.add_node(())
+        let n5 = g.add_node(())
+        let e0 = g.add_edge(n0, n1, ())
+        let e1 = g.add_edge(n1, n2, ())
+        let e2 = g.add_edge(n2, n3, ())
+        let e3 = g.add_edge(n3, n4, ())
+        let e4 = g.add_edge(n2, n4, ())
+        let e5 = g.add_edge(n5, n2, ())
+
+        let bridges = [id for (_, _, id) in g.bridges()]
+
+        // The bridges in this graph are the undirected edges {2, 5}, {1, 2}, {0, 1}.
+        assert bridges == [e0, e1, e5]
+    }
+}
+
+// Differs: each bridge comes with its two ends and its index, so `bridges`, `map`, `source` and `target` are not called for it; Rust's list has the calls
+// inside of `bridges` itself too: `edge_references`, `from_index`, `min`, `neighbors`, `next`, `node_bound`, `pop` and `to_index`.
+test "algo::bridges::tests::test_bridges" {
+    provide { petgraph.Rust } {
+        let g = petgraph.UnGraph.new_undirected<i8, i8>()
+        defer g.release()
+        assert petgraph_port.bridge_nodes(g) == []
+        let n0 = g.add_node(0)
+        assert petgraph_port.bridge_nodes(g) == []
+        let n1 = g.add_node(1)
+        assert petgraph_port.bridge_nodes(g) == []
+        let _ = g.add_edge(n0, n1, 0)
+        assert petgraph_port.bridge_nodes(g) == [(n0, n1)]
+        let n2 = g.add_node(2)
+        assert petgraph_port.bridge_nodes(g) == [(n0, n1)]
+        let _ = g.add_edge(n2, n1, 1)
+        assert petgraph_port.bridge_nodes(g) == [(n0, n1), (n2, n1)]
+        let _ = g.add_edge(n0, n2, 2)
+        assert petgraph_port.bridge_nodes(g) == []
+        let n3 = g.add_node(3)
+        let n4 = g.add_node(4)
+        let _ = g.add_edge(n2, n3, 3)
+        let _ = g.add_edge(n3, n4, 4)
+        assert petgraph_port.bridge_nodes(g) == [(n2, n3), (n3, n4)]
+        let _ = g.add_edge(n3, n0, 5)
+        assert petgraph_port.bridge_nodes(g) == [(n3, n4)]
+    }
+}

@@ -1,0 +1,33 @@
+namespace petgraph_port
+
+test "src/algo/coloring.rs - algo::coloring::dsatur_coloring (line 32)" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.UnGraph.new_undirected<(), ()>()
+        defer graph.release()
+        let a = graph.add_node(())
+        let b = graph.add_node(())
+        let c = graph.add_node(())
+        let d = graph.add_node(())
+        let e = graph.add_node(())
+        let f = graph.add_node(())
+
+        graph.extend_with_edges_default(petgraph_port.plain([
+            (a, b),
+            (b, c),
+            (c, d),
+            (d, e),
+            (e, f),
+            (f, a),
+        ]))
+
+        // a ----- b ----- c
+        // |               |
+        // |               |
+        // |               |
+        // f ----- e------ d
+
+        let (coloring, nb_colors) = graph.dsatur_coloring()
+        assert nb_colors == 2
+        assert coloring.get(a)? != coloring.get(b)?
+    }
+}

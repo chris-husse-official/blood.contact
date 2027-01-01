@@ -1,0 +1,29 @@
+namespace petgraph_port
+
+test "src/algo/maximum_flow/dinics.rs - algo::maximum_flow::dinics::dinics (line 47)" {
+    provide { petgraph.Rust } {
+        // Example from CLRS book
+        let graph = petgraph.FlowU8.new()
+        defer graph.release()
+        let source = graph.add_node(0)
+        let _ = graph.add_node(1)
+        let _ = graph.add_node(2)
+        let _ = graph.add_node(3)
+        let _ = graph.add_node(4)
+        let destination = graph.add_node(5)
+        graph.extend_with_edges_([
+           (0, 1, 16),
+           (0, 2, 13),
+           (1, 2, 10),
+           (1, 3, 12),
+           (2, 1, 4),
+           (2, 4, 14),
+           (3, 2, 9),
+           (3, 5, 20),
+           (4, 3, 7),
+           (4, 5, 4),
+        ])
+        let (max_flow, _) = graph.dinics(source, destination)
+        assert 23 == max_flow
+    }
+}

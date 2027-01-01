@@ -1,0 +1,190 @@
+namespace petgraph_port
+
+test "tests/articulation_points.rs - art_single_node" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.UnGraph.new_undirected<str, ()>()
+        defer gr.release()
+        let _a = gr.add_node("A")
+
+        let set: Set<petgraph.Node> = Set.new()
+
+        assert gr.articulation_points() == set
+    }
+}
+
+// Differs: a comprehension stands for `map`.
+test "tests/articulation_points.rs - art_two_connected_components" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.UnGraph.new_undirected<str, ()>()
+        defer gr.release()
+        let a = gr.add_node("A")
+        let b = gr.add_node("B")
+        let c = gr.add_node("C")
+        let d = gr.add_node("D")
+        let e = gr.add_node("E")
+        let f = gr.add_node("F")
+
+        let _ = gr.add_edge(a, b, ())
+        let _ = gr.add_edge(b, c, ())
+
+        let _ = gr.add_edge(d, e, ())
+        let _ = gr.add_edge(e, f, ())
+
+        let set = petgraph_port.set_from([b, e])
+        assert gr.articulation_points() == set
+    }
+}
+
+test "tests/articulation_points.rs - art_linear_chain" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.UnGraph.new_undirected<str, ()>()
+        defer gr.release()
+        let a = gr.add_node("A")
+        let b = gr.add_node("B")
+        let c = gr.add_node("C")
+        let d = gr.add_node("D")
+
+        let _ = gr.add_edge(a, b, ())
+        let _ = gr.add_edge(b, c, ())
+        let _ = gr.add_edge(c, d, ())
+
+        let set = petgraph_port.set_from([b, c])
+
+        assert gr.articulation_points() == set
+    }
+}
+
+test "tests/articulation_points.rs - art_star_graph" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.UnGraph.new_undirected<str, ()>()
+        defer gr.release()
+        let center = gr.add_node("Center")
+        let a = gr.add_node("A")
+        let b = gr.add_node("B")
+        let c = gr.add_node("C")
+        let d = gr.add_node("D")
+
+        let _ = gr.add_edge(center, a, ())
+        let _ = gr.add_edge(center, b, ())
+        let _ = gr.add_edge(center, c, ())
+        let _ = gr.add_edge(center, d, ())
+
+        let set = petgraph_port.set_from([center])
+
+        assert gr.articulation_points() == set
+    }
+}
+
+test "tests/articulation_points.rs - art_clique" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.UnGraph.new_undirected<str, ()>()
+        defer gr.release()
+        let a = gr.add_node("A")
+        let b = gr.add_node("B")
+        let c = gr.add_node("C")
+
+        let _ = gr.add_edge(a, b, ())
+        let _ = gr.add_edge(b, c, ())
+        let _ = gr.add_edge(c, a, ())
+
+        let set: Set<petgraph.Node> = Set.new()
+
+        assert gr.articulation_points() == set
+    }
+}
+
+test "tests/articulation_points.rs - art_simple1" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.UnGraph.new_undirected<str, ()>()
+        defer gr.release()
+        let a = gr.add_node("A")
+        let b = gr.add_node("B")
+        let c = gr.add_node("C")
+        let d = gr.add_node("D")
+        let _ = gr.add_edge(a, b, ())
+        let _ = gr.add_edge(b, c, ())
+        let _ = gr.add_edge(b, d, ())
+
+        let set = petgraph_port.set_from([b])
+
+        assert gr.articulation_points() == set
+    }
+}
+
+test "tests/articulation_points.rs - art_disconnected_graph" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.UnGraph.new_undirected<str, ()>()
+        defer gr.release()
+        let a = gr.add_node("A")
+        let b = gr.add_node("B")
+        let c = gr.add_node("C")
+        let d = gr.add_node("D")
+        let e = gr.add_node("E")
+
+        let _ = gr.add_edge(a, b, ())
+        let _ = gr.add_edge(b, c, ())
+        let _ = gr.add_edge(d, e, ())
+
+        let set = petgraph_port.set_from([b])
+
+        assert gr.articulation_points() == set
+    }
+}
+
+test "tests/articulation_points.rs - art_3x3_grid" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.UnGraph.new_undirected<str, ()>()
+        defer gr.release()
+        let a = gr.add_node("A")
+        let b = gr.add_node("B")
+        let c = gr.add_node("C")
+        let d = gr.add_node("D")
+        let e = gr.add_node("E")
+        let f = gr.add_node("F")
+        let g = gr.add_node("G")
+        let h = gr.add_node("H")
+        let i = gr.add_node("I")
+
+        let _ = gr.add_edge(a, b, ())
+        let _ = gr.add_edge(b, c, ())
+
+        let _ = gr.add_edge(a, d, ())
+        let _ = gr.add_edge(b, e, ())
+        let _ = gr.add_edge(c, f, ())
+
+        let _ = gr.add_edge(d, e, ())
+        let _ = gr.add_edge(e, f, ())
+
+        let _ = gr.add_edge(d, g, ())
+        let _ = gr.add_edge(e, h, ())
+        let _ = gr.add_edge(f, i, ())
+
+        let _ = gr.add_edge(g, h, ())
+        let _ = gr.add_edge(h, i, ())
+
+        let set: Set<petgraph.Node> = Set.new()
+
+        assert gr.articulation_points() == set
+    }
+}
+
+test "tests/articulation_points.rs - art_simple2" {
+    provide { petgraph.Rust } {
+        let gr = petgraph.UnGraph.new_undirected<str, ()>()
+        defer gr.release()
+        let a = gr.add_node("A")
+        let b = gr.add_node("B")
+        let c = gr.add_node("C")
+        let d = gr.add_node("D")
+        let e = gr.add_node("E")
+
+        let _ = gr.add_edge(a, b, ())
+        let _ = gr.add_edge(b, c, ())
+        let _ = gr.add_edge(b, d, ())
+        let _ = gr.add_edge(d, e, ())
+
+        let set = petgraph_port.set_from([b, d])
+
+        assert gr.articulation_points() == set
+    }
+}

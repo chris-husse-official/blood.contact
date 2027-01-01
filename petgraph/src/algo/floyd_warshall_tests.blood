@@ -1,0 +1,104 @@
+namespace petgraph_port
+
+test "src/algo/floyd_warshall.rs - algo::floyd_warshall::floyd_warshall (line 34)" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.new<(), ()>()
+        defer graph.release()
+        let a = graph.add_node(())
+        let b = graph.add_node(())
+        let c = graph.add_node(())
+        let d = graph.add_node(())
+
+        graph.extend_with_edges_default(petgraph_port.plain([
+           (a, b),
+           (a, c),
+           (a, d),
+           (b, c),
+           (b, d),
+           (c, d)
+        ]))
+
+        let weight_map = petgraph_port.costs_of([
+           ((a, a), 0), ((a, b), 1), ((a, c), 4), ((a, d), 10),
+           ((b, b), 0), ((b, c), 2), ((b, d), 2),
+           ((c, c), 0), ((c, d), 2)
+        ])
+        //     ----- b --------
+        //    |      ^         | 2
+        //    |    1 |    4    v
+        //  2 |      a ------> c
+        //    |   10 |         | 2
+        //    |      v         v
+        //     --->  d <-------
+
+        let inf = std.i32.MAX
+        let expected_res = petgraph_port.costs_of([
+           ((a, a), 0), ((a, b), 1), ((a, c), 3), ((a, d), 3),
+           ((b, a), inf), ((b, b), 0), ((b, c), 2), ((b, d), 2),
+           ((c, a), inf), ((c, b), inf), ((c, c), 0), ((c, d), 2),
+           ((d, a), inf), ((d, b), inf), ((d, c), inf), ((d, d), 0),
+        ])
+
+        let res = graph.floyd_warshall({ edge => petgraph_port.cost_at(weight_map, edge.source(), edge.target()) ?? inf })?
+
+        let nodes = [a, b, c, d]
+        for node1 in nodes {
+            for node2 in nodes {
+                assert petgraph_port.cost_at(res, node1, node2) == petgraph_port.cost_at(expected_res, node1, node2)
+            }
+        }
+    }
+}
+
+test "src/algo/floyd_warshall.rs - algo::floyd_warshall::floyd_warshall_path (line 141)" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.DiGraph.new<(), ()>()
+        defer graph.release()
+        let a = graph.add_node(())
+        let b = graph.add_node(())
+        let c = graph.add_node(())
+        let d = graph.add_node(())
+
+        graph.extend_with_edges_default(petgraph_port.plain([
+           (a, b),
+           (a, c),
+           (a, d),
+           (b, c),
+           (b, d),
+           (c, d)
+        ]))
+
+        let weight_map = petgraph_port.costs_of([
+           ((a, a), 0), ((a, b), 1), ((a, c), 4), ((a, d), 10),
+           ((b, b), 0), ((b, c), 2), ((b, d), 2),
+           ((c, c), 0), ((c, d), 2)
+        ])
+        //     ----- b --------
+        //    |      ^         | 2
+        //    |    1 |    4    v
+        //  2 |      a ------> c
+        //    |   10 |         | 2
+        //    |      v         v
+        //     --->  d <-------
+
+        let inf = std.i32.MAX
+        let expected_res = petgraph_port.costs_of([
+           ((a, a), 0), ((a, b), 1), ((a, c), 3), ((a, d), 3),
+           ((b, a), inf), ((b, b), 0), ((b, c), 2), ((b, d), 2),
+           ((c, a), inf), ((c, b), inf), ((c, c), 0), ((c, d), 2),
+           ((d, a), inf), ((d, b), inf), ((d, c), inf), ((d, d), 0),
+        ])
+
+        let (res, prev) = graph.floyd_warshall_path({ edge => petgraph_port.cost_at(weight_map, edge.source(), edge.target()) ?? inf })?
+
+        assert prev[0][2] == .Some(1)
+
+        let nodes = [a, b, c, d]
+        for node1 in nodes {
+            for node2 in nodes {
+                assert petgraph_port.cost_at(res, node1, node2) == petgraph_port.cost_at(expected_res, node1, node2)
+            }
+        }
+
+    }
+}

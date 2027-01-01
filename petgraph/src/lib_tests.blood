@@ -1,0 +1,170 @@
+namespace petgraph_port
+
+// Differs: `n` makes the index, as `from_index` does; `Dot` is only imported in Rust, and its `with_config`.
+test "src/lib.rs - (line 14)" {
+    provide { petgraph.Rust } {
+        // Create an undirected graph with associated data
+        // of type `i32` for the nodes and `()` for the edges.
+        let g = petgraph.UnGraph.from_edges_default<i32, ()>([(0, 1), (1, 2), (2, 3), (0, 3)])
+        defer g.release()
+
+        // The graph looks like this:
+        // 0 -- 1
+        // |    |
+        // 3 -- 2
+
+        // Find the shortest path from `0` to `2` using `1` as the cost for every edge.
+        // Differs: `from_index` only makes an index, which is `n` here.
+        let node_map = g.dijkstra(petgraph_port.n(0), .Some(petgraph_port.n(2)), { _ => 1 })
+        assert node_map.get(petgraph_port.n(2))? == 2
+
+        // Get the minimum spanning tree of the graph as a new graph, and check that
+        // one edge was trimmed.
+        let mst = petgraph.UnGraph.from_elements<i32, ()>(g.min_spanning_tree())
+        defer mst.release()
+        assert g.raw_edges_().len() - 1 == mst.raw_edges_().len()
+    }
+}
+
+// Differs: `n` makes the index, as `from_index` does.
+test "src/lib.rs - (line 177)" {
+    provide { petgraph.Rust } {
+        // Create an undirected graph with associated data of type `i32` for nodes and `()` for edges.
+        let g = petgraph.UnGraph.from_edges_default<i32, ()>([(0, 1), (1, 2), (2, 3), (0, 3)])
+        defer g.release()
+
+        // Add two more edges between nodes 0 and 2, and 1 and 3
+        g.extend_with_edges_default([(0, 2), (1, 3)])
+
+        // Add another node with a weight of 5
+        let node = g.add_node(5)
+
+        // Connect the new node to node 2.
+        let _ = g.add_edge(node, petgraph_port.n(2), ())
+
+        // Differs: `from_index` only makes an index, which is `n` here.
+        let node_0 = petgraph_port.n(0)
+
+        // And then change the weight of node 0 to 10.
+        petgraph_port.set(10, g.node_weight_mut(node_0))
+        assert g.node_weight(node_0) == .Some(10)
+    }
+}
+
+// Differs: Rust only runs it or prints: what its comments say, or what the graph has then, is asserted here.
+test "src/lib.rs - (line 236)" {
+    provide { petgraph.Rust } {
+        // Create an stable and non-stable undirected graph.
+        let g_non_stable = petgraph.UnGraph.from_edges_default<i32, ()>([(0, 1), (1, 2), (2, 3), (0, 3)])
+        defer g_non_stable.release()
+        let g_stable = petgraph.StableUnGraph.from_edges_default<i32, ()>([(0, 1), (1, 2), (2, 3), (0, 3)])
+        defer g_stable.release()
+
+        // Remove node 1 and see how the node indexes change.
+        let _ = g_non_stable.remove_node(petgraph_port.n(1))
+        let _ = g_stable.remove_node(petgraph_port.n(1))
+
+        // Rust prints these, and its comments say what comes out.
+        // Its comment on the stable graph leaves out the last node: 0, 2 and 3 are left of four nodes without the second.
+        assert g_non_stable.node_identifiers() == petgraph_port.ns([0, 1, 2])
+        assert g_stable.node_identifiers() == petgraph_port.ns([0, 2, 3])
+    }
+}
+
+test "src/lib.rs - (line 287)" {
+    provide { petgraph.Rust } {
+        // Create a graph to compute the minimum spanning tree of.
+        let g = petgraph.UnGraph.from_edges_default<i32, ()>([(0, 1), (1, 2), (2, 3), (0, 3)])
+        defer g.release()
+
+        // Compute a minimum spanning tree of the graph and collect it into a new graph.
+        let mst = petgraph.UnGraph.from_elements<i32, ()>(g.min_spanning_tree())
+        defer mst.release()
+
+        // Check that the minimum spanning tree has one edge less than the original graph.
+        assert g.raw_edges_().len() - 1 == mst.raw_edges_().len()
+    }
+}
+
+// Differs: Rust only runs it or prints: what its comments say, or what the graph has then, is asserted here.
+test "src/lib.rs - (line 318)" {
+    provide { petgraph.Rust } {
+        // Create an undirected graph with city names as node data and their distances as edge data.
+        let g = petgraph.UnGraph.new_undirected<str, u32>()
+        defer g.release()
+
+        let ber = g.add_node("Berlin")
+        let del = g.add_node("New Delhi")
+        let mex = g.add_node("Mexico City")
+        let syd = g.add_node("Sydney")
+
+        // Add distances in kilometers as edge data.
+        g.extend_with_edges_(petgraph_port.plain_weighted([
+            (ber, del, 6_000),
+            (ber, mex, 10_000),
+            (ber, syd, 16_000),
+            (del, mex, 14_000),
+            (del, syd, 12_000),
+            (mex, syd, 15_000),
+        ]))
+
+        // We might now want to change up the distances to be in miles instead and to be strings.
+        let g_miles: petgraph.UnGraph<str, str> = g.map({ _, city => city.to_owned() }, { _, distance => "${(distance.to_f64() * 0.621371).round().to_i32()} miles" })
+        defer g_miles.release()
+        assert g_miles.node_weight(ber) == .Some("Berlin")
+        let miles: Vec<str> = ["3728 miles", "6214 miles", "9942 miles", "8699 miles", "7456 miles", "9321 miles"]
+        assert g_miles.edge_weights_() == miles
+    }
+}
+
+// Differs: Rust only runs it or prints: what its comments say, or what the graph has then, is asserted here; the closure gets the weight itself, which Rust
+// finds with `edge_weight` and `id`.
+test "src/lib.rs - (line 357)" {
+    provide { petgraph.Rust } {
+        // Create an undirected graph with city names as node data and their distances as edge data.
+        let g = petgraph.UnGraph.new_undirected<str, u32>()
+        defer g.release()
+
+        let ber = g.add_node("Berlin")
+        let del = g.add_node("New Delhi")
+        let mex = g.add_node("Mexico City")
+        let syd = g.add_node("Sydney")
+
+        // Add distances in kilometers as edge data.
+        g.extend_with_edges_(petgraph_port.plain_weighted([
+            (ber, del, 6_000),
+            (ber, mex, 10_000),
+            (ber, syd, 16_000),
+            (del, mex, 14_000),
+            (del, syd, 12_000),
+            (mex, syd, 15_000),
+        ]))
+
+        // Basic DOT export with automatic labels
+        // Differs: a value of Blood has its `Show` text where Rust has `Debug`, which puts a text in quotes.
+        assert g.dot_with_config([]) == r#"graph {
+    0 [ label = "Berlin" ]
+    1 [ label = "New Delhi" ]
+    2 [ label = "Mexico City" ]
+    3 [ label = "Sydney" ]
+    0 -- 1 [ label = "6000" ]
+    0 -- 2 [ label = "10000" ]
+    0 -- 3 [ label = "16000" ]
+    1 -- 2 [ label = "14000" ]
+    1 -- 3 [ label = "12000" ]
+    2 -- 3 [ label = "15000" ]
+}
+"#
+
+        // Enhanced DOT export with custom attributes
+        // Differs: the closures get the weight, which is a text, and not the graph: `edge_weight` has nothing to ask.
+        let texts = petgraph.TextUnGraph.new_undirected()
+        defer texts.release()
+        for city in ["Berlin", "New Delhi", "Mexico City", "Sydney"] { let _ = texts.add_node(city) }
+        for (a, b, distance) in g.raw_edges_() { let _ = texts.add_edge(petgraph_port.n(a.to_u64()), petgraph_port.n(b.to_u64()), "$distance") }
+        let fancy_dot = texts.dot_with_attr_getters([], { distance => if distance.len() == 5 && distance > "12500" { "style=dashed, penwidth=3" } else { "style=solid" } }, { _ => "" })
+        assert fancy_dot.contains("    0 -- 1 [ label = \"\\\"6000\\\"\" style=solid]\n")
+        assert fancy_dot.contains("    0 -- 3 [ label = \"\\\"16000\\\"\" style=dashed, penwidth=3]\n")
+        assert fancy_dot.contains("    1 -- 3 [ label = \"\\\"12000\\\"\" style=solid]\n")
+    }
+}

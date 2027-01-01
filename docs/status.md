@@ -3,7 +3,7 @@
 State of 2027-01-01, with the fork of Blood at `5231de34`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
 How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [porting.md](porting.md), speed in [performance.md](performance.md).
 
-**In short:** 34 Rust crates are used from Blood, in 23 test packages with 730 tests, in `opendal/`, `tantivy/`, `datafusion/`, `wasmtime/` and `typst/` with 82, and in the ports of `indexmap`, `slotmap`, `lru`, `arrayvec`, `smallvec`, `regex`, `ropey`, `dashmap`, `quick_cache` and `crossbeam-channel` with 1887 more. 422 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
+**In short:** 34 Rust crates are used from Blood, in 23 test packages with 730 tests, in `opendal/`, `tantivy/`, `datafusion/`, `wasmtime/` and `typst/` with 82, and in the ports of `indexmap`, `slotmap`, `lru`, `arrayvec`, `smallvec`, `regex`, `ropey`, `dashmap`, `quick_cache`, `crossbeam-channel` and `petgraph` with 2302 more. 422 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
 debug and release; 15 of these packages and the ports also run on wasm32, in node, through wasm2c and in wasmtime, without the tests that start processes or threads. **Only the crates with a number in the last column of the first table are measured by their own tests.** For every other crate the tests are ours: they show that what we tried
 works, not that the crate's API is complete.
 
@@ -35,7 +35,7 @@ works, not that the crate's API is complete.
 | `tiktoken-rs` | 0.12.1 | `conformance/tokenize` | `tokenize` (4) | yes | not ported |
 | `sqlparser` | 0.64.0 | `conformance/sql` | `sql` (7) | not run | not ported |
 | `rayon` | 1.12.0 | `conformance/kept`, `containers`, `indexmap/bridge` | `kept` (22), `containers` | no threads there | not ported |
-| `petgraph` | 0.8.3 | `conformance/containers` | `containers` (25) | yes | not ported |
+| `petgraph` | 0.8.3 | `petgraph/bridge`, `conformance/containers` | `petgraph/` (415), `containers` (25) | yes | **415 of 422** |
 | `crossbeam-channel` | 0.5.17 | `crossbeam-channel/bridge`, `conformance/containers` | `crossbeam-channel/` (438), `containers` (25) | yes | **438 of 464** |
 | `quick_cache` | 0.6.24 | `quick_cache/bridge`, `conformance/containers` | `quick_cache/` (46), `containers` (25) | yes | **46 of 58** |
 | `slotmap` | 1.1.1 | `slotmap/bridge`, `conformance/generic` | `slotmap/` (177), `generic` | yes | **177 of 205** |
@@ -161,6 +161,14 @@ Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `
 - A task that waits in a call of Rust keeps its thread of Blood's pool. The pool gets another one every 200 ms, so a hundred tasks that wait for each other took 34 s (`goroutines::main`, which has 40 now).
 - Times have a second more to be over by than in Rust, and 30 tests run a tenth of the rounds, since the machine is shared.
 
+### petgraph
+
+- **422 tests** of its own: 415 pass, 406 of them on wasm32 (the other 9 start a process to see a panic). 1 is stopped by a gap (`retain_edges`, whose closure gets the graph: `lent-generic-object`), 6 call private functions. The crate's property tests are behind a feature and not in the list.
+- 152 types, 2,394 functions: `Graph`, `StableGraph`, `GraphMap`, `MatrixGraph`, `Csr` and `List`, directed and undirected, with values of Blood as weights, their iterators and walkers, `Acyclic`, `UnionFind`, and all algorithms that the tests call.
+- **By hand: 181**, more than in any other bridge. 124 of them have one reason, `functions-by-trait`: an algorithm is a free function for every `G: IntoEdges`, and Blood has no name for it with a `&DiGraph<N, E>`. That gap is worth the most here.
+- **Different from Rust:** `NodeIndex` and `EdgeIndex` are plain values (`node.index`). Costs are `i32`, `f32` or `f64`, each with a function of its own. An iterator of edges and each edge that it gives have to be released; `listed()` gives all at once as values. A weight of Blood stands in a `Dot` as its `Show` text, so without the quotes of Rust's `Debug`.
+- The bridge takes 2.5 minutes to build, for wasm32 4, and the suite 10 to 17 s.
+
 ### tiktoken-rs
 
 - **Works:** `cl100k`, `encode_ordinary`, `decode`, `decode_bytes`. With all methods also `encode_with_special_tokens`, `count_ordinary`, `split_by_token`.
@@ -205,7 +213,7 @@ They hold any type of Blood, and objects of Rust's where the crate does not ask 
 
 | Crate | In the bridge | Left out |
 |---|---|---|
-| `petgraph` | `DiGraph` (34 methods), `DiGraphMap` (17), `astar` and `toposort` by hand | iterators over neighbours, edges and indices (no alias yet), `retain_nodes`, `try_add_node`; no other graph type and no other algorithm was tried |
+| `petgraph` | `DiGraph` (34 methods), `DiGraphMap` (17), `astar` and `toposort` by hand | see [petgraph](#petgraph) |
 | `smallvec` | `SmallVec<[T; 4]>` (37) | see [smallvec](#smallvec) |
 | `arrayvec` | `ArrayVec<T, 8>` (23) | see [arrayvec](#arrayvec) |
 | `crossbeam-channel` | `Sender` (9), `Receiver` (7), `bounded` and a `receive` that waits by hand | `recv` and `recv_timeout` (their error types are not exposed), `iter`, `select!`, deadlines |
@@ -319,7 +327,7 @@ in Blood. A type parameter that the user never wrote (`T0`) appears in some mess
    - **A speed gate that counts instructions.** Times on a shared machine are too noisy to fail on. Counting by `ptrace` steps worked without special rights.
    - One current reference: done, [bridge.md](bridge.md).
 2. **The gaps, by what they unblock.** By tests: `ends-and-clone` (12), `slices-that-change` (5), `lists-of-objects` (4), `equivalent` and `crate-serde` (3 each). By functions written by hand, which every next crate will need again: `other-instances`, `lists-of-objects`.
-3. **The porting loop** of [porting.md](porting.md) for the crates in the table above: port the crate's own tests, collect gaps, build, judge, again. Next is `petgraph`. tokio has over 1,500 tests: split it by file.
+3. **The porting loop** of [porting.md](porting.md) for the crates in the table above: port the crate's own tests, collect gaps, build, judge, again. tokio has over 1,500 tests: split it by file.
    For tokio on wasm32 begin with the five features named above.
 4. **A skill for importing a crate** that does this loop by itself and knows when to stop ("When to stop on a gap" in porting.md).
 5. **New crates** after that.

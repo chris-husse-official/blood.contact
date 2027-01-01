@@ -14,6 +14,11 @@ what = "Values of Blood in a format that isn't serde's: `borsh::to_vec(&map)` fo
 needs = "`BorshSerialize` and `BorshDeserialize` for a value of Blood in driver/src/erased.rs, as serde's traits are there. What it does for serde with a Blood type's `std.serde` plan could do this too: borsh is the fields in their order, without names."
 case = "Rust: `borsh::to_vec(&map)` with `IndexMap<K, V>` whose keys and values are Blood's."
 
+[functions-by-trait]
+what = "A function of the crate for all types that have a trait of its own, for a type with parameters: `dijkstra<G: IntoEdges>(graph: G, ..)` for `&DiGraph<N, E>`, and what such a type has only through the trait for a borrow of it. By hand, a trait in the bridge with a method for each function."
+needs = "`with = [dijkstra(G = &FloatGraph)]` takes the name of a type without parameters (driver/src/marks.rs). `&DiGraph<N, E>` needs parameters of the function itself, with the bounds that the alias has, and the types that follow from it (`G::NodeId`, `G::EdgeRef`) in the closures and the result."
+case = "Rust: `pub type Di<N, E> = Graph<N, E>; pub fn count<G: NodeCount>(graph: &G) -> usize`. Blood: `count(graph)` with a `Di<str, i32>`."
+
 [other-instances]
 what = "A type parameter that could be several types, where the mark `with = [writer(D = TantivyDocument)]` does not help: the type is a tuple or an alias of its own, the bound has a lifetime (`V: Value<'a>`), the trait has the parameter (`a == b` with another hasher), or the result borrows from what the picked type borrows."
 needs = "`with` (driver/src/subset/chosen.rs) takes the name of a type, and `&` or `&mut` of it. Tuples need a grammar in driver/src/marks.rs. A picked borrow lives for the call, so a result cannot borrow from it: it would need a lifetime of its own (driver/src/borrows.rs). For operators, `traits = [PartialEq]` looks at one `impl` for each header (driver/src/subset/instances.rs), and this one fits for every `S2`."

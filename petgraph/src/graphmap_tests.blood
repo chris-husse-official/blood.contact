@@ -1,0 +1,49 @@
+namespace petgraph_port
+
+// Differs: a name is a number, as the texts of Blood are no `Copy`.
+test "src/graphmap.rs - graphmap::GraphMap<N,E,Ty,S>::add_edge (line 343)" {
+    provide { petgraph.Rust } {
+        // Differs: the nodes are letters, because a text can't be copied.
+        // Create a GraphMap with directed edges, and add one edge to it
+
+        let g = petgraph.DiGraphMap.new<u32, i32>()
+        defer g.release()
+        let _ = g.add_edge('x', 'y', -1)
+        assert g.node_count() == 2
+        assert g.edge_count() == 1
+        assert g.contains_edge('x', 'y')
+        assert !g.contains_edge('y', 'x')
+    }
+}
+
+// Differs: Rust only runs it or prints: what its comments say, or what the graph has then, is asserted here.
+test "src/graphmap.rs - graphmap::GraphMap<N,E,Ty,S>::from_edges (line 262)" {
+    provide { petgraph.Rust } {
+        // Create a new undirected GraphMap.
+        // Use a type hint to have `()` be the edge weight type.
+        let gr = petgraph.UnGraphMap.from_edges_default<u32, ()>([
+            (0, 1), (0, 2), (0, 3),
+            (1, 2), (1, 3),
+            (2, 3),
+        ])
+        defer gr.release()
+        assert gr.node_count() == 4
+        assert gr.edge_count() == 6
+    }
+}
+
+// Differs: a name is a number, as the texts of Blood are no `Copy`.
+test "src/graphmap.rs - graphmap::GraphMap<N,E,Ty,S>::remove_edge (line 406)" {
+    provide { petgraph.Rust } {
+        // Differs: the nodes are letters, because a text can't be copied.
+        // Create a GraphMap with undirected edges, and add and remove an edge.
+
+        let g = petgraph.UnGraphMap.new<u32, i32>()
+        defer g.release()
+        let _ = g.add_edge('x', 'y', -1)
+
+        let edge_data = g.remove_edge('y', 'x')
+        assert edge_data == .Some(-1)
+        assert g.edge_count() == 0
+    }
+}

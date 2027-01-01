@@ -1,0 +1,60 @@
+namespace petgraph_port
+
+test "src/unionfind.rs - unionfind::UnionFind<K>::capacity (line 248)" {
+    provide { petgraph.Rust } {
+        let uf = petgraph.UnionFind.with_capacity(10)
+        defer uf.release()
+        let _ = uf.new_set()
+        assert uf.capacity() >= 10
+    }
+}
+
+test "src/unionfind.rs - unionfind::UnionFind<K>::reserve (line 272)" {
+    provide { petgraph.Rust } {
+        let uf = petgraph.UnionFind.new(3)
+        defer uf.release()
+        uf.reserve(10)
+        assert uf.capacity() >= 13
+    }
+}
+
+test "src/unionfind.rs - unionfind::UnionFind<K>::reserve_exact (line 304)" {
+    provide { petgraph.Rust } {
+        let uf = petgraph.UnionFind.new_empty()
+        defer uf.release()
+        uf.reserve_exact(10)
+        assert uf.capacity() >= 10
+    }
+}
+
+test "src/unionfind.rs - unionfind::UnionFind<K>::shrink_to (line 397)" {
+    provide { petgraph.Rust } {
+        let uf = petgraph.UnionFind.with_capacity(10)
+        defer uf.release()
+
+        for _ in 0..3u64 {
+            let _ = uf.new_set()
+        }
+
+        assert uf.capacity() >= 10
+        uf.shrink_to(4)
+        assert uf.capacity() >= 4
+        uf.shrink_to(0)
+        assert uf.capacity() >= 3
+    }
+}
+
+test "src/unionfind.rs - unionfind::UnionFind<K>::shrink_to_fit (line 369)" {
+    provide { petgraph.Rust } {
+        let uf = petgraph.UnionFind.with_capacity(10)
+        defer uf.release()
+
+        for _ in 0..3u64 {
+            let _ = uf.new_set()
+        }
+
+        assert uf.capacity() >= 10
+        uf.shrink_to_fit()
+        assert uf.capacity() >= 3
+    }
+}

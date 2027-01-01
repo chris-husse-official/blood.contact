@@ -1,0 +1,23 @@
+namespace petgraph_port
+
+// Differs: Rust only runs it or prints: what its comments say, or what the graph has then, is asserted here.
+test "src/algo/maximal_cliques.rs - algo::maximal_cliques::maximal_cliques (line 92)" {
+    provide { petgraph.Rust } {
+        let g = petgraph.UnGraph.from_edges_default<i32, ()>([(0, 1), (0, 2), (1, 2), (2, 3)])
+        defer g.release()
+        let _ = g.add_node(4)
+        // The example graph:
+        //
+        // 0 --- 2 -- 3
+        //  \   /
+        //   \ /
+        //    1       4
+        //
+        // maximal cliques: {4}, {2, 3}, {0, 1, 2}
+        let cliques = [petgraph_port.sorted([node for node in clique.items_view()]) for clique in g.maximal_cliques()]
+        assert cliques.len() == 3
+        assert cliques.contains([4])
+        assert cliques.contains([0, 1, 2])
+        assert cliques.contains([2, 3])
+    }
+}

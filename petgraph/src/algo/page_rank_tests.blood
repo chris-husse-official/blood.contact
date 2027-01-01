@@ -1,0 +1,32 @@
+namespace petgraph_port
+
+test "src/algo/page_rank.rs - algo::page_rank::page_rank (line 33)" {
+    provide { petgraph.Rust } {
+        let g = petgraph.DiGraph.new<(), u64>()
+        defer g.release()
+        assert g.page_rank_f64(0.5, 1) == [] // empty graphs have no node ranks.
+        let a = g.add_node(())
+        let b = g.add_node(())
+        let c = g.add_node(())
+        let d = g.add_node(())
+        let e = g.add_node(())
+        g.extend_with_edges_default([(0, 1), (0, 3), (1, 2), (1, 3)])
+        // With the following dot representation.
+        //digraph {
+        //    0 [ label = "()" ]
+        //    1 [ label = "()" ]
+        //    2 [ label = "()" ]
+        //    3 [ label = "()" ]
+        //    4 [ label = "()" ]
+        //    0 -> 1 [ label = "0.0" ]
+        //    0 -> 3 [ label = "0.0" ]
+        //    1 -> 2 [ label = "0.0" ]
+        //    1 -> 3 [ label = "0.0" ]
+        //}
+        let damping_factor = 0.7f32
+        let number_iterations = 10
+        let output_ranks = g.page_rank(damping_factor, number_iterations)
+        let expected_ranks: Vec<f32> = [0.14685437, 0.20267677, 0.22389607, 0.27971846, 0.14685437]
+        assert expected_ranks == output_ranks
+    }
+}

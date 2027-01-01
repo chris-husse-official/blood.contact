@@ -1,0 +1,179 @@
+namespace petgraph_port
+
+test "tests/ford_fulkerson.rs - test_ford_fulkerson" {
+    provide { petgraph.Rust } {
+        // Example from https://downey.io/blog/max-flow-ford-fulkerson-algorithm-explanation/
+        let graph = petgraph.FlowU16.new()
+        defer graph.release()
+        let source = graph.add_node(0)
+        let _ = graph.add_node(1)
+        let _ = graph.add_node(2)
+        let destination = graph.add_node(3)
+        graph.extend_with_edges_([(0, 1, 3), (0, 2, 2), (1, 2, 5), (1, 3, 2), (2, 3, 3)])
+        let (max_flow, _) = graph.ford_fulkerson(source, destination)
+        assert 5 == max_flow
+
+        // Example from https://brilliant.org/wiki/ford-fulkerson-algorithm/
+        let graph = petgraph.FlowF32.new()
+        defer graph.release()
+        let source = graph.add_node(0)
+        let _ = graph.add_node(1)
+        let _ = graph.add_node(2)
+        let _ = graph.add_node(3)
+        let _ = graph.add_node(4)
+        let destination = graph.add_node(5)
+        graph.extend_with_edges_([
+            (0, 1, 4.0),
+            (0, 2, 3.0),
+            (1, 3, 4.0),
+            (2, 4, 6.0),
+            (3, 2, 3.0),
+            (3, 5, 2.0),
+            (4, 5, 6.0),
+        ])
+        let (max_flow, _) = graph.ford_fulkerson(source, destination)
+        assert 7.0 == max_flow
+
+        // Example from https://cp-algorithms.com/graph/edmonds_karp.html
+        let graph = petgraph.FlowF32.new()
+        defer graph.release()
+        let source = graph.add_node(0)
+        let _ = graph.add_node(1)
+        let _ = graph.add_node(2)
+        let _ = graph.add_node(3)
+        let _ = graph.add_node(4)
+        let destination = graph.add_node(5)
+        graph.extend_with_edges_([
+            (0, 1, 7.0),
+            (0, 2, 4.0),
+            (1, 3, 5.0),
+            (1, 4, 3.0),
+            (2, 1, 3.0),
+            (2, 4, 2.0),
+            (3, 5, 8.0),
+            (4, 3, 3.0),
+            (4, 5, 5.0),
+        ])
+        let (max_flow, _) = graph.ford_fulkerson(source, destination)
+        assert 10.0 == max_flow
+
+        // Example from https://www.programiz.com/dsa/ford-fulkerson-algorithm (corrected: result not 6 but 5)
+        let graph = petgraph.FlowU8F32.new()
+        defer graph.release()
+        let source = graph.add_node(0)
+        let _ = graph.add_node(1)
+        let _ = graph.add_node(2)
+        let _ = graph.add_node(3)
+        let _ = graph.add_node(4)
+        let destination = graph.add_node(5)
+        graph.extend_with_edges_([
+            (0, 1, 8.0),
+            (0, 2, 3.0),
+            (1, 3, 9.0),
+            (2, 3, 7.0),
+            (2, 4, 4.0),
+            (3, 5, 2.0),
+            (4, 5, 5.0),
+        ])
+        let (max_flow, _) = graph.ford_fulkerson(source, destination)
+        assert 5.0 == max_flow
+
+        let graph = petgraph.FlowU8.new()
+        defer graph.release()
+        let source = graph.add_node(0)
+        let _ = graph.add_node(1)
+        let _ = graph.add_node(2)
+        let _ = graph.add_node(3)
+        let _ = graph.add_node(4)
+        let destination = graph.add_node(5)
+        graph.extend_with_edges_([
+            (0, 1, 16),
+            (0, 2, 13),
+            (1, 2, 10),
+            (1, 3, 12),
+            (2, 1, 4),
+            (2, 4, 14),
+            (3, 2, 9),
+            (3, 5, 20),
+            (4, 3, 7),
+            (4, 5, 4),
+        ])
+        let (max_flow, _) = graph.ford_fulkerson(source, destination)
+        assert 23 == max_flow
+
+        // Example taken from https://medium.com/@jithmisha/solving-the-maximum-flow-problem-with-ford-fulkerson-method-3fccc2883dc7
+        let graph = petgraph.FlowU8.new()
+        defer graph.release()
+        let source = graph.add_node(0)
+        let _ = graph.add_node(1)
+        let _ = graph.add_node(2)
+        let _ = graph.add_node(3)
+        let _ = graph.add_node(4)
+        let destination = graph.add_node(5)
+        graph.extend_with_edges_([
+            (0, 1, 10),
+            (0, 2, 10),
+            (1, 2, 2),
+            (1, 3, 4),
+            (1, 4, 8),
+            (2, 4, 9),
+            (3, 5, 10),
+            (4, 3, 6),
+            (4, 5, 10),
+        ])
+        let (max_flow, _) = graph.ford_fulkerson(source, destination)
+        assert 19 == max_flow
+    }
+}
+
+test "tests/ford_fulkerson.rs - test_ford_fulkerson_stable_graphs" {
+    provide { petgraph.Rust } {
+        // See issue https://github.com/petgraph/petgraph/issues/792
+        let g = petgraph.StableFlowU32.default()
+        defer g.release()
+
+        let a = g.add_node(())
+        let b = g.add_node(())
+        let c = g.add_node(())
+        let d = g.add_node(())
+
+        let ac = g.add_edge(a, c, 1)
+        let _ = g.add_edge(a, b, 1)
+        let bc = g.add_edge(b, c, 1)
+        let _ = g.add_edge(b, d, 1)
+
+        // Current state of graph:
+        // a --1-- b --1-- c --1-- d
+        // |               |
+        // - -- -- 1 -- -- -
+
+        let _ = g.remove_edge(bc)
+
+        // Current state of graph:
+        // a --1-- b       c --1-- d
+        // |               |
+        // - -- -- 1 -- -- -
+
+        assert 1 == g.ford_fulkerson(a, d).0
+
+        let _ = g.add_edge(b, c, 1)
+        let _ = g.remove_edge(ac)
+
+        // Current state of graph:
+        // a --1-- b --1-- c --1-- d
+
+        assert 1 == g.ford_fulkerson(a, d).0
+
+        let _ = g.add_edge(a, c, 1)
+        let _ = g.add_edge(c, d, 1)
+
+        // Current state of graph:
+        //                 - --1-- -
+        //                 |       |
+        // a --1-- b --1-- c --1-- d
+        // |               |
+        // - -- -- 1 -- -- -
+
+        assert 2 == g.ford_fulkerson(a, d).0
+    }
+}

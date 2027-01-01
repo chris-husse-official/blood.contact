@@ -1,0 +1,115 @@
+namespace petgraph_port
+
+/// The same as the Rust test's function, for the two kinds of graph: each node is there, its position comes after the one before it, and its neighbors come after it.
+fn check_order(ordered_nodes: [petgraph.Node], node_count: u64, nodes: [petgraph.Node], comes_before: |petgraph.Node, petgraph.Node| -> bool, neighbors: |petgraph.Node| -> Vec<petgraph.Node>) needs { std.test.Asserts } {
+    assert ordered_nodes.len() == node_count
+    for idx in 0..ordered_nodes.len() {
+        let node = ordered_nodes[idx]
+        assert [other for other in nodes if other == node].len() == 1
+        // Check that the node positions are monotonically increasing
+        if idx > 0 { assert comes_before(ordered_nodes[idx - 1], node) }
+        // Check that the neighbors are in the future of the current node
+        for neighbor in neighbors(node) {
+            assert [later for later in idx + 1..ordered_nodes.len() if ordered_nodes[later] == neighbor].len() == 1
+        }
+    }
+}
+
+// Blood takes the inner graph out of a copy: `inner` lends an object with type parameters.
+fn assert_valid_topological_order(acyclic: petgraph.AcyclicGraph<(), ()>) needs { petgraph.Rust, std.test.Asserts } {
+    let inner = acyclic.duplicate().into_inner()
+    defer inner.release()
+    petgraph_port.check_order(acyclic.nodes_iter_(), acyclic.node_count(), inner.node_identifiers(), { a, b => acyclic.comes_before(a, b) }, { node => [next for next in inner.neighbors(node)] })
+}
+
+fn assert_valid_stable_topological_order(acyclic: petgraph.AcyclicStableGraph<(), ()>) needs { petgraph.Rust, std.test.Asserts } {
+    let inner = acyclic.duplicate().into_inner()
+    defer inner.release()
+    petgraph_port.check_order(acyclic.nodes_iter_(), acyclic.node_count(), inner.node_identifiers(), { a, b => acyclic.comes_before(a, b) }, { node => [next for next in inner.neighbors(node)] })
+}
+
+// Differs: `check_order` has the calls of `assert_valid_topological_order`: `get_position`, `inner`, `neighbors`, `node_count`, `node_identifiers` and
+// `nodes_iter`, where the position is compared through `comes_before` and the inner graph is taken out of a copy.
+test "acyclic::tests::test_acyclic_graph" {
+    provide { petgraph.Rust } {
+        // Create an acyclic DiGraph
+        let graph = petgraph.DiGraph.new<(), ()>()
+        let a = graph.add_node(())
+        let c = graph.add_node(())
+        let b = graph.add_node(())
+        let _ = graph.add_edge(a, b, ())
+        let _ = graph.add_edge(b, c, ())
+
+        // Create an Acyclic object
+        let acyclic = petgraph.AcyclicGraph.try_from_graph(graph)?
+        defer acyclic.release()
+
+        // Test initial topological order
+        petgraph_port.assert_valid_topological_order(acyclic)
+
+        // Add a valid edge
+        assert (try acyclic.try_add_edge(a, c, ())) is .Ok(_)
+        petgraph_port.assert_valid_topological_order(acyclic)
+
+        // Try to add an edge that would create a cycle
+        assert (try acyclic.try_add_edge(c, a, ())) is .Err(_)
+
+        // Add another valid edge
+        let d = acyclic.add_node(())
+        assert (try acyclic.try_add_edge(c, d, ())) is .Ok(_)
+        petgraph_port.assert_valid_topological_order(acyclic)
+
+        // Try to add an edge that would create a cycle (using the Build trait)
+        assert acyclic.add_edge(d, a, ()) == .None
+    }
+}
+
+// Differs: `check_order` has the calls of `assert_valid_topological_order`: `get_position`, `neighbors`, `node_count`, `node_identifiers` and `nodes_iter`,
+// where the position is compared through `comes_before` and the inner graph is taken out of a copy; a comprehension stands for `map`.
+test "acyclic::tests::test_acyclic_graph_add_remove" {
+    provide { petgraph.Rust } {
+        // Create an initial Acyclic graph with two nodes and one edge
+        let acyclic = petgraph.AcyclicStableGraph.new<(), ()>()
+        defer acyclic.release()
+        let a = acyclic.add_node(())
+        let b = acyclic.add_node(())
+        assert (try acyclic.try_add_edge(a, b, ())) is .Ok(_)
+
+        // Check initial topological order
+        petgraph_port.assert_valid_stable_topological_order(acyclic)
+
+        // Add a new node and an edge
+        let c = acyclic.add_node(())
+        assert (try acyclic.try_add_edge(b, c, ())) is .Ok(_)
+
+        // Check topological order after addition
+        petgraph_port.assert_valid_stable_topological_order(acyclic)
+
+        // Remove the node connected to two edges (node b)
+        let _ = acyclic.remove_node(b)
+
+        // Check topological order after removal
+        petgraph_port.assert_valid_stable_topological_order(acyclic)
+
+        // Verify the remaining structure
+        let inner = acyclic.duplicate().into_inner()
+        defer inner.release()
+        let remaining_nodes = [petgraph_port.n(index) for (index, _) in inner.node_references()]
+        assert remaining_nodes.len() == 2
+        assert remaining_nodes.contains(a)
+        assert remaining_nodes.contains(c)
+        assert !inner.contains_edge(a, c)
+    }
+}
+
+// Differs: Rust has `unwrap` where this asserts.
+test "acyclic::tests::test_multiedge_allowed" {
+    provide { petgraph.Rust } {
+        let graph = petgraph.AcyclicGraphMap.new()
+        defer graph.release()
+        let _ = graph.add_node(0)
+        let _ = graph.add_node(1)
+        assert graph.try_update_edge_(0, 1)
+        assert graph.try_update_edge_(0, 1) // `Result::unwrap()` on an `Err` value: InvalidEdge
+    }
+}
