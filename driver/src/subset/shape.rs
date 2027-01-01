@@ -1,8 +1,8 @@
 //! How a value crosses: the closed list of the kinds, and what each says about itself.
 
 use super::{Definition, Nested};
-use crate::closures::Closure;
 use crate::erased::Parameter;
+use crate::kinds::closure::Closure;
 use crate::kinds::scalar::take::is_loose;
 
 /// How a Rust type crosses.
@@ -34,7 +34,7 @@ pub enum Shape {
     /// lends is the address of these words.
     Element { number: usize, name: String },
     /// A `Vec` of such values. A slice of them is a [`Shape::Slice`]. Both are lists of Blood's own, which Rust cannot
-    /// read where they are: see [`crate::exact`].
+    /// read where they are: see [`crate::kinds::exact`].
     Values { number: usize, name: String },
     /// A `Vec` of anything else that has such values in it: of pairs, say. Each is copied word by word.
     Rows(Box<Shape>),

@@ -3,9 +3,10 @@
 
 use super::instances::Of;
 use super::names::Names;
-use super::{Awaited, Collector, Function, Shape, Skipped, callable, futures, parameters};
+use super::{Awaited, Collector, Function, Shape, Skipped, callable, parameters};
 use crate::erased;
 use crate::kinds::array::take::{OneByOne, one_by_one};
+use crate::kinds::operation::names::start_name;
 use crate::marks::{ExposedFunction, ExposedType};
 use crate::traits::{Method, TraitMethod, VARIANT};
 use rustc_hir::def_id::DefId;
@@ -136,7 +137,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             let start = match self.start(item, owner, signature, gives.output, &function) {
                 Ok(start) => Some(start),
                 Err(reason) => {
-                    self.skipped.push(Skipped { item: futures::start_name(&function), reason });
+                    self.skipped.push(Skipped { item: start_name(&function), reason });
                     None
                 }
             };

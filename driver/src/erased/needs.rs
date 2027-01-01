@@ -93,7 +93,7 @@ fn is_for_all(tcx: TyCtxt<'_>, trait_: DefId) -> bool {
     lang.iter().any(|item| tcx.is_lang_item(trait_, *item)) || tcx.is_diagnostic_item(sym::Send, trait_)
 }
 
-/// The bounds that hold where `item` is called with `args`. Those on closures are for [`crate::closures`].
+/// The bounds that hold where `item` is called with `args`. Those on closures are for [`crate::kinds::closure`].
 fn bounds<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, args: GenericArgsRef<'tcx>) -> Vec<Clause<'tcx>> {
     let mut bounds = tcx.predicates_of(item).instantiate(tcx, args).predicates;
     bounds.retain(|bound| {

@@ -167,7 +167,7 @@ __blood_<crate>__<Type>__drop([sizes], object: *mut T) -> Reply
 - **`out`** is there only if the result or the error has more than one word. Word `k >= 1` is at `out[k]`; `out[0]` is not written.
 - **Slots:** one for each object in the result, in the order of the type. Rust writes the object there, and only if the result has it.
 - **Arguments.** Plain data: its words, each a `u64` parameter if there are at most four (`REGISTER_WORDS`, a constant in both `driver/src/wrappers.rs` and
-  `compiler/rustimport/render.blood`), else one pointer to them. Texts and lists: address and length. Objects: the address of their storage; by value they are moved out, whatever
+  `compiler/rustimport/call.blood`), else one pointer to them. Texts and lists: address and length. Objects: the address of their storage; by value they are moved out, whatever
   the status is. `Copy` objects of up to four words: their bytes as `u64`s. An `Option` of a text, list or object: a `bool` in front.
 - **Owned buffers** in a result are blocks of `malloc` that belong to Blood from then on.
 - **`&mut String`, `&mut Vec<number>`:** the value goes in as a copy and comes back through `a<i>_out`, three words.
@@ -177,7 +177,7 @@ table is at the top of `driver/src/parcel.rs`. A result is six words (address an
 and hold until its next result; else Blood gives the six words back to `0release`. All streamed arguments of a call share one stream after the other arguments. For types
 that contain themselves both sides look at the stack before each level.
 
-**Type parameters** (`driver/src/erased.rs`). Rust has one instance for all types of Blood: `Any<N, P>`, the value's own words (`N` is 1, 3 or 8; what is
+**Type parameters** (`driver/src/erased.rs`, `driver/src/kinds/element/`). Rust has one instance for all types of Blood: `Any<N, P>`, the value's own words (`N` is 1, 3 or 8; what is
 larger is in a box of Blood's) and the address of a function of Blood that knows the type, the **glue**. `Bits<N, P>` is the same for `T: Copy`.
 
 - In front of the other parameters come `sizes`, one byte for each type parameter, and the glue of each parameter that an argument is made of.
@@ -187,13 +187,13 @@ larger is in a box of Blood's) and the address of a function of Blood that knows
 - An operation that the function which put the value in did not ask for traps with `std.rust.not_asked`.
 - An `exact` number has a "size" of its own above 8, and real instances behind it.
 
-**Serde alone** as the bounds of a parameter takes a faster way: words, texts and a description of the type (`driver/src/serde_bridge.rs`, `std/serde.blood`). If the function
+**Serde alone** as the bounds of a parameter takes a faster way: words, texts and a description of the type (`driver/src/kinds/serde/`, `std/serde.blood`). If the function
 also needs `Eq`, `Ord`, `Hash` or a container of `T`, serde goes through the glue.
 
-**Closures** (top of `driver/src/closures.rs`): a C function and its context. Each word of an argument is a parameter of the C function. Its `Reply` has other numbers: 0 no answer because Blood
+**Closures** (top of `driver/src/kinds/closure/mod.rs`): a C function and its context. Each word of an argument is a parameter of the C function. Its `Reply` has other numbers: 0 no answer because Blood
 unwinds, 1 done or `Ok`, 2 `Err`, 3 the answer is in Rust's room, `1 + n` variant `n`. A closure that Rust keeps comes with its state, 16 words that Rust owns and ends once.
 
-**Operations** (top of `driver/src/operations.rs`): `0start_..` gives the operation, `0wait_..` its result and ends it, `0wait_for` asks with a time limit, `0cancel` drops the future where it waits. `first`, `listen` and
+**Operations** (top of `driver/src/kinds/operation/mod.rs`): `0start_..` gives the operation, `0wait_..` its result and ends it, `0wait_for` asks with a time limit, `0cancel` drops the future where it waits. `first`, `listen` and
 `leave` are behind `wait_any`. Each operation ends exactly once.
 
 ## 5. The view
@@ -234,10 +234,27 @@ What a crate's author and a Blood program can rely on: safe Blood code causes no
 
 ## 7. Changing the bridge
 
+**Each kind of value has a module of its own, on both sides, with nearly the same names:** `driver/src/kinds/<kind>/` and `compiler/rustimport/<kind>.blood`.
+
+| File of `driver/src/kinds/<kind>/` | |
+|---|---|
+| `mod.rs` | what the kind is |
+| `take.rs` | which types are of this kind, where they may stand, and why not elsewhere |
+| `make.rs` | its code in the wrappers, and its part of the view (`view.rs` if that is long) |
+| `runtime.rs` | what is pasted into the crate for it |
+
+- What is asked of every kind is one `match` with a call for each: in the driver `subset/positions.rs`, `encode.rs`, `wrappers.rs`, `view.rs`, in Blood `kinds.blood` and `words.blood`. Don't give one an
+  arm for "all others": without it a new kind doesn't compile until every question has an answer. Nothing else about a kind belongs there.
+- `subset/recognise.rs` decides which kind a type is. It goes by rustc's types, so there no compiler reminds you of a new kind. The order of its arms is a rule: a type is of the first kind that takes it.
+- What is about no single kind has its own module as well: borrows (`borrows.rs`, `borrow.blood`), the calling convention (`encode/fields.rs`, `call.blood`), streams (`parcel.rs`, `stream.blood`), bounds
+  (`erased/`, `glue.blood`), which function crosses (`subset/`).
+- **To move code without changing it:** `python3 tools/same.py record` before, then `python3 tools/same.py driver` and `python3 tools/same.py blood` after each step. They compare every wrapper, view and refusal,
+  and all rendered Blood, byte for byte. Never record again in between.
+
 - Everything new, and every bug, has its smallest case in `rust/`, the crate that the gates run: [add-crate.md](add-crate.md#the-crate-rust). What has to be refused goes into `rust/refused/`.
 - A new kind of value: try it in every column of the table above, inside a closure, and in an `async` function. Add it to `LEAVES` or `BORROWS` in `e2e/kinds/generate.py`, and run `just kinds`.
 - No name of a crate or of a test in the driver, the compiler or `std`.
-- A new need of a type parameter: a row in `TRAITS` of `erased.rs`, an arm in `blood_trait` and in `glue_source` of `compiler/rustimport/elements.blood`.
+- A new need of a type parameter: a row in `TRAITS` of `driver/src/erased/bounds.rs`, an arm in `blood_trait` (`compiler/rustimport/element.blood`) and in `glue_source` (`glue.blood`).
 - A new wrapper through which Rust can make a `T` has to call `expect` (`erased.rs`), or the library is refused.
 - What Rust gets as an address has to live to the end of the call: `std.rust.hold`.
 - A name of a local in generated Blood comes from `fresh`.

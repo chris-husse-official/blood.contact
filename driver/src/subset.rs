@@ -12,14 +12,12 @@
 mod borrowed;
 mod callable;
 mod chosen;
-pub mod closures;
 mod collector;
 mod description;
 mod elements;
 mod fills;
 mod free;
 mod function;
-mod futures;
 mod gives;
 mod instances;
 mod leads;
@@ -41,11 +39,9 @@ pub use self::refusal::*;
 pub use self::shape::{Field, Object, Plain, PlainKind, Shape, Variant, plain_parts, type_name};
 pub use crate::kinds::data::{Data, Definition, Foreign, Nested, Passed};
 pub use crate::kinds::scalar::take::{is_loose, scalar};
-pub use crate::kinds::serde::take::{self as values, Value};
+pub use crate::kinds::serde::take::Value;
 
-use crate::closures as calls;
-use crate::exact;
-use crate::kinds::{data, object, outcome};
+use crate::kinds::{closure, data, exact, object, operation, outcome};
 use crate::marks::{self, ExposedType, Marked};
 use rustc_ast::expand::allocator::AllocatorKind;
 use rustc_hir::def_id::{DefId, LOCAL_CRATE};
@@ -86,9 +82,9 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
     let prefix = collector.prefix.clone();
     object::take::set_lent_symbols(&mut functions, &prefix);
     let mut krate = described(collector, types, functions);
-    futures::check_names(&mut krate);
+    operation::names::check_names(&mut krate);
     exact::settle(&mut krate, &marked.types);
-    krate.helpers = calls::helpers(&prefix, &mut krate.functions);
+    krate.helpers = closure::helpers::helpers(&prefix, &mut krate.functions);
     krate.find_recursive();
     krate
 }

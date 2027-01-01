@@ -1,11 +1,11 @@
 //! What the result of a function borrows from, and whether its bounds ask anything of lifetimes that Blood cannot promise.
 //! The rules are in [`crate::borrows`]: here is what they look at.
 
-use super::closures::Bounds;
 use super::function::Asked;
 use super::gives::Gives;
 use super::{Collector, Shape, fills};
 use crate::borrows::{self, Source};
+use crate::kinds::closure::bounds::Bounds;
 use rustc_middle::ty::{self, FnSig, Ty};
 
 impl<'tcx> Collector<'_, 'tcx> {

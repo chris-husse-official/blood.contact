@@ -1,10 +1,11 @@
 //! What is known about the crate while it is described.
 
+use super::data;
 use super::description::Skipped;
 use super::paths::object_path;
 use super::shape::Object;
-use super::{data, futures};
 use crate::erased::{self, Needs};
+use crate::kinds::operation::marked::Runtime;
 use crate::kinds::serde::take::{Serde, Value};
 use crate::marks::{ExposedFunction, ExposedType, Marked, StandIn};
 use rustc_hir::def_id::{DefId, LOCAL_CRATE};
@@ -20,7 +21,7 @@ pub struct Collector<'a, 'tcx> {
     pub types: &'a [ExposedType],
     /// The exposed free functions.
     pub functions: &'a [ExposedFunction],
-    pub runtime: futures::Runtime,
+    pub runtime: Runtime,
     /// The type parameters of the function that is being described.
     pub values: Vec<Value>,
     pub serde: Serde,

@@ -1,16 +1,14 @@
 //! The view: the JSON file that tells Blood what the library holds. `cargo-blood` adds the `sources`,
 //! because only cargo knows all of them, and their paths depend on where the view ends up.
 
-mod closure;
-mod operation;
-
 use crate::borrows::Source;
 use crate::fail;
 use crate::kinds::{
-    array::make as array, data::make as data, element::make as element, exact::make as exact,
-    object::make as object, option::make as option, outcome::make as outcome, parts::make as parts,
-    plain::make as plain_type, rows::make as rows, scalar::make as scalar, serde::make as serde,
-    slice::make as slice, text::make as text, tuple::make as tuple,
+    array::make as array, closure::view as closure, data::make as data, element::make as element,
+    exact::make as exact, object::make as object, operation::view as operation, option::make as option,
+    outcome::make as outcome, parts::make as parts, plain::make as plain_type, rows::make as rows,
+    scalar::make as scalar, serde::make as serde, slice::make as slice, text::make as text,
+    tuple::make as tuple,
 };
 use crate::parcel;
 use crate::subset::{Crate, Data, Field, Function, Plain, PlainKind, Shape, Skipped};
@@ -223,7 +221,7 @@ pub fn ref_to(mutable: bool, to: String) -> String {
     format!(r#"{{"kind": "ref", "mut": {mutable}, "to": {to}}}"#)
 }
 
-fn optional(json: Option<String>) -> String {
+pub fn optional(json: Option<String>) -> String {
     json.unwrap_or("null".into())
 }
 

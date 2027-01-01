@@ -1,7 +1,8 @@
 //! A closure of Blood's in the view.
 
-use super::{list, optional, ref_to, string, type_use};
-use crate::closures::{Answer, Closure, Given, Kept};
+use super::{Answer, Closure, Given};
+use crate::kinds::closure_kept::Kept;
+use crate::view::{list, optional, ref_to, string, type_use};
 
 /// `take` and `put` name the helpers that move a value to Blood and to Rust.
 pub fn json(Closure { kind, kept, parameters, result, error, .. }: &Closure) -> String {

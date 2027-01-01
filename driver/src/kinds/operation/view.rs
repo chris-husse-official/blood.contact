@@ -1,8 +1,8 @@
 //! An `async` function in the view.
 
-use super::{list, optional, string};
-use crate::operations::{SHARED, shared_symbols};
+use super::shared::{SHARED, shared_symbols};
 use crate::subset::{Crate, Function, Start};
+use crate::view::{list, optional, string};
 
 /// What a function that gives a future has more than others.
 pub fn awaited(f: &Function) -> String {

@@ -4,7 +4,7 @@
 use crate::borrows;
 use crate::erased;
 use crate::generic;
-use crate::subset::closures::Bounds;
+use crate::kinds::closure::bounds::Bounds;
 use crate::subset::{Collector, NAMELESS, object_path};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, FnSig, Ty, TyCtxt, TypingEnv};

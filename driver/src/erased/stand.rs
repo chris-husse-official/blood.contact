@@ -54,7 +54,7 @@ pub fn parameter<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Option<usize> {
 }
 
 /// Whether the type is one that stands for Blood's, on any of the two ways: `Any` and `Bits` here, `Blood` of
-/// `serde_bridge.rs`.
+/// `kinds/serde/bridge`.
 pub fn is_value<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> bool {
     let ty::Adt(adt, _) = ty.kind() else { return false };
     let item = adt.did();

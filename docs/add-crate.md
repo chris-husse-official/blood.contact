@@ -27,7 +27,8 @@ A feature that works in part is split by `part_of`. Each part has one of these, 
 2. Build it. As soon as it is accepted, `just check` is red: move the example to `rust/bridge/src/`, write its test in `rust/src/`, and set `yes`.
 3. **If you have tried and it does not work, you create the issue,** and put its address into `issue`: what you tried, where it stopped, and the smallest example. For `no` it goes to this repository. If Blood itself has to change, search
    Blood's tracker first, and set `never`: the ratchet takes that step down only with an `issue`. Nobody creates an issue for what has not been tried.
-4. Give it a module of its own, in the driver and in Blood, where that is possible, and name both in `driver` and `blood`.
+4. Give it a module of its own, in the driver and in Blood, where that is possible, and name both in `driver` and `blood`. [bridge.md](bridge.md#7-changing-the-bridge) says what goes where. A kind of value is never
+   written into the files that only ask the kinds.
 
 ## The crate `rust`
 

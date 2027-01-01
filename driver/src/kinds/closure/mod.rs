@@ -39,6 +39,7 @@ pub mod helpers;
 pub mod make;
 mod runtime;
 pub mod take;
+pub mod view;
 
 use super::closure_kept::Kept;
 use crate::subset::Shape;

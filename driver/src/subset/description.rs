@@ -14,7 +14,7 @@ pub struct Crate {
     /// Each is a [`Shape::Plain`], a [`Shape::Object`], a [`Shape::Message`] or a [`Shape::Definition`].
     pub types: Vec<Shape>,
     pub functions: Vec<Function>,
-    /// What moves values between Rust and a closure of Blood's: see [`crate::closures`].
+    /// What moves values between Rust and a closure of Blood's: see [`crate::kinds::closure`].
     pub helpers: Vec<Function>,
     /// Whether a buffer of scalars is a block of `malloc`, which `free` can end. Rust's own allocator uses
     /// `malloc` on every Unix, and on wasm; elsewhere, or if a crate brings a `#[global_allocator]`, nobody knows.
@@ -28,7 +28,7 @@ pub struct Crate {
     pub skipped: Vec<Skipped>,
     /// For functions that take or give any value of Blood's.
     pub serde: Serde,
-    /// The numbers that the generic types are compiled for: see [`crate::exact`].
+    /// The numbers that the generic types are compiled for: see [`crate::kinds::exact`].
     pub exact: Vec<usize>,
     /// The path of the function that gets a thread ready for calls that are not `async`.
     pub enter: Option<String>,

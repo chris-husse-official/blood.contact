@@ -22,7 +22,7 @@ pub fn bridge(krate: &Crate) -> String {
     source
 }
 
-/// For functions that take or give any value of Blood's: see `subset/values.rs`.
+/// For functions that take or give any value of Blood's: see `take.rs`.
 pub fn values(krate: &Crate) -> String {
     let [shape, describe] = value_symbols(krate);
     let text = "unsafe { rt::str::from_utf8_unchecked(slice(text, text_len as usize)) }";

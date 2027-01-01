@@ -32,3 +32,4 @@ mod parameters;
 mod runtime;
 pub mod shared;
 pub mod take;
+pub mod view;

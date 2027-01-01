@@ -114,7 +114,7 @@ fn says_which<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>) -> bool {
 }
 
 /// Whether this is what makes a value of Blood, whichever type is wanted: see `Making` in [`erased::SOURCE`], and
-/// `EXPECTED` in `serde_bridge.rs`.
+/// `EXPECTED` in `kinds/serde/bridge`.
 fn makes(tcx: TyCtxt<'_>, instance: Instance<'_>) -> bool {
     let item = instance.def_id();
     let is_one = |of: DefId| erased::is_value(tcx, tcx.type_of(of).skip_binder());

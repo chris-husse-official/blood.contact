@@ -1,7 +1,7 @@
 //! The `blood::` marks: what they expose, and which of them are mistakes.
 
 use crate::erased;
-use crate::exact;
+use crate::kinds::exact::make as exact;
 use rustc_ast::token::{Delimiter, LitKind, Token, TokenKind};
 use rustc_ast::tokenstream::{TokenStream, TokenTree};
 use rustc_hir::def::{DefKind, Res};

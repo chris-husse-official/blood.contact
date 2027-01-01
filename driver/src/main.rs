@@ -27,15 +27,12 @@ extern crate rustc_target;
 extern crate rustc_trait_selection;
 
 mod borrows;
-mod closures;
 mod encode;
 mod erased;
-mod exact;
 mod generic;
 mod kinds;
 mod makers;
 mod marks;
-mod operations;
 mod parcel;
 mod subset;
 mod told_apart;

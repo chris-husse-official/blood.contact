@@ -47,7 +47,7 @@ pub struct Parameter {
     pub name: String,
     /// What Blood's type has to have: names from the table in [`bounds`].
     pub needs: BTreeSet<&'static str>,
-    /// Whether the numbers that the crate asks for stand for themselves here: see [`crate::exact::settle`].
+    /// Whether the numbers that the crate asks for stand for themselves here: see [`crate::kinds::exact::settle`].
     pub is_exact: bool,
 }
 

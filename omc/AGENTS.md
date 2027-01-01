@@ -22,6 +22,7 @@ Blood programs use Rust crates as if they were packages of Blood. `README.md` ha
 - Whoever tries to build a `no` or `never` of `features.toml` and fails creates the issue and links it there. Nobody creates issues for what was not tried.
 - Every feature of the bridge, and every bug that a crate has shown, has its smallest case in `rust/bridge/src` with a test in `rust/src`, or in `rust/refused`. Work on a crate is not done without it.
 - No test may depend on how fast the machine is: no upper limits of time, no "not yet" after a pause.
+- Each kind of value has its own module: `driver/src/kinds/<kind>/` and `<kind>.blood` in the fork's `compiler/rustimport/`. The files that ask all kinds only call these. Moved code is checked with `tools/same.py`.
 - No name of a crate or of a test in the driver, the compiler or `std`.
 - A wrapper written by hand in a port has the line `By hand: <gap>.`
 - A new known bug goes into `docs/status.md`. `docs/coverage.md` is generated: `just coverage`.

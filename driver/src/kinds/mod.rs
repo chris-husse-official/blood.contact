@@ -1,6 +1,6 @@
 //! A module for each kind of value that crosses. What is asked of all kinds is one function with a `match` elsewhere, and each arm of
 //! it calls the module of its kind: `take` recognises a kind and says where it may stand, `make` makes its code and its part of
-//! the view, `runtime` is pasted into the crate.
+//! the view (`view` if that is long), `runtime` is pasted into the crate.
 
 pub mod array;
 pub mod closure;

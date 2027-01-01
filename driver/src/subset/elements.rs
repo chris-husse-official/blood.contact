@@ -3,7 +3,7 @@
 //! A value brings along what it can do when it goes into Rust, and it is the container that says what this is. So a
 //! function that needs more of the values than one of its containers asks for cannot cross.
 
-use super::closures::Bounds;
+use crate::kinds::closure::bounds::Bounds;
 use super::{Collector, leads};
 use crate::erased::{self, Needs, Parameter};
 use crate::marks::{ExposedType, Methods};

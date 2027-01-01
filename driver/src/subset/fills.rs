@@ -6,7 +6,7 @@
 
 use super::Collector;
 use super::chosen::Choice;
-use crate::closures;
+use crate::kinds::closure::bounds::is_one;
 use crate::erased;
 use crate::generic;
 use crate::kinds::plain::take::bound_type;
@@ -109,7 +109,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         // One that stands for a closure stays what it is.
         let is_type = |p: &&ty::GenericParamDef| {
             matches!(p.kind, GenericParamDefKind::Type { .. })
-                && !closures::is_one(tcx, item, p.index)
+                && !is_one(tcx, item, p.index)
                 && chosen(p.index).is_none()
         };
         if own.iter().any(|p| matches!(p.kind, GenericParamDefKind::Const { .. }) && chosen(p.index).is_none()) {

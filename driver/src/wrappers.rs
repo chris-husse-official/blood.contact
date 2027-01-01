@@ -47,15 +47,14 @@ mod sizes;
 pub use self::sizes::{for_each_size, sized_function, takes};
 pub use crate::kinds::serde::make::{SERDE, future};
 
-use crate::closures;
 use crate::encode::{checked, decode, encode, words};
+use crate::kinds::operation::make::operations;
 use crate::kinds::{
-    array::make as array, data::make as data, element::make as element, exact::make as exact,
-    object::make as object, option::make as option, outcome::make as outcome, place::make as place,
-    rows::make as rows, scalar::make as scalar, serde::make as serde, slice::make as slice,
-    text::make as text,
+    array::make as array, closure::make as closure, data::make as data, element::make as element,
+    exact::make as exact, object::make as object, option::make as option, outcome::make as outcome,
+    place::make as place, rows::make as rows, scalar::make as scalar, serde::make as serde,
+    slice::make as slice, text::make as text,
 };
-use crate::operations::operations;
 use crate::parcel;
 use crate::subset::{Crate, Function, Object, Shape};
 use std::fmt::Write;
@@ -80,7 +79,7 @@ pub fn module(krate: &Crate) -> String {
         source += &parcel::shared_wrappers(krate);
     }
     if krate.functions.iter().any(Function::takes_a_closure) {
-        source += closures::PRELUDE;
+        source += closure::PRELUDE;
     }
     for f in krate.functions.iter().chain(&krate.helpers) {
         source += &wrapper(f, &f.symbol, krate, argument);
@@ -153,7 +152,7 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
         Shape::Rows(_) => rows::argument(a, shape),
         Shape::Value { of, owned, list } => serde::argument(a, *of, *owned, *list),
         Shape::Nested(nested) => data::argument(a, nested),
-        Shape::Closure(closure) => closures::argument(a, closure),
+        Shape::Closure(closure) => closure::argument(a, closure),
         Shape::Ref { mutable: true, to } => place::argument(i, to),
         Shape::Ref { mutable: false, to } => lent(i, to),
         Shape::Message { .. } | Shape::Copied(_) | Shape::Cow(_) | Shape::Definition(_) => {

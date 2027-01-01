@@ -1,10 +1,10 @@
 //! Type parameters that stand for any type of Blood's own. What a function may do with such a value has to be known
 //! without the type, and `serde` is that: a parameter with `Serialize`, `Deserialize` or `DeserializeOwned` becomes the
-//! type `Blood` of `serde_bridge.rs`, which holds any value together with the description of its type.
+//! type `Blood` of `bridge/`, which holds any value together with the description of its type.
 
-use crate::subset::closures::Bounds;
+use crate::erased;
+use crate::kinds::closure::bounds::{Bounds, is_one};
 use crate::subset::{Collector, Refusal, Shape};
-use crate::{closures, erased};
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{
@@ -49,7 +49,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         let own: Vec<u32> = own
             .filter(|p| !matches!(p.kind, GenericParamDefKind::Lifetime))
             .map(|p| p.index)
-            .filter(|index| !closures::is_one(tcx, item, *index))
+            .filter(|index| !is_one(tcx, item, *index))
             .collect();
         let is_own = |ty: Ty<'tcx>| own.iter().any(|index| ty.is_param(*index));
         let mut without = own.clone();
@@ -227,7 +227,7 @@ impl<'tcx> Collector<'_, 'tcx> {
     }
 }
 
-/// The size of `EXPECTED` in `serde_bridge.rs`.
+/// The size of `EXPECTED` in `bridge/description.rs`.
 const MOST: usize = 8;
 
 /// Where the crate is whose traits the bounds are. The wrappers use it by that, so the crate itself does not have to
