@@ -1,0 +1,60 @@
+name: setup
+description: What a job of the pipeline needs. What it downloads is checked.
+inputs:
+  compiler:
+    description: With `false` only the tools, without the submodule, Rust and the compiler pair
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Tools
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -yqq --no-install-recommends clang lld zstd gawk
+        tools=$RUNNER_TEMP/tools
+        mkdir -p "$tools"
+        get() {
+            curl -fsSL --retry 3 -o "$tools/archive" "$1"
+            echo "$2  $tools/archive" | sha256sum -c -
+            tar -xzf "$tools/archive" -C "$tools" "$3"
+        }
+        get https://github.com/casey/just/releases/download/1.59.0/just-1.59.0-x86_64-unknown-linux-musl.tar.gz \
+            409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e just
+        get https://github.com/WebAssembly/wabt/releases/download/1.0.42/wabt-1.0.42-linux-x64.tar.gz \
+            84895407a6bbb80e918f33b16b2fb2206021c150b6bc9ff6f761263a745ab131 wabt-1.0.42
+        printf '%s\n' "$tools" "$tools/wabt-1.0.42/bin" >> "$GITHUB_PATH"
+    - name: Versions
+      shell: bash
+      run: |
+        for tool in just clang ld.lld wasm2c node python3 awk; do
+            version=$("$tool" --version)
+            echo "$tool: ${version%%$'\n'*}"
+        done
+        # Ubuntu's own is mawk, with which nothing here was ever tried.
+        [[ $(awk --version) == 'GNU Awk'* ]] || { echo 'awk is not gawk' >&2; exit 1; }
+    # `port features` looks for the files of the compiler that features.toml names, and only if they are there.
+    - name: Submodule
+      if: inputs.compiler == 'true'
+      shell: bash
+      run: git submodule update --init blood-fork
+    # Before anything runs cargo twice at a time, as each of them would install it.
+    - name: Rust
+      if: inputs.compiler == 'true'
+      shell: bash
+      run: |
+        rustup toolchain install --no-self-update
+        rustc --version
+        cargo --version
+    - if: inputs.compiler == 'true'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      with:
+        name: compiler
+        path: logs
+    - name: Compiler
+      if: inputs.compiler == 'true'
+      shell: bash
+      run: |
+        tar -C logs --zstd -xf logs/compiler.tar.zst
+        printf '%s\n' "BLOOD_COMPILER=$GITHUB_WORKSPACE/logs/blood-ci" "BLOOD_STD_STORE=$GITHUB_WORKSPACE/logs/std-ci" >> "$GITHUB_ENV"
+        logs/blood-ci --version

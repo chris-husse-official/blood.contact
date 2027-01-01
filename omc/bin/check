@@ -10,7 +10,9 @@ source omc/bin/blood.sh
 if (($#)); then exec just "$@"; fi
 omc/bin/build
 # One gate at a time over all worktrees: some tests have time limits, and two gates at once break them.
-exec {gate}> "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/logs/.gate-lock"
+logs=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/logs
+mkdir -p "$logs"
+exec {gate}> "$logs/.gate-lock"
 flock "$gate"
 start=$(date +%s)
 # What the build has made need not be made again by the tests of the driver.

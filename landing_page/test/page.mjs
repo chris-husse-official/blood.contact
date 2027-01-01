@@ -1,6 +1,8 @@
 // Drives a headless Firefox over WebDriver BiDi: node page.mjs live|art|wide|phone|nogl|map ADDRESS. Pictures go to target/shots.
-import { spawn } from "node:child_process"; import { mkdtempSync, writeFileSync } from "node:fs"; import { join } from "node:path";
+import { spawn } from "node:child_process"; import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"; import { join } from "node:path";
 const S=join(import.meta.dirname,"../target"), AT=process.argv[3], part=process.argv[2], gl=part!=="nogl", P=mkdtempSync(join(S,"profile-"));
+// The release that the page names, as the hero has it.
+const RELEASE=readFileSync(join(import.meta.dirname,"../app/ex_hero.blood"),"utf8").match(/^priv const HERO_RELEASE: str = "(.+)"$/m)[1];
 writeFileSync(join(P,"user.js"),gl?'user_pref("webgl.force-enabled",true);user_pref("gfx.webrender.software",true);':'user_pref("webgl.disabled",true);');
 const fox=spawn(gl?(process.env.FIREFOX_GL||"firefox"):"firefox",["--headless","--no-remote","--profile",P,"--remote-debugging-port","0","about:blank"],{stdio:["ignore","ignore","pipe"]});
 const kill=setTimeout(()=>{console.log("TIMEOUT");fox.kill();process.exit(1)},100000);
@@ -39,7 +41,7 @@ try{
  check("bench: numbers do not touch",await js("[...document.querySelectorAll('#bench .bs-row-text')].every(r=>{const c=[...r.querySelectorAll('.bs-gain,.bs-val-blood,.bs-val-rival')].map(e=>{const g=document.createRange();g.selectNodeContents(e);return g.getBoundingClientRect()});return c.every((b,i)=>!i||b.left-c[i-1].right>=6)})"));
  }
  if(part==='art'){
- await js("scrollTo(0,0)");await sleep(300);let was=await text("#top");check("hero: install for Linux",was.includes("install.sh | sh"));await tab("#top","windows");check("hero: install for Windows",await until("document.querySelector('#top').innerText.includes('install.ps1 | iex')"));await shot("t-hero-windows");const file=()=>text("#import");check("import: package.blood names the crate",(await file()).includes('name: "regex"')&&!(await file()).includes("find_iter"));await js("document.querySelector('label[for=file-main]').click()");check("import: main.blood",(await file()).includes("find_iter")&&!(await file()).includes("Crate {"));check("no tutorial on the main page",!await js("!!document.querySelector('#steps,#beside')"));
+ await js("scrollTo(0,0)");await sleep(300);let was=await text("#top");check("hero: install for Linux",was.includes(`releases/download/${RELEASE}/install.sh | sh`));await tab("#top","windows");check("hero: install for Windows",await until(`document.querySelector('#top').innerText.includes('releases/download/${RELEASE}/install.ps1 | iex')`));await shot("t-hero-windows");check("hero: a link to the release",await js(`!!document.querySelector('#top a[href$="releases/tag/${RELEASE}"]')`));check("hero: the release is named",!(await js("document.documentElement.outerHTML")).includes("releases/latest"));check("no code that the release cannot run",!await js("!!document.querySelector('#import')||document.documentElement.outerHTML.includes('tutorial')"));
  await view("#borrowing");was=await text("#borrowing");await js("[...document.querySelectorAll('#borrowing *')].filter(b=>b.textContent.trim().startsWith('swap')&&!b.textContent.includes('inputs')).at(-1).click()");await sleep(1800);check("borrowing: swap",await text("#borrowing")!==was);
  await tab("#borrowing","move too soon");await sleep(1500);check("borrowing: the compiler's words",(await text("#borrowing")).includes("cannot mutate or move"),await text("#borrowing"));await shot("t-borrow-bad");
  await view("#meta");was=await text("#meta");await shot("t-serde");await click("#meta [aria-label=Arthur]");check("serde: crater click",await until("document.querySelector('#meta').innerText.includes('\"Arthur\"')"),await text("#meta"));await sleep(900);await shot("t-serde-2");
@@ -57,7 +59,6 @@ try{
   await find("zzzz");check("map: nothing found",await js("!!document.querySelector('.map-none')"));
   await find("a");check("map: letters after nothing",await rows()>0);
   const t0=await js("performance.now()");await find("x");
-  for(const w of [1440,390,320]){await load(w,844,"tutorial.html");check("tutorial: no sideways scroll at "+w,await js("document.documentElement.scrollWidth<=document.documentElement.clientWidth"))}check("tutorial: every step",await js("(t=>['rustup toolchain install','Crate {','find_iter','hello from plain',\"Ffi has no field 'rust'\"].every(x=>t.includes(x)))(document.body.innerText)"));
   for(const w of [1440,1024,768,390,320]){await load(w,844,"feature-map.html");const wide=await js("document.documentElement.scrollWidth-document.documentElement.clientWidth");check("map: no sideways scroll at "+w,wide<=0,wide);if(w===390){await js("document.querySelector('#g-type').scrollIntoView()");await sleep(300);await shot("t-map-phone")}}
   await load(1440,900,"feature-map.html");await js("document.querySelector('#g-closure').scrollIntoView()");await sleep(400);await shot("t-map-rows");
  }

@@ -1,8 +1,0 @@
-Package {
-    name: "words"
-    version: "0.1.0"
-    entry: "words.main"
-    ffi: Ffi { rust: Rust { crates: [
-        Crate { name: "regex", version: "1" }
-    ] } }
-}

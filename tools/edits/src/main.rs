@@ -8,10 +8,10 @@ use program::{LIBRARIES, Program, Rng, library};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use std::{env, fs, thread};
 
-const USAGE: &str = "usage: edits --blood FILE --cargo-blood FILE --work DIR [--seed N] [--lanes N] [--steps N] [--seconds N] [--new-every N]";
+const USAGE: &str = "usage: edits --blood FILE --cargo-blood FILE --work DIR [--seed N] [--lanes N] [--steps N] [--new-every N]";
 
 struct Options {
     blood: PathBuf,
@@ -20,8 +20,8 @@ struct Options {
     /// Lane `i` edits the program of seed `seed + i`.
     seed: u64,
     lanes: u64,
+    /// Edits of each program. A number and not a time, so that a slow machine compares as much as a fast one.
     steps: usize,
-    seconds: u64,
     /// A new database takes most of the time and of the space, some 10 MB. After the other edits the old one is compared
     /// with one that has seen them all, too, but makes each image from nothing.
     new_every: usize,
@@ -35,8 +35,7 @@ impl Options {
             work: PathBuf::new(),
             seed: 1,
             lanes: 4,
-            steps: 1000,
-            seconds: 40,
+            steps: 30,
             new_every: 1,
         };
         let mut args = env::args().skip(1);
@@ -49,7 +48,6 @@ impl Options {
                 "--seed" => o.seed = value.parse().ok()?,
                 "--lanes" => o.lanes = value.parse().ok()?,
                 "--steps" => o.steps = value.parse().ok()?,
-                "--seconds" => o.seconds = value.parse().ok()?,
                 "--new-every" => o.new_every = value.parse().ok().filter(|&n| n > 0)?,
                 _ => return None,
             }
@@ -82,7 +80,6 @@ fn run(o: &Options) -> Result<String> {
     let libraries = build_libraries(o)?;
     // The databases of an earlier run have seen more edits than one run makes, so they are used again.
     let run = o.work.join("lanes");
-    let end = Instant::now() + Duration::from_secs(o.seconds);
     let stop = AtomicBool::new(false);
     let counts = Counts::default();
     let results: Vec<Result<()>> = thread::scope(|scope| {
@@ -91,7 +88,7 @@ fn run(o: &Options) -> Result<String> {
                 let lane = Lane { o, libraries: &libraries, dir: run.join(i.to_string()), counts: &counts };
                 let (stop, seed) = (&stop, o.seed + i);
                 scope.spawn(move || {
-                    let result = lane.run(seed, || stop.load(Ordering::Relaxed) || Instant::now() > end);
+                    let result = lane.run(seed, || stop.load(Ordering::Relaxed));
                     if result.is_err() {
                         stop.store(true, Ordering::Relaxed);
                     }

@@ -1,6 +1,8 @@
 # `just check` while you work, `just port <crate>` when you work on a crate, `just verify` before a merge.
 
 set positional-arguments
+# As by itself, but bash: `sh` is dash on some systems, which has no `<<<`.
+set shell := ["bash", "-cu"]
 
 root := justfile_directory()
 
@@ -475,10 +477,11 @@ loop-time:
     exit $failed
 
 # Seed 809 finds, in compilers that had the bug, a function that comes back with the old code of its callees.
-# Edit random programs, and compare each answer of strict x64 with one made anew. A longer run: `just edits 7 600`
-edits seed="809" seconds="40" lanes="4": _tools
+# Edit random programs, and compare each answer of strict x64 with one made anew. It makes 30 edits of each program,
+# however slow the machine is. A longer run: `just edits 7 500`
+edits seed="809" steps="30" lanes="4": _tools
     mkdir -p "{{work_path}}"
-    "{{root}}/target/release/edits" --blood "{{blood_path}}" --cargo-blood "{{root}}/target/release/cargo-blood" --work "{{work_path}}/edits" --seed "$1" --seconds "$2" --lanes "$3" --new-every 25
+    "{{root}}/target/release/edits" --blood "{{blood_path}}" --cargo-blood "{{root}}/target/release/cargo-blood" --work "{{work_path}}/edits" --seed "$1" --steps "$2" --lanes "$3" --new-every 25
 
 # Our own suites on wasm32: in node, as C that wasm2c makes and clang compiles, and in a program of Blood with wasmtime in it
 wasm: _tools _wasm-libraries _wasm-host _wasm-all
