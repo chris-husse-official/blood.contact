@@ -1,0 +1,155 @@
+namespace indexmap_port.rayon
+
+/// What the closures of `insert_order` share. They run on Rust's threads, where nothing can be asserted: they count what
+/// is as it should be.
+priv struct InSetOrder { insert: Vec<i32>, set: indexmap.IndexSet<i32>, equal: std.sync.Atomic<u64> }
+
+priv fn release_set(move state: std.sync.Shared<InSetOrder>) needs { indexmap.Rust } {
+    std.sync.Shared.release_with(move state) { move state =>
+        let InSetOrder { set, .. } = move state
+        set.release()
+    }
+}
+
+test "rayon::set::tests::insert_order" {
+    provide { indexmap.Rust } {
+        let insert: Vec<i32> = [0, 4, 2, 12, 8, 7, 11, 5, 3, 17, 19, 22, 23]
+        let set = indexmap.IndexSet.new<i32>()
+        defer set.release()
+
+        for elt in insert { let _ = set.insert(elt) }
+
+        assert indexmap.set_par_iter(set).count() == set.len()
+        assert indexmap.set_par_iter(set).count() == insert.len()
+        let state = std.sync.Shared.new(InSetOrder { insert: insert.clone(), set: set.duplicate(), equal: Atomic.new(0u64) })
+        defer release_set(move state)
+        indexmap.set_par_iter(set).enumerate().for_each_with_end(state.share(), { move state => release_set(move state) }, { state, item =>
+            std.sync.Shared.with(state) { state =>
+                let (i, b) = item
+                if state.insert[i] == b { let _ = state.equal.fetch_add(1, .Relaxed) }
+            }
+        })
+        assert std.sync.Shared.with(state, { state => state.equal.load(.Relaxed) }) == insert.len()
+        indexmap.set_par_iter(set).enumerate().for_each_with_end(state.share(), { move state => release_set(move state) }, { state, item =>
+            std.sync.Shared.with(state) { state =>
+                let (i, v) = item
+                if state.set.get_index(i) is .Some(value) && value == v { let _ = state.equal.fetch_add(1, .Relaxed) }
+            }
+        })
+        assert std.sync.Shared.with(state, { state => state.equal.load(.Relaxed) }) == 2 * insert.len()
+    }
+}
+
+test "rayon::set::tests::partial_eq_and_eq" {
+    provide { indexmap.Rust } {
+        let set_a = indexmap.IndexSet.new<i32>()
+        defer set_a.release()
+        let _ = set_a.insert(1)
+        let _ = set_a.insert(2)
+        let set_b = set_a.duplicate()
+        assert set_a.par_eq(set_b)
+        let _ = set_b.swap_remove(1)
+        assert !set_a.par_eq(set_b)
+        let _ = set_b.insert(3)
+        assert !set_a.par_eq(set_b)
+
+        let set_c = indexmap.set_from_par_iter(indexmap.set_into_par_iter(move set_b))
+        defer set_c.release()
+        assert !set_a.par_eq(set_c)
+        assert !set_c.par_eq(set_a)
+    }
+}
+
+test "rayon::set::tests::extend" {
+    provide { indexmap.Rust } {
+        let set = indexmap.IndexSet.new<i32>()
+        indexmap.set_par_extend(mut set, [1, 2, 3, 4])
+        indexmap.set_par_extend(mut set, [5, 6])
+        assert indexmap.set_into_par_iter_collect(move set) == [1, 2, 3, 4, 5, 6]
+    }
+}
+
+test "rayon::set::tests::comparisons" {
+    provide { indexmap.Rust } {
+        let set_a = indexmap.set_from<i32>([i for i in 0..3i32])
+        defer set_a.release()
+        let set_b = indexmap.set_from<i32>([i for i in 3..6i32])
+        defer set_b.release()
+        let set_c = indexmap.set_from<i32>([i for i in 0..6i32])
+        defer set_c.release()
+        let set_d = indexmap.set_from<i32>([i for i in 3..9i32])
+        defer set_d.release()
+
+        assert !set_a.par_is_disjoint(set_a)
+        assert set_a.par_is_subset(set_a)
+        assert set_a.par_is_superset(set_a)
+
+        assert set_a.par_is_disjoint(set_b)
+        assert set_b.par_is_disjoint(set_a)
+        assert !set_a.par_is_subset(set_b)
+        assert !set_b.par_is_subset(set_a)
+        assert !set_a.par_is_superset(set_b)
+        assert !set_b.par_is_superset(set_a)
+
+        assert !set_a.par_is_disjoint(set_c)
+        assert !set_c.par_is_disjoint(set_a)
+        assert set_a.par_is_subset(set_c)
+        assert !set_c.par_is_subset(set_a)
+        assert !set_a.par_is_superset(set_c)
+        assert set_c.par_is_superset(set_a)
+
+        assert !set_c.par_is_disjoint(set_d)
+        assert !set_d.par_is_disjoint(set_c)
+        assert !set_c.par_is_subset(set_d)
+        assert !set_d.par_is_subset(set_c)
+        assert !set_c.par_is_superset(set_d)
+        assert !set_d.par_is_superset(set_c)
+    }
+}
+
+priv fn check(move v1: Vec<i32>, v2: [i32]) needs { std.test.Asserts } { assert v1 == v2 }
+
+test "rayon::set::tests::iter_comparisons" {
+    provide { indexmap.Rust } {
+        let set_a = indexmap.set_from<i32>([i for i in 0..3i32])
+        defer set_a.release()
+        let set_b = indexmap.set_from<i32>([i for i in 3..6i32])
+        defer set_b.release()
+        let set_c = indexmap.set_from<i32>([i for i in 0..6i32])
+        defer set_c.release()
+        let set_d = indexmap.set_from<i32>([11 - i for i in 3..9i32])
+        defer set_d.release()
+
+        check(indexmap.par_difference_collect(set_a.par_difference(set_a)), [])
+        check(indexmap.par_symmetric_difference_collect(set_a.par_symmetric_difference(set_a)), [])
+        check(indexmap.par_intersection_collect(set_a.par_intersection(set_a)), [0, 1, 2])
+        check(indexmap.par_union_collect(set_a.par_union(set_a)), [0, 1, 2])
+
+        check(indexmap.par_difference_collect(set_a.par_difference(set_b)), [0, 1, 2])
+        check(indexmap.par_difference_collect(set_b.par_difference(set_a)), [3, 4, 5])
+        check(indexmap.par_symmetric_difference_collect(set_a.par_symmetric_difference(set_b)), [0, 1, 2, 3, 4, 5])
+        check(indexmap.par_symmetric_difference_collect(set_b.par_symmetric_difference(set_a)), [3, 4, 5, 0, 1, 2])
+        check(indexmap.par_intersection_collect(set_a.par_intersection(set_b)), [])
+        check(indexmap.par_intersection_collect(set_b.par_intersection(set_a)), [])
+        check(indexmap.par_union_collect(set_a.par_union(set_b)), [0, 1, 2, 3, 4, 5])
+        check(indexmap.par_union_collect(set_b.par_union(set_a)), [3, 4, 5, 0, 1, 2])
+
+        check(indexmap.par_difference_collect(set_a.par_difference(set_c)), [])
+        check(indexmap.par_difference_collect(set_c.par_difference(set_a)), [3, 4, 5])
+        check(indexmap.par_symmetric_difference_collect(set_a.par_symmetric_difference(set_c)), [3, 4, 5])
+        check(indexmap.par_symmetric_difference_collect(set_c.par_symmetric_difference(set_a)), [3, 4, 5])
+        check(indexmap.par_intersection_collect(set_a.par_intersection(set_c)), [0, 1, 2])
+        check(indexmap.par_intersection_collect(set_c.par_intersection(set_a)), [0, 1, 2])
+        check(indexmap.par_union_collect(set_a.par_union(set_c)), [0, 1, 2, 3, 4, 5])
+        check(indexmap.par_union_collect(set_c.par_union(set_a)), [0, 1, 2, 3, 4, 5])
+
+        check(indexmap.par_difference_collect(set_c.par_difference(set_d)), [0, 1, 2])
+        check(indexmap.par_difference_collect(set_d.par_difference(set_c)), [8, 7, 6])
+        check(indexmap.par_symmetric_difference_collect(set_c.par_symmetric_difference(set_d)), [0, 1, 2, 8, 7, 6])
+        check(indexmap.par_symmetric_difference_collect(set_d.par_symmetric_difference(set_c)), [8, 7, 6, 0, 1, 2])
+        check(indexmap.par_intersection_collect(set_c.par_intersection(set_d)), [3, 4, 5])
+        check(indexmap.par_intersection_collect(set_d.par_intersection(set_c)), [5, 4, 3])
+        check(indexmap.par_union_collect(set_c.par_union(set_d)), [0, 1, 2, 3, 4, 5, 8, 7, 6])
+        check(indexmap.par_union_collect(set_d.par_union(set_c)), [8, 7, 6, 5, 4, 3, 0, 1, 2])
+    }
+}

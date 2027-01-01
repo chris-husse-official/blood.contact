@@ -1,0 +1,19 @@
+namespace indexmap_port
+
+test "src/../README.md - ReadmeDoctests (line 22)" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<str, i32>()
+        defer map.release()
+        let _ = map.insert("b", 20)
+        let _ = map.insert("a", 10)
+        let _ = map.insert("c", 30)
+
+        // Iteration follows insertion order, independent of hashing.
+        assert [k for k in map.keys()] == ["b", "a", "c"]
+
+        // Entries can also be reached by their insertion index.
+        assert map.get_index_of("a") == .Some(1)
+        assert map.get_index(1) is .Some((k, v)) && (k, v) == ("a", 10)
+        assert indexmap.map_at_index(map, 1) == 10
+    }
+}
