@@ -286,6 +286,12 @@ impl<'tcx> Collector<'_, 'tcx> {
         found
     }
 
+    /// The mark that says that the type crosses as another one.
+    pub(super) fn stand_in(&self, ty: Ty<'tcx>) -> Option<&StandIn> {
+        let ty = self.erased(ty);
+        self.stand_ins.iter().find(|s| s.theirs(self.tcx) == ty)
+    }
+
     /// Whether there is an `impl From<by> for ty`.
     fn is_made_from(&self, ty: Ty<'tcx>, by: Ty<'tcx>) -> bool {
         let from = self.tcx.get_diagnostic_item(sym::From).expect("a trait of the standard library");
@@ -297,11 +303,10 @@ impl<'tcx> Collector<'_, 'tcx> {
     /// A type in `ty` that crosses as another one and that Rust cannot make from that: a result can have it, and
     /// nothing that Blood gives.
     pub(super) fn only_given(&self, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
-        let is_one_way = |s: &StandIn| {
-            let [ty, by] = [s.item, s.by].map(|item| self.tcx.type_of(item).instantiate_identity());
-            !self.is_made_from(ty, by)
-        };
-        let all: Vec<DefId> = self.stand_ins.iter().filter(|s| is_one_way(s)).map(|s| s.item).collect();
+        let tcx = self.tcx;
+        let is_one_way =
+            |s: &&StandIn| !self.is_made_from(s.theirs(tcx), tcx.type_of(s.by).instantiate_identity());
+        let all: Vec<Ty<'tcx>> = self.stand_ins.iter().filter(is_one_way).map(|s| s.theirs(tcx)).collect();
         if all.is_empty() {
             return None;
         }
@@ -311,14 +316,14 @@ impl<'tcx> Collector<'_, 'tcx> {
             while let Some(part) = parts.next() {
                 let Some(part) = part.as_type().filter(|part| seen.insert(*part)) else { continue };
                 let ty::Adt(adt, args) = *part.kind() else { continue };
-                if all.contains(&adt.did()) {
+                if all.contains(&self.erased(part)) {
                     return Some(part);
                 }
                 // An object stays in Rust with all it has. What is no data has no part that crosses.
                 if self.objects.contains_key(&self.erased(part)) {
                     parts.skip_current_subtree();
                 } else if self.data.borrow().names.contains_key(&part)
-                    && !self.stand_ins.iter().any(|s| s.item == adt.did())
+                    && self.stand_in(part).is_none()
                 {
                     open.extend(adt.all_fields().map(|field| field.ty(self.tcx, args)));
                 }
@@ -459,7 +464,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 if is(sym::Rc) || is(sym::Arc) {
                     return refuse(SHARED);
                 }
-                if let Some(stand_in) = self.stand_ins.iter().find(|s| s.item == adt.did()) {
+                if let Some(stand_in) = self.stand_in(ty) {
                     let by = tcx.type_of(stand_in.by).instantiate_identity();
                     let data = self.look(by, added)?;
                     let Data::Named(_) = data else { return refuse(UNSUPPORTED) };
@@ -632,8 +637,8 @@ impl<'tcx> Collector<'_, 'tcx> {
             Data::Scalar(name) => !is_loose(name) && self.c_layout(ty).is_some(),
             // One that crosses as another type is written as that.
             Data::Named(_) => {
-                let is_itself = |adt: AdtDef<'tcx>| !self.stand_ins.iter().any(|s| s.item == adt.did());
-                ty.ty_adt_def().is_some_and(|adt| adt.is_struct() && is_itself(adt))
+                ty.ty_adt_def().is_some_and(|adt| adt.is_struct())
+                    && self.stand_in(ty).is_none()
                     && self.c_layout(ty).is_some_and(|(size, _)| size > 0)
             }
             _ => false,

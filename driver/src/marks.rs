@@ -26,9 +26,17 @@ pub struct Marked {
 
 /// `blood::expose(as = Num) pub use serde_json::Number`: where data holds the type `item`, Blood has a `by`.
 pub struct StandIn {
+    /// The type, or the `pub type` that stands for one with its parameters.
     pub item: DefId,
     pub by: DefId,
     pub span: Span,
+}
+
+impl StandIn {
+    /// The type of Rust that never comes to Blood itself.
+    pub fn theirs<'tcx>(&self, tcx: TyCtxt<'tcx>) -> Ty<'tcx> {
+        tcx.erase_and_anonymize_regions(tcx.type_of(self.item).instantiate_identity())
+    }
 }
 
 /// A free function, of this crate or of another one.
@@ -166,7 +174,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Marked {
             DefKind::Fn if is_marked(tcx, item, "spawn") => only(tcx, &mut marked.spawn, item, "spawn"),
             DefKind::Use => re_exported(tcx, local, &mut marked),
             DefKind::TyAlias => {
-                let (exact, ty) = with_parameters(tcx, local).unzip();
+                let (exact, ty) = with_parameters(tcx, local, &mut marked.stand_ins).unzip();
                 marked.exact.extend(exact.into_iter().flatten());
                 marked.types.extend(ty);
             }
@@ -336,10 +344,17 @@ fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId, marked: &mut Marked) {
             is_data,
         });
     };
-    match in_module(tcx, item, stand_in, |kind| matches!(kind, DefKind::Struct | DefKind::Enum)) {
-        Some(by) => marked.stand_ins.push(StandIn { item: def, by, span }),
-        None => error(stand_in.span, &format!("there is no struct or enum `{stand_in}` in this module")),
+    marked.stand_ins.extend(crossing_as(tcx, item, def, stand_in));
+}
+
+/// The mark of `local` that says that the type `item` crosses as `name`.
+fn crossing_as(tcx: TyCtxt<'_>, local: LocalDefId, item: DefId, name: Ident) -> Option<StandIn> {
+    let by = in_module(tcx, local, name, |kind| matches!(kind, DefKind::Struct | DefKind::Enum));
+    if by.is_none() {
+        let message = format!("there is no struct or enum `{name}` in this module");
+        tcx.dcx().span_err(name.span, message);
     }
+    Some(StandIn { item, by: by?, span: tcx.def_span(local) })
 }
 
 /// What `name` is in the module in which `item` stands, among the items of some kinds.
@@ -377,13 +392,29 @@ fn named_traits(tcx: TyCtxt<'_>, item: LocalDefId, names: Option<Vec<Ident>>) ->
 const NOT_FOR_ANY: &str = "`exact` belongs on a `pub type` with a type parameter that Blood gives";
 
 /// The type that a `type` marked `blood::expose` stands for, and what its mark says about exact types.
-fn with_parameters(tcx: TyCtxt<'_>, local: LocalDefId) -> Option<(Vec<usize>, ExposedType)> {
+/// One that crosses as another type goes to `stand_ins` instead.
+fn with_parameters(
+    tcx: TyCtxt<'_>,
+    local: LocalDefId,
+    stand_ins: &mut Vec<StandIn>,
+) -> Option<(Vec<usize>, ExposedType)> {
     let (mark, Arguments { is_data, methods, traits, stand_in, exact }) = expose(tcx, local)?;
     let (alias, name, span) = (local.to_def_id(), tcx.item_name(local.to_def_id()), tcx.def_span(local));
     let ty = tcx.type_of(alias).instantiate_identity();
     let pointer = pointer(tcx, alias, ty);
     let problem = match pointer.map_or(ty, |(_, to)| to).kind() {
-        _ if stand_in.is_some() => "cannot cross as another type: `as` belongs on a `pub use`",
+        ty::Adt(adt, _)
+            if stand_in.is_some()
+                && pointer.is_none()
+                && !adt.did().is_local()
+                && tcx.generics_of(alias).is_empty() =>
+        {
+            stand_ins.extend(crossing_as(tcx, local, alias, stand_in?));
+            return None;
+        }
+        _ if stand_in.is_some() => {
+            "cannot cross as another type: only a type of another crate with all its parameters can"
+        }
         _ if (tcx.generics_of(alias).own_params.iter())
             .any(|p| matches!(p.kind, ty::GenericParamDefKind::Const { .. })) =>
         {
