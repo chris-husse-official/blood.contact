@@ -1,0 +1,44 @@
+/// The Rust crate `serde_json` writes a struct of Blood.
+namespace observations
+
+@derive(std.Serde)
+struct Observation {
+    @std.Json(rename: "target")
+    name: str,
+    @std.Json(omit_empty: true)
+    crater: Option<str>,
+}
+
+fn written(move crater: Option<str>) -> str needs { serde_json.Rust } fails { serde_json.Error } {
+    serde_json.to_string_pretty(Observation { name: "Mimas", crater })?
+}
+
+pub fn main() fails { serde_json.Error, std.sys.IoError } {
+    provide { serde_json.Rust, std.sys.SystemStdio } {
+        std.sys.Stdio.write_out("${written(.Some("Herschel"))?}\n")?
+    }
+}
+
+test "herschel" {
+    provide { serde_json.Rust, std.sys.SystemFs } {
+        assert written(.Some("Herschel"))? == std.sys.Fs.read_text("expected/herschel.txt")?.trim()
+    }
+}
+
+test "arthur" {
+    provide { serde_json.Rust, std.sys.SystemFs } {
+        assert written(.Some("Arthur"))? == std.sys.Fs.read_text("expected/arthur.txt")?.trim()
+    }
+}
+
+test "merlin" {
+    provide { serde_json.Rust, std.sys.SystemFs } {
+        assert written(.Some("Merlin"))? == std.sys.Fs.read_text("expected/merlin.txt")?.trim()
+    }
+}
+
+test "no crater" {
+    provide { serde_json.Rust, std.sys.SystemFs } {
+        assert written(.None)? == std.sys.Fs.read_text("expected/none.txt")?.trim()
+    }
+}

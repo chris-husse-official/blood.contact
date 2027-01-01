@@ -1,10 +1,8 @@
+# Switched off until the site is published by release: it runs only when somebody starts it.
 # Builds the website in landing_page/ with a release of the compiler, and publishes it. RELEASE and BRIDGE belong together:
 # the compiler, and the commit of this repository whose driver writes the views it reads. A new release changes both.
 name: pages
 on:
-  push:
-    branches: [main]
-    paths: [landing_page/**, .github/workflows/pages.yml]
   workflow_dispatch:
 env:
   RELEASE: v0.0.28-rust.1

@@ -171,6 +171,60 @@ port crate how="x64": _tools
 ports:
     @{ for bridge in "{{root}}"/*/bridge/Cargo.toml; do basename "$(dirname "$(dirname "$bridge")")"; done | grep -vx rust; awk 'NF { print $2 }' <<< "{{others}}"; } | sort -u
 
+# The names that `just example` takes
+examples:
+    @for example in "{{root}}"/examples/*/; do basename "$example"; done
+
+# Build, test and run one project of `examples/`: `just example borrowing`. With `accept`, what the compiler and the program say now goes into its `expected/`
+example name how="test": _tools
+    #!/usr/bin/env bash
+    set -euo pipefail
+    just() { "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}/examples" "$@"; }
+    fail() { printf 'example %s: FAILED: %s\n' "$name" "$1"; exit 1; }
+    name=$1 how=$2 dir="{{root}}/examples/$1" out="{{work_path}}/examples/$1"
+    if [[ ! $name =~ ^[A-Za-z0-9_-]+$ || ! -d $dir ]]; then echo "example: there is no \`$name\`. \`just examples\` lists them"; exit 1; fi
+    if [[ $how != test && $how != accept ]]; then echo "example: \`$how\` is neither \`test\` nor \`accept\`"; exit 1; fi
+    grep -rqs --include='*.blood' '^[[:space:]]*test "' "$dir/src" || fail "examples/$name/src/ has no test"
+    mkdir -p "$out"
+    # The files of the example that are in git or could be, and what is in them.
+    files() { cd "{{root}}" && git ls-files -z --cached --others --exclude-standard -- "examples/$name" | xargs -0 sha256sum 2>&1 || true; }
+    (files) > "$out/before"
+    # Compares `expected/$1.txt` with the file $2, or writes it.
+    expect() {
+        if [[ $how == accept ]]; then mkdir -p "$dir/expected"; cp "$2" "$dir/expected/$1.txt"; echo "example $name: wrote expected/$1.txt"; return; fi
+        diff -u --label "expected/$1.txt" --label "what is said now" "$dir/expected/$1.txt" "$2" 2>&1 || fail "expected/$1.txt is not what is said now. If it should be: just example $name accept"
+    }
+
+    outs=("$dir/rust-out"); if [[ -d $dir/refused ]]; then outs+=("$dir/refused/rust-out"); fi
+    if [[ -d $dir/bridge ]]; then just _bridge "examples/$name" "${outs[@]}"; fi
+    just _checked "$dir"
+    just _suite "$name" x64 "{{root}}/examples" | tee "$out/tests"
+    grep -qE ': [1-9][0-9]* tests passed' "$out/tests" || fail "no test has run"
+
+    cd "$dir"
+    "{{blood_path}}" build --db "$out/db" -o "$out/main" < /dev/null
+    "$out/main" < /dev/null > "$out/main.txt" || { cat "$out/main.txt"; fail "its program fails"; }
+    cat "$out/main.txt"
+    if [[ -e expected/main.txt ]]; then expect main "$out/main.txt"; fi
+
+    if [[ -d refused ]]; then
+        just _refused "examples/$name/refused"
+        # The sentence of each refusal, without the places and hints behind it: `move_too_soon.blood` has it in `expected/move-too-soon.txt`.
+        said=$(cd refused && "{{blood_path}}" check --db "{{work_path}}/examples/examples-$name-refused" < /dev/null 2>&1) || true
+        for source in refused/src/*.blood; do
+            file=$(basename "$source" .blood)
+            sed -nE "/^\[[a-z]+\] (rejected|unsupported) [a-z_]+: .* (at|\(in) src\/$file\.blood:/{s/^[^:]*: //; s/ \(.*//; p}" <<< "$said" > "$out/refused.txt"
+            expect "${file//_/-}" "$out/refused.txt"
+        done
+    fi
+
+    if [[ -e commands.sh ]]; then
+        home=$(mktemp -d); trap 'rm -rf "$home"' EXIT
+        (cd "$home" && HOME=$home bash -euo pipefail "$dir/commands.sh" < /dev/null) || fail "commands.sh"
+    fi
+    if [[ $how == test ]]; then (files) | diff "$out/before" - || fail "it has changed its own files"; fi
+    echo "example $name: ok"
+
 # Write `upstream.tests`: what the crate tests itself, in the version that its port.toml names. Fetches and runs them
 port-list crate: _port-tool
     cd "{{root}}" && target/release/port list "{{crate}}" "{{work_path}}/port-{{crate}}"

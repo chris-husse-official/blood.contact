@@ -6,7 +6,8 @@ the Rust crate `regex` in the browser.
 - `./build.sh` builds it into `dist/`, which is not committed. It uses the compiler of `blood-fork/` that the gates use, or
   the one in `BLOOD_COMPILER` and `BLOOD_STD_STORE`.
 - GitHub builds the site with the release named in `.github/workflows/pages.yml` and the driver that fits it, and
-  publishes it, on a push to `main` that changes either. The install commands on the page name that release.
+  publishes it, only when somebody starts that workflow: publishing is switched off until it is done by release. The
+  install commands on the page name that release.
 - `./test.sh` tests `dist/` in Firefox, served under `/blood.contact/` as on GitHub. It needs Node and a Firefox with
   WebGL; `FIREFOX_GL` names another one than the one in `PATH`.
 - `SITE_URL=https://example.org ./build.sh` builds it for another address. The links between the pages are relative; the

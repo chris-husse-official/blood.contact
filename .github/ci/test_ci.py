@@ -51,7 +51,8 @@ class Case(unittest.TestCase):
 
 class Jobs(Case):
     def jobs(self, ports="lru\nweb\n", parts="kinds 0/8\nwasm\n"):
-        self.file("path/just", f"#!/bin/sh\n[ \"$*\" = ports ] && printf '{ports}'\n")
+        self.file("path/just", f"#!/bin/sh\ncase $* in ports) printf '{ports}' ;; examples) ls examples ;; *) exit 1 ;; esac\n")
+        self.file("repo/examples/one/src/main.blood", 'test "a" {}\n')
         self.file("repo/omc/bin/verify", f"#!/bin/sh\n[ \"$*\" = --list ] && printf '{parts}'\n")
         return self.run_in(self.repo, "python3", "-I", CI / "jobs.py")
 
@@ -63,11 +64,13 @@ class Jobs(Case):
         parts = self.run_in(ROOT, "omc/bin/verify", "--list").stdout.splitlines()
         ports = self.run_in(ROOT, "just", "ports").stdout.splitlines()
         imports = [path.name for path in ROOT.glob("tests/imports/*") if path.is_dir()]
-        self.assertTrue(parts and ports)
+        examples = self.run_in(ROOT, "just", "examples").stdout.splitlines()
+        self.assertTrue(parts and ports and examples)
         want = [("check", "just check")]
         want += [(f"verify: {part}", f"omc/bin/verify --part {part}") for part in parts]
         want += [(f"crate: {name}", f"just port {name}") for name in ports]
         want += [(f"crate: {name}", f"just import {name}") for name in imports]
+        want += [(f"example: {name}", f"just example {name}") for name in examples]
         self.assertEqual(sorted((job["name"], job["command"]) for job in jobs), sorted(want))
         self.assertEqual({tuple(job) for job in jobs}, {("name", "command")})
         self.assertEqual(len({job["name"] for job in jobs}), len(jobs))
@@ -79,6 +82,13 @@ class Jobs(Case):
         self.assertEqual((ran.returncode, ran.stdout), (1, ""))
         self.assertIn("`just ports` lists nothing", ran.stderr)
 
+    def test_no_examples_is_an_error(self):
+        self.jobs()
+        shutil.rmtree(self.repo / "examples/one")
+        ran = self.run_in(self.repo, "python3", "-I", CI / "jobs.py")
+        self.assertEqual((ran.returncode, ran.stdout), (1, ""))
+        self.assertIn("`just examples` lists nothing", ran.stderr)
+
     def test_no_parts_is_an_error(self):
         ran = self.jobs(parts="")
         self.assertEqual((ran.returncode, ran.stdout), (1, ""))
@@ -89,7 +99,7 @@ class Jobs(Case):
         self.file("repo/tests/imports/README.md", "")
         ran = self.jobs()
         self.assertEqual(ran.returncode, 0, ran.stderr)
-        self.assertEqual(json.loads(ran.stdout)[-1], {"name": "crate: jiff", "command": "just import jiff"})
+        self.assertIn({"name": "crate: jiff", "command": "just import jiff"}, json.loads(ran.stdout))
         self.file("repo/tests/imports/lru/package.blood", "")
         ran = self.jobs()
         self.assertEqual((ran.returncode, ran.stdout), (1, ""))

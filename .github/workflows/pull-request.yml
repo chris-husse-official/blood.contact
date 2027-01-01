@@ -1,4 +1,4 @@
-# Everything that `just check` and `just verify` run, and the suite of every crate, each on a machine of its own.
+# Everything that `just check` and `just verify` run, the suite of every crate and every example, each on a machine of its own.
 # The list of jobs is made in the run, from the repository. `all green` is the one check that `main` requires.
 # For a pull request from outside, read the changes in `.github/` in every commit, and delete its caches before the last run.
 name: pull request

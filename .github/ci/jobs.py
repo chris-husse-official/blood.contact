@@ -20,16 +20,22 @@ parts = lines("omc/bin/verify", "--list")
 ports = lines("just", "ports")
 # Crates that are imported by name: `blood` makes their bridge.
 imports = sorted(path.name for path in Path("tests/imports").glob("*") if path.is_dir())
-for name in ports + imports:
+examples = lines("just", "examples")
+for name in ports + imports + examples:
     # Names of folders, which anyone can choose in a pull request.
     if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
-        sys.exit(f"jobs: `{name}` is no name of a crate: only letters, digits, `_` and `-`")
+        sys.exit(f"jobs: `{name}` is no name of a crate or an example: only letters, digits, `_` and `-`")
 for name in imports:
     if name in ports:
         sys.exit(f"jobs: `{name}` is in `just ports` and in tests/imports/. A crate has one of them")
+for name in examples:
+    sources = Path("examples", name, "src").rglob("*.blood")
+    if not any(re.search(r'^\s*test "', path.read_text(), re.M) for path in sources):
+        sys.exit(f"jobs: examples/{name}/src/ has no test")
 
 jobs = [("check", "just check")]
 jobs += [(f"verify: {part}", f"omc/bin/verify --part {part}") for part in parts]
 jobs += [(f"crate: {name}", f"just port {name}") for name in ports]
 jobs += [(f"crate: {name}", f"just import {name}") for name in imports]
+jobs += [(f"example: {name}", f"just example {name}") for name in examples]
 print(json.dumps([{"name": name, "command": command} for name, command in jobs]))
