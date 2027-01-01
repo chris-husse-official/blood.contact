@@ -368,7 +368,9 @@ An open question of naming: `visible` and `expose` differ in whether a method th
 
 Times of 2027-01-01 in a fresh clone, 16 threads, with a load of 15 to 30 from other work.
 
-- While you work: `just check`. On a crate: `just port <crate>`. Before a merge: `just verify`. After a change of the driver or the compiler also `just port` for the crates that use what was changed, as no gate runs them.
+**On GitHub** each pull request runs all of it, on machines with 4 cores (`.github/workflows/pull-request.yml`): `just check`, each part of `just verify` and `just port` of each crate have a job of their own. About 20 run at once. Most take 2 to 5 min, `datafusion` 13 min, and the compiler 10 min, which is built only when `blood-fork/` has changed. A whole run took 20 min without that.
+
+- While you work: `just check`. On a crate: `just port <crate>`. Before a merge: a pull request, which runs `just verify` and every crate. A crate that is red there is run here with the command that its job shows.
 - The fork's own tests for the import, 137, in `blood-fork/`, with the new compiler as the host: `BLOOD_STD_STORE=../logs/std-core3 ../logs/blood-core3 test --dev --timeout=120 compiler/rustimport` (2 min). Without the longer time limit some fail on a busy machine.
 - The tests of the driver and the tools: `cargo test --release` at the root (1 min with the build).
 
