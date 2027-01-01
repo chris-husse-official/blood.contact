@@ -1,0 +1,662 @@
+namespace quick_cache_port
+
+test "sync::tests::test_multiple_threads" {
+    provide { quick_cache.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (pairs, rounds, items) = (8u64, 1_000u64, 1_000u64)
+        let there: Atomic<u64> = Atomic.new(0)
+        let cache = quick_cache.SyncCache.new<u64, u64>(pairs * items / 10)
+        defer cache.release()
+        scope {
+            let all = [fork {
+                let start = items * t
+                quick_cache_port.meet(there, pairs * 2)
+                for _ in 0..rounds {
+                    for i in start..start + items { cache.insert(i, i) }
+                }
+            } for t in 0..pairs]
+            let more = [fork {
+                let start = items * t
+                quick_cache_port.meet(there, pairs * 2)
+                for _ in 0..rounds {
+                    for i in start..start + items {
+                        if cache.get(i) is .Some(cached) { assert cached == i }
+                    }
+                }
+            } for t in 0..pairs]
+            for t in move all { t.join_ok() }
+            for t in move more { t.join_ok() }
+        }
+    }
+}
+
+test "sync::tests::test_iter" {
+    provide { quick_cache.Rust } {
+        let capacity = 100000u64
+        let options = quick_cache.OptionsBuilder.new()
+        defer options.release()
+        options.estimated_items_capacity(capacity).release()
+        options.weight_capacity(capacity).release()
+        options.shards(2).release()
+        let cache = quick_cache.SyncCache.with_options<u64, u64>(options.build()?, .{}, quick_cache.DefaultHashBuilder.default(), quick_cache.SyncLifecycle.default())
+        defer cache.release()
+        let items = capacity / 2
+        for i in 0..items { cache.insert(i, i) }
+        assert cache.len() == items
+        let collected: Vec<(u64, u64)> = []
+        for entry in cache.iter() { collected.push(entry) }
+        assert collected.len() == items
+        collected.sort_by({ a, b => a.0.cmp(b.0) })
+        for i in 0..items { assert collected[i] == (i, i) }
+    }
+}
+
+test "sync::tests::test_drain" {
+    provide { quick_cache.Rust } {
+        let capacity = 100000u64
+        let options = quick_cache.OptionsBuilder.new()
+        defer options.release()
+        options.estimated_items_capacity(capacity).release()
+        options.weight_capacity(capacity).release()
+        options.shards(2).release()
+        let cache = quick_cache.SyncCache.with_options<u64, u64>(options.build()?, .{}, quick_cache.DefaultHashBuilder.default(), quick_cache.SyncLifecycle.default())
+        defer cache.release()
+        let items = capacity / 2
+        for i in 0..items { cache.insert(i, i) }
+        assert cache.len() == items
+        let collected: Vec<(u64, u64)> = []
+        for entry in cache.drain() { collected.push(entry) }
+        assert cache.len() == 0
+        assert collected.len() == items
+        collected.sort_by({ a, b => a.0.cmp(b.0) })
+        for i in 0..items { assert collected[i] == (i, i) }
+    }
+}
+
+test "sync::tests::test_set_capacity" {
+    provide { quick_cache.Rust } {
+        let cache = quick_cache.SyncCache.new<i32, i32>(100)
+        defer cache.release()
+        for i in 0i32..80 { cache.insert(i, i) }
+        let initial_len = cache.len()
+        assert initial_len <= 80
+
+        // Set to smaller capacity
+        cache.set_capacity(50)
+        assert cache.len() <= 50
+        assert cache.weight() <= 50
+
+        // Set to larger capacity
+        cache.set_capacity(200)
+        assert cache.capacity() == 200
+
+        // Insert more items
+        for i in 100i32..180 { cache.insert(i, i) }
+        assert cache.len() <= 180
+        assert cache.weight() <= 200
+    }
+}
+
+test "sync::tests::test_remove_if" {
+    provide { quick_cache.Rust } {
+        let cache = quick_cache.SyncCache.new<i32, i32>(100)
+        defer cache.release()
+
+        // Insert test data
+        cache.insert(1, 10)
+        cache.insert(2, 20)
+        cache.insert(3, 30)
+
+        // Test removing with predicate that returns true
+        let removed = cache.remove_if(2, { v => v == 20 })
+        assert removed == .Some((2, 20))
+        assert cache.get(2) is .None
+
+        // Test removing with predicate that returns false
+        let not_removed = cache.remove_if(3, { v => v == 999 })
+        assert not_removed is .None
+        assert cache.get(3) == .Some(30)
+
+        // Test removing non-existent key
+        let not_found = cache.remove_if(999, { _ => true })
+        assert not_found is .None
+    }
+}
+
+/// Tests all basic entry actions: Retain, Remove, ReplaceWithGuard, Vacant, mutate+Retain
+test "sync::tests::test_entry_actions" {
+    provide { quick_cache.Rust } {
+        let cache = quick_cache.SyncCache.new<i32, i32>(100)
+        defer cache.release()
+        cache.insert(1, 10)
+        cache.insert(2, 20)
+
+        // Retain returns the value via callback, entry stays
+        let result = quick_cache.entry(cache, 1, .None, { k, v => quick_cache_port.retain(k, v) })
+        assert quick_cache_port.is_retained(result, 10)
+        assert cache.get(1) == .Some(10)
+
+        // Mutate in place via Retain
+        let result = quick_cache.entry(cache, 1, .None, { _k, mut v => v += 5; (.Retain, .Some(())) })
+        assert quick_cache_port.is_retained(result, ())
+        assert cache.get(1) == .Some(15)
+
+        // Remove
+        let result = quick_cache.entry<i32, i32, ()>(cache, 1, .None, { _k, _v => (.Remove, .None) })
+        assert quick_cache_port.is_removed(result, 1, 15)
+        assert cache.get(1) is .None
+
+        // Remove then re-enter same key -> Vacant
+        let result = quick_cache.entry(cache, 1, .None, { k, v => quick_cache_port.retain(k, v) })
+        let assert .Some(g) = quick_cache.vacant(result)
+        let _ = g.insert(99)
+        assert cache.get(1) == .Some(99)
+
+        // ReplaceWithGuard: capture old value, get guard, insert new
+        let old_val = 0
+        let result = quick_cache.entry<i32, i32, ()>(cache, 2, .None, { _k, v => old_val = v; (.ReplaceWithGuard, .None) })
+        assert old_val == 20
+        let assert .Some((g, old)) = quick_cache.replaced(result)
+        assert old == 20
+        let _ = g.insert(old_val + 100)
+        assert cache.get(2) == .Some(120)
+
+        // ReplaceWithGuard then abandon guard -> entry gone
+        let result = quick_cache.entry<i32, i32, ()>(cache, 2, .None, { _k, _v => (.ReplaceWithGuard, .None) })
+        let assert .Some((g, _old)) = quick_cache.replaced(result)
+        g.release()
+        assert cache.get(2) is .None
+
+        // Vacant key -> guard
+        let result = quick_cache.entry(cache, 3, .None, { k, v => quick_cache_port.retain(k, v) })
+        let assert .Some(g) = quick_cache.vacant(result)
+        let _ = g.insert(30)
+        assert cache.get(3) == .Some(30)
+    }
+}
+
+/// Tests weight tracking across all entry actions using a string-length weighter
+// Differs: `clear` is that of `String`, here `v = ""`.
+test "sync::tests::test_entry_weight_tracking" {
+    provide { quick_cache.Rust } {
+        let weighter = quick_cache.weighter<u64, str, ()>((), { _, _key, val => val.len() })
+        let cache = quick_cache.SyncWeightedCache.with_weighter<u64, str>(100, 100_000, weighter)
+        defer cache.release()
+        cache.insert(1, "hello")
+        cache.insert(2, "world")
+        assert cache.weight() == 10
+
+        // Retain without mutation - weight unchanged
+        let result = quick_cache.weighted_entry(cache, 1, .None, { _k, _v => (.Retain, .Some(())) })
+        assert quick_cache.weighted_retained(result) is .Some(_)
+        result.release()
+        assert cache.weight() == 10
+
+        // Mutate to longer string - weight increases
+        let result = quick_cache.weighted_entry(cache, 1, .None, { _k, mut v => v = "${v} world"; (.Retain, .Some(())) })
+        assert quick_cache.weighted_retained(result) is .Some(_)
+        result.release()
+        assert cache.weight() == 16 // "hello world" (11) + "world" (5)
+        assert cache.get(1) == .Some("hello world")
+
+        // Mutate to empty string - weight to zero, entry stays
+        let result = quick_cache.weighted_entry(cache, 1, .None, { _k, mut v => v = ""; (.Retain, .Some(())) })
+        assert quick_cache.weighted_retained(result) is .Some(_)
+        result.release()
+        assert cache.weight() == 5 // "" (0) + "world" (5)
+        assert cache.get(1) == .Some("")
+
+        // Remove - weight decremented
+        let result = quick_cache.weighted_entry<u64, str, ()>(cache, 2, .None, { _k, _v => (.Remove, .None) })
+        assert quick_cache.weighted_removed(result) is .Some((k, _)) && k == 2
+        result.release()
+        assert cache.weight() == 0
+        assert cache.len() == 1
+
+        // ReplaceWithGuard - old weight gone, new weight after insert
+        cache.insert(3, "hello")
+        assert cache.weight() == 5
+        let result = quick_cache.weighted_entry<u64, str, ()>(cache, 3, .None, { _k, _v => (.ReplaceWithGuard, .None) })
+        let assert .Some((g, _old)) = quick_cache.weighted_replaced(result)
+        assert cache.weight() == 0
+        let _ = g.insert("hello world!!")
+        assert cache.weight() == 13
+    }
+}
+
+/// Tests eviction and zero-capacity edge cases
+test "sync::tests::test_entry_eviction" {
+    provide { quick_cache.Rust } {
+        // Cache with capacity for ~2 items - insert 3rd triggers eviction
+        let cache = quick_cache.SyncCache.new<i32, i32>(2)
+        defer cache.release()
+        cache.insert(1, 10)
+        cache.insert(2, 20)
+        assert cache.len() == 2
+
+        let result = quick_cache.entry(cache, 3, .None, { k, v => quick_cache_port.retain(k, v) })
+        let assert .Some(g) = quick_cache.vacant(result)
+        let _ = g.insert(30)
+        assert cache.len() <= 2
+        assert cache.get(3) == .Some(30)
+
+        // Zero-capacity cache - insert evicts immediately
+        let none = quick_cache.SyncCache.new<i32, i32>(0)
+        defer none.release()
+        let result = quick_cache.entry(none, 1, .None, { k, v => quick_cache_port.retain(k, v) })
+        let assert .Some(g) = quick_cache.vacant(result)
+        let _ = g.insert(10)
+        assert none.get(1) is .None
+    }
+}
+
+/// Tests entry() waiting on existing placeholder: value arrives, guard abandoned
+test "sync::tests::test_entry_concurrent_placeholder_wait" {
+    provide { quick_cache.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let cache = quick_cache.SyncCache.new<i32, i32>(100)
+        defer cache.release()
+        let there: Atomic<u64> = Atomic.new(0)
+
+        // The task holds guard, inserts after delay
+        scope {
+            let handle = fork {
+                let g = quick_cache_port.guard(cache.get_value_or_guard(1, .None))
+                quick_cache_port.meet(there, 2)
+                quick_cache_port.pause(50)
+                let _ = g.insert(42)
+            }
+
+            quick_cache_port.meet(there, 2)
+            let result = quick_cache.entry(cache, 1, .None, { k, v => quick_cache_port.retain(k, v) })
+            assert quick_cache_port.is_retained(result, 42)
+            handle.join_ok()
+        }
+    }
+}
+
+/// Tests entry() getting guard when placeholder loader abandons
+test "sync::tests::test_entry_concurrent_placeholder_guard_abandoned" {
+    provide { quick_cache.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let cache = quick_cache.SyncCache.new<i32, i32>(100)
+        defer cache.release()
+        let there: Atomic<u64> = Atomic.new(0)
+
+        scope {
+            let handle = fork {
+                let g = quick_cache_port.guard(cache.get_value_or_guard(1, .None))
+                quick_cache_port.meet(there, 2)
+                quick_cache_port.pause(50)
+                g.release()
+            }
+
+            quick_cache_port.meet(there, 2)
+            let result = quick_cache.entry(cache, 1, .None, { k, v => quick_cache_port.retain(k, v) })
+            let assert .Some(g) = quick_cache.vacant(result)
+            let _ = g.insert(99)
+            assert cache.get(1) == .Some(99)
+            handle.join_ok()
+        }
+    }
+}
+
+/// Tests zero and nonzero timeouts
+test "sync::tests::test_entry_timeout" {
+    provide { quick_cache.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let first = quick_cache.SyncCache.new<i32, i32>(100)
+        defer first.release()
+
+        // Zero timeout - immediate Timeout when placeholder exists
+        let guard = quick_cache_port.guard(first.get_value_or_guard(1, .None))
+        let result = quick_cache.entry(first, 1, .Some(std.time.millis(0)), { k, v => quick_cache_port.retain(k, v) })
+        assert quick_cache_port.is_timeout(result)
+        let _ = guard.insert(1)
+
+        // Nonzero timeout - guard held longer than timeout
+        let cache = quick_cache.SyncCache.new<i32, i32>(100)
+        defer cache.release()
+        let there: Atomic<u64> = Atomic.new(0)
+        scope {
+            let holder = fork {
+                let g = quick_cache_port.guard(cache.get_value_or_guard(1, .None))
+                quick_cache_port.meet(there, 2)
+                quick_cache_port.pause(200)
+                let _ = g.insert(1)
+            }
+
+            quick_cache_port.meet(there, 2)
+            let result = quick_cache.entry(cache, 1, .Some(std.time.millis(50)), { k, v => quick_cache_port.retain(k, v) })
+            assert quick_cache_port.is_timeout(result)
+            holder.join_ok()
+        }
+    }
+}
+
+/// Tests multiple waiters all receiving the value
+test "sync::tests::test_entry_concurrent_multiple_waiters" {
+    provide { quick_cache.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let cache = quick_cache.SyncCache.new<i32, i32>(100)
+        defer cache.release()
+        let there: Atomic<u64> = Atomic.new(0)
+        scope {
+            // 1 loader + 3 waiters
+            let loader = fork {
+                let g = quick_cache_port.guard(cache.get_value_or_guard(1, .None))
+                quick_cache_port.meet(there, 4)
+                quick_cache_port.pause(50)
+                let _ = g.insert(42)
+            }
+            let waiters = [fork {
+                quick_cache_port.meet(there, 4)
+                let result = quick_cache.entry(cache, 1, .None, { k, v => quick_cache_port.retain(k, v) })
+                quick_cache_port.is_retained(result, 42)
+            } for _ in 0..3]
+
+            loader.join_ok()
+            for w in move waiters { assert w.join_ok() }
+        }
+    }
+}
+
+/// Tests ReplaceWithGuard and Remove actions after waiting for a placeholder
+test "sync::tests::test_entry_concurrent_action_after_wait" {
+    provide { quick_cache.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        // ReplaceWithGuard after wait
+        let cache = quick_cache.SyncCache.new<i32, i32>(100)
+        defer cache.release()
+        let there: Atomic<u64> = Atomic.new(0)
+        scope {
+            let loader = fork {
+                let g = quick_cache_port.guard(cache.get_value_or_guard(1, .None))
+                quick_cache_port.meet(there, 2)
+                quick_cache_port.pause(50)
+                let _ = g.insert(42)
+            }
+
+            quick_cache_port.meet(there, 2)
+            let result = quick_cache.entry<i32, i32, ()>(cache, 1, .None, { _k, _v => (.ReplaceWithGuard, .None) })
+            let assert .Some((g, old)) = quick_cache.replaced(result)
+            assert old == 42
+            let _ = g.insert(100)
+            assert cache.get(1) == .Some(100)
+            loader.join_ok()
+        }
+
+        // Remove after wait
+        let second = quick_cache.SyncCache.new<i32, i32>(100)
+        defer second.release()
+        let here: Atomic<u64> = Atomic.new(0)
+        scope {
+            let loader = fork {
+                let g = quick_cache_port.guard(second.get_value_or_guard(1, .None))
+                quick_cache_port.meet(here, 2)
+                quick_cache_port.pause(50)
+                let _ = g.insert(42)
+            }
+
+            quick_cache_port.meet(here, 2)
+            let result = quick_cache.entry<i32, i32, ()>(second, 1, .None, { _k, _v => (.Remove, .None) })
+            assert quick_cache_port.is_removed(result, 1, 42)
+            assert second.get(1) is .None
+            loader.join_ok()
+        }
+    }
+}
+
+/// Multi-thread stress test for entry()
+test "sync::tests::test_entry_concurrent_stress" {
+    provide { quick_cache.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (threads, keys, ops) = (8u64, 50u64, 500u64)
+        let cache = quick_cache.SyncCache.new<u64, u64>(1000)
+        defer cache.release()
+        let there: Atomic<u64> = Atomic.new(0)
+        scope {
+            let all = [fork {
+                quick_cache_port.meet(there, threads)
+                for i in 0..ops {
+                    let key = (t * ops + i) % keys
+                    let result = quick_cache.entry(cache, key, .Some(std.time.millis(10)), { _k, v => (.Retain, .Some(v)) })
+                    // Differs: nothing is removed or replaced here, so this asks for no more than what is vacant.
+                    if quick_cache.vacant(result) is .Some(g) { let _ = g.insert(key * 10) }
+                }
+            } for t in 0..threads]
+            for t in move all { t.join_ok() }
+        }
+
+        assert cache.len() <= keys
+        for key in 0..keys {
+            if cache.get(key) is .Some(v) { assert v == key * 10 }
+        }
+    }
+}
+
+// --- Async tests ---
+
+/// Tests all basic async entry actions in one test
+test "sync::tests::test_entry_async_actions" {
+    provide { quick_cache.Rust } {
+        let cache = quick_cache.SyncCache.new<i32, i32>(100)
+        defer cache.release()
+        cache.insert(1, 10)
+        cache.insert(2, 20)
+
+        // Retain
+        let result = quick_cache.entry_async(cache, 1, { k, v => quick_cache_port.retain(k, v) })
+        assert quick_cache_port.is_retained(result, 10)
+        assert cache.get(1) == .Some(10)
+
+        // Remove
+        let result = quick_cache.entry_async<i32, i32, ()>(cache, 1, { _k, _v => (.Remove, .None) })
+        assert quick_cache_port.is_removed(result, 1, 10)
+        assert cache.get(1) is .None
+
+        // ReplaceWithGuard
+        let result = quick_cache.entry_async<i32, i32, ()>(cache, 2, { _k, _v => (.ReplaceWithGuard, .None) })
+        let assert .Some((g, old)) = quick_cache.replaced(result)
+        assert old == 20
+        let _ = g.insert(42)
+        assert cache.get(2) == .Some(42)
+
+        // Vacant
+        let result = quick_cache.entry_async(cache, 3, { k, v => quick_cache_port.retain(k, v) })
+        let assert .Some(g) = quick_cache.vacant(result)
+        let _ = g.insert(99)
+        assert cache.get(3) == .Some(99)
+    }
+}
+
+/// Tests async entry waiting on placeholder: value arrives, guard abandoned
+test "sync::tests::test_entry_async_concurrent_wait" {
+    provide { quick_cache.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let cache = quick_cache.SyncCache.new<i32, i32>(100)
+        defer cache.release()
+        let there: Atomic<u64> = Atomic.new(0)
+        scope {
+            let holder = fork {
+                let g = quick_cache_port.guard(cache.get_value_or_guard(1, .None))
+                quick_cache_port.meet(there, 2)
+                quick_cache_port.pause(50)
+                let _ = g.insert(42)
+            }
+
+            quick_cache_port.meet(there, 2)
+            let result = quick_cache.entry_async(cache, 1, { k, v => quick_cache_port.retain(k, v) })
+            assert quick_cache_port.is_retained(result, 42)
+            holder.join_ok()
+        }
+    }
+}
+
+/// Tests async entry getting guard when placeholder loader abandons
+test "sync::tests::test_entry_async_concurrent_guard_abandoned" {
+    provide { quick_cache.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let cache = quick_cache.SyncCache.new<i32, i32>(100)
+        defer cache.release()
+        let there: Atomic<u64> = Atomic.new(0)
+        scope {
+            let holder = fork {
+                let g = quick_cache_port.guard(cache.get_value_or_guard(1, .None))
+                quick_cache_port.meet(there, 2)
+                quick_cache_port.pause(50)
+                g.release()
+            }
+
+            quick_cache_port.meet(there, 2)
+            let result = quick_cache.entry_async(cache, 1, { k, v => quick_cache_port.retain(k, v) })
+            let assert .Some(g) = quick_cache.vacant(result)
+            let _ = g.insert(99)
+            holder.join_ok()
+        }
+        assert cache.get(1) == .Some(99)
+    }
+}
+
+/// Multi-task async stress test
+test "sync::tests::test_entry_async_concurrent_stress" {
+    provide { quick_cache.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tasks, keys, ops) = (16u64, 50u64, 200u64)
+        let cache = quick_cache.SyncCache.new<u64, u64>(1000)
+        defer cache.release()
+        let there: Atomic<u64> = Atomic.new(0)
+        scope {
+            let all = [fork {
+                quick_cache_port.meet(there, tasks)
+                for i in 0..ops {
+                    let key = (t * ops + i) % keys
+                    let _ = quick_cache.get_or_insert_async(cache, key, { => quick_cache_port.ok(key * 10) })
+                }
+            } for t in 0..tasks]
+            for t in move all { t.join_ok() }
+        }
+
+        assert cache.len() <= keys
+        for key in 0..keys {
+            if cache.get(key) is .Some(v) { assert v == key * 10 }
+        }
+    }
+}
+
+// --- Non-blocking method tests ---
+
+test "sync::tests::test_try_contains_key" {
+    provide { quick_cache.Rust } {
+        let cache = quick_cache.SyncCache.new<i32, i32>(100)
+        defer cache.release()
+        cache.insert(1, 10)
+
+        assert (try cache.try_contains_key(1)) == .Ok(true)
+        assert (try cache.try_contains_key(2)) == .Ok(false)
+    }
+}
+
+test "sync::tests::test_try_get" {
+    provide { quick_cache.Rust } {
+        let cache = quick_cache.SyncCache.new<i32, i32>(100)
+        defer cache.release()
+        cache.insert(1, 10)
+
+        assert (try cache.try_get(1)) == .Ok(.Some(10))
+        assert (try cache.try_get(2)) == .Ok(.None)
+    }
+}
+
+test "sync::tests::test_try_peek" {
+    provide { quick_cache.Rust } {
+        let cache = quick_cache.SyncCache.new<i32, i32>(100)
+        defer cache.release()
+        cache.insert(1, 10)
+
+        assert (try cache.try_peek(1)) == .Ok(.Some(10))
+        assert (try cache.try_peek(2)) == .Ok(.None)
+    }
+}
+
+test "sync::tests::test_try_remove" {
+    provide { quick_cache.Rust } {
+        let cache = quick_cache.SyncCache.new<i32, i32>(100)
+        defer cache.release()
+        cache.insert(1, 10)
+
+        assert (try cache.try_remove(1)) == .Ok(.Some((1, 10)))
+        assert (try cache.try_remove(1)) == .Ok(.None)
+        assert (try cache.try_remove(99)) == .Ok(.None)
+    }
+}
+
+test "sync::tests::test_try_insert" {
+    provide { quick_cache.Rust } {
+        let cache = quick_cache.SyncCache.new<i32, i32>(100)
+        defer cache.release()
+
+        assert quick_cache.try_insert(cache, 1, 10) is .None
+        assert cache.get(1) == .Some(10)
+
+        // Insert same key overwrites the previous value.
+        assert quick_cache.try_insert(cache, 1, 20) is .None
+        assert cache.get(1) == .Some(20)
+    }
+}
+
+// A real insert overwrites the placeholder in place, reusing its slab slot as
+// a Resident. Dropping the now-stale guard must not free that slot, otherwise
+// the live entry is evicted while the map still references it.
+test "sync::tests::test_guard_drop_after_overwrite_insert" {
+    provide { quick_cache.Rust } {
+        let cache = quick_cache.SyncCache.new<i32, i32>(8)
+        defer cache.release()
+        let guard = quick_cache_port.guard(cache.get_value_or_guard(1, .None))
+        cache.insert(1, 100)
+        assert cache.get(1) == .Some(100)
+        guard.release()
+        assert cache.get(1) == .Some(100)
+    }
+}
+
+// A remove frees the placeholder's slab slot, which a later insert reuses for a
+// different key. Dropping the original guard must not free that slot again, or
+// it evicts the unrelated key.
+test "sync::tests::test_guard_drop_after_remove_and_reuse" {
+    provide { quick_cache.Rust } {
+        let cache = quick_cache.SyncCache.new<i32, i32>(8)
+        defer cache.release()
+        let guard = quick_cache_port.guard(cache.get_value_or_guard(1, .None))
+        let _ = cache.remove(1)
+        cache.insert(2, 222)
+        assert cache.get(2) == .Some(222)
+        guard.release()
+        assert cache.get(2) == .Some(222)
+    }
+}
+
+test "src/sync.rs - sync::Cache<Key,Val,We,B,L>::entry (line 687)" {
+    provide { quick_cache.Rust } {
+        let cache = quick_cache.SyncCache.new<str, u64>(5)
+        defer cache.release()
+        cache.insert("counter", 0)
+
+        // Mutate in place: increment a counter
+        let result = quick_cache.entry(cache, "counter", .None, { _k, mut v => v += 1; (.Retain, .Some(v)) })
+        assert quick_cache.retained(result) is .Some(v) && v == 1
+        result.release()
+        assert cache.get("counter") == .Some(1)
+    }
+}
+
+test "src/sync.rs - sync::Cache<Key,Val,We,B,L>::with_options (line 128)" {
+    provide { quick_cache.Rust } {
+        let options = quick_cache.OptionsBuilder.new()
+        defer options.release()
+        options.estimated_items_capacity(10000).release()
+        options.weight_capacity(10000).release()
+        let cache = quick_cache.SyncCache.with_options<(str, u64), str>(options.build()?, .{}, quick_cache.DefaultHashBuilder.default(), quick_cache.SyncLifecycle.default())
+        cache.release()
+    }
+}

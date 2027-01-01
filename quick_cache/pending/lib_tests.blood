@@ -1,0 +1,26 @@
+namespace quick_cache_port.tests
+
+/// A key that equals a tuple, and hashes like it.
+@derive(std.Eq, std.Hash)
+priv struct Pair<A, B> { priv first: A, priv second: B }
+
+test "tests::test_equivalent" {
+    provide { quick_cache.Rust } {
+        let cache = quick_cache.UnsyncCache.new<(str, i32), str>(5)
+        defer cache.release()
+        cache.insert(("square", 2022), "blue")
+        cache.insert(("square", 2023), "black")
+        assert cache.get(Pair { first: "square", second: 2022i32 }) == .Some("blue")
+    }
+}
+
+test "tests::test_borrow_keys" {
+    provide { quick_cache.Rust } {
+        let bytes = quick_cache.SyncCache.new<(Vec<u8>, Vec<u8>), u64>(0)
+        defer bytes.release()
+        let _ = bytes.get(Pair { first: std.bytes.of_str(""), second: std.bytes.of_str("") })
+        let texts = quick_cache.SyncCache.new<(str, str), u64>(0)
+        defer texts.release()
+        let _ = texts.get(Pair { first: "", second: "" })
+    }
+}

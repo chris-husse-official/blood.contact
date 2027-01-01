@@ -1,0 +1,24 @@
+[package]
+name = "quick_cache-bridge"
+version = "0.0.0"
+edition = "2024"
+
+# Blood calls the library by this name.
+[lib]
+name = "quick_cache"
+
+[dependencies]
+upstream = { package = "quick_cache", version = "=0.6.24" }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }
+
+# A workspace of its own, so that no other port has a say in the versions of `Cargo.lock`.
+[workspace]
+
+# On purpose: `cargo blood build` has to override it, or a panic would kill the Blood process.
+[profile.release]
+panic = "abort"
