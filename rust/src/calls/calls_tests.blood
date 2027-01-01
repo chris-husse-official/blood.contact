@@ -58,8 +58,10 @@ test "sorting" {
         let prices: Vec<f64> = [2.5, -1.0, 9.0]
         rust.sort_by(mut prices) { a, b => if a > b { .Less } else if a < b { .Greater } else { .Equal } }
         assert prices == [9.0, 2.5, -1.0]
+        // site: retain
         let limit: u64 = 3
-        assert rust.retain([1, 5, 2, 7], { n => n > limit }) == [5, 7]
+        assert rust.retain([1, 5, 2, 7], { n => n > limit }) == [5, 7] // site-part: closure "{ n => n > limit }"
+        // site: end
     }
 }
 

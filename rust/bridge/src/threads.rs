@@ -37,9 +37,11 @@ impl Meter {
         self.seen.lock().unwrap().len()
     }
 
-    pub fn name(&self) -> &str {
+    // site: name
+    pub fn name(&self) -> &str { // site-part: result "&str"
         &self.name
     }
+    // site: end
 
     pub fn rename(&mut self, name: &str) {
         self.name = name.into();

@@ -57,9 +57,11 @@ impl<'de> Deserializer<'de> for Lenient<'_> {
 }
 
 #[cfg_attr(blood, blood::visible)]
-pub fn lenient<T: DeserializeOwned>(text: &str) -> Result<T, Error> {
+// site: lenient
+pub fn lenient<T: DeserializeOwned>(text: &str) -> Result<T, Error> { // site-part: bound "T: DeserializeOwned"
     T::deserialize(Lenient(&serde_json::from_str(text)?))
 }
+// site: end
 
 /// What Rust's own derive makes of it.
 #[cfg_attr(blood, blood::visible)]

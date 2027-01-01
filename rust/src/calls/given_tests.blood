@@ -105,6 +105,13 @@ test "an iterator without a name" {
         while words.next() is .Some(word) { seen.push(word.to_owned()) }
         words.release()
         assert seen == ["three", "four"]
+        seen = []
+        // site: words
+        for word in rust.call_words("one three two four", 3) { // site-part: loop "for word in rust.call_words"
+            seen.push(word.to_owned())
+        }
+        // site: end
+        assert seen == ["three", "four"]
     }
 }
 

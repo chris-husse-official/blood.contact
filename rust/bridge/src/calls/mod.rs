@@ -61,11 +61,13 @@ pub fn sort_by(list: &mut [f64], compare: impl FnMut(&f64, &f64) -> Ordering) {
 }
 
 #[cfg_attr(blood, blood::visible)]
-pub fn retain(list: &[u64], keep: impl FnMut(&u64) -> bool) -> Vec<u64> {
+// site: retain
+pub fn retain(list: &[u64], keep: impl FnMut(&u64) -> bool) -> Vec<u64> { // site-part: closure "FnMut(&u64) -> bool"
     let mut list = list.to_vec();
     list.retain(keep);
     list
 }
+// site: end
 
 #[cfg_attr(blood, blood::visible)]
 pub fn filter_map(n: u64, f: impl FnMut(u64) -> Option<i32>) -> Vec<i32> {

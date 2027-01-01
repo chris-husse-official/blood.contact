@@ -26,7 +26,9 @@ test "a_borrowed_value_is_read_by_two" {
         let m = rust.Meter.new("lent")
         defer rust.Meter.release(move m)
         let l = m.label()
-        let text = m.name()
+        // site: name
+        let text: view str = m.name() // site-part: type "view str"
+        // site: end
         let (a, b) = all { l.len(), text.len() }
         assert a == 4 && b == 4
     }

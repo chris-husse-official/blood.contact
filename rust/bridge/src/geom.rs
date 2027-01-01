@@ -78,12 +78,14 @@ impl Polygon {
     pub fn len(&self) -> u64 {
         self.pts.len() as u64
     }
-    pub fn area(&self) -> Result<f64, GeomError> {
+    // site: area
+    pub fn area(&self) -> Result<f64, GeomError> { // site-part: result "Result<f64, GeomError>"
         if self.pts.len() < 3 {
             return Err(GeomError::TooFewPoints { have: self.pts.len() as u64 });
         }
         Ok(self.signed_area().abs())
     }
+    // site: end
     pub fn winding(&self) -> Winding {
         let a = self.signed_area();
         if a > 0.0 {

@@ -115,6 +115,8 @@ pub fn changer() -> impl FnMut(&mut Item, u8, Option<String>) {
 }
 
 #[cfg_attr(blood, blood::visible)]
-pub fn call_words(text: &str, longer: usize) -> impl Iterator<Item = &str> {
+// site: words
+pub fn call_words(text: &str, longer: usize) -> impl Iterator<Item = &str> { // site-part: result "impl Iterator"
     text.split_whitespace().filter(move |word| word.len() > longer)
 }
+// site: end
