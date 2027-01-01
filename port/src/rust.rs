@@ -298,7 +298,13 @@ pub fn relative(path: &Path, base: &Path) -> String {
 
 /// The doc test whose code block starts in `line` of a file.
 pub fn doc_test(source: &str, file: &str, line: usize) -> Option<Found> {
-    let mut lines = source.lines().skip(line - 1).map(without_marks);
+    let source = source.lines().skip(line - 1);
+    let mark = ["///", "//!"]
+        .into_iter()
+        .find(|mark| source.clone().next().is_some_and(|l| l.trim_start().starts_with(mark)));
+    // A block that nothing closes ends with its comment.
+    let mut lines =
+        source.take_while(|l| mark.is_none_or(|mark| l.trim_start().starts_with(mark))).map(without_marks);
     let fence = lines.next()?;
     let info = fence.strip_prefix("```").or(fence.strip_prefix("~~~"))?.to_string();
     let code: Vec<_> = lines
@@ -475,5 +481,12 @@ mod tests {
         assert_eq!((found.assertions, found.panics), (3, true));
         assert_eq!(doc_test(source, "src/a.rs", 7).unwrap().assertions, 1);
         assert_eq!(doc_test(source, "src/a.rs", 1), None);
+    }
+
+    /// As rustdoc has it: the text ends, and the block with it.
+    #[test]
+    fn a_doc_test_ends_with_its_comment() {
+        let source = "/// ```\n/// assert!(a);\n#[inline]\npub fn f() { assert!(b); }\n/// ```\n/// assert!(c);\n/// ```\n";
+        assert_eq!(doc_test(source, "src/a.rs", 1).unwrap().assertions, 1);
     }
 }
