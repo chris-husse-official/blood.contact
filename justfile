@@ -482,3 +482,4 @@ blood:
     cd "{{root}}/blood-fork"
     ~/.blood/bin/blood build blood.drive.main -o "{{blood_path}}"
     "{{blood_path}}" build --std-store "$BLOOD_STD_STORE"
+import 'omc/omc.just'

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# The fast gate: the tests of the driver and the tools, then all suites on strict x64. Pass or fail is the exit code.
+# With arguments, a partial run, the recipe of the justfile they name: `port indexmap`, `refused`, `_suite geom x64`.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+source omc/bin/blood.sh
+if (($#)); then exec just "$@"; fi
+cargo test --release
+just rust
+just test

@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Everything slow: all suites in all modes, wasm32, every kind of value in every other one, and random edits.
+# With arguments, a partial run, the recipe of the justfile they name: `kinds 2 0/8`, `wasm`, `port indexmap full`.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+source omc/bin/blood.sh
+if (($#)); then exec just "$@"; fi
+cargo test --release
+just rust
+just full
+just wasm
+just kinds
+just edits
