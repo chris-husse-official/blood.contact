@@ -4,8 +4,8 @@
 /// two calls says something. 0 where that is not known.
 ///
 /// `mallinfo2` counts as used what each thread keeps of the blocks it has freed, up to 7 or 16 of each size. How many those
-/// are depends on the earlier calls, so the number can change though nothing is left behind. This fills them up first: then
-/// they are the same each time, the fixed amount. To take them all out does not work: when none is left, `malloc` may put
+/// are depends on the earlier calls, so the number can change though nothing is left behind. This fills up those of the thread
+/// that calls: then they are the same each time, the fixed amount. To take them all out does not work: when none is left, `malloc` may put
 /// further free blocks of that size there, as many as it finds.
 ///
 /// The difference is not exact either: where `malloc` gets more memory from the system and it does not follow on what it

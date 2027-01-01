@@ -119,8 +119,7 @@ test "maps end each value once" {
         for _ in 0..200 { drop_maps() }
         let before = generic.heap_in_use()
         for _ in 0..1000 { drop_maps() }
-        // `malloc` keeps some freed blocks and counts them as used, a few
-        // more or less in each run. One lost block of the smallest size (24
+        // `malloc` itself takes some bytes now and then. One lost block of the smallest size (24
         // bytes) in each round is still more than this.
         assert generic.heap_in_use() < before + 16_000
     }

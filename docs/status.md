@@ -355,12 +355,12 @@ An open question of naming: `visible` and `expose` differ in whether a method th
 | `just rust` | driver, tools, and the Rust library and view of every package | 6 min the first time, 6 to 8 s if nothing changed. Once 2 min 17 s after other recipes had run: cargo built dependencies again, cause not looked at |
 | `just test`, `just full` | parts of the gates: our own suites on strict x64 and the refused uses; also with LLVM, and the plugin | |
 | `just refused` | only the uses that must be refused | 16 s |
-| `just port indexmap` / `full` | the suite of one crate, strict x64 or all three modes: bridge, tests, pending tests, ratchet. In no gate | 29 s / 40 s |
+| `just port indexmap` / `full` | the suite of one crate, strict x64 or all three modes: bridge, tests, pending tests, ratchet. In no local gate; each pull request runs all | 29 s / 40 s |
 | `just port-wasm indexmap`, `just ports` | the same suite on wasm32; the names of all | |
 | `just port-check indexmap`, `just coverage` | the mapping of tests, and `docs/coverage.md` | under 1 s |
 | `just port-list indexmap` | the crate's tests from its source; needs the network | 4 s |
 | `just kinds 2 0/8` | one of eight shards of all kinds in all kinds: 715 cases pass, 640 are refused with a reason | 2 min |
-| `just edits` | random edits against builds from nothing | 45 s |
+| `just edits` | 30 random edits of each of 4 programs against builds from nothing | about 45 s |
 | `just loop-time` | 0.5 s from an edit to the verdict, 1.2 s with a new test; fails above 1.5 s | 12 s |
 | `just wasm` | our own suites on wasm32 | 62 s |
 | `just demo`, `just demo-server` | grep and HTTP server next to Rust's | 6 s, 65 s |
@@ -368,7 +368,7 @@ An open question of naming: `visible` and `expose` differ in whether a method th
 
 Times of 2027-01-01 in a fresh clone, 16 threads, with a load of 15 to 30 from other work.
 
-**On GitHub** each pull request runs all of it, on machines with 4 cores (`.github/workflows/pull-request.yml`): `just check`, each part of `just verify` and `just port` of each crate have a job of their own. About 20 run at once. Most take 2 to 5 min, `datafusion` 13 min, and the compiler 10 min, which is built only when `blood-fork/` has changed. A whole run took 20 min without that.
+**On GitHub** each pull request runs all of it, on machines with 4 cores (`.github/workflows/pull-request.yml`): `just check`, each part of `just verify` and `just port` of each crate have a job of their own. About 20 run at once. Most take 2 to 5 min, `datafusion` 13 min, and the compiler 10 min, which is kept until `blood-fork/` or the way it is built changes. A whole run took 16 min without that.
 
 - While you work: `just check`. On a crate: `just port <crate>`. Before a merge: a pull request, which runs `just verify` and every crate. A crate that is red there is run here with the command that its job shows.
 - The fork's own tests for the import, 137, in `blood-fork/`, with the new compiler as the host: `BLOOD_STD_STORE=../logs/std-core3 ../logs/blood-core3 test --dev --timeout=120 compiler/rustimport` (2 min). Without the longer time limit some fail on a busy machine.

@@ -60,7 +60,7 @@ test "values of two types at once" {
 
 /// Whether `run`, which does the same each time, leaves nothing on the heap of `malloc`. What is left behind once is left behind
 /// each time. But `malloc` itself takes 32 bytes now and then, where it gets more memory from the system: so one time out of
-/// twenty without more is enough. Five were too few: what it keeps needs up to six times to settle.
+/// twenty without more is enough.
 priv fn leaves_nothing(run: || -> ()) -> bool needs { containers.Rust } {
     for _ in 0..20 {
         let before = containers.heap_in_use()

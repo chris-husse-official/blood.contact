@@ -45,7 +45,7 @@ for name in "${parts[@]}"; do
     case $name in
         # All kinds need most of the time. They give way to the others, some of whose tests have time limits.
         kinds) run_part kinds & kinds=$! ;;
-        # By itself: it compares as many edits as it gets done in its time.
+        # After `kinds`, as both use all cores.
         edits) wait "$kinds" || status=1; run_part edits || status=1 ;;
         *) run_part "$name" || status=1 ;;
     esac

@@ -2,10 +2,10 @@
 
 Three rules come before everything else:
 
-1. **A crate's tests run when somebody works on that crate, and only then:** `just port <crate>`. No gate runs them, neither `just check` nor `just verify`.
+1. **Here, a crate's tests run only when somebody works on that crate:** `just port <crate>`. Neither `just check` nor `just verify` runs them. On GitHub each pull request runs those of every crate, each in a job of its own.
 2. **A crate never loses a test.** `<crate>/ratchet.tests` has the name of every test that has passed. `just port <crate>` fails if one of them is gone, and adds the new ones. Commit it with the work.
 3. **What a crate teaches the bridge gets a test of its own in `rust/`,** the crate that the gates run. Every feature that was built for a crate, and every bug that one has shown, is there
-   as the smallest case that needs it. Without that case the work on the crate isn't done, as no gate would notice that it broke. See [The crate `rust`](#the-crate-rust).
+   as the smallest case that needs it. Without that case the work on the crate isn't done, as no local gate would notice that it broke. See [The crate `rust`](#the-crate-rust).
 
 ## The list of features
 
@@ -103,7 +103,7 @@ port/              the tool behind the recipes below
 A directory with a `bridge/` is found by itself. A crate that is only tried out has its bridge in `conformance/`, its package in `e2e/`, and a line in the list `others` of the justfile; `just port` and the ratchet are the same for it.
 
 **While you work on a crate:** `just port-check <crate>` after every file, `just port <crate>` after every step, `just check` after every change of the driver or the compiler, and `just verify` once, before the merge.
-After a change of the driver or the compiler also run `just port` for the crates that use what was changed: the gates don't, and the reasons in `gaps.toml` and a search for the mark say which.
+After a change of the driver or the compiler also run `just port` for the crates that use what was changed: the local gates don't, and the pull request says it only later. The reasons in `gaps.toml` and a search for the mark say which.
 
 ## Rules
 

@@ -12,7 +12,7 @@ Blood programs use Rust crates as if they were packages of Blood. `README.md` ha
 - The gates name every tool that is missing.
 - Setup: `git submodule update --init` (the fork of the compiler, `blood-fork/`), Blood 0.0.28 in `~/.blood/bin/blood`, which
   compiles it, then `just blood`.
-- The gates test the bridge with our own Rust: `rust/`, `kinds` and `kept`. The suites of crates are in no gate: `just port <crate>` runs one, when you work on that crate
+- The gates test the bridge with our own Rust: `rust/`, `kinds` and `kept`. The suites of crates are in no local gate: `just port <crate>` runs one, when you work on that crate
   or change what it uses. It fails if a test in `<crate>/ratchet.tests` is gone.
 - `just build`, `just check` (fast, calls build; run it often), `just verify` (everything, minutes; at milestones and before a merge).
 - The tests of the driver and the tools: `cargo test --release`.
