@@ -1,6 +1,8 @@
 /// The tests in `tests/crlf.rs`.
 namespace ropey_port
 
+// With chunks of 9 bytes the tree has a hundred times the nodes that it has in the crate's own run.
+@timeout(ms: 120_000)
 test "tests/crlf.rs - crlf_inserts" {
     provide { ropey.Rust } {
         let tape = std.tape.fresh(1)
@@ -30,6 +32,8 @@ test "tests/crlf.rs - crlf_inserts" {
     }
 }
 
+// With chunks of 9 bytes the tree has a hundred times the nodes that it has in the crate's own run.
+@timeout(ms: 120_000)
 test "tests/crlf.rs - crlf_removals" {
     provide { ropey.Rust } {
         let tape = std.tape.fresh(2)
