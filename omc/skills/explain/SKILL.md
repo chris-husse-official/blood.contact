@@ -45,7 +45,7 @@ against the primary checkout's graph at the base branch; pass only the verb and 
 
 The first line of each is `index at <sha>, base at <sha>`: the two differ when the graph lags the base. A stderr line
 of GitNexus saying the index has no embedding vectors means the results are keyword-only; the next `just design`
-repairs it. Neither is fixed from here.
+repairs it, unless `gitnexus.embeddings: false` in `omc/config.yaml` turned them off. Neither is fixed from here.
 
 **No graph.** `error: GitNexus not installed: just omc gitnexus install` (exit 2), or `error: no GitNexus index in
 <primary>` (exit 2): the answer says so, names the fix (`just omc gitnexus install`, or `just design` next time,

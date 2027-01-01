@@ -268,13 +268,16 @@ class FakeGitNexus:
             with open(path, 'w', encoding='utf-8') as f:
                 f.write('{}\n')
 
-    def configure(self, repo):
+    def configure(self, repo, embeddings=True):
         """Rewrites [repo]'s omc/config.yaml `gitnexus` pin (its `origin:` and `commit:` lines) to this fork at `.sha`
-        and commits it; the values are JSON strings, which YAML reads as they are."""
+        and commits it, with `embeddings: false` under it when not [embeddings]; the values are JSON strings, which
+        YAML reads as they are."""
         path = os.path.join(repo.work, 'omc', 'config.yaml')
         with open(path, encoding='utf-8') as f:
             text = f.read()
         text = re.sub(r'^(\s+)origin: .*$', lambda m: f'{m.group(1)}origin: {json.dumps(self.origin)}', text,
                       flags=re.M)
-        text = re.sub(r'^(\s+)commit: .*$', lambda m: f'{m.group(1)}commit: {json.dumps(self.sha)}', text, flags=re.M)
+        off = '' if embeddings else '\n  embeddings: false'
+        text = re.sub(r'^(\s+)commit: .*$', lambda m: f'{m.group(1)}commit: {json.dumps(self.sha)}{off}', text,
+                      flags=re.M)
         repo.commit('omc/config.yaml', text, 'pin the fake fork')

@@ -236,7 +236,7 @@ def gitnexus_verb(args):
         if args.action == 'install':
             gitnexus.install(cfg)
         else:
-            gitnexus.refresh(gitnexus.primary_root('.'), cfg.base)
+            gitnexus.refresh(gitnexus.primary_root('.'), cfg.base, cfg.gitnexus_embeddings)
     except gitnexus.Failed as e:
         print(f'[failed] {e}', file=sys.stderr)
         return 2
@@ -373,7 +373,8 @@ def parser():
         elif verb == 'gitnexus':
             s = verbs.add_parser('gitnexus', help='GitNexus under ~/.omc/tools/gitnexus at the pin of omc/config.yaml')
             actions = s.add_subparsers(dest='action', required=True, metavar='action', parser_class=Parser)
-            a = actions.add_parser('install', help='clone, build and install the embedding runtime at the pin; '
+            a = actions.add_parser('install', help='clone, build and install the embedding runtime (unless '
+                                                   '`gitnexus.embeddings: false`) at the pin; '
                                                    'nothing when it is there')
             a.set_defaults(handler=gitnexus_verb)
             a = actions.add_parser('refresh', help="the primary checkout's index at the base's tip: analyze, the "

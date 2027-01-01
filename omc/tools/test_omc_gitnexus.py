@@ -144,6 +144,16 @@ class Install(Case):
                                        'HF_HOME': os.path.join(self.base, 'embeddings', 'hf')})
         self.assertNotIn('GITNEXUS_LBUG_EXTENSION_INSTALL', call['env'])
 
+    def test_embeddings_off_installs_no_runtime(self):
+        self.fake.configure(self.repo, embeddings=False)
+        self.assert_installed(self.install(), self.fake.sha)
+        self.assertTrue(os.path.isfile(self.cli))
+        self.assertEqual(self.calls(self.fake.node_log), [])
+        self.assertFalse(os.path.exists(self.runtime))
+        self.clear()
+        self.assert_installed(self.install(), self.fake.sha)  # the missing runtime is no half install
+        self.assertEqual(self.calls(self.fake.npm_log), [])
+
     def test_no_node_is_failed(self):
         bare = os.path.join(self.repo.root, 'bare-bin')
         os.makedirs(bare)
@@ -208,6 +218,15 @@ class Refresh(Case):
         self.assert_refreshed(r, 'keyword-only')
         self.assertEqual(self.argvs(), [[*ANALYZE, '--embeddings'], ANALYZE])
         self.assertEqual(self.calls(self.fake.node_log)[1]['env'].get('GITNEXUS_LBUG_EXTENSION_INSTALL'), 'auto')
+
+    def test_embeddings_off_is_keyword_only_with_the_runtime_there(self):
+        self.fake.configure(self.repo, embeddings=False)
+        self.assert_refreshed(self.refresh(), 'keyword-only')
+        self.assertEqual(self.argvs(), [ANALYZE])
+        self.clear()
+        r = self.refresh()
+        self.assertEqual(self.last_line(r), 'index current [ok]', r.stderr)
+        self.assertEqual(self.argvs(), [])  # no backfill either
 
     def test_an_index_without_vectors_is_backfilled(self):
         r = self.refresh(flags='no-vectors')

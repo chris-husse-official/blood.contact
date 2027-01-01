@@ -358,6 +358,17 @@ class DesignTest(DesignCase):
         self.assertEqual(len(refresh), 1, r.stderr)
         self.assertTrue(refresh[0].endswith('[warn] keyword-only (embedding failed)'), r.stderr)
 
+    def test_a_refresh_with_embeddings_off_does_not_warn(self):
+        self.fake.configure(self.repo, embeddings=False)
+        self.repo.git('push', '-q', 'origin', 'main')
+        r = self.design('add a weekly payout report', slugs='add-weekly-payout-report')
+        self.assertStarted(r, 'feature/add-weekly-payout-report', 'add a weekly payout report\n')
+        refresh = [line for line in self.steps(r) if line.startswith('→ GitNexus: refreshing the index')]
+        self.assertEqual(len(refresh), 1, r.stderr)
+        self.assertIn(' (keyword-only)', refresh[0])
+        self.assertTrue(refresh[0].endswith('[ok]'), r.stderr)
+        self.assertNotIn('[warn]', refresh[0])
+
     # ---------------------------------------------------------------------------------------------------- the primary
     def assertNothingWritten(self, r, why):
         self.assertRefused(r, why)
