@@ -29,12 +29,13 @@ impl<'tcx> Collector<'_, 'tcx> {
         let items = tcx.inherent_impls(t.item).iter();
         let items = items.flat_map(|i| tcx.associated_items(*i).in_definition_order());
         let own = items.filter(|method| method.is_fn() && tcx.visibility(method.def_id).is_public());
-        let own = own.filter_map(|method| Some((method, self.arguments(t, method.def_id)?)));
-        for (method, args) in own.chain(self.methods_of_traits(t)) {
+        let own = own.filter_map(|method| Some((method, method.name(), self.arguments(t, method.def_id)?)));
+        let of_traits = self.methods_of_traits(t).into_iter().map(|some| (some.method, some.name, some.args));
+        for (method, name, args) in own.chain(of_traits) {
             let Ok(args) = args else { continue };
             let Ok(needs) = erased::needs_of(tcx, method.def_id, args) else { continue };
             if let Methods::Listed(names) = &t.methods {
-                if names.iter().any(|n| n.name == method.name()) {
+                if names.iter().any(|n| n.name == name) {
                     all.extend(needs.into_iter().filter(|(p, _)| *p < t.elements.len()));
                 }
                 continue;

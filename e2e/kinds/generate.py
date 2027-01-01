@@ -48,6 +48,7 @@ def rust(x, lifetime="'a"):
     parts = [rust(part, lifetime) for part in x[1:]]
     return {
         "opt": "Option<{0}>", "pair": "({0}, {1})", "arr": "[{0}; 2]", "vec": "Vec<{0}>", "box": "Box<{0}>",
+        "bnd": "std::ops::Bound<{0}>",
         "res": "Result<{0}, {1}>",
     }[x[0]].format(*parts)
 
@@ -56,6 +57,7 @@ def blood(x, t):
     parts = [blood(part, t) for part in x[1:]]
     return {
         "opt": "std.Option<{0}>", "pair": "({0}, {1})", "arr": "[{0}; 2]", "vec": "Vec<{0}>", "box": "std.Box<{0}>",
+        "bnd": "std.Bound<{0}>",
         "res": "std.Result<{0}, {1}>",
     }[x[0]].format(*parts)
 
@@ -232,6 +234,7 @@ def r_make(x):
     return {
         "opt": "if s.some() {{ Some({0}) }} else {{ None }}", "pair": "({0}, {1})", "arr": "[{0}, {0}]",
         "vec": "(0..s.count()).map(|_| {0}).collect()", "box": "Box::new({0})", "res": "if s.some() {{ Ok({0}) }} else {{ Err({1}) }}",
+        "bnd": "if !s.some() {{ std::ops::Bound::Unbounded }} else if s.k % 4 < 2 {{ std::ops::Bound::Included({0}) }} else {{ std::ops::Bound::Excluded({0}) }}",
     }[x[0]].format(*parts)
 
 def r_show(x):
@@ -240,6 +243,7 @@ def r_show(x):
     return {
         "opt": 'match x {{ Some(y) => {{ o.say("some"); {0}(y, o) }} None => o.say("none") }}', "pair": "{0}(x.0, o); {1}(x.1, o);",
         "arr": "for y in x {{ {0}(y, o) }}", "vec": "o.say(x.len()); for y in x {{ {0}(y, o) }}", "box": "{0}(*x, o);",
+        "bnd": 'match x {{ std::ops::Bound::Included(y) => {{ o.say("from"); {0}(y, o) }} std::ops::Bound::Excluded(y) => {{ o.say("after"); {0}(y, o) }} std::ops::Bound::Unbounded => o.say("all") }}',
         "res": 'match x {{ Ok(y) => {{ o.say("ok"); {0}(y, o) }} Err(y) => {{ o.say("err"); {1}(y, o) }} }}',
     }[x[0]].format(*show)
 
@@ -308,6 +312,7 @@ def b_make(x, inst):
         "opt": "if s.some() {{ .Some({0}) }} else {{ .None }}", "pair": "({0}, {1})", "arr": "[{0}, {0}]",
         "vec": "{{ let v = Vec.new_linear<" + of + ">(); for _ in 0..s.count() {{ v.push_linear(move {0}) }}; v }}",
         "box": "std.Box.new({0})", "res": "if s.some() {{ .Ok({0}) }} else {{ .Err({1}) }}",
+        "bnd": "if !s.some() {{ .Unbounded }} else if s.k % 4 < 2 {{ .Included({0}) }} else {{ .Excluded({0}) }}",
     }[x[0]].format(*parts)
 
 def b_show(x, inst, moved):
@@ -322,6 +327,7 @@ def b_show(x, inst, moved):
     m = "move " if moved else ""
     all = {
         "opt": f'match {m}x {{ .Some(y) => {{ o.say("some"); {show[0] % "y"} }}, .None => o.say("none") }}',
+        "bnd": f'match {m}x {{ .Included(y) => {{ o.say("from"); {show[0] % "y"} }}, .Excluded(y) => {{ o.say("after"); {show[0] % "y"} }}, .Unbounded => o.say("all") }}',
         "vec": f'o.say("${{x.len()}}"); for y in {m}x {{ {show[0] % "y"} }}',
         "box": show[0] % ("std.Box.into_inner(move x)" if moved else "x.view()"),
     }
@@ -456,6 +462,11 @@ class Case:
 
     def made(self, seed="seed"): return f"mk_{name(self.x)}_{self.inst.key}(mut src({seed}, pattern))"
 
+    def put(self, new):
+        """Another value in the place of `x`. One that needs an end gets it first."""
+        if self.inst.copies or not has_t(self.x): return f"x = {new}"
+        return f"let old = move x; x = {new}; let _ = {self.show('old', True)}"
+
     def show(self, value, moved=None):
         """An expression for what a value of Blood's is."""
         moved = is_linear(self.x) if moved is None else moved
@@ -520,7 +531,7 @@ class Case:
             if place in CHANGED:
                 new, old = self.made("seed + 50"), self.made()
                 if place in KEPT: new, old = new.replace("seed + 50, pattern", "state.0 + 50, state.1"), old.replace("(seed, pattern)", "(state.0, state.1)")
-                lines.append(f"let got = {f}({', '.join(args)}, {state_arg}{{ {state}mut x => x = {new}; {old} }})")
+                lines.append(f"let got = {f}({', '.join(args)}, {state_arg}{{ {state}mut x => {self.put(new)}; {old} }})")
                 own = "move " if is_linear(x) else ""
                 show = f"sh_{name(x)}_{self.inst.key}{'' if own else '_v'}"
                 lines += ["let both = Out {}", f"{show}({own}{self.made('seed + 50')}, mut both)", f"{show}({own}{self.made()}, mut both)"]
@@ -533,7 +544,7 @@ class Case:
             if place == "arg_changed":
                 n = name(x)
                 shown = self.show("x", False)
-                lines.append(f"let (said, {'text, values' if has_t(x) else 'text'}) = {f}({', '.join(args)}, {{ mut x => let said = {shown}; x = {self.made('seed + 50')}; said }})")
+                lines.append(f"let (said, {'text, values' if has_t(x) else 'text'}) = {f}({', '.join(args)}, {{ mut x => let said = {shown}; {self.put(self.made('seed + 50'))}; said }})")
                 compare("said", own)
                 compare(self.said("(text, values)") if has_t(x) else self.said("text"), self.show(self.made("seed + 50")))
                 return lines + after
@@ -617,8 +628,8 @@ PLACES = [
 def is_error_text(x):
     """A text, and what is no data but inside of something that only data is in."""
     if x[0] == "box" and is_error_text(x[1]): return True
-    within = bool(kinds(x) & {"vec", "box", "res", "arr", "VecString"})
-    return x == ("String",) or within and has(x, "Obj") or within and "arr" not in kinds(x) and has(x, "Ordering")
+    within = kinds(x) & {"vec", "box", "res", "arr", "VecString"}
+    return bool(x == ("String",) or within and has(x, "Obj") or within - {"arr"} and has(x, "Ordering"))
 
 def is_failure(x):
     """What a function of Blood's can fail with: a struct or an enum that has a name, and is data. It gives a `Result` for
@@ -654,7 +665,7 @@ def types(depth):
         inner = levels[-1]
         next = []
         for x in inner:
-            next += [("opt", x), ("pair", x, ("u64",)), ("pair", ("u64",), x), ("arr", x), ("vec", x), ("box", x), ("res", x, ("String",))]
+            next += [("opt", x), ("pair", x, ("u64",)), ("pair", ("u64",), x), ("arr", x), ("vec", x), ("box", x), ("bnd", x), ("res", x, ("String",))]
         levels.append(next)
     # Each two leaves next to each other.
     pairs = [("pair", (a,), (b,)) for a in LEAVES + BORROWS for b in LEAVES + BORROWS if a != "u64" and b != "u64"]

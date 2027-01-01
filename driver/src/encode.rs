@@ -220,6 +220,12 @@ pub fn decode(shape: &Shape, words: &str, at: usize) -> String {
         Shape::Scalar(name) => decode_scalar(name, &format!("{words}[{at}]")),
         Shape::Element { number, .. } => element("take", *number, &format!("{words}.as_ptr().add({at})")),
         Shape::Values { number, .. } => element("take_list", *number, &format!("{words}.as_ptr().add({at})")),
+        Shape::String => format!("rt::string::String::from_utf8_unchecked(given_list::<u8>({words}[{at}], {words}[{}]))", at + 1),
+        Shape::Vec(of @ ("usize" | "isize")) => {
+            let from = if *of == "usize" { "u64" } else { "i64" };
+            format!("given_sized::<{of}, {from}>({words}[{at}], {words}[{}])", at + 1)
+        }
+        Shape::Vec(of) => format!("given_list::<{of}>({words}[{at}], {words}[{}])", at + 1),
         Shape::Rows(row) => format!(
             "{{ let (block, count) = ({words}[{at}], {words}[{}] as usize); let mut all = rt::vec::Vec::with_capacity(count); \
              for i in 0..count {{ let words = &*(block as usize as *const [u64; {}]).add(i); all.push({}); }} \

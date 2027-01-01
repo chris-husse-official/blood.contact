@@ -7,6 +7,7 @@ mod data;
 mod elements;
 mod fills;
 mod futures;
+mod instances;
 mod returned;
 mod values;
 
@@ -33,6 +34,7 @@ use rustc_span::{DUMMY_SP, Span, Symbol, kw, sym};
 use rustc_target::spec::Os;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use instances::Offered;
 use values::Serde;
 pub use values::Value;
 
@@ -368,6 +370,14 @@ pub struct Object {
     pub of: Vec<String>,
 }
 
+/// Which function of a type or of a module is described.
+enum Called<'a> {
+    /// One that the type has by itself or from a trait that its mark names, which is for `of` in front of the type.
+    Method { name: Symbol, of: &'static str },
+    ByTrait(&'a TraitMethod),
+    Free(&'a ExposedFunction),
+}
+
 pub struct Function {
     pub owner: Option<String>,
     pub name: String,
@@ -498,7 +508,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
             collector.scope = args.as_ref().map_or(vec![], |args| erased::new_parameters(tcx, item, args, 0));
             args
         };
-        match args.and_then(|args| collector.function((item, args), None, None, Some(f))) {
+        match args.and_then(|args| collector.function((item, args), None, Called::Free(f))) {
             Ok(function) => functions.push(function),
             Err(why) => {
                 let message = format!("cannot be exposed: {why}. Change the function, or remove its mark");
@@ -746,7 +756,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 error(&format!(
                     "gets methods of `{name}`, which cannot be named from the crate root: re-export the trait"
                 ));
-            } else if !generic::implements(tcx, generic::env_of(tcx, t), *of, t.ty(tcx)) {
+            } else if !self.has_trait(t, *of) {
                 error(&format!("does not implement `{name}`, at least not for every lifetime"));
             }
         }
@@ -1224,17 +1234,18 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         let items = impls.flat_map(|i| tcx.associated_items(*i).in_definition_order());
         let mut methods: Vec<_> = items
             .filter(|f| f.is_fn() && tcx.visibility(f.def_id).is_public())
-            .filter_map(|f| Some((f, self.arguments(t, f.def_id)?)))
+            .filter_map(|f| Some(Offered { method: f, args: self.arguments(t, f.def_id)?, name: f.name(), of: "" }))
             .collect();
-        for (method, args) in self.methods_of_traits(t) {
-            if methods.iter().any(|(m, _)| m.name() == method.name()) {
+        for some in self.methods_of_traits(t) {
+            let of = tcx.parent(some.method.def_id);
+            if methods.iter().any(|m| m.name == some.name && tcx.parent(m.method.def_id) != of) {
                 let reason = format!(
                     "`{}` has it, and the type has a method of its own, or of an earlier trait, with that name",
-                    tcx.item_name(tcx.parent(method.def_id))
+                    tcx.item_name(of)
                 );
-                self.skipped.push(Skipped { item: format!("{}::{}", t.name, method.name()), reason });
+                self.skipped.push(Skipped { item: format!("{}::{}", t.name, some.name), reason });
             } else {
-                methods.push((method, args));
+                methods.push(some);
             }
         }
         self.scope = t.elements.clone();
@@ -1249,7 +1260,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             .collect();
         if let Methods::Listed(names) = &t.methods {
             let has = |name: Symbol| {
-                methods.iter().any(|(m, _)| m.name() == name)
+                methods.iter().any(|m| m.name == name)
                     || of_traits.iter().any(|(m, _)| m.name == name.as_str())
             };
             for name in names.iter().filter(|n| !has(n.name)) {
@@ -1275,7 +1286,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 },
                 _ => None,
             };
-            if methods.iter().any(|(m, _)| m.name().as_str() == of_trait.name) {
+            if methods.iter().any(|m| m.name.as_str() == of_trait.name) {
                 // Then this is the one that the list means, too.
                 let reason = "the type has a method of its own with the name of this one from a trait".into();
                 self.skipped.push(Skipped { item, reason });
@@ -1285,7 +1296,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 let has_self = tcx.associated_item(implemented.0).is_method();
                 match no_self.as_ref().filter(|_| has_self) {
                     Some(why) => Err(why.clone()),
-                    None => self.function(implemented, Some(t), Some(of_trait), None),
+                    None => self.function(implemented, Some(t), Called::ByTrait(of_trait)),
                 }
             });
             match (function, listed) {
@@ -1296,9 +1307,15 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 (Err(reason), None) => self.skipped.push(Skipped { item, reason }),
             }
         }
-        for (method, args) in methods {
+        let names: Vec<Symbol> = methods.iter().map(|some| some.name).collect();
+        for (i, Offered { method, args, name, of }) in methods.into_iter().enumerate() {
+            // The same for a value and for a borrow of it, say: the first one that can cross.
+            if i > 0 && names[i - 1] == name && functions.last().is_some_and(|f: &Function| f.name == name.as_str()) {
+                continue;
+            }
+            let is_last = names.get(i + 1) != Some(&name);
             let no_self = no_self.as_ref().filter(|_| method.is_method());
-            let item = format!("{}::{}", t.name, method.name());
+            let item = format!("{}::{name}", t.name);
             // Where to report a method that has to cross, and what to do about it.
             let required = match &t.methods {
                 Methods::All if marks::is_marked(tcx, method.def_id, "skip") => {
@@ -1315,7 +1332,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                     continue;
                 }
                 Methods::Possible | Methods::None => None,
-                Methods::Listed(names) => match names.iter().find(|n| n.name == method.name()) {
+                Methods::Listed(names) => match names.iter().find(|n| n.name == name) {
                     Some(name) => {
                         let fix =
                             "Take it out of `methods`, and write a free function around it if Blood needs it";
@@ -1337,7 +1354,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                             let own = erased::new_parameters(tcx, method.def_id, args, t.elements.len());
                             self.scope.extend(own);
                         }
-                        self.function((method.def_id, args), Some(t), None, None)
+                        self.function((method.def_id, args), Some(t), Called::Method { name, of })
                     });
                     self.scope = t.elements.clone();
                     function
@@ -1345,6 +1362,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             };
             match (function, required) {
                 (Ok(function), _) => functions.push(function),
+                (Err(_), _) if !is_last => {}
                 (Err(why), Some((span, fix))) => {
                     self.error(span, &item, &format!("cannot be exposed: {why}. {fix}"));
                 }
@@ -1383,25 +1401,28 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         &mut self,
         method: Method<'tcx>,
         owner: Option<&ExposedType>,
-        of_trait: Option<&TraitMethod>,
-        free: Option<&ExposedFunction>,
+        called: Called<'_>,
     ) -> Result<Function, String> {
-        self.described(method, owner, of_trait, free).map_err(|why| erased::readable(why, &self.scope))
+        self.described(method, owner, called).map_err(|why| erased::readable(why, &self.scope))
     }
 
     fn described(
         &mut self,
         (item, args): Method<'tcx>,
         owner: Option<&ExposedType>,
-        of_trait: Option<&TraitMethod>,
-        free: Option<&ExposedFunction>,
+        called: Called<'_>,
     ) -> Result<Function, String> {
         let tcx = self.tcx;
+        let (of_trait, free, self_is) = match called {
+            Called::ByTrait(of) => (Some(of), None, ""),
+            Called::Free(free) => (None, Some(free), ""),
+            Called::Method { of, .. } => (None, None, of),
+        };
         let ident = tcx.opt_item_ident(item).expect("a function has a name");
-        let bare_name = match (of_trait, free) {
-            (Some(m), _) => Symbol::intern(m.name),
-            (_, Some(free)) => free.name,
-            _ => ident.name,
+        let bare_name = match called {
+            Called::ByTrait(m) => Symbol::intern(m.name),
+            Called::Free(free) => free.name,
+            Called::Method { name, .. } => name,
         };
         if let EvalResult::Deny { feature, is_soft: false, .. } =
             tcx.eval_stability(item, None, DUMMY_SP, None)
@@ -1493,6 +1514,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         let known = borrows::Known::in_body(tcx, item, args, signature, output);
         let borrows = borrows::sources(&known, signature, ok, &result, &parameters, &alias)?;
 
+        // `Self`, and the lifetimes, have no place there.
+        let is_named = |p: &&ty::GenericParamDef| p.index > 0 && !matches!(p.kind, ty::GenericParamDefKind::Lifetime);
         let (path, name, blood_name) = match owner {
             Some(owner) => (
                 match (of_trait, of_named) {
@@ -1503,7 +1526,10 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                     (None, Some(of)) => {
                         let object = self.objects.get(&self.erased(owner.ty(tcx))).map(|object| &object.path);
                         let path = object.unwrap_or(&self.paths[&owner.named()]);
-                        format!("<{path} as {}>::{ident}", self.paths[&of])
+                        // The arguments say which `impl` it is.
+                        let more = vec!["_"; tcx.generics_of(of).own_params.iter().filter(is_named).count()].join(", ");
+                        let more = if more.is_empty() { more } else { format!("<{more}>") };
+                        format!("<{self_is}{path} as {}{more}>::{ident}", self.paths[&of])
                     }
                     _ if !owner.elements.is_empty() => {
                         format!("<{}>::{ident}", self.objects[&self.erased(owner.ty(tcx))].path)
@@ -1596,6 +1622,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             }
             Shape::Ref { mutable: true, .. } => CHANGES_A_COPY,
             Shape::Ref { to, .. } if to.holds_element() => return Ok(shape),
+            // Next to a value of Blood's, its own text or list crosses as a copy of it.
+            shape if shape.owns_buffer() && shape.holds_element() && is_given(shape) => return Ok(shape.clone()),
             shape if shape.owns_buffer() => {
                 let (value, passed) = match *ty.kind() {
                     ty::Ref(_, to, _) => (to, Passed::ByRef),
@@ -1838,6 +1866,16 @@ const TUPLES: std::ops::RangeInclusive<usize> = 2..=4;
 
 /// An array of more words than this crosses as a stream.
 const ARRAY_WORDS: u64 = 32;
+
+/// Whether Blood can move all parts of the value into words.
+fn is_given(shape: &Shape) -> bool {
+    match shape {
+        Shape::Scalar(_) | Shape::Element { .. } | Shape::Values { .. } | Shape::String | Shape::Vec(_) => true,
+        Shape::Rows(of) => is_given(of),
+        Shape::Plain(plain) => plain.variants.iter().flat_map(|v| &v.fields).all(|f| is_given(&f.shape)),
+        _ => false,
+    }
+}
 
 /// `core::ops::Bound`, where a range starts or ends. The compiler has no name of its own for it, but for the trait that
 /// stands next to it.

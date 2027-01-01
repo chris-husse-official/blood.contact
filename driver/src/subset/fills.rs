@@ -50,33 +50,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         Some(self.filled(method, args, t.elements.len(), &of_type).ok_or(super::NOT_FILLED.into()))
     }
 
-    /// The methods of the traits that the mark of `t` names, each with what it calls `Self` and its parameters.
-    pub(super) fn methods_of_traits(
-        &self,
-        t: &ExposedType,
-    ) -> Vec<(&'tcx ty::AssocItem, Result<GenericArgsRef<'tcx>, String>)> {
-        let tcx = self.tcx;
-        let items = t.traits.iter().flat_map(|of| tcx.associated_items(*of).in_definition_order());
-        let args = |method: DefId| {
-            let lifetime = |of| {
-                let kind = ty::LateParamRegionKind::Named(of);
-                GenericArg::from(ty::Region::new_late_param(tcx, method, kind))
-            };
-            let of_type = erased::arguments(tcx, t.named(), |_| erased::WORDS, |p| lifetime(p.def_id));
-            let ty = tcx.type_of(t.named()).instantiate(tcx, of_type);
-            let args = GenericArgs::for_item(tcx, method, |p, _| match p.kind {
-                _ if p.index == 0 => ty.into(),
-                GenericParamDefKind::Lifetime => lifetime(p.def_id),
-                _ => tcx.mk_param_from_def(p),
-            });
-            let has_types = tcx.generics_of(method).own_requires_monomorphization();
-            let why = if has_types { super::NOT_FILLED } else { "its bounds do not hold for this type" };
-            self.filled(method, args, t.elements.len(), &[]).ok_or(why.to_string())
-        };
-        items.filter(|item| item.is_fn()).map(|item| (item, args(item.def_id))).collect()
-    }
-
-    /// The same for a free function.
+    /// The same for a free function, which has no type.
     pub(super) fn function_arguments(&self, item: DefId) -> Result<GenericArgsRef<'tcx>, String> {
         let args = GenericArgs::identity_for_item(self.tcx, item);
         self.filled(item, args, 0, &[]).ok_or_else(|| match self.unknown_bound(item) {
@@ -112,7 +86,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 
     /// `args` with a type for each parameter that `item` has itself. One is a new parameter for Blood if it can be:
     /// they have the numbers from `count` on.
-    fn filled(
+    pub(super) fn filled(
         &self,
         item: DefId,
         args: GenericArgsRef<'tcx>,
@@ -269,8 +243,8 @@ impl<'tcx> Collector<'_, 'tcx> {
                     }
                 }
                 ClauseKind::Projection(of)
-                    if is_it(of.self_ty())
-                        && tcx.is_diagnostic_item(sym::IntoIterator, tcx.parent(of.def_id())) =>
+                    // Anything with these items: a list, if that is one.
+                    if is_it(of.self_ty()) =>
                 {
                     found.extend(of.term.as_type().and_then(|of| self.list_of(of)));
                 }

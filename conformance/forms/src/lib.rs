@@ -3,4 +3,5 @@
 pub mod errors;
 pub mod lists;
 pub mod ranges;
+pub mod traits;
 pub mod values;

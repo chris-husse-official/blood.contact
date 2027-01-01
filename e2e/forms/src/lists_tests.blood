@@ -48,3 +48,14 @@ test "a closure, an error and an Option" {
         assert forms.refused<str>(.Some([[long(1), long(2)], ["c", "d"]])) is .Err(back) && back == [[long(1), long(2)], ["c", "d"]]
     }
 }
+
+test "texts and lists next to values" {
+    provide { forms.Rust } {
+        let rows: Vec<(str, str, Vec<u64>)> = [("first", long(1), [1u64, 2]), ("", long(2), []), (long(3), "", [3])]
+        assert forms.labelled<str>(move rows) == [(long(1), "first [1, 2]"), (long(2), " []"), ("", "${long(3)} [3]")]
+        let (text, all) = forms.one_labelled<Wide>(("a", wide(1)), .Some((wide(2), [5u8, 6])), { n => (" and $n", wide(3)) })
+        assert text == "a [5, 6] and 7" && all == [wide(1), wide(2), wide(3)]
+        let (other, few) = forms.one_labelled<str>((long(1), "x"), .None, { _ => ("", "y") })
+        assert other == long(1) && few == ["x", "y"]
+    }
+}

@@ -58,3 +58,22 @@ pub fn mapped<A, B>(list: Vec<(A, u8)>, f: impl FnOnce(Vec<(A, u8)>) -> Vec<(u8,
 pub fn refused<T>(list: Option<Vec<[T; 2]>>) -> Result<(), Vec<[T; 2]>> {
     list.map_or(Ok(()), Err)
 }
+
+/// Texts and lists of its own next to values of Blood's, in a row, alone, and as what a closure gives.
+#[cfg_attr(blood, blood::visible)]
+pub fn labelled<T>(rows: Vec<(String, T, Vec<usize>)>) -> Vec<(T, String)> {
+    rows.into_iter().map(|(label, x, all)| (x, format!("{label} {all:?}"))).collect()
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub fn one_labelled<T>(row: (String, T), other: Option<(T, Vec<u8>)>, f: impl FnOnce(u8) -> (String, T)) -> (String, Vec<T>) {
+    let (mut text, x) = row;
+    let mut all = vec![x];
+    if let Some((x, bytes)) = other {
+        text += &format!(" {bytes:?}");
+        all.push(x);
+    }
+    let (more, x) = f(7);
+    all.push(x);
+    (text + &more, all)
+}

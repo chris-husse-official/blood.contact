@@ -123,6 +123,21 @@ const PRELUDE: &str = r#"
         rt::time::Duration::from_nanos(rt::cmp::Ord::max(nanoseconds as i64, 0) as u64)
     }
 
+    /// A list of its own for Rust, from a block that Blood has given away. There is none for an empty list.
+    unsafe fn given_list<T: rt::marker::Copy>(at: u64, len: u64) -> rt::vec::Vec<T> {
+        if len == 0 {
+            return rt::vec::Vec::new();
+        }
+        let list = unsafe { slice(at as usize as *const T, len as usize) }.to_vec();
+        unsafe { end_block(at) };
+        list
+    }
+
+    /// The same for numbers whose size may depend on the target.
+    unsafe fn given_sized<T: rt::convert::TryFrom<U>, U: rt::marker::Copy>(at: u64, len: u64) -> rt::vec::Vec<T> {
+        sized(&unsafe { given_list::<U>(at, len) })
+    }
+
     /// Frees a block of `malloc` that Blood has given away.
     unsafe fn end_block(at: u64) {
         unsafe extern "C" {
