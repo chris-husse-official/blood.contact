@@ -45,7 +45,7 @@ pub use upstream::schema::TextOptions;
 pub use upstream::schema::Type;
 
 // The index.
-#[cfg_attr(blood, blood::expose)]
+#[cfg_attr(blood, blood::expose(with = [writer(D = TantivyDocument), writer_with_num_threads(D = TantivyDocument)]))]
 pub use upstream::Index;
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::index::IndexBuilder;
@@ -55,7 +55,7 @@ pub use upstream::IndexReader;
 pub use upstream::IndexReaderBuilder;
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::ReloadPolicy;
-#[cfg_attr(blood, blood::expose)]
+#[cfg_attr(blood, blood::expose(with = [doc(D = TantivyDocument)]))]
 pub use upstream::Searcher;
 #[cfg_attr(blood, blood::expose(traits = [DocumentMethods]))]
 pub use upstream::TantivyDocument;

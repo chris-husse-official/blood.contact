@@ -28,7 +28,7 @@ pub use upstream::query::RegexQuery;
 pub use upstream::query::TermQuery;
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::snippet::Snippet;
-#[cfg_attr(blood, blood::expose)]
+#[cfg_attr(blood, blood::expose(with = [snippet_from_doc(D = TantivyDocument)]))]
 pub use upstream::snippet::SnippetGenerator;
 
 /// Each of these is the value of its type in a box, as a `dyn Query` needs it.
@@ -113,14 +113,6 @@ pub fn aggregate(searcher: &Searcher, query: &Query, request: &str) -> Result<St
 #[cfg_attr(blood, blood::visible)]
 pub fn snippet_generator(searcher: &Searcher, query: &Query, field: Field) -> Result<SnippetGenerator, TantivyError> {
     SnippetGenerator::create(searcher, query, field)
-}
-
-/// `generator.snippet_from_doc(document)`.
-///
-/// By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn snippet_of(generator: &SnippetGenerator, document: &TantivyDocument) -> Snippet {
-    generator.snippet_from_doc(document)
 }
 
 /// `snippet.highlighted()`: where each match begins and ends in the fragment, in bytes.

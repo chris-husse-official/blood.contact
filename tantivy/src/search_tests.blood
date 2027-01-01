@@ -11,7 +11,7 @@ priv fn add(writer: tantivy.IndexWriter, title: tantivy.FieldId, body: tantivy.F
 }
 
 priv fn add_books(index: tantivy.Index, title: tantivy.FieldId, body: tantivy.FieldId) needs { tantivy.Rust } fails { tantivy.TantivyFailure } {
-    let writer = tantivy.writer(index, 50_000_000)?
+    let writer = index.writer(50_000_000)?
     defer writer.release()
     add(writer, title, body, "The Old Man and the Sea", "He was an old man who fished alone in a skiff in the Gulf Stream and he had gone eighty-four days now without taking a fish.")?
     add(writer, title, body, "Of Mice and Men", "A few miles south of Soledad, the Salinas River drops in close to the hillside bank and runs deep and green. The water is warm too, for it has slipped twinkling over the yellow sands. On the valley side the water is lined with trees: willows fresh and green with every spring, and sycamores with mottled, white, recumbent limbs.")?
@@ -23,7 +23,7 @@ priv fn add_books(index: tantivy.Index, title: tantivy.FieldId, body: tantivy.Fi
 priv fn titles(searcher: tantivy.Searcher, query: tantivy.Query, title: tantivy.FieldId) -> Vec<str> needs { tantivy.Rust } fails { tantivy.TantivyFailure } {
     let found: Vec<str> = Vec.new()
     for (_, at) in tantivy.search(searcher, query, 10, 0)? {
-        let document = tantivy.doc(searcher, at)?
+        let document = searcher.doc(at)?
         found.push((tantivy.first_text(document, title) ?? "").to_owned())
         document.release()
     }
@@ -83,7 +83,7 @@ test "deleting_updating_documents" {
         let title = builder.add_text_field("title", tantivy.text().set_stored())
         let index = tantivy.Index.create_in_ram(builder.build())
         defer index.release()
-        let writer = tantivy.writer(index, 50_000_000)?
+        let writer = index.writer(50_000_000)?
         defer writer.release()
         for (number, name) in [("978-0099908401", "The old Man and the see"), ("978-0140177398", "Of Mice and Men"), ("978-9176370711", "Frankentein")] {
             let _ = writer.add_document(tantivy.document([(isbn, .Str(number.clone())), (title, .Str(name.clone()))]))?
@@ -130,7 +130,7 @@ priv fn by_isbn(reader: tantivy.IndexReader, isbn: tantivy.FieldId, number: str)
     let found = tantivy.search(searcher, query, 1, 0)?
     if found.is_empty() { return "" }
     let (_, at) = found[0]
-    let document = tantivy.doc(searcher, at)?
+    let document = searcher.doc(at)?
     defer document.release()
     document.to_json(searcher.schema())
 }
@@ -155,11 +155,11 @@ test "snippet" {
         assert found.len() == 1
         let (score, at) = found[0]
         assert score > 0.0
-        let document = tantivy.doc(searcher, at)?
+        let document = searcher.doc(at)?
         defer document.release()
         let maker = tantivy.snippet_generator(searcher, query, body)?
         defer maker.release()
-        let snippet = tantivy.snippet_of(maker, document)
+        let snippet = maker.snippet_from_doc(document)
         defer snippet.release()
         let words = [snippet.fragment()[from..to].clone() for (from, to) in tantivy.highlighted(snippet)]
         assert std.text.join(words, "|") == "spring|sycamores"
@@ -168,7 +168,7 @@ test "snippet" {
         assert snippet.to_html().contains("[spring], and [sycamores]")
         // The text is cut into pieces of that length, and the best one is given.
         maker.set_max_num_chars(60)
-        let short = tantivy.snippet_of(maker, document)
+        let short = maker.snippet_from_doc(document)
         defer short.release()
         assert short.fragment().len() <= 60 && tantivy.highlighted(short).len() == 1
     }
@@ -180,7 +180,7 @@ test "fuzzy_search, and queries made of others" {
         let title = schema.add_text_field("title", tantivy.text().set_stored())
         let index = tantivy.Index.create_in_ram(schema.build())
         defer index.release()
-        let writer = tantivy.writer(index, 50_000_000)?
+        let writer = index.writer(50_000_000)?
         let added = try {
             for name in ["The Name of the Wind", "The Diary of Muadib", "A Dairy Cow", "The Diary of a Young Girl"] {
                 let _ = writer.add_document(tantivy.document([(title, .Str(name.clone()))]))?
@@ -257,7 +257,7 @@ test "the same as in Rust, and the same scores" {
         let title = schema.add_text_field("title", tantivy.text().set_stored())
         let index = tantivy.Index.create_in_ram(schema.build())
         defer index.release()
-        let writer = tantivy.writer_with_num_threads(index, 1, 20_000_000)?
+        let writer = index.writer_with_num_threads(1, 20_000_000)?
         defer writer.release()
         for name in names { let _ = writer.add_document(tantivy.document([(title, .Str(name.clone()))]))? }
         let _ = writer.commit()?
@@ -274,7 +274,7 @@ test "the same as in Rust, and the same scores" {
                     defer query.release()
                     let lines: Vec<str> = Vec.new()
                     for (score, at) in tantivy.search(searcher, query, 20, 0)? {
-                        let document = tantivy.doc(searcher, at)?
+                        let document = searcher.doc(at)?
                         lines.push("${score.to_bits()} ${tantivy.first_text(document, title) ?? ""}")
                         document.release()
                     }

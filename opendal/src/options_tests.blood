@@ -86,7 +86,11 @@ test "ranges" {
 
 test "layers: a limit, and more than one try" {
     provide { opendal.Rust } {
-        let op = opendal.with_retry(opendal.with_timeout(memory()?, std.time.millis(10_000)), 3, std.time.millis(1))
+        let limit = std.time.millis(10_000)
+        let memory = memory()?
+        let slow = opendal.TimeoutLayer.new().with_timeout(limit).with_io_timeout(limit)
+        let again = opendal.RetryLayer.new().with_max_times(3).with_min_delay(std.time.millis(1))
+        let op = (move memory).layer_timeout_layer(move slow).layer_retry_layer(move again)
         defer op.release()
         write(op, "x", "1")?
         assert read(op, "x")? == "1" && kind_of(try op.stat("y")) is .Some(.NotFound)

@@ -3,9 +3,7 @@
 use std::cell::Cell;
 use std::future::Future;
 use std::sync::LazyLock;
-use std::time::Duration;
 use tokio::runtime::{Handle, Runtime};
-use upstream::layers::{RetryLayer, TimeoutLayer};
 
 pub mod data;
 pub mod native;
@@ -15,8 +13,14 @@ pub use data::*;
 pub use std::convert::From;
 pub use tokio_stream::StreamExt;
 
-#[cfg_attr(blood, blood::expose)]
+#[cfg_attr(blood, blood::expose(with = [layer(L = RetryLayer), layer(L = TimeoutLayer), delete_iter(D = String)]))]
 pub use upstream::Operator;
+/// What fails for the moment is tried again.
+#[cfg_attr(blood, blood::expose)]
+pub type RetryLayer = upstream::layers::RetryLayer;
+/// No operation takes longer.
+#[cfg_attr(blood, blood::expose)]
+pub use upstream::layers::TimeoutLayer;
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::OperatorInfo;
 #[cfg_attr(blood, blood::expose)]
@@ -104,28 +108,4 @@ pub fn block_on<F: Future>(future: F) -> F::Output {
 #[cfg_attr(blood, blood::spawn)]
 pub fn spawn<F: Future<Output = ()> + Send + 'static>(future: F) {
     RUNTIME.spawn(future);
-}
-
-/// `op.layer(RetryLayer::new()..)`: what fails for the moment is tried again, `times` at most.
-///
-/// By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn with_retry(op: Operator, times: usize, first_delay: Duration) -> Operator {
-    op.layer(RetryLayer::new().with_max_times(times).with_min_delay(first_delay))
-}
-
-/// `op.layer(TimeoutLayer::new()..)`: no operation takes longer.
-///
-/// By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn with_timeout(op: Operator, limit: Duration) -> Operator {
-    op.layer(TimeoutLayer::new().with_timeout(limit).with_io_timeout(limit))
-}
-
-/// `op.delete_iter(paths)`.
-///
-/// By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub async fn delete_all(op: &Operator, paths: Vec<String>) -> Result<(), Error> {
-    op.delete_iter(paths).await
 }

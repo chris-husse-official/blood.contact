@@ -122,7 +122,7 @@ test "many writes at once" {
                 if text_or_error(try one.wait()) == "content of $i" { i += 1 }
             }
             assert i == 100
-            opendal.delete_all(op, ["many/$i" for i in 0..100u32])?
+            op.delete_iter(["many/$i" for i in 0..100u32])?
             assert op.list("many/")?.len() == 1
         })?
     }

@@ -10,7 +10,7 @@ test "date_time_field" {
         defer index.release()
         let schema = index.schema()
         defer schema.release()
-        let writer = tantivy.writer(index, 50_000_000)?
+        let writer = index.writer(50_000_000)?
         defer writer.release()
         for (at, name) in [("2022-06-22T12:53:50.53Z", "pull-request"), ("2022-06-22T13:00:00.22Z", "comment")] {
             let _ = writer.add_document(tantivy.TantivyDocument.parse_json(schema, "{\"occurred_at\": \"$at\", \"event\": \"$name\"}")?)?
@@ -29,7 +29,7 @@ test "date_time_field" {
         defer query.release()
         assert tantivy.count(searcher, query)? == 2
         let (_, at) = tantivy.search(searcher, query, 2, 1)?[0]
-        let document = tantivy.doc(searcher, at)?
+        let document = searcher.doc(at)?
         defer document.release()
         let late = tantivy.first(document, event) is .Some(.Str(name)) && name == "comment"
         let when = match tantivy.first(document, occurred_at) { .Some(.Date(time)) => time.nanoseconds, _ => 0 }
@@ -46,7 +46,7 @@ test "integer_range_search, and the order of a number" {
         let leap = builder.add_bool_field("leap", tantivy.NumericOptions.default().set_indexed())
         let index = tantivy.Index.create_in_ram(builder.build())
         defer index.release()
-        let writer = tantivy.writer_with_num_threads(index, 1, 20_000_000)?
+        let writer = index.writer_with_num_threads(1, 20_000_000)?
         defer writer.release()
         for of in 1950u64..2019u64 {
             let document = tantivy.TantivyDocument.new()
@@ -98,7 +98,7 @@ test "documents out of values of Blood, and back" {
         defer index.release()
         let schema = index.schema()
         defer schema.release()
-        let writer = tantivy.writer(index, 50_000_000)?
+        let writer = index.writer(50_000_000)?
         defer writer.release()
         let _ = writer.add_document(tantivy.document_of(schema, Event { kind: "click", tags: ["red", "very round"], count: 3 })?)?
         let _ = writer.add_document(tantivy.document_of(schema, Event { kind: "push", tags: [], count: 18_446_744_073_709_551_615 })?)?
@@ -113,7 +113,7 @@ test "documents out of values of Blood, and back" {
         let query = tantivy.of_term(tantivy.TermQuery.new(tantivy.Term.from_field_text(kind, "click"), .Basic))
         defer query.release()
         let (_, at) = tantivy.search(searcher, query, 1, 0)?[0]
-        let document = tantivy.doc(searcher, at)?
+        let document = searcher.doc(at)?
         defer document.release()
         let back: Stored = tantivy.value_of(schema, document)?
         assert back.kind == ["click"] && back.tags == ["red", "very round"] && back.count == [3u64]
@@ -132,7 +132,7 @@ test "every kind of value" {
         let own = builder.add_json_field("own", tantivy.JsonObjectOptions.default().set_stored())
         let index = tantivy.Index.create_in_ram(builder.build())
         defer index.release()
-        let writer = tantivy.writer(index, 50_000_000)?
+        let writer = index.writer(50_000_000)?
         defer writer.release()
         let fields: std.BTreeMap<str, tantivy.OwnedValue> = std.BTreeMap.new()
         fields.insert("a", .Array([.U64(1), .Null, .Str("x"), .Bool(true)]))
@@ -149,7 +149,7 @@ test "every kind of value" {
         defer reader.release()
         let searcher = reader.searcher()
         defer searcher.release()
-        let back = tantivy.doc(searcher, tantivy.DocAddress { segment_ord: 0, doc_id: 0 })?
+        let back = searcher.doc(tantivy.DocAddress { segment_ord: 0, doc_id: 0 })?
         defer back.release()
         assert tantivy.first(back, bytes) is .Some(.Bytes(raw)) && raw == [0u8, 255u8, 7u8]
         assert tantivy.first(back, ip) is .Some(.IpAddr(at)) && at.text == "::ffff:10.0.0.1"
@@ -169,7 +169,7 @@ test "faceted_search" {
         let kind = builder.add_facet_field("classification", tantivy.FacetOptions.default())
         let index = tantivy.Index.create_in_ram(builder.build())
         defer index.release()
-        let writer = tantivy.writer(index, 50_000_000)?
+        let writer = index.writer(50_000_000)?
         defer writer.release()
         for (of, path) in [("Cheetah", "/Felidae/Felinae/Acinonyx"), ("Puma", "/Felidae/Felinae/Puma"), ("Tiger", "/Felidae/Pantherinae/Panthera"), ("Wolf", "/Canidae/Canis")] {
             let _ = writer.add_document(tantivy.document([(name, .Str(of.clone())), (kind, .Facet(tantivy.FacetPath { path: path.clone() }))]))?
@@ -198,7 +198,7 @@ test "aggregation: numbers of groups" {
         let price = builder.add_f64_field("price", tantivy.NumericOptions.default().set_fast())
         let index = tantivy.Index.create_in_ram(builder.build())
         defer index.release()
-        let writer = tantivy.writer(index, 50_000_000)?
+        let writer = index.writer(50_000_000)?
         defer writer.release()
         for (of, cost) in [("shoes", 99.0f64), ("shoes", 42.0), ("hats", 19.0), ("shoes", 9.0)] {
             let _ = writer.add_document(tantivy.document([(category, .Str(of.clone())), (price, .F64(cost))]))?

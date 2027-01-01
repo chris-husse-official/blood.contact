@@ -20,28 +20,6 @@ pub fn string() -> TextOptions {
     STRING
 }
 
-/// `index.writer(budget)` for a `TantivyDocument`.
-///
-/// By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn writer(index: &Index, memory_in_bytes: usize) -> Result<IndexWriter, TantivyError> {
-    index.writer(memory_in_bytes)
-}
-
-/// By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn writer_with_num_threads(index: &Index, threads: usize, memory_in_bytes: usize) -> Result<IndexWriter, TantivyError> {
-    index.writer_with_num_threads(threads, memory_in_bytes)
-}
-
-/// `searcher.doc(address)` for a `TantivyDocument`.
-///
-/// By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn doc(searcher: &Searcher, address: DocAddress) -> Result<TantivyDocument, TantivyError> {
-    searcher.doc(address)
-}
-
 /// `document.get_first(field)`, as a value of its own.
 ///
 /// By hand: other-instances.
@@ -93,7 +71,7 @@ pub fn value_of<T: DeserializeOwned>(schema: &Schema, document: &TantivyDocument
     serde_json::from_str(&document.to_json(schema)).map_err(|e| e.to_string())
 }
 
-/// `document.add_field_value(field, &value)`.
+/// `document.add_field_value(field, &value)`. Its value has a bound with a lifetime, `V: Value<'a>`.
 ///
 /// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
