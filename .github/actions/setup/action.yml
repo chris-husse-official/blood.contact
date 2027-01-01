@@ -26,7 +26,11 @@ runs:
         printf '%s\n' "$tools" "$tools/wabt-1.0.42/bin" >> "$GITHUB_PATH"
     - name: Versions
       shell: bash
-      run: for tool in just clang ld.lld wasm2c node python3; do echo "$tool $("$tool" --version | head -n 1)"; done
+      run: |
+        for tool in just clang ld.lld wasm2c node python3; do
+            version=$("$tool" --version)
+            echo "$tool: ${version%%$'\n'*}"
+        done
     # `port features` looks for the files of the compiler that features.toml names, and only if they are there.
     - name: Submodule
       if: inputs.compiler == 'true'

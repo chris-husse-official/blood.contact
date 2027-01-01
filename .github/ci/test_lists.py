@@ -23,6 +23,16 @@ echo "end $*" >> "$LOG"
 """
 
 
+def unlisted(root, own, others, ports):
+    """The folders of suites that no job would run, found by what is in them and not by the lists."""
+    own = {Path(package).name for line in own.splitlines() for package in line.split()[1:] if package.startswith("e2e/")}
+    refused = {package for line in others.splitlines() for package in line.split()[2:] if package.startswith("refused-")}
+    # `just port indexmap` runs these two.
+    suites = {path.name for path in (root / "e2e").iterdir() if path.is_dir()} - {"maps", "refused-maps"}
+    crates = {path.parent.name for path in root.glob("*/ratchet.tests")} - {"rust"}
+    return sorted([f"e2e/{name}" for name in suites - own - refused - set(ports)] + list(crates - set(ports)))
+
+
 class Verify(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
@@ -140,6 +150,23 @@ class Lists(unittest.TestCase):
         ports = self.just("ports").splitlines()
         self.assertEqual(sorted(ports), sorted(folders | others))
         self.assertNotIn("landing_page", ports)
+
+    def test_no_suite_is_unlisted(self):
+        lists = [self.just("--evaluate", "own"), self.just("--evaluate", "others"), self.just("ports").splitlines()]
+        self.assertEqual(unlisted(ROOT, *lists), [])
+        port = self.just("--show", "port")
+        for runs in ["dirs+=(e2e/maps); for mode in $modes; do just _suite maps", "refused+=(refused-maps)"]:
+            self.assertRegex(port, rf"(?m)^ *if \[\[ \$1 == indexmap \]\]; then .*{re.escape(runs)}")
+        # A line that is gone from the lists, and folders that nobody has listed.
+        own, others, ports = lists
+        less = "".join(line for line in others.splitlines(True) if not line.startswith("net "))
+        self.assertEqual(unlisted(ROOT, own, less, [name for name in ports if name != "net"]), ["e2e/net", "e2e/refused-net"])
+        self.assertEqual(unlisted(ROOT, own, others, [name for name in ports if name != "lru"]), ["lru"])
+        with tempfile.TemporaryDirectory() as copy:
+            for name in ["rust", "lru", "new", "e2e/net", "e2e/maps", "e2e/refused-net", "e2e/kept", "e2e/new", "e2e/refused-new"]:
+                (Path(copy) / name).mkdir(parents=True)
+                (Path(copy) / name / "ratchet.tests").touch()
+            self.assertEqual(unlisted(Path(copy), *lists), ["e2e/new", "e2e/refused-new", "new"])
 
     def test_a_shard_of_kinds_has_the_depth_of_all(self):
         whole = re.findall(r'^kinds depth="(\d+)"', (ROOT / "justfile").read_text(), re.M)

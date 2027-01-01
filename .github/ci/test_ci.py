@@ -203,6 +203,64 @@ mkdir "$BLOOD_STD_STORE"; echo > "$BLOOD_STD_STORE/sysroot.k2"; touch -d 2026-01
         self.assertNotIn("not on GitHub", ran.stderr)
 
 
+class Key(Case):
+    """The key of the cached pair: all that it is made from, and nothing else."""
+
+    JUST = "blood := 'x'\n\n# Builds it\nblood:\n    #!/bin/sh\n    build\n\n    store\n\n# Another\nother:\n    echo\n"
+
+    def setUp(self):
+        super().setUp()
+        self.git(self.repo, "init", "-q")
+        self.file("repo/.github/ci/compiler.sh", "a\n")
+        self.file("repo/omc/bin/blood.sh", "b\n")
+        self.file("repo/justfile", self.JUST)
+        self.fork("1")
+
+    def fork(self, digit):
+        self.git(self.repo, "update-index", "--add", "--cacheinfo", f"160000,{digit * 40},blood-fork")
+        self.git(self.repo, "commit", "-qm", "fork")
+
+    def key(self):
+        ran = self.run_in(self.repo, "python3", "-I", CI / "key.py")
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        return ran.stdout
+
+    def test_what_changes_the_key(self):
+        first = self.key()
+        self.assertRegex(first, rf"^compiler-{'1' * 40}-[0-9a-f]{{64}}\n$")
+        seen = {first}
+        for name, text in [
+            (".github/ci/compiler.sh", "b\n"), ("omc/bin/blood.sh", "c\n"),
+            ("justfile", self.JUST.replace("    build", "    build -O")), ("justfile", self.JUST.replace("    store", "    store 2")),
+        ]:
+            with self.subTest(name=name, text=text):
+                before = (self.repo / name).read_text()
+                self.file(f"repo/{name}", text)
+                self.assertNotIn(self.key(), seen)
+                seen.add(self.key())
+                self.file(f"repo/{name}", before)
+                self.assertEqual(self.key(), first)
+        self.fork("2")
+        self.assertIn(f"compiler-{'2' * 40}-", self.key())
+
+    def test_what_does_not(self):
+        first = self.key()
+        self.file("repo/justfile", self.JUST.replace("    echo", "    echo 2").replace("'x'", "'y'") + "\nmore:\n    true\n")
+        self.assertEqual(self.key(), first)
+
+    def test_no_recipe_is_an_error(self):
+        for text in ["", self.JUST.replace("\nblood:", "\nblood2:"), "blood:\n\nother:\n    echo\n", self.JUST.replace("\nblood:", "\nblood: other")]:
+            with self.subTest(text):
+                self.file("repo/justfile", text)
+                ran = self.run_in(self.repo, "python3", "-I", CI / "key.py")
+                self.assertEqual((ran.returncode, ran.stdout), (1, ""))
+                self.assertIn("recipe `blood`", ran.stderr)
+
+    def test_recipe_of_this_repository(self):
+        ran = self.run_in(ROOT, "python3", "-I", CI / "key.py")
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+
+
 class AllGreen(Case):
     def green(self, needs):
         return self.run_in(self.root, "python3", "-I", CI / "all-green.py", input=json.dumps(needs))
@@ -221,7 +279,58 @@ class AllGreen(Case):
         self.assertEqual((ran.returncode, ran.stdout), (1, "no job has run\n"))
 
 
-class Workflow(unittest.TestCase):
+def scripts(text):
+    """What each `run:` of a workflow or an action gives to the shell. A job or a default of that name has no text beside it."""
+    found, lines = [], text.splitlines()
+    for at, line in enumerate(lines):
+        if step := re.match(r"( *(?:- )?)run: (\S.*)", line):
+            more = []
+            for next_line in lines[at + 1:]:
+                if next_line.strip() and len(next_line) - len(next_line.lstrip()) <= len(step[1]):
+                    break
+                more.append(next_line.strip())
+            found.append("\n".join([step[2], *more] if step[2] != "|" else more))
+    return found
+
+
+class Workflow(Case):
+    def test_workflow_has_no_rights(self):
+        self.assertEqual(scripts("  run:\n    a: ${{ b }}\n    - run: c ${{ d }}\n      e: f\n    - run: |\n        g\n\n        h\n    - i"), ["c ${{ d }}", "g\n\nh"])
+        for path in (ROOT / ".github").rglob("*.y*ml"):
+            if path.name == "dependabot.yml":
+                continue
+            with self.subTest(path.name):
+                text = path.read_text()
+                self.assertNotRegex(text, r"\bsecrets\b")
+                self.assertTrue(scripts(text))
+                for script in scripts(text):
+                    self.assertNotIn("${{", script)
+                if path.parent.name == "workflows":
+                    self.assertRegex(text, r"(?m)^permissions:\n  contents: read\n(?! )")
+                for step in re.split(r"(?m)^ +- ", text):
+                    if "uses: actions/checkout@" in step:
+                        self.assertRegex(step, r"(?m)^ +persist-credentials: false$")
+
+    def test_each_job_of_the_matrix_runs_by_itself(self):
+        text = (ROOT / ".github/workflows/pull-request.yml").read_text()
+        job = re.search(r"(?ms)^  run:\n.*?(?=^  \S)", text.split("\njobs:\n")[1])[0]
+        self.assertIn("\n      fail-fast: false\n", job)
+        self.assertIn("\n          COMMAND: ${{ matrix.job.command }}\n", job)
+        self.assertEqual(scripts(job), ['.github/ci/run.sh "$COMMAND"'])
+
+    def test_missing_tool_ends_the_setup(self):
+        step = next(script for script in scripts((ROOT / ".github/actions/setup/action.yml").read_text()) if "for tool in" in script)
+        tools = re.search(r"for tool in (.*?);", step)[1].split()
+        bash = shutil.which("bash")
+        self.env["PATH"] = str(self.root / "path")
+        for tool in tools:
+            self.file(f"path/{tool}", f"#!{bash}\necho '{tool} 1'; echo more\n")
+        run = [bash, "--noprofile", "--norc", "-eo", "pipefail", "-c", step]
+        ran = self.run_in(self.root, *run)
+        self.assertEqual((ran.returncode, ran.stdout.splitlines()), (0, [f"{tool}: {tool} 1" for tool in tools]), ran.stderr)
+        (self.root / "path" / tools[0]).unlink()
+        self.assertNotEqual(self.run_in(self.root, *run).returncode, 0)
+
     def test_workflow_is_safe(self):
         files = [path for folder in ["workflows", "actions"] for path in (ROOT / ".github" / folder).rglob("*.y*ml")]
         names = {path.relative_to(ROOT / ".github").as_posix() for path in files}
@@ -243,7 +352,6 @@ class Workflow(unittest.TestCase):
         self.assertIn("    if: always()\n", last)
         needs = re.search(r"^    needs: \[(.*)\]$", last, re.M)[1].split(", ")
         self.assertEqual(sorted([*needs, "all-green"]), sorted(jobs))
-        self.assertEqual(text.count("actions/checkout@"), text.count("persist-credentials: false"))
 
 
 if __name__ == "__main__":

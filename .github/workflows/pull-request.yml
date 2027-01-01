@@ -1,5 +1,6 @@
 # Everything that `just check` and `just verify` run, and the suite of every crate, each on a machine of its own.
 # The list of jobs is made in the run, from the repository. `all green` is the one check that `main` requires.
+# For a pull request from outside, read the changes in `.github/` in every commit, and delete its caches before the last run.
 name: pull request
 on:
   pull_request:
@@ -41,16 +42,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - id: fork
+      - id: key
         run: |
-          commit=$(git rev-parse HEAD:blood-fork)
-          echo "commit=$commit" | tee -a "$GITHUB_OUTPUT"
+          key=$(python3 -I .github/ci/key.py)
+          echo "key=$key" | tee -a "$GITHUB_OUTPUT"
       # Saved at the end of the job, and only if all of it has succeeded.
       - id: cache
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: logs/compiler.tar.zst
-          key: compiler-${{ steps.fork.outputs.commit }}-${{ hashFiles('.github/ci/compiler.sh') }}
+          key: ${{ steps.key.outputs.key }}
       - if: steps.cache.outputs.cache-hit != 'true'
         uses: ./.github/actions/setup
         with:
