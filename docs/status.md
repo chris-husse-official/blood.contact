@@ -38,10 +38,10 @@ works, not that the crate's API is complete.
 | `petgraph` | 0.8.3 | `conformance/containers` | `containers` (25) | yes | not ported |
 | `crossbeam-channel` | 0.5.17 | `crossbeam-channel/bridge`, `conformance/containers` | `crossbeam-channel/` (438), `containers` (25) | yes | **438 of 464** |
 | `quick_cache` | 0.6.24 | `quick_cache/bridge`, `conformance/containers` | `quick_cache/` (46), `containers` (25) | yes | **46 of 58** |
-| `slotmap` | 1.1.1 | `slotmap/bridge`, `conformance/generic` | `slotmap/` (177), `generic` | yes | **177 of 205** |
+| `slotmap` | 1.1.1 | `slotmap/bridge`, `conformance/generic` | `slotmap/` (178), `generic` | yes | **178 of 205** |
 | `lru` | 0.18.5 | `lru/bridge`, `conformance/generic` | `lru/` (93), `generic` (45) | yes | **93 of 105** |
 | `arrayvec` | 0.7.9 | `arrayvec/bridge`, `conformance/containers` | `arrayvec/` (96), `containers` (25) | yes | **96 of 113** |
-| `smallvec` | 1.16.7 | `smallvec/bridge`, `conformance/containers` | `smallvec/` (66), `containers` (25) | yes | **66 of 93** |
+| `smallvec` | 1.16.7 | `smallvec/bridge`, `conformance/containers` | `smallvec/` (69), `containers` (25) | yes | **69 of 93** |
 | `dashmap` | 6.2.1 | `dashmap/bridge`, `conformance/generic` | `dashmap/` (65), `generic` (45) | yes | **65 of 66** |
 | `wasmtime` | 47.0.4 | `wasmtime/bridge` | `wasmtime/` (21) | no | not ported |
 | `typst` | 0.15.1 | `typst/bridge` | `typst/` (21) | no | not ported |
@@ -57,8 +57,8 @@ Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `
 
 ### slotmap
 
-- **205 tests** of its own: 177 pass, all of them on wasm32 as well. 26 are stopped by gaps, 1 calls something private, 1 is about the syntax of a macro.
-- All five maps with their iterators and entries, keys, and another hasher: 80 types, 390 functions. **28 functions and types are written by hand**: a key type for each `new_key_type!` of the tests, and serde of the maps.
+- **205 tests** of its own: 178 pass, all of them on wasm32 as well. 25 are stopped by gaps, 1 calls something private, 1 is about the syntax of a macro.
+- All five maps with their iterators and entries, keys, and another hasher: 80 types, 389 functions. **28 functions and types are written by hand**: a key type for each `new_key_type!` of the tests, and serde of the maps.
 - Missing: `get_unchecked` and its like (unsafe, 15 tests), `&[Key]` (4), a value that counts its ends and is cloned (3), a key inside a value for serde (3), `&mut [V]` as a result (1).
 - Keys are compared with `a.eq(b)`, and are no keys of a `Set` or `Map` of Blood's: `key.data().as_ffi()` is.
 
@@ -71,14 +71,14 @@ Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `
 ### arrayvec
 
 - **113 tests** of its own: 96 pass, 87 of them on wasm32 (the others start processes or threads). 8 are stopped by gaps, 2 call something private, 7 have a meaning only in Rust.
-- A name for each capacity that the tests use: 60 types, 1,239 functions. **10 functions and types are written by hand**, most of them once for all capacities, in a trait of the bridge that `traits = [..]` gives to each type.
+- A name for each capacity that the tests use: 60 types, 1,256 functions. **9 functions and types are written by hand**.
 - Missing: the value that an error gives back, `CapacityError::element` (4), what is `unsafe` (3), `&mut [T]` as a result (1).
 - An array of 65,536 values of Blood by value is too large for the stack of a thread: a value of Blood takes more room in Rust than a `u8` does.
 
 ### smallvec
 
-- **93 tests** of its own: 66 pass, 61 of them on wasm32 (the others start processes). 8 are stopped by gaps, 19 have a meaning only in Rust: a `drop`, closure or iterator that panics and is caught (9), and the macros (6).
-- A name for each number of inline elements that the tests use: 41 types, 837 functions. **9 functions are written by hand**.
+- **93 tests** of its own: 69 pass, 61 of them on wasm32 (the others start processes). 5 are stopped by gaps, 19 have a meaning only in Rust: a `drop`, closure or iterator that panics and is caught (9), and the macros (6).
+- A name for each number of inline elements that the tests use: 41 types, 857 functions. **9 functions are written by hand**.
 - Missing: `DrainFilter`, whose type has the closure in it (3), `&mut [T]` as a result (3), what is `unsafe` (2).
 
 ### tokio
@@ -318,7 +318,7 @@ in Blood. A type parameter that the user never wrote (`T0`) appears in some mess
    - **Split the shared lists.** The package lists in the justfile and `gaps.toml` are single lines and one file that every port changes. One file for each gap, and packages found by directory.
    - **A speed gate that counts instructions.** Times on a shared machine are too noisy to fail on. Counting by `ptrace` steps worked without special rights.
    - One current reference: done, [bridge.md](bridge.md).
-2. **The gaps, by what they unblock.** By tests: `ends-and-clone` (12), `slices-that-change` (5), `lists-of-objects` (4), `equivalent` and `crate-serde` (3 each). By functions written by hand, which every next crate will need again: `other-instances`, `lists-of-objects`.
+2. **The gaps, by what they unblock.** By tests: `ends-and-clone` (12), `lists-of-objects` (4), `equivalent` and `crate-serde` (3 each). By functions written by hand, which every next crate will need again: `other-instances`, `lists-of-objects`.
 3. **The porting loop** of [porting.md](porting.md) for the crates in the table above: port the crate's own tests, collect gaps, build, judge, again. Next is `petgraph`. tokio has over 1,500 tests: split it by file.
    For tokio on wasm32 begin with the five features named above.
 4. **A skill for importing a crate** that does this loop by itself and knows when to stop ("When to stop on a gap" in porting.md).

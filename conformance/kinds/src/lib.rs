@@ -107,17 +107,24 @@ fn keep<X: ?Sized>(x: &'static mut X) -> &'static mut X {
 }
 
 /// Where the leaves of a value come from.
-struct Src<'a, T> { n: u64, k: u64, t: usize, pattern: u64, values: Vec<Option<T>>, lent: &'a [T], changed: Vec<Option<&'a mut T>> }
+struct Src<'a, T> { n: u64, k: u64, t: usize, pattern: u64, values: Vec<Option<T>>, lent: &'a [T], changed: &'a mut [T], gone: usize }
 
 impl<'a, T> Src<'a, T> {
-    fn new(seed: u64, pattern: u64) -> Self { Src { n: seed, k: 0, t: 0, pattern, values: vec![], lent: &[], changed: vec![] } }
+    fn new(seed: u64, pattern: u64) -> Self { Src { n: seed, k: 0, t: 0, pattern, values: vec![], lent: &[], changed: &mut [], gone: 0 } }
     fn next(&mut self) -> u64 { self.n += 1; self.n }
     fn some(&mut self) -> bool { self.k += 1; match self.pattern { 0 => true, 1 => false, _ => self.k % 2 == 1 } }
     fn count(&mut self) -> usize { match self.pattern { 0 => 2, 1 => 0, _ => 1 } }
     fn value(&mut self) -> T { self.t += 1; self.values[self.t - 1].take().unwrap() }
     fn lent(&mut self) -> &'a T { self.t += 1; &self.lent[self.t - 1] }
     fn lent_all(&mut self) -> &'a [T] { let count = self.count(); self.t += count; &self.lent[self.t - count..self.t] }
-    fn changed(&mut self) -> &'a mut T { self.t += 1; self.changed[self.t - 1].take().unwrap() }
+    /// The `gone` values in front of `changed` are taken. Each number is for one value, so those that `value` gave are left out.
+    fn changed_all(&mut self, count: usize) -> &'a mut [T] {
+        let from = self.t - self.gone;
+        let (all, rest) = std::mem::take(&mut self.changed).split_at_mut(from + count);
+        self.changed = rest; self.t += count; self.gone = self.t;
+        &mut all[from..]
+    }
+    fn changed(&mut self) -> &'a mut T { &mut self.changed_all(1)[0] }
 }
 
 /// What one side has seen. A value of a type parameter is a `T` in the text.
@@ -698,6 +705,20 @@ fn mk_opt_pair_MutT_u64<'a, T>(s: &mut Src<'a, T>) -> Option<(&'a mut T, u64)> {
 fn mk_pair_MutT_u64<'a, T>(s: &mut Src<'a, T>) -> (&'a mut T, u64) { (mk_MutT(s), mk_u64(s)) }
 fn mk_opt_pair_u64_MutT<'a, T>(s: &mut Src<'a, T>) -> Option<(u64, &'a mut T)> { if s.some() { Some(mk_pair_u64_MutT(s)) } else { None } }
 fn mk_pair_u64_MutT<'a, T>(s: &mut Src<'a, T>) -> (u64, &'a mut T) { (mk_u64(s), mk_MutT(s)) }
+fn mk_pair_opt_MutsT_u64<'a, T>(s: &mut Src<'a, T>) -> (Option<&'a mut [T]>, u64) { (mk_opt_MutsT(s), mk_u64(s)) }
+fn mk_opt_MutsT<'a, T>(s: &mut Src<'a, T>) -> Option<&'a mut [T]> { if s.some() { Some(mk_MutsT(s)) } else { None } }
+fn mk_MutsT<'a, T>(s: &mut Src<'a, T>) -> &'a mut [T] { { let count = s.count(); s.changed_all(count) } }
+fn mk_opt_pair_MutsT_u64<'a, T>(s: &mut Src<'a, T>) -> Option<(&'a mut [T], u64)> { if s.some() { Some(mk_pair_MutsT_u64(s)) } else { None } }
+fn mk_pair_MutsT_u64<'a, T>(s: &mut Src<'a, T>) -> (&'a mut [T], u64) { (mk_MutsT(s), mk_u64(s)) }
+fn mk_opt_pair_u64_MutsT<'a, T>(s: &mut Src<'a, T>) -> Option<(u64, &'a mut [T])> { if s.some() { Some(mk_pair_u64_MutsT(s)) } else { None } }
+fn mk_pair_u64_MutsT<'a, T>(s: &mut Src<'a, T>) -> (u64, &'a mut [T]) { (mk_u64(s), mk_MutsT(s)) }
+fn mk_pair_opt_MutsU64_u64<'a, T>(s: &mut Src<'a, T>) -> (Option<&'a mut [u64]>, u64) { (mk_opt_MutsU64(s), mk_u64(s)) }
+fn mk_opt_MutsU64<'a, T>(s: &mut Src<'a, T>) -> Option<&'a mut [u64]> { if s.some() { Some(mk_MutsU64(s)) } else { None } }
+fn mk_MutsU64<'a, T>(s: &mut Src<'a, T>) -> &'a mut [u64] { { let all: Vec<u64> = (0..s.count()).map(|_| s.next()).collect(); keep(Vec::leak(all)) } }
+fn mk_opt_pair_MutsU64_u64<'a, T>(s: &mut Src<'a, T>) -> Option<(&'a mut [u64], u64)> { if s.some() { Some(mk_pair_MutsU64_u64(s)) } else { None } }
+fn mk_pair_MutsU64_u64<'a, T>(s: &mut Src<'a, T>) -> (&'a mut [u64], u64) { (mk_MutsU64(s), mk_u64(s)) }
+fn mk_opt_pair_u64_MutsU64<'a, T>(s: &mut Src<'a, T>) -> Option<(u64, &'a mut [u64])> { if s.some() { Some(mk_pair_u64_MutsU64(s)) } else { None } }
+fn mk_pair_u64_MutsU64<'a, T>(s: &mut Src<'a, T>) -> (u64, &'a mut [u64]) { (mk_u64(s), mk_MutsU64(s)) }
 fn mk_opt_opt_u64<T>(s: &mut Src<'_, T>) -> Option<Option<u64>> { if s.some() { Some(mk_opt_u64(s)) } else { None } }
 fn sh_opt_opt_u64<T>(x: Option<Option<u64>>, o: &mut Out<T>) { match x { Some(y) => { o.say("some"); sh_opt_u64(y, o) } None => o.say("none") } }
 fn mk_vec_opt_u64<T>(s: &mut Src<'_, T>) -> Vec<Option<u64>> { (0..s.count()).map(|_| mk_opt_u64(s)).collect() }
@@ -943,6 +964,14 @@ fn mk_opt_res_MutT_String<'a, T>(s: &mut Src<'a, T>) -> Option<Result<&'a mut T,
 fn mk_res_MutT_String<'a, T>(s: &mut Src<'a, T>) -> Result<&'a mut T, String> { if s.some() { Ok(mk_MutT(s)) } else { Err(mk_String(s)) } }
 fn mk_opt_res_MutObj_String<'a, T>(s: &mut Src<'a, T>) -> Option<Result<&'a mut Obj, String>> { if s.some() { Some(mk_res_MutObj_String(s)) } else { None } }
 fn mk_res_MutObj_String<'a, T>(s: &mut Src<'a, T>) -> Result<&'a mut Obj, String> { if s.some() { Ok(mk_MutObj(s)) } else { Err(mk_String(s)) } }
+fn mk_pair_arr_MutsT_u64<'a, T>(s: &mut Src<'a, T>) -> ([&'a mut [T]; 2], u64) { (mk_arr_MutsT(s), mk_u64(s)) }
+fn mk_arr_MutsT<'a, T>(s: &mut Src<'a, T>) -> [&'a mut [T]; 2] { [mk_MutsT(s), mk_MutsT(s)] }
+fn mk_opt_res_MutsT_String<'a, T>(s: &mut Src<'a, T>) -> Option<Result<&'a mut [T], String>> { if s.some() { Some(mk_res_MutsT_String(s)) } else { None } }
+fn mk_res_MutsT_String<'a, T>(s: &mut Src<'a, T>) -> Result<&'a mut [T], String> { if s.some() { Ok(mk_MutsT(s)) } else { Err(mk_String(s)) } }
+fn mk_pair_arr_MutsU64_u64<'a, T>(s: &mut Src<'a, T>) -> ([&'a mut [u64]; 2], u64) { (mk_arr_MutsU64(s), mk_u64(s)) }
+fn mk_arr_MutsU64<'a, T>(s: &mut Src<'a, T>) -> [&'a mut [u64]; 2] { [mk_MutsU64(s), mk_MutsU64(s)] }
+fn mk_opt_res_MutsU64_String<'a, T>(s: &mut Src<'a, T>) -> Option<Result<&'a mut [u64], String>> { if s.some() { Some(mk_res_MutsU64_String(s)) } else { None } }
+fn mk_res_MutsU64_String<'a, T>(s: &mut Src<'a, T>) -> Result<&'a mut [u64], String> { if s.some() { Ok(mk_MutsU64(s)) } else { Err(mk_String(s)) } }
 
 #[blood::visible]
 pub fn both_res_pair_bool_u64_String(seed: u64, pattern: u64, f: impl Fn(Result<(bool, u64), String>) -> Result<(bool, u64), String>) -> String { let s = &mut Src::<()>::new(seed, pattern); let x = f(mk_res_pair_bool_u64_String(s)); let mut o = Out::<()>::new(); sh_res_pair_bool_u64_String(x, &mut o); o.text }
@@ -966,7 +995,7 @@ pub fn arg_changed_pair_opt_char_u64(seed: u64, pattern: u64, mut f: impl FnMut(
 pub async fn awaited_pair_u64_res_char_String(seed: u64, pattern: u64) -> (u64, Result<char, String>) { turn().await; let s = &mut Src::<()>::new(seed, pattern); mk_pair_u64_res_char_String(s) }
 
 #[blood::visible]
-pub fn param_arr_pair_Ordering_u64(x: [(std::cmp::Ordering, u64); 2], sent: u64) -> String { assert_eq!(sent, 4242); let mut o = Out::<()>::new(); sh_arr_pair_Ordering_u64(x, &mut o); o.text }
+pub fn param_arr_pair_Ordering_u64(x: [(std::cmp::Ordering, u64); 2], run: u64) -> String { assert_eq!(run, 4242); let mut o = Out::<()>::new(); sh_arr_pair_Ordering_u64(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn fallible_arr_opt_u64(seed: u64, pattern: u64) -> Result<[Option<u64>; 2], String> { if seed == 0 { return Err("no value".into()) } let s = &mut Src::<()>::new(seed, pattern); Ok(mk_arr_opt_u64(s)) }
@@ -993,10 +1022,10 @@ pub fn answer_err_pair_u64_arr_bool(mut f: impl FnMut() -> Result<u64, (u64, [bo
 pub fn kept_arg_pair_bnd_bool_u64(seed: u64, pattern: u64, f: Box<dyn Fn((std::ops::Bound<bool>, u64)) -> String + Send>) -> String { let s = &mut Src::<()>::new(seed, pattern); f(mk_pair_bnd_bool_u64(s)) }
 
 #[blood::visible]
-pub async fn param_awaited_bnd_pair_char_u64(x: std::ops::Bound<(char, u64)>, lent: u64) -> String { assert_eq!(lent, 4242); turn().await; let mut o = Out::<()>::new(); sh_bnd_pair_char_u64(x, &mut o); o.text }
+pub async fn param_awaited_bnd_pair_char_u64(x: std::ops::Bound<(char, u64)>, key: u64) -> String { assert_eq!(key, 4242); turn().await; let mut o = Out::<()>::new(); sh_bnd_pair_char_u64(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_started_res_pair_u64_char_String(x: Result<(u64, char), String>, value_words: u64) -> String { assert_eq!(value_words, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_u64_char_String(x, &mut o); o.text }
+pub async fn param_started_res_pair_u64_char_String(x: Result<(u64, char), String>, token: u64) -> String { assert_eq!(token, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_u64_char_String(x, &mut o); o.text }
 
 #[blood::expose(methods = [new, push_back, pop_back])]
 pub type element_res_pair_f64_u64_String = std::collections::VecDeque<Result<(f64, u64), String>>;
@@ -1017,10 +1046,10 @@ pub fn arg_pair_opt_Ordering_u64(seed: u64, pattern: u64, f: impl Fn((Option<std
 pub fn answer_ok_opt_pair_u64_Ordering(f: impl Fn() -> Result<Option<(u64, std::cmp::Ordering)>, String>) -> String { let x = f().unwrap(); let mut o = Out::<()>::new(); sh_opt_pair_u64_Ordering(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_awaited_arr_opt_Copied(x: [Option<Copied>; 2], boxed: u64) -> String { assert_eq!(boxed, 4242); turn().await; let mut o = Out::<()>::new(); sh_arr_opt_Copied(x, &mut o); o.text }
+pub async fn param_awaited_arr_opt_Copied(x: [Option<Copied>; 2], answer: u64) -> String { assert_eq!(answer, 4242); turn().await; let mut o = Out::<()>::new(); sh_arr_opt_Copied(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_started_arr_opt_Obj(x: [Option<Obj>; 2], map: u64) -> String { assert_eq!(map, 4242); turn().await; let mut o = Out::<()>::new(); sh_arr_opt_Obj(x, &mut o); o.text }
+pub async fn param_started_arr_opt_Obj(x: [Option<Obj>; 2], len: u64) -> String { assert_eq!(len, 4242); turn().await; let mut o = Out::<()>::new(); sh_arr_opt_Obj(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn both_vec_bnd_T<T>(seed: u64, pattern: u64, values: Vec<T>, mut f: impl FnMut(Vec<std::ops::Bound<T>>) -> Vec<std::ops::Bound<T>>) -> (String, Vec<T>) { let s = &mut Src::new(seed, pattern); s.values = values.into_iter().map(Some).collect(); let x = f(mk_vec_bnd_T(s)); let mut o = Out::new(); sh_vec_bnd_T(x, &mut o); (o.text, o.values) }
@@ -1029,13 +1058,13 @@ pub fn both_vec_bnd_T<T>(seed: u64, pattern: u64, values: Vec<T>, mut f: impl Fn
 pub type element_arr_opt_Shelf<T> = std::collections::VecDeque<[Option<Shelf<T>>; 2]>;
 
 #[blood::visible]
-pub fn kept_arg_opt_opt_MutT<T: Send + 'static>(seed: u64, pattern: u64, shelf: &mut Shelf<T>, mut f: Box<dyn FnMut(Option<Option<&mut T>>) -> String + Send>) -> String { let s = &mut Src::new(seed, pattern); s.changed = shelf.0.iter_mut().map(Some).collect(); f(mk_opt_opt_MutT(s)) }
+pub fn kept_arg_opt_opt_MutT<T: Send + 'static>(seed: u64, pattern: u64, shelf: &mut Shelf<T>, mut f: Box<dyn FnMut(Option<Option<&mut T>>) -> String + Send>) -> String { let s = &mut Src::new(seed, pattern); s.changed = &mut shelf.0; f(mk_opt_opt_MutT(s)) }
 
 #[blood::visible]
 pub fn kept_both_res_arr_u64_String(seed: u64, pattern: u64, mut f: Box<dyn FnMut(Result<[u64; 2], String>) -> Result<[u64; 2], String> + Send>) -> String { let s = &mut Src::<()>::new(seed, pattern); let x = f(mk_res_arr_u64_String(s)); let mut o = Out::<()>::new(); sh_res_arr_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub fn param_box_res_u64_String(x: Box<Result<u64, String>>, call: u64) -> String { assert_eq!(call, 4242); let mut o = Out::<()>::new(); sh_box_res_u64_String(x, &mut o); o.text }
+pub fn param_box_res_u64_String(x: Box<Result<u64, String>>, all: u64) -> String { assert_eq!(all, 4242); let mut o = Out::<()>::new(); sh_box_res_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn answer_pair_opt_bool_u64(f: impl FnOnce() -> (Option<bool>, u64)) -> String { let x = f(); let mut o = Out::<()>::new(); sh_pair_opt_bool_u64(x, &mut o); o.text }
@@ -1080,7 +1109,7 @@ pub fn changed_both_pair_u64_pair_Duration_u64(seed: u64, pattern: u64, mut f: i
 pub fn kept_arg_res_pair_u64_Duration_String(seed: u64, pattern: u64, mut f: Box<dyn FnMut(Result<(u64, std::time::Duration), String>) -> String + Send>) -> String { let s = &mut Src::<()>::new(seed, pattern); f(mk_res_pair_u64_Duration_String(s)) }
 
 #[blood::visible]
-pub async fn param_awaited_res_pair_VecU64_u64_String(x: Result<(Vec<u64>, u64), String>, size: u64) -> String { assert_eq!(size, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_VecU64_u64_String(x, &mut o); o.text }
+pub async fn param_awaited_res_pair_VecU64_u64_String(x: Result<(Vec<u64>, u64), String>, sent: u64) -> String { assert_eq!(sent, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_VecU64_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn changed_both_arr_pair_Plain_u64(seed: u64, pattern: u64, mut f: impl FnMut(&mut [(Plain, u64); 2]) -> [(Plain, u64); 2]) -> String { let s = &mut Src::<()>::new(seed, pattern); let mut x = mk_arr_pair_Plain_u64(s); let y = f(&mut x); let mut o = Out::<()>::new(); sh_arr_pair_Plain_u64(x, &mut o); sh_arr_pair_Plain_u64(y, &mut o); o.text }
@@ -1092,7 +1121,7 @@ pub fn result_arr_pair_Copied_u64(seed: u64, pattern: u64) -> [(Copied, u64); 2]
 pub async fn awaited_pair_pair_u64_Copied_u64(seed: u64, pattern: u64) -> ((u64, Copied), u64) { turn().await; let s = &mut Src::<()>::new(seed, pattern); mk_pair_pair_u64_Copied_u64(s) }
 
 #[blood::visible]
-pub fn param_pair_opt_T_u64<T>(x: (Option<T>, u64), sent: u64) -> (String, Vec<T>) { assert_eq!(sent, 4242); let mut o = Out::new(); sh_pair_opt_T_u64(x, &mut o); (o.text, o.values) }
+pub fn param_pair_opt_T_u64<T>(x: (Option<T>, u64), run: u64) -> (String, Vec<T>) { assert_eq!(run, 4242); let mut o = Out::new(); sh_pair_opt_T_u64(x, &mut o); (o.text, o.values) }
 
 #[blood::visible]
 pub fn answer_err_opt_pair_T_u64<T>(f: impl FnOnce() -> Result<u64, Option<(T, u64)>>) -> (String, Vec<T>) { let x = f().unwrap_err(); let mut o = Out::new(); sh_opt_pair_T_u64(x, &mut o); (o.text, o.values) }
@@ -1101,7 +1130,7 @@ pub fn answer_err_opt_pair_T_u64<T>(f: impl FnOnce() -> Result<u64, Option<(T, u
 pub fn answer_ok_arr_pair_VecT_u64<T>(mut f: impl FnMut() -> Result<[(Vec<T>, u64); 2], String>) -> (String, Vec<T>) { let x = f().unwrap(); let mut o = Out::new(); sh_arr_pair_VecT_u64(x, &mut o); (o.text, o.values) }
 
 #[blood::visible]
-pub fn param_vec_bnd_VecT<T>(x: Vec<std::ops::Bound<Vec<T>>>, item: u64) -> (String, Vec<T>) { assert_eq!(item, 4242); let mut o = Out::new(); sh_vec_bnd_VecT(x, &mut o); (o.text, o.values) }
+pub fn param_vec_bnd_VecT<T>(x: Vec<std::ops::Bound<Vec<T>>>, i: u64) -> (String, Vec<T>) { assert_eq!(i, 4242); let mut o = Out::new(); sh_vec_bnd_VecT(x, &mut o); (o.text, o.values) }
 
 #[blood::visible]
 pub fn kept_arg_arr_pair_str_u64(seed: u64, pattern: u64, mut f: Box<dyn FnMut([(&str, u64); 2]) -> String + Send>) -> String { let s = &mut Src::<()>::new(seed, pattern); f(mk_arr_pair_str_u64(s)) }
@@ -1152,7 +1181,7 @@ pub fn error_opt_pair_u64_T<T>(seed: u64, pattern: u64, values: Vec<T>) -> Resul
 pub fn answer_vec_bnd_T<T>(f: impl Fn() -> Vec<std::ops::Bound<T>>) -> (String, Vec<T>) { let x = f(); let mut o = Out::new(); sh_vec_bnd_T(x, &mut o); (o.text, o.values) }
 
 #[blood::visible]
-pub async fn param_started_vec_bnd_T<T: Send + 'static>(x: Vec<std::ops::Bound<T>>, error: u64) -> (String, Vec<T>) { assert_eq!(error, 4242); turn().await; let mut o = Out::new(); sh_vec_bnd_T(x, &mut o); (o.text, o.values) }
+pub async fn param_started_vec_bnd_T<T: Send + 'static>(x: Vec<std::ops::Bound<T>>, call: u64) -> (String, Vec<T>) { assert_eq!(call, 4242); turn().await; let mut o = Out::new(); sh_vec_bnd_T(x, &mut o); (o.text, o.values) }
 
 #[blood::visible]
 pub async fn awaited_vec_bnd_T<T>(seed: u64, pattern: u64, values: Vec<T>) -> Vec<std::ops::Bound<T>> { turn().await; let s = &mut Src::new(seed, pattern); s.values = values.into_iter().map(Some).collect(); mk_vec_bnd_T(s) }
@@ -1236,13 +1265,13 @@ pub fn answer_res_Shelf_String<T>(mut f: impl FnMut() -> Result<Shelf<T>, String
 pub fn answer_res_Roll_String<T>(mut f: impl FnMut() -> Result<Box<Row<T>>, String>) -> (String, Vec<T>) { let x = f(); let mut o = Out::new(); sh_res_Roll_String(x, &mut o); (o.text, o.values) }
 
 #[blood::visible]
-pub fn param_opt_SliceT<T: Clone>(x: Option<&[T]>, need: u64) -> (String, Vec<T>) { assert_eq!(need, 4242); let mut o = Out::new(); sh_opt_SliceT(x, &mut o); (o.text, o.values) }
+pub fn param_opt_SliceT<T: Clone>(x: Option<&[T]>, said: u64) -> (String, Vec<T>) { assert_eq!(said, 4242); let mut o = Out::new(); sh_opt_SliceT(x, &mut o); (o.text, o.values) }
 
 #[blood::visible]
-pub fn param_opt_Strip<T: Clone>(x: Option<&Row<T>>, n: u64) -> (String, Vec<T>) { assert_eq!(n, 4242); let mut o = Out::new(); sh_opt_Strip(x, &mut o); (o.text, o.values) }
+pub fn param_opt_Strip<T: Clone>(x: Option<&Row<T>>, run: u64) -> (String, Vec<T>) { assert_eq!(run, 4242); let mut o = Out::new(); sh_opt_Strip(x, &mut o); (o.text, o.values) }
 
 #[blood::visible]
-pub fn param_opt_RefObj(x: Option<&Obj>, map: u64) -> String { assert_eq!(map, 4242); let mut o = Out::<()>::new(); sh_opt_RefObj(x, &mut o); o.text }
+pub fn param_opt_RefObj(x: Option<&Obj>, room: u64) -> String { assert_eq!(room, 4242); let mut o = Out::<()>::new(); sh_opt_RefObj(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn answer_arr_opt_u64(f: impl FnOnce() -> [Option<u64>; 2]) -> String { let x = f(); let mut o = Out::<()>::new(); sh_arr_opt_u64(x, &mut o); o.text }
@@ -1251,7 +1280,7 @@ pub fn answer_arr_opt_u64(f: impl FnOnce() -> [Option<u64>; 2]) -> String { let 
 pub fn kept_answer_arr_opt_u64(f: Box<dyn Fn() -> [Option<u64>; 2] + Send>) -> String { let x = f(); let mut o = Out::<()>::new(); sh_arr_opt_u64(x, &mut o); o.text }
 
 #[blood::visible]
-pub fn param_opt_opt_bool(x: Option<Option<bool>>, i: u64) -> String { assert_eq!(i, 4242); let mut o = Out::<()>::new(); sh_opt_opt_bool(x, &mut o); o.text }
+pub fn param_opt_opt_bool(x: Option<Option<bool>>, held: u64) -> String { assert_eq!(held, 4242); let mut o = Out::<()>::new(); sh_opt_opt_bool(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn error_opt_opt_bool(seed: u64, pattern: u64) -> Result<u64, Option<Option<bool>>> { let s = &mut Src::<()>::new(seed, pattern); Err(mk_opt_opt_bool(s)) }
@@ -1260,10 +1289,10 @@ pub fn error_opt_opt_bool(seed: u64, pattern: u64) -> Result<u64, Option<Option<
 pub fn answer_ok_opt_opt_bool(f: impl Fn() -> Result<Option<Option<bool>>, String>) -> String { let x = f().unwrap(); let mut o = Out::<()>::new(); sh_opt_opt_bool(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_awaited_opt_opt_bool(x: Option<Option<bool>>, owner: u64) -> String { assert_eq!(owner, 4242); turn().await; let mut o = Out::<()>::new(); sh_opt_opt_bool(x, &mut o); o.text }
+pub async fn param_awaited_opt_opt_bool(x: Option<Option<bool>>, one: u64) -> String { assert_eq!(one, 4242); turn().await; let mut o = Out::<()>::new(); sh_opt_opt_bool(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_started_opt_opt_bool(x: Option<Option<bool>>, part0_0: u64) -> String { assert_eq!(part0_0, 4242); turn().await; let mut o = Out::<()>::new(); sh_opt_opt_bool(x, &mut o); o.text }
+pub async fn param_started_opt_opt_bool(x: Option<Option<bool>>, out: u64) -> String { assert_eq!(out, 4242); turn().await; let mut o = Out::<()>::new(); sh_opt_opt_bool(x, &mut o); o.text }
 
 #[blood::expose(methods = [new, push_back, pop_back])]
 pub type element_opt_opt_bool = std::collections::VecDeque<Option<Option<bool>>>;
@@ -1302,10 +1331,10 @@ pub fn error_pair_opt_Ordering_u64(seed: u64, pattern: u64) -> Result<u64, (Opti
 pub fn answer_err_pair_opt_Ordering_u64(mut f: impl FnMut() -> Result<u64, (Option<std::cmp::Ordering>, u64)>) -> String { let x = f().unwrap_err(); let mut o = Out::<()>::new(); sh_pair_opt_Ordering_u64(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_awaited_pair_opt_Ordering_u64(x: (Option<std::cmp::Ordering>, u64), words: u64) -> String { assert_eq!(words, 4242); turn().await; let mut o = Out::<()>::new(); sh_pair_opt_Ordering_u64(x, &mut o); o.text }
+pub async fn param_awaited_pair_opt_Ordering_u64(x: (Option<std::cmp::Ordering>, u64), value_words: u64) -> String { assert_eq!(value_words, 4242); turn().await; let mut o = Out::<()>::new(); sh_pair_opt_Ordering_u64(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_started_pair_opt_Ordering_u64(x: (Option<std::cmp::Ordering>, u64), words0: u64) -> String { assert_eq!(words0, 4242); turn().await; let mut o = Out::<()>::new(); sh_pair_opt_Ordering_u64(x, &mut o); o.text }
+pub async fn param_started_pair_opt_Ordering_u64(x: (Option<std::cmp::Ordering>, u64), word0_0: u64) -> String { assert_eq!(word0_0, 4242); turn().await; let mut o = Out::<()>::new(); sh_pair_opt_Ordering_u64(x, &mut o); o.text }
 
 #[blood::visible]
 pub async fn started_pair_opt_Ordering_u64(seed: u64, pattern: u64) -> (Option<std::cmp::Ordering>, u64) { turn().await; let s = &mut Src::<()>::new(seed, pattern); mk_pair_opt_Ordering_u64(s) }
@@ -1353,7 +1382,7 @@ pub fn both_pair_opt_VecString_u64(seed: u64, pattern: u64, f: impl FnOnce((Opti
 pub fn kept_both_res_pair_VecString_u64_String(seed: u64, pattern: u64, mut f: Box<dyn FnMut(Result<(Vec<String>, u64), String>) -> Result<(Vec<String>, u64), String> + Send>) -> String { let s = &mut Src::<()>::new(seed, pattern); let x = f(mk_res_pair_VecString_u64_String(s)); let mut o = Out::<()>::new(); sh_res_pair_VecString_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub fn param_res_pair_u64_VecString_String(x: Result<(u64, Vec<String>), String>, to: u64) -> String { assert_eq!(to, 4242); let mut o = Out::<()>::new(); sh_res_pair_u64_VecString_String(x, &mut o); o.text }
+pub fn param_res_pair_u64_VecString_String(x: Result<(u64, Vec<String>), String>, text: u64) -> String { assert_eq!(text, 4242); let mut o = Out::<()>::new(); sh_res_pair_u64_VecString_String(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn result_pair_res_VecString_String_u64(seed: u64, pattern: u64) -> (Result<Vec<String>, String>, u64) { let s = &mut Src::<()>::new(seed, pattern); mk_pair_res_VecString_String_u64(s) }
@@ -1374,7 +1403,7 @@ pub fn both_pair_opt_Owned_u64(seed: u64, pattern: u64, f: impl FnOnce((Option<O
 pub fn kept_both_res_pair_Owned_u64_String(seed: u64, pattern: u64, f: Box<dyn Fn(Result<(Owned, u64), String>) -> Result<(Owned, u64), String> + Send>) -> String { let s = &mut Src::<()>::new(seed, pattern); let x = f(mk_res_pair_Owned_u64_String(s)); let mut o = Out::<()>::new(); sh_res_pair_Owned_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub fn param_res_pair_u64_Owned_String(x: Result<(u64, Owned), String>, item: u64) -> String { assert_eq!(item, 4242); let mut o = Out::<()>::new(); sh_res_pair_u64_Owned_String(x, &mut o); o.text }
+pub fn param_res_pair_u64_Owned_String(x: Result<(u64, Owned), String>, i: u64) -> String { assert_eq!(i, 4242); let mut o = Out::<()>::new(); sh_res_pair_u64_Owned_String(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn result_pair_res_Owned_String_u64(seed: u64, pattern: u64) -> (Result<Owned, String>, u64) { let s = &mut Src::<()>::new(seed, pattern); mk_pair_res_Owned_String_u64(s) }
@@ -1386,7 +1415,7 @@ pub fn both_pair_opt_Enum_u64(seed: u64, pattern: u64, f: impl FnOnce((Option<En
 pub fn kept_both_res_pair_Enum_u64_String(seed: u64, pattern: u64, f: Box<dyn Fn(Result<(Enum, u64), String>) -> Result<(Enum, u64), String> + Send>) -> String { let s = &mut Src::<()>::new(seed, pattern); let x = f(mk_res_pair_Enum_u64_String(s)); let mut o = Out::<()>::new(); sh_res_pair_Enum_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub fn param_res_pair_u64_Enum_String(x: Result<(u64, Enum), String>, place0: u64) -> String { assert_eq!(place0, 4242); let mut o = Out::<()>::new(); sh_res_pair_u64_Enum_String(x, &mut o); o.text }
+pub fn param_res_pair_u64_Enum_String(x: Result<(u64, Enum), String>, parts: u64) -> String { assert_eq!(parts, 4242); let mut o = Out::<()>::new(); sh_res_pair_u64_Enum_String(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn result_pair_bnd_Enum_u64(seed: u64, pattern: u64) -> (std::ops::Bound<Enum>, u64) { let s = &mut Src::<()>::new(seed, pattern); mk_pair_bnd_Enum_u64(s) }
@@ -1395,7 +1424,7 @@ pub fn result_pair_bnd_Enum_u64(seed: u64, pattern: u64) -> (std::ops::Bound<Enu
 pub async fn awaited_pair_res_Enum_String_u64(seed: u64, pattern: u64) -> (Result<Enum, String>, u64) { turn().await; let s = &mut Src::<()>::new(seed, pattern); mk_pair_res_Enum_String_u64(s) }
 
 #[blood::visible]
-pub fn param_arr_opt_Copied(x: [Option<Copied>; 2], to: u64) -> String { assert_eq!(to, 4242); let mut o = Out::<()>::new(); sh_arr_opt_Copied(x, &mut o); o.text }
+pub fn param_arr_opt_Copied(x: [Option<Copied>; 2], text: u64) -> String { assert_eq!(text, 4242); let mut o = Out::<()>::new(); sh_arr_opt_Copied(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn error_pair_u64_pair_Copied_u64(seed: u64, pattern: u64) -> Result<u64, (u64, (Copied, u64))> { let s = &mut Src::<()>::new(seed, pattern); Err(mk_pair_u64_pair_Copied_u64(s)) }
@@ -1410,7 +1439,7 @@ pub fn kept_answer_res_opt_Obj_String(f: Box<dyn FnOnce() -> Result<Option<Obj>,
 pub fn answer_ok_pair_opt_T_u64<T>(mut f: impl FnMut() -> Result<(Option<T>, u64), String>) -> (String, Vec<T>) { let x = f().unwrap(); let mut o = Out::new(); sh_pair_opt_T_u64(x, &mut o); (o.text, o.values) }
 
 #[blood::visible]
-pub async fn param_awaited_opt_pair_T_u64<T>(x: Option<(T, u64)>, sent: u64) -> (String, Vec<T>) { assert_eq!(sent, 4242); turn().await; let mut o = Out::new(); sh_opt_pair_T_u64(x, &mut o); (o.text, o.values) }
+pub async fn param_awaited_opt_pair_T_u64<T>(x: Option<(T, u64)>, run: u64) -> (String, Vec<T>) { assert_eq!(run, 4242); turn().await; let mut o = Out::new(); sh_opt_pair_T_u64(x, &mut o); (o.text, o.values) }
 
 #[blood::visible]
 pub fn kept_both_pair_arr_T_u64<T: Send + 'static>(seed: u64, pattern: u64, values: Vec<T>, f: Box<dyn FnOnce(([T; 2], u64)) -> ([T; 2], u64) + Send>) -> (String, Vec<T>) { let s = &mut Src::new(seed, pattern); s.values = values.into_iter().map(Some).collect(); let x = f(mk_pair_arr_T_u64(s)); let mut o = Out::new(); sh_pair_arr_T_u64(x, &mut o); (o.text, o.values) }
@@ -1428,13 +1457,13 @@ pub fn kept_answer_vec_bnd_T<T: Send + 'static>(mut f: Box<dyn FnMut() -> Vec<st
 pub fn result_opt_res_T_String<T>(seed: u64, pattern: u64, values: Vec<T>) -> Option<Result<T, String>> { let s = &mut Src::new(seed, pattern); s.values = values.into_iter().map(Some).collect(); mk_opt_res_T_String(s) }
 
 #[blood::visible]
-pub async fn param_started_opt_pair_VecT_u64<T: Send + 'static>(x: Option<(Vec<T>, u64)>, answer: u64) -> (String, Vec<T>) { assert_eq!(answer, 4242); turn().await; let mut o = Out::new(); sh_opt_pair_VecT_u64(x, &mut o); (o.text, o.values) }
+pub async fn param_started_opt_pair_VecT_u64<T: Send + 'static>(x: Option<(Vec<T>, u64)>, a0: u64) -> (String, Vec<T>) { assert_eq!(a0, 4242); turn().await; let mut o = Out::new(); sh_opt_pair_VecT_u64(x, &mut o); (o.text, o.values) }
 
 #[blood::expose(methods = [new, push_back, pop_back])]
 pub type element_opt_pair_VecT_u64<T> = std::collections::VecDeque<Option<(Vec<T>, u64)>>;
 
 #[blood::visible]
-pub async fn param_awaited_pair_u64_pair_VecT_u64<T>(x: (u64, (Vec<T>, u64)), this: u64) -> (String, Vec<T>) { assert_eq!(this, 4242); turn().await; let mut o = Out::new(); sh_pair_u64_pair_VecT_u64(x, &mut o); (o.text, o.values) }
+pub async fn param_awaited_pair_u64_pair_VecT_u64<T>(x: (u64, (Vec<T>, u64)), taken: u64) -> (String, Vec<T>) { assert_eq!(taken, 4242); turn().await; let mut o = Out::new(); sh_pair_u64_pair_VecT_u64(x, &mut o); (o.text, o.values) }
 
 #[blood::visible]
 pub fn error_arr_pair_VecT_u64<T>(seed: u64, pattern: u64, values: Vec<T>) -> Result<u64, [(Vec<T>, u64); 2]> { let s = &mut Src::new(seed, pattern); s.values = values.into_iter().map(Some).collect(); Err(mk_arr_pair_VecT_u64(s)) }
@@ -1479,19 +1508,37 @@ pub fn result_opt_pair_u64_RefObj<'a>(seed: u64, pattern: u64, owner: &'a Obj) -
 pub fn fallible_pair_arr_RefObj_u64<'a>(seed: u64, pattern: u64, owner: &'a Obj) -> Result<([&'a Obj; 2], u64), String> { if seed == 0 { return Err("no value".into()) } let s = &mut Src::<()>::new(seed, pattern); Ok(mk_pair_arr_RefObj_u64(s)) }
 
 #[blood::visible]
-pub fn arg_opt_opt_MutT<T>(seed: u64, pattern: u64, shelf: &mut Shelf<T>, f: impl Fn(Option<Option<&mut T>>) -> String) -> String { let s = &mut Src::new(seed, pattern); s.changed = shelf.0.iter_mut().map(Some).collect(); f(mk_opt_opt_MutT(s)) }
+pub fn arg_opt_opt_MutT<T>(seed: u64, pattern: u64, shelf: &mut Shelf<T>, f: impl Fn(Option<Option<&mut T>>) -> String) -> String { let s = &mut Src::new(seed, pattern); s.changed = &mut shelf.0; f(mk_opt_opt_MutT(s)) }
 
 #[blood::visible]
-pub fn result_opt_pair_MutT_u64<'a, T: 'a>(seed: u64, pattern: u64, shelf: &'a mut Shelf<T>) -> Option<(&'a mut T, u64)> { let s = &mut Src::new(seed, pattern); s.changed = shelf.0.iter_mut().map(Some).collect(); mk_opt_pair_MutT_u64(s) }
+pub fn result_opt_pair_MutT_u64<'a, T: 'a>(seed: u64, pattern: u64, shelf: &'a mut Shelf<T>) -> Option<(&'a mut T, u64)> { let s = &mut Src::new(seed, pattern); s.changed = &mut shelf.0; mk_opt_pair_MutT_u64(s) }
 
 #[blood::visible]
-pub fn fallible_opt_pair_u64_MutT<'a, T: 'a>(seed: u64, pattern: u64, shelf: &'a mut Shelf<T>) -> Result<Option<(u64, &'a mut T)>, String> { if seed == 0 { return Err("no value".into()) } let s = &mut Src::new(seed, pattern); s.changed = shelf.0.iter_mut().map(Some).collect(); Ok(mk_opt_pair_u64_MutT(s)) }
+pub fn fallible_opt_pair_u64_MutT<'a, T: 'a>(seed: u64, pattern: u64, shelf: &'a mut Shelf<T>) -> Result<Option<(u64, &'a mut T)>, String> { if seed == 0 { return Err("no value".into()) } let s = &mut Src::new(seed, pattern); s.changed = &mut shelf.0; Ok(mk_opt_pair_u64_MutT(s)) }
 
 #[blood::visible]
 pub fn fallible_opt_opt_MutObj<'a>(seed: u64, pattern: u64, owner: &'a mut Obj) -> Result<Option<Option<&'a mut Obj>>, String> { if seed == 0 { return Err("no value".into()) } let s = &mut Src::<()>::new(seed, pattern); Ok(mk_opt_opt_MutObj(s)) }
 
 #[blood::visible]
 pub async fn awaited_opt_opt_MutObj<'a>(seed: u64, pattern: u64, owner: &'a mut Obj) -> Option<Option<&'a mut Obj>> { turn().await; let s = &mut Src::<()>::new(seed, pattern); mk_opt_opt_MutObj(s) }
+
+#[blood::visible]
+pub fn result_pair_opt_MutsT_u64<'a, T: 'a>(seed: u64, pattern: u64, shelf: &'a mut Shelf<T>) -> (Option<&'a mut [T]>, u64) { let s = &mut Src::new(seed, pattern); s.changed = &mut shelf.0; mk_pair_opt_MutsT_u64(s) }
+
+#[blood::visible]
+pub fn fallible_opt_pair_MutsT_u64<'a, T: 'a>(seed: u64, pattern: u64, shelf: &'a mut Shelf<T>) -> Result<Option<(&'a mut [T], u64)>, String> { if seed == 0 { return Err("no value".into()) } let s = &mut Src::new(seed, pattern); s.changed = &mut shelf.0; Ok(mk_opt_pair_MutsT_u64(s)) }
+
+#[blood::visible]
+pub async fn awaited_opt_pair_u64_MutsT<'a, T: 'a>(seed: u64, pattern: u64, shelf: &'a mut Shelf<T>) -> Option<(u64, &'a mut [T])> { turn().await; let s = &mut Src::new(seed, pattern); s.changed = &mut shelf.0; mk_opt_pair_u64_MutsT(s) }
+
+#[blood::visible]
+pub fn result_pair_opt_MutsU64_u64<'a>(seed: u64, pattern: u64, owner: &'a mut Obj) -> (Option<&'a mut [u64]>, u64) { let s = &mut Src::<()>::new(seed, pattern); mk_pair_opt_MutsU64_u64(s) }
+
+#[blood::visible]
+pub fn fallible_opt_pair_MutsU64_u64<'a>(seed: u64, pattern: u64, owner: &'a mut Obj) -> Result<Option<(&'a mut [u64], u64)>, String> { if seed == 0 { return Err("no value".into()) } let s = &mut Src::<()>::new(seed, pattern); Ok(mk_opt_pair_MutsU64_u64(s)) }
+
+#[blood::visible]
+pub async fn awaited_opt_pair_u64_MutsU64<'a>(seed: u64, pattern: u64, owner: &'a mut Obj) -> Option<(u64, &'a mut [u64])> { turn().await; let s = &mut Src::<()>::new(seed, pattern); mk_opt_pair_u64_MutsU64(s) }
 
 #[blood::visible]
 pub fn change_String(x: &mut String, seed: u64, pattern: u64) -> String { let s = &mut Src::<()>::new(seed, pattern); let old = std::mem::replace(x, mk_String(s)); let mut o = Out::<()>::new(); sh_String(old, &mut o); o.text }
@@ -1704,7 +1751,7 @@ pub fn changed_both_opt_arr_u64(seed: u64, pattern: u64, mut f: impl FnMut(&mut 
 pub fn kept_changed_opt_arr_u64(seed: u64, pattern: u64, mut f: Box<dyn FnMut(&mut Option<[u64; 2]>) -> Option<[u64; 2]> + Send>) -> String { let s = &mut Src::<()>::new(seed, pattern); let mut x = mk_opt_arr_u64(s); let y = f(&mut x); let mut o = Out::<()>::new(); sh_opt_arr_u64(x, &mut o); sh_opt_arr_u64(y, &mut o); o.text }
 
 #[blood::visible]
-pub fn param_opt_arr_u64(x: Option<[u64; 2]>, part0_0: u64) -> String { assert_eq!(part0_0, 4242); let mut o = Out::<()>::new(); sh_opt_arr_u64(x, &mut o); o.text }
+pub fn param_opt_arr_u64(x: Option<[u64; 2]>, out: u64) -> String { assert_eq!(out, 4242); let mut o = Out::<()>::new(); sh_opt_arr_u64(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn result_opt_arr_u64(seed: u64, pattern: u64) -> Option<[u64; 2]> { let s = &mut Src::<()>::new(seed, pattern); mk_opt_arr_u64(s) }
@@ -1734,10 +1781,10 @@ pub fn kept_arg_opt_arr_u64(seed: u64, pattern: u64, f: Box<dyn FnOnce(Option<[u
 pub fn kept_answer_opt_arr_u64(f: Box<dyn Fn() -> Option<[u64; 2]> + Send>) -> String { let x = f(); let mut o = Out::<()>::new(); sh_opt_arr_u64(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_awaited_opt_arr_u64(x: Option<[u64; 2]>, slot: u64) -> String { assert_eq!(slot, 4242); turn().await; let mut o = Out::<()>::new(); sh_opt_arr_u64(x, &mut o); o.text }
+pub async fn param_awaited_opt_arr_u64(x: Option<[u64; 2]>, size: u64) -> String { assert_eq!(size, 4242); turn().await; let mut o = Out::<()>::new(); sh_opt_arr_u64(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_started_opt_arr_u64(x: Option<[u64; 2]>, some: u64) -> String { assert_eq!(some, 4242); turn().await; let mut o = Out::<()>::new(); sh_opt_arr_u64(x, &mut o); o.text }
+pub async fn param_started_opt_arr_u64(x: Option<[u64; 2]>, sizes: u64) -> String { assert_eq!(sizes, 4242); turn().await; let mut o = Out::<()>::new(); sh_opt_arr_u64(x, &mut o); o.text }
 
 #[blood::visible]
 pub async fn awaited_opt_arr_u64(seed: u64, pattern: u64) -> Option<[u64; 2]> { turn().await; let s = &mut Src::<()>::new(seed, pattern); mk_opt_arr_u64(s) }
@@ -1761,7 +1808,7 @@ pub fn changed_both_arr_arr_u64(seed: u64, pattern: u64, mut f: impl FnMut(&mut 
 pub fn kept_changed_arr_arr_u64(seed: u64, pattern: u64, mut f: Box<dyn FnMut(&mut [[u64; 2]; 2]) -> [[u64; 2]; 2] + Send>) -> String { let s = &mut Src::<()>::new(seed, pattern); let mut x = mk_arr_arr_u64(s); let y = f(&mut x); let mut o = Out::<()>::new(); sh_arr_arr_u64(x, &mut o); sh_arr_arr_u64(y, &mut o); o.text }
 
 #[blood::visible]
-pub fn param_arr_arr_u64(x: [[u64; 2]; 2], sizes: u64) -> String { assert_eq!(sizes, 4242); let mut o = Out::<()>::new(); sh_arr_arr_u64(x, &mut o); o.text }
+pub fn param_arr_arr_u64(x: [[u64; 2]; 2], set: u64) -> String { assert_eq!(set, 4242); let mut o = Out::<()>::new(); sh_arr_arr_u64(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn result_arr_arr_u64(seed: u64, pattern: u64) -> [[u64; 2]; 2] { let s = &mut Src::<()>::new(seed, pattern); mk_arr_arr_u64(s) }
@@ -1791,10 +1838,10 @@ pub fn kept_arg_arr_arr_u64(seed: u64, pattern: u64, f: Box<dyn FnOnce([[u64; 2]
 pub fn kept_answer_arr_arr_u64(f: Box<dyn Fn() -> [[u64; 2]; 2] + Send>) -> String { let x = f(); let mut o = Out::<()>::new(); sh_arr_arr_u64(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_awaited_arr_arr_u64(x: [[u64; 2]; 2], word0_0: u64) -> String { assert_eq!(word0_0, 4242); turn().await; let mut o = Out::<()>::new(); sh_arr_arr_u64(x, &mut o); o.text }
+pub async fn param_awaited_arr_arr_u64(x: [[u64; 2]; 2], value: u64) -> String { assert_eq!(value, 4242); turn().await; let mut o = Out::<()>::new(); sh_arr_arr_u64(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_started_arr_arr_u64(x: [[u64; 2]; 2], words: u64) -> String { assert_eq!(words, 4242); turn().await; let mut o = Out::<()>::new(); sh_arr_arr_u64(x, &mut o); o.text }
+pub async fn param_started_arr_arr_u64(x: [[u64; 2]; 2], value_words: u64) -> String { assert_eq!(value_words, 4242); turn().await; let mut o = Out::<()>::new(); sh_arr_arr_u64(x, &mut o); o.text }
 
 #[blood::visible]
 pub async fn awaited_arr_arr_u64(seed: u64, pattern: u64) -> [[u64; 2]; 2] { turn().await; let s = &mut Src::<()>::new(seed, pattern); mk_arr_arr_u64(s) }
@@ -1830,7 +1877,7 @@ pub fn both_box_vec_u64(seed: u64, pattern: u64, f: impl Fn(Box<Vec<u64>>) -> Bo
 pub fn error_res_vec_u64_String(seed: u64, pattern: u64) -> Result<u64, Result<Vec<u64>, String>> { let s = &mut Src::<()>::new(seed, pattern); Err(mk_res_vec_u64_String(s)) }
 
 #[blood::visible]
-pub async fn param_awaited_res_vec_u64_String(x: Result<Vec<u64>, String>, size: u64) -> String { assert_eq!(size, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_vec_u64_String(x, &mut o); o.text }
+pub async fn param_awaited_res_vec_u64_String(x: Result<Vec<u64>, String>, sent: u64) -> String { assert_eq!(sent, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_vec_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn both_opt_box_u64(seed: u64, pattern: u64, f: impl FnOnce(Option<Box<u64>>) -> Option<Box<u64>>) -> String { let s = &mut Src::<()>::new(seed, pattern); let x = f(mk_opt_box_u64(s)); let mut o = Out::<()>::new(); sh_opt_box_u64(x, &mut o); o.text }
@@ -1866,10 +1913,10 @@ pub fn kept_arg_res_box_u64_String(seed: u64, pattern: u64, f: Box<dyn FnOnce(Re
 pub fn kept_answer_res_box_u64_String(f: Box<dyn Fn() -> Result<Box<u64>, String> + Send>) -> String { let x = f(); let mut o = Out::<()>::new(); sh_res_box_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_awaited_res_box_u64_String(x: Result<Box<u64>, String>, this: u64) -> String { assert_eq!(this, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_box_u64_String(x, &mut o); o.text }
+pub async fn param_awaited_res_box_u64_String(x: Result<Box<u64>, String>, taken: u64) -> String { assert_eq!(taken, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_box_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_started_res_box_u64_String(x: Result<Box<u64>, String>, to: u64) -> String { assert_eq!(to, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_box_u64_String(x, &mut o); o.text }
+pub async fn param_started_res_box_u64_String(x: Result<Box<u64>, String>, text: u64) -> String { assert_eq!(text, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_box_u64_String(x, &mut o); o.text }
 
 #[blood::expose(methods = [new, push_back, pop_back])]
 pub type element_res_box_u64_String = std::collections::VecDeque<Result<Box<u64>, String>>;
@@ -1896,7 +1943,7 @@ pub async fn started_box_res_u64_String(seed: u64, pattern: u64) -> Box<Result<u
 pub fn both_res_res_u64_String_String(seed: u64, pattern: u64, f: impl Fn(Result<Result<u64, String>, String>) -> Result<Result<u64, String>, String>) -> String { let s = &mut Src::<()>::new(seed, pattern); let x = f(mk_res_res_u64_String_String(s)); let mut o = Out::<()>::new(); sh_res_res_u64_String_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub fn param_opt_pair_bool_u64(x: Option<(bool, u64)>, number: u64) -> String { assert_eq!(number, 4242); let mut o = Out::<()>::new(); sh_opt_pair_bool_u64(x, &mut o); o.text }
+pub fn param_opt_pair_bool_u64(x: Option<(bool, u64)>, n: u64) -> String { assert_eq!(n, 4242); let mut o = Out::<()>::new(); sh_opt_pair_bool_u64(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn answer_opt_pair_bool_u64(f: impl FnOnce() -> Option<(bool, u64)>) -> String { let x = f(); let mut o = Out::<()>::new(); sh_opt_pair_bool_u64(x, &mut o); o.text }
@@ -1911,7 +1958,7 @@ pub fn both_pair_u64_pair_bool_u64(seed: u64, pattern: u64, f: impl Fn((u64, (bo
 pub fn kept_both_pair_u64_pair_bool_u64(seed: u64, pattern: u64, mut f: Box<dyn FnMut((u64, (bool, u64))) -> (u64, (bool, u64)) + Send>) -> String { let s = &mut Src::<()>::new(seed, pattern); let x = f(mk_pair_u64_pair_bool_u64(s)); let mut o = Out::<()>::new(); sh_pair_u64_pair_bool_u64(x, &mut o); o.text }
 
 #[blood::visible]
-pub fn param_pair_u64_pair_bool_u64(x: (u64, (bool, u64)), held0: u64) -> String { assert_eq!(held0, 4242); let mut o = Out::<()>::new(); sh_pair_u64_pair_bool_u64(x, &mut o); o.text }
+pub fn param_pair_u64_pair_bool_u64(x: (u64, (bool, u64)), given_words: u64) -> String { assert_eq!(given_words, 4242); let mut o = Out::<()>::new(); sh_pair_u64_pair_bool_u64(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn answer_pair_u64_pair_bool_u64(f: impl FnOnce() -> (u64, (bool, u64))) -> String { let x = f(); let mut o = Out::<()>::new(); sh_pair_u64_pair_bool_u64(x, &mut o); o.text }
@@ -1926,7 +1973,7 @@ pub fn answer_err_pair_u64_pair_bool_u64(mut f: impl FnMut() -> Result<u64, (u64
 pub fn kept_answer_pair_u64_pair_bool_u64(f: Box<dyn Fn() -> (u64, (bool, u64)) + Send>) -> String { let x = f(); let mut o = Out::<()>::new(); sh_pair_u64_pair_bool_u64(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_started_pair_u64_pair_bool_u64(x: (u64, (bool, u64)), owner: u64) -> String { assert_eq!(owner, 4242); turn().await; let mut o = Out::<()>::new(); sh_pair_u64_pair_bool_u64(x, &mut o); o.text }
+pub async fn param_started_pair_u64_pair_bool_u64(x: (u64, (bool, u64)), one: u64) -> String { assert_eq!(one, 4242); turn().await; let mut o = Out::<()>::new(); sh_pair_u64_pair_bool_u64(x, &mut o); o.text }
 
 #[blood::expose(methods = [new, push_back, pop_back])]
 pub type element_pair_u64_pair_bool_u64 = std::collections::VecDeque<(u64, (bool, u64))>;
@@ -1947,10 +1994,10 @@ pub fn answer_err_arr_pair_bool_u64(mut f: impl FnMut() -> Result<u64, [(bool, u
 pub fn kept_answer_arr_pair_bool_u64(f: Box<dyn Fn() -> [(bool, u64); 2] + Send>) -> String { let x = f(); let mut o = Out::<()>::new(); sh_arr_pair_bool_u64(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_awaited_arr_pair_bool_u64(x: [(bool, u64); 2], to: u64) -> String { assert_eq!(to, 4242); turn().await; let mut o = Out::<()>::new(); sh_arr_pair_bool_u64(x, &mut o); o.text }
+pub async fn param_awaited_arr_pair_bool_u64(x: [(bool, u64); 2], text: u64) -> String { assert_eq!(text, 4242); turn().await; let mut o = Out::<()>::new(); sh_arr_pair_bool_u64(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_started_arr_pair_bool_u64(x: [(bool, u64); 2], token: u64) -> String { assert_eq!(token, 4242); turn().await; let mut o = Out::<()>::new(); sh_arr_pair_bool_u64(x, &mut o); o.text }
+pub async fn param_started_arr_pair_bool_u64(x: [(bool, u64); 2], this: u64) -> String { assert_eq!(this, 4242); turn().await; let mut o = Out::<()>::new(); sh_arr_pair_bool_u64(x, &mut o); o.text }
 
 #[blood::expose(methods = [new, push_back, pop_back])]
 pub type element_arr_pair_bool_u64 = std::collections::VecDeque<[(bool, u64); 2]>;
@@ -1971,7 +2018,7 @@ pub fn arg_changed_bnd_pair_bool_u64(seed: u64, pattern: u64, mut f: impl FnMut(
 pub fn changed_both_pair_arr_bool_u64(seed: u64, pattern: u64, mut f: impl FnMut(&mut ([bool; 2], u64)) -> ([bool; 2], u64)) -> String { let s = &mut Src::<()>::new(seed, pattern); let mut x = mk_pair_arr_bool_u64(s); let y = f(&mut x); let mut o = Out::<()>::new(); sh_pair_arr_bool_u64(x, &mut o); sh_pair_arr_bool_u64(y, &mut o); o.text }
 
 #[blood::visible]
-pub fn param_pair_arr_bool_u64(x: ([bool; 2], u64), given0: u64) -> String { assert_eq!(given0, 4242); let mut o = Out::<()>::new(); sh_pair_arr_bool_u64(x, &mut o); o.text }
+pub fn param_pair_arr_bool_u64(x: ([bool; 2], u64), element: u64) -> String { assert_eq!(element, 4242); let mut o = Out::<()>::new(); sh_pair_arr_bool_u64(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn arg_pair_arr_bool_u64(seed: u64, pattern: u64, f: impl Fn(([bool; 2], u64)) -> String) -> String { let s = &mut Src::<()>::new(seed, pattern); f(mk_pair_arr_bool_u64(s)) }
@@ -1992,10 +2039,10 @@ pub fn kept_arg_pair_arr_bool_u64(seed: u64, pattern: u64, f: Box<dyn FnOnce(([b
 pub fn kept_answer_pair_arr_bool_u64(f: Box<dyn Fn() -> ([bool; 2], u64) + Send>) -> String { let x = f(); let mut o = Out::<()>::new(); sh_pair_arr_bool_u64(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_awaited_pair_arr_bool_u64(x: ([bool; 2], u64), need: u64) -> String { assert_eq!(need, 4242); turn().await; let mut o = Out::<()>::new(); sh_pair_arr_bool_u64(x, &mut o); o.text }
+pub async fn param_awaited_pair_arr_bool_u64(x: ([bool; 2], u64), map: u64) -> String { assert_eq!(map, 4242); turn().await; let mut o = Out::<()>::new(); sh_pair_arr_bool_u64(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_started_pair_arr_bool_u64(x: ([bool; 2], u64), number: u64) -> String { assert_eq!(number, 4242); turn().await; let mut o = Out::<()>::new(); sh_pair_arr_bool_u64(x, &mut o); o.text }
+pub async fn param_started_pair_arr_bool_u64(x: ([bool; 2], u64), n: u64) -> String { assert_eq!(n, 4242); turn().await; let mut o = Out::<()>::new(); sh_pair_arr_bool_u64(x, &mut o); o.text }
 
 #[blood::visible]
 pub async fn awaited_pair_arr_bool_u64(seed: u64, pattern: u64) -> ([bool; 2], u64) { turn().await; let s = &mut Src::<()>::new(seed, pattern); mk_pair_arr_bool_u64(s) }
@@ -2010,7 +2057,7 @@ pub type element_pair_arr_bool_u64 = std::collections::VecDeque<([bool; 2], u64)
 pub fn both_pair_u64_vec_bool(seed: u64, pattern: u64, f: impl Fn((u64, Vec<bool>)) -> (u64, Vec<bool>)) -> String { let s = &mut Src::<()>::new(seed, pattern); let x = f(mk_pair_u64_vec_bool(s)); let mut o = Out::<()>::new(); sh_pair_u64_vec_bool(x, &mut o); o.text }
 
 #[blood::visible]
-pub fn param_bnd_pair_char_u64(x: std::ops::Bound<(char, u64)>, call: u64) -> String { assert_eq!(call, 4242); let mut o = Out::<()>::new(); sh_bnd_pair_char_u64(x, &mut o); o.text }
+pub fn param_bnd_pair_char_u64(x: std::ops::Bound<(char, u64)>, all: u64) -> String { assert_eq!(all, 4242); let mut o = Out::<()>::new(); sh_bnd_pair_char_u64(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn fallible_bnd_pair_char_u64(seed: u64, pattern: u64) -> Result<std::ops::Bound<(char, u64)>, String> { if seed == 0 { return Err("no value".into()) } let s = &mut Src::<()>::new(seed, pattern); Ok(mk_bnd_pair_char_u64(s)) }
@@ -2052,7 +2099,7 @@ pub async fn started_pair_res_char_String_u64(seed: u64, pattern: u64) -> (Resul
 pub fn changed_both_pair_opt_f64_u64(seed: u64, pattern: u64, mut f: impl FnMut(&mut (Option<f64>, u64)) -> (Option<f64>, u64)) -> String { let s = &mut Src::<()>::new(seed, pattern); let mut x = mk_pair_opt_f64_u64(s); let y = f(&mut x); let mut o = Out::<()>::new(); sh_pair_opt_f64_u64(x, &mut o); sh_pair_opt_f64_u64(y, &mut o); o.text }
 
 #[blood::visible]
-pub fn param_res_pair_f64_u64_String(x: Result<(f64, u64), String>, status: u64) -> String { assert_eq!(status, 4242); let mut o = Out::<()>::new(); sh_res_pair_f64_u64_String(x, &mut o); o.text }
+pub fn param_res_pair_f64_u64_String(x: Result<(f64, u64), String>, some: u64) -> String { assert_eq!(some, 4242); let mut o = Out::<()>::new(); sh_res_pair_f64_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn error_res_pair_f64_u64_String(seed: u64, pattern: u64) -> Result<u64, Result<(f64, u64), String>> { let s = &mut Src::<()>::new(seed, pattern); Err(mk_res_pair_f64_u64_String(s)) }
@@ -2076,10 +2123,10 @@ pub fn kept_arg_res_pair_f64_u64_String(seed: u64, pattern: u64, mut f: Box<dyn 
 pub fn kept_answer_res_pair_f64_u64_String(f: Box<dyn FnOnce() -> Result<(f64, u64), String> + Send>) -> String { let x = f(); let mut o = Out::<()>::new(); sh_res_pair_f64_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_awaited_res_pair_f64_u64_String(x: Result<(f64, u64), String>, x_words: u64) -> String { assert_eq!(x_words, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_f64_u64_String(x, &mut o); o.text }
+pub async fn param_awaited_res_pair_f64_u64_String(x: Result<(f64, u64), String>, words: u64) -> String { assert_eq!(words, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_f64_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_started_res_pair_f64_u64_String(x: Result<(f64, u64), String>, a0: u64) -> String { assert_eq!(a0, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_f64_u64_String(x, &mut o); o.text }
+pub async fn param_started_res_pair_f64_u64_String(x: Result<(f64, u64), String>, words0: u64) -> String { assert_eq!(words0, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_f64_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn both_pair_arr_f64_u64(seed: u64, pattern: u64, f: impl Fn(([f64; 2], u64)) -> ([f64; 2], u64)) -> String { let s = &mut Src::<()>::new(seed, pattern); let x = f(mk_pair_arr_f64_u64(s)); let mut o = Out::<()>::new(); sh_pair_arr_f64_u64(x, &mut o); o.text }
@@ -2097,7 +2144,7 @@ pub async fn awaited_pair_res_f64_String_u64(seed: u64, pattern: u64) -> (Result
 pub fn changed_both_pair_opt_unit_u64(seed: u64, pattern: u64, mut f: impl FnMut(&mut (Option<()>, u64)) -> (Option<()>, u64)) -> String { let s = &mut Src::<()>::new(seed, pattern); let mut x = mk_pair_opt_unit_u64(s); let y = f(&mut x); let mut o = Out::<()>::new(); sh_pair_opt_unit_u64(x, &mut o); sh_pair_opt_unit_u64(y, &mut o); o.text }
 
 #[blood::visible]
-pub fn param_res_pair_unit_u64_String(x: Result<((), u64), String>, answer: u64) -> String { assert_eq!(answer, 4242); let mut o = Out::<()>::new(); sh_res_pair_unit_u64_String(x, &mut o); o.text }
+pub fn param_res_pair_unit_u64_String(x: Result<((), u64), String>, a0: u64) -> String { assert_eq!(a0, 4242); let mut o = Out::<()>::new(); sh_res_pair_unit_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn fallible_res_pair_unit_u64_String(seed: u64, pattern: u64) -> Result<Result<((), u64), String>, String> { if seed == 0 { return Err("no value".into()) } let s = &mut Src::<()>::new(seed, pattern); Ok(mk_res_pair_unit_u64_String(s)) }
@@ -2118,10 +2165,10 @@ pub fn kept_arg_res_pair_unit_u64_String(seed: u64, pattern: u64, mut f: Box<dyn
 pub fn kept_answer_res_pair_unit_u64_String(f: Box<dyn FnOnce() -> Result<((), u64), String> + Send>) -> String { let x = f(); let mut o = Out::<()>::new(); sh_res_pair_unit_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_awaited_res_pair_unit_u64_String(x: Result<((), u64), String>, inner: u64) -> String { assert_eq!(inner, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_unit_u64_String(x, &mut o); o.text }
+pub async fn param_awaited_res_pair_unit_u64_String(x: Result<((), u64), String>, held0: u64) -> String { assert_eq!(held0, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_unit_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_started_res_pair_unit_u64_String(x: Result<((), u64), String>, item: u64) -> String { assert_eq!(item, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_unit_u64_String(x, &mut o); o.text }
+pub async fn param_started_res_pair_unit_u64_String(x: Result<((), u64), String>, i: u64) -> String { assert_eq!(i, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_unit_u64_String(x, &mut o); o.text }
 
 #[blood::expose(methods = [new, push_back, pop_back])]
 pub type element_res_pair_unit_u64_String = std::collections::VecDeque<Result<((), u64), String>>;
@@ -2163,7 +2210,7 @@ pub fn kept_changed_pair_opt_Duration_u64(seed: u64, pattern: u64, mut f: Box<dy
 pub fn arg_changed_pair_opt_Duration_u64(seed: u64, pattern: u64, mut f: impl FnMut(&mut (Option<std::time::Duration>, u64)) -> String) -> (String, String) { let s = &mut Src::<()>::new(seed, pattern); let mut x = mk_pair_opt_Duration_u64(s); let said = f(&mut x); let mut o = Out::<()>::new(); sh_pair_opt_Duration_u64(x, &mut o); (said, o.text) }
 
 #[blood::visible]
-pub fn param_res_pair_Duration_u64_String(x: Result<(std::time::Duration, u64), String>, words: u64) -> String { assert_eq!(words, 4242); let mut o = Out::<()>::new(); sh_res_pair_Duration_u64_String(x, &mut o); o.text }
+pub fn param_res_pair_Duration_u64_String(x: Result<(std::time::Duration, u64), String>, value_words: u64) -> String { assert_eq!(value_words, 4242); let mut o = Out::<()>::new(); sh_res_pair_Duration_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn fallible_res_pair_Duration_u64_String(seed: u64, pattern: u64) -> Result<Result<(std::time::Duration, u64), String>, String> { if seed == 0 { return Err("no value".into()) } let s = &mut Src::<()>::new(seed, pattern); Ok(mk_res_pair_Duration_u64_String(s)) }
@@ -2187,10 +2234,10 @@ pub fn answer_err_res_pair_Duration_u64_String(f: impl Fn() -> Result<u64, Resul
 pub fn kept_answer_res_pair_Duration_u64_String(f: Box<dyn FnOnce() -> Result<(std::time::Duration, u64), String> + Send>) -> String { let x = f(); let mut o = Out::<()>::new(); sh_res_pair_Duration_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_awaited_res_pair_Duration_u64_String(x: Result<(std::time::Duration, u64), String>, given0: u64) -> String { assert_eq!(given0, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_Duration_u64_String(x, &mut o); o.text }
+pub async fn param_awaited_res_pair_Duration_u64_String(x: Result<(std::time::Duration, u64), String>, element: u64) -> String { assert_eq!(element, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_Duration_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_started_res_pair_Duration_u64_String(x: Result<(std::time::Duration, u64), String>, given_words: u64) -> String { assert_eq!(given_words, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_Duration_u64_String(x, &mut o); o.text }
+pub async fn param_started_res_pair_Duration_u64_String(x: Result<(std::time::Duration, u64), String>, error: u64) -> String { assert_eq!(error, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_Duration_u64_String(x, &mut o); o.text }
 
 #[blood::expose(methods = [new, push_back, pop_back])]
 pub type element_res_pair_Duration_u64_String = std::collections::VecDeque<Result<(std::time::Duration, u64), String>>;
@@ -2229,7 +2276,7 @@ pub fn result_pair_bnd_String_u64(seed: u64, pattern: u64) -> (std::ops::Bound<S
 pub fn both_pair_res_String_String_u64(seed: u64, pattern: u64, f: impl Fn((Result<String, String>, u64)) -> (Result<String, String>, u64)) -> String { let s = &mut Src::<()>::new(seed, pattern); let x = f(mk_pair_res_String_String_u64(s)); let mut o = Out::<()>::new(); sh_pair_res_String_String_u64(x, &mut o); o.text }
 
 #[blood::visible]
-pub fn param_res_pair_VecU64_u64_String(x: Result<(Vec<u64>, u64), String>, owner: u64) -> String { assert_eq!(owner, 4242); let mut o = Out::<()>::new(); sh_res_pair_VecU64_u64_String(x, &mut o); o.text }
+pub fn param_res_pair_VecU64_u64_String(x: Result<(Vec<u64>, u64), String>, one: u64) -> String { assert_eq!(one, 4242); let mut o = Out::<()>::new(); sh_res_pair_VecU64_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn fallible_res_pair_VecU64_u64_String(seed: u64, pattern: u64) -> Result<Result<(Vec<u64>, u64), String>, String> { if seed == 0 { return Err("no value".into()) } let s = &mut Src::<()>::new(seed, pattern); Ok(mk_res_pair_VecU64_u64_String(s)) }
@@ -2253,7 +2300,7 @@ pub fn kept_arg_res_pair_VecU64_u64_String(seed: u64, pattern: u64, f: Box<dyn F
 pub fn kept_answer_res_pair_VecU64_u64_String(mut f: Box<dyn FnMut() -> Result<(Vec<u64>, u64), String> + Send>) -> String { let x = f(); let mut o = Out::<()>::new(); sh_res_pair_VecU64_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_started_res_pair_VecU64_u64_String(x: Result<(Vec<u64>, u64), String>, sizes: u64) -> String { assert_eq!(sizes, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_VecU64_u64_String(x, &mut o); o.text }
+pub async fn param_started_res_pair_VecU64_u64_String(x: Result<(Vec<u64>, u64), String>, set: u64) -> String { assert_eq!(set, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_VecU64_u64_String(x, &mut o); o.text }
 
 #[blood::expose(methods = [new, push_back, pop_back])]
 pub type element_res_pair_VecU64_u64_String = std::collections::VecDeque<Result<(Vec<u64>, u64), String>>;
@@ -2298,10 +2345,10 @@ pub fn kept_arg_res_pair_VecString_u64_String(seed: u64, pattern: u64, mut f: Bo
 pub fn kept_answer_res_pair_VecString_u64_String(f: Box<dyn FnOnce() -> Result<(Vec<String>, u64), String> + Send>) -> String { let x = f(); let mut o = Out::<()>::new(); sh_res_pair_VecString_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_awaited_res_pair_VecString_u64_String(x: Result<(Vec<String>, u64), String>, value_words: u64) -> String { assert_eq!(value_words, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_VecString_u64_String(x, &mut o); o.text }
+pub async fn param_awaited_res_pair_VecString_u64_String(x: Result<(Vec<String>, u64), String>, token: u64) -> String { assert_eq!(token, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_VecString_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_started_res_pair_VecString_u64_String(x: Result<(Vec<String>, u64), String>, word0_0: u64) -> String { assert_eq!(word0_0, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_VecString_u64_String(x, &mut o); o.text }
+pub async fn param_started_res_pair_VecString_u64_String(x: Result<(Vec<String>, u64), String>, value: u64) -> String { assert_eq!(value, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_VecString_u64_String(x, &mut o); o.text }
 
 #[blood::expose(methods = [new, push_back, pop_back])]
 pub type element_res_pair_VecString_u64_String = std::collections::VecDeque<Result<(Vec<String>, u64), String>>;
@@ -2325,7 +2372,7 @@ pub async fn started_pair_res_VecString_String_u64(seed: u64, pattern: u64) -> (
 pub fn arg_changed_pair_opt_Plain_u64(seed: u64, pattern: u64, mut f: impl FnMut(&mut (Option<Plain>, u64)) -> String) -> (String, String) { let s = &mut Src::<()>::new(seed, pattern); let mut x = mk_pair_opt_Plain_u64(s); let said = f(&mut x); let mut o = Out::<()>::new(); sh_pair_opt_Plain_u64(x, &mut o); (said, o.text) }
 
 #[blood::visible]
-pub fn param_res_pair_Plain_u64_String(x: Result<(Plain, u64), String>, this: u64) -> String { assert_eq!(this, 4242); let mut o = Out::<()>::new(); sh_res_pair_Plain_u64_String(x, &mut o); o.text }
+pub fn param_res_pair_Plain_u64_String(x: Result<(Plain, u64), String>, taken: u64) -> String { assert_eq!(taken, 4242); let mut o = Out::<()>::new(); sh_res_pair_Plain_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
 pub fn fallible_res_pair_Plain_u64_String(seed: u64, pattern: u64) -> Result<Result<(Plain, u64), String>, String> { if seed == 0 { return Err("no value".into()) } let s = &mut Src::<()>::new(seed, pattern); Ok(mk_res_pair_Plain_u64_String(s)) }
@@ -2352,10 +2399,10 @@ pub fn kept_arg_res_pair_Plain_u64_String(seed: u64, pattern: u64, f: Box<dyn Fn
 pub fn kept_answer_res_pair_Plain_u64_String(mut f: Box<dyn FnMut() -> Result<(Plain, u64), String> + Send>) -> String { let x = f(); let mut o = Out::<()>::new(); sh_res_pair_Plain_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_awaited_res_pair_Plain_u64_String(x: Result<(Plain, u64), String>, answer: u64) -> String { assert_eq!(answer, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_Plain_u64_String(x, &mut o); o.text }
+pub async fn param_awaited_res_pair_Plain_u64_String(x: Result<(Plain, u64), String>, a0: u64) -> String { assert_eq!(a0, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_Plain_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_started_res_pair_Plain_u64_String(x: Result<(Plain, u64), String>, all: u64) -> String { assert_eq!(all, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_Plain_u64_String(x, &mut o); o.text }
+pub async fn param_started_res_pair_Plain_u64_String(x: Result<(Plain, u64), String>, a1: u64) -> String { assert_eq!(a1, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_Plain_u64_String(x, &mut o); o.text }
 
 #[blood::expose(methods = [new, push_back, pop_back])]
 pub type element_res_pair_Plain_u64_String = std::collections::VecDeque<Result<(Plain, u64), String>>;
@@ -2397,10 +2444,10 @@ pub fn kept_arg_res_pair_Owned_u64_String(seed: u64, pattern: u64, f: Box<dyn Fn
 pub fn kept_answer_res_pair_Owned_u64_String(mut f: Box<dyn FnMut() -> Result<(Owned, u64), String> + Send>) -> String { let x = f(); let mut o = Out::<()>::new(); sh_res_pair_Owned_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_awaited_res_pair_Owned_u64_String(x: Result<(Owned, u64), String>, len: u64) -> String { assert_eq!(len, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_Owned_u64_String(x, &mut o); o.text }
+pub async fn param_awaited_res_pair_Owned_u64_String(x: Result<(Owned, u64), String>, item: u64) -> String { assert_eq!(item, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_Owned_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_started_res_pair_Owned_u64_String(x: Result<(Owned, u64), String>, lent: u64) -> String { assert_eq!(lent, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_Owned_u64_String(x, &mut o); o.text }
+pub async fn param_started_res_pair_Owned_u64_String(x: Result<(Owned, u64), String>, key: u64) -> String { assert_eq!(key, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_Owned_u64_String(x, &mut o); o.text }
 
 #[blood::expose(methods = [new, push_back, pop_back])]
 pub type element_res_pair_Owned_u64_String = std::collections::VecDeque<Result<(Owned, u64), String>>;
@@ -2445,10 +2492,10 @@ pub fn kept_arg_res_pair_Enum_u64_String(seed: u64, pattern: u64, f: Box<dyn Fn(
 pub fn kept_answer_res_pair_Enum_u64_String(mut f: Box<dyn FnMut() -> Result<(Enum, u64), String> + Send>) -> String { let x = f(); let mut o = Out::<()>::new(); sh_res_pair_Enum_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_awaited_res_pair_Enum_u64_String(x: Result<(Enum, u64), String>, room: u64) -> String { assert_eq!(room, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_Enum_u64_String(x, &mut o); o.text }
+pub async fn param_awaited_res_pair_Enum_u64_String(x: Result<(Enum, u64), String>, place0: u64) -> String { assert_eq!(place0, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_Enum_u64_String(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_started_res_pair_Enum_u64_String(x: Result<(Enum, u64), String>, run: u64) -> String { assert_eq!(run, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_Enum_u64_String(x, &mut o); o.text }
+pub async fn param_started_res_pair_Enum_u64_String(x: Result<(Enum, u64), String>, reply: u64) -> String { assert_eq!(reply, 4242); turn().await; let mut o = Out::<()>::new(); sh_res_pair_Enum_u64_String(x, &mut o); o.text }
 
 #[blood::expose(methods = [new, push_back, pop_back])]
 pub type element_res_pair_Enum_u64_String = std::collections::VecDeque<Result<(Enum, u64), String>>;
@@ -2466,7 +2513,7 @@ pub fn both_pair_box_Enum_u64(seed: u64, pattern: u64, mut f: impl FnMut((Box<En
 pub async fn started_pair_res_Enum_String_u64(seed: u64, pattern: u64) -> (Result<Enum, String>, u64) { turn().await; let s = &mut Src::<()>::new(seed, pattern); mk_pair_res_Enum_String_u64(s) }
 
 #[blood::visible]
-pub async fn param_started_arr_opt_Copied(x: [Option<Copied>; 2], call: u64) -> String { assert_eq!(call, 4242); turn().await; let mut o = Out::<()>::new(); sh_arr_opt_Copied(x, &mut o); o.text }
+pub async fn param_started_arr_opt_Copied(x: [Option<Copied>; 2], all: u64) -> String { assert_eq!(all, 4242); turn().await; let mut o = Out::<()>::new(); sh_arr_opt_Copied(x, &mut o); o.text }
 
 #[blood::expose(methods = [new, push_back, pop_back])]
 pub type element_arr_opt_Copied = std::collections::VecDeque<[Option<Copied>; 2]>;
@@ -2484,10 +2531,10 @@ pub async fn awaited_pair_opt_Obj_u64(seed: u64, pattern: u64) -> (Option<Obj>, 
 pub async fn started_pair_opt_Obj_u64(seed: u64, pattern: u64) -> (Option<Obj>, u64) { turn().await; let s = &mut Src::<()>::new(seed, pattern); mk_pair_opt_Obj_u64(s) }
 
 #[blood::visible]
-pub fn param_arr_opt_Obj(x: [Option<Obj>; 2], element: u64) -> String { assert_eq!(element, 4242); let mut o = Out::<()>::new(); sh_arr_opt_Obj(x, &mut o); o.text }
+pub fn param_arr_opt_Obj(x: [Option<Obj>; 2], boxed: u64) -> String { assert_eq!(boxed, 4242); let mut o = Out::<()>::new(); sh_arr_opt_Obj(x, &mut o); o.text }
 
 #[blood::visible]
-pub async fn param_awaited_arr_opt_Obj(x: [Option<Obj>; 2], lent: u64) -> String { assert_eq!(lent, 4242); turn().await; let mut o = Out::<()>::new(); sh_arr_opt_Obj(x, &mut o); o.text }
+pub async fn param_awaited_arr_opt_Obj(x: [Option<Obj>; 2], key: u64) -> String { assert_eq!(key, 4242); turn().await; let mut o = Out::<()>::new(); sh_arr_opt_Obj(x, &mut o); o.text }
 
 #[blood::expose(methods = [new, push_back, pop_back])]
 pub type element_arr_opt_Obj = std::collections::VecDeque<[Option<Obj>; 2]>;
@@ -2520,25 +2567,25 @@ pub fn fallible_pair_opt_Shelf_u64<T>(seed: u64, pattern: u64, values: Vec<T>) -
 pub fn error_pair_opt_Shelf_u64<T>(seed: u64, pattern: u64, values: Vec<T>) -> Result<u64, (Option<Shelf<T>>, u64)> { let s = &mut Src::new(seed, pattern); s.values = values.into_iter().map(Some).collect(); Err(mk_pair_opt_Shelf_u64(s)) }
 
 #[blood::visible]
-pub fn param_arr_opt_Shelf<T>(x: [Option<Shelf<T>>; 2], held0: u64) -> (String, Vec<T>) { assert_eq!(held0, 4242); let mut o = Out::new(); sh_arr_opt_Shelf(x, &mut o); (o.text, o.values) }
+pub fn param_arr_opt_Shelf<T>(x: [Option<Shelf<T>>; 2], given_words: u64) -> (String, Vec<T>) { assert_eq!(given_words, 4242); let mut o = Out::new(); sh_arr_opt_Shelf(x, &mut o); (o.text, o.values) }
 
 #[blood::visible]
-pub async fn param_awaited_arr_opt_Shelf<T>(x: [Option<Shelf<T>>; 2], out: u64) -> (String, Vec<T>) { assert_eq!(out, 4242); turn().await; let mut o = Out::new(); sh_arr_opt_Shelf(x, &mut o); (o.text, o.values) }
+pub async fn param_awaited_arr_opt_Shelf<T>(x: [Option<Shelf<T>>; 2], number: u64) -> (String, Vec<T>) { assert_eq!(number, 4242); turn().await; let mut o = Out::new(); sh_arr_opt_Shelf(x, &mut o); (o.text, o.values) }
 
 #[blood::visible]
-pub async fn param_started_arr_opt_Shelf<T: Send + 'static>(x: [Option<Shelf<T>>; 2], owner: u64) -> (String, Vec<T>) { assert_eq!(owner, 4242); turn().await; let mut o = Out::new(); sh_arr_opt_Shelf(x, &mut o); (o.text, o.values) }
+pub async fn param_started_arr_opt_Shelf<T: Send + 'static>(x: [Option<Shelf<T>>; 2], one: u64) -> (String, Vec<T>) { assert_eq!(one, 4242); turn().await; let mut o = Out::new(); sh_arr_opt_Shelf(x, &mut o); (o.text, o.values) }
 
 #[blood::visible]
 pub async fn awaited_pair_opt_Roll_u64<T>(seed: u64, pattern: u64, values: Vec<T>) -> (Option<Box<Row<T>>>, u64) { turn().await; let s = &mut Src::new(seed, pattern); s.values = values.into_iter().map(Some).collect(); mk_pair_opt_Roll_u64(s) }
 
 #[blood::visible]
-pub fn param_arr_opt_Roll<T>(x: [Option<Box<Row<T>>>; 2], run: u64) -> (String, Vec<T>) { assert_eq!(run, 4242); let mut o = Out::new(); sh_arr_opt_Roll(x, &mut o); (o.text, o.values) }
+pub fn param_arr_opt_Roll<T>(x: [Option<Box<Row<T>>>; 2], reply: u64) -> (String, Vec<T>) { assert_eq!(reply, 4242); let mut o = Out::new(); sh_arr_opt_Roll(x, &mut o); (o.text, o.values) }
 
 #[blood::visible]
-pub async fn param_awaited_arr_opt_Roll<T>(x: [Option<Box<Row<T>>>; 2], this: u64) -> (String, Vec<T>) { assert_eq!(this, 4242); turn().await; let mut o = Out::new(); sh_arr_opt_Roll(x, &mut o); (o.text, o.values) }
+pub async fn param_awaited_arr_opt_Roll<T>(x: [Option<Box<Row<T>>>; 2], taken: u64) -> (String, Vec<T>) { assert_eq!(taken, 4242); turn().await; let mut o = Out::new(); sh_arr_opt_Roll(x, &mut o); (o.text, o.values) }
 
 #[blood::visible]
-pub async fn param_started_arr_opt_Roll<T: Send + 'static>(x: [Option<Box<Row<T>>>; 2], to: u64) -> (String, Vec<T>) { assert_eq!(to, 4242); turn().await; let mut o = Out::new(); sh_arr_opt_Roll(x, &mut o); (o.text, o.values) }
+pub async fn param_started_arr_opt_Roll<T: Send + 'static>(x: [Option<Box<Row<T>>>; 2], text: u64) -> (String, Vec<T>) { assert_eq!(text, 4242); turn().await; let mut o = Out::new(); sh_arr_opt_Roll(x, &mut o); (o.text, o.values) }
 
 #[blood::expose(methods = [new, push_back, pop_back])]
 pub type element_arr_opt_Roll<T> = std::collections::VecDeque<[Option<Box<Row<T>>>; 2]>;
@@ -2595,13 +2642,13 @@ pub async fn awaited_pair_opt_RefObj_u64<'a>(seed: u64, pattern: u64, owner: &'a
 pub fn result_opt_res_RefObj_String<'a>(seed: u64, pattern: u64, owner: &'a Obj) -> Option<Result<&'a Obj, String>> { let s = &mut Src::<()>::new(seed, pattern); mk_opt_res_RefObj_String(s) }
 
 #[blood::visible]
-pub async fn awaited_pair_opt_MutT_u64<'a, T: 'a>(seed: u64, pattern: u64, shelf: &'a mut Shelf<T>) -> (Option<&'a mut T>, u64) { turn().await; let s = &mut Src::new(seed, pattern); s.changed = shelf.0.iter_mut().map(Some).collect(); mk_pair_opt_MutT_u64(s) }
+pub async fn awaited_pair_opt_MutT_u64<'a, T: 'a>(seed: u64, pattern: u64, shelf: &'a mut Shelf<T>) -> (Option<&'a mut T>, u64) { turn().await; let s = &mut Src::new(seed, pattern); s.changed = &mut shelf.0; mk_pair_opt_MutT_u64(s) }
 
 #[blood::visible]
-pub fn result_pair_arr_MutT_u64<'a, T: 'a>(seed: u64, pattern: u64, shelf: &'a mut Shelf<T>) -> ([&'a mut T; 2], u64) { let s = &mut Src::new(seed, pattern); s.changed = shelf.0.iter_mut().map(Some).collect(); mk_pair_arr_MutT_u64(s) }
+pub fn result_pair_arr_MutT_u64<'a, T: 'a>(seed: u64, pattern: u64, shelf: &'a mut Shelf<T>) -> ([&'a mut T; 2], u64) { let s = &mut Src::new(seed, pattern); s.changed = &mut shelf.0; mk_pair_arr_MutT_u64(s) }
 
 #[blood::visible]
-pub fn result_opt_res_MutT_String<'a, T: 'a>(seed: u64, pattern: u64, shelf: &'a mut Shelf<T>) -> Option<Result<&'a mut T, String>> { let s = &mut Src::new(seed, pattern); s.changed = shelf.0.iter_mut().map(Some).collect(); mk_opt_res_MutT_String(s) }
+pub fn result_opt_res_MutT_String<'a, T: 'a>(seed: u64, pattern: u64, shelf: &'a mut Shelf<T>) -> Option<Result<&'a mut T, String>> { let s = &mut Src::new(seed, pattern); s.changed = &mut shelf.0; mk_opt_res_MutT_String(s) }
 
 #[blood::visible]
 pub fn arg_opt_opt_MutObj(seed: u64, pattern: u64, f: impl Fn(Option<Option<&mut Obj>>) -> String) -> String { let s = &mut Src::<()>::new(seed, pattern); f(mk_opt_opt_MutObj(s)) }
@@ -2611,3 +2658,15 @@ pub fn kept_arg_opt_opt_MutObj(seed: u64, pattern: u64, mut f: Box<dyn FnMut(Opt
 
 #[blood::visible]
 pub fn result_opt_res_MutObj_String<'a>(seed: u64, pattern: u64, owner: &'a mut Obj) -> Option<Result<&'a mut Obj, String>> { let s = &mut Src::<()>::new(seed, pattern); mk_opt_res_MutObj_String(s) }
+
+#[blood::visible]
+pub fn result_pair_arr_MutsT_u64<'a, T: 'a>(seed: u64, pattern: u64, shelf: &'a mut Shelf<T>) -> ([&'a mut [T]; 2], u64) { let s = &mut Src::new(seed, pattern); s.changed = &mut shelf.0; mk_pair_arr_MutsT_u64(s) }
+
+#[blood::visible]
+pub fn result_opt_res_MutsT_String<'a, T: 'a>(seed: u64, pattern: u64, shelf: &'a mut Shelf<T>) -> Option<Result<&'a mut [T], String>> { let s = &mut Src::new(seed, pattern); s.changed = &mut shelf.0; mk_opt_res_MutsT_String(s) }
+
+#[blood::visible]
+pub fn result_pair_arr_MutsU64_u64<'a>(seed: u64, pattern: u64, owner: &'a mut Obj) -> ([&'a mut [u64]; 2], u64) { let s = &mut Src::<()>::new(seed, pattern); mk_pair_arr_MutsU64_u64(s) }
+
+#[blood::visible]
+pub fn result_opt_res_MutsU64_String<'a>(seed: u64, pattern: u64, owner: &'a mut Obj) -> Option<Result<&'a mut [u64], String>> { let s = &mut Src::<()>::new(seed, pattern); mk_opt_res_MutsU64_String(s) }

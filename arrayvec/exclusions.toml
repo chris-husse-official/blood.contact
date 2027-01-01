@@ -19,10 +19,8 @@ tests = [
 ]
 
 [[gap]]
-gap = "slices-that-change"
+gap = "debug-text"
 stops = [
-    "no method `.as_mut_slice` on `arrayvec.IntoIter3<i32>`",
-    "no method `.as_mut_slice` on `arrayvec.IntoIter2<arrayvec_port.tests.Cell>`",
     "no method `.to_debug` on `arrayvec.IntoIter3<i32>`",
     "no method `.to_debug` on `arrayvec.IntoIter2<arrayvec_port.tests.Cell>`",
 ]

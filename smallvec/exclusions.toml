@@ -12,18 +12,6 @@ tests = [
 ]
 
 [[gap]]
-gap = "slices-that-change"
-stops = [
-    "no method `.as_mut_slice`",
-    "only a local, a `mut` or `move` parameter, and a field",
-]
-tests = [
-    "tests::test_as_mut",
-    "tests::test_borrow_mut",
-    "tests::test_into_iter_as_slice",
-]
-
-[[gap]]
 gap = "unsafe-functions"
 stops = [
     "from_const_with_len_unchecked",

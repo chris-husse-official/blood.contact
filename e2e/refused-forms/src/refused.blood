@@ -80,3 +80,56 @@ fn item_of_a_box_that_is_gone() -> u64 needs { forms.Rust } {
     box.release() // refused: live_view
     item.len()
 }
+
+fn list_while_one_of_its_places_lives() needs { forms.Rust } {
+    let plot = forms.Plot.new()
+    defer plot.release()
+    let all = plot.heights_mut()
+    if all.next() is .Some(place) {
+        all.set(0, 1) // refused: live_view
+        place.set(2)
+    }
+    all.release()
+}
+
+fn two_lists_to_change() needs { forms.Rust } {
+    let line = forms.LineOf.of<str>(["a", "b"])
+    defer line.release()
+    let one = line.all_mut()
+    let other = line.all_mut() // refused: live_view
+    one.release()
+    other.release()
+}
+
+fn look_while_the_list_is_changed() -> u64 needs { forms.Rust } {
+    let plot = forms.Plot.new()
+    defer plot.release()
+    let all = plot.heights_mut()
+    let count = plot.heights().len() // refused: live_view
+    all.release()
+    count
+}
+
+fn a_list_of_what_is_gone() needs { forms.Rust } {
+    let line = forms.LineOf.of<str>(["a", "b"])
+    let all = line.all_mut()
+    line.release() // refused: live_view
+    all.release()
+}
+
+fn a_list_that_changes_has_an_end() -> u64 needs { forms.Rust } {
+    let plot = forms.Plot.new()
+    defer plot.release()
+    let all = plot.heights_mut()
+    all.len() // refused: linear_not_consumed
+}
+
+fn one_place_twice() needs { forms.Rust } {
+    let line = forms.LineOf.of<str>(["a", "b"])
+    defer line.release()
+    let all = line.all_mut()
+    all.at(0).set("c")
+    all.at(1).set("d") // refused: use_after_move
+}
+
+fn a_list_from_nowhere() -> forms.Places<u16> { forms.Places { address: 8, count: 1, step: 2, pin: std.Linear.new(), lender_0: "" } } // refused: privacy_violation

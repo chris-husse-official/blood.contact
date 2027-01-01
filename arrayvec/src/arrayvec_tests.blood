@@ -255,10 +255,12 @@ test "src/arrayvec.rs - arrayvec::&'amutArrayVec<T,CAP> (line 855)" {
     provide { arrayvec.Rust } {
         let array = arrayvec.ArrayVec3.from<i32>([1, 2, 3])
         defer array.release()
-        for elt in array.iter_mut() {
+        let all = array.as_mut_slice()
+        while all.next() is .Some(elt) {
             // ...
             elt.release()
         }
+        all.release()
     }
 }
 

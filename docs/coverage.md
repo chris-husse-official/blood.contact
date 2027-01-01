@@ -6,7 +6,7 @@ A test of the crate passes from Blood, or is stopped by a gap, or calls somethin
 
 | Crate | Version | Tests | Pass | Gap | Internal | Rust only | Target | By hand |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| arrayvec | 0.7.9 | 113 | 98 | 6 | 2 | 7 | 0 | 10 |
+| arrayvec | 0.7.9 | 113 | 98 | 6 | 2 | 7 | 0 | 9 |
 | crossbeam-channel | 0.5.17 | 464 | 438 | 6 | 0 | 20 | 0 | 8 |
 | dashmap | 6.2.1 | 66 | 65 | 0 | 1 | 0 | 0 | 3 |
 | indexmap | 2.15.0 | 248 | 227 | 3 | 1 | 17 | 0 | 13 |
@@ -14,8 +14,8 @@ A test of the crate passes from Blood, or is stopped by a gap, or calls somethin
 | quick_cache | 0.6.24 | 58 | 46 | 2 | 10 | 0 | 0 | 12 |
 | regex | 1.13.2 | 321 | 307 | 0 | 7 | 7 | 0 | 9 |
 | ropey | 1.6.1 | 424 | 372 | 0 | 52 | 0 | 0 | 17 |
-| slotmap | 1.1.1 | 205 | 177 | 26 | 1 | 1 | 0 | 28 |
-| smallvec | 1.16.7 | 93 | 66 | 8 | 0 | 19 | 0 | 9 |
+| slotmap | 1.1.1 | 205 | 178 | 25 | 1 | 1 | 0 | 28 |
+| smallvec | 1.16.7 | 93 | 69 | 5 | 0 | 19 | 0 | 9 |
 
 `By hand` counts the functions and types in the bridge that `blood::expose` does not make.
 
@@ -28,12 +28,12 @@ Here it counts those of all bridges, also of crates whose own tests are not port
 | `unsafe-functions` | 20 | 0 | Given up for now. Functions that Rust calls `unsafe`, as `get_unchecked`. |
 | `ends-and-clone` | 12 | 0 | A value of Blood that says how it ends (`std.Ends`, as one that counts its ends does) and can be copied by Rust: `SlotMap<CountDrop>::clone`. |
 | `own-type-in-bounds` | 6 | 0 | A type of Blood whose own field is a type of Rust's with the type itself as a parameter: `struct Link { next: Receiver<Link> }`, a channel that is sent through a channel. |
-| `slices-that-change` | 5 | 1 | `&mut [T]` and `&mut [u64]` as a result: `values_as_mut_slice`, `as_mut_slice`, `deref_mut`. |
 | `lists-of-objects` | 4 | 5 | Slices of objects of Rust, `&[DefaultKey]` and `&[Page]`, and lists of tuples of them, `Vec<(Occur, Query)>`. A `Vec<Object>` crosses if it has a name: `pub type Exprs = Vec<Expr>`. |
 | `crate-serde` | 3 | 18 | Serde of a type of the crate: `serde_json::to_string(&map)`, and an object of Rust (a key) inside a value of Blood that Rust writes. By hand, one function for each type and direction. |
 | `closure-in-type` | 3 | 3 | A type that holds the closure it was made with: `ExtractIf<'_, K, V, F>`. By hand, everything is taken out in one call. |
 | `equivalent` | 3 | 1 | A lookup by another type of Blood than that of the keys, by the crate's own `Equivalent` or std's `Borrow` (`Pair { .. }` for a tuple). |
 | `borsh` | 2 | 2 | Values of Blood in a format that isn't serde's: `borsh::to_vec(&map)` for a map that holds them. |
+| `debug-text` | 1 | 1 | `{:?}` of an object: `to_string` is there for `Display` alone. By hand. |
 | `changed-by-a-thread` | 1 | 0 | `&mut` of an object in another thread, as a scoped thread of Rust's takes it. A thread of Blood can only be lent what does not change, and given what does not borrow. |
 | `errors-that-borrow` | 1 | 0 | An error that borrows from an argument: `try_push_str` gives the text back that did not fit. Blood gets what the error says. |
 | `other-instances` | 0 | 31 | A type parameter that could be several types, where the mark `with = [writer(D = TantivyDocument)]` does not help: the type is a tuple or an alias of its own, the bound has a lifetime (`V: Value<'a>`), the trait has the parameter (`a == b` with another hasher), or the result borrows from what the picked type borrows. |
@@ -59,7 +59,6 @@ Here it counts those of all bridges, also of crates whose own tests are not port
 | `borrowed-values` | 0 | 1 | A container of Blood's borrowed texts, as `IndexSet<&str>`: a type of its own for each such instance, filled by a function written by hand. |
 | `code-before-main` | 0 | 1 | Code of a crate that runs before `main` (`#[ctor]`, `inventory::submit!`, `linkme`): it is not in the program, so services that make themselves known that way are missing. |
 | `copy-lends` | 0 | 1 | A method of a `Copy` type of the crate that lends a part of it, as `ArrayString::as_str`. By hand, or `to_string`, which copies. |
-| `debug-text` | 0 | 1 | `{:?}` of an object: `to_string` is there for `Display` alone. By hand. |
 | `future-parameters` | 0 | 1 | A future as an argument: `get_or_insert_async(&key, async { .. })`. By hand, with a closure that the future calls. |
 | `lists-of-texts` | 0 | 1 | A `&[String]` that Rust lends, as `RegexSet::patterns`. By hand, as a copy. |
 | `object-beside-list` | 0 | 1 | A tuple with an object and data of any size in it, as `(Document, Vec<Diagnostic>)`, also in a `Result`: two functions, or a struct that is an object. |

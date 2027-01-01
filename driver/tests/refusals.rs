@@ -51,7 +51,7 @@ fn types_that_cannot_cross() {
     refused_fn("pub fn f(x: &&str)", &["`&&str`", "without the first `&`"]);
     refused_fn("pub fn f(x: &mut &[u8])", &["`&mut &[u8]`", "without the first `&`"]);
     refused_fn("pub fn f(x: &mut Obj) -> Option<&mut P>", &["`&mut P`", "offer a function"]);
-    refused_fn("pub fn f(x: &mut [u8]) -> &mut [u8]", &["`&mut [u8]`", "offer a function"]);
+    refused_fn("pub fn f(x: &mut [u8]) -> &mut [u8]", &["borrows from `x`", "`&mut` slice. Take a `&` slice"]);
     let lent = "#[blood::visible] pub struct Lent<'a>(&'a str);";
     refused(
         &format!("{lent} #[blood::visible] pub fn f(x: &str) -> Result<u8, Lent<'_>> {{ Ok(1) }}"),

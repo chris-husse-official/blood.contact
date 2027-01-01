@@ -64,10 +64,3 @@ tests = [
     "src/dense.rs - dense::DenseSlotMap<K,V>::keys_as_slice (line 871)",
     "src/dense.rs - dense::DenseSlotMap<K,V>::values_as_slice (line 894)",
 ]
-
-[[gap]]
-gap = "slices-that-change"
-stops = ["no method `.values_as_mut_slice`"]
-tests = [
-    "src/dense.rs - dense::DenseSlotMap<K,V>::values_as_mut_slice (line 918)",
-]

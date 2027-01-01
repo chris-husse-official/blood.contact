@@ -258,7 +258,7 @@ test "tests/tests.rs - test_retain" {
         let v = arrayvec.ArrayVec8.from<u64>([0; 8])
         defer v.release()
         {
-            let all = v.iter_mut()
+            let all = v.as_mut_slice()
             defer all.release()
             let i = 0u64
             while all.next() is .Some(elt) {

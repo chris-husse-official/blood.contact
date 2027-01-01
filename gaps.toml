@@ -61,11 +61,6 @@ what = "Slices of objects of Rust, `&[DefaultKey]` and `&[Page]`, and lists of t
 needs = "An object is an address of a place of its size and alignment, which Blood does not see. A slice of them can be lent as `&[T]` of a type parameter is: a length, and a call (or a step known from the view) for each element, each a reference that borrows. For `Copy` objects, whose bytes Blood holds already, a copy of the list would do."
 case = "Rust: `pub fn keys_as_slice(&self) -> &[DefaultKey]`. Blood: `map.keys_as_slice()[0]`."
 
-[slices-that-change]
-what = "`&mut [T]` and `&mut [u64]` as a result: `values_as_mut_slice`, `as_mut_slice`, `deref_mut`."
-needs = "`&mut T` is a `Place<T>`, and `&[T]` is `Values<T>`. This one is both: a list of places, of which one at a time is used (`at(i)` that borrows the list), or several that are known to differ (`iter_mut`). Of numbers, Blood's own `[T]` for changing (`view_of_mut`) can be made over Rust's memory."
-case = "Rust: `pub fn all(list: &mut Vec<T>) -> &mut [T]`. Blood: `all(mut list).at(0).set(x)`."
-
 [changed-by-a-thread]
 what = "`&mut` of an object in another thread, as a scoped thread of Rust's takes it. A thread of Blood can only be lent what does not change, and given what does not borrow."
 needs = "A rule of Blood's, not of the bridge: a `fork` may not change what it captures, because nothing says that the one who lends waits. An object that borrows isn't `std.Portable` and goes through no `Channel` and into no `Mutex`. `scope` does wait for its forks, so a `mut` capture by one of them alone would be sound (blood-fork/compiler/check, `worker_violation`)."

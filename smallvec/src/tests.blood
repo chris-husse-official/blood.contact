@@ -980,3 +980,56 @@ test "tests::test_insert_out_of_bounds" {
         assert smallvec_port.panicked({ => v.insert(10, 6) })?.contains("panicked")
     }
 }
+
+/// The values of a slice that could be changed.
+priv fn seen(move slice: smallvec.Places<u32>) -> Vec<u32> {
+    defer slice.release()
+    [slice.get(i).to_owned() for i in 0..slice.len()]
+}
+
+test "tests::test_as_mut" {
+    provide { smallvec.Rust } {
+        let a = smallvec.U32s2.new()
+        defer a.release()
+        a.push(1)
+        assert seen(a.as_mut_slice()) == [1]
+        a.push(2)
+        assert seen(a.as_mut_slice()) == [1, 2]
+        a.push(3)
+        assert seen(a.as_mut_slice()) == [1, 2, 3]
+        a.as_mut_slice().at(1).set(4)
+        assert seen(a.as_mut_slice()) == [1, 4, 3]
+    }
+}
+
+test "tests::test_borrow_mut" {
+    provide { smallvec.Rust } {
+        let a = smallvec.U32s2.new()
+        defer a.release()
+        a.push(1)
+        assert seen(a.as_mut_slice()) == [1]
+        a.push(2)
+        assert seen(a.as_mut_slice()) == [1, 2]
+        a.push(3)
+        assert seen(a.as_mut_slice()) == [1, 2, 3]
+        a.as_mut_slice().at(1).set(4)
+        assert seen(a.as_mut_slice()) == [1, 4, 3]
+    }
+}
+
+test "tests::test_into_iter_as_slice" {
+    provide { smallvec.Rust } {
+        let vec = smallvec.U32s2.from_slice_([1, 2, 3])
+        defer vec.release()
+        let iter = vec.duplicate().into_iter()
+        defer iter.release()
+        assert iter.as_slice() == [1, 2, 3]
+        assert seen(iter.as_mut_slice()) == [1, 2, 3]
+        let _ = iter.next()
+        assert iter.as_slice() == [2, 3]
+        assert seen(iter.as_mut_slice()) == [2, 3]
+        let _ = iter.next_back()
+        assert iter.as_slice() == [2]
+        assert seen(iter.as_mut_slice()) == [2]
+    }
+}
