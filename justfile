@@ -201,9 +201,10 @@ _suite package mode dir=suites:
     cd "$3/$1"
     start=$(date +%s%N)
     status=0
-    # `sql` takes as long as all others side by side: they let it go first.
+    # `sql` takes as long as all others side by side: they let it go first. The tests of `crossbeam-channel` wait for
+    # times, and expect that something has happened by then.
     first=(nice -n 10)
-    if [[ $1 == sql ]]; then first=(); fi
+    if [[ $1 == sql || $1 == crossbeam-channel ]]; then first=(); fi
     said=$("${first[@]}" "{{blood_path}}" test $flag --db "$db" < /dev/null 2>&1) || status=$?
     ms=$((($(date +%s%N) - start) / 1000000))
     if ((status)); then
@@ -462,7 +463,7 @@ edits seed="809" seconds="40" lanes="4": _tools
     "{{root}}/target/release/edits" --blood "{{blood_path}}" --cargo-blood "{{root}}/target/release/cargo-blood" --work "{{work_path}}/edits" --seed "$1" --seconds "$2" --lanes "$3" --new-every 25
 
 # The ports that run on wasm32, too.
-wasm_ports := "indexmap slotmap lru arrayvec smallvec regex ropey dashmap quick_cache"
+wasm_ports := "indexmap slotmap lru arrayvec smallvec regex ropey dashmap quick_cache crossbeam-channel"
 
 # The suites without sockets on wasm32: in node, as C that wasm2c makes and clang compiles, and in a program of Blood with wasmtime in it
 wasm: _tools _wasm-libraries _wasm-host _wasm-all
@@ -517,7 +518,7 @@ _wasm-suite package dir=suites:
         to=${name%_tests} to=${to//tests/suite}
         write "$dir/src/$to.blood" "$(awk -v file="${name//\//_}" -v app="$app" -v calls="$dir/calls" -v left_out="$dir/left-out" -f "{{root}}/e2e/wasm/tests.awk" "$from/src/$file")"
     done
-    write "$dir/src/main.blood" "$(awk -v app="$app" -v crate="$1" -f "{{root}}/e2e/wasm/main.awk" "$dir/calls")"
+    write "$dir/src/main.blood" "$(awk -v app="$app" -v crate="${1//-/_}" -f "{{root}}/e2e/wasm/main.awk" "$dir/calls")"
     cd "$dir"
     tests=$(wc -l < calls)
     if (($(cat calls left-out | wc -l) != $(cd "$from/src" && cat "${files[@]}" | grep -c '^test "'))); then echo "$1 wasm: FAILED: tests.awk has not seen every test"; exit 1; fi

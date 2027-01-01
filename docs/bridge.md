@@ -39,7 +39,7 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 | `expose(traits = [A, B])` | as `expose` | Also the methods of these traits. They have to be in scope (`pub use`). One with parameters, as `Index` or `From`, gives a method for each `impl` that fits: see below |
 | `expose(with = [layer(L = Retry)])` | as `expose` | The type of a parameter that could be several: `L` is the name of a type parameter or of an argument, `Retry` an exposed type of this module, a primitive, `str` or `String`, also as `&` or `&mut`. See below |
 | `visible(data)`, `expose(data)` | as above | The type crosses by value, with every type that it reaches. A part that Blood cannot see into is an error that names the path to it |
-| `expose(as = Num)` | `pub use` of a type | Inside data, `Num` stands for it. Needs `From<&Theirs> for Num`, and `From<Num> for Theirs` if a function takes one: without that, only results can have it |
+| `expose(as = Num)` | `pub use` of a type, `pub type` of one with all its parameters, as `NodeIndex<u32>` | Wherever it crosses, `Num` stands for it. Needs `From<&Theirs> for Num`, and `From<Num> for Theirs` if a function takes one: without that, only results can have it |
 | `expose(exact = [u64])` | `pub type` with a type parameter | Real instances for these whole numbers, as fast as in Rust. Each one multiplies the time to build |
 | `#![cfg_attr(blood, blood::keeps_any)]` | the crate itself | It keeps values as `dyn Any` and never asks what they are: see "Types apart" in section 6 |
 | `blood::block_on` | one `fn block_on<F: Future>(f: F) -> F::Output` | How to wait for a future. Without it no `async` function crosses |

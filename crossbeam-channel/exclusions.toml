@@ -1,0 +1,49 @@
+# The tests of crossbeam-channel that do not pass from Blood, and why.
+
+[[gap]]
+gap = "own-type-in-bounds"
+stops = ["no impl of `std.Ends` for `channel_port.tests.Link`"]
+tests = [
+    "tests/array.rs - channel_through_channel",
+    "tests/list.rs - channel_through_channel",
+    "tests/ready.rs - channel_through_channel",
+    "tests/select.rs - channel_through_channel",
+    "tests/select_macro.rs - channel_through_channel",
+    "tests/zero.rs - channel_through_channel",
+]
+
+[[rust-only]]
+why = "a message whose destructor panics, and `catch_unwind` around the end of the channel: a panic ends a program of Blood"
+tests = [
+    "tests/array.rs - panic_on_drop",
+]
+
+[[rust-only]]
+why = "the syntax of the macro `select!`, and how often and when it evaluates what stands in it"
+tests = [
+    "tests/select_macro.rs - case_blocks",
+    "tests/select_macro.rs - default_syntax",
+    "tests/select_macro.rs - deref",
+    "tests/select_macro.rs - evaluate",
+    "tests/select_macro.rs - handles_on_heap",
+    "tests/select_macro.rs - infer_types",
+    "tests/select_macro.rs - move_handles",
+    "tests/select_macro.rs - once_blocks",
+    "tests/select_macro.rs - once_receiver",
+    "tests/select_macro.rs - once_sender",
+    "tests/select_macro.rs - panic_receiver",
+    "tests/select_macro.rs - panic_sender",
+    "tests/select_macro.rs - parse_nesting",
+    "tests/select_macro.rs - references",
+    "tests/select_macro.rs - result_types",
+    "tests/select_macro.rs - same_variable_name",
+    "tests/select_macro.rs - trailing_comma",
+]
+
+[[rust-only]]
+why = "a `select!` in the destructor of a `thread_local!`, while the thread of Rust ends"
+tests = ["tests/thread_locals.rs - use_while_exiting"]
+
+[[rust-only]]
+why = "the test replaces Rust's `#[global_allocator]` and counts what it gives"
+tests = ["tests/golang.rs - select2::main"]

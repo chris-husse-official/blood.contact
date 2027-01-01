@@ -1,0 +1,10 @@
+# See docs/porting.md. The commit is the one that the published version was made of.
+[upstream]
+name = "crossbeam-channel"
+version = "0.5.17"
+repository = "https://github.com/crossbeam-rs/crossbeam"
+commit = "2920c984290229ab4e0ca0452ef09e48a82063f3"
+path = "crossbeam-channel"
+licence = "MIT OR Apache-2.0"
+# How its own tests are run, from the features to the packages.
+test = ["-p", "crossbeam-channel"]

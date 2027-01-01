@@ -1212,7 +1212,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     fn is_duration(&self, adt: AdtDef<'tcx>) -> bool {
         self.tcx.is_diagnostic_item(Symbol::intern("Duration"), adt.did())
             && self.exposed(adt.did()).is_none()
-            && !self.stand_ins.iter().any(|s| s.item == adt.did())
+            && self.stand_in(self.tcx.type_of(adt.did()).instantiate_identity()).is_none()
     }
 
     fn is_vec(&self, adt: AdtDef<'tcx>) -> bool {

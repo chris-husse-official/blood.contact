@@ -1,0 +1,32 @@
+/// The examples in the documentation of `src/err.rs` of crossbeam-channel, MIT or Apache-2.0.
+namespace channel_port
+
+// Differs: the message comes back in an option instead of an error, so there is no `into_inner`.
+test "crossbeam-channel/src/err.rs - err::SendError<T>::into_inner (line 137)" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.unbounded<str>()
+        defer s.release()
+        r.release()
+        if crossbeam_channel.send_back(s, "foo") is .Some(err) { assert err == "foo" }
+    }
+}
+
+// Differs: the message comes back in an option instead of an error, so there is no `into_inner`.
+test "crossbeam-channel/src/err.rs - err::TrySendError<T>::into_inner (line 185)" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.bounded<str>(0)
+        defer s.release()
+        defer r.release()
+        if crossbeam_channel.try_send_back(s, "foo") is .Some((_, err)) { assert err == "foo" }
+    }
+}
+
+// Differs: the message comes back in an option instead of an error, so there is no `into_inner`.
+test "crossbeam-channel/src/err.rs - err::SendTimeoutError<T>::into_inner (line 248)" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.unbounded<str>()
+        defer s.release()
+        defer r.release()
+        if crossbeam_channel.send_timeout_back(s, "foo", std.time.seconds(1)) is .Some((_, err)) { assert err == "foo" }
+    }
+}

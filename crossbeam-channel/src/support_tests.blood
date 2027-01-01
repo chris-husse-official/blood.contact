@@ -1,0 +1,123 @@
+/// For all tests, whatever they are about.
+namespace channel_port
+
+/// Puts a handle where a task takes it from, as a `move` closure of Rust's does: a `fork` takes nothing that has to end.
+pub fn handed<T: ?Discard + std.Portable + std.Shareable + std.Storable + std.Ends>(move handle: T) -> crossbeam_channel.Receiver<T> needs { crossbeam_channel.Rust } {
+    let (s, there) = crossbeam_channel.bounded<T>(1)
+    defer s.release()
+    let assert .Ok(_) = (try s.send(move handle))
+    there
+}
+
+/// A clone for each of `n` tasks, made before the first of them starts.
+pub fn copies<T: std.Clone + std.Portable + std.Shareable + std.Storable>(sender: crossbeam_channel.Sender<T>, n: u64) -> crossbeam_channel.Receiver<crossbeam_channel.Sender<T>> needs { crossbeam_channel.Rust } {
+    let (s, there) = crossbeam_channel.bounded<crossbeam_channel.Sender<T>>(n)
+    defer s.release()
+    for _ in 0..n {
+        let assert .Ok(_) = (try s.send(sender.duplicate()))
+    }
+    there
+}
+
+/// What `RUST_TEST_STRESS` says in Rust, which nobody sets.
+pub fn stress_factor() -> u64 { 1 }
+
+/// What was handed over.
+pub fn take<T: ?Discard + std.Portable + std.Shareable + std.Storable + std.Ends>(there: crossbeam_channel.Receiver<T>) -> T needs { crossbeam_channel.Rust } {
+    let assert .Ok(handle) = (try there.try_recv())
+    handle
+}
+
+/// `unwrap`.
+pub fn ok<T: ?Discard, E>(move result: std.Result<T, E>) -> T {
+    match move result {
+        .Ok(value) => value,
+        .Err(_) => { assert false },
+    }
+}
+
+/// `unwrap` of an option.
+pub fn some<T: ?Discard>(move value: Option<T>) -> T {
+    let assert .Some(it) = move value
+    it
+}
+
+/// `thread::sleep`.
+pub fn pause(time: std.time.Duration) needs { std.tasks.Tasks } {
+    let _ = try std.tasks.sleep(time)
+}
+
+/// Counts how often one of them ends.
+pub struct DropCounter { priv drops: std.sync.Shared<Atomic<u64>> }
+
+impl std.Ends for DropCounter {
+    fn end(move x: Self) {
+        let DropCounter { drops } = move x
+        let _ = std.sync.Shared.with(drops, { n => n.fetch_add(1, .SeqCst) })
+        drops.release()
+    }
+}
+
+pub fn drop_counter(drops: std.sync.Shared<Atomic<u64>>) -> DropCounter { DropCounter { drops: drops.share() } }
+
+/// How many have ended.
+pub fn ended(drops: std.sync.Shared<Atomic<u64>>) -> u64 { std.sync.Shared.with(drops, { n => n.load(.SeqCst) }) }
+
+/// `rng.gen_range(0..all)`, the same ones each time.
+pub fn random_below(seed: u64, all: u64) -> u64 {
+    let tape = std.tape.fresh(seed)
+    tape.pick(all)
+}
+
+/// `drop(counter)`
+pub fn end(move counter: DropCounter) { std.Ends.end(move counter) }
+
+/// `thread::yield_now`: the shortest sleep.
+pub fn yield_now() needs { std.tasks.Tasks } { channel_port.pause(std.time.nanos(1)) }
+
+/// Two messages, whose sender is gone.
+pub fn owned() -> crossbeam_channel.IntoIter<i32> needs { crossbeam_channel.Rust } {
+    let (s, r) = crossbeam_channel.unbounded<i32>()
+    defer s.release()
+    channel_port.ok(try s.send(1))
+    channel_port.ok(try s.send(2))
+    r.into_iter()
+}
+
+/// Whether `time` is `after` `start`, or a second later at most: in Rust it is 60 ms, which a busy machine does not keep.
+pub fn is_close(time: crossbeam_channel.Instant, start: crossbeam_channel.Instant, after: std.time.Duration) -> bool needs { crossbeam_channel.Rust } {
+    let at = channel_port.later(start, after)
+    time.cmp(at) != .Less && time.cmp(channel_port.later(at, std.time.seconds(1))) == .Less
+}
+
+/// `r.iter().collect()`
+pub fn collected_iter(r: crossbeam_channel.Receiver<i32>) -> std.Vec<i32> needs { crossbeam_channel.Rust } {
+    let iter = r.iter()
+    defer iter.release()
+    let all: std.Vec<i32> = []
+    while iter.next() is .Some(x) { all.push(x) }
+    all
+}
+
+/// `r.try_iter().collect()`
+pub fn collected_try_iter(r: crossbeam_channel.Receiver<i32>) -> std.Vec<i32> needs { crossbeam_channel.Rust } {
+    let iter = r.try_iter()
+    defer iter.release()
+    let all: std.Vec<i32> = []
+    while iter.next() is .Some(x) { all.push(x) }
+    all
+}
+
+/// `time + by`
+pub fn later(time: crossbeam_channel.Instant, by: std.time.Duration) -> crossbeam_channel.Instant needs { crossbeam_channel.Rust } {
+    channel_port.some(time.checked_add(by))
+}
+
+/// `r.into_iter().collect()`
+pub fn collected_into_iter(move r: crossbeam_channel.Receiver<i32>) -> std.Vec<i32> needs { crossbeam_channel.Rust } {
+    let iter = r.into_iter()
+    defer iter.release()
+    let all: std.Vec<i32> = []
+    while iter.next() is .Some(x) { all.push(x) }
+    all
+}

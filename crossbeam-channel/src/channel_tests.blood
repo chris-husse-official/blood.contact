@@ -1,0 +1,683 @@
+/// The examples in the documentation of `src/channel.rs` of crossbeam-channel, MIT or Apache-2.0.
+namespace channel_port
+
+/// Computes the n-th Fibonacci number.
+priv fn fib(n: i32) -> i32 { if n <= 1 { n } else { fib(n - 1) + fib(n - 2) } }
+
+test "crossbeam-channel/src/channel.rs - channel::unbounded (line 24)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer r.release()
+        // Computes the n-th Fibonacci number.
+        // Spawn an asynchronous computation.
+        let s_ = channel_port.handed(move s)
+        defer s_.release()
+        scope {
+            let t1 = fork {
+                let s = channel_port.take(s_)
+                defer s.release()
+                channel_port.ok(try s.send(fib(20)))
+            }
+            // Print the result of the computation.
+            let _ = channel_port.ok(try r.recv())
+            t1.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::bounded (line 67)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.bounded<i32>(1)
+        defer r.release()
+        // This call returns immediately because there is enough space in the channel.
+        channel_port.ok(try s.send(1))
+        let s_ = channel_port.handed(move s)
+        defer s_.release()
+        scope {
+            let t1 = fork {
+                let s = channel_port.take(s_)
+                defer s.release()
+                // This call blocks the current thread because the channel is full.
+                // It will be able to complete only after the first message is received.
+                channel_port.ok(try s.send(2))
+            }
+            channel_port.pause(std.time.seconds(1))
+            assert (try r.recv()) == .Ok(1)
+            assert (try r.recv()) == .Ok(2)
+            t1.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::bounded (line 90)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.bounded<i32>(0)
+        defer r.release()
+        let s_ = channel_port.handed(move s)
+        defer s_.release()
+        scope {
+            let t1 = fork {
+                let s = channel_port.take(s_)
+                defer s.release()
+                // This call blocks the current thread until a receive operation appears
+                // on the other side of the channel.
+                channel_port.ok(try s.send(1))
+            }
+            channel_port.pause(std.time.seconds(1))
+            assert (try r.recv()) == .Ok(1)
+            t1.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::after (line 141)" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer s.release()
+        defer r.release()
+        let timeout = std.time.millis(100)
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(r)
+            let now1 = crossbeam_channel.after(timeout)
+            defer now1.release()
+            let _ = sel.recv_clock(now1)
+            let oper = sel.select()
+            if oper.index() == 0 { let msg = (try oper.recv(r)) } else if oper.index() == 1 { let _ = (try oper.recv_clock(now1)) } else {
+                oper.release()
+                assert false
+            }
+        }
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::after (line 156)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        // Converts a number of milliseconds into a `Duration`.
+        // Returns `true` if `a` and `b` are very close `Instant`s.
+        let start = crossbeam_channel.Instant.now()
+        let r = crossbeam_channel.after(std.time.millis(100))
+        defer r.release()
+        channel_port.pause(std.time.millis(500))
+        // This message was sent 100 ms from the start and received 500 ms from the start.
+        assert channel_port.is_close(channel_port.ok(try r.recv()), start, std.time.millis(100))
+        assert channel_port.is_close(crossbeam_channel.Instant.now(), start, std.time.millis(500))
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::at (line 196)" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer s.release()
+        defer r.release()
+        let deadline = channel_port.later(crossbeam_channel.Instant.now(), std.time.millis(500))
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(r)
+            let now1 = crossbeam_channel.at(deadline)
+            defer now1.release()
+            let _ = sel.recv_clock(now1)
+            let oper = sel.select()
+            if oper.index() == 0 { let msg = (try oper.recv(r)) } else if oper.index() == 1 { let _ = (try oper.recv_clock(now1)) } else {
+                oper.release()
+                assert false
+            }
+        }
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::at (line 211)" {
+    provide { crossbeam_channel.Rust } {
+        // Converts a number of milliseconds into a `Duration`.
+        let start = crossbeam_channel.Instant.now()
+        let end = channel_port.later(start, std.time.millis(100))
+        let r = crossbeam_channel.at(end)
+        defer r.release()
+        // This message was sent 100 ms from the start
+        assert channel_port.ok(try r.recv()).eq(end)
+        assert crossbeam_channel.Instant.now().cmp(channel_port.later(start, std.time.millis(100))) == .Greater
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::never (line 243)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer r.release()
+        let s_ = channel_port.handed(move s)
+        defer s_.release()
+        scope {
+            let t1 = fork {
+                let s = channel_port.take(s_)
+                defer s.release()
+                channel_port.pause(std.time.seconds(1))
+                channel_port.ok(try s.send(1))
+            }
+            // Suppose this duration can be a `Some` or a `None`.
+            let duration: Option<std.time.Duration> = .Some(std.time.millis(100))
+            // Create a channel that times out after the specified duration.
+            let timeout = if duration is .Some(d) { crossbeam_channel.after(d) } else { crossbeam_channel.never_clock() }
+            defer timeout.release()
+            {
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let _ = sel.recv(r)
+                let _ = sel.recv_clock(timeout)
+                let oper = sel.select()
+                if oper.index() == 0 { assert (try oper.recv(r)) == .Ok(1) } else if oper.index() == 1 { let _ = (try oper.recv_clock(timeout)) } else {
+                    oper.release()
+                    assert false
+                }
+            }
+            t1.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::tick (line 284)" {
+    provide { crossbeam_channel.Rust } {
+        let start = crossbeam_channel.Instant.now()
+        let ticker = crossbeam_channel.tick(std.time.millis(100))
+        defer ticker.release()
+        for _ in 0..5 {
+            let _ = channel_port.ok(try ticker.recv())
+            let _ = start.elapsed()
+        }
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::tick (line 299)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        // Converts a number of milliseconds into a `Duration`.
+        // Returns `true` if `a` and `b` are very close `Instant`s.
+        let start = crossbeam_channel.Instant.now()
+        let r = crossbeam_channel.tick(std.time.millis(100))
+        defer r.release()
+        // This message was sent 100 ms from the start and received 100 ms from the start.
+        assert channel_port.is_close(channel_port.ok(try r.recv()), start, std.time.millis(100))
+        assert channel_port.is_close(crossbeam_channel.Instant.now(), start, std.time.millis(100))
+        channel_port.pause(std.time.millis(500))
+        // This message was sent 200 ms from the start and received 600 ms from the start.
+        assert channel_port.is_close(channel_port.ok(try r.recv()), start, std.time.millis(200))
+        assert channel_port.is_close(crossbeam_channel.Instant.now(), start, std.time.millis(600))
+        // This message was sent 700 ms from the start and received 700 ms from the start.
+        assert channel_port.is_close(channel_port.ok(try r.recv()), start, std.time.millis(700))
+        assert channel_port.is_close(crossbeam_channel.Instant.now(), start, std.time.millis(700))
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Sender (line 343)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s1, r) = crossbeam_channel.unbounded<i32>()
+        defer r.release()
+        let s2 = s1.duplicate()
+        let s1_ = channel_port.handed(move s1)
+        defer s1_.release()
+        let s2_ = channel_port.handed(move s2)
+        defer s2_.release()
+        scope {
+            let t1 = fork {
+                let s1 = channel_port.take(s1_)
+                defer s1.release()
+                channel_port.ok(try s1.send(1))
+            }
+            let t2 = fork {
+                let s2 = channel_port.take(s2_)
+                defer s2.release()
+                channel_port.ok(try s2.send(2))
+            }
+            let msg1 = channel_port.ok(try r.recv())
+            let msg2 = channel_port.ok(try r.recv())
+            assert msg1 + msg2 == 3
+            t1.join_ok()
+            t2.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Sender<T>::try_send (line 391)" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.bounded<i32>(1)
+        defer s.release()
+        assert (try s.try_send(1)) is .Ok(_)
+        assert crossbeam_channel.try_send_back(s, 2) == .Some((.Full, 2))
+        r.release()
+        assert crossbeam_channel.try_send_back(s, 3) == .Some((.Disconnected, 3))
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Sender<T>::send (line 421)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.bounded<i32>(1)
+        defer s.release()
+        assert (try s.send(1)) is .Ok(_)
+        let r_ = channel_port.handed(move r)
+        defer r_.release()
+        scope {
+            let t1 = fork {
+                let r = channel_port.take(r_)
+                assert (try r.recv()) == .Ok(1)
+                channel_port.pause(std.time.seconds(1))
+                r.release()
+            }
+            assert (try s.send(2)) is .Ok(_)
+            assert crossbeam_channel.send_back(s, 3) == .Some(3)
+            t1.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Sender<T>::send_timeout (line 462)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.bounded<i32>(0)
+        defer s.release()
+        let r_ = channel_port.handed(move r)
+        defer r_.release()
+        scope {
+            let t1 = fork {
+                let r = channel_port.take(r_)
+                channel_port.pause(std.time.seconds(1))
+                assert (try r.recv()) == .Ok(2)
+                r.release()
+            }
+            assert crossbeam_channel.send_timeout_back(s, 1, std.time.millis(500)) == .Some((.Timeout, 1))
+            assert (try s.send_timeout(2, std.time.seconds(1))) is .Ok(_)
+            assert crossbeam_channel.send_timeout_back(s, 3, std.time.millis(500)) == .Some((.Disconnected, 3))
+            t1.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Sender<T>::send_deadline (line 508)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.bounded<i32>(0)
+        defer s.release()
+        let r_ = channel_port.handed(move r)
+        defer r_.release()
+        scope {
+            let t1 = fork {
+                let r = channel_port.take(r_)
+                channel_port.pause(std.time.seconds(1))
+                assert (try r.recv()) == .Ok(2)
+                r.release()
+            }
+            let now = crossbeam_channel.Instant.now()
+            assert crossbeam_channel.send_deadline_back(s, 1, channel_port.later(now, std.time.millis(500))) == .Some((.Timeout, 1))
+            assert (try s.send_deadline(2, channel_port.later(now, std.time.millis(1500)))) is .Ok(_)
+            assert crossbeam_channel.send_deadline_back(s, 3, channel_port.later(now, std.time.millis(2000))) == .Some((.Disconnected, 3))
+            t1.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Sender<T>::is_empty (line 550)" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer s.release()
+        defer r.release()
+        assert s.is_empty()
+        channel_port.ok(try s.send(0))
+        assert !s.is_empty()
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Sender<T>::is_full (line 573)" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.bounded<i32>(1)
+        defer s.release()
+        defer r.release()
+        assert !s.is_full()
+        channel_port.ok(try s.send(0))
+        assert s.is_full()
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Sender<T>::len (line 594)" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer s.release()
+        defer r.release()
+        assert s.len() == 0
+        channel_port.ok(try s.send(1))
+        channel_port.ok(try s.send(2))
+        assert s.len() == 2
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Sender<T>::capacity (line 616)" {
+    provide { crossbeam_channel.Rust } {
+        let (s, gone_r) = crossbeam_channel.unbounded<i32>()
+        defer s.release()
+        gone_r.release()
+        assert s.capacity() == .None
+        let (s, gone_r) = crossbeam_channel.bounded<i32>(5)
+        defer s.release()
+        gone_r.release()
+        assert s.capacity() == .Some(5)
+        let (s, gone_r) = crossbeam_channel.bounded<i32>(0)
+        defer s.release()
+        gone_r.release()
+        assert s.capacity() == .Some(0)
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Sender<T>::same_channel (line 640)" {
+    provide { crossbeam_channel.Rust } {
+        let (s, gone_r) = crossbeam_channel.unbounded<u64>()
+        defer s.release()
+        gone_r.release()
+        let s2 = s.duplicate()
+        defer s2.release()
+        assert s.same_channel(s2)
+        let (s3, gone_r) = crossbeam_channel.unbounded<u64>()
+        defer s3.release()
+        gone_r.release()
+        assert !s.same_channel(s3)
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Receiver (line 695)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer r.release()
+        let s_ = channel_port.handed(move s)
+        defer s_.release()
+        scope {
+            let t1 = fork {
+                let s = channel_port.take(s_)
+                defer s.release()
+                let _ = (try s.send(1))
+                channel_port.pause(std.time.seconds(1))
+                let _ = (try s.send(2))
+            }
+            assert (try r.recv()) == .Ok(1)
+            // Received immediately.
+            assert (try r.recv()) == .Ok(2)
+            t1.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::try_recv (line 753)" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer r.release()
+        assert (try r.try_recv()) == .Err(.Empty)
+        channel_port.ok(try s.send(5))
+        s.release()
+        assert (try r.try_recv()) == .Ok(5)
+        assert (try r.try_recv()) == .Err(.Disconnected)
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::recv (line 802)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer r.release()
+        let s_ = channel_port.handed(move s)
+        defer s_.release()
+        scope {
+            let t1 = fork {
+                let s = channel_port.take(s_)
+                channel_port.pause(std.time.seconds(1))
+                channel_port.ok(try s.send(5))
+                s.release()
+            }
+            assert (try r.recv()) == .Ok(5)
+            assert (try r.recv()) == .Err(.{})
+            t1.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::recv_timeout (line 858)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer r.release()
+        let s_ = channel_port.handed(move s)
+        defer s_.release()
+        scope {
+            let t1 = fork {
+                let s = channel_port.take(s_)
+                channel_port.pause(std.time.seconds(1))
+                channel_port.ok(try s.send(5))
+                s.release()
+            }
+            assert (try r.recv_timeout(std.time.millis(500))) == .Err(.Timeout)
+            assert (try r.recv_timeout(std.time.seconds(1))) == .Ok(5)
+            assert (try r.recv_timeout(std.time.seconds(1))) == .Err(.Disconnected)
+            t1.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::recv_deadline (line 904)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer r.release()
+        let s_ = channel_port.handed(move s)
+        defer s_.release()
+        scope {
+            let t1 = fork {
+                let s = channel_port.take(s_)
+                channel_port.pause(std.time.seconds(1))
+                channel_port.ok(try s.send(5))
+                s.release()
+            }
+            let now = crossbeam_channel.Instant.now()
+            assert (try r.recv_deadline(channel_port.later(now, std.time.millis(500)))) == .Err(.Timeout)
+            assert (try r.recv_deadline(channel_port.later(now, std.time.millis(1500)))) == .Ok(5)
+            assert (try r.recv_deadline(channel_port.later(now, std.time.seconds(5)))) == .Err(.Disconnected)
+            t1.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::is_empty (line 965)" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer s.release()
+        defer r.release()
+        assert r.is_empty()
+        channel_port.ok(try s.send(0))
+        assert !r.is_empty()
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::is_full (line 991)" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.bounded<i32>(1)
+        defer s.release()
+        defer r.release()
+        assert !r.is_full()
+        channel_port.ok(try s.send(0))
+        assert r.is_full()
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::len (line 1015)" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer s.release()
+        defer r.release()
+        assert r.len() == 0
+        channel_port.ok(try s.send(1))
+        channel_port.ok(try s.send(2))
+        assert r.len() == 2
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::capacity (line 1040)" {
+    provide { crossbeam_channel.Rust } {
+        let (gone_s, r) = crossbeam_channel.unbounded<i32>()
+        gone_s.release()
+        defer r.release()
+        assert r.capacity() == .None
+        let (gone_s, r) = crossbeam_channel.bounded<i32>(5)
+        gone_s.release()
+        defer r.release()
+        assert r.capacity() == .Some(5)
+        let (gone_s, r) = crossbeam_channel.bounded<i32>(0)
+        gone_s.release()
+        defer r.release()
+        assert r.capacity() == .Some(0)
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::iter (line 1072)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer r.release()
+        let s_ = channel_port.handed(move s)
+        defer s_.release()
+        scope {
+            let t1 = fork {
+                let s = channel_port.take(s_)
+                channel_port.ok(try s.send(1))
+                channel_port.ok(try s.send(2))
+                channel_port.ok(try s.send(3))
+                s.release()
+                // Disconnect the channel.
+            }
+            // Collect all messages from the channel.
+            // Note that the call to `collect` blocks until the sender is dropped.
+            let v = channel_port.collected_iter(r)
+            assert v == [1, 2, 3]
+            t1.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::try_iter (line 1104)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer r.release()
+        let s_ = channel_port.handed(move s)
+        defer s_.release()
+        scope {
+            let t1 = fork {
+                let s = channel_port.take(s_)
+                defer s.release()
+                channel_port.ok(try s.send(1))
+                channel_port.pause(std.time.seconds(1))
+                channel_port.ok(try s.send(2))
+                channel_port.pause(std.time.seconds(2))
+                channel_port.ok(try s.send(3))
+            }
+            channel_port.pause(std.time.seconds(2))
+            // Collect all messages from the channel without blocking.
+            // The third message hasn't been sent yet so we'll collect only the first two.
+            let v = channel_port.collected_try_iter(r)
+            assert v == [1, 2]
+            t1.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::same_channel (line 1135)" {
+    provide { crossbeam_channel.Rust } {
+        let (gone_s, r) = crossbeam_channel.unbounded<u64>()
+        gone_s.release()
+        defer r.release()
+        let r2 = r.duplicate()
+        defer r2.release()
+        assert r.same_channel(r2)
+        let (gone_s, r3) = crossbeam_channel.unbounded<u64>()
+        gone_s.release()
+        defer r3.release()
+        assert !r.same_channel(r3)
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::Iter (line 1222)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer r.release()
+        let s_ = channel_port.handed(move s)
+        defer s_.release()
+        scope {
+            let t1 = fork {
+                let s = channel_port.take(s_)
+                channel_port.ok(try s.send(1))
+                channel_port.ok(try s.send(2))
+                channel_port.ok(try s.send(3))
+                s.release()
+                // Disconnect the channel.
+            }
+            // Collect all messages from the channel.
+            // Note that the call to `collect` blocks until the sender is dropped.
+            let v = channel_port.collected_iter(r)
+            assert v == [1, 2, 3]
+            t1.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::TryIter (line 1270)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer r.release()
+        let s_ = channel_port.handed(move s)
+        defer s_.release()
+        scope {
+            let t1 = fork {
+                let s = channel_port.take(s_)
+                defer s.release()
+                channel_port.ok(try s.send(1))
+                channel_port.pause(std.time.seconds(1))
+                channel_port.ok(try s.send(2))
+                channel_port.pause(std.time.seconds(2))
+                channel_port.ok(try s.send(3))
+            }
+            channel_port.pause(std.time.seconds(2))
+            // Collect all messages from the channel without blocking.
+            // The third message hasn't been sent yet so we'll collect only the first two.
+            let v = channel_port.collected_try_iter(r)
+            assert v == [1, 2]
+            t1.join_ok()
+        }
+    }
+}
+
+test "crossbeam-channel/src/channel.rs - channel::IntoIter (line 1320)" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        let s_ = channel_port.handed(move s)
+        defer s_.release()
+        scope {
+            let t1 = fork {
+                let s = channel_port.take(s_)
+                channel_port.ok(try s.send(1))
+                channel_port.ok(try s.send(2))
+                channel_port.ok(try s.send(3))
+                s.release()
+                // Disconnect the channel.
+            }
+            // Collect all messages from the channel.
+            // Note that the call to `collect` blocks until the sender is dropped.
+            let v = channel_port.collected_into_iter(move r)
+            assert v == [1, 2, 3]
+            t1.join_ok()
+        }
+    }
+}

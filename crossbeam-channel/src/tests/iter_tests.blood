@@ -1,0 +1,134 @@
+/// Tests for iteration over receivers. From `tests/iter.rs` of crossbeam-channel, MIT or Apache-2.0.
+namespace channel_port
+
+test "tests/iter.rs - nested_recv_iter" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        let (total_s, total_r) = crossbeam_channel.unbounded<i32>()
+        defer total_r.release()
+        let r_ = channel_port.handed(move r)
+        defer r_.release()
+        let total_s_ = channel_port.handed(move total_s)
+        defer total_s_.release()
+        scope {
+            let t1 = fork {
+                let r = channel_port.take(r_)
+                defer r.release()
+                let total_s = channel_port.take(total_s_)
+                defer total_s.release()
+                let acc: i32 = 0
+                let iter2 = r.iter()
+                defer iter2.release()
+                while iter2.next() is .Some(x) { acc += x }
+                channel_port.ok(try total_s.send(acc))
+            }
+            channel_port.ok(try s.send(3))
+            channel_port.ok(try s.send(1))
+            channel_port.ok(try s.send(2))
+            s.release()
+            assert channel_port.ok(try total_r.recv()) == 6
+            t1.join_ok()
+        }
+    }
+}
+
+test "tests/iter.rs - recv_iter_break" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        let (count_s, count_r) = crossbeam_channel.unbounded<i32>()
+        defer count_r.release()
+        let r_ = channel_port.handed(move r)
+        defer r_.release()
+        let count_s_ = channel_port.handed(move count_s)
+        defer count_s_.release()
+        scope {
+            let t1 = fork {
+                let r = channel_port.take(r_)
+                defer r.release()
+                let count_s = channel_port.take(count_s_)
+                defer count_s.release()
+                let count: i32 = 0
+                let iter2 = r.iter()
+                defer iter2.release()
+                while iter2.next() is .Some(x) { if count >= 3 { break } else { count += x } }
+                channel_port.ok(try count_s.send(count))
+            }
+            channel_port.ok(try s.send(2))
+            channel_port.ok(try s.send(2))
+            channel_port.ok(try s.send(2))
+            let _ = (try s.send(2))
+            s.release()
+            assert channel_port.ok(try count_r.recv()) == 4
+            t1.join_ok()
+        }
+    }
+}
+
+test "tests/iter.rs - recv_try_iter" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (request_s, request_r) = crossbeam_channel.unbounded<()>()
+        defer request_r.release()
+        let (response_s, response_r) = crossbeam_channel.unbounded<i32>()
+        defer response_s.release()
+        let request_s_ = channel_port.handed(move request_s)
+        defer request_s_.release()
+        let response_r_ = channel_port.handed(move response_r)
+        defer response_r_.release()
+        scope {
+            let t1 = fork {
+                let request_s = channel_port.take(request_s_)
+                defer request_s.release()
+                let response_r = channel_port.take(response_r_)
+                defer response_r.release()
+                let is_over = false
+                let count: i32 = 0
+                while true {
+                    let iter2 = response_r.try_iter()
+                    defer iter2.release()
+                    while iter2.next() is .Some(x) {
+                        count += x
+                        if count == 6 {
+                            is_over = true
+                            break
+                        }
+                    }
+                    if is_over { break }
+                    channel_port.ok(try request_s.send(()))
+                }
+            }
+            let iter3 = request_r.iter()
+            defer iter3.release()
+            while iter3.next() is .Some(_) { if (try response_s.send(2)) is .Err(_) { break } }
+            t1.join_ok()
+        }
+    }
+}
+
+// Differs: `unbounded` and the two `send` are in `owned`, in support_tests.blood, which gives the iterator alone.
+test "tests/iter.rs - recv_into_iter_owned" {
+    provide { crossbeam_channel.Rust } {
+        let iter = channel_port.owned()
+        defer iter.release()
+        assert iter.next() == .Some(1)
+        assert iter.next() == .Some(2)
+        assert iter.next() is .None
+    }
+}
+
+test "tests/iter.rs - recv_into_iter_borrowed" {
+    provide { crossbeam_channel.Rust } {
+        let (s, r) = crossbeam_channel.unbounded<i32>()
+        defer r.release()
+        channel_port.ok(try s.send(1))
+        channel_port.ok(try s.send(2))
+        s.release()
+        let iter = r.iter()
+        defer iter.release()
+        assert channel_port.some(iter.next()) == 1
+        assert channel_port.some(iter.next()) == 2
+        assert iter.next().is_none()
+    }
+}

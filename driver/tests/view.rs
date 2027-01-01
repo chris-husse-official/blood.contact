@@ -624,6 +624,24 @@ fn lists_of_stand_ins_are_no_blocks() {
     assert_eq!((flat("modes"), flat("all")), (Json::Bool(true), Json::Bool(false)));
 }
 
+/// A `pub type` says which instance of a generic type crosses as another one. The others stay what they are.
+#[test]
+fn stand_ins_for_one_instance() {
+    let view = compiled(
+        "#[blood::expose(as = Bits)] pub type Small = std::num::Wrapping<u32>;
+         #[blood::visible] #[derive(Clone, Copy, PartialEq, Eq, Hash)] pub struct Bits { pub bits: u32 }
+         impl From<&Small> for Bits { fn from(x: &Small) -> Bits { Bits { bits: x.0 } } }
+         impl From<Bits> for Small { fn from(x: Bits) -> Small { std::num::Wrapping(x.bits) } }
+         #[blood::visible] pub fn one(x: Small) -> Option<std::num::Wrapping<u32>> { Some(x) }
+         #[blood::visible] pub fn all(x: Vec<(Small, u8)>) -> Vec<Small> { vec![] }",
+    );
+    let bits = Json::parse(r#"{"kind": "named", "name": "Bits"}"#);
+    let functions = &view["functions"];
+    assert_eq!(functions.find("name", "one")["result"]["of"]["of"], bits);
+    assert_eq!(functions.find("name", "all")["result"]["of"]["of"], bits);
+    assert_eq!(functions.find("name", "all")["result"]["of"]["flat"], Json::Bool(false));
+}
+
 /// Blood keeps these names for what it does itself.
 #[test]
 fn names_that_blood_has_taken() {

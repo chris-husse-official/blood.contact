@@ -1,0 +1,2749 @@
+/// Tests copied from `std::sync::mpsc`. From `tests/mpsc.rs` of crossbeam-channel, MIT or Apache-2.0.
+namespace channel_port
+
+/// What `send` in the two tests called `stream_send_recv_stress` does: a task for each message, started by the one before.
+priv fn send_on(move tx: crossbeam_channel.Sender<i32>, i: i32) needs { crossbeam_channel.Rust, std.tasks.Tasks } {
+    if i == 10 {
+        tx.release()
+        return
+    }
+    let tx_ = channel_port.handed(move tx)
+    defer tx_.release()
+    scope {
+        let t = fork {
+            let tx = channel_port.take(tx_)
+            channel_port.ok(try tx.send(i))
+            send_on(move tx, i + 1)
+        }
+        t.join_ok()
+    }
+}
+
+/// What `recv` in them does.
+priv fn recv_on(move rx: crossbeam_channel.Receiver<i32>, i: i32) needs { crossbeam_channel.Rust, std.tasks.Tasks } {
+    if i == 10 {
+        rx.release()
+        return
+    }
+    let rx_ = channel_port.handed(move rx)
+    defer rx_.release()
+    scope {
+        let t = fork {
+            let rx = channel_port.take(rx_)
+            assert channel_port.ok(try rx.recv()) == i
+            recv_on(move rx, i + 1)
+        }
+        t.join_ok()
+    }
+}
+
+priv fn repro() needs { crossbeam_channel.Rust, std.tasks.Tasks } {
+    let (tx1, rx1) = crossbeam_channel.bounded<()>(3)
+    defer tx1.release()
+    let (tx2, rx2) = crossbeam_channel.bounded<()>(3)
+    defer rx2.release()
+    let rx1_ = channel_port.handed(move rx1)
+    defer rx1_.release()
+    let tx2_ = channel_port.handed(move tx2)
+    defer tx2_.release()
+    scope {
+        let t = fork {
+            let rx1 = channel_port.take(rx1_)
+            defer rx1.release()
+            let tx2 = channel_port.take(tx2_)
+            defer tx2.release()
+            let _ = channel_port.ok(try rx1.recv())
+            channel_port.ok(try tx2.try_send(()))
+        }
+        channel_port.ok(try tx1.try_send(()))
+        let _ = channel_port.ok(try rx2.recv())
+        t.join_ok()
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::smoke" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer tx.release()
+        defer rx.release()
+        channel_port.ok(try tx.send(1))
+        assert channel_port.ok(try rx.recv()) == 1
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::drop_full" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, _rx) = crossbeam_channel.unbounded<i64>()
+        defer tx.release()
+        defer _rx.release()
+        channel_port.ok(try tx.send(1))
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::drop_full_shared" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, _rx) = crossbeam_channel.unbounded<i64>()
+        defer tx.release()
+        defer _rx.release()
+        tx.duplicate().release()
+        tx.duplicate().release()
+        channel_port.ok(try tx.send(1))
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::smoke_shared" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer tx.release()
+        defer rx.release()
+        channel_port.ok(try tx.send(1))
+        assert channel_port.ok(try rx.recv()) == 1
+        let tx = tx.duplicate()
+        defer tx.release()
+        channel_port.ok(try tx.send(1))
+        assert channel_port.ok(try rx.recv()) == 1
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::smoke_threads" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer rx.release()
+        let tx_ = channel_port.handed(move tx)
+        defer tx_.release()
+        scope {
+            let t = fork {
+                let tx = channel_port.take(tx_)
+                defer tx.release()
+                channel_port.ok(try tx.send(1))
+            }
+            assert channel_port.ok(try rx.recv()) == 1
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::smoke_port_gone" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer tx.release()
+        rx.release()
+        assert (try tx.send(1)) is .Err(_)
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::smoke_shared_port_gone" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer tx.release()
+        rx.release()
+        assert (try tx.send(1)) is .Err(_)
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::smoke_shared_port_gone2" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        rx.release()
+        let tx2 = tx.duplicate()
+        defer tx2.release()
+        tx.release()
+        assert (try tx2.send(1)) is .Err(_)
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::port_gone_concurrent" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer tx.release()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        scope {
+            let t = fork {
+                let rx = channel_port.take(rx_)
+                defer rx.release()
+                let _ = channel_port.ok(try rx.recv())
+            }
+            while (try tx.send(1)) is .Ok(_) {}
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::port_gone_concurrent_shared" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer tx.release()
+        let tx2 = tx.duplicate()
+        defer tx2.release()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        scope {
+            let t = fork {
+                let rx = channel_port.take(rx_)
+                defer rx.release()
+                let _ = channel_port.ok(try rx.recv())
+            }
+            while (try tx.send(1)) is .Ok(_) && (try tx2.send(1)) is .Ok(_) {}
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::smoke_chan_gone" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer rx.release()
+        tx.release()
+        assert (try rx.recv()) is .Err(_)
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::smoke_chan_gone_shared" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<()>()
+        defer rx.release()
+        let tx2 = tx.duplicate()
+        tx.release()
+        tx2.release()
+        assert (try rx.recv()) is .Err(_)
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::chan_gone_concurrent" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer rx.release()
+        let tx_ = channel_port.handed(move tx)
+        defer tx_.release()
+        scope {
+            let t = fork {
+                let tx = channel_port.take(tx_)
+                defer tx.release()
+                channel_port.ok(try tx.send(1))
+                channel_port.ok(try tx.send(1))
+            }
+            while (try rx.recv()) is .Ok(_) {}
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::stress" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let rounds: u64 = 10000
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer rx.release()
+        let tx_ = channel_port.handed(move tx)
+        defer tx_.release()
+        scope {
+            let t = fork {
+                let tx = channel_port.take(tx_)
+                defer tx.release()
+                for _ in 0..rounds { channel_port.ok(try tx.send(1)) }
+            }
+            for _ in 0..rounds { assert channel_port.ok(try rx.recv()) == 1 }
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::stress_shared" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let amt: u32 = 10_000
+        let nthreads: u32 = 8
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        let tx_1 = channel_port.copies(tx, nthreads.to_u64())
+        defer tx_1.release()
+        scope {
+            let t = fork {
+                let rx = channel_port.take(rx_)
+                defer rx.release()
+                for _ in 0..amt * nthreads { assert channel_port.ok(try rx.recv()) == 1 }
+                assert (try rx.try_recv()) is .Err(_)
+            }
+            let ts = [fork {
+                let tx = channel_port.take(tx_1)
+                defer tx.release()
+                for _ in 0..amt { channel_port.ok(try tx.send(1)) }
+            } for _ in 0..nthreads]
+            tx.release()
+            t.join_ok()
+            for t in move ts { t.join_ok() }
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::send_from_outside_runtime" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx1, rx1) = crossbeam_channel.unbounded<()>()
+        defer rx1.release()
+        let (tx2, rx2) = crossbeam_channel.unbounded<i32>()
+        let tx1_ = channel_port.handed(move tx1)
+        defer tx1_.release()
+        let rx2_ = channel_port.handed(move rx2)
+        defer rx2_.release()
+        let tx2_ = channel_port.handed(move tx2)
+        defer tx2_.release()
+        scope {
+            let t1 = fork {
+                let tx1 = channel_port.take(tx1_)
+                defer tx1.release()
+                let rx2 = channel_port.take(rx2_)
+                defer rx2.release()
+                channel_port.ok(try tx1.send(()))
+                for _ in 0..40 { assert channel_port.ok(try rx2.recv()) == 1 }
+            }
+            let _ = channel_port.ok(try rx1.recv())
+            let t2 = fork {
+                let tx2 = channel_port.take(tx2_)
+                defer tx2.release()
+                for _ in 0..40 { channel_port.ok(try tx2.send(1)) }
+            }
+            t1.join_ok()
+            t2.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::recv_from_outside_runtime" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer tx.release()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        scope {
+            let t = fork {
+                let rx = channel_port.take(rx_)
+                defer rx.release()
+                for _ in 0..40 { assert channel_port.ok(try rx.recv()) == 1 }
+            }
+            for _ in 0..40 { channel_port.ok(try tx.send(1)) }
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::no_runtime" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx1, rx1) = crossbeam_channel.unbounded<i32>()
+        let (tx2, rx2) = crossbeam_channel.unbounded<i32>()
+        let rx1_ = channel_port.handed(move rx1)
+        defer rx1_.release()
+        let tx2_ = channel_port.handed(move tx2)
+        defer tx2_.release()
+        let tx1_ = channel_port.handed(move tx1)
+        defer tx1_.release()
+        let rx2_ = channel_port.handed(move rx2)
+        defer rx2_.release()
+        scope {
+            let t1 = fork {
+                let rx1 = channel_port.take(rx1_)
+                defer rx1.release()
+                let tx2 = channel_port.take(tx2_)
+                defer tx2.release()
+                assert channel_port.ok(try rx1.recv()) == 1
+                channel_port.ok(try tx2.send(2))
+            }
+            let t2 = fork {
+                let tx1 = channel_port.take(tx1_)
+                defer tx1.release()
+                let rx2 = channel_port.take(rx2_)
+                defer rx2.release()
+                channel_port.ok(try tx1.send(1))
+                assert channel_port.ok(try rx2.recv()) == 2
+            }
+            t1.join_ok()
+            t2.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::oneshot_single_thread_close_port_first" {
+    provide { crossbeam_channel.Rust } {
+        // Simple test of closing without sending
+        let (_tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer _tx.release()
+        rx.release()
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::oneshot_single_thread_close_chan_first" {
+    provide { crossbeam_channel.Rust } {
+        // Simple test of closing without sending
+        let (tx, _rx) = crossbeam_channel.unbounded<i32>()
+        defer _rx.release()
+        tx.release()
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::oneshot_single_thread_send_port_close" {
+    provide { crossbeam_channel.Rust } {
+        // Testing that the sender cleans up the payload if receiver is closed
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer tx.release()
+        rx.release()
+        assert (try tx.send(0)) is .Err(_)
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::oneshot_single_thread_recv_chan_close" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer rx.release()
+        tx.release()
+        assert (try rx.recv()) == .Err(.{})
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::oneshot_single_thread_send_then_recv" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer tx.release()
+        defer rx.release()
+        channel_port.ok(try tx.send(10))
+        assert channel_port.ok(try rx.recv()) == 10
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::oneshot_single_thread_try_send_open" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer tx.release()
+        defer rx.release()
+        assert (try tx.send(10)) is .Ok(_)
+        assert channel_port.ok(try rx.recv()) == 10
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::oneshot_single_thread_try_send_closed" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer tx.release()
+        rx.release()
+        assert (try tx.send(10)) is .Err(_)
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::oneshot_single_thread_try_recv_open" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer tx.release()
+        defer rx.release()
+        channel_port.ok(try tx.send(10))
+        assert (try rx.recv()) == .Ok(10)
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::oneshot_single_thread_try_recv_closed" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer rx.release()
+        tx.release()
+        assert (try rx.recv()) is .Err(_)
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::oneshot_single_thread_peek_data" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer tx.release()
+        defer rx.release()
+        assert (try rx.try_recv()) == .Err(.Empty)
+        channel_port.ok(try tx.send(10))
+        assert (try rx.try_recv()) == .Ok(10)
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::oneshot_single_thread_peek_close" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer rx.release()
+        tx.release()
+        assert (try rx.try_recv()) == .Err(.Disconnected)
+        assert (try rx.try_recv()) == .Err(.Disconnected)
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::oneshot_single_thread_peek_open" {
+    provide { crossbeam_channel.Rust } {
+        let (_tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer _tx.release()
+        defer rx.release()
+        assert (try rx.try_recv()) == .Err(.Empty)
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::oneshot_multi_task_recv_then_send" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer tx.release()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        scope {
+            let t = fork {
+                let rx = channel_port.take(rx_)
+                defer rx.release()
+                assert channel_port.ok(try rx.recv()) == 10
+            }
+            channel_port.ok(try tx.send(10))
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::oneshot_multi_task_recv_then_close" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        let tx_ = channel_port.handed(move tx)
+        defer tx_.release()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        scope {
+            let t = fork {
+                let tx = channel_port.take(tx_)
+                tx.release()
+            }
+            let t1 = fork {
+                let rx = channel_port.take(rx_)
+                defer rx.release()
+                assert (try rx.recv()) == .Err(.{})
+            }
+            t1.join_ok()
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::oneshot_multi_thread_close_stress" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let stress_factor = channel_port.stress_factor()
+        for _ in 0..stress_factor {
+            let (tx, rx) = crossbeam_channel.unbounded<i32>()
+            let rx_ = channel_port.handed(move rx)
+            defer rx_.release()
+            scope {
+                let t = fork {
+                    let rx = channel_port.take(rx_)
+                    rx.release()
+                }
+                tx.release()
+                t.join_ok()
+            }
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::oneshot_multi_thread_send_close_stress" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let stress_factor = channel_port.stress_factor()
+        for _ in 0..stress_factor {
+            let (tx, rx) = crossbeam_channel.unbounded<i32>()
+            let rx_ = channel_port.handed(move rx)
+            defer rx_.release()
+            let tx_ = channel_port.handed(move tx)
+            defer tx_.release()
+            scope {
+                let t = fork {
+                    let rx = channel_port.take(rx_)
+                    rx.release()
+                }
+                let t1 = fork {
+                    let tx = channel_port.take(tx_)
+                    defer tx.release()
+                    let _ = (try tx.send(1))
+                }
+                t1.join_ok()
+                t.join_ok()
+            }
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::oneshot_multi_thread_recv_close_stress" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let stress_factor = channel_port.stress_factor()
+        for _ in 0..stress_factor {
+            let (tx, rx) = crossbeam_channel.unbounded<i32>()
+            let rx_ = channel_port.handed(move rx)
+            defer rx_.release()
+            let tx_ = channel_port.handed(move tx)
+            defer tx_.release()
+            scope {
+                let t = fork {
+                    let rx = channel_port.take(rx_)
+                    let rx_ = channel_port.handed(move rx)
+                    defer rx_.release()
+                    scope {
+                        let t1 = fork {
+                            let rx = channel_port.take(rx_)
+                            defer rx.release()
+                            assert (try rx.recv()) == .Err(.{})
+                        }
+                        t1.join_ok()
+                    }
+                }
+                let t2 = fork {
+                    let tx = channel_port.take(tx_)
+                    let tx_ = channel_port.handed(move tx)
+                    defer tx_.release()
+                    scope {
+                        let t = fork {
+                            let tx = channel_port.take(tx_)
+                            tx.release()
+                        }
+                        t.join_ok()
+                    }
+                }
+                t.join_ok()
+                t2.join_ok()
+            }
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::oneshot_multi_thread_send_recv_stress" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let stress_factor = channel_port.stress_factor()
+        for _ in 0..stress_factor {
+            let (tx, rx) = crossbeam_channel.unbounded<i64>()
+            defer rx.release()
+            let tx_ = channel_port.handed(move tx)
+            defer tx_.release()
+            scope {
+                let t = fork {
+                    let tx = channel_port.take(tx_)
+                    defer tx.release()
+                    channel_port.ok(try tx.send(10))
+                }
+                assert channel_port.ok(try rx.recv()) == 10
+                t.join_ok()
+            }
+        }
+    }
+}
+
+// Differs: each task waits for the one that it has started, which Rust's leaves alone.
+test "tests/mpsc.rs - channel_tests::stream_send_recv_stress" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        for _ in 0..channel_port.stress_factor() {
+            let (tx, rx) = crossbeam_channel.unbounded<i32>()
+            let tx_ = channel_port.handed(move tx)
+            defer tx_.release()
+            let rx_ = channel_port.handed(move rx)
+            defer rx_.release()
+            scope {
+                let t = fork { send_on(channel_port.take(tx_), 0) }
+                let t2 = fork { recv_on(channel_port.take(rx_), 0) }
+                t.join_ok()
+                t2.join_ok()
+            }
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::oneshot_single_thread_recv_timeout" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<()>()
+        defer tx.release()
+        defer rx.release()
+        channel_port.ok(try tx.send(()))
+        assert (try rx.recv_timeout(std.time.millis(1))) == .Ok(())
+        assert (try rx.recv_timeout(std.time.millis(1))) == .Err(.Timeout)
+        channel_port.ok(try tx.send(()))
+        assert (try rx.recv_timeout(std.time.millis(1))) == .Ok(())
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::stress_recv_timeout_two_threads" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.unbounded<u64>()
+        defer rx.release()
+        let stress = channel_port.stress_factor() + 100
+        let timeout = std.time.millis(100)
+        let tx_ = channel_port.handed(move tx)
+        defer tx_.release()
+        scope {
+            let t = fork {
+                let tx = channel_port.take(tx_)
+                defer tx.release()
+                for i in 0..stress {
+                    if i % 2 == 0 { channel_port.pause(std.time.millis(200)) }
+                    channel_port.ok(try tx.send(1u64))
+                }
+            }
+            let recv_count: u64 = 0
+            while true {
+                match (try rx.recv_timeout(timeout)) {
+                    .Ok(n) => {
+                        assert n == 1u64
+                        recv_count += 1
+                    },
+                    .Err(.Timeout) => { continue },
+                    .Err(.Disconnected) => { break },
+                }
+            }
+            assert recv_count == stress
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::recv_timeout_upgrade" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<()>()
+        defer tx.release()
+        defer rx.release()
+        let timeout = std.time.millis(1)
+        let _tx_clone = tx.duplicate()
+        defer _tx_clone.release()
+        let start = crossbeam_channel.Instant.now()
+        assert (try rx.recv_timeout(timeout)) == .Err(.Timeout)
+        assert crossbeam_channel.Instant.now().duration_since(start) >= timeout
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::stress_recv_timeout_shared" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.unbounded<u64>()
+        defer rx.release()
+        let stress = channel_port.stress_factor() + 100
+        let tx_1 = channel_port.copies(tx, stress)
+        defer tx_1.release()
+        scope {
+            let ts = [fork {
+                let tx = channel_port.take(tx_1)
+                defer tx.release()
+                channel_port.pause(std.time.millis((i * 10).to_i64()))
+                channel_port.ok(try tx.send(1u64))
+            } for i in 0..stress]
+            tx.release()
+            let recv_count: u64 = 0
+            while true {
+                match (try rx.recv_timeout(std.time.millis(10))) {
+                    .Ok(n) => {
+                        assert n == 1u64
+                        recv_count += 1
+                    },
+                    .Err(.Timeout) => { continue },
+                    .Err(.Disconnected) => { break },
+                }
+            }
+            assert recv_count == stress
+            for t in move ts { t.join_ok() }
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::recv_a_lot" {
+    provide { crossbeam_channel.Rust } {
+        let n: u64 = 10000
+        // Regression test that we don't run out of stack in scheduler context
+        let (tx, rx) = crossbeam_channel.unbounded<()>()
+        defer tx.release()
+        defer rx.release()
+        for _ in 0..n { channel_port.ok(try tx.send(())) }
+        for _ in 0..n { let _ = channel_port.ok(try rx.recv()) }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::shared_recv_timeout" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.unbounded<()>()
+        defer tx.release()
+        defer rx.release()
+        let total: u64 = 5
+        let tx_1 = channel_port.copies(tx, total)
+        defer tx_1.release()
+        scope {
+            let ts = [fork {
+                let tx = channel_port.take(tx_1)
+                defer tx.release()
+                channel_port.ok(try tx.send(()))
+            } for _ in 0..total]
+            for _ in 0..total { let _ = channel_port.ok(try rx.recv()) }
+            assert (try rx.recv_timeout(std.time.millis(1))) == .Err(.Timeout)
+            channel_port.ok(try tx.send(()))
+            assert (try rx.recv_timeout(std.time.millis(1))) == .Ok(())
+            for t in move ts { t.join_ok() }
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::shared_chan_stress" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.unbounded<()>()
+        defer tx.release()
+        defer rx.release()
+        let total = channel_port.stress_factor() + 100
+        let tx_1 = channel_port.copies(tx, total)
+        defer tx_1.release()
+        scope {
+            let ts = [fork {
+                let tx = channel_port.take(tx_1)
+                defer tx.release()
+                channel_port.ok(try tx.send(()))
+            } for _ in 0..total]
+            for _ in 0..total { let _ = channel_port.ok(try rx.recv()) }
+            for t in move ts { t.join_ok() }
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::test_nested_recv_iter" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        let (total_tx, total_rx) = crossbeam_channel.unbounded<i32>()
+        defer total_rx.release()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        let total_tx_ = channel_port.handed(move total_tx)
+        defer total_tx_.release()
+        scope {
+            let t = fork {
+                let rx = channel_port.take(rx_)
+                defer rx.release()
+                let total_tx = channel_port.take(total_tx_)
+                defer total_tx.release()
+                let acc: i32 = 0
+                let iter1 = rx.iter()
+                defer iter1.release()
+                while iter1.next() is .Some(x) { acc += x }
+                channel_port.ok(try total_tx.send(acc))
+            }
+            channel_port.ok(try tx.send(3))
+            channel_port.ok(try tx.send(1))
+            channel_port.ok(try tx.send(2))
+            tx.release()
+            assert channel_port.ok(try total_rx.recv()) == 6
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::test_recv_iter_break" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        let (count_tx, count_rx) = crossbeam_channel.unbounded<i32>()
+        defer count_rx.release()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        let count_tx_ = channel_port.handed(move count_tx)
+        defer count_tx_.release()
+        scope {
+            let t = fork {
+                let rx = channel_port.take(rx_)
+                defer rx.release()
+                let count_tx = channel_port.take(count_tx_)
+                defer count_tx.release()
+                let count: i32 = 0
+                let iter1 = rx.iter()
+                defer iter1.release()
+                while iter1.next() is .Some(x) { if count >= 3 { break } else { count += x } }
+                channel_port.ok(try count_tx.send(count))
+            }
+            channel_port.ok(try tx.send(2))
+            channel_port.ok(try tx.send(2))
+            channel_port.ok(try tx.send(2))
+            let _ = (try tx.send(2))
+            tx.release()
+            assert channel_port.ok(try count_rx.recv()) == 4
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::test_recv_try_iter" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (request_tx, request_rx) = crossbeam_channel.unbounded<()>()
+        defer request_rx.release()
+        let (response_tx, response_rx) = crossbeam_channel.unbounded<i32>()
+        defer response_tx.release()
+        let request_tx_ = channel_port.handed(move request_tx)
+        defer request_tx_.release()
+        let response_rx_ = channel_port.handed(move response_rx)
+        defer response_rx_.release()
+        let sum: Atomic<i32> = Atomic.new(0)
+        scope {
+            // Request `x`s until we have `6`.
+            let t = fork {
+                let request_tx = channel_port.take(request_tx_)
+                defer request_tx.release()
+                let response_rx = channel_port.take(response_rx_)
+                defer response_rx.release()
+                let count: i32 = 0
+                while count != 6 {
+                    let iter1 = response_rx.try_iter()
+                    defer iter1.release()
+                    while iter1.next() is .Some(x) {
+                        count += x
+                        if count == 6 { break }
+                    }
+                    if count != 6 { channel_port.ok(try request_tx.send(())) }
+                }
+                sum.store(count, .SeqCst)
+            }
+            let iter2 = request_rx.iter()
+            defer iter2.release()
+            while iter2.next() is .Some(_) { if (try response_tx.send(2)) is .Err(_) { break } }
+            t.join_ok()
+        }
+        assert sum.load(.SeqCst) == 6
+    }
+}
+
+// Differs: `unbounded` and the two `send` are in `owned`, in support_tests.blood, which gives the iterator alone.
+test "tests/mpsc.rs - channel_tests::test_recv_into_iter_owned" {
+    provide { crossbeam_channel.Rust } {
+        let iter = channel_port.owned()
+        defer iter.release()
+        assert iter.next() == .Some(1)
+        assert iter.next() == .Some(2)
+        assert iter.next() is .None
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::test_recv_into_iter_borrowed" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<i32>()
+        defer rx.release()
+        channel_port.ok(try tx.send(1))
+        channel_port.ok(try tx.send(2))
+        tx.release()
+        let iter = rx.iter()
+        defer iter.release()
+        assert channel_port.some(iter.next()) == 1
+        assert channel_port.some(iter.next()) == 2
+        assert iter.next().is_none()
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::try_recv_states" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx1, rx1) = crossbeam_channel.unbounded<i32>()
+        defer rx1.release()
+        let (tx2, rx2) = crossbeam_channel.unbounded<()>()
+        defer tx2.release()
+        let (tx3, rx3) = crossbeam_channel.unbounded<()>()
+        defer rx3.release()
+        let tx1_ = channel_port.handed(move tx1)
+        defer tx1_.release()
+        let rx2_ = channel_port.handed(move rx2)
+        defer rx2_.release()
+        let tx3_ = channel_port.handed(move tx3)
+        defer tx3_.release()
+        scope {
+            let t = fork {
+                let tx1 = channel_port.take(tx1_)
+                let rx2 = channel_port.take(rx2_)
+                defer rx2.release()
+                let tx3 = channel_port.take(tx3_)
+                defer tx3.release()
+                let _ = channel_port.ok(try rx2.recv())
+                channel_port.ok(try tx1.send(1))
+                channel_port.ok(try tx3.send(()))
+                let _ = channel_port.ok(try rx2.recv())
+                tx1.release()
+                channel_port.ok(try tx3.send(()))
+            }
+            assert (try rx1.try_recv()) == .Err(.Empty)
+            channel_port.ok(try tx2.send(()))
+            let _ = channel_port.ok(try rx3.recv())
+            assert (try rx1.try_recv()) == .Ok(1)
+            assert (try rx1.try_recv()) == .Err(.Empty)
+            channel_port.ok(try tx2.send(()))
+            let _ = channel_port.ok(try rx3.recv())
+            assert (try rx1.try_recv()) == .Err(.Disconnected)
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::destroy_upgraded_shared_port_when_sender_still_active" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.unbounded<()>()
+        let (tx2, rx2) = crossbeam_channel.unbounded<()>()
+        defer rx2.release()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        let tx2_ = channel_port.handed(move tx2)
+        defer tx2_.release()
+        scope {
+            let t = fork {
+                let rx = channel_port.take(rx_)
+                let tx2 = channel_port.take(tx2_)
+                defer tx2.release()
+                let _ = channel_port.ok(try rx.recv())
+                // wait on a oneshot
+                rx.release()
+                // destroy a shared
+                channel_port.ok(try tx2.send(()))
+            }
+            // make sure the other thread has gone to sleep
+            for _ in 0..5000 { channel_port.yield_now() }
+            // upgrade to a shared chan and send a message
+            let tx2 = tx.duplicate()
+            defer tx2.release()
+            tx.release()
+            channel_port.ok(try tx2.send(()))
+            // wait for the child thread to exit before we exit
+            let _ = channel_port.ok(try rx2.recv())
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - channel_tests::issue_32114" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, gone_r) = crossbeam_channel.unbounded<i32>()
+        defer tx.release()
+        gone_r.release()
+        let _ = (try tx.send(123))
+        assert crossbeam_channel.send_back(tx, 123) == .Some(123)
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::smoke" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.bounded<i32>(1)
+        defer tx.release()
+        defer rx.release()
+        channel_port.ok(try tx.send(1))
+        assert channel_port.ok(try rx.recv()) == 1
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::drop_full" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, _rx) = crossbeam_channel.bounded<i64>(1)
+        defer tx.release()
+        defer _rx.release()
+        channel_port.ok(try tx.send(1))
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::smoke_shared" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.bounded<i32>(1)
+        defer tx.release()
+        defer rx.release()
+        channel_port.ok(try tx.send(1))
+        assert channel_port.ok(try rx.recv()) == 1
+        let tx = tx.duplicate()
+        defer tx.release()
+        channel_port.ok(try tx.send(1))
+        assert channel_port.ok(try rx.recv()) == 1
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::recv_timeout" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.bounded<i32>(1)
+        defer tx.release()
+        defer rx.release()
+        assert (try rx.recv_timeout(std.time.millis(1))) == .Err(.Timeout)
+        channel_port.ok(try tx.send(1))
+        assert (try rx.recv_timeout(std.time.millis(1))) == .Ok(1)
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::smoke_threads" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        defer rx.release()
+        let tx_ = channel_port.handed(move tx)
+        defer tx_.release()
+        scope {
+            let t = fork {
+                let tx = channel_port.take(tx_)
+                defer tx.release()
+                channel_port.ok(try tx.send(1))
+            }
+            assert channel_port.ok(try rx.recv()) == 1
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::smoke_port_gone" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        defer tx.release()
+        rx.release()
+        assert (try tx.send(1)) is .Err(_)
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::smoke_shared_port_gone2" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        rx.release()
+        let tx2 = tx.duplicate()
+        defer tx2.release()
+        tx.release()
+        assert (try tx2.send(1)) is .Err(_)
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::port_gone_concurrent" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        defer tx.release()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        scope {
+            let t = fork {
+                let rx = channel_port.take(rx_)
+                defer rx.release()
+                let _ = channel_port.ok(try rx.recv())
+            }
+            while (try tx.send(1)) is .Ok(_) {}
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::port_gone_concurrent_shared" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        defer tx.release()
+        let tx2 = tx.duplicate()
+        defer tx2.release()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        scope {
+            let t = fork {
+                let rx = channel_port.take(rx_)
+                defer rx.release()
+                let _ = channel_port.ok(try rx.recv())
+            }
+            while (try tx.send(1)) is .Ok(_) && (try tx2.send(1)) is .Ok(_) {}
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::smoke_chan_gone" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        defer rx.release()
+        tx.release()
+        assert (try rx.recv()) is .Err(_)
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::smoke_chan_gone_shared" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.bounded<()>(0)
+        defer rx.release()
+        let tx2 = tx.duplicate()
+        tx.release()
+        tx2.release()
+        assert (try rx.recv()) is .Err(_)
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::chan_gone_concurrent" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        defer rx.release()
+        let tx_ = channel_port.handed(move tx)
+        defer tx_.release()
+        scope {
+            let t = fork {
+                let tx = channel_port.take(tx_)
+                defer tx.release()
+                channel_port.ok(try tx.send(1))
+                channel_port.ok(try tx.send(1))
+            }
+            while (try rx.recv()) is .Ok(_) {}
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::stress" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let n: u64 = 10000
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        defer rx.release()
+        let tx_ = channel_port.handed(move tx)
+        defer tx_.release()
+        scope {
+            let t = fork {
+                let tx = channel_port.take(tx_)
+                defer tx.release()
+                for _ in 0..n { channel_port.ok(try tx.send(1)) }
+            }
+            for _ in 0..n { assert channel_port.ok(try rx.recv()) == 1 }
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::stress_recv_timeout_two_threads" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let n: u64 = 10000
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        defer rx.release()
+        let tx_ = channel_port.handed(move tx)
+        defer tx_.release()
+        scope {
+            let t = fork {
+                let tx = channel_port.take(tx_)
+                defer tx.release()
+                for _ in 0..n { channel_port.ok(try tx.send(1)) }
+            }
+            let recv_count: u64 = 0
+            while true {
+                match (try rx.recv_timeout(std.time.millis(1))) {
+                    .Ok(v) => {
+                        assert v == 1
+                        recv_count += 1
+                    },
+                    .Err(.Timeout) => { continue },
+                    .Err(.Disconnected) => { break },
+                }
+            }
+            assert recv_count == n
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::stress_recv_timeout_shared" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let amt: u32 = 1000
+        let nthreads: u32 = 8
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        let (dtx, drx) = crossbeam_channel.bounded<()>(0)
+        defer drx.release()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        let dtx_ = channel_port.handed(move dtx)
+        defer dtx_.release()
+        let tx_1 = channel_port.copies(tx, nthreads.to_u64())
+        defer tx_1.release()
+        scope {
+            let t = fork {
+                let rx = channel_port.take(rx_)
+                defer rx.release()
+                let dtx = channel_port.take(dtx_)
+                defer dtx.release()
+                let recv_count: u32 = 0
+                while true {
+                    match (try rx.recv_timeout(std.time.millis(10))) {
+                        .Ok(v) => {
+                            assert v == 1
+                            recv_count += 1
+                        },
+                        .Err(.Timeout) => { continue },
+                        .Err(.Disconnected) => { break },
+                    }
+                }
+                assert recv_count == amt * nthreads
+                assert (try rx.try_recv()) is .Err(_)
+                channel_port.ok(try dtx.send(()))
+            }
+            let ts = [fork {
+                let tx = channel_port.take(tx_1)
+                defer tx.release()
+                for _ in 0..amt { channel_port.ok(try tx.send(1)) }
+            } for _ in 0..nthreads]
+            tx.release()
+            let _ = channel_port.ok(try drx.recv())
+            for t in move ts { t.join_ok() }
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::stress_shared" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let amt: u32 = 1000
+        let nthreads: u32 = 8
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        let (dtx, drx) = crossbeam_channel.bounded<()>(0)
+        defer drx.release()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        let dtx_ = channel_port.handed(move dtx)
+        defer dtx_.release()
+        let tx_1 = channel_port.copies(tx, nthreads.to_u64())
+        defer tx_1.release()
+        scope {
+            let t = fork {
+                let rx = channel_port.take(rx_)
+                defer rx.release()
+                let dtx = channel_port.take(dtx_)
+                defer dtx.release()
+                for _ in 0..amt * nthreads { assert channel_port.ok(try rx.recv()) == 1 }
+                assert (try rx.try_recv()) is .Err(_)
+                channel_port.ok(try dtx.send(()))
+            }
+            let ts = [fork {
+                let tx = channel_port.take(tx_1)
+                defer tx.release()
+                for _ in 0..amt { channel_port.ok(try tx.send(1)) }
+            } for _ in 0..nthreads]
+            tx.release()
+            let _ = channel_port.ok(try drx.recv())
+            for t in move ts { t.join_ok() }
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_close_port_first" {
+    provide { crossbeam_channel.Rust } {
+        // Simple test of closing without sending
+        let (_tx, rx) = crossbeam_channel.bounded<i32>(0)
+        defer _tx.release()
+        rx.release()
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_close_chan_first" {
+    provide { crossbeam_channel.Rust } {
+        // Simple test of closing without sending
+        let (tx, _rx) = crossbeam_channel.bounded<i32>(0)
+        defer _rx.release()
+        tx.release()
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_send_port_close" {
+    provide { crossbeam_channel.Rust } {
+        // Testing that the sender cleans up the payload if receiver is closed
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        defer tx.release()
+        rx.release()
+        assert (try tx.send(0)) is .Err(_)
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_recv_chan_close" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        defer rx.release()
+        tx.release()
+        assert (try rx.recv()) == .Err(.{})
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_send_then_recv" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.bounded<i32>(1)
+        defer tx.release()
+        defer rx.release()
+        channel_port.ok(try tx.send(10))
+        assert channel_port.ok(try rx.recv()) == 10
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_send_open" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.bounded<i32>(1)
+        defer tx.release()
+        defer rx.release()
+        assert (try tx.try_send(10)) is .Ok(_)
+        assert channel_port.ok(try rx.recv()) == 10
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_send_closed" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        defer tx.release()
+        rx.release()
+        assert crossbeam_channel.try_send_back(tx, 10) == .Some((.Disconnected, 10))
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_send_closed2" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, _rx) = crossbeam_channel.bounded<i32>(0)
+        defer tx.release()
+        defer _rx.release()
+        assert crossbeam_channel.try_send_back(tx, 10) == .Some((.Full, 10))
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_recv_open" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.bounded<i32>(1)
+        defer tx.release()
+        defer rx.release()
+        channel_port.ok(try tx.send(10))
+        assert (try rx.recv()) == .Ok(10)
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_recv_closed" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        defer rx.release()
+        tx.release()
+        assert (try rx.recv()) is .Err(_)
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_recv_closed_with_data" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.bounded<i32>(1)
+        defer rx.release()
+        channel_port.ok(try tx.send(10))
+        tx.release()
+        assert (try rx.try_recv()) == .Ok(10)
+        assert (try rx.try_recv()) == .Err(.Disconnected)
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_peek_data" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.bounded<i32>(1)
+        defer tx.release()
+        defer rx.release()
+        assert (try rx.try_recv()) == .Err(.Empty)
+        channel_port.ok(try tx.send(10))
+        assert (try rx.try_recv()) == .Ok(10)
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_peek_close" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        defer rx.release()
+        tx.release()
+        assert (try rx.try_recv()) == .Err(.Disconnected)
+        assert (try rx.try_recv()) == .Err(.Disconnected)
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_peek_open" {
+    provide { crossbeam_channel.Rust } {
+        let (_tx, rx) = crossbeam_channel.bounded<i32>(0)
+        defer _tx.release()
+        defer rx.release()
+        assert (try rx.try_recv()) == .Err(.Empty)
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_multi_task_recv_then_send" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        defer tx.release()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        scope {
+            let t = fork {
+                let rx = channel_port.take(rx_)
+                defer rx.release()
+                assert channel_port.ok(try rx.recv()) == 10
+            }
+            channel_port.ok(try tx.send(10))
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_multi_task_recv_then_close" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        let tx_ = channel_port.handed(move tx)
+        defer tx_.release()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        scope {
+            let t = fork {
+                let tx = channel_port.take(tx_)
+                tx.release()
+            }
+            let t1 = fork {
+                let rx = channel_port.take(rx_)
+                defer rx.release()
+                assert (try rx.recv()) == .Err(.{})
+            }
+            t1.join_ok()
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_multi_thread_close_stress" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let stress_factor = channel_port.stress_factor()
+        for _ in 0..stress_factor {
+            let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+            let rx_ = channel_port.handed(move rx)
+            defer rx_.release()
+            scope {
+                let t = fork {
+                    let rx = channel_port.take(rx_)
+                    rx.release()
+                }
+                tx.release()
+                t.join_ok()
+            }
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_multi_thread_send_close_stress" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let stress_factor = channel_port.stress_factor()
+        for _ in 0..stress_factor {
+            let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+            let rx_ = channel_port.handed(move rx)
+            defer rx_.release()
+            let tx_ = channel_port.handed(move tx)
+            defer tx_.release()
+            scope {
+                let t = fork {
+                    let rx = channel_port.take(rx_)
+                    rx.release()
+                }
+                let t1 = fork {
+                    let tx = channel_port.take(tx_)
+                    defer tx.release()
+                    let _ = (try tx.send(1))
+                }
+                t1.join_ok()
+                t.join_ok()
+            }
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_multi_thread_recv_close_stress" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let stress_factor = channel_port.stress_factor()
+        for _ in 0..stress_factor {
+            let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+            let rx_ = channel_port.handed(move rx)
+            defer rx_.release()
+            let tx_ = channel_port.handed(move tx)
+            defer tx_.release()
+            scope {
+                let t = fork {
+                    let rx = channel_port.take(rx_)
+                    let rx_ = channel_port.handed(move rx)
+                    defer rx_.release()
+                    scope {
+                        let t1 = fork {
+                            let rx = channel_port.take(rx_)
+                            defer rx.release()
+                            assert (try rx.recv()) == .Err(.{})
+                        }
+                        t1.join_ok()
+                    }
+                }
+                let t2 = fork {
+                    let tx = channel_port.take(tx_)
+                    let tx_ = channel_port.handed(move tx)
+                    defer tx_.release()
+                    scope {
+                        let t2 = fork {
+                            let tx = channel_port.take(tx_)
+                            tx.release()
+                        }
+                        t2.join_ok()
+                    }
+                }
+                t.join_ok()
+                t2.join_ok()
+            }
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::oneshot_multi_thread_send_recv_stress" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let stress_factor = channel_port.stress_factor()
+        for _ in 0..stress_factor {
+            let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+            defer rx.release()
+            let tx_ = channel_port.handed(move tx)
+            defer tx_.release()
+            scope {
+                let t = fork {
+                    let tx = channel_port.take(tx_)
+                    defer tx.release()
+                    channel_port.ok(try tx.send(10))
+                }
+                assert channel_port.ok(try rx.recv()) == 10
+                t.join_ok()
+            }
+        }
+    }
+}
+
+// Differs: each task waits for the one that it has started, which Rust's leaves alone.
+test "tests/mpsc.rs - sync_channel_tests::stream_send_recv_stress" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        for _ in 0..channel_port.stress_factor() {
+            let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+            let tx_ = channel_port.handed(move tx)
+            defer tx_.release()
+            let rx_ = channel_port.handed(move rx)
+            defer rx_.release()
+            scope {
+                let t = fork { send_on(channel_port.take(tx_), 0) }
+                let t2 = fork { recv_on(channel_port.take(rx_), 0) }
+                t.join_ok()
+                t2.join_ok()
+            }
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::recv_a_lot" {
+    provide { crossbeam_channel.Rust } {
+        let n: u64 = 10000
+        // Regression test that we don't run out of stack in scheduler context
+        let (tx, rx) = crossbeam_channel.bounded<()>(n)
+        defer tx.release()
+        defer rx.release()
+        for _ in 0..n { channel_port.ok(try tx.send(())) }
+        for _ in 0..n { let _ = channel_port.ok(try rx.recv()) }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::shared_chan_stress" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.bounded<()>(0)
+        defer tx.release()
+        defer rx.release()
+        let total = channel_port.stress_factor() + 100
+        let tx_1 = channel_port.copies(tx, total)
+        defer tx_1.release()
+        scope {
+            let ts = [fork {
+                let tx = channel_port.take(tx_1)
+                defer tx.release()
+                channel_port.ok(try tx.send(()))
+            } for _ in 0..total]
+            for _ in 0..total { let _ = channel_port.ok(try rx.recv()) }
+            for t in move ts { t.join_ok() }
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::test_nested_recv_iter" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        let (total_tx, total_rx) = crossbeam_channel.bounded<i32>(0)
+        defer total_rx.release()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        let total_tx_ = channel_port.handed(move total_tx)
+        defer total_tx_.release()
+        scope {
+            let t = fork {
+                let rx = channel_port.take(rx_)
+                defer rx.release()
+                let total_tx = channel_port.take(total_tx_)
+                defer total_tx.release()
+                let acc: i32 = 0
+                let iter1 = rx.iter()
+                defer iter1.release()
+                while iter1.next() is .Some(x) { acc += x }
+                channel_port.ok(try total_tx.send(acc))
+            }
+            channel_port.ok(try tx.send(3))
+            channel_port.ok(try tx.send(1))
+            channel_port.ok(try tx.send(2))
+            tx.release()
+            assert channel_port.ok(try total_rx.recv()) == 6
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::test_recv_iter_break" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        let (count_tx, count_rx) = crossbeam_channel.bounded<i32>(0)
+        defer count_rx.release()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        let count_tx_ = channel_port.handed(move count_tx)
+        defer count_tx_.release()
+        scope {
+            let t = fork {
+                let rx = channel_port.take(rx_)
+                defer rx.release()
+                let count_tx = channel_port.take(count_tx_)
+                defer count_tx.release()
+                let count: i32 = 0
+                let iter1 = rx.iter()
+                defer iter1.release()
+                while iter1.next() is .Some(x) { if count >= 3 { break } else { count += x } }
+                channel_port.ok(try count_tx.send(count))
+            }
+            channel_port.ok(try tx.send(2))
+            channel_port.ok(try tx.send(2))
+            channel_port.ok(try tx.send(2))
+            let _ = (try tx.try_send(2))
+            tx.release()
+            assert channel_port.ok(try count_rx.recv()) == 4
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::try_recv_states" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx1, rx1) = crossbeam_channel.bounded<i32>(1)
+        defer rx1.release()
+        let (tx2, rx2) = crossbeam_channel.bounded<()>(1)
+        defer tx2.release()
+        let (tx3, rx3) = crossbeam_channel.bounded<()>(1)
+        defer rx3.release()
+        let tx1_ = channel_port.handed(move tx1)
+        defer tx1_.release()
+        let rx2_ = channel_port.handed(move rx2)
+        defer rx2_.release()
+        let tx3_ = channel_port.handed(move tx3)
+        defer tx3_.release()
+        scope {
+            let t = fork {
+                let tx1 = channel_port.take(tx1_)
+                let rx2 = channel_port.take(rx2_)
+                defer rx2.release()
+                let tx3 = channel_port.take(tx3_)
+                defer tx3.release()
+                let _ = channel_port.ok(try rx2.recv())
+                channel_port.ok(try tx1.send(1))
+                channel_port.ok(try tx3.send(()))
+                let _ = channel_port.ok(try rx2.recv())
+                tx1.release()
+                channel_port.ok(try tx3.send(()))
+            }
+            assert (try rx1.try_recv()) == .Err(.Empty)
+            channel_port.ok(try tx2.send(()))
+            let _ = channel_port.ok(try rx3.recv())
+            assert (try rx1.try_recv()) == .Ok(1)
+            assert (try rx1.try_recv()) == .Err(.Empty)
+            channel_port.ok(try tx2.send(()))
+            let _ = channel_port.ok(try rx3.recv())
+            assert (try rx1.try_recv()) == .Err(.Disconnected)
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::destroy_upgraded_shared_port_when_sender_still_active" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.bounded<()>(0)
+        let (tx2, rx2) = crossbeam_channel.bounded<()>(0)
+        defer rx2.release()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        let tx2_ = channel_port.handed(move tx2)
+        defer tx2_.release()
+        scope {
+            let t = fork {
+                let rx = channel_port.take(rx_)
+                let tx2 = channel_port.take(tx2_)
+                defer tx2.release()
+                let _ = channel_port.ok(try rx.recv())
+                // wait on a oneshot
+                rx.release()
+                // destroy a shared
+                channel_port.ok(try tx2.send(()))
+            }
+            // make sure the other thread has gone to sleep
+            for _ in 0..5000 { channel_port.yield_now() }
+            // upgrade to a shared chan and send a message
+            let tx2 = tx.duplicate()
+            defer tx2.release()
+            tx.release()
+            channel_port.ok(try tx2.send(()))
+            // wait for the child thread to exit before we exit
+            let _ = channel_port.ok(try rx2.recv())
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::send1" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        defer tx.release()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        scope {
+            let t = fork {
+                let rx = channel_port.take(rx_)
+                defer rx.release()
+                let _ = channel_port.ok(try rx.recv())
+            }
+            assert (try tx.send(1)) is .Ok(_)
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::send2" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        defer tx.release()
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        scope {
+            let t = fork {
+                let rx = channel_port.take(rx_)
+                rx.release()
+            }
+            assert (try tx.send(1)) is .Err(_)
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::send3" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.bounded<i32>(1)
+        defer tx.release()
+        assert (try tx.send(1)) is .Ok(_)
+        let rx_ = channel_port.handed(move rx)
+        defer rx_.release()
+        scope {
+            let t = fork {
+                let rx = channel_port.take(rx_)
+                rx.release()
+            }
+            assert (try tx.send(1)) is .Err(_)
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::send4" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        let tx2 = tx.duplicate()
+        let (done, donerx) = crossbeam_channel.unbounded<()>()
+        defer donerx.release()
+        let done2 = done.duplicate()
+        let tx_ = channel_port.handed(move tx)
+        defer tx_.release()
+        let done_ = channel_port.handed(move done)
+        defer done_.release()
+        let tx2_ = channel_port.handed(move tx2)
+        defer tx2_.release()
+        let done2_ = channel_port.handed(move done2)
+        defer done2_.release()
+        scope {
+            let t = fork {
+                let tx = channel_port.take(tx_)
+                defer tx.release()
+                let done = channel_port.take(done_)
+                defer done.release()
+                assert (try tx.send(1)) is .Err(_)
+                channel_port.ok(try done.send(()))
+            }
+            let t2 = fork {
+                let tx2 = channel_port.take(tx2_)
+                defer tx2.release()
+                let done2 = channel_port.take(done2_)
+                defer done2.release()
+                assert (try tx2.send(2)) is .Err(_)
+                channel_port.ok(try done2.send(()))
+            }
+            rx.release()
+            let _ = channel_port.ok(try donerx.recv())
+            let _ = channel_port.ok(try donerx.recv())
+            t.join_ok()
+            t2.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::try_send1" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, _rx) = crossbeam_channel.bounded<i32>(0)
+        defer tx.release()
+        defer _rx.release()
+        assert crossbeam_channel.try_send_back(tx, 1) == .Some((.Full, 1))
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::try_send2" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, _rx) = crossbeam_channel.bounded<i32>(1)
+        defer tx.release()
+        defer _rx.release()
+        assert (try tx.try_send(1)) is .Ok(_)
+        assert crossbeam_channel.try_send_back(tx, 1) == .Some((.Full, 1))
+    }
+}
+
+test "tests/mpsc.rs - sync_channel_tests::try_send3" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.bounded<i32>(1)
+        defer tx.release()
+        assert (try tx.try_send(1)) is .Ok(_)
+        rx.release()
+        assert crossbeam_channel.try_send_back(tx, 1) == .Some((.Disconnected, 1))
+    }
+}
+
+// Differs: each round waits for its task.
+test "tests/mpsc.rs - sync_channel_tests::issue_15761" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        for _ in 0..100 { repro() }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::smoke" {
+    provide { crossbeam_channel.Rust } {
+        let (tx1, rx1) = crossbeam_channel.unbounded<i32>()
+        defer rx1.release()
+        let (tx2, rx2) = crossbeam_channel.unbounded<i32>()
+        defer rx2.release()
+        channel_port.ok(try tx1.send(1))
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(rx1)
+            let _ = sel.recv(rx2)
+            let oper = sel.select()
+            if oper.index() == 0 { assert channel_port.ok((try oper.recv(rx1))) == 1 } else if oper.index() == 1 {
+                let _ = (try oper.recv(rx2))
+                assert false
+            } else {
+                oper.release()
+                assert false
+            }
+        }
+        channel_port.ok(try tx2.send(2))
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(rx1)
+            let _ = sel.recv(rx2)
+            let oper = sel.select()
+            if oper.index() == 0 {
+                let _ = (try oper.recv(rx1))
+                assert false
+            } else if oper.index() == 1 { assert channel_port.ok((try oper.recv(rx2))) == 2 } else {
+                oper.release()
+                assert false
+            }
+        }
+        tx1.release()
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(rx1)
+            let _ = sel.recv(rx2)
+            let oper = sel.select()
+            if oper.index() == 0 { assert (try oper.recv(rx1)) is .Err(_) } else if oper.index() == 1 {
+                let _ = (try oper.recv(rx2))
+                assert false
+            } else {
+                oper.release()
+                assert false
+            }
+        }
+        tx2.release()
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(rx2)
+            let oper = sel.select()
+            assert (try oper.recv(rx2)) is .Err(_)
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::smoke2" {
+    provide { crossbeam_channel.Rust } {
+        let (_tx1, rx1) = crossbeam_channel.unbounded<i32>()
+        defer _tx1.release()
+        defer rx1.release()
+        let (_tx2, rx2) = crossbeam_channel.unbounded<i32>()
+        defer _tx2.release()
+        defer rx2.release()
+        let (_tx3, rx3) = crossbeam_channel.unbounded<i32>()
+        defer _tx3.release()
+        defer rx3.release()
+        let (_tx4, rx4) = crossbeam_channel.unbounded<i32>()
+        defer _tx4.release()
+        defer rx4.release()
+        let (tx5, rx5) = crossbeam_channel.unbounded<i32>()
+        defer tx5.release()
+        defer rx5.release()
+        channel_port.ok(try tx5.send(4))
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(rx1)
+            let _ = sel.recv(rx2)
+            let _ = sel.recv(rx3)
+            let _ = sel.recv(rx4)
+            let _ = sel.recv(rx5)
+            let oper = sel.select()
+            if oper.index() == 0 {
+                let _ = (try oper.recv(rx1))
+                assert false
+            } else if oper.index() == 1 {
+                let _ = (try oper.recv(rx2))
+                assert false
+            } else if oper.index() == 2 {
+                let _ = (try oper.recv(rx3))
+                assert false
+            } else if oper.index() == 3 {
+                let _ = (try oper.recv(rx4))
+                assert false
+            } else if oper.index() == 4 { assert channel_port.ok((try oper.recv(rx5))) == 4 } else {
+                oper.release()
+                assert false
+            }
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::closed" {
+    provide { crossbeam_channel.Rust } {
+        let (_tx1, rx1) = crossbeam_channel.unbounded<i32>()
+        defer _tx1.release()
+        defer rx1.release()
+        let (tx2, rx2) = crossbeam_channel.unbounded<i32>()
+        defer rx2.release()
+        tx2.release()
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(rx1)
+            let _ = sel.recv(rx2)
+            let oper = sel.select()
+            if oper.index() == 0 {
+                let _ = (try oper.recv(rx1))
+                assert false
+            } else if oper.index() == 1 { assert (try oper.recv(rx2)) is .Err(_) } else {
+                oper.release()
+                assert false
+            }
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::unblocks" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx1, rx1) = crossbeam_channel.unbounded<i32>()
+        defer rx1.release()
+        let (_tx2, rx2) = crossbeam_channel.unbounded<i32>()
+        defer _tx2.release()
+        defer rx2.release()
+        let (tx3, rx3) = crossbeam_channel.unbounded<i32>()
+        defer tx3.release()
+        let tx1_ = channel_port.handed(move tx1)
+        defer tx1_.release()
+        let rx3_ = channel_port.handed(move rx3)
+        defer rx3_.release()
+        scope {
+            let t = fork {
+                let tx1 = channel_port.take(tx1_)
+                defer tx1.release()
+                let rx3 = channel_port.take(rx3_)
+                defer rx3.release()
+                for _ in 0..20 { channel_port.yield_now() }
+                channel_port.ok(try tx1.send(1))
+                let _ = channel_port.ok(try rx3.recv())
+                for _ in 0..20 { channel_port.yield_now() }
+            }
+            {
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let _ = sel.recv(rx1)
+                let _ = sel.recv(rx2)
+                let oper = sel.select()
+                if oper.index() == 0 { assert channel_port.ok((try oper.recv(rx1))) == 1 } else if oper.index() == 1 {
+                    let _ = (try oper.recv(rx2))
+                    assert false
+                } else {
+                    oper.release()
+                    assert false
+                }
+            }
+            channel_port.ok(try tx3.send(1))
+            {
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let _ = sel.recv(rx1)
+                let _ = sel.recv(rx2)
+                let oper = sel.select()
+                if oper.index() == 0 { assert (try oper.recv(rx1)) is .Err(_) } else if oper.index() == 1 {
+                    let _ = (try oper.recv(rx2))
+                    assert false
+                } else {
+                    oper.release()
+                    assert false
+                }
+            }
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::both_ready" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx1, rx1) = crossbeam_channel.unbounded<i32>()
+        defer rx1.release()
+        let (tx2, rx2) = crossbeam_channel.unbounded<i32>()
+        defer rx2.release()
+        let (tx3, rx3) = crossbeam_channel.unbounded<()>()
+        defer tx3.release()
+        let tx1_ = channel_port.handed(move tx1)
+        defer tx1_.release()
+        let tx2_ = channel_port.handed(move tx2)
+        defer tx2_.release()
+        let rx3_ = channel_port.handed(move rx3)
+        defer rx3_.release()
+        scope {
+            let t = fork {
+                let tx1 = channel_port.take(tx1_)
+                defer tx1.release()
+                let tx2 = channel_port.take(tx2_)
+                defer tx2.release()
+                let rx3 = channel_port.take(rx3_)
+                defer rx3.release()
+                for _ in 0..20 { channel_port.yield_now() }
+                channel_port.ok(try tx1.send(1))
+                channel_port.ok(try tx2.send(2))
+                let _ = channel_port.ok(try rx3.recv())
+            }
+            {
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let _ = sel.recv(rx1)
+                let _ = sel.recv(rx2)
+                let oper = sel.select()
+                if oper.index() == 0 { assert channel_port.ok((try oper.recv(rx1))) == 1 } else if oper.index() == 1 { assert channel_port.ok((try oper.recv(rx2))) == 2 } else {
+                    oper.release()
+                    assert false
+                }
+            }
+            {
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let _ = sel.recv(rx1)
+                let _ = sel.recv(rx2)
+                let oper = sel.select()
+                if oper.index() == 0 { assert channel_port.ok((try oper.recv(rx1))) == 1 } else if oper.index() == 1 { assert channel_port.ok((try oper.recv(rx2))) == 2 } else {
+                    oper.release()
+                    assert false
+                }
+            }
+            assert (try rx1.try_recv()) == .Err(.Empty)
+            assert (try rx2.try_recv()) == .Err(.Empty)
+            channel_port.ok(try tx3.send(()))
+            t.join_ok()
+        }
+    }
+}
+
+// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
+@timeout(ms: 120_000)
+test "tests/mpsc.rs - select_tests::stress" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let amt: i32 = 1000
+        let (tx1, rx1) = crossbeam_channel.unbounded<i32>()
+        defer rx1.release()
+        let (tx2, rx2) = crossbeam_channel.unbounded<i32>()
+        defer rx2.release()
+        let (tx3, rx3) = crossbeam_channel.unbounded<()>()
+        defer tx3.release()
+        let tx1_ = channel_port.handed(move tx1)
+        defer tx1_.release()
+        let tx2_ = channel_port.handed(move tx2)
+        defer tx2_.release()
+        let rx3_ = channel_port.handed(move rx3)
+        defer rx3_.release()
+        scope {
+            let t = fork {
+                let tx1 = channel_port.take(tx1_)
+                defer tx1.release()
+                let tx2 = channel_port.take(tx2_)
+                defer tx2.release()
+                let rx3 = channel_port.take(rx3_)
+                defer rx3.release()
+                for i in 0..amt {
+                    if i % 2 == 0 { channel_port.ok(try tx1.send(i)) } else { channel_port.ok(try tx2.send(i)) }
+                    let _ = channel_port.ok(try rx3.recv())
+                }
+            }
+            for i in 0..amt {
+                {
+                    let sel = crossbeam_channel.Select.new()
+                    defer sel.release()
+                    let _ = sel.recv(rx1)
+                    let _ = sel.recv(rx2)
+                    let oper = sel.select()
+                    if oper.index() == 0 {
+                        let i1 = (try oper.recv(rx1))
+                        assert i % 2 == 0 && i == channel_port.ok(i1)
+                    } else if oper.index() == 1 {
+                        let i2 = (try oper.recv(rx2))
+                        assert i % 2 == 1 && i == channel_port.ok(i2)
+                    } else {
+                        oper.release()
+                        assert false
+                    }
+                }
+                channel_port.ok(try tx3.send(()))
+            }
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::cloning" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx1, rx1) = crossbeam_channel.unbounded<i32>()
+        defer rx1.release()
+        let (_tx2, rx2) = crossbeam_channel.unbounded<i32>()
+        defer _tx2.release()
+        defer rx2.release()
+        let (tx3, rx3) = crossbeam_channel.unbounded<()>()
+        defer tx3.release()
+        let tx1_ = channel_port.handed(move tx1)
+        defer tx1_.release()
+        let rx3_ = channel_port.handed(move rx3)
+        defer rx3_.release()
+        scope {
+            let t = fork {
+                let tx1 = channel_port.take(tx1_)
+                defer tx1.release()
+                let rx3 = channel_port.take(rx3_)
+                defer rx3.release()
+                let _ = channel_port.ok(try rx3.recv())
+                tx1.duplicate().release()
+                assert (try rx3.try_recv()) == .Err(.Empty)
+                channel_port.ok(try tx1.send(2))
+                let _ = channel_port.ok(try rx3.recv())
+            }
+            channel_port.ok(try tx3.send(()))
+            {
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let _ = sel.recv(rx1)
+                let _ = sel.recv(rx2)
+                let oper = sel.select()
+                if oper.index() == 0 { let _ = (try oper.recv(rx1)) } else if oper.index() == 1 {
+                    let _ = (try oper.recv(rx2))
+                    assert false
+                } else {
+                    oper.release()
+                    assert false
+                }
+            }
+            channel_port.ok(try tx3.send(()))
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::cloning2" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx1, rx1) = crossbeam_channel.unbounded<i32>()
+        defer rx1.release()
+        let (_tx2, rx2) = crossbeam_channel.unbounded<i32>()
+        defer _tx2.release()
+        defer rx2.release()
+        let (tx3, rx3) = crossbeam_channel.unbounded<()>()
+        defer tx3.release()
+        let tx1_ = channel_port.handed(move tx1)
+        defer tx1_.release()
+        let rx3_ = channel_port.handed(move rx3)
+        defer rx3_.release()
+        scope {
+            let t = fork {
+                let tx1 = channel_port.take(tx1_)
+                defer tx1.release()
+                let rx3 = channel_port.take(rx3_)
+                defer rx3.release()
+                let _ = channel_port.ok(try rx3.recv())
+                tx1.duplicate().release()
+                assert (try rx3.try_recv()) == .Err(.Empty)
+                channel_port.ok(try tx1.send(2))
+                let _ = channel_port.ok(try rx3.recv())
+            }
+            channel_port.ok(try tx3.send(()))
+            {
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let _ = sel.recv(rx1)
+                let _ = sel.recv(rx2)
+                let oper = sel.select()
+                if oper.index() == 0 { let _ = (try oper.recv(rx1)) } else if oper.index() == 1 {
+                    let _ = (try oper.recv(rx2))
+                    assert false
+                } else {
+                    oper.release()
+                    assert false
+                }
+            }
+            channel_port.ok(try tx3.send(()))
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::cloning3" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx1, rx1) = crossbeam_channel.unbounded<()>()
+        defer tx1.release()
+        let (tx2, rx2) = crossbeam_channel.unbounded<()>()
+        defer tx2.release()
+        let (tx3, rx3) = crossbeam_channel.unbounded<()>()
+        defer rx3.release()
+        let rx1_ = channel_port.handed(move rx1)
+        defer rx1_.release()
+        let rx2_ = channel_port.handed(move rx2)
+        defer rx2_.release()
+        let tx3_ = channel_port.handed(move tx3)
+        defer tx3_.release()
+        scope {
+            let t = fork {
+                let rx1 = channel_port.take(rx1_)
+                defer rx1.release()
+                let rx2 = channel_port.take(rx2_)
+                defer rx2.release()
+                let tx3 = channel_port.take(tx3_)
+                defer tx3.release()
+                {
+                    let sel = crossbeam_channel.Select.new()
+                    defer sel.release()
+                    let _ = sel.recv(rx1)
+                    let _ = sel.recv(rx2)
+                    let oper = sel.select()
+                    if oper.index() == 0 {
+                        let _ = (try oper.recv(rx1))
+                        assert false
+                    } else if oper.index() == 1 { let _ = (try oper.recv(rx2)) } else {
+                        oper.release()
+                        assert false
+                    }
+                }
+                channel_port.ok(try tx3.send(()))
+            }
+            for _ in 0..1000 { channel_port.yield_now() }
+            tx1.duplicate().release()
+            channel_port.ok(try tx2.send(()))
+            let _ = channel_port.ok(try rx3.recv())
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::preflight1" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<()>()
+        defer tx.release()
+        defer rx.release()
+        channel_port.ok(try tx.send(()))
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(rx)
+            let oper = sel.select()
+            let _ = (try oper.recv(rx))
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::preflight2" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<()>()
+        defer tx.release()
+        defer rx.release()
+        channel_port.ok(try tx.send(()))
+        channel_port.ok(try tx.send(()))
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(rx)
+            let oper = sel.select()
+            let _ = (try oper.recv(rx))
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::preflight3" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<()>()
+        defer tx.release()
+        defer rx.release()
+        tx.duplicate().release()
+        channel_port.ok(try tx.send(()))
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(rx)
+            let oper = sel.select()
+            let _ = (try oper.recv(rx))
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::preflight4" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<()>()
+        defer tx.release()
+        defer rx.release()
+        channel_port.ok(try tx.send(()))
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(rx)
+            let oper = sel.select()
+            let _ = (try oper.recv(rx))
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::preflight5" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<()>()
+        defer tx.release()
+        defer rx.release()
+        channel_port.ok(try tx.send(()))
+        channel_port.ok(try tx.send(()))
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(rx)
+            let oper = sel.select()
+            let _ = (try oper.recv(rx))
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::preflight6" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<()>()
+        defer tx.release()
+        defer rx.release()
+        tx.duplicate().release()
+        channel_port.ok(try tx.send(()))
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(rx)
+            let oper = sel.select()
+            let _ = (try oper.recv(rx))
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::preflight7" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<()>()
+        defer rx.release()
+        tx.release()
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(rx)
+            let oper = sel.select()
+            let _ = (try oper.recv(rx))
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::preflight8" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<()>()
+        defer rx.release()
+        channel_port.ok(try tx.send(()))
+        tx.release()
+        let _ = channel_port.ok(try rx.recv())
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(rx)
+            let oper = sel.select()
+            let _ = (try oper.recv(rx))
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::preflight9" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.unbounded<()>()
+        defer rx.release()
+        tx.duplicate().release()
+        channel_port.ok(try tx.send(()))
+        tx.release()
+        let _ = channel_port.ok(try rx.recv())
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(rx)
+            let oper = sel.select()
+            let _ = (try oper.recv(rx))
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::oneshot_data_waiting" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx1, rx1) = crossbeam_channel.unbounded<()>()
+        defer tx1.release()
+        let (tx2, rx2) = crossbeam_channel.unbounded<()>()
+        defer rx2.release()
+        let rx1_ = channel_port.handed(move rx1)
+        defer rx1_.release()
+        let tx2_ = channel_port.handed(move tx2)
+        defer tx2_.release()
+        scope {
+            let t = fork {
+                let rx1 = channel_port.take(rx1_)
+                defer rx1.release()
+                let tx2 = channel_port.take(tx2_)
+                defer tx2.release()
+                {
+                    let sel = crossbeam_channel.Select.new()
+                    defer sel.release()
+                    let _ = sel.recv(rx1)
+                    let oper = sel.select()
+                    let _ = (try oper.recv(rx1))
+                }
+                channel_port.ok(try tx2.send(()))
+            }
+            for _ in 0..100 { channel_port.yield_now() }
+            channel_port.ok(try tx1.send(()))
+            let _ = channel_port.ok(try rx2.recv())
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::stream_data_waiting" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx1, rx1) = crossbeam_channel.unbounded<()>()
+        defer tx1.release()
+        let (tx2, rx2) = crossbeam_channel.unbounded<()>()
+        defer rx2.release()
+        channel_port.ok(try tx1.send(()))
+        channel_port.ok(try tx1.send(()))
+        let _ = channel_port.ok(try rx1.recv())
+        let _ = channel_port.ok(try rx1.recv())
+        let rx1_ = channel_port.handed(move rx1)
+        defer rx1_.release()
+        let tx2_ = channel_port.handed(move tx2)
+        defer tx2_.release()
+        scope {
+            let t = fork {
+                let rx1 = channel_port.take(rx1_)
+                defer rx1.release()
+                let tx2 = channel_port.take(tx2_)
+                defer tx2.release()
+                {
+                    let sel = crossbeam_channel.Select.new()
+                    defer sel.release()
+                    let _ = sel.recv(rx1)
+                    let oper = sel.select()
+                    let _ = (try oper.recv(rx1))
+                }
+                channel_port.ok(try tx2.send(()))
+            }
+            for _ in 0..100 { channel_port.yield_now() }
+            channel_port.ok(try tx1.send(()))
+            let _ = channel_port.ok(try rx2.recv())
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::shared_data_waiting" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx1, rx1) = crossbeam_channel.unbounded<()>()
+        defer tx1.release()
+        let (tx2, rx2) = crossbeam_channel.unbounded<()>()
+        defer rx2.release()
+        tx1.duplicate().release()
+        channel_port.ok(try tx1.send(()))
+        let _ = channel_port.ok(try rx1.recv())
+        let rx1_ = channel_port.handed(move rx1)
+        defer rx1_.release()
+        let tx2_ = channel_port.handed(move tx2)
+        defer tx2_.release()
+        scope {
+            let t = fork {
+                let rx1 = channel_port.take(rx1_)
+                defer rx1.release()
+                let tx2 = channel_port.take(tx2_)
+                defer tx2.release()
+                {
+                    let sel = crossbeam_channel.Select.new()
+                    defer sel.release()
+                    let _ = sel.recv(rx1)
+                    let oper = sel.select()
+                    let _ = (try oper.recv(rx1))
+                }
+                channel_port.ok(try tx2.send(()))
+            }
+            for _ in 0..100 { channel_port.yield_now() }
+            channel_port.ok(try tx1.send(()))
+            let _ = channel_port.ok(try rx2.recv())
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::sync1" {
+    provide { crossbeam_channel.Rust } {
+        let (tx, rx) = crossbeam_channel.bounded<i32>(1)
+        defer tx.release()
+        defer rx.release()
+        channel_port.ok(try tx.send(1))
+        {
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv(rx)
+            let oper = sel.select()
+            assert channel_port.ok((try oper.recv(rx))) == 1
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::sync2" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx, rx) = crossbeam_channel.bounded<i32>(0)
+        defer rx.release()
+        let tx_ = channel_port.handed(move tx)
+        defer tx_.release()
+        scope {
+            let t = fork {
+                let tx = channel_port.take(tx_)
+                defer tx.release()
+                for _ in 0..100 { channel_port.yield_now() }
+                channel_port.ok(try tx.send(1))
+            }
+            {
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let _ = sel.recv(rx)
+                let oper = sel.select()
+                assert channel_port.ok((try oper.recv(rx))) == 1
+            }
+            t.join_ok()
+        }
+    }
+}
+
+test "tests/mpsc.rs - select_tests::sync3" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (tx1, rx1) = crossbeam_channel.bounded<i32>(0)
+        defer rx1.release()
+        let (tx2, rx2) = crossbeam_channel.unbounded<i32>()
+        defer rx2.release()
+        let tx1_ = channel_port.handed(move tx1)
+        defer tx1_.release()
+        let tx2_ = channel_port.handed(move tx2)
+        defer tx2_.release()
+        scope {
+            let t = fork {
+                let tx1 = channel_port.take(tx1_)
+                defer tx1.release()
+                channel_port.ok(try tx1.send(1))
+            }
+            let t2 = fork {
+                let tx2 = channel_port.take(tx2_)
+                defer tx2.release()
+                channel_port.ok(try tx2.send(2))
+            }
+            {
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let _ = sel.recv(rx1)
+                let _ = sel.recv(rx2)
+                let oper = sel.select()
+                if oper.index() == 0 {
+                    let n = (try oper.recv(rx1))
+                    let n = channel_port.ok(n)
+                    assert n == 1
+                    assert channel_port.ok(try rx2.recv()) == 2
+                } else if oper.index() == 1 {
+                    let n = (try oper.recv(rx2))
+                    let n = channel_port.ok(n)
+                    assert n == 2
+                    assert channel_port.ok(try rx1.recv()) == 1
+                } else {
+                    oper.release()
+                    assert false
+                }
+            }
+            t.join_ok()
+            t2.join_ok()
+        }
+    }
+}

@@ -166,6 +166,23 @@ fn types_that_cross_as_another_one() {
         "#[blood::expose(as = Num)] pub use std::time::Instant; #[blood::visible] pub struct Num { x: Vec<u8> }",
         &["`Instant` cannot cross as `Num`"],
     );
+    // A `pub type` names one type of another crate.
+    let own = "pub struct Own<T>(T);";
+    let of_type = [
+        "pub type Any<T> = std::num::Wrapping<T>;",
+        "pub type Mine = Own<u8>;",
+        "pub type Loan<'a> = std::slice::Iter<'a, u8>;",
+    ];
+    for alias in of_type {
+        refused(
+            &format!("#[blood::expose(as = Num)] {alias} {own} {num}"),
+            &["cannot cross as another type", "with all its parameters"],
+        );
+    }
+    refused(
+        &format!("#[blood::expose(as = Num)] pub type Small = std::num::Wrapping<u32>; {num}"),
+        &["`Small` cannot cross as `Num`", "`impl From<&Small> for Num`"],
+    );
 }
 
 /// The arguments of `G` grow with every step into it. rustc cannot drop such a value, so a wrapper for `Grows`

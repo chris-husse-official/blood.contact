@@ -75,6 +75,32 @@ priv fn read(mut caller: wasmtime.Caller<Console>, file: i32, list: i32, count: 
     0
 }
 
+/// Waits for the clock, which is what a program without files can wait for: it goes on by as much as the shortest of the
+/// times asks for.
+priv fn poll(mut caller: wasmtime.Caller<Console>, questions: i32, answers: i32, count: i32, done: i32) -> i32 needs { wasmtime.Rust } fails { wasmtime.Failure } {
+    let asked = load(mut caller, questions, count.to_u64() * 48)?
+    let now = caller.data_mut().with({ mut console => console.clock })
+    let first = u64.MAX
+    for i in 0..count.to_u64() {
+        // Of a file, and not of a clock.
+        if asked[48 * i + 8] != 0 { return BADF }
+        let time = number(asked, 48 * i + 24).to_u64() | number(asked, 48 * i + 28).to_u64() << 32
+        let is_absolute = asked[48 * i + 40] & 1 == 1
+        first = std.num.min(first, if is_absolute { std.num.max(time, now) } else { now + time })
+    }
+    let events: Vec<u8> = []
+    for i in 0..count.to_u64() {
+        let time = number(asked, 48 * i + 24).to_u64() | number(asked, 48 * i + 28).to_u64() << 32
+        if (if asked[48 * i + 40] & 1 == 1 { time } else { now + time }) > first { continue }
+        for k in 0u64..8 { events.push(asked[48 * i + k]) }
+        for _ in 8u64..32 { events.push(0) }
+    }
+    caller.data_mut().with({ mut console => console.clock = first })
+    save(mut caller, answers, events)?
+    save(mut caller, done, little_endian(events.len() / 32, 4))?
+    0
+}
+
 /// Why a function of the host's stops the program.
 priv fn answer<T>(move result: Result<T, wasmtime.Failure>) -> Result<T, wasmtime.Reason> {
     match move result { .Ok(value) => .Ok(value), .Err(e) => .Err(e.reason) }
@@ -91,6 +117,7 @@ priv fn run_program(path: str, input: Vec<u8>) -> (i32, Vec<u8>, Vec<u8>) needs 
     let wasi = "wasi_snapshot_preview1"
     wasmtime.wrap_i32x4_to_i32(mut linker, wasi, "fd_write", (), { _, mut caller, file, list, count, written => answer(try write(mut caller, file, list, count, written)) })?
     wasmtime.wrap_i32x4_to_i32(mut linker, wasi, "fd_read", (), { _, mut caller, file, list, count, done => answer(try read(mut caller, file, list, count, done)) })?
+    wasmtime.wrap_i32x4_to_i32(mut linker, wasi, "poll_oneoff", (), { _, mut caller, questions, answers, count, done => answer(try poll(mut caller, questions, answers, count, done)) })?
     wasmtime.wrap_i32(mut linker, wasi, "proc_exit", (), { _, mut _, status => .Err(.Exit(status)) })?
     wasmtime.wrap_0_to_i32(mut linker, wasi, "sched_yield", (), { _, mut _ => .Ok(0) })?
     wasmtime.wrap_i32_i32_to_i32(mut linker, wasi, "random_get", (), { _, mut caller, at, size =>

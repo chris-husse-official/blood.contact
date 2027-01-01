@@ -127,7 +127,7 @@ needs = "An operation that borrows what its function was given. The driver says 
 case = "Rust: `pub async fn guard<'a>(cache: &'a Cache, key: &u64) -> Guard<'a>`. Blood: `let asked = cache.start_guard(1); if !asked.wait_timeout(ms) { asked.cancel() }`."
 
 [generic-data]
-what = "An enum or a struct of public data with a type parameter: `EntryAction<T> { Retain(T), Remove, .. }` as the answer of a closure. By hand, as a plain enum beside an `Option<T>`."
+what = "An enum or a struct of public data with a type parameter: `EntryAction<T> { Retain(T), Remove, .. }` as the answer of a closure, or as an error, `SendTimeoutError<T>`. By hand, as a plain enum beside an `Option<T>`."
 needs = "`pub type` with a parameter is refused for plain data: \"give it a private field, which makes it an object, or give the parameter a type\". A generic enum of Blood's with the same variants would do, since values of `T` cross in options and tuples already."
 case = "Rust: `pub enum Act<T> { Keep(T), Drop }` and `pub fn act<T>(f: impl FnOnce(u64) -> Act<T>) -> Option<T>`. Blood: `act({ n => .Keep(n) })`."
 
@@ -185,3 +185,23 @@ case = "Rust: `pub struct NoExpand<'s>(pub &'s str);`. Blood: `NoExpand.new(text
 what = "An error that borrows from an argument: `try_push_str` gives the text back that did not fit. Blood gets what the error says."
 needs = "An error is a value of its own, since a `catch` can keep it for longer than the argument lives. It could hold a copy of the text."
 case = "Rust: `pub fn push<'a>(&mut self, text: &'a str) -> Result<(), Full<&'a str>>`. Blood: `text.push(other)` in a `catch`, with `error.element() == other`."
+
+[own-type-in-bounds]
+what = "A type of Blood whose own field is a type of Rust's with the type itself as a parameter: `struct Link { next: Receiver<Link> }`, a channel that is sent through a channel."
+needs = "The bound of `Receiver<T>` asks for `T: std.Ends`, and whether `Link` has it is asked while `Link` is being looked at, before its `@derive` counts. It is the same without Rust: `struct Need<T: std.Show> { v: std.Vec<T> }` and `@derive(std.Show) struct Chain { next: Need<Chain> }` (blood-fork/compiler/check/types, the traits' evidence)."
+case = "Blood: `@derive(std.Ends) struct Link { next: crossbeam_channel.Receiver<Link> }`."
+
+[linked-lifetimes]
+what = "A method that keeps a borrow in `self` for the lifetime of the type: `fn recv<T>(&mut self, r: &'a Receiver<T>)` of `Select<'a>`. By hand, as an object that keeps a clone of each."
+needs = "The driver refuses it (\"the lifetime `'a` links `self` and `r`\"), since nothing in the signature that Blood sees says that `self` borrows from `r` after the call. Blood would need a way to add a borrow to an object that is there already."
+case = "Rust: `impl<'a> Names<'a> { pub fn add(&mut self, name: &'a Name) }`. Blood: `names.add(name)`, and `name` cannot end before `names`."
+
+[types-of-rust]
+what = "A type of Rust's as an argument of a generic function of the crate: `never::<Instant>()`, where the result is known as `Clock`. By hand, one function for each type."
+needs = "A type parameter stands for a type of Blood. An object as an argument has no way into Rust's generic code, which would have to be made for that type when the bridge is built."
+case = "Rust: `pub type Clock = Receiver<Instant>; pub use upstream::never;`. Blood: `let clock: Clock = crossbeam_channel.never<Instant>()`."
+
+[not-replaced]
+what = "Nothing is missing: `expose` can give these since a gap was closed, and the function by hand is still there. Ranges and other `impl Trait` parameters, `==`, `map[key]`, `From`, lists of pairs, and errors that hold a value of Blood."
+needs = "Work in the bridges alone: `traits = [Index(..), From(..)]` or nothing at all in the place of the function, and the tests with the names that `expose` gives. indexmap/bridge has an example of each."
+case = "Rust: a function with the line `By hand: not-replaced.`"

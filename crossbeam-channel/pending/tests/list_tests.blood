@@ -1,0 +1,38 @@
+/// Tests for the list channel flavor. From `tests/list.rs` of crossbeam-channel, MIT or Apache-2.0.
+namespace channel_port.tests
+
+// Differs: the message is a struct with the next receiver, and not a `Box<dyn Any + Send>`, which Blood has no need of.
+test "tests/list.rs - channel_through_channel" {
+    provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let count: u64 = 1000
+        let (s, r) = crossbeam_channel.unbounded<Link>()
+        scope {
+            let s_ = channel_port.handed(move s)
+            defer s_.release()
+            let t1 = fork {
+                let s = channel_port.take(s_)
+                for _ in 0..count {
+                    let (new_s, new_r) = crossbeam_channel.unbounded<Link>()
+                    channel_port.ok(try s.send(Link { next: new_r }))
+                    s.release()
+                    s = new_s
+                }
+                s.release()
+            }
+            let r_ = channel_port.handed(move r)
+            defer r_.release()
+            let t2 = fork {
+                let r = channel_port.take(r_)
+                for _ in 0..count {
+                    let next = next_of(channel_port.ok(try r.recv()))
+                    r.release()
+                    r = next
+                }
+                r.release()
+            }
+            t1.join_ok()
+            t2.join_ok()
+        }
+    }
+}

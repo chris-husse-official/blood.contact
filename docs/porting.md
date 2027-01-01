@@ -141,6 +141,7 @@ below, and one file of each kind (unit, integration, doc), and lands them. Then 
 | `builder.a(x).b(y).build()` | a line for each setter, which lends the builder again: `builder.a(x).release()` |
 | a runner that the crate's tests get from another crate, with cases in files | the runner stays in the bridge and asks a closure of Blood, which does everything that the crate under test does (`regex/bridge/src/suite.rs`) |
 | `HashMap`, `BTreeMap`, `HashSet` as a model | std's `Map` (`put`, `lookup`, `contains`, `entries`) and `Set` |
+| `panic!()`, `unreachable!()` | `assert false`: it counts as no assertion, as `panic!` doesn't |
 | an assertion on another thread | an `Atomic` inside a `std.sync.Shared` that the closure has as its state, asserted after the join: `std.test.Asserts` doesn't cross threads |
 | the test's own `impl Trait for Type` | `impl` for the trait of Blood (`std.Eq`, `std.Hash`, `std.Ord`, `std.Show` for `Debug` and `Display`, `std.Default`, `std.Copy`) or `@derive(..)`; methods of the type are `pub fn Type.name(this: Type)` |
 | `println!` | left out |

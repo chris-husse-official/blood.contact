@@ -93,6 +93,7 @@ test "tests/tests.rs - test_extend_from_slice_error" {
     }
 }
 
+// Differs: a vec has to be released, so the assertion that it is an error is a `match`.
 test "tests/tests.rs - test_try_from_slice_error" {
     provide { arrayvec.Rust } {
         match try arrayvec.ArrayVec2.try_from<i32>([1, 2, 3]) {
