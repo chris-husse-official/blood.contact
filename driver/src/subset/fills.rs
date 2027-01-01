@@ -16,6 +16,7 @@ use rustc_middle::ty::{
     TypeVisitableExt,
 };
 use rustc_span::sym;
+use std::collections::BTreeSet;
 
 /// No function has bounds for which it takes more than some tries.
 const TRIES: usize = 64;
@@ -121,6 +122,8 @@ impl<'tcx> Collector<'_, 'tcx> {
                 own.and_then(|_| types.next()).map_or(args[p.index as usize], |ty| (*ty).into())
             })
         };
+        let picked: BTreeSet<usize> = choice.iter().flat_map(|(_, ty)| erased::new_in(tcx, *ty, count)).collect();
+        let first = count + picked.len();
         for p in own.iter().filter(is_type) {
             found = (found.iter())
                 .flat_map(|some| {
@@ -131,7 +134,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                         && self.is_written(item, p);
                     // Numbers without gaps: a parameter that Rust fills has none.
                     let number = |ty: &&Ty<'tcx>| erased::parameter(tcx, **ty).is_some_and(|n| n >= count);
-                    let number = count + some.iter().filter(number).count();
+                    let number = first + some.iter().filter(number).count();
                     let is_copy = erased::is_copy(tcx, item, p.index);
                     let new = erased::stand_in(tcx, erased::WORDS, number, is_copy);
                     let all: Vec<_> = if text_first {

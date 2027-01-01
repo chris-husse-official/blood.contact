@@ -148,3 +148,25 @@ impl From<u32> for Name {
         Name(number.to_string())
     }
 }
+
+/// A type whose alias has no parameters, and whose methods take the state of a server with some.
+pub struct Port<N>(N);
+
+#[cfg_attr(blood, blood::expose(with = [touch(state = &mut Held), peek(S = Held)]))]
+pub type Socket = Port<u32>;
+
+impl Port<u32> {
+    pub fn new(number: u32) -> Self {
+        Port(number)
+    }
+
+    pub fn touch(&self, mut state: impl AsState) -> u32 {
+        let _ = state.state();
+        self.0 + 1
+    }
+
+    pub fn peek<S: AsState>(&self, state: &mut S) -> u32 {
+        let _ = state.state();
+        self.0
+    }
+}

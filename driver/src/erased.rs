@@ -31,7 +31,7 @@ use rustc_middle::ty::{
 };
 use rustc_span::{Symbol, sym};
 use rustc_trait_selection::traits::{Obligation, ObligationCause, ObligationCtxt};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// How many words a value can have in place. Each parameter of a type has a size of its own.
 pub const SIZES: [usize; 3] = [1, 3, 8];
@@ -958,6 +958,12 @@ pub fn taken<'tcx>(tcx: TyCtxt<'tcx>, inputs: &[Ty<'tcx>]) -> BTreeSet<usize> {
     inputs.iter().filter_map(|ty| parameter(tcx, value(*ty))).collect()
 }
 
+/// The parameters with a number from `count` on that are in the type.
+pub fn new_in<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>, count: usize) -> BTreeSet<usize> {
+    let parts = ty.walk().filter_map(|part| part.as_type());
+    parts.filter_map(|ty| parameter(tcx, ty)).filter(|p| *p >= count).collect()
+}
+
 /// The names of the type parameters that `item` has itself and for which `args` has new ones, after the first `count`.
 pub fn new_parameters<'tcx>(
     tcx: TyCtxt<'tcx>,
@@ -965,16 +971,22 @@ pub fn new_parameters<'tcx>(
     args: GenericArgsRef<'tcx>,
     count: usize,
 ) -> Vec<Symbol> {
-    let own = tcx.generics_of(item).own_params.iter();
-    let is_new = |p: &&ty::GenericParamDef| {
-        args[p.index as usize].as_type().and_then(|ty| parameter(tcx, ty)).is_some_and(|p| p >= count)
-    };
-    // An `impl Trait` has no name of its own.
-    let name = |p: &ty::GenericParamDef| match p.kind {
-        ty::GenericParamDefKind::Type { synthetic: true, .. } => Symbol::intern(&format!("T{}", p.index)),
-        _ => p.name,
-    };
-    own.filter(is_new).map(name).collect()
+    let mut found: BTreeMap<usize, Symbol> = BTreeMap::new();
+    for p in &tcx.generics_of(item).own_params {
+        let Some(ty) = args[p.index as usize].as_type() else { continue };
+        // A mark can have picked a type of the crate that has some in it.
+        for part in new_in(tcx, ty, count) {
+            let is_itself = parameter(tcx, ty) == Some(part);
+            // An `impl Trait` has no name of its own.
+            let name = match p.kind {
+                ty::GenericParamDefKind::Type { synthetic: false, .. } if is_itself => p.name,
+                _ if is_itself => Symbol::intern(&format!("T{}", p.index)),
+                _ => Symbol::intern(&format!("T{part}")),
+            };
+            found.entry(part).or_insert(name);
+        }
+    }
+    found.into_values().collect()
 }
 
 /// `K: hash, V: ..` as the parameters of a type or a function.

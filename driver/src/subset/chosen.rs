@@ -72,18 +72,20 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
     }
 
-    /// What `with` says about the parameters of `item`. A type with parameters has those of `elements` with the same name.
+    /// What `with` says about the parameters of `item`. A type with parameters has those of `elements` with the same name, and
+    /// any other is one of the method.
     pub(super) fn choice(&self, item: DefId, with: &With, elements: &[Symbol]) -> Result<Choice<'tcx>, String> {
         let tcx = self.tcx;
+        let mut names = elements.to_vec();
         with.types.iter().map(|(name, picked)| {
             let index = parameter(tcx, item, name.name).ok_or_else(|| {
                 format!("`{}` has no type parameter and no argument `{name}` with one", with.method)
             })?;
-            Ok((index, self.picked(item, index, picked, elements)?))
+            Ok((index, self.picked(item, index, picked, &mut names)))
         }).collect()
     }
 
-    fn picked(&self, item: DefId, index: u32, picked: &Picked, elements: &[Symbol]) -> Result<Ty<'tcx>, String> {
+    fn picked(&self, item: DefId, index: u32, picked: &Picked, names: &mut Vec<Symbol>) -> Ty<'tcx> {
         let tcx = self.tcx;
         // Each borrow ends with the call: see `is_for_call`.
         let mut count = 0;
@@ -94,23 +96,23 @@ impl<'tcx> Collector<'_, 'tcx> {
         let ty = match picked.item {
             None => erased::simple(tcx, picked.name.name).expect("the mark has been checked"),
             Some(def) => {
-                let parameters = &tcx.generics_of(def).own_params;
-                let places: Vec<Option<usize>> = parameters.iter().map(|p| elements.iter().position(|e| *e == p.name)).collect();
-                let types = parameters.iter().zip(&places).filter(|(p, _)| matches!(p.kind, GenericParamDefKind::Type { .. }));
-                if let Some((p, _)) = types.into_iter().find(|(_, place)| place.is_none()) {
-                    return Err(format!("`{}` has a parameter `{}`, which this type does not have", picked.name, p.name));
-                }
-                let args = ty::GenericArgs::for_item(tcx, def, |p, _| match places[p.index as usize] {
-                    Some(number) => erased::stand_in(tcx, erased::WORDS, number, erased::is_copy(tcx, def, p.index)).into(),
-                    None => for_call().into(),
+                let args = ty::GenericArgs::for_item(tcx, def, |p, _| match p.kind {
+                    GenericParamDefKind::Type { .. } => {
+                        let number = names.iter().position(|name| *name == p.name).unwrap_or_else(|| {
+                            names.push(p.name);
+                            names.len() - 1
+                        });
+                        erased::stand_in(tcx, erased::WORDS, number, erased::is_copy(tcx, def, p.index)).into()
+                    }
+                    _ => for_call().into(),
                 });
                 tcx.type_of(def).instantiate(tcx, args)
             }
         };
-        Ok(match picked.by {
+        match picked.by {
             None => ty,
             Some(mutability) => Ty::new_ref(tcx, for_call(), ty, mutability),
-        })
+        }
     }
 
     /// What the mark of a free function picks.

@@ -42,3 +42,14 @@ test "a list of what the mark picks" {
         assert server.named("retry 3") == 1 && server.named("retry 2") == 0
     }
 }
+
+test "a picked type that brings a parameter" {
+    provide { forms.Rust } {
+        let socket = forms.Socket.new(8080)
+        defer socket.release()
+        let state = forms.Held.new("the first value, which is long")
+        defer state.release()
+        assert socket.touch(mut state) == 8081
+        assert socket.peek(mut state) == 8080
+    }
+}
