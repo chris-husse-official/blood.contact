@@ -163,41 +163,46 @@ pub fn record_batch(columns: Vec<(String, Values)>) -> Result<RecordBatch, DataF
 }
 
 /// What a query gives: its rows in pieces.
-///
-/// By hand: lists-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub struct Batches(pub(crate) Vec<RecordBatch>);
+#[cfg_attr(blood, blood::expose(methods = [len, pop, piece, num_rows, columns, column, rows, pretty], traits = [Rows]))]
+pub type Batches = Vec<RecordBatch>;
 
-impl Batches {
-    pub fn len(&self) -> usize {
-        self.0.len()
-    }
-
-    pub fn get(&self, i: usize) -> Option<&RecordBatch> {
-        self.0.get(i)
-    }
-
-    pub fn num_rows(&self) -> usize {
-        self.0.iter().map(RecordBatch::num_rows).sum()
-    }
-
+/// What a program asks of all pieces together.
+pub trait Rows {
+    fn piece(&self, i: usize) -> Option<&RecordBatch>;
+    fn num_rows(&self) -> usize;
     /// The names and types of the columns. No piece, no columns.
-    pub fn columns(&self) -> Vec<Column> {
-        self.0.first().map(columns_of).unwrap_or_default()
+    fn columns(&self) -> Vec<Column>;
+    /// The whole column, from all pieces.
+    fn column(&self, name: &str) -> Result<Values, DataFusionError>;
+    fn rows(&self) -> Result<Vec<Vec<Value>>, DataFusionError>;
+    /// As a table of text.
+    fn pretty(&self) -> Result<String, DataFusionError>;
+}
+
+impl Rows for Batches {
+    fn piece(&self, i: usize) -> Option<&RecordBatch> {
+        self.get(i)
     }
 
-    /// The whole column, from all pieces.
-    pub fn column(&self, name: &str) -> Result<Values, DataFusionError> {
-        let parts: Vec<&dyn Array> = self.0.iter().filter_map(|b| b.column_by_name(name)).map(|c| c.as_ref()).collect();
+    fn num_rows(&self) -> usize {
+        self.iter().map(RecordBatch::num_rows).sum()
+    }
+
+    fn columns(&self) -> Vec<Column> {
+        self.first().map(columns_of).unwrap_or_default()
+    }
+
+    fn column(&self, name: &str) -> Result<Values, DataFusionError> {
+        let parts: Vec<&dyn Array> = self.iter().filter_map(|b| b.column_by_name(name)).map(|c| c.as_ref()).collect();
         if parts.is_empty() {
             return Err(DataFusionError::Plan(format!("no column {name}")));
         }
         Values::from_arrow(&upstream::arrow::compute::concat(&parts)?)
     }
 
-    pub fn rows(&self) -> Result<Vec<Vec<Value>>, DataFusionError> {
+    fn rows(&self) -> Result<Vec<Vec<Value>>, DataFusionError> {
         let mut rows = Vec::with_capacity(self.num_rows());
-        for batch in &self.0 {
+        for batch in self {
             let columns: Result<Vec<Values>, _> = batch.columns().iter().map(|c| Values::from_arrow(c)).collect();
             let columns = columns?;
             rows.extend((0..batch.num_rows()).map(|i| columns.iter().map(|c| c.at(i)).collect::<Vec<_>>()));
@@ -205,9 +210,8 @@ impl Batches {
         Ok(rows)
     }
 
-    /// As a table of text.
-    pub fn pretty(&self) -> Result<String, DataFusionError> {
-        Ok(upstream::arrow::util::pretty::pretty_format_batches(&self.0)?.to_string())
+    fn pretty(&self) -> Result<String, DataFusionError> {
+        Ok(upstream::arrow::util::pretty::pretty_format_batches(self)?.to_string())
     }
 }
 

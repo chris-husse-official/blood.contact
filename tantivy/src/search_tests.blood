@@ -174,6 +174,12 @@ test "snippet" {
     }
 }
 
+priv fn words(field: tantivy.FieldId, all: Vec<str>) -> tantivy.Terms needs { tantivy.Rust } {
+    let terms = tantivy.Terms.new()
+    for word in all { terms.push(tantivy.Term.from_field_text(field, word)) }
+    terms
+}
+
 test "fuzzy_search, and queries made of others" {
     provide { tantivy.Rust } {
         let schema = tantivy.Schema.builder()
@@ -204,12 +210,12 @@ test "fuzzy_search, and queries made of others" {
         names.sort()
         assert names == ["A Dairy Cow", "The Diary of Muadib"]
 
-        let phrase = tantivy.phrase(title, ["diary", "muadib"])
+        let phrase = tantivy.PhraseQuery.new(words(title, ["diary", "muadib"]))
         phrase.set_slop(1)
         let near = tantivy.of_phrase(phrase)
         defer near.release()
         assert titles(searcher, near, title)? == ["The Diary of Muadib"]
-        let strict = tantivy.of_phrase(tantivy.phrase(title, ["diary", "muadib"]))
+        let strict = tantivy.of_phrase(tantivy.PhraseQuery.new(words(title, ["diary", "muadib"])))
         defer strict.release()
         assert tantivy.count(searcher, strict)? == 0
 

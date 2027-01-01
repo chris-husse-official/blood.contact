@@ -2,7 +2,7 @@
 namespace datafusion_tests
 
 priv fn rows(move frame: datafusion.DataFrame) -> Vec<Vec<datafusion.Value>> needs { datafusion.Rust } fails { datafusion.Failure } {
-    let found = datafusion.collect(frame)?
+    let found = frame.collect()?
     defer found.release()
     found.rows()?
 }
@@ -11,18 +11,32 @@ priv fn sales(ctx: datafusion.SessionContext) -> datafusion.DataFrame needs { da
     ctx.table(datafusion.TableName { name: "sales" })?
 }
 
+/// A list of one expression.
+priv fn only(move expr: datafusion.Expr) -> datafusion.Exprs needs { datafusion.Rust } {
+    let list = datafusion.Exprs.new()
+    list.push(expr)
+    list
+}
+
+/// By one column, with whether the smallest comes first. What is null comes last.
+priv fn by(column: str, ascending: bool) -> datafusion.SortExprs needs { datafusion.Rust } {
+    let list = datafusion.SortExprs.new()
+    list.push(datafusion.ident(column).sort(ascending, false))
+    list
+}
+
 test "filter, select, sort and limit" {
     provide { datafusion.Rust } {
         let ctx = shop()?
         defer ctx.release()
         let frame = sales(ctx)?.filter(datafusion.ident("count").gt(datafusion.lit(.Int(0))))?
-        let frame = datafusion.sort(frame.select_columns(["item", "count"])?, [("count", false)])?
+        let frame = frame.select_columns(["item", "count"])?.sort(by("count", false))?
         assert rows(frame.limit(0, .Some(2))?)? == [[.Null, .Int(7)], [.Text("pen"), .Int(3)]]
         let frame = sales(ctx)?.select_exprs(["item", "price * 2 AS twice"])?.filter(datafusion.ident("twice").between(datafusion.lit(.Float(3.0)), datafusion.lit(.Float(8.0))))?
         assert frame.count()? == 3
         let frame = sales(ctx)?.with_column("total", datafusion.ident("count").mul(datafusion.ident("price")))?
-        let frame = datafusion.select(frame, datafusion.Exprs.new().with(datafusion.ident("total").alias("t")))?
-        assert rows(datafusion.sort(frame.filter(datafusion.ident("t").is_not_null())?, [("t", true)])?)? == [[.Float(-3.0)], [.Float(3.5)], [.Float(4.5)], [.Float(12.25)]]
+        let frame = frame.select(only(datafusion.ident("total").alias("t")))?
+        assert rows(frame.filter(datafusion.ident("t").is_not_null())?.sort(by("t", true))?)? == [[.Float(-3.0)], [.Float(3.5)], [.Float(4.5)], [.Float(12.25)]]
         let both = datafusion.ident("a").eq(datafusion.lit(.Int(1))).and(datafusion.ident("b").is_null())
         let said = both.to_string()
         both.release()
@@ -38,17 +52,17 @@ test "aggregate and join" {
         let ctx = shop()?
         defer ctx.release()
         let all = sales(ctx)?
-        let most = match try datafusion.call(ctx, "max", datafusion.Exprs.new().with(datafusion.ident("price"))) {
+        let most = match try datafusion.call(ctx, "max", only(datafusion.ident("price"))) {
             .Ok(it) => it.alias("most")
             .Err(e) => { all.release(); fail e }
         }
-        let frame = datafusion.aggregate(all, datafusion.Exprs.new().with(datafusion.ident("item")), datafusion.Exprs.new().with(most))?
+        let frame = all.aggregate(only(datafusion.ident("item")), only(most))?
         let makers = match try ctx.table(datafusion.TableName { name: "makers" }) {
             .Ok(it) => it
             .Err(e) => { frame.release(); fail e }
         }
         let both = frame.join(makers, .Left, ["item"], ["name"], .None)?
-        assert rows(datafusion.sort(both, [("most", true)])?)? == [
+        assert rows(both.sort(by("most", true))?)? == [
             [.Null, .Float(0.5), .Null, .Null], [.Text("pen"), .Float(1.5), .Text("pen"), .Text("PL")],
             [.Text("zeszyt ż"), .Float(4.0), .Null, .Null], [.Text("ink"), .Float(12.25), .Text("ink"), .Text("JP")]
         ]

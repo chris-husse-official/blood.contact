@@ -7,9 +7,10 @@ use super::Collector;
 use super::fills::NEW;
 use super::instances::{Of, Offered};
 use crate::erased;
+use crate::generic;
 use crate::marks::{ExposedFunction, ExposedType, Picked, With};
 use rustc_hir::def_id::DefId;
-use rustc_middle::ty::{self, GenericArg, GenericParamDefKind, Ty, TyCtxt};
+use rustc_middle::ty::{self, ClauseKind, GenericArg, GenericParamDefKind, Ty, TyCtxt, TypeVisitableExt};
 use rustc_span::Symbol;
 
 /// The number of each parameter that a mark picks, and its type, or its value.
@@ -77,7 +78,7 @@ impl<'tcx> Collector<'_, 'tcx> {
     pub(super) fn choice(&self, item: DefId, with: &With, elements: &[Symbol]) -> Result<Choice<'tcx>, String> {
         let tcx = self.tcx;
         let mut names = elements.to_vec();
-        with.types.iter().filter(|(_, picked)| !picked.is_any()).map(|(name, picked)| {
+        let choice: Result<Choice<'tcx>, _> = with.types.iter().filter(|(_, picked)| !picked.is_any()).map(|(name, picked)| {
             let index = parameter(tcx, item, name.name).ok_or_else(|| {
                 format!("`{}` has no type parameter and no argument `{name}` with one", with.method)
             })?;
@@ -90,7 +91,32 @@ impl<'tcx> Collector<'_, 'tcx> {
                 (_, Some(number)) => Err(format!("`{name}` is a type, and `{number}` is none")),
                 _ => Ok((index, self.picked(item, index, picked, &mut names).into())),
             }
-        }).collect()
+        }).collect();
+        choice.map(|choice| self.with_what_follows(item, choice))
+    }
+
+    /// `choice` with the parameters that a bound says to be a type of one in it: `I: IntoIterator<Item = E>` has `E` from `I`.
+    fn with_what_follows(&self, item: DefId, mut choice: Choice<'tcx>) -> Choice<'tcx> {
+        let tcx = self.tcx;
+        for bound in tcx.predicates_of(item).instantiate_identity(tcx).predicates {
+            let Some(ClauseKind::Projection(of)) = bound.kind().no_bound_vars() else { continue };
+            let Some(&ty::Param(p)) = of.term.as_type().map(Ty::kind) else { continue };
+            let has = |p: u32| choice.iter().any(|(of, _)| *of == p);
+            let is_from_chosen = matches!(of.projection_term.self_ty().kind(), ty::Param(from) if has(from.index));
+            if !is_from_chosen || has(p.index) {
+                continue;
+            }
+            let args = ty::GenericArgs::for_item(tcx, item, |p, _| {
+                choice.iter().find(|(of, _)| *of == p.index).map_or_else(|| tcx.mk_param_from_def(p), |(_, is)| *is)
+            });
+            let part = ty::EarlyBinder::bind(of.projection_term.to_term(tcx)).instantiate(tcx, args);
+            let Some(part) = part.as_type() else { continue };
+            let found = generic::normalized(tcx, item, part);
+            if !found.has_aliases() && !found.has_param() {
+                choice.push((p.index, found.into()));
+            }
+        }
+        choice
     }
 
     fn picked(&self, item: DefId, index: u32, picked: &Picked, names: &mut Vec<Symbol>) -> Ty<'tcx> {
