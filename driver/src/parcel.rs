@@ -800,6 +800,8 @@ pub fn argument(source: &str, passed: Passed, name: &str) -> (String, String) {
         Passed::ByValue => name.to_string(),
         Passed::ByRef => format!("&{name}"),
         Passed::AsSlice => format!("&{name}[..]"),
+        // Inside the call, so that an operation that goes on after it can have the texts and what borrows them.
+        Passed::AsTexts => format!("&{name}.iter().map(rt::string::String::as_str).collect::<rt::vec::Vec<&str>>()[..]"),
     };
     (value, taken)
 }

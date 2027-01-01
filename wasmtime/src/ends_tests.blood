@@ -38,7 +38,7 @@ test "a trap of Blood's inside WebAssembly" {
 
 /// A fault that is not WebAssembly's goes from wasmtime's handler to Blood's, which reports it. Then Blood raises the
 /// signal once more to end by it, and gets it a second time, as its handler is not the one that the kernel has reset:
-/// bug 23 in docs/status.md. So the program ends with 128 and the signal.
+/// bug 25 in docs/status.md. So the program ends with 128 and the signal.
 test "a fault outside of WebAssembly" {
     provide { std.test.TrapChild, std.os.Libc, wasmtime.Rust } {
         let (alone, said_alone) = ended() { let _ = wasmtime.fault() }?

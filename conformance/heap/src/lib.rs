@@ -48,13 +48,13 @@ mod tests {
     use super::in_use;
     use std::hint::black_box;
 
-    /// Whether `run` changes what is in use by so many bytes, in one of five times: the thread that waits for the test takes
-    /// memory, too, once and at any time.
-    fn changes_by(bytes: u64, mut run: impl FnMut()) -> bool {
+    /// Whether `run` leaves `want` bytes more in use. What it leaves it leaves each time. But the thread that started the
+    /// test has a heap too, and `malloc` takes 32 bytes now and then: so one time out of five without them is enough.
+    fn leaves(want: u64, run: impl Fn()) -> bool {
         (0..5).any(|_| {
             let before = in_use();
             run();
-            in_use() == before + bytes
+            in_use() == before + want
         })
     }
 
@@ -62,15 +62,17 @@ mod tests {
     fn what_is_freed_does_not_count_and_what_is_left_does() {
         let sizes = || (1..1500).step_by(7);
         for count in 1..40 {
-            let nothing_left = changes_by(0, || {
+            let run = || {
                 let before = in_use();
-                let all: Vec<Vec<Vec<u8>>> =
-                    sizes().map(|size| (0..count).map(|_| black_box(Vec::with_capacity(size))).collect()).collect();
+                let all: Vec<Vec<Vec<u8>>> = sizes()
+                    .map(|size| (0..count).map(|_| black_box(Vec::with_capacity(size))).collect())
+                    .collect();
                 assert!(in_use() > before);
                 drop(all);
-            });
-            assert!(nothing_left, "{count} of each size");
+            };
+            assert!(leaves(0, run), "after {count} of each size");
         }
-        assert!(changes_by(32, || std::mem::forget(black_box(Box::new(1u64)))));
+        let one = || std::mem::forget(black_box(Box::new(1u64)));
+        assert!(leaves(32, one) && !leaves(0, one));
     }
 }

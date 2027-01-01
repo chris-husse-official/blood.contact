@@ -43,7 +43,7 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 | `#![cfg_attr(blood, blood::keeps_any)]` | the crate itself | It keeps values as `dyn Any` and never asks what they are: see "Types apart" in section 6 |
 | `blood::block_on` | one `fn block_on<F: Future>(f: F) -> F::Output` | How to wait for a future. Without it no `async` function crosses |
 | `blood::spawn` | one `fn spawn<F: Future<Output = ()> + Send + 'static>(f: F)` | How to let one run. Gives the `start_` forms |
-| `blood::enter` | one `fn enter()` | Runs before every call that is not `async`, and every drop: for a runtime that has to be there. For tokio take the body from `conformance/aio/src/lib.rs`: nothing checks that it enters one |
+| `blood::enter` | one `fn enter()` | Runs before every call that is not `async`, and every drop: for a runtime that has to be there. For tokio take the body from `conformance/aio/src/lib.rs`. One that does nothing is an error, one that drops a guard at once a warning; more is not checked |
 
 - **A generic type needs a name with its parameters**, `pub type Table<K: Hash + Eq, V> = IndexMap<K, V>;`, and so does each of its iterators, guards and
   entries. The bounds written there are the bounds in Blood. What puts values into a container has to ask for the same as the container (section 6).
@@ -96,7 +96,7 @@ take what a result takes, an `async` function what a function takes, a closure t
 | `String`, `Vec<number>`, `Vec<String>`, `HashMap`, data | y | y | y | y | y | y | y | y |
 | `Cow<str>` | y | y | y | y | y | y | y | - |
 | `&str`, `&[number]`, `&[plain]`, `&plain` | y | y | - | y | y | - | y | - |
-| `&data`, `&[String]` | y | - | - | - | - | - | - | - |
+| `&data`, `&[String]`, `&[&str]` | y | - | - | - | - | - | - | - |
 | `&mut plain` | - | - | - | - | - | - | y | - |
 | `&mut [number]`, `&mut String`, `&mut Vec<number>` | y | - | - | - | - | - | - | - |
 | object, `Copy` object, generic object | y | y | - | y | y | - | y | y |
@@ -111,7 +111,9 @@ take what a result takes, an `async` function what a function takes, a closure t
 | `&mut [T]`, `&mut Vec<T>` | y | - | - | - | - | - | - | - |
 | `S` with serde alone | y | y | - | y | y | y | - | - |
 | `Vec<S>` | y | - | - | y | y | - | - | - |
-| `Vec<(T, u32)>`, `Vec<Object>`, `&[Object]`, `Box<Object>`, `Arc<Object>`, `&[&str]`, `Vec<&str>`, `u128`, `&Path`, `Range`, `NonZero` | - | - | - | - | - | - | - | - |
+| `Vec<(T, u32)>`, `Vec<Object>`, `&[Object]`, `Box<Object>`, `Arc<Object>`, `Vec<&str>`, `u128`, `&Path`, `Range`, `NonZero` | - | - | - | - | - | - | - | - |
+
+A `&[&str]` is a list of texts in Blood (`frame.select_columns(["a", "b"])`), made for the call, so nothing that the function gives back or keeps may borrow from it.
 
 As the error of a `Result`, data and `T` cross as they are, and an error of another crate as its text. An object, a list of plain structs and a tuple with a `T` in it cannot be one.
 

@@ -66,6 +66,8 @@ pub enum Passed {
     ByValue,
     ByRef,
     AsSlice,
+    /// As the `&[&str]` that borrows each text of a list.
+    AsTexts,
 }
 
 #[derive(Clone)]
