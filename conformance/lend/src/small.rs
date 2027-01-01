@@ -1,7 +1,7 @@
 //! Objects smaller than a word. A `Vec` keeps them where no word could start, or all at one address.
 
 /// Asks what every `&` promises.
-fn check<T>(this: &T) {
+pub(crate) fn check<T>(this: &T) {
     assert!(std::ptr::from_ref(this).is_aligned());
 }
 

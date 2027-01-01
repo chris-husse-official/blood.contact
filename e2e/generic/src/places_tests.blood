@@ -87,10 +87,6 @@ priv fn change_values() needs { generic.Rust } {
 test "changed values end once" {
     provide { generic.Rust } {
         for _ in 0..50 { change_values() }
-        let before = generic.heap_in_use()
-        for _ in 0..50 { change_values() }
-        // One block left behind each time would be 50 of the 32 bytes that the smallest has. What `malloc` and Blood keep
-        // for later still changes by a few blocks.
-        assert generic.heap_in_use() < before + 50 * 32
+        assert leaves_nothing({ => for _ in 0..50 { change_values() } })
     }
 }

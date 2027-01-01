@@ -1,0 +1,137 @@
+/// An `Operator` of OpenDAL on two services: what a program does with files, whatever they are.
+namespace opendal_tests
+
+/// Files that only this process has.
+pub fn memory() -> opendal.Operator needs { opendal.Rust } fails { opendal.OpendalError } {
+    opendal.Operator.via_iter("memory", [])?
+}
+
+/// The files below a directory.
+pub fn files(root: str) -> opendal.Operator needs { opendal.Rust } fails { opendal.OpendalError } {
+    opendal.Operator.via_iter("fs", [("root", root.clone())])?
+}
+
+pub fn write(op: opendal.Operator, path: str, text: str) -> opendal.About needs { opendal.Rust } fails { opendal.OpendalError } {
+    op.write(path, opendal.buffer(text))?
+}
+
+/// The text in a buffer, which ends here.
+pub fn text_of(move buffer: opendal.Buffer) -> str needs { opendal.Rust } {
+    defer buffer.release()
+    std.text.from_utf8_lossy(buffer.to_vec())
+}
+
+pub fn read(op: opendal.Operator, path: str) -> str needs { opendal.Rust } fails { opendal.OpendalError } {
+    text_of(op.read(path)?)
+}
+
+/// The kind of what went wrong.
+pub fn kind_of<T>(done: std.Result<T, opendal.OpendalError>) -> Option<opendal.ErrorKind> {
+    match done {
+        .Ok(_) => .None
+        .Err(e) => .Some(e.kind)
+    }
+}
+
+pub fn paths(found: Vec<opendal.Found>) -> Vec<str> {
+    let all = [f.path.clone() for f in found]
+    all.sort()
+    all
+}
+
+/// From the front page of the crate's documentation.
+test "write, read, stat and delete" {
+    provide { opendal.Rust } {
+        let op = memory()?
+        defer op.release()
+        let written = write(op, "hello.txt", "Hello, World!")?
+        assert written.content_length == 13
+        assert read(op, "hello.txt")? == "Hello, World!"
+        let about = op.stat("hello.txt")?
+        assert about.mode == .FILE && about.content_length == 13 && !about.is_deleted
+        assert op.exists("hello.txt")?
+        op.delete("hello.txt")?
+        assert !op.exists("hello.txt")?
+    }
+}
+
+test "what an operator says about itself" {
+    provide { opendal.Rust } {
+        let op = opendal.Operator.from_uri("memory:///photos")?
+        defer op.release()
+        let info = op.info()
+        defer info.release()
+        assert info.scheme() == "memory" && info.root() == "/photos/"
+        let can = info.capability()
+        assert can.read() && can.write() && can.list() && !can.presign() && !can.write_can_append()
+        assert can.without_write().write() == false && can.eq(can) && !can.eq(can.without_read())
+        let named = opendal.OperatorUri.new("s3://bucket/path/to?region=eu", [("root", "/other")])?
+        defer named.release()
+        assert named.scheme() == "s3" && named.name() is .Some(name) && name == "bucket" && named.option("region") is .Some(place) && place == "eu"
+        // An object is no value to compare, so the kind is taken out of the error.
+        let unknown: Option<opendal.ErrorKind> = match try opendal.Operator.from_uri("nowhere://x") {
+            .Ok(other) => {
+                other.release()
+                .None
+            }
+            .Err(e) => .Some(e.kind)
+        }
+        assert unknown is .Some(.Unsupported)
+    }
+}
+
+priv fn listed(found: Vec<opendal.Found>) -> str needs { opendal.Rust } {
+    let all = ["${f.path} ${f.metadata.mode.to_string()}" for f in found]
+    all.sort()
+    std.text.join(all, ", ")
+}
+
+/// See `native.rs`: one line for what each operation gives.
+priv fn scenario(op: opendal.Operator) -> Vec<str> needs { opendal.Rust } {
+    let said: Vec<std.Result<str, opendal.OpendalError>> = []
+    said.push((try write(op, "a/one.txt", "first")).map({ move about => "${about.content_length}" }))
+    said.push((try write(op, "a/b/two.txt", "zażółć")).map({ move about => "${about.content_length}" }))
+    said.push((try op.write("a/b/three.bin", opendal.buffer(Vec.zeroed_u8(70_000)))).map({ move about => "${about.content_length}" }))
+    said.push((try op.stat("a/one.txt")).map({ move about => "${about.mode.to_string()} ${about.content_length}" }))
+    said.push((try op.stat("a/none")).map({ move about => "${about.content_length}" }))
+    said.push(try read(op, "a/none"))
+    said.push(try read(op, "a/b/two.txt"))
+    let part = opendal.ReadOptions.default()
+    part.range = opendal.BytesRange.new(1, .Some(2))
+    said.push((try op.read_options("a/one.txt", part)).map({ move buffer => text_of(move buffer) }))
+    part.range = opendal.BytesRange.new(9, .None)
+    said.push((try op.read_options("a/one.txt", part)).map({ move buffer => text_of(move buffer) }))
+    said.push((try write(op, "a/", "text")).map({ move about => "${about.content_length}" }))
+    said.push((try op.create_dir("a/no-slash")).map({ move _ => "created" }))
+    for recursive in [false, true] {
+        let options = opendal.ListOptions.default()
+        options.recursive = recursive
+        said.push((try op.list_options("a/", options)).map({ move found => listed(found) }))
+    }
+    said.push((try op.copy_("a/one.txt", "a/four.txt")).map({ move about => "${about.content_length}" }))
+    said.push((try op.rename("a/one.txt", "a/five.txt")).map({ move _ => "renamed" }))
+    said.push((try op.exists("a/one.txt")).map({ move found => "$found" }))
+    said.push((try op.delete("a/b/two.txt")).map({ move _ => "deleted" }))
+    said.push((try op.delete("a/b/two.txt")).map({ move _ => "deleted" }))
+    let all = opendal.DeleteOptions.default()
+    all.recursive = true
+    said.push((try op.delete_options("a/", all)).map({ move _ => "removed" }))
+    said.push((try op.exists("a/b/three.bin")).map({ move found => "$found" }))
+    [match line { .Ok(text) => text.clone(), .Err(e) => e.message.clone() } for line in said]
+}
+
+/// Everything that a program does most, in Blood and by the same operations in Rust: on each service both say the same.
+test "the same as in Rust" {
+    provide { opendal.Rust, std.sys.SystemFs, std.sys.SystemEnv } {
+        std.r#test.with_temp_dir("opendal", { dir =>
+            for is_memory in [true, false] {
+                let op = if is_memory { memory()? } else { files(dir)? }
+                defer op.release()
+                let native = opendal.native(op)
+                let own = scenario(op)
+                assert own.len() == 20
+                for i in 0..own.len() { assert own[i] == native[i] }
+            }
+        })?
+    }
+}

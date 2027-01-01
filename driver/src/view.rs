@@ -17,18 +17,18 @@ use std::path::{Component, Path, PathBuf};
 pub fn json(krate: &Crate, library_digest: &str) -> String {
     let rustc = rustc_interface::util::rustc_version_str().expect("a released rustc has a version");
     let mut members = vec![
-        ("schema_version", "7".into()),
+        ("schema_version", "8".into()),
         ("crate", string(&krate.name)),
         ("rustc", string(&format!("rustc {rustc}"))),
         ("target", string(&krate.target)),
         // `cargo-blood` looks for this line.
         ("lib_digest", string(library_digest)),
         ("types", lines(krate.types.iter().map(|shape| definition(krate, shape)))),
-        ("functions", lines(krate.functions.iter().map(function))),
+        ("functions", lines(krate.functions.iter().map(|f| function(f, &name_in_blood(krate, f))))),
         ("skipped", lines(krate.skipped.iter().map(skipped))),
     ];
     if !krate.helpers.is_empty() {
-        members.push(("helpers", lines(krate.helpers.iter().map(function))));
+        members.push(("helpers", lines(krate.helpers.iter().map(|f| function(f, &f.name)))));
     }
     if !krate.exact.is_empty() {
         members.push(("exact", exact::json(&krate.exact)));
@@ -97,22 +97,24 @@ fn definition(krate: &Crate, shape: &Shape) -> String {
             format!(r#"{{"name": {}, "kind": "enum", "variants": {}{key}}}"#, string(name), list(variants))
         }
         Shape::Object(object) => {
-            let Object { name, size, lifetimes, drop_symbol, send, sync, elements, .. } = object;
+            let Object { name, size, align, lifetimes, drop_symbol, send, sync, elements, .. } = object;
             let name = string(name);
             let lifetimes = match lifetimes {
                 0 => String::new(),
                 n => format!(r#", "lifetimes": {n}"#),
             };
+            // Blood aligns to words by itself.
+            let align = if *align > 8 { format!(r#", "align": {align}"#) } else { String::new() };
             let threads = format!(r#""send": {send}, "sync": {sync}{}"#, parameters(elements));
             match drop_symbol {
                 Some(drop) => {
                     let drop = string(drop);
                     format!(
-                        r#"{{"name": {name}, "kind": "object", "size": {size}{lifetimes}, "drop": {drop}, {threads}}}"#
+                        r#"{{"name": {name}, "kind": "object", "size": {size}{align}{lifetimes}, "drop": {drop}, {threads}}}"#
                     )
                 }
                 None => {
-                    format!(r#"{{"name": {name}, "kind": "inline", "size": {size}{lifetimes}, {threads}}}"#)
+                    format!(r#"{{"name": {name}, "kind": "inline", "size": {size}{align}{lifetimes}, {threads}}}"#)
                 }
             }
         }
@@ -147,7 +149,20 @@ fn definition(krate: &Crate, shape: &Shape) -> String {
     }
 }
 
-fn function(f: &Function) -> String {
+/// Blood has words of its own for a copy of a value and for the end of an object, and lets nobody declare them.
+fn name_in_blood(krate: &Crate, f: &Function) -> String {
+    let is_object = |name: &String| {
+        krate.types.iter().any(|t| matches!(t, Shape::Object(o) if o.drop_symbol.is_some() && o.name == *name))
+    };
+    let is_taken = match f.name.as_str() {
+        "copy" | "clone" => true,
+        "release" => f.owner.as_ref().is_some_and(is_object),
+        _ => false,
+    };
+    if is_taken { format!("{}_", f.name) } else { f.name.clone() }
+}
+
+fn function(f: &Function, name: &str) -> String {
     let parameter = |(name, shape): &(String, Shape)| named_type(name, shape);
     let awaited = f.awaited.as_ref().map(|awaited| {
         let start = awaited.start.as_ref().map(|Start { type_name, symbol, wait, lent, taken, .. }| {
@@ -165,7 +180,7 @@ fn function(f: &Function) -> String {
     format!(
         r#"{{"owner": {}, "name": {}, "symbol": {}, {}{}"params": {}, "result": {}, "error": {}, "borrows": {}{}{}}}"#,
         optional(f.owner.as_deref().map(string)),
-        string(&f.name),
+        string(name),
         string(&f.symbol),
         f.lent_symbol.as_deref().map(|s| format!(r#""lent_symbol": {}, "#, string(s))).unwrap_or_default(),
         match f.generics.is_empty() {

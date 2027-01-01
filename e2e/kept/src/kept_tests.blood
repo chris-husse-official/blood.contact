@@ -139,14 +139,22 @@ priv fn end_on_threads() needs { kept.Rust } {
     let _ = kept.panics_after(move two(), { move list => list.len() })
 }
 
+/// Whether `run`, which does the same each time, leaves nothing on the heap of `malloc`. What is left behind once is left behind
+/// each time. But `malloc` itself takes 32 bytes now and then, where it gets more memory from the system: so one time out of
+/// five without more is enough.
+priv fn leaves_nothing(run: || -> ()) -> bool needs { kept.Rust } {
+    for _ in 0..5 {
+        let before = kept.heap_in_use()
+        run()
+        if kept.heap_in_use() == before { return true }
+    }
+    false
+}
+
 test "each state ends once" {
     provide { kept.Rust } {
         for _ in 0..50 { end_here() }
-        let before = kept.heap_in_use()
-        for _ in 0..50 { end_here() }
-        // One block left behind each time would be 50 of the 32 bytes that the smallest has. What `malloc` and Blood keep
-        // for later still changes by a few blocks.
-        assert kept.heap_in_use() < before + 50 * 32
+        assert leaves_nothing({ => for _ in 0..50 { end_here() } })
     }
 }
 

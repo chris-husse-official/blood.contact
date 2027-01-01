@@ -190,3 +190,13 @@ case = "Rust: `pub async fn guard<'a>(cache: &'a Cache, key: &u64) -> Guard<'a>`
 what = "An enum or a struct of public data with a type parameter: `EntryAction<T> { Retain(T), Remove, .. }` as the answer of a closure. By hand, as a plain enum beside an `Option<T>`."
 needs = "`pub type` with a parameter is refused for plain data: \"give it a private field, which makes it an object, or give the parameter a type\". A generic enum of Blood's with the same variants would do, since values of `T` cross in options and tuples already."
 case = "Rust: `pub enum Act<T> { Keep(T), Drop }` and `pub fn act<T>(f: impl FnOnce(u64) -> Act<T>) -> Option<T>`. Blood: `act({ n => .Keep(n) })`."
+
+[object-in-data]
+what = "A public struct that holds a type with private fields is an object as a whole, so Blood can neither read nor fill in its other fields: `WriteOptions { if_not_changed: Option<Metadata>, append: bool, .. }`."
+needs = "`expose(as = Type)` with a type and two conversions by hand does it for values that are small enough to be copied. For a real object, a struct of Blood's that owns an object: the words of the others and a slot for it, as a tuple in a result has (driver/src/encode.rs), also in streams and in both directions."
+case = "Rust: `pub struct Options { pub append: bool, pub since: Option<Timestamp> }` with `Timestamp(jiff::Timestamp)`. Blood: `options.append = true`."
+
+[code-before-main]
+what = "Code of a crate that runs before `main` (`#[ctor]`, `inventory::submit!`, `linkme`): it is not in the program, so services that make themselves known that way are missing."
+needs = "A linker takes an object out of a static library only if something asks for a symbol in it, and nobody asks for these. rustc keeps them for its own programs with a list of all `#[used]` statics. `cargo blood build` could make one object of all that have an `.init_array`, or write such a list into the object of the wrappers."
+case = "Rust: `#[ctor::ctor(unsafe)] fn start() { READY.store(true, Relaxed) }` in a dependency. Blood: `ready()` is false. In `opendal` the bridge calls `install_default()` instead."
