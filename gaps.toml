@@ -160,3 +160,8 @@ case = "Rust: `pub fn range(&self) -> Range<usize>`. Blood: `m.range()`."
 what = "A `&[String]` that Rust lends, as `RegexSet::patterns`. By hand, as a copy."
 needs = "A slice of texts can be lent as `&[T]` of a type parameter is: a length, and a call for each text, which borrows. Or the driver copies it, as it does for a `Cow`."
 case = "Rust: `pub fn patterns(&self) -> &[String]`. Blood: `set.patterns()[0]`."
+
+[hidden]
+what = "What a crate has for its own tests, and hides from its documentation: `Rope::assert_integrity`, `RopeBuilder::_append_chunk`."
+needs = "`blood::expose` leaves out what is `#[doc(hidden)]`, and that is right for a user of the crate. A mark could name what a bridge wants anyway: `blood::expose(hidden = [assert_integrity])`."
+case = "Rust: `#[blood::expose] pub use ropey::Rope;`. Blood: `rope.assert_integrity()`."

@@ -1,0 +1,142 @@
+/// For all tests, whatever file they are from.
+namespace ropey_port
+
+/// What `run` writes before Rust's panic in it ends the program. The process that runs it is a child, so the test goes on.
+pub fn panicked(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("no panic") ?? ()
+    }?
+    std.test.assert_msg(std.sys.wait_exit(status) is .Code(code) && code == 101 && !said.contains("no panic"), "status $status: $said")
+    said
+}
+
+/// `text.chars()`.
+pub fn chars(text: str) -> Vec<std.text.Char> { [c for c in text.chars()] }
+
+/// `text.bytes()`.
+pub fn bytes(text: str) -> Vec<u8> { std.bytes.of_str(text) }
+
+/// `text.chars().nth(index).unwrap()`.
+pub fn chars_nth(text: str, index: u64) -> std.text.Char {
+    let (at, found) = (0u64, std.Option.None<std.text.Char>)
+    for c in text.chars() {
+        if at == index { found = .Some(c) }
+        at += 1
+    }
+    let assert .Some(c) = found
+    c
+}
+
+/// `list.pop()`.
+pub fn pop<T>(mut list: Vec<T>) -> Option<T> {
+    match try list.pop() {
+        .Ok(last) => .Some(last)
+        .Err(_) => .None
+    }
+}
+
+pub fn reversed<T: std.Clone>(list: [T]) -> Vec<T> { [list[list.len() - 1 - i].clone() for i in 0..list.len()] }
+
+/// `a.zip(b)`.
+pub fn zip<A: std.Clone, B: std.Clone>(a: [A], b: [B]) -> Vec<(A, B)> {
+    [(a[i].clone(), b[i].clone()) for i in 0..std.num.min(a.len(), b.len())]
+}
+
+/// `a == b`.
+pub fn same_line(a: Option<ropey.RopeSlice>, b: Option<ropey.RopeSlice>) -> bool needs { ropey.Rust } {
+    match a {
+        .Some(one) => b is .Some(other) && one.eq(other)
+        .None => b is .None
+    }
+}
+
+/// `text.lines()`: without the end of each, and no empty one after the last end.
+pub fn lines(text: str) -> Vec<str> {
+    let all: Vec<str> = []
+    let start = 0u64
+    for i in 0..text.len() {
+        if std.text.byte(text, i) != '\n' { continue }
+        let end = if i > start && std.text.byte(text, i - 1) == '\r' { i - 1 } else { i }
+        all.push(text[start..end].clone())
+        start = i + 1
+    }
+    if start < text.len() { all.push(text[start..text.len()].clone()) }
+    all
+}
+
+/// Runs `property` 64 times for each of the 8 seeds of a test, so 512 times, as proptest does here. The same seed gives the same
+/// values again.
+pub fn quick(seed: u64, property: |mut std.Tape| -> ()) {
+    for trial in 0..64u64 {
+        let tape = std.tape.fresh_biased(1000 * seed + trial)
+        property(mut tape)
+    }
+}
+
+/// proptest's `from..to`.
+pub fn between(mut tape: std.Tape, from: u64, to: u64) -> u64 { tape.uint_span(from, to - 1) }
+
+/// proptest's `vec(0..below, from..to)`.
+pub fn numbers(mut tape: std.Tape, below: u64, from: u64, to: u64) -> Vec<u64> {
+    let list: Vec<u64> = []
+    for _ in 0..between(mut tape, from, to) { list.push(tape.pick(below)) }
+    list
+}
+
+/// proptest's `\PC{0,most}`: what isn't a control character, and has 1, 2, 3 and 4 bytes.
+pub fn any_text(mut tape: std.Tape, most: u64) -> str {
+    let text = ""
+    for _ in 0..tape.pick(most + 1) {
+        let (from, to): (u64, u64) = match tape.pick(8) {
+            0 | 1 | 2 => (0x20u64, 0x7eu64)
+            3 => (0xa1, 0x24f)
+            4 => (0x300, 0x36f)
+            5 => (0x2028, 0x2029)
+            6 => (0x3041, 0x9fa0)
+            _ => (0x1f300, 0x1f5ff)
+        }
+        std.text.push_scalar(mut text, tape.uint_span(from, to).to_u32())
+    }
+    text
+}
+
+/// proptest's `[\n\r]{0,most}`.
+pub fn any_breaks(mut tape: std.Tape, most: u64) -> str {
+    let text = ""
+    for _ in 0..tape.pick(most + 1) { text.push(if tape.bool() { "\n" } else { "\r" }) }
+    text
+}
+
+/// proptest's `\n{0,most}`.
+pub fn any_ends(mut tape: std.Tape, most: u64) -> str { std.text.repeat("\n", tape.pick(most + 1)) }
+
+/// proptest's `\PC*\\n?\\PC*\\n?\\PC*`.
+pub fn any_lines(mut tape: std.Tape) -> str {
+    let text = any_text(mut tape, 32)
+    for _ in 0..2 {
+        text.push(any_ends(mut tape, 1))
+        text.push(any_text(mut tape, 32))
+    }
+    text
+}
+
+/// The same as `ropey.insert`, for a text.
+pub fn string_insert(mut text: str, char_idx: u64, text_ins: str) needs { ropey.Rust } {
+    let byte_idx = ropey.char_to_byte_idx(text, char_idx)
+    text = "${text[0..byte_idx]}$text_ins${text[byte_idx..text.len()]}"
+}
+
+/// The same as `ropey.remove`, for a text.
+pub fn string_remove(mut text: str, char_start: u64, char_end: u64) needs { ropey.Rust } {
+    let byte_start = ropey.char_to_byte_idx(text, char_start)
+    let byte_end = ropey.char_to_byte_idx(text, char_end)
+    text = "${text[0..byte_start]}${text[byte_end..text.len()]}"
+}
+
+/// The same as `ropey.slice`, for a text.
+pub fn string_slice(text: str, char_start: u64, char_end: u64) -> view str from text needs { ropey.Rust } {
+    let byte_start = ropey.char_to_byte_idx(text, char_start)
+    let byte_end = ropey.char_to_byte_idx(text, char_end)
+    text[byte_start..byte_end]
+}

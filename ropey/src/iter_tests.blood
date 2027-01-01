@@ -1,0 +1,1736 @@
+/// The tests in `src/iter.rs`.
+namespace ropey_port
+
+priv const ITER_TEXT: str = "\r\nHello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?\r\nこんにちは！元気ですか？日はいいですね。私たちが生きだって嬉しいではないか？\r\nHello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?\r\nこんにちは！元気ですか？日はいいですね。私たちが生きだって嬉しいではないか？\r\nHello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?\r\nこんにちは！元気ですか？日はいいですね。私たちが生きだって嬉しいではないか？\r\nHello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?\r\nこんにちは！元気ですか？日はいいですね。私たちが生きだって嬉しいではないか？\r\nHello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?\r\nこんにちは！元気ですか？日はいいですね。私たちが生きだって嬉しいではないか？\r\nHello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?\r\nこんにちは！元気ですか？日はいいですね。私たちが生きだって嬉しいではないか？\r\nHello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?\r\nこんにちは！元気ですか？日はいいですね。私たちが生きだって嬉しいではないか？\r\nHello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?\r\nこんにちは！元気ですか？日はいいですね。私たちが生きだって嬉しいではないか？\r\nHello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?\r\nこんにちは！元気ですか？日はいいですね。私たちが生きだって嬉しいではないか？\r\nHello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?\r\nこんにちは！元気ですか？日はいいですね。私たちが生きだって嬉しいではないか？\r\nHello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?\r\nこんにちは！元気ですか？日はいいですね。私たちが生きだって嬉しいではないか？\r\nHello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?\r\nこんにちは！元気ですか？日はいいですね。私たちが生きだって嬉しいではないか？\r\nHello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?\r\nこんにちは！元気ですか？日はいいですね。私たちが生きだって嬉しいではないか？\r\nHello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?\r\nこんにちは！元気ですか？日はいいですね。私たちが生きだって嬉しいではないか？\r\nHello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?\r\nこんにちは！元気ですか？日はいいですね。私たちが生きだって嬉しいではないか？\r\nHello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?\r\nこんにちは！元気ですか？日はいいですね。私たちが生きだって嬉しいではないか？\r\n"
+
+test "iter::tests::bytes_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        for (br, bt) in ropey_port.zip([one for one in r.bytes()], ropey_port.bytes(ITER_TEXT)) {
+            assert br == bt
+        }
+    }
+}
+
+test "iter::tests::bytes_02" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.bytes()
+        defer itr.release()
+        while itr.next() is .Some(_) {}
+        let i = ITER_TEXT.len()
+        while itr.prev() is .Some(b) {
+            i -= 1
+            assert b == std.bytes.of_str(ITER_TEXT)[i]
+        }
+    }
+}
+
+test "iter::tests::bytes_03" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.bytes()
+        defer itr.release()
+        let _ = itr.next()
+        let _ = itr.prev()
+        assert itr.prev() is .None
+    }
+}
+
+test "iter::tests::bytes_04" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.bytes()
+        defer itr.release()
+        while itr.next() is .Some(_) {}
+        let _ = itr.prev()
+        let _ = itr.next()
+        assert itr.next() is .None
+    }
+}
+
+test "iter::tests::bytes_05" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.bytes()
+        defer itr.release()
+        assert itr.prev() is .None
+        let _ = itr.next()
+        let _ = itr.prev()
+        assert itr.prev() is .None
+    }
+}
+
+test "iter::tests::bytes_06" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.bytes()
+        defer itr.release()
+        while itr.next() is .Some(_) {}
+        assert itr.next() is .None
+        let _ = itr.prev()
+        let _ = itr.next()
+        assert itr.next() is .None
+    }
+}
+
+test "iter::tests::bytes_at_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let bytes_1 = ropey_port.reversed(ropey_port.bytes(ITER_TEXT))
+        for i in 0..r.len_bytes() + 1 {
+            let bytes_2 = r.bytes_at(i)
+            defer bytes_2.release()
+            assert bytes_2.next() == ropey_port.pop(mut bytes_1)
+        }
+    }
+}
+
+test "iter::tests::bytes_at_02" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let bytes = r.bytes_at(r.len_bytes())
+        defer bytes.release()
+        assert bytes.next() is .None
+    }
+}
+
+test "iter::tests::bytes_at_03" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let bytes_1 = r.bytes_at(r.len_bytes())
+        defer bytes_1.release()
+        let bytes_2 = ropey_port.bytes(ITER_TEXT)
+        while ropey_port.pop(mut bytes_2) is .Some(b) {
+            assert bytes_1.prev() == .Some(b)
+        }
+    }
+}
+
+test "iter::tests::bytes_exact_size_iter_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        let byte_count = s.len_bytes()
+        let bytes = s.bytes()
+        defer bytes.release()
+        assert byte_count == bytes.len()
+        while bytes.next() is .Some(_) {
+            byte_count -= 1
+            assert byte_count == bytes.len()
+        }
+        let _ = bytes.next()
+        let _ = bytes.next()
+        let _ = bytes.next()
+        let _ = bytes.next()
+        let _ = bytes.next()
+        let _ = bytes.next()
+        let _ = bytes.next()
+        assert bytes.len() == 0
+        assert byte_count == 0
+    }
+}
+
+test "iter::tests::bytes_exact_size_iter_02" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        for i in 0..s.len_bytes() + 1 {
+            let bytes = s.bytes_at(i)
+            defer bytes.release()
+            assert s.len_bytes() - i == bytes.len()
+        }
+    }
+}
+
+test "iter::tests::bytes_exact_size_iter_03" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        let byte_count = 0u64
+        let bytes = s.bytes_at(s.len_bytes())
+        defer bytes.release()
+        assert byte_count == bytes.len()
+        while bytes.prev() is .Some(_) {
+            byte_count += 1
+            assert byte_count == bytes.len()
+        }
+        assert bytes.len() == s.len_bytes()
+        let _ = bytes.prev()
+        let _ = bytes.prev()
+        let _ = bytes.prev()
+        let _ = bytes.prev()
+        let _ = bytes.prev()
+        let _ = bytes.prev()
+        let _ = bytes.prev()
+        assert bytes.len() == s.len_bytes()
+        assert byte_count == s.len_bytes()
+    }
+}
+
+test "iter::tests::bytes_reverse_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.bytes()
+        defer itr.release()
+        let stack: Vec<u8> = []
+        for _ in 0..32 {
+            let assert .Some(one) = itr.next()
+            stack.push(one)
+        }
+        itr.reverse()
+        for _ in 0..32 {
+            assert itr.next() == ropey_port.pop(mut stack)
+        }
+    }
+}
+
+test "iter::tests::bytes_reverse_02" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.bytes_at(r.len_bytes() / 3)
+        defer itr.release()
+        let stack: Vec<u8> = []
+        for _ in 0..32 {
+            let assert .Some(one) = itr.next()
+            stack.push(one)
+        }
+        itr.reverse()
+        for _ in 0..32 {
+            assert itr.next() == ropey_port.pop(mut stack)
+        }
+    }
+}
+
+test "iter::tests::bytes_reverse_03" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.bytes_at(r.len_bytes() / 3)
+        defer itr.release()
+        let stack: Vec<u8> = []
+        itr.reverse()
+        for _ in 0..32 {
+            let assert .Some(one) = itr.next()
+            stack.push(one)
+        }
+        itr.reverse()
+        for _ in 0..32 {
+            assert itr.next() == ropey_port.pop(mut stack)
+        }
+    }
+}
+
+test "iter::tests::bytes_reverse_exact_size_iter_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        let bytes = s.bytes_at(42)
+        defer bytes.release()
+        bytes.reverse()
+        let byte_count = 42u64
+        assert bytes.len() == 42
+        while bytes.next() is .Some(_) {
+            byte_count -= 1
+            assert byte_count == bytes.len()
+        }
+        let _ = bytes.next()
+        let _ = bytes.next()
+        let _ = bytes.next()
+        let _ = bytes.next()
+        let _ = bytes.next()
+        let _ = bytes.next()
+        let _ = bytes.next()
+        assert bytes.len() == 0
+        assert byte_count == 0
+    }
+}
+
+test "iter::tests::chars_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        for (cr, ct) in ropey_port.zip([one for one in r.chars()], ropey_port.chars(ITER_TEXT)) {
+            assert cr == ct
+        }
+    }
+}
+
+test "iter::tests::chars_02" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.chars()
+        defer itr.release()
+        let text_itr = ropey_port.chars(ITER_TEXT)
+        while itr.next() is .Some(_) {}
+        while itr.prev() is .Some(b) {
+            assert ropey_port.pop(mut text_itr) == .Some(b)
+        }
+    }
+}
+
+test "iter::tests::chars_03" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.chars()
+        defer itr.release()
+        let _ = itr.next()
+        let _ = itr.prev()
+        assert itr.prev() is .None
+    }
+}
+
+test "iter::tests::chars_04" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.chars()
+        defer itr.release()
+        while itr.next() is .Some(_) {}
+        let _ = itr.prev()
+        let _ = itr.next()
+        assert itr.next() is .None
+    }
+}
+
+test "iter::tests::chars_05" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.chars()
+        defer itr.release()
+        assert itr.prev() is .None
+        let _ = itr.next()
+        let _ = itr.prev()
+        assert itr.prev() is .None
+    }
+}
+
+test "iter::tests::chars_06" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.chars()
+        defer itr.release()
+        while itr.next() is .Some(_) {}
+        assert itr.next() is .None
+        let _ = itr.prev()
+        let _ = itr.next()
+        assert itr.next() is .None
+    }
+}
+
+test "iter::tests::chars_at_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let chars_1 = ropey_port.reversed(ropey_port.chars(ITER_TEXT))
+        for i in 0..r.len_chars() + 1 {
+            let chars_2 = r.chars_at(i)
+            defer chars_2.release()
+            assert chars_2.next() == ropey_port.pop(mut chars_1)
+        }
+    }
+}
+
+test "iter::tests::chars_at_02" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let chars = r.chars_at(r.len_chars())
+        defer chars.release()
+        assert chars.next() is .None
+    }
+}
+
+test "iter::tests::chars_at_03" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let chars_1 = r.chars_at(r.len_chars())
+        defer chars_1.release()
+        let chars_2 = ropey_port.chars(ITER_TEXT)
+        while ropey_port.pop(mut chars_2) is .Some(c) {
+            assert chars_1.prev() == .Some(c)
+        }
+    }
+}
+
+test "iter::tests::chars_exact_size_iter_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        let char_count = s.len_chars()
+        let chars = s.chars()
+        defer chars.release()
+        assert char_count == chars.len()
+        while chars.next() is .Some(_) {
+            char_count -= 1
+            assert char_count == chars.len()
+        }
+        assert char_count == 0
+        assert chars.len() == 0
+    }
+}
+
+test "iter::tests::chars_exact_size_iter_02" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        for i in 0..s.len_chars() + 1 {
+            let chars = s.chars_at(i)
+            defer chars.release()
+            assert s.len_chars() - i == chars.len()
+        }
+    }
+}
+
+test "iter::tests::chars_exact_size_iter_03" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        let char_count = 0u64
+        let chars = s.chars_at(s.len_chars())
+        defer chars.release()
+        assert char_count == chars.len()
+        while chars.prev() is .Some(_) {
+            char_count += 1
+            assert char_count == chars.len()
+        }
+        assert char_count == s.len_chars()
+        assert chars.len() == s.len_chars()
+        let _ = chars.prev()
+        assert chars.len() == s.len_chars()
+    }
+}
+
+test "iter::tests::chars_reverse_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.chars()
+        defer itr.release()
+        let stack: Vec<std.text.Char> = []
+        for _ in 0..32 {
+            let assert .Some(one) = itr.next()
+            stack.push(one)
+        }
+        itr.reverse()
+        for _ in 0..32 {
+            assert itr.next() == ropey_port.pop(mut stack)
+        }
+    }
+}
+
+test "iter::tests::chars_reverse_02" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.chars_at(r.len_chars() / 3)
+        defer itr.release()
+        let stack: Vec<std.text.Char> = []
+        for _ in 0..32 {
+            let assert .Some(one) = itr.next()
+            stack.push(one)
+        }
+        itr.reverse()
+        for _ in 0..32 {
+            assert itr.next() == ropey_port.pop(mut stack)
+        }
+    }
+}
+
+test "iter::tests::chars_reverse_03" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.chars_at(r.len_chars() / 3)
+        defer itr.release()
+        let stack: Vec<std.text.Char> = []
+        itr.reverse()
+        for _ in 0..32 {
+            let assert .Some(one) = itr.next()
+            stack.push(one)
+        }
+        itr.reverse()
+        for _ in 0..32 {
+            assert itr.next() == ropey_port.pop(mut stack)
+        }
+    }
+}
+
+test "iter::tests::chars_reverse_exact_size_iter_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        let chars = s.chars_at(42)
+        defer chars.release()
+        chars.reverse()
+        let char_count = 42u64
+        assert chars.len() == 42
+        while chars.next() is .Some(_) {
+            char_count -= 1
+            assert char_count == chars.len()
+        }
+        let _ = chars.next()
+        let _ = chars.next()
+        let _ = chars.next()
+        let _ = chars.next()
+        let _ = chars.next()
+        let _ = chars.next()
+        let _ = chars.next()
+        assert chars.len() == 0
+        assert char_count == 0
+    }
+}
+
+test "iter::tests::lines_21" {
+    provide { ropey.Rust } {
+        let letters = ["a", "b", "c", "d", "e", "f", "g", "h"]
+        let r = ropey.Rope.from_str("a\nb\nc\nd\ne\nf\ng\nh\n")
+        defer r.release()
+        for (line, c) in ropey_port.zip([line for line in r.lines()], letters) { assert line.eq_text("$c\n") }
+        for (line, c) in ropey_port.zip([line for line in r.lines_at(r.len_lines() - 1).reversed()], ropey_port.reversed(letters)) { assert line.eq_text("$c\n") }
+
+        let r_2 = ropey.Rope.from_str("ab\nc\nd\ne\nf\ng\nh\n")
+        defer r_2.release()
+        for (line, c) in ropey_port.zip([line for line in r_2.slice_range(.Included(1), .Unbounded).lines()], ["b", "c", "d", "e", "f", "g", "h"]) { assert line.eq_text("$c\n") }
+    }
+}
+
+test "iter::tests::lines_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Unbounded, .Unbounded)
+        assert [() for _ in r.lines()].len() == 34
+        assert [() for _ in s.lines()].len() == 34
+        // Rope
+        let lines = r.lines()
+        defer lines.release()
+        assert lines.next() is .Some(line) && line.eq_text("\r\n")
+        for _ in 0..16 {
+            assert lines.next() is .Some(line) && line.eq_text("Hello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?\r\n")
+            assert lines.next() is .Some(line) && line.eq_text("こんにちは！元気ですか？日はいいですね。私たちが生きだって嬉しいではないか？\r\n")
+        }
+        assert lines.next() is .Some(line) && line.eq_text("")
+        assert lines.next() is .None
+        // Slice
+        let lines_2 = s.lines()
+        defer lines_2.release()
+        assert lines_2.next() is .Some(line) && line.eq_text("\r\n")
+        for _ in 0..16 {
+            assert lines_2.next() is .Some(line) && line.eq_text("Hello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?\r\n")
+            assert lines_2.next() is .Some(line) && line.eq_text("こんにちは！元気ですか？日はいいですね。私たちが生きだって嬉しいではないか？\r\n")
+        }
+        assert lines_2.next() is .Some(line) && line.eq_text("")
+        assert lines_2.next() is .None
+    }
+}
+
+test "iter::tests::lines_02" {
+    provide { ropey.Rust } {
+        let text: view str = "Hello there!\nHow goes it?"
+        let r = ropey.Rope.from_str(text)
+        defer r.release()
+        let s = r.slice_range(.Unbounded, .Unbounded)
+        assert [() for _ in r.lines()].len() == 2
+        assert [() for _ in s.lines()].len() == 2
+        let lines = r.lines()
+        defer lines.release()
+        assert lines.next() is .Some(line) && line.eq_text("Hello there!\n")
+        assert lines.next() is .Some(line) && line.eq_text("How goes it?")
+        assert lines.next() is .None
+        let lines_2 = s.lines()
+        defer lines_2.release()
+        assert lines_2.next() is .Some(line) && line.eq_text("Hello there!\n")
+        assert lines_2.next() is .Some(line) && line.eq_text("How goes it?")
+        assert lines_2.next() is .None
+    }
+}
+
+test "iter::tests::lines_03" {
+    provide { ropey.Rust } {
+        let text: view str = "Hello there!\nHow goes it?\n"
+        let r = ropey.Rope.from_str(text)
+        defer r.release()
+        let s = r.slice_range(.Unbounded, .Unbounded)
+        assert [() for _ in r.lines()].len() == 3
+        assert [() for _ in s.lines()].len() == 3
+        let lines = r.lines()
+        defer lines.release()
+        assert lines.next() is .Some(line) && line.eq_text("Hello there!\n")
+        assert lines.next() is .Some(line) && line.eq_text("How goes it?\n")
+        assert lines.next() is .Some(line) && line.eq_text("")
+        assert lines.next() is .None
+        let lines_2 = s.lines()
+        defer lines_2.release()
+        assert lines_2.next() is .Some(line) && line.eq_text("Hello there!\n")
+        assert lines_2.next() is .Some(line) && line.eq_text("How goes it?\n")
+        assert lines_2.next() is .Some(line) && line.eq_text("")
+        assert lines_2.next() is .None
+    }
+}
+
+test "iter::tests::lines_04" {
+    provide { ropey.Rust } {
+        let text: view str = "Hello there!\nHow goes it?\nYeah!"
+        let r = ropey.Rope.from_str(text)
+        defer r.release()
+        let s1 = r.slice_range(.Unbounded, .Excluded(25))
+        let s2 = r.slice_range(.Unbounded, .Excluded(26))
+        assert [() for _ in s1.lines()].len() == 2
+        assert [() for _ in s2.lines()].len() == 3
+        let lines = s1.lines()
+        defer lines.release()
+        assert lines.next() is .Some(line) && line.eq_text("Hello there!\n")
+        assert lines.next() is .Some(line) && line.eq_text("How goes it?")
+        assert lines.next() is .None
+        let lines_2 = s2.lines()
+        defer lines_2.release()
+        assert lines_2.next() is .Some(line) && line.eq_text("Hello there!\n")
+        assert lines_2.next() is .Some(line) && line.eq_text("How goes it?\n")
+        assert lines_2.next() is .Some(line) && line.eq_text("")
+        assert lines_2.next() is .None
+    }
+}
+
+test "iter::tests::lines_05" {
+    provide { ropey.Rust } {
+        let text: view str = ""
+        let r = ropey.Rope.from_str(text)
+        defer r.release()
+        let s = r.slice_range(.Unbounded, .Unbounded)
+        assert [() for _ in r.lines()].len() == 1
+        assert [() for _ in s.lines()].len() == 1
+        let lines = r.lines()
+        defer lines.release()
+        assert lines.next() is .Some(line) && line.eq_text("")
+        assert lines.next() is .None
+        let lines_2 = s.lines()
+        defer lines_2.release()
+        assert lines_2.next() is .Some(line) && line.eq_text("")
+        assert lines_2.next() is .None
+    }
+}
+
+test "iter::tests::lines_06" {
+    provide { ropey.Rust } {
+        let text: view str = "a"
+        let r = ropey.Rope.from_str(text)
+        defer r.release()
+        let s = r.slice_range(.Unbounded, .Unbounded)
+        assert [() for _ in r.lines()].len() == 1
+        assert [() for _ in s.lines()].len() == 1
+        let lines = r.lines()
+        defer lines.release()
+        assert lines.next() is .Some(line) && line.eq_text("a")
+        assert lines.next() is .None
+        let lines_2 = s.lines()
+        defer lines_2.release()
+        assert lines_2.next() is .Some(line) && line.eq_text("a")
+        assert lines_2.next() is .None
+    }
+}
+
+test "iter::tests::lines_07" {
+    provide { ropey.Rust } {
+        let text: view str = "a\nb"
+        let r = ropey.Rope.from_str(text)
+        defer r.release()
+        let s = r.slice_range(.Unbounded, .Unbounded)
+        assert [() for _ in r.lines()].len() == 2
+        assert [() for _ in s.lines()].len() == 2
+        let lines = r.lines()
+        defer lines.release()
+        assert lines.next() is .Some(line) && line.eq_text("a\n")
+        assert lines.next() is .Some(line) && line.eq_text("b")
+        assert lines.next() is .None
+        let lines_2 = s.lines()
+        defer lines_2.release()
+        assert lines_2.next() is .Some(line) && line.eq_text("a\n")
+        assert lines_2.next() is .Some(line) && line.eq_text("b")
+        assert lines_2.next() is .None
+    }
+}
+
+test "iter::tests::lines_08" {
+    provide { ropey.Rust } {
+        let text: view str = "\n"
+        let r = ropey.Rope.from_str(text)
+        defer r.release()
+        let s = r.slice_range(.Unbounded, .Unbounded)
+        assert [() for _ in r.lines()].len() == 2
+        assert [() for _ in s.lines()].len() == 2
+        let lines = r.lines()
+        defer lines.release()
+        assert lines.next() is .Some(line) && line.eq_text("\n")
+        assert lines.next() is .Some(line) && line.eq_text("")
+        assert lines.next() is .None
+        let lines_2 = s.lines()
+        defer lines_2.release()
+        assert lines_2.next() is .Some(line) && line.eq_text("\n")
+        assert lines_2.next() is .Some(line) && line.eq_text("")
+        assert lines_2.next() is .None
+    }
+}
+
+test "iter::tests::lines_09" {
+    provide { ropey.Rust } {
+        let text: view str = "a\nb\n"
+        let r = ropey.Rope.from_str(text)
+        defer r.release()
+        let s = r.slice_range(.Unbounded, .Unbounded)
+        assert [() for _ in r.lines()].len() == 3
+        assert [() for _ in s.lines()].len() == 3
+        let lines = r.lines()
+        defer lines.release()
+        assert lines.next() is .Some(line) && line.eq_text("a\n")
+        assert lines.next() is .Some(line) && line.eq_text("b\n")
+        assert lines.next() is .Some(line) && line.eq_text("")
+        assert lines.next() is .None
+        let lines_2 = s.lines()
+        defer lines_2.release()
+        assert lines_2.next() is .Some(line) && line.eq_text("a\n")
+        assert lines_2.next() is .Some(line) && line.eq_text("b\n")
+        assert lines_2.next() is .Some(line) && line.eq_text("")
+        assert lines_2.next() is .None
+    }
+}
+
+test "iter::tests::lines_10" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.lines()
+        defer itr.release()
+        assert itr.prev() is .None
+        assert itr.prev() is .None
+    }
+}
+
+test "iter::tests::lines_11" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let lines: Vec<ropey.RopeSlice> = []
+        let itr = r.lines()
+        defer itr.release()
+        while itr.next() is .Some(line) {
+            lines.push(line)
+        }
+        while itr.prev() is .Some(line_2) {
+            assert line_2.eq(lines.pop()?)
+        }
+        assert lines.is_empty()
+    }
+}
+
+test "iter::tests::lines_12" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        let lines: Vec<ropey.RopeSlice> = []
+        let itr = s.lines()
+        defer itr.release()
+        while itr.next() is .Some(line) {
+            lines.push(line)
+        }
+        while itr.prev() is .Some(line_2) {
+            assert line_2.eq(lines.pop()?)
+        }
+        assert lines.is_empty()
+    }
+}
+
+test "iter::tests::lines_13" {
+    provide { ropey.Rust } {
+        let text: view str = ""
+        let r = ropey.Rope.from_str(text)
+        defer r.release()
+        let s = r.slice_range(.Unbounded, .Unbounded)
+        let lines: Vec<ropey.RopeSlice> = []
+        let itr = s.lines()
+        defer itr.release()
+        while itr.next() is .Some(text_2) {
+            lines.push(text_2)
+        }
+        while itr.prev() is .Some(text_3) {
+            assert text_3.eq(lines.pop()?)
+        }
+        assert lines.is_empty()
+    }
+}
+
+test "iter::tests::lines_14" {
+    provide { ropey.Rust } {
+        let text: view str = "a"
+        let r = ropey.Rope.from_str(text)
+        defer r.release()
+        let s = r.slice_range(.Unbounded, .Unbounded)
+        let lines: Vec<ropey.RopeSlice> = []
+        let itr = s.lines()
+        defer itr.release()
+        while itr.next() is .Some(text_2) {
+            lines.push(text_2)
+        }
+        while itr.prev() is .Some(text_3) {
+            assert text_3.eq(lines.pop()?)
+        }
+        assert lines.is_empty()
+    }
+}
+
+test "iter::tests::lines_15" {
+    provide { ropey.Rust } {
+        let text: view str = "a\nb"
+        let r = ropey.Rope.from_str(text)
+        defer r.release()
+        let s = r.slice_range(.Unbounded, .Unbounded)
+        let lines: Vec<ropey.RopeSlice> = []
+        let itr = s.lines()
+        defer itr.release()
+        while itr.next() is .Some(text_2) {
+            lines.push(text_2)
+        }
+        while itr.prev() is .Some(text_3) {
+            assert text_3.eq(lines.pop()?)
+        }
+        assert lines.is_empty()
+    }
+}
+
+test "iter::tests::lines_16" {
+    provide { ropey.Rust } {
+        let text: view str = "\n"
+        let r = ropey.Rope.from_str(text)
+        defer r.release()
+        let s = r.slice_range(.Unbounded, .Unbounded)
+        let lines: Vec<ropey.RopeSlice> = []
+        let itr = s.lines()
+        defer itr.release()
+        while itr.next() is .Some(text_2) {
+            lines.push(text_2)
+        }
+        while itr.prev() is .Some(text_3) {
+            assert text_3.eq(lines.pop()?)
+        }
+        assert lines.is_empty()
+    }
+}
+
+test "iter::tests::lines_17" {
+    provide { ropey.Rust } {
+        let text: view str = "a\nb\n"
+        let r = ropey.Rope.from_str(text)
+        defer r.release()
+        let s = r.slice_range(.Unbounded, .Unbounded)
+        let lines: Vec<ropey.RopeSlice> = []
+        let itr = s.lines()
+        defer itr.release()
+        while itr.next() is .Some(text_2) {
+            lines.push(text_2)
+        }
+        while itr.prev() is .Some(text_3) {
+            assert text_3.eq(lines.pop()?)
+        }
+        assert lines.is_empty()
+    }
+}
+
+test "iter::tests::lines_at_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        for i in 0..r.len_lines() {
+            let line = r.line(i)
+            let lines = r.lines_at(i)
+            defer lines.release()
+            assert lines.next() is .Some(line) && line.eq(line)
+        }
+        let lines_2 = r.lines_at(r.len_lines())
+        defer lines_2.release()
+        assert lines_2.next() is .None
+    }
+}
+
+test "iter::tests::lines_at_02" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        for i in 0..s.len_lines() {
+            let line = s.line(i)
+            let lines = s.lines_at(i)
+            defer lines.release()
+            assert lines.next() is .Some(line) && line.eq(line)
+        }
+        let lines_2 = s.lines_at(s.len_lines())
+        defer lines_2.release()
+        assert lines_2.next() is .None
+    }
+}
+
+test "iter::tests::lines_at_03" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(34))
+        let lines = s.lines_at(0)
+        defer lines.release()
+        assert lines.next() is .Some(line) && line.eq_text("")
+        let lines_2 = s.lines_at(1)
+        defer lines_2.release()
+        assert lines_2.next() is .None
+    }
+}
+
+test "iter::tests::lines_exact_size_iter_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        let line_count = s.len_lines()
+        let lines = s.lines()
+        defer lines.release()
+        assert line_count == lines.len()
+        while lines.next() is .Some(_) {
+            line_count -= 1
+            assert line_count == lines.len()
+        }
+        assert lines.len() == 0
+        let _ = lines.next()
+        let _ = lines.next()
+        let _ = lines.next()
+        let _ = lines.next()
+        let _ = lines.next()
+        let _ = lines.next()
+        let _ = lines.next()
+        assert lines.len() == 0
+        assert line_count == 0
+    }
+}
+
+test "iter::tests::lines_exact_size_iter_02" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        for i in 0..s.len_lines() + 1 {
+            let lines = s.lines_at(i)
+            defer lines.release()
+            assert s.len_lines() - i == lines.len()
+        }
+    }
+}
+
+test "iter::tests::lines_exact_size_iter_03" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        let line_count = 0u64
+        let lines = s.lines_at(s.len_lines())
+        defer lines.release()
+        assert line_count == lines.len()
+        while lines.prev() is .Some(_) {
+            line_count += 1
+            assert line_count == lines.len()
+        }
+        assert lines.len() == s.len_lines()
+        let _ = lines.prev()
+        let _ = lines.prev()
+        let _ = lines.prev()
+        let _ = lines.prev()
+        let _ = lines.prev()
+        let _ = lines.prev()
+        let _ = lines.prev()
+        assert lines.len() == s.len_lines()
+        assert line_count == s.len_lines()
+    }
+}
+
+// Differs: only what stands for the feature `unicode_lines`, which is a default.
+test "iter::tests::lines_exact_size_iter_04" {
+    provide { ropey.Rust } {
+        // Make sure splitting CRLF pairs at the end works properly.
+        let r = ropey.Rope.from_str("\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n")
+        defer r.release()
+        for i in 0..r.len_chars() {
+            let s = r.slice_range(.Unbounded, .Excluded(i))
+            let lines = s.lines()
+            let len = lines.len()
+            assert len == 1 + ((i + 1) / 2)
+            assert len == [() for _ in lines].len()
+        }
+    }
+}
+
+test "iter::tests::lines_reverse_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.lines()
+        defer itr.release()
+        let stack: Vec<ropey.RopeSlice> = []
+        for _ in 0..8 {
+            let assert .Some(one) = itr.next()
+            stack.push(one)
+        }
+        itr.reverse()
+        for _ in 0..8 {
+            assert itr.next() is .Some(line) && line.eq(stack.pop()?)
+        }
+    }
+}
+
+test "iter::tests::lines_reverse_02" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.lines_at(r.len_lines() / 3)
+        defer itr.release()
+        let stack: Vec<ropey.RopeSlice> = []
+        for _ in 0..8 {
+            let assert .Some(one) = itr.next()
+            stack.push(one)
+        }
+        itr.reverse()
+        for _ in 0..8 {
+            assert itr.next() is .Some(line) && line.eq(stack.pop()?)
+        }
+    }
+}
+
+test "iter::tests::lines_reverse_03" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.lines_at(r.len_lines() / 3)
+        defer itr.release()
+        let stack: Vec<ropey.RopeSlice> = []
+        itr.reverse()
+        for _ in 0..8 {
+            let assert .Some(one) = itr.next()
+            stack.push(one)
+        }
+        itr.reverse()
+        for _ in 0..8 {
+            assert itr.next() is .Some(line) && line.eq(stack.pop()?)
+        }
+    }
+}
+
+test "iter::tests::lines_reverse_exact_size_iter_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        let lines = s.lines_at(4)
+        defer lines.release()
+        lines.reverse()
+        let line_count = 4u64
+        assert lines.len() == 4
+        while lines.next() is .Some(_) {
+            line_count -= 1
+            assert line_count == lines.len()
+        }
+        let _ = lines.next()
+        let _ = lines.next()
+        let _ = lines.next()
+        let _ = lines.next()
+        let _ = lines.next()
+        let _ = lines.next()
+        let _ = lines.next()
+        assert lines.len() == 0
+        assert line_count == 0
+    }
+}
+
+test "iter::tests::lines_reverse_exact_size_iter_02" {
+    provide { ropey.Rust } {
+        // Make sure splitting CRLF pairs at the end works properly.
+        let r = ropey.Rope.from_str("\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n")
+        defer r.release()
+        for i in 0..r.len_chars() {
+            let s = r.slice_range(.Unbounded, .Excluded(i))
+            let lines = s.lines_at((i + 1) / 2).reversed()
+            let len = lines.len()
+            assert len == [() for _ in lines].len()
+        }
+    }
+}
+
+test "iter::tests::chunks_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let idx = 0u64
+        for chunk in r.chunks() {
+            assert chunk == ITER_TEXT[idx..idx + chunk.len()]
+            idx += chunk.len()
+        }
+    }
+}
+
+test "iter::tests::chunks_02" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str("")
+        defer r.release()
+        let itr = r.chunks()
+        defer itr.release()
+        assert itr.next() is .None
+    }
+}
+
+test "iter::tests::chunks_03" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.chunks()
+        defer itr.release()
+        assert itr.prev() is .None
+    }
+}
+
+test "iter::tests::chunks_04" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let chunks: Vec<view str> = []
+        let itr = r.chunks()
+        defer itr.release()
+        while itr.next() is .Some(text) {
+            chunks.push(text)
+        }
+        while itr.prev() is .Some(text_2) {
+            assert ropey_port.pop(mut chunks) == .Some(text_2)
+        }
+        assert chunks.is_empty()
+    }
+}
+
+test "iter::tests::chunks_at_byte_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        for i in 0..r.len_bytes() {
+            let (chunk, b, c, l) = r.chunk_at_byte(i)
+            let (chunks, bs, cs, ls) = r.chunks_at_byte(i)
+            defer chunks.release()
+            assert b == bs
+            assert c == cs
+            assert l == ls
+            assert chunks.next() == .Some(chunk)
+        }
+    }
+}
+
+test "iter::tests::chunks_at_byte_02" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        for i in 0..s.len_chars() + 1 {
+            let (chunk, b, c, l) = s.chunk_at_byte(i)
+            let (chunks, bs, cs, ls) = s.chunks_at_byte(i)
+            defer chunks.release()
+            assert b == bs
+            assert c == cs
+            assert l == ls
+            assert chunks.next() == .Some(chunk)
+        }
+    }
+}
+
+test "iter::tests::chunks_at_byte_03" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+
+        let (chunks, _, _, _) = s.chunks_at_byte(s.len_bytes())
+        defer chunks.release()
+        assert chunks.next() is .None
+
+        let (chunks_2, _, _, _) = s.chunks_at_byte(s.len_bytes())
+        defer chunks_2.release()
+        let all = [chunk for chunk in s.chunks()]
+        assert chunks_2.prev() == ropey_port.pop(mut all)
+    }
+}
+
+test "iter::tests::chunks_at_byte_04" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(34))
+        let (chunks, _, _, _) = s.chunks_at_byte(0)
+        defer chunks.release()
+        assert chunks.next() is .None
+        let (chunks_2, _, _, _) = s.chunks_at_byte(0)
+        defer chunks_2.release()
+        assert chunks_2.prev() is .None
+    }
+}
+
+test "iter::tests::chunks_at_char_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        for i in 0..r.len_chars() {
+            let (chunk, b, c, l) = r.chunk_at_char(i)
+            let (chunks, bs, cs, ls) = r.chunks_at_char(i)
+            defer chunks.release()
+            assert b == bs
+            assert c == cs
+            assert l == ls
+            assert chunks.next() == .Some(chunk)
+        }
+    }
+}
+
+test "iter::tests::chunks_at_char_02" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        for i in 0..s.len_chars() {
+            let (chunk, b, c, l) = s.chunk_at_char(i)
+            let (chunks, bs, cs, ls) = s.chunks_at_char(i)
+            defer chunks.release()
+            assert b == bs
+            assert c == cs
+            assert l == ls
+            assert chunks.next() == .Some(chunk)
+        }
+    }
+}
+
+test "iter::tests::chunks_at_char_03" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        let (chunks, _, _, _) = s.chunks_at_char(s.len_chars())
+        defer chunks.release()
+        assert chunks.next() is .None
+    }
+}
+
+test "iter::tests::chunks_at_char_04" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(34))
+        let (chunks, _, _, _) = s.chunks_at_char(0)
+        defer chunks.release()
+        assert chunks.next() is .None
+        let (chunks_2, _, _, _) = s.chunks_at_char(0)
+        defer chunks_2.release()
+        assert chunks_2.prev() is .None
+    }
+}
+
+test "iter::tests::chunks_at_line_break_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        for i in 0..r.len_lines() {
+            let (chunk, b, c, l) = r.chunk_at_line_break(i)
+            let (chunks, bs, cs, ls) = r.chunks_at_line_break(i)
+            defer chunks.release()
+            assert b == bs
+            assert c == cs
+            assert l == ls
+            assert chunks.next() == .Some(chunk)
+        }
+    }
+}
+
+test "iter::tests::chunks_at_line_break_02" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        for i in 0..s.len_lines() {
+            let (chunk, b, c, l) = s.chunk_at_line_break(i)
+            let (chunks, bs, cs, ls) = s.chunks_at_line_break(i)
+            defer chunks.release()
+            assert chunks.next() == .Some(chunk)
+            assert b == bs
+            assert c == cs
+            assert l == ls
+        }
+    }
+}
+
+test "iter::tests::chunks_at_line_break_03" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        let (chunks, _, _, _) = s.chunks_at_line_break(s.len_lines())
+        defer chunks.release()
+        assert chunks.next() is .None
+    }
+}
+
+test "iter::tests::chunks_at_line_break_04" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(34))
+        let (chunks, _, _, _) = s.chunks_at_line_break(0)
+        defer chunks.release()
+        assert chunks.next() is .None
+        let (chunks_2, _, _, _) = s.chunks_at_line_break(0)
+        defer chunks_2.release()
+        assert chunks_2.prev() is .None
+    }
+}
+
+test "iter::tests::chunks_reverse_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let itr = r.chunks()
+        defer itr.release()
+        let stack: Vec<view str> = []
+        for _ in 0..8 {
+            let assert .Some(one) = itr.next()
+            stack.push(one)
+        }
+        itr.reverse()
+        for _ in 0..8 {
+            assert itr.next() is .Some(one) && ropey_port.pop(mut stack) == .Some(one)
+        }
+    }
+}
+
+test "iter::tests::chunks_reverse_02" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let (itr, _, _, _) = r.chunks_at_char(r.len_chars() / 3)
+        defer itr.release()
+        let stack: Vec<view str> = []
+        for _ in 0..8 {
+            let assert .Some(one) = itr.next()
+            stack.push(one)
+        }
+        itr.reverse()
+        for _ in 0..8 {
+            assert itr.next() is .Some(one) && ropey_port.pop(mut stack) == .Some(one)
+        }
+    }
+}
+
+test "iter::tests::chunks_reverse_03" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let (itr, _, _, _) = r.chunks_at_char(r.len_chars() / 3)
+        defer itr.release()
+        let stack: Vec<view str> = []
+        itr.reverse()
+        for _ in 0..8 {
+            let assert .Some(one) = itr.next()
+            stack.push(one)
+        }
+        itr.reverse()
+        for _ in 0..8 {
+            assert itr.next() is .Some(one) && ropey_port.pop(mut stack) == .Some(one)
+        }
+    }
+}
+
+test "iter::tests::bytes_sliced_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s_start = 34u64
+        let s_end = 301u64
+        let s_start_byte = r.char_to_byte(s_start)
+        let s_end_byte = r.char_to_byte(s_end)
+        let s1 = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s2: view str = ITER_TEXT[s_start_byte..s_end_byte]
+        let s1_bytes = s1.bytes()
+        defer s1_bytes.release()
+        let s2_bytes = ropey_port.reversed(ropey_port.bytes(s2))
+        assert s1.eq_text(s2)
+        assert s1.byte(0) == std.bytes.of_str(s2)[0]
+        assert s1.len_bytes() == s2.len()
+        assert s1_bytes.len() == s2.len()
+        for _ in 0..s2.len() + 1 {
+            assert s1_bytes.next() == ropey_port.pop(mut s2_bytes)
+        }
+        assert s1_bytes.len() == 0
+    }
+}
+
+test "iter::tests::bytes_sliced_reverse_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s_start = 34u64
+        let s_end = 301u64
+        let s = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let itr = s.bytes()
+        defer itr.release()
+        let stack: Vec<u8> = []
+        for _ in 0..32 {
+            let assert .Some(one) = itr.next()
+            stack.push(one)
+        }
+        itr.reverse()
+        for _ in 0..32 {
+            assert itr.next() == ropey_port.pop(mut stack)
+        }
+    }
+}
+
+test "iter::tests::bytes_at_sliced_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s_start = 34u64
+        let s_end = 301u64
+        let s_start_byte = r.char_to_byte(s_start)
+        let s_end_byte = r.char_to_byte(s_end)
+        let s1 = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s2: view str = ITER_TEXT[s_start_byte..s_end_byte]
+        let bytes_1 = ropey_port.reversed(ropey_port.bytes(s2))
+        for i in 0..s1.len_bytes() + 1 {
+            let bytes_2 = s1.bytes_at(i)
+            defer bytes_2.release()
+            assert bytes_2.next() == ropey_port.pop(mut bytes_1)
+        }
+    }
+}
+
+test "iter::tests::bytes_at_sliced_02" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        let bytes = s.bytes_at(s.len_bytes())
+        defer bytes.release()
+        assert bytes.next() is .None
+    }
+}
+
+test "iter::tests::bytes_at_sliced_03" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s_start = 34u64
+        let s_end = 301u64
+        let s_start_byte = r.char_to_byte(s_start)
+        let s_end_byte = r.char_to_byte(s_end)
+        let s1 = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s2: view str = ITER_TEXT[s_start_byte..s_end_byte]
+        let bytes_1 = s1.bytes_at(s1.len_bytes())
+        defer bytes_1.release()
+        let bytes_2 = ropey_port.bytes(s2)
+        while ropey_port.pop(mut bytes_2) is .Some(b) {
+            assert bytes_1.prev() == .Some(b)
+        }
+    }
+}
+
+test "iter::tests::bytes_at_sliced_reverse_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s_start = 34u64
+        let s_end = 301u64
+        let s = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let itr = s.bytes_at(s.len_bytes() / 3)
+        defer itr.release()
+        let stack: Vec<u8> = []
+        for _ in 0..32 {
+            let assert .Some(one) = itr.next()
+            stack.push(one)
+        }
+        itr.reverse()
+        for _ in 0..32 {
+            assert itr.next() == ropey_port.pop(mut stack)
+        }
+    }
+}
+
+test "iter::tests::chars_sliced_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s_start = 34u64
+        let s_end = 301u64
+        let s_start_byte = r.char_to_byte(s_start)
+        let s_end_byte = r.char_to_byte(s_end)
+        let s1 = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s2: view str = ITER_TEXT[s_start_byte..s_end_byte]
+        for (cr, ct) in ropey_port.zip([one for one in s1.chars()], ropey_port.chars(s2)) {
+            assert cr == ct
+        }
+    }
+}
+
+test "iter::tests::chars_sliced_reverse_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s_start = 34u64
+        let s_end = 301u64
+        let s = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let itr = s.chars()
+        defer itr.release()
+        let stack: Vec<std.text.Char> = []
+        for _ in 0..32 {
+            let assert .Some(one) = itr.next()
+            stack.push(one)
+        }
+        itr.reverse()
+        for _ in 0..32 {
+            assert itr.next() == ropey_port.pop(mut stack)
+        }
+    }
+}
+
+test "iter::tests::chars_at_sliced_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s_start = 34u64
+        let s_end = 301u64
+        let s_start_byte = r.char_to_byte(s_start)
+        let s_end_byte = r.char_to_byte(s_end)
+        let s1 = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s2: view str = ITER_TEXT[s_start_byte..s_end_byte]
+        let chars_1 = ropey_port.reversed(ropey_port.chars(s2))
+        for i in 0..s1.len_chars() + 1 {
+            let chars_2 = s1.chars_at(i)
+            defer chars_2.release()
+            assert chars_2.next() == ropey_port.pop(mut chars_1)
+        }
+    }
+}
+
+test "iter::tests::chars_at_sliced_02" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s = r.slice_range(.Included(34), .Excluded(301))
+        let chars = s.chars_at(s.len_chars())
+        defer chars.release()
+        assert chars.next() is .None
+    }
+}
+
+test "iter::tests::chars_at_sliced_03" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s_start = 34u64
+        let s_end = 301u64
+        let s_start_char = r.char_to_byte(s_start)
+        let s_end_char = r.char_to_byte(s_end)
+        let s1 = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s2: view str = ITER_TEXT[s_start_char..s_end_char]
+        let chars_1 = s1.chars_at(s1.len_chars())
+        defer chars_1.release()
+        let chars_2 = ropey_port.chars(s2)
+        while ropey_port.pop(mut chars_2) is .Some(c) {
+            assert chars_1.prev() == .Some(c)
+        }
+    }
+}
+
+test "iter::tests::chars_at_sliced_reverse_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s_start = 34u64
+        let s_end = 301u64
+        let s = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let itr = s.chars_at(s.len_chars() / 3)
+        defer itr.release()
+        let stack: Vec<std.text.Char> = []
+        for _ in 0..32 {
+            let assert .Some(one) = itr.next()
+            stack.push(one)
+        }
+        itr.reverse()
+        for _ in 0..32 {
+            assert itr.next() == ropey_port.pop(mut stack)
+        }
+    }
+}
+
+test "iter::tests::lines_sliced_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+
+        let s_start = 34u64
+        let s_end = 301u64
+        let s_start_byte = r.char_to_byte(s_start)
+        let s_end_byte = r.char_to_byte(s_end)
+
+        let s1 = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s2: view str = ITER_TEXT[s_start_byte..s_end_byte]
+
+        for (liner, linet) in ropey_port.zip([line for line in s1.lines()], ropey_port.lines(s2)) {
+            assert std.text.trim_end(liner.to_string()) == linet
+        }
+    }
+}
+
+test "iter::tests::lines_sliced_reverse_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s_start = 34u64
+        let s_end = 301u64
+        let s = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let itr = s.lines()
+        defer itr.release()
+        let stack: Vec<ropey.RopeSlice> = []
+        for _ in 0..4 {
+            let assert .Some(one) = itr.next()
+            stack.push(one)
+        }
+        itr.reverse()
+        for _ in 0..4 {
+            assert itr.next() is .Some(line) && line.eq(stack.pop()?)
+        }
+    }
+}
+
+test "iter::tests::chunks_sliced_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s_start = 34u64
+        let s_end = 301u64
+        let s_start_byte = r.char_to_byte(s_start)
+        let s_end_byte = r.char_to_byte(s_end)
+        let s1 = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s2: view str = ITER_TEXT[s_start_byte..s_end_byte]
+        let idx = 0u64
+        for chunk in s1.chunks() {
+            assert chunk == s2[idx..idx + chunk.len()]
+            idx += chunk.len()
+        }
+        assert idx == s2.len()
+    }
+}
+
+test "iter::tests::chunks_sliced_reverse_01" {
+    provide { ropey.Rust } {
+        let r = ropey.Rope.from_str(ITER_TEXT)
+        defer r.release()
+        let s_start = 34u64
+        let s_end = 301u64
+        let s = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let itr = s.chunks()
+        defer itr.release()
+        let stack: Vec<view str> = []
+        for _ in 0..8 {
+            let assert .Some(one) = itr.next()
+            stack.push(one)
+        }
+        itr.reverse()
+        for _ in 0..8 {
+            assert itr.next() == ropey_port.pop(mut stack)
+        }
+    }
+}
+
+test "iter::tests::empty_iter" {
+    provide { ropey.Rust } {
+        let rope = ropey.Rope.from_str("")
+        defer rope.release()
+        let r = [line for line in rope.lines()]
+        assert r.len() == 1 && r[0].eq_text("")
+    }
+}
+
+test "src/iter.rs - iter::Bytes<'a>::reversed (line 199)" {
+    provide { ropey.Rust } {
+        let rope = ropey.Rope.from_str("Hello there\n world!\n")
+        defer rope.release()
+        // Enumerate the rope's bytes in reverse, starting from the end.
+        let itr = rope.bytes_at(rope.len_bytes()).reversed()
+        let i = 0u64
+        for b in itr {
+            assert b == rope.byte(rope.len_bytes() - i - 1)
+            i += 1
+        }
+    }
+}
+
+test "src/iter.rs - iter::Chars<'a>::reversed (line 429)" {
+    provide { ropey.Rust } {
+        let rope = ropey.Rope.from_str("Hello there\n world!\n")
+        defer rope.release()
+        // Enumerate the rope's chars in reverse, starting from the end.
+        let itr = rope.chars_at(rope.len_chars()).reversed()
+        let i = 0u64
+        for ch in itr {
+            assert ch == rope.char(rope.len_chars() - i - 1)
+            i += 1
+        }
+    }
+}
+
+test "src/iter.rs - iter::Chunks<'a>::reversed (line 1523)" {
+    provide { ropey.Rust } {
+        let rope = ropey.Rope.from_str("Hello there\n world!\n")
+        defer rope.release()
+        // Enumerate the rope's chunks in reverse, starting from the end.
+        let (itr, _, _, _) = rope.chunks_at_byte(rope.len_bytes())
+        let chunks = [chunk for chunk in rope.chunks()]
+        let i = 0u64
+        for chunk in itr.reversed() {
+            assert chunk == chunks[chunks.len() - i - 1]
+            i += 1
+        }
+    }
+}
+
+test "src/iter.rs - iter::Lines<'a>::reversed (line 739)" {
+    provide { ropey.Rust } {
+        let rope = ropey.Rope.from_str("Hello there\n world!\n")
+        defer rope.release()
+        // Enumerate the rope's lines in reverse, starting from the end.
+        let itr = rope.lines_at(rope.len_lines()).reversed()
+        let i = 0u64
+        for line in itr {
+            assert line.eq(rope.line(rope.len_lines() - i - 1))
+            i += 1
+        }
+    }
+}

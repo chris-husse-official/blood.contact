@@ -10,6 +10,7 @@ A test of the crate passes from Blood, or is stopped by a gap, or calls somethin
 | indexmap | 2.15.0 | 248 | 181 | 49 | 1 | 17 | 0 | 66 |
 | lru | 0.18.5 | 105 | 93 | 9 | 0 | 3 | 0 | 0 |
 | regex | 1.13.2 | 321 | 307 | 0 | 7 | 7 | 0 | 18 |
+| ropey | 1.6.1 | 424 | 372 | 0 | 52 | 0 | 0 | 30 |
 | slotmap | 1.1.1 | 205 | 177 | 26 | 1 | 1 | 0 | 58 |
 | smallvec | 1.16.7 | 93 | 66 | 8 | 0 | 19 | 0 | 19 |
 
@@ -32,13 +33,14 @@ A test of the crate passes from Blood, or is stopped by a gap, or calls somethin
 | `partial-order` | 2 | 0 | A value of Blood that has no order, as NaN, is in order for Rust: `is_sorted_by_key({ _ => std.f64.NAN })` says true. |
 | `equivalent` | 1 | 1 | A lookup by another type of Blood than that of the keys, by the crate's own `Equivalent` or std's `Borrow` (`Pair { .. }` for a tuple). |
 | `changed-by-a-thread` | 1 | 0 | `&mut` of an object in another thread, as a scoped thread of Rust's takes it. A thread of Blood can only be lent what does not change, and given what does not borrow. |
-| `operators` | 0 | 28 | Rust's operators: `map[key]`, `map[index]`, `map[a..b]`, `&a | &b`, each a function written by hand. |
-| `trait-parameters` | 0 | 26 | Methods with a parameter `impl Trait` or `R: RangeBounds<usize>`, `I: IntoIterator<Item = T>`, and `collect` of a crate's own iterators. |
+| `trait-parameters` | 0 | 41 | Methods with a parameter `impl Trait` or `R: RangeBounds<usize>`, `I: IntoIterator<Item = T>`, and `collect` of a crate's own iterators. |
+| `operators` | 0 | 32 | Rust's operators: `map[key]`, `map[index]`, `map[a..b]`, `&a | &b`, each a function written by hand. |
 | `const-generics` | 0 | 22 | Functions for an array of any length, as `get_disjoint_mut<const N: usize>([&K; N])`: by hand, one for each length. |
 | `crate-traits` | 0 | 15 | A type of Blood that has a trait of the crate's own, and functions with such a bound: a key type of one's own (`new_key_type!`), `K: Key`. By hand, a type in the bridge for each, and an alias of each generic type for each of them. |
-| `conversions` | 0 | 10 | `From` between two of a crate's types, as `IndexedEntry::from(occupied)`: by hand. |
+| `conversions` | 0 | 14 | `From` between two of a crate's types, as `IndexedEntry::from(occupied)`: by hand. |
 | `generic-traits` | 0 | 9 | Methods of a crate's own traits that have type parameters or are implemented for references: `RawEntryApiV1<K, V, S>`, `IntoParallelRefIterator`. |
 | `enum-of-objects` | 0 | 8 | An enum that borrows and has objects in its variants, as `Entry { Occupied(..), Vacant(..) }`: a `match` on it is a function written by hand for each variant. |
+| `hidden` | 0 | 7 | What a crate has for its own tests, and hides from its documentation: `Rope::assert_integrity`, `RopeBuilder::_append_chunk`. |
 | `list-of-pairs` | 0 | 6 | Lists of tuples of a crate's type parameters, both ways: `IndexMap::from([(k, v)])`, `extend`, `collect` into pairs. By hand, with one list for each part. |
 | `scalar-error` | 0 | 6 | A `Result` whose error is a number, as that of `binary_search`: the bridge wraps it into a struct. |
 | `other-instances` | 0 | 5 | A method that takes the same type with other parameters: `a.append(&mut b)` or `a == b` with another hasher. |
