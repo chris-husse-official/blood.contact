@@ -179,6 +179,8 @@ pub const PACKED: &str = "is packed, so its fields cannot be borrowed: remove `p
      functions that copy the fields";
 pub const NO_HASHER: &str = "has a hasher with no `Default`, so Rust cannot make one from what Blood sends: take a `Vec` of \
      pairs, or derive `Default` for the hasher";
+const NO_DEPENDENCY: &str = "is of a crate that this one does not depend on, so it has no name for it: add that crate, in the same \
+     version, to the dependencies";
 const GROWS: &str = "holds itself with ever larger type arguments";
 const NO_KEY: &str = "cannot be a key in Blood: a key is a number, a `char`, a text, or made of these";
 
@@ -336,13 +338,16 @@ impl<'tcx> Collector<'_, 'tcx> {
         if ty.walk().take(200).count() == 200 {
             return refuse(GROWS);
         }
+        if let Some(part) = self.nameless(ty) {
+            return Err(NotData { ty: part, why: NO_DEPENDENCY, path: Vec::new() });
+        }
         let boxed = |data| Ok(Box::new(data));
         match *ty.kind() {
             ty::Char => Ok(Data::Scalar("char")),
             ty::Adt(adt, _) if self.is_duration(adt) => Ok(Data::Scalar("duration")),
-            ty::Adt(adt, _) if self.tcx.is_lang_item(adt.did(), LangItem::OrderingEnum) => {
-                refuse("crosses alone, in an `Option` or in a tuple: use an enum of the crate's own, or a number")
-            }
+            ty::Adt(adt, _) if self.tcx.is_lang_item(adt.did(), LangItem::OrderingEnum) => refuse(
+                "crosses alone, in an `Option` or in a tuple: use an enum of the crate's own, or a number",
+            ),
             ty::Tuple(parts) if parts.is_empty() => Ok(Data::Unit),
             // What `Eq` and the like have in Blood's standard library.
             ty::Tuple(parts) if parts.len() > 4 => refuse("has more than four parts, too many for Blood"),
@@ -423,6 +428,21 @@ impl<'tcx> Collector<'_, 'tcx> {
             }
             _ => refuse(UNSUPPORTED),
         }
+    }
+
+    /// The type, or the first of its arguments, that the wrappers cannot name: one of a crate that only another one knows.
+    fn nameless(&self, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
+        let ty::Adt(..) = ty.kind() else { return None };
+        if self.exposed_as(ty).is_some() {
+            return None;
+        }
+        ty.walk().filter_map(|part| part.as_type()).find(|part| {
+            let Some(adt) = part.ty_adt_def().filter(|adt| !adt.did().is_local()) else { return false };
+            let item = adt.did();
+            !self.paths.contains_key(&item)
+                && !self.has_global_allocator(*part)
+                && name_here(self.tcx, &path_in(self.tcx, item).0).is_none()
+        })
     }
 
     /// Whether Rust can make a value of the type by itself.
@@ -658,7 +678,33 @@ impl<'tcx> Collector<'_, 'tcx> {
 
 /// The path of a type of another crate.
 pub(super) fn path_of(tcx: TyCtxt<'_>, item: DefId) -> String {
-    format!("::{}", with_no_trimmed_paths!(tcx.def_path_str(item)))
+    let (krate, rest) = path_in(tcx, item);
+    format!("::{}::{rest}", name_here(tcx, &krate).unwrap_or(krate))
+}
+
+/// The crate through which the item can be reached, and its path there.
+fn path_in(tcx: TyCtxt<'_>, item: DefId) -> (String, String) {
+    let path = with_no_trimmed_paths!(tcx.def_path_str(item));
+    let (krate, rest) = path.split_once("::").expect("a type of another crate");
+    (krate.into(), rest.into())
+}
+
+/// What the crate that is compiled calls the crate `name`, if it depends on that one itself. Only then can the wrappers
+/// name it.
+fn name_here(tcx: TyCtxt<'_>, name: &str) -> Option<String> {
+    if ["std", "core", "alloc"].contains(&name) {
+        return Some(name.into());
+    }
+    // The name of a library's file has a number that no other one has. There can be two versions of one crate.
+    let stem = |path: &std::path::Path| path.file_stem().map(ToOwned::to_owned);
+    let named = tcx.crates(()).iter().filter(|krate| tcx.crate_name(**krate).as_str() == name);
+    let files: Vec<_> =
+        named.flat_map(|krate| tcx.used_crate_source(*krate).paths().filter_map(|p| stem(p))).collect();
+    let is_it = |path: &std::path::Path| stem(path).is_some_and(|stem| files.contains(&stem));
+    let mut externs = tcx.sess.opts.externs.iter();
+    let found =
+        externs.find(|(_, entry)| entry.files().into_iter().flatten().any(|file| is_it(file.original())));
+    found.map(|(name, _)| name.clone())
 }
 
 impl ExposedType {

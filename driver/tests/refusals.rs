@@ -592,9 +592,58 @@ fn panics_have_to_unwind() {
 /// Blood has the type, and no list of it.
 #[test]
 fn an_ordering_that_is_exposed_or_in_a_list() {
-    refused("#[blood::expose] pub use std::cmp::Ordering;", &["`Ordering` needs no mark: Blood has this type"]);
+    refused(
+        "#[blood::expose] pub use std::cmp::Ordering;",
+        &["`Ordering` needs no mark: Blood has this type"],
+    );
     refused(
         "#[blood::visible] pub fn f() -> Vec<std::cmp::Ordering> { Vec::new() }",
         &["crosses alone, in an `Option` or in a tuple: use an enum of the crate's own, or a number"],
     );
+}
+
+/// The wrappers write the type of a map down, hasher included. A crate that only another crate depends on has no name there.
+#[test]
+fn types_of_a_crate_that_is_no_dependency() {
+    let dir = fresh_dir("far");
+    let library = |name: &str, source: &str, options: &[&str]| {
+        let file = dir.join(format!("{name}.rs"));
+        std::fs::write(&file, source).unwrap();
+        let out = std::process::Command::new(BLOOD_RUSTC)
+            .args(["rustc", "--edition=2024", "--crate-type=rlib", "--out-dir"])
+            .arg(&*dir)
+            .args(options)
+            .arg(&file)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", stderr(&out));
+        dir.join(format!("lib{name}.rlib")).display().to_string()
+    };
+    let far = library("far", "pub type Hasher = std::hash::BuildHasherDefault<Far>; #[derive(Default)] pub struct Far(u64);
+         impl std::hash::Hasher for Far { fn finish(&self) -> u64 { self.0 } fn write(&mut self, all: &[u8]) { self.0 += all.len() as u64 } }", &[]);
+    let search = format!("-L{}", dir.display());
+    let map = "pub type Map = std::collections::HashMap<String, u32, far::Hasher>;";
+    let with_far = [&*search, "--extern", &*format!("far={far}")];
+    let near = library("near", map, &with_far);
+    let open = library("open", &format!("{map} pub use far::Far;"), &with_far);
+    let source = |near: &str| format!("#[blood::visible] pub fn all() -> {near}::Map {{ loop {{}} }}");
+    let only_near = [&*search, "--extern", &*format!("near={near}")];
+    let out = compile(&dir, "bad", &only_near, &source("near"));
+    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
+    for part in [
+        "`all` cannot be exposed",
+        "Far",
+        "is of a crate that this one does not depend on",
+        "to the dependencies",
+    ] {
+        assert!(stderr(&out).contains(part), "no `{part}` in {}", stderr(&out));
+    }
+    // What the other crate exports again has a name.
+    let with_open = [&*search, "--extern", &*format!("open={open}")];
+    let out = compile(&dir, "again", &with_open, &source("open"));
+    assert!(out.status.success(), "{}", stderr(&out));
+    // Also if the dependencies give it another one than it has itself.
+    let other = [&*search, "--extern", &*format!("close={near}"), "--extern", &*format!("away={far}")];
+    let out = compile(&dir, "good", &other, &source("close"));
+    assert!(out.status.success(), "{}", stderr(&out));
 }

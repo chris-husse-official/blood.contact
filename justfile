@@ -179,7 +179,7 @@ _port crate mode: (_suite crate mode root)
 
 # What serde makes of a Blood value, against what it makes of the same type in Rust, in every format
 _oracle:
-    cd conformance && cargo test --quiet --release -p formats
+    cd conformance && cargo test --quiet --release -p formats -p heap
 
 # Runs one package's tests. Each package and mode has a database of its own, so they can run at the same time.
 _suite package mode dir=suites:

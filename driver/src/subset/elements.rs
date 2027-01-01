@@ -3,13 +3,24 @@
 //! A value brings along what it can do when it goes into Rust, and it is the container that says what this is. So a
 //! function that needs more of the values than one of its containers asks for cannot cross.
 
-use super::Collector;
 use super::closures::Bounds;
+use super::{Collector, leads};
 use crate::erased::{self, Needs, Parameter};
 use crate::marks::{ExposedType, Methods};
 use crate::traits::Method;
 use rustc_middle::ty::{FnSig, Ty};
 use std::collections::{BTreeMap, BTreeSet};
+
+/// What no value has to have that is there already: every one brings `clone`, and a default comes from nothing.
+const NOT_OF_A_VALUE: [&str; 2] = [erased::BROUGHT, "default"];
+
+/// What `missing` has for `p`, as bounds in Rust.
+fn spelled(missing: &Needs, p: usize) -> String {
+    // `Ord` says `Eq` already.
+    let is_said = |need: &str| missing.iter().any(|(q, other)| *q == p && erased::implied(other).contains(&need));
+    let needs = missing.iter().filter(|(q, need)| *q == p && !is_said(need));
+    needs.map(|(_, need)| erased::spelled(need)).collect::<Vec<_>>().join(" + ")
+}
 
 impl<'tcx> Collector<'_, 'tcx> {
     /// Settles what the values in the type have: what the `pub type` says, what every method needs that is listed by
@@ -40,7 +51,9 @@ impl<'tcx> Collector<'_, 'tcx> {
                 continue;
             }
             let signature = tcx.fn_sig(method.def_id).instantiate(tcx, args).skip_binder();
-            for p in erased::taken(tcx, signature.inputs()) {
+            // A parameter of the method itself has a number after those of the type.
+            let taken = erased::taken(tcx, signature.inputs()).into_iter().filter(|p| *p < t.elements.len());
+            for p in taken {
                 let of: BTreeSet<_> = needs.iter().filter(|n| n.0 == p).map(|n| n.1).collect();
                 least.entry(p).and_modify(|least| least.retain(|need| of.contains(need))).or_insert(of);
             }
@@ -75,8 +88,11 @@ impl<'tcx> Collector<'_, 'tcx> {
         // One that Rust passes to a closure has values that Blood has put there, or Blood puts some there now.
         let inputs: Vec<_> = signature.inputs().iter().copied().chain(closures.types()).collect();
         let inputs = self.containers(&inputs);
+        let own = needs.clone();
         // A value may go from any of them into any other, so each is held against what all of them ask for together.
-        needs.extend(results.iter().chain(&inputs).flat_map(|(_, has, _)| has.iter().copied()));
+        let of_containers: Needs =
+            results.iter().chain(&inputs).flat_map(|(_, has, _)| has.iter().copied()).collect();
+        needs.extend(&of_containers);
         for (name, has, of) in &results {
             // What the type can make a value with stays in it, and only what asks for the same may touch it then. A
             // default needs nothing that could stay: `makers.rs` finds code that does.
@@ -85,19 +101,30 @@ impl<'tcx> Collector<'_, 'tcx> {
                 return Err(self.not_asked(name, *p, erased::spelled(need)));
             }
         }
-        for (name, has, of) in &inputs {
-            // A value that Rust makes does not come from one that is there.
+        // A value that gets into a result later can get from there into all that it shares with the others. Nobody asks it
+        // then for more than the result does.
+        for (name, of, ty) in self.places(&[output]) {
+            let holds = leads::holds(tcx, ty);
+            let has: Needs =
+                self.elements.get(&name).into_iter().flatten().map(|(i, need)| (of[*i], *need)).collect();
+            let takes =
+                |p: usize| of.iter().enumerate().any(|(i, q)| *q == p && self.takers.contains(&(name, i)));
             let is_missing = |n: &&(usize, _)| {
-                of.contains(&n.0) && !has.contains(*n) && ![erased::BROUGHT, "default"].contains(&n.1)
+                let is_asked = holds.code && own.contains(*n) || holds.shares && of_containers.contains(*n);
+                is_asked && takes(n.0) && !has.contains(*n) && !NOT_OF_A_VALUE.contains(&n.1)
             };
             let missing: Needs = needs.iter().filter(is_missing).copied().collect();
             if let Some((p, _)) = missing.first() {
-                let bounds = missing.iter().filter(|(q, need)| {
-                    let is_said = |(r, other): &(usize, &str)| r == p && erased::implied(other).contains(need);
-                    q == p && !missing.iter().any(is_said)
-                });
-                let bounds = bounds.map(|(_, need)| erased::spelled(need)).collect::<Vec<_>>().join(" + ");
-                return Err(self.not_asked(name, *p, &bounds));
+                return Err(self.not_asked(name.as_str(), *p, &spelled(&missing, *p)));
+            }
+        }
+        for (name, has, of) in &inputs {
+            // A value that Rust makes does not come from one that is there.
+            let is_missing =
+                |n: &&(usize, _)| of.contains(&n.0) && !has.contains(*n) && !NOT_OF_A_VALUE.contains(&n.1);
+            let missing: Needs = needs.iter().filter(is_missing).copied().collect();
+            if let Some((p, _)) = missing.first() {
+                return Err(self.not_asked(name, *p, &spelled(&missing, *p)));
             }
         }
         if needs.iter().any(|(_, need)| erased::MADE.contains(need)) && self.scope.len() > erased::MOST_MADE {

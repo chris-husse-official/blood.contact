@@ -7,6 +7,7 @@ mod data;
 mod elements;
 mod fills;
 mod futures;
+mod leads;
 mod returned;
 mod values;
 
@@ -475,6 +476,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
     tcx.dcx().abort_if_errors();
     marked.types.iter().for_each(|t| collector.set_elements(t));
     tcx.dcx().abort_if_errors();
+    collector.find_takers();
     let mut types: Vec<_> = marked.types.iter().filter_map(|t| collector.exposed_type(t)).collect();
     tcx.dcx().abort_if_errors();
     let mut functions = Vec::new();
@@ -635,6 +637,8 @@ struct Collector<'a, 'tcx> {
     skipped: Vec<Skipped>,
     /// What the values in each generic type have, by its name.
     elements: HashMap<Symbol, Needs>,
+    /// The parameters of generic types for which a value can get in: see `leads.rs`.
+    takers: BTreeSet<(Symbol, usize)>,
     /// The type parameters of what is described at the moment.
     scope: Vec<Symbol>,
     stand_ins: &'a [StandIn],
@@ -664,6 +668,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             messages: HashMap::new(),
             skipped: Vec::new(),
             elements: HashMap::new(),
+            takers: BTreeSet::new(),
             scope: Vec::new(),
             stand_ins: &marked.stand_ins,
             generic_data,
@@ -1101,7 +1106,9 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     fn is_closure_of_values(&self, ty: Ty<'tcx>) -> bool {
         let ty::Dynamic(bounds, _) = ty.kind() else { return false };
         bounds.principal().is_some_and(|bound| self.tcx.fn_trait_kind_from_def_id(bound.def_id()).is_some())
-            && ty.walk().any(|part| part.as_type().is_some_and(|ty| erased::parameter(self.tcx, ty).is_some()))
+            && ty
+                .walk()
+                .any(|part| part.as_type().is_some_and(|ty| erased::parameter(self.tcx, ty).is_some()))
     }
 
     /// Whether a consumer crate has a path to the type, or can get one.

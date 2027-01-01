@@ -302,3 +302,20 @@ test "borrows_allocate_nothing" {
         assert std.perf.heap_allocs() == before + 2 && long > 0
     }
 }
+
+fn last_below(tree: lend.Tree) -> Option<lend.TreeRef> from { tree } needs { lend.Rust } { lend.rest_of(.Some(tree.walk())) }
+
+test "an object that borrows and may be absent" {
+    provide { lend.Rust } {
+        let root = family()
+        let before = lend.open_walks()
+        assert lend.rest_of(.None) is .None
+        assert last_below(root) is .Some(last) && last.name() == "b"
+        assert lend.next_of(1, .Some(root.walk()), .None) is .Some(a) && a.name() == "a"
+        assert lend.next_of(1, .None, .Some(root.walk())) is .None
+        assert lend.next_of(9, .Some(root.walk()), .Some(root.walk())) is .None
+        // Each of them went over to Rust, which has ended it.
+        assert lend.open_walks() == before
+        root.release()
+    }
+}
