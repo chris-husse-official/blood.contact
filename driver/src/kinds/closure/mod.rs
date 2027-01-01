@@ -34,6 +34,7 @@
 //! __blood_<crate>__0take<n>(slot: *mut T, from: u64, [lender: *const u8, u64]) -> Reply
 //! ```
 
+pub mod bounds;
 pub mod helpers;
 pub mod make;
 mod runtime;
