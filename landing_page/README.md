@@ -13,7 +13,7 @@ the Rust crate `regex` in the browser.
 - `SITE_URL=https://example.org ./build.sh` builds it for another address. The links between the pages are relative; the
   address is only in the canonical links, the sitemap and the 404 page.
 
-The borrowing and serde panels show code by reference. `app/code.blood` has the functions for it, which take the name of a
+The borrowing and serde panels and the list of types show code by reference. `app/code.blood` has the functions for it, which take the name of a
 section in a tested file, as `examples/borrowing/src/main.blood#call`. The build cuts the sections out (`tools/site_data.py`)
 and stops if one is not there, or if a use and its section do not name the same parts. `tools/sections.py` says how a section and its parts are marked. `just check` runs the tests of
 these tools, `tools/test_*.py`.
@@ -23,8 +23,9 @@ and `// beside: end`, and `references.lock` has why it fits. When either changes
 shows what is open, `just site-accept` accepts one. Code that comes onto the page another way stops it too; what may is in `ALLOWED` in
 `tools/lock.py`, with the reason.
 
-The feature map is written from `features.toml` in the root of the repository on each build. Without that file the last
-one stays, `app/map_data.blood`.
+`tools/facts.py` counts on each build what the page says in numbers: the crates are those that our suites name in their `Cargo.toml`, the tests
+of the crates are the sums of `docs/coverage.md`, and the feature map is `features.toml`. The build stops when one of them cannot be read.
+`test.sh` takes what it expects from `target/facts.json`, which the same build writes.
 
 To switch it on: in the repository's Settings, Pages, set the source to "GitHub Actions". A private repository needs a
 paid plan for that, and the website is public either way.

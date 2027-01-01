@@ -148,11 +148,11 @@ class Site(Case):
 
     def test_what_is_written(self):
         self.page('code_rows("examples/one/src/main.blood#call", "mark", mut v)\ncode_part("examples/one/src/main.blood#call", "mark", mut v)\n'
-                  'code_text("examples/one/expected/main.txt", mut v)\ncode_str("examples/one/src/main.blood#call", "mark")')
+                  'code_text("examples/one/expected/main.txt", mut v)\ncode_str("examples/one/src/main.blood#call", "mark")\ncode_word("examples/one/src/main.blood#call", "mark", "from", mut v)')
         data = self.data()
+        self.assertEqual(data.count('return "f(x)"'), 2)
         self.assertIn('<mark>', data)
         self.assertIn('return "1 < 2"', data)
-        self.assertIn('return "f(x)"', data)
         self.assertIn('return "<span class=\\"tk-f\\">f</span><span class=\\"tk-p\\">(</span>x<span class=\\"tk-p\\">)</span>"', data)
         self.assertNotIn("site-part", data)
         self.assertEqual(data, self.data())

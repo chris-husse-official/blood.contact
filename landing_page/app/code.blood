@@ -15,6 +15,9 @@ pub fn code_text<M>(at: str, mut v: web.View<M>) { v.text(code_data_text(at, "")
 /// The words of a file, a section, or with its name a part, for a panel that moves them one by one.
 pub fn code_str(at: str, part: str) -> str { code_data_str(at, part) }
 
+/// The words of a section or one of its parts in one `<code>`, without colours, for a list: `code_word("rust/bridge/src/geom.rs#area", "result", "from", mut v)`.
+pub fn code_word<M>(at: str, part: str, class: str, mut v: web.View<M>) { v.code { v => v.class(class); v.text(code_data_word(at, part)) } }
+
 /// `text` up to the end of the first `mark`, and the rest. Without a `mark` the first one is empty.
 pub fn code_cut(text: str, mark: str) -> (str, str) {
     let end = try { text.find(mark)? + mark.len() } catch { std.NotFound { .. } => 0u64 }

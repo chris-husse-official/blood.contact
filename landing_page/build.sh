@@ -14,8 +14,8 @@ mkdir -p target
 python3 -I tools/site_data.py "$root"
 # Nor is anything built with code that nobody has read with the text beside it, or that came onto the page another way.
 python3 -I tools/lock.py check
-# The feature map follows features.toml of the product.
-if [ -f "$root/features.toml" ]; then python3 -I tools/map_data.py "$root/features.toml" app/map_data.blood; fi
+# The crates, the counts of tests and the feature map come from the repository.
+python3 -I tools/facts.py
 cat css/*.css > target/site.css
 
 (cd "$root" && cargo build --release --quiet)

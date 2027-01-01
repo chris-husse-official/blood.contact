@@ -128,3 +128,99 @@ code = "53f3c02b32dee6636e0c13d7999176b0ae7ec2b1e447826c80181ad710b4d0a7"
 text = "eb99640b119a4e553cfc1762d42707145817a514b367bcb5b0954e6033c9faee"
 commit = "d0aed4c7b284a81b3537153ea0c5ef4f6a782821"
 why = "The struct of Blood derives std.Serde and not a format, so the other formats take it too (e2e/formats tests TOML, YAML and MessagePack); crater is an Option that is left out when empty, which is the click."
+
+[[reference]]
+reference = "rust/bridge/src/calls/given.rs#words"
+used_in = ["landing_page/builder/main.blood"]
+code = "253798b4ced7a54b6c9524fad9b724917dedb1e9adcb124d577b13da6588299d"
+text = "09937a163eff00b37db2af8cc66d617ddea2817409d50cc77a9269ed06eb3e67"
+commit = "a11d47782686bf301da02f49f1186d14361512a4"
+why = "The result is an impl Iterator, a walk that Rust holds: this is the 'it' that somebody has to end, and in Blood the loop does."
+
+[[reference]]
+reference = "rust/bridge/src/calls/mod.rs#retain"
+used_in = ["landing_page/builder/main.blood"]
+code = "a6e2a23481ee803cd059493bf435f143c46f08473f5229cb6cecd783b51fe618"
+text = "fe4da30b6d50c97023ede258b72233329846cfdb2d4add90bc86c78123d03540"
+commit = "a11d47782686bf301da02f49f1186d14361512a4"
+why = "keep is a closure parameter, FnMut(&u64) -> bool, that Rust's own Vec::retain calls: what Blood gives for it is its closure."
+
+[[reference]]
+reference = "rust/bridge/src/geom.rs#area"
+used_in = ["landing_page/builder/main.blood"]
+code = "c1d2e588dce083c681b91310b9000f2e6bc7ac13108e84abb84aa6dfab769a77"
+text = "34ea803567ad044d0c2f6d29cc4db81699fd972d8ff73da979e48df9bf9e8796"
+commit = "a11d47782686bf301da02f49f1186d14361512a4"
+why = "area gives a Result with the error GeomError, which is the error that the text says ? passes on."
+
+[[reference]]
+reference = "rust/bridge/src/loose/lenient.rs#lenient"
+used_in = ["landing_page/builder/main.blood"]
+code = "1d51b86951e3597a614f9737c5c3987b84b4f676fcde7e5e7fab5fcbed62ff55"
+text = "ce81153ff32407cf08634376aa46b964e2507162e30910b107d7d74d1d316936"
+commit = "a11d47782686bf301da02f49f1186d14361512a4"
+why = "T has no bound but DeserializeOwned, so Rust takes any type that can be read by serde, also a struct that Blood has."
+
+[[reference]]
+reference = "rust/bridge/src/nested.rs#by-name"
+used_in = ["landing_page/builder/main.blood"]
+code = "44c91b2dc82cfcea97bf4ea22a7d2f09a82ae1b112d4e6ef8c8735eb966d2e41"
+text = "5eff7db186bf41b7274fc0cd6606aa51fc332a1af82286d92cf6693db5a01ccd"
+commit = "a11d47782686bf301da02f49f1186d14361512a4"
+why = "The field is std's HashMap with a String and a Vec in it, types of Rust for which Blood has its own, and not an object of Rust."
+
+[[reference]]
+reference = "rust/bridge/src/threads.rs#name"
+used_in = ["landing_page/builder/main.blood"]
+code = "47ca5c21b9c0ca04ce23768e409af06b0c78c60aad95e35d72f01e53f6fcdbcb"
+text = "c6e081342a61a71ebfc4f786a83e49a88f1a9ae4efc40dac667ff91f9cea3f32"
+commit = "a11d47782686bf301da02f49f1186d14361512a4"
+why = "The result is &self.name, a borrow of the object, so its source is self and it cannot live longer."
+
+[[reference]]
+reference = "rust/src/calls/calls_tests.blood#retain"
+used_in = ["landing_page/builder/main.blood"]
+code = "a57d07def6f0926b5c6330c9a653240cbd885a59d7f328bf95778bb7eb1e70e0"
+text = "fe4da30b6d50c97023ede258b72233329846cfdb2d4add90bc86c78123d03540"
+commit = "a11d47782686bf301da02f49f1186d14361512a4"
+why = "{ n => n > limit } is a closure of Blood that reads limit from around it, and Rust has kept just the numbers it says true for, 5 and 7."
+
+[[reference]]
+reference = "rust/src/calls/given_tests.blood#words"
+used_in = ["landing_page/builder/main.blood"]
+code = "cd8d774166fb552e5cde75b217756ec8f33042086f98bea2b3d5f033f7e70bb1"
+text = "09937a163eff00b37db2af8cc66d617ddea2817409d50cc77a9269ed06eb3e67"
+commit = "a11d47782686bf301da02f49f1186d14361512a4"
+why = "The loop goes over the iterator of Rust itself and no release() stands after it, which the same test needs where it calls next() by hand."
+
+[[reference]]
+reference = "rust/src/geom/drop_tests.blood#area"
+used_in = ["landing_page/builder/main.blood"]
+code = "16c0d55727b8c26d60ae9debc8c9d3d0fcabdce65cc4f9e97881d3e7b7672be1"
+text = "34ea803567ad044d0c2f6d29cc4db81699fd972d8ff73da979e48df9bf9e8796"
+commit = "a11d47782686bf301da02f49f1186d14361512a4"
+why = "area_of calls p.area()? and has GeomError in its own fails, so the ? passes the error of Rust on to its caller."
+
+[[reference]]
+reference = "rust/src/loose/lenient_tests.blood#doc"
+used_in = ["landing_page/builder/main.blood"]
+code = "1baf79b883868628e1a35c2c497d51713dac792c914b0eee26cb9504e1ffa1db"
+text = "ce81153ff32407cf08634376aa46b964e2507162e30910b107d7d74d1d316936"
+commit = "a11d47782686bf301da02f49f1186d14361512a4"
+why = "Doc is a plain struct that the test itself writes in Blood, and the derive is all that it needs to be the T of Rust."
+
+[[reference]]
+reference = "rust/src/nested/nested_tests.blood#by-name"
+used_in = ["landing_page/builder/main.blood"]
+code = "4ea7d367d4d7be37bc052f01b293c451ce649f1cbef5e6af332edfb52ecde138"
+text = "5eff7db186bf41b7274fc0cd6606aa51fc332a1af82286d92cf6693db5a01ccd"
+commit = "a11d47782686bf301da02f49f1186d14361512a4"
+why = "The value from Rust is assigned to Map<str, Vec<i32>>, the map, text and list of Blood, and read with Blood's own lookup."
+
+[[reference]]
+reference = "rust/src/threads/threads_tests.blood#name"
+used_in = ["landing_page/builder/main.blood"]
+code = "0cfb2db997646591575645b5e972d4060e84c5727176e5ba36aa15e3c7a500e0"
+text = "c6e081342a61a71ebfc4f786a83e49a88f1a9ae4efc40dac667ff91f9cea3f32"
+commit = "a11d47782686bf301da02f49f1186d14361512a4"
+why = "text is a view str of what m.name() lends, so it is tied to m and no copy."

@@ -17,6 +17,8 @@ use port::{Kind, Port};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+const COVERAGE: &str = "docs/coverage.md";
+
 const USAGE: &str =
     "usage: port list <crate> <work>                make <crate>/upstream.tests from the crate's own source
        port check [<crate>]                     compare the tests with it
@@ -127,12 +129,20 @@ fn summary(port: &Port) -> String {
 }
 
 fn coverage(root: &Path) -> Result<String, Vec<String>> {
+    let (text, said) = coverage_text(root)?;
+    let path = root.join(COVERAGE);
+    std::fs::write(&path, text).map_err(|error| vec![format!("{}: {error}", path.display())])?;
+    Ok(said)
+}
+
+/// What belongs into docs/coverage.md, and a line for each crate.
+fn coverage_text(root: &Path) -> Result<(String, String), Vec<String>> {
     let names = port::all(root).map_err(|error| vec![error])?;
     let ports = names.iter().map(|name| check(root, name)).collect::<Result<Vec<_>, _>>()?;
     let gaps = port::gaps(root).map_err(|error| vec![error])?;
     let others = port::others_by_hand(root, &gaps).map_err(|error| vec![error])?;
-    let path = root.join("docs/coverage.md");
-    let mut errors = coverage::fallen(&std::fs::read_to_string(&path).unwrap_or_default(), &ports);
+    let before = std::fs::read_to_string(root.join(COVERAGE)).unwrap_or_default();
+    let mut errors = coverage::fallen(&before, &ports);
     errors.extend(
         coverage::unused(&ports, &others, &gaps)
             .iter()
@@ -141,7 +151,20 @@ fn coverage(root: &Path) -> Result<String, Vec<String>> {
     if !errors.is_empty() {
         return Err(errors);
     }
-    std::fs::write(&path, coverage::write(&ports, &others, &gaps))
-        .map_err(|error| vec![format!("{}: {error}", path.display())])?;
-    Ok(ports.iter().map(summary).collect::<Vec<_>>().join("\n"))
+    let said = ports.iter().map(summary).collect::<Vec<_>>().join("\n");
+    Ok((coverage::write(&ports, &others, &gaps), said))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The website takes its counts from this file.
+    #[test]
+    fn the_coverage_is_up_to_date() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let (text, _) = coverage_text(&root).unwrap_or_else(|errors| panic!("{}", errors.join("\n")));
+        let there = std::fs::read_to_string(root.join(COVERAGE)).unwrap();
+        assert!(text == there, "{COVERAGE} is not what the ports are now: `just coverage` writes it");
+    }
 }

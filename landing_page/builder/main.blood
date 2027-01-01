@@ -49,27 +49,76 @@ priv fn contact_rail(title: str, says: str, mut v: web.View<web.NoMsg>) {
     v.div { v => v.class("bs-rail"); v.h2 { v => v.text(title) }; if !says.is_empty() { v.p { v => v.text(says) } } }
 }
 
+priv fn contact_wire(mut v: web.View<web.NoMsg>) { v.span { v => v.class("wire"); v.aria_hidden() } }
+
+priv fn contact_note(says: str, mut v: web.View<web.NoMsg>) { v.span { v => v.class("note"); v.text(says) } }
+
+/// 2519 as 2,519.
+priv fn contact_count(n: u32) -> str {
+    if n < 1000 { return "$n" }
+    let rest = "${n % 1000}"
+    "${contact_count(n / 1000)},${"0".repeat(3u64 - rest.len())}$rest"
+}
+
 priv fn contact_bands(mut v: web.View<web.NoMsg>) {
     v.section { v => v.id("types"); v.class("bs-band")
         contact_rail("types cross", "plain data arrives as data. the rest is an object, which is released once.", mut v)
         v.div { v => v.class("bs-body bs-explain"); v.ul { v => v.class("cross")
-            for (from, to, note) in [
-                ("Vec<T>, HashMap<K, V>", "Vec<T>, Map<K, V>", "Blood's own"),
-                ("&str", "view str", "tied to its source"),
-                ("Result<T, E>", "T fails { E }", "? passes it on"),
-                ("impl Iterator", "for x in ..", "the loop ends it"),
-                ("FnMut(&T) -> bool", "{ x => x > limit }", "a closure of Blood"),
-                ("T: Serialize", "@derive(std.Serde)", "any struct of Blood"),
-            ] {
-                v.li { v => v.code { v => v.class("from"); v.text(from) }; v.span { v => v.class("wire"); v.aria_hidden() }; v.code { v => v.text(to) }; v.span { v => v.class("note"); v.text(note) } }
+            v.li { v =>
+                bl_app.code_word("rust/bridge/src/nested.rs#by-name", "type", "from", mut v); contact_wire(mut v)
+                bl_app.code_word("rust/src/nested/nested_tests.blood#by-name", "type", "to", mut v)
+                // beside: rust/bridge/src/nested.rs#by-name
+                // beside: rust/src/nested/nested_tests.blood#by-name
+                contact_note("Blood's own", mut v)
+                // beside: end
+            }
+            v.li { v =>
+                bl_app.code_word("rust/bridge/src/threads.rs#name", "result", "from", mut v); contact_wire(mut v)
+                bl_app.code_word("rust/src/threads/threads_tests.blood#name", "type", "to", mut v)
+                // beside: rust/bridge/src/threads.rs#name
+                // beside: rust/src/threads/threads_tests.blood#name
+                contact_note("tied to its source", mut v)
+                // beside: end
+            }
+            v.li { v =>
+                bl_app.code_word("rust/bridge/src/geom.rs#area", "result", "from", mut v); contact_wire(mut v)
+                bl_app.code_word("rust/src/geom/drop_tests.blood#area", "fails", "to", mut v)
+                // beside: rust/bridge/src/geom.rs#area
+                // beside: rust/src/geom/drop_tests.blood#area
+                contact_note("? passes it on", mut v)
+                // beside: end
+            }
+            v.li { v =>
+                bl_app.code_word("rust/bridge/src/calls/given.rs#words", "result", "from", mut v); contact_wire(mut v)
+                bl_app.code_word("rust/src/calls/given_tests.blood#words", "loop", "to", mut v)
+                // beside: rust/bridge/src/calls/given.rs#words
+                // beside: rust/src/calls/given_tests.blood#words
+                contact_note("the loop ends it", mut v)
+                // beside: end
+            }
+            v.li { v =>
+                bl_app.code_word("rust/bridge/src/calls/mod.rs#retain", "closure", "from", mut v); contact_wire(mut v)
+                bl_app.code_word("rust/src/calls/calls_tests.blood#retain", "closure", "to", mut v)
+                // beside: rust/bridge/src/calls/mod.rs#retain
+                // beside: rust/src/calls/calls_tests.blood#retain
+                contact_note("a closure of Blood", mut v)
+                // beside: end
+            }
+            v.li { v =>
+                bl_app.code_word("rust/bridge/src/loose/lenient.rs#lenient", "bound", "from", mut v); contact_wire(mut v)
+                bl_app.code_word("rust/src/loose/lenient_tests.blood#doc", "derive", "to", mut v)
+                // beside: rust/bridge/src/loose/lenient.rs#lenient
+                // beside: rust/src/loose/lenient_tests.blood#doc
+                contact_note("any struct of Blood", mut v)
+                // beside: end
             }
         } }
     }
     v.section { v => v.id("crates"); v.class("bs-band")
-        contact_rail("34 crates so far", "used from Blood in our tests. these are 25 of them.", mut v)
+        contact_rail("${bl_app.CRATE_COUNT} crates so far", "the crates that our suites use.", mut v)
         v.div { v => v.class("bs-body bs-explain")
-            v.ul { v => v.class("crates"); for name in ["tokio", "axum", "reqwest", "hyper", "serde", "serde_json", "regex", "tantivy", "datafusion", "wasmtime", "typst", "opendal", "crossbeam-channel", "ropey", "tiktoken-rs", "sqlparser", "rayon", "indexmap", "petgraph", "smallvec", "arrayvec", "quick_cache", "lru", "dashmap", "slotmap"] { v.li { v => v.text(name) } } }
-            v.p { v => v.class("after"); v.span { v => v.class("bs-stamp"); v.text("2,308 of 2,519") }; v.text(" of the crates' own tests pass from Blood, in the 11 crates whose tests we have translated.") }
+            v.ul { v => v.class("crates"); for name in bl_app.CRATES { v.li { v => v.text(name) } } }
+            v.p { v => v.class("after"); v.span { v => v.class("bs-stamp"); v.text("${contact_count(bl_app.TESTS_PASS)} of ${contact_count(bl_app.TESTS_ALL)}") }; v.text(" of the crates' own tests pass from Blood, in the ${bl_app.PORTED} crates whose tests we have translated.") }
         }
     }
     v.section { v => v.id("not-yet"); v.class("bs-band")

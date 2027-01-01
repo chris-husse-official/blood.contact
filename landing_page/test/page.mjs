@@ -3,6 +3,8 @@ import { spawn } from "node:child_process"; import { mkdtempSync, readFileSync, 
 const S=join(import.meta.dirname,"../target"), AT=process.argv[3], part=process.argv[2], gl=part!=="nogl", P=mkdtempSync(join(S,"profile-"));
 // The release that the page names, as the hero has it.
 const RELEASE=readFileSync(join(import.meta.dirname,"../app/ex_hero.blood"),"utf8").match(/^priv const HERO_RELEASE: str = "(.+)"$/m)[1];
+// What the build has counted in the repository, and the page has to say.
+const FACTS=JSON.parse(readFileSync(join(S,"facts.json"),"utf8")),MAP=FACTS.map,count=n=>n.toLocaleString("en-US");
 writeFileSync(join(P,"user.js"),gl?'user_pref("webgl.force-enabled",true);user_pref("gfx.webrender.software",true);':'user_pref("webgl.disabled",true);');
 const fox=spawn(gl?(process.env.FIREFOX_GL||"firefox"):"firefox",["--headless","--no-remote","--profile",P,"--remote-debugging-port","0","about:blank"],{stdio:["ignore","ignore","pipe"]});
 const kill=setTimeout(()=>{console.log("TIMEOUT");fox.kill();process.exit(1)},100000);
@@ -45,6 +47,10 @@ try{
  }
  if(part==='art'){
  await js("scrollTo(0,0)");await sleep(300);let was=await text("#top");check("hero: install for Linux",was.includes(`releases/download/${RELEASE}/install.sh | sh`));await tab("#top","windows");check("hero: install for Windows",await until(`document.querySelector('#top').innerText.includes('releases/download/${RELEASE}/install.ps1 | iex')`));await shot("t-hero-windows");check("hero: a link to the release",await js(`!!document.querySelector('#top a[href$="releases/tag/${RELEASE}"]')`));check("hero: the release is named",!(await js("document.documentElement.outerHTML")).includes("releases/latest"));check("no code that the release cannot run",!await js("!!document.querySelector('#import')||document.documentElement.outerHTML.includes('tutorial')"));
+ const crates=JSON.parse(await js("JSON.stringify([...document.querySelectorAll('#crates .crates li')].map(l=>l.textContent))"));check("crates: all of them",crates.join()===FACTS.crates.join(),crates.join());was=(await text("#crates")).toLowerCase();check("crates: their number",was.startsWith(`${FACTS.crate_count} crates`),was);
+ check("crates: their tests",was.includes(`${count(FACTS.tests_pass)} of ${count(FACTS.tests_all)} of the crates' own tests pass from blood, in the ${FACTS.ported} crates`),was);was=await text("#not-yet");check("not yet: the number of features",was.includes(`${MAP.all-MAP.works} of ${MAP.all} features`),was);
+ // Each row against the parts of the tested files that the builder names, in its order.
+ const cross=JSON.parse(await js("JSON.stringify([...document.querySelectorAll('#types .cross li code')].map(c=>c.textContent))")),parts=[...source("landing_page/builder/main.blood").matchAll(/code_word\("(.+?)#(.+?)", "(.+?)"/g)].map(([,f,n,p])=>{const l=source(f).split("\n");return l.slice(l.findIndex(x=>x.trim()==="// site: "+n)).join("\n").match(new RegExp(`// site-part: ${p} "(.+)"`))[1]});check("types: each side is its file",cross.length>0&&cross.join("\n")===parts.join("\n"),cross.join("\n"));
  await view("#borrowing");was=await text("#borrowing");const B="examples/borrowing/";await same("borrowing: the function is its file",".loan-compare .home-source",B+"bridge/src/lib.rs","longer");await same("borrowing: the call is its test",".loan-compare .rust-example",B+"src/main.blood","call");await js("[...document.querySelectorAll('#borrowing *')].filter(b=>b.textContent.trim().startsWith('swap')&&!b.textContent.includes('inputs')).at(-1).click()");await sleep(1800);check("borrowing: swap",await text("#borrowing")!==was);await same("borrowing: swapped, the other test",".loan-compare .rust-example",B+"src/main.blood","call-swapped");await same("borrowing: swapped, the other refusal",".loan-caller",B+"refused/src/move_too_soon_swapped.blood","refused");
  await tab("#borrowing","move too soon");await sleep(1500);check("borrowing: the compiler's words",await js("document.querySelector('.loan-error').textContent")===source(B+"expected/move-too-soon-swapped.txt").trim(),await text("#borrowing"));await shot("t-borrow-bad");
  await view("#meta");const SERDE="examples/serde/";await shot("t-serde");await same("serde: the struct is its file","#meta",SERDE+"src/main.blood","observation");
@@ -58,8 +64,8 @@ try{
  if(part==='map'){
   const rows=()=>js("document.querySelectorAll('.map-rows li:not([data-is=h])').length"),find=async x=>{await type("#map-find",x);await sleep(300)};
   await js("document.querySelector('#top a[href$=\"feature-map.html\"]').click()");check("map: the link in the hero",await until("location.pathname.endsWith('/feature-map.html')&&!!document.querySelector('#map')"));await sleep(1500);
-  check("map: all rows",await rows()===535,await rows());await shot("t-map");
-  for(const [n,k] of [["works 301",301],["not yet 204",204],["never 10",10],["not tried 14",14],["left out 6",6]]){await tab("#map",n);await sleep(400);check("map: "+n,await rows()===k,await rows())}
+  check("map: all rows",await rows()===MAP.all+MAP["left out"],await rows());await shot("t-map");check("map: the numbers in its head",(await text(".map-head .bs-stamp")).toLowerCase()===`${MAP.works} of ${MAP.all}`,await text(".map-head"));
+  for(const [name,k] of Object.entries(MAP).filter(([name])=>name!=="all")){const n=`${name} ${k}`;await tab("#map",n);await sleep(400);check("map: "+n,await rows()===k,await rows())}
   check("map: dots follow",await js("document.querySelectorAll('.map-dots span:not([data-off])').length")===0);
   await tab("#map","all");await find("HashMap");check("map: search",await js("[...document.querySelectorAll('.map-rows li:not([data-is=h])')].length>3&&[...document.querySelectorAll('.map-rows li:not([data-is=h])')].every(l=>(l.id+l.textContent).toLowerCase().includes('hashmap'))"),await rows());await shot("t-map-find");
   await find("zzzz");check("map: nothing found",await js("!!document.querySelector('.map-none')"));

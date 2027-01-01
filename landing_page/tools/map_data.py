@@ -1,6 +1,13 @@
-"""features.toml of the product as the table of the feature map: map_data.py features.toml map_data.blood"""
-import collections, re, sys, tomllib
-data = tomllib.load(open(sys.argv[1], "rb"))
+"""features.toml as the table of the feature map, and how many features are what. facts.py calls it."""
+import collections
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sections import SiteError  # noqa: E402
+
 GROUPS = [
     ("type", "types", "what a parameter, a result or a field can be."), ("std", "types of std", "options, maps, paths and the rest of the standard library."),
     ("generics", "generics", "any type of Blood can go where Rust has a T."), ("closure", "closures", "Rust can call Blood, during a call or long after it."),
@@ -24,34 +31,38 @@ def note(text):
     return out[:1].upper() + out[1:] + ("" if not out or out[-1] in ".!?" else ".") if out else ""
 
 
-rows = collections.defaultdict(list)
+def made(features: Path) -> tuple[str, dict[str, int]]:
+    """The source in Blood, and the numbers by the names that the tabs of the map have. `all` is without what is left out."""
+    try:
+        data = tomllib.loads(features.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        raise SiteError(f"{features.name}: {getattr(error, 'strerror', None) or error}") from None
+    rows = collections.defaultdict(list)
 
+    def walk(path, item):
+        if "rust" in item:
+            top = path.split(".")[0]
+            group = "std" if path.startswith("type.std.") else JOIN.get(top, top)
+            status = item.get("status") or ("out" if "out" in item else "head")
+            text = note(item.get("why") or item.get("out") or "")
+            needs = item.get("needs")
+            if needs and "block_on" in needs: needs = ""
+            if needs and len(needs) < 60: text = (text + " " if text else "") + "Needs the mark `%s`." % needs.replace("blood::", "")
+            rows[group].append((path, {"yes": "y", "no": "n", "never": "x", "unknown": "u", "out": "o", "head": "h"}[status], item["rust"], text, ", ".join(item.get("crates", [])), "1" if "part_of" in item else "0"))
+        for key, value in item.items():
+            if isinstance(value, dict): walk(path + "." + key if path else key, value)
 
-def walk(path, item):
-    if "rust" in item:
-        top = path.split(".")[0]
-        group = "std" if path.startswith("type.std.") else JOIN.get(top, top)
-        status = item.get("status") or ("out" if "out" in item else "head")
-        text = note(item.get("why") or item.get("out") or "")
-        needs = item.get("needs")
-        if needs and "block_on" in needs: needs = ""
-        if needs and len(needs) < 60: text = (text + " " if text else "") + "Needs the mark `%s`." % needs.replace("blood::", "")
-        rows[group].append((path, {"yes": "y", "no": "n", "never": "x", "unknown": "u", "out": "o", "head": "h"}[status], item["rust"], text, ", ".join(item.get("crates", [])), "1" if "part_of" in item else "0"))
-    for key, value in item.items():
-        if isinstance(value, dict): walk(path + "." + key if path else key, value)
-
-
-walk("", data)
-assert set(rows) == {g[0] for g in GROUPS}, set(rows) ^ {g[0] for g in GROUPS}
-lines = []
-for key, title, says in GROUPS:
-    lines.append("¶".join(["g", key, title, says]))
-    lines += ["¶".join(r) for r in rows[key]]
-text = "¦".join(lines)
-assert "¨" not in text and "\n" not in text
-n = collections.Counter(r[1] for g in rows.values() for r in g)
-open(sys.argv[2], "w").write('/// Every feature of Rust and what Blood can do with it: made from features.toml by map_data.py.\nnamespace bl_app\n\npriv const MAP_DATA: str = r"%s"\npub const MAP_WORKS: u32 = %du32\npub const MAP_ALL: u32 = %du32\n' % (text.replace('"', "¨"), n["y"], n["y"] + n["n"] + n["x"] + n["u"]))
-print(dict(n), len(text), "bytes")
-if len(sys.argv) > 3:
-    for g in rows.values():
-        for r in g: print(r[0], r[1], "|", r[3])
+    walk("", data)
+    if other := set(rows) ^ {group[0] for group in GROUPS}:
+        raise SiteError(f"{features.name}: {', '.join(sorted(other))}: each group of features has a title in GROUPS of landing_page/tools/map_data.py, and each title has features")
+    lines = []
+    for key, title, says in GROUPS:
+        lines.append("¶".join(["g", key, title, says]))
+        lines += ["¶".join(r) for r in rows[key]]
+    text = "¦".join(lines)
+    if "¨" in text or "\n" in text:
+        raise SiteError(f"{features.name}: the feature map cannot show a `¨` or a line break, as its table uses them")
+    n = collections.Counter(r[1] for g in rows.values() for r in g)
+    numbers = {"all": n["y"] + n["n"] + n["x"] + n["u"], "works": n["y"], "not yet": n["n"], "never": n["x"], "not tried": n["u"], "left out": n["o"]}
+    return ('/// Every feature of Rust and what Blood can do with it: made from features.toml by tools/map_data.py, on each build.\nnamespace bl_app\n\n'
+            'priv const MAP_DATA: str = r"%s"\npub const MAP_WORKS: u32 = %du32\npub const MAP_ALL: u32 = %du32\n' % (text.replace('"', "¨"), numbers["works"], numbers["all"])), numbers

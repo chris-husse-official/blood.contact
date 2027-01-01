@@ -55,6 +55,9 @@ ALLOWED = (
         r'v.raw_html(web.SafeHtml.raw_trusted(code_data_rows(at, parts)))',
         r'v.raw_html(web.SafeHtml.raw_trusted(code_data_part(at, part)))',
     )),
+    Allowed("landing_page/app/code.blood", "the function that draws the words of a reference in a list: they come from a tested file too", (
+        r'v.code { v => v.class(class); v.text(code_data_word(at, part)) }',
+    )),
     Allowed("landing_page/app/ex_derives.blood", "the name of one crate, in a sentence", (
         r'v.code { v => v.text("serde_json") }',
     )),
@@ -77,22 +80,10 @@ ALLOWED = (
     Allowed("landing_page/builder/main.blood", "the footer: whose work this is, with links, and a script of one line that sees whether there is WebGL", (
         r'v.raw_html(web.SafeHtml.raw_trusted(SITE_FOOTER_HTML.clone()))',
     )),
+    Allowed("landing_page/builder/main.blood", "the crates: facts.py takes their names from the suites that use them", (
+        r'v.class("crates"); for name in bl_app.CRATES { v.li { v => v.text(name) } }',
+    )),
     # Typed by hand, until a reference or a file takes its place. The task is one of docs/superpowers/plans/2027-01-02-site-from-tested-code.md.
-    Allowed("landing_page/builder/main.blood", "until Task 4: the rows of `types cross` become references to tests", (
-        r"""for (from, to, note) in [
-    ("Vec<T>, HashMap<K, V>", "Vec<T>, Map<K, V>", "Blood's own"),
-    ("&str", "view str", "tied to its source"),
-    ("Result<T, E>", "T fails { E }", "? passes it on"),
-    ("impl Iterator", "for x in ..", "the loop ends it"),
-    ("FnMut(&T) -> bool", "{ x => x > limit }", "a closure of Blood"),
-    ("T: Serialize", "@derive(std.Serde)", "any struct of Blood"),
-] {
-    v.li { v => v.code { v => v.class("from"); v.text(from) }; v.span { v => v.class("wire"); v.aria_hidden() }; v.code { v => v.text(to) }; v.span { v => v.class("note"); v.text(note) } }
-}""",
-    )),
-    Allowed("landing_page/builder/main.blood", "until Task 4: the crates come from the suites that use them", (
-        r'v.class("crates"); for name in ["tokio", "axum", "reqwest", "hyper", "serde", "serde_json", "regex", "tantivy", "datafusion", "wasmtime", "typst", "opendal", "crossbeam-channel", "ropey", "tiktoken-rs", "sqlparser", "rayon", "indexmap", "petgraph", "smallvec", "arrayvec", "quick_cache", "lru", "dashmap", "slotmap"] { v.li { v => v.text(name) } }',
-    )),
     Allowed("landing_page/app/ex_bench_gpu.blood", "until Task 5: the names of what was measured come from speed.toml", (
         r'10u64 => ("&self -> u64"',
         r'11u64 => ("&mut self, Point"',

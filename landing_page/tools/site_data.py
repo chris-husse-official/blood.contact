@@ -4,6 +4,7 @@
     code_part("examples/borrowing/src/main.blood#call", "arguments", mut v)  a part of it
     code_text("examples/serde/expected/herschel.txt", mut v)                 a whole file: what was printed
     code_str("examples/serde/expected/herschel.txt", "")                     the words of a file, a section or, by its name, a part
+    code_word("rust/bridge/src/geom.rs#area", "result", "from", mut v)       the same in an element for code, which has the class `from`
 
 Sections can be in any file of `examples/` and `rust/`. A whole file is one of `examples/<project>/expected/`, as all of these are compared.
 Each part that a use names has to be there, and each part that is there has to be named by a use of its section. The first arguments are literals, as nobody can see here what anything else would be.
@@ -19,7 +20,7 @@ from colour import language_of, piece, rows, tokens  # noqa: E402
 from sections import SiteError, Section, sections  # noqa: E402
 
 # How many literals each takes.
-FUNCTIONS = {"code_rows": 2, "code_part": 2, "code_text": 1, "code_str": 2}
+FUNCTIONS = {"code_rows": 2, "code_part": 2, "code_text": 1, "code_str": 2, "code_word": 2}
 SOURCES = ("app", "builder")
 OUT = "app/code_data.blood"
 
@@ -93,7 +94,7 @@ def looked_up(root: Path, function: str, reference: str, part: str) -> tuple[str
     if not part:
         return "\n".join(section.lines), section
     at, begin, end = section.parts[part]
-    return section.lines[at][begin:end] if function == "code_str" else piece(section.lines, language, section.parts[part]), section
+    return section.lines[at][begin:end] if function in ("code_str", "code_word") else piece(section.lines, language, section.parts[part]), section
 
 
 def site_files(root: Path) -> list[Path]:

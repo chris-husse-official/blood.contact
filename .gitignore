@@ -10,4 +10,6 @@ rust-wasi/
 rust-web/
 .cache/
 landing_page/app/code_data.blood
+landing_page/app/facts_data.blood
+landing_page/app/map_data.blood
 __pycache__/

@@ -34,10 +34,10 @@ jobs:
           { echo "BLOOD_COMPILER=$HOME/.blood-rust/bin/blood"; echo "BLOOD_STD_STORE=$HOME/.blood-rust/$RELEASE/default/std-store"; } >> "$GITHUB_ENV"
       - name: Site
         run: |
-          git worktree add --detach ../bridge "$BRIDGE"
-          rm -rf ../bridge/{landing_page,examples}; cp -r landing_page examples ../bridge/
-          ../bridge/landing_page/build.sh
-          mv ../bridge/landing_page/dist dist
+          # The site shows and counts what is in this commit. Only the driver is the older one.
+          rm -rf driver; git checkout "$BRIDGE" -- driver Cargo.toml Cargo.lock rust-toolchain.toml
+          landing_page/build.sh
+          mv landing_page/dist dist
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: dist
