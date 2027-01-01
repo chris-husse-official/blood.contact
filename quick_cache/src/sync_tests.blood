@@ -1,5 +1,7 @@
 namespace quick_cache_port
 
+// 16 threads and 16 million calls: on a machine with other work it takes longer than the 30 seconds of a test.
+@timeout(ms: 120_000)
 test "sync::tests::test_multiple_threads" {
     provide { quick_cache.Rust, std.tasks.PoolTasks } {
         // needs threads
