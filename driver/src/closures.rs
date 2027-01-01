@@ -172,8 +172,7 @@ pub fn fits(shape: &Shape, is_part: bool) -> bool {
 /// function that takes the closure, so these have to be settled.
 pub fn helpers(prefix: &str, functions: &mut [Function]) -> Vec<Function> {
     let mut made = Helpers { prefix, symbols: Vec::new(), functions: Vec::new() };
-    let parameters =
-        functions.iter_mut().flat_map(|f| f.parameters.iter_mut().map(|(_, shape)| (shape, &f.elements)));
+    let parameters = functions.iter_mut().flat_map(|f| f.parameters.iter_mut().map(|(_, shape)| (shape, &f.elements)));
     for (shape, elements) in parameters {
         let Shape::Closure(closure) = shape else { continue };
         for given in &mut closure.parameters {

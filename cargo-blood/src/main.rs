@@ -83,11 +83,8 @@ fn build(options: &Options) -> Result<()> {
     let mut last = Record::read(&record)?;
     let mut changed = None;
     for attempt in 0..ATTEMPTS {
-        let generated: Vec<_> = [&project.target, &project.build]
-            .into_iter()
-            .chain(&outs)
-            .filter_map(|d| d.canonicalize().ok())
-            .collect();
+        let generated: Vec<_> =
+            [&project.target, &project.build].into_iter().chain(&outs).filter_map(|d| d.canonicalize().ok()).collect();
         let before = digests(&driver, last.files.iter().filter(|f| f.is_file()))?;
         let inputs = rerun_scripts(&driver, &last, &generated)?;
         let built = compile(options, &driver, &project, attempt > 0)?;
