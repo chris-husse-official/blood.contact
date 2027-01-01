@@ -1,0 +1,175 @@
+/// Containers of Rust that hold values of Blood's own types.
+namespace genericapp
+
+@derive(Eq, Ord, Hash)
+priv struct Order { priv id: u64, priv name: str, priv lines: Vec<str> }
+
+/// More than Rust keeps in place.
+@derive(Eq, Ord, Hash)
+priv struct Large { priv name: str, priv parts: [u64; 9] }
+
+@derive(Eq)
+priv enum Event { Quit, Key { code: u32 }, Text { text: str, at: Option<u64> } }
+
+priv fn order(id: u64) -> Order { Order { id, name: "order number $id, whose name has a buffer", lines: ["first line of order $id", "second"] } }
+
+priv fn large(i: u64) -> Large { Large { name: "large number $i, whose name has a buffer", parts: [i; 9] } }
+
+/// Puts 100 values into a queue, looks at them, takes out some, and drops the queue with the rest.
+priv fn exercise<T: std.Clone + std.Portable + std.Shareable + std.Storable + std.Eq>(make: (u64) -> T) needs { generic.Rust } {
+    let queue = generic.Queue.new<T>()
+    for i in 0..100 { queue.push_back(make(i)) }
+    assert queue.len() == 100
+    for i in 0..100 { assert queue.get(i) is .Some(seen) && seen == make(i) }
+    assert queue.get(100) is .None
+    let copy = queue.duplicate()
+    for i in 0..40 { assert queue.pop_front() is .Some(got) && got == make(i) }
+    assert queue.front() is .Some(first) && first == make(40)
+    queue.truncate(10)
+    assert queue.back() is .Some(last) && last == make(49)
+    queue.release()
+    assert copy.pop_back() == .Some(make(99))
+    copy.release()
+}
+
+test "a queue of anything" {
+    provide { generic.Rust } {
+        exercise({ i => i })
+        exercise({ i => i.to_u8() })
+        exercise({ i => i % 2 == 0 })
+        exercise({ _ => () })
+        exercise({ i => "text $i, which is too long to be kept in the handle itself" })
+        exercise({ i => ["$i", "text $i, which is too long to be kept in the handle itself"] })
+        exercise({ i => if i % 3 == 0 { Option<str>.None } else { Option<str>.Some("text $i") } })
+        exercise(order)
+        exercise(large)
+        exercise({ i => if i % 3 == 0 { Event.Quit } else if i % 3 == 1 { Event.Key { code: i.to_u32() } } else { Event.Text { text: "text $i", at: .Some(i) } } })
+    }
+}
+
+test "values inside tuples and arrays" {
+    provide { generic.Rust } {
+        let queue = generic.Queue.new<Order>()
+        assert generic.push_all(mut queue, (order(1), 7), [order(2), order(3)], .Some((0, order(4)))) == 7
+        assert generic.push_all(mut queue, (order(5), 8), [order(6), order(7)], .None) == 8
+        for i in 1..8 { assert queue.pop_front() == .Some(order(i)) }
+        assert queue.is_empty()
+        queue.release()
+    }
+}
+
+/// Moves values into Rust and drops them there in every way: from the queue, with the queue, with a copy of it, before
+/// they are in one, and on the way back.
+priv fn drop_everywhere() needs { generic.Rust } {
+    let queue = generic.Queue.new<Order>()
+    for i in 0..10 { queue.push_back(order(i)) }
+    { let back = queue.pop_front(); assert back is .Some(_) }
+    queue.truncate(5)
+    let copy = queue.duplicate()
+    copy.clear()
+    copy.push_back(order(1))
+    copy.release()
+    queue.release()
+    let queue = generic.single(order(1))
+    assert generic.push_some(mut queue, .Some(order(2))) && !generic.push_some(mut queue, .None)
+    assert generic.lose(move queue, order(3)) == 2
+    let large_ones = generic.single(large(1))
+    large_ones.push_back(large(2))
+    large_ones.truncate(1)
+    large_ones.release()
+}
+
+test "each value ends once" {
+    provide { generic.Rust } {
+        // Until `malloc` and Blood keep no more for later than they have.
+        for _ in 0..50 { drop_everywhere() }
+        let before = generic.heap_in_use()
+        for _ in 0..50 { drop_everywhere() }
+        assert generic.heap_in_use() == before
+    }
+}
+
+test "queues of different sizes in one call" {
+    provide { generic.Rust } {
+        let (small, big) = (generic.Queue.new<u64>(), generic.Queue.new<Order>())
+        for i in 0..3 { small.push_back(i); big.push_back(order(i)) }
+        generic.rotate(mut small, mut big)
+        assert small.front() is .Some(one) && one == 1 && big.front() is .Some(first) && first == order(1)
+        small.release()
+        big.release()
+    }
+}
+
+test "values that can be compared" {
+    provide { generic.Rust } {
+        let line = generic.Line.new<str>()
+        line.push_back("one")
+        line.push_back("a text that is too long to be kept in the handle itself")
+        let text = "before a text that is too long to be kept in the handle itself after"
+        assert line.contains("one") && line.contains(text[7..62]) && !line.contains(text) && !line.contains("")
+        let copy = line.duplicate()
+        assert copy.eq(line)
+        copy.push_back("x")
+        assert !copy.eq(line)
+        copy.release()
+        line.release()
+    }
+}
+
+/// A closure gets a queue and a value, and gives a queue; and queues lie in a queue.
+test "whole queues in closures and in queues" {
+    provide { generic.Rust } {
+        let queue = generic.Queue.new<Order>()
+        queue.push_back(order(1))
+        let queue = generic.passed(move queue, { move all, move more =>
+            assert all.pop_front() is .Some(first) && first == order(1)
+            all.push_back(move more)
+            all.push_back(order(3))
+            move all
+        }, order(2))
+        let all = generic.Queues.new<Order>()
+        all.push_back(queue)
+        all.push_back(generic.single(order(4)))
+        match all.pop_front() {
+            .Some(first) => {
+                assert first.pop_front() is .Some(second) && second == order(2)
+                assert first.pop_front() is .Some(third) && third == order(3)
+                assert first.pop_front() is .None
+                first.release()
+            }
+            .None => assert false
+        }
+        all.release()
+    }
+}
+
+/// Rust copies such a value; in Blood it has one owner, and `duplicate`.
+test "a type that Rust copies and that has a type parameter" {
+    provide { generic.Rust } {
+        let queue = generic.single(order(1))
+        queue.push_back(order(2))
+        let id = generic.IdOf.of(queue)
+        let same = id.duplicate()
+        // `number` takes `self`, so each is used up.
+        let (one, other) = (id.number(), same.number())
+        assert one == 2 && other == 2
+        queue.release()
+    }
+}
+
+/// Each part of a value goes to its own place, however the tuples and arrays are nested.
+test "values in tuples of tuples" {
+    provide { generic.Rust } {
+        let (some, all) = generic.shuffled(Option<((Order, u64), u64)>.Some(((order(1), 2), 3)), [[order(4), order(5)], [order(6), order(7)]])
+        assert some is .Some((value, numbers)) && value == order(1) && numbers == (2, 3)
+        assert all == [order(7), order(6), order(5), order(4)]
+        let (some, all) = generic.made({ => (((large(1), 2), 3), [[large(4), large(5)], [large(6), large(7)]]) })
+        assert some is .Some((value, numbers)) && value == large(1) && numbers == (2, 3)
+        assert all == [large(7), large(6), large(5), large(4)]
+        let pairs = generic.Pairs.new<str>()
+        pairs.push((("a", 1), 2))
+        pairs.push((("b", 3), 4))
+        assert pairs.pop() is .Some(((text, 3), 4)) && text == "b"
+        pairs.release()
+    }
+}

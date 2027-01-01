@@ -1,0 +1,141 @@
+/// Closures of Blood's on the threads of tokio: tasks, timers, and the answers of an HTTP server.
+namespace netapp
+
+priv const LONG_NAME: str = "a name that is too long to be kept in the handle itself"
+
+test "a closure in a task" {
+    provide { net.Rust } {
+        let task = net.spawn_task((LONG_NAME.clone(), 3u64), { move state => "${state.0} ${state.1 + 1}" })
+        assert net.join(move task) == .Some("$LONG_NAME 4")
+        let blocking = net.spawn_blocking(LONG_NAME.clone(), { move text => "$text!" })
+        assert net.join(move blocking) == .Some("$LONG_NAME!")
+        // Any value of Blood's can come back.
+        let known = net.spawn_task(7u64, { move id => Question { id, words: [LONG_NAME.clone()] } })
+        assert net.join(move known) == .Some(Question { id: 7, words: [LONG_NAME.clone()] })
+    }
+}
+
+test "a thousand tasks" {
+    provide { net.Rust } {
+        let tasks = Vec.new_linear<net.Task<str>>()
+        for i in 0..1000 { tasks.push_linear(move net.spawn_task((LONG_NAME.clone(), i), { move state => "${state.1}${state.0}" })) }
+        let right: u64 = 0
+        let i: u64 = 0
+        Vec.drain_with(move tasks) { move task =>
+            if net.join(move task) == .Some("$i$LONG_NAME") { right += 1 }
+            i += 1
+        }
+        assert right == 1000
+        assert net.in_tasks([i for i in 0..500], [i * i for i in 0..500], { squares, x => squares[x] }) == [i * i for i in 0..500]
+    }
+}
+
+/// The closure is dropped without having run, on a thread of the runtime.
+test "a task that is stopped before it runs" {
+    provide { net.Rust } {
+        for i in 0..100 {
+            let texts: Vec<str> = [LONG_NAME.clone(), "$i"]
+            let task = net.spawn_after(600_000, move texts, { move texts => std.text.join(texts, "") })
+            task.abort()
+            assert net.join(move task) is .None
+        }
+        let soon = net.spawn_after(1, (), { move _ => "ran" })
+        assert net.join(move soon) == .Some("ran")
+    }
+}
+
+test "a timer" {
+    provide { net.Rust } {
+        let ticker = net.Ticker.start(1, move Vec.new<str>(), { mut seen, count => seen.push("$LONG_NAME $count"); seen.len() < 10 })
+        assert ticker.join() == 10
+        let endless = net.Ticker.start(1, 0u64, { mut calls, _ => calls += 1; true })
+        assert net.nap(5) == 5
+        endless.stop()
+    }
+}
+
+/// `spawn_blocking` has threads that may wait, so there Blood can wait for tokio as well.
+test "a closure that waits for tokio itself" {
+    provide { net.Rust } {
+        let server = net.EchoServer.listen()?
+        defer net.EchoServer.release(move server)
+        let task = net.spawn_blocking(server.port(), { move port => net.ask(port, "from a closure") ?? "nothing" })
+        assert net.join(move task) == .Some("from a closure")
+        assert server.lines() == 1
+    }
+}
+
+/// A sender in the state of a closure: it is dropped by the closure, or by what comes with it if the closure never runs.
+test "tasks that send what they make" {
+    provide { net.Rust } {
+        let (to, from) = net.channel<Question>(2)
+        let task = net.spawn_blocking_with_end((move to, LONG_NAME.clone()), { move state => let (to, _) = move state; to.release() }, { move state =>
+            let (to, name) = move state
+            let sent: u64 = 0
+            for id in 0..100 { if (try to.send(Question { id, words: [name.clone()] })) is .Ok(_) { sent += 1 } }
+            to.release()
+            sent
+        })
+        let sum: u64 = 0
+        while from.recv() is .Some(question) { sum += question.id }
+        assert net.join(move task) == .Some(100)
+        assert sum == 4950
+        from.release()
+
+        let (never, waiting) = net.channel<Question>(2)
+        let stopped = net.spawn_after_with_end(600_000, move never, { move to => to.release() }, { move to => to.release() })
+        stopped.abort()
+        assert net.join(move stopped) is .None
+        assert waiting.recv() is .None
+        waiting.release()
+    }
+}
+
+@derive(std.Serde, std.Json, std.Eq)
+priv struct Question { priv id: u64, priv words: Vec<str> }
+
+@derive(std.Serde, std.Json, std.Eq)
+priv struct Answer { priv id: u64, priv text: str }
+
+/// What the server knows. Every connection asks the same one, some at once.
+priv struct Known { priv prices: std.Map<str, u32> }
+
+priv fn respond(known: Known, method: view str, path: view str, body: [u8]) -> (u16, str) {
+    match (method, path) {
+        ("GET", "/") => (200, "${known.prices.len()} prices")
+        ("GET", _) => if (try known.prices.get(path[1..path.len()])) is .Ok(price) { (200, "$price") } else { (404, "no $path") }
+        ("POST", "/join") => match try std.json.decode<Question>(std.text.from_utf8_lossy(body)) {
+            .Ok(q) => (200, std.json.encode(Answer { id: q.id, text: std.text.join(q.words, " ") }))
+            .Err(_) => (400, "no question")
+        }
+        _ => (405, "")
+    }
+}
+
+test "an HTTP server that Blood answers" {
+    provide { net.Rust } {
+        let prices: std.Map<str, u32> = std.Map.new()
+        prices.insert("tea", 3)
+        prices.insert("żurek", 12)
+        let app = net.App.serve(move Known { prices }, respond)?
+        defer net.App.release(move app)
+        let http = net.http()?
+        defer net.Http.release(move http)
+        let client = net.Client.new()?
+        defer net.Client.release(move client)
+        let url = app.url()
+        assert client.get(url)?.body == "2 prices"
+        assert client.get("$url/tea")? == (net.Page { status: 200, body: "3" })
+        assert client.get("$url/coffee")? == (net.Page { status: 404, body: "no /coffee" })
+        let answer = net.exchange<Question, Answer>(http, "$url/join", Question { id: 7, words: ["a", "b"] })?
+        assert answer == Answer { id: 7, text: "a b" }
+
+        let asked: Vec<net.StartedExchange<Answer>> = [net.start_exchange<Question, Answer>(http, "$url/join", Question { id, words: ["$id", LONG_NAME.clone()] }) for id in 0..100]
+        let (id, right): (u64, u64) = (0, 0)
+        for one in move asked {
+            if (try one.wait()) is .Ok(answer) && answer == (Answer { id, text: "$id $LONG_NAME" }) { right += 1 }
+            id += 1
+        }
+        assert right == 100
+    }
+}

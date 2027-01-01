@@ -1,0 +1,123 @@
+/// What a closure that Rust keeps cannot have, and what it cannot do with its state: see `e2e/refused`. Everything else
+/// here has to be accepted.
+namespace refusedkeptapp
+
+shareable service Log { fn note(x: u64) -> u64; }
+layer Log.Pure: Log { fn note(x: u64) -> u64 { x } }
+layer Log.Counted(start: u64): Log { let base: u64 = start; fn note(x: u64) -> u64 { x + base } }
+service Local { fn note(x: u64) -> u64; }
+layer Local.Pure: Local { fn note(x: u64) -> u64 { x } }
+
+// It outlives the function that makes it, so it captures nothing.
+
+fn captures_a_local(list: Vec<u64>) -> u64 needs { kept.Rust } {
+    kept.on_threads(2, 2, (), { _, i => list[i] }) // refused: second_class_closure
+}
+
+fn captures_a_closure(f: (u64) -> u64) -> u64 needs { kept.Rust } {
+    kept.on_threads(2, 2, (), { _, i => f(i) }) // refused: second_class_closure
+}
+
+// Its state holds no borrow.
+
+fn borrows_a_text(text: str) -> u64 needs { kept.Rust } {
+    let part: view str = text.trim()
+    kept.on_threads(2, 2, part, { part, i => part.len() + i }) // refused: type_argument
+}
+
+fn borrows_a_list(list: Vec<u64>) needs { kept.Rust } {
+    kept.drop_elsewhere(list.view_of(), { move _ => () }) // refused: type_argument
+}
+
+// Rust drops the state, and that would lose what has to be released.
+
+fn has_an_object() needs { kept.Rust } {
+    kept.drop_elsewhere(move kept.Button.new(), { move button => button.release() }) // refused: type_argument
+}
+
+// Other threads get it.
+
+priv struct Here { priv text: std.ffi.CStr }
+
+fn is_for_one_thread(move here: Here) needs { kept.Rust } {
+    kept.drop_elsewhere(move here, { move _ => () }) // refused: trait_impl
+}
+
+// The state is Rust's from the call on.
+
+fn uses_the_state_again() -> u64 needs { kept.Rust } {
+    let list: Vec<u64> = [1, 2]
+    let sum = kept.on_threads(2, 1, move list, { list, i => list[i] })
+    sum + list.len() // refused: use_after_move
+}
+
+fn changes_a_shared_state() -> u64 needs { kept.Rust } {
+    let list: Vec<u64> = []
+    kept.on_threads(2, 2, move list, { list, i => list.push(i); 0 }) // refused: cannot_mutate_immutable_borrow
+}
+
+fn takes_a_state_twice() needs { kept.Rust } {
+    kept.drop_elsewhere([1u64], { move list => let a = move list; let b = move list }) // refused: use_after_move
+}
+
+fn takes_the_state_of_many_calls(mut button: kept.Button) needs { kept.Rust } {
+    let list: Vec<u32> = []
+    button.on_click(move list, { mut list, x => let mine = move list; mine.len().to_u32() + x }) // refused: mut_place_empty
+}
+
+// What Rust lends for the call does not get into the state.
+
+fn keeps_a_text() needs { kept.Rust } {
+    let seen: Vec<view str> = []
+    let _ = kept.Lines.new(move seen, { mut seen, line => seen.push(line) }) // refused: type_argument
+}
+
+// What it gives is a value of its own, and no part of the state that all threads share.
+
+fn gives_a_part(move list: kept.List<u64>) -> kept.List<str> needs { kept.Rust } {
+    kept.par_filter_map(move list, "abc", { text, move i => .Some(text[i..]) }) // refused: view_escapes
+}
+
+fn gives_a_copy(move list: kept.List<u64>) -> kept.List<str> needs { kept.Rust } {
+    kept.par_filter_map(move list, "abc", { text, move i => .Some(text[i..].clone()) })
+}
+
+// It reaches what any thread can, whoever provides it.
+
+fn uses_services() -> u64 needs { kept.Rust, Log } {
+    kept.on_threads(2, 2, (), { _, i => Log.note(i) + kept.on_threads(1, 1, i, { n, _ => n }) })
+}
+
+fn uses_a_layer() -> u64 needs { kept.Rust } { provide { Log.Pure } { uses_services() } }
+
+fn uses_a_layer_with_state() -> u64 needs { kept.Rust } {
+    provide { Log.Counted(1) } { kept.on_threads(2, 2, (), { _, i => Log.note(i) }) } // refused: second_class_closure
+}
+
+fn hands_on_a_layer_with_state() -> u64 needs { kept.Rust } {
+    provide { Log.Counted(1) } { uses_services() } // refused: worker_violation
+}
+
+fn uses_a_service_of_one_thread() -> u64 needs { kept.Rust, Local } {
+    kept.on_threads(2, 2, (), { _, i => Local.note(i) }) // refused: service_wiring
+}
+
+fn provides_for_itself() -> u64 needs { kept.Rust } {
+    kept.on_threads(2, 2, (), { _, i => provide { kept.Rust } { i } }) // refused: service_wiring
+}
+
+// What it gives holds nothing of the state, which Rust keeps, may change and may drop before. The import relies on that.
+
+fn part_of(state: (str, u64)) -> str { state.0[2..] }
+
+fn gives_a_part_by_name() -> Option<str> needs { kept.Rust } {
+    kept.shared_last_of(1, ("a text in the state", 1u64), part_of) // refused: view_escapes
+}
+
+fn gives_a_part_of_a_state() -> Option<str> needs { kept.Rust } {
+    kept.shared_last_of(1, ("a text in the state", 1u64), { state => state.0[2..] }) // refused: view_escapes
+}
+
+fn gives_a_part_of_what_changes() -> Vec<str> needs { kept.Rust } {
+    kept.texts_of(1, ("a text in the state", 1u64), { mut state => state.1 += 1; state.0[2..] }) // refused: view_escapes
+}

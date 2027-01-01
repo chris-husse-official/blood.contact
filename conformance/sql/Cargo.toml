@@ -1,0 +1,11 @@
+[package]
+name = "sql"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+# Without `recursive-protection`, which grows the stack with a C library: the parser has a limit of its own.
+sqlparser = { version = "=0.64.0", default-features = false, features = ["std"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }

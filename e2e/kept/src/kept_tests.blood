@@ -1,0 +1,226 @@
+/// Closures that Rust keeps: a state of its own for each, and a function that captures nothing.
+namespace keptapp;
+
+priv const LONG: str = "a text that is too long to be kept in the handle itself"
+
+/// More than Rust keeps in place.
+priv struct Wide { priv name: str, priv parts: [u64; 9] }
+
+test "an object that keeps closures" {
+    provide { kept.Rust } {
+        let button = kept.Button.new()
+        defer kept.Button.release(move button)
+        button.on_click((), { mut _, x => x + 1 })
+        let seen: Vec<u32> = []
+        button.on_click(move seen, { mut seen, x => seen.push(x); seen.len().to_u32() })
+        button.on_click_boxed((LONG.clone(), 0u64), { mut state, x =>
+            state.0.push("!")
+            state.1 += x.to_u64()
+            state.0.len().to_u32() + state.1.to_u32()
+        })
+        let length = LONG.len().to_u32()
+        assert button.click(5) == [6, 1, length + 6]
+        assert button.click(6) == [7, 2, length + 13]
+        button.forget_last()
+        for i in 0u32..100 { assert button.click(i) == [i + 1, i + 3] }
+    }
+}
+
+test "a large state" {
+    provide { kept.Rust } {
+        let button = kept.Button.new()
+        button.on_click(move Wide { name: LONG.clone(), parts: [1; 9] }, { mut wide, x => wide.parts[8] += x.to_u64(); wide.name.push("."); wide.parts[8].to_u32() })
+        assert button.click(1) == [2] && button.click(10) == [12]
+        button.release()
+    }
+}
+
+priv fn two() -> Vec<str> { [LONG.clone(), "b"] }
+
+test "a closure that runs once or never" {
+    provide { kept.Rust } {
+        let later = kept.Later.new(move two(), { move list, text => if text == "" { .Err("empty") } else { .Ok("$text: ${std.text.join(list, ", ")}") } })
+        assert later.run("all")? == "all: $LONG, b"
+        let failing = kept.Later.new((), { move _, text => if text == "" { .Err("empty") } else { .Ok("") } })
+        let failed = try failing.run("")
+        assert failed is .Err(e) && e.message == "empty"
+        for i in 0..100 { kept.Later.new("$LONG $i", { move _, _ => .Err("") }).release() }
+    }
+}
+
+test "copies of an object share the state" {
+    provide { kept.Rust } {
+        let rule = kept.Rule.new(["one", LONG.clone()], { words, text => words.any({ word => word == text }) })
+        let copy = rule.duplicate()
+        assert rule.holds("one") && copy.holds(LONG) && !copy.holds("two")
+        rule.release()
+        assert copy.holds("one")
+        copy.release()
+    }
+}
+
+priv fn length(text: str, i: u64) -> u64 { text.len() + i }
+
+test "threads" {
+    provide { kept.Rust } {
+        let workers = Vec.new_linear<kept.Worker>()
+        for i in 0..8 { workers.push_linear(move kept.Worker.spawn((LONG.clone(), i), { move state => "${state.1}: ${state.0}" })) }
+        let texts: Vec<str> = []
+        Vec.drain_with(move workers) { move worker => texts.push(worker.join()) }
+        assert texts == ["$i: $LONG" for i in 0..8]
+    }
+}
+
+test "many threads at once" {
+    provide { kept.Rust } {
+        let list: Vec<u64> = [i * 3 for i in 0..1000]
+        // Each call allocates, on a thread that Blood has not started.
+        let sum = kept.on_threads(8, 125, move list, { list, i => "${list[i]}".len() + list[i] })
+        let same: u64 = 0
+        for i in 0..1000 { same += "${i * 3}".len() + i * 3 }
+        assert sum == same
+        assert kept.on_threads(4, 2, LONG.clone(), length) == 8 * LONG.len() + 28
+        assert kept.on_threads_with_copies(6, LONG.clone(), { text, i => text.len() * i }) == 15 * LONG.len()
+    }
+}
+
+test "a state that ends on another thread" {
+    provide { kept.Rust } {
+        for i in 0..50 { kept.drop_elsewhere([LONG.clone(), "$i"], { move _ => () }) }
+        let turns = kept.in_turns(20, move Vec.new<str>(), { mut seen, i => seen.push("$LONG $i"); seen.len() })
+        assert turns == [i + 1 for i in 0..20]
+    }
+}
+
+test "rayon" {
+    provide { kept.Rust } {
+        let list: Vec<u64> = [i for i in 0..100_000]
+        let table: Vec<u64> = [7, 1, 4]
+        let mapped = kept.par_map(list, move table, { table, x => table[x % 3] + x })
+        assert mapped.len() == 100_000
+        for i in 0..100_000 { assert mapped[i] == [7u64, 1, 4][i % 3] + i }
+        kept.par_sort_by_key(mut list, 10u64, { by, x => x % by })
+        assert list[0] == 0 && list[1] == 10 && list[99_999] == 99_999
+        let text = std.text.join(["line $i" for i in 0..1000], "\n")
+        assert kept.par_count_lines(text, "9", { digit, line => line.ends_with(digit) }) == 100
+    }
+}
+
+test "a closure that calls Rust" {
+    provide { kept.Rust } {
+        let doubled = kept.on_threads(4, 3, (), { _, i =>
+            kept.par_map([i, i + 1], (), { _, x => x * 2 })[1]
+        })
+        assert doubled == 156
+    }
+}
+
+/// Every way in which a state can end on the thread that made it.
+priv fn end_here() needs { kept.Rust } {
+    let button = kept.Button.new()
+    button.on_click(move two(), { mut list, x => list.push("$LONG $x"); list.len().to_u32() })
+    button.on_click(move Wide { name: LONG.clone(), parts: [1; 9] }, { mut wide, x => wide.name.push("$x"); 0 })
+    for i in 0u32..5 { let _ = button.click(i) }
+    button.forget_last()
+    button.release()
+    let _ = try kept.Later.new(move two(), { move list, _ => .Ok(std.text.join(list, ", ")) }).run("")
+    let _ = try kept.Later.new(move two(), { move list, _ => .Err(std.text.join(list, ", ")) }).run("")
+    kept.Later.new(move two(), { move _, _ => .Err("") }).release()
+    let nested = kept.Nested.new(move two(), { list, n => list[n].len() })
+    let _ = nested.call(0)
+    nested.release()
+}
+
+priv fn end_on_threads() needs { kept.Rust } {
+    kept.drop_elsewhere(move two(), { move _ => () })
+    let _ = kept.on_threads(3, 10, move two(), { list, i => "${list[0]}$i".len() })
+    let _ = kept.on_threads_with_copies(3, move two(), { list, i => "${list[0]}$i".len() })
+    let _ = kept.in_turns(3, move two(), { mut list, i => list.push("$LONG $i"); list.len() })
+    let _ = kept.panics_after(move two(), { move list => list.len() })
+}
+
+test "each state ends once" {
+    provide { kept.Rust } {
+        for _ in 0..50 { end_here() }
+        let before = kept.heap_in_use()
+        for _ in 0..50 { end_here() }
+        assert kept.heap_in_use() == before
+    }
+}
+
+/// `malloc` keeps some hundred bytes more or less for threads that have ended. One text per round would be over 11,000.
+test "each state ends once on other threads" {
+    provide { kept.Rust } {
+        for _ in 0..200 { end_on_threads() }
+        let before = kept.heap_in_use()
+        for _ in 0..200 { end_on_threads() }
+        let after = kept.heap_in_use()
+        std.test.assert_msg(after < before + 5000, "$before bytes, then $after")
+    }
+}
+
+test "a panic on another thread of Rust's" {
+    provide { kept.Rust } { assert kept.panics_after(LONG.clone(), { move text => text.len() }) is .Some(n) && n == LONG.len() }
+}
+
+test "values of any type on the threads of rayon" {
+    provide { kept.Rust } {
+        let list = kept.List.new<Wide>()
+        for i in 0..2_000 { list.push(Wide { name: "$LONG $i", parts: [i; 9] }) }
+        // The state is shared, and every value is moved to the closure and back on the thread that runs it.
+        let odd = kept.par_filter_map(move list, 2u64, { by, move wide => if wide.parts[8] % by == 1 { Option<(str, u64)>.Some((wide.name, wide.parts[0])) } else { Option<(str, u64)>.None } })
+        assert odd.len() == 1_000
+        for i in 0..1_000 { assert odd.pop() == .Some(("$LONG ${1_999 - 2 * i}", 1_999 - 2 * i)) }
+        odd.release()
+    }
+}
+
+test "threads that give values of any type" {
+    provide { kept.Rust } {
+        let job = kept.start(Wide { name: LONG.clone(), parts: [7; 9] }, { move wide => (wide.parts[8], wide.name, wide.parts) })
+        assert kept.finish(move job) == .Some((7, LONG.clone(), [7u64; 9]))
+        let jobs = Vec.new_linear<kept.Job<Vec<str>>>()
+        for i in 0..8 { jobs.push_linear(move kept.start(i, { move i => ["$i of a thread", "whose list has a buffer"] })) }
+        let all: Vec<str> = []
+        Vec.drain_with(move jobs) { move job => if kept.finish(move job) is .Some(texts) { all.push(texts[0].clone()) } }
+        assert all == ["$i of a thread" for i in 0..8]
+    }
+}
+
+/// An object of Rust's in a state has to be released, so the closure comes with what does that if Rust never calls it.
+priv fn end_objects() needs { kept.Rust } {
+    let button = kept.Button.new()
+    button.on_click((), { mut _, x => x + 1 })
+    // Once: the closure ends the state itself.
+    let clicked = kept.finish(move kept.start_with_end(move is_a(), { move rule => rule.release() }, { move rule => let holds = rule.holds("a"); rule.release(); holds }))
+    assert clicked == .Some(true)
+    // Never.
+    kept.drop_elsewhere_with_end(move is_a(), { move rule => rule.release() }, { move rule => rule.release() })
+    // Many times, with the state to change and with a view of it.
+    button.on_click_with_end((move is_a(), 0u32), { move state => let (rule, _) = move state; rule.release() }, { mut state, x => state.1 += x; if state.0.holds("a") { state.1 } else { 0 } })
+    assert button.click(2) == [3, 2] && button.click(3) == [4, 5]
+    assert kept.on_threads_with_end(4, 100, move is_a(), { move rule => rule.release() }, { rule, i => if rule.holds("a") { i } else { 0 } }) == 79_800
+    button.release()
+}
+
+priv fn is_a() -> kept.Rule needs { kept.Rust } { kept.Rule.new((), { _, text => text == "a" }) }
+
+test "a state with an object" {
+    provide { kept.Rust } {
+        for _ in 0..50 { end_objects() }
+        let before = kept.heap_in_use()
+        for _ in 0..200 { end_objects() }
+        let after = kept.heap_in_use()
+        std.test.assert_msg(after < before + 5000, "$before bytes, then $after")
+    }
+}
+
+test "answers that the state could lend" {
+    provide { kept.Rust } {
+        let texts = kept.texts_of(3, (LONG.clone(), 0u64), { mut state => state.1 += 1; state.0.push("!"); state.0.clone() })
+        assert texts == ["$LONG!", "$LONG!!", "$LONG!!!"]
+        assert kept.last_of(3, (LONG.clone(), 0u64), { mut state => state.0.push("!"); state.0.clone() }) == .Some("$LONG!!!")
+        assert kept.last_of(2, (LONG.clone(), 0u64), { mut state => state.1 += 1; (state.1, state.0.clone()) }) == .Some((2u64, LONG.clone()))
+        assert kept.shared_last_of(3, (LONG.clone(), 5u64), { state => "${state.0} ${state.1}" }) == .Some("$LONG 5")
+    }
+}

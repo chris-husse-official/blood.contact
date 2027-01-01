@@ -1,0 +1,190 @@
+/// tokio's clocks, and what its tasks tell each other, from Blood.
+namespace aioapp
+
+test "durations in both directions" {
+    provide { aio.Rust } {
+        let start = aio.Instant.now()
+        aio.sleep(std.time.millis(3))
+        assert start.elapsed() >= std.time.millis(3)
+        let assert .Some(later) = start.checked_add(std.time.millis(90_000))
+        assert later.duration_since(start) == std.time.millis(90_000) && start.checked_duration_since(later) is .None
+        assert start.saturating_duration_since(later) == std.time.millis(0) && start.cmp(later) == .Less
+        // Rust has no negative duration, and here it is none at all.
+        aio.sleep(std.time.millis(-5))
+        aio.sleep_until(start)
+        let assert .Some(soon) = aio.Instant.now().checked_add(std.time.millis(2))
+        aio.sleep_until(soon)
+        assert aio.Instant.now().cmp(soon) != .Less
+    }
+}
+
+/// A `timeout` around any operation: it goes on, until Blood cancels it.
+test "a time limit" {
+    provide { aio.Rust } {
+        let long = aio.start_sleep(std.time.millis(100_000))
+        assert !long.wait_timeout(std.time.millis(2))
+        long.cancel()
+        let short = aio.start_sleep(std.time.millis(1))
+        assert short.wait_timeout(std.time.millis(60_000))
+        short.wait()
+    }
+}
+
+test "ticks" {
+    provide { aio.Rust } {
+        let period = std.time.millis(2)
+        let every = aio.interval(period)
+        assert every.period() == period
+        every.set_missed_tick_behavior(.Delay)
+        let first = every.tick()
+        let (_, third) = (every.tick(), every.tick())
+        assert third.duration_since(first) >= std.time.millis(4)
+        // The same as a stream, whose items come one by one.
+        let ticks = aio.Ticks.new(move every)
+        defer aio.Ticks.release(move ticks)
+        let count: u64 = 0
+        while ticks.next() is .Some(_) {
+            count += 1
+            if count == 3 { break }
+        }
+        assert count == 3
+    }
+}
+
+test "a notification" {
+    provide { aio.Rust } {
+        let bell = aio.Notify.new()
+        defer aio.Notify.release(move bell)
+        // One that nobody waits for is kept.
+        bell.notify_one()
+        bell.notified()
+        let waiting = bell.start_notified()
+        assert !waiting.wait_timeout(std.time.millis(2))
+        bell.notify_waiters()
+        waiting.wait()
+    }
+}
+
+test "permits" {
+    provide { aio.Rust } {
+        let gate = aio.Semaphore.new(2)
+        defer aio.Semaphore.release(move gate)
+        let one = gate.acquire()?
+        {
+            defer aio.SemaphorePermit.release(move one)
+            let assert .Ok(two) = try gate.try_acquire()
+            let third = match try gate.try_acquire() {
+                .Ok(permit) => {
+                    permit.release()
+                    true
+                }
+                .Err(why) => why != aio.TryAcquireError.NoPermits
+            }
+            two.release()
+            assert !third && gate.available_permits() == 1
+        }
+        assert gate.available_permits() == 2
+        gate.close()
+        assert gate.is_closed()
+    }
+}
+
+/// Many Blood tasks wait for one of two permits: never more than two of them have one.
+test "permits between tasks" {
+    provide { aio.Rust, std.tasks.PoolTasks } {
+        let gate = aio.Semaphore.new(2)
+        let (inside, too_many) = (Atomic.new(0u64), Atomic.new(false))
+        let done = scope {
+            let all: Vec<std.tasks.Task<bool, std.tasks.NoError>> = [fork {
+                match try gate.acquire() {
+                    .Ok(permit) => {
+                        if inside.fetch_add(1, .SeqCst) >= 2 { too_many.store(true, .SeqCst) }
+                        aio.sleep(std.time.millis(1))
+                        let _ = inside.fetch_sub(1, .SeqCst)
+                        permit.release()
+                        true
+                    }
+                    .Err(_) => false
+                }
+            } for _ in 0..40]
+            let done: u64 = 0
+            for one in move all { if one.join_ok() { done += 1 } }
+            done
+        }
+        gate.release()
+        assert done == 40 && !too_many.load(.SeqCst) && inside.load(.SeqCst) == 0
+    }
+}
+
+/// A value of Blood's behind tokio's lock. The guard ends with `release`, and lends the value until then.
+test "a shared value" {
+    provide { aio.Rust, std.tasks.PoolTasks } {
+        let names = aio.Shared<Vec<str>>.new(["first"])
+        scope {
+            let all: Vec<std.tasks.Task<(), std.tasks.NoError>> = [fork {
+                let list = names.write()
+                list.deref_mut().with({ mut list => list.push("name $i") })
+                list.release()
+            } for i in 0..20]
+            for one in move all { one.join_ok() }
+        }
+        let read = names.read()
+        let count = read.deref().len()
+        let is_locked = match try names.try_write() {
+            .Ok(guard) => {
+                guard.release()
+                false
+            }
+            .Err(_) => true
+        }
+        read.release()
+        let all = names.into_inner()
+        assert count == 21 && is_locked && all.len() == 21 && all[0] == "first"
+    }
+}
+
+test "a set of jobs" {
+    provide { aio.Rust } {
+        let jobs = aio.Jobs<str>.new()
+        defer aio.Jobs.release(move jobs)
+        for i in 0..10 { jobs.spawn_blocking("job $i", { move name => "$name is done" }).release() }
+        assert jobs.len() == 10
+        let said: Vec<str> = []
+        while jobs.join_next()? is .Some(one) { said.push(one) }
+        said.sort()
+        assert said == ["job $i is done" for i in 0..10] && jobs.is_empty()
+    }
+}
+
+test "a token that cancels" {
+    provide { aio.Rust } {
+        let token = aio.CancellationToken.new()
+        defer aio.CancellationToken.release(move token)
+        let child = token.child_token()
+        defer aio.CancellationToken.release(move child)
+        let waiting = child.start_cancelled()
+        assert !waiting.wait_timeout(std.time.millis(1)) && !child.is_cancelled()
+        token.cancel()
+        waiting.wait()
+        assert child.is_cancelled()
+        // The guard of a token cancels it at its end.
+        let other = aio.CancellationToken.new()
+        defer aio.CancellationToken.release(move other)
+        other.duplicate().drop_guard().release()
+        assert other.is_cancelled()
+    }
+}
+
+test "a stream of values" {
+    provide { aio.Rust } {
+        let (to, from) = aio.channel<Vec<u64>>(3)
+        let sent: u64 = 0
+        for i in 0u64..3 { if (try to.send([i, i + 1])) is .Ok(_) { sent += 1 } }
+        to.release()
+        let all = aio.Received<Vec<u64>>.new(move from)
+        defer aio.Received.release(move all)
+        let sum: u64 = 0
+        while all.next() is .Some(pair) { sum += pair[0] * 10 + pair[1] }
+        assert sent == 3 && sum == 36
+    }
+}

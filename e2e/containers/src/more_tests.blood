@@ -1,0 +1,163 @@
+/// `petgraph`, `smallvec`, `arrayvec`, `crossbeam-channel` and `quick_cache` with values of Blood.
+namespace containersapp
+
+@derive(Copy, Eq, Ord, Hash, Show)
+priv struct Place { priv x: i32, priv y: i32 }
+
+/// Twenty bytes, so the last of its three words is half empty.
+@derive(Copy, Eq, Ord)
+priv struct Uneven { priv a: u64, priv b: u32, priv c: u64 }
+
+test "values that are the nodes of a graph" {
+    provide { containers.Rust } {
+        let links = containers.Links.new<Place, str>()
+        defer links.release()
+        let at: fn(i32) -> Place = { x => Place { x, y: -x } }
+        for (from, to) in [(3i32, 1i32), (1, 2), (4, 3)] { assert links.add_edge(at(from), at(to), "from $from to $to") is .None }
+        assert links.node_count() == 4 && links.contains_node(at(2)) && !links.contains_node(at(5))
+        assert links.edge_weight(at(1), at(2)) is .Some(way) && way == "from 1 to 2"
+        if links.edge_weight_mut(at(1), at(2)) is .Some(way) { way.with({ mut text => text.push("!") }) }
+        let (all, circle) = containers.sorted(links)
+        assert all == [at(4), at(3), at(1), at(2)] && circle is .None
+        let _ = links.add_edge(at(2), at(4), "back")
+        let (none, one_of_it) = containers.sorted(links)
+        assert none.is_empty() && one_of_it is .Some(_)
+        assert links.remove_edge(at(1), at(2)) == .Some("from 1 to 2!") && links.remove_node(at(3)) && links.edge_count() == 1
+    }
+}
+
+test "copies that nobody asks Blood for" {
+    provide { containers.Rust } {
+        assert containers.twice(Place { x: 1, y: 2 }) == [Place { x: 1, y: 2 }, Place { x: 1, y: 2 }]
+        assert containers.twice(7u8) == [7, 7] && containers.twice(9u64) == [9, 9] && containers.twice(true) == [true, true]
+        let values = [Uneven { a: i % 3, b: 1, c: i } for i in 0u64..5]
+        assert containers.without_largest(values) is .Some((largest, rest)) && largest == values[2] && rest == [values[0], values[1], values[3], values[4]]
+        assert containers.without_largest<u64>([]) is .None
+        containers.copy_to_front(mut values, 2)
+        assert values[0].c == 3 && values[1].c == 4 && values[2].c == 2 && values[4].c == 4
+    }
+}
+
+test "a graph with values at its nodes and edges" {
+    provide { containers.Rust } {
+        let graph = containers.Graph.new<Order, u64>()
+        let nodes = [graph.add_node(order(i)) for i in 0u64..5]
+        for (from, to, cost) in [(0u64, 1u64, 5u64), (1, 2, 5), (0, 3, 1), (3, 2, 2), (2, 4, 1)] { let _ = graph.add_edge(nodes[from], nodes[to], cost) }
+        assert graph.node_weight(nodes[2]) is .Some(one) && one == order(2)
+        assert containers.shortest(graph, nodes[0], nodes[4]) { cost => cost } == .Some((4, [0, 3, 2, 4]))
+        assert containers.shortest(graph, nodes[4], nodes[0]) { cost => cost } is .None
+        if graph.node_weight_mut(nodes[0]) is .Some(place) { place.with({ mut one => one.lines.push("more") }) }
+        let names = graph.map({ _, one => one.name.clone() }, { _, cost => "$cost" })
+        assert names.node_weight(nodes[3]) is .Some(name) && name == name_of(3)
+        assert graph.remove_node(nodes[0]) is .Some(one) && one.lines.len() == 3
+        assert graph.node_count() == 4 && graph.edge_count() == 3 && names.edge_count() == 5
+        names.release()
+        graph.release()
+    }
+}
+
+test "few values in place and many in the heap" {
+    provide { containers.Rust } {
+        let (few, most) = (containers.Few.new<Order>(), containers.AtMost.new<Order>())
+        for i in 0u64..8 { few.push(order(i)); most.push(order(i)); assert few.spilled() == (i >= 4) }
+        assert most.is_full() && (try most.try_push(order(9))) is .Err(_) && most.len() == 8
+        few.retain({ one => one.id % 2 == 0 })
+        assert few.remove(1) == order(2) && few.pop() == .Some(order(6)) && few.as_slice().get(1) == order(4)
+        assert few.into_vec() == [order(0), order(4)]
+        let ids: Vec<u64> = [one.id for one in most.as_slice()]
+        assert ids == [0, 1, 2, 3, 4, 5, 6, 7] && most.swap_remove(0) == order(0) && most.pop_at(100) is .None
+        most.release()
+    }
+}
+
+/// Each task has a sender for its question, and gets the answer by one that goes along with the question.
+@derive(std.Ends)
+priv struct Question { priv text: str, priv answer: containers.Sender<str> }
+
+priv fn answers(questions: containers.Receiver<Question>, count: u64) needs { containers.Rust } {
+    for _ in 0..count {
+        let .Some(question) = containers.receive(questions) else { return }
+        let Question { text, answer } = move question
+        let _ = try answer.send("$text? yes")
+        answer.release()
+    }
+}
+
+priv fn asks(questions: containers.Sender<Question>, who: u64) -> u64 needs { containers.Rust } {
+    let right: u64 = 0
+    for i in 0u64..20 {
+        let (answer, answered) = containers.bounded<str>(1)
+        let _ = try questions.send(Question { text: "$who asks $i", answer: move answer })
+        if containers.receive(answered) is .Some(said) && said == "$who asks $i? yes" { right += 1 }
+        assert containers.receive(answered) is .None
+        answered.release()
+    }
+    right
+}
+
+test "a channel of senders" {
+    provide { containers.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (sender, questions) = containers.bounded<Question>(2)
+        let other = sender.duplicate()
+        scope {
+            let (a, b, c) = (fork { answers(questions, 40) }, fork { asks(sender, 1) }, fork { asks(other, 2) })
+            let (first, second) = (b.join_ok(), c.join_ok())
+            assert first == 20 && second == 20
+            a.join_ok()
+        }
+        sender.release()
+        other.release()
+        assert questions.is_empty()
+        questions.release()
+    }
+}
+
+test "what is left in a channel ends with it" {
+    provide { containers.Rust } {
+        let mint = containers.Mint.new()
+        let (sender, receiver) = containers.bounded<containers.Token>(3)
+        for i in 0u64..3 { let _ = try sender.send(mint.token(i)) }
+        // The one that does not get in ends, too.
+        assert (try sender.try_send(mint.token(3))) is .Err(_) && mint.out() == 3
+        match try receiver.try_recv() { .Ok(first) => first.release(), .Err(_) => { assert false } }
+        sender.release()
+        assert mint.out() == 2
+        receiver.release()
+        assert mint.out() == 0
+        mint.release()
+    }
+}
+
+test "tasks share a cache" {
+    provide { containers.Rust, std.tasks.PoolTasks } {
+        let cache = containers.Cache.new<str, Order>(1000)
+        scope {
+            let (a, b) = (fork { for i in 0u64..100 { cache.insert("key $i", order(i)) } }, fork { for i in 100u64..200 { cache.insert("key $i", order(i)) } })
+            a.join_ok()
+            b.join_ok()
+        }
+        assert cache.len() == 200 && cache.get("key 150") == .Some(order(150)) && cache.get("key") is .None
+        assert cache.remove("key 3") is .Some((key, one)) && key == "key 3" && one == order(3)
+        cache.release()
+    }
+}
+
+/// More than Rust can copy without a word to Blood.
+@derive(Copy)
+priv struct Block { priv words: [u64; 9] }
+
+@align(16) @derive(Copy)
+priv struct Aligned { priv word: u64 }
+
+test "a value that has no room traps where Rust would copy it" {
+    provide { std.test.TrapChild, std.os.Libc, containers.Rust } {
+        for case in 0u64..2 {
+            let said = trapped() {
+                if case == 0 { let _ = containers.twice(Block { words: [1; 9] }) } else { let _ = containers.twice(Aligned { word: 1 }) }
+                std.os.eprint("still running") ?? ()
+            }?
+            assert said.contains("size_in_place")
+        }
+    }
+}

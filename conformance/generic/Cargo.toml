@@ -1,0 +1,13 @@
+[package]
+name = "generic"
+version = "0.0.0"
+edition = "2024"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }
+
+[dependencies]
+indexmap = "2"
+lru = "0.18"
+slotmap = "1"
+dashmap = "6"

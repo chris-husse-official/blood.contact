@@ -1,0 +1,1 @@
+Package { name: "grep", src: "src", entry: "grep.main", ffi: Ffi { rust: Rust { dir: "rust-out" } } }

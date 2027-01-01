@@ -1,0 +1,89 @@
+/// What Blood must refuse around collections of Rust: see `e2e/refused`. Everything else here has to be accepted.
+namespace refusedmapsapp
+
+fn change_while_walking(mut counts: indexmap.IndexMap<str, u64>) needs { indexmap.Rust } {
+    for name in counts.keys() { let _ = counts.shift_remove(name) } // refused: call_aliases
+}
+
+fn clear_while_walking(mut counts: indexmap.IndexMap<str, u64>) needs { indexmap.Rust } {
+    for n in counts.values() {
+        if n == 0 { counts.clear() } // refused: live_view
+    }
+}
+
+fn name_kept_over_a_change(mut counts: indexmap.IndexMap<str, u64>) -> u64 needs { indexmap.Rust } {
+    let name: view str = if counts.get_index(0) is .Some((name, _)) { name } else { "" }
+    counts.clear() // refused: live_view
+    name.len()
+}
+
+fn name_outlives_the_map(move counts: indexmap.IndexMap<str, u64>) -> view str needs { indexmap.Rust } {
+    let first: view str = ""
+    for name in counts.keys() { first = name; break }
+    counts.release() // refused: live_view
+    first // refused: view_escapes
+}
+
+fn change_while_walking_entries(mut counts: indexmap.IndexMap<str, u64>) needs { indexmap.Rust } {
+    for (name, n) in counts.iter() {
+        if n == 0 { counts.clear() } // refused: live_view
+        assert name.len() > 0
+    }
+}
+
+fn entry_outlives_the_map(move counts: indexmap.IndexMap<str, u64>) -> u64 needs { indexmap.Rust } {
+    let entry = counts.first()
+    counts.release() // refused: live_view
+    if entry is .Some((name, _)) { name.len() } else { 0 }
+}
+
+/// The number is a copy.
+fn number_outlives_the_map(move counts: indexmap.IndexMap<str, u64>) -> u64 needs { indexmap.Rust } {
+    let n = if counts.first() is .Some((_, n)) { n } else { 0 }
+    counts.release()
+    n
+}
+
+fn walk_outlives_the_map(move counts: indexmap.IndexMap<str, u64>) needs { indexmap.Rust } {
+    let names = counts.keys()
+    counts.release() // refused: live_view
+    names.release()
+}
+
+// ---- a set of words keeps the text, and a word of it only the text
+
+fn text_of_a_set(mut text: str) -> u64 needs { indexmap.Rust } {
+    let all = indexmap.words(text)
+    text.push("x") // refused: live_view
+    let n = all.len()
+    all.release()
+    n
+}
+
+fn text_of_a_word(mut text: str) -> u64 needs { indexmap.Rust } {
+    let all = indexmap.words(text)
+    let first = all.first() ?? ""
+    all.release()
+    text.push("x") // refused: live_view
+    first.len()
+}
+
+fn word_outlives_the_set(text: str) -> view str needs { indexmap.Rust } {
+    let all = indexmap.words(text)
+    let first = all.first() ?? ""
+    all.release()
+    first
+}
+
+fn duplicate_keeps_the_text(mut text: str) needs { indexmap.Rust } {
+    let all = indexmap.words(text)
+    let copy = all.duplicate()
+    all.release()
+    text.push("x") // refused: live_view
+    copy.release()
+}
+
+fn set_is_released(text: str) -> u64 needs { indexmap.Rust } {
+    let all = indexmap.words(text)
+    all.len() // refused: linear_not_consumed
+}

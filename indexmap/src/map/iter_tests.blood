@@ -1,0 +1,14 @@
+namespace indexmap_port.map
+
+test "src/map/iter.rs - map::iter::Keys<'_,K,V> (line 429)" {
+    provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } {
+        assert indexmap_port.panicked({ =>
+            let map = indexmap.IndexMap.new<str, i32>()
+            defer map.release()
+            let _ = map.insert("foo", 1)
+            let keys = map.keys()
+            defer keys.release()
+            let _ = indexmap.key_at(keys, 10) // panics!
+        })?.contains("panicked")
+    }
+}

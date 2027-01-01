@@ -1,0 +1,212 @@
+/// tokio's own channels and locks with values of Blood's types, between threads of Blood and tasks of Rust.
+namespace netapp
+
+@derive(Eq)
+priv struct Job { priv id: u64, priv name: str, priv steps: Vec<str> }
+
+priv fn job(id: u64) -> Job { Job { id, name: "job number $id, whose name has a buffer", steps: ["first of $id", "second"] } }
+
+/// A value that shows if it is left behind.
+priv fn big(id: u64) -> Job { Job { id, name: "0123456789abcdef".repeat(4_096), steps: ["$id"] } }
+
+test "values go to a task of Rust and come back" {
+    provide { net.Rust, std.tasks.PoolTasks } {
+        let (to, from) = net.channel<Job>(4)
+        let (on, last) = net.channel<Job>(4)
+        net.relay(move from, move on)
+        let sum = scope {
+            let sender = fork { for i in 0..500 { if (try to.send(job(i))) is .Err(_) { break } } }
+            let sum: u64 = 0
+            for i in 0..500 {
+                assert last.recv() is .Some(got) && got == job(i)
+                sum += i
+            }
+            sender.join_ok()
+            sum
+        }
+        assert sum == 124_750
+        to.release()
+        assert last.recv() is .None
+        last.release()
+    }
+}
+
+/// Sends with a sender of its own.
+priv fn send_texts(to: net.Sender<str>, k: u64) needs { net.Rust } {
+    let mine = to.duplicate()
+    for i in 0..100 { if (try mine.send("sender $k sends its text number $i")) is .Err(_) { break } }
+    mine.release()
+}
+
+test "many senders" {
+    provide { net.Rust, std.tasks.PoolTasks } {
+        let (to, from) = net.channel<str>(2)
+        let total = scope {
+            let (a, b, c) = (fork { send_texts(to, 1) }, fork { send_texts(to, 2) }, fork { send_texts(to, 3) })
+            let total: u64 = 0
+            for _ in 0..300 { assert from.recv() is .Some(text) && text.starts_with("sender "); total += 1 }
+            a.join_ok()
+            b.join_ok()
+            c.join_ok()
+            total
+        }
+        assert total == 300
+        to.release()
+        assert from.recv() is .None
+        from.release()
+    }
+}
+
+test "a full channel gives the value back" {
+    provide { net.Rust } {
+        let (to, from) = net.channel<Job>(1)
+        assert net.offer(to, job(1)) is .None
+        assert net.offer(to, job(2)) is .Some(back) && back == job(2)
+        assert (try to.try_send(job(3))) is .Err(_)
+        assert (try from.try_recv()) is .Ok(got) && got == job(1)
+        assert (try from.try_recv()) is .Err(net.NotYet.Empty)
+        to.release()
+        assert (try from.try_recv()) is .Err(net.NotYet.Disconnected)
+        assert from.recv() is .None
+        from.release()
+    }
+}
+
+test "one value" {
+    provide { net.Rust } {
+        let (to, from) = net.once<Job>()
+        assert to.send(job(5)) is .Ok(_)
+        assert net.answer(move from) is .Some(got) && got == job(5)
+        let (to, from) = net.once<Job>()
+        to.release()
+        assert net.answer(move from) is .None
+        // Nobody waits: the value comes back as the error.
+        let (to, from) = net.once<Job>()
+        from.release()
+        assert to.send(job(6)) is .Err(back) && back == job(6)
+    }
+}
+
+test "the latest value" {
+    provide { net.Rust } {
+        let (to, from) = net.watched(job(0))
+        defer net.WatchReceiver.release(move from)
+        let other = to.subscribe()
+        defer net.WatchReceiver.release(move other)
+        assert net.latest(mut from) == job(0)
+        assert (try to.send(job(1))) is .Ok(_) && (try to.send(job(2))) is .Ok(_)
+        assert (try from.changed()) is .Ok(_)
+        assert net.latest(mut from) == job(2) && (try from.has_changed()) is .Ok(false)
+        assert to.send_replace(job(3)) == job(2)
+        assert net.latest(mut other) == job(3)
+        to.release()
+        assert (try other.changed()) is .Err(_)
+    }
+}
+
+test "everybody gets every value" {
+    provide { net.Rust } {
+        let (to, from) = net.broadcast<Job>(2)
+        defer net.BroadcastReceiver.release(move from)
+        let other = to.subscribe()
+        assert (try to.send(job(1))) is .Ok(2) && (try to.send(job(2))) is .Ok(2)
+        assert (try from.recv()) is .Ok(a) && a == job(1)
+        assert (try from.recv()) is .Ok(b) && b == job(2)
+        assert (try to.send(job(3))) is .Ok(2)
+        assert (try other.recv()) is .Err(net.Missed.Lagged(missed)) && missed == 1
+        assert (try other.recv()) is .Ok(c) && c == job(2)
+        assert (try other.recv()) is .Ok(d) && d == job(3)
+        other.release()
+        to.release()
+        assert (try from.recv()) is .Ok(e) && e == job(3)
+        assert (try from.recv()) is .Err(net.Missed.Closed)
+    }
+}
+
+test "a lock around a value" {
+    provide { net.Rust } {
+        let lock = net.Shared.new(job(1))
+        {
+            let guard = lock.lock()
+            defer net.SharedGuard.release(move guard)
+            assert net.seen(guard) == job(1)
+            assert net.put(mut guard, job(2)) == job(1)
+            assert net.seen(guard).name == job(2).name
+            match try lock.try_lock() {
+                .Ok(second) => { second.release(); assert false }
+                .Err(_) => ()
+            }
+        }
+        assert lock.into_inner() == job(2)
+    }
+}
+
+/// Values that are dropped on threads of the runtime, in the channel, with the channel, and by an error.
+priv fn lose_values() needs { net.Rust } {
+    let (to, from) = net.channel<Job>(8)
+    let (on, last) = net.channel<Job>(8)
+    net.relay_half(move from, move on)
+    for i in 0..20 {
+        if (try to.send(big(i))) is .Err(_) { break }
+        if i % 2 == 0 { assert last.recv() is .Some(got) && got.id == i }
+    }
+    to.release()
+    assert last.recv() is .None
+    last.release()
+    let (to, from) = net.channel<Job>(8)
+    for i in 0..5 { assert net.offer(to, big(i)) is .None }
+    from.release()
+    assert (try to.send(big(6))) is .Err(_)
+    to.release()
+    let (to, from) = net.broadcast<Job>(4)
+    for i in 0..9 { if (try to.send(big(i))) is .Err(_) { break } }
+    assert (try from.recv()) is .Err(_)
+    from.release()
+    to.release()
+    let (to, from) = net.watched(big(0))
+    let _ = to.send_replace(big(1))
+    to.release()
+    from.release()
+    // A list goes with the operation that has it, before and after it has made another of it.
+    let gate = net.Notify.const_new()
+    net.start_turned([big(i) for i in 0..3], gate).cancel()
+    gate.notify_one()
+    let ready = net.start_turned([big(i) for i in 0..3], gate)
+    assert ready.wait_timeout(std.time.millis(60_000))
+    ready.cancel()
+    gate.release()
+}
+
+test "each value ends once, wherever it is dropped" {
+    provide { net.Rust } {
+        for _ in 0..30 { lose_values() }
+        let before = net.heap_in_use()
+        for _ in 0..100 { lose_values() }
+        // What other tests have left on the threads of the runtime comes and goes meanwhile. A value has 64 KiB, so one that
+        // is lost in each round is six times this.
+        assert net.heap_in_use() < before + 1_048_576
+    }
+}
+
+test "an operation has a list of values" {
+    provide { net.Rust } {
+        let gate = net.Notify.const_new()
+        for n in 0..40 {
+            let turned = net.start_turned([job(i) for i in 0..n], gate)
+            assert !turned.is_finished()
+            // The values are dropped with the operation, whether it has begun, or has them ready for nobody.
+            net.start_turned([big(i) for i in 0..n % 4], gate).cancel()
+            gate.notify_one()
+            let back = turned.wait()
+            assert back.len() == n
+            for i in 0..n { assert back[i].id == n - 1 - i && back[i].steps[0] == "first of ${n - 1 - i}" }
+            let ready = net.start_turned([job(i) for i in 0..n], gate)
+            gate.notify_one()
+            assert ready.wait_timeout(std.time.millis(60_000))
+            ready.cancel()
+        }
+        gate.notify_one()
+        assert net.turned<str>(["a", "b", "c"], gate) == ["c", "b", "a"]
+        gate.release()
+    }
+}

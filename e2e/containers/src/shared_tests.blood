@@ -1,0 +1,60 @@
+/// `Arc`, `Weak` and `Mutex` with values of Blood.
+namespace containersapp
+
+test "one value for many" {
+    provide { containers.Rust } {
+        let one = containers.Shared.new<Order>(order(4))
+        let other = one.duplicate()
+        assert one.ptr_eq(other) && one.strong_count() == 2
+        assert containers.value(other) == order(4) && containers.value(one).name == name_of(4)
+        // Nobody else may have it for a change.
+        match one.get_mut() { .None => {}, .Some(place) => { place.release(); assert false } }
+        other.release()
+        if one.get_mut() is .Some(place) { place.with({ mut value => value.lines.push("more") }) }
+        assert containers.value(one).lines.len() == 3
+        let watcher = one.downgrade()
+        match watcher.upgrade() { .Some(again) => { assert again.strong_count() == 2; again.release() }, .None => { assert false } }
+        assert one.into_inner() is .Some(value) && value.lines.len() == 3
+        match watcher.upgrade() { .None => {}, .Some(again) => { again.release(); assert false } }
+        watcher.release()
+    }
+}
+
+/// A copy only if somebody else has the value, too.
+test "a change to what is shared" {
+    provide { containers.Rust } {
+        let one = containers.Shared.new<str>("a")
+        let other = one.duplicate()
+        one.make_mut().set("b")
+        assert containers.value(one) == "b" && containers.value(other) == "a" && !one.ptr_eq(other)
+        other.release()
+        one.release()
+    }
+}
+
+test "the last one ends the value" {
+    provide { containers.Rust } {
+        let mint = containers.Mint.new()
+        let one = containers.Shared.new<containers.Token>(mint.token(5))
+        let other = one.duplicate()
+        one.release()
+        assert containers.value(other).id() == 5 && mint.out() == 1
+        other.release()
+        assert mint.out() == 0
+        mint.release()
+    }
+}
+
+test "threads share a value and change another" {
+    provide { containers.Rust, std.tasks.PoolTasks } {
+        let names = containers.Shared.new<Vec<str>>([name_of(i) for i in 0u64..100])
+        let seen = containers.Locked.new<Map<str, u64>>(Map.new())
+        scope {
+            let jobs = [fork { for name in containers.value(names) { containers.locked(seen) { mut all => { all.insert(name.clone(), (all.get(name) ?? 0) + by) } } } } for by in 1u64..5]
+            for job in move jobs { job.join_ok() }
+        }
+        names.release()
+        let all = seen.into_inner()?
+        assert all.len() == 100 && all.get(name_of(7))? == 10
+    }
+}

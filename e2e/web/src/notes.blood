@@ -1,0 +1,60 @@
+/// A small service for notes: what its handlers share is a list behind a lock.
+namespace webapp
+
+@derive(std.Serde, std.Eq)
+pub struct Note { pub id: u64, pub text: str, pub tags: Vec<str> }
+
+@derive(std.Serde)
+pub struct NewNote { pub text: str, pub tags: Vec<str> }
+
+@derive(std.Serde)
+pub struct Search { pub tag: Option<str>, pub limit: Option<u64> }
+
+/// `POST /notes`
+fn add(notes: std.sync.Shared<std.sync.Mutex<Vec<Note>>>, move request: web.Request) -> web.Response needs { web.Rust } {
+    defer web.Request.release(move request)
+    match try request.json<NewNote>() {
+        .Ok(new) => {
+            let made = notes.with_mutex { mut all =>
+                let note = Note { id: all.len(), text: new.text.clone(), tags: new.tags.clone() }
+                all.push(note.clone())
+                note
+            }
+            web.json(201, made)
+        }
+        .Err(e) => web.text(400, e.message)
+    }
+}
+
+/// `GET /notes/{id}`
+fn show(notes: std.sync.Shared<std.sync.Mutex<Vec<Note>>>, move request: web.Request) -> web.Response needs { web.Rust } {
+    defer web.Request.release(move request)
+    let id: Option<u64> = try std.num.parse_u64(request.param("id") ?? "")
+    let found: Option<Note> = notes.with_mutex { mut all => if id is .Some(id) && id < all.len() { .Some(all[id].clone()) } else { .None } }
+    if found is .Some(note) { web.json(200, note) } else { web.text(404, "no such note") }
+}
+
+/// `GET /notes?tag=..&limit=..`
+fn find(notes: std.sync.Shared<std.sync.Mutex<Vec<Note>>>, move request: web.Request) -> web.Response needs { web.Rust } {
+    defer web.Request.release(move request)
+    match try request.query<Search>() {
+        .Ok(search) => {
+            let limit = search.limit ?? 10
+            let found = notes.with_mutex { mut all =>
+                let some: Vec<Note> = []
+                for note in all { if some.len() < limit && (search.tag is .None || search.tag is .Some(tag) && note.tags.contains(tag)) { some.push(note.clone()) } }
+                some
+            }
+            web.json(200, found)
+        }
+        .Err(e) => web.text(400, e.message)
+    }
+}
+
+/// The routes, whose handlers share `notes` with the caller.
+pub fn service(notes: std.sync.Shared<std.sync.Mutex<Vec<Note>>>) -> web.Router needs { web.Rust } {
+    let all = web.get_with_end(notes.share(), { move mine => std.sync.Shared.release_mutex(move mine) }, find)
+    let all = all.merge(web.post_with_end(notes.share(), { move mine => std.sync.Shared.release_mutex(move mine) }, add))
+    let one = web.get_with_end(notes.share(), { move mine => std.sync.Shared.release_mutex(move mine) }, show)
+    web.Router.new().route("/notes", move all).route("/notes/{id}", move one)
+}

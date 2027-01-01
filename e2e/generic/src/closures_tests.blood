@@ -1,0 +1,192 @@
+/// Closures that get and give values of Blood's own types.
+namespace genericapp
+
+priv fn listed<T: std.Clone + std.Portable + std.Shareable + std.Storable>(values: [T]) -> generic.List<T> needs { generic.Rust } {
+    let list = generic.List.new<T>()
+    for value in values { list.push(value.clone()) }
+    list
+}
+
+/// Takes all values out.
+priv fn values<T: std.Clone + std.Portable + std.Shareable + std.Storable>(move list: generic.List<T>) -> Vec<T> needs { generic.Rust } {
+    let all: Vec<T> = []
+    while list.pop() is .Some(value) { all.push(move value) }
+    list.release()
+    all.reverse()
+    all
+}
+
+test "sorting" {
+    provide { generic.Rust } {
+        let list = listed([order(3), order(1), order(12), order(2)])
+        generic.sort_by_key(mut list, { order => order.id })
+        assert values(move list) == [order(1), order(2), order(3), order(12)]
+        // By a key that is a value of its own.
+        let list = listed([order(3), order(1), order(12), order(2)])
+        generic.sort_by_key(mut list, { order => (order.name.clone(), order.lines.clone()) })
+        assert values(move list) == [order(1), order(12), order(2), order(3)]
+        let list = listed([large(5), large(7), large(6)])
+        let calls: u64 = 0
+        generic.sort_by(mut list, { a, b => calls += 1; std.Ord.cmp(b.parts[8], a.parts[8]) })
+        assert calls >= 2
+        assert values(move list) == [large(7), large(6), large(5)]
+        let numbers = listed([5u64, 3, 9, 1])
+        generic.sort_by_key(mut numbers, { n => u64.MAX - n })
+        assert values(move numbers) == [9, 5, 3, 1]
+    }
+}
+
+test "methods that take closures" {
+    provide { generic.Rust } {
+        let list = listed([order(i) for i in 0..20])
+        list.retain({ order => order.id % 3 == 0 })
+        list.retain_mut({ mut order => order.lines.push("seen"); order.id += 1; order.id != 1 })
+        let next: u64 = 100
+        list.resize_with(8, { => next += 1; order(next) })
+        let want = [order(i) for i in 3..20 if i % 3 == 0]
+        for order in mut want { order.id += 1; order.lines.push("seen") }
+        want.push(order(101))
+        want.push(order(102))
+        assert values(move list) == want
+
+        let texts = listed(["aa", "ab", "b", "bb", "c"])
+        texts.dedup_by_key({ mut text => text[0..1].clone() })
+        assert texts.pop_if({ mut text => text.push("!"); text == "c!" }) == .Some("c!")
+        assert texts.pop_if({ mut text => text == "" }) is .None
+        assert values(move texts) == ["aa", "b"]
+    }
+}
+
+test "maps with closures" {
+    provide { generic.Rust } {
+        let table = generic.Table.new<str, Order>()
+        for i in 0..10 { let _ = table.insert("key ${10 - i}", order(i)) }
+        table.retain({ key, mut order => order.lines.push(key.to_owned()); order.id % 2 == 0 })
+        table.sort_by({ _, a, _, b => std.Ord.cmp(b.id, a.id) })
+        assert table.get_index(0) is .Some((key, first)) && key == "key 2" && first.lines.len() == 3 && first.id == 8
+        assert table.len() == 5
+        table.release()
+
+        let cache = generic.cache<u64, str>(2)
+        let made: u64 = 0
+        for i in [1u64, 1, 2, 1, 3, 2] {
+            let text = cache.get_or_insert(i, { => made += 1; "made for $i, with a buffer" })
+            assert text == "made for $i, with a buffer"
+        }
+        assert made == 4
+        cache.release()
+    }
+}
+
+test "from one type to another" {
+    provide { generic.Rust } {
+        let list = generic.map(listed([order(i) for i in 0..5]), { move order => if order.id % 2 == 0 { Option<str>.Some(order.name) } else { Option<str>.None } })
+        assert values(move list) == [.Some(order(0).name), .None, .Some(order(2).name), .None, .Some(order(4).name)]
+        let sizes = generic.map_while(listed([large(i) for i in 0..9]), { move large => if large.parts[0] < 4 { .Some(large.parts[1].to_u8()) } else { .None } })
+        assert values(move sizes) == [0, 1, 2, 3]
+        let list = listed(["one", "two", "three"])
+        let (length, longest) = generic.fold(list, (0u64, ""), { move so_far, text => (so_far.0 + text.len(), if text.len() > so_far.1.len() { text.to_owned() } else { so_far.1 }) })
+        assert length == 11 && longest == "three"
+        list.release()
+        let fibonacci = generic.unfold((0u64, 1u64), { mut two =>
+            let next = two.0
+            two = (two.1, two.0 + two.1)
+            if next < 50 { .Some("$next") } else { .None }
+        })
+        assert values(move fibonacci) == ["0", "1", "1", "2", "3", "5", "8", "13", "21", "34"]
+    }
+}
+
+test "closures that fail" {
+    provide { generic.Rust } {
+        let good = generic.try_map(listed([1u64, 2]), { move n => std.Result<Order, str>.Ok(order(n)) })?
+        assert values(move good) == [order(1), order(2)]
+        let bad = try generic.try_map(listed([1u64, 2, 3]), { move n => if n == 2 { .Err("$n is no order") } else { std.Result<Order, str>.Ok(order(n)) } })
+        match move bad {
+            .Err(e) => assert e.message == "2 is no order"
+            .Ok(list) => { list.release(); assert false }
+        }
+        let list = listed([order(1), order(2)])
+        assert generic.check_all(list, { order => if order.id == 2 { .Err(Event.Text { text: order.name.clone(), at: .None }) } else { std.Result<(), Event>.Ok(()) } }) == .Some(Event.Text { text: order(2).name, at: .None })
+        generic.change_last(mut list, { move last => match move last { .Some(order) => .Some(Order { id: order.id + 1, name: order.name, lines: [] }), .None => .None } })
+        assert list.pop() is .Some(last) && last.id == 3 && last.lines.is_empty()
+        generic.change_last(mut list, { move _ => .None })
+        assert list.is_empty()
+        generic.change_last(mut list, { move last => assert last is .None; .Some(order(9)) })
+        assert values(move list) == [order(9)]
+    }
+}
+
+test "closures in boxes" {
+    provide { generic.Rust } {
+        let job = generic.start(order(4), { move order => (order.name, large(order.id)) })
+        assert generic.finish(move job) == (order(4).name, large(4))
+        generic.start(order(5), { move order => order.name }).release()
+
+        let steps = generic.Steps.new<Order>()
+        steps.then((), { mut _, mut order => order.id *= 2 })
+        steps.then(0u64, { mut runs, mut order => runs += 1; order.lines.push("run number $runs") })
+        for i in 1..4 {
+            let done = steps.run(order(i))
+            assert done.id == 2 * i && done.lines[2] == "run number $i"
+        }
+        steps.release()
+    }
+}
+
+/// A closure that gives what it was lent gives a copy.
+test "a text that was lent" {
+    provide { generic.Rust } {
+        let texts = listed(["b, a text with a buffer of its own", "c, a text with a buffer of its own", "a, a text with a buffer of its own"])
+        generic.sort_by_key(mut texts, { text => text })
+        let trimmed = generic.finish(move generic.start("  a text with a buffer of its own  ".clone(), { move text => text.trim() }))
+        assert trimmed == "a text with a buffer of its own"
+        assert values(move texts) == ["$start, a text with a buffer of its own" for start in ["a", "b", "c"]]
+    }
+}
+
+/// Every value has one end, whoever has it then: a closure, what it gives, or a container that drops the rest.
+priv fn drop_in_closures() needs { generic.Rust } {
+    let list = generic.map(listed([order(i) for i in 0..10]), { move order => if order.id > 5 { large(1) } else { large(order.id) } })
+    list.retain({ large => large.parts[0] > 2 })
+    list.retain_mut({ mut large => large.name.push(" and more"); large.parts[0] > 3 })
+    generic.sort_by_key(mut list, { large => large.name.clone() })
+    let few = generic.map_while(move list, { move _ => Option<Order>.None })
+    few.release()
+    let bad = try generic.try_map(listed([order(1), order(2), order(3)]), { move o => if o.id == 2 { .Err("no order: ${o.name}") } else { std.Result<Large, str>.Ok(large(o.id)) } })
+    match move bad { .Err(_) => (), .Ok(list) => list.release() }
+    assert generic.finish(move generic.start(large(3), { move large => large.name })) == large(3).name
+    generic.start(large(3), { move large => large.name }).release()
+    let steps = generic.Steps.new<Large>()
+    steps.then(order(1), { mut order, mut large => std.mem.swap(mut order.name, mut large.name) })
+    { let done = steps.run(large(1)); assert done.name == order(1).name }
+    steps.release()
+}
+
+test "nothing is left behind by closures" {
+    provide { generic.Rust } {
+        for _ in 0..50 { drop_in_closures() }
+        let before = generic.heap_in_use()
+        for _ in 0..200 { drop_in_closures() }
+        // `malloc` has some bytes for each thread itself.
+        let after = generic.heap_in_use()
+        assert after < before + 5_000
+    }
+}
+
+/// The library has its containers for these numbers themselves, and for `u16` it has not.
+test "numbers in closures" {
+    provide { generic.Rust } {
+        let list = generic.map(listed([5u64, 3, 9, std.u64.MAX]), { move n => (n % 1000).to_i32() })
+        generic.sort_by_key(mut list, { n => -n })
+        assert values(move list) == [615i32, 9, 5, 3]
+        let small = listed([1i32, -2, 3, std.i32.MIN])
+        small.retain_mut({ mut n => n = n / 2; n != 0 })
+        let texts = generic.map(move small, { move n => "$n" })
+        assert values(move texts) == ["-1", "1", "-1073741824"]
+        let back = generic.map(listed(["a", "bcd"]), { move text => text.len() })
+        assert values(move back) == [1u64, 3]
+        let other = generic.map(listed([1u16, 2]), { move n => (n, n.to_u64()) })
+        assert values(move other) == [(1u16, 1u64), (2, 2)]
+    }
+}

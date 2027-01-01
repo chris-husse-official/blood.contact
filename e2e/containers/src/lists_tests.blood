@@ -1,0 +1,202 @@
+/// Lists of Blood's values that Rust takes over, looks at, changes in place and gives away.
+namespace containersapp
+
+@derive(Eq, Ord)
+priv struct Order { priv id: u64, priv name: str, priv lines: Vec<str> }
+
+/// More than Rust keeps in place.
+@derive(Eq, Ord)
+priv struct Large { priv id: u64, priv name: str, priv parts: [u64; 9] }
+
+/// Fits into the words, and needs more alignment than they have.
+@align(32) @derive(Eq, Ord)
+priv struct Wide { priv id: u64, priv name: str }
+
+/// Twelve bytes: the last word is half empty.
+@derive(Eq, Ord, Copy)
+priv struct Odd { priv a: u32, priv b: u32, priv c: u32 }
+
+priv fn name_of(id: u64) -> str { "number $id, whose name has a buffer of its own" }
+priv fn order(id: u64) -> Order { Order { id, name: name_of(id), lines: [name_of(id + 1), "second"] } }
+priv fn large(id: u64) -> Large { Large { id, name: name_of(id), parts: [id; 9] } }
+
+priv fn copied<T: std.Clone>(value: T) -> T { value.clone() }
+
+/// `make` gives larger values for larger numbers.
+priv fn exercise<T: std.Clone + std.Portable + std.Shareable + std.Storable + std.Eq + std.Ord>(make: (u64) -> T) needs { containers.Rust } {
+    for count in [0u64, 1, 7, 100] {
+        let list: Vec<T> = [make(i) for i in 0..count]
+        let queue = containers.queued(list.clone())
+        assert queue.len() == count
+        assert containers.drained(move queue) == list
+        let (first, rest) = containers.halves(list.clone(), 3)
+        assert first.len() == std.num.min(count, 3) && first.len() + rest.len() == count
+        for i in 0..count { assert list[i] == if i < 3 { first[i].clone() } else { rest[i - 3].clone() } }
+        // It is Blood's: it can grow.
+        rest.push(make(1))
+        assert rest[rest.len() - 1] == make(1)
+        // `None` if nothing is left.
+        let both = containers.joined(.Some(first.clone()), [rest.clone(), []])
+        assert both is .Some(both) && both.len() == count + 1
+        assert (containers.joined<T>(.None, [[], []]) is .None) && (containers.joined<T>(.Some([]), [[], []]) is .None)
+        // Looked at, and still here.
+        let copy = list.clone()
+        containers.extend_from_slice(mut copy, list)
+        assert copy.len() == 2 * count && copy[..count].eq(list) && copy[count..].eq(list)
+        containers.truncate(mut copy, count)
+        assert copy == list
+        assert containers.position(.Some(list[..]), make(1000)) is .None
+        assert containers.position<T>(.None, make(0)) is .None
+        if count > 0 { assert containers.position(.Some(list[count - 1..]), list[count - 1]) == .Some(0) }
+        // Changed in place.
+        let turned: Vec<T> = [make(count - 1 - i) for i in 0..count]
+        containers.par_sort(mut turned)
+        assert turned == list
+        containers.par_sort(mut turned[count / 2..])
+        containers.fill(mut turned, make(5), count / 2)
+        for i in 0..count { assert turned[i] == if i < count / 2 { make(5) } else { list[i].clone() } }
+        assert containers.caught(list.clone(), mut turned)
+        for i in 0..count { assert turned[i] == if i >= count - count / 2 { make(5) } else { list[count - 1 - i].clone() } }
+    }
+}
+
+test "lists of anything" {
+    provide { containers.Rust } {
+        exercise({ i => i })
+        exercise({ i => i.to_i64() - 50 })
+        exercise({ i => i.to_i32() - 50 })
+        exercise({ i => (i % 256).to_u8() })
+        exercise({ i => Odd { a: i.to_u32(), b: 1, c: i.to_u32() } })
+        exercise({ i => (i, name_of(i)) })
+        exercise({ i => "${1000 + i}, a text that is too long to be kept in the handle itself" })
+        exercise<Vec<str>>({ i => ["${1000 + i}", name_of(i)] })
+        exercise({ i => if i == 0 { Option<str>.None } else { Option<str>.Some("${1000 + i}") } })
+        exercise(order)
+        exercise(large)
+        exercise({ i => Wide { id: i, name: name_of(i) } })
+    }
+}
+
+test "lists of nothing" {
+    provide { containers.Rust } {
+        let queue = containers.queued<()>([(), (), ()])
+        assert queue.len() == 3
+        assert containers.drained(move queue).len() == 3
+        let none: Vec<()> = [()]
+        containers.par_sort(mut none)
+        containers.truncate(mut none, 0)
+        assert none.is_empty()
+    }
+}
+
+/// Such a list is a part of the program, and not of the heap.
+test "a list of constants" {
+    provide { containers.Rust } {
+        for _ in 0..3 {
+            let words = ["c", "a", "b"]
+            containers.par_sort(mut words)
+            assert words == ["a", "b", "c"]
+            let all: Vec<str> = ["c", "a", "b"]
+            assert containers.drained(containers.queued(move all)) == ["c", "a", "b"]
+            let numbers: Vec<u64> = [3, 1, 2]
+            assert containers.drained(containers.queued(move numbers)) == [3, 1, 2]
+        }
+    }
+}
+
+test "a heap and its list" {
+    provide { containers.Rust } {
+        let heap = containers.Heap.new<Order>()
+        for i in [3u64, 1, 2] { heap.push(order(i)) }
+        let sum: u64 = 0
+        for one in heap.as_slice() { sum += one.id }
+        assert sum == 6 && heap.as_slice().get(0) == order(3)
+        assert heap.into_sorted_vec() == [order(1), order(2), order(3)]
+    }
+}
+
+priv fn pages<T: std.Clone + std.Portable + std.Shareable + std.Storable + std.Eq>(make: (u64) -> T) needs { containers.Rust } {
+    let list: Vec<T> = [make(i) for i in 0..10]
+    let book = containers.Book.new(list.clone(), 4)
+    assert book.all().len() == 10 && book.all().to_vec() == list
+    if book.page(2) is .Some(last) { assert last.len() == 2 && last.get(0) == make(8) && last.get(1) == make(9) && !last.is_empty() } else { assert false }
+    assert book.page(3) is .None
+    let (number, all): (u64, Vec<T>) = (0, [])
+    for page in book.pages() {
+        number += 1
+        for one in page { all.push(copied(one)) }
+    }
+    assert number == 3 && all == list
+    let sizes: Vec<u64> = []
+    book.for_each_page({ page => sizes.push(page.len()); assert page.get(0) == list[4 * (sizes.len() - 1)] })
+    assert sizes == [4, 4, 2]
+    book.release()
+}
+
+test "slices that rust lends" {
+    provide { containers.Rust } {
+        pages({ i => i })
+        pages({ i => i.to_u8() })
+        pages(name_of)
+        pages(order)
+        pages(large)
+    }
+}
+
+test "closures that give lists" {
+    provide { containers.Rust } {
+        let all = containers.flat_map<u64, str>([0, 1, 2, 3], { move n => [name_of(i) for i in 0..n] })
+        assert all == [name_of(0), name_of(0), name_of(1), name_of(0), name_of(1), name_of(2)]
+        assert containers.flat_map<Order, u64>([order(5), order(6)], { move one => [one.id, one.id * 2] }) == [5, 10, 6, 12]
+    }
+}
+
+test "lists of objects" {
+    provide { containers.Rust } {
+        let mint = containers.Mint.new()
+        defer { mint.release() }
+        let tokens: Vec<containers.Token> = [mint.token(i) for i in 0..10]
+        let (some, rest) = containers.halves(move tokens, 4)
+        assert mint.out() == 10 && rest[0].id() == 4
+        containers.truncate(mut rest, 2)
+        assert mint.out() == 6
+        assert containers.caught(move some, mut rest)
+        assert mint.out() == 2 && rest[0].id() == 5
+        let book = containers.Book.new(move rest, 1)
+        if book.page(1) is .Some(page) { assert page.get(0).id() == 4 }
+        book.release()
+        assert mint.out() == 0
+    }
+}
+
+priv fn everything() needs { containers.Rust } {
+    exercise(order)
+    exercise(large)
+    exercise({ i => Wide { id: i, name: name_of(i) } })
+    exercise({ i => i })
+    pages(order)
+}
+
+test "each value of a list ends once" {
+    provide { containers.Rust } {
+        for _ in 0..20 { everything() }
+        let before = containers.heap_in_use()
+        for _ in 0..20 { everything() }
+        // The threads that sort keep a little for later.
+        assert containers.heap_in_use() < before + 16_000
+    }
+}
+
+/// Nothing reads the values after the call, which is put in place here: they live until it ends all the same.
+test "values that only the call needs" {
+    provide { containers.Rust } {
+        let seen: Vec<Order> = []
+        let list: Vec<Order> = [order(4), order(3)]
+        containers.each_copy(order(1), [order(2)], .Some([order(9)]), mut list) { move value => seen.push(move value) }
+        assert seen == [order(1), order(2), order(9), order(3), order(4)]
+        let seen: Vec<Wide> = []
+        let list: Vec<Wide> = [Wide { id: 2, name: name_of(2) }]
+        containers.each_copy(Wide { id: 1, name: name_of(1) }, [], .None, mut list) { move value => seen.push(move value) }
+        assert seen == [Wide { id: 1, name: name_of(1) }, Wide { id: 2, name: name_of(2) }]
+    }
+}

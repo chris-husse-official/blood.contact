@@ -1,0 +1,193 @@
+/// Data of any size by value: every type that a stream can hold, in both directions.
+namespace nestedapp
+
+/// Rust makes a value of every type, Blood reads it and writes it, and Rust compares.
+test "everything_comes_back" {
+    provide { nested.Rust } {
+        for n in 0..12 {
+            let all = nested.make(n)
+            assert nested.is_made(all, n)
+            assert nested.same(all) == all
+        }
+        // More than Rust keeps for the next result.
+        let large = nested.make(200)
+        assert nested.is_made(large, 200)
+        large.points[199] = nested.Point { x: 199.0, y: -0.5, tag: 0 }
+        assert !nested.is_made(large, 200)
+    }
+}
+
+test "parts_are_what_rust_made" {
+    provide { nested.Rust } {
+        let all = nested.make(11)
+        assert all.small == (-1, -32768, -2147483648, -9223372036854775808)
+        assert all.large == (255, 65535, 4294967295, 18446744073709551615)
+        // The largest and the smallest number of the target.
+        assert all.sizes == (18446744073709551615, -9223372036854775808) || all.sizes == (4294967295, -2147483648)
+        assert all.yes && all.letter == 129408 && all.cow == "cow" && all.unit == ()
+        assert all.text == "aaaaaaaaaaa" && all.maybe == .Some(.Some(all.text.clone())) && all.outcome == .Err(all.text.clone())
+        assert all.bytes == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] && all.bools[..4] == [true, false, false, true]
+        assert all.counts[10] == 10 && all.points[3] == nested.Point { x: 3.0, y: -0.5, tag: 3 }
+        assert all.lists[2] == ["", "a"] && all.three == ["a", "héllohéllo", "你好 🦀你好 🦀你好 🦀"] && all.hash[39] == 39
+        assert all.by_name.lookup("2") == .Some([2, 2]) && all.by_name.len() == 11
+        // In the order that both languages derive.
+        let keys = all.by_key.keys_cloned()
+        assert keys[..4] == [.Id(0), .Id(3), .Id(6), .Id(9)] && keys[5] == .Name { text: "\u{0}\u{0}\u{0}\u{0}", part: .Some(std.text.Char('é')) }
+        assert all.names.contains("4") && !all.names.contains("11")
+        assert all.keys.contains((2, .Nothing))
+    }
+}
+
+test "arguments_side_by_side" {
+    provide { nested.Rust } {
+        let tree: nested.Tree = .Many([.Text("x"), .Boxed(Box.new(.Leaf))])
+        assert nested.mixed(["a", "é"], 7, tree, "name", ["c"], .Some("d")) == "a+é+c+d 7 Many([Text(\"x\"), Boxed(Leaf)]) name"
+        assert nested.mixed([], 0, .Leaf, "", [], .None) == " 0 Leaf "
+        assert nested.joined("kept", [1, 2], [3], [nested.Point { x: 1.0, y: 2.0, tag: 3 }, nested.Point { x: 0.5, y: 0.0, tag: 0 }]) == "kept [1, 2] [3] 4.5"
+        assert nested.joined("", [], [], []) == " [] [] -0"
+        assert nested.beside_a_box(Box.new(1u64), 2, .Some(Box.new((Box.new(3u64), 4u64)))) == "1 2 Some((3, 4))"
+    }
+}
+
+test "blocks_as_arguments" {
+    provide { nested.Rust } {
+        assert nested.sum(.None) == 0 && nested.sum(.Some([])) == 0
+        // Any number of bytes in the last word.
+        for n in [1u64, 7, 8, 9, 100_000] {
+            let bytes: Vec<u8> = [(i % 256).to_u8() for i in 0..n]
+            let sum: u64 = 0
+            for b in bytes { sum += b.to_u64() }
+            assert nested.sum(.Some(bytes)) == sum
+        }
+        let on = nested.Marked { id: 1, on: true, at: nested.Point { x: 10.0, y: 0.0, tag: 100 } }
+        let off = nested.Marked { id: 5, on: false, at: nested.Point { x: 7.0, y: 0.0, tag: 7 } }
+        assert nested.marked([[on, off, on], [], [off], [on]]) == 333
+    }
+}
+
+/// A literal is a number, and only some numbers are a `char`.
+priv fn letter(code: u32) -> std.text.Char { std.text.Char(code) }
+
+test "chars_tuples_and_arrays" {
+    provide { nested.Rust } {
+        assert nested.next_letter(letter('a')) == 'b' && nested.next_letter(letter('🦀')) == 129409 && nested.next_letter(letter('\u{10ffff}')) == '\u{0}'
+        assert nested.swapped((-7, letter('é')), [1.5, 2.5, -0.5]) == ([-0.5, 2.5, 1.5], (letter('é'), -7))
+        let cell = nested.Cell { at: (1, 2), mark: letter('你'), rgb: [10, 20, 30] }
+        assert nested.moved(cell, (10, 20), .None) == nested.Cell { at: (11, 22), mark: letter('你'), rgb: [10, 20, 30] }
+        assert nested.moved(cell, (0, 0), .Some([2, 0, 0])).rgb == [30, 10, 10]
+        assert nested.halves("") == .Some(("", [[], []])) && nested.halves("é") is .None
+        assert nested.halves("abcd") == .Some(("ABCD", [[97, 98], [99, 100]]))
+        assert nested.total([(2, 10), (3, 100)], [letter('a'), letter('🦀')]) == (320, "a🦀") && nested.total([], []) == (0, "")
+        assert nested.no_tabs("a\tb") == "a b" && nested.no_tabs("") == "" && nested.no_tabs("a long text that has no tab in it") == "a long text that has no tab in it"
+    }
+}
+
+/// None of these need a buffer.
+test "plain_arguments_are_not_allocated" {
+    provide { nested.Rust } {
+        let cell = nested.Cell { at: (0, 0), mark: letter('x'), rgb: [1, 2, 3] }
+        let c = letter('a')
+        let before = std.perf.heap_allocs()
+        for _ in 0..100 {
+            cell = nested.moved(cell, (1, 2), .Some([1, 2, 0]))
+            let (three, pair) = nested.swapped((1, c), [1.0, 2.0, 3.0])
+            c = nested.next_letter(pair.0)
+            assert three[0] == 3.0
+        }
+        assert std.perf.heap_allocs() == before && cell.at == (100, 200) && cell.rgb == [2, 3, 1] && c == 197
+    }
+}
+
+/// A part of a text that a result has next to other things.
+fn first_head(text: str) -> view str from { text } needs { nested.Rust } { nested.heads(text, "").0 }
+
+test "tuples_that_borrow" {
+    provide { nested.Rust } {
+        assert first_head("été 🦀") == "été"
+        let (text, other) = ("one two".clone(), "three four".clone())
+        let (head, (rest, bytes)) = nested.heads(text, other)
+        assert head == "one" && rest is .Some(word) && word == "three" && bytes == 17
+        assert nested.heads("", "").1.1 == 0 && nested.heads("", "").1.0 is .None
+    }
+}
+
+test "lists_and_failures" {
+    provide { nested.Rust } {
+        assert nested.points(3)[2] == nested.Point { x: 2.0, y: 0.0, tag: 7 }
+        assert nested.words("one two") == ["one", "two"]
+        assert nested.some_words("") is .None && nested.some_words("one") == .Some(["one"])
+        assert (try nested.check([])) is .Err(e) && e == .Nothing
+        assert (try nested.check(["a", "b!", "c!"])) is .Err(e) && e == .Items { bad: ["b!", "c!"] }
+        assert nested.check(["bb", "a"])?.get_cloned("bb") == .Some(2)
+    }
+}
+
+test "methods_of_data" {
+    provide { nested.Rust } {
+        let tree: nested.Tree = .Pair { left: Box.new(.Text("l")), right: .Some(Box.new(.Text("r"))) }
+        assert tree.texts() == ["l", "r"]
+    }
+}
+
+test "deep_values" {
+    provide { nested.Rust } {
+        assert nested.depth(nested.deep(2000)) == 2000
+        assert nested.levels(nested.big(50)) == 50
+    }
+}
+
+/// A value nested too deeply ends the program before the stack does: here for a result, in the next test for an
+/// argument, whichever of the two languages gets there first.
+test "too_deep_results_trap" {
+    provide { std.test.TrapChild } {
+        provide { nested.Rust } {
+            std.test.expect_trap_msg("assertion_failed", { => let _ = nested.deep(1000000) })
+            std.test.expect_trap_msg("assertion_failed", { => let _ = nested.big(3000) })
+        }
+    }
+}
+
+priv fn deep(levels: u64) -> nested.Tree {
+    let tree: nested.Tree = .Leaf
+    for _ in 0..levels { tree = .Boxed(Box.new(move tree)) }
+    tree
+}
+
+priv fn big(levels: u64) -> nested.Big {
+    let big = nested.Big { pad: [7; 1024], next: .None }
+    for _ in 1..levels { big = nested.Big { pad: [7; 1024], next: .Some(Box.new(move big)) } }
+    big
+}
+
+test "too_deep_arguments_trap" {
+    provide { std.test.TrapChild } {
+        provide { nested.Rust } {
+            std.test.expect_trap_msg("assertion_failed", { => let _ = nested.depth(deep(1000000)) })
+            std.test.expect_trap_msg("assertion_failed", { => let _ = nested.levels(big(3000)) })
+        }
+    }
+}
+
+/// What a thread has room for depends on its own stack, here one of a megabyte.
+test "small_stacks" {
+    provide { nested.Rust, std.sys.Threads.Live, std.test.TrapChild } {
+        assert on_thread(Job { trees: 500, bigs: 5, own: 5 }) == 510
+        std.test.expect_trap_msg("assertion_failed", { => let _ = on_thread(Job { trees: 100_000, bigs: 1, own: 1 }) })
+        std.test.expect_trap_msg("assertion_failed", { => let _ = on_thread(Job { trees: 1, bigs: 300, own: 1 }) })
+        std.test.expect_trap_msg("assertion_failed", { => let _ = on_thread(Job { trees: 1, bigs: 1, own: 300 }) })
+    }
+}
+
+/// How deep the values are that a thread takes from Rust, and the one that it gives to Rust.
+@derive(Copy)
+priv struct Job { priv trees: u64, priv bigs: u64, priv own: u64 }
+
+priv fn on_thread(job: Job) -> u64 needs { std.sys.Threads, nested.Rust } {
+    let small = std.sys.Thread.Options { stack_bytes: .Some(1 << 20) }
+    match std.sys.Thread.spawn(job, small, { move job =>
+        nested.depth(nested.deep(job.trees)) + nested.levels(nested.big(job.bigs)) + nested.levels(big(job.own))
+    }) {
+        .Ok(thread) => std.sys.Thread.join(move thread)
+        .Err(_) => 0
+    }
+}

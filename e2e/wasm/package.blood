@@ -1,0 +1,10 @@
+Package {
+    name: "wasmapp", src: "src"
+    ffi: Ffi {
+        symbols: ["texts_and_lists", "panics"]
+        rust: Rust {
+            dir: "rust-out"
+            targets: [RustTarget { target: "wasm32-wasi", dir: "rust-wasi" }, RustTarget { target: "wasm32-unknown", dir: "rust-web" }]
+        }
+    }
+}

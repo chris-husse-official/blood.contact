@@ -1,0 +1,209 @@
+# The bridge: how Blood calls a Rust crate
+
+What the code does now: `driver/`, `cargo-blood/`, and in the fork of Blood `compiler/rustimport/` and `std/rust/`. The
+[design](superpowers/specs/2026-12-30-blood-rust-interop-design.md) says why it is so, [porting.md](porting.md) how a crate is brought over,
+[status.md](status.md) what works and what does not. Where the design says something else, this page holds.
+
+`schema_version` of the view is **7** (`RUST_VIEW_SCHEMA` in the fork). It stands for the calling convention as well: another number is refused,
+and after a change of either side every library has to be built again with `cargo blood build`.
+
+## 1. From a crate to a Blood package
+
+```
+bridge crate (Rust, with marks) -- cargo blood build --> rust-out/libblood_rust.a + rust-out/view.bview.json -- blood --> program
+```
+
+- `cargo blood build [-p CRATE] [--target T] [--out DIR]` builds **one** crate, with all of its dependencies, into one static library. `DIR` is
+  `rust-out` if it is not named. It runs cargo with `blood-rustc` (the driver) as the compiler of that crate.
+- A Blood package imports one library: `ffi: Ffi { rust: Rust { dir: "rust-out" } }`. For wasm it lists a directory for each target:
+  `targets: [RustTarget { target: "wasm32-wasi", dir: "rust-wasi" }]`. The directory has to be inside the package.
+- Only the package that is built can import a library. A dependency with one is refused.
+- The name of the crate (`[lib] name`) is the namespace in Blood, and its service is `Rust`: `needs { rx.Rust }`, `provide { rx.Rust }`.
+- Blood makes its source from the view in memory. Nothing is generated on disk.
+- Blood refuses the library if it does not fit the view, is for another target, or if a local source file listed in the view has changed or is not
+  where the view says. The message says to run `cargo blood build` again. So a `rust-out/` cannot be copied elsewhere.
+- Environment variables are not in the view. `BLOOD_CPU` says for which CPU both the crate and the program are compiled (`x86-64-v3` if it is not set);
+  `RUSTFLAGS` win over it. Use the same value for both: nothing compares them.
+
+## 2. The marks
+
+Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell cargo about the name:
+`[lints.rust] unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }`.
+
+| Mark | On | Meaning |
+|---|---|---|
+| `blood::visible` | a struct, an enum, a free `pub fn` of this crate | All public methods come along. One that cannot cross is a **compile error**, unless it has `blood::skip` |
+| `blood::expose` | `pub use` of a type or function of another crate, `pub type` | What can cross comes along. The rest is left out **with a note** |
+| `blood::skip` | a public method of a `visible` type | Left out on purpose |
+| `expose(methods = [a, b])` | as `expose` | Only these. One that cannot cross is a compile error |
+| `expose(traits = [A, B])` | as `expose` | Also the methods of these traits. They have to be in scope (`pub use`) and have no parameters of their own |
+| `visible(data)`, `expose(data)` | as above | The type crosses by value, with every type that it reaches. A part that Blood cannot see into is an error that names the path to it |
+| `expose(as = Num)` | `pub use` of a type | Inside data, `Num` stands for it. Needs `From` in both directions: `From<&Theirs> for Num`, `From<Num> for Theirs` |
+| `expose(exact = [u64])` | `pub type` with a type parameter | Real instances for these whole numbers, as fast as in Rust. Each one multiplies the time to build |
+| `blood::block_on` | one `fn block_on<F: Future>(f: F) -> F::Output` | How to wait for a future. Without it no `async` function crosses |
+| `blood::spawn` | one `fn spawn<F: Future<Output = ()> + Send + 'static>(f: F)` | How to let one run. Gives the `start_` forms |
+| `blood::enter` | one `fn enter()` | Runs before every call that is not `async`, and every drop: for a runtime that has to be there. For tokio take the body from `conformance/aio/src/lib.rs`: nothing checks that it enters one |
+
+- **A generic type needs a name with its parameters**, `pub type Table<K: Hash + Eq, V> = IndexMap<K, V>;`, and so does each of its iterators, guards and
+  entries. The bounds written there are the bounds in Blood. Give all aliases of one family the same bounds (section 6).
+- Every exposed type gets these methods from its `impl`s: `next` (`Iterator`), `to_string` (`Display`), `duplicate` (`Clone`), `eq`, `cmp`, `hash`, `default`,
+  `from_str`.
+- What is generic over a trait that Blood has no values for (`impl RangeBounds`, `impl IntoResponse`) needs a free function by hand.
+- `cargo blood build` prints what it leaves out and why, and the view has the same list under `skipped`.
+
+## 3. How a Rust type looks in Blood
+
+| Rust | Blood |
+|---|---|
+| numbers, `bool`, `()`, `char`, `Ordering`, `Duration` | the same; `usize` is `u64` on every target. Not `u128`, `i128` |
+| struct or enum with all fields public | the same struct or enum, by value, also if it contains itself |
+| `Vec`, `VecDeque`, `HashMap`, `BTreeMap`, sets, `Box`, `Option`, `Result`, tuples, arrays of such | Blood's own: `Vec`, `Map`, `BTreeMap`, .. |
+| `&str`, `String`, `Cow<str>` | `view str` as a result that borrows, else `str` |
+| `&[T]` of numbers or C structs | `[T]` |
+| anything with a private field: an **object** | `T`: `linear`, or used like one. Ends with `x.release()`, once |
+| a `Copy` type with private fields | a `Copy` struct that holds its bytes |
+| `&T`, `&mut T` of an object, as a result | `TRef` (copies, no release), `TMut` (has to be released) |
+| `Result<T, E>` | `T`, and the function `fails { E }` |
+| `E` that is data | the same struct or enum; any other error is `E { message: str }`, its `Display` |
+| `X<'a>` that borrows from an argument | a value that the checker ties to that argument |
+| an iterator: anything with `next(&mut self) -> Option<X>` | works in `for`, which also ends it |
+| `T`, a type parameter | any type of Blood that is `Portable`, `Shareable`, `Storable`, and objects that are `Send + Sync` |
+| `&mut T`, as a result | `Place<T>`: `get`, `set`, `replace`, `with({ mut v => .. })`, `release`. Used up by one of the last four |
+| `&[T]`, as a result | `Values<T>`, for a `for` |
+| `T: Serialize`, `T: DeserializeOwned` | any type of Blood with `std.Serde` |
+| a closure that Rust uses during the call | a closure: `list.retain({ x => x > limit })` |
+| a closure that Rust keeps (`'static`, `Send`, `Box<dyn Fn>`) | a state and a function that captures nothing: `button.on_click(move seen, { mut seen, x => .. })`. `<name>_with_end` also takes what ends the state |
+| `Box<dyn Fn(A) -> R>`, `impl Fn`, `impl Iterator` as a result | an object, if the crate has a `pub type` for the box; a closure has the method `call` |
+| `async fn fetch` | `fetch(..)` waits. `start_fetch(..)` gives an operation: `wait`, `cancel`, `is_finished`, `wait_timeout`, `wait_cancel`, `pending` for `wait_any` |
+
+Operators and traits of Blood do not apply to objects: it is `a.eq(b)`, `a.to_string()`, `a.duplicate()`. The message for `a == b` says so.
+
+Bounds of a type parameter: `Clone` is `std.Clone`, `Eq` `std.Eq`, `Ord` `std.Ord`, `Hash` `std.Hash`, `Debug` and `Display` both `std.Show`, `Default` `std.Default`, `Copy`
+`std.Copy`, serde's `std.Serde`. Without `Clone`, a value may be one that has to be ended: `std.Ends`, which objects have and `@derive(std.Ends)` gives.
+
+### Where each kind can stand
+
+`y` works, `-` is refused by the driver with a reason. "Given" is what a closure of Blood's gets, "answer" what it gives back. Made with a generated crate of 71 kinds in 17
+positions on 2027-01-01: 659 of the 1,207 cells work as far as `blood check` says, 547 are refused, one is broken. These columns stand for all 17: `Option` and `Ok` of a result and an `async` result
+take what a result takes, an `async` function what a function takes, a closure that Rust keeps what a lent one does.
+
+| Kind | parameter | `Option` of it | in a tuple parameter | result | in a tuple result | `Vec` of it, result | given | answer |
+|---|---|---|---|---|---|---|---|---|
+| number, `char`, `Duration`, plain struct or enum, tuple, array | y | y | y | y | y | y | y | y |
+| `String`, `Vec<number>`, `Vec<String>`, `HashMap`, data | y | y | y | y | y | y | y | y |
+| `Cow<str>` | y | y | y | y | y | y | y | - |
+| `&str`, `&[number]`, `&[plain]`, `&plain` | y | y | - | y | y | - | y | - |
+| `&data`, `&[String]` | y | - | - | - | - | - | - | - |
+| `&mut plain` | - | - | - | - | - | - | y | - |
+| `&mut [number]`, `&mut String`, `&mut Vec<number>` | y | - | - | - | - | - | - | - |
+| object, `Copy` object, generic object | y | y | - | y | y | - | y | y |
+| `&Object` | y | y | - | y | y | - | y | - |
+| `&mut Object` | y | - | - | y | - | - | y | - |
+| object that borrows, `X<'a>` | y | **broken** | - | y | y | - | y | - |
+| `T`, `Vec<T>` | y | y | y | y | y | `T` only | y | y |
+| `(T, u32)`, `[T; 2]` | y | y | y | y | y | - | y | y |
+| `&T` | y | - | - | y | y | - | y | - |
+| `&mut T` | - | - | - | y | y | - | y | - |
+| `&[T]` | y | y | - | y | y | - | y | - |
+| `&mut [T]`, `&mut Vec<T>` | y | - | - | - | - | - | - | - |
+| `S` with serde alone | y | y | - | y | y | y | - | - |
+| `Vec<S>` | y | - | - | y | y | - | - | - |
+| `Vec<(T, u32)>`, `Vec<Object>`, `&[Object]`, `Box<Object>`, `Arc<Object>`, `&[&str]`, `Vec<&str>`, `u128`, `&Path`, `Range`, `NonZero` | - | - | - | - | - | - | - | - |
+
+As the error of a `Result`, data and `T` cross as they are, and an error of another crate as its text. An object, a list of plain structs and a tuple with a `T` in it cannot be one.
+
+`e2e/kinds` tests kinds inside tuples, arrays and options in 21 places; `just kinds` makes more of them. What it refuses is listed with reasons in
+`target/e2e/kinds/refused.tsv`. The broken cell is in [status.md](status.md).
+
+## 4. The call
+
+One `extern "C"` function for each exposed function, and one for each object type that drops it. The same on every target.
+
+```
+__blood_<crate>__<Owner>__<name>([sizes], [glue..], [out: *mut u64], <slots>, <arguments>) -> Reply { status: u64, word: u64 }
+__blood_<crate>__<Type>__drop([sizes], object: *mut T) -> Reply
+```
+
+| `status` | |
+|---|---|
+| 0 | the result; its first word is `word` |
+| 1 | the error of a `Result`; its first word is `word` |
+| 2 | Rust panicked, or a number did not fit `usize`. Blood traps |
+
+- **Words.** Rust writes a result as `u64` words and Blood reads them. Blood never looks at Rust's layout. A scalar is one word, a struct its fields in order, an
+  enum or `Option` its number and then room for the largest variant, a text or list address and length, an owned one also the capacity.
+- **`out`** is there only if the result or the error has more than one word. Word `k >= 1` is at `out[k]`; `out[0]` is not written.
+- **Slots:** one for each object in the result, in the order of the type. Rust writes the object there, and only if the result has it.
+- **Arguments.** Plain data: its words, each a `u64` parameter if there are at most four (`REGISTER_WORDS`, a constant in both `driver/src/wrappers.rs` and
+  `compiler/rustimport/render.blood`), else one pointer to them. Texts and lists: address and length. Objects: the address of their storage; by value they are moved out, whatever
+  the status is. `Copy` objects of up to four words: their bytes as `u64`s. An `Option` of a text, list or object: a `bool` in front.
+- **Owned buffers** in a result are blocks of `malloc` that belong to Blood from then on.
+- **`&mut String`, `&mut Vec<number>`:** the value goes in as a copy and comes back through `a<i>_out`, three words.
+
+**Data of any size** (texts in structs, lists of structs, maps, trees) is a stream: `u64` words and one buffer for all texts, written and read once from front to back. The
+table is at the top of `driver/src/parcel.rs`. A result is six words (address and length of both buffers, and both capacities). With capacities of 0 the buffers belong to the thread
+and hold until its next result; else Blood gives the six words back to `0release`. All streamed arguments of a call share one stream after the other arguments. For types
+that contain themselves both sides look at the stack before each level.
+
+**Type parameters** (`driver/src/erased.rs`). Rust has one instance for all types of Blood: `Any<N, P>`, the value's own words (`N` is 1, 3 or 8; what is
+larger is in a box of Blood's) and the address of a function of Blood that knows the type, the **glue**. `Bits<N, P>` is the same for `T: Copy`.
+
+- In front of the other parameters come `sizes`, one byte for each type parameter, and the glue of each parameter that an argument is made of.
+- A value crosses as 8 words. `&T` in a result is its address.
+- The glue is `(operation, a, b, null) -> u64`. Operations: 0 end, 1 clone, 2 equal, 3 compare, 4 hash, 5 end of a hash, 6 to 9 lists (fill, empty, give, end), 10 show, 11 end of
+  show, 12 default, 16 write, 17 describe, 18 end of those, 19 read, 20 id of the type.
+- An operation that the function which put the value in did not ask for traps with `std.rust.not_asked`.
+- An `exact` number has a "size" of its own above 8, and real instances behind it.
+
+**Serde alone** as the bounds of a parameter takes a faster way: words, texts and a description of the type (`driver/src/serde_bridge.rs`, `std/serde.blood`). If the function
+also needs `Eq`, `Ord`, `Hash` or a container of `T`, serde goes through the glue.
+
+**Closures** (top of `driver/src/closures.rs`): a C function and its context. Each word of an argument is a parameter of the C function. Its `Reply` has other numbers: 0 no answer because Blood
+unwinds, 1 done or `Ok`, 2 `Err`, 3 the answer is in Rust's room, `1 + n` variant `n`. A closure that Rust keeps comes with its state, 16 words that Rust owns and ends once.
+
+**Operations** (top of `driver/src/operations.rs`): `0start_..` gives the operation, `0wait_..` its result and ends it, `0wait_for` asks with a time limit, `0cancel` drops the future where it waits. `first`, `listen` and
+`leave` are behind `wait_any`. Each operation ends exactly once.
+
+## 5. The view
+
+`view.bview.json`, written by `driver/src/view.rs`, read by `compiler/rustimport/`.
+
+| Field | |
+|---|---|
+| `schema_version`, `crate`, `rustc`, `target`, `lib_digest` | the digest is BLAKE3 of the library |
+| `sources` | local files with their digests, relative to the view. No crates of the registry: `Cargo.lock` is in the list |
+| `types` | `struct`, `enum` (with `stream`, `recursive`, `key` if so), `object` (`size`, `drop`, `send`, `sync`, `lifetimes`, `elements`), `inline` (`Copy` with private fields), `message` (an error as its text) |
+| `functions` | `owner`, `name`, `symbol`, `params`, `result`, `error`, `borrows`; and if there is a reason `lent_symbol`, `generics`, `elements`, `async` |
+| `skipped` | `item`, `reason` |
+| `helpers`, `exact`, `stream`, `operations`, `values` | only if a function needs them |
+
+- `borrows` has a list for each lifetime in the result: `{"param": i}` is the borrow of that parameter, `{"param": i, "lifetime": n}` one that its type passes on. An empty list is `'static`.
+- `async` is `{"start": null}` or has the type of the operation, its symbols, and which parameters are `lent` to it and which are `taken` and come back.
+- `elements` are type parameters with what they `need`; `generics` those that only serde reads or writes.
+- A size holds for one target. Nothing else in the view tells of a layout.
+
+## 6. Safety
+
+What a crate's author and a Blood program can rely on: safe Blood code causes no undefined behaviour through an import of safe Rust. What the bridge cannot make safe, it refuses.
+
+- **Borrows.** What borrows in Rust is a view in Blood, tied to what it borrows from. Changing, moving or ending that while the view lives is refused. What comes out of a `&mut` keeps the object from
+  being read, too. Refused in the driver: a result that borrows from a temporary copy, from nothing, or through a lifetime that links two parameters in a way that Blood cannot follow.
+- **Ends.** An object ends once, on every way out. `defer x.release()` is the usual form.
+- **Threads.** `Send` and `Sync` come from rustc. An object without them cannot reach another task.
+- **Panics.** A panic in Rust is caught and is a trap in Blood. On wasm32 it ends the machine. A trap of Blood inside a closure that Rust calls ends the program.
+- **Types apart.** All types of Blood are one type to Rust. So the driver looks through the finished library and refuses it if something asks for the `TypeId` of a type with a value of Blood in it
+  (`told_apart.rs`), or keeps code that can make such a value (`makers.rs`). One such function stops the build of the whole library.
+- **Same bounds for one family of aliases.** A value has only the operations of the function that put it in. With `Entry<K, V>` beside `IndexMap<K, V: PartialEq>`, a value from `or_insert` traps in `map.eq`.
+  The driver does not see it yet.
+- **Not covered:** `unsafe` inside the crate, stack overflow inside Rust (ends the program without a word), and what a C program does with a Blood library.
+
+## 7. Changing the bridge
+
+- A new kind of value: try it in every column of the table above, inside a closure, and in an `async` function. Add it to `LEAVES` or `BORROWS` in `e2e/kinds/generate.py`, and run `just kinds`.
+- No name of a crate or of a test in the driver, the compiler or `std`.
+- A new need of a type parameter: a row in `TRAITS` of `erased.rs`, an arm in `blood_trait` and in `glue_source` of `compiler/rustimport/elements.blood`.
+- A new wrapper through which Rust can make a `T` has to call `expect` (`erased.rs`), or the library is refused.
+- What Rust gets as an address has to live to the end of the call: `std.rust.hold`.
+- A name of a local in generated Blood comes from `fresh`.
+- If the two sides no longer understand each other, raise `schema_version` in `driver/src/view.rs` and `RUST_VIEW_SCHEMA` in the fork
+  (`compiler/drive_core/workspace/manifest/rust.blood`).

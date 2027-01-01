@@ -1,0 +1,92 @@
+/// How an operation ends when it doesn't finish: a panic, `cancel`, a runtime that stops.
+namespace netapp
+
+/// What a program writes that runs `run`, and which ends with a trap. A fork copies no threads, so it needs a runtime
+/// of its own.
+priv fn trapped(trap: str = "assertion_failed", run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts, net.Rust } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        net.use_second_runtime()
+        run()
+        std.os.eprint("still running") ?? ()
+    }?
+    std.test.assert_msg(std.sys.wait_exit(status) is .Code(code) && code == 101, said)
+    std.test.assert_msg(said.contains("blood trap: $trap") && !said.contains("still running"), said)
+    said
+}
+
+test "panics_trap_where_blood_waits" {
+    provide { std.test.TrapChild, std.os.Libc, net.Rust } {
+        let called = trapped() { net.panic_after(1, "in a call") }?
+        assert called.contains("in a call")
+        let started = trapped() {
+            let bad = net.start_panic_after(1, "in a task")
+            // The runtime and other operations go on.
+            assert net.start_nap(20).wait() == 20 && bad.is_finished() && net.nap(1) == 1
+            std.os.eprint("so far") ?? ()
+            bad.wait()
+        }?
+        assert started.contains("in a task") && started.contains("so far")
+    }
+}
+
+test "a_panic_can_be_thrown_away" {
+    provide { net.Rust } {
+        let bad = net.start_panic_after(0, "nobody asks (this message is expected)")
+        assert bad.wait_timeout(std.time.seconds(60))
+        bad.cancel()
+    }
+}
+
+test "a_runtime_that_stops_traps_where_blood_waits" {
+    provide { std.test.TrapChild, std.os.Libc, net.Rust } {
+        let before = trapped() {
+            let nap = net.start_nap(600_000)
+            assert !nap.wait_timeout(std.time.millis(5))
+            net.stop_second_runtime()
+            assert nap.is_finished()
+            std.os.eprint("so far") ?? ()
+            let _ = nap.wait()
+        }?
+        assert before.contains("the runtime has dropped an operation that Blood waits for") && before.contains("so far")
+        let after = trapped() {
+            net.stop_second_runtime()
+            let _ = net.start_nap(1).wait()
+        }?
+        assert after.contains("the runtime has dropped an operation that Blood waits for")
+    }
+}
+
+/// After `cancel` Rust uses nothing of what the operation was started with, so that can go.
+test "cancel_gives_the_objects_back" {
+    provide { net.Rust } {
+        for i in 0..200 {
+            let s = net.Shouter.new(1)
+            let next = s.start_next()
+            // Some are waiting in the runtime by now, and some are not.
+            if i % 3 == 0 { let _ = next.wait_timeout(std.time.nanos(20_000)) }
+            next.cancel()
+            assert (try s.send("a")) is .Ok(_)
+            assert s.next() == .Some("A")
+            s.release()
+        }
+    }
+}
+
+/// A trap in a closure ends the program, whoever has called it: no thread of the runtime goes on without it.
+test "a_trap_in_a_task_ends_the_program" {
+    provide { std.test.TrapChild, std.os.Libc, net.Rust } {
+        let said = trapped("bounds_check") {
+            let numbers: Vec<u64> = [1, 2]
+            let task = net.spawn_task((move numbers, 2u64), { move state => "${state.0[state.1]}" })
+            let _ = net.join(move task)
+            let _ = net.nap(600_000)
+        }?
+        assert !said.contains("panicked")
+        // A thread of the runtime must not wait for the runtime, and tokio refuses it.
+        let waits = trapped() {
+            let task = net.spawn_task((), { move _ => "${net.nap(1)}" })
+            let _ = net.join(move task)
+        }?
+        assert waits.contains("Cannot start a runtime from within a runtime")
+    }
+}

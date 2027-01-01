@@ -1,0 +1,137 @@
+# The tests of indexmap that do not pass from Blood, and why.
+
+[[gap]]
+gap = "unsized-object"
+stops = [
+    "no method `.as_slice`",
+    "no method `.as_mut_slice`",
+    "no method `.into_boxed_slice`",
+    "no method `.get_range`",
+    "no method `.get_range_mut`",
+    "no method `.index_range`",
+    "no method `.select_nth_unstable_keys`",
+    "no trait impl providing `new` for `indexmap_port.map.MapSlice",
+    "no trait impl providing `new_mut` for `indexmap_port.map.MapSlice",
+]
+tests = [
+    "map::slice::tests::slice_get_index_mut",
+    "map::slice::tests::slice_get_range",
+    "map::slice::tests::slice_index",
+    "map::slice::tests::slice_index_mut",
+    "map::slice::tests::slice_new",
+    "map::slice::tests::slice_new_mut",
+    "map::slice::tests::slice_split_at_checked",
+    "map::slice::tests::slice_split_at_mut_checked",
+    "map::slice::tests::slice_split_first",
+    "map::slice::tests::slice_split_first_mut",
+    "map::slice::tests::slice_split_last",
+    "map::slice::tests::slice_split_last_mut",
+    "map::tests::get_range",
+    "map::tests::get_range_mut",
+    "map::tests::insert_sorted_by",
+    "map::tests::insert_sorted_by_key",
+    "map::tests::into_boxed_slice",
+    "map::tests::shift_remove_entry",
+    "map::tests::shift_remove_full",
+    "map::tests::shift_shift_remove_index",
+    "map::tests::sorted_unstable_by",
+    "set::slice::tests::slice_index",
+    "set::slice::tests::slice_split_at_checked",
+    "set::tests::drain",
+    "set::tests::get_range",
+    "set::tests::retain",
+    "set::tests::shift_remove_full",
+    "set::tests::shift_remove_index",
+    "set::tests::shift_take",
+    "set::tests::sort_by",
+    "set::tests::sort_by_cached_key",
+    "set::tests::sort_by_key",
+    "set::tests::sort_unstable",
+    "set::tests::sort_unstable_by",
+    "set::tests::sort_unstable_by_key",
+    "set::tests::sorted_unstable_by",
+    "set::tests::split_off",
+    "set::tests::swap_take",
+    "src/map.rs - map::IndexMap<K,V,S>::pop_if (line 1169)",
+    "src/map/iter.rs - map::iter::Keys<'_,K,V> (line 395)",
+    "src/set.rs - set::IndexSet<T,S>::pop_if (line 925)",
+    "tests/quick.rs - select_nth_unstable",
+]
+
+[[gap]]
+gap = "borrowed-default"
+stops = [
+    "no impl of `std.Default` for `indexmap.",
+]
+tests = [
+    "map::tests::iter_default",
+    "set::tests::iter_default",
+]
+
+[[gap]]
+gap = "partial-order"
+stops = [
+    "false != true",
+]
+tests = [
+    "map::tests::is_sorted_trivial",
+    "set::tests::is_sorted_trivial",
+]
+
+[[gap]]
+gap = "borsh"
+stops = [
+    "no method `.to_borsh`",
+    "no trait impl providing `from_borsh`",
+]
+tests = [
+    "borsh::borsh_tests::map_borsh_roundtrip",
+    "borsh::borsh_tests::set_borsh_roundtrip",
+]
+
+[[gap]]
+gap = "equivalent"
+stops = [
+    "expected `(str, str)`, found `indexmap_port.tests.Pair<str, str>`",
+]
+tests = [
+    "tests/equivalent_trait.rs - test_lookup",
+]
+
+[[internal]]
+why = "`Core` is private: it is what a map and a set are made of"
+tests = [
+    "inner::assert_send_sync",
+]
+
+[[rust-only]]
+why = "Asks the Rust compiler whether a type is `Send` and `Sync`. The driver asks it the same for every exposed type."
+tests = [
+    "map::entry::assert_send_sync",
+    "map::raw_entry_v1::assert_send_sync",
+]
+
+[[rust-only]]
+why = "The syntax of the crate's macros, and what is in scope where they are expanded"
+tests = [
+    "tests/macros_full_path.rs - test_create_map",
+    "tests/macros_full_path.rs - test_create_set",
+    "tests/macros_full_path.rs - test_map_shadow",
+    "tests/macros_full_path.rs - test_map_shadow_default",
+    "tests/macros_full_path.rs - test_set_shadow",
+    "tests/macros_full_path.rs - test_set_shadow_default",
+    "src/macros.rs - macros::indexmap (line 77)",
+    "src/macros.rs - macros::indexmap_with_default (line 25)",
+    "src/macros.rs - macros::indexmap_with_default (line 6)",
+    "src/macros.rs - macros::indexset (line 184)",
+    "src/macros.rs - macros::indexset_with_default (line 111)",
+    "src/macros.rs - macros::indexset_with_default (line 130)",
+]
+
+[[rust-only]]
+why = "Attributes for serde's derive on a struct of Rust's"
+tests = [
+    "src/map/serde_seq.rs - map::serde_seq (line 10)",
+    "src/map/serde_seq.rs - map::serde_seq::deserialize (line 120)",
+    "src/map/serde_seq.rs - map::serde_seq::serialize (line 67)",
+]

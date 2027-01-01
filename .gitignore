@@ -6,3 +6,6 @@ target/
 **/target/
 *.a
 spike3/
+rust-out/
+rust-wasi/
+rust-web/

@@ -1,0 +1,287 @@
+//! Type parameters of a function that nobody has to choose: for `impl Into<String>` it is a `String`, and for the key
+//! that the `get` of a map looks for it is what the keys are.
+//!
+//! Each parameter has some candidates, and the first ones with which all bounds hold are taken. What the bounds say
+//! about lifetimes is not looked at there. So a candidate has none in it, except where none could matter.
+
+use super::Collector;
+use crate::closures;
+use crate::erased;
+use crate::generic;
+use crate::marks::ExposedType;
+use rustc_hir::def_id::DefId;
+use rustc_middle::ty::{
+    self, ClauseKind, GenericArg, GenericArgs, GenericArgsRef, GenericParamDefKind, Ty, TyCtxt,
+    TypeVisitableExt,
+};
+use rustc_span::sym;
+
+/// No function has bounds for which it takes more than some tries.
+const TRIES: usize = 64;
+
+/// The compiler numbers the lifetimes without a name in a signature from 0.
+const NEW: u32 = 1 << 16;
+
+/// Whether the lifetime is the one of a borrow that ends with the call: neither the result nor another argument can
+/// have it.
+pub(super) fn is_for_call(lifetime: ty::Region<'_>) -> bool {
+    matches!(lifetime.kind(), ty::ReLateParam(ty::LateParamRegion { kind: ty::LateParamRegionKind::Anon(n), .. }) if n >= NEW)
+}
+
+impl<'tcx> Collector<'_, 'tcx> {
+    /// What `method` calls its parameters and those of its `impl`: see [`generic::arguments`].
+    pub(super) fn arguments(
+        &self,
+        t: &ExposedType,
+        method: DefId,
+    ) -> Option<Result<GenericArgsRef<'tcx>, String>> {
+        if self.asks_serde(method) {
+            // Its own parameters stand for themselves: see `values.rs`.
+            return generic::arguments(self.tcx, t, method);
+        }
+        let args = match generic::arguments(self.tcx, t, method)? {
+            Ok(args) => args,
+            Err(why) => return Some(Err(why)),
+        };
+        let of_type: Vec<_> = match self.tcx.erase_and_anonymize_regions(t.ty(self.tcx)).kind() {
+            ty::Adt(_, args) if t.alias.is_some() => args.types().collect(),
+            _ => Vec::new(),
+        };
+        Some(self.filled(method, args, t.elements.len(), &of_type).ok_or(super::NOT_FILLED.into()))
+    }
+
+    /// The methods of the traits that the mark of `t` names, each with what it calls `Self` and its parameters.
+    pub(super) fn methods_of_traits(
+        &self,
+        t: &ExposedType,
+    ) -> Vec<(&'tcx ty::AssocItem, Result<GenericArgsRef<'tcx>, String>)> {
+        let tcx = self.tcx;
+        let items = t.traits.iter().flat_map(|of| tcx.associated_items(*of).in_definition_order());
+        let args = |method: DefId| {
+            let lifetime = |of| {
+                let kind = ty::LateParamRegionKind::Named(of);
+                GenericArg::from(ty::Region::new_late_param(tcx, method, kind))
+            };
+            let of_type = erased::arguments(tcx, t.named(), |_| erased::WORDS, |p| lifetime(p.def_id));
+            let ty = tcx.type_of(t.named()).instantiate(tcx, of_type);
+            let args = GenericArgs::for_item(tcx, method, |p, _| match p.kind {
+                _ if p.index == 0 => ty.into(),
+                GenericParamDefKind::Lifetime => lifetime(p.def_id),
+                _ => tcx.mk_param_from_def(p),
+            });
+            let has_types = tcx.generics_of(method).own_requires_monomorphization();
+            let why = if has_types { super::NOT_FILLED } else { "its bounds do not hold for this type" };
+            self.filled(method, args, t.elements.len(), &[]).ok_or(why.to_string())
+        };
+        items.filter(|item| item.is_fn()).map(|item| (item, args(item.def_id))).collect()
+    }
+
+    /// The same for a free function.
+    pub(super) fn function_arguments(&self, item: DefId) -> Result<GenericArgsRef<'tcx>, String> {
+        let args = GenericArgs::identity_for_item(self.tcx, item);
+        self.filled(item, args, 0, &[]).ok_or_else(|| match self.unknown_bound(item) {
+            Some(bound) => format!(
+                "it needs `{bound}`, which no type of Blood has for Rust: expose a free function that picks the types"
+            ),
+            None => "generic: expose a free function that picks the types".into(),
+        })
+    }
+
+    /// A bound on a parameter of `item` alone that no value of Blood can meet.
+    fn unknown_bound(&self, item: DefId) -> Option<String> {
+        let tcx = self.tcx;
+        let with = erased::arguments(tcx, item, |_| erased::WORDS, |p| tcx.mk_param_from_def(p));
+        let bounds = tcx.predicates_of(item).instantiate_identity(tcx).predicates;
+        bounds.iter().find_map(|bound| match bound.kind().skip_binder() {
+            // What a closure needs is for [`Self::closure_bounds`] to say.
+            ClauseKind::Trait(of) if tcx.fn_trait_kind_from_def_id(of.def_id()).is_none() => {
+                let ty::Param(p) = *of.self_ty().kind() else { return None };
+                let any = ty::EarlyBinder::bind(of.trait_ref).instantiate(tcx, with);
+                if any.has_escaping_bound_vars()
+                    || generic::holds(tcx, generic::without_bounds(), tcx.erase_and_anonymize_regions(any))
+                {
+                    return None;
+                }
+                let more: Vec<_> = of.trait_ref.args[1..].iter().map(ToString::to_string).collect();
+                let more = if more.is_empty() { String::new() } else { format!("<{}>", more.join(", ")) };
+                Some(format!("{}: {}{more}", p.name, tcx.item_name(of.def_id())))
+            }
+            _ => None,
+        })
+    }
+
+    /// `args` with a type for each parameter that `item` has itself. One is a new parameter for Blood if it can be:
+    /// they have the numbers from `count` on.
+    fn filled(
+        &self,
+        item: DefId,
+        args: GenericArgsRef<'tcx>,
+        count: usize,
+        of_type: &[Ty<'tcx>],
+    ) -> Option<GenericArgsRef<'tcx>> {
+        let tcx = self.tcx;
+        let own = &tcx.generics_of(item).own_params;
+        // One that stands for a closure stays what it is.
+        let is_type = |p: &&ty::GenericParamDef| {
+            matches!(p.kind, GenericParamDefKind::Type { .. }) && !closures::is_one(tcx, item, p.index)
+        };
+        if own.iter().any(|p| matches!(p.kind, GenericParamDefKind::Const { .. })) {
+            return None;
+        }
+        let mut found: Vec<Vec<Ty<'tcx>>> = vec![Vec::new()];
+        for p in own.iter().filter(is_type) {
+            // Numbers without gaps: a parameter that Rust fills has none.
+            let known = self.candidates(item, args, p, of_type);
+            // A text that only has to be written somewhere is lent, and not moved.
+            let text_first =
+                known.first().is_some_and(|ty| *ty == tcx.types.str_) && self.is_written(item, p);
+            found = (found.iter())
+                .flat_map(|some| {
+                    let number = |ty: &&Ty<'tcx>| erased::parameter(tcx, **ty).is_some_and(|n| n >= count);
+                    let number = count + some.iter().filter(number).count();
+                    let is_copy = erased::is_copy(tcx, item, p.index);
+                    let new = erased::stand_in(tcx, erased::WORDS, number, is_copy);
+                    let all = if text_first {
+                        known.iter().copied().chain([new]).collect::<Vec<_>>()
+                    } else {
+                        std::iter::once(new).chain(known.iter().copied()).collect()
+                    };
+                    all.into_iter().map(|ty| [&some[..], &[ty]].concat())
+                })
+                .take(TRIES)
+                .collect();
+        }
+        let with = |types: Vec<Ty<'tcx>>| {
+            let mut types = types.into_iter();
+            GenericArgs::for_item(tcx, item, |p, _| {
+                if own.iter().filter(is_type).any(|o| o.index == p.index) {
+                    types.next().expect("one for each").into()
+                } else {
+                    args[p.index as usize]
+                }
+            })
+        };
+        found.into_iter().map(with).find(|args| erased::holds(tcx, item, args))
+    }
+
+    /// Whether an argument is a `p` itself or an `Option` of one, of which `item` wants nothing but the text.
+    fn is_written(&self, item: DefId, p: &ty::GenericParamDef) -> bool {
+        let tcx = self.tcx;
+        let is_it = |ty: Ty<'tcx>| ty.is_param(p.index);
+        let bounds = tcx.predicates_of(item).instantiate_identity(tcx).predicates;
+        let asks = |name| {
+            bounds.iter().any(|bound| match bound.kind().skip_binder() {
+                ClauseKind::Trait(of) => is_it(of.self_ty()) && tcx.is_diagnostic_item(name, of.def_id()),
+                _ => false,
+            })
+        };
+        let inputs = tcx.fn_sig(item).instantiate_identity().skip_binder().inputs();
+        let value = |ty: Ty<'tcx>| match *ty.kind() {
+            ty::Adt(adt, args) if self.is_option(adt) => args.type_at(0),
+            _ => ty,
+        };
+        (asks(sym::Display) || asks(sym::ToString)) && inputs.iter().any(|ty| is_it(value(*ty)))
+    }
+
+    /// What the parameter `p` of `item` could be, next to a new one of Blood.
+    fn candidates(
+        &self,
+        item: DefId,
+        args: GenericArgsRef<'tcx>,
+        p: &ty::GenericParamDef,
+        of_type: &[Ty<'tcx>],
+    ) -> Vec<Ty<'tcx>> {
+        let tcx = self.tcx;
+        let is_it = |ty: Ty<'tcx>| ty.is_param(p.index);
+        let signature = tcx.liberate_late_bound_regions(item, tcx.fn_sig(item).instantiate_identity());
+        let uses = |ty: Ty<'tcx>| ty.walk().filter_map(|part| part.as_type()).filter(|ty| is_it(*ty)).count();
+        // The wrapper names no parameter: the compiler has to see from the arguments what it is.
+        if signature.inputs().iter().all(|ty| uses(*ty) == 0) {
+            return Vec::new();
+        }
+        let string = tcx.type_of(tcx.lang_items().string().expect("there is one")).instantiate_identity();
+        let mut found: Vec<Ty<'tcx>> = Vec::new();
+        for ty in of_type {
+            found.extend(borrowed(tcx, *ty));
+            found.push(*ty);
+        }
+        let bounds = tcx.predicates_of(item).instantiate(tcx, args).predicates;
+        let is_bound = bounds.iter().any(|bound| match bound.kind().skip_binder() {
+            ClauseKind::TypeOutlives(of) => is_it(of.0),
+            _ => false,
+        });
+        // An `async` function has all its parameters in its result, whatever the future gives in the end.
+        let output = self.future_output(item, signature.output()).unwrap_or(signature.output());
+        // See `is_for_call`.
+        let is_alone = !is_bound
+            && uses(output) == 0
+            && signature.inputs().iter().map(|ty| uses(*ty)).sum::<usize>() == 1
+            && signature.inputs().iter().any(|ty| is_it(*ty));
+        let for_call = ty::Region::new_late_param(tcx, item, ty::LateParamRegionKind::Anon(NEW + p.index));
+        let text = |found: &mut Vec<Ty<'tcx>>| {
+            found.push(tcx.types.str_);
+            found.extend(is_alone.then(|| Ty::new_imm_ref(tcx, for_call, tcx.types.str_)));
+            found.push(string);
+        };
+        let new_list = |of: Ty<'tcx>| -> Option<Ty<'tcx>> {
+            let vec = tcx.get_diagnostic_item(sym::Vec)?;
+            let global = tcx.lang_items().global_alloc_ty()?;
+            let args = [GenericArg::from(of), tcx.type_of(global).instantiate_identity().into()];
+            Some(Ty::new_adt(tcx, tcx.adt_def(vec), tcx.mk_args(&args)))
+        };
+        for bound in &bounds {
+            match bound.kind().skip_binder() {
+                ClauseKind::Trait(of) if is_it(of.self_ty()) => {
+                    let named = |name| tcx.is_diagnostic_item(name, of.def_id());
+                    let target = of.trait_ref.args.types().nth(1);
+                    match target {
+                        Some(target) if named(sym::Into) => found.push(target),
+                        Some(target) if named(sym::AsRef) || named(sym::Borrow) => match *target.kind() {
+                            // Bytes need not be a text, and Blood passes a text for them as well.
+                            ty::Slice(of) => {
+                                found.push(target);
+                                found.extend(is_alone.then(|| Ty::new_imm_ref(tcx, for_call, target)));
+                                found.extend(new_list(of));
+                            }
+                            _ => text(&mut found),
+                        },
+                        None if named(sym::ToString) || named(sym::Display) => text(&mut found),
+                        // An address, a name or a URL of some library: a text, if that is one.
+                        None if !is_general(tcx, of.def_id()) => text(&mut found),
+                        _ => {}
+                    }
+                }
+                ClauseKind::Projection(of)
+                    if is_it(of.self_ty())
+                        && tcx.is_diagnostic_item(sym::IntoIterator, tcx.parent(of.def_id())) =>
+                {
+                    found.extend(of.term.as_type().and_then(new_list));
+                }
+                _ => {}
+            }
+        }
+        let is_short = |ty: &Ty<'tcx>| matches!(ty.kind(), ty::Ref(lifetime, ..) if is_for_call(*lifetime));
+        let has_lifetime = |ty: &Ty<'tcx>| ty.walk().any(|part| part.as_region().is_some());
+        found.retain(|ty| !ty.has_param() && !ty.has_aliases() && (is_short(ty) || !has_lifetime(ty)));
+        found
+    }
+}
+
+/// Whether the trait says what a value can do, and nothing about what it means. Of the traits of `std`, only the one for
+/// addresses is another.
+fn is_general(tcx: TyCtxt<'_>, trait_: DefId) -> bool {
+    let of_std = [sym::core, sym::alloc, sym::std].contains(&tcx.crate_name(trait_.krate));
+    of_std && tcx.item_name(trait_).as_str() != "ToSocketAddrs"
+}
+
+/// What a value of the type can be looked for by: a `String` by a `str`.
+fn borrowed<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
+    match *ty.kind() {
+        ty::Ref(_, to, _) => Some(to),
+        ty::Adt(adt, _) if tcx.is_lang_item(adt.did(), rustc_hir::LangItem::String) => Some(tcx.types.str_),
+        ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Vec, adt.did()) => {
+            Some(Ty::new_slice(tcx, args.type_at(0)))
+        }
+        _ => None,
+    }
+}

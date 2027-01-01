@@ -1,0 +1,87 @@
+/// Texts of Blood's values in Rust, values that Rust makes, and values under a text.
+namespace containersapp
+
+@derive(Show, Default, Eq)
+priv struct Seen { priv times: u64, priv where: Vec<str> }
+
+/// More than Rust keeps in place.
+@derive(Show, Default, Eq)
+priv struct Wall { priv name: str, priv bricks: [u64; 9] }
+
+/// A text of its own.
+priv struct Secret { priv key: str }
+impl std.Show for Secret { fn show(x: Secret, mut to: str) { to.push("a key of ${x.key.len()} letters") } }
+
+test "the text of a value" {
+    provide { containers.Rust } {
+        assert containers.printed([1u64, 2, 3]) == "[1, 2, 3]" && containers.printed([-1i32]) == "[-1]"
+        // Blood has one text for a value: there are no quotes.
+        assert containers.printed(["a", "a text that is too long to be kept in the handle itself"]) == "[a, a text that is too long to be kept in the handle itself]"
+        let seen = Seen { times: 2, where: ["here", "there"] }
+        assert containers.printed([seen.clone()]) == "[$seen]"
+        assert containers.printed([Secret { key: "abc" }]) == "[a key of 3 letters]"
+        assert containers.padded("ab", 5) == "   ab" && containers.padded(7u8, 3) == "  7" && containers.padded(true, 0) == "true"
+        assert containers.padded(Wall { name: "w", bricks: [1; 9] }, 0) == "${Wall { name: "w", bricks: [1; 9] }}"
+        assert containers.starts_with(seen, "Seen") && !containers.starts_with(seen, "seen")
+        assert containers.starts_with(Secret { key: "" }, "a key of 0")
+    }
+}
+
+test "a value that Rust makes" {
+    provide { containers.Rust } {
+        let table = containers.Table.new<str, Seen>()
+        defer table.release()
+        for name in ["a", "b", "a"] {
+            containers.at(mut table, name.clone()).with({ mut seen => seen.times += 1; seen.where.push("in $name") })
+        }
+        assert table.len() == 2
+        assert table.get("a") is .Some(seen) && seen == Seen { times: 2, where: ["in a", "in a"] }
+        let values: Vec<str> = ["a text that is too long to be kept in the handle itself", "b"]
+        assert containers.taken(mut values) == ["a text that is too long to be kept in the handle itself", "b"]
+        assert values == ["", ""]
+        let numbers: Vec<u64> = [1, 2]
+        assert containers.taken(mut numbers) == [1, 2] && numbers == [0, 0]
+        let walls: Vec<Wall> = [Wall { name: "a wall with a name that has a buffer", bricks: [3; 9] }]
+        assert containers.taken(mut walls)[0].bricks[8] == 3 && walls[0] == Wall.default()
+    }
+}
+
+/// While Rust makes values of one type, a closure calls a function that makes others.
+test "values of two types at once" {
+    provide { containers.Rust } {
+        let inner: u64 = 0
+        let all = containers.defaults<Seen>(3) { mut seen =>
+            for wall in containers.defaults<Wall>(2, { mut wall => wall.name.push("w") }) { inner += wall.name.len() }
+            seen.times = containers.defaults<u64>(4) { mut x => x += 1 }.len()
+        }
+        assert all.len() == 4 && all[0].times == 5 && all[3] == Seen.default() && inner == 6
+    }
+}
+
+/// A key to look for is lent, whether it is a part of a text or a constant.
+test "looking for a text allocates nothing" {
+    provide { containers.Rust } {
+        let (table, names) = (containers.Table.new<str, u64>(), containers.Names.new<Seen>())
+        defer { table.release(); names.release() }
+        let line = "the key that is too long for the handle itself=its value"
+        let end = line.find("=")?
+        let _ = table.insert(line[..end].clone(), 7)
+        let _ = names.insert(line[..end].clone(), Seen { times: 7, where: [] })
+        let _ = table.get("warm") is .Some(_)
+        let (rust, blood) = (containers.heap_in_use(), std.perf.heap_allocs())
+        for _ in 0..10 {
+            assert table.get(line[..end]) == .Some(7) && table.contains_key("the key that is too long for the handle itself")
+            assert names.get(line[..end]) is .Some(seen) && seen.times == 7
+            assert !names.contains_key("text") && table.get("text") is .None
+        }
+        assert std.perf.heap_allocs() == blood && containers.heap_in_use() == rust
+    }
+}
+
+/// How a program ends that runs `run`, with the exit code of a trap: what it wrote.
+priv fn trapped(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report(run)?
+    std.test.assert_msg(std.sys.wait_exit(status) is .Code(code) && code == 101, "status $status: $said")
+    std.test.assert_msg(!said.contains("still running"), said)
+    said
+}

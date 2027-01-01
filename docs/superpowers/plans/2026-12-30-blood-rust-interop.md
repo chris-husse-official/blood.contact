@@ -4,13 +4,13 @@
 
 **Goal:** Blood programs use Rust crates (own and third-party) natively, with Blood types, `linear`, views and `fails` and no hand-written glue, on LLVM, x64 `--dev`, wasm32 and wasm2c, with a seconds-long default loop.
 
-**Architecture:** `cargo blood build` builds one consumer crate with `blood-rustc` into `libblood_rust.a` plus one view, generating one C-ABI wrapper per exposed function. Rust encodes results into `u64` words; Blood decodes them. Owned Rust objects are heap handles in `linear` Blood types. The Blood compiler renders the view into an in-memory source unit that uses ordinary `extern service` calls, so every backend works unchanged.
+**Architecture:** `cargo blood build` builds one consumer crate with `blood-rustc` into `libblood_rust.a` plus one view, generating one C-ABI wrapper per exposed function. Rust encodes results into `u64` words; Blood decodes them. Owned Rust objects live in a Blood-owned `std.Box` inside a `linear` Blood type; Rust only gets the address. The Blood compiler renders the view into an in-memory source unit that uses ordinary `extern service` calls, so every backend works unchanged.
 
 **Tech Stack:** Rust nightly-2026-02-03 + `rustc-dev`; Blood fork (seed v0.0.28); clang 18; `wasm-ld`, `wasm2c`, node at milestones only.
 
 **Spec:** `docs/superpowers/specs/2026-12-30-blood-rust-interop-design.md`. The wrapper contract is its §2, the view §3, the type mapping and safety rules §4. They are binding and not repeated here.
 
-**Reference code (local, not committed):** `spike3/ropey` is the target shape of wrappers and rendered Blood, running on real `ropey`; `spike3/handle` shows handles and `&mut`; `spike2/driver` shows the rustc driver. `spike2/rustview` uses the old by-value scheme: do not copy it.
+**Reference code (local, not committed):** `spike3/blood-owned` is the target shape for owned objects (Blood-owned storage, `&mut`, release); `spike3/ropey` shows everything else on real `ropey` but still boxes in Rust, which is superseded; `spike2/driver` shows the rustc driver. `spike2/rustview` uses the old by-value scheme: do not copy it.
 
 ## Global Constraints
 
@@ -25,7 +25,7 @@
 
 ## Review Focus
 
-1. **`&mut` seen as a write:** every rendered `&mut` method passes `mut h.raw`. (Tasks 6, 7)
+1. **`&mut` seen as a write:** every rendered `&mut` method lends its storage as `mut`. (Tasks 6, 7)
 2. **Stable identity:** a change through `&self` made inside an `Option` payload and a `for` loop is visible afterwards. (Task 7)
 3. **Stale artifacts:** library ≠ view, wrong target, Rust source edited since the build. (Task 5)
 4. **Exactly one drop** on every exit path (`?`, `catch`, early return), counted per object, not globally. (Task 8)
@@ -81,7 +81,7 @@
 - [ ] **Step 1: Failing tests:**
   - `view_geom`: `schema_version` 1; `lib_digest` equals the library's BLAKE3; `Polygon.name` borrows from parameter 0; `skipped` lists `Polygon::debug_dump`; source files and `Cargo.lock` are listed with digests. Read with a small hand-written JSON reader in the test.
   - `expose_plainlib`: `Counter.bump` (inline) and the free function have wrappers; the generic method is listed as skipped, reason "generic: expose it through a free function".
-  - `refusals`, one per rule, each naming the item and the fix: `Vec<String>` result on a visible type; listed method that cannot cross; lifetime linking two parameters; result borrowing from two parameters; `&'static` object; result borrowing from an inline `Copy` value; `&[T]` of a struct whose Rust layout differs from C (`#[repr(C)]` hint); inline `Copy` type aligned above 8.
+  - `refusals`, one per rule, each naming the item and the fix: `Vec<String>` result on a visible type; listed method that cannot cross; lifetime linking two parameters; result borrowing from two parameters; `&'static` object; result borrowing from an inline `Copy` value; `&[T]` of a struct whose Rust layout differs from C (`#[repr(C)]` hint); type aligned above 8.
 - [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS.
 - [ ] **Step 5:** Commit `feat(driver): view v1, expose/skip, lifetime and layout rules`.
 
@@ -92,7 +92,7 @@
 **Files:** Create: `compiler/rustimport/fixture/geom.c`, `compiler/rustimport/fixture/view.bview.json` (from a real `conformance/geom` build; the helper recomputes the digest), `compiler/rustimport/fixture_tests.blood` with `rust_fixture_checkout(view: str, c_source: str) -> TestCheckout`, modelled on `drive/test_run/runner_ffi_tests.blood`.
 
 - [ ] **Step 1:** Test `fixture_follows_contract`: a plain `extern service` calls the fixture's `midpoint` and gets the right words. → FAIL.
-- [ ] **Step 2:** Write the fixture (heap handles, words, status byte, an interior counter for `touch`, a per-object drop count). → PASS, under 5 s warm.
+- [ ] **Step 2:** Write the fixture (objects written into caller-provided slots, words, status byte, an interior counter for `touch`, a per-object drop count). → PASS, under 5 s warm.
 - [ ] **Step 3:** Commit `test(rustimport): C fixture for the wrapper contract`.
 
 ### Task 5: Manifest field, linking, staleness
@@ -114,9 +114,9 @@
 
 **Interfaces:** Produces `pub fn render(view_text: str) -> Rendered fails { RustImportFault }` with `Rendered { source: str, unit_path: str }` and `RustImportFault { BadView { at: str }, Unsupported { item: str, why: str } }`.
 
-Rendered shape: exactly `spike3/ropey/blood/rope.blood`. All service operations `priv fn`; owned types `@repr(transparent) pub linear struct T { priv raw: u64 }`; `&mut` passes `mut x.raw`; borrowed values carry `priv lender: view Owner` and return `from { owner }`; errors are plain or `{ message: str }`.
+Rendered shape: `spike3/blood-owned/bx.blood` for owned objects, `spike3/ropey/blood/rope.blood` for the rest. All service operations `priv fn`; owned types `pub linear struct T { priv cell: std.Box<RawT> }`, lent as `@ptr t: [RawT]` through `cell.view_of()` and, for `&mut`, `mut cell.view_of_mut()`; borrowed values carry `priv lender: view Owner` and return `from { owner }`; errors are plain or `{ message: str }`.
 
-- [ ] **Step 1: Failing tests:** `renders_handle_and_release`; `renders_mut_as_write` (every `&mut` method contains `mut <self>.raw`); `renders_ops_priv`; `renders_result_as_fails`; `renders_plain_enum_option_and_empty`; `renders_message_error`; `renders_lender`; `rejects_bad_schema`; `no_unsafe_in_output`.
+- [ ] **Step 1: Failing tests:** `renders_storage_and_release`; `renders_mut_as_write` (every `&mut` method contains `mut <self>.cell.view_of_mut()`); `renders_ops_priv`; `renders_result_as_fails`; `renders_plain_enum_option_and_empty`; `renders_message_error`; `renders_lender`; `rejects_bad_schema`; `no_unsafe_in_output`.
 - [ ] **Step 2:** FAIL. **Step 3:** Implement. **Step 4:** PASS. **Step 5:** Commit `feat(rustimport): render views to Blood items`.
 
 ### Task 7: Ingest in memory; zero-copy `str` arguments
@@ -145,7 +145,7 @@ Rendered shape: exactly `spike3/ropey/blood/rope.blood`. All service operations 
 ### Task 9: `&str`, `&[T]` and `&T` results as views (repo `blood-fork`)
 
 **Files:**
-- Modify: the foreign-call owner (`compiler/check/foreign.blood`, `foreign_ret_head` :566) and `compiler/own/sig/bodiless.blood:267` (model: `sg_trait_op` in `own/sig/trait_ops.blood`): an operation, usable only in rendered import units, that turns a lent (pointer, length) or handle into `view str` / `view [T]` / `view T` `from { owner }`
+- Modify: the foreign-call owner (`compiler/check/foreign.blood`, `foreign_ret_head` :566) and `compiler/own/sig/bodiless.blood:267` (model: `sg_trait_op` in `own/sig/trait_ops.blood`): an operation, usable only in rendered import units, that turns a lent (pointer, length) or object address into `view str` / `view [T]` / `view T` `from { owner }`
 - Modify: `compiler/rustimport/render.blood`
 - Test: `compiler/rustimport/views_tests.blood`
 
@@ -168,7 +168,7 @@ Rendered shape: exactly `spike3/ropey/blood/rope.blood`. All service operations 
 **Files:** Create: `blood-rs/src/lib.rs` (global allocator on `blood_alloc` / `blood_free`), `e2e/<pkg>/wasm_main.blood`; Modify: `cargo-blood` (`--target wasm32-wasip1`), `justfile` (`wasm`: build, run in node, then `wasm2c` → clang → run).
 
 - Prerequisite: `rustup target add wasm32-wasip1 wasm32-unknown-unknown`. If missing, stop and say so.
-- [ ] **Step 1:** `just wasm` → FAIL. **Step 2:** Fix allocator wiring, handles as 32-bit pointers in `u64` words, `usize` range check, panic = trap.
+- [ ] **Step 1:** `just wasm` → FAIL. **Step 2:** Fix allocator wiring, 32-bit pointers in `u64` words, `usize` range check, panic = trap.
 - [ ] **Step 3:** PASS for `geom`, `tokenize`, `rope` in node and through wasm2c. Library and view are per target: use a separate output directory.
 - [ ] **Step 4:** Commit `feat: wasm32 and wasm2c green`.
 

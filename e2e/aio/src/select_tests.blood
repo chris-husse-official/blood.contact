@@ -1,0 +1,326 @@
+/// One thread that waits for several operations of tokio's, and Blood tasks that are cancelled while they wait.
+namespace aioapp
+
+test "the first of several operations" {
+    provide { aio.Rust } {
+        let slow = aio.start_sleep(std.time.millis(100_000))
+        let fast = aio.start_sleep(std.time.millis(3))
+        let bell = aio.Notify.new()
+        let rung = bell.start_notified()
+        assert (try aio.wait_any([slow.pending(), fast.pending(), rung.pending()], .None)) == .Ok(.Some(1))
+        assert fast.is_finished() && !slow.is_finished() && !rung.is_finished()
+        fast.wait()
+        // A time limit, and none left.
+        assert (try aio.wait_any([slow.pending(), rung.pending()], .Some(std.time.millis(2)))) == .Ok(.None)
+        assert (try aio.wait_any([slow.pending(), rung.pending()], .Some(std.time.millis(0)))) == .Ok(.None)
+        bell.notify_one()
+        assert (try aio.wait_any([slow.pending(), rung.pending()], .None)) == .Ok(.Some(1))
+        // It has ended already, so nobody has to wait. The first in the list counts.
+        let done = aio.start_sleep(std.time.millis(0))
+        assert done.wait_timeout(std.time.millis(60_000))
+        assert (try aio.wait_any([slow.pending(), rung.pending(), done.pending()], .None)) == .Ok(.Some(1))
+        assert (try aio.wait_any([done.pending(), rung.pending()], .None)) == .Ok(.Some(0))
+        done.wait()
+        rung.wait()
+        slow.cancel()
+        bell.release()
+    }
+}
+
+/// An operation has begun when Blood gets it: it has run to where it waits for the first time, or to its end.
+test "nothing is missed after the start" {
+    provide { aio.Rust } {
+        let bell = aio.Notify.new()
+        let missed: u64 = 0
+        for _ in 0..2000 {
+            let waiting = bell.start_notified()
+            // For those who wait now, and nobody else.
+            bell.notify_waiters()
+            if !waiting.wait_timeout(std.time.millis(50)) { missed += 1; bell.notify_one() }
+            waiting.wait()
+        }
+        bell.notify_one()
+        let at_once = bell.start_notified()
+        let ended = at_once.is_finished()
+        at_once.wait()
+        bell.release()
+        assert missed == 0 && ended
+    }
+}
+
+/// A server for lines that ends when it is told to: one thread waits for the next line, and for the end.
+test "a loop that waits for lines and for the end" {
+    provide { aio.Rust } {
+        let (client, server) = pair()?
+        let stop = aio.CancellationToken.new()
+        let (from, to) = server.into_split()
+        let lines = aio.TcpReader.new(move from).lines()
+        let end = stop.start_cancelled()
+        let next = lines.start_next_line()
+        let heard: Vec<str> = []
+        let failed = false
+        for i in 0..100 { if (try client.write_all("line $i\n")) is .Err(_) { failed = true } }
+        loop {
+            match try aio.wait_any([end.pending(), next.pending()], .None) {
+                .Ok(.Some(1)) => {
+                    let (back, line) = next.wait()
+                    next = back.start_next_line()
+                    if line is .Ok(.Some(text)) { heard.push(text) }
+                    if heard.len() == 100 { stop.cancel() }
+                }
+                _ => break
+            }
+        }
+        end.wait()
+        next.cancel().release()
+        to.release()
+        stop.release()
+        client.release()
+        assert !failed && heard == ["line $i" for i in 0..100]
+    }
+}
+
+/// Waits for bytes that never come. The task that does so is cancelled, and gets the socket and its list back.
+priv fn waits_in_vain(started: std.sync.Latch) -> str needs { aio.Rust } fails { aio.IoError } {
+    let (client, server) = pair()?
+    let reading = server.start_read([1, 2, 3, 4])
+    started.count_down()
+    let ended = reading.wait_cancel(.None)
+    // The task has been cancelled, and still the list is Rust's until here.
+    let (server, list) = reading.cancel()
+    // As good as before, and a call that waits goes on to its end in a cancelled task: what it was lent stays lent.
+    let sent = try client.write_all(b"ab")
+    let got = try server.read(mut list)
+    client.release()
+    server.release()
+    "$ended ${sent is .Ok(_)} ${got is .Ok(2)} ${list == [97, 98, 3, 4]}"
+}
+
+test "a task that is cancelled while it waits for a read" {
+    provide { aio.Rust, std.tasks.PoolTasks } {
+        for _ in 0..20 {
+            let started = std.sync.Latch.new(1)
+            let said = std.sync.Mutex.new("")
+            scope {
+                let task = fork {
+                    let how = waits_in_vain(started) ?? "no connection"
+                    said.with { mut said => said = how }
+                }
+                started.wait()
+                task.cancel()
+            }
+            let said = std.sync.Mutex.into_inner(move said)
+            assert said == "false true true true"
+        }
+    }
+}
+
+test "a cancelled task that waits for several" {
+    provide { aio.Rust, std.tasks.PoolTasks } {
+        let bell = aio.Notify.new()
+        let started = std.sync.Latch.new(1)
+        let said = std.sync.Mutex.new("")
+        scope {
+            let task = fork {
+                let (a, b) = (bell.start_notified(), aio.start_sleep(std.time.millis(100_000)))
+                started.count_down()
+                let first = try aio.wait_any([a.pending(), b.pending()], .None)
+                let again = try aio.wait_any([a.pending(), b.pending()], .Some(std.time.millis(100_000)))
+                // What has ended goes before the cancellation.
+                bell.notify_waiters()
+                assert a.wait_timeout(std.time.millis(60_000))
+                let ended = try aio.wait_any([a.pending(), b.pending()], .None)
+                a.wait()
+                b.cancel()
+                said.with { mut said => said = "${first is .Err(_)} ${again is .Err(_)} ${ended == .Ok(.Some(0))}" }
+            }
+            started.wait()
+            task.cancel()
+        }
+        bell.release()
+        assert std.sync.Mutex.into_inner(move said) == "true true true"
+    }
+}
+
+/// Far more operations than the threads that Blood can have: one waits for all of them.
+test "a thousand operations and one thread" {
+    provide { aio.Rust } {
+        let bell = aio.Notify.new()
+        let waiting = Vec.new_linear<aio.StartedNotifyNotified>()
+        for _ in 0..1000 { waiting.push_linear(bell.start_notified()) }
+        let none = try aio.wait_any([one.pending() for one in waiting], .Some(std.time.millis(1)))
+        bell.notify_one()
+        let some = try aio.wait_any([one.pending() for one in waiting], .None)
+        let ended: u64 = 0
+        Vec.drain_with(move waiting) { move one =>
+            if one.is_finished() { ended += 1; one.wait() } else { one.cancel() }
+        }
+        bell.release()
+        assert none == .Ok(.None) && some is .Ok(.Some(_)) && ended == 1
+    }
+}
+
+/// Longer than Rust keeps in place.
+@derive(std.Eq)
+priv struct Order { priv id: u64, priv what: str, priv tags: Vec<str>, priv more: [u64; 4] }
+
+priv fn order(i: u64) -> Order { Order { id: i, what: "order number $i, which is a longer text", tags: ["a tag that is long enough to be somewhere else"], more: [i; 4] } }
+
+test "operations with values of any type" {
+    provide { aio.Rust } {
+        let (orders, coming) = aio.channel<Order>(1)
+        let (names, naming) = aio.channel<str>(1)
+        let (next_order, next_name) = (coming.start_recv(), naming.start_recv())
+        assert (try aio.wait_any([next_order.pending(), next_name.pending()], .Some(std.time.millis(1)))) == .Ok(.None)
+        let got: Vec<str> = []
+        for i in 0..100 {
+            // The second has to wait until the first is taken.
+            let sent = orders.start_send(order(2 * i))
+            let sending = orders.start_send(order(2 * i + 1))
+            for k in 0..2 {
+                assert (try aio.wait_any([next_name.pending(), next_order.pending()], .None)) == .Ok(.Some(1))
+                let (back, one) = next_order.wait()
+                assert one == .Some(order(2 * i + k))
+                next_order = back.start_recv()
+            }
+            assert (try sent.wait()) is .Ok(_)
+            assert (try sending.wait()) is .Ok(_)
+            assert (try names.start_send("name $i").wait()) is .Ok(_)
+            assert (try aio.wait_any([next_name.pending(), next_order.pending()], .None)) == .Ok(.Some(0))
+            let (back, one) = next_name.wait()
+            if one is .Some(name) { got.push(name) }
+            next_name = back.start_recv()
+        }
+        assert got == ["name $i" for i in 0..100]
+        // A send that fails, or is cancelled, drops the value.
+        next_name.cancel().release()
+        assert (try names.start_send("nobody hears this, whatever it says").wait()) is .Err(_)
+        let coming = next_order.cancel()
+        for i in 0..100 {
+            let first = orders.start_send(order(i))
+            assert (try first.wait()) is .Ok(_)
+            let (second, third) = (orders.start_send(order(i)), orders.start_send(order(i)))
+            third.cancel()
+            assert !second.is_finished()
+            second.cancel()
+            assert coming.recv() == .Some(order(i))
+            assert (try coming.try_recv()) is .Err(_)
+        }
+        names.release()
+        orders.release()
+        assert coming.recv() is .None
+        coming.release()
+    }
+}
+
+test "jobs, and what else happens" {
+    provide { aio.Rust } {
+        let jobs = aio.Jobs<Vec<str>>.new()
+        for i in 0..20 { jobs.spawn_blocking(i, { move i => ["job $i", "is done"] }).release() }
+        let stop = aio.CancellationToken.new()
+        let stopped = stop.start_cancelled()
+        let next = jobs.start_join_next()
+        let done: u64 = 0
+        loop {
+            match try aio.wait_any([stopped.pending(), next.pending()], .None) {
+                .Ok(.Some(1)) => {
+                    let (back, one) = next.wait()
+                    if one is .Ok(.Some(texts)) && texts[1] == "is done" { done += 1 }
+                    if done == 20 { stop.cancel() }
+                    next = back.start_join_next()
+                }
+                _ => break
+            }
+        }
+        stopped.wait()
+        stop.release()
+        next.cancel().release()
+        assert done == 20
+    }
+}
+
+/// Both ends of a new connection.
+priv fn connected(listener: aio.TcpListener) -> (aio.TcpStream, aio.TcpStream) needs { aio.Rust } fails { aio.IoError } {
+    let client = aio.TcpStream.connect(listener.local_addr()?.to_string())?
+    match try listener.accept() {
+        .Ok((server, _)) => (move client, move server)
+        .Err(e) => {
+            client.release()
+            fail e
+        }
+    }
+}
+
+/// A connection that Rust drops with an operation is closed, which the other side sees.
+test "operations with objects of Rust's as values" {
+    provide { aio.Rust } {
+        let listener = aio.TcpListener.bind("127.0.0.1:0")?
+        defer aio.TcpListener.release(move listener)
+        let (to, from) = aio.channel<aio.TcpStream>(1)
+        let heard: Vec<str> = []
+        for i in 0..20 {
+            let next = from.start_recv()
+            let assert .Ok((client, server)) = try connected(listener)
+            assert (try to.start_send(move server).wait()) is .Ok(_)
+            let (back, one) = next.wait()
+            from = back
+            let assert .Some(server) = move one
+            let _ = try server.write_all("connection $i")
+            server.release()
+            let text = ""
+            let _ = try client.read_to_string(mut text)
+            client.release()
+            heard.push(text)
+        }
+        assert heard == ["connection $i" for i in 0..20]
+        // The first fills the channel. The second waits, and goes with its operation.
+        let assert .Ok((a, first)) = try connected(listener)
+        let assert .Ok((b, second)) = try connected(listener)
+        assert (try to.start_send(move first).wait()) is .Ok(_)
+        let sending = to.start_send(move second)
+        assert !sending.wait_timeout(std.time.millis(5))
+        sending.cancel()
+        let text = ""
+        assert (try b.read_to_string(mut text)) == .Ok(0)
+        b.release()
+        // What an operation has got and nobody asks for goes with it, too.
+        let next = from.start_recv()
+        assert next.wait_timeout(std.time.millis(60_000))
+        next.cancel().release()
+        assert (try a.read_to_string(mut text)) == .Ok(0)
+        a.release()
+        to.release()
+    }
+}
+
+test "many values at once" {
+    provide { aio.Rust } {
+        let (orders, coming) = aio.channel<Order>(8)
+        for i in 0..8 { assert (try orders.send(order(i))) is .Ok(_) }
+        let got: Vec<Order> = [order(100)]
+        assert coming.recv_many(mut got, 5) == 5
+        assert coming.recv_many(mut got, 100) == 3
+        assert got == [order(i) for i in [100u64, 0, 1, 2, 3, 4, 5, 6, 7]]
+        orders.release()
+        assert coming.recv_many(mut got, 100) == 0 && got.len() == 9
+        coming.release()
+    }
+}
+
+test "all jobs at once" {
+    provide { aio.Rust } {
+        let jobs = aio.Jobs<Vec<str>>.new()
+        for i in 0..20 { jobs.spawn_blocking(i, { move i => ["job $i", "is done"] }).release() }
+        let all = jobs.join_all()
+        assert all.len() == 20 && all.all({ texts => texts.len() == 2 && texts[1] == "is done" })
+        let more = aio.Jobs<Vec<str>>.new()
+        for i in 0..20 { more.spawn_blocking(i, { move i => ["job $i"] }).release() }
+        let joining = more.start_join_all()
+        assert (try aio.wait_any([joining.pending()], .None)) == .Ok(.Some(0))
+        assert joining.wait().len() == 20
+        // The operation has the jobs, and ends with them.
+        let last = aio.Jobs<Vec<str>>.new()
+        for i in 0..20 { last.spawn_blocking(i, { move i => ["job $i"] }).release() }
+        last.start_join_all().cancel()
+    }
+}

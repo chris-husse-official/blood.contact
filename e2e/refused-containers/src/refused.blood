@@ -1,0 +1,138 @@
+/// What Blood must refuse around lists of its values that Rust gets and lends: see `e2e/refused`. Everything else here has
+/// to be accepted.
+namespace refusedcontainersapp
+
+priv struct Order { priv id: u64, priv name: str }
+
+fn used_after_rust_has_it(move list: Vec<Order>) -> u64 needs { containers.Rust } {
+    let queue = containers.queued(move list)
+    queue.release()
+    list.len() // refused: use_after_move
+}
+
+fn changed_and_read_at_once(mut list: Vec<str>) needs { containers.Rust } {
+    containers.extend_from_slice(mut list, list) // refused: live_view
+}
+
+fn taken_and_changed_at_once(move list: Vec<Order>) -> bool needs { containers.Rust } {
+    containers.caught(move list, mut list) // refused: use_after_move
+}
+
+fn changed_without_mut(list: [u64]) needs { containers.Rust } {
+    containers.par_sort(mut list) // refused: cannot_mutate_immutable_borrow
+}
+
+// ---- a slice that Rust lends
+
+fn change_while_lent(mut heap: containers.Heap<str>) -> u64 needs { containers.Rust } {
+    let all = heap.as_slice()
+    heap.push("a") // refused: live_view
+    all.len()
+}
+
+fn release_while_lent(move heap: containers.Heap<str>) -> u64 needs { containers.Rust } {
+    let all = heap.as_slice()
+    heap.release() // refused: live_view
+    all.len()
+}
+
+fn a_value_outlives_the_heap(move heap: containers.Heap<str>) -> view str needs { containers.Rust } {
+    let first = heap.as_slice().get(0)
+    heap.release() // refused: live_view
+    first // refused: view_escapes
+}
+
+fn a_slice_outlives_the_heap() -> containers.Values<str> needs { containers.Rust } {
+    let heap = containers.Heap.new<str>()
+    let all = heap.as_slice()
+    heap.release() // refused: live_view
+    all // refused: view_escapes
+}
+
+fn moved_out_of_a_slice(book: containers.Book<Order>) -> Order needs { containers.Rust } {
+    book.all().get(0) // refused: type_mismatch
+}
+
+fn kept_by_a_closure(book: containers.Book<str>) -> u64 needs { containers.Rust } {
+    let last: Option<containers.Values<str>> = .None
+    book.for_each_page({ page => last = .Some(page) }) // refused: view_escapes
+    if last is .Some(page) { page.len() } else { 0 }
+}
+
+// ---- what cannot go in, and what cannot be copied
+
+priv linear struct Receipt { priv id: u64 }
+
+fn a_linear_value(move all: Vec<Receipt>) needs { containers.Rust } {
+    let queue = containers.queued(move all) // refused: trait_impl
+    queue.release()
+}
+
+fn copies_of_objects(tokens: [containers.Token]) needs { containers.Rust } {
+    let all = Vec.new<containers.Token>()
+    containers.extend_from_slice(mut all, tokens) // refused: type_argument
+    containers.truncate(mut all, 0)
+}
+
+fn a_forgotten_list(move tokens: Vec<containers.Token>) needs { containers.Rust } {
+    let (first, rest) = containers.halves(move tokens, 1) // refused: linear_not_consumed
+    containers.queued(move first).release()
+}
+
+// ---- a text, a default value
+
+priv struct Silent { priv id: u64 }
+
+fn no_text(value: Silent) -> str needs { containers.Rust } {
+    containers.padded(value, 5) // refused: trait_impl
+}
+
+fn no_default() -> Vec<Silent> needs { containers.Rust } {
+    containers.defaults<Silent>(1, { mut _ => () }) // refused: trait_impl
+}
+
+fn no_default_for_an_object(mut list: Vec<containers.Token>) -> Vec<containers.Token> needs { containers.Rust } {
+    containers.taken(mut list) // refused: trait_impl
+}
+
+fn read_while_a_value_changes(mut table: containers.Table<str, u64>) -> u64 needs { containers.Rust } {
+    let place = containers.at(mut table, "a")
+    let count = table.len() // refused: live_view
+    place.set(count)
+    count
+}
+
+// ---- values that Rust copies by itself
+
+fn no_copy(name: str) -> [str; 2] needs { containers.Rust } {
+    containers.twice(name.clone()) // refused: type_argument
+}
+
+fn a_node_that_is_no_copy() needs { containers.Rust } {
+    containers.Links.new<str, u64>().release() // refused: type_argument
+}
+
+fn used_after_it_was_sent(sender: containers.Sender<containers.Token>, move token: containers.Token) -> u64 needs { containers.Rust } {
+    let _ = try sender.send(move token)
+    token.id() // refused: use_after_move
+}
+
+fn a_sender_that_is_forgotten() needs { containers.Rust } {
+    let (sender, receiver) = containers.bounded<u64>(1) // refused: linear_not_consumed
+    receiver.release()
+}
+
+// ---- a value that is shared
+
+fn read_after_the_last_one() -> u64 needs { containers.Rust } {
+    let shared = containers.Shared.new<str>("text")
+    let text = containers.value(shared)
+    shared.release() // refused: live_view
+    text.len()
+}
+
+fn kept_from_a_lock(of: containers.Locked<str>) -> u64 needs { containers.Rust } {
+    let kept = ""
+    containers.locked(of) { mut text => { kept = text } } // refused: ownership
+    kept.len()
+}

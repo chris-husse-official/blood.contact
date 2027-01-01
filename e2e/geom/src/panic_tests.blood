@@ -1,0 +1,39 @@
+/// A panic in Rust ends the program as a trap of Blood.
+namespace geomapp
+
+test "panic_traps_cleanly" {
+    provide { std.test.TrapChild, std.os.Libc, geom.Rust } {
+        let (status, said) = std.test.child_report() {
+            let p = polygon("p")
+            p.push(at(1.0, 2.0))
+            let q = p.point_or_panic(1)
+            std.os.eprint("a result: ${q.x}") ?? ()
+            p.release()
+        }?
+        // Exit by the trap, not by a signal, and with Rust's own message before it. Nothing after the call has run.
+        assert std.sys.wait_exit(status) is .Code(code) && code == 101
+        std.test.assert_msg(said.contains("index out of bounds: the len is 1 but the index is 1"), said)
+        std.test.assert_msg(said.contains("blood trap: assertion_failed"), said)
+        std.test.assert_msg(!said.contains("a result"), said)
+    }
+}
+
+/// The same while Rust holds the only right to change the object. Nothing reads what the call was to return.
+test "panic_while_lent_to_change_traps_cleanly" {
+    provide { std.test.TrapChild, std.os.Libc, geom.Rust } {
+        let (status, said) = std.test.child_report() {
+            let p = polygon("p")
+            p.push(at(1.0, 2.0))
+            p.set(0, at(3.0, 4.0))
+            std.os.eprint("before: ${p.point_or_panic(0).x}") ?? ()
+            p.set(1, at(5.0, 6.0))
+            std.os.eprint("a result") ?? ()
+            p.release()
+        }?
+        assert std.sys.wait_exit(status) is .Code(code) && code == 101
+        std.test.assert_msg(said.contains("before: 3"), said)
+        std.test.assert_msg(said.contains("index out of bounds: the len is 1 but the index is 1"), said)
+        std.test.assert_msg(said.contains("blood trap: assertion_failed"), said)
+        std.test.assert_msg(!said.contains("a result"), said)
+    }
+}

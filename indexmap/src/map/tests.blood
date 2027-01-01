@@ -1,0 +1,1099 @@
+namespace indexmap_port.map
+
+test "map::tests::it_works" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<i32, ()>()
+        defer map.release()
+        assert map.is_empty() == true
+        let _ = map.insert(1, ())
+        let _ = map.insert(1, ())
+        assert map.len() == 1
+        assert map.get(1) is .Some(_)
+        assert map.is_empty() == false
+    }
+}
+
+test "map::tests::new" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<str, str>()
+        defer map.release()
+        assert map.capacity() == 0
+        assert map.len() == 0
+        assert map.is_empty() == true
+    }
+}
+
+test "map::tests::insert" {
+    provide { indexmap.Rust } {
+        let insert: [i32; 8] = [0, 4, 2, 12, 8, 7, 11, 5]
+        let not_present: [i32; 5] = [1, 3, 6, 9, 10]
+        let map = indexmap.IndexMap.with_capacity<i32, i32>(insert.len())
+        defer map.release()
+        for i in 0..insert.len() {
+            let elt = insert[i]
+            assert map.len() == i
+            let _ = map.insert(elt, elt)
+            assert map.len() == i + 1
+            assert map.get(elt) is .Some(v) && v == elt
+            assert indexmap.map_at(map, elt) == elt
+        }
+        for elt in not_present { assert map.get(elt) is .None }
+    }
+}
+
+test "map::tests::insert_full" {
+    provide { indexmap.Rust } {
+        let insert: [i32; 7] = [9, 2, 7, 1, 4, 6, 13]
+        let present: [i32; 3] = [1, 6, 2]
+        let map = indexmap.IndexMap.with_capacity<i32, i32>(insert.len())
+        defer map.release()
+        for i in 0..insert.len() {
+            let elt = insert[i]
+            assert map.len() == i
+            let (index, existing) = map.insert_full(elt, elt)
+            assert existing == .None
+            assert map.get_full(elt) is .Some((at, _, _)) && at == index
+            assert map.len() == i + 1
+        }
+        let len = map.len()
+        for elt in present {
+            let (index, existing) = map.insert_full(elt, elt)
+            assert existing == .Some(elt)
+            assert map.get_full(elt) is .Some((at, _, _)) && at == index
+            assert map.len() == len
+        }
+    }
+}
+
+test "map::tests::insert_2" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.with_capacity<i32, ()>(16)
+        defer map.release()
+        let keys: Vec<i32> = [k for k in 0..16i32]
+        for k in 128..267i32 { keys.push(k) }
+        for i in keys {
+            let old_map = map.duplicate()
+            let _ = map.insert(i, ())
+            for key in old_map.keys() {
+                if map.get(key) is .None { std.test.fail_msg("did not find $key in map") }
+            }
+            old_map.release()
+        }
+        for i in keys { std.test.assert_msg(map.get(i) is .Some(_), "did not find $i") }
+    }
+}
+
+test "map::tests::insert_order" {
+    provide { indexmap.Rust } {
+        let insert: [i32; 13] = [0, 4, 2, 12, 8, 7, 11, 5, 3, 17, 19, 22, 23]
+        let map = indexmap.IndexMap.new<i32, ()>()
+        defer map.release()
+        for elt in insert { let _ = map.insert(elt, ()) }
+        assert count(map.keys()) == map.len()
+        assert count(map.keys()) == insert.len()
+        let i = 0
+        for k in map.keys() { assert insert[i] == k; i += 1 }
+        i = 0
+        for k in map.keys() { assert map.get_index(i) is .Some((key, _)) && key == k; i += 1 }
+    }
+}
+
+/// `keys.count()`.
+priv fn count(move keys: indexmap.Keys<i32, ()>) -> u64 needs { indexmap.Rust } {
+    let n = 0
+    for _ in keys { n += 1 }
+    n
+}
+
+test "map::tests::shift_insert" {
+    provide { indexmap.Rust } {
+        let insert: [i32; 13] = [0, 4, 2, 12, 8, 7, 11, 5, 3, 17, 19, 22, 23]
+        let map = indexmap.IndexMap.new<i32, ()>()
+        defer map.release()
+        for elt in insert { let _ = map.shift_insert(0, elt, ()) }
+        assert count(map.keys()) == map.len()
+        assert count(map.keys()) == insert.len()
+        let i = 0
+        for k in map.keys() { assert insert[insert.len() - 1 - i] == k; i += 1 }
+        i = 0
+        for k in map.keys() { assert map.get_index(i) is .Some((key, _)) && key == k; i += 1 }
+
+        // "insert" that moves an existing entry
+        let _ = map.shift_insert(0, insert[0], ())
+        assert count(map.keys()) == insert.len()
+        let keys = map.keys()
+        assert insert[0] == indexmap.key_at(keys, 0)
+        keys.release()
+        i = 0
+        for k in map.keys() {
+            if i > 0 { assert insert[insert.len() - i] == k }
+            i += 1
+        }
+    }
+}
+
+test "map::tests::insert_sorted_bad" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<i32, ()>()
+        defer map.release()
+        let _ = map.insert(10, ())
+        for i in 0..10i32 { let _ = map.insert(i, ()) }
+
+        // The binary search will want to insert this at the end (index == len()), but that's only possible for *new*
+        // inserts. It should still be handled without panicking though, and in this case it's simple enough that we know
+        // the exact result. (But don't read this as an API guarantee!)
+        assert map.first() is .Some((k, _)) && k == 10
+        let _ = map.insert_sorted(10, ())
+        assert map.last() is .Some((k, _)) && k == 10
+        assert [k for k in map.keys()] == [k for k in 0..=10i32]
+
+        // Other out-of-order entries can also "insert" to a binary-searched position, moving in either direction.
+        map.move_index(5, 0)
+        map.move_index(6, 10)
+        assert map.first() is .Some((k, _)) && k == 5
+        assert map.last() is .Some((k, _)) && k == 6
+        let _ = map.insert_sorted(5, ()) // moves back up
+        let _ = map.insert_sorted(6, ()) // moves back down
+        assert [k for k in map.keys()] == [k for k in 0..=10i32]
+    }
+}
+
+test "map::tests::grow" {
+    provide { indexmap.Rust } {
+        let insert: [i32; 7] = [0, 4, 2, 12, 8, 7, 11]
+        let not_present: [i32; 5] = [1, 3, 6, 9, 10]
+        let map = indexmap.IndexMap.with_capacity<i32, i32>(insert.len())
+        defer map.release()
+        for i in 0..insert.len() {
+            let elt = insert[i]
+            assert map.len() == i
+            let _ = map.insert(elt, elt)
+            assert map.len() == i + 1
+            assert map.get(elt) is .Some(v) && v == elt
+            assert indexmap.map_at(map, elt) == elt
+        }
+        for elt in insert { let _ = map.insert(elt * 10, elt) }
+        for elt in insert { let _ = map.insert(elt * 100, elt) }
+        for i in 0..100u64 {
+            let elt = insert[i % insert.len()]
+            let _ = map.insert(elt * 100 + i.to_i32(), elt)
+        }
+        for elt in not_present { assert map.get(elt) is .None }
+    }
+}
+
+test "map::tests::reserve" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<u64, u64>()
+        defer map.release()
+        assert map.capacity() == 0
+        map.reserve(100)
+        let capacity = map.capacity()
+        assert capacity >= 100
+        for i in 0..capacity {
+            assert map.len() == i
+            let _ = map.insert(i, i * i)
+            assert map.len() == i + 1
+            assert map.capacity() == capacity
+            assert map.get(i) is .Some(v) && v == i * i
+        }
+        let _ = map.insert(capacity, indexmap_port.usize_max())
+        assert map.len() == capacity + 1
+        assert map.capacity() > capacity
+        assert map.get(capacity) is .Some(v) && v == indexmap_port.usize_max()
+    }
+}
+
+test "map::tests::try_reserve" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<u64, u64>()
+        defer map.release()
+        assert map.capacity() == 0
+        assert (try map.try_reserve(100)) is .Ok(_)
+        assert map.capacity() >= 100
+        assert (try map.try_reserve(indexmap_port.usize_max())) is .Err(_)
+    }
+}
+
+test "map::tests::shrink_to_fit" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<u64, u64>()
+        defer map.release()
+        assert map.capacity() == 0
+        for i in 0..100u64 {
+            assert map.len() == i
+            let _ = map.insert(i, i * i)
+            assert map.len() == i + 1
+            assert map.capacity() > i
+            assert map.get(i) is .Some(v) && v == i * i
+            map.shrink_to_fit()
+            assert map.len() == i + 1
+            assert map.capacity() == i + 1
+            assert map.get(i) is .Some(v) && v == i * i
+        }
+    }
+}
+
+test "map::tests::remove" {
+    provide { indexmap.Rust } {
+        let insert: [i32; 13] = [0, 4, 2, 12, 8, 7, 11, 5, 3, 17, 19, 22, 23]
+        let map = indexmap.IndexMap.new<i32, i32>()
+        defer map.release()
+        for elt in insert { let _ = map.insert(elt, elt) }
+        assert [k for k in map.keys()].len() == map.len()
+        assert [k for k in map.keys()].len() == insert.len()
+        let i = 0
+        for k in map.keys() { assert insert[i] == k; i += 1 }
+
+        let remove_fail: [i32; 2] = [99, 77]
+        let remove: Vec<i32> = [4, 12, 8, 7]
+        for key in remove_fail { assert map.swap_remove_full(key) is .None }
+        for key in remove {
+            let index = if map.get_full(key) is .Some((at, _, _)) { at } else { indexmap_port.usize_max() }
+            assert map.swap_remove_full(key) == .Some((index, key, key))
+        }
+        for key in insert { assert map.get(key) is .Some(_) != remove.contains(key) }
+        assert map.len() == insert.len() - remove.len()
+        assert [k for k in map.keys()].len() == insert.len() - remove.len()
+    }
+}
+
+test "map::tests::remove_to_empty" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from<i32, i32>([0, 4, 5], [0, 4, 5])
+        defer map.release()
+        if map.swap_remove(5) is .None { std.test.fail_msg("no 5") }
+        if map.swap_remove(4) is .None { std.test.fail_msg("no 4") }
+        if map.swap_remove(0) is .None { std.test.fail_msg("no 0") }
+        assert map.is_empty()
+    }
+}
+
+test "map::tests::swap_remove_index" {
+    provide { indexmap.Rust } {
+        let insert: [i32; 13] = [0, 4, 2, 12, 8, 7, 11, 5, 3, 17, 19, 22, 23]
+        let map = indexmap.IndexMap.new<i32, i32>()
+        defer map.release()
+        for elt in insert { let _ = map.insert(elt, elt * 2) }
+        let vector = [elt for elt in insert]
+        let remove_sequence: [u64; 9] = [3, 3, 10, 4, 5, 4, 3, 0, 1]
+
+        // check that the same swap remove sequence on vec and map have the same result.
+        for rm in remove_sequence {
+            let out_vec = vector.swap_remove(rm)?
+            assert map.swap_remove_index(rm) is .Some((out_map, _)) && out_vec == out_map
+        }
+        assert vector.len() == map.len()
+        let i = 0
+        for k in map.keys() { assert vector[i] == k; i += 1 }
+    }
+}
+
+test "map::tests::partial_eq_and_eq" {
+    provide { indexmap.Rust } {
+        let map_a = indexmap.IndexMap.new<i32, str>()
+        defer map_a.release()
+        let _ = map_a.insert(1, "1")
+        let _ = map_a.insert(2, "2")
+        let map_b = map_a.duplicate()
+        assert map_a.eq(map_b)
+        let _ = map_b.swap_remove(1)
+        assert !map_a.eq(map_b)
+
+        let map_c = indexmap.IndexMap.new<i32, str>()
+        defer map_c.release()
+        for (k, v) in map_b.into_iter() { let _ = map_c.insert(move k, move v) }
+        assert !map_a.eq(map_c)
+        assert !map_c.eq(map_a)
+    }
+}
+
+test "map::tests::extend" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<i32, i32>()
+        indexmap.map_extend(mut map, [1, 3], [2, 4])
+        indexmap.map_extend(mut map, [5], [6])
+        let expected: Vec<(i32, i32)> = [(1, 2), (3, 4), (5, 6)]
+        assert [(k, v) for (k, v) in map.into_iter()] == expected
+    }
+}
+
+test "map::tests::entry" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<i32, str>()
+        defer map.release()
+        let _ = map.insert(1, "1")
+        let _ = map.insert(2, "2")
+        {
+            let e = map.entry(3)
+            assert e.index() == 2
+            let e = e.or_insert("3")
+            assert e.get() == "3"
+            e.release()
+        }
+
+        let e = map.entry(2)
+        assert e.index() == 1
+        assert e.key() == 2
+        e.release()
+        // To look into an entry is to give it away, so this asks for it a second time.
+        if indexmap.occupied(map.entry(2)) is .Some(e) { assert e.get() == "2"; e.release() } else { std.test.fail_msg("vacant") }
+        let e = map.entry(2).or_insert("4")
+        assert e.get() == "2"
+        e.release()
+    }
+}
+
+test "map::tests::entry_and_modify" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<i32, str>()
+        defer map.release()
+        let _ = map.insert(1, "1")
+        map.entry(1).and_modify({ mut x => x = "2" }).release()
+        assert map.get(1) is .Some(v) && v == "2"
+
+        map.entry(2).and_modify({ mut x => x = "doesn't exist" }).release()
+        assert map.get(2) is .None
+    }
+}
+
+@derive(std.Eq)
+priv enum TestEnum { DefaultValue, NonDefaultValue }
+
+impl std.Default for TestEnum {
+    fn default() -> Self { .DefaultValue }
+}
+
+test "map::tests::entry_or_default" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<i32, TestEnum>()
+        defer map.release()
+        let _ = map.insert(1, .NonDefaultValue)
+        let one = map.entry(1).or_default()
+        assert one.get() == .NonDefaultValue
+        one.release()
+        let two = map.entry(2).or_default()
+        assert two.get() == .DefaultValue
+        two.release()
+    }
+}
+
+/// A key whose origin can be told, though equal numbers are equal keys. Rust's test compares addresses for that.
+priv struct Tagged { number: i32, tag: str }
+
+impl std.Eq for Tagged { fn eq(a: Self, b: Self) -> bool { a.number == b.number } }
+
+impl std.Hash for Tagged { fn hash(x: Self) -> u64 { x.number.hash() } }
+
+impl std.Ord for Tagged {
+    fn cmp(a: Self, b: Self) -> std.Ordering { std.Ord.cmp(a.number, b.number) }
+    fn unordered(_x: Self) -> bool { false }
+}
+
+test "map::tests::occupied_entry_key" {
+    provide { indexmap.Rust } {
+        // These keys match hash and equality, but their tags are distinct.
+        let (k1, k2) = (Tagged { number: 1, tag: "k1" }, Tagged { number: 1, tag: "k2" })
+        assert k1.tag != k2.tag
+        let map = indexmap.IndexMap.new<Tagged, str>()
+        defer map.release()
+        let _ = map.insert(k1, "value")
+        if indexmap.occupied(map.entry(k2)) is .Some(e) {
+            // `OccupiedEntry::key` should reference the key in the map, not the key that was used to find the entry.
+            assert e.key().tag == "k1"
+            assert e.key().tag != "k2"
+            e.release()
+        } else {
+            std.test.fail_msg("vacant")
+        }
+    }
+}
+
+test "map::tests::get_index_entry" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<i32, str>()
+        defer map.release()
+        assert is_none(map.get_index_entry(0))
+        assert is_none(map.first_entry())
+        assert is_none(map.last_entry())
+
+        let _ = map.insert(0, "0")
+        let _ = map.insert(1, "1")
+        let _ = map.insert(2, "2")
+        let _ = map.insert(3, "3")
+
+        assert is_none(map.get_index_entry(4))
+
+        if map.get_index_entry(1) is .Some(e) {
+            assert e.key() == 1
+            assert e.get() == "1"
+            assert e.swap_remove() == "1"
+        } else {
+            std.test.fail_msg("no entry 1")
+        }
+
+        if map.get_index_entry(1) is .Some(e) {
+            assert e.key() == 3
+            assert e.get() == "3"
+            assert e.insert("4") == "3"
+            e.release()
+        } else {
+            std.test.fail_msg("no entry 1")
+        }
+
+        assert map.get(3) is .Some(v) && v == "4"
+
+        if map.first_entry() is .Some(e) {
+            assert e.key() == 0
+            assert e.get() == "0"
+            e.release()
+        } else {
+            std.test.fail_msg("no first entry")
+        }
+
+        if map.last_entry() is .Some(e) {
+            assert e.key() == 2
+            assert e.get() == "2"
+            e.release()
+        } else {
+            std.test.fail_msg("no last entry")
+        }
+    }
+}
+
+priv fn is_none(move entry: Option<indexmap.IndexedEntry<i32, str>>) -> bool needs { indexmap.Rust } {
+    match move entry { .Some(e) => { e.release(); false }, .None => true }
+}
+
+test "map::tests::from_entries" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from<i32, str>([1, 2, 3], ["1", "2", "3"])
+        defer map.release()
+
+        if indexmap.occupied(map.entry(1)) is .Some(e) {
+            let e = indexmap.indexed_from(e)
+            assert e.index() == 0
+            assert e.key() == 1
+            assert e.get() == "1"
+            e.release()
+        } else {
+            std.test.fail_msg("vacant")
+        }
+
+        if map.get_index_entry(1) is .Some(e) {
+            let e = indexmap.occupied_from(e)
+            assert e.index() == 1
+            assert e.key() == 2
+            assert e.get() == "2"
+            e.release()
+        } else {
+            std.test.fail_msg("no entry 1")
+        }
+    }
+}
+
+test "map::tests::keys" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from<i32, u32>([1, 2, 3], ['a', 'b', 'c'])
+        defer map.release()
+        let keys = [k for k in map.keys()]
+        assert keys.len() == 3
+        assert keys.contains(1)
+        assert keys.contains(2)
+        assert keys.contains(3)
+    }
+}
+
+test "map::tests::into_keys" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from<i32, u32>([1, 2, 3], ['a', 'b', 'c'])
+        let keys = [k for k in map.into_keys()]
+        assert keys.len() == 3
+        assert keys.contains(1)
+        assert keys.contains(2)
+        assert keys.contains(3)
+    }
+}
+
+test "map::tests::values" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from<i32, u32>([1, 2, 3], ['a', 'b', 'c'])
+        defer map.release()
+        let values = [v for v in map.values()]
+        assert values.len() == 3
+        assert values.contains('a')
+        assert values.contains('b')
+        assert values.contains('c')
+    }
+}
+
+test "map::tests::values_mut" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from<i32, i32>([1, 2, 3], [1, 2, 3])
+        defer map.release()
+        for value in map.values_mut() { value.with({ mut v => v *= 2 }) }
+        let values = [v for v in map.values()]
+        assert values.len() == 3
+        assert values.contains(2)
+        assert values.contains(4)
+        assert values.contains(6)
+    }
+}
+
+test "map::tests::into_values" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from<i32, u32>([1, 2, 3], ['a', 'b', 'c'])
+        let values = [v for v in map.into_values()]
+        assert values.len() == 3
+        assert values.contains('a')
+        assert values.contains('b')
+        assert values.contains('c')
+    }
+}
+
+test "map::tests::drain_range" {
+    provide { indexmap.Rust } {
+        // Test the various heuristics of `erase_indices`
+        let ranges: [(u64, u64); 4] = [
+            (0, 0) // nothing erased
+            (10, 90) // reinsert the few kept (..10 and 90..)
+            (80, 90) // update the few to adjust (80..)
+            (20, 30) // sweep everything
+        ]
+        for (start, end) in ranges {
+            let vec = [i for i in 0..100i32 if i < start.to_i32() || i >= end.to_i32()]
+            let map = indexmap.map_from<i32, ()>([i for i in 0..100i32], [() for _ in 0..100])
+            indexmap.map_drain(mut map, .Included(start), .Excluded(end)).release()
+            assert vec == [k for k in map.keys()]
+            for i in 0..vec.len() { assert map.get_index_of(vec[i]) == .Some(i) }
+            map.release()
+        }
+    }
+}
+
+test "map::tests::from_array" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from<i32, i32>([1, 3], [2, 4])
+        defer map.release()
+        let expected = indexmap.IndexMap.new<i32, i32>()
+        defer expected.release()
+        let _ = expected.insert(1, 2)
+        let _ = expected.insert(3, 4)
+        assert map.eq(expected)
+    }
+}
+
+test "map::tests::get_index_mut2" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<i32, i32>()
+        defer map.release()
+        let _ = map.insert(1, 2)
+        let _ = map.insert(3, 4)
+        let _ = map.insert(5, 6)
+
+        if map.get_index_mut2(0) is .Some((key, value)) {
+            assert key.get() == 1
+            assert value.get() == 2
+            value.set(7)
+            key.release()
+        } else {
+            std.test.fail_msg("no index 0")
+        }
+        assert indexmap.map_at_index(map, 0) == 7
+
+        if map.get_index_mut2(0) is .Some((key, value)) { key.set(8); value.release() } else { std.test.fail_msg("no index 0") }
+        assert map.get_index(0) is .Some((k, _)) && k == 8
+    }
+}
+
+test "map::tests::get_key_value_mut" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<i32, i32>()
+        defer map.release()
+        let _ = map.insert(1, 2)
+        let _ = map.insert(3, 4)
+
+        if map.get_key_value_mut(3) is .Some(found) {
+            let (key, value) = found
+            assert key == 3
+            assert value.get() == 4
+            value.set(7)
+        } else {
+            std.test.fail_msg("no key 3")
+        }
+        assert indexmap.map_at(map, 3) == 7
+        assert indexmap.map_at(map, 1) == 2
+
+        assert match map.get_key_value_mut(5) { .Some((_, value)) => { value.release(); false }, .None => true }
+    }
+}
+
+test "map::tests::last_mut" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<str, i32>()
+        defer map.release()
+        assert match map.last_mut() { .Some((_, value)) => { value.release(); false }, .None => true }
+
+        let _ = map.insert("key1", 1)
+        let _ = map.insert("key2", 2)
+        let _ = map.insert("key3", 3)
+        if map.last_mut() is .Some((key, value)) {
+            assert key == "key3" && value.get() == 3
+            value.set(4)
+        } else {
+            std.test.fail_msg("no last")
+        }
+        assert map.get("key3") is .Some(v) && v == 4
+    }
+}
+
+test "map::tests::insert_before_oob" {
+    provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } {
+        assert indexmap_port.panicked({ =>
+            let map = indexmap.IndexMap.new<u32, ()>()
+            defer map.release()
+            let _ = map.insert_before(0, 'a', ())
+            let _ = map.insert_before(1, 'b', ())
+            let _ = map.insert_before(3, 'd', ())
+        })?.contains("index out of bounds")
+    }
+}
+
+test "map::tests::clear" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from<i32, i32>([1, 2, 3, 4, 5], [10, 20, 30, 40, 50])
+        defer map.release()
+        assert map.len() != 0
+        map.clear()
+        assert map.len() == 0
+    }
+}
+
+test "map::tests::vacant_entry_shift_insert_oob" {
+    provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } {
+        assert indexmap_port.panicked({ =>
+            let map = indexmap.IndexMap.new<u32, u32>()
+            defer map.release()
+            let _ = map.insert(0, 0)
+            if indexmap.vacant(map.entry(1)) is .Some(entry) { entry.shift_insert(5, 10).release() }
+        })?.contains("index out of bounds")
+    }
+}
+
+test "map::tests::vacant_entry_shift_insert_at_len" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<u32, u32>()
+        defer map.release()
+        let _ = map.insert(0, 0)
+        let len = map.len()
+        if indexmap.vacant(map.entry(1)) is .Some(entry) { entry.shift_insert(len, 10).release() } else { std.test.fail_msg("occupied") }
+        assert map.get_index(1) is .Some((k, v)) && k == 1 && v == 10
+    }
+}
+
+test "map::tests::shift_insert_oob" {
+    provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } {
+        assert indexmap_port.panicked({ =>
+            let map = indexmap.IndexMap.new<u32, u32>()
+            defer map.release()
+            let _ = map.shift_insert(0, 1, 10)
+            let _ = map.shift_insert(1, 2, 20)
+            let _ = map.shift_insert(2, 3, 30)
+            let _ = map.shift_insert(5, 4, 40)
+        })?.contains("index out of bounds")
+    }
+}
+
+/// `i + 100` as the key of the value at `i`.
+priv fn numbered(move values: Vec<i32>) -> indexmap.IndexMap<u64, i32> needs { indexmap.Rust } {
+    indexmap.map_from([i + 100 for i in 0..values.len()], values)
+}
+
+/// `map.binary_search_by(|_, y| y.cmp(&x))`.
+priv fn search(map: indexmap.IndexMap<u64, i32>, x: i32) -> std.Result<u64, indexmap.Missing> needs { indexmap.Rust } {
+    try indexmap.map_binary_search_by(map, { _, y => std.Ord.cmp(y, x) })
+}
+
+/// `Err(at)`.
+priv fn missing(at: u64) -> std.Result<u64, indexmap.Missing> { .Err(indexmap.Missing { at }) }
+
+test "map::tests::test_binary_search_by" {
+    provide { indexmap.Rust } {
+        // adapted from std's test for binary_search
+        let b = numbered([])
+        assert search(b, 5) == missing(0)
+        b.release()
+
+        let b = numbered([4])
+        assert search(b, 3) == missing(0)
+        assert search(b, 4) == .Ok(0)
+        assert search(b, 5) == missing(1)
+        b.release()
+
+        let b = numbered([1, 2, 4, 6, 8, 9])
+        assert search(b, 5) == missing(3)
+        assert search(b, 6) == .Ok(3)
+        assert search(b, 7) == missing(4)
+        assert search(b, 8) == .Ok(4)
+        b.release()
+
+        let b = numbered([1, 2, 4, 5, 6, 8])
+        assert search(b, 9) == missing(6)
+        b.release()
+
+        let b = numbered([1, 2, 4, 6, 7, 8, 9])
+        assert search(b, 6) == .Ok(3)
+        assert search(b, 5) == missing(3)
+        assert search(b, 8) == .Ok(5)
+        b.release()
+
+        let b = numbered([1, 2, 4, 5, 6, 8, 9])
+        assert search(b, 7) == missing(5)
+        assert search(b, 0) == missing(0)
+        b.release()
+
+        let b = numbered([1, 3, 3, 3, 7])
+        assert search(b, 0) == missing(0)
+        assert search(b, 1) == .Ok(0)
+        assert search(b, 2) == missing(1)
+        assert search(b, 3) is .Ok(at) && at >= 1 && at <= 3
+        assert search(b, 3) is .Ok(at) && at >= 1 && at <= 3
+        assert search(b, 4) == missing(4)
+        assert search(b, 5) == missing(4)
+        assert search(b, 6) == missing(4)
+        assert search(b, 7) == .Ok(4)
+        assert search(b, 8) == missing(5)
+        b.release()
+    }
+}
+
+/// `map.binary_search_by_key(&x, |_, &y| y)`.
+priv fn search_by_key(map: indexmap.IndexMap<u64, i32>, x: i32) -> std.Result<u64, indexmap.Missing> needs { indexmap.Rust } {
+    try indexmap.map_binary_search_by_key(map, x, { _, y => y })
+}
+
+test "map::tests::test_binary_search_by_key" {
+    provide { indexmap.Rust } {
+        // adapted from std's test for binary_search
+        let b = numbered([])
+        assert search_by_key(b, 5) == missing(0)
+        b.release()
+
+        let b = numbered([4])
+        assert search_by_key(b, 3) == missing(0)
+        assert search_by_key(b, 4) == .Ok(0)
+        assert search_by_key(b, 5) == missing(1)
+        b.release()
+
+        let b = numbered([1, 2, 4, 6, 8, 9])
+        assert search_by_key(b, 5) == missing(3)
+        assert search_by_key(b, 6) == .Ok(3)
+        assert search_by_key(b, 7) == missing(4)
+        assert search_by_key(b, 8) == .Ok(4)
+        b.release()
+
+        let b = numbered([1, 2, 4, 5, 6, 8])
+        assert search_by_key(b, 9) == missing(6)
+        b.release()
+
+        let b = numbered([1, 2, 4, 6, 7, 8, 9])
+        assert search_by_key(b, 6) == .Ok(3)
+        assert search_by_key(b, 5) == missing(3)
+        assert search_by_key(b, 8) == .Ok(5)
+        b.release()
+
+        let b = numbered([1, 2, 4, 5, 6, 8, 9])
+        assert search_by_key(b, 7) == missing(5)
+        assert search_by_key(b, 0) == missing(0)
+        b.release()
+
+        let b = numbered([1, 3, 3, 3, 7])
+        assert search_by_key(b, 0) == missing(0)
+        assert search_by_key(b, 1) == .Ok(0)
+        assert search_by_key(b, 2) == missing(1)
+        assert search_by_key(b, 3) is .Ok(at) && at >= 1 && at <= 3
+        assert search_by_key(b, 3) is .Ok(at) && at >= 1 && at <= 3
+        assert search_by_key(b, 4) == missing(4)
+        assert search_by_key(b, 5) == missing(4)
+        assert search_by_key(b, 6) == missing(4)
+        assert search_by_key(b, 7) == .Ok(4)
+        assert search_by_key(b, 8) == missing(5)
+        b.release()
+    }
+}
+
+test "map::tests::test_partition_point" {
+    provide { indexmap.Rust } {
+        // adapted from std's test for partition_point
+        let b = numbered([])
+        assert b.partition_point({ _, x => x < 5 }) == 0
+        b.release()
+
+        let b = numbered([4])
+        assert b.partition_point({ _, x => x < 3 }) == 0
+        assert b.partition_point({ _, x => x < 4 }) == 0
+        assert b.partition_point({ _, x => x < 5 }) == 1
+        b.release()
+
+        let b = numbered([1, 2, 4, 6, 8, 9])
+        assert b.partition_point({ _, x => x < 5 }) == 3
+        assert b.partition_point({ _, x => x < 6 }) == 3
+        assert b.partition_point({ _, x => x < 7 }) == 4
+        assert b.partition_point({ _, x => x < 8 }) == 4
+        b.release()
+
+        let b = numbered([1, 2, 4, 5, 6, 8])
+        assert b.partition_point({ _, x => x < 9 }) == 6
+        b.release()
+
+        let b = numbered([1, 2, 4, 6, 7, 8, 9])
+        assert b.partition_point({ _, x => x < 6 }) == 3
+        assert b.partition_point({ _, x => x < 5 }) == 3
+        assert b.partition_point({ _, x => x < 8 }) == 5
+        b.release()
+
+        let b = numbered([1, 2, 4, 5, 6, 8, 9])
+        assert b.partition_point({ _, x => x < 7 }) == 5
+        assert b.partition_point({ _, x => x < 0 }) == 0
+        b.release()
+
+        let b = numbered([1, 3, 3, 3, 7])
+        assert b.partition_point({ _, x => x < 0 }) == 0
+        assert b.partition_point({ _, x => x < 1 }) == 0
+        assert b.partition_point({ _, x => x < 2 }) == 1
+        assert b.partition_point({ _, x => x < 3 }) == 1
+        assert b.partition_point({ _, x => x < 4 }) == 4
+        assert b.partition_point({ _, x => x < 5 }) == 4
+        assert b.partition_point({ _, x => x < 6 }) == 4
+        assert b.partition_point({ _, x => x < 7 }) == 4
+        assert b.partition_point({ _, x => x < 8 }) == 5
+        b.release()
+    }
+}
+
+/// What Rust says when an entry of ten moves to a place that is not there.
+priv fn move_index_oob(r#from: u64, to: u64) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts, indexmap.Rust } fails { std.os.Errno } {
+    indexmap_port.panicked({ =>
+        let map = indexmap.map_from<i32, ()>([k for k in 0..10i32], [() for _ in 0..10])
+        defer map.release()
+        map.move_index(r#from, to)
+    })?
+}
+
+test "map::tests::test_move_index_out_of_bounds_0_10" {
+    provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } { assert move_index_oob(0, 10)?.contains("index out of bounds") }
+}
+
+test "map::tests::test_move_index_out_of_bounds_0_max" {
+    provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } { assert move_index_oob(0, indexmap_port.usize_max())?.contains("index out of bounds") }
+}
+
+test "map::tests::test_move_index_out_of_bounds_10_0" {
+    provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } { assert move_index_oob(10, 0)?.contains("index out of bounds") }
+}
+
+test "map::tests::test_move_index_out_of_bounds_max_0" {
+    provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } { assert move_index_oob(indexmap_port.usize_max(), 0)?.contains("index out of bounds") }
+}
+
+/// What stands at a place, if there is one: `Some(&mut 1)` is `.Some(1)`.
+priv fn value(move place: Option<indexmap.Place<u32>>) -> Option<u32> {
+    match move place { .Some(p) => { let v: u32 = p.get(); p.release(); .Some(v) }, .None => .None }
+}
+
+test "map::tests::disjoint_mut_empty_map" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.default<u32, u32>()
+        defer map.release()
+        let (a, b, c, d) = indexmap.get_disjoint_mut_4(mut map, [0, 1, 2, 3])
+        assert (value(a), value(b), value(c), value(d)) == (.None, .None, .None, .None)
+    }
+}
+
+test "map::tests::disjoint_mut_empty_param" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.default<u32, u32>()
+        defer map.release()
+        let _ = map.insert(1, 10)
+        assert indexmap.get_disjoint_mut_is_empty(mut map)
+    }
+}
+
+test "map::tests::disjoint_mut_single_fail" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.default<u32, u32>()
+        defer map.release()
+        let _ = map.insert(1, 10)
+        assert value(indexmap.get_disjoint_mut_1(mut map, 0)) == .None
+    }
+}
+
+test "map::tests::disjoint_mut_single_success" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.default<u32, u32>()
+        defer map.release()
+        let _ = map.insert(1, 10)
+        assert value(indexmap.get_disjoint_mut_1(mut map, 1)) == .Some(10)
+    }
+}
+
+test "map::tests::disjoint_mut_multi_success" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.default<u32, u32>()
+        defer map.release()
+        let _ = map.insert(1, 100)
+        let _ = map.insert(2, 200)
+        let _ = map.insert(3, 300)
+        let _ = map.insert(4, 400)
+        let (a, b) = indexmap.get_disjoint_mut_2(mut map, [1, 2])
+        assert (value(a), value(b)) == (.Some(100), .Some(200))
+        let (a, b) = indexmap.get_disjoint_mut_2(mut map, [1, 3])
+        assert (value(a), value(b)) == (.Some(100), .Some(300))
+        let (a, b, c, d) = indexmap.get_disjoint_mut_4(mut map, [3, 1, 4, 2])
+        assert (value(a), value(b), value(c), value(d)) == (.Some(300), .Some(100), .Some(400), .Some(200))
+    }
+}
+
+test "map::tests::disjoint_mut_multi_success_unsized_key" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.default<str, u32>()
+        defer map.release()
+        let _ = map.insert("1", 100)
+        let _ = map.insert("2", 200)
+        let _ = map.insert("3", 300)
+        let _ = map.insert("4", 400)
+        let (a, b) = indexmap.get_disjoint_mut_2(mut map, ["1", "2"])
+        assert (value(a), value(b)) == (.Some(100), .Some(200))
+        let (a, b) = indexmap.get_disjoint_mut_2(mut map, ["1", "3"])
+        assert (value(a), value(b)) == (.Some(100), .Some(300))
+        let (a, b, c, d) = indexmap.get_disjoint_mut_4(mut map, ["3", "1", "4", "2"])
+        assert (value(a), value(b), value(c), value(d)) == (.Some(300), .Some(100), .Some(400), .Some(200))
+    }
+}
+
+test "map::tests::disjoint_mut_multi_success_borrow_key" {
+    provide { indexmap.Rust } {
+        // Blood has one type for texts, so this is the same as the test before: `&'static str` there, `String` here.
+        let map = indexmap.IndexMap.default<str, u32>()
+        defer map.release()
+        let _ = map.insert("1", 100)
+        let _ = map.insert("2", 200)
+        let _ = map.insert("3", 300)
+        let _ = map.insert("4", 400)
+        let (a, b) = indexmap.get_disjoint_mut_2(mut map, ["1", "2"])
+        assert (value(a), value(b)) == (.Some(100), .Some(200))
+        let (a, b) = indexmap.get_disjoint_mut_2(mut map, ["1", "3"])
+        assert (value(a), value(b)) == (.Some(100), .Some(300))
+        let (a, b, c, d) = indexmap.get_disjoint_mut_4(mut map, ["3", "1", "4", "2"])
+        assert (value(a), value(b), value(c), value(d)) == (.Some(300), .Some(100), .Some(400), .Some(200))
+    }
+}
+
+test "map::tests::disjoint_mut_multi_fail_missing" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.default<u32, u32>()
+        defer map.release()
+        let _ = map.insert(1, 100)
+        let _ = map.insert(2, 200)
+        let _ = map.insert(3, 300)
+        let _ = map.insert(4, 400)
+        let (a, b) = indexmap.get_disjoint_mut_2(mut map, [1, 5])
+        assert (value(a), value(b)) == (.Some(100), .None)
+        let (a, b) = indexmap.get_disjoint_mut_2(mut map, [5, 6])
+        assert (value(a), value(b)) == (.None, .None)
+        let (a, b, c) = indexmap.get_disjoint_mut_3(mut map, [1, 5, 4])
+        assert (value(a), value(b), value(c)) == (.Some(100), .None, .Some(400))
+    }
+}
+
+test "map::tests::disjoint_mut_multi_fail_duplicate_panic" {
+    provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } {
+        // Rust's test asks only for a panic.
+        assert indexmap_port.panicked({ =>
+            let map = indexmap.IndexMap.default<u32, u32>()
+            defer map.release()
+            let _ = map.insert(1, 100)
+            let (a, b, c) = indexmap.get_disjoint_mut_3(mut map, [1, 2, 1])
+            let _ = (value(a), value(b), value(c))
+        })?.contains("panicked")
+    }
+}
+
+test "map::tests::disjoint_indices_mut_fail_oob" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.default<u32, u32>()
+        defer map.release()
+        let _ = map.insert(1, 10)
+        let _ = map.insert(321, 20)
+        assert match try indexmap.get_disjoint_indices_mut_2(mut map, [1, 3]) {
+            .Ok((_, v, _, w)) => { v.release(); w.release(); false }
+            .Err(error) => error == .IndexOutOfBounds
+        }
+    }
+}
+
+test "map::tests::disjoint_indices_mut_empty" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.default<u32, u32>()
+        defer map.release()
+        let _ = map.insert(1, 10)
+        let _ = map.insert(321, 20)
+        assert indexmap.get_disjoint_indices_mut_is_empty(mut map)?
+    }
+}
+
+test "map::tests::disjoint_indices_mut_success" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.default<u32, u32>()
+        defer map.release()
+        let _ = map.insert(1, 10)
+        let _ = map.insert(321, 20)
+        let (k, v) = indexmap.get_disjoint_indices_mut_1(mut map, 0)?
+        assert (k, value(.Some(move v))) == (1, .Some(10))
+
+        let (k, v) = indexmap.get_disjoint_indices_mut_1(mut map, 1)?
+        assert (k, value(.Some(move v))) == (321, .Some(20))
+        let (k, v, l, w) = indexmap.get_disjoint_indices_mut_2(mut map, [0, 1])?
+        assert (k, value(.Some(move v)), l, value(.Some(move w))) == (1, .Some(10), 321, .Some(20))
+    }
+}
+
+test "map::tests::disjoint_indices_mut_fail_duplicate" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.default<u32, u32>()
+        defer map.release()
+        let _ = map.insert(1, 10)
+        let _ = map.insert(321, 20)
+        assert match try indexmap.get_disjoint_indices_mut_3(mut map, [1, 0, 1]) {
+            .Ok((a, b, c)) => { a.release(); b.release(); c.release(); false }
+            .Err(error) => error == .OverlappingIndices
+        }
+    }
+}
+
+/// Whether the map is sorted in seven ways.
+priv fn expect(map: indexmap.IndexMap<i32, i32>, e: [bool; 7]) needs { indexmap.Rust, std.test.Asserts } {
+    assert e[0] == map.is_sorted()
+    assert e[1] == map.is_sorted_by({ k1, _, k2, _ => k1 < k2 })
+    assert e[2] == map.is_sorted_by({ k1, _, k2, _ => k1 > k2 })
+    assert e[3] == map.is_sorted_by({ _, v1, _, v2 => v1 < v2 })
+    assert e[4] == map.is_sorted_by({ _, v1, _, v2 => v1 > v2 })
+    assert e[5] == map.is_sorted_by_key({ k, _ => k })
+    assert e[6] == map.is_sorted_by_key({ _, v => v })
+}
+
+test "map::tests::is_sorted" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from<i32, i32>([i for i in 0..10i32], [i * i for i in 0..10i32])
+        defer map.release()
+        expect(map, [true, true, false, true, false, true, true])
+
+        indexmap.map_at_index_mut(mut map, 5).set(-1)
+        expect(map, [true, true, false, false, false, true, false])
+
+        indexmap.map_at_index_mut(mut map, 5).set(25)
+        let (old, _) = indexmap.map_replace_index(mut map, 5, -1)
+        if old is .None { std.test.fail_msg("-1 is there already") }
+        expect(map, [false, false, false, true, false, false, true])
+    }
+}

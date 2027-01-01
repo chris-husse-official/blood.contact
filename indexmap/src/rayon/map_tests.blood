@@ -1,0 +1,108 @@
+namespace indexmap_port.rayon
+
+/// What the closures of `insert_order` share. They run on Rust's threads, where nothing can be asserted: they count what
+/// is as it should be.
+priv struct InMapOrder { insert: Vec<i32>, map: indexmap.IndexMap<i32, ()>, equal: std.sync.Atomic<u64> }
+
+priv fn release_map(move state: std.sync.Shared<InMapOrder>) needs { indexmap.Rust } {
+    std.sync.Shared.release_with(move state) { move state =>
+        let InMapOrder { map, .. } = move state
+        map.release()
+    }
+}
+
+test "rayon::map::tests::insert_order" {
+    provide { indexmap.Rust } {
+        let insert: Vec<i32> = [0, 4, 2, 12, 8, 7, 11, 5, 3, 17, 19, 22, 23]
+        let map = indexmap.IndexMap.new<i32, ()>()
+        defer map.release()
+
+        for elt in insert { let _ = map.insert(elt, ()) }
+
+        assert map.par_keys().count() == map.len()
+        assert map.par_keys().count() == insert.len()
+        let state = std.sync.Shared.new(InMapOrder { insert: insert.clone(), map: map.duplicate(), equal: Atomic.new(0u64) })
+        defer release_map(move state)
+        map.par_keys().enumerate().for_each_with_end(state.share(), { move state => release_map(move state) }, { state, item =>
+            std.sync.Shared.with(state) { state =>
+                let (i, b) = item
+                if state.insert[i] == b { let _ = state.equal.fetch_add(1, .Relaxed) }
+            }
+        })
+        assert std.sync.Shared.with(state, { state => state.equal.load(.Relaxed) }) == insert.len()
+        map.par_keys().enumerate().for_each_with_end(state.share(), { move state => release_map(move state) }, { state, item =>
+            std.sync.Shared.with(state) { state =>
+                let (i, k) = item
+                if state.map.get_index(i) is .Some((key, _)) && key == k { let _ = state.equal.fetch_add(1, .Relaxed) }
+            }
+        })
+        assert std.sync.Shared.with(state, { state => state.equal.load(.Relaxed) }) == 2 * insert.len()
+    }
+}
+
+test "rayon::map::tests::partial_eq_and_eq" {
+    provide { indexmap.Rust } {
+        let map_a = indexmap.IndexMap.new<i32, str>()
+        defer map_a.release()
+        let _ = map_a.insert(1, "1")
+        let _ = map_a.insert(2, "2")
+        let map_b = map_a.duplicate()
+        assert map_a.par_eq(map_b)
+        let _ = map_b.swap_remove(1)
+        assert !map_a.par_eq(map_b)
+        let _ = map_b.insert(3, "3")
+        assert !map_a.par_eq(map_b)
+
+        let (keys, values) = indexmap.map_into_par_iter_collect(move map_b)
+        let map_c = indexmap.map_from_par_iter(move keys, move values)
+        defer map_c.release()
+        assert !map_a.par_eq(map_c)
+        assert !map_c.par_eq(map_a)
+    }
+}
+
+test "rayon::map::tests::extend" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<i32, i32>()
+        indexmap.map_par_extend(mut map, [1, 3], [2, 4])
+        indexmap.map_par_extend(mut map, [5], [6])
+        assert indexmap.map_into_par_iter_collect(move map) == ([1, 3, 5], [2, 4, 6])
+    }
+}
+
+test "rayon::map::tests::keys" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from_par_iter<i32, u32>([1, 2, 3], ['a', 'b', 'c'])
+        defer map.release()
+        let keys = indexmap.par_keys_collect(map.par_keys())
+        assert keys.len() == 3
+        assert keys.contains(1)
+        assert keys.contains(2)
+        assert keys.contains(3)
+    }
+}
+
+test "rayon::map::tests::values" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from_par_iter<i32, u32>([1, 2, 3], ['a', 'b', 'c'])
+        defer map.release()
+        let values = indexmap.par_values_collect(map.par_values())
+        assert values.len() == 3
+        assert values.contains('a')
+        assert values.contains('b')
+        assert values.contains('c')
+    }
+}
+
+test "rayon::map::tests::values_mut" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from_par_iter<i32, i32>([1, 2, 3], [1, 2, 3])
+        defer map.release()
+        map.par_values_mut().for_each((), { _, mut value => value *= 2 })
+        let values = indexmap.par_values_collect(map.par_values())
+        assert values.len() == 3
+        assert values.contains(2)
+        assert values.contains(4)
+        assert values.contains(6)
+    }
+}

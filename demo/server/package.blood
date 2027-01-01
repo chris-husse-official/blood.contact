@@ -1,0 +1,1 @@
+Package { name: "server", src: "src", entry: "server.main", ffi: Ffi { rust: Rust { dir: "rust-out" } } }

@@ -1,0 +1,35 @@
+/// How a program ends if a closure doesn't, on a thread that Blood has not started.
+namespace keptapp
+
+/// What a program writes that runs `run`, and which ends with a trap.
+priv fn trapped(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("still running") ?? ()
+    }?
+    std.test.assert_msg(std.sys.wait_exit(status) is .Code(code) && code == 101, "status $status: $said")
+    std.test.assert_msg(!said.contains("still running"), said)
+    said
+}
+
+test "a trap inside a closure on another thread" {
+    provide { std.test.TrapChild, std.os.Libc, kept.Rust } {
+        let said = trapped() { let _ = kept.on_threads(2, 5, [1u64, 2], { list, i => list[i] }) }?
+        std.test.assert_msg(said.contains("blood trap: bounds_check") && !said.contains("panicked"), said)
+    }
+}
+
+test "a trap inside a closure that changes its state" {
+    provide { std.test.TrapChild, std.os.Libc, kept.Rust } {
+        let said = trapped() { let _ = kept.in_turns(5, [1u64, 2], { mut list, i => list[i] += 1; list[i] }) }?
+        std.test.assert_msg(said.contains("blood trap: bounds_check") && !said.contains("panicked"), said)
+    }
+}
+
+/// The panic stops at the inner call: nothing unwinds through Blood.
+test "a panic in a call that a closure makes on another thread" {
+    provide { std.test.TrapChild, std.os.Libc, kept.Rust } {
+        let said = trapped() { let _ = kept.on_threads(1, 1, (), { _, i => kept.panic_now(); i }) }?
+        std.test.assert_msg(std.text.count(said, "panicked at") == 1 && said.contains("inside a closure") && said.contains("blood trap: assertion_failed"), said)
+    }
+}

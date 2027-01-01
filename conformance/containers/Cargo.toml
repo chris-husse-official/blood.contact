@@ -1,0 +1,15 @@
+[package]
+name = "containers"
+version = "0.0.0"
+edition = "2024"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }
+
+[dependencies]
+rayon = "1"
+arrayvec = "0.7"
+crossbeam-channel = "0.5"
+petgraph = "0.8"
+quick_cache = "0.6"
+smallvec = "1"

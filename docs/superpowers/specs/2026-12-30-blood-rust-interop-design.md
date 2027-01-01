@@ -2,6 +2,10 @@
 
 Status: hardened draft for approval · 2026-12-30
 
+> **Built, and partly overtaken (2027-01-01).** How the bridge works now is in [docs/bridge.md](../../bridge.md), what works and what is missing in [docs/status.md](../../status.md). Read this page for the
+> reasons. Where it differs, bridge.md holds: closures go both ways (the non-goals say they don't), the view has `schema_version` 7 (not 3), results may borrow from `&mut`, and most of §8 "Still unproved" has been
+> proved by the suites. §7 to §9 tell history.
+
 Every claim marked **[proved]** was run against Blood 0.0.28 (debug and `--release`, LLVM) or cargo on
 this machine; sources are in `spike3/` (local, not committed). §9 lists what changed in the hardening
 and why, §8 what is still unproved.
@@ -33,7 +37,7 @@ just code in Rust.")
 ## Non-goals (for now)
 
 - macOS arm64 `--dev` (not testable here; port later).
-- Rust calling Blood; callbacks into Blood; async.
+- Rust calling Blood; callbacks into Blood.
 - Blood running cargo. Building Rust is a separate command.
 - Exposing a crate without anyone choosing which types.
 - Validating the crates. Tests look for errors at the boundary only.
@@ -71,9 +75,17 @@ and generic or `#[inline]` third-party methods have no symbol to call).
 
 **How an owned Rust object is held:**
 
-- **Heap handle — chosen.** The wrapper boxes the object; Blood holds its address in a `linear` type.
-  Cost: one allocation per owned object handed to Blood.
-- By value inside Blood memory (the previous design): **unsound [proved]**. Blood hands out *copies* when
+- **In a `std.Box` that Blood owns — chosen (owner's idea).** Blood allocates the storage and lends Rust its
+  address; Rust writes the object there, uses it there, and runs `Drop` there. Rust never allocates for the
+  handover and never knows where the object lives. The address stays the same through moves, `Option`, `Vec`
+  and loops, and it costs one allocation per object and none per call **[proved, debug and release, with
+  an object that checks its own address]**.
+  **Why Blood and not Rust:** where the object lives becomes Blood's decision alone. A later compiler
+  optimisation can put it on the stack or inside its owner when it can prove the address holds, without
+  touching the wrappers, the driver, any crate, or any Blood program.
+- In a Rust `Box`, with Blood holding the pointer: equally safe **[proved]**, but the allocation is fixed in
+  the wrapper contract and could never be optimised away from the Blood side.
+- By value directly in the Blood variable (the previous design): **unsound [proved]**. Blood hands out *copies* when
   reading an `Option` payload or iterating a `Vec`, so a change Rust makes through `&self` is lost
   (counter read 7, expected 9). With a `RefCell<Vec>` or `Mutex` that is memory corruption. A pointer into
   the object also dangles, and `ropey::RopeSlice` holds exactly such a pointer (`&'a Arc<Node>` into the
@@ -87,6 +99,7 @@ and generic or `#[inline]` third-party methods have no symbol to call).
 others. Its name is the Blood namespace. `cargo blood build` runs, on that crate and with its own
 `Cargo.lock`, `cargo rustc --lib --crate-type staticlib` with `blood-rustc` as
 `RUSTC_WORKSPACE_WRAPPER`. One crate means one static library, one copy of Rust's `std`, one view.
+The crate is compiled for the CPU of the program: `x86-64-v3` on x86-64, or what `BLOOD_CPU` says.
 
 What the consumer crate may write:
 
@@ -117,50 +130,84 @@ are cached together. `cargo-blood` then writes library and view to a temporary d
 into place, so Blood never reads a half-written pair.
 
 **Panics.** `cargo-blood` forces `panic = "unwind"` on native whatever the crate's profile says
-**[proved]**; otherwise `catch_unwind` cannot work. On wasm32 a panic aborts, which is already a trap.
+**[proved]**; otherwise `catch_unwind` cannot work. On wasm32 Rust aborts whatever the profile says: the message goes to
+`stderr` (nowhere on `wasm32-unknown-unknown`), then the machine traps with `unreachable`. No status 2 comes back, no
+exit code either, and Blood lets nobody call the instance again.
 
-**Allocator.** Native: both sides use libc `malloc`. wasm32: a base crate (`blood-rs`) sets a
-`#[global_allocator]` that calls `blood_alloc` / `blood_free`.
+**Allocator.** One `malloc` for both sides, everywhere. Native, it is libc's. On wasm32 it is that of Blood's runtime,
+which takes every page past `__heap_base` as its own, so a second allocator would write into its blocks. Rust's `std`
+calls `malloc` on `wasm32-wasip1` and finds Blood's; for `wasm32-unknown-unknown`, where `std` brings an allocator, the
+driver adds a `#[global_allocator]` on `malloc`. A crate with one of its own is refused on wasm32.
+
+**wasm32.** `wasm32-wasip1` for programs, `wasm32-unknown-unknown` for libraries of a page: they are what Blood builds for.
+`cargo blood build --target` puts the C library that Rust's `std` needs on WASI into `libblood_rust.a`; the linker takes
+what is used, so a program imports `fd_write` and `proc_exit` and little else. There are no threads, and what needs
+sockets does not compile (`tokio` says so itself).
 
 ### 2. The wrapper contract
 
 One `extern "C"` function per exposed function, the same on every target:
 
 ```
-__blood_<crate>__<Owner>__<name>(out: *mut u64, <args>) -> u8      // 0 ok · 1 Err · 2 panicked
+__blood_<crate>__<Owner>__<name>(out: *mut u64, <slots>, <args>) -> Reply { status: u64, word: u64 }
+                                                                    // status: 0 ok · 1 Err · 2 panicked
 ```
 
-**Rust encodes, Blood decodes.** `out` points at a Blood-owned array of `u64` words, sized from the
-type. The generated Rust code `match`es the value and writes it out, so Blood never reads Rust's enum
-tags, niches or field offsets, and the encoding is identical on wasm32.
+**Rust encodes, Blood decodes.** A result is a row of `u64` words. The generated Rust code `match`es the value and
+writes it out, so Blood never reads Rust's enum tags, niches or field offsets, and the encoding is identical on wasm32.
+
+**The first word comes back in `word`,** which is 0 if there is none. The other words go to `out[1]`, `out[2]`, ..,
+each at its own index; `out` is an array of Blood's, sized from the type. A function has the parameter `out` only if its
+result or its error has more than one word. A `Reply` is two registers on every 64-bit ABI, so a getter costs the call
+and nothing else.
 
 | Value | Words |
 |---|---|
 | integer, `bool`, float, `usize` | one word (sign-extended / `to_bits`) |
 | plain struct | its fields in order |
 | enum, `Option` | variant number, then room for the largest variant |
-| owned object | its handle (one word) |
-| `String`, `Vec<scalar>` | pointer, length, capacity; Blood copies it and the wrapper crate frees it |
+| owned object | not in the words: written into its own slot, see below |
+| `String`, `Vec<scalar>` | pointer, length, capacity |
 | `&str`, `&[T]` | pointer, length |
 | `Result` | status 0 or 1 chooses between `T`'s words and `E`'s words |
 
-**Arguments.** Scalars by value; `&str`, `&[T]`, `&mut [T]` as pointer and length; plain structs and enums
-as a pointer to their words; `&T` and `T` of an owned object as the handle; **`&mut T` as a pointer to the
-handle word** (see §4). A `u64` that does not fit `usize` on wasm32 is reported as status 2.
+**Arguments.** Scalars by value; `&str`, `&[T]`, `&mut [T]` as pointer and length; `&T`, `&mut T` and `T` of an owned
+object as the address of its storage, lent mutably for `&mut T` (see §4). `T` by value is read out of the storage, which
+Blood then frees. A plain struct, enum or `Option` is its words: each a `u64` parameter if there are at most four,
+otherwise one pointer to all of them. A `u64` that does not fit `usize` on wasm32 is reported as status 2, before the
+function runs.
+
+**Owned buffers.** The buffer of a `String` or `Vec<scalar>` is a `malloc` block with room for `capacity` elements (none if that is
+0), and it is Blood's from then on, to keep and to `free`. Rust's allocator uses `malloc` on every Unix, so nothing is
+copied there, nor on wasm32; elsewhere, or if the crate or a dependency has a `#[global_allocator]`, the wrapper makes a `malloc` copy.
+Blood keeps a block of more than 4 KB as it is and moves a smaller one to its own pools (on wasm32 it has none, and keeps
+every block). It does not check the UTF-8
+that Rust promises. The elements of `Vec<usize>` have 64 bits on every target.
 
 **Slices of structs** (`&[Point]`) are shared memory, so the layouts must match. The driver compares
 rustc's real offsets with C layout in declaration order and otherwise refuses, naming `#[repr(C)]` as
 the fix.
 
-**Drop** is a wrapper too and returns the same status.
+**Owned objects in results.** The wrapper takes one extra `slot: *mut T` per owned object in the result type,
+after `out`. Blood passes empty storage of the size given in the view. If the result has no object
+(`None`, `Err`, a panic), Rust leaves the slot untouched and Blood frees it without running `Drop`.
 
-### 3. The view file (schema v1)
+**Inline `Copy` types** (private fields, such as `RopeSlice`): Rust writes a result into a slot, as for an owned object,
+but Blood holds the bytes inline instead of in a `Box`, and there is no `Drop`. As an argument, by value or as `&`, one
+of up to four words is that many `u64` parameters. Each is a `MaybeUninit` in Rust, since padding has no value. A larger
+one, and a `&mut`, is the address of the bytes. This is not only about the address: Rust has written the value word by word
+just before, and if Blood copied it as a whole to have an address to pass, the processor would have to wait for those
+writes. That cost 7 to 10 ns for each match of a regex.
+
+**Drop** is `drop_in_place` on the storage and returns the same `Reply`.
+
+### 3. The view file (schema v3)
 
 One JSON file per consumer crate: `schema_version`, crate, rustc version, target, library digest, source
-file digests, types, functions, skipped items. It carries **no layouts** except the size of inline
-`Copy` types (§4). Each function lists parameter and result types and, when the result borrows, which
+file digests, types, functions, skipped items. It carries **no layouts** except the size of
+owned objects and of inline `Copy` types (§4). Each function lists parameter and result types and, when the result borrows, which
 parameter it borrows from. The schema is defined once in the driver and once in the Blood reader, with a
-round-trip test.
+round-trip test. Its version also stands for the wrapper contract: a library with older wrappers is refused.
 
 **Staleness.** Blood refuses, naming `cargo blood build`, when the library does not match the view's
 digest, when the target differs, or when a local Rust source file listed in the view has changed since.
@@ -172,50 +219,202 @@ pinned by `Cargo.lock`, which is one of the listed files.
 | Rust | Blood |
 |---|---|
 | all fields public and plain, no `Drop`, not `#[non_exhaustive]` | struct / enum with the same fields |
-| anything else that is not `Copy` | `linear` handle, released by `T.release(move x)` |
+| anything else that is not `Copy` | `linear` struct around a private `std.Box`, released by `T.release(move x)` |
 | `Copy` with private fields | `Copy` struct holding the bytes inline |
+| the same with a type parameter (`Id<T>`) | `linear` struct, as for what is not `Copy`, with a `duplicate` |
 | `Foo<'a>` borrowed from `x` | as above, plus a private `view X` field |
 | `Result<T, E>` | `-> T fails { E }` |
 
 - **Every non-`Copy` opaque type is `linear`, with or without `Drop`.** Blood gives ordinary structs a
   built-in `.clone()` that would copy the Rust value bit by bit **[proved]**; it refuses to clone a
   `linear` one **[proved]**.
-- **`&mut self` must hand the handle to Rust as `mut`.** Blood works out for itself which places a callee
-  changes. A method that passes the handle read-only is not seen as a write, and a live view survives it
-  **[proved: use after change compiled]**. Passing `mut h.raw` makes Blood refuse it **[proved]**.
+- **`&mut self` must lend the storage as `mut`.** Blood works out for itself which places a callee changes. A
+  method that passes the address read-only is not seen as a write, and a live view survives it **[proved:
+  use after change compiled]**. Lending it with `mut cell.view_of_mut()` makes Blood refuse that **[proved]**.
 - **Borrowed value types need no compiler change.** `RopeSlice { raw, lender: view Rope }` returned
   `from { r }` gets full protection from the existing checker: freeing or changing the rope while a slice
   is live, or letting the slice escape, is refused **[proved on real `ropey`]**.
 - **Errors cannot be `linear` in Blood [proved].** An error type whose public fields are plain data or
   `String` becomes the same Blood enum or struct, owning its text. Any other error (`anyhow::Error`)
   becomes `struct <Name> { message: str }`, taken from `Display`, or `Debug` if there is none.
-- Inline `Copy` types aligned above 8 bytes are refused in v1.
+- Types aligned above 8 bytes are refused in v1. All three chosen crates need 8 **[proved]**.
 
-**Lifetime rules.** A result may borrow from exactly one parameter. Refused in v1: a lifetime that links
-two parameters (a method that stores a borrowed argument), a result borrowing from several, `'static`
-references to objects, and a result borrowing from an inline `Copy` value itself (that value may be a
-temporary copy). A `Copy` type that passes on its own `'a`, as `RopeSlice` does, is fine.
+**Lifetime rules.** The view lists, for each lifetime in a result, the parameters it may come from, and whether it is
+the borrow of the parameter or one that the parameter's type passes on. Blood keeps one private lender for each, so a
+regex match depends on the text and not on the iterator. Refused: a lifetime that links two parameters where one can
+keep what the other lends (behind `&mut` or a cell), a signature that is only valid if one lifetime outlives another,
+parameters borrowed for `'static`, a result borrowing from an inline `Copy` value itself (that value may be a temporary
+copy), and an object that borrows from a `&mut` slice. What a body may rely on is more than its signature says: rustc
+lets it assume that every type there is well-formed, the self type of the `impl` and the output of a future included
+**[proved: use after free]**. So the rules look at all of these. A trait counts only if the type implements it for every
+lifetime: Blood's types have none, so an `impl Display for E<'static>` says nothing about a value that Blood holds.
 
-**Threads.** The import's service is not `shareable`, so Blood refuses Rust calls from parallel workers
-**[proved]**. This is what keeps `Rc`-style types safe from day one. `Send`/`Sync` support later has to
-make the service `shareable` only when every exposed type allows it.
+**Exclusive borrows.** Rust keeps an object exclusively lent while a result borrowed from its `&mut` lives. Without
+that, a `&self` call could free what the result points to **[proved: use after free]**. Blood's checker kept to it
+inside one function only; now what a call lends out of a `mut` argument of a `linear` type also keeps the argument from
+being read, behind calls, elements, fields and closures (`LoanMeta.alone`). That makes `&mut self -> &T`, types that
+hold a `&mut` (`Drain`, `IterMut`) and `&mut T` results possible. A `&mut T` is a `linear` `TMut`: a private slot with
+the address, and lenders. Its `&mut self` methods have a wrapper of their own that takes `mut` of the slot.
+
+**Threads.** The import's service is `shareable`, so any task may call Rust, and the types say what may be passed
+there. The view has what rustc says of each opaque type (`send`, `sync`), and the Blood type gets a marker from it:
+
+| Rust | Blood type | shared by tasks | sent through a channel |
+| --- | --- | --- | --- |
+| `Send + Sync` | `struct` with a `std.Linear`, released once like any other | yes | yes |
+| `Send` | `linear struct` with a `std.Unshared` | no | yes |
+| anything else | `linear struct` with a `std.Pinned` | no | no |
+
+What Rust lends of a `T` follows Rust's rules for borrows: tasks may share a `TRef` if `T` is `Sync`, and a `TMut` goes
+where a `T` goes.
+
+**Async.** The crate names the function that runs a future (`#[blood::block_on]`), and the one that hands it to the
+runtime (`#[blood::spawn]`): the driver knows no runtime. An `async fn`, or one that returns `impl Future`, is then
+two things in Blood:
+
+- `fetch(..)` waits for the result. The thread gives its place in Blood's pool away meanwhile.
+- `start_fetch(..)` returns an operation, a `linear` value that ends with `wait` or `cancel`. Refused for results that borrow,
+  for closures that Blood lends, for a `T` that serde may read, and if the future or a part of it is not `Send`.
+
+`channel.recv()` and `start_recv()` work for values of any type of Blood's, and for objects of Rust's such as a connection:
+`StartedReceiverRecv<T>`. What an operation has when it is cancelled, or has got and nobody asked for, ends as it does in a container.
+
+What an operation uses until it has ended is out of reach:
+
+| Rust | Blood |
+| --- | --- |
+| `&str`, `&[T]` of numbers and plain data | copied |
+| `&Object` | borrowed: nobody can release, move or change it, others may use it |
+| `&mut Object`, `self: &mut Object`, `&mut [T]` | moved into the operation, a `Vec<T>` for a slice; `wait` and `cancel` give it back |
+| `Vec<T>` with values of Blood's | moved into the operation, which drops them or gives them as its result |
+| `&[T]`, `&mut [T]`, `&mut Vec<T>` with values of Blood's | no `start_` form: Rust has their bits only until a call ends |
+
+```text
+let reading = socket.start_read(move buffer)          // both belong to the operation now
+let (socket, buffer, got) = reading.wait()            // got: Result<u64, IoError>
+```
+
+Nothing is copied for the last row: an object is in a box and the elements of a list in a block, so both stay where they are
+while the operation is moved. An error does not leave by `fail` there, because what is given back would be lost with it.
+A `&mut String` or `&mut Vec<T>` can only be passed to a call that waits: Rust would make the list longer in a block of its own.
+
+A crate can also name a function that gets a thread ready (`#[blood::enter]`), which each call that is not `async` runs first:
+tokio's `interval` or `UnixListener::bind` panic without a runtime. With it, a started operation has already run to where it
+waits for the first time when Blood gets it, so `notified` started before `notify_waiters` is notified, as in Rust.
+
+**Several operations.** `wait_any([a.pending(), b.pending()], timeout)` waits until one has ended and says which, the first in the
+list if there are several; the others go on. That is `select!` for operations of different types. While it waits, `pending()` borrows the
+operations, so none can end. Rust wakes the thread by a word that Rust owns, so it cannot be gone when it rings late.
+
+**Cancellation.** A call that waits goes on to its end when its Blood task is cancelled: what it was lent stays lent, and nothing
+has to be undone. `wait_cancel` and `wait_any` do notice, and return. The operation still goes on then, with what it has, until the
+task calls `cancel`, which returns when Rust uses nothing of it any more. As the operation is `linear`, no path can forget that.
+
+A panic in the task traps where Blood waits, and so does a runtime that stops.
+
+**How many can wait.** A thread that waits in Rust is a thread of the system, and Blood has at most `max(256, 16 x processors)` of
+them, or a quarter of a lower limit of the process. So about 250 tasks can wait in calls at once, and the next one waits for a place.
+Operations have no such limit: one thread waits for thousands with `wait_any`.
+
+**A server.** `demo/server` is an HTTP service: axum's `Router`, handlers that are functions of Blood with a state that they share,
+axum's `Json` with Blood's structs, and a stop that lets every request that has come be answered. Of `conformance/web`, these parts had to be
+written in Rust, because what stands in axum has no form that Blood can call:
+
+| By hand | Why | What would remove it |
+| --- | --- | --- |
+| `serve` | `axum::serve` returns a builder whose type cannot be named, and is awaited by `IntoFuture` | builder results of any type |
+| `get`, `post`, `Request` | a handler of axum is an `async` closure with extractors as its parameters, found by traits for each number of them | nothing: a macro per handler would still be Rust |
+| `text`, `json` | `impl IntoResponse` for tuples and `Json<T>` | trait parameters that a chosen type fills |
+| `client` | `ClientBuilder` is `self -> Self`, and only its proxy setting is needed | nothing, it could be exposed |
 
 **Effects.** Calling Rust needs the crate's service (`needs { Rope }`); `main` and tests provide it. The
 raw operations are `priv fn` inside the service, so user code cannot call `drop` with a made-up address;
 without `priv` it can **[both proved]**.
 
+**Generic types and functions.** `#[blood::expose] pub type Table<K: Hash + Eq, V> = IndexMap<K, V>;` is a generic type in Blood,
+and a program puts its own types into it without a line of Rust: `maps.Table<str, Order>`. Rust cannot compile a container for
+a type that it has never seen, so it has one instance for all of them, whose element is the value's own words and the address
+of a function of Blood that knows the type. Rust calls that to drop, clone, compare or hash. The bounds in Rust are the bounds in Blood.
+
+- A value moves into Rust and out of it once, like any other value; Rust drops what is left. What Rust lends of it (`&V`) is a view
+  tied to the container. A `&mut V` is a `Place<V>`, which is used up by the change that it is for.
+- Only `Portable`, `Shareable` and `Storable` types can go in, since Rust may keep a value anywhere and drop it on any thread.
+- To Rust, all types of Blood are one. Code that tells types apart at run time (`TypeId`) would mix them up, so the finished library
+  is searched for it.
+- An object of Rust's can go in, too, and so can a type of Blood that holds one: `Table<u64, Session>`, a queue of connections, a
+  container of containers. Such a value has no copies and has to be ended, so `insert` returns the one before and the program
+  must deal with it, and a container that is dropped ends what is left as the values say: `std.Ends`. Objects have that trait if threads
+  can share them, and `@derive(std.Ends)` gives it to a type that holds some. What copies (`T: Clone`) takes no such type.
+- A hash function of Rust's gets the key itself, not a digest: Blood's `std.Hash` knows no secret, so whoever chooses the keys could
+  choose ones that share a digest, and all of them would meet in one place of the map, whatever Rust adds.
+- A trap in a comparison, a hash or an end that Rust asks for ends the program, also in a library that a C program has loaded:
+  Rust stands in the middle of a change then, and its container must not be used again.
+- `Vec<T>`, `&[T]`, `&mut [T]` and `Option`s of them are Blood's own lists: `shop.par_sort(mut orders)`. One call moves all values
+  over, and one moves them back in Rust's order, also if Rust panics. A `&[T]` that Rust lends is a `Values<T>`, which a `for` can go
+  through. A result cannot borrow from a list that Blood passes, since Rust sees a list that exists only for the call. A list of
+  something that has a `T` in it (`Vec<(T, u64)>`, `Vec<Vec<T>>`) is refused: such a function takes a list for each part.
+- The other bounds: `Debug` and `Display` are both `std.Show`, since Blood has one text for a value and no second one with quotes.
+  `Default` is `std.Default`: `take`, `or_default` and `resize_with` get their value from Blood, on the thread of the call and only
+  while it lasts. `T: Copy` is `std.Copy`, and Rust duplicates such a value without asking, so all of it has to be in the words that
+  Rust gets: a type of more than 64 bytes traps at its first use, because Blood cannot refuse it by its size. Pass its parts, or a key.
+- `map.get("text")` on a map with `str` keys takes any text, also a part of another one, and allocates nothing on either side.
+- An error that holds a value (`SendError<T>`, `CapacityError<T>`) crosses as its text, and its value ends in Rust. If the text
+  itself would contain the value, the function is refused: return the value, `Result<(), T>`.
+- What a crate can notice of all this: `size_of::<T>()` is that of the words and not of the type (except for `exact`, below), and floats have the total order of
+  Blood's `std.Ord`, where NaN equals itself.
+- For whole numbers a crate can ask for real instances, `blood::expose(exact = [u64])`. Programs do not see it, except by the clock.
+  They hold for that type, for every type that its values can get to by a function of the crate, and for functions without a container. They are not for the whole library,
+  because each number multiplies the instances of every function: with two of them a map of two parameters is compiled 25 times and not 9.
+
+Rejected: compiling Rust for each type that a program uses (every change in Blood would start `rustc`), and a pointer to a
+box for each value (an allocation for each, and Rust's containers are fast because they have the values in one place).
+
+**Closures.** A Blood closure goes wherever Rust takes an `Fn`, `FnMut` or `FnOnce`. What Blood writes depends on how long Rust has it:
+
+| Rust | Blood |
+| --- | --- |
+| `f: impl FnMut(&T) -> bool`, `&dyn Fn(A)`, `&mut dyn FnMut(A)` | a closure: `list.retain({ x => x > limit })` |
+| `f: impl Fn(A) -> R + Send + 'static`, `Box<dyn Fn(A) -> R>` | a state and a function that captures nothing: `button.on_click(move seen, { mut seen, x => .. })` |
+| the same, for a state that has to be released | `on_click_with_end(move sender, { move sender => sender.release() }, { sender, x => .. })` |
+| `-> impl Fn(A) -> R`, `-> Box<dyn Fn(A) -> R>` | an object with one method, `call` |
+
+- **During the call:** no allocation. Rust gets a C function and the address of the closure in Blood's frame; `rustc` makes sure that Rust
+  does not keep it, and that no other thread gets it. What Rust lends to the closure is a view that cannot leave it.
+- **For longer:** Blood's frame is gone by then, so the closure has none. Rust owns the state and drops it once, on whichever thread that
+  is. `Send`, `Sync` and `'static` of the bound ask for `Portable`, `Shareable` and `Storable` of the state. Such a function reaches
+  only `shareable` services, as a task does.
+- **From Rust:** `#[blood::expose] pub type Rule = Box<dyn Fn(u64) -> u64 + Send + Sync>;` gives a closure a type. A result `impl Fn(u64) -> u64`
+  goes into the box with a name whose bounds it meets, and so does any other `impl Trait`, alone or in an `Option` or a `Result`.
+- **A closure that is called while it runs** panics, unless Rust keeps it: Blood's closure may change what it captures. That holds for a
+  `Fn`, and for a `FnMut` or `FnOnce` that is `Clone` or `Copy`: a copy is the same closure of Blood's.
+- **Traps and panics** do not cross. A trap in a closure that Rust calls ends the program, because the frames of Rust between the two
+  parts of Blood cannot be unwound; so does one in a library of Blood's that is loaded by a C program, which otherwise recovers from
+  traps. A panic of Rust stops at the innermost call into Rust and is a trap there.
+- **In a call that waits**, a closure is lent as in any other: `watch.wait_for({ value => value > limit })`. The future has the closure,
+  so it is not `Send`, and `block_on` promises no more than `F: Future`: safe Rust can poll it on the caller's thread only, and not
+  after the call. The closure may itself wait, or start tasks. A `start_` form does not exist then.
+- **Refused:** the bound `Copy` on a closure that Rust keeps, and there `Clone` with `FnMut` or `FnOnce`; closures that
+  give a borrow, or get another closure; a result that holds a closure which Blood only lent; one type parameter for two closures;
+  something that Blood can change, or a borrow of anything but text next to a value of Blood's own, in a tuple that a closure gets.
+
+Rejected: copying what a closure captures to the heap when Rust keeps it (a hidden copy, and the type of a Blood closure does not
+say what it captures, so nothing could check it for another thread), and a name made up for each `impl Fn` (it would change
+with the order of the functions).
+
 ### 5. The Blood compiler side
 
-- **Manifest:** one new `Ffi` field names the output directory. The library is linked like any archive and
+- **Manifest:** one new `Ffi` field names the output directory: `rust: Rust { dir: "rust-out" }`. A library for another target
+  has a directory of its own, `targets: [RustTarget { target: "wasm32-wasi", dir: "rust-wasi" }]`; each is checked by itself. The library is linked like any archive and
   the `__blood_*` symbols are admitted without listing them.
 - **Import:** the compiler reads the view and renders Blood items into an in-memory source unit through the
   existing overlay path (`drive/qv2/capture.blood`). Nothing is written to disk; the items go through the
   normal checker, ownership pass and foreign calls, so every backend works unchanged. Errors in user code
   point at the view, not at a phantom file.
-- **Two additions to the compiler or std**, because Blood source cannot express them safely:
+- **Three additions to the compiler or std**, because Blood source cannot express them safely:
   1. a zero-copy byte view of a `str`, for `&str` arguments;
-  2. turning a lent (pointer, length) into `view str` / `view [T]`, or a lent handle into `view T`, tied to
-     its owner. Only rendered import units may use it.
+  2. turning a lent (pointer, length) into `view str` / `view [T]`, or a lent object address into `view T`, tied to
+     its owner. Only rendered import units may use it;
+  3. taking over an owned buffer: `std.rust`, which only `std` and rendered import units can name.
 
 ### 6. `--dev` on x64 Linux — first, because it is the riskiest must-have
 
@@ -258,9 +457,8 @@ digest, as the arm64 backend does. This does not depend on the importer, so it i
   tier; WASM after each batch; `sqlparser` after the second.
 
 **M4 backlog:** variable-length encoding for nested data (`Vec<Statement>`, `Box`ed enums) · `Vec`/`String`
-arguments by value · `Option<&T>` · tuples, fixed arrays · `char`, `i128` · `'static` references · chosen
-generic instances · iterators → `std.Iter` · `Box<dyn Trait>` handles · Rust traits as Blood services ·
-Blood closures as `impl Fn` · `Send`/`Sync` → `shareable` · fakes · async last.
+arguments by value · `Option<&T>` · tuples, fixed arrays · `char`, `i128` · `'static` references · iterators → `std.Iter` · `Box<dyn Trait>` handles · Rust traits as Blood services ·
+fakes.
 
 ## 8. Still unproved
 
@@ -268,24 +466,24 @@ Blood closures as `impl Fn` · `Send`/`Sync` → `shareable` · fakes · async l
 2. **The in-memory import.** The overlay path was read, not exercised.
 3. **`view str` from a lent pointer.** Needs the compiler addition in §5. If it proves hard, `&str` results
    stay refused; they are not quietly copied.
-4. **wasm32 and wasm2c.** Nothing has run there. Rust's wasm targets are not installed.
+4. **wasm32 and wasm2c.** Done: `just wasm`.
 5. **Rust stack overflow** (deeply recursive parsing) kills the process and is not a trap. `sqlparser` has a
    recursion limit; Blood's thread stack size against it is unchecked.
 6. **Driver-generated wrappers of this shape.** `ropey` ran with hand-written ones.
 
 ## Left to the builder
 
-Manifest field spelling, JSON key names, module placement, which host runs wasm32 tests, order within the
+Manifest field spelling, JSON key names, module placement, order within the
 M4 backlog.
 
 ## 9. What the hardening changed
 
 | Before | Now | Why |
 |---|---|---|
-| Rust objects stored by value in Blood | heap handle | lost writes and dangling pointers **[proved]** |
+| Rust objects stored directly in Blood variables | in a Blood-owned `std.Box` | lost writes and dangling pointers **[proved]** |
 | non-`Drop` types affine | `linear` | `.clone()` duplicates them bit by bit **[proved]** |
 | Blood decodes Rust layouts and niches | Rust encodes into words | no layout knowledge in Blood, same on every target; the spike's niche decoder ignored tag width |
-| `&mut` passed like `&` | pointer to the handle word | views survived a write **[proved]** |
+| `&mut` passed like `&` | storage lent as `mut` | views survived a write **[proved]** |
 | raw operations callable by anyone | `priv fn` | made-up pointers compiled **[proved]** |
 | temporary crate depending on listed crates | one consumer crate | cargo does not run the wrapper on outside path dependencies **[proved]** |
 | attributes only | free functions too | `ropey` and `sqlparser` need them; "generic methods get instantiated by the wrapper" was wrong, nothing chose the types |

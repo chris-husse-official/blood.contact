@@ -1,0 +1,225 @@
+/// tokio's own sockets from Blood. Nothing here reaches beyond 127.0.0.1.
+namespace aioapp
+
+/// Two ends of one connection.
+priv fn pair() -> (aio.TcpStream, aio.TcpStream) needs { aio.Rust } fails { aio.IoError } {
+    let listener = aio.TcpListener.bind("127.0.0.1:0")?
+    defer aio.TcpListener.release(move listener)
+    let client = aio.TcpStream.connect(listener.local_addr()?.to_string())?
+    // The kernel has accepted it already.
+    match try listener.accept() {
+        .Ok(accepted) => {
+            let (server, _) = move accepted
+            (move client, move server)
+        }
+        .Err(e) => {
+            client.release()
+            fail e
+        }
+    }
+}
+
+/// Reads what is there, and lets the socket go.
+priv fn rest(move socket: aio.TcpStream) -> Vec<u8> needs { aio.Rust } fails { aio.IoError } {
+    defer aio.TcpStream.release(move socket)
+    let got: Vec<u8> = []
+    let _ = socket.read_to_end(mut got)?
+    got
+}
+
+test "bytes both ways" {
+    provide { aio.Rust } {
+        let (client, server) = pair()?
+        defer aio.TcpStream.release(move server)
+        let buf = Vec.zeroed_u8(16)
+        {
+            defer aio.TcpStream.release(move client)
+            client.write_all(b"hello")?
+            assert server.read(mut buf)? == 5 && buf[..5] == b"hello"
+            server.write_u32(0x01020304)?
+            server.write_all(b"more")?
+            assert client.read_u32()? == 0x01020304
+            let exact = Vec.zeroed_u8(4)
+            assert client.read_exact(mut exact)? == 4 && exact[..] == b"more"
+        }
+        assert server.read(mut buf)? == 0
+    }
+}
+
+/// `write_all` goes on while Blood reads, and `read_to_end` makes a list longer that Blood holds.
+test "everything until the end" {
+    provide { aio.Rust } {
+        let (client, server) = pair()?
+        let sent: Vec<u8> = [(i % 251).to_u8() for i in 0..300_000]
+        let writing = client.start_write_all(sent)
+        // The operation has a copy of what it writes.
+        sent[0] = 9
+        let first = Vec.zeroed_u8(100_000)
+        let read = try server.read_exact(mut first)
+        let (client, wrote) = writing.wait()
+        client.release()
+        let got: Vec<u8> = [7, 8]
+        let more = try server.read_to_end(mut got)
+        server.release()
+        assert read is .Ok(100_000) && wrote is .Ok(_) && more is .Ok(200_000)
+        assert first[0] == 0 && first[1..] == sent[1..100_000]
+        assert got.len() == 200_002 && got[..2] == [7u8, 8] && got[2..] == sent[100_000..]
+    }
+}
+
+/// The operation has the socket and the list until it ends, and gives both back.
+test "a read that is started" {
+    provide { aio.Rust } {
+        let (client, server) = pair()?
+        let reading = server.start_read([1, 2, 3, 4, 5, 6])
+        assert !reading.wait_timeout(std.time.millis(5))
+        let wrote = try client.write_all(b"four")
+        let (server, buf, n) = reading.wait()
+        assert wrote is .Ok(_) && n is .Ok(4) && buf[..] == b"four\x05\x06"
+
+        // The same list, and again: nothing is copied, so the elements stay where they are.
+        for round in 0u8..10 {
+            let reading = server.start_read(move buf)
+            let wrote = try client.write_all([round])
+            let (s, b, n) = reading.wait()
+            server = move s
+            buf = move b
+            assert wrote is .Ok(_) && n is .Ok(1) && buf[0] == round
+        }
+        client.release()
+        let (server, buf, n) = server.start_read(move buf).wait()
+        server.release()
+        assert n is .Ok(0) && buf[1..] == b"our\x05\x06"
+    }
+}
+
+/// tokio reads all or nothing before it is cancelled, so the socket is as good as before.
+test "a read that is cancelled gives the socket and the list back" {
+    provide { aio.Rust } {
+        let (client, server) = pair()?
+        let buf: Vec<u8> = [1, 2, 3, 4]
+        for _ in 0..100 {
+            let (s, b) = server.start_read(move buf).cancel()
+            server = move s
+            buf = move b
+        }
+        assert buf[..] == [1u8, 2, 3, 4]
+        let wrote = try client.write_all(b"ab")
+        let n = try server.read(mut buf)
+        client.release()
+        server.release()
+        assert wrote is .Ok(_) && n is .Ok(2) && buf[..] == b"ab\x03\x04"
+    }
+}
+
+test "lists without elements" {
+    provide { aio.Rust } {
+        let (client, server) = pair()?
+        // tokio waits until there is something to read, and then reads nothing.
+        let wrote = try client.write_all(b"a")
+        let (server, buf, n) = server.start_read([]).wait()
+        let none = try server.read(mut buf)
+        client.release()
+        server.release()
+        assert wrote is .Ok(_) && n is .Ok(0) && none is .Ok(0) && buf.is_empty()
+    }
+}
+
+test "both halves of a connection at once" {
+    provide { aio.Rust } {
+        let (client, server) = pair()?
+        let (from, to) = server.into_split()
+        let lines = aio.TcpReader.new(move from).lines()
+        let next = lines.start_next_line()
+        let wrote = try to.write_all("zażółć\nand\n")
+        let heard = Vec.zeroed_u8(15)
+        let read = try client.read_exact(mut heard)
+        let sent = try client.write_all(b"one\r\ntwo\nthree")
+        client.release()
+        let (lines, first) = next.wait()
+        let (second, third, end) = (try lines.next_line(), try lines.next_line(), try lines.next_line())
+        to.release()
+        lines.release()
+        assert wrote is .Ok(_) && read is .Ok(15) && sent is .Ok(_) && std.text.from_utf8_lossy(heard) == "zażółć\nand\n"
+        assert first == .Ok(.Some("one")) && second == .Ok(.Some("two")) && third == .Ok(.Some("three")) && end == .Ok(.None)
+    }
+}
+
+/// The error of a connection that cannot be made.
+priv fn why_not(address: str) -> aio.IoError needs { aio.Rust } {
+    match try aio.TcpStream.connect(address) {
+        .Ok(socket) => {
+            socket.release()
+            aio.IoError { kind: .Other, message: "it is there" }
+        }
+        .Err(e) => e
+    }
+}
+
+test "errors have a kind" {
+    provide { aio.Rust } {
+        let port = {
+            let listener = aio.TcpListener.bind("127.0.0.1:0")?
+            defer aio.TcpListener.release(move listener)
+            listener.local_addr()?.port()
+        }
+        // Whoever takes the port meanwhile is the only way to get one.
+        let refused = why_not("127.0.0.1:$port")
+        assert refused.kind == .ConnectionRefused && refused.message.contains("refused")
+        assert why_not("no address").kind == .InvalidInput
+        let long = try aio.UnixStream.connect("/${"x".repeat(200)}")
+        let kind = match long {
+            .Ok(socket) => {
+                socket.release()
+                aio.IoErrorKind.Other
+            }
+            .Err(e) => e.kind
+        }
+        assert kind == .InvalidInput
+    }
+}
+
+test "datagrams" {
+    provide { aio.Rust } {
+        let one = aio.UdpSocket.bind("127.0.0.1:0")?
+        defer aio.UdpSocket.release(move one)
+        let two = aio.UdpSocket.bind("127.0.0.1:0")?
+        defer aio.UdpSocket.release(move two)
+        let to = two.local_addr()?.to_string()
+        assert one.send_to(b"ping", to)? == 4
+        let buf = Vec.zeroed_u8(100)
+        let (n, from) = two.recv_from(mut buf)?
+        assert n == 4 && buf[..4] == b"ping" && from.port() == one.local_addr()?.port()
+        // One socket, and several operations on it at once: each has a list of its own.
+        let (first, second) = (two.start_recv_from(Vec.zeroed_u8(8)), two.start_recv_from(Vec.zeroed_u8(8)))
+        let (sent_a, sent_b) = (try one.send_to(b"a", to), try one.send_to(b"b", to))
+        let (a, got_a) = first.wait()
+        let (b, got_b) = second.wait()
+        assert sent_a == .Ok(1) && sent_b == .Ok(1) && got_a is .Ok(_) && got_b is .Ok(_) && a[0] + b[0] == b"a"[0] + b"b"[0]
+    }
+}
+
+test "a socket with a name in the file system" {
+    provide { aio.Rust, std.sys.SystemFs, std.sys.SystemEnv } {
+        std.r#test.with_temp_dir("aio", { dir =>
+            // The system takes no path of 108 bytes or more, and the runner's directories have long names.
+            let opened = aio.File.open(dir)?
+            defer aio.File.release(move opened)
+            let path = "/proc/self/fd/${opened.as_raw_fd()}/socket"
+            let listener = aio.UnixListener.bind(path)?
+            defer aio.UnixListener.release(move listener)
+            let client = aio.UnixStream.connect(path)?
+            defer aio.UnixStream.release(move client)
+            let (server, address) = listener.accept()?
+            defer aio.UnixStream.release(move server)
+            defer aio.UnixAddr.release(move address)
+            assert address.is_unnamed()
+            client.write_all(b"by name")?
+            let buf = Vec.zeroed_u8(7)
+            assert server.read_exact(mut buf)? == 7 && buf[..] == b"by name"
+            assert length(aio.metadata("$dir/socket")?) == 0
+            // Both ends belong to this process.
+            assert server.peer_cred()?.pid() == client.peer_cred()?.pid() && server.peer_cred()?.pid() is .Some(_)
+        })?
+    }
+}

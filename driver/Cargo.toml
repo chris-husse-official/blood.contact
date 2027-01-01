@@ -1,0 +1,16 @@
+[package]
+name = "blood-rustc"
+version = "0.0.0"
+edition = "2024"
+
+[[bin]]
+name = "blood-rustc"
+path = "src/main.rs"
+
+# In this package because it only works with the `blood-rustc` installed beside it.
+[[bin]]
+name = "cargo-blood"
+path = "../cargo-blood/src/main.rs"
+
+[package.metadata.rust-analyzer]
+rustc_private = true

@@ -1,0 +1,9 @@
+# See docs/porting.md. The commit is the one that the published version was made of.
+[upstream]
+name = "indexmap"
+version = "2.15.0"
+repository = "https://github.com/indexmap-rs/indexmap"
+commit = "ddc939061a3edc33f5e4d55645b0385631e81dcd"
+licence = "Apache-2.0 OR MIT"
+# How its own tests are run, from the features to the packages.
+test = ["--all-features"]

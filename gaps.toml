@@ -1,0 +1,95 @@
+# What the bridge can't do yet. Each gap is here once, whatever number of crates it concerns.
+#   what      for a reader of docs/coverage.md: what is missing, in one sentence
+#   needs     for whoever closes it: the cause, where it is, and what would do
+#   case      the smallest Rust and Blood that show it
+#   given_up  and `again`: why nobody works on it, and when that is worth another look
+
+[unsized-object]
+what = "An exposed type needs a size: a slice type of the crate that only references lead to (`&Slice<K, V>`) stays out, with everything that returns one."
+needs = "The driver takes a type for an object only if a pointer to it is one word (driver/src/subset). A borrow of an unsized type needs two, as `&str` and `&[T]` have already; its methods take `&self` as those two words. `Box<Slice<K, V>>` is an owned one. `Index` with ranges comes with it (`operators`)."
+case = "Rust: `#[blood::expose] pub type MapSlice<K, V> = indexmap::map::Slice<K, V>;`. Blood: `map.as_slice().len()`."
+
+[borrowed-default]
+what = "`Iter::default()` and others that make a borrow from nothing: a result that borrows must borrow from a parameter."
+needs = "The driver refuses a function with a lifetime in its result and in no parameter. Such a result holds no borrow, so it may be shown as one without `from`. The same rule stands in the way of functions that return `&'static T`."
+case = "Rust: `pub type MapIter<'a, K, V> = indexmap::map::Iter<'a, K, V>;`. Blood: `indexmap.MapIter.default<i32, i32>()`."
+
+[partial-order]
+what = "A value of Blood that has no order, as NaN, is in order for Rust: `is_sorted_by_key({ _ => std.f64.NAN })` says true."
+needs = "`PartialOrd` of a value of Blood (driver/src/erased.rs) always gives `Some` of what `std.Ord.cmp` says. It has to ask `std.Ord.unordered` for both values first, and give `None` if one of them says so."
+case = "Rust: `pub fn sorted<T: PartialOrd>(list: &[T]) -> bool { list.is_sorted() }`. Blood: `sorted([std.f64.NAN, std.f64.NAN])` has to be false."
+
+[equivalent]
+what = "A lookup by another type of Blood than that of the keys, by the crate's own `Equivalent` or std's `Borrow` (`Pair { .. }` for a tuple)."
+needs = "`contains_key<Q: Hash + Equivalent<K>>` is shown with `Q = K` alone. A second type parameter with a relation to the first needs a trait of Blood's that says `equal to a K, and hashes like it`, and an erased value that calls it with a `K`."
+case = "Rust: `pub fn has<K, Q: Hash + Equivalent<K>>(map: &IndexMap<K, u64>, key: &Q) -> bool`. Blood: a `Pair` as key for a map with tuples as keys."
+
+[borsh]
+what = "Values of Blood in a format that isn't serde's: `borsh::to_vec(&map)` for a map that holds them."
+needs = "`BorshSerialize` and `BorshDeserialize` for a value of Blood in driver/src/erased.rs, as serde's traits are there. What it does for serde with a Blood type's `std.serde` plan could do this too: borsh is the fields in their order, without names."
+case = "Rust: `borsh::to_vec(&map)` with `IndexMap<K, V>` whose keys and values are Blood's."
+
+[operators]
+what = "Rust's operators: `map[key]`, `map[index]`, `map[a..b]`, `&a | &b`, each a function written by hand."
+needs = "The traits in std::ops are generic over the other side and are implemented for references, so `traits = [Index]` finds more than one. A name for each implementation would do, as in `ops = [at = Index<&K>, at_index = Index<usize>]`."
+case = "Rust: `impl<K, V> Index<usize> for IndexMap<K, V>`. Blood: `map.at_index(1)`."
+
+[list-of-pairs]
+what = "Lists of tuples of a crate's type parameters, both ways: `IndexMap::from([(k, v)])`, `extend`, `collect` into pairs. By hand, with one list for each part."
+needs = "`Vec<(K, V)>` with two types of Blood in it: Blood's tuple has the layout of its own compiler, and Rust's of rustc, so the list can't be lent or handed over as it is. The parts could be copied value by value, as a map in a result is."
+case = "Rust: `pub fn from<K: Hash + Eq, V>(pairs: Vec<(K, V)>) -> IndexMap<K, V>`. Blood: `from([(1, \"a\")])`."
+
+[other-instances]
+what = "A method that takes the same type with other parameters: `a.append(&mut b)` or `a == b` with another hasher."
+needs = "A generic parameter that isn't a type of Blood's but of Rust's (`S2`): the list of the exposed names for this type would say which there are. `generic: expose it through a free function` is what the driver says now."
+case = "Rust: `fn append<S2>(&mut self, other: &mut IndexMap<K, V, S2>)`. Blood: `a.append(mut b)`."
+
+[trait-parameters]
+what = "Methods with a parameter `impl Trait` or `R: RangeBounds<usize>`, `I: IntoIterator<Item = T>`, and `collect` of a crate's own iterators."
+needs = "The driver makes no choice for a type parameter that isn't Blood's. For std's traits there is one good choice each: a pair of `Bound`s for `RangeBounds`, `Vec<T>` for `IntoIterator<Item = T>`; and `collect` into `Vec`."
+case = "Rust: `fn drain<R: RangeBounds<usize>>(&mut self, range: R) -> Drain<'_, K, V>`. Blood: `map.drain(.Included(1), .Unbounded)`."
+
+[closure-in-type]
+what = "A type that holds the closure it was made with: `ExtractIf<'_, K, V, F>`. By hand, everything is taken out in one call."
+needs = "The closure's type needs a name, such as `Box<dyn FnMut(&K, &mut V) -> bool + 'a>`. The driver panics for an alias with it (`has escaping bound vars` in `erased::needs`)."
+case = "Rust: `pub type Extract<'a, K, V> = map::ExtractIf<'a, K, V, Box<dyn FnMut(&K, &mut V) -> bool + 'a>>;`."
+
+[value-in-error]
+what = "An error that holds a value of Blood: `replace_index` gives back the key it could not use, as `Result<K, (usize, K)>`."
+needs = "Blood's failure needs a text, and the driver takes it from `Debug`, which the value need not have. An error that is data could cross as data, with no text or with that of the other parts. `list-of-pairs` and `scalar-error` are near it."
+case = "Rust: `pub fn put<T>(value: T) -> Result<(), (usize, T)>`. Blood: `try put(x)` is `.Err((3, x))`."
+
+[scalar-error]
+what = "A `Result` whose error is a number, as that of `binary_search`: the bridge wraps it into a struct."
+needs = "A Blood failure is an exposed struct or enum. For another error the driver could make a struct with one field, or show the function with Blood's own `Result<T, u64>`."
+case = "Rust: `pub fn find(list: &[u64], x: u64) -> Result<usize, usize>`. Blood: `try find(list, 3)` is `.Err(at)`."
+
+[const-generics]
+what = "Functions for an array of any length, as `get_disjoint_mut<const N: usize>([&K; N])`: by hand, one for each length."
+needs = "A length that Blood's call says (`[K; N]` is a type in Blood too) would be one more thing the call's instance depends on; or a list of lengths at the attribute."
+case = "Rust: `pub fn firsts<const N: usize>(list: &[u64]) -> [u64; N]`."
+
+[enum-of-objects]
+what = "An enum that borrows and has objects in its variants, as `Entry { Occupied(..), Vacant(..) }`: a `match` on it is a function written by hand for each variant."
+needs = "It is an object now, since it has a lifetime. With objects in all its variants it can cross as an enum of Blood's that holds them, as an `Option` of an object does."
+case = "Rust: `pub type Entry<'a, K, V> = map::Entry<'a, K, V>;`. Blood: `match map.entry(k) { .Occupied(e) => .., .Vacant(e) => .. }`."
+
+[conversions]
+what = "`From` between two of a crate's types, as `IndexedEntry::from(occupied)`: by hand."
+needs = "`From<T>` is generic, so `traits = [From]` says nothing. The exposed types of the crate say which `T` there are."
+case = "Rust: `impl From<OccupiedEntry<'_, K, V>> for IndexedEntry<'_, K, V>`."
+
+[generic-traits]
+what = "Methods of a crate's own traits that have type parameters or are implemented for references: `RawEntryApiV1<K, V, S>`, `IntoParallelRefIterator`."
+needs = "`traits = [..]` takes a trait without parameters. With the parameters written out (`traits = [RawEntryApiV1<K, V, RandomState>]`) there is one implementation to look at."
+case = "Rust: `impl<K, V, S> RawEntryApiV1<K, V, S> for IndexMap<K, V, S>`. Blood: `map.raw_entry_v1()`."
+
+[std-collections]
+what = "`collect` into a collection of the crate, where the items are single values: by hand from a list."
+needs = "`FromIterator<T>` and `From<Vec<T>>` of an exposed type could give it a constructor `from`, as `Default` gives it `default`."
+case = "Rust: `impl<T: Hash + Eq> FromIterator<T> for IndexSet<T>`. Blood: `indexmap.IndexSet.from([1, 2])`."
+
+[borrowed-values]
+what = "A container of Blood's borrowed texts, as `IndexSet<&str>`: a type of its own for each such instance, filled by a function written by hand."
+needs = "A type parameter stands for an owned, `Storable` type of Blood. For `view str` the container would borrow from every text that is put into it, which Blood's `from` can say of the arguments of one call, but not of a call that changes the container."
+case = "Rust: `pub type Words<'t> = IndexSet<&'t str>;`. Blood: `indexmap.set_from<view str>(text.split_views(\" \"))`."

@@ -1,0 +1,436 @@
+/// What Blood must refuse around Rust's containers of Blood's values: see `e2e/refused`. Everything else here has to be
+/// accepted.
+namespace refusedgenericapp
+
+priv struct Order { priv id: u64, priv name: str }
+
+fn use_after_it_went_in(mut queue: generic.Queue<Order>, move order: Order) -> u64 needs { generic.Rust } {
+    queue.push_back(move order)
+    order.id // refused: use_after_move
+}
+
+fn queue_used_after_release(move queue: generic.Queue<Order>) -> u64 needs { generic.Rust } {
+    queue.release()
+    queue.len() // refused: use_after_move
+}
+
+fn queue_forgotten() needs { generic.Rust } {
+    let queue = generic.Queue.new<Order>()
+    queue.push_back(Order { id: 1, name: "a" }) // refused: linear_not_consumed
+}
+
+// ---- a value that Rust lends
+
+fn change_while_lent(mut queue: generic.Queue<Order>) -> u64 needs { generic.Rust } {
+    let first = queue.front()
+    queue.clear() // refused: live_view
+    if first is .Some(order) { order.id } else { 0 }
+}
+
+fn release_while_lent(move queue: generic.Queue<Order>) -> u64 needs { generic.Rust } {
+    let first = queue.front()
+    queue.release() // refused: live_view
+    if first is .Some(order) { order.id } else { 0 }
+}
+
+fn outlives_the_queue() -> Option<view Order> needs { generic.Rust } {
+    let queue = generic.single(Order { id: 1, name: "a" })
+    let first = queue.front()
+    queue.release() // refused: live_view
+    first // refused: view_escapes
+}
+
+fn part_outlives_the_queue(move queue: generic.Queue<Order>) -> view str needs { generic.Rust } {
+    let name: view str = if queue.front() is .Some(order) { order.name } else { "" }
+    queue.release() // refused: live_view
+    name // refused: view_escapes
+}
+
+fn moved_out_of_the_queue(queue: generic.Queue<Order>) -> Option<Order> needs { generic.Rust } {
+    queue.front() // refused: type_mismatch
+}
+
+// ---- types that cannot go in
+
+priv linear struct Token { priv id: u64 }
+
+fn linear_value() needs { generic.Rust } {
+    let queue = generic.Queue.new<Token>() // refused: trait_impl
+    queue.release()
+}
+
+fn borrowed_value(text: str) needs { generic.Rust } {
+    let queue = generic.Queue.new<view str>() // refused: type_argument
+    queue.push_back(text)
+    queue.release()
+}
+
+fn value_of_one_thread() needs { generic.Rust } {
+    let queue = generic.Queue.new<std.Pinned>() // refused: trait_impl
+    queue.release()
+}
+
+fn values_without_order() needs { generic.Rust } {
+    let line = generic.Line.new<Order>() // refused: trait_impl
+    line.release()
+}
+
+fn another_type(mut queue: generic.Queue<Order>) needs { generic.Rust } {
+    queue.push_back("text") // refused: type_mismatch
+}
+
+fn two_queues_are_two_types(queue: generic.Queue<u64>) -> u64 needs { generic.Rust } {
+    orders(queue) // refused: type_mismatch
+}
+
+fn orders(queue: generic.Queue<Order>) -> u64 needs { generic.Rust } { queue.len() }
+
+fn part_of_a_text(mut queue: generic.Queue<str>, text: str) needs { generic.Rust } {
+    queue.push_back(text[1..3]) // refused: convention_mismatch
+}
+
+struct Part { text: view str }
+
+fn struct_that_borrows(text: str) needs { generic.Rust } {
+    let queue = generic.Queue.new<Part>() // refused: type_argument
+    queue.push_back(Part { text })
+    queue.release()
+}
+
+// ---- maps
+
+fn entry_after_a_change(mut table: generic.Table<str, Order>) -> u64 needs { generic.Rust } {
+    let first = table.get_index(0)
+    let _ = table.insert("b", Order { id: 2, name: "b" }) // refused: live_view
+    if first is .Some((_, order)) { order.id } else { 0 }
+}
+
+fn change_in_a_loop(mut table: generic.Table<str, Order>) needs { generic.Rust } {
+    for (key, _) in table.iter() {
+        let _ = table.shift_remove(key) // refused: call_aliases
+    }
+}
+
+fn key_outlives_the_map(move table: generic.Table<str, Order>) -> view str needs { generic.Rust } {
+    let last: view str = ""
+    for key in table.keys() { last = key }
+    table.release() // refused: live_view
+    last // refused: view_escapes
+}
+
+fn value_kept_as_its_own(sorted: generic.Sorted<str, Order>) -> Option<Order> needs { generic.Rust } {
+    sorted.get("a") // refused: type_mismatch
+}
+
+fn keys_without_hash() needs { generic.Rust } {
+    let table = generic.Table.new<Order, u64>() // refused: trait_impl
+    table.release()
+}
+
+fn heap_without_order() needs { generic.Rust } {
+    let heap = generic.Heap.new<Order>() // refused: trait_impl
+    heap.release()
+}
+
+// ---- values in closures
+
+fn sorts(mut list: generic.List<Order>) needs { generic.Rust } { generic.sort_by_key(mut list, { order => order.id }) }
+
+fn keeps_what_it_sees(mut list: generic.List<Order>) -> u64 needs { generic.Rust } {
+    let seen: Vec<view Order> = []
+    list.retain({ order => seen.push(order); true }) // refused: view_escapes
+    seen.len()
+}
+
+fn gives_what_it_sees(mut list: generic.List<Order>) needs { generic.Rust } {
+    generic.sort_by_key<Order, view str>(mut list, { order => let name: view str = order.name; name }) // refused: type_argument
+}
+
+fn changes_what_it_sees(mut list: generic.List<Order>) needs { generic.Rust } {
+    list.retain({ order => order.id += 1; true }) // refused: cannot_mutate_immutable_borrow
+}
+
+fn takes_what_it_changes(mut list: generic.List<Order>) needs { generic.Rust } {
+    let taken: Vec<Order> = []
+    list.retain_mut({ mut order => taken.push(move order); true }) // refused: mut_place_empty
+}
+
+fn changes_the_list_inside(mut list: generic.List<Order>) needs { generic.Rust } {
+    list.retain({ _ => list.is_empty() }) // refused: call_aliases
+}
+
+fn mixes_types(mut list: generic.List<Order>) needs { generic.Rust } {
+    list.resize_with(2, { => "a text" }) // refused: type_mismatch
+}
+
+fn sorts_by_what_has_no_order(mut list: generic.List<u64>) needs { generic.Rust } {
+    generic.sort_by_key(mut list, { id => Order { id, name: "" } }) // refused: trait_impl
+}
+
+fn starts_with_a_borrow(name: str) needs { generic.Rust } {
+    let job = generic.start<view str, str>(name.clone(), { move name => name.trim() }) // refused: type_argument
+    let _ = generic.finish(move job)
+}
+
+fn step_for_another_type(mut steps: generic.Steps<Order>) needs { generic.Rust } {
+    steps.then((), { mut _, mut text => text.push("a") }) // refused: dot_call
+}
+
+// ---- values that change where they are
+
+fn new_order() -> Order { Order { id: 9, name: "new" } }
+
+fn changes_a_value(mut table: generic.Table<str, Order>) -> u64 needs { generic.Rust } {
+    if table.get_mut("a") is .Some(place) {
+        let id = place.get().id
+        place.set(new_order())
+        // The place is gone, so the map is free.
+        return table.len() + id
+    }
+    0
+}
+
+fn forgets_a_place(mut table: generic.Table<str, Order>) needs { generic.Rust } {
+    let place = table.entry("a").or_insert(new_order())
+    let _ = place.get().id // refused: linear_not_consumed
+}
+
+fn view_before_set(mut table: generic.Table<str, Order>) -> str needs { generic.Rust } {
+    let place = table.entry("a").or_insert(new_order())
+    let seen = place.get()
+    place.set(new_order()) // refused: live_view
+    seen.name.clone()
+}
+
+fn view_before_replace(mut table: generic.Table<str, Order>) -> str needs { generic.Rust } {
+    let place = table.entry("a").or_insert(new_order())
+    let seen = place.get()
+    let _ = place.replace(new_order()) // refused: live_view
+    seen.name.clone()
+}
+
+fn view_before_with(mut table: generic.Table<str, Order>) -> str needs { generic.Rust } {
+    let place = table.entry("a").or_insert(new_order())
+    let seen = place.get()
+    place.with({ mut order => { order.name = "b" } }) // refused: live_view
+    seen.name.clone()
+}
+
+fn view_through_another_name(mut table: generic.Table<str, Order>) -> str needs { generic.Rust } {
+    let place = table.entry("a").or_insert(new_order())
+    let seen = place.get()
+    let other = move place // refused: live_view
+    other.set(new_order())
+    seen.name.clone()
+}
+
+fn view_of_the_map_before_the_place(mut table: generic.Table<str, Order>) -> str needs { generic.Rust } {
+    let seen = table.first() ?? return ""
+    let place = table.entry("a").or_insert(new_order()) // refused: live_view
+    place.set(new_order())
+    seen.1.name.clone()
+}
+
+fn reads_the_map_beside_the_place(mut table: generic.Table<str, Order>) -> u64 needs { generic.Rust } {
+    let place = table.entry("a").or_insert(new_order())
+    let seen = table.first() // refused: live_view
+    place.set(new_order())
+    if seen is .Some((_, order)) { order.id } else { 0 }
+}
+
+fn changes_the_map_beside_the_place(mut table: generic.Table<str, Order>) needs { generic.Rust } {
+    let place = table.entry("a").or_insert(new_order())
+    table.clear() // refused: live_view
+    place.set(new_order())
+}
+
+fn two_places_of_a_map(mut table: generic.Table<str, Order>) needs { generic.Rust } {
+    let a = table.entry("a").or_insert(new_order())
+    let b = table.entry("a").or_insert(new_order()) // refused: live_view
+    a.set(new_order())
+    b.set(new_order())
+}
+
+fn changes_the_map_inside_of_with(mut table: generic.Table<str, Order>) needs { generic.Rust } {
+    let place = table.entry("a").or_insert(new_order())
+    place.with({ mut order => { table.clear(); order.id += 1 } }) // refused: live_view
+}
+
+fn changes_the_map_inside_of_with_at_once(mut table: generic.Table<str, Order>) needs { generic.Rust } {
+    table.entry("a").or_insert(new_order()).with({ mut order => { table.clear(); order.id += 1 } }) // refused: live_view
+}
+
+fn reads_the_map_inside_of_with(mut table: generic.Table<str, Order>) needs { generic.Rust } {
+    table.entry("a").or_insert(new_order()).with({ mut order => { order.id += table.len() } }) // refused: live_view
+}
+
+fn place_outlives_the_map(move table: generic.Table<str, Order>) needs { generic.Rust } {
+    let place = table.entry("a").or_insert(new_order())
+    table.release() // refused: live_view
+    place.set(new_order())
+}
+
+fn place_leaves_the_function() -> generic.Place<Order> needs { generic.Rust } {
+    let table = generic.Table.new<str, Order>()
+    let place = table.entry("a").or_insert(new_order())
+    table.release() // refused: live_view
+    place // refused: view_escapes
+}
+
+fn entry_is_used_up(mut table: generic.Table<str, Order>) needs { generic.Rust } {
+    let entry = table.entry("a")
+    entry.or_insert(new_order()).release()
+    entry.release() // refused: use_after_move
+}
+
+fn reads_the_map_beside_an_entry(mut table: generic.Table<str, Order>) -> u64 needs { generic.Rust } {
+    let entry = table.entry("a")
+    let n = table.len() // refused: live_view
+    entry.release()
+    n
+}
+
+fn place_after_the_walk(mut table: generic.Table<str, Order>) needs { generic.Rust } {
+    let all = table.iter_mut()
+    let next = all.next()
+    all.release()
+    table.clear() // refused: live_view
+    if next is .Some((_, place)) { place.set(new_order()) } // refused: view_escapes
+}
+
+fn keeps_what_with_lends(mut table: generic.Table<str, Order>) -> str needs { generic.Rust } {
+    let kept: view str = ""
+    table.entry("a").or_insert(new_order()).with({ mut order => { kept = order.name } }) // refused: view_escapes
+    kept.clone()
+}
+
+fn sets_another_type(mut table: generic.Table<str, Order>) needs { generic.Rust } {
+    table.entry("a").or_insert(new_order()).set("b") // refused: type_mismatch
+}
+
+fn copies_a_place(mut table: generic.Table<str, Order>) needs { generic.Rust } {
+    let place = table.entry("a").or_insert(new_order())
+    let other = place.clone() // refused: copy_of_handle
+    other.set(new_order())
+    place.release()
+}
+
+fn uses_a_place_twice(mut table: generic.Table<str, Order>) needs { generic.Rust } {
+    let place = table.entry("a").or_insert(new_order())
+    place.set(new_order())
+    place.set(new_order()) // refused: use_after_move
+}
+
+fn makes_a_place() -> generic.Place<Order> { generic.Place { address: 8, pin: std.Linear.new(), lender_0: "" } } // refused: privacy_violation
+
+fn reads_where_it_is(place: generic.Place<Order>) -> u64 { place.address } // refused: sealed_field_read
+
+fn value_after_its_lock(all: generic.Shared<str, Order>) -> u64 needs { generic.Rust } {
+    if all.get("a") is .Some(held) {
+        let order = held.value()
+        held.release() // refused: live_view
+        return order.id
+    }
+    0
+}
+
+fn place_after_its_lock(all: generic.Shared<str, Order>) needs { generic.Rust } {
+    if all.get_mut("a") is .Some(held) {
+        let place = held.value_mut()
+        held.release() // refused: live_view
+        place.set(new_order())
+    }
+}
+
+fn lock_outlives_the_map(move all: generic.Shared<str, Order>) needs { generic.Rust } {
+    let held = all.get("a")
+    all.release() // refused: live_view
+    if held is .Some(held) { held.release() } // refused: view_escapes
+}
+
+fn slot_after_a_change(mut slots: generic.Slots<Order>, key: generic.Slot) -> u64 needs { generic.Rust } {
+    let order = slots.get(key)
+    let _ = slots.remove(key) // refused: live_view
+    if order is .Some(one) { one.id } else { 0 }
+}
+
+// ---- objects of Rust as values
+
+fn conn_after_it_went_in(mut queue: generic.Queue<generic.Conn>, move conn: generic.Conn) -> u64 needs { generic.Rust } {
+    queue.push_back(move conn)
+    conn.id() // refused: use_after_move
+}
+
+fn conn_that_came_back_is_forgotten(mut table: generic.Table<u64, generic.Conn>, move conn: generic.Conn) needs { generic.Rust } {
+    let _ = table.insert(1, move conn) // refused: linear_not_consumed
+}
+
+fn conn_that_came_out_is_forgotten(mut queue: generic.Queue<generic.Conn>) needs { generic.Rust } {
+    if queue.pop_front() is .Some(conn) { let _ = conn.id() } // refused: linear_not_consumed
+}
+
+fn conn_ended_where_it_is_lent(queue: generic.Queue<generic.Conn>) needs { generic.Rust } {
+    if queue.front() is .Some(conn) { conn.release() } // refused: type_mismatch
+}
+
+fn conn_ended_in_its_place(mut queue: generic.Queue<generic.Conn>) needs { generic.Rust } {
+    if queue.get_mut(0) is .Some(place) { place.with({ mut conn => conn.release() }) } // refused: mut_place_empty
+}
+
+fn conn_seen_after_the_queue_changed(mut queue: generic.Queue<generic.Conn>) -> u64 needs { generic.Rust } {
+    let first = queue.front()
+    queue.clear() // refused: live_view
+    if first is .Some(conn) { conn.id() } else { 0 }
+}
+
+fn conn_seen_after_its_place_was_set(mut queue: generic.Queue<generic.Conn>, move conn: generic.Conn) needs { generic.Rust } {
+    if queue.get_mut(0) is .Some(place) {
+        let before = place.get()
+        place.set(move conn) // refused: live_view
+        let _ = before.id()
+    }
+}
+
+fn conns_are_not_copied(move conn: generic.Conn) needs { generic.Rust } {
+    generic.repeated(move conn, 3).release() // refused: type_argument
+}
+
+fn object_of_one_thread() needs { generic.Rust } {
+    let queue = generic.Queue.new<generic.Tally>() // refused: trait_impl
+    queue.release()
+}
+
+/// Has no end, because what it holds has none. // refused: trait_impl
+@derive(std.Ends)
+priv struct Wrapped { priv token: Token }
+
+/// Blood gives no thread the sight of a `linear struct` of another; a plain struct that holds an object can go in.
+@derive(std.Ends)
+priv linear struct Pinned { priv conn: generic.Conn }
+
+fn linear_struct() needs { generic.Rust } {
+    let queue = generic.Queue.new<Pinned>() // refused: trait_impl
+    queue.release()
+}
+
+priv struct Unsaid { priv conn: generic.Conn }
+
+fn holds_an_object_and_says_no_end() needs { generic.Rust } {
+    let queue = generic.Queue.new<Unsaid>() // refused: trait_impl
+    queue.release()
+}
+
+priv linear struct Reader { priv id: u64 }
+
+impl std.Ends for Reader {
+    fn end(move x: Self) {
+        let Reader { id: _ } = move x
+        provide { generic.Rust } { generic.Meter.new().release() } // refused: service_wiring
+    }
+}
+
+priv linear struct Careless { priv conn: generic.Conn }
+
+impl std.Ends for Careless {
+    fn end(move x: Self) { let Careless { conn } = move x; let _ = conn } // refused: linear_not_consumed
+}
