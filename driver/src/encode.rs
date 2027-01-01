@@ -20,6 +20,7 @@
 //! The functions here return Rust source.
 
 use crate::erased;
+use crate::kinds::serde::make as serde;
 use crate::parcel;
 use crate::subset::{Plain, PlainKind, Shape, Variant};
 use std::fmt::Write;
@@ -32,8 +33,7 @@ pub fn words(shape: &Shape) -> usize {
         Shape::String | Shape::Vec(_) | Shape::Message { .. } | Shape::Values { .. } | Shape::Rows(_) => 3,
         Shape::Object(_) => 0,
         Shape::Element { .. } => erased::WORDS,
-        // The buffer with the words of the value, and its text.
-        Shape::Value { .. } => 6,
+        Shape::Value { .. } => serde::WORDS,
         Shape::Nested(_) => parcel::WORDS,
         Shape::Definition(_) => unreachable!("no use of a type"),
         Shape::Closure(_) => unreachable!("only a parameter"),
@@ -77,11 +77,17 @@ fn field_offsets(plain: &Plain, variant: &Variant, at: usize) -> Vec<usize> {
 }
 
 /// Statement that stores word number `at` of a result.
-fn put(at: usize, word: &str) -> String {
+pub fn put(at: usize, word: &str) -> String {
     match at {
         0 => format!("word = {word}; "),
         _ => format!("*out.add({at}) = {word}; "),
     }
+}
+
+/// Statement that gives the `Vec` `buffer` to Blood, as three words from number `at` on.
+pub fn hand_over(at: usize, buffer: &str) -> String {
+    let parts: String = (0..3).map(|k| put(at + k, &format!("parts[{k}]"))).collect();
+    format!("{{ let parts = hand_over({buffer}); {parts}}} ")
 }
 
 /// Statements that move the value of the variable `value` into words from number `at` on (word 0 is the variable
@@ -91,11 +97,6 @@ fn put(at: usize, word: &str) -> String {
 /// None of them can panic after the first write, so a buffer or an object has one owner at any time: Rust, or
 /// Blood after status 0 or 1. Only printing and dropping an error can panic, and it has no other parts.
 pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> String {
-    let hand_over_at = |at: usize, buffer: &str| {
-        let parts: String = (0..3).map(|k| put(at + k, &format!("parts[{k}]"))).collect();
-        format!("{{ let parts = hand_over({buffer}); {parts}}} ")
-    };
-    let hand_over = |buffer: &str| hand_over_at(at, buffer);
     match shape {
         Shape::Scalar("f32" | "f64") => put(at, &format!("{value}.to_bits() as u64")),
         Shape::Scalar("duration") => put(at, &format!("nanoseconds(&{value})")),
@@ -124,21 +125,13 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
             put(at, &format!("{value}.as_ptr() as usize as u64"))
                 + &put(at + 1, &format!("{value}.len() as u64"))
         }
-        Shape::String | Shape::Vec(_) => hand_over(&buffer(shape, value)),
+        Shape::String | Shape::Vec(_) => hand_over(at, &buffer(shape, value)),
         Shape::Cow(owned) => encode(owned, &format!("{value}.into_owned()"), at, slots),
         Shape::Message { has_display, .. } => {
             let format = if *has_display { "{e}" } else { "{e:?}" };
-            hand_over(&format!("text_of({value}, |e| rt::format!(\"{format}\")).into_bytes()"))
+            hand_over(at, &format!("text_of({value}, |e| rt::format!(\"{format}\")).into_bytes()"))
         }
-        Shape::Value { of, list, .. } => format!(
-            "{{ let (words, text) = {}; {}{}}} ",
-            match list {
-                true => format!("serde_bridge::Blood::all_taken({value}, t{of})"),
-                false => format!("{value}.taken(t{of})"),
-            },
-            hand_over_at(at, "words"),
-            hand_over_at(at + 3, "text.into_bytes()")
-        ),
+        Shape::Value { of, list, .. } => serde::encode(*of, *list, value, at),
         Shape::Object(_) => {
             *slots += 1;
             format!("slot{}.write({value}); ", *slots - 1)

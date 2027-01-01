@@ -6,10 +6,10 @@ use crate::closures::{Answer, Closure, Given, Kept};
 use crate::erased::Parameter;
 use crate::exact;
 use crate::fail;
+use crate::kinds::serde::make as serde;
 use crate::parcel;
 use crate::subset::{
-    Crate, Data, Definition, Field, Function, Nested, Object, PlainKind, Shape, Skipped, Start, Value,
-    Variant,
+    Crate, Data, Definition, Field, Function, Nested, Object, PlainKind, Shape, Skipped, Start, Variant,
 };
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
@@ -41,10 +41,7 @@ pub fn json(krate: &Crate, library_digest: &str) -> String {
         members.push(("stream", format!(r#"{{"release": {release}{}}}"#, stack.unwrap_or_default())));
     }
     members.extend(operations(krate).map(|value| ("operations", value)));
-    members.extend(krate.serde.is_some().then(|| {
-        let [shape, describe] = crate::wrappers::value_symbols(krate).map(|symbol| string(&symbol));
-        ("values", format!(r#"{{"shape": {shape}, "describe": {describe}}}"#))
-    }));
+    members.extend(krate.serde.is_some().then(|| ("values", serde::shared_json(krate))));
     let members: Vec<_> = members.iter().map(|(key, value)| format!("\"{key}\": {value}")).collect();
     format!("{{\n{}\n}}\n", members.join(",\n"))
 }
@@ -188,7 +185,7 @@ fn function(f: &Function, name: &str) -> String {
         f.lent_symbol.as_deref().map(|s| format!(r#""lent_symbol": {}, "#, string(s))).unwrap_or_default(),
         match f.generics.is_empty() {
             true => String::new(),
-            false => format!(r#""generics": {}, "#, list(f.generics.iter().map(generic))),
+            false => format!(r#""generics": {}, "#, list(f.generics.iter().map(serde::parameter_json))),
         },
         list(f.parameters.iter().map(parameter)),
         type_use(&f.result),
@@ -213,11 +210,6 @@ fn parameters(elements: &[Parameter]) -> String {
         [] => String::new(),
         all => format!(r#", "elements": {}"#, list(all.iter().map(one))),
     }
-}
-
-fn generic(value: &Value) -> String {
-    let Value { name, write, read, .. } = value;
-    format!(r#"{{"name": {}, "write": {write}, "read": {read}}}"#, string(name))
 }
 
 /// The parameter that lends, or whose own borrow is passed on: then `lifetime` says which of its lifetimes.
@@ -268,8 +260,7 @@ fn type_use(shape: &Shape) -> String {
             format!(r#"{{"kind": "ref", "mut": {mutable}, "to": {}}}"#, type_use(to))
         }
         Shape::Copied(shape) | Shape::Cow(shape) => type_use(shape),
-        Shape::Value { of, list: false, .. } => format!(r#"{{"kind": "value", "of": {of}}}"#),
-        Shape::Value { of, list: true, .. } => format!(r#"{{"kind": "value", "of": {of}, "list": true}}"#),
+        Shape::Value { of, list, .. } => serde::json(*of, *list),
         Shape::String => r#"{"kind": "string"}"#.into(),
         Shape::Vec(element) => format!(r#"{{"kind": "vec", "of": {}}}"#, type_use(&Shape::Scalar(element))),
         Shape::Message { name, .. } => named(name),
@@ -365,7 +356,7 @@ fn lines(items: impl Iterator<Item = String>) -> String {
     format!("[\n{}\n]", items.collect::<Vec<_>>().join(",\n"))
 }
 
-fn string(text: &str) -> String {
+pub fn string(text: &str) -> String {
     let mut json = String::from("\"");
     for c in text.chars() {
         match c {
