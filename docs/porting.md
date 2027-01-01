@@ -86,7 +86,7 @@ hand:** macros that make tests, doc tests with one or two lines. **Never mechani
 gaps and exclusions 10 minutes. After the first bridge that is some 300 tests an hour, but it was a crate of small synchronous tests: expect a third of it where tests have
 threads, time or a network. A build of the bridge from nothing takes 4 minutes of processor time: some six were needed.
 
-**A large crate** (tokio has over 1,500 tests) is split by test file, never inside of one. First one agent makes the bridge, `support_tests.blood`, the table of what isn't in the one
+**A large crate** (tokio has over 1,500 tests) is split by test file, never inside of one. First one agent makes the bridge, `support_tests.blood`, what has to be added to the table
 below, and one file of each kind (unit, integration, doc), and lands them. Then each agent has its own files, 100 to 200 tests. What they share is the bridge, `exclusions.toml` and
 `gaps.toml`: they add to the end of these and merge often. The check finds what two agents both did, or neither.
 
