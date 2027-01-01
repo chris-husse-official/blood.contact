@@ -28,6 +28,8 @@ verbatim. it must come from a code reference in an actively tested code portion"
 - Building the release itself: that is `fork-release.yml` in `blood-rustc`.
 - Measuring speed on GitHub's runners.
 - Changing what the gates or the suites test.
+- Finishing `import-crates`. It is on a local branch of another session. This work neither waits for it nor merges it, and is done without a tutorial on the site. Its example
+  and tutorial are added as the first new project in `examples/` once a release can run them.
 
 ## Anti-goals
 
@@ -81,6 +83,8 @@ compiler ─┬─ check
   them, and a test fails if the parts together are not the whole. `kinds` is eight jobs, one for each shard.
 - **crate** has a job for each name that `just ports` prints, and runs `just port <name>`. That builds the bridge, which downloads the crate, runs the tests on
   strict x64, the pending tests, the refused uses and the ratchet. At the moment these are 27 names: 16 folders at the root and 11 that are only in `e2e/`.
+  `just ports` prints a 28th, `landing_page`, since the site's own bridge looks like a crate's. That bridge moves, so that the recipe is right.
+  A job also fails if the run has changed a tracked file: `port ratchet` writes new tests into `ratchet.tests`, and on a runner nobody would see that they were not committed.
   Downloads of crates are not cached, as the owner wants each job to fetch them.
 - **Crates imported by name:** when `import-crates` has been merged, each folder of `tests/imports/` is a job too, with `just import <name>`. There, `blood` itself
   downloads the crate and generates the wrapper, and nobody writes Rust. Crates with a bridge written by hand keep their jobs.
@@ -122,10 +126,10 @@ compiler ─┬─ check
 
 | On the page | From |
 |---|---|
-| List of crates and their number | the `Cargo.toml` and `port.toml` of each suite, later `package.blood` in `tests/imports/`. All of them, without a choice by hand. Only the crate a suite is about counts, not its helpers |
+| List of crates and their number | the `Cargo.toml` and `port.toml` of each suite, later `package.blood` in `tests/imports/`. Every crate that a suite names as a direct dependency from crates.io, each once, without a choice by hand. The page calls them the crates that our suites use, and the number (34 today) changes with that |
 | Tests that pass, of how many | the ratchets and mappings that `docs/coverage.md` is made from |
 | Feature map and its numbers | `features.toml` |
-| Speed | a data file that `just bench` writes, with the date and the commit. Measured on the owner's machine, as shared runners are too uneven. The name of the machine is not in it |
+| Speed | a data file with the date and the commit. The recipes behind the four tabs write it: `bench`, `demo-server`, and those for texts and lists. They only print today. Measured anew once, when the machine is quiet. Measured on the owner's machine, as shared runners are too uneven. The name of the machine is not in it |
 | Version, toolchain, download address | the file that names the linked release, and `rust-toolchain.toml` |
 
 The same commit always gives the same bytes. The pipeline builds the site twice and compares. Generated files are not committed. The browser tests take their expected numbers from the same sources.
@@ -142,12 +146,17 @@ No job needs a secret for this, and a person decides when a release goes live. B
 
 ### Order
 
-1. Take the import example and the tutorial off the live site: that code does not run with the release it links. They come back with the release that has `import-crates`. The hero, the demo and the other panels stay.
+1. Link the install commands and archives of the live site to `v0.0.28-rust.1`. Today they say `latest`, so a new release would change what an old page installs. Also take the import example and the tutorial off the live site: that code does not run with the release it links. They come back with the release that has `import-crates`. The hero, the demo and the other panels stay.
 2. Part 1, by itself and useful by itself.
 3. `examples/`, references, lock file and generated parts. Every piece of code on the site is moved or removed.
-4. Publishing by release replaces the present `pages.yml`. Until then that stays as it is, pinned to `v0.0.28-rust.1`.
+   Before this merges, publishing is switched off: the present `pages.yml` builds from an old commit, which has no `examples/`. The live site then stays as it is until step 4.
+4. Publishing by release replaces `pages.yml`. The first one needs a new release of the fork.
 
-**Needed in the fork first:** its release workflow is on `release/rust-1`, which has gone apart from `spike-rust-view`. It has to be merged there, or a release cannot be made from the commit that this repository uses. Merging starts no release for a version that has one.
+**Work outside this repository's files,** part of the plan and done by the session that builds it:
+
+- In the fork: merge `release/rust-1`, where the release workflow is, into `spike-rust-view`. The two have gone apart, and another session works on that branch, so it is done in agreement with it.
+- Move `blood-fork/` to the result and push the tag of the next release. A release takes about 20 minutes on GitHub. It is made once, for step 4, and the owner is told before.
+- In the settings: "all green" as the required check of `main`, as soon as part 1 has been green once.
 
 ## Done when
 
