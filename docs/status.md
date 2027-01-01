@@ -3,7 +3,7 @@
 State of 2027-01-01, with the fork of Blood at `5231de34`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
 How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [porting.md](porting.md), speed in [performance.md](performance.md).
 
-**In short:** 34 Rust crates are used from Blood, in 23 test packages with 730 tests, in `opendal/`, `tantivy/`, `datafusion/`, `wasmtime/` and `typst/` with 82, and in the ports of `indexmap`, `slotmap`, `lru`, `arrayvec`, `smallvec`, `regex`, `ropey`, `dashmap`, `quick_cache`, `crossbeam-channel` and `petgraph` with 2302 more. 422 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
+**In short:** 34 Rust crates are used from Blood, in 23 test packages with 730 tests, in `opendal/`, `tantivy/`, `datafusion/`, `wasmtime/` and `typst/` with 82, and in the ports of `indexmap`, `slotmap`, `lru`, `arrayvec`, `smallvec`, `regex`, `ropey`, `dashmap`, `quick_cache`, `crossbeam-channel` and `petgraph` with 2308 more. 422 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
 debug and release; 15 of these packages and the ports also run on wasm32, in node, through wasm2c and in wasmtime, without the tests that start processes or threads. **Only the crates with a number in the last column of the first table are measured by their own tests.** For every other crate the tests are ours: they show that what we tried
 works, not that the crate's API is complete.
 
@@ -40,7 +40,7 @@ works, not that the crate's API is complete.
 | `quick_cache` | 0.6.24 | `quick_cache/bridge`, `conformance/containers` | `quick_cache/` (46), `containers` (25) | yes | **46 of 58** |
 | `slotmap` | 1.1.1 | `slotmap/bridge`, `conformance/generic` | `slotmap/` (178), `generic` | yes | **178 of 205** |
 | `lru` | 0.18.5 | `lru/bridge`, `conformance/generic` | `lru/` (93), `generic` (45) | yes | **93 of 105** |
-| `arrayvec` | 0.7.9 | `arrayvec/bridge`, `conformance/containers` | `arrayvec/` (96), `containers` (25) | yes | **96 of 113** |
+| `arrayvec` | 0.7.9 | `arrayvec/bridge`, `conformance/containers` | `arrayvec/` (98), `containers` (25) | yes | **98 of 113** |
 | `smallvec` | 1.16.7 | `smallvec/bridge`, `conformance/containers` | `smallvec/` (69), `containers` (25) | yes | **69 of 93** |
 | `dashmap` | 6.2.1 | `dashmap/bridge`, `conformance/generic` | `dashmap/` (65), `generic` (45) | yes | **65 of 66** |
 | `wasmtime` | 47.0.4 | `wasmtime/bridge` | `wasmtime/` (21) | no | not ported |
@@ -70,9 +70,9 @@ Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `
 
 ### arrayvec
 
-- **113 tests** of its own: 96 pass, 87 of them on wasm32 (the others start processes or threads). 8 are stopped by gaps, 2 call something private, 7 have a meaning only in Rust.
+- **113 tests** of its own: 98 pass, 89 of them on wasm32 (the others start processes or threads). 6 are stopped by gaps, 2 call something private, 7 have a meaning only in Rust.
 - A name for each capacity that the tests use: 60 types, 1,256 functions. **9 functions and types are written by hand**.
-- Missing: the value that an error gives back, `CapacityError::element` (4), what is `unsafe` (3), `&mut [T]` as a result (1).
+- Missing: what is `unsafe` (3), the text that `try_push_str` gives back in its error (1), `{:?}` of an iterator (1), a value that is counted when it ends and can be copied (1).
 - An array of 65,536 values of Blood by value is too large for the stack of a thread: a value of Blood takes more room in Rust than a `u8` does.
 
 ### smallvec
