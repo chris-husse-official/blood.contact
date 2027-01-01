@@ -44,14 +44,14 @@ test "a_send_object_moves" {
                 if there.send(move t) is .Err(.Full { item } | .Closed { item }) { item.release() }
             } }
             let adder = fork { for _ in 0..50 {
-                if there.recv_timeout(10_000_000_000) is .Ok(t) {
+                if (try there.recv()) is .Ok(t) {
                     let _ = t.add(100)
                     if back.send(move t) is .Err(.Full { item } | .Closed { item }) { item.release() }
                 }
             } }
             let sum: u64 = 0
             for _ in 0..50 {
-                if back.recv_timeout(10_000_000_000) is .Ok(t) {
+                if (try back.recv()) is .Ok(t) {
                     if t.log().len() == 2 { sum += threads.total(move t) } else { t.release() }
                 }
             }

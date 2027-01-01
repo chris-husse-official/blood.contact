@@ -95,6 +95,7 @@ test "crossbeam-channel/src/channel.rs - channel::after (line 141)" {
     }
 }
 
+// Differs: times are compared with when the timer was made or received from, not with how long the machine may take.
 test "crossbeam-channel/src/channel.rs - channel::after (line 156)" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -103,10 +104,11 @@ test "crossbeam-channel/src/channel.rs - channel::after (line 156)" {
         let start = crossbeam_channel.Instant.now()
         let r = crossbeam_channel.after(std.time.millis(100))
         defer r.release()
+        let made = crossbeam_channel.Instant.now()
         channel_port.pause(std.time.millis(500))
         // This message was sent 100 ms from the start and received 500 ms from the start.
-        assert channel_port.is_close(channel_port.ok(try r.recv()), start, std.time.millis(100))
-        assert channel_port.is_close(crossbeam_channel.Instant.now(), start, std.time.millis(500))
+        assert channel_port.is_sent(channel_port.ok(try r.recv()), start, std.time.millis(100), made, std.time.millis(100))
+        assert channel_port.is_over(start, std.time.millis(500))
     }
 }
 
@@ -192,6 +194,7 @@ test "crossbeam-channel/src/channel.rs - channel::tick (line 284)" {
     }
 }
 
+// Differs: times are compared with when the timer was made or received from, not with how long the machine may take.
 test "crossbeam-channel/src/channel.rs - channel::tick (line 299)" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -200,16 +203,19 @@ test "crossbeam-channel/src/channel.rs - channel::tick (line 299)" {
         let start = crossbeam_channel.Instant.now()
         let r = crossbeam_channel.tick(std.time.millis(100))
         defer r.release()
+        let made = crossbeam_channel.Instant.now()
         // This message was sent 100 ms from the start and received 100 ms from the start.
-        assert channel_port.is_close(channel_port.ok(try r.recv()), start, std.time.millis(100))
-        assert channel_port.is_close(crossbeam_channel.Instant.now(), start, std.time.millis(100))
+        assert channel_port.is_sent(channel_port.ok(try r.recv()), start, std.time.millis(100), made, std.time.millis(100))
+        assert channel_port.is_over(start, std.time.millis(100))
+        let first = crossbeam_channel.Instant.now()
         channel_port.pause(std.time.millis(500))
         // This message was sent 200 ms from the start and received 600 ms from the start.
-        assert channel_port.is_close(channel_port.ok(try r.recv()), start, std.time.millis(200))
-        assert channel_port.is_close(crossbeam_channel.Instant.now(), start, std.time.millis(600))
+        assert channel_port.is_sent(channel_port.ok(try r.recv()), start, std.time.millis(200), first, std.time.millis(100))
+        assert channel_port.is_over(start, std.time.millis(600))
+        let second = crossbeam_channel.Instant.now()
         // This message was sent 700 ms from the start and received 700 ms from the start.
-        assert channel_port.is_close(channel_port.ok(try r.recv()), start, std.time.millis(700))
-        assert channel_port.is_close(crossbeam_channel.Instant.now(), start, std.time.millis(700))
+        assert channel_port.is_sent(channel_port.ok(try r.recv()), start, std.time.millis(700), second, std.time.millis(100))
+        assert channel_port.is_over(start, std.time.millis(700))
     }
 }
 
@@ -276,6 +282,7 @@ test "crossbeam-channel/src/channel.rs - channel::Sender<T>::send (line 421)" {
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time, and what has to happen has an hour for it.
 test "crossbeam-channel/src/channel.rs - channel::Sender<T>::send_timeout (line 462)" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -283,21 +290,25 @@ test "crossbeam-channel/src/channel.rs - channel::Sender<T>::send_timeout (line 
         defer s.release()
         let r_ = channel_port.handed(move r)
         defer r_.release()
+        let over = std.sync.Latch.new(1)
         scope {
             let t1 = fork {
                 let r = channel_port.take(r_)
-                channel_port.pause(std.time.seconds(1))
+                over.wait()
+                channel_port.pause(std.time.millis(500))
                 assert (try r.recv()) == .Ok(2)
                 r.release()
             }
             assert crossbeam_channel.send_timeout_back(s, 1, std.time.millis(500)) == .Some((.Timeout, 1))
-            assert (try s.send_timeout(2, std.time.seconds(1))) is .Ok(_)
-            assert crossbeam_channel.send_timeout_back(s, 3, std.time.millis(500)) == .Some((.Disconnected, 3))
+            over.count_down()
+            assert (try s.send_timeout(2, channel_port.ages())) is .Ok(_)
+            assert crossbeam_channel.send_timeout_back(s, 3, channel_port.ages()) == .Some((.Disconnected, 3))
             t1.join_ok()
         }
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time, and what has to happen has an hour for it.
 test "crossbeam-channel/src/channel.rs - channel::Sender<T>::send_deadline (line 508)" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -305,17 +316,20 @@ test "crossbeam-channel/src/channel.rs - channel::Sender<T>::send_deadline (line
         defer s.release()
         let r_ = channel_port.handed(move r)
         defer r_.release()
+        let over = std.sync.Latch.new(1)
         scope {
             let t1 = fork {
                 let r = channel_port.take(r_)
-                channel_port.pause(std.time.seconds(1))
+                over.wait()
+                channel_port.pause(std.time.millis(500))
                 assert (try r.recv()) == .Ok(2)
                 r.release()
             }
             let now = crossbeam_channel.Instant.now()
             assert crossbeam_channel.send_deadline_back(s, 1, channel_port.later(now, std.time.millis(500))) == .Some((.Timeout, 1))
-            assert (try s.send_deadline(2, channel_port.later(now, std.time.millis(1500)))) is .Ok(_)
-            assert crossbeam_channel.send_deadline_back(s, 3, channel_port.later(now, std.time.millis(2000))) == .Some((.Disconnected, 3))
+            over.count_down()
+            assert (try s.send_deadline(2, channel_port.later(now, channel_port.ages()))) is .Ok(_)
+            assert crossbeam_channel.send_deadline_back(s, 3, channel_port.later(now, channel_port.ages())) == .Some((.Disconnected, 3))
             t1.join_ok()
         }
     }
@@ -443,6 +457,7 @@ test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::recv (line 802)" 
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time, and what has to happen has an hour for it.
 test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::recv_timeout (line 858)" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -450,21 +465,25 @@ test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::recv_timeout (lin
         defer r.release()
         let s_ = channel_port.handed(move s)
         defer s_.release()
+        let over = std.sync.Latch.new(1)
         scope {
             let t1 = fork {
                 let s = channel_port.take(s_)
-                channel_port.pause(std.time.seconds(1))
+                over.wait()
+                channel_port.pause(std.time.millis(500))
                 channel_port.ok(try s.send(5))
                 s.release()
             }
             assert (try r.recv_timeout(std.time.millis(500))) == .Err(.Timeout)
-            assert (try r.recv_timeout(std.time.seconds(1))) == .Ok(5)
-            assert (try r.recv_timeout(std.time.seconds(1))) == .Err(.Disconnected)
+            over.count_down()
+            assert (try r.recv_timeout(channel_port.ages())) == .Ok(5)
+            assert (try r.recv_timeout(channel_port.ages())) == .Err(.Disconnected)
             t1.join_ok()
         }
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time, and what has to happen has an hour for it.
 test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::recv_deadline (line 904)" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -472,17 +491,20 @@ test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::recv_deadline (li
         defer r.release()
         let s_ = channel_port.handed(move s)
         defer s_.release()
+        let over = std.sync.Latch.new(1)
         scope {
             let t1 = fork {
                 let s = channel_port.take(s_)
-                channel_port.pause(std.time.seconds(1))
+                over.wait()
+                channel_port.pause(std.time.millis(500))
                 channel_port.ok(try s.send(5))
                 s.release()
             }
             let now = crossbeam_channel.Instant.now()
             assert (try r.recv_deadline(channel_port.later(now, std.time.millis(500)))) == .Err(.Timeout)
-            assert (try r.recv_deadline(channel_port.later(now, std.time.millis(1500)))) == .Ok(5)
-            assert (try r.recv_deadline(channel_port.later(now, std.time.seconds(5)))) == .Err(.Disconnected)
+            over.count_down()
+            assert (try r.recv_deadline(channel_port.later(now, channel_port.ages()))) == .Ok(5)
+            assert (try r.recv_deadline(channel_port.later(now, channel_port.ages()))) == .Err(.Disconnected)
             t1.join_ok()
         }
     }
@@ -564,6 +586,7 @@ test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::iter (line 1072)"
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time, and what has to happen has an hour for it.
 test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::try_iter (line 1104)" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -571,6 +594,8 @@ test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::try_iter (line 11
         defer r.release()
         let s_ = channel_port.handed(move s)
         defer s_.release()
+        let two = std.sync.Latch.new(1)
+        let collected = std.sync.Latch.new(1)
         scope {
             let t1 = fork {
                 let s = channel_port.take(s_)
@@ -578,13 +603,15 @@ test "crossbeam-channel/src/channel.rs - channel::Receiver<T>::try_iter (line 11
                 channel_port.ok(try s.send(1))
                 channel_port.pause(std.time.seconds(1))
                 channel_port.ok(try s.send(2))
-                channel_port.pause(std.time.seconds(2))
+                two.count_down()
+                collected.wait()
                 channel_port.ok(try s.send(3))
             }
-            channel_port.pause(std.time.seconds(2))
+            two.wait()
             // Collect all messages from the channel without blocking.
             // The third message hasn't been sent yet so we'll collect only the first two.
             let v = channel_port.collected_try_iter(r)
+            collected.count_down()
             assert v == [1, 2]
             t1.join_ok()
         }
@@ -631,6 +658,7 @@ test "crossbeam-channel/src/channel.rs - channel::Iter (line 1222)" {
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time, and what has to happen has an hour for it.
 test "crossbeam-channel/src/channel.rs - channel::TryIter (line 1270)" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -638,6 +666,8 @@ test "crossbeam-channel/src/channel.rs - channel::TryIter (line 1270)" {
         defer r.release()
         let s_ = channel_port.handed(move s)
         defer s_.release()
+        let two = std.sync.Latch.new(1)
+        let collected = std.sync.Latch.new(1)
         scope {
             let t1 = fork {
                 let s = channel_port.take(s_)
@@ -645,13 +675,15 @@ test "crossbeam-channel/src/channel.rs - channel::TryIter (line 1270)" {
                 channel_port.ok(try s.send(1))
                 channel_port.pause(std.time.seconds(1))
                 channel_port.ok(try s.send(2))
-                channel_port.pause(std.time.seconds(2))
+                two.count_down()
+                collected.wait()
                 channel_port.ok(try s.send(3))
             }
-            channel_port.pause(std.time.seconds(2))
+            two.wait()
             // Collect all messages from the channel without blocking.
             // The third message hasn't been sent yet so we'll collect only the first two.
             let v = channel_port.collected_try_iter(r)
+            collected.count_down()
             assert v == [1, 2]
             t1.join_ok()
         }

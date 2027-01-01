@@ -45,6 +45,9 @@ port/              the tool behind the recipes below
 3. **Faithful.** The same inputs, the same calls of the crate's API, the same assertions. The tool compares the number of assertions, whether the test panics, and
    the names of the crate's functions that it calls. A difference needs a note directly above the test, `// Differs: <reason>`, which names each function that is not called.
    A test is never made easier to make it pass: it goes to `pending/` with the gap that stops it. Property tests stay property tests.
+   **No result may depend on how fast the machine is**, also where the Rust test's does. "At least so long" is fine. "At most so long", "not yet" after a
+   pause, and "the shorter timer wins" are not: let a thread wait for the other one (`std.sync.Latch`), put the timer that must not fire an hour away, and give
+   what has to happen an hour. Say so in the `Differs` note. Fewer rounds are no answer to a slow machine.
 4. **Exclusions have one of these kinds:**
    - `gap`: names an entry of `gaps.toml`, the tests, and in `stops` what Blood says about them. A test in `pending/` that passes is an error, one that is stopped by
      something else is an error, and so is a line in `stops` that stops nothing any more. So progress is always taken in, and a typo doesn't hide behind a gap.

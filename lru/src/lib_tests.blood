@@ -596,7 +596,7 @@ test "tests::test_send" {
         let there: std.sync.Channel<lru.LruCache<i32, str>> = std.sync.Channel.new(1)
         scope {
             let handle = fork {
-                let assert .Ok(cache) = there.recv_timeout(10_000_000_000)
+                let assert .Ok(cache) = (try there.recv())
                 defer cache.release()
                 assert cache.get(1) == .Some("a")
             }

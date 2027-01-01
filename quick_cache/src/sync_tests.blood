@@ -300,6 +300,7 @@ test "sync::tests::test_entry_concurrent_placeholder_guard_abandoned" {
 }
 
 /// Tests zero and nonzero timeouts
+// Differs: the guard is held until the other side's time is over, not for 200 ms.
 test "sync::tests::test_entry_timeout" {
     provide { quick_cache.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -316,16 +317,18 @@ test "sync::tests::test_entry_timeout" {
         let cache = quick_cache.SyncCache.new<i32, i32>(100)
         defer cache.release()
         let there: Atomic<u64> = Atomic.new(0)
+        let over = std.sync.Latch.new(1)
         scope {
             let holder = fork {
                 let g = quick_cache_port.guard(cache.get_value_or_guard(1, .None))
                 quick_cache_port.meet(there, 2)
-                quick_cache_port.pause(200)
+                over.wait()
                 let _ = g.insert(1)
             }
 
             quick_cache_port.meet(there, 2)
             let result = quick_cache.entry(cache, 1, .Some(std.time.millis(50)), { k, v => quick_cache_port.retain(k, v) })
+            over.count_down()
             assert quick_cache_port.is_timeout(result)
             holder.join_ok()
         }

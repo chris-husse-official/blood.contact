@@ -158,8 +158,8 @@ Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `
 - **464 tests** of its own: 438 pass, 206 of them on wasm32 (the others need threads). 6 are stopped by a gap, a channel that is sent through a channel of its own type (`own-type-in-bounds`, bug 26). 20 mean something in Rust only: 17 are about the syntax of `select!`.
 - 23 types, 92 functions. By hand: `Select` and `SelectedOperation` with their methods, since Rust's keeps what it borrows (`linked-lifetimes`), and `never` for times. Blood has no `select!`: a test says `sel.recv(r)`, `sel.select()` and `oper.recv(r)`.
 - The `Select` of the bridge holds a clone of each end that was added. So a channel counts as connected until `sel.release()`, as it does in Rust until the borrow is over.
-- A task that waits in a call of Rust keeps its thread of Blood's pool. The pool gets another one every 200 ms, so a hundred tasks that wait for each other took 34 s (`goroutines::main`, which has 40 now).
-- Times have a second more to be over by than in Rust, and 30 tests run a tenth of the rounds, since the machine is shared.
+- A task that waits in a call of Rust keeps its thread of Blood's pool, and the pool gets another one only every 200 ms. So the suite runs with `BLOOD_THREADS=128`: a hundred tasks that wait for each other (`goroutines::main`) have a thread each, as in Rust.
+- No result depends on how fast the machine is, unlike in Rust: what must not fire is an hour away, threads wait for each other instead of for a time, and times are compared with when the timer was made. The suite passes while its processes are stopped for 1.5 s again and again.
 
 ### petgraph
 

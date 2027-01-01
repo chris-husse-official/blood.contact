@@ -15,14 +15,16 @@ test "a_call_waits_for_the_future" {
 }
 
 test "one_thread_waits_for_many" {
-    provide { net.Rust, std.sys.Clock.Live } {
-        let timer = std.time.Timer.start()
+    provide { net.Rust } {
+        // If they ran one after the other, none of the short ones would ever end.
+        let long: Vec<net.StartedNap> = [net.start_nap(LONG) for _ in 0..100]
         let naps: Vec<net.StartedNap> = [net.start_nap(200 + i % 7) for i in 0..100]
         let sum: u64 = 0
         for nap in move naps { sum += nap.wait() }
         assert sum == 20_295
-        // 100 naps in a row take 20 s.
-        assert timer.elapsed_ms() < 5_000
+        let ended = false
+        for nap in move long { ended = nap.is_finished() || ended; nap.cancel() }
+        assert !ended
     }
 }
 

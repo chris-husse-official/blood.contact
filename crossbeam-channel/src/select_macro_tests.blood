@@ -29,6 +29,7 @@ test "crossbeam-channel/src/select_macro.rs - select_macro::select (line 1017)" 
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time, and what has to happen has an hour for it.
 test "crossbeam-channel/src/select_macro.rs - select_macro::select (line 1036)" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -40,17 +41,18 @@ test "crossbeam-channel/src/select_macro.rs - select_macro::select (line 1036)" 
         defer s1_.release()
         let s2_ = channel_port.handed(move s2)
         defer s2_.release()
+        let over = std.sync.Latch.new(1)
         scope {
             let t1 = fork {
                 let s1 = channel_port.take(s1_)
                 defer s1.release()
-                channel_port.pause(std.time.seconds(1))
+                over.wait()
                 channel_port.ok(try s1.send(10))
             }
             let t2 = fork {
                 let s2 = channel_port.take(s2_)
                 defer s2.release()
-                channel_port.pause(std.time.millis(500))
+                over.wait()
                 channel_port.ok(try s2.send(20))
             }
             // None of the operations are initially ready.
@@ -75,12 +77,14 @@ test "crossbeam-channel/src/select_macro.rs - select_macro::select (line 1036)" 
                     .Err(_) => {},
                 }
             }
+            over.count_down()
             t1.join_ok()
             t2.join_ok()
         }
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time, and what has to happen has an hour for it.
 test "crossbeam-channel/src/select_macro.rs - select_macro::select (line 1063)" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -92,17 +96,18 @@ test "crossbeam-channel/src/select_macro.rs - select_macro::select (line 1063)" 
         defer s1_.release()
         let s2_ = channel_port.handed(move s2)
         defer s2_.release()
+        let over = std.sync.Latch.new(1)
         scope {
             let t1 = fork {
                 let s1 = channel_port.take(s1_)
                 defer s1.release()
-                channel_port.pause(std.time.seconds(1))
+                over.wait()
                 channel_port.ok(try s1.send(10))
             }
             let t2 = fork {
                 let s2 = channel_port.take(s2_)
                 defer s2.release()
-                channel_port.pause(std.time.millis(500))
+                over.wait()
                 channel_port.ok(try s2.send(20))
             }
             // None of the two operations will become ready within 100 milliseconds.
@@ -127,12 +132,14 @@ test "crossbeam-channel/src/select_macro.rs - select_macro::select (line 1063)" 
                     .Err(_) => {},
                 }
             }
+            over.count_down()
             t1.join_ok()
             t2.join_ok()
         }
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time, and what has to happen has an hour for it.
 test "crossbeam-channel/src/select_macro.rs - select_macro::select (line 1090)" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -144,11 +151,12 @@ test "crossbeam-channel/src/select_macro.rs - select_macro::select (line 1090)" 
         defer s1_.release()
         let s2_ = channel_port.handed(move s2)
         defer s2_.release()
+        let over = std.sync.Latch.new(1)
         scope {
             let t1 = fork {
                 let s1 = channel_port.take(s1_)
                 defer s1.release()
-                channel_port.pause(std.time.seconds(1))
+                over.wait()
                 channel_port.ok(try s1.send(10))
             }
             let t2 = fork {
@@ -176,6 +184,7 @@ test "crossbeam-channel/src/select_macro.rs - select_macro::select (line 1090)" 
                     assert false
                 }
             }
+            over.count_down()
             t1.join_ok()
             t2.join_ok()
         }

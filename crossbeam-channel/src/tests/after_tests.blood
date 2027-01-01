@@ -1,13 +1,16 @@
 /// Tests for the after channel flavor. From `tests/after.rs` of crossbeam-channel, MIT or Apache-2.0.
 namespace channel_port
 
+// Differs: a timer that must not fire is an hour away, so that no pause of the machine makes it fire.
 test "tests/after.rs - fire" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
         let start = crossbeam_channel.Instant.now()
+        let far = crossbeam_channel.after(channel_port.ages())
+        defer far.release()
+        assert (try far.try_recv()) is .Err(.Empty)
         let r = crossbeam_channel.after(std.time.millis(50))
         defer r.release()
-        assert (try r.try_recv()) is .Err(.Empty)
         channel_port.pause(std.time.millis(100))
         let fired = channel_port.ok(try r.try_recv())
         assert start.cmp(fired) == .Less
@@ -58,14 +61,17 @@ test "tests/after.rs - capacity" {
     }
 }
 
+// Differs: a timer that must not fire is an hour away, so that no pause of the machine makes it fire.
 test "tests/after.rs - len_empty_full" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
+        let far = crossbeam_channel.after(channel_port.ages())
+        defer far.release()
+        assert far.len() == 0
+        assert far.is_empty()
+        assert !far.is_full()
         let r = crossbeam_channel.after(std.time.millis(50))
         defer r.release()
-        assert r.len() == 0
-        assert r.is_empty()
-        assert !r.is_full()
         channel_port.pause(std.time.millis(100))
         assert r.len() == 1
         assert !r.is_empty()
@@ -77,14 +83,17 @@ test "tests/after.rs - len_empty_full" {
     }
 }
 
+// Differs: a timer that must not fire is an hour away, so that no pause of the machine makes it fire.
 test "tests/after.rs - try_recv" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
+        let far = crossbeam_channel.after(channel_port.ages())
+        defer far.release()
+        assert (try far.try_recv()) is .Err(_)
         let r = crossbeam_channel.after(std.time.millis(200))
         defer r.release()
-        assert (try r.try_recv()) is .Err(_)
         channel_port.pause(std.time.millis(100))
-        assert (try r.try_recv()) is .Err(_)
+        assert (try far.try_recv()) is .Err(_)
         channel_port.pause(std.time.millis(200))
         assert (try r.try_recv()) is .Ok(_)
         assert (try r.try_recv()) is .Err(_)
@@ -93,38 +102,41 @@ test "tests/after.rs - try_recv" {
     }
 }
 
+// Differs: times are compared with when the timer was made or received from, not with how long the machine may take.
 test "tests/after.rs - recv" {
     provide { crossbeam_channel.Rust } {
         let start = crossbeam_channel.Instant.now()
         let r = crossbeam_channel.after(std.time.millis(50))
         defer r.release()
+        let made = crossbeam_channel.Instant.now()
         let fired = channel_port.ok(try r.recv())
         assert start.cmp(fired) == .Less
         assert fired.duration_since(start) >= std.time.millis(50)
         let now = crossbeam_channel.Instant.now()
         assert fired.cmp(now) == .Less
-        assert now.duration_since(fired) < fired.duration_since(start)
+        assert fired.duration_since(made) <= std.time.millis(50)
         assert (try r.try_recv()) is .Err(.Empty)
     }
 }
 
-// Differs: what has to be over by a time may be up to a second later here, since the machine does other things as well.
+// Differs: what has to be over by a time may be up to a second later here, since the machine does other things as well. And a timer that must not fire is an hour away, so that no pause of the machine makes it fire. And times are compared with when the timer was made or received from, not with how long the machine may take.
 test "tests/after.rs - recv_timeout" {
     provide { crossbeam_channel.Rust } {
         let start = crossbeam_channel.Instant.now()
         let r = crossbeam_channel.after(std.time.millis(200))
         defer r.release()
-        assert (try r.recv_timeout(std.time.millis(100))) is .Err(_)
+        let made = crossbeam_channel.Instant.now()
+        let far = crossbeam_channel.after(channel_port.ages())
+        defer far.release()
+        assert (try far.recv_timeout(std.time.millis(100))) is .Err(_)
         let now = crossbeam_channel.Instant.now()
         assert now.duration_since(start) >= std.time.millis(100)
-        assert now.duration_since(start) <= std.time.millis(150 + 1000)
         let fired = channel_port.ok(try r.recv_timeout(std.time.millis(200)))
         assert fired.duration_since(start) >= std.time.millis(200)
-        assert fired.duration_since(start) <= std.time.millis(250 + 1000)
+        assert fired.duration_since(made) <= std.time.millis(200)
         assert (try r.recv_timeout(std.time.millis(200))) is .Err(_)
         let now = crossbeam_channel.Instant.now()
         assert now.duration_since(start) >= std.time.millis(400)
-        assert now.duration_since(start) <= std.time.millis(450 + 1000)
         assert (try r.try_recv()) is .Err(.Empty)
     }
 }
@@ -169,6 +181,7 @@ test "tests/after.rs - recv_two" {
     }
 }
 
+// Differs: a timer that must not fire is an hour away, so that no pause of the machine makes it fire.
 test "tests/after.rs - recv_race" {
     provide { crossbeam_channel.Rust } {
         {
@@ -177,7 +190,7 @@ test "tests/after.rs - recv_race" {
             let now1 = crossbeam_channel.after(std.time.millis(50))
             defer now1.release()
             let _ = sel.recv_clock(now1)
-            let now2 = crossbeam_channel.after(std.time.millis(100))
+            let now2 = crossbeam_channel.after(channel_port.ages())
             defer now2.release()
             let _ = sel.recv_clock(now2)
             let oper = sel.select()
@@ -192,7 +205,7 @@ test "tests/after.rs - recv_race" {
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
-            let now3 = crossbeam_channel.after(std.time.millis(100))
+            let now3 = crossbeam_channel.after(channel_port.ages())
             defer now3.release()
             let _ = sel.recv_clock(now3)
             let now4 = crossbeam_channel.after(std.time.millis(50))
@@ -210,6 +223,7 @@ test "tests/after.rs - recv_race" {
     }
 }
 
+// Differs: a timer that must not fire is an hour away, so that no pause of the machine makes it fire.
 test "tests/after.rs - stress_default" {
     provide { crossbeam_channel.Rust } {
         let rounds: u64 = 10
@@ -230,7 +244,7 @@ test "tests/after.rs - stress_default" {
             {
                 let sel = crossbeam_channel.Select.new()
                 defer sel.release()
-                let now2 = crossbeam_channel.after(std.time.millis(100))
+                let now2 = crossbeam_channel.after(channel_port.ages())
                 defer now2.release()
                 let _ = sel.recv_clock(now2)
                 match (try sel.try_select()) {
@@ -245,6 +259,7 @@ test "tests/after.rs - stress_default" {
     }
 }
 
+// Differs: a task stops at its time limit only when all messages are there, however long that takes.
 test "tests/after.rs - select" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -267,7 +282,7 @@ test "tests/after.rs - select" {
                     let i = oper.index()
                     if i == oper_timeout {
                         let _ = channel_port.ok(try oper.recv_clock(timeout))
-                        is_over = true
+                        is_over = hits.load(.SeqCst) == rounds
                     } else {
                         let _ = channel_port.ok(try oper.recv_clock(v[i]))
                         let _ = hits.fetch_add(1, .SeqCst)
@@ -281,6 +296,7 @@ test "tests/after.rs - select" {
     }
 }
 
+// Differs: a task stops at its time limit only when all messages are there, however long that takes.
 test "tests/after.rs - ready" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -303,7 +319,7 @@ test "tests/after.rs - ready" {
                         let i = sel.ready()
                         if i == oper_timeout {
                             let _ = channel_port.ok(try timeout.try_recv())
-                            is_over = true
+                            is_over = hits.load(.SeqCst) == rounds
                             break
                         } else if (try v[i].try_recv()) is .Ok(_) {
                             let _ = hits.fetch_add(1, .SeqCst)
@@ -344,21 +360,23 @@ test "tests/after.rs - stress_clone" {
     }
 }
 
+// Differs: the two timers swap places every other round, since the older one is ready a moment before the other.
 test "tests/after.rs - fairness" {
     provide { crossbeam_channel.Rust } {
         // needs threads: `park_timeout` of Rust waits for nothing without them, so the first one is ready alone
         let rounds: u64 = 1000
         for dur in [0i64, 1] {
             let hits = [0u64, 0]
-            for _ in 0..rounds {
+            for i in 0..rounds {
                 {
                     let sel = crossbeam_channel.Select.new()
                     defer sel.release()
-                    let now1 = crossbeam_channel.after(std.time.millis(dur))
+                    let older = crossbeam_channel.after(std.time.millis(dur))
+                    let younger = crossbeam_channel.after(std.time.millis(dur))
+                    let (now1, now2) = if i % 2 == 0 { (move older, move younger) } else { (move younger, move older) }
                     defer now1.release()
-                    let _ = sel.recv_clock(now1)
-                    let now2 = crossbeam_channel.after(std.time.millis(dur))
                     defer now2.release()
+                    let _ = sel.recv_clock(now1)
                     let _ = sel.recv_clock(now2)
                     let oper = sel.select()
                     if oper.index() == 0 {

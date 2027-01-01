@@ -196,6 +196,7 @@ test "crossbeam-channel/src/select.rs - select::Select<'a>::select (line 822)" {
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time, and what has to happen has an hour for it.
 test "crossbeam-channel/src/select.rs - select::Select<'a>::select_timeout (line 866)" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -224,7 +225,7 @@ test "crossbeam-channel/src/select.rs - select::Select<'a>::select_timeout (line
             let oper1 = sel.recv(r1)
             let oper2 = sel.recv(r2)
             // The second operation will be selected because it becomes ready first.
-            match (try sel.select_timeout(std.time.millis(500))) {
+            match (try sel.select_timeout(channel_port.ages())) {
                 .Err(_) => { assert false },
                 .Ok(oper) => {
                     if oper.index() == oper1 { assert (try oper.recv(r1)) == .Ok(10) } else if oper.index() == oper2 { assert (try oper.recv(r2)) == .Ok(20) } else {
@@ -239,6 +240,7 @@ test "crossbeam-channel/src/select.rs - select::Select<'a>::select_timeout (line
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time, and what has to happen has an hour for it.
 test "crossbeam-channel/src/select.rs - select::Select<'a>::select_deadline (line 916)" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -266,7 +268,7 @@ test "crossbeam-channel/src/select.rs - select::Select<'a>::select_deadline (lin
             defer sel.release()
             let oper1 = sel.recv(r1)
             let oper2 = sel.recv(r2)
-            let deadline = channel_port.later(crossbeam_channel.Instant.now(), std.time.millis(500))
+            let deadline = channel_port.later(crossbeam_channel.Instant.now(), channel_port.ages())
             // The second operation will be selected because it becomes ready first.
             match (try sel.select_deadline(deadline)) {
                 .Err(_) => { assert false },
@@ -346,6 +348,7 @@ test "crossbeam-channel/src/select.rs - select::Select<'a>::ready (line 1013)" {
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time, and what has to happen has an hour for it.
 test "crossbeam-channel/src/select.rs - select::Select<'a>::ready_timeout (line 1060)" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -374,7 +377,7 @@ test "crossbeam-channel/src/select.rs - select::Select<'a>::ready_timeout (line 
             let oper1 = sel.recv(r1)
             let oper2 = sel.recv(r2)
             // The second operation will be selected because it becomes ready first.
-            match (try sel.ready_timeout(std.time.millis(500))) {
+            match (try sel.ready_timeout(channel_port.ages())) {
                 .Err(_) => { assert false },
                 .Ok(i) if i == oper1 => { assert (try r1.try_recv()) == .Ok(10) },
                 .Ok(i) if i == oper2 => { assert (try r2.try_recv()) == .Ok(20) },
@@ -386,10 +389,11 @@ test "crossbeam-channel/src/select.rs - select::Select<'a>::ready_timeout (line 
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time, and what has to happen has an hour for it.
 test "crossbeam-channel/src/select.rs - select::Select<'a>::ready_deadline (line 1107)" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let deadline = channel_port.later(crossbeam_channel.Instant.now(), std.time.millis(500))
+        let deadline = channel_port.later(crossbeam_channel.Instant.now(), channel_port.ages())
         let (s1, r1) = crossbeam_channel.unbounded<i32>()
         defer r1.release()
         let (s2, r2) = crossbeam_channel.unbounded<i32>()

@@ -84,10 +84,24 @@ pub fn owned() -> crossbeam_channel.IntoIter<i32> needs { crossbeam_channel.Rust
     r.into_iter()
 }
 
-/// Whether `time` is `after` `start`, or a second later at most: in Rust it is 60 ms, which a busy machine does not keep.
-pub fn is_close(time: crossbeam_channel.Instant, start: crossbeam_channel.Instant, after: std.time.Duration) -> bool needs { crossbeam_channel.Rust } {
-    let at = channel_port.later(start, after)
-    time.cmp(at) != .Less && time.cmp(channel_port.later(at, std.time.seconds(1))) == .Less
+/// Longer than any test takes: for what must not happen by time alone, and for what has to happen however slow the machine is.
+pub fn ages() -> std.time.Duration { std.time.seconds(3600) }
+
+/// Whether `time` has passed since `start`. It can only become true, so `claim || is_over(..)` holds on a machine of any speed.
+pub fn is_over(start: crossbeam_channel.Instant, time: std.time.Duration) -> bool needs { crossbeam_channel.Rust } {
+    crossbeam_channel.Instant.now().duration_since(start) >= time
+}
+
+/// How many ticks there can have been from `start` to `end`, one every so many milliseconds.
+pub fn most_ticks(start: crossbeam_channel.Instant, end: crossbeam_channel.Instant, every: i64) -> u64 needs { crossbeam_channel.Rust } {
+    let (passed, n) = (end.duration_since(start), 0i64)
+    while passed >= std.time.millis(every * (n + 1)) { n += 1 }
+    n.to_u64()
+}
+
+/// Whether a timer sent at the time it should: at least `time` after `start`, and no more than `interval` after `since`, when it was running already.
+pub fn is_sent(at: crossbeam_channel.Instant, start: crossbeam_channel.Instant, time: std.time.Duration, since: crossbeam_channel.Instant, interval: std.time.Duration) -> bool needs { crossbeam_channel.Rust } {
+    at.duration_since(start) >= time && at.duration_since(since) <= interval
 }
 
 /// `r.iter().collect()`

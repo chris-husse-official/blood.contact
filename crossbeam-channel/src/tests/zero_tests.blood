@@ -48,6 +48,7 @@ test "tests/zero.rs - len_empty_full" {
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time: it tries again until the other one is there.
 test "tests/zero.rs - try_recv" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -56,20 +57,28 @@ test "tests/zero.rs - try_recv" {
         defer r_.release()
         let s_ = channel_port.handed(move s)
         defer s_.release()
+        let looked = std.sync.Latch.new(1)
+        let gone = std.sync.Latch.new(1)
         scope {
             let t1 = fork {
                 let r = channel_port.take(r_)
                 defer r.release()
                 assert (try r.try_recv()) == .Err(.Empty)
-                channel_port.pause(std.time.millis(1500))
-                assert (try r.try_recv()) == .Ok(7)
-                channel_port.pause(std.time.millis(500))
+                looked.count_down()
+                let got = (try r.try_recv())
+                while got == .Err(.Empty) {
+                    channel_port.yield_now()
+                    got = (try r.try_recv())
+                }
+                assert got == .Ok(7)
+                gone.wait()
                 assert (try r.try_recv()) == .Err(.Disconnected)
             }
             let t2 = fork {
+                defer gone.count_down()
                 let s = channel_port.take(s_)
                 defer s.release()
-                channel_port.pause(std.time.millis(1000))
+                looked.wait()
                 channel_port.ok(try s.send(7))
             }
             t1.join_ok()
@@ -111,6 +120,7 @@ test "tests/zero.rs - recv" {
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time, and what has to happen has an hour for it.
 test "tests/zero.rs - recv_timeout" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -119,18 +129,21 @@ test "tests/zero.rs - recv_timeout" {
         defer r_.release()
         let s_ = channel_port.handed(move s)
         defer s_.release()
+        let over = std.sync.Latch.new(1)
         scope {
             let t1 = fork {
                 let r = channel_port.take(r_)
                 defer r.release()
                 assert (try r.recv_timeout(std.time.millis(1000))) == .Err(.Timeout)
-                assert (try r.recv_timeout(std.time.millis(1000))) == .Ok(7)
-                assert (try r.recv_timeout(std.time.millis(1000))) == .Err(.Disconnected)
+                over.count_down()
+                assert (try r.recv_timeout(channel_port.ages())) == .Ok(7)
+                assert (try r.recv_timeout(channel_port.ages())) == .Err(.Disconnected)
             }
             let t2 = fork {
                 let s = channel_port.take(s_)
                 defer s.release()
-                channel_port.pause(std.time.millis(1500))
+                over.wait()
+                channel_port.pause(std.time.millis(500))
                 channel_port.ok(try s.send(7))
             }
             t1.join_ok()
@@ -139,6 +152,7 @@ test "tests/zero.rs - recv_timeout" {
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time: it tries again until the other one is there.
 test "tests/zero.rs - try_send" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -147,20 +161,28 @@ test "tests/zero.rs - try_send" {
         defer s_.release()
         let r_ = channel_port.handed(move r)
         defer r_.release()
+        let looked = std.sync.Latch.new(1)
+        let gone = std.sync.Latch.new(1)
         scope {
             let t1 = fork {
                 let s = channel_port.take(s_)
                 defer s.release()
                 assert crossbeam_channel.try_send_back(s, 7) == .Some((.Full, 7))
-                channel_port.pause(std.time.millis(1500))
-                assert (try s.try_send(8)) is .Ok(_)
-                channel_port.pause(std.time.millis(500))
+                looked.count_down()
+                let back = crossbeam_channel.try_send_back(s, 8)
+                while back == .Some((.Full, 8)) {
+                    channel_port.yield_now()
+                    back = crossbeam_channel.try_send_back(s, 8)
+                }
+                assert back is .None
+                gone.wait()
                 assert crossbeam_channel.try_send_back(s, 9) == .Some((.Disconnected, 9))
             }
             let t2 = fork {
+                defer gone.count_down()
                 let r = channel_port.take(r_)
                 defer r.release()
-                channel_port.pause(std.time.millis(1000))
+                looked.wait()
                 assert (try r.recv()) == .Ok(8)
             }
             t1.join_ok()
@@ -201,6 +223,7 @@ test "tests/zero.rs - send" {
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time, and what has to happen has an hour for it.
 test "tests/zero.rs - send_timeout" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -209,18 +232,21 @@ test "tests/zero.rs - send_timeout" {
         defer s_.release()
         let r_ = channel_port.handed(move r)
         defer r_.release()
+        let over = std.sync.Latch.new(1)
         scope {
             let t1 = fork {
                 let s = channel_port.take(s_)
                 defer s.release()
                 assert crossbeam_channel.send_timeout_back(s, 7, std.time.millis(1000)) == .Some((.Timeout, 7))
-                assert (try s.send_timeout(8, std.time.millis(1000))) is .Ok(_)
-                assert crossbeam_channel.send_timeout_back(s, 9, std.time.millis(1000)) == .Some((.Disconnected, 9))
+                over.count_down()
+                assert (try s.send_timeout(8, channel_port.ages())) is .Ok(_)
+                assert crossbeam_channel.send_timeout_back(s, 9, channel_port.ages()) == .Some((.Disconnected, 9))
             }
             let t2 = fork {
                 let r = channel_port.take(r_)
                 defer r.release()
-                channel_port.pause(std.time.millis(1500))
+                over.wait()
+                channel_port.pause(std.time.millis(500))
                 assert (try r.recv()) == .Ok(8)
             }
             t1.join_ok()
@@ -378,12 +404,11 @@ test "tests/zero.rs - stress_oneshot" {
     }
 }
 
-// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/zero.rs - stress_iter" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 100
+        let rounds: u64 = 1000
         let (request_s, request_r) = crossbeam_channel.bounded<()>(0)
         defer request_r.release()
         let (response_s, response_r) = crossbeam_channel.bounded<u64>(0)
@@ -483,12 +508,11 @@ test "tests/zero.rs - drops" {
     }
 }
 
-// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/zero.rs - fairness" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 1000
+        let rounds: u64 = 10_000
         let (s1, r1) = crossbeam_channel.bounded<()>(0)
         defer s1.release()
         defer r1.release()
@@ -545,12 +569,11 @@ test "tests/zero.rs - fairness" {
     }
 }
 
-// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/zero.rs - fairness_duplicates" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 1000
+        let rounds: u64 = 10_000
         let (s, r) = crossbeam_channel.bounded<()>(0)
         defer s.release()
         defer r.release()
@@ -628,19 +651,21 @@ test "tests/zero.rs - fairness_duplicates" {
     }
 }
 
+// Differs: the second thread waits until the first message has found its receiver. Otherwise it may take that one.
 test "tests/zero.rs - recv_in_send" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
         let (s, r) = crossbeam_channel.bounded<()>(0)
         defer s.release()
         defer r.release()
+        let chosen = std.sync.Latch.new(1)
         scope {
             let t1 = fork {
                 channel_port.pause(std.time.millis(100))
                 let _ = (try r.recv())
             }
             let t2 = fork {
-                channel_port.pause(std.time.millis(500))
+                chosen.wait()
                 channel_port.ok(try s.send(()))
             }
             {
@@ -648,6 +673,7 @@ test "tests/zero.rs - recv_in_send" {
                 defer sel.release()
                 let _ = sel.send(s)
                 let oper = sel.select()
+                chosen.count_down()
                 let _ = (try oper.send(s, channel_port.ok(try r.recv())))
             }
             t1.join_ok()

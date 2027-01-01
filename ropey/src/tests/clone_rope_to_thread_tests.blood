@@ -21,7 +21,7 @@ test "tests/clone_rope_to_thread.rs - clone_rope_to_thread" {
         scope {
             let other = fork {
                 // Modify rope2
-                let assert .Ok(rope) = there.recv_timeout(10_000_000_000)
+                let assert .Ok(rope) = (try there.recv())
                 rope.insert(432, "Hello ")
                 rope.insert(2345, "world! ")
                 rope.insert(5256, "How are ")
@@ -32,7 +32,7 @@ test "tests/clone_rope_to_thread.rs - clone_rope_to_thread" {
                 send_rope(back, move rope)
 
                 // Modify it again
-                let assert .Ok(rope_2) = there.recv_timeout(10_000_000_000)
+                let assert .Ok(rope_2) = (try there.recv())
                 rope_2.insert(3891, "I'm doing fine, thanks!")
                 send_rope(back, move rope_2)
             }
@@ -49,7 +49,7 @@ test "tests/clone_rope_to_thread.rs - clone_rope_to_thread" {
             rope1.insert(768, "doing?\r\n")
 
             // Get rope2 back and make sure they match
-            let assert .Ok(rope2_2) = back.recv_timeout(10_000_000_000)
+            let assert .Ok(rope2_2) = (try back.recv())
             let matches = ropey_port.zip([a for a in rope1.chars()], [b for b in rope2_2.chars()]).all({ pair => pair.0 == pair.1 })
             assert matches
 
@@ -57,7 +57,7 @@ test "tests/clone_rope_to_thread.rs - clone_rope_to_thread" {
             send_rope(there, move rope2_2)
 
             // Get rope2 back again and make sure they don't match now.
-            let assert .Ok(rope2_3) = back.recv_timeout(10_000_000_000)
+            let assert .Ok(rope2_3) = (try back.recv())
             defer rope2_3.release()
             let matches = ropey_port.zip([a for a in rope1.chars()], [b for b in rope2_3.chars()]).all({ pair => pair.0 == pair.1 })
             assert !matches

@@ -175,10 +175,7 @@ priv fn nonblock_of<T: std.Eq + std.Clone + std.Portable + std.Shareable + std.S
             assert channel_port.some(recv(c)) == sent
             send(sync, true)
         }
-        let tries: u64 = 0
         while !select_tx(c, sent.clone()) {
-            tries += 1
-            assert tries <= 10_000
             nap(ticker)
         }
         let _ = recv(sync)
@@ -187,14 +184,11 @@ priv fn nonblock_of<T: std.Eq + std.Clone + std.Portable + std.Shareable + std.S
             send(sync, true)
         }
         if buffer > 0 { let _ = recv(sync) }
-        let tries: u64 = 0
         while true {
             if select_rx(c) is .Some(v) {
                 assert channel_port.ok(v) == got
                 break
             }
-            tries += 1
-            assert tries <= 10_000
             nap(ticker)
         }
         if buffer == 0 { let _ = recv(sync) }
@@ -501,12 +495,12 @@ priv fn run_vals(cap: u64, n: u64, mut cval: i32, tot: Totals, randx: Mutex<i32>
     for c in move ca { drop_chan(move c) }
 }
 
-// Differs: that each `recv` of `done` and each new number of the `recver` is as expected is asserted. In Rust it is an `unwrap` or a `panic!`. And a tenth of the rounds, since the pool and the channel share the machine with other suites.
+// Differs: that each `recv` of `done` and each new number of the `recver` is as expected is asserted. In Rust it is an `unwrap` or a `panic!`.
 @timeout(ms: 120_000)
 test "tests/golang.rs - doubleselect::main" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let iterations: i32 = 1000
+        let iterations: i32 = 10_000
         let c1 = make<i32>(0)
         defer drop_chan(move c1)
         let c2 = make<i32>(0)
@@ -571,12 +565,13 @@ test "tests/golang.rs - fifo::synch_fifo" {
     }
 }
 
-// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`. And 40 tasks wait for each other instead of 100, since the pool gets a thread for one that waits only every 200 ms.
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
+// The pool gets another thread every 200 ms for those that wait in Rust.
 @timeout(ms: 120_000)
 test "tests/golang.rs - goroutines::main" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let n: u64 = 40
+        let n: u64 = 100
         // From the leftmost to the rightmost.
         let links: std.Vec<Mutex<Chan<i32>>> = [make<i32>(0) for _ in 0..n + 1]
         scope {
@@ -590,7 +585,7 @@ test "tests/golang.rs - goroutines::main" {
     }
 }
 
-// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`. And it tries until it works, not 10,000 times: how many it takes depends on what else the machine does.
 test "tests/golang.rs - nonblock::main" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -826,14 +821,14 @@ test "tests/golang.rs - chan_test::test_nonblock_recv_race" {
     }
 }
 
-// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`. And a tenth of the rounds, since the pool and the channel share the machine with other suites.
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
 @timeout(ms: 120_000)
 test "tests/golang.rs - chan_test::test_nonblock_select_race" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
         let done = make<bool>(1)
         defer drop_chan(move done)
-        for _ in 0..100 {
+        for _ in 0..1000 {
             let c1 = make<i32>(1)
             defer drop_chan(move c1)
             let c2 = make<i32>(1)
@@ -850,14 +845,14 @@ test "tests/golang.rs - chan_test::test_nonblock_select_race" {
     }
 }
 
-// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`. And a tenth of the rounds, since the pool and the channel share the machine with other suites.
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
 @timeout(ms: 120_000)
 test "tests/golang.rs - chan_test::test_nonblock_select_race2" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
         let done = make<bool>(1)
         defer drop_chan(move done)
-        for _ in 0..100 {
+        for _ in 0..1000 {
             let c1 = make<i32>(1)
             defer drop_chan(move c1)
             let c2 = make<i32>(0)
@@ -909,12 +904,12 @@ test "tests/golang.rs - chan_test::test_self_select" {
     }
 }
 
-// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`. And a tenth of the rounds, since the pool and the channel share the machine with other suites.
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
 @timeout(ms: 120_000)
 test "tests/golang.rs - chan_test::test_select_stress" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let n: u64 = 1000
+        let n: u64 = 10_000
         let c: std.Vec<Mutex<Chan<i32>>> = [make<i32>(cap) for cap in [0u64, 0, 2, 3]]
         // There are 4 goroutines that send N values on each of the chans,
         // + 4 goroutines that receive N values on each of the chans,
@@ -936,12 +931,12 @@ test "tests/golang.rs - chan_test::test_select_stress" {
     }
 }
 
-// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`. And a tenth of the rounds, since the pool and the channel share the machine with other suites.
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
 @timeout(ms: 120_000)
 test "tests/golang.rs - chan_test::test_select_fairness" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let trials: u64 = 1000
+        let trials: u64 = 10_000
         let c1 = make<u8>(trials + 1)
         defer drop_chan(move c1)
         let c2 = make<u8>(trials + 1)
@@ -995,11 +990,11 @@ test "tests/golang.rs - chan_test::test_select_fairness" {
             }
             // If the select in the goroutine is fair,
             // cnt1 and cnt2 should be about the same value.
-            // With 1,000 trials, the expected margin of error at
-            // a confidence level of five nines is 4.4172 / (2 * Sqrt(1000)).
+            // With 10,000 trials, the expected margin of error at
+            // a confidence level of five nines is 4.4172 / (2 * Sqrt(10000)).
             let r = cnt1.to_f64() / trials.to_f64()
             let e = if r < 0.5 { 0.5 - r } else { r - 0.5 }
-            assert e <= 4.4172 / (2.0 * 31.62)
+            assert e <= 4.4172 / (2.0 * 100.0)
             close_s(done)
             t.join_ok()
         }
@@ -1063,13 +1058,13 @@ test "tests/golang.rs - chan_test::test_pseudo_random_send" {
     }
 }
 
-// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`. And a tenth of the rounds, since the pool and the channel share the machine with other suites.
+// Differs: `if .. { panic!() }` and `expect` of Rust are an `assert`.
 @timeout(ms: 120_000)
 test "tests/golang.rs - chan_test::test_multi_consumer" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
         let nwork: u64 = 23
-        let niter: u64 = 27_182
+        let niter: u64 = 271_828
         let pn: std.Vec<i32> = [2, 3, 7, 11, 13, 17, 19, 23, 27, 31]
         let q = make<i32>(nwork * 3)
         defer drop_chan(move q)

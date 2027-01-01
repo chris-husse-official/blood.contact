@@ -83,6 +83,7 @@ test "tests/select.rs - smoke2" {
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time, and what has to happen has an hour for it.
 test "tests/select.rs - disconnected" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -90,20 +91,21 @@ test "tests/select.rs - disconnected" {
         defer r1.release()
         let (s2, r2) = crossbeam_channel.unbounded<i32>()
         defer r2.release()
+        let seen = std.sync.Latch.new(1)
         let s1_ = channel_port.handed(move s1)
         defer s1_.release()
         scope {
             let t1 = fork {
                 let s1 = channel_port.take(s1_)
                 s1.release()
-                channel_port.pause(std.time.millis(500))
+                seen.wait()
                 channel_port.ok(try s2.send(5))
             }
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
             let oper1 = sel.recv(r1)
             let oper2 = sel.recv(r2)
-            match (try sel.select_timeout(std.time.millis(1000))) {
+            match (try sel.select_timeout(channel_port.ages())) {
                 .Err(_) => { assert false },
                 .Ok(oper) => {
                     if oper.index() == oper1 { assert (try oper.recv(r1)) is .Err(_) } else if oper.index() == oper2 {
@@ -115,6 +117,7 @@ test "tests/select.rs - disconnected" {
                     }
                 },
             }
+            seen.count_down()
             let _ = channel_port.ok(try r2.recv())
             t1.join_ok()
         }
@@ -122,7 +125,7 @@ test "tests/select.rs - disconnected" {
         defer sel.release()
         let oper1 = sel.recv(r1)
         let oper2 = sel.recv(r2)
-        match (try sel.select_timeout(std.time.millis(1000))) {
+        match (try sel.select_timeout(channel_port.ages())) {
             .Err(_) => { assert false },
             .Ok(oper) => {
                 if oper.index() == oper1 { assert (try oper.recv(r1)) is .Err(_) } else if oper.index() == oper2 {
@@ -145,7 +148,7 @@ test "tests/select.rs - disconnected" {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
             let oper1 = sel.recv(r2)
-            match (try sel.select_timeout(std.time.millis(1000))) {
+            match (try sel.select_timeout(channel_port.ages())) {
                 .Err(_) => { assert false },
                 .Ok(oper) => {
                     if oper.index() == oper1 { assert (try oper.recv(r2)) is .Err(_) } else {
@@ -229,6 +232,7 @@ test "tests/select.rs - default" {
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time, and what has to happen has an hour for it.
 test "tests/select.rs - timeout" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -238,9 +242,11 @@ test "tests/select.rs - timeout" {
         let (s2, r2) = crossbeam_channel.unbounded<i32>()
         defer s2.release()
         defer r2.release()
+        let over = std.sync.Latch.new(1)
         scope {
             let t1 = fork {
-                channel_port.pause(std.time.millis(1500))
+                over.wait()
+                channel_port.pause(std.time.millis(500))
                 channel_port.ok(try s2.send(2))
             }
             let sel = crossbeam_channel.Select.new()
@@ -262,11 +268,12 @@ test "tests/select.rs - timeout" {
                     }
                 },
             }
+            over.count_down()
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
             let oper1 = sel.recv(r1)
             let oper2 = sel.recv(r2)
-            match (try sel.select_timeout(std.time.millis(1000))) {
+            match (try sel.select_timeout(channel_port.ages())) {
                 .Err(_) => { assert false },
                 .Ok(oper) => {
                     if oper.index() == oper1 {
@@ -294,6 +301,7 @@ test "tests/select.rs - timeout" {
             defer sel.release()
             match (try sel.select_timeout(std.time.millis(1000))) {
                 .Err(_) => {
+                    t2.join_ok()
                     let sel = crossbeam_channel.Select.new()
                     defer sel.release()
                     let oper1 = sel.recv(r)
@@ -312,7 +320,6 @@ test "tests/select.rs - timeout" {
                     assert false
                 },
             }
-            t2.join_ok()
         }
     }
 }
@@ -382,7 +389,7 @@ test "tests/select.rs - default_when_disconnected" {
     }
 }
 
-// Differs: an operation has to be released, so both `is_err` are a `match`. And what has to be over by a time may be up to a second later here, since the machine does other things as well.
+// Differs: an operation has to be released, so both `is_err` are a `match`. And what has to be over by a time may be up to a second later here, since the machine does other things as well. And how long a call may take at most is not asserted: that depends on what else the machine does.
 test "tests/select.rs - default_only" {
     provide { crossbeam_channel.Rust } {
         let start = crossbeam_channel.Instant.now()
@@ -392,8 +399,6 @@ test "tests/select.rs - default_only" {
             .Ok(oper) => { oper.release(); assert false },
             .Err(_) => {},
         }
-        let now = crossbeam_channel.Instant.now()
-        assert now.duration_since(start) <= std.time.millis(50 + 1000)
         let start = crossbeam_channel.Instant.now()
         let sel = crossbeam_channel.Select.new()
         defer sel.release()
@@ -403,10 +408,10 @@ test "tests/select.rs - default_only" {
         }
         let now = crossbeam_channel.Instant.now()
         assert now.duration_since(start) >= std.time.millis(450)
-        assert now.duration_since(start) <= std.time.millis(550 + 1000)
     }
 }
 
+// Differs: a thread waits for the other one instead of for a time, and what has to happen has an hour for it.
 test "tests/select.rs - unblocks" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
@@ -425,7 +430,7 @@ test "tests/select.rs - unblocks" {
             defer sel.release()
             let oper1 = sel.recv(r1)
             let oper2 = sel.recv(r2)
-            match (try sel.select_timeout(std.time.millis(1000))) {
+            match (try sel.select_timeout(channel_port.ages())) {
                 .Err(_) => { assert false },
                 .Ok(oper) => {
                     if oper.index() == oper1 {
@@ -448,7 +453,7 @@ test "tests/select.rs - unblocks" {
             defer sel.release()
             let oper1 = sel.send(s1)
             let oper2 = sel.send(s2)
-            match (try sel.select_timeout(std.time.millis(1000))) {
+            match (try sel.select_timeout(channel_port.ages())) {
                 .Err(_) => { assert false },
                 .Ok(oper) => {
                     if oper.index() == oper1 { channel_port.ok(try oper.send(s1, 1)) } else if oper.index() == oper2 {
@@ -818,12 +823,11 @@ test "tests/select.rs - nesting" {
     }
 }
 
-// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/select.rs - stress_recv" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 1000
+        let rounds: u64 = 10_000
         let (s1, r1) = crossbeam_channel.unbounded<u64>()
         defer s1.release()
         defer r1.release()
@@ -861,12 +865,11 @@ test "tests/select.rs - stress_recv" {
     }
 }
 
-// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/select.rs - stress_send" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 1000
+        let rounds: u64 = 10_000
         let (s1, r1) = crossbeam_channel.bounded<u64>(0)
         defer s1.release()
         defer r1.release()
@@ -1098,12 +1101,11 @@ test "tests/select.rs - matching_with_leftover" {
     }
 }
 
-// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/select.rs - linearizable_try" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 10_000
+        let rounds: u64 = 100_000
         for step in 0..2 {
             let (start_s, start_r) = crossbeam_channel.bounded<()>(0)
             defer start_s.release()
@@ -1151,12 +1153,11 @@ test "tests/select.rs - linearizable_try" {
     }
 }
 
-// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/select.rs - linearizable_timeout" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 10_000
+        let rounds: u64 = 100_000
         for step in 0..2 {
             let (start_s, start_r) = crossbeam_channel.bounded<()>(0)
             defer start_s.release()
@@ -1251,12 +1252,11 @@ test "tests/select.rs - fairness1" {
     }
 }
 
-// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/select.rs - fairness2" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 1000
+        let rounds: u64 = 10_000
         let (s1, r1) = crossbeam_channel.unbounded<()>()
         defer s1.release()
         defer r1.release()

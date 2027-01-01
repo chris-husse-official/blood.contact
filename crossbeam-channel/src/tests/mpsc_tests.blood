@@ -2200,12 +2200,11 @@ test "tests/mpsc.rs - select_tests::both_ready" {
     }
 }
 
-// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/mpsc.rs - select_tests::stress" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let amt: i32 = 1000
+        let amt: i32 = 10000
         let (tx1, rx1) = crossbeam_channel.unbounded<i32>()
         defer rx1.release()
         let (tx2, rx2) = crossbeam_channel.unbounded<i32>()

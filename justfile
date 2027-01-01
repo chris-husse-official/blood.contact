@@ -198,13 +198,14 @@ _suite package mode dir=suites:
         x64) export BLOOD_DEV_BACKEND=x64 BLOOD_DEV_STRICT=1 BLOOD_DEV_STATS="$stats"; rm -f "$stats" "$stats.images" ;;
         release) flag=--release ;;
     esac
+    # Its tests wait for each other in calls of Rust, and each of them keeps a thread of the pool: as many as Rust has there.
+    if [[ $1 == crossbeam-channel ]]; then export BLOOD_THREADS=128; fi
     cd "$3/$1"
     start=$(date +%s%N)
     status=0
-    # `sql` takes as long as all others side by side: they let it go first. The tests of `crossbeam-channel` wait for
-    # times, and expect that something has happened by then.
+    # `sql` takes as long as all others side by side: they let it go first.
     first=(nice -n 10)
-    if [[ $1 == sql || $1 == crossbeam-channel ]]; then first=(); fi
+    if [[ $1 == sql ]]; then first=(); fi
     said=$("${first[@]}" "{{blood_path}}" test $flag --db "$db" < /dev/null 2>&1) || status=$?
     ms=$((($(date +%s%N) - start) / 1000000))
     if ((status)); then

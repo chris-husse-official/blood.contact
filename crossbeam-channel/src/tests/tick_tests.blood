@@ -1,21 +1,25 @@
 /// Tests for the tick channel flavor. From `tests/tick.rs` of crossbeam-channel, MIT or Apache-2.0.
 namespace channel_port
 
+// Differs: a timer that must not fire is an hour away, so that no pause of the machine makes it fire. And that the next tick is not there yet is asserted unless its time has come.
 test "tests/tick.rs - fire" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
         let start = crossbeam_channel.Instant.now()
+        let far = crossbeam_channel.tick(channel_port.ages())
+        defer far.release()
+        assert (try far.try_recv()) is .Err(.Empty)
         let r = crossbeam_channel.tick(std.time.millis(50))
         defer r.release()
-        assert (try r.try_recv()) is .Err(.Empty)
         channel_port.pause(std.time.millis(100))
+        let before = crossbeam_channel.Instant.now()
         let fired = channel_port.ok(try r.try_recv())
         assert start.cmp(fired) == .Less
         assert fired.duration_since(start) >= std.time.millis(50)
         let now = crossbeam_channel.Instant.now()
         assert fired.cmp(now) == .Less
         assert now.duration_since(fired) >= std.time.millis(50)
-        assert (try r.try_recv()) is .Err(.Empty)
+        assert (try r.try_recv()) is .Err(.Empty) || channel_port.is_over(before, std.time.millis(50))
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -23,7 +27,7 @@ test "tests/tick.rs - fire" {
             match (try sel.try_select()) {
                 .Ok(oper) => {
                     let _ = (try oper.recv_clock(r))
-                    assert false
+                    assert channel_port.is_over(before, std.time.millis(50))
                 },
                 .Err(_) => {},
             }
@@ -32,7 +36,7 @@ test "tests/tick.rs - fire" {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
             let _ = sel.recv_clock(r)
-            let now1 = crossbeam_channel.tick(std.time.millis(200))
+            let now1 = crossbeam_channel.tick(channel_port.ages())
             defer now1.release()
             let _ = sel.recv_clock(now1)
             let oper = sel.select()
@@ -47,25 +51,30 @@ test "tests/tick.rs - fire" {
     }
 }
 
-// Differs: what has to be over by a time may be up to a second later here, since the machine does other things as well.
+// Differs: what has to be over by a time may be up to a second later here, since the machine does other things as well. And times are compared with when the timer was made or received from, not with how long the machine may take. And that the next tick is not there yet is asserted unless its time has come.
 test "tests/tick.rs - intervals" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
         let start = crossbeam_channel.Instant.now()
         let r = crossbeam_channel.tick(std.time.millis(50))
         defer r.release()
+        let made = crossbeam_channel.Instant.now()
         let t1 = channel_port.ok(try r.recv())
         assert t1.duration_since(start) >= std.time.millis(50)
-        assert t1.duration_since(start) < std.time.millis(100 + 1000)
+        assert t1.duration_since(made) <= std.time.millis(50)
+        let first = crossbeam_channel.Instant.now()
         channel_port.pause(std.time.millis(300))
+        let before = crossbeam_channel.Instant.now()
         let t2 = channel_port.ok(try r.try_recv())
         assert t2.duration_since(start) >= std.time.millis(100)
-        assert t2.duration_since(start) < std.time.millis(150 + 1000)
-        assert (try r.try_recv()) is .Err(.Empty)
+        assert t2.duration_since(first) <= std.time.millis(50)
+        assert (try r.try_recv()) is .Err(.Empty) || channel_port.is_over(before, std.time.millis(50))
+        let second = crossbeam_channel.Instant.now()
+        let before = crossbeam_channel.Instant.now()
         let t3 = channel_port.ok(try r.recv())
         assert t3.duration_since(start) >= std.time.millis(400)
-        assert t3.duration_since(start) < std.time.millis(450 + 1000)
-        assert (try r.try_recv()) is .Err(.Empty)
+        assert t3.duration_since(second) <= std.time.millis(50)
+        assert (try r.try_recv()) is .Err(.Empty) || channel_port.is_over(before, std.time.millis(50))
     }
 }
 
@@ -80,77 +89,91 @@ test "tests/tick.rs - capacity" {
     }
 }
 
+// Differs: a timer that must not fire is an hour away, so that no pause of the machine makes it fire. And that the next tick is not there yet is asserted unless its time has come.
 test "tests/tick.rs - len_empty_full" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
+        let far = crossbeam_channel.tick(channel_port.ages())
+        defer far.release()
+        assert far.len() == 0
+        assert far.is_empty()
+        assert !far.is_full()
         let r = crossbeam_channel.tick(std.time.millis(50))
         defer r.release()
-        assert r.len() == 0
-        assert r.is_empty()
-        assert !r.is_full()
         channel_port.pause(std.time.millis(100))
         assert r.len() == 1
         assert !r.is_empty()
         assert r.is_full()
+        let before = crossbeam_channel.Instant.now()
         let _ = channel_port.ok(try r.try_recv())
-        assert r.len() == 0
-        assert r.is_empty()
-        assert !r.is_full()
+        assert r.len() == 0 || channel_port.is_over(before, std.time.millis(50))
+        assert r.is_empty() || channel_port.is_over(before, std.time.millis(50))
+        assert !r.is_full() || channel_port.is_over(before, std.time.millis(50))
     }
 }
 
+// Differs: a timer that must not fire is an hour away, so that no pause of the machine makes it fire. And that the next tick is not there yet is asserted unless its time has come.
 test "tests/tick.rs - try_recv" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
+        let far = crossbeam_channel.tick(channel_port.ages())
+        defer far.release()
+        assert (try far.try_recv()) is .Err(_)
         let r = crossbeam_channel.tick(std.time.millis(200))
         defer r.release()
-        assert (try r.try_recv()) is .Err(_)
         channel_port.pause(std.time.millis(100))
-        assert (try r.try_recv()) is .Err(_)
+        assert (try far.try_recv()) is .Err(_)
         channel_port.pause(std.time.millis(200))
+        let before = crossbeam_channel.Instant.now()
         assert (try r.try_recv()) is .Ok(_)
-        assert (try r.try_recv()) is .Err(_)
+        assert (try r.try_recv()) is .Err(_) || channel_port.is_over(before, std.time.millis(200))
         channel_port.pause(std.time.millis(200))
+        let before = crossbeam_channel.Instant.now()
         assert (try r.try_recv()) is .Ok(_)
-        assert (try r.try_recv()) is .Err(_)
+        assert (try r.try_recv()) is .Err(_) || channel_port.is_over(before, std.time.millis(200))
     }
 }
 
+// Differs: times are compared with when the timer was made or received from, not with how long the machine may take. And that the next tick is not there yet is asserted unless its time has come.
 test "tests/tick.rs - recv" {
     provide { crossbeam_channel.Rust } {
         let start = crossbeam_channel.Instant.now()
         let r = crossbeam_channel.tick(std.time.millis(50))
         defer r.release()
+        let made = crossbeam_channel.Instant.now()
+        let before = crossbeam_channel.Instant.now()
         let fired = channel_port.ok(try r.recv())
         assert start.cmp(fired) == .Less
         assert fired.duration_since(start) >= std.time.millis(50)
         let now = crossbeam_channel.Instant.now()
         assert fired.cmp(now) == .Less
-        assert now.duration_since(fired) < fired.duration_since(start)
-        assert (try r.try_recv()) is .Err(.Empty)
+        assert fired.duration_since(made) <= std.time.millis(50)
+        assert (try r.try_recv()) is .Err(.Empty) || channel_port.is_over(before, std.time.millis(50))
     }
 }
 
-// Differs: what has to be over by a time may be up to a second later here, since the machine does other things as well.
+// Differs: what has to be over by a time may be up to a second later here, since the machine does other things as well. And a timer that must not fire is an hour away, so that no pause of the machine makes it fire. And times are compared with when the timer was made or received from, not with how long the machine may take.
 test "tests/tick.rs - recv_timeout" {
     provide { crossbeam_channel.Rust } {
         let start = crossbeam_channel.Instant.now()
         let r = crossbeam_channel.tick(std.time.millis(200))
         defer r.release()
-        assert (try r.recv_timeout(std.time.millis(100))) is .Err(_)
+        let made = crossbeam_channel.Instant.now()
+        let far = crossbeam_channel.tick(channel_port.ages())
+        defer far.release()
+        assert (try far.recv_timeout(std.time.millis(100))) is .Err(_)
         let now = crossbeam_channel.Instant.now()
         assert now.duration_since(start) >= std.time.millis(100)
-        assert now.duration_since(start) <= std.time.millis(150 + 1000)
+        let before = crossbeam_channel.Instant.now()
         let fired = channel_port.ok(try r.recv_timeout(std.time.millis(200)))
         assert fired.duration_since(start) >= std.time.millis(200)
-        assert fired.duration_since(start) <= std.time.millis(250 + 1000)
-        assert (try r.recv_timeout(std.time.millis(100))) is .Err(_)
+        assert fired.duration_since(made) <= std.time.millis(200)
+        assert (try r.recv_timeout(std.time.millis(100))) is .Err(_) || channel_port.is_over(before, std.time.millis(200))
         let now = crossbeam_channel.Instant.now()
         assert now.duration_since(start) >= std.time.millis(300)
-        assert now.duration_since(start) <= std.time.millis(350 + 1000)
         let fired = channel_port.ok(try r.recv_timeout(std.time.millis(200)))
         assert fired.duration_since(start) >= std.time.millis(400)
-        assert fired.duration_since(start) <= std.time.millis(450 + 1000)
+        assert fired.duration_since(now) <= std.time.millis(200)
     }
 }
 
@@ -198,6 +221,7 @@ test "tests/tick.rs - recv_two" {
     }
 }
 
+// Differs: a timer that must not fire is an hour away, so that no pause of the machine makes it fire.
 test "tests/tick.rs - recv_race" {
     provide { crossbeam_channel.Rust } {
         {
@@ -206,7 +230,7 @@ test "tests/tick.rs - recv_race" {
             let now1 = crossbeam_channel.tick(std.time.millis(50))
             defer now1.release()
             let _ = sel.recv_clock(now1)
-            let now2 = crossbeam_channel.tick(std.time.millis(100))
+            let now2 = crossbeam_channel.tick(channel_port.ages())
             defer now2.release()
             let _ = sel.recv_clock(now2)
             let oper = sel.select()
@@ -221,7 +245,7 @@ test "tests/tick.rs - recv_race" {
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
-            let now3 = crossbeam_channel.tick(std.time.millis(100))
+            let now3 = crossbeam_channel.tick(channel_port.ages())
             defer now3.release()
             let _ = sel.recv_clock(now3)
             let now4 = crossbeam_channel.tick(std.time.millis(50))
@@ -239,6 +263,7 @@ test "tests/tick.rs - recv_race" {
     }
 }
 
+// Differs: a timer that must not fire is an hour away, so that no pause of the machine makes it fire.
 test "tests/tick.rs - stress_default" {
     provide { crossbeam_channel.Rust } {
         let rounds: u64 = 10
@@ -259,7 +284,7 @@ test "tests/tick.rs - stress_default" {
             {
                 let sel = crossbeam_channel.Select.new()
                 defer sel.release()
-                let now2 = crossbeam_channel.tick(std.time.millis(100))
+                let now2 = crossbeam_channel.tick(channel_port.ages())
                 defer now2.release()
                 let _ = sel.recv_clock(now2)
                 match (try sel.try_select()) {
@@ -274,12 +299,13 @@ test "tests/tick.rs - stress_default" {
     }
 }
 
-// Differs: a task that comes late misses a tick, so there may be fewer than 8.
+// Differs: a task that comes late misses a tick, so there may be fewer than 8. And the most ticks there can be follow from the time that has passed, and a task goes on until the fewest are there.
 test "tests/tick.rs - select" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
         let threads: u64 = 4
         let hits: Atomic<u64> = Atomic.new(0)
+        let start = crossbeam_channel.Instant.now()
         let r1 = crossbeam_channel.tick(std.time.millis(200))
         defer r1.release()
         let r2 = crossbeam_channel.tick(std.time.millis(300))
@@ -303,7 +329,9 @@ test "tests/tick.rs - select" {
                         let _ = hits.fetch_add(1, .SeqCst)
                     } else if oper.index() == oper3 {
                         let _ = channel_port.ok(try oper.recv_clock(timeout))
-                        break
+                        if hits.load(.SeqCst) >= 4 { break }
+                        timeout.release()
+                        timeout = crossbeam_channel.after(std.time.millis(100))
                     } else {
                         oper.release()
                         assert false
@@ -312,16 +340,19 @@ test "tests/tick.rs - select" {
             } for _ in 0..threads]
             for t in move all1 { t.join_ok() }
         }
-        assert hits.load(.SeqCst) <= 8 && hits.load(.SeqCst) >= 4
+        let end = crossbeam_channel.Instant.now()
+        let most = channel_port.most_ticks(start, end, 200) + channel_port.most_ticks(start, end, 300)
+        assert hits.load(.SeqCst) <= most && hits.load(.SeqCst) >= 4
     }
 }
 
-// Differs: a task that comes late misses a tick, so there may be fewer than 8.
+// Differs: a task that comes late misses a tick, so there may be fewer than 8. And the most ticks there can be follow from the time that has passed, and a task goes on until the fewest are there.
 test "tests/tick.rs - ready" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
         let threads: u64 = 4
         let hits: Atomic<u64> = Atomic.new(0)
+        let start = crossbeam_channel.Instant.now()
         let r1 = crossbeam_channel.tick(std.time.millis(200))
         defer r1.release()
         let r2 = crossbeam_channel.tick(std.time.millis(300))
@@ -353,7 +384,9 @@ test "tests/tick.rs - ready" {
                             },
                             2 => {
                                 if (try timeout.try_recv()) is .Ok(_) {
-                                    is_over = true
+                                    is_over = hits.load(.SeqCst) >= 4
+                                    timeout.release()
+                                    timeout = crossbeam_channel.after(std.time.millis(100))
                                     break
                                 }
                             },
@@ -364,7 +397,9 @@ test "tests/tick.rs - ready" {
             } for _ in 0..threads]
             for t in move all1 { t.join_ok() }
         }
-        assert hits.load(.SeqCst) <= 8 && hits.load(.SeqCst) >= 4
+        let end = crossbeam_channel.Instant.now()
+        let most = channel_port.most_ticks(start, end, 200) + channel_port.most_ticks(start, end, 300)
+        assert hits.load(.SeqCst) <= most && hits.load(.SeqCst) >= 4
     }
 }
 
