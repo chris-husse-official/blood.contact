@@ -1,0 +1,366 @@
+/// Writes the site into the directory it is given: `/`, `/feature-map.html` and `/404.html`.
+namespace bl_site
+
+priv const SITE_INK_SVG: str = "<svg width=\"0\" height=\"0\" class=\"bs-ink-defs\" aria-hidden=\"true\"><filter id=\"bs-ink\" x=\"-6%\" y=\"-6%\" width=\"112%\" height=\"112%\" color-interpolation-filters=\"sRGB\"><feTurbulence type=\"fractalNoise\" baseFrequency=\"0.025 0.0325\" numOctaves=\"2\" seed=\"3\" result=\"n\"></feTurbulence><feDisplacementMap in=\"SourceGraphic\" in2=\"n\" scale=\"1.9\" xChannelSelector=\"R\" yChannelSelector=\"G\"></feDisplacementMap></filter><filter id=\"bs-stamp-ink\" x=\"-12%\" y=\"-25%\" width=\"124%\" height=\"150%\" color-interpolation-filters=\"sRGB\"><feTurbulence type=\"fractalNoise\" baseFrequency=\"0.055 0.085\" numOctaves=\"2\" seed=\"7\" result=\"n\"></feTurbulence><feDisplacementMap in=\"SourceGraphic\" in2=\"n\" scale=\"3.4\" xChannelSelector=\"R\" yChannelSelector=\"G\"></feDisplacementMap></filter><filter id=\"bs-stamp-ink-2\" x=\"-12%\" y=\"-25%\" width=\"124%\" height=\"150%\" color-interpolation-filters=\"sRGB\"><feTurbulence type=\"fractalNoise\" baseFrequency=\"0.055 0.085\" numOctaves=\"2\" seed=\"19\" result=\"n\"></feTurbulence><feDisplacementMap in=\"SourceGraphic\" in2=\"n\" scale=\"3.4\" xChannelSelector=\"R\" yChannelSelector=\"G\"></feDisplacementMap></filter><filter id=\"bs-stamp-ink-3\" x=\"-12%\" y=\"-25%\" width=\"124%\" height=\"150%\" color-interpolation-filters=\"sRGB\"><feTurbulence type=\"fractalNoise\" baseFrequency=\"0.055 0.085\" numOctaves=\"2\" seed=\"31\" result=\"n\"></feTurbulence><feDisplacementMap in=\"SourceGraphic\" in2=\"n\" scale=\"3.4\" xChannelSelector=\"R\" yChannelSelector=\"G\"></feDisplacementMap></filter><filter id=\"bs-stamp-ink-4\" x=\"-12%\" y=\"-25%\" width=\"124%\" height=\"150%\" color-interpolation-filters=\"sRGB\"><feTurbulence type=\"fractalNoise\" baseFrequency=\"0.055 0.085\" numOctaves=\"2\" seed=\"43\" result=\"n\"></feTurbulence><feDisplacementMap in=\"SourceGraphic\" in2=\"n\" scale=\"3.4\" xChannelSelector=\"R\" yChannelSelector=\"G\"></feDisplacementMap></filter></svg>"
+
+priv const SITE_FOOTER_HTML: str = "<footer class=\"colophon\">made with Blood and <a href=\"https://github.com/anomalyco/blood-web\">blood-web</a> · design and code from <a href=\"https://blood-lang.org/\">blood-lang.org</a> (MIT) · the gear is the <a href=\"https://github.com/rust-lang/rust-artwork\">Rust logo</a> (<a href=\"https://creativecommons.org/licenses/by/4.0/\">CC BY 4.0</a>), changed: blood runs over it · not an official site of Blood or Rust</footer><script>if(!document.createElement('canvas').getContext('webgl2'))document.documentElement.dataset.noGl=1</script>"
+
+priv fn site_head(
+    title: str,
+    desc: str,
+    canonical: str,
+    css_url: str,
+    image_alt: str,
+) -> web.Head {
+    let h = web.Head.new(title)
+    h.description = desc.clone()
+    h.canonical = canonical.clone()
+    h.theme_color = "#090909"
+    h.links.push(web.LinkTag { rel: "alternate", href: "./llms.txt", type_attr: "text/plain" })
+    h.links.push(web.LinkTag { rel: "icon", href: "./favicon.svg" })
+    if !css_url.is_empty() { h.stylesheet(css_url) }
+    h.meta("twitter:card", "summary_large_image")
+    h.og = web.OgMeta {
+        kind: "website",
+        site_name: "blood.contact",
+        title: title.clone(),
+        description: desc.clone(),
+        locale: "",
+        url: canonical.clone(),
+        image: "",
+        image_width: "",
+        image_height: "",
+        image_alt: image_alt.clone(),
+    }
+    h
+}
+
+priv fn site_spec(name: str, page_wasm: str, trigger: web.IslandTrigger) -> web.IslandSpec {
+    web.IslandSpec {
+        name: name.clone(),
+        src: page_wasm.clone(),
+        trigger: trigger,
+        entry: name.clone(),
+        resume: true,
+    }
+}
+
+priv fn contact_rail(title: str, says: str, mut v: web.View<web.NoMsg>) {
+    v.div { v => v.class("bs-rail"); v.h2 { v => v.text(title) }; if !says.is_empty() { v.p { v => v.text(says) } } }
+}
+
+/// The files of example/ and what the two compilers said to them: walk.sh has run it all.
+priv struct Shown { priv package: str, priv main: str, priv beside: str }
+
+/// The lines with `hot` in them are red.
+priv fn code_block(code: str, hot: str, mut v: web.View<web.NoMsg>) {
+    v.pre { v => v.code { v =>
+        let first = true
+        for line in code.trim().split("\n") {
+            if !first { v.text("\n") }
+            first = false
+            if !hot.is_empty() && line.contains(hot) { v.span { v => v.class("hot"); v.text(line) } } else { v.text(line) }
+        }
+    } }
+}
+
+/// Says that the release cannot do what is shown, until walk.sh could run it. The link is to the code that fits the release.
+priv fn not_released(shown: Shown, mut v: web.View<web.NoMsg>) {
+    if shown.beside.contains("cannot import crates yet") {
+        v.p { v => v.class("soon"); v.span { v => v.class("hot"); v.text("coming next.") }; v.text(" the release cannot do this yet. today you write "); v.a("https://github.com/chris-husse-official/blood.contact/tree/7156054#an-example") { v => v.class("more"); v.text("a small Rust crate") }; v.text(" that says what Blood gets.") }
+    }
+}
+
+priv fn step(title: str, says: str, code: str, hot: str, mut v: web.View<web.NoMsg>) {
+    v.li { v => v.div { v => v.h3 { v => v.text(title) }; v.p { v => v.text(says) } }; code_block(code, hot, mut v) }
+}
+
+priv const FILE_TABS: str = "<input type=\"radio\" name=\"file\" id=\"file-package\" checked><label for=\"file-package\">package.blood</label><input type=\"radio\" name=\"file\" id=\"file-main\"><label for=\"file-main\">main.blood</label>"
+
+/// What importing a crate looks like. How to do it is the tutorial.
+priv fn import_band(shown: Shown, mut v: web.View<web.NoMsg>) {
+    v.section { v => v.id("import"); v.class("bs-band")
+        v.div { v => v.class("bs-rail"); v.h2 { v => v.text("import a crate") }; v.p { v => v.text("name it in package.blood. its name is the namespace.") }
+            not_released(shown, mut v)
+            v.p { v => v.a("/tutorial.html") { v => v.class("more"); v.text("the tutorial") } } }
+        v.div { v => v.class("bs-body bs-explain files")
+            v.raw_html(web.SafeHtml.raw_trusted(FILE_TABS.clone()))
+            code_block(shown.package, "Crate {", mut v)
+            code_block(shown.main, "regex.", mut v)
+        }
+    }
+}
+
+priv fn tutorial_bands(shown: Shown, mut v: web.View<web.NoMsg>) {
+    v.section { v => v.id("steps"); v.class("bs-band")
+        contact_rail("step by step", "you need rustup. you write no Rust.", mut v)
+        v.div { v => v.class("bs-body bs-explain"); v.ol { v => v.class("steps")
+            step("once", "the Rust that builds the crates.", "rustup toolchain install nightly-2026-02-03 \\\n    --profile minimal", "", mut v)
+            step("a project", "", "~/.blood-rust/bin/blood new words && cd words", "", mut v)
+            step("package.blood", "name and version, as on crates.io.", shown.package, "Crate {", mut v)
+            step("main.blood", "the crate's name is the namespace.", shown.main, "regex.", mut v)
+            step("run", "the first run builds the crate.", "$ ~/.blood-rust/bin/blood run\nsing\nwalking\nsinging", "", mut v)
+        } }
+    }
+    v.section { v => v.id("beside"); v.class("bs-band")
+        contact_rail("beside your Blood", "two compilers, each in its own folder. this is what they said when this page was built.", mut v)
+        v.div { v => v.class("bs-body bs-explain"); v.pre { v => v.class("said"); v.code { v => v.text(shown.beside.trim()) } }
+            v.ul { v => v.class("means"); for line in [
+                "your other projects stay as they are, on the compiler they have.",
+                "a project with a crate needs the fork, for everyone who builds it.",
+                "Cargo.lock holds the exact versions. commit it.",
+                "you get one program, with the crate inside.",
+                "only the package you build can import a crate. a dependency cannot.",
+            ] { v.li { v => v.text(line) } } }
+        }
+    }
+}
+
+priv fn contact_bands(mut v: web.View<web.NoMsg>) {
+    v.section { v => v.id("types"); v.class("bs-band")
+        contact_rail("types cross", "plain data arrives as data. the rest is an object, which is released once.", mut v)
+        v.div { v => v.class("bs-body bs-explain"); v.ul { v => v.class("cross")
+            for (from, to, note) in [
+                ("Vec<T>, HashMap<K, V>", "Vec<T>, Map<K, V>", "Blood's own"),
+                ("&str", "view str", "tied to its source"),
+                ("Result<T, E>", "T fails { E }", "? passes it on"),
+                ("impl Iterator", "for x in ..", "the loop ends it"),
+                ("FnMut(&T) -> bool", "{ x => x > limit }", "a closure of Blood"),
+                ("T: Serialize", "@derive(std.Serde)", "any struct of Blood"),
+            ] {
+                v.li { v => v.code { v => v.class("from"); v.text(from) }; v.span { v => v.class("wire"); v.aria_hidden() }; v.code { v => v.text(to) }; v.span { v => v.class("note"); v.text(note) } }
+            }
+        } }
+    }
+    v.section { v => v.id("crates"); v.class("bs-band")
+        contact_rail("34 crates so far", "used from Blood in our tests. these are 25 of them.", mut v)
+        v.div { v => v.class("bs-body bs-explain")
+            v.ul { v => v.class("crates"); for name in ["tokio", "axum", "reqwest", "hyper", "serde", "serde_json", "regex", "tantivy", "datafusion", "wasmtime", "typst", "opendal", "crossbeam-channel", "ropey", "tiktoken-rs", "sqlparser", "rayon", "indexmap", "petgraph", "smallvec", "arrayvec", "quick_cache", "lru", "dashmap", "slotmap"] { v.li { v => v.text(name) } } }
+            v.p { v => v.class("after"); v.span { v => v.class("bs-stamp"); v.text("2,308 of 2,519") }; v.text(" of the crates' own tests pass from Blood, in the 11 crates whose tests we have translated.") }
+        }
+    }
+    v.section { v => v.id("not-yet"); v.class("bs-band")
+        contact_rail("not yet", "", mut v)
+        v.div { v => v.class("bs-body bs-explain"); v.ul { v => v.class("nots")
+            for line in ["official Blood cannot read a Rust library. you need the fork.", "crates have never run on macOS, Windows or arm64. never with TLS.", "you release Rust objects yourself. the compiler refuses if you forget.", "async functions are left out when you import a crate.", "there are known bugs.", "a panic in Rust is a trap in Blood. on wasm32 it ends the module."] { v.li { v => v.text(line) } }
+            v.li { v => v.text("${bl_app.MAP_ALL - bl_app.MAP_WORKS} of ${bl_app.MAP_ALL} features of Rust. "); v.a("/feature-map.html") { v => v.class("more"); v.text("see the feature map") } }
+        } }
+    }
+}
+
+priv fn map_page(css_url: str, page_wasm: str, canonical: str) -> web.Document {
+    let v = web.View.new<web.NoMsg>()
+    v.div { v => v.id("root"); v.div { v =>
+        v.class("blood-root")
+        v.raw_html(web.SafeHtml.raw_trusted(SITE_INK_SVG.clone()))
+        v.div { v => v.class("bs-ink-grain"); v.aria_hidden() }
+        v.div { v => v.class("bs-ink-grain bs-ink-paper"); v.aria_hidden() }
+        v.div { v =>
+            v.class("blood-sheet bs-full bs-home rd-page")
+            v.main_el { v =>
+                v.class("bs-wide-main")
+                v.header { v =>
+                    v.class("map-head")
+                    v.raw_html(web.SafeHtml.raw_trusted(MAP_LOCKUP.clone()))
+                    v.h1 { v => v.text("the feature map") }
+                    v.p { v => v.text("every feature of Rust we know of, and what Blood can do with it. "); v.span { v => v.class("bs-stamp"); v.text("${bl_app.MAP_WORKS} of ${bl_app.MAP_ALL}") }; v.text(" work, and each of those has a test.") }
+                    v.p { v => v.text("one square is one feature. the grey names are crates that use it, or need it.") }
+                }
+                v.island_of<web.NoMsg, bl_app.MapState, bl_app.MapMsg>(site_spec("map", page_wasm, .Load), bl_app.map_new, bl_app.map_draw)
+            }
+            v.raw_html(web.SafeHtml.raw_trusted(SITE_FOOTER_HTML.clone()))
+        }
+    } }
+    let h = site_head("the feature map - blood.contact", "Every feature of Rust, and what Blood can do with it.", canonical, css_url, "blood.contact: the feature map")
+    h.strict_csp = true
+    h.view_transitions = false
+    let d = web.Document.from_view(move h, v)
+    d.body_style = "margin:0;background:#090909"
+    d
+}
+
+priv fn tutorial_page(shown: Shown, css_url: str, canonical: str) -> web.Document {
+    let v = web.View.new<web.NoMsg>()
+    v.div { v => v.id("root"); v.div { v =>
+        v.class("blood-root")
+        v.raw_html(web.SafeHtml.raw_trusted(SITE_INK_SVG.clone()))
+        v.div { v => v.class("bs-ink-grain"); v.aria_hidden() }
+        v.div { v => v.class("bs-ink-grain bs-ink-paper"); v.aria_hidden() }
+        v.div { v =>
+            v.class("blood-sheet bs-full bs-home rd-page")
+            v.main_el { v =>
+                v.class("bs-wide-main")
+                v.header { v =>
+                    v.class("map-head")
+                    v.raw_html(web.SafeHtml.raw_trusted(MAP_LOCKUP.clone()))
+                    v.h1 { v => v.text("import a crate") }
+                    v.p { v => v.text("regex, from nothing to a program that uses it. first install the compiler, "); v.a("/") { v => v.class("more"); v.text("as the start page says") }; v.text(".") }
+                    not_released(shown, mut v)
+                }
+                tutorial_bands(shown, mut v)
+            }
+            v.raw_html(web.SafeHtml.raw_trusted(SITE_FOOTER_HTML.clone()))
+        }
+    } }
+    let h = site_head("import a crate - blood.contact", "Use a Rust crate in a Blood program, step by step.", canonical, css_url, "blood.contact: import a crate")
+    h.strict_csp = true
+    h.view_transitions = false
+    let d = web.Document.from_view(move h, v)
+    d.body_style = "margin:0;background:#090909"
+    d
+}
+
+priv const MAP_LOCKUP: str = "<a class=\"bs-lockup\" href=\"/\" aria-label=\"Blood Contact, home\" style=\"--bs-lockup-caps:7.81\"><svg class=\"bs-lockup-drop\" viewBox=\"354 297.48 316 450.54\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M 494.75 307.36 A 20 20 0 0 1 529.25 307.36 L 648.24 510 A 158 158 0 1 1 375.76 510 Z\"/></svg><span class=\"bs-lockup-mark\"><svg class=\"bs-lockup-word\" viewBox=\"16.27 0 2398 347.19\" style=\"aspect-ratio:2398 / 347.19\" preserveAspectRatio=\"none\" aria-hidden=\"true\"><text x=\"0\" y=\"347.19\" textLength=\"1000\" lengthAdjust=\"spacingAndGlyphs\" font-size=\"404\" fill=\"currentColor\">BLOOD</text><text x=\"1070\" y=\"347.19\" textLength=\"1356\" lengthAdjust=\"spacingAndGlyphs\" font-size=\"404\" fill=\"#f2eee8\">CONTACT</text></svg></span></a>"
+
+priv fn site_home_islands(shown: Shown, page_wasm: str, mut v: web.View<web.NoMsg>) {
+    v.island_of<web.NoMsg, bl_app.HeroState, bl_app.HeroMsg>(site_spec("hero", page_wasm, .Load), bl_app.hero_new, bl_app.hero_draw)
+    v.island_of<web.NoMsg, bl_app.GearState, bl_app.GearMsg>(site_spec("gear", page_wasm, .Load), bl_app.gear_new, bl_app.gear_draw)
+    import_band(shown, mut v)
+    v.island_of<web.NoMsg, bl_app.BenchState, bl_app.BenchMsg>(site_spec("bench", page_wasm, .Load), bl_app.bench_new, bl_app.bench_draw)
+    v.island_of<web.NoMsg, bl_app.LiveState, bl_app.LiveMsg>(site_spec("live", page_wasm, .Visible), bl_app.live_new, bl_app.live_draw)
+    v.island_of<web.NoMsg, bl_app.BorrowState, bl_app.BorrowMsg>(site_spec("borrowing", page_wasm, .Visible), bl_app.borrow_new, bl_app.borrow_draw)
+    v.island_of<web.NoMsg, bl_app.DerivesState, bl_app.DerivesMsg>(site_spec("derives", page_wasm, .Visible), bl_app.derives_new, bl_app.derives_draw)
+    contact_bands(mut v)
+}
+
+priv fn home_page(
+    shown: Shown,
+    css_url: str,
+    canvas2d_url: str,
+    gpu_url: str,
+    audio_url: str,
+    page_wasm: str,
+    canonical: str,
+) -> web.Document {
+    let v = web.View.new<web.NoMsg>()
+    v.div { v =>
+        v.id("root")
+        v.div { v =>
+            v.class("blood-root")
+            v.raw_html(web.SafeHtml.raw_trusted(SITE_INK_SVG.clone()))
+            v.div { v =>
+                v.class("bs-ink-grain")
+                v.aria_hidden()
+            }
+            v.div { v =>
+                v.class("bs-ink-grain bs-ink-paper")
+                v.aria_hidden()
+            }
+            v.div { v =>
+                v.class("blood-sheet bs-has-ink bs-full bs-home rd-page")
+                v.attr("data-rqfx-root", "")
+                v.main_el { v =>
+                    v.class("bs-wide-main")
+                    site_home_islands(shown, page_wasm.clone(), mut v)
+                }
+                v.raw_html(web.SafeHtml.raw_trusted(SITE_FOOTER_HTML.clone()))
+            }
+        }
+    }
+    let h = site_head(
+        "blood.contact: Rust crates in Blood",
+        "Use Rust crates as if they were packages of Blood.",
+        canonical,
+        css_url,
+        "blood.contact: Rust crates in Blood",
+    )
+    h.strict_csp = true
+    h.view_transitions = false
+    h.module_script(canvas2d_url)
+    h.module_script(gpu_url)
+    h.module_script(audio_url)
+    let d = web.Document.from_view(move h, v)
+    d.body_style = "margin:0;background:#090909"
+    d
+}
+
+priv fn site_nf_css() -> str {
+    "*{box-sizing:border-box}.nf{min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;color:#f3efe6;font-family:\"OpenMono Kinky\",\"IBM Plex Mono\",ui-monospace,monospace}.nf-code{font-family:\"Anton\",Impact,sans-serif;font-size:clamp(72px,14vw,160px);line-height:.9;color:#e01e32;margin:0}.nf h1{font-size:18px;font-weight:400;margin:0}.nf p{margin:0;color:#9a9791}.nf a{color:#ff4258;text-decoration:none;border-bottom:1px solid #505050}.nf a:hover{color:#fff;border-color:#e01e32}"
+}
+
+/// GitHub shows this page at any depth, so it needs nothing from the site but its address.
+priv fn not_found_page(address: str) -> web.Document {
+    let v = web.View.new<web.NoMsg>()
+    v.div { v =>
+        v.class("nf")
+        v.p { v => v.class("nf-code"); v.text("404") }
+        v.h1 { v => v.text("That page does not exist.") }
+        v.p { v => v.text("The ink ran dry.") }
+        v.a("$address/") { v => v.text("Back home") }
+    }
+    let h = site_head(
+        "Not found - blood.contact",
+        "Page not found.",
+        "",
+        "",
+        "blood.contact: Rust crates in Blood",
+    )
+    h.strict_csp = true
+    h.view_transitions = false
+    h.robots = "noindex"
+    h.style(site_nf_css())
+    let d = web.Document.from_view(move h, v)
+    d.body_style = "margin:0;background:#090909"
+    d.in_sitemap = false
+    d
+}
+
+priv fn site_copy_fonts(
+    mut site: web_build.Site,
+    dir: str,
+    prefix: str,
+) -> () needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(dir)? { return }
+    let entries = std.sys.Fs.list(dir)?
+    for i in 0..entries.len() {
+        let e = entries[i]
+        if e.name == "." || e.name == ".." { continue }
+        let src = std.path.join(dir, e.name.clone())
+        if e.kind is std.sys.FileKind.File {
+            site.add_raw_file("${prefix}${e.name}", src)?
+        } else if e.kind is std.sys.FileKind.Dir {
+            site_copy_fonts(mut site, src, "${prefix}${e.name}/")?
+        }
+    }
+}
+
+priv fn site_run_build() -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let args = std.os.args()
+    if args.len() != 2u64 {
+        std.sys.Stdio.eprintln("usage: site-build <directory> <address of the site>")
+        return false
+    }
+    let shown = Shown {
+        package: std.sys.Fs.read_text("example/package.blood")?
+        main: std.sys.Fs.read_text("example/main.blood")?
+        beside: std.sys.Fs.read_text("target/beside.txt")?
+    }
+    let site = web_build.Site.new(args[0])
+    site.origin = args[1].clone()
+    site.public_dir = "public"
+    site.runtime_file = "blood-web/js/blood-dom.min.js"
+    site_copy_fonts(mut site, "fonts", "fonts/")?
+    let css_url = site.add_asset("site.css", "target/site.css")?
+    let canvas2d_url = site.add_asset("blood-canvas2d.js", "blood-web/js/blood-canvas2d.min.js")?
+    let gpu_url = site.add_asset("blood-gpu.js", "blood-web/js/blood-gpu.min.js")?
+    let audio_url = site.add_asset("blood-audio.js", "blood-web/js/blood-audio.min.js")?
+    let page_url = site.add_asset("page.wasm", "target/page.wasm")?
+    site.add_page("/", home_page(shown.clone(), css_url.clone(), canvas2d_url, gpu_url, audio_url, page_url.clone(), site.canonical("/")))
+    site.add_page("/feature-map.html", map_page(css_url.clone(), page_url, site.canonical("/feature-map.html")))
+    site.add_page("/tutorial.html", tutorial_page(shown, css_url.clone(), site.canonical("/tutorial.html")))
+    site.add_page("/404.html", not_found_page(args[1]))
+    site.add_raw("llms.txt", "# blood.contact\n\nUse Rust crates as if they were packages of Blood. Needs a fork of the Blood compiler: https://github.com/chris-husse-official/blood-rustc\n")
+    let rep = site.build()?
+    std.sys.Stdio.write_out(rep.format_table())?
+    true
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let ok = try { site_run_build()? } catch {
+            std.sys.IoError { .. } => { std.sys.Stdio.eprintln("the site was not built: a file is missing or cannot be written"); false }
+            std.Malformed { at } => { std.sys.Stdio.eprintln("the site was not built: a file is no text, at byte $at"); false }
+        }
+        if ok { 0u8 } else { 1u8 }
+    }
+}

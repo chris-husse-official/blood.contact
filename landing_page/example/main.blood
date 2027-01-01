@@ -1,0 +1,13 @@
+namespace words
+
+pub fn main() needs { std.sys.Stdio }
+    fails { regex.Error, std.sys.IoError } {
+    provide { regex.Rust } {
+        let text = "sing while walking home and singing"
+        let re = regex.Regex.new(r"\w+ing\b")?
+        defer re.release()
+        for m in re.find_iter(text) {
+            std.sys.Stdio.write_out("${m.as_str()}\n")?
+        }
+    }
+}

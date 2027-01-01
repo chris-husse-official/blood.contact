@@ -1,0 +1,13 @@
+/// Writes the pages.
+Package {
+    name: "blood_lang_site"
+    src: "."
+    entry: "bl_site.main"
+    deps: [
+        Dep { name: "web", caps: [] }
+        Dep { name: "web_build", caps: [.Fs, .Stdio] }
+        Dep { name: "blood_lang_app", caps: [], allow_ffi: true }
+    ]
+    caps: [.Fs, .Stdio, .Env]
+    test_caps: []
+}

@@ -1,0 +1,8 @@
+# Security fixes for the crates come by themselves, as set in the repository. Their versions are otherwise chosen by hand:
+# the suites are translated from one version each.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

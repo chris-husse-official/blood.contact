@@ -1,0 +1,402 @@
+/// The Rust gear with blood running over it. The blood is a film on the metal: it runs down, gathers on the edges,
+/// draws out into threads, drips, and lands on the metal below. Printed in dots, like the moons.
+namespace bl_app
+
+priv const GEAR_W: u64 = 264u64
+priv const GEAR_H: u64 = 384u64
+priv const GEAR_N: u64 = 232u64
+priv const GEAR_OX: u64 = 16u64
+priv const GEAR_OY: u64 = 10u64
+priv const GEAR_CELLS: u64 = 101376u64
+/// The film lives on the gear alone.
+priv const GEAR_END: u64 = 244u64
+priv const GEAR_CV: str = "#cv-gear"
+/// A cell of film is this much of a drop.
+priv const GEAR_BEAD: f32 = 0.16
+priv const GEAR_STEP: f32 = 0.0166667
+
+@derive(Copy, Eq, Show)
+pub enum GearMsg { None }
+
+@derive(Copy)
+priv struct gear_Hang { pub x: f32, pub y: f32, pub v: f32, pub l: f32, pub most: f32, pub back: bool }
+
+@derive(Copy)
+priv struct gear_Drop { pub x: f32, pub y: f32, pub vy: f32, pub v: f32 }
+
+pub struct GearState {
+    pub w: f32, pub dpr: f32, pub visible: bool, pub hidden: bool, pub reduced: bool, pub raf_on: bool, pub gl: bool,
+    pub ready: bool, pub time: f32, pub seen: f32, pub owed: f32, pub seed: u32,
+    /// How far inside the metal each cell is, how easily blood runs there, and the metal's own light.
+    priv deep: Vec<f32>, priv ease: Vec<f32>, priv lean: Vec<f32>, priv metal: Vec<f32>,
+    priv film: Vec<f32>, priv hung: Vec<f32>,
+    priv hangs: Vec<gear_Hang>, priv drops: Vec<gear_Drop>,
+}
+
+pub fn gear_new(_init: str) -> GearState {
+    GearState {
+        w: 0.0, dpr: 1.0, visible: false, hidden: false, reduced: false, raf_on: false, gl: false,
+        ready: false, time: 0.0, seen: 0.0, owed: 0.0, seed: 77u32,
+        deep: [], ease: [], lean: [], metal: [], film: [], hung: [], hangs: [], drops: [],
+    }
+}
+
+pub fn gear_init(mut s: GearState, mut cmds: web.Cmds<GearMsg>) {
+    cmds.observe_resize(1u32, GEAR_CV)
+    cmds.observe_visible(2u32, GEAR_CV)
+    cmds.match_media(3u32, "(prefers-reduced-motion: reduce)")
+    cmds.subscribe(4u32, "visibility")
+    gear_wake(mut s, mut cmds)
+}
+
+pub fn gear_on(mut _s: GearState, move _msg: GearMsg, _ev: web.Event, mut _cmds: web.Cmds<GearMsg>) -> bool { false }
+
+pub fn gear_draw(_s: GearState, mut v: web.View<GearMsg>) {
+    v.div { v => v.id("gear"); v.role("img"); v.aria_label("Blood running over the Rust gear, and dripping from it"); v.canvas { v => v.id("cv-gear") } }
+}
+
+priv fn gear_wake(mut s: GearState, mut cmds: web.Cmds<GearMsg>) {
+    if s.raf_on || s.hidden || !s.visible || s.reduced || s.w <= 0.0 { return }
+    s.raf_on = true
+    cmds.raf(5u32)
+}
+
+pub fn gear_notify(mut s: GearState, kind: u32, _req: u32, payload: str, mut cmds: web.Cmds<GearMsg>) -> bool {
+    if kind == web.HOST_RESIZE.to_u32() {
+        let r = web.ResizeEvent.parse(payload)
+        s.w = r.width.to_f32()
+        s.dpr = std.f32.clamp(r.dpr.to_f32(), 1.0, 3.0)
+        if s.w > 0.0 { gear_paint(mut s, mut cmds) }
+    } else if kind == web.HOST_VISIBLE.to_u32() {
+        s.visible = web.VisibleEvent.parse(payload).visible
+    } else if kind == web.HOST_VISIBILITY_CHANGE.to_u32() || kind == web.HOST_CUSTOM.to_u32() {
+        if kind == web.HOST_VISIBILITY_CHANGE.to_u32() { s.hidden = payload.trim() == "0" }
+    } else if kind == web.HOST_MEDIA.to_u32() {
+        s.reduced = payload.trim() == "1"
+        if s.reduced {
+            gear_ready(mut s)
+            while s.time < 75.0 { gear_step(mut s) }
+            if s.w > 0.0 { gear_paint(mut s, mut cmds) }
+        }
+    } else if kind == web.HOST_GPU_CONTEXT_LOST.to_u32() {
+        s.gl = false
+        if payload.trim() == "0" && s.w > 0.0 { gear_paint(mut s, mut cmds) }
+    } else if kind == web.HOST_RAF.to_u32() {
+        s.raf_on = false
+        gear_ready(mut s)
+        // It comes in a rush, and slows to a drip.
+        let dt = std.f32.min(0.05, web.FrameEvent.parse(payload).dt_ms.to_f32() * 0.001)
+        s.seen += dt
+        s.owed += dt * (1.0 + 15.0 * std.f32.exp(-s.seen * s.seen * 0.07))
+        while s.owed >= GEAR_STEP * 0.9 { gear_step(mut s); s.owed -= GEAR_STEP }
+        gear_paint(mut s, mut cmds)
+    }
+    gear_wake(mut s, mut cmds)
+    false
+}
+
+priv fn gear_rand(mut s: GearState) -> f32 {
+    s.seed = ((s.seed.to_u64() * 48271u64) % 2147483647u64).to_u32()
+    s.seed.to_f32() / 2147483647.0
+}
+
+/// Smooth noise over a lattice of `n` random numbers.
+priv fn gear_noise(grid: [f32], x: f32, y: f32) -> f32 {
+    let u = std.f32.floor(x); let v = std.f32.floor(y)
+    let a = x - u; let b = y - v; let sa = a * a * (3.0 - 2.0 * a); let sb = b * b * (3.0 - 2.0 * b)
+    let i = u.to_u64() & 63u64; let j = v.to_u64() & 63u64; let i2 = (i + 1u64) & 63u64; let j2 = (j + 1u64) & 63u64
+    let top = grid[j * 64u64 + i] + sa * (grid[j * 64u64 + i2] - grid[j * 64u64 + i])
+    let low = grid[j2 * 64u64 + i] + sa * (grid[j2 * 64u64 + i2] - grid[j2 * 64u64 + i])
+    top + sb * (low - top)
+}
+
+priv fn gear_ready(mut s: GearState) {
+    if s.ready { return }
+    s.ready = true
+    let raw = std.bytes.Bytes.with_capacity(GEAR_N * GEAR_N)
+    raw.push_str(GEAR_MAP)
+    let map = std.bytes.Bytes.into_vec(move raw)
+    let grid: Vec<f32> = Vec.with_capacity<f32>(4096u64)
+    for _i in 0..4096u64 { grid.push(gear_rand(mut s)) }
+    let deep = Vec.filled<f32>(GEAR_CELLS, -6.0)
+    for y in 0..GEAR_N { for x in 0..GEAR_N { deep[(y + GEAR_OY) * GEAR_W + x + GEAR_OX] = (map[y * GEAR_N + x].to_f32() - 109.5) * 0.48 } }
+    let ease = Vec.filled<f32>(GEAR_CELLS, 0.0)
+    let metal = Vec.filled<f32>(GEAR_CELLS, 0.0)
+    let lean = Vec.filled<f32>(GEAR_CELLS, 0.0)
+    for y in 1u64..GEAR_END { for x in 1u64..GEAR_W - 1u64 {
+        let j = y * GEAR_W + x
+        if deep[j] <= 0.0 { continue }
+        let fx = x.to_f32(); let fy = y.to_f32()
+        // Blood keeps to channels: they are narrow, long, and lean a little.
+        let lane = gear_noise(grid.view_of(), fx * 0.16 + 3.0 * gear_noise(grid.view_of(), fx * 0.02, fy * 0.03), fy * 0.022)
+        lean[j] = 1.5 * (gear_noise(grid.view_of(), fx * 0.035 + 9.0, fy * 0.052) - 0.5) + 0.5 * (gear_noise(grid.view_of(), fx * 0.09, fy * 0.15 + 5.0) - 0.5)
+        ease[j] = 0.45 + 0.7 * lane * lane + 0.25 * gear_noise(grid.view_of(), fx * 0.5, fy * 0.2)
+        // A bevel round the edge, lit from the upper left, and pitted metal inside it.
+        let bevel = std.f32.clamp(1.0 - deep[j] / 4.2, 0.0, 1.0)
+        let sx = deep[j + 1u64] - deep[j - 1u64]; let sy = deep[j + GEAR_W] - deep[j - GEAR_W]
+        let pits = gear_noise(grid.view_of(), fx * 0.21, fy * 0.21) * 0.55 + gear_noise(grid.view_of(), fx * 0.63, fy * 0.63) * 0.45
+        let glow = 0.56 - 0.0012 * (fx - 40.0) - 0.0009 * (fy - 40.0)
+        let light = glow * (0.62 + 0.62 * pits) + bevel * (0.26 * sx + 0.34 * sy) + (gear_rand(mut s) - 0.5) * 0.1
+        metal[j] = std.f32.clamp(light, 0.13, 0.95) * std.f32.clamp(deep[j] + 0.6, 0.0, 1.0)
+    } }
+    s.deep = move deep; s.ease = move ease; s.lean = move lean; s.metal = move metal
+    s.film = Vec.filled<f32>(GEAR_CELLS, 0.0); s.hung = Vec.filled<f32>(GEAR_CELLS, 0.0)
+}
+
+/// Blood that lands or is poured: `v` cells of it, around (x, y), on metal only.
+priv fn gear_pour(mut s: GearState, x: f32, y: f32, v: f32, wide: u64) {
+    let cx = x.to_u64(); let cy = y.to_u64()
+    let n: f32 = 0.0
+    for b in 0u64..3u64 { for a in 0u64..2u64 * wide + 1u64 { if cx + a >= wide && s.deep[(cy + b) * GEAR_W + cx + a - wide] > 0.0 { n += 1.0 } } }
+    if n == 0.0 { return }
+    for b in 0u64..3u64 { for a in 0u64..2u64 * wide + 1u64 { if cx + a >= wide {
+        let j = (cy + b) * GEAR_W + cx + a - wide
+        if s.deep[j] > 0.0 { s.film[j] = s.film[j] + v / n }
+    } } }
+}
+
+/// Hands what an edge can't hold to the thread nearest to it, or starts one.
+priv fn gear_feed(mut s: GearState, x: f32, y: f32, all: f32, start: bool) -> bool {
+    let v = all * GEAR_BEAD
+    let n = s.hangs.len()
+    for i in 0..n {
+        let h = s.hangs[i]
+        if std.f32.abs(h.x - x) < 7.5 && std.f32.abs(h.y - y) < 6.0 { h.v += v; s.hangs[i] = h; return true }
+    }
+    if !start || n >= 64u64 { return false }
+    let most = 16.0 + 62.0 * gear_rand(mut s) * gear_rand(mut s) + if y > 190.0 { 14.0 } else { 0.0 }
+    s.hangs.push(gear_Hang { x: x, y: y, v: 0.4 + v, l: 1.0, most: most, back: false })
+    true
+}
+
+priv fn gear_step(mut s: GearState) {
+    s.time += GEAR_STEP
+    let t = s.time
+    // The springs: along the top of the rim, each with its own slow pulse.
+    let springs: [f32; 7] = [132.0, 114.0, 153.0, 92.0, 172.0, 71.0, 196.0]
+    for i in 0u64..7u64 {
+        let k = i.to_f32()
+        if t < k * 1.7 { continue }
+        let pulse = std.f32.max(0.0, 0.45 + 0.75 * std.f32.sin(t * (0.31 + 0.047 * k) + k * 2.1))
+        let x = springs[i] + 2.5 * std.f32.sin(t * 0.13 + k)
+        let y = 11u64
+        while y < 60u64 && s.deep[y * GEAR_W + x.to_u64()] < 1.4 { y += 1u64 }
+        gear_pour(mut s, x, y.to_f32(), pulse * (0.21 - 0.013 * k), 2u64)
+    }
+    gear_run(mut s)
+    gear_threads(mut s)
+}
+
+priv fn gear_run(mut s: GearState) {
+    let flip = (s.time * 60.0).to_u64() & 1u64
+    let y = GEAR_END
+    while y > GEAR_OY {
+        y -= 1u64
+        let q = y.to_f32() * 0.618034
+        let turn = q - std.f32.floor(q)
+        for c in 1u64..GEAR_W - 1u64 {
+            let x = if flip == 0u64 { c } else { GEAR_W - 1u64 - c }
+            let j = y * GEAR_W + x
+            let h = s.film[j]
+            if h < 0.1 { continue }
+            let ease = s.ease[j]
+            // A thin coat stays where it is: the stain.
+            let e = h - 0.16
+            if e <= 0.0 { continue }
+            let run = std.f32.min(0.5 * e, e * ease * (0.12 + 0.30 * e))
+            let below = j + GEAR_W
+            if s.deep[below] > 0.0 {
+                let lean = s.lean[j]
+                let to = if lean > turn && s.deep[below + 1u64] > 0.0 { below + 1u64 } else if -lean > turn && s.deep[below - 1u64] > 0.0 { below - 1u64 } else { below }
+                s.film[j] = s.film[j] - run
+                s.film[to] = s.film[to] + run
+            } else if s.deep[below - 1u64] > 0.0 && s.deep[below + 1u64] <= 0.0 {
+                s.film[j] = s.film[j] - run * 0.8
+                s.film[below - 1u64] = s.film[below - 1u64] + run * 0.8
+            } else if s.deep[below + 1u64] > 0.0 && s.deep[below - 1u64] <= 0.0 {
+                s.film[j] = s.film[j] - run * 0.8
+                s.film[below + 1u64] = s.film[below + 1u64] + run * 0.8
+            } else if e > 0.55 {
+                let out = (e - 0.45) * 0.12
+                if gear_feed(mut s, x.to_f32(), y.to_f32(), out, e > 1.0) { s.film[j] = s.film[j] - out }
+            }
+            // Sideways: only a thick bead pushes over dry metal.
+            let side = if (c + y + flip) & 1u64 == 0u64 { j + 1u64 } else { j - 1u64 }
+            if s.deep[side] > 0.0 {
+                let d = s.film[j] - s.film[side]
+                if d > 0.0 && (s.film[side] > 0.1 || e > 0.9) { let m = d * 0.11; s.film[j] = s.film[j] - m; s.film[side] = s.film[side] + m }
+            }
+        }
+    }
+}
+
+priv fn gear_wet(s: GearState, x: f32, y: f32) -> bool {
+    if y < 0.0 || y >= GEAR_END.to_f32() || x < 4.0 || x > 259.0 { return false }
+    s.deep[y.to_u64() * GEAR_W + x.to_u64()] > 0.6
+}
+
+priv fn gear_threads(mut s: GearState) {
+    let hangs: Vec<gear_Hang> = []
+    let n = s.hangs.len()
+    for i in 0..n {
+        let h = s.hangs[i]
+        if h.back {
+            // A broken thread springs back, and begins again.
+            h.l -= (h.l - 3.0) * 0.09 + 0.02
+            if h.l < 4.0 { h.back = false; h.most = 16.0 + 62.0 * gear_rand(mut s) * gear_rand(mut s) + if h.y > 190.0 { 14.0 } else { 0.0 } }
+            hangs.push(h)
+            continue
+        }
+        let pull = std.f32.max(0.0, h.v - 2.0 - h.l * 0.10)
+        h.l += std.f32.min(0.35, pull * 0.035)
+        let foot = h.y + h.l + gear_bulb(h.v)
+        if h.l > 4.0 && gear_wet(s, h.x, foot) {
+            gear_pour(mut s, h.x, foot, (h.v - 1.0) / GEAR_BEAD, 4u64)
+            h.v = 1.0; h.back = true
+        } else if h.l > h.most || h.v > 15.0 {
+            s.drops.push(gear_Drop { x: h.x, y: h.y + h.l, vy: 0.2, v: h.v - 1.0 })
+            h.v = 1.0; h.back = true
+        }
+        hangs.push(h)
+    }
+    s.hangs = move hangs
+    let drops: Vec<gear_Drop> = []
+    let m = s.drops.len()
+    for i in 0..m {
+        let d = s.drops[i]
+        d.vy += 0.085
+        d.y += d.vy
+        if gear_wet(s, d.x, d.y + 2.0) { gear_pour(mut s, d.x, d.y + 1.0, d.v / GEAR_BEAD, 5u64); continue }
+        if d.y < 400.0 { drops.push(d) }
+    }
+    s.drops = move drops
+}
+
+priv fn gear_bulb(v: f32) -> f32 { 1.1 + 0.95 * std.f32.sqrt(std.f32.max(0.0, v)) }
+
+/// One round slice of hanging blood, `r` thick, at height `y`.
+priv fn gear_slice(mut hung: Vec<f32>, x: f32, y: u64, r: f32) {
+    if y >= GEAR_H || r <= 0.0 { return }
+    let lean = (y & 1u64).to_f32() * 0.5
+    let from = std.f32.max(0.0, x - r - 1.0).to_u64(); let to = std.f32.min(262.0, x + r + 1.0).to_u64()
+    for i in from..to + 1u64 {
+        let d = i.to_f32() + lean - x
+        let a = r * r - d * d
+        if a > 0.0 { let j = y * GEAR_W + i; hung[j] = std.f32.max(hung[j], std.f32.sqrt(a)) }
+    }
+}
+
+priv fn gear_paint(mut s: GearState, mut cmds: web.Cmds<GearMsg>) {
+    gear_ready(mut s)
+    let hung = Vec.filled<f32>(GEAR_CELLS, 0.0)
+    for i in 0..s.hangs.len() {
+        let h = s.hangs[i]
+        let b = gear_bulb(h.v) * if h.back { 0.75 } else { 1.0 }
+        let end = h.l + b
+        for k in 0u64..(end + 3.0).to_u64() {
+            let d = k.to_f32() - 2.0
+            // A collar where it leaves the edge, a thread, and the drop that pulls it.
+            let collar = 3.4 * std.f32.exp(-(d + 2.0) * 0.42) * std.f32.min(1.0, h.v)
+            let thread = 0.95 + 0.25 * std.f32.exp(-(h.l - d) * 0.08)
+            let z = (d - h.l) / b
+            let bulb = if z > 1.0 { 0.0 } else if z > 0.0 { b * std.f32.sqrt(1.0 - z * z) } else { b * std.f32.exp(-z * z * 0.55) }
+            let r = if z > 0.0 { bulb } else { std.f32.max(std.f32.max(collar, thread), bulb) }
+            gear_slice(mut hung, h.x, h.y.to_u64() + k - if h.y > 2.0 && k > 1u64 { 1u64 } else { 0u64 }, r)
+        }
+    }
+    for i in 0..s.drops.len() {
+        let d = s.drops[i]
+        let b = gear_bulb(d.v); let tail = b * (1.5 + std.f32.min(2.2, d.vy * 0.5))
+        let top = d.y - tail
+        for k in 0u64..(tail + b + 1.0).to_u64() {
+            let y = top + k.to_f32()
+            if y < 0.0 { continue }
+            let z = y - d.y
+            let r = if z > 0.0 { std.f32.sqrt(std.f32.max(0.0, b * b - z * z)) } else { let q = 1.0 + z / tail; b * q * q * (3.0 - 2.0 * q) }
+            gear_slice(mut hung, d.x, y.to_u64(), r)
+        }
+    }
+    let skin = gear_round(gear_round(s.film, s.deep), s.deep)
+    let out = Vec.filled<u8>(4u64 * GEAR_CELLS, 0u8)
+    for y in 1u64..GEAR_H - 1u64 {
+        let fade = std.f32.clamp((GEAR_H - y).to_f32() / 46.0, 0.0, 1.0)
+        for x in 1u64..GEAR_W - 1u64 {
+            let j = y * GEAR_W + x
+            let t = gear_thick(skin.view_of(), hung.view_of(), j)
+            let white = s.metal[j]
+            let red: f32 = 0.0
+            if t > 1.05 {
+                let nx = gear_thick(skin.view_of(), hung.view_of(), j - 1u64) - gear_thick(skin.view_of(), hung.view_of(), j + 1u64)
+                let ny = gear_thick(skin.view_of(), hung.view_of(), j - GEAR_W) - gear_thick(skin.view_of(), hung.view_of(), j + GEAR_W)
+                let inv = 1.0 / std.f32.sqrt(1.0 + 0.5 * (nx * nx + ny * ny))
+                let sun = (0.62 - 0.42 * nx - 0.38 * ny) * inv
+                red = std.f32.clamp(0.42 + 0.62 * sun, 0.3, 1.0) * fade
+                let shine = std.f32.clamp((sun - 0.90) * 7.0, 0.0, 1.0) * std.f32.min(1.0, t)
+                white = shine * fade
+            } else if t > 0.75 {
+                red = std.f32.max(0.34, white * 0.8)
+                white = 0.0
+            }
+            out[4u64 * j] = (white * 255.0).to_u8()
+            out[4u64 * j + 1u64] = (red * 255.0).to_u8()
+            out[4u64 * j + 3u64] = 255u8
+        }
+    }
+    s.hung = move hung
+    let b = web.GpuBuf.new()
+    b.resize(std.f32.round(s.w * s.dpr), std.f32.round(s.w * s.dpr * 384.0 / 264.0), 1.0)
+    if s.gl {
+        b.update_texture_rgba(1u32, 264u32, 384u32, out.view_of())
+    } else {
+        b.create_frag_program(1u32, gear_glsl())
+        b.create_texture_rgba(1u32, 264u32, 384u32, out.view_of(), false, false)
+        s.gl = true
+    }
+    b.use_program(1u32)
+    b.set_blend(web.GPU_BLEND_NONE)
+    b.bind_texture(0u32, 1u32, "cells")
+    b.draw_fullscreen()
+    let bytes = b.to_vec()
+    cmds.gpu_bytes(GEAR_CV, bytes.view_of())
+}
+
+priv fn gear_round(film: Vec<f32>, deep: Vec<f32>) -> Vec<f32> {
+    let out = Vec.filled<f32>(GEAR_CELLS, 0.0)
+    for y in GEAR_OY..GEAR_END { for x in 1u64..GEAR_W - 1u64 {
+        let j = y * GEAR_W + x
+        if deep[j] <= 0.0 { continue }
+        out[j] = 0.3 * film[j] + 0.125 * (film[j - 1u64] + film[j + 1u64] + film[j - GEAR_W] + film[j + GEAR_W]) + 0.05 * (film[j - GEAR_W - 1u64] + film[j - GEAR_W + 1u64] + film[j + GEAR_W - 1u64] + film[j + GEAR_W + 1u64])
+    } }
+    out
+}
+
+priv fn gear_thick(film: [f32], hung: [f32], j: u64) -> f32 {
+    std.f32.max(2.6 * std.f32.sqrt(std.f32.min(3.0, film[j])), hung[j])
+}
+
+/// One square a cell on a staggered screen, its size the ink in it: white for metal and shine, red for blood.
+priv fn gear_glsl() -> str {
+    """
+    #version 300 es
+    precision highp float;
+    uniform highp sampler2D cells;
+    in vec2 v_uv;
+    out vec4 color;
+    float square(float ink, vec2 off, vec2 aa) {
+      vec2 c = clamp((0.5 * ink - abs(off)) / aa + 0.5, vec2(0.0), min(vec2(1.0), vec2(ink) / aa));
+      return mix(c.x * c.y, 1.0, smoothstep(0.96, 1.0, ink));
+    }
+    void main() {
+      vec2 xy = vec2(v_uv.x * 264.0, (1.0 - v_uv.y) * 384.0);
+      vec2 aa = fwidth(xy);
+      float row = floor(xy.y + 0.5);
+      vec2 p = xy - vec2(mod(row, 2.0) * 0.5, 0.0);
+      vec2 at = floor(p + 0.5);
+      vec2 ink = texelFetch(cells, ivec2(clamp(at, vec2(0.0), vec2(263.0, 383.0))), 0).rg;
+      float red = square(ink.g, p - at, aa);
+      float white = square(ink.r, p - at, aa);
+      vec3 c = vec3(0.90, 0.13, 0.235) * red * (1.0 - white) + vec3(0.94, 0.935, 0.915) * white;
+      color = vec4(c, max(red, white));
+    }
+    """
+}

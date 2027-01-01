@@ -1,0 +1,241 @@
+/// One `page.wasm` has all exhibits.
+/// Entry names select the exhibit; each slot wraps a `web.IslandHost`.
+namespace bl_app
+
+pub enum Slot {
+    Hero(web.IslandHost<HeroState, HeroMsg>)
+    Bench(web.IslandHost<BenchState, BenchMsg>)
+    Derives(web.IslandHost<DerivesState, DerivesMsg>)
+    Borrow(web.IslandHost<BorrowState, BorrowMsg>)
+    Live(web.IslandHost<LiveState, LiveMsg>)
+    Gear(web.IslandHost<GearState, GearMsg>)
+    Map(web.IslandHost<MapState, MapMsg>)
+}
+
+// ── Per-exhibit dispatch helpers ────────────────────────────────────────────
+
+priv fn app_open_slot(entry: str, init: str) -> Slot {
+    if entry == "bench" { return Slot.Bench(web.IslandHost.new<BenchState, BenchMsg>(bench_new(init))) }
+    if entry == "derives" { return Slot.Derives(web.IslandHost.new<DerivesState, DerivesMsg>(derives_new(init))) }
+    if entry == "borrowing" { return Slot.Borrow(web.IslandHost.new<BorrowState, BorrowMsg>(borrow_new(init))) }
+    if entry == "live" { return Slot.Live(web.IslandHost.new<LiveState, LiveMsg>(live_new(init))) }
+    if entry == "gear" { return Slot.Gear(web.IslandHost.new<GearState, GearMsg>(gear_new(init))) }
+    if entry == "map" { return Slot.Map(web.IslandHost.new<MapState, MapMsg>(map_new(init))) }
+    Slot.Hero(web.IslandHost.new<HeroState, HeroMsg>(hero_new(init)))
+}
+
+priv fn app_host_mount<S: std.Storable, M: std.Storable>(
+    move h: web.IslandHost<S, M>,
+    init: fn(mut S, mut web.Cmds<M>) -> (),
+    draw: fn(S, mut web.View<M>) -> (),
+    mut out: [u8],
+) -> (web.IslandHost<S, M>, u32) {
+    let n = h.mount_with(init, draw, mut out)
+    (move h, n)
+}
+
+priv fn app_host_resume<S: std.Storable, M: std.Storable>(
+    move h: web.IslandHost<S, M>,
+    init: fn(mut S, mut web.Cmds<M>) -> (),
+    draw: fn(S, mut web.View<M>) -> (),
+    mut out: [u8],
+) -> (web.IslandHost<S, M>, u32) {
+    let n = h.resume_with(init, draw, mut out)
+    (move h, n)
+}
+
+priv fn app_host_commit<S: std.Storable, M: std.Storable>(
+    move h: web.IslandHost<S, M>,
+    dirty: bool,
+    draw: fn(S, mut web.View<M>) -> (),
+    mut out: [u8],
+) -> (web.IslandHost<S, M>, u32) {
+    let n = if dirty {
+        let v = h.begin_view()
+        draw(h.state, mut v)
+        h.commit(move v, mut out)
+    } else {
+        h.emit_cmds_only(mut out)
+    }
+    (move h, n)
+}
+
+priv fn app_host_event<S: std.Storable, M: std.Storable>(
+    move h: web.IslandHost<S, M>,
+    move msg: M,
+    ev: web.Event,
+    on: fn(mut S, move M, web.Event, mut web.Cmds<M>) -> bool,
+    draw: fn(S, mut web.View<M>) -> (),
+    mut out: [u8],
+) -> (web.IslandHost<S, M>, u32) {
+    h.cmds.clear()
+    let dirty = on(mut h.state, move msg, ev, mut h.cmds)
+    app_host_commit<S, M>(move h, dirty, draw, mut out)
+}
+
+priv fn app_event_host<S: std.Storable, M: Copy + std.Storable>(
+    move h: web.IslandHost<S, M>,
+    slot_idx: u32,
+    val: str,
+    on: fn(mut S, move M, web.Event, mut web.Cmds<M>) -> bool,
+    draw: fn(S, mut web.View<M>) -> (),
+    mut out: [u8],
+) -> (web.IslandHost<S, M>, u32) {
+    let n = h.dispatch(slot_idx, val, on, draw, mut out)
+    (move h, n)
+}
+
+priv fn app_host_notify<S: std.Storable, M: std.Storable>(
+    move h: web.IslandHost<S, M>,
+    kind: u32,
+    req_id: u32,
+    payload: str,
+    notify: fn(mut S, u32, u32, str, mut web.Cmds<M>) -> bool,
+    draw: fn(S, mut web.View<M>) -> (),
+    mut out: [u8],
+) -> (web.IslandHost<S, M>, u32) {
+    h.cmds.clear()
+    let dirty = notify(mut h.state, kind, req_id, payload, mut h.cmds)
+    app_host_commit<S, M>(move h, dirty, draw, mut out)
+}
+
+// ── Slot-wide dispatch ───────────────────────────────────────────────────────
+
+priv fn app_mount(move slot: Slot, mut out: [u8]) -> (Slot, u32) {
+    match slot {
+        .Hero(h) => { let (h2, n) = app_host_mount<HeroState, HeroMsg>(move h, hero_init, hero_draw, mut out); (Slot.Hero(move h2), n) }
+        .Bench(h) => { let (h2, n) = app_host_mount<BenchState, BenchMsg>(move h, bench_init, bench_draw, mut out); (Slot.Bench(move h2), n) }
+        .Derives(h) => { let (h2, n) = app_host_mount<DerivesState, DerivesMsg>(move h, derives_init, derives_draw, mut out); (Slot.Derives(move h2), n) }
+        .Borrow(h) => { let (h2, n) = app_host_mount<BorrowState, BorrowMsg>(move h, borrow_init, borrow_draw, mut out); (Slot.Borrow(move h2), n) }
+        .Live(h) => { let (h2, n) = app_host_mount<LiveState, LiveMsg>(move h, live_init, live_draw, mut out); (Slot.Live(move h2), n) }
+        .Gear(h) => { let (h2, n) = app_host_mount<GearState, GearMsg>(move h, gear_init, gear_draw, mut out); (Slot.Gear(move h2), n) }
+        .Map(h) => { let (h2, n) = app_host_mount<MapState, MapMsg>(move h, map_init, map_draw, mut out); (Slot.Map(move h2), n) }
+    }
+}
+
+priv fn app_resume(move slot: Slot, mut out: [u8]) -> (Slot, u32) {
+    match slot {
+        .Hero(h) => { let (h2, n) = app_host_resume<HeroState, HeroMsg>(move h, hero_init, hero_draw, mut out); (Slot.Hero(move h2), n) }
+        .Bench(h) => { let (h2, n) = app_host_resume<BenchState, BenchMsg>(move h, bench_init, bench_draw, mut out); (Slot.Bench(move h2), n) }
+        .Derives(h) => { let (h2, n) = app_host_resume<DerivesState, DerivesMsg>(move h, derives_init, derives_draw, mut out); (Slot.Derives(move h2), n) }
+        .Borrow(h) => { let (h2, n) = app_host_resume<BorrowState, BorrowMsg>(move h, borrow_init, borrow_draw, mut out); (Slot.Borrow(move h2), n) }
+        .Live(h) => { let (h2, n) = app_host_resume<LiveState, LiveMsg>(move h, live_init, live_draw, mut out); (Slot.Live(move h2), n) }
+        .Gear(h) => { let (h2, n) = app_host_resume<GearState, GearMsg>(move h, gear_init, gear_draw, mut out); (Slot.Gear(move h2), n) }
+        .Map(h) => { let (h2, n) = app_host_resume<MapState, MapMsg>(move h, map_init, map_draw, mut out); (Slot.Map(move h2), n) }
+    }
+}
+
+priv fn app_event(move slot: Slot, slot_idx: u32, val: str, mut out: [u8]) -> (Slot, u32) needs { rx.Rust } {
+    match slot {
+        .Hero(h) => { let (h2, n) = app_event_host<HeroState, HeroMsg>(move h, slot_idx, val, hero_on, hero_draw, mut out); (Slot.Hero(move h2), n) }
+        .Bench(h) => { let (h2, n) = app_event_host<BenchState, BenchMsg>(move h, slot_idx, val, bench_on, bench_draw, mut out); (Slot.Bench(move h2), n) }
+        .Derives(h) => { let (h2, n) = app_event_host<DerivesState, DerivesMsg>(move h, slot_idx, val, derives_on, derives_draw, mut out); (Slot.Derives(move h2), n) }
+        .Borrow(h) => { let (h2, n) = app_event_host<BorrowState, BorrowMsg>(move h, slot_idx, val, borrow_on, borrow_draw, mut out); (Slot.Borrow(move h2), n) }
+        .Live(h) => {
+            let .Some((msg, kind)) = h.binding_at(slot_idx) else { return (Slot.Live(move h), 0u32) }
+            h.cmds.clear()
+            live_on(mut h.state, msg, web.Event.text(kind, val), mut h.cmds)
+            h.state.answer = live_ask(h.state.pattern, h.state.text)
+            let (h2, n) = app_host_commit<LiveState, LiveMsg>(move h, true, live_draw, mut out)
+            (Slot.Live(move h2), n)
+        }
+        .Gear(h) => { let (h2, n) = app_event_host<GearState, GearMsg>(move h, slot_idx, val, gear_on, gear_draw, mut out); (Slot.Gear(move h2), n) }
+        .Map(h) => { let (h2, n) = app_event_host<MapState, MapMsg>(move h, slot_idx, val, map_on, map_draw, mut out); (Slot.Map(move h2), n) }
+    }
+}
+
+priv fn app_notify(move slot: Slot, kind: u32, req_id: u32, payload: str, mut out: [u8]) -> (Slot, u32) {
+    match slot {
+        .Hero(h) => { let (h2, n) = app_host_notify<HeroState, HeroMsg>(move h, kind, req_id, payload, hero_notify, hero_draw, mut out); (Slot.Hero(move h2), n) }
+        .Bench(h) => { let (h2, n) = app_host_notify<BenchState, BenchMsg>(move h, kind, req_id, payload, bench_notify, bench_draw, mut out); (Slot.Bench(move h2), n) }
+        .Derives(h) => { let (h2, n) = app_host_notify<DerivesState, DerivesMsg>(move h, kind, req_id, payload, derives_notify, derives_draw, mut out); (Slot.Derives(move h2), n) }
+        .Borrow(h) => { let (h2, n) = app_host_notify<BorrowState, BorrowMsg>(move h, kind, req_id, payload, borrow_notify, borrow_draw, mut out); (Slot.Borrow(move h2), n) }
+        .Live(h) => { let (h2, n) = app_host_notify<LiveState, LiveMsg>(move h, kind, req_id, payload, live_notify, live_draw, mut out); (Slot.Live(move h2), n) }
+        .Gear(h) => { let (h2, n) = app_host_notify<GearState, GearMsg>(move h, kind, req_id, payload, gear_notify, gear_draw, mut out); (Slot.Gear(move h2), n) }
+        .Map(h) => { let (h2, n) = app_host_notify<MapState, MapMsg>(move h, kind, req_id, payload, map_notify, map_draw, mut out); (Slot.Map(move h2), n) }
+    }
+}
+
+// ── WASM exports ─────────────────────────────────────────────────────────────
+
+@export("bw_open_entry")
+pub fn bw_open_entry(entry_bytes: [u8], state_bytes: [u8]) -> u64 {
+    let entry = std.text.from_utf8_lossy(entry_bytes)
+    let init = std.text.from_utf8_lossy(state_bytes)
+    std.hot.box_new<Slot>(app_open_slot(entry, init))
+}
+
+@export("bw_close")
+pub fn bw_close(handle: u64) -> u32 {
+    if std.hot.try_box_drop<Slot>(handle) { 1u32 } else { 0u32 }
+}
+
+@export("bw_mount")
+pub fn bw_mount(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(slot) = std.hot.try_box_take<Slot>(handle) else { return 0u32 }
+    let (next, n) = app_mount(move slot, mut out)
+    let _ = std.hot.try_box_put<Slot>(handle, move next)
+    n
+}
+
+@export("bw_resume")
+pub fn bw_resume(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(slot) = std.hot.try_box_take<Slot>(handle) else { return 0u32 }
+    let (next, n) = app_resume(move slot, mut out)
+    let _ = std.hot.try_box_put<Slot>(handle, move next)
+    n
+}
+
+@export("bw_event")
+pub fn bw_event(handle: u64, slot_idx: u32, payload: [u8], mut out: [u8]) -> u32 {
+    let .Some(slot) = std.hot.try_box_take<Slot>(handle) else { return 0u32 }
+    let val = std.text.from_utf8_lossy(payload)
+    let (next, n) = provide { rx.Rust } { app_event(move slot, slot_idx, val, mut out) }
+    let _ = std.hot.try_box_put<Slot>(handle, move next)
+    n
+}
+
+@export("bw_notify")
+pub fn bw_notify(handle: u64, kind: u32, req_id: u32, payload: [u8], mut out: [u8]) -> u32 {
+    let .Some(slot) = std.hot.try_box_take<Slot>(handle) else { return 0u32 }
+    let data = std.text.from_utf8_lossy(payload)
+    let (next, n) = app_notify(move slot, kind, req_id, data, mut out)
+    let _ = std.hot.try_box_put<Slot>(handle, move next)
+    n
+}
+
+priv fn app_flush(move slot: Slot, mut out: [u8]) -> (Slot, u32) {
+    match slot {
+        .Hero(h) => { let n = h.flush(mut out); (Slot.Hero(h), n) }
+        .Bench(h) => { let n = h.flush(mut out); (Slot.Bench(h), n) }
+        .Derives(h) => { let n = h.flush(mut out); (Slot.Derives(h), n) }
+        .Borrow(h) => { let n = h.flush(mut out); (Slot.Borrow(h), n) }
+        .Live(h) => { let n = h.flush(mut out); (Slot.Live(h), n) }
+        .Gear(h) => { let n = h.flush(mut out); (Slot.Gear(h), n) }
+        .Map(h) => { let n = h.flush(mut out); (Slot.Map(h), n) }
+    }
+}
+
+@export("bw_flush")
+pub fn bw_flush(handle: u64, mut out: [u8]) -> u32 {
+    let .Some(slot) = std.hot.try_box_take<Slot>(handle) else { return 0u32 }
+    let (next, n) = app_flush(move slot, mut out)
+    let _ = std.hot.try_box_put<Slot>(handle, move next)
+    n
+}
+
+@export("bw_root")
+pub fn root(flag: u32) -> u32 {
+    if flag == 0x4257_4f50u32 {
+        let empty: [u8; 1] = [0u8]
+        let scratch: [u8; 256] = [0u8; 256]
+        let h = bw_open_entry(empty, empty)
+        let _ = bw_mount(h, mut scratch)
+        let _ = bw_resume(h, mut scratch)
+        let _ = bw_event(h, 0u32, empty, mut scratch)
+        let _ = bw_notify(h, 5u32, 1u32, empty, mut scratch)
+        let _ = bw_flush(h, mut scratch)
+        let _ = bw_close(h)
+    }
+    0x4257_4f50u32
+}
