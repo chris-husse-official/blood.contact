@@ -34,6 +34,9 @@ impl Value {
     }
 }
 
+/// Why no result is a `&` of one, or of what has one in it.
+pub const LENT: &str = "is a borrow of a copy: return the value without the `&`";
+
 const GENERIC: &str = "generic: expose a free function that picks the types";
 
 impl<'tcx> Collector<'_, 'tcx> {

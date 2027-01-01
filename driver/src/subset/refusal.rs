@@ -40,3 +40,15 @@ pub fn other_copies(name: Symbol) -> String {
          `pub type {name}<T: Copy>` and here, or in neither"
     )
 }
+
+impl<'tcx> Refusal<'tcx> {
+    pub fn of(ty: Ty<'tcx>, why: impl Into<Cow<'static, str>>) -> Self {
+        Refusal { ty, why: why.into() }
+    }
+
+    /// The refusal of `whole`, which has this type in it.
+    pub fn in_whole(self, whole: Ty<'tcx>) -> Self {
+        let Refusal { ty: part, why } = self;
+        Refusal::of(whole, format!("{UNSUPPORTED}: it holds a `{part}`, which {why}"))
+    }
+}

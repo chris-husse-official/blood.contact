@@ -8,4 +8,4 @@ pub mod structs;
 pub mod take;
 pub mod types;
 
-pub use self::types::{Cell, Data, Definition, Foreign, Generics, Nested, NotData, Passed};
+pub use self::types::{Added, Cell, Data, Definition, Foreign, Generics, Nested, NotData, Passed};

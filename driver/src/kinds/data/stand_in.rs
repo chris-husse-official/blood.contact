@@ -1,9 +1,9 @@
 //! Types that cross as another one, which a mark names with `as`, and the types of other crates that the streams need an
 //! implementation for.
 
-use super::types::{Added, Foreign, NotData};
+use super::types::{Added, Data, Foreign, NotData};
 use crate::marks::StandIn;
-use crate::subset::Collector;
+use crate::subset::{Collector, Refusal, UNSUPPORTED};
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_middle::ty::{self, Ty, TypingEnv};
 use rustc_span::sym;
@@ -15,6 +15,22 @@ impl<'tcx> Collector<'_, 'tcx> {
     pub fn stand_in(&self, ty: Ty<'tcx>) -> Option<&StandIn> {
         let ty = self.erased(ty);
         self.stand_ins.iter().find(|s| s.theirs(self.tcx) == ty)
+    }
+
+    /// A type that crosses as the one that `stand_in` names.
+    pub fn look_stand_in(
+        &self,
+        ty: Ty<'tcx>,
+        stand_in: &StandIn,
+        added: &mut Added<'tcx>,
+    ) -> Result<Data, NotData<'tcx>> {
+        let by = self.tcx.type_of(stand_in.by).instantiate_identity();
+        let data = self.look(by, added)?;
+        let Data::Named(_) = data else { return Err(NotData::of(ty, UNSUPPORTED)) };
+        let is_made = self.is_made_from(ty, by);
+        let foreign = Foreign::StandIn { source: self.source(ty), by: self.source(by), is_made };
+        self.add_foreign(ty, foreign, added);
+        Ok(data)
     }
 
     /// Whether there is an `impl From<by> for ty`.
@@ -103,4 +119,13 @@ impl<'tcx> Collector<'_, 'tcx> {
             added.foreign.push(ty);
         }
     }
+}
+
+/// Why the parameter `ty` with `part` in it cannot be taken: see [`Collector::only_given`].
+pub fn not_made<'tcx>(ty: Ty<'tcx>, part: Ty<'tcx>) -> Refusal<'tcx> {
+    let why = format!(
+        "crosses to Blood only, as Rust cannot make a `{part}` from what stands for it: that needs an \
+         `impl From<..> for {part}`"
+    );
+    Refusal::of(ty, why)
 }

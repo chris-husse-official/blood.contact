@@ -2,6 +2,7 @@
 
 use super::types::{Added, Data, Definition, NotData, Variant};
 use crate::erased;
+use crate::kinds::element::take as element;
 use crate::marks::{ExposedType, Methods};
 use crate::subset::{Collector, Object, Plain, PlainKind, Shape};
 use rustc_middle::ty::{AdtDef, GenericArgsRef, Ty, TypingEnv};
@@ -35,10 +36,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             return map;
         }
         let refused = if erased::parameter(tcx, ty).is_some() {
-            Some(
-                "is a value of Blood, which crosses alone, in an `Option`, a tuple or an array, and in a `Vec` of those by \
-                 value: a struct or a map that holds one does not cross",
-            )
+            Some(element::NO_DATA)
         } else if adt.is_union() {
             Some("is a union")
         } else if adt.repr().packed() {

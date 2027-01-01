@@ -7,6 +7,7 @@
 use super::{Collector, NOT_FILLED};
 use crate::erased;
 use crate::generic;
+use crate::kinds::plain::take::bound_type;
 use crate::marks::ExposedType;
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::TyCtxtInferExt;
@@ -178,7 +179,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         let is_range = |some: &Found<'tcx>, all: &dyn Fn(Ty<'tcx>) -> bool| some.args.types().skip(1).any(all);
         let bounds = |ty: Ty<'tcx>| self.is_two_bounds(ty);
         if found.iter().any(|some| is_range(some, &bounds)) {
-            let module = super::bound_type(tcx).and_then(|bound| tcx.opt_parent(bound));
+            let module = bound_type(tcx).and_then(|bound| tcx.opt_parent(bound));
             let other = |ty: Ty<'tcx>| ty.ty_adt_def().is_some_and(|adt| tcx.opt_parent(adt.did()) == module);
             found.retain(|some| !is_range(some, &other));
         }
@@ -192,7 +193,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 
     /// A range of any kind: where it starts and where it ends.
     fn is_two_bounds(&self, ty: Ty<'tcx>) -> bool {
-        let is_bound = |ty: Ty<'tcx>| ty.ty_adt_def().is_some_and(|adt| Some(adt.did()) == super::bound_type(self.tcx));
+        let is_bound = |ty: Ty<'tcx>| ty.ty_adt_def().is_some_and(|adt| Some(adt.did()) == bound_type(self.tcx));
         matches!(ty.kind(), ty::Tuple(parts) if parts.len() == 2 && parts.iter().all(is_bound))
     }
 

@@ -1,1 +1,133 @@
-//! Which types are of this kind, and where they may stand.
+//! Structs and enums of data that cross as words, and `Bound`. They may stand everywhere. With an object, a borrow or a
+//! value of a type parameter in it, a type is none: only a result can be a tuple or an `Option` of those.
+
+use crate::borrows;
+use crate::kinds::data::{Passed, take as data_take};
+use crate::kinds::rows::take::STAYS_IN_RUST;
+use crate::subset::{Collector, Field, Plain, PlainKind, Refusal, STAYS, Shape, Variant, is_given};
+use rustc_hir::def_id::DefId;
+use rustc_middle::ty::{AdtDef, GenericArgsRef, Ty, TyCtxt};
+use rustc_span::sym;
+
+pub const HOLDS_MORE: &str = "holds an object, a borrow or a value of a type parameter, which only a result can do";
+
+/// A struct or an enum.
+pub fn data<'tcx>(
+    c: &Collector<'_, 'tcx>,
+    ty: Ty<'tcx>,
+    adt: AdtDef<'tcx>,
+    args: GenericArgsRef<'tcx>,
+    unexposed: &mut Vec<DefId>,
+) -> Option<Shape> {
+    let tcx = c.tcx;
+    // What has a lifetime holds a borrow somewhere, and that is no data.
+    let has_lifetime = !borrows::lifetimes(tcx, ty).is_empty();
+    if has_lifetime || adt.has_dtor(tcx) || adt.is_variant_list_non_exhaustive() {
+        return None;
+    }
+    let (name, path) = match c.exposed_as(ty) {
+        Some(exposed) => (exposed.name.to_string(), c.paths[&exposed.named()].clone()),
+        None if adt.is_union() || !args.is_empty() || !c.is_nameable(adt) => return None,
+        None => {
+            unexposed.push(adt.did());
+            Default::default()
+        }
+    };
+    let mut variants = Vec::new();
+    for variant in adt.variants() {
+        if variant.is_field_list_non_exhaustive() {
+            return None;
+        }
+        let mut fields = Vec::new();
+        for field in &variant.fields {
+            if !adt.is_enum() && !field.vis.is_public() {
+                return None;
+            }
+            let shape = c.data(field.ty(tcx, args), unexposed)?;
+            fields.push(Field { name: field.name.to_string(), ident: field.ident(tcx).to_string(), shape });
+        }
+        let path = if adt.is_enum() { format!("{path}::{}", variant.ident(tcx)) } else { path.clone() };
+        variants.push(Variant { name: variant.name.to_string(), path, fields });
+    }
+    let kind = if adt.is_enum() { PlainKind::Enum(name) } else { PlainKind::Struct(name) };
+    Some(Shape::Plain(Plain { kind, variants }))
+}
+
+/// `core::ops::Bound`, where a range starts or ends. The compiler has no name of its own for it, but for the trait that
+/// stands next to it.
+pub fn bound_type(tcx: TyCtxt<'_>) -> Option<DefId> {
+    let module = tcx.opt_parent(tcx.get_diagnostic_item(sym::RangeBounds)?)?;
+    let all = tcx.module_children(module).iter().filter_map(|child| child.res.opt_def_id());
+    all.into_iter().find(|item| tcx.opt_item_name(*item).is_some_and(|name| name.as_str() == "Bound"))
+}
+
+/// A `Bound`.
+pub fn bound<'tcx>(
+    c: &Collector<'_, 'tcx>,
+    args: GenericArgsRef<'tcx>,
+    unexposed: &mut Vec<DefId>,
+) -> Option<Shape> {
+    let of = c.data(args.type_at(0), unexposed)?;
+    let variant =
+        |name: &str, fields| Variant { name: name.into(), path: format!("rt::ops::Bound::{name}"), fields };
+    let at = || vec![Field { name: "0".into(), ident: "0".into(), shape: of.clone() }];
+    let variants =
+        vec![variant("Included", at()), variant("Excluded", at()), variant("Unbounded", Vec::new())];
+    Some(Shape::Plain(Plain { kind: PlainKind::Bound, variants }))
+}
+
+/// Any plain value as a parameter, also a tuple or an array.
+pub fn parameter<'tcx>(c: &Collector<'_, 'tcx>, ty: Ty<'tcx>, shape: &Shape) -> Result<Shape, Refusal<'tcx>> {
+    if shape.owns_buffer() {
+        // Next to a value of Blood's, its own text or list crosses as a copy of it.
+        if shape.holds_element() && is_given(shape) {
+            return Ok(shape.clone());
+        }
+        return data_take::parameter(c, ty, ty, Passed::ByValue);
+    }
+    if c.plain(ty).is_none() { Err(Refusal::of(ty, HOLDS_MORE)) } else { Ok(shape.clone()) }
+}
+
+/// The parameter `&of`, where `of` is the plain value `to`.
+pub fn lent_parameter<'tcx>(
+    c: &Collector<'_, 'tcx>,
+    ty: Ty<'tcx>,
+    of: Ty<'tcx>,
+    to: &Shape,
+    shape: &Shape,
+) -> Result<Shape, Refusal<'tcx>> {
+    if to.holds_element() {
+        return Ok(shape.clone());
+    }
+    if to.owns_buffer() {
+        return data_take::parameter(c, ty, of, Passed::ByRef);
+    }
+    if c.plain(ty.peel_refs()).is_none() { Err(Refusal::of(ty, HOLDS_MORE)) } else { Ok(shape.clone()) }
+}
+
+/// The result `&of`, where `of` is the plain value `to`: a copy of it.
+pub fn lent_result<'tcx>(
+    c: &Collector<'_, 'tcx>,
+    ty: Ty<'tcx>,
+    of: Ty<'tcx>,
+    to: &Shape,
+) -> Result<Shape, Refusal<'tcx>> {
+    if to.holds_element() {
+        Err(Refusal::of(ty, STAYS_IN_RUST))
+    } else if to.has_value() {
+        Err(Refusal::of(ty, crate::kinds::serde::take::LENT))
+    } else if to.owns_buffer() {
+        Err(Refusal::of(ty, STAYS))
+    } else {
+        copied(c, ty, of)
+    }
+}
+
+/// The result `&of` of what is plain or `Copy`.
+pub fn copied<'tcx>(c: &Collector<'_, 'tcx>, ty: Ty<'tcx>, of: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
+    let copied = c.result(of)?;
+    if copied.lent_mut().is_some() || copied.opaque().is_some_and(|o| o.drop_symbol.is_some()) {
+        return Err(Refusal::of(ty, "holds an object or a `&mut` that stays in Rust: return a `&` of the object"));
+    }
+    Ok(Shape::Copied(Box::new(copied)))
+}

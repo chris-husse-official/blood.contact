@@ -9,6 +9,7 @@ use super::chosen::Choice;
 use crate::closures;
 use crate::erased;
 use crate::generic;
+use crate::kinds::plain::take::bound_type;
 use crate::marks::ExposedType;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{
@@ -260,7 +261,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                         },
                         // Where it starts and where it ends.
                         Some(of) if named(sym::RangeBounds) => {
-                            let end = super::bound_type(tcx).map(|bound| {
+                            let end = bound_type(tcx).map(|bound| {
                                 Ty::new_adt(tcx, tcx.adt_def(bound), tcx.mk_args(&[of.into()]))
                             });
                             found.extend(end.map(|end| Ty::new_tup(tcx, &[end, end])));

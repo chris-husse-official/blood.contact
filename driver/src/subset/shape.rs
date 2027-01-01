@@ -3,6 +3,7 @@
 use super::{Definition, Nested};
 use crate::closures::Closure;
 use crate::erased::Parameter;
+use crate::kinds::scalar::take::is_loose;
 
 /// How a Rust type crosses.
 #[derive(Clone)]
@@ -262,11 +263,6 @@ pub fn type_name(shape: &Shape) -> Option<String> {
         }
         _ => None,
     }
-}
-
-/// Whether a value of this scalar is not in Blood's memory what it is in Rust's.
-pub fn is_loose(scalar: &str) -> bool {
-    matches!(scalar, "char" | "duration")
 }
 
 /// Whether Blood can move all parts of the value into words.

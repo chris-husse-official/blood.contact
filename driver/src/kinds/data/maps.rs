@@ -4,7 +4,7 @@ use super::types::{Added, Data, DataTypes, Foreign, NotData};
 use crate::generic;
 use crate::subset::Collector;
 use rustc_infer::infer::TyCtxtInferExt;
-use rustc_middle::ty::{self, Ty, TypingEnv};
+use rustc_middle::ty::{self, GenericArgsRef, Ty, TypingEnv};
 use rustc_span::sym;
 use rustc_trait_selection::infer::InferCtxtExt;
 use std::collections::HashSet;
@@ -40,6 +40,35 @@ impl DataTypes<'_> {
 }
 
 impl<'tcx> Collector<'_, 'tcx> {
+    /// A map of the standard library.
+    pub fn look_std_map(
+        &self,
+        ty: Ty<'tcx>,
+        args: GenericArgsRef<'tcx>,
+        sorted: bool,
+        added: &mut Added<'tcx>,
+    ) -> Result<Data, NotData<'tcx>> {
+        if !sorted && !self.has_default(args.type_at(2)) {
+            return Err(NotData::of(ty, NO_HASHER));
+        }
+        let key = self.key(args.type_at(0), added)?;
+        Ok(Data::Map { key, value: Box::new(self.look(args.type_at(1), added)?), sorted })
+    }
+
+    /// A set of the standard library.
+    pub fn look_std_set(
+        &self,
+        ty: Ty<'tcx>,
+        args: GenericArgsRef<'tcx>,
+        sorted: bool,
+        added: &mut Added<'tcx>,
+    ) -> Result<Data, NotData<'tcx>> {
+        if !sorted && !self.has_default(args.type_at(1)) {
+            return Err(NotData::of(ty, NO_HASHER));
+        }
+        Ok(Data::Set { of: self.key(args.type_at(0), added)?, sorted })
+    }
+
     /// Whether Rust can make a value of the type by itself.
     pub fn has_default(&self, ty: Ty<'tcx>) -> bool {
         let env = TypingEnv::fully_monomorphized();

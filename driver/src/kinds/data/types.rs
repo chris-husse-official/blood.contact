@@ -143,6 +143,12 @@ pub struct NotData<'tcx> {
     pub path: Vec<String>,
 }
 
+impl<'tcx> NotData<'tcx> {
+    pub fn of(ty: Ty<'tcx>, why: &'static str) -> Self {
+        NotData { ty, why, path: Vec::new() }
+    }
+}
+
 /// What is known so far.
 #[derive(Default)]
 pub struct DataTypes<'tcx> {

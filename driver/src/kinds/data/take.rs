@@ -1,15 +1,17 @@
-//! Which types are data of any size.
+//! Which types are data of any size. Such a value may be a parameter, also behind a `&` or as a slice, and a result, alone or
+//! in an `Option`.
 //!
 //! What counts as data never depends on the target. Which lists are copied as one block does, and the view says
 //! which.
 
-use super::maps::NO_HASHER;
-use super::types::{Added, Data, Foreign, Nested, NotData, Passed};
+use super::types::{Added, Data, Nested, NotData, Passed};
+use crate::kinds::plain::take::HOLDS_MORE;
+use crate::kinds::scalar::take::{look_ordering, scalar};
+use crate::kinds::{array, option, outcome, text, tuple};
 use crate::marks::ExposedType;
-use crate::subset::{Collector, Shape, UNSUPPORTED, is_loose, scalar};
-use rustc_hir::LangItem;
+use crate::subset::{Collector, Refusal, STAYS, Shape, UNSUPPORTED, is_loose};
 use rustc_hir::def_id::DefId;
-use rustc_middle::ty::{self, Ty};
+use rustc_middle::ty::{self, AdtDef, GenericArgsRef, Ty};
 use rustc_span::{Symbol, sym};
 
 const BORROWED: &str = "is a borrow, and data owns all its parts";
@@ -83,9 +85,10 @@ impl<'tcx> Collector<'_, 'tcx> {
         format!("holds a `{ty}` (through {}), which {why}", path.join(", "))
     }
 
+    /// The type as data, where `added` notes what this has found out. Each arm asks the module of a kind, and the order of the
+    /// arms is a part of the answer, as in [`crate::subset::recognise`].
     pub fn look(&self, ty: Ty<'tcx>, added: &mut Added<'tcx>) -> Result<Data, NotData<'tcx>> {
-        let tcx = self.tcx;
-        let refuse = |why| Err(NotData { ty, why, path: Vec::new() });
+        let refuse = |why| Err(NotData::of(ty, why));
         if let Some(name) = scalar(ty) {
             return Ok(Data::Scalar(name));
         }
@@ -97,96 +100,64 @@ impl<'tcx> Collector<'_, 'tcx> {
             return refuse(GROWS);
         }
         if let Some(part) = self.nameless(ty) {
-            return Err(NotData { ty: part, why: NO_DEPENDENCY, path: Vec::new() });
+            return Err(NotData::of(part, NO_DEPENDENCY));
         }
-        let boxed = |data| Ok(Box::new(data));
         match *ty.kind() {
             ty::Char => Ok(Data::Scalar("char")),
             ty::Adt(adt, _) if self.is_duration(adt) => Ok(Data::Scalar("duration")),
-            ty::Adt(adt, _) if self.tcx.is_lang_item(adt.did(), LangItem::OrderingEnum) => refuse(
-                "crosses alone, in an `Option` or in a tuple: use an enum of the crate's own, or a number",
-            ),
-            ty::Tuple(parts) if parts.is_empty() => Ok(Data::Unit),
-            // What `Eq` and the like have in Blood's standard library.
-            ty::Tuple(parts) if parts.len() > 4 => refuse("has more than four parts, too many for Blood"),
-            ty::Tuple(parts) if parts.len() == 1 => refuse("has one part, and Blood has no such tuple"),
-            ty::Tuple(parts) => {
-                Ok(Data::Tuple(parts.iter().map(|part| self.look(part, added)).collect::<Result<_, _>>()?))
-            }
-            ty::Array(of, len) => {
-                let Some(len) = self.array_len(len) else { return refuse(UNSUPPORTED) };
-                let of = self.look(of, added)?;
-                if len == 0 {
-                    return refuse("is empty, and Blood has no such array");
-                }
-                if len > 32 && !matches!(of, Data::Scalar(name) if !is_loose(name)) {
-                    return refuse("is a long array of things that are no numbers: use a `Vec`");
-                }
-                Ok(Data::Array(boxed(of)?, len))
-            }
+            ty::Adt(adt, _) if self.is_ordering(adt) => look_ordering(ty),
+            ty::Tuple(parts) => tuple::take::look(self, ty, parts, added),
+            ty::Array(of, len) => array::take::look(self, ty, of, len, added),
             ty::Ref(..) => refuse(BORROWED),
             ty::Adt(adt, args) => {
-                let is = |name: Symbol| tcx.is_diagnostic_item(name, adt.did());
-                let of = |i: usize, added: &mut _| self.look(args.type_at(i), added).map(Box::new);
+                let is = |name: Symbol| self.tcx.is_diagnostic_item(name, adt.did());
                 if self.is_string(adt) {
-                    return Ok(Data::String);
+                    Ok(Data::String)
+                } else if self.is_option(adt) {
+                    option::take::look(self, args, added)
+                } else if self.is_result(adt) {
+                    outcome::take::look(self, args, added)
+                } else if self.is_vec(adt) || is(sym::VecDeque) || adt.is_box() {
+                    self.look_list(ty, adt, args, added)
+                } else if is(sym::HashMap) || is(sym::BTreeMap) {
+                    self.look_std_map(ty, args, is(sym::BTreeMap), added)
+                } else if is(sym::HashSet) || is(sym::BTreeSet) {
+                    self.look_std_set(ty, args, is(sym::BTreeSet), added)
+                } else if is(sym::Cow) {
+                    text::take::look_cow(ty, args)
+                } else if is(sym::Rc) || is(sym::Arc) {
+                    refuse(SHARED)
+                } else if let Some(stand_in) = self.stand_in(ty) {
+                    self.look_stand_in(ty, stand_in, added)
+                } else {
+                    self.look_adt(ty, adt, args, added)
                 }
-                if self.is_option(adt) {
-                    return Ok(Data::Option(of(0, added)?));
-                }
-                if is(sym::Result) {
-                    return Ok(Data::Result(of(0, added)?, of(1, added)?));
-                }
-                if self.is_vec(adt) || is(sym::VecDeque) || adt.is_box() {
-                    if !self.has_global_allocator(args.type_at(1)) {
-                        return refuse("has an allocator of its own");
-                    }
-                    let to = args.type_at(0);
-                    if let (true, ty::Slice(_) | ty::Str | ty::Dynamic(..)) = (adt.is_box(), to.kind()) {
-                        return refuse(UNSUPPORTED);
-                    }
-                    let data = of(0, added)?;
-                    if adt.is_box() {
-                        return Ok(Data::Boxed(data));
-                    }
-                    let flat = self.is_vec(adt) && self.is_flat(to, &data);
-                    return Ok(Data::List { of: data, flat });
-                }
-                if is(sym::HashMap) || is(sym::BTreeMap) {
-                    if is(sym::HashMap) && !self.has_default(args.type_at(2)) {
-                        return refuse(NO_HASHER);
-                    }
-                    let key = self.key(args.type_at(0), added)?;
-                    return Ok(Data::Map { key, value: of(1, added)?, sorted: is(sym::BTreeMap) });
-                }
-                if is(sym::HashSet) || is(sym::BTreeSet) {
-                    if is(sym::HashSet) && !self.has_default(args.type_at(1)) {
-                        return refuse(NO_HASHER);
-                    }
-                    return Ok(Data::Set {
-                        of: self.key(args.type_at(0), added)?,
-                        sorted: is(sym::BTreeSet),
-                    });
-                }
-                if is(sym::Cow) {
-                    return if args.type_at(1).is_str() { Ok(Data::String) } else { refuse(UNSUPPORTED) };
-                }
-                if is(sym::Rc) || is(sym::Arc) {
-                    return refuse(SHARED);
-                }
-                if let Some(stand_in) = self.stand_in(ty) {
-                    let by = tcx.type_of(stand_in.by).instantiate_identity();
-                    let data = self.look(by, added)?;
-                    let Data::Named(_) = data else { return refuse(UNSUPPORTED) };
-                    let is_made = self.is_made_from(ty, by);
-                    let foreign = Foreign::StandIn { source: self.source(ty), by: self.source(by), is_made };
-                    self.add_foreign(ty, foreign, added);
-                    return Ok(data);
-                }
-                self.look_adt(ty, adt, args, added)
             }
             _ => refuse(UNSUPPORTED),
         }
+    }
+
+    /// A `Vec`, a `VecDeque` or a `Box`.
+    fn look_list(
+        &self,
+        ty: Ty<'tcx>,
+        adt: AdtDef<'tcx>,
+        args: GenericArgsRef<'tcx>,
+        added: &mut Added<'tcx>,
+    ) -> Result<Data, NotData<'tcx>> {
+        if !self.has_global_allocator(args.type_at(1)) {
+            return Err(NotData::of(ty, "has an allocator of its own"));
+        }
+        let to = args.type_at(0);
+        if let (true, ty::Slice(_) | ty::Str | ty::Dynamic(..)) = (adt.is_box(), to.kind()) {
+            return Err(NotData::of(ty, UNSUPPORTED));
+        }
+        let of = Box::new(self.look(to, added)?);
+        if adt.is_box() {
+            return Ok(Data::Boxed(of));
+        }
+        let flat = self.is_vec(adt) && self.is_flat(to, &of);
+        Ok(Data::List { of, flat })
     }
 
     /// Whether a list of these crosses as one block, in both directions. The two languages then have the same bytes for
@@ -202,5 +173,33 @@ impl<'tcx> Collector<'_, 'tcx> {
             }
             _ => false,
         }
+    }
+}
+
+/// `&` of such a value.
+pub fn lent(ty: Ty<'_>, nested: Nested) -> Result<Shape, Refusal<'_>> {
+    match nested.passed {
+        Passed::ByValue => Ok(Shape::Nested(Nested { passed: Passed::ByRef, ..nested })),
+        Passed::ByRef | Passed::AsSlice | Passed::AsTexts => Err(Refusal::of(ty, UNSUPPORTED)),
+    }
+}
+
+/// The parameter `ty`, which takes a `value` with a text or a list in it, as a stream.
+pub fn parameter<'tcx>(
+    c: &Collector<'_, 'tcx>,
+    ty: Ty<'tcx>,
+    value: Ty<'tcx>,
+    passed: Passed,
+) -> Result<Shape, Refusal<'tcx>> {
+    match c.data_type(value) {
+        Ok(data) => Ok(c.nested(value, data, passed)),
+        Err(_) => Err(Refusal::of(ty, HOLDS_MORE)),
+    }
+}
+
+pub fn result<'tcx>(ty: Ty<'tcx>, nested: &Nested, shape: &Shape) -> Result<Shape, Refusal<'tcx>> {
+    match nested.passed {
+        Passed::ByValue => Ok(shape.clone()),
+        Passed::ByRef | Passed::AsSlice | Passed::AsTexts => Err(Refusal::of(ty, STAYS)),
     }
 }
