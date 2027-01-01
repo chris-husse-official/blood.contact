@@ -33,4 +33,4 @@ paths:
   # decision_log: docs/decision-log.md  # opt-in: uncomment to keep a decision log (absent: none, `just decisions` silent)
   questions: docs/reviews/
   themes: []                    # globs of the theme files (rule ids)
-  product: [driver/**, cargo-blood/**, port/**, tools/**, conformance/**, e2e/**, rust/**, arrayvec/**, crossbeam-channel/**, dashmap/**, datafusion/**, indexmap/**, lru/**, opendal/**, petgraph/**, quick_cache/**, regex/**, ropey/**, slotmap/**, smallvec/**, tantivy/**, typst/**, wasmtime/**, gaps.toml, justfile, Cargo.toml, Cargo.lock, rust-toolchain.toml]  # globs of what the project ships (a branch changing none of it: `Gate: build`)
+  product: [driver/**, cargo-blood/**, port/**, tools/**, conformance/**, e2e/**, rust/**, arrayvec/**, crossbeam-channel/**, dashmap/**, datafusion/**, indexmap/**, lru/**, opendal/**, petgraph/**, quick_cache/**, regex/**, ropey/**, slotmap/**, smallvec/**, tantivy/**, typst/**, wasmtime/**, gaps.toml, features.toml, features.ratchet, justfile, Cargo.toml, Cargo.lock, rust-toolchain.toml]  # globs of what the project ships (a branch changing none of it: `Gate: build`)

@@ -7,6 +7,28 @@ Three rules come before everything else:
 3. **What a crate teaches the bridge gets a test of its own in `rust/`,** the crate that the gates run. Every feature that was built for a crate, and every bug that one has shown, is there
    as the smallest case that needs it. Without that case the work on the crate isn't done, as no gate would notice that it broke. See [The crate `rust`](#the-crate-rust).
 
+## The list of features
+
+`features.toml` has every feature of Rust, named after the Rust Reference, and whether Blood can use it. It is the first ratchet: `just check` fails if a feature falls or disappears.
+`just features status=no crate=tantivy` shows what tantivy is missing, `just features type.slice` all about slices, and the id of one feature everything about that one.
+
+| Status | Meaning | What proves it |
+|---|---|---|
+| `yes` | It works | `test`: a test that a gate runs. Without one it is `unknown` |
+| `no` | We could support it, and don't | `test = "rust/missing/<id>.rs"`: the smallest Rust that shows it. It has to be refused, for the reason in its first line |
+| `never` | Blood itself has to change first | the same |
+| `unknown` | Nobody has tried | |
+
+A feature that works in part is split by `part_of`. Each part has one of these, never parts of its own, and the whole is shown as `mark`. Nobody writes `mark`. What nobody wants has `out` with the reason instead of a status.
+
+**When you work on a feature:**
+
+1. Look it up. If it is not there, add it, with its example in `rust/missing/`.
+2. Build it. As soon as it is accepted, `just check` is red: move the example to `rust/bridge/src/`, write its test in `rust/src/`, and set `yes`.
+3. **If you have tried and it does not work, you create the issue,** and put its address into `issue`: what you tried, where it stopped, and the smallest example. For `no` it goes to this repository. If Blood itself has to change, search
+   Blood's tracker first, and set `never`: the ratchet takes that step down only with an `issue`. Nobody creates an issue for what has not been tried.
+4. Give it a module of its own, in the driver and in Blood, where that is possible, and name both in `driver` and `blood`.
+
 ## The crate `rust`
 
 `just check` and `just verify` test the bridge with Rust that we have written for it, not with crates of others. It grows with every crate that is added.
@@ -26,6 +48,7 @@ rust/
 | `nested` | data in data, at the sizes where the encoding changes |
 | `calls` | type parameters, values of Blood in Rust's containers, closures that get and give them, values that end in Rust |
 | `forms` | `expose` with `traits`, `with`, `as`; lists of objects, slices, ranges, arrays of any length, picked types, `impl Trait`, errors |
+| `items` | one item for each form that an item or a trait can have, each with a test of its own |
 | `marks` | what is left of the marks: `visible(data)`, `expose(data)`, `exact`, `enter` |
 | `loose` | serde, and a view that is less strict |
 | `threads` | `Send` and `Sync`, closures that Rust keeps and calls on another thread |

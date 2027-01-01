@@ -4,6 +4,7 @@
 mod blood;
 mod count;
 mod coverage;
+mod features;
 mod lex;
 mod pending;
 mod port;
@@ -21,6 +22,7 @@ const USAGE: &str =
        port check [<crate>]                     compare the tests with it
        port pending <crate> <compiler> <work>   run the tests in <crate>/pending, which must not pass
        port ratchet <dir>...                    after all their tests have passed: none may be gone, new ones are added
+       port features [<word>...]                check features.toml, or show what fits: an id, `status=no`, `crate=lru`
        port coverage                            write docs/coverage.md
 in the directory with gaps.toml";
 
@@ -69,6 +71,8 @@ fn run(root: &Path, args: &[&str]) -> Result<String, Vec<String>> {
             let said = dirs.iter().map(|dir| ratchet::advance(&root.join(dir)));
             Ok(said.collect::<Result<Vec<_>, _>>()?.join("\n"))
         }
+        ["features"] => features::check(root),
+        ["features", words @ ..] => features::find(root, words),
         ["coverage"] => coverage(root),
         _ => Err(vec![USAGE.to_string()]),
     }

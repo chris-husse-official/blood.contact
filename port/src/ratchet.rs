@@ -30,7 +30,10 @@ pub fn advance(dir: &Path) -> Result<String, Vec<String>> {
         None => true,
     });
     if !lost.is_empty() {
-        return Err(lost.iter().map(|t| format!("{}: `{t}` passed before, and is gone", path.display())).collect());
+        return Err(lost
+            .iter()
+            .map(|t| format!("{}: `{t}` passed before, and is gone", path.display()))
+            .collect());
     }
     let new = now.len() - before.len();
     if new > 0 {
@@ -48,7 +51,8 @@ mod tests {
 
     #[test]
     fn it_only_goes_up() {
-        let dir = directory("ratchet", &[("src/a_tests.blood", "test \"a\" { }\n@skip(\"x\")\ntest \"c\" { }\n")]);
+        let dir =
+            directory("ratchet", &[("src/a_tests.blood", "test \"a\" { }\n@skip(\"x\")\ntest \"c\" { }\n")]);
         let write = |text: &str| std::fs::write(dir.join("src/a_tests.blood"), text).unwrap();
         let file = || std::fs::read_to_string(dir.join(FILE)).unwrap();
         assert!(advance(&dir).unwrap().ends_with("1 tests, 1 of them new"));

@@ -91,6 +91,7 @@ just            # all other recipes
 | `tools/edits/` | compares `--dev` after random edits with a build from nothing |
 
 - [docs/bridge.md](docs/bridge.md): the marks, how types look in Blood, the calling convention, the safety rules
+- [features.toml](features.toml): every feature of Rust, and whether Blood can use it; `just features status=no` searches it
 - [docs/status.md](docs/status.md): what works, what does not, where to go on
 - [docs/add-crate.md](docs/add-crate.md): how to add a crate, what its tests and ours have to show, and [docs/coverage.md](docs/coverage.md) how far that is
 - [docs/performance.md](docs/performance.md): what calls cost, and how long an edit takes

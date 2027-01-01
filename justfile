@@ -115,9 +115,13 @@ _library crate package:
 [parallel]
 test: (_suites "x64") refused
 
-# No test of the bridge is lost either: after `test` has passed. `kinds` is made by a program
+# No feature falls, and no test of the bridge is lost: after `test` has passed. `kinds` is made by a program
 _ratchet: _port-tool
-    cd "{{root}}" && target/release/port ratchet rust e2e/kept
+    cd "{{root}}" && target/release/port features && target/release/port ratchet rust e2e/kept
+
+# What of Rust works from Blood: checks features.toml, or shows a part of it: `just features status=no crate=tantivy`, `just features type.slice`
+features *WORDS: _port-tool
+    cd "{{root}}" && target/release/port features "$@"
 
 # `test`, and our own suites compiled by LLVM, without and with optimization
 [parallel]

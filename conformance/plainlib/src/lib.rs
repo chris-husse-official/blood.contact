@@ -199,3 +199,74 @@ pub fn texts(part: &Part) -> usize {
 pub fn wrapped(part: Part, at: u32) -> Part {
     Part::Group { at: Some(at), parts: vec![part] }
 }
+
+pub trait Base {
+    fn base(&self) -> u8;
+}
+
+pub trait Above: Base {
+    fn above(&self) -> u8;
+}
+
+/// For every type that is `Clone`.
+pub trait Everywhere {
+    fn everywhere(&self) -> u8;
+}
+
+impl<T: Clone> Everywhere for T {
+    fn everywhere(&self) -> u8 {
+        3
+    }
+}
+
+/// An associated type with a lifetime.
+pub trait Lend {
+    type Item<'a>
+    where
+        Self: 'a;
+    fn lend<'a>(&'a mut self) -> Self::Item<'a>;
+}
+
+/// An even number, which leads to its bytes.
+#[derive(Clone, Debug, PartialEq, PartialOrd)]
+pub struct Even {
+    number: f64,
+    bytes: Vec<u8>,
+}
+
+impl Base for Even {
+    fn base(&self) -> u8 {
+        1
+    }
+}
+
+impl Above for Even {
+    fn above(&self) -> u8 {
+        2
+    }
+}
+
+impl Lend for Even {
+    type Item<'a> = &'a [u8];
+    fn lend<'a>(&'a mut self) -> &'a [u8] {
+        self.bytes.push(0);
+        &self.bytes
+    }
+}
+
+impl TryFrom<u32> for Even {
+    type Error = String;
+    fn try_from(number: u32) -> Result<Even, String> {
+        if number % 2 == 1 {
+            return Err(format!("{number} is odd"));
+        }
+        Ok(Even { number: number.into(), bytes: number.to_le_bytes().to_vec() })
+    }
+}
+
+impl std::ops::Deref for Even {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        &self.bytes
+    }
+}

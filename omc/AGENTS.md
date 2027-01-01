@@ -3,6 +3,7 @@
 Blood programs use Rust crates as if they were packages of Blood. `README.md` has the overview and the layout.
 
 ## Read first
+- `features.toml` (`just features`): what of Rust works from Blood, what does not, and why. The first ratchet: nothing in it may fall.
 - `docs/status.md`: what works, known bugs, the order of work, setup, command times, and the traps.
 - `docs/bridge.md`: marks, types, calling convention, safety. Read section 7 before changing the driver.
 - `docs/add-crate.md`: how to add a crate. Read it before you work on one.
@@ -18,6 +19,7 @@ Blood programs use Rust crates as if they were packages of Blood. `README.md` ha
 - In the omc pipeline its gates run these; do not run them beside it.
 
 ## Conventions
+- Whoever tries to build a `no` or `never` of `features.toml` and fails creates the issue and links it there. Nobody creates issues for what was not tried.
 - Every feature of the bridge, and every bug that a crate has shown, has its smallest case in `rust/bridge/src` with a test in `rust/src`, or in `rust/refused`. Work on a crate is not done without it.
 - No test may depend on how fast the machine is: no upper limits of time, no "not yet" after a pause.
 - No name of a crate or of a test in the driver, the compiler or `std`.

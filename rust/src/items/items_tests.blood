@@ -1,0 +1,200 @@
+/// One test for each form that an item of Rust can have: each name says the feature.
+namespace rust_tests.items
+
+test "a struct without parts" {
+    provide { rust.Rust } {
+        assert rust.item_nil(rust.ItemNil {}) == rust.ItemNil {}
+    }
+}
+
+test "a function with the ABI of C" {
+    provide { rust.Rust } {
+        assert rust.item_extern_c(1) == 2
+    }
+}
+
+test "a safe foreign function" {
+    provide { rust.Rust } {
+        assert rust.abs(-5) == 5
+    }
+}
+
+test "a deprecated function" {
+    provide { rust.Rust } {
+        assert rust.item_deprecated() == 1
+    }
+}
+
+test "a function that a macro makes" {
+    provide { rust.Rust } {
+        assert rust.item_of_a_macro() == 2
+    }
+}
+
+test "an alias in a signature" {
+    provide { rust.Rust } {
+        assert rust.item_alias(true)? == 3
+        assert (try rust.item_alias(false)) is .Err(e) && e.message == "not ok"
+    }
+}
+
+test "a parameter that is Unpin" {
+    provide { rust.Rust } {
+        assert rust.item_unpin("a text") == "a text"
+    }
+}
+
+test "a parameter that need not have a size" {
+    provide { rust.Rust } {
+        assert rust.item_unsized(7u8) >= 4
+    }
+}
+
+test "a list that is borrowed or owned" {
+    provide { rust.Rust } {
+        assert rust.item_cow([1u8, 2]) == [1u8, 2]
+        assert rust.item_cow([32u8, 32, 7]) == [7u8]
+    }
+}
+
+test "an enum that may grow, marked as data" {
+    provide { rust.Rust } {
+        assert rust.item_open(.Nothing) is .Number(0)
+        assert rust.item_open(.Number(1)) is .Number(2)
+    }
+}
+
+test "a cell" {
+    provide { rust.Rust } {
+        let cell = rust.ItemCell.new(1)
+        cell.set(5)
+        assert cell.get() == 5
+        cell.release()
+    }
+}
+
+test "an atomic" {
+    provide { rust.Rust } {
+        assert rust.AtomicU64.new(7).into_inner() == 7
+    }
+}
+
+test "a counted pointer" {
+    provide { rust.Rust } {
+        let one = rust.ItemRc.new(1)
+        let two = one.duplicate()
+        assert rust.item_rc_count(one) == 2
+        two.release()
+        assert rust.item_rc_count(one) == 1
+        one.release()
+    }
+}
+
+test "a set as an object" {
+    provide { rust.Rust } {
+        let set = rust.ItemSet.new()
+        assert set.insert("a") && !set.insert("a") && set.len() == 1
+        set.release()
+    }
+}
+
+test "a path as an object" {
+    provide { rust.Rust } {
+        let path = rust.item_path("a/b")
+        assert path.pop() && rust.item_path_text(path) == "a"
+        path.release()
+    }
+}
+
+test "Seek" {
+    provide { rust.Rust } {
+        let cursor = rust.ItemCursor.new([1u8, 2, 3])
+        defer cursor.release()
+        cursor.set_position(2)
+        assert cursor.stream_position()? == 2
+        cursor.rewind()?
+        assert cursor.stream_position()? == 0
+    }
+}
+
+test "an iterator from both ends" {
+    provide { rust.Rust } {
+        let bytes = rust.item_bytes([1u8, 2, 3])
+        assert bytes.next_back() is .Some(3) && bytes.next() is .Some(1)
+        bytes.release()
+    }
+}
+
+test "an iterator that knows its length" {
+    provide { rust.Rust } {
+        let bytes = rust.item_bytes([1u8, 2, 3])
+        assert bytes.len() == 3
+        bytes.release()
+    }
+}
+
+test "TryFrom" {
+    provide { rust.Rust } {
+        match try rust.Even.try_from(3) {
+            .Ok(wrong) => { wrong.release(); assert false }
+            .Err(e) => { assert e.message == "3 is odd" }
+        }
+        let even = rust.Even.try_from(4)?
+        even.release()
+    }
+}
+
+test "a trait above another" {
+    provide { rust.Rust } {
+        let even = rust.Even.try_from(4)?
+        assert even.base() == 1 && even.above() == 2
+        even.release()
+    }
+}
+
+test "a trait for every type" {
+    provide { rust.Rust } {
+        let even = rust.Even.try_from(4)?
+        assert even.everywhere() == 3
+        even.release()
+    }
+}
+
+test "an associated type with a lifetime" {
+    provide { rust.Rust } {
+        let even = rust.Even.try_from(4)?
+        assert even.lend() == [4u8, 0, 0, 0, 0]
+        even.release()
+    }
+}
+
+test "Deref" {
+    provide { rust.Rust } {
+        let even = rust.Even.try_from(6)?
+        assert even.deref() == [6u8, 0, 0, 0]
+        even.release()
+    }
+}
+
+test "PartialOrd" {
+    provide { rust.Rust } {
+        let (two, four) = (rust.Even.try_from(2)?, rust.Even.try_from(4)?)
+        assert two.partial_cmp(four) is .Some(.Less)
+        two.release()
+        four.release()
+    }
+}
+
+test "a boxed trait object as the one above it" {
+    provide { rust.Rust } {
+        let base = rust.item_upcast(rust.item_sub())
+        assert rust.item_name(base) == "both"
+        base.release()
+    }
+}
+
+test "a boxed future" {
+    provide { rust.Rust } {
+        assert rust.item_boxed_future("four") == 4
+    }
+}

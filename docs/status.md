@@ -8,6 +8,8 @@ How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [add
 Each crate has a suite of its own, 2,621 tests in all, which runs when somebody works on that crate: `just port <crate>`. Its `ratchet.tests` keeps what has passed. All of them passed on strict x64 on 2027-01-01.
 **Only the crates with a number in the last column of the first table are measured by their own tests.** For every other crate the tests are ours: they show that what we tried works, not that the crate's API is complete.
 
+**Feature by feature:** [features.toml](../features.toml), by `just features`. Where this page says something else, that file is right: a gate checks it.
+
 - [Crates](#crates)
 - [What the bridge can do, by kind of feature](#what-the-bridge-can-do-by-kind-of-feature)
 - [Limits by design](#limits-by-design)

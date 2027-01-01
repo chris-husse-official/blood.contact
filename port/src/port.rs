@@ -592,7 +592,10 @@ mod tests {
             ("a/port.toml", PORT),
             ("a/bridge/src/lib.rs", BRIDGE),
             ("b/bridge/src/lib.rs", BRIDGE),
-            ("b/bridge/src/data.rs", "//! By hand: g.\n/// `A::new`. By hand: g (`B`).\n/// By hand: it is a choice.\n"),
+            (
+                "b/bridge/src/data.rs",
+                "//! By hand: g.\n/// `A::new`. By hand: g (`B`).\n/// By hand: it is a choice.\n",
+            ),
         ];
         let root = directory("others", &all);
         let gaps = super::gaps(&root).unwrap();

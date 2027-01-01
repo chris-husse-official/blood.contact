@@ -1,4 +1,8 @@
 # Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+Deref
+PartialOrd
+Seek
+TryFrom
 `&mut` of an object
 `&mut` of small objects
 a borrow from nothing
@@ -8,7 +12,10 @@ a borrow that changes
 a borrowed object that guards its owner
 a bound alone
 a box owns its items
+a boxed future
+a boxed trait object as the one above it
 a call waits for its future
+a cell
 a closure calls the function that it is in
 a closure next to a value of any type
 a closure that Rust gives
@@ -22,12 +29,17 @@ a closure that runs once
 a closure that runs once, or not at all
 a closure, an error and an Option
 a copy of a reference is an object of its own
+a counted pointer
+a deprecated function
 a function of a trait for two types
+a function that a macro makes
+a function with the ABI of C
 a generic object aligned to 16 bytes, and a closure
 a hash
 a list of objects that has a name
 a list of texts is lent
 a list of what the mark picks
+a list that is borrowed or owned
 a loop over objects
 a loop releases its iterator on every way out
 a method for each type that the mark picks
@@ -35,13 +47,21 @@ a panic after a closure has run
 a panic in a call that a closure makes
 a panic in a closure that Rust gives
 a panic traps where Blood waits
+a parameter that is Unpin
+a parameter that need not have a size
 a part that is half there leaves nothing
+a path as an object
 a picked type that brings a parameter
 a range of keys
 a result
 a result that calls Blood when it ends
+a safe foreign function
+a set as an object
 a slice is changed in place
+a struct without parts
 a total order, also of floats
+a trait above another
+a trait for every type
 a trap inside a closure
 a value that borrows a slice
 a value that borrows a text
@@ -52,10 +72,16 @@ a_lock_lends_a_send_object_to_one_thread_at_a_time
 a_send_object_moves
 a_shared_object_lends_its_parts_to_be_changed
 allocations
+an alias in a signature
 an argument that calls Blood when it ends
+an associated type with a lifetime
+an atomic
 an entry is what it is
+an enum that may grow, marked as data
+an iterator from both ends
 an iterator lends its items
 an iterator over references
+an iterator that knows its length
 an iterator without a name
 an object or the text of an error
 an object that borrows and may be absent
