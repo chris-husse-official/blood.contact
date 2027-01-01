@@ -456,6 +456,11 @@ class Case:
 
     def made(self, seed="seed"): return f"mk_{name(self.x)}_{self.inst.key}(mut src({seed}, pattern))"
 
+    def put(self, new):
+        """Another value in the place of `x`. One that needs an end gets it first."""
+        if self.inst.copies or not has_t(self.x): return f"x = {new}"
+        return f"let old = move x; x = {new}; let _ = {self.show('old', True)}"
+
     def show(self, value, moved=None):
         """An expression for what a value of Blood's is."""
         moved = is_linear(self.x) if moved is None else moved
@@ -520,7 +525,7 @@ class Case:
             if place in CHANGED:
                 new, old = self.made("seed + 50"), self.made()
                 if place in KEPT: new, old = new.replace("seed + 50, pattern", "state.0 + 50, state.1"), old.replace("(seed, pattern)", "(state.0, state.1)")
-                lines.append(f"let got = {f}({', '.join(args)}, {state_arg}{{ {state}mut x => x = {new}; {old} }})")
+                lines.append(f"let got = {f}({', '.join(args)}, {state_arg}{{ {state}mut x => {self.put(new)}; {old} }})")
                 own = "move " if is_linear(x) else ""
                 show = f"sh_{name(x)}_{self.inst.key}{'' if own else '_v'}"
                 lines += ["let both = Out {}", f"{show}({own}{self.made('seed + 50')}, mut both)", f"{show}({own}{self.made()}, mut both)"]
@@ -533,7 +538,7 @@ class Case:
             if place == "arg_changed":
                 n = name(x)
                 shown = self.show("x", False)
-                lines.append(f"let (said, {'text, values' if has_t(x) else 'text'}) = {f}({', '.join(args)}, {{ mut x => let said = {shown}; x = {self.made('seed + 50')}; said }})")
+                lines.append(f"let (said, {'text, values' if has_t(x) else 'text'}) = {f}({', '.join(args)}, {{ mut x => let said = {shown}; {self.put(self.made('seed + 50'))}; said }})")
                 compare("said", own)
                 compare(self.said("(text, values)") if has_t(x) else self.said("text"), self.show(self.made("seed + 50")))
                 return lines + after
