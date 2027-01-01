@@ -1,0 +1,73 @@
+# The tests of slotmap that do not pass from Blood, and why.
+
+[[gap]]
+gap = "ends-and-clone"
+stops = [
+    "`slotmap.SlotMap.duplicate` requires `Discard`",
+    "`slotmap.DenseSlotMap.duplicate` requires `Discard`",
+    "`slotmap.HopSlotMap.duplicate` requires `Discard`",
+]
+tests = [
+    "basic::tests::check_drops",
+    "dense::tests::check_drops",
+    "hop::tests::check_drops",
+]
+
+[[gap]]
+gap = "crate-serde"
+stops = ["no impl of `std.Serde` for `slotmap.SavedKey`"]
+tests = [
+    "basic::tests::slotmap_serde",
+    "dense::tests::slotmap_serde",
+    "hop::tests::slotmap_serde",
+]
+
+[[internal]]
+why = "`util::is_older_version` is private"
+tests = [
+    "tests::check_is_older_version",
+]
+
+[[rust-only]]
+why = "The syntax of `new_key_type!`, and what is in scope where it is expanded"
+tests = [
+    "tests::macro_expansion",
+]
+
+[[gap]]
+gap = "unsafe-functions"
+stops = ["no method `.get_unchecked`", "no method `.get_unchecked_mut`", "no method `.get_disjoint_unchecked_mut`"]
+tests = [
+    "src/basic.rs - basic::SlotMap<K,V>::get_disjoint_unchecked_mut (line 807)",
+    "src/basic.rs - basic::SlotMap<K,V>::get_unchecked (line 674)",
+    "src/basic.rs - basic::SlotMap<K,V>::get_unchecked_mut (line 718)",
+    "src/dense.rs - dense::DenseSlotMap<K,V>::get_disjoint_unchecked_mut (line 727)",
+    "src/dense.rs - dense::DenseSlotMap<K,V>::get_unchecked (line 584)",
+    "src/dense.rs - dense::DenseSlotMap<K,V>::get_unchecked_mut (line 636)",
+    "src/hop.rs - hop::HopSlotMap<K,V>::get_disjoint_unchecked_mut (line 844)",
+    "src/hop.rs - hop::HopSlotMap<K,V>::get_unchecked (line 708)",
+    "src/hop.rs - hop::HopSlotMap<K,V>::get_unchecked_mut (line 754)",
+    "src/secondary.rs - secondary::SecondaryMap<K,V>::get_disjoint_unchecked_mut (line 639)",
+    "src/secondary.rs - secondary::SecondaryMap<K,V>::get_unchecked (line 491)",
+    "src/secondary.rs - secondary::SecondaryMap<K,V>::get_unchecked_mut (line 540)",
+    "src/sparse_secondary.rs - sparse_secondary::SparseSecondaryMap<K,V,S>::get_disjoint_unchecked_mut (line 597)",
+    "src/sparse_secondary.rs - sparse_secondary::SparseSecondaryMap<K,V,S>::get_unchecked (line 459)",
+    "src/sparse_secondary.rs - sparse_secondary::SparseSecondaryMap<K,V,S>::get_unchecked_mut (line 507)",
+]
+
+[[gap]]
+gap = "lists-of-objects"
+stops = ["no method `.keys_as_slice`", "no method `.as_slices`", "no method `.as_mut_slices`"]
+tests = [
+    "src/dense.rs - dense::DenseSlotMap<K,V>::as_mut_slices (line 961)",
+    "src/dense.rs - dense::DenseSlotMap<K,V>::as_slices (line 940)",
+    "src/dense.rs - dense::DenseSlotMap<K,V>::keys_as_slice (line 871)",
+    "src/dense.rs - dense::DenseSlotMap<K,V>::values_as_slice (line 894)",
+]
+
+[[gap]]
+gap = "slices-that-change"
+stops = ["no method `.values_as_mut_slice`"]
+tests = [
+    "src/dense.rs - dense::DenseSlotMap<K,V>::values_as_mut_slice (line 918)",
+]

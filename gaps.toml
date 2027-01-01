@@ -93,3 +93,35 @@ case = "Rust: `impl<T: Hash + Eq> FromIterator<T> for IndexSet<T>`. Blood: `inde
 what = "A container of Blood's borrowed texts, as `IndexSet<&str>`: a type of its own for each such instance, filled by a function written by hand."
 needs = "A type parameter stands for an owned, `Storable` type of Blood. For `view str` the container would borrow from every text that is put into it, which Blood's `from` can say of the arguments of one call, but not of a call that changes the container."
 case = "Rust: `pub type Words<'t> = IndexSet<&'t str>;`. Blood: `indexmap.set_from<view str>(text.split_views(\" \"))`."
+
+[ends-and-clone]
+what = "A value of Blood that says how it ends (`std.Ends`, as one that counts its ends does) and can be copied by Rust: `SlotMap<CountDrop>::clone`."
+needs = "`Clone` for a value of Blood is `std.Clone`, which Blood gives by structure to types without an end of their own. A `linear` type that has both an `std.Ends` and a way to copy itself (`std.Ends.duplicate` is there, and asked only for types that are `Clone`) would need a trait that a user can implement, and the bound `T: Clone` shown as that one. An object of Rust that is `Clone` inside a container is the same case."
+case = "Rust: `pub fn twice<T: Clone>(value: &T) -> (T, T)`. Blood: a `linear struct Counted { drops: std.sync.Shared<Atomic<u64>> }` as `T`."
+
+[crate-serde]
+what = "Serde of a type of the crate: `serde_json::to_string(&map)`, and an object of Rust (a key) inside a value of Blood that Rust writes. By hand, one function for each type and direction."
+needs = "`T: Serialize` stands for a type of Blood, and an object has no `std.Serde`. An exposed type that is `Serialize` could have it, by a call of Rust that writes it into the same words and texts as Blood's values (driver/src/serde_bridge.rs). Traits of Blood are pure, and such a call is not."
+case = "Rust: `pub fn to_json<T: Serialize>(value: &T) -> String`. Blood: `to_json((key, 1))` with a `slotmap.DefaultKey`, and `to_json(map)`."
+
+[crate-traits]
+what = "A type of Blood that has a trait of the crate's own, and functions with such a bound: a key type of one's own (`new_key_type!`), `K: Key`. By hand, a type in the bridge for each, and an alias of each generic type for each of them."
+needs = "A trait of the crate needs a counterpart in Blood, with a function of Blood for each of its methods, as serde's have. Where the crate's trait is `unsafe`, as `slotmap::Key` is, it has to be a type of Rust's in any case. `blood::visible` takes no `traits = [..]`, so the methods of such a trait on a type of the bridge are functions by hand, too."
+case = "Rust: `pub type Slots<K: slotmap::Key, V> = slotmap::SlotMap<K, V>;`. Blood: `Slots.with_key<PlayerKey, str>()`."
+
+[unsafe-functions]
+what = "Functions that Rust calls `unsafe`, as `get_unchecked`."
+needs = "Nothing in Blood says that the caller has checked what the function asks for. A safe function around it in the bridge has to check it itself, and is then another function."
+case = "Rust: `pub unsafe fn get_unchecked(&self, key: K) -> &V`. Blood: `map.get_unchecked(key)`."
+given_up = "What Blood offers is that safe code causes no undefined behaviour. A checked wrapper is as slow as `get`, which crosses."
+again = "When Blood has a way to mark a call as unchecked, or a crate does not offer a safe function for the same."
+
+[lists-of-objects]
+what = "Lists, slices and arrays of objects of Rust: `&[DefaultKey]`, `Vec<Object>`, `[Object; 2]`, and tuples of them as parameters."
+needs = "An object is an address of a place of its size and alignment, which Blood does not see. A slice of them can be lent as `&[T]` of a type parameter is: a length, and a call (or a step known from the view) for each element, each a reference that borrows. An owned list moves the objects out one by one. For `Copy` objects, whose bytes Blood holds already, a copy of the list would do."
+case = "Rust: `pub fn keys_as_slice(&self) -> &[DefaultKey]`. Blood: `map.keys_as_slice()[0]`."
+
+[slices-that-change]
+what = "`&mut [T]` and `&mut [u64]` as a result: `values_as_mut_slice`, `as_mut_slice`, `deref_mut`."
+needs = "`&mut T` is a `Place<T>`, and `&[T]` is `Values<T>`. This one is both: a list of places, of which one at a time is used (`at(i)` that borrows the list), or several that are known to differ (`iter_mut`). Of numbers, Blood's own `[T]` for changing (`view_of_mut`) can be made over Rust's memory."
+case = "Rust: `pub fn all(list: &mut Vec<T>) -> &mut [T]`. Blood: `all(mut list).at(0).set(x)`."

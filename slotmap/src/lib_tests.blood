@@ -1,0 +1,148 @@
+namespace slotmap_port
+
+/// A struct of Blood has copies unless it holds what has none.
+priv struct NoClone { priv held: std.sync.Shared<()> }
+
+priv fn no_clone() -> NoClone { NoClone { held: std.sync.Shared.new(()) } }
+
+impl std.Ends for NoClone {
+    fn end(move x: Self) {
+        let NoClone { held } = move x
+        held.release()
+    }
+}
+
+impl std.Eq for NoClone { fn eq(a: Self, b: Self) -> bool { let _ = a; let _ = b; true } }
+
+test "tests::iters_cloneable" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.SlotMap.new<NoClone>()
+        defer sm.release()
+        let hsm = slotmap.HopSlotMap.new<NoClone>()
+        defer hsm.release()
+        let dsm = slotmap.DenseSlotMap.new<NoClone>()
+        defer dsm.release()
+        let scm = slotmap.SecondaryMap.new<NoClone>()
+        defer scm.release()
+        let sscm = slotmap.SparseSecondaryMap.new<NoClone>()
+        defer sscm.release()
+        std.Ends.end(move scm.insert(sm.insert(no_clone()), no_clone()))
+        std.Ends.end(move sscm.insert(hsm.insert(no_clone()), no_clone()))
+        let _ = dsm.insert(no_clone())
+
+        { let all = sm.keys(); all.duplicate().release(); all.release() }
+        { let all = sm.values(); all.duplicate().release(); all.release() }
+        { let all = sm.iter(); all.duplicate().release(); all.release() }
+        { let all = hsm.keys(); all.duplicate().release(); all.release() }
+        { let all = hsm.values(); all.duplicate().release(); all.release() }
+        { let all = hsm.iter(); all.duplicate().release(); all.release() }
+        { let all = dsm.keys(); all.duplicate().release(); all.release() }
+        { let all = dsm.values(); all.duplicate().release(); all.release() }
+        { let all = dsm.iter(); all.duplicate().release(); all.release() }
+        { let all = scm.keys(); all.duplicate().release(); all.release() }
+        { let all = scm.values(); all.duplicate().release(); all.release() }
+        { let all = scm.iter(); all.duplicate().release(); all.release() }
+        { let all = sscm.keys(); all.duplicate().release(); all.release() }
+        { let all = sscm.values(); all.duplicate().release(); all.release() }
+        { let all = sscm.iter(); all.duplicate().release(); all.release() }
+    }
+}
+
+// Differs: `malicious.version.get()` is private, so the version is taken from the number that `as_ffi` gives.
+test "tests::key_serde" {
+    provide { slotmap.Rust } {
+        // Check round-trip through serde.
+        let sm = slotmap.SlotMap.new<i32>()
+        defer sm.release()
+        let k = sm.insert(42)
+        let ser = slotmap.key_to_json(k)?
+        let de = slotmap.key_from_json(ser)?
+        assert k.eq(de)
+
+        // Even if a malicious entity sends up even (unoccupied) versions in the
+        // key, we make the version point to the occupied version.
+        let malicious = slotmap.key_data_from_json(r#"{"idx":0,"version":4}"#)?
+        assert malicious.as_ffi() >> 32 == 5
+    }
+}
+
+test "src/lib.rs - (line 43)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.SlotMap.new<str>()
+        let foo = sm.insert("foo") // Key generated on insert.
+        let bar = sm.insert("bar")
+        assert slotmap.slotmap_at(sm, foo) == "foo"
+        assert slotmap.slotmap_at(sm, bar) == "bar"
+
+        let _ = sm.remove(bar)
+        let reuse = sm.insert("reuse") // Space from bar reused.
+        assert sm.contains_key(bar) == false // After deletion a key stays invalid.
+
+        let sec = slotmap.SecondaryMap.new<str>()
+        defer sec.release()
+        let _ = sec.insert(foo, "noun") // We provide the key for secondary maps.
+        let _ = sec.insert(reuse, "verb")
+
+        for (key, val) in sm.into_iter() { let _ = "$val is a ${slotmap.secondary_at(sec, key)}" }
+    }
+}
+
+@derive(Copy)
+priv struct Player {}
+
+test "src/lib.rs - (line 172)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.PlayerMap.with_key<Player>()
+        sm.release()
+    }
+}
+
+test "src/lib.rs - Key::null (line 362)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.SlotMap.new<i32>()
+        defer sm.release()
+        let k = sm.insert(42)
+        let nk = slotmap.DefaultKey.null()
+        assert nk.is_null()
+        assert !k.eq(nk)
+        assert sm.get(nk) is .None
+    }
+}
+
+test "src/lib.rs - Key::is_null (line 380)" {
+    provide { slotmap.Rust } {
+        let a = slotmap.my_key_null()
+        let b = slotmap.MyKey.default()
+        assert a.eq(b)
+        assert slotmap.my_key_is_null(a)
+    }
+}
+
+test "src/lib.rs - Key::data (line 396)" {
+    provide { slotmap.Rust } {
+        let dk = slotmap.DefaultKey.null()
+        let mk = slotmap.my_key_null()
+        assert dk.data().eq(slotmap.my_key_data(mk))
+    }
+}
+
+test "src/lib.rs - new_key_type (line 415)" {
+    provide { slotmap.Rust } {
+        let users = slotmap.UserMap.with_key<str>()
+        defer users.release()
+        let rockets = slotmap.RocketMap.with_key<str>()
+        defer rockets.release()
+        let bob: slotmap.UserKey = users.insert("bobby")
+        let apollo: slotmap.RocketKey = rockets.insert("apollo")
+        // Now this is a type error because rockets.get expects an RocketKey:
+        // rockets.get(bob);
+
+        // If for some reason you do end up needing to convert (e.g. storing
+        // keys of multiple slot maps in the same data structure without
+        // boxing), you can use KeyData as an intermediate representation. This
+        // does mean that once again you are responsible for not using the wrong
+        // key on the wrong slot map.
+        let keys = [slotmap.user_key_data(bob), slotmap.rocket_key_data(apollo)]
+        let _ = "${slotmap.user_at(users, slotmap.user_key_from(keys[0]))} likes rocket ${slotmap.rocket_at(rockets, slotmap.rocket_key_from(keys[1]))}"
+    }
+}

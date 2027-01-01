@@ -35,6 +35,8 @@ struct File {
     tokens: Vec<Token<'static>>,
     functions: Vec<Function>,
     macros: Vec<Helper<'static>>,
+    /// What is in `impl .. { .. }`.
+    impls: Vec<Range<usize>>,
 }
 
 struct Module {
@@ -62,10 +64,10 @@ impl Target {
     fn add(&mut self, path: &Path, dir: &Path, module: String) -> Result<(), String> {
         let source = std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
         let tokens = lex(Box::leak(source.into_boxed_str()), Language::Rust);
-        let (functions, macros) = (functions(&tokens), macros(&tokens));
+        let (functions, macros, impls) = (functions(&tokens), macros(&tokens), impls(&tokens));
         let file = self.files.len();
         let all = 0..tokens.len();
-        self.files.push(File { path: path.to_path_buf(), tokens: tokens.clone(), functions, macros });
+        self.files.push(File { path: path.to_path_buf(), tokens: tokens.clone(), functions, macros, impls });
         self.module(&tokens, all, file, dir, module)
     }
 
@@ -133,7 +135,7 @@ impl Target {
         let marked =
             |f: &&Function| file.tokens[f.attributes.clone()].iter().any(|t| t.text.ends_with("test"));
         let found = file.functions.iter().filter(tests).find(marked).or(file.functions.iter().find(tests))?;
-        let helpers = self.helpers(module.file, found);
+        let helpers = self.helpers(module, found);
         let mut count = assertions(&file.tokens, found.body.clone(), &helpers);
         // Quickcheck's tests say with a `bool` whether they hold.
         let signature = &file.tokens[found.at..found.body.start];
@@ -185,9 +187,11 @@ impl Target {
     }
 
     /// What a test can use of its file: functions that are no tests themselves, no methods and not inside of another one,
-    /// and macros.
-    fn helpers(&self, file: usize, test: &Function) -> Vec<Helper<'static>> {
-        let file = &self.files[file];
+    /// and macros. `new` of a type that the crate has in the same file is what the test tests, and no helper.
+    fn helpers(&self, module: &Module, test: &Function) -> Vec<Helper<'static>> {
+        let file = &self.files[module.file];
+        let of_the_crate =
+            |f: &Function| !module.range.contains(&f.at) && file.impls.iter().any(|i| i.contains(&f.at));
         let hidden = |f: &Function| {
             let mut around = file.functions.iter().filter(|other| other.body.contains(&f.at));
             around.any(|other| other.at != test.at)
@@ -199,6 +203,7 @@ impl Target {
         let functions =
             file.functions.iter().filter(|f| !is_test(f) && !hidden(f) && !is_method(f) && f.at != test.at);
         functions
+            .filter(|f| !of_the_crate(f))
             .map(|f| Helper { name: f.name, body: f.body.clone() })
             .chain(file.macros.iter().cloned())
             .collect()
@@ -235,6 +240,16 @@ fn macros(tokens: &[Token<'static>]) -> Vec<Helper<'static>> {
     let is_rules = |t: &[Token]| t[0].is("macro_rules") && t[1].is("!") && t[2].kind == Kind::Word;
     let starts = (0..tokens.len().saturating_sub(3)).filter(|&i| is_rules(&tokens[i..]));
     starts.map(|i| Helper { name: tokens[i + 2].text, body: i + 3..closing(tokens, i + 3) }).collect()
+}
+
+/// The bodies of `impl` blocks: not `impl Trait` in a signature.
+fn impls(tokens: &[Token]) -> Vec<Range<usize>> {
+    let starts = |at: usize| {
+        let before = at.checked_sub(1).map(|i| &tokens[i]);
+        tokens[at].is("impl")
+            && before.is_none_or(|t| ["{", "}", ";", "]", "unsafe"].iter().any(|mark| t.is(mark)))
+    };
+    (0..tokens.len()).filter(|&at| starts(at)).filter_map(|at| body(tokens, at + 1)).collect()
 }
 
 /// The names of the functions in the files that anybody may call: `pub fn`, and what a `pub trait` has.
@@ -379,6 +394,18 @@ mod tests {
     fn a_method_is_no_helper() {
         let source = "impl S { fn first(&self) { assert!(1); } } #[test] fn t() { let (first, x) = y; assert!(first); }";
         assert_eq!(count("method", source, "t"), Some((1, false)));
+    }
+
+    #[test]
+    fn a_function_of_the_crates_types_is_no_helper() {
+        let source = "impl S { pub fn new() -> S { assert!(1); S::with(2) } pub fn with(x: u8) {} }
+            mod tests { impl Own { fn made() { assert!(2); } } #[test] fn t() { S::new(); Own::made(); assert!(3); } }";
+        let (target, dir) = target("crate", &[("src/lib.rs", source)]);
+        let found = target.find("tests::t", &dir).unwrap();
+        assert_eq!(
+            (found.assertions, found.calls.contains("new"), found.calls.contains("with")),
+            (2, true, false)
+        );
     }
 
     #[test]
