@@ -1,4 +1,4 @@
-# See docs/porting.md. The commit is the one that the published version was made of.
+# See docs/add-crate.md. The commit is the one that the published version was made of.
 [upstream]
 name = "dashmap"
 version = "6.2.1"

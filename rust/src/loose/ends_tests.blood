@@ -1,0 +1,33 @@
+namespace rust_tests.loose
+
+test "a result that calls Blood when it ends" {
+    provide { rust.Rust } {
+        rust.at_end((), { _ => let _ = rust.names(5) })
+        let all = rust.tickets(100, 5)
+        assert all.len() == 5
+        for i in 0..5 { assert all[i].id == 100 + i }
+        // The result of the inner call needs more room than the thread has kept, and other blocks.
+        rust.at_end((), { _ => let _ = rust.names(3000) })
+        let all = rust.tickets(100, 500)
+        for i in 0..all.len() { assert all[i].id == 100 + i }
+    }
+}
+
+test "an argument that calls Blood when it ends" {
+    provide { rust.Rust } {
+        let tickets = [rust.Number { id: 1 }, rust.Number { id: 2 }]
+        rust.at_end((), { _ => let _ = rust.names(2) })
+        let all = rust.labels(tickets)
+        assert all == ["ticket 1", "ticket 2"]
+        // The buffers are still there for the next one.
+        assert rust.names(1) == ["name 0"]
+    }
+}
+
+test "what a closure gets calls Blood when it ends" {
+    provide { rust.Rust } {
+        rust.at_end((), { _ => let _ = rust.names(5) })
+        let sum = rust.with_tickets(100, 5, { move all => all[0].id + all[4].id + rust.names(3).len() })
+        assert sum == 207
+    }
+}

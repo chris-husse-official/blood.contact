@@ -1,0 +1,19 @@
+[package]
+name = "rust"
+version = "0.0.0"
+edition = "2024"
+
+# Of the crates of others only serde, whose traits the driver knows: what they need beyond that is tested with them.
+[dependencies]
+plainlib = { path = "../../conformance/plainlib" }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.145"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }
+
+# On purpose: `cargo blood build` has to override it, or a panic would kill the Blood process.
+[profile.release]
+panic = "abort"
+
+[workspace]

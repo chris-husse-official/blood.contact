@@ -1,7 +1,7 @@
 # The bridge: how Blood calls a Rust crate
 
 What the code does now: `driver/`, `cargo-blood/`, and in the fork of Blood `compiler/rustimport/` and `std/rust/`. The
-[design](superpowers/specs/2026-12-30-blood-rust-interop-design.md) says why it is so, [porting.md](porting.md) how a crate is brought over,
+[design](superpowers/specs/2026-12-30-blood-rust-interop-design.md) says why it is so, [add-crate.md](add-crate.md) how a crate is brought over,
 [status.md](status.md) what works and what does not. Where the design says something else, this page holds.
 
 `schema_version` of the view is **8** (`RUST_VIEW_SCHEMA` in the fork). It stands for the calling convention as well: another number is refused,
@@ -234,6 +234,7 @@ What a crate's author and a Blood program can rely on: safe Blood code causes no
 
 ## 7. Changing the bridge
 
+- Everything new, and every bug, has its smallest case in `rust/`, the crate that the gates run: [add-crate.md](add-crate.md#the-crate-rust). What has to be refused goes into `rust/refused/`.
 - A new kind of value: try it in every column of the table above, inside a closure, and in an `async` function. Add it to `LEAVES` or `BORROWS` in `e2e/kinds/generate.py`, and run `just kinds`.
 - No name of a crate or of a test in the driver, the compiler or `std`.
 - A new need of a type parameter: a row in `TRAITS` of `erased.rs`, an arm in `blood_trait` and in `glue_source` of `compiler/rustimport/elements.blood`.

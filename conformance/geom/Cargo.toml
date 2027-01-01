@@ -5,3 +5,7 @@ edition = "2021"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }
+
+# The driver's own tests read this module of our crate `rust` by itself.
+[lib]
+path = "../../rust/bridge/src/geom.rs"

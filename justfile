@@ -1,4 +1,4 @@
-# `just rust` after a change in Rust, `just test` after a change in Blood, `just full` before a commit.
+# `just check` while you work, `just port <crate>` when you work on a crate, `just verify` before a merge.
 
 set positional-arguments
 
@@ -33,19 +33,13 @@ check *ARGS:
 verify *ARGS:
     omc/bin/verify "$@"
 
-# Our own bridge crates in `conformance/`, each with the packages of `e2e/` that import it. They cover the bridge, and only
-# they are in the gates.
+# Our own bridge crates, each with its package and the others that import it. `rust` has the smallest case of everything
+# that the bridge can do, `kinds` is made by a program, and `kept` has a mark that holds for a whole crate. The gates test
+# the bridge with these alone.
 own := "
-geom geom refused
-shapes shapes
-threads threads refused-threads
-kinds kinds
-lend lend refused-lend
-nested nested
-forms forms refused-forms
-calls calls refused-calls plugin
-loose loose
-kept kept refused-kept
+rust rust rust/refused e2e/plugin e2e/wasm
+kinds e2e/kinds
+kept e2e/kept e2e/refused-kept
 "
 
 # Bridges to crates of others, beside those with a directory at the root. `just port <package>` runs them, no gate does.
@@ -73,7 +67,7 @@ rust: _tools
     set -euo pipefail
     # Each crate has a target directory of its own, as cargo lets only one build at a time into one.
     while read -r crate packages; do
-        if [[ -n $crate ]]; then echo "$crate $(for package in $packages; do printf '%s ' "{{root}}/e2e/$package/rust-out"; done)"; fi
+        if [[ -n $crate ]]; then echo "$crate $(for package in $packages; do printf '%s ' "{{root}}/$package/rust-out"; done)"; fi
     done <<< "{{own}}" | sed 's/ *$//' | xargs -P 8 -L 1 "{{just_executable()}}" --justfile "{{justfile()}}" _bridge
 
 _bridge crate +outs:
@@ -91,7 +85,7 @@ packages:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "{{work_path}}"
-    awk -v suites="{{suites}}" 'NF { print suites "/" $2 }' <<< "{{own}}" \
+    awk -v root="{{root}}" 'NF { print root "/" $2 }' <<< "{{own}}" \
       | xargs -P 6 -I{} "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" _checked {}
 
 _checked dir:
@@ -121,6 +115,10 @@ _library crate package:
 [parallel]
 test: (_suites "x64") refused
 
+# No test of the bridge is lost either: after `test` has passed. `kinds` is made by a program
+_ratchet: _port-tool
+    cd "{{root}}" && target/release/port ratchet rust e2e/kept
+
 # `test`, and our own suites compiled by LLVM, without and with optimization
 [parallel]
 full: test (_suites "debug") (_suites "release") (_plugin "debug") (_plugin "release")
@@ -130,7 +128,7 @@ _suites mode:
     set -euo pipefail
     just() { "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" "$@"; }
     export -f just; export mode=$1
-    awk 'NF { print $2 }' <<< "{{own}}" | xargs -P 32 -I{} bash -c 'just _suite {} "$mode"'
+    awk -v root="{{root}}" 'NF { dir = name = $2; sub("/?[^/]*$", "", dir); sub(".*/", "", name); print name, root "/" dir }' <<< "{{own}}" | xargs -P 32 -L 1 bash -c 'just _suite "$0" "$mode" "$1"'
 
 # The suites of one crate, when you work on it: `just port indexmap`, or with `full` in all three modes. No gate runs them
 port crate how="x64": _tools
@@ -140,7 +138,7 @@ port crate how="x64": _tools
     case $2 in x64) modes=x64 ;; full) modes="x64 debug release" ;; *) echo "port: \`$2\` is neither \`x64\` nor \`full\`"; exit 1 ;; esac
     line=$(awk -v package="$1" 'NF && $2 == package' <<< "{{others}}")
     dirs=() refused=()
-    if [[ -d {{root}}/$1/bridge ]]; then
+    if [[ -d {{root}}/$1/bridge && $1 != rust ]]; then
         outs=("{{root}}/$1/rust-out")
         if [[ $1 == indexmap ]]; then outs+=("{{root}}/e2e/maps/rust-out" "{{root}}/e2e/refused-maps/rust-out"); refused+=(refused-maps); fi
         # Of a crate that has a line in `others` too, the refused uses belong to that one.
@@ -160,12 +158,12 @@ port crate how="x64": _tools
         if [[ $1 == formats ]]; then (cd "{{root}}/conformance" && cargo test --quiet --release -p formats -p heap); fi
     fi
     if ((${#dirs[@]} == 0)); then echo "port: there is no crate \`$1\`. \`just ports\` lists them"; exit 1; fi
-    for package in "${refused[@]}"; do just _refused "$package"; done
+    for package in "${refused[@]}"; do just _refused "e2e/$package"; done
     cd "{{root}}" && target/release/port ratchet "${dirs[@]}"
 
 # The names that `just port` takes
 ports:
-    @{ for bridge in "{{root}}"/*/bridge/Cargo.toml; do basename "$(dirname "$(dirname "$bridge")")"; done; awk 'NF { print $2 }' <<< "{{others}}"; } | sort -u
+    @{ for bridge in "{{root}}"/*/bridge/Cargo.toml; do basename "$(dirname "$(dirname "$bridge")")"; done | grep -vx rust; awk 'NF { print $2 }' <<< "{{others}}"; } | sort -u
 
 # Write `upstream.tests`: what the crate tests itself, in the version that its port.toml names. Fetches and runs them
 port-list crate: _port-tool
@@ -260,18 +258,18 @@ kinds depth="2" shards="all/8" modes="x64": _tools
 kinds-quick: _tools
     nice -n 19 python3 e2e/kinds/run.py --driver target/release/cargo-blood --blood "{{blood_path}}" --work "{{work_path}}/quick" --quick --refused "{{work_path}}/kinds/refused.tsv"
 
-# Compare what our own `e2e/refused*/` expect Blood to refuse with what it refuses, by line and error code
+# Compare what our own packages of refused uses expect Blood to refuse with what it refuses, by file, line and error code
 refused:
-    @cd "{{root}}/e2e" && tr ' ' '\n' <<< "{{own}}" | grep '^refused' | xargs -P 16 -I{} "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" _refused {}
+    @tr ' ' '\n' <<< "{{own}}" | grep refused | xargs -P 16 -I{} "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" _refused {}
 
 _refused package:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "{{work_path}}"
-    cd "{{root}}/e2e/$1"
-    said=$(nice -n 10 "{{blood_path}}" check --db "{{work_path}}/$1" < /dev/null 2>&1) || true
-    want=$(sed -nE '/\/\/ refused: /{=;s/.*refused: //p}' src/refused.blood | paste -d ' ' - -)
-    got=$(sed -nE 's/^\[[a-z]+\] (rejected|unsupported) ([a-z_]+): .* (at|\(in) src\/refused\.blood:([0-9]+):.*$/\4 \2/p' <<< "$said" | sort -n)
+    cd "{{root}}/$1"
+    said=$(nice -n 10 "{{blood_path}}" check --db "{{work_path}}/${1//\//-}" < /dev/null 2>&1) || true
+    want=$(grep -noE '// refused: .*' src/*.blood /dev/null | sed -E 's/^src\/([^:]*):([0-9]+):\/\/ refused: /\1 \2 /' | sort)
+    got=$(sed -nE 's/^\[[a-z]+\] (rejected|unsupported) ([a-z_]+): .* (at|\(in) src\/([a-z_]+\.blood):([0-9]+):.*$/\4 \5 \2/p' <<< "$said" | sort)
     if [[ -z $want || $want != "$got" ]]; then
         printf '%s: FAILED: expected (<) and actual (>) refusals differ\n' "$1"
         diff <(echo "$want") <(echo "$got") || true
@@ -440,15 +438,16 @@ loop-time:
     # A copy with a database of its own, so that no other run can disturb this one, and a run that is stopped leaves no
     # edit behind.
     copy="{{work_path}}/loop-time"
-    mkdir -p "$copy/e2e/geom/src"
-    rm -f "$copy/e2e/geom/src/"*.blood
-    cp -rp "{{root}}/e2e/geom/." "$copy/e2e/geom"
-    # The view names the sources of the crate by their place next to `e2e`.
-    ln -sfn "{{root}}/conformance" "$copy/conformance"
-    file="$copy/e2e/geom/src/geom_tests.blood" original="{{root}}/e2e/geom/src/geom_tests.blood"
-    line='assert geom.midpoint(at(1.0, -2.0), at(2.0, 4.0)) == at(1.5, 1.0)'
+    mkdir -p "$copy/e2e/rust"
+    rm -rf "$copy/e2e/rust/src"
+    cp -rp "{{root}}/rust/"{package.blood,src,rust-out} "$copy/e2e/rust"
+    # The view names the sources of the crate by their place next to the package.
+    ln -sfn "{{root}}/rust/bridge" "$copy/e2e/rust/bridge"
+    ln -sfn "{{root}}/conformance" "$copy/e2e/conformance"
+    file="$copy/e2e/rust/src/geom/geom_tests.blood" original="{{root}}/rust/src/geom/geom_tests.blood"
+    line='assert rust.midpoint(at(1.0, -2.0), at(2.0, 4.0)) == at(1.5, 1.0)'
     if ! grep -qF "$line" "$original"; then echo "loop-time: the line to change is not in $original"; exit 1; fi
-    suite() { "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="$copy" suites="$copy/e2e" _suite geom x64; }
+    suite() { "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="$copy" _suite rust x64 "$copy/e2e"; }
     # The first run is not timed: it makes the database if there is none.
     suite
     failed=0
@@ -458,8 +457,8 @@ loop-time:
         for i in 1 2 3 4 5; do
             # A number that no earlier run has seen, so that nothing about this version is stored.
             n=$(($(date +%s) * 10 + i))
-            sed "s/$line/assert geom.midpoint(at($n.0, -2.0), at($n.0, 4.0)) == at($n.0, 1.0)/" "$original" > "$file"
-            if [[ $what == "a new test" ]]; then printf '\ntest "number %s" { provide { geom.Rust } { assert geom.midpoint(at(%s.0, 0.0), at(%s.0, 2.0)) == at(%s.0, 1.0) } }\n' $n $n $n $n >> "$file"; fi
+            sed "s/$line/assert rust.midpoint(at($n.0, -2.0), at($n.0, 4.0)) == at($n.0, 1.0)/" "$original" > "$file"
+            if [[ $what == "a new test" ]]; then printf '\ntest "number %s" { provide { rust.Rust } { assert rust.midpoint(at(%s.0, 0.0), at(%s.0, 2.0)) == at(%s.0, 1.0) } }\n' $n $n $n $n >> "$file"; fi
             start=$(date +%s%N)
             suite
             ms=$((($(date +%s%N) - start) / 1000000))
@@ -495,9 +494,12 @@ _wasm-libraries:
     set -euo pipefail
     just() { "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" "$@"; }
     export -f just
-    printf '%s\n' geom shapes threads kinds lend nested loose calls | xargs -P 8 -I{} bash -c 'just _wasm-suite-library {}'
-    just _wasm-library shapes wasm32-wasip1 "{{root}}/e2e/wasm/rust-wasi"
-    just _wasm-library shapes wasm32-unknown-unknown "{{root}}/e2e/wasm/rust-web"
+    just _wasm-suite-library kinds & kinds=$!
+    just _wasm-port-library rust
+    wait "$kinds"
+    cd "{{root}}/rust/bridge"
+    "{{root}}/target/release/cargo-blood" blood build --target wasm32-wasip1 --out "{{root}}/e2e/wasm/rust-wasi"
+    "{{root}}/target/release/cargo-blood" blood build --target wasm32-unknown-unknown --out "{{root}}/e2e/wasm/rust-web"
 
 _wasm-port-library crate:
     cd "{{root}}/{{crate}}/bridge" && "{{root}}/target/release/cargo-blood" blood build --target wasm32-wasip1 --out "{{work_path}}/wasm/{{crate}}/rust-wasi"
@@ -505,7 +507,7 @@ _wasm-port-library crate:
 _wasm-suite-library package: (_wasm-library package "wasm32-wasip1" (work_path / "wasm" / package / "rust-wasi"))
 
 [parallel]
-_wasm-all: (_wasm-suite "geom") (_wasm-suite "shapes") (_wasm-suite "threads") (_wasm-suite "kinds") (_wasm-suite "lend") (_wasm-suite "nested") (_wasm-suite "loose") (_wasm-suite "calls") _wasm-ends _wasm-web
+_wasm-all: (_wasm-suite "rust" root) (_wasm-suite "kinds") _wasm-ends _wasm-web
 
 # One crate's suite on wasm32, when you work on it: `just port-wasm indexmap`. Not for what needs sockets or a C library
 port-wasm crate: _tools _wasm-host

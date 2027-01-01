@@ -1,0 +1,87 @@
+/// References to objects smaller than a word: Rust keeps them at any address that suits them.
+namespace rust_tests.lend
+
+test "references to objects of 12 bytes" {
+    provide { rust.Rust } {
+        let lists = rust.Lists.new(3)
+        defer rust.Lists.release(move lists)
+        let (ends, kinds): (u32, u32) = (0, 0)
+        for t in lists.tokens() {
+            ends += t.end()
+            kinds += t.kind()
+        }
+        assert ends == 45 && kinds == 3
+        let assert .Some(a) = lists.token(0)
+        let assert .Some(b) = lists.token(1)
+        let own = rust.LendToken.new(9, 15, 1)
+        defer rust.LendToken.release(move own)
+        assert rust.is_before(a, b) && !rust.is_before(b, a) && rust.is_before(b, own) && !rust.is_before(own, b)
+        assert rust.end_of(.Some(own.as_ref())) == 16 && rust.end_of(lists.token(2)) == 25 && rust.end_of(.None) == 0
+        let copy = b.duplicate()
+        assert copy.end() == 15 && copy.kind() == 1
+        copy.release()
+    }
+}
+
+test "references to objects of 2 bytes" {
+    provide { rust.Rust } {
+        let lists = rust.Lists.new(5)
+        defer rust.Lists.release(move lists)
+        let light: u8 = 0
+        for p in lists.pixels() { light += p.light() }
+        assert light == 10
+        let own = rust.Pixel.new(3, 0)
+        defer rust.Pixel.release(move own)
+        let assert .Some(p) = lists.pixel(1)
+        assert own.lighter(p).light() == 3 && p.lighter(own).light() == 3 && own.is_lighter(p) && !p.is_lighter(own) && !p.is_lighter(p) && p.light() == 1 && p.alpha() == 255
+        assert rust.light_of(.Some(own.as_ref())) == 3 && rust.light_of(lists.pixel(4)) == 4 && rust.light_of(.None) == 0
+    }
+}
+
+test "references to objects without bytes" {
+    provide { rust.Rust } {
+        let lists = rust.Lists.new(4)
+        defer rust.Lists.release(move lists)
+        let seen: u64 = 0
+        for m in lists.marks() { if m.seen() { seen += 1 } }
+        assert seen == 4 && lists.mark(3) is .Some(_) && lists.mark(4) is .None && !rust.has_mark(.None) && rust.has_mark(lists.mark(0))
+    }
+}
+
+/// `&self` methods and `&` arguments get the object from a `&mut` as well.
+test "`&mut` of small objects" {
+    provide { rust.Rust } {
+        let lists = rust.Lists.new(4)
+        defer rust.Lists.release(move lists)
+        let assert .Some(token) = lists.token_mut(1)
+        token.grow(2)
+        assert token.end() == 17 && token.kind() == 1 && rust.is_before(token, token) == false
+        token.release()
+        let assert .Some(pixel) = lists.pixel_mut(3)
+        pixel.set(77)
+        let own = rust.Pixel.new(3, 0)
+        assert pixel.light() == 77 && !own.is_lighter(pixel) && pixel.is_lighter(own)
+        own.release()
+        pixel.release()
+        let assert .Some(mark) = lists.mark_mut(2)
+        assert mark.touch() && mark.seen()
+        mark.release()
+        assert lists.token(1) is .Some(t) && t.end() == 17 && lists.pixel(3) is .Some(p) && p.light() == 77
+    }
+}
+
+/// Rust gets the bytes of such an object, whatever its size, and Blood keeps its own.
+test "copy objects of any size" {
+    provide { rust.Rust } {
+        let (a, b) = (rust.Uneven.new(1, 23, 45), rust.Uneven.new(255, 4_000_000_000, 254))
+        assert a.number() == 12_345 && a.turned().number() == 452_301 && a.turned().turned().number() == a.number()
+        assert b.number() == 400_002_550_254
+        let (w, n) = (rust.Wide.new(10, 9), rust.Nothing.new())
+        assert w.sum() == 28 && w.first() == 10 && n.count(n) == 2
+        assert rust.copies(a, w, b, n, .Some(a), .Some(w), "end") == "12345 28 400002550254 2 Some(12345) Some(28) end"
+        assert rust.copies(b, w, a, n, .None, .None, "") == "400002550254 28 12345 2 None None "
+        let all: u64 = 0
+        for one in [a, a.turned(), a] { all += one.number() }
+        assert all == 12_345 + 452_301 + 12_345
+    }
+}

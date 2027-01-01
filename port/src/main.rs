@@ -1,5 +1,5 @@
 //! Keeps the ports of Rust crates honest: every test of a crate has its test in Blood, or a reason why it has none.
-//! `docs/porting.md` says how a port is laid out and what the rules are.
+//! `docs/add-crate.md` says how a port is laid out and what the rules are.
 
 mod blood;
 mod count;

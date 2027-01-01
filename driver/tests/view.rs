@@ -78,8 +78,11 @@ fn view_geom() {
     assert_eq!(skipped(&view, "Polygon::debug_dump"), "marked `blood::skip`");
 
     let sources = sources(&out, &view);
-    let ends: Vec<_> = sources.iter().map(|s| s.rsplit_once("/conformance/").unwrap().1).collect();
-    assert_eq!(ends, ["Cargo.lock", "Cargo.toml", "geom/Cargo.toml", "geom/src/lib.rs"]);
+    let root = manifest_dir().join("..").canonicalize().unwrap();
+    let ends: Vec<_> = sources.iter().map(|s| out.join(s).canonicalize().unwrap()).collect();
+    let ends: Vec<_> = ends.iter().map(|s| s.strip_prefix(&root).unwrap().to_str().unwrap()).collect();
+    let want = ["conformance/Cargo.lock", "conformance/Cargo.toml", "conformance/geom/Cargo.toml", "rust/bridge/src/geom.rs"];
+    assert_eq!(ends, want);
 }
 
 #[test]

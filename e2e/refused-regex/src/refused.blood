@@ -1,4 +1,4 @@
-/// What Blood must refuse while something borrows from a regex or a text: see `e2e/refused`. Everything else here has
+/// What Blood must refuse while something borrows from a regex or a text: see `rust/refused`. Everything else here has
 /// to be accepted.
 namespace refusedregexapp
 

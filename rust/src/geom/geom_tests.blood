@@ -1,0 +1,89 @@
+/// The boundary to the Rust crate `geom`: plain data, typed errors, objects that Rust owns, panics.
+namespace rust_tests.geom
+
+priv fn at(x: f64, y: f64) -> rust.Point { rust.Point { x, y } }
+
+/// A polygon without points.
+priv fn polygon(name: str) -> rust.Polygon needs { rust.Rust } {
+    let assert .Ok(p) = try rust.Polygon.new(name)
+    p
+}
+
+test "plain_data_by_value" {
+    provide { rust.Rust } {
+        assert rust.midpoint(at(1.0, -2.0), at(2.0, 4.0)) == at(1.5, 1.0)
+    }
+}
+
+test "object_calls_and_results" {
+    provide { rust.Rust } {
+        let p = polygon("square")
+        defer rust.Polygon.release(move p)
+        assert p.winding() == .Degenerate
+        p.push(at(0.0, 0.0))
+        p.extend([at(1.0, 0.0), at(1.0, 1.0), at(0.0, 1.0)])
+        assert p.len() == 4 && p.area()? == 1.0 && p.winding() == .CounterClockwise
+        assert p.point(2) == .Some(at(1.0, 1.0)) && p.point(4) == .None
+        // An empty slice has no address that Rust may use.
+        p.extend([])
+        assert p.len() == 4
+    }
+}
+
+test "errors_are_typed" {
+    provide { rust.Rust } {
+        match try rust.Polygon.new("") {
+            .Ok(p) => { p.release(); assert false }
+            .Err(e) => assert e == .EmptyName
+        }
+        let p = polygon("é")
+        defer rust.Polygon.release(move p)
+        p.push(at(0.0, 0.0))
+        assert (try p.area()) is .Err(e) && e == .TooFewPoints { have: 1 }
+    }
+}
+
+/// Points of any bits cross as a slice and as words, and come back unchanged.
+test "points_roundtrip" (seed: u64) {
+    provide { rust.Rust } {
+        let rng = std.rand.seeded(seed)
+        // A NaN with a payload and an infinity; a negative zero and the smallest number.
+        let sent: Vec<rust.Point> = [at(std.f64.from_bits(0x7ff8000000abcdef), std.f64.from_bits(0xfff0000000000000)), at(-0.0, std.f64.from_bits(1))]
+        for _ in 0..seed * 3 { sent.push(at(std.f64.from_bits(rng.next()), std.f64.from_bits(rng.next()))) }
+        let p = polygon("points")
+        defer rust.Polygon.release(move p)
+        p.extend(sent)
+        for q in sent { p.push(q) }
+        assert p.len() == 2 * sent.len() && p.point(p.len()) is .None
+        for i in 0..p.len() {
+            let want = sent[i % sent.len()]
+            assert p.point(i) is .Some(got) && got.x.to_bits() == want.x.to_bits() && got.y.to_bits() == want.y.to_bits()
+        }
+    }
+}
+
+/// Rust changes the object through `&self`, so Blood must never look at a copy.
+test "object_stays_one_object" {
+    provide { rust.Rust } {
+        let kept: Option<rust.Polygon> = .Some(polygon("kept"))
+        if kept is .Some(p) { p.touch() }
+        if kept is .Some(p) { assert p.touches() == 1 }
+        if move kept is .Some(p) { p.release() }
+        let many = Vec.new_linear<rust.Polygon>()
+        for _ in 0..3 { many.push_linear(polygon("one of many")) }
+        for p in many { p.touch() }
+        many[1].push(at(0.0, 0.0))
+        assert many[0].touches() == 1 && many[1].touches() == 1 && many[1].len() == 1 && many[2].len() == 0
+        Vec.drain_with(move many) { move p => rust.Polygon.release(move p) }
+    }
+}
+
+test "one_allocation_per_object_none_per_call" {
+    provide { rust.Rust } {
+        let before = std.perf.heap_allocs()
+        let drops = rust.DropCounter.new()
+        for _ in 0..100 { assert drops.drops() == 0 }
+        assert std.perf.heap_allocs() == before + 1
+        drops.release()
+    }
+}

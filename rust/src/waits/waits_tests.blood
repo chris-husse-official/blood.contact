@@ -1,0 +1,87 @@
+/// `async` functions of Rust. Everything waits for a gate that the test opens, so nothing depends on time.
+namespace rust_tests.waits
+
+priv const LONG: std.time.Duration = std.time.seconds(3600)
+
+/// What a program writes that runs `run`, and which ends with a trap.
+priv fn trapped(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("still running") ?? ()
+    }?
+    std.test.assert_msg(std.sys.wait_exit(status) is .Code(code) && code == 101, "status $status: $said")
+    std.test.assert_msg(!said.contains("still running"), said)
+    said
+}
+
+test "a call waits for its future" {
+    provide { rust.Rust } {
+        let gate = rust.Gate.new()
+        defer rust.Gate.release(move gate)
+        gate.open()
+        assert gate.pass() == 0 && gate.pass() == 1 && gate.passed() == 2
+        assert rust.told_later(gate, "text", 10)? == "TEXT"
+        assert (try rust.told_later(gate, "", 10)) is .Err(e) && e == .Empty
+        assert (try rust.told_later(gate, "too long", 5)) is .Err(e) && e == .Long { by: 3 }
+    }
+}
+
+test "an operation goes on by itself" {
+    provide { rust.Rust } {
+        // needs threads
+        let gate = rust.Gate.new()
+        let waiting = [gate.start_pass() for _ in 0..20]
+        for one in waiting { assert !one.is_finished() && !one.wait_timeout(std.time.nanos(1)) }
+        assert gate.passed() == 0
+        gate.open()
+        let sum: u64 = 0
+        for one in move waiting { sum += one.wait() }
+        assert sum == 190 && gate.passed() == 20
+        gate.release()
+    }
+}
+
+test "the first of several" {
+    provide { rust.Rust } {
+        // needs threads
+        let (shut, open) = (rust.Gate.new(), rust.Gate.new())
+        let (a, b) = (shut.start_pass(), open.start_pass())
+        assert (try rust.wait_any([a.pending(), b.pending()], .Some(std.time.nanos(1)))) == .Ok(.None)
+        open.open()
+        assert (try rust.wait_any([a.pending(), b.pending()], .Some(LONG))) == .Ok(.Some(1))
+        assert b.is_finished() && !a.is_finished()
+        assert b.wait() == 0
+        a.cancel()
+        shut.open()
+        // The one that was cancelled never passes.
+        assert shut.pass() == 0
+        shut.release()
+        open.release()
+    }
+}
+
+test "values of any type wait in Rust" {
+    provide { rust.Rust } {
+        // needs threads
+        let gate = rust.Gate.new()
+        let kept = rust.start_kept_later(gate, ("a text that is too long to be kept in place", [1u64, 2, 3]))
+        let lost = rust.start_kept_later(gate, "another text that is too long to be kept in place")
+        lost.cancel()
+        gate.open()
+        assert kept.wait() == ("a text that is too long to be kept in place", [1u64, 2, 3])
+        gate.release()
+    }
+}
+
+test "a panic traps where Blood waits" {
+    provide { std.test.TrapChild, std.os.Libc, rust.Rust } {
+        let said = trapped() {
+            let gate = rust.Gate.new()
+            let bad = rust.start_panics_later(gate)
+            gate.open()
+            let _ = bad.wait()
+            gate.release()
+        }?
+        assert said.contains("behind the gate")
+    }
+}

@@ -135,8 +135,8 @@ its own through a pointer (`&mut dyn FnMut`), as it has to call Blood's; "Rust, 
 
 ## What a call allocates in Blood
 
-Exact, and the same on every machine, so these are tests, part of `just test`: `e2e/speed/src/speed_tests.blood`,
-`borrows_allocate_nothing` in `e2e/lend` and `values_and_keys_allocate_nothing` in `e2e/generic`.
+Exact, and the same on every machine, so these are tests: `borrows_allocate_nothing` in `rust/src/lend`, which the gates run,
+`e2e/speed/src/speed_tests.blood` (`just port speed`) and `values_and_keys_allocate_nothing` in `e2e/generic` (`just port generic`).
 
 | Argument or result | Allocations |
 | --- | ---: |

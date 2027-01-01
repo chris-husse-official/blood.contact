@@ -89,16 +89,16 @@ pub fn names(dir: &Path) -> Vec<String> {
     names
 }
 
-fn manifest_dir() -> &'static Path {
+pub fn manifest_dir() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
 /// A built conformance crate. The library and the view are in `out`. With `BLOOD_BUILT=1`, as the gates set it after
-/// `just build`, they are copies of what that has built with this very driver. Otherwise they are built from nothing.
+/// `just build`, they are copies of what that has built with this very driver, if it has. Otherwise they are built from nothing.
 pub fn built(krate: &str) -> FreshDir {
-    let dir = fresh_dir(krate);
-    if std::env::var("BLOOD_BUILT").is_ok_and(|set| set == "1") {
-        let from = manifest_dir().join("../e2e").join(krate).join("rust-out");
+    let from = manifest_dir().join("../e2e").join(krate).join("rust-out");
+    if std::env::var("BLOOD_BUILT").is_ok_and(|set| set == "1") && from.is_dir() {
+        let dir = fresh_dir(krate);
         std::fs::create_dir(dir.join("out")).unwrap();
         for file in ["libblood_rust.a", "view.bview.json"] {
             std::fs::copy(from.join(file), dir.join("out").join(file))

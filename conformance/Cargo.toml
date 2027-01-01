@@ -1,7 +1,7 @@
 [workspace]
 members = [
-    "aio", "calls", "containers", "expose", "formats", "forms", "generic", "geom", "heap", "json", "kept", "kinds", "lend", "loose", "nested", "net", "plainlib", "regex", "rope", "shapes",
-    "speed", "sql", "threads", "tokenize", "web",
+    "aio", "containers", "expose", "formats", "generic", "geom", "heap", "json", "kept", "kinds", "nested", "net", "plainlib", "regex", "rope", "shapes",
+    "speed", "sql", "tokenize", "web",
 ]
 resolver = "3"
 

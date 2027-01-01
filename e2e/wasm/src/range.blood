@@ -2,10 +2,10 @@
 namespace wasmapp.range
 
 pub fn main() fails { std.sys.IoError } {
-    provide { std.sys.Host, shapes.Rust } {
+    provide { std.sys.Host, rust.Rust } {
         let most: u64 = 4294967295
-        std.sys.Stdio.write_out("${shapes.scalars(0, false, 0.0, most, 0)}\n")?
+        std.sys.Stdio.write_out("${rust.scalars(0, false, 0.0, most, 0)}\n")?
         // Cut off, it would be 0.
-        std.sys.Stdio.write_out("${shapes.scalars(0, false, 0.0, most + 1, 0)}\n")?
+        std.sys.Stdio.write_out("${rust.scalars(0, false, 0.0, most + 1, 0)}\n")?
     }
 }

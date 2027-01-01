@@ -1,0 +1,24 @@
+/// Lists of texts that Rust borrows for a call.
+namespace rust_tests.lend
+
+test "a list of texts is lent" {
+    provide { rust.Rust } {
+        assert rust.join(["a", "żółć", "", "日本"], "-") == "a-żółć--日本"
+        assert rust.join([], "-") == "" && rust.join([""], "-") == ""
+        let own = ["$i" for i in 0..1000]
+        assert rust.join(own, "").len() == 2890 && own.len() == 1000
+        assert rust.longest(["one", "three", "seven", "two"]) == (.Some(1), 16)
+        assert rust.longest([]) == (.None, 0)
+    }
+}
+
+test "two lists of texts, and an error" {
+    provide { rust.Rust } {
+        let table = rust.Table.default()
+        table.add(["a", "b", "c"])
+        let table = table.rename(["a", "c"], ["x", "z"])?
+        let names = table.names()
+        let failed = match try table.rename(["x", "q"], ["y", "y"]) { .Ok(it) => { it.release(); "" }, .Err(e) => e.message }
+        assert names == ["x", "b", "z"] && failed == "no q"
+    }
+}

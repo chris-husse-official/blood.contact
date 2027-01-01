@@ -1,0 +1,60 @@
+/// Enums that hold objects: `variant` takes one apart.
+namespace rust_tests.forms
+
+test "an entry is what it is" {
+    provide { rust.Rust } {
+        let slot = rust.OneSlot.new<str, i32>()
+        defer slot.release()
+        match slot.place("a").variant() {
+            .Taken(taken) => { taken.release(); std.test.fail_msg("nothing is there") }
+            .Free(free) => { assert free.key() == "a"; free.fill(1) }
+        }
+        match slot.place("a").variant() {
+            .Taken(taken) => { assert taken.get() == 1; assert taken.swap(2) == 1; taken.release() }
+            .Free(free) => { free.release(); std.test.fail_msg("it is taken") }
+        }
+        assert slot.value() == .Some(2)
+    }
+}
+
+/// What came, as a text. Every part is used once.
+priv fn said(move answer: rust.AnswerOf<str>) -> str needs { rust.Rust } {
+    match answer.variant() {
+        .Nothing => "nothing"
+        .Value(value) => value
+        .Both(token, value) => { let n = token.number(); token.release(); "$n $value" }
+        .Named { token, name, count } => { let n = token.number(); token.release(); "$n $name ${count ?? 0}" }
+        .Tokens(a, b) => { let (m, n) = (a.number(), b.number()); a.release(); b.release(); "$m $n" }
+    }
+}
+
+test "variants with any number of parts" {
+    provide { rust.Rust } {
+        let before = rust.live_tokens()
+        assert said(rust.answer(0, "x")) == "nothing"
+        assert said(rust.answer(1, "x")) == "x"
+        assert said(rust.answer(2, "x")) == "2 x"
+        assert said(rust.answer(3, "x")) == "3 three 33"
+        assert said(rust.answer(4, "x")) == "4 5"
+        // One that is not taken apart ends as before.
+        rust.answer(4, "x").release()
+        assert rust.live_tokens() == before
+    }
+}
+
+test "variants that borrow" {
+    provide { rust.Rust } {
+        let token = rust.FormToken.new(7)
+        defer token.release()
+        let (text, numbers): (str, Vec<u32>) = ("word", [1, 2])
+        let all: Vec<str> = []
+        for kind in 0..3u32 {
+            match rust.see(text, token, numbers, kind).variant() {
+                .Word(word) => all.push(word.to_owned())
+                .Token(token) => all.push("${token.number()}")
+                .Numbers(list) => all.push("${list.len()} ${list[1]}")
+            }
+        }
+        assert all == ["word", "7", "2 2"]
+    }
+}

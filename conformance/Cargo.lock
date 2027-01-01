@@ -189,10 +189,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
-name = "calls"
-version = "0.0.0"
-
-[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -399,10 +395,6 @@ dependencies = [
  "serde_yaml_ng",
  "toml",
 ]
-
-[[package]]
-name = "forms"
-version = "0.0.0"
 
 [[package]]
 name = "futures-channel"
@@ -789,10 +781,6 @@ name = "kinds"
 version = "0.0.0"
 
 [[package]]
-name = "lend"
-version = "0.0.0"
-
-[[package]]
 name = "libc"
 version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -818,15 +806,6 @@ name = "log"
 version = "0.4.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
-
-[[package]]
-name = "loose"
-version = "0.0.0"
-dependencies = [
- "plainlib",
- "serde",
- "serde_json",
-]
 
 [[package]]
 name = "lru"
@@ -1421,10 +1400,6 @@ dependencies = [
  "syn 3.0.12",
  "unicode-ident",
 ]
-
-[[package]]
-name = "threads"
-version = "0.0.0"
 
 [[package]]
 name = "tiktoken-rs"

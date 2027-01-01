@@ -1,4 +1,4 @@
-/// What Blood must refuse around lists of its values that Rust gets and lends: see `e2e/refused`. Everything else here has
+/// What Blood must refuse around lists of its values that Rust gets and lends: see `rust/refused`. Everything else here has
 /// to be accepted.
 namespace refusedcontainersapp
 

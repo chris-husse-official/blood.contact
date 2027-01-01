@@ -1,0 +1,162 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+`&mut` of an object
+`&mut` of small objects
+a borrow from nothing
+a borrow of an object for a trait
+a borrow reads
+a borrow that changes
+a borrowed object that guards its owner
+a bound alone
+a box owns its items
+a call waits for its future
+a closure calls the function that it is in
+a closure next to a value of any type
+a closure that Rust gives
+a closure that calls Rust with a closure
+a closure that changes what it holds
+a closure that gets objects and texts
+a closure that is a parameter
+a closure that is called while it runs
+a closure that may not be there
+a closure that runs once
+a closure that runs once, or not at all
+a closure, an error and an Option
+a copy of a reference is an object of its own
+a function of a trait for two types
+a generic object aligned to 16 bytes, and a closure
+a hash
+a list of objects that has a name
+a list of texts is lent
+a list of what the mark picks
+a loop over objects
+a loop releases its iterator on every way out
+a method for each type that the mark picks
+a panic after a closure has run
+a panic in a call that a closure makes
+a panic in a closure that Rust gives
+a panic traps where Blood waits
+a part that is half there leaves nothing
+a picked type that brings a parameter
+a range of keys
+a result
+a result that calls Blood when it ends
+a slice is changed in place
+a total order, also of floats
+a trap inside a closure
+a value that borrows a slice
+a value that borrows a text
+a value without an order
+a_borrowed_value_is_read_by_two
+a_fork_gives_back_what_it_made
+a_lock_lends_a_send_object_to_one_thread_at_a_time
+a_send_object_moves
+a_shared_object_lends_its_parts_to_be_changed
+allocations
+an argument that calls Blood when it ends
+an entry is what it is
+an iterator lends its items
+an iterator over references
+an iterator without a name
+an object or the text of an error
+an object that borrows and may be absent
+an operation goes on by itself
+arguments_side_by_side
+arrays of an exact length as arguments
+arrays of any length, for the lengths of the mark
+blocks_as_arguments
+borrows in an option and in a tuple
+borrows_allocate_nothing
+chars_tuples_and_arrays
+closures from both sides
+closures inside closures
+closures that borrow
+closures that can fail
+closures with an arena
+collect
+copy objects of any size
+data of another crate by value, under a name of our own
+data of any depth by value
+deep_values
+drain with every kind of range
+each_worker_has_its_own_handles
+enter runs before every call and every drop
+errors as text
+errors_are_typed
+everything_comes_back
+for loops
+from a text and back
+from one of several
+index by a number and by a text
+lists
+lists
+lists_and_failures
+methods_of_data
+nested plain values both ways
+no place outside of the list
+numbers and structs that Rust lends to be changed
+numbers as themselves, and everything else
+object_calls_and_results
+object_stays_one_object
+objects
+objects aligned to 64 bytes
+objects at any address
+objects in an array, one by one
+objects in results and by value
+objects that are lent
+objects that borrow
+objects that change hands
+one_allocation_per_object_none_per_call
+one_drop_by_the_function_that_takes_it
+one_drop_from_an_option_and_a_list
+one_drop_on_every_exit
+one_drop_per_object_of_a_loop
+operators of two borrows
+optional parameters
+options and enums
+pairs
+panic_traps_cleanly
+panic_while_lent_to_change_traps_cleanly
+panics trap
+parts_are_what_rust_made
+plain data of any size
+plain data that owns
+plain_arguments_are_not_allocated
+plain_data_by_value
+points_roundtrip
+references
+references as lenders
+references to objects of 12 bytes
+references to objects of 2 bytes
+references to objects without bytes
+scalars
+scalars of every kind
+several lenders
+small_stacks
+sorting
+texts
+texts
+texts and lists next to values
+the first of several
+threads_share_an_object
+threads_share_what_rust_lends
+too_deep_arguments_trap
+too_deep_results_trap
+tuples and characters
+tuples and lists
+tuples_that_borrow
+two closures in one call
+two lists of texts, and an error
+values
+values aligned to 16 bytes
+values of any type wait in Rust
+values that Rust lends to be changed
+values that hold a `&mut`
+variants that borrow
+variants with any number of parts
+ways to take a closure
+what a closure changes in place
+what a closure gets calls Blood when it ends
+what follows from the type is known in a closure and in the result
+what is behind a reference crosses as a view or a copy
+wide and small values that Rust lends to be changed
+workers_call_rust

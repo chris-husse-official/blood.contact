@@ -1,0 +1,101 @@
+/// Texts and lists that a result owns, and errors that cross as text. Items of `rust/bridge/src/shapes/owned.rs`.
+namespace rust_tests.shapes
+
+test "texts" {
+    provide { rust.Rust } {
+        for text in ["", "x", "\u{0}", "a\u{0}b\u{0}", "Größe 🦀", "exactly fifteen", "a text that is longer than any that is held in place", "é".repeat(5000)] {
+            assert rust.echo(text) == text
+        }
+    }
+}
+
+test "lists" {
+    provide { rust.Rust } {
+        assert rust.count(0, 0).is_empty() && rust.count(0, 100).is_empty()
+        assert rust.count(4, 100) == [0, 1, 2, 3]
+        assert rust.count(100000, 0)[99999] == 99999
+        assert rust.places("abcabc", 'c') == [2, 5] && rust.places("", 'c').is_empty()
+        // Rust's `isize` has 32 bits on wasm, and `negated` cuts off the rest.
+        let most: i64 = if std.os.target() is .Wasm { 2147483647 } else { 9223372036854775807 }
+        assert rust.negated([1, -2, -most]) == [-1, 2, most]
+        assert rust.positive([]) is .None
+        assert rust.positive([1.0, -1.0, 0.5]) is .Some(list) && list == [true, false, true]
+    }
+}
+
+test "plain data that owns" {
+    provide { rust.Rust } {
+        let one = try rust.report("Größe")
+        assert one is .Ok(r) && r.text == "GRÖSSE" && r.note is .None && r.sizes == [7] && r.words == 1
+        let r = rust.report("some words here, and more")?
+        assert r.text == "SOME WORDS HERE, AND MORE" && r.note == .Some("words") && r.sizes == [4, 5, 5, 3, 4] && r.words == 5
+        let copy = r.clone()
+        assert copy == r
+        copy.sizes.push(1)
+        assert copy != r
+        assert (try rust.report("")) is .Err(e) && e == .Empty
+        assert (try rust.report("a bad word")) is .Err(e) && e == .Word { at: 1, text: "bad" }
+    }
+}
+
+fn message(run: u64) -> str needs { rust.Rust } {
+    try {
+        match run {
+            0 => rust.text_error("")?
+            1 => rust.text_error("Größe 🦀")?
+            2 => { let _ = rust.borrowed_error("borrowed")? }
+            3 => { let _ = rust.static_error()? }
+            4 => { let _ = rust.boxed_error("x")? }
+            _ => { let _ = rust.boxed_error("-12")? }
+        }
+        "none"
+    } catch { rust.Message { message } => message }
+}
+
+test "errors as text" {
+    provide { rust.Rust } {
+        assert message(0) == "" && message(1) == "Größe 🦀" && message(2) == "borrowed" && message(3) == "static"
+        assert message(4) == "invalid digit found in string" && message(5) == "none"
+        assert (try rust.only_debug(7)) is .Err(e) && e.message == "Unprintable { code: 7 }"
+    }
+}
+
+// The slot of the object is made before the call, and freed without a drop.
+test "an object or the text of an error" {
+    provide { rust.Rust } {
+        try {
+            let token = rust.token_or_fault("")?
+            if move token is .Some(t) { assert t.into_len() == 4 } else { assert false }
+        } catch { rust.Fault { .. } => { assert false } }
+        let text = try {
+            let token = rust.token_or_fault("broken")?
+            if move token is .Some(t) { t.release() }
+            ""
+        } catch { rust.Fault { message } => message }
+        assert text == "fault: broken"
+    }
+}
+
+/// The heap allocations of Blood since `before`.
+priv fn since(before: u64) -> u64 { std.perf.heap_allocs() - before }
+
+test "allocations" {
+    provide { rust.Rust } {
+        let list = std.perf.heap_allocs()
+        let a = rust.count(100, 0)
+        assert since(list) == 1
+        let empty = std.perf.heap_allocs()
+        let b = rust.count(0, 0)
+        assert since(empty) == 0
+        // Longer than a text that Blood holds in place. Rust reads the bytes of an argument where they are.
+        let digits = "000000000000000000000000000000000012"
+        let argument = std.perf.heap_allocs()
+        let c = rust.boxed_error(digits) ?? 0
+        assert since(argument) == 0
+        // So the only one here is the text that Blood gets, whose buffer is not copied again.
+        let (echo, copies) = (std.perf.heap_allocs(), std.perf.buffer_copies())
+        let d = rust.echo(digits)
+        assert since(echo) == 1 && std.perf.buffer_copies() == copies
+        assert a.len() == 100 && b.is_empty() && c == 12 && d == digits
+    }
+}

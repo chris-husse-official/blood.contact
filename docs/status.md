@@ -1,11 +1,12 @@
 # Status: what works, what does not, and where to go on
 
 State of 2027-01-01, with the fork of Blood at `5231de34`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
-How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [porting.md](porting.md), speed in [performance.md](performance.md).
+How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [add-crate.md](add-crate.md), speed in [performance.md](performance.md).
 
-**In short:** 34 Rust crates are used from Blood, in 23 test packages with 730 tests, in `opendal/`, `tantivy/`, `datafusion/`, `wasmtime/` and `typst/` with 82, and in the ports of `indexmap`, `slotmap`, `lru`, `arrayvec`, `smallvec`, `regex`, `ropey`, `dashmap`, `quick_cache`, `crossbeam-channel` and `petgraph` with 2308 more. 422 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
-debug and release; 15 of these packages and the ports also run on wasm32, in node, through wasm2c and in wasmtime, without the tests that start processes or threads. **Only the crates with a number in the last column of the first table are measured by their own tests.** For every other crate the tests are ours: they show that what we tried
-works, not that the crate's API is complete.
+**In short:** 34 Rust crates are used from Blood. The bridge itself is tested with Rust of our own: `rust/` (161 tests, and 153 uses that have to be refused), `kinds` (566) and `kept` (22), green on x86-64 Linux with strict x64
+`--dev`, with LLVM debug and release, and on wasm32 in node, through wasm2c and in wasmtime, there without the tests that start processes or threads. These are what the gates run.
+Each crate has a suite of its own, 2,621 tests in all, which runs when somebody works on that crate: `just port <crate>`. Its `ratchet.tests` keeps what has passed. All of them passed on strict x64 on 2027-01-01.
+**Only the crates with a number in the last column of the first table are measured by their own tests.** For every other crate the tests are ours: they show that what we tried works, not that the crate's API is complete.
 
 - [Crates](#crates)
 - [What the bridge can do, by kind of feature](#what-the-bridge-can-do-by-kind-of-feature)
@@ -28,7 +29,7 @@ works, not that the crate's API is complete.
 | `axum` | 0.8.9 | `conformance/web` | `web` (3), `demo/server` | no | not ported |
 | `reqwest` | 0.13.6 | `conformance/web`, `net` | `web` (3), `net` | no | not ported |
 | `hyper` | 1.13.1 | `conformance/net` | none of its own | no | not ported |
-| `serde` and formats | 1.0.230 | `conformance/formats` | `formats` (25), `loose` (6) | yes | not ported |
+| `serde` and formats | 1.0.230 | `conformance/formats` | `formats` (25) | yes | not ported |
 | `serde_json` | 1.0.157 | `conformance/json`, `formats` | `json` (6), `formats` | yes | not ported |
 | `regex` | 1.13.2 | `regex/bridge`, `conformance/regex` | `regex/` (307), `e2e/regex` (11), `demo/grep` | yes | **307 of 321** |
 | `ropey` | 1.6.1 | `ropey/bridge`, `conformance/rope` | `ropey/` (372), `rope` (11) | yes | **372 of 424** |
@@ -46,7 +47,7 @@ works, not that the crate's API is complete.
 | `wasmtime` | 47.0.4 | `wasmtime/bridge` | `wasmtime/` (21) | no | not ported |
 | `typst` | 0.15.1 | `typst/bridge` | `typst/` (21) | no | not ported |
 
-Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `lend` (25), `kinds` (343), `nested` (13), `calls` (34), `speed` (4), and `plugin`, a C program with a Blood library.
+Packages without a crate of others: `rust`, `kinds`, `kept`, `speed` (4), and `e2e/plugin`, a C program with a Blood library. What `rust` covers is in [add-crate.md](add-crate.md#the-crate-rust).
 
 ### indexmap
 
@@ -300,6 +301,7 @@ Add new ones at the end of the table, with the smallest program that shows it. "
 | 25 | std | Blood's handler for SIGSEGV, SIGILL and SIGFPE raises the signal again to end the program by it, and relies on `SA_RESETHAND` for that. If a library has put its own handler before it that passes the signal on, as wasmtime does, the handler gets the signal a second time and ends the program with `exit 139` instead. The report is complete. `wasmtime/src/ends_tests.blood` has it | none needed. `signal(signo, SIG_DFL)` before the `raise` in `compiler/llvm/llvm_crash_unwind.blood` would do | 2027-01-01 |
 | 26 | compiler | A type cannot use itself as the argument of a type with a bound that it derives: `pub struct Need<T: std.Show> { pub v: std.Vec<T> }`, `@derive(std.Show) pub struct Link { pub next: Need<Link> }` gives `no impl of std.Show for Link`. Start at `compiler/check/types` | none | 2027-01-01 |
 | 27 | compiler | A view chosen by `if` as an argument is refused in `lower`: `linear struct Handle { n: i64 }`, `priv fn n_of(h: Handle) -> i64 { h.n }`, `n_of(if first { a } else { b })` gives `BIR ownership rule FillOccupied` or `LinearAtExit` | `if` around the calls, or `chosen ?? b` with an `Option<view Handle>` | 2027-01-01 |
+| 28 | driver | A crate with a type of its own named `Place` collides with the `Place<T>` that the bridge makes for a `&mut T`: `duplicate_definition: rust.Place`, and the whole library is refused | another name for it in the bridge, by `pub type` | 2027-01-01 |
 
 Smaller things that are known: a closure that Rust keeps, or that gets a `mut`, costs 2.5 ns more per call than one that Rust only borrows. `None` for an object as an argument still makes a box. Arrays of values that have to be ended cannot be taken apart
 in Blood. A type parameter that the user never wrote (`T0`) appears in some messages and has to be written if the others are. A pool of eight x64 workers is shared by all sessions of a user.
@@ -321,15 +323,14 @@ in Blood. A type parameter that the user never wrote (`T0`) appears in some mess
 ### The order of work
 
 1. **Before the next crate** (from a review of the design; each is small):
-   - **The matrix as a test.** A generated crate with 71 kinds in 17 positions, 1,207 cells, each `works` or `refused: reason` in a text file that is checked in. On 2027-01-01 by hand: 660 work, 547 refused. And `blood check` of every package in `just full`: no recipe
-     checks a whole package that should be good, so what does not type-check there is invisible to them.
+   - **The matrix as a test.** A generated crate with 71 kinds in 17 positions, 1,207 cells, each `works` or `refused: reason` in a text file that is checked in. On 2027-01-01 by hand: 660 work, 547 refused. `just build` runs `blood check` on our own packages since then.
    - **Split the shared lists.** The package lists in the justfile and `gaps.toml` are single lines and one file that every port changes. One file for each gap, and packages found by directory.
    - **A speed gate that counts instructions.** Times on a shared machine are too noisy to fail on. Counting by `ptrace` steps worked without special rights.
    - One current reference: done, [bridge.md](bridge.md).
 2. **The gaps, by what they unblock.** By tests: `ends-and-clone` (12), `lists-of-objects` (4), `equivalent` and `crate-serde` (3 each). By functions written by hand, which every next crate will need again: `other-instances`, `lists-of-objects`.
-3. **The porting loop** of [porting.md](porting.md) for the crates in the table above: port the crate's own tests, collect gaps, build, judge, again. tokio has over 1,500 tests: split it by file.
+3. **The porting loop** of [add-crate.md](add-crate.md) for the crates in the table above: port the crate's own tests, collect gaps, build, judge, again. tokio has over 1,500 tests: split it by file.
    For tokio on wasm32 begin with the five features named above.
-4. **A skill for importing a crate** that does this loop by itself and knows when to stop ("When to stop on a gap" in porting.md).
+4. **A skill for importing a crate** that does this loop by itself and knows when to stop ("When to stop on a gap" in add-crate.md).
 5. **New crates** after that.
 
 Larger changes that the same review proposes, none of them urgent: only the driver decides what crosses (the renderer now drops nothing in the matrix, but 42 places still can); facts of a type computed once; closures share the code of parameters and results; one way for serde instead of two.
@@ -341,7 +342,7 @@ An open question of naming: `visible` and `expose` differ in whether a method th
 
 1. `git submodule update --init` fetches the fork into `blood-fork/`, at the commit at the top of this page. Blood 0.0.28 has to be installed in `~/.blood/bin/blood`: it compiles the fork's compiler.
 2. `just blood` builds the compiler and the store of its standard library, `logs/blood-core3` and `logs/std-core3`. It never replaces a pair. For another one: `export BLOOD_COMPILER=.. BLOOD_STD_STORE=..` for every later command.
-3. `just rust`, then `just test`. `rust-toolchain.toml` names the nightly, and rustup fetches it with the first `cargo` command.
+3. `just check`. `rust-toolchain.toml` names the nightly, and rustup fetches it with the first `cargo` command.
 4. For wasm: `rustup target add wasm32-wasip1 wasm32-unknown-unknown`, node, wabt (`wasm2c`), clang.
 
 | Command | What it does | Time |
@@ -351,22 +352,22 @@ An open question of naming: `visible` and `expose` differ in whether a method th
 | `just verify` | `just check` and LLVM debug and release, wasm32, all eight shards of `kinds`, `edits` | after the build 6 min 26 s on empty databases, 3 min 35 s after that |
 | `just blood` | compiler and std store from `blood-fork/` | 1 min 18 s, 9 min of CPU |
 | `just rust` | driver, tools, and the Rust library and view of every package | 6 min the first time, 6 to 8 s if nothing changed. Once 2 min 17 s after other recipes had run: cargo built dependencies again, cause not looked at |
-| `just test` | all suites on strict x64 `--dev`, the port, the refused uses | 55 s on empty databases, 31 to 34 s after that, 28 s of it the port |
-| `just full` | `test`, LLVM debug and release, the plugin, serde's oracle | 65 s after `just test` |
+| `just test`, `just full` | parts of the gates: our own suites on strict x64 and the refused uses; also with LLVM, and the plugin | |
 | `just refused` | only the uses that must be refused | 16 s |
-| `just port indexmap` / `full` | one port: bridge, tests, pending tests | 29 s / 40 s |
+| `just port indexmap` / `full` | the suite of one crate, strict x64 or all three modes: bridge, tests, pending tests, ratchet. In no gate | 29 s / 40 s |
+| `just port-wasm indexmap`, `just ports` | the same suite on wasm32; the names of all | |
 | `just port-check indexmap`, `just coverage` | the mapping of tests, and `docs/coverage.md` | under 1 s |
 | `just port-list indexmap` | the crate's tests from its source; needs the network | 4 s |
 | `just kinds 2 0/8` | one of eight shards of all kinds in all kinds: 715 cases pass, 640 are refused with a reason | 2 min |
 | `just edits` | random edits against builds from nothing | 45 s |
 | `just loop-time` | 0.5 s from an edit to the verdict, 1.2 s with a new test; fails above 1.5 s | 12 s |
-| `just wasm` | 15 suites and the port on wasm32 | 4 min the first time, 35 s after that |
+| `just wasm` | our own suites on wasm32 | 62 s |
 | `just demo`, `just demo-server` | grep and HTTP server next to Rust's | 6 s, 65 s |
 | `just bench`, `bench x64`, `bench-net`, `bench-aio`, `bench-formats`, `bench-generic`, `bench-containers`, `bench-wasm` | the tables of performance.md | 5 to 32 s each |
 
 Times of 2027-01-01 in a fresh clone, 16 threads, with a load of 15 to 30 from other work.
 
-- After a change in Rust or in the driver: `just rust`. After a change in Blood: `just test`. Before a commit: `just full`, and `just wasm` if the driver or the import changed.
+- While you work: `just check`. On a crate: `just port <crate>`. Before a merge: `just verify`. After a change of the driver or the compiler also `just port` for the crates that use what was changed, as no gate runs them.
 - The fork's own tests for the import, 137, in `blood-fork/`, with the new compiler as the host: `BLOOD_STD_STORE=../logs/std-core3 ../logs/blood-core3 test --dev --timeout=120 compiler/rustimport` (2 min). Without the longer time limit some fail on a busy machine.
 - The tests of the driver and the tools: `cargo test --release` at the root (1 min with the build).
 
@@ -377,7 +378,7 @@ Times of 2027-01-01 in a fresh clone, 16 threads, with a load of 15 to 30 from o
 - **A new compiler needs a new std store**, under a new name. A store that exists is not written again.
 - **A green `blood test` does not mean that the import is fine:** only what a test uses is compiled. `blood check` in the package looks at everything.
 - **Read what `cargo blood build` prints.** Something missing in Blood has its reason there, and mostly the line to add.
-- **Two green changes can be wrong together**, as every new kind of value meets every old position. After a merge run `just full` and `just kinds`, not only the suite at hand.
+- **Two green changes can be wrong together**, as every new kind of value meets every old position. After a merge run `just verify`, not only the suite at hand.
 - **A wrapper by hand hides a gap.** Each has the line `By hand: <gap>.` in a port, so that it goes when the gap is closed.
 - **`expose(exact = [..])` and types with two parameters** make a library slow to build: look at the time of `just rust` after adding one.
 - **Scratch space:** databases of Blood and cargo's build directories grew to tens of gigabytes in some rounds. Each agent or worktree should have a limit, and name what can be deleted.

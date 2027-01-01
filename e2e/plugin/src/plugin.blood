@@ -11,18 +11,18 @@ pub fn read(i: u64) -> u64 {
 /// Reads it in a closure that Rust calls.
 @export("plugin_sum")
 pub fn sum(n: u64) -> u64 {
-    provide { calls.Rust } {
+    provide { rust.Rust } {
         let list: Vec<u64> = [1, 2]
-        calls.sum_of(n) { i => list[i] }
+        rust.sum_of(n) { i => list[i] }
     }
 }
 
 /// Reads it after Rust has called a closure and is done.
 @export("plugin_sum_then_read")
 pub fn sum_then_read(i: u64) -> u64 {
-    provide { calls.Rust } {
+    provide { rust.Rust } {
         let list: Vec<u64> = [1, 2]
-        let sum = calls.sum_of(2) { i => list[i] }
+        let sum = rust.sum_of(2) { i => list[i] }
         sum + list[i]
     }
 }
@@ -30,14 +30,14 @@ pub fn sum_then_read(i: u64) -> u64 {
 /// Rust panics, and its frames are gone when Blood hears of it.
 @export("plugin_panic")
 pub fn panic() -> u64 {
-    provide { calls.Rust } { calls.panic_now() }
+    provide { rust.Rust } { rust.panic_now() }
     1
 }
 
 /// The same inside a closure that Rust calls.
 @export("plugin_panic_inside")
 pub fn panic_inside() -> u64 {
-    provide { calls.Rust } { calls.sum_of(1) { i => calls.panic_now(); i } }
+    provide { rust.Rust } { rust.sum_of(1) { i => rust.panic_now(); i } }
 }
 
 /// Reads a list where Rust compares two of its values.
@@ -57,8 +57,8 @@ impl std.Ord for Rank {
 @export("plugin_rank")
 pub fn rank(n: u64, last: u64, i: u64) -> u64 {
     let list: Vec<u64> = [1, 2]
-    provide { calls.Rust } {
-        let ranked = calls.Ranked.new<Rank>()
+    provide { rust.Rust } {
+        let ranked = rust.Ranked.new<Rank>()
         for number in 0..n { let _ = ranked.insert(Rank { number }) }
         let _ = ranked.insert(Rank { number: last })
         let count = ranked.len()

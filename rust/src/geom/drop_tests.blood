@@ -1,0 +1,96 @@
+/// Every way out of a scope drops an object of Rust exactly once. Each object has a counter of its own, so that a
+/// leak and a second drop cannot cancel out.
+namespace rust_tests.geom
+
+/// A polygon without points whose drop `drops` counts.
+priv fn counted(drops: rust.DropCounter) -> rust.Polygon needs { rust.Rust } {
+    let p = polygon("counted")
+    p.count_drop(drops)
+    p
+}
+
+@derive(Copy)
+priv enum Exit { End, Question, Catch, Return, Fail, OtherObjectFails }
+
+/// Leaves with `p` alive. Its area cannot be had, because it has no points.
+priv fn leave(exit: Exit, drops: rust.DropCounter) -> str needs { rust.Rust } fails { rust.GeomError } {
+    let p = counted(drops)
+    defer rust.Polygon.release(move p)
+    assert drops.drops() == 0
+    match exit {
+        .End => {}
+        .Question => { p.area()? }
+        .Catch => { p.area() catch { rust.GeomError.TooFewPoints { .. } => return "caught", _ => ? } }
+        .Return => return "returned"
+        .Fail => fail rust.GeomError.TooFewPoints { have: 77 }
+        .OtherObjectFails => { let q = rust.Polygon.new("")?; q.release() }
+    }
+    "end"
+}
+
+test "one_drop_on_every_exit" {
+    provide { rust.Rust } {
+        for (exit, want) in [(Exit.End, "end"), (.Question, "have 0"), (.Catch, "caught"), (.Return, "returned"), (.Fail, "have 77"), (.OtherObjectFails, "no name")] {
+            let drops = rust.DropCounter.new()
+            let left = leave(exit, drops) catch {
+                rust.GeomError.TooFewPoints { have } => "have $have"
+                rust.GeomError.EmptyName => "no name"
+            }
+            assert "$left; drops: ${drops.drops()}" == "$want; drops: 1"
+            drops.release()
+        }
+    }
+}
+
+test "one_drop_per_object_of_a_loop" {
+    provide { rust.Rust } {
+        let counters = Vec.new_linear<rust.DropCounter>()
+        for _ in 0..4 { counters.push_linear(rust.DropCounter.new()) }
+        for i in 0..4 {
+            let p = counted(counters[i])
+            defer rust.Polygon.release(move p)
+            if i == 1 { continue }
+            if i == 2 { break }
+            p.touch()
+        }
+        let seen: Vec<u64> = []
+        for drops in counters { seen.push(drops.drops()) }
+        assert seen == [1, 1, 1, 0]
+        Vec.drain_with(move counters) { move drops => rust.DropCounter.release(move drops) }
+    }
+}
+
+priv fn area_of(move p: rust.Polygon) -> f64 needs { rust.Rust } fails { rust.GeomError } {
+    defer rust.Polygon.release(move p)
+    p.area()?
+}
+
+test "one_drop_by_the_function_that_takes_it" {
+    provide { rust.Rust } {
+        let (fails, works) = (rust.DropCounter.new(), rust.DropCounter.new())
+        let (p, q) = (counted(fails), counted(works))
+        q.extend([at(0.0, 0.0), at(2.0, 0.0), at(2.0, 2.0)])
+        assert (try area_of(move p)) is .Err(e) && e == .TooFewPoints { have: 0 }
+        assert fails.drops() == 1 && works.drops() == 0
+        assert (try area_of(move q)) is .Ok(area) && area == 2.0
+        assert fails.drops() == 1 && works.drops() == 1
+        fails.release()
+        works.release()
+    }
+}
+
+test "one_drop_from_an_option_and_a_list" {
+    provide { rust.Rust } {
+        let (one, two) = (rust.DropCounter.new(), rust.DropCounter.new())
+        let kept: Option<rust.Polygon> = .Some(counted(one))
+        let list = Vec.new_linear<rust.Polygon>()
+        list.push_linear(counted(two))
+        assert one.drops() == 0 && two.drops() == 0
+        if move kept is .Some(p) { p.release() }
+        assert one.drops() == 1 && two.drops() == 0
+        Vec.drain_with(move list) { move p => rust.Polygon.release(move p) }
+        assert one.drops() == 1 && two.drops() == 1
+        one.release()
+        two.release()
+    }
+}

@@ -70,12 +70,13 @@ You need Rust through rustup (the nightly in `rust-toolchain.toml` comes by itse
 git submodule update --init   # the compiler, into blood-fork/
 just blood      # the compiler and the store of its std library, into logs/
 just rust       # the driver, and the Rust libraries of all test packages
-just test       # all suites with --dev
-just full       # the same with LLVM too
+just check      # the tests of the bridge, seconds
+just verify     # the same with LLVM and on wasm32, and every kind of value in every other one, minutes
+just port lru   # the suite of one crate, when you work on it: no gate runs these
 just            # all other recipes
 ```
 
-`just wasm` also needs the targets `wasm32-wasip1` and `wasm32-unknown-unknown`, node, wabt and clang.
+`just verify` also needs the targets `wasm32-wasip1` and `wasm32-unknown-unknown`, node, wabt and clang.
 
 ## What is where
 
@@ -83,15 +84,15 @@ just            # all other recipes
 |---|---|
 | `driver/` | `blood-rustc`: a driver for rustc that reads the marks, decides what can cross, and writes the wrappers and the view |
 | `cargo-blood/` | `cargo blood build`: one static library and its view |
-| `conformance/` | the bridge crates of the test packages |
-| `e2e/` | the test packages in Blood; `refused*/` are programs that must not compile |
-| `indexmap/`, `port/`, `gaps.toml` | a crate's own tests in Blood, the tool that checks them, and what stops the rest |
+| `rust/` | our own Rust crate, with the smallest case of everything that the bridge can do, and its tests in Blood: what the gates run. `refused/` has the uses that must not compile |
+| `conformance/`, `e2e/` | bridges to crates that are tried out, and their test packages; also `kinds` and `kept` of the gates |
+| `indexmap/` and others, `port/`, `gaps.toml` | a crate's own tests in Blood, the tool that checks them, and what stops the rest |
 | `demo/` | a grep and an HTTP server in Blood, next to the same programs in Rust |
 | `tools/edits/` | compares `--dev` after random edits with a build from nothing |
 
 - [docs/bridge.md](docs/bridge.md): the marks, how types look in Blood, the calling convention, the safety rules
 - [docs/status.md](docs/status.md): what works, what does not, where to go on
-- [docs/porting.md](docs/porting.md): how to bring a crate over by its own tests, and [docs/coverage.md](docs/coverage.md) how far that is
+- [docs/add-crate.md](docs/add-crate.md): how to add a crate, what its tests and ours have to show, and [docs/coverage.md](docs/coverage.md) how far that is
 - [docs/performance.md](docs/performance.md): what calls cost, and how long an edit takes
 - [the design](docs/superpowers/specs/2026-12-30-blood-rust-interop-design.md): why it is made this way
 

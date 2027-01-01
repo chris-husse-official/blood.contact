@@ -180,3 +180,22 @@ where
     }
     Some((sum, seen))
 }
+
+/// Nothing but data, and it reaches itself.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Part {
+    Text(String),
+    Group { at: Option<u32>, parts: Vec<Part> },
+}
+
+/// How many texts are in it.
+pub fn texts(part: &Part) -> usize {
+    match part {
+        Part::Text(_) => 1,
+        Part::Group { parts, .. } => parts.iter().map(texts).sum(),
+    }
+}
+
+pub fn wrapped(part: Part, at: u32) -> Part {
+    Part::Group { at: Some(at), parts: vec![part] }
+}

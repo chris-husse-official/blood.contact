@@ -1,7 +1,7 @@
-//! `ratchet.tests` of a package: every test that has passed once. None of them may go away again.
+//! `ratchet.tests` of a package: every test that has passed once. None of them may go away again. A name that two files
+//! use is there twice.
 
 use crate::blood;
-use std::collections::BTreeSet;
 use std::path::Path;
 
 pub const FILE: &str = "ratchet.tests";
@@ -12,15 +12,23 @@ const HEAD: &str = "# Every test that has passed here. `just port` adds to it, a
 pub fn advance(dir: &Path) -> Result<String, Vec<String>> {
     let path = dir.join(FILE);
     let tests = blood::tests(&dir.join("src")).map_err(|error| vec![error])?;
-    let now: BTreeSet<_> = tests.into_iter().filter(|t| !t.skipped).map(|t| t.name).collect();
+    let mut now: Vec<_> = tests.into_iter().filter(|t| !t.skipped).map(|t| t.name).collect();
+    now.sort();
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(error) => return Err(vec![format!("{}: {error}", path.display())]),
     };
-    let before: BTreeSet<_> =
-        text.lines().filter(|l| !l.starts_with("# ") && !l.is_empty()).map(str::to_string).collect();
-    let lost: Vec<_> = before.difference(&now).collect();
+    let before: Vec<_> = text.lines().filter(|l| !l.starts_with("# ") && !l.is_empty()).collect();
+    let mut left = now.clone();
+    let mut lost = before.clone();
+    lost.retain(|name| match left.iter().position(|l| l == name) {
+        Some(at) => {
+            left.swap_remove(at);
+            false
+        }
+        None => true,
+    });
     if !lost.is_empty() {
         return Err(lost.iter().map(|t| format!("{}: `{t}` passed before, and is gone", path.display())).collect());
     }
@@ -54,6 +62,12 @@ mod tests {
             assert!(errors.len() == 1 && errors[0].contains("`a` passed before"), "{errors:?}");
             assert_eq!(file(), format!("{HEAD}a\nb\n"));
         }
+        // Two files with the same name for a test have two tests.
+        write("test \"a\" { }\ntest \"b\" { }\n");
+        std::fs::write(dir.join("src/b_tests.blood"), "test \"a\" { }\n").unwrap();
+        assert!(advance(&dir).unwrap().ends_with("3 tests, 1 of them new"));
+        std::fs::remove_file(dir.join("src/b_tests.blood")).unwrap();
+        assert_eq!(advance(&dir).unwrap_err().len(), 1);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

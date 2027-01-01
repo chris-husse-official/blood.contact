@@ -1,0 +1,368 @@
+/// What Blood must refuse around references to objects and other borrows: see `e2e/refused`. Everything else here has
+/// to be accepted.
+namespace refused_rust.lend
+
+// ---- a reference keeps the object it stands in
+
+fn reference_blocks_change(mut tree: rust.LendTree) -> bool needs { rust.Rust } {
+    let kid = tree.kid(0)
+    tree.push(rust.LendTree.new("x", [])) // refused: live_view
+    kid is .Some(_)
+}
+
+fn reference_blocks_release(move tree: rust.LendTree) -> str needs { rust.Rust } {
+    let last = tree.last()
+    tree.release() // refused: live_view
+    last.name().to_owned()
+}
+
+fn reference_cannot_escape() -> rust.LendTreeRef needs { rust.Rust } {
+    let tree = rust.LendTree.new("x", [])
+    defer rust.LendTree.release(move tree) // refused: live_view
+    tree.last() // refused: view_escapes
+}
+
+fn reference_of_a_reference_outlives_it(tree: rust.LendTree) -> std.Option<rust.LendTreeRef> needs { rust.Rust } {
+    let last = tree.last()
+    last.last().kid(0)
+}
+
+fn part_of_a_reference_blocks_change(mut tree: rust.LendTree) -> u64 needs { rust.Rust } {
+    let name = tree.last().name()
+    tree.push(rust.LendTree.new("x", [])) // refused: live_view
+    name.len()
+}
+
+fn argument_of_its_own(mut tree: rust.LendTree) needs { rust.Rust } {
+    let copy = tree.last().duplicate()
+    tree.push(move copy)
+}
+
+fn found_blocks_change(mut tree: rust.LendTree) -> str needs { rust.Rust } fails { rust.LendKind } {
+    let found = tree.find("a")?
+    tree.push(rust.LendTree.new("x", [])) // refused: live_view
+    found.name().to_owned()
+}
+
+// ---- and only lends
+
+fn reference_is_not_released(tree: rust.LendTree) needs { rust.Rust } {
+    let last = tree.last()
+    last.release() // refused: dot_call
+}
+
+fn reference_is_not_changed(tree: rust.LendTree) needs { rust.Rust } {
+    let last = tree.last()
+    last.push(rust.LendTree.new("x", [])) // refused: dot_call
+}
+
+fn reference_is_not_moved_into_rust(mut tree: rust.LendTree, other: rust.LendTree) needs { rust.Rust } {
+    tree.push(other.last()) // refused: type_mismatch
+}
+
+fn storage_of_a_reference(tree: rust.LendTree) needs { rust.Rust } {
+    let _ = tree.last().cell // refused: sealed_field_read
+}
+
+struct Fake { x: u64 }
+
+impl rust.AnyLendTree for Fake { // refused: privacy_violation
+    fn shared(x: Self) -> [Fake] { [] }
+}
+
+fn made_by_hand() -> rust.LendTreeRef { rust.LendTreeRef {} } // refused: privacy_violation
+
+// ---- an iterator of references
+
+fn kept_items_block_change(mut tree: rust.LendTree) -> u64 needs { rust.Rust } {
+    let walk = tree.walk()
+    let first = walk.next()
+    walk.release()
+    tree.push(rust.LendTree.new("x", [])) // refused: live_view
+    if first is .Some(t) { t.sizes().len() } else { 0 }
+}
+
+fn last_item_blocks_change(mut tree: rust.LendTree) -> bool needs { rust.Rust } {
+    let last = tree.walk().into_next()
+    tree.push(rust.LendTree.new("x", [])) // refused: live_view
+    last is .Some(_)
+}
+
+// ---- a `for` over the crate's iterator
+
+fn change_in_the_loop(mut tree: rust.LendTree) needs { rust.Rust } {
+    for t in tree.walk() {
+        if t.sizes().len() == 1 { tree.push(rust.LendTree.new("x", [])) } // refused: live_view
+    }
+}
+
+fn item_kept_after_the_loop(move tree: rust.LendTree) -> u64 needs { rust.Rust } {
+    let last: Option<rust.LendTreeRef> = .None
+    for t in tree.walk() { last = .Some(t) }
+    tree.release() // refused: live_view
+    if last is .Some(t) { t.sizes().len() } else { 0 }
+}
+
+fn item_kept_in_the_loop(tree: rust.LendTree) -> u64 needs { rust.Rust } {
+    let last: Option<view str> = .None
+    for path in tree.paths() { last = .Some(path) } // refused: live_view
+    (last ?? "").len()
+}
+
+fn items_collected(tree: rust.LendTree) -> u64 needs { rust.Rust } {
+    let all = [path for path in tree.paths()] // refused: live_view
+    all.len()
+}
+
+fn two_items(tree: rust.LendTree) -> u64 needs { rust.Rust } {
+    let paths = tree.paths()
+    let one = paths.next()
+    let two = paths.next() // refused: live_view
+    let sum = (one ?? "").len() + (two ?? "").len()
+    paths.release()
+    sum
+}
+
+fn item_of_any_iterator(move tree: rust.LendTree) -> u64 needs { rust.Rust } {
+    let last: Option<rust.LendTreeRef> = .None
+    for t in tree.larger_kids(0) { last = .Some(t) }
+    tree.release() // refused: live_view
+    if last is .Some(t) { t.sizes().len() } else { 0 }
+}
+
+fn used_after_the_loop(tree: rust.LendTree) needs { rust.Rust } {
+    let walk = tree.walk()
+    for _ in walk { }
+    walk.release() // refused: use_after_move
+}
+
+fn object_left_in_the_loop(move tree: rust.LendTree) needs { rust.Rust } {
+    for kid in tree.into_kids() { let _ = kid.name() } // refused: linear_not_consumed
+}
+
+fn borrowed_iterator(walk: rust.Walk) needs { rust.Rust } {
+    for _ in walk { } // refused: linear_copy
+}
+
+// ---- every lender counts, and no more
+
+fn one_of_two_blocks_the_first(move a: rust.LendTree, b: rust.LendTree) -> str needs { rust.Rust } {
+    let larger = rust.larger(a, b)
+    a.release() // refused: live_view
+    larger.name().to_owned()
+}
+
+fn one_of_two_blocks_the_second(a: rust.LendTree, move b: rust.LendTree) -> str needs { rust.Rust } {
+    let larger = rust.larger(a, b)
+    b.release() // refused: live_view
+    larger.name().to_owned()
+}
+
+/// A function takes what Rust lends, too, and its result keeps the object behind that.
+fn one_of_a_reference(mut tree: rust.LendTree, other: rust.LendTree) -> str needs { rust.Rust } {
+    let larger = rust.larger(other, tree.last())
+    tree.push(rust.LendTree.new("x", [])) // refused: live_view
+    larger.name().to_owned()
+}
+
+/// The result may be the reference itself, as far as Blood knows, so it ends with the local that has it.
+fn one_of_a_local_reference(tree: rust.LendTree) -> rust.LendTreeRef needs { rust.Rust } {
+    let last = tree.last()
+    rust.larger(last, tree) // refused: view_escapes
+}
+
+fn one_of_two_texts(mut a: str, mut b: str) -> u64 needs { rust.Rust } {
+    let longer = rust.longer(a, b)
+    b.push("x") // refused: live_view
+    longer.len()
+}
+
+fn name_is_free_of_the_tree(move tree: rust.LendTree, name: str) -> view str needs { rust.Rust } {
+    let named = rust.Named.new(name, tree)
+    let name = named.name()
+    tree.release()
+    name
+}
+
+fn tree_of_a_name_blocks_release(move tree: rust.LendTree, name: str) -> str needs { rust.Rust } {
+    let part = rust.Named.new(name, tree).tree()
+    tree.release() // refused: live_view
+    part.name().to_owned()
+}
+
+fn fixed_text_escapes() -> view str needs { rust.Rust } { rust.unit() }
+
+// ---- borrows inside an `Option`
+
+fn optional_text_lends(mut text: str) -> u64 needs { rust.Rust } {
+    let same = rust.text_or(.Some(text), "")
+    text.push("x") // refused: live_view
+    same.len()
+}
+
+fn optional_tree_lends(move tree: rust.LendTree) -> bool needs { rust.Rust } {
+    let kid = rust.kid_of(.Some(tree.as_ref()))
+    tree.release() // refused: live_view
+    kid is .Some(_)
+}
+
+fn optional_value_passes_on(move tree: rust.LendTree) -> bool needs { rust.Rust } {
+    let kid = rust.tree_of(.Some(rust.Named.new("x", tree)))
+    tree.release() // refused: live_view
+    kid is .Some(_)
+}
+
+fn optional_tree_is_moved(mut tree: rust.LendTree, move kid: rust.LendTree) needs { rust.Rust } {
+    let _ = tree.push_some(.Some(kid))
+    kid.release() // refused: use_after_move
+}
+
+// ---- what is borrowed from a `&mut` has nobody beside it
+
+/// `set` frees the text that `text` lends.
+fn note_changes_through_a_shared_borrow(mut note: rust.Note) -> u64 needs { rust.Rust } {
+    let text = note.text()
+    note.set("x") // refused: live_view
+    text.len()
+}
+
+fn text_of(mut note: rust.Note) -> view str from { note } needs { rust.Rust } { note.text() }
+
+fn behind_a_function(mut note: rust.Note) -> u64 needs { rust.Rust } {
+    let text = text_of(mut note)
+    note.set("x") // refused: live_view
+    text.len()
+}
+
+fn of_an_element(mut notes: std.Vec<rust.Note>) -> u64 needs { rust.Rust } {
+    let text = text_of(mut notes[0])
+    notes[0].set("x") // refused: live_view
+    text.len()
+}
+
+// A slice, or a struct that holds one, is a way to the objects, and not one of them.
+
+struct Page { notes: [rust.Note], number: u64 }
+
+fn first_text(mut notes: [rust.Note]) -> view str from { notes } needs { rust.Rust } { notes[0].text() }
+
+fn text_on(mut page: Page) -> view str from { page } needs { rust.Rust } { page.notes[0].text() }
+
+fn change_all(notes: [rust.Note]) needs { rust.Rust } { for n in notes { n.set("another text") } }
+
+fn behind_a_slice(mut notes: [rust.Note]) -> u64 needs { rust.Rust } {
+    let text = first_text(mut notes)
+    change_all(notes) // refused: live_view
+    text.len()
+}
+
+fn behind_a_slice_of_a_list(mut notes: std.Vec<rust.Note>) -> u64 needs { rust.Rust } {
+    let text = first_text(mut notes)
+    notes[0].set("another text") // refused: live_view
+    text.len()
+}
+
+fn behind_a_struct(mut notes: [rust.Note]) -> u64 needs { rust.Rust } {
+    let page = Page { notes, number: 1 }
+    let text = text_on(mut page)
+    change_all(notes) // refused: live_view
+    text.len()
+}
+
+fn behind_a_callback(mut notes: [rust.Note], text_of: fn(mut [rust.Note]) -> view str) -> u64 needs { rust.Rust } {
+    let text = text_of(mut notes)
+    change_all(notes) // refused: live_view
+    text.len()
+}
+
+fn then_it_is_free(mut note: rust.Note) -> u64 needs { rust.Rust } {
+    let size = note.text().len()
+    note.set("x")
+    size
+}
+
+fn drained_tree_is_read(mut tree: rust.LendTree) -> u64 needs { rust.Rust } {
+    let all: u64 = 0
+    for kid in tree.drain() {
+        kid.release()
+        all += tree.sizes().len() // refused: live_view
+    }
+    all
+}
+
+fn drained_tree_is_released(move tree: rust.LendTree) needs { rust.Rust } {
+    let kids = tree.drain()
+    tree.release() // refused: live_view
+    kids.release()
+}
+
+fn drain_cannot_escape() -> rust.Drained needs { rust.Rust } {
+    let tree = rust.LendTree.new("x", [])
+    defer rust.LendTree.release(move tree) // refused: live_view
+    tree.drain() // refused: view_escapes
+}
+
+fn edited_tree_is_read(mut tree: rust.LendTree) -> str needs { rust.Rust } {
+    let edit = tree.edit()
+    let name = tree.name().to_owned() // refused: live_view
+    edit.release()
+    name
+}
+
+fn edited_tree_stays_lent(mut tree: rust.LendTree) -> u64 needs { rust.Rust } {
+    let done = tree.edit().done()
+    let size = tree.sizes().len() // refused: live_view
+    size + done.sizes().len()
+}
+
+fn two_at_a_time(mut tree: rust.LendTree) needs { rust.Rust } {
+    let one = tree.rename("a")
+    let two = tree.rename("b") // refused: live_view
+    one.release()
+    two.release()
+}
+
+fn lent_again(mut tree: rust.LendTree) needs { rust.Rust } {
+    let one = tree.rename("a")
+    let two = one.rename("b")
+    one.release() // refused: live_view
+    two.release()
+}
+
+fn part_of_a_mutable_reference(mut tree: rust.LendTree) -> u64 needs { rust.Rust } {
+    let same = tree.rename("a")
+    let name = same.name()
+    same.push(rust.LendTree.new("x", [])) // refused: live_view
+    let size = name.len()
+    same.release()
+    size
+}
+
+fn part_outlives_a_mutable_reference(mut tree: rust.LendTree) -> u64 needs { rust.Rust } {
+    let same = tree.rename("a")
+    let name = same.name()
+    same.release() // refused: live_view
+    name.len()
+}
+
+fn exchanged(move a: rust.LendTree, mut b: rust.LendTree) needs { rust.Rust } {
+    let (one, two) = (a.rename("a"), b.rename("b"))
+    std.mem.swap(mut one, mut two) // refused: type_argument
+    one.release()
+    a.release()
+    two.release()
+}
+
+fn mutable_reference_must_end(mut tree: rust.LendTree) -> bool needs { rust.Rust } {
+    tree.kid_mut(0) is .None // refused: linear_not_consumed
+}
+
+fn mutable_reference_is_not_a_tree(mut tree: rust.LendTree, mut into: rust.LendTree) needs { rust.Rust } {
+    into.push(tree.rename("a")) // refused: type_mismatch
+}
+
+fn rest_outlives_the_tree(move tree: rust.LendTree) -> u64 needs { rust.Rust } {
+    let last = rust.rest_of(.Some(tree.walk()))
+    tree.release() // refused: live_view
+    if last is .Some(last) { last.name().len() } else { 0 }
+}

@@ -1,4 +1,4 @@
-/// What Blood must refuse around Rust's containers of Blood's values: see `e2e/refused`. Everything else here has to be
+/// What Blood must refuse around Rust's containers of Blood's values: see `rust/refused`. Everything else here has to be
 /// accepted.
 namespace refusedgenericapp
 

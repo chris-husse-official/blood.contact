@@ -1,0 +1,57 @@
+/// A range of Rust's is two arguments, each a `std.Bound`.
+namespace rust_tests.forms
+
+priv fn all(move taken: rust.FormTaken<str>) -> Vec<str> needs { rust.Rust } {
+    let all: Vec<str> = []
+    for x in move taken { all.push(x.clone()) }
+    all
+}
+
+test "drain with every kind of range" {
+    provide { rust.Rust } {
+        let line = rust.Line.of<str>(["a", "b", "c", "d", "e", "f", "g"])
+        defer line.release()
+        assert all(move line.drain(.Included(1), .Excluded(3))) == ["b", "c"]
+        assert all(move line.drain(.Excluded(0), .Included(1))) == ["d"]
+        assert all(move line.drain(.Unbounded, .Excluded(1))) == ["a"]
+        assert all(move line.drain(.Included(3), .Unbounded)).is_empty()
+        assert all(move line.drain(.Unbounded, .Unbounded)) == ["e", "f", "g"]
+        assert line.len() == 0
+        let (from, to) = line.same(.Included(4), .Unbounded)
+        assert from == .Included(4) && to == .Unbounded
+    }
+}
+
+priv fn key(i: u64) -> str { "key $i, which is a longer text" }
+
+test "a range of keys" {
+    provide { rust.Rust } {
+        let map = rust.Sorted.new<str, u64>()
+        defer map.release()
+        for i in 0u64..10 { let _ = map.insert(key(i), i) }
+        assert rust.between(map, .Included(key(2)), .Excluded(key(4))) == [2, 3]
+        assert rust.between(map, .Excluded(key(7)), .Unbounded) == [8, 9]
+        let found: Vec<u64> = []
+        for (_, v) in map.range(.Unbounded, .Included(key(1))) { found.push(v) }
+        assert found == [0, 1]
+    }
+}
+
+test "collect" {
+    provide { rust.Rust } {
+        let each = rust.each(move rust.Line.of<str>(["a", "b", "c"]))
+        assert each.next() == .Some("a")
+        assert (move each).collect() == ["b", "c"]
+    }
+}
+
+test "a bound alone" {
+    provide { rust.Rust } {
+        assert rust.next_bound(.Included(3)) == .Excluded(3)
+        assert rust.next_bound(.Excluded(3)) == .Unbounded
+        assert rust.next_bound(.Unbounded) == .Included(0)
+        assert rust.changed<str>(.Some(.Included("a longer text, with a buffer")), { move b => match move b { .Included(x) => .Excluded("$x!"), _ => .Unbounded } }) == .Some(.Excluded("a longer text, with a buffer!"))
+        assert rust.changed<str>(.None, { move b => b }) is .None
+        assert rust.changed<u8>(.Some(.Unbounded), { move b => b }) == .Some(.Unbounded)
+    }
+}

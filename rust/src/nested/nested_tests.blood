@@ -1,0 +1,194 @@
+/// Data of any size by value: every type that a stream can hold, in both directions.
+namespace rust_tests.nested
+
+/// Rust makes a value of every type, Blood reads it and writes it, and Rust compares.
+test "everything_comes_back" {
+    provide { rust.Rust } {
+        for n in 0..12 {
+            let all = rust.make(n)
+            assert rust.is_made(all, n)
+            assert rust.same(all) == all
+        }
+        // More than Rust keeps for the next result.
+        let large = rust.make(200)
+        assert rust.is_made(large, 200)
+        large.points[199] = rust.NestedPoint { x: 199.0, y: -0.5, tag: 0 }
+        assert !rust.is_made(large, 200)
+    }
+}
+
+test "parts_are_what_rust_made" {
+    provide { rust.Rust } {
+        let all = rust.make(11)
+        assert all.small == (-1, -32768, -2147483648, -9223372036854775808)
+        assert all.large == (255, 65535, 4294967295, 18446744073709551615)
+        // The largest and the smallest number of the target.
+        assert all.sizes == (18446744073709551615, -9223372036854775808) || all.sizes == (4294967295, -2147483648)
+        assert all.yes && all.letter == 129408 && all.cow == "cow" && all.unit == ()
+        assert all.text == "aaaaaaaaaaa" && all.maybe == .Some(.Some(all.text.clone())) && all.outcome == .Err(all.text.clone())
+        assert all.bytes == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] && all.bools[..4] == [true, false, false, true]
+        assert all.counts[10] == 10 && all.points[3] == rust.NestedPoint { x: 3.0, y: -0.5, tag: 3 }
+        assert all.lists[2] == ["", "a"] && all.three == ["a", "héllohéllo", "你好 🦀你好 🦀你好 🦀"] && all.hash[39] == 39
+        assert all.by_name.lookup("2") == .Some([2, 2]) && all.by_name.len() == 11
+        // In the order that both languages derive.
+        let keys = all.by_key.keys_cloned()
+        assert keys[..4] == [.Id(0), .Id(3), .Id(6), .Id(9)] && keys[5] == .Name { text: "\u{0}\u{0}\u{0}\u{0}", part: .Some(std.text.Char('é')) }
+        assert all.names.contains("4") && !all.names.contains("11")
+        assert all.keys.contains((2, .Nothing))
+    }
+}
+
+test "arguments_side_by_side" {
+    provide { rust.Rust } {
+        let tree: rust.Tree = .Many([.Text("x"), .Boxed(Box.new(.Leaf))])
+        assert rust.mixed(["a", "é"], 7, tree, "name", ["c"], .Some("d")) == "a+é+c+d 7 Many([Text(\"x\"), Boxed(Leaf)]) name"
+        assert rust.mixed([], 0, .Leaf, "", [], .None) == " 0 Leaf "
+        assert rust.joined("kept", [1, 2], [3], [rust.NestedPoint { x: 1.0, y: 2.0, tag: 3 }, rust.NestedPoint { x: 0.5, y: 0.0, tag: 0 }]) == "kept [1, 2] [3] 4.5"
+        assert rust.joined("", [], [], []) == " [] [] -0"
+        assert rust.beside_a_box(Box.new(1u64), 2, .Some(Box.new((Box.new(3u64), 4u64)))) == "1 2 Some((3, 4))"
+    }
+}
+
+test "blocks_as_arguments" {
+    provide { rust.Rust } {
+        assert rust.sum(.None) == 0 && rust.sum(.Some([])) == 0
+        // Any number of bytes in the last word.
+        for n in [1u64, 7, 8, 9, 100_000] {
+            let bytes: Vec<u8> = [(i % 256).to_u8() for i in 0..n]
+            let sum: u64 = 0
+            for b in bytes { sum += b.to_u64() }
+            assert rust.sum(.Some(bytes)) == sum
+        }
+        let on = rust.Marked { id: 1, on: true, at: rust.NestedPoint { x: 10.0, y: 0.0, tag: 100 } }
+        let off = rust.Marked { id: 5, on: false, at: rust.NestedPoint { x: 7.0, y: 0.0, tag: 7 } }
+        assert rust.marked([[on, off, on], [], [off], [on]]) == 333
+    }
+}
+
+/// A literal is a number, and only some numbers are a `char`.
+priv fn letter(code: u32) -> std.text.Char { std.text.Char(code) }
+
+test "chars_tuples_and_arrays" {
+    provide { rust.Rust } {
+        assert rust.next_letter(letter('a')) == 'b' && rust.next_letter(letter('🦀')) == 129409 && rust.next_letter(letter('\u{10ffff}')) == '\u{0}'
+        assert rust.swapped((-7, letter('é')), [1.5, 2.5, -0.5]) == ([-0.5, 2.5, 1.5], (letter('é'), -7))
+        let cell = rust.Cell { at: (1, 2), mark: letter('你'), rgb: [10, 20, 30] }
+        assert rust.moved(cell, (10, 20), .None) == rust.Cell { at: (11, 22), mark: letter('你'), rgb: [10, 20, 30] }
+        assert rust.moved(cell, (0, 0), .Some([2, 0, 0])).rgb == [30, 10, 10]
+        assert rust.halves("") == .Some(("", [[], []])) && rust.halves("é") is .None
+        assert rust.halves("abcd") == .Some(("ABCD", [[97, 98], [99, 100]]))
+        assert rust.total([(2, 10), (3, 100)], [letter('a'), letter('🦀')]) == (320, "a🦀") && rust.total([], []) == (0, "")
+        assert rust.no_tabs("a\tb") == "a b" && rust.no_tabs("") == "" && rust.no_tabs("a long text that has no tab in it") == "a long text that has no tab in it"
+    }
+}
+
+/// None of these need a buffer.
+test "plain_arguments_are_not_allocated" {
+    provide { rust.Rust } {
+        let cell = rust.Cell { at: (0, 0), mark: letter('x'), rgb: [1, 2, 3] }
+        let c = letter('a')
+        let before = std.perf.heap_allocs()
+        for _ in 0..100 {
+            cell = rust.moved(cell, (1, 2), .Some([1, 2, 0]))
+            let (three, pair) = rust.swapped((1, c), [1.0, 2.0, 3.0])
+            c = rust.next_letter(pair.0)
+            assert three[0] == 3.0
+        }
+        assert std.perf.heap_allocs() == before && cell.at == (100, 200) && cell.rgb == [2, 3, 1] && c == 197
+    }
+}
+
+/// A part of a text that a result has next to other things.
+fn first_head(text: str) -> view str from { text } needs { rust.Rust } { rust.heads(text, "").0 }
+
+test "tuples_that_borrow" {
+    provide { rust.Rust } {
+        assert first_head("été 🦀") == "été"
+        let (text, other) = ("one two".clone(), "three four".clone())
+        let (head, (rest, bytes)) = rust.heads(text, other)
+        assert head == "one" && rest is .Some(word) && word == "three" && bytes == 17
+        assert rust.heads("", "").1.1 == 0 && rust.heads("", "").1.0 is .None
+    }
+}
+
+test "lists_and_failures" {
+    provide { rust.Rust } {
+        assert rust.points(3)[2] == rust.NestedPoint { x: 2.0, y: 0.0, tag: 7 }
+        assert rust.nested_words("one two") == ["one", "two"]
+        assert rust.some_words("") is .None && rust.some_words("one") == .Some(["one"])
+        assert (try rust.check([])) is .Err(e) && e == .Nothing
+        assert (try rust.check(["a", "b!", "c!"])) is .Err(e) && e == .Items { bad: ["b!", "c!"] }
+        assert rust.check(["bb", "a"])?.get_cloned("bb") == .Some(2)
+    }
+}
+
+test "methods_of_data" {
+    provide { rust.Rust } {
+        let tree: rust.Tree = .Pair { left: Box.new(.Text("l")), right: .Some(Box.new(.Text("r"))) }
+        assert tree.texts() == ["l", "r"]
+    }
+}
+
+test "deep_values" {
+    provide { rust.Rust } {
+        assert rust.depth(rust.deep(2000)) == 2000
+        assert rust.levels(rust.big(50)) == 50
+    }
+}
+
+/// A value nested too deeply ends the program before the stack does: here for a result, in the next test for an
+/// argument, whichever of the two languages gets there first. Not deeper than needed: the child has five seconds, also on a
+/// machine where a hundred others want to run.
+test "too_deep_results_trap" {
+    provide { std.test.TrapChild } {
+        provide { rust.Rust } {
+            std.test.expect_trap_msg("assertion_failed", { => let _ = rust.deep(200_000) })
+            std.test.expect_trap_msg("assertion_failed", { => let _ = rust.big(3000) })
+        }
+    }
+}
+
+priv fn deep(levels: u64) -> rust.Tree {
+    let tree: rust.Tree = .Leaf
+    for _ in 0..levels { tree = .Boxed(Box.new(move tree)) }
+    tree
+}
+
+priv fn big(levels: u64) -> rust.Big {
+    let big = rust.Big { pad: [7; 1024], next: .None }
+    for _ in 1..levels { big = rust.Big { pad: [7; 1024], next: .Some(Box.new(move big)) } }
+    big
+}
+
+test "too_deep_arguments_trap" {
+    provide { std.test.TrapChild } {
+        provide { rust.Rust } {
+            std.test.expect_trap_msg("assertion_failed", { => let _ = rust.depth(deep(200_000)) })
+            std.test.expect_trap_msg("assertion_failed", { => let _ = rust.levels(big(3000)) })
+        }
+    }
+}
+
+/// What a thread has room for depends on its own stack, here one of a megabyte.
+test "small_stacks" {
+    provide { rust.Rust, std.sys.Threads.Live, std.test.TrapChild } {
+        assert on_thread(Job { trees: 500, bigs: 5, own: 5 }) == 510
+        std.test.expect_trap_msg("assertion_failed", { => let _ = on_thread(Job { trees: 100_000, bigs: 1, own: 1 }) })
+        std.test.expect_trap_msg("assertion_failed", { => let _ = on_thread(Job { trees: 1, bigs: 300, own: 1 }) })
+        std.test.expect_trap_msg("assertion_failed", { => let _ = on_thread(Job { trees: 1, bigs: 1, own: 300 }) })
+    }
+}
+
+/// How deep the values are that a thread takes from Rust, and the one that it gives to Rust.
+@derive(Copy)
+priv struct Job { priv trees: u64, priv bigs: u64, priv own: u64 }
+
+priv fn on_thread(job: Job) -> u64 needs { std.sys.Threads, rust.Rust } {
+    let small = std.sys.Thread.Options { stack_bytes: .Some(1 << 20) }
+    match std.sys.Thread.spawn(job, small, { move job =>
+        rust.depth(rust.deep(job.trees)) + rust.levels(rust.big(job.bigs)) + rust.levels(big(job.own))
+    }) {
+        .Ok(thread) => std.sys.Thread.join(move thread)
+        .Err(_) => 0
+    }
+}

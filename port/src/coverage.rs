@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 pub fn write(ports: &[Port], others: &[(String, String)], gaps: &Gaps) -> String {
     let mut text = "# Coverage
 
-Made by `just coverage` from the directories of the crates, never by hand. How it is counted is in [porting.md](porting.md).
+Made by `just coverage` from the directories of the crates, never by hand. How it is counted is in [add-crate.md](add-crate.md).
 
 A test of the crate passes from Blood, or is stopped by a gap, or calls something private, or checks something that only Rust has, or is not for this target.
 

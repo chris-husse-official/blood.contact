@@ -1,4 +1,4 @@
-/// What Blood must not do with an operation that goes on in Rust: see `e2e/refused`. Everything else here has to be
+/// What Blood must not do with an operation that goes on in Rust: see `rust/refused`. Everything else here has to be
 /// accepted. `Shouter` is `Send` and `Sync`.
 namespace refusednetapp
 

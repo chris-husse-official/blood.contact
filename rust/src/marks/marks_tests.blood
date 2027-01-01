@@ -1,0 +1,62 @@
+/// What marks can say: data by value, and real instances for some numbers.
+namespace rust_tests.marks
+
+priv fn group(move name: str, move parts: std.Vec<rust.Shape>) -> rust.Shape { .Group { name, parts, tags: std.BTreeMap.new() } }
+
+test "data of any depth by value" {
+    provide { rust.Rust } {
+        let sent = group("all", [.Dot, .Line("é", .Some(7)), group("inner", [.Line("", .None), .Dot]), group("", [])])
+        let want = group("all", [group("", []), group("inner", [.Dot, .Line("", .None)]), .Line("é", .Some(7)), .Dot])
+        let back = rust.turned(sent)
+        assert back == want && rust.turned(back) == sent
+    }
+}
+
+test "numbers as themselves, and everything else" {
+    provide { rust.Rust } {
+        let numbers = rust.Heap.new<u64>()
+        defer numbers.release()
+        for n in [3u64, 9, 1] { numbers.push(n) }
+        assert rust.width(numbers) == 8 && numbers.pop() == .Some(9) && numbers.pop() == .Some(3) && numbers.len() == 1
+        let small = rust.Heap.new<i32>()
+        defer small.release()
+        for n in [-3i32, 2, -9] { small.push(n) }
+        assert rust.width(small) == 4 && small.pop() == .Some(2) && small.pop() == .Some(-3)
+        let texts = rust.Heap.new<str>()
+        defer texts.release()
+        for t in ["b", "c", "a"] { texts.push(t.clone()) }
+        assert rust.width(texts) > 8 && texts.pop() == .Some("c") && texts.pop() == .Some("b")
+    }
+}
+
+test "data of another crate by value, under a name of our own" {
+    provide { rust.Rust } {
+        let part: rust.Bit = .Group { at: .None, parts: [.Text("a"), .Group { at: .Some(1), parts: [.Text("b")] }] }
+        assert rust.texts(part) == 2
+        assert rust.wrapped(.Text("é"), 7) == .Group { at: .Some(7), parts: [.Text("é")] }
+    }
+}
+
+test "enter runs before every call and every drop" {
+    provide { rust.Rust } {
+        assert rust.has_entered() && rust.has_entered()
+        let door = rust.Door.new()
+        defer door.release()
+        let guest = door.guest()
+        assert door.count() == 0
+        guest.release()
+        assert door.count() == 1
+    }
+}
+
+test "from a text and back" {
+    provide { rust.Rust } {
+        let half = rust.Percent.from_str("50%")?
+        assert half.to_string() == "50%"
+        half.release()
+        match try rust.Percent.from_str("50") {
+            .Ok(wrong) => { wrong.release(); assert false }
+            .Err(e) => { assert e.message == "no % in \"50\"" }
+        }
+    }
+}

@@ -1,0 +1,23 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+Rust asks for the type of a value that it keeps as anything
+a closure that calls Rust
+a closure that runs once or never
+a large state
+a panic in a call that a closure makes on another thread
+a panic on another thread of Rust's
+a state that ends on another thread
+a state that holds something shared
+a state with an object
+a trap inside a closure on another thread
+a trap inside a closure that changes its state
+an object that keeps closures
+answers that the state could lend
+copies of an object share the state
+each state ends once
+each state ends once on other threads
+many threads at once
+rayon
+threads
+threads that give values of any type
+values of any type on the threads of rayon
+values that Rust keeps as anything

@@ -1,4 +1,4 @@
-/// What a closure that Rust keeps cannot have, and what it cannot do with its state: see `e2e/refused`. Everything else
+/// What a closure that Rust keeps cannot have, and what it cannot do with its state: see `rust/refused`. Everything else
 /// here has to be accepted.
 namespace refusedkeptapp
 

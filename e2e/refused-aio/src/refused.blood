@@ -1,4 +1,4 @@
-/// What Blood must not do with a socket or a list that an operation of tokio's still uses: see `e2e/refused`. Everything
+/// What Blood must not do with a socket or a list that an operation of tokio's still uses: see `rust/refused`. Everything
 /// else here has to be accepted.
 namespace refusedaioapp
 

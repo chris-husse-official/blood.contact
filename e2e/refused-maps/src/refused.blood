@@ -1,4 +1,4 @@
-/// What Blood must refuse around collections of Rust: see `e2e/refused`. Everything else here has to be accepted.
+/// What Blood must refuse around collections of Rust: see `rust/refused`. Everything else here has to be accepted.
 namespace refusedmapsapp
 
 fn change_while_walking(mut counts: indexmap.IndexMap<str, u64>) needs { indexmap.Rust } {

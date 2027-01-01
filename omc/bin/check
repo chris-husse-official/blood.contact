@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The fast gate: the build, then the tests of the driver and the tools, then our own suites on strict x64. Pass or fail is the exit code.
 # The suites of the crates are not here: `just port <crate>` runs one when somebody works on it.
-# With arguments, a partial run, the recipe of the justfile they name: `port indexmap`, `refused`, `_suite geom x64`.
+# With arguments, a partial run, the recipe of the justfile they name: `port indexmap`, `refused`, `_suite kept x64`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source omc/bin/requirements.sh
@@ -17,7 +17,7 @@ start=$(date +%s)
 export BLOOD_BUILT=1
 nice -n 10 just driver-tests & tests=$!
 status=0
-just test || status=1
+{ just test && just _ratchet; } || status=1
 wait "$tests" || status=1
 echo "check: $(($(date +%s) - start)) s after the build"
 exit "$status"

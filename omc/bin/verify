@@ -18,7 +18,7 @@ status=0
 # All kinds need most of the time. They give way to the others, some of whose tests have time limits.
 part kinds & kinds=$!
 part driver-tests || status=1
-part full || status=1
+{ part full && just _ratchet; } || status=1
 part wasm || status=1
 wait "$kinds" || status=1
 # By itself: it compares as many edits as it gets done in its time.
