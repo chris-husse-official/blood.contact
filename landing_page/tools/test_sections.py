@@ -76,8 +76,17 @@ class Sections(Case):
         found = self.of("  {\n    // site: one\n    a {\n\n        b\n    }\n    // site: end\n")["one"]
         self.assertEqual(found.lines, ("a {", "", "    b", "}"))
 
-    def test_a_marker_in_a_string_is_text(self):
-        self.assertEqual(self.of('// site: one\n"// refused: x"\n// site: end\n')["one"].lines, ('"// refused: x"',))
+    def test_what_only_looks_like_a_marker(self):
+        for line in ['a // site part: x "a"', 'a // sitepart: x', "a // site", "a // Site: x", "a //site-part: x", "a //refused: x", '"// refused: x"', '"// site: end"', '"site-part"',
+                     '/* site: end */', "/// site: end", 'a // site part: x "a" // refused: type', 'a // refused: type // site part: x "a"']:
+            with self.subTest(line):
+                self.fails(f"// site: one\na\n{line}\n// site: end\n", "a.blood:3:")
+        self.assertEqual(self.of('// site: one\n"http://site.org" // the site: a\n// site: end\n')["one"].lines, ('"http://site.org" // the site: a',))
+
+    def test_a_marker_in_a_heredoc(self):
+        for inside in ["# site: two", "don't\n# site-part: a \"x\"\nit's", "x # site-part"]:
+            with self.subTest(inside):
+                self.fails(f"# site: one\ncat << E\n{inside}\nE\n# site: end\n", "a.sh:", name="a.sh")
 
 
 class Parts(Case):
@@ -98,7 +107,7 @@ class Parts(Case):
         self.assertEqual((found.lines, found.parts), (("ls -l",), {"how": (0, 3, 5)}))
 
     def test_what_is_wrong(self):
-        for line, word in [('f(x, x) // site-part: a "x"', "2 times"), ('f(y) // site-part: a "x"', "0 times"), ("f(x) // site-part: a x", "site-part"),
+        for line, word in [('f(x, x) // site-part: a "x"', "2 times"), ('f(y) // site-part: a "x"', "0 times"), ("f(x) // site-part: a x", "site-part"), ('f(aaa) // site-part: a "aa"', "2 times"),
                            ('f(x) // site-part: a ""', "site-part"), ('f(x, y) // site-part: a "x," // site-part: b ", y"', "`b`"),
                            ('f(x, y) // site-part: a "x" // site-part: a "y"', "`a`")]:
             with self.subTest(line):
@@ -138,7 +147,7 @@ class Site(Case):
         self.assertFalse((self.root / "landing_page/app/code_data.blood").exists())
 
     def test_what_is_written(self):
-        self.page('code_rows("examples/one/src/main.blood#call", mut v)\ncode_part("examples/one/src/main.blood#call", "mark", mut v)\n'
+        self.page('code_rows("examples/one/src/main.blood#call", "mark", mut v)\ncode_part("examples/one/src/main.blood#call", "mark", mut v)\n'
                   'code_text("examples/one/expected/main.txt", mut v)\ncode_str("examples/one/src/main.blood#call", "mark")')
         data = self.data()
         self.assertIn('<mark>', data)
@@ -150,7 +159,7 @@ class Site(Case):
 
     def test_every_byte_comes_back(self):
         self.file("examples/one/src/hard.blood", "// site: hard\n" + "\n".join(HARD) + "\n// site: end\n")
-        self.page('code_rows("examples/one/src/hard.blood#hard", mut v)\ncode_str("examples/one/src/hard.blood#hard", "")')
+        self.page('code_rows("examples/one/src/hard.blood#hard", "", mut v)\ncode_str("examples/one/src/hard.blood#hard", "")')
         rows, plain = re.findall(r'return "(.*)" \}$', self.data(), re.M)
         self.assertNotRegex(rows, r"(?<!\$)(\$\$)*\$(?!\$)")
         self.assertEqual(unquoted(plain), "\n".join(HARD))
@@ -159,12 +168,36 @@ class Site(Case):
 
     def test_a_lost_end_names_the_file_the_line_and_the_use(self):
         self.file("examples/one/src/main.blood", "\n// site: call\nlet a = 1\n")
-        self.page('code_rows("examples/one/src/main.blood#call", mut v)')
+        self.page('code_rows("examples/one/src/main.blood#call", "mark", mut v)')
         self.refused("examples/one/src/main.blood:2:", "landing_page/app/page.blood:2")
 
+    def test_a_part_that_is_lost(self):
+        use = 'code_rows("examples/one/src/main.blood#call", "mark other", mut v)'
+        self.page(use)
+        self.refused("examples/one/src/main.blood:1:", "no part `other`", "landing_page/app/page.blood:2", use[:-len(", mut v)")])
+        for line in ["let a = f(x)", 'let a = f(x) // site-part: marked "f(x)"']:
+            with self.subTest(line):
+                self.file("examples/one/src/main.blood", f"// site: call\n{line}\n// site: end\n")
+                self.page('code_rows("examples/one/src/main.blood#call", "mark", mut v)')
+                self.refused("examples/one/src/main.blood:1:", "no part `mark`", "landing_page/app/page.blood:2")
+
+    def test_a_part_that_no_use_names(self):
+        self.page('code_rows("examples/one/src/main.blood#call", "", mut v)')
+        self.refused("examples/one/src/main.blood:2:", "`mark`", "landing_page/app/page.blood:2")
+        self.page('code_rows("examples/one/src/main.blood#call", "", mut v)\ncode_str("examples/one/src/main.blood#call", "mark")')
+        self.assertNotIn("<mark>", self.data())
+
+    def test_a_whole_file_is_one_that_is_compared(self):
+        for name in ["examples/one/src/main.blood", "examples/one/README.md", "rust/expected/a.txt"]:
+            with self.subTest(name):
+                self.file("examples/one/README.md", "a\n")
+                self.file("rust/expected/a.txt", "a\n")
+                self.page(f'code_text("{name}", mut v)')
+                self.refused("examples/<project>/expected/", name, "landing_page/app/page.blood:2")
+
     def test_references_to_nothing(self):
-        for use in ['code_rows("examples/one/src/main.blood#gone", mut v)', 'code_rows("examples/one/src/gone.blood#call", mut v)',
-                    'code_part("examples/one/src/main.blood#call", "gone", mut v)', 'code_rows("examples/one/src/main.blood", mut v)',
+        for use in ['code_rows("examples/one/src/main.blood#gone", "", mut v)', 'code_rows("examples/one/src/gone.blood#call", "", mut v)',
+                    'code_part("examples/one/src/main.blood#call", "gone", mut v)', 'code_rows("examples/one/src/main.blood", "", mut v)',
                     'code_text("examples/one/src/main.blood#call", mut v)', 'code_text("README.md", mut v)', 'code_text("examples/../README.md", mut v)',
                     'code_str("examples/one/expected/main.txt", "gone")']:
             with self.subTest(use):
@@ -173,8 +206,8 @@ class Site(Case):
                 self.refused("landing_page/app/page.blood:2", re.search(r'"([^"]*)"', use)[1])
 
     def test_an_argument_that_cannot_be_seen(self):
-        for use in ["code_rows(at, mut v)", 'code_rows("examples/$name#a", mut v)', 'code_rows("a" + b, mut v)', "let f = code_rows", 'v.text("${code_str(at, "")}")',
-                    'code_part("examples/one/src/main.blood#call", which, mut v)', 'code_rows("a\\n", mut v)', 'code_rows(if a { "b" } else { "c" }, mut v)']:
+        for use in ['code_rows(at, "", mut v)', 'code_rows("examples/$name#a", "", mut v)', 'code_rows("a" + b, "", mut v)', "let f = code_rows", 'v.text("${code_str(at, "")}")',
+                    'code_part("examples/one/src/main.blood#call", which, mut v)', 'code_rows("a\\n", "", mut v)', 'code_rows("examples/one/src/main.blood#call", mut v)', 'code_rows("examples/one/src/main.blood#call", parts, mut v)', 'code_rows(if a { "b" } else { "c" }, "", mut v)']:
             with self.subTest(use):
                 self.page(use)
                 self.refused("landing_page/app/page.blood:2", "literal")
@@ -185,11 +218,11 @@ class Site(Case):
 
     def test_the_builder_is_read_too(self):
         self.page("")
-        self.file("landing_page/builder/main.blood", "code_rows(at, mut v)\n")
+        self.file("landing_page/builder/main.blood", 'code_rows(at, "", mut v)\n')
         self.refused("landing_page/builder/main.blood:1", "literal")
 
     def test_the_command(self):
-        self.page("code_rows(at, mut v)")
+        self.page('code_rows(at, "", mut v)')
         ran = subprocess.run([sys.executable, "-I", TOOLS / "site_data.py", self.root], capture_output=True, text=True)
         self.assertEqual(ran.returncode, 1)
         self.assertIn("landing_page/app/page.blood:2", ran.stderr)

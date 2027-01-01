@@ -9,6 +9,8 @@
 - The text of a part goes from the first quote to the last one, so quotes in it need no escape. It is on its line exactly once.
   A line can have more than one part, and a part can have others in it.
 - Not shown: the markers, the parts, and `// refused: ...`, which tells `just example` what the compiler refuses there.
+- What only looks like one of these would be shown, so it is an error: `// site part: ...`, `// site:` with no name, a marker in a string
+  or in a heredoc.
 - The indentation that all lines of a section have is taken off.
 """
 import os
@@ -50,6 +52,8 @@ def sections(path: Path) -> dict[str, Section]:
     # The last comment of each line, if it ends there.
     comments = {text.count("\n", 0, begin): begin - text.rfind("\n", 0, begin) - 1 for kind, begin, _ in tokens(text, language) if kind == "comment"}
     tool = re.compile(rf"{sign} (?=site-part\b|refused: )")
+    # Written wrong, or where no comment is. An address has `://`.
+    alike = re.compile(rf"(?<!:)(?:{sign}+|/\*)[!*\s]*(?:site(?:\b|[\s_]*part)|refused\s*:)|\bsite-part\b", re.I)
     found, begun, name, lines, parts = {}, 0, "", [], {}
     for number, line in enumerate(text.split("\n"), 1):
         at = comments.get(number - 1)
@@ -78,16 +82,16 @@ def sections(path: Path) -> dict[str, Section]:
         else:
             code += said
         for note in tool.split(said[notes.start():])[1:] if notes else []:
-            if note.startswith("refused: "):
+            if re.fullmatch(r"refused: [a-z_]+\s*", note):
                 continue
             part = re.fullmatch(rf'site-part: ({NAME}) "(.+)"\s*', note)
             if not part:
-                raise wrong(number, f'a part is written `{sign} site-part: <name> "<text>"`')
+                raise wrong(number, f'a part is written `{sign} site-part: <name> "<text>"`, and a refusal `{sign} refused: <kind>`')
             if not begun:
                 raise wrong(number, f"the part `{part[1]}` is in no section")
             if part[1] in parts:
                 raise wrong(number, f"the section `{name}` has a part `{part[1]}` already")
-            if (times := code.count(part[2])) != 1:
+            if (times := len(re.findall(f"(?={re.escape(part[2])})", code))) != 1:
                 raise wrong(number, f"the text of the part `{part[1]}` is {times} times on its line, not once: `{part[2]}`")
             begin = code.index(part[2])
             end = begin + len(part[2])
@@ -95,6 +99,8 @@ def sections(path: Path) -> dict[str, Section]:
                 if at == len(lines) and (begin < from_ < end < to or from_ < begin < to < end):
                     raise wrong(number, f"the parts `{other}` and `{part[1]}` overlap, and neither is in the other")
             parts[part[1]] = (len(lines), begin, end)
+        if looks := alike.search(code):
+            raise wrong(number, f"this looks like a marker and is none, so it would be shown: `{code[looks.start():].strip()}`")
         if begun:
             lines.append(code)
     if begun:

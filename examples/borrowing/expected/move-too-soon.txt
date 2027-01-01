@@ -1,1 +1,1 @@
-cannot mutate or move `name` while view `best` borrows it
+rejected live_view: cannot mutate or move `name` while view `best` borrows it

@@ -2,14 +2,27 @@
 /// of these functions, cuts out what they name and stops the build when it is not there. So the reference is a literal.
 namespace bl_app
 
-/// The rows of a section: `code_rows("examples/borrowing/src/main.blood#call", mut v)`.
-pub fn code_rows<M>(at: str, mut v: web.View<M>) { v.raw_html(web.SafeHtml.raw_trusted(code_data_rows(at, ""))) }
+/// The rows of a section: `code_rows("examples/borrowing/src/main.blood#call", "arguments", mut v)`. The second text names the parts
+/// that the panel lights up or moves, with spaces between them. They are in the rows by `data-part`, and `mark` is a `<mark>`.
+pub fn code_rows<M>(at: str, parts: str, mut v: web.View<M>) { v.raw_html(web.SafeHtml.raw_trusted(code_data_rows(at, parts))) }
 
-/// One part of a section, in colour. A panel that lights up a part in its rows finds it there by `data-part`.
+/// One part of a section, in colour.
 pub fn code_part<M>(at: str, part: str, mut v: web.View<M>) { v.raw_html(web.SafeHtml.raw_trusted(code_data_part(at, part))) }
 
-/// A whole file, for what was printed: `code_text("examples/borrowing/expected/main.txt", mut v)`.
+/// A whole file of `expected/`, for what was printed: `code_text("examples/borrowing/expected/main.txt", mut v)`.
 pub fn code_text<M>(at: str, mut v: web.View<M>) { v.text(code_data_text(at, "")) }
 
 /// The words of a file, a section, or with its name a part, for a panel that moves them one by one.
 pub fn code_str(at: str, part: str) -> str { code_data_str(at, part) }
+
+/// `text` up to the end of the first `mark`, and the rest. Without a `mark` the first one is empty.
+pub fn code_cut(text: str, mark: str) -> (str, str) {
+    let end = try { text.find(mark)? + mark.len() } catch { std.NotFound { .. } => 0u64 }
+    (text[0u64..end].clone(), text[end..text.len()].clone())
+}
+
+/// What of the tested files a panel cannot draw, or "".
+pub fn code_wrong() -> str {
+    let wrong = borrow_wrong()
+    if wrong.is_empty() { derives_wrong() } else { wrong }
+}

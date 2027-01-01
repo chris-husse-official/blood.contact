@@ -1236,6 +1236,21 @@ priv fn borrow_art(s: BorrowState, mut v: web.View<BorrowMsg>) {
     }
 }
 
+/// What the compiler says about the move.
+priv fn borrow_said(swapped: bool) -> str {
+    if swapped { code_str("examples/borrowing/expected/move-too-soon-swapped.txt", "") } else { code_str("examples/borrowing/expected/move-too-soon.txt", "") }
+}
+
+/// What of `expected/` this panel cannot draw, or "". The program that writes the pages asks, and stops.
+pub fn borrow_wrong() -> str {
+    for swapped in [false, true] {
+        let said = borrow_said(swapped)
+        let (kind, says) = code_cut(said, ": ")
+        if kind.is_empty() || says.is_empty() || said.contains("\n") { return "examples/borrowing/expected: a refusal is one line, `<kind>: <sentence>`, and not `$said`" }
+    }
+    ""
+}
+
 priv fn borrow_loan_code(s: BorrowState, mut v: web.View<BorrowMsg>) {
     let p = borrow_smooth(s.p.x)
     let crossing = borrow_smooth(8.0 * p * (1.0 - p))
@@ -1247,7 +1262,7 @@ priv fn borrow_loan_code(s: BorrowState, mut v: web.View<BorrowMsg>) {
         // The argument that is returned stands on the ink, which the style moves from one to the other.
         if p < 0.08 { v.attr("data-lit", "x") } else if p > 0.92 { v.attr("data-lit", "y") }
         v.style_attr("--ink:translate3d(${borrow_fmt(tx, 2u64)}ch,${borrow_fmt(ty, 2u64)}em,0) scaleY(${borrow_fmt(sy, 3u64)})")
-        code_rows("examples/borrowing/bridge/src/lib.rs#longer", mut v)
+        code_rows("examples/borrowing/bridge/src/lib.rs#longer", "result returns x y", mut v)
     }
 }
 
@@ -1283,8 +1298,8 @@ priv fn borrow_compare(s: BorrowState, mut v: web.View<BorrowMsg>) {
             v.div { v =>
                 v.class("rust-example")
                 v.style_attr("--arguments:${ink}")
-                if p < 0.5 { code_rows("examples/borrowing/src/main.blood#call", mut v) }
-                else { code_rows("examples/borrowing/src/main.blood#call-swapped", mut v) }
+                if p < 0.5 { code_rows("examples/borrowing/src/main.blood#call", "arguments", mut v) }
+                else { code_rows("examples/borrowing/src/main.blood#call-swapped", "arguments", mut v) }
             }
         }
         v.div { v =>
@@ -1296,16 +1311,15 @@ priv fn borrow_compare(s: BorrowState, mut v: web.View<BorrowMsg>) {
                 v.div { v =>
                     v.class("home-source")
                     v.style_attr("--arguments:${ink}")
-                    if p < 0.5 { code_rows("examples/borrowing/refused/src/move_too_soon.blood#refused", mut v) }
-                    else { code_rows("examples/borrowing/refused/src/move_too_soon_swapped.blood#refused", mut v) }
+                    if p < 0.5 { code_rows("examples/borrowing/refused/src/move_too_soon.blood#refused", "arguments mark", mut v) }
+                    else { code_rows("examples/borrowing/refused/src/move_too_soon_swapped.blood#refused", "arguments mark", mut v) }
                 }
                 v.p { v =>
                     v.class("loan-error")
                     v.role("status")
-                    v.strong { v => v.text("error:") }
-                    v.text(" ")
-                    if p < 0.5 { code_text("examples/borrowing/expected/move-too-soon.txt", mut v) }
-                    else { code_text("examples/borrowing/expected/move-too-soon-swapped.txt", mut v) }
+                    let (kind, says) = code_cut(borrow_said(p >= 0.5), ": ")
+                    v.strong { v => v.text(kind) }
+                    v.text(says)
                 }
             }
         }

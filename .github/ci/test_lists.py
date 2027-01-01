@@ -176,7 +176,7 @@ class Examples(unittest.TestCase):
         self.file("examples/one/src/main.blood", 'test "a" {}\n')
         self.file("examples/one/bridge/Cargo.toml", "")
         self.file("examples/one/refused/src/too_soon.blood", "too soon // refused: live_view\n")
-        self.file("examples/one/expected/too-soon.txt", "it is borrowed\n")
+        self.file("examples/one/expected/too-soon.txt", "rejected live_view: it is borrowed\n")
         self.file("examples/one/expected/main.txt", "hello\n")
         self.file("examples/one/commands.sh", 'echo "commands $(ls -A "$HOME" | wc -l)" >> "$LOG"; echo > "$HOME/a"\n')
         subprocess.run(["git", "init", "-q", self.root], check=True)
@@ -266,7 +266,7 @@ class Examples(unittest.TestCase):
         self.file("examples/one/expected/main.txt", "hello\n")
         (self.root / "examples/one/expected/too-soon.txt").unlink()
         self.refused("expected/too-soon.txt")
-        self.file("examples/one/expected/too-soon.txt", "it is borrowed\n")
+        self.file("examples/one/expected/too-soon.txt", "rejected live_view: it is borrowed\n")
         self.file("examples/one/commands.sh", "false\ntrue\n")
         self.refused("commands.sh")
         self.file("examples/one/commands.sh", 'echo >> "$ROOT/examples/one/bridge/Cargo.toml"\n')
@@ -295,7 +295,7 @@ class Examples(unittest.TestCase):
         ran = self.ran("just", "example", "one", "accept", SAYS=self.says("it is lent"))
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         self.assertEqual((self.root / "examples/one/expected/main.txt").read_text(), "hello\n")
-        self.assertEqual((self.root / "examples/one/expected/too-soon.txt").read_text(), "it is lent\n")
+        self.assertEqual((self.root / "examples/one/expected/too-soon.txt").read_text(), "rejected live_view: it is lent\n")
 
 
 class Lists(unittest.TestCase):

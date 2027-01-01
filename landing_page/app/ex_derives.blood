@@ -179,7 +179,7 @@ pub fn derives_draw(s: DerivesState, mut v: web.View<DerivesMsg>) {
             }
             v.div { v =>
                 v.class("home-source")
-                code_rows("examples/serde/src/main.blood#observation", mut v)
+                code_rows("examples/serde/src/main.blood#observation", "mark", mut v)
             }
         }
     }
@@ -223,14 +223,53 @@ priv fn derives_written() -> [str; 4] {
         code_str("examples/serde/expected/none.txt", ""),
     ]
 }
-/// Where `text` goes on after the first `mark`.
-priv fn derives_after(text: str, mark: str) -> u64 { (text.find(mark) ?? 0u64) + mark.len() }
+/// The line `i` of `text` without its indentation, or "".
+priv fn derives_line(text: str, i: u64) -> str {
+    let lines = text.split("\n")
+    if i < lines.len() { lines[i].trim().clone() } else { "" }
+}
+/// The JSON as the panel moves it: the second field comes and goes with the comma before it, and its value rolls.
+priv struct DerivesJson { pub open: str, pub target: str, pub comma: str, pub key: str, pub names: Vec<str>, pub close: str }
+priv fn derives_pieces() -> DerivesJson {
+    let written = derives_written()
+    let target = derives_line(written[3], 1u64)
+    let first = derives_line(written[0], 1u64)
+    let (key, _) = code_cut(derives_line(written[0], 2u64), ": ")
+    let names: Vec<str> = []
+    for i in 0..3u64 {
+        let (_, name) = code_cut(derives_line(written[i], 2u64), ": ")
+        names.push(name)
+    }
+    let comma = if first.starts_with(target) { first[target.len()..first.len()].clone() } else { "" }
+    DerivesJson { open: derives_line(written[3], 0u64), target: move target, comma: move comma, key: move key, names: move names, close: derives_line(written[3], 2u64) }
+}
+/// What of the example this panel cannot draw, or "": the pieces, put together, have to be each file again. The program that
+/// writes the pages asks, and stops.
+pub fn derives_wrong() -> str {
+    let written = derives_written()
+    let values = derives_values()
+    let j = derives_pieces()
+    let (some, _) = code_cut(values[0], "\"")
+    for i in 0..3u64 {
+        let drawn = "${j.open}\n  ${j.target}${j.comma}\n  ${j.key}${j.names[i]}\n${j.close}"
+        if j.names[i].is_empty() || j.comma.is_empty() || drawn != written[i] { return "examples/serde/expected/${derives_crater_file(i)}.txt: the panel would draw\n$drawn\nand the file has\n${written[i]}" }
+        let (same, name) = code_cut(values[i], "\"")
+        if same.is_empty() || name.is_empty() || same != some { return "examples/serde/src/main.blood: the value `${values[i]}` has to begin like `${values[0]}` and go on after a quote" }
+    }
+    let drawn = "${j.open}\n  ${j.target}\n${j.close}"
+    if j.target.is_empty() || drawn != written[3] { return "examples/serde/expected/none.txt: the panel would draw\n$drawn\nand the file has\n${written[3]}" }
+    ""
+}
+priv fn derives_crater_file(i: u64) -> str { if i == 0u64 { "herschel" } else if i == 1u64 { "arthur" } else { "merlin" } }
 /// The field that is clicked: `.Some("` stands still while the rest rolls.
 priv fn derives_input(s: DerivesState, mut v: web.View<DerivesMsg>) {
     let values = derives_values()
-    let cut = derives_after(values[0], "\"")
+    let (some, _) = code_cut(values[0], "\"")
     let names: Vec<str> = []
-    for value in values { names.push(value[cut..value.len()].clone()) }
+    for value in values {
+        let (_, name) = code_cut(value, "\"")
+        names.push(name)
+    }
     v.div { v =>
         v.class("moon-input"); code_part("examples/serde/src/main.blood#observation", "field", mut v)
         v.button { v =>
@@ -240,7 +279,7 @@ priv fn derives_input(s: DerivesState, mut v: web.View<DerivesMsg>) {
                 v.span { v =>
                     s.w_present.word_attrs(0u64, mut v)
                     v.span { v =>
-                        v.text(values[0][0u64..cut].clone())
+                        v.text(some)
                         s.w_crater.draw(names, mut v)
                     }
                 }
@@ -254,31 +293,21 @@ priv fn derives_ink_style(ink: f32) -> str {
     if ink <= 0.0 { return "opacity:0;visibility:hidden" }
     "opacity:${mot_num(ink)}"
 }
-/// The file of the state, line by line: the field comes and goes, and its name rolls.
+/// The file of the state, in the pieces that move.
 priv fn derives_json(s: DerivesState, mut v: web.View<DerivesMsg>) {
     let written = derives_written()
-    let full = written[0].split("\n")
-    let none = written[3].split("\n")
-    let target = none[1].trim()
-    let field = full[2].trim()
-    let cut = derives_after(field, ": ")
-    let names: Vec<str> = []
-    for i in 0..3u64 {
-        let line = written[i].split("\n")[2].trim()
-        names.push(line[cut..line.len()].clone())
-    }
+    let j = derives_pieces()
     let json = if s.present { written[s.crater.to_u64()].clone() } else { written[3].clone() }
     let fade = s.tr[2u64].x; let close_y = mot_num(s.tr[3u64].x * 100.0)
     v.div { v =>
         v.class("observed-json"); v.role("status"); v.aria_label(json)
-        v.text(none[0])
+        v.text(j.open)
         v.div { v =>
-            v.class("json-field"); v.text(target)
+            v.class("json-field"); v.text(j.target)
             v.span { v =>
                 v.attr("aria-hidden", if s.present { "false" } else { "true" })
                 if fade < 1.0 { v.style_attr(derives_ink_style(fade)) }
-                let line = full[1].trim()
-                v.text(line[target.len()..line.len()].clone())
+                v.text(j.comma)
             }
         }
         v.div { v =>
@@ -287,12 +316,12 @@ priv fn derives_json(s: DerivesState, mut v: web.View<DerivesMsg>) {
                 v.class("json-field new-property")
                 v.attr("aria-hidden", if s.present { "false" } else { "true" }); v.bool_attr("inert", !s.present)
                 if fade < 1.0 { v.style_attr(derives_ink_style(fade)) }
-                v.text(field[0u64..cut].clone())
-                s.w_crater.draw(names, mut v)
+                v.text(j.key)
+                s.w_crater.draw(j.names, mut v)
             }
             v.div { v =>
                 v.style_attr("transform:translate3d(0,${close_y}%,0)")
-                v.text(none[2])
+                v.text(j.close)
             }
         }
     }

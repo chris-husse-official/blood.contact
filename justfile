@@ -220,12 +220,12 @@ example name how="test": _tools
             [[ $(basename "$source" .blood) =~ ^[a-z0-9_]+$ ]] || fail "\`$(basename "$source")\`: only small letters, digits and \`_\`"
         done
         just _refused "examples/$name/refused"
-        # The sentence of each refusal, without the place, the hint and the loan that stand behind it: `move_too_soon.blood` has it in `expected/move-too-soon.txt`.
+        # The kind and the sentence of each refusal, without the stage, the place, the hint and the loan that stand behind it: `move_too_soon.blood` has it in `expected/move-too-soon.txt`.
         said=$(cd refused && "{{blood_path}}" check --db "{{work_path}}/examples/examples-$name-refused" < /dev/null 2>&1) || true
         for source in refused/src/*.blood; do
             file=$(basename "$source" .blood)
             sed -nE "/^\[[a-z]+\] (rejected|unsupported) [a-z_]+: .* (at|\(in) src\/$file\.blood:/{
-                s/^[^:]*: //; s/ (at|\(in) src\/$file\.blood:.*//; s/ \([A-Za-z0-9_.:]+\)$//
+                s/^\[[a-z]+\] //; s/ (at|\(in) src\/$file\.blood:.*//; s/ \([A-Za-z0-9_.:]+\)$//
                 s/ — finish using \`[^\`]*\` first( or \`[^\`]*\` it)?$//; s/ \(borrowed at expr [0-9]+\)$//; p}" <<< "$said" > "$out/refused.txt"
             if grep -E ' \(| — ' "$out/refused.txt"; then fail "$file.blood: it is not known where the sentence ends"; fi
             expect "${file//_/-}" "$out/refused.txt"
