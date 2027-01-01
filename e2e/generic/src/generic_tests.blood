@@ -79,13 +79,23 @@ priv fn drop_everywhere() needs { generic.Rust } {
     large_ones.release()
 }
 
+/// Whether `run`, which does the same each time, leaves nothing on the heap of `malloc`. What is left behind once is left behind
+/// each time. But `malloc` itself takes 32 bytes now and then, where it gets more memory from the system: so one time out of
+/// five without more is enough.
+priv fn leaves_nothing(run: || -> ()) -> bool needs { generic.Rust } {
+    for _ in 0..5 {
+        let before = generic.heap_in_use()
+        run()
+        if generic.heap_in_use() == before { return true }
+    }
+    false
+}
+
 test "each value ends once" {
     provide { generic.Rust } {
         // Until `malloc` and Blood keep no more for later than they have.
         for _ in 0..50 { drop_everywhere() }
-        let before = generic.heap_in_use()
-        for _ in 0..50 { drop_everywhere() }
-        assert generic.heap_in_use() == before
+        assert leaves_nothing({ => for _ in 0..50 { drop_everywhere() } })
     }
 }
 

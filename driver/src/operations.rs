@@ -444,6 +444,8 @@ fn start_wrapper(function: &Function, start: &Start, krate: &Crate) -> String {
         let optional = shape.optional();
         let copied = |plain: String, optionally: &str, passed: &str| match optional {
             Some(_) => (format!(" let a{i} = a{i}.map({optionally});"), format!("a{i}.{passed}()")),
+            // The exact type: a parameter `impl Trait` takes a `&str` and may not take a `&String`.
+            None if passed == "as_deref" => (format!(" let a{i} = {plain};"), format!("&a{i}[..]")),
             None => (format!(" let a{i} = {plain};"), format!("&a{i}")),
         };
         let (more, passed) = match optional.unwrap_or(shape) {

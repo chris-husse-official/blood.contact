@@ -1,0 +1,146 @@
+/// Files that are read and written in pieces, and operations that go on while Blood does something else.
+namespace opendal_tests
+
+priv fn text_or_error(move done: std.Result<opendal.Buffer, opendal.OpendalError>) -> str needs { opendal.Rust } {
+    match done {
+        .Ok(buffer) => text_of(move buffer)
+        .Err(e) => e.message
+    }
+}
+
+test "a writer, and a reader that looks at any part" {
+    provide { opendal.Rust, std.sys.SystemFs, std.sys.SystemEnv } {
+        std.r#test.with_temp_dir("opendal", { dir =>
+            for is_memory in [true, false] {
+                let op = if is_memory { memory()? } else { files(dir)? }
+                defer op.release()
+                let writer = op.writer("log/all.txt")?
+                {
+                    defer writer.release()
+                    for i in 0..1000u32 { writer.write(opendal.buffer("line ${i + 1000}\n"))? }
+                    // In memory, nobody sees the file before the writer is closed.
+                    assert !is_memory || !op.exists("log/all.txt")?
+                    assert writer.close()?.content_length == 10_000
+                }
+                let reader = op.reader("log/all.txt")?
+                defer reader.release()
+                assert text_of(reader.read(opendal.BytesRange.new(20, .Some(10)))?) == "line 1002\n"
+                assert text_of(reader.read(opendal.BytesRange.new(9_980, .None))?) == "line 1998\nline 1999\n"
+                let (one, two) = (reader.start_read(opendal.BytesRange.new(0, .Some(4))), reader.start_read(opendal.BytesRange.new(5, .Some(4))))
+                // Both end before one may fail.
+                let parts = (text_or_error(try two.wait()), text_or_error(try one.wait()))
+                assert parts == ("1000", "line")
+            }
+        })?
+    }
+}
+
+test "a file as a stream of buffers" {
+    provide { opendal.Rust } {
+        let op = memory()?
+        defer op.release()
+        let bytes = [(i % 251).to_u8() for i in 0..1_000_000u32]
+        op.write("big.bin", opendal.buffer(bytes))?
+        let options = opendal.ReaderOptions.default()
+        options.chunk = .Some(65_536)
+        options.concurrent = 4
+        let reader = op.reader_options("big.bin", options)?
+        let stream = reader.into_stream(opendal.BytesRange.new(0, .None))?
+        defer stream.release()
+        let (read, buffers): (Vec<u8>, u64) = ([], 0)
+        while stream.next()? is .Some(part) {
+            assert part.len() <= 65_536
+            read.append_move(part.to_vec())
+            buffers += 1
+            part.release()
+        }
+        assert read == bytes && buffers == 16
+    }
+}
+
+test "buffers are cut and not copied" {
+    provide { opendal.Rust } {
+        let all = opendal.buffer("first,second,third")
+        defer all.release()
+        let first = all.split_to(5)
+        defer first.release()
+        assert text_of(first.duplicate()) == "first" && all.len() == 13 && text_of(opendal.slice(all, 1, 7)) == "second"
+        all.truncate(1)
+        assert text_of(all.duplicate()) == "," && !all.is_empty() && opendal.EntryMode.from_path("a/").is_dir()
+    }
+}
+
+test "what a writer is stopped at is not there" {
+    provide { opendal.Rust, std.sys.SystemFs, std.sys.SystemEnv } {
+        std.r#test.with_temp_dir("opendal", { dir =>
+            for is_memory in [true, false] {
+                let op = if is_memory { memory()? } else { files(dir)? }
+                defer op.release()
+                let writer = op.writer("half.txt")?
+                let written = try writer.write(opendal.buffer("half of it"))
+                let stopped = try writer.abort()
+                writer.release()
+                assert written is .Ok(_)
+                // `fs` needs a directory for what is not done yet, and says so.
+                assert if is_memory { stopped is .Ok(_) } else { kind_of(stopped) is .Some(.Unsupported) }
+                assert op.exists("half.txt")? == !is_memory
+            }
+        })?
+    }
+}
+
+test "entries as they come" {
+    provide { opendal.Rust } {
+        let op = memory()?
+        defer op.release()
+        for i in 0..50u32 { write(op, "logs/$i.txt", "$i")? }
+        let lister = op.lister("logs/")?
+        defer lister.release()
+        let names: Vec<str> = []
+        while lister.next() is .Some(found) {
+            let entry = match found { .Ok(entry) => entry, .Err(e) => fail e }
+            if entry.metadata.mode == .FILE { names.push(entry.path.clone()) }
+        }
+        assert names.len() == 50 && names.contains("logs/49.txt")
+        assert op.list("nothing/")?.is_empty()
+    }
+}
+
+test "many writes at once" {
+    provide { opendal.Rust, std.sys.SystemFs, std.sys.SystemEnv } {
+        std.r#test.with_temp_dir("opendal", { dir =>
+            let op = files(dir)?
+            defer op.release()
+            let writes = [op.start_write("many/$i", opendal.buffer("content of $i")) for i in 0..100u32]
+            let bytes: u64 = 0
+            for one in move writes { bytes += (try one.wait()).map({ move about => about.content_length }).unwrap_or(0) }
+            assert bytes == 1_290
+            assert op.list("many/")?.len() == 101
+            let reads = [op.start_read("many/$i") for i in 0..100u32]
+            let i: u32 = 0
+            for one in move reads {
+                if text_or_error(try one.wait()) == "content of $i" { i += 1 }
+            }
+            assert i == 100
+            opendal.delete_all(op, ["many/$i" for i in 0..100u32])?
+            assert op.list("many/")?.len() == 1
+        })?
+    }
+}
+
+test "several threads share an operator" {
+    provide { opendal.Rust, std.tasks.PoolTasks } {
+        let op = memory()?
+        defer op.release()
+        let bytes = scope {
+            let all: Vec<std.tasks.Task<u64, std.tasks.NoError>> = [fork {
+                let written = try write(op, "task-$i", "by $i")
+                if written is .Ok(_) && (try op.stat("task-$i")) is .Ok(about) { about.content_length } else { 0 }
+            } for i in 0..8]
+            let sum: u64 = 0
+            for one in move all { sum += one.join_ok() }
+            sum
+        }
+        assert bytes == 32 && op.list("/")?.len() == 8
+    }
+}

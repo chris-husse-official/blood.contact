@@ -4,7 +4,7 @@ What the code does now: `driver/`, `cargo-blood/`, and in the fork of Blood `com
 [design](superpowers/specs/2026-12-30-blood-rust-interop-design.md) says why it is so, [porting.md](porting.md) how a crate is brought over,
 [status.md](status.md) what works and what does not. Where the design says something else, this page holds.
 
-`schema_version` of the view is **7** (`RUST_VIEW_SCHEMA` in the fork). It stands for the calling convention as well: another number is refused,
+`schema_version` of the view is **8** (`RUST_VIEW_SCHEMA` in the fork). It stands for the calling convention as well: another number is refused,
 and after a change of either side every library has to be built again with `cargo blood build`.
 
 ## 1. From a crate to a Blood package
@@ -38,7 +38,7 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 | `expose(methods = [a, b])` | as `expose` | Only these. One that cannot cross is a compile error |
 | `expose(traits = [A, B])` | as `expose` | Also the methods of these traits. They have to be in scope (`pub use`) and have no parameters of their own |
 | `visible(data)`, `expose(data)` | as above | The type crosses by value, with every type that it reaches. A part that Blood cannot see into is an error that names the path to it |
-| `expose(as = Num)` | `pub use` of a type | Inside data, `Num` stands for it. Needs `From` in both directions: `From<&Theirs> for Num`, `From<Num> for Theirs` |
+| `expose(as = Num)` | `pub use` of a type | Inside data, `Num` stands for it. Needs `From<&Theirs> for Num`, and `From<Num> for Theirs` if a function takes one: without that, only results can have it |
 | `expose(exact = [u64])` | `pub type` with a type parameter | Real instances for these whole numbers, as fast as in Rust. Each one multiplies the time to build |
 | `blood::block_on` | one `fn block_on<F: Future>(f: F) -> F::Output` | How to wait for a future. Without it no `async` function crosses |
 | `blood::spawn` | one `fn spawn<F: Future<Output = ()> + Send + 'static>(f: F)` | How to let one run. Gives the `start_` forms |
@@ -75,6 +75,8 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 | a closure that Rust keeps (`'static`, `Send`, `Box<dyn Fn>`) | a state and a function that captures nothing: `button.on_click(move seen, { mut seen, x => .. })`. `<name>_with_end` also takes what ends the state |
 | `Box<dyn Fn(A) -> R>`, `impl Fn`, `impl Iterator` as a result | an object, if the crate has a `pub type` for the box; a closure has the method `call` |
 | `async fn fetch` | `fetch(..)` waits. `start_fetch(..)` gives an operation: `wait`, `cancel`, `is_finished`, `wait_timeout`, `wait_cancel`, `pending` for `wait_any` |
+
+A method or function called `copy` or `clone`, and a method `release` of an object, get a `_` at the end, as Blood has taken these names: `file.copy_(to)`.
 
 Operators and traits of Blood do not apply to objects: it is `a.eq(b)`, `a.to_string()`, `a.duplicate()`. The message for `a == b` says so.
 
@@ -173,7 +175,7 @@ unwinds, 1 done or `Ok`, 2 `Err`, 3 the answer is in Rust's room, `1 + n` varian
 |---|---|
 | `schema_version`, `crate`, `rustc`, `target`, `lib_digest` | the digest is BLAKE3 of the library |
 | `sources` | local files with their digests, relative to the view. No crates of the registry: `Cargo.lock` is in the list |
-| `types` | `struct`, `enum` (with `stream`, `recursive`, `key` if so), `object` (`size`, `drop`, `send`, `sync`, `lifetimes`, `elements`), `inline` (`Copy` with private fields), `message` (an error as its text) |
+| `types` | `struct`, `enum` (with `stream`, `recursive`, `key` if so), `object` (`size`, `align` if it is more than a word, `drop`, `send`, `sync`, `lifetimes`, `elements`), `inline` (`Copy` with private fields), `message` (an error as its text) |
 | `functions` | `owner`, `name`, `symbol`, `params`, `result`, `error`, `borrows`; and if there is a reason `lent_symbol`, `generics`, `elements`, `async` |
 | `skipped` | `item`, `reason` |
 | `helpers`, `exact`, `stream`, `operations`, `values` | only if a function needs them |
