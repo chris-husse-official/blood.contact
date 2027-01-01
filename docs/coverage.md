@@ -6,7 +6,7 @@ A test of the crate passes from Blood, or is stopped by a gap, or calls somethin
 
 | Crate | Version | Tests | Pass | Gap | Internal | Rust only | Target | By hand |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| arrayvec | 0.7.9 | 113 | 98 | 6 | 2 | 7 | 0 | 10 |
+| arrayvec | 0.7.9 | 113 | 98 | 6 | 2 | 7 | 0 | 9 |
 | crossbeam-channel | 0.5.17 | 464 | 438 | 6 | 0 | 20 | 0 | 8 |
 | dashmap | 6.2.1 | 66 | 65 | 0 | 1 | 0 | 0 | 3 |
 | indexmap | 2.15.0 | 248 | 227 | 3 | 1 | 17 | 0 | 13 |
@@ -15,8 +15,8 @@ A test of the crate passes from Blood, or is stopped by a gap, or calls somethin
 | quick_cache | 0.6.24 | 58 | 46 | 2 | 10 | 0 | 0 | 12 |
 | regex | 1.13.2 | 321 | 307 | 0 | 7 | 7 | 0 | 9 |
 | ropey | 1.6.1 | 424 | 372 | 0 | 52 | 0 | 0 | 17 |
-| slotmap | 1.1.1 | 205 | 177 | 26 | 1 | 1 | 0 | 28 |
-| smallvec | 1.16.7 | 93 | 66 | 8 | 0 | 19 | 0 | 9 |
+| slotmap | 1.1.1 | 205 | 178 | 25 | 1 | 1 | 0 | 28 |
+| smallvec | 1.16.7 | 93 | 69 | 5 | 0 | 19 | 0 | 9 |
 
 `By hand` counts the functions and types in the bridge that `blood::expose` does not make.
 
@@ -29,13 +29,13 @@ Here it counts those of all bridges, also of crates whose own tests are not port
 | `unsafe-functions` | 20 | 0 | Given up for now. Functions that Rust calls `unsafe`, as `get_unchecked`. |
 | `ends-and-clone` | 12 | 0 | A value of Blood that says how it ends (`std.Ends`, as one that counts its ends does) and can be copied by Rust: `SlotMap<CountDrop>::clone`. |
 | `own-type-in-bounds` | 6 | 0 | A type of Blood whose own field is a type of Rust's with the type itself as a parameter: `struct Link { next: Receiver<Link> }`, a channel that is sent through a channel. |
-| `slices-that-change` | 5 | 1 | `&mut [T]` and `&mut [u64]` as a result: `values_as_mut_slice`, `as_mut_slice`, `deref_mut`. |
 | `lists-of-objects` | 4 | 7 | Slices of objects of Rust, `&[DefaultKey]` and `&[Page]`, and lists of tuples of them, `Vec<(Occur, Query)>`. A `Vec<Object>` crosses if it has a name: `pub type Exprs = Vec<Expr>`. |
 | `crate-serde` | 3 | 18 | Serde of a type of the crate: `serde_json::to_string(&map)`, and an object of Rust (a key) inside a value of Blood that Rust writes. By hand, one function for each type and direction. |
 | `closure-in-type` | 3 | 13 | A type that holds the closure it was made with: `ExtractIf<'_, K, V, F>`. By hand, everything is taken out in one call. |
 | `equivalent` | 3 | 1 | A lookup by another type of Blood than that of the keys, by the crate's own `Equivalent` or std's `Borrow` (`Pair { .. }` for a tuple). |
 | `borsh` | 2 | 2 | Values of Blood in a format that isn't serde's: `borsh::to_vec(&map)` for a map that holds them. |
 | `lent-generic-object` | 1 | 5 | A reference to an object that has type parameters, from a function or for a closure: `Linker<T>` methods that return `&mut Self`, a host function with `&mut Caller<'_, T>`. |
+| `debug-text` | 1 | 3 | `{:?}` of an object: `to_string` is there for `Display` alone. By hand. |
 | `changed-by-a-thread` | 1 | 0 | `&mut` of an object in another thread, as a scoped thread of Rust's takes it. A thread of Blood can only be lent what does not change, and given what does not borrow. |
 | `errors-that-borrow` | 1 | 0 | An error that borrows from an argument: `try_push_str` gives the text back that did not fit. Blood gets what the error says. |
 | `functions-by-trait` | 0 | 122 | A function of the crate for all types that have a trait of its own, for a type with parameters: `dijkstra<G: IntoEdges>(graph: G, ..)` for `&DiGraph<N, E>`, and what such a type has only through the trait for a borrow of it. By hand, a trait in the bridge with a method for each function. |
@@ -52,7 +52,6 @@ Here it counts those of all bridges, also of crates whose own tests are not port
 | `linked-lifetimes` | 0 | 4 | A method that keeps a borrow in `self` for the lifetime of the type: `fn recv<T>(&mut self, r: &'a Receiver<T>)` of `Select<'a>`. By hand, as an object that keeps a clone of each. |
 | `clone-from` | 0 | 3 | `a.clone_from(&b)`, which keeps the memory that `a` has. By hand. |
 | `constants` | 0 | 3 | A `pub const` of a type that is an object, as tantivy's `TEXT` and `STRING`: a function by hand for each. |
-| `debug-text` | 0 | 3 | `{:?}` of an object: `to_string` is there for `Display` alone. By hand. |
 | `deref-methods` | 0 | 3 | The methods of what a type of the crate derefs to, as `SmallVec::get`, which is the slice's. By hand, or `as_slice`, which lends all of it. |
 | `closure-by-trait` | 0 | 2 | A closure for a parameter with a trait of the crate's own, which it has for every function: `re.replace(text, |caps: &Captures| ..)`, where `F: FnMut(&Captures) -> T` is a `Replacer`. By hand, with the closure's bound. |
 | `iterator-parameters` | 0 | 2 | An iterator of Blood's as an argument. A list is given as a whole, so what an iterator does late, says about how many there are, or gives after its first `None` is lost. By hand, with a closure that gives the next one. |

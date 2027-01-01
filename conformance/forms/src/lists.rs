@@ -77,3 +77,65 @@ pub fn one_labelled<T>(row: (String, T), other: Option<(T, Vec<u8>)>, f: impl Fn
     all.push(x);
     (text + &more, all)
 }
+
+/// Lends its values to be changed: all, two halves, some or none.
+pub struct Line<T>(Vec<T>);
+
+#[cfg_attr(blood, blood::expose)]
+pub type LineOf<T> = Line<T>;
+
+impl<T> Line<T> {
+    pub fn of(all: Vec<T>) -> Line<T> {
+        Line(all)
+    }
+
+    pub fn all(&self) -> &[T] {
+        &self.0
+    }
+
+    pub fn all_mut(&mut self) -> &mut [T] {
+        &mut self.0
+    }
+
+    pub fn halves_mut(&mut self, at: usize) -> (&mut [T], &mut [T]) {
+        self.0.split_at_mut(at)
+    }
+
+    pub fn from_mut(&mut self, at: usize) -> Option<&mut [T]> {
+        self.0.get_mut(at..)
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+#[cfg_attr(blood, blood::visible)]
+pub struct Dot {
+    pub x: u8,
+    pub y: u32,
+}
+
+/// The same of what both languages have as themselves.
+#[cfg_attr(blood, blood::visible)]
+pub struct Plot(Vec<u16>, Vec<Dot>);
+
+impl Plot {
+    pub fn new() -> Plot {
+        Plot(vec![1, 2, 3, 4, 5], vec![Dot { x: 1, y: 2 }, Dot { x: 3, y: 4 }])
+    }
+
+    pub fn heights(&self) -> &[u16] {
+        &self.0
+    }
+
+    pub fn heights_mut(&mut self) -> &mut [u16] {
+        &mut self.0
+    }
+
+    pub fn dots(&self) -> &[Dot] {
+        &self.1
+    }
+
+    pub fn dots_mut(&mut self) -> &mut [Dot] {
+        &mut self.1
+    }
+}

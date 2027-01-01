@@ -340,6 +340,10 @@ impl<'tcx> Collector<'_, 'tcx> {
             return Ok(Given { shape, changed, taken: None });
         }
         let shape = self.result(ty)?;
+        if shape.has_places() {
+            let why = "is a `&mut` slice, or has one in it, which Blood gets as a result only: pass the elements to the closure one by one";
+            return Err(Refusal { ty, why: why.into() });
+        }
         let value = shape.optional().unwrap_or(&shape);
         if shape.opaque().is_some() && !matches!(value, Shape::Object(_)) {
             let why = "holds an object next to other values: pass them to the closure one by one";

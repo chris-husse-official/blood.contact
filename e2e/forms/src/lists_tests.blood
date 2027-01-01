@@ -59,3 +59,82 @@ test "texts and lists next to values" {
         assert other == long(1) && few == ["x", "y"]
     }
 }
+
+test "values that Rust lends to be changed" {
+    provide { forms.Rust } {
+        let line = forms.LineOf.of<str>([long(1), long(2), long(3), long(4)])
+        defer line.release()
+        let all = line.all_mut()
+        assert all.len() == 4 && all.get(2) == long(3)
+        all.set(2, "three")
+        all.at(0).set("one")
+        assert line.all().to_vec() == ["one", long(2), "three", long(4)]
+        line.all_mut().at(3).with({ mut text => text.push("!") })
+        assert line.all_mut().at(1).replace("two") == long(2)
+        // One after the other, and two at a time.
+        let (left, right) = line.halves_mut(1)
+        let assert .Some(a) = left.next()
+        let assert .Some(b) = right.next()
+        assert a.get() == "one" && b.get() == "two"
+        a.set("1")
+        b.set("2")
+        assert left.is_empty() && right.len() == 2
+        left.release()
+        while right.next() is .Some(place) { place.with({ mut text => text.push("?") }) }
+        right.release()
+        assert line.all().to_vec() == ["1", "2", "three?", "${long(4)}!?"]
+        assert match line.from_mut(5) { .Some(none) => { none.release(); false }, .None => true }
+        let assert .Some(none) = line.from_mut(4)
+        assert none.is_empty()
+        none.release()
+    }
+}
+
+test "wide and small values that Rust lends to be changed" {
+    provide { forms.Rust } {
+        let line = forms.LineOf.of<Wide>([wide(1), wide(2)])
+        defer line.release()
+        line.all_mut().at(1).set(wide(3))
+        assert line.all().to_vec() == [wide(1), wide(3)]
+        let small = forms.LineOf.of<u8>([1u8, 2, 3])
+        defer small.release()
+        let all = small.all_mut()
+        while all.next() is .Some(place) { place.with({ mut n => n *= 2 }) }
+        all.release()
+        assert small.all().to_vec() == [2u8, 4, 6]
+    }
+}
+
+test "numbers and structs that Rust lends to be changed" {
+    provide { forms.Rust } {
+        let plot = forms.Plot.new()
+        defer plot.release()
+        let all = plot.heights_mut()
+        assert all.len() == 5 && all.get(4) == 5
+        all.set(1, 20)
+        all.at(3).with({ mut n => n += 100 })
+        assert plot.heights() == [1, 20, 3, 104, 5]
+        plot.dots_mut().at(1).with({ mut dot => dot.y = 40 })
+        plot.dots_mut().at(0).set(forms.Dot { x: 9, y: 8 })
+        let dots = plot.dots()
+        assert dots[0].x == 9 && dots[0].y == 8 && dots[1].x == 3 && dots[1].y == 40
+    }
+}
+
+/// What a program wrote that ended with a trap.
+priv fn trapped(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report(run)?
+    std.test.assert_msg(std.sys.wait_exit(status) is .Code(code) && code == 101, "status $status: $said")
+    said
+}
+
+test "no place outside of the list" {
+    provide { std.test.TrapChild, std.os.Libc, forms.Rust } {
+        let said = trapped() {
+            let plot = forms.Plot.new()
+            plot.heights_mut().at(5).release()
+            plot.release()
+        }?
+        assert said.contains("Places.at")
+    }
+}

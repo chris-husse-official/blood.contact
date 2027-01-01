@@ -222,6 +222,15 @@ impl Shape {
             .then_some(some)
     }
 
+    /// Whether it is a `&mut` slice, or has one in it.
+    pub fn has_places(&self) -> bool {
+        match self {
+            Shape::Slice { mutable, .. } => *mutable,
+            Shape::Plain(plain) => plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.has_places()),
+            _ => false,
+        }
+    }
+
     /// The object that such a result refers to as `&mut`. Blood calls its `&mut self` methods by where it is.
     fn lent_mut(&self) -> Option<&Object> {
         match (self, self.optional()) {
@@ -1885,9 +1894,11 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             }
             // And one for a value of its own that it may change: `Place<T>`.
             (Shape::Ref { mutable: true, to }, _) if matches!(**to, Shape::Element { .. }) => Ok(shape),
-            (Shape::Slice { mutable: true, .. } | Shape::Ref { mutable: true, .. }, _) => refuse(
+            // And one for many of them, or of numbers and the like: `Places<T>`.
+            (Shape::Slice { mutable: true, .. }, _) => Ok(shape),
+            (Shape::Ref { mutable: true, .. }, _) => refuse(
                 "is `&mut`, and of what Rust lends, Blood can change in place an object that is not `Copy`, and \
-                 nothing else: offer a function that changes it",
+                 the elements of a slice: offer a function that changes it",
             ),
             (Shape::Ref { to, .. }, &ty::Ref(_, of, _)) => match &**to {
                 Shape::Element { .. } => Ok(shape),

@@ -26,24 +26,6 @@ pub type Overflow<T: PartialEq> = upstream::CapacityError<T>;
 #[cfg_attr(blood, blood::expose)]
 pub type CharOverflow = upstream::CapacityError<char>;
 
-/// What an `ArrayVec` of any capacity has besides its methods.
-pub trait ByHand: Sized {
-    type Item;
-
-    /// That of the slice which an `ArrayVec` is, too.
-    ///
-    /// By hand: slices-that-change.
-    fn iter_mut(&mut self) -> std::slice::IterMut<'_, Self::Item>;
-}
-
-impl<T, const CAP: usize> ByHand for upstream::ArrayVec<T, CAP> {
-    type Item = T;
-
-    fn iter_mut(&mut self) -> std::slice::IterMut<'_, T> {
-        self.as_mut_slice().iter_mut()
-    }
-}
-
 /// `clone_from`, which a type has with its `Clone`.
 ///
 /// By hand: clone-from.
@@ -54,7 +36,7 @@ pub fn clone_from<T: PartialEq + Clone>(to: &mut ArrayVec4<T>, from: &ArrayVec4<
 
 macro_rules! vecs {
     ($($capacity:literal $vec:ident $into_iter:ident $drain:ident)*) => {$(
-        #[cfg_attr(blood, blood::expose(traits = [ByHand, IntoIterator, From, TryFrom, FromIterator, Extend]))]
+        #[cfg_attr(blood, blood::expose(traits = [IntoIterator, From, TryFrom, FromIterator, Extend]))]
         pub type $vec<T: PartialEq> = upstream::ArrayVec<T, $capacity>;
         #[cfg_attr(blood, blood::expose(traits = [Iterator, DoubleEndedIterator, ExactSizeIterator]))]
         pub type $into_iter<T: PartialEq> = upstream::IntoIter<T, $capacity>;

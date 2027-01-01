@@ -375,8 +375,8 @@ fn check_source(
             "whose values Rust only has during the call: return which one it is, or take a `Vec`"
         }
         // Blood lets others read the elements of a list that lends, so nothing may still change them. A slice
-        // or a text as the result cannot, but an object could.
-        Shape::Slice { mutable: true, .. } if result.opaque().is_some() => {
+        // or a text as the result cannot, but an object could, and so could a `&mut` slice.
+        Shape::Slice { mutable: true, .. } if result.opaque().is_some() || result.has_places() => {
             "which is a `&mut` slice. Take a `&` slice"
         }
         Shape::Ref { to, .. } => match &**to {

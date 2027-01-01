@@ -91,6 +91,7 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 | an iterator: anything with `next(&mut self) -> Option<X>` | works in `for`, which also ends it |
 | `T`, a type parameter | any type of Blood that is `Portable`, `Shareable`, `Storable`, and objects that are `Send + Sync` |
 | `&mut T`, as a result | `Place<T>`: `get`, `set`, `replace`, `with({ mut v => .. })`, `release`. Used up by one of the last four |
+| `&mut [T]`, `&mut [u64]`, as a result | `Places<T>`: `len`, `get(i)`, `set(i, v)`, `next()` for the place of the first that is left, `at(i)` for one place instead of the list, `release`. Of two halves (`split_at_mut`) each is one |
 | `&[T]`, as a result | `Values<T>`, for a `for` |
 | `T: Serialize`, `T: DeserializeOwned` | any type of Blood with `std.Serde` |
 | a closure that Rust uses during the call | a closure: `list.retain({ x => x > limit })` |
@@ -119,7 +120,8 @@ take what a result takes, an `async` function what a function takes, a closure t
 | `&str`, `&[number]`, `&[plain]`, `&plain` | y | y | - | y | y | - | y | - |
 | `&data`, `&[String]`, `&[&str]` | y | - | - | - | - | - | - | - |
 | `&mut plain` | - | - | - | - | - | - | y | - |
-| `&mut [number]`, `&mut String`, `&mut Vec<number>` | y | - | - | - | - | - | - | - |
+| `&mut [number]`, `&mut [plain]` | y | - | - | y | y | - | - | - |
+| `&mut String`, `&mut Vec<number>` | y | - | - | - | - | - | - | - |
 | object, `Copy` object, generic object | y | y | - | y | y | - | y | y |
 | `&Object` | y | y | - | y | y | - | y | - |
 | `&mut Object` | y | - | - | y | - | - | y | - |
@@ -130,7 +132,8 @@ take what a result takes, an `async` function what a function takes, a closure t
 | `&T` | y | - | - | y | y | - | y | - |
 | `&mut T` | - | - | - | y | y | - | y | - |
 | `&[T]` | y | y | - | y | y | - | y | - |
-| `&mut [T]`, `&mut Vec<T>` | y | - | - | - | - | - | - | - |
+| `&mut [T]` | y | - | - | y | y | - | - | - |
+| `&mut Vec<T>` | y | - | - | - | - | - | - | - |
 | `S` with serde alone | y | y | - | y | y | y | - | - |
 | `Vec<S>` | y | - | - | y | y | - | - | - |
 | `Vec<Object>` without a name, `&Vec<(T, u32)>`, `&[Object]`, `Box<Object>`, `Arc<Object>`, `Vec<&str>`, `u128`, `&Path`, `Range`, `NonZero` | - | - | - | - | - | - | - | - |

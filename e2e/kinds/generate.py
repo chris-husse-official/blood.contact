@@ -15,14 +15,14 @@ LEAVES = [
     "String", "VecU64", "VecString", "Plain", "Owned", "Enum", "Copied", "Obj",
     "T", "VecT", "Shelf", "Roll",
 ]
-BORROWS = ["str", "SliceU64", "RefT", "SliceT", "Strip", "RefObj", "MutT", "MutObj"]
+BORROWS = ["str", "SliceU64", "RefT", "SliceT", "Strip", "RefObj", "MutT", "MutObj", "MutsT", "MutsU64"]
 
 RUST = {
     "u64": "u64", "bool": "bool", "char": "char", "f64": "f64", "unit": "()", "Ordering": "std::cmp::Ordering",
     "Duration": "std::time::Duration", "String": "String", "VecU64": "Vec<u64>", "VecString": "Vec<String>",
     "Plain": "Plain", "Owned": "Owned", "Enum": "Enum", "Copied": "Copied", "Obj": "Obj", "T": "T", "VecT": "Vec<T>", "Shelf": "Shelf<T>", "Roll": "Box<Row<T>>",
     "str": "&'a str", "SliceU64": "&'a [u64]", "RefT": "&'a T", "SliceT": "&'a [T]", "Strip": "&'a Row<T>", "RefObj": "&'a Obj",
-    "MutT": "&'a mut T", "MutObj": "&'a mut Obj",
+    "MutT": "&'a mut T", "MutObj": "&'a mut Obj", "MutsT": "&'a mut [T]", "MutsU64": "&'a mut [u64]",
 }
 BLOOD = {
     "u64": "u64", "bool": "bool", "char": "std.text.Char", "f64": "f64", "unit": "()", "Ordering": "std.Ordering",
@@ -30,7 +30,7 @@ BLOOD = {
     "Plain": "kinds.Plain", "Owned": "kinds.Owned", "Enum": "kinds.Enum", "Copied": "kinds.Copied", "Obj": "kinds.Obj",
     "T": "{T}", "VecT": "Vec<{T}>", "Shelf": "kinds.Shelf<{T}>", "Roll": "kinds.Roll<{T}>",
     "str": "view str", "SliceU64": "[u64]", "RefT": "view {T}", "SliceT": "kinds.Values<{T}>", "Strip": "kinds.Strip<{T}>", "RefObj": "kinds.ObjRef",
-    "MutT": "kinds.Place<{T}>", "MutObj": "kinds.ObjMut",
+    "MutT": "kinds.Place<{T}>", "MutObj": "kinds.ObjMut", "MutsT": "kinds.Places<{T}>", "MutsU64": "kinds.Places<u64>",
 }
 
 def is_leaf(x): return len(x) == 1
@@ -67,13 +67,13 @@ def blood(x, t):
     }[x[0]].format(*parts)
 
 def has(x, *kinds): return bool(leaves(x) & set(kinds))
-def has_t(x): return has(x, "T", "VecT", "Shelf", "Roll", "RefT", "SliceT", "Strip", "MutT")
+def has_t(x): return has(x, "T", "VecT", "Shelf", "Roll", "RefT", "SliceT", "Strip", "MutT", "MutsT")
 def borrows(x): return has(x, *BORROWS)
-def is_linear(x): return has(x, "Obj", "T", "VecT", "Shelf", "Roll", "MutT", "MutObj")
+def is_linear(x): return has(x, "Obj", "T", "VecT", "Shelf", "Roll", "MutT", "MutObj", "MutsT", "MutsU64")
 
 def values(x):
     """How many values of a type parameter there are, at most."""
-    if is_leaf(x): return {"T": 1, "RefT": 1, "MutT": 1, "VecT": 2, "Shelf": 2, "Roll": 2, "SliceT": 2, "Strip": 2}.get(x[0], 0)
+    if is_leaf(x): return {"T": 1, "RefT": 1, "MutT": 1, "VecT": 2, "Shelf": 2, "Roll": 2, "SliceT": 2, "Strip": 2, "MutsT": 2}.get(x[0], 0)
     return sum(values(part) for part in x[1:]) * (2 if x[0] in ("arr", "vec") else 1)
 
 # ---- the types that Blood puts in for `T`: how one is made of a number, and shown
@@ -203,17 +203,24 @@ fn keep<X: ?Sized>(x: &'static mut X) -> &'static mut X {
 }
 
 /// Where the leaves of a value come from.
-struct Src<'a, T> { n: u64, k: u64, t: usize, pattern: u64, values: Vec<Option<T>>, lent: &'a [T], changed: Vec<Option<&'a mut T>> }
+struct Src<'a, T> { n: u64, k: u64, t: usize, pattern: u64, values: Vec<Option<T>>, lent: &'a [T], changed: &'a mut [T], gone: usize }
 
 impl<'a, T> Src<'a, T> {
-    fn new(seed: u64, pattern: u64) -> Self { Src { n: seed, k: 0, t: 0, pattern, values: vec![], lent: &[], changed: vec![] } }
+    fn new(seed: u64, pattern: u64) -> Self { Src { n: seed, k: 0, t: 0, pattern, values: vec![], lent: &[], changed: &mut [], gone: 0 } }
     fn next(&mut self) -> u64 { self.n += 1; self.n }
     fn some(&mut self) -> bool { self.k += 1; match self.pattern { 0 => true, 1 => false, _ => self.k % 2 == 1 } }
     fn count(&mut self) -> usize { match self.pattern { 0 => 2, 1 => 0, _ => 1 } }
     fn value(&mut self) -> T { self.t += 1; self.values[self.t - 1].take().unwrap() }
     fn lent(&mut self) -> &'a T { self.t += 1; &self.lent[self.t - 1] }
     fn lent_all(&mut self) -> &'a [T] { let count = self.count(); self.t += count; &self.lent[self.t - count..self.t] }
-    fn changed(&mut self) -> &'a mut T { self.t += 1; self.changed[self.t - 1].take().unwrap() }
+    /// The `gone` values in front of `changed` are taken. Each number is for one value, so those that `value` gave are left out.
+    fn changed_all(&mut self, count: usize) -> &'a mut [T] {
+        let from = self.t - self.gone;
+        let (all, rest) = std::mem::take(&mut self.changed).split_at_mut(from + count);
+        self.changed = rest; self.t += count; self.gone = self.t;
+        &mut all[from..]
+    }
+    fn changed(&mut self) -> &'a mut T { &mut self.changed_all(1)[0] }
 }
 
 /// What one side has seen. A value of a type parameter is a `T` in the text.
@@ -239,6 +246,7 @@ R_MAKE = {
     "str": "keep(String::leak(long(s.next())))", "SliceU64": "{ let all: Vec<u64> = (0..s.count()).map(|_| s.next()).collect(); keep(Vec::leak(all)) }",
     "RefT": "s.lent()", "SliceT": "s.lent_all()", "Strip": "row(s.lent_all())", "RefObj": "keep(Box::leak(Box::new(Obj::new(s.next()))))",
     "MutT": "s.changed()", "MutObj": "keep(Box::leak(Box::new(Obj::new(s.next()))))",
+    "MutsT": "{ let count = s.count(); s.changed_all(count) }", "MutsU64": "{ let all: Vec<u64> = (0..s.count()).map(|_| s.next()).collect(); keep(Vec::leak(all)) }",
 }
 R_SHOW = {
     "u64": "o.say(x);", "bool": "o.say(x);", "char": "o.say(x as u32);", "f64": "o.say(x.to_bits());", "unit": 'o.say("unit");',
@@ -330,9 +338,10 @@ B_SHOW = {
     "str": "o.say(x)", "SliceU64": 'o.say("${x.len()}"); for y in x { o.say("$y") }', "RefT": "o.value(shown_{I}(x))",
     "SliceT": 'o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_{I}(x.get(i))) }', "RefObj": "o.say(x.name())",
     "MutT": "o.value(shown_{I}(x.get()))", "MutObj": "o.say(x.name())",
+    "MutsT": 'o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_{I}(x.get(i))) }', "MutsU64": 'o.say("${x.len()}"); for i in 0..x.len() { o.say("${x.get(i)}") }',
 }
 # What ends a value of its own, after it is shown.
-B_END = {"Obj": "x.release()", "Shelf": "x.release()", "Roll": "x.release()", "T": "std.Ends.end<{T}>(move x)", "VecT": "for y in move x { std.Ends.end<{T}>(move y) }", "MutT": "x.release()", "MutObj": "x.release()"}
+B_END = {"Obj": "x.release()", "Shelf": "x.release()", "Roll": "x.release()", "T": "std.Ends.end<{T}>(move x)", "VecT": "for y in move x { std.Ends.end<{T}>(move y) }", "MutT": "x.release()", "MutObj": "x.release()", "MutsT": "x.release()", "MutsU64": "x.release()"}
 
 def b_make(x, inst):
     if is_apart(x): x = ("pair", x[1], x[1])
@@ -417,17 +426,15 @@ class Case:
             setup.append("s.values = values.into_iter().map(Some).collect();")
             before.append(f"let values = Vec.new_linear<{t}>(); for i in 500u64..{500 + count} {{ values.push_linear(move el_{self.inst.key}(i)) }}")
             args.append("move values")
-        elif has(x, "RefT", "SliceT", "Strip", "MutT"):
-            pass
-        if has(x, "RefT", "SliceT", "Strip", "MutT"):
-            mutable = has(x, "MutT")
+        if has(x, "RefT", "SliceT", "Strip", "MutT", "MutsT"):
+            mutable = has(x, "MutT", "MutsT")
             rust_params.append(f"shelf: &{life}{'mut ' if mutable else ''}Shelf<T>")
-            setup.append("s.changed = shelf.0.iter_mut().map(Some).collect();" if mutable else "s.lent = &shelf.0;")
+            setup.append("s.changed = &mut shelf.0;" if mutable else "s.lent = &shelf.0;")
             before.append(f"let shelf = kinds.Shelf.new<{t}>(); for i in 500u64..{500 + count} {{ shelf.push(el_{self.inst.key}(i)) }}")
             args.append("mut shelf" if mutable else "shelf")
             after.append("shelf.release()")
         elif borrows(x) and life:
-            mutable = has(x, "MutObj")
+            mutable = has(x, "MutObj", "MutsU64")
             rust_params.append(f"owner: &{life}{'mut ' if mutable else ''}Obj")
             before.append("let owner = kinds.Obj.new(1)")
             args.append("mut owner" if mutable else "owner")
@@ -641,7 +648,7 @@ class Case:
 
     def owned_of_borrow(self):
         def owned(x):
-            if is_leaf(x): return ({"str": "String", "SliceU64": "VecU64", "RefT": "T", "SliceT": "VecT", "Strip": "Roll", "RefObj": "Obj", "MutObj": "Obj", "MutT": "T"}.get(x[0], x[0]),)
+            if is_leaf(x): return ({"str": "String", "SliceU64": "VecU64", "RefT": "T", "SliceT": "VecT", "Strip": "Roll", "RefObj": "Obj", "MutObj": "Obj", "MutT": "T", "MutsT": "VecT", "MutsU64": "VecU64"}.get(x[0], x[0]),)
             return (x[0],) + tuple(owned(part) for part in x[1:])
         return owned(self.x)
 
@@ -686,9 +693,9 @@ def wanted(place, x):
         # A closure cannot get a borrow of nothing.
         if place in ("change", *ANSWERS, "arg_changed", "param_started", "error", "element"): return False
         # What is changed is in "change". The others are made here of a value that has all of it.
-        if place in ("param", "param_awaited") and (has(x, "MutT", "MutObj") or not is_simple_borrow(x)): return False
+        if place in ("param", "param_awaited") and (has(x, "MutT", "MutObj", "MutsT", "MutsU64") or not is_simple_borrow(x)): return False
     # The two would have to come from two containers.
-    if has(x, "MutT") and has(x, "RefT", "SliceT", "Strip"): return False
+    if has(x, "MutT", "MutsT") and has(x, "RefT", "SliceT", "Strip"): return False
     # That is a function that can fail: see "fallible".
     if place in ("result", "awaited", "started") and x[0] == "res": return False
     # An error that cannot cross as it is crosses as its text, with no parts to compare.
@@ -729,7 +736,7 @@ def program(cases):
         life = "'a, " if borrows(x) else ""
         lent = "'a" if borrows(x) else "'_"
         krate += f"fn mk_{n}<{life}T>(s: &mut Src<{lent}, T>) -> {rust(x)} {{ {r_make(x)} }}\n"
-        if not has(x, "MutT", "MutObj"):
+        if not has(x, "MutT", "MutObj", "MutsT", "MutsU64"):
             bound = ": Clone" if has(x, "RefT", "SliceT", "Strip") else ""
             krate += f"fn sh_{n}<T{bound}>(x: {rust(x, '')}, o: &mut Out<T>) {{ {r_show(x)} }}\n"
     for c in cases: krate += "\n" + c.rust()

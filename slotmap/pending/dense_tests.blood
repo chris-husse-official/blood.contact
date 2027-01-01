@@ -147,20 +147,6 @@ test "src/dense.rs - dense::DenseSlotMap<K,V>::keys_as_slice (line 871)" {
     }
 }
 
-// Differs: `for n in mut slice` is what `iter_mut` does.
-test "src/dense.rs - dense::DenseSlotMap<K,V>::values_as_mut_slice (line 918)" {
-    provide { slotmap.Rust } {
-        let sm = slotmap.DenseSlotMap.new<i32>()
-        let _ = sm.insert(1)
-        let _ = sm.insert(2)
-        let _ = sm.insert(3)
-        sm.values_as_mut_slice().with({ mut slice => for n in mut slice { n *= 3 } })
-        let values: Set<i32> = slotmap_port.set_of([v for (_, v) in sm.into_iter()])
-        let check: Set<i32> = slotmap_port.set_of([3, 6, 9])
-        assert values == check
-    }
-}
-
 test "src/dense.rs - dense::DenseSlotMap<K,V>::values_as_slice (line 894)" {
     provide { slotmap.Rust } {
         let sm = slotmap.DenseSlotMap.new<i32>()

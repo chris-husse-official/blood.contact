@@ -717,6 +717,24 @@ fn lists_of_values() {
     assert_eq!(parts["borrows"], Json::parse(r#"[[{"param": 0}], [{"param": 0}]]"#));
 }
 
+/// A `&mut` slice as a result: of values, of numbers, and two halves.
+#[test]
+fn lists_to_change() {
+    let view = view(
+        "#[blood::expose(methods = [make_contiguous, as_mut_slices])] pub type Queue<T> = std::collections::VecDeque<T>;
+         #[blood::visible] pub struct Numbers(Vec<u16>);
+         impl Numbers { pub fn all(&mut self) -> Option<&mut [u16]> { Some(&mut self.0) } }",
+    );
+    let find = |name: &str| view["functions"].find("name", name).clone();
+    let slice = |of: &str| format!(r#"{{"kind": "slice", "mut": true, "of": {of}}}"#);
+    let of_t = slice(r#"{"kind": "element", "name": "T"}"#);
+    assert_eq!(find("make_contiguous")["result"], Json::parse(&of_t));
+    assert_eq!(find("as_mut_slices")["result"], Json::parse(&format!(r#"{{"kind": "tuple", "parts": [{of_t}, {of_t}]}}"#)));
+    let option = format!(r#"{{"kind": "option", "of": {}}}"#, slice(r#"{"kind": "u16"}"#));
+    assert_eq!(find("all")["result"], Json::parse(&option));
+    assert_eq!(find("all")["borrows"], Json::parse(r#"[[{"param": 0}]]"#));
+}
+
 #[test]
 fn lists_that_are_no_values() {
     let copy = "whose values Rust only has during the call";
@@ -733,8 +751,8 @@ fn lists_that_are_no_values() {
     );
     refused(
         "#[blood::expose] pub type Queue<T> = std::collections::VecDeque<T>;
-         #[blood::visible] pub fn change<T>(queue: &mut Queue<T>) -> &mut [T] { queue.make_contiguous() }",
-        &["is `&mut`"],
+         #[blood::visible] pub fn change<T>(list: &mut [T]) -> &mut [T] { list }",
+        &[copy],
     );
 }
 
