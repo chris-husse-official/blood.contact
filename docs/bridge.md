@@ -248,6 +248,8 @@ What a crate's author and a Blood program can rely on: safe Blood code causes no
 - `subset/recognise.rs` decides which kind a type is. It goes by rustc's types, so there no compiler reminds you of a new kind. The order of its arms is a rule: a type is of the first kind that takes it.
 - What is about no single kind has its own module as well: borrows (`borrows.rs`, `borrow.blood`), the calling convention (`encode/fields.rs`, `call.blood`), streams (`parcel.rs`, `stream.blood`), bounds
   (`erased/`, `glue.blood`), which function crosses (`subset/`).
+- The fork is compiled by the released Blood 0.0.28, which is stricter than the fork's own compiler: a method of a `priv` type is not found by `x.method()` in another file. So a type whose methods are spread over
+  the files of the kinds (`Call`, `Crate`, `Streaming`) has no `priv`. `~/.blood/bin/blood check compiler/rustimport` in `blood-fork/` tells in a minute; `just check` tells too.
 - **To move code without changing it:** `python3 tools/same.py record` before, then `python3 tools/same.py driver` and `python3 tools/same.py blood` after each step. They compare every wrapper, view and refusal,
   and all rendered Blood, byte for byte. Never record again in between.
 
