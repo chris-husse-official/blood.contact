@@ -1,5 +1,6 @@
 //! Types that stay what they are, in storage that Blood owns. Such a type has a name of its own in Blood, so each needs a
-//! mark. An object may stand everywhere, by value and behind a `&` or a `&mut`, but in no data.
+//! mark. An object may be a parameter and a result, by value and behind a `&` or a `&mut` (as a result only if it is not
+//! `Copy`), and a part of a result. No data holds one.
 
 use crate::erased::{self, Needs};
 use crate::generic;

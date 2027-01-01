@@ -1,5 +1,5 @@
 //! Which types cross as one word, and the few values that are no number but are laid out by nobody else: `()`, `Ordering` and
-//! `Duration`. All of them may stand everywhere.
+//! `Duration`. They may stand everywhere but behind a `&mut`; only data of any size holds no `Ordering`.
 
 use crate::kinds::data::{Data, NotData};
 use crate::subset::{Collector, Plain, PlainKind, Shape, Variant};

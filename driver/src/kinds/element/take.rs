@@ -1,5 +1,5 @@
-//! A value of a type parameter and a list of them. Both may be parameters and results, alone, in an `Option` and in a tuple;
-//! as results also behind a `&`.
+//! A value of a type parameter and a list of them. Both may be parameters and results, alone, in an `Option` and in a tuple. A
+//! parameter can also be a `&` of a value and a `&mut` of a list; a result a `&` of both, and a `&mut` of a value.
 
 use crate::subset::{Collector, Refusal, Shape};
 use rustc_middle::ty::Ty;

@@ -1,5 +1,5 @@
-//! Structs and enums of data that cross as words, and `Bound`. They may stand everywhere. With an object, a borrow or a
-//! value of a type parameter in it, a type is none: only a result can be a tuple or an `Option` of those.
+//! Structs and enums of data that cross as words, and `Bound`. They may be parameters and results, also behind a `&`, and a
+//! part of anything. With an object, a borrow or a value of a type parameter in it, a struct is none.
 
 use crate::borrows;
 use crate::kinds::data::{Passed, take as data_take};

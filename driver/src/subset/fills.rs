@@ -40,7 +40,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         choice: &Choice<'tcx>,
     ) -> Option<Result<GenericArgsRef<'tcx>, String>> {
         if self.asks_serde(method) {
-            // Its own parameters stand for themselves: see `values.rs`.
+            // Its own parameters stand for themselves: see [`crate::kinds::serde`].
             return generic::arguments(self.tcx, t, method);
         }
         let args = match generic::arguments(self.tcx, t, method)? {

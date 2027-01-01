@@ -1,5 +1,5 @@
-//! Which types are slices, and lists of numbers that cross as their buffer. A slice may be a parameter and a result, also
-//! in an `Option`; a `Vec` of numbers may be both, and a `&mut` of one is a parameter.
+//! Which types are slices, and lists of numbers that cross as their buffer. A slice may be a parameter and a result, in an
+//! `Option` as well, where a parameter is no `&mut`. A `Vec` of numbers may be both, and a parameter also behind a `&mut`.
 
 use crate::kinds::data::{Data, Nested, Passed};
 use crate::subset::{Collector, Plain, PlainKind, Refusal, Shape};
