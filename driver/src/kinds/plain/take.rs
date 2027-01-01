@@ -4,7 +4,7 @@
 use crate::borrows;
 use crate::kinds::data::{Passed, take as data_take};
 use crate::kinds::rows::take::STAYS_IN_RUST;
-use crate::subset::{Collector, Field, Plain, PlainKind, Refusal, STAYS, Shape, Variant, is_given};
+use crate::subset::{Collector, Field, Plain, PlainKind, Refusal, STAYS, Shape, Variant};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{AdtDef, GenericArgsRef, Ty, TyCtxt};
 use rustc_span::sym;
@@ -80,7 +80,7 @@ pub fn bound<'tcx>(
 pub fn parameter<'tcx>(c: &Collector<'_, 'tcx>, ty: Ty<'tcx>, shape: &Shape) -> Result<Shape, Refusal<'tcx>> {
     if shape.owns_buffer() {
         // Next to a value of Blood's, its own text or list crosses as a copy of it.
-        if shape.holds_element() && is_given(shape) {
+        if shape.holds_element() && shape.is_given() {
             return Ok(shape.clone());
         }
         return data_take::parameter(c, ty, ty, Passed::ByValue);

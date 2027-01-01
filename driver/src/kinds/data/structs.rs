@@ -4,7 +4,7 @@ use super::types::{Added, Data, Definition, NotData, Variant};
 use crate::erased;
 use crate::kinds::element::take as element;
 use crate::marks::{ExposedType, Methods};
-use crate::subset::{Collector, Object, Plain, PlainKind, Shape};
+use crate::subset::{Collector, Shape};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{AdtDef, GenericArgsRef, Ty, TypingEnv};
 use rustc_span::{DUMMY_SP, Span, Symbol};
@@ -137,15 +137,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         let generic = known.definitions.iter().filter(|(ty, _)| self.exposed_as(*ty).is_none());
         let mut found: Vec<Definition> = Vec::new();
         for (ty, definition) in generic {
-            let is_taken = |other: &Shape| match other {
-                Shape::Object(Object { name, .. })
-                | Shape::Message { name, .. }
-                | Shape::Definition(Definition { name, .. })
-                | Shape::Plain(Plain { kind: PlainKind::Struct(name) | PlainKind::Enum(name), .. }) => {
-                    *name == definition.name
-                }
-                _ => false,
-            };
+            let is_taken = |other: &Shape| other.type_name() == Some(&definition.name);
             if types.iter().any(is_taken) || found.iter().any(|other| other.name == definition.name) {
                 let message = format!(
                     "needs the name `{}` in Blood, which another type has: give it one of its own, as in \

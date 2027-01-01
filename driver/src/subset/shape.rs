@@ -49,6 +49,7 @@ pub enum Shape {
     Closure(Box<Closure>),
 }
 
+/// What is asked of each kind. No `_` here: a new kind has to say what it answers.
 impl Shape {
     /// The `String` or the `Vec` behind a `&mut`.
     pub fn changed_buffer(&self) -> Option<&Shape> {
@@ -63,14 +64,31 @@ impl Shape {
         match self {
             Shape::Object(object) => Some(object),
             Shape::Copied(copied) => copied.opaque(),
-            Shape::Plain(Plain { kind: PlainKind::Option, variants }) => variants[1].fields[0].shape.opaque(),
-            Shape::Plain(Plain { kind: PlainKind::Tuple | PlainKind::Several, variants }) => {
-                variants[0].fields.iter().find_map(|part| part.shape.opaque())
-            }
-            Shape::Plain(Plain { kind: PlainKind::Parts(_), variants }) => {
-                variants.iter().flat_map(|v| &v.fields).find_map(|part| part.shape.opaque())
-            }
-            _ => None,
+            Shape::Plain(plain) => match plain.kind {
+                PlainKind::Option | PlainKind::Tuple | PlainKind::Several | PlainKind::Parts(_) => {
+                    plain.shapes().find_map(Shape::opaque)
+                }
+                // These are data, or hold a value of a type parameter.
+                PlainKind::Unit
+                | PlainKind::Struct(_)
+                | PlainKind::Enum(_)
+                | PlainKind::Ordering
+                | PlainKind::Bound
+                | PlainKind::Array => None,
+            },
+            // What it refers to stays in Rust.
+            Shape::Ref { .. } | Shape::Slice { .. } | Shape::Cow(_) | Shape::Rows(_) => None,
+            Shape::Scalar(_)
+            | Shape::Str
+            | Shape::String
+            | Shape::Vec(_)
+            | Shape::Message { .. }
+            | Shape::Element { .. }
+            | Shape::Values { .. }
+            | Shape::Value { .. }
+            | Shape::Nested(_)
+            | Shape::Definition(_)
+            | Shape::Closure(_) => None,
         }
     }
 
@@ -79,16 +97,46 @@ impl Shape {
     pub fn optional(&self) -> Option<&Shape> {
         let Shape::Plain(Plain { kind: PlainKind::Option, variants }) = self else { return None };
         let some = &variants[1].fields[0].shape;
-        matches!(some, Shape::Str | Shape::Slice { .. } | Shape::Ref { .. } | Shape::Object(_))
-            .then_some(some)
+        match some {
+            Shape::Str | Shape::Slice { .. } | Shape::Ref { .. } | Shape::Object(_) => Some(some),
+            Shape::Scalar(_)
+            | Shape::String
+            | Shape::Vec(_)
+            | Shape::Cow(_)
+            | Shape::Message { .. }
+            | Shape::Plain(_)
+            | Shape::Copied(_)
+            | Shape::Element { .. }
+            | Shape::Values { .. }
+            | Shape::Rows(_)
+            | Shape::Value { .. }
+            | Shape::Nested(_)
+            | Shape::Definition(_)
+            | Shape::Closure(_) => None,
+        }
     }
 
     /// Whether it is a `&mut` slice, or has one in it.
     pub fn has_places(&self) -> bool {
         match self {
             Shape::Slice { mutable, .. } => *mutable,
-            Shape::Plain(plain) => plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.has_places()),
-            _ => false,
+            Shape::Plain(plain) => plain.shapes().any(Shape::has_places),
+            Shape::Scalar(_)
+            | Shape::Str
+            | Shape::String
+            | Shape::Vec(_)
+            | Shape::Cow(_)
+            | Shape::Message { .. }
+            | Shape::Object(_)
+            | Shape::Ref { .. }
+            | Shape::Copied(_)
+            | Shape::Element { .. }
+            | Shape::Values { .. }
+            | Shape::Rows(_)
+            | Shape::Value { .. }
+            | Shape::Nested(_)
+            | Shape::Definition(_)
+            | Shape::Closure(_) => false,
         }
     }
 
@@ -109,11 +157,34 @@ impl Shape {
     pub fn has_loose_parts(&self) -> bool {
         match self {
             Shape::Scalar(name) => is_loose(name),
-            Shape::Plain(Plain { kind: PlainKind::Tuple | PlainKind::Array, .. }) => true,
-            Shape::Plain(plain) => {
-                plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.has_loose_parts())
-            }
-            _ => false,
+            Shape::Plain(plain) => match plain.kind {
+                PlainKind::Tuple | PlainKind::Array => true,
+                PlainKind::Unit
+                | PlainKind::Struct(_)
+                | PlainKind::Enum(_)
+                | PlainKind::Option
+                | PlainKind::Ordering
+                | PlainKind::Bound
+                | PlainKind::Several
+                | PlainKind::Parts(_) => plain.shapes().any(Shape::has_loose_parts),
+            },
+            // No part of plain data that could stand in a slice.
+            Shape::Str
+            | Shape::Slice { .. }
+            | Shape::String
+            | Shape::Vec(_)
+            | Shape::Cow(_)
+            | Shape::Message { .. }
+            | Shape::Object(_)
+            | Shape::Ref { .. }
+            | Shape::Copied(_)
+            | Shape::Element { .. }
+            | Shape::Values { .. }
+            | Shape::Rows(_)
+            | Shape::Value { .. }
+            | Shape::Nested(_)
+            | Shape::Definition(_)
+            | Shape::Closure(_) => false,
         }
     }
 
@@ -121,9 +192,21 @@ impl Shape {
     pub fn has_value(&self) -> bool {
         match self {
             Shape::Value { .. } => true,
-            Shape::Plain(plain) => plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.has_value()),
+            Shape::Plain(plain) => plain.shapes().any(Shape::has_value),
             Shape::Ref { to, .. } | Shape::Copied(to) => to.has_value(),
-            _ => false,
+            // Only a `Vec` or a slice of them has such a value in it, and that is a `Value` itself.
+            Shape::Slice { .. } | Shape::Cow(_) | Shape::Rows(_) => false,
+            Shape::Scalar(_)
+            | Shape::Str
+            | Shape::String
+            | Shape::Vec(_)
+            | Shape::Message { .. }
+            | Shape::Object(_)
+            | Shape::Element { .. }
+            | Shape::Values { .. }
+            | Shape::Nested(_)
+            | Shape::Definition(_)
+            | Shape::Closure(_) => false,
         }
     }
 
@@ -136,14 +219,21 @@ impl Shape {
             | Shape::Cow(to)
             | Shape::Rows(to)
             | Shape::Slice { element: to, .. } => to.objects(),
-            Shape::Plain(plain) => {
-                plain.variants.iter().flat_map(|v| &v.fields).flat_map(|f| f.shape.objects()).collect()
-            }
+            Shape::Plain(plain) => plain.shapes().flat_map(Shape::objects).collect(),
             Shape::Closure(closure) => {
                 let gets = closure.parameters.iter().map(|given| &given.shape);
                 gets.chain(closure.answers().map(|answer| &answer.shape)).flat_map(Shape::objects).collect()
             }
-            _ => Vec::new(),
+            Shape::Scalar(_)
+            | Shape::Str
+            | Shape::String
+            | Shape::Vec(_)
+            | Shape::Message { .. }
+            | Shape::Element { .. }
+            | Shape::Values { .. }
+            | Shape::Value { .. }
+            | Shape::Nested(_)
+            | Shape::Definition(_) => Vec::new(),
         }
     }
 
@@ -152,8 +242,19 @@ impl Shape {
         match self {
             Shape::Str | Shape::Slice { .. } | Shape::Ref { .. } | Shape::Copied(_) => true,
             Shape::Object(object) => object.lifetimes > 0,
-            Shape::Plain(plain) => plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.borrows()),
-            _ => false,
+            Shape::Plain(plain) => plain.shapes().any(Shape::borrows),
+            Shape::Scalar(_)
+            | Shape::String
+            | Shape::Vec(_)
+            | Shape::Cow(_)
+            | Shape::Message { .. }
+            | Shape::Element { .. }
+            | Shape::Values { .. }
+            | Shape::Rows(_)
+            | Shape::Value { .. }
+            | Shape::Nested(_)
+            | Shape::Definition(_)
+            | Shape::Closure(_) => false,
         }
     }
 
@@ -161,9 +262,7 @@ impl Shape {
     pub fn owns_buffer(&self) -> bool {
         match self {
             Shape::String | Shape::Vec(_) | Shape::Cow(_) | Shape::Message { .. } => true,
-            Shape::Plain(plain) => {
-                plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.owns_buffer())
-            }
+            Shape::Plain(plain) => plain.shapes().any(Shape::owns_buffer),
             Shape::Ref { to, .. } | Shape::Copied(to) | Shape::Rows(to) => to.owns_buffer(),
             Shape::Scalar(_) | Shape::Str | Shape::Slice { .. } | Shape::Object(_) => false,
             Shape::Value { .. }
@@ -179,10 +278,77 @@ impl Shape {
     pub fn holds_element(&self) -> bool {
         match self {
             Shape::Element { .. } | Shape::Values { .. } | Shape::Rows(_) => true,
-            Shape::Plain(plain) => {
-                plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.holds_element())
-            }
-            _ => false,
+            Shape::Plain(plain) => plain.shapes().any(Shape::holds_element),
+            // It does not hold what it refers to.
+            Shape::Slice { .. } | Shape::Ref { .. } | Shape::Copied(_) => false,
+            Shape::Scalar(_)
+            | Shape::Str
+            | Shape::String
+            | Shape::Vec(_)
+            | Shape::Cow(_)
+            | Shape::Message { .. }
+            | Shape::Object(_)
+            | Shape::Value { .. }
+            | Shape::Nested(_)
+            | Shape::Definition(_)
+            | Shape::Closure(_) => false,
+        }
+    }
+
+    /// Whether Blood can move all parts of the value into words.
+    pub fn is_given(&self) -> bool {
+        match self {
+            Shape::Scalar(_) | Shape::Element { .. } | Shape::Values { .. } | Shape::String | Shape::Vec(_) => true,
+            Shape::Rows(of) => of.is_given(),
+            Shape::Plain(plain) => plain.shapes().all(Shape::is_given),
+            Shape::Str
+            | Shape::Slice { .. }
+            | Shape::Cow(_)
+            | Shape::Message { .. }
+            | Shape::Object(_)
+            | Shape::Ref { .. }
+            | Shape::Copied(_)
+            | Shape::Value { .. }
+            | Shape::Nested(_)
+            | Shape::Definition(_)
+            | Shape::Closure(_) => false,
+        }
+    }
+
+    /// The name in Blood of a type that the crate defines.
+    pub fn type_name(&self) -> Option<&str> {
+        match self {
+            Shape::Object(Object { name, .. })
+            | Shape::Message { name, .. }
+            | Shape::Definition(Definition { name, .. })
+            | Shape::Plain(Plain { kind: PlainKind::Struct(name) | PlainKind::Enum(name), .. }) => Some(name),
+            // These have a name of Blood's, or none. One of `Parts` is checked where it is made.
+            Shape::Plain(Plain {
+                kind:
+                    PlainKind::Unit
+                    | PlainKind::Option
+                    | PlainKind::Ordering
+                    | PlainKind::Bound
+                    | PlainKind::Tuple
+                    | PlainKind::Array
+                    | PlainKind::Several
+                    | PlainKind::Parts(_),
+                ..
+            }) => None,
+            Shape::Scalar(_)
+            | Shape::Str
+            | Shape::Slice { .. }
+            | Shape::String
+            | Shape::Vec(_)
+            | Shape::Cow(_)
+            | Shape::Ref { .. }
+            | Shape::Copied(_)
+            | Shape::Element { .. }
+            | Shape::Values { .. }
+            | Shape::Rows(_)
+            | Shape::Value { .. }
+            | Shape::Nested(_)
+            | Shape::Closure(_) => None,
         }
     }
 }
@@ -192,6 +358,13 @@ pub struct Plain {
     pub kind: PlainKind,
     /// One, except for an enum or `Option`.
     pub variants: Vec<Variant>,
+}
+
+impl Plain {
+    /// What the fields of all variants hold.
+    pub fn shapes(&self) -> impl Iterator<Item = &Shape> {
+        self.variants.iter().flat_map(|v| &v.fields).map(|f| &f.shape)
+    }
 }
 
 #[derive(Clone)]
@@ -252,27 +425,9 @@ pub struct Object {
     pub of: Vec<String>,
 }
 
-/// The name in Blood of a type that the crate defines.
+/// [`Shape::type_name`] for a list of types.
 pub fn type_name(shape: &Shape) -> Option<String> {
-    match shape {
-        Shape::Object(Object { name, .. })
-        | Shape::Message { name, .. }
-        | Shape::Definition(Definition { name, .. })
-        | Shape::Plain(Plain { kind: PlainKind::Struct(name) | PlainKind::Enum(name), .. }) => {
-            Some(name.clone())
-        }
-        _ => None,
-    }
-}
-
-/// Whether Blood can move all parts of the value into words.
-pub fn is_given(shape: &Shape) -> bool {
-    match shape {
-        Shape::Scalar(_) | Shape::Element { .. } | Shape::Values { .. } | Shape::String | Shape::Vec(_) => true,
-        Shape::Rows(of) => is_given(of),
-        Shape::Plain(plain) => plain.variants.iter().flat_map(|v| &v.fields).all(|f| is_given(&f.shape)),
-        _ => false,
-    }
+    shape.type_name().map(String::from)
 }
 
 /// A plain value whose fields have positions, but no path.

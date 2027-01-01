@@ -2,7 +2,7 @@
 
 use crate::erased;
 use crate::kinds::data::{Passed, take as data_take};
-use crate::subset::{Collector, Refusal, Shape, is_given};
+use crate::subset::{Collector, Refusal, Shape};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::Ty;
 
@@ -19,7 +19,7 @@ pub fn data<'tcx>(c: &Collector<'_, 'tcx>, row: Ty<'tcx>, unexposed: &mut Vec<De
 
 pub fn parameter<'tcx>(c: &Collector<'_, 'tcx>, ty: Ty<'tcx>, shape: &Shape) -> Result<Shape, Refusal<'tcx>> {
     // Next to a value of Blood's, its own text or list crosses as a copy of it.
-    if !shape.owns_buffer() || is_given(shape) {
+    if !shape.owns_buffer() || shape.is_given() {
         return Ok(shape.clone());
     }
     data_take::parameter(c, ty, ty, Passed::ByValue)
