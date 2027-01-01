@@ -629,6 +629,8 @@ def is_error_text(x):
     """A text, and what is no data but inside of something that only data is in."""
     if x[0] == "box" and is_error_text(x[1]): return True
     within = kinds(x) & {"vec", "box", "res", "arr", "VecString"}
+    # A bound is in no data, and data of any size in no bound.
+    if "bnd" in kinds(x) and not has_t(x) and kinds(x) & {"vec", "box", "res", "VecString", "Obj"}: return True
     return bool(x == ("String",) or within and has(x, "Obj") or within - {"arr"} and has(x, "Ordering"))
 
 def is_failure(x):

@@ -17,7 +17,7 @@ test "borsh::borsh_tests::map_borsh_roundtrip" {
 
 test "borsh::borsh_tests::set_borsh_roundtrip" {
     provide { indexmap.Rust } {
-        let original_map = indexmap.set_from<i32>([1, 2, 3, 4, 5, 6])
+        let original_map = indexmap.IndexSet.from_iter<i32>([1, 2, 3, 4, 5, 6])
         defer original_map.release()
         let serialized_map: Vec<u8> = original_map.to_borsh()?
         let deserialized_map = indexmap.IndexSet.from_borsh<i32>(serialized_map)?

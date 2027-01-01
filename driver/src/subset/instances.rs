@@ -155,12 +155,26 @@ impl<'tcx> Collector<'_, 'tcx> {
                 }
             }
         }
+        // `Range<usize>`, `RangeFrom<usize>` and so on say no more than two bounds do.
+        let is_range = |some: &Found<'tcx>, all: &dyn Fn(Ty<'tcx>) -> bool| some.args.types().skip(1).any(all);
+        let bounds = |ty: Ty<'tcx>| self.is_two_bounds(ty);
+        if found.iter().any(|some| is_range(some, &bounds)) {
+            let module = super::bound_type(tcx).and_then(|bound| tcx.opt_parent(bound));
+            let other = |ty: Ty<'tcx>| ty.ty_adt_def().is_some_and(|adt| tcx.opt_parent(adt.did()) == module);
+            found.retain(|some| !is_range(some, &other));
+        }
         // What only borrows is better than what takes a value.
         let borrows = |some: &Found<'tcx>| {
             usize::from(some.of == "&") + some.args.types().skip(1).filter(|ty| ty.is_ref()).count()
         };
         found.sort_by_key(|some| std::cmp::Reverse(borrows(some)));
         (found, has_any_length)
+    }
+
+    /// A range of any kind: where it starts and where it ends.
+    fn is_two_bounds(&self, ty: Ty<'tcx>) -> bool {
+        let is_bound = |ty: Ty<'tcx>| ty.ty_adt_def().is_some_and(|adt| Some(adt.did()) == super::bound_type(self.tcx));
+        matches!(ty.kind(), ty::Tuple(parts) if parts.len() == 2 && parts.iter().all(is_bound))
     }
 
     /// The word for the type in the name of a method.
@@ -175,8 +189,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 snake(exposed.unwrap_or(tcx.item_name(adt.did())).as_str())
             }
             ty::Tuple(parts) => {
-                let is_bound = |ty: Ty<'tcx>| ty.ty_adt_def().is_some_and(|adt| Some(adt.did()) == super::bound_type(tcx));
-                if parts.len() == 2 && parts.iter().all(is_bound) {
+                if self.is_two_bounds(ty) {
                     return "range".into();
                 }
                 parts.iter().map(|ty| self.named_by(t, ty.peel_refs())).collect::<Vec<_>>().join("_")

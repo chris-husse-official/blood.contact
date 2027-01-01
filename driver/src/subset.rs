@@ -882,8 +882,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     }
 
     /// What [`Self::plain`] would be if the types in `unexposed` were exposed, too. This is the same on every
-    /// target, so it may not ask for a layout. It descends only into what a value holds in place, never into
-    /// the elements of a list, so it ends for recursive types.
+    /// target, so it may not ask for a layout. It descends only into what a value holds in place, and into
+    /// the elements of a list only if they have a value of Blood in them, so it ends for recursive types.
     fn data(&self, ty: Ty<'tcx>, unexposed: &mut Vec<DefId>) -> Option<Shape> {
         if let Some(name) = scalar(ty) {
             return Some(Shape::Scalar(name));
@@ -946,8 +946,14 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 if !is_global || self.exposed_with(ty).is_some() {
                     return None;
                 }
-                let row = self.data(args.type_at(0), unexposed)?;
-                row.holds_element().then(|| Shape::Rows(Box::new(row)))
+                // A type of the crate may have a list of itself, and one with a type parameter is no data.
+                let row = args.type_at(0);
+                let parts = || row.walk().filter_map(|part| part.as_type());
+                let is_known = |ty| self.exposed_with(ty).is_some_and(|(_, of)| !of.is_empty());
+                if !parts().any(|ty| erased::parameter(self.tcx, ty).is_some()) || parts().any(is_known) {
+                    return None;
+                }
+                Some(Shape::Rows(Box::new(self.data(row, unexposed)?)))
             }
             ty::Adt(adt, args) if self.tcx.is_diagnostic_item(sym::Cow, adt.did()) => {
                 let owned = match *args.type_at(1).kind() {
@@ -1065,7 +1071,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                         | Shape::Vec(_)
                         | Shape::Cow(_)
                         | Shape::Element { .. }
-                        | Shape::Values { .. }) => Ok(Shape::Ref { mutable, to: Box::new(to) }),
+                        | Shape::Values { .. }
+                        | Shape::Rows(_)) => Ok(Shape::Ref { mutable, to: Box::new(to) }),
                         Shape::Nested(_) if mutable => refuse(CHANGES_A_COPY),
                         Shape::Nested(nested) if nested.passed == Passed::ByValue => {
                             Ok(Shape::Nested(Nested { passed: Passed::ByRef, ..nested }))

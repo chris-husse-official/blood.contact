@@ -1,12 +1,16 @@
-use crate::Bound;
 use std::hash::{Hash, RandomState};
-use std::ops::{BitAnd, BitOr, BitXor, Sub};
+use std::ops::RangeBounds;
 use std::vec;
 use upstream::set;
-pub use std::iter::IntoIterator;
+pub use rayon::iter::{FromParallelIterator, IntoParallelIterator, IntoParallelRefIterator, ParallelExtend};
+pub use std::iter::{Extend, FromIterator, IntoIterator};
+pub use std::ops::{BitAnd, BitOr, BitXor, Index, Sub};
 pub use upstream::set::MutableValues;
 
-#[cfg_attr(blood, blood::expose(traits = [MutableValues, IntoIterator]))]
+#[cfg_attr(blood, blood::expose(traits = [
+    MutableValues, IntoIterator, FromIterator, Extend, Index, BitAnd, BitOr, BitXor, Sub,
+    IntoParallelIterator, IntoParallelRefIterator, FromParallelIterator, ParallelExtend,
+]))]
 pub type IndexSet<T: Hash + Eq + Ord> = upstream::IndexSet<T>;
 
 /// The words of a text of Blood, where they are in it.
@@ -25,7 +29,7 @@ pub fn words(text: &str) -> Words<'_> {
 }
 
 /// The same with another hasher.
-#[cfg_attr(blood, blood::expose(methods = [default, insert, iter, len]))]
+#[cfg_attr(blood, blood::expose(methods = [default, insert, iter, len, from_iter], traits = [FromIterator]))]
 pub type FnvSet<T: Hash + Eq + Ord> = upstream::IndexSet<T, fnv::FnvBuildHasher>;
 
 #[cfg_attr(blood, blood::expose)]
@@ -45,81 +49,10 @@ pub type Intersection<'a, T: Hash + Eq> = set::Intersection<'a, T, RandomState>;
 #[cfg_attr(blood, blood::expose)]
 pub type Union<'a, T: Hash + Eq> = set::Union<'a, T, RandomState>;
 
-/// By hand: std-collections.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_from<T: Hash + Eq + Ord>(values: Vec<T>) -> IndexSet<T> {
-    values.into_iter().collect()
-}
-
-/// By hand: std-collections.
-#[cfg_attr(blood, blood::visible)]
-pub fn fnv_set_from<T: Hash + Eq + Ord>(values: Vec<T>) -> FnvSet<T> {
-    values.into_iter().collect()
-}
-
-/// By hand: trait-parameters.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_extend<T: Hash + Eq + Ord>(set: &mut IndexSet<T>, values: Vec<T>) {
-    set.extend(values);
-}
-
-/// By hand: operators.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_at<T: Hash + Eq + Ord>(set: &IndexSet<T>, index: usize) -> &T {
-    &set[index]
-}
-
-/// By hand: operators.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_and<T: Hash + Eq + Ord + Clone>(a: &IndexSet<T>, b: &IndexSet<T>) -> IndexSet<T> {
-    a.bitand(b)
-}
-
-/// By hand: operators.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_or<T: Hash + Eq + Ord + Clone>(a: &IndexSet<T>, b: &IndexSet<T>) -> IndexSet<T> {
-    a.bitor(b)
-}
-
-/// By hand: operators.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_xor<T: Hash + Eq + Ord + Clone>(a: &IndexSet<T>, b: &IndexSet<T>) -> IndexSet<T> {
-    a.bitxor(b)
-}
-
-/// By hand: operators.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_sub<T: Hash + Eq + Ord + Clone>(a: &IndexSet<T>, b: &IndexSet<T>) -> IndexSet<T> {
-    a.sub(b)
-}
-
 /// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn set_eq_fnv<T: Hash + Eq + Ord>(a: &IndexSet<T>, b: &FnvSet<T>) -> bool {
     a == b
-}
-
-/// By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_append<T: Hash + Eq + Ord>(set: &mut IndexSet<T>, other: &mut IndexSet<T>) {
-    set.append(other);
-}
-
-/// By hand: trait-parameters.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_drain<T: Hash + Eq + Ord>(set: &mut IndexSet<T>, from: Bound, to: Bound) -> SetDrain<'_, T> {
-    set.drain((from, to))
-}
-
-/// By hand: trait-parameters.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_splice<T: Hash + Eq + Ord>(
-    set: &mut IndexSet<T>,
-    from: Bound,
-    to: Bound,
-    values: Vec<T>,
-) -> SetSplice<'_, T> {
-    set.splice((from, to), values)
 }
 
 /// Takes no more than `most`, and drops the iterator then.
@@ -128,10 +61,9 @@ pub fn set_splice<T: Hash + Eq + Ord>(
 #[cfg_attr(blood, blood::visible)]
 pub fn set_extract_if<T: Hash + Eq + Ord>(
     set: &mut IndexSet<T>,
-    from: Bound,
-    to: Bound,
+    range: impl RangeBounds<usize>,
     most: usize,
     pred: impl FnMut(&T) -> bool,
 ) -> Vec<T> {
-    set.extract_if((from, to), pred).take(most).collect()
+    set.extract_if(range, pred).take(most).collect()
 }

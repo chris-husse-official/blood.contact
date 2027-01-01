@@ -156,8 +156,9 @@ The table of kinds and positions is in [bridge.md](bridge.md#where-each-kind-can
 | Exact numbers in containers | works for whole numbers of up to 64 bits, where the bridge asks for it |
 | `async` | works with any runtime that the crate names. Operations can be started, waited for, selected, cancelled |
 | serde | works |
-| Traits | `next`, `to_string`, `duplicate`, `eq`, `cmp`, `hash`, `default`, `from_str` by themselves; extension traits without parameters by `traits = [..]` |
-| Operators, ranges, `impl Trait` of a crate's own, arrays of any length, enums with objects in them | not supported: a function by hand for each. `gaps.toml` has each with a case |
+| Traits | `next`, `to_string`, `duplicate`, `eq`, `cmp`, `hash`, `default`, `from_str` by themselves; any other trait by `traits = [..]`, also operators, `From`, `FromIterator` and `Extend` |
+| Ranges, lists of pairs, anything that can be gone through | work: a range is two arguments |
+| `impl Trait` of a crate's own, arrays of any length, enums with objects in them | not supported: a function by hand for each. `gaps.toml` has each with a case |
 | Macros (`select!`, `json!`, `#[tokio::main]`) | no meaning in Blood |
 
 ## Limits by design
@@ -225,7 +226,7 @@ in Blood. A type parameter that the user never wrote (`T0`) appears in some mess
    - **Split the shared lists.** The package lists in the justfile and `gaps.toml` are single lines and one file that every port changes. One file for each gap, and packages found by directory.
    - **A speed gate that counts instructions.** Times on a shared machine are too noisy to fail on. Counting by `ptrace` steps worked without special rights.
    - One current reference: done, [bridge.md](bridge.md).
-2. **The gaps, by what they unblock.** By tests: `unsized-object` (42). By functions written by hand, which every next crate will need again: `trait-parameters` (14), `operators` (10), `const-generics` (9), `generic-traits` (5), `list-of-pairs` (5). Bugs 1 to 7 come first, and of these bug 1: it ends a program at a call that is right.
+2. **The gaps, by what they unblock.** By tests: `unsized-object` (42). By functions written by hand, which every next crate will need again: `const-generics` (9), `collect-borrows` (6), `enum-of-objects` (4). Bugs 1 to 7 come first, and of these bug 1: it ends a program at a call that is right.
 3. **The porting loop** of [porting.md](porting.md) for the crates in the table above: port the crate's own tests, collect gaps, build, judge, again. Start with the small ones (`lru`, `slotmap`, `arrayvec`, `smallvec`), then `regex` and `ropey`. tokio has over 1,500 tests: split it by file.
    For tokio on wasm32 begin with the five features named above.
 4. **A skill for importing a crate** that does this loop by itself and knows when to stop ("When to stop on a gap" in porting.md).

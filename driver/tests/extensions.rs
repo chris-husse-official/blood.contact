@@ -130,12 +130,80 @@ fn traits_that_make_no_sense() {
     refused(&of("Write", "pub use std::io::Write;"), &["blood::expose", "traits = [First]"]);
     let own = "pub trait Mine { fn flush(&self) {} }";
     refused(&of("[Mine]", own), &["`File`", "does not implement `Mine`"]);
-    let of_type = "pub trait To<T> { fn flush(&self) {} } impl To<u8> for File {}";
-    refused(&of("[To]", of_type), &["`To`", "parameters of its own"]);
+    let of_type = "pub trait To<T> { fn flush(&self) {} } impl To<u8> for std::fs::Metadata {}";
+    refused(&of("[To]", of_type), &["`File`", "does not implement `To`"]);
     refused(
         "mod inner { trait Hidden { fn a(&self) {} } impl Hidden for File {}
          #[blood::expose(methods = [a], traits = [Hidden])] pub use std::fs::File; }",
         &["`Hidden`", "cannot be named from the crate root"],
     );
     refused("#[blood::expose(traits = [A])] pub use std::mem::swap;", &["`swap`", "function"]);
+}
+
+/// Each `impl` of a trait with parameters says what they are. Where there is more than one, the names say which.
+#[test]
+fn a_trait_with_parameters() {
+    let view = view(
+        "pub use std::ops::Index;
+         pub struct All<V>(Vec<V>);
+         impl<V> Index<usize> for All<V> { type Output = V; fn index(&self, i: usize) -> &V { &self.0[i] } }
+         impl<V> Index<&str> for All<V> { type Output = V; fn index(&self, i: &str) -> &V { &self.0[i.len()] } }
+         impl<V> Index<(u8, bool)> for All<V> { type Output = V; fn index(&self, i: (u8, bool)) -> &V { &self.0[i.0 as usize] } }
+         #[blood::expose(traits = [Index])] pub type Every<V> = All<V>;
+         pub trait Put<X> { fn put(&mut self, x: X); }
+         impl<V> Put<V> for All<V> { fn put(&mut self, x: V) { self.0.push(x) } }
+         #[blood::expose(traits = [Put])] pub type One<V: PartialEq> = All<(V, V)>;",
+    );
+    let expected = ["Every::index_str", "Every::index_u8_bool", "Every::index_usize", "One::put"];
+    assert_eq!(names(&view), expected);
+    let by_text = view["functions"].find("name", "index_str");
+    assert_eq!(by_text["borrows"], Json::parse(r#"[[{"param": 0}]]"#));
+}
+
+/// What is for two borrows goes before what takes the values, and what cannot cross makes room for what can.
+#[test]
+fn a_trait_for_borrows() {
+    let view = view(
+        "pub use std::ops::{Add, Neg}; pub use std::iter::Extend;
+         pub struct N(String);
+         impl Add<N> for N { type Output = N; fn add(self, o: N) -> N { N(self.0 + &o.0) } }
+         impl Add<&N> for N { type Output = N; fn add(self, o: &N) -> N { N(self.0 + &o.0) } }
+         impl Add<&N> for &N { type Output = N; fn add(self, o: &N) -> N { N(format!(\"{}{}\", self.0, o.0)) } }
+         impl Neg for &N { type Output = N; fn neg(self) -> N { N(self.0.chars().rev().collect()) } }
+         impl<'a> Extend<&'a N> for N { fn extend<I: IntoIterator<Item = &'a N>>(&mut self, all: I) { for n in all { self.0 += &n.0 } } }
+         impl Extend<String> for N { fn extend<I: IntoIterator<Item = String>>(&mut self, all: I) { self.0.extend(all) } }
+         #[blood::expose(traits = [Add, Neg, Extend])] pub type Number = Kept<N>;
+         pub struct Kept<T>(T);
+         impl Add<&Kept<N>> for &Kept<N> { type Output = Kept<N>; fn add(self, o: &Kept<N>) -> Kept<N> { Kept(&self.0 + &o.0) } }
+         impl Add<Kept<N>> for Kept<N> { type Output = Kept<N>; fn add(self, o: Kept<N>) -> Kept<N> { Kept(self.0 + o.0) } }
+         impl Neg for &Kept<N> { type Output = Kept<N>; fn neg(self) -> Kept<N> { Kept(-&self.0) } }
+         impl Extend<String> for Kept<N> { fn extend<I: IntoIterator<Item = String>>(&mut self, all: I) { self.0.extend(all) } }",
+    );
+    assert_eq!(names(&view), ["Number::add", "Number::extend", "Number::neg"]);
+    let add = view["functions"].find("name", "add");
+    assert_eq!(add["params"].list()[0]["type"]["kind"].str(), "ref");
+    assert_eq!(add["params"].list()[1]["type"]["kind"].str(), "ref");
+}
+
+/// An `impl` for some lifetimes only could keep what Blood lends, whatever its parameters are.
+#[test]
+fn a_trait_with_parameters_for_some_lifetimes() {
+    refused(
+        "pub trait Keep<T> { fn keep(&self, t: T) {} }
+         impl Keep<u8> for std::str::Chars<'static> {}
+         #[blood::expose(traits = [Keep])] pub use std::str::Chars;",
+        &["`Chars`", "`Keep`", "every lifetime"],
+    );
+    // The lifetime of the parameter is the one of the type: the value would hold the text.
+    let view = view(
+        "pub trait Keep<T> { fn keep(&mut self, t: T); fn len(&self) -> usize; }
+         pub struct Texts<'a, N>(Vec<&'a str>, N);
+         impl<'a, N> Keep<&'a str> for Texts<'a, N> {
+             fn keep(&mut self, t: &'a str) { self.0.push(t) }
+             fn len(&self) -> usize { self.0.len() }
+         }
+         #[blood::expose(traits = [Keep])] pub type Kept<'a> = Texts<'a, u8>;",
+    );
+    assert_eq!(names(&view), ["Kept::len"]);
+    assert!(reason(&view, "Kept::keep").contains("lifetime"), "{view:?}");
 }

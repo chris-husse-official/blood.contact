@@ -8,7 +8,7 @@ test "src/map/iter.rs - map::iter::Keys<'_,K,V> (line 429)" {
             let _ = map.insert("foo", 1)
             let keys = map.keys()
             defer keys.release()
-            let _ = indexmap.key_at(keys, 10) // panics!
+            let _ = keys.index(10) // panics!
         })?.contains("panicked")
     }
 }

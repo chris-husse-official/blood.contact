@@ -11,7 +11,7 @@ priv fn check(vec_slice: [i32], set_slice: SetSlice<i32>, sub_slice: SetSlice<i3
 test "set::slice::tests::slice_index" {
     provide { indexmap.Rust } {
         let vec: Vec<i32> = [i * i for i in 0..10i32]
-        let set = indexmap.set_from<i32>(vec.clone())
+        let set = indexmap.IndexSet.from_iter<i32>(vec.clone())
         defer set.release()
         let slice = set.as_slice()
 
@@ -20,7 +20,7 @@ test "set::slice::tests::slice_index" {
 
         for i in 0..10u64 {
             // Index
-            assert vec[i] == indexmap.set_at(set, i)
+            assert vec[i] == set.index_usize(i)
             assert vec[i] == slice.at(i)
 
             // RangeFrom
@@ -50,7 +50,7 @@ test "set::slice::tests::slice_index" {
 
 test "set::slice::tests::slice_split_at_checked" {
     provide { indexmap.Rust } {
-        let set = indexmap.set_from<i32>([i for i in 0..4i32])
+        let set = indexmap.IndexSet.from_iter<i32>([i for i in 0..4i32])
         defer set.release()
         let slice = set.as_slice()
 

@@ -36,7 +36,7 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 | `blood::expose` | `pub use` of a type or function of another crate, `pub type` | What can cross comes along. The rest is left out **with a note** |
 | `blood::skip` | a public method of a `visible` type | Left out on purpose |
 | `expose(methods = [a, b])` | as `expose` | Only these. One that cannot cross is a compile error |
-| `expose(traits = [A, B])` | as `expose` | Also the methods of these traits. They have to be in scope (`pub use`) and have no parameters of their own |
+| `expose(traits = [A, B])` | as `expose` | Also the methods of these traits. They have to be in scope (`pub use`). One with parameters, as `Index` or `From`, gives a method for each `impl` that fits: see below |
 | `visible(data)`, `expose(data)` | as above | The type crosses by value, with every type that it reaches. A part that Blood cannot see into is an error that names the path to it |
 | `expose(as = Num)` | `pub use` of a type | Inside data, `Num` stands for it. Needs `From` in both directions: `From<&Theirs> for Num`, `From<Num> for Theirs` |
 | `expose(exact = [u64])` | `pub type` with a type parameter | Real instances for these whole numbers, as fast as in Rust. Each one multiplies the time to build |
@@ -48,7 +48,12 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
   entries. The bounds written there are the bounds in Blood. Give all aliases of one family the same bounds (section 6).
 - Every exposed type gets these methods from its `impl`s: `next` (`Iterator`), `to_string` (`Display`), `duplicate` (`Clone`), `eq`, `cmp`, `hash`, `default`,
   `from_str`.
-- What is generic over a trait that Blood has no values for (`impl RangeBounds`, `impl IntoResponse`) needs a free function by hand.
+- **A trait with parameters** (`traits = [Index, FromIterator, Extend, BitAnd, From]`) is looked up by its `impl`s, those for a borrow of the type included. One `impl`
+  keeps the name of the method: `a.bitand(b)`, `IndexSet.from_iter<i32>([1, 2])`, `map.extend([(1, "a")])`. Of several, each says what it is for: `map.index_usize(0)`, `map.index_k(key)`.
+  Where there is one for values and one for borrows, Blood gets the one for borrows. All ranges are one: `index_range`.
+- **A parameter that can be many types** gets one that serves: a text for `impl AsRef<str>`, `Into<String>` or `Display`, a list for `impl IntoIterator<Item = T>`, and for
+  `impl RangeBounds<usize>` two arguments, where it starts and where it ends: `map.drain(.Included(1), .Unbounded)`. `collect` of an iterator gives a list. What is generic over
+  another trait (`impl IntoResponse`) needs a free function by hand.
 - `cargo blood build` prints what it leaves out and why, and the view has the same list under `skipped`.
 
 ## 3. How a Rust type looks in Blood
@@ -100,15 +105,16 @@ take what a result takes, an `async` function what a function takes, a closure t
 | `&Object` | y | y | - | y | y | - | y | - |
 | `&mut Object` | y | - | - | y | - | - | y | - |
 | object that borrows, `X<'a>` | y | **broken** | - | y | y | - | y | - |
-| `T`, `Vec<T>` | y | y | y | y | y | `T` only | y | y |
-| `(T, u32)`, `[T; 2]` | y | y | y | y | y | - | y | y |
+| `T`, `Vec<T>` | y | y | y | y | y | y | y | y |
+| `(T, u32)`, `(T, String)`, `[T; 2]`, `Bound<T>` | y | y | y | y | y | y | y | y |
+| `Vec<(K, V)>`, `Vec<Vec<T>>`, `Vec<(String, T)>` | y | y | y | y | y | y | y | y |
 | `&T` | y | - | - | y | y | - | y | - |
 | `&mut T` | - | - | - | y | y | - | y | - |
 | `&[T]` | y | y | - | y | y | - | y | - |
 | `&mut [T]`, `&mut Vec<T>` | y | - | - | - | - | - | - | - |
 | `S` with serde alone | y | y | - | y | y | y | - | - |
 | `Vec<S>` | y | - | - | y | y | - | - | - |
-| `Vec<(T, u32)>`, `Vec<Object>`, `&[Object]`, `Box<Object>`, `Arc<Object>`, `&[&str]`, `Vec<&str>`, `u128`, `&Path`, `Range`, `NonZero` | - | - | - | - | - | - | - | - |
+| `Vec<Object>`, `&Vec<(T, u32)>`, `&[Object]`, `Box<Object>`, `Arc<Object>`, `&[&str]`, `Vec<&str>`, `u128`, `&Path`, `Range`, `NonZero` | - | - | - | - | - | - | - | - |
 
 The error of a `Result` can be whatever its value can be, if it owns all it has. A struct or an enum with a name is what the Blood function `fails` with. For any other error, as the number of `binary_search`, a `T`, a tuple or an object, it gives a
 `std.Result<T, E>`. An error that cannot cross, as one of another crate, crosses as its text.

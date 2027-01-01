@@ -133,7 +133,20 @@ impl<'tcx> Collector<'_, 'tcx> {
                 .take(TRIES)
                 .collect();
         }
-        found.iter().map(|types| with(types)).find(|args| erased::holds(tcx, item, args))
+        let fitting: Vec<_> =
+            found.iter().map(|types| with(types)).filter(|args| erased::holds(tcx, item, args)).collect();
+        fitting.iter().find(|args| self.has_known_types(item, args)).or(fitting.first()).copied()
+    }
+
+    /// Whether the arguments have no instance of an exposed type that Blood has no name for: for `&mut IndexMap<K, V, S2>`
+    /// it is better to find an `S2` that gives one than to take any.
+    fn has_known_types(&self, item: DefId, args: GenericArgsRef<'tcx>) -> bool {
+        let inputs = self.tcx.fn_sig(item).instantiate(self.tcx, args).skip_binder().inputs();
+        let mut parts = inputs.iter().flat_map(|ty| ty.walk()).filter_map(|part| part.as_type());
+        parts.all(|ty| match ty.ty_adt_def() {
+            Some(adt) => self.types.iter().all(|t| t.item != adt.did()) || self.exposed_with(ty).is_some(),
+            None => true,
+        })
     }
 
     /// Whether an argument is a `p` itself or an `Option` of one, of which `item` wants nothing but the text.
