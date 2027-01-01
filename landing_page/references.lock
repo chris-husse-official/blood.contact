@@ -1,0 +1,130 @@
+# Each piece of code that the website shows, and why the text beside it fits. `just site-accept` writes it, one entry at a time, after
+# somebody has read both. The build stops when `code` or `text` has another hash: landing_page/tools/lock.py says more.
+
+[[reference]]
+reference = "examples/borrowing/bridge/src/lib.rs#longer"
+used_in = ["landing_page/app/ex_borrowing.blood"]
+code = "12a7ab884b0f38101b6742df046903d4048f1bc3d495be24b43616c02b946890"
+text = "23280cd4d35cfe9b839d2dc084d2b1c0d5fd2b02d97da33740b8e3d61167b124"
+commit = "d0aed4c7b284a81b3537153ea0c5ef4f6a782821"
+why = "The function compares len() and returns x or y itself, a &'a str like its arguments: so it is the longer text, one of the two, and no copy."
+
+[[reference]]
+reference = "examples/borrowing/expected/move-too-soon-swapped.txt"
+used_in = ["landing_page/app/ex_borrowing.blood"]
+code = "1143028df8b3f3549253f8ece263c4663aef44e0aade4c89631bed41b3fb80ed"
+text = "4268cc5a5e5932a49214f0129e6194db3d5be8f549d2ed3d746ac8fcb4d26725"
+commit = "5ce4630ef8639c81cc45230057112bcabef1b3ca"
+why = "The refusal is the same sentence as without the swap, and the text does not say that the order of the arguments matters for it."
+
+[[reference]]
+reference = "examples/borrowing/expected/move-too-soon.txt"
+used_in = ["landing_page/app/ex_borrowing.blood"]
+code = "1143028df8b3f3549253f8ece263c4663aef44e0aade4c89631bed41b3fb80ed"
+text = "4268cc5a5e5932a49214f0129e6194db3d5be8f549d2ed3d746ac8fcb4d26725"
+commit = "5ce4630ef8639c81cc45230057112bcabef1b3ca"
+why = "The compiler refuses to move name because the view best borrows it, which is what the page says: borrows are checked, and best would dangle."
+
+[[reference]]
+reference = "examples/borrowing/refused/src/move_too_soon.blood#refused"
+used_in = ["landing_page/app/ex_borrowing.blood"]
+code = "5940d30c85b4b0a71ebcc6691d11fd4918375d857b37b29860caa4850757b419"
+text = "1cd0cad5e75d65ab78d0e2820c521a27c27dc8dc7113196cd3e3df5cd4ee1170"
+commit = "d0aed4c7b284a81b3537153ea0c5ef4f6a782821"
+why = "name is orbit, the longer string, and it is moved away on line 3 while line 4 still reads best: too soon, as best would dangle."
+
+[[reference]]
+reference = "examples/borrowing/refused/src/move_too_soon_swapped.blood#refused"
+used_in = ["landing_page/app/ex_borrowing.blood"]
+code = "12f1c97c2340e6cf0d4a005febb827ee88837a0d6cb1851361ca1196958886c3"
+text = "1cd0cad5e75d65ab78d0e2820c521a27c27dc8dc7113196cd3e3df5cd4ee1170"
+commit = "d0aed4c7b284a81b3537153ea0c5ef4f6a782821"
+why = "With the arguments swapped the string that is moved on line 3 is still orbit, the longer one, and line 4 still reads best, its view."
+
+[[reference]]
+reference = "examples/borrowing/src/main.blood#call"
+used_in = ["landing_page/app/ex_borrowing.blood"]
+code = "4ebd38fbfea4fe479bdfd02a6c8002f38fbdb80cdc9f6b3eb32ef0dfaeec8406"
+text = "460c60abb99069f2d7427effae7db46a0289997796bcfdaec6cbf223cee5a2a7"
+commit = "d0aed4c7b284a81b3537153ea0c5ef4f6a782821"
+why = "orbit is the first argument, so x, and sun is y; orbit is longer, so best is a view of x, and the assert has its 5 bytes."
+
+[[reference]]
+reference = "examples/borrowing/src/main.blood#call-swapped"
+used_in = ["landing_page/app/ex_borrowing.blood"]
+code = "75dfa1fd459a4518477275f924d15510e2afadf9937f9ddf84e16ff30149f9f7"
+text = "460c60abb99069f2d7427effae7db46a0289997796bcfdaec6cbf223cee5a2a7"
+commit = "d0aed4c7b284a81b3537153ea0c5ef4f6a782821"
+why = "sun is the first argument here, so x, and orbit is y; orbit is still the longer one, so best is a view of y with 5 bytes."
+
+[[reference]]
+reference = "examples/serde/expected/arthur.txt"
+used_in = ["landing_page/app/ex_derives.blood"]
+code = "a3852bc3ebfd57cb0b41119f9da354d4bdfe8c70a69b5e63ca1df2ee9f1f9a0a"
+text = "4c6f1477ca5567abaa5d669f848e858612952b248105fbafb7ce14859a42e4de"
+commit = "1bc802408f2b885fa5c9afcbac450e361106c800"
+why = "The JSON has Mimas, the moon, as target and Arthur, the crater that is clicked, as crater."
+
+[[reference]]
+reference = "examples/serde/expected/herschel.txt"
+used_in = ["landing_page/app/ex_derives.blood"]
+code = "1ca51a6829e50ea8552cef704058b6de7f7bba66dff5d76adf8fe7158c690fcf"
+text = "b15a87e237562602de412826e3c5ddb22131530d4ba40b3459f2c1b1be9b7995"
+commit = "1bc802408f2b885fa5c9afcbac450e361106c800"
+why = "The JSON has Mimas, the moon, as target and Herschel, the crater that is clicked, as crater."
+
+[[reference]]
+reference = "examples/serde/expected/merlin.txt"
+used_in = ["landing_page/app/ex_derives.blood"]
+code = "c27c0e027e83011a7297540c0859695eb4cf7f04801d4d88576510dc2f38e37c"
+text = "4e126ee70026ee1419a4c9c7fc738cb49f0df45b60f431e368c5caf4a444d024"
+commit = "1bc802408f2b885fa5c9afcbac450e361106c800"
+why = "The JSON has Mimas, the moon, as target and Merlin, the crater that is clicked, as crater."
+
+[[reference]]
+reference = "examples/serde/expected/none.txt"
+used_in = ["landing_page/app/ex_derives.blood"]
+code = "725ff8fc82062478560cec8dbd2e77f874e240e95942730e134d56215595e09d"
+text = "99f930074012648d1d30f14390e52626fcd72836214b60eab5bcb83d9a6ba235"
+commit = "1bc802408f2b885fa5c9afcbac450e361106c800"
+why = "Only target is left and there is no key crater, so a click has removed the name, and the button offers to include it."
+
+[[reference]]
+reference = "examples/serde/src/main.blood#arthur"
+used_in = ["landing_page/app/ex_derives.blood"]
+code = "5d3e836cdc691f92a61881bb91ada8c47bd1a5cbe5d5831227f8e158ab4eeca8"
+text = "3f594ec81595ef9be9db8502ef9139681745e822caed2e272aaf4e5cf753dcfe"
+commit = "d0aed4c7b284a81b3537153ea0c5ef4f6a782821"
+why = "The value is .Some(\"Arthur\"), the name on the crater that is clicked for it."
+
+[[reference]]
+reference = "examples/serde/src/main.blood#herschel"
+used_in = ["landing_page/app/ex_derives.blood"]
+code = "bc8855f9d3fca9731a02d808c74e96b7a43671975c723d74f7f71d0e5a1c04fb"
+text = "9f6b5b3d39c61a9ef30813a22ebbb2907e96ac6a4a582fc91549745344fd0a1a"
+commit = "d0aed4c7b284a81b3537153ea0c5ef4f6a782821"
+why = "The value is .Some(\"Herschel\"), the name on the crater that is clicked for it."
+
+[[reference]]
+reference = "examples/serde/src/main.blood#merlin"
+used_in = ["landing_page/app/ex_derives.blood"]
+code = "51eefe858ea9ea70352762d0096147a917bcd3047f69af4816f95782a52232ee"
+text = "5e841a50d1227c807bb75891c678f881d0d8e547e30380681875e93047300ca1"
+commit = "d0aed4c7b284a81b3537153ea0c5ef4f6a782821"
+why = "The value is .Some(\"Merlin\"), the name on the crater that is clicked for it."
+
+[[reference]]
+reference = "examples/serde/src/main.blood#none"
+used_in = ["landing_page/app/ex_derives.blood"]
+code = "97012f39aed620577ce20c45b1c70feb1138a1b9eefc93e50f79503fb320cf9d"
+text = "99f930074012648d1d30f14390e52626fcd72836214b60eab5bcb83d9a6ba235"
+commit = "d0aed4c7b284a81b3537153ea0c5ef4f6a782821"
+why = "The value is .None, which is what the button calls an omitted crater and what a second click on a crater leaves."
+
+[[reference]]
+reference = "examples/serde/src/main.blood#observation"
+used_in = ["landing_page/app/ex_derives.blood"]
+code = "53f3c02b32dee6636e0c13d7999176b0ae7ec2b1e447826c80181ad710b4d0a7"
+text = "eb99640b119a4e553cfc1762d42707145817a514b367bcb5b0954e6033c9faee"
+commit = "d0aed4c7b284a81b3537153ea0c5ef4f6a782821"
+why = "The struct of Blood derives std.Serde and not a format, so the other formats take it too (e2e/formats tests TOML, YAML and MessagePack); crater is an Option that is left out when empty, which is the click."

@@ -11,6 +11,7 @@ Each part that a use names has to be there, and each part that is there has to b
 import re
 import sys
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -21,6 +22,15 @@ from sections import SiteError, Section, sections  # noqa: E402
 FUNCTIONS = {"code_rows": 2, "code_part": 2, "code_text": 1, "code_str": 2}
 SOURCES = ("app", "builder")
 OUT = "app/code_data.blood"
+
+
+@dataclass
+class Shown:
+    """What a reference stands for, and where the site uses it."""
+    code: str
+    section: Section | None
+    named: set[str] = field(default_factory=set)  # the parts
+    uses: list[tuple[str, int, str]] = field(default_factory=list)  # file, line, call
 
 
 def uses(text: str) -> Iterator[tuple[int, str, list[str] | None]]:
@@ -86,40 +96,56 @@ def looked_up(root: Path, function: str, reference: str, part: str) -> tuple[str
     return section.lines[at][begin:end] if function == "code_str" else piece(section.lines, language, section.parts[part]), section
 
 
-def write(root: Path) -> None:
+def site_files(root: Path) -> list[Path]:
+    """The site's own sources, without what this writes and the crate of the live panel."""
     site = root / "landing_page"
-    (site / OUT).unlink(missing_ok=True)
+    return sorted(path for folder in SOURCES for path in (site / folder).rglob("*.blood")
+                  if path != site / OUT and "rust-web" not in path.relative_to(site).parts)
+
+
+def read(root: Path) -> tuple[dict[str, dict[tuple[str, str], str]], dict[str, Shown]]:
+    """What each function answers for its literals, and what each reference stands for. All errors at once."""
     wrong, known = [], {name: {} for name in FUNCTIONS}
-    shown: dict[str, tuple[Section, set[str], list[str]]] = {}  # of each reference: the section, the parts that are named, the uses
-    for path in sorted(path for folder in SOURCES for path in (site / folder).glob("*.blood")):
+    shown: dict[str, Shown] = {}
+    for path in site_files(root):
+        file = str(path.relative_to(root))
         for line, function, literals in uses(path.read_text(encoding="utf-8")):
-            where = f"{path.relative_to(root)}:{line}"
-            used = f"\n    used by {where}: {function}({', '.join(map(literal, literals or []))})"
+            call = f"{function}({', '.join(map(literal, literals or []))})"
             if literals is None:
-                wrong.append(f"{where}: `{function}` takes a literal, as the generator cannot see anything else")
+                wrong.append(f"{file}:{line}: `{function}` takes a literal, as the generator cannot see anything else")
                 continue
             reference, part = (literals + [""])[:2]
             try:
                 known[function][reference, part], section = looked_up(root, function, reference, part)
             except SiteError as error:
-                wrong.append(f"{str(error).removeprefix(f'{root}/')}{used}")
+                wrong.append(f"{str(error).removeprefix(f'{root}/')}{_used(file, line, call)}")
                 continue
-            if section:
-                _, named, places = shown.setdefault(reference, (section, set(), []))
-                named.update(part.split())
-                places.append(used)
-    for section, named, places in shown.values():
-        for part in sorted(section.parts.keys() - named):
-            at = f"{Path(section.file).relative_to(root)}:{section.first + section.parts[part][0]}"
-            wrong.append(f"{at}: no use of the section `{section.name}` names its part `{part}`{''.join(places)}")
+            if reference not in shown:
+                shown[reference] = Shown(looked_up(root, "code_str", reference, "")[0], section)
+            shown[reference].named.update(part.split())
+            shown[reference].uses.append((file, line, call))
+    for one in shown.values():
+        for part in sorted(one.section.parts.keys() - one.named) if one.section else []:
+            at = f"{Path(one.section.file).relative_to(root)}:{one.section.first + one.section.parts[part][0]}"
+            wrong.append(f"{at}: no use of the section `{one.section.name}` names its part `{part}`{''.join(_used(*use) for use in one.uses)}")
     if wrong:
         raise SiteError("\n".join(wrong))
+    return known, shown
+
+
+def _used(file: str, line: int, call: str) -> str:
+    return f"\n    used by {file}:{line}: {call}"
+
+
+def write(root: Path) -> None:
+    (root / "landing_page" / OUT).unlink(missing_ok=True)
+    known, _ = read(root)
     out = ["/// What the references in the site stand for: made from the tested files by tools/site_data.py, on each build.", "namespace bl_app"]
     for function, answers in known.items():
         out += ["", f"pub fn {function.replace('code_', 'code_data_')}(at: str, part: str) -> str {{"]
         out += [f"    if at == {literal(at)} && part == {literal(part)} {{ return {literal(text)} }}" for (at, part), text in sorted(answers.items())]
         out += ['    ""', "}"]
-    (site / OUT).write_text("\n".join(out) + "\n", encoding="utf-8")
+    (root / "landing_page" / OUT).write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -158,12 +158,23 @@ pub fn derives_draw(s: DerivesState, mut v: web.View<DerivesMsg>) {
     v.section { v =>
         v.id("meta"); v.class("bs-band")
         v.div { v =>
-            v.class("bs-rail"); v.h2 { v => v.text("serde works") }; v.p { v => v.code { v => v.text("serde_json") }; v.text(" writes a struct of Blood. so do serde’s other formats: TOML, YAML, MessagePack and more.") }
+            v.class("bs-rail")
+            // beside: examples/serde/src/main.blood#observation
+            v.h2 { v => v.text("serde works") }; v.p { v => v.code { v => v.text("serde_json") }; v.text(" writes a struct of Blood. so do serde’s other formats: TOML, YAML, MessagePack and more.") }
+            // beside: end
         }
         v.div { v =>
             v.class("bs-body bs-explain")
             v.p { v =>
-                v.class("try"); v.text("a moon observation, written by serde_json. "); v.span { v => v.class("try-act"); v.text("click a crater to add or remove its name.") }
+                v.class("try")
+                // beside: examples/serde/src/main.blood#observation
+                // beside: examples/serde/src/main.blood#none
+                // beside: examples/serde/expected/herschel.txt
+                // beside: examples/serde/expected/arthur.txt
+                // beside: examples/serde/expected/merlin.txt
+                // beside: examples/serde/expected/none.txt
+                v.text("a moon observation, written by serde_json. "); v.span { v => v.class("try-act"); v.text("click a crater to add or remove its name.") }
+                // beside: end
             }
             v.div { v =>
                 v.class("derive-examples")
@@ -200,7 +211,19 @@ priv fn derives_crater(s: DerivesState, j: u32, name: str, x: u32, y: u32, leade
 priv fn derives_moon_labels(s: DerivesState, mut v: web.View<DerivesMsg>) {
     v.div { v =>
         v.class("sky-level"); v.svg_el("svg") { v =>
-            v.attr("viewBox", "0 0 400 244"); v.role("group"); v.aria_label("Craters on Mimas"); derives_crater(s, 0u32, "Herschel", 164u32, 99u32, "M89 56H122L164 99", 5u32, 56u32, false, mut v); derives_crater(s, 1u32, "Arthur", 185u32, 184u32, "M70 181H122L185 184", 5u32, 181u32, false, mut v); derives_crater(s, 2u32, "Merlin", 265u32, 140u32, "M331 183H295L265 140", 396u32, 183u32, true, mut v)
+            v.attr("viewBox", "0 0 400 244"); v.role("group"); v.aria_label("Craters on Mimas")
+            // beside: examples/serde/src/main.blood#herschel
+            // beside: examples/serde/expected/herschel.txt
+            derives_crater(s, 0u32, "Herschel", 164u32, 99u32, "M89 56H122L164 99", 5u32, 56u32, false, mut v)
+            // beside: end
+            // beside: examples/serde/src/main.blood#arthur
+            // beside: examples/serde/expected/arthur.txt
+            derives_crater(s, 1u32, "Arthur", 185u32, 184u32, "M70 181H122L185 184", 5u32, 181u32, false, mut v)
+            // beside: end
+            // beside: examples/serde/src/main.blood#merlin
+            // beside: examples/serde/expected/merlin.txt
+            derives_crater(s, 2u32, "Merlin", 265u32, 140u32, "M331 183H295L265 140", 396u32, 183u32, true, mut v)
+            // beside: end
             let sx = mot_num(s.tr[0u64].x); let sy = mot_num(s.tr[1u64].x); let vis = mot_num(s.tr[2u64].x)
             v.svg_el("g") { v =>
                 v.attr("transform", "translate(${sx} ${sy})"); v.attr("opacity", vis); v.attr("pointer-events", "none"); v.attr("fill", "none"); derives_sight_shape("#0c0c0c", "4", mut v); derives_sight_shape("var(--bs-red)", "2", mut v) } }
@@ -273,7 +296,12 @@ priv fn derives_input(s: DerivesState, mut v: web.View<DerivesMsg>) {
     v.div { v =>
         v.class("moon-input"); code_part("examples/serde/src/main.blood#observation", "field", mut v)
         v.button { v =>
-            v.aria_label(if s.present { "Omit crater" } else { "Include crater" }); v.on_click(.ToggleCrater)
+            // beside: examples/serde/src/main.blood#observation
+            // beside: examples/serde/src/main.blood#none
+            // beside: examples/serde/expected/none.txt
+            v.aria_label(if s.present { "Omit crater" } else { "Include crater" })
+            // beside: end
+            v.on_click(.ToggleCrater)
             v.span { v =>
                 v.class("source-wordset")
                 v.span { v =>

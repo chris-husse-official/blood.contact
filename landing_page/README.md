@@ -18,6 +18,11 @@ section in a tested file, as `examples/borrowing/src/main.blood#call`. The build
 and stops if one is not there, or if a use and its section do not name the same parts. `tools/sections.py` says how a section and its parts are marked. `just check` runs the tests of
 these tools, `tools/test_*.py`.
 
+Somebody has to have read each piece of code with the text beside it. In the page's source that text stands between `// beside: <reference>`
+and `// beside: end`, and `references.lock` has why it fits. When either changes, the build stops until it is accepted again: `just site-review`
+shows what is open, `just site-accept` accepts one. Code that comes onto the page another way stops it too; what may is in `ALLOWED` in
+`tools/lock.py`, with the reason.
+
 The feature map is written from `features.toml` in the root of the repository on each build. Without that file the last
 one stays, `app/map_data.blood`.
 

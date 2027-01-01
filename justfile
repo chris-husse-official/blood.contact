@@ -108,6 +108,18 @@ driver-tests:
       | xargs -P 8 -L 1 bash -c 'cd "$0"; said=$("$1" 2>&1) || { printf "%s: FAILED\n%s\n" "$1" "$said"; exit 1; }; printf "%s: %s\n" "$(basename "$1")" "$(grep "^test result" <<< "$said")"'
     for tests in landing_page/tools/test_*.py; do said=$(python3 -I "$tests" 2>&1) || { printf '%s: FAILED\n%s\n' "$tests" "$said"; exit 1; }; echo "$tests: $(tail -1 <<< "$said")"; done
 
+# What the website shows and nobody has accepted yet: each piece of code, the text beside it, and the command to accept it
+site-review:
+    @python3 -I "{{root}}/landing_page/tools/lock.py" review
+
+# Accept one of them, when you have read both and the text fits: `just site-accept '<reference>' "<why the text fits the code>"`
+site-accept *WORDS:
+    @python3 -I "{{root}}/landing_page/tools/lock.py" accept "$@"
+
+# Stops if anything is open, or if code is on the website without a reference to a tested file
+site-check:
+    @python3 -I "{{root}}/landing_page/tools/lock.py" check
+
 _tools:
     cargo build --release
 

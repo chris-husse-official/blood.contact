@@ -152,7 +152,7 @@ class Verify(unittest.TestCase):
         env = os.environ | {"PATH": f"{self.root / 'path'}:{os.environ['PATH']}", "LOG": str(self.log), "FAILS": ""}
         ran = subprocess.run([self.root / "omc/bin/check"], env=env, capture_output=True, text=True)
         self.assertEqual(ran.returncode, 0, ran.stderr)
-        self.assertEqual(sorted(self.recipes(self.log.read_text().splitlines())), ["_ratchet", "driver-tests", "test"])
+        self.assertEqual(sorted(self.recipes(self.log.read_text().splitlines())), ["_ratchet", "driver-tests", "site-check", "test"])
 
     def test_a_recipe_as_before(self):
         ran, calls = self.verify("kinds", "2", "0/8")

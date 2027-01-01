@@ -1146,8 +1146,14 @@ priv fn borrow_tab_btn(s: BorrowState, idx: u32, label: str, mut v: web.View<Bor
 priv fn borrow_rail(mut v: web.View<BorrowMsg>) {
     v.div { v =>
         v.class("bs-rail")
+        // beside: examples/borrowing/bridge/src/lib.rs#longer
+        // beside: examples/borrowing/refused/src/move_too_soon.blood#refused
+        // beside: examples/borrowing/refused/src/move_too_soon_swapped.blood#refused
+        // beside: examples/borrowing/expected/move-too-soon.txt
+        // beside: examples/borrowing/expected/move-too-soon-swapped.txt
         v.h2 { v => v.text("borrows are checked") }
         v.p { v => v.text("a Rust function returns a borrowed text. Blood’s compiler checks that it can’t outlive what it borrows.") }
+        // beside: end
     }
 }
 
@@ -1191,14 +1197,20 @@ priv fn borrow_art(s: BorrowState, mut v: web.View<BorrowMsg>) {
                 v.span { v =>
                     v.id("borrow-ch-${j}")
                     v.style_attr(st)
+                    // beside: examples/borrowing/src/main.blood#call
+                    // beside: examples/borrowing/src/main.blood#call-swapped
                     if j == 0u64 { v.text("s") } else if j == 1u64 { v.text("u") } else { v.text("n") }
+                    // beside: end
                 }
             }
         }
         v.span { v =>
             v.class("loan-string")
             v.style_attr("top:${borrow_fmt(orb_top, 2u64)}%;opacity:1")
+            // beside: examples/borrowing/src/main.blood#call
+            // beside: examples/borrowing/src/main.blood#call-swapped
             let word = "orbit"
+            // beside: end
             for j in 0..5u64 {
                 let gone = borrow_breakup(j.to_u32(), q)
                 let op = 1.0 - gone
@@ -1214,6 +1226,9 @@ priv fn borrow_art(s: BorrowState, mut v: web.View<BorrowMsg>) {
         v.span { v =>
             v.class("loan-info")
             v.style_attr("opacity:${borrow_fmt(borrow_before(q), 3u64)}")
+            // beside: examples/borrowing/bridge/src/lib.rs#longer
+            // beside: examples/borrowing/src/main.blood#call
+            // beside: examples/borrowing/src/main.blood#call-swapped
             v.span { v =>
                 v.text("view of ")
                 v.el("b") { v =>
@@ -1226,12 +1241,18 @@ priv fn borrow_art(s: BorrowState, mut v: web.View<BorrowMsg>) {
                 v.br()
                 v.text("no copy")
             }
+            // beside: end
         }
         v.span { v =>
             v.class("loan-info")
             v.style_attr("opacity:${borrow_fmt(borrow_after(q), 3u64)}")
+            // beside: examples/borrowing/refused/src/move_too_soon.blood#refused
+            // beside: examples/borrowing/refused/src/move_too_soon_swapped.blood#refused
+            // beside: examples/borrowing/expected/move-too-soon.txt
+            // beside: examples/borrowing/expected/move-too-soon-swapped.txt
             v.span { v => v.text("best") }
             v.small { v => v.text("would dangle") }
+            // beside: end
         }
     }
 }
@@ -1283,7 +1304,11 @@ priv fn borrow_compare(s: BorrowState, mut v: web.View<BorrowMsg>) {
         v.h3 { v =>
             v.span { v =>
                 v.class("bs-stamp")
+                // beside: examples/borrowing/bridge/src/lib.rs#longer
+                // beside: examples/borrowing/refused/src/move_too_soon.blood#refused
+                // beside: examples/borrowing/refused/src/move_too_soon_swapped.blood#refused
                 v.text(if late { "Blood" } else { "Rust" })
+                // beside: end
             }
         }
         v.div { v =>
@@ -1293,7 +1318,10 @@ priv fn borrow_compare(s: BorrowState, mut v: web.View<BorrowMsg>) {
             v.style_attr("opacity:${borrow_fmt(before, 3u64)};transform:translateX(${borrow_fmt(cmp_x, 2u64)}px);visibility:${cmp_vis}")
             borrow_loan_code(s, mut v)
             v.h3 { v =>
+                // beside: examples/borrowing/src/main.blood#call
+                // beside: examples/borrowing/src/main.blood#call-swapped
                 v.span { v => v.text("BLOOD") }
+                // beside: end
             }
             v.div { v =>
                 v.class("rust-example")
@@ -1329,6 +1357,13 @@ priv fn borrow_compare(s: BorrowState, mut v: web.View<BorrowMsg>) {
 pub fn borrow_draw(s: BorrowState, mut v: web.View<BorrowMsg>) {
     let flip = s.flip
     let late = s.tab == 1u32
+    // beside: examples/borrowing/bridge/src/lib.rs#longer
+    // beside: examples/borrowing/src/main.blood#call
+    // beside: examples/borrowing/src/main.blood#call-swapped
+    // beside: examples/borrowing/refused/src/move_too_soon.blood#refused
+    // beside: examples/borrowing/refused/src/move_too_soon_swapped.blood#refused
+    // beside: examples/borrowing/expected/move-too-soon.txt
+    // beside: examples/borrowing/expected/move-too-soon-swapped.txt
     let label = if late {
         "Moving the longer string would invalidate the view."
     } else if flip {
@@ -1336,6 +1371,7 @@ pub fn borrow_draw(s: BorrowState, mut v: web.View<BorrowMsg>) {
     } else {
         "the view borrows x without copying its five bytes."
     }
+    // beside: end
     v.section { v =>
         v.id("borrowing")
         v.class("bs-band")
@@ -1351,7 +1387,12 @@ pub fn borrow_draw(s: BorrowState, mut v: web.View<BorrowMsg>) {
                     s.spot.list_attrs(mut v)
                     v.on_scroll(.TabScroll)
                     borrow_tab_btn(s, 0u32, "borrow", mut v)
+                    // beside: examples/borrowing/refused/src/move_too_soon.blood#refused
+                    // beside: examples/borrowing/refused/src/move_too_soon_swapped.blood#refused
+                    // beside: examples/borrowing/expected/move-too-soon.txt
+                    // beside: examples/borrowing/expected/move-too-soon-swapped.txt
                     borrow_tab_btn(s, 1u32, "move too soon", mut v)
+                    // beside: end
                     s.spot.draw_anchor(mut v)
                 }
                 v.span { v =>
@@ -1363,7 +1404,11 @@ pub fn borrow_draw(s: BorrowState, mut v: web.View<BorrowMsg>) {
             }
             v.p { v =>
                 v.class("try")
+                // beside: examples/borrowing/bridge/src/lib.rs#longer
+                // beside: examples/borrowing/src/main.blood#call
+                // beside: examples/borrowing/src/main.blood#call-swapped
                 v.text("a Rust function returns the longer text, and copies nothing. ")
+                // beside: end
                 v.span { v =>
                     v.class("try-act")
                     v.text("swap the inputs.")
@@ -1372,11 +1417,14 @@ pub fn borrow_draw(s: BorrowState, mut v: web.View<BorrowMsg>) {
             v.button { v =>
                 v.type_attr("button")
                 v.class("loan-map")
+                // beside: examples/borrowing/src/main.blood#call
+                // beside: examples/borrowing/src/main.blood#call-swapped
                 if flip {
                     v.aria_label("Swap inputs. x is sun, y is orbit. ${label}")
                 } else {
                     v.aria_label("Swap inputs. x is orbit, y is sun. ${label}")
                 }
+                // beside: end
                 v.on_pointer_down(.Hold)
                 v.on_pointer_up(.Release)
                 v.on_pointer_cancel(.Release)
