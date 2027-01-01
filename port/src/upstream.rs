@@ -107,7 +107,11 @@ fn entries(said: &str, package: &Path) -> Result<Vec<Entry>, String> {
 fn documented(name: &str, package: &Path) -> Option<Found> {
     let file = name.split(" - ").next()?;
     let line: usize = name.rsplit_once("(line ")?.1.split(')').next()?.parse().ok()?;
-    let path = package.join(file);
+    // In a workspace with several packages rustdoc says the path from there.
+    let path = package
+        .ancestors()
+        .map(|dir| dir.join(file))
+        .find(|path| path.starts_with(package) && path.exists())?;
     let source = std::fs::read_to_string(&path).ok()?;
     let here = relative(&path, package);
     let comment = || source.trim_start().starts_with("/*!").then(|| doc_test(&source, &here, line + 1))?;
@@ -214,7 +218,10 @@ mod tests {
         let dir = directory(
             "documented",
             &[
-                ("src/lib.rs", "/*!\nText\n\n```\nassert!(a);\n```\n*/\n\n#![doc = include_str!(\"../README.md\")]\n"),
+                (
+                    "src/lib.rs",
+                    "/*!\nText\n\n```\nassert!(a);\n```\n*/\n\n#![doc = include_str!(\"../README.md\")]\n",
+                ),
                 ("README.md", "# A\n\n```rust\nassert!(a);\nassert!(b);\n```\n"),
             ],
         );
@@ -225,6 +232,17 @@ mod tests {
         assert_eq!(place(3), Some(("src/lib.rs".to_string(), 4, 1)));
         assert_eq!(place(11), Some(("README.md".to_string(), 3, 2)));
         assert_eq!(place(12), None);
+    }
+
+    #[test]
+    fn a_doc_test_of_a_package_in_a_workspace_is_found() {
+        let dir = directory(
+            "workspace",
+            &[("one/src/lib.rs", "//! ```\n//! assert!(true);\n//! ```\n"), ("src/lib.rs", "")],
+        );
+        let found = documented("one/src/lib.rs - (line 1)", &dir.join("one")).unwrap();
+        assert_eq!((found.file.as_str(), found.line, found.assertions), ("src/lib.rs", 1, 1));
+        assert_eq!(documented("src/lib.rs - (line 2)", &dir.join("one")), None);
     }
 
     #[test]
