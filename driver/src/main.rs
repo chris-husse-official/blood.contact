@@ -32,6 +32,7 @@ mod encode;
 mod erased;
 mod exact;
 mod generic;
+mod kinds;
 mod makers;
 mod marks;
 mod operations;
@@ -58,6 +59,10 @@ use std::process::{Command, exit};
 /// the other members of its workspace never go through it.
 const CACHE: &str = "BLOOD_RUSTC_CACHE";
 
+/// A directory for what is made of a crate: the wrappers, the view, and how to do it again. With `only` in front of it
+/// nothing is built after that. `tools/same.py` compares two drivers with it.
+const DUMP: &str = "BLOOD_DUMP";
+
 fn main() {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let Some((command, rest)) = args.split_first() else { fail("this is run by `cargo blood build`") };
@@ -70,7 +75,9 @@ fn main() {
             println!("{}", view::sources(Path::new(directory), files));
         }
         // As `RUSTC_WRAPPER` in front of `RUSTC_WORKSPACE_WRAPPER`, which is this program too.
-        Some(wrapped) if rest.len() > 1 && std::env::current_exe().is_ok_and(|own| own == Path::new(wrapped)) => {
+        Some(wrapped)
+            if rest.len() > 1 && std::env::current_exe().is_ok_and(|own| own == Path::new(wrapped)) =>
+        {
             let error = Command::new(command).args(rest).env_remove(CACHE).exec();
             fail(&format!("cannot run {}: {error}", command.display()));
         }
@@ -98,6 +105,14 @@ fn is_consumer(args: &[OsString]) -> bool {
 }
 
 fn compile(rustc: &str, args: &[String]) {
+    if let Ok(dump) = std::env::var(DUMP)
+        && !dump.starts_with("only:")
+    {
+        let name = args.windows(2).find(|w| w[0] == "--crate-name").map_or("crate", |w| &w[1]);
+        let here = std::env::current_dir().unwrap_or_default();
+        let lines = [&[here.display().to_string(), rustc.to_string()], args].concat().join("\n");
+        let _ = std::fs::write(Path::new(&dump).join(format!("{name}.args")), lines);
+    }
     let mut args = [&[rustc.to_string()], args].concat();
     let own = [
         "--cfg=blood",
@@ -126,7 +141,22 @@ fn compile(rustc: &str, args: &[String]) {
         let path = serde.to_str().unwrap_or_else(|| fail("the path of serde is not UTF-8"));
         args.push(format!("--extern={}={path}", wrappers::SERDE));
     }
-    run(&args, &mut Build { wrappers: wrappers::module(&krate) });
+    let wrappers = wrappers::module(&krate);
+    if let Ok(dump) = std::env::var(DUMP) {
+        let (directory, only) = dump.strip_prefix("only:").map_or((&*dump, false), |d| (d, true));
+        let write = |kind: &str, text: &str| {
+            let path = Path::new(directory).join(format!("{}.{kind}", krate.name));
+            std::fs::write(&path, text)
+                .unwrap_or_else(|e| fail(&format!("cannot write {}: {e}", path.display())));
+        };
+        write("wrappers.rs", &wrappers);
+        write("view.json", &view::json(&krate, ""));
+        write("any.rs", &format!("{}\n{}", erased::declared(collect.has_serde), erased::SOURCE));
+        if only {
+            return;
+        }
+    }
+    run(&args, &mut Build { wrappers });
     let view = view::json(&krate, &digest(&library));
     let path = library.with_extension("bview.json");
     std::fs::write(&path, view).unwrap_or_else(|e| fail(&format!("cannot write {}: {e}", path.display())));

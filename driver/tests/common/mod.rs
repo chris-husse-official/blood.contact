@@ -134,6 +134,18 @@ pub fn digest(file: &Path) -> String {
 pub fn compile(dir: &Path, krate: &str, options: &[&str], source: &str) -> Output {
     let file = dir.join(format!("{krate}.rs"));
     std::fs::write(&file, source).unwrap();
+    // For `tools/same.py`: everything that the tests compile.
+    if let Some(record) = std::env::var_os("BLOOD_RECORD") {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::hash::DefaultHasher::new();
+        (krate, options, source).hash(&mut hasher);
+        let path = Path::new(&record).join(format!("{:016x}", hasher.finish()));
+        // An option with a path is about a library that is gone when the test ends.
+        if !options.iter().any(|o| o.contains('/')) {
+            std::fs::write(path, [&[krate, &options.join("\u{1f}")], &[source][..]].concat().join("\n"))
+                .unwrap();
+        }
+    }
     let edition =
         if options.iter().any(|o| o.starts_with("--edition")) { None } else { Some("--edition=2024") };
     Command::new(BLOOD_RUSTC)
