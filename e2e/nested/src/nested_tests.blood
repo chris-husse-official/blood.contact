@@ -137,11 +137,12 @@ test "deep_values" {
 }
 
 /// A value nested too deeply ends the program before the stack does: here for a result, in the next test for an
-/// argument, whichever of the two languages gets there first.
+/// argument, whichever of the two languages gets there first. Not deeper than needed: the child has five seconds, also on a
+/// machine where a hundred others want to run.
 test "too_deep_results_trap" {
     provide { std.test.TrapChild } {
         provide { nested.Rust } {
-            std.test.expect_trap_msg("assertion_failed", { => let _ = nested.deep(1000000) })
+            std.test.expect_trap_msg("assertion_failed", { => let _ = nested.deep(200_000) })
             std.test.expect_trap_msg("assertion_failed", { => let _ = nested.big(3000) })
         }
     }
@@ -162,7 +163,7 @@ priv fn big(levels: u64) -> nested.Big {
 test "too_deep_arguments_trap" {
     provide { std.test.TrapChild } {
         provide { nested.Rust } {
-            std.test.expect_trap_msg("assertion_failed", { => let _ = nested.depth(deep(1000000)) })
+            std.test.expect_trap_msg("assertion_failed", { => let _ = nested.depth(deep(200_000)) })
             std.test.expect_trap_msg("assertion_failed", { => let _ = nested.levels(big(3000)) })
         }
     }
