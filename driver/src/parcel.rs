@@ -476,7 +476,7 @@ const STREAM: &str = r#"
                 put_entries(self.iter(), to);
             }
             fn get(from: &mut Reader<'_>) -> Self {
-                get_entries(from)
+                get_entries::<K, V, Self>(from)
             }
         }
 
@@ -485,7 +485,7 @@ const STREAM: &str = r#"
                 put_entries(self.iter(), to);
             }
             fn get(from: &mut Reader<'_>) -> Self {
-                get_entries(from)
+                get_entries::<K, V, Self>(from)
             }
         }
 
