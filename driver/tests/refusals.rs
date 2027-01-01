@@ -26,6 +26,7 @@ fn refused_fn(signature: &str, want: &[&str]) {
     let source = format!(
         "#[blood::visible] pub struct Obj {{ v: Vec<u8> }}
          #[blood::visible] pub struct P {{ pub a: u8, pub b: u64 }}
+         #[blood::visible] pub struct Keeps<'a> {{ v: Vec<&'a str> }}
          pub struct Hidden; pub use std::{{rc::Rc, sync::Arc}};
          #[blood::visible] {signature} {{ loop {{}} }}"
     );
@@ -371,7 +372,18 @@ fn slices_need_the_c_layout() {
     );
     refused_fn("pub fn f(x: &[Option<u8>])", &["Option<u8>"]);
     refused_fn("pub fn f(x: &[Obj])", &["Obj"]);
-    refused_fn("pub fn f(x: &[&str])", &["&str"]);
+    refused_fn("pub fn f(x: &[&[u8]])", &["&[u8]"]);
+}
+
+/// Rust gets a list of texts that is made for the call, so nothing may stay behind that borrows one of them.
+#[test]
+fn texts_are_lent_for_the_call() {
+    refused_fn("pub fn f<'a>(x: &[&'a str]) -> &'a str", &["borrows from `x`", "crosses as a copy"]);
+    refused_fn("pub fn f<'a>(x: &'a [&str]) -> Option<&'a str>", &["borrows from `x`", "crosses as a copy"]);
+    refused_fn("pub fn f(x: &[&'static str])", &["`x`", "`'static`"]);
+    refused_fn("pub fn f(x: &mut [&str])", &["&str"]);
+    refused_fn("pub fn f<'a>(x: &[&'a str], y: &mut Keeps<'a>)", &["`'a`", "`x`", "`y`"]);
+    refused_fn("pub fn f() -> Vec<&'static str>", &["&"]);
 }
 
 #[test]

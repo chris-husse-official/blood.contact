@@ -1,0 +1,24 @@
+/// Lists of texts that Rust borrows for a call.
+namespace lendapp
+
+test "a list of texts is lent" {
+    provide { lend.Rust } {
+        assert lend.join(["a", "żółć", "", "日本"], "-") == "a-żółć--日本"
+        assert lend.join([], "-") == "" && lend.join([""], "-") == ""
+        let own = ["$i" for i in 0..1000]
+        assert lend.join(own, "").len() == 2890 && own.len() == 1000
+        assert lend.longest(["one", "three", "seven", "two"]) == (.Some(1), 16)
+        assert lend.longest([]) == (.None, 0)
+    }
+}
+
+test "two lists of texts, and an error" {
+    provide { lend.Rust } {
+        let table = lend.Table.default()
+        table.add(["a", "b", "c"])
+        let table = table.rename(["a", "c"], ["x", "z"])?
+        let names = table.names()
+        let failed = match try table.rename(["x", "q"], ["y", "y"]) { .Ok(it) => { it.release(); "" }, .Err(e) => e.message }
+        assert names == ["x", "b", "z"] && failed == "no q"
+    }
+}
