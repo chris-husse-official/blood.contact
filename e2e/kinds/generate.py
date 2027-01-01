@@ -52,8 +52,13 @@ def rust(x, lifetime="'a"):
         "res": "Result<{0}, {1}>",
     }[x[0]].format(*parts)
 
+def is_apart(x):
+    """An array of what is no data: for Blood a tuple, and an argument for each element."""
+    return x[0] == "arr" and has(x, "Copied", "Obj", "Shelf", "Roll", *BORROWS)
+
 def blood(x, t):
     if is_leaf(x): return BLOOD[x[0]].replace("{T}", t)
+    if is_apart(x): return blood(("pair", x[1], x[1]), t)
     parts = [blood(part, t) for part in x[1:]]
     return {
         "opt": "std.Option<{0}>", "pair": "({0}, {1})", "arr": "[{0}; 2]", "vec": "Vec<{0}>", "box": "std.Box<{0}>",
@@ -330,6 +335,7 @@ B_SHOW = {
 B_END = {"Obj": "x.release()", "Shelf": "x.release()", "Roll": "x.release()", "T": "std.Ends.end<{T}>(move x)", "VecT": "for y in move x { std.Ends.end<{T}>(move y) }", "MutT": "x.release()", "MutObj": "x.release()"}
 
 def b_make(x, inst):
+    if is_apart(x): x = ("pair", x[1], x[1])
     if is_leaf(x): return B_MAKE[x[0]].replace("{T}", inst.type).replace("{I}", inst.key)
     parts = [f"mk_{name(part)}_{inst.key}(mut s)" for part in x[1:]]
     of = blood(x[1], inst.type)
@@ -341,6 +347,7 @@ def b_make(x, inst):
     }[x[0]].format(*parts)
 
 def b_show(x, inst, moved):
+    if is_apart(x): x = ("pair", x[1], x[1])
     if is_leaf(x):
         text = B_SHOW[x[0]] + ("; " + B_END[x[0]] if moved else "")
         return text.replace("{T}", inst.type).replace("{I}", inst.key)
@@ -518,7 +525,10 @@ class Case:
             if borrows(x) and x[0] == "opt":
                 lines.append(f"let got = if value is .Some(some) {{ {call}(.Some({lent[0].format('some')}), 4242) }} else {{ {call}(.None, 4242) }}")
             else:
-                given = f"({lent[0].format('value.0')}, {lent[1].format('value.1')})" if borrows(x) and x[0] == "pair" else "kinds.unrolled(value)" if x == ("Strip",) else f"{take}value"
+                if is_apart(x):
+                    lines.append(f"let (left, right) = {take}value")
+                    given = f"{take}left, {take}right"
+                else: given = f"({lent[0].format('value.0')}, {lent[1].format('value.1')})" if borrows(x) and x[0] == "pair" else "kinds.unrolled(value)" if x == ("Strip",) else f"{take}value"
                 lines.append(f"let got = {call}({given}, 4242){'.wait()' if place == 'param_started' else ''}")
             compare(self.said("got"), self.of_owned(y).show(made))
             if y != x and is_linear(y): lines.append(f"let _ = {self.of_owned(y).show('value')}")
@@ -545,7 +555,9 @@ class Case:
         if place == "element":
             lines.append(f"let all = {f}.new{'<' + self.inst.type + '>' if has_t(x) else ''}()")
             move = "move " if is_linear(x) else ""
-            for seed in ("seed", "seed + 50"): lines.append(f"all.push_back({self.made(seed)})")
+            for seed in ("seed", "seed + 50"):
+                if is_apart(x): lines += [f"let (left, right) = {self.made(seed)}", f"all.push_back({move}left, {move}right)"]
+                else: lines.append(f"all.push_back({self.made(seed)})")
             for seed in ("seed + 50", "seed"):
                 lines.append(f"if {move}all.pop_back() is .Some(e) {{ {self.error_line(self.show(self.made(seed)))} }} else {{ assert false }}")
             return lines + ["all.release()"]
@@ -600,7 +612,7 @@ class Case:
 
     def compared(self, got, want):
         """Compares a result. One that borrows cannot be moved to another function together with what it owns."""
-        x = self.x
+        x = ("pair", self.x[1], self.x[1]) if is_apart(self.x) else self.x
         if not (x[0] == "pair" and borrows(x) and is_linear(x)): return [f'same("{self.name}", pattern, {self.show(got)}, {want})']
         lines = [f"let (left, right) = move {got}", "let o = Out {}"]
         for part, value in zip(x[1:], ("left", "right")):
@@ -748,18 +760,36 @@ def cases_of(depth, shard=(0, 1)):
     at, of = shard
     return [c for i, c in enumerate(cases) if i % of == at]
 
-def quick(refused):
-    """A few cases that together have each kind in each place, each kind in each other one, and in each place the three that
-    cross word by word in each other."""
+def met(c):
+    """What a case shows: each kind in its place, each kind in each other one, and in its place the three that cross word by
+    word in each other."""
     def links(x): return set() if is_leaf(x) else {(x[0], i, part) for i, part in enumerate(x[1:])}.union(*(links(part) for part in x[1:]))
-    def met(c):
-        all = links(c.x)
-        return {(c.place, kind) for kind in kinds(c.x)} | {(a, i, b[0]) for a, i, b in all} | {(c.place, a, b[0]) for a, i, b in all if {a, b[0]} <= {"opt", "pair", "arr"}}
-    seen, chosen, left = set(), [], [(c, met(c)) for c in cases_of(3) if c.name not in refused]
-    # Whatever has most that is new comes first.
-    for least in (4, 3, 2, 1):
-        for c, all in left:
-            if len(all - seen) < least: continue
-            seen |= all
-            chosen.append(c)
+    all = links(c.x)
+    return {(c.place, kind) for kind in kinds(c.x)} | {(a, i, b[0]) for a, i, b in all} | {(c.place, a, b[0]) for a, i, b in all if {a, b[0]} <= {"opt", "pair", "arr"}}
+
+def candidates(refused, works, many):
+    """Up to `many` cases that were not tried yet for each thing that no case in `works` shows. What is refused in every case
+    of depth 2 is not looked for in larger ones, but for `Result`, which has a place of its own when nothing is around it."""
+    shown = [(c.name in refused, met(c)) for c in cases_of(2)]
+    hopeless = set().union(*(all for no, all in shown if no)) - set().union(*(all for no, all in shown if not no))
+    # Those that show most come first, so that few are enough.
+    cases = sorted(((c, met(c)) for c in cases_of(3)), key=lambda one: -len(one[1]))
+    done = {one for one in hopeless if one[0] != "res"}.union(*(all for c, all in cases if c.name in works))
+    found, chosen = {}, []
+    for c, all in cases:
+        if c.name in refused or c.name in works: continue
+        new = [one for one in all - done if found.get(one, 0) < many]
+        if new: chosen.append(c)
+        for one in new: found[one] = found.get(one, 0) + 1
+    return chosen
+
+def quick(works):
+    """A few of the cases that work, which together show all that the others do."""
+    seen, chosen, left = set(), [], [(c, met(c)) for c in cases_of(3) if c.name in works]
+    while left:
+        # Whatever has most that is new comes first.
+        case, all = max(left, key=lambda one: len(one[1] - seen))
+        seen |= all
+        chosen.append(case)
+        left = [(c, all) for c, all in left if all - seen]
     return chosen

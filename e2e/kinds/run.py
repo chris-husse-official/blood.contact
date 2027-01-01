@@ -2,9 +2,10 @@
 """Runs all combinations of kinds of value, or a part of them: each one works or is refused with a reason.
 
     run.py --driver CARGO_BLOOD --blood BLOOD --work DIR [--depth N] [--shards A,B/N] [--modes x64,debug,release,asan] [--lanes N] [--only REGEX]
-    run.py --driver CARGO_BLOOD --blood BLOOD --work DIR --quick
+    run.py --driver CARGO_BLOOD --blood BLOOD --work DIR --quick [--refused FILE]
 
-`--quick` writes the suite `kinds` anew, after a change of `generate.py` or of what is refused.
+`--quick` writes the suite `kinds` anew, after a change of `generate.py` or of what is refused. With the
+`refused.tsv` of a run of the matrix (`just kinds`) it has less to try.
 
 The driver refuses some functions, and the import leaves some out. Both say why, and the reasons are in `DIR/refused.tsv`:
 read them after a change. Each shard has a directory of its own, `DIR/shard-I-N`, and `--lanes` of them run at once. Whatever else goes wrong is a fault, and the run ends with it.
@@ -84,8 +85,15 @@ class Run:
             else: print(f"    {mode}: {len(left)} tests passed", flush=True)
 
     def quick(self):
-        """Chooses until nothing that is chosen is refused."""
-        left = self.prepare(lambda: generate.quick(self.refused))
+        """Tries more and more cases for what is not shown yet, and chooses among those that work."""
+        works, many = set(), 2
+        while cases := generate.candidates(self.refused, works, many):
+            left = self.prepare(lambda: cases)
+            if left is None: return
+            works |= {c.name for c in left}
+            print(f"{len(cases)} cases tried, {len(left)} work", flush=True)
+            many *= 4
+        left = self.prepare(lambda: generate.quick(works))
         if left is None: return
         here = os.path.dirname(os.path.abspath(__file__))
         for dir, file, text in zip(("../../conformance/kinds/src", "src"), ("lib.rs", "kinds_tests.blood"), generate.program(left)):
@@ -118,7 +126,10 @@ def main():
     args.add_argument("--lanes", type=int, default=5)
     args.add_argument("--only", default="")
     args.add_argument("--quick", action="store_true")
+    args.add_argument("--refused", type=os.path.abspath)
     run = Run(args.parse_args())
+    if run.args.refused:
+        with open(run.args.refused) as file: run.refuse(line.rstrip("\n").split("\t", 1) for line in file)
     if run.args.quick:
         run.quick()
         return 1 if run.faults else 0

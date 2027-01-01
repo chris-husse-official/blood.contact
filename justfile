@@ -245,6 +245,10 @@ _plugin mode:
 kinds depth="2" shards="all/8" modes="x64": _tools
     nice -n 19 python3 e2e/kinds/run.py --driver target/release/cargo-blood --blood "{{blood_path}}" --work "{{work_path}}/kinds" --depth {{depth}} --shards {{shards}} --modes {{modes}}
 
+# Write the suite `kinds` anew, after a change of its generator or of what is refused. Run `kinds` first: what it refuses need not be tried again
+kinds-quick: _tools
+    nice -n 19 python3 e2e/kinds/run.py --driver target/release/cargo-blood --blood "{{blood_path}}" --work "{{work_path}}/quick" --quick --refused "{{work_path}}/kinds/refused.tsv"
+
 # Compare what `e2e/refused*/` expect Blood to refuse with what it refuses, by line and error code
 refused:
     @cd "{{root}}/e2e" && printf '%s\n' refused* | xargs -P 16 -I{} "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" _refused {}
