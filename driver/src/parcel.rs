@@ -64,9 +64,9 @@ pub fn shared_wrappers(krate: &Crate) -> String {
 /// What the view says about them.
 pub fn shared_json(krate: &Crate) -> String {
     let release = string(&krate.release_symbol());
-    let stack = krate.stack_symbol().map(|symbol| {
-        format!(r#", "stack": {}, "margin": {}"#, string(&symbol), margin(&krate.data))
-    });
+    let stack = krate
+        .stack_symbol()
+        .map(|symbol| format!(r#", "stack": {}, "margin": {}"#, string(&symbol), margin(&krate.data)));
     format!(r#"{{"release": {release}{}}}"#, stack.unwrap_or_default())
 }
 

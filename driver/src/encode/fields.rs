@@ -3,7 +3,8 @@
 
 use super::{decode as decode_any, encode as encode_any, put, words as words_of};
 use crate::kinds::{
-    array::make as array, parts::make as parts, plain::make as plain_type, scalar::make as scalar, tuple::make as tuple,
+    array::make as array, parts::make as parts, plain::make as plain_type, scalar::make as scalar,
+    tuple::make as tuple,
 };
 use crate::subset::{Plain, PlainKind, Shape, Variant};
 use std::fmt::Write;
@@ -12,8 +13,16 @@ impl Plain {
     /// Whether the first word says which variant it is.
     pub fn is_tagged(&self) -> bool {
         match self.kind {
-            PlainKind::Enum(_) | PlainKind::Option | PlainKind::Ordering | PlainKind::Bound | PlainKind::Parts(_) => true,
-            PlainKind::Unit | PlainKind::Struct(_) | PlainKind::Tuple | PlainKind::Array | PlainKind::Several => false,
+            PlainKind::Enum(_)
+            | PlainKind::Option
+            | PlainKind::Ordering
+            | PlainKind::Bound
+            | PlainKind::Parts(_) => true,
+            PlainKind::Unit
+            | PlainKind::Struct(_)
+            | PlainKind::Tuple
+            | PlainKind::Array
+            | PlainKind::Several => false,
         }
     }
 

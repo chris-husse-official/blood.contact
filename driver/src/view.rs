@@ -7,9 +7,10 @@ mod operation;
 use crate::borrows::Source;
 use crate::fail;
 use crate::kinds::{
-    array::make as array, data::make as data, element::make as element, exact::make as exact, object::make as object,
-    option::make as option, outcome::make as outcome, parts::make as parts, plain::make as plain_type, rows::make as rows,
-    scalar::make as scalar, serde::make as serde, slice::make as slice, text::make as text, tuple::make as tuple,
+    array::make as array, data::make as data, element::make as element, exact::make as exact,
+    object::make as object, option::make as option, outcome::make as outcome, parts::make as parts,
+    plain::make as plain_type, rows::make as rows, scalar::make as scalar, serde::make as serde,
+    slice::make as slice, text::make as text, tuple::make as tuple,
 };
 use crate::parcel;
 use crate::subset::{Crate, Data, Field, Function, Plain, PlainKind, Shape, Skipped};
@@ -98,7 +99,10 @@ pub fn key_mark(krate: &Crate, name: &str) -> &'static str {
 /// Blood has words of its own for a copy of a value and for the end of an object, and lets nobody declare them.
 fn name_in_blood(krate: &Crate, f: &Function) -> String {
     let is_object = |name: &String| {
-        krate.types.iter().any(|t| matches!(t, Shape::Object(o) if o.drop_symbol.is_some() && o.name == *name))
+        krate
+            .types
+            .iter()
+            .any(|t| matches!(t, Shape::Object(o) if o.drop_symbol.is_some() && o.name == *name))
     };
     let is_taken = match f.name.as_str() {
         "copy" | "clone" => true,

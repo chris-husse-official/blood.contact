@@ -16,7 +16,7 @@ pub fn words(mutable: bool, element: &Shape) -> usize {
     if mutable || element.holds_element() { 3 } else { 2 }
 }
 
-/// One that Rust lends to be changed is a matter of [`super::super::place`].
+/// One that Rust lends to be changed is a matter of [`crate::kinds::place`].
 pub fn encode(of: &Shape, value: &str, at: usize) -> String {
     if !of.holds_element() {
         return put_slice(value, at);
@@ -94,7 +94,10 @@ pub fn argument_numbers(a: &str, of: &str) -> Argument {
 }
 
 pub fn argument_values(a: &str, number: usize) -> Argument {
-    Argument { moves: true, ..Argument::new(a, format!("{a}: *const u64"), element::call("take_list", number, a)) }
+    Argument {
+        moves: true,
+        ..Argument::new(a, format!("{a}: *const u64"), element::call("take_list", number, a))
+    }
 }
 
 /// A slice in the view, of what `of` is there.

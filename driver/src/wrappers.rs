@@ -50,9 +50,10 @@ pub use crate::kinds::serde::make::{SERDE, future};
 use crate::closures;
 use crate::encode::{checked, decode, encode, words};
 use crate::kinds::{
-    array::make as array, data::make as data, element::make as element, exact::make as exact, object::make as object,
-    option::make as option, outcome::make as outcome, place::make as place, rows::make as rows, scalar::make as scalar,
-    serde::make as serde, slice::make as slice, text::make as text,
+    array::make as array, data::make as data, element::make as element, exact::make as exact,
+    object::make as object, option::make as option, outcome::make as outcome, place::make as place,
+    rows::make as rows, scalar::make as scalar, serde::make as serde, slice::make as slice,
+    text::make as text,
 };
 use crate::operations::operations;
 use crate::parcel;
@@ -84,14 +85,15 @@ pub fn module(krate: &Crate) -> String {
     for f in krate.functions.iter().chain(&krate.helpers) {
         source += &wrapper(f, &f.symbol, krate, argument);
         if let Some(symbol) = &f.lent_symbol {
-            source += &wrapper(
-                f,
-                symbol,
-                krate,
-                |i, shape| {
-                    if i == 0 { place::lent_self(shape) } else { argument(i, shape) }
-                },
-            );
+            source +=
+                &wrapper(
+                    f,
+                    symbol,
+                    krate,
+                    |i, shape| {
+                        if i == 0 { place::lent_self(shape) } else { argument(i, shape) }
+                    },
+                );
         }
     }
     if krate.serde.is_some() || krate.keeps_serde_values() {
@@ -224,7 +226,11 @@ pub fn call(function: &Function, arguments: &[Argument]) -> String {
     let all = arguments.iter().map(|a| a.passed.clone()).collect();
     let mut passed = array::joined(function, all).join(", ");
     if !function.through.is_empty() {
-        passed = format!("{}({passed}", function.through).replacen(&arguments[0].passed, &format!("{})", arguments[0].passed), 1);
+        passed = format!("{}({passed}", function.through).replacen(
+            &arguments[0].passed,
+            &format!("{})", arguments[0].passed),
+            1,
+        );
     }
     let types = serde::named_types(function);
     let (before, after) = &function.around;

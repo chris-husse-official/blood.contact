@@ -101,16 +101,17 @@ pub fn named_in_call<'tcx>(
             let ty = args[p.index as usize].expect_ty();
             let is_list = matches!(ty.kind(), ty::Adt(adt, _) if tcx.is_diagnostic_item(sym::Vec, adt.did()));
             let signature = tcx.fn_sig(item).instantiate_identity().skip_binder();
-            let is_used = |ty: &Ty<'tcx>| ty.walk().any(|part| part.as_type().is_some_and(|ty| ty.is_param(p.index)));
+            let is_used =
+                |ty: &Ty<'tcx>| ty.walk().any(|part| part.as_type().is_some_and(|ty| ty.is_param(p.index)));
             Some(parameter(tcx, ty).map(path).or_else(|| match signature.inputs().iter().any(is_used) {
                 true => None,
                 false if is_list => Some("rt::vec::Vec<_>".into()),
                 false => picked(ty),
             }))
         }
-        ty::GenericParamDefKind::Const { .. } => {
-            Some(args[p.index as usize].expect_const().try_to_target_usize(tcx).map(|number| number.to_string()))
-        }
+        ty::GenericParamDefKind::Const { .. } => Some(
+            args[p.index as usize].expect_const().try_to_target_usize(tcx).map(|number| number.to_string()),
+        ),
         _ => None,
     });
     let of: Vec<Option<String>> = of.collect();

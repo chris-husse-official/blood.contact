@@ -56,7 +56,6 @@ pub fn future(function: &Function, call: &str) -> String {
     })
 }
 
-
 /// The variable `t<of>` of each type that Blood fills in, and which one the call is to read.
 pub fn types(function: &Function) -> String {
     let mut body = String::new();

@@ -23,9 +23,9 @@
 pub mod fields;
 
 use crate::kinds::{
-    data::make as data, element::make as element, object::make as object, outcome::make as outcome, place::make as place,
-    plain::make as plain_type, rows::make as rows, scalar::make as scalar, serde::make as serde, slice::make as slice,
-    text::make as text,
+    data::make as data, element::make as element, object::make as object, outcome::make as outcome,
+    place::make as place, plain::make as plain_type, rows::make as rows, scalar::make as scalar,
+    serde::make as serde, slice::make as slice, text::make as text,
 };
 use crate::subset::Shape;
 

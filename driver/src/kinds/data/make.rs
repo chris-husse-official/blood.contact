@@ -105,7 +105,9 @@ pub fn argument(a: &str, nested: &Nested) -> Argument {
         Passed::ByRef => format!("&{a}"),
         Passed::AsSlice => format!("&{a}[..]"),
         // Inside the call, so that an operation that goes on after it can have the texts and what borrows them.
-        Passed::AsTexts => format!("&{a}.iter().map(rt::string::String::as_str).collect::<rt::vec::Vec<&str>>()[..]"),
+        Passed::AsTexts => {
+            format!("&{a}.iter().map(rt::string::String::as_str).collect::<rt::vec::Vec<&str>>()[..]")
+        }
     };
     let prepared = format!("let {a} = <{} as stream::Data>::get(&mut from);", nested.source);
     Argument { declared: String::new(), prepared, passed, moves: false }
