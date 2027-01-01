@@ -5,15 +5,53 @@
 //! a function does: `tokio::spawn` has the same bound `T: 'static`, and only passes the values on. But when the second
 //! run is about to generate code, every function is known with its types, and this looks into those that have to do
 //! with a value of Blood.
+//!
+//! A `Box<dyn Any>` asks nothing by itself, but its table of functions has `type_id`, so a crate that only keeps what it
+//! will drop is refused as well. With the mark `#![blood::keeps_any]` such a library is built: [`resolve`] puts a function
+//! that panics into the table, so nobody ever gets an identity that two types of Blood would share. Code that names the
+//! type when it asks is refused as before.
 
 use crate::erased;
 use rustc_hir::def::DefKind;
+use rustc_hir::def_id::DefId;
 use rustc_middle::mir::mono::MonoItem;
 use rustc_middle::mir::visit::Visitor;
 use rustc_middle::mir::{Const, ConstOperand, Location};
-use rustc_middle::ty::{self, EarlyBinder, GenericArgsRef, Instance, TyCtxt, TypingEnv};
-use rustc_span::sym;
+use rustc_middle::ty::{self, EarlyBinder, GenericArgsRef, Instance, PseudoCanonicalInput, TyCtxt, TypeVisitableExt, TypingEnv};
+use rustc_span::{ErrorGuaranteed, Symbol, sym};
 use std::collections::HashSet;
+use std::sync::OnceLock;
+
+/// The mark on the crate.
+const KEEPS_ANY: &str = "keeps_any";
+
+/// Whether the crate says that it never asks what a `dyn Any` is.
+fn keeps_any(tcx: TyCtxt<'_>) -> bool {
+    let mark = [Symbol::intern("blood"), Symbol::intern(KEEPS_ANY)];
+    tcx.hir_attrs(rustc_hir::CRATE_HIR_ID).iter().any(|a| a.path_matches(&mark))
+}
+
+/// Whether this is `Any::type_id`, as the trait has it.
+fn is_any_type_id(tcx: TyCtxt<'_>, item: DefId) -> bool {
+    tcx.opt_item_name(item) == Some(sym::type_id)
+        && tcx.trait_of_assoc(item).is_some_and(|of| tcx.is_diagnostic_item(sym::Any, of))
+}
+
+type Key<'tcx> = PseudoCanonicalInput<'tcx, (DefId, GenericArgsRef<'tcx>)>;
+
+/// rustc's query for the function behind a name, with another answer for `Any::type_id` of a type with a value of Blood in
+/// it, in a crate with the mark.
+pub fn resolve<'tcx>(tcx: TyCtxt<'tcx>, key: Key<'tcx>) -> Result<Option<Instance<'tcx>>, ErrorGuaranteed> {
+    static INSTEAD: OnceLock<Option<DefId>> = OnceLock::new();
+    let (item, args) = key.value;
+    if is_any_type_id(tcx, item) && !args.has_param() && has_value(tcx, args) {
+        let instead = INSTEAD.get_or_init(|| keeps_any(tcx).then(|| erased::unknown_type(tcx)));
+        if let Some(instead) = instead {
+            return Ok(Some(Instance::new_raw(*instead, args)));
+        }
+    }
+    (rustc_interface::DEFAULT_QUERY_PROVIDERS.queries.resolve_instance_raw)(tcx, key)
+}
 
 /// Reports each function that asks. Nothing else but the intrinsic `type_id` can tell.
 pub fn check(tcx: TyCtxt<'_>) {
@@ -89,7 +127,9 @@ impl<'tcx> Visitor<'tcx> for In<'_, 'tcx> {
         if let ty::FnDef(def, args) = *known.ty().kind()
             && has_value(tcx, args)
         {
-            if tcx.intrinsic(def).is_some_and(|intrinsic| intrinsic.name == sym::type_id) {
+            let is_intrinsic = tcx.intrinsic(def).is_some_and(|intrinsic| intrinsic.name == sym::type_id);
+            // A call, which knows the type. The one in a table of functions is in no body.
+            if is_intrinsic || is_any_type_id(tcx, def) {
                 self.look.asks = true;
             } else if self.is_constant
                 && let Ok(Some(called)) = Instance::try_resolve(tcx, env, def, args)

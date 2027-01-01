@@ -224,3 +224,21 @@ test "answers that the state could lend" {
         assert kept.shared_last_of(3, (LONG.clone(), 5u64), { state => "${state.0} ${state.1}" }) == .Some("$LONG 5")
     }
 }
+
+priv fn fill_attic() needs { kept.Rust } {
+    let attic = kept.Attic.new()
+    attic.keep(two())
+    attic.keep_number(7)
+    attic.keep(Wide { name: LONG.clone(), parts: [1; 9] })
+    assert attic.number(1) == .Some(7)
+    attic.release()
+}
+
+test "values that Rust keeps as anything" {
+    provide { kept.Rust } {
+        for _ in 0..50 { fill_attic() }
+        let before = kept.heap_in_use()
+        for _ in 0..50 { fill_attic() }
+        assert kept.heap_in_use() == before
+    }
+}

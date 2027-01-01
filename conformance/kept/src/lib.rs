@@ -1,4 +1,5 @@
 //! Closures of Blood's that outlive the call they came with: in an object, on another thread, on many at once.
+#![cfg_attr(blood, blood::keeps_any)]
 
 use rayon::prelude::*;
 use std::sync::Arc;
@@ -238,4 +239,25 @@ pub fn last_of<T: Send + 'static>(count: usize, mut f: impl FnMut() -> T + Send 
 pub fn shared_last_of<T: Send + 'static>(count: usize, f: impl Fn() -> T + Send + Sync + 'static) -> Option<T> {
     let f = std::sync::Arc::new(f);
     (0..count).map(|_| f.clone()).map(|f| thread::spawn(move || f()).join().unwrap()).last()
+}
+
+/// Keeps values of any type only to drop them, as wasmtime keeps the functions of its host.
+#[derive(Default)]
+#[cfg_attr(blood, blood::visible)]
+pub struct Attic(Vec<Box<dyn std::any::Any + Send>>);
+
+impl Attic {
+    pub fn new() -> Attic {
+        Attic::default()
+    }
+    pub fn keep<T: Send + 'static>(&mut self, value: T) {
+        self.0.push(Box::new(value));
+    }
+    pub fn keep_number(&mut self, number: u64) {
+        self.0.push(Box::new(number));
+    }
+    /// Asks what it is, without a type of Blood's in the question.
+    pub fn number(&self, index: usize) -> Option<u64> {
+        self.0[index].downcast_ref().copied()
+    }
 }
