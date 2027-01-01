@@ -1,0 +1,198 @@
+/// SQL over tables in memory and in files, and what comes back.
+namespace datafusion_tests
+
+priv fn run(ctx: datafusion.SessionContext, query: str) -> datafusion.Batches needs { datafusion.Rust } fails { datafusion.Failure } {
+    datafusion.collect(ctx.sql(query)?)?
+}
+
+/// The result as the crate prints it.
+priv fn show(ctx: datafusion.SessionContext, query: str) -> str needs { datafusion.Rust } fails { datafusion.Failure } {
+    let found = run(ctx, query)?
+    defer found.release()
+    found.pretty()?
+}
+
+priv fn kind_of(ctx: datafusion.SessionContext, query: str) -> Option<datafusion.FailureKind> needs { datafusion.Rust } {
+    match try show(ctx, query) { .Ok(_) => .None, .Err(e) => .Some(e.kind) }
+}
+
+/// Two tables that belong together.
+priv fn shop() -> datafusion.SessionContext needs { datafusion.Rust } fails { datafusion.Failure } {
+    let ctx = datafusion.SessionContext.new()
+    let filled = try {
+        datafusion.register_batch(ctx, "sales", datafusion.record_batch([
+            ("item", .Text([.Some("pen"), .Some("ink"), .Some("pen"), .None, .Some("zeszyt ż")])),
+            ("count", .Int([.Some(3), .Some(1), .Some(-2), .Some(7), .None])),
+            ("price", .Float([.Some(1.5), .Some(12.25), .Some(1.5), .Some(0.5), .Some(4.0)]))
+        ])?)?
+        datafusion.register_batch(ctx, "makers", datafusion.record_batch([
+            ("name", .Text([.Some("pen"), .Some("ink"), .Some("glue")])),
+            ("country", .Text([.Some("PL"), .Some("JP"), .Some("DE")]))
+        ])?)?
+    }
+    match filled {
+        .Ok(_) => ctx
+        .Err(e) => { ctx.release(); fail e }
+    }
+}
+
+test "the first example: a table in memory and SQL" {
+    provide { datafusion.Rust } {
+        let ctx = shop()?
+        defer ctx.release()
+        assert show(ctx, "SELECT item, sum(count) AS n FROM sales WHERE item IS NOT NULL GROUP BY item ORDER BY n DESC NULLS LAST, item")? == "+----------+---+\n| item     | n |\n+----------+---+\n| ink      | 1 |\n| pen      | 1 |\n| zeszyt ż |   |\n+----------+---+"
+        assert show(ctx, "SELECT s.item, m.country FROM sales s JOIN makers m ON s.item = m.name WHERE s.count > 0 ORDER BY 1")? == "+------+---------+\n| item | country |\n+------+---------+\n| ink  | JP      |\n| pen  | PL      |\n+------+---------+"
+    }
+}
+
+test "results by column" {
+    provide { datafusion.Rust } {
+        let ctx = shop()?
+        defer ctx.release()
+        let found = run(ctx, "SELECT item, count, price * 2 AS twice, count > 0 AS some, CAST(count AS SMALLINT) AS small, TIMESTAMP '1970-01-02T00:00:00' AS day FROM sales ORDER BY price, count")?
+        defer found.release()
+        assert found.num_rows() == 5
+        let names = ["${c.name} ${c.kind}" for c in found.columns()]
+        assert names.len() == 6 && names[1] == "count Int64" && names[4] == "small Int16"
+        assert found.column("item")? == .Text([.None, .Some("pen"), .Some("pen"), .Some("zeszyt ż"), .Some("ink")])
+        assert found.column("small")? == .Int([.Some(7), .Some(-2), .Some(3), .None, .Some(1)])
+        assert found.column("twice")? == .Float([.Some(1.0), .Some(3.0), .Some(3.0), .Some(8.0), .Some(24.5)])
+        assert found.column("some")? == .Bool([.Some(true), .Some(false), .Some(true), .None, .Some(true)])
+        let day: Option<i64> = .Some(86_400_000_000)
+        assert found.column("day")? == .Time([day, day, day, day, day])
+        let missing = match try found.column("none") { .Ok(_) => "", .Err(e) => e.message }
+        assert missing.contains("no column none")
+    }
+}
+
+@derive(std.Serde, std.Eq)
+priv struct Sale { item: Option<str>, count: Option<i64>, price: f64 }
+
+test "results by row, as values and as structs" {
+    provide { datafusion.Rust } {
+        let ctx = shop()?
+        defer ctx.release()
+        let found = run(ctx, "SELECT item, count, price FROM sales ORDER BY price DESC, count")?
+        defer found.release()
+        let rows = found.rows()?
+        assert rows.len() == 5
+        assert rows[0] == [.Text("ink"), .Int(1), .Float(12.25)]
+        assert rows[4] == [.Null, .Int(7), .Float(0.5)]
+        let sales: Vec<Sale> = datafusion.rows_of(found)?
+        assert sales.len() == 5 && sales[1] == Sale { item: .Some("zeszyt ż"), count: .None, price: 4.0 }
+        // A column that the struct has and the result has not.
+        let other = run(ctx, "SELECT item FROM sales")?
+        defer other.release()
+        let failed = match try other_sales(other) { .Ok(_) => "", .Err(e) => e.message }
+        assert failed.contains("price")
+    }
+}
+
+priv fn other_sales(found: datafusion.Batches) -> Vec<Sale> needs { datafusion.Rust } fails { datafusion.Message } {
+    datafusion.rows_of(found)?
+}
+
+test "CSV: read, ask, write, and read again" {
+    provide { datafusion.Rust, std.sys.SystemFs, std.sys.SystemEnv } {
+        std.r#test.with_temp_dir("datafusion", { dir =>
+            std.sys.write_text("$dir/people.csv", "name,age,city\nAnna,31,Łódź\nBen,,Berlin\nCid,77,\"Paris, TX\"\n")?
+            std.sys.write_text("$dir/plain.csv", "1;2.5\n3;4.5\n")?
+            let ctx = datafusion.SessionContext.new()
+            defer ctx.release()
+            datafusion.register_csv(ctx, "people", "$dir/people.csv", datafusion.CsvOptions.default())?
+            assert ctx.table_exist(datafusion.TableName { name: "people" })?
+            assert show(ctx, "SELECT name, age + 1 AS next FROM people WHERE city LIKE 'Paris%' OR age < 40 ORDER BY age")? == "+------+------+\n| name | next |\n+------+------+\n| Anna | 32   |\n| Cid  | 78   |\n+------+------+"
+
+            let options = datafusion.CsvOptions.default()
+            options.has_header = false
+            options.delimiter = std.text.Char(';')
+            let plain = datafusion.collect(datafusion.read_csv(ctx, "$dir/plain.csv", options)?)?
+            defer plain.release()
+            assert plain.rows()? == [[.Int(1), .Float(2.5)], [.Int(3), .Float(4.5)]]
+
+            datafusion.write_csv(ctx.sql("SELECT name, city FROM people ORDER BY name DESC")?, "$dir/out.csv", datafusion.DataFrameWriteOptions.new().with_single_file_output(true))?
+            assert std.sys.Fs.read_text("$dir/out.csv")? == "name,city\nCid,\"Paris, TX\"\nBen,Berlin\nAnna,Łódź\n"
+            let none = match try datafusion.read_csv(ctx, "$dir/none.csv", datafusion.CsvOptions.default()) {
+                .Ok(it) => { it.release(); "" }
+                .Err(e) => e.message
+            }
+            assert none.contains("none.csv")
+        })?
+    }
+}
+
+test "Parquet: what goes in comes out" {
+    provide { datafusion.Rust, std.sys.SystemFs, std.sys.SystemEnv } {
+        std.r#test.with_temp_dir("datafusion", { dir =>
+            let ctx = shop()?
+            defer ctx.release()
+            let path = "$dir/sales.parquet"
+            datafusion.write_parquet(ctx.table(datafusion.TableName { name: "sales" })?, path, datafusion.DataFrameWriteOptions.new().with_single_file_output(true))?
+            datafusion.register_parquet(ctx, "stored", path)?
+            assert show(ctx, "SELECT * FROM stored ORDER BY price, count")? == show(ctx, "SELECT * FROM sales ORDER BY price, count")?
+            assert ctx.sql("SELECT * FROM stored EXCEPT ALL SELECT * FROM sales")?.count()? == 0
+            assert datafusion.read_parquet(ctx, path)?.filter(datafusion.col("count").is_null())?.count()? == 1
+            std.sys.write_text("$dir/broken.parquet", "no parquet at all")?
+            let broken = match try datafusion.read_parquet(ctx, "$dir/broken.parquet") {
+                .Ok(it) => { it.release(); false }
+                .Err(e) => e.kind == .Parquet
+            }
+            assert broken
+        })?
+    }
+}
+
+test "errors by kind" {
+    provide { datafusion.Rust } {
+        let ctx = shop()?
+        defer ctx.release()
+        assert kind_of(ctx, "SELEC 1") is .Some(.Sql)
+        assert kind_of(ctx, "SELECT 1 FROM nowhere") is .Some(.Plan)
+        assert kind_of(ctx, "SELECT colour FROM sales") is .Some(.Schema)
+        assert kind_of(ctx, "SELECT nofunction(1)") is .Some(.Plan)
+        assert kind_of(ctx, "SELECT CAST(item AS INT) FROM sales") is .Some(.Arrow)
+        assert kind_of(ctx, "SELECT 1 / 0") is .Some(.Arrow)
+        let said = match try show(ctx, "SELECT colour FROM sales") { .Ok(_) => "", .Err(e) => e.message }
+        assert said.contains("No field named colour") && said.contains("sales.item")
+        // What only reads is allowed, and the rest is not.
+        let only_reads = match try ctx.sql_with_options("CREATE TABLE t AS SELECT 1", datafusion.SQLOptions.new().with_allow_ddl(false)) {
+            .Ok(it) => { it.release(); "" }
+            .Err(e) => e.message
+        }
+        assert only_reads.contains("DDL not supported")
+    }
+}
+
+test "values for a query, and tables that SQL makes" {
+    provide { datafusion.Rust } {
+        let ctx = shop()?
+        defer ctx.release()
+        let found = datafusion.collect(datafusion.with_values(ctx.sql("SELECT item FROM sales WHERE count > $1 AND item <> $2")?, [.Int(0), .Text("x' OR 1=1")])?)?
+        defer found.release()
+        assert found.column("item")? == .Text([.Some("pen"), .Some("ink")])
+        run(ctx, "CREATE TABLE numbers AS VALUES (1, 'a'), (2, 'b')")?.release()
+        run(ctx, "INSERT INTO numbers VALUES (3, 'c')")?.release()
+        assert ctx.sql("SELECT * FROM numbers")?.count()? == 3
+        assert datafusion.deregister_table(ctx, "numbers")? && !datafusion.deregister_table(ctx, "numbers")?
+        assert kind_of(ctx, "SELECT * FROM numbers") is .Some(.Plan)
+    }
+}
+
+test "the same as in Rust" {
+    provide { datafusion.Rust } {
+        let ctx = shop()?
+        defer ctx.release()
+        let queries = [
+            "SELECT * FROM sales ORDER BY price, count",
+            "SELECT count(*), avg(price), min(item), max(count) FROM sales",
+            "SELECT item, rank() OVER (ORDER BY price DESC) AS r FROM sales ORDER BY r, item",
+            "WITH t AS (SELECT upper(item) AS i FROM sales) SELECT i, length(i) FROM t ORDER BY i",
+            "SELECT 1 WHERE false", "SELECT 'a' || NULL", "SELECT nothing", "SELECT * FROM sales LIMIT 1 OFFSET 3"
+        ]
+        let native = datafusion.native(ctx, queries)
+        for i in 0..queries.len() {
+            let own = match try show(ctx, queries[i]) { .Ok(table) => table, .Err(e) => e.message }
+            assert own == native[i]
+        }
+    }
+}

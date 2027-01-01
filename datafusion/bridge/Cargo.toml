@@ -1,0 +1,39 @@
+cargo-features = ["profile-rustflags"]
+
+[package]
+name = "datafusion-bridge"
+version = "0.0.0"
+edition = "2024"
+
+# Blood calls the library by this name.
+[lib]
+name = "datafusion"
+
+[dependencies]
+# Each feature less is much less to build: no compression, no regular expressions, no nested values.
+upstream = { package = "datafusion", version = "=56.1.0", default-features = false, features = ["parquet", "sql", "string_expressions", "unicode_expressions"] }
+serde = "1"
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }
+
+[workspace]
+
+[profile.release]
+panic = "abort"
+
+# DataFusion asks for Rust 1.95. The pinned compiler is a 1.95 from before this was stable, and has it behind a feature.
+[profile.release.package.lock_api]
+rustflags = ["-Zcrate-attr=feature(ptr_as_ref_unchecked)"]
+[profile.release.package.parking_lot_core]
+rustflags = ["-Zcrate-attr=feature(ptr_as_ref_unchecked,cfg_select)"]
+[profile.release.package.parking_lot]
+rustflags = ["-Zcrate-attr=feature(atomic_try_update)"]
+[profile.release.package.datafusion-execution]
+rustflags = ["-Zcrate-attr=feature(atomic_try_update)"]
+[profile.release.package.datafusion-functions]
+rustflags = ["-Zcrate-attr=feature(if_let_guard)"]
+[profile.release.package.datafusion-physical-plan]
+rustflags = ["-Zcrate-attr=feature(atomic_try_update)"]

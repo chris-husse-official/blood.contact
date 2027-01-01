@@ -1,0 +1,128 @@
+/// The same questions without SQL, functions of Blood's in SQL, and several queries at once.
+namespace datafusion_tests
+
+priv fn rows(move frame: datafusion.DataFrame) -> Vec<Vec<datafusion.Value>> needs { datafusion.Rust } fails { datafusion.Failure } {
+    let found = datafusion.collect(frame)?
+    defer found.release()
+    found.rows()?
+}
+
+priv fn sales(ctx: datafusion.SessionContext) -> datafusion.DataFrame needs { datafusion.Rust } fails { datafusion.Failure } {
+    ctx.table(datafusion.TableName { name: "sales" })?
+}
+
+test "filter, select, sort and limit" {
+    provide { datafusion.Rust } {
+        let ctx = shop()?
+        defer ctx.release()
+        let frame = sales(ctx)?.filter(datafusion.col("count").gt(datafusion.lit(.Int(0))))?
+        let frame = datafusion.sort(frame.select_columns(["item", "count"])?, [("count", false)])?
+        assert rows(frame.limit(0, .Some(2))?)? == [[.Null, .Int(7)], [.Text("pen"), .Int(3)]]
+        let frame = sales(ctx)?.select_exprs(["item", "price * 2 AS twice"])?.filter(datafusion.col("twice").between(datafusion.lit(.Float(3.0)), datafusion.lit(.Float(8.0))))?
+        assert frame.count()? == 3
+        let frame = sales(ctx)?.with_column("total", datafusion.arithmetic(datafusion.col("count"), std.text.Char('*'), datafusion.col("price"))?)?
+        let frame = datafusion.select(frame, datafusion.Exprs.new().with(datafusion.col("total").alias("t")))?
+        assert rows(datafusion.sort(frame.filter(datafusion.col("t").is_not_null())?, [("t", true)])?)? == [[.Float(-3.0)], [.Float(3.5)], [.Float(4.5)], [.Float(12.25)]]
+        let both = datafusion.col("a").eq(datafusion.lit(.Int(1))).and(datafusion.col("b").is_null())
+        let said = both.to_string()
+        both.release()
+        assert said == "a = Int64(1) AND b IS NULL"
+        // A column that is not there is found when the filter is added.
+        let missing = match try sales(ctx)?.filter(datafusion.col("colour").is_null()) { .Ok(it) => { it.release(); false }, .Err(e) => e.kind == .Schema }
+        assert missing
+    }
+}
+
+test "aggregate and join" {
+    provide { datafusion.Rust } {
+        let ctx = shop()?
+        defer ctx.release()
+        let all = sales(ctx)?
+        let most = match try datafusion.call(ctx, "max", datafusion.Exprs.new().with(datafusion.col("price"))) {
+            .Ok(it) => it.alias("most")
+            .Err(e) => { all.release(); fail e }
+        }
+        let frame = datafusion.aggregate(all, datafusion.Exprs.new().with(datafusion.col("item")), datafusion.Exprs.new().with(most))?
+        let makers = match try ctx.table(datafusion.TableName { name: "makers" }) {
+            .Ok(it) => it
+            .Err(e) => { frame.release(); fail e }
+        }
+        let both = frame.join(makers, .Left, ["item"], ["name"], .None)?
+        assert rows(datafusion.sort(both, [("most", true)])?)? == [
+            [.Null, .Float(0.5), .Null, .Null], [.Text("pen"), .Float(1.5), .Text("pen"), .Text("PL")],
+            [.Text("zeszyt ż"), .Float(4.0), .Null, .Null], [.Text("ink"), .Float(12.25), .Text("ink"), .Text("JP")]
+        ]
+        let twice = sales(ctx)?.union(sales(ctx)?)?
+        let all = try twice.duplicate().count()
+        let each = twice.distinct()?.count()?
+        assert all? == 10 && each == 5
+        datafusion.register_view(ctx, "dear", sales(ctx)?.filter(datafusion.col("price").gt(datafusion.lit(.Float(2.0))))?)?
+        assert show(ctx, "SELECT count(*) AS n FROM dear")? == "+---+\n| n |\n+---+\n| 2 |\n+---+"
+    }
+}
+
+/// `a * b`, where there are both.
+priv fn times(columns: Vec<datafusion.Values>) -> std.Result<datafusion.Values, str> {
+    match (columns[0], columns[1]) {
+        (.Int(a), .Float(b)) => .Ok(.Float([if a[i] is .Some(x) && b[i] is .Some(y) { .Some(x.to_f64() * y) } else { .None } for i in 0..a.len()]))
+        _ => .Err("times takes an int and a float")
+    }
+}
+
+test "a function of Blood's in SQL" {
+    provide { datafusion.Rust } {
+        let ctx = shop()?
+        defer ctx.release()
+        datafusion.register_udf(ctx, "times", [.Int, .Float], .Float, .Immutable, (), { _, move columns => times(columns) })
+        assert show(ctx, "SELECT times(count, price) AS t FROM sales ORDER BY t NULLS FIRST")? == "+-------+\n| t     |\n+-------+\n|       |\n| -3.0  |\n| 3.5   |\n| 4.5   |\n| 12.25 |\n+-------+"
+        // A number that stands for a whole column, and a function in a condition.
+        assert show(ctx, "SELECT count(*) AS n FROM sales WHERE times(2, price) > 3")? == "+---+\n| n |\n+---+\n| 2 |\n+---+"
+        // It keeps something, and fails with a text of its own.
+        datafusion.register_udf(ctx, "greet", [.Text], .Text, .Immutable, "Hej", { hello, move columns =>
+            if columns[0] is .Text(names) && !names.contains(.Some("ink")) { .Ok(.Text([greeting(hello, name) for name in names])) } else { .Err("no greeting for ink") }
+        })
+        assert show(ctx, "SELECT greet('Ola') AS g")? == "+---------+\n| g       |\n+---------+\n| Hej Ola |\n+---------+"
+        let refused = match try show(ctx, "SELECT greet(item) FROM sales") { .Ok(_) => "", .Err(e) => e.message }
+        assert refused.contains("no greeting for ink")
+        // One that gives too little is an error, not a wrong result.
+        datafusion.register_udf(ctx, "short", [.Int], .Int, .Volatile, (), { _, move columns => .Ok(.Int([])) })
+        assert kind_of(ctx, "SELECT short(count) FROM sales") is .Some(.Execution)
+        ctx.deregister_udf("greet")
+        assert kind_of(ctx, "SELECT greet('Ola')") is .Some(.Plan)
+    }
+}
+
+priv fn greeting(hello: str, name: Option<str>) -> Option<str> {
+    match name { .Some(name) => .Some("$hello $name"), .None => .Some("$hello nobody") }
+}
+
+/// The one number that a query gives.
+priv fn answer(move asked: std.Result<datafusion.DataFrame, datafusion.Failure>) -> str needs { datafusion.Rust } {
+    match move asked {
+        .Err(e) => e.message
+        .Ok(frame) => match try rows(move frame) {
+            .Ok(all) => if all[0][0] is .Int(n) { "$n" } else { "no number" }
+            .Err(e) => e.message
+        }
+    }
+}
+
+test "many queries at once, over a large table" {
+    provide { datafusion.Rust } {
+        let ctx = datafusion.SessionContext.new_with_config(datafusion.SessionConfig.new().with_target_partitions(4).with_batch_size(1000))
+        defer ctx.release()
+        let n = 100_000i64
+        datafusion.register_batch(ctx, "big", datafusion.record_batch([("i", .Int([.Some(i) for i in 0i64..n])), ("k", .Int([.Some(i % 7) for i in 0i64..n]))])?)?
+        datafusion.register_udf(ctx, "half", [.Int], .Int, .Immutable, (), { _, move columns =>
+            if columns[0] is .Int(all) { .Ok(.Int([if x is .Some(y) { .Some(y / 2) } else { .None } for x in all])) } else { .Err("half takes an int") }
+        })
+        let (a, b) = (ctx.start_sql("SELECT sum(half(i)) AS s FROM big"), ctx.start_sql("SELECT count(DISTINCT k) AS s FROM big"))
+        let (first, second) = (answer(try a.wait()), answer(try b.wait()))
+        assert first == "2499950000" && second == "7"
+        let found = run(ctx, "SELECT k, sum(i) AS s, count(*) AS n FROM big GROUP BY k ORDER BY k")?
+        defer found.release()
+        let total = 0i64
+        if found.column("s")? is .Int(sums) { for s in sums { total += s ?? 0 } }
+        assert total == n * (n - 1) / 2 && found.num_rows() == 7
+    }
+}

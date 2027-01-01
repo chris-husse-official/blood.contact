@@ -27,3 +27,10 @@ pub fn entry_name(entry: &DirEntry) -> Result<String, Error> {
     let not_text = |name| Error::new(ErrorKind::InvalidData, format!("{name:?} is not UTF-8"));
     entry.file_name().into_string().map_err(not_text)
 }
+
+/// Texts that are borrowed for as long as the operation takes.
+#[cfg_attr(blood, blood::visible)]
+pub async fn join_later(texts: &[&str], between: &str) -> String {
+    tokio::task::yield_now().await;
+    texts.join(between)
+}

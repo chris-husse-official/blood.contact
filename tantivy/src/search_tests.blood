@@ -1,0 +1,287 @@
+/// An index, what is put into it, and what is found again. The cases are those of the crate's `examples/`.
+namespace tantivy_tests
+
+priv struct Library { index: tantivy.Index, title: tantivy.FieldId, body: tantivy.FieldId }
+
+priv fn add(writer: tantivy.IndexWriter, title: tantivy.FieldId, body: tantivy.FieldId, name: str, text: str) needs { tantivy.Rust } fails { tantivy.TantivyFailure } {
+    let document = tantivy.TantivyDocument.new()
+    document.add_text(title, name)
+    document.add_text(body, text)
+    let _ = writer.add_document(document)?
+}
+
+priv fn add_books(index: tantivy.Index, title: tantivy.FieldId, body: tantivy.FieldId) needs { tantivy.Rust } fails { tantivy.TantivyFailure } {
+    let writer = tantivy.writer(index, 50_000_000)?
+    defer writer.release()
+    add(writer, title, body, "The Old Man and the Sea", "He was an old man who fished alone in a skiff in the Gulf Stream and he had gone eighty-four days now without taking a fish.")?
+    add(writer, title, body, "Of Mice and Men", "A few miles south of Soledad, the Salinas River drops in close to the hillside bank and runs deep and green. The water is warm too, for it has slipped twinkling over the yellow sands. On the valley side the water is lined with trees: willows fresh and green with every spring, and sycamores with mottled, white, recumbent limbs.")?
+    add(writer, title, body, "Frankenstein", "You will rejoice to hear that no disaster has accompanied the commencement of an enterprise which you have regarded with such evil forebodings.")?
+    let _ = writer.commit()?
+}
+
+/// The titles that the query finds, the best first.
+priv fn titles(searcher: tantivy.Searcher, query: tantivy.Query, title: tantivy.FieldId) -> Vec<str> needs { tantivy.Rust } fails { tantivy.TantivyFailure } {
+    let found: Vec<str> = Vec.new()
+    for (_, at) in tantivy.search(searcher, query, 10, 0)? {
+        let document = tantivy.doc(searcher, at)?
+        found.push((tantivy.first_text(document, title) ?? "").to_owned())
+        document.release()
+    }
+    found
+}
+
+priv fn ask(index: tantivy.Index, fields: Vec<tantivy.FieldId>, title: tantivy.FieldId, text: str) -> Vec<str> needs { tantivy.Rust } fails { tantivy.TantivyFailure, tantivy.QueryParserError } {
+    let reader = index.reader()?
+    defer reader.release()
+    let searcher = reader.searcher()
+    defer searcher.release()
+    let parser = tantivy.QueryParser.for_index(index, fields)
+    defer parser.release()
+    let query = parser.parse_query(text)?
+    defer query.release()
+    titles(searcher, query, title)?
+}
+
+test "basic_search: in a directory that is opened again" {
+    provide { tantivy.Rust, std.sys.SystemFs, std.sys.SystemEnv } {
+        std.r#test.with_temp_dir("tantivy", { dir =>
+            let schema = tantivy.Schema.builder()
+            let title = schema.add_text_field("title", tantivy.text().set_stored())
+            let body = schema.add_text_field("body", tantivy.text())
+            let made = tantivy.Index.create_in_dir(dir, schema.build())?
+            let added = try add_books(made, title, body)
+            made.release()
+            added?
+
+            let index = tantivy.Index.open_in_dir(dir)?
+            defer index.release()
+            assert ask(index, [title, body], title, "sea whale")? == ["The Old Man and the Sea"]
+            assert ask(index, [title, body], title, "title:sea^20 body:water^70")? == ["Of Mice and Men", "The Old Man and the Sea"]
+            assert ask(index, [title, body], title, "\"old man\" -skiff")? == []
+            assert ask(index, [body], title, "green AND water")? == ["Of Mice and Men"]
+            assert ask(index, [body], title, "frankenstein")? == []
+            // A second index in the same place is refused, and so is one where there is none.
+            let other = tantivy.Schema.builder()
+            let again = match try tantivy.Index.create_in_dir(dir, other.build()) {
+                .Ok(it) => { it.release(); false }
+                .Err(e) => e.kind == .IndexAlreadyExists
+            }
+            assert again
+            let none = match try tantivy.Index.open_in_dir("$dir/none") {
+                .Ok(it) => { it.release(); "" }
+                .Err(e) => e.message
+            }
+            assert none.contains("none")
+        })?
+    }
+}
+
+test "deleting_updating_documents" {
+    provide { tantivy.Rust } {
+        let builder = tantivy.Schema.builder()
+        let isbn = builder.add_text_field("isbn", tantivy.string().set_stored())
+        let title = builder.add_text_field("title", tantivy.text().set_stored())
+        let index = tantivy.Index.create_in_ram(builder.build())
+        defer index.release()
+        let writer = tantivy.writer(index, 50_000_000)?
+        defer writer.release()
+        for (number, name) in [("978-0099908401", "The old Man and the see"), ("978-0140177398", "Of Mice and Men"), ("978-9176370711", "Frankentein")] {
+            let _ = writer.add_document(tantivy.document([(isbn, .Str(number.clone())), (title, .Str(name.clone()))]))?
+        }
+        let _ = writer.commit()?
+        let reader = index.reader()?
+        defer reader.release()
+        assert by_isbn(reader, isbn, "978-9176370711")? == "{\"isbn\":[\"978-9176370711\"],\"title\":[\"Frankentein\"]}"
+
+        let _ = writer.delete_term(tantivy.Term.from_field_text(isbn, "978-9176370711"))
+        let _ = writer.add_document(tantivy.document([(title, .Str("Frankenstein")), (isbn, .Str("978-9176370711"))]))?
+        // Nobody sees a change before it is committed, and a reader not before it looks again.
+        reader.reload()?
+        assert by_isbn(reader, isbn, "978-9176370711")?.contains("Frankentein")
+        let _ = writer.commit()?
+        reader.reload()?
+        assert by_isbn(reader, isbn, "978-9176370711")? == "{\"isbn\":[\"978-9176370711\"],\"title\":[\"Frankenstein\"]}"
+        assert by_isbn(reader, isbn, "978-0099908401")?.contains("see")
+
+        let _ = writer.delete_all_documents()?
+        let _ = writer.rollback()?
+        let _ = writer.commit()?
+        reader.reload()?
+        assert documents(reader) == 3
+        let _ = writer.delete_all_documents()?
+        let _ = writer.commit()?
+        reader.reload()?
+        assert documents(reader) == 0
+    }
+}
+
+priv fn documents(reader: tantivy.IndexReader) -> u64 needs { tantivy.Rust } {
+    let searcher = reader.searcher()
+    defer searcher.release()
+    searcher.num_docs()
+}
+
+/// The one document with this number, as JSON.
+priv fn by_isbn(reader: tantivy.IndexReader, isbn: tantivy.FieldId, number: str) -> str needs { tantivy.Rust } fails { tantivy.TantivyFailure } {
+    let searcher = reader.searcher()
+    defer searcher.release()
+    let query = tantivy.of_term(tantivy.TermQuery.new(tantivy.Term.from_field_text(isbn, number), .Basic))
+    defer query.release()
+    let found = tantivy.search(searcher, query, 1, 0)?
+    if found.is_empty() { return "" }
+    let (_, at) = found[0]
+    let document = tantivy.doc(searcher, at)?
+    defer document.release()
+    document.to_json(searcher.schema())
+}
+
+test "snippet" {
+    provide { tantivy.Rust } {
+        let schema = tantivy.Schema.builder()
+        let title = schema.add_text_field("title", tantivy.text().set_stored())
+        let body = schema.add_text_field("body", tantivy.text().set_stored())
+        let index = tantivy.Index.create_in_ram(schema.build())
+        defer index.release()
+        add_books(index, title, body)?
+        let reader = index.reader()?
+        defer reader.release()
+        let searcher = reader.searcher()
+        defer searcher.release()
+        let parser = tantivy.QueryParser.for_index(index, [title, body])
+        defer parser.release()
+        let query = parser.parse_query("sycamores spring")?
+        defer query.release()
+        let found = tantivy.search(searcher, query, 10, 0)?
+        assert found.len() == 1
+        let (score, at) = found[0]
+        assert score > 0.0
+        let document = tantivy.doc(searcher, at)?
+        defer document.release()
+        let maker = tantivy.snippet_generator(searcher, query, body)?
+        defer maker.release()
+        let snippet = tantivy.snippet_of(maker, document)
+        defer snippet.release()
+        let words = [snippet.fragment()[from..to].clone() for (from, to) in tantivy.highlighted(snippet)]
+        assert std.text.join(words, "|") == "spring|sycamores"
+        assert snippet.to_html().contains("<b>spring</b>, and <b>sycamores</b>")
+        snippet.set_snippet_prefix_postfix("[", "]")
+        assert snippet.to_html().contains("[spring], and [sycamores]")
+        // The text is cut into pieces of that length, and the best one is given.
+        maker.set_max_num_chars(60)
+        let short = tantivy.snippet_of(maker, document)
+        defer short.release()
+        assert short.fragment().len() <= 60 && tantivy.highlighted(short).len() == 1
+    }
+}
+
+test "fuzzy_search, and queries made of others" {
+    provide { tantivy.Rust } {
+        let schema = tantivy.Schema.builder()
+        let title = schema.add_text_field("title", tantivy.text().set_stored())
+        let index = tantivy.Index.create_in_ram(schema.build())
+        defer index.release()
+        let writer = tantivy.writer(index, 50_000_000)?
+        let added = try {
+            for name in ["The Name of the Wind", "The Diary of Muadib", "A Dairy Cow", "The Diary of a Young Girl"] {
+                let _ = writer.add_document(tantivy.document([(title, .Str(name.clone()))]))?
+            }
+            writer.commit()?
+        }
+        writer.wait_merging_threads()?
+        let _ = added?
+        let reader = index.reader()?
+        defer reader.release()
+        let searcher = reader.searcher()
+        defer searcher.release()
+
+        let fuzzy = tantivy.of_fuzzy(tantivy.FuzzyTermQuery.new(tantivy.Term.from_field_text(title, "diary"), 2, true))
+        let close = try tantivy.count(searcher, fuzzy)
+        let young = tantivy.of_term(tantivy.TermQuery.new(tantivy.Term.from_field_text(title, "young"), .Basic))
+        let both = tantivy.of_boolean(tantivy.combined(.Must, fuzzy, .MustNot, young))
+        defer both.release()
+        assert close? == 3
+        let names = titles(searcher, both, title)?
+        names.sort()
+        assert names == ["A Dairy Cow", "The Diary of Muadib"]
+
+        let phrase = tantivy.phrase(title, ["diary", "muadib"])
+        phrase.set_slop(1)
+        let near = tantivy.of_phrase(phrase)
+        defer near.release()
+        assert titles(searcher, near, title)? == ["The Diary of Muadib"]
+        let strict = tantivy.of_phrase(tantivy.phrase(title, ["diary", "muadib"]))
+        defer strict.release()
+        assert tantivy.count(searcher, strict)? == 0
+
+        let pattern = tantivy.of_regex(tantivy.RegexQuery.from_pattern("(w|g)i.*", title)?)
+        defer pattern.release()
+        assert pattern.count(searcher)? == 2
+        let term = tantivy.Term.from_field_text(title, "diary")
+        defer term.release()
+        assert searcher.doc_freq(term)? == 2
+    }
+}
+
+test "a query that is wrong" {
+    provide { tantivy.Rust } {
+        let schema = tantivy.Schema.builder()
+        let title = schema.add_text_field("title", tantivy.text())
+        let _ = schema.add_u64_field("year", tantivy.NumericOptions.default().set_indexed())
+        let index = tantivy.Index.create_in_ram(schema.build())
+        defer index.release()
+        let parser = tantivy.QueryParser.for_index(index, [title])
+        defer parser.release()
+        for (text, want) in [("author:me", "Field does not exist: 'author'"), ("year:soon", "Expected a valid integer"), ("title:(", "Syntax Error")] {
+            let said = match try parser.parse_query(text) {
+                .Ok(query) => { query.release(); "" }
+                .Err(e) => e.message
+            }
+            assert said.contains(want)
+        }
+        let known = index.schema()
+        defer known.release()
+        let missing = match try known.get_field("author") { .Ok(_) => "", .Err(e) => if e.kind == .FieldNotFound { e.message } else { "" } }
+        assert missing.contains("author")
+        assert known.get_field("title")? == title && known.num_fields() == 2
+    }
+}
+
+test "the same as in Rust, and the same scores" {
+    provide { tantivy.Rust } {
+        let words = ["sea", "wind", "old", "man", "green", "river", "night"]
+        let names = ["${words[i % 7]} ${words[i * i % 5]} ${words[(i * 3 + 1) % 7]} $i" for i in 0..200]
+        let queries = ["sea", "sea wind", "+old -man", "\"green river\"", "sea AND (wind OR night)", "17 42", "nothing", "title:river^3 old", "(", "nofield:x"]
+        let native = tantivy.native(names, queries)?
+
+        let schema = tantivy.Schema.builder()
+        let title = schema.add_text_field("title", tantivy.text().set_stored())
+        let index = tantivy.Index.create_in_ram(schema.build())
+        defer index.release()
+        let writer = tantivy.writer_with_num_threads(index, 1, 20_000_000)?
+        defer writer.release()
+        for name in names { let _ = writer.add_document(tantivy.document([(title, .Str(name.clone()))]))? }
+        let _ = writer.commit()?
+        let reader = index.reader()?
+        defer reader.release()
+        let searcher = reader.searcher()
+        defer searcher.release()
+        let parser = tantivy.QueryParser.for_index(index, [title])
+        defer parser.release()
+        for i in 0..queries.len() {
+            let own = match try parser.parse_query(queries[i]) {
+                .Err(e) => e.message
+                .Ok(query) => {
+                    defer query.release()
+                    let lines: Vec<str> = Vec.new()
+                    for (score, at) in tantivy.search(searcher, query, 20, 0)? {
+                        let document = tantivy.doc(searcher, at)?
+                        lines.push("${score.to_bits()} ${tantivy.first_text(document, title) ?? ""}")
+                        document.release()
+                    }
+                    std.text.join(lines, ", ")
+                }
+            }
+            assert "${queries[i]}: $own" == native[i]
+        }
+    }
+}

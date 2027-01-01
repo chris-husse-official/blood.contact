@@ -336,3 +336,12 @@ test "all jobs at once" {
         last.start_join_all().cancel()
     }
 }
+
+test "a list of texts is lent for as long as the operation takes" {
+    provide { aio.Rust } {
+        assert aio.join_later(["a", "b"], "-") == "a-b"
+        let (first, second) = (aio.start_join_later(["1", "żółć", ""], "+"), aio.start_join_later([], "+"))
+        let (none, all) = (second.wait(), first.wait())
+        assert none == "" && all == "1+żółć+"
+    }
+}

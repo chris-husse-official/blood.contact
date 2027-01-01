@@ -95,7 +95,7 @@ take what a result takes, an `async` function what a function takes, a closure t
 | `String`, `Vec<number>`, `Vec<String>`, `HashMap`, data | y | y | y | y | y | y | y | y |
 | `Cow<str>` | y | y | y | y | y | y | y | - |
 | `&str`, `&[number]`, `&[plain]`, `&plain` | y | y | - | y | y | - | y | - |
-| `&data`, `&[String]` | y | - | - | - | - | - | - | - |
+| `&data`, `&[String]`, `&[&str]` | y | - | - | - | - | - | - | - |
 | `&mut plain` | - | - | - | - | - | - | y | - |
 | `&mut [number]`, `&mut String`, `&mut Vec<number>` | y | - | - | - | - | - | - | - |
 | object, `Copy` object, generic object | y | y | - | y | y | - | y | y |
@@ -110,7 +110,9 @@ take what a result takes, an `async` function what a function takes, a closure t
 | `&mut [T]`, `&mut Vec<T>` | y | - | - | - | - | - | - | - |
 | `S` with serde alone | y | y | - | y | y | y | - | - |
 | `Vec<S>` | y | - | - | y | y | - | - | - |
-| `Vec<(T, u32)>`, `Vec<Object>`, `&[Object]`, `Box<Object>`, `Arc<Object>`, `&[&str]`, `Vec<&str>`, `u128`, `&Path`, `Range`, `NonZero` | - | - | - | - | - | - | - | - |
+| `Vec<(T, u32)>`, `Vec<Object>`, `&[Object]`, `Box<Object>`, `Arc<Object>`, `Vec<&str>`, `u128`, `&Path`, `Range`, `NonZero` | - | - | - | - | - | - | - | - |
+
+A `&[&str]` is a list of texts in Blood (`frame.select_columns(["a", "b"])`), made for the call, so nothing that the function gives back or keeps may borrow from it.
 
 As the error of a `Result`, data and `T` cross as they are, and an error of another crate as its text. An object, a list of plain structs and a tuple with a `T` in it cannot be one.
 
