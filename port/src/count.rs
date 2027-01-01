@@ -57,12 +57,16 @@ pub fn assertions(tokens: &[Token], body: Range<usize>, helpers: &[Helper]) -> u
 pub fn calls(tokens: &[Token], body: Range<usize>, helpers: &[Helper]) -> BTreeSet<String> {
     let all = reached(tokens, body, helpers).into_iter().flatten();
     let is_call = |at: usize| {
+        // The `$name` of a macro stands for another name.
+        if at > 0 && tokens[at - 1].is("$") {
+            return false;
+        }
         let after = |i: usize, mark| tokens.get(at + i).is_some_and(|t| t.is(mark));
         let in_path = at > 0 && [":", "."].iter().any(|mark| tokens[at - 1].is(mark));
         // `a(`, `a::<T>(` and Blood's `a<T>(`, or `T::a` as an argument.
         after(1, "(")
             || after(1, "<")
-            || (after(1, ":") && after(3, "<"))
+            || (after(1, ":") && after(2, ":") && after(3, "<"))
             || (in_path && (after(1, ")") || after(1, ",")))
     };
     all.filter(|&at| is_name(tokens, at) && is_call(at)).map(|at| tokens[at].text.to_string()).collect()

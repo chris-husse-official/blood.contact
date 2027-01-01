@@ -1,0 +1,78 @@
+namespace regex_port
+
+/// The data is where to split, and a pattern and what to search after one another. Nothing may panic.
+priv fn run(data: [u8]) -> () needs { regex.Rust } fails { std.Malformed } {
+    if data.len() < 2 { return }
+    let text = try { std.text.from_utf8_slice(data[1..])? } catch { _ => return }
+    let chars = [c for c in text.chars()]
+    if chars.is_empty() { return }
+    let split_at = std.num.max(data[0].to_u64(), 1) % chars.len()
+    let (pattern, input) = ("", "")
+    for i in 0..chars.len() {
+        if i < split_at { std.text.push_char(mut pattern, chars[i]) } else { std.text.push_char(mut input, chars[i]) }
+    }
+    match try regex.Regex.new(pattern) {
+        .Ok(re) => { let _ = re.is_match(input); re.release() }
+        .Err(_) => {}
+    }
+}
+
+test "tests/lib.rs - fuzz::meta_stopat_specialize_start_states" {
+    provide { regex.Rust } {
+        run(b"EB*\x00&\r7*......\x01=\\B\x00\\\x00")?
+    }
+}
+
+test "tests/lib.rs - fuzz::meta_stopat_specialize_start_states_min" {
+    provide { regex.Rust } {
+        run(b"EB*\x00&\r7*...\\B\x00\\\x00")?
+    }
+}
+
+test "tests/lib.rs - fuzz::fail_branch_prevents_match" {
+    provide { regex.Rust } {
+        run(b"[[ @:b]*[ @:X]*[>&&\x00\x04a\x07];*\x18w|\x03\x03.(\x01|\x03[ @:X]*[>&&\x00\x04a;\x07]***@:]*F/0")?
+    }
+}
+
+test "tests/lib.rs - fuzz::slow_big_empty_chain" {
+    provide { regex.Rust } {
+        run(b"g.?{00}{9999}{28}\x00|\x06|Yb*\x06||\x06|Yb.|\x069}{98}\x00|\x06|Yb*\x06||\x06|Yb.|\x06@\x00\x00|\x00\x01\x00\x00\x00\x00\x00\x00{77}{\x00)\x00\x00\x00z\x00\x00w")?
+    }
+}
+
+test "tests/lib.rs - fuzz::slow_big_empty_chain2" {
+    provide { regex.Rust } {
+        run(b"A$\x00\x00?;\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x1a.\x12\x00\x00\x000\x14\x00\x00\x00?\x00\x00\x00\x14\x00\x00\x001?\x00\x00\x00z(){90007}0/\x00\x00\x00\x00\x00\x00\x00;\x00\x01\x00\x00\x00\x00\x00\x00")?
+    }
+}
+
+test "tests/lib.rs - fuzz::slow_big_empty_chain3" {
+    provide { regex.Rust } {
+        run(b";\x00\x01\x00\x00\x00\x00\x00\x00(2){18}\x00x(){65}\x00\x01\x00\x00&z8}\x00x(){62225}\x00\x01\x00\x00;b\x00\x00?zz(){18}\x00\x01b&z;b\x00\x00?zz(){65}\x00\x01\x00\x00\x00\x00\x00kkkkkkkkkkkkkk\x00<[")?
+    }
+}
+
+test "tests/lib.rs - fuzz::slow_big_empty_chain4" {
+    provide { regex.Rust } {
+        run(b"g.?{00}{99999}\x00{8}@\x00\x00\x00")?
+    }
+}
+
+test "tests/lib.rs - fuzz::slow_big_empty_chain5" {
+    provide { regex.Rust } {
+        run(b"A$\x00\x00?;\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x1a.\x12\x00\x00\x040\x14\x00\x00\x00?\x00\x00\x00\x14\x00\x00\x001?\x00\x00\x00z(){90007}0/\x00\x00\x00\x00\x00\x00\x00.\x00\x01\x00\x00\x00\x00\x00; \x15\x01Y$$\r;\x00\x01\x00\x00\x00\x00\x00\x00")?
+    }
+}
+
+test "tests/lib.rs - fuzz::slow_big_empty_chain6" {
+    provide { regex.Rust } {
+        run(b";\x1c?\x00;?\x00?&?\x00\x00\x00\x00\x00\x01\x00 |\x04T\x00?my\x00\x00\x04\x00\x00\x00\x00.\x00.XXx$j\"\x15\x01b?{0}{60}{776}&ac?\x00\x00B\\]%\x00\x00\x00\x00.XXxX?\x00\x04\x00\x00\x00\x00\x00\x00\x00`\x00\x0e\x00\x00\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00?=8")?
+    }
+}
+
+test "tests/lib.rs - fuzz::minimum_len_overflow" {
+    provide { regex.Rust } {
+        run(b"w\x00*b?\x00\x00\x00\x00\x00\x00\x00\x1b{77}{744444447}{77}{744444447}\x00\x0c\x00\x00\x00\x00\x13?]]\n\x00\x00\x00\x00\x00\x00\x00\x00\x00\x1c?\x00..\x00 |..,\x00$|")?
+    }
+}

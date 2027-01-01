@@ -1,0 +1,148 @@
+namespace regex_port
+
+/// This is a test of whether the types on `caps["..."]` are general
+/// enough. If not, this will fail to typecheck.
+priv fn inner(s: str) -> u64 needs { regex.Rust } fails { regex.Error } {
+    let re = regex.Regex.new(r"(?P<number>[0-9]+)")?
+    defer re.release()
+    let assert .Some(caps) = re.captures(s)
+    defer caps.release()
+    caps.named("number").len()
+}
+
+priv fn ones_and_zeroes(count: u64) -> str {
+    let s = ""
+    for i in 0..count { s.push(if i % 3 == 0 { "1" } else { "0" }) }
+    s
+}
+
+test "tests/lib.rs - misc::unclosed_group_error" {
+    provide { regex.Rust } {
+        match try regex.Regex.new(r"(") {
+            .Ok(re) => { re.release(); std.test.fail_msg("no error") }
+            .Err(regex.Error { message }) => std.test.assert_msg(message.contains("unclosed group"), "error message: $message")
+        }
+    }
+}
+
+// Differs: `regex!`, a macro of Rust's that makes the regex at its first use, is `Regex.new`.
+test "tests/lib.rs - misc::regex_string" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[a-zA-Z0-9]+")?
+        defer re.release()
+        assert re.as_str() == r"[a-zA-Z0-9]+"
+        assert re.to_string() == r"[a-zA-Z0-9]+"
+        assert re.to_debug() == "Regex(\"[a-zA-Z0-9]+\")"
+    }
+}
+
+// Differs: `regex!`, a macro of Rust's that makes the regex at its first use, is `Regex.new`. `len` is `size_hint` of an iterator that knows its length.
+test "tests/lib.rs - misc::capture_names" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(.)(?P<a>.)")?
+        defer re.release()
+        assert re.captures_len() == 3
+        let names = re.capture_names()
+        defer names.release()
+        assert names.len() == 3
+        assert [name ?? "none" for name in re.capture_names()] == ["none", "none", "a"]
+    }
+}
+
+// Differs: `regex!`, a macro of Rust's that makes the regex at its first use, is `Regex.new`.
+test "tests/lib.rs - misc::capture_index" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"^(?P<name>.+)$")?
+        defer re.release()
+        let assert .Some(cap) = re.captures("abc")
+        defer cap.release()
+        assert cap.at(0) == "abc"
+        assert cap.at(1) == "abc"
+        assert cap.named("name") == "abc"
+    }
+}
+
+// Differs: `regex!`, a macro of Rust's that makes the regex at its first use, is `Regex.new`.
+test "tests/lib.rs - misc::capture_index_panic_usize" {
+    provide { std.test.TrapChild, std.os.Libc, regex.Rust } {
+        let re = regex.Regex.new(r"^(?P<name>.+)$")?
+        defer re.release()
+        let assert .Some(cap) = re.captures("abc")
+        defer cap.release()
+        assert regex_port.panicked({ => let _ = cap.at(2) })?.contains("no group at index '2'")
+    }
+}
+
+// Differs: `regex!`, a macro of Rust's that makes the regex at its first use, is `Regex.new`.
+test "tests/lib.rs - misc::capture_index_panic_name" {
+    provide { std.test.TrapChild, std.os.Libc, regex.Rust } {
+        let re = regex.Regex.new(r"^(?P<name>.+)$")?
+        defer re.release()
+        let assert .Some(cap) = re.captures("abc")
+        defer cap.release()
+        assert regex_port.panicked({ => let _ = cap.named("bad name") })?.contains("no group named 'bad name'")
+    }
+}
+
+// Differs: `regex!`, a macro of Rust's that makes the regex at its first use, is `Regex.new`.
+test "tests/lib.rs - misc::capture_index_lifetime" {
+    provide { regex.Rust } {
+        assert inner("123")? == 3
+    }
+}
+
+// Differs: `regex!`, a macro of Rust's that makes the regex at its first use, is `Regex.new`.
+test "tests/lib.rs - misc::capture_misc" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(.)(?P<a>a)?(.)(?P<b>.)")?
+        defer re.release()
+        let assert .Some(cap) = re.captures("abc")
+        defer cap.release()
+
+        assert cap.len() == 5
+
+        assert cap.get(0) is .Some(m) && (m.start(), m.end()) == (0, 3)
+        assert cap.get(2) is .None
+        assert cap.get(4) is .Some(m) && (m.start(), m.end()) == (2, 3)
+
+        assert cap.get(0) is .Some(m) && m.as_str() == "abc"
+        assert cap.get(2) is .None
+        assert cap.get(4) is .Some(m) && m.as_str() == "c"
+
+        assert cap.name("a") is .None
+        assert cap.name("b") is .Some(m) && m.as_str() == "c"
+    }
+}
+
+// Differs: `regex!`, a macro of Rust's that makes the regex at its first use, is `Regex.new`.
+test "tests/lib.rs - misc::sub_capture_matches" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"([a-z])(([a-z])|([0-9]))")?
+        defer re.release()
+        let assert .Some(cap) = re.captures("a5")
+        defer cap.release()
+        let subs = [sub for sub in cap.iter()]
+
+        assert subs.len() == 5
+        assert subs[0] is .Some(_)
+        assert subs[1] is .Some(_)
+        assert subs[2] is .Some(_)
+        assert subs[3] is .None
+        assert subs[4] is .Some(_)
+
+        assert subs[0] is .Some(m) && m.as_str() == "a5"
+        assert subs[1] is .Some(m) && m.as_str() == "a"
+        assert subs[2] is .Some(m) && m.as_str() == "5"
+        assert subs[4] is .Some(m) && m.as_str() == "5"
+    }
+}
+
+// Differs: `regex!`, a macro of Rust's that makes the regex at its first use, is `Regex.new`.
+test "tests/lib.rs - misc::dfa_handles_pathological_case" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[01]*1[01]{20}$")?
+        defer re.release()
+        let text = "${ones_and_zeroes(100000)}1${ones_and_zeroes(20)}"
+        assert re.is_match(text)
+    }
+}

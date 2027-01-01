@@ -1,0 +1,30 @@
+# The tests of regex that do not pass from Blood, and why.
+
+[[internal]]
+why = "`Match::new` is private"
+tests = [
+    "regex::bytes::tests::test_debug_output_ascii_escape",
+    "regex::bytes::tests::test_debug_output_invalid_utf8",
+    "regex::bytes::tests::test_debug_output_match_in_middle",
+    "regex::bytes::tests::test_debug_output_valid_utf8",
+    "regex::bytes::tests::test_debug_output_various_unicode",
+    "regex::bytes::tests::test_empty_match",
+    "regex::bytes::tests::test_match_properties",
+]
+
+[[rust-only]]
+why = "`regex!`, a macro of Rust's"
+tests = [
+    "tests/lib.rs - misc::re_bytes_macro",
+    "tests/lib.rs - misc::re_macro",
+    "src/regex/bytes.rs - regex::bytes::__bytes_regex (line 21)",
+    "src/regex/bytes.rs - regex::bytes::__bytes_regex (line 33)",
+    "src/regex/string.rs - regex::string::regex (line 21)",
+    "src/regex/string.rs - regex::string::regex (line 33)",
+]
+
+[[rust-only]]
+why = "`std::str::pattern::Pattern`, which is unstable. Rust ignores this test, too"
+tests = [
+    "src/regex/string.rs - regex::string::Regex (line 135)",
+]

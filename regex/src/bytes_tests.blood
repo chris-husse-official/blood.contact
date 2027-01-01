@@ -1,0 +1,37 @@
+namespace regex_port
+
+test "src/bytes.rs - bytes (line 16)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(?-u)(?<cstr>[^\x00]+)\x00")?
+        defer re.release()
+        let hay = b"foo\x00qu\xffux\x00baz\x00"
+
+        // Extract all of the strings without the NUL terminator from each match.
+        let cstrs: Vec<[u8]> = []
+        for c in re.captures_iter(hay) {
+            let assert .Some(m) = c.name("cstr")
+            cstrs.push(m.as_bytes())
+            c.release()
+        }
+        assert cstrs == [regex_port.bytes(b"foo"), regex_port.bytes(b"qu\xffux"), regex_port.bytes(b"baz")]
+    }
+}
+
+test "src/bytes.rs - bytes (line 36)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(?-u)\x7b\xa9(?:[\x80-\xfe]|[\x40-\xff].)(?u:(.*))")?
+        defer re.release()
+        let hay = b"\x12\xd0\x3b\x5f\x7b\xa9\x85\xe2\x98\x83\x80\x98\x54\x76\x68\x65"
+
+        // Notice that despite the `.*` at the end, it will only match valid UTF-8
+        // because Unicode mode was enabled with the `u` flag. Without the `u` flag,
+        // the `.*` would match the rest of the bytes regardless of whether they were
+        // valid UTF-8.
+        let assert .Some(caps) = re.captures(hay)
+        defer caps.release()
+        let (_, title) = caps.extract_1()
+        assert title == b"\xe2\x98\x83"
+        // We can UTF-8 decode the title now.
+        assert std.text.from_utf8_slice(title)? == "☃"
+    }
+}

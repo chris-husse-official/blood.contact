@@ -137,6 +137,9 @@ below, and one file of each kind (unit, integration, doc), and lands them. Then 
 | a closure that returns a `Result` of any error type | `{ .. => .Err("no") }`; the call then gives a `std.Result` back, without `try` |
 | a closure or a `drop` that panics in Blood's part | `assert <crate>_port.trapped({ => .. })?.contains("text")` (`arrayvec/src/support_tests.blood`): a trap is no panic of Rust's, and `panicked` doesn't take it |
 | `Type<T, 4>`, `Type<T, 8>` | a macro in the bridge that makes an alias for each number, and a trait of the bridge for what is by hand, so that it is written once (`arrayvec/bridge`) |
+| `assert!(Regex::new(x).is_err())`, where the other case is an object | a helper that takes the `std.Result` and ends what is in it: `assert regex_port.is_err(try regex.Regex.new(x))` (`regex/src/support_tests.blood`) |
+| `builder.a(x).b(y).build()` | a line for each setter, which lends the builder again: `builder.a(x).release()` |
+| a runner that the crate's tests get from another crate, with cases in files | the runner stays in the bridge and asks a closure of Blood, which does everything that the crate under test does (`regex/bridge/src/suite.rs`) |
 | `HashMap`, `BTreeMap`, `HashSet` as a model | std's `Map` (`put`, `lookup`, `contains`, `entries`) and `Set` |
 | an assertion on another thread | an `Atomic` inside a `std.sync.Shared` that the closure has as its state, asserted after the join: `std.test.Asserts` doesn't cross threads |
 | the test's own `impl Trait for Type` | `impl` for the trait of Blood (`std.Eq`, `std.Hash`, `std.Ord`, `std.Show` for `Debug` and `Display`, `std.Default`, `std.Copy`) or `@derive(..)`; methods of the type are `pub fn Type.name(this: Type)` |

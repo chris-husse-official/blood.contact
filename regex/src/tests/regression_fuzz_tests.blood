@@ -1,0 +1,37 @@
+namespace regex_port
+
+test "tests/lib.rs - regression_fuzz::fuzz1" {
+    provide { regex.Rust } {
+        regex.Regex.new(r"1}{55}{0}*{1}{55}{55}{5}*{1}{55}+{56}|;**")?.release()
+    }
+}
+
+test "tests/lib.rs - regression_fuzz::empty_any_errors_no_panic" {
+    provide { regex.Rust } {
+        assert !regex_port.is_err(try regex.Regex.new(r"\P{any}"))
+    }
+}
+
+test "tests/lib.rs - regression_fuzz::big_regex_fails_to_compile" {
+    provide { regex.Rust } {
+        let pat = "[\u{0}\u{e}\u{2}\\w~~>[l\t\u{0}]p?<]{971158}"
+        assert regex_port.is_err(try regex.Regex.new(pat))
+    }
+}
+
+test "tests/lib.rs - regression_fuzz::todo" {
+    provide { regex.Rust } {
+        let pat = "(?:z|xx)@|xx"
+        assert !regex_port.is_err(try regex.Regex.new(pat))
+    }
+}
+
+test "tests/lib.rs - regression_fuzz::fail_branch_prevents_match" {
+    provide { regex.Rust } {
+        let pat = r".*[a&&b]A|B"
+        let hay = "B"
+        let re = regex.Regex.new(pat)?
+        defer re.release()
+        assert re.is_match(hay)
+    }
+}

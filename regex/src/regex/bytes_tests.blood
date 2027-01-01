@@ -1,0 +1,864 @@
+namespace regex_port
+
+priv fn replacement_bytes(caps: regex.BytesCaptures) -> std.Result<Vec<u8>, str> needs { regex.Rust } {
+    if caps.at(0).len() >= 5 { .Err("word too long") } else { .Ok(std.bytes.of_str("${caps.at(0).len()}")) }
+}
+
+/// `replace_all` with a closure that may fail, which the crate leaves to its users.
+priv fn replace_all_bytes(re: regex.BytesRegex, haystack: [u8], replacement: |regex.BytesCaptures| -> std.Result<Vec<u8>, str>) -> std.Result<Vec<u8>, str> needs { regex.Rust } {
+    let new: Vec<u8> = []
+    let last_match = 0u64
+    for caps in re.captures_iter(haystack) {
+        let m = caps.get_match()
+        let said = replacement(caps)
+        caps.release()
+        match said {
+            .Ok(bytes) => {
+                for byte in haystack[last_match..m.start()] { new.push(byte) }
+                for byte in bytes { new.push(byte) }
+            }
+            .Err(why) => return .Err(why)
+        }
+        last_match = m.end()
+    }
+    for byte in haystack[last_match..] { new.push(byte) }
+    .Ok(new)
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex (line 81)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new("[0-9]{3}-[0-9]{3}-[0-9]{4}")?
+        defer re.release()
+        let assert .Some(m) = re.find(b"phone: 111-222-3333")
+        assert m.range_pair() == (7, 19)
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex (line 101)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(?m)^\s*(\S+)\s+([0-9]+)\s+(true|false)\s*$")?
+        defer re.release()
+        let hay = b"\nrabbit         54 true\ngroundhog 2 true\ndoes not match\nfox   109    false\n"
+
+        let fields: Vec<([u8], i64, bool)> = []
+        for caps in re.captures_iter(hay) {
+            let (_, f1, f2, f3) = caps.extract_3()
+            caps.release()
+            fields.push((f1, std.num.parse_i64_bytes(f2)?, f3 == b"true"))
+        }
+        assert fields == [
+            (regex_port.bytes(b"rabbit"), 54, true),
+            (regex_port.bytes(b"groundhog"), 2, true),
+            (regex_port.bytes(b"fox"), 109, false),
+        ]
+    }
+}
+
+// Differs: `as_bytes` of a text: here the literal is one of bytes.
+test "src/regex/bytes.rs - regex::bytes::Regex (line 140)" {
+    provide { regex.Rust } {
+        // F0 9F 92 A9 is the UTF-8 encoding for a Pile of Poo.
+        let hay = b"\xff\xfffoo\xff\xff\xff\xf0\x9f\x92\xa9\xff"
+        // An equivalent to '(?s-u:.)' is '(?-u:[\x00-\xFF])'.
+        let re = regex.BytesRegex.new(r"(?s)(?-u:.)*?(?<f1>.+)(?-u:.)*?(?<f2>.+)")?
+        defer re.release()
+        let assert .Some(caps) = re.captures(hay)
+        defer caps.release()
+        assert caps.named("f1") == regex_port.bytes(b"foo")
+        assert caps.named("f2") == b"\xf0\x9f\x92\xa9"
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::new (line 219)" {
+    provide { regex.Rust } {
+        // An Invalid pattern because of an unclosed parenthesis
+        assert regex_port.is_err(try regex.BytesRegex.new(r"foo(bar"))
+        // An invalid pattern because the regex would be too big
+        // because Unicode tends to inflate things.
+        assert regex_port.is_err(try regex.BytesRegex.new(r"\w{1000}"))
+        // Disabling Unicode can make the regex much smaller,
+        // potentially by up to or more than an order of magnitude.
+        assert !regex_port.is_err(try regex.BytesRegex.new(r"(?-u:\w){1000}"))
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::is_match (line 247)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"\b\w{13}\b")?
+        defer re.release()
+        let hay = b"I categorically deny having triskaidekaphobia."
+        assert re.is_match(hay)
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::find (line 273)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"\b\w{13}\b")?
+        defer re.release()
+        let hay = b"I categorically deny having triskaidekaphobia."
+        let assert .Some(mat) = re.find(hay)
+        assert mat.range_pair() == (2, 15)
+        assert mat.as_bytes() == b"categorically"
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::find_iter (line 301)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"\b\w{13}\b")?
+        defer re.release()
+        let hay = b"Retroactively relinquishing remunerations is reprehensible."
+        let matches = [m.as_bytes() for m in re.find_iter(hay)]
+        assert matches == [regex_port.bytes(b"Retroactively"), regex_port.bytes(b"relinquishing"), regex_port.bytes(b"remunerations"), regex_port.bytes(b"reprehensible")]
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::captures (line 343)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"'([^']+)'\s+\((\d{4})\)")?
+        defer re.release()
+        let hay = b"Not my favorite movie: 'Citizen Kane' (1941)."
+        let assert .Some(caps) = re.captures(hay)
+        defer caps.release()
+        assert caps.get(0) is .Some(m) && m.as_bytes() == b"'Citizen Kane' (1941)"
+        assert caps.get(1) is .Some(m) && m.as_bytes() == b"Citizen Kane"
+        assert caps.get(2) is .Some(m) && m.as_bytes() == b"1941"
+        // You can also access the groups by index using the Index notation.
+        // Note that this will panic on an invalid index. In this case, these
+        // accesses are always correct because the overall regex will only
+        // match when these capture groups match.
+        assert caps.at(0) == b"'Citizen Kane' (1941)"
+        assert caps.at(1) == b"Citizen Kane"
+        assert caps.at(2) == b"1941"
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::captures (line 366)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"'(?<title>[^']+)'\s+\((?<year>\d{4})\)")?
+        defer re.release()
+        let hay = b"Not my favorite movie: 'Citizen Kane' (1941)."
+        let assert .Some(caps) = re.captures(hay)
+        defer caps.release()
+        assert caps.get(0) is .Some(m) && m.as_bytes() == b"'Citizen Kane' (1941)"
+        assert caps.name("title") is .Some(m) && m.as_bytes() == b"Citizen Kane"
+        assert caps.name("year") is .Some(m) && m.as_bytes() == b"1941"
+        // You can also access the groups by name using the Index notation.
+        // Note that this will panic on an invalid group name. In this case,
+        // these accesses are always correct because the overall regex will
+        // only match when these capture groups match.
+        assert caps.at(0) == b"'Citizen Kane' (1941)"
+        assert caps.named("title") == b"Citizen Kane"
+        assert caps.named("year") == b"1941"
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::captures (line 395)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"'([^']+)'\s+\((\d{4})\)")?
+        defer re.release()
+        let hay = b"Not my favorite movie: 'Citizen Kane' (1941)."
+        let assert .Some(caps) = re.captures(hay)
+        defer caps.release()
+        let (full, title, year) = caps.extract_2()
+        assert full == b"'Citizen Kane' (1941)"
+        assert title == b"Citizen Kane"
+        assert year == b"1941"
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::captures_iter (line 432)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"'([^']+)'\s+\(([0-9]{4})\)")?
+        defer re.release()
+        let hay = b"'Citizen Kane' (1941), 'The Wizard of Oz' (1939), 'M' (1931)."
+
+        let movies: Vec<([u8], i64)> = []
+        for caps in re.captures_iter(hay) {
+            let (_, title, year) = caps.extract_2()
+            caps.release()
+            movies.push((title, std.num.parse_i64_bytes(year)?))
+        }
+        assert movies == [
+            (regex_port.bytes(b"Citizen Kane"), 1941),
+            (regex_port.bytes(b"The Wizard of Oz"), 1939),
+            (regex_port.bytes(b"M"), 1931),
+        ]
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::captures_iter (line 453)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"'(?<title>[^']+)'\s+\((?<year>[0-9]{4})\)")?
+        defer re.release()
+        let hay = b"'Citizen Kane' (1941), 'The Wizard of Oz' (1939), 'M' (1931)."
+        let it = re.captures_iter(hay)
+        defer it.release()
+        let assert .Some(caps) = it.next()
+        defer caps.release()
+        assert caps.named("title") == b"Citizen Kane"
+        assert caps.named("year") == b"1941"
+        let assert .Some(caps) = it.next()
+        defer caps.release()
+        assert caps.named("title") == b"The Wizard of Oz"
+        assert caps.named("year") == b"1939"
+        let assert .Some(caps) = it.next()
+        defer caps.release()
+        assert caps.named("title") == b"M"
+        assert caps.named("year") == b"1931"
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::split (line 495)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"[ \t]+")?
+        defer re.release()
+        let hay = b"a b \t  c\td    e"
+        let fields = [part for part in re.split(hay)]
+        assert fields == [regex_port.bytes(b"a"), regex_port.bytes(b"b"), regex_port.bytes(b"c"), regex_port.bytes(b"d"), regex_port.bytes(b"e")]
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::split (line 510)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r" ")?
+        defer re.release()
+        let hay = b"Mary had a little lamb"
+        let got = [part for part in re.split(hay)]
+        assert got == [regex_port.bytes(b"Mary"), regex_port.bytes(b"had"), regex_port.bytes(b"a"), regex_port.bytes(b"little"), regex_port.bytes(b"lamb")]
+        let re = regex.BytesRegex.new(r"X")?
+        defer re.release()
+        let hay = b""
+        let got = [part for part in re.split(hay)]
+        assert got == [regex_port.bytes(b"")]
+        let re = regex.BytesRegex.new(r"X")?
+        defer re.release()
+        let hay = b"lionXXtigerXleopard"
+        let got = [part for part in re.split(hay)]
+        assert got == [regex_port.bytes(b"lion"), regex_port.bytes(b""), regex_port.bytes(b"tiger"), regex_port.bytes(b"leopard")]
+        let re = regex.BytesRegex.new(r"::")?
+        defer re.release()
+        let hay = b"lion::tiger::leopard"
+        let got = [part for part in re.split(hay)]
+        assert got == [regex_port.bytes(b"lion"), regex_port.bytes(b"tiger"), regex_port.bytes(b"leopard")]
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::split (line 541)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"X")?
+        defer re.release()
+        let hay = b"XXXXaXXbXc"
+        let got = [part for part in re.split(hay)]
+        assert got == [regex_port.bytes(b""), regex_port.bytes(b""), regex_port.bytes(b""), regex_port.bytes(b""), regex_port.bytes(b"a"), regex_port.bytes(b""), regex_port.bytes(b"b"), regex_port.bytes(b"c")]
+        let re = regex.BytesRegex.new(r"/")?
+        defer re.release()
+        let hay = b"(///)"
+        let got = [part for part in re.split(hay)]
+        assert got == [regex_port.bytes(b"("), regex_port.bytes(b""), regex_port.bytes(b""), regex_port.bytes(b")")]
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::split (line 561)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"0")?
+        defer re.release()
+        let hay = b"010"
+        let got = [part for part in re.split(hay)]
+        assert got == [regex_port.bytes(b""), regex_port.bytes(b"1"), regex_port.bytes(b"")]
+    }
+}
+
+// Differs: `as_bytes` of a text: here the literal is one of bytes.
+test "src/regex/bytes.rs - regex::bytes::Regex::split (line 575)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"")?
+        defer re.release()
+        let hay = b"\xe2\x98\x83"
+        let got = [part for part in re.split(hay)]
+        assert got == [regex_port.bytes(b""), regex_port.bytes(b"\xe2"), regex_port.bytes(b"\x98"), regex_port.bytes(b"\x83"), regex_port.bytes(b"")]
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::split (line 589)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r" ")?
+        defer re.release()
+        let hay = b"    a  b c"
+        let got = [part for part in re.split(hay)]
+        assert got == [regex_port.bytes(b""), regex_port.bytes(b""), regex_port.bytes(b""), regex_port.bytes(b""), regex_port.bytes(b"a"), regex_port.bytes(b""), regex_port.bytes(b"b"), regex_port.bytes(b"c")]
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::split (line 604)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r" +")?
+        defer re.release()
+        let hay = b"    a  b c"
+        let got = [part for part in re.split(hay)]
+        // N.B. This does still include a leading empty span because ' +'
+        // matches at the beginning of the haystack.
+        assert got == [regex_port.bytes(b""), regex_port.bytes(b"a"), regex_port.bytes(b"b"), regex_port.bytes(b"c")]
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::splitn (line 640)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"\W+")?
+        defer re.release()
+        let hay = b"Hey! How are you?"
+        let fields = [part for part in re.splitn(hay, 3)]
+        assert fields == [regex_port.bytes(b"Hey"), regex_port.bytes(b"How"), regex_port.bytes(b"are you?")]
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::splitn (line 651)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r" ")?
+        defer re.release()
+        let hay = b"Mary had a little lamb"
+        let got = [part for part in re.splitn(hay, 3)]
+        assert got == [regex_port.bytes(b"Mary"), regex_port.bytes(b"had"), regex_port.bytes(b"a little lamb")]
+        let re = regex.BytesRegex.new(r"X")?
+        defer re.release()
+        let hay = b""
+        let got = [part for part in re.splitn(hay, 3)]
+        assert got == [regex_port.bytes(b"")]
+        let re = regex.BytesRegex.new(r"X")?
+        defer re.release()
+        let hay = b"lionXXtigerXleopard"
+        let got = [part for part in re.splitn(hay, 3)]
+        assert got == [regex_port.bytes(b"lion"), regex_port.bytes(b""), regex_port.bytes(b"tigerXleopard")]
+        let re = regex.BytesRegex.new(r"::")?
+        defer re.release()
+        let hay = b"lion::tiger::leopard"
+        let got = [part for part in re.splitn(hay, 2)]
+        assert got == [regex_port.bytes(b"lion"), regex_port.bytes(b"tiger::leopard")]
+        let re = regex.BytesRegex.new(r"X")?
+        defer re.release()
+        let hay = b"abcXdef"
+        let got = [part for part in re.splitn(hay, 1)]
+        assert got == [regex_port.bytes(b"abcXdef")]
+        let re = regex.BytesRegex.new(r"X")?
+        defer re.release()
+        let hay = b"abcdef"
+        let got = [part for part in re.splitn(hay, 2)]
+        assert got == [regex_port.bytes(b"abcdef")]
+        let re = regex.BytesRegex.new(r"X")?
+        defer re.release()
+        let hay = b"abcXdef"
+        let got = [part for part in re.splitn(hay, 0)]
+        assert got.is_empty()
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::replace (line 734)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"[^01]+")?
+        defer re.release()
+        assert re.replace_by_text(b"1078910", b"") == regex_port.bytes(b"1010")
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::replace (line 746)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"([^,\s]+),\s+(\S+)")?
+        defer re.release()
+        let result = re.replace_by(b"Springsteen, Bruce", { caps =>
+            let buf: Vec<u8> = []
+            for group in [2u64, 1] {
+                if group == 1 { buf.push(32) }
+                for byte in caps.at(group) { buf.push(byte) }
+            }
+            buf
+        })
+        assert result == b"Bruce Springsteen"
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::replace (line 765)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(?<last>[^,\s]+),\s+(?<first>\S+)")?
+        defer re.release()
+        let result = re.replace_by_text(b"Springsteen, Bruce", b"$first $last")
+        assert result == regex_port.bytes(b"Bruce Springsteen")
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::replace (line 781)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(?<first>\w+)\s+(?<second>\w+)")?
+        defer re.release()
+        let result = re.replace_by_text(b"deep fried", b"${first}_$second")
+        assert result == regex_port.bytes(b"deep_fried")
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::replace (line 797)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(?<last>[^,\s]+),\s+(\S+)")?
+        defer re.release()
+        let result = re.replace_no_expand(b"Springsteen, Bruce", b"$2 $last")
+        assert result == regex_port.bytes(b"$2 $last")
+    }
+}
+
+// Differs: the function that replaces stands above the test: it calls `get_match` for `get(0)`, and `start` and `end`, `captures_iter`.
+test "src/regex/bytes.rs - regex::bytes::Regex::replace_all (line 845)" {
+    provide { regex.Rust } {
+        // Let's replace each word with the number of bytes in that word.
+        // But if we see a word that is "too long," we'll give up.
+        let re = regex.BytesRegex.new(r"\w+")?
+        defer re.release()
+        assert replace_all_bytes(re, b"hi how are you?", { caps => replacement_bytes(caps) }) is .Ok(new) && new == b"2 3 3 3?"
+        assert replace_all_bytes(re, b"hi there", { caps => replacement_bytes(caps) }) is .Err(_)
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::replace_all (line 887)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(?m)^(\S+)[\s--\r\n]+(\S+)$")?
+        defer re.release()
+        let hay = b"\nGreetings  1973\nWild\t1973\nBornToRun\t\t\t\t1975\nDarkness                    1978\nTheRiver 1980\n"
+        let new = re.replace_all_by_text(hay, b"$2 $1")
+        assert new == regex_port.bytes(b"\n1973 Greetings\n1973 Wild\n1975 BornToRun\n1978 Darkness\n1980 TheRiver\n")
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::replacen (line 952)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(?m)^(\S+)[\s--\r\n]+(\S+)$")?
+        defer re.release()
+        let hay = b"\nGreetings  1973\nWild\t1973\nBornToRun\t\t\t\t1975\nDarkness                    1978\nTheRiver 1980\n"
+        let new = re.replacen_by_text(hay, 2, b"$2 $1")
+        assert new == regex_port.bytes(b"\n1973 Greetings\n1973 Wild\nBornToRun\t\t\t\t1975\nDarkness                    1978\nTheRiver 1980\n")
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::shortest_match (line 1056)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"a+")?
+        defer re.release()
+        let assert .Some(offset) = re.shortest_match(b"aaaaa")
+        assert offset == 1
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::shortest_match_at (line 1088)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"\bchew\b")?
+        defer re.release()
+        let hay = b"eschew"
+        // We get a match here, but it's probably not intended.
+        assert re.shortest_match(hay[2..]) == .Some(4)
+        // No match because the  assertions take the context into account.
+        assert re.shortest_match_at(hay, 2) == .None
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::is_match_at (line 1126)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"\bchew\b")?
+        defer re.release()
+        let hay = b"eschew"
+        // We get a match here, but it's probably not intended.
+        assert re.is_match(hay[2..])
+        // No match because the  assertions take the context into account.
+        assert !re.is_match_at(hay, 2)
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::find_at (line 1158)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"\bchew\b")?
+        defer re.release()
+        let hay = b"eschew"
+        // We get a match here, but it's probably not intended.
+        assert re.find(hay[2..]) is .Some(m) && m.range_pair() == (0, 4)
+        // No match because the  assertions take the context into account.
+        assert re.find_at(hay, 2) is .None
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::captures_at (line 1195)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"\bchew\b")?
+        defer re.release()
+        let hay = b"eschew"
+        // We get a match here, but it's probably not intended.
+        let assert .Some(caps) = re.captures(hay[2..])
+        defer caps.release()
+        assert caps.at(0) == b"chew"
+        // No match because the  assertions take the context into account.
+        assert !regex_port.is_some_bytes(re.captures_at(hay, 2))
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::captures_read (line 1240)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"^([a-z]+)=(\S*)$")?
+        defer re.release()
+        let locs = re.capture_locations()
+        defer locs.release()
+        assert re.captures_read(mut locs, b"id=foo123") is .Some(_)
+        assert locs.get(0) == .Some((0, 9))
+        assert locs.get(1) == .Some((0, 2))
+        assert locs.get(2) == .Some((3, 9))
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::captures_read_at (line 1276)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"\bchew\b")?
+        defer re.release()
+        let hay = b"eschew"
+        let locs = re.capture_locations()
+        defer locs.release()
+        // We get a match here, but it's probably not intended.
+        assert re.captures_read(mut locs, hay[2..]) is .Some(_)
+        // No match because the  assertions take the context into account.
+        assert re.captures_read_at(mut locs, hay, 2) is .None
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::as_str (line 1322)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"foo\w+bar")?
+        defer re.release()
+        assert re.as_str() == r"foo\w+bar"
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::capture_names (line 1348)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(?<a>.(?<b>.))(.)(?:.)(?<c>.)")?
+        defer re.release()
+        let names = re.capture_names()
+        defer names.release()
+        assert names.next() == .Some(.None)
+        assert names.next() == .Some(.Some("a"))
+        assert names.next() == .Some(.Some("b"))
+        assert names.next() == .Some(.None)
+        // the '(?:.)' group is non-capturing and so doesn't appear here!
+        assert names.next() == .Some(.Some("c"))
+        assert names.next() == .None
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::capture_names (line 1365)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"")?
+        defer re.release()
+        let names = re.capture_names()
+        defer names.release()
+        assert names.next() == .Some(.None)
+        assert names.next() == .None
+        let re = regex.BytesRegex.new(r"[a&&b]")?
+        defer re.release()
+        let names = re.capture_names()
+        defer names.release()
+        assert names.next() == .Some(.None)
+        assert names.next() == .None
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::captures_len (line 1394)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"foo")?
+        defer re.release()
+        assert re.captures_len() == 1
+        let re = regex.BytesRegex.new(r"(foo)")?
+        defer re.release()
+        assert re.captures_len() == 2
+        let re = regex.BytesRegex.new(r"(?<a>.(?<b>.))(.)(?:.)(?<c>.)")?
+        defer re.release()
+        assert re.captures_len() == 5
+        let re = regex.BytesRegex.new(r"[a&&b]")?
+        defer re.release()
+        assert re.captures_len() == 1
+    }
+}
+
+// Differs: one assertion in a loop, for the eight in a row.
+test "src/regex/bytes.rs - regex::bytes::Regex::static_captures_len (line 1431)" {
+    provide { regex.Rust } {
+        for (pattern, len) in [
+            ("a", std.Option.Some(1u64)),
+            ("(a)", .Some(2)),
+            ("(a)|(b)", .Some(2)),
+            ("(a)(b)|(c)(d)", .Some(3)),
+            ("(a)|b", .None),
+            ("a|(b)", .None),
+            ("(b)*", .None),
+            ("(b)+", .Some(2)),
+        ] {
+            let re = regex.BytesRegex.new(pattern)?
+            assert re.static_captures_len() == len
+            re.release()
+        }
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Regex::capture_locations (line 1460)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(.)(.)(\w+)")?
+        defer re.release()
+        let locs = re.capture_locations()
+        defer locs.release()
+        assert re.captures_read(mut locs, b"Padron") is .Some(_)
+        assert locs.get(0) == .Some((0, 6))
+        assert locs.get(1) == .Some((0, 1))
+        assert locs.get(2) == .Some((1, 2))
+        assert locs.get(3) == .Some((2, 6))
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Match (line 1522)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"\p{Greek}+")?
+        defer re.release()
+        let hay = b"Greek: \xce\xb1\xce\xb2\xce\xb3\xce\xb4"
+        let assert .Some(m) = re.find(hay)
+        assert m.start() == 7
+        assert m.end() == 15
+        assert !m.is_empty()
+        assert m.len() == 8
+        assert m.range_pair() == (7, 15)
+        assert m.as_bytes() == b"\xce\xb1\xce\xb2\xce\xb3\xce\xb4"
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Captures (line 1675)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(?<first>\w)(\w)(?:\w)\w(?<last>\w)")?
+        defer re.release()
+        let assert .Some(caps) = re.captures(b"toady")
+        defer caps.release()
+        assert caps.at(0) == b"toady"
+        assert caps.named("first") == b"t"
+        assert caps.at(2) == b"o"
+        assert caps.named("last") == b"y"
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Captures<'h>::get (line 1703)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"[a-z]+(?:([0-9]+)|([A-Z]+))")?
+        defer re.release()
+        let assert .Some(caps) = re.captures(b"abc123")
+        defer caps.release()
+        let substr1 = if caps.get(1) is .Some(m) { m.as_bytes() } else { regex_port.bytes(b"") }
+        let substr2 = if caps.get(2) is .Some(m) { m.as_bytes() } else { regex_port.bytes(b"") }
+        assert substr1 == b"123"
+        assert substr2 == b""
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Captures<'h>::get_match (line 1728)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"[a-z]+([0-9]+)")?
+        defer re.release()
+        let assert .Some(caps) = re.captures(b"   abc123-def")
+        defer caps.release()
+        assert caps.get_match().as_bytes() == b"abc123"
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Captures<'h>::name (line 1757)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"[a-z]+(?:(?<numbers>[0-9]+)|(?<letters>[A-Z]+))")?
+        defer re.release()
+        let assert .Some(caps) = re.captures(b"abc123")
+        defer caps.release()
+        let numbers = if caps.name("numbers") is .Some(m) { m.as_bytes() } else { regex_port.bytes(b"") }
+        let letters = if caps.name("letters") is .Some(m) { m.as_bytes() } else { regex_port.bytes(b"") }
+        assert numbers == b"123"
+        assert letters == b""
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Captures<'h>::extract (line 1805)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")?
+        defer re.release()
+        let hay = b"On 2010-03-14, I became a Tennessee lamb."
+        let assert .Some(caps) = re.captures(hay)
+        defer caps.release()
+        let (full, year, month, day) = caps.extract_3()
+        assert full == b"2010-03-14"
+        assert year == b"2010"
+        assert month == b"03"
+        assert day == b"14"
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Captures<'h>::extract (line 1823)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")?
+        defer re.release()
+        let hay = b"1973-01-05, 1975-08-25 and 1980-10-18"
+
+        let dates: Vec<([u8], [u8], [u8])> = []
+        for caps in re.captures_iter(hay) {
+            let (_, y, m, d) = caps.extract_3()
+            caps.release()
+            dates.push((y, m, d))
+        }
+        assert dates == [
+            (regex_port.bytes(b"1973"), regex_port.bytes(b"01"), regex_port.bytes(b"05")),
+            (regex_port.bytes(b"1975"), regex_port.bytes(b"08"), regex_port.bytes(b"25")),
+            (regex_port.bytes(b"1980"), regex_port.bytes(b"10"), regex_port.bytes(b"18")),
+        ]
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Captures<'h>::extract (line 1846)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new("id:(?:\"([^\"]+)\"|'([^']+)')")?
+        defer re.release()
+        let hay = b"The first is id:\"foo\" and the second is id:'bar'."
+
+        let ids: Vec<[u8]> = []
+        for caps in re.captures_iter(hay) {
+            let (_, id) = caps.extract_1()
+            caps.release()
+            ids.push(id)
+        }
+        assert ids == [regex_port.bytes(b"foo"), regex_port.bytes(b"bar")]
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Captures<'h>::expand (line 1912)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(?<day>[0-9]{2})-(?<month>[0-9]{2})-(?<year>[0-9]{4})")?
+        defer re.release()
+        let hay = b"On 14-03-2010, I became a Tennessee lamb."
+        let assert .Some(caps) = re.captures(hay)
+        defer caps.release()
+        let dst: Vec<u8> = []
+        caps.expand(b"year=$year, month=$month, day=$day", mut dst)
+        assert dst == b"year=2010, month=03, day=14"
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Captures<'h>::iter (line 1942)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(\w)(\d)?(\w)")?
+        defer re.release()
+        let assert .Some(caps) = re.captures(b"AZ")
+        defer caps.release()
+        let it = caps.iter()
+        defer it.release()
+        assert it.next() is .Some(.Some(m)) && m.as_bytes() == regex_port.bytes(b"AZ")
+        assert it.next() is .Some(.Some(m)) && m.as_bytes() == regex_port.bytes(b"A")
+        assert it.next() is .Some(.None)
+        assert it.next() is .Some(.Some(m)) && m.as_bytes() == regex_port.bytes(b"Z")
+        assert it.next() is .None
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::Captures<'h>::len (line 1970)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(\w)(\d)?(\w)")?
+        defer re.release()
+        let assert .Some(caps) = re.captures(b"AZ")
+        defer caps.release()
+        assert caps.len() == 4
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::CaptureLocations (line 2117)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(?<first>\w+)\s+(?<last>\w+)")?
+        defer re.release()
+        let locs = re.capture_locations()
+        defer locs.release()
+        let assert .Some(m) = re.captures_read(mut locs, b"Bruce Springsteen")
+        assert m.range_pair() == (0, 17)
+        assert locs.get(0) == .Some((0, 17))
+        assert locs.get(1) == .Some((0, 5))
+        assert locs.get(2) == .Some((6, 17))
+        // Asking for an invalid capture group always returns None.
+        assert locs.get(3) == .None
+        // literals are too big for 32-bit usize: #1041
+        if !(std.os.target() is .Wasm) { assert locs.get(34973498648) == .None }
+        if !(std.os.target() is .Wasm) { assert locs.get(9944060567225171988) == .None }
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::CaptureLocations::get (line 2154)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(?<first>\w+)\s+(?<last>\w+)")?
+        defer re.release()
+        let locs = re.capture_locations()
+        defer locs.release()
+        let assert .Some(_) = re.captures_read(mut locs, b"Bruce Springsteen")
+        assert locs.get(0) == .Some((0, 17))
+        assert locs.get(1) == .Some((0, 5))
+        assert locs.get(2) == .Some((6, 17))
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::CaptureLocations::len (line 2177)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(?<first>\w+)\s+(?<last>\w+)")?
+        defer re.release()
+        let locs = re.capture_locations()
+        defer locs.release()
+        assert locs.len() == 3
+        let assert .Some(_) = re.captures_read(mut locs, b"Bruce Springsteen")
+        assert locs.len() == 3
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::CaptureLocations::len (line 2189)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"")?
+        defer re.release()
+        let locs = re.capture_locations()
+        defer locs.release()
+        assert locs.len() == 1
+        // [a&&b] is a regex that never matches anything.
+        let re = regex.BytesRegex.new(r"[a&&b]")?
+        defer re.release()
+        let locs = re.capture_locations()
+        defer locs.release()
+        assert locs.len() == 1
+    }
+}
+
+// Differs: a closure for a type of one's own with `Replacer`, whose only method is this closure.
+test "src/regex/bytes.rs - regex::bytes::Replacer (line 2479)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(?<last>[^,\s]+),\s+(?<first>\S+)")?
+        defer re.release()
+        let result = re.replace_by(b"Springsteen, Bruce", { caps =>
+            let dst: Vec<u8> = []
+            for byte in caps.named("first") { dst.push(byte) }
+            dst.push(32)
+            for byte in caps.named("last") { dst.push(byte) }
+            dst
+        })
+        assert result == b"Bruce Springsteen"
+    }
+}
+
+// Differs: `by_ref` lends a replacer for two calls. A closure of Blood is written where it is used, so it stands here twice. Rust's test only has to compile; this one runs.
+test "src/regex/bytes.rs - regex::bytes::Replacer::by_ref (line 2527)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"[a-z]")?
+        defer re.release()
+        let calls = 0u64
+        let dst = re.replace_all_by(b"a", { _ => calls += 1; [49u8, 98] })
+        let dst = re.replace_all_by(dst, { _ => calls += 1; [49u8, 98] })
+        assert dst == b"11b" && calls == 2
+    }
+}
+
+test "src/regex/bytes.rs - regex::bytes::NoExpand (line 2656)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(?<last>[^,\s]+),\s+(\S+)")?
+        defer re.release()
+        let result = re.replace_no_expand(b"Springsteen, Bruce", b"$2 $last")
+        assert result == regex_port.bytes(b"$2 $last")
+    }
+}

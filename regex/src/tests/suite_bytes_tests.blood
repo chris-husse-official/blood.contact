@@ -1,0 +1,44 @@
+namespace regex_port
+
+/// What a case asks of a regex for bytes, and the answer.
+priv fn suite_bytes(case: regex.Case) -> regex.Found needs { regex.Rust } {
+    if case.regexes.len() != 1 || !case.leftmost || !case.leftmost_first || case.anchored && case.match_limit != .Some(1) || case.bounds != (0, case.haystack.len()) || case.utf8 { return .Skip }
+    let builder = regex.BytesRegexBuilder.new(case.regexes[0])
+    builder.case_insensitive(case.case_insensitive).release()
+    builder.unicode(case.unicode).release()
+    builder.line_terminator(case.line_terminator).release()
+    let made = try builder.build()
+    builder.release()
+    match move made {
+        .Err(regex.Error { message }) => .NoCompile(message)
+        .Ok(re) => {
+            defer re.release()
+            let limit = case.match_limit ?? std.u64.MAX
+            if case.additional_name == "is_match" { return .Matched(re.is_match(case.haystack)) }
+            if case.additional_name == "find" {
+                let found: Vec<(u64, u64)> = []
+                for m in re.find_iter(case.haystack) {
+                    if found.len() == limit { break }
+                    found.push((m.start(), m.end()))
+                }
+                return .Matches(found)
+            }
+            let found: Vec<Vec<(u64, u64)>> = []
+            for caps in re.captures_iter(case.haystack) {
+                // A group that did not match ends before it starts.
+                if found.len() < limit {
+                    found.push([if group is .Some(m) { (m.start(), m.end()) } else { (1, 0) } for group in caps.iter()])
+                }
+                caps.release()
+            }
+            .Captures(found)
+        }
+    }
+}
+
+// Differs: the runner of `regex-test` is called in the bridge (`expand`, `test_iter`). What it asks of a regex is the function above: `is_match`, `find_iter`, `captures_iter`. `matched` and `matches` of Rust's text are `regex-test`'s.
+test "tests/lib.rs - suite_bytes::default" {
+    provide { regex.Rust } {
+        assert regex.run_suite(["is_match", "find", "captures"], { move case => suite_bytes(case) }) == ""
+    }
+}

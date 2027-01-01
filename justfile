@@ -69,7 +69,7 @@ rust: _tools
     { for bridge in "{{root}}"/*/bridge/Cargo.toml; do
           name=$(basename "$(dirname "$(dirname "$bridge")")")
           # A crate at the root can have a package of refused uses too.
-          more=; if [[ -d {{root}}/e2e/refused-$name ]]; then more=" {{root}}/e2e/refused-$name/rust-out"; fi
+          more=; if [[ -d {{root}}/e2e/refused-$name ]] && ! grep -qw "refused-$name" <<< "{{libraries}}"; then more=" {{root}}/e2e/refused-$name/rust-out"; fi
           if [[ $name == indexmap ]]; then more=" {{root}}/e2e/maps/rust-out {{root}}/e2e/refused-maps/rust-out"; fi
           echo "$name {{root}}/$name/rust-out$more"
       done
@@ -101,7 +101,9 @@ _checked dir:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "$1"
-    said=$("{{blood_path}}" check --db "{{work_path}}/$(basename "$1")-x64" < /dev/null 2>&1) || { printf '%s: FAILED: blood check\n%s\n' "$(basename "$1")" "$said"; exit 1; }
+    # The name of the database in `_suite`.
+    db=$(basename "$1"); if [[ -d $1/bridge ]]; then db=port-$db; fi
+    said=$("{{blood_path}}" check --db "{{work_path}}/$db-x64" < /dev/null 2>&1) || { printf '%s: FAILED: blood check\n%s\n' "$(basename "$1")" "$said"; exit 1; }
 
 # The tests of the driver and the tools, all files at once
 driver-tests:
@@ -185,7 +187,9 @@ _suite package mode dir=suites:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "{{work_path}}"
-    db="{{work_path}}/$1-$2" stats="{{work_path}}/$1-$2.stats"
+    # A port and a package of `e2e/` can have the same name.
+    db="{{work_path}}/$1-$2"; if [[ -d $3/$1/bridge ]]; then db="{{work_path}}/port-$1-$2"; fi
+    stats="$db.stats"
     unset BLOOD_DEV_STRICT BLOOD_DEV_STATS
     export BLOOD_DEV_BACKEND=llvm
     flag=--dev
@@ -453,7 +457,7 @@ edits seed="809" seconds="40" lanes="4": _tools
     "{{root}}/target/release/edits" --blood "{{blood_path}}" --cargo-blood "{{root}}/target/release/cargo-blood" --work "{{work_path}}/edits" --seed "$1" --seconds "$2" --lanes "$3" --new-every 25
 
 # The ports that run on wasm32, too.
-wasm_ports := "indexmap slotmap lru arrayvec smallvec"
+wasm_ports := "indexmap slotmap lru arrayvec smallvec regex"
 
 # The suites without sockets on wasm32: in node, and as C that wasm2c makes and clang compiles
 wasm: _tools _wasm-libraries _wasm-all

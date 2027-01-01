@@ -1,0 +1,80 @@
+namespace regex_port
+
+test "src/lib.rs - (line 1388)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?x)
+        (?P<year>\d{4})  # the year
+        -
+        (?P<month>\d{2}) # the month
+        -
+        (?P<day>\d{2})   # the day
+        ")?
+        defer re.release()
+        let assert .Some(caps) = re.captures("2010-03-14")
+        defer caps.release()
+        assert caps.named("year") == "2010"
+        assert caps.named("month") == "03"
+        assert caps.named("day") == "14"
+    }
+}
+
+test "src/lib.rs - (line 1410)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(\d{4})-(\d{2})-(\d{2})")?
+        defer re.release()
+        let hay = "On 2010-03-14, foo happened. On 2014-10-14, bar happened."
+
+        let dates: Vec<(view str, view str, view str)> = []
+        for caps in re.captures_iter(hay) {
+            let (_, year, month, day) = caps.extract_3()
+            caps.release()
+            dates.push((year, month, day))
+        }
+        assert dates == [
+            ("2010", "03", "14"),
+            ("2014", "10", "14"),
+        ]
+    }
+}
+
+test "src/lib.rs - (line 1443)" {
+    provide { regex.Rust } {
+        // In Rust a static holds the regex, made at its first use.
+        let re = regex.Regex.new(r"...")?
+        defer re.release()
+        assert re.is_match("abc")
+        assert !re.is_match("ac")
+    }
+}
+
+test "src/lib.rs - (line 1484)" {
+    provide { regex.Rust } {
+        let re = regex.BytesRegex.new(r"(?-u)(?<cstr>[^\x00]+)\x00")?
+        defer re.release()
+        let text = b"foo\xffbar\x00baz\x00"
+
+        // Extract all of the strings without the null terminator from each match.
+        let cstrs: Vec<[u8]> = []
+        for c in re.captures_iter(text) {
+            let assert .Some(m) = c.name("cstr")
+            cstrs.push(m.as_bytes())
+            c.release()
+        }
+        assert cstrs == [regex_port.bytes(b"foo\xffbar"), regex_port.bytes(b"baz")]
+    }
+}
+
+test "src/lib.rs - (line 1508)" {
+    provide { regex.Rust } {
+        let set = regex.RegexSet.new_of([r"\w+", r"\d+", r"\pL+", r"foo", r"bar", r"barfoo", r"foobar"])?
+        defer set.release()
+        // Iterate over and collect all of the matches.
+        let matches = [index for index in set.matches("foobar").into_iter()]
+        assert matches == [0, 2, 3, 4, 6]
+        // You can also test whether a particular regex matched:
+        let matches = set.matches("foobar")
+        defer matches.release()
+        assert !matches.matched(5)
+        assert matches.matched(6)
+    }
+}

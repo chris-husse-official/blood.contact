@@ -3,7 +3,7 @@
 State of 2027-01-01, with the fork of Blood at `5231de34`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
 How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [porting.md](porting.md), speed in [performance.md](performance.md).
 
-**In short:** 29 Rust crates are used from Blood, in 22 test packages with 696 tests, and in the ports of `indexmap`, `slotmap`, `lru`, `arrayvec` and `smallvec` with 613 more. 408 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
+**In short:** 29 Rust crates are used from Blood, in 22 test packages with 696 tests, and in the ports of `indexmap`, `slotmap`, `lru`, `arrayvec`, `smallvec` and `regex` with 920 more. 408 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
 debug and release; 15 of these packages and the ports also run on wasm32, in node and through wasm2c, without the tests that start processes or threads. **Only the crates with a number in the last column of the first table are measured by their own tests.** For every other crate the tests are ours: they show that what we tried
 works, not that the crate's API is complete.
 
@@ -27,7 +27,7 @@ works, not that the crate's API is complete.
 | `hyper` | 1.13.1 | `conformance/net` | none of its own | no | not ported |
 | `serde` and formats | 1.0.230 | `conformance/formats` | `formats` (25), `loose` (4) | yes | not ported |
 | `serde_json` | 1.0.157 | `conformance/json`, `formats` | `json` (6), `formats` | yes | not ported |
-| `regex` | 1.13.2 | `conformance/regex` | `regex` (11), `demo/grep` | not run | not ported |
+| `regex` | 1.13.2 | `regex/bridge`, `conformance/regex` | `regex/` (307), `e2e/regex` (11), `demo/grep` | yes | **307 of 321** |
 | `ropey` | 1.6.1 | `conformance/rope` | `rope` (11) | yes | not ported |
 | `tiktoken-rs` | 0.12.1 | `conformance/tokenize` | `tokenize` (4) | yes | not ported |
 | `sqlparser` | 0.64.0 | `conformance/sql` | `sql` (7) | not run | not ported |
@@ -123,10 +123,9 @@ Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `
 
 ### regex
 
-- **Works:** `Regex`, `Match`, `Captures`, `RegexBuilder` and all iterators, 61 functions. A match keeps the text and not the regex.
-- **By hand:** `replace_all` and `replace_all_with` with a closure (`Replacer` is a trait).
-- **Left out:** `captures_read`, `captures_read_at`, `capture_locations` (`CaptureLocations` is not exposed), `Match::range`, `Captures::extract`.
-- **Not in the bridge, tried once:** `RegexSet` works except `new` (`impl IntoIterator<Item = S>`, needs a function by hand) and `patterns`; `regex::bytes::Regex` needs its own `Match` and iterators exposed, as the other one.
+- **321 tests** of its own, among them the four runs of its suite of cases in TOML: 307 pass, 305 of them on wasm32 (two start a process). No gap stops one. 7 call something private, 7 have a meaning only in Rust: the macro `regex!` and the unstable `Pattern`.
+- All of it crosses, for texts and for bytes (`BytesRegex` and so on): 35 types, 223 functions. **18 functions and types are written by hand**: replacement by a closure or by bytes, `&caps[1]` and `&caps["name"]`, `extract` for one to three groups, `RegexSet::new`, `patterns`, `Match::range`, `{:?}`.
+- A match keeps the text and not the regex. `demo/grep` compares the speed with Rust's.
 
 ### ropey
 
@@ -255,7 +254,7 @@ in Blood. A type parameter that the user never wrote (`T0`) appears in some mess
    - **A speed gate that counts instructions.** Times on a shared machine are too noisy to fail on. Counting by `ptrace` steps worked without special rights.
    - One current reference: done, [bridge.md](bridge.md).
 2. **The gaps, by what they unblock.** By tests: `unsized-object` (42). By functions written by hand, which every next crate will need again: `trait-parameters` (14), `operators` (10), `const-generics` (9), `scalar-error` (6), `generic-traits` (5), `list-of-pairs` (5). Bugs 1 to 7 come first, and of these bug 1: it ends a program at a call that is right.
-3. **The porting loop** of [porting.md](porting.md) for the crates in the table above: port the crate's own tests, collect gaps, build, judge, again. Next are `smallvec`, `regex` and `ropey`. tokio has over 1,500 tests: split it by file.
+3. **The porting loop** of [porting.md](porting.md) for the crates in the table above: port the crate's own tests, collect gaps, build, judge, again. Next are `ropey`, `petgraph` and `dashmap`. tokio has over 1,500 tests: split it by file.
    For tokio on wasm32 begin with the five features named above.
 4. **A skill for importing a crate** that does this loop by itself and knows when to stop ("When to stop on a gap" in porting.md).
 5. **New crates** after that.

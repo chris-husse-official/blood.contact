@@ -439,6 +439,15 @@ mod tests {
     }
 
     #[test]
+    fn what_looks_like_a_call() {
+        let source = "macro_rules! m { ($n:ident, $f:ident) => { #[test] fn $n() { let all: Vec<u8> = a.$f(1); b::<u8>(); } } }\nm!(t, c);";
+        let (target, dir) = target("no-call", &[("src/lib.rs", source)]);
+        let calls = target.find("t", &dir).unwrap().calls;
+        assert!(calls.contains("b"));
+        assert!(["n", "f", "all"].iter().all(|name| !calls.contains(*name)), "{calls:?}");
+    }
+
+    #[test]
     fn what_a_test_calls() {
         let source = "fn check(m: Map) { m.first::<u8>(); } fn other() { m.second() }
             #[test] fn t() { check(Map::new(1)); let third: u8 = 2; each(Map::fourth); s.fifth = third; }";

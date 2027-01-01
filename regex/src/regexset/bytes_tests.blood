@@ -1,0 +1,238 @@
+namespace regex_port
+
+test "src/regexset/bytes.rs - regexset::bytes::RegexSet (line 49)" {
+    provide { regex.Rust } {
+        // Both patterns will match different ranges of this string.
+        let hay = b"barfoo"
+
+        // Compile a set matching any of our patterns.
+        let set = regex.BytesRegexSet.new_of(["foo", "bar"])?
+        defer set.release()
+        // Compile each pattern independently.
+        let patterns = set.patterns_copied()
+
+        // Match against the whole set first and identify the individual
+        // matching patterns.
+        let matches: Vec<[u8]> = []
+        for index in set.matches(hay).into_iter() {
+            // To get match locations or any other info, we then have to search the
+            // exact same haystack again, using our separately-compiled pattern.
+            let re = regex.BytesRegex.new(patterns[index])?
+            let assert .Some(m) = re.find(hay)
+            matches.push(m.as_bytes())
+            re.release()
+        }
+
+        // Matches arrive in the order the constituent patterns were declared,
+        // not the order they appear in the haystack.
+        assert matches == [b"foo", b"bar"]
+    }
+}
+
+test "src/regexset/bytes.rs - regexset::bytes::RegexSet (line 100)" {
+    provide { regex.Rust } {
+        let set = regex.BytesRegexSet.new_of([r"[a-z]+@[a-z]+\.(com|org|net)", r"[a-z]+\.(com|org|net)"])?
+        defer set.release()
+        // Ask whether any regexes in the set match.
+        assert set.is_match(b"foo@example.com")
+        // Identify which regexes in the set match.
+        let matches = [index for index in set.matches(b"foo@example.com").into_iter()]
+        assert matches == [0, 1]
+        // Try again, but with a haystack that only matches one of the regexes.
+        let matches = [index for index in set.matches(b"example.com").into_iter()]
+        assert matches == [1]
+        // Try again, but with a haystack that doesn't match any regex in the set.
+        let matches = [index for index in set.matches(b"example").into_iter()]
+        assert matches.is_empty()
+    }
+}
+
+test "src/regexset/bytes.rs - regexset::bytes::RegexSet::new (line 152)" {
+    provide { regex.Rust } {
+        let set = regex.BytesRegexSet.new_of([r"\w+", r"\d+"])?
+        defer set.release()
+        assert set.is_match(b"foo")
+    }
+}
+
+test "src/regexset/bytes.rs - regexset::bytes::RegexSet::empty (line 175)" {
+    provide { regex.Rust } {
+        let set = regex.BytesRegexSet.empty()
+        defer set.release()
+        assert set.is_empty()
+        // an empty set matches nothing
+        assert !set.is_match(b"")
+    }
+}
+
+// Differs: `as_bytes` of a text: here the literal is one of bytes.
+test "src/regexset/bytes.rs - regexset::bytes::RegexSet::is_match (line 206)" {
+    provide { regex.Rust } {
+        let set = regex.BytesRegexSet.new_of([r"\w+", r"\d+"])?
+        defer set.release()
+        assert set.is_match(b"foo")
+        assert !set.is_match(b"\xe2\x98\x83")
+    }
+}
+
+test "src/regexset/bytes.rs - regexset::bytes::RegexSet::is_match_at (line 237)" {
+    provide { regex.Rust } {
+        let set = regex.BytesRegexSet.new_of([r"\bbar\b", r"(?m)^bar$"])?
+        defer set.release()
+        let hay = b"foobar"
+        // We get a match here, but it's probably not intended.
+        assert set.is_match(hay[3..])
+        // No match because the  assertions take the context into account.
+        assert !set.is_match_at(hay, 3)
+    }
+}
+
+test "src/regexset/bytes.rs - regexset::bytes::RegexSet::matches (line 270)" {
+    provide { regex.Rust } {
+        let set = regex.BytesRegexSet.new_of([r"\w+", r"\d+", r"\pL+", r"foo", r"bar", r"barfoo", r"foobar"])?
+        defer set.release()
+        let matches = [index for index in set.matches(b"foobar").into_iter()]
+        assert matches == [0, 2, 3, 4, 6]
+        // You can also test whether a particular regex matched:
+        let matches = set.matches(b"foobar")
+        defer matches.release()
+        assert !matches.matched(5)
+        assert matches.matched(6)
+    }
+}
+
+test "src/regexset/bytes.rs - regexset::bytes::RegexSet::matches_at (line 316)" {
+    provide { regex.Rust } {
+        let set = regex.BytesRegexSet.new_of([r"\bbar\b", r"(?m)^bar$"])?
+        defer set.release()
+        let hay = b"foobar"
+        // We get matches here, but it's probably not intended.
+        let matches = [index for index in set.matches(hay[3..]).into_iter()]
+        assert matches == [0, 1]
+        // No matches because the  assertions take the context into account.
+        let matches = [index for index in set.matches_at(hay, 3).into_iter()]
+        assert matches == []
+    }
+}
+
+test "src/regexset/bytes.rs - regexset::bytes::RegexSet::len (line 392)" {
+    provide { regex.Rust } {
+        let set = regex.BytesRegexSet.empty()
+        defer set.release()
+        assert set.len() == 0
+        let set = regex.BytesRegexSet.new_of([r"[0-9]"])?
+        defer set.release()
+        assert set.len() == 1
+        let set = regex.BytesRegexSet.new_of([r"[0-9]", r"[a-z]"])?
+        defer set.release()
+        assert set.len() == 2
+    }
+}
+
+test "src/regexset/bytes.rs - regexset::bytes::RegexSet::is_empty (line 408)" {
+    provide { regex.Rust } {
+        let set = regex.BytesRegexSet.empty()
+        defer set.release()
+        assert set.is_empty()
+        let set = regex.BytesRegexSet.new_of([r"[0-9]"])?
+        defer set.release()
+        assert !set.is_empty()
+    }
+}
+
+test "src/regexset/bytes.rs - regexset::bytes::RegexSet::patterns (line 428)" {
+    provide { regex.Rust } {
+        let set = regex.BytesRegexSet.new_of([r"\w+", r"\d+", r"\pL+", r"foo", r"bar", r"barfoo", r"foobar"])?
+        defer set.release()
+        let patterns = set.patterns_copied()
+        let matches = [patterns[index].clone() for index in set.matches(b"foobar").into_iter()]
+        assert matches == [r"\w+", r"\pL+", r"foo", r"bar", r"foobar"]
+    }
+}
+
+test "src/regexset/bytes.rs - regexset::bytes::SetMatches::matched_any (line 470)" {
+    provide { regex.Rust } {
+        let set = regex.BytesRegexSet.new_of([r"[a-z]+@[a-z]+\.(com|org|net)", r"[a-z]+\.(com|org|net)"])?
+        defer set.release()
+        let matches = set.matches(b"foo@example.com")
+        defer matches.release()
+        assert matches.matched_any()
+    }
+}
+
+test "src/regexset/bytes.rs - regexset::bytes::SetMatches::matched_all (line 489)" {
+    provide { regex.Rust } {
+        let set = regex.BytesRegexSet.new_of([r"^foo", r"[a-z]+\.com"])?
+        defer set.release()
+        let matches = set.matches(b"foo.example.com")
+        defer matches.release()
+        assert matches.matched_all()
+    }
+}
+
+test "src/regexset/bytes.rs - regexset::bytes::SetMatches::matched (line 516)" {
+    provide { regex.Rust } {
+        let set = regex.BytesRegexSet.new_of([r"[a-z]+@[a-z]+\.(com|org|net)", r"[a-z]+\.(com|org|net)"])?
+        defer set.release()
+        let matches = set.matches(b"example.com")
+        defer matches.release()
+        assert !matches.matched(0)
+        assert matches.matched(1)
+    }
+}
+
+test "src/regexset/bytes.rs - regexset::bytes::SetMatches::len (line 544)" {
+    provide { regex.Rust } {
+        let set = regex.BytesRegexSet.new_of([r"[a-z]+@[a-z]+\.(com|org|net)", r"[a-z]+\.(com|org|net)"])?
+        defer set.release()
+        let matches = set.matches(b"example.com")
+        defer matches.release()
+        // Total number of patterns that matched.
+        assert [index for index in matches.iter()].len() == 1
+        // Total number of patterns in the set.
+        assert matches.len() == 2
+    }
+}
+
+// Differs: `as_bytes` of a text: here the literal is one of bytes.
+test "src/regexset/bytes.rs - regexset::bytes::SetMatches::iter (line 570)" {
+    provide { regex.Rust } {
+        let set = regex.BytesRegexSet.new_of([r"[0-9]", r"[a-z]", r"[A-Z]", r"\p{Greek}"])?
+        defer set.release()
+        let hay = b"\xce\xb2a1"
+        let matched = set.matches(hay)
+        defer matched.release()
+        let matches = [index for index in matched.iter()]
+        assert matches == [0, 1, 3]
+    }
+}
+
+// Differs: `as_bytes` of a text: here the literal is one of bytes.
+test "src/regexset/bytes.rs - regexset::bytes::SetMatches::iter (line 587)" {
+    provide { regex.Rust } {
+        let set = regex.BytesRegexSet.new_of([r"[0-9]", r"[a-z]", r"[A-Z]", r"\p{Greek}"])?
+        defer set.release()
+
+        let hay = b"\xce\xb2a1"
+        let matches: Vec<u64> = []
+        for index in set.matches(hay).into_iter() {
+            matches.push(index)
+        }
+        assert matches == [0, 1, 3]
+    }
+}
+
+// Differs: `as_bytes` of a text: here the literal is one of bytes.
+test "src/regexset/bytes.rs - regexset::bytes::SetMatchesIntoIter (line 639)" {
+    provide { regex.Rust } {
+        let set = regex.BytesRegexSet.new_of([r"[0-9]", r"[a-z]", r"[A-Z]", r"\p{Greek}"])?
+        defer set.release()
+
+        let hay = b"\xce\xb2a1"
+        let matches: Vec<u64> = []
+        for index in set.matches(hay).into_iter() {
+            matches.push(index)
+        }
+        assert matches == [0, 1, 3]
+    }
+}

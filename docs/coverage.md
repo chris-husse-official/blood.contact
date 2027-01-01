@@ -9,6 +9,7 @@ A test of the crate passes from Blood, or is stopped by a gap, or calls somethin
 | arrayvec | 0.7.9 | 113 | 96 | 8 | 2 | 7 | 0 | 16 |
 | indexmap | 2.15.0 | 248 | 181 | 49 | 1 | 17 | 0 | 66 |
 | lru | 0.18.5 | 105 | 93 | 9 | 0 | 3 | 0 | 0 |
+| regex | 1.13.2 | 321 | 307 | 0 | 7 | 7 | 0 | 18 |
 | slotmap | 1.1.1 | 205 | 177 | 26 | 1 | 1 | 0 | 58 |
 | smallvec | 1.16.7 | 93 | 66 | 8 | 0 | 19 | 0 | 19 |
 
@@ -31,10 +32,10 @@ A test of the crate passes from Blood, or is stopped by a gap, or calls somethin
 | `partial-order` | 2 | 0 | A value of Blood that has no order, as NaN, is in order for Rust: `is_sorted_by_key({ _ => std.f64.NAN })` says true. |
 | `equivalent` | 1 | 1 | A lookup by another type of Blood than that of the keys, by the crate's own `Equivalent` or std's `Borrow` (`Pair { .. }` for a tuple). |
 | `changed-by-a-thread` | 1 | 0 | `&mut` of an object in another thread, as a scoped thread of Rust's takes it. A thread of Blood can only be lent what does not change, and given what does not borrow. |
-| `operators` | 0 | 26 | Rust's operators: `map[key]`, `map[index]`, `map[a..b]`, `&a | &b`, each a function written by hand. |
-| `const-generics` | 0 | 19 | Functions for an array of any length, as `get_disjoint_mut<const N: usize>([&K; N])`: by hand, one for each length. |
-| `trait-parameters` | 0 | 19 | Methods with a parameter `impl Trait` or `R: RangeBounds<usize>`, `I: IntoIterator<Item = T>`, and `collect` of a crate's own iterators. |
-| `crate-traits` | 0 | 12 | A type of Blood that has a trait of the crate's own, and functions with such a bound: a key type of one's own (`new_key_type!`), `K: Key`. By hand, a type in the bridge for each, and an alias of each generic type for each of them. |
+| `operators` | 0 | 28 | Rust's operators: `map[key]`, `map[index]`, `map[a..b]`, `&a | &b`, each a function written by hand. |
+| `trait-parameters` | 0 | 26 | Methods with a parameter `impl Trait` or `R: RangeBounds<usize>`, `I: IntoIterator<Item = T>`, and `collect` of a crate's own iterators. |
+| `const-generics` | 0 | 22 | Functions for an array of any length, as `get_disjoint_mut<const N: usize>([&K; N])`: by hand, one for each length. |
+| `crate-traits` | 0 | 15 | A type of Blood that has a trait of the crate's own, and functions with such a bound: a key type of one's own (`new_key_type!`), `K: Key`. By hand, a type in the bridge for each, and an alias of each generic type for each of them. |
 | `conversions` | 0 | 10 | `From` between two of a crate's types, as `IndexedEntry::from(occupied)`: by hand. |
 | `generic-traits` | 0 | 9 | Methods of a crate's own traits that have type parameters or are implemented for references: `RawEntryApiV1<K, V, S>`, `IntoParallelRefIterator`. |
 | `enum-of-objects` | 0 | 8 | An enum that borrows and has objects in its variants, as `Entry { Occupied(..), Vacant(..) }`: a `match` on it is a function written by hand for each variant. |
@@ -45,4 +46,7 @@ A test of the crate passes from Blood, or is stopped by a gap, or calls somethin
 | `clone-from` | 0 | 3 | `a.clone_from(&b)`, which keeps the memory that `a` has. By hand. |
 | `borrowed-values` | 0 | 1 | A container of Blood's borrowed texts, as `IndexSet<&str>`: a type of its own for each such instance, filled by a function written by hand. |
 | `copy-lends` | 0 | 1 | A method of a `Copy` type of the crate that lends a part of it, as `ArrayString::as_str`. By hand, or `to_string`, which copies. |
+| `debug-text` | 0 | 1 | `{:?}` of an object: `to_string` is there for `Display` alone. By hand. |
 | `deref-methods` | 0 | 1 | The methods of what a type of the crate derefs to, as `SmallVec::get`, which is the slice's. By hand, or `as_slice`, which lends all of it. |
+| `lists-of-texts` | 0 | 1 | A `&[String]` that Rust lends, as `RegexSet::patterns`. By hand, as a copy. |
+| `range-results` | 0 | 1 | A `Range<usize>` as a result, as `Match::range`. By hand, as a tuple of its start and its end. |

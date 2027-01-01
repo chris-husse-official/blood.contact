@@ -1,0 +1,24 @@
+[package]
+name = "regex-bridge"
+version = "0.0.0"
+edition = "2024"
+
+# Blood calls the library by this name.
+[lib]
+name = "regex"
+
+[dependencies]
+upstream = { package = "regex", version = "=1.13.2" }
+# What reads the cases in `testdata/`, and runs them, in the tests of the crate.
+anyhow = "1"
+regex-test = "0.1.0"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }
+
+# A workspace of its own, so that no other port has a say in the versions of `Cargo.lock`.
+[workspace]
+
+# On purpose: `cargo blood build` has to override it, or a panic would kill the Blood process.
+[profile.release]
+panic = "abort"

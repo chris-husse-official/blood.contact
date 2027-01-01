@@ -145,3 +145,18 @@ case = "Rust: `pub type List<T> = Vec<T>` or any type with `Clone`. Blood: `a.du
 what = "The methods of what a type of the crate derefs to, as `SmallVec::get`, which is the slice's. By hand, or `as_slice`, which lends all of it."
 needs = "`methods = [..]` and the notes know the methods of the type itself and of its traits (driver/src). Those of the type behind `Deref` could be asked for by name, as `methods = [get, first, last]`, with the borrow of the object itself."
 case = "Rust: a type with `Deref<Target = [T]>`. Blood: `list.get(0)`, `list.first()`."
+
+[debug-text]
+what = "`{:?}` of an object: `to_string` is there for `Display` alone. By hand."
+needs = "`to_debug` beside `to_string` for each exposed type with `Debug` (driver/src), which its text tests need, and a person who looks at a value."
+case = "Rust: `#[derive(Debug)]` on any exposed type. Blood: `regex.to_debug()`."
+
+[range-results]
+what = "A `Range<usize>` as a result, as `Match::range`. By hand, as a tuple of its start and its end."
+needs = "`Range<T>` of plain data is plain data with two fields, and could cross as a tuple, or as a type of Blood's std."
+case = "Rust: `pub fn range(&self) -> Range<usize>`. Blood: `m.range()`."
+
+[lists-of-texts]
+what = "A `&[String]` that Rust lends, as `RegexSet::patterns`. By hand, as a copy."
+needs = "A slice of texts can be lent as `&[T]` of a type parameter is: a length, and a call for each text, which borrows. Or the driver copies it, as it does for a `Cow`."
+case = "Rust: `pub fn patterns(&self) -> &[String]`. Blood: `set.patterns()[0]`."
