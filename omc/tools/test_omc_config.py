@@ -117,6 +117,14 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(real.gitnexus_origin, 'https://github.com/chris-husse/GitNexus.git')
         self.assertRegex(real.gitnexus_commit, '^[0-9a-f]{40}$')
 
+    def test_gitnexus_embeddings_are_on_unless_false(self):
+        self.assertIs(self.load_text(GOOD).gitnexus_embeddings, True)
+        pin = '  commit: 0123456789abcdef0123456789abcdef01234567\n'
+        for value in (True, False):
+            text = GOOD.replace(pin, f'{pin}  embeddings: {str(value).lower()}\n')
+            self.assertIs(self.load_text(text).gitnexus_embeddings, value)
+        self.assertRefused(GOOD.replace(pin, f'{pin}  embeddings: "no"\n'), 'gitnexus embeddings is not true or false')
+
     def test_a_short_or_missing_pin_is_refused(self):
         pin = '  commit: 0123456789abcdef0123456789abcdef01234567\n'
         for name, text in (('short', GOOD.replace(pin, '  commit: "0123456"\n')),

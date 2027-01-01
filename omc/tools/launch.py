@@ -229,9 +229,11 @@ def _gitnexus_steps(cfg, primary):
         with step(f'GitNexus: checking the build at {cfg.gitnexus_commit[:7]}', long=True) as s:
             gitnexus.install(cfg, s.say)
         head = repo.output(primary, 'rev-parse', 'HEAD').strip()
-        how = ' (embeddings)' if gitnexus.runtime_ready() else ''
+        how = (' (keyword-only)' if not cfg.gitnexus_embeddings else
+               ' (embeddings)' if gitnexus.runtime_ready() else '')
         with step(f'GitNexus: refreshing the index at {head[:7]}{how}', long=True) as s:
-            if gitnexus.refresh(primary, cfg.base, s.say) == 'keyword-only':
+            done = gitnexus.refresh(primary, cfg.base, cfg.gitnexus_embeddings, s.say)
+            if done == 'keyword-only' and cfg.gitnexus_embeddings:
                 capped = any('embedding cap' in note for note in s.notes)
                 s.warn('keyword-only (over the embedding cap)' if capped else 'keyword-only (embedding failed)')
     except (Refused, gitnexus.Failed) as e:

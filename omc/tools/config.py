@@ -121,6 +121,7 @@ class Config:
     complexity: dict  # `complexity`: simple | medium | high -> a tier or `orchestrator`
     gitnexus_origin: str  # the fork's URL, `gitnexus.origin`
     gitnexus_commit: str  # the 40-hex sha `just omc gitnexus install` builds, `gitnexus.commit`
+    gitnexus_embeddings: bool  # `gitnexus.embeddings`, absent: True; False: no runtime installed, a keyword-only index
     paths: Paths  # `paths`, absent: the defaults
 
 
@@ -183,8 +184,8 @@ def silence(cfg, gate):
 def load(root):
     """The config of the repository at [root], <root>/omc/config.yaml; raises Refused when it is missing, unreadable
     or not YAML, lacks a key, a tier or a complexity, names a cheap model, maps a complexity to no tier, holds a
-    hand-off flag that is not a boolean, pins GitNexus to anything but a full sha, holds a `concurrency` or `silence`
-    `_per_gate` refuses, or a `paths` entry `_paths` refuses."""
+    hand-off flag or a `gitnexus.embeddings` that is not a boolean, pins GitNexus to anything but a full sha, holds a
+    `concurrency` or `silence` `_per_gate` refuses, or a `paths` entry `_paths` refuses."""
     path = os.path.join(root, 'omc', 'config.yaml')
     data = raw(root)
     for key in ('concurrency', 'silence'):
@@ -226,8 +227,11 @@ def load(root):
         raise Refused(f'{path}: gitnexus origin is missing or not a string')
     if not isinstance(commit, str) or not re.fullmatch('[0-9a-f]{40}', commit):
         raise Refused(f'{path}: gitnexus commit is not a full sha')
+    embeddings = pin.get('embeddings', True)
+    if not isinstance(embeddings, bool):
+        raise Refused(f'{path}: gitnexus embeddings is not true or false')
     return Config(data['base'], data['branch_prefix'], orchestrator, handoff, tiers, complexity, origin, commit,
-                  _paths(path, data.get('paths')))
+                  embeddings, _paths(path, data.get('paths')))
 
 
 def models(cfg, role):

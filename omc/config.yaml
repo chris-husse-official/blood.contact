@@ -15,6 +15,7 @@ complexity:                       # a plan task's `Complexity:` line → a tier,
 gitnexus:
   origin: https://github.com/chris-husse/GitNexus.git
   commit: d8683be63a1f061ef88d993d4446a63144405e57
+  embeddings: false               # no embedding runtime, a keyword-only index (absent: true)
 concurrency:                    # runs of a gate at once on this machine, over every checkout (absent: 1)
   check: 2
   build: 2

@@ -93,9 +93,10 @@ def runtime_ready():
 
 
 def installed(cfg):
-    """The checkout is at the pin, built, and its embedding runtime ready."""
+    """The checkout is at the pin, built, and its embedding runtime ready (not asked for with embeddings off)."""
     p = paths()
-    return head(p.checkout) == cfg.gitnexus_commit and os.path.isfile(p.cli) and runtime_ready()
+    return (head(p.checkout) == cfg.gitnexus_commit and os.path.isfile(p.cli)
+            and (runtime_ready() or not cfg.gitnexus_embeddings))
 
 
 def captured(command, cwd, environment, **kw):
@@ -153,7 +154,8 @@ def build(say):
 def install(cfg, say=say_to_stderr):
     """`just omc gitnexus install`: nothing to do when installed(cfg); else clone or fetch, a forced checkout of the
     pin when HEAD is another sha, the build when the CLI is missing or HEAD moved, then `embeddings install` when the
-    runtime is not ready or the build ran (a rebuilt checkout may pin another runtime stack). The sha; raises Failed."""
+    runtime is not ready or the build ran (a rebuilt checkout may pin another runtime stack), never with
+    `gitnexus.embeddings: false`. The sha; raises Failed."""
     pin = cfg.gitnexus_commit
     done = f'GitNexus {pin[:7]} installed [ok]'
     if installed(cfg):
@@ -170,7 +172,7 @@ def install(cfg, say=say_to_stderr):
     if moved or not os.path.isfile(p.cli):
         build(say)
         built = True
-    if built or not runtime_ready():
+    if cfg.gitnexus_embeddings and (built or not runtime_ready()):
         say('→ GitNexus: installing the embedding runtime')
         run(argv('embeddings', 'install'), p.home, env(False), 'gitnexus embeddings install')
         if not runtime_ready():
@@ -327,9 +329,10 @@ def backfill(primary, say):
         say('· embeddings sync exited 0 but the index still has no vectors')
 
 
-def refresh(primary, base, say=say_to_stderr):
+def refresh(primary, base, embeddings=True, say=say_to_stderr):
     """`just omc gitnexus refresh`: the primary's index at its HEAD on [base]. Current: `index current [ok]` and
-    `'current'`. Else the cheapest step first: an incremental analyze (with embeddings when the runtime is ready),
+    `'current'`. Else the cheapest step first: an incremental analyze (with embeddings when [embeddings], the config's
+    `gitnexus.embeddings`, and the runtime is ready; off, no backfill either, and vectors already there are kept),
     escalated once to a cleared store and a full analyze when the index is still stale after it; a store owned by
     another branch is cleared at once. Then the backfill when the index has nodes but no vectors (not over the node
     cap, not after an embedding failure of this run). `'embeddings'` or `'keyword-only'`, said on the last line.
@@ -341,7 +344,7 @@ def refresh(primary, base, say=say_to_stderr):
         raise Refused(f'the primary checkout is on {branch or "a detached HEAD"}, not {base}: the index is '
                       f'refreshed on {base} only')
     head = repo.output(primary, 'rev-parse', 'HEAD').strip()
-    embed = runtime_ready()
+    embed = embeddings and runtime_ready()
     failed = False
     reasons = stale(primary, base, head)
     if reasons:
