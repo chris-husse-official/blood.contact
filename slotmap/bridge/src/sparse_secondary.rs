@@ -5,9 +5,10 @@ use crate::{DefaultKey, JsonError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 pub use std::iter::IntoIterator;
+pub use std::ops::{Index, IndexMut};
 use upstream::sparse_secondary;
 
-#[cfg_attr(blood, blood::expose(traits = [IntoIterator]))]
+#[cfg_attr(blood, blood::expose(traits = [Index, IndexMut, IntoIterator]))]
 pub type SparseSecondaryMap<V: PartialEq> = upstream::SparseSecondaryMap<DefaultKey, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type SparseSecondaryMapIter<'a, V: PartialEq> = sparse_secondary::Iter<'a, DefaultKey, V>;
@@ -30,18 +31,6 @@ pub type SparseSecondaryMapOccupiedEntry<'a, V: PartialEq> =
     sparse_secondary::OccupiedEntry<'a, DefaultKey, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type SparseSecondaryMapVacantEntry<'a, V: PartialEq> = sparse_secondary::VacantEntry<'a, DefaultKey, V>;
-
-/// By hand: not-replaced.
-#[cfg_attr(blood, blood::visible)]
-pub fn sparse_at<V: PartialEq>(map: &SparseSecondaryMap<V>, key: DefaultKey) -> &V {
-    &map[key]
-}
-
-/// By hand: not-replaced.
-#[cfg_attr(blood, blood::visible)]
-pub fn sparse_at_mut<V: PartialEq>(map: &mut SparseSecondaryMap<V>, key: DefaultKey) -> &mut V {
-    &mut map[key]
-}
 
 /// By hand: const-generics.
 #[cfg_attr(blood, blood::visible)]
@@ -105,16 +94,13 @@ pub fn sparse_from_json<V: Serialize + DeserializeOwned>(
 }
 
 /// The same with another hasher, and with values that can be compared.
-#[cfg_attr(blood, blood::expose(methods = [default, insert, len, iter, eq]))]
+#[cfg_attr(blood, blood::expose(traits = [Index], methods = [default, insert, len, iter, eq, index]))]
 pub type FastSparseSecondaryMap<V: PartialEq> =
     upstream::SparseSecondaryMap<DefaultKey, V, fxhash::FxBuildHasher>;
-/// By hand: not-replaced.
-#[cfg_attr(blood, blood::visible)]
-pub fn fast_at<V: PartialEq>(map: &FastSparseSecondaryMap<V>, key: DefaultKey) -> &V {
-    &map[key]
-}
 
-/// By hand: not-replaced.
+/// `FromIterator`, for a list of keys with their values.
+///
+/// By hand: lists-of-objects.
 #[cfg_attr(blood, blood::visible)]
 pub fn fast_from<V: PartialEq>(pairs: SparseSecondaryMapIter<'_, V>) -> FastSparseSecondaryMap<V>
 where

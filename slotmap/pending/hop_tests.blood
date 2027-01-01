@@ -48,7 +48,7 @@ test "hop::tests::slotmap_serde" {
         for k in empties { let _ = sm.remove(k) }
 
         let third = sm.insert((second, 0))
-        slotmap.saved_hop_at_mut(mut sm, first).with({ mut pair => pair.0 = third })
+        sm.index_mut(first).with({ mut pair => pair.0 = third })
 
         let ser = slotmap.hop_to_json(sm)?
         let de = slotmap.hop_from_json<(slotmap.SavedKey, i32)>(ser)?
@@ -71,8 +71,8 @@ test "src/hop.rs - hop::HopSlotMap<K,V>::get_disjoint_unchecked_mut (line 844)" 
         let kb = sm.insert("apples")
         let (a, b) = sm.get_disjoint_unchecked_mut(ka, kb)
         slotmap_port.swap(move a, move b)
-        assert slotmap.hop_at(sm, ka) == "apples"
-        assert slotmap.hop_at(sm, kb) == "butter"
+        assert sm.index(ka) == "apples"
+        assert sm.index(kb) == "butter"
     }
 }
 
@@ -93,7 +93,7 @@ test "src/hop.rs - hop::HopSlotMap<K,V>::get_unchecked_mut (line 754)" {
         defer sm.release()
         let key = sm.insert("foo")
         sm.get_unchecked_mut(key).set("bar")
-        assert slotmap.hop_at(sm, key) == "bar"
+        assert sm.index(key) == "bar"
         let _ = sm.remove(key)
         // sm.get_unchecked_mut(key) is now dangerous!
     }

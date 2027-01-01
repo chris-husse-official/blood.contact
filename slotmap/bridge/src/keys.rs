@@ -4,6 +4,8 @@
 use crate::{DefaultKey, KeyData};
 use upstream::{Key as _, SlotMap, new_key_type};
 
+pub use std::ops::Index;
+
 new_key_type! {
     /// By hand: crate-traits.
     #[cfg_attr(blood, blood::visible)]
@@ -40,33 +42,21 @@ pub type PositionMap<V> = SlotMap<PositionKey, V>;
 pub type MessageMap<V> = SlotMap<MessageKey, V>;
 #[cfg_attr(blood, blood::expose(methods = [with_key]))]
 pub type PlayerMap<V> = SlotMap<PlayerKey, V>;
-#[cfg_attr(blood, blood::expose(methods = [with_key, insert]))]
+#[cfg_attr(blood, blood::expose(traits = [Index], methods = [with_key, insert, index]))]
 pub type RocketMap<V> = SlotMap<RocketKey, V>;
-#[cfg_attr(blood, blood::expose(methods = [with_key, insert]))]
+#[cfg_attr(blood, blood::expose(traits = [Index], methods = [with_key, insert, index]))]
 pub type UserMap<V> = SlotMap<UserKey, V>;
 
-/// By hand: not-replaced.
+/// By hand: crate-traits.
 #[cfg_attr(blood, blood::visible)]
 pub fn rocket_key_from(data: KeyData) -> RocketKey {
     data.into()
 }
 
-/// By hand: not-replaced.
+/// By hand: crate-traits.
 #[cfg_attr(blood, blood::visible)]
 pub fn user_key_from(data: KeyData) -> UserKey {
     data.into()
-}
-
-/// By hand: not-replaced.
-#[cfg_attr(blood, blood::visible)]
-pub fn rocket_at<V>(map: &RocketMap<V>, key: RocketKey) -> &V {
-    &map[key]
-}
-
-/// By hand: not-replaced.
-#[cfg_attr(blood, blood::visible)]
-pub fn user_at<V>(map: &UserMap<V>, key: UserKey) -> &V {
-    &map[key]
 }
 
 /// By hand: crate-serde.

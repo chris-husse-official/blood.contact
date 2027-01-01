@@ -5,9 +5,10 @@ use crate::{DefaultKey, JsonError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 pub use std::iter::IntoIterator;
+pub use std::ops::{Index, IndexMut};
 use upstream::secondary;
 
-#[cfg_attr(blood, blood::expose(traits = [IntoIterator]))]
+#[cfg_attr(blood, blood::expose(traits = [Index, IndexMut, IntoIterator]))]
 pub type SecondaryMap<V: PartialEq> = upstream::SecondaryMap<DefaultKey, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type SecondaryMapIter<'a, V: PartialEq> = secondary::Iter<'a, DefaultKey, V>;
@@ -29,18 +30,6 @@ pub type SecondaryMapEntry<'a, V: PartialEq> = secondary::Entry<'a, DefaultKey, 
 pub type SecondaryMapOccupiedEntry<'a, V: PartialEq> = secondary::OccupiedEntry<'a, DefaultKey, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type SecondaryMapVacantEntry<'a, V: PartialEq> = secondary::VacantEntry<'a, DefaultKey, V>;
-
-/// By hand: not-replaced.
-#[cfg_attr(blood, blood::visible)]
-pub fn secondary_at<V: PartialEq>(map: &SecondaryMap<V>, key: DefaultKey) -> &V {
-    &map[key]
-}
-
-/// By hand: not-replaced.
-#[cfg_attr(blood, blood::visible)]
-pub fn secondary_at_mut<V: PartialEq>(map: &mut SecondaryMap<V>, key: DefaultKey) -> &mut V {
-    &mut map[key]
-}
 
 /// By hand: const-generics.
 #[cfg_attr(blood, blood::visible)]

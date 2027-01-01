@@ -48,7 +48,7 @@ test "dense::tests::slotmap_serde" {
         for k in empties { let _ = sm.remove(k) }
 
         let third = sm.insert((second, 0))
-        slotmap.saved_dense_at_mut(mut sm, first).with({ mut pair => pair.0 = third })
+        sm.index_mut(first).with({ mut pair => pair.0 = third })
 
         let ser = slotmap.dense_to_json(sm)?
         let de = slotmap.dense_from_json<(slotmap.SavedKey, i32)>(ser)?
@@ -88,7 +88,7 @@ test "src/dense.rs - dense::DenseSlotMap<K,V>::as_slices (line 940)" {
         let _ = sm.insert(8)
         let _ = sm.insert(6)
         let (keys, values) = sm.as_slices()
-        for i in 0..keys.len() { assert slotmap.dense_at(sm, keys[i]) == values.get(i) }
+        for i in 0..keys.len() { assert sm.index(keys[i]) == values.get(i) }
     }
 }
 
@@ -100,8 +100,8 @@ test "src/dense.rs - dense::DenseSlotMap<K,V>::get_disjoint_unchecked_mut (line 
         let kb = sm.insert("apples")
         let (a, b) = sm.get_disjoint_unchecked_mut(ka, kb)
         slotmap_port.swap(move a, move b)
-        assert slotmap.dense_at(sm, ka) == "apples"
-        assert slotmap.dense_at(sm, kb) == "butter"
+        assert sm.index(ka) == "apples"
+        assert sm.index(kb) == "butter"
     }
 }
 
@@ -122,7 +122,7 @@ test "src/dense.rs - dense::DenseSlotMap<K,V>::get_unchecked_mut (line 636)" {
         defer sm.release()
         let key = sm.insert("foo")
         sm.get_unchecked_mut(key).set("bar")
-        assert slotmap.dense_at(sm, key) == "bar"
+        assert sm.index(key) == "bar"
         let _ = sm.remove(key)
         // sm.get_unchecked_mut(key) is now dangerous!
     }
@@ -143,7 +143,7 @@ test "src/dense.rs - dense::DenseSlotMap<K,V>::keys_as_slice (line 871)" {
         assert key_slice.len() == 2
 
         // The keys correspond to the values.
-        assert sm.values_as_slice().get(0) == slotmap.dense_at(sm, key_slice[0])
+        assert sm.values_as_slice().get(0) == sm.index(key_slice[0])
     }
 }
 
@@ -174,6 +174,6 @@ test "src/dense.rs - dense::DenseSlotMap<K,V>::values_as_slice (line 894)" {
         assert values == check
 
         // The keys correspond to the values.
-        assert value_slice.get(0) == slotmap.dense_at(sm, sm.keys_as_slice()[0])
+        assert value_slice.get(0) == sm.index(sm.keys_as_slice()[0])
     }
 }

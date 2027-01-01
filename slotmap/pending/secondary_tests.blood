@@ -12,8 +12,8 @@ test "src/secondary.rs - secondary::SecondaryMap<K,V>::get_disjoint_unchecked_mu
         let _ = sec.insert(kb, "apples")
         let (a, b) = sec.get_disjoint_unchecked_mut(ka, kb)
         slotmap_port.swap(move a, move b)
-        assert slotmap.secondary_at(sec, ka) == "apples"
-        assert slotmap.secondary_at(sec, kb) == "butter"
+        assert sec.index(ka) == "apples"
+        assert sec.index(kb) == "butter"
     }
 }
 
@@ -40,7 +40,7 @@ test "src/secondary.rs - secondary::SecondaryMap<K,V>::get_unchecked_mut (line 5
         defer sec.release()
         let _ = sec.insert(key, "bar")
         sec.get_unchecked_mut(key).set("baz")
-        assert slotmap.secondary_at(sec, key) == "baz"
+        assert sec.index(key) == "baz"
         let _ = sec.remove(key)
         // sec.get_unchecked_mut(key) is now dangerous!
     }

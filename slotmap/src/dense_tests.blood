@@ -225,8 +225,8 @@ test "src/dense.rs - dense::DenseSlotMap<K,V>::get_disjoint_mut (line 662)" {
         assert slotmap_port.none_of_2(slotmap.dense_get_disjoint_mut_2(mut sm, ka, ka)) // Not disjoint.
         let assert .Some((a, b)) = slotmap.dense_get_disjoint_mut_2(mut sm, ka, kb)
         slotmap_port.swap(move a, move b)
-        assert slotmap.dense_at(sm, ka) == "apples"
-        assert slotmap.dense_at(sm, kb) == "butter"
+        assert sm.index(ka) == "apples"
+        assert sm.index(kb) == "butter"
     }
 }
 
@@ -236,7 +236,7 @@ test "src/dense.rs - dense::DenseSlotMap<K,V>::get_mut (line 605)" {
         defer sm.release()
         let key = sm.insert(3.5)
         if sm.get_mut(key) is .Some(x) { x.with({ mut x => x += 3.0 }) }
-        assert slotmap.dense_at(sm, key) == 6.5
+        assert sm.index(key) == 6.5
     }
 }
 
@@ -245,7 +245,7 @@ test "src/dense.rs - dense::DenseSlotMap<K,V>::insert (line 242)" {
         let sm = slotmap.DenseSlotMap.new<i32>()
         defer sm.release()
         let key = sm.insert(42)
-        assert slotmap.dense_at(sm, key) == 42
+        assert sm.index(key) == 42
     }
 }
 
@@ -254,7 +254,7 @@ test "src/dense.rs - dense::DenseSlotMap<K,V>::insert_with_key (line 264)" {
         let sm = slotmap.DenseSlotMap.new<(slotmap.DefaultKey, i32)>()
         defer sm.release()
         let key = sm.insert_with_key({ k => (k, 20i32) })
-        assert is_pair(slotmap.dense_at(sm, key), key, 20)
+        assert is_pair(sm.index(key), key, 20)
     }
 }
 
@@ -290,9 +290,9 @@ test "src/dense.rs - dense::DenseSlotMap<K,V>::iter_mut (line 778)" {
         for (k, v) in sm.iter_mut() {
             if !k.eq(k1) { v.with({ mut v => v *= -1 }) } else { v.release() }
         }
-        assert slotmap.dense_at(sm, k0) == -10
-        assert slotmap.dense_at(sm, k1) == 20
-        assert slotmap.dense_at(sm, k2) == -30
+        assert sm.index(k0) == -10
+        assert sm.index(k1) == 20
+        assert sm.index(k2) == -30
     }
 }
 
@@ -372,7 +372,7 @@ test "src/dense.rs - dense::DenseSlotMap<K,V>::try_insert_with_key (line 292)" {
         let sm = slotmap.DenseSlotMap.new<(slotmap.DefaultKey, i32)>()
         defer sm.release()
         let assert .Ok(key) = sm.try_insert_with_key({ k => std.Result<(slotmap.DefaultKey, i32), ()>.Ok((k, 20i32)) })
-        assert is_pair(slotmap.dense_at(sm, key), key, 20)
+        assert is_pair(sm.index(key), key, 20)
         let assert .Err(_) = sm.try_insert_with_key({ k => std.Result<(slotmap.DefaultKey, i32), ()>.Err(()) })
     }
 }

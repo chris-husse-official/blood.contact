@@ -71,8 +71,8 @@ test "src/lib.rs - (line 43)" {
         let sm = slotmap.SlotMap.new<str>()
         let foo = sm.insert("foo") // Key generated on insert.
         let bar = sm.insert("bar")
-        assert slotmap.slotmap_at(sm, foo) == "foo"
-        assert slotmap.slotmap_at(sm, bar) == "bar"
+        assert sm.index(foo) == "foo"
+        assert sm.index(bar) == "bar"
 
         let _ = sm.remove(bar)
         let reuse = sm.insert("reuse") // Space from bar reused.
@@ -83,7 +83,7 @@ test "src/lib.rs - (line 43)" {
         let _ = sec.insert(foo, "noun") // We provide the key for secondary maps.
         let _ = sec.insert(reuse, "verb")
 
-        for (key, val) in sm.into_iter() { let _ = "$val is a ${slotmap.secondary_at(sec, key)}" }
+        for (key, val) in sm.into_iter() { let _ = "$val is a ${sec.index(key)}" }
     }
 }
 
@@ -143,6 +143,6 @@ test "src/lib.rs - new_key_type (line 415)" {
         // does mean that once again you are responsible for not using the wrong
         // key on the wrong slot map.
         let keys = [slotmap.user_key_data(bob), slotmap.rocket_key_data(apollo)]
-        let _ = "${slotmap.user_at(users, slotmap.user_key_from(keys[0]))} likes rocket ${slotmap.rocket_at(rockets, slotmap.rocket_key_from(keys[1]))}"
+        let _ = "${users.index(slotmap.user_key_from(keys[0]))} likes rocket ${rockets.index(slotmap.rocket_key_from(keys[1]))}"
     }
 }

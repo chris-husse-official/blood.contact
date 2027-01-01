@@ -6,9 +6,10 @@ use crate::{DefaultKey, JsonError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 pub use std::iter::IntoIterator;
+pub use std::ops::{Index, IndexMut};
 use upstream::hop;
 
-#[cfg_attr(blood, blood::expose(traits = [IntoIterator]))]
+#[cfg_attr(blood, blood::expose(traits = [Index, IndexMut, IntoIterator]))]
 pub type HopSlotMap<V> = upstream::HopSlotMap<DefaultKey, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type HopSlotMapIter<'a, V> = hop::Iter<'a, DefaultKey, V>;
@@ -24,18 +25,6 @@ pub type HopSlotMapValuesMut<'a, V> = hop::ValuesMut<'a, DefaultKey, V>;
 pub type HopSlotMapDrain<'a, V> = hop::Drain<'a, DefaultKey, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type HopSlotMapIntoIter<V> = hop::IntoIter<DefaultKey, V>;
-
-/// By hand: not-replaced.
-#[cfg_attr(blood, blood::visible)]
-pub fn hop_at<V>(map: &HopSlotMap<V>, key: DefaultKey) -> &V {
-    &map[key]
-}
-
-/// By hand: not-replaced.
-#[cfg_attr(blood, blood::visible)]
-pub fn hop_at_mut<V>(map: &mut HopSlotMap<V>, key: DefaultKey) -> &mut V {
-    &mut map[key]
-}
 
 /// By hand: const-generics.
 #[cfg_attr(blood, blood::visible)]
@@ -60,7 +49,7 @@ pub fn hop_get_disjoint_mut_3<V>(
 
 /// The same for values that serde can write, with a key of its own: one type has one name in Blood, and with that one set
 /// of bounds.
-#[cfg_attr(blood, blood::expose(methods = [with_key, insert, remove, get, contains_key, insert_with_key, drain, iter, len, values]))]
+#[cfg_attr(blood, blood::expose(traits = [IndexMut], methods = [with_key, insert, remove, get, contains_key, insert_with_key, drain, iter, len, values, index_mut]))]
 pub type SavedHopSlotMap<V: Serialize + DeserializeOwned> = upstream::HopSlotMap<SavedKey, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type SavedHopSlotMapValues<'a, V: Serialize + DeserializeOwned> = hop::Values<'a, SavedKey, V>;
@@ -79,13 +68,4 @@ pub fn hop_to_json<V: Serialize + DeserializeOwned>(map: &SavedHopSlotMap<V>) ->
 #[cfg_attr(blood, blood::visible)]
 pub fn hop_from_json<V: Serialize + DeserializeOwned>(text: &str) -> Result<SavedHopSlotMap<V>, JsonError> {
     serde_json::from_str(text)
-}
-
-/// By hand: not-replaced.
-#[cfg_attr(blood, blood::visible)]
-pub fn saved_hop_at_mut<V: Serialize + DeserializeOwned>(
-    map: &mut SavedHopSlotMap<V>,
-    key: SavedKey,
-) -> &mut V {
-    &mut map[key]
 }
