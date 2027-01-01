@@ -807,3 +807,34 @@ fn what_keeps_an_order_asks_for_it() {
     refused(&source(""), &["`line`", "`T: Ord`", "pub type Line<T: Ord>"]);
     view(&source(": Ord"));
 }
+
+/// A closure in a box as a type argument: what it gets has lifetimes of its own.
+#[test]
+fn a_type_that_holds_a_boxed_closure() {
+    let view = view(
+        "use std::collections::{HashMap, hash_map};
+         #[blood::expose] pub type Map<K: std::hash::Hash + Eq, V> = HashMap<K, V>;
+         #[blood::expose] pub type Taken<'a, K, V> = hash_map::ExtractIf<'a, K, V, Box<dyn FnMut(&K, &mut V) -> bool + 'a>>;
+         #[blood::visible] pub fn every_second<'a, K: std::hash::Hash + Eq, V>(map: &'a mut Map<K, V>) -> Taken<'a, K, V> {
+             let mut is_one = false;
+             map.extract_if(Box::new(move |_, _| { is_one = !is_one; is_one }))
+         }",
+    );
+    assert!(methods(&view, "Taken").contains(&"next"), "{:?}", view["skipped"]);
+}
+
+/// What a method asks of a parameter of its own says nothing about the values of the type.
+#[test]
+fn a_parameter_of_the_method_alone() {
+    let view = view(
+        "pub struct Inner<T>(Vec<T>);
+         impl<T> Inner<T> { pub fn beside<U: Ord>(&self, one: U, other: U) -> U { one.max(other) } }
+         pub trait More { fn more<U: std::hash::Hash + Eq>(&self, one: U, other: U) -> bool { one == other } }
+         impl<T> More for Inner<T> {}
+         #[blood::expose(traits = [More])] pub type List<T> = Inner<T>;",
+    );
+    assert_eq!(methods(&view, "List"), ["beside", "more"]);
+    assert_eq!(view["types"].find("name", "List")["elements"], Json::parse(r#"[{"name": "T", "needs": []}]"#));
+    let needs = r#"[{"name": "T", "needs": []}, {"name": "U", "needs": ["eq", "ord"]}]"#;
+    assert_eq!(view["functions"].find("name", "beside")["elements"], Json::parse(needs));
+}

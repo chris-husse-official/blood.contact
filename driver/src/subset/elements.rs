@@ -51,7 +51,9 @@ impl<'tcx> Collector<'_, 'tcx> {
                 continue;
             }
             let signature = tcx.fn_sig(method.def_id).instantiate(tcx, args).skip_binder();
-            for p in erased::taken(tcx, signature.inputs()) {
+            // A parameter of the method itself has a number after those of the type.
+            let taken = erased::taken(tcx, signature.inputs()).into_iter().filter(|p| *p < t.elements.len());
+            for p in taken {
                 let of: BTreeSet<_> = needs.iter().filter(|n| n.0 == p).map(|n| n.1).collect();
                 least.entry(p).and_modify(|least| least.retain(|need| of.contains(need))).or_insert(of);
             }
