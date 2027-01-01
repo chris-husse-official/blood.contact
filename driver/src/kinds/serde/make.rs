@@ -113,6 +113,11 @@ pub fn argument(a: &str, of: usize, owned: bool, list: bool) -> Argument {
     )
 }
 
+/// Behind a `&`.
+pub fn argument_lent(a: &str, of: usize, owned: bool, list: bool) -> Argument {
+    Argument { passed: format!("&{a}"), ..argument(a, of, owned, list) }
+}
+
 /// The type in the view.
 pub fn json(of: usize, list: bool) -> String {
     match list {

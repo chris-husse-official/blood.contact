@@ -1,6 +1,10 @@
 //! Its code in the wrappers, and its part of the view.
 
-use crate::subset::{Data, Definition, Foreign, Passed};
+use crate::encode::put;
+use crate::parcel;
+use crate::subset::{Crate, Data, Definition, Foreign, Nested, Passed};
+use crate::view::{data_use, key_mark, list, string, variant};
+use crate::wrappers::Argument;
 use std::fmt::Write;
 
 fn implement(of: &str, put: &str, get: &str, more: &str) -> String {
@@ -83,15 +87,68 @@ pub fn implementation_of_foreign(foreign: &Foreign) -> String {
     implement(of, &put, &get, "")
 }
 
-/// The expression for one argument, out of the stream `from`, and how the call takes it as the variable `name`.
-pub fn argument(source: &str, passed: Passed, name: &str) -> (String, String) {
-    let value = format!("<{source} as stream::Data>::get(&mut from)");
-    let taken = match passed {
-        Passed::ByValue => name.to_string(),
-        Passed::ByRef => format!("&{name}"),
-        Passed::AsSlice => format!("&{name}[..]"),
+pub const WORDS: usize = parcel::WORDS;
+
+pub fn encode(nested: &Nested, value: &str, at: usize) -> String {
+    let rest: String = (1..WORDS).map(|k| put(at + k, &format!("parts[{k}]"))).collect();
+    format!(
+        "{{ let parts = stream::pack({value}, {}, &mut kept); {}{rest}}} ",
+        parcel::stack_to_write(nested.is_deep),
+        put(at, "parts[0]")
+    )
+}
+
+/// It comes out of the stream `from`, which all such arguments of a call share.
+pub fn argument(a: &str, nested: &Nested) -> Argument {
+    let passed = match nested.passed {
+        Passed::ByValue => a.to_string(),
+        Passed::ByRef => format!("&{a}"),
+        Passed::AsSlice => format!("&{a}[..]"),
         // Inside the call, so that an operation that goes on after it can have the texts and what borrows them.
-        Passed::AsTexts => format!("&{name}.iter().map(rt::string::String::as_str).collect::<rt::vec::Vec<&str>>()[..]"),
+        Passed::AsTexts => format!("&{a}.iter().map(rt::string::String::as_str).collect::<rt::vec::Vec<&str>>()[..]"),
     };
-    (value, taken)
+    let prepared = format!("let {a} = <{} as stream::Data>::get(&mut from);", nested.source);
+    Argument { declared: String::new(), prepared, passed, moves: false }
+}
+
+/// A struct or an enum in the view.
+pub fn definition(krate: &Crate, definition: &Definition) -> String {
+    let Definition { name, is_enum, variants, .. } = definition;
+    let fields = |fields: &[(String, String, Data)]| {
+        let one = |(name, _, data): &(String, String, Data)| {
+            format!(r#"{{"name": {}, "type": {}}}"#, string(name), data_use(data))
+        };
+        list(fields.iter().map(one))
+    };
+    let recursive = krate.data.iter().any(|d| d.is_recursive && d.name == *name);
+    let recursive = if recursive { r#", "recursive": true"# } else { "" };
+    let key = format!(r#", "stream": true{recursive}{}"#, key_mark(krate, name));
+    if !is_enum {
+        let fields = fields(&variants[0].fields);
+        return format!(r#"{{"name": {}, "kind": "struct", "fields": {fields}{key}}}"#, string(name));
+    }
+    let variants = variants.iter().map(|v| variant(&v.name, fields(&v.fields)));
+    format!(r#"{{"name": {}, "kind": "enum", "variants": {}{key}}}"#, string(name), list(variants))
+}
+
+/// The type of a value in the view, where it is used.
+pub fn json(nested: &Nested) -> String {
+    format!(r#"{{"kind": "stream", "of": {}}}"#, data_use(&nested.data))
+}
+
+/// `flat` also tells such a list from one that has a take function.
+pub fn json_of_list(of: String, flat: bool) -> String {
+    format!(r#"{{"kind": "vec", "of": {of}, "flat": {flat}}}"#)
+}
+
+pub fn json_of_box(of: String) -> String {
+    format!(r#"{{"kind": "box", "of": {of}}}"#)
+}
+
+pub fn json_of_map(key: String, value: String, sorted: bool) -> String {
+    format!(r#"{{"kind": "map", "key": {key}, "value": {value}, "sorted": {sorted}}}"#)
+}
+
+pub fn json_of_set(of: String, sorted: bool) -> String {
+    format!(r#"{{"kind": "set", "of": {of}, "sorted": {sorted}}}"#)
 }

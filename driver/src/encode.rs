@@ -17,63 +17,45 @@
 //!
 //! Of a result, the first word is returned and the others go to memory (see [`crate::wrappers`]).
 //!
-//! The functions here return Rust source.
+//! The functions here return Rust source. Each asks one thing of all kinds of values, and every answer is in the module of its
+//! kind.
 
-use crate::erased;
-use crate::kinds::serde::make as serde;
-use crate::parcel;
-use crate::subset::{Plain, PlainKind, Shape, Variant};
-use std::fmt::Write;
+pub mod fields;
+
+use crate::kinds::{
+    data::make as data, element::make as element, object::make as object, outcome::make as outcome, place::make as place,
+    plain::make as plain_type, rows::make as rows, scalar::make as scalar, serde::make as serde, slice::make as slice,
+    text::make as text,
+};
+use crate::subset::Shape;
+
+/// Of a `&` or a `&mut` in a result, whatever it leads to.
+const ADDRESS: usize = 1;
 
 pub fn words(shape: &Shape) -> usize {
     match shape {
-        Shape::Scalar(_) | Shape::Ref { .. } => 1,
-        Shape::Slice { mutable, element } if *mutable || element.holds_element() => 3,
-        Shape::Str | Shape::Slice { .. } => 2,
-        Shape::String | Shape::Vec(_) | Shape::Message { .. } | Shape::Values { .. } | Shape::Rows(_) => 3,
-        Shape::Object(_) => 0,
-        Shape::Element { .. } => erased::WORDS,
+        Shape::Scalar(_) => scalar::WORDS,
+        Shape::Str => text::LENT_WORDS,
+        Shape::String => text::WORDS,
+        Shape::Slice { mutable, element } => slice::words(*mutable, element),
+        Shape::Vec(_) | Shape::Values { .. } => slice::LIST_WORDS,
+        Shape::Message { .. } => outcome::WORDS,
+        Shape::Rows(_) => rows::WORDS,
+        Shape::Object(_) => object::WORDS,
+        Shape::Ref { .. } => ADDRESS,
+        Shape::Element { .. } => element::WORDS,
         Shape::Value { .. } => serde::WORDS,
-        Shape::Nested(_) => parcel::WORDS,
+        Shape::Nested(_) => data::WORDS,
+        Shape::Plain(plain) => fields::words(plain),
+        Shape::Copied(shape) | Shape::Cow(shape) => words(shape),
         Shape::Definition(_) => unreachable!("no use of a type"),
         Shape::Closure(_) => unreachable!("only a parameter"),
-        Shape::Copied(shape) | Shape::Cow(shape) => words(shape),
-        Shape::Plain(plain) => {
-            let fields = |v: &Variant| v.fields.iter().map(|f| words(&f.shape)).sum::<usize>();
-            plain.is_tagged() as usize + plain.variants.iter().map(fields).max().unwrap_or(0)
-        }
     }
 }
 
 /// Whether the first word says which variant it is.
 pub fn is_tagged(shape: &Shape) -> bool {
     matches!(shape, Shape::Plain(plain) if plain.is_tagged())
-}
-
-impl Plain {
-    fn is_tagged(&self) -> bool {
-        matches!(self.kind, PlainKind::Enum(_) | PlainKind::Option | PlainKind::Ordering | PlainKind::Bound | PlainKind::Parts(_))
-    }
-
-    /// A variant as a pattern or an expression, with `field(i)` for its i-th field.
-    fn source(&self, variant: &Variant, field: impl Fn(usize) -> String) -> String {
-        let all: String = (0..variant.fields.len()).map(|i| field(i) + ", ").collect();
-        match self.kind {
-            PlainKind::Unit => return "()".into(),
-            PlainKind::Tuple => return format!("({all})"),
-            PlainKind::Array | PlainKind::Several => return format!("[{all}]"),
-            _ => {}
-        }
-        let fields = variant.fields.iter().enumerate().map(|(i, f)| format!("{}: {}", f.ident, field(i)));
-        format!("{} {{ {} }}", variant.path, fields.collect::<Vec<_>>().join(", "))
-    }
-}
-
-/// Where each field of a variant starts, for a value whose words start at `at`.
-fn field_offsets(plain: &Plain, variant: &Variant, at: usize) -> Vec<usize> {
-    let first = at + plain.is_tagged() as usize;
-    let after = |i: usize| variant.fields[..i].iter().map(|f| words(&f.shape)).sum::<usize>();
-    (0..variant.fields.len()).map(|i| first + after(i)).collect()
 }
 
 /// Statement that stores word number `at` of a result.
@@ -90,6 +72,11 @@ pub fn hand_over(at: usize, buffer: &str) -> String {
     format!("{{ let parts = hand_over({buffer}); {parts}}} ")
 }
 
+/// Statements for what is lent as it is in memory: where it starts, and how long it is.
+pub fn put_slice(value: &str, at: usize) -> String {
+    put(at, &format!("{value}.as_ptr() as usize as u64")) + &put(at + 1, &format!("{value}.len() as u64"))
+}
+
 /// Statements that move the value of the variable `value` into words from number `at` on (word 0 is the variable
 /// `word`, the others are in `out`), and its objects into `slot0`, `slot1`, .. in the order of the type. `slots`
 /// counts them.
@@ -98,190 +85,89 @@ pub fn hand_over(at: usize, buffer: &str) -> String {
 /// Blood after status 0 or 1. Only printing and dropping an error can panic, and it has no other parts.
 pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> String {
     match shape {
-        Shape::Scalar("f32" | "f64") => put(at, &format!("{value}.to_bits() as u64")),
-        Shape::Scalar("duration") => put(at, &format!("nanoseconds(&{value})")),
-        Shape::Scalar(_) => put(at, &format!("{value} as u64")),
-        // Where the first value is, how many there are, and how far apart.
-        Shape::Slice { mutable: true, element } => {
-            let first = match **element {
-                Shape::Element { number, .. } => format!("<{} as Value>::address_mut(first)", erased::path(number)),
-                _ => "rt::ptr::from_mut(first) as usize as u64".into(),
-            };
-            format!(
-                "{{ let all = {value}; let step = rt::mem::size_of_val(all).checked_div(all.len()).unwrap_or(0); {}{}{}}} ",
-                put(at + 1, "all.len() as u64"),
-                put(at + 2, "step as u64"),
-                put(at, &format!("all.first_mut().map_or(0, |first| {first})")),
-            )
-        }
-        Shape::Slice { element, .. } if element.holds_element() => {
-            let Shape::Element { number, .. } = **element else { unreachable!("a slice of values") };
-            let ty = erased::path(number);
-            put(at, &format!("{value}.first().map_or(0, |first| <{ty} as Value>::address(first))"))
-                + &put(at + 1, &format!("{value}.len() as u64"))
-                + &put(at + 2, &format!("rt::mem::size_of::<{ty}>() as u64"))
-        }
-        Shape::Str | Shape::Slice { .. } => {
-            put(at, &format!("{value}.as_ptr() as usize as u64"))
-                + &put(at + 1, &format!("{value}.len() as u64"))
-        }
-        Shape::String | Shape::Vec(_) => hand_over(at, &buffer(shape, value)),
-        Shape::Cow(owned) => encode(owned, &format!("{value}.into_owned()"), at, slots),
-        Shape::Message { has_display, .. } => {
-            let format = if *has_display { "{e}" } else { "{e:?}" };
-            hand_over(at, &format!("text_of({value}, |e| rt::format!(\"{format}\")).into_bytes()"))
-        }
+        Shape::Scalar(name) => scalar::encode(name, value, at),
+        Shape::Str => text::encode_lent(value, at),
+        Shape::String => text::encode(value, at),
+        Shape::Cow(owned) => text::encode_cow(owned, value, at, slots),
+        Shape::Slice { mutable: true, element } => place::encode_all(element, value, at),
+        Shape::Slice { mutable: false, element } => slice::encode(element, value, at),
+        Shape::Vec(of) => slice::encode_numbers(of, value, at),
+        Shape::Values { number, .. } => slice::encode_values(*number, value, at),
+        Shape::Message { has_display, .. } => outcome::encode(*has_display, value, at),
+        Shape::Object(_) => object::encode(value, slots),
+        Shape::Rows(row) => rows::encode(row, value, at, slots),
+        Shape::Element { .. } => element::encode(value, at),
         Shape::Value { of, list, .. } => serde::encode(*of, *list, value, at),
-        Shape::Object(_) => {
-            *slots += 1;
-            format!("slot{}.write({value}); ", *slots - 1)
-        }
-        Shape::Values { number, .. } => {
-            let parts: String = (0..3).map(|k| put(at + k, &format!("parts[{k}]"))).collect();
-            format!("{{ let parts = <{}>::give_list({value}); {parts}}} ", erased::path(*number))
-        }
-        Shape::Rows(of) => {
-            // The first word of the block is not used, so no word of a row is the `word` of a result.
-            let row = encode(of, "value", 1, slots);
-            format!(
-                "{{ let all = {value}; let count = all.len(); let mut rows = rt::vec![0u64; 1 + count * {width}]; \
-                 for (i, value) in all.into_iter().enumerate() \
-                 {{ let out = rows.as_mut_ptr().add(i * {width}); {row}}} \
-                 let parts = hand_over(rows); {}{}{}}} ",
-                put(at, "parts[0]"),
-                put(at + 1, "count as u64"),
-                put(at + 2, "parts[2]"),
-                width = words(of),
-            )
-        }
-        Shape::Element { .. } if at == 0 => format!("word = {value}.give(out); "),
-        Shape::Element { .. } => format!("{value}.give_all(out.add({at})); "),
-        Shape::Ref { mutable: true, to } if matches!(**to, Shape::Element { .. }) => {
-            put(at, &format!("{value}.address_mut()"))
-        }
-        Shape::Ref { mutable: false, to } if matches!(**to, Shape::Element { .. }) => {
-            put(at, &format!("{value}.address()"))
-        }
+        Shape::Nested(nested) => data::encode(nested, value, at),
+        Shape::Ref { mutable: true, to } => place::encode(to, value, at),
+        Shape::Ref { mutable: false, to } => encode_lent(to, value, at),
+        Shape::Copied(copied) => plain_type::encode_copied(copied, value, at, slots),
+        Shape::Plain(plain) => fields::encode(plain, value, at, slots, Shape::clone),
         Shape::Definition(_) => unreachable!("no use of a type"),
         Shape::Closure(_) => unreachable!("only a parameter"),
-        Shape::Nested(nested) => {
-            let rest: String = (1..parcel::WORDS).map(|k| put(at + k, &format!("parts[{k}]"))).collect();
-            format!(
-                "{{ let parts = stream::pack({value}, {}, &mut kept); {}{rest}}} ",
-                parcel::stack_to_write(nested.is_deep),
-                put(at, "parts[0]")
-            )
-        }
-        Shape::Ref { mutable: true, .. } => put(at, &format!("rt::ptr::from_mut({value}) as usize as u64")),
-        Shape::Ref { .. } => put(at, &format!("rt::ptr::from_ref({value}) as usize as u64")),
-        // `value` is a `&`. So are the fields that a pattern finds behind it.
-        Shape::Copied(copied) => match &**copied {
-            Shape::Plain(plain) => {
-                encode_plain(plain, value, at, slots, |f| Shape::Copied(Box::new(f.clone())))
-            }
-            copied => encode(copied, &format!("(*{value})"), at, slots),
-        },
-        Shape::Plain(plain) => encode_plain(plain, value, at, slots, Shape::clone),
+    }
+}
+
+/// The same for a `&` that stays one: the address of what it leads to.
+fn encode_lent(to: &Shape, value: &str, at: usize) -> String {
+    match to {
+        Shape::Element { .. } => element::encode_lent(value, at),
+        Shape::Object(_)
+        | Shape::Scalar(_)
+        | Shape::Str
+        | Shape::Slice { .. }
+        | Shape::String
+        | Shape::Vec(_)
+        | Shape::Cow(_)
+        | Shape::Message { .. }
+        | Shape::Plain(_)
+        | Shape::Ref { .. }
+        | Shape::Copied(_)
+        | Shape::Values { .. }
+        | Shape::Rows(_)
+        | Shape::Value { .. }
+        | Shape::Nested(_)
+        | Shape::Definition(_)
+        | Shape::Closure(_) => object::encode_lent(value, at),
     }
 }
 
 /// The `Vec` that Blood takes over for the `String` or the `Vec` `value`.
 pub fn buffer(shape: &Shape, value: &str) -> String {
     match shape {
-        Shape::String => format!("{value}.into_bytes()"),
-        Shape::Vec("usize") => format!("widened({value}, |x| x as u64)"),
-        Shape::Vec("isize") => format!("widened({value}, |x| x as i64)"),
-        Shape::Vec(_) => value.into(),
+        Shape::String => text::buffer(value),
+        Shape::Vec(of) => slice::buffer(of, value),
         _ => unreachable!("owns no buffer"),
     }
-}
-
-/// `field` says how the variable that a pattern binds to a field crosses.
-fn encode_plain(
-    plain: &Plain,
-    value: &str,
-    at: usize,
-    slots: &mut usize,
-    field: impl Fn(&Shape) -> Shape,
-) -> String {
-    let mut arms = String::new();
-    for (number, variant) in plain.variants.iter().enumerate() {
-        let _ = write!(arms, "{} => {{ ", plain.source(variant, |i| format!("f{i}")));
-        if plain.is_tagged() {
-            arms += &put(at, &number.to_string());
-        }
-        for (i, offset) in field_offsets(plain, variant, at).into_iter().enumerate() {
-            arms += &encode(&field(&variant.fields[i].shape), &format!("f{i}"), offset, slots);
-        }
-        arms += "} ";
-    }
-    // The crate may say that there are more to come, and then rustc wants to hear about them.
-    if let PlainKind::Parts(_) = plain.kind {
-        arms += "#[allow(unreachable_patterns)] _ => rt::unreachable!() ";
-    }
-    format!("match {value} {{ {arms}}} ")
 }
 
 /// An expression for the plain value whose words start at `at` in the array `words`. It returns from the wrapper,
 /// as a panic does, if the words are no such value.
 pub fn decode(shape: &Shape, words: &str, at: usize) -> String {
     match shape {
-        Shape::Scalar(name) => decode_scalar(name, &format!("{words}[{at}]")),
-        Shape::Element { number, .. } => element("take", *number, &format!("{words}.as_ptr().add({at})")),
-        Shape::Values { number, .. } => element("take_list", *number, &format!("{words}.as_ptr().add({at})")),
-        Shape::String => format!("rt::string::String::from_utf8_unchecked(given_list::<u8>({words}[{at}], {words}[{}]))", at + 1),
-        Shape::Vec(of @ ("usize" | "isize")) => {
-            let from = if *of == "usize" { "u64" } else { "i64" };
-            format!("given_sized::<{of}, {from}>({words}[{at}], {words}[{}])", at + 1)
-        }
-        Shape::Vec(of) => format!("given_list::<{of}>({words}[{at}], {words}[{}])", at + 1),
-        Shape::Rows(row) => format!(
-            "{{ let (block, count) = ({words}[{at}], {words}[{}] as usize); let mut all = rt::vec::Vec::with_capacity(count); \
-             for i in 0..count {{ let words = &*(block as usize as *const [u64; {}]).add(i); all.push({}); }} \
-             end_block(block); all }}",
-            at + 1,
-            self::words(row),
-            decode(row, "words", 0)
-        ),
-        Shape::Plain(plain) => {
-            let source = |variant: &Variant| {
-                let offsets = field_offsets(plain, variant, at);
-                plain.source(variant, |i| decode(&variant.fields[i].shape, words, offsets[i]))
-            };
-            if !plain.is_tagged() {
-                return source(&plain.variants[0]);
-            }
-            let arms =
-                plain.variants.iter().enumerate().map(|(number, v)| format!("{number} => {}, ", source(v)));
-            format!("match {words}[{at}] {{ {}_ => return PANICKED }}", arms.collect::<String>())
-        }
-        _ => unreachable!("only plain values are passed as words"),
+        Shape::Scalar(name) => scalar::decode(name, &format!("{words}[{at}]")),
+        Shape::String => text::decode(words, at),
+        Shape::Vec(of) => slice::decode_numbers(of, words, at),
+        Shape::Values { number, .. } => slice::decode_values(*number, words, at),
+        Shape::Element { number, .. } => element::decode(*number, words, at),
+        Shape::Rows(row) => rows::decode(row, words, at),
+        Shape::Plain(plain) => fields::decode(plain, words, at),
+        Shape::Str
+        | Shape::Slice { .. }
+        | Shape::Cow(_)
+        | Shape::Message { .. }
+        | Shape::Object(_)
+        | Shape::Ref { .. }
+        | Shape::Copied(_)
+        | Shape::Value { .. }
+        | Shape::Nested(_)
+        | Shape::Definition(_)
+        | Shape::Closure(_) => unreachable!("only plain values are passed as words"),
     }
 }
 
 /// What an expression of [`decode`] does with words that are no value.
 pub const REFUSED: &str = "return PANICKED";
-
-/// An expression for the value of Blood whose words start at `from`.
-pub fn element(how: &str, number: usize, from: &str) -> String {
-    format!("<{}>::{how}(g{number}, {from})", erased::path(number))
-}
-
-fn decode_scalar(name: &str, word: &str) -> String {
-    match name {
-        "bool" => format!("{word} != 0"),
-        "char" => format!(
-            "match char::from_u32({word} as u32) \
-             {{ rt::option::Option::Some(c) => c, rt::option::Option::None => return PANICKED }}"
-        ),
-        "duration" => format!("duration({word})"),
-        "f32" => format!("f32::from_bits({word} as u32)"),
-        "f64" => format!("f64::from_bits({word})"),
-        "usize" => checked("usize", "u64", word),
-        "isize" => checked("isize", "i64", &format!("{word} as i64")),
-        _ => format!("{word} as {name}"),
-    }
-}
 
 /// A 64-bit number as `usize` or `isize`, or status 2 if the target's pointers are too small for it.
 pub fn checked(to: &str, from: &str, value: &str) -> String {

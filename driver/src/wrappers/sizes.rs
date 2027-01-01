@@ -28,7 +28,17 @@ pub fn takes(shape: &Shape, p: usize) -> bool {
         Shape::Ref { to, .. } | Shape::Slice { element: to, .. } | Shape::Rows(to) => takes(to, p),
         Shape::Closure(closure) => closure.answers().any(|answer| takes(&answer.shape, p)),
         Shape::Plain(plain) => plain.variants.iter().flat_map(|v| &v.fields).any(|f| takes(&f.shape, p)),
-        _ => false,
+        Shape::Scalar(_)
+        | Shape::Str
+        | Shape::String
+        | Shape::Vec(_)
+        | Shape::Cow(_)
+        | Shape::Message { .. }
+        | Shape::Object(_)
+        | Shape::Copied(_)
+        | Shape::Value { .. }
+        | Shape::Nested(_)
+        | Shape::Definition(_) => false,
     }
 }
 

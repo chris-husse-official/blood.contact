@@ -31,7 +31,7 @@ mod stack;
 pub use self::stack::{margin, recursive};
 
 use crate::kinds::data::make as data;
-use crate::subset::{Crate, Data, Definition, Foreign};
+use crate::subset::{Crate, Definition, Foreign};
 use crate::view::string;
 use crate::wrappers::extern_function;
 use std::fmt::Write;
@@ -93,40 +93,4 @@ fn stack_to_read(is_deep: bool) -> &'static str {
 /// How far down it may be used to write a result.
 pub fn stack_to_write(is_deep: bool) -> &'static str {
     if is_deep { "stream::stack_to_write()" } else { "0" }
-}
-
-impl Data {
-    /// The type for the view.
-    pub fn json(&self, named: &dyn Fn(&str) -> String) -> String {
-        let of = |kind: &str, of: &Data| format!(r#"{{"kind": "{kind}", "of": {}}}"#, of.json(named));
-        match self {
-            Data::Unit => r#"{"kind": "unit"}"#.into(),
-            Data::Scalar(name) => format!(r#"{{"kind": "{name}"}}"#),
-            Data::String => r#"{"kind": "string"}"#.into(),
-            // `flat` also tells such a list from one that has a take function.
-            Data::List { of: element, flat } => {
-                format!(r#"{{"kind": "vec", "of": {}, "flat": {flat}}}"#, element.json(named))
-            }
-            Data::Boxed(inner) => of("box", inner),
-            Data::Option(some) => of("option", some),
-            Data::Result(ok, error) => {
-                format!(r#"{{"kind": "result", "ok": {}, "error": {}}}"#, ok.json(named), error.json(named))
-            }
-            Data::Tuple(parts) => {
-                let parts: Vec<_> = parts.iter().map(|part| part.json(named)).collect();
-                format!(r#"{{"kind": "tuple", "parts": [{}]}}"#, parts.join(", "))
-            }
-            Data::Array(element, len) => {
-                format!(r#"{{"kind": "array", "of": {}, "len": {len}}}"#, element.json(named))
-            }
-            Data::Map { key, value, sorted } => {
-                let (key, value) = (key.json(named), value.json(named));
-                format!(r#"{{"kind": "map", "key": {key}, "value": {value}, "sorted": {sorted}}}"#)
-            }
-            Data::Set { of: element, sorted } => {
-                format!(r#"{{"kind": "set", "of": {}, "sorted": {sorted}}}"#, element.json(named))
-            }
-            Data::Named(name) => named(name),
-        }
-    }
 }

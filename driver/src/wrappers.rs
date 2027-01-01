@@ -44,17 +44,19 @@ mod allocator;
 mod runtime;
 mod sizes;
 
-pub use self::sizes::{sized_function, takes};
-
-use self::sizes::for_each_size;
-use crate::closures;
-use crate::encode::{buffer, checked, decode, encode, words};
-use crate::erased;
-use crate::kinds::{data::make as data, element::make as element, exact::make as exact, serde::make as serde};
+pub use self::sizes::{for_each_size, sized_function, takes};
 pub use crate::kinds::serde::make::{SERDE, future};
+
+use crate::closures;
+use crate::encode::{checked, decode, encode, words};
+use crate::kinds::{
+    array::make as array, data::make as data, element::make as element, exact::make as exact, object::make as object,
+    option::make as option, outcome::make as outcome, place::make as place, rows::make as rows, scalar::make as scalar,
+    serde::make as serde, slice::make as slice, text::make as text,
+};
 use crate::operations::operations;
 use crate::parcel;
-use crate::subset::{Crate, Function, Nested, Object, Shape, is_loose};
+use crate::subset::{Crate, Function, Object, Shape};
 use std::fmt::Write;
 
 /// A plain value or a `Copy` object of more words than this is passed as a pointer to them.
@@ -69,7 +71,7 @@ pub fn module(krate: &Crate) -> String {
     }
     for shape in &krate.types {
         if let Shape::Object(object) = shape {
-            source += &drop_wrapper(object, krate).unwrap_or_default();
+            source += &object::drop_wrapper(object, krate).unwrap_or_default();
         }
     }
     if krate.uses_streams() {
@@ -87,7 +89,7 @@ pub fn module(krate: &Crate) -> String {
                 symbol,
                 krate,
                 |i, shape| {
-                    if i == 0 { lent_self(shape) } else { argument(i, shape) }
+                    if i == 0 { place::lent_self(shape) } else { argument(i, shape) }
                 },
             );
         }
@@ -102,35 +104,8 @@ pub fn module(krate: &Crate) -> String {
     source + "}\n"
 }
 
-fn drop_wrapper(Object { path, drop_symbol, elements, size, align, .. }: &Object, krate: &Crate) -> Option<String> {
-    let drop_symbol = drop_symbol.as_ref()?;
-    let enter = entered(krate);
-    if !elements.is_empty() {
-        // The size is from the first run, which has another `Any`: see `erased.rs`.
-        let mut body = format!(
-            "            const {{ rt::assert!(rt::mem::size_of::<{path}>() <= {size} && rt::mem::align_of::<{path}>() <= {align}) }};\n"
-        );
-        // A value of this type can be dropped while a function runs that makes values of another one.
-        for (p, _) in elements.iter().enumerate().filter(|(_, e)| e.is_made()) {
-            let _ = writeln!(body, "            let _making{p} = crate::__blood_any::expect_none::<{p}>();");
-        }
-        body += &format!("            {enter}\n");
-        body += "            unsafe { rt::ptr::drop_in_place(object) }; Reply { status: 0, word: 0 }\n";
-        let declared = [format!("object: *mut {path}")];
-        return Some(for_each_size(drop_symbol, elements, &krate.exact, &declared, &body));
-    }
-    Some(format!(
-        "
-    #[unsafe(no_mangle)]
-    pub extern \"C\" fn {drop_symbol}(object: *mut {path}) -> Reply {{
-        guard(|| {{ {enter} unsafe {{ rt::ptr::drop_in_place(object) }}; Reply {{ status: 0, word: 0 }} }})
-    }}
-"
-    ))
-}
-
 /// Runs the crate's function that gets the thread ready, if there is one.
-fn entered(krate: &Crate) -> String {
+pub fn entered(krate: &Crate) -> String {
     krate.enter.as_ref().map(|path| format!("{path}();")).unwrap_or_default()
 }
 
@@ -154,177 +129,86 @@ impl Argument {
     }
 }
 
+/// For the parameter number `i`, whose variable is `a<i>`.
 pub fn argument(i: usize, shape: &Shape) -> Argument {
-    let a = format!("a{i}");
-    let new = |declared: String, prepared: String| Argument::new(&a, declared, prepared);
     if let Some(some) = shape.optional() {
-        // The value itself has to outlive the `if` that makes it.
-        let (some, passed) = match some {
-            Shape::Ref { to, .. } if in_registers(to).is_some() => (&**to, format!("{a}.as_ref()")),
-            Shape::Slice { element, .. } if element.holds_element() => (some, format!("{a}.as_deref()")),
-            some => (some, a.clone()),
-        };
-        let Argument { declared, prepared, moves, .. } = argument(i, some);
-        return Argument {
-            declared: format!("{a}_some: bool, {declared}"),
-            prepared: format!(
-                "let {a} = if {a}_some {{ {prepared} rt::option::Option::Some({a}) }} \
-                 else {{ rt::option::Option::None }};"
-            ),
-            passed,
-            moves,
-        };
+        return option::argument(i, some);
     }
-    if let (Shape::Object(object), Some(count)) = (shape, in_registers(shape)) {
-        // Padding has no value, and a `u64` may not say that of itself.
-        let names: Vec<_> = (0..count).map(|k| format!("{a}_{k}")).collect();
-        let declared =
-            names.iter().map(|name| format!("{name}: rt::mem::MaybeUninit<u64>")).collect::<Vec<_>>();
-        let words = names.join(", ");
-        let read = format!("let words = [{words}]; words.as_ptr().cast::<{}>().read_unaligned()", object.path);
-        return new(declared.join(", "), read);
-    }
-    let len = checked("usize", "u64", &format!("{a}_len"));
+    let a = &format!("a{i}");
     match shape {
-        Shape::Scalar("usize") => new(format!("{a}: u64"), checked("usize", "u64", &a)),
-        Shape::Scalar("isize") => new(format!("{a}: i64"), checked("isize", "i64", &a)),
-        Shape::Scalar(name) if !is_loose(name) => new(format!("{a}: {name}"), a.clone()),
-        // Blood's `str` is always UTF-8.
-        Shape::Str => new(
-            format!("{a}: *const u8, {a}_len: u64"),
-            format!("rt::str::from_utf8_unchecked(slice({a}, {len}))"),
-        ),
-        Shape::Slice { mutable, element } if element.holds_element() => {
-            let Shape::Element { number, .. } = **element else { unreachable!("refused as an element") };
-            let (how, mutable, lent) =
-                if *mutable { ("change_list", "mut ", "&mut *") } else { ("lend_list", "", "&*") };
-            // Blood has an address as a number of 64 bits, on every target.
-            let list = crate::encode::element(how, number, &format!("{a} as usize as *const u64, {len}"));
-            Argument {
-                prepared: format!("let {mutable}{a} = unsafe {{ {list} }};"),
-                passed: format!("{lent}{a}"),
-                ..new(format!("{a}: u64, {a}_len: u64"), String::new())
-            }
+        Shape::Scalar(name) => scalar::argument(a, name),
+        Shape::Str => text::argument_lent(a),
+        Shape::String => text::argument(a),
+        Shape::Slice { mutable, element } => slice::argument(a, *mutable, element),
+        Shape::Vec(of) => slice::argument_numbers(a, of),
+        Shape::Values { number, .. } => slice::argument_values(a, *number),
+        Shape::Plain(_) => {
+            let (declared, prepared) = in_words(a, shape);
+            Argument { moves: shape.holds_element(), ..Argument::new(a, declared, prepared) }
         }
-        Shape::Slice { mutable, element } => {
-            let element = match &**element {
-                Shape::Scalar(name) => name,
-                Shape::Plain(plain) => plain.variants[0].path.as_str(),
-                _ => unreachable!("refused as an element"),
-            };
-            let (pointer, make) = if *mutable { ("*mut", "slice_mut") } else { ("*const", "slice") };
-            new(format!("{a}: {pointer} {element}, {a}_len: u64"), format!("{make}({a}, {len})"))
-        }
-        Shape::Plain(_) | Shape::Scalar(_) => {
-            let (declared, prepared) = plain_argument(&a, shape);
-            Argument { moves: shape.holds_element(), ..new(declared, prepared) }
-        }
-        Shape::String => new(
-            format!("{a}: *const u8, {a}_len: u64"),
-            format!("rt::string::String::from(rt::str::from_utf8_unchecked(slice({a}, {len})))"),
-        ),
-        Shape::Vec(element) => {
-            let (in_blood, copy) = match *element {
-                "usize" => ("u64", "sized::<usize, u64>"),
-                "isize" => ("i64", "sized::<isize, i64>"),
-                element => (element, "<[_]>::to_vec"),
-            };
-            new(format!("{a}: *const {in_blood}, {a}_len: u64"), format!("{copy}(slice({a}, {len}))"))
-        }
-        Shape::Nested(Nested { source, passed, .. }) => {
-            let (value, passed) = data::argument(source, *passed, &a);
-            let prepared = format!("let {a} = {value};");
-            Argument { declared: String::new(), prepared, passed, moves: false }
-        }
-        Shape::Closure(closure) => closures::argument(&a, closure),
+        Shape::Object(object) => object::argument(a, object),
+        Shape::Element { number, .. } => element::argument(a, *number),
+        Shape::Rows(_) => rows::argument(a, shape),
+        Shape::Value { of, owned, list } => serde::argument(a, *of, *owned, *list),
+        Shape::Nested(nested) => data::argument(a, nested),
+        Shape::Closure(closure) => closures::argument(a, closure),
+        Shape::Ref { mutable: true, to } => place::argument(i, to),
+        Shape::Ref { mutable: false, to } => lent(i, to),
         Shape::Message { .. } | Shape::Copied(_) | Shape::Cow(_) | Shape::Definition(_) => {
             unreachable!("refused as a parameter")
         }
-        Shape::Element { number, .. } => {
-            Argument { moves: true, ..new(format!("{a}: *const u64"), crate::encode::element("take", *number, &a)) }
-        }
-        Shape::Rows(_) => {
-            let (declared, prepared) = plain_argument(&a, shape);
-            Argument { moves: true, ..new(declared, prepared) }
-        }
-        Shape::Values { number, .. } => {
-            Argument { moves: true, ..new(format!("{a}: *const u64"), crate::encode::element("take_list", *number, &a)) }
-        }
-        Shape::Value { of, owned, list } => serde::argument(&a, *of, *owned, *list),
-        Shape::Object(object) => {
-            Argument { moves: true, ..new(format!("{a}: *mut {}", object.path), format!("{a}.read()")) }
-        }
-        Shape::Ref { mutable: true, to } if matches!(**to, Shape::String | Shape::Vec(_)) => {
-            let Argument { declared, prepared, .. } = argument(i, to);
-            Argument {
-                declared: format!("{declared}, {a}_out: *mut [u64; 3]"),
-                // A future takes what it uses, and the list has to be here afterwards.
-                prepared: prepared.replacen("let ", "let mut ", 1) + &format!(" let {a}_at = &mut {a};"),
-                passed: format!("{a}_at"),
-                moves: false,
-            }
-        }
-        // Rust has the list, and Blood gets what Rust makes of it.
-        Shape::Ref { mutable: true, to } if matches!(**to, Shape::Values { .. }) => {
-            let Argument { prepared, .. } = argument(i, to);
-            Argument {
-                prepared: prepared.replacen("let ", &format!("let {a}_out = {a}; let mut "), 1)
-                    // Nothing is left there if the call panics.
-                    + &format!(" unsafe {{ {a}_out.cast::<[u64; 3]>().write([0; 3]) }}; let {a}_at = &mut {a};"),
-                passed: format!("{a}_at"),
-                moves: true,
-                ..new(format!("{a}: *mut u64"), String::new())
-            }
-        }
-        Shape::Ref { mutable, to } => match &**to {
-            Shape::Object(object) if *mutable => {
-                new(format!("{a}: *mut {}", object.path), format!("&mut *{a}"))
-            }
-            Shape::Object(object) if in_registers(to).is_none() => {
-                new(format!("{a}: *const {}", object.path), format!("&*{a}"))
-            }
-            Shape::Object(_) => Argument { passed: format!("&{a}"), ..argument(i, to) },
-            // The value stays Blood's: it is a copy of its bits that the function sees, and nobody drops that.
-            Shape::Element { number, .. } => Argument {
-                passed: format!("&*{a}"),
-                ..new(format!("{a}: *const u64"), crate::encode::element("lent", *number, &a))
-            },
-            to if to.holds_element() => {
-                let (declared, prepared) = plain_argument(&a, to);
-                let prepared = format!("rt::mem::ManuallyDrop::new({{ {prepared} }})");
-                Argument { passed: format!("&*{a}"), ..new(declared, prepared) }
-            }
-            Shape::Value { .. } => Argument { passed: format!("&{a}"), ..argument(i, to) },
-            to => {
-                let (declared, prepared) = plain_argument(&a, to);
-                Argument { passed: format!("&{a}"), ..new(declared, prepared) }
-            }
-        },
     }
+}
+
+/// The same for a `&` to such a value.
+pub fn lent(i: usize, to: &Shape) -> Argument {
+    let a = &format!("a{i}");
+    match to {
+        Shape::Object(object) => object::argument_lent(a, object),
+        Shape::Element { number, .. } => element::argument_lent(a, *number),
+        Shape::Value { of, owned, list } => serde::argument_lent(a, *of, *owned, *list),
+        Shape::Scalar(_)
+        | Shape::Str
+        | Shape::Slice { .. }
+        | Shape::String
+        | Shape::Vec(_)
+        | Shape::Cow(_)
+        | Shape::Message { .. }
+        | Shape::Plain(_)
+        | Shape::Ref { .. }
+        | Shape::Copied(_)
+        | Shape::Values { .. }
+        | Shape::Rows(_)
+        | Shape::Nested(_)
+        | Shape::Definition(_)
+        | Shape::Closure(_) => lent_words(a, to),
+    }
+}
+
+/// Of a `&` to what crosses as words, Rust gets one to a copy.
+fn lent_words(a: &str, to: &Shape) -> Argument {
+    let (declared, prepared) = in_words(a, to);
+    if to.holds_element() {
+        // What stays Blood's in it, nobody drops.
+        let prepared = format!("rt::mem::ManuallyDrop::new({{ {prepared} }})");
+        return Argument { passed: format!("&*{a}"), ..Argument::new(a, declared, prepared) };
+    }
+    Argument { passed: format!("&{a}"), ..Argument::new(a, declared, prepared) }
+}
+
+/// The length that comes with the address `a`.
+pub fn length(a: &str) -> String {
+    checked("usize", "u64", &format!("{a}_len"))
 }
 
 /// How many words a `Copy` object crosses as, if it is small enough.
 pub fn in_registers(shape: &Shape) -> Option<usize> {
-    let Shape::Object(Object { drop_symbol: None, size, .. }) = shape else { return None };
-    let count = (*size as usize).div_ceil(8).max(1);
-    (count <= REGISTER_WORDS).then_some(count)
+    let Shape::Object(object) = shape else { return None };
+    object::in_registers(object)
 }
 
-/// `self` of a method on what Rust lent as `&mut`: a slot of Blood's that holds the address. Blood passes that as
-/// `mut`, so its checker sees that the object changes.
-fn lent_self(shape: &Shape) -> Argument {
-    let Shape::Ref { mutable: true, to } = shape else { unreachable!("only a `&mut self` method has one") };
-    let Shape::Object(object) = &**to else { unreachable!("only an object is lent as `&mut`") };
-    Argument {
-        declared: "a0: *mut u64".into(),
-        prepared: format!("let a0 = unsafe {{ &mut *(a0.read() as usize as *mut {}) }};", object.path),
-        passed: "a0".into(),
-        moves: false,
-    }
-}
-
-/// The C parameters for a plain value, and the expression that makes it from them.
-fn plain_argument(a: &str, shape: &Shape) -> (String, String) {
+/// The C parameters for a value that crosses as words, and the expression that makes it from them.
+pub fn in_words(a: &str, shape: &Shape) -> (String, String) {
     let count = words(shape);
     let decoded = decode(shape, "words", 0);
     if count > REGISTER_WORDS || shape.holds_element() {
@@ -337,12 +221,8 @@ fn plain_argument(a: &str, shape: &Shape) -> (String, String) {
 
 /// The variable `value` in the wrapper is the result of this.
 pub fn call(function: &Function, arguments: &[Argument]) -> String {
-    let mut all: Vec<String> = arguments.iter().map(|a| a.passed.clone()).collect();
-    for (at, len) in function.arrays.iter().rev() {
-        let array = format!("[{}]", all[*at..at + len].join(", "));
-        all.splice(*at..at + len, [array]);
-    }
-    let mut passed = all.join(", ");
+    let all = arguments.iter().map(|a| a.passed.clone()).collect();
+    let mut passed = array::joined(function, all).join(", ");
     if !function.through.is_empty() {
         passed = format!("{}({passed}", function.through).replacen(&arguments[0].passed, &format!("{})", arguments[0].passed), 1);
     }
@@ -374,7 +254,7 @@ fn wrapper(
         buffers(function),
         types(function),
         prepared(function, &arguments),
-        given_back(function),
+        place::given_back(function),
         stored(function)
     );
     if function.elements.is_empty() {
@@ -447,29 +327,6 @@ pub fn prepared(function: &Function, arguments: &[Argument]) -> String {
     body
 }
 
-/// The statements that hand each text or list that the call may have changed back to Blood.
-fn given_back(function: &Function) -> String {
-    let parameters = function.parameters.iter().enumerate();
-    let changed = parameters.clone().filter_map(|(i, (_, shape))| Some((i, shape.changed_buffer()?)));
-    let lists = parameters.filter_map(|(i, (_, shape))| match shape {
-        Shape::Ref { mutable: true, to } => match **to {
-            Shape::Values { number, .. } => Some((i, number)),
-            _ => None,
-        },
-        _ => None,
-    });
-    let lists = lists.fold(String::new(), |mut body, (i, number)| {
-        let list = format!("<{}>::give_list(a{i})", erased::path(number));
-        let _ = writeln!(body, "            unsafe {{ a{i}_out.cast::<[u64; 3]>().write({list}) }};");
-        body
-    });
-    changed.fold(String::new(), |mut body, (i, shape)| {
-        let buffer = buffer(shape, &format!("a{i}"));
-        let _ = writeln!(body, "            unsafe {{ a{i}_out.write(hand_over({buffer})) }};");
-        body
-    }) + &lists
-}
-
 /// The statement that has to come first if [`stored`] writes a stream.
 pub fn buffers(function: &Function) -> String {
     if function.gives_a_stream() { format!("            {}\n", parcel::KEPT) } else { String::new() }
@@ -483,19 +340,11 @@ pub fn stored(function: &Function) -> String {
         format!("{{ let mut word = 0; unsafe {{ {stored}}} Reply {{ status: {status}, word }} }}")
     };
     let result = store(&function.result, 0);
-    let turned = if function.is_turned {
-        "            let value = rt::option::Option::transpose(value);\n"
-    } else {
-        ""
-    };
+    let turned = if function.is_turned { outcome::TURNED } else { "" };
     turned.to_string()
         + &match &function.error {
             None => format!("            {result}\n"),
-            Some(error) => format!(
-                "            match value {{\n                rt::result::Result::Ok(value) => {result}\n                \
-             rt::result::Result::Err(value) => {}\n            }}\n",
-                store(error, 1)
-            ),
+            Some(error) => outcome::stored(&result, &store(error, 1)),
         }
 }
 
@@ -507,6 +356,20 @@ fn objects(shape: &Shape) -> Vec<&Object> {
         Shape::Plain(plain) => {
             plain.variants.iter().flat_map(|v| &v.fields).flat_map(|f| objects(&f.shape)).collect()
         }
-        _ => Vec::new(),
+        Shape::Scalar(_)
+        | Shape::Str
+        | Shape::Slice { .. }
+        | Shape::String
+        | Shape::Vec(_)
+        | Shape::Cow(_)
+        | Shape::Message { .. }
+        | Shape::Ref { .. }
+        | Shape::Element { .. }
+        | Shape::Values { .. }
+        | Shape::Rows(_)
+        | Shape::Value { .. }
+        | Shape::Nested(_)
+        | Shape::Definition(_)
+        | Shape::Closure(_) => Vec::new(),
     }
 }
