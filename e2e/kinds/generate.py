@@ -342,6 +342,11 @@ def b_show(x, inst, moved):
 # The state of a closure that Rust keeps. It has a text, so that what the closure gives could borrow from it.
 STATE = "(seed, pattern, long(seed))"
 
+# What the import calls its own locals. A parameter after the value has one of these names, and arrives as it was passed.
+NAMES = """a0 a1 answer all boxed call element error given0 given_words held held0 i inner item key len lent map n need number
+one out owner part0_0 parts place place0 reply room run said sent set size sizes slot some state status taken text this to
+token value value_words word0_0 words words0 x_words""".split()
+
 class Case:
     """One function: its source in Rust, and the lines of its test for one seed and pattern."""
     def __init__(self, place, x, i):
@@ -351,6 +356,7 @@ class Case:
         if "arr" in kinds(x): insts = [t for t in insts if t.copies]
         self.inst = insts[i % len(insts)]
         self.i = i
+        self.next = NAMES[i % len(NAMES)]
 
     def of(self, inst):
         self.inst = inst
@@ -408,7 +414,7 @@ class Case:
             body, gives = self.shown()
             is_async = "" if place == "param" else "async "
             wait = "" if place == "param" else "turn().await; "
-            return f"{attr}pub {is_async}fn {self.name}{self.generics()}(x: {rust(x, '')}) -> {gives} {{ {wait}{body} }}\n"
+            return f"{attr}pub {is_async}fn {self.name}{self.generics()}(x: {rust(x, '')}, {self.next}: u64) -> {gives} {{ assert_eq!({self.next}, 4242); {wait}{body} }}\n"
         if place == "change":
             body, gives = self.shown("old")
             params, setup, *_ = self.source_params()
@@ -476,10 +482,10 @@ class Case:
             # An `Option` or a tuple is of what is lent, and Blood has to say so.
             lent = [{"RefObj": "kinds.lent({})", "SliceT": "{}.view_of()", "SliceU64": "{}.view_of()"}.get(part[0], "{}") for part in x[1:]]
             if borrows(x) and x[0] == "opt":
-                lines.append(f"let got = if value is .Some(some) {{ {call}(.Some({lent[0].format('some')})) }} else {{ {call}(.None) }}")
+                lines.append(f"let got = if value is .Some(some) {{ {call}(.Some({lent[0].format('some')}), 4242) }} else {{ {call}(.None, 4242) }}")
             else:
                 given = f"({lent[0].format('value.0')}, {lent[1].format('value.1')})" if borrows(x) and x[0] == "pair" else f"{take}value"
-                lines.append(f"let got = {call}({given}){'.wait()' if place == 'param_started' else ''}")
+                lines.append(f"let got = {call}({given}, 4242){'.wait()' if place == 'param_started' else ''}")
             compare(self.said("got"), self.of_owned(y).show(made))
             if y != x and is_linear(y): lines.append(f"let _ = {self.of_owned(y).show('value')}")
             return lines
@@ -549,7 +555,11 @@ class Case:
             lines.append(f"let got = try {call}")
             lines.append(f"if move got is .{'Err' if place == 'error' else 'Ok'}(e) {{ {self.error_line(want)} }} else {{ assert false }}")
             return lines + after
-        lines.append(f"{{\n            let got = {call}")
+        lines.append("{")
+        if x[0] == "opt" and x[1][0] == "res" and (is_linear(x) or borrows(x) or has(x, "Ordering", "Copied")):
+            # Blood has it the other way round, unless it is data of any size: an error, or an `Option`.
+            lines += [f"let turned = try {call}", f"let got: {blood(x, self.inst.type)} = match move turned {{ .Ok(all) => match move all {{ .Some(ok) => .Some(.Ok({self.moved_if_linear()}ok)), .None => .None }}, .Err(e) => .Some(.Err(e.message)) }}"]
+        else: lines.append(f"let got = {call}")
         lines += self.compared("got", want)
         lines.append("}")
         return lines + after
@@ -566,6 +576,8 @@ class Case:
 
     def error_line(self, want):
         return f'same("{self.name}", pattern, {self.show("e")}, {want})'
+
+    def moved_if_linear(self): return "move " if is_linear(self.x) else ""
 
     def moved(self):
         """How a closure gets the value."""
@@ -663,7 +675,7 @@ def program(cases):
             krate += f"fn sh_{n}<T{bound}>(x: {rust(x, '')}, o: &mut Out<T>) {{ {r_show(x)} }}\n"
     for c in cases: krate += "\n" + c.rust()
     source = BLOOD_HEAD
-    source += '\npriv fn same(name: str, pattern: u64, got: str, want: str) needs { std.test.Asserts } { std.test.assert_msg(got == want, "$name, pattern $pattern\\n got: $got\\nwant: $want") }\n'
+    source += '\npriv fn same(name: str, pattern: u64, got: str, want: str) { assert "$name, pattern $pattern: $got" == "$name, pattern $pattern: $want" }\n'
     for inst in {c.inst.key: c.inst for c in cases}.values():
         source += f"\npriv fn el_{inst.key}(n: u64) -> {inst.type} needs {{ kinds.Rust }} {{ {inst.make} }}\n"
         source += f"priv fn shown_{inst.key}(x: {inst.type}) -> str needs {{ kinds.Rust }} {{ {inst.show} }}\n"
@@ -677,6 +689,7 @@ def program(cases):
             source += f"priv fn said_{n}_{key}{v}({m}x: {type}) -> str needs {{ kinds.Rust }} {{ let o = Out {{}}; sh_{n}_{key}{v}({m}x, mut o); o.all() }}\n"
     for c in cases:
         body = "\n".join("            " + line for line in c.blood())
+        if c.place.endswith("started"): body = "            // needs threads\n" + body
         source += f'\ntest "{c.name}" {{\n    provide {{ kinds.Rust }} {{\n        for pattern in 0u64..3 {{\n            let seed: u64 = 100\n{body}\n        }}\n    }}\n}}\n'
     return krate, source
 
@@ -689,23 +702,24 @@ def cases_of(depth, shard=(0, 1)):
     return [c for i, c in enumerate(cases) if i % of == at]
 
 def quick(refused):
-    """A few cases that together have each kind in each place, and each kind in each other one."""
-    seen, chosen = set(), []
-    def new(c):
-        inner = [c.x] if is_leaf(c.x) else [c.x, *c.x[1:]]
-        met = {(c.place, part[0]) for part in inner} | {(c.x[0], i, part[0]) for i, part in enumerate(c.x[1:]) if not is_leaf(c.x)}
-        return met - seen
-    # Whatever has most that is new comes first: the deeper ones.
+    """A few cases that together have each kind in each place, each kind in each other one, and each tuple, list and so on in
+    each other one in each place."""
+    def links(x): return set() if is_leaf(x) else {(x[0], i, part) for i, part in enumerate(x[1:])}.union(*(links(part) for part in x[1:]))
+    def met(c):
+        all = links(c.x)
+        return {(c.place, kind) for kind in kinds(c.x)} | {(a, i, b[0]) for a, i, b in all} | {(c.place, a, b[0]) for a, i, b in all if not is_leaf(b)}
+    seen, chosen, left = set(), [], [(c, met(c)) for c in cases_of(3) if c.name not in refused]
+    # Whatever has most that is new comes first.
     for least in (4, 3, 2, 1):
-        for c in cases_of(2):
-            if c.name in refused or len(new(c)) < least: continue
-            seen.update(new(c))
+        for c, all in left:
+            if len(all - seen) < least: continue
+            seen |= all
             chosen.append(c)
     return chosen
 
 def main():
     args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    args.add_argument("--quick", metavar="REFUSED", help="write the suite `kinds`, without what the `refused.tsv` of a run with `--depth 2` names")
+    args.add_argument("--quick", metavar="REFUSED", help="write the suite `kinds`, without what the `refused.tsv` of a run with `--depth 3 --shards all/32` names")
     args = args.parse_args()
     here = os.path.dirname(os.path.abspath(__file__))
     if not args.quick: return print(len(cases_of(1)), len(cases_of(2)), len(cases_of(3)), "cases of depth 1, 2 and 3")

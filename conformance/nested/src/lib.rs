@@ -141,6 +141,12 @@ pub fn mixed(first: Vec<String>, n: u8, tree: &Tree, name: &str, rest: &[String]
     format!("{} {n} {tree:?} {name}", list.join("+"))
 }
 
+/// The second parameter has the name that the import gives to what the box holds.
+#[cfg_attr(blood, blood::visible)]
+pub fn beside_a_box(a: Box<u64>, boxed: u64, some: Option<Box<(Box<u64>, u64)>>) -> String {
+    format!("{a} {boxed} {some:?}")
+}
+
 /// Texts and lists that Rust keeps.
 #[cfg_attr(blood, blood::visible)]
 pub fn joined(text: String, bytes: Vec<u8>, sizes: Vec<usize>, points: Vec<Point>) -> String {
