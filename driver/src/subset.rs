@@ -3,9 +3,9 @@
 //! The description holds no compiler types, so it outlives the analysis run.
 
 mod chosen;
-mod closures;
+pub mod closures;
 mod collector;
-mod data;
+pub use crate::kinds::data;
 mod description;
 mod elements;
 mod fills;
@@ -16,17 +16,17 @@ mod paths;
 mod refusal;
 mod returned;
 mod shape;
-mod values;
+use crate::kinds::serde::take as values;
 
 pub use self::collector::Collector;
-pub use self::data::{Data, Definition, Foreign, Nested, Passed};
+pub use crate::kinds::data::{Data, Definition, Foreign, Nested, Passed};
 pub use self::description::{Awaited, Crate, Function, Skipped, Start};
 pub use self::paths::{object_path, path_of, paths_from_root, spelled};
 pub use self::refusal::*;
 pub use self::shape::{Field, Object, Plain, PlainKind, Shape, Variant, is_given, is_loose, plain_parts, type_name};
-pub use self::values::Value;
+pub use crate::kinds::serde::take::Value;
 
-use self::data::NotData;
+use data::NotData;
 use self::instances::{Of, Offered};
 use crate::borrows;
 use crate::closures as calls;
@@ -176,7 +176,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     // ---- types
 
     /// What has to hold before [`Self::plain`] and [`Self::shape`] may look at the `i`-th exposed type.
-    fn check_type(&self, i: usize) {
+    pub fn check_type(&self, i: usize) {
         let (tcx, t) = (self.tcx, &self.types[i]);
         let error = |message: &str| self.error(t.span, t.name.as_str(), message);
         if t.alias.is_none() && tcx.generics_of(t.item).requires_monomorphization(tcx) {
@@ -209,7 +209,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     }
 
     /// How a type of another crate gets another name in Blood. `None` for one that the crate itself has named.
-    fn another_name(&self, t: &ExposedType) -> Option<String> {
+    pub fn another_name(&self, t: &ExposedType) -> Option<String> {
         let is_named_here = t.alias.is_some() || t.item.is_local();
         let path = with_no_trimmed_paths!(self.tcx.def_path_str(t.item));
         (!is_named_here)
@@ -217,13 +217,13 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     }
 
     /// Whether this is a text, a list, an `Option`, or an order between two values.
-    fn crosses_as_it_is(&self, ty: Ty<'tcx>) -> bool {
+    pub fn crosses_as_it_is(&self, ty: Ty<'tcx>) -> bool {
         let named = |plain: &Plain| matches!(plain.kind, PlainKind::Struct(_) | PlainKind::Enum(_));
         ty.ty_adt_def().is_some_and(|adt| self.is_option(adt))
             || self.plain(ty).is_some_and(|shape| !matches!(shape, Shape::Plain(plain) if named(&plain)))
     }
 
-    fn exposed_type(&mut self, t: &ExposedType) -> Option<Shape> {
+    pub fn exposed_type(&mut self, t: &ExposedType) -> Option<Shape> {
         let (tcx, env) = (self.tcx, TypingEnv::fully_monomorphized());
         let ty = t.ty(tcx);
         self.scope = t.elements.clone();
@@ -312,7 +312,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     }
 
     /// A type that crosses as words, together with the texts and lists that it owns.
-    fn plain(&self, ty: Ty<'tcx>) -> Option<Shape> {
+    pub fn plain(&self, ty: Ty<'tcx>) -> Option<Shape> {
         let mut unexposed = Vec::new();
         self.data(ty, &mut unexposed).filter(|_| unexposed.is_empty())
     }
@@ -320,7 +320,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     /// What [`Self::plain`] would be if the types in `unexposed` were exposed, too. This is the same on every
     /// target, so it may not ask for a layout. It descends only into what a value holds in place, and into
     /// the elements of a list only if they have a value of Blood in them, so it ends for recursive types.
-    fn data(&self, ty: Ty<'tcx>, unexposed: &mut Vec<DefId>) -> Option<Shape> {
+    pub fn data(&self, ty: Ty<'tcx>, unexposed: &mut Vec<DefId>) -> Option<Shape> {
         if let Some(name) = scalar(ty) {
             return Some(Shape::Scalar(name));
         }
@@ -407,19 +407,19 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     }
 
     /// How many an array has whose elements cross one by one: as arguments of their own, or as the parts of a tuple.
-    fn several(&self, ty: Ty<'tcx>) -> Option<usize> {
+    pub fn several(&self, ty: Ty<'tcx>) -> Option<usize> {
         let ty::Array(_, len) = *ty.kind() else { return None };
         let len = self.array_len(len)? as usize;
         (len < 2 || TUPLES.contains(&len)).then_some(len)
     }
 
     /// The length of an array, which can be the value of a constant.
-    fn array_len(&self, len: ty::Const<'tcx>) -> Option<u64> {
+    pub fn array_len(&self, len: ty::Const<'tcx>) -> Option<u64> {
         let env = TypingEnv::fully_monomorphized();
         self.tcx.try_normalize_erasing_regions(env, len).unwrap_or(len).try_to_target_usize(self.tcx)
     }
 
-    fn data_adt(
+    pub fn data_adt(
         &self,
         ty: Ty<'tcx>,
         adt: AdtDef<'tcx>,
@@ -466,7 +466,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
 
     /// Any type a signature may mention somewhere. [`Self::parameter`], [`Self::result`] and
     /// [`Self::error_type`] decide what may stand where.
-    fn shape(&self, ty: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
+    pub fn shape(&self, ty: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
         if let Some(plain) = self.plain(ty) {
             return Ok(plain);
         }
@@ -554,7 +554,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 let NotData { ty: part, why, .. } = not_data;
                 let holds = if part != ty {
                     format!("holds a `{part}`, which ")
-                } else if [data::NO_HASHER, data::PACKED].contains(&why) {
+                } else if [data::maps::NO_HASHER, data::structs::PACKED].contains(&why) {
                     String::new()
                 } else if args.types().next().is_some_and(|of| self.is_closure_of_values(of)) {
                     return refuse(CLOSURE_OF_VALUES);
@@ -591,12 +591,12 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     }
 
     /// Whether it is up to the crate that a slice of this plain type can be read in place.
-    fn could_have_c_layout(&self, ty: Ty<'tcx>) -> bool {
+    pub fn could_have_c_layout(&self, ty: Ty<'tcx>) -> bool {
         self.plain(ty).is_some_and(|shape| !shape.owns_buffer() && !shape.has_loose_parts())
     }
 
     /// Whether it is a `dyn Fn` that has a type parameter in its signature.
-    fn is_closure_of_values(&self, ty: Ty<'tcx>) -> bool {
+    pub fn is_closure_of_values(&self, ty: Ty<'tcx>) -> bool {
         let ty::Dynamic(bounds, _) = ty.kind() else { return false };
         bounds.principal().is_some_and(|bound| self.tcx.fn_trait_kind_from_def_id(bound.def_id()).is_some())
             && ty
@@ -605,11 +605,11 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     }
 
     /// Whether a consumer crate has a path to the type, or can get one.
-    fn is_nameable(&self, adt: AdtDef<'tcx>) -> bool {
+    pub fn is_nameable(&self, adt: AdtDef<'tcx>) -> bool {
         adt.did().is_local() || self.tcx.visible_parent_map(()).contains_key(&adt.did())
     }
 
-    fn how_to_expose(&self, item: DefId) -> &'static str {
+    pub fn how_to_expose(&self, item: DefId) -> &'static str {
         if item.is_local() {
             "is not visible to Blood: mark it `#[blood::visible]`"
         } else {
@@ -617,31 +617,31 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         }
     }
 
-    fn is_string(&self, adt: AdtDef<'tcx>) -> bool {
+    pub fn is_string(&self, adt: AdtDef<'tcx>) -> bool {
         self.tcx.is_lang_item(adt.did(), LangItem::String)
     }
 
     /// Whether it is the `Duration` of the standard library, and the crate says nothing else about that.
-    fn is_duration(&self, adt: AdtDef<'tcx>) -> bool {
+    pub fn is_duration(&self, adt: AdtDef<'tcx>) -> bool {
         self.tcx.is_diagnostic_item(Symbol::intern("Duration"), adt.did())
             && self.exposed(adt.did()).is_none()
             && self.stand_in(self.tcx.type_of(adt.did()).instantiate_identity()).is_none()
     }
 
-    fn is_vec(&self, adt: AdtDef<'tcx>) -> bool {
+    pub fn is_vec(&self, adt: AdtDef<'tcx>) -> bool {
         self.tcx.is_diagnostic_item(sym::Vec, adt.did())
     }
 
-    fn is_option(&self, adt: AdtDef<'tcx>) -> bool {
+    pub fn is_option(&self, adt: AdtDef<'tcx>) -> bool {
         self.tcx.is_diagnostic_item(sym::Option, adt.did())
     }
 
-    fn is_result(&self, adt: AdtDef<'tcx>) -> bool {
+    pub fn is_result(&self, adt: AdtDef<'tcx>) -> bool {
         self.tcx.is_diagnostic_item(sym::Result, adt.did())
     }
 
     /// The element of a slice, which both languages read in place.
-    fn element(&self, ty: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
+    pub fn element(&self, ty: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
         let plain = self.plain(ty).filter(|shape| !shape.owns_buffer());
         let why = match plain {
             // A list of these is another one in Rust: the wrapper moves the values.
@@ -657,7 +657,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     }
 
     /// Size and alignment, if the type has the layout that C gives its fields in declaration order.
-    fn c_layout(&self, ty: Ty<'tcx>) -> Option<(u64, u64)> {
+    pub fn c_layout(&self, ty: Ty<'tcx>) -> Option<(u64, u64)> {
         let layout = self.tcx.layout_of(TypingEnv::fully_monomorphized().as_query_input(ty)).ok()?;
         let (size, align) = (layout.size.bytes(), layout.align.abi.bytes());
         match *ty.kind() {
@@ -684,7 +684,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
 
     // ---- functions
 
-    fn methods(&mut self, t: &ExposedType) -> Vec<Function> {
+    pub fn methods(&mut self, t: &ExposedType) -> Vec<Function> {
         if let Methods::None = t.methods {
             return Vec::new();
         }
@@ -848,7 +848,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     }
 
     /// Why a method of the type that takes `self` has to be asked for by name.
-    fn why_no_self(&self, t: &ExposedType) -> Option<String> {
+    pub fn why_no_self(&self, t: &ExposedType) -> Option<String> {
         let ty = t.ty(self.tcx);
         let is_possible = matches!(t.methods, Methods::Possible);
         if !is_possible || self.is_fixed_size(ty) || self.objects.contains_key(&self.erased(ty)) {
@@ -863,7 +863,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
 
     /// Describes a method of `owner` or a free function, or says why it cannot cross. For a method that `owner` has
     /// from a trait, `item` is the one in the `impl`.
-    fn function(
+    pub fn function(
         &mut self,
         method: Method<'tcx>,
         owner: Option<&ExposedType>,
@@ -872,7 +872,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         self.described(method, owner, called).map_err(|why| erased::readable(why, &self.scope))
     }
 
-    fn described(
+    pub fn described(
         &mut self,
         (item, args): Method<'tcx>,
         owner: Option<&ExposedType>,
@@ -1082,7 +1082,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     }
 
     /// The signature with an argument for each element of an array that cannot cross as a whole, and where those are.
-    fn one_by_one(
+    pub fn one_by_one(
         &self,
         signature: ty::FnSig<'tcx>,
         names: Vec<String>,
@@ -1109,7 +1109,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
 
     /// The signature of a method of what the exposed pointer `owner` leads to, as one of the pointer: with that as `self`. And
     /// what the wrapper puts in front of it to get there.
-    fn through_pointer(
+    pub fn through_pointer(
         &self,
         owner: &ExposedType,
         item: DefId,
@@ -1148,7 +1148,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         }
     }
 
-    fn parameter(&self, ty: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
+    pub fn parameter(&self, ty: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
         const HOLDS_MORE: &str =
             "holds an object, a borrow or a value of a type parameter, which only a result can do";
         const COPIED: &str = "borrows what crosses as a copy: take the value without the `&`";
@@ -1221,7 +1221,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     }
 
     /// The variants of the enum `ty`, which is the object `owner`, each with what it holds.
-    fn parts(&self, ty: Ty<'tcx>, owner: &ExposedType) -> Result<Shape, Refusal<'tcx>> {
+    pub fn parts(&self, ty: Ty<'tcx>, owner: &ExposedType) -> Result<Shape, Refusal<'tcx>> {
         let tcx = self.tcx;
         let refuse = |why: String| Err(Refusal { ty, why: why.into() });
         let ty::Adt(adt, args) = *ty.kind() else { unreachable!("an enum") };
@@ -1257,7 +1257,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     }
 
     /// What crosses for a result, which can borrow.
-    fn result(&self, ty: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
+    pub fn result(&self, ty: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
         let shape = self.shape(ty)?;
         let refuse = |why: &'static str| Err(Refusal { ty, why: why.into() });
         match (&shape, ty.kind()) {
@@ -1342,7 +1342,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
 
     /// `Option<T>` and `E` for an `Option<Result<T, E>>` that cannot cross as data: a stream or a set of tasks gives
     /// those.
-    fn turned(&self, ty: Ty<'tcx>) -> Option<(Ty<'tcx>, Ty<'tcx>)> {
+    pub fn turned(&self, ty: Ty<'tcx>) -> Option<(Ty<'tcx>, Ty<'tcx>)> {
         let ty::Adt(option, args) = *ty.kind() else { return None };
         let ty::Adt(result, of) = *args.types().next()?.kind() else { return None };
         if !self.is_option(option) || !self.is_result(result) || self.result(ty).is_ok() {
@@ -1353,7 +1353,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     }
 
     /// The error `ty` of the function `item`: plain data, or else its text.
-    fn error_type(&self, item: DefId, ty: Ty<'tcx>) -> Result<Shape, String> {
+    pub fn error_type(&self, item: DefId, ty: Ty<'tcx>) -> Result<Shape, String> {
         let tcx = self.tcx;
         let env = TypingEnv::non_body_analysis(tcx, item);
         // Whatever a result can be, if it is a value of its own and more than a text.
@@ -1430,7 +1430,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     }
 
     /// The name of `item` after the one of its module, if that says something: many a module is called `error`.
-    fn with_module(&self, item: DefId) -> Option<String> {
+    pub fn with_module(&self, item: DefId) -> Option<String> {
         let tcx = self.tcx;
         let modules = std::iter::successors(tcx.opt_parent(item), |of| tcx.opt_parent(*of));
         let module = modules
@@ -1445,7 +1445,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     }
 
     /// The type that gives an error its name, if it has one that says something about the error.
-    fn named_error(&self, ty: Ty<'tcx>) -> Option<DefId> {
+    pub fn named_error(&self, ty: Ty<'tcx>) -> Option<DefId> {
         let adt = ty.ty_adt_def()?;
         let is_wrapper = adt.is_box() || self.is_string(adt) || self.is_vec(adt) || self.is_option(adt);
         (!is_wrapper).then_some(adt.did())
@@ -1453,7 +1453,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
 }
 
 /// The name of a type that crosses as one word.
-fn scalar(ty: Ty<'_>) -> Option<&'static str> {
+pub fn scalar(ty: Ty<'_>) -> Option<&'static str> {
     match *ty.kind() {
         ty::Bool => Some("bool"),
         ty::Int(int) if int != ty::IntTy::I128 => Some(int.name_str()),
@@ -1464,24 +1464,24 @@ fn scalar(ty: Ty<'_>) -> Option<&'static str> {
 }
 
 /// How many parts a tuple may have: as many as Blood's standard library can compare.
-const TUPLES: std::ops::RangeInclusive<usize> = 2..=4;
+pub const TUPLES: std::ops::RangeInclusive<usize> = 2..=4;
 
 /// An array of more words than this crosses as a stream.
-const ARRAY_WORDS: u64 = 32;
+pub const ARRAY_WORDS: u64 = 32;
 
 /// `core::ops::Bound`, where a range starts or ends. The compiler has no name of its own for it, but for the trait that
 /// stands next to it.
-fn bound_type(tcx: TyCtxt<'_>) -> Option<DefId> {
+pub fn bound_type(tcx: TyCtxt<'_>) -> Option<DefId> {
     let module = tcx.opt_parent(tcx.get_diagnostic_item(sym::RangeBounds)?)?;
     let all = tcx.module_children(module).iter().filter_map(|child| child.res.opt_def_id());
     all.into_iter().find(|item| tcx.opt_item_name(*item).is_some_and(|name| name.as_str() == "Bound"))
 }
 
-fn tuple(parts: Vec<Shape>) -> Shape {
+pub fn tuple(parts: Vec<Shape>) -> Shape {
     plain_parts(PlainKind::Tuple, parts)
 }
 
-fn option(some: Shape) -> Shape {
+pub fn option(some: Shape) -> Shape {
     let variant = |name: &str, fields| Variant {
         name: name.into(),
         path: format!("rt::option::Option::{name}"),
@@ -1495,7 +1495,7 @@ fn option(some: Shape) -> Shape {
 }
 
 /// Whether it is `&[&str]`. Blood's texts are owned, so the wrapper borrows from each.
-fn is_list_of_texts(ty: Ty<'_>) -> bool {
+pub fn is_list_of_texts(ty: Ty<'_>) -> bool {
     let lent = |ty: Ty<'_>| matches!(ty.kind(), ty::Ref(_, _, mutability) if mutability.is_not());
     let list = ty.peel_refs();
     lent(ty) && matches!(ty.kind(), ty::Ref(_, to, _) if *to == list) && matches!(list.kind(), ty::Slice(of) if lent(*of)

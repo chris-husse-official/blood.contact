@@ -1,6 +1,9 @@
 //! What the wrappers call a type or a function.
 
+use super::Collector;
 use crate::erased;
+use crate::marks::ExposedType;
+use rustc_hir::LangItem;
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_middle::ty::print::with_no_trimmed_paths;
@@ -90,4 +93,62 @@ pub fn name_here(tcx: TyCtxt<'_>, name: &str) -> Option<String> {
     let found =
         externs.find(|(_, entry)| entry.files().into_iter().flatten().any(|file| is_it(file.original())));
     found.map(|(name, _)| name.clone())
+}
+
+impl<'tcx> Collector<'_, 'tcx> {
+    /// The type, or the first of its arguments, that the wrappers cannot name: one of a crate that only another one knows.
+    pub fn nameless(&self, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
+        let ty::Adt(..) = ty.kind() else { return None };
+        if self.exposed_as(ty).is_some() {
+            return None;
+        }
+        ty.walk().filter_map(|part| part.as_type()).find(|part| {
+            let Some(adt) = part.ty_adt_def().filter(|adt| !adt.did().is_local()) else { return false };
+            let item = adt.did();
+            !self.paths.contains_key(&item)
+                && !self.has_global_allocator(*part)
+                && name_here(self.tcx, &path_in(self.tcx, item).0).is_none()
+        })
+    }
+
+    pub fn has_global_allocator(&self, allocator: Ty<'tcx>) -> bool {
+        allocator.ty_adt_def().is_some_and(|a| self.tcx.is_lang_item(a.did(), LangItem::GlobalAlloc))
+    }
+
+    /// The type as the wrappers write it.
+    pub fn source(&self, ty: Ty<'tcx>) -> String {
+        // With the type parameters of the function that it stands in.
+        if let Some(object) = self.object(ty) {
+            return object.path;
+        }
+        match *ty.kind() {
+            ty::Tuple(parts) => {
+                format!("({})", parts.iter().map(|part| self.source(part) + ",").collect::<String>())
+            }
+            ty::Array(of, len) => {
+                format!("[{}; {}]", self.source(of), self.array_len(len).unwrap_or(0))
+            }
+            ty::Adt(adt, args) => {
+                if let Some(ExposedType { alias: Some(alias), .. }) = self.exposed_as(ty)
+                    && let Some(path) = self.paths.get(alias)
+                {
+                    return path.clone();
+                }
+                let path = match self.paths.get(&adt.did()) {
+                    Some(path) => path.clone(),
+                    None => path_of(self.tcx, adt.did()),
+                };
+                let args = args.iter().filter_map(|arg| match arg.kind() {
+                    ty::GenericArgKind::Lifetime(_) => Some("'static".to_string()),
+                    // The wrappers have no name for the global allocator, and need none.
+                    ty::GenericArgKind::Type(ty) if self.has_global_allocator(ty) => None,
+                    ty::GenericArgKind::Type(ty) => Some(self.source(ty)),
+                    ty::GenericArgKind::Const(value) => Some(value.to_string()),
+                });
+                let args: Vec<_> = args.collect();
+                if args.is_empty() { path } else { format!("{path}<{}>", args.join(", ")) }
+            }
+            _ => ty.to_string(),
+        }
+    }
 }

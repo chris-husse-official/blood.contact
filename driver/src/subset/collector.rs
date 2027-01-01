@@ -3,7 +3,7 @@
 use super::description::Skipped;
 use super::paths::object_path;
 use super::shape::Object;
-use super::values::{Serde, Value};
+use crate::kinds::serde::take::{Serde, Value};
 use super::{data, futures};
 use crate::erased::{self, Needs};
 use crate::marks::{ExposedFunction, ExposedType, Marked, StandIn};

@@ -1,7 +1,7 @@
 //! The description of the crate: its types, its functions, and what was left out.
 
 use super::shape::Shape;
-use super::values::{Serde, Value};
+use crate::kinds::serde::take::{Serde, Value};
 use super::{Definition, Foreign, Nested};
 use crate::borrows::Source;
 use crate::erased::Parameter;
