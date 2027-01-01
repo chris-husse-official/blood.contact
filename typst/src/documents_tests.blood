@@ -1,0 +1,141 @@
+/// Documents, their pages, and what is made of them.
+namespace typst_port
+
+/// Byte for byte what Rust makes of the same text with a world of its own.
+test "the document of the readme as PDF and SVG" {
+    provide { typst.Rust } {
+        let world = alone(FIBONACCI)?
+        defer world.release()
+        let document = typst.compile(world)?
+        defer document.release()
+        let pdf = typst.pdf(document, world, typst.PdfSettings.default())?
+        let (rust_pdf, rust_pages) = typst.oracle(FIBONACCI)
+        assert pdf.len() > 10_000 && pdf[0..5] == b"%PDF-" && pdf == rust_pdf
+        assert document.page_count() == 1 && rust_pages.len() == 1
+        assert document.svg(0) == .Some(rust_pages[0].clone()) && document.svg(1) == .None
+        assert typst.warnings(world) == []
+        let text = document.page_text(0) ?? ""
+        std.test.assert_msg(text.starts_with("1. Fibonacci sequence") && text.ends_with("1 1 2 3 5 8 13 21"), text)
+    }
+}
+
+test "pages and what a document says about itself" {
+    provide { typst.Rust } {
+        let world = alone(r#"
+#set document(title: [A report], author: ("Ann", "Bo"), keywords: ("blood", "typst"), description: "All of it")
+#set page(width: 200pt, height: 100pt)
+One
+#page(width: 50pt, height: 60pt)[Two]
+Three żółć"#)?
+        defer world.release()
+        let document = typst.compile(world)?
+        defer document.release()
+        assert document.page_count() == 3
+        assert [document.page_size(i) for i in 0u64..4] == [.Some((200.0, 100.0)), .Some((50.0, 60.0)), .Some((200.0, 100.0)), .None]
+        assert [document.page_text(i) for i in 0u64..4] == [.Some("One"), .Some("Two"), .Some("Three żółć"), .None]
+        assert document.about() == typst.Info { title: .Some("A report"), author: ["Ann", "Bo"], description: .Some("All of it"), keywords: ["blood", "typst"] }
+        // All pages below each other, with 10 points between them.
+        let merged = document.svg_merged(10.0)
+        std.test.assert_msg(merged.contains("viewBox=\"0 0 200 280\""), merged[0..200])
+        let copy = document.duplicate()
+        defer copy.release()
+        assert copy.page_count() == 3
+    }
+}
+
+/// The bytes as a text, or what is wrong.
+priv fn pdf(document: typst.Document, world: typst.World, settings: typst.PdfSettings) -> str needs { typst.Rust } {
+    match try typst.pdf(document, world, settings) {
+        .Ok(pdf) => std.text.from_utf8_lossy(pdf)
+        .Err(problems) => "error: ${problems.errors[0].message}"
+    }
+}
+
+test "the settings of a PDF" {
+    provide { typst.Rust } {
+        let world = alone("#set document(title: [A], date: datetime(year: 2024, month: 2, day: 29))\n= Head\nText")?
+        defer world.release()
+        let document = typst.compile(world)?
+        defer document.release()
+        assert pdf(document, world, typst.PdfSettings { standards: [.V_1_4], ..typst.PdfSettings.default() }).starts_with("%PDF-1.4")
+        assert pdf(document, world, typst.PdfSettings { standards: [.V_2_0], ..typst.PdfSettings.default() }).starts_with("%PDF-2.0")
+        let archive = pdf(document, world, typst.PdfSettings { standards: [.A_2b], pretty: true, ..typst.PdfSettings.default() })
+        std.test.assert_msg(archive.starts_with("%PDF-1.7") && archive.contains("pdfaid:part"), archive[0..300])
+        let tagged = pdf(document, world, typst.PdfSettings { pretty: true, ..typst.PdfSettings.default() })
+        let plain = pdf(document, world, typst.PdfSettings { pretty: true, untagged: true, ..typst.PdfSettings.default() })
+        assert tagged.contains("/StructTreeRoot") && !plain.contains("/StructTreeRoot")
+        // Two that do not go together.
+        let both = pdf(document, world, typst.PdfSettings { standards: [.V_1_4, .V_2_0], ..typst.PdfSettings.default() })
+        std.test.assert_msg(both.starts_with("error: ") && both.contains("PDF"), both)
+    }
+}
+
+/// PDF/UA wants a title, and says which element has no text for those who cannot see it.
+test "a PDF that a standard does not allow" {
+    provide { typst.Rust } {
+        let world = alone("= Head\n#rect(width: 5pt)\n$ x $")?
+        defer world.release()
+        let document = typst.compile(world)?
+        defer document.release()
+        assert (try typst.pdf(document, world, typst.PdfSettings { standards: [.Ua_1], ..typst.PdfSettings.default() })) is .Err(problems)
+            && problems.errors.len() >= 1 && problems.errors[0].message.contains("PDF/UA-1")
+    }
+}
+
+test "fonts" {
+    provide { typst.Rust } {
+        let world = alone("#set text(font: \"DejaVu Sans Mono\")\nmono")?
+        defer world.release()
+        let families = world.families()
+        assert families.contains("Libertinus Serif") && families.contains("DejaVu Sans Mono") && families.contains("New Computer Modern")
+        assert typst.warnings(world) == []
+        assert world.add_fonts(std.bytes.of_str("not a font")) == 0
+        // A file that Blood has in its hands.
+        let file = typst.font_file(0) ?? []
+        assert file.len() > 10_000 && world.add_fonts(file) == 1 && world.families().len() == families.len()
+        let document = typst.compile(world)?
+        defer document.release()
+        assert document.page_text(0) == .Some("mono")
+    }
+}
+
+test "a font that is not there is a warning" {
+    provide { typst.Rust } {
+        let world = alone("Text\n#set text(font: \"Nobody Has This\")\nmore")?
+        defer world.release()
+        let document = typst.compile(world)?
+        defer document.release()
+        let warnings = typst.warnings(world)
+        assert warnings.len() == 1 && !warnings[0].is_error && warnings[0].message == "unknown font family: nobody has this"
+        assert warnings[0].place is .Some(place) && place.line == 2 && place.column == 17 && place.end - place.start == 17
+    }
+}
+
+priv const INVOICE: str = r#"
+#let data = json("data.json")
+= Invoice #data.number
+#for item in data.items [- #item.name: #item.price]
+Total: #data.items.map(i => i.price).sum()"#
+
+@derive(std.Serde, std.Json)
+struct Item { name: str, price: i64 }
+
+@derive(std.Serde, std.Json)
+struct Invoice { number: u32, items: Vec<Item> }
+
+/// What people use typst for in a program: a template, and data from there.
+test "one document for each record, on several threads" {
+    provide { typst.Rust, std.tasks.PoolTasks } {
+        let texts = std.tasks.par_map([i for i in 1u32..13], { i =>
+            let invoice = Invoice { number: i, items: [Item { name: "nut", price: i.to_i64() }, Item { name: "bolt", price: 10 }] }
+            match try world_of([("main.typ", INVOICE), ("data.json", std.json.encode(invoice))]) {
+                .Ok(world) => { defer world.release(); first_page(world) }
+                .Err(e) => e.message
+            }
+        })
+        for i in 0u64..12 {
+            let n = i + 1
+            std.test.assert_msg(texts[i] == "Invoice $n • nut: $n • bolt: 10 Total: ${n + 10}", texts[i])
+        }
+    }
+}

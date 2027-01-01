@@ -98,3 +98,13 @@ case = "Rust: `pub type Words<'t> = IndexSet<&'t str>;`. Blood: `indexmap.set_fr
 what = "A reference to an object that has type parameters, from a function or for a closure: `Linker<T>` methods that return `&mut Self`, a host function with `&mut Caller<'_, T>`."
 needs = "`need_result` in blood-fork/compiler/rustimport/render.blood refuses it, and `is_lent` in lent.blood leaves such types out: `TRef`, `TMut` and `AnyT` have no type parameters yet. They would take those of the object, with their bounds. A closure can take an object with a lifetime by value instead, which the bridge ends."
 case = "Rust: `pub type Table<K: Hash + Eq, V> = IndexMap<K, V>; pub fn same<K: Hash + Eq, V>(table: &Table<K, V>) -> &Table<K, V> { table }`. Blood: `same(table).len()`."
+
+[object-beside-list]
+what = "A tuple with an object and data of any size in it, as `(Document, Vec<Diagnostic>)`, also in a `Result`: two functions, or a struct that is an object."
+needs = "`result` in driver/src/subset.rs takes every tuple that is not plain for one that borrows, and refuses `Shape::Nested` in it. Nested data would need its buffer next to the object's."
+case = "Rust: `pub fn compile(text: &str) -> (Document, Vec<Diagnostic>)`, where `Document` is an object and `Diagnostic` has a `String`."
+
+[aligned-object]
+what = "An object that is aligned to 16 bytes or more, as everything with an `AtomicU128` (typst's `LazyHash`) or a vector of SIMD in it: the bridge puts that field into a `Box`."
+needs = "Blood stores an object in place, in words of 8 bytes. The driver could box such an object by itself, or Blood's type could have the alignment (`@align`), which `Vec` and the generated code would have to keep."
+case = "Rust: `#[repr(align(16))] pub struct Wide(u8);` with `#[blood::visible]`."

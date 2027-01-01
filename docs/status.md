@@ -3,7 +3,7 @@
 State of 2027-01-01, with the fork of Blood at `5231de34`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
 How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [porting.md](porting.md), speed in [performance.md](performance.md).
 
-**In short:** 30 Rust crates are used from Blood, in 23 test packages with 719 tests, and in the port of `indexmap` with 181 more. 408 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
+**In short:** 31 Rust crates are used from Blood, in 24 test packages with 740 tests, and in the port of `indexmap` with 181 more. 408 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
 debug and release; 15 of these packages and the port also run on wasm32, in node and through wasm2c, without the tests that start processes or threads. **Only `indexmap` is measured by its own tests.** For every other crate the tests are ours: they show that what we tried
 works, not that the crate's API is complete.
 
@@ -35,6 +35,7 @@ works, not that the crate's API is complete.
 | `petgraph`, `smallvec`, `arrayvec`, `crossbeam-channel`, `quick_cache` | 0.8.3, 1.16.7, 0.7.9, 0.5.17, 0.6.24 | `conformance/containers` | `containers` (25) | yes | not ported |
 | `lru`, `dashmap`, `slotmap` | 0.18.5, 6.2.1, 1.1.1 | `conformance/generic` | `generic` (45) | yes | not ported |
 | `wasmtime` | 47.0.4 | `wasmtime/bridge` | `wasmtime/` (21) | no | not ported |
+| `typst` | 0.15.1 | `typst/bridge` | `typst/` (21) | no | not ported |
 
 Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `lend` (19), `kinds` (343), `nested` (13), `calls` (34), `speed` (4), and `plugin`, a C program with a Blood library.
 
@@ -149,6 +150,14 @@ Most of these are an alias or a function away: the driver's note says which.
 - **Left out:** references as values (`Val` with a function or an `externref` in it: a `Value` says only whether it is null; functions go through tables and exports), `Store::limiter`, `SharedMemory`, tags, `Module::deserialize` (`unsafe`), components, async, and WASI: `wasmtime-wasi` brings tokio and was not tried.
 - **Not the newest:** 48 and later need `MaybeUninit<[T; N]>::as_mut`, which the nightly in `rust-toolchain.toml` does not have. 52.0.1 is the newest release.
 - From nothing the library takes 7 minutes of processor time, about 2 min 20 s here, and with the dependencies in kache 9 s. The suite adds 2 s to `just check`.
+
+### typst
+
+- **Works:** a `World` whose files and packages come from a closure of Blood's, with the fonts of typst-assets and others from bytes; `sys.inputs` from texts or from any value with serde, the date, documents with their pages, sizes, texts and what they say about themselves, errors and warnings with file, line, column, hints and the calls that led there, PDF with its standards, SVG, and `query` with the answer as values of Blood. PDF and SVG of the readme's document are byte for byte what Rust makes alone.
+- **By hand:** the trait `World`, which Blood cannot implement, so the bridge has one that remembers each file until `forget`; `compile` and `warnings`, which are one function in typst; and what stands in `&[Page]`.
+- **Left out:** HTML, PNG (`typst-render`), bundles, files attached to a PDF, downloading packages (the closure is asked for their files), and looking at the content of a document other than by `query`.
+- typst remembers what it has compiled for all worlds of a process: a program that runs for long calls `typst.evict`.
+- From nothing the dependencies take about 17 minutes of processor time, 3 min 49 s here, and with them in kache the library takes 11 s. The suite takes 5 s. The library has 221 MB, 1.3 GB with what cargo keeps.
 
 ## What the bridge can do, by kind of feature
 
