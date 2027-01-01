@@ -398,6 +398,50 @@ fn types_that_are_told_apart() {
     }
 }
 
+/// A crate that says it only keeps what it has as `dyn Any` is built: nobody gets an identity from such a value, as
+/// `e2e/kept` shows. Code that names the type when it asks is refused all the same.
+#[test]
+fn values_kept_as_anything() {
+    let common = "#![blood::keeps_any]
+         use std::any::{Any, TypeId}; use std::sync::Mutex;
+         static KEPT: Mutex<Vec<Box<dyn Any + Send>>> = Mutex::new(Vec::new());";
+    let view = view(&format!(
+        "{common} #[blood::visible] pub fn keep<T: Send + 'static>(x: T) {{ KEPT.lock().unwrap().push(Box::new(Some(x))) }}"
+    ));
+    assert_eq!(view["functions"].list().len(), 1);
+    let cases = [
+        "#[blood::visible] pub fn f<T: 'static>(_: T) -> bool { TypeId::of::<T>() == TypeId::of::<u64>() }",
+        "#[blood::visible] pub fn f<T: 'static>(x: T) -> bool { x.type_id() == TypeId::of::<u64>() }",
+        "#[blood::visible] pub fn f<T: 'static>(x: T) -> bool { let ask: fn(&T) -> TypeId = T::type_id; ask(&x) == TypeId::of::<u64>() }",
+        "#[blood::visible] pub fn f<T: 'static>() -> Option<T> { KEPT.lock().unwrap().pop()?.downcast().ok().map(|x| *x) }",
+        "trait Same: Any { fn same(&self, other: TypeId) -> bool; } impl<T: 'static> Same for T { fn same(&self, other: TypeId) -> bool { self.type_id() == other } }
+         #[blood::visible] pub fn f<T: 'static>(x: T) -> bool { let x: Box<dyn Same> = Box::new(x); x.same(TypeId::of::<u64>()) }",
+    ];
+    for case in cases {
+        refused(&format!("{common}\n{case}"), &["asks for the `TypeId` of a value of Blood"]);
+    }
+    refused("#[blood::keeps_any] pub fn f() {}", &["`blood::keeps_any` belongs on the crate"]);
+}
+
+/// What a `debug_assert!` asks is not asked in a build without them. rustc takes the branch out of the function, and
+/// still has its constants in a list of the function's.
+#[test]
+fn types_that_dead_code_asks_for() {
+    let source = "
+        use std::any::Any;
+        #[blood::visible] pub fn f<T: 'static>(x: T, y: &str) -> bool {
+            let any: &dyn Any = &y.len();
+            drop(x);
+            debug_assert!(!any.is::<Option<T>>());
+            any.is::<u64>()
+        }";
+    let compiled = |options: &[&str]| compile(&fresh_dir("dead"), "dead", options, source);
+    let out = compiled(&["-Copt-level=3"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let out = compiled(&["-Copt-level=3", "-Cdebug-assertions=yes"]);
+    assert!(stderr(&out).contains("asks for the `TypeId` of a value of Blood"), "{}", stderr(&out));
+}
+
 /// What Blood may change in place: a `&mut` of the value itself, also in an `Option` or a tuple.
 #[test]
 fn values_to_change() {

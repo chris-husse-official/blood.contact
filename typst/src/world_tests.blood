@@ -1,0 +1,106 @@
+/// What a document gets from Blood: files, packages, inputs and the date.
+namespace typst_port
+
+test "imports, data and packages" {
+    provide { typst.Rust } {
+        let world = world_of([
+            ("main.typ", "#import \"lib/greet.typ\": greet\n#import \"@preview/shout:0.1.0\": shout\n#include \"chapters/one.typ\"\n#greet[Ann] #shout(\"hey\") #csv(\"/data/rows.csv\").at(1).at(0) #read(\"data/note.txt\")"),
+            ("lib/greet.typ", "#import \"../words.typ\": hello\n#let greet(name) = [#hello, #name!]"),
+            ("words.typ", "#let hello = \"Hello\""),
+            ("chapters/one.typ", "First chapter."),
+            ("data/rows.csv", "a,b\n1,2\n"),
+            ("data/note.txt", "zażółć"),
+            ("@preview/shout:0.1.0/typst.toml", "[package]\nname = \"shout\"\nversion = \"0.1.0\"\nentrypoint = \"src/all.typ\"\n"),
+            ("@preview/shout:0.1.0/src/all.typ", "#let shout(t) = upper(t) + \"!\""),
+        ])?
+        defer world.release()
+        let document = typst.compile(world)?
+        defer document.release()
+        let text = document.page_text(0) ?? ""
+        std.test.assert_msg(text.starts_with("First chapter.") && text.contains("Ann") && text.contains("HEY!") && text.ends_with("1 zażółć"), text)
+    }
+}
+
+/// The world asks the closure once for each file, until it is told to forget.
+test "files that change" {
+    provide { typst.Rust } {
+        let asked = Shared.new_mutex<Vec<str>>([])
+        defer asked.release_mutex()
+        let world = typst.World.new_with_end("main.typ", asked.share(), { move asked => asked.release_mutex() }, { asked, move path =>
+            let times = Shared.with_mutex(asked, { mut all => all.push(path.path.clone()); all.len() })
+            .Ok(std.bytes.of_str(if path.path == "main.typ" { "#include \"part.typ\"" } else { "call $times" }))
+        })?
+        defer world.release()
+        assert first_page(world) == "call 2" && first_page(world) == "call 2"
+        world.forget()
+        assert first_page(world) == "call 4"
+        assert Shared.with_mutex(asked, { mut all => all.clone() }) == ["main.typ", "part.typ", "main.typ", "part.typ"]
+    }
+}
+
+test "every reason why a file is missing" {
+    provide { typst.Rust } {
+        let reasons: Vec<typst.Missing> = [.NotFound, .AccessDenied, .IsDirectory, .Other("the disk is upside down")]
+        let said: Vec<str> = []
+        for reason in reasons {
+            let world = typst.World.new("main.typ", reason.clone(), { reason, move path =>
+                if path.path == "main.typ" { .Ok(std.bytes.of_str("\n#read(\"data\")")) } else { .Err(reason.clone()) }
+            })?
+            defer world.release()
+            let errors = problems(world).errors
+            assert errors.len() == 1 && errors[0].place is .Some(place) && place.line == 2 && place.column == 7
+            said.push(errors[0].message.clone())
+        }
+        assert said == ["file not found (searched at data)", "failed to load file (access denied)", "failed to load file (is a directory)", "failed to load file (the disk is upside down)"]
+    }
+}
+
+test "a package that is missing, and a main file" {
+    provide { typst.Rust } {
+        let world = typst.World.new("main.typ", (), { _, move path =>
+            if path.package is .Some(_) { return .Err(.NoPackage) }
+            .Ok(std.bytes.of_str("#import \"@preview/gone:1.2.3\": a"))
+        })?
+        defer world.release()
+        assert problems(world).errors[0].message == "package not found (searched for @preview/gone:1.2.3)"
+        let empty = world_of([])?
+        defer empty.release()
+        let errors = problems(empty).errors
+        assert errors[0].message == "file not found (searched at main.typ)" && errors[0].place == .None
+        match try typst.World.new("../out.typ", (), { _, move _ => .Err(.NotFound) }) {
+            .Ok(world) => { world.release(); std.test.fail_msg("a main file outside of the project") }
+            .Err(e) => std.test.assert_msg(e.message.contains("escape"), e.message)
+        }
+    }
+}
+
+@derive(std.Serde)
+struct Inputs { name: str, count: u32, tags: Vec<str>, nested: Item }
+
+test "inputs, as texts and as values" {
+    provide { typst.Rust } {
+        let world = alone("#for (k, v) in sys.inputs [#k=#repr(v);]")?
+        defer world.release()
+        assert first_page(world) == ""
+        world.set_inputs([("a", "1"), ("b", "zwei")])
+        let texts = first_page(world)
+        std.test.assert_msg(texts.contains("a") && texts.contains("\"1\"") && texts.contains("\"zwei\""), texts)
+        typst.set_inputs_from(mut world, Inputs { name: "Ann", count: 3, tags: ["x", "y"], nested: Item { name: "nut", price: -4 } })?
+        let values = first_page(world)
+        std.test.assert_msg(values.contains("\"Ann\"") && values.contains("3") && values.contains("(\"x\", \"y\")") && values.contains("price: -4"), values)
+        // Only an object has names.
+        assert (try typst.set_inputs_from(mut world, 5u32)) is .Err(_)
+    }
+}
+
+test "the date" {
+    provide { typst.Rust } {
+        let world = alone("#datetime.today().display()")?
+        defer world.release()
+        assert problems(world).errors[0].message == "unable to get the current date"
+        assert !world.set_today(2023, 2, 29) && world.set_today(2024, 2, 29)
+        let document = typst.compile(world)?
+        defer document.release()
+        assert document.page_text(0) == .Some("2024-02-29")
+    }
+}

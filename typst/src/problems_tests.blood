@@ -1,0 +1,55 @@
+/// What typst says about a document that is wrong.
+namespace typst_port
+
+test "the place of an error, in lines and in bytes" {
+    provide { typst.Rust } {
+        let text = "= Title\n\nżółć #unknown-thing here"
+        let world = alone(text)?
+        defer world.release()
+        let found = problems(world)
+        assert found.warnings == [] && found.errors.len() == 1
+        let error = found.errors[0].clone()
+        assert error.is_error && error.message == "unknown variable: unknown-thing" && error.trace == []
+        assert error.hints.len() == 1 && error.hints[0].contains("subtraction")
+        let .Some(place) = error.place else { std.test.fail_msg("no place"); return }
+        assert place.file == typst.Path { package: .None, path: "main.typ" } && place.line == 3 && place.column == 7
+        assert text[place.start..place.end] == "unknown-thing"
+    }
+}
+
+test "all errors of the syntax at once" {
+    provide { typst.Rust } {
+        let world = alone("#let x = \n#{ 1 + }\n$ a")?
+        defer world.release()
+        let errors = problems(world).errors
+        assert [e.message.clone() for e in errors] == ["expected expression", "expected expression", "unclosed delimiter"]
+        assert [match e.place { .Some(place) => place.line, .None => 0 } for e in errors] == [1, 2, 3]
+    }
+}
+
+/// From the innermost call outwards, over files.
+test "the calls that led to an error" {
+    provide { typst.Rust } {
+        let world = world_of([
+            ("main.typ", "#import \"lib.typ\": outer\n\n#outer(0)"),
+            ("lib.typ", "#let inner(n) = 1 / n\n#let outer(n) = inner(n)"),
+        ])?
+        defer world.release()
+        let errors = problems(world).errors
+        assert errors.len() == 1 && errors[0].message == "cannot divide by zero"
+        assert errors[0].place is .Some(place) && place.file.path == "lib.typ" && place.line == 1 && place.column == 17
+        let trace = [(what.clone(), match place { .Some(place) => "${place.file.path}:${place.line}", .None => "?" }) for (what, place) in errors[0].trace]
+        std.test.assert_msg(trace == [("while calling `inner`", "lib.typ:2"), ("while calling `outer`", "main.typ:3")], "$trace")
+    }
+}
+
+test "what a document says itself" {
+    provide { typst.Rust } {
+        assert says("#panic(\"no \", 5)")? == "error: panicked with: no , 5"
+        assert says("#assert.eq(1, 2, message: \"not the same\")")? == "error: equality assertion failed: not the same"
+        assert says("#let f(n) = f(n + 1)\n#f(0)")? == "error: maximum function call depth exceeded"
+        let forever = says("#let x = 1\n#while x > 0 { x = 2 }")?
+        std.test.assert_msg(forever.starts_with("error: loop seems to be infinite"), forever)
+        assert says("fine")? == "fine"
+    }
+}

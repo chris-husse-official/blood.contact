@@ -191,6 +191,16 @@ what = "An enum or a struct of public data with a type parameter: `EntryAction<T
 needs = "`pub type` with a parameter is refused for plain data: \"give it a private field, which makes it an object, or give the parameter a type\". A generic enum of Blood's with the same variants would do, since values of `T` cross in options and tuples already."
 case = "Rust: `pub enum Act<T> { Keep(T), Drop }` and `pub fn act<T>(f: impl FnOnce(u64) -> Act<T>) -> Option<T>`. Blood: `act({ n => .Keep(n) })`."
 
+[lent-generic-object]
+what = "A reference to an object that has type parameters, from a function or for a closure: `Linker<T>` methods that return `&mut Self`, a host function with `&mut Caller<'_, T>`."
+needs = "`need_result` in blood-fork/compiler/rustimport/render.blood refuses it, and `is_lent` in lent.blood leaves such types out: `TRef`, `TMut` and `AnyT` have no type parameters yet. They would take those of the object, with their bounds. A closure can take an object with a lifetime by value instead, which the bridge ends."
+case = "Rust: `pub type Table<K: Hash + Eq, V> = IndexMap<K, V>; pub fn same<K: Hash + Eq, V>(table: &Table<K, V>) -> &Table<K, V> { table }`. Blood: `same(table).len()`."
+
+[object-beside-list]
+what = "A tuple with an object and data of any size in it, as `(Document, Vec<Diagnostic>)`, also in a `Result`: two functions, or a struct that is an object."
+needs = "`result` in driver/src/subset.rs takes every tuple that is not plain for one that borrows, and refuses `Shape::Nested` in it. Nested data would need its buffer next to the object's."
+case = "Rust: `pub fn compile(text: &str) -> (Document, Vec<Diagnostic>)`, where `Document` is an object and `Diagnostic` has a `String`."
+
 [object-in-data]
 what = "A public struct that holds a type with private fields is an object as a whole, so Blood can neither read nor fill in its other fields: `WriteOptions { if_not_changed: Option<Metadata>, append: bool, .. }`."
 needs = "`expose(as = Type)` with a type and two conversions by hand does it for values that are small enough to be copied. For a real object, a struct of Blood's that owns an object: the words of the others and a slot for it, as a tuple in a result has (driver/src/encode.rs), also in streams and in both directions."

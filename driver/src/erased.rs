@@ -311,6 +311,15 @@ pub const SOURCE: &str = r#"mod __blood_any {
         }
     }
 
+    /// In the place of `Any::type_id` of a type with a value of Blood in it: see `told_apart.rs`.
+    #[cold]
+    pub fn unknown_type<T: ?Sized>(_: &T) -> rt::any::TypeId {
+        rt::panic!(
+            "the library asks for the `TypeId` of a value of Blood that it keeps as `dyn Any`, and all types of Blood \
+             are one to Rust"
+        )
+    }
+
     /// What becomes of the values of a list of Blood's: see [`list`].
     #[derive(Clone, Copy)]
     pub enum How {
@@ -694,11 +703,20 @@ pub const BROUGHT: &str = "clone";
 const STANDS: [&str; 2] = ["Any", "Bits"];
 
 fn stand(tcx: TyCtxt<'_>, is_copy: bool) -> DefId {
+    added(tcx, STANDS[is_copy as usize])
+}
+
+/// What has this name in the module that the driver adds.
+fn added(tcx: TyCtxt<'_>, name: &str) -> DefId {
     let module = tcx.module_children_local(CRATE_DEF_ID).iter().find(|c| c.ident.as_str() == MODULE);
     let module = module.expect("a part of the crate").res.def_id().expect_local();
-    let name = STANDS[is_copy as usize];
-    let stand = tcx.module_children_local(module).iter().find(|c| c.ident.as_str() == name);
-    stand.expect("a type of the module").res.def_id()
+    let item = tcx.module_children_local(module).iter().find(|c| c.ident.as_str() == name);
+    item.expect("an item of the module").res.def_id()
+}
+
+/// The function in [`SOURCE`] that stands where `Any::type_id` would.
+pub fn unknown_type(tcx: TyCtxt<'_>) -> DefId {
+    added(tcx, "unknown_type")
 }
 
 /// The type for the parameter number `p`, for values of `size` words, or of the type with this size.

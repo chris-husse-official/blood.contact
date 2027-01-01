@@ -33,3 +33,16 @@ test "a panic in a call that a closure makes on another thread" {
         std.test.assert_msg(std.text.count(said, "panicked at") == 1 && said.contains("inside a closure") && said.contains("blood trap: assertion_failed"), said)
     }
 }
+
+/// All types of Blood are one to Rust, so there is no answer to what such a value is.
+test "Rust asks for the type of a value that it keeps as anything" {
+    provide { std.test.TrapChild, std.os.Libc, kept.Rust } {
+        let said = trapped() {
+            let attic = kept.Attic.new()
+            defer attic.release()
+            attic.keep("a text")
+            let _ = attic.number(0)
+        }?
+        std.test.assert_msg(said.contains("asks for the `TypeId` of a value of Blood"), said)
+    }
+}
