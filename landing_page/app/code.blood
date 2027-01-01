@@ -1,0 +1,15 @@
+/// Code on the page. It comes from sections of files that are tested, and from nowhere else: tools/site_data.py finds the calls
+/// of these functions, cuts out what they name and stops the build when it is not there. So the reference is a literal.
+namespace bl_app
+
+/// The rows of a section: `code_rows("examples/borrowing/src/main.blood#call", mut v)`.
+pub fn code_rows<M>(at: str, mut v: web.View<M>) { v.raw_html(web.SafeHtml.raw_trusted(code_data_rows(at, ""))) }
+
+/// One part of a section, in colour. A panel that lights up a part in its rows finds it there by `data-part`.
+pub fn code_part<M>(at: str, part: str, mut v: web.View<M>) { v.raw_html(web.SafeHtml.raw_trusted(code_data_part(at, part))) }
+
+/// A whole file, for what was printed: `code_text("examples/borrowing/expected/main.txt", mut v)`.
+pub fn code_text<M>(at: str, mut v: web.View<M>) { v.text(code_data_text(at, "")) }
+
+/// The words of a file, a section, or with its name a part, for a panel that moves them one by one.
+pub fn code_str(at: str, part: str) -> str { code_data_str(at, part) }

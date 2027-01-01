@@ -13,18 +13,22 @@ pub fn main() fails { std.sys.IoError } {
 
 test "the first is longer" {
     provide { words.Rust } {
+        // site: call
         let name = "orbit".clone()
-        let best = words.longer(name, "sun")
+        let best = words.longer(name, "sun") // site-part: arguments "name, "sun""
         assert best.len() == 5
+        // site: end
         assert best == "orbit"
     }
 }
 
 test "the second is longer" {
     provide { words.Rust } {
+        // site: call-swapped
         let name = "orbit".clone()
-        let best = words.longer("sun", name)
+        let best = words.longer("sun", name) // site-part: arguments ""sun", name"
         assert best.len() == 5
+        // site: end
         assert best == "orbit"
     }
 }

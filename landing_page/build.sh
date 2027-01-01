@@ -10,6 +10,8 @@ cd "$root"; source omc/bin/blood.sh; cd - > /dev/null
 blood=$BLOOD_COMPILER; export BLOOD_CALLS=off
 mkdir -p target
 
+# The code on the pages is cut out of files that are tested. What is not there stops the build.
+python3 -I tools/site_data.py "$root"
 # The feature map follows features.toml of the product.
 if [ -f "$root/features.toml" ]; then python3 -I tools/map_data.py "$root/features.toml" app/map_data.blood; fi
 cat css/*.css > target/site.css

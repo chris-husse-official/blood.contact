@@ -1,13 +1,15 @@
 /// The Rust crate `serde_json` writes a struct of Blood.
 namespace observations
 
-@derive(std.Serde)
+// site: observation
+@derive(std.Serde) // site-part: mark "std.Serde"
 struct Observation {
     @std.Json(rename: "target")
     name: str,
     @std.Json(omit_empty: true)
-    crater: Option<str>,
+    crater: Option<str>, // site-part: field "crater: "
 }
+// site: end
 
 fn written(move crater: Option<str>) -> str needs { serde_json.Rust } fails { serde_json.Error } {
     serde_json.to_string_pretty(Observation { name: "Mimas", crater })?
@@ -21,24 +23,32 @@ pub fn main() fails { serde_json.Error, std.sys.IoError } {
 
 test "herschel" {
     provide { serde_json.Rust, std.sys.SystemFs } {
-        assert "${written(.Some("Herschel"))?}\n" == std.sys.Fs.read_text("expected/herschel.txt")?
+        // site: herschel
+        assert "${written(.Some("Herschel"))?}\n" == std.sys.Fs.read_text("expected/herschel.txt")? // site-part: value ".Some("Herschel")"
+        // site: end
     }
 }
 
 test "arthur" {
     provide { serde_json.Rust, std.sys.SystemFs } {
-        assert "${written(.Some("Arthur"))?}\n" == std.sys.Fs.read_text("expected/arthur.txt")?
+        // site: arthur
+        assert "${written(.Some("Arthur"))?}\n" == std.sys.Fs.read_text("expected/arthur.txt")? // site-part: value ".Some("Arthur")"
+        // site: end
     }
 }
 
 test "merlin" {
     provide { serde_json.Rust, std.sys.SystemFs } {
-        assert "${written(.Some("Merlin"))?}\n" == std.sys.Fs.read_text("expected/merlin.txt")?
+        // site: merlin
+        assert "${written(.Some("Merlin"))?}\n" == std.sys.Fs.read_text("expected/merlin.txt")? // site-part: value ".Some("Merlin")"
+        // site: end
     }
 }
 
 test "no crater" {
     provide { serde_json.Rust, std.sys.SystemFs } {
-        assert "${written(.None)?}\n" == std.sys.Fs.read_text("expected/none.txt")?
+        // site: none
+        assert "${written(.None)?}\n" == std.sys.Fs.read_text("expected/none.txt")? // site-part: value ".None"
+        // site: end
     }
 }

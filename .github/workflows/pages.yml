@@ -35,7 +35,7 @@ jobs:
       - name: Site
         run: |
           git worktree add --detach ../bridge "$BRIDGE"
-          rm -rf ../bridge/landing_page; cp -r landing_page ../bridge/
+          rm -rf ../bridge/{landing_page,examples}; cp -r landing_page examples ../bridge/
           ../bridge/landing_page/build.sh
           mv ../bridge/landing_page/dist dist
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5

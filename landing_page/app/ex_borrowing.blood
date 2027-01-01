@@ -1236,40 +1236,6 @@ priv fn borrow_art(s: BorrowState, mut v: web.View<BorrowMsg>) {
     }
 }
 
-priv fn borrow_row_code(html: str, mut v: web.View<BorrowMsg>) {
-    v.span { v =>
-        v.class("source-row")
-        v.code { v =>
-            v.class("source-text")
-            v.raw_html(web.SafeHtml.raw_trusted(html.clone()))
-        }
-    }
-}
-
-priv fn borrow_sig_html() -> str {
-    "<span><span class=\"tk-k\">pub fn</span> longer<span class=\"tk-p\">&lt;</span><span class=\"rust-life\">'a</span><span class=\"tk-p\">&gt;(</span>x<span class=\"tk-p\">: &amp;</span><span class=\"rust-life\">'a</span> <span class=\"tk-t\">str</span><span class=\"tk-p\">,</span> y<span class=\"tk-p\">: &amp;</span><span class=\"rust-life\">'a</span> <span class=\"tk-t\">str</span><span class=\"tk-p\">) </span></span><span class=\"loan-tail\"><span><span class=\"tk-p\">-&gt; &amp;</span><span class=\"rust-life\">'a</span> <span class=\"tk-t\">str</span> <span class=\"tk-p\">{</span></span></span>"
-}
-
-priv fn borrow_prelet_html() -> str {
-    "    <span class=\"tk-k\">if</span> x<span class=\"tk-p\">.</span><span class=\"tk-f\">len</span><span class=\"tk-p\">() &gt;=</span> y<span class=\"tk-p\">.</span><span class=\"tk-f\">len</span><span class=\"tk-p\">()</span> "
-}
-
-priv fn borrow_close_html() -> str {
-    "<span class=\"tk-p\">}</span>"
-}
-
-priv fn borrow_rust_line1() -> str {
-    "<span class=\"tk-k\">let</span> name <span class=\"tk-p\">=</span> <span class=\"tk-s\">\"orbit\"</span><span class=\"tk-p\">.</span><span class=\"tk-f\">clone</span><span class=\"tk-p\">()</span>"
-}
-
-priv fn borrow_rust_line2() -> str {
-    "<span class=\"tk-k\">let</span> best <span class=\"tk-p\">=</span> words<span class=\"tk-p\">.</span><span class=\"tk-f\">longer</span><span class=\"tk-p\">(</span>name<span class=\"tk-p\">,</span> <span class=\"tk-s\">\"sun\"</span><span class=\"tk-p\">)</span>"
-}
-
-priv fn borrow_rust_line3() -> str {
-    "<span class=\"tk-k\">assert</span> best<span class=\"tk-p\">.</span><span class=\"tk-f\">len</span><span class=\"tk-p\">() ==</span> <span class=\"tk-n\">5</span>"
-}
-
 priv fn borrow_loan_code(s: BorrowState, mut v: web.View<BorrowMsg>) {
     let p = borrow_smooth(s.p.x)
     let crossing = borrow_smooth(8.0 * p * (1.0 - p))
@@ -1278,39 +1244,10 @@ priv fn borrow_loan_code(s: BorrowState, mut v: web.View<BorrowMsg>) {
     let sy = 1.0 - 0.88 * crossing
     v.div { v =>
         v.class("home-source")
-        borrow_row_code("<span class=\"tk-p\">#[</span>cfg_attr<span class=\"tk-p\">(</span>blood<span class=\"tk-p\">,</span> blood<span class=\"tk-p\">::</span>visible<span class=\"tk-p\">)]</span>", mut v)
-        borrow_row_code(borrow_sig_html(), mut v)
-        v.span { v =>
-            v.class("source-row")
-            v.code { v =>
-                v.class("source-text")
-                v.raw_html(web.SafeHtml.raw_trusted(borrow_prelet_html().clone()))
-                v.span { v =>
-                    v.class("loan-returns")
-                    v.span { v =>
-                        v.class("source-ink")
-                        v.style_attr("transform:translate3d(${borrow_fmt(tx, 2u64)}ch,${borrow_fmt(ty, 2u64)}em,0) scaleY(${borrow_fmt(sy, 3u64)})")
-                    }
-                    v.span { v =>
-                        if p < 0.08 { v.attr("data-lit", "true") }
-                        v.text("{ x }")
-                    }
-                    v.span { v =>
-                        v.text(" ")
-                        v.span { v =>
-                            v.class("tk-k")
-                            v.text("else")
-                        }
-                        v.text(" ")
-                    }
-                    v.span { v =>
-                        if p > 0.92 { v.attr("data-lit", "true") }
-                        v.text("{ y }")
-                    }
-                }
-            }
-        }
-        borrow_row_code(borrow_close_html(), mut v)
+        // The argument that is returned stands on the ink, which the style moves from one to the other.
+        if p < 0.08 { v.attr("data-lit", "x") } else if p > 0.92 { v.attr("data-lit", "y") }
+        v.style_attr("--ink:translate3d(${borrow_fmt(tx, 2u64)}ch,${borrow_fmt(ty, 2u64)}em,0) scaleY(${borrow_fmt(sy, 3u64)})")
+        code_rows("examples/borrowing/bridge/src/lib.rs#longer", mut v)
     }
 }
 
@@ -1318,6 +1255,8 @@ priv fn borrow_compare(s: BorrowState, mut v: web.View<BorrowMsg>) {
     let late = s.tab == 1u32
     let p = s.p.x
     let q = s.q.x
+    // The arguments fade while they change places.
+    let ink = borrow_fmt(borrow_arg_ink(p), 3u64)
     let before = borrow_before(q)
     let after = borrow_after(q)
     let cmp_x = -14.0 * q
@@ -1341,20 +1280,11 @@ priv fn borrow_compare(s: BorrowState, mut v: web.View<BorrowMsg>) {
             v.h3 { v =>
                 v.span { v => v.text("BLOOD") }
             }
-            v.pre { v =>
+            v.div { v =>
                 v.class("rust-example")
-                v.span { v =>
-                    v.raw_html(web.SafeHtml.raw_trusted(borrow_rust_line1().clone()))
-                    v.text("\n")
-                }
-                v.span { v =>
-                    v.raw_html(web.SafeHtml.raw_trusted(borrow_rust_line2().clone()))
-                    v.text("\n")
-                }
-                v.span { v =>
-                    v.raw_html(web.SafeHtml.raw_trusted(borrow_rust_line3().clone()))
-                    v.text("\n")
-                }
+                v.style_attr("--arguments:${ink}")
+                if p < 0.5 { code_rows("examples/borrowing/src/main.blood#call", mut v) }
+                else { code_rows("examples/borrowing/src/main.blood#call-swapped", mut v) }
             }
         }
         v.div { v =>
@@ -1365,39 +1295,17 @@ priv fn borrow_compare(s: BorrowState, mut v: web.View<BorrowMsg>) {
             v.div { v =>
                 v.div { v =>
                     v.class("home-source")
-                    borrow_row_code("<span class=\"tk-k\">let</span> name <span class=\"tk-p\">=</span> <span class=\"tk-s\">\"orbit\"</span><span class=\"tk-p\">.</span><span class=\"tk-f\">clone</span><span class=\"tk-p\">()</span>", mut v)
-                    v.span { v =>
-                        v.class("source-row")
-                        v.code { v =>
-                            v.class("source-text")
-                            v.raw_html(web.SafeHtml.raw_trusted("<span class=\"tk-k\">let</span> best <span class=\"tk-p\">=</span> words<span class=\"tk-p\">.</span><span class=\"tk-f\">longer</span><span class=\"tk-p\">(</span>"))
-                            v.span { v =>
-                                v.style_attr("opacity:${borrow_fmt(borrow_arg_ink(p), 3u64)}")
-                                if p < 0.5 {
-                                    v.raw_html(web.SafeHtml.raw_trusted("<span>name<span class=\"tk-p\">,</span> <span class=\"tk-s\">\"sun\"</span></span>"))
-                                } else {
-                                    v.raw_html(web.SafeHtml.raw_trusted("<span><span class=\"tk-s\">\"sun\"</span><span class=\"tk-p\">,</span> name</span>"))
-                                }
-                            }
-                            v.raw_html(web.SafeHtml.raw_trusted("<span class=\"tk-p\">)</span>"))
-                        }
-                    }
-                    v.span { v =>
-                        v.class("source-row")
-                        v.code { v =>
-                            v.class("source-text")
-                            v.span { _v => () }
-                            v.mark { v => v.text("let _ = move name") }
-                            v.span { _v => () }
-                        }
-                    }
-                    borrow_row_code("<span class=\"tk-k\">assert</span> best<span class=\"tk-p\">.</span><span class=\"tk-f\">len</span><span class=\"tk-p\">() ==</span> <span class=\"tk-n\">5</span>", mut v)
+                    v.style_attr("--arguments:${ink}")
+                    if p < 0.5 { code_rows("examples/borrowing/refused/src/move_too_soon.blood#refused", mut v) }
+                    else { code_rows("examples/borrowing/refused/src/move_too_soon_swapped.blood#refused", mut v) }
                 }
                 v.p { v =>
                     v.class("loan-error")
                     v.role("status")
                     v.strong { v => v.text("error:") }
-                    v.text(" cannot mutate or move `name` while view `best` borrows it")
+                    v.text(" ")
+                    if p < 0.5 { code_text("examples/borrowing/expected/move-too-soon.txt", mut v) }
+                    else { code_text("examples/borrowing/expected/move-too-soon-swapped.txt", mut v) }
                 }
             }
         }

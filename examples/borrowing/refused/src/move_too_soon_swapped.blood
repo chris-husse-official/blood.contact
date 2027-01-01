@@ -2,8 +2,10 @@
 namespace refused_borrowing
 
 fn move_too_soon_swapped() needs { words.Rust } {
+    // site: refused
     let name = "orbit".clone()
-    let best = words.longer("sun", name)
-    let _ = move name // refused: live_view
+    let best = words.longer("sun", name) // site-part: arguments ""sun", name"
+    let _ = move name // site-part: mark "let _ = move name" // refused: live_view
     assert best.len() == 5
+    // site: end
 }

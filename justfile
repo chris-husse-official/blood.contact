@@ -98,7 +98,7 @@ _checked dir:
     db=$(basename "$1"); if [[ -d $1/bridge ]]; then db=port-$db; fi
     said=$("{{blood_path}}" check --db "{{work_path}}/$db-x64" < /dev/null 2>&1) || { printf '%s: FAILED: blood check\n%s\n' "$(basename "$1")" "$said"; exit 1; }
 
-# The tests of the driver and the tools, all files at once
+# The tests of the driver and the tools, all files at once, and of what puts code on the website
 driver-tests:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -106,6 +106,7 @@ driver-tests:
     cargo test --release --no-run --message-format json 2> /dev/null \
       | python3 -c 'import json, os, sys; [print(os.path.dirname(m["manifest_path"]), m["executable"]) for m in map(json.loads, sys.stdin) if m.get("executable") and m["profile"]["test"]]' \
       | xargs -P 8 -L 1 bash -c 'cd "$0"; said=$("$1" 2>&1) || { printf "%s: FAILED\n%s\n" "$1" "$said"; exit 1; }; printf "%s: %s\n" "$(basename "$1")" "$(grep "^test result" <<< "$said")"'
+    for tests in landing_page/tools/test_*.py; do said=$(python3 -I "$tests" 2>&1) || { printf '%s: FAILED\n%s\n' "$tests" "$said"; exit 1; }; echo "$tests: $(tail -1 <<< "$said")"; done
 
 _tools:
     cargo build --release

@@ -13,6 +13,11 @@ the Rust crate `regex` in the browser.
 - `SITE_URL=https://example.org ./build.sh` builds it for another address. The links between the pages are relative; the
   address is only in the canonical links, the sitemap and the 404 page.
 
+The borrowing and serde panels show code by reference. `app/code.blood` has the functions for it, which take the name of a
+section in a tested file, as `examples/borrowing/src/main.blood#call`. The build cuts the sections out (`tools/site_data.py`)
+and stops if one is not there. `tools/sections.py` says how a section and its parts are marked. `just check` runs the tests of
+these tools, `tools/test_*.py`.
+
 The feature map is written from `features.toml` in the root of the repository on each build. Without that file the last
 one stays, `app/map_data.blood`.
 

@@ -23,12 +23,12 @@ html[data-hemo-mode] .rd-page .source-text mark,
 html[data-hemo-mode] .rd-page .source-words,
 html[data-hemo-mode] .rd-page .source-args[data-lit],
 html[data-hemo-mode] .rd-page .source-args[data-lit] *,
-html[data-hemo-mode] .rd-page .loan-returns [data-lit] {
+html[data-hemo-mode] .rd-page .loan-compare :is([data-lit=x] [data-part=x], [data-lit=y] [data-part=y]) {
   color: #2a1626;
 }
 html[data-hemo-mode] .rd-page .source-text mark::before,
 html[data-hemo-mode] .rd-page .source-args::before,
-html[data-hemo-mode] .rd-page .source-ink {
+html[data-hemo-mode] .rd-page [data-part=returns]::before {
   border-radius: 7px;
   filter: none;
   background: linear-gradient(180deg, #ffb8cc, #ff86a7);
@@ -72,7 +72,7 @@ html[data-hemo-mode] .rd-page .speed-stamp { width: auto; min-width: 8.2ch; padd
   }
 }
 
-/* #meta: Moon, Saturn, Galaxy, Globe overlays & readouts */
+/* #meta: the moon's labels and the readout */
 html[data-hemo-mode] .rd-page .sky-paper { color: #fff3ec; }
 html[data-hemo-mode] .rd-page .sky-paper .crater {
   font-family: var(--hm-display);
@@ -84,34 +84,10 @@ html[data-hemo-mode] .rd-page .sky-paper .crater circle[stroke="#0c0c0c"] { stro
 html[data-hemo-mode] .rd-page .sky-paper .crater[aria-pressed="true"] { color: #ffe6a3; }
 html[data-hemo-mode] .rd-page .sky-paper g[stroke="#0c0c0c"] { stroke: #2a1626; }
 html[data-hemo-mode] .rd-page #meta .readout { color: #f1d5e3; font-family: var(--hm-mono); }
-html[data-hemo-mode] .rd-page .readout strong { color: #ff93ae; }
-html[data-hemo-mode] .rd-page .star-record,
-html[data-hemo-mode] .rd-page .orbit-command,
-html[data-hemo-mode] .rd-page .chart-url,
 html[data-hemo-mode] .rd-page .observed-json .json-field { color: #fff3ec; }
 html[data-hemo-mode] .rd-page .observed-json .new-property { color: #ff93ae; }
-html[data-hemo-mode] .rd-page .star-values { gap: 4px; }
-html[data-hemo-mode] .rd-page .star-values span {
-  border-radius: 10px;
-  background: #2f234a;
-  box-shadow: inset 0 0 0 1.5px #705576;
-  color: #fff3ec;
-  overflow: hidden;
-}
-html[data-hemo-mode] .rd-page .star-values button:hover span { box-shadow: inset 0 0 0 1.5px #ffc4d5; }
-html[data-hemo-mode] .rd-page .star-values button span::after {
-  background: linear-gradient(180deg, #ff9ab5, #ff5e90);
-  color: #2a1626;
-  font-weight: 700;
-}
 html[data-hemo-mode] .rd-page .moon-input button { color: #ffe6ee; }
 html[data-hemo-mode] .rd-page .moon-input button::after { background: #ff93ae; height: 2px; border-radius: 1px; }
-html[data-hemo-mode] .rd-page .derive-step button { color: #ffc4d5; }
-html[data-hemo-mode] .rd-page .derive-step button:disabled { color: #6c5678; }
-html[data-hemo-mode] .rd-page .toggle-flag { color: #f1d5e3; text-decoration-color: #ff93ae; }
-html[data-hemo-mode] .rd-page .toggle-flag[aria-pressed="true"] { color: #ffe6a3; }
-html[data-hemo-mode] .rd-page .chart-names button { color: #c5b0ce; font-family: var(--hm-display); font-weight: 600; }
-html[data-hemo-mode] .rd-page .chart-names button[aria-pressed="true"] { color: #fff3ec; text-decoration-color: #ff93ae; }
 html[data-hemo-mode] .rd-page .derive-examples { color: #fff3ec; }
 
 /* #effects: clock, disk & pastel wires */
