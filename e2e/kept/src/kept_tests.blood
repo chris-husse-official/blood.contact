@@ -217,11 +217,16 @@ priv fn is_a() -> kept.Rule needs { kept.Rust } { kept.Rule.new((), { _, text =>
 
 test "a state with an object" {
     provide { kept.Rust } {
-        for _ in 0..50 { end_objects() }
-        let before = kept.heap_in_use()
-        for _ in 0..200 { end_objects() }
-        let after = kept.heap_in_use()
-        std.test.assert_msg(after < before + 5000, "$before bytes, then $after")
+        // Each time more threads than ever are there at once, 2160 bytes stay, and lists double now and then. What is left
+        // behind by every round would be there in each of these tries, and is at least a byte for each of its rounds.
+        let seen: Vec<u64> = [kept.heap_in_use()]
+        let settled = for _ in 0..10 {
+            for _ in 0..200 { end_objects() }
+            let (before, after) = (seen[seen.len() - 1], kept.heap_in_use())
+            seen.push(after)
+            if after < before + 200 { break true }
+        } else { false }
+        std.test.assert_msg(settled, "bytes in use after each 200 rounds: $seen")
     }
 }
 
