@@ -1,0 +1,197 @@
+namespace arrayvec_port.tests
+
+/// Counts how often one of them ends.
+priv struct Bump { priv flag: std.sync.Shared<Atomic<i32>> }
+
+impl std.Ends for Bump {
+    fn end(move x: Self) {
+        let Bump { flag } = move x
+        let _ = std.sync.Shared.with(flag, { n => n.fetch_add(1, .Relaxed) })
+        flag.release()
+    }
+}
+
+impl std.Eq for Bump { fn eq(a: Self, b: Self) -> bool { let _ = a; let _ = b; true } }
+
+priv fn bump(flag: std.sync.Shared<Atomic<i32>>) -> Bump { Bump { flag: flag.share() } }
+
+priv fn got(flag: std.sync.Shared<Atomic<i32>>) -> i32 { std.sync.Shared.with(flag, { n => n.load(.Relaxed) }) }
+
+priv fn reset(flag: std.sync.Shared<Atomic<i32>>) { std.sync.Shared.with(flag, { n => n.store(0, .Relaxed) }) }
+
+/// Rust's `&mut i32`, for a list of them.
+priv struct Cell { priv at: std.sync.Shared<Atomic<i32>> }
+
+priv fn Cell.put(c: Cell, x: i32) { std.sync.Shared.with(c.at, { n => n.store(x, .Relaxed) }) }
+
+priv fn Cell.got(c: Cell) -> i32 { got(c.at) }
+
+impl std.Ends for Cell {
+    fn end(move x: Self) {
+        let Cell { at } = move x
+        at.release()
+    }
+}
+
+impl std.Eq for Cell { fn eq(a: Self, b: Self) -> bool { a.got() == b.got() } }
+
+/// Rust's `vec![Bump(flag); n]`.
+priv struct Bumps { priv list: Vec<Bump> }
+
+impl std.Ends for Bumps {
+    fn end(move x: Self) {
+        let Bumps { list } = move x
+        list.drain_with({ move b => std.Ends.end(move b) })
+    }
+}
+
+impl std.Eq for Bumps { fn eq(a: Self, b: Self) -> bool { a.list.len() == b.list.len() } }
+
+priv fn bumps(flag: std.sync.Shared<Atomic<i32>>, n: u64) -> Bumps {
+    let list = Vec.new_linear<Bump>()
+    for _ in 0..n { list.push_linear(bump(flag)) }
+    Bumps { list: move list }
+}
+
+test "tests/tests.rs - test_drop" {
+    provide { arrayvec.Rust } {
+        let flag = std.sync.Shared.new(Atomic.new(0i32))
+        defer flag.release()
+
+        {
+            let array = arrayvec.ArrayVec128.new<Bump>()
+            array.push(bump(flag))
+            array.push(bump(flag))
+            array.release()
+        }
+        assert got(flag) == 2
+
+        // test something with the nullable pointer optimization
+        reset(flag)
+
+        {
+            let array = arrayvec.ArrayVec3.new<Bumps>()
+            array.push(bumps(flag, 1))
+            array.push(bumps(flag, 2))
+            array.push(bumps(flag, 0))
+            let push4 = try array.try_push(bumps(flag, 1))
+            assert got(flag) == 0
+            let assert .Err(error) = push4
+            std.Ends.end(error.element())
+            assert got(flag) == 1
+            std.Ends.end(move array.pop())
+            assert got(flag) == 1
+            std.Ends.end(move array.pop())
+            assert got(flag) == 3
+            array.release()
+        }
+
+        assert got(flag) == 4
+
+        // test into_inner
+        reset(flag)
+        {
+            let array = arrayvec.ArrayVec3.new<Bump>()
+            array.push(bump(flag))
+            array.push(bump(flag))
+            array.push(bump(flag))
+            let (inner, same) = array.into_inner_or_self()
+            let assert .Some(inner) = inner
+            assert inner.len() == 3
+            match move same { .Some(rest) => rest.release(), .None => {} }
+            assert got(flag) == 0
+            inner.drain_with({ move b => std.Ends.end(move b) })
+            assert got(flag) == 3
+        }
+
+        // test take
+        reset(flag)
+        {
+            let array1 = arrayvec.ArrayVec3.new<Bump>()
+            array1.push(bump(flag))
+            array1.push(bump(flag))
+            array1.push(bump(flag))
+            let array2 = array1.take()
+            assert got(flag) == 0
+            array1.release()
+            assert got(flag) == 0
+            array2.release()
+            assert got(flag) == 3
+        }
+
+        // test cloning into_iter
+        reset(flag)
+        {
+            let array = arrayvec.ArrayVec3.new<Bump>()
+            array.push(bump(flag))
+            array.push(bump(flag))
+            array.push(bump(flag))
+            let iter = array.into_iter()
+            assert got(flag) == 0
+            std.Ends.end(move iter.next())
+            assert got(flag) == 1
+            let clone = iter.duplicate()
+            assert got(flag) == 1
+            clone.release()
+            assert got(flag) == 3
+            iter.release()
+            assert got(flag) == 5
+        }
+    }
+}
+
+test "tests/tests.rs - test_drop_in_insert" {
+    provide { arrayvec.Rust } {
+        let flag = std.sync.Shared.new(Atomic.new(0i32))
+        defer flag.release()
+
+        {
+            let array = arrayvec.ArrayVec2.new<Bump>()
+            array.push(bump(flag))
+            array.insert(0, bump(flag))
+            assert got(flag) == 0
+            let ret = try array.try_insert(1, bump(flag))
+            assert got(flag) == 0
+            assert ret is .Err(_)
+            let assert .Err(error) = ret
+            std.Ends.end(error.element())
+            assert got(flag) == 1
+            array.release()
+        }
+        assert got(flag) == 3
+    }
+}
+
+test "tests/tests.rs - test_into_iter_slices" {
+    provide { arrayvec.Rust } {
+        // Dropped moved-out prefix + one-past-the-end (`index == len == CAP`).
+        let iter = arrayvec.ArrayVec3.from_array<i32>([1, 2, 3]).into_iter()
+        let _ = iter.next()
+        assert arrayvec_port.listed(iter.as_slice()) == [2, 3]
+        iter.as_mut_slice().at(0).set(20)
+        let clone = iter.duplicate()
+        assert arrayvec_port.listed(clone.as_slice()) == [20, 3]
+        clone.release()
+        assert iter.to_debug() == "[20, 3]"
+        let _ = iter.next()
+        let _ = iter.next()
+        assert arrayvec_port.listed(iter.as_slice()) == []
+        assert iter.as_mut_slice().len() == 0
+        iter.release()
+
+        // Live exclusive `&mut` in moved-out prefix must remain writable.
+        let (a, b) = (std.sync.Shared.new(Atomic.new(1i32)), std.sync.Shared.new(Atomic.new(2i32)))
+        let iter = arrayvec.ArrayVec2.from_array<Cell>([Cell { at: a.share() }, Cell { at: b.share() }]).into_iter()
+        let assert .Some(first) = iter.next()
+        first.put(10)
+        assert iter.as_slice().get(0).got() == 2
+        iter.as_mut_slice().at(0).with({ x => x.put(20) })
+        assert iter.to_debug() == "[20]"
+        first.put(11)
+        std.Ends.end(move first)
+        iter.release()
+        assert (got(a), got(b)) == (11, 20)
+        a.release()
+        b.release()
+    }
+}

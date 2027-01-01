@@ -1,0 +1,40 @@
+# The tests of lru that do not pass from Blood, and why.
+
+[[gap]]
+gap = "ends-and-clone"
+stops = [
+    "`lru.LruCache.get_or_insert_ref` requires `Discard`",
+    "`lru.LruCache.try_get_or_insert_ref` requires `Discard`",
+    "`lru.LruCache.get_or_insert_mut_ref` requires `Discard`",
+    "`lru.LruCache.try_get_or_insert_mut_ref` requires `Discard`",
+]
+tests = [
+    "tests::test_get_or_insert_ref",
+    "tests::test_try_get_or_insert_ref",
+    "tests::test_get_or_insert_mut_ref",
+    "tests::test_try_get_or_insert_mut_ref",
+    "src/lib.rs - LruCache<K,V,S>::get_or_insert_ref (line 677)",
+    "src/lib.rs - LruCache<K,V,S>::try_get_or_insert_ref (line 814)",
+    "src/lib.rs - LruCache<K,V,S>::get_or_insert_mut_ref (line 943)",
+    "src/lib.rs - LruCache<K,V,S>::try_get_or_insert_mut_ref (line 1081)",
+]
+
+[[gap]]
+gap = "changed-by-a-thread"
+stops = ["cannot mutate `iter` of type `lru.Iter<str, i32>` in a concurrent task"]
+tests = [
+    "tests::test_iter_multiple_threads",
+]
+
+[[rust-only]]
+why = "`catch_unwind` of a `drop` that panics. What ends a value of Blood can't panic and go on: a trap ends the program"
+tests = [
+    "tests::test_pop_panicking_key_drop_keeps_list_consistent",
+]
+
+[[rust-only]]
+why = "`compile_fail`: what a cache lends must not live longer than it. The cases `outlives_the_queue` and `key_outlives_the_map` in e2e/refused-generic hold the same for Blood"
+tests = [
+    "src/lib.rs - _test_lifetimes (line 3377)",
+    "src/lib.rs - _test_lifetimes (line 3382)",
+]

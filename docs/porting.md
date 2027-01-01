@@ -133,6 +133,10 @@ below, and one file of each kind (unit, integration, doc), and lands them. Then 
 | `let x = option.unwrap()`, `panic!` if not | `let assert .Some(x) = option`: it counts as no assertion, as `unwrap` doesn't |
 | `a == b` of two `Copy` objects of the crate, as keys | `a.eq(b)`. They are no keys of a Blood `Set`: compare sets of a number that stands for them |
 | a value that counts how often it is dropped | a struct that holds a `std.sync.Shared<Atomic<u64>>`, with `impl std.Ends` (`CountDrop` in `slotmap/src/support_tests.blood`). The same gives a type that isn't `Clone` |
+| `assert_eq!(map.get_mut(&k), Some(&mut v))` | a helper that compares and releases the place: `assert mut_eq(map.get_mut(k), v)` (`lru/src/support_tests.blood`) |
+| a closure that returns a `Result` of any error type | `{ .. => .Err("no") }`; the call then gives a `std.Result` back, without `try` |
+| a closure or a `drop` that panics in Blood's part | `assert <crate>_port.trapped({ => .. })?.contains("text")` (`arrayvec/src/support_tests.blood`): a trap is no panic of Rust's, and `panicked` doesn't take it |
+| `Type<T, 4>`, `Type<T, 8>` | a macro in the bridge that makes an alias for each number, and a trait of the bridge for what is by hand, so that it is written once (`arrayvec/bridge`) |
 | `HashMap`, `BTreeMap`, `HashSet` as a model | std's `Map` (`put`, `lookup`, `contains`, `entries`) and `Set` |
 | an assertion on another thread | an `Atomic` inside a `std.sync.Shared` that the closure has as its state, asserted after the join: `std.test.Asserts` doesn't cross threads |
 | the test's own `impl Trait for Type` | `impl` for the trait of Blood (`std.Eq`, `std.Hash`, `std.Ord`, `std.Show` for `Debug` and `Display`, `std.Default`, `std.Copy`) or `@derive(..)`; methods of the type are `pub fn Type.name(this: Type)` |

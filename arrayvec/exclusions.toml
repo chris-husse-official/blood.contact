@@ -1,0 +1,84 @@
+# The tests of arrayvec that do not pass from Blood, and why.
+
+[[gap]]
+gap = "value-in-error"
+stops = ["no method `.element` on `arrayvec.CapacityError`"]
+tests = [
+    "tests/tests.rs - test_drop_in_insert",
+    "src/array_string.rs - array_string::ArrayString<CAP>::try_push (line 218)",
+    "src/array_string.rs - array_string::ArrayString<CAP>::try_push_str (line 270)",
+]
+
+[[gap]]
+gap = "ends-and-clone"
+stops = [
+    "`arrayvec.IntoIter3.duplicate` requires `Discard`",
+    "no method `.element` on `arrayvec.CapacityError`",
+]
+tests = [
+    "tests/tests.rs - test_drop",
+]
+
+[[gap]]
+gap = "slices-that-change"
+stops = [
+    "no method `.as_mut_slice` on `arrayvec.IntoIter3<i32>`",
+    "no method `.as_mut_slice` on `arrayvec.IntoIter2<arrayvec_port.tests.Cell>`",
+    "no method `.to_debug` on `arrayvec.IntoIter3<i32>`",
+    "no method `.to_debug` on `arrayvec.IntoIter2<arrayvec_port.tests.Cell>`",
+]
+tests = [
+    "tests/tests.rs - test_into_iter_slices",
+]
+
+[[gap]]
+gap = "unsafe-functions"
+stops = [
+    "no method `.push_unchecked`",
+    "no method `.spare_capacity_mut`",
+    "no method `.set_len`",
+]
+tests = [
+    "src/array_string.rs - array_string::ArrayString<CAP> (line 697)",
+    "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::push_unchecked (line 218)",
+    "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::spare_capacity_mut (line 552)",
+]
+
+[[internal]]
+why = "`char::encode_utf8` is private"
+tests = [
+    "char::test_encode_utf8",
+    "char::test_encode_utf8_oob",
+]
+
+[[rust-only]]
+why = "`catch_unwind` of a `drop` that panics. What ends a value of Blood can't panic and go on: a trap ends the program"
+tests = [
+    "tests/tests.rs - test_drop_panics",
+]
+
+[[rust-only]]
+why = "The size of a type of Rust's, which Blood only has the address of"
+tests = [
+    "tests/tests.rs - test_compact_size",
+]
+
+[[rust-only]]
+why = "A capacity of `usize::MAX`, which only a type without a size can have. Each value of Blood in Rust has one"
+tests = [
+    "tests/tests.rs - allow_max_capacity_arrayvec_type",
+    "tests/tests.rs - deny_max_capacity_arrayvec_value",
+    "tests/tests.rs - deny_max_capacity_arrayvec_value_const",
+]
+
+[[rust-only]]
+why = "`format_args!`, a macro of Rust's"
+tests = [
+    "tests/tests.rs - test_try_from_argument",
+]
+
+[[rust-only]]
+why = "`slice::from_raw_parts` of what an emptied `ArrayVec` held"
+tests = [
+    "src/arrayvec.rs - arrayvec::ArrayVec<Z,CAP> (line 896)",
+]

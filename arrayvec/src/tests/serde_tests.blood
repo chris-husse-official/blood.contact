@@ -1,0 +1,70 @@
+namespace arrayvec_port.tests
+
+test "tests/serde.rs - array_vec::test_ser_de_empty" {
+    provide { arrayvec.Rust } {
+        let vec = arrayvec.U32s0.new()
+        defer vec.release()
+
+        vec.assert_tokens([
+            .Seq { len: .Some(0) },
+            .SeqEnd,
+        ])
+    }
+}
+
+test "tests/serde.rs - array_vec::test_ser_de" {
+    provide { arrayvec.Rust } {
+        let vec = arrayvec.U32s3.new()
+        defer vec.release()
+        vec.push(20)
+        vec.push(55)
+        vec.push(123)
+
+        vec.assert_tokens([
+            .Seq { len: .Some(3) },
+            .U32(20),
+            .U32(55),
+            .U32(123),
+            .SeqEnd,
+        ])
+    }
+}
+
+test "tests/serde.rs - array_vec::test_de_too_large" {
+    provide { arrayvec.Rust } {
+        arrayvec.U32s2.assert_de_tokens_error([
+            .Seq { len: .Some(3) },
+            .U32(13),
+            .U32(42),
+            .U32(68),
+        ], "invalid length 3, expected an array with no more than 2 items")
+    }
+}
+
+test "tests/serde.rs - array_string::test_ser_de_empty" {
+    provide { arrayvec.Rust } {
+        let string = arrayvec.ArrayString0.new()
+
+        string.assert_tokens([
+            .Str(""),
+        ])
+    }
+}
+
+test "tests/serde.rs - array_string::test_ser_de" {
+    provide { arrayvec.Rust } {
+        let string = arrayvec.ArrayString9.from("1234 abcd")?
+
+        string.assert_tokens([
+            .Str("1234 abcd"),
+        ])
+    }
+}
+
+test "tests/serde.rs - array_string::test_de_too_large" {
+    provide { arrayvec.Rust } {
+        arrayvec.ArrayString2.assert_de_tokens_error([
+            .Str("afd")
+        ], "invalid length 3, expected a string no more than 2 bytes long")
+    }
+}

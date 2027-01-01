@@ -1,0 +1,43 @@
+namespace arrayvec_port
+
+test "src/array_string.rs - array_string::ArrayString<CAP>::try_push (line 218)" {
+    provide { arrayvec.Rust } {
+        let string = arrayvec.ArrayString2.new()
+
+        string.try_push(std.text.Char('a'))?
+        string.try_push(std.text.Char('b'))?
+
+        let overflow = try string.try_push(std.text.Char('c'))
+
+        assert string.to_string() == "ab"
+        let assert .Err(error) = overflow
+        assert error.element() == 'c'
+    }
+}
+
+test "src/array_string.rs - array_string::ArrayString<CAP>::try_push_str (line 270)" {
+    provide { arrayvec.Rust } {
+        let string = arrayvec.ArrayString2.new()
+
+        string.try_push_str("a")?
+        let overflow1 = try string.try_push_str("bc")
+        string.try_push_str("d")?
+        let overflow2 = try string.try_push_str("ef")
+
+        assert string.to_string() == "ad"
+        let assert .Err(error1) = overflow1
+        let assert .Err(error2) = overflow2
+        assert error1.element() == "bc"
+        assert error2.element() == "ef"
+    }
+}
+
+test "src/array_string.rs - array_string::ArrayString<CAP> (line 697)" {
+    provide { arrayvec.Rust } {
+        let string = arrayvec.ArrayString6.from("foobar")?
+        string.zeroize()
+        assert string.len() == 0
+        string.set_len(string.capacity())
+        assert string.to_string() == "\0\0\0\0\0\0"
+    }
+}

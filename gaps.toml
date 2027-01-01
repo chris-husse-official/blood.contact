@@ -125,3 +125,18 @@ case = "Rust: `pub fn keys_as_slice(&self) -> &[DefaultKey]`. Blood: `map.keys_a
 what = "`&mut [T]` and `&mut [u64]` as a result: `values_as_mut_slice`, `as_mut_slice`, `deref_mut`."
 needs = "`&mut T` is a `Place<T>`, and `&[T]` is `Values<T>`. This one is both: a list of places, of which one at a time is used (`at(i)` that borrows the list), or several that are known to differ (`iter_mut`). Of numbers, Blood's own `[T]` for changing (`view_of_mut`) can be made over Rust's memory."
 case = "Rust: `pub fn all(list: &mut Vec<T>) -> &mut [T]`. Blood: `all(mut list).at(0).set(x)`."
+
+[changed-by-a-thread]
+what = "`&mut` of an object in another thread, as a scoped thread of Rust's takes it. A thread of Blood can only be lent what does not change, and given what does not borrow."
+needs = "A rule of Blood's, not of the bridge: a `fork` may not change what it captures, because nothing says that the one who lends waits. An object that borrows isn't `std.Portable` and goes through no `Channel` and into no `Mutex`. `scope` does wait for its forks, so a `mut` capture by one of them alone would be sound (blood-fork/compiler/check, `worker_violation`)."
+case = "Blood: `let iter = cache.iter()`, then `scope { fork { let _ = iter.next() }.join_ok() }`."
+
+[copy-lends]
+what = "A method of a `Copy` type of the crate that lends a part of it, as `ArrayString::as_str`. By hand, or `to_string`, which copies."
+needs = "The driver refuses it, because Blood holds a `Copy` object by its bytes and may lend a copy that ends with the call. The call could be given the place where the value is, if it has one, or the object be kept behind an address for types that lend (an option at `expose`)."
+case = "Rust: `#[derive(Clone, Copy)] pub struct Name([u8; 8])` with `fn as_str(&self) -> &str`. Blood: `name.as_str().len()`."
+
+[clone-from]
+what = "`a.clone_from(&b)`, which keeps the memory that `a` has. By hand."
+needs = "`Clone` of an exposed type is found without being asked for and gives `duplicate` alone (driver/src). `clone_from` could come with it, under the same bounds."
+case = "Rust: `pub type List<T> = Vec<T>` or any type with `Clone`. Blood: `a.duplicate_from(b)`."
