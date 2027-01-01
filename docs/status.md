@@ -3,7 +3,7 @@
 State of 2027-01-01, with the fork of Blood at `5231de34`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
 How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [porting.md](porting.md), speed in [performance.md](performance.md).
 
-**In short:** 29 Rust crates are used from Blood, in 22 test packages with 696 tests, and in the ports of `indexmap`, `slotmap`, `lru`, `arrayvec`, `smallvec`, `regex` and `ropey` with 1292 more. 408 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
+**In short:** 29 Rust crates are used from Blood, in 22 test packages with 696 tests, and in the ports of `indexmap`, `slotmap`, `lru`, `arrayvec`, `smallvec`, `regex`, `ropey` and `dashmap` with 1357 more. 408 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
 debug and release; 15 of these packages and the ports also run on wasm32, in node and through wasm2c, without the tests that start processes or threads. **Only the crates with a number in the last column of the first table are measured by their own tests.** For every other crate the tests are ours: they show that what we tried
 works, not that the crate's API is complete.
 
@@ -37,7 +37,7 @@ works, not that the crate's API is complete.
 | `lru` | 0.18.5 | `lru/bridge`, `conformance/generic` | `lru/` (93), `generic` (45) | yes | **93 of 105** |
 | `arrayvec` | 0.7.9 | `arrayvec/bridge`, `conformance/containers` | `arrayvec/` (96), `containers` (25) | yes | **96 of 113** |
 | `smallvec` | 1.16.7 | `smallvec/bridge`, `conformance/containers` | `smallvec/` (66), `containers` (25) | yes | **66 of 93** |
-| `dashmap` | 6.2.1 | `conformance/generic` | `generic` | yes | not ported |
+| `dashmap` | 6.2.1 | `dashmap/bridge`, `conformance/generic` | `dashmap/` (65), `generic` (45) | yes | **65 of 66** |
 
 Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `lend` (19), `kinds` (343), `nested` (13), `calls` (34), `speed` (4), and `plugin`, a C program with a Blood library.
 
@@ -132,6 +132,12 @@ Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `
 - **424 tests** of its own: 372 pass, 323 of them on wasm32 (48 start a process, one needs threads). No gap stops one. The 52 others call something private: the modules `crlf` and `tree`, `is_light`, and the constructors of the iterators.
 - All of it crosses: 10 types, 191 functions. **30 functions are written by hand**: whatever takes a range (`slice`, `remove` and the others), `==` with a text, `from_reader`, `write_to`, conversions, and what the crate has for its own tests and hides (`assert_integrity`, `_append_chunk`).
 - The bridge of the port has chunks of 9 bytes, by the feature `small_chunks`, as the crate has in its own unit tests. With the 984 of everybody else most of these texts are one chunk.
+
+### dashmap
+
+- **66 tests** of its own: 65 pass, all of them on wasm32 as well. The other one counts the shards, which are private without `raw-api`.
+- 23 types, 132 functions. **5 functions are written by hand**: the iterators of `ReadOnlyView`, which have no name in Rust, and two for what an `Entry` is.
+- Missing: `Ref::map` and its like, whose closure gives a borrow. None of its tests uses them. What a map lends locks a part of it until `release`: a second lock in the same task waits forever, as in Rust.
 
 ### tiktoken-rs
 
@@ -254,7 +260,7 @@ in Blood. A type parameter that the user never wrote (`T0`) appears in some mess
    - **A speed gate that counts instructions.** Times on a shared machine are too noisy to fail on. Counting by `ptrace` steps worked without special rights.
    - One current reference: done, [bridge.md](bridge.md).
 2. **The gaps, by what they unblock.** By tests: `unsized-object` (42). By functions written by hand, which every next crate will need again: `trait-parameters` (14), `operators` (10), `const-generics` (9), `scalar-error` (6), `generic-traits` (5), `list-of-pairs` (5). Bugs 1 to 7 come first, and of these bug 1: it ends a program at a call that is right.
-3. **The porting loop** of [porting.md](porting.md) for the crates in the table above: port the crate's own tests, collect gaps, build, judge, again. Next are `petgraph`, `dashmap`, `quick_cache` and `crossbeam-channel`. tokio has over 1,500 tests: split it by file.
+3. **The porting loop** of [porting.md](porting.md) for the crates in the table above: port the crate's own tests, collect gaps, build, judge, again. Next are `petgraph`, `quick_cache` and `crossbeam-channel`. tokio has over 1,500 tests: split it by file.
    For tokio on wasm32 begin with the five features named above.
 4. **A skill for importing a crate** that does this loop by itself and knows when to stop ("When to stop on a gap" in porting.md).
 5. **New crates** after that.

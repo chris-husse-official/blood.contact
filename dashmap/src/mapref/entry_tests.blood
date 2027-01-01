@@ -1,0 +1,34 @@
+namespace dashmap_port
+
+test "mapref::entry::tests::test_insert_entry_into_vacant" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<u32, u32>()
+        defer map.release()
+
+        let entry = map.entry(1)
+        assert dashmap.is_vacant(entry)
+
+        let entry = entry.insert_entry(2)
+        assert entry.get() == 2
+        entry.release()
+
+        assert dashmap_port.get_unwrap_value_is(map, 1, 2)
+    }
+}
+
+test "mapref::entry::tests::test_insert_entry_into_occupied" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<u32, u32>()
+        defer map.release()
+        map.insert(1, 1000)
+
+        let entry = map.entry(1)
+        assert dashmap.occupied_get(entry) == .Some(1000)
+
+        let entry = entry.insert_entry(2)
+        assert entry.get() == 2
+        entry.release()
+
+        assert dashmap_port.get_unwrap_value_is(map, 1, 2)
+    }
+}

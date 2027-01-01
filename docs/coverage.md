@@ -7,6 +7,7 @@ A test of the crate passes from Blood, or is stopped by a gap, or calls somethin
 | Crate | Version | Tests | Pass | Gap | Internal | Rust only | Target | By hand |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | arrayvec | 0.7.9 | 113 | 96 | 8 | 2 | 7 | 0 | 16 |
+| dashmap | 6.2.1 | 66 | 65 | 0 | 1 | 0 | 0 | 5 |
 | indexmap | 2.15.0 | 248 | 181 | 49 | 1 | 17 | 0 | 66 |
 | lru | 0.18.5 | 105 | 93 | 9 | 0 | 3 | 0 | 0 |
 | regex | 1.13.2 | 321 | 307 | 0 | 7 | 7 | 0 | 18 |
@@ -38,14 +39,15 @@ A test of the crate passes from Blood, or is stopped by a gap, or calls somethin
 | `const-generics` | 0 | 22 | Functions for an array of any length, as `get_disjoint_mut<const N: usize>([&K; N])`: by hand, one for each length. |
 | `crate-traits` | 0 | 15 | A type of Blood that has a trait of the crate's own, and functions with such a bound: a key type of one's own (`new_key_type!`), `K: Key`. By hand, a type in the bridge for each, and an alias of each generic type for each of them. |
 | `conversions` | 0 | 14 | `From` between two of a crate's types, as `IndexedEntry::from(occupied)`: by hand. |
+| `enum-of-objects` | 0 | 10 | An enum that borrows and has objects in its variants, as `Entry { Occupied(..), Vacant(..) }`: a `match` on it is a function written by hand for each variant. |
 | `generic-traits` | 0 | 9 | Methods of a crate's own traits that have type parameters or are implemented for references: `RawEntryApiV1<K, V, S>`, `IntoParallelRefIterator`. |
-| `enum-of-objects` | 0 | 8 | An enum that borrows and has objects in its variants, as `Entry { Occupied(..), Vacant(..) }`: a `match` on it is a function written by hand for each variant. |
 | `hidden` | 0 | 7 | What a crate has for its own tests, and hides from its documentation: `Rope::assert_integrity`, `RopeBuilder::_append_chunk`. |
 | `list-of-pairs` | 0 | 6 | Lists of tuples of a crate's type parameters, both ways: `IndexMap::from([(k, v)])`, `extend`, `collect` into pairs. By hand, with one list for each part. |
 | `scalar-error` | 0 | 6 | A `Result` whose error is a number, as that of `binary_search`: the bridge wraps it into a struct. |
 | `other-instances` | 0 | 5 | A method that takes the same type with other parameters: `a.append(&mut b)` or `a == b` with another hasher. |
 | `std-collections` | 0 | 4 | `collect` into a collection of the crate, where the items are single values: by hand from a list. |
 | `clone-from` | 0 | 3 | `a.clone_from(&b)`, which keeps the memory that `a` has. By hand. |
+| `opaque-results` | 0 | 3 | A method of a generic type that gives an `impl Iterator` with values of its parameters in it: `ReadOnlyView::iter`, `keys` and `values`. By hand, with a struct around the box. |
 | `borrowed-values` | 0 | 1 | A container of Blood's borrowed texts, as `IndexSet<&str>`: a type of its own for each such instance, filled by a function written by hand. |
 | `copy-lends` | 0 | 1 | A method of a `Copy` type of the crate that lends a part of it, as `ArrayString::as_str`. By hand, or `to_string`, which copies. |
 | `debug-text` | 0 | 1 | `{:?}` of an object: `to_string` is there for `Display` alone. By hand. |

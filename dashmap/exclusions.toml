@@ -1,0 +1,5 @@
+# The tests of dashmap that do not pass from Blood, and why.
+
+[[internal]]
+why = "`DashMap::shards` is `pub(crate)` without the feature `raw-api`, with which the maps of its own inside would be public"
+tests = ["iter::tests::iter_mut_manual_count"]

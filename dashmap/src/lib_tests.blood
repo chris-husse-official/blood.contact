@@ -1,0 +1,458 @@
+namespace dashmap_port
+
+@derive(std.Eq)
+priv struct T0 { priv s: str, priv u: u8 }
+
+test "tests::test_basic" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<i32, i32>()
+        defer map.release()
+        map.insert(0, 0)
+        assert dashmap_port.get_unwrap_value_is(map, 0, 0)
+    }
+}
+
+test "tests::test_default" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.default<u32, u32>()
+        defer map.release()
+        map.insert(0, 0)
+        assert dashmap_port.get_unwrap_value_is(map, 0, 0)
+    }
+}
+
+test "tests::test_multiple_hashes" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.default<u32, u32>()
+        defer map.release()
+
+        for i in 0u32..100 {
+            map.insert(0, i)
+            map.insert(i, i)
+        }
+
+        for i in 1u32..100 {
+            let r = dashmap_port.unwrap(map.get(i))
+            assert i == r.value()
+            assert i == r.key()
+            r.release()
+        }
+
+        let r = dashmap_port.unwrap(map.get(0))
+        assert 99 == r.value()
+        r.release()
+    }
+}
+
+test "tests::test_more_complex_values" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<i32, T0>()
+        defer map.release()
+
+        for i in 0i32..10 {
+            let t = T0 { s: "$i", u: i.to_u8() }
+            map.insert(i, t.clone())
+            assert dashmap_port.get_unwrap_value_is(map, i, t)
+        }
+    }
+}
+
+test "tests::test_different_hashers_randomstate" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.with_hasher<u32, u32>(dashmap.RandomState.new())
+        defer map.release()
+
+        for i in 0u32..10 {
+            map.insert(i, i)
+            assert dashmap_port.get_unwrap_value_is(map, i, i)
+        }
+    }
+}
+
+test "tests::test_map_view" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<i32, str>()
+        defer map.release()
+        let vegetables: Vec<str> = ["Salad", "Beans", "Potato", "Tomato"]
+
+        // Give it some values
+        map.insert(0, "Banana")
+        map.insert(4, "Pear")
+        map.insert(9, "Potato")
+        map.insert(12, "Chicken")
+
+        let potato_vegetableness = map.view(9, { _, v => vegetables.contains(v) })
+        assert potato_vegetableness == .Some(true)
+
+        let chicken_vegetableness = map.view(12, { _, v => vegetables.contains(v) })
+        assert chicken_vegetableness == .Some(false)
+
+        let not_in_map = map.view(30, { _k, _v => false })
+        assert not_in_map is .None
+    }
+}
+
+test "tests::test_try_get" {
+    provide { dashmap.Rust } {
+        if true {
+            let map = dashmap.DashMap.new<str, i32>()
+            defer map.release()
+            map.insert("Johnny", 21)
+
+            let held = map.try_get("Johnny").unwrap()
+            assert held.value() == 21
+            held.release()
+
+            let result1_locking = map.get_mut("Johnny")
+
+            let result2 = map.try_get("Johnny")
+            assert result2.is_locked()
+            result2.release()
+            if move result1_locking is .Some(held) { held.release() }
+        }
+
+        if true {
+            let map = dashmap.DashMap.new<str, i32>()
+            defer map.release()
+            map.insert("Johnny", 21)
+
+            let held = map.try_get_mut("Johnny").unwrap()
+            held.value_mut().with({ mut v => { v += 1 } })
+            held.release()
+            assert dashmap_port.get_unwrap_value_is(map, "Johnny", 22)
+
+            let result1_locking = map.get("Johnny")
+
+            let result2 = map.try_get_mut("Johnny")
+            assert result2.is_locked()
+            result2.release()
+            if move result1_locking is .Some(held) { held.release() }
+        }
+    }
+}
+
+// Differs: `unwrap` of a result is a `?` here.
+test "tests::test_try_reserve" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<i32, i32>()
+        defer map.release()
+        // DashMap is empty and doesn't allocate memory
+        assert map.capacity() == 0
+
+        map.try_reserve(10)?
+
+        // And now map can hold at least 10 elements
+        assert map.capacity() >= 10
+    }
+}
+
+test "tests::test_try_reserve_errors" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<i32, i32>()
+        defer map.release()
+        // `usize::MAX`
+        let most = if std.os.target() is .Wasm { 0xFFFF_FFFFu64 } else { u64.MAX }
+        let assert .Err(_) = try map.try_reserve(most)
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,RandomState>::new (line 128)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, str>()
+        defer map.release()
+        let _ = map.insert("Veloren", "What a fantastic game!")
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,RandomState>::with_capacity (line 142)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.with_capacity<i32, i32>(2)
+        defer map.release()
+        map.insert(2, 4)
+        let _ = map.insert(8, 16)
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,RandomState>::with_shard_amount (line 160)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.with_shard_amount<i32, i32>(32)
+        defer map.release()
+        map.insert(2, 4)
+        let _ = map.insert(8, 16)
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,RandomState>::with_capacity_and_shard_amount (line 178)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.with_capacity_and_shard_amount<i32, i32>(32, 32)
+        defer map.release()
+        map.insert(2, 4)
+        let _ = map.insert(8, 16)
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::with_hasher (line 204)" {
+    provide { dashmap.Rust } {
+        let s = dashmap.RandomState.new()
+        let map = dashmap.DashMap.with_hasher<str, str>(s)
+        defer map.release()
+        let _ = map.insert("Veloren", "What a fantastic game!")
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::with_capacity_and_hasher (line 220)" {
+    provide { dashmap.Rust } {
+        let s = dashmap.RandomState.new()
+        let map = dashmap.DashMap.with_capacity_and_hasher<i32, i32>(2, s)
+        defer map.release()
+        map.insert(2, 4)
+        let _ = map.insert(8, 16)
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::with_hasher_and_shard_amount (line 240)" {
+    provide { dashmap.Rust } {
+        let s = dashmap.RandomState.new()
+        let map = dashmap.DashMap.with_hasher_and_shard_amount<i32, i32>(s, 32)
+        defer map.release()
+        map.insert(2, 4)
+        let _ = map.insert(8, 16)
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::with_capacity_and_hasher_and_shard_amount (line 260)" {
+    provide { dashmap.Rust } {
+        let s = dashmap.RandomState.new()
+        let map = dashmap.DashMap.with_capacity_and_hasher_and_shard_amount<i32, i32>(2, s, 32)
+        defer map.release()
+        map.insert(2, 4)
+        let _ = map.insert(8, 16)
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::hasher (line 446)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<i32, i32>()
+        defer map.release()
+        let _ = map.hasher()
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::insert (line 466)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, str>()
+        defer map.release()
+        let _ = map.insert("I am the key!", "And I am the value!")
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::remove (line 482)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, str>()
+        defer map.release()
+        map.insert("Jack", "Goalie")
+        assert dashmap_port.unwrap(map.remove("Jack")).1 == "Goalie"
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::remove_if (line 502)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, str>()
+        defer map.release()
+        map.insert("Sam", "Forward")
+        let _ = map.remove_if("Sam", { _, position => position == "Goalie" })
+        assert map.contains_key("Sam")
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::remove_if (line 510)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, str>()
+        defer map.release()
+        map.insert("Sam", "Forward")
+        let _ = map.remove_if("Sam", { _, position => position == "Forward" })
+        assert !map.contains_key("Sam")
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::iter (line 540)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, str>()
+        defer map.release()
+        map.insert("hello", "world")
+        let c: i32 = 0
+        let all = map.iter()
+        while all.next() is .Some(one) { one.release(); c += 1 }
+        all.release()
+        assert c == 1
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::iter_mut (line 557)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, i32>()
+        defer map.release()
+        map.insert("Johnny", 21)
+        let all = map.iter_mut()
+        while all.next() is .Some(r) {
+            r.value_mut().with({ mut v => { v += 1 } })
+            r.release()
+        }
+        all.release()
+        assert dashmap_port.get_unwrap_value_is(map, "Johnny", 22)
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::get (line 575)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, i32>()
+        defer map.release()
+        map.insert("Bosnian Bill", 457000)
+        assert dashmap_port.get_unwrap_value_is(map, "Bosnian Bill", 457000)
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::get_mut (line 596)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, i32>()
+        defer map.release()
+        map.insert("Albin", 15)
+        let held = dashmap_port.unwrap(map.get_mut("Albin"))
+        held.value_mut().with({ mut v => { v -= 1 } })
+        held.release()
+        assert dashmap_port.get_unwrap_value_is(map, "Albin", 14)
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::try_get (line 617)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, i32>()
+        defer map.release()
+        map.insert("Johnny", 21)
+        let held = map.try_get("Johnny").unwrap()
+        assert held.value() == 21
+        held.release()
+
+        let result1_locking = map.get_mut("Johnny")
+
+        let result2 = map.try_get("Johnny")
+        assert result2.is_locked()
+        result2.release()
+        if move result1_locking is .Some(held) { held.release() }
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::try_get_mut (line 644)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, i32>()
+        defer map.release()
+        map.insert("Johnny", 21)
+        let held = map.try_get_mut("Johnny").unwrap()
+        held.value_mut().with({ mut v => { v += 1 } })
+        held.release()
+        assert dashmap_port.get_unwrap_value_is(map, "Johnny", 22)
+
+        let result1_locking = map.get("Johnny")
+
+        let result2 = map.try_get_mut("Johnny")
+        assert result2.is_locked()
+        result2.release()
+        if move result1_locking is .Some(held) { held.release() }
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::shrink_to_fit (line 672)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, i32>()
+        defer map.release()
+        map.insert("Johnny", 21)
+        assert map.capacity() > 0
+        let _ = map.remove("Johnny")
+        map.shrink_to_fit()
+        assert map.capacity() == 0
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::retain (line 694)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, i32>()
+        defer map.release()
+        map.insert("Albin", 15)
+        map.insert("Jones", 22)
+        map.insert("Charlie", 27)
+        map.retain({ _, v => v > 20 })
+        assert map.len() == 2
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::len (line 714)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, i32>()
+        defer map.release()
+        map.insert("Albin", 15)
+        map.insert("Jones", 22)
+        map.insert("Charlie", 27)
+        assert map.len() == 3
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::is_empty (line 733)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<(), ()>()
+        defer map.release()
+        assert map.is_empty()
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::clear (line 749)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, i32>()
+        defer map.release()
+        map.insert("Goals", 4)
+        assert !map.is_empty()
+        map.clear()
+        assert map.is_empty()
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::alter (line 775)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, i32>()
+        defer map.release()
+        map.insert("Goals", 4)
+        map.alter("Goals", { _, move v => v * 2 })
+        assert dashmap_port.get_unwrap_value_is(map, "Goals", 8)
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::alter_all (line 801)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, i32>()
+        defer map.release()
+        map.insert("Wins", 4)
+        map.insert("Losses", 2)
+        map.alter_all({ _, move v => v + 1 })
+        assert dashmap_port.get_unwrap_value_is(map, "Wins", 5)
+        assert dashmap_port.get_unwrap_value_is(map, "Losses", 3)
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::view (line 825)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<i32, (str, i32)>()
+        defer map.release()
+        map.insert(4267, ("Banana", 100))
+        map.insert(2359, ("Pear", 120))
+        let fruit = map.view(4267, { _k, v => v.to_owned() })
+        assert fruit == .Some(("Banana", 100))
+    }
+}
+
+test "src/lib.rs - DashMap<K,V,S>::contains_key (line 852)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, i32>()
+        defer map.release()
+        map.insert("Dakota Cherries", 23)
+        assert map.contains_key("Dakota Cherries")
+    }
+}

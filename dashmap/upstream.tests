@@ -1,0 +1,69 @@
+# The tests of dashmap 6.2.1. Made by `just port-list dashmap`, never by hand.
+# commit 749ed1f965115e9e1920d2fc7ae65f633858b021
+# For each: how many assertions, whether one of them is that it panics, where it is, what it calls of the crate, its name.
+2	-	src/iter.rs:301	insert	iter::tests::iter_count
+2	-	src/iter.rs:290	insert,iter_mut	iter::tests::iter_mut_count
+2	-	src/iter.rs:273	insert,shards	iter::tests::iter_mut_manual_count
+3	-	src/mapref/entry.rs:266	entry,get,insert,insert_entry,unwrap	mapref::entry::tests::test_insert_entry_into_occupied
+3	-	src/mapref/entry.rs:249	entry,get,insert_entry,unwrap	mapref::entry::tests::test_insert_entry_into_vacant
+4	-	src/read_only.rs:188	contains_key,get,get_key_value,insert,into_read_only,key,map,unwrap,value	read_only::tests::test_get
+7	-	src/read_only.rs:210	contains_key,get,insert,into_read_only,key,keys,unwrap,value,values	read_only::tests::test_iters
+6	-	src/read_only.rs:166	capacity,insert,into_inner,into_read_only,is_empty	read_only::tests::test_properties
+1	-	src/set.rs:440	get,insert	set::tests::test_basic
+1	-	src/set.rs:449	get,insert	set::tests::test_default
+4	-	src/set.rs:458	insert,remove	set::tests::test_multiple_hashes
+1	-	src/lib.rs:1391	get,insert,unwrap,value	tests::test_basic
+1	-	src/lib.rs:1400	get,insert,unwrap,value	tests::test_default
+1	-	src/lib.rs:1457	get,insert,unwrap,value,with_hasher	tests::test_different_hashers_randomstate
+3	-	src/lib.rs:1469	insert,view	tests::test_map_view
+1	-	src/lib.rs:1432	get,insert,unwrap,value	tests::test_more_complex_values
+3	-	src/lib.rs:1409	get,insert,key,unwrap,value	tests::test_multiple_hashes
+4	-	src/lib.rs:1496	get,get_mut,insert,is_locked,try_get,try_get_mut,unwrap	tests::test_try_get
+2	-	src/lib.rs:1524	capacity,try_reserve,unwrap	tests::test_try_reserve
+0	-	src/lib.rs:1536	try_reserve	tests::test_try_reserve_errors
+1	-	src/iter.rs:105	insert	src/iter.rs - iter::Iter (line 105)
+1	-	src/iter.rs:190	get,insert,iter_mut,unwrap	src/iter.rs - iter::IterMut (line 190)
+1	-	src/iter.rs:16	insert	src/iter.rs - iter::OwningIter (line 16)
+0	-	src/lib.rs:128	insert	src/lib.rs - DashMap<K,V,RandomState>::new (line 128)
+0	-	src/lib.rs:142	insert,with_capacity	src/lib.rs - DashMap<K,V,RandomState>::with_capacity (line 142)
+0	-	src/lib.rs:178	insert,with_capacity_and_shard_amount	src/lib.rs - DashMap<K,V,RandomState>::with_capacity_and_shard_amount (line 178)
+0	-	src/lib.rs:160	insert,with_shard_amount	src/lib.rs - DashMap<K,V,RandomState>::with_shard_amount (line 160)
+1	-	src/lib.rs:775	alter,get,insert,unwrap	src/lib.rs - DashMap<K,V,S>::alter (line 775)
+2	-	src/lib.rs:801	alter_all,get,insert,unwrap	src/lib.rs - DashMap<K,V,S>::alter_all (line 801)
+2	-	src/lib.rs:749	clear,insert,is_empty	src/lib.rs - DashMap<K,V,S>::clear (line 749)
+1	-	src/lib.rs:852	contains_key,insert	src/lib.rs - DashMap<K,V,S>::contains_key (line 852)
+1	-	src/lib.rs:575	get,insert,unwrap	src/lib.rs - DashMap<K,V,S>::get (line 575)
+1	-	src/lib.rs:596	get,get_mut,insert,unwrap	src/lib.rs - DashMap<K,V,S>::get_mut (line 596)
+0	-	src/lib.rs:446	hasher	src/lib.rs - DashMap<K,V,S>::hasher (line 446)
+0	-	src/lib.rs:466	insert	src/lib.rs - DashMap<K,V,S>::insert (line 466)
+1	-	src/lib.rs:733	is_empty	src/lib.rs - DashMap<K,V,S>::is_empty (line 733)
+1	-	src/lib.rs:540	insert	src/lib.rs - DashMap<K,V,S>::iter (line 540)
+1	-	src/lib.rs:557	get,insert,iter_mut,unwrap	src/lib.rs - DashMap<K,V,S>::iter_mut (line 557)
+1	-	src/lib.rs:714	insert	src/lib.rs - DashMap<K,V,S>::len (line 714)
+1	-	src/lib.rs:482	insert,remove,unwrap	src/lib.rs - DashMap<K,V,S>::remove (line 482)
+1	-	src/lib.rs:502	contains_key,insert,remove_if	src/lib.rs - DashMap<K,V,S>::remove_if (line 502)
+1	-	src/lib.rs:510	contains_key,insert,remove_if	src/lib.rs - DashMap<K,V,S>::remove_if (line 510)
+1	-	src/lib.rs:694	insert,retain	src/lib.rs - DashMap<K,V,S>::retain (line 694)
+2	-	src/lib.rs:672	capacity,insert,remove,shrink_to_fit	src/lib.rs - DashMap<K,V,S>::shrink_to_fit (line 672)
+2	-	src/lib.rs:617	get_mut,insert,is_locked,try_get,unwrap	src/lib.rs - DashMap<K,V,S>::try_get (line 617)
+2	-	src/lib.rs:644	get,insert,is_locked,try_get_mut,unwrap	src/lib.rs - DashMap<K,V,S>::try_get_mut (line 644)
+1	-	src/lib.rs:825	insert,view	src/lib.rs - DashMap<K,V,S>::view (line 825)
+0	-	src/lib.rs:220	insert,with_capacity_and_hasher	src/lib.rs - DashMap<K,V,S>::with_capacity_and_hasher (line 220)
+0	-	src/lib.rs:260	insert,with_capacity_and_hasher_and_shard_amount	src/lib.rs - DashMap<K,V,S>::with_capacity_and_hasher_and_shard_amount (line 260)
+0	-	src/lib.rs:204	insert,with_hasher	src/lib.rs - DashMap<K,V,S>::with_hasher (line 204)
+0	-	src/lib.rs:240	insert,with_hasher_and_shard_amount	src/lib.rs - DashMap<K,V,S>::with_hasher_and_shard_amount (line 240)
+0	-	src/set.rs:58	insert	src/set.rs - set::DashSet<K,RandomState>::new (line 58)
+0	-	src/set.rs:72	insert,with_capacity	src/set.rs - set::DashSet<K,RandomState>::with_capacity (line 72)
+2	-	src/set.rs:352	clear,insert,is_empty	src/set.rs - set::DashSet<K,S>::clear (line 352)
+1	-	src/set.rs:374	insert	src/set.rs - set::DashSet<K,S>::contains (line 374)
+1	-	src/set.rs:278	get,insert,unwrap	src/set.rs - set::DashSet<K,S>::get (line 278)
+0	-	src/set.rs:200	insert	src/set.rs - set::DashSet<K,S>::insert (line 200)
+1	-	src/set.rs:338	is_empty	src/set.rs - set::DashSet<K,S>::is_empty (line 338)
+1	-	src/set.rs:261	insert	src/set.rs - set::DashSet<K,S>::iter (line 261)
+1	-	src/set.rs:321	insert	src/set.rs - set::DashSet<K,S>::len (line 321)
+1	-	src/set.rs:214	insert,remove,unwrap	src/set.rs - set::DashSet<K,S>::remove (line 214)
+1	-	src/set.rs:232	insert,remove_if	src/set.rs - set::DashSet<K,S>::remove_if (line 232)
+1	-	src/set.rs:240	insert,remove_if	src/set.rs - set::DashSet<K,S>::remove_if (line 240)
+1	-	src/set.rs:303	insert,retain	src/set.rs - set::DashSet<K,S>::retain (line 303)
+0	-	src/set.rs:105	insert,with_capacity_and_hasher	src/set.rs - set::DashSet<K,S>::with_capacity_and_hasher (line 105)
+0	-	src/set.rs:89	insert,with_hasher	src/set.rs - set::DashSet<K,S>::with_hasher (line 89)
