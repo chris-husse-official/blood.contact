@@ -21,7 +21,7 @@ use rustc_trait_selection::traits::{self, ObligationCause, ObligationCtxt};
 use std::collections::HashSet;
 
 /// A method that `Self` has from a trait or by itself.
-pub(super) struct Offered<'tcx> {
+pub struct Offered<'tcx> {
     pub method: &'tcx ty::AssocItem,
     pub args: Result<GenericArgsRef<'tcx>, String>,
     /// Its name in Blood.
@@ -31,7 +31,7 @@ pub(super) struct Offered<'tcx> {
 
 /// What the wrapper calls `Self`.
 #[derive(Clone, Copy)]
-pub(super) struct Of {
+pub struct Of {
     /// What stands in front of the type where the trait is for a borrow of it.
     pub by: &'static str,
     /// Whether it is what the exposed pointer leads to, and not that itself.

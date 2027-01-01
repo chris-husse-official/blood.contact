@@ -153,7 +153,7 @@ impl Function {
     }
 
     /// What Rust hands to Blood: the result, and what it passes to closures.
-    pub(super) fn handed(&self) -> impl Iterator<Item = &Shape> {
+    pub fn handed(&self) -> impl Iterator<Item = &Shape> {
         let closures = self.parameters.iter().filter_map(|(_, shape)| match shape {
             Shape::Closure(closure) => Some(&closure.parameters),
             _ => None,

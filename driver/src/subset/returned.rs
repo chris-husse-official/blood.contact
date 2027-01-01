@@ -7,6 +7,7 @@ use super::{Collector, Function, NAMELESS, Refusal};
 use crate::borrows;
 use crate::erased;
 use crate::generic;
+use crate::kinds::outcome;
 use crate::marks::{ExposedType, Methods};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, ClosureKind, FnSig, Region, Ty, TyCtxt, TypingEnv};
@@ -21,6 +22,14 @@ pub struct Boxed<'tcx> {
     pub output: Ty<'tcx>,
     /// What stands around the call.
     pub around: (String, String),
+}
+
+impl<'tcx> Boxed<'tcx> {
+    /// `signature` with the box as its result.
+    pub fn signature(&self, tcx: TyCtxt<'tcx>, signature: FnSig<'tcx>) -> FnSig<'tcx> {
+        let types: Vec<_> = signature.inputs().iter().copied().chain([self.output]).collect();
+        FnSig { inputs_and_output: tcx.mk_type_list(&types), ..signature }
+    }
 }
 
 impl<'tcx> Collector<'_, 'tcx> {
@@ -113,19 +122,11 @@ impl<'tcx> Collector<'_, 'tcx> {
             rustc_hir::Safety::Safe,
             rustc_abi::ExternAbi::Rust,
         );
-        let (ok, error) = match *gives.kind() {
-            ty::Adt(adt, args) if self.is_result(adt) => (args.type_at(0), Some(args.type_at(1))),
-            _ => (gives, None),
-        };
+        let (ok, error) = outcome::take::split(self, gives);
         let result = self.result(ok).map_err(|Refusal { ty, why }| format!("the result `{ty}` {why}"))?;
         let error = error.map(|e| self.error_type(item, e)).transpose()?;
-        let aliased = |ty| {
-            let exposed = self.exposed_as(ty)?;
-            let count = |alias| tcx.generics_of(alias).count() - exposed.elements.len();
-            exposed.alias.map(|alias| (exposed.ty(tcx), count(alias)))
-        };
         let known = borrows::Known::in_body(tcx, item, args, signature, gives);
-        let borrows = borrows::sources(&known, signature, ok, &result, &parameters, &aliased)?;
+        let borrows = borrows::sources(&known, signature, ok, &result, &parameters, &|ty| self.alias(ty))?;
         let object = self.objects[&self.erased(t.ty(tcx))].clone();
         let symbol = self.symbol(&format!("{}__call", t.name), format!("{}::call", t.name), t.span)?;
         if let Some(super::Shape::Message { name, .. }) = &error {

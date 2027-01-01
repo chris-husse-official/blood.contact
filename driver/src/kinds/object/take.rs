@@ -6,12 +6,13 @@ use crate::generic;
 use crate::kinds::data::{self, NotData};
 use crate::marks::{ExposedType, Pointer};
 use crate::subset::{
-    CLOSURE_OF_VALUES, Collector, GENERIC, Object, Refusal, Shape, Skipped, object_path, other_copies,
+    CLOSURE_OF_VALUES, Collector, Function, GENERIC, Object, Refusal, Shape, Skipped, object_path, other_copies,
 };
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, AdtDef, GenericArgsRef, Ty, TypingEnv};
 use rustc_span::{DUMMY_SP, Symbol, sym};
+use std::collections::BTreeSet;
 
 impl<'tcx> Collector<'_, 'tcx> {
     /// The type `t` as an object. `not_data` says why it is no data, if it is none.
@@ -128,5 +129,25 @@ pub fn unmarked<'tcx>(c: &Collector<'_, 'tcx>, ty: Ty<'tcx>, adt: AdtDef<'tcx>) 
         Refusal::of(ty, c.how_to_expose(adt.did()))
     } else {
         Refusal::of(ty, "is private to its crate, so it cannot be exposed to Blood")
+    }
+}
+
+/// Gives each `&mut self` method of an object that Rust lends as `&mut` a second wrapper: Blood calls that by where the
+/// object is. `prefix` is what every symbol starts with.
+pub fn set_lent_symbols(functions: &mut [Function], prefix: &str) {
+    // No function or type has a name that starts with a digit, so none can have the symbols that are made here.
+    let lent: BTreeSet<_> = functions
+        .iter()
+        .flat_map(Function::handed)
+        .filter_map(|s| Some(s.lent_mut()?.name.clone()))
+        .collect();
+    for f in functions {
+        if let Some((name, Shape::Ref { mutable: true, to })) = f.parameters.first()
+            && let ("self", Shape::Object(object)) = (name.as_str(), &**to)
+            && lent.contains(&object.name)
+        {
+            let item = f.symbol.strip_prefix(prefix).expect("every symbol starts with it");
+            f.lent_symbol = Some(format!("{prefix}__0lent{item}"));
+        }
     }
 }

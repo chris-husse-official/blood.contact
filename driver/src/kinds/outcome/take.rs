@@ -4,10 +4,11 @@
 use crate::erased;
 use crate::generic;
 use crate::kinds::data::{Added, Data, NotData};
-use crate::subset::{Collector, Plain, PlainKind, Shape};
+use crate::subset::{Collector, Function, Plain, PlainKind, Shape};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, AdtDef, GenericArgsRef, Ty, TypingEnv};
 use rustc_span::sym;
+use std::collections::BTreeMap;
 
 impl<'tcx> Collector<'_, 'tcx> {
     pub fn is_result(&self, adt: AdtDef<'tcx>) -> bool {
@@ -126,6 +127,14 @@ impl<'tcx> Collector<'_, 'tcx> {
     }
 }
 
+/// `T` and `E` if the type is a `Result<T, E>`.
+pub fn split<'tcx>(c: &Collector<'_, 'tcx>, ty: Ty<'tcx>) -> (Ty<'tcx>, Option<Ty<'tcx>>) {
+    match *ty.kind() {
+        ty::Adt(adt, args) if c.is_result(adt) => (args.type_at(0), Some(args.type_at(1))),
+        _ => (ty, None),
+    }
+}
+
 /// One inside of data of any size.
 pub fn look<'tcx>(
     c: &Collector<'_, 'tcx>,
@@ -134,4 +143,13 @@ pub fn look<'tcx>(
 ) -> Result<Data, NotData<'tcx>> {
     let ok = Box::new(c.look(args.type_at(0), added)?);
     Ok(Data::Result(ok, Box::new(c.look(args.type_at(1), added)?)))
+}
+
+/// The errors of `functions` that cross as text, one of each name.
+pub fn messages(functions: &[Function]) -> impl Iterator<Item = Shape> {
+    let messages = functions.iter().filter_map(|f| match &f.error {
+        Some(message @ Shape::Message { name, .. }) => Some((name, message.clone())),
+        _ => None,
+    });
+    messages.collect::<BTreeMap<_, _>>().into_values()
 }

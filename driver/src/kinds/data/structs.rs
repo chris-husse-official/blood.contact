@@ -5,8 +5,9 @@ use crate::erased;
 use crate::kinds::element::take as element;
 use crate::marks::{ExposedType, Methods};
 use crate::subset::{Collector, Object, Plain, PlainKind, Shape};
+use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{AdtDef, GenericArgsRef, Ty, TypingEnv};
-use rustc_span::DUMMY_SP;
+use rustc_span::{DUMMY_SP, Span, Symbol};
 
 const HIDES: &str = "has a private field, so Blood cannot see into it";
 
@@ -156,6 +157,23 @@ impl<'tcx> Collector<'_, 'tcx> {
             found.push(definition.clone());
         }
         found
+    }
+}
+
+/// A type without a mark that one marked as `data` reaches, as if it had that mark: `name` and `span` are for messages.
+pub fn without_mark(item: DefId, name: Symbol, span: Span) -> ExposedType {
+    ExposedType {
+        item,
+        pointer: None,
+        alias: None,
+        name,
+        span,
+        methods: Methods::None,
+        traits: Vec::new(),
+        elements: Vec::new(),
+        with: Vec::new(),
+        is_exact: false,
+        is_data: false,
     }
 }
 
