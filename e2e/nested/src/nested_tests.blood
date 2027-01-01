@@ -45,6 +45,7 @@ test "arguments_side_by_side" {
         assert nested.mixed([], 0, .Leaf, "", [], .None) == " 0 Leaf "
         assert nested.joined("kept", [1, 2], [3], [nested.Point { x: 1.0, y: 2.0, tag: 3 }, nested.Point { x: 0.5, y: 0.0, tag: 0 }]) == "kept [1, 2] [3] 4.5"
         assert nested.joined("", [], [], []) == " [] [] -0"
+        assert nested.beside_a_box(Box.new(1u64), 2, .Some(Box.new((Box.new(3u64), 4u64)))) == "1 2 Some((3, 4))"
     }
 }
 

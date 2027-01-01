@@ -5,8 +5,8 @@ set positional-arguments
 root := justfile_directory()
 
 # The Blood compiler of `blood-fork/`, and the std store that this very binary has built.
-blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-calls10"))
-export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-calls10b"))
+blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-calls11"))
+export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-calls11"))
 
 # Blood's databases of the test packages, and what is known about their last runs.
 work := root / "target/e2e"
@@ -23,7 +23,7 @@ _default:
     @just --list --unsorted
 
 # Build the Rust libraries and views that the test packages import
-rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "rope" "rope") (_library "rope" "refused-rope") (_library "shapes" "shapes") (_library "tokenize" "tokenize") (_library "speed" "speed") (_library "threads" "threads") (_library "threads" "refused-threads") (_library "net" "net") (_library "net" "refused-net") (_library "aio" "aio") (_library "aio" "refused-aio") (_library "web" "web") (_library "rx" "regex") (_library "rx" "refused-regex") (_library "lend" "lend") (_library "lend" "refused-lend") (_port-library "indexmap" (root / "indexmap/rust-out")) (_port-library "indexmap" (root / "e2e/maps/rust-out")) (_port-library "indexmap" (root / "e2e/refused-maps/rust-out")) (_library "generic" "generic") (_library "generic" "refused-generic") (_library "containers" "containers") (_library "containers" "refused-containers") (_library "json" "json") (_library "nested" "nested") (_library "sql" "sql") (_library "formats" "formats") (_library "formats" "refused-formats") (_library "calls" "calls") (_library "calls" "refused-calls") (_library "loose" "loose") (_library "kept" "kept") (_library "kept" "refused-kept") (_library "calls" "plugin")
+rust: _tools (_library "geom" "geom") (_library "geom" "refused") (_library "rope" "rope") (_library "rope" "refused-rope") (_library "shapes" "shapes") (_library "tokenize" "tokenize") (_library "speed" "speed") (_library "threads" "threads") (_library "threads" "refused-threads") (_library "net" "net") (_library "net" "refused-net") (_library "aio" "aio") (_library "aio" "refused-aio") (_library "web" "web") (_library "rx" "regex") (_library "rx" "refused-regex") (_library "kinds" "kinds") (_library "lend" "lend") (_library "lend" "refused-lend") (_port-library "indexmap" (root / "indexmap/rust-out")) (_port-library "indexmap" (root / "e2e/maps/rust-out")) (_port-library "indexmap" (root / "e2e/refused-maps/rust-out")) (_library "generic" "generic") (_library "generic" "refused-generic") (_library "containers" "containers") (_library "containers" "refused-containers") (_library "json" "json") (_library "nested" "nested") (_library "sql" "sql") (_library "formats" "formats") (_library "formats" "refused-formats") (_library "calls" "calls") (_library "calls" "refused-calls") (_library "loose" "loose") (_library "kept" "kept") (_library "kept" "refused-kept") (_library "calls" "plugin")
 
 _tools:
     cargo build --release
@@ -33,11 +33,11 @@ _library crate package:
 
 # All suites with `--dev`, every function compiled by the x64 backend
 [parallel]
-test: (_port "indexmap" "x64") (_suite "geom" "x64") (_suite "rope" "x64") (_suite "shapes" "x64") (_suite "tokenize" "x64") (_suite "regex" "x64") (_suite "lend" "x64") (_suite "maps" "x64") (_suite "generic" "x64") (_suite "containers" "x64") (_suite "speed" "x64") (_suite "threads" "x64") (_suite "net" "x64") (_suite "aio" "x64") (_suite "web" "x64") (_suite "json" "x64") (_suite "nested" "x64") (_suite "sql" "x64") (_suite "formats" "x64") (_suite "calls" "x64") (_suite "loose" "x64") (_suite "kept" "x64") refused
+test: (_port "indexmap" "x64") (_suite "geom" "x64") (_suite "rope" "x64") (_suite "shapes" "x64") (_suite "tokenize" "x64") (_suite "regex" "x64") (_suite "kinds" "x64") (_suite "lend" "x64") (_suite "maps" "x64") (_suite "generic" "x64") (_suite "containers" "x64") (_suite "speed" "x64") (_suite "threads" "x64") (_suite "net" "x64") (_suite "aio" "x64") (_suite "web" "x64") (_suite "json" "x64") (_suite "nested" "x64") (_suite "sql" "x64") (_suite "formats" "x64") (_suite "calls" "x64") (_suite "loose" "x64") (_suite "kept" "x64") refused
 
 # `test`, and all suites compiled by LLVM, without and with optimization
 [parallel]
-full: test _oracle (_port "indexmap" "debug") (_port "indexmap" "release") (_suite "geom" "debug") (_suite "rope" "debug") (_suite "shapes" "debug") (_suite "tokenize" "debug") (_suite "regex" "debug") (_suite "lend" "debug") (_suite "maps" "debug") (_suite "generic" "debug") (_suite "containers" "debug") (_suite "speed" "debug") (_suite "threads" "debug") (_suite "net" "debug") (_suite "aio" "debug") (_suite "web" "debug") (_suite "json" "debug") (_suite "nested" "debug") (_suite "sql" "debug") (_suite "formats" "debug") (_suite "geom" "release") (_suite "rope" "release") (_suite "shapes" "release") (_suite "tokenize" "release") (_suite "regex" "release") (_suite "lend" "release") (_suite "maps" "release") (_suite "generic" "release") (_suite "containers" "release") (_suite "speed" "release") (_suite "threads" "release") (_suite "net" "release") (_suite "aio" "release") (_suite "web" "release") (_suite "json" "release") (_suite "nested" "release") (_suite "sql" "release") (_suite "formats" "release") (_suite "calls" "debug") (_suite "calls" "release") (_suite "loose" "debug") (_suite "kept" "debug") (_suite "loose" "release") (_suite "kept" "release") (_plugin "debug") (_plugin "release")
+full: test _oracle (_port "indexmap" "debug") (_port "indexmap" "release") (_suite "geom" "debug") (_suite "rope" "debug") (_suite "shapes" "debug") (_suite "tokenize" "debug") (_suite "regex" "debug") (_suite "lend" "debug") (_suite "maps" "debug") (_suite "generic" "debug") (_suite "containers" "debug") (_suite "speed" "debug") (_suite "threads" "debug") (_suite "net" "debug") (_suite "aio" "debug") (_suite "web" "debug") (_suite "json" "debug") (_suite "nested" "debug") (_suite "sql" "debug") (_suite "formats" "debug") (_suite "geom" "release") (_suite "rope" "release") (_suite "shapes" "release") (_suite "tokenize" "release") (_suite "regex" "release") (_suite "lend" "release") (_suite "maps" "release") (_suite "generic" "release") (_suite "containers" "release") (_suite "speed" "release") (_suite "threads" "release") (_suite "net" "release") (_suite "aio" "release") (_suite "web" "release") (_suite "json" "release") (_suite "nested" "release") (_suite "sql" "release") (_suite "formats" "release") (_suite "kinds" "debug") (_suite "kinds" "release") (_suite "calls" "debug") (_suite "calls" "release") (_suite "loose" "debug") (_suite "kept" "debug") (_suite "loose" "release") (_suite "kept" "release") (_plugin "debug") (_plugin "release")
 
 # A crate's own tests in Blood, as docs/porting.md describes: `just port indexmap`, or with `full` in all three modes
 port crate how="x64": _tools (_port-library (crate) (root / crate / "rust-out"))
@@ -131,7 +131,7 @@ _plugin mode:
     printf 'plugin %s: ok\n' "$1"
 
 # Every kind of value in every other one, in all places where one crosses: works, or is refused with a reason
-kinds depth="1" shards="0/1" modes="x64,debug,release": _tools
+kinds depth="2" shards="all/8" modes="x64": _tools
     python3 e2e/kinds/run.py --driver target/release/cargo-blood --blood "{{blood_path}}" --work "{{work_path}}/kinds" --depth {{depth}} --shards {{shards}} --modes {{modes}}
 
 # Compare what `e2e/refused*/` expect Blood to refuse with what it refuses, by line and error code
@@ -349,7 +349,7 @@ wasm: _tools _wasm-libraries _wasm-all
 
 # One after the other: cargo writes a library again even if nothing has changed, so two builds of one crate disturb
 # each other.
-_wasm-libraries: (_wasm-port-library "indexmap") (_wasm-suite-library "geom") (_wasm-suite-library "rope") (_wasm-suite-library "shapes") (_wasm-suite-library "tokenize") (_wasm-suite-library "speed") (_wasm-suite-library "threads") (_wasm-suite-library "lend") (_wasm-suite-library "json") (_wasm-suite-library "nested") (_wasm-suite-library "generic") (_wasm-suite-library "containers") (_wasm-suite-library "formats") (_wasm-suite-library "loose") (_wasm-suite-library "calls") (_wasm-library "shapes" "wasm32-wasip1" (root / "e2e/wasm/rust-wasi")) (_wasm-library "shapes" "wasm32-unknown-unknown" (root / "e2e/wasm/rust-web"))
+_wasm-libraries: (_wasm-port-library "indexmap") (_wasm-suite-library "geom") (_wasm-suite-library "rope") (_wasm-suite-library "shapes") (_wasm-suite-library "tokenize") (_wasm-suite-library "speed") (_wasm-suite-library "threads") (_wasm-suite-library "kinds") (_wasm-suite-library "lend") (_wasm-suite-library "json") (_wasm-suite-library "nested") (_wasm-suite-library "generic") (_wasm-suite-library "containers") (_wasm-suite-library "formats") (_wasm-suite-library "loose") (_wasm-suite-library "calls") (_wasm-library "shapes" "wasm32-wasip1" (root / "e2e/wasm/rust-wasi")) (_wasm-library "shapes" "wasm32-unknown-unknown" (root / "e2e/wasm/rust-web"))
 
 _wasm-port-library crate:
     cd "{{root}}/{{crate}}/bridge" && "{{root}}/target/release/cargo-blood" blood build --target wasm32-wasip1 --out "{{work_path}}/wasm/{{crate}}/rust-wasi"
@@ -357,7 +357,7 @@ _wasm-port-library crate:
 _wasm-suite-library package: (_wasm-library package "wasm32-wasip1" (work_path / "wasm" / package / "rust-wasi"))
 
 [parallel]
-_wasm-all: (_wasm-suite "indexmap" root) (_wasm-suite "geom") (_wasm-suite "rope") (_wasm-suite "shapes") (_wasm-suite "tokenize") (_wasm-suite "speed") (_wasm-suite "threads") (_wasm-suite "lend") (_wasm-suite "json") (_wasm-suite "nested") (_wasm-suite "generic") (_wasm-suite "containers") (_wasm-suite "formats") (_wasm-suite "loose") (_wasm-suite "calls") _wasm-ends _wasm-web
+_wasm-all: (_wasm-suite "indexmap" root) (_wasm-suite "geom") (_wasm-suite "rope") (_wasm-suite "shapes") (_wasm-suite "tokenize") (_wasm-suite "speed") (_wasm-suite "threads") (_wasm-suite "kinds") (_wasm-suite "lend") (_wasm-suite "json") (_wasm-suite "nested") (_wasm-suite "generic") (_wasm-suite "containers") (_wasm-suite "formats") (_wasm-suite "loose") (_wasm-suite "calls") _wasm-ends _wasm-web
 
 # `blood test` runs on the host only, so a program is made of the package's tests, with `e2e/wasm/tests.awk`.
 _wasm-suite package dir=suites:
