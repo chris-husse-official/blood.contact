@@ -5,8 +5,8 @@ set positional-arguments
 root := justfile_directory()
 
 # The Blood compiler of `blood-fork/`, and the std store that this very binary has built.
-blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-calls11"))
-export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-calls11"))
+blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-core2"))
+export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-core2"))
 
 # Blood's databases of the test packages, and what is known about their last runs.
 work := root / "target/e2e"
@@ -305,8 +305,9 @@ loop-time:
     done
     exit $failed
 
-# Edit random programs step by step, and compare each answer of strict x64 with one that is made anew. A longer run: `just edits 7 600`
-edits seed="801" seconds="40" lanes="4": _tools
+# Seed 809 finds, in compilers that had the bug, a function that comes back with the old code of its callees.
+# Edit random programs, and compare each answer of strict x64 with one made anew. A longer run: `just edits 7 600`
+edits seed="809" seconds="40" lanes="4": _tools
     mkdir -p "{{work_path}}"
     "{{root}}/target/release/edits" --blood "{{blood_path}}" --cargo-blood "{{root}}/target/release/cargo-blood" --work "{{work_path}}/edits" --seed "$1" --seconds "$2" --lanes "$3" --new-every 25
 
