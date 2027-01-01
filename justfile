@@ -173,7 +173,12 @@ ports:
 
 # The names that `just example` takes
 examples:
-    @for example in "{{root}}"/examples/*/; do basename "$example"; done
+    @shopt -s nullglob; for example in "{{root}}"/examples/*/; do basename "$example"; done
+
+# Whether an example has a test in `src/`: for `just example` and for the list of jobs
+[no-exit-message]
+_tested example:
+    @grep -rqs --include='*.blood' '^[[:space:]]*test "' "{{root}}/examples/$1/src" || { echo "examples/$1/src/ has no test"; exit 1; }
 
 # Build, test and run one project of `examples/`: `just example borrowing`. With `accept`, what the compiler and the program say now goes into its `expected/`
 example name how="test": _tools
@@ -184,13 +189,15 @@ example name how="test": _tools
     name=$1 how=$2 dir="{{root}}/examples/$1" out="{{work_path}}/examples/$1"
     if [[ ! $name =~ ^[A-Za-z0-9_-]+$ || ! -d $dir ]]; then echo "example: there is no \`$name\`. \`just examples\` lists them"; exit 1; fi
     if [[ $how != test && $how != accept ]]; then echo "example: \`$how\` is neither \`test\` nor \`accept\`"; exit 1; fi
-    grep -rqs --include='*.blood' '^[[:space:]]*test "' "$dir/src" || fail "examples/$name/src/ has no test"
+    just _tested "$name"
     mkdir -p "$out"
     # The files of the example that are in git or could be, and what is in them.
     files() { cd "{{root}}" && git ls-files -z --cached --others --exclude-standard -- "examples/$name" | xargs -0 sha256sum 2>&1 || true; }
     (files) > "$out/before"
     # Compares `expected/$1.txt` with the file $2, or writes it.
+    compared=()
     expect() {
+        compared+=("expected/$1.txt")
         if [[ $how == accept ]]; then mkdir -p "$dir/expected"; cp "$2" "$dir/expected/$1.txt"; echo "example $name: wrote expected/$1.txt"; return; fi
         diff -u --label "expected/$1.txt" --label "what is said now" "$dir/expected/$1.txt" "$2" 2>&1 || fail "expected/$1.txt is not what is said now. If it should be: just example $name accept"
     }
@@ -208,15 +215,28 @@ example name how="test": _tools
     if [[ -e expected/main.txt ]]; then expect main "$out/main.txt"; fi
 
     if [[ -d refused ]]; then
+        for source in refused/src/*.blood; do
+            [[ $(basename "$source" .blood) =~ ^[a-z0-9_]+$ ]] || fail "\`$(basename "$source")\`: only small letters, digits and \`_\`"
+        done
         just _refused "examples/$name/refused"
-        # The sentence of each refusal, without the places and hints behind it: `move_too_soon.blood` has it in `expected/move-too-soon.txt`.
+        # The sentence of each refusal, without the place, the hint and the loan that stand behind it: `move_too_soon.blood` has it in `expected/move-too-soon.txt`.
         said=$(cd refused && "{{blood_path}}" check --db "{{work_path}}/examples/examples-$name-refused" < /dev/null 2>&1) || true
         for source in refused/src/*.blood; do
             file=$(basename "$source" .blood)
-            sed -nE "/^\[[a-z]+\] (rejected|unsupported) [a-z_]+: .* (at|\(in) src\/$file\.blood:/{s/^[^:]*: //; s/ \(.*//; p}" <<< "$said" > "$out/refused.txt"
+            sed -nE "/^\[[a-z]+\] (rejected|unsupported) [a-z_]+: .* (at|\(in) src\/$file\.blood:/{
+                s/^[^:]*: //; s/ (at|\(in) src\/$file\.blood:.*//; s/ \([A-Za-z0-9_.:]+\)$//
+                s/ — finish using \`[^\`]*\` first( or \`[^\`]*\` it)?$//; s/ \(borrowed at expr [0-9]+\)$//; p}" <<< "$said" > "$out/refused.txt"
+            if grep -E ' \(| — ' "$out/refused.txt"; then fail "$file.blood: it is not known where the sentence ends"; fi
             expect "${file//_/-}" "$out/refused.txt"
         done
     fi
+
+    # What nobody compares could be wrong, and the website shows it.
+    while IFS= read -r file; do
+        if [[ " ${compared[*]} " == *" $file "* ]]; then continue; fi
+        grep -rqF --include='*.blood' "\"$file\"" src || fail "nothing compares $file"
+        if [[ $how == accept ]]; then echo "example $name: $file is not written: a test in src/ compares it, so change it by hand"; fi
+    done < <(if [[ -d expected ]]; then find expected -type f | sort; fi)
 
     if [[ -e commands.sh ]]; then
         home=$(mktemp -d); trap 'rm -rf "$home"' EXIT

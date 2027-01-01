@@ -27,7 +27,7 @@ echo "end $*" >> "$LOG"
 BLOOD = """#!/usr/bin/env bash
 echo "blood $1 ${PWD#"$ROOT/"}" >> "$LOG"
 case $1 in
-    check) if [[ $PWD == */refused ]]; then echo "[access] rejected live_view: $SAYS (borrowed at expr 4) at src/too_soon.blood:1:1 (expr 9)"; exit 1; fi ;;
+    check) if [[ $PWD == */refused ]]; then echo "[access] rejected live_view: $SAYS at src/too_soon.blood:1:1 (expr 9)"; exit 1; fi ;;
     test)
         echo "ok executed=$TESTS passed=$TESTS"
         echo "backend=x64 companion=0 direct_roots=$TESTS roots=$TESTS strict=$BLOOD_DEV_STRICT" > "$BLOOD_DEV_STATS.images" ;;
@@ -192,9 +192,12 @@ class Examples(unittest.TestCase):
         self.log.write_text("")
         env = os.environ | {
             "PATH": f"{self.root / 'logs/path'}:{os.environ['PATH']}", "ROOT": str(self.root), "LOG": str(self.log),
-            "BLOOD_COMPILER": str(self.root / "logs/blood"), "TESTS": "1", "SAYS": "it is borrowed",
+            "BLOOD_COMPILER": str(self.root / "logs/blood"), "TESTS": "1", "SAYS": self.says("it is borrowed"),
         } | more
         return subprocess.run(command, cwd=self.root, env=env, capture_output=True, text=True)
+
+    def says(self, sentence):
+        return f"{sentence} (borrowed at expr 4) — finish using `a` first or `.clone()` it (refused_one:refused_one.too_soon)"
 
     def refused(self, says, *words, **more):
         ran = self.ran("just", "example", *(words or ["one"]), **more)
@@ -247,7 +250,14 @@ class Examples(unittest.TestCase):
 
     def test_what_fails(self):
         self.refused("no test has run", TESTS="0")
-        self.refused("expected/too-soon.txt", SAYS="it is lent")
+        self.refused("expected/too-soon.txt", SAYS=self.says("it is lent"))
+        # Only what is known to stand behind the sentence is cut off.
+        for says in ["it is borrowed (twice)", "it is borrowed — or not"]:
+            self.refused("too_soon.blood: it is not known where the sentence ends", SAYS=self.says(says))
+            self.refused("too_soon.blood: it is not known where the sentence ends", "one", "accept", SAYS=self.says(says))
+        self.file("examples/one/refused/src/p;d.blood", "")
+        self.refused("`p;d.blood`")
+        (self.root / "examples/one/refused/src/p;d.blood").unlink()
         self.refused("`three`", "three")
         self.refused("`../lru`", "../lru")
         self.refused("`accpet`", "one", "accpet")
@@ -262,10 +272,27 @@ class Examples(unittest.TestCase):
         self.file("examples/one/commands.sh", 'echo >> "$ROOT/examples/one/bridge/Cargo.toml"\n')
         self.refused("examples/one/bridge/Cargo.toml")
 
+    def test_each_expected_file_is_compared(self):
+        self.file("examples/one/expected/left.txt", "")
+        for how in ["test", "accept"]:
+            self.refused("nothing compares expected/left.txt", "one", how)
+        self.file("examples/one/src/main.blood", 'test "a" { read("expected/left.txt") }\n')
+        self.assertEqual(self.ran("just", "example", "one").returncode, 0)
+        ran = self.ran("just", "example", "one", "accept")
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn("expected/left.txt is not written", ran.stdout)
+        self.assertNotIn("expected/main.txt is not written", ran.stdout)
+
+    def test_no_examples_is_an_error(self):
+        shutil.rmtree(self.root / "examples")
+        ran = self.ran("python3", "-I", ".github/ci/jobs.py")
+        self.assertEqual((ran.returncode, ran.stdout), (1, ""))
+        self.assertIn("`just examples` lists nothing", ran.stderr)
+
     def test_accept_writes_what_is_said_now(self):
         self.file("examples/one/expected/main.txt", "goodbye\n")
         (self.root / "examples/one/expected/too-soon.txt").unlink()
-        ran = self.ran("just", "example", "one", "accept", SAYS="it is lent")
+        ran = self.ran("just", "example", "one", "accept", SAYS=self.says("it is lent"))
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         self.assertEqual((self.root / "examples/one/expected/main.txt").read_text(), "hello\n")
         self.assertEqual((self.root / "examples/one/expected/too-soon.txt").read_text(), "it is lent\n")

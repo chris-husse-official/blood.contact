@@ -51,7 +51,7 @@ class Case(unittest.TestCase):
 
 class Jobs(Case):
     def jobs(self, ports="lru\nweb\n", parts="kinds 0/8\nwasm\n"):
-        self.file("path/just", f"#!/bin/sh\ncase $* in ports) printf '{ports}' ;; examples) ls examples ;; *) exit 1 ;; esac\n")
+        self.file("path/just", f"#!/bin/sh\ncase $* in ports) printf '{ports}' ;; examples) ls examples ;; _tested*) ;; *) exit 1 ;; esac\n")
         self.file("repo/examples/one/src/main.blood", 'test "a" {}\n')
         self.file("repo/omc/bin/verify", f"#!/bin/sh\n[ \"$*\" = --list ] && printf '{parts}'\n")
         return self.run_in(self.repo, "python3", "-I", CI / "jobs.py")

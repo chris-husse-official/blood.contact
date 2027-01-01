@@ -369,7 +369,9 @@ An open question of naming: `visible` and `expose` differ in whether a method th
 
 Times of 2027-01-01 in a fresh clone, 16 threads, with a load of 15 to 30 from other work.
 
-**On GitHub** each pull request runs all of it, on machines with 4 cores (`.github/workflows/pull-request.yml`): `just check`, each part of `just verify`, `just port` of each crate and `just example` of each folder in `examples/` have a job of their own. `jobs.py` refuses an example without a test. The website is not published by a push: `pages.yml` runs only by hand, until the site is published by release. About 20 run at once. Most take 2 to 5 min, `datafusion` 13 min, and the compiler 10 min, which is kept until `blood-fork/` or the way it is built changes. A whole run took 16 min without that.
+**On GitHub** each pull request runs all of it, on machines with 4 cores (`.github/workflows/pull-request.yml`): `just check`, each part of `just verify`, `just port` of each crate and `just example` of each folder in `examples/` have a job of their own. About 20 run at once. Most take 2 to 5 min, `datafusion` 13 min, and the compiler 10 min, which is kept until `blood-fork/` or the way it is built changes. A whole run took 16 min without that. An example without a test is an error.
+
+The website is not published by a push: `pages.yml` runs only by hand, until the site is published by release.
 
 - While you work: `just check`. On a crate: `just port <crate>`. Before a merge: a pull request, which runs `just verify` and every crate. A crate that is red there is run here with the command that its job shows.
 - The fork's own tests for the import, 137, in `blood-fork/`, with the new compiler as the host: `BLOOD_STD_STORE=../logs/std-core3 ../logs/blood-core3 test --dev --timeout=120 compiler/rustimport` (2 min). Without the longer time limit some fail on a busy machine.

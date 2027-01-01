@@ -10,4 +10,5 @@ blood test --dev
 blood run
 ```
 
-`expected/` has the JSON of each state, and a test for each compares it with what `serde_json` writes.
+`expected/main.txt` is what the program prints. The other files have the JSON of each state, and a test for each compares it with
+what `serde_json` writes.

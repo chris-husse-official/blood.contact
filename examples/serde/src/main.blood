@@ -21,24 +21,24 @@ pub fn main() fails { serde_json.Error, std.sys.IoError } {
 
 test "herschel" {
     provide { serde_json.Rust, std.sys.SystemFs } {
-        assert written(.Some("Herschel"))? == std.sys.Fs.read_text("expected/herschel.txt")?.trim()
+        assert "${written(.Some("Herschel"))?}\n" == std.sys.Fs.read_text("expected/herschel.txt")?
     }
 }
 
 test "arthur" {
     provide { serde_json.Rust, std.sys.SystemFs } {
-        assert written(.Some("Arthur"))? == std.sys.Fs.read_text("expected/arthur.txt")?.trim()
+        assert "${written(.Some("Arthur"))?}\n" == std.sys.Fs.read_text("expected/arthur.txt")?
     }
 }
 
 test "merlin" {
     provide { serde_json.Rust, std.sys.SystemFs } {
-        assert written(.Some("Merlin"))? == std.sys.Fs.read_text("expected/merlin.txt")?.trim()
+        assert "${written(.Some("Merlin"))?}\n" == std.sys.Fs.read_text("expected/merlin.txt")?
     }
 }
 
 test "no crater" {
     provide { serde_json.Rust, std.sys.SystemFs } {
-        assert written(.None)? == std.sys.Fs.read_text("expected/none.txt")?.trim()
+        assert "${written(.None)?}\n" == std.sys.Fs.read_text("expected/none.txt")?
     }
 }

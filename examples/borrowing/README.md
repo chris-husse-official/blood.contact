@@ -11,5 +11,5 @@ blood test --dev
 blood run
 ```
 
-`expected/main.txt` is what the program prints, `expected/move-too-soon.txt` what the compiler says about `refused/`.
-`just example borrowing accept` writes both anew.
+`expected/main.txt` is what the program prints, the other files of `expected/` what the compiler says about those of `refused/`.
+`just example borrowing accept` writes them anew.

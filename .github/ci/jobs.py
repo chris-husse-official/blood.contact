@@ -29,9 +29,9 @@ for name in imports:
     if name in ports:
         sys.exit(f"jobs: `{name}` is in `just ports` and in tests/imports/. A crate has one of them")
 for name in examples:
-    sources = Path("examples", name, "src").rglob("*.blood")
-    if not any(re.search(r'^\s*test "', path.read_text(), re.M) for path in sources):
-        sys.exit(f"jobs: examples/{name}/src/ has no test")
+    tested = subprocess.run(["just", "_tested", name], stdout=subprocess.PIPE, text=True)
+    if tested.returncode:
+        sys.exit(f"jobs: {tested.stdout.strip()}")
 
 jobs = [("check", "just check")]
 jobs += [(f"verify: {part}", f"omc/bin/verify --part {part}") for part in parts]
