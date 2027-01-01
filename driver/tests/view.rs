@@ -65,7 +65,7 @@ fn view_geom() {
         "skipped",
     ];
     assert_eq!(view.keys(), keys);
-    assert_eq!(view["schema_version"], Json::Number(7));
+    assert_eq!(view["schema_version"], Json::Number(8));
     assert_eq!(view["crate"].str(), "geom");
     assert!(view["rustc"].str().starts_with("rustc 1.95.0-nightly ("), "{:?}", view["rustc"]);
     assert_eq!(view["lib_digest"].str(), digest(&out.join("libblood_rust.a")));
@@ -620,6 +620,53 @@ fn lists_of_stand_ins_are_no_blocks() {
     );
     let flat = |name: &str| view["functions"].find("name", name)["result"]["of"]["flat"].clone();
     assert_eq!((flat("modes"), flat("all")), (Json::Bool(true), Json::Bool(false)));
+}
+
+/// Blood keeps these names for what it does itself.
+#[test]
+fn names_that_blood_has_taken() {
+    let view = compiled(
+        "#[blood::visible] pub struct Gate { open: bool }
+         impl Gate { pub fn release(&self) {} pub fn copy(&self, to: &str) {} pub fn clone(&self) -> bool { self.open } }
+         #[blood::visible] pub enum Way { On }
+         impl Way { pub fn release(&self) {} }
+         #[blood::visible] pub fn copy(from: &str) {}",
+    );
+    let mut all: Vec<_> = view["functions"].list().iter().map(|f| f["name"].str()).collect();
+    all.sort();
+    assert_eq!(all, ["clone_", "copy_", "copy_", "release", "release_"]);
+}
+
+/// Blood has to make room for an object where Rust would, and need not be told where 8 bytes are enough.
+#[test]
+fn objects_that_need_more_than_eight_bytes_of_alignment() {
+    let view = compiled(
+        "#[blood::visible] pub struct Small { a: u64 }
+         #[repr(align(64))] #[blood::visible] pub struct Page { a: u8 }
+         #[cfg(target_arch = \"x86_64\")] #[blood::expose] pub use std::arch::x86_64::__m128i;",
+    );
+    let about = |name| view["types"].find("name", name);
+    assert!(!about("Small").keys().contains(&"align"));
+    assert_eq!(about("Page")["align"], Json::Number(64));
+    #[cfg(target_arch = "x86_64")]
+    assert_eq!(about("__m128i")["align"], Json::Number(16));
+}
+
+/// A type that Rust gives and cannot make is no argument, and may be all else.
+#[test]
+fn stand_ins_that_only_rust_makes() {
+    let view = compiled(
+        "#[blood::expose(as = Num)] pub use std::time::Instant;
+         #[blood::visible] pub struct Num { pub x: u64 }
+         impl From<&Instant> for Num { fn from(_: &Instant) -> Num { Num { x: 1 } } }
+         #[blood::visible] pub struct Two { pub at: Instant, pub next: Option<Box<Two>> }
+         #[blood::visible] pub fn all() -> Vec<Two> { vec![] }
+         #[blood::visible] pub fn each(f: impl Fn(Instant)) { f(Instant::now()) }
+         #[blood::visible] pub fn take(x: Num) -> Option<Instant> { None }",
+    );
+    for name in ["all", "each", "take"] {
+        view["functions"].find("name", name);
+    }
 }
 
 /// A struct that is packed crosses as its fields, which are copied and never borrowed.

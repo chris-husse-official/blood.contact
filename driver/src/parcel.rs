@@ -717,10 +717,15 @@ pub fn module(definitions: &[Definition], foreign: &[Foreign]) -> String {
                 format!("put_entries::<{key}, {value}>(rt::iter::IntoIterator::into_iter(self), to);"),
                 format!("get_entries::<{key}, {value}, Self>(from)"),
             ),
-            Foreign::StandIn { source, by } => (
+            Foreign::StandIn { source, by, is_made } => (
                 source,
                 format!("<{by} as Data>::put(&<{by} as rt::convert::From<&Self>>::from(self), to);"),
-                format!("<Self as rt::convert::From<{by}>>::from(Data::get(from))"),
+                if *is_made {
+                    format!("<Self as rt::convert::From<{by}>>::from(Data::get(from))")
+                } else {
+                    // No function takes one: see `only_given`.
+                    "let _ = from; rt::unreachable!()".into()
+                },
             ),
         };
         let _ = write!(source, "{}", implement(of, &put, &get, ""));
