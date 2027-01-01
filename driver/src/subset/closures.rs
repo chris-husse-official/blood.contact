@@ -47,6 +47,11 @@ impl<'tcx> Bounds<'tcx> {
         self.known.iter().flat_map(|(_, bound)| [bound.parameters, bound.result])
     }
 
+    /// What the closures give to Rust.
+    pub fn results(&self) -> impl Iterator<Item = Ty<'tcx>> {
+        self.known.iter().map(|(_, bound)| bound.result)
+    }
+
     pub fn has(&self, index: u32) -> bool {
         self.known.iter().any(|(i, _)| *i == index)
     }
@@ -107,7 +112,9 @@ impl<'tcx> Collector<'_, 'tcx> {
                 ));
             }
             if !inputs.iter().flat_map(|ty| ty.walk()).any(|part| part.as_type().is_some_and(of)) {
-                return Err(format!("`{name}` is a closure that no parameter takes, so Blood cannot say which: leave it out"));
+                return Err(format!(
+                    "`{name}` is a closure that no parameter takes, so Blood cannot say which: leave it out"
+                ));
             }
             let mut kept = None;
             for bound in traits() {
@@ -280,7 +287,8 @@ impl<'tcx> Collector<'_, 'tcx> {
             ClosureKind::FnMut => Kind::FnMut,
             ClosureKind::FnOnce => Kind::FnOnce,
         };
-        let whole = error.map(|error| format!("rt::result::Result<{}, {}>", self.source(ok), self.source(error)));
+        let whole =
+            error.map(|error| format!("rt::result::Result<{}, {}>", self.source(ok), self.source(error)));
         let (result, error) = (answer(ok)?, error.map(answer).transpose()?);
         let (kept, is_copied) = (bound.kept, bound.is_copied);
         let mut closure = Closure { kind, kept, is_copied, passed, parameters, result, error };

@@ -51,7 +51,7 @@ case = "Rust: `fn drain<R: RangeBounds<usize>>(&mut self, range: R) -> Drain<'_,
 
 [closure-in-type]
 what = "A type that holds the closure it was made with: `ExtractIf<'_, K, V, F>`. By hand, everything is taken out in one call."
-needs = "The closure's type needs a name, such as `Box<dyn FnMut(&K, &mut V) -> bool + 'a>`. The driver panics for an alias with it (`has escaping bound vars` in `erased::needs`)."
+needs = "The closure's type needs a name, and `Box<dyn FnMut(&K, &mut V) -> bool + 'a>` is one that the driver takes. The crate's own method is generic over the closure (`extract_if<F>`), so a function by hand makes the box: the driver could choose the box for `F` where a `pub type` has the result with it."
 case = "Rust: `pub type Extract<'a, K, V> = map::ExtractIf<'a, K, V, Box<dyn FnMut(&K, &mut V) -> bool + 'a>>;`."
 
 [value-in-error]

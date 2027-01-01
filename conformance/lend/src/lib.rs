@@ -302,3 +302,16 @@ pub fn kid_of<'a>(tree: Option<&'a Tree>) -> Option<&'a Tree> {
 pub fn tree_of<'t>(named: Option<Named<'_, 't>>) -> Option<&'t Tree> {
     Some(named?.tree)
 }
+
+/// The tree below all that is left of the walk: an object that borrows, which may be absent.
+#[cfg_attr(blood, blood::visible)]
+pub fn rest_of<'t>(walk: Option<Walk<'t>>) -> Option<&'t Tree> {
+    walk?.last()
+}
+
+/// Two of them, next to other parameters, and the result borrows from one.
+#[cfg_attr(blood, blood::visible)]
+pub fn next_of<'t>(skip: u64, walk: Option<Walk<'t>>, other: Option<Walk<'_>>) -> Option<&'t Tree> {
+    drop(other);
+    walk?.nth(skip as usize)
+}

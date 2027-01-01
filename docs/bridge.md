@@ -45,7 +45,7 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 | `blood::enter` | one `fn enter()` | Runs before every call that is not `async`, and every drop: for a runtime that has to be there. For tokio take the body from `conformance/aio/src/lib.rs`: nothing checks that it enters one |
 
 - **A generic type needs a name with its parameters**, `pub type Table<K: Hash + Eq, V> = IndexMap<K, V>;`, and so does each of its iterators, guards and
-  entries. The bounds written there are the bounds in Blood. Give all aliases of one family the same bounds (section 6).
+  entries. The bounds written there are the bounds in Blood. What puts values into a container has to ask for the same as the container (section 6).
 - Every exposed type gets these methods from its `impl`s: `next` (`Iterator`), `to_string` (`Display`), `duplicate` (`Clone`), `eq`, `cmp`, `hash`, `default`,
   `from_str`.
 - What is generic over a trait that Blood has no values for (`impl RangeBounds`, `impl IntoResponse`) needs a free function by hand.
@@ -86,7 +86,7 @@ Bounds of a type parameter: `Clone` is `std.Clone`, `Eq` `std.Eq`, `Ord` `std.Or
 ### Where each kind can stand
 
 `y` works, `-` is refused by the driver with a reason. "Given" is what a closure of Blood's gets, "answer" what it gives back. Made with a generated crate of 71 kinds in 17
-positions on 2027-01-01: 659 of the 1,207 cells work as far as `blood check` says, 547 are refused, one is broken. These columns stand for all 17: `Option` and `Ok` of a result and an `async` result
+positions on 2027-01-01: 660 of the 1,207 cells work as far as `blood check` says, 547 are refused. These columns stand for all 17: `Option` and `Ok` of a result and an `async` result
 take what a result takes, an `async` function what a function takes, a closure that Rust keeps what a lent one does.
 
 | Kind | parameter | `Option` of it | in a tuple parameter | result | in a tuple result | `Vec` of it, result | given | answer |
@@ -101,7 +101,7 @@ take what a result takes, an `async` function what a function takes, a closure t
 | object, `Copy` object, generic object | y | y | - | y | y | - | y | y |
 | `&Object` | y | y | - | y | y | - | y | - |
 | `&mut Object` | y | - | - | y | - | - | y | - |
-| object that borrows, `X<'a>` | y | **broken** | - | y | y | - | y | - |
+| object that borrows, `X<'a>` | y | y | - | y | y | - | y | - |
 | `T`, `Vec<T>` | y | y | y | y | y | `T` only | y | y |
 | `(T, u32)`, `[T; 2]` | y | y | y | y | y | - | y | y |
 | `&T` | y | - | - | y | y | - | y | - |
@@ -115,7 +115,7 @@ take what a result takes, an `async` function what a function takes, a closure t
 As the error of a `Result`, data and `T` cross as they are, and an error of another crate as its text. An object, a list of plain structs and a tuple with a `T` in it cannot be one.
 
 `e2e/kinds` tests kinds inside tuples, arrays and options in 21 places; `just kinds` makes more of them. What it refuses is listed with reasons in
-`target/e2e/kinds/refused.tsv`. The broken cell is in [status.md](status.md).
+`target/e2e/kinds/refused.tsv`.
 
 ## 4. The call
 
@@ -195,8 +195,8 @@ What a crate's author and a Blood program can rely on: safe Blood code causes no
 - **Panics.** A panic in Rust is caught and is a trap in Blood. On wasm32 it ends the machine. A trap of Blood inside a closure that Rust calls ends the program.
 - **Types apart.** All types of Blood are one type to Rust. So the driver looks through the finished library and refuses it if something asks for the `TypeId` of a type with a value of Blood in it
   (`told_apart.rs`), or keeps code that can make such a value (`makers.rs`). One such function stops the build of the whole library.
-- **Same bounds for one family of aliases.** A value has only the operations of the function that put it in. With `Entry<K, V>` beside `IndexMap<K, V: PartialEq>`, a value from `or_insert` traps in `map.eq`.
-  The driver does not see it yet.
+- **Same bounds for what leads into a container.** A value has only the operations of the function that put it in. So where a result is tied to another type of the call, as `Entry<K, V>` is to
+  `IndexMap<K, V: PartialEq>`, and a value can get in through it, it has to ask for the same bounds, or the function is refused. An iterator takes no values and may ask for less (`driver/src/subset/leads.rs`).
 - **Not covered:** `unsafe` inside the crate, stack overflow inside Rust (ends the program without a word), and what a C program does with a Blood library.
 
 ## 7. Changing the bridge
