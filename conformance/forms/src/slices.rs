@@ -15,7 +15,7 @@ pub type PartRef<'a, T> = &'a Part<T>;
 #[cfg_attr(blood, blood::expose(traits = [Index, IndexMut]))]
 pub type PartMut<'a, T> = &'a mut Part<T>;
 
-#[cfg_attr(blood, blood::expose)]
+#[cfg_attr(blood, blood::expose(traits = [Index]))]
 pub type PartBox<T> = Box<Part<T>>;
 
 #[cfg_attr(blood, blood::expose)]
