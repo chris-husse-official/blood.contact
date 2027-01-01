@@ -194,7 +194,7 @@ _suite package mode dir=suites:
     export BLOOD_DEV_BACKEND=llvm
     flag=--dev
     case $2 in
-        x64) export BLOOD_DEV_BACKEND=x64 BLOOD_DEV_STRICT=1 BLOOD_DEV_STATS="$stats"; : > "$stats" ;;
+        x64) export BLOOD_DEV_BACKEND=x64 BLOOD_DEV_STRICT=1 BLOOD_DEV_STATS="$stats"; rm -f "$stats" "$stats.images" ;;
         release) flag=--release ;;
     esac
     cd "$3/$1"
@@ -212,8 +212,12 @@ _suite package mode dir=suites:
     ran=$(sed -nE 's/^ok .*executed=([0-9]+) .*/\1/p' <<< "$said")
     if [[ $2 == x64 ]]; then
         # Strict mode refuses a run without x64, but not single functions that LLVM has compiled.
-        used=$(< "$stats")
-        if [[ $used != "backend=x64 "*" direct_roots=$ran roots=$ran "*" companion=0 "* ]]; then
+        # A package with more than 512 tests has an image for each 512, and a line of its own for each.
+        used=$(cat "$stats.images" 2> /dev/null) || true
+        sum=$(awk '{ split("", v); for (i = 1; i <= NF; i++) if (split($i, kv, "=") == 2) v[kv[1]] = kv[2]
+                     direct += v["direct_roots"]; roots += v["roots"]; if (v["backend"] != "x64" || v["companion"] != "0") other = 1 }
+                   END { print direct + 0, roots + 0, other + 0 }' <<< "$used")
+        if [[ $sum != "$ran $ran 0" ]]; then
             printf '%s x64: FAILED: the %s tests pass, but not everything was compiled by the x64 backend\n%s\n' "$1" "$ran" "${used:-no statistics: another backend was used}"
             exit 1
         fi
