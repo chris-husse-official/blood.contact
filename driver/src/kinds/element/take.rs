@@ -20,7 +20,11 @@ pub fn list(c: &Collector<'_, '_>, number: usize) -> Option<Shape> {
 
 /// The parameter `&Vec<T>` or `&mut Vec<T>`.
 pub fn lent_list_parameter<'tcx>(ty: Ty<'tcx>, mutable: bool, shape: &Shape) -> Result<Shape, Refusal<'tcx>> {
-    if mutable { Ok(shape.clone()) } else { Err(Refusal::of(ty, "is a list that Rust only reads: take a `&[T]`")) }
+    if mutable {
+        Ok(shape.clone())
+    } else {
+        Err(Refusal::of(ty, "is a list that Rust only reads: take a `&[T]`"))
+    }
 }
 
 /// The result `&Vec<T>`: a slice of the values.

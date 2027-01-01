@@ -36,7 +36,9 @@ pub fn shape(ty: Ty<'_>, mutable: bool) -> Result<Shape, Refusal<'_>> {
 pub fn is_list_of_texts(ty: Ty<'_>) -> bool {
     let lent = |ty: Ty<'_>| matches!(ty.kind(), ty::Ref(_, _, mutability) if mutability.is_not());
     let list = ty.peel_refs();
-    lent(ty) && matches!(ty.kind(), ty::Ref(_, to, _) if *to == list) && matches!(list.kind(), ty::Slice(of) if lent(*of)
+    lent(ty)
+        && matches!(ty.kind(), ty::Ref(_, to, _) if *to == list)
+        && matches!(list.kind(), ty::Slice(of) if lent(*of)
         && matches!(of.kind(), ty::Ref(_, to, _) if to.is_str()))
 }
 

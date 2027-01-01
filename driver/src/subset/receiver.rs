@@ -54,14 +54,16 @@ impl<'tcx> Collector<'_, 'tcx> {
             _ => return Err(format!("its `self` is `{first}`")),
         };
         let with = |signature: FnSig<'tcx>, first, rest: &[Ty<'tcx>]| {
-            let types: Vec<_> = [first].into_iter().chain(rest.iter().copied()).chain([signature.output()]).collect();
+            let types: Vec<_> =
+                [first].into_iter().chain(rest.iter().copied()).chain([signature.output()]).collect();
             FnSig { inputs_and_output: tcx.mk_type_list(&types), ..signature }
         };
         match (owner.pointer, *own.kind()) {
             (Some(Pointer::Ref), _) if mutability.is_mut() => Err("it needs a `&mut`".into()),
             // What it borrows stays there as long as what the pointer borrows, which outlives the pointer.
             (_, ty::Ref(outer, _, ty::Mutability::Not)) => {
-                let signature = ty::fold_regions(tcx, signature, |r, _| if r == lifetime { outer } else { r });
+                let signature =
+                    ty::fold_regions(tcx, signature, |r, _| if r == lifetime { outer } else { r });
                 let for_call = ty::Region::new_late_param(tcx, item, ty::LateParamRegionKind::Anon(u32::MAX));
                 Ok((with(signature, Ty::new_imm_ref(tcx, for_call, own), &signature.inputs()[1..]), "&**"))
             }

@@ -36,8 +36,7 @@ impl<'tcx> Collector<'_, 'tcx> {
     /// Whether there is an `impl From<by> for ty`.
     pub fn is_made_from(&self, ty: Ty<'tcx>, by: Ty<'tcx>) -> bool {
         let from = self.tcx.get_diagnostic_item(sym::From).expect("a trait of the standard library");
-        let (infcx, env) =
-            self.tcx.infer_ctxt().build_with_typing_env(TypingEnv::fully_monomorphized());
+        let (infcx, env) = self.tcx.infer_ctxt().build_with_typing_env(TypingEnv::fully_monomorphized());
         infcx.type_implements_trait(from, [ty, by], env).must_apply_modulo_regions()
     }
 
@@ -63,9 +62,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 // An object stays in Rust with all it has. What is no data has no part that crosses.
                 if self.objects.contains_key(&self.erased(part)) {
                     parts.skip_current_subtree();
-                } else if self.data.borrow().names.contains_key(&part)
-                    && self.stand_in(part).is_none()
-                {
+                } else if self.data.borrow().names.contains_key(&part) && self.stand_in(part).is_none() {
                     open.extend(adt.all_fields().map(|field| field.ty(self.tcx, args)));
                 }
             }

@@ -51,7 +51,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 
         let named = self.named_error(ty);
         // A generic one can have a name for other parameters, which leaves it unnamed with these.
-        let is_named = |item| !tcx.generics_of(item).requires_monomorphization(tcx) || self.result(ty).is_ok();
+        let is_named =
+            |item| !tcx.generics_of(item).requires_monomorphization(tcx) || self.result(ty).is_ok();
         if named.is_some_and(|item| self.exposed(item).is_some() && is_named(item)) {
             return Err(format!(
                 "the error `{ty}` borrows, and an error can only be a value of its own: remove its mark, and Blood \

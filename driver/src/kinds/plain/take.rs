@@ -9,7 +9,8 @@ use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{AdtDef, GenericArgsRef, Ty, TyCtxt};
 use rustc_span::sym;
 
-pub const HOLDS_MORE: &str = "holds an object, a borrow or a value of a type parameter, which only a result can do";
+pub const HOLDS_MORE: &str =
+    "holds an object, a borrow or a value of a type parameter, which only a result can do";
 
 /// A struct or an enum.
 pub fn data<'tcx>(
@@ -127,7 +128,10 @@ pub fn lent_result<'tcx>(
 pub fn copied<'tcx>(c: &Collector<'_, 'tcx>, ty: Ty<'tcx>, of: Ty<'tcx>) -> Result<Shape, Refusal<'tcx>> {
     let copied = c.result(of)?;
     if copied.lent_mut().is_some() || copied.opaque().is_some_and(|o| o.drop_symbol.is_some()) {
-        return Err(Refusal::of(ty, "holds an object or a `&mut` that stays in Rust: return a `&` of the object"));
+        return Err(Refusal::of(
+            ty,
+            "holds an object or a `&mut` that stays in Rust: return a `&` of the object",
+        ));
     }
     Ok(Shape::Copied(Box::new(copied)))
 }

@@ -66,7 +66,9 @@ impl<'tcx> Collector<'_, 'tcx> {
     fn lent_parameter(&self, ty: Ty<'tcx>, to: &Shape, shape: &Shape) -> Result<Shape, Refusal<'tcx>> {
         let ty::Ref(_, of, _) = *ty.kind() else { unreachable!("only a borrow is lent") };
         match to {
-            Shape::Object(_) | Shape::Value { .. } | Shape::Element { .. } | Shape::Scalar(_) => Ok(shape.clone()),
+            Shape::Object(_) | Shape::Value { .. } | Shape::Element { .. } | Shape::Scalar(_) => {
+                Ok(shape.clone())
+            }
             Shape::Values { .. } => element::take::lent_list_parameter(ty, false, shape),
             Shape::Str | Shape::Slice { .. } => Err(Refusal::of(ty, slice::take::BORROWS_TWICE)),
             Shape::Rows(_) => Err(Refusal::of(ty, rows::take::LENT)),
@@ -92,7 +94,9 @@ impl<'tcx> Collector<'_, 'tcx> {
                 (PlainKind::Several, &ty::Array(of, _)) => {
                     array::take::result(self, ty, of, plain.variants[0].fields.len())
                 }
-                (PlainKind::Option | PlainKind::Tuple | PlainKind::Several, _) => unreachable!("another type"),
+                (PlainKind::Option | PlainKind::Tuple | PlainKind::Several, _) => {
+                    unreachable!("another type")
+                }
                 (
                     PlainKind::Unit
                     | PlainKind::Struct(_)
@@ -123,7 +127,9 @@ impl<'tcx> Collector<'_, 'tcx> {
                 _,
             ) => Ok(shape),
             // No type is one of these by itself.
-            (Shape::Copied(_) | Shape::Message { .. } | Shape::Definition(_) | Shape::Closure(_), _) => Ok(shape),
+            (Shape::Copied(_) | Shape::Message { .. } | Shape::Definition(_) | Shape::Closure(_), _) => {
+                Ok(shape)
+            }
         }
     }
 
@@ -140,7 +146,9 @@ impl<'tcx> Collector<'_, 'tcx> {
             Shape::Vec(_) | Shape::Cow(_) => slice::take::lent_result(self, of),
             Shape::Value { .. } => Err(Refusal::of(ty, serde::take::LENT)),
             Shape::Plain(_) => plain::take::lent_result(self, ty, of, to),
-            Shape::Object(_) | Shape::Scalar(_) | Shape::Str | Shape::Slice { .. } => plain::take::copied(self, ty, of),
+            Shape::Object(_) | Shape::Scalar(_) | Shape::Str | Shape::Slice { .. } => {
+                plain::take::copied(self, ty, of)
+            }
             // Behind a `&` there is none of these.
             Shape::Ref { .. }
             | Shape::Copied(_)

@@ -63,10 +63,9 @@ pub fn parameter<'tcx>(
     }
     match shape.optional() {
         None => plain::parameter(c, ty, shape),
-        Some(Shape::Slice { mutable: true, .. } | Shape::Ref { mutable: true, .. }) => Err(Refusal::of(
-            ty,
-            "holds a `&mut`, and Blood lends nothing to be changed inside an `Option`",
-        )),
+        Some(Shape::Slice { mutable: true, .. } | Shape::Ref { mutable: true, .. }) => {
+            Err(Refusal::of(ty, "holds a `&mut`, and Blood lends nothing to be changed inside an `Option`"))
+        }
         Some(Shape::Ref { to, .. }) if !matches!(**to, Shape::Object(_)) => Err(Refusal::of(ty, COPIED)),
         Some(_) => Ok(shape.clone()),
     }

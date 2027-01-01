@@ -68,7 +68,9 @@ impl<'tcx> Collector<'_, 'tcx> {
         let mut methods = self.own_methods(t);
         for mut some in self.methods_of_traits(t) {
             let of = tcx.parent(some.method.def_id);
-            let is_taken = |name| methods.iter().any(|m: &Offered<'_>| m.name == name && tcx.parent(m.method.def_id) != of);
+            let is_taken = |name| {
+                methods.iter().any(|m: &Offered<'_>| m.name == name && tcx.parent(m.method.def_id) != of)
+            };
             if is_taken(some.name) {
                 some.name = Symbol::intern(&format!("{}_", some.name));
             }
@@ -189,7 +191,8 @@ impl<'tcx> Collector<'_, 'tcx> {
             (None, Methods::Possible | Methods::None) => Otherwise::Note,
             (None, Methods::Listed(names)) => match names.iter().find(|n| n.name == name) {
                 Some(name) => {
-                    let fix = "Take it out of `methods`, and write a free function around it if Blood needs it";
+                    let fix =
+                        "Take it out of `methods`, and write a free function around it if Blood needs it";
                     Otherwise::Error(name.span, fix)
                 }
                 None => {

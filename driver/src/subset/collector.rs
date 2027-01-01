@@ -3,9 +3,9 @@
 use super::description::Skipped;
 use super::paths::object_path;
 use super::shape::Object;
-use crate::kinds::serde::take::{Serde, Value};
 use super::{data, futures};
 use crate::erased::{self, Needs};
+use crate::kinds::serde::take::{Serde, Value};
 use crate::marks::{ExposedFunction, ExposedType, Marked, StandIn};
 use rustc_hir::def_id::{DefId, LOCAL_CRATE};
 use rustc_middle::ty::{Ty, TyCtxt};

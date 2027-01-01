@@ -29,4 +29,5 @@ pub fn parameter<'tcx>(c: &Collector<'_, 'tcx>, ty: Ty<'tcx>, shape: &Shape) -> 
 pub const LENT: &str = "is a list of copies, which Blood gives away: take it by value";
 
 /// Why none is given behind a `&`; the same holds for other plain data with such a value in it.
-pub const STAYS_IN_RUST: &str = "holds a value of Blood that stays in Rust: return a `&` of that value itself";
+pub const STAYS_IN_RUST: &str =
+    "holds a value of Blood that stays in Rust: return a `&` of that value itself";

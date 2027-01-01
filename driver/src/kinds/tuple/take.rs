@@ -37,7 +37,11 @@ pub fn look<'tcx>(
 }
 
 /// One of anything that crosses.
-pub fn shape<'tcx>(c: &Collector<'_, 'tcx>, ty: Ty<'tcx>, parts: Parts<'tcx>) -> Result<Shape, Refusal<'tcx>> {
+pub fn shape<'tcx>(
+    c: &Collector<'_, 'tcx>,
+    ty: Ty<'tcx>,
+    parts: Parts<'tcx>,
+) -> Result<Shape, Refusal<'tcx>> {
     let shape = |part| c.shape(part).map_err(|why| why.in_whole(ty));
     Ok(tuple(parts.iter().map(shape).collect::<Result<_, _>>()?))
 }

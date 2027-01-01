@@ -25,7 +25,13 @@ fn itself<'tcx>(tcx: TyCtxt<'tcx>, from: DefId, t: &ExposedType) -> Result<Metho
         let of = tcx.impl_trait_ref(*of).instantiate_identity();
         of.self_ty().is_param(0) && of.args.type_at(1) == of.self_ty()
     };
-    let of = tcx.trait_impls_of(from).blanket_impls().iter().copied().find(is_itself).ok_or("`From` is not what it was")?;
+    let of = tcx
+        .trait_impls_of(from)
+        .blanket_impls()
+        .iter()
+        .copied()
+        .find(is_itself)
+        .ok_or("`From` is not what it was")?;
     let method = tcx.associated_items(of).in_definition_order().next().expect("its one method").def_id;
     let lifetime = |p: &ty::GenericParamDef| {
         ty::Region::new_late_param(tcx, method, ty::LateParamRegionKind::Named(p.def_id)).into()
@@ -61,7 +67,9 @@ pub fn result<'tcx>(
                 Refusal::of(ty, format!("holds a `{part}` in `{of}`, which {why}"))
             })?;
             if shape.lent_mut().is_some() {
-                return refuse(format!("holds the `&mut` `{part}` in `{of}`, which crosses alone or in an `Option`"));
+                return refuse(format!(
+                    "holds the `&mut` `{part}` in `{of}`, which crosses alone or in an `Option`"
+                ));
             }
             if let Shape::Nested(_) = shape.optional().unwrap_or(&shape) {
                 return refuse(format!("holds a `{part}` in `{of}`, which is data of any size"));

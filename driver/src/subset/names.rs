@@ -69,7 +69,8 @@ impl<'tcx> Collector<'_, 'tcx> {
     fn trait_arguments(&self, asked: &Asked<'_, 'tcx>, of: DefId) -> String {
         let tcx = self.tcx;
         // `Self`, and the lifetimes, have no place there.
-        let is_named = |p: &&ty::GenericParamDef| p.index > 0 && !matches!(p.kind, ty::GenericParamDefKind::Lifetime);
+        let is_named =
+            |p: &&ty::GenericParamDef| p.index > 0 && !matches!(p.kind, ty::GenericParamDefKind::Lifetime);
         // The arguments say which `impl` it is, or else the type of the result does.
         let inputs = tcx.fn_sig(asked.item).instantiate_identity().skip_binder().inputs();
         let of_arguments = |p: &ty::GenericParamDef| {
@@ -77,10 +78,11 @@ impl<'tcx> Collector<'_, 'tcx> {
             parts.any(|ty| ty.is_param(p.index))
         };
         let named = tcx.generics_of(of).own_params.iter().filter(is_named);
-        let named = named.map(|p| match asked.args[p.index as usize].as_type().filter(|_| !of_arguments(p)) {
-            Some(ty) => spelled(tcx, ty).unwrap_or("_".into()),
-            None => "_".into(),
-        });
+        let named =
+            named.map(|p| match asked.args[p.index as usize].as_type().filter(|_| !of_arguments(p)) {
+                Some(ty) => spelled(tcx, ty).unwrap_or("_".into()),
+                None => "_".into(),
+            });
         let more = named.collect::<Vec<_>>().join(", ");
         if more.is_empty() { more } else { format!("<{more}>") }
     }

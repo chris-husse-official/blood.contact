@@ -41,7 +41,10 @@ pub fn ordering() -> Shape {
 
 /// An `Ordering` inside of data of any size.
 pub fn look_ordering(ty: Ty<'_>) -> Result<Data, NotData<'_>> {
-    Err(NotData::of(ty, "crosses alone, in an `Option` or in a tuple: use an enum of the crate's own, or a number"))
+    Err(NotData::of(
+        ty,
+        "crosses alone, in an `Option` or in a tuple: use an enum of the crate's own, or a number",
+    ))
 }
 
 impl<'tcx> Collector<'_, 'tcx> {

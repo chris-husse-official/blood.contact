@@ -298,7 +298,11 @@ impl Shape {
     /// Whether Blood can move all parts of the value into words.
     pub fn is_given(&self) -> bool {
         match self {
-            Shape::Scalar(_) | Shape::Element { .. } | Shape::Values { .. } | Shape::String | Shape::Vec(_) => true,
+            Shape::Scalar(_)
+            | Shape::Element { .. }
+            | Shape::Values { .. }
+            | Shape::String
+            | Shape::Vec(_) => true,
             Shape::Rows(of) => of.is_given(),
             Shape::Plain(plain) => plain.shapes().all(Shape::is_given),
             Shape::Str

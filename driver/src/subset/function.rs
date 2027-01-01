@@ -16,7 +16,10 @@ use rustc_span::Symbol;
 #[derive(Clone, Copy)]
 pub enum Called<'a> {
     /// One that the type has by itself or from a trait that its mark names.
-    Method { name: Symbol, of: Of },
+    Method {
+        name: Symbol,
+        of: Of,
+    },
     ByTrait(&'a TraitMethod),
     Free(&'a ExposedFunction),
 }

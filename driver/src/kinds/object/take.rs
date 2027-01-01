@@ -6,7 +6,8 @@ use crate::generic;
 use crate::kinds::data::{self, NotData};
 use crate::marks::{ExposedType, Pointer};
 use crate::subset::{
-    CLOSURE_OF_VALUES, Collector, Function, GENERIC, Object, Refusal, Shape, Skipped, object_path, other_copies,
+    CLOSURE_OF_VALUES, Collector, Function, GENERIC, Object, Refusal, Shape, Skipped, object_path,
+    other_copies,
 };
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;

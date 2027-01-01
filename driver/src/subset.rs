@@ -2,7 +2,7 @@
 //!
 //! - [`collect`] has the order of all steps, and gives the description of the crate: a [`Crate`], which holds no compiler
 //!   types, so it outlives the analysis run. What it knows on the way is in the [`Collector`].
-//! - A type is described in `types`, its methods in `methods` with the help of `instances` and `returned`, a free function in
+//! - A type is described in `types`, its methods in `methods` with the help of `instances`, a free function in
 //!   `free`. Each function goes through the steps of `function`.
 //! - How a value crosses is a [`Shape`], the closed list of all kinds. `recognise` says which kind a type is, and `positions`
 //!   what may stand where. Both only ask the module of the kind, in [`crate::kinds`].
@@ -31,7 +31,6 @@ mod positions;
 pub mod recognise;
 mod receiver;
 mod refusal;
-mod returned;
 mod shape;
 mod types;
 

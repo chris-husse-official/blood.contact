@@ -60,7 +60,10 @@ impl<'tcx> Collector<'_, 'tcx> {
                 ClauseKind::Trait(of) if is_own(of.self_ty()) => {
                     if erased::is_of_serde(tcx, of.def_id()) {
                         without.retain(|index| !of.self_ty().is_param(*index));
-                    } else if matches!(erased::known(tcx, of.def_id()), Some("eq" | "partial_ord" | "ord" | "hash")) {
+                    } else if matches!(
+                        erased::known(tcx, of.def_id()),
+                        Some("eq" | "partial_ord" | "ord" | "hash")
+                    ) {
                         has_more = true;
                     } else if !self.is_of_all_data(of.def_id()) {
                         is_possible = false;
