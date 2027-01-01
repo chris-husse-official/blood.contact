@@ -340,6 +340,8 @@ pub struct Object {
     /// Blood does that, with what the view says about each function.
     pub path: String,
     pub size: u64,
+    /// Blood's storage is aligned to a word, and to this if it is more.
+    pub align: u64,
     /// How many lifetimes the type has. For each, Blood keeps what the value borrows from.
     pub lifetimes: usize,
     /// The wrapper that drops it. A `Copy` type has none: Blood keeps its bytes inline and copies them.
@@ -820,9 +822,6 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 Err(e) => return refuse(self, &format!("has no layout: {e}")),
             }
         }
-        if align > 8 {
-            return refuse(self, &format!("is aligned to {align} bytes, and Blood's storage to 8"));
-        }
         let mut drop_symbol = None;
         if !is_copy {
             match self.symbol(&format!("{}__drop", t.name), t.name.to_string(), t.span) {
@@ -834,7 +833,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
         let (name, path) = (t.name.to_string(), object_path(&self.paths[&t.named()], lifetimes, &own));
         let elements = erased::named(&t.elements, self.elements.get(&t.name).unwrap_or(&Needs::new()));
         let of = t.elements.iter().map(Symbol::to_string).collect();
-        let object = Object { name, path, size, lifetimes, drop_symbol, send, sync, elements, of };
+        let object = Object { name, path, size, align, lifetimes, drop_symbol, send, sync, elements, of };
         self.objects.insert(ty, object.clone());
         // Whoever reads the type would think that Blood sees the fields, too.
         if let (Some(why), ty::Adt(adt, _)) = (not_data, ty.kind())
@@ -1525,6 +1524,13 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             "holds an object, a borrow or a value of a type parameter, which only a result can do";
         const COPIED: &str = "borrows what crosses as a copy: take the value without the `&`";
         let shape = self.shape(ty)?;
+        if let Some(part) = self.only_given(ty) {
+            let why = format!(
+                "crosses to Blood only, as Rust cannot make a `{part}` from what stands for it: that needs an \
+                 `impl From<..> for {part}`"
+            );
+            return Err(Refusal { ty, why: why.into() });
+        }
         let some = match &shape {
             Shape::Plain(Plain { kind: PlainKind::Option, variants }) => Some(&variants[1].fields[0].shape),
             _ => None,

@@ -147,7 +147,16 @@ fn types_that_cross_as_another_one() {
     let wanted =
         &["`Instant` cannot cross as `Num`", "`impl From<&Instant> for Num`", "`impl From<Num> for Instant`"];
     refused(&format!("{expose} {num}"), wanted);
-    refused(&format!("{expose} {num} {from}"), wanted);
+    // One that Rust only gives needs no way back.
+    let takes = [
+        "#[blood::visible] pub fn f(x: Instant) {}",
+        "#[blood::visible] pub fn f(x: Vec<Option<Instant>>) {}",
+        "#[blood::visible] pub struct Two { pub at: Instant } #[blood::visible] pub fn f(x: &Two) {}",
+        "#[blood::visible] pub fn f(x: impl Fn(Instant) -> Instant) {}",
+    ];
+    for takes in takes {
+        refused(&format!("{expose} {num} {from} {takes}"), &["`f`", "crosses to Blood only", "Instant"]);
+    }
     refused(
         "#[blood::expose(as = Num)] pub use std::time::Instant; #[blood::visible] pub struct Num { x: Vec<u8> }",
         &["`Instant` cannot cross as `Num`"],
@@ -401,7 +410,6 @@ fn marks_that_mean_nothing() {
 fn types_that_cannot_be_visible() {
     refused("#[blood::visible] pub struct S<T> { pub t: T }", &["`S`", "generic"]);
     refused("#[blood::visible] pub struct S<'a, T>(&'a T);", &["`S`", "generic"]);
-    refused("#[blood::visible] #[repr(align(16))] pub struct S { a: u8 }", &["`S`", "16"]);
     refused("#[blood::visible] pub struct S { a: [u8] }", &["`S`", "size"]);
     refused("mod m { mod n { #[blood::visible] pub struct S { a: u8 } } }", &["`S`", "crate root"]);
 }
@@ -498,7 +506,6 @@ fn tuples_that_cannot_cross() {
 #[test]
 fn types_that_cannot_be_exposed() {
     refused("#[blood::expose] pub use std::vec::Vec;", &["`Vec`", "generic"]);
-    refused("#[blood::expose] pub use std::arch::x86_64::__m128i;", &["`__m128i`", "16", "bad.rs:1"]);
     refused("#[blood::expose] pub use std::path::Path;", &["`Path`", "size"]);
     refused("#[blood::expose] pub use std::io::copy;", &["`std::io::copy`", "`R: Read`"]);
     refused("#[blood::expose(data)] pub use std::thread::yield_now;", &["`yield_now`", "only a type"]);

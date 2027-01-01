@@ -2,12 +2,14 @@
 //! `Option`s of borrows, and an iterator over references.
 
 mod small;
+mod wide;
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 pub use small::*;
+pub use wide::*;
 
 #[cfg_attr(blood, blood::visible)]
 #[derive(Clone, Debug, PartialEq)]
