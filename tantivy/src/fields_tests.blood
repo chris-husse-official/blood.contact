@@ -1,0 +1,220 @@
+/// Fields of other kinds than text, and documents as values of Blood.
+namespace tantivy_tests
+
+test "date_time_field" {
+    provide { tantivy.Rust } {
+        let builder = tantivy.Schema.builder()
+        let occurred_at = builder.add_date_field("occurred_at", tantivy.DateOptions.default().set_indexed().set_stored().set_fast().set_precision(.Seconds))
+        let event = builder.add_text_field("event", tantivy.string().set_stored())
+        let index = tantivy.Index.create_in_ram(builder.build())
+        defer index.release()
+        let schema = index.schema()
+        defer schema.release()
+        let writer = tantivy.writer(index, 50_000_000)?
+        defer writer.release()
+        for (at, name) in [("2022-06-22T12:53:50.53Z", "pull-request"), ("2022-06-22T13:00:00.22Z", "comment")] {
+            let _ = writer.add_document(tantivy.TantivyDocument.parse_json(schema, "{\"occurred_at\": \"$at\", \"event\": \"$name\"}")?)?
+        }
+        let _ = writer.commit()?
+        assert ask(index, [event], event, "occurred_at:\"2022-06-22T12:53:50.53Z\"")? == ["pull-request"]
+        assert ask(index, [event], event, "occurred_at:[2022-06-22T12:58:00Z TO 2022-06-23T00:00:00Z}")? == ["comment"]
+
+        let reader = index.reader()?
+        defer reader.release()
+        let searcher = reader.searcher()
+        defer searcher.release()
+        // The same as a query without a text, from noon for an hour and a minute.
+        let noon = 1_655_899_200_000_000_000
+        let query = tantivy.of_range(.Some(tantivy.Term.from_field_date_for_search(occurred_at, tantivy.Time { nanoseconds: noon })), .Some(tantivy.Term.from_field_date_for_search(occurred_at, tantivy.Time { nanoseconds: noon + 3_660_000_000_000 })))
+        defer query.release()
+        assert tantivy.count(searcher, query)? == 2
+        let (_, at) = tantivy.search(searcher, query, 2, 1)?[0]
+        let document = tantivy.doc(searcher, at)?
+        defer document.release()
+        let late = tantivy.first(document, event) is .Some(.Str(name)) && name == "comment"
+        let when = match tantivy.first(document, occurred_at) { .Some(.Date(time)) => time.nanoseconds, _ => 0 }
+        assert when == noon + (if late { 3_600_220_000_000 } else { 3_230_530_000_000 })
+    }
+}
+
+test "integer_range_search, and the order of a number" {
+    provide { tantivy.Rust } {
+        let builder = tantivy.Schema.builder()
+        let year = builder.add_u64_field("year", tantivy.NumericOptions.default().set_indexed().set_fast().set_stored())
+        let change = builder.add_i64_field("change", tantivy.NumericOptions.default().set_indexed())
+        let weight = builder.add_f64_field("weight", tantivy.NumericOptions.default().set_indexed())
+        let leap = builder.add_bool_field("leap", tantivy.NumericOptions.default().set_indexed())
+        let index = tantivy.Index.create_in_ram(builder.build())
+        defer index.release()
+        let writer = tantivy.writer_with_num_threads(index, 1, 20_000_000)?
+        defer writer.release()
+        for of in 1950u64..2019u64 {
+            let document = tantivy.TantivyDocument.new()
+            document.add_u64(year, of)
+            document.add_i64(change, 1980 - of.to_i64())
+            document.add_f64(weight, of.to_f64() / 2.0)
+            document.add_bool(leap, of % 4 == 0)
+            let _ = writer.add_document(document)?
+        }
+        let _ = writer.commit()?
+        let reader = index.reader()?
+        defer reader.release()
+        let searcher = reader.searcher()
+        defer searcher.release()
+        let sixties = tantivy.of_range(.Some(tantivy.Term.from_field_u64(year, 1960)), .Some(tantivy.Term.from_field_u64(year, 1970)))
+        defer sixties.release()
+        assert tantivy.count(searcher, sixties)? == 10
+        let best = [(n ?? 0) for (n, _) in tantivy.search_by_number(searcher, sixties, "year", 3)?]
+        assert best == [1969u64, 1968u64, 1967u64]
+        let parser = tantivy.QueryParser.for_index(index, [])
+        defer parser.release()
+        for (text, count) in [("leap:true", 17u64), ("change:<0", 38u64), ("change:\"-3\"", 1u64), ("weight:[975 TO 976]", 3u64), ("year:IN [1950 1999 3000]", 2u64), ("*", 69u64)] {
+            let query = parser.parse_query(text)?
+            defer query.release()
+            let found = tantivy.count(searcher, query)?
+            assert "$text $found" == "$text $count"
+        }
+        // The crate's own message for a field that is not fast.
+        let all = parser.parse_query("*")?
+        defer all.release()
+        let refused = match try tantivy.search_by_number(searcher, all, "change", 3) { .Ok(_) => "", .Err(e) => e.message }
+        assert refused.contains("change")
+    }
+}
+
+@derive(std.Serde)
+priv struct Event { kind: str, tags: Vec<str>, count: u64 }
+
+@derive(std.Serde)
+priv struct Stored { kind: Vec<str>, tags: Vec<str>, count: Vec<u64> }
+
+test "documents out of values of Blood, and back" {
+    provide { tantivy.Rust } {
+        let builder = tantivy.Schema.builder()
+        let kind = builder.add_text_field("kind", tantivy.string().set_stored())
+        let _ = builder.add_text_field("tags", tantivy.text().set_stored())
+        let _ = builder.add_u64_field("count", tantivy.NumericOptions.default().set_stored().set_indexed())
+        let index = tantivy.Index.create_in_ram(builder.build())
+        defer index.release()
+        let schema = index.schema()
+        defer schema.release()
+        let writer = tantivy.writer(index, 50_000_000)?
+        defer writer.release()
+        let _ = writer.add_document(tantivy.document_of(schema, Event { kind: "click", tags: ["red", "very round"], count: 3 })?)?
+        let _ = writer.add_document(tantivy.document_of(schema, Event { kind: "push", tags: [], count: 18_446_744_073_709_551_615 })?)?
+        let _ = writer.commit()?
+        assert ask(index, [kind], kind, "tags:round")? == ["click"]
+        assert ask(index, [kind], kind, "count:18446744073709551615")? == ["push"]
+
+        let reader = index.reader()?
+        defer reader.release()
+        let searcher = reader.searcher()
+        defer searcher.release()
+        let query = tantivy.of_term(tantivy.TermQuery.new(tantivy.Term.from_field_text(kind, "click"), .Basic))
+        defer query.release()
+        let (_, at) = tantivy.search(searcher, query, 1, 0)?[0]
+        let document = tantivy.doc(searcher, at)?
+        defer document.release()
+        let back: Stored = tantivy.value_of(schema, document)?
+        assert back.kind == ["click"] && back.tags == ["red", "very round"] && back.count == [3u64]
+        assert document.len() == 4 && tantivy.values(document).len() == 4
+    }
+}
+
+test "every kind of value" {
+    provide { tantivy.Rust } {
+        let builder = tantivy.Schema.builder()
+        let stored = tantivy.NumericOptions.default().set_stored()
+        let bytes = builder.add_bytes_field("bytes", tantivy.BytesOptions.default().set_stored().set_indexed())
+        let ip = builder.add_ip_addr_field("ip", tantivy.IpAddrOptions.default().set_stored().set_indexed())
+        let place = builder.add_facet_field("place", tantivy.FacetOptions.default().set_stored())
+        let number = builder.add_f64_field("number", stored)
+        let own = builder.add_json_field("own", tantivy.JsonObjectOptions.default().set_stored())
+        let index = tantivy.Index.create_in_ram(builder.build())
+        defer index.release()
+        let writer = tantivy.writer(index, 50_000_000)?
+        defer writer.release()
+        let fields: std.BTreeMap<str, tantivy.OwnedValue> = std.BTreeMap.new()
+        fields.insert("a", .Array([.U64(1), .Null, .Str("x"), .Bool(true)]))
+        let document = tantivy.TantivyDocument.new()
+        document.add_bytes(bytes, [0u8, 255u8, 7u8])
+        document.add_ip_addr(ip, tantivy.IpAddress { text: "::ffff:10.0.0.1" })
+        tantivy.add_value(mut document, place, .Facet(tantivy.FacetPath { path: "/europe/poland" }))
+        document.add_f64(number, -0.5)
+        document.add_object(own, fields)
+        let _ = writer.add_document(document)?
+        let _ = writer.commit()?
+
+        let reader = index.reader()?
+        defer reader.release()
+        let searcher = reader.searcher()
+        defer searcher.release()
+        let back = tantivy.doc(searcher, tantivy.DocAddress { segment_ord: 0, doc_id: 0 })?
+        defer back.release()
+        assert tantivy.first(back, bytes) is .Some(.Bytes(raw)) && raw == [0u8, 255u8, 7u8]
+        assert tantivy.first(back, ip) is .Some(.IpAddr(at)) && at.text == "::ffff:10.0.0.1"
+        assert tantivy.first(back, place) is .Some(.Facet(at)) && at.path == "/europe/poland"
+        assert tantivy.first(back, number) is .Some(.F64(n)) && n == -0.5
+        assert back.to_json(searcher.schema()).contains("\"own\":[{\"a\":[1,null,\"x\",true]}]")
+        let term = tantivy.of_term(tantivy.TermQuery.new(tantivy.Term.from_field_ip_addr(ip, tantivy.IpAddress { text: "::ffff:10.0.0.1" }), .Basic))
+        defer term.release()
+        assert tantivy.count(searcher, term)? == 1
+    }
+}
+
+test "faceted_search" {
+    provide { tantivy.Rust } {
+        let builder = tantivy.Schema.builder()
+        let name = builder.add_text_field("name", tantivy.text().set_stored())
+        let kind = builder.add_facet_field("classification", tantivy.FacetOptions.default())
+        let index = tantivy.Index.create_in_ram(builder.build())
+        defer index.release()
+        let writer = tantivy.writer(index, 50_000_000)?
+        defer writer.release()
+        for (of, path) in [("Cheetah", "/Felidae/Felinae/Acinonyx"), ("Puma", "/Felidae/Felinae/Puma"), ("Tiger", "/Felidae/Pantherinae/Panthera"), ("Wolf", "/Canidae/Canis")] {
+            let _ = writer.add_document(tantivy.document([(name, .Str(of.clone())), (kind, .Facet(tantivy.FacetPath { path: path.clone() }))]))?
+        }
+        let _ = writer.commit()?
+        let reader = index.reader()?
+        defer reader.release()
+        let searcher = reader.searcher()
+        defer searcher.release()
+        let parser = tantivy.QueryParser.for_index(index, [name])
+        defer parser.release()
+        let all = parser.parse_query("*")?
+        defer all.release()
+        let counts = ["${facet.path} $n" for (facet, n) in tantivy.facets(searcher, all, "classification", "/Felidae")?]
+        assert counts == ["/Felidae/Felinae 2", "/Felidae/Pantherinae 1"]
+        let cats = tantivy.of_term(tantivy.TermQuery.new(tantivy.Term.from_facet(kind, tantivy.FacetPath { path: "/Felidae" }), .Basic))
+        defer cats.release()
+        assert tantivy.count(searcher, cats)? == 3
+    }
+}
+
+test "aggregation: numbers of groups" {
+    provide { tantivy.Rust } {
+        let builder = tantivy.Schema.builder()
+        let category = builder.add_text_field("category", tantivy.string().set_fast("raw"))
+        let price = builder.add_f64_field("price", tantivy.NumericOptions.default().set_fast())
+        let index = tantivy.Index.create_in_ram(builder.build())
+        defer index.release()
+        let writer = tantivy.writer(index, 50_000_000)?
+        defer writer.release()
+        for (of, cost) in [("shoes", 99.0f64), ("shoes", 42.0), ("hats", 19.0), ("shoes", 9.0)] {
+            let _ = writer.add_document(tantivy.document([(category, .Str(of.clone())), (price, .F64(cost))]))?
+        }
+        let _ = writer.commit()?
+        let reader = index.reader()?
+        defer reader.release()
+        let searcher = reader.searcher()
+        defer searcher.release()
+        let parser = tantivy.QueryParser.for_index(index, [])
+        defer parser.release()
+        let all = parser.parse_query("*")?
+        defer all.release()
+        let said = tantivy.aggregate(searcher, all, "{\"kinds\": {\"terms\": {\"field\": \"category\"}, \"aggs\": {\"mean\": {\"avg\": {\"field\": \"price\"}}}}}")?
+        assert said.contains("{\"key\":\"shoes\",\"doc_count\":3,\"mean\":{\"value\":50.0}}") && said.contains("{\"key\":\"hats\",\"doc_count\":1,\"mean\":{\"value\":19.0}}")
+        let wrong = match try tantivy.aggregate(searcher, all, "{}x") { .Ok(_) => false, .Err(e) => e.kind == .InvalidArgument }
+        assert wrong
+    }
+}
