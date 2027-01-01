@@ -4,6 +4,7 @@ use std::vec;
 use upstream::GetDisjointMutError;
 use upstream::map;
 pub use rayon::iter::{FromParallelIterator, IntoParallelIterator, ParallelExtend};
+pub use std::cmp::PartialEq;
 pub use std::convert::From;
 pub use std::iter::{Extend, FromIterator, IntoIterator};
 pub use std::ops::{Index, IndexMut};
@@ -29,7 +30,7 @@ pub type MapIterMut2<'a, K, V> = map::IterMut2<'a, K, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type MapIntoIter<K, V> = map::IntoIter<K, V>;
 #[cfg_attr(blood, blood::expose)]
-pub type MapDrain<'a, K, V> = map::Drain<'a, K, V>;
+pub type MapDrain<'a, K: Hash + Eq + Ord, V: PartialEq> = map::Drain<'a, K, V>;
 #[cfg_attr(blood, blood::expose(traits = [Index]))]
 pub type Keys<'a, K, V> = map::Keys<'a, K, V>;
 #[cfg_attr(blood, blood::expose)]
@@ -44,6 +45,14 @@ pub type IntoValues<K, V> = map::IntoValues<K, V>;
 pub type MapSplice<'a, K: Hash + Eq + Ord, V: PartialEq> =
     map::Splice<'a, vec::IntoIter<(K, V)>, K, V, RandomState>;
 
+/// A slice has no size of its own: Blood has a borrow of one, or its box.
+#[cfg_attr(blood, blood::expose(traits = [Index, PartialEq]))]
+pub type MapSlice<'a, K: Hash + Eq + Ord, V: PartialEq> = &'a map::Slice<K, V>;
+#[cfg_attr(blood, blood::expose(traits = [Index, IndexMut, PartialEq]))]
+pub type MapSliceMut<'a, K: Hash + Eq + Ord, V: PartialEq> = &'a mut map::Slice<K, V>;
+#[cfg_attr(blood, blood::expose(traits = [Index, IntoIterator]))]
+pub type MapBoxedSlice<K: Hash + Eq + Ord, V: PartialEq> = Box<map::Slice<K, V>>;
+
 // All types of a family have the bounds of the map, though Rust asks for less here: a value that comes into the map through
 // an entry has only the operations that the entry's bounds name, and `eq` of the map would trap on it.
 #[cfg_attr(blood, blood::expose)]
@@ -54,6 +63,14 @@ pub type OccupiedEntry<'a, K: Hash + Eq + Ord, V: PartialEq> = map::OccupiedEntr
 pub type VacantEntry<'a, K: Hash + Eq + Ord, V: PartialEq> = map::VacantEntry<'a, K, V>;
 #[cfg_attr(blood, blood::expose(traits = [From]))]
 pub type IndexedEntry<'a, K: Hash + Eq + Ord, V: PartialEq> = map::IndexedEntry<'a, K, V>;
+
+/// Whether two slices are the same place, as `std::ptr::eq` says it.
+///
+/// By hand: other-instances.
+#[cfg_attr(blood, blood::visible)]
+pub fn is_same_map_slice<K: Hash + Eq + Ord, V: PartialEq>(a: MapSlice<'_, K, V>, b: MapSlice<'_, K, V>) -> bool {
+    std::ptr::eq(a, b)
+}
 
 /// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]

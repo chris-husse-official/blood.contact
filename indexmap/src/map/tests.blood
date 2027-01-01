@@ -1156,3 +1156,181 @@ test "map::tests::is_sorted_trivial" {
         expect_trivial(map, [false, true, false, true, false])
     }
 }
+
+test "map::tests::get_range" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.from_iter<i32, i32>([(1, 10), (2, 20), (3, 30), (4, 40), (5, 50)])
+        defer map.release()
+        assert map.get_range(.Included(2), .Excluded(2)) is .Some(slice) && slice.is_empty()
+        assert map.get_range(.Included(4), .Excluded(2)) is .None
+        if map.get_range(.Included(2), .Excluded(4)) is .Some(slice) {
+            assert slice.len() == 2
+            assert indexmap_port.pairs(slice) == [(3, 30), (4, 40)]
+        } else {
+            std.test.fail_msg("no range 2..4")
+        }
+    }
+}
+
+test "map::tests::get_range_mut" {
+    provide { indexmap.Rust } {
+        let index_map = indexmap.IndexMap.new<i32, i32>()
+        defer index_map.release()
+        let _ = index_map.insert(1, 10)
+        let _ = index_map.insert(2, 20)
+        let _ = index_map.insert(3, 30)
+        let _ = index_map.insert(4, 40)
+        let _ = index_map.insert(5, 50)
+
+        assert match index_map.get_range_mut(.Included(2), .Excluded(2)) { .Some(slice) => { defer slice.release(); slice.is_empty() }, .None => false }
+        assert match index_map.get_range_mut(.Included(4), .Excluded(2)) { .Some(slice) => { slice.release(); false }, .None => true }
+        if index_map.get_range_mut(.Included(2), .Excluded(4)) is .Some(slice) {
+            defer slice.release()
+            assert slice.len() == 2
+            assert indexmap_port.pairs(slice.index_range(.Unbounded, .Unbounded)) == [(3, 30), (4, 40)]
+            for i in 0..slice.len() { slice.index_mut_usize(i).with({ mut v => v += 1 }) }
+            assert indexmap_port.pairs(slice.index_range(.Unbounded, .Unbounded)) == [(3, 31), (4, 41)]
+        } else {
+            std.test.fail_msg("no range 2..4")
+        }
+    }
+}
+
+test "map::tests::insert_sorted_by" {
+    provide { indexmap.Rust } {
+        let values: Vec<(i32, i32)> = [(1, 1), (2, 2), (3, 3), (4, 4), (5, 5)]
+        let map = indexmap.IndexMap.new<i32, i32>()
+        defer map.release()
+        for (key, value) in values {
+            let (_, old) = map.insert_sorted_by(key, value, { key1, _, key2, _ => std.Ord.cmp(key2, key1) })
+            assert old == .None
+        }
+        values.reverse()
+        assert indexmap_port.pairs(map.as_slice()) == values
+
+        for (key, value) in values {
+            let (_, old) = map.insert_sorted_by(key, -value, { key1, _, key2, _ => std.Ord.cmp(key2, key1) })
+            assert old == .Some(value)
+        }
+        values = [(key, -value) for (key, value) in values]
+        assert indexmap_port.pairs(map.as_slice()) == values
+    }
+}
+
+test "map::tests::insert_sorted_by_key" {
+    provide { indexmap.Rust } {
+        let values: Vec<(i32, i32)> = [(-1, 8), (3, 18), (-27, 2), (-2, 5)]
+        let map = indexmap.IndexMap.new<i32, i32>()
+        defer map.release()
+        for (key, value) in values {
+            let (_, old) = map.insert_sorted_by_key(key, value, { k, _ => k.abs() })
+            assert old == .None
+        }
+        values.sort_by_key({ entry => entry.0.abs() })
+        assert indexmap_port.pairs(map.as_slice()) == values
+
+        for (key, value) in values {
+            let (_, old) = map.insert_sorted_by_key(key, -value, { k, _ => k.abs() })
+            assert old == .Some(value)
+        }
+        values = [(key, -value) for (key, value) in values]
+        assert indexmap_port.pairs(map.as_slice()) == values
+    }
+}
+
+test "map::tests::into_boxed_slice" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<i32, i32>()
+        for i in 0..5i32 { let _ = map.insert(i, i * 10) }
+        let boxed_slice = map.into_boxed_slice()
+        defer boxed_slice.release()
+        assert boxed_slice.len() == 5
+        assert indexmap_port.pairs(boxed_slice.index_range(.Unbounded, .Unbounded)) == [(0, 0), (1, 10), (2, 20), (3, 30), (4, 40)]
+    }
+}
+
+test "map::tests::shift_remove_entry" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<i32, i32>()
+        defer map.release()
+        let _ = map.insert(1, 2)
+        let _ = map.insert(3, 4)
+        let _ = map.insert(5, 6)
+        let _ = map.insert(7, 8)
+        let _ = map.insert(9, 10)
+
+        assert map.shift_remove_entry(3) == .Some((3, 4))
+        assert map.len() == 4
+        assert indexmap_port.pairs(map.as_slice()) == [(1, 2), (5, 6), (7, 8), (9, 10)]
+
+        assert map.shift_remove_entry(9) == .Some((9, 10))
+        assert map.len() == 3
+        assert indexmap_port.pairs(map.as_slice()) == [(1, 2), (5, 6), (7, 8)]
+
+        assert map.shift_remove_entry(9) == .None
+        assert map.len() == 3
+        assert indexmap_port.pairs(map.as_slice()) == [(1, 2), (5, 6), (7, 8)]
+    }
+}
+
+test "map::tests::shift_remove_full" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<i32, i32>()
+        defer map.release()
+        let _ = map.insert(1, 2)
+        let _ = map.insert(3, 4)
+        let _ = map.insert(5, 6)
+        let _ = map.insert(7, 8)
+        let _ = map.insert(9, 10)
+
+        assert map.shift_remove_full(3) == .Some((1, 3, 4))
+        assert map.len() == 4
+        assert indexmap_port.pairs(map.as_slice()) == [(1, 2), (5, 6), (7, 8), (9, 10)]
+
+        assert map.shift_remove_full(9) == .Some((3, 9, 10))
+        assert map.len() == 3
+        assert indexmap_port.pairs(map.as_slice()) == [(1, 2), (5, 6), (7, 8)]
+
+        assert map.shift_remove_full(9) == .None
+        assert map.len() == 3
+        assert indexmap_port.pairs(map.as_slice()) == [(1, 2), (5, 6), (7, 8)]
+    }
+}
+
+test "map::tests::shift_shift_remove_index" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<i32, i32>()
+        defer map.release()
+        let _ = map.insert(1, 2)
+        let _ = map.insert(3, 4)
+        let _ = map.insert(5, 6)
+        let _ = map.insert(7, 8)
+        let _ = map.insert(9, 10)
+
+        assert map.shift_remove_index(1) == .Some((3, 4))
+        assert map.len() == 4
+        assert indexmap_port.pairs(map.as_slice()) == [(1, 2), (5, 6), (7, 8), (9, 10)]
+
+        assert map.shift_remove_index(1) == .Some((5, 6))
+        assert map.len() == 3
+        assert indexmap_port.pairs(map.as_slice()) == [(1, 2), (7, 8), (9, 10)]
+
+        assert map.shift_remove_index(2) == .Some((9, 10))
+        assert map.len() == 2
+        assert indexmap_port.pairs(map.as_slice()) == [(1, 2), (7, 8)]
+
+        assert map.shift_remove_index(2) == .None
+        assert map.len() == 2
+        assert indexmap_port.pairs(map.as_slice()) == [(1, 2), (7, 8)]
+    }
+}
+
+// Differs: a slice of a map asks that its keys can be compared, and this iterator asks nothing of them (`iter_default`), so
+// it has no `as_slice` in Blood: the test takes its pairs.
+test "map::tests::sorted_unstable_by" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.from_iter<i32, i32>([(1, 10), (2, 20), (3, 30), (4, 40), (5, 50)])
+        let sorted = map.sorted_unstable_by({ _, b, _, d => std.Ord.cmp(d, b) })
+        assert [pair for pair in sorted] == [(5, 50), (4, 40), (3, 30), (2, 20), (1, 10)]
+    }
+}

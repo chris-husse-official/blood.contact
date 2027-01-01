@@ -271,3 +271,14 @@ priv fn code(ch: std.text.Char) -> u32 { ch }
 priv fn value(move place: Option<indexmap.Place<u32>>) -> Option<u32> {
     match move place { .Some(p) => { let v: u32 = p.get(); p.release(); .Some(v) }, .None => .None }
 }
+
+test "src/map.rs - map::IndexMap<K,V,S>::pop_if (line 1169)" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.from_iter<i32, u32>([(1, 'a'), (2, 'b'), (3, 'c'), (4, 'd')])
+        defer map.release()
+
+        assert map.pop_if({ key, _value => key % 2 == 0 }) == .Some((4, 'd'))
+        assert [(k, v) for (k, v) in map.as_slice().iter()] == [(1, 'a'), (2, 'b'), (3, 'c')]
+        assert map.pop_if({ key, _value => key % 2 == 0 }) is .None
+    }
+}
