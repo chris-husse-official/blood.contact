@@ -22,3 +22,4 @@ pub use upstream::KeyData;
 pub use std::hash::RandomState;
 // Not exposed: an error that is an object comes as its text.
 pub use serde_json::Error as JsonError;
+pub fn broken() -> u8 { "no number" }

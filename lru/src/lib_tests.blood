@@ -55,7 +55,7 @@ impl std.Hash for KeyDropCounter { fn hash(x: Self) -> u64 { x.id.hash() } }
 
 priv struct HddBlock { priv dirty: bool, priv data: [u8; 512] }
 
-test "tests::test_unbounded" {
+test "another name" {
     provide { lru.Rust } {
         let cache = lru.LruCache.unbounded<i32, ()>()
         defer cache.release()
