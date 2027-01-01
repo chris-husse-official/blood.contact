@@ -44,7 +44,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             self.methods_to_look_at(t).into_iter().for_each(|(method, of)| self.ways(method, of, &mut ways));
         }
         for f in self.functions.iter().filter(|f| !self.asks_serde(f.item)) {
-            if let Ok(args) = self.function_arguments(f.item) {
+            if let Ok(args) = self.function_arguments(f.item, &self.choice_of(f)) {
                 self.ways((f.item, args), None, &mut ways);
             }
         }
@@ -69,12 +69,8 @@ impl<'tcx> Collector<'_, 'tcx> {
             Methods::None => false,
             Methods::All | Methods::Possible => true,
         };
-        let items = tcx.inherent_impls(t.item).iter();
-        let items = items.flat_map(|i| tcx.associated_items(*i).in_definition_order());
-        let own = items.filter(|m| m.is_fn() && tcx.visibility(m.def_id).is_public());
-        let own = own.filter(|m| !marks::is_marked(tcx, m.def_id, "skip") && !self.asks_serde(m.def_id));
-        let own = own.filter_map(|m| Some((m, self.arguments(t, m.def_id)?)));
-        let own = own.map(|(m, args)| (m.def_id, args, m.name()));
+        let own = self.own_methods(t).into_iter().map(|m| (m.method.def_id, m.args, m.method.name()));
+        let own = own.filter(|(m, ..)| !marks::is_marked(tcx, *m, "skip") && !self.asks_serde(*m));
         let of_traits = self.methods_of_traits(t).into_iter().map(|m| (m.method.def_id, m.args, m.name));
         let named = own.chain(of_traits).filter(|(.., name)| is_wanted(name.as_str()));
         let named = named.filter_map(|(m, args, _)| Some(((m, args.ok()?), None)));

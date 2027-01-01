@@ -3,13 +3,14 @@
 use crate::erased;
 use crate::exact;
 use rustc_ast::token::{Delimiter, Token, TokenKind};
-use rustc_ast::tokenstream::TokenTree;
+use rustc_ast::tokenstream::{TokenStream, TokenTree};
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId, LocalDefId};
 use rustc_hir::{AttrArgs, Attribute, HirId, Node, UseKind};
 use rustc_middle::ty::{self, Ty, TyCtxt};
 use rustc_span::{Ident, Span, Symbol};
 use std::collections::BTreeSet;
+use std::fmt;
 
 pub struct Marked {
     pub types: Vec<ExposedType>,
@@ -33,6 +34,7 @@ pub struct StandIn {
 
 /// A free function, of this crate or of another one.
 pub struct ExposedFunction {
+    pub with: Vec<With>,
     pub item: DefId,
     /// Its name in Blood.
     pub name: Symbol,
@@ -64,6 +66,7 @@ pub struct ExposedType {
     pub traits: Vec<DefId>,
     /// The type parameters of the `pub type`: Blood gives them, see [`erased`].
     pub elements: Vec<Symbol>,
+    pub with: Vec<With>,
     /// Whether it asks for `exact` types.
     pub is_exact: bool,
     /// Whether it is marked as `data`: it crosses by value, with every type that its fields reach.
@@ -122,6 +125,53 @@ struct Arguments {
     traits: Option<Vec<Ident>>,
     stand_in: Option<Ident>,
     exact: Option<Vec<Ident>>,
+    with: Vec<With>,
+}
+
+/// The types that a mark picks for one method: `layer(L = Retry)`.
+#[derive(Clone)]
+pub struct With {
+    pub method: Ident,
+    /// What is picked for each type parameter, or for the argument whose type is one.
+    pub types: Vec<(Ident, Picked)>,
+}
+
+#[derive(Clone)]
+pub struct Picked {
+    pub by: Option<ty::Mutability>,
+    pub name: Ident,
+    /// None for a type of the language, as `u64`, and for `String`.
+    pub item: Option<DefId>,
+}
+
+impl With {
+    /// The type that is picked last.
+    pub fn last(&self) -> Symbol {
+        self.types.last().expect("a mark without a type is none").1.name.name
+    }
+
+    /// What the method is called if there is more than one of it: `layer_retry`.
+    pub fn name(&self) -> Symbol {
+        let mut name = format!("{}_", self.method);
+        for (i, c) in self.last().as_str().char_indices() {
+            if i > 0 && c.is_uppercase() {
+                name.push('_');
+            }
+            name.extend(c.to_lowercase());
+        }
+        Symbol::intern(&name)
+    }
+}
+
+impl fmt::Display for Picked {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let by = match self.by {
+            Some(mutability) if mutability.is_mut() => "&mut ",
+            Some(_) => "&",
+            None => "",
+        };
+        write!(f, "{by}{}", self.name)
+    }
 }
 
 /// Finds the marked items. Marks that make no sense are reported as compile errors.
@@ -151,13 +201,14 @@ pub fn collect(tcx: TyCtxt<'_>) -> Marked {
                     methods: Methods::All,
                     traits: Vec::new(),
                     elements: Vec::new(),
+                    with: Vec::new(),
                     is_exact: false,
                     is_data,
                 });
             }
             DefKind::Fn if is_marked(tcx, item, "visible") => {
                 let (name, span) = (tcx.item_name(item), tcx.def_span(item));
-                marked.functions.push(ExposedFunction { item, name, span });
+                marked.functions.push(ExposedFunction { item, name, with: Vec::new(), span });
             }
             DefKind::Fn if is_marked(tcx, item, "block_on") => {
                 only(tcx, &mut marked.block_on, item, "block_on")
@@ -229,8 +280,9 @@ fn check(tcx: TyCtxt<'_>) {
                                 traits: None,
                                 stand_in: None,
                                 exact: None,
+                                with,
                             }),
-                        ) => continue,
+                        ) if with.is_empty() => continue,
                         _ => "takes no arguments, except `data` on a struct or an enum",
                     },
                     "blood::visible" => match kind {
@@ -275,7 +327,7 @@ fn check(tcx: TyCtxt<'_>) {
 
 /// Adds the type or function that a `use` marked `blood::expose` names.
 fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId, marked: &mut Marked) {
-    let Some((mark, Arguments { is_data, methods, traits, stand_in, exact })) = expose(tcx, item) else {
+    let Some((mark, Arguments { is_data, methods, traits, stand_in, exact, with })) = expose(tcx, item) else {
         return;
     };
     let error = |span, message: &str| {
@@ -309,7 +361,7 @@ fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId, marked: &mut Marked) {
                     error(span, &format!("`{name}` is a function, and only a type can cross as data"))
                 }
                 Some(Res::Def(DefKind::Fn, item)) => {
-                    marked.functions.push(ExposedFunction { item, name: name.name, span });
+                    marked.functions.push(ExposedFunction { item, name: name.name, with, span });
                 }
                 _ => error(
                     span,
@@ -332,6 +384,7 @@ fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId, marked: &mut Marked) {
             methods,
             traits: named_traits(tcx, item, traits),
             elements: Vec::new(),
+            with,
             is_exact: false,
             is_data,
         });
@@ -378,7 +431,7 @@ const NOT_FOR_ANY: &str = "`exact` belongs on a `pub type` with a type parameter
 
 /// The type that a `type` marked `blood::expose` stands for, and what its mark says about exact types.
 fn with_parameters(tcx: TyCtxt<'_>, local: LocalDefId) -> Option<(Vec<usize>, ExposedType)> {
-    let (mark, Arguments { is_data, methods, traits, stand_in, exact }) = expose(tcx, local)?;
+    let (mark, Arguments { is_data, methods, traits, stand_in, exact, with }) = expose(tcx, local)?;
     let (alias, name, span) = (local.to_def_id(), tcx.item_name(local.to_def_id()), tcx.def_span(local));
     let ty = tcx.type_of(alias).instantiate_identity();
     let pointer = pointer(tcx, alias, ty);
@@ -421,6 +474,7 @@ fn with_parameters(tcx: TyCtxt<'_>, local: LocalDefId) -> Option<(Vec<usize>, Ex
                 methods,
                 traits,
                 elements,
+                with,
                 is_exact,
                 is_data,
             };
@@ -454,11 +508,11 @@ fn expose(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<(Span, Arguments)> {
     if let Some(second) = marks.get(1) {
         return error(second.span(), "`blood::expose` stands here twice");
     }
-    let Some(arguments) = arguments(mark) else {
+    let Some(mut arguments) = arguments(mark) else {
         return error(
             mark.span(),
             "`blood::expose` takes nothing, `data`, the methods to expose, `methods = [first, second]`, the traits \
-             whose methods it gets as well, `traits = [First]`, the numbers that a generic type is compiled for, `exact = [u64]`, or the type that Blood gets instead, `as = Type`",
+             whose methods it gets as well, `traits = [First]`, the numbers that a generic type is compiled for, `exact = [u64]`, the types that a method has for its parameters, `with = [method(T = Type)]`, or the type that Blood gets instead, `as = Type`",
         );
     };
     for names in [&arguments.methods, &arguments.traits, &arguments.exact].into_iter().flatten() {
@@ -468,9 +522,22 @@ fn expose(tcx: TyCtxt<'_>, item: LocalDefId) -> Option<(Span, Arguments)> {
         }
     }
     if arguments.stand_in.is_some()
-        && (arguments.is_data || arguments.methods.is_some() || arguments.traits.is_some())
+        && (arguments.is_data
+            || arguments.methods.is_some()
+            || arguments.traits.is_some()
+            || !arguments.with.is_empty())
     {
         return error(mark.span(), "`as` stands alone: the type itself does not cross");
+    }
+    for (_, picked) in arguments.with.iter_mut().flat_map(|with| &mut with.types) {
+        if erased::simple(tcx, picked.name.name).is_some() {
+            continue;
+        }
+        let is_type = |kind| matches!(kind, DefKind::Struct | DefKind::Enum | DefKind::TyAlias);
+        picked.item = in_module(tcx, item, picked.name, is_type);
+        if picked.item.is_none() {
+            return error(picked.name.span, &format!("there is no type `{}` in this module", picked.name));
+        }
     }
     Some((mark.span(), arguments))
 }
@@ -482,14 +549,8 @@ fn arguments(mark: &Attribute) -> Option<Arguments> {
     let AttrArgs::Delimited(arguments) = &mark.get_normal_item().args else {
         return mark.is_word().then_some(found);
     };
-    let is_comma = |t: &&TokenTree| matches!(t, TokenTree::Token(Token { kind: TokenKind::Comma, .. }, _));
-    let tokens: Vec<&TokenTree> = arguments.tokens.iter().collect();
-    let tokens = match &tokens[..] {
-        [rest @ .., last] if is_comma(last) => rest,
-        all => all,
-    };
-    for argument in tokens.split(is_comma) {
-        let [TokenTree::Token(key, _), value @ ..] = argument else { return None };
+    for argument in parts(&arguments.tokens) {
+        let [TokenTree::Token(key, _), value @ ..] = &argument[..] else { return None };
         match (key.ident()?.0.as_str(), value) {
             ("data", []) if !found.is_data => found.is_data = true,
             (
@@ -516,6 +577,15 @@ fn arguments(mark: &Attribute) -> Option<Arguments> {
                     return None;
                 }
             }
+            (
+                "with",
+                [
+                    TokenTree::Token(Token { kind: TokenKind::Eq, .. }, _),
+                    TokenTree::Delimited(_, _, Delimiter::Bracket, list),
+                ],
+            ) if found.with.is_empty() => {
+                found.with = parts(list).iter().map(|one| with(one)).collect::<Option<_>>()?;
+            }
             ("as", [TokenTree::Token(Token { kind: TokenKind::Eq, .. }, _), TokenTree::Token(name, _)])
                 if found.stand_in.is_none() =>
             {
@@ -525,4 +595,40 @@ fn arguments(mark: &Attribute) -> Option<Arguments> {
         }
     }
     Some(found)
+}
+
+/// What stands between the commas. One after the last is as good as none.
+fn parts(tokens: &TokenStream) -> Vec<Vec<&TokenTree>> {
+    let is_comma = |t: &&TokenTree| matches!(t, TokenTree::Token(Token { kind: TokenKind::Comma, .. }, _));
+    let tokens: Vec<&TokenTree> = tokens.iter().collect();
+    let tokens = match &tokens[..] {
+        [rest @ .., last] if is_comma(last) => rest,
+        all => all,
+    };
+    tokens.split(is_comma).map(<[_]>::to_vec).collect()
+}
+
+/// One element of `with = [..]`: `method(T = Type, argument = &mut Other)`.
+fn with(tokens: &[&TokenTree]) -> Option<With> {
+    let [TokenTree::Token(method, _), TokenTree::Delimited(_, _, Delimiter::Parenthesis, types)] = tokens else {
+        return None;
+    };
+    let types = parts(types).into_iter().map(|one| {
+        let [TokenTree::Token(name, _), TokenTree::Token(Token { kind: TokenKind::Eq, .. }, _), ty @ ..] = &one[..] else {
+            return None;
+        };
+        let (by, ty) = match ty {
+            [TokenTree::Token(Token { kind: TokenKind::And, .. }, _), TokenTree::Token(word, _), ty]
+                if word.ident().is_some_and(|(word, _)| word.as_str() == "mut") =>
+            {
+                (Some(ty::Mutability::Mut), *ty)
+            }
+            [TokenTree::Token(Token { kind: TokenKind::And, .. }, _), ty] => (Some(ty::Mutability::Not), *ty),
+            [ty] => (None, *ty),
+            _ => return None,
+        };
+        let TokenTree::Token(ty, _) = ty else { return None };
+        Some((name.ident()?.0, Picked { by, name: ty.ident()?.0, item: None }))
+    });
+    Some(With { method: method.ident()?.0, types: types.collect::<Option<_>>()? })
 }

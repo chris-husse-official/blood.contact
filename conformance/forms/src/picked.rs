@@ -1,0 +1,150 @@
+//! Parameters that could be several types, for which the mark picks one.
+
+/// Something that is put around a server.
+pub trait Layer {
+    fn name(&self) -> String;
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub struct Retry(u32);
+
+impl Retry {
+    pub fn new(times: u32) -> Self {
+        Retry(times)
+    }
+}
+
+impl Layer for Retry {
+    fn name(&self) -> String {
+        format!("retry {}", self.0)
+    }
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub struct Timeout {
+    pub millis: u64,
+}
+
+impl Layer for Timeout {
+    fn name(&self) -> String {
+        format!("timeout {}", self.millis)
+    }
+}
+
+/// What lends the state of a server, as `AsContextMut` of wasmtime.
+pub trait AsState {
+    type Data;
+    fn state(&mut self) -> &mut Self::Data;
+}
+
+pub struct Holder<T>(T);
+
+#[cfg_attr(blood, blood::expose)]
+pub type Held<T> = Holder<T>;
+
+impl<T> Holder<T> {
+    pub fn new(value: T) -> Self {
+        Holder(value)
+    }
+}
+
+impl<T> AsState for Holder<T> {
+    type Data = T;
+    fn state(&mut self) -> &mut T {
+        &mut self.0
+    }
+}
+
+impl<S: AsState> AsState for &mut S {
+    type Data = S::Data;
+    fn state(&mut self) -> &mut S::Data {
+        (**self).state()
+    }
+}
+
+/// How what is written down looks, which only the result has in its type.
+pub trait Format {
+    const MARK: char;
+}
+
+pub struct Lines;
+pub struct Words;
+
+impl Format for Lines {
+    const MARK: char = '\n';
+}
+
+impl Format for Words {
+    const MARK: char = ' ';
+}
+
+pub struct Text<F>(Vec<String>, std::marker::PhantomData<F>);
+
+#[cfg_attr(blood, blood::expose)]
+pub type OfLines = Text<Lines>;
+#[cfg_attr(blood, blood::expose)]
+pub type OfWords = Text<Words>;
+
+impl<F: Format> Text<F> {
+    pub fn all(&self) -> String {
+        self.0.join(&F::MARK.to_string())
+    }
+}
+
+pub struct Service<T> {
+    layers: Vec<String>,
+    last: Option<T>,
+}
+
+#[cfg_attr(blood, blood::expose(with = [
+    layer(L = Retry), layer(L = Timeout), swap(state = &mut Held), text(F = Lines), text(F = Words),
+    remove(N = String), named(name = String),
+]))]
+pub type Server<T> = Service<T>;
+
+impl<T> Service<T> {
+    pub fn new() -> Self {
+        Service { layers: Vec::new(), last: None }
+    }
+
+    pub fn layer<L: Layer>(&mut self, layer: L) {
+        self.layers.push(layer.name());
+    }
+
+    /// Takes the value of the state, and leaves the one from before.
+    pub fn swap(&mut self, mut state: impl AsState<Data = T>, value: T) {
+        self.last = Some(std::mem::replace(state.state(), value));
+    }
+
+    pub fn last(&mut self) -> Option<T> {
+        self.last.take()
+    }
+
+    pub fn text<F: Format>(&self) -> Text<F> {
+        Text(self.layers.clone(), std::marker::PhantomData)
+    }
+
+    pub fn remove<I: IntoIterator<Item = N>, N: Into<Name>>(&mut self, all: I) {
+        let all: Vec<String> = all.into_iter().map(|n| n.into().0).collect();
+        self.layers.retain(|layer| !all.contains(layer));
+    }
+
+    pub fn named(&self, name: impl Into<Name>) -> usize {
+        let name = name.into().0;
+        self.layers.iter().filter(|layer| **layer == name).count()
+    }
+}
+
+pub struct Name(String);
+
+impl From<String> for Name {
+    fn from(name: String) -> Self {
+        Name(name)
+    }
+}
+
+impl From<u32> for Name {
+    fn from(number: u32) -> Self {
+        Name(number.to_string())
+    }
+}

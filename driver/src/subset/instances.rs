@@ -97,7 +97,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                     });
                     let args = match is_taken {
                         true => Err(format!("there is another `{name_of_it}` for a type with the same name")),
-                        false => self.filled(method.def_id, args, t.elements.len(), &of_type).ok_or(why.to_string()),
+                        false => self.filled(method.def_id, args, t.elements.len(), &of_type, &Vec::new()).ok_or(why.to_string()),
                     };
                     all.push(Offered { method, args, name: name_of_it, of: some.of });
                 }

@@ -1,0 +1,44 @@
+/// Parameters that could be several types: the mark in the bridge says which, `with = [layer(L = Retry)]`.
+namespace formsapp;
+
+test "a method for each type that the mark picks" {
+    provide { forms.Rust } {
+        let server = forms.Server.new<str>()
+        defer server.release()
+        server.layer_retry(forms.Retry.new(3))
+        server.layer_timeout(forms.Timeout { millis: 250 })
+        server.layer_retry(forms.Retry.new(5))
+        let lines = server.text_lines()
+        defer lines.release()
+        assert lines.all() == "retry 3\ntimeout 250\nretry 5"
+        let words = server.text_words()
+        defer words.release()
+        assert words.all() == "retry 3 timeout 250 retry 5"
+    }
+}
+
+test "a borrow of an object for a trait" {
+    provide { forms.Rust } {
+        let server = forms.Server.new<str>()
+        defer server.release()
+        let state = forms.Held.new("the first value, which is long")
+        defer state.release()
+        server.swap(mut state, "the second value, which is long")
+        assert server.last() == .Some("the first value, which is long")
+        server.swap(mut state, "the third")
+        assert server.last() == .Some("the second value, which is long")
+    }
+}
+
+test "a list of what the mark picks" {
+    provide { forms.Rust } {
+        let server = forms.Server.new<str>()
+        defer server.release()
+        for i in 0..4u32 { server.layer_retry(forms.Retry.new(i)) }
+        server.remove(["retry 1", "retry 2", "none"])
+        let words = server.text_words()
+        defer words.release()
+        assert words.all() == "retry 0 retry 3"
+        assert server.named("retry 3") == 1 && server.named("retry 2") == 0
+    }
+}

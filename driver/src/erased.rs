@@ -1009,9 +1009,38 @@ pub fn spelled(name: &str) -> &'static str {
     }
 }
 
+/// A type that a mark can name without an item of that name: the numbers, `bool`, `char` and `String`.
+pub fn simple<'tcx>(tcx: TyCtxt<'tcx>, name: Symbol) -> Option<Ty<'tcx>> {
+    let types = &tcx.types;
+    Some(match name.as_str() {
+        "u8" => types.u8,
+        "u16" => types.u16,
+        "u32" => types.u32,
+        "u64" => types.u64,
+        "usize" => types.usize,
+        "i8" => types.i8,
+        "i16" => types.i16,
+        "i32" => types.i32,
+        "i64" => types.i64,
+        "isize" => types.isize,
+        "f32" => types.f32,
+        "f64" => types.f64,
+        "bool" => types.bool,
+        "char" => types.char,
+        "str" => types.str_,
+        "String" => tcx.type_of(tcx.lang_items().string()?).instantiate_identity(),
+        _ => return None,
+    })
+}
+
 /// How a call names the parameters that `item` has itself, if it has to: `::<.., _>`. The new ones have a name, and nothing
 /// else says which list a result is that could be any.
-pub fn named_in_call<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, args: GenericArgsRef<'tcx>) -> String {
+pub fn named_in_call<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    item: DefId,
+    args: GenericArgsRef<'tcx>,
+    picked: impl Fn(Ty<'tcx>) -> Option<String>,
+) -> String {
     let own = tcx.generics_of(item).own_params.iter();
     let of = own.filter_map(|p| match p.kind {
         ty::GenericParamDefKind::Type { synthetic: false, .. } => {
@@ -1019,8 +1048,11 @@ pub fn named_in_call<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, args: GenericArgsRef<
             let is_list = matches!(ty.kind(), ty::Adt(adt, _) if tcx.is_diagnostic_item(sym::Vec, adt.did()));
             let signature = tcx.fn_sig(item).instantiate_identity().skip_binder();
             let is_used = |ty: &Ty<'tcx>| ty.walk().any(|part| part.as_type().is_some_and(|ty| ty.is_param(p.index)));
-            let is_chosen = is_list && !signature.inputs().iter().any(is_used);
-            Some(parameter(tcx, ty).map(path).or(is_chosen.then(|| "rt::vec::Vec<_>".into())))
+            Some(parameter(tcx, ty).map(path).or_else(|| match signature.inputs().iter().any(is_used) {
+                true => None,
+                false if is_list => Some("rt::vec::Vec<_>".into()),
+                false => picked(ty),
+            }))
         }
         _ => None,
     });

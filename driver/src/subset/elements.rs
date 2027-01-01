@@ -37,10 +37,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         self.scope = t.elements.clone();
         // `insert` needs `K: Hash + Eq`, and `insert_sorted` needs `K: Ord`, too: that is more than a table does.
         let mut least: BTreeMap<usize, BTreeSet<&'static str>> = BTreeMap::new();
-        let items = tcx.inherent_impls(t.item).iter();
-        let items = items.flat_map(|i| tcx.associated_items(*i).in_definition_order());
-        let own = items.filter(|method| method.is_fn() && tcx.visibility(method.def_id).is_public());
-        let own = own.filter_map(|method| Some((method, method.name(), self.arguments(t, method.def_id)?)));
+        let own = self.own_methods(t).into_iter().map(|some| (some.method, some.method.name(), some.args));
         let of_traits = self.methods_of_traits(t).into_iter().map(|some| (some.method, some.name, some.args));
         for (method, name, args) in own.chain(of_traits) {
             let Ok(args) = args else { continue };

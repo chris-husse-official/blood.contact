@@ -3,6 +3,7 @@
 //! The description holds no compiler types, so it outlives the analysis run.
 
 mod closures;
+mod chosen;
 mod data;
 mod elements;
 mod fills;
@@ -481,6 +482,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
                 methods: Methods::None,
                 traits: Vec::new(),
                 elements: Vec::new(),
+                with: Vec::new(),
                 is_exact: false,
                 is_data: false,
             });
@@ -492,6 +494,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
     let mut collector = Collector::new(tcx, paths, &marked, generic_data);
     collector.check_runtime(&marked);
     collector.check_stand_ins();
+    collector.check_with(&marked.types, &marked.functions);
     // In this order because each step relies on what the one before has checked.
     marked.types.iter().enumerate().for_each(|(i, _)| collector.check_type(i));
     tcx.dcx().abort_if_errors();
@@ -511,7 +514,8 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
             collector.scope = Vec::new();
             Ok(ty::GenericArgs::identity_for_item(tcx, item))
         } else {
-            let args = collector.function_arguments(item);
+            let args = collector.function_arguments(item, &collector.choice_of(f));
+            let args = args.map_err(|why| f.with.first().map_or(why, |with| collector.why_not_with(with)));
             collector.scope = args.as_ref().map_or(vec![], |args| erased::new_parameters(tcx, item, args, 0));
             args
         };
@@ -1248,12 +1252,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             return functions;
         }
         let tcx = self.tcx;
-        let impls = tcx.inherent_impls(t.item).iter();
-        let items = impls.flat_map(|i| tcx.associated_items(*i).in_definition_order());
-        let mut methods: Vec<_> = items
-            .filter(|f| f.is_fn() && tcx.visibility(f.def_id).is_public())
-            .filter_map(|f| Some(Offered { method: f, args: self.arguments(t, f.def_id)?, name: f.name(), of: Of::own(t) }))
-            .collect();
+        let mut methods = self.own_methods(t);
         for some in self.methods_of_traits(t) {
             let of = tcx.parent(some.method.def_id);
             if methods.iter().any(|m| m.name == some.name && tcx.parent(m.method.def_id) != of) {
@@ -1335,7 +1334,12 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             let no_self = no_self.as_ref().filter(|_| method.is_method());
             let item = format!("{}::{name}", t.name);
             // Where to report a method that has to cross, and what to do about it.
+            let with = t.with.iter().find(|with| {
+                method.name() == with.method.name && (name == with.method.name || name == with.name())
+            });
+            let args = args.map_err(|why| with.map_or(why, |with| self.why_not_with(with)));
             let required = match &t.methods {
+                _ if with.is_some() => with.map(|with| (with.method.span, "Take it out of `with`")),
                 Methods::All if marks::is_marked(tcx, method.def_id, "skip") => {
                     self.skipped.push(Skipped { item, reason: "marked `blood::skip`".into() });
                     continue;
@@ -1573,7 +1577,7 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 (path.clone(), bare_name.to_string(), bare_name.to_string())
             }
         };
-        let path = if of_trait.is_none() { path + &erased::named_in_call(tcx, item, args) } else { path };
+        let path = if of_trait.is_none() { path + &erased::named_in_call(tcx, item, args, |ty| self.path_of(ty)) } else { path };
         let block_on = future_gives.map(|_| self.block_on()).transpose()?;
         // Last, because these reserve the names.
         let named_at = owner.map(|owner| owner.span).or(free.map(|free| free.span));

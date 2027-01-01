@@ -5,6 +5,7 @@
 //! about lifetimes is not looked at there. So a candidate has none in it, except where none could matter.
 
 use super::Collector;
+use super::chosen::Choice;
 use crate::closures;
 use crate::erased;
 use crate::generic;
@@ -20,7 +21,7 @@ use rustc_span::sym;
 const TRIES: usize = 64;
 
 /// The compiler numbers the lifetimes without a name in a signature from 0.
-const NEW: u32 = 1 << 16;
+pub(super) const NEW: u32 = 1 << 16;
 
 /// Whether the lifetime is the one of a borrow that ends with the call: neither the result nor another argument can
 /// have it.
@@ -34,6 +35,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         &self,
         t: &ExposedType,
         method: DefId,
+        choice: &Choice<'tcx>,
     ) -> Option<Result<GenericArgsRef<'tcx>, String>> {
         if self.asks_serde(method) {
             // Its own parameters stand for themselves: see `values.rs`.
@@ -47,13 +49,17 @@ impl<'tcx> Collector<'_, 'tcx> {
             ty::Adt(_, args) if t.alias.is_some() => args.types().collect(),
             _ => Vec::new(),
         };
-        Some(self.filled(method, args, t.elements.len(), &of_type).ok_or(super::NOT_FILLED.into()))
+        Some(self.filled(method, args, t.elements.len(), &of_type, choice).ok_or(super::NOT_FILLED.into()))
     }
 
     /// The same for a free function, which has no type.
-    pub(super) fn function_arguments(&self, item: DefId) -> Result<GenericArgsRef<'tcx>, String> {
+    pub(super) fn function_arguments(
+        &self,
+        item: DefId,
+        choice: &Choice<'tcx>,
+    ) -> Result<GenericArgsRef<'tcx>, String> {
         let args = GenericArgs::identity_for_item(self.tcx, item);
-        self.filled(item, args, 0, &[]).ok_or_else(|| match self.unknown_bound(item) {
+        self.filled(item, args, 0, &[], choice).ok_or_else(|| match self.unknown_bound(item) {
             Some(bound) => format!(
                 "it needs `{bound}`, which no type of Blood has for Rust: expose a free function that picks the types"
             ),
@@ -92,12 +98,17 @@ impl<'tcx> Collector<'_, 'tcx> {
         args: GenericArgsRef<'tcx>,
         count: usize,
         of_type: &[Ty<'tcx>],
+        choice: &Choice<'tcx>,
     ) -> Option<GenericArgsRef<'tcx>> {
         let tcx = self.tcx;
+        let chosen = |index: u32| choice.iter().find(|(of, _)| *of == index).map(|(_, ty)| *ty);
+        let args = GenericArgs::for_item(tcx, item, |p, _| chosen(p.index).map_or(args[p.index as usize], Into::into));
         let own = &tcx.generics_of(item).own_params;
         // One that stands for a closure stays what it is.
         let is_type = |p: &&ty::GenericParamDef| {
-            matches!(p.kind, GenericParamDefKind::Type { .. }) && !closures::is_one(tcx, item, p.index)
+            matches!(p.kind, GenericParamDefKind::Type { .. })
+                && !closures::is_one(tcx, item, p.index)
+                && chosen(p.index).is_none()
         };
         if own.iter().any(|p| matches!(p.kind, GenericParamDefKind::Const { .. })) {
             return None;

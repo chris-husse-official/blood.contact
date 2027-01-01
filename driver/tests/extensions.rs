@@ -207,3 +207,70 @@ fn a_trait_with_parameters_for_some_lifetimes() {
     assert_eq!(names(&view), ["Kept::len"]);
     assert!(reason(&view, "Kept::keep").contains("lifetime"), "{view:?}");
 }
+
+const PICKED: &str = "
+    pub trait Layer { fn name(&self) -> String; }
+    #[blood::visible] pub struct Retry(u32);
+    #[blood::visible] pub struct Timeout(u32);
+    impl Layer for Retry { fn name(&self) -> String { format!(\"retry {}\", self.0) } }
+    impl Layer for Timeout { fn name(&self) -> String { format!(\"timeout {}\", self.0) } }
+    pub trait AsStore { type Data; fn data(&mut self) -> &mut Self::Data; }
+    pub struct Shop<T>(T);
+    impl<T> AsStore for Shop<T> { type Data = T; fn data(&mut self) -> &mut T { &mut self.0 } }
+    impl<S: AsStore> AsStore for &mut S { type Data = S::Data; fn data(&mut self) -> &mut S::Data { (**self).data() } }
+    pub trait Key { fn key(self) -> String; }
+    impl Key for String { fn key(self) -> String { self } }
+    pub struct Inner<T>(Vec<T>, Vec<String>);
+    impl<T> Inner<T> {
+        pub fn layer<L: Layer>(&mut self, layer: L) { self.1.push(layer.name()) }
+        pub fn take_all(&mut self, mut store: impl AsStore<Data = T>, more: u32) -> u32 { let _ = store.data(); more }
+        pub fn remove<I: IntoIterator<Item = D>, D: Key>(&mut self, all: I) { self.1.extend(all.into_iter().map(D::key)) }
+        pub fn plain(&self) -> usize { self.1.len() }
+    }
+    pub fn pick<L: Layer>(layer: &L) -> String { layer.name() }
+";
+
+/// Where several types could be meant, the bridge says which.
+#[test]
+fn types_that_the_mark_picks() {
+    let view = view(&format!(
+        "pub mod upstream {{ {PICKED} }}
+         pub use upstream::Retry;
+         pub use upstream::Timeout;
+         #[blood::expose] pub type Store<T> = upstream::Shop<T>;
+         #[blood::expose(with = [layer(L = Retry), layer(L = Timeout), take_all(store = &mut Store), remove(D = String)])]
+         pub type Linker<T> = upstream::Inner<T>;"
+    ));
+    let of_linker = view["functions"].list().iter().filter(|f| f["owner"] == Json::String("Linker".into()));
+    let methods: Vec<_> = of_linker.map(|f| f["name"].str()).collect();
+    assert_eq!(methods, ["layer_retry", "layer_timeout", "take_all", "remove", "plain"]);
+    let find = |name: &str| view["functions"].find("name", name)["params"].list()[1]["type"].clone();
+    assert_eq!(find("layer_timeout"), Json::parse(r#"{"kind": "named", "name": "Timeout"}"#));
+    let store = r#"{"kind": "ref", "mut": true, "to": {"kind": "named", "name": "Store", "of": ["T"]}}"#;
+    assert_eq!(find("take_all"), Json::parse(store));
+    assert_eq!(find("remove")["of"]["of"]["kind"].str(), "string");
+}
+
+#[test]
+fn types_that_the_mark_cannot_pick() {
+    let bad = |with: &str, want: &[&str]| {
+        let source = format!(
+            "pub mod upstream {{ {PICKED} }}
+             pub use upstream::Retry;
+             #[blood::expose] pub type Store<T> = upstream::Shop<T>;
+             #[blood::expose(with = [{with}])] pub type Linker<T> = upstream::Inner<T>;"
+        );
+        let out = compile(&fresh_dir("extensions"), "bad", &[], &source);
+        assert_eq!(out.status.code(), Some(1), "accepted: {with}\n{}", stderr(&out));
+        for part in want {
+            assert!(stderr(&out).contains(part), "no `{part}` for {with} in\n{}", stderr(&out));
+        }
+    };
+    bad("lager(L = Retry)", &["has no method `lager` of its own"]);
+    bad("layer(M = Retry)", &["`layer` has no type parameter and no argument `M`"]);
+    bad("layer(L = Other)", &["there is no type `Other` in this module"]);
+    bad("layer(L = Store)", &["`Linker::layer`", "`L` cannot be `Store`"]);
+    bad("layer(L = Retry), layer(L = Retry)", &["`layer` has `Retry` twice"]);
+    bad("plain(L = Retry)", &["`plain` has no type parameter and no argument `L`"]);
+    bad("layer(L)", &["`with = [method(T = Type)]`"]);
+}
