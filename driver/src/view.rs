@@ -32,11 +32,7 @@ pub fn json(krate: &Crate, library_digest: &str) -> String {
         members.push(("exact", exact::json(&krate.exact)));
     }
     if krate.uses_streams() {
-        let release = string(&krate.release_symbol());
-        let stack = krate.stack_symbol().map(|symbol| {
-            format!(r#", "stack": {}, "margin": {}"#, string(&symbol), parcel::margin(&krate.data))
-        });
-        members.push(("stream", format!(r#"{{"release": {release}{}}}"#, stack.unwrap_or_default())));
+        members.push(("stream", parcel::shared_json(krate)));
     }
     members.extend(operations(krate).map(|value| ("operations", value)));
     members.extend(krate.serde.is_some().then(|| ("values", serde::shared_json(krate))));

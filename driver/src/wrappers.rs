@@ -43,7 +43,7 @@
 use crate::closures;
 use crate::encode::{buffer, checked, decode, encode, words};
 use crate::erased::{self, Parameter};
-use crate::kinds::{element::make as element, exact::make as exact, serde::make as serde};
+use crate::kinds::{data::make as data, element::make as element, exact::make as exact, serde::make as serde};
 pub use crate::kinds::serde::make::{SERDE, future};
 use crate::operations::operations;
 use crate::parcel;
@@ -266,12 +266,7 @@ pub fn module(krate: &Crate) -> String {
     }
     if krate.uses_streams() {
         source += &parcel::module(&krate.data, &krate.foreign);
-        let body = "            unsafe { stream::release(parts) }; Reply { status: 0, word: 0 }\n";
-        source += &extern_function(&krate.release_symbol(), &["parts: *const u64".into()], body);
-        if let Some(symbol) = krate.stack_symbol() {
-            let body = "            Reply { status: 0, word: stream::stack_end() as u64 }\n";
-            source += &extern_function(&symbol, &[], body);
-        }
+        source += &parcel::shared_wrappers(krate);
     }
     if krate.functions.iter().any(Function::takes_a_closure) {
         source += closures::PRELUDE;
@@ -429,7 +424,7 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
             new(format!("{a}: *const {in_blood}, {a}_len: u64"), format!("{copy}(slice({a}, {len}))"))
         }
         Shape::Nested(Nested { source, passed, .. }) => {
-            let (value, passed) = parcel::argument(source, *passed, &a);
+            let (value, passed) = data::argument(source, *passed, &a);
             let prepared = format!("let {a} = {value};");
             Argument { declared: String::new(), prepared, passed, moves: false }
         }
