@@ -834,7 +834,10 @@ fn a_parameter_of_the_method_alone() {
          #[blood::expose(traits = [More])] pub type List<T> = Inner<T>;",
     );
     assert_eq!(methods(&view, "List"), ["beside", "more"]);
-    assert_eq!(view["types"].find("name", "List")["elements"], Json::parse(r#"[{"name": "T", "needs": []}]"#));
+    assert_eq!(
+        view["types"].find("name", "List")["elements"],
+        Json::parse(r#"[{"name": "T", "needs": []}]"#)
+    );
     let needs = r#"[{"name": "T", "needs": []}, {"name": "U", "needs": ["eq", "ord"]}]"#;
     assert_eq!(view["functions"].find("name", "beside")["elements"], Json::parse(needs));
 }

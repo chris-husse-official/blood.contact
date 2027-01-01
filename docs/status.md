@@ -182,7 +182,6 @@ Add new ones at the end of the table, with the smallest program that shows it. "
 |---|---|---|---|---|
 | 5 | compiler | `if map.get_key_value_mut(3) is .Some((key, value)) { .. }` with a number as the key: `unsupported ownership: LinearAtExit` | `.Some(pair)`, then `let (key, value) = pair` | 2027-01-01 |
 | 6 | import | A struct with a `std.sync.Shared` in it as the state of a closure that Rust keeps: `no impl of Shareable for T0`. A `Shared` alone works | pass the `Shared` itself | 2027-01-01 |
-| 7 | driver | A map in data whose hasher comes from a crate that the bridge does not depend on: the wrapper names `::rustc_hash::FxBuildHasher`, and rustc says `E0433` in `<blood wrappers>`. Seen with all methods of `tiktoken_rs::CoreBPE` | add that crate to the bridge's dependencies, or list `methods` | 2027-01-01 |
 | 8 | import | `x.method()` of a method that was left out says only that there is none. `crate.Type.method(x)` gives the driver's reason | use the long form | 2027-01-01 |
 | 9 | import | Errors in generated source point to `view.bview.json:<line>`, a line of a text that nobody can open | none | 2027-01-01 |
 | 10 | compiler | In a function that gets `mut a`, an object that borrows, a text made in the argument of a call on `a` is refused (`BorrowedReturn`): `a.grow("${a.len()}!")`. The cause is known: a BIR function does not carry what a call lets escape (`own_call_inout_loans`, `compiler/prove/verify_bir_own.blood`) | a `let` before the call | 2027-01-01 |
@@ -221,7 +220,7 @@ in Blood. A type parameter that the user never wrote (`T0`) appears in some mess
    - **Split the shared lists.** The package lists in the justfile and `gaps.toml` are single lines and one file that every port changes. One file for each gap, and packages found by directory.
    - **A speed gate that counts instructions.** Times on a shared machine are too noisy to fail on. Counting by `ptrace` steps worked without special rights.
    - One current reference: done, [bridge.md](bridge.md).
-2. **The gaps, by what they unblock.** By tests: `unsized-object` (42). By functions written by hand, which every next crate will need again: `trait-parameters` (14), `operators` (10), `const-generics` (9), `scalar-error` (6), `generic-traits` (5), `list-of-pairs` (5). Bugs 5 to 7 come first.
+2. **The gaps, by what they unblock.** By tests: `unsized-object` (42). By functions written by hand, which every next crate will need again: `trait-parameters` (14), `operators` (10), `const-generics` (9), `scalar-error` (6), `generic-traits` (5), `list-of-pairs` (5). Bugs 5 and 6 come first.
 3. **The porting loop** of [porting.md](porting.md) for the crates in the table above: port the crate's own tests, collect gaps, build, judge, again. Start with the small ones (`lru`, `slotmap`, `arrayvec`, `smallvec`), then `regex` and `ropey`. tokio has over 1,500 tests: split it by file.
    For tokio on wasm32 begin with the five features named above.
 4. **A skill for importing a crate** that does this loop by itself and knows when to stop ("When to stop on a gap" in porting.md).
