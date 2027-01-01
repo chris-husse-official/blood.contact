@@ -234,3 +234,20 @@ test "answers that the state could lend" {
         assert kept.shared_last_of(3, (LONG.clone(), 5u64), { state => "${state.0} ${state.1}" }) == .Some("$LONG 5")
     }
 }
+
+priv struct Counts { priv hits: std.sync.Shared<std.sync.Mutex<u64>>, priv name: str }
+
+/// Each thread that Rust starts reaches the same value through the state.
+test "a state that holds something shared" {
+    provide { kept.Rust } {
+        let hits = std.sync.Shared.new_mutex<u64>(0)
+        let state = Counts { hits: hits.share(), name: "hit" }
+        let sum = kept.on_threads_with_end(3, 10, move state, { move state => let Counts { hits, name: _ } = move state; std.sync.Shared.release_mutex(move hits) }, { state, i =>
+            state.hits.with_mutex({ mut n => n += state.name.len() })
+            i
+        })
+        assert sum == 435
+        assert hits.with_mutex({ mut n => n }) == 90
+        std.sync.Shared.release_mutex(move hits)
+    }
+}

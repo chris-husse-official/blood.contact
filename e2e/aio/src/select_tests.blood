@@ -27,6 +27,16 @@ test "the first of several operations" {
     }
 }
 
+/// Nothing can end the wait for none of them but the time.
+test "the first of no operations" {
+    provide { aio.Rust } {
+        assert (try aio.wait_any([], .None)) == .Ok(.None)
+        let assert .Some(soon) = aio.Instant.now().checked_add(std.time.millis(20))
+        assert (try aio.wait_any([], .Some(std.time.millis(20)))) == .Ok(.None)
+        assert aio.Instant.now().cmp(soon) != .Less
+    }
+}
+
 /// An operation has begun when Blood gets it: it has run to where it waits for the first time, or to its end.
 test "nothing is missed after the start" {
     provide { aio.Rust } {
