@@ -120,18 +120,18 @@ fn coverage(root: &Path) -> Result<String, Vec<String>> {
     let names = port::all(root).map_err(|error| vec![error])?;
     let ports = names.iter().map(|name| check(root, name)).collect::<Result<Vec<_>, _>>()?;
     let gaps = port::gaps(root).map_err(|error| vec![error])?;
-    let elsewhere = port::gaps_elsewhere(root).map_err(|error| vec![error])?;
+    let others = port::others_by_hand(root, &gaps).map_err(|error| vec![error])?;
     let path = root.join("docs/coverage.md");
     let mut errors = coverage::fallen(&std::fs::read_to_string(&path).unwrap_or_default(), &ports);
     errors.extend(
-        coverage::unused(&ports, &elsewhere, &gaps)
+        coverage::unused(&ports, &others, &gaps)
             .iter()
             .map(|gap| format!("gaps.toml: `{gap}` stops no test and explains no function: remove it")),
     );
     if !errors.is_empty() {
         return Err(errors);
     }
-    std::fs::write(&path, coverage::write(&ports, &gaps))
+    std::fs::write(&path, coverage::write(&ports, &others, &gaps))
         .map_err(|error| vec![format!("{}: {error}", path.display())])?;
     Ok(ports.iter().map(summary).collect::<Vec<_>>().join("\n"))
 }

@@ -12,7 +12,7 @@ pub fn files(root: str) -> opendal.Operator needs { opendal.Rust } fails { opend
 }
 
 pub fn write(op: opendal.Operator, path: str, text: str) -> opendal.About needs { opendal.Rust } fails { opendal.OpendalError } {
-    op.write(path, opendal.buffer(text))?
+    op.write(path, opendal.Buffer.from_vec(text))?
 }
 
 /// The text in a buffer, which ends here.
@@ -91,7 +91,7 @@ priv fn scenario(op: opendal.Operator) -> Vec<str> needs { opendal.Rust } {
     let said: Vec<std.Result<str, opendal.OpendalError>> = []
     said.push((try write(op, "a/one.txt", "first")).map({ move about => "${about.content_length}" }))
     said.push((try write(op, "a/b/two.txt", "zażółć")).map({ move about => "${about.content_length}" }))
-    said.push((try op.write("a/b/three.bin", opendal.buffer(Vec.zeroed_u8(70_000)))).map({ move about => "${about.content_length}" }))
+    said.push((try op.write("a/b/three.bin", opendal.Buffer.from_vec(Vec.zeroed_u8(70_000)))).map({ move about => "${about.content_length}" }))
     said.push((try op.stat("a/one.txt")).map({ move about => "${about.mode.to_string()} ${about.content_length}" }))
     said.push((try op.stat("a/none")).map({ move about => "${about.content_length}" }))
     said.push(try read(op, "a/none"))

@@ -149,7 +149,7 @@ impl SelectedOperation<'_> {
     }
     /// `send`, whose error gives the message back.
     ///
-    /// By hand: value-in-error.
+    /// By hand: generic-data.
     pub fn send_back<T: Send + 'static>(self, sender: &Sender<T>, message: T) -> Option<T> {
         self.send(sender, message).err().map(|error| error.0)
     }

@@ -6,7 +6,6 @@
 
 use std::collections::HashMap;
 use std::fmt::Debug;
-use std::ops::Bound;
 
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Serialize, de::DeserializeOwned};
@@ -16,10 +15,6 @@ pub use std::io::Write;
 pub use std::iter::{DoubleEndedIterator, ExactSizeIterator, IntoIterator, Iterator};
 pub use zeroize::Zeroize;
 
-/// One end of a range.
-#[cfg_attr(blood, blood::expose)]
-pub type End = Bound<usize>;
-
 /// The elements of an `ArrayVec`, one after the other, to change them.
 #[cfg_attr(blood, blood::expose)]
 pub type IterMut<'a, T: PartialEq> = std::slice::IterMut<'a, T>;
@@ -27,35 +22,28 @@ pub type IterMut<'a, T: PartialEq> = std::slice::IterMut<'a, T>;
 /// What an `ArrayVec` of any capacity has besides its methods.
 pub trait ByHand: Sized {
     type Item;
-    type Drain<'a>
-    where
-        Self: 'a;
 
     /// `From<[T; CAP]>`. The list has to have as many as there is room for.
     ///
-    /// By hand: conversions.
+    /// By hand: not-replaced.
     fn from_array(array: Vec<Self::Item>) -> Self;
     /// `TryFrom<&[T]>`.
     ///
-    /// By hand: conversions.
+    /// By hand: not-replaced.
     fn try_from_slice(slice: &[Self::Item]) -> Result<Self, CapacityError>
     where
         Self::Item: Clone;
     /// `FromIterator`.
     ///
-    /// By hand: std-collections.
+    /// By hand: not-replaced.
     fn from_iter(items: Vec<Self::Item>) -> Self;
     /// `Extend`.
     ///
-    /// By hand: trait-parameters.
+    /// By hand: not-replaced.
     fn extend(&mut self, items: Vec<Self::Item>);
-    /// `drain` with any range.
-    ///
-    /// By hand: trait-parameters.
-    fn drain_range(&mut self, from: Bound<usize>, to: Bound<usize>) -> Self::Drain<'_>;
     /// `into_inner`: the array, or the `ArrayVec` if it has room left.
     ///
-    /// By hand: value-in-error.
+    /// By hand: not-replaced.
     fn into_inner_or_self(self) -> (Option<Vec<Self::Item>>, Option<Self>);
     /// That of the slice which an `ArrayVec` is, too.
     ///
@@ -65,10 +53,6 @@ pub trait ByHand: Sized {
 
 impl<T, const CAP: usize> ByHand for upstream::ArrayVec<T, CAP> {
     type Item = T;
-    type Drain<'a>
-        = upstream::Drain<'a, T, CAP>
-    where
-        T: 'a;
 
     fn from_array(array: Vec<T>) -> Self {
         let array: [T; CAP] = array.try_into().ok().expect("as many as there is room for");
@@ -85,9 +69,6 @@ impl<T, const CAP: usize> ByHand for upstream::ArrayVec<T, CAP> {
     }
     fn extend(&mut self, items: Vec<T>) {
         Extend::extend(self, items)
-    }
-    fn drain_range(&mut self, from: Bound<usize>, to: Bound<usize>) -> upstream::Drain<'_, T, CAP> {
-        self.drain((from, to))
     }
     fn into_inner_or_self(self) -> (Option<Vec<T>>, Option<Self>) {
         match self.into_inner() {

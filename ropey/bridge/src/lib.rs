@@ -7,132 +7,69 @@ mod texts;
 
 use std::borrow::Cow;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::ops::Bound;
 
 pub use std::iter::ExactSizeIterator;
 
 pub use texts::{max_bytes, test_file};
 
-/// One end of a range.
-#[cfg_attr(blood, blood::expose)]
-pub type End = Bound<usize>;
-
 /// What a `Rope` and a `RopeSlice` have besides their methods.
 pub trait ByHand {
     /// `self == text`, and that `text == self` is the same.
     ///
-    /// By hand: operators.
+    /// By hand: not-replaced.
     fn eq_text(&self, text: &str) -> bool;
     /// `self == text` for a `String`, and that `text == self` is the same.
     ///
-    /// By hand: operators.
+    /// By hand: not-replaced.
     fn eq_string(&self, text: String) -> bool;
     /// `self == text` for a `Cow`, and that `text == self` is the same.
     ///
-    /// By hand: operators.
+    /// By hand: not-replaced.
     fn eq_cow(&self, text: Cow<'_, str>) -> bool;
     /// `self == rope`.
     ///
-    /// By hand: operators.
+    /// By hand: not-replaced.
     fn eq_rope(&self, rope: &upstream::Rope) -> bool;
     /// `Into<String>`.
     ///
-    /// By hand: conversions.
+    /// By hand: not-replaced.
     fn into_string(&self) -> String;
     /// `Into<Cow<str>>`.
     ///
-    /// By hand: conversions.
+    /// By hand: not-replaced.
     fn into_cow(&self) -> Cow<'_, str>;
     /// Whether `into_cow` borrows, which Blood does not see in a text.
     ///
-    /// By hand: conversions.
+    /// By hand: not-replaced.
     fn into_cow_borrows(&self) -> bool;
     /// `Hash::hash`, with a new hasher of the tests of the crate, and what that gives in the end.
     ///
-    /// By hand: trait-parameters.
+    /// By hand: not-replaced.
     fn hash_test(&self) -> u64;
-}
-
-/// The parts of a `Rope`.
-pub trait Parts {
-    type Part<'a>
-    where
-        Self: 'a;
-
-    /// `slice` with any range.
-    ///
-    /// By hand: trait-parameters.
-    fn slice_range(&self, from: Bound<usize>, to: Bound<usize>) -> Self::Part<'_>;
-    /// `byte_slice` with any range.
-    ///
-    /// By hand: trait-parameters.
-    fn byte_slice_range(&self, from: Bound<usize>, to: Bound<usize>) -> Self::Part<'_>;
-    /// `get_slice` with any range.
-    ///
-    /// By hand: trait-parameters.
-    fn get_slice_range(&self, from: Bound<usize>, to: Bound<usize>) -> Option<Self::Part<'_>>;
-    /// `get_byte_slice` with any range.
-    ///
-    /// By hand: trait-parameters.
-    fn get_byte_slice_range(&self, from: Bound<usize>, to: Bound<usize>) -> Option<Self::Part<'_>>;
-}
-
-/// The parts of a `RopeSlice`, which borrow from the `Rope`.
-pub trait PartsOfSlice {
-    type Part;
-
-    /// `slice` with any range.
-    ///
-    /// By hand: trait-parameters.
-    fn slice_range(&self, from: Bound<usize>, to: Bound<usize>) -> Self::Part;
-    /// `byte_slice` with any range.
-    ///
-    /// By hand: trait-parameters.
-    fn byte_slice_range(&self, from: Bound<usize>, to: Bound<usize>) -> Self::Part;
-    /// `get_slice` with any range.
-    ///
-    /// By hand: trait-parameters.
-    fn get_slice_range(&self, from: Bound<usize>, to: Bound<usize>) -> Option<Self::Part>;
-    /// `get_byte_slice` with any range.
-    ///
-    /// By hand: trait-parameters.
-    fn get_byte_slice_range(&self, from: Bound<usize>, to: Bound<usize>) -> Option<Self::Part>;
 }
 
 /// What only a `Rope` has.
 pub trait Whole: Sized {
-    /// `remove` with any range.
-    ///
-    /// By hand: trait-parameters.
-    fn remove_range(&mut self, from: Bound<usize>, to: Bound<usize>);
-    /// `try_remove` with any range.
-    ///
-    /// By hand: trait-parameters.
-    fn try_remove_range(&mut self, from: Bound<usize>, to: Bound<usize>) -> Result<(), upstream::Error>;
     /// `from_reader`. The reader has these bytes.
     ///
-    /// By hand: trait-parameters.
+    /// By hand: not-replaced.
     fn from_reader_of(bytes: &[u8]) -> std::io::Result<Self>;
     /// `write_to`, into a list.
     ///
-    /// By hand: trait-parameters.
+    /// By hand: not-replaced.
     fn write_to_list(&self) -> Vec<u8>;
     /// `From<RopeSlice>`.
     ///
-    /// By hand: conversions.
+    /// By hand: not-replaced.
     fn from_slice(slice: upstream::RopeSlice<'_>) -> Self;
     /// `FromIterator<&str>`, with the chunks of a rope.
     ///
-    /// By hand: trait-parameters.
+    /// By hand: not-replaced.
     fn from_iter_chunks(chunks: upstream::iter::Chunks<'_>) -> Self;
     /// `Hash::hash_slice` for a list of two ropes, which are `self` and `other`, and what the hasher of a `HashMap` gives.
     ///
-    /// By hand: trait-parameters.
+    /// By hand: not-replaced.
     fn hash_slice_with(&self, other: &Self) -> u64;
-}
-
-fn range(from: Bound<usize>, to: Bound<usize>) -> (Bound<usize>, Bound<usize>) {
-    (from, to)
 }
 
 macro_rules! by_hand {
@@ -170,40 +107,6 @@ macro_rules! by_hand {
 by_hand!(upstream::Rope);
 by_hand!(upstream::RopeSlice<'_>);
 
-impl Parts for upstream::Rope {
-    type Part<'a> = upstream::RopeSlice<'a>;
-
-    fn slice_range(&self, from: Bound<usize>, to: Bound<usize>) -> upstream::RopeSlice<'_> {
-        self.slice(range(from, to))
-    }
-    fn byte_slice_range(&self, from: Bound<usize>, to: Bound<usize>) -> upstream::RopeSlice<'_> {
-        self.byte_slice(range(from, to))
-    }
-    fn get_slice_range(&self, from: Bound<usize>, to: Bound<usize>) -> Option<upstream::RopeSlice<'_>> {
-        self.get_slice(range(from, to))
-    }
-    fn get_byte_slice_range(&self, from: Bound<usize>, to: Bound<usize>) -> Option<upstream::RopeSlice<'_>> {
-        self.get_byte_slice(range(from, to))
-    }
-}
-
-impl<'r> PartsOfSlice for upstream::RopeSlice<'r> {
-    type Part = upstream::RopeSlice<'r>;
-
-    fn slice_range(&self, from: Bound<usize>, to: Bound<usize>) -> upstream::RopeSlice<'r> {
-        self.slice(range(from, to))
-    }
-    fn byte_slice_range(&self, from: Bound<usize>, to: Bound<usize>) -> upstream::RopeSlice<'r> {
-        self.byte_slice(range(from, to))
-    }
-    fn get_slice_range(&self, from: Bound<usize>, to: Bound<usize>) -> Option<upstream::RopeSlice<'r>> {
-        self.get_slice(range(from, to))
-    }
-    fn get_byte_slice_range(&self, from: Bound<usize>, to: Bound<usize>) -> Option<upstream::RopeSlice<'r>> {
-        self.get_byte_slice(range(from, to))
-    }
-}
-
 /// `==` from both sides.
 fn same(one: bool, other: bool) -> bool {
     assert_eq!(one, other, "`a == b` is not `b == a`");
@@ -229,12 +132,6 @@ fn cow(from: &impl ToCow) -> Cow<'_, str> {
 }
 
 impl Whole for upstream::Rope {
-    fn remove_range(&mut self, from: Bound<usize>, to: Bound<usize>) {
-        self.remove(range(from, to));
-    }
-    fn try_remove_range(&mut self, from: Bound<usize>, to: Bound<usize>) -> Result<(), upstream::Error> {
-        self.try_remove(range(from, to))
-    }
     fn from_reader_of(bytes: &[u8]) -> std::io::Result<Self> {
         Self::from_reader(bytes)
     }
@@ -313,11 +210,11 @@ impl FromText for upstream::iter::Lines<'_> {
     }
 }
 
-#[cfg_attr(blood, blood::expose(traits = [ByHand, Parts, Whole, Checked]))]
+#[cfg_attr(blood, blood::expose(traits = [ByHand, Whole, Checked]))]
 pub use upstream::Rope;
 #[cfg_attr(blood, blood::expose(traits = [Chunked]))]
 pub use upstream::RopeBuilder;
-#[cfg_attr(blood, blood::expose(traits = [ByHand, PartsOfSlice]))]
+#[cfg_attr(blood, blood::expose(traits = [ByHand]))]
 pub use upstream::RopeSlice;
 #[cfg_attr(blood, blood::expose(traits = [ExactSizeIterator]))]
 pub use upstream::iter::Bytes;

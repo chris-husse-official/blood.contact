@@ -1,0 +1,37 @@
+/// What values of Blood do in Rust.
+namespace formsapp;
+
+priv const NAN: f64 = std.f64.NAN
+
+test "a value without an order" {
+    provide { forms.Rust } {
+        assert forms.sorted([1.0f64, 2.0]) && !forms.sorted([2.0f64, 1.0]) && forms.sorted([1.0f64, 1.0])
+        assert !forms.sorted([NAN, NAN]) && !forms.sorted([1.0f64, NAN]) && !forms.sorted([NAN, 1.0])
+        assert forms.sorted([NAN])
+        assert forms.sorted(["a", "b"]) && !forms.sorted(["b", "a"])
+        assert !forms.sorted([(1u8, NAN), (2u8, 1.0f64)])
+        assert !forms.sorted_by_key(["a", "b"], { _ => NAN }) && forms.sorted_by_key(["a", "b"], { _ => 0.0f64 })
+    }
+}
+
+test "a total order, also of floats" {
+    provide { forms.Rust } {
+        let list: Vec<f64> = [if i % 3 == 0 { NAN } else { (100 - i).to_f64() } for i in 0u64..100]
+        let sorted = forms.sort(move list)
+        for i in 1u64..100 { assert !(std.Ord.cmp(sorted[i - 1], sorted[i]) is .Greater) }
+    }
+}
+
+test "a borrow from nothing" {
+    provide { forms.Rust } {
+        let none = forms.Items.default<str>()
+        assert none.next() is .None
+        none.release()
+        assert forms.no_text() is .Some(text) && text == "for as long as you like"
+        let plenty = forms.Plenty.of<str>(["a", "b"])
+        let items = forms.items(plenty)
+        assert items.next() is .Some(a) && a == "a"
+        items.release()
+        plenty.release()
+    }
+}

@@ -123,6 +123,29 @@ const PRELUDE: &str = r#"
         rt::time::Duration::from_nanos(rt::cmp::Ord::max(nanoseconds as i64, 0) as u64)
     }
 
+    /// A list of its own for Rust, from a block that Blood has given away. There is none for an empty list.
+    unsafe fn given_list<T: rt::marker::Copy>(at: u64, len: u64) -> rt::vec::Vec<T> {
+        if len == 0 {
+            return rt::vec::Vec::new();
+        }
+        let list = unsafe { slice(at as usize as *const T, len as usize) }.to_vec();
+        unsafe { end_block(at) };
+        list
+    }
+
+    /// The same for numbers whose size may depend on the target.
+    unsafe fn given_sized<T: rt::convert::TryFrom<U>, U: rt::marker::Copy>(at: u64, len: u64) -> rt::vec::Vec<T> {
+        sized(&unsafe { given_list::<U>(at, len) })
+    }
+
+    /// Frees a block of `malloc` that Blood has given away.
+    unsafe fn end_block(at: u64) {
+        unsafe extern "C" {
+            fn free(block: *mut rt::ffi::c_void);
+        }
+        unsafe { free(at as usize as *mut rt::ffi::c_void) }
+    }
+
     fn hash_of<T: rt::hash::Hash>(value: &T) -> u64 {
         let mut hasher = rt::hash::DefaultHasher::new();
         value.hash(&mut hasher);
@@ -448,6 +471,10 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
         Shape::Element { number, .. } => {
             Argument { moves: true, ..new(format!("{a}: *const u64"), element("take", *number, &a)) }
         }
+        Shape::Rows(_) => {
+            let (declared, prepared) = plain_argument(&a, shape);
+            Argument { moves: true, ..new(declared, prepared) }
+        }
         Shape::Values { number, .. } => {
             Argument { moves: true, ..new(format!("{a}: *const u64"), element("take_list", *number, &a)) }
         }
@@ -555,7 +582,10 @@ fn plain_argument(a: &str, shape: &Shape) -> (String, String) {
 
 /// The variable `value` in the wrapper is the result of this.
 pub fn call(function: &Function, arguments: &[Argument]) -> String {
-    let passed = arguments.iter().map(|a| a.passed.as_str()).collect::<Vec<_>>().join(", ");
+    let mut passed = arguments.iter().map(|a| a.passed.as_str()).collect::<Vec<_>>().join(", ");
+    if !function.through.is_empty() {
+        passed = format!("{}({passed}", function.through).replacen(&arguments[0].passed, &format!("{})", arguments[0].passed), 1);
+    }
     // Any other type parameter is an `impl Serialize`, which an argument gives.
     let named = function.generics.iter().enumerate().filter(|(_, value)| value.is_named);
     let types = named.map(|(of, _)| format!("serde_bridge::Blood<'_, {of}>")).collect::<Vec<_>>().join(", ");
@@ -618,7 +648,7 @@ pub fn sized_function(
 pub fn takes(shape: &Shape, p: usize) -> bool {
     match shape {
         Shape::Element { number, .. } | Shape::Values { number, .. } => *number == p,
-        Shape::Ref { to, .. } | Shape::Slice { element: to, .. } => takes(to, p),
+        Shape::Ref { to, .. } | Shape::Slice { element: to, .. } | Shape::Rows(to) => takes(to, p),
         Shape::Closure(closure) => closure.answers().any(|answer| takes(&answer.shape, p)),
         Shape::Plain(plain) => plain.variants.iter().flat_map(|v| &v.fields).any(|f| takes(&f.shape, p)),
         _ => false,

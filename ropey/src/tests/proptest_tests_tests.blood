@@ -61,7 +61,7 @@ test "tests/proptest_tests.rs - pt_remove" (seed: u64) {
             let idx1 = range.0 % (rope.len_chars() + 1)
             let idx2 = range.1 % (rope.len_chars() + 1)
             if idx1 > idx2 { std.mem.swap(mut idx1, mut idx2) }
-            rope.remove_range(.Included(idx1), .Excluded(idx2))
+            rope.remove(.Included(idx1), .Excluded(idx2))
             ropey_port.string_remove(mut text, idx1, idx2)
             rope.assert_integrity_of_tree()
             rope.assert_invariants_of_tree()
@@ -234,7 +234,7 @@ test "tests/proptest_tests.rs - pt_chunk_at_byte_slice" (seed: u64) {
             let idx1 = range.0 % (r.len_chars() + 1)
             let idx2 = range.1 % (r.len_chars() + 1)
             if idx1 > idx2 { std.mem.swap(mut idx1, mut idx2) }
-            let s = r.slice_range(.Included(idx1), .Excluded(idx2))
+            let s = r.slice(.Included(idx1), .Excluded(idx2))
             let text: view str = ropey_port.string_slice(gen_text, idx1, idx2)
             let t: view str = text
             let prev_chunk: view str = ""
@@ -266,7 +266,7 @@ test "tests/proptest_tests.rs - pt_chunk_at_char_slice" (seed: u64) {
             let idx1 = range.0 % (r.len_chars() + 1)
             let idx2 = range.1 % (r.len_chars() + 1)
             if idx1 > idx2 { std.mem.swap(mut idx1, mut idx2) }
-            let s = r.slice_range(.Included(idx1), .Excluded(idx2))
+            let s = r.slice(.Included(idx1), .Excluded(idx2))
             let text: view str = ropey_port.string_slice(gen_text, idx1, idx2)
             let t: view str = text
             let prev_chunk: view str = ""
@@ -298,7 +298,7 @@ test "tests/proptest_tests.rs - pt_chunk_at_line_break_slice" (seed: u64) {
             let idx1 = range.0 % (r.len_chars() + 1)
             let idx2 = range.1 % (r.len_chars() + 1)
             if idx1 > idx2 { std.mem.swap(mut idx1, mut idx2) }
-            let s = r.slice_range(.Included(idx1), .Excluded(idx2))
+            let s = r.slice(.Included(idx1), .Excluded(idx2))
             let text: view str = ropey_port.string_slice(gen_text, idx1, idx2)
             // First chunk
             {
@@ -339,7 +339,7 @@ test "tests/proptest_tests.rs - pt_slice" (seed: u64) {
             let idx1 = range.0 % (rope.len_chars() + 1)
             let idx2 = range.1 % (rope.len_chars() + 1)
             if idx1 > idx2 { std.mem.swap(mut idx1, mut idx2) }
-            let slice = rope.slice_range(.Included(idx1), .Excluded(idx2))
+            let slice = rope.slice(.Included(idx1), .Excluded(idx2))
             let text_slice: view str = ropey_port.string_slice(text, idx1, idx2)
             assert slice.eq_text(text_slice)
             assert slice.len_bytes() == text_slice.len()
@@ -358,7 +358,7 @@ test "tests/proptest_tests.rs - pt_get_byte_slice" (seed: u64) {
             let idx1 = range.0 % (rope.len_bytes() + 1)
             let idx2 = range.1 % (rope.len_bytes() + 1)
             if idx1 > idx2 { std.mem.swap(mut idx1, mut idx2) }
-            if rope.get_byte_slice_range(.Included(idx1), .Excluded(idx2)) is .Some(slice) {
+            if rope.get_byte_slice(.Included(idx1), .Excluded(idx2)) is .Some(slice) {
                 let text_slice: view str = text[idx1..idx2]
                 assert slice.eq_text(text_slice)
                 assert slice.len_bytes() == text_slice.len()
@@ -397,7 +397,7 @@ test "tests/proptest_tests.rs - pt_bytes_iter_next" (seed: u64) {
             let r = ropey.Rope.from_str(text)
             defer r.release()
             let text_2: view str = ropey_port.string_slice(text, start, end)
-            let s = r.slice_range(.Included(start), .Excluded(end))
+            let s = r.slice(.Included(start), .Excluded(end))
             let idx = 0u64
             for byte in s.bytes() {
                 assert byte == std.bytes.of_str(text_2)[idx]
@@ -418,7 +418,7 @@ test "tests/proptest_tests.rs - pt_bytes_iter_prev" (seed: u64) {
             let end = std.num.max(idx1, idx2)
             let r = ropey.Rope.from_str(whole)
             defer r.release()
-            let s = r.slice_range(.Included(start), .Excluded(end))
+            let s = r.slice(.Included(start), .Excluded(end))
             let itr = s.bytes()
             defer itr.release()
             let bytes: Vec<u8> = []
@@ -447,7 +447,7 @@ test "tests/proptest_tests.rs - pt_chars_iter_next" (seed: u64) {
             let r = ropey.Rope.from_str(text)
             defer r.release()
             let text_2: view str = ropey_port.string_slice(text, start, end)
-            let s = r.slice_range(.Included(start), .Excluded(end))
+            let s = r.slice(.Included(start), .Excluded(end))
             for (c1, c2) in ropey_port.zip([one for one in s.chars()], ropey_port.chars(text_2)) {
                 assert c1 == c2
             }
@@ -466,7 +466,7 @@ test "tests/proptest_tests.rs - pt_chars_iter_prev" (seed: u64) {
             let end = std.num.max(idx1, idx2)
             let r = ropey.Rope.from_str(whole)
             defer r.release()
-            let s = r.slice_range(.Included(start), .Excluded(end))
+            let s = r.slice(.Included(start), .Excluded(end))
             let itr = s.chars()
             defer itr.release()
             let chars: Vec<std.text.Char> = []
@@ -495,7 +495,7 @@ test "tests/proptest_tests.rs - pt_chunks_iter_next_01" (seed: u64) {
             let r = ropey.Rope.from_str(text)
             defer r.release()
             let text_2: view str = ropey_port.string_slice(text, start, end)
-            let s = r.slice_range(.Included(start), .Excluded(end))
+            let s = r.slice(.Included(start), .Excluded(end))
             let idx = 0u64
             for chunk in s.chunks() {
                 assert chunk == text_2[idx..idx + chunk.len()]
@@ -516,7 +516,7 @@ test "tests/proptest_tests.rs - pt_chunks_iter_next_02" (seed: u64) {
             let r = ropey.Rope.from_str(whole)
             defer r.release()
             let text: view str = ropey_port.string_slice(whole, start, end)
-            let s = r.slice_range(.Included(start), .Excluded(end))
+            let s = r.slice(.Included(start), .Excluded(end))
             let idx = 0u64
             for chunk in s.chunks() {
                 assert chunk == text[idx..idx + chunk.len()]
@@ -539,7 +539,7 @@ test "tests/proptest_tests.rs - pt_chunks_iter_prev_01" (seed: u64) {
             let idx2_2 = if r.len_chars() == 0 { 0 } else { idx2 % r.len_chars() }
             let start = std.num.min(idx1_2, idx2_2)
             let end = std.num.max(idx1_2, idx2_2)
-            let s = r.slice_range(.Included(start), .Excluded(end))
+            let s = r.slice(.Included(start), .Excluded(end))
             let itr = s.chunks()
             defer itr.release()
             let chunks: Vec<view str> = []
@@ -565,7 +565,7 @@ test "tests/proptest_tests.rs - pt_chunks_iter_prev_02" (seed: u64) {
             let end = std.num.max(idx1, idx2)
             let r = ropey.Rope.from_str(whole)
             defer r.release()
-            let s = r.slice_range(.Included(start), .Excluded(end))
+            let s = r.slice(.Included(start), .Excluded(end))
             let itr = s.chunks()
             defer itr.release()
             let chunks: Vec<view str> = []
@@ -599,7 +599,7 @@ test "tests/proptest_tests.rs - pt_lines_iter_01" (seed: u64) {
             let idx2_2 = if r.len_chars() == 0 { 0 } else { idx2 % r.len_chars() }
             let start = std.num.min(idx1_2, idx2_2)
             let end = std.num.max(idx1_2, idx2_2)
-            let s = r.slice_range(.Included(start), .Excluded(end))
+            let s = r.slice(.Included(start), .Excluded(end))
             let text_2: view str = ropey_port.string_slice(text, start, end)
             let itr1 = ropey.Lines.text_from_str_pt(text_2)
             defer itr1.release()
@@ -693,7 +693,7 @@ test "tests/proptest_tests.rs - pt_bytes_iter_exact_01" (seed: u64) {
             let idx = ropey_port.between(mut tape, 1024, 17243)
             let r = ropey.Rope.from_str(whole)
             defer r.release()
-            let s = r.slice_range(.Included(idx), .Excluded(idx + 373))
+            let s = r.slice(.Included(idx), .Excluded(idx + 373))
             // Forward
             {
                 let byte_count = s.len_bytes()
@@ -733,7 +733,7 @@ test "tests/proptest_tests.rs - pt_chars_iter_exact_01" (seed: u64) {
             let idx = ropey_port.between(mut tape, 1024, 17243)
             let r = ropey.Rope.from_str(whole)
             defer r.release()
-            let s = r.slice_range(.Included(idx), .Excluded(idx + 373))
+            let s = r.slice(.Included(idx), .Excluded(idx + 373))
             // Forward
             let char_count = s.len_chars()
             let chars = s.chars()
@@ -769,7 +769,7 @@ test "tests/proptest_tests.rs - pt_lines_iter_exact_01" (seed: u64) {
             let idx = ropey_port.between(mut tape, 1024, 17243)
             let r = ropey.Rope.from_str(whole)
             defer r.release()
-            let s = r.slice_range(.Included(idx), .Excluded(idx + 373))
+            let s = r.slice(.Included(idx), .Excluded(idx + 373))
             // Forward
             let line_count = s.len_lines()
             let lines = s.lines()

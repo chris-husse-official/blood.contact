@@ -12,6 +12,7 @@ pub mod native;
 
 pub use data::*;
 
+pub use std::convert::From;
 pub use tokio_stream::StreamExt;
 
 #[cfg_attr(blood, blood::expose)]
@@ -24,7 +25,7 @@ pub use upstream::OperatorUri;
 pub use upstream::Capability;
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::EntryMode;
-#[cfg_attr(blood, blood::expose)]
+#[cfg_attr(blood, blood::expose(traits = [From]))]
 pub use upstream::Buffer;
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::Reader;
@@ -72,7 +73,9 @@ pub use upstream::ChecksumAlgo;
 pub use upstream::WriteChecksum;
 
 /// The crate's own way to make its services known runs before `main`, and a linker takes no such code out of a static
-/// library: the gap code-before-main.
+/// library.
+///
+/// By hand: code-before-main.
 static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
     upstream::install_default();
     Runtime::new().expect("a runtime")
@@ -105,7 +108,7 @@ pub fn spawn<F: Future<Output = ()> + Send + 'static>(future: F) {
 
 /// `op.layer(RetryLayer::new()..)`: what fails for the moment is tried again, `times` at most.
 ///
-/// By hand: generic-traits.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn with_retry(op: Operator, times: usize, first_delay: Duration) -> Operator {
     op.layer(RetryLayer::new().with_max_times(times).with_min_delay(first_delay))
@@ -113,7 +116,7 @@ pub fn with_retry(op: Operator, times: usize, first_delay: Duration) -> Operator
 
 /// `op.layer(TimeoutLayer::new()..)`: no operation takes longer.
 ///
-/// By hand: generic-traits.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn with_timeout(op: Operator, limit: Duration) -> Operator {
     op.layer(TimeoutLayer::new().with_timeout(limit).with_io_timeout(limit))
@@ -121,24 +124,8 @@ pub fn with_timeout(op: Operator, limit: Duration) -> Operator {
 
 /// `op.delete_iter(paths)`.
 ///
-/// By hand: trait-parameters.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub async fn delete_all(op: &Operator, paths: Vec<String>) -> Result<(), Error> {
     op.delete_iter(paths).await
-}
-
-/// `Buffer::from(bytes)`, which also takes a text of Blood's.
-///
-/// By hand: conversions.
-#[cfg_attr(blood, blood::visible)]
-pub fn buffer(bytes: Vec<u8>) -> Buffer {
-    bytes.into()
-}
-
-/// `buffer.slice(from..to)`.
-///
-/// By hand: trait-parameters.
-#[cfg_attr(blood, blood::visible)]
-pub fn slice(buffer: &Buffer, from: usize, to: usize) -> Buffer {
-    buffer.slice(from..to)
 }

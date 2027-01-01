@@ -84,7 +84,7 @@ test "set::tests::insert_2" {
 
 test "set::tests::insert_dup" {
     provide { indexmap.Rust } {
-        let set = indexmap.set_from<u8>([0, 2, 4, 6, 8])
+        let set = indexmap.IndexSet.from_iter<u8>([0, 2, 4, 6, 8])
         defer set.release()
         if set.get_full(0) is .Some((i, v)) {
             assert set.len() == 5
@@ -143,7 +143,7 @@ test "set::tests::shift_insert" {
         // "insert" that moves an existing entry
         let _ = set.shift_insert(0, insert[0])
         assert count(set.iter()) == insert.len()
-        assert insert[0] == indexmap.set_at(set, 0)
+        assert insert[0] == set.index_usize(0)
         i = 0
         for v in set.iter() {
             if i > 0 { assert insert[insert.len() - i] == v }
@@ -213,7 +213,7 @@ test "set::tests::replace_2" {
 
 test "set::tests::replace_dup" {
     provide { indexmap.Rust } {
-        let set = indexmap.set_from<u8>([0, 2, 4, 6, 8])
+        let set = indexmap.IndexSet.from_iter<u8>([0, 2, 4, 6, 8])
         defer set.release()
         if set.get_full(0) is .Some((i, v)) {
             assert set.len() == 5
@@ -264,10 +264,10 @@ impl std.Ord for Tagged {
 test "set::tests::replace_change" {
     provide { indexmap.Rust } {
         // Check tags to make sure it really changes
-        let set = indexmap.set_from<Tagged>([Tagged { list: [42], tag: "old" }])
+        let set = indexmap.IndexSet.from_iter<Tagged>([Tagged { list: [42], tag: "old" }])
         defer set.release()
-        let new = Tagged { list: indexmap.set_at(set, 0).list.clone(), tag: "new" }
-        assert indexmap.set_at(set, 0).tag != new.tag
+        let new = Tagged { list: set.index_usize(0).list.clone(), tag: "new" }
+        assert set.index_usize(0).tag != new.tag
         assert set.replace(move new) is .Some(replaced) && replaced.tag == "old"
     }
 }
@@ -399,7 +399,7 @@ test "set::tests::partial_eq_and_eq" {
         let _ = set_b.swap_remove(1)
         assert !set_a.eq(set_b)
 
-        let set_c = indexmap.set_from<i32>([v for v in set_b.into_iter()])
+        let set_c = indexmap.IndexSet.from_iter<i32>([v for v in set_b.into_iter()])
         defer set_c.release()
         assert !set_a.eq(set_c)
         assert !set_c.eq(set_a)
@@ -409,8 +409,8 @@ test "set::tests::partial_eq_and_eq" {
 test "set::tests::extend" {
     provide { indexmap.Rust } {
         let set = indexmap.IndexSet.new<i32>()
-        indexmap.set_extend(mut set, [1, 2, 3, 4])
-        indexmap.set_extend(mut set, [5, 6])
+        set.extend([1, 2, 3, 4])
+        set.extend([5, 6])
         let expected: Vec<i32> = [1, 2, 3, 4, 5, 6]
         assert [v for v in set.into_iter()] == expected
     }
@@ -418,13 +418,13 @@ test "set::tests::extend" {
 
 test "set::tests::comparisons" {
     provide { indexmap.Rust } {
-        let set_a = indexmap.set_from<i32>([i for i in 0..3i32])
+        let set_a = indexmap.IndexSet.from_iter<i32>([i for i in 0..3i32])
         defer set_a.release()
-        let set_b = indexmap.set_from<i32>([i for i in 3..6i32])
+        let set_b = indexmap.IndexSet.from_iter<i32>([i for i in 3..6i32])
         defer set_b.release()
-        let set_c = indexmap.set_from<i32>([i for i in 0..6i32])
+        let set_c = indexmap.IndexSet.from_iter<i32>([i for i in 0..6i32])
         defer set_c.release()
-        let set_d = indexmap.set_from<i32>([i for i in 3..9i32])
+        let set_d = indexmap.IndexSet.from_iter<i32>([i for i in 3..9i32])
         defer set_d.release()
 
         assert !set_a.is_disjoint(set_a)
@@ -459,14 +459,14 @@ priv fn check(found: Vec<i32>, expected: Vec<i32>) needs { std.test.Asserts } { 
 
 test "set::tests::iter_comparisons" {
     provide { indexmap.Rust } {
-        let set_a = indexmap.set_from<i32>([i for i in 0..3i32])
+        let set_a = indexmap.IndexSet.from_iter<i32>([i for i in 0..3i32])
         defer set_a.release()
-        let set_b = indexmap.set_from<i32>([i for i in 3..6i32])
+        let set_b = indexmap.IndexSet.from_iter<i32>([i for i in 3..6i32])
         defer set_b.release()
-        let set_c = indexmap.set_from<i32>([i for i in 0..6i32])
+        let set_c = indexmap.IndexSet.from_iter<i32>([i for i in 0..6i32])
         defer set_c.release()
         // Backwards: 8, 7, .. 3.
-        let set_d = indexmap.set_from<i32>([11 - i for i in 3..9i32])
+        let set_d = indexmap.IndexSet.from_iter<i32>([11 - i for i in 3..9i32])
         defer set_d.release()
 
         check([x for x in set_a.difference(set_a)], [])
@@ -513,62 +513,62 @@ test "set::tests::ops" {
     provide { indexmap.Rust } {
         let empty = indexmap.IndexSet.new<i32>()
         defer empty.release()
-        let set_a = indexmap.set_from<i32>([i for i in 0..3i32])
+        let set_a = indexmap.IndexSet.from_iter<i32>([i for i in 0..3i32])
         defer set_a.release()
-        let set_b = indexmap.set_from<i32>([i for i in 3..6i32])
+        let set_b = indexmap.IndexSet.from_iter<i32>([i for i in 3..6i32])
         defer set_b.release()
-        let set_c = indexmap.set_from<i32>([i for i in 0..6i32])
+        let set_c = indexmap.IndexSet.from_iter<i32>([i for i in 0..6i32])
         defer set_c.release()
         // Backwards: 8, 7, .. 3.
-        let set_d = indexmap.set_from<i32>([11 - i for i in 3..9i32])
+        let set_d = indexmap.IndexSet.from_iter<i32>([11 - i for i in 3..9i32])
         defer set_d.release()
-        let a_or_d = indexmap.set_or(set_a, set_d)
+        let a_or_d = set_a.bitor(set_d)
         defer a_or_d.release()
-        let d_without_b = indexmap.set_sub(set_d, set_b)
+        let d_without_b = set_d.sub(set_b)
         defer d_without_b.release()
-        let a_or_d_without_b = indexmap.set_or(set_a, d_without_b)
+        let a_or_d_without_b = set_a.bitor(d_without_b)
         defer a_or_d_without_b.release()
 
-        assert same(indexmap.set_and(set_a, set_a), set_a)
-        assert same(indexmap.set_or(set_a, set_a), set_a)
-        assert same(indexmap.set_xor(set_a, set_a), empty)
-        assert same(indexmap.set_sub(set_a, set_a), empty)
+        assert same(set_a.bitand(set_a), set_a)
+        assert same(set_a.bitor(set_a), set_a)
+        assert same(set_a.bitxor(set_a), empty)
+        assert same(set_a.sub(set_a), empty)
 
-        assert same(indexmap.set_and(set_a, set_b), empty)
-        assert same(indexmap.set_and(set_b, set_a), empty)
-        assert same(indexmap.set_or(set_a, set_b), set_c)
-        assert same(indexmap.set_or(set_b, set_a), set_c)
-        assert same(indexmap.set_xor(set_a, set_b), set_c)
-        assert same(indexmap.set_xor(set_b, set_a), set_c)
-        assert same(indexmap.set_sub(set_a, set_b), set_a)
-        assert same(indexmap.set_sub(set_b, set_a), set_b)
+        assert same(set_a.bitand(set_b), empty)
+        assert same(set_b.bitand(set_a), empty)
+        assert same(set_a.bitor(set_b), set_c)
+        assert same(set_b.bitor(set_a), set_c)
+        assert same(set_a.bitxor(set_b), set_c)
+        assert same(set_b.bitxor(set_a), set_c)
+        assert same(set_a.sub(set_b), set_a)
+        assert same(set_b.sub(set_a), set_b)
 
-        assert same(indexmap.set_and(set_a, set_c), set_a)
-        assert same(indexmap.set_and(set_c, set_a), set_a)
-        assert same(indexmap.set_or(set_a, set_c), set_c)
-        assert same(indexmap.set_or(set_c, set_a), set_c)
-        assert same(indexmap.set_xor(set_a, set_c), set_b)
-        assert same(indexmap.set_xor(set_c, set_a), set_b)
-        assert same(indexmap.set_sub(set_a, set_c), empty)
-        assert same(indexmap.set_sub(set_c, set_a), set_b)
+        assert same(set_a.bitand(set_c), set_a)
+        assert same(set_c.bitand(set_a), set_a)
+        assert same(set_a.bitor(set_c), set_c)
+        assert same(set_c.bitor(set_a), set_c)
+        assert same(set_a.bitxor(set_c), set_b)
+        assert same(set_c.bitxor(set_a), set_b)
+        assert same(set_a.sub(set_c), empty)
+        assert same(set_c.sub(set_a), set_b)
 
-        assert same(indexmap.set_and(set_c, set_d), set_b)
-        assert same(indexmap.set_and(set_d, set_c), set_b)
-        assert same(indexmap.set_or(set_c, set_d), a_or_d)
-        assert same(indexmap.set_or(set_d, set_c), a_or_d)
-        assert same(indexmap.set_xor(set_c, set_d), a_or_d_without_b)
-        assert same(indexmap.set_xor(set_d, set_c), a_or_d_without_b)
-        assert same(indexmap.set_sub(set_c, set_d), set_a)
-        assert same(indexmap.set_sub(set_d, set_c), d_without_b)
+        assert same(set_c.bitand(set_d), set_b)
+        assert same(set_d.bitand(set_c), set_b)
+        assert same(set_c.bitor(set_d), a_or_d)
+        assert same(set_d.bitor(set_c), a_or_d)
+        assert same(set_c.bitxor(set_d), a_or_d_without_b)
+        assert same(set_d.bitxor(set_c), a_or_d_without_b)
+        assert same(set_c.sub(set_d), set_a)
+        assert same(set_d.sub(set_c), d_without_b)
     }
 }
 
 test "set::tests::from_array" {
     provide { indexmap.Rust } {
-        let set1 = indexmap.set_from<i32>([1, 2, 3, 4])
+        let set1 = indexmap.IndexSet.from_iter<i32>([1, 2, 3, 4])
         defer set1.release()
         // `[1, 2, 3, 4].into()` in Rust, which calls the same `From`.
-        let set2 = indexmap.set_from<i32>([1, 2, 3, 4])
+        let set2 = indexmap.IndexSet.from_iter<i32>([1, 2, 3, 4])
         defer set2.release()
         assert set1.eq(set2)
     }
@@ -627,9 +627,6 @@ test "set::tests::insert_sorted" {
     }
 }
 
-/// `Err(at)`.
-priv fn missing(at: u64) -> std.Result<u64, indexmap.Missing> { .Err(indexmap.Missing { at }) }
-
 test "set::tests::binary_search" {
     provide { indexmap.Rust } {
         let set = indexmap.IndexSet.new<i32>()
@@ -638,8 +635,8 @@ test "set::tests::binary_search" {
         let _ = set.insert(300)
         let _ = set.insert(200)
         let _ = set.insert(400)
-        assert (try indexmap.set_binary_search(set, 200)) == .Ok(2)
-        assert (try indexmap.set_binary_search(set, 500)) == missing(4)
+        assert set.binary_search(200) == .Ok(2)
+        assert set.binary_search(500) == .Err(4)
     }
 }
 
@@ -665,111 +662,111 @@ test "set::tests::last" {
 }
 
 /// `set.binary_search_by(|y| y.cmp(&x))`.
-priv fn search(set: indexmap.IndexSet<i32>, x: i32) -> std.Result<u64, indexmap.Missing> needs { indexmap.Rust } {
-    try indexmap.set_binary_search_by(set, { y => std.Ord.cmp(y, x) })
+priv fn search(set: indexmap.IndexSet<i32>, x: i32) -> std.Result<u64, u64> needs { indexmap.Rust } {
+    set.binary_search_by({ y => std.Ord.cmp(y, x) })
 }
 
 test "set::tests::test_binary_search_by" {
     provide { indexmap.Rust } {
         // adapted from std's test for binary_search
-        let b = indexmap.set_from<i32>([])
-        assert search(b, 5) == missing(0)
+        let b = indexmap.IndexSet.from_iter<i32>([])
+        assert search(b, 5) == .Err(0)
         b.release()
 
-        let b = indexmap.set_from<i32>([4])
-        assert search(b, 3) == missing(0)
+        let b = indexmap.IndexSet.from_iter<i32>([4])
+        assert search(b, 3) == .Err(0)
         assert search(b, 4) == .Ok(0)
-        assert search(b, 5) == missing(1)
+        assert search(b, 5) == .Err(1)
         b.release()
 
-        let b = indexmap.set_from<i32>([1, 2, 4, 6, 8, 9])
-        assert search(b, 5) == missing(3)
+        let b = indexmap.IndexSet.from_iter<i32>([1, 2, 4, 6, 8, 9])
+        assert search(b, 5) == .Err(3)
         assert search(b, 6) == .Ok(3)
-        assert search(b, 7) == missing(4)
+        assert search(b, 7) == .Err(4)
         assert search(b, 8) == .Ok(4)
         b.release()
 
-        let b = indexmap.set_from<i32>([1, 2, 4, 5, 6, 8])
-        assert search(b, 9) == missing(6)
+        let b = indexmap.IndexSet.from_iter<i32>([1, 2, 4, 5, 6, 8])
+        assert search(b, 9) == .Err(6)
         b.release()
 
-        let b = indexmap.set_from<i32>([1, 2, 4, 6, 7, 8, 9])
+        let b = indexmap.IndexSet.from_iter<i32>([1, 2, 4, 6, 7, 8, 9])
         assert search(b, 6) == .Ok(3)
-        assert search(b, 5) == missing(3)
+        assert search(b, 5) == .Err(3)
         assert search(b, 8) == .Ok(5)
         b.release()
 
-        let b = indexmap.set_from<i32>([1, 2, 4, 5, 6, 8, 9])
-        assert search(b, 7) == missing(5)
-        assert search(b, 0) == missing(0)
+        let b = indexmap.IndexSet.from_iter<i32>([1, 2, 4, 5, 6, 8, 9])
+        assert search(b, 7) == .Err(5)
+        assert search(b, 0) == .Err(0)
         b.release()
 
-        let b = indexmap.set_from<i32>([1, 3, 3, 3, 7])
-        assert search(b, 0) == missing(0)
+        let b = indexmap.IndexSet.from_iter<i32>([1, 3, 3, 3, 7])
+        assert search(b, 0) == .Err(0)
         assert search(b, 1) == .Ok(0)
-        assert search(b, 2) == missing(1)
+        assert search(b, 2) == .Err(1)
         assert search(b, 3) is .Ok(at) && at >= 1 && at <= 2
         assert search(b, 3) is .Ok(at) && at >= 1 && at <= 2
-        assert search(b, 4) == missing(2)
-        assert search(b, 5) == missing(2)
-        assert search(b, 6) == missing(2)
+        assert search(b, 4) == .Err(2)
+        assert search(b, 5) == .Err(2)
+        assert search(b, 6) == .Err(2)
         assert search(b, 7) == .Ok(2)
-        assert search(b, 8) == missing(3)
+        assert search(b, 8) == .Err(3)
         b.release()
     }
 }
 
 /// `set.binary_search_by_key(&x, |&y| y)`.
-priv fn search_by_key(set: indexmap.IndexSet<i32>, x: i32) -> std.Result<u64, indexmap.Missing> needs { indexmap.Rust } {
-    try indexmap.set_binary_search_by_key(set, x, { y => y })
+priv fn search_by_key(set: indexmap.IndexSet<i32>, x: i32) -> std.Result<u64, u64> needs { indexmap.Rust } {
+    set.binary_search_by_key(x, { y => y })
 }
 
 test "set::tests::test_binary_search_by_key" {
     provide { indexmap.Rust } {
         // adapted from std's test for binary_search
-        let b = indexmap.set_from<i32>([])
-        assert search_by_key(b, 5) == missing(0)
+        let b = indexmap.IndexSet.from_iter<i32>([])
+        assert search_by_key(b, 5) == .Err(0)
         b.release()
 
-        let b = indexmap.set_from<i32>([4])
-        assert search_by_key(b, 3) == missing(0)
+        let b = indexmap.IndexSet.from_iter<i32>([4])
+        assert search_by_key(b, 3) == .Err(0)
         assert search_by_key(b, 4) == .Ok(0)
-        assert search_by_key(b, 5) == missing(1)
+        assert search_by_key(b, 5) == .Err(1)
         b.release()
 
-        let b = indexmap.set_from<i32>([1, 2, 4, 6, 8, 9])
-        assert search_by_key(b, 5) == missing(3)
+        let b = indexmap.IndexSet.from_iter<i32>([1, 2, 4, 6, 8, 9])
+        assert search_by_key(b, 5) == .Err(3)
         assert search_by_key(b, 6) == .Ok(3)
-        assert search_by_key(b, 7) == missing(4)
+        assert search_by_key(b, 7) == .Err(4)
         assert search_by_key(b, 8) == .Ok(4)
         b.release()
 
-        let b = indexmap.set_from<i32>([1, 2, 4, 5, 6, 8])
-        assert search_by_key(b, 9) == missing(6)
+        let b = indexmap.IndexSet.from_iter<i32>([1, 2, 4, 5, 6, 8])
+        assert search_by_key(b, 9) == .Err(6)
         b.release()
 
-        let b = indexmap.set_from<i32>([1, 2, 4, 6, 7, 8, 9])
+        let b = indexmap.IndexSet.from_iter<i32>([1, 2, 4, 6, 7, 8, 9])
         assert search_by_key(b, 6) == .Ok(3)
-        assert search_by_key(b, 5) == missing(3)
+        assert search_by_key(b, 5) == .Err(3)
         assert search_by_key(b, 8) == .Ok(5)
         b.release()
 
-        let b = indexmap.set_from<i32>([1, 2, 4, 5, 6, 8, 9])
-        assert search_by_key(b, 7) == missing(5)
-        assert search_by_key(b, 0) == missing(0)
+        let b = indexmap.IndexSet.from_iter<i32>([1, 2, 4, 5, 6, 8, 9])
+        assert search_by_key(b, 7) == .Err(5)
+        assert search_by_key(b, 0) == .Err(0)
         b.release()
 
-        let b = indexmap.set_from<i32>([1, 3, 3, 3, 7])
-        assert search_by_key(b, 0) == missing(0)
+        let b = indexmap.IndexSet.from_iter<i32>([1, 3, 3, 3, 7])
+        assert search_by_key(b, 0) == .Err(0)
         assert search_by_key(b, 1) == .Ok(0)
-        assert search_by_key(b, 2) == missing(1)
+        assert search_by_key(b, 2) == .Err(1)
         assert search_by_key(b, 3) is .Ok(at) && at >= 1 && at <= 2
         assert search_by_key(b, 3) is .Ok(at) && at >= 1 && at <= 2
-        assert search_by_key(b, 4) == missing(2)
-        assert search_by_key(b, 5) == missing(2)
-        assert search_by_key(b, 6) == missing(2)
+        assert search_by_key(b, 4) == .Err(2)
+        assert search_by_key(b, 5) == .Err(2)
+        assert search_by_key(b, 6) == .Err(2)
         assert search_by_key(b, 7) == .Ok(2)
-        assert search_by_key(b, 8) == missing(3)
+        assert search_by_key(b, 8) == .Err(3)
         b.release()
     }
 }
@@ -777,39 +774,39 @@ test "set::tests::test_binary_search_by_key" {
 test "set::tests::test_partition_point" {
     provide { indexmap.Rust } {
         // adapted from std's test for partition_point
-        let b = indexmap.set_from<i32>([])
+        let b = indexmap.IndexSet.from_iter<i32>([])
         assert b.partition_point({ x => x < 5 }) == 0
         b.release()
 
-        let b = indexmap.set_from<i32>([4])
+        let b = indexmap.IndexSet.from_iter<i32>([4])
         assert b.partition_point({ x => x < 3 }) == 0
         assert b.partition_point({ x => x < 4 }) == 0
         assert b.partition_point({ x => x < 5 }) == 1
         b.release()
 
-        let b = indexmap.set_from<i32>([1, 2, 4, 6, 8, 9])
+        let b = indexmap.IndexSet.from_iter<i32>([1, 2, 4, 6, 8, 9])
         assert b.partition_point({ x => x < 5 }) == 3
         assert b.partition_point({ x => x < 6 }) == 3
         assert b.partition_point({ x => x < 7 }) == 4
         assert b.partition_point({ x => x < 8 }) == 4
         b.release()
 
-        let b = indexmap.set_from<i32>([1, 2, 4, 5, 6, 8])
+        let b = indexmap.IndexSet.from_iter<i32>([1, 2, 4, 5, 6, 8])
         assert b.partition_point({ x => x < 9 }) == 6
         b.release()
 
-        let b = indexmap.set_from<i32>([1, 2, 4, 6, 7, 8, 9])
+        let b = indexmap.IndexSet.from_iter<i32>([1, 2, 4, 6, 7, 8, 9])
         assert b.partition_point({ x => x < 6 }) == 3
         assert b.partition_point({ x => x < 5 }) == 3
         assert b.partition_point({ x => x < 8 }) == 5
         b.release()
 
-        let b = indexmap.set_from<i32>([1, 2, 4, 5, 6, 8, 9])
+        let b = indexmap.IndexSet.from_iter<i32>([1, 2, 4, 5, 6, 8, 9])
         assert b.partition_point({ x => x < 7 }) == 5
         assert b.partition_point({ x => x < 0 }) == 0
         b.release()
 
-        let b = indexmap.set_from<i32>([1, 3, 3, 3, 7])
+        let b = indexmap.IndexSet.from_iter<i32>([1, 3, 3, 3, 7])
         assert b.partition_point({ x => x < 0 }) == 0
         assert b.partition_point({ x => x < 1 }) == 0
         assert b.partition_point({ x => x < 2 }) == 1
@@ -833,12 +830,277 @@ priv fn expect(set: indexmap.IndexSet<i32>, e: [bool; 4]) needs { indexmap.Rust,
 
 test "set::tests::is_sorted" {
     provide { indexmap.Rust } {
-        let set = indexmap.set_from<i32>([i for i in 0..10i32])
+        let set = indexmap.IndexSet.from_iter<i32>([i for i in 0..10i32])
         defer set.release()
         expect(set, [true, true, false, true])
 
-        let (old, _) = indexmap.set_replace_index(mut set, 5, -1)
-        if old is .None { std.test.fail_msg("-1 is there already") }
+        if set.replace_index(5, -1) is .Err(_) { std.test.fail_msg("-1 is there already") }
         expect(set, [false, false, false, false])
+    }
+}
+
+priv struct Item {}
+
+// Differs: Rust checks its two types in a function that is generic over iterators, and Blood has no such function.
+test "set::tests::iter_default" {
+    provide { indexmap.Rust } {
+        let items = indexmap.SetIter.default<Item>()
+        assert items.next() is .None
+        items.release()
+        let items = indexmap.SetIntoIter.default<Item>()
+        assert items.next() is .None
+        items.release()
+    }
+}
+
+priv fn expect_trivial(set: indexmap.IndexSet<i32>, e: [bool; 5]) needs { indexmap.Rust, std.test.Asserts } {
+    assert e[0] == set.is_sorted()
+    assert e[1] == set.is_sorted_by({ _, _ => true })
+    assert e[2] == set.is_sorted_by({ _, _ => false })
+    assert e[3] == set.is_sorted_by_key({ _ => 0.0f64 })
+    assert e[4] == set.is_sorted_by_key({ _ => std.f64.NAN })
+}
+
+test "set::tests::is_sorted_trivial" {
+    provide { indexmap.Rust } {
+        let set = indexmap.IndexSet.default<i32>()
+        defer set.release()
+        expect_trivial(set, [true, true, true, true, true])
+
+        let _ = set.insert(0)
+        expect_trivial(set, [true, true, true, true, true])
+
+        let _ = set.insert(1)
+        expect_trivial(set, [true, true, false, true, false])
+
+        set.reverse()
+        expect_trivial(set, [false, true, false, true, false])
+    }
+}
+
+test "set::tests::drain" {
+    provide { indexmap.Rust } {
+        let set = indexmap.IndexSet.new<i32>()
+        defer set.release()
+        let _ = set.insert(1)
+        let _ = set.insert(2)
+        let _ = set.insert(3)
+
+        let drain = set.drain(.Included(0), .Excluded(2))
+        assert indexmap_port.values(drain.as_slice()) == [1, 2]
+        drain.release()
+
+        assert set.len() == 1
+        assert indexmap_port.values(set.as_slice()) == [3]
+    }
+}
+
+test "set::tests::get_range" {
+    provide { indexmap.Rust } {
+        let set = indexmap.IndexSet.from_iter<i32>([1, 2, 3, 4, 5])
+        defer set.release()
+        assert set.get_range(.Included(0), .Excluded(3)) is .Some(slice) && indexmap_port.values(slice) == [1, 2, 3]
+        assert set.get_range(.Included(0), .Excluded(0)) is .Some(slice) && slice.len() == 0
+        assert set.get_range(.Included(2), .Excluded(1)) is .None
+    }
+}
+
+test "set::tests::retain" {
+    provide { indexmap.Rust } {
+        let set = indexmap.IndexSet.from_iter<i32>([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+        defer set.release()
+        set.retain({ x => x > 4 })
+        assert set.len() == 6
+        assert indexmap_port.values(set.as_slice()) == [5, 6, 7, 8, 9, 10]
+
+        set.retain({ _ => false })
+        assert set.len() == 0
+    }
+}
+
+test "set::tests::shift_remove_full" {
+    provide { indexmap.Rust } {
+        let set = indexmap.IndexSet.new<i32>()
+        defer set.release()
+        let _ = set.insert(10)
+        let _ = set.insert(20)
+        let _ = set.insert(30)
+        let _ = set.insert(40)
+        let _ = set.insert(50)
+
+        assert set.shift_remove_full(20) == .Some((1, 20))
+        assert set.len() == 4
+        assert indexmap_port.values(set.as_slice()) == [10, 30, 40, 50]
+
+        assert set.shift_remove_full(50) == .Some((3, 50))
+        assert set.len() == 3
+        assert indexmap_port.values(set.as_slice()) == [10, 30, 40]
+
+        assert set.shift_remove_full(60) == .None
+        assert set.len() == 3
+        assert indexmap_port.values(set.as_slice()) == [10, 30, 40]
+    }
+}
+
+test "set::tests::shift_remove_index" {
+    provide { indexmap.Rust } {
+        let set = indexmap.IndexSet.new<i32>()
+        defer set.release()
+        let _ = set.insert(10)
+        let _ = set.insert(20)
+        let _ = set.insert(30)
+        let _ = set.insert(40)
+        let _ = set.insert(50)
+
+        assert set.shift_remove_index(1) == .Some(20)
+        assert set.len() == 4
+        assert indexmap_port.values(set.as_slice()) == [10, 30, 40, 50]
+
+        assert set.shift_remove_index(1) == .Some(30)
+        assert set.len() == 3
+        assert indexmap_port.values(set.as_slice()) == [10, 40, 50]
+
+        assert set.shift_remove_index(3) == .None
+        assert set.len() == 3
+        assert indexmap_port.values(set.as_slice()) == [10, 40, 50]
+    }
+}
+
+test "set::tests::shift_take" {
+    provide { indexmap.Rust } {
+        let set = indexmap.IndexSet.new<i32>()
+        defer set.release()
+        let _ = set.insert(1)
+        let _ = set.insert(2)
+        let _ = set.insert(3)
+        let _ = set.insert(4)
+        let _ = set.insert(5)
+
+        assert set.shift_take(2) == .Some(2)
+        assert set.len() == 4
+        assert indexmap_port.values(set.as_slice()) == [1, 3, 4, 5]
+
+        assert set.shift_take(5) == .Some(5)
+        assert set.len() == 3
+        assert indexmap_port.values(set.as_slice()) == [1, 3, 4]
+
+        assert set.shift_take(5) == .None
+        assert set.len() == 3
+        assert indexmap_port.values(set.as_slice()) == [1, 3, 4]
+    }
+}
+
+test "set::tests::sort_by" {
+    provide { indexmap.Rust } {
+        let set = indexmap.IndexSet.new<i32>()
+        defer set.release()
+        let _ = set.insert(3)
+        let _ = set.insert(1)
+        let _ = set.insert(2)
+        set.sort_by({ a, b => std.Ord.cmp(a, b) })
+        assert indexmap_port.values(set.as_slice()) == [1, 2, 3]
+    }
+}
+
+test "set::tests::sort_by_cached_key" {
+    provide { indexmap.Rust } {
+        let index_set = indexmap.IndexSet.new<i32>()
+        defer index_set.release()
+        let _ = index_set.insert(3)
+        let _ = index_set.insert(1)
+        let _ = index_set.insert(2)
+        let _ = index_set.insert(0)
+        index_set.sort_by_cached_key({ x => -x })
+        assert indexmap_port.values(index_set.as_slice()) == [3, 2, 1, 0]
+    }
+}
+
+test "set::tests::sort_by_key" {
+    provide { indexmap.Rust } {
+        let index_set = indexmap.IndexSet.new<i32>()
+        defer index_set.release()
+        let _ = index_set.insert(3)
+        let _ = index_set.insert(1)
+        let _ = index_set.insert(2)
+        let _ = index_set.insert(0)
+        index_set.sort_by_key({ x => -x })
+        assert indexmap_port.values(index_set.as_slice()) == [3, 2, 1, 0]
+    }
+}
+
+test "set::tests::sort_unstable" {
+    provide { indexmap.Rust } {
+        let index_set = indexmap.IndexSet.new<i32>()
+        defer index_set.release()
+        let _ = index_set.insert(30)
+        let _ = index_set.insert(20)
+        let _ = index_set.insert(10)
+
+        index_set.sort_unstable()
+        assert indexmap_port.values(index_set.as_slice()) == [10, 20, 30]
+    }
+}
+
+test "set::tests::sort_unstable_by" {
+    provide { indexmap.Rust } {
+        let set = indexmap.IndexSet.from_iter<i32>([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+        defer set.release()
+        set.sort_unstable_by({ a, b => std.Ord.cmp(b, a) })
+        assert indexmap_port.values(set.as_slice()) == [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+    }
+}
+
+test "set::tests::sort_unstable_by_key" {
+    provide { indexmap.Rust } {
+        let index_set = indexmap.IndexSet.new<i32>()
+        defer index_set.release()
+        let _ = index_set.insert(3)
+        let _ = index_set.insert(1)
+        let _ = index_set.insert(2)
+        let _ = index_set.insert(0)
+        index_set.sort_unstable_by_key({ x => -x })
+        assert indexmap_port.values(index_set.as_slice()) == [3, 2, 1, 0]
+    }
+}
+
+test "set::tests::sorted_unstable_by" {
+    provide { indexmap.Rust } {
+        let set = indexmap.IndexSet.from_iter<i32>([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+        defer set.release()
+        set.sort_unstable_by({ a, b => std.Ord.cmp(b, a) })
+        assert indexmap_port.values(set.as_slice()) == [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+    }
+}
+
+test "set::tests::split_off" {
+    provide { indexmap.Rust } {
+        let set = indexmap.IndexSet.from_iter<i32>([1, 2, 3, 4, 5])
+        defer set.release()
+        let split_set = set.split_off(3)
+        defer split_set.release()
+
+        assert split_set.len() == 2
+        assert indexmap_port.values(split_set.as_slice()) == [4, 5]
+
+        assert set.len() == 3
+        assert indexmap_port.values(set.as_slice()) == [1, 2, 3]
+    }
+}
+
+test "set::tests::swap_take" {
+    provide { indexmap.Rust } {
+        let index_set = indexmap.IndexSet.new<i32>()
+        defer index_set.release()
+        let _ = index_set.insert(10)
+        let _ = index_set.insert(20)
+        let _ = index_set.insert(30)
+        let _ = index_set.insert(40)
+        assert index_set.len() == 4
+
+        assert index_set.swap_take(20) == .Some(20)
+        assert index_set.len() == 3
+        assert indexmap_port.values(index_set.as_slice()) == [10, 40, 30]
+
+        assert index_set.swap_take(50) == .None
     }
 }

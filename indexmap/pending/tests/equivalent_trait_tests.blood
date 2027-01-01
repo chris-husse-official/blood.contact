@@ -5,7 +5,7 @@ priv struct Pair<A, B> { first: A, second: B }
 
 test "tests/equivalent_trait.rs - test_lookup" {
     provide { indexmap.Rust } {
-        let map = indexmap.map_from<(str, str), i32>([("a", "b"), ("a", "x")], [1, 2])
+        let map = indexmap.IndexMap.from_iter<(str, str), i32>([(("a", "b"), 1), (("a", "x"), 2)])
         defer map.release()
 
         assert map.contains_key(Pair { first: "a", second: "b" })

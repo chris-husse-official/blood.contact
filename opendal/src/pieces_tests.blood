@@ -17,7 +17,7 @@ test "a writer, and a reader that looks at any part" {
                 let writer = op.writer("log/all.txt")?
                 {
                     defer writer.release()
-                    for i in 0..1000u32 { writer.write(opendal.buffer("line ${i + 1000}\n"))? }
+                    for i in 0..1000u32 { writer.write(opendal.Buffer.from_vec("line ${i + 1000}\n"))? }
                     // In memory, nobody sees the file before the writer is closed.
                     assert !is_memory || !op.exists("log/all.txt")?
                     assert writer.close()?.content_length == 10_000
@@ -40,7 +40,7 @@ test "a file as a stream of buffers" {
         let op = memory()?
         defer op.release()
         let bytes = [(i % 251).to_u8() for i in 0..1_000_000u32]
-        op.write("big.bin", opendal.buffer(bytes))?
+        op.write("big.bin", opendal.Buffer.from_vec(bytes))?
         let options = opendal.ReaderOptions.default()
         options.chunk = .Some(65_536)
         options.concurrent = 4
@@ -60,11 +60,11 @@ test "a file as a stream of buffers" {
 
 test "buffers are cut and not copied" {
     provide { opendal.Rust } {
-        let all = opendal.buffer("first,second,third")
+        let all = opendal.Buffer.from_vec("first,second,third")
         defer all.release()
         let first = all.split_to(5)
         defer first.release()
-        assert text_of(first.duplicate()) == "first" && all.len() == 13 && text_of(opendal.slice(all, 1, 7)) == "second"
+        assert text_of(first.duplicate()) == "first" && all.len() == 13 && text_of(all.slice(.Included(1), .Excluded(7))) == "second"
         all.truncate(1)
         assert text_of(all.duplicate()) == "," && !all.is_empty() && opendal.EntryMode.from_path("a/").is_dir()
     }
@@ -77,7 +77,7 @@ test "what a writer is stopped at is not there" {
                 let op = if is_memory { memory()? } else { files(dir)? }
                 defer op.release()
                 let writer = op.writer("half.txt")?
-                let written = try writer.write(opendal.buffer("half of it"))
+                let written = try writer.write(opendal.Buffer.from_vec("half of it"))
                 let stopped = try writer.abort()
                 writer.release()
                 assert written is .Ok(_)
@@ -111,7 +111,7 @@ test "many writes at once" {
         std.r#test.with_temp_dir("opendal", { dir =>
             let op = files(dir)?
             defer op.release()
-            let writes = [op.start_write("many/$i", opendal.buffer("content of $i")) for i in 0..100u32]
+            let writes = [op.start_write("many/$i", opendal.Buffer.from_vec("content of $i")) for i in 0..100u32]
             let bytes: u64 = 0
             for one in move writes { bytes += (try one.wait()).map({ move about => about.content_length }).unwrap_or(0) }
             assert bytes == 1_290

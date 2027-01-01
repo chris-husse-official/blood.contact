@@ -113,28 +113,33 @@ pub fn all(root: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// The gaps that the bridges without a port name, as `By hand: <gap>` or `the gap <gap>` in any comment.
-pub fn gaps_elsewhere(root: &Path) -> Result<BTreeSet<String>, String> {
+/// The lines `By hand: <gap>.` in the bridges of crates whose own tests are not ported: the file of each, and the gap. One
+/// with `//!` is for all that is in its file, and what stands in brackets behind the name says more.
+pub fn others_by_hand(root: &Path, gaps: &Gaps) -> Result<Vec<(String, String)>, String> {
     let entries = std::fs::read_dir(root).map_err(|error| format!("{}: {error}", root.display()))?;
-    let mut gaps = BTreeSet::new();
-    for dir in entries.flatten().map(|e| e.path()) {
-        let source = dir.join("bridge/src");
-        if dir.join("port.toml").is_file() || !source.is_dir() {
-            continue;
-        }
-        for file in blood::files(&source, "rs")? {
-            let text =
-                std::fs::read_to_string(&file).map_err(|error| format!("{}: {error}", file.display()))?;
-            let comments = text.lines().filter_map(|l| Some(l.split_once("//")?.1));
-            let named = comments.flat_map(|l| {
-                ["By hand: ", "the gap "].into_iter().filter_map(move |before| {
-                    l.split_once(before)?.1.split(|c: char| c != '-' && !c.is_ascii_lowercase()).next()
-                })
-            });
-            gaps.extend(named.map(str::to_string));
+    let dirs = entries.flatten().map(|e| e.path());
+    let dirs = dirs.filter(|d| d.join("bridge/src").is_dir() && !d.join("port.toml").is_file());
+    let mut found = Vec::new();
+    for dir in dirs {
+        for file in blood::files(&dir.join("bridge/src"), "rs")? {
+            let path = file.display().to_string();
+            let source = std::fs::read_to_string(&file).map_err(|error| format!("{path}: {error}"))?;
+            for line in source.lines().map(str::trim) {
+                let is_doc = line.starts_with("///") || line.starts_with("//!");
+                let Some((_, said)) = line.split_once("By hand: ").filter(|_| is_doc) else { continue };
+                let gap = said.split(['.', '(']).next().unwrap_or("").trim_end();
+                // A reason in words, where nothing is missing that could be built.
+                if gap.contains(' ') {
+                    continue;
+                }
+                if !gaps.contains_key(gap) {
+                    return Err(format!("{path}: it names the gap `{gap}`, which gaps.toml does not have"));
+                }
+                found.push((path.clone(), gap.to_string()));
+            }
         }
     }
-    Ok(gaps)
+    Ok(found)
 }
 
 impl Port {
@@ -581,6 +586,27 @@ mod tests {
     }
 
     #[test]
+    fn bridges_of_crates_without_a_port() {
+        let all = [
+            ("gaps.toml", GAPS),
+            ("a/port.toml", PORT),
+            ("a/bridge/src/lib.rs", BRIDGE),
+            ("b/bridge/src/lib.rs", BRIDGE),
+            ("b/bridge/src/data.rs", "//! By hand: g.\n/// `A::new`. By hand: g (`B`).\n/// By hand: it is a choice.\n"),
+        ];
+        let root = directory("others", &all);
+        let gaps = super::gaps(&root).unwrap();
+        let found = others_by_hand(&root, &gaps).unwrap();
+        assert!(
+            found.len() == 3 && found.iter().all(|(file, gap)| file.contains("/b/") && gap == "g"),
+            "{found:?}"
+        );
+        let error = others_by_hand(&root, &Gaps::new()).unwrap_err();
+        assert!(error.contains("names the gap `g`, which gaps.toml does not have"), "{error}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn a_note_explains_another_number() {
         let noted = format!("// Differs: one covers both.\ntest \"m::one\" {{ assert a.sort() }}\n{TWO}");
         assert_eq!(errors("noted", &[("a/src/m_tests.blood", &noted)]), [""; 0]);
@@ -589,23 +615,6 @@ mod tests {
             ONE.replace("map_sort", "order")
         );
         assert_eq!(errors("noted2", &[("a/src/m_tests.blood", &noted)]), [""; 0]);
-    }
-
-    #[test]
-    fn gaps_of_bridges_without_a_port() {
-        let dir = directory(
-            "elsewhere",
-            &[
-                (
-                    "a/bridge/src/lib.rs",
-                    "//! By hand: g.\n\n    /// By hand: h.\n/// `f`. By hand: i (`T`).\n// This is the gap j.\nlet x = \"the gap l\";\n",
-                ),
-                ("b/port.toml", ""),
-                ("b/bridge/src/lib.rs", "/// By hand: m.\n"),
-                ("c/src/lib.rs", "/// By hand: k.\n"),
-            ],
-        );
-        assert_eq!(gaps_elsewhere(&dir).unwrap().into_iter().collect::<Vec<_>>(), ["g", "h", "i", "j"]);
     }
 
     #[test]

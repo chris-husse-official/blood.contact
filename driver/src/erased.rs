@@ -180,6 +180,7 @@ pub const SOURCE: &str = r#"mod __blood_any {
     const SHOW: u64 = 10;
     const END_SHOWN: u64 = 11;
     const MAKE: u64 = 12;
+    const PARTIAL_CMP: u64 = 13;
 
     /// The words of a value of Blood, moved here bit by bit, and the function that knows the value. Some of the bits can be
     /// padding.
@@ -412,7 +413,7 @@ pub const SOURCE: &str = r#"mod __blood_any {
     impl<const N: usize, const P: usize> rt::cmp::PartialOrd for Any<N, P> {
         #[inline]
         fn partial_cmp(&self, other: &Self) -> rt::option::Option<rt::cmp::Ordering> {
-            rt::option::Option::Some(rt::cmp::Ord::cmp(self, other))
+            rt::cmp::PartialOrd::partial_cmp(&self.0, &other.0)
         }
     }
 
@@ -464,7 +465,12 @@ pub const SOURCE: &str = r#"mod __blood_any {
     impl<const N: usize, const P: usize> rt::cmp::PartialOrd for Bits<N, P> {
         #[inline]
         fn partial_cmp(&self, other: &Self) -> rt::option::Option<rt::cmp::Ordering> {
-            rt::option::Option::Some(rt::cmp::Ord::cmp(self, other))
+            rt::option::Option::Some(match self.ask(PARTIAL_CMP, other.address()) {
+                0 => rt::cmp::Ordering::Less,
+                1 => rt::cmp::Ordering::Equal,
+                2 => rt::cmp::Ordering::Greater,
+                _ => return rt::option::Option::None,
+            })
         }
     }
 
@@ -649,11 +655,14 @@ impl Parameter {
 }
 
 /// What a value of Blood can do in Rust: the name in the view, and the traits in Rust that ask for it.
-const TRAITS: [(&str, &[Known]); 9] = [
+const TRAITS: [(&str, &[Known]); 10] = [
     ("clone", &[Known::Lang(LangItem::Clone)]),
     ("copy", &[Known::Lang(LangItem::Copy)]),
     ("eq", &[Known::Lang(LangItem::PartialEq), Known::Named(sym::Eq)]),
-    ("ord", &[Known::Lang(LangItem::PartialOrd), Known::Named(sym::Ord)]),
+    // Blood has one trait for both, which says of a value whether it is in no order, as NaN. Only code that asks for no
+    // more than `PartialOrd` learns that.
+    ("partial_ord", &[Known::Lang(LangItem::PartialOrd)]),
+    ("ord", &[Known::Named(sym::Ord)]),
     ("hash", &[Known::Named(sym::Hash)]),
     // Blood has one text for a value.
     ("show", &[Known::Named(sym::Display), Known::Named(sym::Debug)]),
@@ -843,18 +852,17 @@ pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, 
                 let known = known(tcx, of.def_id());
                 if let (Some(name), Some(p)) = (known, parameter(tcx, ty)) {
                     found.insert((p, name));
-                    // In Rust, whatever has an order can be compared.
-                    if name == "ord" {
-                        found.insert((p, "eq"));
-                    }
+                    found.extend(implied(name).iter().map(|name| (p, *name)));
                 } else if tcx.is_diagnostic_item(sym::Any, of.def_id()) {
                     return Err(TELLS_APART.into());
                 } else if depth > 8 {
                     return Err(format!("it needs `{}`, which is too deep to follow", of.trait_ref));
                 } else {
                     // An `impl` for other types that says more about these.
-                    let of_trait = tcx.erase_and_anonymize_regions(of.trait_ref);
                     let env = generic::without_bounds();
+                    // `Self::Item` in the bound of a trait's method, say.
+                    let of_trait = tcx.erase_and_anonymize_regions(of.trait_ref);
+                    let of_trait = tcx.try_normalize_erasing_regions(env, of_trait).unwrap_or(of_trait);
                     match tcx.codegen_select_candidate(env.as_query_input(of_trait)) {
                         Ok(rustc_middle::traits::ImplSource::UserDefined(by)) => {
                             let more = tcx.predicates_of(by.impl_def_id).instantiate(tcx, by.args);
@@ -874,6 +882,15 @@ pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, 
         }
     }
     Ok(found)
+}
+
+/// What whoever has `need` has as well.
+pub fn implied(need: &str) -> &'static [&'static str] {
+    match need {
+        "ord" => &["partial_ord", "eq"],
+        "partial_ord" => &["eq"],
+        _ => &[],
+    }
 }
 
 /// Whether the text that the trait `of` gives for `ty` has the text of a value of Blood in it.
@@ -962,7 +979,13 @@ pub fn new_parameters<'tcx>(
 
 /// `K: hash, V: ..` as the parameters of a type or a function.
 pub fn named(names: &[Symbol], needs: &Needs) -> Vec<Parameter> {
-    let of = |p: usize| needs.iter().filter(|(q, _)| *q == p).map(|(_, name)| *name).collect();
+    let of = |p: usize| {
+        let mut all: BTreeSet<_> = needs.iter().filter(|(q, _)| *q == p).map(|(_, name)| *name).collect();
+        if all.contains("ord") {
+            all.remove("partial_ord");
+        }
+        all
+    };
     names
         .iter()
         .enumerate()
@@ -976,6 +999,7 @@ pub fn spelled(name: &str) -> &'static str {
         "copy" => "Copy",
         "eq" => "PartialEq",
         "ord" => "Ord",
+        "partial_ord" => "PartialOrd",
         "hash" => "Hash",
         "show" => "Display",
         "default" => "Default",
@@ -985,12 +1009,18 @@ pub fn spelled(name: &str) -> &'static str {
     }
 }
 
-/// How a call names the new parameters among those that `item` has itself, if it has some: `::<.., _>`.
+/// How a call names the parameters that `item` has itself, if it has to: `::<.., _>`. The new ones have a name, and nothing
+/// else says which list a result is that could be any.
 pub fn named_in_call<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, args: GenericArgsRef<'tcx>) -> String {
     let own = tcx.generics_of(item).own_params.iter();
     let of = own.filter_map(|p| match p.kind {
         ty::GenericParamDefKind::Type { synthetic: false, .. } => {
-            Some(parameter(tcx, args[p.index as usize].expect_ty()).map(path))
+            let ty = args[p.index as usize].expect_ty();
+            let is_list = matches!(ty.kind(), ty::Adt(adt, _) if tcx.is_diagnostic_item(sym::Vec, adt.did()));
+            let signature = tcx.fn_sig(item).instantiate_identity().skip_binder();
+            let is_used = |ty: &Ty<'tcx>| ty.walk().any(|part| part.as_type().is_some_and(|ty| ty.is_param(p.index)));
+            let is_chosen = is_list && !signature.inputs().iter().any(is_used);
+            Some(parameter(tcx, ty).map(path).or(is_chosen.then(|| "rt::vec::Vec<_>".into())))
         }
         _ => None,
     });

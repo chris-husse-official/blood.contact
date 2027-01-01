@@ -1,0 +1,57 @@
+/// The methods of traits with parameters: one name for each `impl` that fits.
+namespace formsapp;
+
+priv fn named() -> forms.Named<str> needs { forms.Rust } {
+    forms.Named.from_iter<str>([("a", "first value, which is long"), ("b", "second value, which is long")])
+}
+
+test "operators of two borrows" {
+    provide { forms.Rust } {
+        let a = forms.Bag.from_iter<str>(["one", "two", "three"])
+        defer a.release()
+        let b = forms.Bag.from_iter<str>(["two", "three", "four"])
+        defer b.release()
+        let both = a.bitand(b)
+        defer both.release()
+        assert both.len() == 2 && both.contains("two") && both.contains("three")
+        let any = a.bitor(b)
+        defer any.release()
+        assert any.len() == 4
+        any.extend(["five", "one"])
+        assert any.len() == 5
+    }
+}
+
+test "index by a number and by a text" {
+    provide { forms.Rust } {
+        let all = named()
+        defer all.release()
+        assert all.index_usize(1) == "second value, which is long"
+        assert all.index_str("a") == "first value, which is long"
+        all.index_mut(0).set("changed")
+        assert all.index_str("a") == "changed"
+        assert all.look() is .Some(last) && last == "second value, which is long"
+        assert all.neg() == -2
+        all.extend([("c", "third")])
+        assert all.neg() == -3 && all.index_str("c") == "third"
+    }
+}
+
+test "from one of several" {
+    provide { forms.Rust } {
+        let one = forms.Named.from_vec<str>(["a value", "another"])
+        defer one.release()
+        assert one.index_str("1") == "another"
+        let other = forms.Named.from_state<str>(move forms.state())
+        defer other.release()
+        assert other.len() == 0
+    }
+}
+
+test "a hash" {
+    provide { forms.Rust } {
+        let state = forms.state()
+        defer state.release()
+        assert state.hash_one("a") == state.hash_one("a") && state.hash_one("a") != state.hash_one("b")
+    }
+}

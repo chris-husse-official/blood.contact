@@ -170,7 +170,7 @@ pub async fn get_or_insert_async<K: Hash + Eq + Clone + Send + Sync, V: Clone + 
 
 /// What was not inserted.
 ///
-/// By hand: value-in-error.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn try_insert<K: Hash + Eq + Clone, V: Clone>(
     cache: &SyncCache<K, V>,

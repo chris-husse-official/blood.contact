@@ -68,7 +68,7 @@ pub fn never_clock() -> Clock {
 
 /// Why a message did not go.
 ///
-/// By hand: value-in-error.
+/// By hand: generic-data.
 #[cfg_attr(blood, blood::visible)]
 #[derive(Clone, Copy, PartialEq)]
 pub enum NotSent {
@@ -79,7 +79,7 @@ pub enum NotSent {
 
 /// The message comes back.
 ///
-/// By hand: value-in-error.
+/// By hand: generic-data.
 #[cfg_attr(blood, blood::visible)]
 pub fn send_back<T>(to: &Sender<T>, message: T) -> Option<T> {
     to.send(message).err().map(|error| error.0)
@@ -87,7 +87,7 @@ pub fn send_back<T>(to: &Sender<T>, message: T) -> Option<T> {
 
 /// The message comes back.
 ///
-/// By hand: value-in-error.
+/// By hand: generic-data.
 #[cfg_attr(blood, blood::visible)]
 pub fn try_send_back<T>(to: &Sender<T>, message: T) -> Option<(NotSent, T)> {
     to.try_send(message).err().map(|error| match error {
@@ -98,7 +98,7 @@ pub fn try_send_back<T>(to: &Sender<T>, message: T) -> Option<(NotSent, T)> {
 
 /// The message comes back.
 ///
-/// By hand: value-in-error.
+/// By hand: generic-data.
 #[cfg_attr(blood, blood::visible)]
 pub fn send_timeout_back<T>(to: &Sender<T>, message: T, timeout: Duration) -> Option<(NotSent, T)> {
     to.send_timeout(message, timeout).err().map(back)
@@ -106,7 +106,7 @@ pub fn send_timeout_back<T>(to: &Sender<T>, message: T, timeout: Duration) -> Op
 
 /// The message comes back.
 ///
-/// By hand: value-in-error.
+/// By hand: generic-data.
 #[cfg_attr(blood, blood::visible)]
 pub fn send_deadline_back<T>(to: &Sender<T>, message: T, deadline: Instant) -> Option<(NotSent, T)> {
     to.send_deadline(message, deadline).err().map(back)

@@ -158,7 +158,7 @@ impl From<upstream::ExternType> for What {
     }
 }
 
-/// `Module::new` with the text format. By hand: trait-parameters.
+/// `Module::new` with the text format. By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn module(engine: &upstream::Engine, text: &str) -> Result<upstream::Module, Failure> {
     Ok(upstream::Module::new(engine, text)?)
@@ -176,26 +176,26 @@ pub fn to_binary(text: &str) -> Result<Vec<u8>, Failure> {
     Ok(wat::parse_str(text).map_err(upstream::Error::new)?)
 }
 
-/// `Module::imports`. By hand: trait-parameters (an `impl Iterator` whose items borrow).
+/// `Module::imports`. By hand: other-instances (an `impl Iterator` whose items borrow).
 #[cfg_attr(blood, blood::visible)]
 pub fn imports(module: &upstream::Module) -> Vec<Item> {
     module.imports().map(|i| Item { module: i.module().into(), name: i.name().into(), what: i.ty().into() }).collect()
 }
 
-/// `Module::exports`. By hand: trait-parameters.
+/// `Module::exports`. By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn exports(module: &upstream::Module) -> Vec<Item> {
     module.exports().map(|e| Item { module: String::new(), name: e.name().into(), what: e.ty().into() }).collect()
 }
 
-/// `FuncType::new`. By hand: trait-parameters.
+/// `FuncType::new`. By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn func_type(engine: &upstream::Engine, params: Vec<Kind>, results: Vec<Kind>) -> Result<upstream::FuncType, Failure> {
     let types = |kinds: Vec<Kind>| kinds.into_iter().map(Kind::to_type).collect::<upstream::Result<Vec<_>>>();
     Ok(upstream::FuncType::new(engine, types(params)?, types(results)?))
 }
 
-/// `Linker::instantiate`. By hand: trait-parameters.
+/// `Linker::instantiate`. By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn instantiate<T: 'static>(linker: &Linker<T>, store: &mut Store<T>, module: &upstream::Module) -> Result<Instance, Failure> {
     Ok(linker.instantiate(store, module)?)
@@ -207,13 +207,13 @@ pub fn prepare<T: 'static>(linker: &Linker<T>, module: &upstream::Module) -> Res
     Ok(linker.instantiate_pre(module)?)
 }
 
-/// `InstancePre::instantiate`. By hand: trait-parameters.
+/// `InstancePre::instantiate`. By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn instantiate_prepared<T: 'static>(pre: &InstancePre<T>, store: &mut Store<T>) -> Result<Instance, Failure> {
     Ok(pre.instantiate(store)?)
 }
 
-/// `Linker::define` for what a store has already. By hand: trait-parameters.
+/// `Linker::define` for what a store has already. By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn define<T: 'static>(linker: &mut Linker<T>, store: &Store<T>, module: &str, name: &str, item: Extern) -> Result<(), Failure> {
     linker.define(store, module, name, item)?;
@@ -233,38 +233,38 @@ pub fn allow_shadowing<T: 'static>(linker: &mut Linker<T>, allow: bool) {
     linker.allow_shadowing(allow);
 }
 
-/// `Linker::instance`. By hand: trait-parameters.
+/// `Linker::instance`. By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn define_instance<T: 'static>(linker: &mut Linker<T>, store: &mut Store<T>, name: &str, instance: Instance) -> Result<(), Failure> {
     linker.instance(store, name, instance)?;
     Ok(())
 }
 
-/// `Extern::from`. By hand: conversions.
+/// `Extern::from`. By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn extern_of_memory(memory: Memory) -> Extern {
     memory.into()
 }
 
-/// `Extern::from`. By hand: conversions.
+/// `Extern::from`. By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn extern_of_global(global: Global) -> Extern {
     global.into()
 }
 
-/// `Extern::from`. By hand: conversions.
+/// `Extern::from`. By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn extern_of_table(table: Table) -> Extern {
     table.into()
 }
 
-/// `Extern::from`. By hand: conversions.
+/// `Extern::from`. By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn extern_of_func(func: Func) -> Extern {
     func.into()
 }
 
-/// The methods of `Instance` with a context. By hand: trait-parameters.
+/// The methods of `Instance` with a context. By hand: other-instances.
 pub trait InContext {
     fn func<T: 'static>(&self, context: &mut Context<'_, T>, name: &str) -> Option<Func>;
     fn memory<T: 'static>(&self, context: &mut Context<'_, T>, name: &str) -> Option<Memory>;
@@ -287,13 +287,13 @@ impl InContext for Instance {
     }
 }
 
-/// `Memory::new`. By hand: trait-parameters.
+/// `Memory::new`. By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn new_memory<T: 'static>(context: &mut Context<'_, T>, minimum: u32, maximum: Option<u32>) -> Result<Memory, Failure> {
     Ok(Memory::new(context, upstream::MemoryType::new(minimum, maximum))?)
 }
 
-/// The methods of `Memory` with a context. By hand: trait-parameters.
+/// The methods of `Memory` with a context. By hand: other-instances.
 pub trait MemoryIn {
     fn load<T: 'static>(&self, context: &Context<'_, T>, offset: usize, into: &mut [u8]) -> Result<(), Failure>;
     fn store<T: 'static>(&self, context: &mut Context<'_, T>, offset: usize, from: &[u8]) -> Result<(), Failure>;
@@ -321,7 +321,7 @@ impl MemoryIn for Memory {
     }
 }
 
-/// `Global::new`. By hand: trait-parameters.
+/// `Global::new`. By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn new_global<T: 'static>(context: &mut Context<'_, T>, kind: Kind, mutable: bool, value: Value) -> Result<Global, Failure> {
     let (ty, mutability) = (kind.to_type()?, if mutable { Mutability::Var } else { Mutability::Const });
@@ -329,7 +329,7 @@ pub fn new_global<T: 'static>(context: &mut Context<'_, T>, kind: Kind, mutable:
     Ok(Global::new(context, upstream::GlobalType::new(ty, mutability), value)?)
 }
 
-/// The methods of `Global` with a context. By hand: trait-parameters.
+/// The methods of `Global` with a context. By hand: other-instances.
 pub trait GlobalIn {
     fn load<T: 'static>(&self, context: &mut Context<'_, T>) -> Value;
     fn store<T: 'static>(&self, context: &mut Context<'_, T>, value: Value) -> Result<(), Failure>;
@@ -345,13 +345,13 @@ impl GlobalIn for Global {
     }
 }
 
-/// `Table::new` for functions. By hand: trait-parameters.
+/// `Table::new` for functions. By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn new_table<T: 'static>(context: &mut Context<'_, T>, minimum: u32, maximum: Option<u32>, fill: Option<Func>) -> Result<Table, Failure> {
     Ok(Table::new(context, upstream::TableType::new(RefType::FUNCREF, minimum, maximum), Ref::Func(fill))?)
 }
 
-/// The methods of `Table` with a context, for a table of functions. By hand: trait-parameters.
+/// The methods of `Table` with a context, for a table of functions. By hand: other-instances.
 pub trait TableIn {
     /// Nothing if the index is too great, or what is there is null.
     fn load<T: 'static>(&self, context: &mut Context<'_, T>, index: u64) -> Option<Func>;
@@ -375,7 +375,7 @@ impl TableIn for Table {
     }
 }
 
-/// The methods of `Func` with a context. By hand: trait-parameters.
+/// The methods of `Func` with a context. By hand: other-instances.
 pub trait FuncIn {
     /// `Func::call`, which makes as many results as the function's type has.
     fn invoke<T: 'static>(&self, context: &mut Context<'_, T>, params: Vec<Value>) -> Result<Vec<Value>, Failure>;

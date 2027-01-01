@@ -1,14 +1,20 @@
-use crate::{Bound, Missing};
-use std::cmp::Ordering;
 use std::hash::{Hash, RandomState};
-use std::iter::Zip;
+use std::ops::RangeBounds;
 use std::vec;
 use upstream::GetDisjointMutError;
 use upstream::map;
-pub use std::iter::IntoIterator;
+pub use rayon::iter::{FromParallelIterator, IntoParallelIterator, ParallelExtend};
+pub use std::cmp::PartialEq;
+pub use std::convert::From;
+pub use std::iter::{Extend, FromIterator, IntoIterator};
+pub use std::ops::{Index, IndexMut};
+pub use upstream::map::raw_entry_v1::RawEntryApiV1;
 pub use upstream::map::MutableKeys;
 
-#[cfg_attr(blood, blood::expose(traits = [MutableKeys, IntoIterator]))]
+#[cfg_attr(blood, blood::expose(traits = [
+    MutableKeys, IntoIterator, FromIterator, Extend, Index, IndexMut, RawEntryApiV1,
+    IntoParallelIterator, FromParallelIterator, ParallelExtend,
+]))]
 pub type IndexMap<K: Hash + Eq + Ord, V: PartialEq> = upstream::IndexMap<K, V>;
 
 /// The same with another hasher.
@@ -24,8 +30,8 @@ pub type MapIterMut2<'a, K, V> = map::IterMut2<'a, K, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type MapIntoIter<K, V> = map::IntoIter<K, V>;
 #[cfg_attr(blood, blood::expose)]
-pub type MapDrain<'a, K, V> = map::Drain<'a, K, V>;
-#[cfg_attr(blood, blood::expose)]
+pub type MapDrain<'a, K: Hash + Eq + Ord, V: PartialEq> = map::Drain<'a, K, V>;
+#[cfg_attr(blood, blood::expose(traits = [Index]))]
 pub type Keys<'a, K, V> = map::Keys<'a, K, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type IntoKeys<K, V> = map::IntoKeys<K, V>;
@@ -37,59 +43,33 @@ pub type ValuesMut<'a, K, V> = map::ValuesMut<'a, K, V>;
 pub type IntoValues<K, V> = map::IntoValues<K, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type MapSplice<'a, K: Hash + Eq + Ord, V: PartialEq> =
-    map::Splice<'a, Zip<vec::IntoIter<K>, vec::IntoIter<V>>, K, V, RandomState>;
+    map::Splice<'a, vec::IntoIter<(K, V)>, K, V, RandomState>;
+
+/// A slice has no size of its own: Blood has a borrow of one, or its box.
+#[cfg_attr(blood, blood::expose(traits = [Index, PartialEq]))]
+pub type MapSlice<'a, K: Hash + Eq + Ord, V: PartialEq> = &'a map::Slice<K, V>;
+#[cfg_attr(blood, blood::expose(traits = [Index, IndexMut, PartialEq]))]
+pub type MapSliceMut<'a, K: Hash + Eq + Ord, V: PartialEq> = &'a mut map::Slice<K, V>;
+#[cfg_attr(blood, blood::expose(traits = [Index, IntoIterator]))]
+pub type MapBoxedSlice<K: Hash + Eq + Ord, V: PartialEq> = Box<map::Slice<K, V>>;
 
 // All types of a family have the bounds of the map, though Rust asks for less here: a value that comes into the map through
 // an entry has only the operations that the entry's bounds name, and `eq` of the map would trap on it.
 #[cfg_attr(blood, blood::expose)]
 pub type Entry<'a, K: Hash + Eq + Ord, V: PartialEq> = map::Entry<'a, K, V>;
-#[cfg_attr(blood, blood::expose)]
+#[cfg_attr(blood, blood::expose(traits = [From]))]
 pub type OccupiedEntry<'a, K: Hash + Eq + Ord, V: PartialEq> = map::OccupiedEntry<'a, K, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type VacantEntry<'a, K: Hash + Eq + Ord, V: PartialEq> = map::VacantEntry<'a, K, V>;
-#[cfg_attr(blood, blood::expose)]
+#[cfg_attr(blood, blood::expose(traits = [From]))]
 pub type IndexedEntry<'a, K: Hash + Eq + Ord, V: PartialEq> = map::IndexedEntry<'a, K, V>;
 
-/// By hand: list-of-pairs.
+/// Whether two slices are the same place, as `std::ptr::eq` says it.
+///
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
-pub fn map_from<K: Hash + Eq + Ord, V: PartialEq>(keys: Vec<K>, values: Vec<V>) -> IndexMap<K, V> {
-    keys.into_iter().zip(values).collect()
-}
-
-/// By hand: list-of-pairs.
-#[cfg_attr(blood, blood::visible)]
-pub fn map_extend<K: Hash + Eq + Ord, V: PartialEq>(map: &mut IndexMap<K, V>, keys: Vec<K>, values: Vec<V>) {
-    map.extend(keys.into_iter().zip(values));
-}
-
-/// By hand: operators.
-#[cfg_attr(blood, blood::visible)]
-pub fn map_at<'a, K: Hash + Eq + Ord, V: PartialEq>(map: &'a IndexMap<K, V>, key: &K) -> &'a V {
-    &map[key]
-}
-
-/// By hand: operators.
-#[cfg_attr(blood, blood::visible)]
-pub fn map_at_mut<'a, K: Hash + Eq + Ord, V: PartialEq>(map: &'a mut IndexMap<K, V>, key: &K) -> &'a mut V {
-    &mut map[key]
-}
-
-/// By hand: operators.
-#[cfg_attr(blood, blood::visible)]
-pub fn map_at_index<K: Hash + Eq + Ord, V: PartialEq>(map: &IndexMap<K, V>, index: usize) -> &V {
-    &map[index]
-}
-
-/// By hand: operators.
-#[cfg_attr(blood, blood::visible)]
-pub fn map_at_index_mut<K: Hash + Eq + Ord, V: PartialEq>(map: &mut IndexMap<K, V>, index: usize) -> &mut V {
-    &mut map[index]
-}
-
-/// By hand: operators.
-#[cfg_attr(blood, blood::visible)]
-pub fn key_at<'k, K, V>(keys: &'k Keys<'_, K, V>, index: usize) -> &'k K {
-    &keys[index]
+pub fn is_same_map_slice<K: Hash + Eq + Ord, V: PartialEq>(a: MapSlice<'_, K, V>, b: MapSlice<'_, K, V>) -> bool {
+    std::ptr::eq(a, b)
 }
 
 /// By hand: other-instances.
@@ -98,61 +78,17 @@ pub fn map_eq_fnv<K: Hash + Eq + Ord, V: PartialEq>(a: &IndexMap<K, V>, b: &FnvM
     a == b
 }
 
-/// By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn map_append<K: Hash + Eq + Ord, V: PartialEq>(map: &mut IndexMap<K, V>, other: &mut IndexMap<K, V>) {
-    map.append(other);
-}
-
-/// By hand: trait-parameters.
-#[cfg_attr(blood, blood::visible)]
-pub fn map_drain<K: Hash + Eq + Ord, V: PartialEq>(
-    map: &mut IndexMap<K, V>,
-    from: Bound,
-    to: Bound,
-) -> MapDrain<'_, K, V> {
-    map.drain((from, to))
-}
-
-/// By hand: trait-parameters.
-#[cfg_attr(blood, blood::visible)]
-pub fn map_splice<K: Hash + Eq + Ord, V: PartialEq>(
-    map: &mut IndexMap<K, V>,
-    from: Bound,
-    to: Bound,
-    keys: Vec<K>,
-    values: Vec<V>,
-) -> MapSplice<'_, K, V> {
-    map.splice((from, to), keys.into_iter().zip(values))
-}
-
 /// Takes no more than `most`, and drops the iterator then.
 ///
 /// By hand: closure-in-type.
 #[cfg_attr(blood, blood::visible)]
 pub fn map_extract_if<K: Hash + Eq + Ord, V: PartialEq>(
     map: &mut IndexMap<K, V>,
-    from: Bound,
-    to: Bound,
+    range: impl RangeBounds<usize>,
     most: usize,
     pred: impl FnMut(&K, &mut V) -> bool,
-) -> (Vec<K>, Vec<V>) {
-    map.extract_if((from, to), pred).take(most).unzip()
-}
-
-/// The old key, or where the new one is already, with that key.
-///
-/// By hand: value-in-error.
-#[cfg_attr(blood, blood::visible)]
-pub fn map_replace_index<K: Hash + Eq + Ord, V: PartialEq>(
-    map: &mut IndexMap<K, V>,
-    index: usize,
-    key: K,
-) -> (Option<K>, Option<(usize, K)>) {
-    match map.replace_index(index, key) {
-        Ok(old) => (Some(old), None),
-        Err(there) => (None, Some(there)),
-    }
+) -> Vec<(K, V)> {
+    map.extract_if(range, pred).take(most).collect()
 }
 
 /// By hand: const-generics.
@@ -232,25 +168,6 @@ pub fn get_disjoint_indices_mut_3<K: Hash + Eq + Ord, V: PartialEq>(
     map.get_disjoint_indices_mut(indices).map(|[a, b, c]| (a.1, b.1, c.1))
 }
 
-/// By hand: scalar-error.
-#[cfg_attr(blood, blood::visible)]
-pub fn map_binary_search_by<K: Hash + Eq + Ord, V: PartialEq>(
-    map: &IndexMap<K, V>,
-    f: impl FnMut(&K, &V) -> Ordering,
-) -> Result<usize, Missing> {
-    map.binary_search_by(f).map_err(|at| Missing { at })
-}
-
-/// By hand: scalar-error.
-#[cfg_attr(blood, blood::visible)]
-pub fn map_binary_search_by_key<K: Hash + Eq + Ord, V: PartialEq, B: Ord>(
-    map: &IndexMap<K, V>,
-    key: &B,
-    f: impl FnMut(&K, &V) -> B,
-) -> Result<usize, Missing> {
-    map.binary_search_by_key(key, f).map_err(|at| Missing { at })
-}
-
 /// By hand: enum-of-objects.
 #[cfg_attr(blood, blood::visible)]
 pub fn occupied<K: Hash + Eq + Ord, V: PartialEq>(entry: Entry<'_, K, V>) -> Option<OccupiedEntry<'_, K, V>> {
@@ -261,16 +178,4 @@ pub fn occupied<K: Hash + Eq + Ord, V: PartialEq>(entry: Entry<'_, K, V>) -> Opt
 #[cfg_attr(blood, blood::visible)]
 pub fn vacant<K: Hash + Eq + Ord, V: PartialEq>(entry: Entry<'_, K, V>) -> Option<VacantEntry<'_, K, V>> {
     if let map::Entry::Vacant(entry) = entry { Some(entry) } else { None }
-}
-
-/// By hand: conversions.
-#[cfg_attr(blood, blood::visible)]
-pub fn indexed_from<K: Hash + Eq + Ord, V: PartialEq>(entry: OccupiedEntry<'_, K, V>) -> IndexedEntry<'_, K, V> {
-    entry.into()
-}
-
-/// By hand: conversions.
-#[cfg_attr(blood, blood::visible)]
-pub fn occupied_from<K: Hash + Eq + Ord, V: PartialEq>(entry: IndexedEntry<'_, K, V>) -> OccupiedEntry<'_, K, V> {
-    entry.into()
 }

@@ -24,13 +24,13 @@ pub type DenseSlotMapDrain<'a, V> = dense::Drain<'a, DefaultKey, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type DenseSlotMapIntoIter<V> = dense::IntoIter<DefaultKey, V>;
 
-/// By hand: operators.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn dense_at<V>(map: &DenseSlotMap<V>, key: DefaultKey) -> &V {
     &map[key]
 }
 
-/// By hand: operators.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn dense_at_mut<V>(map: &mut DenseSlotMap<V>, key: DefaultKey) -> &mut V {
     &mut map[key]
@@ -84,7 +84,7 @@ pub fn dense_from_json<V: Serialize + DeserializeOwned>(
     serde_json::from_str(text)
 }
 
-/// By hand: operators.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn saved_dense_at_mut<V: Serialize + DeserializeOwned>(
     map: &mut SavedDenseSlotMap<V>,

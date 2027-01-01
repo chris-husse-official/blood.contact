@@ -8,19 +8,6 @@ pub mod parallel;
 pub mod raw;
 pub mod set;
 
-/// Where a range starts or ends, for the functions that take any range.
-#[cfg_attr(blood, blood::expose)]
-pub type Bound = std::ops::Bound<usize>;
-
 /// Why `get_disjoint_indices_mut` gives nothing.
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::GetDisjointMutError;
-
-/// Where a value would go that a binary search didn't find.
-///
-/// By hand: scalar-error.
-#[cfg_attr(blood, blood::visible)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Missing {
-    pub at: usize,
-}

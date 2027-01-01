@@ -11,7 +11,7 @@ fn answer(ty: &FuncType, given: Result<Vec<Value>, Reason>, results: &mut [Val])
     Ok(())
 }
 
-/// `Linker::func_new`. By hand: `&[Val]` and `&mut [Val]` in the closure, whose references Blood cannot see into.
+/// `Linker::func_new`. By hand: lists-of-objects (`&[Val]` and `&mut [Val]` in the closure).
 #[cfg_attr(blood, blood::visible)]
 pub fn func_new<T: 'static>(
     linker: &mut Linker<T>,
@@ -27,7 +27,7 @@ pub fn func_new<T: 'static>(
     Ok(())
 }
 
-/// `Func::new`. By hand: as `func_new`.
+/// `Func::new`. By hand: lists-of-objects.
 #[cfg_attr(blood, blood::visible)]
 pub fn new_func<T: 'static>(
     context: &mut Context<'_, T>,
@@ -40,7 +40,7 @@ pub fn new_func<T: 'static>(
     })
 }
 
-/// `Linker::func_wrap` for each of these types. By hand: generic-traits (`IntoFunc`).
+/// `Linker::func_wrap` for each of these types. By hand: other-instances (`IntoFunc`).
 macro_rules! wraps {
     ($($name:ident($($x:ident: $ty:ty),*) -> $result:ty;)*) => { $(
         #[cfg_attr(blood, blood::visible)]

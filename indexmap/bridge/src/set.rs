@@ -1,13 +1,17 @@
-use crate::{Bound, Missing};
-use std::cmp::Ordering;
 use std::hash::{Hash, RandomState};
-use std::ops::{BitAnd, BitOr, BitXor, Sub};
+use std::ops::RangeBounds;
 use std::vec;
 use upstream::set;
-pub use std::iter::IntoIterator;
+pub use rayon::iter::{FromParallelIterator, IntoParallelIterator, IntoParallelRefIterator, ParallelExtend};
+pub use std::cmp::PartialEq;
+pub use std::iter::{Extend, FromIterator, IntoIterator};
+pub use std::ops::{BitAnd, BitOr, BitXor, Index, Sub};
 pub use upstream::set::MutableValues;
 
-#[cfg_attr(blood, blood::expose(traits = [MutableValues, IntoIterator]))]
+#[cfg_attr(blood, blood::expose(traits = [
+    MutableValues, IntoIterator, FromIterator, Extend, Index, BitAnd, BitOr, BitXor, Sub,
+    IntoParallelIterator, IntoParallelRefIterator, FromParallelIterator, ParallelExtend,
+]))]
 pub type IndexSet<T: Hash + Eq + Ord> = upstream::IndexSet<T>;
 
 /// The words of a text of Blood, where they are in it.
@@ -26,15 +30,21 @@ pub fn words(text: &str) -> Words<'_> {
 }
 
 /// The same with another hasher.
-#[cfg_attr(blood, blood::expose(methods = [default, insert, iter, len]))]
+#[cfg_attr(blood, blood::expose(methods = [default, insert, iter, len, from_iter], traits = [FromIterator]))]
 pub type FnvSet<T: Hash + Eq + Ord> = upstream::IndexSet<T, fnv::FnvBuildHasher>;
+
+/// A slice has no size of its own: Blood has a borrow of one, or its box.
+#[cfg_attr(blood, blood::expose(traits = [Index, PartialEq]))]
+pub type SetSlice<'a, T: Hash + Eq + Ord> = &'a set::Slice<T>;
+#[cfg_attr(blood, blood::expose(traits = [Index, IntoIterator]))]
+pub type SetBoxedSlice<T: Hash + Eq + Ord> = Box<set::Slice<T>>;
 
 #[cfg_attr(blood, blood::expose)]
 pub type SetIter<'a, T> = set::Iter<'a, T>;
 #[cfg_attr(blood, blood::expose)]
 pub type SetIntoIter<T> = set::IntoIter<T>;
 #[cfg_attr(blood, blood::expose)]
-pub type SetDrain<'a, T> = set::Drain<'a, T>;
+pub type SetDrain<'a, T: Hash + Eq + Ord> = set::Drain<'a, T>;
 #[cfg_attr(blood, blood::expose)]
 pub type SetSplice<'a, T: Hash + Eq + Ord> = set::Splice<'a, vec::IntoIter<T>, T, RandomState>;
 #[cfg_attr(blood, blood::expose)]
@@ -46,81 +56,10 @@ pub type Intersection<'a, T: Hash + Eq> = set::Intersection<'a, T, RandomState>;
 #[cfg_attr(blood, blood::expose)]
 pub type Union<'a, T: Hash + Eq> = set::Union<'a, T, RandomState>;
 
-/// By hand: std-collections.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_from<T: Hash + Eq + Ord>(values: Vec<T>) -> IndexSet<T> {
-    values.into_iter().collect()
-}
-
-/// By hand: std-collections.
-#[cfg_attr(blood, blood::visible)]
-pub fn fnv_set_from<T: Hash + Eq + Ord>(values: Vec<T>) -> FnvSet<T> {
-    values.into_iter().collect()
-}
-
-/// By hand: trait-parameters.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_extend<T: Hash + Eq + Ord>(set: &mut IndexSet<T>, values: Vec<T>) {
-    set.extend(values);
-}
-
-/// By hand: operators.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_at<T: Hash + Eq + Ord>(set: &IndexSet<T>, index: usize) -> &T {
-    &set[index]
-}
-
-/// By hand: operators.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_and<T: Hash + Eq + Ord + Clone>(a: &IndexSet<T>, b: &IndexSet<T>) -> IndexSet<T> {
-    a.bitand(b)
-}
-
-/// By hand: operators.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_or<T: Hash + Eq + Ord + Clone>(a: &IndexSet<T>, b: &IndexSet<T>) -> IndexSet<T> {
-    a.bitor(b)
-}
-
-/// By hand: operators.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_xor<T: Hash + Eq + Ord + Clone>(a: &IndexSet<T>, b: &IndexSet<T>) -> IndexSet<T> {
-    a.bitxor(b)
-}
-
-/// By hand: operators.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_sub<T: Hash + Eq + Ord + Clone>(a: &IndexSet<T>, b: &IndexSet<T>) -> IndexSet<T> {
-    a.sub(b)
-}
-
 /// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn set_eq_fnv<T: Hash + Eq + Ord>(a: &IndexSet<T>, b: &FnvSet<T>) -> bool {
     a == b
-}
-
-/// By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_append<T: Hash + Eq + Ord>(set: &mut IndexSet<T>, other: &mut IndexSet<T>) {
-    set.append(other);
-}
-
-/// By hand: trait-parameters.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_drain<T: Hash + Eq + Ord>(set: &mut IndexSet<T>, from: Bound, to: Bound) -> SetDrain<'_, T> {
-    set.drain((from, to))
-}
-
-/// By hand: trait-parameters.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_splice<T: Hash + Eq + Ord>(
-    set: &mut IndexSet<T>,
-    from: Bound,
-    to: Bound,
-    values: Vec<T>,
-) -> SetSplice<'_, T> {
-    set.splice((from, to), values)
 }
 
 /// Takes no more than `most`, and drops the iterator then.
@@ -129,50 +68,17 @@ pub fn set_splice<T: Hash + Eq + Ord>(
 #[cfg_attr(blood, blood::visible)]
 pub fn set_extract_if<T: Hash + Eq + Ord>(
     set: &mut IndexSet<T>,
-    from: Bound,
-    to: Bound,
+    range: impl RangeBounds<usize>,
     most: usize,
     pred: impl FnMut(&T) -> bool,
 ) -> Vec<T> {
-    set.extract_if((from, to), pred).take(most).collect()
+    set.extract_if(range, pred).take(most).collect()
 }
 
-/// The old value, or where the new one is already, with that value.
+/// Whether two slices are the same place, as `std::ptr::eq` says it.
 ///
-/// By hand: value-in-error.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
-pub fn set_replace_index<T: Hash + Eq + Ord>(
-    set: &mut IndexSet<T>,
-    index: usize,
-    value: T,
-) -> (Option<T>, Option<(usize, T)>) {
-    match set.replace_index(index, value) {
-        Ok(old) => (Some(old), None),
-        Err(there) => (None, Some(there)),
-    }
-}
-
-/// By hand: scalar-error.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_binary_search<T: Hash + Eq + Ord>(set: &IndexSet<T>, value: &T) -> Result<usize, Missing> {
-    set.binary_search(value).map_err(|at| Missing { at })
-}
-
-/// By hand: scalar-error.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_binary_search_by<T: Hash + Eq + Ord>(
-    set: &IndexSet<T>,
-    f: impl FnMut(&T) -> Ordering,
-) -> Result<usize, Missing> {
-    set.binary_search_by(f).map_err(|at| Missing { at })
-}
-
-/// By hand: scalar-error.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_binary_search_by_key<T: Hash + Eq + Ord, B: Ord>(
-    set: &IndexSet<T>,
-    key: &B,
-    f: impl FnMut(&T) -> B,
-) -> Result<usize, Missing> {
-    set.binary_search_by_key(key, f).map_err(|at| Missing { at })
+pub fn is_same_set_slice<T: Hash + Eq + Ord>(a: SetSlice<'_, T>, b: SetSlice<'_, T>) -> bool {
+    std::ptr::eq(a, b)
 }

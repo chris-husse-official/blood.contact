@@ -167,7 +167,7 @@ fn what_a_map_asks_of_its_keys() {
     let get = view["functions"].list().iter().find(|f| f["name"].str() == "get").unwrap();
     assert_eq!(get["elements"], elements("Pairs"));
     // The `impl` has the bound `K: 'a`, which every value of Blood has.
-    assert_eq!(methods(&view, "InOrder"), ["next", "duplicate"]);
+    assert_eq!(methods(&view, "InOrder"), ["next", "duplicate", "default"]);
     let next = view["functions"].list().iter().find(|f| f["name"].str() == "next").unwrap();
     assert_eq!(next["result"]["of"]["parts"].list().len(), 2);
 }
@@ -728,8 +728,8 @@ fn lists_that_are_no_values() {
         &["take a `&[T]`"],
     );
     refused(
-        "#[blood::visible] pub fn pairs<T>(values: Vec<(T, u64)>) -> usize { values.len() }",
-        &["`Vec<(T, u64)>`", "a list of its own for each part"],
+        "#[blood::visible] pub fn named<T>(values: Vec<(T, Vec<String>)>) -> usize { values.len() }",
+        &["`Vec<(T, Vec<String>)>`", "is a value of Blood"],
     );
     refused(
         "#[blood::expose] pub type Queue<T> = std::collections::VecDeque<T>;
@@ -837,6 +837,35 @@ fn what_leads_nowhere_may_ask_for_less() {
     assert!(methods(&view, "Ranked").contains(&"iter"));
 }
 
+/// A value that a function gets to look at stays with the caller. One that it can keep, or copy, does not.
+#[test]
+fn what_is_only_looked_at_gets_in_nowhere() {
+    let source = |bounds: &str, of: &str, function: &str| {
+        format!(
+            "#[repr(transparent)] pub struct Row<T>([T]);
+             impl<T> Row<T> {{ {function} }}
+             pub struct Look<'a, T>(&'a mut [T]);
+             impl<'a, T> Look<'a, T> {{
+                 pub fn row(self) -> &'a {of} Row<T> {{ unsafe {{ &mut *(self.0 as *mut [T] as *mut Row<T>) }} }}
+             }}
+             #[blood::expose] pub type Rows<'a, T: Ord> = &'a {of} Row<T>;
+             #[blood::expose] pub type List<T: Ord> = Vec<T>;
+             #[blood::expose] pub type Looks<'a, T{bounds}> = Look<'a, T>;
+             #[blood::visible] pub fn look<'a, T: Ord>(list: &'a mut List<T>) -> Looks<'a, T> {{ Look(list) }}"
+        )
+    };
+    let find = "pub fn find(&self, one: &T) -> bool where T: Ord { self.0.contains(one) }";
+    view(&source("", "", find));
+    view(&source("", "mut", find));
+    for put in [
+        "pub fn put(&mut self, one: T) where T: Ord { self.0[0] = one; self.0.sort() }",
+        "pub fn put(&mut self, one: &T) where T: Ord + Clone { self.0[0] = one.clone(); self.0.sort() }",
+    ] {
+        refused(&source("", "mut", put), &["`look`", "`T: Ord", "pub type Looks<T: "]);
+        view(&source(": Ord + Clone", "mut", put));
+    }
+}
+
 /// Code that the result keeps, for values that come later.
 #[test]
 fn what_keeps_an_order_asks_for_it() {
@@ -917,4 +946,51 @@ fn a_parameter_of_the_method_alone() {
     );
     let needs = r#"[{"name": "T", "needs": []}, {"name": "U", "needs": ["eq", "ord"]}]"#;
     assert_eq!(view["functions"].find("name", "beside")["elements"], Json::parse(needs));
+}
+
+/// A range is where it starts and where it ends, and anything that can be gone through is a list.
+#[test]
+fn parameters_that_are_any_range_or_any_list() {
+    let view = view(
+        "use std::ops::{Bound, RangeBounds};
+         #[blood::visible] pub fn cut(range: impl RangeBounds<usize>) -> Bound<u8> { let _ = range; Bound::Unbounded }
+         #[blood::visible] pub fn all<T>(all: impl IntoIterator<Item = T>) -> Vec<T> { all.into_iter().collect() }
+         pub use std::iter::Iterator;
+         #[blood::expose(traits = [Iterator], methods = [next, collect])] pub type Each<T> = std::vec::IntoIter<T>;",
+    );
+    let bound = |of: &str| format!(r#"{{"kind": "bound", "of": {{"kind": "{of}"}}}}"#);
+    let cut = view["functions"].find("name", "cut");
+    let range = format!(r#"{{"kind": "tuple", "parts": [{0}, {0}]}}"#, bound("usize"));
+    assert_eq!(cut["params"].list()[0]["type"], Json::parse(&range));
+    let list = r#"{"kind": "values", "name": "T"}"#;
+    for name in ["all", "collect"] {
+        assert_eq!(view["functions"].find("name", name)["result"], Json::parse(list), "{name}");
+    }
+}
+
+/// Lists of what has values of Blood's in it: each row has the parts one after the other.
+#[test]
+fn lists_of_pairs() {
+    let view = view(
+        "#[blood::visible] pub fn pairs<K, V>(all: Vec<(K, V)>) -> Vec<(V, Option<K>)> { all.into_iter().map(|(k, v)| (v, Some(k))).collect() }
+         #[blood::visible] pub fn labelled<T>(all: Vec<(String, T, Vec<u8>)>) -> Vec<Vec<T>> { all.into_iter().map(|x| vec![x.1]).collect() }",
+    );
+    for name in ["pairs", "labelled"] {
+        let function = view["functions"].find("name", name);
+        assert_eq!(function["params"].list()[0]["type"]["kind"].str(), "rows", "{name}");
+        assert_eq!(function["result"]["kind"].str(), "rows", "{name}");
+    }
+    let of = |ty: &str| format!("#[blood::visible] pub fn f<T>(all: {ty}) {{}}");
+    refused(&of("&Vec<(T, u8)>"), &["`all`", "list of copies", "take it by value"]);
+    refused(&of("&mut Vec<(T, u8)>"), &["`all`", "take it by value"]);
+    refused(
+        "pub enum Some<T> { One(T), All(Vec<Some<T>>) }
+         #[blood::expose] pub type Tree<T> = Some<T>;
+         #[blood::visible] pub fn f<T>(all: Vec<Tree<T>>) {}",
+        &["`all`", "`Vec<Some<T>>`"],
+    );
+    refused(
+        &format!("#[blood::visible] pub struct Obj(u8); {}", of("Vec<(T, Obj)>")),
+        &["`all`", "`Vec<(T, Obj)>`"],
+    );
 }

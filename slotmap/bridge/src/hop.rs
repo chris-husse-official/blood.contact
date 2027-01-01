@@ -25,13 +25,13 @@ pub type HopSlotMapDrain<'a, V> = hop::Drain<'a, DefaultKey, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type HopSlotMapIntoIter<V> = hop::IntoIter<DefaultKey, V>;
 
-/// By hand: operators.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn hop_at<V>(map: &HopSlotMap<V>, key: DefaultKey) -> &V {
     &map[key]
 }
 
-/// By hand: operators.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn hop_at_mut<V>(map: &mut HopSlotMap<V>, key: DefaultKey) -> &mut V {
     &mut map[key]
@@ -81,7 +81,7 @@ pub fn hop_from_json<V: Serialize + DeserializeOwned>(text: &str) -> Result<Save
     serde_json::from_str(text)
 }
 
-/// By hand: operators.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn saved_hop_at_mut<V: Serialize + DeserializeOwned>(
     map: &mut SavedHopSlotMap<V>,

@@ -45,25 +45,25 @@ pub type RocketMap<V> = SlotMap<RocketKey, V>;
 #[cfg_attr(blood, blood::expose(methods = [with_key, insert]))]
 pub type UserMap<V> = SlotMap<UserKey, V>;
 
-/// By hand: conversions.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn rocket_key_from(data: KeyData) -> RocketKey {
     data.into()
 }
 
-/// By hand: conversions.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn user_key_from(data: KeyData) -> UserKey {
     data.into()
 }
 
-/// By hand: operators.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn rocket_at<V>(map: &RocketMap<V>, key: RocketKey) -> &V {
     &map[key]
 }
 
-/// By hand: operators.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn user_at<V>(map: &UserMap<V>, key: UserKey) -> &V {
     &map[key]

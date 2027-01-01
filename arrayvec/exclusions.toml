@@ -1,7 +1,7 @@
 # The tests of arrayvec that do not pass from Blood, and why.
 
 [[gap]]
-gap = "value-in-error"
+gap = "not-replaced"
 stops = ["no method `.element` on `arrayvec.CapacityError`"]
 tests = [
     "tests/tests.rs - test_drop_in_insert",

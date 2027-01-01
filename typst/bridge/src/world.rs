@@ -178,7 +178,7 @@ impl upstream::World for World {
     }
 }
 
-/// `typst::compile`. By hand: generic in the kind of document.
+/// `typst::compile`. By hand: other-instances (the kind of document).
 #[cfg_attr(blood, blood::visible)]
 pub fn compile(world: &World) -> Result<Document, Problems> {
     let compiled = upstream::compile::<Document>(world);

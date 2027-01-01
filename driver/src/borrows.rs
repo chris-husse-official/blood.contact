@@ -56,10 +56,12 @@ fn counted<'tcx>(
     alias: Alias<'_, 'tcx>,
     ty: Ty<'tcx>,
 ) -> Result<Vec<Region<'tcx>>, String> {
-    if let ty::Ref(outer, to, _) = *ty.kind() {
-        return Ok([vec![outer], counted(tcx, alias, to)?].concat());
-    }
-    let Some((spelled, count)) = alias(ty) else { return Ok(lifetimes(tcx, ty)) };
+    let Some((spelled, count)) = alias(ty) else {
+        return match *ty.kind() {
+            ty::Ref(outer, to, _) => Ok([vec![outer], counted(tcx, alias, to)?].concat()),
+            _ => Ok(lifetimes(tcx, ty)),
+        };
+    };
     let mut found = vec![None; count];
     for (name, stands_for) in lifetimes(tcx, spelled).into_iter().zip(lifetimes(tcx, ty)) {
         let known = match name.kind() {
@@ -123,14 +125,13 @@ pub fn sources<'tcx>(
             }
             sources.extend(here);
         }
-        if sources.is_empty() {
-            let takes_closure = parameters.iter().any(|(_, shape)| matches!(shape, Shape::Closure(_)));
-            let hint = if takes_closure {
-                ". One that keeps a closure of Blood's borrows nothing: write `'static` for its lifetime there"
-            } else {
-                ""
-            };
-            return Err(format!("its result borrows from none of its parameters{hint}"));
+        // No argument has the lifetime, so the caller may choose `'static`, as for `Iter::default()`. A closure could
+        // have it in a type that is not looked at here.
+        let takes_closure = parameters.iter().any(|(_, shape)| matches!(shape, Shape::Closure(_)));
+        if sources.is_empty() && takes_closure {
+            return Err("its result borrows from none of its parameters. One that keeps a closure of Blood's borrows \
+                        nothing: write `'static` for its lifetime there"
+                .into());
         }
         all.push(sources);
     }
@@ -159,7 +160,7 @@ fn kept<'tcx>(
                 .concat())
         }
         // Copies, whatever a `Cow` among them borrows.
-        (Shape::Nested(_) | Shape::Cow(_) | Shape::Plain(Plain { kind: PlainKind::Array, .. }), _) => {
+        (Shape::Nested(_) | Shape::Cow(_) | Shape::Rows(_) | Shape::Plain(Plain { kind: PlainKind::Array, .. }), _) => {
             Ok(vec![])
         }
         _ => counted(tcx, alias, output),
@@ -182,6 +183,8 @@ fn places<'tcx>(
         _ => ty,
     };
     match *ty.kind() {
+        // A borrow with a name of its own is an object that borrows.
+        _ if alias(ty).is_some() => own(ty),
         ty::Ref(outer, to, _) => {
             Ok([vec![(outer, Source { parameter: i, lifetime: None })], own(to)?].concat())
         }

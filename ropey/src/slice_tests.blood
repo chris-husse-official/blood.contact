@@ -11,7 +11,7 @@ test "slice::tests::len_bytes_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(7), .Excluded(98))
+        let s = r.slice(.Included(7), .Excluded(98))
         assert s.len_bytes() == 105
     }
 }
@@ -20,7 +20,7 @@ test "slice::tests::len_bytes_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(43), .Excluded(43))
+        let s = r.slice(.Included(43), .Excluded(43))
         assert s.len_bytes() == 0
     }
 }
@@ -29,7 +29,7 @@ test "slice::tests::len_chars_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(7), .Excluded(98))
+        let s = r.slice(.Included(7), .Excluded(98))
         assert s.len_chars() == 91
     }
 }
@@ -38,7 +38,7 @@ test "slice::tests::len_chars_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(43), .Excluded(43))
+        let s = r.slice(.Included(43), .Excluded(43))
         assert s.len_chars() == 0
     }
 }
@@ -47,7 +47,7 @@ test "slice::tests::len_lines_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(98))
+        let s = r.slice(.Included(34), .Excluded(98))
         assert s.len_lines() == 3
     }
 }
@@ -56,7 +56,7 @@ test "slice::tests::len_lines_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
         defer r.release()
-        let s = r.slice_range(.Included(43), .Excluded(43))
+        let s = r.slice(.Included(43), .Excluded(43))
         assert s.len_lines() == 1
     }
 }
@@ -68,7 +68,7 @@ test "slice::tests::len_lines_03" {
         let r = ropey.Rope.from_str("\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n")
         defer r.release()
         for i in 0..r.len_chars() {
-            assert r.slice_range(.Unbounded, .Excluded(i)).len_lines() == 1 + ((i + 1) / 2)
+            assert r.slice(.Unbounded, .Excluded(i)).len_lines() == 1 + ((i + 1) / 2)
         }
     }
 }
@@ -79,7 +79,7 @@ test "slice::tests::len_lines_04" {
         let r = ropey.Rope.from_str("\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n")
         defer r.release()
         for i in 0..r.len_chars() {
-            assert r.slice_range(.Included(i), .Unbounded).len_lines() == 16 - (i / 2)
+            assert r.slice(.Included(i), .Unbounded).len_lines() == 16 - (i / 2)
         }
     }
 }
@@ -88,7 +88,7 @@ test "slice::tests::len_utf16_cu_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         assert s.len_utf16_cu() == 103
     }
 }
@@ -97,7 +97,7 @@ test "slice::tests::len_utf16_cu_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_EMOJI)
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         assert s.len_utf16_cu() == 111
     }
 }
@@ -106,7 +106,7 @@ test "slice::tests::len_utf16_cu_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_EMOJI)
         defer r.release()
-        let s = r.slice_range(.Included(13), .Excluded(33))
+        let s = r.slice(.Included(13), .Excluded(33))
         assert s.len_utf16_cu() == 21
     }
 }
@@ -115,7 +115,7 @@ test "slice::tests::len_utf16_cu_04" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str("🐸")
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         assert s.len_utf16_cu() == 2
     }
 }
@@ -124,7 +124,7 @@ test "slice::tests::len_utf16_cu_05" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str("")
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         assert s.len_utf16_cu() == 0
     }
 }
@@ -133,7 +133,7 @@ test "slice::tests::byte_to_char_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(88), .Excluded(102))
+        let s = r.slice(.Included(88), .Excluded(102))
         // ?  こんにちは、みんなさん
         assert s.byte_to_char(0) == 0
         assert s.byte_to_char(1) == 1
@@ -155,7 +155,7 @@ test "slice::tests::byte_to_line_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(96))
+        let s = r.slice(.Included(34), .Excluded(96))
         // 's a fine day, isn't it?\nAren't you glad \
         // we're alive?\nこんにちは、みん
         assert s.byte_to_line(0) == 0
@@ -174,7 +174,7 @@ test "slice::tests::byte_to_line_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
         defer r.release()
-        let s = r.slice_range(.Included(50), .Excluded(50))
+        let s = r.slice(.Included(50), .Excluded(50))
         assert s.byte_to_line(0) == 0
     }
 }
@@ -183,7 +183,7 @@ test "slice::tests::byte_to_line_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str("Hi there\nstranger!")
         defer r.release()
-        let s = r.slice_range(.Included(0), .Excluded(9))
+        let s = r.slice(.Included(0), .Excluded(9))
         assert s.byte_to_line(0) == 0
         assert s.byte_to_line(8) == 0
         assert s.byte_to_line(9) == 1
@@ -195,7 +195,7 @@ test "slice::tests::byte_to_line_04" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
             defer r.release()
-            let s = r.slice_range(.Included(34), .Excluded(96))
+            let s = r.slice(.Included(34), .Excluded(96))
             let _ = s.byte_to_line(79)
         })?.contains("panicked")
     }
@@ -208,7 +208,7 @@ test "slice::tests::byte_to_line_05" {
         let r = ropey.Rope.from_str("\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n")
         defer r.release()
         for i in 0..r.len_bytes() {
-            assert r.byte_slice_range(.Unbounded, .Excluded(i)).byte_to_line(i) == (i + 1) / 2
+            assert r.byte_slice(.Unbounded, .Excluded(i)).byte_to_line(i) == (i + 1) / 2
         }
     }
 }
@@ -217,7 +217,7 @@ test "slice::tests::char_to_byte_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(88), .Excluded(102))
+        let s = r.slice(.Included(88), .Excluded(102))
         // ?  こんにちは、みんなさん
         assert s.char_to_byte(0) == 0
         assert s.char_to_byte(1) == 1
@@ -233,7 +233,7 @@ test "slice::tests::char_to_line_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(96))
+        let s = r.slice(.Included(34), .Excluded(96))
         // 's a fine day, isn't it?\nAren't you glad \
         // we're alive?\nこんにちは、みん
         assert s.char_to_line(0) == 0
@@ -252,7 +252,7 @@ test "slice::tests::char_to_line_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
         defer r.release()
-        let s = r.slice_range(.Included(43), .Excluded(43))
+        let s = r.slice(.Included(43), .Excluded(43))
         assert s.char_to_line(0) == 0
     }
 }
@@ -261,7 +261,7 @@ test "slice::tests::char_to_line_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str("Hi there\nstranger!")
         defer r.release()
-        let s = r.slice_range(.Included(0), .Excluded(9))
+        let s = r.slice(.Included(0), .Excluded(9))
         assert s.char_to_line(0) == 0
         assert s.char_to_line(8) == 0
         assert s.char_to_line(9) == 1
@@ -273,7 +273,7 @@ test "slice::tests::char_to_line_04" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
             defer r.release()
-            let s = r.slice_range(.Included(34), .Excluded(96))
+            let s = r.slice(.Included(34), .Excluded(96))
             let _ = s.char_to_line(63)
         })?.contains("panicked")
     }
@@ -286,7 +286,7 @@ test "slice::tests::char_to_line_05" {
         let r = ropey.Rope.from_str("\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n")
         defer r.release()
         for i in 0..r.len_chars() {
-            assert r.slice_range(.Unbounded, .Excluded(i)).char_to_line(i) == (i + 1) / 2
+            assert r.slice(.Unbounded, .Excluded(i)).char_to_line(i) == (i + 1) / 2
         }
     }
 }
@@ -295,7 +295,7 @@ test "slice::tests::line_to_byte_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(96))
+        let s = r.slice(.Included(34), .Excluded(96))
         // 's a fine day, isn't it?\nAren't you glad \
         // we're alive?\nこんにちは、みん
         assert s.line_to_byte(0) == 0
@@ -309,7 +309,7 @@ test "slice::tests::line_to_byte_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
         defer r.release()
-        let s = r.slice_range(.Included(43), .Excluded(43))
+        let s = r.slice(.Included(43), .Excluded(43))
         assert s.line_to_byte(0) == 0
         assert s.line_to_byte(1) == 0
     }
@@ -320,7 +320,7 @@ test "slice::tests::line_to_byte_03" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
             defer r.release()
-            let s = r.slice_range(.Included(34), .Excluded(96))
+            let s = r.slice(.Included(34), .Excluded(96))
             let _ = s.line_to_byte(4)
         })?.contains("panicked")
     }
@@ -332,7 +332,7 @@ test "slice::tests::line_to_byte_04" {
         let r = ropey.Rope.from_str("\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n")
         defer r.release()
         for i in 0..r.len_bytes() {
-            assert r.byte_slice_range(.Unbounded, .Excluded(i)).line_to_byte((i + 1) / 2) == i
+            assert r.byte_slice(.Unbounded, .Excluded(i)).line_to_byte((i + 1) / 2) == i
         }
     }
 }
@@ -341,7 +341,7 @@ test "slice::tests::line_to_char_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(96))
+        let s = r.slice(.Included(34), .Excluded(96))
         assert s.line_to_char(0) == 0
         assert s.line_to_char(1) == 25
         assert s.line_to_char(2) == 54
@@ -353,7 +353,7 @@ test "slice::tests::line_to_char_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
         defer r.release()
-        let s = r.slice_range(.Included(43), .Excluded(43))
+        let s = r.slice(.Included(43), .Excluded(43))
         assert s.line_to_char(0) == 0
         assert s.line_to_char(1) == 0
     }
@@ -364,7 +364,7 @@ test "slice::tests::line_to_char_03" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
             defer r.release()
-            let s = r.slice_range(.Included(34), .Excluded(96))
+            let s = r.slice(.Included(34), .Excluded(96))
             let _ = s.line_to_char(4)
         })?.contains("panicked")
     }
@@ -376,7 +376,7 @@ test "slice::tests::line_to_char_04" {
         let r = ropey.Rope.from_str("\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n")
         defer r.release()
         for i in 0..r.len_chars() {
-            assert r.slice_range(.Unbounded, .Excluded(i)).line_to_char((i + 1) / 2) == i
+            assert r.slice(.Unbounded, .Excluded(i)).line_to_char((i + 1) / 2) == i
         }
     }
 }
@@ -385,7 +385,7 @@ test "slice::tests::char_to_utf16_cu_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str("")
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         assert s.char_to_utf16_cu(0) == 0
     }
 }
@@ -395,7 +395,7 @@ test "slice::tests::char_to_utf16_cu_02" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str("")
             defer r.release()
-            let s = r.slice_range(.Unbounded, .Unbounded)
+            let s = r.slice(.Unbounded, .Unbounded)
             let _ = s.char_to_utf16_cu(1)
         })?.contains("panicked")
     }
@@ -405,7 +405,7 @@ test "slice::tests::char_to_utf16_cu_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str("🐸")
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         assert s.char_to_utf16_cu(0) == 0
         assert s.char_to_utf16_cu(1) == 2
     }
@@ -416,7 +416,7 @@ test "slice::tests::char_to_utf16_cu_04" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str("🐸")
             defer r.release()
-            let s = r.slice_range(.Unbounded, .Unbounded)
+            let s = r.slice(.Unbounded, .Unbounded)
             let _ = s.char_to_utf16_cu(2)
         })?.contains("panicked")
     }
@@ -426,7 +426,7 @@ test "slice::tests::char_to_utf16_cu_05" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_EMOJI)
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         assert s.char_to_utf16_cu(0) == 0
         assert s.char_to_utf16_cu(12) == 12
         assert s.char_to_utf16_cu(13) == 14
@@ -445,7 +445,7 @@ test "slice::tests::char_to_utf16_cu_06" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str(SLICE_TEXT_EMOJI)
             defer r.release()
-            let s = r.slice_range(.Unbounded, .Unbounded)
+            let s = r.slice(.Unbounded, .Unbounded)
             let _ = s.char_to_utf16_cu(108)
         })?.contains("panicked")
     }
@@ -455,7 +455,7 @@ test "slice::tests::char_to_utf16_cu_07" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_EMOJI)
         defer r.release()
-        let s = r.slice_range(.Included(1), .Excluded(106))
+        let s = r.slice(.Included(1), .Excluded(106))
         assert s.char_to_utf16_cu(0) == 0
         assert s.char_to_utf16_cu(11) == 11
         assert s.char_to_utf16_cu(12) == 13
@@ -474,7 +474,7 @@ test "slice::tests::char_to_utf16_cu_08" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str(SLICE_TEXT_EMOJI)
             defer r.release()
-            let s = r.slice_range(.Included(1), .Excluded(106))
+            let s = r.slice(.Included(1), .Excluded(106))
             let _ = s.char_to_utf16_cu(106)
         })?.contains("panicked")
     }
@@ -484,7 +484,7 @@ test "slice::tests::utf16_cu_to_char_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str("")
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         assert s.utf16_cu_to_char(0) == 0
     }
 }
@@ -494,7 +494,7 @@ test "slice::tests::utf16_cu_to_char_02" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str("")
             defer r.release()
-            let s = r.slice_range(.Unbounded, .Unbounded)
+            let s = r.slice(.Unbounded, .Unbounded)
             let _ = s.utf16_cu_to_char(1)
         })?.contains("panicked")
     }
@@ -504,7 +504,7 @@ test "slice::tests::utf16_cu_to_char_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str("🐸")
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         assert s.utf16_cu_to_char(0) == 0
         assert s.utf16_cu_to_char(1) == 0
         assert s.utf16_cu_to_char(2) == 1
@@ -516,7 +516,7 @@ test "slice::tests::utf16_cu_to_char_04" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str("🐸")
             defer r.release()
-            let s = r.slice_range(.Unbounded, .Unbounded)
+            let s = r.slice(.Unbounded, .Unbounded)
             let _ = s.utf16_cu_to_char(3)
         })?.contains("panicked")
     }
@@ -526,7 +526,7 @@ test "slice::tests::utf16_cu_to_char_05" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_EMOJI)
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         assert s.utf16_cu_to_char(0) == 0
         assert s.utf16_cu_to_char(12) == 12
         assert s.utf16_cu_to_char(13) == 12
@@ -549,7 +549,7 @@ test "slice::tests::utf16_cu_to_char_06" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str(SLICE_TEXT_EMOJI)
             defer r.release()
-            let s = r.slice_range(.Unbounded, .Unbounded)
+            let s = r.slice(.Unbounded, .Unbounded)
             let _ = s.utf16_cu_to_char(112)
         })?.contains("panicked")
     }
@@ -559,7 +559,7 @@ test "slice::tests::utf16_cu_to_char_07" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_EMOJI)
         defer r.release()
-        let s = r.slice_range(.Included(1), .Excluded(106))
+        let s = r.slice(.Included(1), .Excluded(106))
         assert s.utf16_cu_to_char(0) == 0
         assert s.utf16_cu_to_char(11) == 11
         assert s.utf16_cu_to_char(12) == 11
@@ -582,7 +582,7 @@ test "slice::tests::utf16_cu_to_char_08" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str(SLICE_TEXT_EMOJI)
             defer r.release()
-            let s = r.slice_range(.Included(1), .Excluded(106))
+            let s = r.slice(.Included(1), .Excluded(106))
             let _ = s.utf16_cu_to_char(110)
         })?.contains("panicked")
     }
@@ -592,7 +592,7 @@ test "slice::tests::byte_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(100))
+        let s = r.slice(.Included(34), .Excluded(100))
         assert s.byte(0) == 116u8
         assert s.byte(10) == 32u8
         // UTF-8 encoding of 'な'.
@@ -607,7 +607,7 @@ test "slice::tests::byte_02" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str(SLICE_TEXT)
             defer r.release()
-            let s = r.slice_range(.Included(34), .Excluded(100))
+            let s = r.slice(.Included(34), .Excluded(100))
             let _ = s.byte(s.len_bytes())
         })?.contains("panicked")
     }
@@ -618,7 +618,7 @@ test "slice::tests::byte_03" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str(SLICE_TEXT)
             defer r.release()
-            let s = r.slice_range(.Included(42), .Excluded(42))
+            let s = r.slice(.Included(42), .Excluded(42))
             let _ = s.byte(0)
         })?.contains("panicked")
     }
@@ -628,7 +628,7 @@ test "slice::tests::char_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(100))
+        let s = r.slice(.Included(34), .Excluded(100))
         // t's \
         // a fine day, isn't it?  Aren't you glad \
         // we're alive?  こんにちは、みんな
@@ -644,7 +644,7 @@ test "slice::tests::char_02" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str(SLICE_TEXT)
             defer r.release()
-            let s = r.slice_range(.Included(34), .Excluded(100))
+            let s = r.slice(.Included(34), .Excluded(100))
             let _ = s.char(66)
         })?.contains("panicked")
     }
@@ -655,7 +655,7 @@ test "slice::tests::char_03" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str(SLICE_TEXT)
             defer r.release()
-            let s = r.slice_range(.Included(43), .Excluded(43))
+            let s = r.slice(.Included(43), .Excluded(43))
             let _ = s.char(0)
         })?.contains("panicked")
     }
@@ -665,7 +665,7 @@ test "slice::tests::line_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(96))
+        let s = r.slice(.Included(34), .Excluded(96))
         // "'s a fine day, isn't it?\nAren't you glad \
         //  we're alive?\nこんにちは、みん"
         let l0 = s.line(0)
@@ -690,7 +690,7 @@ test "slice::tests::line_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(59))
+        let s = r.slice(.Included(34), .Excluded(59))
         // "'s a fine day, isn't it?\n"
         assert s.line(0).eq_text("'s a fine day, isn't it?\n")
         assert s.line(1).eq_text("")
@@ -701,7 +701,7 @@ test "slice::tests::line_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str("Hi\nHi\nHi\nHi\nHi\nHi\n")
         defer r.release()
-        let s = r.slice_range(.Included(1), .Excluded(17))
+        let s = r.slice(.Included(1), .Excluded(17))
         assert s.line(0).eq_text("i\n")
         assert s.line(1).eq_text("Hi\n")
         assert s.line(2).eq_text("Hi\n")
@@ -715,7 +715,7 @@ test "slice::tests::line_04" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
         defer r.release()
-        let s = r.slice_range(.Included(43), .Excluded(43))
+        let s = r.slice(.Included(43), .Excluded(43))
         assert s.line(0).eq_text("")
     }
 }
@@ -725,7 +725,7 @@ test "slice::tests::line_05" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
             defer r.release()
-            let s = r.slice_range(.Included(34), .Excluded(96))
+            let s = r.slice(.Included(34), .Excluded(96))
             let _ = s.line(3)
         })?.contains("panicked")
     }
@@ -735,7 +735,7 @@ test "slice::tests::line_06" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str("1\n2\n3\n4\n5\n6\n7\n8")
         defer r.release()
-        let s = r.slice_range(.Included(1), .Excluded(11))
+        let s = r.slice(.Included(1), .Excluded(11))
         // "\n2\n3\n4\n5\n6"
         assert s.line(0).len_lines() == 2
         assert s.line(1).len_lines() == 2
@@ -750,7 +750,7 @@ test "slice::tests::chunk_at_byte" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(96))
+        let s = r.slice(.Included(34), .Excluded(96))
         let text: view str = SLICE_TEXT_LINES[34..112]
         // "'s a fine day, isn't it?\nAren't you glad \
         //  we're alive?\nこんにちは、みん"
@@ -777,7 +777,7 @@ test "slice::tests::chunk_at_char" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(96))
+        let s = r.slice(.Included(34), .Excluded(96))
         let text: view str = SLICE_TEXT_LINES[34..112]
         // "'s a fine day, isn't it?\nAren't you glad \
         //  we're alive?\nこんにちは、みん"
@@ -804,7 +804,7 @@ test "slice::tests::chunk_at_line_break" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(96))
+        let s = r.slice(.Included(34), .Excluded(96))
         let text: view str = SLICE_TEXT_LINES[34..112]
         // "'s a fine day, isn't it?\nAren't you glad \
         //  we're alive?\nこんにちは、みん"
@@ -840,8 +840,8 @@ test "slice::tests::slice_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s1 = r.slice_range(.Unbounded, .Unbounded)
-        let s2 = s1.slice_range(.Unbounded, .Unbounded)
+        let s1 = r.slice(.Unbounded, .Unbounded)
+        let s2 = s1.slice(.Unbounded, .Unbounded)
         assert s2.eq_text(SLICE_TEXT)
     }
 }
@@ -850,8 +850,8 @@ test "slice::tests::slice_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s1 = r.slice_range(.Included(5), .Excluded(43))
-        let s2 = s1.slice_range(.Included(3), .Excluded(25))
+        let s1 = r.slice(.Included(5), .Excluded(43))
+        let s2 = s1.slice(.Included(3), .Excluded(25))
         assert s2.eq_text(SLICE_TEXT[8..30])
     }
 }
@@ -860,8 +860,8 @@ test "slice::tests::slice_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s1 = r.slice_range(.Included(31), .Excluded(97))
-        let s2 = s1.slice_range(.Included(7), .Excluded(64))
+        let s1 = r.slice(.Included(31), .Excluded(97))
+        let s2 = s1.slice(.Included(7), .Excluded(64))
         assert s2.eq_text(SLICE_TEXT[38..103])
     }
 }
@@ -871,8 +871,8 @@ test "slice::tests::slice_06" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str(SLICE_TEXT)
             defer r.release()
-            let s = r.slice_range(.Included(5), .Excluded(43))
-            let _ = s.slice_range(.Included(21), .Excluded(20))
+            let s = r.slice(.Included(5), .Excluded(43))
+            let _ = s.slice(.Included(21), .Excluded(20))
             // Wrong ordering on purpose.
         })?.contains("panicked")
     }
@@ -883,8 +883,8 @@ test "slice::tests::slice_07" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str(SLICE_TEXT)
             defer r.release()
-            let s = r.slice_range(.Included(5), .Excluded(43))
-            let _ = s.slice_range(.Included(37), .Excluded(39))
+            let s = r.slice(.Included(5), .Excluded(43))
+            let _ = s.slice(.Included(37), .Excluded(39))
         })?.contains("panicked")
     }
 }
@@ -893,8 +893,8 @@ test "slice::tests::byte_slice_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s1 = r.byte_slice_range(.Unbounded, .Unbounded)
-        let s2 = s1.byte_slice_range(.Unbounded, .Unbounded)
+        let s1 = r.byte_slice(.Unbounded, .Unbounded)
+        let s2 = s1.byte_slice(.Unbounded, .Unbounded)
         assert s2.eq_text(SLICE_TEXT)
     }
 }
@@ -903,8 +903,8 @@ test "slice::tests::byte_slice_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s1 = r.byte_slice_range(.Included(50), .Excluded(118))
-        let s2 = s1.byte_slice_range(.Included(3), .Excluded(25))
+        let s1 = r.byte_slice(.Included(50), .Excluded(118))
+        let s2 = s1.byte_slice(.Included(3), .Excluded(25))
         assert s2.eq_text(SLICE_TEXT[53..75])
     }
 }
@@ -913,8 +913,8 @@ test "slice::tests::byte_slice_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s1 = r.byte_slice_range(.Included(50), .Excluded(118))
-        let s2 = s1.byte_slice_range(.Included(7), .Excluded(65))
+        let s1 = r.byte_slice(.Included(50), .Excluded(118))
+        let s2 = s1.byte_slice(.Included(7), .Excluded(65))
         assert s2.eq_text(SLICE_TEXT[57..115])
     }
 }
@@ -924,8 +924,8 @@ test "slice::tests::byte_slice_06" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str(SLICE_TEXT)
             defer r.release()
-            let s = r.byte_slice_range(.Included(50), .Excluded(118))
-            let _ = s.byte_slice_range(.Included(21), .Excluded(20))
+            let s = r.byte_slice(.Included(50), .Excluded(118))
+            let _ = s.byte_slice(.Included(21), .Excluded(20))
             // Wrong ordering on purpose.
         })?.contains("panicked")
     }
@@ -936,8 +936,8 @@ test "slice::tests::byte_slice_07" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str(SLICE_TEXT)
             defer r.release()
-            let s = r.byte_slice_range(.Included(50), .Excluded(85))
-            let _ = s.byte_slice_range(.Included(35), .Excluded(36))
+            let s = r.byte_slice(.Included(50), .Excluded(85))
+            let _ = s.byte_slice(.Included(35), .Excluded(36))
         })?.contains("panicked")
     }
 }
@@ -947,9 +947,9 @@ test "slice::tests::byte_slice_08" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str(SLICE_TEXT)
             defer r.release()
-            let s = r.byte_slice_range(.Included(50), .Excluded(118))
+            let s = r.byte_slice(.Included(50), .Excluded(118))
             // Not a char boundary.
-            let _ = s.byte_slice_range(.Unbounded, .Excluded(43))
+            let _ = s.byte_slice(.Unbounded, .Excluded(43))
         })?.contains("panicked")
     }
 }
@@ -959,9 +959,9 @@ test "slice::tests::byte_slice_09" {
         assert ropey_port.panicked({ =>
             let r = ropey.Rope.from_str(SLICE_TEXT)
             defer r.release()
-            let s = r.byte_slice_range(.Included(50), .Excluded(118))
+            let s = r.byte_slice(.Included(50), .Excluded(118))
             // Not a char boundary.
-            let _ = s.byte_slice_range(.Included(43), .Unbounded)
+            let _ = s.byte_slice(.Included(43), .Unbounded)
         })?.contains("panicked")
     }
 }
@@ -970,7 +970,7 @@ test "slice::tests::eq_str_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let slice = r.slice_range(.Unbounded, .Unbounded)
+        let slice = r.slice(.Unbounded, .Unbounded)
         assert slice.eq_text(SLICE_TEXT)
         assert slice.eq_text(SLICE_TEXT)
     }
@@ -980,7 +980,7 @@ test "slice::tests::eq_str_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let slice = r.slice_range(.Included(0), .Excluded(20))
+        let slice = r.slice(.Included(0), .Excluded(20))
         assert !slice.eq_text(SLICE_TEXT)
         assert !slice.eq_text(SLICE_TEXT)
     }
@@ -990,9 +990,9 @@ test "slice::tests::eq_str_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        r.remove_range(.Included(20), .Excluded(21))
+        r.remove(.Included(20), .Excluded(21))
         r.insert(20, "z")
-        let slice = r.slice_range(.Unbounded, .Unbounded)
+        let slice = r.slice(.Unbounded, .Unbounded)
         assert !slice.eq_text(SLICE_TEXT)
         assert !slice.eq_text(SLICE_TEXT)
     }
@@ -1002,7 +1002,7 @@ test "slice::tests::eq_str_04" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let slice = r.slice_range(.Unbounded, .Unbounded)
+        let slice = r.slice(.Unbounded, .Unbounded)
         let s = SLICE_TEXT.clone()
         assert slice.eq_string(s.clone())
         assert slice.eq_string(s.clone())
@@ -1013,7 +1013,7 @@ test "slice::tests::eq_rope_slice_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(43), .Excluded(43))
+        let s = r.slice(.Included(43), .Excluded(43))
         assert s.eq(s)
     }
 }
@@ -1022,8 +1022,8 @@ test "slice::tests::eq_rope_slice_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s1 = r.slice_range(.Included(43), .Excluded(97))
-        let s2 = r.slice_range(.Included(43), .Excluded(97))
+        let s1 = r.slice(.Included(43), .Excluded(97))
+        let s2 = r.slice(.Included(43), .Excluded(97))
         assert s1.eq(s2)
     }
 }
@@ -1032,8 +1032,8 @@ test "slice::tests::eq_rope_slice_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s1 = r.slice_range(.Included(43), .Excluded(43))
-        let s2 = r.slice_range(.Included(43), .Excluded(45))
+        let s1 = r.slice(.Included(43), .Excluded(43))
+        let s2 = r.slice(.Included(43), .Excluded(45))
         assert !s1.eq(s2)
     }
 }
@@ -1042,8 +1042,8 @@ test "slice::tests::eq_rope_slice_04" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s1 = r.slice_range(.Included(43), .Excluded(45))
-        let s2 = r.slice_range(.Included(43), .Excluded(43))
+        let s1 = r.slice(.Included(43), .Excluded(45))
+        let s2 = r.slice(.Included(43), .Excluded(43))
         assert !s1.eq(s2)
     }
 }
@@ -1052,7 +1052,7 @@ test "slice::tests::eq_rope_slice_05" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str("")
         defer r.release()
-        let s = r.slice_range(.Included(0), .Excluded(0))
+        let s = r.slice(.Included(0), .Excluded(0))
         assert s.eq(s)
     }
 }
@@ -1063,11 +1063,11 @@ test "slice::tests::cmp_rope_slice_01" {
         defer r1.release()
         let r2 = ropey.Rope.from_str("abcdefghijklmnopqrstuvwxyz")
         defer r2.release()
-        let s1 = r1.slice_range(.Unbounded, .Unbounded)
-        let s2 = r2.slice_range(.Unbounded, .Unbounded)
+        let s1 = r1.slice(.Unbounded, .Unbounded)
+        let s2 = r2.slice(.Unbounded, .Unbounded)
         assert s1.cmp(s2) == .Equal
-        assert s1.slice_range(.Unbounded, .Excluded(24)).cmp(s2) == .Less
-        assert s1.cmp(s2.slice_range(.Unbounded, .Excluded(24))) == .Greater
+        assert s1.slice(.Unbounded, .Excluded(24)).cmp(s2) == .Less
+        assert s1.cmp(s2.slice(.Unbounded, .Excluded(24))) == .Greater
     }
 }
 
@@ -1077,8 +1077,8 @@ test "slice::tests::cmp_rope_slice_02" {
         defer r1.release()
         let r2 = ropey.Rope.from_str("abcdefghijklmnopqrstuvwxyz")
         defer r2.release()
-        let s1 = r1.slice_range(.Unbounded, .Unbounded)
-        let s2 = r2.slice_range(.Unbounded, .Unbounded)
+        let s1 = r1.slice(.Unbounded, .Unbounded)
+        let s2 = r2.slice(.Unbounded, .Unbounded)
         assert s1.cmp(s2) == .Greater
         assert s2.cmp(s1) == .Less
     }
@@ -1088,7 +1088,7 @@ test "slice::tests::to_string_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let slc = r.slice_range(.Unbounded, .Unbounded)
+        let slc = r.slice(.Unbounded, .Unbounded)
         let s = slc.into_string()
         assert r.eq_string(s.clone())
         assert slc.eq_string(s.clone())
@@ -1099,7 +1099,7 @@ test "slice::tests::to_string_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let slc = r.slice_range(.Included(0), .Excluded(24))
+        let slc = r.slice(.Included(0), .Excluded(24))
         let s = slc.into_string()
         assert slc.eq_string(s.clone())
     }
@@ -1109,7 +1109,7 @@ test "slice::tests::to_string_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let slc = r.slice_range(.Included(13), .Excluded(89))
+        let slc = r.slice(.Included(13), .Excluded(89))
         let s = slc.into_string()
         assert slc.eq_string(s.clone())
     }
@@ -1119,7 +1119,7 @@ test "slice::tests::to_string_04" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let slc = r.slice_range(.Included(13), .Excluded(41))
+        let slc = r.slice(.Included(13), .Excluded(41))
         let s = slc.into_string()
         assert slc.eq_string(s.clone())
     }
@@ -1129,7 +1129,7 @@ test "slice::tests::to_cow_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(13), .Excluded(83))
+        let s = r.slice(.Included(13), .Excluded(83))
         let cow = s.into_cow()
         assert s.eq_cow(cow)
     }
@@ -1139,7 +1139,7 @@ test "slice::tests::to_cow_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(13), .Excluded(14))
+        let s = r.slice(.Included(13), .Excluded(14))
         let cow = s.into_cow()
         // Make sure it's borrowed.
         if !s.into_cow_borrows() { std.test.fail_msg("Small Cow conversions should result in a borrow.") }
@@ -1152,7 +1152,7 @@ test "slice::tests::hash_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str("Hello there!")
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         assert r.hash() == s.hash()
     }
 }

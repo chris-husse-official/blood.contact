@@ -36,7 +36,7 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 | `blood::expose` | `pub use` of a type or function of another crate, `pub type` | What can cross comes along. The rest is left out **with a note** |
 | `blood::skip` | a public method of a `visible` type | Left out on purpose |
 | `expose(methods = [a, b])` | as `expose` | Only these. One that cannot cross is a compile error |
-| `expose(traits = [A, B])` | as `expose` | Also the methods of these traits. They have to be in scope (`pub use`) and have no parameters of their own |
+| `expose(traits = [A, B])` | as `expose` | Also the methods of these traits. They have to be in scope (`pub use`). One with parameters, as `Index` or `From`, gives a method for each `impl` that fits: see below |
 | `visible(data)`, `expose(data)` | as above | The type crosses by value, with every type that it reaches. A part that Blood cannot see into is an error that names the path to it |
 | `expose(as = Num)` | `pub use` of a type | Inside data, `Num` stands for it. Needs `From<&Theirs> for Num`, and `From<Num> for Theirs` if a function takes one: without that, only results can have it |
 | `expose(exact = [u64])` | `pub type` with a type parameter | Real instances for these whole numbers, as fast as in Rust. Each one multiplies the time to build |
@@ -47,9 +47,16 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 
 - **A generic type needs a name with its parameters**, `pub type Table<K: Hash + Eq, V> = IndexMap<K, V>;`, and so does each of its iterators, guards and
   entries. The bounds written there are the bounds in Blood. What puts values into a container has to ask for the same as the container (section 6).
+- **A type without a size**, as a slice type of the crate, has no values of its own. Name what leads to it: `pub type MapSlice<'a, K, V> = &'a map::Slice<K, V>;`, and `&'a mut` and `Box` of it if the crate
+  gives them. Each has the methods that it can have in Rust. The `&` is copied freely and has no `release`. The other two end with one.
 - Every exposed type gets these methods from its `impl`s: `next` (`Iterator`), `to_string` (`Display`), `duplicate` (`Clone`), `eq`, `cmp`, `hash`, `default`,
   `from_str`.
-- What is generic over a trait that Blood has no values for (`impl RangeBounds`, `impl IntoResponse`) needs a free function by hand.
+- **A trait with parameters** (`traits = [Index, FromIterator, Extend, BitAnd, From]`) is looked up by its `impl`s, those for a borrow of the type included. One `impl`
+  keeps the name of the method: `a.bitand(b)`, `IndexSet.from_iter<i32>([1, 2])`, `map.extend([(1, "a")])`. Of several, each says what it is for: `map.index_usize(0)`, `map.index_k(key)`.
+  Where there is one for values and one for borrows, Blood gets the one for borrows. All ranges are one: `index_range`.
+- **A parameter that can be many types** gets one that serves: a text for `impl AsRef<str>`, `Into<String>` or `Display`, a list for `impl IntoIterator<Item = T>`, and for
+  `impl RangeBounds<usize>` two arguments, where it starts and where it ends: `map.drain(.Included(1), .Unbounded)`. `collect` of an iterator gives a list. What is generic over
+  another trait (`impl IntoResponse`) needs a free function by hand.
 - `cargo blood build` prints what it leaves out and why, and the view has the same list under `skipped`.
 
 ## 3. How a Rust type looks in Blood
@@ -65,7 +72,8 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 | a `Copy` type with private fields | a `Copy` struct that holds its bytes |
 | `&T`, `&mut T` of an object, as a result | `TRef` (copies, no release), `TMut` (has to be released) |
 | `Result<T, E>` | `T`, and the function `fails { E }` |
-| `E` that is data | the same struct or enum; any other error is `E { message: str }`, its `Display` |
+| `E` that is a struct or enum of data | the same struct or enum. Any other error that can cross makes the function give a `std.Result<T, E>`, and one that cannot is `E { message: str }`, its `Display` |
+| `&Slice`, `&mut Slice`, `Box<Slice>` of a type without a size | what the bridge calls each: the first is copied freely, the others end with `release` |
 | `X<'a>` that borrows from an argument | a value that the checker ties to that argument |
 | an iterator: anything with `next(&mut self) -> Option<X>` | works in `for`, which also ends it |
 | `T`, a type parameter | any type of Blood that is `Portable`, `Shareable`, `Storable`, and objects that are `Send + Sync` |
@@ -81,7 +89,7 @@ A method or function called `copy` or `clone`, and a method `release` of an obje
 
 Operators and traits of Blood do not apply to objects: it is `a.eq(b)`, `a.to_string()`, `a.duplicate()`. The message for `a == b` says so.
 
-Bounds of a type parameter: `Clone` is `std.Clone`, `Eq` `std.Eq`, `Ord` `std.Ord`, `Hash` `std.Hash`, `Debug` and `Display` both `std.Show`, `Default` `std.Default`, `Copy`
+Bounds of a type parameter: `Clone` is `std.Clone`, `Eq` `std.Eq`, `Ord` and `PartialOrd` `std.Ord` (code that asks for `PartialOrd` alone sees that a NaN is in no order), `Hash` `std.Hash`, `Debug` and `Display` both `std.Show`, `Default` `std.Default`, `Copy`
 `std.Copy`, serde's `std.Serde`. Without `Clone`, a value may be one that has to be ended: `std.Ends`, which objects have and `@derive(std.Ends)` gives.
 
 ### Where each kind can stand
@@ -103,19 +111,21 @@ take what a result takes, an `async` function what a function takes, a closure t
 | `&Object` | y | y | - | y | y | - | y | - |
 | `&mut Object` | y | - | - | y | - | - | y | - |
 | object that borrows, `X<'a>` | y | y | - | y | y | - | y | - |
-| `T`, `Vec<T>` | y | y | y | y | y | `T` only | y | y |
-| `(T, u32)`, `[T; 2]` | y | y | y | y | y | - | y | y |
+| `T`, `Vec<T>` | y | y | y | y | y | y | y | y |
+| `(T, u32)`, `(T, String)`, `[T; 2]`, `Bound<T>` | y | y | y | y | y | y | y | y |
+| `Vec<(K, V)>`, `Vec<Vec<T>>`, `Vec<(String, T)>` | y | y | y | y | y | y | y | y |
 | `&T` | y | - | - | y | y | - | y | - |
 | `&mut T` | - | - | - | y | y | - | y | - |
 | `&[T]` | y | y | - | y | y | - | y | - |
 | `&mut [T]`, `&mut Vec<T>` | y | - | - | - | - | - | - | - |
 | `S` with serde alone | y | y | - | y | y | y | - | - |
 | `Vec<S>` | y | - | - | y | y | - | - | - |
-| `Vec<(T, u32)>`, `Vec<Object>`, `&[Object]`, `Box<Object>`, `Arc<Object>`, `Vec<&str>`, `u128`, `&Path`, `Range`, `NonZero` | - | - | - | - | - | - | - | - |
+| `Vec<Object>`, `&Vec<(T, u32)>`, `&[Object]`, `Box<Object>`, `Arc<Object>`, `Vec<&str>`, `u128`, `&Path`, `Range`, `NonZero` | - | - | - | - | - | - | - | - |
 
 A `&[&str]` is a list of texts in Blood (`frame.select_columns(["a", "b"])`), made for the call, so nothing that the function gives back or keeps may borrow from it.
 
-As the error of a `Result`, data and `T` cross as they are, and an error of another crate as its text. An object, a list of plain structs and a tuple with a `T` in it cannot be one.
+The error of a `Result` can be whatever its value can be, if it owns all it has. A struct or an enum with a name is what the Blood function `fails` with. For any other error, as the number of `binary_search`, a `T`, a tuple or an object, it gives a
+`std.Result<T, E>`. An error that cannot cross, as one of another crate, crosses as its text.
 
 `e2e/kinds` tests kinds inside tuples, arrays and options in 21 places; `just kinds` makes more of them. What it refuses is listed with reasons in
 `target/e2e/kinds/refused.tsv`.

@@ -3,7 +3,7 @@ namespace indexmap_port
 test "src/set.rs - set::IndexSet (line 80)" {
     provide { indexmap.Rust } {
         // Collects which letters appear in a sentence.
-        let letters = indexmap.set_from<u32>([code(ch) for ch in "a short treatise on fungi".chars()])
+        let letters = indexmap.IndexSet.from_iter<u32>([code(ch) for ch in "a short treatise on fungi".chars()])
         defer letters.release()
 
         assert letters.contains('s')
@@ -15,8 +15,8 @@ test "src/set.rs - set::IndexSet (line 80)" {
 
 test "src/set.rs - set::IndexSet<T,S>::extract_if (line 285)" {
     provide { indexmap.Rust } {
-        let set = indexmap.set_from<i32>([x for x in 0..8i32])
-        let extracted = indexmap.set_from(indexmap.set_extract_if(mut set, .Unbounded, .Unbounded, indexmap_port.usize_max(), { v => v % 2 == 0 }))
+        let set = indexmap.IndexSet.from_iter<i32>([x for x in 0..8i32])
+        let extracted = indexmap.IndexSet.from_iter(indexmap.set_extract_if(mut set, .Unbounded, .Unbounded, indexmap_port.usize_max(), { v => v % 2 == 0 }))
 
         let evens = [v for v in extracted.into_iter()]
         let odds = [v for v in set.into_iter()]
@@ -28,7 +28,7 @@ test "src/set.rs - set::IndexSet<T,S>::extract_if (line 285)" {
 
 test "src/set.rs - set::IndexSet<T,S>::insert_before (line 492)" {
     provide { indexmap.Rust } {
-        let set = indexmap.set_from<u32>(['a' + i for i in 0..26u32])
+        let set = indexmap.IndexSet.from_iter<u32>(['a' + i for i in 0..26u32])
         defer set.release()
 
         // The new value '*' goes exactly at the given index.
@@ -58,7 +58,7 @@ test "src/set.rs - set::IndexSet<T,S>::insert_before (line 492)" {
 
 test "src/set.rs - set::IndexSet<T,S>::shift_insert (line 542)" {
     provide { indexmap.Rust } {
-        let set = indexmap.set_from<u32>(['a' + i for i in 0..26u32])
+        let set = indexmap.IndexSet.from_iter<u32>(['a' + i for i in 0..26u32])
         defer set.release()
 
         // The new value '*' goes exactly at the given index.
@@ -89,7 +89,7 @@ test "src/set.rs - set::IndexSet<T,S>::shift_insert (line 542)" {
 test "src/set.rs - set::IndexSet<T,S>::shift_insert (line 570)" {
     provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } {
         assert indexmap_port.panicked({ =>
-            let set = indexmap.set_from<u32>(['a' + i for i in 0..26u32])
+            let set = indexmap.IndexSet.from_iter<u32>(['a' + i for i in 0..26u32])
             defer set.release()
 
             // This is an invalid index for moving an existing value!
@@ -100,8 +100,8 @@ test "src/set.rs - set::IndexSet<T,S>::shift_insert (line 570)" {
 
 test "src/set.rs - set::IndexSet<T,S>::splice (line 684)" {
     provide { indexmap.Rust } {
-        let set = indexmap.set_from<i32>([0, 1, 2, 3, 4])
-        let removed = indexmap.set_splice(mut set, .Included(2), .Excluded(4), [5, 4, 3, 2, 1])
+        let set = indexmap.IndexSet.from_iter<i32>([0, 1, 2, 3, 4])
+        let removed = set.splice(.Included(2), .Excluded(4), [5, 4, 3, 2, 1])
         let removed = [v for v in removed]
 
         // 1 and 4 kept their positions, while 5, 3, and 2 were newly inserted.
@@ -112,13 +112,13 @@ test "src/set.rs - set::IndexSet<T,S>::splice (line 684)" {
 
 test "src/set.rs - set::IndexSet<T,S>::append (line 715)" {
     provide { indexmap.Rust } {
-        let a = indexmap.set_from<i32>([3, 2, 1])
+        let a = indexmap.IndexSet.from_iter<i32>([3, 2, 1])
         defer a.release()
-        let b = indexmap.set_from<i32>([3, 4, 5])
+        let b = indexmap.IndexSet.from_iter<i32>([3, 4, 5])
         defer b.release()
         let old_capacity = b.capacity()
 
-        indexmap.set_append(mut a, mut b)
+        a.append(mut b)
 
         assert a.len() == 5
         assert b.len() == 0
@@ -133,14 +133,14 @@ test "src/set.rs - set::IndexSet<T,S> (line 1349)" {
         let set = indexmap.IndexSet.new<str>()
         defer set.release()
         for word in std.text.split_whitespace("Lorem ipsum dolor sit amet") { let _ = set.insert(word.clone()) }
-        assert indexmap.set_at(set, 0) == "Lorem"
-        assert indexmap.set_at(set, 1) == "ipsum"
+        assert set.index_usize(0) == "Lorem"
+        assert set.index_usize(1) == "ipsum"
         set.reverse()
-        assert indexmap.set_at(set, 0) == "amet"
-        assert indexmap.set_at(set, 1) == "sit"
+        assert set.index_usize(0) == "amet"
+        assert set.index_usize(1) == "sit"
         set.sort()
-        assert indexmap.set_at(set, 0) == "Lorem"
-        assert indexmap.set_at(set, 1) == "amet"
+        assert set.index_usize(0) == "Lorem"
+        assert set.index_usize(1) == "amet"
     }
 }
 
@@ -150,17 +150,28 @@ test "src/set.rs - set::IndexSet<T,S> (line 1366)" {
             let set = indexmap.IndexSet.new<str>()
             defer set.release()
             let _ = set.insert("foo")
-            let _ = indexmap.set_at(set, 10) // panics!
+            let _ = set.index_usize(10) // panics!
         })?.contains("panicked")
     }
 }
 
 test "src/set.rs - set::IndexSet<T,RandomState>::from (line 1406)" {
     provide { indexmap.Rust } {
-        let set1 = indexmap.set_from<i32>([1, 2, 3, 4])
+        let set1 = indexmap.IndexSet.from_iter<i32>([1, 2, 3, 4])
         defer set1.release()
-        let set2 = indexmap.set_from<i32>([1, 2, 3, 4])
+        let set2 = indexmap.IndexSet.from_iter<i32>([1, 2, 3, 4])
         defer set2.release()
         assert set1.eq(set2)
+    }
+}
+
+test "src/set.rs - set::IndexSet<T,S>::pop_if (line 925)" {
+    provide { indexmap.Rust } {
+        let set = indexmap.IndexSet.from_iter<i32>([1, 2, 3, 4])
+        defer set.release()
+
+        assert set.pop_if({ x => x % 2 == 0 }) == .Some(4)
+        assert indexmap_port.values(set.as_slice()) == [1, 2, 3]
+        assert set.pop_if({ x => x % 2 == 0 }) is .None
     }
 }

@@ -52,7 +52,7 @@ fn write_text(frame: &Frame, into: &mut String) {
     }
 }
 
-/// The functions of typst that take a document, and its fields. By hand: lists of objects (`&[Page]`).
+/// The functions of typst that take a document, and its fields. By hand: lists-of-objects (`&[Page]`).
 pub trait Export {
     fn page_count(&self) -> usize;
     /// Width and height in points.

@@ -24,7 +24,7 @@ pub trait ByHand {
 
     /// `replace`, with a text in which `$` stands for itself.
     ///
-    /// By hand: trait-parameters.
+    /// By hand: not-replaced.
     fn replace_no_expand<'h>(
         &self,
         haystack: &'h Self::Haystack,
@@ -32,7 +32,7 @@ pub trait ByHand {
     ) -> Cow<'h, Self::Haystack>;
     /// `replace`, with a closure.
     ///
-    /// By hand: trait-parameters.
+    /// By hand: not-replaced.
     fn replace_by<'h>(
         &self,
         haystack: &'h Self::Haystack,
@@ -40,7 +40,7 @@ pub trait ByHand {
     ) -> Cow<'h, Self::Haystack>;
     /// `replace_all`, with a closure.
     ///
-    /// By hand: trait-parameters.
+    /// By hand: not-replaced.
     fn replace_all_by<'h>(
         &self,
         haystack: &'h Self::Haystack,
@@ -52,15 +52,15 @@ pub trait ByHand {
 pub trait ReplaceByText {
     /// `replace`, with a text.
     ///
-    /// By hand: trait-parameters.
+    /// By hand: not-replaced.
     fn replace_by_text<'h>(&self, haystack: &'h [u8], replacement: &[u8]) -> Cow<'h, [u8]>;
     /// `replace_all`, with a text.
     ///
-    /// By hand: trait-parameters.
+    /// By hand: not-replaced.
     fn replace_all_by_text<'h>(&self, haystack: &'h [u8], replacement: &[u8]) -> Cow<'h, [u8]>;
     /// `replacen`, with a text.
     ///
-    /// By hand: trait-parameters.
+    /// By hand: not-replaced.
     fn replacen_by_text<'h>(&self, haystack: &'h [u8], limit: usize, replacement: &[u8]) -> Cow<'h, [u8]>;
 }
 
@@ -72,11 +72,11 @@ pub trait Groups {
 
     /// `&captures[index]`.
     ///
-    /// By hand: operators.
+    /// By hand: not-replaced.
     fn at(&self, index: usize) -> &Self::Haystack;
     /// `&captures[name]`.
     ///
-    /// By hand: operators.
+    /// By hand: not-replaced.
     fn named(&self, name: &str) -> &Self::Haystack;
     /// `extract`, for a regex with one group.
     ///
@@ -123,7 +123,7 @@ pub trait FromPatterns: Sized {
 
     /// `new`.
     ///
-    /// By hand: trait-parameters.
+    /// By hand: not-replaced.
     fn new_of(patterns: &[String]) -> Self::Made;
 }
 

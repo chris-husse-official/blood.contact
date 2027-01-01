@@ -31,13 +31,13 @@ pub type SparseSecondaryMapOccupiedEntry<'a, V: PartialEq> =
 #[cfg_attr(blood, blood::expose)]
 pub type SparseSecondaryMapVacantEntry<'a, V: PartialEq> = sparse_secondary::VacantEntry<'a, DefaultKey, V>;
 
-/// By hand: operators.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn sparse_at<V: PartialEq>(map: &SparseSecondaryMap<V>, key: DefaultKey) -> &V {
     &map[key]
 }
 
-/// By hand: operators.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn sparse_at_mut<V: PartialEq>(map: &mut SparseSecondaryMap<V>, key: DefaultKey) -> &mut V {
     &mut map[key]
@@ -108,13 +108,13 @@ pub fn sparse_from_json<V: Serialize + DeserializeOwned>(
 #[cfg_attr(blood, blood::expose(methods = [default, insert, len, iter, eq]))]
 pub type FastSparseSecondaryMap<V: PartialEq> =
     upstream::SparseSecondaryMap<DefaultKey, V, fxhash::FxBuildHasher>;
-/// By hand: operators.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn fast_at<V: PartialEq>(map: &FastSparseSecondaryMap<V>, key: DefaultKey) -> &V {
     &map[key]
 }
 
-/// By hand: list-of-pairs.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn fast_from<V: PartialEq>(pairs: SparseSecondaryMapIter<'_, V>) -> FastSparseSecondaryMap<V>
 where

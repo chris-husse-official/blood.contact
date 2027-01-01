@@ -40,8 +40,19 @@ pub struct ExposedFunction {
     pub span: Span,
 }
 
+/// What is in front of a type that has no size of its own, as a slice type of the crate: only these lead to one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Pointer {
+    Ref,
+    Mut,
+    Box,
+}
+
 pub struct ExposedType {
+    /// The type whose methods it gets: the one behind the pointer, if there is one.
     pub item: DefId,
+    /// Whether the `pub type` is for a borrow or a box of `item`, which has no size.
+    pub pointer: Option<Pointer>,
     /// The `pub type` that gives a generic type its parameters, if there is one.
     pub alias: Option<DefId>,
     /// Its name in Blood.
@@ -63,6 +74,16 @@ impl ExposedType {
     /// What the consumer crate calls it by.
     pub fn named(&self) -> DefId {
         self.alias.unwrap_or(self.item)
+    }
+
+    /// What `ty`, which is the type with any parameters, points to if there is a pointer, and `ty` otherwise.
+    pub fn behind<'tcx>(&self, ty: Ty<'tcx>) -> Ty<'tcx> {
+        match *ty.kind() {
+            _ if self.pointer.is_none() => ty,
+            ty::Ref(_, to, _) => to,
+            ty::Adt(_, args) => args.type_at(0),
+            _ => ty,
+        }
     }
 
     /// The type, with the lifetimes of [`Self::named`] and a stand-in for each of its type parameters.
@@ -123,6 +144,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Marked {
                 let is_data = marks(tcx, item, "visible").iter().any(|mark| !mark.is_word());
                 marked.types.push(ExposedType {
                     item,
+                    pointer: None,
                     alias: None,
                     name,
                     span,
@@ -303,6 +325,7 @@ fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId, marked: &mut Marked) {
         let methods = methods.map_or(Methods::Possible, Methods::Listed);
         return marked.types.push(ExposedType {
             item: def,
+            pointer: None,
             alias: None,
             name: name.name,
             span,
@@ -346,11 +369,6 @@ fn named_traits(tcx: TyCtxt<'_>, item: LocalDefId, names: Option<Vec<Ident>>) ->
             );
             return error(name, message);
         };
-        // The first one is `Self`.
-        if tcx.generics_of(found).own_params.len() > 1 {
-            let message = format!("`{name}` has parameters of its own, and nothing here says what they are");
-            return error(name, message);
-        }
         Some(found)
     };
     names.into_iter().flatten().filter_map(find).collect()
@@ -363,7 +381,8 @@ fn with_parameters(tcx: TyCtxt<'_>, local: LocalDefId) -> Option<(Vec<usize>, Ex
     let (mark, Arguments { is_data, methods, traits, stand_in, exact }) = expose(tcx, local)?;
     let (alias, name, span) = (local.to_def_id(), tcx.item_name(local.to_def_id()), tcx.def_span(local));
     let ty = tcx.type_of(alias).instantiate_identity();
-    let problem = match ty.kind() {
+    let pointer = pointer(tcx, alias, ty);
+    let problem = match pointer.map_or(ty, |(_, to)| to).kind() {
         _ if stand_in.is_some() => "cannot cross as another type: `as` belongs on a `pub use`",
         _ if (tcx.generics_of(alias).own_params.iter())
             .any(|p| matches!(p.kind, ty::GenericParamDefKind::Const { .. })) =>
@@ -395,6 +414,7 @@ fn with_parameters(tcx: TyCtxt<'_>, local: LocalDefId) -> Option<(Vec<usize>, Ex
             let traits = named_traits(tcx, local, traits);
             let ty = ExposedType {
                 item,
+                pointer: pointer.map(|(pointer, _)| pointer),
                 alias: Some(alias),
                 name,
                 span,
@@ -406,10 +426,21 @@ fn with_parameters(tcx: TyCtxt<'_>, local: LocalDefId) -> Option<(Vec<usize>, Ex
             };
             return Some((sizes, ty));
         }
-        _ => "is no struct or enum, and `blood::expose` takes nothing else",
+        _ => "is no struct or enum, nor a borrow of one without a size, and `blood::expose` takes nothing else",
     };
     tcx.dcx().span_err(span, format!("`{name}` {problem}"));
     None
+}
+
+/// The type without a size that `ty` leads to, and how.
+fn pointer<'tcx>(tcx: TyCtxt<'tcx>, alias: DefId, ty: Ty<'tcx>) -> Option<(Pointer, Ty<'tcx>)> {
+    let (pointer, to) = match *ty.kind() {
+        ty::Ref(_, to, mutability) => (if mutability.is_mut() { Pointer::Mut } else { Pointer::Ref }, to),
+        ty::Adt(adt, args) if adt.is_box() => (Pointer::Box, args.type_at(0)),
+        _ => return None,
+    };
+    let is_sized = to.is_sized(tcx, ty::TypingEnv::non_body_analysis(tcx, alias));
+    (to.is_adt() && !is_sized).then_some((pointer, to))
 }
 
 /// Where the mark `blood::expose` of the item stands, if it has one, and what it says.

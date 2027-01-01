@@ -1,0 +1,58 @@
+/// Errors that are no struct or enum: a `std.Result` of Blood's, as `fails` takes only those two.
+namespace formsapp;
+
+priv const LONG: str = "a text that is too long to be kept in the handle itself"
+
+test "scalars" {
+    provide { forms.Rust } {
+        assert forms.search([2, 4, 6], 4) is .Ok(i) && i == 1
+        assert forms.search([2, 4, 6], 5) is .Err(i) && i == 2
+        assert forms.nothing(false) is .Ok(_)
+        assert forms.nothing(true) is .Err(_)
+    }
+}
+
+test "tuples and lists" {
+    provide { forms.Rust } {
+        assert forms.pair(false) is .Ok(x) && x == 1
+        assert forms.pair(true) is .Err(x) && x.0 == 9 && x.1
+        assert forms.list(false) is .Ok(x) && x == [4, 5]
+        assert forms.list(true) is .Err(x) && x == [1, 2, 3]
+    }
+}
+
+priv fn name_of(move ticket: forms.Ticket) -> str needs { forms.Rust } {
+    let name = ticket.name().to_owned()
+    ticket.release()
+    name
+}
+
+test "objects" {
+    provide { forms.Rust } {
+        match forms.ticket("") { .Ok(t) => { t.release(); assert false }, .Err(e) => { assert e == 7 } }
+        match move forms.ticket(LONG) {
+            .Ok(ticket) => match move ticket.redeem("other") {
+                .Ok(_) => { assert false }
+                .Err(same) => match move same.redeem(LONG) { .Ok(n) => { assert n == LONG.len() }, .Err(t) => { t.release(); assert false } }
+            }
+            .Err(_) => { assert false }
+        }
+        for good in [true, false] {
+            let name = match move forms.either(LONG, good) { .Ok(t) => "ok ${name_of(move t)}", .Err(t) => "err ${name_of(move t)}" }
+            assert name == (if good { "ok $LONG" } else { "err $LONG" })
+        }
+    }
+}
+
+test "values" {
+    provide { forms.Rust } {
+        let small = forms.Small.new<str>(2)
+        defer small.release()
+        assert small.try_push("a") is .Ok(_) && small.try_push(LONG.clone()) is .Ok(_)
+        assert small.try_push("no room, and a long text, too") is .Err(x) && x == "no room, and a long text, too"
+        assert small.replace(0, "b") is .Ok(x) && x == "a"
+        assert small.replace(0, LONG.clone()) is .Err(x) && x.0 == 1 && x.1 == LONG
+        assert small.fill(["c", "d"]) is .Err(x) && x == ["c", "d"]
+        assert small.fill([]) is .Ok(n) && n == 2
+    }
+}

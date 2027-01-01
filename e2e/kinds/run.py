@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Runs all combinations of kinds of value, or a part of them: each one works or is refused with a reason.
 
-    run.py --driver CARGO_BLOOD --blood BLOOD --work DIR [--depth N] [--shards A,B/N] [--modes x64,debug,release,asan] [--lanes N]
+    run.py --driver CARGO_BLOOD --blood BLOOD --work DIR [--depth N] [--shards A,B/N] [--modes x64,debug,release,asan] [--lanes N] [--only REGEX]
     run.py --driver CARGO_BLOOD --blood BLOOD --work DIR --quick
 
 `--quick` writes the suite `kinds` anew, after a change of `generate.py` or of what is refused.
 
 The driver refuses some functions, and the import leaves some out. Both say why, and the reasons are in `DIR/refused.tsv`:
 read them after a change. Each shard has a directory of its own, `DIR/shard-I-N`, and `--lanes` of them run at once. Whatever else goes wrong is a fault, and the run ends with it.
+`--only` takes the cases alone whose name it finds, as `error_` or `^result_vec`.
 """
 
 import argparse
@@ -71,7 +72,7 @@ class Run:
         return bool(new)
 
     def shard(self, number, of):
-        cases = generate.cases_of(self.args.depth, (number, of))
+        cases = [c for c in generate.cases_of(self.args.depth, (number, of)) if re.search(self.args.only, c.name)]
         left = self.prepare(lambda: cases)
         if left is None: return
         print(f"shard {number}/{of}: {len(left)} cases, {len(cases) - len(left)} refused", flush=True)
@@ -115,6 +116,7 @@ def main():
     args.add_argument("--shards", default="0/1")
     args.add_argument("--modes", default="x64")
     args.add_argument("--lanes", type=int, default=5)
+    args.add_argument("--only", default="")
     args.add_argument("--quick", action="store_true")
     run = Run(args.parse_args())
     if run.args.quick:

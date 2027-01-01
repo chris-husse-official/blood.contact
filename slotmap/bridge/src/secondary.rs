@@ -30,13 +30,13 @@ pub type SecondaryMapOccupiedEntry<'a, V: PartialEq> = secondary::OccupiedEntry<
 #[cfg_attr(blood, blood::expose)]
 pub type SecondaryMapVacantEntry<'a, V: PartialEq> = secondary::VacantEntry<'a, DefaultKey, V>;
 
-/// By hand: operators.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn secondary_at<V: PartialEq>(map: &SecondaryMap<V>, key: DefaultKey) -> &V {
     &map[key]
 }
 
-/// By hand: operators.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn secondary_at_mut<V: PartialEq>(map: &mut SecondaryMap<V>, key: DefaultKey) -> &mut V {
     &mut map[key]

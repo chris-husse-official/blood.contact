@@ -3,7 +3,7 @@
 use crate::{Context, Failure, Func};
 use upstream::AsContextMut;
 
-/// A type for each, which `Func::typed` gives and which is called without a look at the types. By hand: trait-parameters.
+/// A type for each, which `Func::typed` gives and which is called without a look at the types. By hand: other-instances.
 macro_rules! typed {
     ($($name:ident, $make:ident, $call:ident($($x:ident: $ty:ty),*) -> $result:ty;)*) => { $(
         #[cfg_attr(blood, blood::expose(methods = [func]))]

@@ -1,0 +1,61 @@
+/// Lists of tuples and of other things that have values of Blood's in them.
+namespace formsapp;
+
+priv fn long(n: u64) -> str { "text number $n that has a buffer of its own" }
+
+/// More than Rust keeps in place.
+@derive(Eq)
+priv struct Wide { priv id: u64, priv parts: [u64; 9], priv name: str }
+
+priv fn wide(n: u64) -> Wide { Wide { id: n, parts: [n; 9], name: long(n) } }
+
+test "pairs" {
+    provide { forms.Rust } {
+        let table = forms.table([(long(1), 1u64), (long(2), 2), (long(1), 3)])
+        defer table.release()
+        assert table.len() == 2 && table.get(long(1)) is .Some(v) && v == 3
+        forms.add_all(mut table, [(long(4), 4u64), (long(5), 5)])
+        assert table.len() == 4 && table.get(long(5)) is .Some(v) && v == 5
+        forms.add_all(mut table, [])
+        assert table.len() == 4
+        let other = forms.table<u8, Wide>([(1u8, wide(1)), (2, wide(2))])
+        assert other.get(2) is .Some(v) && v == wide(2)
+        other.release()
+        let many = forms.table<u64, str>([(i, long(i)) for i in 0u64..1000])
+        for i in 0u64..1000 { assert many.get(i) is .Some(v) && v == long(i) }
+        many.release()
+    }
+}
+
+test "a result" {
+    provide { forms.Rust } {
+        assert forms.counted<str>(["a", "b", "a", "a"]) == [("a", 3u32), ("b", 1)]
+        assert forms.counted<Wide>([wide(1), wide(2), wide(1)]) == [(wide(1), 2u32), (wide(2), 1)]
+        assert forms.counted<str>([]).is_empty()
+        assert forms.grouped([(Option<str>.Some("x"), long(1)), (.None, long(2)), (.Some("x"), long(3))]) == [(Option<str>.Some("x"), [long(1), long(3)]), (.None, [long(2)])]
+        assert forms.rows<u64>([[1u64], [], [2, 3]]) == [[2, 3], [], [1]]
+        assert forms.rows<str>([[long(1)], [], [long(2), long(3)]]) == [[long(2), long(3)], [], [long(1)]]
+    }
+}
+
+test "a closure, an error and an Option" {
+    provide { forms.Rust } {
+        let list: Vec<(str, u8)> = [(long(1), 1u8), (long(2), 2)]
+        let got = forms.mapped<str, str>(move list, { move list => [(n, "$text!") for (text, n) in list] })
+        assert got == .Some([(1u8, "${long(1)}!"), (2u8, "${long(2)}!")])
+        assert forms.mapped<str, u64>([], { move _ => [] }) is .None
+        assert forms.refused<str>(.None) is .Ok(_)
+        assert forms.refused<str>(.Some([[long(1), long(2)], ["c", "d"]])) is .Err(back) && back == [[long(1), long(2)], ["c", "d"]]
+    }
+}
+
+test "texts and lists next to values" {
+    provide { forms.Rust } {
+        let rows: Vec<(str, str, Vec<u64>)> = [("first", long(1), [1u64, 2]), ("", long(2), []), (long(3), "", [3])]
+        assert forms.labelled<str>(move rows) == [(long(1), "first [1, 2]"), (long(2), " []"), ("", "${long(3)} [3]")]
+        let (text, all) = forms.one_labelled<Wide>(("a", wide(1)), .Some((wide(2), [5u8, 6])), { n => (" and $n", wide(3)) })
+        assert text == "a [5, 6] and 7" && all == [wide(1), wide(2), wide(3)]
+        let (other, few) = forms.one_labelled<str>((long(1), "x"), .None, { _ => ("", "y") })
+        assert other == long(1) && few == ["x", "y"]
+    }
+}

@@ -49,6 +49,17 @@ pub enum Data {
     Named(String),
 }
 
+impl Data {
+    /// Whether it is a text and nothing else, in a box perhaps.
+    pub fn is_text(&self) -> bool {
+        match self {
+            Data::String => true,
+            Data::Boxed(of) => of.is_text(),
+            _ => false,
+        }
+    }
+}
+
 /// A value that crosses as a stream, or the parameter that takes one.
 #[derive(Clone)]
 pub struct Nested {
@@ -528,8 +539,8 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         let refused = if erased::parameter(tcx, ty).is_some() {
             Some(
-                "is a value of Blood, which crosses alone, in an `Option`, a tuple or an array, and in a `Vec` or a slice \
-                 that holds nothing else: make a list of its own for each part",
+                "is a value of Blood, which crosses alone, in an `Option`, a tuple or an array, and in a `Vec` of those by \
+                 value: a struct or a map that holds one does not cross",
             )
         } else if adt.is_union() {
             Some("is a union")

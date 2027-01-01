@@ -24,13 +24,13 @@ pub type SlotMapDrain<'a, V> = basic::Drain<'a, DefaultKey, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type SlotMapIntoIter<V> = basic::IntoIter<DefaultKey, V>;
 
-/// By hand: operators.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn slotmap_at<V>(map: &SlotMap<V>, key: DefaultKey) -> &V {
     &map[key]
 }
 
-/// By hand: operators.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn slotmap_at_mut<V>(map: &mut SlotMap<V>, key: DefaultKey) -> &mut V {
     &mut map[key]
@@ -80,7 +80,7 @@ pub fn slotmap_from_json<V: Serialize + DeserializeOwned>(text: &str) -> Result<
     serde_json::from_str(text)
 }
 
-/// By hand: operators.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn saved_slotmap_at_mut<V: Serialize + DeserializeOwned>(
     map: &mut SavedSlotMap<V>,

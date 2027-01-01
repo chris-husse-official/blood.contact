@@ -5,51 +5,39 @@
 //! `blood::expose` does not do it.
 
 use std::borrow::Borrow;
-use std::ops::Bound;
 
 use upstream::{Array, ExtendFromSlice};
 
 pub use std::io::Write;
 pub use std::iter::{DoubleEndedIterator, ExactSizeIterator, IntoIterator};
 
-/// One end of a range.
-#[cfg_attr(blood, blood::expose)]
-pub type End = Bound<usize>;
-
 /// What a `SmallVec` with any number of inline elements has besides its methods.
 pub trait ByHand: Sized {
     type Item;
-    type Drain<'a>
-    where
-        Self: 'a;
 
     /// `From<[T; N]>`. The list has to have as many as are inline.
     ///
-    /// By hand: conversions.
+    /// By hand: not-replaced.
     fn from_array(array: Vec<Self::Item>) -> Self;
     /// `FromIterator`.
     ///
-    /// By hand: std-collections.
+    /// By hand: not-replaced.
     fn from_iter(items: Vec<Self::Item>) -> Self;
     /// `Extend`, from an iterator that asks `next`: after a `None`, others may come.
     ///
-    /// By hand: trait-parameters.
+    /// By hand: not-replaced.
     fn extend_from(&mut self, next: impl FnMut() -> Option<Self::Item>);
     /// `insert_many`, from an iterator that asks `next`, and says that there are at least `hint`.
     ///
-    /// By hand: trait-parameters.
+    /// By hand: not-replaced.
     fn insert_many_hinted(&mut self, index: usize, hint: usize, next: impl FnMut() -> Option<Self::Item>);
-    /// `drain` with any range.
-    ///
-    /// By hand: trait-parameters.
-    fn drain_range(&mut self, from: Bound<usize>, to: Bound<usize>) -> Self::Drain<'_>;
     /// `drain_filter`, and everything that it gives.
     ///
     /// By hand: closure-in-type.
     fn drain_filter_all(&mut self, filter: impl FnMut(&mut Self::Item) -> bool) -> Vec<Self::Item>;
     /// `into_inner`: the array, or the `SmallVec` if it has more or fewer.
     ///
-    /// By hand: value-in-error.
+    /// By hand: not-replaced.
     fn into_inner_or_self(self) -> (Option<Vec<Self::Item>>, Option<Self>);
     /// That of the slice which a `SmallVec` is, too.
     ///
@@ -75,10 +63,6 @@ impl<T, F: FnMut() -> Option<T>> Iterator for Hinted<F> {
 
 impl<A: Array> ByHand for upstream::SmallVec<A> {
     type Item = A::Item;
-    type Drain<'a>
-        = upstream::Drain<'a, A>
-    where
-        A: 'a;
 
     fn from_array(array: Vec<A::Item>) -> Self {
         assert_eq!(array.len(), A::size(), "as many as are inline");
@@ -94,9 +78,6 @@ impl<A: Array> ByHand for upstream::SmallVec<A> {
     }
     fn insert_many_hinted(&mut self, index: usize, hint: usize, next: impl FnMut() -> Option<A::Item>) {
         self.insert_many(index, Hinted { next, hint })
-    }
-    fn drain_range(&mut self, from: Bound<usize>, to: Bound<usize>) -> upstream::Drain<'_, A> {
-        self.drain((from, to))
     }
     fn drain_filter_all(&mut self, filter: impl FnMut(&mut A::Item) -> bool) -> Vec<A::Item> {
         self.drain_filter(filter).collect()
@@ -176,15 +157,15 @@ pub type I32s2 = upstream::SmallVec<[i32; 2]>;
 pub trait Slices {
     /// `From<&[T]>`.
     ///
-    /// By hand: conversions.
+    /// By hand: not-replaced.
     fn from_ref(slice: &[u32]) -> Self;
     /// `AsRef`.
     ///
-    /// By hand: generic-traits.
+    /// By hand: not-replaced.
     fn as_ref(&self) -> &[u32];
     /// `Borrow`.
     ///
-    /// By hand: generic-traits.
+    /// By hand: not-replaced.
     fn borrow(&self) -> &[u32];
 }
 
@@ -234,7 +215,7 @@ pub fn append<T: PartialEq>(to: &mut SmallVec16<T>, other: &mut SmallVec32<T>) {
 
 /// `From<Vec<T>>`.
 ///
-/// By hand: conversions.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn small_from_3<T: PartialEq>(vec: Vec<T>) -> SmallVec3<T> {
     vec.into()
@@ -242,7 +223,7 @@ pub fn small_from_3<T: PartialEq>(vec: Vec<T>) -> SmallVec3<T> {
 
 /// `From<Vec<T>>`.
 ///
-/// By hand: conversions.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn small_from_1<T: PartialEq>(vec: Vec<T>) -> SmallVec1<T> {
     vec.into()
@@ -250,7 +231,7 @@ pub fn small_from_1<T: PartialEq>(vec: Vec<T>) -> SmallVec1<T> {
 
 /// `ExtendFromSlice::extend_from_slice`, for a `SmallVec`.
 ///
-/// By hand: generic-traits.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn trait_extend_from_slice(to: &mut U8s8, slice: &[u8]) {
     ExtendFromSlice::extend_from_slice(to, slice)
@@ -258,7 +239,7 @@ pub fn trait_extend_from_slice(to: &mut U8s8, slice: &[u8]) {
 
 /// `ExtendFromSlice::extend_from_slice`, for a `Vec` that is empty before.
 ///
-/// By hand: generic-traits.
+/// By hand: not-replaced.
 #[cfg_attr(blood, blood::visible)]
 pub fn trait_vec_extend_from_slice(slice: &[u8]) -> Vec<u8> {
     let mut to = Vec::new();

@@ -120,7 +120,7 @@ test "iter::tests::bytes_exact_size_iter_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         let byte_count = s.len_bytes()
         let bytes = s.bytes()
         defer bytes.release()
@@ -145,7 +145,7 @@ test "iter::tests::bytes_exact_size_iter_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         for i in 0..s.len_bytes() + 1 {
             let bytes = s.bytes_at(i)
             defer bytes.release()
@@ -158,7 +158,7 @@ test "iter::tests::bytes_exact_size_iter_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         let byte_count = 0u64
         let bytes = s.bytes_at(s.len_bytes())
         defer bytes.release()
@@ -239,7 +239,7 @@ test "iter::tests::bytes_reverse_exact_size_iter_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         let bytes = s.bytes_at(42)
         defer bytes.release()
         bytes.reverse()
@@ -377,7 +377,7 @@ test "iter::tests::chars_exact_size_iter_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         let char_count = s.len_chars()
         let chars = s.chars()
         defer chars.release()
@@ -395,7 +395,7 @@ test "iter::tests::chars_exact_size_iter_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         for i in 0..s.len_chars() + 1 {
             let chars = s.chars_at(i)
             defer chars.release()
@@ -408,7 +408,7 @@ test "iter::tests::chars_exact_size_iter_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         let char_count = 0u64
         let chars = s.chars_at(s.len_chars())
         defer chars.release()
@@ -483,7 +483,7 @@ test "iter::tests::chars_reverse_exact_size_iter_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         let chars = s.chars_at(42)
         defer chars.release()
         chars.reverse()
@@ -515,7 +515,7 @@ test "iter::tests::lines_21" {
 
         let r_2 = ropey.Rope.from_str("ab\nc\nd\ne\nf\ng\nh\n")
         defer r_2.release()
-        for (line, c) in ropey_port.zip([line for line in r_2.slice_range(.Included(1), .Unbounded).lines()], ["b", "c", "d", "e", "f", "g", "h"]) { assert line.eq_text("$c\n") }
+        for (line, c) in ropey_port.zip([line for line in r_2.slice(.Included(1), .Unbounded).lines()], ["b", "c", "d", "e", "f", "g", "h"]) { assert line.eq_text("$c\n") }
     }
 }
 
@@ -523,7 +523,7 @@ test "iter::tests::lines_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         assert [() for _ in r.lines()].len() == 34
         assert [() for _ in s.lines()].len() == 34
         // Rope
@@ -554,7 +554,7 @@ test "iter::tests::lines_02" {
         let text: view str = "Hello there!\nHow goes it?"
         let r = ropey.Rope.from_str(text)
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         assert [() for _ in r.lines()].len() == 2
         assert [() for _ in s.lines()].len() == 2
         let lines = r.lines()
@@ -575,7 +575,7 @@ test "iter::tests::lines_03" {
         let text: view str = "Hello there!\nHow goes it?\n"
         let r = ropey.Rope.from_str(text)
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         assert [() for _ in r.lines()].len() == 3
         assert [() for _ in s.lines()].len() == 3
         let lines = r.lines()
@@ -598,8 +598,8 @@ test "iter::tests::lines_04" {
         let text: view str = "Hello there!\nHow goes it?\nYeah!"
         let r = ropey.Rope.from_str(text)
         defer r.release()
-        let s1 = r.slice_range(.Unbounded, .Excluded(25))
-        let s2 = r.slice_range(.Unbounded, .Excluded(26))
+        let s1 = r.slice(.Unbounded, .Excluded(25))
+        let s2 = r.slice(.Unbounded, .Excluded(26))
         assert [() for _ in s1.lines()].len() == 2
         assert [() for _ in s2.lines()].len() == 3
         let lines = s1.lines()
@@ -621,7 +621,7 @@ test "iter::tests::lines_05" {
         let text: view str = ""
         let r = ropey.Rope.from_str(text)
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         assert [() for _ in r.lines()].len() == 1
         assert [() for _ in s.lines()].len() == 1
         let lines = r.lines()
@@ -640,7 +640,7 @@ test "iter::tests::lines_06" {
         let text: view str = "a"
         let r = ropey.Rope.from_str(text)
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         assert [() for _ in r.lines()].len() == 1
         assert [() for _ in s.lines()].len() == 1
         let lines = r.lines()
@@ -659,7 +659,7 @@ test "iter::tests::lines_07" {
         let text: view str = "a\nb"
         let r = ropey.Rope.from_str(text)
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         assert [() for _ in r.lines()].len() == 2
         assert [() for _ in s.lines()].len() == 2
         let lines = r.lines()
@@ -680,7 +680,7 @@ test "iter::tests::lines_08" {
         let text: view str = "\n"
         let r = ropey.Rope.from_str(text)
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         assert [() for _ in r.lines()].len() == 2
         assert [() for _ in s.lines()].len() == 2
         let lines = r.lines()
@@ -701,7 +701,7 @@ test "iter::tests::lines_09" {
         let text: view str = "a\nb\n"
         let r = ropey.Rope.from_str(text)
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         assert [() for _ in r.lines()].len() == 3
         assert [() for _ in s.lines()].len() == 3
         let lines = r.lines()
@@ -751,7 +751,7 @@ test "iter::tests::lines_12" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         let lines: Vec<ropey.RopeSlice> = []
         let itr = s.lines()
         defer itr.release()
@@ -770,7 +770,7 @@ test "iter::tests::lines_13" {
         let text: view str = ""
         let r = ropey.Rope.from_str(text)
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         let lines: Vec<ropey.RopeSlice> = []
         let itr = s.lines()
         defer itr.release()
@@ -789,7 +789,7 @@ test "iter::tests::lines_14" {
         let text: view str = "a"
         let r = ropey.Rope.from_str(text)
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         let lines: Vec<ropey.RopeSlice> = []
         let itr = s.lines()
         defer itr.release()
@@ -808,7 +808,7 @@ test "iter::tests::lines_15" {
         let text: view str = "a\nb"
         let r = ropey.Rope.from_str(text)
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         let lines: Vec<ropey.RopeSlice> = []
         let itr = s.lines()
         defer itr.release()
@@ -827,7 +827,7 @@ test "iter::tests::lines_16" {
         let text: view str = "\n"
         let r = ropey.Rope.from_str(text)
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         let lines: Vec<ropey.RopeSlice> = []
         let itr = s.lines()
         defer itr.release()
@@ -846,7 +846,7 @@ test "iter::tests::lines_17" {
         let text: view str = "a\nb\n"
         let r = ropey.Rope.from_str(text)
         defer r.release()
-        let s = r.slice_range(.Unbounded, .Unbounded)
+        let s = r.slice(.Unbounded, .Unbounded)
         let lines: Vec<ropey.RopeSlice> = []
         let itr = s.lines()
         defer itr.release()
@@ -880,7 +880,7 @@ test "iter::tests::lines_at_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         for i in 0..s.len_lines() {
             let line = s.line(i)
             let lines = s.lines_at(i)
@@ -897,7 +897,7 @@ test "iter::tests::lines_at_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(34))
+        let s = r.slice(.Included(34), .Excluded(34))
         let lines = s.lines_at(0)
         defer lines.release()
         assert lines.next() is .Some(line) && line.eq_text("")
@@ -911,7 +911,7 @@ test "iter::tests::lines_exact_size_iter_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         let line_count = s.len_lines()
         let lines = s.lines()
         defer lines.release()
@@ -937,7 +937,7 @@ test "iter::tests::lines_exact_size_iter_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         for i in 0..s.len_lines() + 1 {
             let lines = s.lines_at(i)
             defer lines.release()
@@ -950,7 +950,7 @@ test "iter::tests::lines_exact_size_iter_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         let line_count = 0u64
         let lines = s.lines_at(s.len_lines())
         defer lines.release()
@@ -979,7 +979,7 @@ test "iter::tests::lines_exact_size_iter_04" {
         let r = ropey.Rope.from_str("\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n")
         defer r.release()
         for i in 0..r.len_chars() {
-            let s = r.slice_range(.Unbounded, .Excluded(i))
+            let s = r.slice(.Unbounded, .Excluded(i))
             let lines = s.lines()
             let len = lines.len()
             assert len == 1 + ((i + 1) / 2)
@@ -1047,7 +1047,7 @@ test "iter::tests::lines_reverse_exact_size_iter_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         let lines = s.lines_at(4)
         defer lines.release()
         lines.reverse()
@@ -1075,7 +1075,7 @@ test "iter::tests::lines_reverse_exact_size_iter_02" {
         let r = ropey.Rope.from_str("\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n")
         defer r.release()
         for i in 0..r.len_chars() {
-            let s = r.slice_range(.Unbounded, .Excluded(i))
+            let s = r.slice(.Unbounded, .Excluded(i))
             let lines = s.lines_at((i + 1) / 2).reversed()
             let len = lines.len()
             assert len == [() for _ in lines].len()
@@ -1152,7 +1152,7 @@ test "iter::tests::chunks_at_byte_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         for i in 0..s.len_chars() + 1 {
             let (chunk, b, c, l) = s.chunk_at_byte(i)
             let (chunks, bs, cs, ls) = s.chunks_at_byte(i)
@@ -1169,7 +1169,7 @@ test "iter::tests::chunks_at_byte_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
 
         let (chunks, _, _, _) = s.chunks_at_byte(s.len_bytes())
         defer chunks.release()
@@ -1186,7 +1186,7 @@ test "iter::tests::chunks_at_byte_04" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(34))
+        let s = r.slice(.Included(34), .Excluded(34))
         let (chunks, _, _, _) = s.chunks_at_byte(0)
         defer chunks.release()
         assert chunks.next() is .None
@@ -1216,7 +1216,7 @@ test "iter::tests::chunks_at_char_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         for i in 0..s.len_chars() {
             let (chunk, b, c, l) = s.chunk_at_char(i)
             let (chunks, bs, cs, ls) = s.chunks_at_char(i)
@@ -1233,7 +1233,7 @@ test "iter::tests::chunks_at_char_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         let (chunks, _, _, _) = s.chunks_at_char(s.len_chars())
         defer chunks.release()
         assert chunks.next() is .None
@@ -1244,7 +1244,7 @@ test "iter::tests::chunks_at_char_04" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(34))
+        let s = r.slice(.Included(34), .Excluded(34))
         let (chunks, _, _, _) = s.chunks_at_char(0)
         defer chunks.release()
         assert chunks.next() is .None
@@ -1274,7 +1274,7 @@ test "iter::tests::chunks_at_line_break_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         for i in 0..s.len_lines() {
             let (chunk, b, c, l) = s.chunk_at_line_break(i)
             let (chunks, bs, cs, ls) = s.chunks_at_line_break(i)
@@ -1291,7 +1291,7 @@ test "iter::tests::chunks_at_line_break_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         let (chunks, _, _, _) = s.chunks_at_line_break(s.len_lines())
         defer chunks.release()
         assert chunks.next() is .None
@@ -1302,7 +1302,7 @@ test "iter::tests::chunks_at_line_break_04" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(34))
+        let s = r.slice(.Included(34), .Excluded(34))
         let (chunks, _, _, _) = s.chunks_at_line_break(0)
         defer chunks.release()
         assert chunks.next() is .None
@@ -1375,7 +1375,7 @@ test "iter::tests::bytes_sliced_01" {
         let s_end = 301u64
         let s_start_byte = r.char_to_byte(s_start)
         let s_end_byte = r.char_to_byte(s_end)
-        let s1 = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s1 = r.slice(.Included(s_start), .Excluded(s_end))
         let s2: view str = ITER_TEXT[s_start_byte..s_end_byte]
         let s1_bytes = s1.bytes()
         defer s1_bytes.release()
@@ -1397,7 +1397,7 @@ test "iter::tests::bytes_sliced_reverse_01" {
         defer r.release()
         let s_start = 34u64
         let s_end = 301u64
-        let s = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s = r.slice(.Included(s_start), .Excluded(s_end))
         let itr = s.bytes()
         defer itr.release()
         let stack: Vec<u8> = []
@@ -1420,7 +1420,7 @@ test "iter::tests::bytes_at_sliced_01" {
         let s_end = 301u64
         let s_start_byte = r.char_to_byte(s_start)
         let s_end_byte = r.char_to_byte(s_end)
-        let s1 = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s1 = r.slice(.Included(s_start), .Excluded(s_end))
         let s2: view str = ITER_TEXT[s_start_byte..s_end_byte]
         let bytes_1 = ropey_port.reversed(ropey_port.bytes(s2))
         for i in 0..s1.len_bytes() + 1 {
@@ -1435,7 +1435,7 @@ test "iter::tests::bytes_at_sliced_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         let bytes = s.bytes_at(s.len_bytes())
         defer bytes.release()
         assert bytes.next() is .None
@@ -1450,7 +1450,7 @@ test "iter::tests::bytes_at_sliced_03" {
         let s_end = 301u64
         let s_start_byte = r.char_to_byte(s_start)
         let s_end_byte = r.char_to_byte(s_end)
-        let s1 = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s1 = r.slice(.Included(s_start), .Excluded(s_end))
         let s2: view str = ITER_TEXT[s_start_byte..s_end_byte]
         let bytes_1 = s1.bytes_at(s1.len_bytes())
         defer bytes_1.release()
@@ -1467,7 +1467,7 @@ test "iter::tests::bytes_at_sliced_reverse_01" {
         defer r.release()
         let s_start = 34u64
         let s_end = 301u64
-        let s = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s = r.slice(.Included(s_start), .Excluded(s_end))
         let itr = s.bytes_at(s.len_bytes() / 3)
         defer itr.release()
         let stack: Vec<u8> = []
@@ -1490,7 +1490,7 @@ test "iter::tests::chars_sliced_01" {
         let s_end = 301u64
         let s_start_byte = r.char_to_byte(s_start)
         let s_end_byte = r.char_to_byte(s_end)
-        let s1 = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s1 = r.slice(.Included(s_start), .Excluded(s_end))
         let s2: view str = ITER_TEXT[s_start_byte..s_end_byte]
         for (cr, ct) in ropey_port.zip([one for one in s1.chars()], ropey_port.chars(s2)) {
             assert cr == ct
@@ -1504,7 +1504,7 @@ test "iter::tests::chars_sliced_reverse_01" {
         defer r.release()
         let s_start = 34u64
         let s_end = 301u64
-        let s = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s = r.slice(.Included(s_start), .Excluded(s_end))
         let itr = s.chars()
         defer itr.release()
         let stack: Vec<std.text.Char> = []
@@ -1527,7 +1527,7 @@ test "iter::tests::chars_at_sliced_01" {
         let s_end = 301u64
         let s_start_byte = r.char_to_byte(s_start)
         let s_end_byte = r.char_to_byte(s_end)
-        let s1 = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s1 = r.slice(.Included(s_start), .Excluded(s_end))
         let s2: view str = ITER_TEXT[s_start_byte..s_end_byte]
         let chars_1 = ropey_port.reversed(ropey_port.chars(s2))
         for i in 0..s1.len_chars() + 1 {
@@ -1542,7 +1542,7 @@ test "iter::tests::chars_at_sliced_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ITER_TEXT)
         defer r.release()
-        let s = r.slice_range(.Included(34), .Excluded(301))
+        let s = r.slice(.Included(34), .Excluded(301))
         let chars = s.chars_at(s.len_chars())
         defer chars.release()
         assert chars.next() is .None
@@ -1557,7 +1557,7 @@ test "iter::tests::chars_at_sliced_03" {
         let s_end = 301u64
         let s_start_char = r.char_to_byte(s_start)
         let s_end_char = r.char_to_byte(s_end)
-        let s1 = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s1 = r.slice(.Included(s_start), .Excluded(s_end))
         let s2: view str = ITER_TEXT[s_start_char..s_end_char]
         let chars_1 = s1.chars_at(s1.len_chars())
         defer chars_1.release()
@@ -1574,7 +1574,7 @@ test "iter::tests::chars_at_sliced_reverse_01" {
         defer r.release()
         let s_start = 34u64
         let s_end = 301u64
-        let s = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s = r.slice(.Included(s_start), .Excluded(s_end))
         let itr = s.chars_at(s.len_chars() / 3)
         defer itr.release()
         let stack: Vec<std.text.Char> = []
@@ -1599,7 +1599,7 @@ test "iter::tests::lines_sliced_01" {
         let s_start_byte = r.char_to_byte(s_start)
         let s_end_byte = r.char_to_byte(s_end)
 
-        let s1 = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s1 = r.slice(.Included(s_start), .Excluded(s_end))
         let s2: view str = ITER_TEXT[s_start_byte..s_end_byte]
 
         for (liner, linet) in ropey_port.zip([line for line in s1.lines()], ropey_port.lines(s2)) {
@@ -1614,7 +1614,7 @@ test "iter::tests::lines_sliced_reverse_01" {
         defer r.release()
         let s_start = 34u64
         let s_end = 301u64
-        let s = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s = r.slice(.Included(s_start), .Excluded(s_end))
         let itr = s.lines()
         defer itr.release()
         let stack: Vec<ropey.RopeSlice> = []
@@ -1637,7 +1637,7 @@ test "iter::tests::chunks_sliced_01" {
         let s_end = 301u64
         let s_start_byte = r.char_to_byte(s_start)
         let s_end_byte = r.char_to_byte(s_end)
-        let s1 = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s1 = r.slice(.Included(s_start), .Excluded(s_end))
         let s2: view str = ITER_TEXT[s_start_byte..s_end_byte]
         let idx = 0u64
         for chunk in s1.chunks() {
@@ -1654,7 +1654,7 @@ test "iter::tests::chunks_sliced_reverse_01" {
         defer r.release()
         let s_start = 34u64
         let s_end = 301u64
-        let s = r.slice_range(.Included(s_start), .Excluded(s_end))
+        let s = r.slice(.Included(s_start), .Excluded(s_end))
         let itr = s.chunks()
         defer itr.release()
         let stack: Vec<view str> = []
