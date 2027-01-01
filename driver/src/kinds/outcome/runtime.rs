@@ -20,3 +20,13 @@ pub const STREAM: &str = r#"
             }
         }
 "#;
+
+/// The text of an error.
+pub const TEXT_OF: &str = r#"
+    fn text_of<E>(error: E, print: impl rt::ops::FnOnce(&E) -> rt::string::String) -> rt::string::String {
+        let text = print(&error);
+        // Here and not at the end of the function: if this panics, the text is freed.
+        rt::mem::drop(error);
+        text
+    }
+"#;

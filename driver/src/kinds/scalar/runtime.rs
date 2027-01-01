@@ -114,3 +114,16 @@ pub const STREAM: &str = r#"
             fn get(_: &mut Reader<'_>) -> Self {}
         }
 "#;
+
+/// A `Duration` in one word.
+pub const TIMES: &str = r#"
+    /// Blood counts nanoseconds in an `i64`, which are 292 years.
+    fn nanoseconds(of: &rt::time::Duration) -> u64 {
+        rt::cmp::Ord::min(of.as_nanos(), i64::MAX as u128) as u64
+    }
+
+    /// No time is left where Blood's is negative, as in `end - now`.
+    fn duration(nanoseconds: u64) -> rt::time::Duration {
+        rt::time::Duration::from_nanos(rt::cmp::Ord::max(nanoseconds as i64, 0) as u64)
+    }
+"#;

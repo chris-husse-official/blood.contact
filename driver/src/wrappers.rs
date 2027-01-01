@@ -40,9 +40,16 @@
 //!
 //! The call itself stands outside `unsafe`, so rustc checks that it is a safe one.
 
+mod allocator;
+mod runtime;
+mod sizes;
+
+pub use self::sizes::{sized_function, takes};
+
+use self::sizes::for_each_size;
 use crate::closures;
 use crate::encode::{buffer, checked, decode, encode, words};
-use crate::erased::{self, Parameter};
+use crate::erased;
 use crate::kinds::{data::make as data, element::make as element, exact::make as exact, serde::make as serde};
 pub use crate::kinds::serde::make::{SERDE, future};
 use crate::operations::operations;
@@ -50,211 +57,12 @@ use crate::parcel;
 use crate::subset::{Crate, Function, Nested, Object, Shape, is_loose};
 use std::fmt::Write;
 
-const PRELUDE: &str = r#"
-    // Named here so that the wrappers do not depend on the edition or the prelude of the crate.
-    extern crate std as rt;
-
-    /// Calls a closure of Rust's.
-    macro_rules! called {
-        ($closure:expr $(, $argument:expr)*) => { ($closure)($($argument),*) };
-    }
-
-    #[repr(C)]
-    pub struct Reply {
-        status: u64,
-        word: u64,
-    }
-
-    const PANICKED: Reply = Reply { status: 2, word: 0 };
-
-    #[inline(always)]
-    fn guard(call: impl rt::ops::FnOnce() -> Reply) -> Reply {
-        match rt::panic::catch_unwind(rt::panic::AssertUnwindSafe(call)) {
-            rt::result::Result::Ok(reply) => reply,
-            rt::result::Result::Err(payload) => panicked(payload),
-        }
-    }
-
-    #[cold]
-    #[inline(never)]
-    fn panicked(payload: rt::boxed::Box<dyn rt::any::Any + rt::marker::Send>) -> Reply {
-        // A payload can panic when it is dropped, and so can the payload of that panic.
-        let dropped = rt::panic::catch_unwind(rt::panic::AssertUnwindSafe(|| rt::mem::drop(payload)));
-        if let rt::result::Result::Err(second) = dropped {
-            rt::mem::forget(second);
-        }
-        PANICKED
-    }
-
-    /// An empty slice may come with any pointer, null included.
-    unsafe fn slice<'a, T>(start: *const T, len: usize) -> &'a [T] {
-        if len == 0 { &[] } else { unsafe { rt::slice::from_raw_parts(start, len) } }
-    }
-
-    unsafe fn slice_mut<'a, T>(start: *mut T, len: usize) -> &'a mut [T] {
-        if len == 0 { &mut [] } else { unsafe { rt::slice::from_raw_parts_mut(start, len) } }
-    }
-
-    fn parts<T>(buffer: rt::vec::Vec<T>) -> [u64; 3] {
-        let (start, len, capacity) = buffer.into_raw_parts();
-        [start as usize as u64, len as u64, capacity as u64]
-    }
-
-    /// For the integers whose size depends on the target: the same buffer where they have 64 bits.
-    fn widened<T, U>(buffer: rt::vec::Vec<T>, widen: impl rt::ops::Fn(T) -> U) -> rt::vec::Vec<U> {
-        buffer.into_iter().map(widen).collect()
-    }
-
-    /// A list of its own for Rust, of numbers whose size may depend on the target.
-    fn sized<T: rt::convert::TryFrom<U>, U: rt::marker::Copy>(list: &[U]) -> rt::vec::Vec<T> {
-        let fits = |x: &U| match T::try_from(*x) {
-            rt::result::Result::Ok(x) => x,
-            rt::result::Result::Err(_) => rt::panic!("a number from Blood does not fit this target"),
-        };
-        rt::iter::Iterator::collect(rt::iter::Iterator::map(list.iter(), fits))
-    }
-
-    /// Blood counts nanoseconds in an `i64`, which are 292 years.
-    fn nanoseconds(of: &rt::time::Duration) -> u64 {
-        rt::cmp::Ord::min(of.as_nanos(), i64::MAX as u128) as u64
-    }
-
-    /// No time is left where Blood's is negative, as in `end - now`.
-    fn duration(nanoseconds: u64) -> rt::time::Duration {
-        rt::time::Duration::from_nanos(rt::cmp::Ord::max(nanoseconds as i64, 0) as u64)
-    }
-
-    /// A list of its own for Rust, from a block that Blood has given away. There is none for an empty list.
-    unsafe fn given_list<T: rt::marker::Copy>(at: u64, len: u64) -> rt::vec::Vec<T> {
-        if len == 0 {
-            return rt::vec::Vec::new();
-        }
-        let list = unsafe { slice(at as usize as *const T, len as usize) }.to_vec();
-        unsafe { end_block(at) };
-        list
-    }
-
-    /// The same for numbers whose size may depend on the target.
-    unsafe fn given_sized<T: rt::convert::TryFrom<U>, U: rt::marker::Copy>(at: u64, len: u64) -> rt::vec::Vec<T> {
-        sized(&unsafe { given_list::<U>(at, len) })
-    }
-
-    /// Frees a block of `malloc` that Blood has given away.
-    unsafe fn end_block(at: u64) {
-        unsafe extern "C" {
-            fn free(block: *mut rt::ffi::c_void);
-        }
-        unsafe { free(at as usize as *mut rt::ffi::c_void) }
-    }
-
-    fn hash_of<T: rt::hash::Hash>(value: &T) -> u64 {
-        let mut hasher = rt::hash::DefaultHasher::new();
-        value.hash(&mut hasher);
-        rt::hash::Hasher::finish(&hasher)
-    }
-
-    fn text_of<E>(error: E, print: impl rt::ops::FnOnce(&E) -> rt::string::String) -> rt::string::String {
-        let text = print(&error);
-        // Here and not at the end of the function: if this panics, the text is freed.
-        rt::mem::drop(error);
-        text
-    }
-"#;
-
-/// The buffer belongs to Blood from here on.
-const HAND_OVER: &str = r#"
-    use self::parts as hand_over;
-"#;
-
-/// The same if Rust's buffers are no blocks of `malloc`: Blood gets a copy that is one.
-const HAND_OVER_A_COPY: &str = r#"
-    fn hand_over<T: rt::marker::Copy>(buffer: rt::vec::Vec<T>) -> [u64; 3] {
-        unsafe extern "C" {
-            fn malloc(size: usize) -> *mut rt::ffi::c_void;
-        }
-        if buffer.is_empty() {
-            return parts(rt::vec::Vec::<T>::new());
-        }
-        let layout = rt::alloc::Layout::for_value(buffer.as_slice());
-        unsafe {
-            let copy = malloc(layout.size()).cast::<T>();
-            if copy.is_null() {
-                rt::alloc::handle_alloc_error(layout);
-            }
-            rt::ptr::copy_nonoverlapping(buffer.as_ptr(), copy, buffer.len());
-            [copy as usize as u64, buffer.len() as u64, buffer.len() as u64]
-        }
-    }
-"#;
-
-/// On wasm both sides take blocks from one memory. Rust's own allocator there and Blood's would each believe that
-/// all of it past some address is theirs, so Rust uses Blood's.
-const ALLOCATOR: &str = r#"
-    struct Malloc;
-
-    #[global_allocator]
-    static MALLOC: Malloc = Malloc;
-
-    unsafe extern "C" {
-        fn malloc(size: usize) -> *mut u8;
-        fn calloc(count: usize, size: usize) -> *mut u8;
-        fn realloc(block: *mut u8, size: usize) -> *mut u8;
-        fn posix_memalign(block: *mut *mut u8, align: usize, size: usize) -> i32;
-        fn free(block: *mut u8);
-    }
-
-    /// What `malloc` gives without being asked.
-    const ALIGN: usize = 16;
-
-    unsafe impl rt::alloc::GlobalAlloc for Malloc {
-        unsafe fn alloc(&self, layout: rt::alloc::Layout) -> *mut u8 {
-            if layout.align() <= ALIGN {
-                return unsafe { malloc(layout.size()) };
-            }
-            let mut block = rt::ptr::null_mut();
-            let status = unsafe { posix_memalign(&mut block, layout.align(), layout.size()) };
-            if status == 0 { block } else { rt::ptr::null_mut() }
-        }
-
-        unsafe fn alloc_zeroed(&self, layout: rt::alloc::Layout) -> *mut u8 {
-            if layout.align() <= ALIGN {
-                return unsafe { calloc(1, layout.size()) };
-            }
-            let block = unsafe { self.alloc(layout) };
-            if !block.is_null() {
-                unsafe { block.write_bytes(0, layout.size()) };
-            }
-            block
-        }
-
-        unsafe fn realloc(&self, block: *mut u8, layout: rt::alloc::Layout, size: usize) -> *mut u8 {
-            if layout.align() <= ALIGN {
-                return unsafe { realloc(block, size) };
-            }
-            let new = unsafe { self.alloc(rt::alloc::Layout::from_size_align_unchecked(size, layout.align())) };
-            if !new.is_null() {
-                unsafe {
-                    rt::ptr::copy_nonoverlapping(block, new, rt::cmp::Ord::min(layout.size(), size));
-                    free(block);
-                }
-            }
-            new
-        }
-
-        unsafe fn dealloc(&self, block: *mut u8, _: rt::alloc::Layout) {
-            unsafe { free(block) }
-        }
-    }
-"#;
-
 /// A plain value or a `Copy` object of more words than this is passed as a pointer to them.
 pub const REGISTER_WORDS: usize = 4;
 
 /// The source of the module that holds all wrappers.
 pub fn module(krate: &Crate) -> String {
-    let hand_over = if krate.uses_malloc { HAND_OVER } else { HAND_OVER_A_COPY };
-    let allocator = if krate.needs_allocator { ALLOCATOR } else { "" };
-    let mut source = format!("mod __blood_wrappers {{{PRELUDE}{hand_over}{allocator}");
+    let mut source = format!("mod __blood_wrappers {{{}", runtime::source(krate));
     if krate.is_generic() {
         source += &element::source(krate.keeps_serde_values());
         source += &exact::source(&krate.exact);
@@ -574,102 +382,6 @@ fn wrapper(
     } else {
         sized_function(symbol, function, krate, &declared, &body)
     }
-}
-
-/// The same function for each size that the values of its type parameters can have, with what knows their types.
-pub fn sized_function(
-    symbol: &str,
-    function: &Function,
-    krate: &Crate,
-    declared: &[String],
-    body: &str,
-) -> String {
-    let is_needed = |p: &usize| {
-        function.elements[*p].is_made() || function.parameters.iter().any(|(_, shape)| takes(shape, *p))
-    };
-    let mut all: Vec<_> =
-        (0..function.elements.len()).filter(is_needed).map(|p| format!("g{p}: u64")).collect();
-    all.extend_from_slice(declared);
-    for_each_size(symbol, &function.elements, &krate.exact, &all, body)
-}
-
-/// Whether a value for the type parameter number `p` stands in the parameter.
-pub fn takes(shape: &Shape, p: usize) -> bool {
-    match shape {
-        Shape::Element { number, .. } | Shape::Values { number, .. } => *number == p,
-        Shape::Ref { to, .. } | Shape::Slice { element: to, .. } | Shape::Rows(to) => takes(to, p),
-        Shape::Closure(closure) => closure.answers().any(|answer| takes(&answer.shape, p)),
-        Shape::Plain(plain) => plain.variants.iter().flat_map(|v| &v.fields).any(|f| takes(&f.shape, p)),
-        _ => false,
-    }
-}
-
-/// The same function for each size that a value of Blood can have: `V0`, `V1`, .. in the inner one are the types that
-/// stand for the type parameters `elements`. `sizes` has a byte for each.
-fn for_each_size(
-    symbol: &str,
-    elements: &[Parameter],
-    exact: &[usize],
-    declared: &[String],
-    body: &str,
-) -> String {
-    let count = elements.len();
-    let with = |text: &str, ty: &dyn Fn(usize) -> String| {
-        (0..count).fold(text.to_string(), |text, p| text.replace(&erased::path(p), &ty(p)))
-    };
-    let declared = declared.join(", ");
-    let outside = with(&declared, &|p| erased::path_of_size(erased::WORDS, p, &elements[p]));
-    let inside = |text: &str| with(text, &|p| format!("V{p}"));
-    let names: Vec<_> = (parameters(&declared).iter().filter_map(|p| p.split_once(": ")))
-        .map(|(name, ty)| if inside(ty) == ty { name.to_string() } else { format!("{name}.cast()") })
-        .collect();
-    let names = names.join(", ");
-    let mut arms = String::new();
-    let is_exact: Vec<_> = elements.iter().map(|e| e.is_exact).collect();
-    let all = erased::sizes(&is_exact, exact);
-    for (i, sizes) in all.iter().enumerate() {
-        let number = sizes.iter().rev().fold(0, |all, n| all << 8 | n);
-        let pattern = if i + 1 == all.len() { "_".to_string() } else { number.to_string() };
-        let list = sizes.iter().enumerate().map(|(p, size)| erased::path_of_size(*size, p, &elements[p]));
-        let list = list.collect::<Vec<_>>().join(", ");
-        writeln!(arms, "            {pattern} => sized::<{list}>({names}),").unwrap();
-    }
-    let copy = |e: &Parameter| if e.needs.contains("copy") { " + rt::marker::Copy" } else { "" };
-    let types = elements.iter().enumerate().map(|(p, e)| format!("V{p}: Value{}", copy(e)));
-    let types = types.collect::<Vec<_>>().join(", ");
-    let (declared, body) = (inside(&declared), inside(body));
-    format!(
-        "
-    #[unsafe(no_mangle)]
-    pub extern \"C\" fn {symbol}(sizes: u64, {outside}) -> Reply {{
-        fn sized<{types}>({declared}) -> Reply {{
-            guard(|| {{
-{body}            }})
-        }}
-        match sizes {{
-{arms}        }}
-    }}
-"
-    )
-}
-
-/// The C parameters in a list of them, whose types can have commas, too. The type of a closure has an arrow.
-fn parameters(declared: &str) -> Vec<&str> {
-    let (mut found, mut depth, mut start) = (Vec::new(), 0, 0);
-    for (i, c) in declared.char_indices() {
-        match c {
-            '>' if declared[..i].ends_with('-') => {}
-            '<' | '[' | '(' => depth += 1,
-            '>' | ']' | ')' => depth -= 1,
-            ',' if depth == 0 => {
-                found.push(declared[start..i].trim());
-                start = i + 1;
-            }
-            _ => {}
-        }
-    }
-    found.push(declared[start..].trim());
-    found
 }
 
 /// The statements that say of which types of Blood the call may make values.
