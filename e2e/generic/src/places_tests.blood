@@ -88,7 +88,8 @@ test "changed values end once" {
     provide { generic.Rust } {
         for _ in 0..50 { change_values() }
         let before = generic.heap_in_use()
-        for _ in 0..50 { change_values() }
-        assert generic.heap_in_use() == before
+        // The rest of the process takes and gives back some hundred bytes meanwhile. One block lost in each round is 160 KB.
+        for _ in 0..5000 { change_values() }
+        assert generic.heap_in_use() < before + 16_000
     }
 }
