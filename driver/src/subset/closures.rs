@@ -27,6 +27,7 @@ pub struct Bounds<'tcx> {
 pub struct Bound<'tcx> {
     kind: ClosureKind,
     kept: Option<Kept>,
+    is_copied: bool,
     /// A tuple.
     parameters: Ty<'tcx>,
     result: Ty<'tcx>,
@@ -98,6 +99,16 @@ impl<'tcx> Collector<'_, 'tcx> {
             let call = traits().find_map(|b| Some((tcx.fn_trait_kind_from_def_id(b.def_id())?, b)));
             let Some((kind, call)) = call else { continue };
             let name = generic.name;
+            let inputs = tcx.fn_sig(item).instantiate_identity().skip_binder().inputs();
+            if inputs.iter().filter(|ty| of(ty.peel_refs())).count() > 1 {
+                return Err(format!(
+                    "`{name}` is the type of several closures, and each of Blood's has one of its own: give each \
+                     parameter a type parameter of its own"
+                ));
+            }
+            if !inputs.iter().flat_map(|ty| ty.walk()).any(|part| part.as_type().is_some_and(of)) {
+                return Err(format!("`{name}` is a closure that no parameter takes, so Blood cannot say which: leave it out"));
+            }
             let mut kept = None;
             for bound in traits() {
                 let is_auto = tcx.trait_is_auto(bound.def_id());
@@ -125,8 +136,10 @@ impl<'tcx> Collector<'_, 'tcx> {
                     kept.get_or_insert_default();
                 }
             }
+            let has = |item| traits().any(|bound| tcx.is_lang_item(bound.def_id(), item));
+            // Bounds that say so in passing, such as `Option<F>: Clone`, are refused with all others.
+            let is_copied = has(LangItem::Clone) || has(LangItem::Copy);
             if let Some(kept) = &mut kept {
-                let has = |item| traits().any(|bound| tcx.is_lang_item(bound.def_id(), item));
                 if has(LangItem::Copy) || has(LangItem::Clone) && kind != ClosureKind::Fn {
                     return Err(format!(
                         "`{name}` is a closure that Rust may keep and copy, and Blood's state for one exists once: \
@@ -148,7 +161,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                     "`{name}` is a closure that may give anything: say what, as in `Fn() -> u64`"
                 ));
             };
-            found.push((index, self.bound(item, (kind, kept), parameters, result)));
+            found.push((index, Bound { is_copied, ..self.bound(item, (kind, kept), parameters, result) }));
         }
         Ok(Bounds { known: found })
     }
@@ -171,7 +184,7 @@ impl<'tcx> Collector<'_, 'tcx> {
     ) -> Bound<'tcx> {
         let tcx = self.tcx;
         let freed = |ty| generic::normalized(tcx, item, tcx.liberate_late_bound_regions(item, ty));
-        Bound { kind, kept, parameters: freed(parameters), result: freed(result) }
+        Bound { kind, kept, is_copied: false, parameters: freed(parameters), result: freed(result) }
     }
 
     /// The closure that a parameter of the type `ty` takes, if it takes one.
@@ -252,29 +265,14 @@ impl<'tcx> Collector<'_, 'tcx> {
             ty::Adt(adt, args) if self.is_result(adt) => (args.type_at(0), Some(args.type_at(1))),
             _ => (bound.result, None),
         };
-        let holds = |ty: Ty<'tcx>| {
-            ty.walk().filter_map(|part| part.as_type()).any(|ty| erased::parameter(self.tcx, ty).is_some())
-        };
-        // A helper has no type parameters, so it cannot write a value that has one.
-        let is_parted = error.is_some_and(|error| holds(ok) || holds(error));
-        let whole = |ty| match self.exposed_object(ty) {
-            Some(path) => path,
-            None => self.source(ty),
-        };
-        // An `Ok` or an `Err` that does not fit is written as a whole `Result`.
-        let source = match error {
-            Some(error) => format!("rt::result::Result<{}, {}>", whole(ok), whole(error)),
-            None => whole(ok),
-        };
         let answer = |ty: Ty<'tcx>| {
             if !borrows::lifetimes(self.tcx, ty).is_empty() {
                 return Err(Refusal { ty, why: LENDS.into() });
             }
             let shape = self.parameter(ty)?;
             let in_room = shape.holds_element();
-            let source = || if is_parted { whole(ty) } else { source.clone() };
             let put = (!in_room && !fits(&shape, error.is_some()))
-                .then(|| Helped { source: source(), symbol: String::new() });
+                .then(|| Helped { source: self.source(ty), symbol: String::new() });
             Ok(Answer { shape, put, in_room })
         };
         let kind = match bound.kind {
@@ -282,8 +280,16 @@ impl<'tcx> Collector<'_, 'tcx> {
             ClosureKind::FnMut => Kind::FnMut,
             ClosureKind::FnOnce => Kind::FnOnce,
         };
+        let whole = error.map(|error| format!("rt::result::Result<{}, {}>", self.source(ok), self.source(error)));
         let (result, error) = (answer(ok)?, error.map(answer).transpose()?);
-        Ok(Closure { kind, kept: bound.kept, passed, parameters, result, error })
+        let (kept, is_copied) = (bound.kept, bound.is_copied);
+        let mut closure = Closure { kind, kept, is_copied, passed, parameters, result, error };
+        // An `Ok` or an `Err` that does not fit is written as a whole `Result`.
+        if let Some(whole) = whole.filter(|_| !closure.is_parted()) {
+            let answers = [&mut closure.result].into_iter().chain(&mut closure.error);
+            answers.filter_map(|answer| answer.put.as_mut()).for_each(|put| put.source = whole.clone());
+        }
+        Ok(closure)
     }
 
     /// Refuses a closure that Rust may keep and give a value to that Rust makes: that could be at a time when nobody
@@ -332,10 +338,6 @@ impl<'tcx> Collector<'_, 'tcx> {
             return Err(Refusal { ty, why: why.into() });
         }
         Ok(Given { shape, changed: None, taken: None })
-    }
-
-    fn exposed_object(&self, ty: Ty<'tcx>) -> Option<String> {
-        self.objects.get(&self.erased(ty)).map(|object| object.path.clone())
     }
 
     /// The signature with `()` for each closure, for the questions about what a result borrows. Refused if a lifetime

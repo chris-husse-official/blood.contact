@@ -32,6 +32,7 @@ mod encode;
 mod erased;
 mod exact;
 mod generic;
+mod makers;
 mod marks;
 mod operations;
 mod parcel;
@@ -247,8 +248,11 @@ impl Callbacks for Build {
     fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
         if self.wrappers.contains("crate::__blood_any::") {
             told_apart::check(tcx);
-            tcx.dcx().abort_if_errors();
         }
+        if self.wrappers.contains("crate::__blood_any::") || self.wrappers.contains("mod serde_bridge") {
+            makers::check(tcx);
+        }
+        tcx.dcx().abort_if_errors();
         Compilation::Continue
     }
 }

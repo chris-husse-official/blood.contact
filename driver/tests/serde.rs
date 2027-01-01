@@ -4,6 +4,7 @@ mod common;
 
 use common::json::Json;
 use common::*;
+use std::path::Path;
 use std::process::Command;
 
 /// What the first run of the compiler asks about serde.
@@ -166,32 +167,96 @@ fn a_type_has_to_ask_for_serde() {
     }
 }
 
-/// A type that does not name `T` could keep what makes one, for another type of Blood than the one that is read next.
+/// A reader that Rust keeps would read a value of the type that some other call is about. With the real serde, whose code
+/// is what a reader is made of. Each `keep` has the shape of one that did so.
 #[test]
-fn what_could_hide_a_reader() {
+fn readers_that_are_kept() {
+    let source = r#"
+        #![forbid(unsafe_code)]
+        use serde::{Deserialize, Serialize, de::DeserializeOwned};
+        use std::sync::{Arc, Mutex};
+        type Reader = Box<dyn Fn(&str) -> bool + Send + Sync>;
+        static READERS: Mutex<Vec<Reader>> = Mutex::new(Vec::new());
+        fn is<T: DeserializeOwned + PartialEq>(like: &T, s: &str) -> bool { serde_json::from_str::<T>(s).is_ok_and(|x| x == *like) }
+
+        #[blood::visible] pub fn keep_static<T: DeserializeOwned + PartialEq + Send + Sync + 'static>(like: T) {
+            READERS.lock().unwrap().push(Box::new(move |s| is(&like, s)));
+        }
+        pub trait Event: DeserializeOwned + PartialEq + Send + Sync + 'static {}
+        impl<T: DeserializeOwned + PartialEq + Send + Sync + 'static> Event for T {}
+        #[blood::visible] pub struct Bus(Vec<Reader>);
+        impl Bus {
+            pub fn new() -> Bus { Bus(Vec::new()) }
+            pub fn keep_bus<T: Event>(&mut self, like: T) { self.0.push(Box::new(move |s| is(&like, s))) }
+        }
+        #[blood::expose] pub type Check = Box<dyn Fn(&str) -> bool + Send + Sync>;
+        #[blood::visible] pub fn keep_result<T: Event>(like: T) -> Check { Box::new(move |s| is(&like, s)) }
+        pub struct Events<T>(Arc<Mutex<Vec<T>>>);
+        #[blood::expose] pub type Inbox<T: DeserializeOwned> = Events<T>;
+        #[blood::visible] pub fn keep_inbox<T: DeserializeOwned + Send + 'static>() -> Inbox<T> {
+            let all = Arc::new(Mutex::new(Vec::new()));
+            let to = all.clone();
+            READERS.lock().unwrap().push(Box::new(move |s| serde_json::from_str::<T>(s).map(|x| to.lock().unwrap().push(x)).is_ok()));
+            Events(all)
+        }
+        // The route on which a value is no more than serde sees of it.
+        #[blood::visible] pub fn keep_form<T: DeserializeOwned + Serialize + 'static>() {
+            READERS.lock().unwrap().push(Box::new(|s| serde_json::from_str::<T>(s).is_ok_and(|x| serde_json::to_string(&x).is_ok())));
+        }
+        // In code of this crate, which reads the type as a part of another one.
+        #[derive(Deserialize)] struct Envelope<T> { body: T }
+        #[blood::visible] pub fn keep_part<T: DeserializeOwned + 'static>() -> bool {
+            let read: fn(&str) -> bool = |s| serde_json::from_str::<Envelope<T>>(s).is_ok_and(|x| { let _ = x.body; true });
+            READERS.lock().unwrap().push(Box::new(read));
+            true
+        }
+
+        #[blood::visible] pub fn fine<T: DeserializeOwned + PartialEq + Send + 'static>(like: T, s: &str) -> bool {
+            READERS.lock().unwrap().iter().any(|f| f(s)) || is(&like, s)
+        }
+        #[blood::visible] pub fn fine_part<T: DeserializeOwned>(s: &str) -> Result<T, String> {
+            serde_json::from_str::<Envelope<T>>(s).map(|x| x.body).map_err(|e| e.to_string())
+        }
+        #[blood::visible] pub fn fine_in_std<T: DeserializeOwned + Serialize>(s: &str) -> Result<Vec<T>, String> {
+            let all = std::sync::OnceLock::new();
+            all.get_or_init(|| s.lines().map(serde_json::from_str).collect::<Result<Vec<T>, _>>());
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| all.into_inner().unwrap())).unwrap().map_err(|e| e.to_string())
+        }"#;
+    let dir = fresh_dir("keeps");
+    let dependencies = "serde = { version = \"1.0.228\", features = [\"derive\"] }\nserde_json = \"1.0.145\"";
+    let krate = write_crate(&dir, "keeps", dependencies, &[("src/lib.rs", source)]);
+    // The versions of the conformance crates, so that nothing has to be fetched.
+    let lock = Path::new(env!("CARGO_MANIFEST_DIR")).join("../conformance/Cargo.lock");
+    std::fs::copy(lock, krate.join("Cargo.lock")).unwrap();
+    let out = blood_build_in(Path::new(CARGO_BLOOD), &krate, &dir)
+        .env("CARGO_NET_OFFLINE", "true")
+        .output()
+        .unwrap();
+    let said = stderr(&out);
+    assert!(!out.status.success(), "accepted: {said}");
+    let kept = |name: &str| {
+        said.contains(&format!("{name}` takes the address of code that makes values of a type parameter"))
+    };
+    for name in ["keep_static", "Bus::keep_bus", "keep_result", "keep_inbox", "keep_form", "keep_part"] {
+        assert!(kept(name), "nothing about `{name}`: {said}");
+    }
+    assert!(!said.contains("fine"), "{said}");
+}
+
+/// A signature says nothing about what a function keeps, so it is no reason to refuse one.
+#[test]
+fn signatures_that_could_hide_a_reader() {
     let cache =
         format!("{CACHE} #[blood::expose] pub type Cache<T: Serialize + DeserializeOwned> = Cached<T>;");
-    for (kept, by) in [("Box<dyn Fn(&str) + 'a>", "dyn"), ("fn(&'a str) -> bool", "fn(")] {
+    for kept in ["Box<dyn Fn(&str) + 'a>", "fn(&'a str) -> bool"] {
         let source = format!(
-            "{cache} #[blood::visible] pub struct Loader<'a> {{ _load: Vec<Option<{kept}>> }}
-             #[blood::visible] pub fn f<'a, T: Serialize + DeserializeOwned>(_x: &'a Cache<T>) -> Loader<'a> {{ loop {{}} }}"
+            "use serde::*; {cache} #[blood::visible] pub struct Loader<'a> {{ _load: Vec<Option<{kept}>> }}
+             #[blood::visible] pub fn f<'a, T: Serialize + DeserializeOwned + 'static>(_x: &'a Cache<T>) -> Loader<'a> {{ loop {{}} }}"
         );
-        refused(&source, &["`f` cannot be exposed", "Loader<'a>", by, "give the result a type of its own"]);
+        let (dir, library) = with_stub();
+        let out = compile(&dir, "good", &["--extern", &library], &source);
+        assert!(!stderr(&out).contains("cannot be exposed"), "{}", stderr(&out));
     }
-    // What lives forever can be about a `T` that does, too.
-    let kept = "#[blood::visible] pub struct Loader { _load: Vec<Box<dyn Fn(&str)>> }";
-    let f = "#[blood::visible] pub fn f<T: Serialize + DeserializeOwned";
-    let source = format!("{cache} {kept} {f} + 'static>(_x: &Cache<T>) -> Loader {{ loop {{}} }}");
-    refused(&source, &["`f` cannot be exposed", "`Loader`", "dyn", "give the result a type of its own"]);
-    let forever = "pub struct Forever<T: 'static>(Vec<T>);
-        #[blood::expose] pub type Kept<T: Serialize + DeserializeOwned> = Forever<T>;";
-    let source = format!("{forever} {kept} {f}>(_x: &Kept<T>) -> Loader {{ loop {{}} }}");
-    refused(&source, &["`f` cannot be exposed", "`Loader`", "dyn", "give the result a type of its own"]);
-    // One of another `T` cannot.
-    let (dir, library) = with_stub();
-    let source = format!("use serde::*; {cache} {kept} {f}>(_x: &Cache<T>) -> Loader {{ loop {{}} }}");
-    let out = compile(&dir, "good", &["--extern", &library], &source);
-    assert!(!stderr(&out).contains("cannot be exposed"), "{}", stderr(&out));
 }
 
 /// A closure that Rust keeps could get such a value when another function says for which type one is made.

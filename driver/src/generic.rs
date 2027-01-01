@@ -21,10 +21,14 @@ use std::collections::HashSet;
 ///
 /// If the trait has type parameters, as `PartialEq` has, all of them are `ty`.
 pub fn implements<'tcx>(tcx: TyCtxt<'tcx>, env: TypingEnv<'tcx>, trait_: DefId, ty: Ty<'tcx>) -> bool {
-    let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(env);
     let args = GenericArgs::for_item(tcx, trait_, |_, _| ty.into());
-    let bound =
-        Obligation::new(tcx, ObligationCause::dummy(), env, TraitRef::new_from_args(tcx, trait_, args));
+    holds(tcx, env, TraitRef::new_from_args(tcx, trait_, args))
+}
+
+/// The same for a trait that has arguments of its own.
+pub fn holds<'tcx>(tcx: TyCtxt<'tcx>, env: TypingEnv<'tcx>, bound: TraitRef<'tcx>) -> bool {
+    let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(env);
+    let bound = Obligation::new(tcx, ObligationCause::dummy(), env, bound);
     // An answer that needs infinitely many steps is an error of the build in the check below, and "no" in this one.
     if !infcx.evaluate_obligation(&bound).is_ok_and(|said| said.may_apply()) {
         return false;

@@ -469,7 +469,7 @@ impl<'de, const N: usize> Deserialize<'de> for Blood<'static, N> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let Some(shape) = EXPECTED.with(|e| e[N].get()) else {
             return Err(de::Error::custom(
-                "the Rust library makes a Blood value on another thread than the one that called it",
+                "the Rust library makes a Blood value where no call says of which type: on another thread, or in a drop",
             ));
         };
         let (words, text) = read(shape, d)?;
@@ -1195,6 +1195,19 @@ impl Out {
         self.marks.truncate(mark.marks);
         self.depth = mark.depth;
     }
+
+    /// `part` is what a list or a map gave for its next part, which `read` was to put here. A format may say that there is
+    /// none although it has begun with one: what could not be read, or was cut off, is the end for some. Then nothing of
+    /// that stays.
+    #[inline]
+    fn next<T, E>(&mut self, read: impl FnOnce(&mut Out) -> Result<Option<T>, E>) -> Result<Option<T>, E> {
+        let mark = self.mark();
+        let part = read(self)?;
+        if part.is_none() {
+            self.back_to(&mark);
+        }
+        Ok(part)
+    }
 }
 
 /// Reads one value of the type `node` and puts it at the end of `out`.
@@ -1365,7 +1378,7 @@ impl<'de> Visitor<'de> for ToAny<'_> {
         out.words.push(IS_MAP);
         let start = out.words.len();
         out.words.push(0);
-        while map.next_key_seed(AsText(out))?.is_some() {
+        while out.next(|out| map.next_key_seed(AsText(out)))?.is_some() {
             map.next_value_seed(Make { out, node })?;
             out.words[start] += 1;
         }
@@ -1432,7 +1445,7 @@ impl<'de> Visitor<'de> for ToList<'_> {
         let start = out.words.len();
         out.words.push(0);
         let mut count: u64 = 0;
-        while seq.next_element_seed(Make { out, node: of })?.is_some() {
+        while out.next(|out| seq.next_element_seed(Make { out, node: of }))?.is_some() {
             count += 1;
             if count > MAX_EMPTY && out.words.len() == start + 1 {
                 return Err(de::Error::custom("too many elements without content"));
@@ -1459,7 +1472,7 @@ impl<'de> Visitor<'de> for ToMap<'_> {
         let start = out.words.len();
         out.words.push(0);
         let mut count: u64 = 0;
-        while map.next_key_seed(Make { out, node: key })?.is_some() {
+        while out.next(|out| map.next_key_seed(Make { out, node: key }))?.is_some() {
             map.next_value_seed(Make { out, node: value })?;
             count += 1;
             if count > MAX_EMPTY && out.words.len() == start + 1 {
@@ -1595,8 +1608,11 @@ fn read_fields<'de, const FLAT: bool, A: MapAccess<'de>>(
     let (mut guess, mut ordered) = (0, true);
     let mut others = Vec::new();
     loop {
+        let known = others.len();
         let others_of = if FLAT { Some(&mut others) } else { None };
         let Some(key) = map.next_key_seed(ToField::<FLAT> { record, guess, tag, others: others_of })? else {
+            // As in `Out::next`: it may have been one of these.
+            others.truncate(known);
             break;
         };
         let i = match key {
@@ -1671,7 +1687,7 @@ fn record_from_seq<'de, A: SeqAccess<'de>>(
     let start = out.words.len();
     out.words.resize(start + record.bit_words, 0);
     for (i, field) in record.fields.iter().enumerate() {
-        let there = seq.next_element_seed(Make { out, node: field.of })?.is_some();
+        let there = out.next(|out| seq.next_element_seed(Make { out, node: field.of }))?.is_some();
         match field.bit {
             Some(bit) if there => out.words[start + bit / 64] |= 1 << (bit % 64),
             Some(_) if !field.by_name_only => {}
@@ -1998,6 +2014,16 @@ impl<'de> Visitor<'de> for ToTagged<'_> {
         let i = map.next_value_seed(ToVariant(self.e))?;
         self.out.words.push(i as u64);
         let record = &self.e.variants[i];
+        if record.form == Form::Unit {
+            // Whatever else is there says nothing, also if its key is no name.
+            while let Some(key) = map.next_key_seed(ToTag { tag: self.tag, depth })? {
+                if key.is_none() {
+                    return Err(de::Error::duplicate_field(self.tag));
+                }
+                map.next_value::<IgnoredAny>()?;
+            }
+            return Ok(());
+        }
         if let Some(beside) = self.beside(record) {
             let map = Rejoined { before: &before, value: None, rest: map };
             return record_from_map(self.out, beside, Some(self.tag), map);

@@ -329,6 +329,9 @@ impl<'tcx> Collector<'_, 'tcx> {
         match *ty.kind() {
             ty::Char => Ok(Data::Scalar("char")),
             ty::Adt(adt, _) if self.is_duration(adt) => Ok(Data::Scalar("duration")),
+            ty::Adt(adt, _) if self.tcx.is_lang_item(adt.did(), LangItem::OrderingEnum) => {
+                refuse("crosses alone, in an `Option` or in a tuple: use an enum of the crate's own, or a number")
+            }
             ty::Tuple(parts) if parts.is_empty() => Ok(Data::Unit),
             // What `Eq` and the like have in Blood's standard library.
             ty::Tuple(parts) if parts.len() > 4 => refuse("has more than four parts, too many for Blood"),
@@ -606,6 +609,10 @@ impl<'tcx> Collector<'_, 'tcx> {
 
     /// The type as the wrappers write it.
     pub(super) fn source(&self, ty: Ty<'tcx>) -> String {
+        // With the type parameters of the function that it stands in.
+        if let Some(object) = self.object(ty) {
+            return object.path;
+        }
         match *ty.kind() {
             ty::Tuple(parts) => {
                 format!("({})", parts.iter().map(|part| self.source(part) + ",").collect::<String>())

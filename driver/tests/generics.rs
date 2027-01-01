@@ -298,15 +298,67 @@ fn an_error_with_a_value() {
     );
 }
 
+/// Which type of Blood Rust makes by itself is known for as long as the call lasts. Code that makes one and that something
+/// keeps could run in a call for another type.
+#[test]
+fn makers_that_are_kept() {
+    let common = "use std::sync::Mutex; static KEPT: Mutex<Vec<Box<dyn Fn() -> bool + Send>>> = Mutex::new(Vec::new());
+        fn is_new<T: Default + PartialEq>(x: &T) -> bool { *x == T::default() }
+        pub trait Known: Default + PartialEq + Send + 'static {} impl<T: Default + PartialEq + Send + 'static> Known for T {}";
+    let cases = [
+        // Nothing in the signature shows it.
+        "#[blood::visible] pub fn f<T: Default + PartialEq + Send + 'static>(x: T) { KEPT.lock().unwrap().push(Box::new(move || is_new(&x))) }",
+        // The bound is behind a trait.
+        "#[blood::visible] pub struct Bus(Vec<Box<dyn Fn() -> bool + Send>>);
+         impl Bus { pub fn f<T: Known>(&mut self, x: T) { self.0.push(Box::new(move || is_new(&x))) } }",
+        // The result is such code itself.
+        "#[blood::expose] pub type Check = Box<dyn Fn() -> bool + Send>;
+         #[blood::visible] pub fn f<T: Known>(x: T) -> Check { Box::new(move || is_new(&x)) }",
+        // A pointer to a function, also in a constant.
+        "pub struct Later<T>(Vec<fn() -> T>); #[blood::expose] pub type Makers<T> = Later<T>;
+         #[blood::visible] pub fn f<T: Default>() -> Makers<T> { Later(vec![T::default]) }",
+        "pub struct Later<T: 'static>(&'static [fn() -> T]); impl<T: Default> Later<T> { const ALL: &'static [fn() -> T] = &[T::default]; }
+         #[blood::expose] pub type Makers<T: 'static> = Later<T>;
+         #[blood::visible] pub fn f<T: Default + 'static>() -> Makers<T> { Later(Later::<T>::ALL) }",
+        // What it is about is behind another `dyn`, or is a drop.
+        "#[blood::visible] pub fn f<T: Known>(x: T) { let one: Box<dyn Fn() -> bool + Send> = Box::new(move || is_new(&x)); KEPT.lock().unwrap().push(Box::new(move || one())) }",
+        "struct Last<T: Default + PartialEq>(T); impl<T: Default + PartialEq> Drop for Last<T> { fn drop(&mut self) { is_new(&self.0); } }
+         #[blood::visible] pub fn f<T: Known>(x: T) { let last = Last(x); KEPT.lock().unwrap().push(Box::new(move || { let _ = &last; true })) }",
+        // Another thread has no call.
+        "#[blood::visible] pub fn f<T: Known>(x: T) -> bool { std::thread::spawn(move || is_new(&x)).join().unwrap() }",
+    ];
+    for case in cases {
+        refused(
+            &format!("{common}\n{case}"),
+            &["f`", "takes the address of code that makes values of a type parameter", "`F: Fn(..)`"],
+        );
+    }
+}
+
+/// What rustc knows to be called in the same call is fine, wherever that is.
+#[test]
+fn makers_that_are_called() {
+    let view = view(
+        "use std::collections::BTreeMap; use std::sync::OnceLock;
+         #[blood::expose] pub type Sorted<K, V> = BTreeMap<K, V>;
+         fn with<R>(f: impl FnOnce() -> R) -> R { f() }
+         #[blood::visible] pub fn new<T: Default>() -> T { with(|| with(T::default)) }
+         #[blood::visible] pub fn count<K: Ord, V: Default>(all: &mut Sorted<K, V>, key: K) { all.entry(key).or_default(); }
+         #[blood::visible] pub fn once<T: Default>() -> T { let one = OnceLock::new(); one.get_or_init(T::default); one.into_inner().unwrap() }
+         #[blood::visible] pub fn caught<T: Default>() -> Option<T> { std::panic::catch_unwind(|| T::default()).ok() }
+         // This `dyn` is about no value that is made.
+         #[blood::visible] pub fn told<T: Default>(say: Box<dyn Fn(u8) + Send>) -> T { say(1); T::default() }
+         #[blood::visible] pub struct Loader { _load: Vec<Box<dyn Fn(&str)>> }
+         #[blood::visible] pub fn loader<T: Default + 'static>(_: T) -> Loader { Loader { _load: Vec::new() } }",
+    );
+    for name in ["new", "count", "once", "caught", "told", "loader"] {
+        assert!(view["functions"].list().iter().any(|f| f["name"].str() == name), "no `{name}`");
+    }
+}
+
 /// The code that makes a value has to be known when it is made.
 #[test]
 fn defaults_at_another_time() {
-    refused(
-        "pub struct Later<T>(Vec<fn() -> T>);
-         #[blood::expose] pub type Makers<T> = Later<T>;
-         #[blood::visible] pub fn later<T: Default>() -> Makers<T> { Later(vec![T::default]) }",
-        &["`later`", "can make values of the type `T`", "`fn() -> T`"],
-    );
     refused(
         "#[blood::visible] pub fn keep<T: Default + 'static>(f: impl Fn(T) + 'static) { Box::leak(Box::new(f))(T::default()) }",
         &["`keep`", "values of the type `T`", "may keep"],
@@ -639,5 +691,43 @@ fn lists_that_are_no_values() {
         "#[blood::expose] pub type Queue<T> = std::collections::VecDeque<T>;
          #[blood::visible] pub fn change<T>(queue: &mut Queue<T>) -> &mut [T] { queue.make_contiguous() }",
         &["is `&mut`"],
+    );
+}
+
+/// Values go from one container into the other, whichever comes first.
+#[test]
+fn containers_that_ask_for_different_things() {
+    for parameters in ["to: &mut Line<T>, from: &mut Queue<T>", "from: &mut Queue<T>, to: &mut Line<T>"] {
+        refused(
+            &format!(
+                "use std::collections::{{LinkedList, VecDeque}};
+                 #[blood::expose] pub type Queue<T> = VecDeque<T>;
+                 #[blood::expose(methods = [new, contains])] pub type Line<T: PartialEq> = LinkedList<T>;
+                 #[blood::visible] pub fn pour<T>({parameters}) {{ to.extend(from.drain(..)) }}"
+            ),
+            &["it needs `T: PartialEq`, and `Queue` does not ask that of its values", "pub type Queue<T: PartialEq>"],
+        );
+    }
+}
+
+/// The message names the bound, also of a trait that has arguments.
+#[test]
+fn bounds_with_arguments_that_no_value_has() {
+    for bound in ["AsRef<T>", "std::ops::Add<T>", "std::iter::Sum<T>", "PartialOrd<u8>"] {
+        let name = bound.rsplit("::").next().unwrap();
+        refused(
+            &format!("#[blood::visible] pub fn f<T: {bound}>(x: T) {{}}"),
+            &[&format!("it needs `T: {name}`, which no type of Blood has for Rust")],
+        );
+    }
+}
+
+/// Rust's own closure stands for one type of Blood and not for each.
+#[test]
+fn a_closure_of_rust_with_a_type_parameter() {
+    refused(
+        "#[blood::expose] pub type Mapper<T> = Box<dyn Fn(T) -> T + Send + Sync>;
+         #[blood::visible] pub fn f<T>() -> Mapper<T> { Box::new(|x| x) }",
+        &["a closure of Rust's that gets or gives a value of a type parameter", "for one type"],
     );
 }

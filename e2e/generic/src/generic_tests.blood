@@ -115,3 +115,61 @@ test "values that can be compared" {
         line.release()
     }
 }
+
+/// A closure gets a queue and a value, and gives a queue; and queues lie in a queue.
+test "whole queues in closures and in queues" {
+    provide { generic.Rust } {
+        let queue = generic.Queue.new<Order>()
+        queue.push_back(order(1))
+        let queue = generic.passed(move queue, { move all, move more =>
+            assert all.pop_front() is .Some(first) && first == order(1)
+            all.push_back(move more)
+            all.push_back(order(3))
+            move all
+        }, order(2))
+        let all = generic.Queues.new<Order>()
+        all.push_back(queue)
+        all.push_back(generic.single(order(4)))
+        match all.pop_front() {
+            .Some(first) => {
+                assert first.pop_front() is .Some(second) && second == order(2)
+                assert first.pop_front() is .Some(third) && third == order(3)
+                assert first.pop_front() is .None
+                first.release()
+            }
+            .None => assert false
+        }
+        all.release()
+    }
+}
+
+/// Rust copies such a value; in Blood it has one owner, and `duplicate`.
+test "a type that Rust copies and that has a type parameter" {
+    provide { generic.Rust } {
+        let queue = generic.single(order(1))
+        queue.push_back(order(2))
+        let id = generic.IdOf.of(queue)
+        let same = id.duplicate()
+        // `number` takes `self`, so each is used up.
+        let (one, other) = (id.number(), same.number())
+        assert one == 2 && other == 2
+        queue.release()
+    }
+}
+
+/// Each part of a value goes to its own place, however the tuples and arrays are nested.
+test "values in tuples of tuples" {
+    provide { generic.Rust } {
+        let (some, all) = generic.shuffled(Option<((Order, u64), u64)>.Some(((order(1), 2), 3)), [[order(4), order(5)], [order(6), order(7)]])
+        assert some is .Some((value, numbers)) && value == order(1) && numbers == (2, 3)
+        assert all == [order(7), order(6), order(5), order(4)]
+        let (some, all) = generic.made({ => (((large(1), 2), 3), [[large(4), large(5)], [large(6), large(7)]]) })
+        assert some is .Some((value, numbers)) && value == large(1) && numbers == (2, 3)
+        assert all == [large(7), large(6), large(5), large(4)]
+        let pairs = generic.Pairs.new<str>()
+        pairs.push((("a", 1), 2))
+        pairs.push((("b", 3), 4))
+        assert pairs.pop() is .Some(((text, 3), 4)) && text == "b"
+        pairs.release()
+    }
+}

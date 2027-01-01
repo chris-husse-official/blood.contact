@@ -119,3 +119,12 @@ pub type Book<T> = Paged<T>;
 
 #[cfg_attr(blood, blood::expose)]
 pub type Pages<'a, T> = std::slice::Chunks<'a, T>;
+
+/// The closure runs while Rust still looks at the values: `f` gets copies of them.
+#[cfg_attr(blood, blood::visible)]
+pub fn each_copy<T: Clone>(one: &T, list: &[T], some: Option<&[T]>, changed: &mut [T], mut f: impl FnMut(T)) {
+    changed.reverse();
+    for value in [one].into_iter().chain(list).chain(some.unwrap_or_default()).chain(&*changed) {
+        f(value.clone());
+    }
+}

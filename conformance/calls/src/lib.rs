@@ -3,6 +3,7 @@
 pub mod given;
 pub mod values;
 
+use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
 
@@ -371,6 +372,58 @@ pub fn try_each(text: &str, mut f: impl FnMut(&str) -> Result<(), String>) -> Re
 #[cfg_attr(blood, blood::visible)]
 pub fn try_items(n: u64, f: impl FnMut(u64) -> Result<Item, String>) -> Result<Bag, String> {
     Ok(Bag { items: (0..n).map(f).collect::<Result<_, _>>()? })
+}
+
+// ---- closures that are called while they run
+
+/// Reaches a closure that runs already.
+#[cfg_attr(blood, blood::visible)]
+pub struct Again<'a>(&'a dyn Fn(u64));
+
+impl Again<'_> {
+    pub fn call(&self, n: u64) {
+        (self.0)(n)
+    }
+}
+
+/// Calls `f` with 0 and a way to call `other`, which is a copy of it.
+fn nested(f: impl FnOnce(&Again<'_>, u64), other: impl Fn(&Again<'_>, u64)) {
+    let nothing = Again(&|_| ());
+    f(&Again(&|n| other(&nothing, n)), 0)
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub fn shared(f: impl Fn(&Again<'_>, u64)) {
+    nested(&f, &f)
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub fn shared_copy<F: Fn(&Again<'_>, u64) + Copy>(f: F) {
+    nested(f, f)
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub fn cloned_mut(f: impl FnMut(&Again<'_>, u64) + Clone) {
+    let other = RefCell::new(f.clone());
+    nested(f, |again, n| (other.borrow_mut())(again, n))
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub fn copied_mut<F: FnMut(&Again<'_>, u64) + Copy>(f: &F) {
+    let other = RefCell::new(*f);
+    nested(*f, |again, n| (other.borrow_mut())(again, n))
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub fn cloned_once(f: impl FnOnce(&Again<'_>, u64) + Clone) {
+    nested(f.clone(), |again, n| f.clone()(again, n))
+}
+
+/// One after the other, which is what most crates want a copy for.
+#[cfg_attr(blood, blood::visible)]
+pub fn in_turn(mut f: impl FnMut(u64) + Clone) {
+    f.clone()(1);
+    f(2);
 }
 
 // ---- panics

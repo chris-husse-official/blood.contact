@@ -1,0 +1,17 @@
+namespace looseapp
+
+@derive(std.Serde, std.Eq)
+struct Doc { parts: Vec<(u64, u64)>, rest: Vec<u64> }
+
+// The second part is wrong at its end, so it is none.
+priv const HALF: str = "{\"parts\":[[1,2],[3,\"x\"]],\"rest\":[7,8]}"
+
+test "a part that is half there leaves nothing" {
+    provide { loose.Rust } {
+        assert loose.lenient_in_rust(HALF)? == "{\"parts\":[[1,2]],\"rest\":[7,8]}"
+        let doc: Doc = loose.lenient(HALF)?
+        assert doc == Doc { parts: [(1, 2)], rest: [7, 8] }
+        let doc: Doc = loose.lenient("{\"parts\":[[1,2],[9,\"x\"]],\"rest\":[7,8]}")?
+        assert doc.rest == [7, 8]
+    }
+}
