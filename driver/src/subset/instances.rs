@@ -25,14 +25,29 @@ pub(super) struct Offered<'tcx> {
     pub args: Result<GenericArgsRef<'tcx>, String>,
     /// Its name in Blood.
     pub name: Symbol,
+    pub of: Of,
+}
+
+/// What the wrapper calls `Self`.
+#[derive(Clone, Copy)]
+pub(super) struct Of {
     /// What stands in front of the type where the trait is for a borrow of it.
-    pub of: &'static str,
+    pub by: &'static str,
+    /// Whether it is what the exposed pointer leads to, and not that itself.
+    pub is_behind: bool,
+}
+
+impl Of {
+    /// A method of the type's own.
+    pub fn own(t: &ExposedType) -> Self {
+        Of { by: "", is_behind: t.pointer.is_some() }
+    }
 }
 
 /// An `impl` for the type or for a borrow of it: what the trait calls `Self` and its parameters.
 struct Found<'tcx> {
     args: GenericArgsRef<'tcx>,
-    of: &'static str,
+    of: Of,
 }
 
 /// How an `impl` fits with a choice for some of its parameters.
@@ -89,7 +104,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             }
             if has_any_length {
                 let name = Symbol::intern(&format!("{}_array", method.name()));
-                all.push(Offered { method, args: Err(ANY_LENGTH.into()), name, of: "" });
+                all.push(Offered { method, args: Err(ANY_LENGTH.into()), name, of: Of::own(t) });
             }
         }
         all
@@ -109,7 +124,8 @@ impl<'tcx> Collector<'_, 'tcx> {
         let ty = tcx.type_of(t.named()).instantiate(tcx, own);
         let is_bare = tcx.generics_of(trait_).own_params.len() == 1;
         if is_bare && generic::implements(tcx, generic::env_of(tcx, t), trait_, t.ty(tcx)) {
-            return (vec![Found { args: tcx.mk_args(&[ty.into()]), of: "" }], false);
+            let of = Of { by: "", is_behind: false };
+            return (vec![Found { args: tcx.mk_args(&[ty.into()]), of }], false);
         }
         let choices = of_type(tcx, ty);
         let (mut found, mut has_any_length) = (Vec::new(), false);
@@ -121,13 +137,16 @@ impl<'tcx> Collector<'_, 'tcx> {
                 _ => ("", header.self_ty()),
             };
             let is_possible = match is_for.kind() {
-                ty::Adt(adt, _) => adt.did() == t.item,
+                ty::Adt(adt, _) => adt.did() == t.item || adt.is_box() && ty.is_box() && by.is_empty(),
                 ty::Param(_) => by.is_empty(),
                 _ => false,
             };
             if !is_possible {
                 continue;
             }
+            // A trait can be there for a box of a type as for the type in it.
+            let is_behind = t.pointer.is_some() && is_for.ty_adt_def().is_some_and(|adt| adt.did() == t.item);
+            let ty = if is_behind { t.behind(ty) } else { ty };
             // What is open can be one of the parameters of the type, as in `impl<Q: Equivalent<K>> Index<&Q>`.
             let mut tries = vec![Vec::new()];
             while let Some(picked) = tries.pop() {
@@ -140,7 +159,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                         // `From<T> for T`
                         let is_blanket = matches!(is_for.kind(), ty::Param(_));
                         if !(is_blanket && is_itself || is_nothing) {
-                            found.push(Found { args, of: by });
+                            found.push(Found { args, of: Of { by, is_behind } });
                             break;
                         }
                         continue;
@@ -165,7 +184,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         // What only borrows is better than what takes a value.
         let borrows = |some: &Found<'tcx>| {
-            usize::from(some.of == "&") + some.args.types().skip(1).filter(|ty| ty.is_ref()).count()
+            usize::from(some.of.by == "&") + some.args.types().skip(1).filter(|ty| ty.is_ref()).count()
         };
         found.sort_by_key(|some| std::cmp::Reverse(borrows(some)));
         (found, has_any_length)

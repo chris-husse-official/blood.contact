@@ -3,6 +3,7 @@ use std::ops::RangeBounds;
 use std::vec;
 use upstream::set;
 pub use rayon::iter::{FromParallelIterator, IntoParallelIterator, IntoParallelRefIterator, ParallelExtend};
+pub use std::cmp::PartialEq;
 pub use std::iter::{Extend, FromIterator, IntoIterator};
 pub use std::ops::{BitAnd, BitOr, BitXor, Index, Sub};
 pub use upstream::set::MutableValues;
@@ -32,12 +33,18 @@ pub fn words(text: &str) -> Words<'_> {
 #[cfg_attr(blood, blood::expose(methods = [default, insert, iter, len, from_iter], traits = [FromIterator]))]
 pub type FnvSet<T: Hash + Eq + Ord> = upstream::IndexSet<T, fnv::FnvBuildHasher>;
 
+/// A slice has no size of its own: Blood has a borrow of one, or its box.
+#[cfg_attr(blood, blood::expose(traits = [Index, PartialEq]))]
+pub type SetSlice<'a, T: Hash + Eq + Ord> = &'a set::Slice<T>;
+#[cfg_attr(blood, blood::expose(traits = [Index, IntoIterator]))]
+pub type SetBoxedSlice<T: Hash + Eq + Ord> = Box<set::Slice<T>>;
+
 #[cfg_attr(blood, blood::expose)]
 pub type SetIter<'a, T> = set::Iter<'a, T>;
 #[cfg_attr(blood, blood::expose)]
 pub type SetIntoIter<T> = set::IntoIter<T>;
 #[cfg_attr(blood, blood::expose)]
-pub type SetDrain<'a, T> = set::Drain<'a, T>;
+pub type SetDrain<'a, T: Hash + Eq + Ord> = set::Drain<'a, T>;
 #[cfg_attr(blood, blood::expose)]
 pub type SetSplice<'a, T: Hash + Eq + Ord> = set::Splice<'a, vec::IntoIter<T>, T, RandomState>;
 #[cfg_attr(blood, blood::expose)]
@@ -66,4 +73,12 @@ pub fn set_extract_if<T: Hash + Eq + Ord>(
     pred: impl FnMut(&T) -> bool,
 ) -> Vec<T> {
     set.extract_if(range, pred).take(most).collect()
+}
+
+/// Whether two slices are the same place, as `std::ptr::eq` says it.
+///
+/// By hand: other-instances.
+#[cfg_attr(blood, blood::visible)]
+pub fn is_same_set_slice<T: Hash + Eq + Ord>(a: SetSlice<'_, T>, b: SetSlice<'_, T>) -> bool {
+    std::ptr::eq(a, b)
 }

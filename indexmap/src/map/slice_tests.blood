@@ -1,21 +1,23 @@
-// `MapSlice` stands for `map::Slice`, a type without a size of its own that only references lead to. It is to come from the
-// crate: a name that the crate doesn't have would refuse the whole package, not the one test.
-// `index_range` is Rust's `map[range]`, and `is_same` compares the addresses of two slices.
+// A `&mut` slice ends with `release`, and what reads one takes `index_range(.Unbounded, .Unbounded)` of it: Rust's `&*slice`.
 namespace indexmap_port.map
 
-priv struct MapSlice<K, V> { keys: Vec<K>, values: Vec<V> }
-
-priv fn check(vec_slice: [(i32, i32)], map_slice: MapSlice<i32, i32>, sub_slice: MapSlice<i32, i32>) needs { indexmap.Rust, std.test.Asserts } {
-    assert map_slice.is_same(sub_slice)
+priv fn check_slice(vec_slice: [(i32, i32)], map_slice: indexmap.MapSlice<i32, i32>, sub_slice: indexmap.MapSlice<i32, i32>) needs { indexmap.Rust, std.test.Asserts } {
+    assert indexmap.is_same_map_slice(map_slice, sub_slice)
     assert vec_slice == [(k, v) for (k, v) in map_slice.iter()]
     assert [k for (k, _) in vec_slice] == [k for k in map_slice.keys()]
     assert [v for (_, v) in vec_slice] == [v for v in map_slice.values()]
 }
 
-priv fn check_mut(vec_slice: [(i32, i32)], mut map_slice: MapSlice<i32, i32>, mut sub_slice: MapSlice<i32, i32>) needs { indexmap.Rust, std.test.Asserts } {
+priv fn check_slice_mut(vec_slice: [(i32, i32)], move map_slice: indexmap.MapSliceMut<i32, i32>, move sub_slice: indexmap.MapSliceMut<i32, i32>) needs { indexmap.Rust, std.test.Asserts } {
+    defer map_slice.release()
+    defer sub_slice.release()
     assert map_slice.eq(sub_slice)
-    assert vec_slice == [(k, v.get()) for (k, v) in map_slice.iter_mut()]
-    assert [v for (_, v) in vec_slice] == [v.get() for v in map_slice.values_mut()]
+    let pairs: Vec<(i32, i32)> = []
+    for (k, v) in map_slice.iter_mut() { pairs.push((k, v.get().to_owned())); v.release() }
+    assert vec_slice == pairs
+    let values: Vec<i32> = []
+    for v in map_slice.values_mut() { values.push(v.get().to_owned()); v.release() }
+    assert [v for (_, v) in vec_slice] == values
 }
 
 test "map::slice::tests::slice_index" {
@@ -26,35 +28,35 @@ test "map::slice::tests::slice_index" {
         let slice = map.as_slice()
 
         // RangeFull
-        check(vec[..], map.index_range(.Unbounded, .Unbounded), slice.index_range(.Unbounded, .Unbounded))
+        check_slice(vec[..], map.index_range(.Unbounded, .Unbounded), slice.index_range(.Unbounded, .Unbounded))
 
         for i in 0..10u64 {
             // Index
             assert vec[i].1 == map.index_usize(i)
-            assert vec[i].1 == slice.at(i)
+            assert vec[i].1 == slice.index_usize(i)
             assert map.index_k(i.to_i32()) == map.index_usize(i)
-            assert map.index_k(i.to_i32()) == slice.at(i)
+            assert map.index_k(i.to_i32()) == slice.index_usize(i)
 
             // RangeFrom
-            check(vec[i..], map.index_range(.Included(i), .Unbounded), slice.index_range(.Included(i), .Unbounded))
+            check_slice(vec[i..], map.index_range(.Included(i), .Unbounded), slice.index_range(.Included(i), .Unbounded))
 
             // RangeTo
-            check(vec[..i], map.index_range(.Unbounded, .Excluded(i)), slice.index_range(.Unbounded, .Excluded(i)))
+            check_slice(vec[..i], map.index_range(.Unbounded, .Excluded(i)), slice.index_range(.Unbounded, .Excluded(i)))
 
             // RangeToInclusive
-            check(vec[..i + 1], map.index_range(.Unbounded, .Included(i)), slice.index_range(.Unbounded, .Included(i)))
+            check_slice(vec[..i + 1], map.index_range(.Unbounded, .Included(i)), slice.index_range(.Unbounded, .Included(i)))
 
             // (Bound<usize>, Bound<usize>)
-            check(vec[i + 1..], map.index_range(.Excluded(i), .Unbounded), slice.index_range(.Excluded(i), .Unbounded))
+            check_slice(vec[i + 1..], map.index_range(.Excluded(i), .Unbounded), slice.index_range(.Excluded(i), .Unbounded))
 
             for j in i..11 {
                 // Range
-                check(vec[i..j], map.index_range(.Included(i), .Excluded(j)), slice.index_range(.Included(i), .Excluded(j)))
+                check_slice(vec[i..j], map.index_range(.Included(i), .Excluded(j)), slice.index_range(.Included(i), .Excluded(j)))
             }
 
             for j in i..10 {
                 // RangeInclusive
-                check(vec[i..j + 1], map.index_range(.Included(i), .Included(j)), slice.index_range(.Included(i), .Included(j)))
+                check_slice(vec[i..j + 1], map.index_range(.Included(i), .Included(j)), slice.index_range(.Included(i), .Included(j)))
             }
         }
     }
@@ -68,36 +70,39 @@ test "map::slice::tests::slice_index_mut" {
         let map2 = map.duplicate()
         defer map2.release()
         let slice = map2.as_mut_slice()
+        defer slice.release()
 
         // RangeFull
-        check_mut(vec[..], mut map.index_range_mut(.Unbounded, .Unbounded), mut slice.index_range_mut(.Unbounded, .Unbounded))
+        check_slice_mut(vec[..], map.index_mut_range(.Unbounded, .Unbounded), slice.index_mut_range(.Unbounded, .Unbounded))
 
         for i in 0..10u64 {
             // IndexMut
             let place = map.index_mut_usize(i)
-            assert place.get() == slice.at_mut(i).get()
+            let same = slice.index_mut_usize(i)
+            assert place.get() == same.get()
             place.release()
+            same.release()
 
             // RangeFrom
-            check_mut(vec[i..], mut map.index_range_mut(.Included(i), .Unbounded), mut slice.index_range_mut(.Included(i), .Unbounded))
+            check_slice_mut(vec[i..], map.index_mut_range(.Included(i), .Unbounded), slice.index_mut_range(.Included(i), .Unbounded))
 
             // RangeTo
-            check_mut(vec[..i], mut map.index_range_mut(.Unbounded, .Excluded(i)), mut slice.index_range_mut(.Unbounded, .Excluded(i)))
+            check_slice_mut(vec[..i], map.index_mut_range(.Unbounded, .Excluded(i)), slice.index_mut_range(.Unbounded, .Excluded(i)))
 
             // RangeToInclusive
-            check_mut(vec[..i + 1], mut map.index_range_mut(.Unbounded, .Included(i)), mut slice.index_range_mut(.Unbounded, .Included(i)))
+            check_slice_mut(vec[..i + 1], map.index_mut_range(.Unbounded, .Included(i)), slice.index_mut_range(.Unbounded, .Included(i)))
 
             // (Bound<usize>, Bound<usize>)
-            check_mut(vec[i + 1..], mut map.index_range_mut(.Excluded(i), .Unbounded), mut slice.index_range_mut(.Excluded(i), .Unbounded))
+            check_slice_mut(vec[i + 1..], map.index_mut_range(.Excluded(i), .Unbounded), slice.index_mut_range(.Excluded(i), .Unbounded))
 
             for j in i..11 {
                 // Range
-                check_mut(vec[i..j], mut map.index_range_mut(.Included(i), .Excluded(j)), mut slice.index_range_mut(.Included(i), .Excluded(j)))
+                check_slice_mut(vec[i..j], map.index_mut_range(.Included(i), .Excluded(j)), slice.index_mut_range(.Included(i), .Excluded(j)))
             }
 
             for j in i..10 {
                 // RangeInclusive
-                check_mut(vec[i..j + 1], mut map.index_range_mut(.Included(i), .Included(j)), mut slice.index_range_mut(.Included(i), .Included(j)))
+                check_slice_mut(vec[i..j + 1], map.index_mut_range(.Included(i), .Included(j)), slice.index_mut_range(.Included(i), .Included(j)))
             }
         }
     }
@@ -105,7 +110,7 @@ test "map::slice::tests::slice_index_mut" {
 
 test "map::slice::tests::slice_new" {
     provide { indexmap.Rust } {
-        let slice = MapSlice.new<i32, i32>()
+        let slice = indexmap.MapSlice.new<i32, i32>()
         assert slice.is_empty()
         assert slice.len() == 0
     }
@@ -113,7 +118,8 @@ test "map::slice::tests::slice_new" {
 
 test "map::slice::tests::slice_new_mut" {
     provide { indexmap.Rust } {
-        let slice = MapSlice.new_mut<i32, i32>()
+        let slice = indexmap.MapSlice.new_mut<i32, i32>()
+        defer slice.release()
         assert slice.is_empty()
         assert slice.len() == 0
     }
@@ -124,6 +130,7 @@ test "map::slice::tests::slice_get_index_mut" {
         let map = indexmap.IndexMap.from_iter<i32, i32>([(i, i * i) for i in 0..10i32])
         defer map.release()
         let slice = map.as_mut_slice()
+        defer slice.release()
 
         if slice.get_index_mut(0) is .Some(pair) {
             let (key, value) = pair
@@ -133,20 +140,22 @@ test "map::slice::tests::slice_get_index_mut" {
             value.set(11)
         } else { std.test.fail_msg("no first pair") }
 
-        assert slice.at(0) == 11
+        assert slice.index_usize(0) == 11
 
-        assert slice.get_index_mut(11) is .None
+        assert match slice.get_index_mut(11) { .Some((_, value)) => { value.release(); false }, .None => true }
     }
 }
 
 test "map::slice::tests::slice_split_first" {
     provide { indexmap.Rust } {
-        let slice = MapSlice.new_mut<i32, i32>()
-        assert slice.split_first() is .None
+        let none = indexmap.MapSlice.new_mut<i32, i32>()
+        defer none.release()
+        assert none.split_first() is .None
 
         let map = indexmap.IndexMap.from_iter<i32, i32>([(i, i * i) for i in 0..10i32])
         defer map.release()
         let slice = map.as_mut_slice()
+        defer slice.release()
 
         if slice.split_first() is .Some(parts) {
             let (first, rest) = parts
@@ -159,33 +168,38 @@ test "map::slice::tests::slice_split_first" {
 
 test "map::slice::tests::slice_split_first_mut" {
     provide { indexmap.Rust } {
-        let slice = MapSlice.new_mut<i32, i32>()
-        assert slice.split_first_mut() is .None
+        let none = indexmap.MapSlice.new_mut<i32, i32>()
+        defer none.release()
+        assert match none.split_first_mut() { .Some(((_, value), rest)) => { value.release(); rest.release(); false }, .None => true }
 
         let map = indexmap.IndexMap.from_iter<i32, i32>([(i, i * i) for i in 0..10i32])
         defer map.release()
         let slice = map.as_mut_slice()
+        defer slice.release()
 
         if slice.split_first_mut() is .Some(parts) {
             let (first, rest) = parts
+            defer rest.release()
             assert (first.0, first.1.get()) == (0, 0)
             assert rest.len() == 9
 
             first.1.set(11)
         } else { std.test.fail_msg("no first pair") }
         assert slice.len() == 10
-        assert slice.at(0) == 11
+        assert slice.index_usize(0) == 11
     }
 }
 
 test "map::slice::tests::slice_split_last" {
     provide { indexmap.Rust } {
-        let slice = MapSlice.new_mut<i32, i32>()
-        assert slice.split_last() is .None
+        let none = indexmap.MapSlice.new_mut<i32, i32>()
+        defer none.release()
+        assert none.split_last() is .None
 
         let map = indexmap.IndexMap.from_iter<i32, i32>([(i, i * i) for i in 0..10i32])
         defer map.release()
         let slice = map.as_mut_slice()
+        defer slice.release()
 
         if slice.split_last() is .Some(parts) {
             let (last, rest) = parts
@@ -198,22 +212,25 @@ test "map::slice::tests::slice_split_last" {
 
 test "map::slice::tests::slice_split_last_mut" {
     provide { indexmap.Rust } {
-        let slice = MapSlice.new_mut<i32, i32>()
-        assert slice.split_last_mut() is .None
+        let none = indexmap.MapSlice.new_mut<i32, i32>()
+        defer none.release()
+        assert match none.split_last_mut() { .Some(((_, value), rest)) => { value.release(); rest.release(); false }, .None => true }
 
         let map = indexmap.IndexMap.from_iter<i32, i32>([(i, i * i) for i in 0..10i32])
         defer map.release()
         let slice = map.as_mut_slice()
+        defer slice.release()
 
         if slice.split_last_mut() is .Some(parts) {
             let (last, rest) = parts
+            defer rest.release()
             assert (last.0, last.1.get()) == (9, 81)
             assert rest.len() == 9
 
             last.1.set(100)
         } else { std.test.fail_msg("no last pair") }
         assert slice.len() == 10
-        assert slice.at(slice.len() - 1) == 100
+        assert slice.index_usize(slice.len() - 1) == 100
     }
 }
 
@@ -222,9 +239,10 @@ test "map::slice::tests::slice_get_range" {
         let map = indexmap.IndexMap.from_iter<i32, i32>([(i, i * i) for i in 0..10i32])
         defer map.release()
         let slice = map.as_mut_slice()
+        defer slice.release()
         if slice.get_range(.Included(3), .Excluded(6)) is .Some(subslice) {
             assert subslice.len() == 3
-            assert subslice == [(3, 9), (4, 16), (5, 25)]
+            assert indexmap_port.pairs(subslice) == [(3, 9), (4, 16), (5, 25)]
         } else { std.test.fail_msg("no such range") }
     }
 }
@@ -237,8 +255,8 @@ test "map::slice::tests::slice_split_at_checked" {
 
         if slice.split_at_checked(1) is .Some(parts) {
             let (first, second) = parts
-            assert first == [(0, 0)]
-            assert second == [(1, 1), (2, 4), (3, 9)]
+            assert indexmap_port.pairs(first) == [(0, 0)]
+            assert indexmap_port.pairs(second) == [(1, 1), (2, 4), (3, 9)]
         } else { std.test.fail_msg("can't be split at 1") }
 
         if slice.split_at_checked(4) is .Some(parts) {
@@ -256,16 +274,19 @@ test "map::slice::tests::slice_split_at_mut_checked" {
         let map = indexmap.IndexMap.from_iter<i32, i32>([(i, i * i) for i in 0..4i32])
         defer map.release()
         let slice = map.as_mut_slice()
+        defer slice.release()
 
         if slice.split_at_mut_checked(2) is .Some(parts) {
             let (first, second) = parts
-            assert first == [(0, 0), (1, 1)]
-            assert second == [(2, 4), (3, 9)]
-            first.at_mut(0).set(100)
-            second.at_mut(0).set(200)
+            defer first.release()
+            defer second.release()
+            assert indexmap_port.pairs(first.index_range(.Unbounded, .Unbounded)) == [(0, 0), (1, 1)]
+            assert indexmap_port.pairs(second.index_range(.Unbounded, .Unbounded)) == [(2, 4), (3, 9)]
+            first.index_mut_usize(0).set(100)
+            second.index_mut_usize(0).set(200)
         } else { std.test.fail_msg("can't be split at 2") }
-        assert slice == [(0, 100), (1, 1), (2, 200), (3, 9)]
+        assert indexmap_port.pairs(slice.index_range(.Unbounded, .Unbounded)) == [(0, 100), (1, 1), (2, 200), (3, 9)]
 
-        assert slice.split_at_mut_checked(5) is .None
+        assert match slice.split_at_mut_checked(5) { .Some((a, b)) => { a.release(); b.release(); false }, .None => true }
     }
 }

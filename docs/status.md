@@ -3,7 +3,7 @@
 State of 2027-01-01, with the fork of Blood at `5231de34`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
 How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [porting.md](porting.md), speed in [performance.md](performance.md).
 
-**In short:** 32 Rust crates are used from Blood, in 23 test packages with 709 tests, in `opendal/`, `tantivy/` and `datafusion/` with 40, and in the port of `indexmap` with 185 more. 410 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
+**In short:** 32 Rust crates are used from Blood, in 23 test packages with 709 tests, in `opendal/`, `tantivy/` and `datafusion/` with 40, and in the port of `indexmap` with 227 more. 422 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
 debug and release; 15 of these packages and the port also run on wasm32, in node and through wasm2c, without the tests that start processes or threads. **Only `indexmap` is measured by its own tests.** For every other crate the tests are ours: they show that what we tried
 works, not that the crate's API is complete.
 
@@ -20,7 +20,7 @@ works, not that the crate's API is complete.
 
 | Crate | Version | Bridge crate | Suite (tests) | wasm32 | By the crate's own tests |
 |---|---|---|---|---|---|
-| `indexmap` | 2.15.0 | `indexmap/bridge` | `indexmap/` (185), `e2e/maps` (6) | yes | **185 of 248** |
+| `indexmap` | 2.15.0 | `indexmap/bridge` | `indexmap/` (227), `e2e/maps` (6) | yes | **227 of 248** |
 | `opendal` | 0.60.0 | `opendal/bridge` | `opendal/` (16) | not tried | not ported |
 | `tantivy` | 0.27.0 | `tantivy/bridge` | `tantivy/` (12) | not tried | not ported |
 | `datafusion` (with `arrow`, `parquet`) | 56.1.0 | `datafusion/bridge` | `datafusion/` (12) | not tried | not ported |
@@ -42,10 +42,10 @@ Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `
 
 ### indexmap: the only one that is ported
 
-- **248 tests** of its own (unit, integration, doc): 185 pass, 45 are stopped by gaps and stay in `indexmap/pending/`, 1 calls something private, 17 have a meaning only in Rust. [coverage.md](coverage.md) has the list, `gaps.toml` the reasons.
+- **248 tests** of its own (unit, integration, doc): 227 pass, 3 are stopped by gaps and stay in `indexmap/pending/`, 1 calls something private, 17 have a meaning only in Rust. [coverage.md](coverage.md) has the list, `gaps.toml` the reasons.
 - 162 of the 181 pass on wasm32 as well. The other 19 start a process to see a panic.
-- 49 types and 427 functions cross. **24 functions and types are written by hand**, each with the gap that is the reason.
-- Missing: `&Slice<K, V>` and everything that returns one (42 of the 49 tests), `Iter::default()`, `borsh`, orders that are only partial, lookup by another type than the key.
+- 54 types and 618 functions cross. **26 functions and types are written by hand**, each with the gap that is the reason.
+- Missing: `borsh`, and lookup by another type than that of the keys.
 
 ### tokio
 
@@ -243,7 +243,7 @@ in Blood. A type parameter that the user never wrote (`T0`) appears in some mess
    - **Split the shared lists.** The package lists in the justfile and `gaps.toml` are single lines and one file that every port changes. One file for each gap, and packages found by directory.
    - **A speed gate that counts instructions.** Times on a shared machine are too noisy to fail on. Counting by `ptrace` steps worked without special rights.
    - One current reference: done, [bridge.md](bridge.md).
-2. **The gaps, by what they unblock.** By tests: `unsized-object` (42). By functions written by hand, which every next crate will need again: `const-generics` (9), `collect-borrows` (6), `enum-of-objects` (4).
+2. **The gaps, by what they unblock.** By tests: `borsh` (2), `equivalent` (1). By functions written by hand, which every next crate will need again: `const-generics` (9), `collect-borrows` (6), `enum-of-objects` (4).
 3. **The porting loop** of [porting.md](porting.md) for the crates in the table above: port the crate's own tests, collect gaps, build, judge, again. Start with the small ones (`lru`, `slotmap`, `arrayvec`, `smallvec`), then `regex` and `ropey`. tokio has over 1,500 tests: split it by file.
    For tokio on wasm32 begin with the five features named above.
 4. **A skill for importing a crate** that does this loop by itself and knows when to stop ("When to stop on a gap" in porting.md).

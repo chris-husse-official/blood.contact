@@ -46,6 +46,8 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 
 - **A generic type needs a name with its parameters**, `pub type Table<K: Hash + Eq, V> = IndexMap<K, V>;`, and so does each of its iterators, guards and
   entries. The bounds written there are the bounds in Blood. What puts values into a container has to ask for the same as the container (section 6).
+- **A type without a size**, as a slice type of the crate, has no values of its own. Name what leads to it: `pub type MapSlice<'a, K, V> = &'a map::Slice<K, V>;`, and `&'a mut` and `Box` of it if the crate
+  gives them. Each has the methods that it can have in Rust. The `&` is copied freely and has no `release`. The other two end with one.
 - Every exposed type gets these methods from its `impl`s: `next` (`Iterator`), `to_string` (`Display`), `duplicate` (`Clone`), `eq`, `cmp`, `hash`, `default`,
   `from_str`.
 - **A trait with parameters** (`traits = [Index, FromIterator, Extend, BitAnd, From]`) is looked up by its `impl`s, those for a borrow of the type included. One `impl`
@@ -70,6 +72,7 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 | `&T`, `&mut T` of an object, as a result | `TRef` (copies, no release), `TMut` (has to be released) |
 | `Result<T, E>` | `T`, and the function `fails { E }` |
 | `E` that is a struct or enum of data | the same struct or enum. Any other error that can cross makes the function give a `std.Result<T, E>`, and one that cannot is `E { message: str }`, its `Display` |
+| `&Slice`, `&mut Slice`, `Box<Slice>` of a type without a size | what the bridge calls each: the first is copied freely, the others end with `release` |
 | `X<'a>` that borrows from an argument | a value that the checker ties to that argument |
 | an iterator: anything with `next(&mut self) -> Option<X>` | works in `for`, which also ends it |
 | `T`, a type parameter | any type of Blood that is `Portable`, `Shareable`, `Storable`, and objects that are `Send + Sync` |

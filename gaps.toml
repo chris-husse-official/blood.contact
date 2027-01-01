@@ -4,11 +4,6 @@
 #   case      the smallest Rust and Blood that show it
 #   given_up  and `again`: why nobody works on it, and when that is worth another look
 
-[unsized-object]
-what = "An exposed type needs a size: a slice type of the crate that only references lead to (`&Slice<K, V>`) stays out, with everything that returns one."
-needs = "The driver takes a type for an object only if a pointer to it is one word (driver/src/subset). A borrow of an unsized type needs two, as `&str` and `&[T]` have already; its methods take `&self` as those two words. `Box<Slice<K, V>>` is an owned one. `Index` with ranges comes with it: `index_range` is left out for its result alone."
-case = "Rust: `#[blood::expose] pub type MapSlice<K, V> = indexmap::map::Slice<K, V>;`. Blood: `map.as_slice().len()`."
-
 [equivalent]
 what = "A lookup by another type of Blood than that of the keys, by the crate's own `Equivalent` or std's `Borrow` (`Pair { .. }` for a tuple)."
 needs = "`contains_key<Q: Hash + Equivalent<K>>` is shown with `Q = K` alone. A second type parameter with a relation to the first needs a trait of Blood's that says `equal to a K, and hashes like it`, and an erased value that calls it with a `K`."

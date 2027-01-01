@@ -902,3 +902,43 @@ test "tests/quick.rs - reverse" (seed: u64) {
         })
     }
 }
+
+test "tests/quick.rs - select_nth_unstable" (seed: u64) {
+    provide { indexmap.Rust } {
+        indexmap_port.quick(seed, { mut tape =>
+            let keyvals = indexmap_port.list(mut tape, 1000, { mut tape => (tape.int_span(-128, 127).to_i8(), tape.int_span(-128, 127).to_i8()) })
+            if !keyvals.is_empty() {
+                let map = indexmap.IndexMap.from_iter<i8, i8>([pair for pair in keyvals])
+                defer map.release()
+
+                let idx = tape.uint_span(0, indexmap_port.usize_max()) % map.len()
+
+                {
+                    let (fst, (at, value), lst) = map.select_nth_unstable_keys(idx)
+                    defer fst.release()
+                    defer value.release()
+                    defer lst.release()
+
+                    for k in fst.keys() { assert k <= at }
+                    for k in lst.keys() { assert at <= k }
+                }
+
+                let keys = map.keys()
+                defer keys.release()
+                let idx_key: i8 = keys.index(idx)
+                for i in 0..idx {
+                    let fst: i8 = keys.next() ?? 0
+                    assert fst <= idx_key
+                    assert map.get_index_of(fst) == .Some(i)
+                }
+                assert keys.next() is .Some(k) && k == idx_key
+                assert map.get_index_of(idx_key) == .Some(idx)
+                for i in idx + 1..map.len() {
+                    let lst: i8 = keys.next() ?? 0
+                    assert idx_key <= lst
+                    assert map.get_index_of(lst) == .Some(i)
+                }
+            }
+        })
+    }
+}

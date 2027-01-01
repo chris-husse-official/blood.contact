@@ -56,10 +56,12 @@ fn counted<'tcx>(
     alias: Alias<'_, 'tcx>,
     ty: Ty<'tcx>,
 ) -> Result<Vec<Region<'tcx>>, String> {
-    if let ty::Ref(outer, to, _) = *ty.kind() {
-        return Ok([vec![outer], counted(tcx, alias, to)?].concat());
-    }
-    let Some((spelled, count)) = alias(ty) else { return Ok(lifetimes(tcx, ty)) };
+    let Some((spelled, count)) = alias(ty) else {
+        return match *ty.kind() {
+            ty::Ref(outer, to, _) => Ok([vec![outer], counted(tcx, alias, to)?].concat()),
+            _ => Ok(lifetimes(tcx, ty)),
+        };
+    };
     let mut found = vec![None; count];
     for (name, stands_for) in lifetimes(tcx, spelled).into_iter().zip(lifetimes(tcx, ty)) {
         let known = match name.kind() {
@@ -181,6 +183,8 @@ fn places<'tcx>(
         _ => ty,
     };
     match *ty.kind() {
+        // A borrow with a name of its own is an object that borrows.
+        _ if alias(ty).is_some() => own(ty),
         ty::Ref(outer, to, _) => {
             Ok([vec![(outer, Source { parameter: i, lifetime: None })], own(to)?].concat())
         }

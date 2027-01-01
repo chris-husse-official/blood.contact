@@ -164,3 +164,14 @@ test "src/set.rs - set::IndexSet<T,RandomState>::from (line 1406)" {
         assert set1.eq(set2)
     }
 }
+
+test "src/set.rs - set::IndexSet<T,S>::pop_if (line 925)" {
+    provide { indexmap.Rust } {
+        let set = indexmap.IndexSet.from_iter<i32>([1, 2, 3, 4])
+        defer set.release()
+
+        assert set.pop_if({ x => x % 2 == 0 }) == .Some(4)
+        assert indexmap_port.values(set.as_slice()) == [1, 2, 3]
+        assert set.pop_if({ x => x % 2 == 0 }) is .None
+    }
+}

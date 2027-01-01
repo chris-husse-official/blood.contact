@@ -50,3 +50,13 @@ pub fn list<T>(mut tape: std.Tape, below: u64, one: |mut std.Tape| -> T) -> Vec<
 pub fn usize_max() -> u64 {
     if std.os.target() is .Wasm { 4294967295 } else { std.u64.MAX }
 }
+
+/// What is in a slice of a map, which Rust compares with a list directly.
+pub fn pairs(slice: indexmap.MapSlice<i32, i32>) -> Vec<(i32, i32)> needs { indexmap.Rust } {
+    [(k, v) for (k, v) in slice.iter()]
+}
+
+/// The same of a set.
+pub fn values(slice: indexmap.SetSlice<i32>) -> Vec<i32> needs { indexmap.Rust } {
+    [v for v in slice.iter()]
+}
