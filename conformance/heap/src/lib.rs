@@ -5,6 +5,9 @@
 /// `mallinfo2` by itself counts as used what each thread keeps of the blocks it has freed, up to 16 of each size. How many
 /// those are depends on the order of earlier calls, so the number can change though nothing is left behind. This takes
 /// them out of there first and subtracts them.
+///
+/// What is left is not exact either: where `malloc` gets more memory from the system and it does not follow on what it has, it
+/// counts 32 bytes between the two as used. So a test that wants nothing to be left behind has to try more than once.
 pub fn in_use() -> u64 {
     #[cfg(target_env = "gnu")]
     {
