@@ -374,17 +374,18 @@ v.aria_label(if s.present { "Omit crater" } else { "Include crater" })
 why = "The struct of Blood derives std.Serde and not a format, so the other formats take it too (e2e/formats tests TOML, YAML and MessagePack); crater is an Option that is left out when empty, which is the click."
 
 [[reference]]
-reference = "rust/bridge/src/calls/given.rs#words"
+reference = "rust/bridge/src/calls/given.rs#countdown"
 used_in = ["landing_page/builder/main.blood"]
 code = '''
-pub fn call_words(text: &str, longer: usize) -> impl Iterator<Item = &str> {
-    text.split_whitespace().filter(move |word| word.len() > longer)
+pub fn countdown() -> impl Iterator<Item = u64> {
+    COUNTDOWNS.fetch_add(1, Relaxed);
+    Countdown(3)
 }
 '''
 text = '''
 contact_note("the loop ends it", mut v)
 '''
-why = "The result is an impl Iterator, a walk that Rust holds: this is the 'it' that somebody has to end, and in Blood the loop does."
+why = "Each call gives a new iterator and counts it as open, and only its drop takes it off again: that is what ends."
 
 [[reference]]
 reference = "rust/bridge/src/calls/mod.rs#retain"
@@ -418,17 +419,17 @@ contact_note("? passes it on", mut v)
 why = "area gives a Result with the error GeomError, which is the error that the text says ? passes on."
 
 [[reference]]
-reference = "rust/bridge/src/loose/lenient.rs#lenient"
+reference = "rust/bridge/src/loose/written.rs#written"
 used_in = ["landing_page/builder/main.blood"]
 code = '''
-pub fn lenient<T: DeserializeOwned>(text: &str) -> Result<T, Error> {
-    T::deserialize(Lenient(&serde_json::from_str(text)?))
+pub fn written<T: Serialize>(value: &T) -> Result<String, Error> {
+    serde_json::to_string(value)
 }
 '''
 text = '''
-contact_note("any struct of Blood", mut v)
+contact_note("a struct of Blood", mut v)
 '''
-why = "T has no bound but DeserializeOwned, so Rust takes any type that can be read by serde, also a struct that Blood has."
+why = "The bound Serialize is all that Rust asks of T, and serde_json writes the value: a struct of Blood can be that T, one with an object of Rust in it cannot."
 
 [[reference]]
 reference = "rust/bridge/src/nested.rs#by-name"
@@ -467,17 +468,19 @@ contact_note("a closure of Blood", mut v)
 why = "{ n => n > limit } is a closure of Blood that reads limit from around it, and Rust has kept just the numbers it says true for, 5 and 7."
 
 [[reference]]
-reference = "rust/src/calls/given_tests.blood#words"
+reference = "rust/src/calls/given_tests.blood#countdown"
 used_in = ["landing_page/builder/main.blood"]
 code = '''
-for word in rust.call_words("one three two four", 3) {
-    seen.push(word.to_owned())
+for n in rust.countdown() {
+    assert rust.open_countdowns() == 1
+    seen.push(n)
 }
+assert rust.open_countdowns() == 0
 '''
 text = '''
 contact_note("the loop ends it", mut v)
 '''
-why = "The loop goes over the iterator of Rust itself and no release() stands after it, which the same test needs where it calls next() by hand."
+why = "One countdown is open inside the loop and none is after it, with no release() written, so the loop has dropped it."
 
 [[reference]]
 reference = "rust/src/geom/drop_tests.blood#area"
@@ -494,16 +497,16 @@ contact_note("? passes it on", mut v)
 why = "area_of calls p.area()? and has GeomError in its own fails, so the ? passes the error of Rust on to its caller."
 
 [[reference]]
-reference = "rust/src/loose/lenient_tests.blood#doc"
+reference = "rust/src/loose/written_tests.blood#moon"
 used_in = ["landing_page/builder/main.blood"]
 code = '''
-@derive(std.Serde, std.Eq)
-struct Doc { parts: Vec<(u64, u64)>, rest: Vec<u64> }
+@derive(std.Serde)
+struct Moon { name: str, craters: Vec<u32> }
 '''
 text = '''
-contact_note("any struct of Blood", mut v)
+contact_note("a struct of Blood", mut v)
 '''
-why = "Doc is a plain struct that the test itself writes in Blood, and the derive is all that it needs to be the T of Rust."
+why = "Moon is a struct of Blood with std.Serde as its only derive, and the test above it has the JSON that Rust makes of it."
 
 [[reference]]
 reference = "rust/src/nested/nested_tests.blood#by-name"

@@ -3,7 +3,7 @@
 State of 2027-01-01, with the fork of Blood at `c82c0949`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
 How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [add-crate.md](add-crate.md), speed in [performance.md](performance.md).
 
-**In short:** 34 Rust crates are used from Blood. The bridge itself is tested with Rust of our own: `rust/` (161 tests, and 153 uses that have to be refused), `kinds` (566) and `kept` (22), green on x86-64 Linux with strict x64
+**In short:** our suites use 50 Rust crates from Blood, counted as on the website: each one from crates.io that a suite names in its `Cargo.toml`, also those that only help its tests (`landing_page/tools/facts.py`). The bridge itself is tested with Rust of our own: `rust/` (193 tests, and 153 uses that have to be refused), `kinds` (566) and `kept` (22), green on x86-64 Linux with strict x64
 `--dev`, with LLVM debug and release, and on wasm32 in node, through wasm2c and in wasmtime, there without the tests that start processes or threads. These are what the gates run.
 Each crate has a suite of its own, 2,621 tests in all, which runs when somebody works on that crate: `just port <crate>`. Its `ratchet.tests` keeps what has passed. All of them passed on strict x64 on 2027-01-01.
 **Only the crates with a number in the last column of the first table are measured by their own tests.** For every other crate the tests are ours: they show that what we tried works, not that the crate's API is complete.

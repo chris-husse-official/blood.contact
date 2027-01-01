@@ -89,10 +89,10 @@ priv fn contact_bands(mut v: web.View<web.NoMsg>) {
                 // beside: end
             }
             v.li { v =>
-                bl_app.code_word("rust/bridge/src/calls/given.rs#words", "result", "from", mut v); contact_wire(mut v)
-                bl_app.code_word("rust/src/calls/given_tests.blood#words", "loop", "to", mut v)
-                // beside: rust/bridge/src/calls/given.rs#words
-                // beside: rust/src/calls/given_tests.blood#words
+                bl_app.code_word("rust/bridge/src/calls/given.rs#countdown", "result", "from", mut v); contact_wire(mut v)
+                bl_app.code_word("rust/src/calls/given_tests.blood#countdown", "loop", "to", mut v)
+                // beside: rust/bridge/src/calls/given.rs#countdown
+                // beside: rust/src/calls/given_tests.blood#countdown
                 contact_note("the loop ends it", mut v)
                 // beside: end
             }
@@ -105,11 +105,11 @@ priv fn contact_bands(mut v: web.View<web.NoMsg>) {
                 // beside: end
             }
             v.li { v =>
-                bl_app.code_word("rust/bridge/src/loose/lenient.rs#lenient", "bound", "from", mut v); contact_wire(mut v)
-                bl_app.code_word("rust/src/loose/lenient_tests.blood#doc", "derive", "to", mut v)
-                // beside: rust/bridge/src/loose/lenient.rs#lenient
-                // beside: rust/src/loose/lenient_tests.blood#doc
-                contact_note("any struct of Blood", mut v)
+                bl_app.code_word("rust/bridge/src/loose/written.rs#written", "bound", "from", mut v); contact_wire(mut v)
+                bl_app.code_word("rust/src/loose/written_tests.blood#moon", "derive", "to", mut v)
+                // beside: rust/bridge/src/loose/written.rs#written
+                // beside: rust/src/loose/written_tests.blood#moon
+                contact_note("a struct of Blood", mut v)
                 // beside: end
             }
         } }

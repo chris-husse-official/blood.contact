@@ -9,15 +9,15 @@
 .rd-page .live-text mark{background:var(--bs-red);color:#0a0a0a}
 .rd-page .live-result .live-error{color:#ff4258;font-size:1.3em;line-height:1.45;white-space:pre-wrap}
 .rd-page .cross,.rd-page .crates,.rd-page .nots{list-style:none;margin:0;padding:0}
-.rd-page .cross li{display:grid;grid-template-columns:25ch minmax(24px,1fr) 28ch 20ch;gap:0 2ch;align-items:center;padding:.55em 0}
-.rd-page .cross code{white-space:nowrap}.rd-page .cross .from{color:#a8a195}.rd-page .cross .note{color:#a2a2a2}
+.rd-page .cross li{display:grid;grid-template-columns:26ch minmax(24px,1fr) 28ch 20ch;gap:0 2ch;align-items:center;padding:.55em 0}
+.rd-page .cross code{overflow-wrap:anywhere}.rd-page .cross .from{color:#a8a195}.rd-page .cross .note{color:#a2a2a2}
 .rd-page .wire{height:1px;position:relative;background:repeating-linear-gradient(90deg,var(--bs-red) 0 2px,transparent 2px 5px)}
 .rd-page .wire::after{content:"";position:absolute;right:0;top:-3px;width:7px;height:7px;border-radius:50%;background:var(--bs-red)}
 .rd-page .crates{display:flex;flex-wrap:wrap;gap:.2em 1.2em;font-size:clamp(19px,2vw,26px);line-height:1.6}
 .rd-page .after{margin:1.6em 0 0;line-height:var(--bs-lh)}
 .rd-page .nots li{position:relative;padding-left:2.4ch;line-height:var(--bs-lh)}.rd-page .nots li+li{margin-top:.6em}.rd-page .nots li::before{content:"×";position:absolute;left:0;color:#ff4258}
 .rd-page .colophon{color:#909090;text-align:center;padding:0 24px 64px;font-size:13px}.rd-page .colophon a{text-decoration:underline;text-underline-offset:.28em;text-decoration-color:#555}
-@media(max-width:1240px){.rd-page .cross li{grid-template-columns:25ch minmax(20px,1fr) 27ch}.rd-page .cross .note{display:none}}
+@media(max-width:1240px){.rd-page .cross li{grid-template-columns:26ch minmax(20px,1fr) 27ch}.rd-page .cross .note{display:none}}
 @media(max-width:860px){.rd-page .live-fields{grid-template-columns:minmax(0,1fr)}.rd-page .cross li{grid-template-columns:minmax(0,1fr)}.rd-page .wire{width:64px;margin:.5em 0}}
 
 /* Without WebGL the plain bars stay; theirs are hidden after two frames whether or not anything was drawn. */

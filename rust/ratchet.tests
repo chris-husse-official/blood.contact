@@ -40,6 +40,7 @@ a list of objects that has a name
 a list of texts is lent
 a list of what the mark picks
 a list that is borrowed or owned
+a loop ends an iterator without a name
 a loop over objects
 a loop releases its iterator on every way out
 a method for each type that the mark picks
@@ -58,6 +59,7 @@ a result that calls Blood when it ends
 a safe foreign function
 a set as an object
 a slice is changed in place
+a struct of Blood that Rust writes
 a struct without parts
 a total order, also of floats
 a trait above another
