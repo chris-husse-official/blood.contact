@@ -5,6 +5,9 @@
 /// `mallinfo2` by itself counts as used what each thread keeps of the blocks it has freed, up to 16 of each size. How many
 /// those are depends on the order of earlier calls, so the number can change though nothing is left behind. This takes
 /// them out of there first and subtracts them.
+///
+/// What is left is not exact either: where `malloc` gets more memory from the system and it does not follow on what it has, it
+/// counts 32 bytes between the two as used. So a test that wants nothing to be left behind has to try more than once.
 pub fn in_use() -> u64 {
     #[cfg(target_env = "gnu")]
     {
@@ -45,20 +48,29 @@ mod tests {
     use super::in_use;
     use std::hint::black_box;
 
+    /// Whether `run` changes what is in use by so many bytes, in one of five times: the thread that waits for the test takes
+    /// memory, too, once and at any time.
+    fn changes_by(bytes: u64, mut run: impl FnMut()) -> bool {
+        (0..5).any(|_| {
+            let before = in_use();
+            run();
+            in_use() == before + bytes
+        })
+    }
+
     #[test]
     fn what_is_freed_does_not_count_and_what_is_left_does() {
         let sizes = || (1..1500).step_by(7);
-        let before = in_use();
         for count in 1..40 {
-            let all: Vec<Vec<Vec<u8>>> =
-                sizes().map(|size| (0..count).map(|_| black_box(Vec::with_capacity(size))).collect()).collect();
-            assert!(in_use() > before);
-            drop(all);
-            assert_eq!(in_use(), before, "after {count} of each size");
+            let nothing_left = changes_by(0, || {
+                let before = in_use();
+                let all: Vec<Vec<Vec<u8>>> =
+                    sizes().map(|size| (0..count).map(|_| black_box(Vec::with_capacity(size))).collect()).collect();
+                assert!(in_use() > before);
+                drop(all);
+            });
+            assert!(nothing_left, "{count} of each size");
         }
-        let left = black_box(Box::new(1u64));
-        assert_eq!(in_use(), before + 32);
-        drop(left);
-        assert_eq!(in_use(), before);
+        assert!(changes_by(32, || std::mem::forget(black_box(Box::new(1u64)))));
     }
 }

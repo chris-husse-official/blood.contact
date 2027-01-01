@@ -58,6 +58,18 @@ test "values of two types at once" {
     }
 }
 
+/// Whether `run`, which does the same each time, leaves nothing on the heap of `malloc`. What is left behind once is left behind
+/// each time. But `malloc` itself takes 32 bytes now and then, where it gets more memory from the system: so one time out of
+/// five without more is enough.
+priv fn leaves_nothing(run: || -> ()) -> bool needs { containers.Rust } {
+    for _ in 0..5 {
+        let before = containers.heap_in_use()
+        run()
+        if containers.heap_in_use() == before { return true }
+    }
+    false
+}
+
 /// A key to look for is lent, whether it is a part of a text or a constant.
 test "looking for a text allocates nothing" {
     provide { containers.Rust } {
@@ -68,13 +80,13 @@ test "looking for a text allocates nothing" {
         let _ = table.insert(line[..end].clone(), 7)
         let _ = names.insert(line[..end].clone(), Seen { times: 7, where: [] })
         let _ = table.get("warm") is .Some(_)
-        let (rust, blood) = (containers.heap_in_use(), std.perf.heap_allocs())
-        for _ in 0..10 {
+        let blood = std.perf.heap_allocs()
+        assert leaves_nothing({ => for _ in 0..10 {
             assert table.get(line[..end]) == .Some(7) && table.contains_key("the key that is too long for the handle itself")
             assert names.get(line[..end]) is .Some(seen) && seen.times == 7
             assert !names.contains_key("text") && table.get("text") is .None
-        }
-        assert std.perf.heap_allocs() == blood && containers.heap_in_use() == rust
+        } })
+        assert std.perf.heap_allocs() == blood
     }
 }
 
