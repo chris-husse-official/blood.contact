@@ -5,14 +5,14 @@
 //! which.
 
 use super::{Collector, Object, Plain, PlainKind, Shape, UNSUPPORTED, is_loose, scalar};
+use super::paths::{name_here, path_in, path_of};
 use crate::erased;
 use crate::generic;
 use crate::marks::{ExposedType, Methods, StandIn};
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;
 use rustc_infer::infer::TyCtxtInferExt;
-use rustc_middle::ty::print::with_no_trimmed_paths;
-use rustc_middle::ty::{self, AdtDef, GenericArgsRef, Ty, TyCtxt, TypingEnv};
+use rustc_middle::ty::{self, AdtDef, GenericArgsRef, Ty, TypingEnv};
 use rustc_span::{DUMMY_SP, Symbol, sym};
 use rustc_trait_selection::infer::InferCtxtExt;
 use std::cell::RefCell;
@@ -723,37 +723,6 @@ impl<'tcx> Collector<'_, 'tcx> {
             _ => ty.to_string(),
         }
     }
-}
-
-/// The path of a type of another crate.
-pub(super) fn path_of(tcx: TyCtxt<'_>, item: DefId) -> String {
-    let (krate, rest) = path_in(tcx, item);
-    format!("::{}::{rest}", name_here(tcx, &krate).unwrap_or(krate))
-}
-
-/// The crate through which the item can be reached, and its path there.
-fn path_in(tcx: TyCtxt<'_>, item: DefId) -> (String, String) {
-    let path = with_no_trimmed_paths!(tcx.def_path_str(item));
-    let (krate, rest) = path.split_once("::").expect("a type of another crate");
-    (krate.into(), rest.into())
-}
-
-/// What the crate that is compiled calls the crate `name`, if it depends on that one itself. Only then can the wrappers
-/// name it.
-fn name_here(tcx: TyCtxt<'_>, name: &str) -> Option<String> {
-    if ["std", "core", "alloc"].contains(&name) {
-        return Some(name.into());
-    }
-    // The name of a library's file has a number that no other one has. There can be two versions of one crate.
-    let stem = |path: &std::path::Path| path.file_stem().map(ToOwned::to_owned);
-    let named = tcx.crates(()).iter().filter(|krate| tcx.crate_name(**krate).as_str() == name);
-    let files: Vec<_> =
-        named.flat_map(|krate| tcx.used_crate_source(*krate).paths().filter_map(|p| stem(p))).collect();
-    let is_it = |path: &std::path::Path| stem(path).is_some_and(|stem| files.contains(&stem));
-    let mut externs = tcx.sess.opts.externs.iter();
-    let found =
-        externs.find(|(_, entry)| entry.files().into_iter().flatten().any(|file| is_it(file.original())));
-    found.map(|(name, _)| name.clone())
 }
 
 impl ExposedType {

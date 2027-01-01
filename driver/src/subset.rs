@@ -2,394 +2,49 @@
 //!
 //! The description holds no compiler types, so it outlives the analysis run.
 
-mod closures;
 mod chosen;
+mod closures;
+mod collector;
 mod data;
+mod description;
 mod elements;
 mod fills;
 mod futures;
 mod instances;
 mod leads;
+mod paths;
+mod refusal;
 mod returned;
+mod shape;
 mod values;
 
+pub use self::collector::Collector;
 pub use self::data::{Data, Definition, Foreign, Nested, Passed};
+pub use self::description::{Awaited, Crate, Function, Skipped, Start};
+pub use self::paths::{object_path, path_of, paths_from_root, spelled};
+pub use self::refusal::*;
+pub use self::shape::{Field, Object, Plain, PlainKind, Shape, Variant, is_given, is_loose, plain_parts, type_name};
+pub use self::values::Value;
 
 use self::data::NotData;
-use crate::borrows::{self, Source};
-use crate::closures::{self as calls, Closure};
+use self::instances::{Of, Offered};
+use crate::borrows;
+use crate::closures as calls;
 use crate::encode::words;
-use crate::erased::{self, Needs, Parameter};
+use crate::erased::{self, Needs};
 use crate::exact;
 use crate::generic;
-use crate::marks::{self, ExposedFunction, ExposedType, Marked, Methods, Pointer, StandIn};
-use crate::parcel;
+use crate::marks::{self, ExposedFunction, ExposedType, Methods, Pointer};
 use crate::traits::{self, Method, TraitMethod};
 use rustc_ast::expand::allocator::AllocatorKind;
 use rustc_hir::LangItem;
-use rustc_hir::def::{DefKind, Res};
-use rustc_hir::def_id::{CRATE_DEF_ID, DefId, LOCAL_CRATE};
+use rustc_hir::def_id::{DefId, LOCAL_CRATE};
 use rustc_middle::middle::stability::EvalResult;
 use rustc_middle::ty::print::with_no_trimmed_paths;
 use rustc_middle::ty::{self, AdtDef, GenericArgsRef, Ty, TyCtxt, TypingEnv};
-use rustc_span::{DUMMY_SP, Span, Symbol, kw, sym};
+use rustc_span::{DUMMY_SP, Symbol, sym};
 use rustc_target::spec::Os;
-use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
-use instances::{Of, Offered};
-use values::Serde;
-pub use values::Value;
-
-pub struct Crate {
-    pub name: String,
-    pub target: String,
-    /// Each is a [`Shape::Plain`], a [`Shape::Object`], a [`Shape::Message`] or a [`Shape::Definition`].
-    pub types: Vec<Shape>,
-    pub functions: Vec<Function>,
-    /// What moves values between Rust and a closure of Blood's: see [`crate::closures`].
-    pub helpers: Vec<Function>,
-    /// Whether a buffer of scalars is a block of `malloc`, which `free` can end. Rust's own allocator uses
-    /// `malloc` on every Unix, and on wasm; elsewhere, or if a crate brings a `#[global_allocator]`, nobody knows.
-    pub uses_malloc: bool,
-    /// Rust's own allocator for this target is not `malloc`, so the wrappers bring one that is.
-    pub needs_allocator: bool,
-    /// Every struct and enum that a stream can hold.
-    pub data: Vec<Definition>,
-    /// The types of other crates that the streams need an implementation for.
-    pub foreign: Vec<Foreign>,
-    pub skipped: Vec<Skipped>,
-    /// For functions that take or give any value of Blood's.
-    pub serde: Serde,
-    /// The numbers that the generic types are compiled for: see [`crate::exact`].
-    pub exact: Vec<usize>,
-    /// The path of the function that gets a thread ready for calls that are not `async`.
-    pub enter: Option<String>,
-}
-
-impl Crate {
-    /// Whether any value crosses as a stream.
-    pub fn uses_streams(&self) -> bool {
-        self.shapes().any(|shape| matches!(shape, Shape::Nested(_)))
-    }
-
-    /// Every shape that crosses in a call, in either direction.
-    fn shapes(&self) -> impl Iterator<Item = &Shape> {
-        let functions = self.functions.iter().chain(&self.helpers);
-        functions.flat_map(|f| {
-            let of_closures = f.parameters.iter().filter_map(|(_, shape)| match shape {
-                Shape::Closure(closure) => Some(closure.parameters.iter().map(|p| &p.shape)),
-                _ => None,
-            });
-            let own = f.parameters.iter().map(|(_, shape)| shape).chain([&f.result]).chain(&f.error);
-            own.chain(of_closures.flatten())
-        })
-    }
-
-    /// The type parameters that Blood gives, of every type and function.
-    fn elements(&self) -> impl Iterator<Item = &Parameter> {
-        let of_types = self.types.iter().filter_map(|shape| match shape {
-            Shape::Object(object) => Some(&object.elements),
-            _ => None,
-        });
-        of_types.chain(self.functions.iter().map(|f| &f.elements)).flatten()
-    }
-
-    pub fn is_generic(&self) -> bool {
-        self.elements().next().is_some()
-    }
-
-    /// Whether Rust writes or reads values of Blood that it keeps.
-    pub fn keeps_serde_values(&self) -> bool {
-        self.elements().any(|e| e.uses_serde())
-    }
-
-    /// Says of each type and value of data whether it can hold itself.
-    fn find_recursive(&mut self) {
-        let (recursive, holders) = parcel::recursive(&self.data);
-        self.data.iter_mut().for_each(|d| d.is_recursive = recursive.contains(&d.name));
-        let look_at = |shape: &mut Shape| {
-            if let Shape::Nested(nested) = shape {
-                let mut names = HashSet::new();
-                nested.data.names(&mut names);
-                nested.is_deep = names.iter().any(|name| holders.contains(*name));
-            }
-        };
-        for f in self.functions.iter_mut().chain(&mut self.helpers) {
-            for (_, shape) in &mut f.parameters {
-                match shape {
-                    Shape::Closure(closure) => closure.shapes().for_each(look_at),
-                    shape => look_at(shape),
-                }
-            }
-            [&mut f.result].into_iter().chain(&mut f.error).for_each(look_at);
-        }
-    }
-
-    /// The wrapper that says where the stack ends, if a type can hold itself. Blood's side asks it, too.
-    pub fn stack_symbol(&self) -> Option<String> {
-        let is_deep = |shape: &Shape| matches!(shape, Shape::Nested(Nested { is_deep: true, .. }));
-        self.shapes().any(is_deep).then(|| format!("__blood_{}__0stack", self.name))
-    }
-
-    /// The wrapper that frees the buffers of a result. No function has such a name.
-    pub fn release_symbol(&self) -> String {
-        format!("__blood_{}__0release", self.name)
-    }
-}
-
-/// A public method of an exposed type that Blood does not get, or a type whose public fields it does not get.
-pub struct Skipped {
-    /// `Type::method` or `Type`, by the type's name in Blood
-    pub item: String,
-    pub reason: String,
-}
-
-/// How a Rust type crosses.
-#[derive(Clone)]
-pub enum Shape {
-    /// By its Rust name. `char` is one, too.
-    Scalar(&'static str),
-    /// `&str`
-    Str,
-    /// `&[T]`, `&mut [T]`
-    Slice { mutable: bool, element: Box<Shape> },
-    /// An owned `String`: a pointer, a length and a capacity
-    String,
-    /// The same for a `Vec` of these scalars
-    Vec(&'static str),
-    /// A `Cow` in a result, as the `String` or the `Vec` that it can be turned into
-    Cow(Box<Shape>),
-    /// An error of which only the text crosses, as a `String`
-    Message { name: String, has_display: bool },
-    /// Crosses as words, field by field.
-    Plain(Plain),
-    /// Opaque: stays in storage that Blood owns; its address crosses.
-    Object(Object),
-    /// `&T`, `&mut T` of a plain value or an object
-    Ref { mutable: bool, to: Box<Shape> },
-    /// `&T` in a result, of what is plain or `Copy`: a copy of it crosses.
-    Copied(Box<Shape>),
-    /// A value of the type that Blood gives for this parameter: its words, see [`erased`]. A `&` of one that Rust
-    /// lends is the address of these words.
-    Element { number: usize, name: String },
-    /// A `Vec` of such values. A slice of them is a [`Shape::Slice`]. Both are lists of Blood's own, which Rust cannot
-    /// read where they are: see [`crate::exact`].
-    Values { number: usize, name: String },
-    /// A `Vec` of anything else that has such values in it: of pairs, say. Each is copied word by word.
-    Rows(Box<Shape>),
-    /// A value of the type that Blood gives for the function's type parameter with this number. As a parameter, `owned`
-    /// says that the wrapper makes a copy. With `list` it is a `Vec` of them, or behind a `Ref` a slice.
-    Value { of: usize, owned: bool, list: bool },
-    /// Data of any size, as a stream. A parameter of this shape takes the value, a `&` to it or a slice.
-    Nested(Nested),
-    /// What a type that is data of any size consists of.
-    Definition(Definition),
-    /// A closure of Blood's, only as a parameter.
-    Closure(Box<Closure>),
-}
-
-impl Shape {
-    /// The `String` or the `Vec` behind a `&mut`.
-    pub fn changed_buffer(&self) -> Option<&Shape> {
-        match self {
-            Shape::Ref { mutable: true, to } if matches!(**to, Shape::String | Shape::Vec(_)) => Some(to),
-            _ => None,
-        }
-    }
-
-    /// The opaque type in a result, if it has one. In a tuple there can be more: this is the first.
-    pub fn opaque(&self) -> Option<&Object> {
-        match self {
-            Shape::Object(object) => Some(object),
-            Shape::Copied(copied) => copied.opaque(),
-            Shape::Plain(Plain { kind: PlainKind::Option, variants }) => variants[1].fields[0].shape.opaque(),
-            Shape::Plain(Plain { kind: PlainKind::Tuple | PlainKind::Several, variants }) => {
-                variants[0].fields.iter().find_map(|part| part.shape.opaque())
-            }
-            Shape::Plain(Plain { kind: PlainKind::Parts(_), variants }) => {
-                variants.iter().flat_map(|v| &v.fields).find_map(|part| part.shape.opaque())
-            }
-            _ => None,
-        }
-    }
-
-    /// What such an `Option` may hold, if that is an object or a borrow: `None` for plain data. As a parameter it
-    /// crosses like the value alone, with a `bool` in front.
-    pub fn optional(&self) -> Option<&Shape> {
-        let Shape::Plain(Plain { kind: PlainKind::Option, variants }) = self else { return None };
-        let some = &variants[1].fields[0].shape;
-        matches!(some, Shape::Str | Shape::Slice { .. } | Shape::Ref { .. } | Shape::Object(_))
-            .then_some(some)
-    }
-
-    /// Whether it is a `&mut` slice, or has one in it.
-    pub fn has_places(&self) -> bool {
-        match self {
-            Shape::Slice { mutable, .. } => *mutable,
-            Shape::Plain(plain) => plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.has_places()),
-            _ => false,
-        }
-    }
-
-    /// The object that such a result refers to as `&mut`. Blood calls its `&mut self` methods by where it is.
-    fn lent_mut(&self) -> Option<&Object> {
-        match (self, self.optional()) {
-            (_, Some(some)) => some.lent_mut(),
-            (Shape::Ref { mutable: true, to }, _) => match &**to {
-                Shape::Object(object) => Some(object),
-                _ => None,
-            },
-            _ => None,
-        }
-    }
-
-    /// Whether a tuple, an array, a `char` or a `Duration` is a part of such plain data. Blood does not lay them out as Rust does, so
-    /// it cannot read a slice of them in place.
-    fn has_loose_parts(&self) -> bool {
-        match self {
-            Shape::Scalar(name) => is_loose(name),
-            Shape::Plain(Plain { kind: PlainKind::Tuple | PlainKind::Array, .. }) => true,
-            Shape::Plain(plain) => {
-                plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.has_loose_parts())
-            }
-            _ => false,
-        }
-    }
-
-    /// Whether a value of a type that Blood gives is it or a part of it.
-    fn has_value(&self) -> bool {
-        match self {
-            Shape::Value { .. } => true,
-            Shape::Plain(plain) => plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.has_value()),
-            Shape::Ref { to, .. } | Shape::Copied(to) => to.has_value(),
-            _ => false,
-        }
-    }
-
-    /// Every object that it is, holds or refers to.
-    pub fn objects(&self) -> Vec<&Object> {
-        match self {
-            Shape::Object(object) => vec![object],
-            Shape::Ref { to, .. }
-            | Shape::Copied(to)
-            | Shape::Cow(to)
-            | Shape::Rows(to)
-            | Shape::Slice { element: to, .. } => to.objects(),
-            Shape::Plain(plain) => {
-                plain.variants.iter().flat_map(|v| &v.fields).flat_map(|f| f.shape.objects()).collect()
-            }
-            Shape::Closure(closure) => {
-                let gets = closure.parameters.iter().map(|given| &given.shape);
-                gets.chain(closure.answers().map(|answer| &answer.shape)).flat_map(Shape::objects).collect()
-            }
-            _ => Vec::new(),
-        }
-    }
-
-    /// Whether such a result is or holds a borrow.
-    fn borrows(&self) -> bool {
-        match self {
-            Shape::Str | Shape::Slice { .. } | Shape::Ref { .. } | Shape::Copied(_) => true,
-            Shape::Object(object) => object.lifetimes > 0,
-            Shape::Plain(plain) => plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.borrows()),
-            _ => false,
-        }
-    }
-
-    /// Whether such a value may own a buffer that crosses as it is.
-    pub fn owns_buffer(&self) -> bool {
-        match self {
-            Shape::String | Shape::Vec(_) | Shape::Cow(_) | Shape::Message { .. } => true,
-            Shape::Plain(plain) => {
-                plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.owns_buffer())
-            }
-            Shape::Ref { to, .. } | Shape::Copied(to) | Shape::Rows(to) => to.owns_buffer(),
-            Shape::Scalar(_) | Shape::Str | Shape::Slice { .. } | Shape::Object(_) => false,
-            Shape::Value { .. }
-            | Shape::Nested(_)
-            | Shape::Definition(_)
-            | Shape::Element { .. }
-            | Shape::Values { .. }
-            | Shape::Closure(_) => false,
-        }
-    }
-
-    /// Whether such a value has one of Blood's in it, which exists once.
-    pub fn holds_element(&self) -> bool {
-        match self {
-            Shape::Element { .. } | Shape::Values { .. } | Shape::Rows(_) => true,
-            Shape::Plain(plain) => {
-                plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.holds_element())
-            }
-            _ => false,
-        }
-    }
-}
-
-#[derive(Clone)]
-pub struct Plain {
-    pub kind: PlainKind,
-    /// One, except for an enum or `Option`.
-    pub variants: Vec<Variant>,
-}
-
-#[derive(Clone)]
-pub enum PlainKind {
-    Unit,
-    Struct(String),
-    Enum(String),
-    Option,
-    /// `core::cmp::Ordering`
-    Ordering,
-    /// `core::ops::Bound` of plain data, or of a value of a type parameter
-    Bound,
-    /// Its fields are the parts.
-    Tuple,
-    /// Short, with a field for each element.
-    Array,
-    /// An array of what is no data, as `[Option<&mut V>; 2]`. Blood has a tuple for it, its only element, or nothing.
-    Several,
-    /// What an enum that is an object consists of: its variants hold objects, borrows or values of Blood. It has a name of
-    /// its own.
-    Parts(String),
-}
-
-#[derive(Clone)]
-pub struct Variant {
-    pub name: String,
-    /// As the wrappers write it: the variant's path, or the struct's.
-    pub path: String,
-    pub fields: Vec<Field>,
-}
-
-#[derive(Clone)]
-pub struct Field {
-    pub name: String,
-    /// The name as Rust source, which differs for `r#type`.
-    pub ident: String,
-    pub shape: Shape,
-}
-
-#[derive(Clone)]
-pub struct Object {
-    pub name: String,
-    /// As the wrappers write the type. A lifetime is `'static` there, because a wrapper is no place to check it:
-    /// Blood does that, with what the view says about each function.
-    pub path: String,
-    pub size: u64,
-    /// Blood's storage is aligned to a word, and to this if it is more.
-    pub align: u64,
-    /// How many lifetimes the type has. For each, Blood keeps what the value borrows from.
-    pub lifetimes: usize,
-    /// The wrapper that drops it. A `Copy` type has none: Blood keeps its bytes inline and copies them.
-    pub drop_symbol: Option<String>,
-    /// Whether the type is `Send`, and whether it is `Sync`, each for every lifetime.
-    pub send: bool,
-    pub sync: bool,
-    /// The type parameters that Blood gives, and what stands for them where the type is used.
-    pub elements: Vec<Parameter>,
-    pub of: Vec<String>,
-}
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Which function of a type or of a module is described.
 enum Called<'a> {
@@ -397,87 +52,6 @@ enum Called<'a> {
     Method { name: Symbol, of: Of },
     ByTrait(&'a TraitMethod),
     Free(&'a ExposedFunction),
-}
-
-pub struct Function {
-    pub owner: Option<String>,
-    pub name: String,
-    pub path: String,
-    pub symbol: String,
-    /// A second wrapper for a `&mut self` method, if Rust lends such objects as `&mut`: see [`Shape::lent_mut`].
-    pub lent_symbol: Option<String>,
-    /// The types that Blood fills in.
-    pub generics: Vec<Value>,
-    pub parameters: Vec<(String, Shape)>,
-    /// The result, or `T` of a `Result<T, E>`.
-    pub result: Shape,
-    pub error: Option<Shape>,
-    /// What each lifetime in the result comes from, in the order in which they stand in it. None: `'static`.
-    pub borrows: Vec<Vec<Source>>,
-    /// The type parameters that Blood gives.
-    pub elements: Vec<Parameter>,
-    /// Only for a function that returns a future. `result` and `error` are what the future gives.
-    pub awaited: Option<Awaited>,
-    /// What stands before and after the call, if its result goes into a box.
-    pub around: (String, String),
-    /// Whether it gives an `Option<Result<T, E>>` that crosses as a `Result<Option<T>, E>`.
-    pub is_turned: bool,
-    /// What the wrapper puts in front of `self` to get to what the exposed pointer leads to.
-    pub through: &'static str,
-    /// Where the arguments for an array begin, and how many it has.
-    pub arrays: Vec<(usize, usize)>,
-}
-
-impl Function {
-    /// Whether any argument crosses as a stream. Those of one call share one.
-    pub fn takes_a_stream(&self) -> bool {
-        self.parameters.iter().any(|(_, shape)| matches!(shape, Shape::Nested(_)))
-    }
-
-    /// Whether the result, or the error, crosses as one.
-    pub fn gives_a_stream(&self) -> bool {
-        [&self.result].into_iter().chain(&self.error).any(|shape| matches!(shape, Shape::Nested(_)))
-    }
-
-    /// What Rust hands to Blood: the result, and what it passes to closures.
-    fn handed(&self) -> impl Iterator<Item = &Shape> {
-        let closures = self.parameters.iter().filter_map(|(_, shape)| match shape {
-            Shape::Closure(closure) => Some(&closure.parameters),
-            _ => None,
-        });
-        closures.flatten().map(|given| &given.shape).chain([&self.result])
-    }
-
-    pub fn takes_a_closure(&self) -> bool {
-        self.parameters.iter().any(|(_, shape)| matches!(shape, Shape::Closure(_)))
-    }
-
-    /// Whether any argument is of a type that can hold itself.
-    pub fn takes_deep_data(&self) -> bool {
-        self.parameters.iter().any(|(_, shape)| matches!(shape, Shape::Nested(Nested { is_deep: true, .. })))
-    }
-}
-
-pub struct Awaited {
-    /// The path of the function that runs the future to its end.
-    pub block_on: String,
-    pub start: Option<Start>,
-}
-
-/// The other way to call such a function: the future goes on by itself while Blood does something else.
-pub struct Start {
-    /// The path of the function that hands a future to the runtime.
-    pub spawn: String,
-    /// The type of the operation in Blood.
-    pub type_name: String,
-    /// The wrapper that starts it, and the one that waits for its result.
-    pub symbol: String,
-    pub wait: String,
-    /// The parameters that the operation borrows until it has ended.
-    pub lent: Vec<usize>,
-    /// The ones that it may change until then, an object or a slice: Blood gives each away, and gets it back at the end.
-    /// The operation has copies of all others.
-    pub taken: Vec<usize>,
 }
 
 /// Describes the crate. Everything that cannot cross is reported as a compile error, or as skipped if the
@@ -491,7 +65,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
         if tcx.generics_of(item).is_empty() {
             let holder = marked.types.iter().find(|t| t.is_data).expect("one that reaches it");
             let (name, span) = (tcx.item_name(item), holder.span);
-            paths.entry(item).or_insert_with(|| data::path_of(tcx, item));
+            paths.entry(item).or_insert_with(|| path_of(tcx, item));
             marked.types.push(ExposedType {
                 item,
                 pointer: None,
@@ -593,182 +167,12 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
     krate
 }
 
-/// A path for every type and function that code in a child module of the crate root can name.
-fn paths_from_root(tcx: TyCtxt<'_>) -> HashMap<DefId, String> {
-    let mut paths = HashMap::new();
-    let mut modules = VecDeque::from([(CRATE_DEF_ID, "crate".to_string())]);
-    while let Some((module, module_path)) = modules.pop_front() {
-        for child in tcx.module_children_local(module) {
-            let Res::Def(kind, item) = child.res else { continue };
-            if !matches!(
-                kind,
-                DefKind::Struct
-                    | DefKind::Enum
-                    | DefKind::TyAlias
-                    | DefKind::Trait
-                    | DefKind::Fn
-                    | DefKind::Mod
-            ) || !child.vis.is_accessible_from(CRATE_DEF_ID, tcx)
-                || child.ident.name == kw::Underscore
-                || paths.contains_key(&item)
-            {
-                continue;
-            }
-            let path = format!("{module_path}::{}", child.ident);
-            if let (DefKind::Mod, Some(module)) = (kind, item.as_local()) {
-                modules.push_back((module, path.clone()));
-            }
-            paths.insert(item, path);
-        }
-    }
-    paths
-}
-
 /// Whether the method or the `impl` it stands in is `#[doc(hidden)]`.
 fn is_hidden(tcx: TyCtxt<'_>, method: DefId) -> bool {
     tcx.is_doc_hidden(method) || tcx.is_doc_hidden(tcx.parent(method))
 }
 
-/// Why a type cannot cross. Printed only when it is reported: rustc wants short type names in errors only.
-struct Refusal<'tcx> {
-    ty: Ty<'tcx>,
-    why: Cow<'static, str>,
-}
-
-/// For a type parameter that is not one of the container.
-const NOT_FILLED: &str = "generic: pick its types in the mark, `with = [..]`, or expose it through a free function";
-const NOT_LISTED: &str = "not in the list of `blood::expose`";
-const UNSUPPORTED: &str = "cannot cross to Blood";
-const CHANGES_A_COPY: &str =
-    "would change a copy: only objects, texts and lists of numbers can be changed in place";
-const STAYS: &str = "owns a text or a list that stays in Rust: return its parts, or a copy of it";
-const NAMELESS: &str = "has no name, and Blood needs one:";
-/// How a generic type is exposed.
-const EXAMPLE: &str = "`#[blood::expose] pub type Name = Type<u8>;`";
-const GENERIC: &str =
-    "is generic, so Blood needs a name for it with these parameters: `#[blood::expose] pub type`";
-
-const CLOSURE_OF_VALUES: &str = "is a closure of Rust's that gets or gives a value of a type parameter, and Blood can only call \
-                                 those for types of Rust: write a `pub type` for one type";
-
-/// For a container `name` of any values where the values are `Copy`, or the other way round.
-fn other_copies(name: Symbol) -> String {
-    format!(
-        "is `{name}` but for the bound `Copy`, and values with it are of another type in Rust: ask for it both in \
-         `pub type {name}<T: Copy>` and here, or in neither"
-    )
-}
-
-struct Collector<'a, 'tcx> {
-    tcx: TyCtxt<'tcx>,
-    /// What every symbol of this crate starts with.
-    prefix: String,
-    paths: HashMap<DefId, String>,
-    types: &'a [ExposedType],
-    /// The exposed free functions.
-    functions: &'a [ExposedFunction],
-    runtime: futures::Runtime,
-    /// The type parameters of the function that is being described.
-    values: Vec<Value>,
-    serde: Serde,
-    /// Every symbol so far, with the item it is for and where to report that one.
-    symbols: HashMap<String, (String, Span)>,
-    /// The opaque types without their lifetimes, once [`Self::exposed_type`] has described them.
-    objects: HashMap<Ty<'tcx>, Object>,
-    /// The names of the errors that cross as text, each with its type, if it has one of that name, and the
-    /// first function that returns it.
-    messages: HashMap<String, (Option<DefId>, String)>,
-    skipped: Vec<Skipped>,
-    /// What the values in each generic type have, by its name.
-    elements: HashMap<Symbol, Needs>,
-    /// The parameters of generic types for which a value can get in: see `leads.rs`.
-    takers: BTreeSet<(Symbol, usize)>,
-    /// The type parameters of what is described at the moment.
-    scope: Vec<Symbol>,
-    stand_ins: &'a [StandIn],
-    generic_data: data::Generics,
-    data: data::Cell<'tcx>,
-    exact: Vec<usize>,
-}
-
 impl<'a, 'tcx> Collector<'a, 'tcx> {
-    fn new(
-        tcx: TyCtxt<'tcx>,
-        paths: HashMap<DefId, String>,
-        marked: &'a Marked,
-        generic_data: data::Generics,
-    ) -> Self {
-        Collector {
-            tcx,
-            prefix: format!("__blood_{}", tcx.crate_name(LOCAL_CRATE)),
-            paths,
-            types: &marked.types,
-            functions: &marked.functions,
-            runtime: Default::default(),
-            values: Vec::new(),
-            serde: None,
-            symbols: HashMap::new(),
-            objects: HashMap::new(),
-            messages: HashMap::new(),
-            skipped: Vec::new(),
-            elements: HashMap::new(),
-            takers: BTreeSet::new(),
-            scope: Vec::new(),
-            stand_ins: &marked.stand_ins,
-            generic_data,
-            data: Default::default(),
-            exact: marked.exact.iter().copied().collect(),
-        }
-    }
-
-    fn error(&self, span: Span, item: &str, message: &str) {
-        self.tcx.dcx().span_err(span, format!("`{item}` {message}"));
-    }
-
-    fn exposed(&self, item: DefId) -> Option<&ExposedType> {
-        self.types.iter().find(|t| t.item == item)
-    }
-
-    /// The type with what its parameters stand for, whatever its lifetimes are.
-    fn exposed_as(&self, ty: Ty<'tcx>) -> Option<&ExposedType> {
-        self.exposed_with(ty).map(|(t, _)| t)
-    }
-
-    /// The same, and which parameter stands for each of the type's own.
-    fn exposed_with(&self, ty: Ty<'tcx>) -> Option<(&ExposedType, Vec<usize>)> {
-        let ty = self.erased(ty);
-        self.types.iter().find_map(|t| Some((t, erased::matched(self.tcx, t, ty)?)))
-    }
-
-    /// The opaque type as it is used in what is described at the moment.
-    fn object(&self, ty: Ty<'tcx>) -> Option<Object> {
-        if self.objects.is_empty() {
-            return None;
-        }
-        let (t, of) = self.exposed_with(ty)?;
-        let object = self.objects.get(&self.erased(t.ty(self.tcx)))?.clone();
-        let path = object_path(&self.paths[&t.named()], object.lifetimes, &of);
-        let of = of.iter().map(|p| self.scope[*p].to_string()).collect();
-        Some(Object { path, of, ..object })
-    }
-
-    fn erased(&self, ty: Ty<'tcx>) -> Ty<'tcx> {
-        self.tcx.erase_and_anonymize_regions(ty)
-    }
-
-    /// The symbol of the wrapper `name` for `item`, or why there can be none.
-    fn symbol(&mut self, name: &str, item: String, span: Span) -> Result<String, String> {
-        let symbol = format!("{}__{name}", self.prefix);
-        if !symbol.is_ascii() {
-            return Err(format!("its wrapper would be the symbol `{symbol}`, which is not ASCII"));
-        }
-        if let Some((other, _)) = self.symbols.get(&symbol) {
-            return Err(format!("its wrapper would be `{symbol}`, and `{other}` has that one already"));
-        }
-        self.symbols.insert(symbol.clone(), (item, span));
-        Ok(symbol)
-    }
-
     // ---- types
 
     /// What has to hold before [`Self::plain`] and [`Self::shape`] may look at the `i`-th exposed type.
@@ -2048,28 +1452,6 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     }
 }
 
-/// The type at `path` as the wrappers write it, with these numbers of parameters.
-fn object_path(path: &str, lifetimes: usize, of: &[usize]) -> String {
-    let arguments: Vec<_> = vec!["'static".to_string(); lifetimes]
-        .into_iter()
-        .chain(of.iter().map(|p| erased::path(*p)))
-        .collect();
-    if arguments.is_empty() { path.into() } else { format!("{path}<{}>", arguments.join(", ")) }
-}
-
-/// The name in Blood of a type that the crate defines.
-fn type_name(shape: &Shape) -> Option<String> {
-    match shape {
-        Shape::Object(Object { name, .. })
-        | Shape::Message { name, .. }
-        | Shape::Definition(Definition { name, .. })
-        | Shape::Plain(Plain { kind: PlainKind::Struct(name) | PlainKind::Enum(name), .. }) => {
-            Some(name.clone())
-        }
-        _ => None,
-    }
-}
-
 /// The name of a type that crosses as one word.
 fn scalar(ty: Ty<'_>) -> Option<&'static str> {
     match *ty.kind() {
@@ -2081,39 +1463,11 @@ fn scalar(ty: Ty<'_>) -> Option<&'static str> {
     }
 }
 
-/// Whether a value of this scalar is not in Blood's memory what it is in Rust's.
-pub fn is_loose(scalar: &str) -> bool {
-    matches!(scalar, "char" | "duration")
-}
-
-/// How the wrappers write a type without a path: a number, a text, a value of Blood, or several of them.
-fn spelled<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Option<String> {
-    if let Some(number) = erased::parameter(tcx, ty) {
-        return Some(erased::path(number));
-    }
-    match *ty.kind() {
-        ty::Slice(of) => Some(format!("[{}]", spelled(tcx, of)?)),
-        ty::Str => Some("str".into()),
-        _ if ty.is_primitive() => Some(ty.to_string()),
-        _ => None,
-    }
-}
-
 /// How many parts a tuple may have: as many as Blood's standard library can compare.
 const TUPLES: std::ops::RangeInclusive<usize> = 2..=4;
 
 /// An array of more words than this crosses as a stream.
 const ARRAY_WORDS: u64 = 32;
-
-/// Whether Blood can move all parts of the value into words.
-fn is_given(shape: &Shape) -> bool {
-    match shape {
-        Shape::Scalar(_) | Shape::Element { .. } | Shape::Values { .. } | Shape::String | Shape::Vec(_) => true,
-        Shape::Rows(of) => is_given(of),
-        Shape::Plain(plain) => plain.variants.iter().flat_map(|v| &v.fields).all(|f| is_given(&f.shape)),
-        _ => false,
-    }
-}
 
 /// `core::ops::Bound`, where a range starts or ends. The compiler has no name of its own for it, but for the trait that
 /// stands next to it.
@@ -2125,13 +1479,6 @@ fn bound_type(tcx: TyCtxt<'_>) -> Option<DefId> {
 
 fn tuple(parts: Vec<Shape>) -> Shape {
     plain_parts(PlainKind::Tuple, parts)
-}
-
-/// A plain value whose fields have positions, but no path.
-fn plain_parts(kind: PlainKind, parts: Vec<Shape>) -> Shape {
-    let field = |(i, shape): (usize, Shape)| Field { name: i.to_string(), ident: i.to_string(), shape };
-    let fields = parts.into_iter().enumerate().map(field).collect();
-    Shape::Plain(Plain { kind, variants: vec![Variant { name: String::new(), path: String::new(), fields }] })
 }
 
 fn option(some: Shape) -> Shape {

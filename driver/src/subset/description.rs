@@ -1,0 +1,194 @@
+//! The description of the crate: its types, its functions, and what was left out.
+
+use super::shape::Shape;
+use super::values::{Serde, Value};
+use super::{Definition, Foreign, Nested};
+use crate::borrows::Source;
+use crate::erased::Parameter;
+use crate::parcel;
+use std::collections::HashSet;
+
+pub struct Crate {
+    pub name: String,
+    pub target: String,
+    /// Each is a [`Shape::Plain`], a [`Shape::Object`], a [`Shape::Message`] or a [`Shape::Definition`].
+    pub types: Vec<Shape>,
+    pub functions: Vec<Function>,
+    /// What moves values between Rust and a closure of Blood's: see [`crate::closures`].
+    pub helpers: Vec<Function>,
+    /// Whether a buffer of scalars is a block of `malloc`, which `free` can end. Rust's own allocator uses
+    /// `malloc` on every Unix, and on wasm; elsewhere, or if a crate brings a `#[global_allocator]`, nobody knows.
+    pub uses_malloc: bool,
+    /// Rust's own allocator for this target is not `malloc`, so the wrappers bring one that is.
+    pub needs_allocator: bool,
+    /// Every struct and enum that a stream can hold.
+    pub data: Vec<Definition>,
+    /// The types of other crates that the streams need an implementation for.
+    pub foreign: Vec<Foreign>,
+    pub skipped: Vec<Skipped>,
+    /// For functions that take or give any value of Blood's.
+    pub serde: Serde,
+    /// The numbers that the generic types are compiled for: see [`crate::exact`].
+    pub exact: Vec<usize>,
+    /// The path of the function that gets a thread ready for calls that are not `async`.
+    pub enter: Option<String>,
+}
+
+impl Crate {
+    /// Whether any value crosses as a stream.
+    pub fn uses_streams(&self) -> bool {
+        self.shapes().any(|shape| matches!(shape, Shape::Nested(_)))
+    }
+
+    /// Every shape that crosses in a call, in either direction.
+    pub fn shapes(&self) -> impl Iterator<Item = &Shape> {
+        let functions = self.functions.iter().chain(&self.helpers);
+        functions.flat_map(|f| {
+            let of_closures = f.parameters.iter().filter_map(|(_, shape)| match shape {
+                Shape::Closure(closure) => Some(closure.parameters.iter().map(|p| &p.shape)),
+                _ => None,
+            });
+            let own = f.parameters.iter().map(|(_, shape)| shape).chain([&f.result]).chain(&f.error);
+            own.chain(of_closures.flatten())
+        })
+    }
+
+    /// The type parameters that Blood gives, of every type and function.
+    fn elements(&self) -> impl Iterator<Item = &Parameter> {
+        let of_types = self.types.iter().filter_map(|shape| match shape {
+            Shape::Object(object) => Some(&object.elements),
+            _ => None,
+        });
+        of_types.chain(self.functions.iter().map(|f| &f.elements)).flatten()
+    }
+
+    pub fn is_generic(&self) -> bool {
+        self.elements().next().is_some()
+    }
+
+    /// Whether Rust writes or reads values of Blood that it keeps.
+    pub fn keeps_serde_values(&self) -> bool {
+        self.elements().any(|e| e.uses_serde())
+    }
+
+    /// Says of each type and value of data whether it can hold itself.
+    pub(super) fn find_recursive(&mut self) {
+        let (recursive, holders) = parcel::recursive(&self.data);
+        self.data.iter_mut().for_each(|d| d.is_recursive = recursive.contains(&d.name));
+        let look_at = |shape: &mut Shape| {
+            if let Shape::Nested(nested) = shape {
+                let mut names = HashSet::new();
+                nested.data.names(&mut names);
+                nested.is_deep = names.iter().any(|name| holders.contains(*name));
+            }
+        };
+        for f in self.functions.iter_mut().chain(&mut self.helpers) {
+            for (_, shape) in &mut f.parameters {
+                match shape {
+                    Shape::Closure(closure) => closure.shapes().for_each(look_at),
+                    shape => look_at(shape),
+                }
+            }
+            [&mut f.result].into_iter().chain(&mut f.error).for_each(look_at);
+        }
+    }
+
+    /// The wrapper that says where the stack ends, if a type can hold itself. Blood's side asks it, too.
+    pub fn stack_symbol(&self) -> Option<String> {
+        let is_deep = |shape: &Shape| matches!(shape, Shape::Nested(Nested { is_deep: true, .. }));
+        self.shapes().any(is_deep).then(|| format!("__blood_{}__0stack", self.name))
+    }
+
+    /// The wrapper that frees the buffers of a result. No function has such a name.
+    pub fn release_symbol(&self) -> String {
+        format!("__blood_{}__0release", self.name)
+    }
+}
+
+/// A public method of an exposed type that Blood does not get, or a type whose public fields it does not get.
+pub struct Skipped {
+    /// `Type::method` or `Type`, by the type's name in Blood
+    pub item: String,
+    pub reason: String,
+}
+
+pub struct Function {
+    pub owner: Option<String>,
+    pub name: String,
+    pub path: String,
+    pub symbol: String,
+    /// A second wrapper for a `&mut self` method, if Rust lends such objects as `&mut`: see [`Shape::lent_mut`].
+    pub lent_symbol: Option<String>,
+    /// The types that Blood fills in.
+    pub generics: Vec<Value>,
+    pub parameters: Vec<(String, Shape)>,
+    /// The result, or `T` of a `Result<T, E>`.
+    pub result: Shape,
+    pub error: Option<Shape>,
+    /// What each lifetime in the result comes from, in the order in which they stand in it. None: `'static`.
+    pub borrows: Vec<Vec<Source>>,
+    /// The type parameters that Blood gives.
+    pub elements: Vec<Parameter>,
+    /// Only for a function that returns a future. `result` and `error` are what the future gives.
+    pub awaited: Option<Awaited>,
+    /// What stands before and after the call, if its result goes into a box.
+    pub around: (String, String),
+    /// Whether it gives an `Option<Result<T, E>>` that crosses as a `Result<Option<T>, E>`.
+    pub is_turned: bool,
+    /// What the wrapper puts in front of `self` to get to what the exposed pointer leads to.
+    pub through: &'static str,
+    /// Where the arguments for an array begin, and how many it has.
+    pub arrays: Vec<(usize, usize)>,
+}
+
+impl Function {
+    /// Whether any argument crosses as a stream. Those of one call share one.
+    pub fn takes_a_stream(&self) -> bool {
+        self.parameters.iter().any(|(_, shape)| matches!(shape, Shape::Nested(_)))
+    }
+
+    /// Whether the result, or the error, crosses as one.
+    pub fn gives_a_stream(&self) -> bool {
+        [&self.result].into_iter().chain(&self.error).any(|shape| matches!(shape, Shape::Nested(_)))
+    }
+
+    /// What Rust hands to Blood: the result, and what it passes to closures.
+    pub(super) fn handed(&self) -> impl Iterator<Item = &Shape> {
+        let closures = self.parameters.iter().filter_map(|(_, shape)| match shape {
+            Shape::Closure(closure) => Some(&closure.parameters),
+            _ => None,
+        });
+        closures.flatten().map(|given| &given.shape).chain([&self.result])
+    }
+
+    pub fn takes_a_closure(&self) -> bool {
+        self.parameters.iter().any(|(_, shape)| matches!(shape, Shape::Closure(_)))
+    }
+
+    /// Whether any argument is of a type that can hold itself.
+    pub fn takes_deep_data(&self) -> bool {
+        self.parameters.iter().any(|(_, shape)| matches!(shape, Shape::Nested(Nested { is_deep: true, .. })))
+    }
+}
+
+pub struct Awaited {
+    /// The path of the function that runs the future to its end.
+    pub block_on: String,
+    pub start: Option<Start>,
+}
+
+/// The other way to call such a function: the future goes on by itself while Blood does something else.
+pub struct Start {
+    /// The path of the function that hands a future to the runtime.
+    pub spawn: String,
+    /// The type of the operation in Blood.
+    pub type_name: String,
+    /// The wrapper that starts it, and the one that waits for its result.
+    pub symbol: String,
+    pub wait: String,
+    /// The parameters that the operation borrows until it has ended.
+    pub lent: Vec<usize>,
+    /// The ones that it may change until then, an object or a slice: Blood gives each away, and gets it back at the end.
+    /// The operation has copies of all others.
+    pub taken: Vec<usize>,
+}
