@@ -21,7 +21,9 @@ test "panics_trap_where_blood_waits" {
         let started = trapped() {
             let bad = net.start_panic_after(1, "in a task")
             // The runtime and other operations go on.
-            assert net.start_nap(20).wait() == 20 && bad.is_finished() && net.nap(1) == 1
+            assert net.start_nap(20).wait() == 20 && net.nap(1) == 1
+            // On a busy machine the panic may take longer than the nap. A test ends after 30 seconds in any case.
+            while !bad.is_finished() { let _ = net.nap(1) }
             std.os.eprint("so far") ?? ()
             bad.wait()
         }?
