@@ -1,0 +1,61 @@
+/// A type without a size of its own: what Blood has is a borrow or a box of one.
+namespace formsapp;
+
+priv fn whole() -> forms.Whole<str> needs { forms.Rust } {
+    let all = forms.Whole.new<str>()
+    for text in ["first value, which is long", "second value, which is long", "third"] { all.push(text.clone()) }
+    all
+}
+
+test "a borrow reads" {
+    provide { forms.Rust } {
+        let all = whole()
+        defer all.release()
+        let part = all.as_part()
+        assert part.len() == 3
+        assert part.at(0) is .Some(one) && one == "first value, which is long"
+        assert part.at(3) is .None
+        assert part.index(2) == "third"
+        // A copy is the same borrow.
+        let copy = part
+        assert copy.is_same(part)
+    }
+}
+
+test "borrows in an option and in a tuple" {
+    provide { forms.Rust } {
+        let all = whole()
+        defer all.release()
+        assert all.from(4) is .None
+        assert all.from(3) is .Some(none) && none.len() == 0
+        assert all.from(1) is .Some(rest) && rest.len() == 2 && rest.index(0) == "second value, which is long"
+        let (a, b) = all.as_part().split(1)
+        assert a.len() == 1 && b.len() == 2 && b.index(1) == "third"
+        assert !a.is_same(b)
+    }
+}
+
+test "a borrow that changes" {
+    provide { forms.Rust } {
+        let all = whole()
+        defer all.release()
+        {
+            let part = all.as_mut_part()
+            defer part.release()
+            part.index_mut(0).set("changed, and long enough for the heap")
+            if part.at_mut(2) is .Some(last) { last.set("end") }
+            assert part.len() == 3 && part.index(0) == "changed, and long enough for the heap"
+        }
+        assert all.as_part().index(2) == "end"
+    }
+}
+
+test "a box owns its items" {
+    provide { forms.Rust } {
+        let dropped = whole().into_part()
+        assert dropped.len() == 3 && dropped.at(1) is .Some(one) && one == "second value, which is long"
+        dropped.release()
+        let taken = whole().into_part()
+        assert taken.into_last() is .Some(last) && last == "third"
+    }
+}

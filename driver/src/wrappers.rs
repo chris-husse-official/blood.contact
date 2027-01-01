@@ -582,7 +582,10 @@ fn plain_argument(a: &str, shape: &Shape) -> (String, String) {
 
 /// The variable `value` in the wrapper is the result of this.
 pub fn call(function: &Function, arguments: &[Argument]) -> String {
-    let passed = arguments.iter().map(|a| a.passed.as_str()).collect::<Vec<_>>().join(", ");
+    let mut passed = arguments.iter().map(|a| a.passed.as_str()).collect::<Vec<_>>().join(", ");
+    if !function.through.is_empty() {
+        passed = format!("{}({passed}", function.through).replacen(&arguments[0].passed, &format!("{})", arguments[0].passed), 1);
+    }
     // Any other type parameter is an `impl Serialize`, which an argument gives.
     let named = function.generics.iter().enumerate().filter(|(_, value)| value.is_named);
     let types = named.map(|(of, _)| format!("serde_bridge::Blood<'_, {of}>")).collect::<Vec<_>>().join(", ");

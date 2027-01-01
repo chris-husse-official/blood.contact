@@ -54,6 +54,9 @@ pub fn arguments<'tcx>(
     let lifetime = |of: DefId| Region::new_late_param(tcx, method, ty::LateParamRegionKind::Named(of)).into();
     let of_alias = erased::arguments(tcx, alias, |_| erased::WORDS, |p| lifetime(p.def_id));
     let ty = tcx.type_of(alias).instantiate(tcx, of_alias);
+    // A trait can be there for the pointer itself.
+    let is_own = tcx.impl_opt_trait_ref(tcx.parent(method)).is_none();
+    let ty = if is_own { t.behind(ty) } else { ty };
     Some(of_impl(tcx, tcx.parent(method), ty, lifetime)?.map(|of_impl| {
         GenericArgs::for_item(tcx, method, |p, _| match of_impl.get(p.index as usize) {
             Some(known) => *known,
