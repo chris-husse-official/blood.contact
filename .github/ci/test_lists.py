@@ -117,6 +117,14 @@ class Verify(unittest.TestCase):
                 self.assertEqual((ran.returncode, calls), (2, []))
                 self.assertIn(f"`{' '.join(words)}`", ran.stderr)
 
+    def test_check_makes_the_folder_of_the_lock(self):
+        """`blood.sh` makes it only where it builds a compiler."""
+        self.file("omc/bin/check", (ROOT / "omc/bin/check").read_text())
+        env = os.environ | {"PATH": f"{self.root / 'path'}:{os.environ['PATH']}", "LOG": str(self.log), "FAILS": ""}
+        ran = subprocess.run([self.root / "omc/bin/check"], env=env, capture_output=True, text=True)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(sorted(self.recipes(self.log.read_text().splitlines())), ["_ratchet", "driver-tests", "test"])
+
     def test_a_recipe_as_before(self):
         ran, calls = self.verify("kinds", "2", "0/8")
         self.assertEqual((ran.returncode, calls), (0, ["requirements", "blood.sh", "just kinds 2 0/8", "end kinds 2 0/8"]))
