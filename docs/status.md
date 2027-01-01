@@ -3,7 +3,7 @@
 State of 2027-01-01, with the fork of Blood at `5231de34`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
 How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [porting.md](porting.md), speed in [performance.md](performance.md).
 
-**In short:** 29 Rust crates are used from Blood, in 22 test packages with 696 tests, and in the port of `indexmap` with 181 more. 408 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
+**In short:** 30 Rust crates are used from Blood, in 22 test packages with 699 tests, in `opendal/` with 16, and in the port of `indexmap` with 181 more. 408 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
 debug and release; 15 of these packages and the port also run on wasm32, in node and through wasm2c, without the tests that start processes or threads. **Only `indexmap` is measured by its own tests.** For every other crate the tests are ours: they show that what we tried
 works, not that the crate's API is complete.
 
@@ -21,6 +21,7 @@ works, not that the crate's API is complete.
 | Crate | Version | Bridge crate | Suite (tests) | wasm32 | By the crate's own tests |
 |---|---|---|---|---|---|
 | `indexmap` | 2.15.0 | `indexmap/bridge` | `indexmap/` (181), `e2e/maps` (6) | yes | **181 of 248** |
+| `opendal` | 0.60.0 | `opendal/bridge` | `opendal/` (16) | not tried | not ported |
 | `tokio`, `tokio-stream`, `tokio-util` | 1.55.1, 0.1.19, 0.7.20 | `conformance/aio`, `net` | `aio` (39), `net` (43) | not these suites, see below | not ported |
 | `axum` | 0.8.9 | `conformance/web` | `web` (3), `demo/server` | no | not ported |
 | `reqwest` | 0.13.6 | `conformance/web`, `net` | `web` (3), `net` | no | not ported |
@@ -35,7 +36,7 @@ works, not that the crate's API is complete.
 | `petgraph`, `smallvec`, `arrayvec`, `crossbeam-channel`, `quick_cache` | 0.8.3, 1.16.7, 0.7.9, 0.5.17, 0.6.24 | `conformance/containers` | `containers` (25) | yes | not ported |
 | `lru`, `dashmap`, `slotmap` | 0.18.5, 6.2.1, 1.1.1 | `conformance/generic` | `generic` (45) | yes | not ported |
 
-Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `lend` (19), `kinds` (343), `nested` (13), `calls` (34), `speed` (4), and `plugin`, a C program with a Blood library.
+Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `lend` (22), `kinds` (343), `nested` (13), `calls` (34), `speed` (4), and `plugin`, a C program with a Blood library.
 
 ### indexmap: the only one that is ported
 
@@ -121,6 +122,13 @@ Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `
 - **Works:** `par_sort` of Blood's values, parallel `map`, `filter_map` and `sort_by_key` with closures of Blood that threads share, and the parallel iterators of `indexmap`.
 - **By hand:** all of it: parallel iterators are traits with `impl` results. An alias with `traits = [ParallelIterator]` and a list of methods gives `for_each` and `count`. See bug 3.
 
+### opendal
+
+- **Works:** `Operator` with the services `memory` and `fs`, 287 functions of 32 types, 47 of them `async`, and each of those can be started and waited for later. Read, write, stat, list, delete, copy, rename and exists with all their option structs; readers, writers, listers and deleters in pieces; errors by kind; layers for retries and timeouts. 20 operations give the same results and error messages as in Rust, in memory and on disk.
+- **Names:** Blood keeps `copy`, `clone` and `release` for itself, so a method called so gets a `_`: `op.copy_("a", "b")`.
+- **By hand:** `with_retry`, `with_timeout`, `delete_all`, `slice`, `buffer`. `Timestamp`, `Metadata`, `Entry` and `Error` cross as types of the bridge's own (`expose(as = ..)`).
+- **Left out:** 114 methods. Services register themselves before `main`, which a static library loses (`code-before-main` in `gaps.toml`), so the bridge calls `install_default()`. No service on the network was tried.
+
 ### Containers: petgraph, smallvec, arrayvec, crossbeam-channel, quick_cache, lru, dashmap, slotmap
 
 They hold any type of Blood, and objects of Rust's where the crate does not ask for `Clone`. One to three tests each.
@@ -184,9 +192,10 @@ Add new ones at the end of the table, with the smallest program that shows it. "
 | 11 | compiler | A new test in a package with many tests checks the whole package again (about 1 s). Cause unknown, start at `compiler/query/wave/engine.blood` | none | reported 2027-01-01 |
 | 12 | compiler | A new name for a struct or enum that is in the signature of a function makes the whole image anew: 126 of 126 functions, 1.0 s against 0.2 s. It is not about errors, as was reported: a new name for an error in `fails`, a type used only inside a body and one more parameter are patches. `BLOOD_DEV_STATS` has no reason in `.miss`, so it is decided before `x64_project_delta` (`compiler/emit/dev/x64.blood`) | none | measured 2027-01-01 |
 | 13 | justfile | `just kinds 1` ends with a `FAULT`: a shard of so few cases makes a crate without `Values`, and its test names it | depth 2 or 3 | 2027-01-01 |
-| 15 | cargo-blood | Two builds of one crate and target at once can end with "has no view for it". Never a wrong library | one after the other | reported 2026-12-31 |
-| 16 | driver | A type parameter that nobody has to choose may be filled with `()`: axum's `Router::layer` and `route_layer` cross as `layer(())`, which does nothing. The author sees no note | a function by hand for each layer | 2027-01-01 |
 | 17 | std | A value with a `Mutex` or an atomic in it, lent to Rust as `&T` or `&[T]`, is refused only by accident: by `let _ = x` in `std/ends.blood` and `let _ = value` in `std/rust/any.blood`. Without these lines a change would reach only a copy. `blood check` accepts it if the type has `impl std.Ends` by hand, and only a build or test refuses it, with a message about `.clone()` in `std.rust.hold`. Without such an impl the hint asks for `@derive(std.Ends)`, which does not help. No test fails if the lines go. A bound of its own needs a new marker trait next to `Shareable` (`compiler/own/types/classify.blood`, the kinds of bounds and their codec) | keep both lines; a check of its own is missing | review, 2027-01-01 |
+| 20 | driver | A closure of Blood's cannot answer with an object that is `Copy`: `takes a closure that gives a `Bits`, whose bytes only Rust reads`. docs/bridge.md has `y` for this | answer with data | 2027-01-01 |
+| 21 | compiler | A test that ends with `?` on an error of a crate prints its type and tag only, `returned error opendal.OpendalError (tag 1)`, and not its message | `try`, then `assert` on the message | 2027-01-01 |
+| 22 | compiler | 21 of the 407 tests of the fork's `compiler/drive_core/workspace` fail here, most with `PkgFault` (tag 3) for external packages, two in `dc_expect`. No gate runs them. Cause not looked for | none | 2027-01-01 |
 
 Smaller things that are known: a closure that Rust keeps, or that gets a `mut`, costs 2.5 ns more per call than one that Rust only borrows. `None` for an object as an argument still makes a box. Arrays of values that have to be ended cannot be taken apart
 in Blood. A type parameter that the user never wrote (`T0`) appears in some messages and has to be written if the others are. A pool of eight x64 workers is shared by all sessions of a user.

@@ -237,10 +237,12 @@ fn data_that_an_operation_keeps() {
          #[blood::visible] pub async fn kept(a: Tree, b: &Tree, c: &[(u8, String)], d: Option<BTreeMap<String, u8>>) -> usize {{ later().await; drop((a, b, d)); c.len() }}
          #[blood::visible] pub async fn cow(a: Cow<'static, str>, b: &Cow<'static, str>, c: Vec<Cow<'_, str>>) -> Cow<'static, str> {{ later().await; drop(c); format!(\"{{a}}{{b}}\").into() }}
          #[blood::visible] pub async fn pair<'a>(a: &'a Obj, b: &str) -> (&'a str, usize) {{ later().await; (&a.name, b.len()) }}
+         pub trait Path: Send {{}} impl Path for &str {{}}
+         #[blood::visible] pub async fn exact(at: impl Path) {{ later().await; drop(at) }}
          async fn later() {{}}"
     ));
     let start = |name| &function(&view, name)["async"]["start"];
-    for name in ["plain", "kept", "cow"] {
+    for name in ["plain", "kept", "cow", "exact"] {
         assert_ne!(*start(name), Json::Null, "{name}: {}", reason(&view, &format!("start_{name}")));
         assert_eq!(start(name)["lent"].list().len(), 0, "{name}");
     }

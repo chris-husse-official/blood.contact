@@ -310,13 +310,13 @@ pub fn module(krate: &Crate) -> String {
     source + "}\n"
 }
 
-fn drop_wrapper(Object { path, drop_symbol, elements, size, .. }: &Object, krate: &Crate) -> Option<String> {
+fn drop_wrapper(Object { path, drop_symbol, elements, size, align, .. }: &Object, krate: &Crate) -> Option<String> {
     let drop_symbol = drop_symbol.as_ref()?;
     let enter = entered(krate);
     if !elements.is_empty() {
         // The size is from the first run, which has another `Any`: see `erased.rs`.
         let mut body = format!(
-            "            const {{ rt::assert!(rt::mem::size_of::<{path}>() <= {size} && rt::mem::align_of::<{path}>() <= 8) }};\n"
+            "            const {{ rt::assert!(rt::mem::size_of::<{path}>() <= {size} && rt::mem::align_of::<{path}>() <= {align}) }};\n"
         );
         // A value of this type can be dropped while a function runs that makes values of another one.
         for (p, _) in elements.iter().enumerate().filter(|(_, e)| e.is_made()) {
@@ -386,7 +386,7 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
         let declared =
             names.iter().map(|name| format!("{name}: rt::mem::MaybeUninit<u64>")).collect::<Vec<_>>();
         let words = names.join(", ");
-        let read = format!("let words = [{words}]; words.as_ptr().cast::<{}>().read()", object.path);
+        let read = format!("let words = [{words}]; words.as_ptr().cast::<{}>().read_unaligned()", object.path);
         return new(declared.join(", "), read);
     }
     let len = checked("usize", "u64", &format!("{a}_len"));
