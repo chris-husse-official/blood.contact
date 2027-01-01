@@ -155,7 +155,7 @@ fn kept<'tcx>(
                 .concat())
         }
         // Copies, whatever a `Cow` among them borrows.
-        (Shape::Nested(_) | Shape::Cow(_) | Shape::Plain(Plain { kind: PlainKind::Array, .. }), _) => {
+        (Shape::Nested(_) | Shape::Cow(_) | Shape::Rows(_) | Shape::Plain(Plain { kind: PlainKind::Array, .. }), _) => {
             Ok(vec![])
         }
         _ => counted(tcx, alias, output),

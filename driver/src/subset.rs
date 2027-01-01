@@ -171,6 +171,8 @@ pub enum Shape {
     /// A `Vec` of such values. A slice of them is a [`Shape::Slice`]. Both are lists of Blood's own, which Rust cannot
     /// read where they are: see [`crate::exact`].
     Values { number: usize, name: String },
+    /// A `Vec` of anything else that has such values in it: of pairs, say. Each is copied word by word.
+    Rows(Box<Shape>),
     /// A value of the type that Blood gives for the function's type parameter with this number. As a parameter, `owned`
     /// says that the wrapper makes a copy. With `list` it is a `Vec` of them, or behind a `Ref` a slice.
     Value { of: usize, owned: bool, list: bool },
@@ -252,9 +254,11 @@ impl Shape {
     pub fn objects(&self) -> Vec<&Object> {
         match self {
             Shape::Object(object) => vec![object],
-            Shape::Ref { to, .. } | Shape::Copied(to) | Shape::Cow(to) | Shape::Slice { element: to, .. } => {
-                to.objects()
-            }
+            Shape::Ref { to, .. }
+            | Shape::Copied(to)
+            | Shape::Cow(to)
+            | Shape::Rows(to)
+            | Shape::Slice { element: to, .. } => to.objects(),
             Shape::Plain(plain) => {
                 plain.variants.iter().flat_map(|v| &v.fields).flat_map(|f| f.shape.objects()).collect()
             }
@@ -283,7 +287,7 @@ impl Shape {
             Shape::Plain(plain) => {
                 plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.owns_buffer())
             }
-            Shape::Ref { to, .. } | Shape::Copied(to) => to.owns_buffer(),
+            Shape::Ref { to, .. } | Shape::Copied(to) | Shape::Rows(to) => to.owns_buffer(),
             Shape::Scalar(_) | Shape::Str | Shape::Slice { .. } | Shape::Object(_) => false,
             Shape::Value { .. }
             | Shape::Nested(_)
@@ -297,7 +301,7 @@ impl Shape {
     /// Whether such a value has one of Blood's in it, which exists once.
     pub fn holds_element(&self) -> bool {
         match self {
-            Shape::Element { .. } | Shape::Values { .. } => true,
+            Shape::Element { .. } | Shape::Values { .. } | Shape::Rows(_) => true,
             Shape::Plain(plain) => {
                 plain.variants.iter().flat_map(|v| &v.fields).any(|f| f.shape.holds_element())
             }
@@ -321,6 +325,8 @@ pub enum PlainKind {
     Option,
     /// `core::cmp::Ordering`
     Ordering,
+    /// `core::ops::Bound` of plain data, or of a value of a type parameter
+    Bound,
     /// Its fields are the parts.
     Tuple,
     /// Short, with a field for each element.
@@ -902,6 +908,21 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 let variants = ["Less", "Equal", "Greater"].map(variant).to_vec();
                 Some(Shape::Plain(Plain { kind: PlainKind::Ordering, variants }))
             }
+            ty::Adt(adt, args) if bound_type(self.tcx) == Some(adt.did()) => {
+                let of = self.data(args.type_at(0), unexposed)?;
+                let variant = |name: &str, fields| Variant {
+                    name: name.into(),
+                    path: format!("rt::ops::Bound::{name}"),
+                    fields,
+                };
+                let at = || vec![Field { name: "0".into(), ident: "0".into(), shape: of.clone() }];
+                let variants = vec![
+                    variant("Included", at()),
+                    variant("Excluded", at()),
+                    variant("Unbounded", Vec::new()),
+                ];
+                Some(Shape::Plain(Plain { kind: PlainKind::Bound, variants }))
+            }
             ty::Adt(adt, args) if self.is_vec(adt) => {
                 let is_global = self.has_global_allocator(args.type_at(1));
                 // One that the crate exposes under a name is an object, and stays in Rust.
@@ -909,7 +930,14 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 if let Some(number) = element.filter(|_| is_global && self.exposed_with(ty).is_none()) {
                     return Some(Shape::Values { number, name: self.scope.get(number)?.to_string() });
                 }
-                scalar(args.type_at(0)).filter(|_| is_global).map(Shape::Vec)
+                if let Some(of) = scalar(args.type_at(0)).filter(|_| is_global) {
+                    return Some(Shape::Vec(of));
+                }
+                if !is_global || self.exposed_with(ty).is_some() {
+                    return None;
+                }
+                let row = self.data(args.type_at(0), unexposed)?;
+                row.holds_element().then(|| Shape::Rows(Box::new(row)))
             }
             ty::Adt(adt, args) if self.tcx.is_diagnostic_item(sym::Cow, adt.did()) => {
                 let owned = match *args.type_at(1).kind() {
@@ -1563,6 +1591,9 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 }
                 "is a list that Rust only reads: take a `&[T]`"
             }
+            Shape::Ref { to, .. } if matches!(**to, Shape::Rows(_)) => {
+                "is a list of copies, which Blood gives away: take it by value"
+            }
             Shape::Ref { mutable: true, .. } => CHANGES_A_COPY,
             Shape::Ref { to, .. } if to.holds_element() => return Ok(shape),
             shape if shape.owns_buffer() => {
@@ -1807,6 +1838,14 @@ const TUPLES: std::ops::RangeInclusive<usize> = 2..=4;
 
 /// An array of more words than this crosses as a stream.
 const ARRAY_WORDS: u64 = 32;
+
+/// `core::ops::Bound`, where a range starts or ends. The compiler has no name of its own for it, but for the trait that
+/// stands next to it.
+fn bound_type(tcx: TyCtxt<'_>) -> Option<DefId> {
+    let module = tcx.opt_parent(tcx.get_diagnostic_item(sym::RangeBounds)?)?;
+    let all = tcx.module_children(module).iter().filter_map(|child| child.res.opt_def_id());
+    all.into_iter().find(|item| tcx.opt_item_name(*item).is_some_and(|name| name.as_str() == "Bound"))
+}
 
 fn tuple(parts: Vec<Shape>) -> Shape {
     plain_parts(PlainKind::Tuple, parts)
