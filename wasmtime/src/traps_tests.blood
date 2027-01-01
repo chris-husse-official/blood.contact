@@ -1,0 +1,161 @@
+/// What stops WebAssembly, and who hears of it. wasmtime turns signals into traps, and Blood has handlers for the same
+/// signals: wasmtime's come later and pass on what is not theirs.
+namespace wasmtime_port
+
+priv const TRAPS: str = r#"
+(module
+  (memory 1)
+  (func $unreachable (export "unreachable") unreachable)
+  (func (export "divide") (param i32 i32) (result i32) (i32.div_s (local.get 0) (local.get 1)))
+  (func (export "convert") (param f64) (result i32) (i32.trunc_f64_s (local.get 0)))
+  (func (export "load") (param i32) (result i32) (i32.load (local.get 0)))
+  (func $forever (export "recurse") (call $forever))
+  (func $inner (call $unreachable))
+  (func $outer (export "nested") (call $inner)))"#
+
+priv fn reason(instance: wasmtime.Instance, mut context: wasmtime.Context<()>, name: str, values: Vec<wasmtime.Value>) -> wasmtime.Reason needs { wasmtime.Rust, std.test.Asserts } fails { wasmtime.Failure } {
+    match try func(instance, mut context, name)?.invoke(mut context, values.clone()) {
+        .Ok(_) => { std.test.fail_msg("`$name` has not stopped"); .Other }
+        .Err(e) => e.reason
+    }
+}
+
+test "the reasons of traps" {
+    provide { wasmtime.Rust } {
+        let (store, instance) = started((), TRAPS)?
+        defer store.release()
+        let context = store.as_context_mut()
+        defer context.release()
+        // After each one the instance can be called again.
+        for _ in 0..3 {
+            assert reason(instance, mut context, "unreachable", [])? == .Trap(.UnreachableCodeReached)
+            assert reason(instance, mut context, "divide", [.I32(1), .I32(0)])? == .Trap(.IntegerDivisionByZero)
+            assert reason(instance, mut context, "divide", [.I32(std.i32.MIN), .I32(-1)])? == .Trap(.IntegerOverflow)
+            assert reason(instance, mut context, "convert", [.F64(std.f64.NAN)])? == .Trap(.BadConversionToInteger)
+            assert reason(instance, mut context, "load", [.I32(65_536)])? == .Trap(.MemoryOutOfBounds)
+            assert reason(instance, mut context, "load", [.I32(-4)])? == .Trap(.MemoryOutOfBounds)
+            assert reason(instance, mut context, "recurse", [])? == .Trap(.StackOverflow)
+            assert func(instance, mut context, "divide")?.invoke(mut context, [.I32(-7), .I32(2)])? == [.I32(-3)]
+        }
+    }
+}
+
+test "where a trap was" {
+    provide { wasmtime.Rust } {
+        let (store, instance) = started((), TRAPS)?
+        defer store.release()
+        let context = store.as_context_mut()
+        defer context.release()
+        let run = func(instance, mut context, "nested")?
+        let .Err(e) = try run.invoke(mut context, []) else { std.test.fail_msg("no trap"); return }
+        assert [frame.name.clone() ?? "" for frame in e.frames] == ["unreachable", "inner", "outer"]
+        assert [frame.index for frame in e.frames] == [0, 5, 6]
+        assert e.frames.all({ frame => frame.module_offset is .Some(_) })
+        std.test.assert_msg(e.message.contains("wasm `unreachable` instruction executed") && e.message.contains("<unknown>!outer"), e.message)
+    }
+}
+
+/// On threads of Blood's, each with a stack for signals of its own.
+test "traps on other threads" {
+    provide { wasmtime.Rust, std.tasks.PoolTasks } {
+        let engine = wasmtime.Engine.default()
+        defer engine.release()
+        let module = wasmtime.module(engine, TRAPS)?
+        defer module.release()
+        let all: Vec<u64> = [i for i in 0..40]
+        let said = std.tasks.par_map(all, { i => match try trap_of(engine, module, i) { .Ok(reason) => reason, .Err(e) => wasmtime.Reason.Host(e.message) } })
+        for i in 0..40 { assert said[i] == (if i % 2 == 0 { wasmtime.Reason.Trap(.StackOverflow) } else { wasmtime.Reason.Trap(.IntegerDivisionByZero) }) }
+    }
+}
+
+priv fn trap_of(engine: wasmtime.Engine, module: wasmtime.Module, i: u64) -> wasmtime.Reason needs { wasmtime.Rust } fails { wasmtime.Failure } {
+    let store: wasmtime.Store<()> = wasmtime.Store.new(engine, ())
+    defer store.release()
+    let linker: wasmtime.Linker<()> = wasmtime.Linker.new(engine)
+    defer linker.release()
+    let instance = wasmtime.instantiate(linker, mut store, module)?
+    let context = store.as_context_mut()
+    defer context.release()
+    let ran = if i % 2 == 0 { try func(instance, mut context, "recurse")?.invoke(mut context, []) } else { try func(instance, mut context, "divide")?.invoke(mut context, [.I32(1), .I32(0)]) }
+    match ran { .Ok(_) => .Other, .Err(e) => e.reason }
+}
+
+priv const HOSTED: str = r#"
+(module
+  (import "env" "check" (func $check (param i32) (result i32)))
+  (func $middle (param i32) (result i32) (call $check (local.get 0)))
+  (func (export "run") (param i32) (result i32) (i32.add (call $middle (local.get 0)) (i32.const 1))))"#
+
+/// A host function stops WebAssembly with what it gives, and the caller gets that back.
+test "a host function that fails" {
+    provide { wasmtime.Rust } {
+        let (store, instance) = hosted()?
+        defer store.release()
+        let context = store.as_context_mut()
+        defer context.release()
+        let run = func(instance, mut context, "run")?
+        assert run.invoke(mut context, [.I32(5)])? == [.I32(11)]
+        let .Err(e) = try run.invoke(mut context, [.I32(0)]) else { std.test.fail_msg("no failure"); return }
+        assert e.reason == .Host("zero is not allowed, and this text has a buffer") && [frame.name.clone() ?? "?" for frame in e.frames] == ["middle", "?"]
+        assert (try run.invoke(mut context, [.I32(-3)])) is .Err(e) && e.reason == .Exit(-3)
+        assert (try run.invoke(mut context, [.I32(-1)])) is .Err(e) && e.reason == .Trap(.Interrupt)
+        assert run.invoke(mut context, [.I32(6)])? == [.I32(13)]
+        // The calls of the host, also of those that failed.
+        assert context.data() == [5i32, 0, -3, -1, 6]
+    }
+}
+
+priv fn hosted() -> (wasmtime.Store<Vec<i32>>, wasmtime.Instance) needs { wasmtime.Rust } fails { wasmtime.Failure } {
+    let engine = wasmtime.Engine.default()
+    defer engine.release()
+    let module = wasmtime.module(engine, HOSTED)?
+    defer module.release()
+    let linker: wasmtime.Linker<Vec<i32>> = wasmtime.Linker.new(engine)
+    defer linker.release()
+    wasmtime.wrap_i32_to_i32(mut linker, "env", "check", 2i32, { factor, mut caller, x =>
+        caller.data_mut().with({ mut all => all.push(x) })
+        if x == 0 { .Err(.Host("zero is not allowed, and this text has a buffer")) } else if x == -1 { .Err(.Trap(.Interrupt)) } else if x < 0 { .Err(.Exit(x)) } else { .Ok(x * factor) }
+    })?
+    let store: wasmtime.Store<Vec<i32>> = wasmtime.Store.new(engine, [])
+    errdefer store.release()
+    let instance = wasmtime.instantiate(linker, mut store, module)?
+    (move store, instance)
+}
+
+/// Blood calls WebAssembly, which calls Blood, which calls WebAssembly: a trap ends the innermost call alone.
+test "a trap inside a host function" {
+    provide { wasmtime.Rust } {
+        let engine = wasmtime.Engine.default()
+        defer engine.release()
+        let module = wasmtime.module(engine, r#"
+            (module
+              (import "env" "again" (func $again (param i32) (result i32)))
+              (func (export "down") (param i32) (result i32)
+                (if (i32.eqz (local.get 0)) (then unreachable))
+                (i32.add (call $again (i32.sub (local.get 0) (i32.const 1))) (i32.const 1))))"#)?
+        defer module.release()
+        let linker: wasmtime.Linker<u64> = wasmtime.Linker.new(engine)
+        defer linker.release()
+        wasmtime.wrap_i32_to_i32(mut linker, "env", "again", (), { _, mut caller, x => .Ok(down(mut caller, x)) })?
+        let store: wasmtime.Store<u64> = wasmtime.Store.new(engine, 0)
+        defer store.release()
+        let instance = wasmtime.instantiate(linker, mut store, module)?
+        let context = store.as_context_mut()
+        defer context.release()
+        // The last of ten calls traps, which counts as 1000.
+        assert func(instance, mut context, "down")?.invoke(mut context, [.I32(10)])? == [.I32(1010)]
+        assert context.data() == 10
+    }
+}
+
+priv fn down(mut caller: wasmtime.Caller<u64>, x: i32) -> i32 needs { wasmtime.Rust } {
+    caller.data_mut().with({ mut calls => calls += 1 })
+    let .Some(export) = caller.get_export("down") else { return -1 }
+    let .Some(down) = export.into_func() else { return -2 }
+    let context = caller.as_context_mut()
+    defer context.release()
+    match try down.invoke(mut context, [.I32(x)]) {
+        .Ok(values) => if values[0] is .I32(y) { y } else { -3 }
+        .Err(e) => if e.reason == .Trap(.UnreachableCodeReached) { 1000 } else { -4 }
+    }
+}

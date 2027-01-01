@@ -1,0 +1,301 @@
+/// Memories, globals, tables and what links modules, as `examples/` of wasmtime has them.
+namespace wasmtime_port
+
+priv const MEMORY: str = r#"
+(module
+  (memory (export "memory") 2 3)
+  (func (export "size") (result i32) (memory.size))
+  (func (export "load") (param i32) (result i32) (i32.load8_s (local.get 0)))
+  (func (export "store") (param i32 i32) (i32.store8 (local.get 0) (local.get 1)))
+  (data (i32.const 0x1000) "\01\02\03\04"))"#
+
+/// `examples/memory.rs`
+test "a memory from both sides" {
+    provide { wasmtime.Rust } {
+        let (store, instance) = started((), MEMORY)?
+        defer store.release()
+        let context = store.as_context_mut()
+        defer context.release()
+        let .Some(memory) = instance.memory(mut context, "memory") else { std.test.fail_msg("no memory"); return }
+        let size = func(instance, mut context, "size")?
+        let load = func(instance, mut context, "load")?
+        let keep = func(instance, mut context, "store")?
+        assert memory.pages(context) == 2
+        {
+            let bytes = memory.bytes(context)
+            assert bytes.len() == 0x20000 && bytes[0] == 0 && bytes[0x1000] == 1 && bytes[0x1003] == 4
+        }
+        assert size.invoke(mut context, [])? == [.I32(2)]
+        assert load.invoke(mut context, [.I32(0)])? == [.I32(0)]
+        assert load.invoke(mut context, [.I32(0x1000)])? == [.I32(1)]
+        assert load.invoke(mut context, [.I32(0x1ffff)])? == [.I32(0)]
+        assert (try load.invoke(mut context, [.I32(0x20000)])) is .Err(e) && e.reason == .Trap(.MemoryOutOfBounds)
+        memory.store(mut context, 0x1003, b"\x05")?
+        let _ = keep.invoke(mut context, [.I32(0x1002), .I32(6)])?
+        assert (try keep.invoke(mut context, [.I32(0x20000), .I32(0)])) is .Err(e) && e.reason == .Trap(.MemoryOutOfBounds)
+        assert load.invoke(mut context, [.I32(0x1002)])? == [.I32(6)]
+        assert load.invoke(mut context, [.I32(0x1003)])? == [.I32(5)]
+        assert memory.grow_by(mut context, 1)? == 2
+        assert memory.pages(context) == 3
+        assert load.invoke(mut context, [.I32(0x20000)])? == [.I32(0)]
+        // There are at most three pages.
+        assert (try memory.grow_by(mut context, 1)) is .Err(_)
+        assert memory.grow_by(mut context, 0)? == 3
+        let some: [u8; 4] = [0; 4]
+        memory.load(context, 0x1000, mut some)?
+        assert some == [1u8, 2, 6, 5]
+        assert (try memory.load(context, 0x2fffd, mut some)) is .Err(e) && e.message.contains("out of bounds memory access")
+        assert (try memory.store(mut context, 0x2fffd, some)) is .Err(_)
+    }
+}
+
+/// `examples/memory.rs`, the second half
+test "a memory of the host's" {
+    provide { wasmtime.Rust } {
+        let (store, _) = started((), "(module)")?
+        defer store.release()
+        let context = store.as_context_mut()
+        defer context.release()
+        let memory = wasmtime.new_memory(mut context, 5, .Some(5))?
+        assert memory.pages(context) == 5
+        assert (try memory.grow_by(mut context, 1)) is .Err(_)
+        assert memory.grow_by(mut context, 0)? == 5
+    }
+}
+
+priv const GLOBALS: str = r#"
+(module
+  (global $const (import "" "const") f32)
+  (global $var (import "" "var") (mut i64))
+  (func (export "get.const") (result f32) (global.get $const))
+  (func (export "get.var") (result i64) (global.get $var))
+  (func (export "inc") (global.set $var (i64.add (global.get $var) (i64.const 1)))))"#
+
+priv fn two_globals(mut store: wasmtime.Store<()>) -> (wasmtime.Global, wasmtime.Global) needs { wasmtime.Rust, std.test.Asserts } fails { wasmtime.Failure } {
+    let context = store.as_context_mut()
+    defer context.release()
+    assert (try wasmtime.new_global(mut context, .I64, true, .F32(2.0))) is .Err(_)
+    (wasmtime.new_global(mut context, .F32, false, .F32(1.5))?, wasmtime.new_global(mut context, .I64, true, .I64(2))?)
+}
+
+/// The documentation of `Global`
+test "globals" {
+    provide { wasmtime.Rust } {
+        let engine = wasmtime.Engine.default()
+        defer engine.release()
+        let store: wasmtime.Store<()> = wasmtime.Store.new(engine, ())
+        defer store.release()
+        let linker: wasmtime.Linker<()> = wasmtime.Linker.new(engine)
+        defer linker.release()
+        let (fixed, counter) = two_globals(mut store)?
+        wasmtime.define(mut linker, store, "", "const", wasmtime.extern_of_global(fixed))?
+        wasmtime.define(mut linker, store, "", "var", wasmtime.extern_of_global(counter))?
+        // The name is taken.
+        assert (try wasmtime.define(mut linker, store, "", "var", wasmtime.extern_of_global(counter))) is .Err(e) && e.message.contains("defined twice")
+        let module = wasmtime.module(engine, GLOBALS)?
+        defer module.release()
+        let instance = wasmtime.instantiate(linker, mut store, module)?
+        let context = store.as_context_mut()
+        defer context.release()
+        assert func(instance, mut context, "get.const")?.invoke(mut context, [])? == [.F32(1.5)]
+        assert (try fixed.store(mut context, .F32(2.0))) is .Err(e) && e.message.contains("immutable")
+        let inc = func(instance, mut context, "inc")?
+        let _ = inc.invoke(mut context, [])?
+        assert counter.load(mut context) == .I64(3)
+        counter.store(mut context, .I64(std.i64.MAX))?
+        let _ = inc.invoke(mut context, [])?
+        assert func(instance, mut context, "get.var")?.invoke(mut context, [])? == [.I64(std.i64.MIN)]
+        assert (try counter.store(mut context, .I32(1))) is .Err(_)
+    }
+}
+
+priv const TABLE: str = r#"
+(module
+  (type $pair (func (param i32 i32) (result i32)))
+  (table (export "table") 4 8 funcref)
+  (func $add (type $pair) (i32.add (local.get 0) (local.get 1)))
+  (func $sub (type $pair) (i32.sub (local.get 0) (local.get 1)))
+  (func $other (result i32) (i32.const 0))
+  (elem (i32.const 0) $add $sub $other)
+  (func (export "call") (param i32 i32 i32) (result i32)
+    (call_indirect (type $pair) (local.get 1) (local.get 2) (local.get 0))))"#
+
+test "a table of functions, of which some are Blood's" {
+    provide { wasmtime.Rust } {
+        let (store, instance) = started(0u64, TABLE)?
+        defer store.release()
+        let context = store.as_context_mut()
+        defer context.release()
+        let .Some(table) = instance.table(mut context, "table") else { std.test.fail_msg("no table"); return }
+        let call = func(instance, mut context, "call")?
+        assert table.len(context) == 4
+        assert call.invoke(mut context, [.I32(0), .I32(7), .I32(5)])? == [.I32(12)]
+        assert call.invoke(mut context, [.I32(1), .I32(7), .I32(5)])? == [.I32(2)]
+        assert (try call.invoke(mut context, [.I32(2), .I32(7), .I32(5)])) is .Err(e) && e.reason == .Trap(.BadSignature)
+        assert (try call.invoke(mut context, [.I32(3), .I32(7), .I32(5)])) is .Err(e) && e.reason == .Trap(.IndirectCallToNull)
+        assert (try call.invoke(mut context, [.I32(4), .I32(7), .I32(5)])) is .Err(e) && e.reason == .Trap(.TableOutOfBounds)
+        let engine = context.engine().duplicate()
+        defer engine.release()
+        let type = wasmtime.func_type(engine, [.I32, .I32], [.I32])?
+        let times = wasmtime.new_func(mut context, move type, 3i32, { factor, mut caller, move values =>
+            caller.data_mut().with({ mut calls => calls += 1 })
+            match (values[0], values[1]) { (.I32(a), .I32(b)) => .Ok([.I32(a * b * factor)]), _ => .Err(.Host("two numbers are wanted")) }
+        })
+        assert table.grow_by(mut context, 2, .Some(times))? == 4
+        table.store(mut context, 0, .Some(times))?
+        table.store(mut context, 1, .None)?
+        assert call.invoke(mut context, [.I32(0), .I32(7), .I32(5)])? == [.I32(105)]
+        assert call.invoke(mut context, [.I32(5), .I32(1), .I32(1)])? == [.I32(3)]
+        assert table.load(mut context, 1) is .None && table.load(mut context, 6) is .None
+        let .Some(add) = table.load(mut context, 4) else { std.test.fail_msg("no function"); return }
+        assert add.invoke(mut context, [.I32(2), .I32(2)])? == [.I32(12)]
+        assert context.data() == 3
+        assert (try table.grow_by(mut context, 3, .None)) is .Err(_)
+    }
+}
+
+/// `examples/linking.rs`
+test "two modules and the host" {
+    provide { wasmtime.Rust } {
+        let engine = wasmtime.Engine.default()
+        defer engine.release()
+        let second = wasmtime.module(engine, r#"
+            (module
+              (import "host" "log" (func $log (param i32 i32)))
+              (memory (export "memory") 1)
+              (global (export "memory_offset") i32 (i32.const 65500))
+              (func (export "double") (param i32) (result i32) (i32.mul (local.get 0) (i32.const 2)))
+              (func (export "log") (param i32 i32) (call $log (local.get 0) (local.get 1))))"#)?
+        defer second.release()
+        let first = wasmtime.module(engine, r#"
+            (module
+              (import "two" "double" (func $double (param i32) (result i32)))
+              (import "two" "log" (func $log (param i32 i32)))
+              (import "two" "memory" (memory 1))
+              (import "two" "memory_offset" (global $offset i32))
+              (func (export "run")
+                (i32.store8 (global.get $offset) (i32.add (i32.const 48) (call $double (i32.const 2))))
+                (call $log (global.get $offset) (i32.const 1))
+                (call $log (i32.const 65532) (i32.const 4)))
+              (data (i32.const 65532) "za\c5\bc"))"#)?
+        defer first.release()
+        let store: wasmtime.Store<Vec<str>> = wasmtime.Store.new(engine, [])
+        defer store.release()
+        let linker: wasmtime.Linker<Vec<str>> = wasmtime.Linker.new(engine)
+        defer linker.release()
+        // A host function that reads the memory of the module that has called it.
+        wasmtime.wrap_i32_i32(mut linker, "host", "log", (), { _, mut caller, at, length =>
+            let .Some(export) = caller.get_export("memory") else { return .Err(.Host("no memory")) }
+            let .Some(memory) = export.into_memory() else { return .Err(.Host("no memory")) }
+            let text = Vec.new<u8>()
+            for _ in 0..length { text.push(0) }
+            let context = caller.as_context_mut()
+            let read = try memory.load(context, at.to_u64(), mut text)
+            context.release()
+            if read is .Err(e) { return .Err(move e.reason) }
+            caller.data_mut().with({ mut said => said.push(std.text.from_utf8_lossy(text)) })
+            .Ok(())
+        })?
+        let two = wasmtime.instantiate(linker, mut store, second)?
+        wasmtime.define_instance(mut linker, mut store, "two", two)?
+        let one = wasmtime.instantiate(linker, mut store, first)?
+        let context = store.as_context_mut()
+        defer context.release()
+        let _ = func(one, mut context, "run")?.invoke(mut context, [])?
+        assert context.data() == ["4", "zaż"]
+    }
+}
+
+test "what a module needs and has" {
+    provide { wasmtime.Rust } {
+        let engine = wasmtime.Engine.default()
+        defer engine.release()
+        let text = r#"
+            (module $named
+              (import "env" "f" (func (param i32 f64) (result i64 f32)))
+              (import "env" "t" (table 1 2 externref))
+              (import "env" "g" (global (mut v128)))
+              (memory (export "m") 1)
+              (func (export "h") (param funcref)))"#
+        std.test.assert_msg(no_module(text) == "a module", no_module(text))
+        let bytes = wasmtime.to_binary(text)?
+        assert bytes.len() > 8 && bytes[0..4].to_vec() == b"\0asm"
+        for from_bytes in [false, true] {
+            let module = if from_bytes { wasmtime.module_from_bytes(engine, bytes)? } else { wasmtime.module(engine, text)? }
+            defer module.release()
+            assert module.name() == .Some("named")
+            assert wasmtime.imports(module) == [
+                wasmtime.Item { module: "env", name: "f", what: .Func([.I32, .F64], [.I64, .F32]) },
+                wasmtime.Item { module: "env", name: "t", what: .Table(.ExternRef, 1, .Some(2)) },
+                wasmtime.Item { module: "env", name: "g", what: .Global(.V128, true) },
+            ]
+            assert wasmtime.exports(module) == [
+                wasmtime.Item { module: "", name: "m", what: .Memory(1, .None) },
+                wasmtime.Item { module: "", name: "h", what: .Func([.FuncRef], []) },
+            ]
+        }
+        assert no_module("(module (func (export \"f\") (call 9)))").contains("unknown function 9")
+        assert no_module("(module").contains("expected `)`")
+        let linker: wasmtime.Linker<()> = wasmtime.Linker.new(engine)
+        defer linker.release()
+        let store: wasmtime.Store<()> = wasmtime.Store.new(engine, ())
+        defer store.release()
+        let module = wasmtime.module(engine, text)?
+        defer module.release()
+        assert (try wasmtime.instantiate(linker, mut store, module)) is .Err(e) && e.message.contains("unknown import: `env::f` has not been defined")
+    }
+}
+
+/// `Val` in both directions, with every bit.
+test "values of every type" {
+    provide { wasmtime.Rust } {
+        let (store, instance) = started((), r#"
+            (module (func (export "swap") (param i32 i64 f32 f64 v128 funcref externref) (result externref funcref v128 f64 f32 i64 i32)
+              (local.get 6) (local.get 5) (local.get 4) (local.get 3) (local.get 2) (local.get 1) (local.get 0)))"#)?
+        defer store.release()
+        let context = store.as_context_mut()
+        defer context.release()
+        let swap = func(instance, mut context, "swap")?
+        let given: Vec<wasmtime.Value> = [.I32(std.i32.MIN), .I64(-2), .F32(-0.0), .F64(std.f64.INFINITY), .V128(1, 0x8000_0000_0000_0000), .Null, .Null]
+        let back = swap.invoke(mut context, given.clone())?
+        assert back.len() == 7
+        for i in 0..7 { assert back[i] == given[6 - i] }
+        assert (try swap.invoke(mut context, [.I32(1)])) is .Err(e) && e.message.contains("expected 7 arguments, got 1")
+        assert (try swap.invoke(mut context, [.I64(1), .I64(-2), .F32(0.0), .F64(0.0), .V128(1, 1), .Null, .Null])) is .Err(e) && e.message.contains("type mismatch")
+    }
+}
+
+/// `InstancePre`, `Linker::define_unknown_imports_as_traps` and `Linker::alias`
+test "one linker for many stores" {
+    provide { wasmtime.Rust } {
+        let engine = wasmtime.Engine.default()
+        defer engine.release()
+        let module = wasmtime.module(engine, r#"
+            (module
+              (import "a" "next" (func $next (result i32)))
+              (import "b" "same" (func $same (result i32)))
+              (import "b" "missing" (func $missing))
+              (func (export "run") (result i32) (i32.add (i32.mul (call $next) (i32.const 10)) (call $same)))
+              (func (export "fail") (call $missing)))"#)?
+        defer module.release()
+        let linker: wasmtime.Linker<i32> = wasmtime.Linker.new(engine)
+        defer linker.release()
+        wasmtime.wrap_0_to_i32(mut linker, "a", "next", (), { _, mut caller => .Ok(caller.data_mut().with({ mut n => n += 1; n })) })?
+        assert (try wasmtime.alias(mut linker, "a", "next", "a", "next")) is .Err(_)
+        wasmtime.allow_shadowing(mut linker, true)
+        wasmtime.alias(mut linker, "a", "next", "a", "next")?
+        wasmtime.alias(mut linker, "a", "next", "b", "same")?
+        linker.define_unknown_imports_as_traps(module)?
+        let ready = wasmtime.prepare(linker, module)?
+        defer ready.release()
+        for i in 0i32..20 {
+            let store: wasmtime.Store<i32> = wasmtime.Store.new(engine, i)
+            defer store.release()
+            let instance = wasmtime.instantiate_prepared(ready, mut store)?
+            let context = store.as_context_mut()
+            defer context.release()
+            assert func(instance, mut context, "run")?.invoke(mut context, [])? == [.I32((i + 1) * 10 + i + 2)]
+            assert (try func(instance, mut context, "fail")?.invoke(mut context, [])) is .Err(e) && e.message.contains("unknown import: `b::missing` has not been defined")
+        }
+    }
+}

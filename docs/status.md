@@ -3,7 +3,7 @@
 State of 2027-01-01, with the fork of Blood at `5231de34`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
 How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [porting.md](porting.md), speed in [performance.md](performance.md).
 
-**In short:** 29 Rust crates are used from Blood, in 22 test packages with 696 tests, and in the port of `indexmap` with 181 more. 408 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
+**In short:** 30 Rust crates are used from Blood, in 23 test packages with 719 tests, and in the port of `indexmap` with 181 more. 408 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
 debug and release; 15 of these packages and the port also run on wasm32, in node and through wasm2c, without the tests that start processes or threads. **Only `indexmap` is measured by its own tests.** For every other crate the tests are ours: they show that what we tried
 works, not that the crate's API is complete.
 
@@ -31,9 +31,10 @@ works, not that the crate's API is complete.
 | `ropey` | 1.6.1 | `conformance/rope` | `rope` (11) | yes | not ported |
 | `tiktoken-rs` | 0.12.1 | `conformance/tokenize` | `tokenize` (4) | yes | not ported |
 | `sqlparser` | 0.64.0 | `conformance/sql` | `sql` (7) | not run | not ported |
-| `rayon` | 1.12.0 | `conformance/kept`, `containers`, `indexmap/bridge` | `kept` (19), `containers` | no threads there | not ported |
+| `rayon` | 1.12.0 | `conformance/kept`, `containers`, `indexmap/bridge` | `kept` (21), `containers` | no threads there | not ported |
 | `petgraph`, `smallvec`, `arrayvec`, `crossbeam-channel`, `quick_cache` | 0.8.3, 1.16.7, 0.7.9, 0.5.17, 0.6.24 | `conformance/containers` | `containers` (25) | yes | not ported |
 | `lru`, `dashmap`, `slotmap` | 0.18.5, 6.2.1, 1.1.1 | `conformance/generic` | `generic` (45) | yes | not ported |
+| `wasmtime` | 47.0.4 | `wasmtime/bridge` | `wasmtime/` (21) | no | not ported |
 
 Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `lend` (19), `kinds` (343), `nested` (13), `calls` (34), `speed` (4), and `plugin`, a C program with a Blood library.
 
@@ -138,6 +139,17 @@ They hold any type of Blood, and objects of Rust's where the crate does not ask 
 
 Most of these are an alias or a function away: the driver's note says which.
 
+### wasmtime
+
+- **Works:** modules from text and bytes, what they import and export, `Store<T>` and `Linker<T>` with a state of any type of Blood, host functions that are closures of Blood with a state of their own and that see the `Caller`, its state and its memory;
+  typed and untyped calls, memories, globals, tables of functions, linking of modules, `InstancePre`, fuel, epochs with a deadline or a closure, traps as `Reason.Trap(.MemoryOutOfBounds)` with the functions that were running. What a host function fails with
+  comes back to the caller as it was. 35 types and 266 functions, of them 59 of `Config`.
+- **Signals:** wasmtime's handlers come after Blood's and pass on what is not theirs. Traps of WebAssembly are values, also on threads of Blood's and inside each other. A trap of Blood's in a host function ends the program, as in every closure. A fault outside of WebAssembly still gets Blood's report (bug 20).
+- **By hand:** whatever takes `impl AsContext` or `impl AsContextMut`, which is nearly everything that touches a store: it takes a `Context` here, which a store and a caller give with `as_context_mut()`. `func_wrap` and `TypedFunc` have one function for each of some signatures.
+- **Left out:** references as values (`Val` with a function or an `externref` in it: a `Value` says only whether it is null; functions go through tables and exports), `Store::limiter`, `SharedMemory`, tags, `Module::deserialize` (`unsafe`), components, async, and WASI: `wasmtime-wasi` brings tokio and was not tried.
+- **Not the newest:** 48 and later need `MaybeUninit<[T; N]>::as_mut`, which the nightly in `rust-toolchain.toml` does not have. 52.0.1 is the newest release.
+- From nothing the library takes 7 minutes of processor time, about 2 min 20 s here, and with the dependencies in kache 9 s. The suite adds 2 s to `just check`.
+
 ## What the bridge can do, by kind of feature
 
 The table of kinds and positions is in [bridge.md](bridge.md#where-each-kind-can-stand).
@@ -167,7 +179,7 @@ The table of kinds and positions is in [bridge.md](bridge.md#where-each-kind-can
 - `a.eq(b)`, not `a == b`: traits in Blood are pure, and a call into Rust is not.
 - About 250 Blood tasks can wait in calls at the same time (`max(256, 16 x processors)` threads). Started operations have no such limit.
 - A trap inside a closure that Rust calls ends the program. So does a stack overflow in Rust.
-- A library in which something asks for the `TypeId` of a type parameter, or keeps code that makes one (`async_trait`, `erased_serde`, a rayon closure that reads a `T`), is refused as a whole.
+- A library in which something asks for the `TypeId` of a type parameter, or keeps code that makes one (`async_trait`, `erased_serde`, a rayon closure that reads a `T`), is refused as a whole. Only for values that are kept as `dyn Any` is there a mark, `blood::keeps_any`.
 - A generic function is compiled for each combination of sizes: `(3 + exact numbers)^parameters` times. Four parameters would be expensive.
 - `T: Copy` of more than 64 bytes traps at its first use, not when it is compiled.
 - A straight chain of more than 64 types, each in the next, is refused. A ring of types, as in a syntax tree, is not.
@@ -199,6 +211,7 @@ Add new ones at the end of the table, with the smallest program that shows it. "
 | 17 | std | A value with a `Mutex` or an atomic in it, lent to Rust as `&T` or `&[T]`, is refused only by accident: by `let _ = x` in `std/ends.blood` and `let _ = value` in `std/rust/any.blood`. Without these lines a change would reach only a copy. The message does not say what is wrong | keep both lines; a check of its own is missing | review, 2027-01-01 |
 | 18 | import | `wait_any([], .None)` waits for ever | give a timeout, or look at the list first | by reading, 2027-01-01 |
 | 19 | driver | A `#[blood::enter]` with an empty body compiles, and the first operation panics with tokio's "no reactor running" | take the body from `conformance/aio/src/lib.rs` | review, 2027-01-01 |
+| 20 | std | Blood's handler for SIGSEGV, SIGILL and SIGFPE raises the signal again to end the program by it, and relies on `SA_RESETHAND` for that. If a library has put its own handler before it that passes the signal on, as wasmtime does, the handler gets the signal a second time and ends the program with `exit 139` instead. The report is complete. `wasmtime/src/ends_tests.blood` has it | none needed. `signal(signo, SIG_DFL)` before the `raise` in `compiler/llvm/llvm_crash_unwind.blood` would do | 2027-01-01 |
 
 Smaller things that are known: a closure that Rust keeps, or that gets a `mut`, costs 2.5 ns more per call than one that Rust only borrows. `None` for an object as an argument still makes a box. Arrays of values that have to be ended cannot be taken apart
 in Blood. A type parameter that the user never wrote (`T0`) appears in some messages and has to be written if the others are. A pool of eight x64 workers is shared by all sessions of a user.

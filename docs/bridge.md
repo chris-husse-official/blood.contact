@@ -40,6 +40,7 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 | `visible(data)`, `expose(data)` | as above | The type crosses by value, with every type that it reaches. A part that Blood cannot see into is an error that names the path to it |
 | `expose(as = Num)` | `pub use` of a type | Inside data, `Num` stands for it. Needs `From` in both directions: `From<&Theirs> for Num`, `From<Num> for Theirs` |
 | `expose(exact = [u64])` | `pub type` with a type parameter | Real instances for these whole numbers, as fast as in Rust. Each one multiplies the time to build |
+| `#![cfg_attr(blood, blood::keeps_any)]` | the crate itself | It keeps values as `dyn Any` and never asks what they are: see "Types apart" in section 6 |
 | `blood::block_on` | one `fn block_on<F: Future>(f: F) -> F::Output` | How to wait for a future. Without it no `async` function crosses |
 | `blood::spawn` | one `fn spawn<F: Future<Output = ()> + Send + 'static>(f: F)` | How to let one run. Gives the `start_` forms |
 | `blood::enter` | one `fn enter()` | Runs before every call that is not `async`, and every drop: for a runtime that has to be there. For tokio take the body from `conformance/aio/src/lib.rs`: nothing checks that it enters one |
@@ -193,6 +194,8 @@ What a crate's author and a Blood program can rely on: safe Blood code causes no
 - **Panics.** A panic in Rust is caught and is a trap in Blood. On wasm32 it ends the machine. A trap of Blood inside a closure that Rust calls ends the program.
 - **Types apart.** All types of Blood are one type to Rust. So the driver looks through the finished library and refuses it if something asks for the `TypeId` of a type with a value of Blood in it
   (`told_apart.rs`), or keeps code that can make such a value (`makers.rs`). One such function stops the build of the whole library.
+  A `Box<dyn Any>` with such a value is refused for the `type_id` in its table of functions, even if nobody calls it. With the mark `keeps_any` that place gets a
+  function that panics, so the library is built, and a question that comes at run time is a trap, never a wrong answer. Code that names the type when it asks is refused as before.
 - **Same bounds for one family of aliases.** A value has only the operations of the function that put it in. With `Entry<K, V>` beside `IndexMap<K, V: PartialEq>`, a value from `or_insert` traps in `map.eq`.
   The driver does not see it yet.
 - **Not covered:** `unsafe` inside the crate, stack overflow inside Rust (ends the program without a word), and what a C program does with a Blood library.

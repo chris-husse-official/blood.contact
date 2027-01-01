@@ -1,0 +1,84 @@
+/// The examples of wasmtime's documentation.
+namespace wasmtime_port
+
+/// "hello": a function of the host's that changes the state of the store.
+test "a host function and the state of the store" {
+    provide { wasmtime.Rust } {
+        let engine = wasmtime.Engine.default()
+        defer engine.release()
+        let module = wasmtime.module(engine, r#"(module (func $hello (import "" "hello")) (func (export "run") (call $hello)))"#)?
+        defer module.release()
+        let linker: wasmtime.Linker<Vec<str>> = wasmtime.Linker.new(engine)
+        defer linker.release()
+        wasmtime.wrap_0(mut linker, "", "hello", "Hello from Blood", { text, mut caller =>
+            caller.data_mut().with({ mut said => said.push(text.clone()) })
+            .Ok(())
+        })?
+        let store: wasmtime.Store<Vec<str>> = wasmtime.Store.new(engine, [])
+        errdefer store.release()
+        let instance = wasmtime.instantiate(linker, mut store, module)?
+        {
+            let context = store.as_context_mut()
+            defer context.release()
+            let run = func(instance, mut context, "run")?
+            for _ in 0..3 { let _ = run.invoke(mut context, [])? }
+            assert instance.func(mut context, "walk") is .None
+        }
+        assert store.into_data() == ["Hello from Blood", "Hello from Blood", "Hello from Blood"]
+    }
+}
+
+/// "gcd"
+test "typed and untyped calls" {
+    provide { wasmtime.Rust } {
+        let engine = wasmtime.Engine.default()
+        defer engine.release()
+        let module = wasmtime.module(engine, GCD)?
+        defer module.release()
+        let linker: wasmtime.Linker<()> = wasmtime.Linker.new(engine)
+        defer linker.release()
+        let store: wasmtime.Store<()> = wasmtime.Store.new(engine, ())
+        defer store.release()
+        let instance = wasmtime.instantiate(linker, mut store, module)?
+        let context = store.as_context_mut()
+        defer context.release()
+        let gcd = func(instance, mut context, "gcd")?
+        assert gcd.invoke(mut context, [.I32(6), .I32(27)])? == [.I32(3)]
+        let typed = wasmtime.typed_i32_i32(gcd, context)?
+        defer typed.release()
+        assert wasmtime.call_i32_i32(typed, mut context, 6, 27)? == 3
+        assert gcd.signature(context) == .Func([.I32, .I32], [.I32])
+        match try wasmtime.typed_i64(gcd, context) {
+            .Ok(wrong) => { wrong.release(); std.test.fail_msg("a function of another type") }
+            .Err(e) => assert e.message.contains("type mismatch")
+        }
+    }
+}
+
+priv const GCD: str = r#"
+(module
+  (func $gcd (param i32 i32) (result i32)
+    (local i32)
+    block
+      block
+        local.get 0
+        br_if 0
+        local.get 1
+        local.set 2
+        br 1
+      end
+      loop
+        local.get 1
+        local.get 0
+        local.tee 2
+        i32.rem_u
+        local.set 0
+        local.get 2
+        local.set 1
+        local.get 0
+        br_if 0
+      end
+    end
+    local.get 2
+  )
+  (export "gcd" (func $gcd)))"#

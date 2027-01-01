@@ -1,0 +1,89 @@
+/// How a program ends with wasmtime in it, and what is left behind.
+namespace wasmtime_port
+
+/// How a program ends that runs `run`, and what it writes.
+priv fn ended(run: || -> ()) -> (str, str) needs { std.test.TrapChild, std.os.Libc } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("still running") ?? ()
+    }?
+    (match std.sys.wait_exit(status) { .Code(code) => "exit $code", .Signal(signal) => "signal $signal", _ => "else" }, said)
+}
+
+/// A module whose `run` calls a function of Blood's, which traps.
+priv fn call_what_traps(index: u64) needs { wasmtime.Rust } fails { wasmtime.Failure } {
+    let engine = wasmtime.Engine.default()
+    defer engine.release()
+    let module = wasmtime.module(engine, r#"(module (func $trap (import "" "trap")) (func (export "run") (call $trap)))"#)?
+    defer module.release()
+    let linker: wasmtime.Linker<u64> = wasmtime.Linker.new(engine)
+    defer linker.release()
+    wasmtime.wrap_0(mut linker, "", "trap", [1u64, 2], { list, mut caller => let found = list[caller.data()]; caller.data_mut().set(found); .Ok(()) })?
+    let store: wasmtime.Store<u64> = wasmtime.Store.new(engine, index)
+    defer store.release()
+    let instance = wasmtime.instantiate(linker, mut store, module)?
+    let context = store.as_context_mut()
+    defer context.release()
+    let _ = func(instance, mut context, "run")?.invoke(mut context, [])?
+}
+
+/// A trap of Blood's is no signal, so wasmtime does not take it for one of WebAssembly's.
+test "a trap of Blood's inside WebAssembly" {
+    provide { std.test.TrapChild, std.os.Libc, wasmtime.Rust } {
+        call_what_traps(1)?
+        let (status, said) = ended() { let _ = try call_what_traps(2) }?
+        std.test.assert_msg(status == "exit 101" && said.contains("blood trap: bounds_check") && !said.contains("still running"), said)
+    }
+}
+
+/// A fault that is not WebAssembly's goes from wasmtime's handler to Blood's, which reports it. Then Blood raises the
+/// signal once more to end by it, and gets it a second time, as its handler is not the one that the kernel has reset:
+/// bug 20 in docs/status.md. So the program ends with 128 and the signal.
+test "a fault outside of WebAssembly" {
+    provide { std.test.TrapChild, std.os.Libc, wasmtime.Rust } {
+        let (alone, said_alone) = ended() { let _ = wasmtime.fault() }?
+        let (status, said) = ended() { let _ = try call_what_traps(1); let _ = wasmtime.fault() }?
+        let report = "blood crash: SIGSEGV (signal 11) addr=0x8"
+        std.test.assert_msg(alone == "signal 11" && said_alone.contains(report), "$alone: $said_alone")
+        std.test.assert_msg(status == "exit 139" && said.contains(report), "$status: $said")
+    }
+}
+
+/// Everything that holds a state of Blood's: a store, a linker with closures, functions of a store, a failed call.
+priv fn a_round(engine: wasmtime.Engine, module: wasmtime.Module) needs { wasmtime.Rust } fails { wasmtime.Failure } {
+    let linker: wasmtime.Linker<Vec<str>> = wasmtime.Linker.new(engine)
+    defer linker.release()
+    wasmtime.wrap_i32_to_i32(mut linker, "", "f", ["a state whose text has a buffer", "b"], { texts, mut caller, i =>
+        if i == 9 { return .Err(.Host("${texts[0]} and a reason that has one, too")) }
+        caller.data_mut().with({ mut said => said.push("${texts[0]} $i") })
+        .Ok(i)
+    })?
+    let copy = linker.duplicate()
+    copy.release()
+    let store: wasmtime.Store<Vec<str>> = wasmtime.Store.new(engine, ["the first text of the store"])
+    defer store.release()
+    let instance = wasmtime.instantiate(linker, mut store, module)?
+    let context = store.as_context_mut()
+    defer context.release()
+    let run = func(instance, mut context, "run")?
+    for i in 0i32..5 { let _ = run.invoke(mut context, [.I32(i)])? }
+    let _ = try run.invoke(mut context, [.I32(9)])
+    let type = wasmtime.func_type(engine, [], [])?
+    let _ = wasmtime.new_func(mut context, move type, "a function that nobody calls, with a buffer", { _, mut _, move _ => .Ok([]) })
+}
+
+/// With one engine: a new one each time leaves some bytes in Rust alone, too. A text that is lost in each round would be
+/// over 30,000 bytes, and what is left are the lists of wasmtime that grow.
+test "each state ends once" {
+    provide { wasmtime.Rust } {
+        let engine = wasmtime.Engine.default()
+        defer engine.release()
+        let module = wasmtime.module(engine, r#"(module (import "" "f" (func $f (param i32) (result i32))) (func (export "run") (param i32) (result i32) (call $f (local.get 0))))"#)?
+        defer module.release()
+        for _ in 0..300 { a_round(engine, module)? }
+        let before = wasmtime.heap_in_use()
+        for _ in 0..1000 { a_round(engine, module)? }
+        let after = wasmtime.heap_in_use()
+        std.test.assert_msg(after < before + 4000, "$before bytes, then $after")
+    }
+}
