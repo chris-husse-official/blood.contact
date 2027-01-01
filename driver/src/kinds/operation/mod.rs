@@ -26,6 +26,9 @@
 //!   being polled, `cancel` waits until it gets to the next `.await`.
 
 pub mod make;
+pub mod marked;
+pub mod names;
+mod parameters;
 mod runtime;
 pub mod shared;
 pub mod take;
