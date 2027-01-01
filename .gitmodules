@@ -1,0 +1,5 @@
+[submodule "blood-fork"]
+	path = blood-fork
+	url = https://github.com/chris-husse/blood-rustc.git
+	branch = spike-rust-view
+	shallow = true
