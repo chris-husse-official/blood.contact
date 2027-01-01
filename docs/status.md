@@ -182,7 +182,6 @@ Add new ones at the end of the table, with the smallest program that shows it. "
 |---|---|---|---|---|
 | 2 | driver | Panic, `has escaping bound vars`, for an alias of `ExtractIf` with `Box<dyn FnMut(&K, &mut V) -> bool + 'a>` | take everything out in one function by hand | 2027-01-01 |
 | 3 | driver | Panic, `index out of bounds` in `subset/elements.rs`, for `expose(traits = [ParallelIterator, IndexedParallelIterator])` on rayon's `ParKeys` without `methods` | `methods = [..]` | 2027-01-01 |
-| 4 | import | `Option<X<'a>>` as a parameter: the generated source does not type-check (`expected view str, found str`, from `rustimport/optional.blood`). `blood check` of the package fails, and so does a test that calls the function. `blood test` of other tests stays green | no such parameter | 2027-01-01 |
 | 5 | compiler | `if map.get_key_value_mut(3) is .Some((key, value)) { .. }` with a number as the key: `unsupported ownership: LinearAtExit` | `.Some(pair)`, then `let (key, value) = pair` | 2027-01-01 |
 | 6 | import | A struct with a `std.sync.Shared` in it as the state of a closure that Rust keeps: `no impl of Shareable for T0`. A `Shared` alone works | pass the `Shared` itself | 2027-01-01 |
 | 7 | driver | A map in data whose hasher comes from a crate that the bridge does not depend on: the wrapper names `::rustc_hash::FxBuildHasher`, and rustc says `E0433` in `<blood wrappers>`. Seen with all methods of `tiktoken_rs::CoreBPE` | add that crate to the bridge's dependencies, or list `methods` | 2027-01-01 |
@@ -219,8 +218,8 @@ in Blood. A type parameter that the user never wrote (`T0`) appears in some mess
 ### The order of work
 
 1. **Before the next crate** (from a review of the design; each is small):
-   - **The matrix as a test.** A generated crate with 71 kinds in 17 positions, 1,207 cells, each `works` or `refused: reason` in a text file that is checked in. On 2027-01-01 by hand: 659 work, 547 refused, 1 broken (bug 4). And `blood check` of every package in `just full`: no recipe
-     checks a whole package that should be good, so bug 4 is invisible to them.
+   - **The matrix as a test.** A generated crate with 71 kinds in 17 positions, 1,207 cells, each `works` or `refused: reason` in a text file that is checked in. On 2027-01-01 by hand: 660 work, 547 refused. And `blood check` of every package in `just full`: no recipe
+     checks a whole package that should be good, so what does not type-check there is invisible to them.
    - **Split the shared lists.** The package lists in the justfile and `gaps.toml` are single lines and one file that every port changes. One file for each gap, and packages found by directory.
    - **A speed gate that counts instructions.** Times on a shared machine are too noisy to fail on. Counting by `ptrace` steps worked without special rights.
    - One current reference: done, [bridge.md](bridge.md).
