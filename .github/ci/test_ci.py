@@ -248,6 +248,14 @@ class Key(Case):
         self.file("repo/justfile", self.JUST.replace("    echo", "    echo 2").replace("'x'", "'y'") + "\nmore:\n    true\n")
         self.assertEqual(self.key(), first)
 
+    def test_line_of_spaces_ends_no_recipe(self):
+        spaces = self.JUST.replace("    build\n\n", "    build\n   \n")
+        keys = []
+        for text in [spaces, spaces.replace("    store", "    store 2")]:
+            self.file("repo/justfile", text)
+            keys.append(self.key())
+        self.assertNotEqual(*keys)
+
     def test_no_recipe_is_an_error(self):
         for text in ["", self.JUST.replace("\nblood:", "\nblood2:"), "blood:\n\nother:\n    echo\n", self.JUST.replace("\nblood:", "\nblood: other")]:
             with self.subTest(text):
@@ -315,6 +323,8 @@ class Workflow(Case):
         text = (ROOT / ".github/workflows/pull-request.yml").read_text()
         job = re.search(r"(?ms)^  run:\n.*?(?=^  \S)", text.split("\njobs:\n")[1])[0]
         self.assertIn("\n      fail-fast: false\n", job)
+        # No job has rights of its own.
+        self.assertEqual(text.count("permissions:"), 1)
         self.assertIn("\n          COMMAND: ${{ matrix.job.command }}\n", job)
         self.assertEqual(scripts(job), ['.github/ci/run.sh "$COMMAND"'])
 
@@ -323,11 +333,17 @@ class Workflow(Case):
         tools = re.search(r"for tool in (.*?);", step)[1].split()
         bash = shutil.which("bash")
         self.env["PATH"] = str(self.root / "path")
+        said = {"awk": "GNU Awk"}
         for tool in tools:
-            self.file(f"path/{tool}", f"#!{bash}\necho '{tool} 1'; echo more\n")
+            self.file(f"path/{tool}", f"#!{bash}\necho '{said.get(tool, tool)} 1'; echo more\n")
         run = [bash, "--noprofile", "--norc", "-eo", "pipefail", "-c", step]
         ran = self.run_in(self.root, *run)
-        self.assertEqual((ran.returncode, ran.stdout.splitlines()), (0, [f"{tool}: {tool} 1" for tool in tools]), ran.stderr)
+        self.assertEqual((ran.returncode, ran.stdout.splitlines()), (0, [f"{tool}: {said.get(tool, tool)} 1" for tool in tools]), ran.stderr)
+        self.file("path/awk", f"#!{bash}\necho 'mawk 1.3.4'\n")
+        ran = self.run_in(self.root, *run)
+        self.assertNotEqual(ran.returncode, 0)
+        self.assertIn("awk is not gawk", ran.stderr)
+        self.file("path/awk", f"#!{bash}\necho 'GNU Awk 5'\n")
         (self.root / "path" / tools[0]).unlink()
         self.assertNotEqual(self.run_in(self.root, *run).returncode, 0)
 

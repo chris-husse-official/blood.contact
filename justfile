@@ -1,6 +1,8 @@
 # `just check` while you work, `just port <crate>` when you work on a crate, `just verify` before a merge.
 
 set positional-arguments
+# As by itself, but bash: `sh` is dash on some systems, which has no `<<<`.
+set shell := ["bash", "-cu"]
 
 root := justfile_directory()
 

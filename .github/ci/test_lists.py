@@ -3,6 +3,7 @@
 Run from the root: python3 -I .github/ci/test_lists.py. It builds nothing: `verify` runs in a copy, where `just`, the
 build and what brings the compiler are stand-ins that only write down that they were called.
 """
+import json
 import os
 import re
 import shutil
@@ -26,11 +27,15 @@ echo "end $*" >> "$LOG"
 def unlisted(root, own, others, ports):
     """The folders of suites that no job would run, found by what is in them and not by the lists."""
     own = {Path(package).name for line in own.splitlines() for package in line.split()[1:] if package.startswith("e2e/")}
-    refused = {package for line in others.splitlines() for package in line.split()[2:] if package.startswith("refused-")}
+    lines = [line.split() for line in others.splitlines() if line.strip()]
+    run = {words[1] for words in lines} | {package for words in lines for package in words[2:] if package.startswith("refused-")}
+    # Of a crate at the root that has no line in `others`, `just port` also runs the refused uses.
+    alone = {path.parent.name for path in root.glob("*/bridge")} - {"rust"} - {words[1] for words in lines}
+    run |= {f"refused-{name}" for name in alone}
     # `just port indexmap` runs these two.
     suites = {path.name for path in (root / "e2e").iterdir() if path.is_dir()} - {"maps", "refused-maps"}
     crates = {path.parent.name for path in root.glob("*/ratchet.tests")} - {"rust"}
-    return sorted([f"e2e/{name}" for name in suites - own - refused - set(ports)] + list(crates - set(ports)))
+    return sorted([f"e2e/{name}" for name in suites - own - run] + list(crates - set(ports)))
 
 
 class Verify(unittest.TestCase):
@@ -144,6 +149,11 @@ class Lists(unittest.TestCase):
     def just(self, *words):
         return subprocess.run(["just", *words], cwd=ROOT, check=True, capture_output=True, text=True).stdout
 
+    def test_recipes_run_in_bash(self):
+        """Some without a shebang have `<<<`, and `sh` is dash on Ubuntu."""
+        settings = json.loads(self.just("--dump", "--dump-format", "json"))["settings"]
+        self.assertEqual(settings["shell"], {"command": "bash", "arguments": ["-cu"]})
+
     def test_ports_are_the_folders(self):
         folders = {path.parent.parent.name for path in ROOT.glob("*/bridge/Cargo.toml")} - {"rust"}
         others = {line.split()[1] for line in self.just("--evaluate", "others").splitlines() if line.strip()}
@@ -167,6 +177,10 @@ class Lists(unittest.TestCase):
                 (Path(copy) / name).mkdir(parents=True)
                 (Path(copy) / name / "ratchet.tests").touch()
             self.assertEqual(unlisted(Path(copy), *lists), ["e2e/new", "e2e/refused-new", "new"])
+            # A crate at the root has its refused uses in `e2e/`, but a suite there needs a line.
+            for name in ["lru/bridge", "regex/bridge", "e2e/lru", "e2e/refused-lru", "e2e/refused-regex"]:
+                (Path(copy) / name).mkdir(parents=True)
+            self.assertEqual(unlisted(Path(copy), own, others.replace("refused-regex", ""), ports), ["e2e/lru", "e2e/new", "e2e/refused-new", "e2e/refused-regex", "new"])
 
     def test_a_shard_of_kinds_has_the_depth_of_all(self):
         whole = re.findall(r'^kinds depth="(\d+)"', (ROOT / "justfile").read_text(), re.M)

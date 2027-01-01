@@ -11,7 +11,7 @@ from pathlib import Path
 
 commit = subprocess.run(["git", "rev-parse", "HEAD:blood-fork"], check=True, stdout=subprocess.PIPE, text=True).stdout.strip()
 # Without other recipes that it needs, as their text would be missing here.
-recipe = re.search(r"^blood:\n(?:\n*[ \t]+\S.*\n)+", Path("justfile").read_text() + "\n", re.M)
+recipe = re.search(r"^blood:\n(?:(?:[ \t]*\n)*[ \t]+\S.*\n)+", Path("justfile").read_text() + "\n", re.M)
 if not recipe:
     sys.exit("key: the justfile has no recipe `blood` that stands by itself")
 made_from = [Path(".github/ci/compiler.sh").read_bytes(), Path("omc/bin/blood.sh").read_bytes(), recipe[0].encode()]
