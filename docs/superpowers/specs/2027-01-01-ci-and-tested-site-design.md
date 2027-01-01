@@ -1,6 +1,6 @@
 # A pipeline for pull requests, and a website made of tested code: design
 
-Status: draft, for the owner's approval · 2027-01-01
+Status: approved by the owner · 2027-01-01
 
 "Owner" marks what the owner has asked for or picked. The rest are this session's calls, open to correction.
 
