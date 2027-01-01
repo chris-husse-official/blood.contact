@@ -158,8 +158,8 @@ Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `
 - **464 tests** of its own: 438 pass, 206 of them on wasm32 (the others need threads). 6 are stopped by a gap, a channel that is sent through a channel of its own type (`own-type-in-bounds`, bug 26). 20 mean something in Rust only: 17 are about the syntax of `select!`.
 - 23 types, 92 functions. By hand: `Select` and `SelectedOperation` with their methods, since Rust's keeps what it borrows (`linked-lifetimes`), and `never` for times. Blood has no `select!`: a test says `sel.recv(r)`, `sel.select()` and `oper.recv(r)`.
 - The `Select` of the bridge holds a clone of each end that was added. So a channel counts as connected until `sel.release()`, as it does in Rust until the borrow is over.
-- A task that waits in a call of Rust keeps its thread of Blood's pool. The pool gets another one every 200 ms, so a hundred tasks that wait for each other take about 20 s (`goroutines::main`).
-- Times have a second more to be over by than in Rust, since the machine is shared.
+- A task that waits in a call of Rust keeps its thread of Blood's pool. The pool gets another one every 200 ms, so a hundred tasks that wait for each other took 34 s (`goroutines::main`, which has 40 now).
+- Times have a second more to be over by than in Rust, and 30 tests run a tenth of the rounds, since the machine is shared.
 
 ### tiktoken-rs
 
@@ -290,7 +290,7 @@ Add new ones at the end of the table, with the smallest program that shows it. "
 | 24 | driver | `rows.into_iter().map(|x| -> Result<T, E> { .. }).collect::<Result<Vec<T>, E>>()` for a type parameter `T` is refused: std may reuse the room of the old list, and keeps the address of code for that | a loop that pushes | 2027-01-01 |
 | 25 | std | Blood's handler for SIGSEGV, SIGILL and SIGFPE raises the signal again to end the program by it, and relies on `SA_RESETHAND` for that. If a library has put its own handler before it that passes the signal on, as wasmtime does, the handler gets the signal a second time and ends the program with `exit 139` instead. The report is complete. `wasmtime/src/ends_tests.blood` has it | none needed. `signal(signo, SIG_DFL)` before the `raise` in `compiler/llvm/llvm_crash_unwind.blood` would do | 2027-01-01 |
 | 26 | compiler | A type cannot use itself as the argument of a type with a bound that it derives: `pub struct Need<T: std.Show> { pub v: std.Vec<T> }`, `@derive(std.Show) pub struct Link { pub next: Need<Link> }` gives `no impl of std.Show for Link`. Start at `compiler/check/types` | none | 2027-01-01 |
-| 27 | compiler | A view chosen by `if` as an argument is refused in `lower`: `linear struct Handle { n: i64 }`, `priv fn n_of(h: Handle) -> i64 { h.n }`, `n_of(if first { a } else { b })` gives `BIR ownership rule FillOccupied` | `if` around the calls, or `chosen ?? b` with an `Option<view Handle>` | 2027-01-01 |
+| 27 | compiler | A view chosen by `if` as an argument is refused in `lower`: `linear struct Handle { n: i64 }`, `priv fn n_of(h: Handle) -> i64 { h.n }`, `n_of(if first { a } else { b })` gives `BIR ownership rule FillOccupied` or `LinearAtExit` | `if` around the calls, or `chosen ?? b` with an `Option<view Handle>` | 2027-01-01 |
 
 Smaller things that are known: a closure that Rust keeps, or that gets a `mut`, costs 2.5 ns more per call than one that Rust only borrows. `None` for an object as an argument still makes a box. Arrays of values that have to be ended cannot be taken apart
 in Blood. A type parameter that the user never wrote (`T0`) appears in some messages and has to be written if the others are. A pool of eight x64 workers is shared by all sessions of a user.

@@ -201,9 +201,10 @@ _suite package mode dir=suites:
     cd "$3/$1"
     start=$(date +%s%N)
     status=0
-    # `sql` takes as long as all others side by side: they let it go first.
+    # `sql` takes as long as all others side by side: they let it go first. The tests of `crossbeam-channel` wait for
+    # times, and expect that something has happened by then.
     first=(nice -n 10)
-    if [[ $1 == sql ]]; then first=(); fi
+    if [[ $1 == sql || $1 == crossbeam-channel ]]; then first=(); fi
     said=$("${first[@]}" "{{blood_path}}" test $flag --db "$db" < /dev/null 2>&1) || status=$?
     ms=$((($(date +%s%N) - start) / 1000000))
     if ((status)); then

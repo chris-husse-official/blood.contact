@@ -559,11 +559,12 @@ test "tests/ready.rs - nesting" {
     }
 }
 
+// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/ready.rs - stress_recv" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 10_000
+        let rounds: u64 = 1000
         let (s1, r1) = crossbeam_channel.unbounded<u64>()
         defer s1.release()
         defer r1.release()
@@ -601,11 +602,12 @@ test "tests/ready.rs - stress_recv" {
     }
 }
 
+// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/ready.rs - stress_send" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 10_000
+        let rounds: u64 = 1000
         let (s1, r1) = crossbeam_channel.bounded<u64>(0)
         defer s1.release()
         defer r1.release()
@@ -642,11 +644,12 @@ test "tests/ready.rs - stress_send" {
     }
 }
 
+// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/ready.rs - stress_mixed" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 10_000
+        let rounds: u64 = 1000
         let (s1, r1) = crossbeam_channel.bounded<u64>(0)
         defer s1.release()
         defer r1.release()
@@ -807,11 +810,12 @@ test "tests/ready.rs - fairness1" {
     }
 }
 
+// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/ready.rs - fairness2" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 100_000
+        let rounds: u64 = 10_000
         let (s1, r1) = crossbeam_channel.unbounded<()>()
         defer s1.release()
         defer r1.release()

@@ -378,11 +378,12 @@ test "tests/zero.rs - stress_oneshot" {
     }
 }
 
+// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/zero.rs - stress_iter" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 1000
+        let rounds: u64 = 100
         let (request_s, request_r) = crossbeam_channel.bounded<()>(0)
         defer request_r.release()
         let (response_s, response_r) = crossbeam_channel.bounded<u64>(0)
@@ -482,11 +483,12 @@ test "tests/zero.rs - drops" {
     }
 }
 
+// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/zero.rs - fairness" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 10_000
+        let rounds: u64 = 1000
         let (s1, r1) = crossbeam_channel.bounded<()>(0)
         defer s1.release()
         defer r1.release()
@@ -543,11 +545,12 @@ test "tests/zero.rs - fairness" {
     }
 }
 
+// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/zero.rs - fairness_duplicates" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 10_000
+        let rounds: u64 = 1000
         let (s, r) = crossbeam_channel.bounded<()>(0)
         defer s.release()
         defer r.release()

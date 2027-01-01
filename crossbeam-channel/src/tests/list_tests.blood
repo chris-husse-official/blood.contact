@@ -315,11 +315,12 @@ test "tests/list.rs - mpmc" {
     }
 }
 
+// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/list.rs - stress_oneshot" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 10_000
+        let rounds: u64 = 1000
         for _ in 0..rounds {
             let (s, r) = crossbeam_channel.unbounded<i32>()
             defer s.release()

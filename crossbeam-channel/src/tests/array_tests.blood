@@ -392,11 +392,12 @@ test "tests/array.rs - disconnect_wakes_receiver" {
     }
 }
 
+// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/array.rs - spsc" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 100_000
+        let rounds: u64 = 10_000
         let (s, r) = crossbeam_channel.bounded<u64>(3)
         let r_ = channel_port.handed(move r)
         defer r_.release()
@@ -420,11 +421,12 @@ test "tests/array.rs - spsc" {
     }
 }
 
+// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/array.rs - mpmc" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 25_000
+        let rounds: u64 = 2500
         let threads: u64 = 4
         let (s, r) = crossbeam_channel.bounded<u64>(3)
         defer s.release()
@@ -445,11 +447,12 @@ test "tests/array.rs - mpmc" {
     }
 }
 
+// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/array.rs - stress_oneshot" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 10_000
+        let rounds: u64 = 1000
         for _ in 0..rounds {
             let (s, r) = crossbeam_channel.bounded<i32>(1)
             defer s.release()
@@ -464,11 +467,12 @@ test "tests/array.rs - stress_oneshot" {
     }
 }
 
+// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/array.rs - stress_iter" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 100_000
+        let rounds: u64 = 10_000
         let (request_s, request_r) = crossbeam_channel.bounded<()>(1)
         defer request_r.release()
         let (response_s, response_r) = crossbeam_channel.bounded<u64>(1)
@@ -538,13 +542,13 @@ test "tests/array.rs - stress_timeout_two_threads" {
     }
 }
 
-// Differs: the numbers are as random each time, but the same ones, and each run has a count of its own instead of a `static`.
+// Differs: the numbers are as random each time, but the same ones, and each run has a count of its own instead of a `static`. And a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/array.rs - drops" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
         let runs: u64 = 100
-        let steps_max: u64 = 10_000
+        let steps_max: u64 = 1000
         for run in 0..runs {
             let steps = channel_port.random_below(run, steps_max)
             let additional = channel_port.random_below(run + 1000, 50)

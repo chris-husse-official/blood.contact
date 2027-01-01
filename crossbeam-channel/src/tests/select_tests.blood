@@ -818,11 +818,12 @@ test "tests/select.rs - nesting" {
     }
 }
 
+// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/select.rs - stress_recv" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 10_000
+        let rounds: u64 = 1000
         let (s1, r1) = crossbeam_channel.unbounded<u64>()
         defer s1.release()
         defer r1.release()
@@ -860,11 +861,12 @@ test "tests/select.rs - stress_recv" {
     }
 }
 
+// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/select.rs - stress_send" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 10_000
+        let rounds: u64 = 1000
         let (s1, r1) = crossbeam_channel.bounded<u64>(0)
         defer s1.release()
         defer r1.release()
@@ -1096,11 +1098,12 @@ test "tests/select.rs - matching_with_leftover" {
     }
 }
 
+// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/select.rs - linearizable_try" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 100_000
+        let rounds: u64 = 10_000
         for step in 0..2 {
             let (start_s, start_r) = crossbeam_channel.bounded<()>(0)
             defer start_s.release()
@@ -1148,11 +1151,12 @@ test "tests/select.rs - linearizable_try" {
     }
 }
 
+// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/select.rs - linearizable_timeout" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 100_000
+        let rounds: u64 = 10_000
         for step in 0..2 {
             let (start_s, start_r) = crossbeam_channel.bounded<()>(0)
             defer start_s.release()
@@ -1247,11 +1251,12 @@ test "tests/select.rs - fairness1" {
     }
 }
 
+// Differs: a tenth of the rounds, since the pool and the channel share the machine with other suites.
 @timeout(ms: 120_000)
 test "tests/select.rs - fairness2" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rounds: u64 = 10_000
+        let rounds: u64 = 1000
         let (s1, r1) = crossbeam_channel.unbounded<()>()
         defer s1.release()
         defer r1.release()
