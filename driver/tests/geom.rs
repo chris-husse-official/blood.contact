@@ -207,3 +207,49 @@ fn package_outside_the_workspace() {
     assert!(message.contains("`outsider` is not a member of this workspace"), "{message}");
     assert!(!message.contains("cargo clean"), "{message}");
 }
+
+/// All have one library and one view in cargo's directory, and each CPU is a library of its own. So a build must not
+/// write there while another has yet to read what it wrote.
+#[test]
+fn builds_at_once_do_not_mix() {
+    let dir = fresh_dir("at-once");
+    let krate = write_crate(&dir, "twice", "", &[("src/lib.rs", "#[blood::visible] pub fn one() -> u8 { 1 }")]);
+    let run = |n: usize| {
+        // `--out` can be there more than once: each has one of its own too.
+        blood_build_in(Path::new(CARGO_BLOOD), &krate, &dir)
+            .arg("--out")
+            .arg(dir.join(format!("out-{n}")))
+            .env("BLOOD_CPU", ["generic", "x86-64-v2", "x86-64-v3"][n % 3])
+            .output()
+            .unwrap()
+    };
+    let run = &run;
+    std::thread::scope(|threads| {
+        let all: Vec<_> = (0..9).map(|n| threads.spawn(move || run(n))).collect();
+        for one in all {
+            let out = one.join().unwrap();
+            assert!(out.status.success(), "{}", stderr(&out));
+        }
+    });
+}
+
+/// The same, without luck: a build waits for the one that has the lock.
+#[test]
+fn a_build_waits_for_another() {
+    let dir = fresh_dir("waits");
+    let krate = write_crate(&dir, "waits", "", &[("src/lib.rs", "#[blood::visible] pub fn one() -> u8 { 1 }")]);
+    std::fs::create_dir(dir.join("build")).unwrap();
+    let other = std::fs::File::create(dir.join("build/blood-build.lock")).unwrap();
+    other.lock().unwrap();
+    let mut build = blood_build_in(Path::new(CARGO_BLOOD), &krate, &dir);
+    let mut build = build.stderr(std::process::Stdio::piped()).spawn().unwrap();
+    let mut said = std::io::BufReader::new(build.stderr.take().unwrap());
+    let mut line = String::new();
+    std::io::BufRead::read_line(&mut said, &mut line).unwrap();
+    assert!(line.contains("waiting for another `cargo blood build`"), "{line}");
+    assert!(!dir.join("out").exists());
+    drop(other);
+    std::io::copy(&mut said, &mut std::io::sink()).unwrap();
+    assert!(build.wait().unwrap().success());
+    assert!(dir.join("out/view.bview.json").exists());
+}
