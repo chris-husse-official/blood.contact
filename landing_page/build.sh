@@ -17,9 +17,6 @@ cat css/*.css > target/site.css
 (cd "$root" && cargo build --release --quiet)
 (cd bridge && "$root/target/release/cargo-blood" blood build --target wasm32-unknown-unknown --out ../app/rust-web)
 
-# What the page says about importing a crate is run first, and shown as it was.
-./walk.sh
-
 # The program that writes the pages uses the app, and only the package that is built may have a Rust library. It never
 # asks the crate, so it gets a copy of the app without it.
 rm -rf target/host; mkdir target/host; cp -r app builder blood-web workspace.blood target/host/; rm -rf target/host/app/rust-web
@@ -33,7 +30,7 @@ if grep -rn 'rx\.Rust' target/host/app; then echo "the copy without the crate st
 ok=1; wait $page || { ok=0; cat target/page.log; }; wait $host || { ok=0; cat target/host.log; }; ((ok))
 
 rm -rf target/dist; target/site-build target/dist "$SITE_URL"
-sed -i -E 's#(href|src|data-bw-src)="/([^/"][^"]*)?"#\1="./\2"#g' target/dist/index.html target/dist/feature-map.html target/dist/tutorial.html
+sed -i -E 's#(href|src|data-bw-src)="/([^/"][^"]*)?"#\1="./\2"#g' target/dist/index.html target/dist/feature-map.html
 sed -i -E "s#(href|src)=\"/([^/\"][^\"]*)?\"#\1=\"$SITE_URL/\2\"#g; s#(href|src)=\"\./#\1=\"$SITE_URL/#g" target/dist/404.html   # shown at any depth
 rm -f target/dist/_headers target/dist/build-manifest.json; touch target/dist/.nojekyll
 cp LICENSE-blood-lang target/dist/LICENSE-blood-lang.txt
