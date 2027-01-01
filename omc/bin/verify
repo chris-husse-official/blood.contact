@@ -1,27 +1,53 @@
 #!/usr/bin/env bash
 # Everything about the bridge: our own suites in all modes, wasm32, every kind of value in every other one, and random edits.
 # With arguments, a partial run, the recipe of the justfile they name: `kinds 2 0/8`, `wasm`, `port indexmap full`.
+# `--list` prints the parts, one a line, and `--part` runs one of these lines, after the build if it needs that:
+# `--part kinds 0/8`, `--part full`. The pipeline gives each line a machine of its own.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+parts=(kinds driver-tests full wasm edits)
+list() { local name; for name in "${parts[@]}"; do if [[ $name == kinds ]]; then printf 'kinds %s/8\n' {0..7}; else echo "$name"; fi; done; }
+run_part() {
+    case $1 in
+        # Without a shard, all of them.
+        kinds) just kinds ${2:+2 "$2"} ;;
+        full) just full && just _ratchet ;;
+        *) just "$1" ;;
+    esac
+}
+if [[ ${1:-} == --list ]]; then list; exit; fi
+if [[ ${1:-} == --part ]]; then
+    shift
+    if ! grep -qxF -- "$*" <(list); then echo "verify: there is no part \`$*\`. \`omc/bin/verify --list\` lists them" >&2; exit 2; fi
+    one=$*
+fi
 source omc/bin/requirements.sh
 requirements cargo rustup just git cc clang node nm curl wasm2c python3
 source omc/bin/blood.sh
-if (($#)); then exec just "$@"; fi
-omc/bin/build
+if [[ -z ${one:-} ]] && (($#)); then exec just "$@"; fi
+# `kinds` only needs the driver, which its recipe builds.
+if [[ ${one:-} != kinds* ]]; then omc/bin/build; export BLOOD_BUILT=1; fi
 # One gate at a time over all worktrees: some tests have time limits, and two gates at once break them.
-exec {gate}> "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/logs/.gate-lock"
+logs=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/logs
+mkdir -p "$logs"
+exec {gate}> "$logs/.gate-lock"
 flock "$gate"
 start=$(date +%s)
-export BLOOD_BUILT=1
-part() { local from=$(date +%s) status=0; just "$@" || status=$?; echo "verify: \`just $*\` took $(($(date +%s) - from)) s, exit $status"; return "$status"; }
+timed() { local from=$(date +%s) status=0; run_part "$@" || status=$?; echo "verify: \`$*\` took $(($(date +%s) - from)) s, exit $status"; return "$status"; }
 status=0
-# All kinds need most of the time. They give way to the others, some of whose tests have time limits.
-part kinds & kinds=$!
-part driver-tests || status=1
-{ part full && just _ratchet; } || status=1
-part wasm || status=1
-wait "$kinds" || status=1
-# By itself: it compares as many edits as it gets done in its time.
-part edits || status=1
+if [[ -n ${one:-} ]]; then
+    read -ra words <<< "$one"
+    timed "${words[@]}" || status=$?
+    exit "$status"
+fi
+for name in "${parts[@]}"; do
+    case $name in
+        # All kinds need most of the time. They give way to the others, some of whose tests have time limits.
+        kinds) timed kinds & kinds=$! ;;
+        # By itself: it compares as many edits as it gets done in its time.
+        edits) wait "$kinds" || status=1; timed edits || status=1 ;;
+        *) timed "$name" || status=1 ;;
+    esac
+done
 echo "verify: $(($(date +%s) - start)) s after the build"
 exit "$status"

@@ -15,7 +15,7 @@ if [ -f "$root/features.toml" ]; then python3 -I tools/map_data.py "$root/featur
 cat css/*.css > target/site.css
 
 (cd "$root" && cargo build --release --quiet)
-(cd bridge && "$root/target/release/cargo-blood" blood build --target wasm32-unknown-unknown --out ../app/rust-web)
+(cd live-bridge && "$root/target/release/cargo-blood" blood build --target wasm32-unknown-unknown --out ../app/rust-web)
 
 # The program that writes the pages uses the app, and only the package that is built may have a Rust library. It never
 # asks the crate, so it gets a copy of the app without it.

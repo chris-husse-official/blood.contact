@@ -1,4 +1,5 @@
-# The crate that the page calls from Blood. A workspace of its own, so that nothing else builds it.
+# The crate that the page calls from Blood. Not in a folder `bridge`: `just ports` takes one for a crate's.
+# A workspace of its own, so that nothing else builds it.
 [package]
 name = "rx"
 version = "0.0.0"

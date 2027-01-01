@@ -1,0 +1,124 @@
+"""The lists that the pipeline takes from the repository: the parts of `verify` and the names of `just ports`.
+
+Run from the root: python3 -I .github/ci/test_lists.py. It builds nothing: `verify` runs in a copy, where `just`, the
+build and what brings the compiler are stand-ins that only write down that they were called.
+"""
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+VERIFY = ROOT / "omc/bin/verify"
+
+# `kinds` ends only when `wasm` has begun, as it runs beside the others. The limit only ends a run that would hang.
+JUST = """#!/usr/bin/env bash
+echo "just $*" >> "$LOG"
+if [[ $* == kinds ]]; then for ((i = 0; i < 600; i++)); do grep -qx 'just wasm' "$LOG" && break; sleep 0.05; done; fi
+echo "end $*" >> "$LOG"
+[[ $* != "$FAILS" ]]
+"""
+
+
+class Verify(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        self.log = self.root / "log"
+        self.file("omc/bin/verify", VERIFY.read_text())
+        self.file("omc/bin/build", '#!/usr/bin/env bash\necho build >> "$LOG"\n')
+        self.file("omc/bin/requirements.sh", 'requirements() { echo requirements >> "$LOG"; }\n')
+        self.file("omc/bin/blood.sh", 'echo blood.sh >> "$LOG"\n')
+        self.file("path/just", JUST)
+        # The lock of the gates is beside the repository's `.git`.
+        subprocess.run(["git", "init", "-q", self.root], check=True)
+
+    def file(self, name, text):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        path.chmod(0o755)
+
+    def verify(self, *words, fails=""):
+        """Runs it: what it gives back, and the calls of the stand-ins."""
+        self.log.write_text("")
+        env = os.environ | {"PATH": f"{self.root / 'path'}:{os.environ['PATH']}", "LOG": str(self.log), "FAILS": fails}
+        ran = subprocess.run([self.root / "omc/bin/verify", *words], env=env, capture_output=True, text=True)
+        return ran, self.log.read_text().splitlines()
+
+    def recipes(self, calls):
+        return [call.removeprefix("just ") for call in calls if call.startswith("just ")]
+
+    def test_parts_are_the_whole(self):
+        ran, calls = self.verify("--list")
+        self.assertEqual((ran.returncode, calls), (0, []))
+        lines = ran.stdout.splitlines()
+        arrays = re.findall(r"^parts=\((.*)\)$", VERIFY.read_text(), re.M)
+        self.assertEqual(len(arrays), 1)
+        parts = arrays[0].split()
+        self.assertEqual(list(dict.fromkeys(line.split()[0] for line in lines)), parts)
+        self.assertEqual([line for line in lines if line.startswith("kinds")], [f"kinds {n}/8" for n in range(8)])
+        self.assertEqual(len(lines), len(set(lines)))
+        ran, calls = self.verify()
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(sorted(self.recipes(calls)), sorted([*parts, "_ratchet"]))
+
+    def test_order_of_the_whole(self):
+        _, calls = self.verify()
+        self.assertEqual(calls[:3], ["requirements", "blood.sh", "build"])
+        self.assertEqual([name for name in self.recipes(calls) if name != "kinds"], ["driver-tests", "full", "_ratchet", "wasm", "edits"])
+        self.assertLess(calls.index("just kinds"), calls.index("just wasm"))
+        self.assertLess(calls.index("just wasm"), calls.index("end kinds"))
+        self.assertEqual(calls[-2:], ["just edits", "end edits"])
+
+    def test_a_failure_stops_no_other_part(self):
+        for fails in ["kinds", "driver-tests", "full", "_ratchet", "wasm", "edits"]:
+            with self.subTest(fails):
+                ran, calls = self.verify(fails=fails)
+                self.assertEqual(ran.returncode, 1)
+                # Only the ratchet needs what was before it.
+                want = {"kinds", "driver-tests", "full", "_ratchet", "wasm", "edits"} - ({"_ratchet"} if fails == "full" else set())
+                self.assertEqual(set(self.recipes(calls)), want)
+
+    def test_each_part_by_itself(self):
+        lines = self.verify("--list")[0].stdout.splitlines()
+        self.assertTrue(lines)
+        for line in lines:
+            name, *shard = line.split()
+            want = {"kinds": [f"kinds 2 {''.join(shard)}"], "full": ["full", "_ratchet"]}.get(name, [name])
+            with self.subTest(line):
+                ran, calls = self.verify("--part", *line.split())
+                self.assertEqual((ran.returncode, self.recipes(calls)), (0, want), ran.stderr)
+                self.assertEqual("build" in calls, name != "kinds")
+                for recipe in want:
+                    self.assertNotEqual(self.verify("--part", *line.split(), fails=recipe)[0].returncode, 0)
+
+    def test_unknown_part_is_refused(self):
+        for words in [["nothing"], ["kinds"], ["kinds", "8/8"], ["full", "nothing"], []]:
+            with self.subTest(words):
+                ran, calls = self.verify("--part", *words)
+                self.assertEqual((ran.returncode, calls), (2, []))
+                self.assertIn(f"`{' '.join(words)}`", ran.stderr)
+
+    def test_a_recipe_as_before(self):
+        ran, calls = self.verify("kinds", "2", "0/8")
+        self.assertEqual((ran.returncode, calls), (0, ["requirements", "blood.sh", "just kinds 2 0/8", "end kinds 2 0/8"]))
+
+
+class Lists(unittest.TestCase):
+    def just(self, *words):
+        return subprocess.run(["just", *words], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+
+    def test_ports_are_the_folders(self):
+        folders = {path.parent.parent.name for path in ROOT.glob("*/bridge/Cargo.toml")} - {"rust"}
+        others = {line.split()[1] for line in self.just("--evaluate", "others").splitlines() if line.strip()}
+        ports = self.just("ports").splitlines()
+        self.assertEqual(sorted(ports), sorted(folders | others))
+        self.assertNotIn("landing_page", ports)
+
+
+if __name__ == "__main__":
+    unittest.main()
