@@ -2,5 +2,7 @@
 # The build, no tests: the driver, the tools, and the Rust library and view of every test package.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source omc/bin/requirements.sh
+requirements cargo rustup just git cc curl
 source omc/bin/blood.sh
 just rust

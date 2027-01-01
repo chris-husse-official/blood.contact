@@ -3,6 +3,8 @@
 # With arguments, a partial run, the recipe of the justfile they name: `port indexmap`, `refused`, `_suite geom x64`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source omc/bin/requirements.sh
+requirements cargo rustup just git cc clang node nm curl
 source omc/bin/blood.sh
 if (($#)); then exec just "$@"; fi
 cargo test --release

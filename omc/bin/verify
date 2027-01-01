@@ -3,6 +3,8 @@
 # With arguments, a partial run, the recipe of the justfile they name: `kinds 2 0/8`, `wasm`, `port indexmap full`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+source omc/bin/requirements.sh
+requirements cargo rustup just git cc clang node nm curl wasm2c python3
 source omc/bin/blood.sh
 if (($#)); then exec just "$@"; fi
 cargo test --release

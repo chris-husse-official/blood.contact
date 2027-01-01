@@ -261,7 +261,14 @@ mod tests {
     #[test]
     fn checksums_of_rustc() {
         let dep_info = "a.d: x.rs\n\n# env-dep:A=1\n# checksum:blake3=ab file_len:3 ../bin/x\\ y.rs\n";
-        let checksums = super::checksums(dep_info, "/usr/lib".as_ref()).unwrap();
-        assert_eq!(checksums, [("/usr/bin/x y.rs".into(), "ab".to_string())]);
+        // Directories that exist: not every system has `/usr/lib`.
+        let made = std::env::temp_dir().join(format!("cargo-blood-checksums-{}", std::process::id()));
+        for name in ["lib", "bin"] {
+            std::fs::create_dir_all(made.join(name)).unwrap();
+        }
+        let checksums = super::checksums(dep_info, &made.join("lib"));
+        let want = made.canonicalize().unwrap().join("bin/x y.rs");
+        std::fs::remove_dir_all(&made).unwrap();
+        assert_eq!(checksums.unwrap(), [(want, "ab".to_string())]);
     }
 }
