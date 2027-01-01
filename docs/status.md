@@ -180,7 +180,6 @@ Add new ones at the end of the table, with the smallest program that shows it. "
 
 | # | Where | What happens | Way around | Seen |
 |---|---|---|---|---|
-| 8 | import | `x.method()` of a method that was left out says only that there is none. `crate.Type.method(x)` gives the driver's reason | use the long form | 2027-01-01 |
 | 9 | import | Errors in generated source point to `view.bview.json:<line>`, a line of a text that nobody can open | none | 2027-01-01 |
 | 10 | compiler | In a function that gets `mut a`, an object that borrows, a text made in the argument of a call on `a` is refused (`BorrowedReturn`): `a.grow("${a.len()}!")`. The cause is known: a BIR function does not carry what a call lets escape (`own_call_inout_loans`, `compiler/prove/verify_bir_own.blood`) | a `let` before the call | 2027-01-01 |
 | 11 | compiler | A new test in a package with many tests checks the whole package again (about 1 s). Cause unknown, start at `compiler/query/wave/engine.blood` | none | reported 2027-01-01 |
