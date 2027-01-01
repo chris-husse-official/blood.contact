@@ -3,7 +3,7 @@
 State of 2027-01-01, with the fork of Blood at `5231de34`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
 How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [porting.md](porting.md), speed in [performance.md](performance.md).
 
-**In short:** 29 Rust crates are used from Blood, in 22 test packages with 696 tests, and in the ports of `indexmap`, `slotmap`, `lru` and `arrayvec` with 547 more. 408 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
+**In short:** 29 Rust crates are used from Blood, in 22 test packages with 696 tests, and in the ports of `indexmap`, `slotmap`, `lru`, `arrayvec` and `smallvec` with 613 more. 408 uses that have to be refused are refused. Everything is green on x86-64 Linux, strict x64 `--dev`, LLVM
 debug and release; 15 of these packages and the ports also run on wasm32, in node and through wasm2c, without the tests that start processes or threads. **Only the crates with a number in the last column of the first table are measured by their own tests.** For every other crate the tests are ours: they show that what we tried
 works, not that the crate's API is complete.
 
@@ -32,10 +32,11 @@ works, not that the crate's API is complete.
 | `tiktoken-rs` | 0.12.1 | `conformance/tokenize` | `tokenize` (4) | yes | not ported |
 | `sqlparser` | 0.64.0 | `conformance/sql` | `sql` (7) | not run | not ported |
 | `rayon` | 1.12.0 | `conformance/kept`, `containers`, `indexmap/bridge` | `kept` (19), `containers` | no threads there | not ported |
-| `petgraph`, `smallvec`, `crossbeam-channel`, `quick_cache` | 0.8.3, 1.16.7, 0.5.17, 0.6.24 | `conformance/containers` | `containers` (25) | yes | not ported |
+| `petgraph`, `crossbeam-channel`, `quick_cache` | 0.8.3, 0.5.17, 0.6.24 | `conformance/containers` | `containers` (25) | yes | not ported |
 | `slotmap` | 1.1.1 | `slotmap/bridge`, `conformance/generic` | `slotmap/` (177), `generic` | yes | **177 of 205** |
 | `lru` | 0.18.5 | `lru/bridge`, `conformance/generic` | `lru/` (93), `generic` (45) | yes | **93 of 105** |
 | `arrayvec` | 0.7.9 | `arrayvec/bridge`, `conformance/containers` | `arrayvec/` (96), `containers` (25) | yes | **96 of 113** |
+| `smallvec` | 1.16.7 | `smallvec/bridge`, `conformance/containers` | `smallvec/` (66), `containers` (25) | yes | **66 of 93** |
 | `dashmap` | 6.2.1 | `conformance/generic` | `generic` | yes | not ported |
 
 Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `lend` (19), `kinds` (343), `nested` (13), `calls` (34), `speed` (4), and `plugin`, a C program with a Blood library.
@@ -66,6 +67,12 @@ Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `
 - A name for each capacity that the tests use: 59 types, 1,182 functions. **16 functions and types are written by hand**, most of them once for all capacities, in a trait of the bridge that `traits = [..]` gives to each type.
 - Missing: the value that an error gives back, `CapacityError::element` (4), what is `unsafe` (3), `&mut [T]` as a result (1).
 - An array of 65,536 values of Blood by value is too large for the stack of a thread: a value of Blood takes more room in Rust than a `u8` does.
+
+### smallvec
+
+- **93 tests** of its own: 66 pass, 61 of them on wasm32 (the others start processes). 8 are stopped by gaps, 19 have a meaning only in Rust: a `drop`, closure or iterator that panics and is caught (9), and the macros (6).
+- A name for each number of inline elements that the tests use: 41 types, 774 functions. **19 functions are written by hand**, 8 of them once for all sizes, in a trait of the bridge.
+- Missing: `DrainFilter`, whose type has the closure in it (3), `&mut [T]` as a result (3), what is `unsafe` (2).
 
 ### tokio
 
@@ -151,8 +158,8 @@ They hold any type of Blood, and objects of Rust's where the crate does not ask 
 | Crate | In the bridge | Left out |
 |---|---|---|
 | `petgraph` | `DiGraph` (34 methods), `DiGraphMap` (17), `astar` and `toposort` by hand | iterators over neighbours, edges and indices (no alias yet), `retain_nodes`, `try_add_node`; no other graph type and no other algorithm was tried |
-| `smallvec` | `SmallVec<[T; 4]>` (37) | `drain`, mutable slices, `into_inner`; each length is a `pub type` of its own |
-| `arrayvec` | `ArrayVec<T, 8>` (23) | `drain`, `into_inner`, `try_extend_from_slice`. `ArrayString` was not tried |
+| `smallvec` | `SmallVec<[T; 4]>` (37) | see [smallvec](#smallvec) |
+| `arrayvec` | `ArrayVec<T, 8>` (23) | see [arrayvec](#arrayvec) |
 | `crossbeam-channel` | `Sender` (9), `Receiver` (7), `bounded` and a `receive` that waits by hand | `recv` and `recv_timeout` (their error types are not exposed), `iter`, `select!`, deadlines |
 | `quick_cache` | 6 listed methods; with all methods 19 | `iter`, `entry`, guards, caches with weights or a lifecycle |
 | `lru` | `LruCache` (36), `cache` by hand (`NonZero`) | `new`, `sparse`, `with_hasher`, `cap`, `resize` (`NonZero`), `iter`, `iter_mut` |

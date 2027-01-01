@@ -140,3 +140,8 @@ case = "Rust: `#[derive(Clone, Copy)] pub struct Name([u8; 8])` with `fn as_str(
 what = "`a.clone_from(&b)`, which keeps the memory that `a` has. By hand."
 needs = "`Clone` of an exposed type is found without being asked for and gives `duplicate` alone (driver/src). `clone_from` could come with it, under the same bounds."
 case = "Rust: `pub type List<T> = Vec<T>` or any type with `Clone`. Blood: `a.duplicate_from(b)`."
+
+[deref-methods]
+what = "The methods of what a type of the crate derefs to, as `SmallVec::get`, which is the slice's. By hand, or `as_slice`, which lends all of it."
+needs = "`methods = [..]` and the notes know the methods of the type itself and of its traits (driver/src). Those of the type behind `Deref` could be asked for by name, as `methods = [get, first, last]`, with the borrow of the object itself."
+case = "Rust: a type with `Deref<Target = [T]>`. Blood: `list.get(0)`, `list.first()`."

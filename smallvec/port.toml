@@ -1,0 +1,9 @@
+# See docs/porting.md. The commit is the one that the published version was made of.
+[upstream]
+name = "smallvec"
+version = "1.16.7"
+repository = "https://github.com/smallvec/smallvec"
+commit = "e159bb3369c2271e2138d65bd805f6bf3c890af3"
+licence = "MIT OR Apache-2.0"
+# How its own tests are run, from the features to the packages.
+test = ["--features", "const_generics,const_new,drain_filter,drain_keep_rest,serde,union,write"]

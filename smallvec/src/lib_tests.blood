@@ -1,0 +1,139 @@
+namespace smallvec_port
+
+test "src/lib.rs - ExtendFromSlice (line 314)" {
+    provide { smallvec.Rust } {
+        assert smallvec.trait_vec_extend_from_slice(['T', 'e', 's', 't', '!']) == ['T', 'e', 's', 't', '!']
+
+        let small_vec = smallvec.U8s8.new()
+        defer small_vec.release()
+        smallvec.trait_extend_from_slice(mut small_vec, ['T', 'e', 's', 't', '!'])
+        assert small_vec.as_slice() == ['T', 'e', 's', 't', '!']
+    }
+}
+
+test "src/lib.rs - SmallVec (line 889)" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec4.new<u8>() // initialize an empty vector
+        defer v.release()
+
+        // The vector can hold up to 4 items without spilling onto the heap.
+        let next = 0u8
+        v.extend_from({ => next += 1; if next <= 4 { .Some(next - 1) } else { .None } })
+        assert v.len() == 4
+        assert !v.spilled()
+
+        // Pushing another element will force the buffer to spill:
+        v.push(4)
+        assert v.len() == 5
+        assert v.spilled()
+    }
+}
+
+test "src/lib.rs - SmallVec<A>::with_capacity (line 959)" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec3.with_capacity<u8>(100)
+        defer v.release()
+
+        assert v.is_empty()
+        assert v.capacity() >= 100
+    }
+}
+
+test "src/lib.rs - SmallVec<A>::from_vec (line 979)" {
+    provide { smallvec.Rust } {
+        let small_vec = smallvec.SmallVec3.from_vec<i32>([1, 2, 3, 4, 5])
+        defer small_vec.release()
+
+        assert smallvec_port.listed(small_vec.as_slice()) == [1, 2, 3, 4, 5]
+    }
+}
+
+test "src/lib.rs - SmallVec<A>::from_buf (line 1022)" {
+    provide { smallvec.Rust } {
+        let small_vec = smallvec.I32s5.from_buf([1, 2, 3, 4, 5])
+        defer small_vec.release()
+
+        assert small_vec.as_slice() == [1, 2, 3, 4, 5]
+    }
+}
+
+test "src/lib.rs - SmallVec<A>::from_buf_and_len (line 1043)" {
+    provide { smallvec.Rust } {
+        let small_vec = smallvec.I32s8.from_buf_and_len([1, 2, 3, 4, 5, 0, 0, 0], 5)
+        defer small_vec.release()
+
+        assert small_vec.as_slice() == [1, 2, 3, 4, 5]
+    }
+}
+
+test "src/lib.rs - SmallVec<A>::from_elem (line 2110)" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec128.from_elem<std.text.Char>(std.text.Char('d'), 2)
+        defer v.release()
+        let two = smallvec.SmallVec2.from_buf<std.text.Char>([std.text.Char('d'), std.text.Char('d')])
+        defer two.release()
+        assert smallvec_port.listed(v.as_slice()) == smallvec_port.listed(two.as_slice())
+    }
+}
+
+test "src/lib.rs - SmallVec<A>::drain_filter (line 1228)" {
+    provide { smallvec.Rust } {
+        let some_predicate: fn(i32) -> bool = { x => x == 2 || x == 3 || x == 6 }
+        let vec = smallvec.I32s8.from_slice([1, 2, 3, 4, 5, 6])
+        defer vec.release()
+        let i = 0u64
+        while i < vec.len() {
+            if some_predicate(vec.as_slice()[i]) {
+                let _ = vec.remove(i)
+                // your code here
+            } else {
+                i += 1
+            }
+        }
+
+        assert vec.as_slice() == [1, 4, 5]
+    }
+}
+
+test "src/lib.rs - SmallVec<A>::drain_filter (line 1257)" {
+    provide { smallvec.Rust } {
+        let numbers = smallvec.I32s16.from_slice([1, 2, 3, 4, 5, 6, 8, 9, 11, 13, 14, 15])
+        defer numbers.release()
+
+        let evens = smallvec.I32s16.from_iter(numbers.drain_filter_all({ x => x % 2 == 0 }))
+        defer evens.release()
+
+        assert evens.as_slice() == [2, 4, 6, 8, 14]
+        assert numbers.as_slice() == [1, 3, 5, 9, 11, 13, 15]
+    }
+}
+
+test "src/lib.rs - SmallVec<A>::append (line 1344)" {
+    provide { smallvec.Rust } {
+        let v0 = smallvec.SmallVec16.from_vec<u8>([1, 2, 3])
+        defer v0.release()
+        let v1 = smallvec.SmallVec32.from_vec<u8>([4, 5, 6])
+        defer v1.release()
+        smallvec.append(mut v0, mut v1)
+        assert smallvec_port.listed(v0.as_slice()) == [1, 2, 3, 4, 5, 6]
+        assert smallvec_port.listed(v1.as_slice()) == []
+    }
+}
+
+test "src/lib.rs - SmallVec<A>::resize_with (line 1895)" {
+    provide { smallvec.Rust } {
+        let vec = smallvec.SmallVec4.from_vec<i32>([1, 2, 3])
+        defer vec.release()
+        vec.resize_with(5, { => 0 })
+        assert smallvec_port.listed(vec.as_slice()) == [1, 2, 3, 0, 0]
+
+        let vec = smallvec.SmallVec4.from_vec<i32>([])
+        defer vec.release()
+        let p = 1i32
+        vec.resize_with(4, { =>
+            p *= 2
+            p
+        })
+        assert smallvec_port.listed(vec.as_slice()) == [2, 4, 8, 16]
+    }
+}

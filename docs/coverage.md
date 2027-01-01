@@ -10,6 +10,7 @@ A test of the crate passes from Blood, or is stopped by a gap, or calls somethin
 | indexmap | 2.15.0 | 248 | 181 | 49 | 1 | 17 | 0 | 66 |
 | lru | 0.18.5 | 105 | 93 | 9 | 0 | 3 | 0 | 0 |
 | slotmap | 1.1.1 | 205 | 177 | 26 | 1 | 1 | 0 | 58 |
+| smallvec | 1.16.7 | 93 | 66 | 8 | 0 | 19 | 0 | 19 |
 
 `By hand` counts the functions and types in the bridge that `blood::expose` does not make.
 
@@ -18,29 +19,30 @@ A test of the crate passes from Blood, or is stopped by a gap, or calls somethin
 | Gap | Tests | By hand | What is missing |
 |---|---:|---:|---|
 | `unsized-object` | 42 | 0 | An exposed type needs a size: a slice type of the crate that only references lead to (`&Slice<K, V>`) stays out, with everything that returns one. |
-| `unsafe-functions` | 18 | 0 | Given up for now. Functions that Rust calls `unsafe`, as `get_unchecked`. |
+| `unsafe-functions` | 20 | 0 | Given up for now. Functions that Rust calls `unsafe`, as `get_unchecked`. |
 | `ends-and-clone` | 12 | 0 | A value of Blood that says how it ends (`std.Ends`, as one that counts its ends does) and can be copied by Rust: `SlotMap<CountDrop>::clone`. |
+| `slices-that-change` | 5 | 1 | `&mut [T]` and `&mut [u64]` as a result: `values_as_mut_slice`, `as_mut_slice`, `deref_mut`. |
 | `lists-of-objects` | 4 | 0 | Lists, slices and arrays of objects of Rust: `&[DefaultKey]`, `Vec<Object>`, `[Object; 2]`, and tuples of them as parameters. |
-| `crate-serde` | 3 | 16 | Serde of a type of the crate: `serde_json::to_string(&map)`, and an object of Rust (a key) inside a value of Blood that Rust writes. By hand, one function for each type and direction. |
-| `value-in-error` | 3 | 3 | An error that holds a value of Blood: `replace_index` gives back the key it could not use, as `Result<K, (usize, K)>`. |
+| `crate-serde` | 3 | 18 | Serde of a type of the crate: `serde_json::to_string(&map)`, and an object of Rust (a key) inside a value of Blood that Rust writes. By hand, one function for each type and direction. |
+| `value-in-error` | 3 | 4 | An error that holds a value of Blood: `replace_index` gives back the key it could not use, as `Result<K, (usize, K)>`. |
+| `closure-in-type` | 3 | 3 | A type that holds the closure it was made with: `ExtractIf<'_, K, V, F>`. By hand, everything is taken out in one call. |
 | `borsh` | 2 | 2 | Values of Blood in a format that isn't serde's: `borsh::to_vec(&map)` for a map that holds them. |
-| `slices-that-change` | 2 | 1 | `&mut [T]` and `&mut [u64]` as a result: `values_as_mut_slice`, `as_mut_slice`, `deref_mut`. |
 | `borrowed-default` | 2 | 0 | `Iter::default()` and others that make a borrow from nothing: a result that borrows must borrow from a parameter. |
 | `partial-order` | 2 | 0 | A value of Blood that has no order, as NaN, is in order for Rust: `is_sorted_by_key({ _ => std.f64.NAN })` says true. |
 | `equivalent` | 1 | 1 | A lookup by another type of Blood than that of the keys, by the crate's own `Equivalent` or std's `Borrow` (`Pair { .. }` for a tuple). |
 | `changed-by-a-thread` | 1 | 0 | `&mut` of an object in another thread, as a scoped thread of Rust's takes it. A thread of Blood can only be lent what does not change, and given what does not borrow. |
 | `operators` | 0 | 26 | Rust's operators: `map[key]`, `map[index]`, `map[a..b]`, `&a | &b`, each a function written by hand. |
 | `const-generics` | 0 | 19 | Functions for an array of any length, as `get_disjoint_mut<const N: usize>([&K; N])`: by hand, one for each length. |
-| `trait-parameters` | 0 | 16 | Methods with a parameter `impl Trait` or `R: RangeBounds<usize>`, `I: IntoIterator<Item = T>`, and `collect` of a crate's own iterators. |
+| `trait-parameters` | 0 | 19 | Methods with a parameter `impl Trait` or `R: RangeBounds<usize>`, `I: IntoIterator<Item = T>`, and `collect` of a crate's own iterators. |
 | `crate-traits` | 0 | 12 | A type of Blood that has a trait of the crate's own, and functions with such a bound: a key type of one's own (`new_key_type!`), `K: Key`. By hand, a type in the bridge for each, and an alias of each generic type for each of them. |
+| `conversions` | 0 | 10 | `From` between two of a crate's types, as `IndexedEntry::from(occupied)`: by hand. |
+| `generic-traits` | 0 | 9 | Methods of a crate's own traits that have type parameters or are implemented for references: `RawEntryApiV1<K, V, S>`, `IntoParallelRefIterator`. |
 | `enum-of-objects` | 0 | 8 | An enum that borrows and has objects in its variants, as `Entry { Occupied(..), Vacant(..) }`: a `match` on it is a function written by hand for each variant. |
-| `conversions` | 0 | 6 | `From` between two of a crate's types, as `IndexedEntry::from(occupied)`: by hand. |
 | `list-of-pairs` | 0 | 6 | Lists of tuples of a crate's type parameters, both ways: `IndexMap::from([(k, v)])`, `extend`, `collect` into pairs. By hand, with one list for each part. |
 | `scalar-error` | 0 | 6 | A `Result` whose error is a number, as that of `binary_search`: the bridge wraps it into a struct. |
-| `generic-traits` | 0 | 5 | Methods of a crate's own traits that have type parameters or are implemented for references: `RawEntryApiV1<K, V, S>`, `IntoParallelRefIterator`. |
-| `other-instances` | 0 | 4 | A method that takes the same type with other parameters: `a.append(&mut b)` or `a == b` with another hasher. |
-| `std-collections` | 0 | 3 | `collect` into a collection of the crate, where the items are single values: by hand from a list. |
-| `clone-from` | 0 | 2 | `a.clone_from(&b)`, which keeps the memory that `a` has. By hand. |
-| `closure-in-type` | 0 | 2 | A type that holds the closure it was made with: `ExtractIf<'_, K, V, F>`. By hand, everything is taken out in one call. |
+| `other-instances` | 0 | 5 | A method that takes the same type with other parameters: `a.append(&mut b)` or `a == b` with another hasher. |
+| `std-collections` | 0 | 4 | `collect` into a collection of the crate, where the items are single values: by hand from a list. |
+| `clone-from` | 0 | 3 | `a.clone_from(&b)`, which keeps the memory that `a` has. By hand. |
 | `borrowed-values` | 0 | 1 | A container of Blood's borrowed texts, as `IndexSet<&str>`: a type of its own for each such instance, filled by a function written by hand. |
 | `copy-lends` | 0 | 1 | A method of a `Copy` type of the crate that lends a part of it, as `ArrayString::as_str`. By hand, or `to_string`, which copies. |
+| `deref-methods` | 0 | 1 | The methods of what a type of the crate derefs to, as `SmallVec::get`, which is the slice's. By hand, or `as_slice`, which lends all of it. |
