@@ -535,7 +535,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
         } else {
             let args = collector.function_arguments(item, &collector.choice_of(f));
             let args = args.map_err(|why| f.with.first().map_or(why, |with| collector.why_not_with(with)));
-            collector.scope = args.as_ref().map_or(vec![], |args| erased::new_parameters(tcx, item, args, 0));
+            collector.scope = args.as_ref().map_or(vec![], |args| collector.parameters_of(f, args));
             args
         };
         match args.and_then(|args| collector.function((item, args), None, Called::Free(f))) {

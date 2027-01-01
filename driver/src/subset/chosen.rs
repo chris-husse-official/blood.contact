@@ -62,10 +62,13 @@ impl<'tcx> Collector<'_, 'tcx> {
                 whys.for_each(|why| error(with, why));
             }
         }
-        for f in functions {
+        for (i, f) in functions.iter().enumerate() {
             for with in &f.with {
-                if with.method.name != f.name {
-                    error(with, format!("the mark is on `{}`, and not on `{}`", f.name, with.method));
+                let is_there = |other: &ExposedFunction| other.item == f.item && other.name == f.name && other.exposed_as == f.exposed_as;
+                if with.method.name != f.exposed_as {
+                    error(with, format!("the mark is on `{}`, and not on `{}`", f.exposed_as, with.method));
+                } else if functions[..i].iter().any(is_there) {
+                    error(with, format!("`{}` has `{}` twice", with.method, with.last()));
                 } else if let Err(why) = self.choice(f.item, with, &[]) {
                     error(with, why);
                 }
@@ -153,6 +156,29 @@ impl<'tcx> Collector<'_, 'tcx> {
     /// What the mark of a free function picks.
     pub(super) fn choice_of(&self, f: &ExposedFunction) -> Choice<'tcx> {
         f.with.first().and_then(|with| self.choice(f.item, with, &[]).ok()).unwrap_or_default()
+    }
+
+    /// The type parameters of a free function for which `args` has new ones. Those of a type that a mark picks are called as
+    /// its `pub type` calls them, if the function calls none of its own so.
+    pub(super) fn parameters_of(&self, f: &ExposedFunction, args: ty::GenericArgsRef<'tcx>) -> Vec<Symbol> {
+        let tcx = self.tcx;
+        let mut all = erased::new_parameters(tcx, f.item, args, 0);
+        let mut names: Vec<Symbol> = Vec::new();
+        let picked = f.with.first().map_or(&[][..], |with| &with.types);
+        for def in picked.iter().filter_map(|(_, picked)| picked.item) {
+            let of_type = tcx.generics_of(def).own_params.iter();
+            for p in of_type.filter(|p| matches!(p.kind, GenericParamDefKind::Type { .. })) {
+                if !names.contains(&p.name) {
+                    names.push(p.name);
+                }
+            }
+        }
+        for (i, name) in names.into_iter().enumerate().take(all.len()) {
+            if !all.contains(&name) {
+                all[i] = name;
+            }
+        }
+        all
     }
 
     /// How the wrappers name a type that a mark picks.

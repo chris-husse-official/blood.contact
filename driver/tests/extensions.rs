@@ -429,3 +429,69 @@ fn variants_that_cannot_cross() {
     let odd = why("#[blood::expose] pub type Odd<T> = upstream::Odd<T>;", "Odd::variant");
     assert!(odd.contains("data of any size"), "{odd}");
 }
+
+/// Another crate, for functions that the bridge can't mark where they are.
+fn upstream(source: &str) -> (FreshDir, String) {
+    let dir = fresh_dir("upstream");
+    std::fs::write(dir.join("upstream.rs"), source).unwrap();
+    let out = std::process::Command::new(BLOOD_RUSTC).args(["rustc", "--edition=2024", "--crate-type=rlib", "--crate-name=upstream", "--out-dir"])
+        .arg(&*dir).arg(dir.join("upstream.rs")).output().unwrap();
+    assert!(out.status.success(), "{}", stderr(&out));
+    let library = format!("upstream={}", dir.join("libupstream.rlib").display());
+    (dir, library)
+}
+
+/// A function for all types with a trait of the crate's, for one that has parameters. What follows from it is known.
+#[test]
+fn a_type_with_parameters_for_a_free_function() {
+    let (dir, library) = upstream(
+        "
+             use std::collections::HashMap;
+             use std::hash::Hash;
+             pub struct Graph<N, E>(Vec<N>, Vec<(u32, u32, E)>);
+             pub trait Base { type Id: Copy + Eq + Hash; type Edge; }
+             impl<N, E> Base for Graph<N, E> { type Id = u32; type Edge = E; }
+             impl<G: Base> Base for &G { type Id = G::Id; type Edge = G::Edge; }
+             pub trait Edges: Base { fn from(self, a: Self::Id) -> Vec<(Self::Id, Self::Edge)>; }
+             impl<'a, N, E: Clone> Edges for &'a Graph<N, E> { fn from(self, a: u32) -> Vec<(u32, E)> { self.1.iter().filter(|e| e.0 == a).map(|e| (e.1, e.2.clone())).collect() } }
+             pub trait Count: Base { fn count(&self) -> usize; }
+             impl<N, E> Count for Graph<N, E> { fn count(&self) -> usize { self.0.len() } }
+             impl<G: Count> Count for &G { fn count(&self) -> usize { (**self).count() } }
+             pub fn count<G: Count>(graph: G) -> usize { graph.count() }
+             pub fn lent<G: Count>(graph: &G) -> usize { graph.count() }
+             pub fn costs<G, F>(graph: G, start: G::Id, goal: Option<G::Id>, mut cost: F) -> HashMap<G::Id, u32>
+             where G: Edges, F: FnMut(G::Id) -> u32 { let _ = goal; graph.from(start).into_iter().map(|(id, _)| (id, cost(id))).collect() }
+        ",
+    );
+    let out = compile(&dir, "good", &["--extern", &library], "
+         #[blood::expose(methods = [])] pub type Di<N, E: Clone> = upstream::Graph<N, E>;
+         #[blood::expose(methods = [])] pub type Other<N> = upstream::Graph<N, String>;
+         #[blood::expose(with = [count(G = &Di), count(G = &Other)])] pub use upstream::count;
+         #[blood::expose(with = [lent(G = Di)])] pub use upstream::lent;
+         #[blood::expose(with = [costs(G = &Di)])] pub use upstream::costs;",
+    );
+    assert!(out.status.success(), "{}", stderr(&out));
+    let view = Json::parse(&std::fs::read_to_string(dir.join("libgood.bview.json")).unwrap());
+    let find = |name: &str| view["functions"].find("name", name).clone();
+    let graph = Json::parse(r#"{"kind": "ref", "mut": false, "to": {"kind": "named", "name": "Di", "of": ["N", "E"]}}"#);
+    assert_eq!(find("count_other")["elements"], Json::parse(r#"[{"name": "N", "needs": []}]"#));
+    for name in ["count_di", "lent", "costs"] {
+        assert_eq!(find(name)["params"].list()[0]["type"], graph, "{name}");
+        assert_eq!(find(name)["elements"], Json::parse(r#"[{"name": "N", "needs": []}, {"name": "E", "needs": ["clone"]}]"#), "{name}");
+    }
+}
+
+#[test]
+fn types_that_a_free_function_cannot_have() {
+    let (dir, library) = upstream("pub trait Count { fn count(&self) -> usize; } impl Count for Vec<u8> { fn count(&self) -> usize { self.len() } } pub fn count<G: Count>(all: &G) -> usize { all.count() }");
+    for (with, want) in [
+        ("count(G = Line), count(G = Line)", "`count` has `Line` twice"),
+        ("counts(G = Line)", "the mark is on `count`, and not on `counts`"),
+        ("count(G = Line), counts(G = Line)", "the mark is on `count`, and not on `counts`"),
+        ("count(G = Line)", "`G` cannot be `Line`: the bounds of `count` do not hold then"),
+    ] {
+        let source = format!("#[blood::expose] pub type Line<T> = std::collections::VecDeque<T>; #[blood::expose(with = [{with}])] pub use upstream::count;");
+        let out = compile(&dir, "bad", &["--extern", &library], &source);
+        assert!(!out.status.success() && stderr(&out).contains(want), "{with}: {}", stderr(&out));
+    }
+}

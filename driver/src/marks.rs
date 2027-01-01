@@ -46,6 +46,8 @@ pub struct ExposedFunction {
     pub item: DefId,
     /// Its name in Blood.
     pub name: Symbol,
+    /// Its name where it is exposed, which differs if the mark picks types for it more than once.
+    pub exposed_as: Symbol,
     /// Where the consumer crate defines or re-exports it.
     pub span: Span,
 }
@@ -235,7 +237,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Marked {
             }
             DefKind::Fn if is_marked(tcx, item, "visible") => {
                 let (name, span) = (tcx.item_name(item), tcx.def_span(item));
-                marked.functions.push(ExposedFunction { item, name, with: Vec::new(), span });
+                marked.functions.push(ExposedFunction { item, name, exposed_as: name, with: Vec::new(), span });
             }
             DefKind::Fn if is_marked(tcx, item, "block_on") => {
                 only(tcx, &mut marked.block_on, item, "block_on")
@@ -388,7 +390,17 @@ fn re_exported(tcx: TyCtxt<'_>, item: LocalDefId, marked: &mut Marked) {
                     error(span, &format!("`{name}` is a function, and only a type can cross as data"))
                 }
                 Some(Res::Def(DefKind::Fn, item)) => {
-                    marked.functions.push(ExposedFunction { item, name: name.name, with, span });
+                    // One for each that the mark picks types for.
+                    let is_one = with.len() < 2;
+                    let add = |with: Vec<With>| {
+                        let name_of = |with: &With| if is_one { name.name } else { with.name() };
+                        let of_mark = with.first().map_or(name.name, name_of);
+                        ExposedFunction { item, name: of_mark, exposed_as: name.name, with, span }
+                    };
+                    match is_one {
+                        true => marked.functions.push(add(with)),
+                        false => marked.functions.extend(with.into_iter().map(|one| add(vec![one]))),
+                    }
                 }
                 _ => error(
                     span,

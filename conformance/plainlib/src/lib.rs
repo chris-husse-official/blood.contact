@@ -101,3 +101,82 @@ impl Drop for Ticket {
         });
     }
 }
+
+/// Numbered nodes and the edges between them.
+pub struct Net<N, E> {
+    nodes: Vec<N>,
+    edges: Vec<(usize, usize, E)>,
+}
+
+impl<N, E> Net<N, E> {
+    pub fn new() -> Net<N, E> {
+        Net { nodes: Vec::new(), edges: Vec::new() }
+    }
+
+    pub fn add(&mut self, node: N) -> usize {
+        self.nodes.push(node);
+        self.nodes.len() - 1
+    }
+
+    pub fn join(&mut self, a: usize, b: usize, edge: E) {
+        self.edges.push((a, b, edge));
+    }
+}
+
+impl<N, E> Default for Net<N, E> {
+    fn default() -> Self {
+        Net::new()
+    }
+}
+
+/// What the functions below ask of a net, as the traits of a graph library do.
+pub trait Nodes {
+    type Id: Copy + PartialEq;
+    fn ids(&self) -> Vec<Self::Id>;
+}
+
+pub trait Edges: Nodes {
+    type Edge;
+    fn from(self, a: Self::Id) -> Vec<(Self::Id, Self::Edge)>;
+}
+
+impl<N, E> Nodes for Net<N, E> {
+    type Id = usize;
+    fn ids(&self) -> Vec<usize> {
+        (0..self.nodes.len()).collect()
+    }
+}
+
+impl<G: Nodes> Nodes for &G {
+    type Id = G::Id;
+    fn ids(&self) -> Vec<G::Id> {
+        (**self).ids()
+    }
+}
+
+impl<'a, N, E> Edges for &'a Net<N, E> {
+    type Edge = &'a E;
+    fn from(self, a: usize) -> Vec<(usize, &'a E)> {
+        self.edges.iter().filter(|edge| edge.0 == a).map(|edge| (edge.1, &edge.2)).collect()
+    }
+}
+
+pub fn count<G: Nodes>(net: G) -> usize {
+    net.ids().len()
+}
+
+/// The cost of a way that always takes the cheapest edge, if it gets to the goal.
+pub fn way<G, F>(net: G, start: G::Id, goal: G::Id, mut cost: F) -> Option<(u32, Vec<G::Id>)>
+where
+    G: Edges + Copy,
+    F: FnMut(G::Edge) -> u32,
+{
+    let (mut at, mut sum, mut seen) = (start, 0, vec![start]);
+    while at != goal {
+        let all = net.from(at).into_iter().map(|(to, edge)| (to, cost(edge)));
+        let (to, next) = all.filter(|(to, _)| !seen.contains(to)).min_by_key(|(_, cost)| *cost)?;
+        (at, sum) = (to, sum + next);
+        seen.push(at);
+    }
+    Some((sum, seen))
+}

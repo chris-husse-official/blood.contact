@@ -1,0 +1,31 @@
+/// Functions of Rust for every type with a trait, for types of Blood's.
+namespace looseapp
+
+test "a function of a trait for two types" {
+    provide { loose.Rust } {
+        let net = loose.Net.new<str, u32>()
+        defer net.release()
+        let all = [net.add("a"), net.add("b"), net.add("c")]
+        net.join(all[0], all[1], 5)
+        net.join(all[0], all[2], 9)
+        net.join(all[1], all[2], 1)
+        assert loose.count_net(net) == 3
+        let names = loose.Names.new<u8>()
+        defer names.release()
+        let _ = names.add(7)
+        assert loose.count_names(names) == 1
+    }
+}
+
+test "what follows from the type is known in a closure and in the result" {
+    provide { loose.Rust } {
+        let net = loose.Net.new<(), str>()
+        defer net.release()
+        let (a, b, c) = (net.add(()), net.add(()), net.add(()))
+        net.join(a, b, "four")
+        net.join(a, c, "a long one")
+        net.join(b, c, "six ..")
+        assert loose.way(net, a, c, { edge => edge.len().to_u32() }) == .Some((10, [a, b, c]))
+        assert loose.way(net, c, a, { edge => edge.len().to_u32() }) is .None
+    }
+}

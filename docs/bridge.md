@@ -58,7 +58,8 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 - **A parameter that can be many types** gets one that serves: a text for `impl AsRef<str>`, `Into<String>` or `Display`, a list for `impl IntoIterator<Item = T>`, and for
   `impl RangeBounds<usize>` two arguments, where it starts and where it ends: `map.drain(.Included(1), .Unbounded)`. `collect` of an iterator gives a list. What is generic over
   another trait (`impl AsContextMut`, `D: Document`) needs its type from the mark: `expose(with = [writer(D = TantivyDocument), get_func(store = &mut Context)])`. For several types list the
-  method several times, and each name says for which it is: `layer_retry`, `layer_timeout`. A free function is listed with its own name, `expose(with = [f(T = X)])`. What the method makes of a
+  method several times, and each name says for which it is: `layer_retry`, `layer_timeout`. A free function is listed with its own name,
+  `expose(with = [count(G = &DiGraph), count(G = &UnGraph)])` on its `pub use`: `count_di_graph` and `count_un_graph`, with the type parameters that the `pub type` of each has. What the method makes of a
   picked borrow cannot be its result. `&[u8]` picks a slice of numbers or texts, and `_` is what Blood gets without the mark, for when both are wanted:
   `with = [replace(R = _), replace(R = &[u8])]`. What follows from a picked type need not be picked: `select(all = Exprs)` is enough for
   `all: impl IntoIterator<Item = impl Into<SelectExpr>>`. What neither does, as a tuple for a parameter, needs a free function by hand.

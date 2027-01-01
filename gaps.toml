@@ -15,9 +15,9 @@ needs = "`BorshSerialize` and `BorshDeserialize` for a value of Blood in driver/
 case = "Rust: `borsh::to_vec(&map)` with `IndexMap<K, V>` whose keys and values are Blood's."
 
 [functions-by-trait]
-what = "A function of the crate for all types that have a trait of its own, for a type with parameters: `dijkstra<G: IntoEdges>(graph: G, ..)` for `&DiGraph<N, E>`, and what such a type has only through the trait for a borrow of it. By hand, a trait in the bridge with a method for each function."
-needs = "`with = [dijkstra(G = &FloatGraph)]` takes the name of a type without parameters (driver/src/marks.rs). `&DiGraph<N, E>` needs parameters of the function itself, with the bounds that the alias has, and the types that follow from it (`G::NodeId`, `G::EdgeRef`) in the closures and the result."
-case = "Rust: `pub type Di<N, E> = Graph<N, E>; pub fn count<G: NodeCount>(graph: &G) -> usize`. Blood: `count(graph)` with a `Di<str, i32>`."
+what = "A function of the crate for all types that have a trait of its own, for a type with parameters: `dijkstra<G: IntoEdges>(graph: G, ..)` for `&DiGraph<N, E>`. The mark can pick such a type by now, `with = [kosaraju_scc(G = &DiGraph)]`, and petgraph's bridge has not been changed to it. By hand, a trait in the bridge with a method for each function."
+needs = "Work in petgraph/bridge: of nine algorithms that were tried, `kosaraju_scc`, `is_cyclic_directed`, `connected_components`, `astar` and `is_isomorphic` crossed as they are. `bellman_ford` needs a name for `Paths`, and `dijkstra` one for its map, whose hasher is of a crate that the bridge does not depend on. `toposort` and `has_path_connecting` take an `Option<&mut DfsSpace>`, which the driver refuses (driver/src/subset.rs). Such a parameter could be left out, as `None`."
+case = "Rust: `pub fn toposort<G: ..>(graph: G, space: Option<&mut DfsSpace<..>>) -> Result<..>`. Blood: `petgraph.toposort(graph)`."
 
 [other-instances]
 what = "A type parameter that could be several types, where the mark `with = [writer(D = TantivyDocument)]` does not help: the type is a tuple or an alias of its own, the bound has a lifetime (`V: Value<'a>`), the trait has the parameter (`a == b` with another hasher), or the result borrows from what the picked type borrows."
