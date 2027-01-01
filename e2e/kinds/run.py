@@ -96,10 +96,10 @@ def main():
     args.add_argument("--modes", default="x64")
     run = Run(args.parse_args())
     numbers, of = run.args.shards.split("/")
-    for number in range(int(of)) if numbers == "all" else map(int, numbers.split(",")): run.shard(number, int(of))
-    reasons = {}
-    for name, why in run.refused.items(): reasons.setdefault(re.sub("`[^`]*`", "`..`", why), []).append(name)
-    run.write(f"{run.args.work}/refused.tsv", "".join(f"{name}\t{why}\n" for name, why in sorted(run.refused.items())))
+    for number in range(int(of)) if numbers == "all" else map(int, numbers.split(",")):
+        run.shard(number, int(of))
+        run.write(f"{run.args.work}/refused.tsv", "".join(f"{name}\t{why}\n" for name, why in sorted(run.refused.items())))
+    reasons = {re.sub("`[^`]*`", "`..`", why) for why in run.refused.values()}
     print(f"{len(run.refused)} refused, for {len(reasons)} reasons")
     return 1 if run.faults else 0
 
