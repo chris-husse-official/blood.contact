@@ -5,23 +5,15 @@
 //! `blood::expose` does not do it.
 
 use std::borrow::Borrow;
-use std::ops::Bound;
 
 use upstream::{Array, ExtendFromSlice};
 
 pub use std::io::Write;
 pub use std::iter::{DoubleEndedIterator, ExactSizeIterator, IntoIterator};
 
-/// One end of a range.
-#[cfg_attr(blood, blood::expose)]
-pub type End = Bound<usize>;
-
 /// What a `SmallVec` with any number of inline elements has besides its methods.
 pub trait ByHand: Sized {
     type Item;
-    type Drain<'a>
-    where
-        Self: 'a;
 
     /// `From<[T; N]>`. The list has to have as many as are inline.
     ///
@@ -39,10 +31,6 @@ pub trait ByHand: Sized {
     ///
     /// By hand: not-replaced.
     fn insert_many_hinted(&mut self, index: usize, hint: usize, next: impl FnMut() -> Option<Self::Item>);
-    /// `drain` with any range.
-    ///
-    /// By hand: not-replaced.
-    fn drain_range(&mut self, from: Bound<usize>, to: Bound<usize>) -> Self::Drain<'_>;
     /// `drain_filter`, and everything that it gives.
     ///
     /// By hand: closure-in-type.
@@ -75,10 +63,6 @@ impl<T, F: FnMut() -> Option<T>> Iterator for Hinted<F> {
 
 impl<A: Array> ByHand for upstream::SmallVec<A> {
     type Item = A::Item;
-    type Drain<'a>
-        = upstream::Drain<'a, A>
-    where
-        A: 'a;
 
     fn from_array(array: Vec<A::Item>) -> Self {
         assert_eq!(array.len(), A::size(), "as many as are inline");
@@ -94,9 +78,6 @@ impl<A: Array> ByHand for upstream::SmallVec<A> {
     }
     fn insert_many_hinted(&mut self, index: usize, hint: usize, next: impl FnMut() -> Option<A::Item>) {
         self.insert_many(index, Hinted { next, hint })
-    }
-    fn drain_range(&mut self, from: Bound<usize>, to: Bound<usize>) -> upstream::Drain<'_, A> {
-        self.drain((from, to))
     }
     fn drain_filter_all(&mut self, filter: impl FnMut(&mut A::Item) -> bool) -> Vec<A::Item> {
         self.drain_filter(filter).collect()

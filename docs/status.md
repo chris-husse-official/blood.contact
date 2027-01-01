@@ -70,14 +70,14 @@ Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `
 ### arrayvec
 
 - **113 tests** of its own: 96 pass, 87 of them on wasm32 (the others start processes or threads). 8 are stopped by gaps, 2 call something private, 7 have a meaning only in Rust.
-- A name for each capacity that the tests use: 59 types, 1,182 functions. **16 functions and types are written by hand**, most of them once for all capacities, in a trait of the bridge that `traits = [..]` gives to each type.
+- A name for each capacity that the tests use: 58 types, 1,231 functions. **15 functions and types are written by hand**, most of them once for all capacities, in a trait of the bridge that `traits = [..]` gives to each type.
 - Missing: the value that an error gives back, `CapacityError::element` (4), what is `unsafe` (3), `&mut [T]` as a result (1).
 - An array of 65,536 values of Blood by value is too large for the stack of a thread: a value of Blood takes more room in Rust than a `u8` does.
 
 ### smallvec
 
 - **93 tests** of its own: 66 pass, 61 of them on wasm32 (the others start processes). 8 are stopped by gaps, 19 have a meaning only in Rust: a `drop`, closure or iterator that panics and is caught (9), and the macros (6).
-- A name for each number of inline elements that the tests use: 41 types, 774 functions. **19 functions are written by hand**, 8 of them once for all sizes, in a trait of the bridge.
+- A name for each number of inline elements that the tests use: 40 types, 797 functions. **18 functions are written by hand**, 7 of them once for all sizes, in a trait of the bridge.
 - Missing: `DrainFilter`, whose type has the closure in it (3), `&mut [T]` as a result (3), what is `unsafe` (2).
 
 ### tokio
@@ -136,7 +136,7 @@ Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `
 ### ropey
 
 - **424 tests** of its own: 372 pass, 323 of them on wasm32 (48 start a process, one needs threads). No gap stops one. The 52 others call something private: the modules `crlf` and `tree`, `is_light`, and the constructors of the iterators.
-- All of it crosses: 10 types, 191 functions. **30 functions are written by hand**: whatever takes a range (`slice`, `remove` and the others), `==` with a text, `from_reader`, `write_to`, conversions, and what the crate has for its own tests and hides (`assert_integrity`, `_append_chunk`).
+- All of it crosses: 9 types, 191 functions. **20 functions are written by hand**: `==` with a text, `from_reader`, `write_to`, conversions, and what the crate has for its own tests and hides (`assert_integrity`, `_append_chunk`).
 - The bridge of the port has chunks of 9 bytes, by the feature `small_chunks`, as the crate has in its own unit tests. With the 984 of everybody else most of these texts are one chunk.
 
 ### dashmap

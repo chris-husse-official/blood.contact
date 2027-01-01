@@ -197,15 +197,15 @@ test "tests/tests.rs - test_drain" {
         let v = arrayvec.ArrayVec8.from_array<i32>([0 for _ in 0..8])
         defer v.release()
         let _ = v.pop()
-        v.drain_range(.Included(0), .Excluded(7)).release()
+        v.drain(.Included(0), .Excluded(7)).release()
         assert arrayvec_port.listed(v.as_slice()) == []
 
         v.extend([i for i in 0..8i32])
-        v.drain_range(.Included(1), .Excluded(4)).release()
+        v.drain(.Included(1), .Excluded(4)).release()
         assert arrayvec_port.listed(v.as_slice()) == [0, 4, 5, 6, 7]
         let back: Vec<i32> = []
         {
-            let drain = v.drain_range(.Included(1), .Excluded(4))
+            let drain = v.drain(.Included(1), .Excluded(4))
             defer drain.release()
             while drain.next_back() is .Some(x) { back.push(x) }
         }
@@ -213,7 +213,7 @@ test "tests/tests.rs - test_drain" {
         defer u.release()
         assert arrayvec_port.listed(u.as_slice()) == [6, 5, 4]
         assert arrayvec_port.listed(v.as_slice()) == [0, 7]
-        v.drain_range(.Unbounded, .Unbounded).release()
+        v.drain(.Unbounded, .Unbounded).release()
         assert arrayvec_port.listed(v.as_slice()) == []
     }
 }
@@ -223,15 +223,15 @@ test "tests/tests.rs - test_drain_range_inclusive" {
     provide { arrayvec.Rust } {
         let v = arrayvec.ArrayVec8.from_array<i32>([0 for _ in 0..8])
         defer v.release()
-        v.drain_range(.Included(0), .Included(7)).release()
+        v.drain(.Included(0), .Included(7)).release()
         assert arrayvec_port.listed(v.as_slice()) == []
 
         v.extend([i for i in 0..8i32])
-        v.drain_range(.Included(1), .Included(4)).release()
+        v.drain(.Included(1), .Included(4)).release()
         assert arrayvec_port.listed(v.as_slice()) == [0, 5, 6, 7]
         let back: Vec<i32> = []
         {
-            let drain = v.drain_range(.Included(1), .Included(2))
+            let drain = v.drain(.Included(1), .Included(2))
             defer drain.release()
             while drain.next_back() is .Some(x) { back.push(x) }
         }
@@ -239,7 +239,7 @@ test "tests/tests.rs - test_drain_range_inclusive" {
         defer u.release()
         assert arrayvec_port.listed(u.as_slice()) == [6, 5]
         assert arrayvec_port.listed(v.as_slice()) == [0, 7]
-        v.drain_range(.Unbounded, .Unbounded).release()
+        v.drain(.Unbounded, .Unbounded).release()
         assert arrayvec_port.listed(v.as_slice()) == []
     }
 }
@@ -248,7 +248,7 @@ test "tests/tests.rs - test_drain_range_inclusive_oob" {
     provide { std.test.TrapChild, std.os.Libc, arrayvec.Rust } {
         let v = arrayvec.ArrayVec0.from_array<i32>([])
         defer v.release()
-        assert arrayvec_port.panicked({ => v.drain_range(.Included(0), .Included(0)).release() })?.contains("panicked")
+        assert arrayvec_port.panicked({ => v.drain(.Included(0), .Included(0)).release() })?.contains("panicked")
     }
 }
 
@@ -297,7 +297,7 @@ test "tests/tests.rs - test_drain_oob" {
         let v = arrayvec.ArrayVec8.from_array<i32>([0 for _ in 0..8])
         defer v.release()
         let _ = v.pop()
-        assert arrayvec_port.panicked({ => v.drain_range(.Included(0), .Excluded(8)).release() })?.contains("panicked")
+        assert arrayvec_port.panicked({ => v.drain(.Included(0), .Excluded(8)).release() })?.contains("panicked")
     }
 }
 

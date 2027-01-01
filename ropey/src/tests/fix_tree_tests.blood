@@ -7,7 +7,7 @@ test "tests/fix_tree.rs - remove_at_chunk_boundery" {
         defer r.release()
         // remove exactly at a chunk boundry
         // to trigger an edgecase in fix_tree_seam
-        r.remove_range(.Included(31354), .Excluded(58881))
+        r.remove(.Included(31354), .Excluded(58881))
 
         // Verify rope integrity
         r.assert_integrity_of_tree()

@@ -6,15 +6,15 @@ A test of the crate passes from Blood, or is stopped by a gap, or calls somethin
 
 | Crate | Version | Tests | Pass | Gap | Internal | Rust only | Target | By hand |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| arrayvec | 0.7.9 | 113 | 96 | 8 | 2 | 7 | 0 | 16 |
+| arrayvec | 0.7.9 | 113 | 96 | 8 | 2 | 7 | 0 | 15 |
 | dashmap | 6.2.1 | 66 | 65 | 0 | 1 | 0 | 0 | 5 |
 | indexmap | 2.15.0 | 248 | 227 | 3 | 1 | 17 | 0 | 26 |
 | lru | 0.18.5 | 105 | 93 | 9 | 0 | 3 | 0 | 0 |
 | quick_cache | 0.6.24 | 58 | 46 | 2 | 10 | 0 | 0 | 24 |
 | regex | 1.13.2 | 321 | 307 | 0 | 7 | 7 | 0 | 18 |
-| ropey | 1.6.1 | 424 | 372 | 0 | 52 | 0 | 0 | 30 |
+| ropey | 1.6.1 | 424 | 372 | 0 | 52 | 0 | 0 | 20 |
 | slotmap | 1.1.1 | 205 | 177 | 26 | 1 | 1 | 0 | 58 |
-| smallvec | 1.16.7 | 93 | 66 | 8 | 0 | 19 | 0 | 19 |
+| smallvec | 1.16.7 | 93 | 66 | 8 | 0 | 19 | 0 | 18 |
 
 `By hand` counts the functions and types in the bridge that `blood::expose` does not make.
 
@@ -28,7 +28,7 @@ Here it counts those of all bridges, also of crates whose own tests are not port
 | `ends-and-clone` | 12 | 0 | A value of Blood that says how it ends (`std.Ends`, as one that counts its ends does) and can be copied by Rust: `SlotMap<CountDrop>::clone`. |
 | `slices-that-change` | 5 | 1 | `&mut [T]` and `&mut [u64]` as a result: `values_as_mut_slice`, `as_mut_slice`, `deref_mut`. |
 | `lists-of-objects` | 4 | 13 | Lists, slices and arrays of objects of Rust: `&[DefaultKey]`, `Vec<Object>`, `[Object; 2]`, and tuples of them as parameters. |
-| `not-replaced` | 3 | 71 | Nothing is missing: `expose` can give these since a gap was closed, and the function by hand is still there. Ranges and other `impl Trait` parameters, `==`, `map[key]`, `From`, lists of pairs, and errors that hold a value of Blood. |
+| `not-replaced` | 3 | 59 | Nothing is missing: `expose` can give these since a gap was closed, and the function by hand is still there. Ranges and other `impl Trait` parameters, `==`, `map[key]`, `From`, lists of pairs, and errors that hold a value of Blood. |
 | `crate-serde` | 3 | 18 | Serde of a type of the crate: `serde_json::to_string(&map)`, and an object of Rust (a key) inside a value of Blood that Rust writes. By hand, one function for each type and direction. |
 | `closure-in-type` | 3 | 3 | A type that holds the closure it was made with: `ExtractIf<'_, K, V, F>`. By hand, everything is taken out in one call. |
 | `equivalent` | 3 | 1 | A lookup by another type of Blood than that of the keys, by the crate's own `Equivalent` or std's `Borrow` (`Pair { .. }` for a tuple). |

@@ -134,14 +134,14 @@ test "tests::drain" {
         let v = smallvec.SmallVec2.new<u8>()
         defer v.release()
         v.push(3)
-        assert [x for x in v.drain_range(.Unbounded, .Unbounded)] == [3]
+        assert [x for x in v.drain(.Unbounded, .Unbounded)] == [3]
 
         // spilling the vec
         v.push(3)
         v.push(4)
         v.push(5)
         let old_capacity = v.capacity()
-        assert [x for x in v.drain_range(.Included(1), .Unbounded)] == [4, 5]
+        assert [x for x in v.drain(.Included(1), .Unbounded)] == [4, 5]
         // drain should not change the capacity
         assert v.capacity() == old_capacity
 
@@ -151,7 +151,7 @@ test "tests::drain" {
         defer v.release()
         v.push(1)
         v.push(2)
-        assert [x for x in v.drain_range(.Unbounded, .Excluded(1))] == [1]
+        assert [x for x in v.drain(.Unbounded, .Excluded(1))] == [1]
     }
 }
 
@@ -161,7 +161,7 @@ test "tests::drain_rev" {
         defer v.release()
         v.push(3)
         {
-            let all = v.drain_range(.Unbounded, .Unbounded)
+            let all = v.drain(.Unbounded, .Unbounded)
             defer all.release()
             assert smallvec_port.rest({ => all.next_back() }) == [3]
         }
@@ -170,7 +170,7 @@ test "tests::drain_rev" {
         v.push(3)
         v.push(4)
         v.push(5)
-        let all = v.drain_range(.Unbounded, .Unbounded)
+        let all = v.drain(.Unbounded, .Unbounded)
         defer all.release()
         assert smallvec_port.rest({ => all.next_back() }) == [5, 4, 3]
     }
@@ -363,7 +363,7 @@ test "tests::drain_overflow" {
     provide { std.test.TrapChild, std.os.Libc, smallvec.Rust } {
         let v = smallvec.SmallVec8.from_vec<u8>([0])
         defer v.release()
-        assert smallvec_port.panicked({ => v.drain_range(.Unbounded, .Included(smallvec_port.usize_max())).release() })?.contains("panicked")
+        assert smallvec_port.panicked({ => v.drain(.Unbounded, .Included(smallvec_port.usize_max())).release() })?.contains("panicked")
     }
 }
 
@@ -563,7 +563,7 @@ test "tests::test_exact_size_iterator" {
         defer all.release()
         assert all.len() == 3
         {
-            let two = vec.drain_range(.Unbounded, .Excluded(2))
+            let two = vec.drain(.Unbounded, .Excluded(2))
             defer two.release()
             assert two.len() == 2
         }

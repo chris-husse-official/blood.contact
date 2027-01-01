@@ -9,7 +9,7 @@ test "tests/non_ascii_comparison.rs - non_ascii_eq" {
 
         let rope2 = ropey.Rope.from_str(ropey.test_file("non_ascii.txt"))
         defer rope2.release()
-        rope2.remove_range(.Included(1467), .Excluded(1827))
+        rope2.remove(.Included(1467), .Excluded(1827))
         for line1 in rope1.lines() {
             for line2 in rope2.lines() {
                 let _ = line2.eq_string(line1.to_string())
@@ -27,7 +27,7 @@ test "tests/non_ascii_comparison.rs - non_ascii_ord" {
 
         let rope2 = ropey.Rope.from_str(ropey.test_file("non_ascii.txt"))
         defer rope2.release()
-        rope2.remove_range(.Included(1467), .Excluded(1827))
+        rope2.remove(.Included(1467), .Excluded(1827))
         for line1 in rope1.lines() {
             for line2 in rope2.lines() { let _ = line2.cmp(line1) }
         }

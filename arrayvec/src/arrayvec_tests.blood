@@ -201,7 +201,7 @@ test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::drain (line 635)" {
     provide { arrayvec.Rust } {
         let v1 = arrayvec.ArrayVec3.from_array<i32>([1, 2, 3])
         defer v1.release()
-        let drained = [x for x in v1.drain_range(.Included(0), .Excluded(2))]
+        let drained = [x for x in v1.drain(.Included(0), .Excluded(2))]
         let v2 = arrayvec.ArrayVec3.from_iter<i32>(drained)
         defer v2.release()
         assert arrayvec_port.listed(v1.as_slice()) == [3]

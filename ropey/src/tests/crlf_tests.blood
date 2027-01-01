@@ -50,11 +50,11 @@ test "tests/crlf.rs - crlf_removals" {
         for _ in 0..2048 {
             let start = tape.pick(std.num.max(tree.len_chars(), 1))
             let end = std.num.min(start + 5, tree.len_chars())
-            tree.remove_range(.Included(start), .Excluded(end))
+            tree.remove(.Included(start), .Excluded(end))
 
             let start = tape.pick(std.num.max(tree.len_chars(), 1))
             let end = std.num.min(start + 9, tree.len_chars())
-            tree.remove_range(.Included(start), .Excluded(end))
+            tree.remove(.Included(start), .Excluded(end))
 
             // Make sure the tree is sound
             tree.assert_invariants_of_tree()
