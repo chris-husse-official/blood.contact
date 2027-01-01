@@ -982,7 +982,7 @@ test "tests::test_insert_out_of_bounds" {
 }
 
 /// The values of a slice that could be changed.
-priv fn seen(move slice: smallvec.Places<u32>) -> Vec<u32> {
+priv fn seen(move slice: smallvec.Rust.Places<u32>) -> Vec<u32> {
     defer slice.release()
     [slice.get(i).to_owned() for i in 0..slice.len()]
 }

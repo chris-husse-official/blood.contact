@@ -50,10 +50,8 @@ pub fn result<'tcx>(
     let tcx = c.tcx;
     let refuse = |why: String| Err(Refusal::of(ty, why));
     let ty::Adt(adt, args) = *ty.kind() else { unreachable!("an enum") };
-    let name = format!("{}Variant", owner.name);
-    if c.types.iter().any(|t| t.name.as_str() == name) {
-        return refuse(format!("needs the name `{name}` in Blood for its variants, which another type has"));
-    }
+    // Inside of the enum's own type, where no type of the crate can be.
+    let name = format!("{}.Variant", owner.name);
     let mut variants = Vec::new();
     for variant in adt.variants() {
         let of = variant.ident(tcx);

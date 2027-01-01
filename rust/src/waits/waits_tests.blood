@@ -46,9 +46,9 @@ test "the first of several" {
         // needs threads
         let (shut, open) = (rust.Gate.new(), rust.Gate.new())
         let (a, b) = (shut.start_pass(), open.start_pass())
-        assert (try rust.wait_any([a.pending(), b.pending()], .Some(std.time.nanos(1)))) == .Ok(.None)
+        assert (try rust.Rust.Pending.wait_any([a.pending(), b.pending()], .Some(std.time.nanos(1)))) == .Ok(.None)
         open.open()
-        assert (try rust.wait_any([a.pending(), b.pending()], .Some(LONG))) == .Ok(.Some(1))
+        assert (try rust.Rust.Pending.wait_any([a.pending(), b.pending()], .Some(LONG))) == .Ok(.Some(1))
         assert b.is_finished() && !a.is_finished()
         assert b.wait() == 0
         a.cancel()

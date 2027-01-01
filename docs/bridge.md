@@ -4,7 +4,7 @@ What the code does now: `driver/`, `cargo-blood/`, and in the fork of Blood `com
 [design](superpowers/specs/2026-12-30-blood-rust-interop-design.md) says why it is so, [add-crate.md](add-crate.md) how a crate is brought over,
 [status.md](status.md) what works and what does not. Where the design says something else, this page holds.
 
-`schema_version` of the view is **8** (`RUST_VIEW_SCHEMA` in the fork). It stands for the calling convention as well: another number is refused,
+`schema_version` of the view is **9** (`RUST_VIEW_SCHEMA` in the fork). It stands for the calling convention as well: another number is refused,
 and after a change of either side every library has to be built again with `cargo blood build`.
 
 ## 1. From a crate to a Blood package
@@ -69,7 +69,7 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
   values is one in Blood too, of up to 128 words. One of borrows or objects is an argument for each element, and as a result a tuple of two to four, the element itself for one, and `()` for none.
 - **A name that is taken**, by a method of the type or by a trait before it, gets a `_` at its end: `from_slice` of the type and `from_slice_` of the trait.
 - **An enum that is an object**, since it borrows or holds objects, has `variant`, which takes it apart: `match map.entry(key).variant() { .Occupied(entry) => .., .Vacant(entry) => .. }`.
-  Each object in it needs a name of its own, `pub type OccupiedEntry<..> = ..;`. The type of the answer is called `EntryVariant`, and the enum is used up. The other methods of the enum stay.
+  Each object in it needs a name of its own, `pub type OccupiedEntry<..> = ..;`. The type of the answer is called `Entry.Variant`, and the enum is used up. The other methods of the enum stay.
 - **An error with parameters** is an object if it has a name for these, `pub type Overflow<T> = CapacityError<T>;`, and what it says for all others. An error that borrows has no such name.
 - `cargo blood build` prints what it leaves out and why, and the view has the same list under `skipped`.
 
@@ -84,21 +84,24 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 | `&[T]` of numbers or C structs | `[T]` |
 | anything with a private field: an **object** | `T`: `linear`, or used like one. Ends with `x.release()`, once |
 | a `Copy` type with private fields | a `Copy` struct that holds its bytes |
-| `&T`, `&mut T` of an object, as a result | `TRef` (copies, no release), `TMut` (has to be released) |
+| `&T`, `&mut T` of an object, as a result | `T.Ref` (copies, no release), `T.Mut` (has to be released) |
 | `Result<T, E>` | `T`, and the function `fails { E }` |
 | `E` that is a struct or enum of data | the same struct or enum. Any other error that can cross makes the function give a `std.Result<T, E>`, and one that cannot is `E { message: str }`, its `Display` |
 | `&Slice`, `&mut Slice`, `Box<Slice>` of a type without a size | what the bridge calls each: the first is copied freely, the others end with `release` |
 | `X<'a>` that borrows from an argument | a value that the checker ties to that argument |
 | an iterator: anything with `next(&mut self) -> Option<X>` | works in `for`, which also ends it |
 | `T`, a type parameter | any type of Blood that is `Portable`, `Shareable`, `Storable`, and objects that are `Send + Sync` |
-| `&mut T`, as a result | `Place<T>`: `get`, `set`, `replace`, `with({ mut v => .. })`, `release`. Used up by one of the last four |
-| `&mut [T]`, `&mut [u64]`, as a result | `Places<T>`: `len`, `get(i)`, `set(i, v)`, `next()` for the place of the first that is left, `at(i)` for one place instead of the list, `release`. Of two halves (`split_at_mut`) each is one |
-| `&[T]`, as a result | `Values<T>`, for a `for` |
+| `&mut T`, as a result | `Rust.Place<T>`: `get`, `set`, `replace`, `with({ mut v => .. })`, `release`. Used up by one of the last four |
+| `&mut [T]`, `&mut [u64]`, as a result | `Rust.Places<T>`: `len`, `get(i)`, `set(i, v)`, `next()` for the place of the first that is left, `at(i)` for one place instead of the list, `release`. Of two halves (`split_at_mut`) each is one |
+| `&[T]`, as a result | `Rust.Values<T>`, for a `for` |
 | `T: Serialize`, `T: DeserializeOwned` | any type of Blood with `std.Serde` |
 | a closure that Rust uses during the call | a closure: `list.retain({ x => x > limit })` |
 | a closure that Rust keeps (`'static`, `Send`, `Box<dyn Fn>`) | a state and a function that captures nothing: `button.on_click(move seen, { mut seen, x => .. })`. `<name>_with_end` also takes what ends the state |
 | `Box<dyn Fn(A) -> R>`, `impl Fn`, `impl Iterator` as a result | an object, if the crate has a `pub type` for the box; a closure has the method `call` |
-| `async fn fetch` | `fetch(..)` waits. `start_fetch(..)` gives an operation: `wait`, `cancel`, `is_finished`, `wait_timeout`, `wait_cancel`, `pending` for `wait_any` |
+| `async fn fetch` | `fetch(..)` waits. `start_fetch(..)` gives an operation: `wait`, `cancel`, `is_finished`, `wait_timeout`, `wait_cancel`, `pending` for `Rust.Pending.wait_any` |
+
+**Names.** What Blood adds is always inside of something, where the crate cannot have a type: what belongs to a type is inside of it (`Entry.Variant`, `Tree.Ref`, `Tree.Mut`, `Tree.Any`, `Client.StartedFetch`),
+the rest inside of the service (`Rust.Place`, `Rust.Values`, `Rust.Pending`, `Rust.StartedNap` of a free function). So a crate may use every name for its own types, except `Rust`.
 
 A method or function called `copy` or `clone`, and a method `release` of an object, get a `_` at the end, as Blood has taken these names: `file.copy_(to)`.
 
@@ -194,7 +197,7 @@ also needs `Eq`, `Ord`, `Hash` or a container of `T`, serde goes through the glu
 unwinds, 1 done or `Ok`, 2 `Err`, 3 the answer is in Rust's room, `1 + n` variant `n`. A closure that Rust keeps comes with its state, 16 words that Rust owns and ends once.
 
 **Operations** (top of `driver/src/kinds/operation/mod.rs`): `0start_..` gives the operation, `0wait_..` its result and ends it, `0wait_for` asks with a time limit, `0cancel` drops the future where it waits. `first`, `listen` and
-`leave` are behind `wait_any`. Each operation ends exactly once.
+`leave` are behind `Rust.Pending.wait_any`. Each operation ends exactly once.
 
 ## 5. The view
 

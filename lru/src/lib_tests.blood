@@ -6,7 +6,7 @@ priv fn assert_opt_eq<V: std.Eq>(opt: Option<V>, v: V) needs { std.test.Asserts 
     assert found == v
 }
 
-priv fn assert_opt_eq_mut<V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move opt: Option<lru.Place<V>>, v: V) needs { lru.Rust, std.test.Asserts } {
+priv fn assert_opt_eq_mut<V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move opt: Option<lru.Rust.Place<V>>, v: V) needs { lru.Rust, std.test.Asserts } {
     assert opt.is_some()
     let assert .Some(found) = opt
     assert found.get() == v
@@ -20,7 +20,7 @@ priv fn assert_opt_eq_tuple<K: std.Eq, V: std.Eq>(opt: Option<(K, V)>, kv: (K, V
     assert v == kv.1
 }
 
-priv fn assert_opt_eq_mut_tuple<K: std.Eq, V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move opt: Option<(K, lru.Place<V>)>, kv: (K, V)) needs { lru.Rust, std.test.Asserts } {
+priv fn assert_opt_eq_mut_tuple<K: std.Eq, V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move opt: Option<(K, lru.Rust.Place<V>)>, kv: (K, V)) needs { lru.Rust, std.test.Asserts } {
     assert opt.is_some()
     let assert .Some((k, v)) = opt
     assert k == kv.0

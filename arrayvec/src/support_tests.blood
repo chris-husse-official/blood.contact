@@ -22,7 +22,7 @@ pub fn trapped(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, st
 }
 
 /// Copies of what a slice of Rust's holds.
-pub fn listed<T: std.Clone + std.Portable + std.Shareable + std.Storable>(values: arrayvec.Values<T>) -> Vec<T> needs { arrayvec.Rust } {
+pub fn listed<T: std.Clone + std.Portable + std.Shareable + std.Storable>(values: arrayvec.Rust.Values<T>) -> Vec<T> needs { arrayvec.Rust } {
     let list: Vec<T> = []
     for i in 0..values.len() { list.push(copied(values.get(i))) }
     list

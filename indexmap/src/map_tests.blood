@@ -268,7 +268,7 @@ test "src/map.rs - map::IndexMap<K,V,RandomState>::from (line 1891)" {
 
 priv fn code(ch: std.text.Char) -> u32 { ch }
 
-priv fn value(move place: Option<indexmap.Place<u32>>) -> Option<u32> {
+priv fn value(move place: Option<indexmap.Rust.Place<u32>>) -> Option<u32> {
     match move place { .Some(p) => { let v: u32 = p.get(); p.release(); .Some(v) }, .None => .None }
 }
 

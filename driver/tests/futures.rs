@@ -79,7 +79,7 @@ fn futures_in_the_view() {
     let fetch = function(&view, "fetch");
     assert_eq!(fetch["result"]["kind"].str(), "string");
     assert_eq!(fetch["error"]["name"].str(), "Bad");
-    assert_eq!(start("fetch")["type"].str(), "StartedClientFetch");
+    assert_eq!(start("fetch")["type"].str(), "Client.StartedFetch");
     assert_eq!(start("fetch")["symbol"].str(), "__blood_demo__0start_Client__fetch");
     assert_eq!(start("fetch")["wait"].str(), "__blood_demo__0wait_Client__fetch");
     assert_eq!(start("fetch")["lent"].list().len(), 1);

@@ -61,7 +61,7 @@ pub fn e(index: u64) -> petgraph.Edge { petgraph.Edge { index } }
 pub fn ns(indices: [u64]) -> Vec<petgraph.Node> { [petgraph.Node { index } for index in indices] }
 
 /// `graph[index] = value`, as `set(value, graph.node_weight_mut(index))`: the value is there before the place is lent.
-pub fn set<T: std.Clone + std.Portable + std.Shareable + std.Storable>(move value: T, move place: Option<petgraph.Place<T>>) needs { petgraph.Rust, std.test.Asserts } {
+pub fn set<T: std.Clone + std.Portable + std.Shareable + std.Storable>(move value: T, move place: Option<petgraph.Rust.Place<T>>) needs { petgraph.Rust, std.test.Asserts } {
     match move place {
         .Some(place) => { place.set(move value) }
         .None => { std.test.fail_msg("no such node or edge") }

@@ -63,7 +63,7 @@ Beside it, `conformance/kinds` is made by a program (every kind of value in ever
    `conformance/plainlib`, a crate without any marks. A dependency from crates.io is added only if the bridge treats that crate in a special way, as it does serde.
 2. Write the test, see it fail without the change, then make the change in the driver or the compiler. If something has to be refused, the line goes into `rust/refused/`.
 3. All items of a bridge crate share **one namespace in Blood**, whatever module they are in. So a name says what it belongs to (`LendToken`, `call_words`), and a type of std can be exposed once.
-   `XRef`, `XMut`, `AnyX`, `Place`, `Places` and `Values` are names that the bridge makes itself.
+   What the bridge adds is inside of a type or of `Rust` (`X.Ref`, `Rust.Place`), so only the name `Rust` is taken.
 4. A test that needs more than one thread has `// needs threads` as the first line of its body, as wasm32 leaves it out.
 5. `just check`. It adds the names of new tests to `rust/ratchet.tests`, and fails if one is gone: commit that file too.
 

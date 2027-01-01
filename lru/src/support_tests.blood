@@ -10,14 +10,14 @@ pub fn ok<V>(move v: V) -> std.Result<V, str> { .Ok(v) }
 pub fn failed<V>() -> std.Result<V, str> { .Err("failed") }
 
 /// No place. One that is there ends here, as the others below do.
-pub fn no_place<V: std.Clone + std.Portable + std.Shareable + std.Storable>(move opt: Option<lru.Place<V>>) -> bool needs { lru.Rust } {
+pub fn no_place<V: std.Clone + std.Portable + std.Shareable + std.Storable>(move opt: Option<lru.Rust.Place<V>>) -> bool needs { lru.Rust } {
     match move opt {
         .Some(found) => { found.release(); false }
         .None => true
     }
 }
 
-pub fn no_entry<K, V: std.Clone + std.Portable + std.Shareable + std.Storable>(move opt: Option<(K, lru.Place<V>)>) -> bool needs { lru.Rust } {
+pub fn no_entry<K, V: std.Clone + std.Portable + std.Shareable + std.Storable>(move opt: Option<(K, lru.Rust.Place<V>)>) -> bool needs { lru.Rust } {
     match move opt {
         .Some((_, found)) => { found.release(); false }
         .None => true
@@ -25,27 +25,27 @@ pub fn no_entry<K, V: std.Clone + std.Portable + std.Shareable + std.Storable>(m
 }
 
 /// Whether there is a place, and `v` is in it.
-pub fn mut_eq<V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move opt: Option<lru.Place<V>>, v: V) -> bool needs { lru.Rust } {
+pub fn mut_eq<V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move opt: Option<lru.Rust.Place<V>>, v: V) -> bool needs { lru.Rust } {
     match move opt {
         .Some(found) => lru_port.place_eq(found, v)
         .None => false
     }
 }
 
-pub fn place_eq<V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move place: lru.Place<V>, v: V) -> bool needs { lru.Rust } {
+pub fn place_eq<V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move place: lru.Rust.Place<V>, v: V) -> bool needs { lru.Rust } {
     let same = place.get() == v
     place.release()
     same
 }
 
-pub fn ok_mut_eq<V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move got: std.Result<lru.Place<V>, str>, v: V) -> bool needs { lru.Rust } {
+pub fn ok_mut_eq<V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move got: std.Result<lru.Rust.Place<V>, str>, v: V) -> bool needs { lru.Rust } {
     match move got {
         .Ok(found) => lru_port.place_eq(found, v)
         .Err(_) => false
     }
 }
 
-pub fn err_mut_eq<V: std.Clone + std.Portable + std.Shareable + std.Storable>(move got: std.Result<lru.Place<V>, str>, why: str) -> bool needs { lru.Rust } {
+pub fn err_mut_eq<V: std.Clone + std.Portable + std.Shareable + std.Storable>(move got: std.Result<lru.Rust.Place<V>, str>, why: str) -> bool needs { lru.Rust } {
     match move got {
         .Ok(found) => { found.release(); false }
         .Err(e) => e == why

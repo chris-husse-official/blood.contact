@@ -153,7 +153,7 @@ fn builder_has_one_user(mut builder: rx.RegexBuilder) needs { rx.Rust } {
 // ---- a closure is lent the captures for one call
 
 fn captures_are_not_kept(re: rx.Regex, text: str) -> u64 needs { rx.Rust } {
-    let last: std.Option<rx.CapturesRef> = .None
+    let last: std.Option<rx.Captures.Ref> = .None
     let _ = rx.replace_all_with(re, text) { c => last = .Some(c); "" } // refused: view_escapes
     if last is .Some(c) { c.len() } else { 0 }
 }

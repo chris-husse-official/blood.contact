@@ -130,7 +130,7 @@ test "an HTTP server that Blood answers" {
         let answer = net.exchange<Question, Answer>(http, "$url/join", Question { id: 7, words: ["a", "b"] })?
         assert answer == Answer { id: 7, text: "a b" }
 
-        let asked: Vec<net.StartedExchange<Answer>> = [net.start_exchange<Question, Answer>(http, "$url/join", Question { id, words: ["$id", LONG_NAME.clone()] }) for id in 0..100]
+        let asked: Vec<net.Rust.StartedExchange<Answer>> = [net.start_exchange<Question, Answer>(http, "$url/join", Question { id, words: ["$id", LONG_NAME.clone()] }) for id in 0..100]
         let (id, right): (u64, u64) = (0, 0)
         for one in move asked {
             if (try one.wait()) is .Ok(answer) && answer == (Answer { id, text: "$id $LONG_NAME" }) { right += 1 }

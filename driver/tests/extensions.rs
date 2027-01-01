@@ -398,7 +398,7 @@ fn the_variants_of_an_object() {
     assert_eq!(variant["owner"].str(), "Entry");
     let parts = |name: &str| format!(r#"{{"kind": "named", "name": "{name}", "of": ["T"]}}"#);
     let want = format!(
-        r#"{{"kind": "parts", "name": "EntryVariant", "variants": [
+        r#"{{"kind": "parts", "name": "Entry.Variant", "variants": [
             {{"name": "Full", "fields": [{{"name": "0", "type": {}}}]}},
             {{"name": "Empty", "fields": [{{"name": "place", "type": {}}}, {{"name": "hint", "type": {{"kind": "u32"}}}}]}},
             {{"name": "Gone", "fields": []}}]}}"#,
@@ -411,17 +411,12 @@ fn the_variants_of_an_object() {
     assert_eq!(variant["borrows"], Json::parse(&format!("[{source}, {source}]")));
 }
 
-/// Without a name for an object in it, or for the variants, the enum stays whole.
+/// Without a name for an object in it the enum stays whole.
 #[test]
 fn variants_that_cannot_cross() {
     let why = |types: &str, item: &str| reason(&view(&format!("{ENTRIES} {types}")), item).to_string();
     let seen = why("#[blood::expose] pub type Seen<'a, T> = upstream::Seen<'a, T>;", "Seen::variant");
     assert!(seen.contains("holds a `upstream::Token` in `Both`"), "{seen}");
-    let taken = why(
-        "#[blood::expose] pub type Entry<'a, T> = upstream::Entry<'a, T>; #[blood::visible] pub struct EntryVariant(u8);",
-        "Entry::variant",
-    );
-    assert!(taken.contains("needs the name `EntryVariant` in Blood"), "{taken}");
     let held = why("#[blood::expose] pub type Held<'a, T> = upstream::Changing<'a, T>;", "Held::variant");
     assert!(held.contains("`&mut`"), "{held}");
     let growing = why("#[blood::expose] pub type Growing<T> = upstream::Growing<T>;", "Growing::variant");

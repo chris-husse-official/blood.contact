@@ -1,0 +1,60 @@
+/// The crate has types with the names that Blood would give to its own: both are there, and each is the right one.
+namespace rust_tests.named
+
+test "what Rust lends of an object is inside of its type" {
+    provide { rust.Rust } {
+        let name = rust.Name.new("one")
+        let same: rust.Name.Ref = name.itself()
+        assert same.text() == "one"
+        let changed: rust.Name.Mut = name.to_change()
+        changed.add(" two")
+        changed.release()
+        assert name.text() == "one two"
+        let (a, b, c, d): (rust.NameRef, rust.NameMut, rust.AnyName, rust.StartedNameAsk) = name.all()
+        assert a.n == 1 && b.n == 2 && c.n == 3 && d.n == 4
+        name.release()
+    }
+}
+
+test "the variants of an object are inside of its type" {
+    provide { rust.Rust } {
+        let naming = rust.Naming.of("one")
+        let other: rust.NamingVariant = naming.other()
+        assert other.n == 5
+        match naming.variant() {
+            .Known(name) => { assert name.text() == "one"; name.release() }
+            .Unknown => { assert false }
+        }
+        let empty: rust.Naming.Variant<rust.Name> = rust.Naming.of("").variant()
+        match empty {
+            .Known(name) => { name.release(); assert false }
+            .Unknown => ()
+        }
+    }
+}
+
+test "an operation is inside of the type of its method" {
+    provide { rust.Rust } {
+        // needs threads
+        let name = rust.Name.new("four")
+        let asked: rust.Name.StartedAsk = name.start_ask()
+        assert (try rust.Rust.Pending.wait_any([asked.pending()], .None)) == .Ok(.Some(0))
+        assert asked.wait() == 4
+        assert rust.wait_any(rust.Place { n: 1 }, rust.Places { n: 2 }, rust.Values { n: 3 }, rust.Pending { n: 4 }) == 10
+        name.release()
+    }
+}
+
+test "what belongs to no type is inside of the service" {
+    provide { rust.Rust } {
+        let row = rust.NamedRow.new<str>(["a", "b"])
+        let first: std.Option<rust.Rust.Place<str>> = row.first()
+        if move first is .Some(place) { place.set("c") }
+        let places: rust.Rust.Places<str> = row.to_change()
+        places.set(1, "d")
+        places.release()
+        let values: rust.Rust.Values<str> = row.all()
+        assert values.len() == 2 && values.get(0) == "c" && values.get(1) == "d"
+        row.release()
+    }
+}

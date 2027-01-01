@@ -438,18 +438,18 @@ priv fn sh_Shelf_large(move x: kinds.Shelf<Large>, mut o: Out) needs { kinds.Rus
 priv fn said_Shelf_large(move x: kinds.Shelf<Large>) -> str needs { kinds.Rust } { let o = Out {}; sh_Shelf_large(move x, mut o); o.all() }
 priv fn sh_Shelf_large_v(x: kinds.Shelf<Large>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { if x.at(i) is .Some(y) { o.value(shown_large(y)) } } }
 priv fn said_Shelf_large_v(x: kinds.Shelf<Large>) -> str needs { kinds.Rust } { let o = Out {}; sh_Shelf_large_v(x, mut o); o.all() }
-priv fn sh_opt_opt_MutT_object(move x: std.Option<std.Option<kinds.Place<kinds.Obj>>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_MutT_object(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_opt_MutT_object(move x: std.Option<std.Option<kinds.Place<kinds.Obj>>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutT_object(move x, mut o); o.all() }
-priv fn sh_opt_opt_MutT_object_v(x: std.Option<std.Option<kinds.Place<kinds.Obj>>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_opt_MutT_object_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_opt_MutT_object_v(x: std.Option<std.Option<kinds.Place<kinds.Obj>>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutT_object_v(x, mut o); o.all() }
-priv fn sh_opt_MutT_object(move x: std.Option<kinds.Place<kinds.Obj>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_MutT_object(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_MutT_object(move x: std.Option<kinds.Place<kinds.Obj>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutT_object(move x, mut o); o.all() }
-priv fn sh_opt_MutT_object_v(x: std.Option<kinds.Place<kinds.Obj>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_MutT_object_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_MutT_object_v(x: std.Option<kinds.Place<kinds.Obj>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutT_object_v(x, mut o); o.all() }
-priv fn sh_MutT_object(move x: kinds.Place<kinds.Obj>, mut o: Out) needs { kinds.Rust } { o.value(shown_object(x.get())); x.release() }
-priv fn said_MutT_object(move x: kinds.Place<kinds.Obj>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutT_object(move x, mut o); o.all() }
-priv fn sh_MutT_object_v(x: kinds.Place<kinds.Obj>, mut o: Out) needs { kinds.Rust } { o.value(shown_object(x.get())) }
-priv fn said_MutT_object_v(x: kinds.Place<kinds.Obj>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutT_object_v(x, mut o); o.all() }
+priv fn sh_opt_opt_MutT_object(move x: std.Option<std.Option<kinds.Rust.Place<kinds.Obj>>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_MutT_object(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_opt_MutT_object(move x: std.Option<std.Option<kinds.Rust.Place<kinds.Obj>>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutT_object(move x, mut o); o.all() }
+priv fn sh_opt_opt_MutT_object_v(x: std.Option<std.Option<kinds.Rust.Place<kinds.Obj>>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_opt_MutT_object_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_opt_MutT_object_v(x: std.Option<std.Option<kinds.Rust.Place<kinds.Obj>>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutT_object_v(x, mut o); o.all() }
+priv fn sh_opt_MutT_object(move x: std.Option<kinds.Rust.Place<kinds.Obj>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_MutT_object(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_MutT_object(move x: std.Option<kinds.Rust.Place<kinds.Obj>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutT_object(move x, mut o); o.all() }
+priv fn sh_opt_MutT_object_v(x: std.Option<kinds.Rust.Place<kinds.Obj>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_MutT_object_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_MutT_object_v(x: std.Option<kinds.Rust.Place<kinds.Obj>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutT_object_v(x, mut o); o.all() }
+priv fn sh_MutT_object(move x: kinds.Rust.Place<kinds.Obj>, mut o: Out) needs { kinds.Rust } { o.value(shown_object(x.get())); x.release() }
+priv fn said_MutT_object(move x: kinds.Rust.Place<kinds.Obj>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutT_object(move x, mut o); o.all() }
+priv fn sh_MutT_object_v(x: kinds.Rust.Place<kinds.Obj>, mut o: Out) needs { kinds.Rust } { o.value(shown_object(x.get())) }
+priv fn said_MutT_object_v(x: kinds.Rust.Place<kinds.Obj>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutT_object_v(x, mut o); o.all() }
 
 priv fn mk_opt_opt_T_object(mut s: Src) -> std.Option<std.Option<kinds.Obj>> needs { kinds.Rust } { if s.some() { .Some(mk_opt_T_object(mut s)) } else { .None } }
 priv fn sh_opt_opt_T_object(move x: std.Option<std.Option<kinds.Obj>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_T_object(move y, mut o) }, .None => o.say("none") } }
@@ -1228,12 +1228,12 @@ priv fn sh_pair_T_u64_wide(move x: (Wide, u64), mut o: Out) needs { kinds.Rust }
 priv fn said_pair_T_u64_wide(move x: (Wide, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_T_u64_wide(move x, mut o); o.all() }
 priv fn sh_pair_T_u64_wide_v(x: (Wide, u64), mut o: Out) needs { kinds.Rust } { sh_T_wide_v(x.0, mut o); sh_u64_wide_v(x.1, mut o) }
 priv fn said_pair_T_u64_wide_v(x: (Wide, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_T_u64_wide_v(x, mut o); o.all() }
-priv fn sh_pair_u64_pair_SliceT_u64_pair_v(x: (u64, (kinds.Values<(Option<str>, u8)>, u64)), mut o: Out) needs { kinds.Rust } { sh_u64_pair_v(x.0, mut o); sh_pair_SliceT_u64_pair_v(x.1, mut o) }
-priv fn said_pair_u64_pair_SliceT_u64_pair_v(x: (u64, (kinds.Values<(Option<str>, u8)>, u64))) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_pair_SliceT_u64_pair_v(x, mut o); o.all() }
-priv fn sh_pair_SliceT_u64_pair_v(x: (kinds.Values<(Option<str>, u8)>, u64), mut o: Out) needs { kinds.Rust } { sh_SliceT_pair_v(x.0, mut o); sh_u64_pair_v(x.1, mut o) }
-priv fn said_pair_SliceT_u64_pair_v(x: (kinds.Values<(Option<str>, u8)>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_SliceT_u64_pair_v(x, mut o); o.all() }
-priv fn sh_SliceT_pair_v(x: kinds.Values<(Option<str>, u8)>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_pair(x.get(i))) } }
-priv fn said_SliceT_pair_v(x: kinds.Values<(Option<str>, u8)>) -> str needs { kinds.Rust } { let o = Out {}; sh_SliceT_pair_v(x, mut o); o.all() }
+priv fn sh_pair_u64_pair_SliceT_u64_pair_v(x: (u64, (kinds.Rust.Values<(Option<str>, u8)>, u64)), mut o: Out) needs { kinds.Rust } { sh_u64_pair_v(x.0, mut o); sh_pair_SliceT_u64_pair_v(x.1, mut o) }
+priv fn said_pair_u64_pair_SliceT_u64_pair_v(x: (u64, (kinds.Rust.Values<(Option<str>, u8)>, u64))) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_pair_SliceT_u64_pair_v(x, mut o); o.all() }
+priv fn sh_pair_SliceT_u64_pair_v(x: (kinds.Rust.Values<(Option<str>, u8)>, u64), mut o: Out) needs { kinds.Rust } { sh_SliceT_pair_v(x.0, mut o); sh_u64_pair_v(x.1, mut o) }
+priv fn said_pair_SliceT_u64_pair_v(x: (kinds.Rust.Values<(Option<str>, u8)>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_SliceT_u64_pair_v(x, mut o); o.all() }
+priv fn sh_SliceT_pair_v(x: kinds.Rust.Values<(Option<str>, u8)>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_pair(x.get(i))) } }
+priv fn said_SliceT_pair_v(x: kinds.Rust.Values<(Option<str>, u8)>) -> str needs { kinds.Rust } { let o = Out {}; sh_SliceT_pair_v(x, mut o); o.all() }
 
 priv fn mk_pair_u64_pair_VecT_u64_pair(mut s: Src) -> (u64, (Vec<(Option<str>, u8)>, u64)) needs { kinds.Rust } { (mk_u64_pair(mut s), mk_pair_VecT_u64_pair(mut s)) }
 priv fn sh_pair_u64_pair_VecT_u64_pair(move x: (u64, (Vec<(Option<str>, u8)>, u64)), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_u64_pair_v(a, mut o); sh_pair_VecT_u64_pair(move b, mut o) }
@@ -1252,12 +1252,12 @@ priv fn sh_VecT_pair(move x: Vec<(Option<str>, u8)>, mut o: Out) needs { kinds.R
 priv fn said_VecT_pair(move x: Vec<(Option<str>, u8)>) -> str needs { kinds.Rust } { let o = Out {}; sh_VecT_pair(move x, mut o); o.all() }
 priv fn sh_VecT_pair_v(x: Vec<(Option<str>, u8)>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for y in x { o.value(shown_pair(y)) } }
 priv fn said_VecT_pair_v(x: Vec<(Option<str>, u8)>) -> str needs { kinds.Rust } { let o = Out {}; sh_VecT_pair_v(x, mut o); o.all() }
-priv fn sh_arr_pair_RefObj_u64_large_v(x: ((kinds.ObjRef, u64), (kinds.ObjRef, u64)), mut o: Out) needs { kinds.Rust } { sh_pair_RefObj_u64_large_v(x.0, mut o); sh_pair_RefObj_u64_large_v(x.1, mut o) }
-priv fn said_arr_pair_RefObj_u64_large_v(x: ((kinds.ObjRef, u64), (kinds.ObjRef, u64))) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_pair_RefObj_u64_large_v(x, mut o); o.all() }
-priv fn sh_pair_RefObj_u64_large_v(x: (kinds.ObjRef, u64), mut o: Out) needs { kinds.Rust } { sh_RefObj_large_v(x.0, mut o); sh_u64_large_v(x.1, mut o) }
-priv fn said_pair_RefObj_u64_large_v(x: (kinds.ObjRef, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_RefObj_u64_large_v(x, mut o); o.all() }
-priv fn sh_RefObj_large_v(x: kinds.ObjRef, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
-priv fn said_RefObj_large_v(x: kinds.ObjRef) -> str needs { kinds.Rust } { let o = Out {}; sh_RefObj_large_v(x, mut o); o.all() }
+priv fn sh_arr_pair_RefObj_u64_large_v(x: ((kinds.Obj.Ref, u64), (kinds.Obj.Ref, u64)), mut o: Out) needs { kinds.Rust } { sh_pair_RefObj_u64_large_v(x.0, mut o); sh_pair_RefObj_u64_large_v(x.1, mut o) }
+priv fn said_arr_pair_RefObj_u64_large_v(x: ((kinds.Obj.Ref, u64), (kinds.Obj.Ref, u64))) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_pair_RefObj_u64_large_v(x, mut o); o.all() }
+priv fn sh_pair_RefObj_u64_large_v(x: (kinds.Obj.Ref, u64), mut o: Out) needs { kinds.Rust } { sh_RefObj_large_v(x.0, mut o); sh_u64_large_v(x.1, mut o) }
+priv fn said_pair_RefObj_u64_large_v(x: (kinds.Obj.Ref, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_RefObj_u64_large_v(x, mut o); o.all() }
+priv fn sh_RefObj_large_v(x: kinds.Obj.Ref, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
+priv fn said_RefObj_large_v(x: kinds.Obj.Ref) -> str needs { kinds.Rust } { let o = Out {}; sh_RefObj_large_v(x, mut o); o.all() }
 
 priv fn mk_arr_pair_Obj_u64_large(mut s: Src) -> ((kinds.Obj, u64), (kinds.Obj, u64)) needs { kinds.Rust } { (mk_pair_Obj_u64_large(mut s), mk_pair_Obj_u64_large(mut s)) }
 priv fn sh_arr_pair_Obj_u64_large(move x: ((kinds.Obj, u64), (kinds.Obj, u64)), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_pair_Obj_u64_large(move a, mut o); sh_pair_Obj_u64_large(move b, mut o) }
@@ -1276,18 +1276,18 @@ priv fn sh_Obj_large(move x: kinds.Obj, mut o: Out) needs { kinds.Rust } { o.say
 priv fn said_Obj_large(move x: kinds.Obj) -> str needs { kinds.Rust } { let o = Out {}; sh_Obj_large(move x, mut o); o.all() }
 priv fn sh_Obj_large_v(x: kinds.Obj, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
 priv fn said_Obj_large_v(x: kinds.Obj) -> str needs { kinds.Rust } { let o = Out {}; sh_Obj_large_v(x, mut o); o.all() }
-priv fn sh_opt_opt_MutObj_object(move x: std.Option<std.Option<kinds.ObjMut>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_MutObj_object(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_opt_MutObj_object(move x: std.Option<std.Option<kinds.ObjMut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_object(move x, mut o); o.all() }
-priv fn sh_opt_opt_MutObj_object_v(x: std.Option<std.Option<kinds.ObjMut>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_opt_MutObj_object_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_opt_MutObj_object_v(x: std.Option<std.Option<kinds.ObjMut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_object_v(x, mut o); o.all() }
-priv fn sh_opt_MutObj_object(move x: std.Option<kinds.ObjMut>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_MutObj_object(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_MutObj_object(move x: std.Option<kinds.ObjMut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_object(move x, mut o); o.all() }
-priv fn sh_opt_MutObj_object_v(x: std.Option<kinds.ObjMut>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_MutObj_object_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_MutObj_object_v(x: std.Option<kinds.ObjMut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_object_v(x, mut o); o.all() }
-priv fn sh_MutObj_object(move x: kinds.ObjMut, mut o: Out) needs { kinds.Rust } { o.say(x.name()); x.release() }
-priv fn said_MutObj_object(move x: kinds.ObjMut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_object(move x, mut o); o.all() }
-priv fn sh_MutObj_object_v(x: kinds.ObjMut, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
-priv fn said_MutObj_object_v(x: kinds.ObjMut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_object_v(x, mut o); o.all() }
+priv fn sh_opt_opt_MutObj_object(move x: std.Option<std.Option<kinds.Obj.Mut>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_MutObj_object(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_opt_MutObj_object(move x: std.Option<std.Option<kinds.Obj.Mut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_object(move x, mut o); o.all() }
+priv fn sh_opt_opt_MutObj_object_v(x: std.Option<std.Option<kinds.Obj.Mut>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_opt_MutObj_object_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_opt_MutObj_object_v(x: std.Option<std.Option<kinds.Obj.Mut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_object_v(x, mut o); o.all() }
+priv fn sh_opt_MutObj_object(move x: std.Option<kinds.Obj.Mut>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_MutObj_object(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_MutObj_object(move x: std.Option<kinds.Obj.Mut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_object(move x, mut o); o.all() }
+priv fn sh_opt_MutObj_object_v(x: std.Option<kinds.Obj.Mut>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_MutObj_object_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_MutObj_object_v(x: std.Option<kinds.Obj.Mut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_object_v(x, mut o); o.all() }
+priv fn sh_MutObj_object(move x: kinds.Obj.Mut, mut o: Out) needs { kinds.Rust } { o.say(x.name()); x.release() }
+priv fn said_MutObj_object(move x: kinds.Obj.Mut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_object(move x, mut o); o.all() }
+priv fn sh_MutObj_object_v(x: kinds.Obj.Mut, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
+priv fn said_MutObj_object_v(x: kinds.Obj.Mut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_object_v(x, mut o); o.all() }
 
 priv fn mk_opt_opt_Obj_object(mut s: Src) -> std.Option<std.Option<kinds.Obj>> needs { kinds.Rust } { if s.some() { .Some(mk_opt_Obj_object(mut s)) } else { .None } }
 priv fn sh_opt_opt_Obj_object(move x: std.Option<std.Option<kinds.Obj>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_Obj_object(move y, mut o) }, .None => o.say("none") } }
@@ -1352,10 +1352,10 @@ priv fn sh_Roll_text(move x: kinds.Roll<str>, mut o: Out) needs { kinds.Rust } {
 priv fn said_Roll_text(move x: kinds.Roll<str>) -> str needs { kinds.Rust } { let o = Out {}; sh_Roll_text(move x, mut o); o.all() }
 priv fn sh_Roll_text_v(x: kinds.Roll<str>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { if x.at(i) is .Some(y) { o.value(shown_text(y)) } } }
 priv fn said_Roll_text_v(x: kinds.Roll<str>) -> str needs { kinds.Rust } { let o = Out {}; sh_Roll_text_v(x, mut o); o.all() }
-priv fn sh_opt_SliceT_wide_v(x: std.Option<kinds.Values<Wide>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_SliceT_wide_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_SliceT_wide_v(x: std.Option<kinds.Values<Wide>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_SliceT_wide_v(x, mut o); o.all() }
-priv fn sh_SliceT_wide_v(x: kinds.Values<Wide>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_wide(x.get(i))) } }
-priv fn said_SliceT_wide_v(x: kinds.Values<Wide>) -> str needs { kinds.Rust } { let o = Out {}; sh_SliceT_wide_v(x, mut o); o.all() }
+priv fn sh_opt_SliceT_wide_v(x: std.Option<kinds.Rust.Values<Wide>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_SliceT_wide_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_SliceT_wide_v(x: std.Option<kinds.Rust.Values<Wide>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_SliceT_wide_v(x, mut o); o.all() }
+priv fn sh_SliceT_wide_v(x: kinds.Rust.Values<Wide>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_wide(x.get(i))) } }
+priv fn said_SliceT_wide_v(x: kinds.Rust.Values<Wide>) -> str needs { kinds.Rust } { let o = Out {}; sh_SliceT_wide_v(x, mut o); o.all() }
 
 priv fn mk_opt_VecT_wide(mut s: Src) -> std.Option<Vec<Wide>> needs { kinds.Rust } { if s.some() { .Some(mk_VecT_wide(mut s)) } else { .None } }
 priv fn sh_opt_VecT_wide(move x: std.Option<Vec<Wide>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_VecT_wide(move y, mut o) }, .None => o.say("none") } }
@@ -1372,10 +1372,10 @@ priv fn sh_opt_Roll_large(move x: std.Option<kinds.Roll<Large>>, mut o: Out) nee
 priv fn said_opt_Roll_large(move x: std.Option<kinds.Roll<Large>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_Roll_large(move x, mut o); o.all() }
 priv fn sh_opt_Roll_large_v(x: std.Option<kinds.Roll<Large>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_Roll_large_v(y, mut o) }, .None => o.say("none") } }
 priv fn said_opt_Roll_large_v(x: std.Option<kinds.Roll<Large>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_Roll_large_v(x, mut o); o.all() }
-priv fn sh_opt_RefObj_wide_v(x: std.Option<kinds.ObjRef>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_RefObj_wide_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_RefObj_wide_v(x: std.Option<kinds.ObjRef>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_RefObj_wide_v(x, mut o); o.all() }
-priv fn sh_RefObj_wide_v(x: kinds.ObjRef, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
-priv fn said_RefObj_wide_v(x: kinds.ObjRef) -> str needs { kinds.Rust } { let o = Out {}; sh_RefObj_wide_v(x, mut o); o.all() }
+priv fn sh_opt_RefObj_wide_v(x: std.Option<kinds.Obj.Ref>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_RefObj_wide_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_RefObj_wide_v(x: std.Option<kinds.Obj.Ref>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_RefObj_wide_v(x, mut o); o.all() }
+priv fn sh_RefObj_wide_v(x: kinds.Obj.Ref, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
+priv fn said_RefObj_wide_v(x: kinds.Obj.Ref) -> str needs { kinds.Rust } { let o = Out {}; sh_RefObj_wide_v(x, mut o); o.all() }
 
 priv fn mk_arr_opt_u64_odd(mut s: Src) -> [std.Option<u64>; 2] needs { kinds.Rust } { [mk_opt_u64_odd(mut s), mk_opt_u64_odd(mut s)] }
 priv fn sh_arr_opt_u64_odd_v(x: [std.Option<u64>; 2], mut o: Out) needs { kinds.Rust } { sh_opt_u64_odd_v(x[0], mut o); sh_opt_u64_odd_v(x[1], mut o) }
@@ -2054,12 +2054,12 @@ priv fn sh_pair_u64_T_pair(move x: (u64, (Option<str>, u8)), mut o: Out) needs {
 priv fn said_pair_u64_T_pair(move x: (u64, (Option<str>, u8))) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_T_pair(move x, mut o); o.all() }
 priv fn sh_pair_u64_T_pair_v(x: (u64, (Option<str>, u8)), mut o: Out) needs { kinds.Rust } { sh_u64_pair_v(x.0, mut o); sh_T_pair_v(x.1, mut o) }
 priv fn said_pair_u64_T_pair_v(x: (u64, (Option<str>, u8))) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_T_pair_v(x, mut o); o.all() }
-priv fn sh_opt_pair_u64_SliceT_text_v(x: std.Option<(u64, kinds.Values<str>)>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_pair_u64_SliceT_text_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_pair_u64_SliceT_text_v(x: std.Option<(u64, kinds.Values<str>)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_u64_SliceT_text_v(x, mut o); o.all() }
-priv fn sh_pair_u64_SliceT_text_v(x: (u64, kinds.Values<str>), mut o: Out) needs { kinds.Rust } { sh_u64_text_v(x.0, mut o); sh_SliceT_text_v(x.1, mut o) }
-priv fn said_pair_u64_SliceT_text_v(x: (u64, kinds.Values<str>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_SliceT_text_v(x, mut o); o.all() }
-priv fn sh_SliceT_text_v(x: kinds.Values<str>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_text(x.get(i))) } }
-priv fn said_SliceT_text_v(x: kinds.Values<str>) -> str needs { kinds.Rust } { let o = Out {}; sh_SliceT_text_v(x, mut o); o.all() }
+priv fn sh_opt_pair_u64_SliceT_text_v(x: std.Option<(u64, kinds.Rust.Values<str>)>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_pair_u64_SliceT_text_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_pair_u64_SliceT_text_v(x: std.Option<(u64, kinds.Rust.Values<str>)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_u64_SliceT_text_v(x, mut o); o.all() }
+priv fn sh_pair_u64_SliceT_text_v(x: (u64, kinds.Rust.Values<str>), mut o: Out) needs { kinds.Rust } { sh_u64_text_v(x.0, mut o); sh_SliceT_text_v(x.1, mut o) }
+priv fn said_pair_u64_SliceT_text_v(x: (u64, kinds.Rust.Values<str>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_SliceT_text_v(x, mut o); o.all() }
+priv fn sh_SliceT_text_v(x: kinds.Rust.Values<str>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_text(x.get(i))) } }
+priv fn said_SliceT_text_v(x: kinds.Rust.Values<str>) -> str needs { kinds.Rust } { let o = Out {}; sh_SliceT_text_v(x, mut o); o.all() }
 
 priv fn mk_opt_pair_u64_VecT_text(mut s: Src) -> std.Option<(u64, Vec<str>)> needs { kinds.Rust } { if s.some() { .Some(mk_pair_u64_VecT_text(mut s)) } else { .None } }
 priv fn sh_opt_pair_u64_VecT_text(move x: std.Option<(u64, Vec<str>)>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_pair_u64_VecT_text(move y, mut o) }, .None => o.say("none") } }
@@ -2072,10 +2072,10 @@ priv fn sh_pair_u64_VecT_text(move x: (u64, Vec<str>), mut o: Out) needs { kinds
 priv fn said_pair_u64_VecT_text(move x: (u64, Vec<str>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_VecT_text(move x, mut o); o.all() }
 priv fn sh_pair_u64_VecT_text_v(x: (u64, Vec<str>), mut o: Out) needs { kinds.Rust } { sh_u64_text_v(x.0, mut o); sh_VecT_text_v(x.1, mut o) }
 priv fn said_pair_u64_VecT_text_v(x: (u64, Vec<str>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_VecT_text_v(x, mut o); o.all() }
-priv fn sh_pair_arr_SliceT_u64_text_v(x: ((kinds.Values<str>, kinds.Values<str>), u64), mut o: Out) needs { kinds.Rust } { sh_arr_SliceT_text_v(x.0, mut o); sh_u64_text_v(x.1, mut o) }
-priv fn said_pair_arr_SliceT_u64_text_v(x: ((kinds.Values<str>, kinds.Values<str>), u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_arr_SliceT_u64_text_v(x, mut o); o.all() }
-priv fn sh_arr_SliceT_text_v(x: (kinds.Values<str>, kinds.Values<str>), mut o: Out) needs { kinds.Rust } { sh_SliceT_text_v(x.0, mut o); sh_SliceT_text_v(x.1, mut o) }
-priv fn said_arr_SliceT_text_v(x: (kinds.Values<str>, kinds.Values<str>)) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_SliceT_text_v(x, mut o); o.all() }
+priv fn sh_pair_arr_SliceT_u64_text_v(x: ((kinds.Rust.Values<str>, kinds.Rust.Values<str>), u64), mut o: Out) needs { kinds.Rust } { sh_arr_SliceT_text_v(x.0, mut o); sh_u64_text_v(x.1, mut o) }
+priv fn said_pair_arr_SliceT_u64_text_v(x: ((kinds.Rust.Values<str>, kinds.Rust.Values<str>), u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_arr_SliceT_u64_text_v(x, mut o); o.all() }
+priv fn sh_arr_SliceT_text_v(x: (kinds.Rust.Values<str>, kinds.Rust.Values<str>), mut o: Out) needs { kinds.Rust } { sh_SliceT_text_v(x.0, mut o); sh_SliceT_text_v(x.1, mut o) }
+priv fn said_arr_SliceT_text_v(x: (kinds.Rust.Values<str>, kinds.Rust.Values<str>)) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_SliceT_text_v(x, mut o); o.all() }
 
 priv fn mk_pair_arr_VecT_u64_text(mut s: Src) -> ([Vec<str>; 2], u64) needs { kinds.Rust } { (mk_arr_VecT_text(mut s), mk_u64_text(mut s)) }
 priv fn sh_pair_arr_VecT_u64_text(move x: ([Vec<str>; 2], u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_arr_VecT_text(move a, mut o); sh_u64_text_v(b, mut o) }
@@ -2124,12 +2124,12 @@ priv fn sh_pair_u64_Roll_wide(move x: (u64, kinds.Roll<Wide>), mut o: Out) needs
 priv fn said_pair_u64_Roll_wide(move x: (u64, kinds.Roll<Wide>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_Roll_wide(move x, mut o); o.all() }
 priv fn sh_pair_u64_Roll_wide_v(x: (u64, kinds.Roll<Wide>), mut o: Out) needs { kinds.Rust } { sh_u64_wide_v(x.0, mut o); sh_Roll_wide_v(x.1, mut o) }
 priv fn said_pair_u64_Roll_wide_v(x: (u64, kinds.Roll<Wide>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_Roll_wide_v(x, mut o); o.all() }
-priv fn sh_opt_pair_u64_RefObj_object_v(x: std.Option<(u64, kinds.ObjRef)>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_pair_u64_RefObj_object_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_pair_u64_RefObj_object_v(x: std.Option<(u64, kinds.ObjRef)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_u64_RefObj_object_v(x, mut o); o.all() }
-priv fn sh_pair_u64_RefObj_object_v(x: (u64, kinds.ObjRef), mut o: Out) needs { kinds.Rust } { sh_u64_object_v(x.0, mut o); sh_RefObj_object_v(x.1, mut o) }
-priv fn said_pair_u64_RefObj_object_v(x: (u64, kinds.ObjRef)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_RefObj_object_v(x, mut o); o.all() }
-priv fn sh_RefObj_object_v(x: kinds.ObjRef, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
-priv fn said_RefObj_object_v(x: kinds.ObjRef) -> str needs { kinds.Rust } { let o = Out {}; sh_RefObj_object_v(x, mut o); o.all() }
+priv fn sh_opt_pair_u64_RefObj_object_v(x: std.Option<(u64, kinds.Obj.Ref)>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_pair_u64_RefObj_object_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_pair_u64_RefObj_object_v(x: std.Option<(u64, kinds.Obj.Ref)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_u64_RefObj_object_v(x, mut o); o.all() }
+priv fn sh_pair_u64_RefObj_object_v(x: (u64, kinds.Obj.Ref), mut o: Out) needs { kinds.Rust } { sh_u64_object_v(x.0, mut o); sh_RefObj_object_v(x.1, mut o) }
+priv fn said_pair_u64_RefObj_object_v(x: (u64, kinds.Obj.Ref)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_RefObj_object_v(x, mut o); o.all() }
+priv fn sh_RefObj_object_v(x: kinds.Obj.Ref, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
+priv fn said_RefObj_object_v(x: kinds.Obj.Ref) -> str needs { kinds.Rust } { let o = Out {}; sh_RefObj_object_v(x, mut o); o.all() }
 
 priv fn mk_opt_pair_u64_Obj_object(mut s: Src) -> std.Option<(u64, kinds.Obj)> needs { kinds.Rust } { if s.some() { .Some(mk_pair_u64_Obj_object(mut s)) } else { .None } }
 priv fn sh_opt_pair_u64_Obj_object(move x: std.Option<(u64, kinds.Obj)>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_pair_u64_Obj_object(move y, mut o) }, .None => o.say("none") } }
@@ -2142,12 +2142,12 @@ priv fn sh_pair_u64_Obj_object(move x: (u64, kinds.Obj), mut o: Out) needs { kin
 priv fn said_pair_u64_Obj_object(move x: (u64, kinds.Obj)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_Obj_object(move x, mut o); o.all() }
 priv fn sh_pair_u64_Obj_object_v(x: (u64, kinds.Obj), mut o: Out) needs { kinds.Rust } { sh_u64_object_v(x.0, mut o); sh_Obj_object_v(x.1, mut o) }
 priv fn said_pair_u64_Obj_object_v(x: (u64, kinds.Obj)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_Obj_object_v(x, mut o); o.all() }
-priv fn sh_pair_arr_RefObj_u64_text_v(x: ((kinds.ObjRef, kinds.ObjRef), u64), mut o: Out) needs { kinds.Rust } { sh_arr_RefObj_text_v(x.0, mut o); sh_u64_text_v(x.1, mut o) }
-priv fn said_pair_arr_RefObj_u64_text_v(x: ((kinds.ObjRef, kinds.ObjRef), u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_arr_RefObj_u64_text_v(x, mut o); o.all() }
-priv fn sh_arr_RefObj_text_v(x: (kinds.ObjRef, kinds.ObjRef), mut o: Out) needs { kinds.Rust } { sh_RefObj_text_v(x.0, mut o); sh_RefObj_text_v(x.1, mut o) }
-priv fn said_arr_RefObj_text_v(x: (kinds.ObjRef, kinds.ObjRef)) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_RefObj_text_v(x, mut o); o.all() }
-priv fn sh_RefObj_text_v(x: kinds.ObjRef, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
-priv fn said_RefObj_text_v(x: kinds.ObjRef) -> str needs { kinds.Rust } { let o = Out {}; sh_RefObj_text_v(x, mut o); o.all() }
+priv fn sh_pair_arr_RefObj_u64_text_v(x: ((kinds.Obj.Ref, kinds.Obj.Ref), u64), mut o: Out) needs { kinds.Rust } { sh_arr_RefObj_text_v(x.0, mut o); sh_u64_text_v(x.1, mut o) }
+priv fn said_pair_arr_RefObj_u64_text_v(x: ((kinds.Obj.Ref, kinds.Obj.Ref), u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_arr_RefObj_u64_text_v(x, mut o); o.all() }
+priv fn sh_arr_RefObj_text_v(x: (kinds.Obj.Ref, kinds.Obj.Ref), mut o: Out) needs { kinds.Rust } { sh_RefObj_text_v(x.0, mut o); sh_RefObj_text_v(x.1, mut o) }
+priv fn said_arr_RefObj_text_v(x: (kinds.Obj.Ref, kinds.Obj.Ref)) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_RefObj_text_v(x, mut o); o.all() }
+priv fn sh_RefObj_text_v(x: kinds.Obj.Ref, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
+priv fn said_RefObj_text_v(x: kinds.Obj.Ref) -> str needs { kinds.Rust } { let o = Out {}; sh_RefObj_text_v(x, mut o); o.all() }
 
 priv fn mk_pair_arr_Obj_u64_text(mut s: Src) -> ((kinds.Obj, kinds.Obj), u64) needs { kinds.Rust } { (mk_arr_Obj_text(mut s), mk_u64_text(mut s)) }
 priv fn sh_pair_arr_Obj_u64_text(move x: ((kinds.Obj, kinds.Obj), u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_arr_Obj_text(move a, mut o); sh_u64_text_v(b, mut o) }
@@ -2166,18 +2166,18 @@ priv fn sh_Obj_text(move x: kinds.Obj, mut o: Out) needs { kinds.Rust } { o.say(
 priv fn said_Obj_text(move x: kinds.Obj) -> str needs { kinds.Rust } { let o = Out {}; sh_Obj_text(move x, mut o); o.all() }
 priv fn sh_Obj_text_v(x: kinds.Obj, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
 priv fn said_Obj_text_v(x: kinds.Obj) -> str needs { kinds.Rust } { let o = Out {}; sh_Obj_text_v(x, mut o); o.all() }
-priv fn sh_opt_opt_MutT_pair(move x: std.Option<std.Option<kinds.Place<(Option<str>, u8)>>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_MutT_pair(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_opt_MutT_pair(move x: std.Option<std.Option<kinds.Place<(Option<str>, u8)>>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutT_pair(move x, mut o); o.all() }
-priv fn sh_opt_opt_MutT_pair_v(x: std.Option<std.Option<kinds.Place<(Option<str>, u8)>>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_opt_MutT_pair_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_opt_MutT_pair_v(x: std.Option<std.Option<kinds.Place<(Option<str>, u8)>>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutT_pair_v(x, mut o); o.all() }
-priv fn sh_opt_MutT_pair(move x: std.Option<kinds.Place<(Option<str>, u8)>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_MutT_pair(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_MutT_pair(move x: std.Option<kinds.Place<(Option<str>, u8)>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutT_pair(move x, mut o); o.all() }
-priv fn sh_opt_MutT_pair_v(x: std.Option<kinds.Place<(Option<str>, u8)>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_MutT_pair_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_MutT_pair_v(x: std.Option<kinds.Place<(Option<str>, u8)>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutT_pair_v(x, mut o); o.all() }
-priv fn sh_MutT_pair(move x: kinds.Place<(Option<str>, u8)>, mut o: Out) needs { kinds.Rust } { o.value(shown_pair(x.get())); x.release() }
-priv fn said_MutT_pair(move x: kinds.Place<(Option<str>, u8)>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutT_pair(move x, mut o); o.all() }
-priv fn sh_MutT_pair_v(x: kinds.Place<(Option<str>, u8)>, mut o: Out) needs { kinds.Rust } { o.value(shown_pair(x.get())) }
-priv fn said_MutT_pair_v(x: kinds.Place<(Option<str>, u8)>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutT_pair_v(x, mut o); o.all() }
+priv fn sh_opt_opt_MutT_pair(move x: std.Option<std.Option<kinds.Rust.Place<(Option<str>, u8)>>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_MutT_pair(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_opt_MutT_pair(move x: std.Option<std.Option<kinds.Rust.Place<(Option<str>, u8)>>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutT_pair(move x, mut o); o.all() }
+priv fn sh_opt_opt_MutT_pair_v(x: std.Option<std.Option<kinds.Rust.Place<(Option<str>, u8)>>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_opt_MutT_pair_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_opt_MutT_pair_v(x: std.Option<std.Option<kinds.Rust.Place<(Option<str>, u8)>>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutT_pair_v(x, mut o); o.all() }
+priv fn sh_opt_MutT_pair(move x: std.Option<kinds.Rust.Place<(Option<str>, u8)>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_MutT_pair(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_MutT_pair(move x: std.Option<kinds.Rust.Place<(Option<str>, u8)>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutT_pair(move x, mut o); o.all() }
+priv fn sh_opt_MutT_pair_v(x: std.Option<kinds.Rust.Place<(Option<str>, u8)>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_MutT_pair_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_MutT_pair_v(x: std.Option<kinds.Rust.Place<(Option<str>, u8)>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutT_pair_v(x, mut o); o.all() }
+priv fn sh_MutT_pair(move x: kinds.Rust.Place<(Option<str>, u8)>, mut o: Out) needs { kinds.Rust } { o.value(shown_pair(x.get())); x.release() }
+priv fn said_MutT_pair(move x: kinds.Rust.Place<(Option<str>, u8)>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutT_pair(move x, mut o); o.all() }
+priv fn sh_MutT_pair_v(x: kinds.Rust.Place<(Option<str>, u8)>, mut o: Out) needs { kinds.Rust } { o.value(shown_pair(x.get())) }
+priv fn said_MutT_pair_v(x: kinds.Rust.Place<(Option<str>, u8)>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutT_pair_v(x, mut o); o.all() }
 
 priv fn mk_opt_opt_T_pair(mut s: Src) -> std.Option<std.Option<(Option<str>, u8)>> needs { kinds.Rust } { if s.some() { .Some(mk_opt_T_pair(mut s)) } else { .None } }
 priv fn sh_opt_opt_T_pair(move x: std.Option<std.Option<(Option<str>, u8)>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_T_pair(move y, mut o) }, .None => o.say("none") } }
@@ -2190,14 +2190,14 @@ priv fn sh_opt_T_pair(move x: std.Option<(Option<str>, u8)>, mut o: Out) needs {
 priv fn said_opt_T_pair(move x: std.Option<(Option<str>, u8)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_T_pair(move x, mut o); o.all() }
 priv fn sh_opt_T_pair_v(x: std.Option<(Option<str>, u8)>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_T_pair_v(y, mut o) }, .None => o.say("none") } }
 priv fn said_opt_T_pair_v(x: std.Option<(Option<str>, u8)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_T_pair_v(x, mut o); o.all() }
-priv fn sh_opt_pair_MutT_u64_object(move x: std.Option<(kinds.Place<kinds.Obj>, u64)>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_pair_MutT_u64_object(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_pair_MutT_u64_object(move x: std.Option<(kinds.Place<kinds.Obj>, u64)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_MutT_u64_object(move x, mut o); o.all() }
-priv fn sh_opt_pair_MutT_u64_object_v(x: std.Option<(kinds.Place<kinds.Obj>, u64)>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_pair_MutT_u64_object_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_pair_MutT_u64_object_v(x: std.Option<(kinds.Place<kinds.Obj>, u64)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_MutT_u64_object_v(x, mut o); o.all() }
-priv fn sh_pair_MutT_u64_object(move x: (kinds.Place<kinds.Obj>, u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_MutT_object(move a, mut o); sh_u64_object_v(b, mut o) }
-priv fn said_pair_MutT_u64_object(move x: (kinds.Place<kinds.Obj>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_MutT_u64_object(move x, mut o); o.all() }
-priv fn sh_pair_MutT_u64_object_v(x: (kinds.Place<kinds.Obj>, u64), mut o: Out) needs { kinds.Rust } { sh_MutT_object_v(x.0, mut o); sh_u64_object_v(x.1, mut o) }
-priv fn said_pair_MutT_u64_object_v(x: (kinds.Place<kinds.Obj>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_MutT_u64_object_v(x, mut o); o.all() }
+priv fn sh_opt_pair_MutT_u64_object(move x: std.Option<(kinds.Rust.Place<kinds.Obj>, u64)>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_pair_MutT_u64_object(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_pair_MutT_u64_object(move x: std.Option<(kinds.Rust.Place<kinds.Obj>, u64)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_MutT_u64_object(move x, mut o); o.all() }
+priv fn sh_opt_pair_MutT_u64_object_v(x: std.Option<(kinds.Rust.Place<kinds.Obj>, u64)>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_pair_MutT_u64_object_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_pair_MutT_u64_object_v(x: std.Option<(kinds.Rust.Place<kinds.Obj>, u64)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_MutT_u64_object_v(x, mut o); o.all() }
+priv fn sh_pair_MutT_u64_object(move x: (kinds.Rust.Place<kinds.Obj>, u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_MutT_object(move a, mut o); sh_u64_object_v(b, mut o) }
+priv fn said_pair_MutT_u64_object(move x: (kinds.Rust.Place<kinds.Obj>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_MutT_u64_object(move x, mut o); o.all() }
+priv fn sh_pair_MutT_u64_object_v(x: (kinds.Rust.Place<kinds.Obj>, u64), mut o: Out) needs { kinds.Rust } { sh_MutT_object_v(x.0, mut o); sh_u64_object_v(x.1, mut o) }
+priv fn said_pair_MutT_u64_object_v(x: (kinds.Rust.Place<kinds.Obj>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_MutT_u64_object_v(x, mut o); o.all() }
 
 priv fn mk_opt_pair_T_u64_object(mut s: Src) -> std.Option<(kinds.Obj, u64)> needs { kinds.Rust } { if s.some() { .Some(mk_pair_T_u64_object(mut s)) } else { .None } }
 priv fn sh_opt_pair_T_u64_object(move x: std.Option<(kinds.Obj, u64)>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_pair_T_u64_object(move y, mut o) }, .None => o.say("none") } }
@@ -2210,18 +2210,18 @@ priv fn sh_pair_T_u64_object(move x: (kinds.Obj, u64), mut o: Out) needs { kinds
 priv fn said_pair_T_u64_object(move x: (kinds.Obj, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_T_u64_object(move x, mut o); o.all() }
 priv fn sh_pair_T_u64_object_v(x: (kinds.Obj, u64), mut o: Out) needs { kinds.Rust } { sh_T_object_v(x.0, mut o); sh_u64_object_v(x.1, mut o) }
 priv fn said_pair_T_u64_object_v(x: (kinds.Obj, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_T_u64_object_v(x, mut o); o.all() }
-priv fn sh_opt_pair_u64_MutT_odd(move x: std.Option<(u64, kinds.Place<Odd>)>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_pair_u64_MutT_odd(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_pair_u64_MutT_odd(move x: std.Option<(u64, kinds.Place<Odd>)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_u64_MutT_odd(move x, mut o); o.all() }
-priv fn sh_opt_pair_u64_MutT_odd_v(x: std.Option<(u64, kinds.Place<Odd>)>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_pair_u64_MutT_odd_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_pair_u64_MutT_odd_v(x: std.Option<(u64, kinds.Place<Odd>)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_u64_MutT_odd_v(x, mut o); o.all() }
-priv fn sh_pair_u64_MutT_odd(move x: (u64, kinds.Place<Odd>), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_u64_odd_v(a, mut o); sh_MutT_odd(move b, mut o) }
-priv fn said_pair_u64_MutT_odd(move x: (u64, kinds.Place<Odd>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_MutT_odd(move x, mut o); o.all() }
-priv fn sh_pair_u64_MutT_odd_v(x: (u64, kinds.Place<Odd>), mut o: Out) needs { kinds.Rust } { sh_u64_odd_v(x.0, mut o); sh_MutT_odd_v(x.1, mut o) }
-priv fn said_pair_u64_MutT_odd_v(x: (u64, kinds.Place<Odd>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_MutT_odd_v(x, mut o); o.all() }
-priv fn sh_MutT_odd(move x: kinds.Place<Odd>, mut o: Out) needs { kinds.Rust } { o.value(shown_odd(x.get())); x.release() }
-priv fn said_MutT_odd(move x: kinds.Place<Odd>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutT_odd(move x, mut o); o.all() }
-priv fn sh_MutT_odd_v(x: kinds.Place<Odd>, mut o: Out) needs { kinds.Rust } { o.value(shown_odd(x.get())) }
-priv fn said_MutT_odd_v(x: kinds.Place<Odd>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutT_odd_v(x, mut o); o.all() }
+priv fn sh_opt_pair_u64_MutT_odd(move x: std.Option<(u64, kinds.Rust.Place<Odd>)>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_pair_u64_MutT_odd(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_pair_u64_MutT_odd(move x: std.Option<(u64, kinds.Rust.Place<Odd>)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_u64_MutT_odd(move x, mut o); o.all() }
+priv fn sh_opt_pair_u64_MutT_odd_v(x: std.Option<(u64, kinds.Rust.Place<Odd>)>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_pair_u64_MutT_odd_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_pair_u64_MutT_odd_v(x: std.Option<(u64, kinds.Rust.Place<Odd>)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_u64_MutT_odd_v(x, mut o); o.all() }
+priv fn sh_pair_u64_MutT_odd(move x: (u64, kinds.Rust.Place<Odd>), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_u64_odd_v(a, mut o); sh_MutT_odd(move b, mut o) }
+priv fn said_pair_u64_MutT_odd(move x: (u64, kinds.Rust.Place<Odd>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_MutT_odd(move x, mut o); o.all() }
+priv fn sh_pair_u64_MutT_odd_v(x: (u64, kinds.Rust.Place<Odd>), mut o: Out) needs { kinds.Rust } { sh_u64_odd_v(x.0, mut o); sh_MutT_odd_v(x.1, mut o) }
+priv fn said_pair_u64_MutT_odd_v(x: (u64, kinds.Rust.Place<Odd>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_MutT_odd_v(x, mut o); o.all() }
+priv fn sh_MutT_odd(move x: kinds.Rust.Place<Odd>, mut o: Out) needs { kinds.Rust } { o.value(shown_odd(x.get())); x.release() }
+priv fn said_MutT_odd(move x: kinds.Rust.Place<Odd>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutT_odd(move x, mut o); o.all() }
+priv fn sh_MutT_odd_v(x: kinds.Rust.Place<Odd>, mut o: Out) needs { kinds.Rust } { o.value(shown_odd(x.get())) }
+priv fn said_MutT_odd_v(x: kinds.Rust.Place<Odd>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutT_odd_v(x, mut o); o.all() }
 
 priv fn mk_opt_pair_u64_T_odd(mut s: Src) -> std.Option<(u64, Odd)> needs { kinds.Rust } { if s.some() { .Some(mk_pair_u64_T_odd(mut s)) } else { .None } }
 priv fn sh_opt_pair_u64_T_odd(move x: std.Option<(u64, Odd)>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_pair_u64_T_odd(move y, mut o) }, .None => o.say("none") } }
@@ -2234,18 +2234,18 @@ priv fn sh_pair_u64_T_odd(move x: (u64, Odd), mut o: Out) needs { kinds.Rust } {
 priv fn said_pair_u64_T_odd(move x: (u64, Odd)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_T_odd(move x, mut o); o.all() }
 priv fn sh_pair_u64_T_odd_v(x: (u64, Odd), mut o: Out) needs { kinds.Rust } { sh_u64_odd_v(x.0, mut o); sh_T_odd_v(x.1, mut o) }
 priv fn said_pair_u64_T_odd_v(x: (u64, Odd)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_T_odd_v(x, mut o); o.all() }
-priv fn sh_opt_opt_MutObj_text(move x: std.Option<std.Option<kinds.ObjMut>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_MutObj_text(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_opt_MutObj_text(move x: std.Option<std.Option<kinds.ObjMut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_text(move x, mut o); o.all() }
-priv fn sh_opt_opt_MutObj_text_v(x: std.Option<std.Option<kinds.ObjMut>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_opt_MutObj_text_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_opt_MutObj_text_v(x: std.Option<std.Option<kinds.ObjMut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_text_v(x, mut o); o.all() }
-priv fn sh_opt_MutObj_text(move x: std.Option<kinds.ObjMut>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_MutObj_text(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_MutObj_text(move x: std.Option<kinds.ObjMut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_text(move x, mut o); o.all() }
-priv fn sh_opt_MutObj_text_v(x: std.Option<kinds.ObjMut>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_MutObj_text_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_MutObj_text_v(x: std.Option<kinds.ObjMut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_text_v(x, mut o); o.all() }
-priv fn sh_MutObj_text(move x: kinds.ObjMut, mut o: Out) needs { kinds.Rust } { o.say(x.name()); x.release() }
-priv fn said_MutObj_text(move x: kinds.ObjMut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_text(move x, mut o); o.all() }
-priv fn sh_MutObj_text_v(x: kinds.ObjMut, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
-priv fn said_MutObj_text_v(x: kinds.ObjMut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_text_v(x, mut o); o.all() }
+priv fn sh_opt_opt_MutObj_text(move x: std.Option<std.Option<kinds.Obj.Mut>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_MutObj_text(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_opt_MutObj_text(move x: std.Option<std.Option<kinds.Obj.Mut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_text(move x, mut o); o.all() }
+priv fn sh_opt_opt_MutObj_text_v(x: std.Option<std.Option<kinds.Obj.Mut>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_opt_MutObj_text_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_opt_MutObj_text_v(x: std.Option<std.Option<kinds.Obj.Mut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_text_v(x, mut o); o.all() }
+priv fn sh_opt_MutObj_text(move x: std.Option<kinds.Obj.Mut>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_MutObj_text(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_MutObj_text(move x: std.Option<kinds.Obj.Mut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_text(move x, mut o); o.all() }
+priv fn sh_opt_MutObj_text_v(x: std.Option<kinds.Obj.Mut>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_MutObj_text_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_MutObj_text_v(x: std.Option<kinds.Obj.Mut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_text_v(x, mut o); o.all() }
+priv fn sh_MutObj_text(move x: kinds.Obj.Mut, mut o: Out) needs { kinds.Rust } { o.say(x.name()); x.release() }
+priv fn said_MutObj_text(move x: kinds.Obj.Mut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_text(move x, mut o); o.all() }
+priv fn sh_MutObj_text_v(x: kinds.Obj.Mut, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
+priv fn said_MutObj_text_v(x: kinds.Obj.Mut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_text_v(x, mut o); o.all() }
 
 priv fn mk_opt_opt_Obj_text(mut s: Src) -> std.Option<std.Option<kinds.Obj>> needs { kinds.Rust } { if s.some() { .Some(mk_opt_Obj_text(mut s)) } else { .None } }
 priv fn sh_opt_opt_Obj_text(move x: std.Option<std.Option<kinds.Obj>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_Obj_text(move y, mut o) }, .None => o.say("none") } }
@@ -2258,18 +2258,18 @@ priv fn sh_opt_Obj_text(move x: std.Option<kinds.Obj>, mut o: Out) needs { kinds
 priv fn said_opt_Obj_text(move x: std.Option<kinds.Obj>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_Obj_text(move x, mut o); o.all() }
 priv fn sh_opt_Obj_text_v(x: std.Option<kinds.Obj>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_Obj_text_v(y, mut o) }, .None => o.say("none") } }
 priv fn said_opt_Obj_text_v(x: std.Option<kinds.Obj>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_Obj_text_v(x, mut o); o.all() }
-priv fn sh_opt_opt_MutObj_odd(move x: std.Option<std.Option<kinds.ObjMut>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_MutObj_odd(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_opt_MutObj_odd(move x: std.Option<std.Option<kinds.ObjMut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_odd(move x, mut o); o.all() }
-priv fn sh_opt_opt_MutObj_odd_v(x: std.Option<std.Option<kinds.ObjMut>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_opt_MutObj_odd_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_opt_MutObj_odd_v(x: std.Option<std.Option<kinds.ObjMut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_odd_v(x, mut o); o.all() }
-priv fn sh_opt_MutObj_odd(move x: std.Option<kinds.ObjMut>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_MutObj_odd(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_MutObj_odd(move x: std.Option<kinds.ObjMut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_odd(move x, mut o); o.all() }
-priv fn sh_opt_MutObj_odd_v(x: std.Option<kinds.ObjMut>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_MutObj_odd_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_MutObj_odd_v(x: std.Option<kinds.ObjMut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_odd_v(x, mut o); o.all() }
-priv fn sh_MutObj_odd(move x: kinds.ObjMut, mut o: Out) needs { kinds.Rust } { o.say(x.name()); x.release() }
-priv fn said_MutObj_odd(move x: kinds.ObjMut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_odd(move x, mut o); o.all() }
-priv fn sh_MutObj_odd_v(x: kinds.ObjMut, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
-priv fn said_MutObj_odd_v(x: kinds.ObjMut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_odd_v(x, mut o); o.all() }
+priv fn sh_opt_opt_MutObj_odd(move x: std.Option<std.Option<kinds.Obj.Mut>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_MutObj_odd(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_opt_MutObj_odd(move x: std.Option<std.Option<kinds.Obj.Mut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_odd(move x, mut o); o.all() }
+priv fn sh_opt_opt_MutObj_odd_v(x: std.Option<std.Option<kinds.Obj.Mut>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_opt_MutObj_odd_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_opt_MutObj_odd_v(x: std.Option<std.Option<kinds.Obj.Mut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_odd_v(x, mut o); o.all() }
+priv fn sh_opt_MutObj_odd(move x: std.Option<kinds.Obj.Mut>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_MutObj_odd(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_MutObj_odd(move x: std.Option<kinds.Obj.Mut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_odd(move x, mut o); o.all() }
+priv fn sh_opt_MutObj_odd_v(x: std.Option<kinds.Obj.Mut>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_MutObj_odd_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_MutObj_odd_v(x: std.Option<kinds.Obj.Mut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_odd_v(x, mut o); o.all() }
+priv fn sh_MutObj_odd(move x: kinds.Obj.Mut, mut o: Out) needs { kinds.Rust } { o.say(x.name()); x.release() }
+priv fn said_MutObj_odd(move x: kinds.Obj.Mut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_odd(move x, mut o); o.all() }
+priv fn sh_MutObj_odd_v(x: kinds.Obj.Mut, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
+priv fn said_MutObj_odd_v(x: kinds.Obj.Mut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_odd_v(x, mut o); o.all() }
 
 priv fn mk_opt_opt_Obj_odd(mut s: Src) -> std.Option<std.Option<kinds.Obj>> needs { kinds.Rust } { if s.some() { .Some(mk_opt_Obj_odd(mut s)) } else { .None } }
 priv fn sh_opt_opt_Obj_odd(move x: std.Option<std.Option<kinds.Obj>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_Obj_odd(move y, mut o) }, .None => o.say("none") } }
@@ -2288,18 +2288,18 @@ priv fn sh_Obj_odd(move x: kinds.Obj, mut o: Out) needs { kinds.Rust } { o.say(x
 priv fn said_Obj_odd(move x: kinds.Obj) -> str needs { kinds.Rust } { let o = Out {}; sh_Obj_odd(move x, mut o); o.all() }
 priv fn sh_Obj_odd_v(x: kinds.Obj, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
 priv fn said_Obj_odd_v(x: kinds.Obj) -> str needs { kinds.Rust } { let o = Out {}; sh_Obj_odd_v(x, mut o); o.all() }
-priv fn sh_pair_opt_MutsT_u64_large(move x: (std.Option<kinds.Places<Large>>, u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_opt_MutsT_large(move a, mut o); sh_u64_large_v(b, mut o) }
-priv fn said_pair_opt_MutsT_u64_large(move x: (std.Option<kinds.Places<Large>>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_MutsT_u64_large(move x, mut o); o.all() }
-priv fn sh_pair_opt_MutsT_u64_large_v(x: (std.Option<kinds.Places<Large>>, u64), mut o: Out) needs { kinds.Rust } { sh_opt_MutsT_large_v(x.0, mut o); sh_u64_large_v(x.1, mut o) }
-priv fn said_pair_opt_MutsT_u64_large_v(x: (std.Option<kinds.Places<Large>>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_MutsT_u64_large_v(x, mut o); o.all() }
-priv fn sh_opt_MutsT_large(move x: std.Option<kinds.Places<Large>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_MutsT_large(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_MutsT_large(move x: std.Option<kinds.Places<Large>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutsT_large(move x, mut o); o.all() }
-priv fn sh_opt_MutsT_large_v(x: std.Option<kinds.Places<Large>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_MutsT_large_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_MutsT_large_v(x: std.Option<kinds.Places<Large>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutsT_large_v(x, mut o); o.all() }
-priv fn sh_MutsT_large(move x: kinds.Places<Large>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_large(x.get(i))) }; x.release() }
-priv fn said_MutsT_large(move x: kinds.Places<Large>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsT_large(move x, mut o); o.all() }
-priv fn sh_MutsT_large_v(x: kinds.Places<Large>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_large(x.get(i))) } }
-priv fn said_MutsT_large_v(x: kinds.Places<Large>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsT_large_v(x, mut o); o.all() }
+priv fn sh_pair_opt_MutsT_u64_large(move x: (std.Option<kinds.Rust.Places<Large>>, u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_opt_MutsT_large(move a, mut o); sh_u64_large_v(b, mut o) }
+priv fn said_pair_opt_MutsT_u64_large(move x: (std.Option<kinds.Rust.Places<Large>>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_MutsT_u64_large(move x, mut o); o.all() }
+priv fn sh_pair_opt_MutsT_u64_large_v(x: (std.Option<kinds.Rust.Places<Large>>, u64), mut o: Out) needs { kinds.Rust } { sh_opt_MutsT_large_v(x.0, mut o); sh_u64_large_v(x.1, mut o) }
+priv fn said_pair_opt_MutsT_u64_large_v(x: (std.Option<kinds.Rust.Places<Large>>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_MutsT_u64_large_v(x, mut o); o.all() }
+priv fn sh_opt_MutsT_large(move x: std.Option<kinds.Rust.Places<Large>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_MutsT_large(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_MutsT_large(move x: std.Option<kinds.Rust.Places<Large>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutsT_large(move x, mut o); o.all() }
+priv fn sh_opt_MutsT_large_v(x: std.Option<kinds.Rust.Places<Large>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_MutsT_large_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_MutsT_large_v(x: std.Option<kinds.Rust.Places<Large>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutsT_large_v(x, mut o); o.all() }
+priv fn sh_MutsT_large(move x: kinds.Rust.Places<Large>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_large(x.get(i))) }; x.release() }
+priv fn said_MutsT_large(move x: kinds.Rust.Places<Large>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsT_large(move x, mut o); o.all() }
+priv fn sh_MutsT_large_v(x: kinds.Rust.Places<Large>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_large(x.get(i))) } }
+priv fn said_MutsT_large_v(x: kinds.Rust.Places<Large>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsT_large_v(x, mut o); o.all() }
 
 priv fn mk_pair_opt_VecT_u64_large(mut s: Src) -> (std.Option<Vec<Large>>, u64) needs { kinds.Rust } { (mk_opt_VecT_large(mut s), mk_u64_large(mut s)) }
 priv fn sh_pair_opt_VecT_u64_large(move x: (std.Option<Vec<Large>>, u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_opt_VecT_large(move a, mut o); sh_u64_large_v(b, mut o) }
@@ -2312,18 +2312,18 @@ priv fn sh_opt_VecT_large(move x: std.Option<Vec<Large>>, mut o: Out) needs { ki
 priv fn said_opt_VecT_large(move x: std.Option<Vec<Large>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_VecT_large(move x, mut o); o.all() }
 priv fn sh_opt_VecT_large_v(x: std.Option<Vec<Large>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_VecT_large_v(y, mut o) }, .None => o.say("none") } }
 priv fn said_opt_VecT_large_v(x: std.Option<Vec<Large>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_VecT_large_v(x, mut o); o.all() }
-priv fn sh_opt_pair_MutsT_u64_object(move x: std.Option<(kinds.Places<kinds.Obj>, u64)>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_pair_MutsT_u64_object(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_pair_MutsT_u64_object(move x: std.Option<(kinds.Places<kinds.Obj>, u64)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_MutsT_u64_object(move x, mut o); o.all() }
-priv fn sh_opt_pair_MutsT_u64_object_v(x: std.Option<(kinds.Places<kinds.Obj>, u64)>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_pair_MutsT_u64_object_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_pair_MutsT_u64_object_v(x: std.Option<(kinds.Places<kinds.Obj>, u64)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_MutsT_u64_object_v(x, mut o); o.all() }
-priv fn sh_pair_MutsT_u64_object(move x: (kinds.Places<kinds.Obj>, u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_MutsT_object(move a, mut o); sh_u64_object_v(b, mut o) }
-priv fn said_pair_MutsT_u64_object(move x: (kinds.Places<kinds.Obj>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_MutsT_u64_object(move x, mut o); o.all() }
-priv fn sh_pair_MutsT_u64_object_v(x: (kinds.Places<kinds.Obj>, u64), mut o: Out) needs { kinds.Rust } { sh_MutsT_object_v(x.0, mut o); sh_u64_object_v(x.1, mut o) }
-priv fn said_pair_MutsT_u64_object_v(x: (kinds.Places<kinds.Obj>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_MutsT_u64_object_v(x, mut o); o.all() }
-priv fn sh_MutsT_object(move x: kinds.Places<kinds.Obj>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_object(x.get(i))) }; x.release() }
-priv fn said_MutsT_object(move x: kinds.Places<kinds.Obj>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsT_object(move x, mut o); o.all() }
-priv fn sh_MutsT_object_v(x: kinds.Places<kinds.Obj>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_object(x.get(i))) } }
-priv fn said_MutsT_object_v(x: kinds.Places<kinds.Obj>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsT_object_v(x, mut o); o.all() }
+priv fn sh_opt_pair_MutsT_u64_object(move x: std.Option<(kinds.Rust.Places<kinds.Obj>, u64)>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_pair_MutsT_u64_object(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_pair_MutsT_u64_object(move x: std.Option<(kinds.Rust.Places<kinds.Obj>, u64)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_MutsT_u64_object(move x, mut o); o.all() }
+priv fn sh_opt_pair_MutsT_u64_object_v(x: std.Option<(kinds.Rust.Places<kinds.Obj>, u64)>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_pair_MutsT_u64_object_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_pair_MutsT_u64_object_v(x: std.Option<(kinds.Rust.Places<kinds.Obj>, u64)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_MutsT_u64_object_v(x, mut o); o.all() }
+priv fn sh_pair_MutsT_u64_object(move x: (kinds.Rust.Places<kinds.Obj>, u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_MutsT_object(move a, mut o); sh_u64_object_v(b, mut o) }
+priv fn said_pair_MutsT_u64_object(move x: (kinds.Rust.Places<kinds.Obj>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_MutsT_u64_object(move x, mut o); o.all() }
+priv fn sh_pair_MutsT_u64_object_v(x: (kinds.Rust.Places<kinds.Obj>, u64), mut o: Out) needs { kinds.Rust } { sh_MutsT_object_v(x.0, mut o); sh_u64_object_v(x.1, mut o) }
+priv fn said_pair_MutsT_u64_object_v(x: (kinds.Rust.Places<kinds.Obj>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_MutsT_u64_object_v(x, mut o); o.all() }
+priv fn sh_MutsT_object(move x: kinds.Rust.Places<kinds.Obj>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_object(x.get(i))) }; x.release() }
+priv fn said_MutsT_object(move x: kinds.Rust.Places<kinds.Obj>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsT_object(move x, mut o); o.all() }
+priv fn sh_MutsT_object_v(x: kinds.Rust.Places<kinds.Obj>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_object(x.get(i))) } }
+priv fn said_MutsT_object_v(x: kinds.Rust.Places<kinds.Obj>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsT_object_v(x, mut o); o.all() }
 
 priv fn mk_opt_pair_VecT_u64_object(mut s: Src) -> std.Option<(Vec<kinds.Obj>, u64)> needs { kinds.Rust } { if s.some() { .Some(mk_pair_VecT_u64_object(mut s)) } else { .None } }
 priv fn sh_opt_pair_VecT_u64_object(move x: std.Option<(Vec<kinds.Obj>, u64)>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_pair_VecT_u64_object(move y, mut o) }, .None => o.say("none") } }
@@ -2342,18 +2342,18 @@ priv fn sh_VecT_object(move x: Vec<kinds.Obj>, mut o: Out) needs { kinds.Rust } 
 priv fn said_VecT_object(move x: Vec<kinds.Obj>) -> str needs { kinds.Rust } { let o = Out {}; sh_VecT_object(move x, mut o); o.all() }
 priv fn sh_VecT_object_v(x: Vec<kinds.Obj>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for y in x { o.value(shown_object(y)) } }
 priv fn said_VecT_object_v(x: Vec<kinds.Obj>) -> str needs { kinds.Rust } { let o = Out {}; sh_VecT_object_v(x, mut o); o.all() }
-priv fn sh_opt_pair_u64_MutsT_pair(move x: std.Option<(u64, kinds.Places<(Option<str>, u8)>)>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_pair_u64_MutsT_pair(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_pair_u64_MutsT_pair(move x: std.Option<(u64, kinds.Places<(Option<str>, u8)>)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_u64_MutsT_pair(move x, mut o); o.all() }
-priv fn sh_opt_pair_u64_MutsT_pair_v(x: std.Option<(u64, kinds.Places<(Option<str>, u8)>)>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_pair_u64_MutsT_pair_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_pair_u64_MutsT_pair_v(x: std.Option<(u64, kinds.Places<(Option<str>, u8)>)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_u64_MutsT_pair_v(x, mut o); o.all() }
-priv fn sh_pair_u64_MutsT_pair(move x: (u64, kinds.Places<(Option<str>, u8)>), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_u64_pair_v(a, mut o); sh_MutsT_pair(move b, mut o) }
-priv fn said_pair_u64_MutsT_pair(move x: (u64, kinds.Places<(Option<str>, u8)>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_MutsT_pair(move x, mut o); o.all() }
-priv fn sh_pair_u64_MutsT_pair_v(x: (u64, kinds.Places<(Option<str>, u8)>), mut o: Out) needs { kinds.Rust } { sh_u64_pair_v(x.0, mut o); sh_MutsT_pair_v(x.1, mut o) }
-priv fn said_pair_u64_MutsT_pair_v(x: (u64, kinds.Places<(Option<str>, u8)>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_MutsT_pair_v(x, mut o); o.all() }
-priv fn sh_MutsT_pair(move x: kinds.Places<(Option<str>, u8)>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_pair(x.get(i))) }; x.release() }
-priv fn said_MutsT_pair(move x: kinds.Places<(Option<str>, u8)>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsT_pair(move x, mut o); o.all() }
-priv fn sh_MutsT_pair_v(x: kinds.Places<(Option<str>, u8)>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_pair(x.get(i))) } }
-priv fn said_MutsT_pair_v(x: kinds.Places<(Option<str>, u8)>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsT_pair_v(x, mut o); o.all() }
+priv fn sh_opt_pair_u64_MutsT_pair(move x: std.Option<(u64, kinds.Rust.Places<(Option<str>, u8)>)>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_pair_u64_MutsT_pair(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_pair_u64_MutsT_pair(move x: std.Option<(u64, kinds.Rust.Places<(Option<str>, u8)>)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_u64_MutsT_pair(move x, mut o); o.all() }
+priv fn sh_opt_pair_u64_MutsT_pair_v(x: std.Option<(u64, kinds.Rust.Places<(Option<str>, u8)>)>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_pair_u64_MutsT_pair_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_pair_u64_MutsT_pair_v(x: std.Option<(u64, kinds.Rust.Places<(Option<str>, u8)>)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_u64_MutsT_pair_v(x, mut o); o.all() }
+priv fn sh_pair_u64_MutsT_pair(move x: (u64, kinds.Rust.Places<(Option<str>, u8)>), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_u64_pair_v(a, mut o); sh_MutsT_pair(move b, mut o) }
+priv fn said_pair_u64_MutsT_pair(move x: (u64, kinds.Rust.Places<(Option<str>, u8)>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_MutsT_pair(move x, mut o); o.all() }
+priv fn sh_pair_u64_MutsT_pair_v(x: (u64, kinds.Rust.Places<(Option<str>, u8)>), mut o: Out) needs { kinds.Rust } { sh_u64_pair_v(x.0, mut o); sh_MutsT_pair_v(x.1, mut o) }
+priv fn said_pair_u64_MutsT_pair_v(x: (u64, kinds.Rust.Places<(Option<str>, u8)>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_MutsT_pair_v(x, mut o); o.all() }
+priv fn sh_MutsT_pair(move x: kinds.Rust.Places<(Option<str>, u8)>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_pair(x.get(i))) }; x.release() }
+priv fn said_MutsT_pair(move x: kinds.Rust.Places<(Option<str>, u8)>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsT_pair(move x, mut o); o.all() }
+priv fn sh_MutsT_pair_v(x: kinds.Rust.Places<(Option<str>, u8)>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_pair(x.get(i))) } }
+priv fn said_MutsT_pair_v(x: kinds.Rust.Places<(Option<str>, u8)>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsT_pair_v(x, mut o); o.all() }
 
 priv fn mk_opt_pair_u64_VecT_pair(mut s: Src) -> std.Option<(u64, Vec<(Option<str>, u8)>)> needs { kinds.Rust } { if s.some() { .Some(mk_pair_u64_VecT_pair(mut s)) } else { .None } }
 priv fn sh_opt_pair_u64_VecT_pair(move x: std.Option<(u64, Vec<(Option<str>, u8)>)>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_pair_u64_VecT_pair(move y, mut o) }, .None => o.say("none") } }
@@ -2366,30 +2366,30 @@ priv fn sh_pair_u64_VecT_pair(move x: (u64, Vec<(Option<str>, u8)>), mut o: Out)
 priv fn said_pair_u64_VecT_pair(move x: (u64, Vec<(Option<str>, u8)>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_VecT_pair(move x, mut o); o.all() }
 priv fn sh_pair_u64_VecT_pair_v(x: (u64, Vec<(Option<str>, u8)>), mut o: Out) needs { kinds.Rust } { sh_u64_pair_v(x.0, mut o); sh_VecT_pair_v(x.1, mut o) }
 priv fn said_pair_u64_VecT_pair_v(x: (u64, Vec<(Option<str>, u8)>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_VecT_pair_v(x, mut o); o.all() }
-priv fn sh_pair_opt_MutsU64_u64_wide(move x: (std.Option<kinds.Places<u64>>, u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_opt_MutsU64_wide(move a, mut o); sh_u64_wide_v(b, mut o) }
-priv fn said_pair_opt_MutsU64_u64_wide(move x: (std.Option<kinds.Places<u64>>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_MutsU64_u64_wide(move x, mut o); o.all() }
-priv fn sh_pair_opt_MutsU64_u64_wide_v(x: (std.Option<kinds.Places<u64>>, u64), mut o: Out) needs { kinds.Rust } { sh_opt_MutsU64_wide_v(x.0, mut o); sh_u64_wide_v(x.1, mut o) }
-priv fn said_pair_opt_MutsU64_u64_wide_v(x: (std.Option<kinds.Places<u64>>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_MutsU64_u64_wide_v(x, mut o); o.all() }
-priv fn sh_opt_MutsU64_wide(move x: std.Option<kinds.Places<u64>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_MutsU64_wide(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_MutsU64_wide(move x: std.Option<kinds.Places<u64>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutsU64_wide(move x, mut o); o.all() }
-priv fn sh_opt_MutsU64_wide_v(x: std.Option<kinds.Places<u64>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_MutsU64_wide_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_MutsU64_wide_v(x: std.Option<kinds.Places<u64>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutsU64_wide_v(x, mut o); o.all() }
-priv fn sh_MutsU64_wide(move x: kinds.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.say("${x.get(i)}") }; x.release() }
-priv fn said_MutsU64_wide(move x: kinds.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsU64_wide(move x, mut o); o.all() }
-priv fn sh_MutsU64_wide_v(x: kinds.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.say("${x.get(i)}") } }
-priv fn said_MutsU64_wide_v(x: kinds.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsU64_wide_v(x, mut o); o.all() }
-priv fn sh_opt_pair_MutsU64_u64_number(move x: std.Option<(kinds.Places<u64>, u64)>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_pair_MutsU64_u64_number(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_pair_MutsU64_u64_number(move x: std.Option<(kinds.Places<u64>, u64)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_MutsU64_u64_number(move x, mut o); o.all() }
-priv fn sh_opt_pair_MutsU64_u64_number_v(x: std.Option<(kinds.Places<u64>, u64)>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_pair_MutsU64_u64_number_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_pair_MutsU64_u64_number_v(x: std.Option<(kinds.Places<u64>, u64)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_MutsU64_u64_number_v(x, mut o); o.all() }
-priv fn sh_pair_MutsU64_u64_number(move x: (kinds.Places<u64>, u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_MutsU64_number(move a, mut o); sh_u64_number_v(b, mut o) }
-priv fn said_pair_MutsU64_u64_number(move x: (kinds.Places<u64>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_MutsU64_u64_number(move x, mut o); o.all() }
-priv fn sh_pair_MutsU64_u64_number_v(x: (kinds.Places<u64>, u64), mut o: Out) needs { kinds.Rust } { sh_MutsU64_number_v(x.0, mut o); sh_u64_number_v(x.1, mut o) }
-priv fn said_pair_MutsU64_u64_number_v(x: (kinds.Places<u64>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_MutsU64_u64_number_v(x, mut o); o.all() }
-priv fn sh_MutsU64_number(move x: kinds.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.say("${x.get(i)}") }; x.release() }
-priv fn said_MutsU64_number(move x: kinds.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsU64_number(move x, mut o); o.all() }
-priv fn sh_MutsU64_number_v(x: kinds.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.say("${x.get(i)}") } }
-priv fn said_MutsU64_number_v(x: kinds.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsU64_number_v(x, mut o); o.all() }
+priv fn sh_pair_opt_MutsU64_u64_wide(move x: (std.Option<kinds.Rust.Places<u64>>, u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_opt_MutsU64_wide(move a, mut o); sh_u64_wide_v(b, mut o) }
+priv fn said_pair_opt_MutsU64_u64_wide(move x: (std.Option<kinds.Rust.Places<u64>>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_MutsU64_u64_wide(move x, mut o); o.all() }
+priv fn sh_pair_opt_MutsU64_u64_wide_v(x: (std.Option<kinds.Rust.Places<u64>>, u64), mut o: Out) needs { kinds.Rust } { sh_opt_MutsU64_wide_v(x.0, mut o); sh_u64_wide_v(x.1, mut o) }
+priv fn said_pair_opt_MutsU64_u64_wide_v(x: (std.Option<kinds.Rust.Places<u64>>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_MutsU64_u64_wide_v(x, mut o); o.all() }
+priv fn sh_opt_MutsU64_wide(move x: std.Option<kinds.Rust.Places<u64>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_MutsU64_wide(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_MutsU64_wide(move x: std.Option<kinds.Rust.Places<u64>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutsU64_wide(move x, mut o); o.all() }
+priv fn sh_opt_MutsU64_wide_v(x: std.Option<kinds.Rust.Places<u64>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_MutsU64_wide_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_MutsU64_wide_v(x: std.Option<kinds.Rust.Places<u64>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutsU64_wide_v(x, mut o); o.all() }
+priv fn sh_MutsU64_wide(move x: kinds.Rust.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.say("${x.get(i)}") }; x.release() }
+priv fn said_MutsU64_wide(move x: kinds.Rust.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsU64_wide(move x, mut o); o.all() }
+priv fn sh_MutsU64_wide_v(x: kinds.Rust.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.say("${x.get(i)}") } }
+priv fn said_MutsU64_wide_v(x: kinds.Rust.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsU64_wide_v(x, mut o); o.all() }
+priv fn sh_opt_pair_MutsU64_u64_number(move x: std.Option<(kinds.Rust.Places<u64>, u64)>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_pair_MutsU64_u64_number(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_pair_MutsU64_u64_number(move x: std.Option<(kinds.Rust.Places<u64>, u64)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_MutsU64_u64_number(move x, mut o); o.all() }
+priv fn sh_opt_pair_MutsU64_u64_number_v(x: std.Option<(kinds.Rust.Places<u64>, u64)>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_pair_MutsU64_u64_number_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_pair_MutsU64_u64_number_v(x: std.Option<(kinds.Rust.Places<u64>, u64)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_MutsU64_u64_number_v(x, mut o); o.all() }
+priv fn sh_pair_MutsU64_u64_number(move x: (kinds.Rust.Places<u64>, u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_MutsU64_number(move a, mut o); sh_u64_number_v(b, mut o) }
+priv fn said_pair_MutsU64_u64_number(move x: (kinds.Rust.Places<u64>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_MutsU64_u64_number(move x, mut o); o.all() }
+priv fn sh_pair_MutsU64_u64_number_v(x: (kinds.Rust.Places<u64>, u64), mut o: Out) needs { kinds.Rust } { sh_MutsU64_number_v(x.0, mut o); sh_u64_number_v(x.1, mut o) }
+priv fn said_pair_MutsU64_u64_number_v(x: (kinds.Rust.Places<u64>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_MutsU64_u64_number_v(x, mut o); o.all() }
+priv fn sh_MutsU64_number(move x: kinds.Rust.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.say("${x.get(i)}") }; x.release() }
+priv fn said_MutsU64_number(move x: kinds.Rust.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsU64_number(move x, mut o); o.all() }
+priv fn sh_MutsU64_number_v(x: kinds.Rust.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.say("${x.get(i)}") } }
+priv fn said_MutsU64_number_v(x: kinds.Rust.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsU64_number_v(x, mut o); o.all() }
 
 priv fn mk_opt_pair_VecU64_u64_number(mut s: Src) -> std.Option<(Vec<u64>, u64)> needs { kinds.Rust } { if s.some() { .Some(mk_pair_VecU64_u64_number(mut s)) } else { .None } }
 priv fn sh_opt_pair_VecU64_u64_number_v(x: std.Option<(Vec<u64>, u64)>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_pair_VecU64_u64_number_v(y, mut o) }, .None => o.say("none") } }
@@ -2402,18 +2402,18 @@ priv fn said_pair_VecU64_u64_number_v(x: (Vec<u64>, u64)) -> str needs { kinds.R
 priv fn mk_VecU64_number(mut s: Src) -> Vec<u64> needs { kinds.Rust } { [s.next() for _ in 0..s.count()] }
 priv fn sh_VecU64_number_v(x: Vec<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for y in x { o.say("$y") } }
 priv fn said_VecU64_number_v(x: Vec<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_VecU64_number_v(x, mut o); o.all() }
-priv fn sh_opt_pair_u64_MutsU64_large(move x: std.Option<(u64, kinds.Places<u64>)>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_pair_u64_MutsU64_large(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_pair_u64_MutsU64_large(move x: std.Option<(u64, kinds.Places<u64>)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_u64_MutsU64_large(move x, mut o); o.all() }
-priv fn sh_opt_pair_u64_MutsU64_large_v(x: std.Option<(u64, kinds.Places<u64>)>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_pair_u64_MutsU64_large_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_pair_u64_MutsU64_large_v(x: std.Option<(u64, kinds.Places<u64>)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_u64_MutsU64_large_v(x, mut o); o.all() }
-priv fn sh_pair_u64_MutsU64_large(move x: (u64, kinds.Places<u64>), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_u64_large_v(a, mut o); sh_MutsU64_large(move b, mut o) }
-priv fn said_pair_u64_MutsU64_large(move x: (u64, kinds.Places<u64>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_MutsU64_large(move x, mut o); o.all() }
-priv fn sh_pair_u64_MutsU64_large_v(x: (u64, kinds.Places<u64>), mut o: Out) needs { kinds.Rust } { sh_u64_large_v(x.0, mut o); sh_MutsU64_large_v(x.1, mut o) }
-priv fn said_pair_u64_MutsU64_large_v(x: (u64, kinds.Places<u64>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_MutsU64_large_v(x, mut o); o.all() }
-priv fn sh_MutsU64_large(move x: kinds.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.say("${x.get(i)}") }; x.release() }
-priv fn said_MutsU64_large(move x: kinds.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsU64_large(move x, mut o); o.all() }
-priv fn sh_MutsU64_large_v(x: kinds.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.say("${x.get(i)}") } }
-priv fn said_MutsU64_large_v(x: kinds.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsU64_large_v(x, mut o); o.all() }
+priv fn sh_opt_pair_u64_MutsU64_large(move x: std.Option<(u64, kinds.Rust.Places<u64>)>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_pair_u64_MutsU64_large(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_pair_u64_MutsU64_large(move x: std.Option<(u64, kinds.Rust.Places<u64>)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_u64_MutsU64_large(move x, mut o); o.all() }
+priv fn sh_opt_pair_u64_MutsU64_large_v(x: std.Option<(u64, kinds.Rust.Places<u64>)>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_pair_u64_MutsU64_large_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_pair_u64_MutsU64_large_v(x: std.Option<(u64, kinds.Rust.Places<u64>)>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_pair_u64_MutsU64_large_v(x, mut o); o.all() }
+priv fn sh_pair_u64_MutsU64_large(move x: (u64, kinds.Rust.Places<u64>), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_u64_large_v(a, mut o); sh_MutsU64_large(move b, mut o) }
+priv fn said_pair_u64_MutsU64_large(move x: (u64, kinds.Rust.Places<u64>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_MutsU64_large(move x, mut o); o.all() }
+priv fn sh_pair_u64_MutsU64_large_v(x: (u64, kinds.Rust.Places<u64>), mut o: Out) needs { kinds.Rust } { sh_u64_large_v(x.0, mut o); sh_MutsU64_large_v(x.1, mut o) }
+priv fn said_pair_u64_MutsU64_large_v(x: (u64, kinds.Rust.Places<u64>)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_u64_MutsU64_large_v(x, mut o); o.all() }
+priv fn sh_MutsU64_large(move x: kinds.Rust.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.say("${x.get(i)}") }; x.release() }
+priv fn said_MutsU64_large(move x: kinds.Rust.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsU64_large(move x, mut o); o.all() }
+priv fn sh_MutsU64_large_v(x: kinds.Rust.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.say("${x.get(i)}") } }
+priv fn said_MutsU64_large_v(x: kinds.Rust.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsU64_large_v(x, mut o); o.all() }
 
 priv fn mk_opt_pair_u64_VecU64_large(mut s: Src) -> std.Option<(u64, Vec<u64>)> needs { kinds.Rust } { if s.some() { .Some(mk_pair_u64_VecU64_large(mut s)) } else { .None } }
 priv fn sh_opt_pair_u64_VecU64_large_v(x: std.Option<(u64, Vec<u64>)>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_pair_u64_VecU64_large_v(y, mut o) }, .None => o.say("none") } }
@@ -4086,12 +4086,12 @@ priv fn sh_res_T_String_pair(move x: std.Result<(Option<str>, u8), str>, mut o: 
 priv fn said_res_T_String_pair(move x: std.Result<(Option<str>, u8), str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_T_String_pair(move x, mut o); o.all() }
 priv fn sh_res_T_String_pair_v(x: std.Result<(Option<str>, u8), str>, mut o: Out) needs { kinds.Rust } { match x { .Ok(y) => { o.say("ok"); sh_T_pair_v(y, mut o) }, .Err(y) => { o.say("err"); sh_String_pair_v(y, mut o) } } }
 priv fn said_res_T_String_pair_v(x: std.Result<(Option<str>, u8), str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_T_String_pair_v(x, mut o); o.all() }
-priv fn sh_pair_opt_SliceT_u64_number_v(x: (std.Option<kinds.Values<u64>>, u64), mut o: Out) needs { kinds.Rust } { sh_opt_SliceT_number_v(x.0, mut o); sh_u64_number_v(x.1, mut o) }
-priv fn said_pair_opt_SliceT_u64_number_v(x: (std.Option<kinds.Values<u64>>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_SliceT_u64_number_v(x, mut o); o.all() }
-priv fn sh_opt_SliceT_number_v(x: std.Option<kinds.Values<u64>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_SliceT_number_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_SliceT_number_v(x: std.Option<kinds.Values<u64>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_SliceT_number_v(x, mut o); o.all() }
-priv fn sh_SliceT_number_v(x: kinds.Values<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_number(x.get(i))) } }
-priv fn said_SliceT_number_v(x: kinds.Values<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_SliceT_number_v(x, mut o); o.all() }
+priv fn sh_pair_opt_SliceT_u64_number_v(x: (std.Option<kinds.Rust.Values<u64>>, u64), mut o: Out) needs { kinds.Rust } { sh_opt_SliceT_number_v(x.0, mut o); sh_u64_number_v(x.1, mut o) }
+priv fn said_pair_opt_SliceT_u64_number_v(x: (std.Option<kinds.Rust.Values<u64>>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_SliceT_u64_number_v(x, mut o); o.all() }
+priv fn sh_opt_SliceT_number_v(x: std.Option<kinds.Rust.Values<u64>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_SliceT_number_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_SliceT_number_v(x: std.Option<kinds.Rust.Values<u64>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_SliceT_number_v(x, mut o); o.all() }
+priv fn sh_SliceT_number_v(x: kinds.Rust.Values<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_number(x.get(i))) } }
+priv fn said_SliceT_number_v(x: kinds.Rust.Values<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_SliceT_number_v(x, mut o); o.all() }
 
 priv fn mk_pair_opt_VecT_u64_number(mut s: Src) -> (std.Option<Vec<u64>>, u64) needs { kinds.Rust } { (mk_opt_VecT_number(mut s), mk_u64_number(mut s)) }
 priv fn sh_pair_opt_VecT_u64_number(move x: (std.Option<Vec<u64>>, u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_opt_VecT_number(move a, mut o); sh_u64_number_v(b, mut o) }
@@ -4104,20 +4104,20 @@ priv fn sh_opt_VecT_number(move x: std.Option<Vec<u64>>, mut o: Out) needs { kin
 priv fn said_opt_VecT_number(move x: std.Option<Vec<u64>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_VecT_number(move x, mut o); o.all() }
 priv fn sh_opt_VecT_number_v(x: std.Option<Vec<u64>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_VecT_number_v(y, mut o) }, .None => o.say("none") } }
 priv fn said_opt_VecT_number_v(x: std.Option<Vec<u64>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_VecT_number_v(x, mut o); o.all() }
-priv fn sh_pair_opt_SliceT_u64_wide_v(x: (std.Option<kinds.Values<Wide>>, u64), mut o: Out) needs { kinds.Rust } { sh_opt_SliceT_wide_v(x.0, mut o); sh_u64_wide_v(x.1, mut o) }
-priv fn said_pair_opt_SliceT_u64_wide_v(x: (std.Option<kinds.Values<Wide>>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_SliceT_u64_wide_v(x, mut o); o.all() }
+priv fn sh_pair_opt_SliceT_u64_wide_v(x: (std.Option<kinds.Rust.Values<Wide>>, u64), mut o: Out) needs { kinds.Rust } { sh_opt_SliceT_wide_v(x.0, mut o); sh_u64_wide_v(x.1, mut o) }
+priv fn said_pair_opt_SliceT_u64_wide_v(x: (std.Option<kinds.Rust.Values<Wide>>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_SliceT_u64_wide_v(x, mut o); o.all() }
 
 priv fn mk_pair_opt_VecT_u64_wide(mut s: Src) -> (std.Option<Vec<Wide>>, u64) needs { kinds.Rust } { (mk_opt_VecT_wide(mut s), mk_u64_wide(mut s)) }
 priv fn sh_pair_opt_VecT_u64_wide(move x: (std.Option<Vec<Wide>>, u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_opt_VecT_wide(move a, mut o); sh_u64_wide_v(b, mut o) }
 priv fn said_pair_opt_VecT_u64_wide(move x: (std.Option<Vec<Wide>>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_VecT_u64_wide(move x, mut o); o.all() }
 priv fn sh_pair_opt_VecT_u64_wide_v(x: (std.Option<Vec<Wide>>, u64), mut o: Out) needs { kinds.Rust } { sh_opt_VecT_wide_v(x.0, mut o); sh_u64_wide_v(x.1, mut o) }
 priv fn said_pair_opt_VecT_u64_wide_v(x: (std.Option<Vec<Wide>>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_VecT_u64_wide_v(x, mut o); o.all() }
-priv fn sh_opt_res_SliceT_String_large_v(x: std.Option<std.Result<kinds.Values<Large>, str>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_res_SliceT_String_large_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_res_SliceT_String_large_v(x: std.Option<std.Result<kinds.Values<Large>, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_SliceT_String_large_v(x, mut o); o.all() }
-priv fn sh_res_SliceT_String_large_v(x: std.Result<kinds.Values<Large>, str>, mut o: Out) needs { kinds.Rust } { match x { .Ok(y) => { o.say("ok"); sh_SliceT_large_v(y, mut o) }, .Err(y) => { o.say("err"); sh_String_large_v(y, mut o) } } }
-priv fn said_res_SliceT_String_large_v(x: std.Result<kinds.Values<Large>, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_SliceT_String_large_v(x, mut o); o.all() }
-priv fn sh_SliceT_large_v(x: kinds.Values<Large>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_large(x.get(i))) } }
-priv fn said_SliceT_large_v(x: kinds.Values<Large>) -> str needs { kinds.Rust } { let o = Out {}; sh_SliceT_large_v(x, mut o); o.all() }
+priv fn sh_opt_res_SliceT_String_large_v(x: std.Option<std.Result<kinds.Rust.Values<Large>, str>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_res_SliceT_String_large_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_res_SliceT_String_large_v(x: std.Option<std.Result<kinds.Rust.Values<Large>, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_SliceT_String_large_v(x, mut o); o.all() }
+priv fn sh_res_SliceT_String_large_v(x: std.Result<kinds.Rust.Values<Large>, str>, mut o: Out) needs { kinds.Rust } { match x { .Ok(y) => { o.say("ok"); sh_SliceT_large_v(y, mut o) }, .Err(y) => { o.say("err"); sh_String_large_v(y, mut o) } } }
+priv fn said_res_SliceT_String_large_v(x: std.Result<kinds.Rust.Values<Large>, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_SliceT_String_large_v(x, mut o); o.all() }
+priv fn sh_SliceT_large_v(x: kinds.Rust.Values<Large>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_large(x.get(i))) } }
+priv fn said_SliceT_large_v(x: kinds.Rust.Values<Large>) -> str needs { kinds.Rust } { let o = Out {}; sh_SliceT_large_v(x, mut o); o.all() }
 
 priv fn mk_opt_res_VecT_String_large(mut s: Src) -> std.Option<std.Result<Vec<Large>, str>> needs { kinds.Rust } { if s.some() { .Some(mk_res_VecT_String_large(mut s)) } else { .None } }
 priv fn sh_opt_res_VecT_String_large(move x: std.Option<std.Result<Vec<Large>, str>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_res_VecT_String_large(move y, mut o) }, .None => o.say("none") } }
@@ -4174,12 +4174,12 @@ priv fn sh_opt_res_Roll_String_wide(move x: std.Option<std.Result<kinds.Roll<Wid
 priv fn said_opt_res_Roll_String_wide(move x: std.Option<std.Result<kinds.Roll<Wide>, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_Roll_String_wide(move x, mut o); o.all() }
 priv fn sh_opt_res_Roll_String_wide_v(x: std.Option<std.Result<kinds.Roll<Wide>, str>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_res_Roll_String_wide_v(y, mut o) }, .None => o.say("none") } }
 priv fn said_opt_res_Roll_String_wide_v(x: std.Option<std.Result<kinds.Roll<Wide>, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_Roll_String_wide_v(x, mut o); o.all() }
-priv fn sh_pair_opt_RefObj_u64_number_v(x: (std.Option<kinds.ObjRef>, u64), mut o: Out) needs { kinds.Rust } { sh_opt_RefObj_number_v(x.0, mut o); sh_u64_number_v(x.1, mut o) }
-priv fn said_pair_opt_RefObj_u64_number_v(x: (std.Option<kinds.ObjRef>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_RefObj_u64_number_v(x, mut o); o.all() }
-priv fn sh_opt_RefObj_number_v(x: std.Option<kinds.ObjRef>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_RefObj_number_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_RefObj_number_v(x: std.Option<kinds.ObjRef>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_RefObj_number_v(x, mut o); o.all() }
-priv fn sh_RefObj_number_v(x: kinds.ObjRef, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
-priv fn said_RefObj_number_v(x: kinds.ObjRef) -> str needs { kinds.Rust } { let o = Out {}; sh_RefObj_number_v(x, mut o); o.all() }
+priv fn sh_pair_opt_RefObj_u64_number_v(x: (std.Option<kinds.Obj.Ref>, u64), mut o: Out) needs { kinds.Rust } { sh_opt_RefObj_number_v(x.0, mut o); sh_u64_number_v(x.1, mut o) }
+priv fn said_pair_opt_RefObj_u64_number_v(x: (std.Option<kinds.Obj.Ref>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_RefObj_u64_number_v(x, mut o); o.all() }
+priv fn sh_opt_RefObj_number_v(x: std.Option<kinds.Obj.Ref>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_RefObj_number_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_RefObj_number_v(x: std.Option<kinds.Obj.Ref>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_RefObj_number_v(x, mut o); o.all() }
+priv fn sh_RefObj_number_v(x: kinds.Obj.Ref, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
+priv fn said_RefObj_number_v(x: kinds.Obj.Ref) -> str needs { kinds.Rust } { let o = Out {}; sh_RefObj_number_v(x, mut o); o.all() }
 
 priv fn mk_pair_opt_Obj_u64_number(mut s: Src) -> (std.Option<kinds.Obj>, u64) needs { kinds.Rust } { (mk_opt_Obj_number(mut s), mk_u64_number(mut s)) }
 priv fn sh_pair_opt_Obj_u64_number(move x: (std.Option<kinds.Obj>, u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_opt_Obj_number(move a, mut o); sh_u64_number_v(b, mut o) }
@@ -4192,16 +4192,16 @@ priv fn sh_opt_Obj_number(move x: std.Option<kinds.Obj>, mut o: Out) needs { kin
 priv fn said_opt_Obj_number(move x: std.Option<kinds.Obj>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_Obj_number(move x, mut o); o.all() }
 priv fn sh_opt_Obj_number_v(x: std.Option<kinds.Obj>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_Obj_number_v(y, mut o) }, .None => o.say("none") } }
 priv fn said_opt_Obj_number_v(x: std.Option<kinds.Obj>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_Obj_number_v(x, mut o); o.all() }
-priv fn sh_pair_opt_RefObj_u64_odd_v(x: (std.Option<kinds.ObjRef>, u64), mut o: Out) needs { kinds.Rust } { sh_opt_RefObj_odd_v(x.0, mut o); sh_u64_odd_v(x.1, mut o) }
-priv fn said_pair_opt_RefObj_u64_odd_v(x: (std.Option<kinds.ObjRef>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_RefObj_u64_odd_v(x, mut o); o.all() }
-priv fn sh_opt_RefObj_odd_v(x: std.Option<kinds.ObjRef>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_RefObj_odd_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_RefObj_odd_v(x: std.Option<kinds.ObjRef>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_RefObj_odd_v(x, mut o); o.all() }
-priv fn sh_RefObj_odd_v(x: kinds.ObjRef, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
-priv fn said_RefObj_odd_v(x: kinds.ObjRef) -> str needs { kinds.Rust } { let o = Out {}; sh_RefObj_odd_v(x, mut o); o.all() }
-priv fn sh_opt_res_RefObj_String_text_v(x: std.Option<std.Result<kinds.ObjRef, str>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_res_RefObj_String_text_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_res_RefObj_String_text_v(x: std.Option<std.Result<kinds.ObjRef, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_RefObj_String_text_v(x, mut o); o.all() }
-priv fn sh_res_RefObj_String_text_v(x: std.Result<kinds.ObjRef, str>, mut o: Out) needs { kinds.Rust } { match x { .Ok(y) => { o.say("ok"); sh_RefObj_text_v(y, mut o) }, .Err(y) => { o.say("err"); sh_String_text_v(y, mut o) } } }
-priv fn said_res_RefObj_String_text_v(x: std.Result<kinds.ObjRef, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_RefObj_String_text_v(x, mut o); o.all() }
+priv fn sh_pair_opt_RefObj_u64_odd_v(x: (std.Option<kinds.Obj.Ref>, u64), mut o: Out) needs { kinds.Rust } { sh_opt_RefObj_odd_v(x.0, mut o); sh_u64_odd_v(x.1, mut o) }
+priv fn said_pair_opt_RefObj_u64_odd_v(x: (std.Option<kinds.Obj.Ref>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_RefObj_u64_odd_v(x, mut o); o.all() }
+priv fn sh_opt_RefObj_odd_v(x: std.Option<kinds.Obj.Ref>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_RefObj_odd_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_RefObj_odd_v(x: std.Option<kinds.Obj.Ref>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_RefObj_odd_v(x, mut o); o.all() }
+priv fn sh_RefObj_odd_v(x: kinds.Obj.Ref, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
+priv fn said_RefObj_odd_v(x: kinds.Obj.Ref) -> str needs { kinds.Rust } { let o = Out {}; sh_RefObj_odd_v(x, mut o); o.all() }
+priv fn sh_opt_res_RefObj_String_text_v(x: std.Option<std.Result<kinds.Obj.Ref, str>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_res_RefObj_String_text_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_res_RefObj_String_text_v(x: std.Option<std.Result<kinds.Obj.Ref, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_RefObj_String_text_v(x, mut o); o.all() }
+priv fn sh_res_RefObj_String_text_v(x: std.Result<kinds.Obj.Ref, str>, mut o: Out) needs { kinds.Rust } { match x { .Ok(y) => { o.say("ok"); sh_RefObj_text_v(y, mut o) }, .Err(y) => { o.say("err"); sh_String_text_v(y, mut o) } } }
+priv fn said_res_RefObj_String_text_v(x: std.Result<kinds.Obj.Ref, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_RefObj_String_text_v(x, mut o); o.all() }
 
 priv fn mk_opt_res_Obj_String_text(mut s: Src) -> std.Option<std.Result<kinds.Obj, str>> needs { kinds.Rust } { if s.some() { .Some(mk_res_Obj_String_text(mut s)) } else { .None } }
 priv fn sh_opt_res_Obj_String_text(move x: std.Option<std.Result<kinds.Obj, str>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_res_Obj_String_text(move y, mut o) }, .None => o.say("none") } }
@@ -4214,70 +4214,70 @@ priv fn sh_res_Obj_String_text(move x: std.Result<kinds.Obj, str>, mut o: Out) n
 priv fn said_res_Obj_String_text(move x: std.Result<kinds.Obj, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_Obj_String_text(move x, mut o); o.all() }
 priv fn sh_res_Obj_String_text_v(x: std.Result<kinds.Obj, str>, mut o: Out) needs { kinds.Rust } { match x { .Ok(y) => { o.say("ok"); sh_Obj_text_v(y, mut o) }, .Err(y) => { o.say("err"); sh_String_text_v(y, mut o) } } }
 priv fn said_res_Obj_String_text_v(x: std.Result<kinds.Obj, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_Obj_String_text_v(x, mut o); o.all() }
-priv fn sh_pair_opt_MutT_u64_object(move x: (std.Option<kinds.Place<kinds.Obj>>, u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_opt_MutT_object(move a, mut o); sh_u64_object_v(b, mut o) }
-priv fn said_pair_opt_MutT_u64_object(move x: (std.Option<kinds.Place<kinds.Obj>>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_MutT_u64_object(move x, mut o); o.all() }
-priv fn sh_pair_opt_MutT_u64_object_v(x: (std.Option<kinds.Place<kinds.Obj>>, u64), mut o: Out) needs { kinds.Rust } { sh_opt_MutT_object_v(x.0, mut o); sh_u64_object_v(x.1, mut o) }
-priv fn said_pair_opt_MutT_u64_object_v(x: (std.Option<kinds.Place<kinds.Obj>>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_MutT_u64_object_v(x, mut o); o.all() }
-priv fn sh_pair_arr_MutT_u64_pair(move x: ((kinds.Place<(Option<str>, u8)>, kinds.Place<(Option<str>, u8)>), u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_arr_MutT_pair(move a, mut o); sh_u64_pair_v(b, mut o) }
-priv fn said_pair_arr_MutT_u64_pair(move x: ((kinds.Place<(Option<str>, u8)>, kinds.Place<(Option<str>, u8)>), u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_arr_MutT_u64_pair(move x, mut o); o.all() }
-priv fn sh_pair_arr_MutT_u64_pair_v(x: ((kinds.Place<(Option<str>, u8)>, kinds.Place<(Option<str>, u8)>), u64), mut o: Out) needs { kinds.Rust } { sh_arr_MutT_pair_v(x.0, mut o); sh_u64_pair_v(x.1, mut o) }
-priv fn said_pair_arr_MutT_u64_pair_v(x: ((kinds.Place<(Option<str>, u8)>, kinds.Place<(Option<str>, u8)>), u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_arr_MutT_u64_pair_v(x, mut o); o.all() }
-priv fn sh_arr_MutT_pair(move x: (kinds.Place<(Option<str>, u8)>, kinds.Place<(Option<str>, u8)>), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_MutT_pair(move a, mut o); sh_MutT_pair(move b, mut o) }
-priv fn said_arr_MutT_pair(move x: (kinds.Place<(Option<str>, u8)>, kinds.Place<(Option<str>, u8)>)) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_MutT_pair(move x, mut o); o.all() }
-priv fn sh_arr_MutT_pair_v(x: (kinds.Place<(Option<str>, u8)>, kinds.Place<(Option<str>, u8)>), mut o: Out) needs { kinds.Rust } { sh_MutT_pair_v(x.0, mut o); sh_MutT_pair_v(x.1, mut o) }
-priv fn said_arr_MutT_pair_v(x: (kinds.Place<(Option<str>, u8)>, kinds.Place<(Option<str>, u8)>)) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_MutT_pair_v(x, mut o); o.all() }
-priv fn sh_opt_res_MutT_String_odd(move x: std.Option<std.Result<kinds.Place<Odd>, str>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_res_MutT_String_odd(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_res_MutT_String_odd(move x: std.Option<std.Result<kinds.Place<Odd>, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_MutT_String_odd(move x, mut o); o.all() }
-priv fn sh_opt_res_MutT_String_odd_v(x: std.Option<std.Result<kinds.Place<Odd>, str>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_res_MutT_String_odd_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_res_MutT_String_odd_v(x: std.Option<std.Result<kinds.Place<Odd>, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_MutT_String_odd_v(x, mut o); o.all() }
-priv fn sh_res_MutT_String_odd(move x: std.Result<kinds.Place<Odd>, str>, mut o: Out) needs { kinds.Rust } { match move x { .Ok(y) => { o.say("ok"); sh_MutT_odd(move y, mut o) }, .Err(y) => { o.say("err"); sh_String_odd_v(y, mut o) } } }
-priv fn said_res_MutT_String_odd(move x: std.Result<kinds.Place<Odd>, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_MutT_String_odd(move x, mut o); o.all() }
-priv fn sh_res_MutT_String_odd_v(x: std.Result<kinds.Place<Odd>, str>, mut o: Out) needs { kinds.Rust } { match x { .Ok(y) => { o.say("ok"); sh_MutT_odd_v(y, mut o) }, .Err(y) => { o.say("err"); sh_String_odd_v(y, mut o) } } }
-priv fn said_res_MutT_String_odd_v(x: std.Result<kinds.Place<Odd>, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_MutT_String_odd_v(x, mut o); o.all() }
-priv fn sh_opt_opt_MutObj_large(move x: std.Option<std.Option<kinds.ObjMut>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_MutObj_large(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_opt_MutObj_large(move x: std.Option<std.Option<kinds.ObjMut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_large(move x, mut o); o.all() }
-priv fn sh_opt_opt_MutObj_large_v(x: std.Option<std.Option<kinds.ObjMut>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_opt_MutObj_large_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_opt_MutObj_large_v(x: std.Option<std.Option<kinds.ObjMut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_large_v(x, mut o); o.all() }
-priv fn sh_opt_MutObj_large(move x: std.Option<kinds.ObjMut>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_MutObj_large(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_MutObj_large(move x: std.Option<kinds.ObjMut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_large(move x, mut o); o.all() }
-priv fn sh_opt_MutObj_large_v(x: std.Option<kinds.ObjMut>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_MutObj_large_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_MutObj_large_v(x: std.Option<kinds.ObjMut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_large_v(x, mut o); o.all() }
-priv fn sh_MutObj_large(move x: kinds.ObjMut, mut o: Out) needs { kinds.Rust } { o.say(x.name()); x.release() }
-priv fn said_MutObj_large(move x: kinds.ObjMut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_large(move x, mut o); o.all() }
-priv fn sh_MutObj_large_v(x: kinds.ObjMut, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
-priv fn said_MutObj_large_v(x: kinds.ObjMut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_large_v(x, mut o); o.all() }
+priv fn sh_pair_opt_MutT_u64_object(move x: (std.Option<kinds.Rust.Place<kinds.Obj>>, u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_opt_MutT_object(move a, mut o); sh_u64_object_v(b, mut o) }
+priv fn said_pair_opt_MutT_u64_object(move x: (std.Option<kinds.Rust.Place<kinds.Obj>>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_MutT_u64_object(move x, mut o); o.all() }
+priv fn sh_pair_opt_MutT_u64_object_v(x: (std.Option<kinds.Rust.Place<kinds.Obj>>, u64), mut o: Out) needs { kinds.Rust } { sh_opt_MutT_object_v(x.0, mut o); sh_u64_object_v(x.1, mut o) }
+priv fn said_pair_opt_MutT_u64_object_v(x: (std.Option<kinds.Rust.Place<kinds.Obj>>, u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_opt_MutT_u64_object_v(x, mut o); o.all() }
+priv fn sh_pair_arr_MutT_u64_pair(move x: ((kinds.Rust.Place<(Option<str>, u8)>, kinds.Rust.Place<(Option<str>, u8)>), u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_arr_MutT_pair(move a, mut o); sh_u64_pair_v(b, mut o) }
+priv fn said_pair_arr_MutT_u64_pair(move x: ((kinds.Rust.Place<(Option<str>, u8)>, kinds.Rust.Place<(Option<str>, u8)>), u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_arr_MutT_u64_pair(move x, mut o); o.all() }
+priv fn sh_pair_arr_MutT_u64_pair_v(x: ((kinds.Rust.Place<(Option<str>, u8)>, kinds.Rust.Place<(Option<str>, u8)>), u64), mut o: Out) needs { kinds.Rust } { sh_arr_MutT_pair_v(x.0, mut o); sh_u64_pair_v(x.1, mut o) }
+priv fn said_pair_arr_MutT_u64_pair_v(x: ((kinds.Rust.Place<(Option<str>, u8)>, kinds.Rust.Place<(Option<str>, u8)>), u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_arr_MutT_u64_pair_v(x, mut o); o.all() }
+priv fn sh_arr_MutT_pair(move x: (kinds.Rust.Place<(Option<str>, u8)>, kinds.Rust.Place<(Option<str>, u8)>), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_MutT_pair(move a, mut o); sh_MutT_pair(move b, mut o) }
+priv fn said_arr_MutT_pair(move x: (kinds.Rust.Place<(Option<str>, u8)>, kinds.Rust.Place<(Option<str>, u8)>)) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_MutT_pair(move x, mut o); o.all() }
+priv fn sh_arr_MutT_pair_v(x: (kinds.Rust.Place<(Option<str>, u8)>, kinds.Rust.Place<(Option<str>, u8)>), mut o: Out) needs { kinds.Rust } { sh_MutT_pair_v(x.0, mut o); sh_MutT_pair_v(x.1, mut o) }
+priv fn said_arr_MutT_pair_v(x: (kinds.Rust.Place<(Option<str>, u8)>, kinds.Rust.Place<(Option<str>, u8)>)) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_MutT_pair_v(x, mut o); o.all() }
+priv fn sh_opt_res_MutT_String_odd(move x: std.Option<std.Result<kinds.Rust.Place<Odd>, str>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_res_MutT_String_odd(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_res_MutT_String_odd(move x: std.Option<std.Result<kinds.Rust.Place<Odd>, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_MutT_String_odd(move x, mut o); o.all() }
+priv fn sh_opt_res_MutT_String_odd_v(x: std.Option<std.Result<kinds.Rust.Place<Odd>, str>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_res_MutT_String_odd_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_res_MutT_String_odd_v(x: std.Option<std.Result<kinds.Rust.Place<Odd>, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_MutT_String_odd_v(x, mut o); o.all() }
+priv fn sh_res_MutT_String_odd(move x: std.Result<kinds.Rust.Place<Odd>, str>, mut o: Out) needs { kinds.Rust } { match move x { .Ok(y) => { o.say("ok"); sh_MutT_odd(move y, mut o) }, .Err(y) => { o.say("err"); sh_String_odd_v(y, mut o) } } }
+priv fn said_res_MutT_String_odd(move x: std.Result<kinds.Rust.Place<Odd>, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_MutT_String_odd(move x, mut o); o.all() }
+priv fn sh_res_MutT_String_odd_v(x: std.Result<kinds.Rust.Place<Odd>, str>, mut o: Out) needs { kinds.Rust } { match x { .Ok(y) => { o.say("ok"); sh_MutT_odd_v(y, mut o) }, .Err(y) => { o.say("err"); sh_String_odd_v(y, mut o) } } }
+priv fn said_res_MutT_String_odd_v(x: std.Result<kinds.Rust.Place<Odd>, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_MutT_String_odd_v(x, mut o); o.all() }
+priv fn sh_opt_opt_MutObj_large(move x: std.Option<std.Option<kinds.Obj.Mut>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_MutObj_large(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_opt_MutObj_large(move x: std.Option<std.Option<kinds.Obj.Mut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_large(move x, mut o); o.all() }
+priv fn sh_opt_opt_MutObj_large_v(x: std.Option<std.Option<kinds.Obj.Mut>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_opt_MutObj_large_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_opt_MutObj_large_v(x: std.Option<std.Option<kinds.Obj.Mut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_large_v(x, mut o); o.all() }
+priv fn sh_opt_MutObj_large(move x: std.Option<kinds.Obj.Mut>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_MutObj_large(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_MutObj_large(move x: std.Option<kinds.Obj.Mut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_large(move x, mut o); o.all() }
+priv fn sh_opt_MutObj_large_v(x: std.Option<kinds.Obj.Mut>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_MutObj_large_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_MutObj_large_v(x: std.Option<kinds.Obj.Mut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_large_v(x, mut o); o.all() }
+priv fn sh_MutObj_large(move x: kinds.Obj.Mut, mut o: Out) needs { kinds.Rust } { o.say(x.name()); x.release() }
+priv fn said_MutObj_large(move x: kinds.Obj.Mut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_large(move x, mut o); o.all() }
+priv fn sh_MutObj_large_v(x: kinds.Obj.Mut, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
+priv fn said_MutObj_large_v(x: kinds.Obj.Mut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_large_v(x, mut o); o.all() }
 
 priv fn mk_opt_opt_Obj_large(mut s: Src) -> std.Option<std.Option<kinds.Obj>> needs { kinds.Rust } { if s.some() { .Some(mk_opt_Obj_large(mut s)) } else { .None } }
 priv fn sh_opt_opt_Obj_large(move x: std.Option<std.Option<kinds.Obj>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_Obj_large(move y, mut o) }, .None => o.say("none") } }
 priv fn said_opt_opt_Obj_large(move x: std.Option<std.Option<kinds.Obj>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_Obj_large(move x, mut o); o.all() }
 priv fn sh_opt_opt_Obj_large_v(x: std.Option<std.Option<kinds.Obj>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_opt_Obj_large_v(y, mut o) }, .None => o.say("none") } }
 priv fn said_opt_opt_Obj_large_v(x: std.Option<std.Option<kinds.Obj>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_Obj_large_v(x, mut o); o.all() }
-priv fn sh_opt_opt_MutObj_number(move x: std.Option<std.Option<kinds.ObjMut>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_MutObj_number(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_opt_MutObj_number(move x: std.Option<std.Option<kinds.ObjMut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_number(move x, mut o); o.all() }
-priv fn sh_opt_opt_MutObj_number_v(x: std.Option<std.Option<kinds.ObjMut>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_opt_MutObj_number_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_opt_MutObj_number_v(x: std.Option<std.Option<kinds.ObjMut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_number_v(x, mut o); o.all() }
-priv fn sh_opt_MutObj_number(move x: std.Option<kinds.ObjMut>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_MutObj_number(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_MutObj_number(move x: std.Option<kinds.ObjMut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_number(move x, mut o); o.all() }
-priv fn sh_opt_MutObj_number_v(x: std.Option<kinds.ObjMut>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_MutObj_number_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_MutObj_number_v(x: std.Option<kinds.ObjMut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_number_v(x, mut o); o.all() }
-priv fn sh_MutObj_number(move x: kinds.ObjMut, mut o: Out) needs { kinds.Rust } { o.say(x.name()); x.release() }
-priv fn said_MutObj_number(move x: kinds.ObjMut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_number(move x, mut o); o.all() }
-priv fn sh_MutObj_number_v(x: kinds.ObjMut, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
-priv fn said_MutObj_number_v(x: kinds.ObjMut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_number_v(x, mut o); o.all() }
+priv fn sh_opt_opt_MutObj_number(move x: std.Option<std.Option<kinds.Obj.Mut>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_MutObj_number(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_opt_MutObj_number(move x: std.Option<std.Option<kinds.Obj.Mut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_number(move x, mut o); o.all() }
+priv fn sh_opt_opt_MutObj_number_v(x: std.Option<std.Option<kinds.Obj.Mut>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_opt_MutObj_number_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_opt_MutObj_number_v(x: std.Option<std.Option<kinds.Obj.Mut>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_MutObj_number_v(x, mut o); o.all() }
+priv fn sh_opt_MutObj_number(move x: std.Option<kinds.Obj.Mut>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_MutObj_number(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_MutObj_number(move x: std.Option<kinds.Obj.Mut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_number(move x, mut o); o.all() }
+priv fn sh_opt_MutObj_number_v(x: std.Option<kinds.Obj.Mut>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_MutObj_number_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_MutObj_number_v(x: std.Option<kinds.Obj.Mut>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_MutObj_number_v(x, mut o); o.all() }
+priv fn sh_MutObj_number(move x: kinds.Obj.Mut, mut o: Out) needs { kinds.Rust } { o.say(x.name()); x.release() }
+priv fn said_MutObj_number(move x: kinds.Obj.Mut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_number(move x, mut o); o.all() }
+priv fn sh_MutObj_number_v(x: kinds.Obj.Mut, mut o: Out) needs { kinds.Rust } { o.say(x.name()) }
+priv fn said_MutObj_number_v(x: kinds.Obj.Mut) -> str needs { kinds.Rust } { let o = Out {}; sh_MutObj_number_v(x, mut o); o.all() }
 
 priv fn mk_opt_opt_Obj_number(mut s: Src) -> std.Option<std.Option<kinds.Obj>> needs { kinds.Rust } { if s.some() { .Some(mk_opt_Obj_number(mut s)) } else { .None } }
 priv fn sh_opt_opt_Obj_number(move x: std.Option<std.Option<kinds.Obj>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_opt_Obj_number(move y, mut o) }, .None => o.say("none") } }
 priv fn said_opt_opt_Obj_number(move x: std.Option<std.Option<kinds.Obj>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_Obj_number(move x, mut o); o.all() }
 priv fn sh_opt_opt_Obj_number_v(x: std.Option<std.Option<kinds.Obj>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_opt_Obj_number_v(y, mut o) }, .None => o.say("none") } }
 priv fn said_opt_opt_Obj_number_v(x: std.Option<std.Option<kinds.Obj>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_opt_Obj_number_v(x, mut o); o.all() }
-priv fn sh_opt_res_MutObj_String_object(move x: std.Option<std.Result<kinds.ObjMut, str>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_res_MutObj_String_object(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_res_MutObj_String_object(move x: std.Option<std.Result<kinds.ObjMut, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_MutObj_String_object(move x, mut o); o.all() }
-priv fn sh_opt_res_MutObj_String_object_v(x: std.Option<std.Result<kinds.ObjMut, str>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_res_MutObj_String_object_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_res_MutObj_String_object_v(x: std.Option<std.Result<kinds.ObjMut, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_MutObj_String_object_v(x, mut o); o.all() }
-priv fn sh_res_MutObj_String_object(move x: std.Result<kinds.ObjMut, str>, mut o: Out) needs { kinds.Rust } { match move x { .Ok(y) => { o.say("ok"); sh_MutObj_object(move y, mut o) }, .Err(y) => { o.say("err"); sh_String_object_v(y, mut o) } } }
-priv fn said_res_MutObj_String_object(move x: std.Result<kinds.ObjMut, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_MutObj_String_object(move x, mut o); o.all() }
-priv fn sh_res_MutObj_String_object_v(x: std.Result<kinds.ObjMut, str>, mut o: Out) needs { kinds.Rust } { match x { .Ok(y) => { o.say("ok"); sh_MutObj_object_v(y, mut o) }, .Err(y) => { o.say("err"); sh_String_object_v(y, mut o) } } }
-priv fn said_res_MutObj_String_object_v(x: std.Result<kinds.ObjMut, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_MutObj_String_object_v(x, mut o); o.all() }
+priv fn sh_opt_res_MutObj_String_object(move x: std.Option<std.Result<kinds.Obj.Mut, str>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_res_MutObj_String_object(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_res_MutObj_String_object(move x: std.Option<std.Result<kinds.Obj.Mut, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_MutObj_String_object(move x, mut o); o.all() }
+priv fn sh_opt_res_MutObj_String_object_v(x: std.Option<std.Result<kinds.Obj.Mut, str>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_res_MutObj_String_object_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_res_MutObj_String_object_v(x: std.Option<std.Result<kinds.Obj.Mut, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_MutObj_String_object_v(x, mut o); o.all() }
+priv fn sh_res_MutObj_String_object(move x: std.Result<kinds.Obj.Mut, str>, mut o: Out) needs { kinds.Rust } { match move x { .Ok(y) => { o.say("ok"); sh_MutObj_object(move y, mut o) }, .Err(y) => { o.say("err"); sh_String_object_v(y, mut o) } } }
+priv fn said_res_MutObj_String_object(move x: std.Result<kinds.Obj.Mut, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_MutObj_String_object(move x, mut o); o.all() }
+priv fn sh_res_MutObj_String_object_v(x: std.Result<kinds.Obj.Mut, str>, mut o: Out) needs { kinds.Rust } { match x { .Ok(y) => { o.say("ok"); sh_MutObj_object_v(y, mut o) }, .Err(y) => { o.say("err"); sh_String_object_v(y, mut o) } } }
+priv fn said_res_MutObj_String_object_v(x: std.Result<kinds.Obj.Mut, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_MutObj_String_object_v(x, mut o); o.all() }
 
 priv fn mk_opt_res_Obj_String_object(mut s: Src) -> std.Option<std.Result<kinds.Obj, str>> needs { kinds.Rust } { if s.some() { .Some(mk_res_Obj_String_object(mut s)) } else { .None } }
 priv fn sh_opt_res_Obj_String_object(move x: std.Option<std.Result<kinds.Obj, str>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_res_Obj_String_object(move y, mut o) }, .None => o.say("none") } }
@@ -4290,14 +4290,14 @@ priv fn sh_res_Obj_String_object(move x: std.Result<kinds.Obj, str>, mut o: Out)
 priv fn said_res_Obj_String_object(move x: std.Result<kinds.Obj, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_Obj_String_object(move x, mut o); o.all() }
 priv fn sh_res_Obj_String_object_v(x: std.Result<kinds.Obj, str>, mut o: Out) needs { kinds.Rust } { match x { .Ok(y) => { o.say("ok"); sh_Obj_object_v(y, mut o) }, .Err(y) => { o.say("err"); sh_String_object_v(y, mut o) } } }
 priv fn said_res_Obj_String_object_v(x: std.Result<kinds.Obj, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_Obj_String_object_v(x, mut o); o.all() }
-priv fn sh_pair_arr_MutsT_u64_pair(move x: ((kinds.Places<(Option<str>, u8)>, kinds.Places<(Option<str>, u8)>), u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_arr_MutsT_pair(move a, mut o); sh_u64_pair_v(b, mut o) }
-priv fn said_pair_arr_MutsT_u64_pair(move x: ((kinds.Places<(Option<str>, u8)>, kinds.Places<(Option<str>, u8)>), u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_arr_MutsT_u64_pair(move x, mut o); o.all() }
-priv fn sh_pair_arr_MutsT_u64_pair_v(x: ((kinds.Places<(Option<str>, u8)>, kinds.Places<(Option<str>, u8)>), u64), mut o: Out) needs { kinds.Rust } { sh_arr_MutsT_pair_v(x.0, mut o); sh_u64_pair_v(x.1, mut o) }
-priv fn said_pair_arr_MutsT_u64_pair_v(x: ((kinds.Places<(Option<str>, u8)>, kinds.Places<(Option<str>, u8)>), u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_arr_MutsT_u64_pair_v(x, mut o); o.all() }
-priv fn sh_arr_MutsT_pair(move x: (kinds.Places<(Option<str>, u8)>, kinds.Places<(Option<str>, u8)>), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_MutsT_pair(move a, mut o); sh_MutsT_pair(move b, mut o) }
-priv fn said_arr_MutsT_pair(move x: (kinds.Places<(Option<str>, u8)>, kinds.Places<(Option<str>, u8)>)) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_MutsT_pair(move x, mut o); o.all() }
-priv fn sh_arr_MutsT_pair_v(x: (kinds.Places<(Option<str>, u8)>, kinds.Places<(Option<str>, u8)>), mut o: Out) needs { kinds.Rust } { sh_MutsT_pair_v(x.0, mut o); sh_MutsT_pair_v(x.1, mut o) }
-priv fn said_arr_MutsT_pair_v(x: (kinds.Places<(Option<str>, u8)>, kinds.Places<(Option<str>, u8)>)) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_MutsT_pair_v(x, mut o); o.all() }
+priv fn sh_pair_arr_MutsT_u64_pair(move x: ((kinds.Rust.Places<(Option<str>, u8)>, kinds.Rust.Places<(Option<str>, u8)>), u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_arr_MutsT_pair(move a, mut o); sh_u64_pair_v(b, mut o) }
+priv fn said_pair_arr_MutsT_u64_pair(move x: ((kinds.Rust.Places<(Option<str>, u8)>, kinds.Rust.Places<(Option<str>, u8)>), u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_arr_MutsT_u64_pair(move x, mut o); o.all() }
+priv fn sh_pair_arr_MutsT_u64_pair_v(x: ((kinds.Rust.Places<(Option<str>, u8)>, kinds.Rust.Places<(Option<str>, u8)>), u64), mut o: Out) needs { kinds.Rust } { sh_arr_MutsT_pair_v(x.0, mut o); sh_u64_pair_v(x.1, mut o) }
+priv fn said_pair_arr_MutsT_u64_pair_v(x: ((kinds.Rust.Places<(Option<str>, u8)>, kinds.Rust.Places<(Option<str>, u8)>), u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_arr_MutsT_u64_pair_v(x, mut o); o.all() }
+priv fn sh_arr_MutsT_pair(move x: (kinds.Rust.Places<(Option<str>, u8)>, kinds.Rust.Places<(Option<str>, u8)>), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_MutsT_pair(move a, mut o); sh_MutsT_pair(move b, mut o) }
+priv fn said_arr_MutsT_pair(move x: (kinds.Rust.Places<(Option<str>, u8)>, kinds.Rust.Places<(Option<str>, u8)>)) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_MutsT_pair(move x, mut o); o.all() }
+priv fn sh_arr_MutsT_pair_v(x: (kinds.Rust.Places<(Option<str>, u8)>, kinds.Rust.Places<(Option<str>, u8)>), mut o: Out) needs { kinds.Rust } { sh_MutsT_pair_v(x.0, mut o); sh_MutsT_pair_v(x.1, mut o) }
+priv fn said_arr_MutsT_pair_v(x: (kinds.Rust.Places<(Option<str>, u8)>, kinds.Rust.Places<(Option<str>, u8)>)) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_MutsT_pair_v(x, mut o); o.all() }
 
 priv fn mk_pair_arr_VecT_u64_pair(mut s: Src) -> ([Vec<(Option<str>, u8)>; 2], u64) needs { kinds.Rust } { (mk_arr_VecT_pair(mut s), mk_u64_pair(mut s)) }
 priv fn sh_pair_arr_VecT_u64_pair(move x: ([Vec<(Option<str>, u8)>; 2], u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_arr_VecT_pair(move a, mut o); sh_u64_pair_v(b, mut o) }
@@ -4310,18 +4310,18 @@ priv fn sh_arr_VecT_pair(move x: [Vec<(Option<str>, u8)>; 2], mut o: Out) needs 
 priv fn said_arr_VecT_pair(move x: [Vec<(Option<str>, u8)>; 2]) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_VecT_pair(move x, mut o); o.all() }
 priv fn sh_arr_VecT_pair_v(x: [Vec<(Option<str>, u8)>; 2], mut o: Out) needs { kinds.Rust } { sh_VecT_pair_v(x[0], mut o); sh_VecT_pair_v(x[1], mut o) }
 priv fn said_arr_VecT_pair_v(x: [Vec<(Option<str>, u8)>; 2]) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_VecT_pair_v(x, mut o); o.all() }
-priv fn sh_opt_res_MutsT_String_number(move x: std.Option<std.Result<kinds.Places<u64>, str>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_res_MutsT_String_number(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_res_MutsT_String_number(move x: std.Option<std.Result<kinds.Places<u64>, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_MutsT_String_number(move x, mut o); o.all() }
-priv fn sh_opt_res_MutsT_String_number_v(x: std.Option<std.Result<kinds.Places<u64>, str>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_res_MutsT_String_number_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_res_MutsT_String_number_v(x: std.Option<std.Result<kinds.Places<u64>, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_MutsT_String_number_v(x, mut o); o.all() }
-priv fn sh_res_MutsT_String_number(move x: std.Result<kinds.Places<u64>, str>, mut o: Out) needs { kinds.Rust } { match move x { .Ok(y) => { o.say("ok"); sh_MutsT_number(move y, mut o) }, .Err(y) => { o.say("err"); sh_String_number_v(y, mut o) } } }
-priv fn said_res_MutsT_String_number(move x: std.Result<kinds.Places<u64>, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_MutsT_String_number(move x, mut o); o.all() }
-priv fn sh_res_MutsT_String_number_v(x: std.Result<kinds.Places<u64>, str>, mut o: Out) needs { kinds.Rust } { match x { .Ok(y) => { o.say("ok"); sh_MutsT_number_v(y, mut o) }, .Err(y) => { o.say("err"); sh_String_number_v(y, mut o) } } }
-priv fn said_res_MutsT_String_number_v(x: std.Result<kinds.Places<u64>, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_MutsT_String_number_v(x, mut o); o.all() }
-priv fn sh_MutsT_number(move x: kinds.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_number(x.get(i))) }; x.release() }
-priv fn said_MutsT_number(move x: kinds.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsT_number(move x, mut o); o.all() }
-priv fn sh_MutsT_number_v(x: kinds.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_number(x.get(i))) } }
-priv fn said_MutsT_number_v(x: kinds.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsT_number_v(x, mut o); o.all() }
+priv fn sh_opt_res_MutsT_String_number(move x: std.Option<std.Result<kinds.Rust.Places<u64>, str>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_res_MutsT_String_number(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_res_MutsT_String_number(move x: std.Option<std.Result<kinds.Rust.Places<u64>, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_MutsT_String_number(move x, mut o); o.all() }
+priv fn sh_opt_res_MutsT_String_number_v(x: std.Option<std.Result<kinds.Rust.Places<u64>, str>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_res_MutsT_String_number_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_res_MutsT_String_number_v(x: std.Option<std.Result<kinds.Rust.Places<u64>, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_MutsT_String_number_v(x, mut o); o.all() }
+priv fn sh_res_MutsT_String_number(move x: std.Result<kinds.Rust.Places<u64>, str>, mut o: Out) needs { kinds.Rust } { match move x { .Ok(y) => { o.say("ok"); sh_MutsT_number(move y, mut o) }, .Err(y) => { o.say("err"); sh_String_number_v(y, mut o) } } }
+priv fn said_res_MutsT_String_number(move x: std.Result<kinds.Rust.Places<u64>, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_MutsT_String_number(move x, mut o); o.all() }
+priv fn sh_res_MutsT_String_number_v(x: std.Result<kinds.Rust.Places<u64>, str>, mut o: Out) needs { kinds.Rust } { match x { .Ok(y) => { o.say("ok"); sh_MutsT_number_v(y, mut o) }, .Err(y) => { o.say("err"); sh_String_number_v(y, mut o) } } }
+priv fn said_res_MutsT_String_number_v(x: std.Result<kinds.Rust.Places<u64>, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_MutsT_String_number_v(x, mut o); o.all() }
+priv fn sh_MutsT_number(move x: kinds.Rust.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_number(x.get(i))) }; x.release() }
+priv fn said_MutsT_number(move x: kinds.Rust.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsT_number(move x, mut o); o.all() }
+priv fn sh_MutsT_number_v(x: kinds.Rust.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.value(shown_number(x.get(i))) } }
+priv fn said_MutsT_number_v(x: kinds.Rust.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsT_number_v(x, mut o); o.all() }
 
 priv fn mk_opt_res_VecT_String_number(mut s: Src) -> std.Option<std.Result<Vec<u64>, str>> needs { kinds.Rust } { if s.some() { .Some(mk_res_VecT_String_number(mut s)) } else { .None } }
 priv fn sh_opt_res_VecT_String_number(move x: std.Option<std.Result<Vec<u64>, str>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_res_VecT_String_number(move y, mut o) }, .None => o.say("none") } }
@@ -4334,26 +4334,26 @@ priv fn sh_res_VecT_String_number(move x: std.Result<Vec<u64>, str>, mut o: Out)
 priv fn said_res_VecT_String_number(move x: std.Result<Vec<u64>, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_VecT_String_number(move x, mut o); o.all() }
 priv fn sh_res_VecT_String_number_v(x: std.Result<Vec<u64>, str>, mut o: Out) needs { kinds.Rust } { match x { .Ok(y) => { o.say("ok"); sh_VecT_number_v(y, mut o) }, .Err(y) => { o.say("err"); sh_String_number_v(y, mut o) } } }
 priv fn said_res_VecT_String_number_v(x: std.Result<Vec<u64>, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_VecT_String_number_v(x, mut o); o.all() }
-priv fn sh_pair_arr_MutsU64_u64_pair(move x: ((kinds.Places<u64>, kinds.Places<u64>), u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_arr_MutsU64_pair(move a, mut o); sh_u64_pair_v(b, mut o) }
-priv fn said_pair_arr_MutsU64_u64_pair(move x: ((kinds.Places<u64>, kinds.Places<u64>), u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_arr_MutsU64_u64_pair(move x, mut o); o.all() }
-priv fn sh_pair_arr_MutsU64_u64_pair_v(x: ((kinds.Places<u64>, kinds.Places<u64>), u64), mut o: Out) needs { kinds.Rust } { sh_arr_MutsU64_pair_v(x.0, mut o); sh_u64_pair_v(x.1, mut o) }
-priv fn said_pair_arr_MutsU64_u64_pair_v(x: ((kinds.Places<u64>, kinds.Places<u64>), u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_arr_MutsU64_u64_pair_v(x, mut o); o.all() }
-priv fn sh_arr_MutsU64_pair(move x: (kinds.Places<u64>, kinds.Places<u64>), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_MutsU64_pair(move a, mut o); sh_MutsU64_pair(move b, mut o) }
-priv fn said_arr_MutsU64_pair(move x: (kinds.Places<u64>, kinds.Places<u64>)) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_MutsU64_pair(move x, mut o); o.all() }
-priv fn sh_arr_MutsU64_pair_v(x: (kinds.Places<u64>, kinds.Places<u64>), mut o: Out) needs { kinds.Rust } { sh_MutsU64_pair_v(x.0, mut o); sh_MutsU64_pair_v(x.1, mut o) }
-priv fn said_arr_MutsU64_pair_v(x: (kinds.Places<u64>, kinds.Places<u64>)) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_MutsU64_pair_v(x, mut o); o.all() }
-priv fn sh_MutsU64_pair(move x: kinds.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.say("${x.get(i)}") }; x.release() }
-priv fn said_MutsU64_pair(move x: kinds.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsU64_pair(move x, mut o); o.all() }
-priv fn sh_MutsU64_pair_v(x: kinds.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.say("${x.get(i)}") } }
-priv fn said_MutsU64_pair_v(x: kinds.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsU64_pair_v(x, mut o); o.all() }
-priv fn sh_opt_res_MutsU64_String_pair(move x: std.Option<std.Result<kinds.Places<u64>, str>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_res_MutsU64_String_pair(move y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_res_MutsU64_String_pair(move x: std.Option<std.Result<kinds.Places<u64>, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_MutsU64_String_pair(move x, mut o); o.all() }
-priv fn sh_opt_res_MutsU64_String_pair_v(x: std.Option<std.Result<kinds.Places<u64>, str>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_res_MutsU64_String_pair_v(y, mut o) }, .None => o.say("none") } }
-priv fn said_opt_res_MutsU64_String_pair_v(x: std.Option<std.Result<kinds.Places<u64>, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_MutsU64_String_pair_v(x, mut o); o.all() }
-priv fn sh_res_MutsU64_String_pair(move x: std.Result<kinds.Places<u64>, str>, mut o: Out) needs { kinds.Rust } { match move x { .Ok(y) => { o.say("ok"); sh_MutsU64_pair(move y, mut o) }, .Err(y) => { o.say("err"); sh_String_pair_v(y, mut o) } } }
-priv fn said_res_MutsU64_String_pair(move x: std.Result<kinds.Places<u64>, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_MutsU64_String_pair(move x, mut o); o.all() }
-priv fn sh_res_MutsU64_String_pair_v(x: std.Result<kinds.Places<u64>, str>, mut o: Out) needs { kinds.Rust } { match x { .Ok(y) => { o.say("ok"); sh_MutsU64_pair_v(y, mut o) }, .Err(y) => { o.say("err"); sh_String_pair_v(y, mut o) } } }
-priv fn said_res_MutsU64_String_pair_v(x: std.Result<kinds.Places<u64>, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_MutsU64_String_pair_v(x, mut o); o.all() }
+priv fn sh_pair_arr_MutsU64_u64_pair(move x: ((kinds.Rust.Places<u64>, kinds.Rust.Places<u64>), u64), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_arr_MutsU64_pair(move a, mut o); sh_u64_pair_v(b, mut o) }
+priv fn said_pair_arr_MutsU64_u64_pair(move x: ((kinds.Rust.Places<u64>, kinds.Rust.Places<u64>), u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_arr_MutsU64_u64_pair(move x, mut o); o.all() }
+priv fn sh_pair_arr_MutsU64_u64_pair_v(x: ((kinds.Rust.Places<u64>, kinds.Rust.Places<u64>), u64), mut o: Out) needs { kinds.Rust } { sh_arr_MutsU64_pair_v(x.0, mut o); sh_u64_pair_v(x.1, mut o) }
+priv fn said_pair_arr_MutsU64_u64_pair_v(x: ((kinds.Rust.Places<u64>, kinds.Rust.Places<u64>), u64)) -> str needs { kinds.Rust } { let o = Out {}; sh_pair_arr_MutsU64_u64_pair_v(x, mut o); o.all() }
+priv fn sh_arr_MutsU64_pair(move x: (kinds.Rust.Places<u64>, kinds.Rust.Places<u64>), mut o: Out) needs { kinds.Rust } { let (a, b) = move x; sh_MutsU64_pair(move a, mut o); sh_MutsU64_pair(move b, mut o) }
+priv fn said_arr_MutsU64_pair(move x: (kinds.Rust.Places<u64>, kinds.Rust.Places<u64>)) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_MutsU64_pair(move x, mut o); o.all() }
+priv fn sh_arr_MutsU64_pair_v(x: (kinds.Rust.Places<u64>, kinds.Rust.Places<u64>), mut o: Out) needs { kinds.Rust } { sh_MutsU64_pair_v(x.0, mut o); sh_MutsU64_pair_v(x.1, mut o) }
+priv fn said_arr_MutsU64_pair_v(x: (kinds.Rust.Places<u64>, kinds.Rust.Places<u64>)) -> str needs { kinds.Rust } { let o = Out {}; sh_arr_MutsU64_pair_v(x, mut o); o.all() }
+priv fn sh_MutsU64_pair(move x: kinds.Rust.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.say("${x.get(i)}") }; x.release() }
+priv fn said_MutsU64_pair(move x: kinds.Rust.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsU64_pair(move x, mut o); o.all() }
+priv fn sh_MutsU64_pair_v(x: kinds.Rust.Places<u64>, mut o: Out) needs { kinds.Rust } { o.say("${x.len()}"); for i in 0..x.len() { o.say("${x.get(i)}") } }
+priv fn said_MutsU64_pair_v(x: kinds.Rust.Places<u64>) -> str needs { kinds.Rust } { let o = Out {}; sh_MutsU64_pair_v(x, mut o); o.all() }
+priv fn sh_opt_res_MutsU64_String_pair(move x: std.Option<std.Result<kinds.Rust.Places<u64>, str>>, mut o: Out) needs { kinds.Rust } { match move x { .Some(y) => { o.say("some"); sh_res_MutsU64_String_pair(move y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_res_MutsU64_String_pair(move x: std.Option<std.Result<kinds.Rust.Places<u64>, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_MutsU64_String_pair(move x, mut o); o.all() }
+priv fn sh_opt_res_MutsU64_String_pair_v(x: std.Option<std.Result<kinds.Rust.Places<u64>, str>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_res_MutsU64_String_pair_v(y, mut o) }, .None => o.say("none") } }
+priv fn said_opt_res_MutsU64_String_pair_v(x: std.Option<std.Result<kinds.Rust.Places<u64>, str>>) -> str needs { kinds.Rust } { let o = Out {}; sh_opt_res_MutsU64_String_pair_v(x, mut o); o.all() }
+priv fn sh_res_MutsU64_String_pair(move x: std.Result<kinds.Rust.Places<u64>, str>, mut o: Out) needs { kinds.Rust } { match move x { .Ok(y) => { o.say("ok"); sh_MutsU64_pair(move y, mut o) }, .Err(y) => { o.say("err"); sh_String_pair_v(y, mut o) } } }
+priv fn said_res_MutsU64_String_pair(move x: std.Result<kinds.Rust.Places<u64>, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_MutsU64_String_pair(move x, mut o); o.all() }
+priv fn sh_res_MutsU64_String_pair_v(x: std.Result<kinds.Rust.Places<u64>, str>, mut o: Out) needs { kinds.Rust } { match x { .Ok(y) => { o.say("ok"); sh_MutsU64_pair_v(y, mut o) }, .Err(y) => { o.say("err"); sh_String_pair_v(y, mut o) } } }
+priv fn said_res_MutsU64_String_pair_v(x: std.Result<kinds.Rust.Places<u64>, str>) -> str needs { kinds.Rust } { let o = Out {}; sh_res_MutsU64_String_pair_v(x, mut o); o.all() }
 
 priv fn mk_opt_res_VecU64_String_pair(mut s: Src) -> std.Option<std.Result<Vec<u64>, str>> needs { kinds.Rust } { if s.some() { .Some(mk_res_VecU64_String_pair(mut s)) } else { .None } }
 priv fn sh_opt_res_VecU64_String_pair_v(x: std.Option<std.Result<Vec<u64>, str>>, mut o: Out) needs { kinds.Rust } { match x { .Some(y) => { o.say("some"); sh_res_VecU64_String_pair_v(y, mut o) }, .None => o.say("none") } }
@@ -10532,7 +10532,7 @@ test "result_opt_res_SliceT_String" {
             let shelf = kinds.Shelf.new<Large>(); for i in 500u64..502 { shelf.push(el_large(i)) }
             {
             let turned = try kinds.result_opt_res_SliceT_String(seed, pattern, shelf)
-            let got: std.Option<std.Result<kinds.Values<Large>, str>> = match move turned { .Ok(all) => match move all { .Some(ok) => .Some(.Ok(ok)), .None => .None }, .Err(e) => .Some(.Err(e.message)) }
+            let got: std.Option<std.Result<kinds.Rust.Values<Large>, str>> = match move turned { .Ok(all) => match move all { .Some(ok) => .Some(.Ok(ok)), .None => .None }, .Err(e) => .Some(.Err(e.message)) }
             same("result_opt_res_SliceT_String", pattern, said_opt_res_SliceT_String_large_v(got), said_opt_res_VecT_String_large(move mk_opt_res_VecT_String_large(mut src(seed, pattern))))
             }
             shelf.release()
@@ -10614,7 +10614,7 @@ test "result_opt_res_RefObj_String" {
             let owner = kinds.Obj.new(1)
             {
             let turned = try kinds.result_opt_res_RefObj_String(seed, pattern, owner)
-            let got: std.Option<std.Result<kinds.ObjRef, str>> = match move turned { .Ok(all) => match move all { .Some(ok) => .Some(.Ok(ok)), .None => .None }, .Err(e) => .Some(.Err(e.message)) }
+            let got: std.Option<std.Result<kinds.Obj.Ref, str>> = match move turned { .Ok(all) => match move all { .Some(ok) => .Some(.Ok(ok)), .None => .None }, .Err(e) => .Some(.Err(e.message)) }
             same("result_opt_res_RefObj_String", pattern, said_opt_res_RefObj_String_text_v(got), said_opt_res_Obj_String_text(move mk_opt_res_Obj_String_text(mut src(seed, pattern))))
             }
             owner.release()
@@ -10665,7 +10665,7 @@ test "result_opt_res_MutT_String" {
             let shelf = kinds.Shelf.new<Odd>(); for i in 500u64..501 { shelf.push(el_odd(i)) }
             {
             let turned = try kinds.result_opt_res_MutT_String(seed, pattern, mut shelf)
-            let got: std.Option<std.Result<kinds.Place<Odd>, str>> = match move turned { .Ok(all) => match move all { .Some(ok) => .Some(.Ok(move ok)), .None => .None }, .Err(e) => .Some(.Err(e.message)) }
+            let got: std.Option<std.Result<kinds.Rust.Place<Odd>, str>> = match move turned { .Ok(all) => match move all { .Some(ok) => .Some(.Ok(move ok)), .None => .None }, .Err(e) => .Some(.Err(e.message)) }
             same("result_opt_res_MutT_String", pattern, said_opt_res_MutT_String_odd(move got), said_opt_res_T_String_odd(move mk_opt_res_T_String_odd(mut src(seed, pattern))))
             }
             shelf.release()
@@ -10700,7 +10700,7 @@ test "result_opt_res_MutObj_String" {
             let owner = kinds.Obj.new(1)
             {
             let turned = try kinds.result_opt_res_MutObj_String(seed, pattern, mut owner)
-            let got: std.Option<std.Result<kinds.ObjMut, str>> = match move turned { .Ok(all) => match move all { .Some(ok) => .Some(.Ok(move ok)), .None => .None }, .Err(e) => .Some(.Err(e.message)) }
+            let got: std.Option<std.Result<kinds.Obj.Mut, str>> = match move turned { .Ok(all) => match move all { .Some(ok) => .Some(.Ok(move ok)), .None => .None }, .Err(e) => .Some(.Err(e.message)) }
             same("result_opt_res_MutObj_String", pattern, said_opt_res_MutObj_String_object(move got), said_opt_res_Obj_String_object(move mk_opt_res_Obj_String_object(mut src(seed, pattern))))
             }
             owner.release()
@@ -10733,7 +10733,7 @@ test "result_opt_res_MutsT_String" {
             let shelf = kinds.Shelf.new<u64>(); for i in 500u64..502 { shelf.push(el_number(i)) }
             {
             let turned = try kinds.result_opt_res_MutsT_String(seed, pattern, mut shelf)
-            let got: std.Option<std.Result<kinds.Places<u64>, str>> = match move turned { .Ok(all) => match move all { .Some(ok) => .Some(.Ok(move ok)), .None => .None }, .Err(e) => .Some(.Err(e.message)) }
+            let got: std.Option<std.Result<kinds.Rust.Places<u64>, str>> = match move turned { .Ok(all) => match move all { .Some(ok) => .Some(.Ok(move ok)), .None => .None }, .Err(e) => .Some(.Err(e.message)) }
             same("result_opt_res_MutsT_String", pattern, said_opt_res_MutsT_String_number(move got), said_opt_res_VecT_String_number(move mk_opt_res_VecT_String_number(mut src(seed, pattern))))
             }
             shelf.release()
@@ -10766,7 +10766,7 @@ test "result_opt_res_MutsU64_String" {
             let owner = kinds.Obj.new(1)
             {
             let turned = try kinds.result_opt_res_MutsU64_String(seed, pattern, mut owner)
-            let got: std.Option<std.Result<kinds.Places<u64>, str>> = match move turned { .Ok(all) => match move all { .Some(ok) => .Some(.Ok(move ok)), .None => .None }, .Err(e) => .Some(.Err(e.message)) }
+            let got: std.Option<std.Result<kinds.Rust.Places<u64>, str>> = match move turned { .Ok(all) => match move all { .Some(ok) => .Some(.Ok(move ok)), .None => .None }, .Err(e) => .Some(.Err(e.message)) }
             same("result_opt_res_MutsU64_String", pattern, said_opt_res_MutsU64_String_pair(move got), said_opt_res_VecU64_String_pair_v(mk_opt_res_VecU64_String_pair(mut src(seed, pattern))))
             }
             owner.release()

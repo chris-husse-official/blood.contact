@@ -7,19 +7,19 @@ test "the first of several operations" {
         let fast = aio.start_sleep(std.time.millis(3))
         let bell = aio.Notify.new()
         let rung = bell.start_notified()
-        assert (try aio.wait_any([slow.pending(), fast.pending(), rung.pending()], .None)) == .Ok(.Some(1))
+        assert (try aio.Rust.Pending.wait_any([slow.pending(), fast.pending(), rung.pending()], .None)) == .Ok(.Some(1))
         assert fast.is_finished() && !slow.is_finished() && !rung.is_finished()
         fast.wait()
         // A time limit, and none left.
-        assert (try aio.wait_any([slow.pending(), rung.pending()], .Some(std.time.millis(2)))) == .Ok(.None)
-        assert (try aio.wait_any([slow.pending(), rung.pending()], .Some(std.time.millis(0)))) == .Ok(.None)
+        assert (try aio.Rust.Pending.wait_any([slow.pending(), rung.pending()], .Some(std.time.millis(2)))) == .Ok(.None)
+        assert (try aio.Rust.Pending.wait_any([slow.pending(), rung.pending()], .Some(std.time.millis(0)))) == .Ok(.None)
         bell.notify_one()
-        assert (try aio.wait_any([slow.pending(), rung.pending()], .None)) == .Ok(.Some(1))
+        assert (try aio.Rust.Pending.wait_any([slow.pending(), rung.pending()], .None)) == .Ok(.Some(1))
         // It has ended already, so nobody has to wait. The first in the list counts.
         let done = aio.start_sleep(std.time.millis(0))
         assert done.wait_timeout(std.time.millis(60_000))
-        assert (try aio.wait_any([slow.pending(), rung.pending(), done.pending()], .None)) == .Ok(.Some(1))
-        assert (try aio.wait_any([done.pending(), rung.pending()], .None)) == .Ok(.Some(0))
+        assert (try aio.Rust.Pending.wait_any([slow.pending(), rung.pending(), done.pending()], .None)) == .Ok(.Some(1))
+        assert (try aio.Rust.Pending.wait_any([done.pending(), rung.pending()], .None)) == .Ok(.Some(0))
         done.wait()
         rung.wait()
         slow.cancel()
@@ -30,9 +30,9 @@ test "the first of several operations" {
 /// Nothing can end the wait for none of them but the time.
 test "the first of no operations" {
     provide { aio.Rust } {
-        assert (try aio.wait_any([], .None)) == .Ok(.None)
+        assert (try aio.Rust.Pending.wait_any([], .None)) == .Ok(.None)
         let assert .Some(soon) = aio.Instant.now().checked_add(std.time.millis(20))
-        assert (try aio.wait_any([], .Some(std.time.millis(20)))) == .Ok(.None)
+        assert (try aio.Rust.Pending.wait_any([], .Some(std.time.millis(20)))) == .Ok(.None)
         assert aio.Instant.now().cmp(soon) != .Less
     }
 }
@@ -73,7 +73,7 @@ test "a loop that waits for lines and for the end" {
         let failed = false
         for i in 0..100 { if (try client.write_all("line $i\n")) is .Err(_) { failed = true } }
         loop {
-            match try aio.wait_any([end.pending(), next.pending()], .None) {
+            match try aio.Rust.Pending.wait_any([end.pending(), next.pending()], .None) {
                 .Ok(.Some(1)) => {
                     let (back, line) = next.wait()
                     next = back.start_next_line()
@@ -136,12 +136,12 @@ test "a cancelled task that waits for several" {
             let task = fork {
                 let (a, b) = (bell.start_notified(), aio.start_sleep(std.time.millis(100_000)))
                 started.count_down()
-                let first = try aio.wait_any([a.pending(), b.pending()], .None)
-                let again = try aio.wait_any([a.pending(), b.pending()], .Some(std.time.millis(100_000)))
+                let first = try aio.Rust.Pending.wait_any([a.pending(), b.pending()], .None)
+                let again = try aio.Rust.Pending.wait_any([a.pending(), b.pending()], .Some(std.time.millis(100_000)))
                 // What has ended goes before the cancellation.
                 bell.notify_waiters()
                 assert a.wait_timeout(std.time.millis(60_000))
-                let ended = try aio.wait_any([a.pending(), b.pending()], .None)
+                let ended = try aio.Rust.Pending.wait_any([a.pending(), b.pending()], .None)
                 a.wait()
                 b.cancel()
                 said.with { mut said => said = "${first is .Err(_)} ${again is .Err(_)} ${ended == .Ok(.Some(0))}" }
@@ -158,11 +158,11 @@ test "a cancelled task that waits for several" {
 test "a thousand operations and one thread" {
     provide { aio.Rust } {
         let bell = aio.Notify.new()
-        let waiting = Vec.new_linear<aio.StartedNotifyNotified>()
+        let waiting = Vec.new_linear<aio.Notify.StartedNotified>()
         for _ in 0..1000 { waiting.push_linear(bell.start_notified()) }
-        let none = try aio.wait_any([one.pending() for one in waiting], .Some(std.time.millis(1)))
+        let none = try aio.Rust.Pending.wait_any([one.pending() for one in waiting], .Some(std.time.millis(1)))
         bell.notify_one()
-        let some = try aio.wait_any([one.pending() for one in waiting], .None)
+        let some = try aio.Rust.Pending.wait_any([one.pending() for one in waiting], .None)
         let ended: u64 = 0
         Vec.drain_with(move waiting) { move one =>
             if one.is_finished() { ended += 1; one.wait() } else { one.cancel() }
@@ -183,14 +183,14 @@ test "operations with values of any type" {
         let (orders, coming) = aio.channel<Order>(1)
         let (names, naming) = aio.channel<str>(1)
         let (next_order, next_name) = (coming.start_recv(), naming.start_recv())
-        assert (try aio.wait_any([next_order.pending(), next_name.pending()], .Some(std.time.millis(1)))) == .Ok(.None)
+        assert (try aio.Rust.Pending.wait_any([next_order.pending(), next_name.pending()], .Some(std.time.millis(1)))) == .Ok(.None)
         let got: Vec<str> = []
         for i in 0..100 {
             // The second has to wait until the first is taken.
             let sent = orders.start_send(order(2 * i))
             let sending = orders.start_send(order(2 * i + 1))
             for k in 0..2 {
-                assert (try aio.wait_any([next_name.pending(), next_order.pending()], .None)) == .Ok(.Some(1))
+                assert (try aio.Rust.Pending.wait_any([next_name.pending(), next_order.pending()], .None)) == .Ok(.Some(1))
                 let (back, one) = next_order.wait()
                 assert one == .Some(order(2 * i + k))
                 next_order = back.start_recv()
@@ -198,7 +198,7 @@ test "operations with values of any type" {
             assert (try sent.wait()) is .Ok(_)
             assert (try sending.wait()) is .Ok(_)
             assert (try names.start_send("name $i").wait()) is .Ok(_)
-            assert (try aio.wait_any([next_name.pending(), next_order.pending()], .None)) == .Ok(.Some(0))
+            assert (try aio.Rust.Pending.wait_any([next_name.pending(), next_order.pending()], .None)) == .Ok(.Some(0))
             let (back, one) = next_name.wait()
             if one is .Some(name) { got.push(name) }
             next_name = back.start_recv()
@@ -234,7 +234,7 @@ test "jobs, and what else happens" {
         let next = jobs.start_join_next()
         let done: u64 = 0
         loop {
-            match try aio.wait_any([stopped.pending(), next.pending()], .None) {
+            match try aio.Rust.Pending.wait_any([stopped.pending(), next.pending()], .None) {
                 .Ok(.Some(1)) => {
                     let (back, one) = next.wait()
                     if one is .Ok(.Some(texts)) && texts[1] == "is done" { done += 1 }
@@ -328,7 +328,7 @@ test "all jobs at once" {
         let more = aio.Jobs<Vec<str>>.new()
         for i in 0..20 { more.spawn_blocking(i, { move i => ["job $i"] }).release() }
         let joining = more.start_join_all()
-        assert (try aio.wait_any([joining.pending()], .None)) == .Ok(.Some(0))
+        assert (try aio.Rust.Pending.wait_any([joining.pending()], .None)) == .Ok(.Some(0))
         assert joining.wait().len() == 20
         // The operation has the jobs, and ends with them.
         let last = aio.Jobs<Vec<str>>.new()

@@ -184,7 +184,7 @@ blood = "blood-fork/compiler/rustimport/closures.blood"
 [closure.gets_generic_object]
 rust = "f: impl FnMut(&mut Caller<'_, T>)"
 status = "no"
-why = "`TRef` and `TMut` of Blood have no type parameters yet. Decided by the renderer, not by the driver."
+why = "`T.Ref` and `T.Mut` of Blood have no type parameters yet. Decided by the renderer, not by the driver."
 driver = "driver/src/kinds/closure/take.rs"
 blood = "blood-fork/compiler/rustimport/lent.blood"
 crates = ["petgraph", "wasmtime"]
@@ -660,7 +660,7 @@ blood = "blood-fork/compiler/rustimport/operation.blood"
 crates = ["datafusion", "opendal", "quick_cache"]
 
 [fn.async.select]
-rust = "tokio::select! -> wait_any"
+rust = "tokio::select! -> Rust.Pending.wait_any"
 part_of = "fn.async"
 status = "yes"
 needs = "blood::block_on"
@@ -2001,7 +2001,7 @@ driver = "driver/src/main.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 
 [target.wasm32.async_select]
-rust = "wait_any"
+rust = "Rust.Pending.wait_any"
 part_of = "target.wasm32"
 status = "no"
 why = "Traps without threads, says status.md."
@@ -3329,7 +3329,7 @@ driver = "driver/src/kinds/place/take.rs"
 rust = "fn f(&mut self) -> &mut u64"
 part_of = "type.ref_mut"
 status = "no"
-why = "A Place<u64> is there for a slice of them, not for one."
+why = "A Rust.Place<u64> is there for a slice of them, not for one."
 test = "driver/tests/refusals.rs: types_that_cannot_cross"
 driver = "driver/src/kinds/place/take.rs"
 
@@ -4658,7 +4658,7 @@ driver = "driver/src/kinds/tuple/take.rs"
 rust = "fn f(&mut self) -> (u8, &mut Obj)"
 part_of = "type.tuple"
 status = "no"
-why = "A `TMut` crosses alone or in an Option."
+why = "A `T.Mut` crosses alone or in an Option."
 test = "driver/tests/refusals.rs: tuples_that_cannot_cross"
 driver = "driver/src/kinds/tuple/take.rs"
 

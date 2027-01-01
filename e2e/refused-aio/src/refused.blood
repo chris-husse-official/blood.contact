@@ -55,7 +55,7 @@ fn lends_a_list_that_is_viewed(s: aio.UdpSocket, move buf: Vec<u8>) -> u8 needs 
     first
 }
 
-fn takes_the_list_out(reading: aio.StartedUdpSocketRecv) -> u8 { reading.held_1[0] } // refused: sealed_field_read
+fn takes_the_list_out(reading: aio.UdpSocket.StartedRecv) -> u8 { reading.held_1[0] } // refused: sealed_field_read
 
 // ---- so does a socket that is changed
 
@@ -154,34 +154,34 @@ fn forgets_a_permit(gate: aio.Semaphore) needs { aio.Rust } {
 
 // ---- waiting for several
 
-fn waits_for_two(a: aio.StartedSleep, b: aio.StartedSleep) -> bool needs { aio.Rust } {
-    (try aio.wait_any([a.pending(), b.pending()], .None)) is .Ok(.Some(0))
+fn waits_for_two(a: aio.Rust.StartedSleep, b: aio.Rust.StartedSleep) -> bool needs { aio.Rust } {
+    (try aio.Rust.Pending.wait_any([a.pending(), b.pending()], .None)) is .Ok(.Some(0))
 }
 
-fn ends_what_is_waited_for(move a: aio.StartedSleep) needs { aio.Rust } {
+fn ends_what_is_waited_for(move a: aio.Rust.StartedSleep) needs { aio.Rust } {
     let all = [a.pending()]
     a.wait() // refused: live_view
-    let _ = try aio.wait_any(all, .None)
+    let _ = try aio.Rust.Pending.wait_any(all, .None)
 }
 
-fn waits_for_what_has_ended(move a: aio.StartedSleep) needs { aio.Rust } {
+fn waits_for_what_has_ended(move a: aio.Rust.StartedSleep) needs { aio.Rust } {
     a.cancel()
-    let _ = try aio.wait_any([a.pending()], .None) // refused: use_after_move
+    let _ = try aio.Rust.Pending.wait_any([a.pending()], .None) // refused: use_after_move
 }
 
-fn keeps_what_is_waited_for() -> aio.Pending needs { aio.Rust } {
+fn keeps_what_is_waited_for() -> aio.Rust.Pending needs { aio.Rust } {
     let a = aio.start_sleep(std.time.millis(1))
     let one = a.pending()
     a.cancel() // refused: live_view
     one // refused: view_escapes
 }
 
-fn makes_one_up() -> aio.Pending { aio.Pending { operation: 1, pin: std.Pinned {}, lender: [] } } // refused: privacy_violation
+fn makes_one_up() -> aio.Rust.Pending { aio.Rust.Pending { operation: 1, pin: std.Pinned {}, lender: [] } } // refused: privacy_violation
 
-fn takes_one_to_another_task(a: aio.StartedSleep) needs { aio.Rust, std.tasks.Tasks } {
+fn takes_one_to_another_task(a: aio.Rust.StartedSleep) needs { aio.Rust, std.tasks.Tasks } {
     let one = a.pending()
     scope {
-        let there = fork { let _ = try aio.wait_any([one], .None) } // refused: worker_violation
+        let there = fork { let _ = try aio.Rust.Pending.wait_any([one], .None) } // refused: worker_violation
         there.join_ok()
     }
 }
@@ -227,7 +227,7 @@ fn ends_what_sends(move to: aio.Sender<str>) needs { aio.Rust } {
     sending.cancel()
 }
 
-fn takes_one_type_for_another(move next: aio.StartedReceiverRecv<str>) -> Option<u64> needs { aio.Rust } {
+fn takes_one_type_for_another(move next: aio.Receiver.StartedRecv<str>) -> Option<u64> needs { aio.Rust } {
     let (from, one) = next.wait() // refused: type_mismatch
     from.release()
     one

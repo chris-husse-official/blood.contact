@@ -17,8 +17,8 @@ test "a_call_waits_for_the_future" {
 test "one_thread_waits_for_many" {
     provide { net.Rust } {
         // If they ran one after the other, none of the short ones would ever end.
-        let long: Vec<net.StartedNap> = [net.start_nap(LONG) for _ in 0..100]
-        let naps: Vec<net.StartedNap> = [net.start_nap(200 + i % 7) for i in 0..100]
+        let long: Vec<net.Rust.StartedNap> = [net.start_nap(LONG) for _ in 0..100]
+        let naps: Vec<net.Rust.StartedNap> = [net.start_nap(200 + i % 7) for i in 0..100]
         let sum: u64 = 0
         for nap in move naps { sum += nap.wait() }
         assert sum == 20_295
@@ -30,7 +30,7 @@ test "one_thread_waits_for_many" {
 
 test "ten_thousand_operations" {
     provide { net.Rust } {
-        let started: Vec<net.StartedEchoLater> = [net.start_echo_later(i) for i in 0..10_000]
+        let started: Vec<net.Rust.StartedEchoLater> = [net.start_echo_later(i) for i in 0..10_000]
         let sum: u64 = 0
         for one in move started { sum += one.wait() }
         assert sum == 49_995_000
@@ -90,7 +90,7 @@ test "many_connections_at_once" {
     provide { net.Rust } {
         let server = net.EchoServer.listen()?
         let port = server.port()
-        let asked: Vec<net.StartedAsk> = [net.start_ask(port, "line $i") for i in 0..200]
+        let asked: Vec<net.Rust.StartedAsk> = [net.start_ask(port, "line $i") for i in 0..200]
         let right: u64 = 0
         let i: u64 = 0
         for one in move asked {
@@ -143,7 +143,7 @@ test "a_channel_to_a_task_of_rust" {
         let sent = try s.send("three")
         assert next.wait() == .Some("THREE") && sent is .Ok(_)
         // The channels have room for a few texts, and nobody takes one.
-        let sending: Vec<net.StartedShouterSend> = [s.start_send("text $i") for i in 0..50]
+        let sending: Vec<net.Shouter.StartedSend> = [s.start_send("text $i") for i in 0..50]
         let got: Vec<str> = [s.next() ?? "" for _ in 0..50]
         let failed = false
         for one in move sending { failed = (try one.wait()) is .Err(_) || failed }
@@ -162,7 +162,7 @@ test "lent_objects_wait_and_start" {
             let .Some(first) = choir.voice(0) else { return }
             first.send("a")?
             // A text that is gone when the call returns: the operation has a copy.
-            let sent: Vec<net.StartedShouterSend> = [first.start_send("b$i") for i in 0..3]
+            let sent: Vec<net.Shouter.StartedSend> = [first.start_send("b$i") for i in 0..3]
             let failed = false
             for one in move sent { failed = (try one.wait()) is .Err(_) || failed }
             assert !failed
@@ -176,7 +176,7 @@ test "lent_objects_wait_and_start" {
         }
         {
             let .Some(second) = choir.voice_mut(1) else { return }
-            defer net.ShouterMut.release(move second)
+            defer net.Shouter.Mut.release(move second)
             second.close()
             assert second.next() is .None
             second.renew(4)
@@ -187,7 +187,7 @@ test "lent_objects_wait_and_start" {
 }
 
 /// The operation depends on the choir, and not on the `ShouterRef` or the `Option` that is gone here.
-priv fn relay_first(c: net.Choir, other: net.Shouter) -> std.Option<net.StartedShouterRelay> needs { net.Rust } {
+priv fn relay_first(c: net.Choir, other: net.Shouter) -> std.Option<net.Shouter.StartedRelay> needs { net.Rust } {
     if c.voice(0) is .Some(first) { .Some(first.start_relay(.None, .Some(other.as_ref()))) } else { .None }
 }
 
@@ -197,7 +197,7 @@ priv fn letter(code: u32) -> std.text.Char { std.text.Char(code) }
 /// An operation has what it was given, whatever becomes of the values in Blood.
 test "operations_with_data" {
     provide { net.Rust } {
-        let started: Vec<net.StartedLettersLater> = []
+        let started: Vec<net.Rust.StartedLettersLater> = []
         for i in 0u64..50 {
             let parts: Vec<str> = ["b$i", "c"]
             started.push(net.start_letters_later(letter('é'), (2, 7), if i % 2 == 0 { .Some(move parts) } else { .None }, [(letter('x'), 1), (letter('🦀'), (i % 3).to_u8())]))
@@ -225,7 +225,7 @@ test "operations_that_functions_and_loops_started" {
         let .Some(one) = relay_first(choir, other) else { return }
         let got: Vec<str> = [one.wait() ?? ""]
         if choir.voice(0) is .Some(first) {
-            let all: Vec<net.StartedShouterRelay> = [first.start_relay(.None, .Some(other.as_ref())) for _ in 0..3]
+            let all: Vec<net.Shouter.StartedRelay> = [first.start_relay(.None, .Some(other.as_ref())) for _ in 0..3]
             for each in move all { got.push(each.wait() ?? "") }
         }
         got.sort()
@@ -282,7 +282,7 @@ test "http" {
         let url = site.url()
         assert client.get("$url/Blood")? == net.Page { status: 200, body: "Hello, Blood" }
         assert client.get("$url/")?.status == 404
-        let pages: Vec<net.StartedClientGet> = [client.start_get("$url/$i") for i in 0..50]
+        let pages: Vec<net.Client.StartedGet> = [client.start_get("$url/$i") for i in 0..50]
         let right: u64 = 0
         let i: u64 = 0
         for page in move pages {
@@ -314,7 +314,7 @@ test "a_pool_full_of_waiting_tasks" {
 
 test "an_operation_keeps_small_copies" {
     provide { net.Rust } {
-        let started: Vec<net.StartedPaces> = [net.start_paces(net.Pace.new(i, 2), net.Pace.new(1, 3), if i == 0 { .None } else { .Some(net.Pace.new(5, 1)) }) for i in 0u32..3]
+        let started: Vec<net.Rust.StartedPaces> = [net.start_paces(net.Pace.new(i, 2), net.Pace.new(1, 3), if i == 0 { .None } else { .Some(net.Pace.new(5, 1)) }) for i in 0u32..3]
         let all: Vec<u64> = [s.wait() for s in move started]
         assert all == [3, 10, 12]
         assert net.paces(net.Pace.new(0, 1), net.Pace.new(2, 2), .None) == 4
@@ -324,7 +324,7 @@ test "an_operation_keeps_small_copies" {
 /// An operation that holds no object can go to another thread, and end there.
 test "an_operation_moves" {
     provide { net.Rust, std.tasks.PoolTasks } {
-        let c: std.sync.Channel<net.StartedNap> = std.sync.Channel.new(1)
+        let c: std.sync.Channel<net.Rust.StartedNap> = std.sync.Channel.new(1)
         if c.send(net.start_nap(3)) is .Err(.Full { item } | .Closed { item }) { item.cancel() }
         let ms = scope {
             let other = fork { if (try c.recv()) is .Ok(nap) { nap.wait() } else { 0u64 } }

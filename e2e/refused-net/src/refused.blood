@@ -43,16 +43,16 @@ fn cancels_in_a_loop() needs { net.Rust } {
     for _ in 0..2 { nap.cancel() } // refused: use_after_move
 }
 
-fn copies_an_operation(nap: net.StartedNap) needs { net.Rust } {
+fn copies_an_operation(nap: net.Rust.StartedNap) needs { net.Rust } {
     let other = nap.clone() // refused: not_copyable
     other.cancel()
 }
 
 // ---- it is made by Rust alone
 
-fn makes_an_operation() -> net.StartedNap { net.StartedNap { operation: 1, pin: std.Unshared {} } } // refused: privacy_violation
+fn makes_an_operation() -> net.Rust.StartedNap { net.Rust.StartedNap { operation: 1, pin: std.Unshared {} } } // refused: privacy_violation
 
-fn reads_the_address(nap: net.StartedNap) -> u64 { nap.operation } // refused: sealed_field_read
+fn reads_the_address(nap: net.Rust.StartedNap) -> u64 { nap.operation } // refused: sealed_field_read
 
 fn calls_the_wrapper() needs { net.Rust } { let _ = net.Rust.op0cancel(1) } // refused: sealed_field_write
 
@@ -86,14 +86,14 @@ fn replaces_what_it_uses(mut s: net.Shouter) needs { net.Rust } {
     other.release()
 }
 
-fn returns_more_than_it_uses() -> net.StartedShouterNext needs { net.Rust } {
+fn returns_more_than_it_uses() -> net.Shouter.StartedNext needs { net.Rust } {
     let s = net.Shouter.new(1)
     defer net.Shouter.release(move s) // refused: live_view
     s.start_next() // refused: view_escapes
 }
 
 fn outlives_what_it_uses() needs { net.Rust } {
-    let kept: Vec<net.StartedShouterNext> = []
+    let kept: Vec<net.Shouter.StartedNext> = []
     for i in 0..2 {
         let s = net.Shouter.new(i) // refused: live_view
         kept.push(s.start_next())
@@ -108,12 +108,12 @@ fn uses_what_it_owns(move c: net.Connection) needs { net.Rust } {
     c.release() // refused: use_after_move
 }
 
-fn keeps_an_operation(mut started: Vec<net.StartedShouterNext>, s: net.Shouter) needs { net.Rust } {
+fn keeps_an_operation(mut started: Vec<net.Shouter.StartedNext>, s: net.Shouter) needs { net.Rust } {
     started.push(s.start_next())
 }
 
 fn releases_what_a_function_keeps() needs { net.Rust } {
-    let started: Vec<net.StartedShouterNext> = []
+    let started: Vec<net.Shouter.StartedNext> = []
     let s = net.Shouter.new(1)
     keeps_an_operation(mut started, s)
     s.release() // refused: live_view
@@ -146,7 +146,7 @@ fn releases_the_owner_of_what_it_uses(move c: net.Choir) needs { net.Rust } {
     next.cancel()
 }
 
-fn next_of(c: net.Choir) -> std.Option<net.StartedShouterNext> needs { net.Rust } {
+fn next_of(c: net.Choir) -> std.Option<net.Shouter.StartedNext> needs { net.Rust } {
     if c.voice(0) is .Some(voice) { .Some(voice.start_next()) } else { .None }
 }
 
@@ -156,7 +156,7 @@ fn releases_the_owner_after_a_function_started(move c: net.Choir) needs { net.Ru
     if move next is .Some(one) { one.cancel() }
 }
 
-fn relay_both(a: net.Shouter, b: net.Shouter) -> net.StartedShouterRelay needs { net.Rust } { a.start_relay(.None, .Some(b.as_ref())) }
+fn relay_both(a: net.Shouter, b: net.Shouter) -> net.Shouter.StartedRelay needs { net.Rust } { a.start_relay(.None, .Some(b.as_ref())) }
 
 fn releases_what_a_function_relays(a: net.Shouter, move b: net.Shouter) needs { net.Rust } {
     let relayed = relay_both(a, b)
@@ -165,13 +165,13 @@ fn releases_what_a_function_relays(a: net.Shouter, move b: net.Shouter) needs { 
 }
 
 fn releases_what_a_list_relays(a: net.Shouter, move b: net.Shouter) needs { net.Rust } {
-    let all: Vec<net.StartedShouterRelay> = [a.start_relay(.None, .Some(b.as_ref())) for _ in 0..2]
+    let all: Vec<net.Shouter.StartedRelay> = [a.start_relay(.None, .Some(b.as_ref())) for _ in 0..2]
     b.release() // refused: live_view
     for one in move all { one.cancel() }
 }
 
 fn changes_in_a_loop(mut c: net.Choir) needs { net.Rust } {
-    let all: Vec<net.StartedShouterNext> = []
+    let all: Vec<net.Shouter.StartedNext> = []
     for _ in 0..2 {
         if c.voice(0) is .Some(voice) { all.push(voice.start_next()) }
         if c.voice_mut(0) is .Some(voice) { voice.release() } // refused: live_view
@@ -196,37 +196,37 @@ fn releases_the_borrow_that_it_uses(mut c: net.Choir) needs { net.Rust } {
 
 // ---- one thread at a time
 
-fn nap_moves_to_a_thread(c: std.sync.Channel<net.StartedNap>) needs { net.Rust } {
+fn nap_moves_to_a_thread(c: std.sync.Channel<net.Rust.StartedNap>) needs { net.Rust } {
     if c.send(net.start_nap(1)) is .Err(.Full { item } | .Closed { item }) { item.cancel() }
 }
 
-fn two_threads_ask(nap: net.StartedNap) needs { net.Rust, std.tasks.Tasks } {
+fn two_threads_ask(nap: net.Rust.StartedNap) needs { net.Rust, std.tasks.Tasks } {
     let _ = all { nap.is_finished(), nap.is_finished() } // refused: worker_violation
 }
 
-fn workers_ask(nap: net.StartedNap) needs { net.Rust, std.tasks.Tasks } {
+fn workers_ask(nap: net.Rust.StartedNap) needs { net.Rust, std.tasks.Tasks } {
     std.tasks.par_for([1u64, 2, 3], { _ => { let _ = nap.is_finished() } }) // refused: worker_violation
 }
 
-fn a_thread_ends_it(move nap: net.StartedNap) needs { net.Rust, std.tasks.Tasks } {
+fn a_thread_ends_it(move nap: net.Rust.StartedNap) needs { net.Rust, std.tasks.Tasks } {
     scope {
         let t = fork { nap.cancel() } // refused: worker_violation
         t.join_ok()
     }
 }
 
-fn shares_an_operation(move nap: net.StartedNap) needs { net.Rust } {
+fn shares_an_operation(move nap: net.Rust.StartedNap) needs { net.Rust } {
     let shared = std.sync.Shared.new(move nap) // refused: trait_impl
 }
 
 fn sends_what_holds_an_object() {
-    let c: std.sync.Channel<net.StartedShouterNext> = std.sync.Channel.new(1) // refused: trait_impl
+    let c: std.sync.Channel<net.Shouter.StartedNext> = std.sync.Channel.new(1) // refused: trait_impl
     c.close()
 }
 
 // ---- the service is needed
 
-fn waits_without_the_library(move nap: net.StartedNap) -> u64 { nap.wait() } // refused: service_wiring
+fn waits_without_the_library(move nap: net.Rust.StartedNap) -> u64 { nap.wait() } // refused: service_wiring
 
 // ---- an operation gives the type that it was started with
 
@@ -244,7 +244,7 @@ fn waits_for_another_type(http: net.Http) -> Question needs { net.Rust } fails {
     net.start_exchange<Question, Answer>(http, "", Question { n: 1 }).wait()? // refused: type_mismatch
 }
 
-fn an_operation_of_another_type(http: net.Http) -> net.StartedExchange<Question> needs { net.Rust } {
+fn an_operation_of_another_type(http: net.Http) -> net.Rust.StartedExchange<Question> needs { net.Rust } {
     net.start_exchange<Question, Answer>(http, "", Question { n: 1 }) // refused: type_mismatch
 }
 

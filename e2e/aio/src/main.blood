@@ -24,7 +24,7 @@ priv fn timed(case: u64, rounds: u64, address: str) -> u64 needs { aio.Rust } fa
                 for _ in 0..rounds {
                     bell.notify_one()
                     let rung = bell.start_notified()
-                    if (try aio.wait_any([stopped.pending(), rung.pending()], .None)) is .Ok(.Some(i)) { sum += i }
+                    if (try aio.Rust.Pending.wait_any([stopped.pending(), rung.pending()], .None)) is .Ok(.Some(i)) { sum += i }
                     rung.wait()
                 }
                 stopped.cancel()
@@ -51,7 +51,7 @@ priv fn timed(case: u64, rounds: u64, address: str) -> u64 needs { aio.Rust } fa
             if (try stream.write_all(buffer)) is .Err(_) { break }
             if case == 5 {
                 let reading = stream.start_read_exact(move buffer)
-                let _ = try aio.wait_any([stopped.pending(), reading.pending()], .None)
+                let _ = try aio.Rust.Pending.wait_any([stopped.pending(), reading.pending()], .None)
                 let (back, all, read) = reading.wait()
                 stream = back
                 buffer = all

@@ -9,7 +9,7 @@ priv fn answer(move request: web.RequestBuilder) -> (u16, str) needs { web.Rust 
 }
 
 /// A server that goes on until `end`.
-priv linear struct Server { priv url: str, priv stop: web.CancellationToken, priv serving: web.StartedServe }
+priv linear struct Server { priv url: str, priv stop: web.CancellationToken, priv serving: web.Rust.StartedServe }
 
 priv fn start(move router: web.Router) -> Server needs { web.Rust } fails { web.IoError } {
     let listener = match try web.TcpListener.bind("127.0.0.1:0") {
@@ -85,7 +85,7 @@ test "handlers that call another server" {
         defer Server.end(move outer)
         let client = web.client()?
         defer web.Client.release(move client)
-        let asked: Vec<web.StartedRequestBuilderSend> = [client.get("${outer.url}/$i").start_send() for i in 0..200]
+        let asked: Vec<web.RequestBuilder.StartedSend> = [client.get("${outer.url}/$i").start_send() for i in 0..200]
         let (i, right): (u64, u64) = (0, 0)
         for one in move asked {
             if (try one.wait()) is .Ok(reply) && (try reply.text()) is .Ok(said) && said == "hello $i, says the other" { right += 1 }
@@ -120,7 +120,7 @@ test "a server that ends gracefully" {
         let asking = client.get(server.url).start_send()
         gate.with { gate => gate.0.wait() }
         server.stop.cancel()
-        let is_waiting = (try web.wait_any([server.serving.pending()], .Some(std.time.millis(100)))) is .Ok(.None)
+        let is_waiting = (try web.Rust.Pending.wait_any([server.serving.pending()], .Some(std.time.millis(100)))) is .Ok(.None)
         let is_closed = match try client.get(server.url).send() {
             .Ok(reply) => {
                 reply.release()

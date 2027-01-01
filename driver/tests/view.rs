@@ -65,7 +65,7 @@ fn view_geom() {
         "skipped",
     ];
     assert_eq!(view.keys(), keys);
-    assert_eq!(view["schema_version"], Json::Number(8));
+    assert_eq!(view["schema_version"], Json::Number(9));
     assert_eq!(view["crate"].str(), "geom");
     assert!(view["rustc"].str().starts_with("rustc 1.95.0-nightly ("), "{:?}", view["rustc"]);
     assert_eq!(view["lib_digest"].str(), digest(&out.join("libblood_rust.a")));

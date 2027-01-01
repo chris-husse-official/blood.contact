@@ -37,7 +37,7 @@ priv fn timed(case: u64, rounds: u64) -> u64 needs { net.Rust } {
         3 => for _ in 0..rounds { net.start_nap(600_000).cancel() }
         6 => sum = relayed(rounds)
         _ => {
-            let started: Vec<net.StartedEchoLater> = [net.start_echo_later(i) for i in 0..rounds]
+            let started: Vec<net.Rust.StartedEchoLater> = [net.start_echo_later(i) for i in 0..rounds]
             for one in move started { sum += one.wait() }
         }
     }

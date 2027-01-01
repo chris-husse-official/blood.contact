@@ -270,7 +270,7 @@ fn place_outlives_the_map(move table: generic.Table<str, Order>) needs { generic
     place.set(new_order())
 }
 
-fn place_leaves_the_function() -> generic.Place<Order> needs { generic.Rust } {
+fn place_leaves_the_function() -> generic.Rust.Place<Order> needs { generic.Rust } {
     let table = generic.Table.new<str, Order>()
     let place = table.entry("a").or_insert(new_order())
     table.release() // refused: live_view
@@ -321,9 +321,9 @@ fn uses_a_place_twice(mut table: generic.Table<str, Order>) needs { generic.Rust
     place.set(new_order()) // refused: use_after_move
 }
 
-fn makes_a_place() -> generic.Place<Order> { generic.Place { address: 8, pin: std.Linear.new(), lender_0: "" } } // refused: privacy_violation
+fn makes_a_place() -> generic.Rust.Place<Order> { generic.Rust.Place { address: 8, pin: std.Linear.new(), lender_0: "" } } // refused: privacy_violation
 
-fn reads_where_it_is(place: generic.Place<Order>) -> u64 { place.address } // refused: sealed_field_read
+fn reads_where_it_is(place: generic.Rust.Place<Order>) -> u64 { place.address } // refused: sealed_field_read
 
 fn value_after_its_lock(all: generic.Shared<str, Order>) -> u64 needs { generic.Rust } {
     if all.get("a") is .Some(held) {

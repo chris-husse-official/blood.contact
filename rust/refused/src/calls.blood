@@ -19,7 +19,7 @@ fn keep_a_list() -> u64 needs { rust.Rust } {
 }
 
 fn keep_a_reference(bag: rust.Bag) -> u64 needs { rust.Rust } {
-    let kept: std.Option<rust.ItemRef> = .None
+    let kept: std.Option<rust.Item.Ref> = .None
     bag.each { item => kept = .Some(item) } // refused: view_escapes
     if kept is .Some(item) { item.id() } else { 0 }
 }
@@ -37,14 +37,14 @@ fn keep_what_borrows() needs { rust.Rust } {
     match move kept { .Some(part) => part.release(), .None => () }
 }
 
-fn swap(mut a: rust.ItemMut, mut b: rust.ItemMut) { std.mem.swap(mut a, mut b) } // refused: type_argument
+fn swap(mut a: rust.Item.Mut, mut b: rust.Item.Mut) { std.mem.swap(mut a, mut b) } // refused: type_argument
 
 /// One `&mut` in the place of another.
 fn exchange(mut bag: rust.Bag, mut other: rust.Bag) needs { rust.Rust } {
     bag.each_mut { mut a => other.each_mut { mut b => swap(mut a, mut b) } }
 }
 
-fn trade(mut a: rust.ItemMut, mut b: rust.ItemMut) {
+fn trade(mut a: rust.Item.Mut, mut b: rust.Item.Mut) {
     let was = move a
     a = move b
     b = move was
@@ -97,7 +97,7 @@ fn keep_a_part(text: str, bag: rust.Bag) -> str needs { rust.Rust } {
 }
 
 fn keep_an_object_of_a_pair(text: str, bag: rust.Bag) -> u64 needs { rust.Rust } {
-    let last: Option<rust.ItemRef> = .None
+    let last: Option<rust.Item.Ref> = .None
     let _ = rust.label(text, bag) { pair => last = .Some(pair.1); ("", 0) } // refused: view_escapes
     if last is .Some(item) { item.id() } else { 0 }
 }

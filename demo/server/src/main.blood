@@ -50,7 +50,7 @@ fn service(notes: std.sync.Shared<std.sync.Mutex<Vec<Note>>>) -> web.Router need
 /// A closed output is no reason to end.
 fn say(line: str) needs { std.sys.Stdio } { let _ = try std.sys.Stdio.write_out("$line\n") }
 
-fn unhear(move signal: web.StartedSignalRecv) needs { web.Rust } { signal.cancel().release() }
+fn unhear(move signal: web.Signal.StartedRecv) needs { web.Rust } { signal.cancel().release() }
 
 /// Serves on `port` of this machine until one of the two signals comes.
 fn serve(port: str) needs { web.Rust, std.sys.Stdio } fails { web.IoError } {
@@ -67,7 +67,7 @@ fn serve(port: str) needs { web.Rust, std.sys.Stdio } fails { web.IoError } {
     let serving = web.start_serve(move listener, service(notes), stop.duplicate())
     say("http://$address")
     // A cancelled task ends the server as a signal does.
-    let _ = try web.wait_any([serving.pending(), terminate.pending(), interrupt.pending()], .None)
+    let _ = try web.Rust.Pending.wait_any([serving.pending(), terminate.pending(), interrupt.pending()], .None)
     stop.cancel()
     serving.wait()?
     say("${notes.with_mutex({ mut all => all.len() })} notes at the end")

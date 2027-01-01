@@ -36,7 +36,7 @@ pub use self::collector::Collector;
 pub use self::description::{Awaited, Crate, Function, Skipped, Start};
 pub use self::paths::{object_path, path_of, paths_from_root, spelled};
 pub use self::refusal::*;
-pub use self::shape::{Field, Object, Plain, PlainKind, Shape, Variant, plain_parts, type_name};
+pub use self::shape::{Field, Object, Plain, PlainKind, Shape, Variant, plain_parts};
 pub use crate::kinds::data::{Data, Definition, Foreign, Nested, Passed};
 pub use crate::kinds::scalar::take::{is_loose, scalar};
 pub use crate::kinds::serde::take::Value;

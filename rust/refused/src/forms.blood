@@ -132,4 +132,4 @@ fn one_place_twice() needs { rust.Rust } {
     all.at(1).set("d") // refused: use_after_move
 }
 
-fn a_list_from_nowhere() -> rust.Places<u16> { rust.Places { address: 8, count: 1, step: 2, pin: std.Linear.new(), lender_0: "" } } // refused: privacy_violation
+fn a_list_from_nowhere() -> rust.Rust.Places<u16> { rust.Rust.Places { address: 8, count: 1, step: 2, pin: std.Linear.new(), lender_0: "" } } // refused: privacy_violation

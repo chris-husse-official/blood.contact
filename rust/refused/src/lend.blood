@@ -16,13 +16,13 @@ fn reference_blocks_release(move tree: rust.LendTree) -> str needs { rust.Rust }
     last.name().to_owned()
 }
 
-fn reference_cannot_escape() -> rust.LendTreeRef needs { rust.Rust } {
+fn reference_cannot_escape() -> rust.LendTree.Ref needs { rust.Rust } {
     let tree = rust.LendTree.new("x", [])
     defer rust.LendTree.release(move tree) // refused: live_view
     tree.last() // refused: view_escapes
 }
 
-fn reference_of_a_reference_outlives_it(tree: rust.LendTree) -> std.Option<rust.LendTreeRef> needs { rust.Rust } {
+fn reference_of_a_reference_outlives_it(tree: rust.LendTree) -> std.Option<rust.LendTree.Ref> needs { rust.Rust } {
     let last = tree.last()
     last.last().kid(0)
 }
@@ -66,11 +66,11 @@ fn storage_of_a_reference(tree: rust.LendTree) needs { rust.Rust } {
 
 struct Fake { x: u64 }
 
-impl rust.AnyLendTree for Fake { // refused: privacy_violation
+impl rust.LendTree.Any for Fake { // refused: privacy_violation
     fn shared(x: Self) -> [Fake] { [] }
 }
 
-fn made_by_hand() -> rust.LendTreeRef { rust.LendTreeRef {} } // refused: privacy_violation
+fn made_by_hand() -> rust.LendTree.Ref { rust.LendTree.Ref {} } // refused: privacy_violation
 
 // ---- an iterator of references
 
@@ -97,7 +97,7 @@ fn change_in_the_loop(mut tree: rust.LendTree) needs { rust.Rust } {
 }
 
 fn item_kept_after_the_loop(move tree: rust.LendTree) -> u64 needs { rust.Rust } {
-    let last: Option<rust.LendTreeRef> = .None
+    let last: Option<rust.LendTree.Ref> = .None
     for t in tree.walk() { last = .Some(t) }
     tree.release() // refused: live_view
     if last is .Some(t) { t.sizes().len() } else { 0 }
@@ -124,7 +124,7 @@ fn two_items(tree: rust.LendTree) -> u64 needs { rust.Rust } {
 }
 
 fn item_of_any_iterator(move tree: rust.LendTree) -> u64 needs { rust.Rust } {
-    let last: Option<rust.LendTreeRef> = .None
+    let last: Option<rust.LendTree.Ref> = .None
     for t in tree.larger_kids(0) { last = .Some(t) }
     tree.release() // refused: live_view
     if last is .Some(t) { t.sizes().len() } else { 0 }
@@ -166,7 +166,7 @@ fn one_of_a_reference(mut tree: rust.LendTree, other: rust.LendTree) -> str need
 }
 
 /// The result may be the reference itself, as far as Blood knows, so it ends with the local that has it.
-fn one_of_a_local_reference(tree: rust.LendTree) -> rust.LendTreeRef needs { rust.Rust } {
+fn one_of_a_local_reference(tree: rust.LendTree) -> rust.LendTree.Ref needs { rust.Rust } {
     let last = tree.last()
     rust.larger(last, tree) // refused: view_escapes
 }

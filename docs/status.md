@@ -88,7 +88,7 @@ Packages without a crate of others: `rust`, `kinds`, `kept`, `speed` (4), and `e
 
 - **Works** (`aio`, nearly all of it `pub use`): 77 types and 891 functions, of them 460 `async`, 425 of these also as operations that go on while Blood does something else. Files and directories, TCP, UDP and Unix sockets with their halves and buffered readers and writers,
   processes, signals, `Notify`, `Semaphore`, `RwLock`, `mpsc`, `watch`, `JoinSet`, `interval`, `sleep`, `CancellationToken`, streams from `tokio-stream`. In `net` also `oneshot`, `broadcast`, `Mutex`, `spawn`, `spawn_blocking`.
-- `wait_any` is Blood's `select!`. There is no `timeout`: an operation has `wait_timeout`, and one that has not ended can be cancelled.
+- `Rust.Pending.wait_any` is Blood's `select!`. There is no `timeout`: an operation has `wait_timeout`, and one that has not ended can be cancelled.
 - **By hand:** the runtime (`block_on`, `spawn`, `enter`); `IoError` for `io::Error` (kind and text); `take_stdin`, `take_stdout`, `take_stderr` (public fields beside private ones); `ExitStatus`, and the name of a directory entry (`OsString`);
   in `net` `offer`, `answer`, `latest`, `seen`, `put` for the channels and the lock.
 - **Left out of `aio`:** 333 methods, and 35 `start_` forms.
@@ -273,7 +273,7 @@ The table of kinds and positions is in [bridge.md](bridge.md#where-each-kind-can
 ## Limits by design
 
 - One bridge crate for each Blood package, and only the package that is built can have one: a package that is used as a dependency cannot bring its own Rust library.
-- An object is released by hand, also a `TMut` that a builder's setter returns: `builder.unicode(true).release()`.
+- An object is released by hand, also a `T.Mut` that a builder's setter returns: `builder.unicode(true).release()`.
 - `a.eq(b)`, not `a == b`: traits in Blood are pure, and a call into Rust is not.
 - About 250 Blood tasks can wait in calls at the same time (`max(256, 16 x processors)` threads). Started operations have no such limit.
 - A trap inside a closure that Rust calls ends the program. So does a stack overflow in Rust.
@@ -303,7 +303,6 @@ Add new ones at the end of the table, with the smallest program that shows it. "
 | 25 | std | Blood's handler for SIGSEGV, SIGILL and SIGFPE raises the signal again to end the program by it, and relies on `SA_RESETHAND` for that. If a library has put its own handler before it that passes the signal on, as wasmtime does, the handler gets the signal a second time and ends the program with `exit 139` instead. The report is complete. `wasmtime/src/ends_tests.blood` has it | none needed. `signal(signo, SIG_DFL)` before the `raise` in `compiler/llvm/llvm_crash_unwind.blood` would do | 2027-01-01 |
 | 26 | compiler | A type cannot use itself as the argument of a type with a bound that it derives: `pub struct Need<T: std.Show> { pub v: std.Vec<T> }`, `@derive(std.Show) pub struct Link { pub next: Need<Link> }` gives `no impl of std.Show for Link`. Start at `compiler/check/types` | none | 2027-01-01 |
 | 27 | compiler | A view chosen by `if` as an argument is refused in `lower`: `linear struct Handle { n: i64 }`, `priv fn n_of(h: Handle) -> i64 { h.n }`, `n_of(if first { a } else { b })` gives `BIR ownership rule FillOccupied` or `LinearAtExit` | `if` around the calls, or `chosen ?? b` with an `Option<view Handle>` | 2027-01-01 |
-| 28 | driver | A crate with a type of its own named `Place` collides with the `Place<T>` that the bridge makes for a `&mut T`: `duplicate_definition: rust.Place`, and the whole library is refused | another name for it in the bridge, by `pub type` | 2027-01-01 |
 
 Smaller things that are known: a closure that Rust keeps, or that gets a `mut`, costs 2.5 ns more per call than one that Rust only borrows. `None` for an object as an argument still makes a box. Arrays of values that have to be ended cannot be taken apart
 in Blood. A type parameter that the user never wrote (`T0`) appears in some messages and has to be written if the others are. A pool of eight x64 workers is shared by all sessions of a user.

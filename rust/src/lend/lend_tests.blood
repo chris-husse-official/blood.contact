@@ -54,8 +54,8 @@ test "a copy of a reference is an object of its own" {
     }
 }
 
-fn names(tree: rust.LendTree) -> Vec<rust.LendTreeRef> needs { rust.Rust } {
-    let all: Vec<rust.LendTreeRef> = []
+fn names(tree: rust.LendTree) -> Vec<rust.LendTree.Ref> needs { rust.Rust } {
+    let all: Vec<rust.LendTree.Ref> = []
     let walk = tree.walk()
     while walk.next() is .Some(t) { all.push(t) }
     walk.release()
@@ -127,9 +127,9 @@ test "references as lenders" {
 }
 
 /// The result borrows from the tree, and not from the reference to it.
-fn first_of_first(tree: rust.LendTree) -> Option<rust.LendTreeRef> from { tree } needs { rust.Rust } { rust.kid_of(tree.kid(0)) }
+fn first_of_first(tree: rust.LendTree) -> Option<rust.LendTree.Ref> from { tree } needs { rust.Rust } { rust.kid_of(tree.kid(0)) }
 
-fn first_long(tree: rust.LendTree, len: u64) -> Option<rust.LendTreeRef> from { tree } needs { rust.Rust } {
+fn first_long(tree: rust.LendTree, len: u64) -> Option<rust.LendTree.Ref> from { tree } needs { rust.Rust } {
     for t in tree.walk() { if t.name().len() >= len { return .Some(t) } }
     .None
 }
@@ -160,7 +160,7 @@ test "for loops" {
         for t in root.walk() { for _ in t.walk() { pairs += 1 } }
         assert pairs == 11
         assert [t.name().to_owned() for t in root.larger_kids(0)] == ["a", "a2"]
-        let last: Option<rust.LendTreeRef> = .None
+        let last: Option<rust.LendTree.Ref> = .None
         for t in root.larger_kids(0) { last = .Some(t) }
         assert last is .Some(t) && root.kid(0) is .Some(a) && t.is_same(a.kid(1) ?? t)
     }
@@ -196,7 +196,7 @@ test "a loop releases its iterator on every way out" {
         for t in root.walk() { if t.sizes().is_empty() { break } }
         for _ in root.walk() { continue }
         let walk = root.walk()
-        for t: rust.LendTreeRef in move walk { let _ = t.name() }
+        for t: rust.LendTree.Ref in move walk { let _ = t.name() }
         assert rust.open_walks() == 0
     }
 }
@@ -303,7 +303,7 @@ test "borrows_allocate_nothing" {
     }
 }
 
-fn last_below(tree: rust.LendTree) -> Option<rust.LendTreeRef> from { tree } needs { rust.Rust } { rust.rest_of(.Some(tree.walk())) }
+fn last_below(tree: rust.LendTree) -> Option<rust.LendTree.Ref> from { tree } needs { rust.Rust } { rust.rest_of(.Some(tree.walk())) }
 
 test "an object that borrows and may be absent" {
     provide { rust.Rust } {

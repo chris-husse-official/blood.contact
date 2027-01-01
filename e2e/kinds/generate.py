@@ -29,8 +29,8 @@ BLOOD = {
     "Duration": "std.time.Duration", "String": "str", "VecU64": "Vec<u64>", "VecString": "Vec<str>",
     "Plain": "kinds.Plain", "Owned": "kinds.Owned", "Enum": "kinds.Enum", "Copied": "kinds.Copied", "Obj": "kinds.Obj",
     "T": "{T}", "VecT": "Vec<{T}>", "Shelf": "kinds.Shelf<{T}>", "Roll": "kinds.Roll<{T}>",
-    "str": "view str", "SliceU64": "[u64]", "RefT": "view {T}", "SliceT": "kinds.Values<{T}>", "Strip": "kinds.Strip<{T}>", "RefObj": "kinds.ObjRef",
-    "MutT": "kinds.Place<{T}>", "MutObj": "kinds.ObjMut", "MutsT": "kinds.Places<{T}>", "MutsU64": "kinds.Places<u64>",
+    "str": "view str", "SliceU64": "[u64]", "RefT": "view {T}", "SliceT": "kinds.Rust.Values<{T}>", "Strip": "kinds.Strip<{T}>", "RefObj": "kinds.Obj.Ref",
+    "MutT": "kinds.Rust.Place<{T}>", "MutObj": "kinds.Obj.Mut", "MutsT": "kinds.Rust.Places<{T}>", "MutsU64": "kinds.Rust.Places<u64>",
 }
 
 def is_leaf(x): return len(x) == 1

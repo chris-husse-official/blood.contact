@@ -429,11 +429,6 @@ pub struct Object {
     pub of: Vec<String>,
 }
 
-/// [`Shape::type_name`] for a list of types.
-pub fn type_name(shape: &Shape) -> Option<String> {
-    shape.type_name().map(String::from)
-}
-
 /// A plain value whose fields have positions, but no path.
 pub fn plain_parts(kind: PlainKind, parts: Vec<Shape>) -> Shape {
     let field = |(i, shape): (usize, Shape)| Field { name: i.to_string(), ident: i.to_string(), shape };

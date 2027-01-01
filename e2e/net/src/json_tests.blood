@@ -45,8 +45,8 @@ test "calls_that_go_on_while_blood_does_not_wait" {
         assert net.exchange<Basket, Known>(http, url, basket(3))? == Known { id: 3 }
 
         // Each has a copy of its question, and the types of both sides stay its own on the threads of the runtime.
-        let some: Vec<net.StartedExchange<Basket>> = [net.start_exchange<Basket, Basket>(http, url, basket(i)) for i in 0..40]
-        let others: Vec<net.StartedExchange<Known>> = [net.start_exchange<Basket, Known>(http, url, basket(i)) for i in 0..40]
+        let some: Vec<net.Rust.StartedExchange<Basket>> = [net.start_exchange<Basket, Basket>(http, url, basket(i)) for i in 0..40]
+        let others: Vec<net.Rust.StartedExchange<Known>> = [net.start_exchange<Basket, Known>(http, url, basket(i)) for i in 0..40]
         let right: u64 = 0
         let i: u64 = 0
         for one in move some {
@@ -65,7 +65,7 @@ test "calls_that_go_on_while_blood_does_not_wait" {
         assert started.wait()? == basket(9)
         net.start_exchange<Basket, Known>(http, url, basket(4)).cancel()
 
-        let both: net.StartedExchangeAsTwo<Vec<Basket>, Vec<Known>> = net.start_exchange_as_two(http, url, [basket(5), basket(6)])
+        let both: net.Rust.StartedExchangeAsTwo<Vec<Basket>, Vec<Known>> = net.start_exchange_as_two(http, url, [basket(5), basket(6)])
         let (first, second, third) = both.wait()?
         assert first == [basket(5), basket(6)] && second == [Known { id: 5 }, Known { id: 6 }] && third == first
     }

@@ -904,7 +904,7 @@ test "map::tests::test_move_index_out_of_bounds_max_0" {
 }
 
 /// What stands at a place, if there is one: `Some(&mut 1)` is `.Some(1)`.
-priv fn value(move place: Option<indexmap.Place<u32>>) -> Option<u32> {
+priv fn value(move place: Option<indexmap.Rust.Place<u32>>) -> Option<u32> {
     match move place { .Some(p) => { let v: u32 = p.get(); p.release(); .Some(v) }, .None => .None }
 }
 

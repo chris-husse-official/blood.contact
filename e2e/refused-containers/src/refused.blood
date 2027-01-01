@@ -42,7 +42,7 @@ fn a_value_outlives_the_heap(move heap: containers.Heap<str>) -> view str needs 
     first // refused: view_escapes
 }
 
-fn a_slice_outlives_the_heap() -> containers.Values<str> needs { containers.Rust } {
+fn a_slice_outlives_the_heap() -> containers.Rust.Values<str> needs { containers.Rust } {
     let heap = containers.Heap.new<str>()
     let all = heap.as_slice()
     heap.release() // refused: live_view
@@ -54,7 +54,7 @@ fn moved_out_of_a_slice(book: containers.Book<Order>) -> Order needs { container
 }
 
 fn kept_by_a_closure(book: containers.Book<str>) -> u64 needs { containers.Rust } {
-    let last: Option<containers.Values<str>> = .None
+    let last: Option<containers.Rust.Values<str>> = .None
     book.for_each_page({ page => last = .Some(page) }) // refused: view_escapes
     if last is .Some(page) { page.len() } else { 0 }
 }

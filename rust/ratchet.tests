@@ -86,6 +86,7 @@ an iterator without a name
 an object or the text of an error
 an object that borrows and may be absent
 an operation goes on by itself
+an operation is inside of the type of its method
 arguments_side_by_side
 arrays of an exact length as arguments
 arrays of any length, for the lengths of the mark
@@ -163,6 +164,7 @@ texts
 texts
 texts and lists next to values
 the first of several
+the variants of an object are inside of its type
 threads_share_an_object
 threads_share_what_rust_lends
 too_deep_arguments_trap
@@ -180,8 +182,10 @@ values that hold a `&mut`
 variants that borrow
 variants with any number of parts
 ways to take a closure
+what Rust lends of an object is inside of its type
 what a closure changes in place
 what a closure gets calls Blood when it ends
+what belongs to no type is inside of the service
 what follows from the type is known in a closure and in the result
 what is behind a reference crosses as a view or a copy
 wide and small values that Rust lends to be changed

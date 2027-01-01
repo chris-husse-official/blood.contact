@@ -52,7 +52,7 @@ pub fn usize_max() -> u64 {
 }
 
 /// The values of two places, exchanged, as `std::mem::swap` does.
-pub fn swap(move a: slotmap.Place<str>, move b: slotmap.Place<str>) needs { slotmap.Rust } {
+pub fn swap(move a: slotmap.Rust.Place<str>, move b: slotmap.Rust.Place<str>) needs { slotmap.Rust } {
     let of_a = a.replace(b.get().to_owned())
     b.set(of_a)
 }
@@ -82,14 +82,14 @@ pub fn set_of<T: std.Clone + std.Eq + std.Hash>(list: [T]) -> Set<T> {
 }
 
 /// `places == None`, as `get_disjoint_mut` gives it for two keys: places have to be released.
-pub fn none_of_2<T: std.Clone + std.Portable + std.Shareable + std.Storable>(move places: Option<(slotmap.Place<T>, slotmap.Place<T>)>) -> bool needs { slotmap.Rust } {
+pub fn none_of_2<T: std.Clone + std.Portable + std.Shareable + std.Storable>(move places: Option<(slotmap.Rust.Place<T>, slotmap.Rust.Place<T>)>) -> bool needs { slotmap.Rust } {
     match move places {
         .Some((a, b)) => { a.release(); b.release(); false }
         .None => true
     }
 }
 
-pub fn none_of_3<T: std.Clone + std.Portable + std.Shareable + std.Storable>(move places: Option<(slotmap.Place<T>, slotmap.Place<T>, slotmap.Place<T>)>) -> bool needs { slotmap.Rust } {
+pub fn none_of_3<T: std.Clone + std.Portable + std.Shareable + std.Storable>(move places: Option<(slotmap.Rust.Place<T>, slotmap.Rust.Place<T>, slotmap.Rust.Place<T>)>) -> bool needs { slotmap.Rust } {
     match move places {
         .Some((a, b, c)) => { a.release(); b.release(); c.release(); false }
         .None => true

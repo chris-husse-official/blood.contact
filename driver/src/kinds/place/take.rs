@@ -7,7 +7,7 @@ use rustc_middle::ty::Ty;
 /// The result `&mut` of `to`.
 pub fn result<'tcx>(ty: Ty<'tcx>, to: &Shape, shape: &Shape) -> Result<Shape, Refusal<'tcx>> {
     match to {
-        // Blood gets a type of its own for a borrowed object: `TRef`, or `TMut`.
+        // Blood gets a type of its own for a borrowed object: `T.Ref`, or `T.Mut`.
         Shape::Object(object) if object.drop_symbol.is_some() => Ok(shape.clone()),
         // And one for a value of its own that it may change: `Place<T>`.
         Shape::Element { .. } => Ok(shape.clone()),

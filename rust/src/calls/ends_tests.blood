@@ -37,7 +37,7 @@ test "a panic in a call that a closure makes" {
 }
 
 /// Every function that reaches `f` again from inside, through what it passes to it.
-priv fn reach(way: u64, f: (rust.AgainRef, u64) -> ()) needs { rust.Rust } {
+priv fn reach(way: u64, f: (rust.Again.Ref, u64) -> ()) needs { rust.Rust } {
     match way {
         0 => rust.shared(f)
         1 => rust.shared_copy(f)
