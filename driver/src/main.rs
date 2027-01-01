@@ -70,7 +70,9 @@ fn main() {
             println!("{}", view::sources(Path::new(directory), files));
         }
         // As `RUSTC_WRAPPER` in front of `RUSTC_WORKSPACE_WRAPPER`, which is this program too.
-        Some(wrapped) if rest.len() > 1 && std::env::current_exe().is_ok_and(|own| own == Path::new(wrapped)) => {
+        Some(wrapped)
+            if rest.len() > 1 && std::env::current_exe().is_ok_and(|own| own == Path::new(wrapped)) =>
+        {
             let error = Command::new(command).args(rest).env_remove(CACHE).exec();
             fail(&format!("cannot run {}: {error}", command.display()));
         }

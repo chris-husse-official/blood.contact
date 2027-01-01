@@ -180,7 +180,6 @@ Add new ones at the end of the table, with the smallest program that shows it. "
 
 | # | Where | What happens | Way around | Seen |
 |---|---|---|---|---|
-| 1 | driver | A value that came in through an alias with fewer bounds traps later: `Entry<K, V>` beside `IndexMap<K, V: PartialEq>`, `map.entry(1).or_insert(2)`, then `map.eq(other)` ends in `std.rust.not_asked`. Nothing warns at build time. No borrow is needed: two ends of one queue, `Ins<T>` and `Outs<T: PartialEq>`, do it too. The place is `driver/src/subset/elements.rs`: inputs are held against what all types ask for, results are not | the same bounds on all aliases of a family | 2027-01-01 |
 | 2 | driver | Panic, `has escaping bound vars`, for an alias of `ExtractIf` with `Box<dyn FnMut(&K, &mut V) -> bool + 'a>` | take everything out in one function by hand | 2027-01-01 |
 | 3 | driver | Panic, `index out of bounds` in `subset/elements.rs`, for `expose(traits = [ParallelIterator, IndexedParallelIterator])` on rayon's `ParKeys` without `methods` | `methods = [..]` | 2027-01-01 |
 | 4 | import | `Option<X<'a>>` as a parameter: the generated source does not type-check (`expected view str, found str`, from `rustimport/optional.blood`). `blood check` of the package fails, and so does a test that calls the function. `blood test` of other tests stays green | no such parameter | 2027-01-01 |
@@ -225,7 +224,7 @@ in Blood. A type parameter that the user never wrote (`T0`) appears in some mess
    - **Split the shared lists.** The package lists in the justfile and `gaps.toml` are single lines and one file that every port changes. One file for each gap, and packages found by directory.
    - **A speed gate that counts instructions.** Times on a shared machine are too noisy to fail on. Counting by `ptrace` steps worked without special rights.
    - One current reference: done, [bridge.md](bridge.md).
-2. **The gaps, by what they unblock.** By tests: `unsized-object` (42). By functions written by hand, which every next crate will need again: `trait-parameters` (14), `operators` (10), `const-generics` (9), `scalar-error` (6), `generic-traits` (5), `list-of-pairs` (5). Bugs 1 to 7 come first, and of these bug 1: it ends a program at a call that is right.
+2. **The gaps, by what they unblock.** By tests: `unsized-object` (42). By functions written by hand, which every next crate will need again: `trait-parameters` (14), `operators` (10), `const-generics` (9), `scalar-error` (6), `generic-traits` (5), `list-of-pairs` (5). Bugs 2 to 7 come first.
 3. **The porting loop** of [porting.md](porting.md) for the crates in the table above: port the crate's own tests, collect gaps, build, judge, again. Start with the small ones (`lru`, `slotmap`, `arrayvec`, `smallvec`), then `regex` and `ropey`. tokio has over 1,500 tests: split it by file.
    For tokio on wasm32 begin with the five features named above.
 4. **A skill for importing a crate** that does this loop by itself and knows when to stop ("When to stop on a gap" in porting.md).

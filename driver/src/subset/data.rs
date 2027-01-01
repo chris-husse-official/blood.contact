@@ -329,9 +329,9 @@ impl<'tcx> Collector<'_, 'tcx> {
         match *ty.kind() {
             ty::Char => Ok(Data::Scalar("char")),
             ty::Adt(adt, _) if self.is_duration(adt) => Ok(Data::Scalar("duration")),
-            ty::Adt(adt, _) if self.tcx.is_lang_item(adt.did(), LangItem::OrderingEnum) => {
-                refuse("crosses alone, in an `Option` or in a tuple: use an enum of the crate's own, or a number")
-            }
+            ty::Adt(adt, _) if self.tcx.is_lang_item(adt.did(), LangItem::OrderingEnum) => refuse(
+                "crosses alone, in an `Option` or in a tuple: use an enum of the crate's own, or a number",
+            ),
             ty::Tuple(parts) if parts.is_empty() => Ok(Data::Unit),
             // What `Eq` and the like have in Blood's standard library.
             ty::Tuple(parts) if parts.len() > 4 => refuse("has more than four parts, too many for Blood"),
