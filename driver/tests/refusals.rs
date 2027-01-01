@@ -586,3 +586,13 @@ fn foreign_types_that_are_not_exposed() {
 fn panics_have_to_unwind() {
     refused_with(&["-Cpanic=abort"], "#[blood::visible] pub fn f() {}", &["panic", "unwind", "RUSTFLAGS"]);
 }
+
+/// Blood has the type, and no list of it.
+#[test]
+fn an_ordering_that_is_exposed_or_in_a_list() {
+    refused("#[blood::expose] pub use std::cmp::Ordering;", &["`Ordering` needs no mark: Blood has this type"]);
+    refused(
+        "#[blood::visible] pub fn f() -> Vec<std::cmp::Ordering> { Vec::new() }",
+        &["crosses alone, in an `Option` or in a tuple: use an enum of the crate's own, or a number"],
+    );
+}

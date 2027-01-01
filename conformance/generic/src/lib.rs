@@ -44,6 +44,58 @@ pub fn push_all<T>(queue: &mut Queue<T>, two: (T, u64), more: [T; 2], none: Opti
     two.1
 }
 
+/// A pair in the first place of a pair, and an array of arrays.
+#[cfg_attr(blood, blood::expose)]
+pub type Pairs<T> = Vec<((T, u64), u64)>;
+
+/// The same values in another order.
+#[cfg_attr(blood, blood::visible)]
+pub fn shuffled<T>(pairs: Option<((T, u64), u64)>, square: [[T; 2]; 2]) -> (Option<(T, (u64, u64))>, [T; 4]) {
+    let [[a, b], [c, d]] = square;
+    (pairs.map(|((value, a), b)| (value, (a, b))), [d, c, b, a])
+}
+
+/// What the closure gives, taken apart.
+#[cfg_attr(blood, blood::visible)]
+pub fn made<T>(f: impl FnOnce() -> (((T, u64), u64), [[T; 2]; 2])) -> (Option<(T, (u64, u64))>, [T; 4]) {
+    let (pairs, square) = f();
+    shuffled(Some(pairs), square)
+}
+
+/// Queues in a queue.
+#[cfg_attr(blood, blood::expose)]
+pub type Queues<T> = VecDeque<VecDeque<T>>;
+
+/// Lets a closure have a whole queue, and takes the one that it gives.
+#[cfg_attr(blood, blood::visible)]
+pub fn passed<T>(queue: Queue<T>, f: impl FnOnce(Queue<T>, T) -> Queue<T>, more: T) -> Queue<T> {
+    f(queue, more)
+}
+
+/// A number that belongs to one kind of value only. Rust copies it.
+pub struct Id<T>(u32, std::marker::PhantomData<fn() -> T>);
+
+impl<T> Clone for Id<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for Id<T> {}
+
+#[cfg_attr(blood, blood::expose)]
+pub type IdOf<T> = Id<T>;
+
+impl<T> Id<T> {
+    pub fn of(queue: &VecDeque<T>) -> Id<T> {
+        Id(queue.len() as u32, std::marker::PhantomData)
+    }
+
+    pub fn number(self) -> u32 {
+        self.0
+    }
+}
+
 /// Panics while it has a value and a queue in its hands.
 #[cfg_attr(blood, blood::visible)]
 pub fn lose<T>(queue: Queue<T>, value: T) -> u64 {

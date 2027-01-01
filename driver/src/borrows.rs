@@ -121,7 +121,13 @@ pub fn sources<'tcx>(
             sources.extend(here);
         }
         if sources.is_empty() {
-            return Err("its result borrows from none of its parameters".into());
+            let takes_closure = parameters.iter().any(|(_, shape)| matches!(shape, Shape::Closure(_)));
+            let hint = if takes_closure {
+                ". One that keeps a closure of Blood's borrows nothing: write `'static` for its lifetime there"
+            } else {
+                ""
+            };
+            return Err(format!("its result borrows from none of its parameters{hint}"));
         }
         all.push(sources);
     }

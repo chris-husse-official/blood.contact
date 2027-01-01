@@ -693,3 +693,41 @@ fn lists_that_are_no_values() {
         &["is `&mut`"],
     );
 }
+
+/// Values go from one container into the other, whichever comes first.
+#[test]
+fn containers_that_ask_for_different_things() {
+    for parameters in ["to: &mut Line<T>, from: &mut Queue<T>", "from: &mut Queue<T>, to: &mut Line<T>"] {
+        refused(
+            &format!(
+                "use std::collections::{{LinkedList, VecDeque}};
+                 #[blood::expose] pub type Queue<T> = VecDeque<T>;
+                 #[blood::expose(methods = [new, contains])] pub type Line<T: PartialEq> = LinkedList<T>;
+                 #[blood::visible] pub fn pour<T>({parameters}) {{ to.extend(from.drain(..)) }}"
+            ),
+            &["it needs `T: PartialEq`, and `Queue` does not ask that of its values", "pub type Queue<T: PartialEq>"],
+        );
+    }
+}
+
+/// The message names the bound, also of a trait that has arguments.
+#[test]
+fn bounds_with_arguments_that_no_value_has() {
+    for bound in ["AsRef<T>", "std::ops::Add<T>", "std::iter::Sum<T>", "PartialOrd<u8>"] {
+        let name = bound.rsplit("::").next().unwrap();
+        refused(
+            &format!("#[blood::visible] pub fn f<T: {bound}>(x: T) {{}}"),
+            &[&format!("it needs `T: {name}`, which no type of Blood has for Rust")],
+        );
+    }
+}
+
+/// Rust's own closure stands for one type of Blood and not for each.
+#[test]
+fn a_closure_of_rust_with_a_type_parameter() {
+    refused(
+        "#[blood::expose] pub type Mapper<T> = Box<dyn Fn(T) -> T + Send + Sync>;
+         #[blood::visible] pub fn f<T>() -> Mapper<T> { Box::new(|x| x) }",
+        &["a closure of Rust's that gets or gives a value of a type parameter", "for one type"],
+    );
+}

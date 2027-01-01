@@ -217,6 +217,7 @@ pinned by `Cargo.lock`, which is one of the listed files.
 | all fields public and plain, no `Drop`, not `#[non_exhaustive]` | struct / enum with the same fields |
 | anything else that is not `Copy` | `linear` struct around a private `std.Box`, released by `T.release(move x)` |
 | `Copy` with private fields | `Copy` struct holding the bytes inline |
+| the same with a type parameter (`Id<T>`) | `linear` struct, as for what is not `Copy`, with a `duplicate` |
 | `Foo<'a>` borrowed from `x` | as above, plus a private `view X` field |
 | `Result<T, E>` | `-> T fails { E }` |
 
@@ -355,6 +356,8 @@ of a function of Blood that knows the type. Rust calls that to drop, clone, comp
 - `map.get("text")` on a map with `str` keys takes any text, also a part of another one, and allocates nothing on either side.
 - An error that holds a value (`SendError<T>`, `CapacityError<T>`) crosses as its text, and its value ends in Rust. If the text
   itself would contain the value, the function is refused: return the value, `Result<(), T>`.
+- What a crate can notice of all this: `size_of::<T>()` is that of the words and not of the type (except for `exact`, below), and floats have the total order of
+  Blood's `std.Ord`, where NaN equals itself.
 - For whole numbers a crate can ask for real instances, `blood::expose(exact = [u64])`. Programs do not see it, except by the clock.
   They hold for that type, for every type that its values can get to by a function of the crate, and for functions without a container. They are not for the whole library,
   because each number multiplies the instances of every function: with two of them a map of two parameters is compiled 25 times and not 9.
@@ -378,15 +381,17 @@ box for each value (an allocation for each, and Rust's containers are fast becau
   only `shareable` services, as a task does.
 - **From Rust:** `#[blood::expose] pub type Rule = Box<dyn Fn(u64) -> u64 + Send + Sync>;` gives a closure a type. A result `impl Fn(u64) -> u64`
   goes into the box with a name whose bounds it meets, and so does any other `impl Trait`, alone or in an `Option` or a `Result`.
-- **A `Fn` that is called while it runs** panics, unless Rust keeps it: Blood's closure may change what it captures.
+- **A closure that is called while it runs** panics, unless Rust keeps it: Blood's closure may change what it captures. That holds for a
+  `Fn`, and for a `FnMut` or `FnOnce` that is `Clone` or `Copy`: a copy is the same closure of Blood's.
 - **Traps and panics** do not cross. A trap in a closure that Rust calls ends the program, because the frames of Rust between the two
   parts of Blood cannot be unwound; so does one in a library of Blood's that is loaded by a C program, which otherwise recovers from
   traps. A panic of Rust stops at the innermost call into Rust and is a trap there.
 - **In a call that waits**, a closure is lent as in any other: `watch.wait_for({ value => value > limit })`. The future has the closure,
   so it is not `Send`, and `block_on` promises no more than `F: Future`: safe Rust can poll it on the caller's thread only, and not
   after the call. The closure may itself wait, or start tasks. A `start_` form does not exist then.
-- **Refused:** bounds `Copy`, and `Clone` with `FnMut` or `FnOnce`; closures that
-  give a borrow, or get another closure; a result that holds a closure which Blood only lent.
+- **Refused:** the bound `Copy` on a closure that Rust keeps, and there `Clone` with `FnMut` or `FnOnce`; closures that
+  give a borrow, or get another closure; a result that holds a closure which Blood only lent; one type parameter for two closures;
+  something that Blood can change, or a borrow of anything but text next to a value of Blood's own, in a tuple that a closure gets.
 
 Rejected: copying what a closure captures to the heap when Rust keeps it (a hidden copy, and the type of a Blood closure does not
 say what it captures, so nothing could check it for another thread), and a name made up for each `impl Fn` (it would change

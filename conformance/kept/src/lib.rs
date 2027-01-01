@@ -220,3 +220,22 @@ impl Lines {
         text.lines().for_each(&mut self.0)
     }
 }
+
+/// Asks the closure `count` times, on a thread of its own, for what the state could lend.
+#[cfg_attr(blood, blood::visible)]
+pub fn texts_of(count: usize, mut f: impl FnMut() -> String + Send + 'static) -> Vec<String> {
+    thread::spawn(move || (0..count).map(|_| f()).collect()).join().unwrap()
+}
+
+/// The same for values of any type.
+#[cfg_attr(blood, blood::visible)]
+pub fn last_of<T: Send + 'static>(count: usize, mut f: impl FnMut() -> T + Send + 'static) -> Option<T> {
+    thread::spawn(move || (0..count).map(|_| f()).last()).join().unwrap()
+}
+
+/// The same for a closure that several threads share.
+#[cfg_attr(blood, blood::visible)]
+pub fn shared_last_of<T: Send + 'static>(count: usize, f: impl Fn() -> T + Send + Sync + 'static) -> Option<T> {
+    let f = std::sync::Arc::new(f);
+    (0..count).map(|_| f.clone()).map(|f| thread::spawn(move || f()).join().unwrap()).last()
+}

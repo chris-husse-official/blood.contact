@@ -512,7 +512,6 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
             f.lent_symbol = Some(format!("{}__0lent{item}", collector.prefix));
         }
     }
-    let helpers = calls::helpers(&collector.prefix, &mut functions);
     let is_unix = tcx.sess.target.families.iter().any(|f| f == "unix");
     let is_wasm = tcx.sess.target.is_like_wasm;
     let mut krate = Crate {
@@ -523,7 +522,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
         needs_allocator: is_wasm && tcx.sess.target.os == Os::Unknown,
         types,
         functions,
-        helpers,
+        helpers: Vec::new(),
         data: collector.definitions(),
         foreign: collector.foreign(),
         skipped: collector.skipped,
@@ -533,6 +532,7 @@ pub fn collect(tcx: TyCtxt<'_>) -> Crate {
     };
     futures::check_names(&mut krate);
     exact::settle(&mut krate, &marked.types);
+    krate.helpers = calls::helpers(&collector.prefix, &mut krate.functions);
     krate.find_recursive();
     krate
 }
@@ -591,6 +591,9 @@ const NAMELESS: &str = "has no name, and Blood needs one:";
 const EXAMPLE: &str = "`#[blood::expose] pub type Name = Type<u8>;`";
 const GENERIC: &str =
     "is generic, so Blood needs a name for it with these parameters: `#[blood::expose] pub type`";
+
+const CLOSURE_OF_VALUES: &str = "is a closure of Rust's that gets or gives a value of a type parameter, and Blood can only call \
+                                 those for types of Rust: write a `pub type` for one type";
 
 /// For a container `name` of any values where the values are `Copy`, or the other way round.
 fn other_copies(name: Symbol) -> String {
@@ -771,6 +774,10 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                 );
                 return None;
             }
+            if matches!(&plain, Shape::Plain(Plain { kind: PlainKind::Ordering, .. })) {
+                self.error(t.span, t.name.as_str(), "needs no mark: Blood has this type");
+                return None;
+            }
             return Some(plain);
         }
         let not_data = match self.data_type(ty) {
@@ -792,7 +799,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             None
         };
         let has = |trait_| generic::implements(tcx, generic::env_of(tcx, t), trait_, ty);
-        let is_copy = has(tcx.require_lang_item(LangItem::Copy, DUMMY_SP));
+        // Blood knows no type that is copied and has a type parameter of Rust: such a value has one owner there, and `clone`.
+        let is_copy = t.elements.is_empty() && has(tcx.require_lang_item(LangItem::Copy, DUMMY_SP));
         let send = has(tcx.get_diagnostic_item(sym::Send).expect("a trait of the standard library"));
         let sync = has(tcx.require_lang_item(LangItem::Sync, DUMMY_SP));
         // Those of a type that is not generic are its parameters, too.
@@ -1040,6 +1048,8 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
                     format!("holds a `{part}`, which ")
                 } else if [data::NO_HASHER, data::PACKED].contains(&why) {
                     String::new()
+                } else if args.types().next().is_some_and(|of| self.is_closure_of_values(of)) {
+                    return refuse(CLOSURE_OF_VALUES);
                 } else {
                     return refuse(GENERIC);
                 };
@@ -1075,6 +1085,13 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
     /// Whether it is up to the crate that a slice of this plain type can be read in place.
     fn could_have_c_layout(&self, ty: Ty<'tcx>) -> bool {
         self.plain(ty).is_some_and(|shape| !shape.owns_buffer() && !shape.has_loose_parts())
+    }
+
+    /// Whether it is a `dyn Fn` that has a type parameter in its signature.
+    fn is_closure_of_values(&self, ty: Ty<'tcx>) -> bool {
+        let ty::Dynamic(bounds, _) = ty.kind() else { return false };
+        bounds.principal().is_some_and(|bound| self.tcx.fn_trait_kind_from_def_id(bound.def_id()).is_some())
+            && ty.walk().any(|part| part.as_type().is_some_and(|ty| erased::parameter(self.tcx, ty).is_some()))
     }
 
     /// Whether a consumer crate has a path to the type, or can get one.

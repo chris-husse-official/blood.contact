@@ -93,11 +93,18 @@ impl<'tcx> Collector<'_, 'tcx> {
         let with = erased::arguments(tcx, item, |_| erased::WORDS, |p| tcx.mk_param_from_def(p));
         let bounds = tcx.predicates_of(item).instantiate_identity(tcx).predicates;
         bounds.iter().find_map(|bound| match bound.kind().skip_binder() {
-            ClauseKind::Trait(of) if of.trait_ref.args.len() == 1 => {
+            // What a closure needs is for [`Self::closure_bounds`] to say.
+            ClauseKind::Trait(of) if tcx.fn_trait_kind_from_def_id(of.def_id()).is_none() => {
                 let ty::Param(p) = *of.self_ty().kind() else { return None };
-                let any = with[p.index as usize].expect_ty();
-                let has = generic::implements(tcx, generic::without_bounds(), of.def_id(), any);
-                (!has).then(|| format!("{}: {}", p.name, tcx.item_name(of.def_id())))
+                let any = ty::EarlyBinder::bind(of.trait_ref).instantiate(tcx, with);
+                if any.has_escaping_bound_vars()
+                    || generic::holds(tcx, generic::without_bounds(), tcx.erase_and_anonymize_regions(any))
+                {
+                    return None;
+                }
+                let more: Vec<_> = of.trait_ref.args[1..].iter().map(ToString::to_string).collect();
+                let more = if more.is_empty() { String::new() } else { format!("<{}>", more.join(", ")) };
+                Some(format!("{}: {}{more}", p.name, tcx.item_name(of.def_id())))
             }
             _ => None,
         })

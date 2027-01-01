@@ -5,8 +5,8 @@ set positional-arguments
 root := justfile_directory()
 
 # The Blood compiler of `blood-fork/`, and the std store that this very binary has built.
-blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-core1"))
-export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-core1b"))
+blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-calls10"))
+export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-calls10b"))
 
 # Blood's databases of the test packages, and what is known about their last runs.
 work := root / "target/e2e"
@@ -129,6 +129,10 @@ _plugin mode:
     said=$("$out/host" < /dev/null 2>&1) || { printf 'plugin %s: FAILED\n%s\n' "$1" "$said"; exit 1; }
     if [[ $said != *$'\nok' || $said == *'still running'* ]]; then printf 'plugin %s: FAILED\n%s\n' "$1" "$said"; exit 1; fi
     printf 'plugin %s: ok\n' "$1"
+
+# Every kind of value in every other one, in all places where one crosses: works, or is refused with a reason
+kinds depth="1" shards="0/1" modes="x64,debug,release": _tools
+    python3 e2e/kinds/run.py --driver target/release/cargo-blood --blood "{{blood_path}}" --work "{{work_path}}/kinds" --depth {{depth}} --shards {{shards}} --modes {{modes}}
 
 # Compare what `e2e/refused*/` expect Blood to refuse with what it refuses, by line and error code
 refused: (_refused "refused") (_refused "refused-rope") (_refused "refused-threads") (_refused "refused-net") (_refused "refused-aio") (_refused "refused-regex") (_refused "refused-lend") (_refused "refused-maps") (_refused "refused-generic") (_refused "refused-containers") (_refused "refused-formats") (_refused "refused-calls") (_refused "refused-kept")
