@@ -663,7 +663,7 @@ def program(cases):
             krate += f"fn sh_{n}<T{bound}>(x: {rust(x, '')}, o: &mut Out<T>) {{ {r_show(x)} }}\n"
     for c in cases: krate += "\n" + c.rust()
     source = BLOOD_HEAD
-    source += '\npriv fn same(name: str, pattern: u64, got: str, want: str) needs { std.test.Asserts } { std.test.assert_msg(got == want, "$name, pattern $pattern\\n got: $got\\nwant: $want") }\n'
+    source += '\npriv fn same(name: str, pattern: u64, got: str, want: str) { assert "$name, pattern $pattern: $got" == "$name, pattern $pattern: $want" }\n'
     for inst in {c.inst.key: c.inst for c in cases}.values():
         source += f"\npriv fn el_{inst.key}(n: u64) -> {inst.type} needs {{ kinds.Rust }} {{ {inst.make} }}\n"
         source += f"priv fn shown_{inst.key}(x: {inst.type}) -> str needs {{ kinds.Rust }} {{ {inst.show} }}\n"
@@ -677,6 +677,7 @@ def program(cases):
             source += f"priv fn said_{n}_{key}{v}({m}x: {type}) -> str needs {{ kinds.Rust }} {{ let o = Out {{}}; sh_{n}_{key}{v}({m}x, mut o); o.all() }}\n"
     for c in cases:
         body = "\n".join("            " + line for line in c.blood())
+        if c.place.endswith("started"): body = "            // needs threads\n" + body
         source += f'\ntest "{c.name}" {{\n    provide {{ kinds.Rust }} {{\n        for pattern in 0u64..3 {{\n            let seed: u64 = 100\n{body}\n        }}\n    }}\n}}\n'
     return krate, source
 
