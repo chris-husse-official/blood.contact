@@ -40,15 +40,21 @@ priv fn a_round() needs { typst.Rust } fails { typst.Message } {
     typst.evict(0)
 }
 
-/// A text that is lost in each round would be over 48,000 bytes. Without a PDF: each one leaves some bytes in Rust alone, too.
-// 3,000 documents: on a machine with other work it takes longer than the 30 seconds of a test.
+/// A text that is lost in each round is over 48 bytes of each, so 9,600 in each of these tries. What typst and `malloc` keep
+/// for later goes up and down by some thousands, and is some 10 bytes for each round on average. Without a PDF: each one
+/// leaves some bytes in Rust alone, too.
+// Up to 2,500 rounds: on a machine with other work they take longer than the 30 seconds of a test.
 @timeout(ms: 120_000)
 test "nothing is left behind" {
     provide { typst.Rust } {
         for _ in 0..500 { a_round()? }
-        let before = typst.heap_in_use()
-        for _ in 0..1000 { a_round()? }
-        let after = typst.heap_in_use()
-        std.test.assert_msg(after < before + 24_000, "$before bytes, then $after")
+        let seen: Vec<u64> = [typst.heap_in_use()]
+        let settled = for _ in 0..10 {
+            for _ in 0..200 { a_round()? }
+            let (before, after) = (seen[seen.len() - 1], typst.heap_in_use())
+            seen.push(after)
+            if after < before + 1600 { break true }
+        } else { false }
+        std.test.assert_msg(settled, "bytes in use after each 200 rounds: $seen")
     }
 }
