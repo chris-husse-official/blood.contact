@@ -24,24 +24,6 @@ pub fn register_view(ctx: &SessionContext, name: &str, frame: DataFrame) -> Resu
     ctx.register_table(name, frame.into_view()).map(|_| ())
 }
 
-/// By hand: lists-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub async fn collect(frame: DataFrame) -> Result<Batches, DataFusionError> {
-    frame.collect().await.map(Batches)
-}
-
-/// By hand: lists-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub async fn write_csv(frame: DataFrame, path: &str, options: DataFrameWriteOptions) -> Result<(), DataFusionError> {
-    frame.write_csv(path, options, None).await.map(|_| ())
-}
-
-/// By hand: lists-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub async fn write_parquet(frame: DataFrame, path: &str, options: DataFrameWriteOptions) -> Result<(), DataFusionError> {
-    frame.write_parquet(path, options, None).await.map(|_| ())
-}
-
 /// `frame.with_param_values(..)` for the `$1`, `$2` of a query.
 ///
 /// By hand: other-instances.
@@ -51,43 +33,12 @@ pub fn with_values(frame: DataFrame, values: Vec<Value>) -> Result<DataFrame, Da
     frame.with_param_values(values)
 }
 
-/// A list of expressions.
-///
-/// By hand: lists-of-objects.
-#[cfg_attr(blood, blood::visible)]
-#[derive(Default)]
-pub struct Exprs(Vec<Expr>);
-
-impl Exprs {
-    pub fn new() -> Exprs {
-        Exprs::default()
-    }
-
-    pub fn with(mut self, expr: Expr) -> Exprs {
-        self.0.push(expr);
-        self
-    }
-}
-
-/// By hand: lists-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn select(frame: DataFrame, exprs: Exprs) -> Result<DataFrame, DataFusionError> {
-    frame.select(exprs.0)
-}
-
-/// By hand: lists-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn aggregate(frame: DataFrame, group: Exprs, values: Exprs) -> Result<DataFrame, DataFusionError> {
-    frame.aggregate(group.0, values.0)
-}
-
-/// Sorts by columns, each with whether the smallest comes first.
-///
-/// By hand: lists-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn sort(frame: DataFrame, by: Vec<(String, bool)>) -> Result<DataFrame, DataFusionError> {
-    frame.sort(by.iter().map(|(name, ascending)| ident(name).sort(*ascending, false)).collect())
-}
+/// A list of expressions: `let list = Exprs.new()`, `list.push(expr)`.
+#[cfg_attr(blood, blood::expose(methods = [new, push, len]))]
+pub type Exprs = Vec<Expr>;
+/// What `sort` takes: `expr.sort(ascending, nulls_first)` for each column.
+#[cfg_attr(blood, blood::expose(methods = [new, push, len]))]
+pub type SortExprs = Vec<SortExpr>;
 
 /// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
@@ -102,7 +53,7 @@ pub fn lit(value: Value) -> Expr {
 pub fn call(ctx: &SessionContext, name: &str, args: Exprs) -> Result<Expr, DataFusionError> {
     use upstream::execution::FunctionRegistry;
     if let Ok(function) = ctx.udf(name) {
-        return Ok(ScalarUDF::call(&function, args.0));
+        return Ok(ScalarUDF::call(&function, args));
     }
-    Ok(ctx.udaf(name)?.call(args.0))
+    Ok(ctx.udaf(name)?.call(args))
 }

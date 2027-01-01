@@ -54,13 +54,9 @@ pub fn combined(a: Occur, first: Query, b: Occur, second: Query) -> BooleanQuery
     BooleanQuery::new(vec![(a, first), (b, second)])
 }
 
-/// `PhraseQuery::new(words)` for words of one field.
-///
-/// By hand: lists-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn phrase(field: Field, words: Vec<String>) -> PhraseQuery {
-    PhraseQuery::new(words.iter().map(|word| Term::from_field_text(field, word)).collect())
-}
+/// The words of a `PhraseQuery`, of one field.
+#[cfg_attr(blood, blood::expose(methods = [new, push, len]))]
+pub type Terms = Vec<Term>;
 
 /// `searcher.search(query, &TopDocs::with_limit(limit).and_offset(offset).order_by_score())`.
 ///

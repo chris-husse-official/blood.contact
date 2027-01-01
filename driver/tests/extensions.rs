@@ -267,6 +267,33 @@ fn types_that_the_mark_picks() {
     assert_eq!(shape("lent_2"), ("self __0 __1".into(), "tuple".into()));
 }
 
+/// `impl IntoIterator<Item = impl Into<Part>>` has two parameters, and the first says what the second is. A list of objects
+/// is an object that has a name.
+#[test]
+fn a_type_that_follows_from_the_one_picked() {
+    let view = view(
+        "pub mod upstream {
+             #[blood::visible] pub struct Expr(pub(crate) Box<u8>);
+             pub struct Part(pub(crate) Box<u8>);
+             impl From<Expr> for Part { fn from(e: Expr) -> Part { Part(e.0) } }
+             pub struct Frame<T>(Vec<Part>, T);
+             impl<T> Frame<T> {
+                 pub fn select(mut self, all: impl IntoIterator<Item = impl Into<Part>>) -> Self { self.0.extend(all.into_iter().map(Into::into)); self }
+                 pub fn sort(self, _by: Vec<Expr>) -> Self { self }
+                 pub fn other(self, _by: Vec<Part>) -> Self { self }
+             }
+         }
+         pub use upstream::Expr;
+         #[blood::expose(methods = [new, push, len])] pub type Exprs = Vec<upstream::Expr>;
+         #[blood::expose(with = [select(all = Exprs)])] pub type Frame<T> = upstream::Frame<T>;",
+    );
+    for name in ["select", "sort"] {
+        assert_eq!(view["functions"].find("name", name)["params"].list()[1]["type"], Json::parse(r#"{"kind": "named", "name": "Exprs"}"#));
+    }
+    let why = view["skipped"].find("item", "Frame::other")["reason"].str();
+    assert!(why.contains("needs a name: `#[blood::expose] pub type`"));
+}
+
 #[test]
 fn types_that_the_mark_cannot_pick() {
     let bad = |with: &str, want: &[&str]| {

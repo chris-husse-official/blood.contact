@@ -29,7 +29,7 @@ Here it counts those of all bridges, also of crates whose own tests are not port
 | `ends-and-clone` | 12 | 0 | A value of Blood that says how it ends (`std.Ends`, as one that counts its ends does) and can be copied by Rust: `SlotMap<CountDrop>::clone`. |
 | `own-type-in-bounds` | 6 | 0 | A type of Blood whose own field is a type of Rust's with the type itself as a parameter: `struct Link { next: Receiver<Link> }`, a channel that is sent through a channel. |
 | `slices-that-change` | 5 | 1 | `&mut [T]` and `&mut [u64]` as a result: `values_as_mut_slice`, `as_mut_slice`, `deref_mut`. |
-| `lists-of-objects` | 4 | 14 | Lists, slices and arrays of objects of Rust: `&[DefaultKey]`, `Vec<Object>`, `[Object; 2]`, and tuples of them as parameters. |
+| `lists-of-objects` | 4 | 5 | Slices of objects of Rust, `&[DefaultKey]` and `&[Page]`, and lists of tuples of them, `Vec<(Occur, Query)>`. A `Vec<Object>` crosses if it has a name: `pub type Exprs = Vec<Expr>`. |
 | `crate-serde` | 3 | 18 | Serde of a type of the crate: `serde_json::to_string(&map)`, and an object of Rust (a key) inside a value of Blood that Rust writes. By hand, one function for each type and direction. |
 | `closure-in-type` | 3 | 3 | A type that holds the closure it was made with: `ExtractIf<'_, K, V, F>`. By hand, everything is taken out in one call. |
 | `equivalent` | 3 | 1 | A lookup by another type of Blood than that of the keys, by the crate's own `Equivalent` or std's `Borrow` (`Pair { .. }` for a tuple). |

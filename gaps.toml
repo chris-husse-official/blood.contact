@@ -57,8 +57,8 @@ given_up = "What Blood offers is that safe code causes no undefined behaviour. A
 again = "When Blood has a way to mark a call as unchecked, or a crate does not offer a safe function for the same."
 
 [lists-of-objects]
-what = "Lists, slices and arrays of objects of Rust: `&[DefaultKey]`, `Vec<Object>`, `[Object; 2]`, and tuples of them as parameters."
-needs = "An object is an address of a place of its size and alignment, which Blood does not see. A slice of them can be lent as `&[T]` of a type parameter is: a length, and a call (or a step known from the view) for each element, each a reference that borrows. An owned list moves the objects out one by one. For `Copy` objects, whose bytes Blood holds already, a copy of the list would do."
+what = "Slices of objects of Rust, `&[DefaultKey]` and `&[Page]`, and lists of tuples of them, `Vec<(Occur, Query)>`. A `Vec<Object>` crosses if it has a name: `pub type Exprs = Vec<Expr>`."
+needs = "An object is an address of a place of its size and alignment, which Blood does not see. A slice of them can be lent as `&[T]` of a type parameter is: a length, and a call (or a step known from the view) for each element, each a reference that borrows. For `Copy` objects, whose bytes Blood holds already, a copy of the list would do."
 case = "Rust: `pub fn keys_as_slice(&self) -> &[DefaultKey]`. Blood: `map.keys_as_slice()[0]`."
 
 [slices-that-change]

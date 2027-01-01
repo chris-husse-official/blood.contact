@@ -60,7 +60,10 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
   another trait (`impl AsContextMut`, `D: Document`) needs its type from the mark: `expose(with = [writer(D = TantivyDocument), get_func(store = &mut Context)])`. For several types list the
   method several times, and each name says for which it is: `layer_retry`, `layer_timeout`. A free function is listed with its own name, `expose(with = [f(T = X)])`. What the method makes of a
   picked borrow cannot be its result. `&[u8]` picks a slice of numbers or texts, and `_` is what Blood gets without the mark, for when both are wanted:
-  `with = [replace(R = _), replace(R = &[u8])]`. What neither does, as a tuple for a parameter, needs a free function by hand.
+  `with = [replace(R = _), replace(R = &[u8])]`. What follows from a picked type need not be picked: `select(all = Exprs)` is enough for
+  `all: impl IntoIterator<Item = impl Into<SelectExpr>>`. What neither does, as a tuple for a parameter, needs a free function by hand.
+- **A list of objects** is an object itself, once it has a name: `#[blood::expose(methods = [new, push, pop, len])] pub type Exprs = Vec<Expr>;`. Each function with a `Vec<Expr>` takes or gives it, and
+  Blood fills one with `let list = Exprs.new()` and `list.push(expr)`. Functions of the bridge's own come from a trait, `traits = [..]`. A slice of objects (`&[Expr]`) does not cross yet.
 - **An array of any length** (`const N: usize`) needs its lengths: `with = [get_disjoint_mut(N = 2), get_disjoint_mut(N = 3)]` gives `map.get_disjoint_mut_2(a, b)`. An array of numbers, texts or
   values is one in Blood too, of up to 128 words. One of borrows or objects is an argument for each element, and as a result a tuple of two to four, the element itself for one, and `()` for none.
 - **A name that is taken**, by a method of the type or by a trait before it, gets a `_` at its end: `from_slice` of the type and `from_slice_` of the trait.
@@ -130,7 +133,7 @@ take what a result takes, an `async` function what a function takes, a closure t
 | `&mut [T]`, `&mut Vec<T>` | y | - | - | - | - | - | - | - |
 | `S` with serde alone | y | y | - | y | y | y | - | - |
 | `Vec<S>` | y | - | - | y | y | - | - | - |
-| `Vec<Object>`, `&Vec<(T, u32)>`, `&[Object]`, `Box<Object>`, `Arc<Object>`, `Vec<&str>`, `u128`, `&Path`, `Range`, `NonZero` | - | - | - | - | - | - | - | - |
+| `Vec<Object>` without a name, `&Vec<(T, u32)>`, `&[Object]`, `Box<Object>`, `Arc<Object>`, `Vec<&str>`, `u128`, `&Path`, `Range`, `NonZero` | - | - | - | - | - | - | - | - |
 
 A `&[&str]` is a list of texts in Blood (`frame.select_columns(["a", "b"])`), made for the call, so nothing that the function gives back or keeps may borrow from it.
 

@@ -17,7 +17,7 @@ pub use native::*;
 
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::execution::context::SQLOptions;
-#[cfg_attr(blood, blood::expose)]
+#[cfg_attr(blood, blood::expose(with = [select(expr_list = Exprs)]))]
 pub use upstream::prelude::DataFrame;
 // Without `get_extension` and `with_extension`, which keep a value by its type: all types of Blood are one to Rust.
 #[cfg_attr(blood, blood::expose(methods = [
@@ -42,6 +42,10 @@ pub use std::ops::{Add, Div, Mul, Rem, Sub};
 pub use upstream::logical_expr::SortExpr;
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::dataframe::DataFrameWriteOptions;
+#[cfg_attr(blood, blood::expose)]
+pub use upstream::common::config::CsvOptions;
+#[cfg_attr(blood, blood::expose)]
+pub use upstream::common::config::TableParquetOptions;
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::common::JoinType;
 #[cfg_attr(blood, blood::expose)]

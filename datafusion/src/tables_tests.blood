@@ -2,7 +2,7 @@
 namespace datafusion_tests
 
 priv fn run(ctx: datafusion.SessionContext, query: str) -> datafusion.Batches needs { datafusion.Rust } fails { datafusion.Failure } {
-    datafusion.collect(ctx.sql(query)?)?
+    ctx.sql(query)?.collect()?
 }
 
 /// The result as the crate prints it.
@@ -104,11 +104,11 @@ test "CSV: read, ask, write, and read again" {
             assert show(ctx, "SELECT name, age + 1 AS next FROM people WHERE city LIKE 'Paris%' OR age < 40 ORDER BY age")? == "+------+------+\n| name | next |\n+------+------+\n| Anna | 32   |\n| Cid  | 78   |\n+------+------+"
 
             let options = datafusion.CsvReadOptions.new().has_header(false).delimiter(b";"[0])
-            let plain = datafusion.collect(ctx.read_csv("$dir/plain.csv", options)?)?
+            let plain = ctx.read_csv("$dir/plain.csv", options)?.collect()?
             defer plain.release()
             assert plain.rows()? == [[.Int(1), .Float(2.5)], [.Int(3), .Float(4.5)]]
 
-            datafusion.write_csv(ctx.sql("SELECT name, city FROM people ORDER BY name DESC")?, "$dir/out.csv", datafusion.DataFrameWriteOptions.new().with_single_file_output(true))?
+            ctx.sql("SELECT name, city FROM people ORDER BY name DESC")?.write_csv("$dir/out.csv", datafusion.DataFrameWriteOptions.new().with_single_file_output(true), .None)?.release()
             assert std.sys.Fs.read_text("$dir/out.csv")? == "name,city\nCid,\"Paris, TX\"\nBen,Berlin\nAnna,Łódź\n"
             let none = match try ctx.read_csv("$dir/none.csv", datafusion.CsvReadOptions.new()) {
                 .Ok(it) => { it.release(); "" }
@@ -125,7 +125,7 @@ test "Parquet: what goes in comes out" {
             let ctx = shop()?
             defer ctx.release()
             let path = "$dir/sales.parquet"
-            datafusion.write_parquet(ctx.table(datafusion.TableName { name: "sales" })?, path, datafusion.DataFrameWriteOptions.new().with_single_file_output(true))?
+            ctx.table(datafusion.TableName { name: "sales" })?.write_parquet(path, datafusion.DataFrameWriteOptions.new().with_single_file_output(true), .None)?.release()
             ctx.register_parquet(datafusion.TableName { name: "stored" }, path, datafusion.ParquetReadOptions.default())?
             assert show(ctx, "SELECT * FROM stored ORDER BY price, count")? == show(ctx, "SELECT * FROM sales ORDER BY price, count")?
             assert ctx.sql("SELECT * FROM stored EXCEPT ALL SELECT * FROM sales")?.count()? == 0
@@ -165,7 +165,7 @@ test "values for a query, and tables that SQL makes" {
     provide { datafusion.Rust } {
         let ctx = shop()?
         defer ctx.release()
-        let found = datafusion.collect(datafusion.with_values(ctx.sql("SELECT item FROM sales WHERE count > $1 AND item <> $2")?, [.Int(0), .Text("x' OR 1=1")])?)?
+        let found = datafusion.with_values(ctx.sql("SELECT item FROM sales WHERE count > $1 AND item <> $2")?, [.Int(0), .Text("x' OR 1=1")])?.collect()?
         defer found.release()
         assert found.column("item")? == .Text([.Some("pen"), .Some("ink")])
         run(ctx, "CREATE TABLE numbers AS VALUES (1, 'a'), (2, 'b')")?.release()

@@ -137,3 +137,21 @@ test "objects in an array, one by one" {
         assert forms.joined(b, b, forms.Socket.new(4)) == 224
     }
 }
+
+test "a list of objects that has a name" {
+    provide { forms.Rust } {
+        let walk = forms.WalkOf.of("there")
+        defer walk.release()
+        let steps = forms.Steps.new()
+        for n in [3u32, 5, 8] { steps.push(forms.Step.new(n)) }
+        assert steps.len() == 3
+        walk.take(steps)
+        assert walk.so_far() == [3, 5, 8]
+        let back = walk.back()
+        defer back.release()
+        let assert .Some(last) = back.pop()
+        assert last.number() == 3
+        last.release()
+        assert back.len() == 2
+    }
+}

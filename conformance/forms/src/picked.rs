@@ -234,3 +234,53 @@ pub fn joined(of: [&Port<u32>; 2], with: [Port<u32>; 1]) -> u32 {
     let [with] = with;
     of[0].0 * 100 + of[1].0 * 10 + with.0
 }
+
+/// What a list of objects holds.
+#[cfg_attr(blood, blood::visible)]
+pub struct Step(Box<u32>);
+
+impl Step {
+    pub fn new(n: u32) -> Step {
+        Step(Box::new(n))
+    }
+
+    pub fn number(&self) -> u32 {
+        *self.0
+    }
+}
+
+/// A list of objects is an object, and has the methods of `Vec` that are named here.
+#[cfg_attr(blood, blood::expose(methods = [new, push, pop, len]))]
+pub type Steps = Vec<Step>;
+
+pub struct Done(u32);
+
+impl From<Step> for Done {
+    fn from(step: Step) -> Done {
+        Done(*step.0)
+    }
+}
+
+pub struct Walk<T>(Vec<u32>, T);
+
+#[cfg_attr(blood, blood::expose(with = [take(steps = Steps)]))]
+pub type WalkOf<T> = Walk<T>;
+
+impl<T> Walk<T> {
+    pub fn of(name: T) -> Walk<T> {
+        Walk(Vec::new(), name)
+    }
+
+    /// The type of `steps` says what its items are.
+    pub fn take(&mut self, steps: impl IntoIterator<Item = impl Into<Done>>) {
+        self.0.extend(steps.into_iter().map(|step| step.into().0));
+    }
+
+    pub fn back(&self) -> Vec<Step> {
+        self.0.iter().rev().map(|n| Step::new(*n)).collect()
+    }
+
+    pub fn so_far(&self) -> Vec<u32> {
+        self.0.clone()
+    }
+}
