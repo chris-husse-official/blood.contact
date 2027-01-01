@@ -1,0 +1,24 @@
+[package]
+name = "indexmap-bridge"
+version = "0.0.0"
+edition = "2024"
+
+# Blood calls the library by this name.
+[lib]
+name = "indexmap"
+
+[dependencies]
+upstream = { package = "indexmap", version = "=2.15.0", features = ["rayon", "serde"] }
+# The other hasher in the tests of the crate.
+fnv = "1"
+rayon = "1"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }
+
+# A workspace of its own, so that no other port has a say in the versions of `Cargo.lock`.
+[workspace]
+
+# On purpose: `cargo blood build` has to override it, or a panic would kill the Blood process.
+[profile.release]
+panic = "abort"

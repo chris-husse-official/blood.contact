@@ -1,0 +1,273 @@
+namespace indexmap_port
+
+test "src/map.rs - map::IndexMap (line 86)" {
+    provide { indexmap.Rust } {
+        // count the frequency of each letter in a sentence.
+        let letters = indexmap.IndexMap.new<u32, i32>()
+        defer letters.release()
+        for ch in "a short treatise on fungi".chars() { letters.entry(code(ch)).or_insert(0).with({ mut n => n += 1 }) }
+
+        assert indexmap.map_at(letters, 's') == 2
+        assert indexmap.map_at(letters, 't') == 3
+        assert indexmap.map_at(letters, 'u') == 1
+        assert letters.get('y') is .None
+    }
+}
+
+test "src/map.rs - map::IndexMap<K,V,S>::extract_if (line 367)" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from<i32, i32>([x for x in 0..8i32], [x for x in 0..8i32])
+        defer map.release()
+        let (keys, values) = indexmap.map_extract_if(mut map, .Unbounded, .Unbounded, indexmap_port.usize_max(), { k, _ => k % 2 == 0 })
+        let extracted = indexmap.map_from(move keys, move values)
+        defer extracted.release()
+
+        let evens = [k for k in extracted.keys()]
+        let odds = [k for k in map.keys()]
+
+        assert evens == [0, 2, 4, 6]
+        assert odds == [1, 3, 5, 7]
+    }
+}
+
+test "src/map.rs - map::IndexMap<K,V,S>::insert_before (line 596)" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from<u32, ()>(['a' + i for i in 0..26u32], [() for _ in 0..26])
+        defer map.release()
+
+        // The new key '*' goes exactly at the given index.
+        assert map.get_index_of('*') == .None
+        assert map.insert_before(10, '*', ()) == (10, .None)
+        assert map.get_index_of('*') == .Some(10)
+
+        // Moving the key 'a' up will shift others down, so this moves *before* 10 to index 9.
+        assert map.insert_before(10, 'a', ()) == (9, .Some(()))
+        assert map.get_index_of('a') == .Some(9)
+        assert map.get_index_of('*') == .Some(10)
+
+        // Moving the key 'z' down will shift others up, so this moves to exactly 10.
+        assert map.insert_before(10, 'z', ()) == (10, .Some(()))
+        assert map.get_index_of('z') == .Some(10)
+        assert map.get_index_of('*') == .Some(11)
+
+        // Moving or inserting before the endpoint is also valid.
+        assert map.len() == 27
+        assert map.insert_before(map.len(), '*', ()) == (26, .Some(()))
+        assert map.get_index_of('*') == .Some(26)
+        assert map.insert_before(map.len(), '+', ()) == (27, .None)
+        assert map.get_index_of('+') == .Some(27)
+        assert map.len() == 28
+    }
+}
+
+test "src/map.rs - map::IndexMap<K,V,S>::shift_insert (line 668)" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from<u32, ()>(['a' + i for i in 0..26u32], [() for _ in 0..26])
+        defer map.release()
+
+        // The new key '*' goes exactly at the given index.
+        assert map.get_index_of('*') == .None
+        assert map.shift_insert(10, '*', ()) == .None
+        assert map.get_index_of('*') == .Some(10)
+
+        // Moving the key 'a' up to 10 will shift others down, including the '*' that was at 10.
+        assert map.shift_insert(10, 'a', ()) == .Some(())
+        assert map.get_index_of('a') == .Some(10)
+        assert map.get_index_of('*') == .Some(9)
+
+        // Moving the key 'z' down to 9 will shift others up, including the '*' that was at 9.
+        assert map.shift_insert(9, 'z', ()) == .Some(())
+        assert map.get_index_of('z') == .Some(9)
+        assert map.get_index_of('*') == .Some(10)
+
+        // Existing keys can move to len-1 at most, but new keys can insert at the endpoint.
+        assert map.len() == 27
+        assert map.shift_insert(map.len() - 1, '*', ()) == .Some(())
+        assert map.get_index_of('*') == .Some(26)
+        assert map.shift_insert(map.len(), '+', ()) == .None
+        assert map.get_index_of('+') == .Some(27)
+        assert map.len() == 28
+    }
+}
+
+test "src/map.rs - map::IndexMap<K,V,S>::shift_insert (line 696)" {
+    provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } {
+        assert indexmap_port.panicked({ =>
+            let map = indexmap.map_from<u32, ()>(['a' + i for i in 0..26u32], [() for _ in 0..26])
+            defer map.release()
+
+            // This is an invalid index for moving an existing key!
+            let _ = map.shift_insert(map.len(), 'a', ())
+        })?.contains("panicked")
+    }
+}
+
+test "src/map.rs - map::IndexMap<K,V,S>::splice (line 782)" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from<i32, u32>([0, 1, 2, 3, 4], ['_', 'a', 'b', 'c', 'd'])
+        let removed = indexmap.map_splice(mut map, .Included(2), .Excluded(4), [5, 4, 3, 2, 1], ['E', 'D', 'C', 'B', 'A'])
+        let removed = [pair for pair in removed]
+
+        // 1 and 4 got new values, while 5, 3, and 2 were newly inserted.
+        assert [pair for pair in map.into_iter()] == [(0, '_'), (1, 'A'), (5, 'E'), (3, 'C'), (2, 'B'), (4, 'D')]
+        assert removed == [(2, 'b'), (3, 'c')]
+    }
+}
+
+test "src/map.rs - map::IndexMap<K,V,S>::append (line 810)" {
+    provide { indexmap.Rust } {
+        // Note: Key (3) is present in both maps.
+        let a = indexmap.map_from<i32, str>([3, 2, 1], ["c", "b", "a"])
+        defer a.release()
+        let b = indexmap.map_from<i32, str>([3, 4, 5], ["d", "e", "f"])
+        defer b.release()
+        let old_capacity = b.capacity()
+
+        indexmap.map_append(mut a, mut b)
+
+        assert a.len() == 5
+        assert b.len() == 0
+        assert b.capacity() == old_capacity
+
+        assert [k for k in a.keys()] == [3, 2, 1, 4, 5]
+        assert indexmap.map_at(a, 3) == "d" // "c" was overwritten.
+    }
+}
+
+test "src/map.rs - map::IndexMap<K,V,S>::get_disjoint_mut (line 973)" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from<i32, u32>([1, 3, 2], ['a', 'b', 'c'])
+        defer map.release()
+        let (a, b, c) = indexmap.get_disjoint_mut_3(mut map, [2, 1, 0])
+        assert (value(move a), value(move b), value(move c)) == (.Some('c'), .Some('a'), .None)
+    }
+}
+
+test "src/map.rs - map::IndexMap<K,V,S>::get_disjoint_indices_mut (line 1574)" {
+    provide { indexmap.Rust } {
+        let map = indexmap.map_from<i32, u32>([1, 3, 2], ['a', 'b', 'c'])
+        defer map.release()
+        let (k1, v1, k2, v2) = indexmap.get_disjoint_indices_mut_2(mut map, [2, 0])?
+        assert (k1, value(.Some(move v1)), k2, value(.Some(move v2))) == (2, .Some('c'), 1, .Some('a'))
+    }
+}
+
+test "src/map.rs - map::IndexMap<K,V,S> (line 1706)" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<str, str>()
+        defer map.release()
+        for word in std.text.split_whitespace("Lorem ipsum dolor sit amet") {
+            let _ = map.insert(std.text.lower(word), std.text.upper(word))
+        }
+        assert indexmap.map_at(map, "lorem") == "LOREM"
+        assert indexmap.map_at(map, "ipsum") == "IPSUM"
+    }
+}
+
+test "src/map.rs - map::IndexMap<K,V,S> (line 1717)" {
+    provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } {
+        assert indexmap_port.panicked({ =>
+            let map = indexmap.IndexMap.new<str, i32>()
+            defer map.release()
+            let _ = map.insert("foo", 1)
+            let _ = indexmap.map_at(map, "bar") // panics!
+        })?.contains("panicked")
+    }
+}
+
+// Differs: `retain` is that of Rust's `String`; Blood's text has none.
+test "src/map.rs - map::IndexMap<K,V,S> (line 1748)" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<str, str>()
+        defer map.release()
+        for word in std.text.split_whitespace("Lorem ipsum dolor sit amet") {
+            let _ = map.insert(std.text.lower(word), word.clone())
+        }
+        let lorem = indexmap.map_at_mut(mut map, "lorem")
+        assert lorem.get() == "Lorem"
+        lorem.with({ mut word => word = std.text.join([std.text.from_scalar(c) for c in word.chars() if 'a' <= c && c <= 'z'], "") })
+        assert indexmap.map_at(map, "lorem") == "orem"
+    }
+}
+
+// Differs: `retain` is that of Rust's `String`; Blood's text has none.
+test "src/map.rs - map::IndexMap<K,V,S> (line 1834)" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<str, str>()
+        defer map.release()
+        for word in std.text.split_whitespace("Lorem ipsum dolor sit amet") {
+            let _ = map.insert(std.text.lower(word), word.clone())
+        }
+        let lorem = indexmap.map_at_index_mut(mut map, 0)
+        assert lorem.get() == "Lorem"
+        lorem.with({ mut word => word = std.text.join([std.text.from_scalar(c) for c in word.chars() if 'a' <= c && c <= 'z'], "") })
+        assert indexmap.map_at(map, "lorem") == "orem"
+    }
+}
+
+test "src/map.rs - map::IndexMap<K,V,S> (line 1761)" {
+    provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } {
+        assert indexmap_port.panicked({ =>
+            let map = indexmap.IndexMap.new<str, i32>()
+            defer map.release()
+            let _ = map.insert("foo", 1)
+            indexmap.map_at_mut(mut map, "bar").set(1) // panics!
+        })?.contains("panicked")
+    }
+}
+
+test "src/map.rs - map::IndexMap<K,V,S> (line 1789)" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.new<str, str>()
+        defer map.release()
+        for word in std.text.split_whitespace("Lorem ipsum dolor sit amet") {
+            let _ = map.insert(std.text.lower(word), std.text.upper(word))
+        }
+        assert indexmap.map_at_index(map, 0) == "LOREM"
+        assert indexmap.map_at_index(map, 1) == "IPSUM"
+        map.reverse()
+        assert indexmap.map_at_index(map, 0) == "AMET"
+        assert indexmap.map_at_index(map, 1) == "SIT"
+        map.sort_keys()
+        assert indexmap.map_at_index(map, 0) == "AMET"
+        assert indexmap.map_at_index(map, 1) == "DOLOR"
+    }
+}
+
+test "src/map.rs - map::IndexMap<K,V,S> (line 1806)" {
+    provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } {
+        assert indexmap_port.panicked({ =>
+            let map = indexmap.IndexMap.new<str, i32>()
+            defer map.release()
+            let _ = map.insert("foo", 1)
+            let _ = indexmap.map_at_index(map, 10) // panics!
+        })?.contains("panicked")
+    }
+}
+
+test "src/map.rs - map::IndexMap<K,V,S> (line 1847)" {
+    provide { std.test.TrapChild, std.os.Libc, indexmap.Rust } {
+        assert indexmap_port.panicked({ =>
+            let map = indexmap.IndexMap.new<str, i32>()
+            defer map.release()
+            let _ = map.insert("foo", 1)
+            indexmap.map_at_index_mut(mut map, 10).set(1) // panics!
+        })?.contains("panicked")
+    }
+}
+
+test "src/map.rs - map::IndexMap<K,V,RandomState>::from (line 1891)" {
+    provide { indexmap.Rust } {
+        let map1 = indexmap.map_from<i32, i32>([1, 3], [2, 4])
+        defer map1.release()
+        let map2 = indexmap.map_from<i32, i32>([1, 3], [2, 4])
+        defer map2.release()
+        assert map1.eq(map2)
+    }
+}
+
+priv fn code(ch: std.text.Char) -> u32 { ch }
+
+priv fn value(move place: Option<indexmap.Place<u32>>) -> Option<u32> {
+    match move place { .Some(p) => { let v: u32 = p.get(); p.release(); .Some(v) }, .None => .None }
+}

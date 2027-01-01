@@ -105,3 +105,19 @@ fn uses_a_service_of_one_thread() -> u64 needs { kept.Rust, Local } {
 fn provides_for_itself() -> u64 needs { kept.Rust } {
     kept.on_threads(2, 2, (), { _, i => provide { kept.Rust } { i } }) // refused: service_wiring
 }
+
+// What it gives holds nothing of the state, which Rust keeps, may change and may drop before. The import relies on that.
+
+fn part_of(state: (str, u64)) -> str { state.0[2..] }
+
+fn gives_a_part_by_name() -> Option<str> needs { kept.Rust } {
+    kept.shared_last_of(1, ("a text in the state", 1u64), part_of) // refused: view_escapes
+}
+
+fn gives_a_part_of_a_state() -> Option<str> needs { kept.Rust } {
+    kept.shared_last_of(1, ("a text in the state", 1u64), { state => state.0[2..] }) // refused: view_escapes
+}
+
+fn gives_a_part_of_what_changes() -> Vec<str> needs { kept.Rust } {
+    kept.texts_of(1, ("a text in the state", 1u64), { mut state => state.1 += 1; state.0[2..] }) // refused: view_escapes
+}

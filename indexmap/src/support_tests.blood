@@ -1,0 +1,52 @@
+/// For all tests, whatever crate they are about.
+namespace indexmap_port
+
+/// What `run` writes before Rust's panic in it ends the program. The process that runs it is a child, so the test goes on.
+pub fn panicked(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("no panic") ?? ()
+    }?
+    std.test.assert_msg(std.sys.wait_exit(status) is .Code(code) && code == 101 && !said.contains("no panic"), "status $status: $said")
+    said
+}
+
+/// QuickCheck's `TestResult::must_fail`: whether `run` panics.
+pub fn must_fail(run: || -> ()) needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } {
+    match try panicked(run) {
+        .Ok(said) => { std.test.assert_msg(said.contains("panicked"), said) }
+        .Err(_) => { std.test.fail_msg("no child process to run it in") }
+    }
+}
+
+/// Runs `property` as often as QuickCheck does: 100 times or a little more, spread over the 8 seeds of a test. The same
+/// seed gives the same values again.
+pub fn quick(seed: u64, property: |mut std.Tape| -> ()) {
+    for trial in 0..13u64 {
+        let tape = std.tape.fresh_biased(1000 * seed + trial)
+        property(mut tape)
+    }
+}
+
+/// `quick` for a property that may discard its values, which is `false`: others are drawn instead of them.
+pub fn quick_or_discard(seed: u64, property: |mut std.Tape| -> bool) needs { std.test.Asserts } {
+    let (trial, held) = (0u64, 0u64)
+    while held < 13 {
+        std.test.assert_msg(trial < 1000, "more than 100 discarded for each one that isn't")
+        let tape = std.tape.fresh_biased(1000 * seed + trial)
+        if property(mut tape) { held += 1 }
+        trial += 1
+    }
+}
+
+/// Fewer than `below` values. QuickCheck's own size is 100.
+pub fn list<T>(mut tape: std.Tape, below: u64, one: |mut std.Tape| -> T) -> Vec<T> {
+    let list: Vec<T> = []
+    for _ in 0..tape.pick(below) { list.push(one(mut tape)) }
+    list
+}
+
+/// Rust's `usize::MAX`: a `usize` is a `u64` in Blood, but no greater number than this reaches Rust.
+pub fn usize_max() -> u64 {
+    if std.os.target() is .Wasm { 4294967295 } else { std.u64.MAX }
+}

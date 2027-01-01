@@ -2,6 +2,9 @@
 """Runs all combinations of kinds of value, or a part of them: each one works or is refused with a reason.
 
     run.py --driver CARGO_BLOOD --blood BLOOD --work DIR [--depth N] [--shards A,B/N] [--modes x64,debug,release,asan]
+    run.py --driver CARGO_BLOOD --blood BLOOD --work DIR --quick
+
+`--quick` writes the suite `kinds` anew, after a change of `generate.py` or of what is refused.
 
 The driver refuses some functions, and the import leaves some out. Both say why, and the reasons are in `DIR/refused.tsv`:
 read them after a change. Whatever else goes wrong is a fault, and the run ends with it.
@@ -67,19 +70,8 @@ class Run:
 
     def shard(self, number, of):
         cases = generate.cases_of(self.args.depth, (number, of))
-        while True:
-            left, (status, text) = self.generate(cases)
-            if status:
-                if self.refuse(re.findall(r"^error: `(\w+?)(?:::\w+)?` (.*)$", text, re.M)): continue
-                return self.fault("the crate", text)
-            status, text = self.said(self.package, self.args.blood, "check", "--db", f"{self.args.work}/check")
-            if status == 0: break
-            missing = re.findall(r"`kinds::(\w+?)(?:::\w+)?` is not imported: (.*?) \(src", text)
-            # `start_f` starts what `f` awaits.
-            if self.refuse((name.removeprefix("start_"), why) for name, why in missing): continue
-            self.fault("the import or the test", text)
-            broken = set(re.findall(r"kinds:kinds\.(\w+?)(?:_with_end)?\)", text))
-            if not self.refuse((name, "FAULT") for name in broken): return
+        left = self.prepare(lambda: cases)
+        if left is None: return
         print(f"shard {number}/{of}: {len(left)} cases, {len(cases) - len(left)} refused", flush=True)
         for mode in self.args.modes.split(","):
             backend = "x64" if mode == "x64" else "llvm"
@@ -88,18 +80,48 @@ class Run:
             if status or f"executed={len(left)} passed={len(left)}" not in text: self.fault(f"{mode}", text)
             else: print(f"    {mode}: {len(left)} tests passed", flush=True)
 
+    def quick(self):
+        """Chooses until nothing that is chosen is refused."""
+        left = self.prepare(lambda: generate.quick(self.refused))
+        if left is None: return
+        here = os.path.dirname(os.path.abspath(__file__))
+        for dir, file, text in zip(("../../conformance/kinds/src", "src"), ("lib.rs", "kinds_tests.blood"), generate.program(left)):
+            os.makedirs(f"{here}/{dir}", exist_ok=True)
+            self.write(f"{here}/{dir}/{file}", text)
+        print(f"{len(left)} cases, {len(self.refused)} refused")
+
+    def prepare(self, cases):
+        """Builds the crate and checks the test for `cases()` without what is refused, and gives what is left."""
+        while True:
+            left, (status, text) = self.generate(cases())
+            if status:
+                if self.refuse(re.findall(r"^error: `(\w+?)(?:::\w+)?` (.*)$", text, re.M)): continue
+                return self.fault("the crate", text)
+            status, text = self.said(self.package, self.args.blood, "check", "--db", f"{self.args.work}/check")
+            if status == 0: return left
+            missing = re.findall(r"`kinds::(\w+?)(?:::\w+)?` is not imported: (.*?) \(src", text)
+            # `start_f` starts what `f` awaits.
+            if self.refuse((name.removeprefix("start_"), why) for name, why in missing): continue
+            self.fault("the import or the test", text)
+            broken = set(re.findall(r"kinds:kinds\.(\w+?)(?:_with_end)?\)", text))
+            if not self.refuse((name, "FAULT") for name in broken): return
+
 def main():
     args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for name in ("driver", "blood", "work"): args.add_argument(f"--{name}", required=True, type=os.path.abspath)
     args.add_argument("--depth", type=int, default=1)
     args.add_argument("--shards", default="0/1")
     args.add_argument("--modes", default="x64")
+    args.add_argument("--quick", action="store_true")
     run = Run(args.parse_args())
+    if run.args.quick:
+        run.quick()
+        return 1 if run.faults else 0
     numbers, of = run.args.shards.split("/")
-    for number in range(int(of)) if numbers == "all" else map(int, numbers.split(",")): run.shard(number, int(of))
-    reasons = {}
-    for name, why in run.refused.items(): reasons.setdefault(re.sub("`[^`]*`", "`..`", why), []).append(name)
-    run.write(f"{run.args.work}/refused.tsv", "".join(f"{name}\t{why}\n" for name, why in sorted(run.refused.items())))
+    for number in range(int(of)) if numbers == "all" else map(int, numbers.split(",")):
+        run.shard(number, int(of))
+        run.write(f"{run.args.work}/refused.tsv", "".join(f"{name}\t{why}\n" for name, why in sorted(run.refused.items())))
+    reasons = {re.sub("`[^`]*`", "`..`", why) for why in run.refused.values()}
     print(f"{len(run.refused)} refused, for {len(reasons)} reasons")
     return 1 if run.faults else 0
 

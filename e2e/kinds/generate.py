@@ -4,11 +4,9 @@
 Each function of the crate takes or gives one type in one place. Every leaf of a value has a number of its own, so a
 value that arrives twice, or in the place of another, shows. Both sides write down what they have, and the test compares.
 
-`run.py` runs them. `generate.py --quick REFUSED` writes the suite `kinds` and its crate: a choice that runs in seconds.
+`run.py` runs them, and writes the suite `kinds` and its crate: a choice that runs in seconds.
 """
 
-import argparse
-import os
 
 # ---- types: tuples with the name of the kind first
 
@@ -702,12 +700,12 @@ def cases_of(depth, shard=(0, 1)):
     return [c for i, c in enumerate(cases) if i % of == at]
 
 def quick(refused):
-    """A few cases that together have each kind in each place, each kind in each other one, and each tuple, list and so on in
-    each other one in each place."""
+    """A few cases that together have each kind in each place, each kind in each other one, and in each place the three that
+    cross word by word in each other."""
     def links(x): return set() if is_leaf(x) else {(x[0], i, part) for i, part in enumerate(x[1:])}.union(*(links(part) for part in x[1:]))
     def met(c):
         all = links(c.x)
-        return {(c.place, kind) for kind in kinds(c.x)} | {(a, i, b[0]) for a, i, b in all} | {(c.place, a, b[0]) for a, i, b in all if not is_leaf(b)}
+        return {(c.place, kind) for kind in kinds(c.x)} | {(a, i, b[0]) for a, i, b in all} | {(c.place, a, b[0]) for a, i, b in all if {a, b[0]} <= {"opt", "pair", "arr"}}
     seen, chosen, left = set(), [], [(c, met(c)) for c in cases_of(3) if c.name not in refused]
     # Whatever has most that is new comes first.
     for least in (4, 3, 2, 1):
@@ -716,19 +714,3 @@ def quick(refused):
             seen |= all
             chosen.append(c)
     return chosen
-
-def main():
-    args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    args.add_argument("--quick", metavar="REFUSED", help="write the suite `kinds`, without what the `refused.tsv` of a run with `--depth 3 --shards all/32` names")
-    args = args.parse_args()
-    here = os.path.dirname(os.path.abspath(__file__))
-    if not args.quick: return print(len(cases_of(1)), len(cases_of(2)), len(cases_of(3)), "cases of depth 1, 2 and 3")
-    with open(args.quick) as file: refused = {line.split("\t")[0] for line in file}
-    cases = quick(refused)
-    krate, source = program(cases)
-    for path, text in ((f"{here}/../../conformance/kinds/src/lib.rs", krate), (f"{here}/src/kinds_tests.blood", source)):
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as file: file.write(text)
-    print(len(cases), "cases")
-
-if __name__ == "__main__": main()
