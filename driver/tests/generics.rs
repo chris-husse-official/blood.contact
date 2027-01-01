@@ -423,6 +423,25 @@ fn values_kept_as_anything() {
     refused("#[blood::keeps_any] pub fn f() {}", &["`blood::keeps_any` belongs on the crate"]);
 }
 
+/// What a `debug_assert!` asks is not asked in a build without them. rustc takes the branch out of the function, and
+/// still has its constants in a list of the function's.
+#[test]
+fn types_that_dead_code_asks_for() {
+    let source = "
+        use std::any::Any;
+        #[blood::visible] pub fn f<T: 'static>(x: T, y: &str) -> bool {
+            let any: &dyn Any = &y.len();
+            drop(x);
+            debug_assert!(!any.is::<Option<T>>());
+            any.is::<u64>()
+        }";
+    let compiled = |options: &[&str]| compile(&fresh_dir("dead"), "dead", options, source);
+    let out = compiled(&["-Copt-level=3"]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let out = compiled(&["-Copt-level=3", "-Cdebug-assertions=yes"]);
+    assert!(stderr(&out).contains("asks for the `TypeId` of a value of Blood"), "{}", stderr(&out));
+}
+
 /// What Blood may change in place: a `&mut` of the value itself, also in an `Option` or a tuple.
 #[test]
 fn values_to_change() {

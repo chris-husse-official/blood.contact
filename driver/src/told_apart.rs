@@ -16,7 +16,7 @@ use rustc_hir::def::DefKind;
 use rustc_hir::def_id::DefId;
 use rustc_middle::mir::mono::MonoItem;
 use rustc_middle::mir::visit::Visitor;
-use rustc_middle::mir::{Const, ConstOperand, Location};
+use rustc_middle::mir::{Body, Const, ConstOperand, Location};
 use rustc_middle::ty::{self, EarlyBinder, GenericArgsRef, Instance, PseudoCanonicalInput, TyCtxt, TypeVisitableExt, TypingEnv};
 use rustc_span::{ErrorGuaranteed, Symbol, sym};
 use std::collections::HashSet;
@@ -116,6 +116,11 @@ struct In<'a, 'tcx> {
 }
 
 impl<'tcx> Visitor<'tcx> for In<'_, 'tcx> {
+    /// The code alone. A body also lists the constants of code that is gone from it, which are made and never used.
+    fn visit_body(&mut self, body: &Body<'tcx>) {
+        body.basic_blocks.iter_enumerated().for_each(|(block, data)| self.visit_basic_block_data(block, data));
+    }
+
     fn visit_const_operand(&mut self, constant: &ConstOperand<'tcx>, _: Location) {
         let tcx = self.look.tcx;
         let env = TypingEnv::fully_monomorphized();
