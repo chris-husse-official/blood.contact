@@ -1,0 +1,47 @@
+/// The tests in `tests/from_reader.rs`.
+namespace ropey_port
+
+test "tests/from_reader.rs - from_reader_01" {
+    provide { ropey.Rust } {
+        let rope = ropey.Rope.from_reader_of(std.bytes.of_str(ropey.test_file("test_text.txt")))?
+        defer rope.release()
+
+        assert rope.eq_text(ropey.test_file("test_text.txt"))
+
+        // Make sure the tree is sound
+        rope.assert_integrity_of_tree()
+        rope.assert_invariants_of_tree()
+    }
+}
+
+test "tests/from_reader.rs - from_reader_02" {
+    provide { ropey.Rust } {
+        let rope = ropey.Rope.from_reader_of(std.bytes.of_str(""))?
+        defer rope.release()
+
+        assert rope.eq_text("")
+
+        // Make sure the tree is sound
+        rope.assert_integrity_of_tree()
+        rope.assert_invariants_of_tree()
+    }
+}
+
+// Differs: an error of `std::io` has its text in Blood, and no `kind`.
+test "tests/from_reader.rs - from_reader_03" {
+    provide { ropey.Rust } {
+        // Make text with a utf8-invalid byte sequence in it.
+        let text = std.bytes.of_str(ropey.test_file("test_text.txt"))
+        text[6132] = 0b1100_0000
+        text[6133] = 0b0100_0000
+
+        // Try to read the data, and verify that we get the right error.
+        match try ropey.Rope.from_reader_of(text) {
+            .Ok(rope) => {
+                rope.release()
+                std.test.fail_msg("Should have returned an invalid data error.")
+            }
+            .Err(e) => { assert e.message.contains("UTF-8") }
+        }
+    }
+}

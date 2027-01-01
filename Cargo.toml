@@ -2,5 +2,6 @@
 # which a rustc driver cannot be built with.
 [workspace]
 members = ["driver", "port", "tools/edits"]
-exclude = ["conformance", "blood-fork", "indexmap"]
+# `target`: the sources that `just port-list` fetches.
+exclude = ["conformance", "blood-fork", "target"]
 resolver = "3"

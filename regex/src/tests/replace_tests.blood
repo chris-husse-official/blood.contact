@@ -1,0 +1,215 @@
+namespace regex_port
+
+test "tests/lib.rs - replace::first" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[0-9]")?
+        defer re.release()
+        assert re.replace("age: 26", "Z") == "age: Z6"
+    }
+}
+
+test "tests/lib.rs - replace::plus" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[0-9]+")?
+        defer re.release()
+        assert re.replace("age: 26", "Z") == "age: Z"
+    }
+}
+
+test "tests/lib.rs - replace::all" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[0-9]")?
+        defer re.release()
+        assert re.replace_all("age: 26", "Z") == "age: ZZ"
+    }
+}
+
+test "tests/lib.rs - replace::groups" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"([^ ]+)[ ]+([^ ]+)")?
+        defer re.release()
+        assert re.replace("w1 w2", "$$2 $$1") == "w2 w1"
+    }
+}
+
+test "tests/lib.rs - replace::double_dollar" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"([^ ]+)[ ]+([^ ]+)")?
+        defer re.release()
+        assert re.replace("w1 w2", "$$2 $$$$1") == "w2 $$1"
+    }
+}
+
+test "tests/lib.rs - replace::named" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?P<first>[^ ]+)[ ]+(?P<last>[^ ]+)(?P<space>[ ]*)")?
+        defer re.release()
+        assert re.replace_all("w1 w2 w3 w4", "$$last $$first$$space") == "w2 w1 w4 w3"
+    }
+}
+
+test "tests/lib.rs - replace::trim" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new("^[ \t]+|[ \t]+$$")?
+        defer re.release()
+        assert re.replace_all(" \t  trim me\t   \t", "") == "trim me"
+    }
+}
+
+test "tests/lib.rs - replace::number_hyphen" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(.)(.)")?
+        defer re.release()
+        assert re.replace("ab", "$$1-$$2") == "a-b"
+    }
+}
+
+test "tests/lib.rs - replace::simple_expand" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"([a-z]) ([a-z])")?
+        defer re.release()
+        assert re.replace_all("a b", "$$2 $$1") == "b a"
+    }
+}
+
+test "tests/lib.rs - replace::literal_dollar1" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"([a-z]+) ([a-z]+)")?
+        defer re.release()
+        assert re.replace_all("a b", "$$$$1") == "$$1"
+    }
+}
+
+test "tests/lib.rs - replace::literal_dollar2" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"([a-z]+) ([a-z]+)")?
+        defer re.release()
+        assert re.replace_all("a b", "$$2 $$$$c $$1") == "b $$c a"
+    }
+}
+
+test "tests/lib.rs - replace::no_expand1" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"([^ ]+)[ ]+([^ ]+)")?
+        defer re.release()
+        assert re.replace_no_expand("w1 w2", "$$2 $$1") == "$$2 $$1"
+    }
+}
+
+test "tests/lib.rs - replace::no_expand2" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"([^ ]+)[ ]+([^ ]+)")?
+        defer re.release()
+        assert re.replace_no_expand("w1 w2", "$$$$1") == "$$$$1"
+    }
+}
+
+test "tests/lib.rs - replace::closure_returning_reference" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"([0-9]+)")?
+        defer re.release()
+        assert re.replace_by("age: 26", { captures => captures.at(1)[0..1].clone() }) == "age: 2"
+    }
+}
+
+test "tests/lib.rs - replace::closure_returning_value" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[0-9]+")?
+        defer re.release()
+        assert re.replace_by("age: 26", { _ => "Z" }) == "age: Z"
+    }
+}
+
+test "tests/lib.rs - replace::match_at_start_replace_with_empty" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"foo")?
+        defer re.release()
+        assert re.replace_all("foobar", "") == "bar"
+    }
+}
+
+test "tests/lib.rs - replace::single_empty_match" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"^")?
+        defer re.release()
+        assert re.replace("bar", "foo") == "foobar"
+    }
+}
+
+test "tests/lib.rs - replace::capture_longest_possible_name" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(.)")?
+        defer re.release()
+        assert re.replace_all("b", "$${1}a $$1a") == "ba "
+    }
+}
+
+// Differs: `String` and `&str` are both a `str`.
+test "tests/lib.rs - replace::impl_string" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[0-9]")?
+        defer re.release()
+        assert re.replace("age: 26", "Z") == "age: Z6"
+    }
+}
+
+// Differs: `String` and `&str` are both a `str`.
+test "tests/lib.rs - replace::impl_string_ref" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[0-9]")?
+        defer re.release()
+        assert re.replace("age: 26", "Z") == "age: Z6"
+    }
+}
+
+// Differs: `Cow` is no type of Blood: its text is given.
+test "tests/lib.rs - replace::impl_cow_str_borrowed" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[0-9]")?
+        defer re.release()
+        assert re.replace("age: 26", "Z") == "age: Z6"
+    }
+}
+
+// Differs: `Cow` is no type of Blood: its text is given.
+test "tests/lib.rs - replace::impl_cow_str_borrowed_ref" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[0-9]")?
+        defer re.release()
+        assert re.replace("age: 26", "Z") == "age: Z6"
+    }
+}
+
+// Differs: `Cow` is no type of Blood: its text is given.
+test "tests/lib.rs - replace::impl_cow_str_owned" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[0-9]")?
+        defer re.release()
+        assert re.replace("age: 26", "Z") == "age: Z6"
+    }
+}
+
+// Differs: `Cow` is no type of Blood: its text is given.
+test "tests/lib.rs - replace::impl_cow_str_owned_ref" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[0-9]")?
+        defer re.release()
+        assert re.replace("age: 26", "Z") == "age: Z6"
+    }
+}
+
+test "tests/lib.rs - replace::replacen_no_captures" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[0-9]")?
+        defer re.release()
+        assert re.replacen("age: 1234", 2, "Z") == "age: ZZ34"
+    }
+}
+
+test "tests/lib.rs - replace::replacen_with_captures" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"([0-9])")?
+        defer re.release()
+        assert re.replacen("age: 1234", 2, "$${1}Z") == "age: 1Z2Z34"
+    }
+}

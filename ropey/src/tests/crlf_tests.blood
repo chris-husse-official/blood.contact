@@ -1,0 +1,63 @@
+/// The tests in `tests/crlf.rs`.
+namespace ropey_port
+
+// With chunks of 9 bytes the tree has a hundred times the nodes that it has in the crate's own run.
+@timeout(ms: 120_000)
+test "tests/crlf.rs - crlf_inserts" {
+    provide { ropey.Rust } {
+        let tape = std.tape.fresh(1)
+        let tree = ropey.Rope.new()
+        defer tree.release()
+
+        // Do a bunch of random incoherent inserts of CRLF
+        // pairs.
+        for _ in 0..4096 {
+            let len = std.num.max(tree.len_chars(), 1)
+            tree.insert(tape.pick(len), "\r\n\r\n")
+            tree.insert(tape.pick(len), "\n\r\n\r")
+            tree.insert(tape.pick(len), "\r\n\r\n")
+            tree.insert(tape.pick(len), "\n\r\n\r")
+            tree.insert(tape.pick(len), "\r\n\r\n")
+            tree.insert(tape.pick(len), "こんいちは、")
+            tree.insert(tape.pick(len), "\n\r\n\r")
+            tree.insert(tape.pick(len), "\r\n\r\n")
+            tree.insert(tape.pick(len), "\n\r\n\r")
+            tree.insert(tape.pick(len), "\r\n\r\n")
+            tree.insert(tape.pick(len), "\n\r\n\r")
+            tree.insert(tape.pick(len), "みんなさん！")
+
+            // Make sure the tree is sound
+            tree.assert_invariants_of_tree()
+        }
+    }
+}
+
+// With chunks of 9 bytes the tree has a hundred times the nodes that it has in the crate's own run.
+@timeout(ms: 120_000)
+test "tests/crlf.rs - crlf_removals" {
+    provide { ropey.Rust } {
+        let tape = std.tape.fresh(2)
+        let tree = ropey.Rope.new()
+        defer tree.release()
+
+        // Build tree.
+        for _ in 0..512 {
+            let len = std.num.max(tree.len_chars(), 1)
+            tree.insert(tape.pick(len), "\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\nこんいちは、\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\nこんいちは、r\n\r\n\r\n\r\nみんなさん！\n\r\n\r\n\r\nこんいちは、\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\nみんなさん！\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\r\n\r\n\r\n\r\n\r\n\r\nみんなさん！\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\rみんなさん！\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r")
+        }
+
+        // Do a bunch of random incoherent removals
+        for _ in 0..2048 {
+            let start = tape.pick(std.num.max(tree.len_chars(), 1))
+            let end = std.num.min(start + 5, tree.len_chars())
+            tree.remove_range(.Included(start), .Excluded(end))
+
+            let start = tape.pick(std.num.max(tree.len_chars(), 1))
+            let end = std.num.min(start + 9, tree.len_chars())
+            tree.remove_range(.Included(start), .Excluded(end))
+
+            // Make sure the tree is sound
+            tree.assert_invariants_of_tree()
+        }
+    }
+}

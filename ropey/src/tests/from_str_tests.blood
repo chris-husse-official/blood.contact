@@ -1,0 +1,17 @@
+/// The tests in `tests/from_str.rs`.
+namespace ropey_port
+
+test "tests/from_str.rs - from_str" {
+    provide { ropey.Rust } {
+        // Build rope from file contents
+        let rope = ropey.Rope.from_str(ropey.test_file("test_text.txt"))
+        defer rope.release()
+
+        // Verify rope integrity
+        rope.assert_integrity_of_tree()
+        rope.assert_invariants_of_tree()
+
+        // Verify that they match
+        assert rope.eq_text(ropey.test_file("test_text.txt"))
+    }
+}

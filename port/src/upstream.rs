@@ -101,12 +101,29 @@ fn entries(said: &str, package: &Path) -> Result<Vec<Entry>, String> {
 }
 
 /// `src/map.rs - map::IndexMap (line 86)`, with ` - compile` and the like behind it for one that doesn't run.
+///
+/// The line is that of the block, except in a `/*!` comment, where rustdoc says the one before, and in a file that the source
+/// takes in, as `#![doc = include_str!("../README.md")]`, whose lines rustdoc counts on from there.
 fn documented(name: &str, package: &Path) -> Option<Found> {
     let file = name.split(" - ").next()?;
-    let line = name.rsplit_once("(line ")?.1.split(')').next()?.parse().ok()?;
-    let path = package.join(file);
+    let line: usize = name.rsplit_once("(line ")?.1.split(')').next()?.parse().ok()?;
+    // In a workspace with several packages rustdoc says the path from there.
+    let path = package
+        .ancestors()
+        .map(|dir| dir.join(file))
+        .find(|path| path.starts_with(package) && path.exists())?;
     let source = std::fs::read_to_string(&path).ok()?;
-    doc_test(&source, &relative(&path, package), line)
+    let here = relative(&path, package);
+    let comment = || source.trim_start().starts_with("/*!").then(|| doc_test(&source, &here, line + 1))?;
+    let taken_in = || {
+        source.lines().enumerate().take(line).find_map(|(above, text)| {
+            let taken = text.split('"').find(|part| part.ends_with(".md"))?;
+            let taken = path.parent()?.join(taken).canonicalize().ok()?;
+            let base = package.canonicalize().ok()?;
+            doc_test(&std::fs::read_to_string(&taken).ok()?, &relative(&taken, &base), line - above)
+        })
+    };
+    doc_test(&source, &here, line).or_else(comment).or_else(taken_in)
 }
 
 pub fn write(crate_name: &str, upstream: &Upstream, entries: &[Entry]) -> String {
@@ -194,6 +211,38 @@ mod tests {
             ]
         );
         assert_eq!(read(&text).unwrap(), ("c0".to_string(), found));
+    }
+
+    #[test]
+    fn doc_tests_are_found_in_a_block_comment_and_in_a_file_that_is_taken_in() {
+        let dir = directory(
+            "documented",
+            &[
+                (
+                    "src/lib.rs",
+                    "/*!\nText\n\n```\nassert!(a);\n```\n*/\n\n#![doc = include_str!(\"../README.md\")]\n",
+                ),
+                ("README.md", "# A\n\n```rust\nassert!(a);\nassert!(b);\n```\n"),
+            ],
+        );
+        let place = |line| {
+            let found = documented(&format!("src/lib.rs - (line {line})"), &dir)?;
+            Some((found.file, found.line, found.assertions))
+        };
+        assert_eq!(place(3), Some(("src/lib.rs".to_string(), 4, 1)));
+        assert_eq!(place(11), Some(("README.md".to_string(), 3, 2)));
+        assert_eq!(place(12), None);
+    }
+
+    #[test]
+    fn a_doc_test_of_a_package_in_a_workspace_is_found() {
+        let dir = directory(
+            "workspace",
+            &[("one/src/lib.rs", "//! ```\n//! assert!(true);\n//! ```\n"), ("src/lib.rs", "")],
+        );
+        let found = documented("one/src/lib.rs - (line 1)", &dir.join("one")).unwrap();
+        assert_eq!((found.file.as_str(), found.line, found.assertions), ("src/lib.rs", 1, 1));
+        assert_eq!(documented("src/lib.rs - (line 2)", &dir.join("one")), None);
     }
 
     #[test]

@@ -1,0 +1,94 @@
+/// For all tests, whatever they are about.
+///
+/// What borrows a cache is an object that has to end. These end what they ask.
+namespace quick_cache_port
+
+/// The guard in `GuardResult::Guard`.
+pub fn guard<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable + std.Storable, V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move result: quick_cache.SyncGuardResult<K, V>) -> quick_cache.SyncGuard<K, V> needs { quick_cache.Rust } {
+    let assert .Some(guard) = quick_cache.guard(move result)
+    guard
+}
+
+/// Whether it is `GuardResult::Value(value)`.
+pub fn is_value<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable + std.Storable, V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move result: quick_cache.SyncGuardResult<K, V>, value: V) -> bool needs { quick_cache.Rust } {
+    let same = if quick_cache.value(result) is .Some(found) { found == value } else { false }
+    result.release()
+    same
+}
+
+/// Whether it is `EntryResult::Retained(given)`.
+pub fn is_retained<T: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move result: quick_cache.SyncEntryResult<i32, i32, T>, given: T) -> bool needs { quick_cache.Rust } {
+    let same = if quick_cache.retained(result) is .Some(found) { found == given } else { false }
+    result.release()
+    same
+}
+
+/// Whether it is `EntryResult::Removed(key, value)`.
+pub fn is_removed(move result: quick_cache.SyncEntryResult<i32, i32, ()>, key: i32, value: i32) -> bool needs { quick_cache.Rust } {
+    let same = quick_cache.removed(result) is .Some((k, v)) && k == key && v == value
+    result.release()
+    same
+}
+
+/// Whether it is `EntryResult::Timeout`.
+pub fn is_timeout(move result: quick_cache.SyncEntryResult<i32, i32, i32>) -> bool needs { quick_cache.Rust } {
+    let is_it = quick_cache.timed_out(result)
+    result.release()
+    is_it
+}
+
+/// `EntryAction::Retain(*v)`.
+pub fn retain(_k: i32, v: i32) -> (quick_cache.Action, Option<i32>) { (.Retain, .Some(v)) }
+
+/// Goes on when `all` tasks have come here.
+pub fn meet(there: Atomic<u64>, all: u64) needs { std.tasks.Tasks } {
+    there.fetch_add(1, .SeqCst)
+    while there.load(.SeqCst) < all { let _ = try std.tasks.sleep(std.time.nanos(20_000)) }
+}
+
+pub fn pause(millis: i64) needs { std.tasks.Tasks } { let _ = try std.tasks.sleep(std.time.millis(millis)) }
+
+/// Any number below `all`.
+pub fn random_below(seed: u64, all: u64) -> u64 {
+    let tape = std.tape.fresh(seed)
+    tape.pick(all)
+}
+
+pub fn ok<V>(move v: V) -> std.Result<V, str> { .Ok(v) }
+pub fn failed<V>() -> std.Result<V, str> { .Err("failed") }
+pub fn never<V>() -> std.Result<V, str> {
+    // The value is there, so nobody asks for another one.
+    assert false
+    .Err("unreachable")
+}
+
+/// Whether `get_ref_or_guard` found `value`.
+pub fn is_ref(move found: (Option<view u64>, Option<quick_cache.UnsyncGuard<u64, u64>>), value: u64) -> bool needs { quick_cache.Rust } {
+    let (there, guard) = move found
+    if move guard is .Some(guard) { guard.release() }
+    there == .Some(value)
+}
+
+/// The guard of `get_ref_or_guard`, which found nothing.
+pub fn no_ref(move found: (Option<view u64>, Option<quick_cache.UnsyncGuard<u64, u64>>)) -> quick_cache.UnsyncGuard<u64, u64> needs { std.test.Asserts } {
+    let (value, guard) = move found
+    assert value is .None
+    let assert .Some(guard) = move guard
+    guard
+}
+
+/// What `get_mut_or_guard` found.
+pub fn mut_of(move found: (Option<quick_cache.UnsyncRefMut<u64, u64>>, Option<quick_cache.UnsyncGuard<u64, u64>>)) -> quick_cache.UnsyncRefMut<u64, u64> needs { quick_cache.Rust } {
+    let (value, guard) = move found
+    if move guard is .Some(guard) { guard.release() }
+    let assert .Some(value) = move value
+    value
+}
+
+/// The guard of `get_mut_or_guard`, which found nothing.
+pub fn no_mut(move found: (Option<quick_cache.UnsyncRefMut<u64, u64>>, Option<quick_cache.UnsyncGuard<u64, u64>>)) -> quick_cache.UnsyncGuard<u64, u64> needs { quick_cache.Rust } {
+    let (value, guard) = move found
+    if move value is .Some(value) { value.release() }
+    let assert .Some(guard) = move guard
+    guard
+}

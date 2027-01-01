@@ -1,0 +1,1812 @@
+namespace lru_port
+
+priv fn assert_opt_eq<V: std.Eq>(opt: Option<V>, v: V) needs { std.test.Asserts } {
+    assert opt.is_some()
+    let assert .Some(found) = opt
+    assert found == v
+}
+
+priv fn assert_opt_eq_mut<V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move opt: Option<lru.Place<V>>, v: V) needs { lru.Rust, std.test.Asserts } {
+    assert opt.is_some()
+    let assert .Some(found) = opt
+    assert found.get() == v
+    found.release()
+}
+
+priv fn assert_opt_eq_tuple<K: std.Eq, V: std.Eq>(opt: Option<(K, V)>, kv: (K, V)) needs { std.test.Asserts } {
+    assert opt.is_some()
+    let assert .Some((k, v)) = opt
+    assert k == kv.0
+    assert v == kv.1
+}
+
+priv fn assert_opt_eq_mut_tuple<K: std.Eq, V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move opt: Option<(K, lru.Place<V>)>, kv: (K, V)) needs { lru.Rust, std.test.Asserts } {
+    assert opt.is_some()
+    let assert .Some((k, v)) = opt
+    assert k == kv.0
+    assert v.get() == kv.1
+    v.release()
+}
+
+/// Counts how often one of them ends.
+priv struct DropCounter { priv drops: std.sync.Shared<Atomic<u64>> }
+
+impl std.Ends for DropCounter {
+    fn end(move x: Self) {
+        let DropCounter { drops } = move x
+        let _ = std.sync.Shared.with(drops, { n => n.fetch_add(1, .SeqCst) })
+        drops.release()
+    }
+}
+
+priv struct KeyDropCounter { priv id: u64, priv drops: std.sync.Shared<Atomic<u64>> }
+
+impl std.Ends for KeyDropCounter {
+    fn end(move x: Self) {
+        let KeyDropCounter { id: _, drops } = move x
+        let _ = std.sync.Shared.with(drops, { n => n.fetch_add(1, .SeqCst) })
+        drops.release()
+    }
+}
+
+impl std.Eq for KeyDropCounter { fn eq(a: Self, b: Self) -> bool { a.id == b.id } }
+
+impl std.Hash for KeyDropCounter { fn hash(x: Self) -> u64 { x.id.hash() } }
+
+priv struct HddBlock { priv dirty: bool, priv data: [u8; 512] }
+
+test "tests::test_unbounded" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.unbounded<i32, ()>()
+        defer cache.release()
+        for i in 0..13370i32 {
+            let _ = cache.put(i, ())
+        }
+        assert cache.len() == 13370
+    }
+}
+
+test "tests::test_with_hasher" {
+    provide { lru.Rust } {
+        let s = lru.DefaultHasher.default()
+        let cache = lru.LruCache.with_hasher<i32, ()>(lru_port.size(16), s)
+        defer cache.release()
+
+        for i in 0..13370i32 {
+            let _ = cache.put(i, ())
+        }
+        assert cache.len() == 16
+    }
+}
+
+test "tests::test_put_and_get" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+        assert cache.is_empty()
+
+        assert cache.put("apple", "red") == .None
+        assert cache.put("banana", "yellow") == .None
+
+        assert cache.cap().get() == 2
+        assert cache.len() == 2
+        assert !cache.is_empty()
+        assert_opt_eq(cache.get("apple"), "red")
+        assert_opt_eq(cache.get("banana"), "yellow")
+    }
+}
+
+test "tests::test_put_and_get_or_insert" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+        assert cache.is_empty()
+
+        assert cache.put("apple", "red") == .None
+        assert cache.put("banana", "yellow") == .None
+
+        assert cache.cap().get() == 2
+        assert cache.len() == 2
+        assert !cache.is_empty()
+        assert cache.get_or_insert("apple", || "orange") == "red"
+        assert cache.get_or_insert("banana", || "orange") == "yellow"
+        assert cache.get_or_insert("lemon", || "orange") == "orange"
+        assert cache.get_or_insert("lemon", || "red") == "orange"
+    }
+}
+
+test "tests::test_put_and_get_or_insert_with_key" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, u64>(lru_port.size(2))
+        defer cache.release()
+        assert cache.is_empty()
+
+        assert cache.put("apple", 2) == .None
+        assert cache.put("banana", 8) == .None
+
+        assert cache.cap().get() == 2
+        assert cache.len() == 2
+        assert !cache.is_empty()
+        assert cache.get_or_insert_with_key("apple", { k => k.len() }) == 2
+        assert cache.get_or_insert_with_key("banana", { k => k.len() }) == 8
+        assert cache.get_or_insert_with_key("lemon", { k => k.len() }) == 5
+        assert cache.get_or_insert_with_key("lemon", { k => k.len() + 3 }) == 5
+    }
+}
+
+test "tests::test_try_get_or_insert" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+
+        assert cache.try_get_or_insert("apple", || lru_port.ok("red")) == .Ok("red")
+        assert cache.try_get_or_insert("apple", || lru_port.failed()) == .Ok("red")
+        assert cache.try_get_or_insert("banana", || lru_port.ok("orange")) == .Ok("orange")
+        assert cache.try_get_or_insert("lemon", || lru_port.failed()) == .Err("failed")
+        assert cache.try_get_or_insert("banana", || lru_port.failed()) == .Ok("orange")
+    }
+}
+
+test "tests::test_try_get_or_insert_with_key" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, u64>(lru_port.size(2))
+        defer cache.release()
+
+        assert cache.try_get_or_insert_with_key("apple", { k => lru_port.ok(k.len()) }) == .Ok(5)
+        assert cache.try_get_or_insert_with_key("apple", { _ => lru_port.failed() }) == .Ok(5)
+        assert cache.try_get_or_insert_with_key("banana", { k => lru_port.ok(k.len()) }) == .Ok(6)
+        assert cache.try_get_or_insert_with_key("lemon", { _ => lru_port.failed() }) == .Err("failed")
+        assert cache.try_get_or_insert_with_key("banana", { _ => lru_port.failed() }) == .Ok(6)
+    }
+}
+
+test "tests::test_put_and_get_or_insert_mut" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+        assert cache.is_empty()
+
+        assert cache.put("apple", "red") == .None
+        assert cache.put("banana", "yellow") == .None
+
+        assert cache.cap().get() == 2
+        assert cache.len() == 2
+
+        let v = cache.get_or_insert_mut("apple", || "orange")
+        assert v.get() == "red"
+        v.set("blue")
+
+        assert lru_port.place_eq(cache.get_or_insert_mut("apple", || "orange"), "blue")
+        assert lru_port.place_eq(cache.get_or_insert_mut("banana", || "orange"), "yellow")
+        assert lru_port.place_eq(cache.get_or_insert_mut("lemon", || "orange"), "orange")
+        assert lru_port.place_eq(cache.get_or_insert_mut("lemon", || "red"), "orange")
+    }
+}
+
+test "tests::test_put_and_get_or_insert_mut_with_key" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, u64>(lru_port.size(2))
+        defer cache.release()
+        assert cache.is_empty()
+
+        assert cache.put("apple", 2) == .None
+        assert cache.put("banana", 8) == .None
+
+        assert cache.cap().get() == 2
+        assert cache.len() == 2
+
+        let v = cache.get_or_insert_mut_with_key("apple", { k => k.len() })
+        assert v.get() == 2
+        v.set(4)
+
+        assert lru_port.place_eq(cache.get_or_insert_mut_with_key("apple", { k => k.len() }), 4)
+        assert lru_port.place_eq(cache.get_or_insert_mut_with_key("banana", { k => k.len() }), 8)
+        assert lru_port.place_eq(cache.get_or_insert_mut_with_key("lemon", { k => k.len() }), 5)
+        assert lru_port.place_eq(cache.get_or_insert_mut_with_key("lemon", { _ => 0 }), 5)
+    }
+}
+
+test "tests::test_try_get_or_insert_mut" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+        let _ = cache.put(2, "c")
+
+        if cache.try_get_or_insert_mut(2, || lru_port.ok("a")) is .Ok(v) {
+            v.set("d")
+        }
+        assert lru_port.ok_mut_eq(cache.try_get_or_insert_mut(2, || lru_port.ok("a")), "d")
+        assert lru_port.err_mut_eq(cache.try_get_or_insert_mut(3, || lru_port.failed()), "failed")
+        assert lru_port.ok_mut_eq(cache.try_get_or_insert_mut(4, || lru_port.ok("b")), "b")
+        assert lru_port.ok_mut_eq(cache.try_get_or_insert_mut(4, || lru_port.ok("a")), "b")
+    }
+}
+
+test "tests::test_try_get_or_insert_mut_with_key" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, u64>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put("One", 1)
+        let _ = cache.put("Two", 2)
+        let _ = cache.put("Two", 3)
+
+        if cache.try_get_or_insert_mut_with_key("Two", { _ => lru_port.failed() }) is .Ok(v) {
+            v.set(6)
+        }
+        assert lru_port.ok_mut_eq(cache.try_get_or_insert_mut_with_key("Two", { k => lru_port.ok(k.len()) }), 6)
+        assert lru_port.err_mut_eq(cache.try_get_or_insert_mut_with_key("Three", { _ => lru_port.failed() }), "failed")
+        assert lru_port.ok_mut_eq(cache.try_get_or_insert_mut_with_key("Four", { k => lru_port.ok(k.len()) }), 4)
+        assert lru_port.ok_mut_eq(cache.try_get_or_insert_mut_with_key("Four", { _ => lru_port.ok(0) }), 4)
+    }
+}
+
+test "tests::test_put_and_get_mut" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put("apple", "red")
+        let _ = cache.put("banana", "yellow")
+
+        assert cache.cap().get() == 2
+        assert cache.len() == 2
+        assert_opt_eq_mut(cache.get_mut("apple"), "red")
+        assert_opt_eq_mut(cache.get_mut("banana"), "yellow")
+    }
+}
+
+test "tests::test_get_mut_and_update" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, i32>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put("apple", 1)
+        let _ = cache.put("banana", 3)
+
+        {
+            let assert .Some(v) = cache.get_mut("apple")
+            v.set(4)
+        }
+
+        assert cache.cap().get() == 2
+        assert cache.len() == 2
+        assert_opt_eq_mut(cache.get_mut("apple"), 4)
+        assert_opt_eq_mut(cache.get_mut("banana"), 3)
+    }
+}
+
+test "tests::test_put_update" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+
+        assert cache.put("apple", "red") == .None
+        assert cache.put("apple", "green") == .Some("red")
+
+        assert cache.len() == 1
+        assert_opt_eq(cache.get("apple"), "green")
+    }
+}
+
+test "tests::test_put_removes_oldest" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+
+        assert cache.put("apple", "red") == .None
+        assert cache.put("banana", "yellow") == .None
+        assert cache.put("pear", "green") == .None
+
+        assert cache.get("apple").is_none()
+        assert_opt_eq(cache.get("banana"), "yellow")
+        assert_opt_eq(cache.get("pear"), "green")
+
+        // Even though we inserted "apple" into the cache earlier it has since been removed from
+        // the cache so there is no current value for `put` to return.
+        assert cache.put("apple", "green") == .None
+        assert cache.put("tomato", "red") == .None
+
+        assert cache.get("pear").is_none()
+        assert_opt_eq(cache.get("apple"), "green")
+        assert_opt_eq(cache.get("tomato"), "red")
+    }
+}
+
+test "tests::test_peek" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put("apple", "red")
+        let _ = cache.put("banana", "yellow")
+
+        assert_opt_eq(cache.peek("banana"), "yellow")
+        assert_opt_eq(cache.peek("apple"), "red")
+
+        let _ = cache.put("pear", "green")
+
+        assert cache.peek("apple").is_none()
+        assert_opt_eq(cache.peek("banana"), "yellow")
+        assert_opt_eq(cache.peek("pear"), "green")
+    }
+}
+
+test "tests::test_peek_mut" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put("apple", "red")
+        let _ = cache.put("banana", "yellow")
+
+        assert_opt_eq_mut(cache.peek_mut("banana"), "yellow")
+        assert_opt_eq_mut(cache.peek_mut("apple"), "red")
+        assert lru_port.no_place(cache.peek_mut("pear"))
+
+        let _ = cache.put("pear", "green")
+
+        assert lru_port.no_place(cache.peek_mut("apple"))
+        assert_opt_eq_mut(cache.peek_mut("banana"), "yellow")
+        assert_opt_eq_mut(cache.peek_mut("pear"), "green")
+
+        {
+            let assert .Some(v) = cache.peek_mut("banana")
+            v.set("green")
+        }
+
+        assert_opt_eq_mut(cache.peek_mut("banana"), "green")
+    }
+}
+
+test "tests::test_peek_lru" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+
+        assert cache.peek_lru().is_none()
+
+        let _ = cache.put("apple", "red")
+        let _ = cache.put("banana", "yellow")
+        assert_opt_eq_tuple(cache.peek_lru(), ("apple", "red"))
+
+        let _ = cache.get("apple")
+        assert_opt_eq_tuple(cache.peek_lru(), ("banana", "yellow"))
+
+        cache.clear()
+        assert cache.peek_lru().is_none()
+    }
+}
+
+test "tests::test_peek_mru" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+
+        assert cache.peek_mru().is_none()
+
+        let _ = cache.put("apple", "red")
+        let _ = cache.put("banana", "yellow")
+        assert_opt_eq_tuple(cache.peek_mru(), ("banana", "yellow"))
+
+        let _ = cache.get("apple")
+        assert_opt_eq_tuple(cache.peek_mru(), ("apple", "red"))
+
+        cache.clear()
+        assert cache.peek_mru().is_none()
+    }
+}
+
+test "tests::test_contains" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put("apple", "red")
+        let _ = cache.put("banana", "yellow")
+        let _ = cache.put("pear", "green")
+
+        assert !cache.contains("apple")
+        assert cache.contains("banana")
+        assert cache.contains("pear")
+    }
+}
+
+test "tests::test_pop" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put("apple", "red")
+        let _ = cache.put("banana", "yellow")
+
+        assert cache.len() == 2
+        assert_opt_eq(cache.get("apple"), "red")
+        assert_opt_eq(cache.get("banana"), "yellow")
+
+        let popped = cache.pop("apple")
+        assert popped.is_some()
+        assert popped == .Some("red")
+        assert cache.len() == 1
+        assert cache.get("apple").is_none()
+        assert_opt_eq(cache.get("banana"), "yellow")
+    }
+}
+
+test "tests::test_pop_entry" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+        let _ = cache.put("apple", "red")
+        let _ = cache.put("banana", "yellow")
+
+        assert cache.len() == 2
+        assert_opt_eq(cache.get("apple"), "red")
+        assert_opt_eq(cache.get("banana"), "yellow")
+
+        let popped = cache.pop_entry("apple")
+        assert popped.is_some()
+        assert popped == .Some(("apple", "red"))
+        assert cache.len() == 1
+        assert cache.get("apple").is_none()
+        assert_opt_eq(cache.get("banana"), "yellow")
+    }
+}
+
+test "tests::test_pop_lru" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(200))
+        defer cache.release()
+
+        for i in 0..75i32 {
+            let _ = cache.put(i, "A")
+        }
+        for i in 0..75i32 {
+            let _ = cache.put(i + 100, "B")
+        }
+        for i in 0..75i32 {
+            let _ = cache.put(i + 200, "C")
+        }
+        assert cache.len() == 200
+
+        for i in 0..75i32 {
+            assert_opt_eq(cache.get((74 - i + 100)), "B")
+        }
+        assert_opt_eq(cache.get(25), "A")
+
+        for i in 26..75i32 {
+            assert cache.pop_lru() == .Some((i, "A"))
+        }
+        for i in 0..75i32 {
+            assert cache.pop_lru() == .Some((i + 200, "C"))
+        }
+        for i in 0..75i32 {
+            assert cache.pop_lru() == .Some((74 - i + 100, "B"))
+        }
+        assert cache.pop_lru() == .Some((25, "A"))
+        for _ in 0..50i32 {
+            assert cache.pop_lru() == .None
+        }
+    }
+}
+
+test "tests::test_pop_mru" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(200))
+        defer cache.release()
+
+        for i in 0..75i32 {
+            let _ = cache.put(i, "A")
+        }
+        for i in 0..75i32 {
+            let _ = cache.put(i + 100, "B")
+        }
+        for i in 0..75i32 {
+            let _ = cache.put(i + 200, "C")
+        }
+        assert cache.len() == 200
+
+        for i in 0..75i32 {
+            assert_opt_eq(cache.get((74 - i + 100)), "B")
+        }
+        assert_opt_eq(cache.get(25), "A")
+
+        assert cache.pop_mru() == .Some((25, "A"))
+        for i in 0..75i32 {
+            assert cache.pop_mru() == .Some((i + 100, "B"))
+        }
+        for i in 0..75i32 {
+            assert cache.pop_mru() == .Some((74 - i + 200, "C"))
+        }
+        for back in 0..49i32 {
+            let i = 74 - back
+            assert cache.pop_mru() == .Some((i, "A"))
+        }
+        for _ in 0..50i32 {
+            assert cache.pop_mru() == .None
+        }
+    }
+}
+
+test "tests::test_clear" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put("apple", "red")
+        let _ = cache.put("banana", "yellow")
+
+        assert cache.len() == 2
+        assert_opt_eq(cache.get("apple"), "red")
+        assert_opt_eq(cache.get("banana"), "yellow")
+
+        cache.clear()
+        assert cache.len() == 0
+    }
+}
+
+test "tests::test_resize_larger" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+        cache.resize(lru_port.size(4))
+        let _ = cache.put(3, "c")
+        let _ = cache.put(4, "d")
+
+        assert cache.len() == 4
+        assert cache.get(1) == .Some("a")
+        assert cache.get(2) == .Some("b")
+        assert cache.get(3) == .Some("c")
+        assert cache.get(4) == .Some("d")
+    }
+}
+
+test "tests::test_resize_smaller" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(4))
+        defer cache.release()
+
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+        let _ = cache.put(3, "c")
+        let _ = cache.put(4, "d")
+
+        cache.resize(lru_port.size(2))
+
+        assert cache.len() == 2
+        assert cache.get(1).is_none()
+        assert cache.get(2).is_none()
+        assert cache.get(3) == .Some("c")
+        assert cache.get(4) == .Some("d")
+    }
+}
+
+test "tests::test_send" {
+    provide { lru.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(4))
+        let _ = cache.put(1, "a")
+
+        let there: std.sync.Channel<lru.LruCache<i32, str>> = std.sync.Channel.new(1)
+        scope {
+            let handle = fork {
+                let assert .Ok(cache) = there.recv_timeout(10_000_000_000)
+                defer cache.release()
+                assert cache.get(1) == .Some("a")
+            }
+            if there.send(move cache) is .Err(.Full { item } | .Closed { item }) { item.release() }
+
+            assert handle.join() is .Ok(_)
+        }
+        there.close_drain({ move cache => cache.release() })
+    }
+}
+
+test "tests::test_multiple_threads" {
+    provide { lru.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(4))
+        defer cache.release()
+        let _ = cache.put(1, "a")
+
+        scope {
+            let peek = fork { assert cache.peek(1) == .Some("a") }
+            peek.join_ok()
+        }
+
+        assert cache.peek(1) == .Some("a")
+    }
+}
+
+test "tests::test_iter_forwards" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, i32>(lru_port.size(3))
+        defer cache.release()
+        let _ = cache.put("a", 1)
+        let _ = cache.put("b", 2)
+        let _ = cache.put("c", 3)
+
+        {
+            // iter const
+            let iter = cache.iter()
+            defer iter.release()
+            assert iter.len() == 3
+            assert_opt_eq_tuple(iter.next(), ("c", 3))
+
+            assert iter.len() == 2
+            assert_opt_eq_tuple(iter.next(), ("b", 2))
+
+            assert iter.len() == 1
+            assert_opt_eq_tuple(iter.next(), ("a", 1))
+
+            assert iter.len() == 0
+            assert iter.next() == .None
+        }
+        {
+            // iter mut
+            let iter = cache.iter_mut()
+            defer iter.release()
+            assert iter.len() == 3
+            assert_opt_eq_mut_tuple(iter.next(), ("c", 3))
+
+            assert iter.len() == 2
+            assert_opt_eq_mut_tuple(iter.next(), ("b", 2))
+
+            assert iter.len() == 1
+            assert_opt_eq_mut_tuple(iter.next(), ("a", 1))
+
+            assert iter.len() == 0
+            assert lru_port.no_entry(iter.next())
+        }
+    }
+}
+
+test "tests::test_iter_backwards" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, i32>(lru_port.size(3))
+        defer cache.release()
+        let _ = cache.put("a", 1)
+        let _ = cache.put("b", 2)
+        let _ = cache.put("c", 3)
+
+        {
+            // iter const
+            let iter = cache.iter()
+            defer iter.release()
+            assert iter.len() == 3
+            assert_opt_eq_tuple(iter.next_back(), ("a", 1))
+
+            assert iter.len() == 2
+            assert_opt_eq_tuple(iter.next_back(), ("b", 2))
+
+            assert iter.len() == 1
+            assert_opt_eq_tuple(iter.next_back(), ("c", 3))
+
+            assert iter.len() == 0
+            assert iter.next_back() == .None
+        }
+
+        {
+            // iter mut
+            let iter = cache.iter_mut()
+            defer iter.release()
+            assert iter.len() == 3
+            assert_opt_eq_mut_tuple(iter.next_back(), ("a", 1))
+
+            assert iter.len() == 2
+            assert_opt_eq_mut_tuple(iter.next_back(), ("b", 2))
+
+            assert iter.len() == 1
+            assert_opt_eq_mut_tuple(iter.next_back(), ("c", 3))
+
+            assert iter.len() == 0
+            assert lru_port.no_entry(iter.next_back())
+        }
+    }
+}
+
+test "tests::test_iter_forwards_and_backwards" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, i32>(lru_port.size(3))
+        defer cache.release()
+        let _ = cache.put("a", 1)
+        let _ = cache.put("b", 2)
+        let _ = cache.put("c", 3)
+
+        {
+            // iter const
+            let iter = cache.iter()
+            defer iter.release()
+            assert iter.len() == 3
+            assert_opt_eq_tuple(iter.next(), ("c", 3))
+
+            assert iter.len() == 2
+            assert_opt_eq_tuple(iter.next_back(), ("a", 1))
+
+            assert iter.len() == 1
+            assert_opt_eq_tuple(iter.next(), ("b", 2))
+
+            assert iter.len() == 0
+            assert iter.next_back() == .None
+        }
+        {
+            // iter mut
+            let iter = cache.iter_mut()
+            defer iter.release()
+            assert iter.len() == 3
+            assert_opt_eq_mut_tuple(iter.next(), ("c", 3))
+
+            assert iter.len() == 2
+            assert_opt_eq_mut_tuple(iter.next_back(), ("a", 1))
+
+            assert iter.len() == 1
+            assert_opt_eq_mut_tuple(iter.next(), ("b", 2))
+
+            assert iter.len() == 0
+            assert lru_port.no_entry(iter.next_back())
+        }
+    }
+}
+
+test "tests::test_iter_clone" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, i32>(lru_port.size(3))
+        defer cache.release()
+        let _ = cache.put("a", 1)
+        let _ = cache.put("b", 2)
+
+        let iter = cache.iter()
+        defer iter.release()
+        let iter_clone = iter.duplicate()
+        defer iter_clone.release()
+
+        assert iter.len() == 2
+        assert_opt_eq_tuple(iter.next(), ("b", 2))
+        assert iter_clone.len() == 2
+        assert_opt_eq_tuple(iter_clone.next(), ("b", 2))
+
+        assert iter.len() == 1
+        assert_opt_eq_tuple(iter.next(), ("a", 1))
+        assert iter_clone.len() == 1
+        assert_opt_eq_tuple(iter_clone.next(), ("a", 1))
+
+        assert iter.len() == 0
+        assert iter.next() == .None
+        assert iter_clone.len() == 0
+        assert iter_clone.next() == .None
+    }
+}
+
+test "tests::test_into_iter" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, i32>(lru_port.size(3))
+        let _ = cache.put("a", 1)
+        let _ = cache.put("b", 2)
+        let _ = cache.put("c", 3)
+
+        let iter = cache.into_iter()
+        defer iter.release()
+        assert iter.len() == 3
+        assert iter.next() == .Some(("a", 1))
+
+        assert iter.len() == 2
+        assert iter.next() == .Some(("b", 2))
+
+        assert iter.len() == 1
+        assert iter.next() == .Some(("c", 3))
+
+        assert iter.len() == 0
+        assert iter.next() == .None
+    }
+}
+
+test "tests::test_that_pop_actually_detaches_node" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, i32>(lru_port.size(5))
+        defer cache.release()
+
+        let _ = cache.put("a", 1)
+        let _ = cache.put("b", 2)
+        let _ = cache.put("c", 3)
+        let _ = cache.put("d", 4)
+        let _ = cache.put("e", 5)
+
+        assert cache.pop("c") == .Some(3)
+
+        let _ = cache.put("f", 6)
+
+        let iter = cache.iter()
+        defer iter.release()
+        assert_opt_eq_tuple(iter.next(), ("f", 6))
+        assert_opt_eq_tuple(iter.next(), ("e", 5))
+        assert_opt_eq_tuple(iter.next(), ("d", 4))
+        assert_opt_eq_tuple(iter.next(), ("b", 2))
+        assert_opt_eq_tuple(iter.next(), ("a", 1))
+        assert iter.next().is_none()
+    }
+}
+
+test "tests::test_retain" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, i32>(lru_port.size(5))
+        defer cache.release()
+
+        let _ = cache.put(1, 10)
+        let _ = cache.put(2, 20)
+        let _ = cache.put(3, 30)
+        let _ = cache.put(4, 40)
+        let _ = cache.put(5, 50)
+
+        // Keep even keys and double the values that are kept.
+        cache.retain({ k, mut v =>
+            if k % 2 == 0 {
+                v *= 2
+                true
+            } else {
+                false
+            }
+        })
+
+        assert cache.len() == 2
+        assert cache.peek(2) == .Some(40)
+        assert cache.peek(4) == .Some(80)
+        assert cache.peek(1) == .None
+        assert cache.peek(3) == .None
+        assert cache.peek(5) == .None
+
+        // The retained entries keep their most-recently-used to least-recently-used order.
+        {
+            let iter = cache.iter()
+            defer iter.release()
+            assert_opt_eq_tuple(iter.next(), (4, 80))
+            assert_opt_eq_tuple(iter.next(), (2, 40))
+            assert iter.next().is_none()
+        }
+
+        // The list is still consistent, so newly inserted entries land at the front.
+        let _ = cache.put(6, 60)
+        let iter = cache.iter()
+        defer iter.release()
+        assert_opt_eq_tuple(iter.next(), (6, 60))
+        assert_opt_eq_tuple(iter.next(), (4, 80))
+        assert_opt_eq_tuple(iter.next(), (2, 40))
+        assert iter.next().is_none()
+    }
+}
+
+test "tests::test_retain_all_and_none" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(3))
+        defer cache.release()
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+
+        cache.retain({ _, _ => true })
+        assert cache.len() == 2
+
+        cache.retain({ _, _ => false })
+        assert cache.len() == 0
+        assert cache.is_empty()
+    }
+}
+
+test "tests::test_no_memory_leaks_with_retain" {
+    provide { lru.Rust } {
+        let drops = std.sync.Shared.new(Atomic.new(0u64))
+        defer drops.release()
+        let n = 100u64
+        for _ in 0..n {
+            let cache = lru.LruCache.unbounded<u64, DropCounter>()
+            defer cache.release()
+            for i in 0..n {
+                std.Ends.end(move cache.put(i, DropCounter { drops: drops.share() }))
+            }
+            // Drop half of the entries via `retain` and let the rest drop with the cache.
+            cache.retain({ k, _ => k % 2 == 0 })
+        }
+        assert std.sync.Shared.with(drops, { n => n.load(.SeqCst) }) == n * n
+    }
+}
+
+test "tests::test_get_with_borrow" {
+    provide { lru.Rust } {
+
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+
+        let key = "apple"
+        let _ = cache.put(key, "red")
+
+        assert_opt_eq(cache.get("apple"), "red")
+    }
+}
+
+test "tests::test_get_mut_with_borrow" {
+    provide { lru.Rust } {
+
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+
+        let key = "apple"
+        let _ = cache.put(key, "red")
+
+        assert_opt_eq_mut(cache.get_mut("apple"), "red")
+    }
+}
+
+test "tests::test_no_memory_leaks" {
+    provide { lru.Rust } {
+        let drops = std.sync.Shared.new(Atomic.new(0u64))
+        defer drops.release()
+        let n = 100u64
+        for _ in 0..n {
+            let cache = lru.LruCache.new<u64, DropCounter>(lru_port.size(1))
+            defer cache.release()
+            for i in 0..n {
+                std.Ends.end(move cache.put(i, DropCounter { drops: drops.share() }))
+            }
+        }
+        assert std.sync.Shared.with(drops, { n => n.load(.SeqCst) }) == n * n
+    }
+}
+
+test "tests::test_no_memory_leaks_with_clear" {
+    provide { lru.Rust } {
+        let drops = std.sync.Shared.new(Atomic.new(0u64))
+        defer drops.release()
+        let n = 100u64
+        for _ in 0..n {
+            let cache = lru.LruCache.new<u64, DropCounter>(lru_port.size(1))
+            defer cache.release()
+            for i in 0..n {
+                std.Ends.end(move cache.put(i, DropCounter { drops: drops.share() }))
+            }
+            cache.clear()
+        }
+        assert std.sync.Shared.with(drops, { n => n.load(.SeqCst) }) == n * n
+    }
+}
+
+test "tests::test_no_memory_leaks_with_resize" {
+    provide { lru.Rust } {
+        let drops = std.sync.Shared.new(Atomic.new(0u64))
+        defer drops.release()
+        let n = 100u64
+        for _ in 0..n {
+            let cache = lru.LruCache.new<u64, DropCounter>(lru_port.size(1))
+            defer cache.release()
+            for i in 0..n {
+                std.Ends.end(move cache.put(i, DropCounter { drops: drops.share() }))
+            }
+            cache.clear()
+        }
+        assert std.sync.Shared.with(drops, { n => n.load(.SeqCst) }) == n * n
+    }
+}
+
+test "tests::test_no_memory_leaks_with_pop" {
+    provide { lru.Rust } {
+        let drops = std.sync.Shared.new(Atomic.new(0u64))
+        defer drops.release()
+        let n = 100u64
+        for _ in 0..n {
+            let cache = lru.LruCache.new<KeyDropCounter, u64>(lru_port.size(1))
+            defer cache.release()
+
+            for i in 0..100u64 {
+                let _ = cache.put(KeyDropCounter { id: i, drops: drops.share() }, i)
+                let key = KeyDropCounter { id: i, drops: drops.share() }
+                let _ = cache.pop(key)
+                std.Ends.end(move key)
+            }
+        }
+
+        assert std.sync.Shared.with(drops, { n => n.load(.SeqCst) }) == n * n * 2
+    }
+}
+
+test "tests::test_find_and_promote" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(3))
+        defer cache.release()
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+        let _ = cache.put(3, "c")
+
+        let found = cache.find_and_promote({ entry => entry.1 == "b" })
+        assert found == .Some((2, "b"))
+        assert cache.pop_lru() == .Some((1, "a"))
+        assert cache.pop_lru() == .Some((3, "c"))
+        assert cache.pop_lru() == .Some((2, "b"))
+        assert cache.pop_lru() == .None
+    }
+}
+
+test "tests::test_find_and_promote_no_match" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(3))
+        defer cache.release()
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+        let _ = cache.put(3, "c")
+
+        let found = cache.find_and_promote({ entry => entry.1 == "d" })
+        assert found == .None
+        assert cache.pop_lru() == .Some((1, "a"))
+        assert cache.pop_lru() == .Some((2, "b"))
+        assert cache.pop_lru() == .Some((3, "c"))
+        assert cache.pop_lru() == .None
+    }
+}
+
+test "tests::test_find_and_promote_multiple_matches_picks_first_in_mru_order" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(3))
+        defer cache.release()
+        let _ = cache.put(1, "b")
+        let _ = cache.put(2, "b")
+        let _ = cache.put(3, "x")
+
+        let found = cache.find_and_promote({ entry => entry.1 == "b" })
+        assert found == .Some((2, "b"))
+        assert cache.pop_lru() == .Some((1, "b"))
+        assert cache.pop_lru() == .Some((3, "x"))
+        assert cache.pop_lru() == .Some((2, "b"))
+        assert cache.pop_lru() == .None
+    }
+}
+
+test "tests::test_promote_and_demote" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, i32>(lru_port.size(5))
+        defer cache.release()
+        for i in 0..5i32 {
+            let _ = cache.push(i, i)
+        }
+        cache.promote(1)
+        cache.promote(0)
+        cache.demote(3)
+        cache.demote(4)
+        assert cache.pop_lru() == .Some((4, 4))
+        assert cache.pop_lru() == .Some((3, 3))
+        assert cache.pop_lru() == .Some((2, 2))
+        assert cache.pop_lru() == .Some((1, 1))
+        assert cache.pop_lru() == .Some((0, 0))
+        assert cache.pop_lru() == .None
+    }
+}
+
+test "tests::test_get_key_value" {
+    provide { lru.Rust } {
+
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+
+        let key = "apple"
+        let _ = cache.put(key, "red")
+
+        assert cache.get_key_value("apple") == .Some(("apple", "red"))
+        assert cache.get_key_value("banana") == .None
+    }
+}
+
+test "tests::test_get_key_value_mut" {
+    provide { lru.Rust } {
+
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+
+        let key = "apple"
+        let _ = cache.put(key, "red")
+
+        let assert .Some((k, v)) = cache.get_key_value_mut("apple")
+        assert k == "apple"
+        assert v.get() == "red"
+        v.set("green")
+
+        assert cache.get_key_value("apple") == .Some(("apple", "green"))
+        assert cache.get_key_value("banana") == .None
+    }
+}
+
+test "tests::test_clone" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, i32>(lru_port.size(3))
+        defer cache.release()
+        let _ = cache.put("a", 1)
+        let _ = cache.put("b", 2)
+        let _ = cache.put("c", 3)
+
+        let cloned = cache.duplicate()
+        defer cloned.release()
+
+        assert cache.pop_lru() == .Some(("a", 1))
+        assert cloned.pop_lru() == .Some(("a", 1))
+
+        assert cache.pop_lru() == .Some(("b", 2))
+        assert cloned.pop_lru() == .Some(("b", 2))
+
+        assert cache.pop_lru() == .Some(("c", 3))
+        assert cloned.pop_lru() == .Some(("c", 3))
+
+        assert cache.pop_lru() == .None
+        assert cloned.pop_lru() == .None
+    }
+}
+
+test "tests::test_clone_unbounded" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.unbounded<str, i32>()
+        defer cache.release()
+        let _ = cache.put("a", 1)
+        let _ = cache.put("b", 2)
+        let _ = cache.put("c", 3)
+
+        let cloned = cache.duplicate()
+        defer cloned.release()
+
+        assert cache.pop_lru() == .Some(("a", 1))
+        assert cloned.pop_lru() == .Some(("a", 1))
+
+        assert cache.pop_lru() == .Some(("b", 2))
+        assert cloned.pop_lru() == .Some(("b", 2))
+
+        assert cache.pop_lru() == .Some(("c", 3))
+        assert cloned.pop_lru() == .Some(("c", 3))
+
+        assert cache.pop_lru() == .None
+        assert cloned.pop_lru() == .None
+    }
+}
+
+test "tests::iter_mut_stacked_borrows_violation" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, i32>(lru_port.size(3))
+        defer cache.release()
+        let _ = cache.put(1, 10)
+        let _ = cache.put(2, 20)
+        let _ = cache.put(3, 30)
+
+        for (_, v) in cache.iter_mut() { v.with({ mut v => v *= 2 }) }
+
+        assert cache.get(1) == .Some(20)
+        assert cache.get(2) == .Some(40)
+        assert cache.get(3) == .Some(60)
+    }
+}
+
+test "src/lib.rs - (line 29)" {
+    provide { lru.Rust } {
+
+
+        let cache = lru.LruCache.new<str, i32>(lru_port.size(2))
+        defer cache.release()
+        let _ = cache.put("apple", 3)
+        let _ = cache.put("banana", 2)
+
+        assert cache.get("apple") == .Some(3)
+        assert cache.get("banana") == .Some(2)
+        assert cache.get("pear").is_none()
+
+        assert cache.put("banana", 4) == .Some(2)
+        assert cache.put("pear", 5) == .None
+
+        assert cache.get("pear") == .Some(5)
+        assert cache.get("banana") == .Some(4)
+        assert cache.get("apple").is_none()
+
+        {
+            let assert .Some(v) = cache.get_mut("banana")
+            v.set(6)
+        }
+
+        assert cache.get("banana") == .Some(6)
+    }
+}
+
+test "src/lib.rs - LruCache<K,V>::new (line 226)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i64, str>(lru_port.size(10))
+        defer cache.release()
+    }
+}
+
+test "src/lib.rs - LruCache<K,V>::sparse (line 240)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.sparse<i64, str>(lru_port.size(1_000_000))
+        defer cache.release()
+    }
+}
+
+test "src/lib.rs - LruCache<K,V>::unbounded (line 253)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.unbounded<i64, str>()
+        defer cache.release()
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::with_hasher (line 269)" {
+    provide { lru.Rust } {
+
+        let s = lru.DefaultHasher.default()
+        let cache = lru.LruCache.with_hasher<i64, str>(lru_port.size(10), move s)
+        defer cache.release()
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::unbounded_with_hasher (line 288)" {
+    provide { lru.Rust } {
+
+        let s = lru.DefaultHasher.default()
+        let cache = lru.LruCache.unbounded_with_hasher<i64, str>(move s)
+        defer cache.release()
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::put (line 330)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+
+        assert cache.put(1, "a") == .None
+        assert cache.put(2, "b") == .None
+        assert cache.put(2, "beta") == .Some("b")
+
+        assert cache.get(1) == .Some("a")
+        assert cache.get(2) == .Some("beta")
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::push (line 352)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+
+        assert cache.push(1, "a") == .None
+        assert cache.push(2, "b") == .None
+
+        // This push call returns (2, "b") because that was previously 2's entry in the cache.
+        assert cache.push(2, "beta") == .Some((2, "b"))
+
+        // This push call returns (1, "a") because the cache is at capacity and 1's entry was the lru entry.
+        assert cache.push(3, "alpha") == .Some((1, "a"))
+
+        assert cache.get(1) == .None
+        assert cache.get(2) == .Some("beta")
+        assert cache.get(3) == .Some("alpha")
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::get (line 446)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+        let _ = cache.put(2, "c")
+        let _ = cache.put(3, "d")
+
+        assert cache.get(1) == .None
+        assert cache.get(2) == .Some("c")
+        assert cache.get(3) == .Some("d")
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::get_mut (line 482)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, i32>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put("apple", 8)
+        let _ = cache.put("banana", 4)
+        let _ = cache.put("banana", 6)
+        let _ = cache.put("pear", 2)
+
+        assert lru_port.no_place(cache.get_mut("apple"))
+        assert lru_port.mut_eq(cache.get_mut("banana"), 6)
+        assert lru_port.mut_eq(cache.get_mut("pear"), 2)
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::get_key_value (line 518)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put("1", "a")
+        let _ = cache.put("2", "b")
+        let _ = cache.put("2", "c")
+        let _ = cache.put("3", "d")
+
+        assert cache.get_key_value("1") == .None
+        assert cache.get_key_value("2") == .Some(("2", "c"))
+        assert cache.get_key_value("3") == .Some(("3", "d"))
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::get_key_value_mut (line 555)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+        let assert .Some(entry) = cache.get_key_value_mut(1)
+                let (k, v) = move entry
+        assert k == 1
+        assert v.get() == "a"
+        v.set("aa")
+        let _ = cache.put(3, "c")
+        assert cache.get_key_value(2) == .None
+        assert cache.get_key_value(1) == .Some((1, "aa"))
+        assert cache.get_key_value(3) == .Some((3, "c"))
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::get_or_insert (line 600)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+        let _ = cache.put(2, "c")
+        let _ = cache.put(3, "d")
+
+        assert cache.get_or_insert(2, || "a") == "c"
+        assert cache.get_or_insert(3, || "a") == "d"
+        assert cache.get_or_insert(1, || "a") == "a"
+        assert cache.get_or_insert(1, || "b") == "a"
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::get_or_insert_with_key (line 629)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, u64>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put("One", 1)
+        let _ = cache.put("Two", 2)
+        let _ = cache.put("Two", 3)
+        let _ = cache.put("Three", 4)
+
+        assert cache.get_or_insert_with_key("Two", { _ => 1 }) == 3
+        assert cache.get_or_insert_with_key("Three", { k => k.len() }) == 4
+        assert cache.get_or_insert_with_key("One", { _ => 1 }) == 1
+        assert cache.get_or_insert_with_key("One", { k => k.len() }) == 1
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::try_get_or_insert (line 727)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+        let _ = cache.put(2, "c")
+        let _ = cache.put(3, "d")
+
+        assert cache.try_get_or_insert(2, || lru_port.ok("a")) == .Ok("c")
+        assert cache.try_get_or_insert(3, || lru_port.ok("a")) == .Ok("d")
+        assert cache.try_get_or_insert(4, || lru_port.failed()) == .Err("failed")
+        assert cache.try_get_or_insert(5, || lru_port.ok("b")) == .Ok("b")
+        assert cache.try_get_or_insert(5, || lru_port.ok("a")) == .Ok("b")
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::try_get_or_insert_with_key (line 761)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, u64>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put("One", 1)
+        let _ = cache.put("Two", 2)
+        let _ = cache.put("Two", 3)
+        let _ = cache.put("Three", 4)
+
+        assert cache.try_get_or_insert_with_key("Two", { k => lru_port.ok(k.len()) }) == .Ok(3)
+        assert cache.try_get_or_insert_with_key("Three", { k => lru_port.ok(k.len()) }) == .Ok(4)
+        assert cache.try_get_or_insert_with_key("Four", { _ => lru_port.failed() }) == .Err("failed")
+        assert cache.try_get_or_insert_with_key("Five", { k => lru_port.ok(k.len()) }) == .Ok(4)
+        assert cache.try_get_or_insert_with_key("Five", { _ => lru_port.ok(0) }) == .Ok(4)
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::get_or_insert_mut (line 866)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+
+        let v = cache.get_or_insert_mut(2, || "c")
+        assert v.get() == "b"
+        v.set("d")
+        assert lru_port.place_eq(cache.get_or_insert_mut(2, || "e"), "d")
+        assert lru_port.place_eq(cache.get_or_insert_mut(3, || "f"), "f")
+        assert lru_port.place_eq(cache.get_or_insert_mut(3, || "e"), "f")
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::get_or_insert_mut_with_key (line 896)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, u64>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put("One", 1)
+        let _ = cache.put("Two", 2)
+        let _ = cache.put("Two", 3)
+        let _ = cache.put("Three", 4)
+
+        assert lru_port.place_eq(cache.get_or_insert_mut_with_key("Two", { _ => 1 }), 3)
+        assert lru_port.place_eq(cache.get_or_insert_mut_with_key("Three", { k => k.len() }), 4)
+        assert lru_port.place_eq(cache.get_or_insert_mut_with_key("One", { _ => 1 }), 1)
+        assert lru_port.place_eq(cache.get_or_insert_mut_with_key("One", { k => k.len() }), 1)
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::try_get_or_insert_mut (line 993)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+        let _ = cache.put(2, "c")
+
+        if cache.try_get_or_insert_mut(2, || lru_port.ok("a")) is .Ok(v) {
+            v.set("d")
+        }
+        assert lru_port.ok_mut_eq(cache.try_get_or_insert_mut(2, || lru_port.ok("a")), "d")
+        assert lru_port.err_mut_eq(cache.try_get_or_insert_mut(3, || lru_port.failed()), "failed")
+        assert lru_port.ok_mut_eq(cache.try_get_or_insert_mut(4, || lru_port.ok("b")), "b")
+        assert lru_port.ok_mut_eq(cache.try_get_or_insert_mut(4, || lru_port.ok("a")), "b")
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::try_get_or_insert_mut_with_key (line 1028)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, u64>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put("One", 1)
+        let _ = cache.put("Two", 2)
+        let _ = cache.put("Two", 3)
+        let _ = cache.put("Three", 4)
+
+        assert lru_port.ok_mut_eq(cache.try_get_or_insert_mut_with_key("Two", { k => lru_port.ok(k.len()) }), 3)
+        assert lru_port.ok_mut_eq(cache.try_get_or_insert_mut_with_key("Three", { k => lru_port.ok(k.len()) }), 4)
+        assert lru_port.err_mut_eq(cache.try_get_or_insert_mut_with_key("Four", { _ => lru_port.failed() }), "failed")
+        assert lru_port.ok_mut_eq(cache.try_get_or_insert_mut_with_key("Five", { k => lru_port.ok(k.len()) }), 4)
+        assert lru_port.ok_mut_eq(cache.try_get_or_insert_mut_with_key("Five", { _ => lru_port.ok(0) }), 4)
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::peek (line 1138)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+
+        assert cache.peek(1) == .Some("a")
+        assert cache.peek(2) == .Some("b")
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::peek_mut (line 1165)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+
+        assert lru_port.mut_eq(cache.peek_mut(1), "a")
+        assert lru_port.mut_eq(cache.peek_mut(2), "b")
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::peek_lru (line 1193)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+
+        assert cache.peek_lru() == .Some((1, "a"))
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::peek_mru (line 1224)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+
+        assert cache.peek_mru() == .Some((2, "b"))
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::contains (line 1254)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+        let _ = cache.put(3, "c")
+
+        assert !cache.contains(1)
+        assert cache.contains(2)
+        assert cache.contains(3)
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::pop (line 1280)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put(2, "a")
+
+        assert cache.pop(1) == .None
+        assert cache.pop(2) == .Some("a")
+        assert cache.pop(2) == .None
+        assert cache.len() == 0
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::pop_entry (line 1325)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "a")
+
+        assert cache.pop(1) == .Some("a")
+        assert cache.pop_entry(2) == .Some((2, "a"))
+        assert cache.pop(1) == .None
+        assert cache.pop_entry(2) == .None
+        assert cache.len() == 0
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::pop_lru (line 1362)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put(2, "a")
+        let _ = cache.put(3, "b")
+        let _ = cache.put(4, "c")
+        let _ = cache.get(3)
+
+        assert cache.pop_lru() == .Some((4, "c"))
+        assert cache.pop_lru() == .Some((3, "b"))
+        assert cache.pop_lru() == .None
+        assert cache.len() == 0
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::pop_mru (line 1390)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put(2, "a")
+        let _ = cache.put(3, "b")
+        let _ = cache.put(4, "c")
+        let _ = cache.get(3)
+
+        assert cache.pop_mru() == .Some((3, "b"))
+        assert cache.pop_mru() == .Some((4, "c"))
+        assert cache.pop_mru() == .None
+        assert cache.len() == 0
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::promote (line 1418)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(3))
+        defer cache.release()
+
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+        let _ = cache.put(3, "c")
+        let _ = cache.get(1)
+        let _ = cache.get(2)
+
+        // If we do `pop_lru` now, we would pop 3.
+        // assert_eq!(cache.pop_lru(), Some((3, "c")));
+
+        // By promoting 3, we make sure it isn't popped.
+        assert cache.promote(3)
+        assert cache.pop_lru() == .Some((1, "a"))
+
+        // Promoting an entry that doesn't exist doesn't do anything.
+        assert !cache.promote(4)
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::demote (line 1459)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(3))
+        defer cache.release()
+
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+        let _ = cache.put(3, "c")
+        let _ = cache.get(1)
+        let _ = cache.get(2)
+
+        // If we do `pop_lru` now, we would pop 3.
+        // assert_eq!(cache.pop_lru(), Some((3, "c")));
+
+        // By demoting 1 and 2, we make sure those are popped first.
+        assert cache.demote(2)
+        assert cache.demote(1)
+        assert cache.pop_lru() == .Some((1, "a"))
+        assert cache.pop_lru() == .Some((2, "b"))
+
+        // Demoting a key that doesn't exist does nothing.
+        assert !cache.demote(4)
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::find_and_promote (line 1502)" {
+    provide { lru.Rust } {
+
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(3))
+        defer cache.release()
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+        let _ = cache.put(3, "c")
+
+        let found = cache.find_and_promote({ entry => entry.1 == "b" })
+        assert found == .Some((2, "b"))
+        assert cache.pop_lru() == .Some((1, "a"))
+        assert cache.pop_lru() == .Some((3, "c"))
+        assert cache.pop_lru() == .Some((2, "b"))
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::retain (line 1549)" {
+    provide { lru.Rust } {
+
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(4))
+        defer cache.release()
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+        let _ = cache.put(3, "c")
+        let _ = cache.put(4, "d")
+
+        cache.retain({ k, _ => k % 2 == 0 })
+
+        assert cache.len() == 2
+        assert cache.get(2) == .Some("b")
+        assert cache.get(4) == .Some("d")
+        assert cache.get(1) == .None
+        assert cache.get(3) == .None
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::len (line 1608)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+        assert cache.len() == 0
+
+        let _ = cache.put(1, "a")
+        assert cache.len() == 1
+
+        let _ = cache.put(2, "b")
+        assert cache.len() == 2
+
+        let _ = cache.put(3, "c")
+        assert cache.len() == 2
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::is_empty (line 1631)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i32, str>(lru_port.size(2))
+        defer cache.release()
+        assert cache.is_empty()
+
+        let _ = cache.put(1, "a")
+        assert !cache.is_empty()
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::cap (line 1648)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i64, str>(lru_port.size(2))
+        defer cache.release()
+        assert cache.cap().get() == 2
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::resize (line 1663)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i64, str>(lru_port.size(2))
+        defer cache.release()
+
+        let _ = cache.put(1, "a")
+        let _ = cache.put(2, "b")
+        cache.resize(lru_port.size(4))
+        let _ = cache.put(3, "c")
+        let _ = cache.put(4, "d")
+
+        assert cache.len() == 4
+        assert cache.get(1) == .Some("a")
+        assert cache.get(2) == .Some("b")
+        assert cache.get(3) == .Some("c")
+        assert cache.get(4) == .Some("d")
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::clear (line 1698)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<i64, str>(lru_port.size(2))
+        defer cache.release()
+        assert cache.len() == 0
+
+        let _ = cache.put(1, "a")
+        assert cache.len() == 1
+
+        let _ = cache.put(2, "b")
+        assert cache.len() == 2
+
+        cache.clear()
+        assert cache.len() == 0
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::iter (line 1722)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<str, i32>(lru_port.size(3))
+        defer cache.release()
+        let _ = cache.put("a", 1)
+        let _ = cache.put("b", 2)
+        let _ = cache.put("c", 3)
+
+        for (key, val) in cache.iter() {
+            let _ = (key, val)
+        }
+    }
+}
+
+test "src/lib.rs - LruCache<K,V,S>::iter_mut (line 1749)" {
+    provide { lru.Rust } {
+        let cache = lru.LruCache.new<u64, HddBlock>(lru_port.size(3))
+        defer cache.release()
+        let _ = cache.put(0, HddBlock { dirty: false, data: [0x00u8; 512] })
+        let _ = cache.put(1, HddBlock { dirty: true, data: [0x55u8; 512] })
+        let _ = cache.put(2, HddBlock { dirty: true, data: [0x77u8; 512] })
+
+        // write dirty blocks to disk.
+        for (_, block) in cache.iter_mut() {
+            block.with({ mut block =>
+                if block.dirty {
+                    // write block to disk
+                    block.dirty = false
+                }
+            })
+        }
+    }
+}

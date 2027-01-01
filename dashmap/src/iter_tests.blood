@@ -1,0 +1,74 @@
+namespace dashmap_port
+
+test "iter::tests::iter_mut_count" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, i32>()
+        defer map.release()
+        map.insert("Johnny", 21)
+
+        assert map.len() == 1
+
+        let c: i32 = 0
+        let all = map.iter_mut()
+        while all.next() is .Some(one) { one.release(); c += 1 }
+        all.release()
+        assert c == 1
+    }
+}
+
+test "iter::tests::iter_count" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, i32>()
+        defer map.release()
+        map.insert("Johnny", 21)
+
+        assert map.len() == 1
+
+        let c: i32 = 0
+        let all = map.iter()
+        while all.next() is .Some(one) { one.release(); c += 1 }
+        all.release()
+        assert c == 1
+    }
+}
+
+test "src/iter.rs - iter::OwningIter (line 16)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, str>()
+        map.insert("hello", "world")
+        map.insert("alex", "steve")
+        let all = map.into_iter()
+        let pairs: Vec<(str, str)> = []
+        while all.next() is .Some(pair) { pairs.push(pair) }
+        all.release()
+        assert pairs.len() == 2
+    }
+}
+
+test "src/iter.rs - iter::Iter (line 105)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, str>()
+        defer map.release()
+        map.insert("hello", "world")
+        let c: i32 = 0
+        let all = map.iter()
+        while all.next() is .Some(one) { one.release(); c += 1 }
+        all.release()
+        assert c == 1
+    }
+}
+
+test "src/iter.rs - iter::IterMut (line 190)" {
+    provide { dashmap.Rust } {
+        let map = dashmap.DashMap.new<str, i32>()
+        defer map.release()
+        map.insert("Johnny", 21)
+        let all = map.iter_mut()
+        while all.next() is .Some(r) {
+            r.value_mut().with({ mut v => { v += 1 } })
+            r.release()
+        }
+        all.release()
+        assert dashmap_port.get_unwrap_value_is(map, "Johnny", 22)
+    }
+}

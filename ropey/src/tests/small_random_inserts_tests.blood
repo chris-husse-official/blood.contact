@@ -1,0 +1,31 @@
+/// The tests in `tests/small_random_inserts.rs`.
+namespace ropey_port
+
+test "tests/small_random_inserts.rs - small_random_inserts" {
+    provide { ropey.Rust } {
+        let tape = std.tape.fresh(4)
+        let tree = ropey.Rope.new()
+        defer tree.release()
+
+        // Do a bunch of random incoherent inserts
+        for _ in 0..1024 {
+            let len = std.num.max(tree.len_chars(), 1)
+            tree.insert(tape.pick(len), "Hello ")
+            tree.insert(tape.pick(len), "world! ")
+            tree.insert(tape.pick(len), "How are ")
+            tree.insert(tape.pick(len), "you ")
+            tree.insert(tape.pick(len), "doing?\r\n")
+            tree.insert(tape.pick(len), "Let's ")
+            tree.insert(tape.pick(len), "keep ")
+            tree.insert(tape.pick(len), "inserting ")
+            tree.insert(tape.pick(len), "more ")
+            tree.insert(tape.pick(len), "items.\r\n")
+            tree.insert(tape.pick(len), "こんいちは、")
+            tree.insert(tape.pick(len), "みんなさん！")
+        }
+
+        // Make sure the tree is sound
+        tree.assert_integrity_of_tree()
+        tree.assert_invariants_of_tree()
+    }
+}

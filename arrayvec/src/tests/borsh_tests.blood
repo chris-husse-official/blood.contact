@@ -1,0 +1,62 @@
+namespace arrayvec_port.tests
+
+test "tests/borsh.rs - array_vec::test_empty" {
+    provide { arrayvec.Rust } {
+        let vec = arrayvec.U32s0.new()
+        defer vec.release()
+        assert vec.to_borsh() == [0x00, 0x00, 0x00, 0x00]
+        let again = arrayvec.U32s0.from_borsh(vec.to_borsh())?
+        defer again.release()
+        assert vec.eq(again)
+    }
+}
+
+test "tests/borsh.rs - array_vec::test_full" {
+    provide { arrayvec.Rust } {
+        let vec = arrayvec.U32s3.new()
+        defer vec.release()
+        vec.push(0xdeadbeef)
+        vec.push(0x123)
+        vec.push(0x456)
+        assert vec.to_borsh() == [0x03, 0x00, 0x00, 0x00, 0xef, 0xbe, 0xad, 0xde, 0x23, 0x01, 0x00, 0x00, 0x56, 0x04, 0x00, 0x00]
+        let again = arrayvec.U32s3.from_borsh(vec.to_borsh())?
+        defer again.release()
+        assert vec.eq(again)
+    }
+}
+
+test "tests/borsh.rs - array_vec::test_with_free_capacity" {
+    provide { arrayvec.Rust } {
+        let vec = arrayvec.U32s3.new()
+        defer vec.release()
+        vec.push(0xdeadbeef)
+        assert vec.to_borsh() == [0x01, 0x00, 0x00, 0x00, 0xef, 0xbe, 0xad, 0xde]
+        let again = arrayvec.U32s3.from_borsh(vec.to_borsh())?
+        defer again.release()
+        assert vec.eq(again)
+    }
+}
+
+test "tests/borsh.rs - array_string::test_empty" {
+    provide { arrayvec.Rust } {
+        let string = arrayvec.ArrayString0.new()
+        assert string.to_borsh() == [0x00, 0x00, 0x00, 0x00]
+        assert string.eq(arrayvec.ArrayString0.from_borsh(string.to_borsh())?)
+    }
+}
+
+test "tests/borsh.rs - array_string::test_full" {
+    provide { arrayvec.Rust } {
+        let string = arrayvec.ArrayString11.from_byte_string(['h', 'e', 'l', 'l', 'o', ' ', 'w', 'o', 'r', 'l', 'd'])?
+        assert string.to_borsh() == [0x0b, 0x00, 0x00, 0x00, 0x68, 0x65, 0x6c, 0x6c, 0x6f, 0x20, 0x77, 0x6f, 0x72, 0x6c, 0x64]
+        assert string.eq(arrayvec.ArrayString11.from_borsh(string.to_borsh())?)
+    }
+}
+
+test "tests/borsh.rs - array_string::test_with_free_capacity" {
+    provide { arrayvec.Rust } {
+        let string = arrayvec.ArrayString16.from("hello world")?
+        assert string.to_borsh() == [0x0b, 0x00, 0x00, 0x00, 0x68, 0x65, 0x6c, 0x6c, 0x6f, 0x20, 0x77, 0x6f, 0x72, 0x6c, 0x64]
+        assert string.eq(arrayvec.ArrayString16.from_borsh(string.to_borsh())?)
+    }
+}

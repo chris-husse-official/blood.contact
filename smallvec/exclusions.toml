@@ -1,0 +1,84 @@
+# The tests of smallvec that do not pass from Blood, and why.
+
+[[gap]]
+gap = "closure-in-type"
+stops = [
+    "no method `.drain_filter`",
+]
+tests = [
+    "tests::drain_keep_rest",
+    "tests::drain_keep_rest_zero_inline_capacity",
+    "src/lib.rs - DrainFilter<'_,T,F>::keep_rest (line 651)",
+]
+
+[[gap]]
+gap = "slices-that-change"
+stops = [
+    "no method `.as_mut_slice`",
+    "only a local, a `mut` or `move` parameter, and a field",
+]
+tests = [
+    "tests::test_as_mut",
+    "tests::test_borrow_mut",
+    "tests::test_into_iter_as_slice",
+]
+
+[[gap]]
+gap = "unsafe-functions"
+stops = [
+    "from_const_with_len_unchecked",
+    "from_buf_and_len_unchecked",
+]
+tests = [
+    "tests::const_new",
+    "src/lib.rs - SmallVec<A>::from_buf_and_len_unchecked (line 1062)",
+]
+
+[[rust-only]]
+why = "`catch_unwind` of a `drop`, a closure or an iterator that panics. What ends a value of Blood can't panic and go on: a trap ends the program"
+tests = [
+    "tests::drain_drop_panics_inline_and_spilled",
+    "tests::drain_filter_boxed_inline_heap_and_panic_unwind",
+    "tests::insert_many_panic::panic_early_at_end",
+    "tests::insert_many_panic::panic_early_at_start",
+    "tests::insert_many_panic::panic_early_in_middle",
+    "tests::insert_many_panic::panic_late_at_end",
+    "tests::insert_many_panic::panic_late_at_start",
+    "tests::into_iter_drop_panics_inline_and_spilled",
+    "tests::test_retain_panic_preserves_unprocessed_tail",
+]
+
+[[rust-only]]
+why = "`mem::forget`. Blood ends each object"
+tests = [
+    "tests::drain_forget",
+]
+
+[[rust-only]]
+why = "An enum without a variant, which Blood has not"
+tests = [
+    "tests::uninhabited",
+]
+
+[[rust-only]]
+why = "A macro of Rust's"
+tests = [
+    "tests::empty_macro",
+    "tests/macro.rs - smallvec",
+    "src/lib.rs - smallvec (line 197)",
+    "src/lib.rs - smallvec (line 209)",
+    "src/lib.rs - smallvec_inline (line 258)",
+    "src/lib.rs - smallvec_inline (line 270)",
+]
+
+[[rust-only]]
+why = "Must not compile: the element does not live as long as the `SmallVec`. That Blood holds to this is tested in e2e/refused-generic"
+tests = [
+    "src/lib.rs - SmallVec (line 907)",
+]
+
+[[rust-only]]
+why = "`from_raw_parts` of a pointer"
+tests = [
+    "src/lib.rs - SmallVec<A>::from_raw_parts (line 1956)",
+]

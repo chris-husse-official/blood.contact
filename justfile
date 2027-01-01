@@ -70,7 +70,7 @@ rust: _tools
     { for bridge in "{{root}}"/*/bridge/Cargo.toml; do
           name=$(basename "$(dirname "$(dirname "$bridge")")")
           # A crate at the root can have a package of refused uses too.
-          more=; if [[ -d {{root}}/e2e/refused-$name ]]; then more=" {{root}}/e2e/refused-$name/rust-out"; fi
+          more=; if [[ -d {{root}}/e2e/refused-$name ]] && ! grep -qw "refused-$name" <<< "{{libraries}}"; then more=" {{root}}/e2e/refused-$name/rust-out"; fi
           if [[ $name == indexmap ]]; then more=" {{root}}/e2e/maps/rust-out {{root}}/e2e/refused-maps/rust-out"; fi
           echo "$name {{root}}/$name/rust-out$more"
       done
@@ -102,7 +102,9 @@ _checked dir:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "$1"
-    said=$("{{blood_path}}" check --db "{{work_path}}/$(basename "$1")-x64" < /dev/null 2>&1) || { printf '%s: FAILED: blood check\n%s\n' "$(basename "$1")" "$said"; exit 1; }
+    # The name of the database in `_suite`.
+    db=$(basename "$1"); if [[ -d $1/bridge ]]; then db=port-$db; fi
+    said=$("{{blood_path}}" check --db "{{work_path}}/$db-x64" < /dev/null 2>&1) || { printf '%s: FAILED: blood check\n%s\n' "$(basename "$1")" "$said"; exit 1; }
 
 # The tests of the driver and the tools, all files at once
 driver-tests:
@@ -186,7 +188,9 @@ _suite package mode dir=suites:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "{{work_path}}"
-    db="{{work_path}}/$1-$2" stats="{{work_path}}/$1-$2.stats"
+    # A port and a package of `e2e/` can have the same name.
+    db="{{work_path}}/$1-$2"; if [[ -d $3/$1/bridge ]]; then db="{{work_path}}/port-$1-$2"; fi
+    stats="$db.stats"
     unset BLOOD_DEV_STRICT BLOOD_DEV_STATS
     export BLOOD_DEV_BACKEND=llvm
     flag=--dev
@@ -457,6 +461,9 @@ edits seed="809" seconds="40" lanes="4": _tools
     mkdir -p "{{work_path}}"
     "{{root}}/target/release/edits" --blood "{{blood_path}}" --cargo-blood "{{root}}/target/release/cargo-blood" --work "{{work_path}}/edits" --seed "$1" --seconds "$2" --lanes "$3" --new-every 25
 
+# The ports that run on wasm32, too.
+wasm_ports := "indexmap slotmap lru arrayvec smallvec regex ropey dashmap quick_cache"
+
 # The suites without sockets on wasm32: in node, as C that wasm2c makes and clang compiles, and in a program of Blood with wasmtime in it
 wasm: _tools _wasm-libraries _wasm-host _wasm-all
 
@@ -477,7 +484,7 @@ _wasm-libraries:
     export -f just
     printf '%s\n' formats generic containers tokenize geom rope shapes speed threads kinds lend json nested loose calls \
       | xargs -P 8 -I{} bash -c 'just _wasm-suite-library {}' & suites=$!
-    just _wasm-port-library indexmap
+    printf '%s\n' {{wasm_ports}} | xargs -P 4 -I{} bash -c 'just _wasm-port-library {}'
     wait "$suites"
     just _wasm-library shapes wasm32-wasip1 "{{root}}/e2e/wasm/rust-wasi"
     just _wasm-library shapes wasm32-unknown-unknown "{{root}}/e2e/wasm/rust-web"
@@ -488,7 +495,10 @@ _wasm-port-library crate:
 _wasm-suite-library package: (_wasm-library package "wasm32-wasip1" (work_path / "wasm" / package / "rust-wasi"))
 
 [parallel]
-_wasm-all: (_wasm-suite "indexmap" root) (_wasm-suite "geom") (_wasm-suite "rope") (_wasm-suite "shapes") (_wasm-suite "tokenize") (_wasm-suite "speed") (_wasm-suite "threads") (_wasm-suite "kinds") (_wasm-suite "lend") (_wasm-suite "json") (_wasm-suite "nested") (_wasm-suite "generic") (_wasm-suite "containers") (_wasm-suite "formats") (_wasm-suite "loose") (_wasm-suite "calls") _wasm-ends _wasm-web
+_wasm-all: _wasm-ports (_wasm-suite "geom") (_wasm-suite "rope") (_wasm-suite "shapes") (_wasm-suite "tokenize") (_wasm-suite "speed") (_wasm-suite "threads") (_wasm-suite "kinds") (_wasm-suite "lend") (_wasm-suite "json") (_wasm-suite "nested") (_wasm-suite "generic") (_wasm-suite "containers") (_wasm-suite "formats") (_wasm-suite "loose") (_wasm-suite "calls") _wasm-ends _wasm-web
+
+_wasm-ports:
+    printf '%s\n' {{wasm_ports}} | xargs -P 4 -I{} "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" _wasm-suite {} "{{root}}"
 
 # `blood test` runs on the host only, so a program is made of the package's tests, with `e2e/wasm/tests.awk`.
 _wasm-suite package dir=suites:

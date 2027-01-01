@@ -1,0 +1,839 @@
+namespace regex_port
+
+priv fn replacement(caps: regex.Captures) -> std.Result<str, str> needs { regex.Rust } {
+    if caps.at(0).len() >= 5 { .Err("word too long") } else { .Ok("${caps.at(0).len()}") }
+}
+
+/// `replace_all` with a closure that may fail, which the crate leaves to its users.
+priv fn replace_all(re: regex.Regex, haystack: str, replacement: |regex.Captures| -> std.Result<str, str>) -> std.Result<str, str> needs { regex.Rust } {
+    let (new, last_match) = ("", 0u64)
+    for caps in re.captures_iter(haystack) {
+        let m = caps.get_match()
+        let said = replacement(caps)
+        caps.release()
+        match said {
+            .Ok(text) => { new = "$new${haystack[last_match..m.start()]}$text" }
+            .Err(why) => return .Err(why)
+        }
+        last_match = m.end()
+    }
+    .Ok("$new${haystack[last_match..]}")
+}
+
+test "src/regex/string.rs - regex::string::Regex (line 80)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new("[0-9]{3}-[0-9]{3}-[0-9]{4}")?
+        defer re.release()
+        let assert .Some(m) = re.find("phone: 111-222-3333")
+        assert m.range_pair() == (7, 19)
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex (line 100)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?m)^\s*(\S+)\s+([0-9]+)\s+(true|false)\s*$")?
+        defer re.release()
+        let hay = "\nrabbit         54 true\ngroundhog 2 true\ndoes not match\nfox   109    false\n"
+
+        let fields: Vec<(view str, i64, bool)> = []
+        for caps in re.captures_iter(hay) {
+            let (_, f1, f2, f3) = caps.extract_3()
+            caps.release()
+            fields.push((f1, std.num.parse_i64(f2)?, f3 == "true"))
+        }
+        assert fields == [
+            ("rabbit", 54, true),
+            ("groundhog", 2, true),
+            ("fox", 109, false),
+        ]
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::new (line 217)" {
+    provide { regex.Rust } {
+        // An Invalid pattern because of an unclosed parenthesis
+        assert regex_port.is_err(try regex.Regex.new(r"foo(bar"))
+        // An invalid pattern because the regex would be too big
+        // because Unicode tends to inflate things.
+        assert regex_port.is_err(try regex.Regex.new(r"\w{1000}"))
+        // Disabling Unicode can make the regex much smaller,
+        // potentially by up to or more than an order of magnitude.
+        assert !regex_port.is_err(try regex.Regex.new(r"(?-u:\w){1000}"))
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::is_match (line 245)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"\b\w{13}\b")?
+        defer re.release()
+        let hay = "I categorically deny having triskaidekaphobia."
+        assert re.is_match(hay)
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::find (line 271)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"\b\w{13}\b")?
+        defer re.release()
+        let hay = "I categorically deny having triskaidekaphobia."
+        let assert .Some(mat) = re.find(hay)
+        assert mat.range_pair() == (2, 15)
+        assert mat.as_str() == "categorically"
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::find_iter (line 299)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"\b\w{13}\b")?
+        defer re.release()
+        let hay = "Retroactively relinquishing remunerations is reprehensible."
+        let matches = [m.as_str() for m in re.find_iter(hay)]
+        assert matches == ["Retroactively", "relinquishing", "remunerations", "reprehensible"]
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::captures (line 341)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"'([^']+)'\s+\((\d{4})\)")?
+        defer re.release()
+        let hay = "Not my favorite movie: 'Citizen Kane' (1941)."
+        let assert .Some(caps) = re.captures(hay)
+        defer caps.release()
+        assert caps.get(0) is .Some(m) && m.as_str() == "'Citizen Kane' (1941)"
+        assert caps.get(1) is .Some(m) && m.as_str() == "Citizen Kane"
+        assert caps.get(2) is .Some(m) && m.as_str() == "1941"
+        // You can also access the groups by index using the Index notation.
+        // Note that this will panic on an invalid index. In this case, these
+        // accesses are always correct because the overall regex will only
+        // match when these capture groups match.
+        assert caps.at(0) == "'Citizen Kane' (1941)"
+        assert caps.at(1) == "Citizen Kane"
+        assert caps.at(2) == "1941"
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::captures (line 364)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"'(?<title>[^']+)'\s+\((?<year>\d{4})\)")?
+        defer re.release()
+        let hay = "Not my favorite movie: 'Citizen Kane' (1941)."
+        let assert .Some(caps) = re.captures(hay)
+        defer caps.release()
+        assert caps.get(0) is .Some(m) && m.as_str() == "'Citizen Kane' (1941)"
+        assert caps.name("title") is .Some(m) && m.as_str() == "Citizen Kane"
+        assert caps.name("year") is .Some(m) && m.as_str() == "1941"
+        // You can also access the groups by name using the Index notation.
+        // Note that this will panic on an invalid group name. In this case,
+        // these accesses are always correct because the overall regex will
+        // only match when these capture groups match.
+        assert caps.at(0) == "'Citizen Kane' (1941)"
+        assert caps.named("title") == "Citizen Kane"
+        assert caps.named("year") == "1941"
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::captures (line 393)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"'([^']+)'\s+\((\d{4})\)")?
+        defer re.release()
+        let hay = "Not my favorite movie: 'Citizen Kane' (1941)."
+        let assert .Some(caps) = re.captures(hay)
+        defer caps.release()
+        let (full, title, year) = caps.extract_2()
+        assert full == "'Citizen Kane' (1941)"
+        assert title == "Citizen Kane"
+        assert year == "1941"
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::captures_iter (line 430)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"'([^']+)'\s+\(([0-9]{4})\)")?
+        defer re.release()
+        let hay = "'Citizen Kane' (1941), 'The Wizard of Oz' (1939), 'M' (1931)."
+
+        let movies: Vec<(view str, i64)> = []
+        for caps in re.captures_iter(hay) {
+            let (_, title, year) = caps.extract_2()
+            caps.release()
+            movies.push((title, std.num.parse_i64(year)?))
+        }
+        assert movies == [
+            ("Citizen Kane", 1941),
+            ("The Wizard of Oz", 1939),
+            ("M", 1931),
+        ]
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::captures_iter (line 449)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"'(?<title>[^']+)'\s+\((?<year>[0-9]{4})\)")?
+        defer re.release()
+        let hay = "'Citizen Kane' (1941), 'The Wizard of Oz' (1939), 'M' (1931)."
+        let it = re.captures_iter(hay)
+        defer it.release()
+        let assert .Some(caps) = it.next()
+        defer caps.release()
+        assert caps.named("title") == "Citizen Kane"
+        assert caps.named("year") == "1941"
+        let assert .Some(caps) = it.next()
+        defer caps.release()
+        assert caps.named("title") == "The Wizard of Oz"
+        assert caps.named("year") == "1939"
+        let assert .Some(caps) = it.next()
+        defer caps.release()
+        assert caps.named("title") == "M"
+        assert caps.named("year") == "1931"
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::split (line 491)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[ \t]+")?
+        defer re.release()
+        let hay = "a b \t  c\td    e"
+        let fields = [part for part in re.split(hay)]
+        assert fields == ["a", "b", "c", "d", "e"]
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::split (line 504)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r" ")?
+        defer re.release()
+        let hay = "Mary had a little lamb"
+        let got = [part for part in re.split(hay)]
+        assert got == ["Mary", "had", "a", "little", "lamb"]
+        let re = regex.Regex.new(r"X")?
+        defer re.release()
+        let hay = ""
+        let got = [part for part in re.split(hay)]
+        assert got == [""]
+        let re = regex.Regex.new(r"X")?
+        defer re.release()
+        let hay = "lionXXtigerXleopard"
+        let got = [part for part in re.split(hay)]
+        assert got == ["lion", "", "tiger", "leopard"]
+        let re = regex.Regex.new(r"::")?
+        defer re.release()
+        let hay = "lion::tiger::leopard"
+        let got = [part for part in re.split(hay)]
+        assert got == ["lion", "tiger", "leopard"]
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::split (line 531)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"X")?
+        defer re.release()
+        let hay = "XXXXaXXbXc"
+        let got = [part for part in re.split(hay)]
+        assert got == ["", "", "", "", "a", "", "b", "c"]
+        let re = regex.Regex.new(r"/")?
+        defer re.release()
+        let hay = "(///)"
+        let got = [part for part in re.split(hay)]
+        assert got == ["(", "", "", ")"]
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::split (line 548)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"0")?
+        defer re.release()
+        let hay = "010"
+        let got = [part for part in re.split(hay)]
+        assert got == ["", "1", ""]
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::split (line 561)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"")?
+        defer re.release()
+        let hay = "rust"
+        let got = [part for part in re.split(hay)]
+        assert got == ["", "r", "u", "s", "t", ""]
+        // Splitting by an empty string is UTF-8 aware by default!
+        let re = regex.Regex.new(r"")?
+        defer re.release()
+        let hay = "☃"
+        let got = [part for part in re.split(hay)]
+        assert got == ["", "☃", ""]
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::split (line 579)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r" ")?
+        defer re.release()
+        let hay = "    a  b c"
+        let got = [part for part in re.split(hay)]
+        assert got == ["", "", "", "", "a", "", "b", "c"]
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::split (line 591)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r" +")?
+        defer re.release()
+        let hay = "    a  b c"
+        let got = [part for part in re.split(hay)]
+        // N.B. This does still include a leading empty span because ' +'
+        // matches at the beginning of the haystack.
+        assert got == ["", "a", "b", "c"]
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::splitn (line 627)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"\W+")?
+        defer re.release()
+        let hay = "Hey! How are you?"
+        let fields = [part for part in re.splitn(hay, 3)]
+        assert fields == ["Hey", "How", "are you?"]
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::splitn (line 638)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r" ")?
+        defer re.release()
+        let hay = "Mary had a little lamb"
+        let got = [part for part in re.splitn(hay, 3)]
+        assert got == ["Mary", "had", "a little lamb"]
+        let re = regex.Regex.new(r"X")?
+        defer re.release()
+        let hay = ""
+        let got = [part for part in re.splitn(hay, 3)]
+        assert got == [""]
+        let re = regex.Regex.new(r"X")?
+        defer re.release()
+        let hay = "lionXXtigerXleopard"
+        let got = [part for part in re.splitn(hay, 3)]
+        assert got == ["lion", "", "tigerXleopard"]
+        let re = regex.Regex.new(r"::")?
+        defer re.release()
+        let hay = "lion::tiger::leopard"
+        let got = [part for part in re.splitn(hay, 2)]
+        assert got == ["lion", "tiger::leopard"]
+        let re = regex.Regex.new(r"X")?
+        defer re.release()
+        let hay = "abcXdef"
+        let got = [part for part in re.splitn(hay, 1)]
+        assert got == ["abcXdef"]
+        let re = regex.Regex.new(r"X")?
+        defer re.release()
+        let hay = "abcdef"
+        let got = [part for part in re.splitn(hay, 2)]
+        assert got == ["abcdef"]
+        let re = regex.Regex.new(r"X")?
+        defer re.release()
+        let hay = "abcXdef"
+        let got = [part for part in re.splitn(hay, 0)]
+        assert got.is_empty()
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::replace (line 721)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[^01]+")?
+        defer re.release()
+        assert re.replace("1078910", "") == "1010"
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::replace (line 733)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"([^,\s]+),\s+(\S+)")?
+        defer re.release()
+        let result = re.replace_by("Springsteen, Bruce", { caps => "${caps.at(2)} ${caps.at(1)}" })
+        assert result == "Bruce Springsteen"
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::replace (line 748)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?<last>[^,\s]+),\s+(?<first>\S+)")?
+        defer re.release()
+        let result = re.replace("Springsteen, Bruce", "$$first $$last")
+        assert result == "Bruce Springsteen"
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::replace (line 764)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?<first>\w+)\s+(?<second>\w+)")?
+        defer re.release()
+        let result = re.replace("deep fried", "$${first}_$$second")
+        assert result == "deep_fried"
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::replace (line 780)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?<last>[^,\s]+),\s+(\S+)")?
+        defer re.release()
+        let result = re.replace_no_expand("Springsteen, Bruce", "$$2 $$last")
+        assert result == "$$2 $$last"
+    }
+}
+
+// Differs: the function that replaces stands above the test: it calls `get_match` for `get(0)`, and `start` and `end`, `captures_iter`.
+test "src/regex/string.rs - regex::string::Regex::replace_all (line 828)" {
+    provide { regex.Rust } {
+        // Let's replace each word with the number of bytes in that word.
+        // But if we see a word that is "too long," we'll give up.
+        let re = regex.Regex.new(r"\w+")?
+        defer re.release()
+        assert replace_all(re, "hi how are you?", { caps => replacement(caps) }) is .Ok(new) && new == "2 3 3 3?"
+        assert replace_all(re, "hi there", { caps => replacement(caps) }) is .Err(_)
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::replace_all (line 870)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?m)^(\S+)[\s--\r\n]+(\S+)$")?
+        defer re.release()
+        let hay = "\nGreetings  1973\nWild\t1973\nBornToRun\t\t\t\t1975\nDarkness                    1978\nTheRiver 1980\n"
+        let new = re.replace_all(hay, "$$2 $$1")
+        assert new == "\n1973 Greetings\n1973 Wild\n1975 BornToRun\n1978 Darkness\n1980 TheRiver\n"
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::replacen (line 935)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?m)^(\S+)[\s--\r\n]+(\S+)$")?
+        defer re.release()
+        let hay = "\nGreetings  1973\nWild\t1973\nBornToRun\t\t\t\t1975\nDarkness                    1978\nTheRiver 1980\n"
+        let new = re.replacen(hay, 2, "$$2 $$1")
+        assert new == "\n1973 Greetings\n1973 Wild\nBornToRun\t\t\t\t1975\nDarkness                    1978\nTheRiver 1980\n"
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::shortest_match (line 1039)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"a+")?
+        defer re.release()
+        let assert .Some(offset) = re.shortest_match("aaaaa")
+        assert offset == 1
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::shortest_match_at (line 1071)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"\bchew\b")?
+        defer re.release()
+        let hay = "eschew"
+        // We get a match here, but it's probably not intended.
+        assert re.shortest_match(hay[2..]) == .Some(4)
+        // No match because the  assertions take the context into account.
+        assert re.shortest_match_at(hay, 2) == .None
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::is_match_at (line 1109)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"\bchew\b")?
+        defer re.release()
+        let hay = "eschew"
+        // We get a match here, but it's probably not intended.
+        assert re.is_match(hay[2..])
+        // No match because the  assertions take the context into account.
+        assert !re.is_match_at(hay, 2)
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::find_at (line 1143)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"\bchew\b")?
+        defer re.release()
+        let hay = "eschew"
+        // We get a match here, but it's probably not intended.
+        assert re.find(hay[2..]) is .Some(m) && m.range_pair() == (0, 4)
+        // No match because the  assertions take the context into account.
+        assert re.find_at(hay, 2) is .None
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::captures_at (line 1182)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"\bchew\b")?
+        defer re.release()
+        let hay = "eschew"
+        // We get a match here, but it's probably not intended.
+        let assert .Some(caps) = re.captures(hay[2..])
+        defer caps.release()
+        assert caps.at(0) == "chew"
+        // No match because the  assertions take the context into account.
+        assert !regex_port.is_some(re.captures_at(hay, 2))
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::captures_read (line 1232)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"^([a-z]+)=(\S*)$")?
+        defer re.release()
+        let locs = re.capture_locations()
+        defer locs.release()
+        assert re.captures_read(mut locs, "id=foo123") is .Some(_)
+        assert locs.get(0) == .Some((0, 9))
+        assert locs.get(1) == .Some((0, 2))
+        assert locs.get(2) == .Some((3, 9))
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::captures_read_at (line 1271)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"\bchew\b")?
+        defer re.release()
+        let hay = "eschew"
+        let locs = re.capture_locations()
+        defer locs.release()
+        // We get a match here, but it's probably not intended.
+        assert re.captures_read(mut locs, hay[2..]) is .Some(_)
+        // No match because the  assertions take the context into account.
+        assert re.captures_read_at(mut locs, hay, 2) is .None
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::as_str (line 1317)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"foo\w+bar")?
+        defer re.release()
+        assert re.as_str() == r"foo\w+bar"
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::capture_names (line 1343)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?<a>.(?<b>.))(.)(?:.)(?<c>.)")?
+        defer re.release()
+        let names = re.capture_names()
+        defer names.release()
+        assert names.next() == .Some(.None)
+        assert names.next() == .Some(.Some("a"))
+        assert names.next() == .Some(.Some("b"))
+        assert names.next() == .Some(.None)
+        // the '(?:.)' group is non-capturing and so doesn't appear here!
+        assert names.next() == .Some(.Some("c"))
+        assert names.next() == .None
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::capture_names (line 1360)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"")?
+        defer re.release()
+        let names = re.capture_names()
+        defer names.release()
+        assert names.next() == .Some(.None)
+        assert names.next() == .None
+        let re = regex.Regex.new(r"[a&&b]")?
+        defer re.release()
+        let names = re.capture_names()
+        defer names.release()
+        assert names.next() == .Some(.None)
+        assert names.next() == .None
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::captures_len (line 1389)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"foo")?
+        defer re.release()
+        assert re.captures_len() == 1
+        let re = regex.Regex.new(r"(foo)")?
+        defer re.release()
+        assert re.captures_len() == 2
+        let re = regex.Regex.new(r"(?<a>.(?<b>.))(.)(?:.)(?<c>.)")?
+        defer re.release()
+        assert re.captures_len() == 5
+        let re = regex.Regex.new(r"[a&&b]")?
+        defer re.release()
+        assert re.captures_len() == 1
+    }
+}
+
+// Differs: one assertion in a loop, for the eight in a row.
+test "src/regex/string.rs - regex::string::Regex::static_captures_len (line 1426)" {
+    provide { regex.Rust } {
+        for (pattern, len) in [
+            ("a", std.Option.Some(1u64)),
+            ("(a)", .Some(2)),
+            ("(a)|(b)", .Some(2)),
+            ("(a)(b)|(c)(d)", .Some(3)),
+            ("(a)|b", .None),
+            ("a|(b)", .None),
+            ("(b)*", .None),
+            ("(b)+", .Some(2)),
+        ] {
+            let re = regex.Regex.new(pattern)?
+            assert re.static_captures_len() == len
+            re.release()
+        }
+    }
+}
+
+test "src/regex/string.rs - regex::string::Regex::capture_locations (line 1459)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(.)(.)(\w+)")?
+        defer re.release()
+        let locs = re.capture_locations()
+        defer locs.release()
+        assert re.captures_read(mut locs, "Padron") is .Some(_)
+        assert locs.get(0) == .Some((0, 6))
+        assert locs.get(1) == .Some((0, 1))
+        assert locs.get(2) == .Some((1, 2))
+        assert locs.get(3) == .Some((2, 6))
+    }
+}
+
+test "src/regex/string.rs - regex::string::Match (line 1525)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"\p{Greek}+")?
+        defer re.release()
+        let hay = "Greek: αβγδ"
+        let assert .Some(m) = re.find(hay)
+        assert m.start() == 7
+        assert m.end() == 15
+        assert !m.is_empty()
+        assert m.len() == 8
+        assert m.range_pair() == (7, 15)
+        assert m.as_str() == "αβγδ"
+    }
+}
+
+test "src/regex/string.rs - regex::string::Captures (line 1681)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?<first>\w)(\w)(?:\w)\w(?<last>\w)")?
+        defer re.release()
+        let assert .Some(caps) = re.captures("toady")
+        defer caps.release()
+        assert caps.at(0) == "toady"
+        assert caps.named("first") == "t"
+        assert caps.at(2) == "o"
+        assert caps.named("last") == "y"
+    }
+}
+
+test "src/regex/string.rs - regex::string::Captures<'h>::get (line 1709)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[a-z]+(?:([0-9]+)|([A-Z]+))")?
+        defer re.release()
+        let assert .Some(caps) = re.captures("abc123")
+        defer caps.release()
+        let substr1 = if caps.get(1) is .Some(m) { m.as_str().to_owned() } else { "" }
+        let substr2 = if caps.get(2) is .Some(m) { m.as_str().to_owned() } else { "" }
+        assert substr1 == "123"
+        assert substr2 == ""
+    }
+}
+
+test "src/regex/string.rs - regex::string::Captures<'h>::get_match (line 1734)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[a-z]+([0-9]+)")?
+        defer re.release()
+        let assert .Some(caps) = re.captures("   abc123-def")
+        defer caps.release()
+        assert caps.get_match().as_str() == "abc123"
+    }
+}
+
+test "src/regex/string.rs - regex::string::Captures<'h>::name (line 1764)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[a-z]+(?:(?<numbers>[0-9]+)|(?<letters>[A-Z]+))")?
+        defer re.release()
+        let assert .Some(caps) = re.captures("abc123")
+        defer caps.release()
+        let numbers = if caps.name("numbers") is .Some(m) { m.as_str().to_owned() } else { "" }
+        let letters = if caps.name("letters") is .Some(m) { m.as_str().to_owned() } else { "" }
+        assert numbers == "123"
+        assert letters == ""
+    }
+}
+
+test "src/regex/string.rs - regex::string::Captures<'h>::extract (line 1812)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")?
+        defer re.release()
+        let hay = "On 2010-03-14, I became a Tennessee lamb."
+        let assert .Some(caps) = re.captures(hay)
+        defer caps.release()
+        let (full, year, month, day) = caps.extract_3()
+        assert full == "2010-03-14"
+        assert year == "2010"
+        assert month == "03"
+        assert day == "14"
+    }
+}
+
+test "src/regex/string.rs - regex::string::Captures<'h>::extract (line 1830)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")?
+        defer re.release()
+        let hay = "1973-01-05, 1975-08-25 and 1980-10-18"
+
+        let dates: Vec<(view str, view str, view str)> = []
+        for caps in re.captures_iter(hay) {
+            let (_, y, m, d) = caps.extract_3()
+            caps.release()
+            dates.push((y, m, d))
+        }
+        assert dates == [
+            ("1973", "01", "05"),
+            ("1975", "08", "25"),
+            ("1980", "10", "18"),
+        ]
+    }
+}
+
+test "src/regex/string.rs - regex::string::Captures<'h>::extract (line 1853)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new("id:(?:\"([^\"]+)\"|'([^']+)')")?
+        defer re.release()
+        let hay = "The first is id:\"foo\" and the second is id:'bar'."
+
+        let ids: Vec<view str> = []
+        for caps in re.captures_iter(hay) {
+            let (_, id) = caps.extract_1()
+            caps.release()
+            ids.push(id)
+        }
+        assert ids == ["foo", "bar"]
+    }
+}
+
+test "src/regex/string.rs - regex::string::Captures<'h>::expand (line 1919)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?<day>[0-9]{2})-(?<month>[0-9]{2})-(?<year>[0-9]{4})")?
+        defer re.release()
+        let hay = "On 14-03-2010, I became a Tennessee lamb."
+        let assert .Some(caps) = re.captures(hay)
+        defer caps.release()
+        let dst = ""
+        caps.expand("year=$$year, month=$$month, day=$$day", mut dst)
+        assert dst == "year=2010, month=03, day=14"
+    }
+}
+
+test "src/regex/string.rs - regex::string::Captures<'h>::iter (line 1949)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(\w)(\d)?(\w)")?
+        defer re.release()
+        let assert .Some(caps) = re.captures("AZ")
+        defer caps.release()
+        let it = caps.iter()
+        defer it.release()
+        assert it.next() is .Some(.Some(m)) && m.as_str() == "AZ"
+        assert it.next() is .Some(.Some(m)) && m.as_str() == "A"
+        assert it.next() is .Some(.None)
+        assert it.next() is .Some(.Some(m)) && m.as_str() == "Z"
+        assert it.next() is .None
+    }
+}
+
+test "src/regex/string.rs - regex::string::Captures<'h>::len (line 1977)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(\w)(\d)?(\w)")?
+        defer re.release()
+        let assert .Some(caps) = re.captures("AZ")
+        defer caps.release()
+        assert caps.len() == 4
+    }
+}
+
+test "src/regex/string.rs - regex::string::CaptureLocations (line 2122)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?<first>\w+)\s+(?<last>\w+)")?
+        defer re.release()
+        let locs = re.capture_locations()
+        defer locs.release()
+        let assert .Some(m) = re.captures_read(mut locs, "Bruce Springsteen")
+        assert m.range_pair() == (0, 17)
+        assert locs.get(0) == .Some((0, 17))
+        assert locs.get(1) == .Some((0, 5))
+        assert locs.get(2) == .Some((6, 17))
+        // Asking for an invalid capture group always returns None.
+        assert locs.get(3) == .None
+        // literals are too big for 32-bit usize: #1041
+        if !(std.os.target() is .Wasm) { assert locs.get(34973498648) == .None }
+        if !(std.os.target() is .Wasm) { assert locs.get(9944060567225171988) == .None }
+    }
+}
+
+test "src/regex/string.rs - regex::string::CaptureLocations::get (line 2159)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?<first>\w+)\s+(?<last>\w+)")?
+        defer re.release()
+        let locs = re.capture_locations()
+        defer locs.release()
+        let assert .Some(_) = re.captures_read(mut locs, "Bruce Springsteen")
+        assert locs.get(0) == .Some((0, 17))
+        assert locs.get(1) == .Some((0, 5))
+        assert locs.get(2) == .Some((6, 17))
+    }
+}
+
+test "src/regex/string.rs - regex::string::CaptureLocations::len (line 2182)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?<first>\w+)\s+(?<last>\w+)")?
+        defer re.release()
+        let locs = re.capture_locations()
+        defer locs.release()
+        assert locs.len() == 3
+        let assert .Some(_) = re.captures_read(mut locs, "Bruce Springsteen")
+        assert locs.len() == 3
+    }
+}
+
+test "src/regex/string.rs - regex::string::CaptureLocations::len (line 2194)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"")?
+        defer re.release()
+        let locs = re.capture_locations()
+        defer locs.release()
+        assert locs.len() == 1
+        // [a&&b] is a regex that never matches anything.
+        let re = regex.Regex.new(r"[a&&b]")?
+        defer re.release()
+        let locs = re.capture_locations()
+        defer locs.release()
+        assert locs.len() == 1
+    }
+}
+
+// Differs: a closure for a type of one's own with `Replacer`, whose only method is this closure.
+test "src/regex/string.rs - regex::string::Replacer (line 2484)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?<last>[^,\s]+),\s+(?<first>\S+)")?
+        defer re.release()
+        let result = re.replace_by("Springsteen, Bruce", { caps =>
+            let (first, last) = (caps.named("first"), caps.named("last"))
+            "$first $last"
+        })
+        assert result == "Bruce Springsteen"
+    }
+}
+
+// Differs: `by_ref` lends a replacer for two calls. A closure of Blood is written where it is used, so it stands here twice. Rust's test only has to compile; this one runs.
+test "src/regex/string.rs - regex::string::Replacer::by_ref (line 2531)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"[a-z]")?
+        defer re.release()
+        let calls = 0u64
+        let dst = re.replace_all_by("a", { _ => calls += 1; "1b" })
+        let dst = re.replace_all_by(dst, { _ => calls += 1; "1b" })
+        assert dst == "11b" && calls == 2
+    }
+}
+
+test "src/regex/string.rs - regex::string::NoExpand (line 2640)" {
+    provide { regex.Rust } {
+        let re = regex.Regex.new(r"(?<last>[^,\s]+),\s+(\S+)")?
+        defer re.release()
+        let result = re.replace_no_expand("Springsteen, Bruce", "$$2 $$last")
+        assert result == "$$2 $$last"
+    }
+}

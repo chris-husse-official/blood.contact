@@ -406,8 +406,23 @@ fn by_hand(dir: &Path) -> Result<Vec<(String, String)>, String> {
                 .unwrap_or(item);
             found.push((name.to_string(), gap));
         }
+        found.extend(methods_by_hand(&lines));
     }
     Ok(found)
+}
+
+/// The methods with a line `By hand: <gap>.` of the bridge's own traits, which `traits = [..]` gives to many types at once.
+fn methods_by_hand(lines: &[&str]) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        let Some(gap) = line.strip_prefix("/// By hand: ") else { continue };
+        let item = lines[i + 1..].iter().find(|l| !l.starts_with("///"));
+        if let Some(name) = item.and_then(|l| l.strip_prefix("fn ")) {
+            let name: String = name.chars().take_while(|c| *c == '_' || c.is_alphanumeric()).collect();
+            found.push((name, gap.trim_end_matches('.').to_string()));
+        }
+    }
+    found
 }
 
 #[cfg(test)]
@@ -600,5 +615,12 @@ mod tests {
             ONE.replace("map_sort", "order")
         );
         assert_eq!(errors("noted2", &[("a/src/m_tests.blood", &noted)]), [""; 0]);
+    }
+
+    #[test]
+    fn a_method_by_hand_of_a_trait_of_the_bridge_counts() {
+        let source = "pub trait ByHand {\n/// Text.\n///\n/// By hand: g.\nfn drain_range(&mut self);\nfn other();\n}\n/// By hand: h.\n#[cfg_attr(blood, blood::visible)]\npub fn f() {}";
+        let lines: Vec<_> = source.lines().collect();
+        assert_eq!(methods_by_hand(&lines), [("drain_range".to_string(), "g".to_string())]);
     }
 }

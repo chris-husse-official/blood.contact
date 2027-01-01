@@ -1,0 +1,12 @@
+namespace quick_cache_port
+
+test "src/options.rs - options::OptionsBuilder (line 18)" {
+    provide { quick_cache.Rust } {
+        let options = quick_cache.OptionsBuilder.new()
+        defer options.release()
+        options.estimated_items_capacity(10000).release()
+        options.weight_capacity(10000).release()
+        let cache = quick_cache.SyncCache.with_options<str, str>(options.build()?, .{}, quick_cache.DefaultHashBuilder.default(), quick_cache.SyncLifecycle.default())
+        cache.release()
+    }
+}

@@ -1,0 +1,49 @@
+/// For all tests, whatever crate they are about.
+namespace arrayvec_port
+
+/// What `run` writes before Rust's panic in it ends the program. The process that runs it is a child, so the test goes on.
+pub fn panicked(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("no panic") ?? ()
+    }?
+    std.test.assert_msg(std.sys.wait_exit(status) is .Code(code) && code == 101 && !said.contains("no panic"), "status $status: $said")
+    said
+}
+
+/// What Blood writes before a trap of its own in `run` ends the program, as where Rust's closure or `drop` panics.
+pub fn trapped(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("no trap") ?? ()
+    }?
+    std.test.assert_msg(!(std.sys.wait_exit(status) is .Code(0)) && !said.contains("no trap"), "status $status: $said")
+    said
+}
+
+/// Copies of what a slice of Rust's holds.
+pub fn listed<T: std.Clone + std.Portable + std.Shareable + std.Storable>(values: arrayvec.Values<T>) -> Vec<T> needs { arrayvec.Rust } {
+    let list: Vec<T> = []
+    for i in 0..values.len() { list.push(copied(values.get(i))) }
+    list
+}
+
+/// Rust's `a..b` of numbers, of which some can be taken.
+pub struct Numbers { priv next: i32, priv end: i32 }
+
+pub fn numbers(next: i32, end: i32) -> Numbers { Numbers { next, end } }
+
+pub fn Numbers.next(mut n: Numbers) -> Option<i32> {
+    if n.next == n.end { return .None }
+    n.next += 1
+    .Some(n.next - 1)
+}
+
+/// The next ones, `count` of them if there are as many.
+pub fn Numbers.take(mut n: Numbers, count: u64) -> Vec<i32> {
+    let list: Vec<i32> = []
+    while list.len() < count && n.next() is .Some(number) { list.push(number) }
+    list
+}
+
+priv fn copied<T: std.Clone>(value: T) -> T { value.clone() }

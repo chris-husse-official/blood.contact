@@ -1,0 +1,25 @@
+[package]
+name = "smallvec-bridge"
+version = "0.0.0"
+edition = "2024"
+
+# Blood calls the library by this name.
+[lib]
+name = "smallvec"
+
+[dependencies]
+upstream = { package = "smallvec", version = "=1.16.7", features = ["const_generics", "const_new", "drain_filter", "drain_keep_rest", "serde", "union", "write"] }
+
+# The format in the tests of the crate.
+bincode = "1"
+serde = "1"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }
+
+# A workspace of its own, so that no other port has a say in the versions of `Cargo.lock`.
+[workspace]
+
+# On purpose: `cargo blood build` has to override it, or a panic would kill the Blood process.
+[profile.release]
+panic = "abort"

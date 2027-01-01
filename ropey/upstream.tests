@@ -1,0 +1,427 @@
+# The tests of ropey 1.6.1. Made by `just port-list ropey`, never by hand.
+# commit d41ee247f2f097c7f9c8e4730b7dd884734f1ee5
+# For each: how many assertions, whether one of them is that it panics, where it is, what it calls of the crate, its name.
+7	-	src/crlf.rs:130	is_break	crlf::tests::crlf_segmenter_01
+7	-	src/crlf.rs:142	seam_is_break	crlf::tests::crlf_segmenter_02
+5	-	src/crlf.rs:190	is_break	crlf::tests::is_break_01
+7	-	src/crlf.rs:155	is_break,nearest_internal_break,next_break,prev_break	crlf::tests::nearest_internal_break_01
+7	-	src/crlf.rs:163	is_break,nearest_internal_break,next_break,prev_break	crlf::tests::nearest_internal_break_02
+10	-	src/crlf.rs:171	is_break,nearest_internal_break,next_break,prev_break	crlf::tests::nearest_internal_break_03
+7	-	src/crlf.rs:182	is_break,nearest_internal_break,next_break,prev_break	crlf::tests::nearest_internal_break_04
+2	-	src/crlf.rs:200	seam_is_break	crlf::tests::seam_is_break_01
+2	-	src/crlf.rs:208	seam_is_break	crlf::tests::seam_is_break_02
+1	-	src/iter.rs:1791	bytes,from_str	iter::tests::bytes_01
+1	-	src/iter.rs:1800	bytes,from_str,prev	iter::tests::bytes_02
+1	-	src/iter.rs:1814	bytes,from_str,prev	iter::tests::bytes_03
+1	-	src/iter.rs:1825	bytes,from_str,prev	iter::tests::bytes_04
+2	-	src/iter.rs:1837	bytes,from_str,prev	iter::tests::bytes_05
+2	-	src/iter.rs:1849	bytes,from_str,prev	iter::tests::bytes_06
+4	-	src/iter.rs:1862	from_str,prev	iter::tests::bytes_07
+1	-	src/iter.rs:1873	bytes,bytes_at,from_str,len_bytes	iter::tests::bytes_at_01
+1	-	src/iter.rs:1885	bytes_at,from_str,len_bytes	iter::tests::bytes_at_02
+1	-	src/iter.rs:1893	bytes,bytes_at,from_str,len_bytes,prev	iter::tests::bytes_at_03
+1	-	src/iter.rs:3272	bytes,bytes_at,char_to_byte,from_str,len_bytes,slice	iter::tests::bytes_at_sliced_01
+1	-	src/iter.rs:3292	bytes_at,from_str,len_bytes,slice	iter::tests::bytes_at_sliced_02
+1	-	src/iter.rs:3301	bytes,bytes_at,char_to_byte,from_str,len_bytes,prev,slice	iter::tests::bytes_at_sliced_03
+1	-	src/iter.rs:3321	bytes_at,from_str,len_bytes,pop,push,reverse,slice	iter::tests::bytes_at_sliced_reverse_01
+4	-	src/iter.rs:1905	bytes,from_str,len_bytes,slice	iter::tests::bytes_exact_size_iter_01
+1	-	src/iter.rs:1932	bytes_at,from_str,len_bytes,slice	iter::tests::bytes_exact_size_iter_02
+5	-	src/iter.rs:1944	bytes_at,from_str,len_bytes,prev,slice	iter::tests::bytes_exact_size_iter_03
+1	-	src/iter.rs:1972	bytes,from_str,pop,push,reverse	iter::tests::bytes_reverse_01
+1	-	src/iter.rs:1988	bytes_at,from_str,len_bytes,pop,push,reverse	iter::tests::bytes_reverse_02
+1	-	src/iter.rs:2004	bytes_at,from_str,len_bytes,pop,push,reverse	iter::tests::bytes_reverse_03
+4	-	src/iter.rs:2021	from_str,reverse	iter::tests::bytes_reverse_04
+4	-	src/iter.rs:2033	bytes_at,from_str,reverse,slice	iter::tests::bytes_reverse_exact_size_iter_01
+6	-	src/iter.rs:3223	byte,bytes,char_to_byte,from_str,len_bytes,slice	iter::tests::bytes_sliced_01
+1	-	src/iter.rs:3252	bytes,from_str,pop,push,reverse,slice	iter::tests::bytes_sliced_reverse_01
+1	-	src/iter.rs:2061	chars,from_str	iter::tests::chars_01
+1	-	src/iter.rs:2070	chars,from_str,prev	iter::tests::chars_02
+1	-	src/iter.rs:2083	chars,from_str,prev	iter::tests::chars_03
+1	-	src/iter.rs:2094	chars,from_str,prev	iter::tests::chars_04
+2	-	src/iter.rs:2106	chars,from_str,prev	iter::tests::chars_05
+2	-	src/iter.rs:2118	chars,from_str,prev	iter::tests::chars_06
+4	-	src/iter.rs:2131	from_str,prev	iter::tests::chars_07
+1	-	src/iter.rs:2142	chars,chars_at,from_str,len_chars	iter::tests::chars_at_01
+1	-	src/iter.rs:2154	chars_at,from_str,len_chars	iter::tests::chars_at_02
+1	-	src/iter.rs:2162	chars,chars_at,from_str,len_chars,prev	iter::tests::chars_at_03
+1	-	src/iter.rs:3379	char_to_byte,chars,chars_at,from_str,len_chars,slice	iter::tests::chars_at_sliced_01
+1	-	src/iter.rs:3399	chars_at,from_str,len_chars,slice	iter::tests::chars_at_sliced_02
+1	-	src/iter.rs:3408	char_to_byte,chars,chars_at,from_str,len_chars,prev,slice	iter::tests::chars_at_sliced_03
+1	-	src/iter.rs:3428	chars_at,from_str,len_chars,pop,push,reverse,slice	iter::tests::chars_at_sliced_reverse_01
+4	-	src/iter.rs:2174	chars,from_str,len_chars,slice	iter::tests::chars_exact_size_iter_01
+1	-	src/iter.rs:2194	chars_at,from_str,len_chars,slice	iter::tests::chars_exact_size_iter_02
+5	-	src/iter.rs:2206	chars_at,from_str,len_chars,prev,slice	iter::tests::chars_exact_size_iter_03
+1	-	src/iter.rs:2228	chars,from_str,pop,push,reverse	iter::tests::chars_reverse_01
+1	-	src/iter.rs:2244	chars_at,from_str,len_chars,pop,push,reverse	iter::tests::chars_reverse_02
+1	-	src/iter.rs:2260	chars_at,from_str,len_chars,pop,push,reverse	iter::tests::chars_reverse_03
+4	-	src/iter.rs:2277	from_str,reverse	iter::tests::chars_reverse_04
+4	-	src/iter.rs:2289	chars_at,from_str,reverse,slice	iter::tests::chars_reverse_exact_size_iter_01
+1	-	src/iter.rs:3341	char_to_byte,chars,from_str,slice	iter::tests::chars_sliced_01
+1	-	src/iter.rs:3359	chars,from_str,pop,push,reverse,slice	iter::tests::chars_sliced_reverse_01
+1	-	src/iter.rs:2941	chunks,from_str	iter::tests::chunks_01
+1	-	src/iter.rs:2953	chunks,from_str	iter::tests::chunks_02
+1	-	src/iter.rs:2962	chunks,from_str,prev	iter::tests::chunks_03
+2	-	src/iter.rs:2972	chunks,from_str,pop,prev,push	iter::tests::chunks_04
+4	-	src/iter.rs:2991	chunk_at_byte,chunks_at_byte,from_str,len_bytes	iter::tests::chunks_at_byte_01
+4	-	src/iter.rs:3007	chunk_at_byte,chunks_at_byte,from_str,len_chars,slice	iter::tests::chunks_at_byte_02
+2	-	src/iter.rs:3024	chunks,chunks_at_byte,from_str,len_bytes,prev,slice	iter::tests::chunks_at_byte_03
+2	-	src/iter.rs:3037	chunks_at_byte,from_str,prev,slice	iter::tests::chunks_at_byte_04
+4	-	src/iter.rs:3050	chunk_at_char,chunks_at_char,from_str,len_chars	iter::tests::chunks_at_char_01
+4	-	src/iter.rs:3066	chunk_at_char,chunks_at_char,from_str,len_chars,slice	iter::tests::chunks_at_char_02
+1	-	src/iter.rs:3083	chunks_at_char,from_str,len_chars,slice	iter::tests::chunks_at_char_03
+2	-	src/iter.rs:3093	chunks_at_char,from_str,prev,slice	iter::tests::chunks_at_char_04
+4	-	src/iter.rs:3106	chunk_at_line_break,chunks_at_line_break,from_str,len_lines	iter::tests::chunks_at_line_break_01
+4	-	src/iter.rs:3122	chunk_at_line_break,chunks_at_line_break,from_str,len_lines,slice	iter::tests::chunks_at_line_break_02
+1	-	src/iter.rs:3139	chunks_at_line_break,from_str,len_lines,slice	iter::tests::chunks_at_line_break_03
+2	-	src/iter.rs:3149	chunks_at_line_break,from_str,prev,slice	iter::tests::chunks_at_line_break_04
+1	-	src/iter.rs:3162	chunks,from_str,pop,push,reverse	iter::tests::chunks_reverse_01
+1	-	src/iter.rs:3178	chunks_at_char,from_str,len_chars,pop,push,reverse	iter::tests::chunks_reverse_02
+1	-	src/iter.rs:3194	chunks_at_char,from_str,len_chars,pop,push,reverse	iter::tests::chunks_reverse_03
+4	-	src/iter.rs:3211	from_str,reverse	iter::tests::chunks_reverse_04
+2	-	src/iter.rs:3486	char_to_byte,chunks,from_str,slice	iter::tests::chunks_sliced_01
+1	-	src/iter.rs:3508	chunks,from_str,pop,push,reverse,slice	iter::tests::chunks_sliced_reverse_01
+1	-	src/iter.rs:3528	from_str,lines	iter::tests::empty_iter
+12	-	src/iter.rs:2338	from_str,lines,slice	iter::tests::lines_01
+8	-	src/iter.rs:2384	from_str,lines,slice	iter::tests::lines_02
+10	-	src/iter.rs:2405	from_str,lines,slice	iter::tests::lines_03
+9	-	src/iter.rs:2428	from_str,lines,slice	iter::tests::lines_04
+6	-	src/iter.rs:2451	from_str,lines,slice	iter::tests::lines_05
+6	-	src/iter.rs:2470	from_str,lines,slice	iter::tests::lines_06
+8	-	src/iter.rs:2489	from_str,lines,slice	iter::tests::lines_07
+8	-	src/iter.rs:2510	from_str,lines,slice	iter::tests::lines_08
+10	-	src/iter.rs:2531	from_str,lines,slice	iter::tests::lines_09
+2	-	src/iter.rs:2554	from_str,lines,prev	iter::tests::lines_10
+2	-	src/iter.rs:2565	from_str,lines,pop,prev,push	iter::tests::lines_11
+2	-	src/iter.rs:2584	from_str,lines,pop,prev,push,slice	iter::tests::lines_12
+2	-	src/iter.rs:2604	from_str,lines,pop,prev,push,slice	iter::tests::lines_13
+2	-	src/iter.rs:2625	from_str,lines,pop,prev,push,slice	iter::tests::lines_14
+2	-	src/iter.rs:2646	from_str,lines,pop,prev,push,slice	iter::tests::lines_15
+2	-	src/iter.rs:2667	from_str,lines,pop,prev,push,slice	iter::tests::lines_16
+2	-	src/iter.rs:2688	from_str,lines,pop,prev,push,slice	iter::tests::lines_17
+3	-	src/iter.rs:2317	from_str,len_lines,lines,lines_at,reversed,slice	iter::tests::lines_21
+2	-	src/iter.rs:2709	from_str,len_lines,line,lines_at	iter::tests::lines_at_01
+2	-	src/iter.rs:2724	from_str,len_lines,line,lines_at,slice	iter::tests::lines_at_02
+2	-	src/iter.rs:2740	from_str,lines_at,slice	iter::tests::lines_at_03
+5	-	src/iter.rs:2753	from_str,len_lines,lines,slice	iter::tests::lines_exact_size_iter_01
+1	-	src/iter.rs:2781	from_str,len_lines,lines_at,slice	iter::tests::lines_exact_size_iter_02
+5	-	src/iter.rs:2793	from_str,len_lines,lines_at,prev,slice	iter::tests::lines_exact_size_iter_03
+3	-	src/iter.rs:2821	from_str,len_chars,lines,slice	iter::tests::lines_exact_size_iter_04
+1	-	src/iter.rs:2838	from_str,lines,pop,push,reverse	iter::tests::lines_reverse_01
+1	-	src/iter.rs:2854	from_str,len_lines,lines_at,pop,push,reverse	iter::tests::lines_reverse_02
+1	-	src/iter.rs:2870	from_str,len_lines,lines_at,pop,push,reverse	iter::tests::lines_reverse_03
+6	-	src/iter.rs:2887	from_str,reverse	iter::tests::lines_reverse_04
+4	-	src/iter.rs:2901	from_str,lines_at,reverse,slice	iter::tests::lines_reverse_exact_size_iter_01
+1	-	src/iter.rs:2929	from_str,len_chars,lines_at,reversed,slice	iter::tests::lines_reverse_exact_size_iter_02
+1	-	src/iter.rs:3448	char_to_byte,from_str,lines,slice	iter::tests::lines_sliced_01
+1	-	src/iter.rs:3466	from_str,lines,pop,push,reverse,slice	iter::tests::lines_sliced_reverse_01
+3	-	src/rope.rs:2522	append,assert_integrity,assert_invariants,from_str	rope::tests::append_01
+3	-	src/rope.rs:2540	append,assert_integrity,assert_invariants,from_str	rope::tests::append_02
+3	-	src/rope.rs:2556	append,assert_integrity,assert_invariants,from_str	rope::tests::append_03
+3	-	src/rope.rs:2572	append,assert_integrity,assert_invariants,from_str	rope::tests::append_04
+3	-	src/rope.rs:2588	append,assert_integrity,assert_invariants,from_str	rope::tests::append_05
+3	-	src/rope.rs:2600	append,assert_integrity,assert_invariants,from_str	rope::tests::append_06
+4	-	src/rope.rs:2612	append,assert_integrity,assert_invariants,from_str,len_lines	rope::tests::append_07
+4	-	src/rope.rs:2914	byte,from_str	rope::tests::byte_01
+1	panics	src/rope.rs:2927	byte,from_str	rope::tests::byte_02
+1	panics	src/rope.rs:2934	byte,from_str	rope::tests::byte_03
+1	-	src/rope.rs:3182	byte_slice,from_str,len_bytes	rope::tests::byte_slice_01
+1	-	src/rope.rs:3191	byte_slice,from_str	rope::tests::byte_slice_02
+1	-	src/rope.rs:3200	byte_slice,from_str	rope::tests::byte_slice_03
+1	-	src/rope.rs:3209	byte_slice,from_str	rope::tests::byte_slice_04
+1	panics	src/rope.rs:3219	byte_slice,from_str	rope::tests::byte_slice_05
+1	panics	src/rope.rs:3227	byte_slice,from_str	rope::tests::byte_slice_06
+1	panics	src/rope.rs:3234	byte_slice,from_str	rope::tests::byte_slice_07
+1	panics	src/rope.rs:3242	byte_slice,from_str	rope::tests::byte_slice_08
+13	-	src/rope.rs:2655	byte_to_char,from_str	rope::tests::byte_to_char_01
+12	-	src/rope.rs:2677	byte_to_line,from_str	rope::tests::byte_to_line_01
+1	-	src/rope.rs:2698	byte_to_line,from_str	rope::tests::byte_to_line_02
+3	-	src/rope.rs:2704	byte_to_line,from_str	rope::tests::byte_to_line_03
+1	panics	src/rope.rs:2713	byte_to_line,from_str	rope::tests::byte_to_line_04
+4	-	src/rope.rs:2940	char,from_str	rope::tests::char_01
+1	panics	src/rope.rs:2951	char,from_str	rope::tests::char_02
+1	panics	src/rope.rs:2958	char,from_str	rope::tests::char_03
+9	-	src/rope.rs:2719	char_to_byte,from_str	rope::tests::char_to_byte_01
+12	-	src/rope.rs:2736	char_to_line,from_str	rope::tests::char_to_line_01
+1	-	src/rope.rs:2757	char_to_line,from_str	rope::tests::char_to_line_02
+3	-	src/rope.rs:2763	char_to_line,from_str	rope::tests::char_to_line_03
+1	panics	src/rope.rs:2772	char_to_line,from_str	rope::tests::char_to_line_04
+1	-	src/rope.rs:2828	char_to_utf16_cu,from_str	rope::tests::char_to_utf16_cu_01
+1	panics	src/rope.rs:2835	char_to_utf16_cu,from_str	rope::tests::char_to_utf16_cu_02
+10	-	src/rope.rs:2841	char_to_utf16_cu,from_str	rope::tests::char_to_utf16_cu_03
+1	panics	src/rope.rs:2863	char_to_utf16_cu,from_str	rope::tests::char_to_utf16_cu_04
+5	-	src/rope.rs:3042	chars,chunk_at_byte,from_str,len_bytes	rope::tests::chunk_at_byte
+5	-	src/rope.rs:3072	char_to_line_idx,chars,chunk_at_char,from_str,len_chars	rope::tests::chunk_at_char
+13	-	src/rope.rs:3098	chunk_at_line_break,from_str,len_lines	rope::tests::chunk_at_line_break
+1	-	src/rope.rs:3249	from_str	rope::tests::eq_rope_01
+1	-	src/rope.rs:3256	from_str	rope::tests::eq_rope_02
+1	-	src/rope.rs:3263	from_str,insert,remove	rope::tests::eq_rope_03
+2	-	src/rope.rs:3273	from_str	rope::tests::eq_rope_04
+2	-	src/rope.rs:3281	from_str	rope::tests::eq_rope_05
+2	-	src/rope.rs:3289	from_str,insert,remove	rope::tests::eq_rope_06
+2	-	src/rope.rs:3299	from_str	rope::tests::eq_rope_07
+1	-	src/rope.rs:3385	chunks,from_str	rope::tests::from_iter_01
+2	-	src/rope.rs:3348	from_str,slice	rope::tests::from_rope_slice_01
+1	-	src/rope.rs:3358	from_str,slice	rope::tests::from_rope_slice_02
+1	-	src/rope.rs:3367	from_str,slice	rope::tests::from_rope_slice_03
+1	-	src/rope.rs:3376	from_str,slice	rope::tests::from_rope_slice_04
+3	-	src/rope.rs:2111	assert_integrity,assert_invariants,from_str	rope::tests::from_str
+1	-	src/rope.rs:3393	finish,from_str,insert_char	rope::tests::hash_01
+1	-	src/rope.rs:3412	finish,from_str	rope::tests::hash_02
+1	-	src/rope.rs:3425	finish,from_str	rope::tests::hash_03
+3	-	src/rope.rs:2174	assert_integrity,assert_invariants,from_str,insert	rope::tests::insert_01
+3	-	src/rope.rs:2190	assert_integrity,assert_invariants,from_str,insert	rope::tests::insert_02
+3	-	src/rope.rs:2206	assert_integrity,assert_invariants,from_str,insert	rope::tests::insert_03
+3	-	src/rope.rs:2222	assert_integrity,assert_invariants,insert	rope::tests::insert_04
+3	-	src/rope.rs:2240	assert_integrity,assert_invariants,insert	rope::tests::insert_05
+3	-	src/rope.rs:2251	assert_integrity,assert_invariants,insert	rope::tests::insert_06
+3	-	src/rope.rs:2273	assert_integrity,assert_invariants,from_str,insert_char	rope::tests::insert_char_01
+3	-	src/rope.rs:2291	assert_integrity,assert_invariants,insert_char	rope::tests::insert_char_02
+6	-	src/rope.rs:3438	from_str,insert,is_instance	rope::tests::is_instance_01
+1	-	src/rope.rs:2120	from_str,len_bytes	rope::tests::len_bytes_01
+1	-	src/rope.rs:2126	from_str,len_bytes	rope::tests::len_bytes_02
+1	-	src/rope.rs:2132	from_str,len_chars	rope::tests::len_chars_01
+1	-	src/rope.rs:2138	from_str,len_chars	rope::tests::len_chars_02
+1	-	src/rope.rs:2144	from_str,len_lines	rope::tests::len_lines_01
+1	-	src/rope.rs:2150	from_str,len_lines	rope::tests::len_lines_02
+1	-	src/rope.rs:2156	from_str,len_utf16_cu	rope::tests::len_utf16_cu_01
+1	-	src/rope.rs:2162	from_str,len_utf16_cu	rope::tests::len_utf16_cu_02
+1	-	src/rope.rs:2168	from_str,len_utf16_cu	rope::tests::len_utf16_cu_03
+16	-	src/rope.rs:2964	from_str,len_bytes,len_chars,len_lines,line	rope::tests::line_01
+2	-	src/rope.rs:2993	from_str,line	rope::tests::line_02
+7	-	src/rope.rs:3001	from_str,line	rope::tests::line_03
+1	-	src/rope.rs:3014	from_str,line	rope::tests::line_04
+1	panics	src/rope.rs:3022	from_str,line	rope::tests::line_05
+8	-	src/rope.rs:3028	from_str,len_lines,line	rope::tests::line_06
+5	-	src/rope.rs:2778	from_str,line_to_byte	rope::tests::line_to_byte_01
+2	-	src/rope.rs:2789	from_str,line_to_byte	rope::tests::line_to_byte_02
+1	panics	src/rope.rs:2797	from_str,line_to_byte	rope::tests::line_to_byte_03
+5	-	src/rope.rs:2803	from_str,line_to_char	rope::tests::line_to_char_01
+2	-	src/rope.rs:2814	from_str,line_to_char	rope::tests::line_to_char_02
+1	panics	src/rope.rs:2822	from_str,line_to_char	rope::tests::line_to_char_03
+3	-	src/rope.rs:2102	assert_integrity,assert_invariants	rope::tests::new_01
+3	-	src/rope.rs:2313	assert_integrity,assert_invariants,from_str,remove	rope::tests::remove_01
+3	-	src/rope.rs:2332	assert_integrity,assert_invariants,from_str,remove	rope::tests::remove_02
+3	-	src/rope.rs:2345	assert_integrity,assert_invariants,from_str,remove	rope::tests::remove_03
+3	-	src/rope.rs:2357	assert_integrity,assert_invariants,from_str,remove	rope::tests::remove_04
+3	-	src/rope.rs:2369	assert_integrity,assert_invariants,from_str,remove	rope::tests::remove_05
+1	panics	src/rope.rs:2382	from_str,remove	rope::tests::remove_06
+1	panics	src/rope.rs:2390	from_str,remove	rope::tests::remove_07
+1	panics	src/rope.rs:2397	from_str,remove	rope::tests::remove_08
+1	panics	src/rope.rs:2404	from_str,remove	rope::tests::remove_09
+1	panics	src/rope.rs:2411	from_str,remove	rope::tests::remove_10
+3	-	src/rope.rs:2626	assert_integrity,assert_invariants,insert,len_chars,shrink_to_fit	rope::tests::shrink_to_fit_01
+1	-	src/rope.rs:3131	from_str,len_chars,slice	rope::tests::slice_01
+1	-	src/rope.rs:3140	from_str,slice	rope::tests::slice_02
+1	-	src/rope.rs:3149	from_str,slice	rope::tests::slice_03
+1	-	src/rope.rs:3158	from_str,slice	rope::tests::slice_04
+1	panics	src/rope.rs:3168	from_str,slice	rope::tests::slice_05
+1	panics	src/rope.rs:3176	from_str,slice	rope::tests::slice_06
+6	-	src/rope.rs:2417	assert_integrity,assert_invariants,from_str,split_off	rope::tests::split_off_01
+6	-	src/rope.rs:2439	assert_integrity,assert_invariants,from_str,split_off	rope::tests::split_off_02
+6	-	src/rope.rs:2458	assert_integrity,assert_invariants,from_str,split_off	rope::tests::split_off_03
+6	-	src/rope.rs:2477	assert_integrity,assert_invariants,from_str,split_off	rope::tests::split_off_04
+6	-	src/rope.rs:2496	assert_integrity,assert_invariants,from_str,split_off	rope::tests::split_off_05
+1	panics	src/rope.rs:2516	from_str,split_off	rope::tests::split_off_06
+1	-	src/rope.rs:3316	from_str	rope::tests::to_cow_01
+1	-	src/rope.rs:3325	from_str	rope::tests::to_cow_02
+1	-	src/rope.rs:3334	from_str	rope::tests::to_cow_03
+1	-	src/rope.rs:3308	from_str	rope::tests::to_string_01
+1	-	src/rope.rs:2869	from_str,utf16_cu_to_char	rope::tests::utf16_cu_to_char_01
+1	panics	src/rope.rs:2876	from_str,utf16_cu_to_char	rope::tests::utf16_cu_to_char_02
+14	-	src/rope.rs:2882	from_str,utf16_cu_to_char	rope::tests::utf16_cu_to_char_03
+1	panics	src/rope.rs:2908	from_str,utf16_cu_to_char	rope::tests::utf16_cu_to_char_04
+3	-	src/rope_builder.rs:318	append,assert_integrity,assert_invariants,finish	rope_builder::tests::rope_builder_01
+3	-	src/rope_builder.rs:345	append,assert_integrity,assert_invariants,finish	rope_builder::tests::rope_builder_default_01
+5	-	src/slice.rs:2598	byte,from_str,len_bytes,slice	slice::tests::byte_01
+1	panics	src/slice.rs:2613	byte,from_str,len_bytes,slice	slice::tests::byte_02
+1	panics	src/slice.rs:2621	byte,from_str,slice	slice::tests::byte_03
+1	-	src/slice.rs:2910	byte_slice,from_str	slice::tests::byte_slice_01
+1	-	src/slice.rs:2920	byte_slice,from_str	slice::tests::byte_slice_02
+1	-	src/slice.rs:2930	byte_slice,from_str	slice::tests::byte_slice_03
+2	-	src/slice.rs:2940	byte_slice,from_str	slice::tests::byte_slice_04
+1	-	src/slice.rs:2951	byte_slice,from_str,len_bytes	slice::tests::byte_slice_05
+1	panics	src/slice.rs:2962	byte_slice,from_str	slice::tests::byte_slice_06
+1	panics	src/slice.rs:2972	byte_slice,from_str	slice::tests::byte_slice_07
+1	panics	src/slice.rs:2981	byte_slice,from_str	slice::tests::byte_slice_08
+1	panics	src/slice.rs:2991	byte_slice,from_str	slice::tests::byte_slice_09
+13	-	src/slice.rs:2166	byte_to_char,from_str,slice	slice::tests::byte_to_char_01
+9	-	src/slice.rs:2191	byte_to_line,from_str,slice	slice::tests::byte_to_line_01
+1	-	src/slice.rs:2213	byte_to_line,from_str,slice	slice::tests::byte_to_line_02
+3	-	src/slice.rs:2220	byte_to_line,from_str,slice	slice::tests::byte_to_line_03
+1	panics	src/slice.rs:2230	byte_to_line,from_str,slice	slice::tests::byte_to_line_04
+2	-	src/slice.rs:2237	byte_slice,byte_to_line,from_str,len_bytes	slice::tests::byte_to_line_05
+4	-	src/slice.rs:2628	char,from_str,slice	slice::tests::char_01
+1	panics	src/slice.rs:2644	char,from_str,slice	slice::tests::char_02
+1	panics	src/slice.rs:2652	char,from_str,slice	slice::tests::char_03
+7	-	src/slice.rs:2250	char_to_byte,from_str,slice	slice::tests::char_to_byte_01
+9	-	src/slice.rs:2267	char_to_line,from_str,slice	slice::tests::char_to_line_01
+1	-	src/slice.rs:2289	char_to_line,from_str,slice	slice::tests::char_to_line_02
+3	-	src/slice.rs:2297	char_to_line,from_str,slice	slice::tests::char_to_line_03
+1	panics	src/slice.rs:2307	char_to_line,from_str,slice	slice::tests::char_to_line_04
+2	-	src/slice.rs:2315	char_to_line,from_str,len_chars,slice	slice::tests::char_to_line_05
+1	-	src/slice.rs:2407	char_to_utf16_cu,from_str,slice	slice::tests::char_to_utf16_cu_01
+1	panics	src/slice.rs:2415	char_to_utf16_cu,from_str,slice	slice::tests::char_to_utf16_cu_02
+2	-	src/slice.rs:2422	char_to_utf16_cu,from_str,slice	slice::tests::char_to_utf16_cu_03
+1	panics	src/slice.rs:2431	char_to_utf16_cu,from_str,slice	slice::tests::char_to_utf16_cu_04
+10	-	src/slice.rs:2438	char_to_utf16_cu,from_str,slice	slice::tests::char_to_utf16_cu_05
+1	panics	src/slice.rs:2461	char_to_utf16_cu,from_str,slice	slice::tests::char_to_utf16_cu_06
+10	-	src/slice.rs:2468	char_to_utf16_cu,from_str,slice	slice::tests::char_to_utf16_cu_07
+1	panics	src/slice.rs:2491	char_to_utf16_cu,from_str,slice	slice::tests::char_to_utf16_cu_08
+5	-	src/slice.rs:2738	chars,chunk_at_byte,from_str,len_bytes,slice	slice::tests::chunk_at_byte
+5	-	src/slice.rs:2773	char_to_line_idx,chars,chunk_at_char,from_str,len_chars,slice	slice::tests::chunk_at_char
+13	-	src/slice.rs:2803	chunk_at_line_break,from_str,len_lines,slice	slice::tests::chunk_at_line_break
+3	-	src/slice.rs:3082	from_str,slice	slice::tests::cmp_rope_slice_01
+2	-	src/slice.rs:3094	from_str,slice	slice::tests::cmp_rope_slice_02
+1	-	src/slice.rs:3039	from_str,slice	slice::tests::eq_rope_slice_01
+1	-	src/slice.rs:3047	from_str,slice	slice::tests::eq_rope_slice_02
+1	-	src/slice.rs:3056	from_str,slice	slice::tests::eq_rope_slice_03
+1	-	src/slice.rs:3065	from_str,slice	slice::tests::eq_rope_slice_04
+1	-	src/slice.rs:3074	from_str,slice	slice::tests::eq_rope_slice_05
+2	-	src/slice.rs:3000	from_str,slice	slice::tests::eq_str_01
+2	-	src/slice.rs:3009	from_str,slice	slice::tests::eq_str_02
+2	-	src/slice.rs:3018	from_str,insert,remove,slice	slice::tests::eq_str_03
+2	-	src/slice.rs:3029	from_str,slice	slice::tests::eq_str_04
+1	-	src/slice.rs:3167	finish,from_str,slice	slice::tests::hash_01
+1	-	src/slice.rs:2067	from_str,len_bytes,slice	slice::tests::len_bytes_01
+1	-	src/slice.rs:2074	from_str,len_bytes,slice	slice::tests::len_bytes_02
+1	-	src/slice.rs:2081	from_str,len_chars,slice	slice::tests::len_chars_01
+1	-	src/slice.rs:2088	from_str,len_chars,slice	slice::tests::len_chars_02
+1	-	src/slice.rs:2095	from_str,len_lines,slice	slice::tests::len_lines_01
+1	-	src/slice.rs:2102	from_str,len_lines,slice	slice::tests::len_lines_02
+2	-	src/slice.rs:2109	from_str,len_chars,len_lines,slice	slice::tests::len_lines_03
+1	-	src/slice.rs:2122	from_str,len_chars,len_lines,slice	slice::tests::len_lines_04
+1	-	src/slice.rs:2131	from_str,len_utf16_cu,slice	slice::tests::len_utf16_cu_01
+1	-	src/slice.rs:2138	from_str,len_utf16_cu,slice	slice::tests::len_utf16_cu_02
+1	-	src/slice.rs:2145	from_str,len_utf16_cu,slice	slice::tests::len_utf16_cu_03
+1	-	src/slice.rs:2152	from_str,len_utf16_cu,slice	slice::tests::len_utf16_cu_04
+1	-	src/slice.rs:2159	from_str,len_utf16_cu,slice	slice::tests::len_utf16_cu_05
+12	-	src/slice.rs:2659	from_str,len_bytes,len_chars,len_lines,line,slice	slice::tests::line_01
+2	-	src/slice.rs:2685	from_str,line,slice	slice::tests::line_02
+6	-	src/slice.rs:2695	from_str,line,slice	slice::tests::line_03
+1	-	src/slice.rs:2708	from_str,line,slice	slice::tests::line_04
+1	panics	src/slice.rs:2717	from_str,line,slice	slice::tests::line_05
+6	-	src/slice.rs:2724	from_str,len_lines,line,slice	slice::tests::line_06
+4	-	src/slice.rs:2328	from_str,line_to_byte,slice	slice::tests::line_to_byte_01
+2	-	src/slice.rs:2342	from_str,line_to_byte,slice	slice::tests::line_to_byte_02
+1	panics	src/slice.rs:2352	from_str,line_to_byte,slice	slice::tests::line_to_byte_03
+1	-	src/slice.rs:2360	byte_slice,from_str,len_bytes,line_to_byte	slice::tests::line_to_byte_04
+4	-	src/slice.rs:2369	from_str,line_to_char,slice	slice::tests::line_to_char_01
+2	-	src/slice.rs:2380	from_str,line_to_char,slice	slice::tests::line_to_char_02
+1	panics	src/slice.rs:2390	from_str,line_to_char,slice	slice::tests::line_to_char_03
+1	-	src/slice.rs:2398	from_str,len_chars,line_to_char,slice	slice::tests::line_to_char_04
+1	-	src/slice.rs:2840	from_str,slice	slice::tests::slice_01
+1	-	src/slice.rs:2850	from_str,slice	slice::tests::slice_02
+1	-	src/slice.rs:2860	from_str,slice	slice::tests::slice_03
+2	-	src/slice.rs:2870	from_str,slice	slice::tests::slice_04
+1	-	src/slice.rs:2881	from_str,len_chars,slice	slice::tests::slice_05
+1	panics	src/slice.rs:2892	from_str,slice	slice::tests::slice_06
+1	panics	src/slice.rs:2902	from_str,slice	slice::tests::slice_07
+1	-	src/slice.rs:3142	from_str,slice	slice::tests::to_cow_01
+1	-	src/slice.rs:3152	from_str,slice	slice::tests::to_cow_02
+2	-	src/slice.rs:3105	from_str,slice	slice::tests::to_string_01
+1	-	src/slice.rs:3115	from_str,slice	slice::tests::to_string_02
+1	-	src/slice.rs:3124	from_str,slice	slice::tests::to_string_03
+1	-	src/slice.rs:3133	from_str,slice	slice::tests::to_string_04
+1	-	src/slice.rs:2498	from_str,slice,utf16_cu_to_char	slice::tests::utf16_cu_to_char_01
+1	panics	src/slice.rs:2506	from_str,slice,utf16_cu_to_char	slice::tests::utf16_cu_to_char_02
+3	-	src/slice.rs:2513	from_str,slice,utf16_cu_to_char	slice::tests::utf16_cu_to_char_03
+1	panics	src/slice.rs:2523	from_str,slice,utf16_cu_to_char	slice::tests::utf16_cu_to_char_04
+14	-	src/slice.rs:2530	from_str,slice,utf16_cu_to_char	slice::tests::utf16_cu_to_char_05
+1	panics	src/slice.rs:2557	from_str,slice,utf16_cu_to_char	slice::tests::utf16_cu_to_char_06
+14	-	src/slice.rs:2564	from_str,slice,utf16_cu_to_char	slice::tests::utf16_cu_to_char_07
+1	panics	src/slice.rs:2591	from_str,slice,utf16_cu_to_char	slice::tests::utf16_cu_to_char_08
+19	-	src/str_utils.rs:396	char_to_line_idx	str_utils::tests::char_to_line_idx_01
+9	-	src/str_utils.rs:338	is_char_boundary	str_utils::tests::ends_with_line_break_01
+9	-	src/str_utils.rs:357	is_char_boundary	str_utils::tests::ends_with_line_break_02
+3	-	src/str_utils.rs:376	is_char_boundary	str_utils::tests::ends_with_line_break_03
+9	-	src/str_utils.rs:383	is_char_boundary	str_utils::tests::ends_with_line_break_04
+9	-	src/str_utils.rs:245	bytes	str_utils::tests::last_line_start_byte_idx_unicode_01
+9	-	src/str_utils.rs:260	is_char_boundary	str_utils::tests::last_line_start_byte_idx_unicode_02
+19	-	src/str_utils.rs:433	line_to_char_idx	str_utils::tests::line_to_char_idx_01
+11	-	src/str_utils.rs:321	is_char_boundary	str_utils::tests::trim_line_break_unicode_01
+2	-	src/tree/node.rs:1027	char,from_str,insert,len_chars,push,text_info	tree::node::tests::crlf_corner_case_01
+2	-	src/tree/node.rs:1050	char,from_str,insert,len_chars,push,text_info	tree::node::tests::crlf_corner_case_02
+5	-	src/tree/node.rs:1005	from_str,line_break_count,line_to_byte	tree::node::tests::line_to_byte_01
+5	-	src/tree/node.rs:1016	from_str,line_break_count,line_to_char	tree::node::tests::line_to_char_01
+16	-	src/tree/node_children.rs:746	chars,from_str,push,search_char_idx,update_child_info	tree::node_children::tests::search_char_idx_01
+1	panics	src/tree/node_children.rs:789	from_str,push,search_char_idx,update_child_info	tree::node_children::tests::search_char_idx_02
+36	-	src/tree/node_children.rs:812	from_str,push,search_char_idx_range,update_child_info	tree::node_children::tests::search_char_idx_range_01
+1	panics	src/tree/node_children.rs:891	from_str,push,search_char_idx_range,update_child_info	tree::node_children::tests::search_char_idx_range_02
+12	-	src/tree/node_children.rs:914	from_str,push,search_line_break_idx,update_child_info	tree::node_children::tests::search_line_break_idx_01
+6	-	src/tree/node_children.rs:953	from_str,push,search_line_break_idx,update_child_info	tree::node_children::tests::search_line_break_idx_02
+4	-	src/tree/node_children.rs:983	from_str,push,search_line_break_idx,update_child_info	tree::node_children::tests::search_line_break_idx_03
+7	panics	src/tree/node_children.rs:1002	from_str,push,search_line_break_idx,update_child_info	tree::node_children::tests::search_line_break_idx_04
+1	-	src/tree/node_text.rs:374	as_str,from_str,insert_str	tree::node_text::inner::tests::insert_str_01
+1	panics	src/tree/node_text.rs:382	from_str,insert_str	tree::node_text::inner::tests::insert_str_02
+1	panics	src/tree/node_text.rs:389	from_str,insert_str	tree::node_text::inner::tests::insert_str_03
+1	-	src/tree/node_text.rs:395	as_str,from_str,remove_range	tree::node_text::inner::tests::remove_range_01
+1	panics	src/tree/node_text.rs:403	from_str,remove_range	tree::node_text::inner::tests::remove_range_02
+1	panics	src/tree/node_text.rs:410	from_str,remove_range	tree::node_text::inner::tests::remove_range_03
+1	panics	src/tree/node_text.rs:417	from_str,remove_range	tree::node_text::inner::tests::remove_range_04
+2	-	src/tree/node_text.rs:367	as_str,from_str	tree::node_text::inner::tests::small_string_basics
+2	-	src/tree/node_text.rs:444	as_str,from_str,split_off	tree::node_text::inner::tests::split_off_01
+1	panics	src/tree/node_text.rs:453	from_str,split_off	tree::node_text::inner::tests::split_off_02
+1	panics	src/tree/node_text.rs:460	from_str,split_off	tree::node_text::inner::tests::split_off_03
+1	-	src/tree/node_text.rs:423	as_str,from_str,truncate	tree::node_text::inner::tests::truncate_01
+1	panics	src/tree/node_text.rs:431	from_str,truncate	tree::node_text::inner::tests::truncate_02
+1	panics	src/tree/node_text.rs:438	from_str,truncate	tree::node_text::inner::tests::truncate_03
+2	-	tests/clone_rope.rs:11	chars,from_str,insert	tests/clone_rope.rs - clone_rope
+2	-	tests/clone_rope_to_thread.rs:14	chars,from_str,insert	tests/clone_rope_to_thread.rs - clone_rope_to_thread
+1	-	tests/crlf.rs:11	assert_invariants,insert,len_chars	tests/crlf.rs - crlf_inserts
+1	-	tests/crlf.rs:39	assert_invariants,insert,len_chars,remove	tests/crlf.rs - crlf_removals
+2	-	tests/fix_tree.rs:9	assert_integrity,assert_invariants,from_str,remove	tests/fix_tree.rs - remove_at_chunk_boundery
+3	-	tests/from_reader.rs:12	assert_integrity,assert_invariants,from_reader	tests/from_reader.rs - from_reader_01
+3	-	tests/from_reader.rs:27	assert_integrity,assert_invariants,from_reader	tests/from_reader.rs - from_reader_02
+1	-	tests/from_reader.rs:42	from_reader	tests/from_reader.rs - from_reader_03
+3	-	tests/from_str.rs:9	assert_integrity,assert_invariants,from_str	tests/from_str.rs - from_str
+1	-	tests/hash.rs:48	_append_chunk,_finish_no_fix,finish	tests/hash.rs - hash_1
+1	-	tests/hash.rs:73	_append_chunk,_finish_no_fix,chunks,finish,lines	tests/hash.rs - hash_2
+1	-	tests/hash.rs:102	_append_chunk,_finish_no_fix,chunks,finish	tests/hash.rs - hash_3
+0	-	tests/non_ascii_comparison.rs:10	from_str,lines,remove	tests/non_ascii_comparison.rs - non_ascii_eq
+0	-	tests/non_ascii_comparison.rs:27	from_str,lines,remove	tests/non_ascii_comparison.rs - non_ascii_ord
+1	-	tests/proptest_tests.rs:613	bytes_at,from_str,len_bytes	tests/proptest_tests.rs - pt_bytes_at_01
+1	-	tests/proptest_tests.rs:625	bytes_at,from_str,prev	tests/proptest_tests.rs - pt_bytes_at_02
+9	-	tests/proptest_tests.rs:660	bytes,bytes_at,from_str,len_bytes,prev,slice	tests/proptest_tests.rs - pt_bytes_iter_exact_01
+1	-	tests/proptest_tests.rs:407	bytes,from_str,slice	tests/proptest_tests.rs - pt_bytes_iter_next
+1	-	tests/proptest_tests.rs:428	bytes,from_str,pop,prev,push,slice	tests/proptest_tests.rs - pt_bytes_iter_prev
+1	-	tests/proptest_tests.rs:638	chars,chars_at,from_str	tests/proptest_tests.rs - pt_chars_at_01
+1	-	tests/proptest_tests.rs:649	chars,chars_at,from_str,prev	tests/proptest_tests.rs - pt_chars_at_02
+9	-	tests/proptest_tests.rs:700	chars,chars_at,from_str,len_chars,prev,slice	tests/proptest_tests.rs - pt_chars_iter_exact_01
+1	-	tests/proptest_tests.rs:451	chars,from_str,slice	tests/proptest_tests.rs - pt_chars_iter_next
+1	-	tests/proptest_tests.rs:472	chars,from_str,pop,prev,push,slice	tests/proptest_tests.rs - pt_chars_iter_prev
+5	-	tests/proptest_tests.rs:161	chars,chunk_at_byte,from_str,len_bytes	tests/proptest_tests.rs - pt_chunk_at_byte
+5	-	tests/proptest_tests.rs:250	chars,chunk_at_byte,from_str,len_bytes,len_chars,slice	tests/proptest_tests.rs - pt_chunk_at_byte_slice
+5	-	tests/proptest_tests.rs:191	char_to_line_idx,chars,chunk_at_char,from_str,len_chars	tests/proptest_tests.rs - pt_chunk_at_char
+5	-	tests/proptest_tests.rs:288	char_to_line_idx,chars,chunk_at_char,from_str,len_chars,slice	tests/proptest_tests.rs - pt_chunk_at_char_slice
+13	-	tests/proptest_tests.rs:217	chunk_at_line_break,from_str,len_lines	tests/proptest_tests.rs - pt_chunk_at_line_break
+13	-	tests/proptest_tests.rs:321	chunk_at_line_break,from_str,len_chars,len_lines,slice	tests/proptest_tests.rs - pt_chunk_at_line_break_slice
+1	-	tests/proptest_tests.rs:495	chunks,from_str,slice	tests/proptest_tests.rs - pt_chunks_iter_next_01
+1	-	tests/proptest_tests.rs:518	chunks,from_str,slice	tests/proptest_tests.rs - pt_chunks_iter_next_02
+1	-	tests/proptest_tests.rs:534	chunks,from_str,len_chars,pop,prev,push,slice	tests/proptest_tests.rs - pt_chunks_iter_prev_01
+1	-	tests/proptest_tests.rs:561	chunks,from_str,pop,prev,push,slice	tests/proptest_tests.rs - pt_chunks_iter_prev_02
+2	-	tests/proptest_tests.rs:398	from_str	tests/proptest_tests.rs - pt_cmp
+3	-	tests/proptest_tests.rs:40	as_str,assert_integrity,assert_invariants,from_str	tests/proptest_tests.rs - pt_from_str
+3	-	tests/proptest_tests.rs:50	as_str,assert_integrity,assert_invariants,from_str	tests/proptest_tests.rs - pt_from_str_crlf
+3	-	tests/proptest_tests.rs:379	chars,from_str,get_byte_slice,len_bytes,len_chars	tests/proptest_tests.rs - pt_get_byte_slice
+3	-	tests/proptest_tests.rs:60	assert_integrity,assert_invariants,from_str,insert,insert_str,len_chars	tests/proptest_tests.rs - pt_insert
+2	-	tests/proptest_tests.rs:584	from_str,from_str_pt,len_chars,lines,prev,slice	tests/proptest_tests.rs - pt_lines_iter_01
+9	-	tests/proptest_tests.rs:736	from_str,len_lines,lines,lines_at,prev,slice	tests/proptest_tests.rs - pt_lines_iter_exact_01
+3	-	tests/proptest_tests.rs:75	assert_integrity,assert_invariants,from_str,len_chars,push_str,remove,split_off,truncate	tests/proptest_tests.rs - pt_remove
+5	-	tests/proptest_tests.rs:116	assert_integrity,assert_invariants,capacity,insert,len_bytes,len_chars,shrink_to_fit	tests/proptest_tests.rs - pt_shrink_to_fit_01
+4	-	tests/proptest_tests.rs:138	assert_integrity,assert_invariants,capacity,insert,len_bytes,len_chars,shrink_to_fit	tests/proptest_tests.rs - pt_shrink_to_fit_02
+3	-	tests/proptest_tests.rs:361	chars,from_str,len_bytes,len_chars,slice	tests/proptest_tests.rs - pt_slice
+7	-	tests/proptest_tests.rs:95	append,assert_integrity,assert_invariants,from_str,len_chars,split_off	tests/proptest_tests.rs - pt_split_off_and_append
+6	-	tests/shrink_to_fit.rs:9	assert_integrity,assert_invariants,capacity,insert,len_chars,shrink_to_fit	tests/shrink_to_fit.rs - shrink_to_fit
+2	-	tests/small_random_inserts.rs:9	assert_integrity,assert_invariants,insert,len_chars	tests/small_random_inserts.rs - small_random_inserts
+1	-	src/iter.rs:199	byte,bytes_at,from_str,len_bytes,reversed	src/iter.rs - iter::Bytes<'a>::reversed (line 199)
+1	-	src/iter.rs:429	char,chars_at,from_str,len_chars,reversed	src/iter.rs - iter::Chars<'a>::reversed (line 429)
+1	-	src/iter.rs:1523	chunks,chunks_at_byte,from_str,len_bytes,reversed	src/iter.rs - iter::Chunks<'a>::reversed (line 1523)
+1	-	src/iter.rs:739	from_str,len_lines,line,lines_at,reversed	src/iter.rs - iter::Lines<'a>::reversed (line 739)
+0	-	src/lib.rs:25	from_reader,insert,line,line_to_char,remove,slice,write_to	src/lib.rs - (line 25)
+0	-	src/lib.rs:93	chunk_at_byte	src/lib.rs - (line 93)
+1	-	src/rope.rs:29	from_str,insert,remove	src/rope.rs - rope::Rope (line 29)
+3	-	src/rope.rs:46	from_str,line_to_char	src/rope.rs - rope::Rope (line 46)
+1	-	src/rope.rs:60	from_str,slice	src/rope.rs - rope::Rope (line 60)
+1	-	src/rope.rs:530	from_str,remove	src/rope.rs - rope::Rope::remove (line 530)
+1	-	src/rope.rs:933	from_str,slice	src/rope.rs - rope::Rope::slice (line 933)
+1	-	src/rope_builder.rs:26	append,finish	src/rope_builder.rs - rope_builder::RopeBuilder (line 26)

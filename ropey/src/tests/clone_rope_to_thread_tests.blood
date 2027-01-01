@@ -1,0 +1,69 @@
+/// The test in `tests/clone_rope_to_thread.rs`.
+namespace ropey_port
+
+priv fn send_rope(there: std.sync.Channel<ropey.Rope>, move rope: ropey.Rope) needs { ropey.Rust, std.test.Asserts } {
+    if there.send(move rope) is .Err(.Full { item } | .Closed { item }) {
+        item.release()
+        std.test.fail_msg("nobody is there to get it")
+    }
+}
+
+test "tests/clone_rope_to_thread.rs - clone_rope_to_thread" {
+    provide { ropey.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let rope1 = ropey.Rope.from_str(ropey.test_file("test_text.txt"))
+        defer rope1.release()
+        let rope2 = rope1.duplicate()
+
+        // For a thread that modifies the clone
+        let there: std.sync.Channel<ropey.Rope> = std.sync.Channel.new(1)
+        let back: std.sync.Channel<ropey.Rope> = std.sync.Channel.new(1)
+        scope {
+            let other = fork {
+                // Modify rope2
+                let assert .Ok(rope) = there.recv_timeout(10_000_000_000)
+                rope.insert(432, "Hello ")
+                rope.insert(2345, "world! ")
+                rope.insert(5256, "How are ")
+                rope.insert(53, "you ")
+                rope.insert(768, "doing?\r\n")
+
+                // Send it back
+                send_rope(back, move rope)
+
+                // Modify it again
+                let assert .Ok(rope_2) = there.recv_timeout(10_000_000_000)
+                rope_2.insert(3891, "I'm doing fine, thanks!")
+                send_rope(back, move rope_2)
+            }
+
+            // Send the clone to the other thread for modification
+            send_rope(there, move rope2)
+
+            // Make identical modifications to rope1 as are being made
+            // to rope2 in the other thread.
+            rope1.insert(432, "Hello ")
+            rope1.insert(2345, "world! ")
+            rope1.insert(5256, "How are ")
+            rope1.insert(53, "you ")
+            rope1.insert(768, "doing?\r\n")
+
+            // Get rope2 back and make sure they match
+            let assert .Ok(rope2_2) = back.recv_timeout(10_000_000_000)
+            let matches = ropey_port.zip([a for a in rope1.chars()], [b for b in rope2_2.chars()]).all({ pair => pair.0 == pair.1 })
+            assert matches
+
+            // Send rope2 to the other thread again for more modifications.
+            send_rope(there, move rope2_2)
+
+            // Get rope2 back again and make sure they don't match now.
+            let assert .Ok(rope2_3) = back.recv_timeout(10_000_000_000)
+            defer rope2_3.release()
+            let matches = ropey_port.zip([a for a in rope1.chars()], [b for b in rope2_3.chars()]).all({ pair => pair.0 == pair.1 })
+            assert !matches
+            other.join_ok()
+        }
+        there.close_drain({ move rope => rope.release() })
+        back.close_drain({ move rope => rope.release() })
+    }
+}

@@ -2,6 +2,7 @@
 //!
 //! - an `assert` of any kind counts one, whatever is in it: `assert!`, `assert_eq!`, `itertools::assert_equal(..)`,
 //!   `prop_assert!`, Blood's `assert`, `std.test.assert_eq(..)`
+//! - `let assert .Some(x) = ..` counts none: it is what `.unwrap()` is in Rust
 //! - a function or macro of the same file that the test uses counts what is in it, once, however often it is used
 
 use crate::lex::{Kind, Token, closing};
@@ -56,12 +57,16 @@ pub fn assertions(tokens: &[Token], body: Range<usize>, helpers: &[Helper]) -> u
 pub fn calls(tokens: &[Token], body: Range<usize>, helpers: &[Helper]) -> BTreeSet<String> {
     let all = reached(tokens, body, helpers).into_iter().flatten();
     let is_call = |at: usize| {
+        // The `$name` of a macro stands for another name.
+        if at > 0 && tokens[at - 1].is("$") {
+            return false;
+        }
         let after = |i: usize, mark| tokens.get(at + i).is_some_and(|t| t.is(mark));
         let in_path = at > 0 && [":", "."].iter().any(|mark| tokens[at - 1].is(mark));
         // `a(`, `a::<T>(` and Blood's `a<T>(`, or `T::a` as an argument.
         after(1, "(")
             || after(1, "<")
-            || (after(1, ":") && after(3, "<"))
+            || (after(1, ":") && after(2, ":") && after(3, "<"))
             || (in_path && (after(1, ")") || after(1, ",")))
     };
     all.filter(|&at| is_name(tokens, at) && is_call(at)).map(|at| tokens[at].text.to_string()).collect()
@@ -73,7 +78,7 @@ fn is_assertion(tokens: &[Token], at: usize) -> bool {
     let called = next.is_some_and(|t| t.is("!") || t.is("(") || t.is(":"));
     match name {
         // In Blood a keyword. In Rust it never stands without its `!`.
-        "assert" => true,
+        "assert" => !at.checked_sub(1).is_some_and(|before| tokens[before].is("let")),
         // Quickcheck's assertion that a closure panics.
         "must_fail" => called,
         _ => called && ["assert_", "prop_assert", "debug_assert"].iter().any(|start| name.starts_with(start)),

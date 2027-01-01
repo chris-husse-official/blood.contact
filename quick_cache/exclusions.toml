@@ -1,0 +1,35 @@
+# The tests of quick_cache that do not pass from Blood, and why.
+
+[[gap]]
+gap = "equivalent"
+stops = [
+    "expected `(str, i32)`, found `quick_cache_port.tests.Pair<str, i32>`",
+    "expected `(std.Vec<u8>, std.Vec<u8>)`, found `quick_cache_port.tests.Pair<std.Vec<u8>, std.Vec<u8>>`",
+]
+tests = [
+    "tests::test_equivalent",
+    "tests::test_borrow_keys",
+]
+
+[[internal]]
+why = "the modules `linked_slab` and `shard` are private"
+tests = [
+    "linked_slab::tests::reserve_avoids_realloc",
+    "shard::tests::entry_overhead",
+    "shard::tests::reserve_caps_ghost_headroom",
+]
+
+[[internal]]
+why = "the test locks the shards itself, which are a private field"
+tests = [
+    "sync::tests::test_try_contains_key_contended",
+    "sync::tests::test_try_get_contended",
+    "sync::tests::test_try_insert_contended",
+    "sync::tests::test_try_insert_with_lifecycle",
+    "sync::tests::test_try_peek_contended",
+    "sync::tests::test_try_remove_contended",
+]
+
+[[internal]]
+why = "`idx` of a placeholder is of a private trait"
+tests = ["sync::tests::test_guard_leak"]

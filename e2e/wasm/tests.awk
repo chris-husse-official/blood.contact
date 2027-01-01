@@ -3,6 +3,8 @@
 /^namespace / { ns = $2 }
 # A test may have no documentation, but neither may a comment that documents nothing.
 { sub(/^\/\/\/ /, "// ") }
+# The time that a test may take is for `blood test`. Here the whole program has a limit.
+/^@timeout\(/ { next }
 /^test "/ {
     name = $0; sub(/^test "/, "", name); sub(/".*/, "", name)
     seeded = /\(seed: u64\)/; body = ""; needs = ""; pool = 0; inside = 1

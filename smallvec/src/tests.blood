@@ -1,0 +1,984 @@
+namespace smallvec_port
+
+/// Counts how often one of them ends.
+priv struct DropCounter { priv cell: std.sync.Shared<Atomic<i32>> }
+
+impl std.Ends for DropCounter {
+    fn end(move x: Self) {
+        let DropCounter { cell } = move x
+        let _ = std.sync.Shared.with(cell, { n => n.fetch_add(1, .Relaxed) })
+        cell.release()
+    }
+}
+
+impl std.Eq for DropCounter { fn eq(a: Self, b: Self) -> bool { let _ = a; let _ = b; true } }
+
+/// Whether there is one. It ends here, as Rust's temporary does.
+priv fn ended(move one: Option<DropCounter>) -> bool {
+    match move one {
+        .Some(one) => { std.Ends.end(move one); true }
+        .None => false
+    }
+}
+
+/// Traps where it ends.
+priv struct DropPanic { priv held: std.sync.Shared<()>, priv zero: u64 }
+
+impl std.Ends for DropPanic {
+    fn end(move x: Self) {
+        let DropPanic { held, zero } = move x
+        held.release()
+        let _ = 1 / zero
+    }
+}
+
+impl std.Eq for DropPanic { fn eq(a: Self, b: Self) -> bool { let _ = a; let _ = b; true } }
+
+/// Rust's `Rc<i32>`.
+priv struct Counted { priv value: std.sync.Shared<i32> }
+
+impl std.Ends for Counted {
+    fn end(move x: Self) {
+        let Counted { value } = move x
+        value.release()
+    }
+}
+
+impl std.Eq for Counted { fn eq(a: Self, b: Self) -> bool { let _ = a; let _ = b; true } }
+
+test "tests::test_zero" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec0.new<u64>()
+        defer v.release()
+        assert !v.spilled()
+        v.push(0)
+        assert v.spilled()
+        assert smallvec_port.listed(v.as_slice()) == [0]
+    }
+}
+
+test "tests::test_inline" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec16.new<str>()
+        defer v.release()
+        v.push("hello")
+        v.push("there")
+        assert smallvec_port.listed(v.as_slice()) == ["hello", "there"]
+    }
+}
+
+test "tests::test_spill" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec2.new<str>()
+        defer v.release()
+        v.push("hello")
+        assert v.get(0) == .Some("hello")
+        v.push("there")
+        v.push("burma")
+        assert v.get(0) == .Some("hello")
+        v.push("shave")
+        assert smallvec_port.listed(v.as_slice()) == ["hello", "there", "burma", "shave"]
+    }
+}
+
+test "tests::test_double_spill" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec2.new<str>()
+        defer v.release()
+        v.push("hello")
+        v.push("there")
+        v.push("burma")
+        v.push("shave")
+        v.push("hello")
+        v.push("there")
+        v.push("burma")
+        v.push("shave")
+        assert smallvec_port.listed(v.as_slice()) == ["hello", "there", "burma", "shave", "hello", "there", "burma", "shave"]
+    }
+}
+
+test "tests::issue_4" {
+    provide { smallvec.Rust } {
+        smallvec.SmallVec2.new<Vec<u32>>().release()
+    }
+}
+
+// Differs: the elements are numbers, not references to them.
+test "tests::issue_5" {
+    provide { smallvec.Rust } {
+        let some = std.Option.Some(smallvec.SmallVec2.new<u32>())
+        assert some.is_some()
+        let assert .Some(vec) = some
+        vec.release()
+    }
+}
+
+test "tests::test_with_capacity" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec3.with_capacity<u8>(1)
+        defer v.release()
+        assert v.is_empty()
+        assert !v.spilled()
+        assert v.capacity() == 3
+
+        let v = smallvec.SmallVec3.with_capacity<u8>(10)
+        defer v.release()
+        assert v.is_empty()
+        assert v.spilled()
+        assert v.capacity() == 10
+    }
+}
+
+test "tests::drain" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec2.new<u8>()
+        defer v.release()
+        v.push(3)
+        assert [x for x in v.drain_range(.Unbounded, .Unbounded)] == [3]
+
+        // spilling the vec
+        v.push(3)
+        v.push(4)
+        v.push(5)
+        let old_capacity = v.capacity()
+        assert [x for x in v.drain_range(.Included(1), .Unbounded)] == [4, 5]
+        // drain should not change the capacity
+        assert v.capacity() == old_capacity
+
+        // Exercise the tail-shifting code when in the inline state
+        // This has the potential to produce UB due to aliasing
+        let v = smallvec.SmallVec2.new<u8>()
+        defer v.release()
+        v.push(1)
+        v.push(2)
+        assert [x for x in v.drain_range(.Unbounded, .Excluded(1))] == [1]
+    }
+}
+
+test "tests::drain_rev" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec2.new<u8>()
+        defer v.release()
+        v.push(3)
+        {
+            let all = v.drain_range(.Unbounded, .Unbounded)
+            defer all.release()
+            assert smallvec_port.rest({ => all.next_back() }) == [3]
+        }
+
+        // spilling the vec
+        v.push(3)
+        v.push(4)
+        v.push(5)
+        let all = v.drain_range(.Unbounded, .Unbounded)
+        defer all.release()
+        assert smallvec_port.rest({ => all.next_back() }) == [5, 4, 3]
+    }
+}
+
+test "tests::into_iter" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec2.new<u8>()
+        v.push(3)
+        assert [x for x in v.into_iter()] == [3]
+
+        // spilling the vec
+        let v = smallvec.SmallVec2.new<u8>()
+        v.push(3)
+        v.push(4)
+        v.push(5)
+        assert [x for x in v.into_iter()] == [3, 4, 5]
+    }
+}
+
+test "tests::into_iter_rev" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec2.new<u8>()
+        v.push(3)
+        let all = v.into_iter()
+        defer all.release()
+        assert smallvec_port.rest({ => all.next_back() }) == [3]
+
+        // spilling the vec
+        let v = smallvec.SmallVec2.new<u8>()
+        v.push(3)
+        v.push(4)
+        v.push(5)
+        let all = v.into_iter()
+        defer all.release()
+        assert smallvec_port.rest({ => all.next_back() }) == [5, 4, 3]
+    }
+}
+
+test "tests::into_iter_drop" {
+    provide { smallvec.Rust } {
+        {
+            let cell = std.sync.Shared.new(Atomic.new(0i32))
+            defer cell.release()
+            let v = smallvec.SmallVec2.new<DropCounter>()
+            v.push(DropCounter { cell: cell.share() })
+            v.into_iter().release()
+            assert std.sync.Shared.with(cell, { n => n.load(.Relaxed) }) == 1
+        }
+
+        {
+            let cell = std.sync.Shared.new(Atomic.new(0i32))
+            defer cell.release()
+            let v = smallvec.SmallVec2.new<DropCounter>()
+            v.push(DropCounter { cell: cell.share() })
+            v.push(DropCounter { cell: cell.share() })
+            let it = v.into_iter()
+            assert ended(it.next())
+            it.release()
+            assert std.sync.Shared.with(cell, { n => n.load(.Relaxed) }) == 2
+        }
+
+        {
+            let cell = std.sync.Shared.new(Atomic.new(0i32))
+            defer cell.release()
+            let v = smallvec.SmallVec2.new<DropCounter>()
+            v.push(DropCounter { cell: cell.share() })
+            v.push(DropCounter { cell: cell.share() })
+            v.push(DropCounter { cell: cell.share() })
+            let it = v.into_iter()
+            assert ended(it.next())
+            it.release()
+            assert std.sync.Shared.with(cell, { n => n.load(.Relaxed) }) == 3
+        }
+
+        {
+            let cell = std.sync.Shared.new(Atomic.new(0i32))
+            defer cell.release()
+            let v = smallvec.SmallVec2.new<DropCounter>()
+            v.push(DropCounter { cell: cell.share() })
+            v.push(DropCounter { cell: cell.share() })
+            v.push(DropCounter { cell: cell.share() })
+            let it = v.into_iter()
+            assert ended(it.next())
+            assert ended(it.next_back())
+            it.release()
+            assert std.sync.Shared.with(cell, { n => n.load(.Relaxed) }) == 3
+        }
+    }
+}
+
+test "tests::test_capacity" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec2.new<u8>()
+        defer v.release()
+        v.reserve(1)
+        assert v.capacity() == 2
+        assert !v.spilled()
+
+        v.reserve_exact(0x100)
+        assert v.capacity() >= 0x100
+
+        v.push(0)
+        v.push(1)
+        v.push(2)
+        v.push(3)
+
+        v.shrink_to_fit()
+        assert v.capacity() < 0x100
+    }
+}
+
+test "tests::test_truncate" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec8.new<Vec<u8>>()
+        defer v.release()
+
+        for x in 0..8u8 {
+            v.push([x])
+        }
+        v.truncate(4)
+
+        assert v.len() == 4
+        assert !v.spilled()
+
+        assert v.swap_remove(1) == [1]
+        assert v.remove(1) == [3]
+        v.insert(1, [3])
+
+        assert smallvec_port.listed(v.as_slice()) == [[0], [3], [2]]
+    }
+}
+
+test "tests::test_insert_many" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec8.new<u8>()
+        defer v.release()
+        for x in 0..4u8 {
+            v.push(x)
+        }
+        assert v.len() == 4
+        let (x, next) = ([5u8, 6], 0u64)
+        v.insert_many_hinted(1, 2, { => next += 1; if next <= x.len() { .Some(x[next - 1]) } else { .None } })
+        assert smallvec_port.listed(v.as_slice()) == [0, 5, 6, 1, 2, 3]
+    }
+}
+
+test "tests::test_insert_many_short_hint" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec8.new<u8>()
+        defer v.release()
+        for x in 0..4u8 {
+            v.push(x)
+        }
+        assert v.len() == 4
+        let (x, next) = ([5u8, 6], 0u64)
+        v.insert_many_hinted(1, 5, { => next += 1; if next <= x.len() { .Some(x[next - 1]) } else { .None } })
+        assert smallvec_port.listed(v.as_slice()) == [0, 5, 6, 1, 2, 3]
+    }
+}
+
+test "tests::test_insert_many_long_hint" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec8.new<u8>()
+        defer v.release()
+        for x in 0..4u8 {
+            v.push(x)
+        }
+        assert v.len() == 4
+        let (x, next) = ([5u8, 6], 0u64)
+        v.insert_many_hinted(1, 1, { => next += 1; if next <= x.len() { .Some(x[next - 1]) } else { .None } })
+        assert smallvec_port.listed(v.as_slice()) == [0, 5, 6, 1, 2, 3]
+    }
+}
+
+test "tests::test_invalid_grow" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec8.new<u8>()
+        defer v.release()
+        let next = 0u8
+        v.extend_from({ => next += 1; if next <= 8 { .Some(next - 1) } else { .None } })
+        let cap = v.capacity()
+        v.grow(5)
+        assert v.capacity() == cap
+        assert v.len() == 8
+    }
+}
+
+test "tests::drain_overflow" {
+    provide { std.test.TrapChild, std.os.Libc, smallvec.Rust } {
+        let v = smallvec.SmallVec8.from_vec<u8>([0])
+        defer v.release()
+        assert smallvec_port.panicked({ => v.drain_range(.Unbounded, .Included(smallvec_port.usize_max())).release() })?.contains("panicked")
+    }
+}
+
+test "tests::test_insert_from_slice" {
+    provide { smallvec.Rust } {
+        let v = smallvec.U8s8.new()
+        defer v.release()
+        for x in 0..4u8 {
+            v.push(x)
+        }
+        assert v.len() == 4
+        v.insert_from_slice(1, [5, 6])
+        assert v.as_slice() == [0, 5, 6, 1, 2, 3]
+    }
+}
+
+test "tests::test_extend_from_slice" {
+    provide { smallvec.Rust } {
+        let v = smallvec.U8s8.new()
+        defer v.release()
+        for x in 0..4u8 {
+            v.push(x)
+        }
+        assert v.len() == 4
+        v.extend_from_slice([5, 6])
+        assert v.as_slice() == [0, 1, 2, 3, 5, 6]
+    }
+}
+
+test "tests::test_drop_panic_smallvec" {
+    provide { std.test.TrapChild, std.os.Libc, smallvec.Rust } {
+        // This test should only panic once, and not double panic,
+        // which would mean a double drop
+        let said = smallvec_port.trapped({ =>
+            let v = smallvec.SmallVec1.new<DropPanic>()
+            v.push(DropPanic { held: std.sync.Shared.new(()), zero: 0 })
+            v.release()
+        })?
+        assert said.contains("division")
+    }
+}
+
+test "tests::test_eq" {
+    provide { smallvec.Rust } {
+        let a = smallvec.U32s2.new()
+        defer a.release()
+        let b = smallvec.U32s2.new()
+        defer b.release()
+        let c = smallvec.U32s2.new()
+        defer c.release()
+        // a = [1, 2]
+        a.push(1)
+        a.push(2)
+        // b = [1, 2]
+        b.push(1)
+        b.push(2)
+        // c = [3, 4]
+        c.push(3)
+        c.push(4)
+
+        assert a.eq(b)
+        assert !a.eq(c)
+    }
+}
+
+test "tests::test_ord" {
+    provide { smallvec.Rust } {
+        let a = smallvec.U32s2.new()
+        defer a.release()
+        let b = smallvec.U32s2.new()
+        defer b.release()
+        let c = smallvec.U32s2.new()
+        defer c.release()
+        // a = [1]
+        a.push(1)
+        // b = [1, 1]
+        b.push(1)
+        b.push(1)
+        // c = [1, 2]
+        c.push(1)
+        c.push(2)
+
+        assert a.cmp(b) is .Less
+        assert b.cmp(a) is .Greater
+        assert b.cmp(c) is .Less
+        assert c.cmp(b) is .Greater
+    }
+}
+
+// Differs: the hash is compared with that of one made in another way. Rust's test compares what `hash` returns, which is nothing.
+test "tests::test_hash" {
+    provide { smallvec.Rust } {
+        {
+            let a = smallvec.U32s2.new()
+            defer a.release()
+            let (b, next) = ([1u32, 2], 0u64)
+            a.extend_from({ => next += 1; if next <= b.len() { .Some(b[next - 1]) } else { .None } })
+            let same = smallvec.U32s2.from_slice(b)
+            defer same.release()
+            assert a.hash() == same.hash()
+        }
+        {
+            let a = smallvec.U32s2.new()
+            defer a.release()
+            let (b, next) = ([1u32, 2, 11, 12], 0u64)
+            a.extend_from({ => next += 1; if next <= b.len() { .Some(b[next - 1]) } else { .None } })
+            let same = smallvec.U32s2.from_slice(b)
+            defer same.release()
+            assert a.hash() == same.hash()
+        }
+    }
+}
+
+test "tests::test_as_ref" {
+    provide { smallvec.Rust } {
+        let a = smallvec.U32s2.new()
+        defer a.release()
+        a.push(1)
+        assert a.as_ref() == [1]
+        a.push(2)
+        assert a.as_ref() == [1, 2]
+        a.push(3)
+        assert a.as_ref() == [1, 2, 3]
+    }
+}
+
+test "tests::test_borrow" {
+    provide { smallvec.Rust } {
+        let a = smallvec.U32s2.new()
+        defer a.release()
+        a.push(1)
+        assert a.borrow() == [1]
+        a.push(2)
+        assert a.borrow() == [1, 2]
+        a.push(3)
+        assert a.borrow() == [1, 2, 3]
+    }
+}
+
+test "tests::test_from" {
+    provide { smallvec.Rust } {
+        {
+            let small_vec = smallvec.U32s2.from_ref([1])
+            defer small_vec.release()
+            assert small_vec.as_slice() == [1]
+        }
+        {
+            let small_vec = smallvec.U32s2.from_ref([1, 2, 3])
+            defer small_vec.release()
+            assert small_vec.as_slice() == [1, 2, 3]
+        }
+
+        let vec: Vec<u8> = []
+        let small_vec = smallvec.small_from_3(vec)
+        assert smallvec_port.listed(small_vec.as_slice()) == []
+        small_vec.release()
+
+        let vec: Vec<u8> = [1, 2, 3, 4, 5]
+        let small_vec = smallvec.small_from_3(vec)
+        assert smallvec_port.listed(small_vec.as_slice()) == [1, 2, 3, 4, 5]
+        small_vec.release()
+
+        let vec: Vec<u8> = [1, 2, 3, 4, 5]
+        let small_vec = smallvec.small_from_1(vec)
+        assert smallvec_port.listed(small_vec.as_slice()) == [1, 2, 3, 4, 5]
+        small_vec.release()
+
+        let small_vec = smallvec.SmallVec1.from_array<u8>([1])
+        assert smallvec_port.listed(small_vec.as_slice()) == [1]
+        small_vec.release()
+
+        let small_vec = smallvec.SmallVec128.from_array<u8>([99 for _ in 0..128])
+        assert smallvec_port.listed(small_vec.as_slice()) == [99u8 for _ in 0..128]
+        small_vec.release()
+    }
+}
+
+test "tests::test_from_slice" {
+    provide { smallvec.Rust } {
+        {
+            let small_vec = smallvec.U32s2.from_slice([1])
+            defer small_vec.release()
+            assert small_vec.as_slice() == [1]
+        }
+        {
+            let small_vec = smallvec.U32s2.from_slice([1, 2, 3])
+            defer small_vec.release()
+            assert small_vec.as_slice() == [1, 2, 3]
+        }
+    }
+}
+
+test "tests::test_exact_size_iterator" {
+    provide { smallvec.Rust } {
+        let vec = smallvec.U32s2.from_ref([1, 2, 3])
+        let all = vec.duplicate().into_iter()
+        defer all.release()
+        assert all.len() == 3
+        {
+            let two = vec.drain_range(.Unbounded, .Excluded(2))
+            defer two.release()
+            assert two.len() == 2
+        }
+        let all = vec.into_iter()
+        defer all.release()
+        assert all.len() == 1
+    }
+}
+
+test "tests::test_into_iter_clone" {
+    provide { smallvec.Rust } {
+        // Test that the cloned iterator yields identical elements and that it owns
+        // its own copy (i.e. no use after move errors).
+        let iter = smallvec.SmallVec2.from_iter<u8>([0, 1, 2]).into_iter()
+        defer iter.release()
+        let clone_iter = iter.duplicate()
+        defer clone_iter.release()
+        while iter.next() is .Some(x) {
+            assert clone_iter.next() == .Some(x)
+        }
+        assert clone_iter.next() == .None
+    }
+}
+
+test "tests::test_into_iter_clone_partially_consumed_iterator" {
+    provide { smallvec.Rust } {
+        // Test that the cloned iterator only contains the remaining elements of the
+        // original iterator.
+        let iter = smallvec.SmallVec2.from_iter<u8>([0, 1, 2]).into_iter()
+        defer iter.release()
+        let _ = iter.next()
+        let clone_iter = iter.duplicate()
+        defer clone_iter.release()
+        while iter.next() is .Some(x) {
+            assert clone_iter.next() == .Some(x)
+        }
+        assert clone_iter.next() == .None
+    }
+}
+
+test "tests::test_into_iter_clone_empty_smallvec" {
+    provide { smallvec.Rust } {
+        let iter = smallvec.SmallVec2.new<u8>().into_iter()
+        defer iter.release()
+        let clone_iter = iter.duplicate()
+        defer clone_iter.release()
+        assert iter.next() == .None
+        assert clone_iter.next() == .None
+    }
+}
+
+test "tests::shrink_to_fit_unspill" {
+    provide { smallvec.Rust } {
+        let vec = smallvec.SmallVec2.from_iter<u8>([0, 1, 2])
+        defer vec.release()
+        let _ = vec.pop()
+        assert vec.spilled()
+        vec.shrink_to_fit()
+        std.test.assert_msg(!vec.spilled(), "shrink_to_fit will un-spill if possible")
+    }
+}
+
+test "tests::test_into_vec" {
+    provide { smallvec.Rust } {
+        let vec = smallvec.SmallVec2.from_iter<u8>([0, 1])
+        assert vec.into_vec() == [0, 1]
+
+        let vec = smallvec.SmallVec2.from_iter<u8>([0, 1, 2])
+        assert vec.into_vec() == [0, 1, 2]
+    }
+}
+
+test "tests::test_into_inner" {
+    provide { smallvec.Rust } {
+        let (array, same) = smallvec.SmallVec2.from_iter<u8>([0, 1]).into_inner_or_self()
+        assert array == .Some([0, 1])
+        match move same { .Some(vec) => vec.release(), .None => {} }
+
+        let vec = smallvec.SmallVec2.from_iter<u8>([0])
+        defer vec.release()
+        let (array, same) = vec.duplicate().into_inner_or_self()
+        let assert .Some(same) = same
+        assert array is .None && same.eq(vec)
+        same.release()
+
+        let vec = smallvec.SmallVec2.from_iter<u8>([0, 1, 2])
+        defer vec.release()
+        let (array, same) = vec.duplicate().into_inner_or_self()
+        let assert .Some(same) = same
+        assert array is .None && same.eq(vec)
+        same.release()
+    }
+}
+
+test "tests::test_from_vec" {
+    provide { smallvec.Rust } {
+        let small_vec = smallvec.SmallVec3.from_vec<u8>([])
+        assert smallvec_port.listed(small_vec.as_slice()) == []
+        small_vec.release()
+
+        let small_vec = smallvec.SmallVec1.from_vec<u8>([])
+        assert smallvec_port.listed(small_vec.as_slice()) == []
+        small_vec.release()
+
+        let small_vec = smallvec.SmallVec3.from_vec<u8>([1])
+        assert smallvec_port.listed(small_vec.as_slice()) == [1]
+        small_vec.release()
+
+        let small_vec = smallvec.SmallVec3.from_vec<u8>([1, 2, 3])
+        assert smallvec_port.listed(small_vec.as_slice()) == [1, 2, 3]
+        small_vec.release()
+
+        let small_vec = smallvec.SmallVec3.from_vec<u8>([1, 2, 3, 4, 5])
+        assert smallvec_port.listed(small_vec.as_slice()) == [1, 2, 3, 4, 5]
+        small_vec.release()
+
+        let small_vec = smallvec.SmallVec1.from_vec<u8>([1, 2, 3, 4, 5])
+        assert smallvec_port.listed(small_vec.as_slice()) == [1, 2, 3, 4, 5]
+        small_vec.release()
+    }
+}
+
+test "tests::test_retain" {
+    provide { smallvec.Rust } {
+        // Test inline data storage
+        let sv = smallvec.I32s5.from_slice([1, 2, 3, 3, 4])
+        defer sv.release()
+        sv.retain({ i => i != 3 })
+        assert sv.pop() == .Some(4)
+        assert sv.pop() == .Some(2)
+        assert sv.pop() == .Some(1)
+        assert sv.pop() == .None
+
+        // Test spilled data storage
+        let sv = smallvec.I32s3.from_slice([1, 2, 3, 3, 4])
+        defer sv.release()
+        sv.retain({ i => i != 3 })
+        assert sv.pop() == .Some(4)
+        assert sv.pop() == .Some(2)
+        assert sv.pop() == .Some(1)
+        assert sv.pop() == .None
+
+        // Test that drop implementations are called for inline.
+        let one = std.sync.Shared.new(1i32)
+        defer one.release()
+        let sv = smallvec.SmallVec3.new<Counted>()
+        defer sv.release()
+        sv.push(Counted { value: one.share() })
+        assert one.strong_count() == 2
+        sv.retain({ _ => false })
+        assert one.strong_count() == 1
+
+        // Test that drop implementations are called for spilled data.
+        let sv = smallvec.SmallVec1.new<Counted>()
+        defer sv.release()
+        sv.push(Counted { value: one.share() })
+        sv.push(Counted { value: std.sync.Shared.new(2i32) })
+        assert one.strong_count() == 2
+        sv.retain({ _ => false })
+        assert one.strong_count() == 1
+    }
+}
+
+// Differs: what counts its ends holds the counter, and so has a size.
+test "tests::test_retain_patterns_and_zst" {
+    provide { smallvec.Rust } {
+        for len in [0i32, 1, 15, 16, 17, 64] {
+            for keep in 0..3i32 {
+                let actual = smallvec.SmallVec16.from_iter<i32>([i for i in 0..len])
+                defer actual.release()
+                actual.retain({ mut x =>
+                    x += 1
+                    x % 2 < keep
+                })
+                let expected = [i + 1 for i in 0..len if (i + 1) % 2 < keep]
+                assert smallvec_port.listed(actual.as_slice()) == expected
+            }
+        }
+        let drops = std.sync.Shared.new(Atomic.new(0i32))
+        defer drops.release()
+        let values = smallvec.SmallVec16.from_iter<DropCounter>([DropCounter { cell: drops.share() } for _ in 0..32])
+        let seen = 0u64
+        values.retain({ _ =>
+            seen += 1
+            seen % 2 == 0
+        })
+        assert values.len() == 16
+        values.release()
+        assert std.sync.Shared.with(drops, { n => n.load(.Relaxed) }) == 32
+    }
+}
+
+test "tests::test_dedup" {
+    provide { smallvec.Rust } {
+        let dupes = smallvec.I32s5.from_slice([1, 1, 2, 3, 3])
+        defer dupes.release()
+        dupes.dedup()
+        assert dupes.as_slice() == [1, 2, 3]
+
+        let empty = smallvec.I32s5.new()
+        defer empty.release()
+        empty.dedup()
+        assert empty.is_empty()
+
+        let all_ones = smallvec.I32s5.from_slice([1, 1, 1, 1, 1])
+        defer all_ones.release()
+        all_ones.dedup()
+        assert all_ones.len() == 1
+
+        let no_dupes = smallvec.I32s5.from_slice([1, 2, 3, 4, 5])
+        defer no_dupes.release()
+        no_dupes.dedup()
+        assert no_dupes.len() == 5
+    }
+}
+
+test "tests::test_resize" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec8.new<i32>()
+        defer v.release()
+        v.push(1)
+        v.resize(5, 0)
+        assert smallvec_port.listed(v.as_slice()) == [1, 0, 0, 0, 0]
+
+        v.resize(2, -1)
+        assert smallvec_port.listed(v.as_slice()) == [1, 0]
+    }
+}
+
+test "tests::test_write" {
+    provide { smallvec.Rust } {
+        let data = [1u8, 2, 3, 4, 5]
+
+        let small_vec = smallvec.U8s2.new()
+        defer small_vec.release()
+        let len = small_vec.write(data)?
+        assert len == 5
+        assert small_vec.as_slice() == data
+
+        let small_vec = smallvec.U8s2.new()
+        defer small_vec.release()
+        small_vec.write_all(data)?
+        assert small_vec.as_slice() == data
+    }
+}
+
+test "tests::test_serde" {
+    provide { smallvec.Rust } {
+        let small_vec = smallvec.I32s2.new()
+        defer small_vec.release()
+        small_vec.push(1)
+        let decoded = smallvec.I32s2.from_bincode(small_vec.to_bincode(100)?)?
+        defer decoded.release()
+        assert small_vec.eq(decoded)
+        small_vec.push(2)
+        // Spill the vec
+        small_vec.push(3)
+        small_vec.push(4)
+        // Check again after spilling.
+        let decoded = smallvec.I32s2.from_bincode(small_vec.to_bincode(100)?)?
+        defer decoded.release()
+        assert small_vec.eq(decoded)
+    }
+}
+
+test "tests::grow_to_shrink" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec2.new<u8>()
+        defer v.release()
+        v.push(1)
+        v.push(2)
+        v.push(3)
+        assert v.spilled()
+        v.clear()
+        // Shrink to inline.
+        v.grow(2)
+        assert !v.spilled()
+        assert v.capacity() == 2
+        assert v.len() == 0
+        v.push(4)
+        assert smallvec_port.listed(v.as_slice()) == [4]
+    }
+}
+
+test "tests::resumable_extend" {
+    provide { smallvec.Rust } {
+        let s = "a b c"
+        // This iterator yields: (Some('a'), None, Some('b'), None, Some('c')), None
+        let (chars, next) = ([c for c in s.chars()], 0u64)
+        let v = smallvec.SmallVec4.new<std.text.Char>()
+        defer v.release()
+        v.extend_from({ =>
+            next += 1
+            if next > chars.len() || chars[next - 1] == ' ' { .None } else { .Some(chars[next - 1]) }
+        })
+        assert smallvec_port.listed(v.as_slice()) == [std.text.Char('a')]
+    }
+}
+
+test "tests::grow_spilled_same_size" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec2.new<u8>()
+        defer v.release()
+        v.push(0)
+        v.push(1)
+        v.push(2)
+        assert v.spilled()
+        assert v.capacity() == 4
+        // grow with the same capacity
+        v.grow(4)
+        assert v.capacity() == 4
+        assert smallvec_port.listed(v.as_slice()) == [0, 1, 2]
+    }
+}
+
+test "tests::const_generics" {
+    provide { smallvec.Rust } {
+        smallvec.SmallVec987.default<i32>().release()
+    }
+}
+
+test "tests::zero_size_items" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec0.new<()>()
+        defer v.release()
+        v.push(())
+    }
+}
+
+// Differs: that the hint is 0 is said to the bridge, not asserted.
+test "tests::test_insert_many_overflow" {
+    provide { smallvec.Rust } {
+        let v = smallvec.SmallVec1.new<u8>()
+        defer v.release()
+        v.push(123)
+
+        // Prepare an iterator with small lower bound
+        let n = 0u8
+        v.insert_many_hinted(0, 0, { =>
+            while n < 5 && n % 2 != 0 { n += 1 }
+            n += 1
+            if n <= 5 { .Some(n - 1) } else { .None }
+        })
+        assert smallvec_port.listed(v.as_slice()) == [0, 2, 4, 123]
+    }
+}
+
+test "tests::test_clone_from" {
+    provide { smallvec.Rust } {
+        let a = smallvec.SmallVec2.new<u8>()
+        defer a.release()
+        a.push(1)
+        a.push(2)
+        a.push(3)
+
+        let b = smallvec.SmallVec2.new<u8>()
+        defer b.release()
+        b.push(10)
+
+        let c = smallvec.SmallVec2.new<u8>()
+        defer c.release()
+        c.push(20)
+        c.push(21)
+        c.push(22)
+
+        smallvec.clone_from(mut a, b)
+        assert smallvec_port.listed(a.as_slice()) == [10]
+
+        smallvec.clone_from(mut b, c)
+        assert smallvec_port.listed(b.as_slice()) == [20, 21, 22]
+    }
+}
+
+test "tests::drain_filter" {
+    provide { smallvec.Rust } {
+        let a = smallvec.U8s2.from_slice([1, 2, 3, 4, 5, 6, 7, 8])
+        defer a.release()
+
+        let b = smallvec.U8s2.from_iter(a.drain_filter_all({ x => x % 3 == 0 }))
+        defer b.release()
+
+        assert a.as_slice() == [1, 2, 4, 5, 7, 8]
+        assert b.as_slice() == [3, 6]
+    }
+}
+
+test "tests::max_dont_panic" {
+    provide { smallvec.Rust } {
+        let sv = smallvec.SmallVec2.from_vec<i32>([0])
+        defer sv.release()
+        let _ = sv.get(smallvec_port.usize_max())
+        sv.truncate(smallvec_port.usize_max())
+    }
+}
+
+test "tests::max_remove" {
+    provide { std.test.TrapChild, std.os.Libc, smallvec.Rust } {
+        let sv = smallvec.SmallVec2.from_vec<i32>([0])
+        defer sv.release()
+        assert smallvec_port.panicked({ => let _ = sv.remove(smallvec_port.usize_max()) })?.contains("panicked")
+    }
+}
+
+test "tests::max_swap_remove" {
+    provide { std.test.TrapChild, std.os.Libc, smallvec.Rust } {
+        let sv = smallvec.SmallVec2.from_vec<i32>([0])
+        defer sv.release()
+        assert smallvec_port.panicked({ => let _ = sv.swap_remove(smallvec_port.usize_max()) })?.contains("panicked")
+    }
+}
+
+test "tests::test_insert_out_of_bounds" {
+    provide { std.test.TrapChild, std.os.Libc, smallvec.Rust } {
+        let v = smallvec.SmallVec4.new<i32>()
+        defer v.release()
+        assert smallvec_port.panicked({ => v.insert(10, 6) })?.contains("panicked")
+    }
+}

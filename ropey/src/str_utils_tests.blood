@@ -1,0 +1,40 @@
+/// The tests in `src/str_utils.rs`.
+namespace ropey_port
+
+// Differs: only what stands for the feature `unicode_lines`, which is a default.
+test "str_utils::tests::char_to_line_idx_01" {
+    provide { ropey.Rust } {
+        let text: view str = "\nHello\r\n\rせ\u{b}か\u{c}い. There is something. "
+        {
+            assert ropey.char_to_line_idx(text, 0) == 0
+            assert ropey.char_to_line_idx(text, 1) == 1
+            assert ropey.char_to_line_idx(text, 8) == 2
+            assert ropey.char_to_line_idx(text, 9) == 3
+            assert ropey.char_to_line_idx(text, 11) == 4
+            assert ropey.char_to_line_idx(text, 13) == 5
+            assert ropey.char_to_line_idx(text, 15) == 6
+            assert ropey.char_to_line_idx(text, 23) == 7
+            assert ropey.char_to_line_idx(text, 37) == 8
+            assert ropey.char_to_line_idx(text, 38) == 8
+        }
+    }
+}
+
+// Differs: only what stands for the feature `unicode_lines`, which is a default.
+test "str_utils::tests::line_to_char_idx_01" {
+    provide { ropey.Rust } {
+        let text: view str = "\nHello\r\n\rせ\u{b}か\u{c}い. There is something. "
+        {
+            assert ropey.line_to_char_idx(text, 0) == 0
+            assert ropey.line_to_char_idx(text, 1) == 1
+            assert ropey.line_to_char_idx(text, 2) == 8
+            assert ropey.line_to_char_idx(text, 3) == 9
+            assert ropey.line_to_char_idx(text, 4) == 11
+            assert ropey.line_to_char_idx(text, 5) == 13
+            assert ropey.line_to_char_idx(text, 6) == 15
+            assert ropey.line_to_char_idx(text, 7) == 23
+            assert ropey.line_to_char_idx(text, 8) == 37
+            assert ropey.line_to_char_idx(text, 9) == 37
+        }
+    }
+}
