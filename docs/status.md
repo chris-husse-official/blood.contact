@@ -28,7 +28,7 @@ works, not that the crate's API is complete.
 | `axum` | 0.8.9 | `conformance/web` | `web` (3), `demo/server` | no | not ported |
 | `reqwest` | 0.13.6 | `conformance/web`, `net` | `web` (3), `net` | no | not ported |
 | `hyper` | 1.13.1 | `conformance/net` | none of its own | no | not ported |
-| `serde` and formats | 1.0.230 | `conformance/formats` | `formats` (25), `loose` (4) | yes | not ported |
+| `serde` and formats | 1.0.230 | `conformance/formats` | `formats` (25), `loose` (6) | yes | not ported |
 | `serde_json` | 1.0.157 | `conformance/json`, `formats` | `json` (6), `formats` | yes | not ported |
 | `regex` | 1.13.2 | `regex/bridge`, `conformance/regex` | `regex/` (307), `e2e/regex` (11), `demo/grep` | yes | **307 of 321** |
 | `ropey` | 1.6.1 | `ropey/bridge`, `conformance/rope` | `ropey/` (372), `rope` (11) | yes | **372 of 424** |
