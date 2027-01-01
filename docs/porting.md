@@ -117,8 +117,8 @@ below, and one file of each kind (unit, integration, doc), and lands them. Then 
 | `Some(..)` with a value that has to be moved | both sides as tuples: `(k, value(.Some(move v))) == (1, .Some(10))`. Behind `&&` the value isn't consumed on every path |
 | `assert_eq!(f(), Ok(x))`, `is_err()` | `assert (try f()) == .Ok(x)`, `(try f()) is .Err(_)` |
 | `.unwrap()` | `?` on a `Result`; on an `Option` `is .Some(x)` in an `assert` |
-| `map[&key]`, `&map[1..3]`, `&a \| &b` | a function of the bridge, by hand (gap `operators`) |
-| `IndexMap::from([(1, 2), (3, 4)])`, `collect`, `indexmap!{}` | `indexmap.map_from<i32, i32>([1, 3], [2, 4])` (gap `list-of-pairs`) |
+| `map[&key]`, `&map[1..3]`, `&a \| &b` | `map.index_k(key)`, `a.bitor(b)`: `traits = [Index, BitOr]` in the bridge. `&map[1..3]` needs `unsized-object` |
+| `IndexMap::from([(1, 2), (3, 4)])`, `collect`, `indexmap!{}` | `indexmap.IndexMap.from_iter<i32, i32>([(1, 2), (3, 4)])`: `traits = [FromIterator]` in the bridge |
 | `iter.map(f).filter(g).collect::<Vec<_>>()` | `[f(x) for x in iter if g(x)]` |
 | `iter.count()`, `.all(..)` on a range | `[() for _ in iter].len()`, `[i for i in 0..n].all({ i => .. })` |
 | `(3..9).rev()` | `[11 - i for i in 3..9i32]`: a range has a type by its suffix, and `rev` gives `u64` |

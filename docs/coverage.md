@@ -6,25 +6,28 @@ A test of the crate passes from Blood, or is stopped by a gap, or calls somethin
 
 | Crate | Version | Tests | Pass | Gap | Internal | Rust only | Target | By hand |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| indexmap | 2.15.0 | 248 | 185 | 45 | 1 | 17 | 0 | 58 |
+| indexmap | 2.15.0 | 248 | 185 | 45 | 1 | 17 | 0 | 24 |
 
 `By hand` counts the functions and types in the bridge that `blood::expose` does not make.
 
 ## Gaps
+
+Here it counts those of all bridges, also of crates whose own tests are not ported.
 
 | Gap | Tests | By hand | What is missing |
 |---|---:|---:|---|
 | `unsized-object` | 42 | 0 | An exposed type needs a size: a slice type of the crate that only references lead to (`&Slice<K, V>`) stays out, with everything that returns one. |
 | `borsh` | 2 | 0 | Values of Blood in a format that isn't serde's: `borsh::to_vec(&map)` for a map that holds them. |
 | `equivalent` | 1 | 0 | A lookup by another type of Blood than that of the keys, by the crate's own `Equivalent` or std's `Borrow` (`Pair { .. }` for a tuple). |
-| `trait-parameters` | 0 | 14 | Methods with a parameter `impl Trait` or `R: RangeBounds<usize>`, `I: IntoIterator<Item = T>`, and `collect` of a crate's own iterators. |
-| `operators` | 0 | 10 | Rust's operators: `map[key]`, `map[index]`, `map[a..b]`, `&a | &b`, each a function written by hand. |
+| `other-instances` | 0 | 24 | A type parameter that could be several types of the crate, and nothing says which: `a == b` with another hasher, `index.writer::<TantivyDocument>(bytes)`, `op.layer(layer)`, `col(name)` for `impl Into<Column>`. |
+| `trait-objects` | 0 | 15 | `&dyn Trait` and `Box<dyn Trait>` for a trait of the crate's own, with a type that Blood has as an object: `searcher.search(&dyn Query, ..)`, `Box<dyn Query>` out of a `TermQuery`, `Arc<dyn TableProvider>`, `dyn Array`. |
+| `lists-of-objects` | 0 | 10 | Lists, slices and arrays of objects of Rust: `&[DefaultKey]`, `Vec<Object>`, `[Object; 2]`, and tuples of them as parameters. |
 | `const-generics` | 0 | 9 | Functions for an array of any length, as `get_disjoint_mut<const N: usize>([&K; N])`: by hand, one for each length. |
-| `generic-traits` | 0 | 5 | Methods of a crate's own traits that have type parameters or are implemented for references: `RawEntryApiV1<K, V, S>`, `IntoParallelRefIterator`. |
-| `list-of-pairs` | 0 | 5 | Lists of tuples of a crate's type parameters, both ways: `IndexMap::from([(k, v)])`, `extend`, `collect` into pairs. By hand, with one list for each part. |
+| `collect-borrows` | 0 | 6 | `collect` of an iterator whose items are borrows, where it can't be gone through one by one: rayon's `ParKeys`. By hand, as `cloned().collect()`. |
 | `enum-of-objects` | 0 | 4 | An enum that borrows and has objects in its variants, as `Entry { Occupied(..), Vacant(..) }`: a `match` on it is a function written by hand for each variant. |
-| `other-instances` | 0 | 4 | A method that takes the same type with other parameters: `a.append(&mut b)` or `a == b` with another hasher. |
 | `closure-in-type` | 0 | 2 | A type that holds the closure it was made with: `ExtractIf<'_, K, V, F>`. By hand, everything is taken out in one call. |
-| `conversions` | 0 | 2 | `From` between two of a crate's types, as `IndexedEntry::from(occupied)`: by hand. |
-| `std-collections` | 0 | 2 | `collect` into a collection of the crate, where the items are single values: by hand from a list. |
+| `constants` | 0 | 2 | A `pub const` of a type that is an object, as tantivy's `TEXT` and `STRING`: a function by hand for each. |
+| `object-in-data` | 0 | 2 | A public struct that holds a type with private fields is an object as a whole, so Blood can neither read nor fill in its other fields: `WriteOptions { if_not_changed: Option<Metadata>, append: bool, .. }`. |
 | `borrowed-values` | 0 | 1 | A container of Blood's borrowed texts, as `IndexSet<&str>`: a type of its own for each such instance, filled by a function written by hand. |
+| `code-before-main` | 0 | 1 | Code of a crate that runs before `main` (`#[ctor]`, `inventory::submit!`, `linkme`): it is not in the program, so services that make themselves known that way are missing. |
+| `range-results` | 0 | 1 | A `Range<usize>` as a result, as `Match::range`. By hand, as a tuple of its start and its end. |

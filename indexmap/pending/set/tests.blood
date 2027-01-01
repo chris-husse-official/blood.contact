@@ -81,7 +81,7 @@ test "set::tests::shift_remove_index" {
 
 test "set::tests::sort_unstable_by" {
     provide { indexmap.Rust } {
-        let set = indexmap.set_from<i32>([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+        let set = indexmap.IndexSet.from_iter<i32>([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
         defer set.release()
         set.sort_unstable_by({ a, b => std.Ord.cmp(b, a) })
         assert set.as_slice() == [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
@@ -108,7 +108,7 @@ test "set::tests::drain" {
         let _ = set.insert(2)
         let _ = set.insert(3)
 
-        let drain = indexmap.set_drain(mut set, .Included(0), .Excluded(2))
+        let drain = set.drain(.Included(0), .Excluded(2))
         assert drain.as_slice() == [1, 2]
         drain.release()
 
@@ -119,7 +119,7 @@ test "set::tests::drain" {
 
 test "set::tests::split_off" {
     provide { indexmap.Rust } {
-        let set = indexmap.set_from<i32>([1, 2, 3, 4, 5])
+        let set = indexmap.IndexSet.from_iter<i32>([1, 2, 3, 4, 5])
         defer set.release()
         let split_set = set.split_off(3)
         defer split_set.release()
@@ -134,7 +134,7 @@ test "set::tests::split_off" {
 
 test "set::tests::retain" {
     provide { indexmap.Rust } {
-        let set = indexmap.set_from<i32>([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+        let set = indexmap.IndexSet.from_iter<i32>([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
         defer set.release()
         set.retain({ x => x > 4 })
         assert set.len() == 6
@@ -186,7 +186,7 @@ test "set::tests::sort_by_cached_key" {
 
 test "set::tests::sorted_unstable_by" {
     provide { indexmap.Rust } {
-        let set = indexmap.set_from<i32>([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+        let set = indexmap.IndexSet.from_iter<i32>([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
         defer set.release()
         set.sort_unstable_by({ a, b => std.Ord.cmp(b, a) })
         assert set.as_slice() == [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
@@ -195,7 +195,7 @@ test "set::tests::sorted_unstable_by" {
 
 test "set::tests::get_range" {
     provide { indexmap.Rust } {
-        let set = indexmap.set_from<i32>([1, 2, 3, 4, 5])
+        let set = indexmap.IndexSet.from_iter<i32>([1, 2, 3, 4, 5])
         defer set.release()
         assert set.get_range(.Included(0), .Excluded(3)) is .Some(slice) && slice == [1, 2, 3]
         assert set.get_range(.Included(0), .Excluded(0)) is .Some(slice) && slice.len() == 0

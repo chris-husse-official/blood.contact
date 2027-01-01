@@ -11,11 +11,11 @@ priv fn pairs(mut tape: std.Tape) -> Vec<(i8, i8)> {
 }
 
 priv fn units<T: std.Clone + std.Portable + std.Shareable + std.Storable + std.Eq + std.Hash + std.Ord>(keys: [T]) -> indexmap.IndexMap<T, ()> needs { indexmap.Rust } {
-    indexmap.map_from([key.clone() for key in keys], [() for _ in keys])
+    indexmap.IndexMap.from_iter([(key.clone(), ()) for key in keys])
 }
 
 priv fn map_of(pairs: [(i8, i8)]) -> indexmap.IndexMap<i8, i8> needs { indexmap.Rust } {
-    indexmap.map_from([k for (k, _) in pairs], [v for (_, v) in pairs])
+    indexmap.IndexMap.from_iter<i8, i8>([pair for pair in pairs])
 }
 
 /// Its pairs in order.
@@ -263,20 +263,20 @@ test "tests/quick.rs - drain_full" (seed: u64) {
             for key in insert { let _ = map.insert(key, ()) }
             let copy = map.duplicate()
             defer copy.release()
-            for (key, _) in indexmap.map_drain(mut copy, .Unbounded, .Unbounded) { let _ = map.swap_remove(key) }
+            for (key, _) in copy.drain(.Unbounded, .Unbounded) { let _ = map.swap_remove(key) }
             assert map.is_empty()
         })
     }
 }
 
-priv fn any_bound(mut tape: std.Tape) -> indexmap.Bound {
+priv fn any_bound(mut tape: std.Tape) -> std.Bound<u64> {
     // Half of the numbers are so small that they can be in the map.
     let n = if tape.bool() { tape.pick(120) } else { tape.uint_span(0, indexmap_port.usize_max()) }
     match tape.pick(3) { 0 => .Included(n), 1 => .Excluded(n), _ => .Unbounded }
 }
 
 /// What `Vec::drain` leaves of `keys`, or none if it panics.
-priv fn drained(keys: [u8], start: indexmap.Bound, end: indexmap.Bound) -> Option<Vec<u8>> {
+priv fn drained(keys: [u8], start: std.Bound<u64>, end: std.Bound<u64>) -> Option<Vec<u8>> {
     let first = match start { .Included(n) => n, .Excluded(n) => if n == indexmap_port.usize_max() { return .None } else { n + 1 }, .Unbounded => 0 }
     let after = match end { .Included(n) => if n == indexmap_port.usize_max() { return .None } else { n + 1 }, .Excluded(n) => n, .Unbounded => keys.len() }
     if first > after || after > keys.len() { return .None }
@@ -293,14 +293,14 @@ test "tests/quick.rs - drain_bounds" (seed: u64) {
 
             // First see if `Vec::drain` is happy with this range.
             if drained([k for k in map.keys()], start, end) is .Some(keys) {
-                indexmap.map_drain(mut map, start, end).release()
+                map.drain(start, end).release()
                 // Check that our `drain` matches the same key order.
                 assert [k for k in map.keys()] == keys
                 // Check that hash lookups all work too.
                 assert keys.all({ key => map.contains_key(key) })
             } else {
                 // If `Vec::drain` panicked, so should we.
-                indexmap_port.must_fail({ => indexmap.map_drain(mut map, start, end).release() })
+                indexmap_port.must_fail({ => map.drain(start, end).release() })
             }
         })
     }
@@ -317,9 +317,9 @@ test "tests/quick.rs - extract_if_odd" (seed: u64) {
             let odd = [k for k in map.keys() if k % 2 == 1]
             let even = [k for k in map.keys() if k % 2 != 1]
 
-            let (extracted, _) = indexmap.map_extract_if(mut map, .Unbounded, .Unbounded, indexmap_port.usize_max(), { k, _ => k % 2 == 1 })
+            let extracted = indexmap.map_extract_if(mut map, .Unbounded, .Unbounded, indexmap_port.usize_max(), { k, _ => k % 2 == 1 })
 
-            assert even.all({ k => map.contains_key(k) }) && [k for k in map.keys()] == even && extracted == odd
+            assert even.all({ k => map.contains_key(k) }) && [k for k in map.keys()] == even && [k for (k, _) in extracted] == odd
         })
     }
 }
@@ -336,9 +336,9 @@ test "tests/quick.rs - extract_if_odd_limit" (seed: u64) {
             let (odd, other): (Vec<u8>, Vec<u8>) = ([], [])
             for k in map.keys() { if k % 2 == 1 && odd.len() < limit { odd.push(k) } else { other.push(k) } }
 
-            let (extracted, _) = indexmap.map_extract_if(mut map, .Unbounded, .Unbounded, limit, { k, _ => k % 2 == 1 })
+            let extracted = indexmap.map_extract_if(mut map, .Unbounded, .Unbounded, limit, { k, _ => k % 2 == 1 })
 
-            assert other.all({ k => map.contains_key(k) }) && [k for k in map.keys()] == other && extracted == odd
+            assert other.all({ k => map.contains_key(k) }) && [k for k in map.keys()] == other && [k for (k, _) in extracted] == odd
         })
     }
 }
@@ -369,9 +369,9 @@ test "tests/quick.rs - indexing" (seed: u64) {
     provide { indexmap.Rust } {
         indexmap_port.quick(seed, { mut tape =>
             let insert = u8s(mut tape)
-            let map = indexmap.map_from<u8, u8>(insert.clone(), move insert)
+            let map = indexmap.IndexMap.from_iter<u8, u8>([(x, x) for x in insert])
             defer map.release()
-            let set = indexmap.set_from<u8>([k for k in map.keys()])
+            let set = indexmap.IndexSet.from_iter<u8>([k for k in map.keys()])
             defer set.release()
             assert map.len() == set.len()
 
@@ -379,18 +379,18 @@ test "tests/quick.rs - indexing" (seed: u64) {
             for key in set.iter() {
                 assert map.get_index(i) is .Some((k, v)) && (k, v) == (key, key)
                 assert set.get_index(i) is .Some(k) && k == key
-                assert indexmap.map_at_index(map, i) == key
-                assert indexmap.set_at(set, i) == key
+                assert map.index_usize(i) == key
+                assert set.index_usize(i) == key
 
                 if map.get_index_mut(i) is .Some((_, value)) { value.with({ mut v => v >>= 1 }) } else { std.test.fail_msg("no pair at $i") }
-                indexmap.map_at_index_mut(mut map, i).with({ mut v => v <<= 1 })
+                map.index_mut_usize(i).with({ mut v => v <<= 1 })
                 i += 1
             }
 
             assert [i for i in 0..set.len()].all({ i =>
-                let key: u8 = indexmap.set_at(set, i)
+                let key: u8 = set.index_usize(i)
                 let value = key & 254
-                indexmap.map_at(map, key) == value && indexmap.map_at_index(map, i) == value
+                map.index_k(key) == value && map.index_usize(i) == value
             })
         })
     }
@@ -399,7 +399,7 @@ test "tests/quick.rs - indexing" (seed: u64) {
 test "tests/quick.rs - set_swap_indices" (seed: u64) {
     provide { indexmap.Rust } {
         indexmap_port.quick_or_discard(seed, { mut tape =>
-            let set = indexmap.set_from<u8>(u8s(mut tape))
+            let set = indexmap.IndexSet.from_iter<u8>(u8s(mut tape))
             defer set.release()
             let (a, b) = (any_u8(mut tape).to_u64(), any_u8(mut tape).to_u64())
 
@@ -452,7 +452,7 @@ test "tests/quick.rs - raw_occupied_entry_swap_indices" (seed: u64) {
         indexmap_port.quick_or_discard(seed, { mut tape =>
             swaps_indices(mut tape, { mut map, from, to =>
                 let key = key_at(map, from)
-                if indexmap.raw_occupied(indexmap.raw_entry_mut_v1(mut map).from_key(key)) is .Some(entry) { entry.swap_indices(to) } else { std.test.fail_msg("no entry") }
+                if indexmap.raw_occupied(map.raw_entry_mut_v1().from_key(key)) is .Some(entry) { entry.swap_indices(to) } else { std.test.fail_msg("no entry") }
             })
         })
     }
@@ -461,7 +461,7 @@ test "tests/quick.rs - raw_occupied_entry_swap_indices" (seed: u64) {
 test "tests/quick.rs - set_move_index" (seed: u64) {
     provide { indexmap.Rust } {
         indexmap_port.quick_or_discard(seed, { mut tape =>
-            let set = indexmap.set_from<u8>(u8s(mut tape))
+            let set = indexmap.IndexSet.from_iter<u8>(u8s(mut tape))
             defer set.release()
             let (from, to) = (any_u8(mut tape).to_u64(), any_u8(mut tape).to_u64())
 
@@ -514,7 +514,7 @@ test "tests/quick.rs - raw_occupied_entry_move_index" (seed: u64) {
         indexmap_port.quick_or_discard(seed, { mut tape =>
             moves_index(mut tape, { mut map, from, to =>
                 let key = key_at(map, from)
-                if indexmap.raw_occupied(indexmap.raw_entry_mut_v1(mut map).from_key(key)) is .Some(entry) { entry.move_index(to) } else { std.test.fail_msg("no entry") }
+                if indexmap.raw_occupied(map.raw_entry_mut_v1().from_key(key)) is .Some(entry) { entry.move_index(to) } else { std.test.fail_msg("no entry") }
             })
         })
     }
@@ -534,7 +534,7 @@ test "tests/quick.rs - raw_occupied_entry_shift_insert" (seed: u64) {
     provide { indexmap.Rust } {
         indexmap_port.quick_or_discard(seed, { mut tape =>
             shift_inserts(mut tape, { mut map, i, key =>
-                if indexmap.raw_vacant(indexmap.raw_entry_mut_v1(mut map).from_key(key)) is .Some(entry) {
+                if indexmap.raw_vacant(map.raw_entry_mut_v1().from_key(key)) is .Some(entry) {
                     let (key, value) = entry.shift_insert(i, key, ())
                     key.release()
                     value.release()
@@ -546,7 +546,7 @@ test "tests/quick.rs - raw_occupied_entry_shift_insert" (seed: u64) {
 
 priv fn key_at(map: indexmap.IndexMap<u8, ()>, index: u64) -> u8 needs { indexmap.Rust } {
     let keys = map.keys()
-    let key: u8 = indexmap.key_at(keys, index)
+    let key: u8 = keys.index(index)
     keys.release()
     key
 }
@@ -682,7 +682,7 @@ priv fn are_equivalent<K: std.Clone + std.Portable + std.Shareable + std.Storabl
     iter.release()
     for key in a.keys() { std.test.assert_msg(b.contains(key), "b has not all of a's keys") }
     for key in b.keys_view() { std.test.assert_msg(a.get(key).is_some(), "a has not all of b's keys") }
-    for key in a.keys() { assert b.lookup(key) is .Some(v) && indexmap.map_at(a, key) == v }
+    for key in a.keys() { assert b.lookup(key) is .Some(v) && a.index_k(key) == v }
     true
 }
 
@@ -732,7 +732,7 @@ test "tests/quick.rs - keys_values" (seed: u64) {
             let values = map.values()
             for k in map.keys() {
                 let v: i8 = values.next() ?? 0
-                assert indexmap.map_at(map, k) == v
+                assert map.index_k(k) == v
                 assert !visit.contains_key(k)
                 let _ = visit.insert(k, v)
             }
@@ -827,7 +827,7 @@ test "tests/quick.rs - sort_1" (seed: u64) {
             map.sort_by({ k1, _, k2, _ => std.Ord.cmp(k1, k2) })
 
             // check it contains all the values it should
-            for (key, val) in answer { assert indexmap.map_at(map, key) == val }
+            for (key, val) in answer { assert map.index_k(key) == val }
 
             // check the order
             let mapv = [pair for pair in map.into_iter()]
@@ -894,7 +894,7 @@ test "tests/quick.rs - reverse" (seed: u64) {
             map.reverse()
 
             // check it contains all the values it should
-            for (key, val) in answer { assert indexmap.map_at(map, key) == val }
+            for (key, val) in answer { assert map.index_k(key) == val }
 
             // check the order
             let mapv = [pair for pair in map.into_iter()]

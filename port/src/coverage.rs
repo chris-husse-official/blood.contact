@@ -3,7 +3,8 @@
 use crate::port::{Gaps, Kind, Port};
 use std::fmt::Write as _;
 
-pub fn write(ports: &[Port], gaps: &Gaps) -> String {
+/// `others` is what other bridges have by hand, each with its gap.
+pub fn write(ports: &[Port], others: &[(String, String)], gaps: &Gaps) -> String {
     let mut text = "# Coverage
 
 Made by `just coverage` from the directories of the crates, never by hand. How it is counted is in [porting.md](porting.md).
@@ -23,7 +24,7 @@ A test of the crate passes from Blood, or is stopped by a gap, or calls somethin
                 .join(" | ");
         writeln!(text, "| {} | {} | {row} |", port.name, port.upstream.version).unwrap();
     }
-    text.push_str("\n`By hand` counts the functions and types in the bridge that `blood::expose` does not make.\n\n## Gaps\n\n| Gap | Tests | By hand | What is missing |\n|---|---:|---:|---|\n");
+    text.push_str("\n`By hand` counts the functions and types in the bridge that `blood::expose` does not make.\n\n## Gaps\n\nHere it counts those of all bridges, also of crates whose own tests are not ported.\n\n| Gap | Tests | By hand | What is missing |\n|---|---:|---:|---|\n");
     let mut rows: Vec<_> = gaps
         .iter()
         .map(|(name, gap)| {
@@ -33,7 +34,8 @@ A test of the crate passes from Blood, or is stopped by a gap, or calls somethin
                 .filter(|e| e.kind == Kind::Gap && e.gap == *name)
                 .map(|e| e.tests.len())
                 .sum();
-            let by_hand = ports.iter().flat_map(|p| &p.by_hand).filter(|(_, g)| g == name).count();
+            let by_hand =
+                ports.iter().flat_map(|p| &p.by_hand).chain(others).filter(|(_, g)| g == name).count();
             let state = if gap.text("given_up").is_some() { "Given up for now. " } else { "" };
             (tests, by_hand, name, format!("{state}{}", gap.text("what").unwrap_or("")))
         })
@@ -62,11 +64,12 @@ pub fn fallen(old: &str, ports: &[Port]) -> Vec<String> {
 }
 
 /// Gaps that stop no test and explain no function: closed, or misspelt somewhere.
-pub fn unused<'a>(ports: &[Port], gaps: &'a Gaps) -> Vec<&'a str> {
+pub fn unused<'a>(ports: &[Port], others: &[(String, String)], gaps: &'a Gaps) -> Vec<&'a str> {
     let used = |name: &str| {
-        ports
-            .iter()
-            .any(|p| p.exclusions.iter().any(|e| e.gap == name) || p.by_hand.iter().any(|(_, g)| g == name))
+        others.iter().any(|(_, g)| g == name)
+            || ports.iter().any(|p| {
+                p.exclusions.iter().any(|e| e.gap == name) || p.by_hand.iter().any(|(_, g)| g == name)
+            })
     };
     gaps.keys().map(String::as_str).filter(|name| !used(name)).collect()
 }
@@ -118,18 +121,21 @@ mod tests {
 
     #[test]
     fn rows() {
-        let text = write(&[port(3)], &gaps());
+        let text = write(&[port(3)], &[], &gaps());
         assert!(text.contains("| a | 1.0.0 | 0 | 3 | 2 | 0 | 0 | 0 | 1 |\n"), "{text}");
         assert!(
             text.contains("| `g` | 2 | 0 | No g |\n| `h` | 0 | 1 | Given up for now. No h |\n"),
             "{text}"
         );
-        assert_eq!(unused(&[port(3)], &gaps()), ["i"]);
+        assert_eq!(unused(&[port(3)], &[], &gaps()), ["i"]);
+        let others = [("x".to_string(), "i".to_string()), ("y".to_string(), "i".to_string())];
+        assert!(write(&[port(3)], &others, &gaps()).contains("| `i` | 0 | 2 | No i |\n"));
+        assert_eq!(unused(&[port(3)], &others, &gaps()), [""; 0]);
     }
 
     #[test]
     fn a_fall_is_seen() {
-        let old = write(&[port(3)], &gaps());
+        let old = write(&[port(3)], &[], &gaps());
         assert_eq!(fallen(&old, &[port(3)]), [""; 0]);
         assert_eq!(fallen(&old, &[port(2)]), ["a: 2 tests pass, and 3 did before"]);
         assert_eq!(fallen(&old, &[]), ["a: 0 tests pass, and 3 did before"]);

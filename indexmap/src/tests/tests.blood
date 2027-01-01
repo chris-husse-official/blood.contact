@@ -2,7 +2,7 @@ namespace indexmap_port.tests
 
 test "tests/tests.rs - test_sort" {
     provide { indexmap.Rust } {
-        let m = indexmap.map_from<i32, i32>([1, 7, 2, 3], [2, 1, 2, 3])
+        let m = indexmap.IndexMap.from_iter<i32, i32>([(1, 2), (7, 1), (2, 2), (3, 3)])
 
         assert [pair for pair in m.sorted_by({ _k1, v1, _k2, v2 => std.Ord.cmp(v1, v2) })] == [(7, 1), (1, 2), (2, 2), (3, 3)]
     }
@@ -10,7 +10,7 @@ test "tests/tests.rs - test_sort" {
 
 test "tests/tests.rs - test_sort_set" {
     provide { indexmap.Rust } {
-        let s = indexmap.set_from<i32>([1, 7, 2, 3])
+        let s = indexmap.IndexSet.from_iter<i32>([1, 7, 2, 3])
 
         assert [v for v in s.sorted_by({ v1, v2 => std.Ord.cmp(v1, v2) })] == [1, 2, 3, 7]
     }

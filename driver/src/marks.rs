@@ -342,11 +342,6 @@ fn named_traits(tcx: TyCtxt<'_>, item: LocalDefId, names: Option<Vec<Ident>>) ->
             );
             return error(name, message);
         };
-        // The first one is `Self`.
-        if tcx.generics_of(found).own_params.len() > 1 {
-            let message = format!("`{name}` has parameters of its own, and nothing here says what they are");
-            return error(name, message);
-        }
         Some(found)
     };
     names.into_iter().flatten().filter_map(find).collect()

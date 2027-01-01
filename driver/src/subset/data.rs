@@ -539,8 +539,8 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         let refused = if erased::parameter(tcx, ty).is_some() {
             Some(
-                "is a value of Blood, which crosses alone, in an `Option`, a tuple or an array, and in a `Vec` or a slice \
-                 that holds nothing else: make a list of its own for each part",
+                "is a value of Blood, which crosses alone, in an `Option`, a tuple or an array, and in a `Vec` of those by \
+                 value: a struct or a map that holds one does not cross",
             )
         } else if adt.is_union() {
             Some("is a union")

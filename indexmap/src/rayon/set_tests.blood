@@ -19,18 +19,18 @@ test "rayon::set::tests::insert_order" {
 
         for elt in insert { let _ = set.insert(elt) }
 
-        assert indexmap.set_par_iter(set).count() == set.len()
-        assert indexmap.set_par_iter(set).count() == insert.len()
+        assert set.par_iter().count() == set.len()
+        assert set.par_iter().count() == insert.len()
         let state = std.sync.Shared.new(InSetOrder { insert: insert.clone(), set: set.duplicate(), equal: Atomic.new(0u64) })
         defer release_set(move state)
-        indexmap.set_par_iter(set).enumerate().for_each_with_end(state.share(), { move state => release_set(move state) }, { state, item =>
+        set.par_iter().enumerate().for_each_with_end(state.share(), { move state => release_set(move state) }, { state, item =>
             std.sync.Shared.with(state) { state =>
                 let (i, b) = item
                 if state.insert[i] == b { let _ = state.equal.fetch_add(1, .Relaxed) }
             }
         })
         assert std.sync.Shared.with(state, { state => state.equal.load(.Relaxed) }) == insert.len()
-        indexmap.set_par_iter(set).enumerate().for_each_with_end(state.share(), { move state => release_set(move state) }, { state, item =>
+        set.par_iter().enumerate().for_each_with_end(state.share(), { move state => release_set(move state) }, { state, item =>
             std.sync.Shared.with(state) { state =>
                 let (i, v) = item
                 if state.set.get_index(i) is .Some(value) && value == v { let _ = state.equal.fetch_add(1, .Relaxed) }
@@ -53,7 +53,7 @@ test "rayon::set::tests::partial_eq_and_eq" {
         let _ = set_b.insert(3)
         assert !set_a.par_eq(set_b)
 
-        let set_c = indexmap.set_from_par_iter(indexmap.set_into_par_iter(move set_b))
+        let set_c = indexmap.IndexSet.from_par_iter((move set_b).into_par_iter().collect())
         defer set_c.release()
         assert !set_a.par_eq(set_c)
         assert !set_c.par_eq(set_a)
@@ -63,21 +63,21 @@ test "rayon::set::tests::partial_eq_and_eq" {
 test "rayon::set::tests::extend" {
     provide { indexmap.Rust } {
         let set = indexmap.IndexSet.new<i32>()
-        indexmap.set_par_extend(mut set, [1, 2, 3, 4])
-        indexmap.set_par_extend(mut set, [5, 6])
-        assert indexmap.set_into_par_iter_collect(move set) == [1, 2, 3, 4, 5, 6]
+        set.par_extend([1, 2, 3, 4])
+        set.par_extend([5, 6])
+        assert (move set).into_par_iter().collect() == [1, 2, 3, 4, 5, 6]
     }
 }
 
 test "rayon::set::tests::comparisons" {
     provide { indexmap.Rust } {
-        let set_a = indexmap.set_from<i32>([i for i in 0..3i32])
+        let set_a = indexmap.IndexSet.from_iter<i32>([i for i in 0..3i32])
         defer set_a.release()
-        let set_b = indexmap.set_from<i32>([i for i in 3..6i32])
+        let set_b = indexmap.IndexSet.from_iter<i32>([i for i in 3..6i32])
         defer set_b.release()
-        let set_c = indexmap.set_from<i32>([i for i in 0..6i32])
+        let set_c = indexmap.IndexSet.from_iter<i32>([i for i in 0..6i32])
         defer set_c.release()
-        let set_d = indexmap.set_from<i32>([i for i in 3..9i32])
+        let set_d = indexmap.IndexSet.from_iter<i32>([i for i in 3..9i32])
         defer set_d.release()
 
         assert !set_a.par_is_disjoint(set_a)
@@ -111,13 +111,13 @@ priv fn check(move v1: Vec<i32>, v2: [i32]) needs { std.test.Asserts } { assert 
 
 test "rayon::set::tests::iter_comparisons" {
     provide { indexmap.Rust } {
-        let set_a = indexmap.set_from<i32>([i for i in 0..3i32])
+        let set_a = indexmap.IndexSet.from_iter<i32>([i for i in 0..3i32])
         defer set_a.release()
-        let set_b = indexmap.set_from<i32>([i for i in 3..6i32])
+        let set_b = indexmap.IndexSet.from_iter<i32>([i for i in 3..6i32])
         defer set_b.release()
-        let set_c = indexmap.set_from<i32>([i for i in 0..6i32])
+        let set_c = indexmap.IndexSet.from_iter<i32>([i for i in 0..6i32])
         defer set_c.release()
-        let set_d = indexmap.set_from<i32>([11 - i for i in 3..9i32])
+        let set_d = indexmap.IndexSet.from_iter<i32>([11 - i for i in 3..9i32])
         defer set_d.release()
 
         check(indexmap.par_difference_collect(set_a.par_difference(set_a)), [])

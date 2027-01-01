@@ -5,7 +5,7 @@ test "tests/quick.rs - select_nth_unstable" (seed: u64) {
         indexmap_port.quick(seed, { mut tape =>
             let keyvals = indexmap_port.list(mut tape, 1000, { mut tape => (tape.int_span(-128, 127).to_i8(), tape.int_span(-128, 127).to_i8()) })
             if !keyvals.is_empty() {
-                let map = indexmap.map_from<i8, i8>([k for (k, _) in keyvals], [v for (_, v) in keyvals])
+                let map = indexmap.IndexMap.from_iter<i8, i8>([pair for pair in keyvals])
                 defer map.release()
 
                 let idx = tape.uint_span(0, indexmap_port.usize_max()) % map.len()
@@ -17,7 +17,7 @@ test "tests/quick.rs - select_nth_unstable" (seed: u64) {
 
                 let keys = map.keys()
                 defer keys.release()
-                let idx_key: i8 = indexmap.key_at(keys, idx)
+                let idx_key: i8 = keys.index(idx)
                 for i in 0..idx {
                     let fst: i8 = keys.next() ?? 0
                     assert fst <= idx_key

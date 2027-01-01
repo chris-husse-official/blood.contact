@@ -841,8 +841,10 @@ pub fn needs<'tcx>(tcx: TyCtxt<'tcx>, bounds: &[Clause<'tcx>]) -> Result<Needs, 
                     return Err(format!("it needs `{}`, which is too deep to follow", of.trait_ref));
                 } else {
                     // An `impl` for other types that says more about these.
-                    let of_trait = tcx.erase_and_anonymize_regions(of.trait_ref);
                     let env = generic::without_bounds();
+                    // `Self::Item` in the bound of a trait's method, say.
+                    let of_trait = tcx.erase_and_anonymize_regions(of.trait_ref);
+                    let of_trait = tcx.try_normalize_erasing_regions(env, of_trait).unwrap_or(of_trait);
                     match tcx.codegen_select_candidate(env.as_query_input(of_trait)) {
                         Ok(rustc_middle::traits::ImplSource::UserDefined(by)) => {
                             let more = tcx.predicates_of(by.impl_def_id).instantiate(tcx, by.args);
@@ -989,12 +991,18 @@ pub fn spelled(name: &str) -> &'static str {
     }
 }
 
-/// How a call names the new parameters among those that `item` has itself, if it has some: `::<.., _>`.
+/// How a call names the parameters that `item` has itself, if it has to: `::<.., _>`. The new ones have a name, and nothing
+/// else says which list a result is that could be any.
 pub fn named_in_call<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, args: GenericArgsRef<'tcx>) -> String {
     let own = tcx.generics_of(item).own_params.iter();
     let of = own.filter_map(|p| match p.kind {
         ty::GenericParamDefKind::Type { synthetic: false, .. } => {
-            Some(parameter(tcx, args[p.index as usize].expect_ty()).map(path))
+            let ty = args[p.index as usize].expect_ty();
+            let is_list = matches!(ty.kind(), ty::Adt(adt, _) if tcx.is_diagnostic_item(sym::Vec, adt.did()));
+            let signature = tcx.fn_sig(item).instantiate_identity().skip_binder();
+            let is_used = |ty: &Ty<'tcx>| ty.walk().any(|part| part.as_type().is_some_and(|ty| ty.is_param(p.index)));
+            let is_chosen = is_list && !signature.inputs().iter().any(is_used);
+            Some(parameter(tcx, ty).map(path).or(is_chosen.then(|| "rt::vec::Vec<_>".into())))
         }
         _ => None,
     });

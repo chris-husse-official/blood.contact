@@ -2,7 +2,7 @@ namespace indexmap_port
 
 test "src/map.rs - map::IndexMap<K,V,S>::pop_if (line 1169)" {
     provide { indexmap.Rust } {
-        let map = indexmap.map_from<i32, u32>([1, 2, 3, 4], ['a', 'b', 'c', 'd'])
+        let map = indexmap.IndexMap.from_iter<i32, u32>([(1, 'a'), (2, 'b'), (3, 'c'), (4, 'd')])
         defer map.release()
 
         assert map.pop_if({ key, _value => key % 2 == 0 }) == .Some((4, 'd'))

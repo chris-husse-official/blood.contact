@@ -14,6 +14,6 @@ test "src/../README.md - ReadmeDoctests (line 22)" {
         // Entries can also be reached by their insertion index.
         assert map.get_index_of("a") == .Some(1)
         assert map.get_index(1) is .Some((k, v)) && (k, v) == ("a", 10)
-        assert indexmap.map_at_index(map, 1) == 10
+        assert map.index_usize(1) == 10
     }
 }

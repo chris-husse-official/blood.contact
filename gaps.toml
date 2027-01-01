@@ -6,7 +6,7 @@
 
 [unsized-object]
 what = "An exposed type needs a size: a slice type of the crate that only references lead to (`&Slice<K, V>`) stays out, with everything that returns one."
-needs = "The driver takes a type for an object only if a pointer to it is one word (driver/src/subset). A borrow of an unsized type needs two, as `&str` and `&[T]` have already; its methods take `&self` as those two words. `Box<Slice<K, V>>` is an owned one. `Index` with ranges comes with it (`operators`)."
+needs = "The driver takes a type for an object only if a pointer to it is one word (driver/src/subset). A borrow of an unsized type needs two, as `&str` and `&[T]` have already; its methods take `&self` as those two words. `Box<Slice<K, V>>` is an owned one. `Index` with ranges comes with it: `index_range` is left out for its result alone."
 case = "Rust: `#[blood::expose] pub type MapSlice<K, V> = indexmap::map::Slice<K, V>;`. Blood: `map.as_slice().len()`."
 
 [equivalent]
@@ -19,25 +19,15 @@ what = "Values of Blood in a format that isn't serde's: `borsh::to_vec(&map)` fo
 needs = "`BorshSerialize` and `BorshDeserialize` for a value of Blood in driver/src/erased.rs, as serde's traits are there. What it does for serde with a Blood type's `std.serde` plan could do this too: borsh is the fields in their order, without names."
 case = "Rust: `borsh::to_vec(&map)` with `IndexMap<K, V>` whose keys and values are Blood's."
 
-[operators]
-what = "Rust's operators: `map[key]`, `map[index]`, `map[a..b]`, `&a | &b`, each a function written by hand."
-needs = "The traits in std::ops are generic over the other side and are implemented for references, so `traits = [Index]` finds more than one. A name for each implementation would do, as in `ops = [at = Index<&K>, at_index = Index<usize>]`."
-case = "Rust: `impl<K, V> Index<usize> for IndexMap<K, V>`. Blood: `map.at_index(1)`."
-
-[list-of-pairs]
-what = "Lists of tuples of a crate's type parameters, both ways: `IndexMap::from([(k, v)])`, `extend`, `collect` into pairs. By hand, with one list for each part."
-needs = "`Vec<(K, V)>` with two types of Blood in it: Blood's tuple has the layout of its own compiler, and Rust's of rustc, so the list can't be lent or handed over as it is. The parts could be copied value by value, as a map in a result is."
-case = "Rust: `pub fn from<K: Hash + Eq, V>(pairs: Vec<(K, V)>) -> IndexMap<K, V>`. Blood: `from([(1, \"a\")])`."
-
 [other-instances]
-what = "A method that takes the same type with other parameters: `a.append(&mut b)` or `a == b` with another hasher."
-needs = "A generic parameter that isn't a type of Blood's but of Rust's (`S2`): the list of the exposed names for this type would say which there are. `generic: expose it through a free function` is what the driver says now."
-case = "Rust: `fn append<S2>(&mut self, other: &mut IndexMap<K, V, S2>)`. Blood: `a.append(mut b)`."
+what = "A type parameter that could be several types of the crate, and nothing says which: `a == b` with another hasher, `index.writer::<TantivyDocument>(bytes)`, `op.layer(layer)`, `col(name)` for `impl Into<Column>`."
+needs = "The driver shows a parameter only where one type is the obvious one: a text, a list, a closure, a value of Blood's (driver/src/subset/fills.rs), or the exposed type that fits. A mark could name the type: `expose(with(writer(D = TantivyDocument)))`, and give a method for each of several. For operators, `traits = [PartialEq]` looks at one `impl` for each header (driver/src/subset/instances.rs), and this one fits for every `S2`."
+case = "Rust: `impl Index { pub fn writer<D: Document>(&self, bytes: usize) -> Result<IndexWriter<D>> }`. Blood: `index.writer(50_000_000)`."
 
-[trait-parameters]
-what = "Methods with a parameter `impl Trait` or `R: RangeBounds<usize>`, `I: IntoIterator<Item = T>`, and `collect` of a crate's own iterators."
-needs = "The driver makes no choice for a type parameter that isn't Blood's. For std's traits there is one good choice each: a pair of `Bound`s for `RangeBounds`, `Vec<T>` for `IntoIterator<Item = T>`; and `collect` into `Vec`."
-case = "Rust: `fn drain<R: RangeBounds<usize>>(&mut self, range: R) -> Drain<'_, K, V>`. Blood: `map.drain(.Included(1), .Unbounded)`."
+[collect-borrows]
+what = "`collect` of an iterator whose items are borrows, where it can't be gone through one by one: rayon's `ParKeys`. By hand, as `cloned().collect()`."
+needs = "`Vec<&K>` is no list that Blood has. With `K: Clone` a copy of each would do: `collect` into `Vec<K>` where the items are `&K`, which needs a wrapper that says `cloned()` in between."
+case = "Rust: `map.par_keys().collect::<Vec<_>>()`. Blood: `map.par_keys().collect()`."
 
 [closure-in-type]
 what = "A type that holds the closure it was made with: `ExtractIf<'_, K, V, F>`. By hand, everything is taken out in one call."
@@ -53,21 +43,6 @@ case = "Rust: `pub fn firsts<const N: usize>(list: &[u64]) -> [u64; N]`."
 what = "An enum that borrows and has objects in its variants, as `Entry { Occupied(..), Vacant(..) }`: a `match` on it is a function written by hand for each variant."
 needs = "It is an object now, since it has a lifetime. With objects in all its variants it can cross as an enum of Blood's that holds them, as an `Option` of an object does."
 case = "Rust: `pub type Entry<'a, K, V> = map::Entry<'a, K, V>;`. Blood: `match map.entry(k) { .Occupied(e) => .., .Vacant(e) => .. }`."
-
-[conversions]
-what = "`From` between two of a crate's types, as `IndexedEntry::from(occupied)`: by hand."
-needs = "`From<T>` is generic, so `traits = [From]` says nothing. The exposed types of the crate say which `T` there are."
-case = "Rust: `impl From<OccupiedEntry<'_, K, V>> for IndexedEntry<'_, K, V>`."
-
-[generic-traits]
-what = "Methods of a crate's own traits that have type parameters or are implemented for references: `RawEntryApiV1<K, V, S>`, `IntoParallelRefIterator`."
-needs = "`traits = [..]` takes a trait without parameters. With the parameters written out (`traits = [RawEntryApiV1<K, V, RandomState>]`) there is one implementation to look at."
-case = "Rust: `impl<K, V, S> RawEntryApiV1<K, V, S> for IndexMap<K, V, S>`. Blood: `map.raw_entry_v1()`."
-
-[std-collections]
-what = "`collect` into a collection of the crate, where the items are single values: by hand from a list."
-needs = "`FromIterator<T>` and `From<Vec<T>>` of an exposed type could give it a constructor `from`, as `Default` gives it `default`."
-case = "Rust: `impl<T: Hash + Eq> FromIterator<T> for IndexSet<T>`. Blood: `indexmap.IndexSet.from([1, 2])`."
 
 [borrowed-values]
 what = "A container of Blood's borrowed texts, as `IndexSet<&str>`: a type of its own for each such instance, filled by a function written by hand."

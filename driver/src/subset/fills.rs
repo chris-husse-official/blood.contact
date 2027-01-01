@@ -50,33 +50,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         Some(self.filled(method, args, t.elements.len(), &of_type).ok_or(super::NOT_FILLED.into()))
     }
 
-    /// The methods of the traits that the mark of `t` names, each with what it calls `Self` and its parameters.
-    pub(super) fn methods_of_traits(
-        &self,
-        t: &ExposedType,
-    ) -> Vec<(&'tcx ty::AssocItem, Result<GenericArgsRef<'tcx>, String>)> {
-        let tcx = self.tcx;
-        let items = t.traits.iter().flat_map(|of| tcx.associated_items(*of).in_definition_order());
-        let args = |method: DefId| {
-            let lifetime = |of| {
-                let kind = ty::LateParamRegionKind::Named(of);
-                GenericArg::from(ty::Region::new_late_param(tcx, method, kind))
-            };
-            let of_type = erased::arguments(tcx, t.named(), |_| erased::WORDS, |p| lifetime(p.def_id));
-            let ty = tcx.type_of(t.named()).instantiate(tcx, of_type);
-            let args = GenericArgs::for_item(tcx, method, |p, _| match p.kind {
-                _ if p.index == 0 => ty.into(),
-                GenericParamDefKind::Lifetime => lifetime(p.def_id),
-                _ => tcx.mk_param_from_def(p),
-            });
-            let has_types = tcx.generics_of(method).own_requires_monomorphization();
-            let why = if has_types { super::NOT_FILLED } else { "its bounds do not hold for this type" };
-            self.filled(method, args, t.elements.len(), &[]).ok_or(why.to_string())
-        };
-        items.filter(|item| item.is_fn()).map(|item| (item, args(item.def_id))).collect()
-    }
-
-    /// The same for a free function.
+    /// The same for a free function, which has no type.
     pub(super) fn function_arguments(&self, item: DefId) -> Result<GenericArgsRef<'tcx>, String> {
         let args = GenericArgs::identity_for_item(self.tcx, item);
         self.filled(item, args, 0, &[]).ok_or_else(|| match self.unknown_bound(item) {
@@ -112,7 +86,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 
     /// `args` with a type for each parameter that `item` has itself. One is a new parameter for Blood if it can be:
     /// they have the numbers from `count` on.
-    fn filled(
+    pub(super) fn filled(
         &self,
         item: DefId,
         args: GenericArgsRef<'tcx>,
@@ -129,39 +103,50 @@ impl<'tcx> Collector<'_, 'tcx> {
             return None;
         }
         let mut found: Vec<Vec<Ty<'tcx>>> = vec![Vec::new()];
+        let with = |types: &[Ty<'tcx>]| {
+            let mut types = types.iter();
+            GenericArgs::for_item(tcx, item, |p, _| {
+                let own = own.iter().filter(is_type).find(|o| o.index == p.index);
+                own.and_then(|_| types.next()).map_or(args[p.index as usize], |ty| (*ty).into())
+            })
+        };
         for p in own.iter().filter(is_type) {
-            // Numbers without gaps: a parameter that Rust fills has none.
-            let known = self.candidates(item, args, p, of_type);
-            // A text that only has to be written somewhere is lent, and not moved.
-            let text_first =
-                known.first().is_some_and(|ty| *ty == tcx.types.str_) && self.is_written(item, p);
             found = (found.iter())
                 .flat_map(|some| {
+                    // What one can be may depend on those in front of it, as in `range<T, R: RangeBounds<T>>`.
+                    let known = self.candidates(item, with(some), p, of_type);
+                    // A text that only has to be written somewhere is lent, and not moved.
+                    let text_first = known.first().is_some_and(|ty| *ty == tcx.types.str_)
+                        && self.is_written(item, p);
+                    // Numbers without gaps: a parameter that Rust fills has none.
                     let number = |ty: &&Ty<'tcx>| erased::parameter(tcx, **ty).is_some_and(|n| n >= count);
                     let number = count + some.iter().filter(number).count();
                     let is_copy = erased::is_copy(tcx, item, p.index);
                     let new = erased::stand_in(tcx, erased::WORDS, number, is_copy);
-                    let all = if text_first {
-                        known.iter().copied().chain([new]).collect::<Vec<_>>()
+                    let all: Vec<_> = if text_first {
+                        known.into_iter().chain([new]).collect()
                     } else {
-                        std::iter::once(new).chain(known.iter().copied()).collect()
+                        std::iter::once(new).chain(known).collect()
                     };
                     all.into_iter().map(|ty| [&some[..], &[ty]].concat())
                 })
                 .take(TRIES)
                 .collect();
         }
-        let with = |types: Vec<Ty<'tcx>>| {
-            let mut types = types.into_iter();
-            GenericArgs::for_item(tcx, item, |p, _| {
-                if own.iter().filter(is_type).any(|o| o.index == p.index) {
-                    types.next().expect("one for each").into()
-                } else {
-                    args[p.index as usize]
-                }
-            })
-        };
-        found.into_iter().map(with).find(|args| erased::holds(tcx, item, args))
+        let fitting: Vec<_> =
+            found.iter().map(|types| with(types)).filter(|args| erased::holds(tcx, item, args)).collect();
+        fitting.iter().find(|args| self.has_known_types(item, args)).or(fitting.first()).copied()
+    }
+
+    /// Whether the arguments have no instance of an exposed type that Blood has no name for: for `&mut IndexMap<K, V, S2>`
+    /// it is better to find an `S2` that gives one than to take any.
+    fn has_known_types(&self, item: DefId, args: GenericArgsRef<'tcx>) -> bool {
+        let inputs = self.tcx.fn_sig(item).instantiate(self.tcx, args).skip_binder().inputs();
+        let mut parts = inputs.iter().flat_map(|ty| ty.walk()).filter_map(|part| part.as_type());
+        parts.all(|ty| match ty.ty_adt_def() {
+            Some(adt) => self.types.iter().all(|t| t.item != adt.did()) || self.exposed_with(ty).is_some(),
+            None => true,
+        })
     }
 
     /// Whether an argument is a `p` itself or an `Option` of one, of which `item` wants nothing but the text.
@@ -195,8 +180,27 @@ impl<'tcx> Collector<'_, 'tcx> {
         let is_it = |ty: Ty<'tcx>| ty.is_param(p.index);
         let signature = tcx.liberate_late_bound_regions(item, tcx.fn_sig(item).instantiate_identity());
         let uses = |ty: Ty<'tcx>| ty.walk().filter_map(|part| part.as_type()).filter(|ty| is_it(*ty)).count();
+        let bounds = tcx.predicates_of(item).instantiate(tcx, args).predicates;
+        // The one type of which a range is.
+        let is_of_range = bounds.iter().any(|bound| match bound.kind().skip_binder() {
+            ClauseKind::Trait(of) => {
+                tcx.is_diagnostic_item(sym::RangeBounds, of.def_id())
+                    && signature.inputs().contains(&of.self_ty())
+                    && of.trait_ref.args.types().nth(1).is_some_and(is_it)
+            }
+            _ => false,
+        });
         // The wrapper names no parameter: the compiler has to see from the arguments what it is.
-        if signature.inputs().iter().all(|ty| uses(*ty) == 0) {
+        // A result that can be any collection of the items, as that of `collect`, is a list of them.
+        if signature.inputs().iter().all(|ty| uses(*ty) == 0) && is_it(signature.output()) {
+            let of = bounds.iter().filter_map(|bound| match bound.kind().skip_binder() {
+                ClauseKind::Trait(of) if is_it(of.self_ty()) => of.trait_ref.args.types().nth(1),
+                _ => None,
+            });
+            let of = of.map(|of| generic::normalized(tcx, item, of)).filter(|of| is_owned(*of));
+            return of.filter_map(|of| self.list_of(of)).collect();
+        }
+        if signature.inputs().iter().all(|ty| uses(*ty) == 0) && !is_of_range {
             return Vec::new();
         }
         let string = tcx.type_of(tcx.lang_items().string().expect("there is one")).instantiate_identity();
@@ -207,7 +211,6 @@ impl<'tcx> Collector<'_, 'tcx> {
                 found.push(*ty);
             }
         }
-        let bounds = tcx.predicates_of(item).instantiate(tcx, args).predicates;
         let is_bound = bounds.iter().any(|bound| match bound.kind().skip_binder() {
             ClauseKind::TypeOutlives(of) => is_it(of.0),
             _ => false,
@@ -225,12 +228,6 @@ impl<'tcx> Collector<'_, 'tcx> {
             found.extend(is_alone.then(|| Ty::new_imm_ref(tcx, for_call, tcx.types.str_)));
             found.push(string);
         };
-        let new_list = |of: Ty<'tcx>| -> Option<Ty<'tcx>> {
-            let vec = tcx.get_diagnostic_item(sym::Vec)?;
-            let global = tcx.lang_items().global_alloc_ty()?;
-            let args = [GenericArg::from(of), tcx.type_of(global).instantiate_identity().into()];
-            Some(Ty::new_adt(tcx, tcx.adt_def(vec), tcx.mk_args(&args)))
-        };
         for bound in &bounds {
             match bound.kind().skip_binder() {
                 ClauseKind::Trait(of) if is_it(of.self_ty()) => {
@@ -243,10 +240,17 @@ impl<'tcx> Collector<'_, 'tcx> {
                             ty::Slice(of) => {
                                 found.push(target);
                                 found.extend(is_alone.then(|| Ty::new_imm_ref(tcx, for_call, target)));
-                                found.extend(new_list(of));
+                                found.extend(self.list_of(of));
                             }
                             _ => text(&mut found),
                         },
+                        // Where it starts and where it ends.
+                        Some(of) if named(sym::RangeBounds) => {
+                            let end = super::bound_type(tcx).map(|bound| {
+                                Ty::new_adt(tcx, tcx.adt_def(bound), tcx.mk_args(&[of.into()]))
+                            });
+                            found.extend(end.map(|end| Ty::new_tup(tcx, &[end, end])));
+                        }
                         None if named(sym::ToString) || named(sym::Display) => text(&mut found),
                         // An address, a name or a URL of some library: a text, if that is one.
                         None if !is_general(tcx, of.def_id()) => text(&mut found),
@@ -254,19 +258,32 @@ impl<'tcx> Collector<'_, 'tcx> {
                     }
                 }
                 ClauseKind::Projection(of)
-                    if is_it(of.self_ty())
-                        && tcx.is_diagnostic_item(sym::IntoIterator, tcx.parent(of.def_id())) =>
+                    // Anything with these items: a list, if that is one.
+                    if is_it(of.self_ty()) =>
                 {
-                    found.extend(of.term.as_type().and_then(new_list));
+                    found.extend(of.term.as_type().and_then(|of| self.list_of(of)));
                 }
                 _ => {}
             }
         }
         let is_short = |ty: &Ty<'tcx>| matches!(ty.kind(), ty::Ref(lifetime, ..) if is_for_call(*lifetime));
-        let has_lifetime = |ty: &Ty<'tcx>| ty.walk().any(|part| part.as_region().is_some());
-        found.retain(|ty| !ty.has_param() && !ty.has_aliases() && (is_short(ty) || !has_lifetime(ty)));
+        found.retain(|ty| is_owned(*ty) || is_short(ty) && !ty.has_param() && !ty.has_aliases());
         found
     }
+
+    /// `Vec<of>`
+    fn list_of(&self, of: Ty<'tcx>) -> Option<Ty<'tcx>> {
+        let tcx = self.tcx;
+        let vec = tcx.get_diagnostic_item(sym::Vec)?;
+        let global = tcx.lang_items().global_alloc_ty()?;
+        let args = [GenericArg::from(of), tcx.type_of(global).instantiate_identity().into()];
+        Some(Ty::new_adt(tcx, tcx.adt_def(vec), tcx.mk_args(&args)))
+    }
+}
+
+/// Whether nothing of the type is open, and it has no lifetime.
+fn is_owned(ty: Ty<'_>) -> bool {
+    !ty.has_param() && !ty.has_aliases() && !ty.walk().any(|part| part.as_region().is_some())
 }
 
 /// Whether the trait says what a value can do, and nothing about what it means. Of the traits of `std`, only the one for

@@ -44,7 +44,7 @@ pub fn doc(searcher: &Searcher, address: DocAddress) -> Result<TantivyDocument, 
 
 /// `document.get_first(field)`, as a value of its own.
 ///
-/// By hand: generic-traits.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn first(document: &TantivyDocument, field: Field) -> Option<OwnedValue> {
     document.get_first(field).map(OwnedValue::from)
@@ -52,7 +52,7 @@ pub fn first(document: &TantivyDocument, field: Field) -> Option<OwnedValue> {
 
 /// The text of `document.get_first(field)`.
 ///
-/// By hand: generic-traits.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn first_text(document: &TantivyDocument, field: Field) -> Option<&str> {
     document.get_first(field)?.as_str()
@@ -60,7 +60,7 @@ pub fn first_text(document: &TantivyDocument, field: Field) -> Option<&str> {
 
 /// `document.field_values()`.
 ///
-/// By hand: generic-traits.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn values(document: &TantivyDocument) -> Vec<(Field, OwnedValue)> {
     document.field_values().map(|(field, value)| (field, value.into())).collect()
@@ -68,7 +68,7 @@ pub fn values(document: &TantivyDocument) -> Vec<(Field, OwnedValue)> {
 
 /// What `doc!` does with pairs.
 ///
-/// By hand: generic-traits.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn document(values: Vec<(Field, OwnedValue)>) -> TantivyDocument {
     let mut document = TantivyDocument::new();
@@ -78,7 +78,7 @@ pub fn document(values: Vec<(Field, OwnedValue)>) -> TantivyDocument {
 
 /// A document out of any value with the names of the fields, through serde.
 ///
-/// By hand: generic-traits.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn document_of<T: Serialize>(schema: &Schema, value: &T) -> Result<TantivyDocument, String> {
     let json = serde_json::to_string(value).map_err(|e| e.to_string())?;
@@ -87,7 +87,7 @@ pub fn document_of<T: Serialize>(schema: &Schema, value: &T) -> Result<TantivyDo
 
 /// What is stored of a document as any value that has a list for each field, as a document can have several values for one.
 ///
-/// By hand: generic-traits.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn value_of<T: DeserializeOwned>(schema: &Schema, document: &TantivyDocument) -> Result<T, String> {
     serde_json::from_str(&document.to_json(schema)).map_err(|e| e.to_string())
@@ -95,7 +95,7 @@ pub fn value_of<T: DeserializeOwned>(schema: &Schema, document: &TantivyDocument
 
 /// `document.add_field_value(field, &value)`.
 ///
-/// By hand: generic-traits.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn add_value(document: &mut TantivyDocument, field: Field, value: OwnedValue) {
     document.add_field_value(field, &value);

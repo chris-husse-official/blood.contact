@@ -21,7 +21,7 @@ priv fn check_mut(vec_slice: [(i32, i32)], mut map_slice: MapSlice<i32, i32>, mu
 test "map::slice::tests::slice_index" {
     provide { indexmap.Rust } {
         let vec: Vec<(i32, i32)> = [(i, i * i) for i in 0..10i32]
-        let map = indexmap.map_from<i32, i32>([k for (k, _) in vec], [v for (_, v) in vec])
+        let map = indexmap.IndexMap.from_iter<i32, i32>([pair for pair in vec])
         defer map.release()
         let slice = map.as_slice()
 
@@ -30,10 +30,10 @@ test "map::slice::tests::slice_index" {
 
         for i in 0..10u64 {
             // Index
-            assert vec[i].1 == indexmap.map_at_index(map, i)
+            assert vec[i].1 == map.index_usize(i)
             assert vec[i].1 == slice.at(i)
-            assert indexmap.map_at(map, i.to_i32()) == indexmap.map_at_index(map, i)
-            assert indexmap.map_at(map, i.to_i32()) == slice.at(i)
+            assert map.index_k(i.to_i32()) == map.index_usize(i)
+            assert map.index_k(i.to_i32()) == slice.at(i)
 
             // RangeFrom
             check(vec[i..], map.index_range(.Included(i), .Unbounded), slice.index_range(.Included(i), .Unbounded))
@@ -63,7 +63,7 @@ test "map::slice::tests::slice_index" {
 test "map::slice::tests::slice_index_mut" {
     provide { indexmap.Rust } {
         let vec: Vec<(i32, i32)> = [(i, i * i) for i in 0..10i32]
-        let map = indexmap.map_from<i32, i32>([k for (k, _) in vec], [v for (_, v) in vec])
+        let map = indexmap.IndexMap.from_iter<i32, i32>([pair for pair in vec])
         defer map.release()
         let map2 = map.duplicate()
         defer map2.release()
@@ -74,7 +74,7 @@ test "map::slice::tests::slice_index_mut" {
 
         for i in 0..10u64 {
             // IndexMut
-            let place = indexmap.map_at_index_mut(mut map, i)
+            let place = map.index_mut_usize(i)
             assert place.get() == slice.at_mut(i).get()
             place.release()
 
@@ -121,7 +121,7 @@ test "map::slice::tests::slice_new_mut" {
 
 test "map::slice::tests::slice_get_index_mut" {
     provide { indexmap.Rust } {
-        let map = indexmap.map_from<i32, i32>([i for i in 0..10i32], [i * i for i in 0..10i32])
+        let map = indexmap.IndexMap.from_iter<i32, i32>([(i, i * i) for i in 0..10i32])
         defer map.release()
         let slice = map.as_mut_slice()
 
@@ -144,7 +144,7 @@ test "map::slice::tests::slice_split_first" {
         let slice = MapSlice.new_mut<i32, i32>()
         assert slice.split_first() is .None
 
-        let map = indexmap.map_from<i32, i32>([i for i in 0..10i32], [i * i for i in 0..10i32])
+        let map = indexmap.IndexMap.from_iter<i32, i32>([(i, i * i) for i in 0..10i32])
         defer map.release()
         let slice = map.as_mut_slice()
 
@@ -162,7 +162,7 @@ test "map::slice::tests::slice_split_first_mut" {
         let slice = MapSlice.new_mut<i32, i32>()
         assert slice.split_first_mut() is .None
 
-        let map = indexmap.map_from<i32, i32>([i for i in 0..10i32], [i * i for i in 0..10i32])
+        let map = indexmap.IndexMap.from_iter<i32, i32>([(i, i * i) for i in 0..10i32])
         defer map.release()
         let slice = map.as_mut_slice()
 
@@ -183,7 +183,7 @@ test "map::slice::tests::slice_split_last" {
         let slice = MapSlice.new_mut<i32, i32>()
         assert slice.split_last() is .None
 
-        let map = indexmap.map_from<i32, i32>([i for i in 0..10i32], [i * i for i in 0..10i32])
+        let map = indexmap.IndexMap.from_iter<i32, i32>([(i, i * i) for i in 0..10i32])
         defer map.release()
         let slice = map.as_mut_slice()
 
@@ -201,7 +201,7 @@ test "map::slice::tests::slice_split_last_mut" {
         let slice = MapSlice.new_mut<i32, i32>()
         assert slice.split_last_mut() is .None
 
-        let map = indexmap.map_from<i32, i32>([i for i in 0..10i32], [i * i for i in 0..10i32])
+        let map = indexmap.IndexMap.from_iter<i32, i32>([(i, i * i) for i in 0..10i32])
         defer map.release()
         let slice = map.as_mut_slice()
 
@@ -219,7 +219,7 @@ test "map::slice::tests::slice_split_last_mut" {
 
 test "map::slice::tests::slice_get_range" {
     provide { indexmap.Rust } {
-        let map = indexmap.map_from<i32, i32>([i for i in 0..10i32], [i * i for i in 0..10i32])
+        let map = indexmap.IndexMap.from_iter<i32, i32>([(i, i * i) for i in 0..10i32])
         defer map.release()
         let slice = map.as_mut_slice()
         if slice.get_range(.Included(3), .Excluded(6)) is .Some(subslice) {
@@ -231,7 +231,7 @@ test "map::slice::tests::slice_get_range" {
 
 test "map::slice::tests::slice_split_at_checked" {
     provide { indexmap.Rust } {
-        let map = indexmap.map_from<i32, i32>([i for i in 0..4i32], [i * i for i in 0..4i32])
+        let map = indexmap.IndexMap.from_iter<i32, i32>([(i, i * i) for i in 0..4i32])
         defer map.release()
         let slice = map.as_slice()
 
@@ -253,7 +253,7 @@ test "map::slice::tests::slice_split_at_checked" {
 
 test "map::slice::tests::slice_split_at_mut_checked" {
     provide { indexmap.Rust } {
-        let map = indexmap.map_from<i32, i32>([i for i in 0..4i32], [i * i for i in 0..4i32])
+        let map = indexmap.IndexMap.from_iter<i32, i32>([(i, i * i) for i in 0..4i32])
         defer map.release()
         let slice = map.as_mut_slice()
 

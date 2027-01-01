@@ -113,6 +113,31 @@ pub fn all(root: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
+/// The lines `By hand: <gap>.` in the bridges of crates whose own tests are not ported: the file of each, and the gap. One
+/// with `//!` is for all that is in its file.
+pub fn others_by_hand(root: &Path, gaps: &Gaps) -> Result<Vec<(String, String)>, String> {
+    let entries = std::fs::read_dir(root).map_err(|error| format!("{}: {error}", root.display()))?;
+    let dirs = entries.flatten().map(|e| e.path());
+    let dirs = dirs.filter(|d| d.join("bridge/src").is_dir() && !d.join("port.toml").is_file());
+    let mut found = Vec::new();
+    for dir in dirs {
+        for file in blood::files(&dir.join("bridge/src"), "rs")? {
+            let path = file.display().to_string();
+            let source = std::fs::read_to_string(&file).map_err(|error| format!("{path}: {error}"))?;
+            for line in source.lines().map(str::trim) {
+                let said = line.strip_prefix("///").or(line.strip_prefix("//!"));
+                let Some(gap) = said.and_then(|l| l.strip_prefix(" By hand: ")) else { continue };
+                let gap = gap.trim_end_matches('.');
+                if !gaps.contains_key(gap) {
+                    return Err(format!("{path}: it names the gap `{gap}`, which gaps.toml does not have"));
+                }
+                found.push((path.clone(), gap.to_string()));
+            }
+        }
+    }
+    Ok(found)
+}
+
 impl Port {
     /// Reads and checks the port of `name`. An error means that a file cannot be read at all.
     pub fn read(root: &Path, name: &str, gaps: &Gaps) -> Result<Port, String> {
@@ -539,6 +564,27 @@ mod tests {
             let found = errors(&format!("wrong{i}"), changes);
             assert!(found.iter().any(|e| e == said), "case {i}: {said}\n{found:#?}");
         }
+    }
+
+    #[test]
+    fn bridges_of_crates_without_a_port() {
+        let all = [
+            ("gaps.toml", GAPS),
+            ("a/port.toml", PORT),
+            ("a/bridge/src/lib.rs", BRIDGE),
+            ("b/bridge/src/lib.rs", BRIDGE),
+            ("b/bridge/src/data.rs", "//! By hand: g.\n"),
+        ];
+        let root = directory("others", &all);
+        let gaps = super::gaps(&root).unwrap();
+        let found = others_by_hand(&root, &gaps).unwrap();
+        assert!(
+            found.len() == 2 && found.iter().all(|(file, gap)| file.contains("/b/") && gap == "g"),
+            "{found:?}"
+        );
+        let error = others_by_hand(&root, &Gaps::new()).unwrap_err();
+        assert!(error.contains("names the gap `g`, which gaps.toml does not have"), "{error}");
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

@@ -3,13 +3,15 @@
 //! - a scalar is one word, sign-extended or as its bits, and a `Duration` its nanoseconds; `&str` and `&[T]` are two, pointer and length;
 //! - a plain struct is its fields in order;
 //! - a tuple or a short array is its parts in order;
-//! - an enum or `Option` is the number of the variant, then room for the largest one;
+//! - an enum, an `Option` or a `Bound` is the number of the variant, then room for the largest one;
 //! - an owned `String` or `Vec` is three: pointer, length and capacity of a buffer that Blood takes over. A `Cow`
 //!   is turned into one;
 //! - an error that is not plain is its text, as a `String`;
 //! - an object is no word at all: it goes into its own slot;
 //! - a value of Blood's own type is [`erased::WORDS`], of which Rust reads and writes as many as it has;
 //! - a `Vec` of such values is three, like any other: it is a list of Blood's on both ways;
+//! - a `Vec` of what has such values in it is three: the address of a block of words, how many rows there are, and the
+//!   room of the block. Whoever gets it owns the block, one of `malloc`, and takes the rows out of it one by one;
 //! - a `&` of such a value or of an object is one, its address. A `&` of what is plain or `Copy` crosses as a copy;
 //! - data of any other size is the six words that say where its stream is (see [`crate::parcel`]).
 //!
@@ -27,7 +29,7 @@ pub fn words(shape: &Shape) -> usize {
         Shape::Scalar(_) | Shape::Ref { .. } => 1,
         Shape::Slice { element, .. } if element.holds_element() => 3,
         Shape::Str | Shape::Slice { .. } => 2,
-        Shape::String | Shape::Vec(_) | Shape::Message { .. } | Shape::Values { .. } => 3,
+        Shape::String | Shape::Vec(_) | Shape::Message { .. } | Shape::Values { .. } | Shape::Rows(_) => 3,
         Shape::Object(_) => 0,
         Shape::Element { .. } => erased::WORDS,
         // The buffer with the words of the value, and its text.
@@ -50,7 +52,7 @@ pub fn is_tagged(shape: &Shape) -> bool {
 
 impl Plain {
     fn is_tagged(&self) -> bool {
-        matches!(self.kind, PlainKind::Enum(_) | PlainKind::Option | PlainKind::Ordering)
+        matches!(self.kind, PlainKind::Enum(_) | PlainKind::Option | PlainKind::Ordering | PlainKind::Bound)
     }
 
     /// A variant as a pattern or an expression, with `field(i)` for its i-th field.
@@ -133,6 +135,20 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
             let parts: String = (0..3).map(|k| put(at + k, &format!("parts[{k}]"))).collect();
             format!("{{ let parts = <{}>::give_list({value}); {parts}}} ", erased::path(*number))
         }
+        Shape::Rows(of) => {
+            // The first word of the block is not used, so no word of a row is the `word` of a result.
+            let row = encode(of, "value", 1, slots);
+            format!(
+                "{{ let all = {value}; let count = all.len(); let mut rows = rt::vec![0u64; 1 + count * {width}]; \
+                 for (i, value) in all.into_iter().enumerate() \
+                 {{ let out = rows.as_mut_ptr().add(i * {width}); {row}}} \
+                 let parts = hand_over(rows); {}{}{}}} ",
+                put(at, "parts[0]"),
+                put(at + 1, "count as u64"),
+                put(at + 2, "parts[2]"),
+                width = words(of),
+            )
+        }
         Shape::Element { .. } if at == 0 => format!("word = {value}.give(out); "),
         Shape::Element { .. } => format!("{value}.give_all(out.add({at})); "),
         Shape::Ref { mutable: true, to } if matches!(**to, Shape::Element { .. }) => {
@@ -204,6 +220,20 @@ pub fn decode(shape: &Shape, words: &str, at: usize) -> String {
         Shape::Scalar(name) => decode_scalar(name, &format!("{words}[{at}]")),
         Shape::Element { number, .. } => element("take", *number, &format!("{words}.as_ptr().add({at})")),
         Shape::Values { number, .. } => element("take_list", *number, &format!("{words}.as_ptr().add({at})")),
+        Shape::String => format!("rt::string::String::from_utf8_unchecked(given_list::<u8>({words}[{at}], {words}[{}]))", at + 1),
+        Shape::Vec(of @ ("usize" | "isize")) => {
+            let from = if *of == "usize" { "u64" } else { "i64" };
+            format!("given_sized::<{of}, {from}>({words}[{at}], {words}[{}])", at + 1)
+        }
+        Shape::Vec(of) => format!("given_list::<{of}>({words}[{at}], {words}[{}])", at + 1),
+        Shape::Rows(row) => format!(
+            "{{ let (block, count) = ({words}[{at}], {words}[{}] as usize); let mut all = rt::vec::Vec::with_capacity(count); \
+             for i in 0..count {{ let words = &*(block as usize as *const [u64; {}]).add(i); all.push({}); }} \
+             end_block(block); all }}",
+            at + 1,
+            self::words(row),
+            decode(row, "words", 0)
+        ),
         Shape::Plain(plain) => {
             let source = |variant: &Variant| {
                 let offsets = field_offsets(plain, variant, at);

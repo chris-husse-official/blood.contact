@@ -28,25 +28,25 @@ impl CsvOptions {
     }
 }
 
-/// By hand: trait-parameters.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub async fn register_csv(ctx: &SessionContext, table: &str, path: &str, options: CsvOptions) -> Result<(), DataFusionError> {
     ctx.register_csv(table, path, options.options()).await
 }
 
-/// By hand: trait-parameters.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub async fn read_csv(ctx: &SessionContext, path: &str, options: CsvOptions) -> Result<DataFrame, DataFusionError> {
     ctx.read_csv(path, options.options()).await
 }
 
-/// By hand: trait-parameters.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub async fn register_parquet(ctx: &SessionContext, table: &str, path: &str) -> Result<(), DataFusionError> {
     ctx.register_parquet(table, path, ParquetReadOptions::default()).await
 }
 
-/// By hand: trait-parameters.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub async fn read_parquet(ctx: &SessionContext, path: &str) -> Result<DataFrame, DataFusionError> {
     ctx.read_parquet(path, ParquetReadOptions::default()).await
@@ -92,7 +92,7 @@ pub async fn write_parquet(frame: DataFrame, path: &str, options: DataFrameWrite
 
 /// `frame.with_param_values(..)` for the `$1`, `$2` of a query.
 ///
-/// By hand: conversions.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn with_values(frame: DataFrame, values: Vec<Value>) -> Result<DataFrame, DataFusionError> {
     let values: Vec<upstream::common::ScalarValue> = values.into_iter().map(Into::into).collect();
@@ -137,13 +137,13 @@ pub fn sort(frame: DataFrame, by: Vec<(String, bool)>) -> Result<DataFrame, Data
     frame.sort(by.iter().map(|(name, ascending)| col(name).sort(*ascending, false)).collect())
 }
 
-/// By hand: trait-parameters.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn col(name: &str) -> Expr {
     upstream::prelude::ident(name)
 }
 
-/// By hand: trait-parameters.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn lit(value: Value) -> Expr {
     Expr::Literal(value.into(), None)
@@ -163,7 +163,7 @@ pub fn call(ctx: &SessionContext, name: &str, args: Exprs) -> Result<Expr, DataF
 
 /// The same as `a + b` and so on of Rust.
 ///
-/// By hand: generic-traits.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn arithmetic(a: Expr, operator: char, b: Expr) -> Result<Expr, DataFusionError> {
     Ok(match operator {

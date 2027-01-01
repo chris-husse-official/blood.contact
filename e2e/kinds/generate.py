@@ -48,6 +48,7 @@ def rust(x, lifetime="'a"):
     parts = [rust(part, lifetime) for part in x[1:]]
     return {
         "opt": "Option<{0}>", "pair": "({0}, {1})", "arr": "[{0}; 2]", "vec": "Vec<{0}>", "box": "Box<{0}>",
+        "bnd": "std::ops::Bound<{0}>",
         "res": "Result<{0}, {1}>",
     }[x[0]].format(*parts)
 
@@ -56,6 +57,7 @@ def blood(x, t):
     parts = [blood(part, t) for part in x[1:]]
     return {
         "opt": "std.Option<{0}>", "pair": "({0}, {1})", "arr": "[{0}; 2]", "vec": "Vec<{0}>", "box": "std.Box<{0}>",
+        "bnd": "std.Bound<{0}>",
         "res": "std.Result<{0}, {1}>",
     }[x[0]].format(*parts)
 
@@ -232,6 +234,7 @@ def r_make(x):
     return {
         "opt": "if s.some() {{ Some({0}) }} else {{ None }}", "pair": "({0}, {1})", "arr": "[{0}, {0}]",
         "vec": "(0..s.count()).map(|_| {0}).collect()", "box": "Box::new({0})", "res": "if s.some() {{ Ok({0}) }} else {{ Err({1}) }}",
+        "bnd": "if !s.some() {{ std::ops::Bound::Unbounded }} else if s.k % 4 < 2 {{ std::ops::Bound::Included({0}) }} else {{ std::ops::Bound::Excluded({0}) }}",
     }[x[0]].format(*parts)
 
 def r_show(x):
@@ -240,6 +243,7 @@ def r_show(x):
     return {
         "opt": 'match x {{ Some(y) => {{ o.say("some"); {0}(y, o) }} None => o.say("none") }}', "pair": "{0}(x.0, o); {1}(x.1, o);",
         "arr": "for y in x {{ {0}(y, o) }}", "vec": "o.say(x.len()); for y in x {{ {0}(y, o) }}", "box": "{0}(*x, o);",
+        "bnd": 'match x {{ std::ops::Bound::Included(y) => {{ o.say("from"); {0}(y, o) }} std::ops::Bound::Excluded(y) => {{ o.say("after"); {0}(y, o) }} std::ops::Bound::Unbounded => o.say("all") }}',
         "res": 'match x {{ Ok(y) => {{ o.say("ok"); {0}(y, o) }} Err(y) => {{ o.say("err"); {1}(y, o) }} }}',
     }[x[0]].format(*show)
 
@@ -308,6 +312,7 @@ def b_make(x, inst):
         "opt": "if s.some() {{ .Some({0}) }} else {{ .None }}", "pair": "({0}, {1})", "arr": "[{0}, {0}]",
         "vec": "{{ let v = Vec.new_linear<" + of + ">(); for _ in 0..s.count() {{ v.push_linear(move {0}) }}; v }}",
         "box": "std.Box.new({0})", "res": "if s.some() {{ .Ok({0}) }} else {{ .Err({1}) }}",
+        "bnd": "if !s.some() {{ .Unbounded }} else if s.k % 4 < 2 {{ .Included({0}) }} else {{ .Excluded({0}) }}",
     }[x[0]].format(*parts)
 
 def b_show(x, inst, moved):
@@ -322,6 +327,7 @@ def b_show(x, inst, moved):
     m = "move " if moved else ""
     all = {
         "opt": f'match {m}x {{ .Some(y) => {{ o.say("some"); {show[0] % "y"} }}, .None => o.say("none") }}',
+        "bnd": f'match {m}x {{ .Included(y) => {{ o.say("from"); {show[0] % "y"} }}, .Excluded(y) => {{ o.say("after"); {show[0] % "y"} }}, .Unbounded => o.say("all") }}',
         "vec": f'o.say("${{x.len()}}"); for y in {m}x {{ {show[0] % "y"} }}',
         "box": show[0] % ("std.Box.into_inner(move x)" if moved else "x.view()"),
     }
@@ -622,8 +628,10 @@ PLACES = [
 def is_error_text(x):
     """A text, and what is no data but inside of something that only data is in."""
     if x[0] == "box" and is_error_text(x[1]): return True
-    within = bool(kinds(x) & {"vec", "box", "res", "arr", "VecString"})
-    return x == ("String",) or within and has(x, "Obj") or within and "arr" not in kinds(x) and has(x, "Ordering")
+    within = kinds(x) & {"vec", "box", "res", "arr", "VecString"}
+    # A bound is in no data, and data of any size in no bound.
+    if "bnd" in kinds(x) and not has_t(x) and kinds(x) & {"vec", "box", "res", "VecString", "Obj"}: return True
+    return bool(x == ("String",) or within and has(x, "Obj") or within - {"arr"} and has(x, "Ordering"))
 
 def is_failure(x):
     """What a function of Blood's can fail with: a struct or an enum that has a name, and is data. It gives a `Result` for
@@ -659,7 +667,7 @@ def types(depth):
         inner = levels[-1]
         next = []
         for x in inner:
-            next += [("opt", x), ("pair", x, ("u64",)), ("pair", ("u64",), x), ("arr", x), ("vec", x), ("box", x), ("res", x, ("String",))]
+            next += [("opt", x), ("pair", x, ("u64",)), ("pair", ("u64",), x), ("arr", x), ("vec", x), ("box", x), ("bnd", x), ("res", x, ("String",))]
         levels.append(next)
     # Each two leaves next to each other.
     pairs = [("pair", (a,), (b,)) for a in LEAVES + BORROWS for b in LEAVES + BORROWS if a != "u64" and b != "u64"]

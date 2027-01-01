@@ -139,6 +139,7 @@ fn definition(krate: &Crate, shape: &Shape) -> String {
             PlainKind::Unit
             | PlainKind::Option
             | PlainKind::Ordering
+            | PlainKind::Bound
             | PlainKind::Tuple
             | PlainKind::Array => {
                 unreachable!("not defined by the crate")
@@ -276,12 +277,16 @@ fn type_use(shape: &Shape) -> String {
         }
         Shape::Object(object) => named(&object.name),
         Shape::Values { name, .. } => format!(r#"{{"kind": "values", "name": {}}}"#, string(name)),
+        Shape::Rows(row) => format!(r#"{{"kind": "rows", "of": {}}}"#, type_use(row)),
         Shape::Element { name, .. } => format!(r#"{{"kind": "element", "name": {}}}"#, string(name)),
         Shape::Plain(plain) => match &plain.kind {
             PlainKind::Unit => r#"{"kind": "unit"}"#.into(),
             PlainKind::Ordering => r#"{"kind": "ordering"}"#.into(),
             PlainKind::Option => {
                 format!(r#"{{"kind": "option", "of": {}}}"#, type_use(&plain.variants[1].fields[0].shape))
+            }
+            PlainKind::Bound => {
+                format!(r#"{{"kind": "bound", "of": {}}}"#, type_use(&plain.variants[0].fields[0].shape))
             }
             PlainKind::Struct(name) | PlainKind::Enum(name) => named(name),
             PlainKind::Tuple => {

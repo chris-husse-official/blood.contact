@@ -74,8 +74,10 @@ impl<'tcx> Collector<'_, 'tcx> {
         let own = items.filter(|m| m.is_fn() && tcx.visibility(m.def_id).is_public());
         let own = own.filter(|m| !marks::is_marked(tcx, m.def_id, "skip") && !self.asks_serde(m.def_id));
         let own = own.filter_map(|m| Some((m, self.arguments(t, m.def_id)?)));
-        let named = own.chain(self.methods_of_traits(t)).filter(|(m, _)| is_wanted(m.name().as_str()));
-        let named = named.filter_map(|(m, args)| Some(((m.def_id, args.ok()?), None)));
+        let own = own.map(|(m, args)| (m.def_id, args, m.name()));
+        let of_traits = self.methods_of_traits(t).into_iter().map(|m| (m.method.def_id, m.args, m.name));
+        let named = own.chain(of_traits).filter(|(.., name)| is_wanted(name.as_str()));
+        let named = named.filter_map(|(m, args, _)| Some(((m, args.ok()?), None)));
         let of_std = traits::METHODS.iter().filter(|m| is_wanted(m.name));
         let of_std = of_std.filter_map(|m| Some((m.find(tcx, t)?.ok()?, Some(m))));
         named.chain(of_std).collect()

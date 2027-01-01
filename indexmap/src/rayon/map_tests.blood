@@ -53,8 +53,7 @@ test "rayon::map::tests::partial_eq_and_eq" {
         let _ = map_b.insert(3, "3")
         assert !map_a.par_eq(map_b)
 
-        let (keys, values) = indexmap.map_into_par_iter_collect(move map_b)
-        let map_c = indexmap.map_from_par_iter(move keys, move values)
+        let map_c = indexmap.IndexMap.from_par_iter((move map_b).into_par_iter().collect())
         defer map_c.release()
         assert !map_a.par_eq(map_c)
         assert !map_c.par_eq(map_a)
@@ -64,15 +63,15 @@ test "rayon::map::tests::partial_eq_and_eq" {
 test "rayon::map::tests::extend" {
     provide { indexmap.Rust } {
         let map = indexmap.IndexMap.new<i32, i32>()
-        indexmap.map_par_extend(mut map, [1, 3], [2, 4])
-        indexmap.map_par_extend(mut map, [5], [6])
-        assert indexmap.map_into_par_iter_collect(move map) == ([1, 3, 5], [2, 4, 6])
+        map.par_extend([(1, 2), (3, 4)])
+        map.par_extend([(5, 6)])
+        assert (move map).into_par_iter().collect() == [(1, 2), (3, 4), (5, 6)]
     }
 }
 
 test "rayon::map::tests::keys" {
     provide { indexmap.Rust } {
-        let map = indexmap.map_from_par_iter<i32, u32>([1, 2, 3], ['a', 'b', 'c'])
+        let map = indexmap.IndexMap.from_par_iter<i32, u32>([(1, 'a'), (2, 'b'), (3, 'c')])
         defer map.release()
         let keys = indexmap.par_keys_collect(map.par_keys())
         assert keys.len() == 3
@@ -84,7 +83,7 @@ test "rayon::map::tests::keys" {
 
 test "rayon::map::tests::values" {
     provide { indexmap.Rust } {
-        let map = indexmap.map_from_par_iter<i32, u32>([1, 2, 3], ['a', 'b', 'c'])
+        let map = indexmap.IndexMap.from_par_iter<i32, u32>([(1, 'a'), (2, 'b'), (3, 'c')])
         defer map.release()
         let values = indexmap.par_values_collect(map.par_values())
         assert values.len() == 3
@@ -96,7 +95,7 @@ test "rayon::map::tests::values" {
 
 test "rayon::map::tests::values_mut" {
     provide { indexmap.Rust } {
-        let map = indexmap.map_from_par_iter<i32, i32>([1, 2, 3], [1, 2, 3])
+        let map = indexmap.IndexMap.from_par_iter<i32, i32>([(1, 1), (2, 2), (3, 3)])
         defer map.release()
         map.par_values_mut().for_each((), { _, mut value => value *= 2 })
         let values = indexmap.par_values_collect(map.par_values())

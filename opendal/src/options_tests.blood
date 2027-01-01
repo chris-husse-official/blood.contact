@@ -15,7 +15,7 @@ test "errors by kind" {
             assert kind_of(try op.rename("none", "other")) is .Some(.NotFound)
             let fresh = opendal.WriteOptions.default()
             fresh.if_not_exists = true
-            assert kind_of(try op.write_options("file", opendal.buffer("y"), fresh)) is .Some(.ConditionNotMatch)
+            assert kind_of(try op.write_options("file", opendal.Buffer.from_vec("y"), fresh)) is .Some(.ConditionNotMatch)
             assert read(op, "file")? == "x"
             let failed = match try op.stat("none") {
                 .Ok(_) => ""
@@ -36,7 +36,7 @@ test "what a file says about itself" {
         let own: Map<str, str> = Map.new()
         own.put("author", "Żaneta")
         options.user_metadata = .Some(own)
-        op.write_options("page.html", opendal.buffer("<p>"), options)?
+        op.write_options("page.html", opendal.Buffer.from_vec("<p>"), options)?
         let about = op.stat("page.html")?
         assert about.content_type == .Some("text/html") && about.cache_control == .Some("max-age=60") && about.content_encoding is .None
         assert about.user_metadata is .Some(own) && own.len() == 1 && own.lookup("author") == .Some("Żaneta")
@@ -44,7 +44,7 @@ test "what a file says about itself" {
         let same = opendal.WriteOptions.default()
         same.if_not_changed = .Some(about)
         // That needs a tag or a version, which this service does not give.
-        assert kind_of(try op.write_options("page.html", opendal.buffer("<h1>"), same)) is .Some(.ConfigInvalid)
+        assert kind_of(try op.write_options("page.html", opendal.Buffer.from_vec("<h1>"), same)) is .Some(.ConfigInvalid)
     }
 }
 
@@ -68,7 +68,7 @@ test "append to a file" {
             defer op.release()
             let options = opendal.WriteOptions.default()
             options.append = true
-            for word in ["one", " two", " three"] { op.write_options("words", opendal.buffer(word), options)? }
+            for word in ["one", " two", " three"] { op.write_options("words", opendal.Buffer.from_vec(word), options)? }
             assert read(op, "words")? == "one two three"
         })?
     }
