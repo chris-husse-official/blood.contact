@@ -617,7 +617,7 @@ struct Refusal<'tcx> {
 }
 
 /// For a type parameter that is not one of the container.
-const NOT_FILLED: &str = "generic: expose it through a free function";
+const NOT_FILLED: &str = "generic: pick its types in the mark, `with = [..]`, or expose it through a free function";
 const NOT_LISTED: &str = "not in the list of `blood::expose`";
 const UNSUPPORTED: &str = "cannot cross to Blood";
 const CHANGES_A_COPY: &str =

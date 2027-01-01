@@ -37,6 +37,7 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 | `blood::skip` | a public method of a `visible` type | Left out on purpose |
 | `expose(methods = [a, b])` | as `expose` | Only these. One that cannot cross is a compile error |
 | `expose(traits = [A, B])` | as `expose` | Also the methods of these traits. They have to be in scope (`pub use`). One with parameters, as `Index` or `From`, gives a method for each `impl` that fits: see below |
+| `expose(with = [layer(L = Retry)])` | as `expose` | The type of a parameter that could be several: `L` is the name of a type parameter or of an argument, `Retry` an exposed type of this module, a primitive, `str` or `String`, also as `&` or `&mut`. See below |
 | `visible(data)`, `expose(data)` | as above | The type crosses by value, with every type that it reaches. A part that Blood cannot see into is an error that names the path to it |
 | `expose(as = Num)` | `pub use` of a type | Inside data, `Num` stands for it. Needs `From<&Theirs> for Num`, and `From<Num> for Theirs` if a function takes one: without that, only results can have it |
 | `expose(exact = [u64])` | `pub type` with a type parameter | Real instances for these whole numbers, as fast as in Rust. Each one multiplies the time to build |
@@ -56,7 +57,9 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
   Where there is one for values and one for borrows, Blood gets the one for borrows. All ranges are one: `index_range`.
 - **A parameter that can be many types** gets one that serves: a text for `impl AsRef<str>`, `Into<String>` or `Display`, a list for `impl IntoIterator<Item = T>`, and for
   `impl RangeBounds<usize>` two arguments, where it starts and where it ends: `map.drain(.Included(1), .Unbounded)`. `collect` of an iterator gives a list. What is generic over
-  another trait (`impl IntoResponse`) needs a free function by hand.
+  another trait (`impl AsContextMut`, `D: Document`) needs its type from the mark: `expose(with = [writer(D = TantivyDocument), get_func(store = &mut Context)])`. For several types list the
+  method several times, and each name says for which it is: `layer_retry`, `layer_timeout`. A free function is listed with its own name, `expose(with = [f(T = X)])`. What the method makes of a
+  picked borrow cannot be its result. What neither does, as a tuple for a parameter, needs a free function by hand.
 - `cargo blood build` prints what it leaves out and why, and the view has the same list under `skipped`.
 
 ## 3. How a Rust type looks in Blood

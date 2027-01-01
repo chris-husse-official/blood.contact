@@ -171,23 +171,23 @@ Packages without a crate of others: `geom` (12), `shapes` (14), `threads` (9), `
 
 ### opendal
 
-- **Works:** `Operator` with the services `memory` and `fs`, 287 functions of 32 types, 47 of them `async`, and each of those can be started and waited for later. Read, write, stat, list, delete, copy, rename and exists with all their option structs; readers, writers, listers and deleters in pieces; errors by kind; layers for retries and timeouts. 20 operations give the same results and error messages as in Rust, in memory and on disk.
+- **Works:** `Operator` with the services `memory` and `fs`, 301 functions of 34 types, 47 of them `async`, and each of those can be started and waited for later. Read, write, stat, list, delete, copy, rename and exists with all their option structs; readers, writers, listers and deleters in pieces; errors by kind; layers for retries and timeouts. 20 operations give the same results and error messages as in Rust, in memory and on disk.
 - **Names:** Blood keeps `copy`, `clone` and `release` for itself, so a method called so gets a `_`: `op.copy_("a", "b")`.
-- **By hand:** `with_retry`, `with_timeout`, `delete_all`, `slice`, `buffer`. `Timestamp`, `Metadata`, `Entry` and `Error` cross as types of the bridge's own (`expose(as = ..)`).
+- **By hand:** nothing but the runtime. Layers are `op.layer_retry_layer(..)` and `op.layer_timeout_layer(..)`. `Timestamp`, `Metadata`, `Entry` and `Error` cross as types of the bridge's own (`expose(as = ..)`).
 - **Left out:** 114 methods. Services register themselves before `main`, which a static library loses (`code-before-main` in `gaps.toml`), so the bridge calls `install_default()`. No service on the network was tried.
 
 ### tantivy
 
 - **Works:** 298 functions of 48 types. Schemas with fields of text, numbers, dates, `bool`, bytes, IP addresses, facets and JSON; an index in memory or in a directory that is opened again; adding, committing, rolling back, deleting by term; `QueryParser`, and term, phrase, fuzzy, regex, range and boolean queries; the best documents with their scores, or ordered by a fast field; counts, facets, aggregations as JSON; snippets; documents as values, as JSON and as structs of Blood's. 10 queries over 200 documents give the same documents, scores to the bit and error messages as in Rust.
-- **By hand:** 27 functions. `search` and everything else that takes a `&dyn Query` or a collector (`trait-objects`), what is generic over `Document`, lists of queries, the constants `TEXT` and `STRING`. `Field`, `DateTime`, `Facet` and `TantivyError` cross as types of the bridge's own.
+- **By hand:** 22 functions. `search` and everything else that takes a `&dyn Query` or a collector (`trait-objects`), values of a document, lists of queries, the constants `TEXT` and `STRING`. `Field`, `DateTime`, `Facet` and `TantivyError` cross as types of the bridge's own.
 - **Left out:** collectors, tokenizers, merge policies and directories of one's own.
 
 ### datafusion
 
-- **Works:** 174 functions of 22 types, 18 `async`. SQL with joins, windows, `CREATE TABLE`, parameters and options that forbid writing; data frames (filter, select, aggregate, join, union, sort, views); CSV and Parquet, read and written; tables in memory from Blood's lists; results by column, by row and as structs; errors by kind; a closure of Blood's as a scalar function, which gets whole columns and is called from several threads. 8 queries give the same tables and messages as in Rust.
+- **Works:** 200 functions of 23 types, 18 `async`. SQL with joins, windows, `CREATE TABLE`, parameters and options that forbid writing; data frames (filter, select, aggregate, join, union, sort, views); CSV and Parquet, read and written; tables in memory from Blood's lists; results by column, by row and as structs; errors by kind; a closure of Blood's as a scalar function, which gets whole columns and is called from several threads. 8 queries give the same tables and messages as in Rust.
 - **Size:** features `parquet`, `sql`, `string_expressions`, `unicode_expressions` only, 253 crates. The dependencies took 4.5 min on a busy machine with 16 cores, the bridge alone 39 s. The library has 550 MB, 118 MB of it code. The suite takes 50 s on an empty database, 8 to 20 s after that.
 - **Needs a trick:** it asks for Rust 1.95, and the pinned compiler is a 1.95 from before four of its features were stable. The bridge turns them on for six packages with `profile-rustflags`. A newer compiler makes that unnecessary.
-- **By hand:** 22 functions, for lists of expressions and record batches (`lists-of-objects`), tables and functions behind `Arc<dyn ..>` (`trait-objects`). Columns cross as seven kinds of lists; decimals become `f64`, and nested types text.
+- **By hand:** 16 functions, for lists of expressions and record batches (`lists-of-objects`), tables and functions behind `Arc<dyn ..>` (`trait-objects`). Columns cross as seven kinds of lists; decimals become `f64`, and nested types text.
 - **Left out:** `SessionConfig::with_extension` (it asks for a `TypeId`), aggregate and window functions of one's own, streams of results.
 
 ### Containers: petgraph, smallvec, arrayvec, crossbeam-channel, quick_cache, lru, dashmap, slotmap
@@ -210,9 +210,10 @@ Most of these are an alias or a function away: the driver's note says which.
 
 - **Works:** modules from text and bytes, what they import and export, `Store<T>` and `Linker<T>` with a state of any type of Blood, host functions that are closures of Blood with a state of their own and that see the `Caller`, its state and its memory;
   typed and untyped calls, memories, globals, tables of functions, linking of modules, `InstancePre`, fuel, epochs with a deadline or a closure, traps as `Reason.Trap(.MemoryOutOfBounds)` with the functions that were running. What a host function fails with
-  comes back to the caller as it was. 35 types and 266 functions, of them 59 of `Config`.
+  comes back to the caller as it was. 34 types and 268 functions, of them 59 of `Config`.
 - **Signals:** wasmtime's handlers come after Blood's and pass on what is not theirs. Traps of WebAssembly are values, also on threads of Blood's and inside each other. A trap of Blood's in a host function ends the program, as in every closure. A fault outside of WebAssembly still gets Blood's report (bug 25).
-- **By hand:** whatever takes `impl AsContext` or `impl AsContextMut`, which is nearly everything that touches a store: it takes a `Context` here, which a store and a caller give with `as_context_mut()`. `func_wrap` and `TypedFunc` have one function for each of some signatures.
+- **A store** is a `Context` in every call that takes `impl AsContext` or `impl AsContextMut`. A store and a caller give it with `as_context_mut()`.
+- **By hand:** 18 functions and types: values (`Val`, `Ref`), `Linker` methods that give `&mut Self`, and types of modules. `func_wrap` and `TypedFunc` have one function for each of some signatures.
 - **Left out:** references as values (`Val` with a function or an `externref` in it: a `Value` says only whether it is null; functions go through tables and exports), `Store::limiter`, `SharedMemory`, tags, `Module::deserialize` (`unsafe`), components, async, and WASI: `wasmtime-wasi` brings tokio and was not tried.
 - **Programs of Blood inside:** `wasmtime/src/wasi.blood` is a host for `wasm32-wasi` whose six functions of WASI are closures of Blood. Every program of `just wasm` runs in it, and writes and ends as in node. They need only `fd_read`, `fd_write`, `proc_exit`, `random_get`, `clock_time_get` and `sched_yield`; a file or an argument would need more.
 - **Not the newest:** 48 and later need `MaybeUninit<[T; N]>::as_mut`, which the nightly in `rust-toolchain.toml` does not have. 52.0.1 is the newest release.
@@ -246,7 +247,8 @@ The table of kinds and positions is in [bridge.md](bridge.md#where-each-kind-can
 | serde | works |
 | Traits | `next`, `to_string`, `duplicate`, `eq`, `cmp`, `hash`, `default`, `from_str` by themselves; any other trait by `traits = [..]`, also operators, `From`, `FromIterator` and `Extend` |
 | Ranges, lists of pairs, anything that can be gone through | work: a range is two arguments |
-| `impl Trait` of a crate's own, arrays of any length, enums with objects in them | not supported: a function by hand for each. `gaps.toml` has each with a case |
+| `impl Trait` and `T: Trait` for a trait of a crate's own | works for the types that the mark names: `with = [layer(L = Retry)]` |
+| Arrays of any length, enums with objects in them | not supported: a function by hand for each. `gaps.toml` has each with a case |
 | Macros (`select!`, `json!`, `#[tokio::main]`) | no meaning in Blood |
 
 ## Limits by design

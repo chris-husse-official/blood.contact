@@ -15,20 +15,20 @@ test "filter, select, sort and limit" {
     provide { datafusion.Rust } {
         let ctx = shop()?
         defer ctx.release()
-        let frame = sales(ctx)?.filter(datafusion.col("count").gt(datafusion.lit(.Int(0))))?
+        let frame = sales(ctx)?.filter(datafusion.ident("count").gt(datafusion.lit(.Int(0))))?
         let frame = datafusion.sort(frame.select_columns(["item", "count"])?, [("count", false)])?
         assert rows(frame.limit(0, .Some(2))?)? == [[.Null, .Int(7)], [.Text("pen"), .Int(3)]]
-        let frame = sales(ctx)?.select_exprs(["item", "price * 2 AS twice"])?.filter(datafusion.col("twice").between(datafusion.lit(.Float(3.0)), datafusion.lit(.Float(8.0))))?
+        let frame = sales(ctx)?.select_exprs(["item", "price * 2 AS twice"])?.filter(datafusion.ident("twice").between(datafusion.lit(.Float(3.0)), datafusion.lit(.Float(8.0))))?
         assert frame.count()? == 3
-        let frame = sales(ctx)?.with_column("total", datafusion.arithmetic(datafusion.col("count"), std.text.Char('*'), datafusion.col("price"))?)?
-        let frame = datafusion.select(frame, datafusion.Exprs.new().with(datafusion.col("total").alias("t")))?
-        assert rows(datafusion.sort(frame.filter(datafusion.col("t").is_not_null())?, [("t", true)])?)? == [[.Float(-3.0)], [.Float(3.5)], [.Float(4.5)], [.Float(12.25)]]
-        let both = datafusion.col("a").eq(datafusion.lit(.Int(1))).and(datafusion.col("b").is_null())
+        let frame = sales(ctx)?.with_column("total", datafusion.ident("count").mul(datafusion.ident("price")))?
+        let frame = datafusion.select(frame, datafusion.Exprs.new().with(datafusion.ident("total").alias("t")))?
+        assert rows(datafusion.sort(frame.filter(datafusion.ident("t").is_not_null())?, [("t", true)])?)? == [[.Float(-3.0)], [.Float(3.5)], [.Float(4.5)], [.Float(12.25)]]
+        let both = datafusion.ident("a").eq(datafusion.lit(.Int(1))).and(datafusion.ident("b").is_null())
         let said = both.to_string()
         both.release()
         assert said == "a = Int64(1) AND b IS NULL"
         // A column that is not there is found when the filter is added.
-        let missing = match try sales(ctx)?.filter(datafusion.col("colour").is_null()) { .Ok(it) => { it.release(); false }, .Err(e) => e.kind == .Schema }
+        let missing = match try sales(ctx)?.filter(datafusion.ident("colour").is_null()) { .Ok(it) => { it.release(); false }, .Err(e) => e.kind == .Schema }
         assert missing
     }
 }
@@ -38,11 +38,11 @@ test "aggregate and join" {
         let ctx = shop()?
         defer ctx.release()
         let all = sales(ctx)?
-        let most = match try datafusion.call(ctx, "max", datafusion.Exprs.new().with(datafusion.col("price"))) {
+        let most = match try datafusion.call(ctx, "max", datafusion.Exprs.new().with(datafusion.ident("price"))) {
             .Ok(it) => it.alias("most")
             .Err(e) => { all.release(); fail e }
         }
-        let frame = datafusion.aggregate(all, datafusion.Exprs.new().with(datafusion.col("item")), datafusion.Exprs.new().with(most))?
+        let frame = datafusion.aggregate(all, datafusion.Exprs.new().with(datafusion.ident("item")), datafusion.Exprs.new().with(most))?
         let makers = match try ctx.table(datafusion.TableName { name: "makers" }) {
             .Ok(it) => it
             .Err(e) => { frame.release(); fail e }
@@ -56,7 +56,7 @@ test "aggregate and join" {
         let all = try twice.duplicate().count()
         let each = twice.distinct()?.count()?
         assert all? == 10 && each == 5
-        datafusion.register_view(ctx, "dear", sales(ctx)?.filter(datafusion.col("price").gt(datafusion.lit(.Float(2.0))))?)?
+        datafusion.register_view(ctx, "dear", sales(ctx)?.filter(datafusion.ident("price").gt(datafusion.lit(.Float(2.0))))?)?
         assert show(ctx, "SELECT count(*) AS n FROM dear")? == "+---+\n| n |\n+---+\n| 2 |\n+---+"
     }
 }

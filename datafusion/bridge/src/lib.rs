@@ -26,10 +26,18 @@ pub use upstream::prelude::DataFrame;
     with_collect_statistics, collect_statistics,
 ]))]
 pub use upstream::prelude::SessionConfig;
-#[cfg_attr(blood, blood::expose)]
+#[cfg_attr(blood, blood::expose(with = [read_csv(P = &str), read_parquet(P = &str)]))]
 pub use upstream::prelude::SessionContext;
 #[cfg_attr(blood, blood::expose)]
+pub use upstream::datasource::file_format::options::CsvReadOptions;
+#[cfg_attr(blood, blood::expose)]
+pub use upstream::datasource::file_format::options::ParquetReadOptions;
+/// A column with exactly this name.
+#[cfg_attr(blood, blood::expose)]
+pub use upstream::prelude::ident;
+#[cfg_attr(blood, blood::expose(traits = [Add, Sub, Mul, Div, Rem]))]
 pub use upstream::prelude::Expr;
+pub use std::ops::{Add, Div, Mul, Rem, Sub};
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::logical_expr::SortExpr;
 #[cfg_attr(blood, blood::expose)]

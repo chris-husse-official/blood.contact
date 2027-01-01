@@ -1,56 +1,8 @@
 //! What a session reads, and data frames where a list of expressions or an option of a borrow is needed.
 
 use crate::*;
-use upstream::datasource::file_format::options::{CsvReadOptions, ParquetReadOptions};
 use upstream::error::DataFusionError;
 use upstream::logical_expr::ScalarUDF;
-
-/// How a CSV file is written down.
-#[cfg_attr(blood, blood::visible)]
-#[derive(Clone, Debug)]
-pub struct CsvOptions {
-    pub has_header: bool,
-    /// One of ASCII.
-    pub delimiter: char,
-    /// How many rows are looked at to find the types.
-    pub infer_rows: usize,
-}
-
-impl Default for CsvOptions {
-    fn default() -> CsvOptions {
-        CsvOptions { has_header: true, delimiter: ',', infer_rows: 1000 }
-    }
-}
-
-impl CsvOptions {
-    fn options(&self) -> CsvReadOptions<'static> {
-        CsvReadOptions::new().has_header(self.has_header).delimiter(self.delimiter as u8).schema_infer_max_records(self.infer_rows)
-    }
-}
-
-/// By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub async fn register_csv(ctx: &SessionContext, table: &str, path: &str, options: CsvOptions) -> Result<(), DataFusionError> {
-    ctx.register_csv(table, path, options.options()).await
-}
-
-/// By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub async fn read_csv(ctx: &SessionContext, path: &str, options: CsvOptions) -> Result<DataFrame, DataFusionError> {
-    ctx.read_csv(path, options.options()).await
-}
-
-/// By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub async fn register_parquet(ctx: &SessionContext, table: &str, path: &str) -> Result<(), DataFusionError> {
-    ctx.register_parquet(table, path, ParquetReadOptions::default()).await
-}
-
-/// By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub async fn read_parquet(ctx: &SessionContext, path: &str) -> Result<DataFrame, DataFusionError> {
-    ctx.read_parquet(path, ParquetReadOptions::default()).await
-}
 
 /// By hand: trait-objects.
 #[cfg_attr(blood, blood::visible)]
@@ -134,13 +86,7 @@ pub fn aggregate(frame: DataFrame, group: Exprs, values: Exprs) -> Result<DataFr
 /// By hand: lists-of-objects.
 #[cfg_attr(blood, blood::visible)]
 pub fn sort(frame: DataFrame, by: Vec<(String, bool)>) -> Result<DataFrame, DataFusionError> {
-    frame.sort(by.iter().map(|(name, ascending)| col(name).sort(*ascending, false)).collect())
-}
-
-/// By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn col(name: &str) -> Expr {
-    upstream::prelude::ident(name)
+    frame.sort(by.iter().map(|(name, ascending)| ident(name).sort(*ascending, false)).collect())
 }
 
 /// By hand: other-instances.
@@ -159,19 +105,4 @@ pub fn call(ctx: &SessionContext, name: &str, args: Exprs) -> Result<Expr, DataF
         return Ok(ScalarUDF::call(&function, args.0));
     }
     Ok(ctx.udaf(name)?.call(args.0))
-}
-
-/// The same as `a + b` and so on of Rust.
-///
-/// By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn arithmetic(a: Expr, operator: char, b: Expr) -> Result<Expr, DataFusionError> {
-    Ok(match operator {
-        '+' => a + b,
-        '-' => a - b,
-        '*' => a * b,
-        '/' => a / b,
-        '%' => a % b,
-        _ => return Err(DataFusionError::Plan(format!("no operator {}", operator))),
-    })
 }

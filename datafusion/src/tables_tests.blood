@@ -99,20 +99,18 @@ test "CSV: read, ask, write, and read again" {
             std.sys.write_text("$dir/plain.csv", "1;2.5\n3;4.5\n")?
             let ctx = datafusion.SessionContext.new()
             defer ctx.release()
-            datafusion.register_csv(ctx, "people", "$dir/people.csv", datafusion.CsvOptions.default())?
+            ctx.register_csv(datafusion.TableName { name: "people" }, "$dir/people.csv", datafusion.CsvReadOptions.new())?
             assert ctx.table_exist(datafusion.TableName { name: "people" })?
             assert show(ctx, "SELECT name, age + 1 AS next FROM people WHERE city LIKE 'Paris%' OR age < 40 ORDER BY age")? == "+------+------+\n| name | next |\n+------+------+\n| Anna | 32   |\n| Cid  | 78   |\n+------+------+"
 
-            let options = datafusion.CsvOptions.default()
-            options.has_header = false
-            options.delimiter = std.text.Char(';')
-            let plain = datafusion.collect(datafusion.read_csv(ctx, "$dir/plain.csv", options)?)?
+            let options = datafusion.CsvReadOptions.new().has_header(false).delimiter(b";"[0])
+            let plain = datafusion.collect(ctx.read_csv("$dir/plain.csv", options)?)?
             defer plain.release()
             assert plain.rows()? == [[.Int(1), .Float(2.5)], [.Int(3), .Float(4.5)]]
 
             datafusion.write_csv(ctx.sql("SELECT name, city FROM people ORDER BY name DESC")?, "$dir/out.csv", datafusion.DataFrameWriteOptions.new().with_single_file_output(true))?
             assert std.sys.Fs.read_text("$dir/out.csv")? == "name,city\nCid,\"Paris, TX\"\nBen,Berlin\nAnna,Łódź\n"
-            let none = match try datafusion.read_csv(ctx, "$dir/none.csv", datafusion.CsvOptions.default()) {
+            let none = match try ctx.read_csv("$dir/none.csv", datafusion.CsvReadOptions.new()) {
                 .Ok(it) => { it.release(); "" }
                 .Err(e) => e.message
             }
@@ -128,12 +126,12 @@ test "Parquet: what goes in comes out" {
             defer ctx.release()
             let path = "$dir/sales.parquet"
             datafusion.write_parquet(ctx.table(datafusion.TableName { name: "sales" })?, path, datafusion.DataFrameWriteOptions.new().with_single_file_output(true))?
-            datafusion.register_parquet(ctx, "stored", path)?
+            ctx.register_parquet(datafusion.TableName { name: "stored" }, path, datafusion.ParquetReadOptions.default())?
             assert show(ctx, "SELECT * FROM stored ORDER BY price, count")? == show(ctx, "SELECT * FROM sales ORDER BY price, count")?
             assert ctx.sql("SELECT * FROM stored EXCEPT ALL SELECT * FROM sales")?.count()? == 0
-            assert datafusion.read_parquet(ctx, path)?.filter(datafusion.col("count").is_null())?.count()? == 1
+            assert ctx.read_parquet(path, datafusion.ParquetReadOptions.default())?.filter(datafusion.ident("count").is_null())?.count()? == 1
             std.sys.write_text("$dir/broken.parquet", "no parquet at all")?
-            let broken = match try datafusion.read_parquet(ctx, "$dir/broken.parquet") {
+            let broken = match try ctx.read_parquet("$dir/broken.parquet", datafusion.ParquetReadOptions.default()) {
                 .Ok(it) => { it.release(); false }
                 .Err(e) => e.kind == .Parquet
             }

@@ -15,9 +15,9 @@ needs = "`BorshSerialize` and `BorshDeserialize` for a value of Blood in driver/
 case = "Rust: `borsh::to_vec(&map)` with `IndexMap<K, V>` whose keys and values are Blood's."
 
 [other-instances]
-what = "A type parameter that could be several types of the crate, and nothing says which: `a == b` with another hasher, `index.writer::<TantivyDocument>(bytes)`, `op.layer(layer)`, `col(name)` for `impl Into<Column>`."
-needs = "The driver shows a parameter only where one type is the obvious one: a text, a list, a closure, a value of Blood's (driver/src/subset/fills.rs), or the exposed type that fits. A mark could name the type: `expose(with(writer(D = TantivyDocument)))`, and give a method for each of several. For operators, `traits = [PartialEq]` looks at one `impl` for each header (driver/src/subset/instances.rs), and this one fits for every `S2`."
-case = "Rust: `impl Index { pub fn writer<D: Document>(&self, bytes: usize) -> Result<IndexWriter<D>> }`. Blood: `index.writer(50_000_000)`."
+what = "A type parameter that could be several types, where the mark `with = [writer(D = TantivyDocument)]` does not help: the type is a tuple or an alias of its own, the bound has a lifetime (`V: Value<'a>`), the trait has the parameter (`a == b` with another hasher), or the result borrows from what the picked type borrows."
+needs = "`with` (driver/src/subset/chosen.rs) takes the name of a type, and `&` or `&mut` of it. Tuples need a grammar in driver/src/marks.rs. A picked borrow lives for the call, so a result cannot borrow from it: it would need a lifetime of its own (driver/src/borrows.rs). For operators, `traits = [PartialEq]` looks at one `impl` for each header (driver/src/subset/instances.rs), and this one fits for every `S2`."
+case = "Rust: `impl Memory { pub fn data<'a, T: 'static>(&self, store: impl Into<StoreContext<'a, T>>) -> &'a [u8] }`. Blood: `memory.data(context)`."
 
 [collect-borrows]
 what = "`collect` of an iterator whose items are borrows, where it can't be gone through one by one: rayon's `ParKeys`. By hand, as `cloned().collect()`."
