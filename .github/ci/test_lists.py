@@ -119,6 +119,12 @@ class Lists(unittest.TestCase):
         self.assertEqual(sorted(ports), sorted(folders | others))
         self.assertNotIn("landing_page", ports)
 
+    def test_page_names_the_release_it_is_built_with(self):
+        built = re.findall(r"^  RELEASE: (\S+)$", (ROOT / ".github/workflows/pages.yml").read_text(), re.M)
+        named = re.findall(r'^priv const HERO_RELEASE: str = "(.*)"$', (ROOT / "landing_page/app/ex_hero.blood").read_text(), re.M)
+        self.assertEqual(len(built), 1)
+        self.assertEqual(built, named)
+
 
 if __name__ == "__main__":
     unittest.main()
