@@ -1,20 +1,27 @@
 //! Modules and what instances export.
 
-use crate::{Context, Failure, InstancePre, Linker, Store};
+use crate::{Context, Failure, Linker, Store};
 use upstream::{AsContext, AsContextMut, Mutability, Ref, RefType, Val, ValType};
 
-#[cfg_attr(blood, blood::expose(traits = [InContext]))]
+#[cfg_attr(blood, blood::expose(with = [
+    get_func(store = &mut Context), get_memory(store = &mut Context), get_global(store = &mut Context),
+    get_table(store = &mut Context),
+]))]
 pub use upstream::Instance;
-#[cfg_attr(blood, blood::expose(traits = [MemoryIn]))]
+#[cfg_attr(blood, blood::expose(traits = [MemoryIn], with = [
+    new(store = &mut Context), ty(store = &Context), read(store = &Context), write(store = &mut Context),
+    size(store = &Context), data_size(store = &Context), grow(store = &mut Context),
+]))]
 pub use upstream::Memory;
-#[cfg_attr(blood, blood::expose(traits = [GlobalIn]))]
+#[cfg_attr(blood, blood::expose(traits = [GlobalIn], with = [ty(store = &Context)]))]
 pub use upstream::Global;
-#[cfg_attr(blood, blood::expose(traits = [TableIn]))]
+#[cfg_attr(blood, blood::expose(traits = [TableIn], with = [ty(store = &Context), size(store = &Context)]))]
 pub use upstream::Table;
-#[cfg_attr(blood, blood::expose(traits = [FuncIn]))]
+#[cfg_attr(blood, blood::expose(traits = [FuncIn], with = [ty(store = &Context)]))]
 pub use upstream::Func;
-#[cfg_attr(blood, blood::expose)]
+#[cfg_attr(blood, blood::expose(traits = [From]))]
 pub use upstream::Extern;
+pub use std::convert::From;
 
 /// `Val` without references, which hold what Blood cannot see into.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -158,18 +165,6 @@ impl From<upstream::ExternType> for What {
     }
 }
 
-/// `Module::new` with the text format. By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn module(engine: &upstream::Engine, text: &str) -> Result<upstream::Module, Failure> {
-    Ok(upstream::Module::new(engine, text)?)
-}
-
-/// `Module::from_binary`. By hand: its error would be a text alone.
-#[cfg_attr(blood, blood::visible)]
-pub fn module_from_bytes(engine: &upstream::Engine, bytes: &[u8]) -> Result<upstream::Module, Failure> {
-    Ok(upstream::Module::from_binary(engine, bytes)?)
-}
-
 /// `wat::parse_str`, as `Module::new` does it.
 #[cfg_attr(blood, blood::visible)]
 pub fn to_binary(text: &str) -> Result<Vec<u8>, Failure> {
@@ -193,24 +188,6 @@ pub fn exports(module: &upstream::Module) -> Vec<Item> {
 pub fn func_type(engine: &upstream::Engine, params: Vec<Kind>, results: Vec<Kind>) -> Result<upstream::FuncType, Failure> {
     let types = |kinds: Vec<Kind>| kinds.into_iter().map(Kind::to_type).collect::<upstream::Result<Vec<_>>>();
     Ok(upstream::FuncType::new(engine, types(params)?, types(results)?))
-}
-
-/// `Linker::instantiate`. By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn instantiate<T: 'static>(linker: &Linker<T>, store: &mut Store<T>, module: &upstream::Module) -> Result<Instance, Failure> {
-    Ok(linker.instantiate(store, module)?)
-}
-
-/// `Linker::instantiate_pre`, with the reason of its error.
-#[cfg_attr(blood, blood::visible)]
-pub fn prepare<T: 'static>(linker: &Linker<T>, module: &upstream::Module) -> Result<InstancePre<T>, Failure> {
-    Ok(linker.instantiate_pre(module)?)
-}
-
-/// `InstancePre::instantiate`. By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn instantiate_prepared<T: 'static>(pre: &InstancePre<T>, store: &mut Store<T>) -> Result<Instance, Failure> {
-    Ok(pre.instantiate(store)?)
 }
 
 /// `Linker::define` for what a store has already. By hand: other-instances.
@@ -240,84 +217,15 @@ pub fn define_instance<T: 'static>(linker: &mut Linker<T>, store: &mut Store<T>,
     Ok(())
 }
 
-/// `Extern::from`. By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn extern_of_memory(memory: Memory) -> Extern {
-    memory.into()
-}
-
-/// `Extern::from`. By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn extern_of_global(global: Global) -> Extern {
-    global.into()
-}
-
-/// `Extern::from`. By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn extern_of_table(table: Table) -> Extern {
-    table.into()
-}
-
-/// `Extern::from`. By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn extern_of_func(func: Func) -> Extern {
-    func.into()
-}
-
-/// The methods of `Instance` with a context. By hand: other-instances.
-pub trait InContext {
-    fn func<T: 'static>(&self, context: &mut Context<'_, T>, name: &str) -> Option<Func>;
-    fn memory<T: 'static>(&self, context: &mut Context<'_, T>, name: &str) -> Option<Memory>;
-    fn global<T: 'static>(&self, context: &mut Context<'_, T>, name: &str) -> Option<Global>;
-    fn table<T: 'static>(&self, context: &mut Context<'_, T>, name: &str) -> Option<Table>;
-}
-
-impl InContext for Instance {
-    fn func<T: 'static>(&self, context: &mut Context<'_, T>, name: &str) -> Option<Func> {
-        self.get_func(context, name)
-    }
-    fn memory<T: 'static>(&self, context: &mut Context<'_, T>, name: &str) -> Option<Memory> {
-        self.get_memory(context, name)
-    }
-    fn global<T: 'static>(&self, context: &mut Context<'_, T>, name: &str) -> Option<Global> {
-        self.get_global(context, name)
-    }
-    fn table<T: 'static>(&self, context: &mut Context<'_, T>, name: &str) -> Option<Table> {
-        self.get_table(context, name)
-    }
-}
-
-/// `Memory::new`. By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn new_memory<T: 'static>(context: &mut Context<'_, T>, minimum: u32, maximum: Option<u32>) -> Result<Memory, Failure> {
-    Ok(Memory::new(context, upstream::MemoryType::new(minimum, maximum))?)
-}
-
-/// The methods of `Memory` with a context. By hand: other-instances.
+/// `Memory::data`, which takes what its result borrows by value. By hand: other-instances.
 pub trait MemoryIn {
-    fn load<T: 'static>(&self, context: &Context<'_, T>, offset: usize, into: &mut [u8]) -> Result<(), Failure>;
-    fn store<T: 'static>(&self, context: &mut Context<'_, T>, offset: usize, from: &[u8]) -> Result<(), Failure>;
     /// A view of the whole memory: nothing can run while it lives.
     fn bytes<'c, T: 'static>(&self, context: &'c Context<'_, T>) -> &'c [u8];
-    fn pages<T: 'static>(&self, context: &Context<'_, T>) -> u64;
-    fn grow_by<T: 'static>(&self, context: &mut Context<'_, T>, pages: u64) -> Result<u64, Failure>;
 }
 
 impl MemoryIn for Memory {
-    fn load<T: 'static>(&self, context: &Context<'_, T>, offset: usize, into: &mut [u8]) -> Result<(), Failure> {
-        Ok(self.read(context, offset, into).map_err(upstream::Error::new)?)
-    }
-    fn store<T: 'static>(&self, context: &mut Context<'_, T>, offset: usize, from: &[u8]) -> Result<(), Failure> {
-        Ok(self.write(context, offset, from).map_err(upstream::Error::new)?)
-    }
     fn bytes<'c, T: 'static>(&self, context: &'c Context<'_, T>) -> &'c [u8] {
         self.data(context.as_context())
-    }
-    fn pages<T: 'static>(&self, context: &Context<'_, T>) -> u64 {
-        self.size(context)
-    }
-    fn grow_by<T: 'static>(&self, context: &mut Context<'_, T>, pages: u64) -> Result<u64, Failure> {
-        Ok(self.grow(context, pages)?)
     }
 }
 
@@ -356,7 +264,6 @@ pub trait TableIn {
     /// Nothing if the index is too great, or what is there is null.
     fn load<T: 'static>(&self, context: &mut Context<'_, T>, index: u64) -> Option<Func>;
     fn store<T: 'static>(&self, context: &mut Context<'_, T>, index: u64, func: Option<Func>) -> Result<(), Failure>;
-    fn len<T: 'static>(&self, context: &Context<'_, T>) -> u64;
     fn grow_by<T: 'static>(&self, context: &mut Context<'_, T>, count: u64, fill: Option<Func>) -> Result<u64, Failure>;
 }
 
@@ -366,9 +273,6 @@ impl TableIn for Table {
     }
     fn store<T: 'static>(&self, context: &mut Context<'_, T>, index: u64, func: Option<Func>) -> Result<(), Failure> {
         Ok(self.set(context, index, Ref::Func(func))?)
-    }
-    fn len<T: 'static>(&self, context: &Context<'_, T>) -> u64 {
-        self.size(context)
     }
     fn grow_by<T: 'static>(&self, context: &mut Context<'_, T>, count: u64, fill: Option<Func>) -> Result<u64, Failure> {
         Ok(self.grow(context, count, Ref::Func(fill))?)

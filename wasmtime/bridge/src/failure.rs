@@ -5,6 +5,11 @@ use std::fmt;
 #[cfg_attr(blood, blood::expose(data))]
 pub use upstream::Trap;
 
+#[cfg_attr(blood, blood::expose(as = Failure))]
+pub use upstream::Error;
+#[cfg_attr(blood, blood::expose(as = Failure))]
+pub use upstream::MemoryAccessError;
+
 /// What a host function stops WebAssembly with, and what the caller finds as the reason.
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(blood, blood::visible(data))]
@@ -64,8 +69,8 @@ impl From<Reason> for upstream::Error {
     }
 }
 
-impl From<upstream::Error> for Failure {
-    fn from(error: upstream::Error) -> Self {
+impl From<&upstream::Error> for Failure {
+    fn from(error: &upstream::Error) -> Self {
         let reason = match (error.downcast_ref::<Stopped>(), error.downcast_ref::<Trap>()) {
             (Some(stopped), _) => stopped.0.clone(),
             (None, Some(trap)) => Reason::Trap(*trap),
@@ -78,5 +83,17 @@ impl From<upstream::Error> for Failure {
             module_offset: frame.module_offset().map(|at| at as u64),
         });
         Failure { reason, frames: frames.collect(), message: format!("{error:#}") }
+    }
+}
+
+impl From<upstream::Error> for Failure {
+    fn from(error: upstream::Error) -> Self {
+        (&error).into()
+    }
+}
+
+impl From<&upstream::MemoryAccessError> for Failure {
+    fn from(error: &upstream::MemoryAccessError) -> Self {
+        Failure { reason: Reason::Other, frames: Vec::new(), message: error.to_string() }
     }
 }

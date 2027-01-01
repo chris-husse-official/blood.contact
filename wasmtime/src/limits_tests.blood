@@ -12,19 +12,19 @@ priv const LOOPS: str = r#"
         (call 1 (i32.sub (local.get $n) (i32.const 2))))))))"#
 
 /// An engine with these settings, and a store that has an instance of `LOOPS`.
-priv fn limited<T: std.Portable + std.Shareable + std.Storable + std.Ends>(move state: T, fuel: bool) -> (wasmtime.Engine, wasmtime.Store<T>, wasmtime.Instance) needs { wasmtime.Rust } fails { wasmtime.Failure, wasmtime.Error } {
+priv fn limited<T: std.Portable + std.Shareable + std.Storable + std.Ends>(move state: T, fuel: bool) -> (wasmtime.Engine, wasmtime.Store<T>, wasmtime.Instance) needs { wasmtime.Rust } fails { wasmtime.Failure } {
     let config = wasmtime.Config.new()
     defer config.release()
     if fuel { config.consume_fuel(true).release() } else { config.epoch_interruption(true).release() }
     let engine = wasmtime.Engine.new(config)?
     errdefer engine.release()
-    let module = wasmtime.module(engine, LOOPS)?
+    let module = wasmtime.Module.new(engine, LOOPS)?
     defer module.release()
     let store: wasmtime.Store<T> = wasmtime.Store.new(engine, move state)
     errdefer store.release()
     let linker: wasmtime.Linker<T> = wasmtime.Linker.new(engine)
     defer linker.release()
-    let instance = wasmtime.instantiate(linker, mut store, module)?
+    let instance = linker.instantiate(mut store, module)?
     (move engine, move store, instance)
 }
 

@@ -6,7 +6,7 @@ test "a host function and the state of the store" {
     provide { wasmtime.Rust } {
         let engine = wasmtime.Engine.default()
         defer engine.release()
-        let module = wasmtime.module(engine, r#"(module (func $hello (import "" "hello")) (func (export "run") (call $hello)))"#)?
+        let module = wasmtime.Module.new(engine, r#"(module (func $hello (import "" "hello")) (func (export "run") (call $hello)))"#)?
         defer module.release()
         let linker: wasmtime.Linker<Vec<str>> = wasmtime.Linker.new(engine)
         defer linker.release()
@@ -16,13 +16,13 @@ test "a host function and the state of the store" {
         })?
         let store: wasmtime.Store<Vec<str>> = wasmtime.Store.new(engine, [])
         errdefer store.release()
-        let instance = wasmtime.instantiate(linker, mut store, module)?
+        let instance = linker.instantiate(mut store, module)?
         {
             let context = store.as_context_mut()
             defer context.release()
             let run = func(instance, mut context, "run")?
             for _ in 0..3 { let _ = run.invoke(mut context, [])? }
-            assert instance.func(mut context, "walk") is .None
+            assert instance.get_func(mut context, "walk") is .None
         }
         assert store.into_data() == ["Hello from Blood", "Hello from Blood", "Hello from Blood"]
     }
@@ -33,13 +33,13 @@ test "typed and untyped calls" {
     provide { wasmtime.Rust } {
         let engine = wasmtime.Engine.default()
         defer engine.release()
-        let module = wasmtime.module(engine, GCD)?
+        let module = wasmtime.Module.new(engine, GCD)?
         defer module.release()
         let linker: wasmtime.Linker<()> = wasmtime.Linker.new(engine)
         defer linker.release()
         let store: wasmtime.Store<()> = wasmtime.Store.new(engine, ())
         defer store.release()
-        let instance = wasmtime.instantiate(linker, mut store, module)?
+        let instance = linker.instantiate(mut store, module)?
         let context = store.as_context_mut()
         defer context.release()
         let gcd = func(instance, mut context, "gcd")?

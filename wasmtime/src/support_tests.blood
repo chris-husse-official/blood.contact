@@ -3,7 +3,7 @@ namespace wasmtime_port
 
 /// An export that has to be there.
 fn func<T: std.Portable + std.Shareable + std.Storable + std.Ends>(instance: wasmtime.Instance, mut context: wasmtime.Context<T>, name: str) -> wasmtime.Func needs { wasmtime.Rust } fails { wasmtime.Failure } {
-    match instance.func(mut context, name) {
+    match instance.get_func(mut context, name) {
         .Some(found) => found
         .None => fail wasmtime.Failure { reason: .Other, message: "no function `$name`", frames: [] }
     }
@@ -15,11 +15,11 @@ fn started<T: std.Portable + std.Shareable + std.Storable + std.Ends>(move state
     defer engine.release()
     let store: wasmtime.Store<T> = wasmtime.Store.new(engine, move state)
     errdefer store.release()
-    let module = wasmtime.module(engine, text)?
+    let module = wasmtime.Module.new(engine, text)?
     defer module.release()
     let linker: wasmtime.Linker<T> = wasmtime.Linker.new(engine)
     defer linker.release()
-    let instance = wasmtime.instantiate(linker, mut store, module)?
+    let instance = linker.instantiate(mut store, module)?
     (move store, instance)
 }
 
@@ -27,7 +27,7 @@ fn started<T: std.Portable + std.Shareable + std.Storable + std.Ends>(move state
 fn no_module(text: str) -> str needs { wasmtime.Rust } {
     let engine = wasmtime.Engine.default()
     defer engine.release()
-    match try wasmtime.module(engine, text) {
+    match try wasmtime.Module.new(engine, text) {
         .Ok(module) => { module.release(); "a module" }
         .Err(e) => e.message
     }

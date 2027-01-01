@@ -16,11 +16,11 @@ test "a memory from both sides" {
         defer store.release()
         let context = store.as_context_mut()
         defer context.release()
-        let .Some(memory) = instance.memory(mut context, "memory") else { std.test.fail_msg("no memory"); return }
+        let .Some(memory) = instance.get_memory(mut context, "memory") else { std.test.fail_msg("no memory"); return }
         let size = func(instance, mut context, "size")?
         let load = func(instance, mut context, "load")?
         let keep = func(instance, mut context, "store")?
-        assert memory.pages(context) == 2
+        assert memory.size(context) == 2
         {
             let bytes = memory.bytes(context)
             assert bytes.len() == 0x20000 && bytes[0] == 0 && bytes[0x1000] == 1 && bytes[0x1003] == 4
@@ -30,22 +30,22 @@ test "a memory from both sides" {
         assert load.invoke(mut context, [.I32(0x1000)])? == [.I32(1)]
         assert load.invoke(mut context, [.I32(0x1ffff)])? == [.I32(0)]
         assert (try load.invoke(mut context, [.I32(0x20000)])) is .Err(e) && e.reason == .Trap(.MemoryOutOfBounds)
-        memory.store(mut context, 0x1003, b"\x05")?
+        memory.write(mut context, 0x1003, b"\x05")?
         let _ = keep.invoke(mut context, [.I32(0x1002), .I32(6)])?
         assert (try keep.invoke(mut context, [.I32(0x20000), .I32(0)])) is .Err(e) && e.reason == .Trap(.MemoryOutOfBounds)
         assert load.invoke(mut context, [.I32(0x1002)])? == [.I32(6)]
         assert load.invoke(mut context, [.I32(0x1003)])? == [.I32(5)]
-        assert memory.grow_by(mut context, 1)? == 2
-        assert memory.pages(context) == 3
+        assert memory.grow(mut context, 1)? == 2
+        assert memory.size(context) == 3
         assert load.invoke(mut context, [.I32(0x20000)])? == [.I32(0)]
         // There are at most three pages.
-        assert (try memory.grow_by(mut context, 1)) is .Err(_)
-        assert memory.grow_by(mut context, 0)? == 3
+        assert (try memory.grow(mut context, 1)) is .Err(_)
+        assert memory.grow(mut context, 0)? == 3
         let some: [u8; 4] = [0; 4]
-        memory.load(context, 0x1000, mut some)?
+        memory.read(context, 0x1000, mut some)?
         assert some == [1u8, 2, 6, 5]
-        assert (try memory.load(context, 0x2fffd, mut some)) is .Err(e) && e.message.contains("out of bounds memory access")
-        assert (try memory.store(mut context, 0x2fffd, some)) is .Err(_)
+        assert (try memory.read(context, 0x2fffd, mut some)) is .Err(e) && e.message.contains("out of bounds memory access")
+        assert (try memory.write(mut context, 0x2fffd, some)) is .Err(_)
     }
 }
 
@@ -56,10 +56,10 @@ test "a memory of the host's" {
         defer store.release()
         let context = store.as_context_mut()
         defer context.release()
-        let memory = wasmtime.new_memory(mut context, 5, .Some(5))?
-        assert memory.pages(context) == 5
-        assert (try memory.grow_by(mut context, 1)) is .Err(_)
-        assert memory.grow_by(mut context, 0)? == 5
+        let memory = wasmtime.Memory.new(mut context, wasmtime.MemoryType.new(5, .Some(5)))?
+        assert memory.size(context) == 5
+        assert (try memory.grow(mut context, 1)) is .Err(_)
+        assert memory.grow(mut context, 0)? == 5
     }
 }
 
@@ -88,13 +88,13 @@ test "globals" {
         let linker: wasmtime.Linker<()> = wasmtime.Linker.new(engine)
         defer linker.release()
         let (fixed, counter) = two_globals(mut store)?
-        wasmtime.define(mut linker, store, "", "const", wasmtime.extern_of_global(fixed))?
-        wasmtime.define(mut linker, store, "", "var", wasmtime.extern_of_global(counter))?
+        wasmtime.define(mut linker, store, "", "const", wasmtime.Extern.from_global(fixed))?
+        wasmtime.define(mut linker, store, "", "var", wasmtime.Extern.from_global(counter))?
         // The name is taken.
-        assert (try wasmtime.define(mut linker, store, "", "var", wasmtime.extern_of_global(counter))) is .Err(e) && e.message.contains("defined twice")
-        let module = wasmtime.module(engine, GLOBALS)?
+        assert (try wasmtime.define(mut linker, store, "", "var", wasmtime.Extern.from_global(counter))) is .Err(e) && e.message.contains("defined twice")
+        let module = wasmtime.Module.new(engine, GLOBALS)?
         defer module.release()
-        let instance = wasmtime.instantiate(linker, mut store, module)?
+        let instance = linker.instantiate(mut store, module)?
         let context = store.as_context_mut()
         defer context.release()
         assert func(instance, mut context, "get.const")?.invoke(mut context, [])? == [.F32(1.5)]
@@ -126,9 +126,9 @@ test "a table of functions, of which some are Blood's" {
         defer store.release()
         let context = store.as_context_mut()
         defer context.release()
-        let .Some(table) = instance.table(mut context, "table") else { std.test.fail_msg("no table"); return }
+        let .Some(table) = instance.get_table(mut context, "table") else { std.test.fail_msg("no table"); return }
         let call = func(instance, mut context, "call")?
-        assert table.len(context) == 4
+        assert table.size(context) == 4
         assert call.invoke(mut context, [.I32(0), .I32(7), .I32(5)])? == [.I32(12)]
         assert call.invoke(mut context, [.I32(1), .I32(7), .I32(5)])? == [.I32(2)]
         assert (try call.invoke(mut context, [.I32(2), .I32(7), .I32(5)])) is .Err(e) && e.reason == .Trap(.BadSignature)
@@ -159,7 +159,7 @@ test "two modules and the host" {
     provide { wasmtime.Rust } {
         let engine = wasmtime.Engine.default()
         defer engine.release()
-        let second = wasmtime.module(engine, r#"
+        let second = wasmtime.Module.new(engine, r#"
             (module
               (import "host" "log" (func $log (param i32 i32)))
               (memory (export "memory") 1)
@@ -167,7 +167,7 @@ test "two modules and the host" {
               (func (export "double") (param i32) (result i32) (i32.mul (local.get 0) (i32.const 2)))
               (func (export "log") (param i32 i32) (call $log (local.get 0) (local.get 1))))"#)?
         defer second.release()
-        let first = wasmtime.module(engine, r#"
+        let first = wasmtime.Module.new(engine, r#"
             (module
               (import "two" "double" (func $double (param i32) (result i32)))
               (import "two" "log" (func $log (param i32 i32)))
@@ -190,15 +190,15 @@ test "two modules and the host" {
             let text = Vec.new<u8>()
             for _ in 0..length { text.push(0) }
             let context = caller.as_context_mut()
-            let read = try memory.load(context, at.to_u64(), mut text)
+            let read = try memory.read(context, at.to_u64(), mut text)
             context.release()
             if read is .Err(e) { return .Err(move e.reason) }
             caller.data_mut().with({ mut said => said.push(std.text.from_utf8_lossy(text)) })
             .Ok(())
         })?
-        let two = wasmtime.instantiate(linker, mut store, second)?
+        let two = linker.instantiate(mut store, second)?
         wasmtime.define_instance(mut linker, mut store, "two", two)?
-        let one = wasmtime.instantiate(linker, mut store, first)?
+        let one = linker.instantiate(mut store, first)?
         let context = store.as_context_mut()
         defer context.release()
         let _ = func(one, mut context, "run")?.invoke(mut context, [])?
@@ -221,7 +221,7 @@ test "what a module needs and has" {
         let bytes = wasmtime.to_binary(text)?
         assert bytes.len() > 8 && bytes[0..4].to_vec() == b"\0asm"
         for from_bytes in [false, true] {
-            let module = if from_bytes { wasmtime.module_from_bytes(engine, bytes)? } else { wasmtime.module(engine, text)? }
+            let module = if from_bytes { wasmtime.Module.from_binary(engine, bytes)? } else { wasmtime.Module.new(engine, text)? }
             defer module.release()
             assert module.name() == .Some("named")
             assert wasmtime.imports(module) == [
@@ -240,9 +240,9 @@ test "what a module needs and has" {
         defer linker.release()
         let store: wasmtime.Store<()> = wasmtime.Store.new(engine, ())
         defer store.release()
-        let module = wasmtime.module(engine, text)?
+        let module = wasmtime.Module.new(engine, text)?
         defer module.release()
-        assert (try wasmtime.instantiate(linker, mut store, module)) is .Err(e) && e.message.contains("unknown import: `env::f` has not been defined")
+        assert (try linker.instantiate(mut store, module)) is .Err(e) && e.message.contains("unknown import: `env::f` has not been defined")
     }
 }
 
@@ -270,7 +270,7 @@ test "one linker for many stores" {
     provide { wasmtime.Rust } {
         let engine = wasmtime.Engine.default()
         defer engine.release()
-        let module = wasmtime.module(engine, r#"
+        let module = wasmtime.Module.new(engine, r#"
             (module
               (import "a" "next" (func $next (result i32)))
               (import "b" "same" (func $same (result i32)))
@@ -286,12 +286,12 @@ test "one linker for many stores" {
         wasmtime.alias(mut linker, "a", "next", "a", "next")?
         wasmtime.alias(mut linker, "a", "next", "b", "same")?
         linker.define_unknown_imports_as_traps(module)?
-        let ready = wasmtime.prepare(linker, module)?
+        let ready = linker.instantiate_pre(module)?
         defer ready.release()
         for i in 0i32..20 {
             let store: wasmtime.Store<i32> = wasmtime.Store.new(engine, i)
             defer store.release()
-            let instance = wasmtime.instantiate_prepared(ready, mut store)?
+            let instance = ready.instantiate(mut store)?
             let context = store.as_context_mut()
             defer context.release()
             assert func(instance, mut context, "run")?.invoke(mut context, [])? == [.I32((i + 1) * 10 + i + 2)]

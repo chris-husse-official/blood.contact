@@ -14,14 +14,14 @@ priv fn ended(run: || -> ()) -> (str, str) needs { std.test.TrapChild, std.os.Li
 priv fn call_what_traps(index: u64) needs { wasmtime.Rust } fails { wasmtime.Failure } {
     let engine = wasmtime.Engine.default()
     defer engine.release()
-    let module = wasmtime.module(engine, r#"(module (func $trap (import "" "trap")) (func (export "run") (call $trap)))"#)?
+    let module = wasmtime.Module.new(engine, r#"(module (func $trap (import "" "trap")) (func (export "run") (call $trap)))"#)?
     defer module.release()
     let linker: wasmtime.Linker<u64> = wasmtime.Linker.new(engine)
     defer linker.release()
     wasmtime.wrap_0(mut linker, "", "trap", [1u64, 2], { list, mut caller => let found = list[caller.data()]; caller.data_mut().set(found); .Ok(()) })?
     let store: wasmtime.Store<u64> = wasmtime.Store.new(engine, index)
     defer store.release()
-    let instance = wasmtime.instantiate(linker, mut store, module)?
+    let instance = linker.instantiate(mut store, module)?
     let context = store.as_context_mut()
     defer context.release()
     let _ = func(instance, mut context, "run")?.invoke(mut context, [])?
@@ -62,7 +62,7 @@ priv fn a_round(engine: wasmtime.Engine, module: wasmtime.Module) needs { wasmti
     copy.release()
     let store: wasmtime.Store<Vec<str>> = wasmtime.Store.new(engine, ["the first text of the store"])
     defer store.release()
-    let instance = wasmtime.instantiate(linker, mut store, module)?
+    let instance = linker.instantiate(mut store, module)?
     let context = store.as_context_mut()
     defer context.release()
     let run = func(instance, mut context, "run")?
@@ -78,7 +78,7 @@ test "each state ends once" {
     provide { wasmtime.Rust } {
         let engine = wasmtime.Engine.default()
         defer engine.release()
-        let module = wasmtime.module(engine, r#"(module (import "" "f" (func $f (param i32) (result i32))) (func (export "run") (param i32) (result i32) (call $f (local.get 0))))"#)?
+        let module = wasmtime.Module.new(engine, r#"(module (import "" "f" (func $f (param i32) (result i32))) (func (export "run") (param i32) (result i32) (call $f (local.get 0))))"#)?
         defer module.release()
         for _ in 0..300 { a_round(engine, module)? }
         let before = wasmtime.heap_in_use()

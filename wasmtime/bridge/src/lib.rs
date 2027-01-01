@@ -29,7 +29,7 @@ pub use upstream::FuncType;
 pub use upstream::GlobalType;
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::MemoryType;
-#[cfg_attr(blood, blood::expose)]
+#[cfg_attr(blood, blood::expose(with = [new(bytes = &str)]))]
 pub use upstream::Module;
 #[cfg_attr(blood, blood::expose(data))]
 pub use upstream::OptLevel;
@@ -42,7 +42,7 @@ pub type Store<T> = upstream::Store<T>;
 pub type Caller<'a, T> = upstream::Caller<'a, T>;
 #[cfg_attr(blood, blood::expose)]
 pub type Context<'a, T> = upstream::StoreContextMut<'a, T>;
-#[cfg_attr(blood, blood::expose)]
+#[cfg_attr(blood, blood::expose(with = [instantiate(store = &mut Store)]))]
 pub type Linker<T> = upstream::Linker<T>;
-#[cfg_attr(blood, blood::expose)]
+#[cfg_attr(blood, blood::expose(with = [instantiate(store = &mut Store)]))]
 pub type InstancePre<T> = upstream::InstancePre<T>;

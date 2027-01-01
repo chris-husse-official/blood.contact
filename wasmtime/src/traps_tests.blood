@@ -60,7 +60,7 @@ test "traps on other threads" {
     provide { wasmtime.Rust, std.tasks.PoolTasks } {
         let engine = wasmtime.Engine.default()
         defer engine.release()
-        let module = wasmtime.module(engine, TRAPS)?
+        let module = wasmtime.Module.new(engine, TRAPS)?
         defer module.release()
         let all: Vec<u64> = [i for i in 0..40]
         let said = std.tasks.par_map(all, { i => match try trap_of(engine, module, i) { .Ok(reason) => reason, .Err(e) => wasmtime.Reason.Host(e.message) } })
@@ -73,7 +73,7 @@ priv fn trap_of(engine: wasmtime.Engine, module: wasmtime.Module, i: u64) -> was
     defer store.release()
     let linker: wasmtime.Linker<()> = wasmtime.Linker.new(engine)
     defer linker.release()
-    let instance = wasmtime.instantiate(linker, mut store, module)?
+    let instance = linker.instantiate(mut store, module)?
     let context = store.as_context_mut()
     defer context.release()
     let ran = if i % 2 == 0 { try func(instance, mut context, "recurse")?.invoke(mut context, []) } else { try func(instance, mut context, "divide")?.invoke(mut context, [.I32(1), .I32(0)]) }
@@ -108,7 +108,7 @@ test "a host function that fails" {
 priv fn hosted() -> (wasmtime.Store<Vec<i32>>, wasmtime.Instance) needs { wasmtime.Rust } fails { wasmtime.Failure } {
     let engine = wasmtime.Engine.default()
     defer engine.release()
-    let module = wasmtime.module(engine, HOSTED)?
+    let module = wasmtime.Module.new(engine, HOSTED)?
     defer module.release()
     let linker: wasmtime.Linker<Vec<i32>> = wasmtime.Linker.new(engine)
     defer linker.release()
@@ -118,7 +118,7 @@ priv fn hosted() -> (wasmtime.Store<Vec<i32>>, wasmtime.Instance) needs { wasmti
     })?
     let store: wasmtime.Store<Vec<i32>> = wasmtime.Store.new(engine, [])
     errdefer store.release()
-    let instance = wasmtime.instantiate(linker, mut store, module)?
+    let instance = linker.instantiate(mut store, module)?
     (move store, instance)
 }
 
@@ -127,7 +127,7 @@ test "a trap inside a host function" {
     provide { wasmtime.Rust } {
         let engine = wasmtime.Engine.default()
         defer engine.release()
-        let module = wasmtime.module(engine, r#"
+        let module = wasmtime.Module.new(engine, r#"
             (module
               (import "env" "again" (func $again (param i32) (result i32)))
               (func (export "down") (param i32) (result i32)
@@ -139,7 +139,7 @@ test "a trap inside a host function" {
         wasmtime.wrap_i32_to_i32(mut linker, "env", "again", (), { _, mut caller, x => .Ok(down(mut caller, x)) })?
         let store: wasmtime.Store<u64> = wasmtime.Store.new(engine, 0)
         defer store.release()
-        let instance = wasmtime.instantiate(linker, mut store, module)?
+        let instance = linker.instantiate(mut store, module)?
         let context = store.as_context_mut()
         defer context.release()
         // The last of ten calls traps, which counts as 1000.

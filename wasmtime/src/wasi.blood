@@ -16,7 +16,7 @@ priv fn load(mut caller: wasmtime.Caller<Console>, at: i32, size: u64) -> Vec<u8
     let memory = memory_of(mut caller)?
     let context = caller.as_context_mut()
     defer context.release()
-    memory.load(context, at.to_u32().to_u64(), mut bytes)?
+    memory.read(context, at.to_u32().to_u64(), mut bytes)?
     bytes
 }
 
@@ -24,7 +24,7 @@ priv fn save(mut caller: wasmtime.Caller<Console>, at: i32, bytes: Vec<u8>) need
     let memory = memory_of(mut caller)?
     let context = caller.as_context_mut()
     defer context.release()
-    memory.store(mut context, at.to_u32().to_u64(), bytes)?
+    memory.write(mut context, at.to_u32().to_u64(), bytes)?
 }
 
 priv fn memory_of(mut caller: wasmtime.Caller<Console>) -> wasmtime.Memory needs { wasmtime.Rust } fails { wasmtime.Failure } {
@@ -81,7 +81,7 @@ priv fn answer<T>(move result: Result<T, wasmtime.Failure>) -> Result<T, wasmtim
 }
 
 /// Runs a program to its end, and gives its status, what it has written, and what has stopped it.
-priv fn run_program(path: str, input: Vec<u8>) -> (i32, Vec<u8>, Vec<u8>) needs { wasmtime.Rust } fails { wasmtime.Failure, wasmtime.Error } {
+priv fn run_program(path: str, input: Vec<u8>) -> (i32, Vec<u8>, Vec<u8>) needs { wasmtime.Rust } fails { wasmtime.Failure } {
     let engine = wasmtime.Engine.default()
     defer engine.release()
     let module = wasmtime.Module.from_file(engine, path)?
@@ -106,10 +106,10 @@ priv fn run_program(path: str, input: Vec<u8>) -> (i32, Vec<u8>, Vec<u8>) needs 
     let console = Console { input: input.clone(), read: 0, output: [], errors: [], clock: 0, random: std.rand.seeded(809) }
     let store: wasmtime.Store<Console> = wasmtime.Store.new(engine, move console)
     defer store.release()
-    let instance = wasmtime.instantiate(linker, mut store, module)?
+    let instance = linker.instantiate(mut store, module)?
     let context = store.as_context_mut()
     defer context.release()
-    let .Some(start) = instance.func(mut context, "_start") else { fail wasmtime.Failure { reason: .Other, message: "no program", frames: [] } }
+    let .Some(start) = instance.get_func(mut context, "_start") else { fail wasmtime.Failure { reason: .Other, message: "no program", frames: [] } }
     let ended = try start.invoke(mut context, [])
     let (status, why) = match ended {
         .Ok(_) => (0i32, "")
@@ -120,7 +120,7 @@ priv fn run_program(path: str, input: Vec<u8>) -> (i32, Vec<u8>, Vec<u8>) needs 
     (status, console.output.clone(), console.errors.clone())
 }
 
-pub fn main() -> u8 fails { std.sys.IoError, wasmtime.Failure, wasmtime.Error } {
+pub fn main() -> u8 fails { std.sys.IoError, wasmtime.Failure } {
     provide { std.sys.Host, wasmtime.Rust } {
         let args = std.os.args()
         if args.len() != 1 {
