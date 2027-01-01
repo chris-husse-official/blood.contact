@@ -139,12 +139,22 @@ priv fn end_on_threads() needs { kept.Rust } {
     let _ = kept.panics_after(move two(), { move list => list.len() })
 }
 
+/// Whether `run`, which does the same each time, leaves nothing on the heap of `malloc`. What is left behind once is left behind
+/// each time. But `malloc` itself takes 32 bytes now and then, where it gets more memory from the system: so one time out of
+/// five without more is enough.
+priv fn leaves_nothing(run: || -> ()) -> bool needs { kept.Rust } {
+    for _ in 0..5 {
+        let before = kept.heap_in_use()
+        run()
+        if kept.heap_in_use() == before { return true }
+    }
+    false
+}
+
 test "each state ends once" {
     provide { kept.Rust } {
         for _ in 0..50 { end_here() }
-        let before = kept.heap_in_use()
-        for _ in 0..50 { end_here() }
-        assert kept.heap_in_use() == before
+        assert leaves_nothing({ => for _ in 0..50 { end_here() } })
     }
 }
 
@@ -222,5 +232,22 @@ test "answers that the state could lend" {
         assert kept.last_of(3, (LONG.clone(), 0u64), { mut state => state.0.push("!"); state.0.clone() }) == .Some("$LONG!!!")
         assert kept.last_of(2, (LONG.clone(), 0u64), { mut state => state.1 += 1; (state.1, state.0.clone()) }) == .Some((2u64, LONG.clone()))
         assert kept.shared_last_of(3, (LONG.clone(), 5u64), { state => "${state.0} ${state.1}" }) == .Some("$LONG 5")
+    }
+}
+
+priv struct Counts { priv hits: std.sync.Shared<std.sync.Mutex<u64>>, priv name: str }
+
+/// Each thread that Rust starts reaches the same value through the state.
+test "a state that holds something shared" {
+    provide { kept.Rust } {
+        let hits = std.sync.Shared.new_mutex<u64>(0)
+        let state = Counts { hits: hits.share(), name: "hit" }
+        let sum = kept.on_threads_with_end(3, 10, move state, { move state => let Counts { hits, name: _ } = move state; std.sync.Shared.release_mutex(move hits) }, { state, i =>
+            state.hits.with_mutex({ mut n => n += state.name.len() })
+            i
+        })
+        assert sum == 435
+        assert hits.with_mutex({ mut n => n }) == 90
+        std.sync.Shared.release_mutex(move hits)
     }
 }

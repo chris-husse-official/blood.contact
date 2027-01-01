@@ -180,9 +180,6 @@ Add new ones at the end of the table, with the smallest program that shows it. "
 
 | # | Where | What happens | Way around | Seen |
 |---|---|---|---|---|
-| 5 | compiler | `if map.get_key_value_mut(3) is .Some((key, value)) { .. }` with a number as the key: `unsupported ownership: LinearAtExit` | `.Some(pair)`, then `let (key, value) = pair` | 2027-01-01 |
-| 6 | import | A struct with a `std.sync.Shared` in it as the state of a closure that Rust keeps: `no impl of Shareable for T0`. A `Shared` alone works | pass the `Shared` itself | 2027-01-01 |
-| 8 | import | `x.method()` of a method that was left out says only that there is none. `crate.Type.method(x)` gives the driver's reason | use the long form | 2027-01-01 |
 | 9 | import | Errors in generated source point to `view.bview.json:<line>`, a line of a text that nobody can open | none | 2027-01-01 |
 | 10 | compiler | In a function that gets `mut a`, an object that borrows, a text made in the argument of a call on `a` is refused (`BorrowedReturn`): `a.grow("${a.len()}!")`. The cause is known: a BIR function does not carry what a call lets escape (`own_call_inout_loans`, `compiler/prove/verify_bir_own.blood`) | a `let` before the call | 2027-01-01 |
 | 11 | compiler | A new test in a package with many tests checks the whole package again (about 1 s). Cause unknown, start at `compiler/query/wave/engine.blood` | none | reported 2027-01-01 |
@@ -192,8 +189,6 @@ Add new ones at the end of the table, with the smallest program that shows it. "
 | 15 | cargo-blood | Two builds of one crate and target at once can end with "has no view for it". Never a wrong library | one after the other | reported 2026-12-31 |
 | 16 | driver | A type parameter that nobody has to choose may be filled with `()`: axum's `Router::layer` and `route_layer` cross as `layer(())`, which does nothing. The author sees no note | a function by hand for each layer | 2027-01-01 |
 | 17 | std | A value with a `Mutex` or an atomic in it, lent to Rust as `&T` or `&[T]`, is refused only by accident: by `let _ = x` in `std/ends.blood` and `let _ = value` in `std/rust/any.blood`. Without these lines a change would reach only a copy. The message does not say what is wrong | keep both lines; a check of its own is missing | review, 2027-01-01 |
-| 18 | import | `wait_any([], .None)` waits for ever | give a timeout, or look at the list first | by reading, 2027-01-01 |
-| 19 | driver | A `#[blood::enter]` with an empty body compiles, and the first operation panics with tokio's "no reactor running" | take the body from `conformance/aio/src/lib.rs` | review, 2027-01-01 |
 
 Smaller things that are known: a closure that Rust keeps, or that gets a `mut`, costs 2.5 ns more per call than one that Rust only borrows. `None` for an object as an argument still makes a box. Arrays of values that have to be ended cannot be taken apart
 in Blood. A type parameter that the user never wrote (`T0`) appears in some messages and has to be written if the others are. A pool of eight x64 workers is shared by all sessions of a user.
@@ -220,7 +215,7 @@ in Blood. A type parameter that the user never wrote (`T0`) appears in some mess
    - **Split the shared lists.** The package lists in the justfile and `gaps.toml` are single lines and one file that every port changes. One file for each gap, and packages found by directory.
    - **A speed gate that counts instructions.** Times on a shared machine are too noisy to fail on. Counting by `ptrace` steps worked without special rights.
    - One current reference: done, [bridge.md](bridge.md).
-2. **The gaps, by what they unblock.** By tests: `unsized-object` (42). By functions written by hand, which every next crate will need again: `trait-parameters` (14), `operators` (10), `const-generics` (9), `scalar-error` (6), `generic-traits` (5), `list-of-pairs` (5). Bugs 5 and 6 come first.
+2. **The gaps, by what they unblock.** By tests: `unsized-object` (42). By functions written by hand, which every next crate will need again: `trait-parameters` (14), `operators` (10), `const-generics` (9), `scalar-error` (6), `generic-traits` (5), `list-of-pairs` (5). 
 3. **The porting loop** of [porting.md](porting.md) for the crates in the table above: port the crate's own tests, collect gaps, build, judge, again. Start with the small ones (`lru`, `slotmap`, `arrayvec`, `smallvec`), then `regex` and `ropey`. tokio has over 1,500 tests: split it by file.
    For tokio on wasm32 begin with the five features named above.
 4. **A skill for importing a crate** that does this loop by itself and knows when to stop ("When to stop on a gap" in porting.md).

@@ -42,7 +42,7 @@ Write them as `#[cfg_attr(blood, ..)]`, so the crate stays plain Rust, and tell 
 | `expose(exact = [u64])` | `pub type` with a type parameter | Real instances for these whole numbers, as fast as in Rust. Each one multiplies the time to build |
 | `blood::block_on` | one `fn block_on<F: Future>(f: F) -> F::Output` | How to wait for a future. Without it no `async` function crosses |
 | `blood::spawn` | one `fn spawn<F: Future<Output = ()> + Send + 'static>(f: F)` | How to let one run. Gives the `start_` forms |
-| `blood::enter` | one `fn enter()` | Runs before every call that is not `async`, and every drop: for a runtime that has to be there. For tokio take the body from `conformance/aio/src/lib.rs`: nothing checks that it enters one |
+| `blood::enter` | one `fn enter()` | Runs before every call that is not `async`, and every drop: for a runtime that has to be there. For tokio take the body from `conformance/aio/src/lib.rs`. One that does nothing is an error, one that drops a guard at once a warning; more is not checked |
 
 - **A generic type needs a name with its parameters**, `pub type Table<K: Hash + Eq, V> = IndexMap<K, V>;`, and so does each of its iterators, guards and
   entries. The bounds written there are the bounds in Blood. What puts values into a container has to ask for the same as the container (section 6).
