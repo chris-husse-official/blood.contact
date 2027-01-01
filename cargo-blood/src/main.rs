@@ -13,6 +13,7 @@ use json::{member, string_member, strings};
 use record::{Digests, Record, Run};
 use sources::{Script, Sources};
 use std::collections::BTreeMap;
+use std::fs::{File, TryLockError};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio, exit};
@@ -74,6 +75,7 @@ fn build(options: &Options) -> Result<()> {
     };
     let project =
         Project { target: directory("target_directory")?, build: directory("build_directory")?, metadata };
+    let _alone = lock(&project.build)?;
 
     // The view may only claim what is certain: that what rustc has read is what the sources hold, and that
     // the others, which build scripts and cargo itself read, held the same before and after the run. The
@@ -128,6 +130,22 @@ fn build(options: &Options) -> Result<()> {
          script, writes it every time",
         changed.unwrap_or_default().display()
     ))
+}
+
+/// Waits until no other build uses cargo's directory `build`, and keeps others out as long as the file lives. Cargo's
+/// own lock ends with cargo, and the next one may replace the library before this process has read it and its view.
+fn lock(build: &Path) -> Result<File> {
+    let path = build.join("blood-build.lock");
+    let cannot = |e| format!("cannot lock {}: {e}", path.display());
+    std::fs::create_dir_all(build).map_err(cannot)?;
+    let file = File::options().create(true).append(true).open(&path).map_err(cannot)?;
+    match file.try_lock() {
+        Ok(()) => return Ok(file),
+        Err(TryLockError::WouldBlock) => eprintln!("    Blocking waiting for another `cargo blood build`"),
+        Err(TryLockError::Error(e)) => return Err(cannot(e)),
+    }
+    file.lock().map_err(cannot)?;
+    Ok(file)
 }
 
 /// What cargo says about the workspace.

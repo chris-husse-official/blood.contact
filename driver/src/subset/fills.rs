@@ -201,9 +201,11 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         let string = tcx.type_of(tcx.lang_items().string().expect("there is one")).instantiate_identity();
         let mut found: Vec<Ty<'tcx>> = Vec::new();
-        for ty in of_type {
-            found.extend(borrowed(tcx, *ty));
-            found.push(*ty);
+        for (at, ty) in of_type.iter().enumerate() {
+            if is_in_place_of(tcx, item, p, at) || is_connected(tcx, item, args, p, *ty) {
+                found.extend(borrowed(tcx, *ty));
+                found.push(*ty);
+            }
         }
         let bounds = tcx.predicates_of(item).instantiate(tcx, args).predicates;
         let is_bound = bounds.iter().any(|bound| match bound.kind().skip_binder() {
@@ -272,6 +274,52 @@ impl<'tcx> Collector<'_, 'tcx> {
 fn is_general(tcx: TyCtxt<'_>, trait_: DefId) -> bool {
     let of_std = [sym::core, sym::alloc, sym::std].contains(&tcx.crate_name(trait_.krate));
     of_std && tcx.item_name(trait_).as_str() != "ToSocketAddrs"
+}
+
+/// Whether the method takes another value of its type, with `p` as the type argument number `at`: the `S2` of
+/// `union(&self, other: &IndexSet<T, S2>)` can be what this set has there.
+fn is_in_place_of(tcx: TyCtxt<'_>, item: DefId, p: &ty::GenericParamDef, at: usize) -> bool {
+    let Some(of) = tcx.impl_of_assoc(item) else { return false };
+    let Some(own) = tcx.type_of(of).instantiate_identity().ty_adt_def() else { return false };
+    let inputs = tcx.fn_sig(item).instantiate_identity().skip_binder().inputs();
+    inputs.iter().flat_map(|ty| ty.walk()).filter_map(|part| part.as_type()).any(|ty| match ty.kind() {
+        ty::Adt(adt, args) => *adt == own && args.types().nth(at).is_some_and(|ty| ty.is_param(p.index)),
+        _ => false,
+    })
+}
+
+/// Whether a bound of `item` says something about `p` and `of_type` together, as `K: Borrow<Q>` does. Without one,
+/// that `of_type` meets the bounds of `p` is chance: `()` is a layer of `tower` that does nothing.
+fn is_connected<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    item: DefId,
+    args: GenericArgsRef<'tcx>,
+    p: &ty::GenericParamDef,
+    of_type: Ty<'tcx>,
+) -> bool {
+    let bounds = tcx.predicates_of(item).instantiate_identity(tcx).predicates;
+    bounds.iter().any(|bound| {
+        let (args_of, is) = match bound.kind().skip_binder() {
+            ClauseKind::Trait(of) => (of.trait_ref.args, None),
+            ClauseKind::Projection(of) => (of.projection_term.args, of.term.as_type()),
+            _ => return false,
+        };
+        let parts = args_of.types().chain(is).flat_map(|ty| ty.walk());
+        let named: Vec<u32> = parts
+            .filter_map(|part| match part.as_type()?.kind() {
+                ty::Param(of) => Some(of.index),
+                _ => None,
+            })
+            .collect();
+        let is_it = |index: &u32| {
+            *index != p.index
+                && args[*index as usize].as_type().is_some_and(|ty| {
+                    let ty = tcx.erase_and_anonymize_regions(ty);
+                    ty.walk().any(|part| part.as_type() == Some(of_type))
+                })
+        };
+        named.contains(&p.index) && named.iter().any(is_it)
+    })
 }
 
 /// What a value of the type can be looked for by: a `String` by a `str`.
