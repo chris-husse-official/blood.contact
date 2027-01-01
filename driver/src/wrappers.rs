@@ -41,10 +41,9 @@
 //! The call itself stands outside `unsafe`, so rustc checks that it is a safe one.
 
 use crate::closures;
-use crate::encode::{buffer, checked, decode, element, encode, words};
+use crate::encode::{buffer, checked, decode, encode, words};
 use crate::erased::{self, Parameter};
-use crate::exact;
-use crate::kinds::serde::make as serde;
+use crate::kinds::{element::make as element, exact::make as exact, serde::make as serde};
 pub use crate::kinds::serde::make::{SERDE, future};
 use crate::operations::operations;
 use crate::parcel;
@@ -257,7 +256,8 @@ pub fn module(krate: &Crate) -> String {
     let allocator = if krate.needs_allocator { ALLOCATOR } else { "" };
     let mut source = format!("mod __blood_wrappers {{{PRELUDE}{hand_over}{allocator}");
     if krate.is_generic() {
-        source += &exact::source(&krate.exact, krate.keeps_serde_values());
+        source += &element::source(krate.keeps_serde_values());
+        source += &exact::source(&krate.exact);
     }
     for shape in &krate.types {
         if let Shape::Object(object) = shape {
@@ -396,7 +396,7 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
             let (how, mutable, lent) =
                 if *mutable { ("change_list", "mut ", "&mut *") } else { ("lend_list", "", "&*") };
             // Blood has an address as a number of 64 bits, on every target.
-            let list = self::element(how, number, &format!("{a} as usize as *const u64, {len}"));
+            let list = crate::encode::element(how, number, &format!("{a} as usize as *const u64, {len}"));
             Argument {
                 prepared: format!("let {mutable}{a} = unsafe {{ {list} }};"),
                 passed: format!("{lent}{a}"),
@@ -438,14 +438,14 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
             unreachable!("refused as a parameter")
         }
         Shape::Element { number, .. } => {
-            Argument { moves: true, ..new(format!("{a}: *const u64"), element("take", *number, &a)) }
+            Argument { moves: true, ..new(format!("{a}: *const u64"), crate::encode::element("take", *number, &a)) }
         }
         Shape::Rows(_) => {
             let (declared, prepared) = plain_argument(&a, shape);
             Argument { moves: true, ..new(declared, prepared) }
         }
         Shape::Values { number, .. } => {
-            Argument { moves: true, ..new(format!("{a}: *const u64"), element("take_list", *number, &a)) }
+            Argument { moves: true, ..new(format!("{a}: *const u64"), crate::encode::element("take_list", *number, &a)) }
         }
         Shape::Value { of, owned, list } => serde::argument(&a, *of, *owned, *list),
         Shape::Object(object) => {
@@ -484,7 +484,7 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
             // The value stays Blood's: it is a copy of its bits that the function sees, and nobody drops that.
             Shape::Element { number, .. } => Argument {
                 passed: format!("&*{a}"),
-                ..new(format!("{a}: *const u64"), element("lent", *number, &a))
+                ..new(format!("{a}: *const u64"), crate::encode::element("lent", *number, &a))
             },
             to if to.holds_element() => {
                 let (declared, prepared) = plain_argument(&a, to);
@@ -679,16 +679,7 @@ fn parameters(declared: &str) -> Vec<&str> {
 
 /// The statements that say of which types of Blood the call may make values.
 pub fn types(function: &Function) -> String {
-    let mut body = serde::types(function);
-    // A future of such a function runs on this thread: none that makes a value can be started.
-    for (p, _) in function.elements.iter().enumerate().filter(|(_, e)| e.is_made()) {
-        let words = format!("<{} as Value>::WORDS", erased::path(p));
-        let _ = writeln!(
-            body,
-            "            let _making{p} = unsafe {{ crate::__blood_any::expect::<{p}>(g{p}, {words}) }};"
-        );
-    }
-    body
+    serde::types(function) + &element::types(function)
 }
 
 pub fn extern_function(symbol: &str, declared: &[String], body: &str) -> String {

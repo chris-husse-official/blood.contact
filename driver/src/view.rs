@@ -3,10 +3,8 @@
 
 use crate::borrows::Source;
 use crate::closures::{Answer, Closure, Given, Kept};
-use crate::erased::Parameter;
-use crate::exact;
 use crate::fail;
-use crate::kinds::serde::make as serde;
+use crate::kinds::{element::make as element, exact::make as exact, serde::make as serde};
 use crate::parcel;
 use crate::subset::{
     Crate, Data, Definition, Field, Function, Nested, Object, PlainKind, Shape, Skipped, Start, Variant,
@@ -102,7 +100,7 @@ fn definition(krate: &Crate, shape: &Shape) -> String {
             };
             // Blood aligns to words by itself.
             let align = if *align > 8 { format!(r#", "align": {align}"#) } else { String::new() };
-            let threads = format!(r#""send": {send}, "sync": {sync}{}"#, parameters(elements));
+            let threads = format!(r#""send": {send}, "sync": {sync}{}"#, element::parameters_json(elements));
             match drop_symbol {
                 Some(drop) => {
                     let drop = string(drop);
@@ -191,25 +189,9 @@ fn function(f: &Function, name: &str) -> String {
         type_use(&f.result),
         optional(f.error.as_ref().map(type_use)),
         optional((!f.borrows.is_empty()).then(|| list(f.borrows.iter().map(|s| list(s.iter().map(source)))))),
-        parameters(&f.elements),
+        element::parameters_json(&f.elements),
         awaited.unwrap_or_default(),
     )
-}
-
-/// The type parameters that Blood gives, if there are some, and what each needs.
-fn parameters(elements: &[Parameter]) -> String {
-    let one = |p: &Parameter| {
-        format!(
-            r#"{{"name": {}, "needs": {}{}}}"#,
-            string(&p.name),
-            list(p.needs.iter().map(|need| string(need))),
-            if p.is_exact { r#", "exact": true"# } else { "" }
-        )
-    };
-    match elements {
-        [] => String::new(),
-        all => format!(r#", "elements": {}"#, list(all.iter().map(one))),
-    }
 }
 
 /// The parameter that lends, or whose own borrow is passed on: then `lifetime` says which of its lifetimes.
@@ -347,7 +329,7 @@ fn optional(json: Option<String>) -> String {
     json.unwrap_or("null".into())
 }
 
-fn list(items: impl Iterator<Item = String>) -> String {
+pub fn list(items: impl Iterator<Item = String>) -> String {
     format!("[{}]", items.collect::<Vec<_>>().join(", "))
 }
 
