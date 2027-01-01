@@ -1,0 +1,4 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+a server that ends gracefully
+a service with JSON
+handlers that call another server

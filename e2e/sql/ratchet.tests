@@ -1,0 +1,8 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+changed_in_blood
+deep_queries
+deep_trees
+errors_of_the_crate
+small_stacks
+too_deep_traps
+trees_come_and_go_unchanged

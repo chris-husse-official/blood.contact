@@ -1,0 +1,26 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+a change to what is shared
+a channel of senders
+a graph with values at its nodes and edges
+a heap and its list
+a list of constants
+a value that Rust makes
+a value that has no room traps where Rust would copy it
+closures that give lists
+copies that nobody asks Blood for
+each value of a list ends once
+few values in place and many in the heap
+lists of anything
+lists of nothing
+lists of objects
+looking for a text allocates nothing
+one value for many
+slices that rust lends
+tasks share a cache
+the last one ends the value
+the text of a value
+threads share a value and change another
+values of two types at once
+values that are the nodes of a graph
+values that only the call needs
+what is left in a channel ends with it

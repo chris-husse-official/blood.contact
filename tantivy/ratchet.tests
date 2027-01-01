@@ -1,0 +1,13 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+a query that is wrong
+aggregation: numbers of groups
+basic_search: in a directory that is opened again
+date_time_field
+deleting_updating_documents
+documents out of values of Blood, and back
+every kind of value
+faceted_search
+fuzzy_search, and queries made of others
+integer_range_search, and the order of a number
+snippet
+the same as in Rust, and the same scores

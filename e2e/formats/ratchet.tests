@@ -1,0 +1,26 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+a_closure_that_reads_while_rust_does
+a_container_that_rust_saves_and_loads
+a_store_of_values_of_any_type
+a_type_of_blood_inside_and_another_through_serde
+a_value_and_the_rest_of_the_text
+all_other_fields
+any_value
+enums
+every_format_reads_what_rust_writes
+every_format_writes_what_rust_writes
+hostile_input
+json
+json_that_no_type_describes
+lists_maps_and_results
+lists_that_rust_takes_apart
+methods_of_a_type_with_parameters_of_its_own
+methods_of_what_rust_lends
+numbers
+numbers_that_rust_has_too
+pairs_of_an_address
+structs
+tables
+two_types_in_one_call
+values_of_every_size_in_a_container
+values_one_after_the_other

@@ -1,0 +1,7 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+a closure costs no allocation
+counts
+entries
+sorting and sifting with closures
+walking_copies_nothing
+words

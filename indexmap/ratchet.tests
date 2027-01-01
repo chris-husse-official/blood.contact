@@ -1,0 +1,228 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+map::slice::tests::slice_get_index_mut
+map::slice::tests::slice_get_range
+map::slice::tests::slice_index
+map::slice::tests::slice_index_mut
+map::slice::tests::slice_new
+map::slice::tests::slice_new_mut
+map::slice::tests::slice_split_at_checked
+map::slice::tests::slice_split_at_mut_checked
+map::slice::tests::slice_split_first
+map::slice::tests::slice_split_first_mut
+map::slice::tests::slice_split_last
+map::slice::tests::slice_split_last_mut
+map::tests::clear
+map::tests::disjoint_indices_mut_empty
+map::tests::disjoint_indices_mut_fail_duplicate
+map::tests::disjoint_indices_mut_fail_oob
+map::tests::disjoint_indices_mut_success
+map::tests::disjoint_mut_empty_map
+map::tests::disjoint_mut_empty_param
+map::tests::disjoint_mut_multi_fail_duplicate_panic
+map::tests::disjoint_mut_multi_fail_missing
+map::tests::disjoint_mut_multi_success
+map::tests::disjoint_mut_multi_success_borrow_key
+map::tests::disjoint_mut_multi_success_unsized_key
+map::tests::disjoint_mut_single_fail
+map::tests::disjoint_mut_single_success
+map::tests::drain_range
+map::tests::entry
+map::tests::entry_and_modify
+map::tests::entry_or_default
+map::tests::extend
+map::tests::from_array
+map::tests::from_entries
+map::tests::get_index_entry
+map::tests::get_index_mut2
+map::tests::get_key_value_mut
+map::tests::get_range
+map::tests::get_range_mut
+map::tests::grow
+map::tests::insert
+map::tests::insert_2
+map::tests::insert_before_oob
+map::tests::insert_full
+map::tests::insert_order
+map::tests::insert_sorted_bad
+map::tests::insert_sorted_by
+map::tests::insert_sorted_by_key
+map::tests::into_boxed_slice
+map::tests::into_keys
+map::tests::into_values
+map::tests::is_sorted
+map::tests::is_sorted_trivial
+map::tests::it_works
+map::tests::iter_default
+map::tests::keys
+map::tests::last_mut
+map::tests::new
+map::tests::occupied_entry_key
+map::tests::partial_eq_and_eq
+map::tests::remove
+map::tests::remove_to_empty
+map::tests::reserve
+map::tests::shift_insert
+map::tests::shift_insert_oob
+map::tests::shift_remove_entry
+map::tests::shift_remove_full
+map::tests::shift_shift_remove_index
+map::tests::shrink_to_fit
+map::tests::sorted_unstable_by
+map::tests::swap_remove_index
+map::tests::test_binary_search_by
+map::tests::test_binary_search_by_key
+map::tests::test_move_index_out_of_bounds_0_10
+map::tests::test_move_index_out_of_bounds_0_max
+map::tests::test_move_index_out_of_bounds_10_0
+map::tests::test_move_index_out_of_bounds_max_0
+map::tests::test_partition_point
+map::tests::try_reserve
+map::tests::vacant_entry_shift_insert_at_len
+map::tests::vacant_entry_shift_insert_oob
+map::tests::values
+map::tests::values_mut
+rayon::map::tests::extend
+rayon::map::tests::insert_order
+rayon::map::tests::keys
+rayon::map::tests::partial_eq_and_eq
+rayon::map::tests::values
+rayon::map::tests::values_mut
+rayon::set::tests::comparisons
+rayon::set::tests::extend
+rayon::set::tests::insert_order
+rayon::set::tests::iter_comparisons
+rayon::set::tests::partial_eq_and_eq
+set::slice::tests::slice_index
+set::slice::tests::slice_split_at_checked
+set::tests::binary_search
+set::tests::comparisons
+set::tests::drain
+set::tests::extend
+set::tests::first
+set::tests::from_array
+set::tests::get_range
+set::tests::grow
+set::tests::insert
+set::tests::insert_2
+set::tests::insert_dup
+set::tests::insert_full
+set::tests::insert_order
+set::tests::insert_sorted
+set::tests::is_sorted
+set::tests::is_sorted_trivial
+set::tests::it_works
+set::tests::iter_comparisons
+set::tests::iter_default
+set::tests::last
+set::tests::new
+set::tests::ops
+set::tests::partial_eq_and_eq
+set::tests::remove
+set::tests::replace
+set::tests::replace_2
+set::tests::replace_change
+set::tests::replace_dup
+set::tests::replace_full
+set::tests::replace_order
+set::tests::reserve
+set::tests::retain
+set::tests::shift_insert
+set::tests::shift_remove_full
+set::tests::shift_remove_index
+set::tests::shift_take
+set::tests::shrink_to_fit
+set::tests::sort_by
+set::tests::sort_by_cached_key
+set::tests::sort_by_key
+set::tests::sort_unstable
+set::tests::sort_unstable_by
+set::tests::sort_unstable_by_key
+set::tests::sorted_unstable_by
+set::tests::split_off
+set::tests::swap_remove_index
+set::tests::swap_take
+set::tests::take
+set::tests::test_binary_search_by
+set::tests::test_binary_search_by_key
+set::tests::test_partition_point
+set::tests::try_reserve
+set::tests::try_reserve_exact
+src/../README.md - ReadmeDoctests (line 22)
+src/lib.rs - (line 65)
+src/map.rs - map::IndexMap (line 86)
+src/map.rs - map::IndexMap<K,V,RandomState>::from (line 1891)
+src/map.rs - map::IndexMap<K,V,S> (line 1706)
+src/map.rs - map::IndexMap<K,V,S> (line 1717)
+src/map.rs - map::IndexMap<K,V,S> (line 1748)
+src/map.rs - map::IndexMap<K,V,S> (line 1761)
+src/map.rs - map::IndexMap<K,V,S> (line 1789)
+src/map.rs - map::IndexMap<K,V,S> (line 1806)
+src/map.rs - map::IndexMap<K,V,S> (line 1834)
+src/map.rs - map::IndexMap<K,V,S> (line 1847)
+src/map.rs - map::IndexMap<K,V,S>::append (line 810)
+src/map.rs - map::IndexMap<K,V,S>::extract_if (line 367)
+src/map.rs - map::IndexMap<K,V,S>::get_disjoint_indices_mut (line 1574)
+src/map.rs - map::IndexMap<K,V,S>::get_disjoint_mut (line 973)
+src/map.rs - map::IndexMap<K,V,S>::insert_before (line 596)
+src/map.rs - map::IndexMap<K,V,S>::pop_if (line 1169)
+src/map.rs - map::IndexMap<K,V,S>::shift_insert (line 668)
+src/map.rs - map::IndexMap<K,V,S>::shift_insert (line 696)
+src/map.rs - map::IndexMap<K,V,S>::splice (line 782)
+src/map/iter.rs - map::iter::Keys<'_,K,V> (line 395)
+src/map/iter.rs - map::iter::Keys<'_,K,V> (line 429)
+src/map/raw_entry_v1.rs - map::raw_entry_v1::RawEntryApiV1::raw_entry_mut_v1 (line 97)
+src/map/raw_entry_v1.rs - map::raw_entry_v1::RawEntryApiV1::raw_entry_v1 (line 43)
+src/set.rs - set::IndexSet (line 80)
+src/set.rs - set::IndexSet<T,RandomState>::from (line 1406)
+src/set.rs - set::IndexSet<T,S> (line 1349)
+src/set.rs - set::IndexSet<T,S> (line 1366)
+src/set.rs - set::IndexSet<T,S>::append (line 715)
+src/set.rs - set::IndexSet<T,S>::extract_if (line 285)
+src/set.rs - set::IndexSet<T,S>::insert_before (line 492)
+src/set.rs - set::IndexSet<T,S>::pop_if (line 925)
+src/set.rs - set::IndexSet<T,S>::shift_insert (line 542)
+src/set.rs - set::IndexSet<T,S>::shift_insert (line 570)
+src/set.rs - set::IndexSet<T,S>::splice (line 684)
+tests/equivalent_trait.rs - test_string_str
+tests/quick.rs - contains
+tests/quick.rs - contains_not
+tests/quick.rs - drain_bounds
+tests/quick.rs - drain_full
+tests/quick.rs - equality
+tests/quick.rs - extract_if_odd
+tests/quick.rs - extract_if_odd_limit
+tests/quick.rs - indexed_entry_move_index
+tests/quick.rs - indexed_entry_swap_indices
+tests/quick.rs - indexing
+tests/quick.rs - insert_remove
+tests/quick.rs - insert_sorted
+tests/quick.rs - insert_sorted_by
+tests/quick.rs - insert_sorted_by_key
+tests/quick.rs - insertion_order
+tests/quick.rs - keys_values
+tests/quick.rs - keys_values_mut
+tests/quick.rs - map_move_index
+tests/quick.rs - map_swap_indices
+tests/quick.rs - occupied_entry_move_index
+tests/quick.rs - occupied_entry_shift_insert
+tests/quick.rs - occupied_entry_swap_indices
+tests/quick.rs - operations_i8
+tests/quick.rs - operations_string
+tests/quick.rs - pop
+tests/quick.rs - raw_occupied_entry_move_index
+tests/quick.rs - raw_occupied_entry_shift_insert
+tests/quick.rs - raw_occupied_entry_swap_indices
+tests/quick.rs - replace_index
+tests/quick.rs - retain_ordered
+tests/quick.rs - reverse
+tests/quick.rs - select_nth_unstable
+tests/quick.rs - set_move_index
+tests/quick.rs - set_swap_indices
+tests/quick.rs - shift_remove
+tests/quick.rs - sort_1
+tests/quick.rs - sort_2
+tests/quick.rs - sort_3
+tests/quick.rs - vacant_replace_index
+tests/quick.rs - with_cap
+tests/tests.rs - test_sort
+tests/tests.rs - test_sort_set

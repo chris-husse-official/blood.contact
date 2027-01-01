@@ -1,0 +1,12 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+builder
+captures
+duplicate_is_an_object_of_its_own
+each_line_of_a_text
+find
+find_iter_matches_oracle
+is_match_and_errors
+matches_outlive_what_found_them
+replace_all_with_a_closure
+split_and_replace
+text_outlives_match

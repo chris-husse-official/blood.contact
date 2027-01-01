@@ -1,0 +1,46 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+a cache forgets
+a heap
+a key with many parts ends its list, also when the hash function panics
+a map of numbers and other values
+a number changes among others
+a number next to a value of Blood
+a queue of anything
+a table
+a text and a number are hashed as Rust hashes its own
+a text that was lent
+a type that Rust copies and that has a type parameter
+a value of a map
+a_container_ends_values_of_blood_as_they_say
+a_container_in_a_container
+a_map_of_objects
+a_queue_of_objects
+all values
+an entry
+changed values end once
+closures in boxes
+closures that fail
+each value ends once
+from an exact container to another one
+from one type to another
+in order
+keys with the same digest differ for Rust
+maps end each value once
+maps with closures
+methods that take closures
+nothing is left behind by closures
+numbers in closures
+numbers of four bytes with a sign
+objects_and_a_panic
+objects_that_go_through_closures
+only the listed types are kept as themselves
+own types as keys
+queues of different sizes in one call
+slots with values of Blood
+sorting
+tasks share a map of Rust
+values in tuples of tuples
+values inside tuples and arrays
+values that can be compared
+values_and_keys_allocate_nothing
+whole queues in closures and in queues

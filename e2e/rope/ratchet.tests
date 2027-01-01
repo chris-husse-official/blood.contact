@@ -1,0 +1,12 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+bad_range_is_failure
+borrowed_object
+chars
+edits_match_oracle
+lines_and_chunks
+lines_are_not_copied
+parts_outlive_the_slice
+slice_from_option_payload
+slice_of_a_slice
+slice_roundtrip
+slices_are_not_allocated

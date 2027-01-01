@@ -1,0 +1,416 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+acyclic::tests::test_acyclic_graph
+acyclic::tests::test_acyclic_graph_add_remove
+acyclic::tests::test_multiedge_allowed
+algo::bridges::tests::test_bridges
+algo::simple_paths::test::test_all_simple_paths
+algo::simple_paths::test::test_all_simple_paths_corner_cases
+algo::simple_paths::test::test_all_simple_paths_directed
+algo::simple_paths::test::test_all_simple_paths_empty
+algo::simple_paths::test::test_all_simple_paths_ignores_cycle
+algo::simple_paths::test::test_all_simple_paths_on_non_trivial_graph
+algo::simple_paths::test::test_digraph_multi_target_paths
+algo::simple_paths::test::test_digraph_multi_target_paths_cutoff
+algo::simple_paths::test::test_multi_target_paths
+algo::simple_paths::test::test_multi_target_paths_cutoff
+algo::simple_paths::test::test_multi_target_paths_in_cycle
+algo::simple_paths::test::test_multi_target_paths_inline
+algo::simple_paths::test::test_multi_target_paths_min_intermediate_nodes
+algo::simple_paths::test::test_multi_target_source_is_target
+algo::simple_paths::test::test_no_simple_paths
+algo::simple_paths::test::test_one_simple_path
+algo::simple_paths::test::test_path_graph
+algo::simple_paths::test::test_simple_path_source_target
+algo::simple_paths::test::test_simple_paths_cutoff
+algo::simple_paths::test::test_simple_paths_from_node_to_itself_in_complete_graph
+algo::simple_paths::test::test_simple_paths_min_intermediate_nodes
+algo::tred::test_easy_tred
+csr::tests::csr1
+csr::tests::csr_dfs
+csr::tests::csr_from
+csr::tests::csr_from_error_1
+csr::tests::csr_from_error_2
+csr::tests::csr_from_undirected
+csr::tests::csr_tarjan
+csr::tests::csr_undirected
+csr::tests::test_add_node
+csr::tests::test_add_node_with_existing_edges
+csr::tests::test_bellman_ford
+csr::tests::test_bellman_ford_neg_cycle
+csr::tests::test_edge_references
+csr::tests::test_find_neg_cycle1
+csr::tests::test_find_neg_cycle2
+csr::tests::test_find_neg_cycle3
+csr::tests::test_find_neg_cycle4
+csr::tests::test_node_references
+dot::test::test_edgeindexlable_option
+dot::test::test_edgenolable_option
+dot::test::test_nodeindexlable_option
+dot::test::test_nodenolable_option
+dot::test::test_rankdir_bt_option
+dot::test::test_rankdir_lr_option
+dot::test::test_rankdir_rl_option
+dot::test::test_rankdir_tb_option
+dot::test::test_with_attr_getters
+graph_impl::stable_graph::dfs
+graph_impl::stable_graph::extend_with_edges
+graph_impl::stable_graph::stable_graph
+graph_impl::stable_graph::test_retain_nodes
+graph_impl::stable_graph::test_reverse
+graph_impl::stable_graph::test_reverse_after_remove_edges
+graph_impl::stable_graph::test_reverse_after_remove_nodes
+matrix_graph::tests::test_add_edge
+matrix_graph::tests::test_add_edge_with_extension
+matrix_graph::tests::test_add_edge_with_weights
+matrix_graph::tests::test_add_edge_with_weights_undirected
+matrix_graph::tests::test_add_or_update_edge
+matrix_graph::tests::test_clear
+matrix_graph::tests::test_clear_undirected
+matrix_graph::tests::test_default
+matrix_graph::tests::test_edge_references
+matrix_graph::tests::test_edge_references_undirected
+matrix_graph::tests::test_edges_directed
+matrix_graph::tests::test_edges_of_absent_node_is_empty_iterator
+matrix_graph::tests::test_edges_undirected
+matrix_graph::tests::test_has_edge
+matrix_graph::tests::test_kosaraju_scc_with_removed_node
+matrix_graph::tests::test_matrix_resize
+matrix_graph::tests::test_neighbors
+matrix_graph::tests::test_neighbors_of_absent_node_is_empty_iterator
+matrix_graph::tests::test_neighbors_undirected
+matrix_graph::tests::test_new
+matrix_graph::tests::test_node_identifiers
+matrix_graph::tests::test_node_indexing
+matrix_graph::tests::test_not_zero
+matrix_graph::tests::test_not_zero_asserted
+matrix_graph::tests::test_not_zero_float
+matrix_graph::tests::test_remove_edge
+matrix_graph::tests::test_remove_node
+matrix_graph::tests::test_remove_node_and_edges
+matrix_graph::tests::test_remove_node_and_edges_undirected
+matrix_graph::tests::test_tarjan_scc_with_removed_node
+matrix_graph::tests::test_try_add_node
+matrix_graph::tests::test_try_update_edge
+matrix_graph::tests::test_with_capacity
+src/algo/articulation_points.rs - algo::articulation_points::articulation_points (line 28)
+src/algo/astar.rs - algo::astar::astar (line 45)
+src/algo/bellman_ford.rs - algo::bellman_ford::bellman_ford (line 41)
+src/algo/bellman_ford.rs - algo::bellman_ford::find_negative_cycle (line 150)
+src/algo/bridges.rs - algo::bridges::bridges (line 25)
+src/algo/coloring.rs - algo::coloring::dsatur_coloring (line 32)
+src/algo/dijkstra.rs - algo::dijkstra::bidirectional_dijkstra (line 252)
+src/algo/dijkstra.rs - algo::dijkstra::dijkstra (line 40)
+src/algo/dijkstra.rs - algo::dijkstra::with_dynamic_goal (line 120)
+src/algo/feedback_arc_set.rs - algo::feedback_arc_set::greedy_feedback_arc_set (line 38)
+src/algo/floyd_warshall.rs - algo::floyd_warshall::floyd_warshall (line 34)
+src/algo/floyd_warshall.rs - algo::floyd_warshall::floyd_warshall_path (line 141)
+src/algo/johnson.rs - algo::johnson::johnson (line 47)
+src/algo/k_shortest_path.rs - algo::k_shortest_path::k_shortest_path (line 36)
+src/algo/matching.rs - algo::matching::maximum_matching (line 344)
+src/algo/maximal_cliques.rs - algo::maximal_cliques::maximal_cliques (line 92)
+src/algo/maximum_flow/dinics.rs - algo::maximum_flow::dinics::dinics (line 47)
+src/algo/maximum_flow/ford_fulkerson.rs - algo::maximum_flow::ford_fulkerson::ford_fulkerson (line 138)
+src/algo/min_spanning_tree.rs - algo::min_spanning_tree::min_spanning_tree (line 43)
+src/algo/min_spanning_tree.rs - algo::min_spanning_tree::min_spanning_tree_prim (line 215)
+src/algo/mod.rs - algo::condensation (line 402)
+src/algo/mod.rs - algo::condensation (line 444)
+src/algo/mod.rs - algo::connected_components (line 102)
+src/algo/page_rank.rs - algo::page_rank::page_rank (line 33)
+src/algo/scc/kosaraju_scc.rs - algo::scc::kosaraju_scc::kosaraju_scc (line 39)
+src/algo/scc/kosaraju_scc.rs - algo::scc::kosaraju_scc::kosaraju_scc (line 73)
+src/algo/scc/tarjan_scc.rs - algo::scc::tarjan_scc::tarjan_scc (line 180)
+src/algo/scc/tarjan_scc.rs - algo::scc::tarjan_scc::tarjan_scc (line 213)
+src/algo/scc/tarjan_scc.rs - algo::scc::tarjan_scc::tarjan_scc (line 241)
+src/algo/simple_paths.rs - algo::simple_paths::all_simple_paths (line 43)
+src/algo/simple_paths.rs - algo::simple_paths::all_simple_paths_multi (line 180)
+src/algo/spfa.rs - algo::spfa::spfa (line 38)
+src/algo/steiner_tree.rs - algo::steiner_tree::steiner_tree (line 152)
+src/algo/tred.rs - algo::tred::dag_to_toposorted_adjacency_list (line 48)
+src/csr.rs - csr::Csr<N,E,Ty,Ix>::from_sorted_edges (line 181)
+src/csr.rs - csr::Csr<N,E,Ty,Ix>::with_nodes (line 131)
+src/dot/mod.rs - dot::Dot (line 17)
+src/dot/mod.rs - dot::Dot<'a,G>::with_attr_getters (line 96)
+src/graph_impl/mod.rs - graph_impl::Graph (line 342)
+src/graph_impl/mod.rs - graph_impl::Graph<N,E,Ty,Ix>::extend_with_edges (line 1494)
+src/graph_impl/mod.rs - graph_impl::Graph<N,E,Ty,Ix>::filter_map (line 1672)
+src/graph_impl/mod.rs - graph_impl::Graph<N,E,Ty,Ix>::filter_map_owned (line 1738)
+src/graph_impl/mod.rs - graph_impl::Graph<N,E,Ty,Ix>::from_edges (line 1465)
+src/graph_impl/mod.rs - graph_impl::Graph<N,E,Ty,Ix>::index_twice_mut (line 1272)
+src/graph_impl/mod.rs - graph_impl::Graph<N,E,Ty,Ix>::map (line 1540)
+src/graph_impl/mod.rs - graph_impl::Graph<N,E,Ty,Ix>::map_owned (line 1604)
+src/graph_impl/mod.rs - graph_impl::Graph<N,E,Ty,Ix>::node_indices (line 1149)
+src/graph_impl/mod.rs - graph_impl::WalkNeighbors (line 2320)
+src/graph_impl/stable_graph/mod.rs - graph_impl::stable_graph::StableGraph<N,E,Ty,Ix>::extend_with_edges (line 1416)
+src/graph_impl/stable_graph/mod.rs - graph_impl::stable_graph::StableGraph<N,E,Ty,Ix>::filter_map (line 1242)
+src/graph_impl/stable_graph/mod.rs - graph_impl::stable_graph::StableGraph<N,E,Ty,Ix>::filter_map_owned (line 1331)
+src/graph_impl/stable_graph/mod.rs - graph_impl::stable_graph::StableGraph<N,E,Ty,Ix>::from_edges (line 1081)
+src/graph_impl/stable_graph/mod.rs - graph_impl::stable_graph::StableGraph<N,E,Ty,Ix>::map (line 1110)
+src/graph_impl/stable_graph/mod.rs - graph_impl::stable_graph::StableGraph<N,E,Ty,Ix>::map_owned (line 1173)
+src/graph_impl/stable_graph/mod.rs - graph_impl::stable_graph::WalkNeighbors (line 2109)
+src/graphmap.rs - graphmap::GraphMap<N,E,Ty,S>::add_edge (line 343)
+src/graphmap.rs - graphmap::GraphMap<N,E,Ty,S>::from_edges (line 262)
+src/graphmap.rs - graphmap::GraphMap<N,E,Ty,S>::remove_edge (line 406)
+src/lib.rs - (line 14)
+src/lib.rs - (line 177)
+src/lib.rs - (line 236)
+src/lib.rs - (line 287)
+src/lib.rs - (line 318)
+src/lib.rs - (line 357)
+src/matrix_graph.rs - matrix_graph::MatrixGraph<N,E,S,Ty,Null,Ix>::from_edges (line 657)
+src/operator.rs - operator::complement (line 18)
+src/prelude.rs - prelude (line 3)
+src/unionfind.rs - unionfind::UnionFind<K>::capacity (line 248)
+src/unionfind.rs - unionfind::UnionFind<K>::reserve (line 272)
+src/unionfind.rs - unionfind::UnionFind<K>::reserve_exact (line 304)
+src/unionfind.rs - unionfind::UnionFind<K>::shrink_to (line 397)
+src/unionfind.rs - unionfind::UnionFind<K>::shrink_to_fit (line 369)
+src/visit/dfsvisit.rs - visit::dfsvisit::depth_first_search (line 163)
+src/visit/dfsvisit.rs - visit::dfsvisit::depth_first_search (line 202)
+src/visit/traversal.rs - visit::traversal::Bfs (line 237)
+src/visit/traversal.rs - visit::traversal::Dfs (line 21)
+tests/adjacency_matrix.rs - test_adjacency_matrix_for_adj_list
+tests/adjacency_matrix.rs - test_adjacency_matrix_for_csr_directed
+tests/adjacency_matrix.rs - test_adjacency_matrix_for_csr_undirected
+tests/adjacency_matrix.rs - test_adjacency_matrix_for_graph_directed
+tests/adjacency_matrix.rs - test_adjacency_matrix_for_graph_map_directed
+tests/adjacency_matrix.rs - test_adjacency_matrix_for_graph_map_undirected
+tests/adjacency_matrix.rs - test_adjacency_matrix_for_graph_undirected
+tests/adjacency_matrix.rs - test_adjacency_matrix_for_matrix_graph_directed
+tests/adjacency_matrix.rs - test_adjacency_matrix_for_matrix_graph_undirected
+tests/adjacency_matrix.rs - test_adjacency_matrix_for_stable_graph_directed
+tests/adjacency_matrix.rs - test_adjacency_matrix_for_stable_graph_undirected
+tests/articulation_points.rs - art_3x3_grid
+tests/articulation_points.rs - art_clique
+tests/articulation_points.rs - art_disconnected_graph
+tests/articulation_points.rs - art_linear_chain
+tests/articulation_points.rs - art_simple1
+tests/articulation_points.rs - art_simple2
+tests/articulation_points.rs - art_single_node
+tests/articulation_points.rs - art_star_graph
+tests/articulation_points.rs - art_two_connected_components
+tests/coloring.rs - dsatur_coloring_bipartite
+tests/coloring.rs - dsatur_coloring_cycle6
+tests/dinics.rs - test_dinics_a
+tests/dinics.rs - test_dinics_b
+tests/dinics.rs - test_dinics_c
+tests/dinics.rs - test_dinics_d
+tests/dinics.rs - test_dinics_e
+tests/dinics.rs - test_dinics_f
+tests/dinics.rs - test_dinics_g
+tests/dinics.rs - test_dinics_stable_graph
+tests/floyd_warshall.rs - floyd_warshall_multiple_edges
+tests/floyd_warshall.rs - floyd_warshall_negative_cycle
+tests/floyd_warshall.rs - floyd_warshall_uniform_weight
+tests/floyd_warshall.rs - floyd_warshall_weighted
+tests/floyd_warshall.rs - floyd_warshall_weighted_undirected
+tests/ford_fulkerson.rs - test_ford_fulkerson
+tests/ford_fulkerson.rs - test_ford_fulkerson_stable_graphs
+tests/graph.rs - bfs
+tests/graph.rs - bipartite
+tests/graph.rs - condensation
+tests/graph.rs - connected_comp
+tests/graph.rs - cyclic
+tests/graph.rs - degree_sequence
+tests/graph.rs - dfs
+tests/graph.rs - dfs_order
+tests/graph.rs - dfs_visit
+tests/graph.rs - dijk
+tests/graph.rs - dot
+tests/graph.rs - filter_elements
+tests/graph.rs - filtered
+tests/graph.rs - filtered_edge_reverse
+tests/graph.rs - filtered_post_order
+tests/graph.rs - from_edges
+tests/graph.rs - index_twice_mut
+tests/graph.rs - is_cyclic_directed
+tests/graph.rs - iter_multi_edges
+tests/graph.rs - iter_multi_undirected_edges
+tests/graph.rs - multi
+tests/graph.rs - neighbor_order
+tests/graph.rs - neighbors_selfloops
+tests/graph.rs - oob_index
+tests/graph.rs - scc
+tests/graph.rs - selfloop
+tests/graph.rs - tarjan_scc
+tests/graph.rs - test_astar_admissible_inconsistent
+tests/graph.rs - test_astar_manhattan_heuristic
+tests/graph.rs - test_astar_null_heuristic
+tests/graph.rs - test_astar_runtime_optimal
+tests/graph.rs - test_dominators_simple_fast
+tests/graph.rs - test_edge_filtered
+tests/graph.rs - test_edge_filtered_iterators_directed
+tests/graph.rs - test_edge_iterators_directed
+tests/graph.rs - test_edge_iterators_undir
+tests/graph.rs - test_edges_connecting_iteration_order
+tests/graph.rs - test_edges_directed_iteration_order
+tests/graph.rs - test_edges_iteration_order
+tests/graph.rs - test_filter_map
+tests/graph.rs - test_filter_map_owned
+tests/graph.rs - test_has_path
+tests/graph.rs - test_map
+tests/graph.rs - test_map_owned
+tests/graph.rs - test_neighbors_directed_iteration_order
+tests/graph.rs - test_neighbors_iteration_order
+tests/graph.rs - test_neighbors_undirected_iteration_order
+tests/graph.rs - test_node_filtered_iterators_directed
+tests/graph.rs - test_toposort
+tests/graph.rs - test_toposort_eq
+tests/graph.rs - test_try_add_edge
+tests/graph.rs - test_try_add_node
+tests/graph.rs - test_weight_iterators
+tests/graph.rs - toposort_generic
+tests/graph.rs - try_update_edge
+tests/graph.rs - u8_index
+tests/graph.rs - u8_index_overflow
+tests/graph.rs - u8_index_overflow_edges
+tests/graph.rs - undirected
+tests/graph.rs - update_edge
+tests/graph.rs - usize_index
+tests/graph.rs - walk_edges
+tests/graph.rs - without
+tests/graph6.rs - generic_graph6_encoder_test_cases
+tests/graph6.rs - graph6_for_csr_test_cases
+tests/graph6.rs - graph6_for_graph_map_test_cases
+tests/graph6.rs - graph6_for_graph_test_cases
+tests/graph6.rs - graph6_for_matrix_graph_test_cases
+tests/graph6.rs - graph6_for_stable_graph_test_cases
+tests/graph6.rs - graph6_generic_decoder_test_cases
+tests/graphmap.rs - dfs
+tests/graphmap.rs - edge_iterator
+tests/graphmap.rs - edges_directed
+tests/graphmap.rs - from_edges
+tests/graphmap.rs - graphmap_directed
+tests/graphmap.rs - neighbors_incoming_includes_self_loops
+tests/graphmap.rs - remov
+tests/graphmap.rs - remove_directed
+tests/graphmap.rs - remove_node
+tests/graphmap.rs - scc
+tests/graphmap.rs - self_loops_can_be_removed
+tests/graphmap.rs - simple
+tests/graphmap.rs - test_all_edges_mut
+tests/graphmap.rs - test_alternative_hasher
+tests/graphmap.rs - test_from_graph
+tests/graphmap.rs - test_into_graph
+tests/graphmap.rs - undirected_neighbors_includes_self_loops
+tests/iso.rs - coxeter_di_iso
+tests/iso.rs - coxeter_undi_iso
+tests/iso.rs - full_iso
+tests/iso.rs - g12_undir_iso
+tests/iso.rs - g14_dir_not_iso
+tests/iso.rs - g14_undir_not_iso
+tests/iso.rs - g3_not_iso
+tests/iso.rs - g8_not_iso
+tests/iso.rs - iso1
+tests/iso.rs - iso2
+tests/iso.rs - iso_100n_100e
+tests/iso.rs - iso_large
+tests/iso.rs - iso_matching
+tests/iso.rs - iso_multigraph_failure
+tests/iso.rs - iso_subgraph
+tests/iso.rs - iter_subgraph
+tests/iso.rs - iter_subgraph_empty
+tests/iso.rs - petersen_iso
+tests/iso.rs - petersen_undir_iso
+tests/iso.rs - praust_dir_no_iso
+tests/iso.rs - praust_undir_no_iso
+tests/iso.rs - s12_not_iso
+tests/johnson.rs - johnson_multiple_edges
+tests/johnson.rs - johnson_negative_cycle
+tests/johnson.rs - johnson_uniform_weight
+tests/johnson.rs - johnson_weighted
+tests/johnson.rs - johnson_weighted_undirected
+tests/k_shortest_path.rs - second_shortest_path
+tests/list.rs - add_edge_oob
+tests/list.rs - add_edge_oob_2
+tests/list.rs - add_edge_vacant
+tests/list.rs - dot
+tests/list.rs - iterators_undir
+tests/list.rs - node_bound
+tests/list.rs - node_indices
+tests/list.rs - test_edge_iterators
+tests/list.rs - test_edge_references
+tests/list.rs - test_edges_directed
+tests/list.rs - test_node_references
+tests/list.rs - test_tarjan_scc
+tests/matching.rs - greedy_disjoint
+tests/matching.rs - greedy_empty
+tests/matching.rs - greedy_odd_path
+tests/matching.rs - greedy_star
+tests/matching.rs - is_perfect_in_stable_graph
+tests/matching.rs - maximum_disjoint
+tests/matching.rs - maximum_empty
+tests/matching.rs - maximum_in_stable_graph
+tests/matching.rs - maximum_odd_path
+tests/maximal_cliques.rs - test_maximal_cliques_directed
+tests/maximal_cliques.rs - test_maximal_cliques_directed_ref_sparse_graph
+tests/maximal_cliques.rs - test_maximal_cliques_directed_sparse_graph
+tests/maximal_cliques.rs - test_maximal_cliques_empty_graph
+tests/maximal_cliques.rs - test_maximal_cliques_ref_directed
+tests/maximal_cliques.rs - test_maximal_cliques_ref_empty_graph
+tests/maximal_cliques.rs - test_maximal_cliques_ref_undirected
+tests/maximal_cliques.rs - test_maximal_cliques_undirected
+tests/maximal_cliques.rs - test_maximal_cliques_undirected_ref_sparse_graph
+tests/maximal_cliques.rs - test_maximal_cliques_undirected_sparse_graph
+tests/min_spanning_tree.rs - mst_kruskal
+tests/min_spanning_tree.rs - mst_kruskal_test_cases
+tests/min_spanning_tree.rs - mst_prim
+tests/min_spanning_tree.rs - mst_prim_empty_graph
+tests/min_spanning_tree.rs - mst_prim_graph_without_edges
+tests/min_spanning_tree.rs - mst_prim_test_cases
+tests/min_spanning_tree.rs - mst_prim_trivial_graph
+tests/operator.rs - test_complement
+tests/page_rank.rs - test_page_rank
+tests/spfa.rs - spfa_multiple_edges
+tests/spfa.rs - spfa_negative_cycle
+tests/spfa.rs - spfa_no_neg_cycle
+tests/spfa.rs - spfa_uniform_weight
+tests/spfa.rs - spfa_weighted
+tests/spfa.rs - spfa_weighted_undirected
+tests/stable_graph.rs - add_edge_oob
+tests/stable_graph.rs - add_edge_vacant
+tests/stable_graph.rs - clear_edges
+tests/stable_graph.rs - dot
+tests/stable_graph.rs - edge_bound
+tests/stable_graph.rs - from
+tests/stable_graph.rs - from_min_spanning_tree
+tests/stable_graph.rs - iter_multi_edges
+tests/stable_graph.rs - iter_multi_undirected_edges
+tests/stable_graph.rs - iterators_undir
+tests/stable_graph.rs - node_bound
+tests/stable_graph.rs - node_indices
+tests/stable_graph.rs - test_edge_iterators_directed
+tests/stable_graph.rs - test_edge_iterators_undir
+tests/stable_graph.rs - test_edge_references
+tests/stable_graph.rs - test_edges_connecting_iteration_order
+tests/stable_graph.rs - test_edges_directed
+tests/stable_graph.rs - test_edges_directed_iteration_order
+tests/stable_graph.rs - test_edges_iteration_order
+tests/stable_graph.rs - test_edges_undirected
+tests/stable_graph.rs - test_filter_map
+tests/stable_graph.rs - test_filter_map_owned
+tests/stable_graph.rs - test_map
+tests/stable_graph.rs - test_map_owned
+tests/stable_graph.rs - test_neighbors_directed_iteration_order
+tests/stable_graph.rs - test_neighbors_iteration_order
+tests/stable_graph.rs - test_neighbors_undirected_iteration_order
+tests/stable_graph.rs - test_node_references
+tests/stable_graph.rs - test_scc
+tests/stable_graph.rs - test_tarjan_scc
+tests/stable_graph.rs - weights_mut_iterator
+tests/steiner_trees.rs - test::b01_vienna_test
+tests/steiner_trees.rs - test::b07_vienna_test
+tests/steiner_trees.rs - test::example_kous_paper
+tests/unionfind.rs - labeling
+tests/unionfind.rs - uf_incremental
+tests/unionfind.rs - uf_rand
+tests/unionfind.rs - uf_test
+tests/unionfind.rs - uf_test_checked
+tests/unionfind.rs - uf_test_out_of_bounds
+tests/unionfind.rs - uf_test_with_checked_equiv
+tests/unionfind.rs - uf_test_with_equiv
+tests/unionfind.rs - uf_u8
+tests/unionfind.rs - uf_u8_checked
+visit::undirected_adaptor::tests::test_is_reachable
+visit::undirected_adaptor::tests::test_neighbors_count
+visit::undirected_adaptor::tests::test_undirected_adaptor_can_traverse
+visit::undirected_adaptor::tests::test_undirected_edge_refs_point_both_ways

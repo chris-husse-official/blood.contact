@@ -1,0 +1,42 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+a cancelled task that waits for several
+a closure that waits, too
+a file
+a file that is written while Blood goes on
+a list of texts is lent for as long as the operation takes
+a loop that waits for lines and for the end
+a notification
+a program that Blood talks to
+a program that is stopped
+a read that is cancelled gives the socket and the list back
+a read that is started
+a set of jobs
+a shared value
+a signal
+a socket with a name in the file system
+a stream of values
+a task that is cancelled while it waits for a read
+a thousand operations and one thread
+a time limit
+a token that cancels
+a value that several watch
+all jobs at once
+both halves of a connection at once
+bytes both ways
+datagrams
+durations in both directions
+errors have a kind
+everything until the end
+jobs, and what else happens
+lists without elements
+many values at once
+nothing is missed after the start
+operations with objects of Rust's as values
+operations with values of any type
+permits
+permits between tasks
+the entries of a directory
+the first of no operations
+the first of several operations
+the output of a program
+ticks

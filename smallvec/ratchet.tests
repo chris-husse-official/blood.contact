@@ -1,0 +1,70 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+src/lib.rs - ExtendFromSlice (line 314)
+src/lib.rs - SmallVec (line 889)
+src/lib.rs - SmallVec<A>::append (line 1344)
+src/lib.rs - SmallVec<A>::drain_filter (line 1228)
+src/lib.rs - SmallVec<A>::drain_filter (line 1257)
+src/lib.rs - SmallVec<A>::from_buf (line 1022)
+src/lib.rs - SmallVec<A>::from_buf_and_len (line 1043)
+src/lib.rs - SmallVec<A>::from_elem (line 2110)
+src/lib.rs - SmallVec<A>::from_vec (line 979)
+src/lib.rs - SmallVec<A>::resize_with (line 1895)
+src/lib.rs - SmallVec<A>::with_capacity (line 959)
+tests::const_generics
+tests::drain
+tests::drain_filter
+tests::drain_overflow
+tests::drain_rev
+tests::grow_spilled_same_size
+tests::grow_to_shrink
+tests::into_iter
+tests::into_iter_drop
+tests::into_iter_rev
+tests::issue_4
+tests::issue_5
+tests::max_dont_panic
+tests::max_remove
+tests::max_swap_remove
+tests::resumable_extend
+tests::shrink_to_fit_unspill
+tests::test_as_mut
+tests::test_as_ref
+tests::test_borrow
+tests::test_borrow_mut
+tests::test_capacity
+tests::test_clone_from
+tests::test_dedup
+tests::test_double_spill
+tests::test_drop_panic_smallvec
+tests::test_eq
+tests::test_exact_size_iterator
+tests::test_extend_from_slice
+tests::test_from
+tests::test_from_slice
+tests::test_from_vec
+tests::test_hash
+tests::test_inline
+tests::test_insert_from_slice
+tests::test_insert_many
+tests::test_insert_many_long_hint
+tests::test_insert_many_overflow
+tests::test_insert_many_short_hint
+tests::test_insert_out_of_bounds
+tests::test_into_inner
+tests::test_into_iter_as_slice
+tests::test_into_iter_clone
+tests::test_into_iter_clone_empty_smallvec
+tests::test_into_iter_clone_partially_consumed_iterator
+tests::test_into_vec
+tests::test_invalid_grow
+tests::test_ord
+tests::test_resize
+tests::test_retain
+tests::test_retain_patterns_and_zst
+tests::test_serde
+tests::test_spill
+tests::test_truncate
+tests::test_with_capacity
+tests::test_write
+tests::test_zero
+tests::zero_size_items

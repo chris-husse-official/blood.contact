@@ -1,0 +1,94 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+src/lib.rs - (line 29)
+src/lib.rs - LruCache<K,V,S>::cap (line 1648)
+src/lib.rs - LruCache<K,V,S>::clear (line 1698)
+src/lib.rs - LruCache<K,V,S>::contains (line 1254)
+src/lib.rs - LruCache<K,V,S>::demote (line 1459)
+src/lib.rs - LruCache<K,V,S>::find_and_promote (line 1502)
+src/lib.rs - LruCache<K,V,S>::get (line 446)
+src/lib.rs - LruCache<K,V,S>::get_key_value (line 518)
+src/lib.rs - LruCache<K,V,S>::get_key_value_mut (line 555)
+src/lib.rs - LruCache<K,V,S>::get_mut (line 482)
+src/lib.rs - LruCache<K,V,S>::get_or_insert (line 600)
+src/lib.rs - LruCache<K,V,S>::get_or_insert_mut (line 866)
+src/lib.rs - LruCache<K,V,S>::get_or_insert_mut_with_key (line 896)
+src/lib.rs - LruCache<K,V,S>::get_or_insert_with_key (line 629)
+src/lib.rs - LruCache<K,V,S>::is_empty (line 1631)
+src/lib.rs - LruCache<K,V,S>::iter (line 1722)
+src/lib.rs - LruCache<K,V,S>::iter_mut (line 1749)
+src/lib.rs - LruCache<K,V,S>::len (line 1608)
+src/lib.rs - LruCache<K,V,S>::peek (line 1138)
+src/lib.rs - LruCache<K,V,S>::peek_lru (line 1193)
+src/lib.rs - LruCache<K,V,S>::peek_mru (line 1224)
+src/lib.rs - LruCache<K,V,S>::peek_mut (line 1165)
+src/lib.rs - LruCache<K,V,S>::pop (line 1280)
+src/lib.rs - LruCache<K,V,S>::pop_entry (line 1325)
+src/lib.rs - LruCache<K,V,S>::pop_lru (line 1362)
+src/lib.rs - LruCache<K,V,S>::pop_mru (line 1390)
+src/lib.rs - LruCache<K,V,S>::promote (line 1418)
+src/lib.rs - LruCache<K,V,S>::push (line 352)
+src/lib.rs - LruCache<K,V,S>::put (line 330)
+src/lib.rs - LruCache<K,V,S>::resize (line 1663)
+src/lib.rs - LruCache<K,V,S>::retain (line 1549)
+src/lib.rs - LruCache<K,V,S>::try_get_or_insert (line 727)
+src/lib.rs - LruCache<K,V,S>::try_get_or_insert_mut (line 993)
+src/lib.rs - LruCache<K,V,S>::try_get_or_insert_mut_with_key (line 1028)
+src/lib.rs - LruCache<K,V,S>::try_get_or_insert_with_key (line 761)
+src/lib.rs - LruCache<K,V,S>::unbounded_with_hasher (line 288)
+src/lib.rs - LruCache<K,V,S>::with_hasher (line 269)
+src/lib.rs - LruCache<K,V>::new (line 226)
+src/lib.rs - LruCache<K,V>::sparse (line 240)
+src/lib.rs - LruCache<K,V>::unbounded (line 253)
+tests::iter_mut_stacked_borrows_violation
+tests::test_clear
+tests::test_clone
+tests::test_clone_unbounded
+tests::test_contains
+tests::test_find_and_promote
+tests::test_find_and_promote_multiple_matches_picks_first_in_mru_order
+tests::test_find_and_promote_no_match
+tests::test_get_key_value
+tests::test_get_key_value_mut
+tests::test_get_mut_and_update
+tests::test_get_mut_with_borrow
+tests::test_get_with_borrow
+tests::test_into_iter
+tests::test_iter_backwards
+tests::test_iter_clone
+tests::test_iter_forwards
+tests::test_iter_forwards_and_backwards
+tests::test_multiple_threads
+tests::test_no_memory_leaks
+tests::test_no_memory_leaks_with_clear
+tests::test_no_memory_leaks_with_pop
+tests::test_no_memory_leaks_with_resize
+tests::test_no_memory_leaks_with_retain
+tests::test_peek
+tests::test_peek_lru
+tests::test_peek_mru
+tests::test_peek_mut
+tests::test_pop
+tests::test_pop_entry
+tests::test_pop_lru
+tests::test_pop_mru
+tests::test_promote_and_demote
+tests::test_put_and_get
+tests::test_put_and_get_mut
+tests::test_put_and_get_or_insert
+tests::test_put_and_get_or_insert_mut
+tests::test_put_and_get_or_insert_mut_with_key
+tests::test_put_and_get_or_insert_with_key
+tests::test_put_removes_oldest
+tests::test_put_update
+tests::test_resize_larger
+tests::test_resize_smaller
+tests::test_retain
+tests::test_retain_all_and_none
+tests::test_send
+tests::test_that_pop_actually_detaches_node
+tests::test_try_get_or_insert
+tests::test_try_get_or_insert_mut
+tests::test_try_get_or_insert_mut_with_key
+tests::test_try_get_or_insert_with_key
+tests::test_unbounded
+tests::test_with_hasher

@@ -1,0 +1,5 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+closures_allocate_nothing
+one_box_for_an_object
+one_buffer_for_text_and_lists
+values_text_and_views_allocate_nothing

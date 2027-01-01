@@ -1,0 +1,439 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+crossbeam-channel/src/channel.rs - channel::IntoIter (line 1320)
+crossbeam-channel/src/channel.rs - channel::Iter (line 1222)
+crossbeam-channel/src/channel.rs - channel::Receiver (line 695)
+crossbeam-channel/src/channel.rs - channel::Receiver<T>::capacity (line 1040)
+crossbeam-channel/src/channel.rs - channel::Receiver<T>::is_empty (line 965)
+crossbeam-channel/src/channel.rs - channel::Receiver<T>::is_full (line 991)
+crossbeam-channel/src/channel.rs - channel::Receiver<T>::iter (line 1072)
+crossbeam-channel/src/channel.rs - channel::Receiver<T>::len (line 1015)
+crossbeam-channel/src/channel.rs - channel::Receiver<T>::recv (line 802)
+crossbeam-channel/src/channel.rs - channel::Receiver<T>::recv_deadline (line 904)
+crossbeam-channel/src/channel.rs - channel::Receiver<T>::recv_timeout (line 858)
+crossbeam-channel/src/channel.rs - channel::Receiver<T>::same_channel (line 1135)
+crossbeam-channel/src/channel.rs - channel::Receiver<T>::try_iter (line 1104)
+crossbeam-channel/src/channel.rs - channel::Receiver<T>::try_recv (line 753)
+crossbeam-channel/src/channel.rs - channel::Sender (line 343)
+crossbeam-channel/src/channel.rs - channel::Sender<T>::capacity (line 616)
+crossbeam-channel/src/channel.rs - channel::Sender<T>::is_empty (line 550)
+crossbeam-channel/src/channel.rs - channel::Sender<T>::is_full (line 573)
+crossbeam-channel/src/channel.rs - channel::Sender<T>::len (line 594)
+crossbeam-channel/src/channel.rs - channel::Sender<T>::same_channel (line 640)
+crossbeam-channel/src/channel.rs - channel::Sender<T>::send (line 421)
+crossbeam-channel/src/channel.rs - channel::Sender<T>::send_deadline (line 508)
+crossbeam-channel/src/channel.rs - channel::Sender<T>::send_timeout (line 462)
+crossbeam-channel/src/channel.rs - channel::Sender<T>::try_send (line 391)
+crossbeam-channel/src/channel.rs - channel::TryIter (line 1270)
+crossbeam-channel/src/channel.rs - channel::after (line 141)
+crossbeam-channel/src/channel.rs - channel::after (line 156)
+crossbeam-channel/src/channel.rs - channel::at (line 196)
+crossbeam-channel/src/channel.rs - channel::at (line 211)
+crossbeam-channel/src/channel.rs - channel::bounded (line 67)
+crossbeam-channel/src/channel.rs - channel::bounded (line 90)
+crossbeam-channel/src/channel.rs - channel::never (line 243)
+crossbeam-channel/src/channel.rs - channel::tick (line 284)
+crossbeam-channel/src/channel.rs - channel::tick (line 299)
+crossbeam-channel/src/channel.rs - channel::unbounded (line 24)
+crossbeam-channel/src/err.rs - err::SendError<T>::into_inner (line 137)
+crossbeam-channel/src/err.rs - err::SendTimeoutError<T>::into_inner (line 248)
+crossbeam-channel/src/err.rs - err::TrySendError<T>::into_inner (line 185)
+crossbeam-channel/src/lib.rs - (line 106)
+crossbeam-channel/src/lib.rs - (line 124)
+crossbeam-channel/src/lib.rs - (line 149)
+crossbeam-channel/src/lib.rs - (line 183)
+crossbeam-channel/src/lib.rs - (line 216)
+crossbeam-channel/src/lib.rs - (line 239)
+crossbeam-channel/src/lib.rs - (line 268)
+crossbeam-channel/src/lib.rs - (line 303)
+crossbeam-channel/src/lib.rs - (line 35)
+crossbeam-channel/src/lib.rs - (line 52)
+crossbeam-channel/src/lib.rs - (line 67)
+crossbeam-channel/src/lib.rs - (line 7)
+crossbeam-channel/src/lib.rs - (line 85)
+crossbeam-channel/src/select.rs - select::Select (line 555)
+crossbeam-channel/src/select.rs - select::Select (line 574)
+crossbeam-channel/src/select.rs - select::Select<'a>::new (line 627)
+crossbeam-channel/src/select.rs - select::Select<'a>::new_biased (line 649)
+crossbeam-channel/src/select.rs - select::Select<'a>::ready (line 1013)
+crossbeam-channel/src/select.rs - select::Select<'a>::ready_deadline (line 1107)
+crossbeam-channel/src/select.rs - select::Select<'a>::ready_timeout (line 1060)
+crossbeam-channel/src/select.rs - select::Select<'a>::recv (line 692)
+crossbeam-channel/src/select.rs - select::Select<'a>::remove (line 722)
+crossbeam-channel/src/select.rs - select::Select<'a>::select (line 822)
+crossbeam-channel/src/select.rs - select::Select<'a>::select_deadline (line 916)
+crossbeam-channel/src/select.rs - select::Select<'a>::select_timeout (line 866)
+crossbeam-channel/src/select.rs - select::Select<'a>::send (line 670)
+crossbeam-channel/src/select.rs - select::Select<'a>::try_ready (line 968)
+crossbeam-channel/src/select.rs - select::Select<'a>::try_select (line 777)
+crossbeam-channel/src/select.rs - select::SelectedOperation<'_>::index (line 1196)
+crossbeam-channel/src/select.rs - select::SelectedOperation<'_>::recv (line 1265)
+crossbeam-channel/src/select.rs - select::SelectedOperation<'_>::send (line 1231)
+crossbeam-channel/src/select_macro.rs - select_macro::select (line 1017)
+crossbeam-channel/src/select_macro.rs - select_macro::select (line 1036)
+crossbeam-channel/src/select_macro.rs - select_macro::select (line 1063)
+crossbeam-channel/src/select_macro.rs - select_macro::select (line 1090)
+tests/after.rs - capacity
+tests/after.rs - fairness
+tests/after.rs - fairness_duplicates
+tests/after.rs - fire
+tests/after.rs - len_empty_full
+tests/after.rs - ready
+tests/after.rs - recv
+tests/after.rs - recv_race
+tests/after.rs - recv_timeout
+tests/after.rs - recv_two
+tests/after.rs - select
+tests/after.rs - stress_clone
+tests/after.rs - stress_default
+tests/after.rs - try_recv
+tests/array.rs - capacity
+tests/array.rs - disconnect_wakes_receiver
+tests/array.rs - disconnect_wakes_sender
+tests/array.rs - drops
+tests/array.rs - fairness
+tests/array.rs - fairness_duplicates
+tests/array.rs - len
+tests/array.rs - len_empty_full
+tests/array.rs - linearizable
+tests/array.rs - mpmc
+tests/array.rs - recv
+tests/array.rs - recv_after_disconnect
+tests/array.rs - recv_in_send
+tests/array.rs - recv_timeout
+tests/array.rs - send
+tests/array.rs - send_after_disconnect
+tests/array.rs - send_timeout
+tests/array.rs - send_timeout_nonfull_expired
+tests/array.rs - smoke
+tests/array.rs - spsc
+tests/array.rs - stress_iter
+tests/array.rs - stress_oneshot
+tests/array.rs - stress_timeout_two_threads
+tests/array.rs - try_recv
+tests/array.rs - try_send
+tests/golang.rs - chan1::main
+tests/golang.rs - chan::main
+tests/golang.rs - chan_test::test_chan
+tests/golang.rs - chan_test::test_chan_send_interface
+tests/golang.rs - chan_test::test_multi_consumer
+tests/golang.rs - chan_test::test_nonblock_recv_race
+tests/golang.rs - chan_test::test_nonblock_select_race
+tests/golang.rs - chan_test::test_nonblock_select_race2
+tests/golang.rs - chan_test::test_pseudo_random_send
+tests/golang.rs - chan_test::test_select_duplicate_channel
+tests/golang.rs - chan_test::test_select_fairness
+tests/golang.rs - chan_test::test_select_stress
+tests/golang.rs - chan_test::test_self_select
+tests/golang.rs - doubleselect::main
+tests/golang.rs - fifo::asynch_fifo
+tests/golang.rs - fifo::synch_fifo
+tests/golang.rs - goroutines::main
+tests/golang.rs - nonblock::main
+tests/golang.rs - select4::main
+tests/golang.rs - select6::main
+tests/golang.rs - select7::main
+tests/golang.rs - select::main
+tests/golang.rs - sieve1::main
+tests/golang.rs - zerosize::zero_size_array
+tests/golang.rs - zerosize::zero_size_struct
+tests/iter.rs - nested_recv_iter
+tests/iter.rs - recv_into_iter_borrowed
+tests/iter.rs - recv_into_iter_owned
+tests/iter.rs - recv_iter_break
+tests/iter.rs - recv_try_iter
+tests/list.rs - capacity
+tests/list.rs - disconnect_wakes_receiver
+tests/list.rs - drops
+tests/list.rs - fairness
+tests/list.rs - fairness_duplicates
+tests/list.rs - len
+tests/list.rs - len_empty_full
+tests/list.rs - linearizable
+tests/list.rs - mpmc
+tests/list.rs - recv
+tests/list.rs - recv_after_disconnect
+tests/list.rs - recv_in_send
+tests/list.rs - recv_timeout
+tests/list.rs - recv_timeout_nonempty_expired
+tests/list.rs - send
+tests/list.rs - send_after_disconnect
+tests/list.rs - send_timeout
+tests/list.rs - smoke
+tests/list.rs - spsc
+tests/list.rs - stack_overflow
+tests/list.rs - stress_iter
+tests/list.rs - stress_oneshot
+tests/list.rs - stress_timeout_two_threads
+tests/list.rs - try_recv
+tests/list.rs - try_send
+tests/mpsc.rs - channel_tests::chan_gone_concurrent
+tests/mpsc.rs - channel_tests::destroy_upgraded_shared_port_when_sender_still_active
+tests/mpsc.rs - channel_tests::drop_full
+tests/mpsc.rs - channel_tests::drop_full_shared
+tests/mpsc.rs - channel_tests::issue_32114
+tests/mpsc.rs - channel_tests::no_runtime
+tests/mpsc.rs - channel_tests::oneshot_multi_task_recv_then_close
+tests/mpsc.rs - channel_tests::oneshot_multi_task_recv_then_send
+tests/mpsc.rs - channel_tests::oneshot_multi_thread_close_stress
+tests/mpsc.rs - channel_tests::oneshot_multi_thread_recv_close_stress
+tests/mpsc.rs - channel_tests::oneshot_multi_thread_send_close_stress
+tests/mpsc.rs - channel_tests::oneshot_multi_thread_send_recv_stress
+tests/mpsc.rs - channel_tests::oneshot_single_thread_close_chan_first
+tests/mpsc.rs - channel_tests::oneshot_single_thread_close_port_first
+tests/mpsc.rs - channel_tests::oneshot_single_thread_peek_close
+tests/mpsc.rs - channel_tests::oneshot_single_thread_peek_data
+tests/mpsc.rs - channel_tests::oneshot_single_thread_peek_open
+tests/mpsc.rs - channel_tests::oneshot_single_thread_recv_chan_close
+tests/mpsc.rs - channel_tests::oneshot_single_thread_recv_timeout
+tests/mpsc.rs - channel_tests::oneshot_single_thread_send_port_close
+tests/mpsc.rs - channel_tests::oneshot_single_thread_send_then_recv
+tests/mpsc.rs - channel_tests::oneshot_single_thread_try_recv_closed
+tests/mpsc.rs - channel_tests::oneshot_single_thread_try_recv_open
+tests/mpsc.rs - channel_tests::oneshot_single_thread_try_send_closed
+tests/mpsc.rs - channel_tests::oneshot_single_thread_try_send_open
+tests/mpsc.rs - channel_tests::port_gone_concurrent
+tests/mpsc.rs - channel_tests::port_gone_concurrent_shared
+tests/mpsc.rs - channel_tests::recv_a_lot
+tests/mpsc.rs - channel_tests::recv_from_outside_runtime
+tests/mpsc.rs - channel_tests::recv_timeout_upgrade
+tests/mpsc.rs - channel_tests::send_from_outside_runtime
+tests/mpsc.rs - channel_tests::shared_chan_stress
+tests/mpsc.rs - channel_tests::shared_recv_timeout
+tests/mpsc.rs - channel_tests::smoke
+tests/mpsc.rs - channel_tests::smoke_chan_gone
+tests/mpsc.rs - channel_tests::smoke_chan_gone_shared
+tests/mpsc.rs - channel_tests::smoke_port_gone
+tests/mpsc.rs - channel_tests::smoke_shared
+tests/mpsc.rs - channel_tests::smoke_shared_port_gone
+tests/mpsc.rs - channel_tests::smoke_shared_port_gone2
+tests/mpsc.rs - channel_tests::smoke_threads
+tests/mpsc.rs - channel_tests::stream_send_recv_stress
+tests/mpsc.rs - channel_tests::stress
+tests/mpsc.rs - channel_tests::stress_recv_timeout_shared
+tests/mpsc.rs - channel_tests::stress_recv_timeout_two_threads
+tests/mpsc.rs - channel_tests::stress_shared
+tests/mpsc.rs - channel_tests::test_nested_recv_iter
+tests/mpsc.rs - channel_tests::test_recv_into_iter_borrowed
+tests/mpsc.rs - channel_tests::test_recv_into_iter_owned
+tests/mpsc.rs - channel_tests::test_recv_iter_break
+tests/mpsc.rs - channel_tests::test_recv_try_iter
+tests/mpsc.rs - channel_tests::try_recv_states
+tests/mpsc.rs - select_tests::both_ready
+tests/mpsc.rs - select_tests::cloning
+tests/mpsc.rs - select_tests::cloning2
+tests/mpsc.rs - select_tests::cloning3
+tests/mpsc.rs - select_tests::closed
+tests/mpsc.rs - select_tests::oneshot_data_waiting
+tests/mpsc.rs - select_tests::preflight1
+tests/mpsc.rs - select_tests::preflight2
+tests/mpsc.rs - select_tests::preflight3
+tests/mpsc.rs - select_tests::preflight4
+tests/mpsc.rs - select_tests::preflight5
+tests/mpsc.rs - select_tests::preflight6
+tests/mpsc.rs - select_tests::preflight7
+tests/mpsc.rs - select_tests::preflight8
+tests/mpsc.rs - select_tests::preflight9
+tests/mpsc.rs - select_tests::shared_data_waiting
+tests/mpsc.rs - select_tests::smoke
+tests/mpsc.rs - select_tests::smoke2
+tests/mpsc.rs - select_tests::stream_data_waiting
+tests/mpsc.rs - select_tests::stress
+tests/mpsc.rs - select_tests::sync1
+tests/mpsc.rs - select_tests::sync2
+tests/mpsc.rs - select_tests::sync3
+tests/mpsc.rs - select_tests::unblocks
+tests/mpsc.rs - sync_channel_tests::chan_gone_concurrent
+tests/mpsc.rs - sync_channel_tests::destroy_upgraded_shared_port_when_sender_still_active
+tests/mpsc.rs - sync_channel_tests::drop_full
+tests/mpsc.rs - sync_channel_tests::issue_15761
+tests/mpsc.rs - sync_channel_tests::oneshot_multi_task_recv_then_close
+tests/mpsc.rs - sync_channel_tests::oneshot_multi_task_recv_then_send
+tests/mpsc.rs - sync_channel_tests::oneshot_multi_thread_close_stress
+tests/mpsc.rs - sync_channel_tests::oneshot_multi_thread_recv_close_stress
+tests/mpsc.rs - sync_channel_tests::oneshot_multi_thread_send_close_stress
+tests/mpsc.rs - sync_channel_tests::oneshot_multi_thread_send_recv_stress
+tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_close_chan_first
+tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_close_port_first
+tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_peek_close
+tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_peek_data
+tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_peek_open
+tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_recv_chan_close
+tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_send_port_close
+tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_send_then_recv
+tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_recv_closed
+tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_recv_closed_with_data
+tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_recv_open
+tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_send_closed
+tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_send_closed2
+tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_send_open
+tests/mpsc.rs - sync_channel_tests::port_gone_concurrent
+tests/mpsc.rs - sync_channel_tests::port_gone_concurrent_shared
+tests/mpsc.rs - sync_channel_tests::recv_a_lot
+tests/mpsc.rs - sync_channel_tests::recv_timeout
+tests/mpsc.rs - sync_channel_tests::send1
+tests/mpsc.rs - sync_channel_tests::send2
+tests/mpsc.rs - sync_channel_tests::send3
+tests/mpsc.rs - sync_channel_tests::send4
+tests/mpsc.rs - sync_channel_tests::shared_chan_stress
+tests/mpsc.rs - sync_channel_tests::smoke
+tests/mpsc.rs - sync_channel_tests::smoke_chan_gone
+tests/mpsc.rs - sync_channel_tests::smoke_chan_gone_shared
+tests/mpsc.rs - sync_channel_tests::smoke_port_gone
+tests/mpsc.rs - sync_channel_tests::smoke_shared
+tests/mpsc.rs - sync_channel_tests::smoke_shared_port_gone2
+tests/mpsc.rs - sync_channel_tests::smoke_threads
+tests/mpsc.rs - sync_channel_tests::stream_send_recv_stress
+tests/mpsc.rs - sync_channel_tests::stress
+tests/mpsc.rs - sync_channel_tests::stress_recv_timeout_shared
+tests/mpsc.rs - sync_channel_tests::stress_recv_timeout_two_threads
+tests/mpsc.rs - sync_channel_tests::stress_shared
+tests/mpsc.rs - sync_channel_tests::test_nested_recv_iter
+tests/mpsc.rs - sync_channel_tests::test_recv_iter_break
+tests/mpsc.rs - sync_channel_tests::try_recv_states
+tests/mpsc.rs - sync_channel_tests::try_send1
+tests/mpsc.rs - sync_channel_tests::try_send2
+tests/mpsc.rs - sync_channel_tests::try_send3
+tests/never.rs - capacity
+tests/never.rs - len_empty_full
+tests/never.rs - optional
+tests/never.rs - recv_timeout
+tests/never.rs - smoke
+tests/never.rs - tick_n
+tests/never.rs - try_recv
+tests/ready.rs - both_ready
+tests/ready.rs - cloning1
+tests/ready.rs - cloning2
+tests/ready.rs - default
+tests/ready.rs - default_only
+tests/ready.rs - default_when_disconnected
+tests/ready.rs - disconnected
+tests/ready.rs - duplicate_operations
+tests/ready.rs - fairness1
+tests/ready.rs - fairness2
+tests/ready.rs - nesting
+tests/ready.rs - preflight1
+tests/ready.rs - preflight2
+tests/ready.rs - preflight3
+tests/ready.rs - send_recv_same_channel
+tests/ready.rs - smoke1
+tests/ready.rs - smoke2
+tests/ready.rs - stress_mixed
+tests/ready.rs - stress_recv
+tests/ready.rs - stress_send
+tests/ready.rs - stress_timeout_two_threads
+tests/ready.rs - timeout
+tests/ready.rs - unblocks
+tests/same_channel.rs - after_same_channel
+tests/same_channel.rs - array_same_channel
+tests/same_channel.rs - different_flavors_same_channel
+tests/same_channel.rs - list_same_channel
+tests/same_channel.rs - never_same_channel
+tests/same_channel.rs - tick_same_channel
+tests/same_channel.rs - zero_same_channel
+tests/select.rs - both_ready
+tests/select.rs - cloning1
+tests/select.rs - cloning2
+tests/select.rs - default
+tests/select.rs - default_only
+tests/select.rs - default_when_disconnected
+tests/select.rs - disconnected
+tests/select.rs - duplicate_operations
+tests/select.rs - fairness1
+tests/select.rs - fairness2
+tests/select.rs - linearizable_timeout
+tests/select.rs - linearizable_try
+tests/select.rs - loop_try
+tests/select.rs - matching
+tests/select.rs - matching_with_leftover
+tests/select.rs - nesting
+tests/select.rs - preflight1
+tests/select.rs - preflight2
+tests/select.rs - preflight3
+tests/select.rs - reuse
+tests/select.rs - send_and_clone
+tests/select.rs - send_recv_same_channel
+tests/select.rs - smoke1
+tests/select.rs - smoke2
+tests/select.rs - stress_mixed
+tests/select.rs - stress_recv
+tests/select.rs - stress_send
+tests/select.rs - stress_timeout_two_threads
+tests/select.rs - sync_and_clone
+tests/select.rs - timeout
+tests/select.rs - unblocks
+tests/select_macro.rs - both_ready
+tests/select_macro.rs - cloning1
+tests/select_macro.rs - cloning2
+tests/select_macro.rs - default
+tests/select_macro.rs - default_only
+tests/select_macro.rs - default_when_disconnected
+tests/select_macro.rs - disconnect_wakes_receiver
+tests/select_macro.rs - disconnect_wakes_sender
+tests/select_macro.rs - disconnected
+tests/select_macro.rs - duplicate_operations
+tests/select_macro.rs - fairness1
+tests/select_macro.rs - fairness2
+tests/select_macro.rs - fairness_recv
+tests/select_macro.rs - fairness_send
+tests/select_macro.rs - linearizable_default
+tests/select_macro.rs - linearizable_timeout
+tests/select_macro.rs - loop_try
+tests/select_macro.rs - matching
+tests/select_macro.rs - matching_with_leftover
+tests/select_macro.rs - nesting
+tests/select_macro.rs - preflight1
+tests/select_macro.rs - preflight2
+tests/select_macro.rs - preflight3
+tests/select_macro.rs - recv
+tests/select_macro.rs - recv_timeout
+tests/select_macro.rs - send
+tests/select_macro.rs - send_recv_same_channel
+tests/select_macro.rs - send_timeout
+tests/select_macro.rs - smoke1
+tests/select_macro.rs - smoke2
+tests/select_macro.rs - stress_mixed
+tests/select_macro.rs - stress_recv
+tests/select_macro.rs - stress_send
+tests/select_macro.rs - stress_timeout_two_threads
+tests/select_macro.rs - timeout
+tests/select_macro.rs - try_recv
+tests/select_macro.rs - try_send
+tests/select_macro.rs - unblocks
+tests/select_macro.rs - unfairness
+tests/select_macro.rs - unfairness_timeout
+tests/select_macro.rs - unfairness_try
+tests/tick.rs - capacity
+tests/tick.rs - fairness
+tests/tick.rs - fairness_duplicates
+tests/tick.rs - fire
+tests/tick.rs - intervals
+tests/tick.rs - len_empty_full
+tests/tick.rs - ready
+tests/tick.rs - recv
+tests/tick.rs - recv_race
+tests/tick.rs - recv_timeout
+tests/tick.rs - recv_two
+tests/tick.rs - select
+tests/tick.rs - stress_default
+tests/tick.rs - try_recv
+tests/zero.rs - capacity
+tests/zero.rs - disconnect_wakes_receiver
+tests/zero.rs - disconnect_wakes_sender
+tests/zero.rs - drops
+tests/zero.rs - fairness
+tests/zero.rs - fairness_duplicates
+tests/zero.rs - len
+tests/zero.rs - len_empty_full
+tests/zero.rs - mpmc
+tests/zero.rs - recv
+tests/zero.rs - recv_in_send
+tests/zero.rs - recv_timeout
+tests/zero.rs - send
+tests/zero.rs - send_timeout
+tests/zero.rs - smoke
+tests/zero.rs - spsc
+tests/zero.rs - stress_iter
+tests/zero.rs - stress_oneshot
+tests/zero.rs - stress_timeout_two_threads
+tests/zero.rs - try_recv
+tests/zero.rs - try_send

@@ -1,0 +1,44 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+a closure in a task
+a closure that waits for tokio itself
+a full channel gives the value back
+a lock around a value
+a task that is stopped before it runs
+a thousand tasks
+a timer
+a_body_and_an_answer_of_own_types
+a_call_waits_for_the_future
+a_channel_to_a_task_of_rust
+a_connection_that_the_server_closes
+a_panic_can_be_thrown_away
+a_pool_full_of_waiting_tasks
+a_runtime_that_stops_traps_where_blood_waits
+a_trap_in_a_task_ends_the_program
+an HTTP server that Blood answers
+an operation has a list of values
+an_operation_keeps_small_copies
+an_operation_moves
+an_operation_owns_a_connection
+an_operation_says_how_far_it_is
+an_operation_with_an_object_that_may_be_there
+calls_that_go_on_while_blood_does_not_wait
+cancel_gives_the_objects_back
+each value ends once, wherever it is dropped
+errors_of_the_network
+everybody gets every value
+http
+lent_objects_wait_and_start
+many senders
+many_connections_at_once
+one value
+one_thread_waits_for_many
+operations_that_functions_and_loops_started
+operations_with_data
+panics_trap_where_blood_waits
+tasks that send what they make
+tcp_echo
+ten_thousand_operations
+the latest value
+the_first_of_two
+tokio_itself
+values go to a task of Rust and come back

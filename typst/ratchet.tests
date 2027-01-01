@@ -1,0 +1,22 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+a PDF that a standard does not allow
+a font that is not there is a warning
+a package that is missing, and a main file
+a trap in the closure that reads files
+all errors of the syntax at once
+every reason why a file is missing
+files that change
+fonts
+imports, data and packages
+inputs, as texts and as values
+metadata as values of Blood
+nothing is left behind
+one document for each record, on several threads
+pages and what a document says about itself
+questions that have no answer
+the calls that led to an error
+the date
+the document of the readme as PDF and SVG
+the place of an error, in lines and in bytes
+the settings of a PDF
+what a document says itself

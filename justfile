@@ -33,52 +33,48 @@ check *ARGS:
 verify *ARGS:
     omc/bin/verify "$@"
 
-# The bridge crates, each with the test packages that import it.
-libraries := "
+# Our own bridge crates in `conformance/`, each with the packages of `e2e/` that import it. They cover the bridge, and only
+# they are in the gates.
+own := "
 geom geom refused
-rope rope refused-rope
 shapes shapes
-tokenize tokenize
-speed speed
 threads threads refused-threads
-net net refused-net
-aio aio refused-aio
-web web
-rx regex refused-regex
 kinds kinds
 lend lend refused-lend
-generic generic refused-generic
-containers containers refused-containers
-json json
 nested nested
-sql sql
-formats formats refused-formats
 forms forms refused-forms
 calls calls refused-calls plugin
 loose loose
 kept kept refused-kept
 "
 
+# Bridges to crates of others, beside those with a directory at the root. `just port <package>` runs them, no gate does.
+others := "
+rope rope refused-rope
+tokenize tokenize
+speed speed
+net net refused-net
+aio aio refused-aio
+web web
+rx regex refused-regex
+generic generic refused-generic
+containers containers refused-containers
+json json
+sql sql
+formats formats refused-formats
+"
+
 # A cache for what the bridge crates depend on: see `CACHE` in driver/src/main.rs.
 export BLOOD_RUSTC_CACHE := env("BLOOD_RUSTC_CACHE", shell("command -v kache || true"))
 
-# Build the Rust libraries and views that the test packages import
+# Build the Rust libraries and views of our own packages
 rust: _tools
     #!/usr/bin/env bash
     set -euo pipefail
-    # Each crate has a target directory of its own, as cargo lets only one build at a time into one. The large ones first.
-    { for bridge in "{{root}}"/*/bridge/Cargo.toml; do
-          name=$(basename "$(dirname "$(dirname "$bridge")")")
-          # A crate at the root can have a package of refused uses too.
-          more=; if [[ -d {{root}}/e2e/refused-$name ]] && ! grep -qw "refused-$name" <<< "{{libraries}}"; then more=" {{root}}/e2e/refused-$name/rust-out"; fi
-          if [[ $name == indexmap ]]; then more=" {{root}}/e2e/maps/rust-out {{root}}/e2e/refused-maps/rust-out"; fi
-          echo "$name {{root}}/$name/rust-out$more"
-      done
-      while read -r crate packages; do
-          if [[ -n $crate ]]; then echo "$crate $(for package in $packages; do printf '%s ' "{{root}}/e2e/$package/rust-out"; done)"; fi
-      done <<< "{{libraries}}"
-    } | awk 'BEGIN { split("aio sql formats net web generic containers indexmap", big); for (i in big) order[big[i]] = i } { print ($1 in order ? order[$1] : 99), $0 }' | sort -n | cut -d ' ' -f 2- | sed 's/ *$//' \
-      | xargs -P 8 -L 1 "{{just_executable()}}" --justfile "{{justfile()}}" _bridge
+    # Each crate has a target directory of its own, as cargo lets only one build at a time into one.
+    while read -r crate packages; do
+        if [[ -n $crate ]]; then echo "$crate $(for package in $packages; do printf '%s ' "{{root}}/e2e/$package/rust-out"; done)"; fi
+    done <<< "{{own}}" | sed 's/ *$//' | xargs -P 8 -L 1 "{{just_executable()}}" --justfile "{{justfile()}}" _bridge
 
 _bridge crate +outs:
     #!/usr/bin/env bash
@@ -90,12 +86,12 @@ _bridge crate +outs:
     # What the driver says about the crate; not cargo's progress.
     grep -vE '^ +(Compiling|Finished|Locking|Adding|Downloading|Downloaded|Blocking|Updating) ' <<< "$said" || true
 
-# `blood check` of every package, also of what no test uses. The tests find what it has compiled.
+# `blood check` of our own packages, also of what no test uses. The tests find what it has compiled.
 packages:
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "{{work_path}}"
-    { for bridge in "{{root}}"/*/bridge/Cargo.toml; do dirname "$(dirname "$bridge")"; done; for dir in "{{suites}}"/*/; do case $(basename "$dir") in refused*|wasm|plugin) ;; *) echo "${dir%/}" ;; esac; done; } \
+    awk -v suites="{{suites}}" 'NF { print suites "/" $2 }' <<< "{{own}}" \
       | xargs -P 6 -I{} "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" _checked {}
 
 _checked dir:
@@ -121,34 +117,55 @@ _tools:
 _library crate package:
     cd conformance && "{{root}}/target/release/cargo-blood" blood build -p {{crate}} --out "{{root}}/e2e/{{package}}/rust-out"
 
-# All suites with `--dev`, every function compiled by the x64 backend
+# Our own suites with `--dev`, every function compiled by the x64 backend
 [parallel]
 test: (_suites "x64") refused
 
-# `test`, and all suites compiled by LLVM, without and with optimization
+# `test`, and our own suites compiled by LLVM, without and with optimization
 [parallel]
-full: test _oracle (_suites "debug") (_suites "release") (_plugin "debug") (_plugin "release")
+full: test (_suites "debug") (_suites "release") (_plugin "debug") (_plugin "release")
 
-# Every package of `e2e/` but those with a recipe of their own, and every crate with a directory at the root: found, not listed.
 _suites mode:
     #!/usr/bin/env bash
     set -euo pipefail
     just() { "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" "$@"; }
     export -f just; export mode=$1
-    { for bridge in "{{root}}"/*/bridge/Cargo.toml; do echo "_port $(basename "$(dirname "$(dirname "$bridge")")")"; done
-      for dir in "{{suites}}"/*/; do case $(basename "$dir") in refused*|wasm|plugin) ;; *) echo "_suite $(basename "$dir")" ;; esac; done
-    } | xargs -P 32 -L 1 bash -c 'just "$0" "$1" "$mode"'
+    awk 'NF { print $2 }' <<< "{{own}}" | xargs -P 32 -I{} bash -c 'just _suite {} "$mode"'
 
-# A crate's own tests in Blood, as docs/porting.md describes: `just port indexmap`, or with `full` in all three modes
-port crate how="x64": _tools (_port-library (crate) (root / crate / "rust-out"))
+# The suites of one crate, when you work on it: `just port indexmap`, or with `full` in all three modes. No gate runs them
+port crate how="x64": _tools
     #!/usr/bin/env bash
     set -euo pipefail
     just() { "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" "$@"; }
-    case $2 in
-        x64) just _port "$1" x64 ;;
-        full) just _port "$1" x64; just _port "$1" debug; just _port "$1" release ;;
-        *) echo "port: \`$2\` is neither \`x64\` nor \`full\`"; exit 1 ;;
-    esac
+    case $2 in x64) modes=x64 ;; full) modes="x64 debug release" ;; *) echo "port: \`$2\` is neither \`x64\` nor \`full\`"; exit 1 ;; esac
+    line=$(awk -v package="$1" 'NF && $2 == package' <<< "{{others}}")
+    dirs=() refused=()
+    if [[ -d {{root}}/$1/bridge ]]; then
+        outs=("{{root}}/$1/rust-out")
+        if [[ $1 == indexmap ]]; then outs+=("{{root}}/e2e/maps/rust-out" "{{root}}/e2e/refused-maps/rust-out"); refused+=(refused-maps); fi
+        # Of a crate that has a line in `others` too, the refused uses belong to that one.
+        if [[ -z $line && -d {{root}}/e2e/refused-$1 ]]; then outs+=("{{root}}/e2e/refused-$1/rust-out"); refused+=("refused-$1"); fi
+        just _bridge "$1" "${outs[@]}"
+        dirs+=("$1")
+        for mode in $modes; do just _port "$1" "$mode"; done
+        if [[ $1 == indexmap ]]; then dirs+=(e2e/maps); for mode in $modes; do just _suite maps "$mode"; done; fi
+    fi
+    if [[ -n $line ]]; then
+        read -r bridge packages <<< "$line"
+        outs=(); for package in $packages; do outs+=("{{root}}/e2e/$package/rust-out"); if [[ $package == refused-* ]]; then refused+=("$package"); fi; done
+        just _bridge "$bridge" "${outs[@]}"
+        dirs+=("e2e/$1")
+        for mode in $modes; do just _suite "$1" "$mode"; done
+        # What serde makes of a Blood value, against what it makes of the same type in Rust, in every format
+        if [[ $1 == formats ]]; then (cd "{{root}}/conformance" && cargo test --quiet --release -p formats -p heap); fi
+    fi
+    if ((${#dirs[@]} == 0)); then echo "port: there is no crate \`$1\`. \`just ports\` lists them"; exit 1; fi
+    for package in "${refused[@]}"; do just _refused "$package"; done
+    cd "{{root}}" && target/release/port ratchet "${dirs[@]}"
+
+# The names that `just port` takes
+ports:
+    @{ for bridge in "{{root}}"/*/bridge/Cargo.toml; do basename "$(dirname "$(dirname "$bridge")")"; done; awk 'NF { print $2 }' <<< "{{others}}"; } | sort -u
 
 # Write `upstream.tests`: what the crate tests itself, in the version that its port.toml names. Fetches and runs them
 port-list crate: _port-tool
@@ -165,9 +182,6 @@ coverage: _port-tool
 _port-tool:
     cargo build --release --quiet -p port
 
-_port-library crate out:
-    cd "{{root}}/{{crate}}/bridge" && "{{root}}/target/release/cargo-blood" blood build --out "{{out}}"
-
 # The tests in `src/`, and with the x64 backend also what the others are stopped by.
 _port crate mode: (_suite crate mode root)
     #!/usr/bin/env bash
@@ -178,10 +192,6 @@ _port crate mode: (_suite crate mode root)
         target/release/port check "$1"
         BLOOD_DEV_BACKEND=x64 BLOOD_DEV_STRICT=1 target/release/port pending "$1" "{{blood_path}}" "{{work_path}}/port-$1"
     fi
-
-# What serde makes of a Blood value, against what it makes of the same type in Rust, in every format
-_oracle:
-    cd conformance && cargo test --quiet --release -p formats -p heap
 
 # Runs one package's tests. Each package and mode has a database of its own, so they can run at the same time.
 _suite package mode dir=suites:
@@ -250,9 +260,9 @@ kinds depth="2" shards="all/8" modes="x64": _tools
 kinds-quick: _tools
     nice -n 19 python3 e2e/kinds/run.py --driver target/release/cargo-blood --blood "{{blood_path}}" --work "{{work_path}}/quick" --quick --refused "{{work_path}}/kinds/refused.tsv"
 
-# Compare what `e2e/refused*/` expect Blood to refuse with what it refuses, by line and error code
+# Compare what our own `e2e/refused*/` expect Blood to refuse with what it refuses, by line and error code
 refused:
-    @cd "{{root}}/e2e" && printf '%s\n' refused* | xargs -P 16 -I{} "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" _refused {}
+    @cd "{{root}}/e2e" && tr ' ' '\n' <<< "{{own}}" | grep '^refused' | xargs -P 16 -I{} "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" _refused {}
 
 _refused package:
     #!/usr/bin/env bash
@@ -467,14 +477,11 @@ edits seed="809" seconds="40" lanes="4": _tools
     mkdir -p "{{work_path}}"
     "{{root}}/target/release/edits" --blood "{{blood_path}}" --cargo-blood "{{root}}/target/release/cargo-blood" --work "{{work_path}}/edits" --seed "$1" --seconds "$2" --lanes "$3" --new-every 25
 
-# The ports that run on wasm32, too.
-wasm_ports := "indexmap slotmap lru arrayvec smallvec regex ropey dashmap quick_cache crossbeam-channel petgraph"
-
-# The suites without sockets on wasm32: in node, as C that wasm2c makes and clang compiles, and in a program of Blood with wasmtime in it
+# Our own suites on wasm32: in node, as C that wasm2c makes and clang compiles, and in a program of Blood with wasmtime in it
 wasm: _tools _wasm-libraries _wasm-host _wasm-all
 
 # The program of Blood that runs the others: wasmtime/src/wasi.blood
-_wasm-host: (_port-library "wasmtime" (root / "wasmtime/rust-out"))
+_wasm-host: (_bridge "wasmtime" (root / "wasmtime/rust-out"))
     #!/usr/bin/env bash
     set -euo pipefail
     mkdir -p "{{work_path}}/wasm"
@@ -488,10 +495,7 @@ _wasm-libraries:
     set -euo pipefail
     just() { "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" "$@"; }
     export -f just
-    printf '%s\n' formats generic containers tokenize geom rope shapes speed threads kinds lend json nested loose calls \
-      | xargs -P 8 -I{} bash -c 'just _wasm-suite-library {}' & suites=$!
-    printf '%s\n' {{wasm_ports}} | xargs -P 4 -I{} bash -c 'just _wasm-port-library {}'
-    wait "$suites"
+    printf '%s\n' geom shapes threads kinds lend nested loose calls | xargs -P 8 -I{} bash -c 'just _wasm-suite-library {}'
     just _wasm-library shapes wasm32-wasip1 "{{root}}/e2e/wasm/rust-wasi"
     just _wasm-library shapes wasm32-unknown-unknown "{{root}}/e2e/wasm/rust-web"
 
@@ -501,10 +505,14 @@ _wasm-port-library crate:
 _wasm-suite-library package: (_wasm-library package "wasm32-wasip1" (work_path / "wasm" / package / "rust-wasi"))
 
 [parallel]
-_wasm-all: _wasm-ports (_wasm-suite "geom") (_wasm-suite "rope") (_wasm-suite "shapes") (_wasm-suite "tokenize") (_wasm-suite "speed") (_wasm-suite "threads") (_wasm-suite "kinds") (_wasm-suite "lend") (_wasm-suite "json") (_wasm-suite "nested") (_wasm-suite "generic") (_wasm-suite "containers") (_wasm-suite "formats") (_wasm-suite "loose") (_wasm-suite "calls") _wasm-ends _wasm-web
+_wasm-all: (_wasm-suite "geom") (_wasm-suite "shapes") (_wasm-suite "threads") (_wasm-suite "kinds") (_wasm-suite "lend") (_wasm-suite "nested") (_wasm-suite "loose") (_wasm-suite "calls") _wasm-ends _wasm-web
 
-_wasm-ports:
-    printf '%s\n' {{wasm_ports}} | xargs -P 4 -I{} "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" _wasm-suite {} "{{root}}"
+# One crate's suite on wasm32, when you work on it: `just port-wasm indexmap`. Not for what needs sockets or a C library
+port-wasm crate: _tools _wasm-host
+    #!/usr/bin/env bash
+    set -euo pipefail
+    just() { "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}" "$@"; }
+    if [[ -d {{root}}/$1/bridge ]]; then just _wasm-port-library "$1"; just _wasm-suite "$1" "{{root}}"; else just _wasm-suite-library "$1"; just _wasm-suite "$1"; fi
 
 # `blood test` runs on the host only, so a program is made of the package's tests, with `e2e/wasm/tests.awk`.
 _wasm-suite package dir=suites:

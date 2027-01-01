@@ -1,0 +1,373 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+iter::tests::bytes_01
+iter::tests::bytes_02
+iter::tests::bytes_03
+iter::tests::bytes_04
+iter::tests::bytes_05
+iter::tests::bytes_06
+iter::tests::bytes_at_01
+iter::tests::bytes_at_02
+iter::tests::bytes_at_03
+iter::tests::bytes_at_sliced_01
+iter::tests::bytes_at_sliced_02
+iter::tests::bytes_at_sliced_03
+iter::tests::bytes_at_sliced_reverse_01
+iter::tests::bytes_exact_size_iter_01
+iter::tests::bytes_exact_size_iter_02
+iter::tests::bytes_exact_size_iter_03
+iter::tests::bytes_reverse_01
+iter::tests::bytes_reverse_02
+iter::tests::bytes_reverse_03
+iter::tests::bytes_reverse_exact_size_iter_01
+iter::tests::bytes_sliced_01
+iter::tests::bytes_sliced_reverse_01
+iter::tests::chars_01
+iter::tests::chars_02
+iter::tests::chars_03
+iter::tests::chars_04
+iter::tests::chars_05
+iter::tests::chars_06
+iter::tests::chars_at_01
+iter::tests::chars_at_02
+iter::tests::chars_at_03
+iter::tests::chars_at_sliced_01
+iter::tests::chars_at_sliced_02
+iter::tests::chars_at_sliced_03
+iter::tests::chars_at_sliced_reverse_01
+iter::tests::chars_exact_size_iter_01
+iter::tests::chars_exact_size_iter_02
+iter::tests::chars_exact_size_iter_03
+iter::tests::chars_reverse_01
+iter::tests::chars_reverse_02
+iter::tests::chars_reverse_03
+iter::tests::chars_reverse_exact_size_iter_01
+iter::tests::chars_sliced_01
+iter::tests::chars_sliced_reverse_01
+iter::tests::chunks_01
+iter::tests::chunks_02
+iter::tests::chunks_03
+iter::tests::chunks_04
+iter::tests::chunks_at_byte_01
+iter::tests::chunks_at_byte_02
+iter::tests::chunks_at_byte_03
+iter::tests::chunks_at_byte_04
+iter::tests::chunks_at_char_01
+iter::tests::chunks_at_char_02
+iter::tests::chunks_at_char_03
+iter::tests::chunks_at_char_04
+iter::tests::chunks_at_line_break_01
+iter::tests::chunks_at_line_break_02
+iter::tests::chunks_at_line_break_03
+iter::tests::chunks_at_line_break_04
+iter::tests::chunks_reverse_01
+iter::tests::chunks_reverse_02
+iter::tests::chunks_reverse_03
+iter::tests::chunks_sliced_01
+iter::tests::chunks_sliced_reverse_01
+iter::tests::empty_iter
+iter::tests::lines_01
+iter::tests::lines_02
+iter::tests::lines_03
+iter::tests::lines_04
+iter::tests::lines_05
+iter::tests::lines_06
+iter::tests::lines_07
+iter::tests::lines_08
+iter::tests::lines_09
+iter::tests::lines_10
+iter::tests::lines_11
+iter::tests::lines_12
+iter::tests::lines_13
+iter::tests::lines_14
+iter::tests::lines_15
+iter::tests::lines_16
+iter::tests::lines_17
+iter::tests::lines_21
+iter::tests::lines_at_01
+iter::tests::lines_at_02
+iter::tests::lines_at_03
+iter::tests::lines_exact_size_iter_01
+iter::tests::lines_exact_size_iter_02
+iter::tests::lines_exact_size_iter_03
+iter::tests::lines_exact_size_iter_04
+iter::tests::lines_reverse_01
+iter::tests::lines_reverse_02
+iter::tests::lines_reverse_03
+iter::tests::lines_reverse_exact_size_iter_01
+iter::tests::lines_reverse_exact_size_iter_02
+iter::tests::lines_sliced_01
+iter::tests::lines_sliced_reverse_01
+rope::tests::append_01
+rope::tests::append_02
+rope::tests::append_03
+rope::tests::append_04
+rope::tests::append_05
+rope::tests::append_06
+rope::tests::append_07
+rope::tests::byte_01
+rope::tests::byte_02
+rope::tests::byte_03
+rope::tests::byte_slice_01
+rope::tests::byte_slice_02
+rope::tests::byte_slice_03
+rope::tests::byte_slice_04
+rope::tests::byte_slice_05
+rope::tests::byte_slice_06
+rope::tests::byte_slice_07
+rope::tests::byte_slice_08
+rope::tests::byte_to_char_01
+rope::tests::byte_to_line_01
+rope::tests::byte_to_line_02
+rope::tests::byte_to_line_03
+rope::tests::byte_to_line_04
+rope::tests::char_01
+rope::tests::char_02
+rope::tests::char_03
+rope::tests::char_to_byte_01
+rope::tests::char_to_line_01
+rope::tests::char_to_line_02
+rope::tests::char_to_line_03
+rope::tests::char_to_line_04
+rope::tests::char_to_utf16_cu_01
+rope::tests::char_to_utf16_cu_02
+rope::tests::char_to_utf16_cu_03
+rope::tests::char_to_utf16_cu_04
+rope::tests::chunk_at_byte
+rope::tests::chunk_at_char
+rope::tests::chunk_at_line_break
+rope::tests::eq_rope_01
+rope::tests::eq_rope_02
+rope::tests::eq_rope_03
+rope::tests::eq_rope_04
+rope::tests::eq_rope_05
+rope::tests::eq_rope_06
+rope::tests::eq_rope_07
+rope::tests::from_iter_01
+rope::tests::from_rope_slice_01
+rope::tests::from_rope_slice_02
+rope::tests::from_rope_slice_03
+rope::tests::from_rope_slice_04
+rope::tests::from_str
+rope::tests::hash_01
+rope::tests::hash_02
+rope::tests::hash_03
+rope::tests::insert_01
+rope::tests::insert_02
+rope::tests::insert_03
+rope::tests::insert_04
+rope::tests::insert_05
+rope::tests::insert_06
+rope::tests::insert_char_01
+rope::tests::insert_char_02
+rope::tests::is_instance_01
+rope::tests::len_bytes_01
+rope::tests::len_bytes_02
+rope::tests::len_chars_01
+rope::tests::len_chars_02
+rope::tests::len_lines_01
+rope::tests::len_lines_02
+rope::tests::len_utf16_cu_01
+rope::tests::len_utf16_cu_02
+rope::tests::len_utf16_cu_03
+rope::tests::line_01
+rope::tests::line_02
+rope::tests::line_03
+rope::tests::line_04
+rope::tests::line_05
+rope::tests::line_06
+rope::tests::line_to_byte_01
+rope::tests::line_to_byte_02
+rope::tests::line_to_byte_03
+rope::tests::line_to_char_01
+rope::tests::line_to_char_02
+rope::tests::line_to_char_03
+rope::tests::new_01
+rope::tests::remove_01
+rope::tests::remove_02
+rope::tests::remove_03
+rope::tests::remove_04
+rope::tests::remove_05
+rope::tests::remove_06
+rope::tests::remove_07
+rope::tests::remove_08
+rope::tests::remove_09
+rope::tests::remove_10
+rope::tests::shrink_to_fit_01
+rope::tests::slice_01
+rope::tests::slice_02
+rope::tests::slice_03
+rope::tests::slice_04
+rope::tests::slice_05
+rope::tests::slice_06
+rope::tests::split_off_01
+rope::tests::split_off_02
+rope::tests::split_off_03
+rope::tests::split_off_04
+rope::tests::split_off_05
+rope::tests::split_off_06
+rope::tests::to_cow_01
+rope::tests::to_cow_02
+rope::tests::to_cow_03
+rope::tests::to_string_01
+rope::tests::utf16_cu_to_char_01
+rope::tests::utf16_cu_to_char_02
+rope::tests::utf16_cu_to_char_03
+rope::tests::utf16_cu_to_char_04
+rope_builder::tests::rope_builder_01
+rope_builder::tests::rope_builder_default_01
+slice::tests::byte_01
+slice::tests::byte_02
+slice::tests::byte_03
+slice::tests::byte_slice_01
+slice::tests::byte_slice_02
+slice::tests::byte_slice_03
+slice::tests::byte_slice_06
+slice::tests::byte_slice_07
+slice::tests::byte_slice_08
+slice::tests::byte_slice_09
+slice::tests::byte_to_char_01
+slice::tests::byte_to_line_01
+slice::tests::byte_to_line_02
+slice::tests::byte_to_line_03
+slice::tests::byte_to_line_04
+slice::tests::byte_to_line_05
+slice::tests::char_01
+slice::tests::char_02
+slice::tests::char_03
+slice::tests::char_to_byte_01
+slice::tests::char_to_line_01
+slice::tests::char_to_line_02
+slice::tests::char_to_line_03
+slice::tests::char_to_line_04
+slice::tests::char_to_line_05
+slice::tests::char_to_utf16_cu_01
+slice::tests::char_to_utf16_cu_02
+slice::tests::char_to_utf16_cu_03
+slice::tests::char_to_utf16_cu_04
+slice::tests::char_to_utf16_cu_05
+slice::tests::char_to_utf16_cu_06
+slice::tests::char_to_utf16_cu_07
+slice::tests::char_to_utf16_cu_08
+slice::tests::chunk_at_byte
+slice::tests::chunk_at_char
+slice::tests::chunk_at_line_break
+slice::tests::cmp_rope_slice_01
+slice::tests::cmp_rope_slice_02
+slice::tests::eq_rope_slice_01
+slice::tests::eq_rope_slice_02
+slice::tests::eq_rope_slice_03
+slice::tests::eq_rope_slice_04
+slice::tests::eq_rope_slice_05
+slice::tests::eq_str_01
+slice::tests::eq_str_02
+slice::tests::eq_str_03
+slice::tests::eq_str_04
+slice::tests::hash_01
+slice::tests::len_bytes_01
+slice::tests::len_bytes_02
+slice::tests::len_chars_01
+slice::tests::len_chars_02
+slice::tests::len_lines_01
+slice::tests::len_lines_02
+slice::tests::len_lines_03
+slice::tests::len_lines_04
+slice::tests::len_utf16_cu_01
+slice::tests::len_utf16_cu_02
+slice::tests::len_utf16_cu_03
+slice::tests::len_utf16_cu_04
+slice::tests::len_utf16_cu_05
+slice::tests::line_01
+slice::tests::line_02
+slice::tests::line_03
+slice::tests::line_04
+slice::tests::line_05
+slice::tests::line_06
+slice::tests::line_to_byte_01
+slice::tests::line_to_byte_02
+slice::tests::line_to_byte_03
+slice::tests::line_to_byte_04
+slice::tests::line_to_char_01
+slice::tests::line_to_char_02
+slice::tests::line_to_char_03
+slice::tests::line_to_char_04
+slice::tests::slice_01
+slice::tests::slice_02
+slice::tests::slice_03
+slice::tests::slice_06
+slice::tests::slice_07
+slice::tests::to_cow_01
+slice::tests::to_cow_02
+slice::tests::to_string_01
+slice::tests::to_string_02
+slice::tests::to_string_03
+slice::tests::to_string_04
+slice::tests::utf16_cu_to_char_01
+slice::tests::utf16_cu_to_char_02
+slice::tests::utf16_cu_to_char_03
+slice::tests::utf16_cu_to_char_04
+slice::tests::utf16_cu_to_char_05
+slice::tests::utf16_cu_to_char_06
+slice::tests::utf16_cu_to_char_07
+slice::tests::utf16_cu_to_char_08
+src/iter.rs - iter::Bytes<'a>::reversed (line 199)
+src/iter.rs - iter::Chars<'a>::reversed (line 429)
+src/iter.rs - iter::Chunks<'a>::reversed (line 1523)
+src/iter.rs - iter::Lines<'a>::reversed (line 739)
+src/lib.rs - (line 25)
+src/lib.rs - (line 93)
+src/rope.rs - rope::Rope (line 29)
+src/rope.rs - rope::Rope (line 46)
+src/rope.rs - rope::Rope (line 60)
+src/rope.rs - rope::Rope::remove (line 530)
+src/rope.rs - rope::Rope::slice (line 933)
+src/rope_builder.rs - rope_builder::RopeBuilder (line 26)
+str_utils::tests::char_to_line_idx_01
+str_utils::tests::line_to_char_idx_01
+tests/clone_rope.rs - clone_rope
+tests/clone_rope_to_thread.rs - clone_rope_to_thread
+tests/crlf.rs - crlf_inserts
+tests/crlf.rs - crlf_removals
+tests/fix_tree.rs - remove_at_chunk_boundery
+tests/from_reader.rs - from_reader_01
+tests/from_reader.rs - from_reader_02
+tests/from_reader.rs - from_reader_03
+tests/from_str.rs - from_str
+tests/hash.rs - hash_1
+tests/hash.rs - hash_2
+tests/hash.rs - hash_3
+tests/non_ascii_comparison.rs - non_ascii_eq
+tests/non_ascii_comparison.rs - non_ascii_ord
+tests/proptest_tests.rs - pt_bytes_at_01
+tests/proptest_tests.rs - pt_bytes_at_02
+tests/proptest_tests.rs - pt_bytes_iter_exact_01
+tests/proptest_tests.rs - pt_bytes_iter_next
+tests/proptest_tests.rs - pt_bytes_iter_prev
+tests/proptest_tests.rs - pt_chars_at_01
+tests/proptest_tests.rs - pt_chars_at_02
+tests/proptest_tests.rs - pt_chars_iter_exact_01
+tests/proptest_tests.rs - pt_chars_iter_next
+tests/proptest_tests.rs - pt_chars_iter_prev
+tests/proptest_tests.rs - pt_chunk_at_byte
+tests/proptest_tests.rs - pt_chunk_at_byte_slice
+tests/proptest_tests.rs - pt_chunk_at_char
+tests/proptest_tests.rs - pt_chunk_at_char_slice
+tests/proptest_tests.rs - pt_chunk_at_line_break
+tests/proptest_tests.rs - pt_chunk_at_line_break_slice
+tests/proptest_tests.rs - pt_chunks_iter_next_01
+tests/proptest_tests.rs - pt_chunks_iter_next_02
+tests/proptest_tests.rs - pt_chunks_iter_prev_01
+tests/proptest_tests.rs - pt_chunks_iter_prev_02
+tests/proptest_tests.rs - pt_cmp
+tests/proptest_tests.rs - pt_from_str
+tests/proptest_tests.rs - pt_from_str_crlf
+tests/proptest_tests.rs - pt_get_byte_slice
+tests/proptest_tests.rs - pt_insert
+tests/proptest_tests.rs - pt_lines_iter_01
+tests/proptest_tests.rs - pt_lines_iter_exact_01
+tests/proptest_tests.rs - pt_remove
+tests/proptest_tests.rs - pt_shrink_to_fit_01
+tests/proptest_tests.rs - pt_shrink_to_fit_02
+tests/proptest_tests.rs - pt_slice
+tests/proptest_tests.rs - pt_split_off_and_append
+tests/shrink_to_fit.rs - shrink_to_fit
+tests/small_random_inserts.rs - small_random_inserts

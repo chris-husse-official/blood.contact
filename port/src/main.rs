@@ -7,6 +7,7 @@ mod coverage;
 mod lex;
 mod pending;
 mod port;
+mod ratchet;
 mod rust;
 mod toml;
 mod upstream;
@@ -19,6 +20,7 @@ const USAGE: &str =
     "usage: port list <crate> <work>                make <crate>/upstream.tests from the crate's own source
        port check [<crate>]                     compare the tests with it
        port pending <crate> <compiler> <work>   run the tests in <crate>/pending, which must not pass
+       port ratchet <dir>...                    after all their tests have passed: none may be gone, new ones are added
        port coverage                            write docs/coverage.md
 in the directory with gaps.toml";
 
@@ -62,6 +64,10 @@ fn run(root: &Path, args: &[&str]) -> Result<String, Vec<String>> {
                 "{name}: {} pending tests are stopped by the gaps that exclusions.toml names",
                 port.pending.len()
             ))
+        }
+        ["ratchet", dirs @ ..] if !dirs.is_empty() => {
+            let said = dirs.iter().map(|dir| ratchet::advance(&root.join(dir)));
+            Ok(said.collect::<Result<Vec<_>, _>>()?.join("\n"))
         }
         ["coverage"] => coverage(root),
         _ => Err(vec![USAGE.to_string()]),

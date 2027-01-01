@@ -1,0 +1,7 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+bad_documents_fail
+changed_in_blood
+deep_values
+too_deep_traps
+typed_documents
+values_match_oracle

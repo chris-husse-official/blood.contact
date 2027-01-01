@@ -1,0 +1,22 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+a closure that decides whether to go on
+a fault outside of WebAssembly
+a host function and the state of the store
+a host function that fails
+a memory from both sides
+a memory of the host's
+a table of functions, of which some are Blood's
+a trap inside a host function
+a trap of Blood's inside WebAssembly
+an epoch that another thread ends
+each state ends once
+fuel
+globals
+one linker for many stores
+the reasons of traps
+traps on other threads
+two modules and the host
+typed and untyped calls
+values of every type
+what a module needs and has
+where a trap was

@@ -1,0 +1,5 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+decode_roundtrip
+encode_matches_oracle
+message_error_text
+unknown_token_fails

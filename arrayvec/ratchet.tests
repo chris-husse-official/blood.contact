@@ -1,0 +1,99 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+src/array_string.rs - array_string::ArrayString<CAP>::capacity (line 159)
+src/array_string.rs - array_string::ArrayString<CAP>::from (line 100)
+src/array_string.rs - array_string::ArrayString<CAP>::from_byte_string (line 118)
+src/array_string.rs - array_string::ArrayString<CAP>::is_full (line 170)
+src/array_string.rs - array_string::ArrayString<CAP>::new (line 57)
+src/array_string.rs - array_string::ArrayString<CAP>::new_const (line 76)
+src/array_string.rs - array_string::ArrayString<CAP>::pop (line 302)
+src/array_string.rs - array_string::ArrayString<CAP>::push (line 197)
+src/array_string.rs - array_string::ArrayString<CAP>::push_str (line 249)
+src/array_string.rs - array_string::ArrayString<CAP>::remaining_capacity (line 182)
+src/array_string.rs - array_string::ArrayString<CAP>::remove (line 359)
+src/array_string.rs - array_string::ArrayString<CAP>::truncate (line 329)
+src/array_string.rs - array_string::ArrayString<CAP>::try_push (line 218)
+src/array_string.rs - array_string::ArrayString<CAP>::zero_filled (line 138)
+src/arrayvec.rs - arrayvec::&'aArrayVec<T,CAP> (line 838)
+src/arrayvec.rs - arrayvec::&'amutArrayVec<T,CAP> (line 855)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP> (line 786)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP> (line 811)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP> (line 874)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::capacity (line 132)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::drain (line 635)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::insert (line 276)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::is_empty (line 120)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::is_full (line 143)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::len (line 108)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::new (line 74)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::new_const (line 96)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::pop (line 341)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::pop_at (line 434)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::push (line 170)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::remaining_capacity (line 155)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::remove (line 413)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::retain (line 459)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::swap_pop (line 388)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::swap_remove (line 363)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::take (line 716)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::truncate (line 242)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::try_extend_from_slice (line 591)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::try_insert (line 300)
+src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::try_push (line 190)
+tests/borsh.rs - array_string::test_empty
+tests/borsh.rs - array_string::test_full
+tests/borsh.rs - array_string::test_with_free_capacity
+tests/borsh.rs - array_vec::test_empty
+tests/borsh.rs - array_vec::test_full
+tests/borsh.rs - array_vec::test_with_free_capacity
+tests/serde.rs - array_string::test_de_too_large
+tests/serde.rs - array_string::test_ser_de
+tests/serde.rs - array_string::test_ser_de_empty
+tests/serde.rs - array_vec::test_de_too_large
+tests/serde.rs - array_vec::test_ser_de
+tests/serde.rs - array_vec::test_ser_de_empty
+tests/tests.rs - array_clone_from
+tests/tests.rs - test_arraystring_const_constructible
+tests/tests.rs - test_arraystring_zero_filled_has_some_sanity_checks
+tests/tests.rs - test_arrayvec_const_constructible
+tests/tests.rs - test_capacity_left
+tests/tests.rs - test_clone_complex
+tests/tests.rs - test_clone_simple
+tests/tests.rs - test_default
+tests/tests.rs - test_drain
+tests/tests.rs - test_drain_oob
+tests/tests.rs - test_drain_range_inclusive
+tests/tests.rs - test_drain_range_inclusive_oob
+tests/tests.rs - test_drop_in_insert
+tests/tests.rs - test_drop_panic
+tests/tests.rs - test_drop_panic_into_iter
+tests/tests.rs - test_extend
+tests/tests.rs - test_extend_capacity_panic_1
+tests/tests.rs - test_extend_capacity_panic_2
+tests/tests.rs - test_extend_from_slice
+tests/tests.rs - test_extend_from_slice_error
+tests/tests.rs - test_extend_zst
+tests/tests.rs - test_extend_zst_with_drop_is_not_dropped_twice_via_safe_api
+tests/tests.rs - test_insert
+tests/tests.rs - test_insert_at_length
+tests/tests.rs - test_insert_out_of_bounds
+tests/tests.rs - test_into_inner_1
+tests/tests.rs - test_into_inner_2
+tests/tests.rs - test_into_inner_3
+tests/tests.rs - test_is_send_sync
+tests/tests.rs - test_iter
+tests/tests.rs - test_pop_at
+tests/tests.rs - test_retain
+tests/tests.rs - test_retain_panic
+tests/tests.rs - test_simple
+tests/tests.rs - test_sizes
+tests/tests.rs - test_still_works_with_option_arrayvec
+tests/tests.rs - test_string
+tests/tests.rs - test_string_clone
+tests/tests.rs - test_string_from
+tests/tests.rs - test_string_from_bytes
+tests/tests.rs - test_string_parse_from_str
+tests/tests.rs - test_string_push
+tests/tests.rs - test_take
+tests/tests.rs - test_try_from_slice_error
+tests/tests.rs - test_u16_index
+tests/tests.rs - test_write

@@ -1,0 +1,308 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+src/builders.rs - builders::bytes::RegexBuilder::case_insensitive (line 1479)
+src/builders.rs - builders::bytes::RegexBuilder::crlf (line 1590)
+src/builders.rs - builders::bytes::RegexBuilder::crlf (line 1608)
+src/builders.rs - builders::bytes::RegexBuilder::dot_matches_new_line (line 1552)
+src/builders.rs - builders::bytes::RegexBuilder::ignore_whitespace (line 1750)
+src/builders.rs - builders::bytes::RegexBuilder::line_terminator (line 1648)
+src/builders.rs - builders::bytes::RegexBuilder::line_terminator (line 1663)
+src/builders.rs - builders::bytes::RegexBuilder::line_terminator (line 1683)
+src/builders.rs - builders::bytes::RegexBuilder::multi_line (line 1522)
+src/builders.rs - builders::bytes::RegexBuilder::nest_limit (line 1947)
+src/builders.rs - builders::bytes::RegexBuilder::octal (line 1818)
+src/builders.rs - builders::bytes::RegexBuilder::size_limit (line 1860)
+src/builders.rs - builders::bytes::RegexBuilder::swap_greed (line 1712)
+src/builders.rs - builders::bytes::RegexBuilder::unicode (line 1426)
+src/builders.rs - builders::bytes::RegexBuilder::unicode (line 1452)
+src/builders.rs - builders::bytes::RegexSetBuilder::case_insensitive (line 2079)
+src/builders.rs - builders::bytes::RegexSetBuilder::crlf (line 2190)
+src/builders.rs - builders::bytes::RegexSetBuilder::crlf (line 2208)
+src/builders.rs - builders::bytes::RegexSetBuilder::dot_matches_new_line (line 2152)
+src/builders.rs - builders::bytes::RegexSetBuilder::ignore_whitespace (line 2342)
+src/builders.rs - builders::bytes::RegexSetBuilder::line_terminator (line 2246)
+src/builders.rs - builders::bytes::RegexSetBuilder::line_terminator (line 2261)
+src/builders.rs - builders::bytes::RegexSetBuilder::line_terminator (line 2281)
+src/builders.rs - builders::bytes::RegexSetBuilder::multi_line (line 2122)
+src/builders.rs - builders::bytes::RegexSetBuilder::nest_limit (line 2528)
+src/builders.rs - builders::bytes::RegexSetBuilder::octal (line 2391)
+src/builders.rs - builders::bytes::RegexSetBuilder::size_limit (line 2433)
+src/builders.rs - builders::bytes::RegexSetBuilder::unicode (line 2025)
+src/builders.rs - builders::bytes::RegexSetBuilder::unicode (line 2052)
+src/builders.rs - builders::string::RegexBuilder::case_insensitive (line 309)
+src/builders.rs - builders::string::RegexBuilder::crlf (line 420)
+src/builders.rs - builders::string::RegexBuilder::crlf (line 438)
+src/builders.rs - builders::string::RegexBuilder::dot_matches_new_line (line 382)
+src/builders.rs - builders::string::RegexBuilder::ignore_whitespace (line 577)
+src/builders.rs - builders::string::RegexBuilder::line_terminator (line 478)
+src/builders.rs - builders::string::RegexBuilder::line_terminator (line 493)
+src/builders.rs - builders::string::RegexBuilder::line_terminator (line 511)
+src/builders.rs - builders::string::RegexBuilder::multi_line (line 352)
+src/builders.rs - builders::string::RegexBuilder::nest_limit (line 768)
+src/builders.rs - builders::string::RegexBuilder::octal (line 639)
+src/builders.rs - builders::string::RegexBuilder::size_limit (line 681)
+src/builders.rs - builders::string::RegexBuilder::swap_greed (line 539)
+src/builders.rs - builders::string::RegexBuilder::unicode (line 271)
+src/builders.rs - builders::string::RegexSetBuilder::case_insensitive (line 888)
+src/builders.rs - builders::string::RegexSetBuilder::crlf (line 1017)
+src/builders.rs - builders::string::RegexSetBuilder::crlf (line 999)
+src/builders.rs - builders::string::RegexSetBuilder::dot_matches_new_line (line 961)
+src/builders.rs - builders::string::RegexSetBuilder::ignore_whitespace (line 1158)
+src/builders.rs - builders::string::RegexSetBuilder::line_terminator (line 1055)
+src/builders.rs - builders::string::RegexSetBuilder::line_terminator (line 1070)
+src/builders.rs - builders::string::RegexSetBuilder::line_terminator (line 1088)
+src/builders.rs - builders::string::RegexSetBuilder::multi_line (line 931)
+src/builders.rs - builders::string::RegexSetBuilder::nest_limit (line 1344)
+src/builders.rs - builders::string::RegexSetBuilder::octal (line 1207)
+src/builders.rs - builders::string::RegexSetBuilder::size_limit (line 1249)
+src/builders.rs - builders::string::RegexSetBuilder::unicode (line 850)
+src/bytes.rs - bytes (line 16)
+src/bytes.rs - bytes (line 36)
+src/lib.rs - (line 123)
+src/lib.rs - (line 1388)
+src/lib.rs - (line 1410)
+src/lib.rs - (line 1443)
+src/lib.rs - (line 1484)
+src/lib.rs - (line 15)
+src/lib.rs - (line 1508)
+src/lib.rs - (line 181)
+src/lib.rs - (line 221)
+src/lib.rs - (line 240)
+src/lib.rs - (line 255)
+src/lib.rs - (line 277)
+src/lib.rs - (line 295)
+src/lib.rs - (line 327)
+src/lib.rs - (line 358)
+src/lib.rs - (line 379)
+src/lib.rs - (line 405)
+src/lib.rs - (line 41)
+src/lib.rs - (line 505)
+src/lib.rs - (line 592)
+src/lib.rs - (line 606)
+src/lib.rs - (line 621)
+src/lib.rs - (line 718)
+src/lib.rs - (line 772)
+src/lib.rs - (line 829)
+src/lib.rs - (line 843)
+src/lib.rs - (line 853)
+src/lib.rs - (line 864)
+src/lib.rs - (line 877)
+src/regex/bytes.rs - regex::bytes::CaptureLocations (line 2117)
+src/regex/bytes.rs - regex::bytes::CaptureLocations::get (line 2154)
+src/regex/bytes.rs - regex::bytes::CaptureLocations::len (line 2177)
+src/regex/bytes.rs - regex::bytes::CaptureLocations::len (line 2189)
+src/regex/bytes.rs - regex::bytes::Captures (line 1675)
+src/regex/bytes.rs - regex::bytes::Captures<'h>::expand (line 1912)
+src/regex/bytes.rs - regex::bytes::Captures<'h>::extract (line 1805)
+src/regex/bytes.rs - regex::bytes::Captures<'h>::extract (line 1823)
+src/regex/bytes.rs - regex::bytes::Captures<'h>::extract (line 1846)
+src/regex/bytes.rs - regex::bytes::Captures<'h>::get (line 1703)
+src/regex/bytes.rs - regex::bytes::Captures<'h>::get_match (line 1728)
+src/regex/bytes.rs - regex::bytes::Captures<'h>::iter (line 1942)
+src/regex/bytes.rs - regex::bytes::Captures<'h>::len (line 1970)
+src/regex/bytes.rs - regex::bytes::Captures<'h>::name (line 1757)
+src/regex/bytes.rs - regex::bytes::Match (line 1522)
+src/regex/bytes.rs - regex::bytes::NoExpand (line 2656)
+src/regex/bytes.rs - regex::bytes::Regex (line 101)
+src/regex/bytes.rs - regex::bytes::Regex (line 140)
+src/regex/bytes.rs - regex::bytes::Regex (line 81)
+src/regex/bytes.rs - regex::bytes::Regex::as_str (line 1322)
+src/regex/bytes.rs - regex::bytes::Regex::capture_locations (line 1460)
+src/regex/bytes.rs - regex::bytes::Regex::capture_names (line 1348)
+src/regex/bytes.rs - regex::bytes::Regex::capture_names (line 1365)
+src/regex/bytes.rs - regex::bytes::Regex::captures (line 343)
+src/regex/bytes.rs - regex::bytes::Regex::captures (line 366)
+src/regex/bytes.rs - regex::bytes::Regex::captures (line 395)
+src/regex/bytes.rs - regex::bytes::Regex::captures_at (line 1195)
+src/regex/bytes.rs - regex::bytes::Regex::captures_iter (line 432)
+src/regex/bytes.rs - regex::bytes::Regex::captures_iter (line 453)
+src/regex/bytes.rs - regex::bytes::Regex::captures_len (line 1394)
+src/regex/bytes.rs - regex::bytes::Regex::captures_read (line 1240)
+src/regex/bytes.rs - regex::bytes::Regex::captures_read_at (line 1276)
+src/regex/bytes.rs - regex::bytes::Regex::find (line 273)
+src/regex/bytes.rs - regex::bytes::Regex::find_at (line 1158)
+src/regex/bytes.rs - regex::bytes::Regex::find_iter (line 301)
+src/regex/bytes.rs - regex::bytes::Regex::is_match (line 247)
+src/regex/bytes.rs - regex::bytes::Regex::is_match_at (line 1126)
+src/regex/bytes.rs - regex::bytes::Regex::new (line 219)
+src/regex/bytes.rs - regex::bytes::Regex::replace (line 734)
+src/regex/bytes.rs - regex::bytes::Regex::replace (line 746)
+src/regex/bytes.rs - regex::bytes::Regex::replace (line 765)
+src/regex/bytes.rs - regex::bytes::Regex::replace (line 781)
+src/regex/bytes.rs - regex::bytes::Regex::replace (line 797)
+src/regex/bytes.rs - regex::bytes::Regex::replace_all (line 845)
+src/regex/bytes.rs - regex::bytes::Regex::replace_all (line 887)
+src/regex/bytes.rs - regex::bytes::Regex::replacen (line 952)
+src/regex/bytes.rs - regex::bytes::Regex::shortest_match (line 1056)
+src/regex/bytes.rs - regex::bytes::Regex::shortest_match_at (line 1088)
+src/regex/bytes.rs - regex::bytes::Regex::split (line 495)
+src/regex/bytes.rs - regex::bytes::Regex::split (line 510)
+src/regex/bytes.rs - regex::bytes::Regex::split (line 541)
+src/regex/bytes.rs - regex::bytes::Regex::split (line 561)
+src/regex/bytes.rs - regex::bytes::Regex::split (line 575)
+src/regex/bytes.rs - regex::bytes::Regex::split (line 589)
+src/regex/bytes.rs - regex::bytes::Regex::split (line 604)
+src/regex/bytes.rs - regex::bytes::Regex::splitn (line 640)
+src/regex/bytes.rs - regex::bytes::Regex::splitn (line 651)
+src/regex/bytes.rs - regex::bytes::Regex::static_captures_len (line 1431)
+src/regex/bytes.rs - regex::bytes::Replacer (line 2479)
+src/regex/bytes.rs - regex::bytes::Replacer::by_ref (line 2527)
+src/regex/string.rs - regex::string::CaptureLocations (line 2122)
+src/regex/string.rs - regex::string::CaptureLocations::get (line 2159)
+src/regex/string.rs - regex::string::CaptureLocations::len (line 2182)
+src/regex/string.rs - regex::string::CaptureLocations::len (line 2194)
+src/regex/string.rs - regex::string::Captures (line 1681)
+src/regex/string.rs - regex::string::Captures<'h>::expand (line 1919)
+src/regex/string.rs - regex::string::Captures<'h>::extract (line 1812)
+src/regex/string.rs - regex::string::Captures<'h>::extract (line 1830)
+src/regex/string.rs - regex::string::Captures<'h>::extract (line 1853)
+src/regex/string.rs - regex::string::Captures<'h>::get (line 1709)
+src/regex/string.rs - regex::string::Captures<'h>::get_match (line 1734)
+src/regex/string.rs - regex::string::Captures<'h>::iter (line 1949)
+src/regex/string.rs - regex::string::Captures<'h>::len (line 1977)
+src/regex/string.rs - regex::string::Captures<'h>::name (line 1764)
+src/regex/string.rs - regex::string::Match (line 1525)
+src/regex/string.rs - regex::string::NoExpand (line 2640)
+src/regex/string.rs - regex::string::Regex (line 100)
+src/regex/string.rs - regex::string::Regex (line 80)
+src/regex/string.rs - regex::string::Regex::as_str (line 1317)
+src/regex/string.rs - regex::string::Regex::capture_locations (line 1459)
+src/regex/string.rs - regex::string::Regex::capture_names (line 1343)
+src/regex/string.rs - regex::string::Regex::capture_names (line 1360)
+src/regex/string.rs - regex::string::Regex::captures (line 341)
+src/regex/string.rs - regex::string::Regex::captures (line 364)
+src/regex/string.rs - regex::string::Regex::captures (line 393)
+src/regex/string.rs - regex::string::Regex::captures_at (line 1182)
+src/regex/string.rs - regex::string::Regex::captures_iter (line 430)
+src/regex/string.rs - regex::string::Regex::captures_iter (line 449)
+src/regex/string.rs - regex::string::Regex::captures_len (line 1389)
+src/regex/string.rs - regex::string::Regex::captures_read (line 1232)
+src/regex/string.rs - regex::string::Regex::captures_read_at (line 1271)
+src/regex/string.rs - regex::string::Regex::find (line 271)
+src/regex/string.rs - regex::string::Regex::find_at (line 1143)
+src/regex/string.rs - regex::string::Regex::find_iter (line 299)
+src/regex/string.rs - regex::string::Regex::is_match (line 245)
+src/regex/string.rs - regex::string::Regex::is_match_at (line 1109)
+src/regex/string.rs - regex::string::Regex::new (line 217)
+src/regex/string.rs - regex::string::Regex::replace (line 721)
+src/regex/string.rs - regex::string::Regex::replace (line 733)
+src/regex/string.rs - regex::string::Regex::replace (line 748)
+src/regex/string.rs - regex::string::Regex::replace (line 764)
+src/regex/string.rs - regex::string::Regex::replace (line 780)
+src/regex/string.rs - regex::string::Regex::replace_all (line 828)
+src/regex/string.rs - regex::string::Regex::replace_all (line 870)
+src/regex/string.rs - regex::string::Regex::replacen (line 935)
+src/regex/string.rs - regex::string::Regex::shortest_match (line 1039)
+src/regex/string.rs - regex::string::Regex::shortest_match_at (line 1071)
+src/regex/string.rs - regex::string::Regex::split (line 491)
+src/regex/string.rs - regex::string::Regex::split (line 504)
+src/regex/string.rs - regex::string::Regex::split (line 531)
+src/regex/string.rs - regex::string::Regex::split (line 548)
+src/regex/string.rs - regex::string::Regex::split (line 561)
+src/regex/string.rs - regex::string::Regex::split (line 579)
+src/regex/string.rs - regex::string::Regex::split (line 591)
+src/regex/string.rs - regex::string::Regex::splitn (line 627)
+src/regex/string.rs - regex::string::Regex::splitn (line 638)
+src/regex/string.rs - regex::string::Regex::static_captures_len (line 1426)
+src/regex/string.rs - regex::string::Replacer (line 2484)
+src/regex/string.rs - regex::string::Replacer::by_ref (line 2531)
+src/regexset/bytes.rs - regexset::bytes::RegexSet (line 100)
+src/regexset/bytes.rs - regexset::bytes::RegexSet (line 49)
+src/regexset/bytes.rs - regexset::bytes::RegexSet::empty (line 175)
+src/regexset/bytes.rs - regexset::bytes::RegexSet::is_empty (line 408)
+src/regexset/bytes.rs - regexset::bytes::RegexSet::is_match (line 206)
+src/regexset/bytes.rs - regexset::bytes::RegexSet::is_match_at (line 237)
+src/regexset/bytes.rs - regexset::bytes::RegexSet::len (line 392)
+src/regexset/bytes.rs - regexset::bytes::RegexSet::matches (line 270)
+src/regexset/bytes.rs - regexset::bytes::RegexSet::matches_at (line 316)
+src/regexset/bytes.rs - regexset::bytes::RegexSet::new (line 152)
+src/regexset/bytes.rs - regexset::bytes::RegexSet::patterns (line 428)
+src/regexset/bytes.rs - regexset::bytes::SetMatches::iter (line 570)
+src/regexset/bytes.rs - regexset::bytes::SetMatches::iter (line 587)
+src/regexset/bytes.rs - regexset::bytes::SetMatches::len (line 544)
+src/regexset/bytes.rs - regexset::bytes::SetMatches::matched (line 516)
+src/regexset/bytes.rs - regexset::bytes::SetMatches::matched_all (line 489)
+src/regexset/bytes.rs - regexset::bytes::SetMatches::matched_any (line 470)
+src/regexset/bytes.rs - regexset::bytes::SetMatchesIntoIter (line 639)
+src/regexset/string.rs - regexset::string::RegexSet (line 45)
+src/regexset/string.rs - regexset::string::RegexSet (line 96)
+src/regexset/string.rs - regexset::string::RegexSet::empty (line 171)
+src/regexset/string.rs - regexset::string::RegexSet::is_empty (line 404)
+src/regexset/string.rs - regexset::string::RegexSet::is_match (line 202)
+src/regexset/string.rs - regexset::string::RegexSet::is_match_at (line 233)
+src/regexset/string.rs - regexset::string::RegexSet::len (line 388)
+src/regexset/string.rs - regexset::string::RegexSet::matches (line 266)
+src/regexset/string.rs - regexset::string::RegexSet::matches_at (line 312)
+src/regexset/string.rs - regexset::string::RegexSet::new (line 148)
+src/regexset/string.rs - regexset::string::RegexSet::patterns (line 424)
+src/regexset/string.rs - regexset::string::SetMatches::iter (line 566)
+src/regexset/string.rs - regexset::string::SetMatches::iter (line 583)
+src/regexset/string.rs - regexset::string::SetMatches::len (line 540)
+src/regexset/string.rs - regexset::string::SetMatches::matched (line 512)
+src/regexset/string.rs - regexset::string::SetMatches::matched_all (line 485)
+src/regexset/string.rs - regexset::string::SetMatches::matched_any (line 466)
+src/regexset/string.rs - regexset::string::SetMatchesIntoIter (line 635)
+tests/lib.rs - fuzz::fail_branch_prevents_match
+tests/lib.rs - fuzz::meta_stopat_specialize_start_states
+tests/lib.rs - fuzz::meta_stopat_specialize_start_states_min
+tests/lib.rs - fuzz::minimum_len_overflow
+tests/lib.rs - fuzz::slow_big_empty_chain
+tests/lib.rs - fuzz::slow_big_empty_chain2
+tests/lib.rs - fuzz::slow_big_empty_chain3
+tests/lib.rs - fuzz::slow_big_empty_chain4
+tests/lib.rs - fuzz::slow_big_empty_chain5
+tests/lib.rs - fuzz::slow_big_empty_chain6
+tests/lib.rs - misc::capture_index
+tests/lib.rs - misc::capture_index_lifetime
+tests/lib.rs - misc::capture_index_panic_name
+tests/lib.rs - misc::capture_index_panic_usize
+tests/lib.rs - misc::capture_misc
+tests/lib.rs - misc::capture_names
+tests/lib.rs - misc::dfa_handles_pathological_case
+tests/lib.rs - misc::regex_string
+tests/lib.rs - misc::sub_capture_matches
+tests/lib.rs - misc::unclosed_group_error
+tests/lib.rs - regression::invalid_regexes_no_crash
+tests/lib.rs - regression::regression_bad_word_boundary
+tests/lib.rs - regression::regression_big_regex_overflow
+tests/lib.rs - regression::regression_captures_rep
+tests/lib.rs - regression::regression_complete_literals_suffix_incorrect
+tests/lib.rs - regression::regression_invalid_flags_expression
+tests/lib.rs - regression::regression_invalid_repetition_expr
+tests/lib.rs - regression::regression_many_repeat_stack_overflow
+tests/lib.rs - regression::regression_nfa_stops1
+tests/lib.rs - regression::regression_unicode_perl_not_enabled
+tests/lib.rs - regression_fuzz::big_regex_fails_to_compile
+tests/lib.rs - regression_fuzz::empty_any_errors_no_panic
+tests/lib.rs - regression_fuzz::fail_branch_prevents_match
+tests/lib.rs - regression_fuzz::fuzz1
+tests/lib.rs - regression_fuzz::todo
+tests/lib.rs - replace::all
+tests/lib.rs - replace::capture_longest_possible_name
+tests/lib.rs - replace::closure_returning_reference
+tests/lib.rs - replace::closure_returning_value
+tests/lib.rs - replace::double_dollar
+tests/lib.rs - replace::first
+tests/lib.rs - replace::groups
+tests/lib.rs - replace::impl_cow_str_borrowed
+tests/lib.rs - replace::impl_cow_str_borrowed_ref
+tests/lib.rs - replace::impl_cow_str_owned
+tests/lib.rs - replace::impl_cow_str_owned_ref
+tests/lib.rs - replace::impl_string
+tests/lib.rs - replace::impl_string_ref
+tests/lib.rs - replace::literal_dollar1
+tests/lib.rs - replace::literal_dollar2
+tests/lib.rs - replace::match_at_start_replace_with_empty
+tests/lib.rs - replace::named
+tests/lib.rs - replace::no_expand1
+tests/lib.rs - replace::no_expand2
+tests/lib.rs - replace::number_hyphen
+tests/lib.rs - replace::plus
+tests/lib.rs - replace::replacen_no_captures
+tests/lib.rs - replace::replacen_with_captures
+tests/lib.rs - replace::simple_expand
+tests/lib.rs - replace::single_empty_match
+tests/lib.rs - replace::trim
+tests/lib.rs - suite_bytes::default
+tests/lib.rs - suite_bytes_set::default
+tests/lib.rs - suite_string::default
+tests/lib.rs - suite_string_set::default

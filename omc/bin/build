@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The build, no tests: the compiler, the driver, the tools, the Rust library and view of every test package, and
-# `blood check` of the packages.
+# The build, no tests: the compiler, the driver, the tools, the Rust library and view of our own test packages, and
+# `blood check` of these packages.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source omc/bin/requirements.sh

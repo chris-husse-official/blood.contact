@@ -1,0 +1,17 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+a file as a stream of buffers
+a part of a list
+a writer, and a reader that looks at any part
+append to a file
+buffers are cut and not copied
+entries as they come
+errors by kind
+layers: a limit, and more than one try
+many writes at once
+ranges
+several threads share an operator
+the same as in Rust
+what a file says about itself
+what a writer is stopped at is not there
+what an operator says about itself
+write, read, stat and delete

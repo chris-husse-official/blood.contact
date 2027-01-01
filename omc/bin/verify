@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Everything slow: all suites in all modes, wasm32, every kind of value in every other one, and random edits.
+# Everything about the bridge: our own suites in all modes, wasm32, every kind of value in every other one, and random edits.
 # With arguments, a partial run, the recipe of the justfile they name: `kinds 2 0/8`, `wasm`, `port indexmap full`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."

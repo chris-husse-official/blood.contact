@@ -1,0 +1,13 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+CSV: read, ask, write, and read again
+Parquet: what goes in comes out
+a function of Blood's in SQL
+aggregate and join
+errors by kind
+filter, select, sort and limit
+many queries at once, over a large table
+results by column
+results by row, as values and as structs
+the first example: a table in memory and SQL
+the same as in Rust
+values for a query, and tables that SQL makes

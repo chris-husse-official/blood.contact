@@ -1,0 +1,47 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+src/lib.rs - Weighter (line 119)
+src/options.rs - options::OptionsBuilder (line 18)
+src/sync.rs - sync::Cache<Key,Val,We,B,L>::entry (line 687)
+src/sync.rs - sync::Cache<Key,Val,We,B,L>::with_options (line 128)
+src/unsync.rs - unsync::Cache<Key,Val,We,B,L>::with_options (line 79)
+sync::tests::test_drain
+sync::tests::test_entry_actions
+sync::tests::test_entry_async_actions
+sync::tests::test_entry_async_concurrent_guard_abandoned
+sync::tests::test_entry_async_concurrent_stress
+sync::tests::test_entry_async_concurrent_wait
+sync::tests::test_entry_concurrent_action_after_wait
+sync::tests::test_entry_concurrent_multiple_waiters
+sync::tests::test_entry_concurrent_placeholder_guard_abandoned
+sync::tests::test_entry_concurrent_placeholder_wait
+sync::tests::test_entry_concurrent_stress
+sync::tests::test_entry_eviction
+sync::tests::test_entry_timeout
+sync::tests::test_entry_weight_tracking
+sync::tests::test_guard_drop_after_overwrite_insert
+sync::tests::test_guard_drop_after_remove_and_reuse
+sync::tests::test_iter
+sync::tests::test_multiple_threads
+sync::tests::test_remove_if
+sync::tests::test_set_capacity
+sync::tests::test_try_contains_key
+sync::tests::test_try_get
+sync::tests::test_try_insert
+sync::tests::test_try_peek
+sync::tests::test_try_remove
+tests::test_capacity_one
+tests::test_change_get_mut_change_weight
+tests::test_custom_cost
+tests::test_get_or_insert
+tests::test_get_or_insert_async
+tests::test_get_or_insert_sync
+tests::test_get_or_insert_unsync
+tests::test_new
+tests::test_retain_sync
+tests::test_retain_unsync
+tests::test_value_or_guard
+tests::test_value_or_guard_async
+unsync::tests::test_remove_if
+unsync::tests::test_set_capacity
+unsync::tests::test_set_capacity_with_ghosts
+unsync::tests::test_zero_weights

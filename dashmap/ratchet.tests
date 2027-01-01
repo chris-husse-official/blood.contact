@@ -1,0 +1,66 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+iter::tests::iter_count
+iter::tests::iter_mut_count
+mapref::entry::tests::test_insert_entry_into_occupied
+mapref::entry::tests::test_insert_entry_into_vacant
+read_only::tests::test_get
+read_only::tests::test_iters
+read_only::tests::test_properties
+set::tests::test_basic
+set::tests::test_default
+set::tests::test_multiple_hashes
+src/iter.rs - iter::Iter (line 105)
+src/iter.rs - iter::IterMut (line 190)
+src/iter.rs - iter::OwningIter (line 16)
+src/lib.rs - DashMap<K,V,RandomState>::new (line 128)
+src/lib.rs - DashMap<K,V,RandomState>::with_capacity (line 142)
+src/lib.rs - DashMap<K,V,RandomState>::with_capacity_and_shard_amount (line 178)
+src/lib.rs - DashMap<K,V,RandomState>::with_shard_amount (line 160)
+src/lib.rs - DashMap<K,V,S>::alter (line 775)
+src/lib.rs - DashMap<K,V,S>::alter_all (line 801)
+src/lib.rs - DashMap<K,V,S>::clear (line 749)
+src/lib.rs - DashMap<K,V,S>::contains_key (line 852)
+src/lib.rs - DashMap<K,V,S>::get (line 575)
+src/lib.rs - DashMap<K,V,S>::get_mut (line 596)
+src/lib.rs - DashMap<K,V,S>::hasher (line 446)
+src/lib.rs - DashMap<K,V,S>::insert (line 466)
+src/lib.rs - DashMap<K,V,S>::is_empty (line 733)
+src/lib.rs - DashMap<K,V,S>::iter (line 540)
+src/lib.rs - DashMap<K,V,S>::iter_mut (line 557)
+src/lib.rs - DashMap<K,V,S>::len (line 714)
+src/lib.rs - DashMap<K,V,S>::remove (line 482)
+src/lib.rs - DashMap<K,V,S>::remove_if (line 502)
+src/lib.rs - DashMap<K,V,S>::remove_if (line 510)
+src/lib.rs - DashMap<K,V,S>::retain (line 694)
+src/lib.rs - DashMap<K,V,S>::shrink_to_fit (line 672)
+src/lib.rs - DashMap<K,V,S>::try_get (line 617)
+src/lib.rs - DashMap<K,V,S>::try_get_mut (line 644)
+src/lib.rs - DashMap<K,V,S>::view (line 825)
+src/lib.rs - DashMap<K,V,S>::with_capacity_and_hasher (line 220)
+src/lib.rs - DashMap<K,V,S>::with_capacity_and_hasher_and_shard_amount (line 260)
+src/lib.rs - DashMap<K,V,S>::with_hasher (line 204)
+src/lib.rs - DashMap<K,V,S>::with_hasher_and_shard_amount (line 240)
+src/set.rs - set::DashSet<K,RandomState>::new (line 58)
+src/set.rs - set::DashSet<K,RandomState>::with_capacity (line 72)
+src/set.rs - set::DashSet<K,S>::clear (line 352)
+src/set.rs - set::DashSet<K,S>::contains (line 374)
+src/set.rs - set::DashSet<K,S>::get (line 278)
+src/set.rs - set::DashSet<K,S>::insert (line 200)
+src/set.rs - set::DashSet<K,S>::is_empty (line 338)
+src/set.rs - set::DashSet<K,S>::iter (line 261)
+src/set.rs - set::DashSet<K,S>::len (line 321)
+src/set.rs - set::DashSet<K,S>::remove (line 214)
+src/set.rs - set::DashSet<K,S>::remove_if (line 232)
+src/set.rs - set::DashSet<K,S>::remove_if (line 240)
+src/set.rs - set::DashSet<K,S>::retain (line 303)
+src/set.rs - set::DashSet<K,S>::with_capacity_and_hasher (line 105)
+src/set.rs - set::DashSet<K,S>::with_hasher (line 89)
+tests::test_basic
+tests::test_default
+tests::test_different_hashers_randomstate
+tests::test_map_view
+tests::test_more_complex_values
+tests::test_multiple_hashes
+tests::test_try_get
+tests::test_try_reserve
+tests::test_try_reserve_errors
