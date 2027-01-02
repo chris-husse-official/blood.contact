@@ -226,9 +226,9 @@ class Site(Case):
 
     def test_a_file_that_a_job_uses(self):
         for name in ["examples/one/src/deep/a.blood", "examples/one/bridge/src/deep/a.rs", "examples/one/refused/src/a.blood", "examples/one/expected/a.rs", "examples/one/commands.sh",
-                     "examples/one/package.blood", "examples/one/main.blood", "rust/src/a.blood", "rust/bridge/src/deep/a.rs", "rust/refused/src/a.blood"]:
+                     "examples/one/package.blood", "examples/one/main.blood", "examples/start/install.ps1", "rust/src/a.blood", "rust/bridge/src/deep/a.rs", "rust/refused/src/a.blood"]:
             with self.subTest(name):
-                self.file(name, CALL.replace("//", "#") if name.endswith(".sh") else CALL)
+                self.file(name, CALL.replace("//", "#") if name.endswith((".sh", ".ps1")) else CALL)
                 self.page(f'code_str("{name}#call", "")')
                 self.assertIn("let a = f(x)", self.data())
 
@@ -249,15 +249,6 @@ class Site(Case):
         self.data()
         self.file("examples/one/package.blood", 'Package { name: "one", src: "src" }')
         self.refused("no job compiles, runs or compares", "examples/one/other.blood")
-
-    def test_the_exceptions(self):
-        """Each is a file that is there, and has a reason."""
-        self.assertEqual(list(site_data.UNTESTED), ["examples/start/install.ps1"])
-        for name, reason in site_data.UNTESTED.items():
-            self.assertTrue((TOOLS.parents[1] / name).is_file() and reason.strip())
-            self.file(name, CALL.replace("//", "#"))
-            self.page(f'code_str("{name}#call", "")')
-            self.assertIn("let a = f(x)", self.data())
 
     def test_what_the_browser_test_gets(self):
         """The texts as they are on the page, so that it cuts nothing itself."""

@@ -32,11 +32,8 @@ PLAIN = "target/code.json"
 TESTED = re.compile(r"""
     (?:examples/[^/]+|rust) / (?: src/.+\.blood | bridge/src/.+\.rs | refused/src/[^/]+\.blood )
   | examples/[^/]+ / (?: expected/.+ | commands\.sh | package\.blood )
+  | examples/start/install\.ps1  # the job `install on Windows` of pull-request.yml
 """, re.X)
-# Shown all the same, each with the reason.
-UNTESTED = {
-    "examples/start/install.ps1": "the install command for Windows: to run it takes a job on Windows, which comes with publishing by release",
-}
 
 
 @dataclass
@@ -71,7 +68,7 @@ def source(root: Path, reference: str) -> tuple[Path, str]:
     """The file and the section that a reference names."""
     name, _, section = reference.partition("#")
     path = PurePosixPath(name)
-    if str(path) != name or ".." in path.parts or not (TESTED.fullmatch(name) or name in UNTESTED or _beside_package(root, path)):
+    if str(path) != name or ".." in path.parts or not (TESTED.fullmatch(name) or _beside_package(root, path)):
         raise SiteError(f"no job compiles, runs or compares `{name}`, so its code could be wrong. A reference names a file of `src/`, `bridge/src/` or `refused/src/` in `examples/<project>/` or `rust/`, "
                         "or of an example also `expected/`, `commands.sh` and what Blood reads beside package.blood: TESTED in landing_page/tools/site_data.py")
     if not (root / name).is_file():

@@ -195,7 +195,7 @@ class Examples(unittest.TestCase):
             "PATH": f"{self.root / 'logs/path'}:{os.environ['PATH']}", "ROOT": str(self.root), "LOG": str(self.log),
             "BLOOD_COMPILER": str(self.root / "logs/blood"), "TESTS": "1", "SAYS": self.says("it is borrowed"),
         } | more
-        return subprocess.run(command, cwd=self.root, env=env, capture_output=True, text=True)
+        return subprocess.run(command, cwd=self.root, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True)
 
     def says(self, sentence):
         return f"{sentence} (borrowed at expr 4) — finish using `a` first or `.clone()` it (refused_one:refused_one.too_soon)"
@@ -210,7 +210,7 @@ class Examples(unittest.TestCase):
         self.assertTrue(folders)
         listed = subprocess.run(["just", "examples"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.splitlines()
         self.assertEqual(sorted(listed), folders)
-        ran = subprocess.run(["python3", "-I", ".github/ci/jobs.py"], cwd=ROOT, check=True, capture_output=True, text=True)
+        ran = subprocess.run(["python3", "-I", ".github/ci/jobs.py"], cwd=ROOT, check=True, stdin=subprocess.DEVNULL, capture_output=True, text=True)
         jobs = [(job["name"], job["command"]) for job in json.loads(ran.stdout) if "example" in job["name"] + job["command"]]
         self.assertEqual(sorted(jobs), [(f"example: {name}", f"{'env RELEASE_TEST=1 ' if name == 'start' else ''}just example {name}") for name in folders])
 

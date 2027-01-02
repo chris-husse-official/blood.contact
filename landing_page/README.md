@@ -5,8 +5,11 @@ the Rust crate `regex` in the browser.
 
 - `./build.sh` builds it into `dist/`, which is not committed. It uses the compiler of `blood-fork/` that the gates use, or
   the one in `BLOOD_COMPILER` and `BLOOD_STD_STORE`.
-- No job publishes the site yet: that comes with publishing by release, and until then the live site stays as it is. The install commands on
-  the page name the release in `release.toml`. They come from `examples/start/`, with its tag for `$RELEASE`.
+- **Publishing:** first push the tag `v<version of Blood>-rust.<n>` to the fork, at the commit that `blood-fork/` has on `main`. Its
+  workflow makes the release, in about 20 minutes. Then a pull request changes the tag in `release.toml`. Its job `release` installs
+  the release, tests the examples and the site with it, and merging publishes the site. Before the release is there, these jobs are red
+  with a 404; run them again. Merge nothing that moves `blood-fork/` in between. Between two releases the live site stays as it is.
+  If publishing has failed: `.github/workflows/pages.yml`, at its top. The install commands on the page come from `examples/start/`, with the tag for `$RELEASE`.
 - `./test.sh` tests `dist/` in Firefox, served under `/blood.contact/` as on GitHub. It needs Node 22 and a Firefox with
   WebGL2; `FIREFOX_GL` names another one than the one in `PATH`. Without a graphics card Mesa's software renderer draws it, which
   headless Firefox finds only through an X display: on GitHub the test starts an Xvfb, elsewhere `DISPLAY` has to name one. It fails

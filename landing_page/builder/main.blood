@@ -163,9 +163,31 @@ priv fn map_page(css_url: str, page_wasm: str, canonical: str) -> web.Document {
 
 priv const MAP_LOCKUP: str = "<a class=\"bs-lockup\" href=\"/\" aria-label=\"Blood Contact, home\" style=\"--bs-lockup-caps:7.81\"><svg class=\"bs-lockup-drop\" viewBox=\"354 297.48 316 450.54\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M 494.75 307.36 A 20 20 0 0 1 529.25 307.36 L 648.24 510 A 158 158 0 1 1 375.76 510 Z\"/></svg><span class=\"bs-lockup-mark\"><svg class=\"bs-lockup-word\" viewBox=\"16.27 0 2398 347.19\" style=\"aspect-ratio:2398 / 347.19\" preserveAspectRatio=\"none\" aria-hidden=\"true\"><text x=\"0\" y=\"347.19\" textLength=\"1000\" lengthAdjust=\"spacingAndGlyphs\" font-size=\"404\" fill=\"currentColor\">BLOOD</text><text x=\"1070\" y=\"347.19\" textLength=\"1356\" lengthAdjust=\"spacingAndGlyphs\" font-size=\"404\" fill=\"#f2eee8\">CONTACT</text></svg></span></a>"
 
+/// The drawing of the feature map, as a way to its page.
+priv fn map_band(mut v: web.View<web.NoMsg>) {
+    let rows = bl_app.map_rows()
+    v.section { v => v.id("features"); v.class("bs-band")
+        v.div { v => v.class("bs-rail")
+            v.h2 { v => v.text("how much of Rust works") }
+            v.p { v => v.span { v => v.class("bs-stamp"); v.text("${bl_app.MAP_WORKS} of ${bl_app.MAP_ALL}") }; v.text(" features of Rust work from Blood. each of those has a test.") }
+        }
+        v.div { v => v.class("bs-body bs-explain")
+            v.a("/feature-map.html") { v => v.class("map-dots"); v.aria_label("The feature map")
+                for r in rows { if r.state != "g" && r.state != "h" && r.state != "o" { v.span { v => v.attr("data-is", r.state); v.attr("title", r.rust) } } }
+            }
+            v.p { v => v.class("map-key")
+                v.span { v => v.text("one square is one feature.") }
+                for state in ["y", "n", "x", "u"] { v.span { v => v.class("map-dots"); v.span { v => v.attr("data-is", state) }; v.text("${bl_app.map_word(state)} ${bl_app.map_count(rows, state)}") } }
+                v.a("/feature-map.html") { v => v.class("more"); v.text("see each one") }
+            }
+        }
+    }
+}
+
 priv fn site_home_islands(page_wasm: str, mut v: web.View<web.NoMsg>) {
     v.island_of<web.NoMsg, bl_app.HeroState, bl_app.HeroMsg>(site_spec("hero", page_wasm, .Load), bl_app.hero_new, bl_app.hero_draw)
     v.island_of<web.NoMsg, bl_app.GearState, bl_app.GearMsg>(site_spec("gear", page_wasm, .Load), bl_app.gear_new, bl_app.gear_draw)
+    map_band(mut v)
     v.island_of<web.NoMsg, bl_app.BenchState, bl_app.BenchMsg>(site_spec("bench", page_wasm, .Load), bl_app.bench_new, bl_app.bench_draw)
     v.island_of<web.NoMsg, bl_app.LiveState, bl_app.LiveMsg>(site_spec("live", page_wasm, .Visible), bl_app.live_new, bl_app.live_draw)
     v.island_of<web.NoMsg, bl_app.BorrowState, bl_app.BorrowMsg>(site_spec("borrowing", page_wasm, .Visible), bl_app.borrow_new, bl_app.borrow_draw)

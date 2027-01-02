@@ -41,6 +41,8 @@ html[data-no-gl] #gear{display:none}
 .rd-page .map-dots span[data-is=x]{background:linear-gradient(45deg,transparent 45%,#ece8e1 45% 55%,transparent 55%),linear-gradient(-45deg,transparent 45%,#ece8e1 45% 55%,transparent 55%)}
 .rd-page .map-dots span[data-is=u]{background:radial-gradient(circle,#a8a49c 0 2px,transparent 2.5px)}
 .rd-page .map-dots span[data-off]{opacity:.14}
+.rd-page #features a.map-dots{margin:0 0 1.5em;text-decoration:none}
+.rd-page .map-key{display:flex;flex-wrap:wrap;gap:.4em 2.6ch;margin:0;color:#8f8c86}.rd-page .map-key .map-dots{align-items:center;gap:1ch;margin:0}.rd-page .map-key>.map-dots{width:auto;height:auto;background:none}
 .rd-page .map-bar{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,300px);gap:1em 3em;align-items:end;padding:1.1em 0 .9em;background:#090909}
 .rd-page .map-find{display:flex;gap:1.2ch;align-items:baseline}.rd-page .map-find input::placeholder{color:#605d58}
 .rd-page .map-rows{list-style:none;margin:0;padding:0}

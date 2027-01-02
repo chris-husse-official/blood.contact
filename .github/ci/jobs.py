@@ -1,6 +1,6 @@
 """The jobs of the pipeline, made from what the repository has: one line of JSON for the matrix of pull-request.yml.
 
-Run from the root: python3 -I .github/ci/jobs.py. An empty list is an error: nothing may be tested less in silence.
+Run from the root, with the changed files on stdin, one a line: python3 -I .github/ci/jobs.py < /dev/null. An empty list is an error: nothing may be tested less in silence.
 """
 import json
 import re
@@ -44,5 +44,9 @@ for name in examples:
     jobs.append((f"example: {name}", f"{release}just example {name}"))
 matrix = [{"name": name, "command": command} for name, command in jobs]
 # It also has packages of Ubuntu of its own, an X display with Mesa's software renderer, and leaves what it has built as an artifact.
-matrix.append({"name": "site", "command": "just site", "packages": "xvfb libgl1-mesa-dri", "keeps": "landing_page/dist"})
+browser = {"packages": "xvfb libgl1-mesa-dri", "keeps": "landing_page/dist"}
+matrix.append({"name": "site", "command": "just site", **browser})
+if "landing_page/release.toml" in sys.stdin.read().splitlines():
+    # Merging this publishes the website.
+    matrix.append({"name": "release", "command": ".github/ci/release.sh", **browser})
 print(json.dumps(matrix))
