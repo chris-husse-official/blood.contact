@@ -188,7 +188,7 @@ fn judge(before: &Ratchet, now: &[Found], features: &BTreeMap<String, bool>) -> 
                 Some((id, None)) => errors
                     .push(format!("`{name}` needs `{id}`, which features.toml does not have ({file})")),
                 Some((id, Some(true))) => errors.push(format!(
-                    "`{name}` needs `{id}`, and features.toml says that it works: it is another one that is missing ({file})"
+                    "`{name}` needs `{id}`, and features.toml says that it works in an import: it is another one that is missing ({file})"
                 )),
                 Some((_, Some(false))) => {}
             }
@@ -879,7 +879,7 @@ mod tests {
             error("", &[missing("a", "type.none")])
                 .contains("`type.none`, which features.toml does not have")
         );
-        assert!(error("", &[missing("a", "type.yes")]).contains("says that it works"));
+        assert!(error("", &[missing("a", "type.yes")]).contains("says that it works in an import"));
         // In `src/` is what compiles.
         assert!(error("", &[src("a", Stage::Missing)]).contains("does not compile"));
         // The file says what is missing, not the ratchet.

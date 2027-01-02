@@ -1,25 +1,6 @@
 # The tests of lru that do not pass from Blood, and why.
 
 [[gap]]
-gap = "ends-and-clone"
-stops = [
-    "`lru.LruCache.get_or_insert_ref` requires `Discard`",
-    "`lru.LruCache.try_get_or_insert_ref` requires `Discard`",
-    "`lru.LruCache.get_or_insert_mut_ref` requires `Discard`",
-    "`lru.LruCache.try_get_or_insert_mut_ref` requires `Discard`",
-]
-tests = [
-    "tests::test_get_or_insert_ref",
-    "tests::test_try_get_or_insert_ref",
-    "tests::test_get_or_insert_mut_ref",
-    "tests::test_try_get_or_insert_mut_ref",
-    "src/lib.rs - LruCache<K,V,S>::get_or_insert_ref (line 677)",
-    "src/lib.rs - LruCache<K,V,S>::try_get_or_insert_ref (line 814)",
-    "src/lib.rs - LruCache<K,V,S>::get_or_insert_mut_ref (line 943)",
-    "src/lib.rs - LruCache<K,V,S>::try_get_or_insert_mut_ref (line 1081)",
-]
-
-[[gap]]
 gap = "changed-by-a-thread"
 stops = ["cannot mutate `iter` of type `lru.Iter<str, i32>` in a concurrent task"]
 tests = [

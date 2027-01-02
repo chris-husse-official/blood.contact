@@ -1,4 +1,4 @@
-// missing: impl_arg.iterator.object
+// missing: impl_arg.iterator.borrowed
 namespace ratatui_tests.widgets
 
 test "ratatui-widgets/src/table.rs - table::Table<'a>::rows (line 350)" { provide { ratatui.Rust } {

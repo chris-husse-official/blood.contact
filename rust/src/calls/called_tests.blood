@@ -1,0 +1,26 @@
+/// Closures that get a closure of Rust's.
+namespace rust_tests.calls
+
+test "a closure that calls one of Rust's" {
+    provide { rust.Rust } {
+        let calls: u64 = 0
+        assert rust.around(2, { mut next, n => calls += 1; next.call(n) + next.call(1000) }) == 202 + 1200
+        assert rust.around(2, { mut next, n => n }) == 2 && calls == 1
+    }
+}
+
+test "a closure that calls one of Rust's that changes something" {
+    provide { rust.Rust } {
+        let length: u64 = 0
+        assert rust.told({ mut tell => let _ = tell.call("one "); length = tell.call("two") }) == "one two"
+        assert length == 7
+    }
+}
+
+/// wasm32 has no second thread for it.
+test "a closure that is kept and calls one of Rust's" {
+    provide { rust.Rust } {
+        // needs threads
+        assert rust.around_elsewhere(5i64, { more, mut twice => twice.call(more) }) == 10
+    }
+}

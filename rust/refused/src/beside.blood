@@ -1,0 +1,99 @@
+/// What Blood must refuse where borrows and objects have something next to them: items of `rust/bridge/src/shapes/beside.rs`.
+namespace refused_rust.beside
+
+fn lent_beside_a_list(move text: str) -> u64 needs { rust.Rust } {
+    let (trimmed, list) = rust.beside_text(text)
+    text.push("more") // refused: live_view
+    trimmed.len() + list.len()
+}
+
+fn changed_part_is_released(mut shelf: rust.BesideShelf) needs { rust.Rust } {
+    let (_, part) = shelf.first_mut()
+    part.grow() // refused: linear_not_consumed
+}
+
+fn owner_is_read_meanwhile(mut shelf: rust.BesideShelf) -> u32 needs { rust.Rust } {
+    let (_, part) = shelf.first_mut()
+    let (first, _) = shelf.numbers() // refused: live_view
+    part.release()
+    first
+}
+
+fn owner_ends_meanwhile(move shelf: rust.BesideShelf) needs { rust.Rust } {
+    let (_, part) = shelf.first_mut()
+    shelf.release() // refused: live_view
+    part.release()
+}
+
+fn one_of_two_is_enough(mut shelf: rust.BesideShelf) needs { rust.Rust } {
+    let (first, _, second) = shelf.both_mut()
+    first.release()
+    let _ = shelf.numbers() // refused: live_view
+    second.release()
+}
+
+fn released_twice(mut shelf: rust.BesideShelf) needs { rust.Rust } {
+    let (_, part) = shelf.first_mut()
+    part.release()
+    part.release() // refused: use_after_move
+}
+
+fn part_of_a_variant_outlives(move shelf: rust.BesideShelf) -> u64 needs { rust.Rust } {
+    match move shelf.at(1).variant() {
+        .Named { part, name, words } => {
+            part.release()
+            shelf.release() // refused: live_view
+            name.len() + words.len()
+        }
+        .Full(part) => {
+            part.release()
+            shelf.release()
+            0
+        }
+        .Empty => {
+            shelf.release()
+            0
+        }
+    }
+}
+
+fn object_beside_a_list_ends() needs { rust.Rust } {
+    let (part, _) = rust.beside_bag("a", "b") // refused: linear_not_consumed
+}
+
+fn closure_keeps_a_name(mut shelf: rust.BesideShelf) -> u64 needs { rust.Rust } {
+    let kept: std.Vec<view str> = []
+    let _ = shelf.each_mut({ mut one, mut other => // refused: view_escapes
+        if other is .Some((name, _)) { kept.push(name) }
+        one.0
+    })
+    kept.len()
+}
+
+fn closure_gives_up_a_part(mut shelf: rust.BesideShelf) needs { rust.Rust } {
+    let _ = shelf.each_mut({ mut one, mut other =>
+        one.1.release()
+        one.0 // refused: mut_place_empty
+    })
+}
+
+fn given_in_a_tuple(move part: rust.FieldPart) -> u32 needs { rust.Rust } {
+    let sum = rust.beside_taken_later((1, move part))
+    sum + part.number() // refused: use_after_move
+}
+
+fn part_of_a_tuple_is_gone(move text: str, mut sums: Vec<u64>) -> u64 needs { rust.Rust } {
+    let rest = rust.beside_cut(text, 1, [1], mut sums)
+    text.push("more") // refused: live_view
+    rest.len()
+}
+
+fn note_outlives_its_text(mut notes: rust.BesideNotes) needs { rust.Rust } {
+    let text = "a".repeat(3)
+    notes.add(text, 1) // refused: view_escapes
+}
+
+fn tuple_takes_an_object_once(mut part: rust.FieldPart, move other: rust.FieldPart) needs { rust.Rust } {
+    let _ = rust.beside_grow(mut part, 1, 2u8, other, .None)
+    other.release() // refused: use_after_move
+}

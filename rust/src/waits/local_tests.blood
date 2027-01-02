@@ -1,0 +1,141 @@
+/// Operations that stay on their thread, because something in the future is not `Send`.
+namespace rust_tests.waits_local
+
+/// Long enough for a machine that does other things, and never waited for.
+priv const LOCAL_LONG: std.time.Duration = std.time.seconds(3600)
+
+@derive(std.Eq)
+struct LocalLabel { text: str, numbers: [u64; 9] }
+
+test "an operation stays on its thread" {
+    provide { rust.Rust } {
+        let (gate, desk) = (rust.Gate.new(), rust.SlipDesk.new())
+        let putting = desk.start_put_later(gate, "a slip that is too long to be kept in place")
+        assert !putting.is_finished() && desk.at_work() == 1
+        gate.open()
+        assert putting.is_finished() && desk.at_work() == 0
+        assert putting.wait() == 0
+        assert desk.take() == "a slip that is too long to be kept in place"
+        desk.release()
+        gate.release()
+    }
+}
+
+test "one waits for the other on the same thread" {
+    provide { rust.Rust } {
+        let (gate, desk) = (rust.Gate.new(), rust.SlipDesk.new())
+        let taking = desk.start_take()
+        let putting = desk.start_put_later(gate, "one")
+        gate.open()
+        // Only the first is waited for, and the second goes on meanwhile.
+        assert taking.wait() == "one"
+        assert putting.wait_timeout(LOCAL_LONG)
+        assert putting.wait() == 0
+        // So it does during a call that waits.
+        let putting = desk.start_put_later(gate, "two")
+        assert desk.take() == "two"
+        assert putting.wait() == 1
+        desk.release()
+        gate.release()
+    }
+}
+
+test "the first of several that stay and one that does not" {
+    provide { rust.Rust } {
+        let (shut, open, desk) = (rust.Gate.new(), rust.Gate.new(), rust.SlipDesk.new())
+        let (a, b, c) = (desk.start_take(), shut.start_pass(), desk.start_put_later(open, "late"))
+        assert (try rust.Rust.Pending.wait_any([a.pending(), b.pending(), c.pending()], .Some(std.time.nanos(1)))) == .Ok(.None)
+        assert !a.wait_timeout(std.time.nanos(1))
+        open.open()
+        assert (try rust.Rust.Pending.wait_any([b.pending(), a.pending()], .Some(LOCAL_LONG))) == .Ok(.Some(1))
+        assert a.wait() == "late" && c.wait_cancel(.None)
+        assert c.wait() == 0
+        b.cancel()
+        desk.release()
+        shut.release()
+        open.release()
+    }
+}
+
+test "one that is cancelled is gone at once" {
+    provide { rust.Rust } {
+        let (gate, desk) = (rust.Gate.new(), rust.SlipDesk.new())
+        let putting = desk.start_put_later(gate, "never")
+        assert !putting.is_finished() && desk.at_work() == 1
+        putting.cancel()
+        assert desk.at_work() == 0
+        gate.open()
+        let taking = desk.start_take()
+        assert !taking.is_finished()
+        desk.put("now")
+        assert taking.wait() == "now"
+        desk.release()
+        gate.release()
+    }
+}
+
+test "values and objects in one that stays" {
+    provide { rust.Rust } {
+        let gate = rust.Gate.new()
+        let label = rust.start_held_back(gate, LocalLabel { text: "a label that is too long to be kept in place", numbers: [7; 9] })
+        let dropped = rust.start_held_back(gate, LocalLabel { text: "a label that nobody waits for, as it is cancelled", numbers: [8; 9] })
+        let given = rust.start_desk_later(gate)
+        let asked = rust.start_asked_later(gate, move "a text that is long enough", { text, n => n + text.len() })
+        assert !dropped.is_finished()
+        dropped.cancel()
+        gate.open()
+        match label.wait() {
+            .Some(label) => { assert label == LocalLabel { text: "a label that is too long to be kept in place", numbers: [7; 9] } }
+            .None => { assert false }
+        }
+        let desk = given.wait()
+        assert asked.wait() == 53
+        desk.put("here")
+        let moved = rust.SlipDesk.new().start_move_to(gate, desk)
+        let (other, at_work) = moved.wait()
+        assert at_work == 0 && other.take() == "here"
+        other.release()
+        desk.release()
+        gate.release()
+    }
+}
+
+test "a cancelled task that waits for one of its thread" {
+    provide { rust.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let started = std.sync.Latch.new(1)
+        let said = std.sync.Mutex.new("")
+        scope {
+            let task = fork {
+                let desk = rust.SlipDesk.new()
+                let taking = desk.start_take()
+                started.count_down()
+                let ended = taking.wait_cancel(.None)
+                desk.put("after all")
+                let how = "$ended ${taking.wait()}"
+                desk.release()
+                said.with { mut said => said = how }
+            }
+            started.wait()
+            task.cancel()
+        }
+        assert std.sync.Mutex.into_inner(move said) == "false after all"
+    }
+}
+
+test "another thread opens the gate" {
+    provide { rust.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let (gate, desk) = (rust.Gate.new(), rust.SlipDesk.new())
+        let (taking, putting) = (desk.start_take(), desk.start_put_later(gate, "from afar"))
+        scope {
+            let opening = fork { gate.open() }
+            assert taking.wait_timeout(LOCAL_LONG)
+            opening.join_ok()
+        }
+        assert taking.wait() == "from afar"
+        assert putting.wait() == 0
+        desk.release()
+        gate.release()
+    }
+}

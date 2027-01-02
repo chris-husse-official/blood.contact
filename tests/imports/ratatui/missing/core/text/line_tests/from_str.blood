@@ -1,4 +1,4 @@
-// missing: type.struct.borrowed.public
+// missing: impl_arg.iterator.into_lifetime
 namespace ratatui_tests.core.text
 
 // Differs: `to_span` of a line stands for `Span::raw`.

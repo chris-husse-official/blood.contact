@@ -1,4 +1,4 @@
-// missing: type.object.vec.unnamed
+// missing: type.object.vec.borrowed
 namespace ratatui_tests.widgets
 
 test "ratatui-widgets/src/chart.rs - chart::Chart<'a>::legend_position (line 731)" { provide { ratatui.Rust } {

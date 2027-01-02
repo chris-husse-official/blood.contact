@@ -13,6 +13,5 @@
 
 pub mod make;
 pub mod runtime;
-mod settle;
+pub mod settle;
 
-pub use self::settle::settle;

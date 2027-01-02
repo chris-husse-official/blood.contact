@@ -19,6 +19,10 @@ name = "plainlib"
 version = "0.0.0"
 
 [[package]]
+name = "plainmacros"
+version = "0.0.0"
+
+[[package]]
 name = "proc-macro2"
 version = "1.0.113"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -37,10 +41,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "registered"
+version = "0.0.0"
+dependencies = [
+ "plainlib",
+]
+
+[[package]]
 name = "rust"
 version = "0.0.0"
 dependencies = [
  "plainlib",
+ "plainmacros",
+ "registered",
  "serde",
  "serde_json",
 ]

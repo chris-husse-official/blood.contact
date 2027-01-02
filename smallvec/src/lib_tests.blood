@@ -17,8 +17,7 @@ test "src/lib.rs - SmallVec (line 889)" {
         defer v.release()
 
         // The vector can hold up to 4 items without spilling onto the heap.
-        let next = 0u8
-        v.extend_from({ => next += 1; if next <= 4 { .Some(next - 1) } else { .None } })
+        v.extend([0, 1, 2, 3])
         assert v.len() == 4
         assert !v.spilled()
 
@@ -100,7 +99,7 @@ test "src/lib.rs - SmallVec<A>::drain_filter (line 1257)" {
         let numbers = smallvec.I32s16.from_slice([1, 2, 3, 4, 5, 6, 8, 9, 11, 13, 14, 15])
         defer numbers.release()
 
-        let evens = smallvec.I32s16.from_iter(numbers.drain_filter_all({ x => x % 2 == 0 }))
+        let evens = smallvec.I32s16.from_iter([x for x in numbers.drain_filter((), { mut _, mut x => x % 2 == 0 })])
         defer evens.release()
 
         assert evens.as_slice() == [2, 4, 6, 8, 14]
@@ -135,5 +134,22 @@ test "src/lib.rs - SmallVec<A>::resize_with (line 1895)" {
             p
         })
         assert smallvec_port.listed(vec.as_slice()) == [2, 4, 8, 16]
+    }
+}
+
+test "src/lib.rs - DrainFilter<'_,T,F>::keep_rest (line 651)" {
+    provide { smallvec.Rust } {
+        let vec = smallvec.U32s2.from_slice(['a', 'b', 'c'])
+        defer vec.release()
+        let drain = vec.drain_filter((), { mut _, mut _ => true })
+
+        assert drain.next() == .Some('a')
+
+        // This call keeps 'b' and 'c' in the vec.
+        drain.keep_rest()
+
+        // If we wouldn't call `keep_rest()`,
+        // `vec` would be empty.
+        assert vec.as_slice() == ['b', 'c']
     }
 }

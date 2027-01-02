@@ -1,0 +1,141 @@
+/// Generic data, with values of Blood in it. Items of `rust/bridge/src/shapes/generic.rs`.
+namespace rust_tests.shapes
+
+/// Not copied, and every one that is there counts.
+struct Tally { priv alive: std.sync.Shared<std.sync.Atomic<u64>>, priv number: u64 }
+
+priv fn tally(alive: std.sync.Shared<std.sync.Atomic<u64>>, number: u64) -> Tally {
+    std.sync.Shared.with(alive, { a => std.sync.Atomic.fetch_add(a, 1, .Relaxed) })
+    Tally { alive: std.sync.Shared.share(alive), number }
+}
+
+impl std.Ends for Tally {
+    fn end(move x: Self) {
+        let Tally { alive, number: _ } = move x
+        std.sync.Shared.with(alive, { a => std.sync.Atomic.fetch_sub(a, 1, .Relaxed) })
+        std.sync.Shared.release_atomic(move alive)
+    }
+}
+
+priv fn tallies(alive: std.sync.Shared<std.sync.Atomic<u64>>) -> u64 { std.sync.Shared.with(alive, { a => std.sync.Atomic.load(a, .Relaxed) }) }
+
+test "a generic struct is one of Blood's" {
+    provide { rust.Rust } {
+        let both = rust.both_of("one", "two")
+        assert both.first == "one" && both.second == "two"
+        assert rust.both_turned(both.clone()) == rust.GenericBoth { first: "two", second: "one" }
+        // Of numbers it is copied, as they are.
+        let numbers = rust.GenericBoth { first: 3u64, second: 4 }
+        let same = numbers
+        assert numbers == same && rust.both_turned(numbers).first == 4 && !rust.are_same(same)
+        assert rust.are_same(rust.GenericBoth { first: [1u64, 2], second: [1, 2] })
+        assert rust.GenericBoth.into_second(both) == "two"
+    }
+}
+
+test "a generic struct with two parameters and a number" {
+    provide { rust.Rust } {
+        let named = rust.named("key", 2.5f64)
+        assert named.f0 == "key" && named.f1 == 2.5 && named.f2 == 7
+        assert rust.unnamed(rust.GenericNamed { f0: true, f1: "value", f2: 0 }) == ("value", true)
+    }
+}
+
+test "a generic enum is one of Blood's" {
+    provide { rust.Rust } {
+        assert rust.act_of(0, "a") is .Keep(text) && text == "a"
+        assert rust.act_of(1, 9u64) is .Change { to: 9, times: 3 }
+        assert rust.act_of(2, "a") is .Drop
+        assert rust.value_of_act<str>(.Keep("b")) == .Some("b")
+        assert rust.value_of_act<str>(.Change { to: "c", times: 2 }) == .Some("c")
+        assert rust.value_of_act<str>(.Change { to: "c", times: 1 }) is .None
+        assert rust.value_of_act<str>(.Drop) is .None
+    }
+}
+
+test "values in generic data end once" {
+    provide { rust.Rust } {
+        let alive = std.sync.Shared.new_atomic<u64>(0)
+        defer std.sync.Shared.release_atomic(move alive)
+        let both = rust.both_turned(rust.GenericBoth { first: tally(alive, 1), second: tally(alive, 2) })
+        assert tallies(alive) == 2 && both.first.number == 2 && both.second.number == 1
+        let rust.GenericBoth { first, second } = move both
+        std.Ends.end(move first)
+        // Rust lets go of it.
+        match rust.value_of_act<Tally>(.Change { to: move second, times: 1 }) {
+            .None => ()
+            .Some(one) => {
+                std.Ends.end(move one)
+                assert false
+            }
+        }
+        assert tallies(alive) == 0
+        // One ends as what it holds does, so it may itself be a value in another.
+        std.Ends.end(rust.GenericBoth { first: tally(alive, 1), second: tally(alive, 2) })
+        assert tallies(alive) == 0
+        let inner: rust.GenericAct<rust.GenericBoth<Tally>> = .Change { to: rust.both_of(tally(alive, 1), tally(alive, 2)), times: 9 }
+        let out = rust.value_of_act(move inner)
+        assert out is .Some(both) && both.second.number == 2 && tallies(alive) == 2
+        std.Ends.end(move out)
+        assert tallies(alive) == 0
+        let got = rust.value_of_act<Tally>(.Keep(tally(alive, 5)))
+        let assert .Some(one) = move got
+        assert one.number == 5 && tallies(alive) == 1
+        std.Ends.end(move one)
+        // The closure gives one for each, and Rust ends what it got first.
+        let left = rust.act_on<Tally>([tally(alive, 1), tally(alive, 2), tally(alive, 3)], { i =>
+            if i == 0 { .Keep(tally(alive, 10)) } else if i == 1 { .Change { to: tally(alive, 20), times: 1 } } else { .Drop }
+        })
+        assert left.len() == 3 && tallies(alive) == 3
+        assert left[0].number == 1 && left[1].number == 10 && left[2].number == 20
+        std.Ends.end(move left)
+        assert tallies(alive) == 0
+    }
+}
+
+test "a panic ends the value in generic data" {
+    provide { std.test.TrapChild, std.os.Libc, rust.Rust } {
+        let said = trapped() { rust.panic_with_act<rust.LoudPart>(.Keep(rust.LoudPart.new(5))) }?
+        assert said.contains("nobody acts") && said.split("ended 5").len() == 2
+    }
+}
+
+test "an error gives the value back" {
+    provide { rust.Rust } {
+        assert rust.send_value(3, "a") is .Ok(2)
+        assert rust.send_value(0, "a") is .Err(.Full(text)) && text == "a"
+        let alive = std.sync.Shared.new_atomic<u64>(0)
+        defer std.sync.Shared.release_atomic(move alive)
+        match rust.send_value(1, tally(alive, 4)) {
+            .Err(.Closed(back)) => {
+                assert back.number == 4 && tallies(alive) == 1
+                std.Ends.end(move back)
+            }
+            .Err(.Full(back)) => std.Ends.end(move back)
+            .Ok(_) => assert false
+        }
+        assert tallies(alive) == 0
+    }
+}
+
+test "a closure gets generic data" {
+    provide { rust.Rust } {
+        let seen: Vec<str> = []
+        rust.with_back("text", { move back =>
+            match move back { .Full(_) => assert false, .Closed(text) => seen.push(text) }
+        })
+        assert seen == ["text"]
+    }
+}
+
+test "generic data in lists, options and other generic data" {
+    provide { rust.Rust } {
+        let acts = rust.all_acts<str>(["a", "b"])
+        assert acts.len() == 3 && acts[1] is .Keep(text) && text == "b" && acts[2] is .Drop
+        let (count, first) = rust.count_acts(move acts)
+        assert count == 3 && first is .Some(.Keep(text)) && text == "a"
+        let rest = rust.rest_turned(rust.generic_rest("x", "y", ["1", "2", "3"]))
+        assert rest.all == ["3", "2", "1"] && rest.text == "3 more!"
+        assert rest.both is .Some(both) && both.first == "y" && both.second == "x"
+    }
+}

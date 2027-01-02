@@ -9,7 +9,7 @@ test "src/regexset/string.rs - regexset::string::RegexSet (line 45)" {
         let set = regex.RegexSet.new(["foo", "bar"])?
         defer set.release()
         // Compile each pattern independently.
-        let patterns = set.patterns_copied()
+        let patterns = set.patterns()
 
         // Match against the whole set first and identify the individual
         // matching patterns.
@@ -143,7 +143,7 @@ test "src/regexset/string.rs - regexset::string::RegexSet::patterns (line 424)" 
     provide { regex.Rust } {
         let set = regex.RegexSet.new([r"\w+", r"\d+", r"\pL+", r"foo", r"bar", r"barfoo", r"foobar"])?
         defer set.release()
-        let patterns = set.patterns_copied()
+        let patterns = set.patterns()
         let matches = [patterns[index].clone() for index in set.matches("foobar").into_iter()]
         assert matches == [r"\w+", r"\pL+", r"foo", r"bar", r"foobar"]
     }

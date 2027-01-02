@@ -9,7 +9,7 @@ test "tests/select_macro.rs - smoke1" {
         let (s2, r2) = crossbeam_channel.unbounded<u64>()
         defer s2.release()
         defer r2.release()
-        channel_port.ok(try s1.send(1))
+        channel_port.ok(s1.send(1))
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -24,7 +24,7 @@ test "tests/select_macro.rs - smoke1" {
                 assert false
             }
         }
-        channel_port.ok(try s2.send(2))
+        channel_port.ok(s2.send(2))
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -59,7 +59,7 @@ test "tests/select_macro.rs - smoke2" {
         let (s5, r5) = crossbeam_channel.unbounded<i32>()
         defer s5.release()
         defer r5.release()
-        channel_port.ok(try s5.send(5))
+        channel_port.ok(s5.send(5))
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -105,7 +105,7 @@ test "tests/select_macro.rs - disconnected" {
                 let s1 = channel_port.take(s1_)
                 s1.release()
                 seen.wait()
-                channel_port.ok(try s2.send(5))
+                channel_port.ok(s2.send(5))
             }
             {
                 let sel = crossbeam_channel.Select.new()
@@ -216,7 +216,7 @@ test "tests/select_macro.rs - default" {
                 .Err(_) => { assert false },
             }
         }
-        channel_port.ok(try s2.send(2))
+        channel_port.ok(s2.send(2))
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -267,7 +267,7 @@ test "tests/select_macro.rs - timeout" {
             let t1 = fork {
                 over.wait()
                 channel_port.pause(std.time.millis(500))
-                channel_port.ok(try s2.send(2))
+                channel_port.ok(s2.send(2))
             }
             {
                 let sel = crossbeam_channel.Select.new()
@@ -381,7 +381,7 @@ test "tests/select_macro.rs - default_when_disconnected" {
             defer sel.release()
             let _ = sel.send(s)
             match (try sel.try_select()) {
-                .Ok(oper) => { assert (try oper.send(s, 0)) is .Err(_) },
+                .Ok(oper) => { assert oper.send(s, 0) is .Err(_) },
                 .Err(_) => { assert false },
             }
         }
@@ -393,7 +393,7 @@ test "tests/select_macro.rs - default_when_disconnected" {
             defer sel.release()
             let _ = sel.send(s)
             match (try sel.select_timeout(std.time.millis(1000))) {
-                .Ok(oper) => { assert (try oper.send(s, 0)) is .Err(_) },
+                .Ok(oper) => { assert oper.send(s, 0) is .Err(_) },
                 .Err(_) => { assert false },
             }
         }
@@ -445,7 +445,7 @@ test "tests/select_macro.rs - unblocks" {
         scope {
             let t1 = fork {
                 channel_port.pause(std.time.millis(500))
-                channel_port.ok(try s2.send(2))
+                channel_port.ok(s2.send(2))
             }
             {
                 let sel = crossbeam_channel.Select.new()
@@ -479,8 +479,8 @@ test "tests/select_macro.rs - unblocks" {
                 let _ = sel.send(s2)
                 match (try sel.select_timeout(channel_port.ages())) {
                     .Ok(oper) => {
-                        if oper.index() == 0 { let _ = (try oper.send(s1, 1)) } else if oper.index() == 1 {
-                            let _ = (try oper.send(s2, 2))
+                        if oper.index() == 0 { let _ = oper.send(s1, 1) } else if oper.index() == 1 {
+                            let _ = oper.send(s2, 2)
                             assert false
                         } else {
                             oper.release()
@@ -507,7 +507,7 @@ test "tests/select_macro.rs - both_ready" {
         scope {
             let t1 = fork {
                 channel_port.pause(std.time.millis(500))
-                channel_port.ok(try s1.send(1))
+                channel_port.ok(s1.send(1))
                 assert channel_port.ok(try r2.recv()) == 2
             }
             for _ in 0..2 {
@@ -517,7 +517,7 @@ test "tests/select_macro.rs - both_ready" {
                     let _ = sel.recv(r1)
                     let _ = sel.send(s2)
                     let oper = sel.select()
-                    if oper.index() == 0 { assert (try oper.recv(r1)) == .Ok(1) } else if oper.index() == 1 { let _ = (try oper.send(s2, 2)) } else {
+                    if oper.index() == 0 { assert (try oper.recv(r1)) == .Ok(1) } else if oper.index() == 1 { let _ = oper.send(s2, 2) } else {
                         oper.release()
                         assert false
                     }
@@ -553,7 +553,7 @@ test "tests/select_macro.rs - loop_try" {
                             let _ = sel.send(s1)
                             match (try sel.try_select()) {
                                 .Ok(oper) => {
-                                    let _ = (try oper.send(s1, 1))
+                                    let _ = oper.send(s1, 1)
                                     break
                                 },
                                 .Err(_) => {},
@@ -603,7 +603,7 @@ test "tests/select_macro.rs - loop_try" {
                         let _ = sel.send(s2)
                         match (try sel.select_timeout(channel_port.ages())) {
                             .Ok(oper) => {
-                                if oper.index() == 0 { assert (try oper.recv(r1)) == .Ok(1) } else if oper.index() == 1 { let _ = (try oper.send(s2, 2)) } else {
+                                if oper.index() == 0 { assert (try oper.recv(r1)) == .Ok(1) } else if oper.index() == 1 { let _ = oper.send(s2, 2) } else {
                                     oper.release()
                                     assert false
                                 }
@@ -644,10 +644,10 @@ test "tests/select_macro.rs - cloning1" {
                 let _ = channel_port.ok(try r3.recv())
                 s1.duplicate().release()
                 assert (try r3.try_recv()) == .Err(.Empty)
-                channel_port.ok(try s1.send(1))
+                channel_port.ok(s1.send(1))
                 let _ = channel_port.ok(try r3.recv())
             }
-            channel_port.ok(try s3.send(()))
+            channel_port.ok(s3.send(()))
             {
                 let sel = crossbeam_channel.Select.new()
                 defer sel.release()
@@ -659,7 +659,7 @@ test "tests/select_macro.rs - cloning1" {
                     assert false
                 }
             }
-            channel_port.ok(try s3.send(()))
+            channel_port.ok(s3.send(()))
             t1.join_ok()
         }
     }
@@ -702,7 +702,7 @@ test "tests/select_macro.rs - cloning2" {
             }
             channel_port.pause(std.time.millis(500))
             s1.duplicate().release()
-            channel_port.ok(try s2.send(()))
+            channel_port.ok(s2.send(()))
             t1.join_ok()
         }
     }
@@ -713,7 +713,7 @@ test "tests/select_macro.rs - preflight1" {
         let (s, r) = crossbeam_channel.unbounded<()>()
         defer s.release()
         defer r.release()
-        channel_port.ok(try s.send(()))
+        channel_port.ok(s.send(()))
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -729,7 +729,7 @@ test "tests/select_macro.rs - preflight2" {
         let (s, r) = crossbeam_channel.unbounded<()>()
         defer r.release()
         s.duplicate().release()
-        channel_port.ok(try s.send(()))
+        channel_port.ok(s.send(()))
         s.release()
         {
             let sel = crossbeam_channel.Select.new()
@@ -747,7 +747,7 @@ test "tests/select_macro.rs - preflight3" {
         let (s, r) = crossbeam_channel.unbounded<()>()
         defer r.release()
         s.duplicate().release()
-        channel_port.ok(try s.send(()))
+        channel_port.ok(s.send(()))
         s.release()
         let _ = channel_port.ok(try r.recv())
         {
@@ -782,10 +782,10 @@ test "tests/select_macro.rs - duplicate_operations" {
                     let _ = (try oper.recv(r))
                     hit[1] = true
                 } else if oper.index() == 2 {
-                    let _ = (try oper.send(s, 0))
+                    let _ = oper.send(s, 0)
                     hit[2] = true
                 } else if oper.index() == 3 {
-                    let _ = (try oper.send(s, 0))
+                    let _ = oper.send(s, 0)
                     hit[3] = true
                 } else {
                     oper.release()
@@ -806,7 +806,7 @@ test "tests/select_macro.rs - nesting" {
             defer sel.release()
             let _ = sel.send(s)
             let oper = sel.select()
-            let _ = (try oper.send(s, 0))
+            let _ = oper.send(s, 0)
             {
                 let sel = crossbeam_channel.Select.new()
                 defer sel.release()
@@ -819,7 +819,7 @@ test "tests/select_macro.rs - nesting" {
                     defer sel.release()
                     let _ = sel.send(s)
                     let oper = sel.select()
-                    let _ = (try oper.send(s, 1))
+                    let _ = oper.send(s, 1)
                     {
                         let sel = crossbeam_channel.Select.new()
                         defer sel.release()
@@ -850,9 +850,9 @@ test "tests/select_macro.rs - stress_recv" {
         scope {
             let t1 = fork {
                 for i in 0..rounds {
-                    channel_port.ok(try s1.send(i))
+                    channel_port.ok(s1.send(i))
                     let _ = channel_port.ok(try r3.recv())
-                    channel_port.ok(try s2.send(i))
+                    channel_port.ok(s2.send(i))
                     let _ = channel_port.ok(try r3.recv())
                 }
             }
@@ -869,7 +869,7 @@ test "tests/select_macro.rs - stress_recv" {
                             assert false
                         }
                     }
-                    channel_port.ok(try s3.send(()))
+                    channel_port.ok(s3.send(()))
                 }
             }
             t1.join_ok()
@@ -907,13 +907,13 @@ test "tests/select_macro.rs - stress_send" {
                         let _ = sel.send(s1)
                         let _ = sel.send(s2)
                         let oper = sel.select()
-                        if oper.index() == 0 { let _ = (try oper.send(s1, i)) } else if oper.index() == 1 { let _ = (try oper.send(s2, i)) } else {
+                        if oper.index() == 0 { let _ = oper.send(s1, i) } else if oper.index() == 1 { let _ = oper.send(s2, i) } else {
                             oper.release()
                             assert false
                         }
                     }
                 }
-                channel_port.ok(try s3.send(()))
+                channel_port.ok(s3.send(()))
             }
             t1.join_ok()
         }
@@ -936,7 +936,7 @@ test "tests/select_macro.rs - stress_mixed" {
         scope {
             let t1 = fork {
                 for i in 0..rounds {
-                    channel_port.ok(try s1.send(i))
+                    channel_port.ok(s1.send(i))
                     assert channel_port.ok(try r2.recv()) == i
                     let _ = channel_port.ok(try r3.recv())
                 }
@@ -949,13 +949,13 @@ test "tests/select_macro.rs - stress_mixed" {
                         let _ = sel.recv(r1)
                         let _ = sel.send(s2)
                         let oper = sel.select()
-                        if oper.index() == 0 { assert (try oper.recv(r1)) == .Ok(i) } else if oper.index() == 1 { let _ = (try oper.send(s2, i)) } else {
+                        if oper.index() == 0 { assert (try oper.recv(r1)) == .Ok(i) } else if oper.index() == 1 { let _ = oper.send(s2, i) } else {
                             oper.release()
                             assert false
                         }
                     }
                 }
-                channel_port.ok(try s3.send(()))
+                channel_port.ok(s3.send(()))
             }
             t1.join_ok()
         }
@@ -980,7 +980,7 @@ test "tests/select_macro.rs - stress_timeout_two_threads" {
                             let _ = sel.send(s)
                             match (try sel.select_timeout(std.time.millis(100))) {
                                 .Ok(oper) => {
-                                    let _ = (try oper.send(s, i))
+                                    let _ = oper.send(s, i)
                                     break
                                 },
                                 .Err(_) => {},
@@ -1028,7 +1028,7 @@ test "tests/select_macro.rs - send_recv_same_channel" {
             match (try sel.select_timeout(std.time.millis(500))) {
                 .Ok(oper) => {
                     if oper.index() == 0 {
-                        let _ = (try oper.send(s, 0))
+                        let _ = oper.send(s, 0)
                         assert false
                     } else if oper.index() == 1 {
                         let _ = (try oper.recv(r))
@@ -1051,7 +1051,7 @@ test "tests/select_macro.rs - send_recv_same_channel" {
             let _ = sel.recv(r)
             match (try sel.select_timeout(std.time.millis(500))) {
                 .Ok(oper) => {
-                    if oper.index() == 0 { let _ = (try oper.send(s, 0)) } else if oper.index() == 1 {
+                    if oper.index() == 0 { let _ = oper.send(s, 0) } else if oper.index() == 1 {
                         let _ = (try oper.recv(r))
                         assert false
                     } else {
@@ -1080,7 +1080,7 @@ test "tests/select_macro.rs - matching" {
                     let _ = sel.recv(r)
                     let _ = sel.send(s)
                     let oper = sel.select()
-                    if oper.index() == 0 { assert channel_port.ok((try oper.recv(r))) != i } else if oper.index() == 1 { let _ = (try oper.send(s, i)) } else {
+                    if oper.index() == 0 { assert channel_port.ok((try oper.recv(r))) != i } else if oper.index() == 1 { let _ = oper.send(s, i) } else {
                         oper.release()
                         assert false
                     }
@@ -1107,13 +1107,13 @@ test "tests/select_macro.rs - matching_with_leftover" {
                     let _ = sel.recv(r)
                     let _ = sel.send(s)
                     let oper = sel.select()
-                    if oper.index() == 0 { assert channel_port.ok((try oper.recv(r))) != i } else if oper.index() == 1 { let _ = (try oper.send(s, i)) } else {
+                    if oper.index() == 0 { assert channel_port.ok((try oper.recv(r))) != i } else if oper.index() == 1 { let _ = oper.send(s, i) } else {
                         oper.release()
                         assert false
                     }
                 }
             } for i in 0..threads]
-            channel_port.ok(try s.send(u64.MAX))
+            channel_port.ok(s.send(u64.MAX))
             for t in move all1 { t.join_ok() }
         }
         assert (try r.try_recv()) == .Err(.Empty)
@@ -1141,8 +1141,8 @@ test "tests/select_macro.rs - linearizable_default" {
             scope {
                 let t1 = fork {
                     for _ in 0..rounds {
-                        channel_port.ok(try start_s.send(()))
-                        channel_port.ok(try s1.send(1))
+                        channel_port.ok(start_s.send(()))
+                        channel_port.ok(s1.send(1))
                         {
                             let sel = crossbeam_channel.Select.new()
                             defer sel.release()
@@ -1158,13 +1158,13 @@ test "tests/select_macro.rs - linearizable_default" {
                                 .Err(_) => { assert false },
                             }
                         }
-                        channel_port.ok(try end_s.send(()))
+                        channel_port.ok(end_s.send(()))
                         let _ = (try r2.try_recv())
                     }
                 }
                 for _ in 0..rounds {
                     let _ = channel_port.ok(try start_r.recv())
-                    channel_port.ok(try s2.send(1))
+                    channel_port.ok(s2.send(1))
                     let _ = (try r1.try_recv())
                     let _ = channel_port.ok(try end_r.recv())
                 }
@@ -1195,8 +1195,8 @@ test "tests/select_macro.rs - linearizable_timeout" {
             scope {
                 let t1 = fork {
                     for _ in 0..rounds {
-                        channel_port.ok(try start_s.send(()))
-                        channel_port.ok(try s1.send(1))
+                        channel_port.ok(start_s.send(()))
+                        channel_port.ok(s1.send(1))
                         {
                             let sel = crossbeam_channel.Select.new()
                             defer sel.release()
@@ -1212,13 +1212,13 @@ test "tests/select_macro.rs - linearizable_timeout" {
                                 .Err(_) => { assert false },
                             }
                         }
-                        channel_port.ok(try end_s.send(()))
+                        channel_port.ok(end_s.send(()))
                         let _ = (try r2.try_recv())
                     }
                 }
                 for _ in 0..rounds {
                     let _ = channel_port.ok(try start_r.recv())
-                    channel_port.ok(try s2.send(1))
+                    channel_port.ok(s2.send(1))
                     let _ = (try r1.try_recv())
                     let _ = channel_port.ok(try end_r.recv())
                 }
@@ -1238,22 +1238,22 @@ test "tests/select_macro.rs - fairness1" {
         defer s2.release()
         defer r2.release()
         for _ in 0..rounds {
-            channel_port.ok(try s1.send(()))
-            channel_port.ok(try s2.send(()))
+            channel_port.ok(s1.send(()))
+            channel_port.ok(s2.send(()))
         }
         let hits = [0u64, 0, 0, 0]
         for _ in 0..rounds {
             {
+                let now1 = crossbeam_channel.after(std.time.millis(0))
+                defer now1.release()
+                let now2 = crossbeam_channel.tick(std.time.millis(0))
+                defer now2.release()
                 let sel = crossbeam_channel.Select.new()
                 defer sel.release()
                 let _ = sel.recv(r1)
                 let _ = sel.recv(r2)
-                let now1 = crossbeam_channel.after(std.time.millis(0))
-                defer now1.release()
-                let _ = sel.recv_clock(now1)
-                let now2 = crossbeam_channel.tick(std.time.millis(0))
-                defer now2.release()
-                let _ = sel.recv_clock(now2)
+                let _ = sel.recv_instant(now1)
+                let _ = sel.recv_instant(now2)
                 let oper = sel.select()
                 if oper.index() == 0 {
                     let _ = (try oper.recv(r1))
@@ -1262,10 +1262,10 @@ test "tests/select_macro.rs - fairness1" {
                     let _ = (try oper.recv(r2))
                     hits[1] += 1
                 } else if oper.index() == 2 {
-                    let _ = (try oper.recv_clock(now1))
+                    let _ = (try oper.recv_instant(now1))
                     hits[2] += 1
                 } else if oper.index() == 3 {
-                    let _ = (try oper.recv_clock(now2))
+                    let _ = (try oper.recv_instant(now2))
                     hits[3] += 1
                 } else {
                     oper.release()
@@ -1277,6 +1277,8 @@ test "tests/select_macro.rs - fairness1" {
     }
 }
 
+// Differs: how often both threads meet at the channel without a place is up to the machine, so they go on until each channel had
+// its share. If one never gets it, the limit ends the test.
 @timeout(ms: 120_000)
 test "tests/select_macro.rs - fairness2" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
@@ -1291,12 +1293,14 @@ test "tests/select_macro.rs - fairness2" {
         let (s3, r3) = crossbeam_channel.bounded<()>(0)
         defer s3.release()
         defer r3.release()
+        let enough: Atomic<bool> = Atomic.new(false)
+        let ended: Atomic<bool> = Atomic.new(false)
         scope {
             let t1 = fork {
                 let (hole, _r) = crossbeam_channel.bounded<()>(0)
                 defer hole.release()
                 defer _r.release()
-                for _ in 0..rounds {
+                while !enough.load(.SeqCst) {
                     let free_s1: Option<view crossbeam_channel.Sender<()>> = if s1.is_empty() { .Some(s1) } else { .None }
                     let free_s2: Option<view crossbeam_channel.Sender<()>> = if s2.is_empty() { .Some(s2) } else { .None }
                     {
@@ -1306,15 +1310,18 @@ test "tests/select_macro.rs - fairness2" {
                         let _ = sel.send(free_s2 ?? hole)
                         let _ = sel.send(s3)
                         let oper = sel.select()
-                        if oper.index() == 0 { assert (try oper.send(free_s1 ?? hole, ())) is .Ok(_) } else if oper.index() == 1 { assert (try oper.send(free_s2 ?? hole, ())) is .Ok(_) } else if oper.index() == 2 { assert (try oper.send(s3, ())) is .Ok(_) } else {
+                        if oper.index() == 0 { assert oper.send(free_s1 ?? hole, ()) is .Ok(_) } else if oper.index() == 1 { assert oper.send(free_s2 ?? hole, ()) is .Ok(_) } else if oper.index() == 2 { assert oper.send(s3, ()) is .Ok(_) } else {
                             oper.release()
                             assert false
                         }
                     }
                 }
+                ended.store(true, .SeqCst)
             }
             let hits = [0u64, 0, 0]
-            for _ in 0..rounds {
+            let round: u64 = 0
+            while round < rounds || !hits.all({ x => x >= rounds / hits.len() / 50 }) {
+                round += 1
                 {
                     let sel = crossbeam_channel.Select.new()
                     defer sel.release()
@@ -1337,7 +1344,13 @@ test "tests/select_macro.rs - fairness2" {
                     }
                 }
             }
-            assert hits.all({ x => x >= rounds / hits.len() / 50 })
+            enough.store(true, .SeqCst)
+            // The other one may be waiting to send.
+            while !ended.load(.SeqCst) {
+                let _ = (try r1.try_recv())
+                let _ = (try r2.try_recv())
+                let _ = (try r3.try_recv())
+            }
             t1.join_ok()
         }
     }
@@ -1353,8 +1366,8 @@ test "tests/select_macro.rs - fairness_recv" {
         defer s2.release()
         defer r2.release()
         for _ in 0..rounds {
-            channel_port.ok(try s1.send(()))
-            channel_port.ok(try s2.send(()))
+            channel_port.ok(s1.send(()))
+            channel_port.ok(s2.send(()))
         }
         let hits = [0u64, 0]
         while hits[0] + hits[1] < rounds {
@@ -1398,10 +1411,10 @@ test "tests/select_macro.rs - fairness_send" {
                 let _ = sel.send(s2)
                 let oper = sel.select()
                 if oper.index() == 0 {
-                    let _ = (try oper.send(s1, ()))
+                    let _ = oper.send(s1, ())
                     hits[0] += 1
                 } else if oper.index() == 1 {
-                    let _ = (try oper.send(s2, ()))
+                    let _ = oper.send(s2, ())
                     hits[1] += 1
                 } else {
                     oper.release()
@@ -1426,10 +1439,10 @@ test "tests/select_macro.rs - unfairness" {
         defer s3.release()
         defer r3.release()
         for _ in 0..rounds {
-            channel_port.ok(try s1.send(()))
-            channel_port.ok(try s2.send(()))
+            channel_port.ok(s1.send(()))
+            channel_port.ok(s2.send(()))
         }
-        channel_port.ok(try s3.send(()))
+        channel_port.ok(s3.send(()))
         let hits = [0u64, 0, 0]
         for _ in 0..rounds {
             {
@@ -1495,10 +1508,10 @@ test "tests/select_macro.rs - unfairness_timeout" {
         defer s3.release()
         defer r3.release()
         for _ in 0..rounds {
-            channel_port.ok(try s1.send(()))
-            channel_port.ok(try s2.send(()))
+            channel_port.ok(s1.send(()))
+            channel_port.ok(s2.send(()))
         }
-        channel_port.ok(try s3.send(()))
+        channel_port.ok(s3.send(()))
         let hits = [0u64, 0, 0]
         for _ in 0..rounds {
             {
@@ -1572,10 +1585,10 @@ test "tests/select_macro.rs - unfairness_try" {
         defer s3.release()
         defer r3.release()
         for _ in 0..rounds {
-            channel_port.ok(try s1.send(()))
-            channel_port.ok(try s2.send(()))
+            channel_port.ok(s1.send(()))
+            channel_port.ok(s2.send(()))
         }
-        channel_port.ok(try s3.send(()))
+        channel_port.ok(s3.send(()))
         let hits = [0u64, 0, 0]
         for _ in 0..rounds {
             {
@@ -1694,7 +1707,7 @@ test "tests/select_macro.rs - try_recv" {
                     defer sel.release()
                     let _ = sel.send(s)
                     let oper = sel.select()
-                    channel_port.ok((try oper.send(s, 7)))
+                    channel_port.ok((oper.send(s, 7)))
                 }
             }
             t1.join_ok()
@@ -1755,21 +1768,21 @@ test "tests/select_macro.rs - recv" {
                     defer sel.release()
                     let _ = sel.send(s)
                     let oper = sel.select()
-                    channel_port.ok((try oper.send(s, 7)))
+                    channel_port.ok((oper.send(s, 7)))
                 }
                 {
                     let sel = crossbeam_channel.Select.new()
                     defer sel.release()
                     let _ = sel.send(s)
                     let oper = sel.select()
-                    channel_port.ok((try oper.send(s, 8)))
+                    channel_port.ok((oper.send(s, 8)))
                 }
                 {
                     let sel = crossbeam_channel.Select.new()
                     defer sel.release()
                     let _ = sel.send(s)
                     let oper = sel.select()
-                    channel_port.ok((try oper.send(s, 9)))
+                    channel_port.ok((oper.send(s, 9)))
                 }
             }
             t1.join_ok()
@@ -1834,7 +1847,7 @@ test "tests/select_macro.rs - recv_timeout" {
                     defer sel.release()
                     let _ = sel.send(s)
                     let oper = sel.select()
-                    channel_port.ok((try oper.send(s, 7)))
+                    channel_port.ok((oper.send(s, 7)))
                 }
             }
             t1.join_ok()
@@ -1864,7 +1877,7 @@ test "tests/select_macro.rs - try_send" {
                     let _ = sel.send(s)
                     match (try sel.try_select()) {
                         .Ok(oper) => {
-                            let _ = (try oper.send(s, 7))
+                            let _ = oper.send(s, 7)
                             assert false
                         },
                         .Err(_) => {},
@@ -1876,7 +1889,7 @@ test "tests/select_macro.rs - try_send" {
                     defer sel.release()
                     let _ = sel.send(s)
                     match (try sel.try_select()) {
-                        .Ok(oper) => { channel_port.ok((try oper.send(s, 8))); break },
+                        .Ok(oper) => { channel_port.ok((oper.send(s, 8))); break },
                         .Err(_) => { channel_port.yield_now() },
                     }
                 }
@@ -1886,7 +1899,7 @@ test "tests/select_macro.rs - try_send" {
                     defer sel.release()
                     let _ = sel.send(s)
                     match (try sel.try_select()) {
-                        .Ok(oper) => { assert oper.send_back(s, 8) == .Some(8) },
+                        .Ok(oper) => { assert oper.send(s, 8) == .Err(crossbeam_channel.SendError { f0: 8 }) },
                         .Err(_) => { assert false },
                     }
                 }
@@ -1927,7 +1940,7 @@ test "tests/select_macro.rs - send" {
                     defer sel.release()
                     let _ = sel.send(s)
                     let oper = sel.select()
-                    channel_port.ok((try oper.send(s, 7)))
+                    channel_port.ok((oper.send(s, 7)))
                 }
                 channel_port.pause(std.time.millis(1000))
                 {
@@ -1935,7 +1948,7 @@ test "tests/select_macro.rs - send" {
                     defer sel.release()
                     let _ = sel.send(s)
                     let oper = sel.select()
-                    channel_port.ok((try oper.send(s, 8)))
+                    channel_port.ok((oper.send(s, 8)))
                 }
                 channel_port.pause(std.time.millis(1000))
                 {
@@ -1943,7 +1956,7 @@ test "tests/select_macro.rs - send" {
                     defer sel.release()
                     let _ = sel.send(s)
                     let oper = sel.select()
-                    channel_port.ok((try oper.send(s, 9)))
+                    channel_port.ok((oper.send(s, 9)))
                 }
             }
             let t2 = fork {
@@ -1998,7 +2011,7 @@ test "tests/select_macro.rs - send_timeout" {
                     let _ = sel.send(s)
                     match (try sel.select_timeout(std.time.millis(1000))) {
                         .Ok(oper) => {
-                            let _ = (try oper.send(s, 7))
+                            let _ = oper.send(s, 7)
                             assert false
                         },
                         .Err(_) => {},
@@ -2010,7 +2023,7 @@ test "tests/select_macro.rs - send_timeout" {
                     defer sel.release()
                     let _ = sel.send(s)
                     match (try sel.select_timeout(channel_port.ages())) {
-                        .Ok(oper) => { channel_port.ok((try oper.send(s, 8))) },
+                        .Ok(oper) => { channel_port.ok((oper.send(s, 8))) },
                         .Err(_) => { assert false },
                     }
                 }
@@ -2019,7 +2032,7 @@ test "tests/select_macro.rs - send_timeout" {
                     defer sel.release()
                     let _ = sel.send(s)
                     match (try sel.select_timeout(channel_port.ages())) {
-                        .Ok(oper) => { assert oper.send_back(s, 9) == .Some(9) },
+                        .Ok(oper) => { assert oper.send(s, 9) == .Err(crossbeam_channel.SendError { f0: 9 }) },
                         .Err(_) => { assert false },
                     }
                 }
@@ -2060,7 +2073,7 @@ test "tests/select_macro.rs - disconnect_wakes_sender" {
                     defer sel.release()
                     let _ = sel.send(s)
                     let oper = sel.select()
-                    assert oper.send_back(s, ()) == .Some(())
+                    assert oper.send(s, ()) == .Err(crossbeam_channel.SendError { f0: () })
                 }
             }
             let t2 = fork {

@@ -4,7 +4,9 @@
 
 use crate::erased::{self, Needs};
 use crate::generic;
-use crate::kinds::data::{self, NotData};
+use crate::kinds::data::NotData;
+use crate::kinds::object::listed;
+use crate::kinds::own_trait::OwnTrait;
 use crate::marks::{ExposedType, Pointer};
 use crate::reasons;
 use crate::subset::{Collector, Function, Object, Refusal, Shape, Skipped, object_path};
@@ -18,17 +20,21 @@ use std::collections::BTreeSet;
 impl<'tcx> Collector<'_, 'tcx> {
     /// The type `t` as an object. `not_data` says why it is no data, if it is none.
     pub fn exposed_object(&mut self, t: &ExposedType, not_data: Option<NotData<'tcx>>) -> Option<Shape> {
-        let (tcx, env) = (self.tcx, TypingEnv::fully_monomorphized());
+        let tcx = self.tcx;
+        // No number of Rust's has a trait that Blood implements.
+        let needs = self.elements.get(&t.name);
+        let has_trait: Vec<bool> = (0..t.elements.len()).map(|p| needs.is_some_and(|needs| needs.contains(&(p, erased::OWN_IMPL)))).collect();
+        let env_for = |of_values: &[usize]| match has_trait.contains(&true) {
+            true => generic::for_layout(tcx, |p| of_values.get(p).copied().unwrap_or(erased::WORDS)),
+            false => TypingEnv::fully_monomorphized(),
+        };
+        let env = env_for(&[]);
         let ty = t.ty(tcx);
         let refuse = |this: &Self, message: &str| {
             this.error(t.span, t.name.as_str(), message);
             None
         };
         let has = |trait_| generic::implements(tcx, generic::env_of(tcx, t), trait_, ty);
-        // Blood knows no type that is copied and has a type parameter of Rust: such a value has one owner there, and `clone`.
-        // A borrow is none of these values.
-        let is_copy = (t.elements.is_empty() || t.pointer == Some(Pointer::Ref))
-            && has(tcx.require_lang_item(LangItem::Copy, DUMMY_SP));
         let send = has(tcx.get_diagnostic_item(sym::Send).expect("a trait of the standard library"));
         let sync = has(tcx.require_lang_item(LangItem::Sync, DUMMY_SP));
         // Those of a type that is not generic are its parameters, too.
@@ -38,16 +44,28 @@ impl<'tcx> Collector<'_, 'tcx> {
             return refuse(self, "has no fixed size, so Blood cannot store it");
         }
         let (mut size, mut align) = (0, 1);
-        for of_values in erased::sizes(&vec![true; t.elements.len()], &self.exact) {
+        let mut layouts = BTreeSet::new();
+        let sizes = has_trait.iter().map(|has| if *has { erased::SIZES.to_vec() } else { [&self.exact[..], &erased::SIZES].concat() });
+        for of_values in erased::choices(&sizes.collect::<Vec<_>>()) {
             let ty = self.erased(t.sized(tcx, |p| of_values[p]));
-            match tcx.layout_of(env.as_query_input(ty)) {
+            match tcx.layout_of(env_for(&of_values).as_query_input(ty)) {
                 Ok(layout) => {
+                    layouts.insert((layout.size, layout.align.abi));
                     size = size.max(layout.size.bytes());
                     align = align.max(layout.align.abi.bytes());
                 }
                 Err(e) => return refuse(self, &format!("has no layout: {e}")),
             }
         }
+        // Rust may copy it, and it holds no value of Blood: only what it is called by has a type parameter. One with values in
+        // it is as large as these are, has one owner in Blood, and `duplicate`. So has one that borrows and has a type
+        // parameter: of a copy, Blood could not have the methods that lend from `&self`. A `&T` of it has none of these.
+        let plain = t.elements.is_empty() || t.pointer == Some(Pointer::Ref);
+        let may_copy = has(tcx.require_lang_item(LangItem::Copy, DUMMY_SP));
+        if t.has_owner && !may_copy {
+            return refuse(self, "needs no `one_owner`: Rust cannot copy it either");
+        }
+        let is_copy = may_copy && !t.has_owner && (plain || (lifetimes == 0 && layouts.len() == 1));
         let mut drop_symbol = None;
         if !is_copy {
             match self.symbol(&format!("{}__drop", t.name), t.name.to_string(), t.span) {
@@ -63,17 +81,23 @@ impl<'tcx> Collector<'_, 'tcx> {
         self.objects.insert(ty, object.clone());
         // Whoever reads the type would think that Blood sees the fields, too.
         if let (Some(why), ty::Adt(adt, _)) = (not_data, ty.kind())
+            && !adt.is_union()
             && adt.all_fields().any(|field| adt.is_enum() || field.vis.is_public())
         {
-            let mut reason = format!("is an object, and Blood does not see its fields: it {}", self.blame(&why));
+            let has_methods = self.has_open_fields(t);
+            let said = if has_methods { "with methods for its public fields" } else { "and Blood does not see its fields" };
+            let mut reason = format!("is an object, {said}: it {}", self.blame(&why));
             if self.import.is_some() {
                 reason = erased::readable(reason, &t.elements);
-            } else {
+            // One that borrows or has a type parameter cannot be anything else.
+            } else if !has_methods || lifetimes == 0 && t.elements.is_empty() {
                 let mut note = tcx.dcx().struct_span_note(t.span, format!("`{}` {reason}", t.name));
                 note.note("if Blood should see them, all have to be public data that Rust can copy");
                 note.emit();
             }
-            self.skipped.push(Skipped::new(t.name.to_string(), reason));
+            if !has_methods {
+                self.skipped.push(Skipped::new(t.name.to_string(), reason));
+            }
         }
         Some(Shape::Object(object))
     }
@@ -121,7 +145,7 @@ pub fn unnamed<'tcx>(
     }
     let holds = if part != ty {
         format!("holds a `{part}`, which ")
-    } else if [data::maps::no_hasher(), reasons::packed()].contains(&&*why) {
+    } else if why == reasons::packed() {
         String::new()
     } else if args.types().next().is_some_and(|of| c.is_closure_of_values(of)) {
         return Refusal::of(ty, reasons::closure_of_values());
@@ -143,14 +167,20 @@ pub fn unmarked<'tcx>(c: &Collector<'_, 'tcx>, ty: Ty<'tcx>, adt: AdtDef<'tcx>) 
 }
 
 /// Gives each `&mut self` method of an object that Rust lends as `&mut` a second wrapper: Blood calls that by where the
-/// object is.
-pub fn set_lent_symbols(c: &Collector<'_, '_>, functions: &mut [Function]) {
+/// object is. Any other parameter that is such a `&mut` is where the object is, too.
+pub fn set_lent_symbols(c: &Collector<'_, '_>, functions: &mut [Function], own_traits: &[OwnTrait]) {
     let lent: BTreeSet<_> = functions
         .iter()
         .flat_map(Function::handed)
-        .filter_map(|s| Some(s.lent_mut()?.name.clone()))
+        .chain(own_traits.iter().flat_map(OwnTrait::handed))
+        .flat_map(|s| listed::lent_mut(s).into_iter().map(|object| object.name.clone()))
         .collect();
     for f in functions {
+        let parameters = f.parameters.iter().enumerate();
+        let by_place = parameters.filter(|(i, (name, shape))| {
+            (*i > 0 || name != "self") && shape.lent_mut().is_some_and(|object| lent.contains(&object.name))
+        });
+        f.by_place = by_place.map(|(i, _)| i).collect();
         if let Some((name, Shape::Ref { mutable: true, to })) = f.parameters.first()
             && let ("self", Shape::Object(object)) = (name.as_str(), &**to)
             && lent.contains(&object.name)

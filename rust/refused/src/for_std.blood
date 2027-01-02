@@ -1,0 +1,11 @@
+/// What Blood must refuse around what types of std do with one of the crate: items of `rust/bridge/src/for_std.rs`.
+namespace refused_rust.for_std
+
+fn a_rod_used_twice(move rod: rust.ForStdRod) -> u64 needs { rust.Rust } {
+    let text = rust.ForStdRod.string_from(move rod)
+    text.len() + rod.len() // refused: use_after_move
+}
+
+fn two_of_different_values(left: rust.ForStdLeft<str>, right: rust.ForStdRight<u64>) -> bool needs { rust.Rust } {
+    left.eq_for_std_right(right) // refused: type_mismatch
+}

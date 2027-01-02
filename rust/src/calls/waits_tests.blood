@@ -1,0 +1,93 @@
+/// Closures that give a future in Rust, and ones that may give any type with a trait. Each of them is an ordinary closure here.
+namespace rust_tests.calls
+
+test "a closure whose answer is a future" {
+    provide { rust.Rust } {
+        let asked: u64 = 0
+        let all = rust.served(["/a", "/b"]) { path =>
+            asked += 1
+            if path == "/a" { .Ok("page $path") } else { .Err("no $path") }
+        }
+        assert all.len() == 2 && all[0] == "page /a" && all[1] == "error: no /b" && asked == 2
+    }
+}
+
+test "a future with a result of Blood's types" {
+    provide { rust.Rust } {
+        let given: Result<Vec<str>, u64> = rust.tried(3) { n => if n == 3 { .Ok(["third"]) } else { .Err(n) } }
+        assert given is .Ok(list) && list[0] == "third"
+        let failed: Result<str, u64> = rust.tried(2) { n => .Err(n * 7) }
+        assert failed == .Err(14)
+    }
+}
+
+test "an async closure" {
+    provide { rust.Rust } {
+        let factor: u64 = 10
+        assert rust.summed(4, { n => n * factor }) == 60
+        assert rust.passed_on(rust.Item.new(7, "seven"), { move item => .Some(item) }) == 7
+        assert rust.passed_on(rust.Item.new(7, "seven"), { move item => item.release(); .None }) == 0
+        assert rust.live() == 0
+    }
+}
+
+/// The closure waits for a future of Rust itself, while Rust waits for the closure.
+test "an async closure that calls an async function" {
+    provide { rust.Rust } {
+        let gate = rust.Gate.new()
+        defer gate.release()
+        gate.open()
+        assert rust.summed(3, { n => n + gate.pass() }) == 6
+        assert gate.passed() == 3
+    }
+}
+
+test "a closure that is kept and gives boxed futures" {
+    provide { rust.Rust } {
+        let jobs = rust.Jobs.new()
+        defer jobs.release()
+        jobs.add("first", { state, n => "$state $n" })
+        jobs.add(5, { state, n => "${state * n}" })
+        let said = jobs.run(3)
+        assert said.len() == 2 && said[0] == "first 3" && said[1] == "15"
+        assert jobs.run(4)[1] == "20"
+    }
+}
+
+test "a future that is a parameter" {
+    provide { rust.Rust } {
+        let asked: u64 = 0
+        let there: Result<str, u64> = rust.value_or(.Some("there"), { => asked += 1; .Ok("made") })
+        assert there == .Ok("there") && asked == 0
+        let made: Result<str, u64> = rust.value_or(.None, { => asked += 1; .Ok("made") })
+        assert made == .Ok("made") && asked == 1
+        let failed: Result<str, u64> = rust.value_or(.None, { => .Err(3) })
+        assert failed == .Err(3)
+        let gate = rust.Gate.new()
+        defer gate.release()
+        gate.open()
+        assert rust.in_reverse({ => gate.pass() }, { => gate.pass() + 5 }) == 15
+    }
+}
+
+/// Rust drops one that nobody asks, with its state.
+test "a future that is a parameter and is kept" {
+    provide { rust.Rust } {
+        assert rust.later(move "a name", { move name => rust.Item.new(name.len(), name) }, true) == 6
+        assert rust.later(move "a name", { move name => rust.Item.new(name.len(), name) }, false) == 0
+        assert rust.live() == 0
+    }
+}
+
+test "a closure that gives any type with a trait" {
+    provide { rust.Rust } {
+        let site = rust.Site.new("~")
+        defer site.release()
+        assert site.answer("/a", { path => "page $path" }) == (200, "page ~/a")
+        assert site.answer_u16_string("/a", { path => (404, "no $path") }) == (404, "no ~/a")
+        let seen: u64 = 0
+        assert site.answer_unit("/abc", { path => seen = path.len() }) == (204, "")
+        assert seen == 5
+        assert rust.strung_together(3, { => "start" }, { n => ["$n", "${n * n}"] }) == "start,0,0,1,1,2,4"
+    }
+}

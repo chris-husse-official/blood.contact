@@ -1,4 +1,4 @@
-// missing: type.std.arc.value
+// missing: generics.rust_type
 namespace moka_tests.sync
 
 // Differs: functions of Blood for files stand for the `DataFileManager`, and its `RwLock` is a `Mutex` around the number of files.

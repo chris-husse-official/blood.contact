@@ -15,7 +15,7 @@ Blood programs use Rust crates as if they were packages of Blood. `README.md` ha
 - The gates test the bridge with our own Rust: `rust/`, `kinds` and `kept`. The suites of crates are in no local gate: `just port <crate>` runs one, when you work on that crate
   or change what it uses. It fails if a test in `<crate>/ratchet.tests` is gone.
 - The crates of `tests/imports/` are imported as they are, and their tests are in no gate either: `just import <name>` runs those of one, when somebody works on that crate or changes the import. A stage that falls there is an error.
-- `just build`, `just check` (fast, calls build; run it often), `just verify` (everything, minutes; at milestones and before a merge).
+- `just build`, `just check` (fast, calls build; run it often), `just verify` (everything, minutes; once before `main` is pushed, not in the work on a feature).
 - The tests of the driver and the tools: `cargo test --release`.
 - A pull request to `main` runs `check`, `verify`, the suite of every crate, every example and the website (`just site`) on GitHub, and merges only if `all green` is green. A new crate or example has its job by itself. Push `blood-fork/` first.
 - In the omc pipeline its gates run these; do not run them beside it.
@@ -33,3 +33,4 @@ Blood programs use Rust crates as if they were packages of Blood. `README.md` ha
 - A wrapper written by hand in a port has the line `By hand: <gap>.`
 - A new known bug goes into `docs/status.md`. `docs/coverage.md` is generated: `just coverage`.
 - `rust-out/` and `logs/` are not tracked, `blood-fork/` is a submodule. A `rust-out/` cannot be moved.
+- This is a public open source project. Docs, comments and commit messages are for a stranger who has just cloned it: what is true now, and how to do a thing. No stories of how the work went, no notes about the organisation of agents, no paths or load of somebody's machine.

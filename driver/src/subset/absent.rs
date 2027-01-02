@@ -56,8 +56,9 @@ impl<'tcx> Collector<'_, 'tcx> {
                 return reasons::not_asked(
                     t.name.as_str(),
                     t.elements[*p],
-                    &super::elements::spelled(&missing, *p),
-                    &super::elements::spelled(&has, *p),
+                    &super::elements::spelled(&missing, *p, &t.elements),
+                    &super::elements::spelled(&has, *p, &t.elements),
+                    false,
                 );
             }
         }

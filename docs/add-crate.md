@@ -21,7 +21,7 @@ Three rules come before everything else:
 |---|---|---|
 | `yes` | It works | `test`: a test that a gate runs. Without one it is `unknown` |
 | `no` | We could support it, and don't | `test = "rust/missing/<id>.rs"`: the smallest Rust that shows it. It has to be refused, for the reason in its first line |
-| `never` | Blood itself has to change first | the same |
+| `never` | Blood itself has to change first | the same, or where Blood refuses the use and not the driver: `test = "rust/refused/src/<file>.blood: <the line>"` |
 | `unknown` | Nobody has tried | |
 
 A feature that works in part is split by `part_of`. Each part has one of these, never parts of its own, and the whole is shown as `mark`. Nobody writes `mark`. What nobody wants has `out` with the reason instead of a status.
@@ -51,16 +51,23 @@ rust/
 | `geom` | the first things: structs by value, objects, errors, closures that are lent, when something is dropped, a panic |
 | `shapes` | every kind of parameter and result, objects that borrow, enums of objects |
 | `lend` | what is lent and for how long: views, places, `&mut`, small and wide values, that borrowing allocates nothing |
+| `inside` | what crosses alone in another way, or is no key in Blood, as a part of data |
 | `nested` | data in data, at the sizes where the encoding changes |
+| `values` | values of `std` that have a form of their own in Blood: `NonZero`, raw pointers, `Range`, 128 bits, times, addresses, in every position |
 | `calls` | type parameters, values of Blood in Rust's containers, closures that get and give them, values that end in Rust |
 | `forms` | `expose` with `traits`, `with`, `as`; lists of objects, slices, ranges, arrays of any length, picked types, `impl Trait`, errors |
+| `trusted` | `unsafe` functions, a `static mut`, `methods = [.., a]`, and features of the processor |
+| `for_std` | traits that types of std have with one of the crate, and that two types of one struct have with each other |
+| `letters` | names with letters that are not ASCII |
+| `fixed` | constants and statics, of a module, a type and a trait |
+| `traits` | what a type has from its traits without being asked: the text of `{:?}`, `clone_from` |
 | `items` | one item for each form that an item or a trait can have, each with a test of its own |
 | `marks` | what is left of the marks: `visible(data)`, `expose(data)`, `exact`, `enter` |
 | `loose` | serde, and a view that is less strict |
 | `threads` | `Send` and `Sync`, closures that Rust keeps and calls on another thread |
 | `waits` | `async`: calls that wait, operations, `wait_any`, cancelling, a panic while waiting |
 
-Beside it, `conformance/kinds` is made by a program (every kind of value in every other one), and `conformance/kept` has the mark `keeps_any`, which holds for a whole crate and would make `rust` less strict.
+Beside it, `conformance/kinds` is made by a program (every kind of value in every other one), and `conformance/kept` has the mark `keeps_any`, `conformance/told` the mark `tells_types`: they hold for a whole crate and would make `rust` less strict. `conformance/unnamed` has no `pub type` for a collection of values: with one, as in `rust`, such a collection is an object.
 
 **To add a case:**
 
@@ -69,7 +76,7 @@ Beside it, `conformance/kinds` is made by a program (every kind of value in ever
 2. Write the test, see it fail without the change, then make the change in the driver or the compiler. If something has to be refused, the line goes into `rust/refused/`.
 3. All items of a bridge crate share **one namespace in Blood**, whatever module they are in. So a name says what it belongs to (`LendToken`, `call_words`), and a type of std can be exposed once.
    What the bridge adds is inside of a type or of `Rust` (`X.Ref`, `Rust.Place`), so only the name `Rust` is taken.
-4. A test that needs more than one thread has `// needs threads` as the first line of its body, as wasm32 leaves it out.
+4. A test that needs more than one thread has `// needs threads` as the first line of its body, as wasm32 leaves it out. `// needs unix` is the same for what wasm32 has no form of: a name of a file that is no text, or a time before 1970.
 5. `just check`. It adds the names of new tests to `rust/ratchet.tests`, and fails if one is gone: commit that file too.
 
 A new combination of kinds that are both there belongs into the generator of `kinds`, not here.
@@ -107,8 +114,8 @@ port/              the tool behind the recipes below
 
 A directory with a `bridge/` is found by itself. A crate that is only tried out has its bridge in `conformance/`, its package in `e2e/`, and a line in the list `others` of the justfile; `just port` and the ratchet are the same for it.
 
-**While you work on a crate:** `just port-check <crate>` after every file, `just port <crate>` after every step, `just check` after every change of the driver or the compiler, and `just verify` once, before the merge.
-After a change of the driver or the compiler also run `just port` for the crates that use what was changed: the local gates don't, and the pull request says it only later. The reasons in `gaps.toml` and a search for the mark say which.
+**While you work on a crate:** `just port-check <crate>` after every file, `just port <crate>` after every step, `just check` after every change of the driver or the compiler. That is enough to merge into the local `main`; `just verify` runs once before `main` is pushed.
+After a change of the driver or the compiler also run `just port` for the crates that use what was changed: the local gates don't, and a pull request says it only later. The reasons in `gaps.toml` and a search for the mark say which.
 
 ## Rules
 
@@ -218,7 +225,7 @@ below, and one file of each kind (unit, integration, doc), and lands them. Then 
 | `quickcheck! { fn p(v: Vec<u8>) -> bool }` | `test "<id>" (seed: u64)` with `<crate>_port.quick(seed, { mut tape => .. })`: as many values as QuickCheck takes. `TestResult::discard` is `quick_or_discard`, `must_fail` is `must_fail` |
 | `let x = option.unwrap()`, `panic!` if not | `let assert .Some(x) = option`: it counts as no assertion, as `unwrap` doesn't |
 | `a == b` of two `Copy` objects of the crate, as keys | `a.eq(b)`. They are no keys of a Blood `Set`: compare sets of a number that stands for them |
-| a value that counts how often it is dropped | a struct that holds a `std.sync.Shared<Atomic<u64>>`, with `impl std.Ends` (`CountDrop` in `slotmap/src/support_tests.blood`). The same gives a type that isn't `Clone` |
+| a value that counts how often it is dropped | a struct that holds a `std.sync.Shared<Atomic<u64>>`, with `impl std.Ends`, and `impl std.Duplicate` if Rust copies it (`CountDrop` in `slotmap/src/support_tests.blood`). The same gives a type that isn't `Clone` |
 | `assert_eq!(map.get_mut(&k), Some(&mut v))` | a helper that compares and releases the place: `assert mut_eq(map.get_mut(k), v)` (`lru/src/support_tests.blood`) |
 | a closure that returns a `Result` of any error type | `{ .. => .Err("no") }`; the call then gives a `std.Result` back, without `try` |
 | a closure or a `drop` that panics in Blood's part | `assert <crate>_port.trapped({ => .. })?.contains("text")` (`arrayvec/src/support_tests.blood`): a trap is no panic of Rust's, and `panicked` doesn't take it |

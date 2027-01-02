@@ -19,7 +19,7 @@ test "metadata as values of Blood" {
     provide { typst.Rust } {
         let world = alone(REPORT)?
         defer world.release()
-        let document = typst.compile(world)?
+        let (document, _) = typst.compile(world)?
         defer document.release()
         let notes: Vec<Note> = typst.query(document, world, "<note>", .Some("value"))?
         assert notes == [Note { page: 1, text: "first", tags: ["a", "b"] }, Note { page: 2, text: "second", tags: [] }]
@@ -41,7 +41,7 @@ test "questions that have no answer" {
     provide { typst.Rust } {
         let world = alone(REPORT)?
         defer world.release()
-        let document = typst.compile(world)?
+        let (document, _) = typst.compile(world)?
         defer document.release()
         assert why(document, world, "heading", .Some("value")).contains("value")
         assert why(document, world, "1 +", .None) == "expected expression"

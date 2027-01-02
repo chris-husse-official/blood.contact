@@ -30,7 +30,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex (line 81)" {
         let re = regex.BytesRegex.new("[0-9]{3}-[0-9]{3}-[0-9]{4}")?
         defer re.release()
         let assert .Some(m) = re.find(b"phone: 111-222-3333")
-        assert m.range_pair() == (7, 19)
+        assert m.range() == (7, 19)
     }
 }
 
@@ -97,7 +97,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex::find (line 273)" {
         defer re.release()
         let hay = b"I categorically deny having triskaidekaphobia."
         let assert .Some(mat) = re.find(hay)
-        assert mat.range_pair() == (2, 15)
+        assert mat.range() == (2, 15)
         assert mat.as_bytes() == b"categorically"
     }
 }
@@ -355,7 +355,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex::replace (line 734)" {
     provide { regex.Rust } {
         let re = regex.BytesRegex.new(r"[^01]+")?
         defer re.release()
-        assert re.replace(b"1078910", b"") == regex_port.bytes(b"1010")
+        assert re.replace_u8(b"1078910", b"") == regex_port.bytes(b"1010")
     }
 }
 
@@ -363,7 +363,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex::replace (line 746)" {
     provide { regex.Rust } {
         let re = regex.BytesRegex.new(r"([^,\s]+),\s+(\S+)")?
         defer re.release()
-        let result = re.replace_by(b"Springsteen, Bruce", { caps =>
+        let result = re.replace_fn_mut(b"Springsteen, Bruce", { caps =>
             let buf: Vec<u8> = []
             for group in [2u64, 1] {
                 if group == 1 { buf.push(32) }
@@ -379,7 +379,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex::replace (line 765)" {
     provide { regex.Rust } {
         let re = regex.BytesRegex.new(r"(?<last>[^,\s]+),\s+(?<first>\S+)")?
         defer re.release()
-        let result = re.replace(b"Springsteen, Bruce", b"$first $last")
+        let result = re.replace_u8(b"Springsteen, Bruce", b"$first $last")
         assert result == regex_port.bytes(b"Bruce Springsteen")
     }
 }
@@ -388,7 +388,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex::replace (line 781)" {
     provide { regex.Rust } {
         let re = regex.BytesRegex.new(r"(?<first>\w+)\s+(?<second>\w+)")?
         defer re.release()
-        let result = re.replace(b"deep fried", b"${first}_$second")
+        let result = re.replace_u8(b"deep fried", b"${first}_$second")
         assert result == regex_port.bytes(b"deep_fried")
     }
 }
@@ -397,7 +397,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex::replace (line 797)" {
     provide { regex.Rust } {
         let re = regex.BytesRegex.new(r"(?<last>[^,\s]+),\s+(\S+)")?
         defer re.release()
-        let result = re.replace_no_expand(b"Springsteen, Bruce", b"$2 $last")
+        let result = re.replace_bytes_no_expand(b"Springsteen, Bruce", regex.BytesNoExpand.new(b"$2 $last"))
         assert result == regex_port.bytes(b"$2 $last")
     }
 }
@@ -419,7 +419,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex::replace_all (line 887)" {
         let re = regex.BytesRegex.new(r"(?m)^(\S+)[\s--\r\n]+(\S+)$")?
         defer re.release()
         let hay = b"\nGreetings  1973\nWild\t1973\nBornToRun\t\t\t\t1975\nDarkness                    1978\nTheRiver 1980\n"
-        let new = re.replace_all(hay, b"$2 $1")
+        let new = re.replace_all_u8(hay, b"$2 $1")
         assert new == regex_port.bytes(b"\n1973 Greetings\n1973 Wild\n1975 BornToRun\n1978 Darkness\n1980 TheRiver\n")
     }
 }
@@ -429,7 +429,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex::replacen (line 952)" {
         let re = regex.BytesRegex.new(r"(?m)^(\S+)[\s--\r\n]+(\S+)$")?
         defer re.release()
         let hay = b"\nGreetings  1973\nWild\t1973\nBornToRun\t\t\t\t1975\nDarkness                    1978\nTheRiver 1980\n"
-        let new = re.replacen(hay, 2, b"$2 $1")
+        let new = re.replacen_u8(hay, 2, b"$2 $1")
         assert new == regex_port.bytes(b"\n1973 Greetings\n1973 Wild\nBornToRun\t\t\t\t1975\nDarkness                    1978\nTheRiver 1980\n")
     }
 }
@@ -473,7 +473,7 @@ test "src/regex/bytes.rs - regex::bytes::Regex::find_at (line 1158)" {
         defer re.release()
         let hay = b"eschew"
         // We get a match here, but it's probably not intended.
-        assert re.find(hay[2..]) is .Some(m) && m.range_pair() == (0, 4)
+        assert re.find(hay[2..]) is .Some(m) && m.range() == (0, 4)
         // No match because the  assertions take the context into account.
         assert re.find_at(hay, 2) is .None
     }
@@ -622,7 +622,7 @@ test "src/regex/bytes.rs - regex::bytes::Match (line 1522)" {
         assert m.end() == 15
         assert !m.is_empty()
         assert m.len() == 8
-        assert m.range_pair() == (7, 15)
+        assert m.range() == (7, 15)
         assert m.as_bytes() == b"\xce\xb1\xce\xb2\xce\xb3\xce\xb4"
     }
 }
@@ -773,7 +773,7 @@ test "src/regex/bytes.rs - regex::bytes::CaptureLocations (line 2117)" {
         let locs = re.capture_locations()
         defer locs.release()
         let assert .Some(m) = re.captures_read(mut locs, b"Bruce Springsteen")
-        assert m.range_pair() == (0, 17)
+        assert m.range() == (0, 17)
         assert locs.get(0) == .Some((0, 17))
         assert locs.get(1) == .Some((0, 5))
         assert locs.get(2) == .Some((6, 17))
@@ -831,7 +831,7 @@ test "src/regex/bytes.rs - regex::bytes::Replacer (line 2479)" {
     provide { regex.Rust } {
         let re = regex.BytesRegex.new(r"(?<last>[^,\s]+),\s+(?<first>\S+)")?
         defer re.release()
-        let result = re.replace_by(b"Springsteen, Bruce", { caps =>
+        let result = re.replace_fn_mut(b"Springsteen, Bruce", { caps =>
             let dst: Vec<u8> = []
             for byte in caps.index_str("first") { dst.push(byte) }
             dst.push(32)
@@ -848,8 +848,8 @@ test "src/regex/bytes.rs - regex::bytes::Replacer::by_ref (line 2527)" {
         let re = regex.BytesRegex.new(r"[a-z]")?
         defer re.release()
         let calls = 0u64
-        let dst = re.replace_all_by(b"a", { _ => calls += 1; [49u8, 98] })
-        let dst = re.replace_all_by(dst, { _ => calls += 1; [49u8, 98] })
+        let dst = re.replace_all_fn_mut(b"a", { _ => calls += 1; [49u8, 98] })
+        let dst = re.replace_all_fn_mut(dst, { _ => calls += 1; [49u8, 98] })
         assert dst == b"11b" && calls == 2
     }
 }
@@ -858,7 +858,7 @@ test "src/regex/bytes.rs - regex::bytes::NoExpand (line 2656)" {
     provide { regex.Rust } {
         let re = regex.BytesRegex.new(r"(?<last>[^,\s]+),\s+(\S+)")?
         defer re.release()
-        let result = re.replace_no_expand(b"Springsteen, Bruce", b"$2 $last")
+        let result = re.replace_bytes_no_expand(b"Springsteen, Bruce", regex.BytesNoExpand.new(b"$2 $last"))
         assert result == regex_port.bytes(b"$2 $last")
     }
 }

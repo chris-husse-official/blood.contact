@@ -1,0 +1,40 @@
+/// What Blood must refuse around the public fields of objects: items of `rust/bridge/src/shapes/fields.rs`.
+namespace refused_rust.fields
+
+fn field_keeps_the_object(move options: rust.FieldOptions) -> u32 needs { rust.Rust } {
+    let part = options.part()
+    options.release() // refused: live_view
+    part.number()
+}
+
+fn field_blocks_a_change(mut options: rust.FieldOptions) -> u64 needs { rust.Rust } {
+    let name = options.name()
+    options.set_name("other") // refused: live_view
+    name.len()
+}
+
+fn changed_field_is_alone(mut options: rust.FieldOptions) needs { rust.Rust } {
+    let part = options.part_mut()
+    let _ = options.append() // refused: live_view
+    part.grow()
+    part.release()
+}
+
+fn changed_field_is_released(mut options: rust.FieldOptions) needs { rust.Rust } {
+    let part = options.part_mut()
+    part.grow() // refused: linear_not_consumed
+}
+
+fn given_away(mut options: rust.FieldOptions, move part: rust.FieldPart) needs { rust.Rust } {
+    options.set_part(move part)
+    part.release() // refused: use_after_move
+}
+
+fn field_borrows_what_was_set(mut lent: rust.FieldView) needs { rust.Rust } {
+    let text = "a text".clone()
+    lent.set_text(text) // refused: view_escapes
+}
+
+fn no_such_field(half: rust.FieldHalf) -> u32 needs { rust.Rust } {
+    half.secret_mut() // refused: dot_call
+}

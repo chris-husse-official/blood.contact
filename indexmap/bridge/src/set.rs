@@ -1,7 +1,7 @@
 use std::hash::{Hash, RandomState};
-use std::ops::RangeBounds;
 use std::vec;
 use upstream::set;
+pub use crate::map::FnvHash;
 pub use rayon::iter::{FromParallelIterator, IntoParallelIterator, IntoParallelRefIterator, ParallelExtend};
 pub use std::cmp::PartialEq;
 pub use std::iter::{Extend, FromIterator, IntoIterator};
@@ -10,24 +10,18 @@ pub use upstream::set::MutableValues;
 
 #[cfg_attr(blood, blood::expose(traits = [
     MutableValues, IntoIterator, FromIterator, Extend, Index, BitAnd, BitOr, BitXor, Sub,
-    IntoParallelIterator, IntoParallelRefIterator, FromParallelIterator, ParallelExtend,
-]))]
+    IntoParallelIterator, IntoParallelRefIterator, FromParallelIterator, ParallelExtend, PartialEq,
+], with = [eq(S2 = FnvHash)]))]
 pub type IndexSet<T: Hash + Eq + Ord> = upstream::IndexSet<T>;
 
-/// The words of a text of Blood, where they are in it.
-#[cfg_attr(blood, blood::expose(methods = [len, first, last, get_index, iter, duplicate, eq]))]
+/// A set of texts that stay Blood's: it borrows from each that it has.
+#[cfg_attr(blood, blood::expose(methods = [
+    new, insert, insert_full, len, first, last, get_index, iter, duplicate, eq,
+]))]
 pub type Words<'t> = upstream::IndexSet<&'t str>;
 
 #[cfg_attr(blood, blood::expose)]
 pub type EachWord<'a, 't> = set::Iter<'a, &'t str>;
-
-/// The different words of `text`, in the order in which they come.
-///
-/// By hand: borrowed-values.
-#[cfg_attr(blood, blood::visible)]
-pub fn words(text: &str) -> Words<'_> {
-    text.split_whitespace().collect()
-}
 
 /// The same with another hasher.
 #[cfg_attr(blood, blood::expose(methods = [default, insert, iter, len, from_iter], traits = [FromIterator]))]
@@ -55,25 +49,9 @@ pub type SymmetricDifference<'a, T: Hash + Eq> = set::SymmetricDifference<'a, T,
 pub type Intersection<'a, T: Hash + Eq> = set::Intersection<'a, T, RandomState>;
 #[cfg_attr(blood, blood::expose)]
 pub type Union<'a, T: Hash + Eq> = set::Union<'a, T, RandomState>;
-
-/// By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_eq_fnv<T: Hash + Eq + Ord>(a: &IndexSet<T>, b: &FnvSet<T>) -> bool {
-    a == b
-}
-
-/// Takes no more than `most`, and drops the iterator then.
-///
-/// By hand: closure-in-type.
-#[cfg_attr(blood, blood::visible)]
-pub fn set_extract_if<T: Hash + Eq + Ord>(
-    set: &mut IndexSet<T>,
-    range: impl RangeBounds<usize>,
-    most: usize,
-    pred: impl FnMut(&T) -> bool,
-) -> Vec<T> {
-    set.extract_if(range, pred).take(most).collect()
-}
+/// The closure of an `extract_if` is in its type.
+#[cfg_attr(blood, blood::expose)]
+pub type SetExtractIf<'a, T: Hash + Eq + Ord> = set::ExtractIf<'a, T, Box<dyn FnMut(&T) -> bool + 'a>>;
 
 /// Whether two slices are the same place, as `std::ptr::eq` says it.
 ///

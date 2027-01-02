@@ -1,4 +1,4 @@
-//! `cargo blood build [-p CRATE] [--target T] [--out DIR]..`: builds one crate with `blood-rustc` into
+//! `cargo blood build [-p CRATE] [--target T] [--features F] [--out DIR]..`: builds one crate with `blood-rustc` into
 //! `DIR/libblood_rust.a` and `DIR/view.bview.json`, for each `DIR`.
 //!
 //! The view lists the local files that the library was built from, each with its digest, and Blood refuses the
@@ -23,7 +23,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio, exit};
 use toolchain::Tools;
 
-const USAGE: &str = "usage: cargo blood build [-p CRATE] [--target T] [--out DIR]..";
+const USAGE: &str = "usage: cargo blood build [-p CRATE] [--target T] [--features F].. [--no-default-features] \
+                     [--all-features] [--out DIR]..";
 const LIBRARY: &str = "libblood_rust.a";
 const VIEW: &str = "view.bview.json";
 
@@ -47,6 +48,8 @@ fn main() {
 struct Options {
     package: Option<String>,
     target: Option<String>,
+    /// What chooses the features of the crate, as cargo takes it.
+    features: Vec<String>,
     /// The same library goes to all of them, each with a view that names the sources from there.
     outs: Vec<PathBuf>,
 }
@@ -58,12 +61,14 @@ impl Options {
         if args.next().as_deref() != Some("build") {
             return Err(USAGE.into());
         }
-        let mut options = Options { package: None, target: None, outs: Vec::new() };
+        let mut options = Options { package: None, target: None, features: Vec::new(), outs: Vec::new() };
         while let Some(option) = args.next() {
             let mut value = || args.next().ok_or(format!("`{option}` needs a value\n{USAGE}"));
             match option.as_str() {
                 "-p" => options.package = Some(value()?),
                 "--target" => options.target = Some(value()?),
+                "--features" | "-F" => options.features.extend(["--features".into(), value()?]),
+                "--no-default-features" | "--all-features" => options.features.push(option),
                 "--out" => options.outs.push(value()?.into()),
                 _ => return Err(format!("unknown option `{option}`\n{USAGE}")),
             }
@@ -258,9 +263,10 @@ fn library_build(tools: &Tools, target: Option<&str>, driver: &str, options: &[&
         .args(["--message-format", "json-render-diagnostics"])
         .args(options)
         .args(target.iter().flat_map(|t| ["--target", t]))
-        // Marks the consumer crate for the driver. Cargo does not notice a changed driver by itself, but
-        // it does notice a changed argument.
-        .args(["--", "--cfg", &format!("blood_driver=\"{driver}\"")])
+        // Marks the consumer crate for the driver.
+        .args(["--", "--cfg", "blood_driver"])
+        // Cargo does not notice a changed driver by itself, but the driver names this variable as one that it has read.
+        .env("BLOOD_DRIVER", driver)
         .env("RUSTC_WORKSPACE_WRAPPER", &tools.driver);
     let choice = std::env::var("BLOOD_CPU").unwrap_or_default();
     if let Some(cpu) = cpu(target.unwrap_or(std::env::consts::ARCH), choice.trim()) {
@@ -277,9 +283,9 @@ fn library_build(tools: &Tools, target: Option<&str>, driver: &str, options: &[&
 
 /// Runs cargo. When it only checks what an earlier run did, there is nothing to tell the user.
 fn compile(options: &Options, tools: &Tools, project: &Project, again: bool) -> Result<Built> {
-    let package: Vec<&str> = options.package.iter().flat_map(|p| ["-p", p]).collect();
-    let mut rustc =
-        library_build(tools, options.target.as_deref(), &tools.digest(&tools.driver)?, &package);
+    let package = options.package.iter().flat_map(|p| ["-p", p]);
+    let chosen: Vec<&str> = package.chain(options.features.iter().map(String::as_str)).collect();
+    let mut rustc = library_build(tools, options.target.as_deref(), &tools.digest(&tools.driver)?, &chosen);
     // The driver gives the dependencies to the cache, and keeps the crate itself out of it.
     if std::env::var_os("BLOOD_RUSTC_CACHE").is_some_and(|cache| !cache.is_empty()) {
         rustc.env("RUSTC_WRAPPER", &tools.driver);

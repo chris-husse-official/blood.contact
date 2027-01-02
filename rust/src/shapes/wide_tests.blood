@@ -1,0 +1,25 @@
+/// Tuples of more than four parts. Items of `rust/bridge/src/shapes/wide.rs`.
+namespace rust_tests.shapes
+
+test "tuples of five to twelve parts" {
+    provide { rust.Rust } {
+        assert rust.wide_numbers((1, -2, 0.5, true, std.text.Char('a'), 6)) == (6, std.text.Char('a'), true, 0.5, -2, 1)
+        let row: (u8, str, std.Option<i64>, (f32, bool), Vec<u16>) = (7, "seven", .Some(-7), (0.5, true), [1, 2])
+        assert (try rust.wide_rows([row.clone()])) is .Ok(rows) && rows.len() == 1 && rows.get_cloned((0, 1, 2, 3, 7)) == .Some(row)
+        assert (try rust.wide_rows([(100, "", .None, (0.0, false), [])])) is .Err(why) && why.message == "100 is too large"
+        assert rust.wide_most(1) == (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, "end")
+        assert rust.wide_closure({ move x => (x.4.clone(), x.3, x.2, x.1, x.0) }) == "(\"five\", 4, 3, 2, 1)"
+    }
+}
+
+test "objects, borrows and values in tuples of more than four parts" {
+    provide { rust.Rust } {
+        let token = rust.Token.new(4, "four")
+        let (next, value, same, id, texts, len) = rust.wide_mixed(token, "value", "abc")
+        assert next.id() == 5 && value == "value" && same.id() == 4 && id == 4 && texts == ["abc"] && len == 3
+        assert next.into_len() == 3
+        let (a, b, c, d, e, f) = rust.wide_tokens(10)
+        assert rust.wide_ids(a, b, c, d, token) == [10, 11, 12, 13, 4] && e.id() == 14 && f.id() == 15
+        a.release(); b.release(); c.release(); d.release(); e.release(); f.release(); token.release()
+    }
+}

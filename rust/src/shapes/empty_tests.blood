@@ -1,0 +1,13 @@
+/// Enums without variants, which have no value. Items of `rust/bridge/src/shapes/empty.rs`.
+namespace rust_tests.shapes
+
+test "an enum without variants" {
+    provide { rust.Rust } {
+        assert (try rust.empty_never_fails(3)) is .Ok(four) && four == 4
+        assert (try rust.empty_always_fails(3)) is .Err(why) && why.message == "no 3"
+        let (seats, all, one) = rust.empty_seats([rust.EmptySeat { number: 5, taken_by: .None }], [], .None)
+        assert seats.len() == 1 && seats[0].number == 5 && seats[0].taken_by is .None && all.is_empty() && one is .None
+        assert rust.empty_closure({ nobody => if nobody is .None { .Ok(6) } else { .Ok(7) } }) == 6
+        assert (try rust.empty_infallible(8, .None)) is .Ok(both) && both.0 == 8 && both.1.is_empty()
+    }
+}

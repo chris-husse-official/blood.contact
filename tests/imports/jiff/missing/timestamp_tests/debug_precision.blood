@@ -1,4 +1,4 @@
-// missing: trait.debug
+// missing: trait.display.options
 namespace jiff_tests
 
 test "src/timestamp.rs - timestamp::Timestamp (line 2263)" { provide { jiff.Rust } {

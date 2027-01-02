@@ -58,7 +58,7 @@ indices! {
 
 /// The index that stands for no node: `NodeIndex::end`.
 ///
-/// By hand: constants.
+/// By hand: stand-in-methods.
 #[cfg_attr(blood, blood::visible)]
 pub fn node_end() -> NodeIndex {
     NodeIndex::end()

@@ -545,10 +545,10 @@ test "src/signed_duration.rs - signed_duration::SignedDuration::is_negative (lin
     assert jiff.SignedDuration.new(0, -1).is_negative()
 } }
 
-// Differs: `SystemTime::UNIX_EPOCH` is made with `try_from_timestamp`.
+// Differs: `SystemTime` is a `std.time.Timestamp`, whose numbers are added to.
 test "src/signed_duration.rs - signed_duration::SignedDuration::system_until (line 2170)" { provide { jiff.Rust } {
-    let time1 = jiff_tests.ok(jiff.SystemTime.try_from_timestamp(jiff.Timestamp.constant(0, 0)))?
-    let assert .Some(time2) = time1.checked_add(std.time.seconds(86_400))
+    let time1 = std.time.Timestamp { ns: 0 }
+    let time2 = std.time.Timestamp { ns: 86_400_000_000_000 }
     assert jiff_tests.ok(jiff.SignedDuration.system_until(time1, time2))?.eq(jiff.SignedDuration.from_hours(24))
 } }
 
@@ -607,4 +607,117 @@ test "src/signed_duration.rs - signed_duration::SignedDurationRound::mode (line 
     // change it to truncation here, which makes it
     // round down.
     assert jiff_tests.ok(duration.round(jiff.SignedDurationRound.new().smallest(.Minute).mode(.Trunc)))?.eq(jiff.SignedDuration.from_mins(15))
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::as_micros (line 953)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.new(12, 123_456_789).as_micros() == std.I128.from_i64(12_123_456)
+    assert jiff.SignedDuration.new(-12, -123_456_789).as_micros() == std.I128.from_i64(-12_123_456)
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::as_millis (line 924)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.new(12, 123_456_789).as_millis() == std.I128.from_i64(12_123)
+    assert jiff.SignedDuration.new(-12, -123_456_789).as_millis() == std.I128.from_i64(-12_123)
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::as_nanos (line 982)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.new(12, 123_456_789).as_nanos() == std.I128.from_i64(12_123_456_789)
+    assert jiff.SignedDuration.new(-12, -123_456_789).as_nanos() == std.I128.from_i64(-12_123_456_789)
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::from_micros_i128 (line 620)" { provide { jiff.Rust } {
+    let a = jiff.SignedDuration.from_micros_i128(std.I128.from_i64(12_000_456))
+    assert a.as_secs() == 12
+    assert a.subsec_micros() == 456
+
+    let b = jiff.SignedDuration.from_micros_i128(std.I128.from_i64(-12_000_456))
+    assert b.as_secs() == -12
+    assert b.subsec_micros() == -456
+
+    // This input is bigger than what 64-bits can fit,
+    // and so demonstrates its utility in a case when
+    // `SignedDuration::from_nanos` cannot be used.
+    let c = jiff.SignedDuration.from_micros_i128(std.I128.parse("1208925819614629174706")?)
+    assert c.as_secs() == 1_208_925_819_614_629
+    assert c.subsec_micros() == 174_706
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::from_millis_i128 (line 544)" { provide { jiff.Rust } {
+    let a = jiff.SignedDuration.from_millis_i128(std.I128.from_i64(12_456))
+    assert a.as_secs() == 12
+    assert a.subsec_millis() == 456
+
+    let b = jiff.SignedDuration.from_millis_i128(std.I128.from_i64(-12_456))
+    assert b.as_secs() == -12
+    assert b.subsec_millis() == -456
+
+    // This input is bigger than what 64-bits can fit,
+    // and so demonstrates its utility in a case when
+    // `SignedDuration::from_nanos` cannot be used.
+    let c = jiff.SignedDuration.from_millis_i128(std.I128.from_i64(1_208_925_819_614_629_174))
+    assert c.as_secs() == 1_208_925_819_614_629
+    assert c.subsec_millis() == 174
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::from_nanos_i128 (line 697)" { provide { jiff.Rust } {
+    let a = jiff.SignedDuration.from_nanos_i128(std.I128.from_i64(12_000_000_456))
+    assert a.as_secs() == 12
+    assert a.subsec_nanos() == 456
+
+    let b = jiff.SignedDuration.from_nanos_i128(std.I128.from_i64(-12_000_000_456))
+    assert b.as_secs() == -12
+    assert b.subsec_nanos() == -456
+
+    // This input is bigger than what 64-bits can fit,
+    // and so demonstrates its utility in a case when
+    // `SignedDuration::from_nanos` cannot be used.
+    let c = jiff.SignedDuration.from_nanos_i128(std.I128.parse("1208925819614629174706176")?)
+    assert c.as_secs() == 1_208_925_819_614_629
+    assert c.subsec_nanos() == 174_706_176
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::try_from_micros_i128 (line 1827)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.try_from_micros_i128(std.I128.MAX) is .None
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::try_from_millis_i128 (line 1797)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.try_from_millis_i128(std.I128.MAX) is .None
+} }
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::try_from_nanos_i128 (line 1857)" { provide { jiff.Rust } {
+    assert jiff.SignedDuration.try_from_nanos_i128(std.I128.MAX) is .None
+} }
+
+// Differs: `SignedDuration::MIN` and `MAX` are made with `new`.
+test "signed_duration::tests::sub_limits" { provide { jiff.Rust } {
+    let seconds: Vec<i64> = [std.i64.MIN, std.i64.MIN + 1, -1, 0, 1, std.i64.MAX - 1, std.i64.MAX]
+    let nanos: Vec<i32> = [-999_999_999, -500_000_000, -1, 0, 1, 500_000_000, 999_999_999]
+    for secs1 in seconds {
+        for nanos1 in nanos {
+            let lhs = jiff.SignedDuration.new(secs1, nanos1)
+            for secs2 in seconds {
+                for nanos2 in nanos {
+                    let rhs = jiff.SignedDuration.new(secs2, nanos2)
+                    let diff = lhs.as_nanos().to_bigint().sub(rhs.as_nanos().to_bigint())
+                    match jiff.SignedDuration.try_from_nanos_i128(diff.to_i128_checked()?) {
+                        .Some(expected) => {
+                            assert lhs.checked_sub(rhs) is .Some(got) && got.eq(expected)
+                            assert lhs.saturating_sub(rhs).eq(expected)
+                            assert lhs.sub(rhs).eq(expected)
+                            let duration = lhs
+                            duration.sub_assign(rhs)
+                            assert duration.eq(expected)
+                        }
+                        .None => {
+                            assert lhs.checked_sub(rhs) is .None
+                            if diff < std.bigint.BigInt.from_i64(0) {
+                                assert lhs.saturating_sub(rhs).eq(signed_duration_min())
+                            } else {
+                                assert lhs.saturating_sub(rhs).eq(signed_duration_max())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 } }

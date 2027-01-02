@@ -70,7 +70,7 @@ fn a_linear_value(move all: Vec<Receipt>) needs { containers.Rust } {
 
 fn copies_of_objects(tokens: [containers.Token]) needs { containers.Rust } {
     let all = Vec.new<containers.Token>()
-    containers.extend_from_slice(mut all, tokens) // refused: type_argument
+    containers.extend_from_slice(mut all, tokens) // refused: trait_impl
     containers.truncate(mut all, 0)
 }
 

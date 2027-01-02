@@ -27,7 +27,7 @@ test "tests/crlf.rs - crlf_inserts" {
             tree.insert(tape.pick(len), "みんなさん！")
 
             // Make sure the tree is sound
-            tree.assert_invariants_of_tree()
+            tree.assert_invariants()
         }
     }
 }
@@ -57,7 +57,7 @@ test "tests/crlf.rs - crlf_removals" {
             tree.remove(.Included(start), .Excluded(end))
 
             // Make sure the tree is sound
-            tree.assert_invariants_of_tree()
+            tree.assert_invariants()
         }
     }
 }

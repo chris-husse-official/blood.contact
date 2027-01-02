@@ -1,0 +1,45 @@
+/// Borrows of borrows, and of an `Option` of an object. Items of `rust/bridge/src/lend/twice.rs`.
+namespace rust_tests.lend
+
+test "a borrow of a borrow" {
+    provide { rust.Rust } {
+        let (text, other) = ("one two", "a text that is too long to be kept in the handle itself")
+        assert rust.twice_of(text, [1, 2], 3, other) == "one two [1, 2] 3 $other"
+        let first = rust.twice_first(text)
+        assert first == "one" && rust.twice_first(other) == "a"
+        assert rust.twice_if(.Some(text)) == 7 && rust.twice_if(.None) == 0
+        assert rust.twice_larger(text, other) && !rust.twice_larger(1u8, 2u8)
+        let ticker = rust.Ticker.new()
+        assert rust.twice_tick(ticker) == 1 && ticker.tick() == 2
+        ticker.release()
+        let square = rust.DynSquare.new(2.0)
+        assert rust.twice_area(rust.Rust.DynDynShape.from_dyn_square(square)) == 4.0
+        square.release()
+    }
+}
+
+test "a borrow of a borrow that is there while an operation waits" {
+    provide { rust.Rust } {
+        // needs threads
+        let (gate, text) = (rust.Gate.new(), "one two")
+        let asked = rust.start_twice_later(gate, text)
+        gate.open()
+        assert asked.wait() == 7 && rust.twice_later(gate, text) == 7
+        gate.release()
+    }
+}
+
+test "a borrow of an object that may be absent" {
+    provide { rust.Rust } {
+        let one = rust.Crate.new("a")
+        let two = one.another("a")
+        assert rust.label_if(.Some(one.as_ref())) == "a" && rust.label_if(.None) == "none"
+        assert one.is_like(.Some(two.as_ref()), "a") && !one.is_like(.Some(two.as_ref()), "b") && !one.is_like(.None, "a")
+        assert rust.twice_objects(one, .Some(two.as_ref())) == "a" && rust.twice_objects(one, .None) == "a"
+        // Each is there once, whatever was looked at.
+        assert one.alive() == 2
+        two.release()
+        assert one.alive() == 1 && rust.label_or_panics(.Some(one.as_ref())) == "a" && one.alive() == 1
+        one.release()
+    }
+}

@@ -1,0 +1,104 @@
+/// Functions that give back what they were lent. Items of `rust/bridge/src/lend/back.rs`.
+namespace rust_tests.lend
+
+@derive(std.Copy, std.Eq, std.Ord)
+priv struct Small { a: u8, b: u32 }
+
+/// Larger than what Rust keeps in place.
+@derive(std.Eq, std.Ord)
+priv struct Large { n: u64, rest: [u64; 12], name: str }
+
+priv fn large(n: u64) -> Large { Large { n, rest: [n; 12], name: "a name that is no small text, number $n" } }
+
+test "the larger of two values" {
+    provide { rust.Rust } {
+        let (a, b) = ("a text that has a block of its own", "b")
+        assert rust.larger_of(a, b) == "b" && rust.larger_of(b, a) == "b" && rust.larger_of(a, a) == a
+        let (few, many): (u64, u64) = (3, 7)
+        assert rust.larger_of(few, many) == 7 && rust.larger_of(many, few) == 7
+        assert rust.larger_of(Small { a: 1, b: 9 }, Small { a: 2, b: 0 }).a == 2
+        let (one, two) = (large(1), large(2))
+        let larger = rust.larger_of(one, two)
+        assert larger.name == two.name && larger.rest[11] == 2
+        assert rust.larger_of(two, one).n == 2
+    }
+}
+
+test "one value of a list, or some" {
+    provide { rust.Rust } {
+        let texts = ["a", "b, which is a text that has a block of its own", "c"]
+        assert rust.first_of(texts) is .Some(first) && first == "a"
+        let none: [str] = []
+        assert rust.first_of(none) is .None && rust.half_of(none).len() == 0
+        let half = rust.half_of(texts)
+        assert half.len() == 2 && half.get(0) == texts[1] && half.get(1) == "c"
+        let all = [large(1), large(2), large(3), large(4)]
+        let later = rust.half_of(all)
+        let names = ""
+        for one in later { names.push("${one.n} ${one.name.len()};") }
+        assert names == "3 38;4 38;"
+        let bytes: [u8] = [1, 2, 3, 4]
+        assert rust.half_of(bytes).get(1) == 4
+        let (front, back) = rust.parted_at(texts, 1)
+        assert front.len() == 1 && front.get(0) == "a" && back.len() == 2 && back.to_vec() == ["b, which is a text that has a block of its own", "c"]
+    }
+}
+
+test "a value of a list or another one" {
+    provide { rust.Rust } {
+        let numbers: [u64] = [3, 9, 4]
+        let (small, none): (u64, [u64]) = (1, [])
+        assert rust.largest_or(numbers, small) == 9 && rust.largest_or(none, small) == 1
+        assert rust.smallest_and_largest(numbers) is .Some((low, high)) && low == 3 && high == 9
+        assert rust.smallest_and_largest(none) is .None
+        assert rust.key_of("key", 5u64) == "key"
+        let (here, away): (u64, u64) = (4, 5)
+        assert rust.found(numbers, here) is .Ok(one) && one == 4
+        assert rust.found(numbers, away) is .Err(one) && one == 5
+    }
+}
+
+test "a copy that Rust keeps, and the value itself" {
+    provide { rust.Rust } {
+        let value = Small { a: 1, b: 2 }
+        assert rust.kept_or_lent(value, true).b == 2 && rust.kept_or_lent(value, false).b == 2
+    }
+}
+
+test "what a container has, or what it was asked with" {
+    provide { rust.Rust } {
+        let shelf = rust.BackShelf.new<str>()
+        defer shelf.release()
+        shelf.put("a")
+        shelf.put("a long text that is there, and has a block")
+        let (there, other) = ("a long text that is there, and has a block", "other")
+        assert shelf.get_or(there) == there && shelf.get_or(other) == "other"
+        let or = ["x", "y"]
+        let own = shelf.from_or(1, or)
+        assert own.len() == 1 && own.get(0) == there
+        let given = shelf.from_or(3, or)
+        assert given.len() == 2 && given.get(1) == "y"
+    }
+}
+
+test "an object that is given back is the same" {
+    provide { rust.Rust } {
+        let (few, many) = (rust.Store.new(2), rust.Store.new(5))
+        defer few.release()
+        defer many.release()
+        let place = rust.store_place(1)
+        defer place.release()
+        assert place.data(rust.key_of(many, few)).len() == 4
+    }
+}
+
+test "a value of a list that Rust writes" {
+    provide { rust.Rust } {
+        let texts = ["a", "the longest of them all", "abc"]
+        let (none, or): ([str], str) = ([], "or")
+        assert rust.longest_written(texts, or) == texts[1] && rust.longest_written(none, or) == "or"
+        let lists: std.Vec<std.Vec<u64>> = [[1], [1000, 2000], [3, 4]]
+        let empty: std.Vec<u64> = []
+        assert rust.longest_written(lists, empty)[1] == 2000
+    }
+}

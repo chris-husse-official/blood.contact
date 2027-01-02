@@ -1,0 +1,110 @@
+/// What a closure of Blood's gets and gives, form by form.
+namespace rust_tests.calls
+
+test "a closure gives an object that is Copy" {
+    provide { rust.Rust } {
+        let step: u64 = 3
+        assert rust.handed_bits(rust.CallBits.new(1), 4) { bits => rust.CallBits.new(bits.bits() + step) } == 13
+        assert rust.handed_bits(rust.CallBits.new(7), 2) { bits => bits } == 7
+        assert rust.handed_wide_bits({ i => if i % 2 == 0 { .None } else { .Some(rust.CallWideBits.new(i)) } }) == [21, 33]
+        assert (try rust.handed_bits_or({ i => .Ok(rust.CallBits.new(i)) })) is .Ok(6)
+        let failed = try rust.handed_bits_or({ i => if i == 2 { .Err("no $i") } else { .Ok(rust.CallBits.new(i)) } })
+        assert failed is .Err(e) && e.message == "no 2"
+    }
+}
+
+test "a closure changes a slice in place" {
+    provide { rust.Rust } {
+        let list: Vec<u64> = [1, 2, 3, 4, 5]
+        let lengths: Vec<u64> = []
+        rust.handed_chunks(mut list, 2) { mut chunk =>
+            lengths.push(chunk.len())
+            let last = chunk.get(chunk.len() - 1)
+            chunk.set(0, last * 10)
+        }
+        assert list == [20, 2, 40, 4, 50] && lengths == [2, 2, 1]
+        // Values of Blood, each with an end of its own.
+        let letters: Vec<str> = ["a", "b", "c"]
+        let words = rust.handed_values(move letters) { mut all =>
+            let first = all.get(0).to_owned()
+            all.set(2, "$first!")
+        }
+        assert words == ["a", "b", "a!"]
+    }
+}
+
+test "a closure changes a text or a list in place" {
+    provide { rust.Rust } {
+        let count: u64 = 0
+        let texts = rust.handed_texts("a bc") { mut text => count += text.len(); text.push("-a long tail that needs more room") }
+        assert texts == ["a-a long tail that needs more room", "bc-a long tail that needs more room"] && count == 3
+        assert rust.handed_texts("a bc", { mut text => text = "" }) == ["", ""]
+        let all = rust.handed_numbers { mut list, mut lengths => list.push(9); lengths.push(list.len()) }
+        assert all == [1, 2, 9, 9, 9, 3, 4, 5]
+        let named = rust.handed_named(rust.CallNamed { id: 1, name: "x" }) { mut named => named.id += 1; named.name.push("y") }
+        assert named.id == 3 && named.name == "xyy"
+    }
+}
+
+test "a closure changes data of any size in place" {
+    provide { rust.Rust } {
+        let (all, named, why) = rust.handed_lists([["a", "a long text that has a buffer"], []]) { mut lists, mut named =>
+            if lists.len() == 4 {
+                lists[0].push("last")
+                return .Err("four are enough")
+            }
+            let text = "${lists.len()}"
+            lists.push([text])
+            let count = if named is .Some(old) { old.view().id + 1 } else { 1 }
+            named = .Some(std.Box.new(rust.CallNamed { id: count, name: "n$count" }))
+            .Ok(())
+        }
+        assert all == [["a", "a long text that has a buffer", "last"], [], ["2"], ["3"]] && why == .Some("four are enough")
+        assert named is .Some(named) && named.view().id == 2 && named.view().name == "n2"
+        assert rust.handed_kept<Vec<u64>>([7], { mut state, mut lists => state.push(8); lists.push(["${state.len()}"]) }) == [["2"], ["3"], ["4"]]
+    }
+}
+
+test "a closure gets objects in a tuple" {
+    provide { rust.Rust } {
+        let (sum, names): (u64, str) = (0, "")
+        rust.handed_pairs(3, { move pair =>
+            let (i, item) = pair
+            sum += i * 100 + item.id()
+            item.release()
+        }, { move three =>
+            let (a, between, b) = three
+            names = "${a.name()} $between ${b.name()}"
+            a.release()
+            b.release()
+        })
+        assert sum == 330 && names == "first between second" && rust.live() == 0
+        assert rust.handed_both({ move two =>
+            let (a, b) = two
+            defer { a.release(); b.release() }
+            a.id() * 10 + b.id()
+        }) == 12 && rust.live() == 0
+        let kept = rust.handed_maybe { move pair =>
+            let (n, item) = pair
+            sum += n
+            move item
+        }
+        assert kept == 7 && sum == 333 && rust.live() == 0
+    }
+}
+
+test "a closure gives a text of its own for a Cow" {
+    provide { rust.Rust } {
+        assert rust.handed_cow("ab c") { word => if word == "c" { "$word!" } else { word.to_owned() } } == "ab c!"
+        assert (try rust.handed_cow_list({ list => .Ok([list[2], list[0]]) })) is .Ok(list) && list == [3, 1]
+        assert (try rust.handed_cow_list({ list => .Err("none") })) is .Err(e) && e.message == "none"
+    }
+}
+
+test "a closure gets what lives as long as an argument" {
+    provide { rust.Rust } {
+        let seen = ""
+        let longest = rust.handed_named_lifetime("ccc a bb", { word => word.len() }, { word => seen = word.to_owned() })
+        assert longest == "ccc" && seen == "ccc"
+    }
+}

@@ -11,9 +11,9 @@ test "rope::tests::new_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.new()
         defer r.release()
-        assert r.eq_text("")
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str("")
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -21,9 +21,9 @@ test "rope::tests::from_str" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ROPE_TEXT)
         defer r.release()
-        assert r.eq_text(ROPE_TEXT)
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str(ROPE_TEXT)
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -104,9 +104,9 @@ test "rope::tests::insert_01" {
         let r = ropey.Rope.from_str(ROPE_TEXT)
         defer r.release()
         r.insert(3, "AA")
-        assert r.eq_text("HelAAlo there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?  こんにちは、みんなさん！")
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str("HelAAlo there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?  こんにちは、みんなさん！")
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -115,9 +115,9 @@ test "rope::tests::insert_02" {
         let r = ropey.Rope.from_str(ROPE_TEXT)
         defer r.release()
         r.insert(0, "AA")
-        assert r.eq_text("AAHello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?  こんにちは、みんなさん！")
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str("AAHello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?  こんにちは、みんなさん！")
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -126,9 +126,9 @@ test "rope::tests::insert_03" {
         let r = ropey.Rope.from_str(ROPE_TEXT)
         defer r.release()
         r.insert(103, "AA")
-        assert r.eq_text("Hello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?  こんにちは、みんなさん！AA")
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str("Hello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?  こんにちは、みんなさん！AA")
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -144,9 +144,9 @@ test "rope::tests::insert_04" {
         r.insert(8, "rl")
         r.insert(10, "d!")
         r.insert(3, "zopter")
-        assert r.eq_text("Helzopterlo world!")
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str("Helzopterlo world!")
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -156,9 +156,9 @@ test "rope::tests::insert_05" {
         defer r.release()
         r.insert(0, "こんいちは、みんなさん！")
         r.insert(7, "zopter")
-        assert r.eq_text("こんいちは、みzopterんなさん！")
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str("こんいちは、みzopterんなさん！")
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -179,9 +179,9 @@ test "rope::tests::insert_06" {
         r.insert(10, "ん")
         r.insert(11, "！")
         r.insert(7, "zopter")
-        assert r.eq_text("こんいちは、みzopterんなさん！")
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str("こんいちは、みzopterんなさん！")
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -192,9 +192,9 @@ test "rope::tests::insert_char_01" {
         r.insert_char(3, std.text.Char('A'))
         r.insert_char(12, std.text.Char('!'))
         r.insert_char(12, std.text.Char('!'))
-        assert r.eq_text("HelAlo there!!!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?  こんにちは、みんなさん！")
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str("HelAlo there!!!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?  こんにちは、みんなさん！")
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -214,9 +214,9 @@ test "rope::tests::insert_char_02" {
         r.insert_char(8, std.text.Char('な'))
         r.insert_char(9, std.text.Char('さ'))
         r.insert_char(10, std.text.Char('ん'))
-        assert r.eq_text("こんいちは、みんなさん！")
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str("こんいちは、みんなさん！")
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -228,9 +228,9 @@ test "rope::tests::remove_01" {
         r.remove(.Included(24), .Excluded(31))
         r.remove(.Included(19), .Excluded(25))
         r.remove(.Included(75), .Excluded(79))
-        assert r.eq_text("Hello!  How're you a fine day, isn't it?  Aren't you glad we're alive?  こんにんなさん！")
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str("Hello!  How're you a fine day, isn't it?  Aren't you glad we're alive?  こんにんなさん！")
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -241,9 +241,9 @@ test "rope::tests::remove_02" {
         // Make sure CRLF pairs get merged properly, via
         // assert_invariants() below.
         r.remove(.Included(3), .Excluded(6))
-        assert r.eq_text("\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n")
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str("\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n")
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -253,9 +253,9 @@ test "rope::tests::remove_03" {
         defer r.release()
         // Make sure removing nothing actually does nothing.
         r.remove(.Included(45), .Excluded(45))
-        assert r.eq_text(ROPE_TEXT)
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str(ROPE_TEXT)
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -265,9 +265,9 @@ test "rope::tests::remove_04" {
         defer r.release()
         // Make sure removing everything works.
         r.remove(.Included(0), .Excluded(103))
-        assert r.eq_text("")
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str("")
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -277,9 +277,9 @@ test "rope::tests::remove_05" {
         defer r.release()
         // Make sure removing a large range works.
         r.remove(.Included(3), .Excluded(100))
-        assert r.eq_text("Helさん！")
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str("Helさん！")
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -344,12 +344,12 @@ test "rope::tests::split_off_01" {
         defer r.release()
         let r2 = r.split_off(50)
         defer r2.release()
-        assert r.eq_text("Hello there!  How're you doing?  It's a fine day, ")
-        assert r2.eq_text("isn't it?  Aren't you glad we're alive?  こんにちは、みんなさん！")
-        r.assert_integrity_of_tree()
-        r2.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
-        r2.assert_invariants_of_tree()
+        assert r.eq_str("Hello there!  How're you doing?  It's a fine day, ")
+        assert r2.eq_str("isn't it?  Aren't you glad we're alive?  こんにちは、みんなさん！")
+        r.assert_integrity()
+        r2.assert_integrity()
+        r.assert_invariants()
+        r2.assert_invariants()
     }
 }
 
@@ -359,12 +359,12 @@ test "rope::tests::split_off_02" {
         defer r.release()
         let r2 = r.split_off(1)
         defer r2.release()
-        assert r.eq_text("H")
-        assert r2.eq_text("ello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?  こんにちは、みんなさん！")
-        r.assert_integrity_of_tree()
-        r2.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
-        r2.assert_invariants_of_tree()
+        assert r.eq_str("H")
+        assert r2.eq_str("ello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?  こんにちは、みんなさん！")
+        r.assert_integrity()
+        r2.assert_integrity()
+        r.assert_invariants()
+        r2.assert_invariants()
     }
 }
 
@@ -374,12 +374,12 @@ test "rope::tests::split_off_03" {
         defer r.release()
         let r2 = r.split_off(102)
         defer r2.release()
-        assert r.eq_text("Hello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?  こんにちは、みんなさん")
-        assert r2.eq_text("！")
-        r.assert_integrity_of_tree()
-        r2.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
-        r2.assert_invariants_of_tree()
+        assert r.eq_str("Hello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?  こんにちは、みんなさん")
+        assert r2.eq_str("！")
+        r.assert_integrity()
+        r2.assert_integrity()
+        r.assert_invariants()
+        r2.assert_invariants()
     }
 }
 
@@ -389,12 +389,12 @@ test "rope::tests::split_off_04" {
         defer r.release()
         let r2 = r.split_off(0)
         defer r2.release()
-        assert r.eq_text("")
-        assert r2.eq_text("Hello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?  こんにちは、みんなさん！")
-        r.assert_integrity_of_tree()
-        r2.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
-        r2.assert_invariants_of_tree()
+        assert r.eq_str("")
+        assert r2.eq_str("Hello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?  こんにちは、みんなさん！")
+        r.assert_integrity()
+        r2.assert_integrity()
+        r.assert_invariants()
+        r2.assert_invariants()
     }
 }
 
@@ -404,12 +404,12 @@ test "rope::tests::split_off_05" {
         defer r.release()
         let r2 = r.split_off(103)
         defer r2.release()
-        assert r.eq_text("Hello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?  こんにちは、みんなさん！")
-        assert r2.eq_text("")
-        r.assert_integrity_of_tree()
-        r2.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
-        r2.assert_invariants_of_tree()
+        assert r.eq_str("Hello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?  こんにちは、みんなさん！")
+        assert r2.eq_str("")
+        r.assert_integrity()
+        r2.assert_integrity()
+        r.assert_invariants()
+        r2.assert_invariants()
     }
 }
 
@@ -430,9 +430,9 @@ test "rope::tests::append_01" {
         defer r.release()
         let r2 = ropey.Rope.from_str( "it?  Aren't you glad we're alive?  こんにちは、みんなさん！", )
         r.append(r2)
-        assert r.eq_text(ROPE_TEXT)
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str(ROPE_TEXT)
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -442,9 +442,9 @@ test "rope::tests::append_02" {
         defer r.release()
         let r2 = ropey.Rope.from_str("ちは、みんなさん！")
         r.append(r2)
-        assert r.eq_text(ROPE_TEXT)
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str(ROPE_TEXT)
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -454,9 +454,9 @@ test "rope::tests::append_03" {
         defer r.release()
         let r2 = ropey.Rope.from_str("！")
         r.append(r2)
-        assert r.eq_text(ROPE_TEXT)
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str(ROPE_TEXT)
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -466,9 +466,9 @@ test "rope::tests::append_04" {
         defer r.release()
         let r2 = ropey.Rope.from_str( "ello there!  How're you doing?  It's a fine day, isn't it?  Aren't you glad we're alive?  こんにちは、みんなさん！", )
         r.append(r2)
-        assert r.eq_text(ROPE_TEXT)
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str(ROPE_TEXT)
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -478,9 +478,9 @@ test "rope::tests::append_05" {
         defer r.release()
         let r2 = ropey.Rope.from_str("")
         r.append(r2)
-        assert r.eq_text(ROPE_TEXT)
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str(ROPE_TEXT)
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -490,9 +490,9 @@ test "rope::tests::append_06" {
         defer r.release()
         let r2 = ropey.Rope.from_str(ROPE_TEXT)
         r.append(r2)
-        assert r.eq_text(ROPE_TEXT)
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str(ROPE_TEXT)
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -503,10 +503,10 @@ test "rope::tests::append_07" {
         let r2 = ropey.Rope.from_str("\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r")
         r.append(r2)
         let s2 = r.to_string()
-        assert r.eq_text("\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r")
+        assert r.eq_str("\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r")
         assert r.len_lines() == ropey.byte_to_line_idx(s2, s2.len()) + 1
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -534,8 +534,8 @@ test "rope::tests::shrink_to_fit_01" {
         defer r2.release()
         r.shrink_to_fit()
         assert r.eq(r2)
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -893,22 +893,22 @@ test "rope::tests::line_01" {
         let r = ropey.Rope.from_str(ROPE_TEXT_LINES)
         defer r.release()
         let l0 = r.line(0)
-        assert l0.eq_text("Hello there!  How're you doing?\n")
+        assert l0.eq_str("Hello there!  How're you doing?\n")
         assert l0.len_bytes() == 32
         assert l0.len_chars() == 32
         assert l0.len_lines() == 2
         let l1 = r.line(1)
-        assert l1.eq_text("It's a fine day, isn't it?\n")
+        assert l1.eq_str("It's a fine day, isn't it?\n")
         assert l1.len_bytes() == 27
         assert l1.len_chars() == 27
         assert l1.len_lines() == 2
         let l2 = r.line(2)
-        assert l2.eq_text("Aren't you glad we're alive?\n")
+        assert l2.eq_str("Aren't you glad we're alive?\n")
         assert l2.len_bytes() == 29
         assert l2.len_chars() == 29
         assert l2.len_lines() == 2
         let l3 = r.line(3)
-        assert l3.eq_text("こんにちは、みんなさん！")
+        assert l3.eq_str("こんにちは、みんなさん！")
         assert l3.len_bytes() == 36
         assert l3.len_chars() == 12
         assert l3.len_lines() == 1
@@ -919,8 +919,8 @@ test "rope::tests::line_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str("Hello there!  How're you doing?\n")
         defer r.release()
-        assert r.line(0).eq_text("Hello there!  How're you doing?\n")
-        assert r.line(1).eq_text("")
+        assert r.line(0).eq_str("Hello there!  How're you doing?\n")
+        assert r.line(1).eq_str("")
     }
 }
 
@@ -928,13 +928,13 @@ test "rope::tests::line_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str("Hi\nHi\nHi\nHi\nHi\nHi\n")
         defer r.release()
-        assert r.line(0).eq_text("Hi\n")
-        assert r.line(1).eq_text("Hi\n")
-        assert r.line(2).eq_text("Hi\n")
-        assert r.line(3).eq_text("Hi\n")
-        assert r.line(4).eq_text("Hi\n")
-        assert r.line(5).eq_text("Hi\n")
-        assert r.line(6).eq_text("")
+        assert r.line(0).eq_str("Hi\n")
+        assert r.line(1).eq_str("Hi\n")
+        assert r.line(2).eq_str("Hi\n")
+        assert r.line(3).eq_str("Hi\n")
+        assert r.line(4).eq_str("Hi\n")
+        assert r.line(5).eq_str("Hi\n")
+        assert r.line(6).eq_str("")
     }
 }
 
@@ -942,7 +942,7 @@ test "rope::tests::line_04" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str("")
         defer r.release()
-        assert r.line(0).eq_text("")
+        assert r.line(0).eq_str("")
     }
 }
 
@@ -1054,7 +1054,7 @@ test "rope::tests::slice_01" {
         let r = ropey.Rope.from_str(ROPE_TEXT)
         defer r.release()
         let s = r.slice(.Included(0), .Excluded(r.len_chars()))
-        assert s.eq_text(ROPE_TEXT)
+        assert s.eq_str(ROPE_TEXT)
     }
 }
 
@@ -1063,7 +1063,7 @@ test "rope::tests::slice_02" {
         let r = ropey.Rope.from_str(ROPE_TEXT)
         defer r.release()
         let s = r.slice(.Included(5), .Excluded(21))
-        assert s.eq_text(ROPE_TEXT[5..21])
+        assert s.eq_str(ROPE_TEXT[5..21])
     }
 }
 
@@ -1072,7 +1072,7 @@ test "rope::tests::slice_03" {
         let r = ropey.Rope.from_str(ROPE_TEXT)
         defer r.release()
         let s = r.slice(.Included(31), .Excluded(97))
-        assert s.eq_text(ROPE_TEXT[31..109])
+        assert s.eq_str(ROPE_TEXT[31..109])
     }
 }
 
@@ -1081,7 +1081,7 @@ test "rope::tests::slice_04" {
         let r = ropey.Rope.from_str(ROPE_TEXT)
         defer r.release()
         let s = r.slice(.Included(53), .Excluded(53))
-        assert s.eq_text("")
+        assert s.eq_str("")
     }
 }
 
@@ -1111,7 +1111,7 @@ test "rope::tests::byte_slice_01" {
         let r = ropey.Rope.from_str(ROPE_TEXT)
         defer r.release()
         let s = r.byte_slice(.Included(0), .Excluded(r.len_bytes()))
-        assert s.eq_text(ROPE_TEXT)
+        assert s.eq_str(ROPE_TEXT)
     }
 }
 
@@ -1120,7 +1120,7 @@ test "rope::tests::byte_slice_02" {
         let r = ropey.Rope.from_str(ROPE_TEXT)
         defer r.release()
         let s = r.byte_slice(.Included(5), .Excluded(21))
-        assert s.eq_text(ROPE_TEXT[5..21])
+        assert s.eq_str(ROPE_TEXT[5..21])
     }
 }
 
@@ -1129,7 +1129,7 @@ test "rope::tests::byte_slice_03" {
         let r = ropey.Rope.from_str(ROPE_TEXT)
         defer r.release()
         let s = r.byte_slice(.Included(31), .Excluded(97))
-        assert s.eq_text(ROPE_TEXT[31..97])
+        assert s.eq_str(ROPE_TEXT[31..97])
     }
 }
 
@@ -1138,7 +1138,7 @@ test "rope::tests::byte_slice_04" {
         let r = ropey.Rope.from_str(ROPE_TEXT)
         defer r.release()
         let s = r.byte_slice(.Included(53), .Excluded(53))
-        assert s.eq_text("")
+        assert s.eq_str("")
     }
 }
 
@@ -1217,8 +1217,8 @@ test "rope::tests::eq_rope_04" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str("")
         defer r.release()
-        assert r.eq_text("")
-        assert r.eq_text("")
+        assert r.eq_str("")
+        assert ropey.Rope.str_eq("", r)
     }
 }
 
@@ -1226,8 +1226,8 @@ test "rope::tests::eq_rope_05" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ROPE_TEXT)
         defer r.release()
-        assert r.eq_text(ROPE_TEXT)
-        assert r.eq_text(ROPE_TEXT)
+        assert r.eq_str(ROPE_TEXT)
+        assert ropey.Rope.str_eq(ROPE_TEXT, r)
     }
 }
 
@@ -1237,8 +1237,8 @@ test "rope::tests::eq_rope_06" {
         defer r.release()
         r.remove(.Included(26), .Excluded(27))
         r.insert(26, "z")
-        assert !r.eq_text(ROPE_TEXT)
-        assert !r.eq_text(ROPE_TEXT)
+        assert !r.eq_str(ROPE_TEXT)
+        assert !ropey.Rope.str_eq(ROPE_TEXT, r)
     }
 }
 
@@ -1248,7 +1248,7 @@ test "rope::tests::eq_rope_07" {
         defer r.release()
         let s = ROPE_TEXT.clone()
         assert r.eq_string(s.clone())
-        assert r.eq_string(s.clone())
+        assert ropey.Rope.string_eq(s.clone(), r)
     }
 }
 
@@ -1256,7 +1256,7 @@ test "rope::tests::to_string_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ROPE_TEXT)
         defer r.release()
-        let s = r.into_string()
+        let s = ropey.Rope.string_from(r)
         assert r.eq_string(s.clone())
     }
 }
@@ -1265,7 +1265,7 @@ test "rope::tests::to_cow_01" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ROPE_TEXT)
         defer r.release()
-        let cow = r.into_cow()
+        let cow = ropey.Rope.cow_from(r)
         assert r.eq_cow(cow)
     }
 }
@@ -1274,7 +1274,7 @@ test "rope::tests::to_cow_02" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str(ROPE_TEXT)
         defer r.release()
-        let cow = r.into_cow()
+        let cow = ropey.Rope.cow_from(r)
         assert r.eq_cow(cow)
     }
 }
@@ -1283,9 +1283,9 @@ test "rope::tests::to_cow_03" {
     provide { ropey.Rust } {
         let r = ropey.Rope.from_str("a")
         defer r.release()
-        let cow = r.into_cow()
+        let cow = ropey.Rope.cow_from(r)
         // Make sure it's borrowed.
-        if !r.into_cow_borrows() { std.test.fail_msg("Small Cow conversions should result in a borrow.") }
+        if !r.cow_borrows() { std.test.fail_msg("Small Cow conversions should result in a borrow.") }
         assert r.eq_cow(cow)
     }
 }
@@ -1411,7 +1411,7 @@ test "src/rope.rs - rope::Rope (line 29)" {
         rope.remove(.Included(6), .Excluded(11))
         rope.insert(6, "world")
 
-        assert rope.eq_text("Hello world!")
+        assert rope.eq_str("Hello world!")
     }
 }
 
@@ -1432,7 +1432,7 @@ test "src/rope.rs - rope::Rope (line 60)" {
         defer rope.release()
         let middle = rope.slice(.Included(3), .Excluded(8))
 
-        assert middle.eq_text("lo みん")
+        assert middle.eq_str("lo みん")
     }
 }
 
@@ -1442,7 +1442,7 @@ test "src/rope.rs - rope::Rope::remove (line 530)" {
         defer rope.release()
         rope.remove(.Included(5), .Unbounded)
 
-        assert rope.eq_text("Hello")
+        assert rope.eq_str("Hello")
     }
 }
 
@@ -1452,6 +1452,6 @@ test "src/rope.rs - rope::Rope::slice (line 933)" {
         defer rope.release()
         let slice = rope.slice(.Unbounded, .Excluded(5))
 
-        assert slice.eq_text("Hello")
+        assert slice.eq_str("Hello")
     }
 }

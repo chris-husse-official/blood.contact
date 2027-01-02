@@ -68,3 +68,11 @@ test "a closure that is called while it runs" {
         std.test.assert_msg(sum == 12, "$sum")
     }
 }
+
+/// Whoever joins a task gets its errors, and a panic is none: it is a trap, which ends the program also from there.
+test "a panic in a task that is joined" {
+    provide { std.test.TrapChild, std.os.Libc, std.tasks.PoolTasks, rust.Rust } {
+        let said = trapped() { scope { fork { rust.panic_now() }.join_ok() } }?
+        std.test.assert_msg(said.contains("inside a closure") && said.contains("blood trap: assertion_failed"), said)
+    }
+}

@@ -1,0 +1,22 @@
+namespace image_tests
+
+test "src/hooks.rs - hooks::register_format_detection_hook (line 111)" { provide { image.Rust } {
+    // WebP signature is 'riff' followed by 4 bytes of length and then by 'webp'.
+    // This requires a mask to ignore the length.
+    image.hooks.register_format_detection_hook(
+        std.path.OsPath.from_str("webp"),
+        b"riff\x00\x00\x00\x00webp",
+        .Some(b"\xff\xff\xff\xff\x00\x00\x00\x00\xff\xff\xff\xff"),
+    )
+} }
+
+test "src/hooks.rs - hooks::register_format_detection_hook (line 123)" { provide { image.Rust } {
+    // JPEG XL has two different signatures: https://en.wikipedia.org/wiki/JPEG_XL
+    // This function should be called twice to register them both.
+    image.hooks.register_format_detection_hook(std.path.OsPath.from_str("jxl"), b"\xff\x0a", .None)
+    image.hooks.register_format_detection_hook(
+        std.path.OsPath.from_str("jxl"),
+        b"\x00\x00\x00\x0c\x4a\x58\x4c\x20\x0d\x0a\x87\x0a",
+        .None,
+    )
+} }

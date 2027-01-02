@@ -399,6 +399,10 @@ fn by_hand(dir: &Path) -> Result<Vec<(String, String)>, String> {
                 .find(|l| !l.starts_with('#') && !l.starts_with("//"))
                 .copied()
                 .unwrap_or("");
+            // A file of the crate's tests is no function of the crate, so no gap is the reason for it.
+            if item.starts_with("pub const ") && item.contains("= include_str!(") {
+                continue;
+            }
             let words = item.split(|c: char| c != '_' && !c.is_alphanumeric());
             let name = words
                 .skip_while(|w| !["fn", "struct", "enum", "type", "trait"].contains(w))
@@ -618,6 +622,18 @@ mod tests {
             ONE.replace("map_sort", "order")
         );
         assert_eq!(errors("noted2", &[("a/src/m_tests.blood", &noted)]), [""; 0]);
+    }
+
+    #[test]
+    fn a_text_of_the_tests_is_not_by_hand_and_another_constant_is() {
+        let text = "#[cfg_attr(blood, blood::visible)]\npub const TEXT: &str = include_str!(\"a.txt\");\n";
+        let other = "#[cfg_attr(blood, blood::visible)]\npub const MAX: usize = upstream::MAX;\n";
+        assert_eq!(errors("text", &[("a/bridge/src/lib.rs", &format!("{BRIDGE}{text}"))]), [""; 0]);
+        let errors = errors("other", &[("a/bridge/src/lib.rs", &format!("{BRIDGE}{other}"))]);
+        assert!(
+            matches!(&errors[..], [e] if e.contains("MAX") && e.contains("is written by hand")),
+            "{errors:?}"
+        );
     }
 
     #[test]

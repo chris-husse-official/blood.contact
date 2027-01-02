@@ -1,0 +1,16 @@
+/// What Blood must refuse around what a type gets from its traits: items of `rust/bridge/src/traits.rs`.
+namespace refused_rust.traits
+
+fn a_copy_of_itself(mut row: rust.TraitRow<str>) needs { rust.Rust } {
+    row.clone_from(row) // refused: aliased_call_arguments
+}
+
+fn a_copy_borrows_too() -> u64 needs { rust.Rust } {
+    let one = "one".clone()
+    let (from, to) = (rust.TraitLabel.new(one), rust.TraitLabel.new("two"))
+    defer to.release()
+    to.clone_from(from)
+    from.release()
+    one.push("!") // refused: live_view
+    to.text().len()
+}

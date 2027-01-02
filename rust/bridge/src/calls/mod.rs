@@ -1,7 +1,16 @@
 //! Functions that call a closure of Blood's while they run: every way to take one, and everything that crosses.
 
+pub mod called;
+pub mod described;
 pub mod given;
+pub mod by_trait;
+pub mod handed;
+pub mod in_type;
+pub mod lends;
+pub mod more;
+pub mod systems;
 pub mod values;
+pub mod waits;
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
@@ -298,6 +307,18 @@ impl<'t> Part<'t> {
 }
 
 impl Bag {
+    pub(crate) fn slice(&self) -> &[Item] {
+        &self.items
+    }
+
+    pub(crate) fn slice_mut(&mut self) -> &mut [Item] {
+        &mut self.items
+    }
+
+    pub(crate) fn into_vec(self) -> Vec<Item> {
+        self.items
+    }
+
     pub fn new() -> Bag {
         Bag { items: Vec::new() }
     }

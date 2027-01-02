@@ -1,0 +1,34 @@
+/// A function of Rust that gives `!` is one that gives nothing, and does not come back.
+namespace rust_tests.values
+
+test "a function that gives ! does not come back" {
+    provide { std.test.TrapChild, std.os.Libc, rust.Rust } {
+        for way in 0u64..5 {
+            let (status, said) = std.test.child_report() {
+                match way {
+                    0 => { rust.never_back(.Some(7)) }
+                    1 => { rust.never_back(.None) }
+                    2 => {
+                        let done = rust.NeverDone.new("a failure")
+                        done.fail([1, 2])
+                        // For Blood the code goes on here.
+                        done.release()
+                    }
+                    3 => { rust.NeverDone.new("a failure").finish() }
+                    _ => { rust.never_awaited("a failure") }
+                }
+                std.os.eprint("it is back") ?? ()
+            }?
+            let (want, why): (u8, str) = match way {
+                0 => (7, "")
+                1 => (101, "no way back")
+                2 => (101, "a failure [1, 2]")
+                3 => (101, "a failure at the end")
+                _ => (101, "a failure")
+            }
+            assert std.sys.wait_exit(status) is .Code(code) && code == want
+            std.test.assert_msg(said.contains(why), said)
+            std.test.assert_msg(!said.contains("it is back"), said)
+        }
+    }
+}

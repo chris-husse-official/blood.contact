@@ -1,6 +1,8 @@
 //! Closures of Blood's that outlive the call they came with: in an object, on another thread, on many at once.
 #![cfg_attr(blood, blood::keeps_any)]
 
+pub mod paths;
+
 use rayon::prelude::*;
 use std::sync::Arc;
 use std::thread;

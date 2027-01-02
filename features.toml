@@ -3,11 +3,12 @@
 #
 # status   yes      works. `test` is a test in Blood or of the driver that shows it
 #          no       could be supported, and is not. `test` is `rust/missing/<id>.rs`, which has to be refused
-#          never    Blood itself has to change first
+#          never    Blood itself has to change first. `test` may be a line of `rust/refused/` that the compiler refuses
 #          unknown  nobody has tried
 #          A feature with parts (`part_of`) has no status here: it is counted from them, and `mark` if only some work.
 # out      instead of a status: nobody wants it, and why
-# needs    the mark without which it does not work
+# needs    the mark without which it does not work. An import has no marks, so it does not have the feature
+# import   why an import does not have it either, though it needs no mark in a bridge
 # driver   the module of the driver that does it, `blood` the one of the compiler or of std
 # crates   who uses it or needs it, as far as it was looked for
 # issue    written by whoever has tried to build it and could not, with what was tried. Nobody else makes one
@@ -46,10 +47,10 @@ driver = "driver/src/marks.rs"
 
 [async.poll]
 rust = "fn poll_read(cx: &mut Context<'_>, ..) -> Poll<..>"
-status = "no"
-why = "`Context` and `Poll` are no kinds. Of no use without futures in Blood."
-test = "rust/missing/async.poll.rs"
-driver = "driver/src/kinds/operation/take.rs"
+status = "yes"
+why = "A function that waits, like an `async` one: Blood gives no `Context`. What it takes it is lent or may copy, as it is asked more than once."
+test = "rust/src/waits/pinned_tests.blood: a function that is asked until it is ready"
+driver = "driver/src/kinds/poll/take.rs"
 blood = "blood-fork/compiler/rustimport/call.blood"
 
 [async.runtime]
@@ -72,17 +73,19 @@ crates = ["datafusion", "opendal"]
 
 [async.sink]
 rust = "impl Sink<T> for X"
-status = "unknown"
-why = "`SinkExt` should go the way of `StreamExt`; nobody has tried."
+status = "yes"
+why = "With `traits = [SinkExt]` of the library: `send` waits, and `start_send` starts it."
+test = "rust/src/waits/listed_tests.blood: a sink takes values of Blood's"
 driver = "driver/src/subset/instances.rs"
 blood = "blood-fork/compiler/rustimport/call.blood"
 
 [async.spawn]
 rust = "tokio::spawn(future) from Blood"
-status = "no"
-why = "Takes a future; `start_` is the way for functions of the crate."
-driver = "driver/src/kinds/operation/parameters.rs"
-blood = "blood-fork/compiler/rustimport/operation.blood"
+status = "yes"
+why = "A closure with a state, which runs when the runtime asks for its value: `spawn(move state, { move state => .. })`. What `F::Output` is, Blood says."
+test = "rust/src/waits/spawned_tests.blood: a closure is spawned"
+driver = "driver/src/kinds/closure/waits.rs"
+blood = "blood-fork/compiler/rustimport/closure_kept.blood"
 
 [async.stream]
 rust = "impl Stream for X"
@@ -105,18 +108,17 @@ crates = ["datafusion"]
 
 [closure.async]
 rust = "f: impl AsyncFn(u64) -> u8"
-status = "no"
-why = "No code for `AsyncFn` in the driver."
-test = "rust/missing/closure.async.rs"
-driver = "driver/src/kinds/closure/bounds.rs"
+status = "yes"
+test = "rust/src/calls/waits_tests.blood: an async closure"
+driver = "driver/src/kinds/closure/waits.rs"
 blood = "blood-fork/compiler/rustimport/closures.blood"
 
 [closure.by_trait]
 rust = "R: Replacer, impl<F: FnMut(&str) -> String> Replacer for F"
-status = "no"
-why = "A bound that is not Fn itself is not seen as a closure; the mark would have to say it."
-test = "rust/missing/closure.by_trait.rs"
-driver = "driver/src/kinds/closure/bounds.rs"
+status = "yes"
+why = "A mark says it where a text would do as well: `with = [replace(R = FnMut)]`."
+test = "rust/src/calls/by_trait_tests.blood: a closure for a trait of the crate"
+driver = "driver/src/kinds/closure/by_trait.rs"
 blood = "blood-fork/compiler/rustimport/closures.blood"
 crates = ["regex"]
 
@@ -168,11 +170,10 @@ crates = ["dashmap", "indexmap", "lru", "quick_cache", "slotmap"]
 
 [closure.fn_pointer]
 rust = "f: fn(u64) -> u64"
-status = "no"
-why = "A pointer has no room for what a closure captures. A function of Blood that captures nothing could be one."
-test = "driver/tests/closures.rs: closures_that_are_more_than_that"
-driver = "driver/src/kinds/closure/take.rs"
-blood = "blood-fork/compiler/rustimport/closures.blood"
+status = "yes"
+test = "rust/src/calls/more_tests.blood: a function pointer"
+driver = "driver/src/kinds/closure_kept/pointed.rs"
+blood = "blood-fork/compiler/rustimport/closure_kept.blood"
 
 [closure.gets_borrowing_object]
 rust = "f: impl FnMut(Row<'_>)"
@@ -183,17 +184,17 @@ blood = "blood-fork/compiler/rustimport/closures.blood"
 
 [closure.gets_generic_object]
 rust = "f: impl FnMut(&mut Caller<'_, T>)"
-status = "no"
-why = "`T.Ref` and `T.Mut` of Blood have no type parameters yet. Decided by the renderer, not by the driver."
+status = "yes"
+test = "rust/src/lend/generic_tests.blood: a closure gets a generic object"
 driver = "driver/src/kinds/closure/take.rs"
 blood = "blood-fork/compiler/rustimport/lent.blood"
 crates = ["petgraph", "wasmtime"]
 
 [closure.gets_mut_slice]
 rust = "f: impl FnMut(&mut [u64])"
-status = "no"
-why = "Could cross as `Places` does for a result."
-test = "driver/tests/closures.rs: what_closures_cannot_get_or_give"
+status = "yes"
+why = "As `Rust.Places`. Not inside of an `Option`: Blood cannot change what a borrowed one holds."
+test = "rust/src/calls/handed_tests.blood: a closure changes a slice in place"
 driver = "driver/src/kinds/closure/take.rs"
 blood = "blood-fork/compiler/rustimport/closures.blood"
 
@@ -203,6 +204,7 @@ status = "yes"
 test = "rust/src/calls/calls_tests.blood: objects that are lent"
 driver = "driver/src/kinds/closure/take.rs"
 blood = "blood-fork/compiler/rustimport/closures.blood"
+crates = ["bevy"]
 
 [closure.gets_owned_object]
 rust = "f: impl FnOnce(Conn)"
@@ -227,44 +229,77 @@ driver = "driver/src/kinds/object/closure.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
 
 [closure.given_holds_lent]
-rust = "-> impl Fn that holds a closure lent by Blood"
-status = "no"
-why = "The closure of Blood ends with the call."
-test = "driver/tests/closures.rs: a_result_that_keeps_a_closure"
-driver = "driver/src/kinds/object/closure.rs"
+rust = "fn f(g: impl Fn(A) -> R) -> impl Fn(A) -> R, -> Held<'a>"
+status = "yes"
+why = "Blood gives the closure away, with a state, as if the bound said `'static`."
+test = "rust/src/unnamed/unnamed_tests.blood: a closure of Blood's in what a function gives"
+driver = "driver/src/kinds/closure/bounds.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
 
 [closure.gives_borrow]
 rust = "f: impl Fn(&Row) -> &str, sort_by_key(|x| &x.name)"
-status = "no"
-why = "The driver says that Blood cannot promise to keep it. Function types of Blood have a `from`, so the language seems to be enough (language.md:44)."
-test = "driver/tests/closures.rs: what_closures_cannot_get_or_give"
 driver = "driver/src/kinds/closure/take.rs"
 blood = "blood-fork/compiler/rustimport/closures.blood"
 crates = ["dashmap", "wasmtime"]
 
+[closure.gives_borrow.argument]
+rust = "f: impl Fn(&Row) -> &str"
+part_of = "closure.gives_borrow"
+status = "yes"
+why = "A part of what it gets, from a closure that captures nothing. A `FnOnce` that Rust keeps, too."
+test = "rust/src/calls/lends_tests.blood: what a closure lends is what the function lends"
+driver = "driver/src/kinds/closure/lent.rs"
+blood = "blood-fork/compiler/rustimport/closures.blood"
+
+[closure.gives_borrow.captured]
+rust = "f: impl Fn(&Row) -> &str, a closure that captures"
+part_of = "closure.gives_borrow"
+status = "never"
+why = "A function type of Blood cannot say that its result borrows from its arguments and not from what it captures."
+test = "driver/tests/closures.rs: closures_that_give_a_borrow"
+driver = "driver/src/kinds/closure/lent.rs"
+blood = "blood-fork/compiler/rustimport/closures.blood"
+issue = "tasks/blood-issues/closure.gives_borrow.captured.md"
+
+[closure.gives_borrow.kept]
+rust = "f: Box<dyn Fn(&Row) -> &str>"
+part_of = "closure.gives_borrow"
+status = "never"
+why = "As closure.gives_borrow.captured: the answer could be a part of the state, which Rust ends."
+test = "driver/tests/closures.rs: closures_that_give_a_borrow"
+driver = "driver/src/kinds/closure/lent.rs"
+blood = "blood-fork/compiler/rustimport/closures.blood"
+issue = "tasks/blood-issues/closure.gives_borrow.captured.md"
+
+[closure.gives_borrow.static]
+rust = "f: impl Fn(u64) -> &'static str"
+part_of = "closure.gives_borrow"
+status = "yes"
+why = "A constant."
+test = "rust/src/calls/lends_tests.blood: a closure gives what is always there"
+driver = "driver/src/kinds/closure/lent.rs"
+blood = "blood-fork/compiler/rustimport/closures.blood"
+
 [closure.gives_copy_object]
 rust = "f: impl Fn(Id) -> Id, a Copy object"
-status = "no"
-why = "Bug 20 of status.md: refused, since only Rust reads its bytes. The table in bridge.md:126 says yes."
+status = "yes"
+test = "rust/src/calls/handed_tests.blood: a closure gives an object that is Copy"
 driver = "driver/src/kinds/closure/take.rs"
 blood = "blood-fork/compiler/rustimport/closures.blood"
 
 [closure.gives_future]
 rust = "f: impl Fn(u64) -> impl Future<Output = u8>"
-status = "no"
-why = "Blood has no value that is a future. A closure that may wait, run on a thread, stands for it by hand."
-test = "rust/missing/closure.gives_future.rs"
-driver = "driver/src/kinds/closure/take.rs"
+status = "yes"
+test = "rust/src/calls/waits_tests.blood: a closure whose answer is a future"
+driver = "driver/src/kinds/closure/waits.rs"
 blood = "blood-fork/compiler/rustimport/closures.blood"
 crates = ["quick_cache"]
 
 [closure.gives_open]
 rust = "f: impl Fn() -> R, R: IntoResponse"
-status = "no"
-why = "Blood has to know the types of a closure; `R` is open."
-test = "driver/tests/closures.rs: one_type_parameter_for_several_closures"
-driver = "driver/src/kinds/closure/take.rs"
+status = "yes"
+test = "rust/src/calls/waits_tests.blood: a closure that gives any type with a trait"
+driver = "driver/src/subset/fills.rs"
 blood = "blood-fork/compiler/rustimport/closures.blood"
 
 [closure.gives_owned]
@@ -300,9 +335,11 @@ blood = "blood-fork/compiler/rustimport/closures.blood"
 [closure.in_type.generic]
 rust = "extract_if<F>(f: F) -> ExtractIf<F>"
 part_of = "closure.in_type"
-status = "no"
-why = "The driver could choose the box for `F`."
-driver = "driver/src/kinds/closure/take.rs"
+status = "yes"
+why = "Needs a `pub type` with a box in the place of the closure."
+import = "The `pub type` for it needs a mark."
+test = "rust/src/calls/in_type_tests.blood: an iterator that has a closure in its type"
+driver = "driver/src/kinds/closure/in_type.rs"
 blood = "blood-fork/compiler/rustimport/closures.blood"
 crates = ["indexmap", "petgraph", "smallvec"]
 
@@ -339,19 +376,17 @@ blood = "blood-fork/compiler/rustimport/closure_kept.blood"
 [closure.kept.clone_mut]
 rust = "F: FnMut() + Clone + 'static"
 part_of = "closure.kept"
-status = "no"
-why = "Two copies would change one state."
-test = "driver/tests/closures.rs: closures_that_are_more_than_that"
-driver = "driver/src/kinds/closure_kept/take.rs"
+status = "yes"
+test = "rust/src/calls/more_tests.blood: copies of a closure that changes its state"
+driver = "driver/src/kinds/closure_kept/runtime.rs"
 blood = "blood-fork/compiler/rustimport/closure_kept.blood"
 
 [closure.kept.copy]
 rust = "F: Fn() + Copy + 'static"
 part_of = "closure.kept"
-status = "no"
-why = "The state has to be ended, and a Copy type has no end."
-test = "driver/tests/closures.rs: closures_that_are_more_than_that"
-driver = "driver/src/kinds/closure_kept/take.rs"
+status = "yes"
+test = "rust/src/calls/more_tests.blood: copies of a closure that is kept"
+driver = "driver/src/kinds/closure_kept/make.rs"
 blood = "blood-fork/compiler/rustimport/closure_kept.blood"
 
 [closure.kept.fn]
@@ -371,7 +406,7 @@ why = "Not for a T that serde reads."
 test = "e2e/kept/src/kept_tests.blood: values of any type on the threads of rayon"
 driver = "driver/src/kinds/closure_kept/take.rs"
 blood = "blood-fork/compiler/rustimport/closure_kept.blood"
-crates = ["petgraph", "quick_cache"]
+crates = ["bevy", "petgraph", "quick_cache"]
 
 [closure.kept.once]
 rust = "kept FnOnce, runs once or never"
@@ -383,17 +418,23 @@ blood = "blood-fork/compiler/rustimport/closure_kept.blood"
 
 [closure.lent_static]
 rust = "f: &'static dyn Fn()"
+status = "yes"
+test = "rust/src/calls/more_tests.blood: a closure that Rust has for ever"
+driver = "driver/src/kinds/closure_kept/take.rs"
+blood = "blood-fork/compiler/rustimport/closure_kept.blood"
+
+[closure.lent_in_object]
+rust = "fn telling(mut self, f: Option<&'a dyn Fn(u8)>) -> Options<'a>"
 status = "no"
-why = "Lent for ever: the closure would have to be leaked."
-test = "driver/tests/closures.rs: closures_that_live_too_long"
-driver = "driver/src/kinds/closure_lent/take.rs"
-blood = "blood-fork/compiler/rustimport/closure_lent.blood"
+why = "Blood lends a closure for the call only. This one stays in the object, which would have to borrow from the closure."
+test = "rust/missing/closure.lent_in_object.rs"
+driver = "driver/src/kinds/closure/take.rs"
 
 [closure.named_lifetime]
 rust = "fn f<'a>(x: &'a str, f: impl Fn(&'a str))"
-status = "no"
-why = "Blood cannot be told which lifetime the argument has. Leave it out."
-test = "driver/tests/closures.rs: what_closures_cannot_get_or_give"
+status = "yes"
+why = "For a bound. A `dyn` whose arguments have a lifetime with a name is refused."
+test = "rust/src/calls/handed_tests.blood: a closure gets what lives as long as an argument"
 driver = "driver/src/kinds/closure/bounds.rs"
 blood = "blood-fork/compiler/rustimport/closures.blood"
 
@@ -407,19 +448,25 @@ crates = ["arrayvec", "dashmap", "datafusion", "indexmap", "lru", "petgraph", "q
 
 [closure.one_param_for_several]
 rust = "fn f<F: Fn()>(a: F, b: F)"
-status = "no"
-why = "Two closures of Blood would need one type."
-test = "driver/tests/closures.rs: one_type_parameter_for_several_closures"
-driver = "driver/src/kinds/closure/bounds.rs"
+status = "yes"
+test = "rust/src/calls/more_tests.blood: two closures of one type"
+driver = "driver/src/kinds/closure/make.rs"
 blood = "blood-fork/compiler/rustimport/closures.blood"
+
+[closure.open_parameters]
+rust = "impl<F: FnMut(A), A: Param> System<fn(A)> for F"
+status = "yes"
+test = "rust/src/calls/systems_tests.blood: a closure gets what the mark says"
+driver = "driver/src/kinds/closure/by_trait.rs"
+blood = "blood-fork/compiler/rustimport/closures.blood"
+crates = ["bevy"]
 
 [closure.other_bound]
 rust = "F: Fn() + Debug, F: Fn() + Other"
-status = "no"
-why = "A closure of Blood has Send, Sync and Clone, and no other trait."
-test = "driver/tests/closures.rs: closures_that_are_more_than_that"
-driver = "driver/src/kinds/closure/bounds.rs"
-blood = "blood-fork/compiler/rustimport/closures.blood"
+status = "yes"
+test = "rust/src/calls/more_tests.blood: a closure that is equal and hashed"
+driver = "driver/src/kinds/closure_kept/pointed.rs"
+blood = "blood-fork/compiler/rustimport/closure_kept.blood"
 
 [closure.panic_inside]
 rust = "a panic of Rust in a call that a closure makes"
@@ -455,24 +502,28 @@ blood = "blood-fork/compiler/rustimport/closures.blood"
 
 [const.associated]
 rust = "impl X { pub const ALL: u32 = 7; }"
-status = "no"
-why = "Only items that are functions are looked at. It is not even in `skipped`: the one thing that is left out without a word."
-test = "rust/missing/const.associated.rs"
-driver = "driver/src/subset/methods.rs"
+status = "yes"
+why = "`X.ALL()`. One that cannot cross is an error, or in `skipped`, as a method is."
+import = "An import has types and functions only."
+test = "rust/src/fixed/fixed_tests.blood: constants of a type"
+driver = "driver/src/subset/constant.rs"
+blood = "blood-fork/compiler/rustimport/render.blood"
 
 [const.free]
 rust = "pub const MAX: u32 = 7;"
-status = "no"
-why = "`expose` takes a struct, an enum or a function. A function without parameters could be made of it."
-test = "rust/missing/const.free.rs"
-driver = "driver/src/marks.rs"
+status = "yes"
+why = "`rust.MAX()`, a function without parameters. An object is a new one each time, and a long array a slice."
+import = "An import has types and functions only."
+test = "rust/src/fixed/fixed_tests.blood: constants of a module"
+driver = "driver/src/subset/constant.rs"
+blood = "blood-fork/compiler/rustimport/render.blood"
 crates = ["petgraph", "tantivy"]
 
 # ---- crate
 
 [crate.allocator]
 rust = "#[global_allocator] static A: .."
-why = "Works natively, refused on wasm32."
+why = "On wasm32 both sides take from one memory."
 driver = "driver/src/main.rs"
 
 [crate.allocator.native]
@@ -485,26 +536,31 @@ driver = "driver/src/main.rs"
 [crate.allocator.wasm32]
 rust = "a global allocator, wasm32"
 part_of = "crate.allocator"
-status = "no"
-why = "Both sides share one heap there."
-test = "driver/tests/wasm.rs: own_allocator_is_refused"
-driver = "driver/src/main.rs"
+status = "yes"
+why = "Blood's allocator leaves out the pages that another one took."
+test = "driver/tests/wasm.rs: own_allocator_in_the_same_memory"
+driver = "driver/src/wrappers/allocator.rs"
 
 [crate.build_script]
 rust = "build.rs, proc macros, C code"
-status = "unknown"
-why = "Cargo runs them as ever; no test of ours names it."
+status = "yes"
+why = "Cargo runs them as ever. The view names what a script reads. A static library in C comes along. A shared one has to be named in `package.blood`."
+test = "rust/src/crates/crates_tests.blood: a source, a cfg and a variable of the build script"
+driver = "cargo-blood/src/sources.rs"
 
 [crate.cfg]
 rust = "#[cfg(unix)] pub fn f()"
-status = "unknown"
-why = "The driver runs after cfg; the view holds for one target. No test of a gate shows it."
+status = "yes"
+why = "The view holds for one target, and has what `cfg` leaves there."
+test = "rust/src/crates/crates_tests.blood: what is only there for another target"
+driver = "driver/src/main.rs"
 
 [crate.ctor]
 rust = "#[ctor] fn start(), inventory, linkme"
-status = "no"
-why = "The linker takes nothing out of a static library that nobody asks for. `cargo blood build` could keep those objects."
-driver = "driver/src/main.rs"
+status = "yes"
+why = "Every `#[used]` static with a section of its own is in the program, as in one of Rust's. `inventory` and `ctor` also on wasm32; a list by section, as `linkme` has it, is none there in Rust either."
+test = "rust/src/crates/crates_tests.blood: what runs before main in a crate that nobody calls"
+driver = "driver/src/registered.rs"
 crates = ["opendal"]
 
 [crate.dependency]
@@ -523,8 +579,10 @@ driver = "driver/src/main.rs"
 
 [crate.features]
 rust = "[features] parallel = [\"rayon\"]"
-status = "unknown"
-why = "Chosen in Cargo.toml of the bridge; Blood cannot choose. No test of a gate shows it."
+status = "yes"
+why = "Chosen in Cargo.toml of the bridge, or with `cargo blood build --features`. Not in `package.blood`: Blood does not run cargo."
+test = "driver/tests/crates.rs: features_are_chosen_as_with_cargo"
+driver = "cargo-blood/src/main.rs"
 crates = ["indexmap", "ropey", "smallvec"]
 
 [crate.indirect]
@@ -537,8 +595,9 @@ crates = ["petgraph"]
 
 [crate.no_std]
 rust = "#![no_std]"
-status = "unknown"
-why = "No test found."
+status = "yes"
+why = "The wrappers bring `std` along, with its allocator and its panics."
+test = "driver/tests/crates.rs: crate_without_std"
 driver = "driver/src/wrappers/runtime.rs"
 
 [crate.several]
@@ -551,18 +610,36 @@ driver = "driver/src/main.rs"
 
 [dyn.by_blood]
 rust = "Box<dyn Plugin> implemented in Blood"
-status = "no"
-why = "A table of functions of Blood as a value of Rust: what closures have for one method, for several."
-driver = "driver/src/kinds/object/take.rs"
+status = "yes"
+import = "The mark of the trait asks for it."
+why = "`Rust.BoxPlugin.new(move state, { state => .. }, ..)`, a function for each method that the trait does not do itself. Not for a trait with a method that has parameters for types, or that takes `self` by value."
+test = "rust/src/dynamic/dynamic_tests.blood: a trait of rust that blood implements"
+driver = "driver/src/kinds/object/implemented.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
 crates = ["datafusion", "typst"]
 
 [dyn.coerce]
 rust = "TermQuery -> Box<dyn Query>, &TermQuery -> &dyn Query"
-status = "no"
-why = "Needs a constructor for each exposed type with the trait, and a wrapper for each at a `&dyn Trait`."
-test = "rust/missing/dyn.coerce.rs"
-driver = "driver/src/kinds/object/take.rs"
+why = "By a function that is called after the type, for each exposed type with the trait."
+driver = "driver/src/kinds/object/dynamic.rs"
+
+[dyn.coerce.generic]
+rust = "Stack<T> -> Box<dyn Shape>"
+part_of = "dyn.coerce"
+status = "yes"
+why = "The box need not say that there are values of `T` in it: Blood lets none into a type of Rust's that borrows or has to stay on its thread. What the trait asks of the values, the `pub type` has to ask, too."
+test = "rust/src/dynamic/dynamic_tests.blood: a type with values of Blood in a box"
+driver = "driver/src/kinds/object/dynamic.rs"
+blood = "blood-fork/compiler/rustimport/element.blood"
+
+[dyn.coerce.object]
+rust = "TermQuery -> Box<dyn Query>, &TermQuery -> &dyn Query"
+part_of = "dyn.coerce"
+status = "yes"
+why = "By a function that is called after the type: `Rust.BoxQuery.from_term_query(move query)`. `Arc` and `Rc` as well. A `Copy` type only into a box, as it has no place in Rust that could be lent."
+import = "The box for it would need a name, and Blood makes up none in an import yet."
+test = "rust/src/dynamic/dynamic_tests.blood: a box with any type of a trait"
+driver = "driver/src/kinds/object/dynamic.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
 crates = ["datafusion", "tantivy"]
 
@@ -683,9 +760,10 @@ crates = ["datafusion", "opendal"]
 [fn.async.start_borrows]
 rust = "async fn guard<'a>(c: &'a Cache) -> Guard<'a>"
 part_of = "fn.async"
-status = "no"
-why = "An operation does not borrow what its function was given."
-test = "driver/tests/futures.rs: futures_in_the_view"
+status = "yes"
+needs = "blood::block_on"
+why = "Also from a text, a slice or a `&mut` of an object, and with an argument that borrows itself. Not from a `&mut` slice: type.slice.mut.same_param."
+test = "rust/src/waits/borrows_tests.blood: an operation gives what borrows from its object"
 driver = "driver/src/kinds/operation/parameters.rs"
 blood = "blood-fork/compiler/rustimport/operation.blood"
 crates = ["quick_cache"]
@@ -693,28 +771,38 @@ crates = ["quick_cache"]
 [fn.async.start_lent_closure]
 rust = "an async function with a lent closure, started"
 part_of = "fn.async"
-status = "no"
-why = "The closure ends with the call."
-test = "driver/tests/futures.rs: closures_that_are_lent_to_a_call_that_waits"
-driver = "driver/src/kinds/operation/parameters.rs"
+status = "yes"
+test = "rust/src/waits/lent_tests.blood: an operation has a closure that changes its state"
+driver = "driver/src/kinds/operation/closures.rs"
 blood = "blood-fork/compiler/rustimport/operation.blood"
 
 [fn.async.start_makes_t]
 rust = "async fn make<T: Default>() -> T, started"
 part_of = "fn.async"
-status = "no"
-why = "Rust knows how to make a `T` for as long as a call lasts."
-driver = "driver/src/kinds/operation/parameters.rs"
+status = "yes"
+why = "The future says which type it makes wherever it is polled, and where it is dropped."
+test = "rust/src/waits/makes_tests.blood: an operation makes values"
+driver = "driver/src/kinds/element/make.rs"
 blood = "blood-fork/compiler/rustimport/operation.blood"
 
 [fn.async.start_not_send]
 rust = "a future that is not Send"
 part_of = "fn.async"
-status = "no"
-why = "An operation moves between the threads of the runtime. A local one would need another form of `spawn`."
-test = "driver/tests/futures.rs: types_that_are_not_send_in_a_crate_without_warnings"
+status = "yes"
+test = "rust/src/waits/local_tests.blood: an operation stays on its thread"
+driver = "driver/src/kinds/operation/local.rs"
+blood = "blood-fork/compiler/rustimport/operation.blood"
+
+[fn.async.start_looks_at_t]
+rust = "async fn find(&self, key: &K) -> Option<&V>, started"
+part_of = "fn.async"
+status = "yes"
+needs = "blood::block_on"
+why = "The started form takes the value itself, `start_find(move key)`, and ends it. A list of values, `&[T]`, has to be a `Vec<T>`."
+test = "rust/src/waits/borrows_tests.blood: an operation has the value that its function looks at"
 driver = "driver/src/kinds/operation/parameters.rs"
 blood = "blood-fork/compiler/rustimport/operation.blood"
+crates = ["quick_cache"]
 
 [fn.async.timeout]
 rust = "tokio::time::timeout -> wait_timeout"
@@ -792,8 +880,10 @@ crates = ["ropey"]
 [fn.hidden.beside_all]
 rust = "all other methods, and this one too"
 part_of = "fn.hidden"
-status = "no"
-why = "A list names everything or nothing: there is no `hidden = [..]` that adds to the rest."
+status = "yes"
+why = "`methods = [.., assert_integrity]` is every other method and this one."
+import = "The mark of the type lists the methods. What the crate hides from its documentation is left out."
+test = "rust/src/trusted/trusted_tests.blood: a method that the mark names beside all others"
 driver = "driver/src/subset/methods.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 crates = ["ropey"]
@@ -808,9 +898,9 @@ blood = "blood-fork/compiler/rustimport/render.blood"
 
 [fn.name_not_ascii]
 rust = "pub fn grüße()"
-status = "no"
-why = "A symbol of the linker is made of the name; it could be written in another form."
-test = "driver/tests/refusals.rs: names_that_are_no_symbol"
+status = "yes"
+why = "Each such letter is its number in Unicode, in every name: `rust.gr_fc_df_e()`. Blood has ASCII names alone."
+test = "rust/src/letters/letters_tests.blood: names with other letters"
 driver = "driver/src/subset/names.rs"
 blood = "blood-fork/compiler/rustimport/names.blood"
 
@@ -825,17 +915,17 @@ crates = ["opendal"]
 
 [fn.target_feature]
 rust = "#[target_feature(enable = \"avx2\")] pub fn sum(..)"
-status = "no"
-why = "Refused on the same line as `unsafe`. The wrapper could ask the processor first, or have the same features."
-test = "rust/missing/fn.target_feature.rs"
+status = "yes"
+why = "The wrapper asks the processor first, and panics if it lacks the feature. Not on targets for which std has no such question."
+test = "rust/src/trusted/trusted_tests.blood: a function for processors with a feature"
 driver = "driver/src/subset/callable.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 
 [fn.unsafe]
 rust = "pub unsafe fn get_unchecked(&self, i: usize) -> &T"
-status = "no"
-why = "Blood has `needs { std.Unsafe }`. Whether a rendered package may hold it, nobody has tried."
-test = "rust/missing/fn.unsafe.rs"
+status = "yes"
+why = "Needs `std.Unsafe` beside `rust.Rust`. Of a type of another crate only those that the mark names: `methods = [.., get_unchecked]`."
+test = "rust/src/trusted/trusted_tests.blood: unsafe methods that lend, change, call back and fail"
 driver = "driver/src/subset/callable.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 crates = ["arrayvec", "slotmap", "smallvec"]
@@ -860,11 +950,12 @@ crates = ["wasmtime"]
 [generics.bound.any.asked]
 rust = "fn is<T: Any>(x: T)"
 part_of = "generics.bound.any"
-status = "no"
-why = "Every Blood type would need an identity of its own in Rust."
-test = "driver/tests/generics.rs: types_that_are_told_apart"
-driver = "driver/src/told_apart.rs"
-blood = "blood-fork/compiler/rustimport/glue.blood"
+status = "yes"
+why = "With the mark `tells_types(16)`: so many types of Blood are types of their own, one more is a trap. Not what is `Copy`."
+test = "e2e/told/src/told_tests.blood: values that are kept by their types"
+driver = "driver/src/kinds/apart/mod.rs"
+blood = "blood-fork/compiler/rustimport/apart.blood"
+crates = ["bevy"]
 
 [generics.bound.any.kept]
 rust = "Box<dyn Any> with a T, mark `keeps_any`"
@@ -886,10 +977,11 @@ crates = ["arrayvec", "dashmap", "indexmap", "lru", "petgraph", "quick_cache", "
 
 [generics.bound.clone_linear]
 rust = "T: Clone for a Blood type with std.Ends"
-status = "no"
-why = "`Clone` is `std.Clone`, which Blood gives by structure. The bound would have to be shown as a trait that a user can implement."
-driver = "driver/src/erased/needs.rs"
-blood = "blood-fork/compiler/rustimport/glue.blood"
+status = "yes"
+why = "`std.Duplicate` says how it is copied. Objects of Rust have it, if they have `duplicate` and no type parameters."
+test = "rust/src/generics/copies_tests.blood: a container of values without Clone is copied"
+driver = "driver/src/erased/bounds.rs"
+blood = "blood-fork/std/ends.blood"
 crates = ["arrayvec", "lru", "slotmap"]
 
 [generics.bound.copy]
@@ -919,7 +1011,7 @@ crates = ["arrayvec", "dashmap", "indexmap", "lru", "petgraph", "quick_cache", "
 
 [generics.bound.equivalent]
 rust = "Q: Hash + Equivalent<K>, K: Borrow<Q>"
-why = "Shown with `Q = K` alone."
+why = "`Q = K` by itself, any other `Q` by the mark `like`."
 driver = "driver/src/subset/fills.rs"
 blood = "blood-fork/compiler/rustimport/glue.blood"
 crates = ["arrayvec", "indexmap", "quick_cache"]
@@ -927,11 +1019,12 @@ crates = ["arrayvec", "indexmap", "quick_cache"]
 [generics.bound.equivalent.other]
 rust = "map.get(&Pair { .. }) for tuple keys"
 part_of = "generics.bound.equivalent"
-status = "no"
-why = "Needs a relation between two parameters: a trait of Blood `equal to a K, and hashes like it`."
-test = "rust/missing/generics.bound.equivalent.other.rs"
-driver = "driver/src/subset/fills.rs"
-blood = "blood-fork/compiler/rustimport/glue.blood"
+status = "yes"
+needs = "expose(with = [..])"
+why = "`with = [get(Q = like)]` gives `map.get_like(pair)` for each type with `std.Equivalent<K>`. Not where the keys are `exact` numbers, nor by order (`Comparable`, a `BTreeMap`)."
+test = "rust/src/generics/likes_tests.blood: a key looked for by what is like it"
+driver = "driver/src/subset/like.rs"
+blood = "blood-fork/std/equivalent.blood"
 crates = ["arrayvec", "indexmap", "quick_cache"]
 
 [generics.bound.equivalent.same]
@@ -951,6 +1044,13 @@ driver = "driver/src/erased/bounds.rs"
 blood = "blood-fork/compiler/rustimport/glue.blood"
 crates = ["dashmap", "indexmap", "lru", "petgraph", "quick_cache"]
 
+[generics.bound.more_than_type]
+rust = "impl<K: Display> Debug for Cache<K>, fn sort(&mut self) where K: Ord"
+status = "no"
+why = "A method that asks for more than its type does. In Blood it would ask for that itself, and the values are told apart by what the type asks for."
+test = "driver/tests/imports.rs: bounds_of_the_impls"
+driver = "driver/src/reasons.rs"
+
 [generics.bound.ord]
 rust = "T: Ord"
 status = "yes"
@@ -961,7 +1061,7 @@ crates = ["arrayvec", "indexmap", "petgraph"]
 
 [generics.bound.own_trait]
 rust = "trait Node: Copy + Ord {} impl<T: Copy + Ord> Node for T {}"
-why = "Works if the trait follows from std traits that Blood has."
+why = "A trait that follows from those of std, that the bridge implements, or that Blood does."
 driver = "driver/src/erased/needs.rs"
 blood = "blood-fork/compiler/rustimport/glue.blood"
 crates = ["petgraph", "quick_cache", "regex", "slotmap"]
@@ -975,15 +1075,103 @@ driver = "driver/src/erased/needs.rs"
 blood = "blood-fork/compiler/rustimport/glue.blood"
 crates = ["petgraph"]
 
+[generics.bound.own_trait.by_bridge]
+rust = "impl<const N: usize, const P: usize> Pack for Any<N, P> where Self: Serialize"
+part_of = "generics.bound.own_trait"
+status = "yes"
+test = "rust/src/generics/implemented_tests.blood: a format with traits of its own"
+driver = "driver/src/erased/implemented.rs"
+blood = "blood-fork/compiler/rustimport/glue.blood"
+
 [generics.bound.own_trait.implemented]
 rust = "K: slotmap::Key, for a type of Blood"
 part_of = "generics.bound.own_trait"
+status = "yes"
+import = "The mark of the trait asks for it."
+why = "A trait marked `visible`, or `expose` on the `pub use` of another crate's, is a trait in Blood: `impl rust.Card for Mine`. Not an `unsafe` trait, as `slotmap::Key` is."
+test = "rust/src/generics/own_traits_tests.blood: a trait of rust that a type of blood implements"
+driver = "driver/src/kinds/own_trait/take.rs"
+blood = "blood-fork/compiler/rustimport/own_trait.blood"
+crates = ["bevy", "quick_cache", "regex", "slotmap"]
+
+[generics.bound.own_trait.associated]
+rust = "trait Step { type Out; const SIZE: usize; }"
+part_of = "generics.bound.own_trait"
 status = "no"
-why = "A trait of the crate needs a counterpart in Blood with a function for each method, as serde has."
-test = "rust/missing/generics.bound.own_trait.implemented.rs"
-driver = "driver/src/erased/needs.rs"
-blood = "blood-fork/compiler/rustimport/glue.blood"
-crates = ["quick_cache", "regex", "slotmap"]
+why = "Rust fixes a type and a constant when it compiles, for all types of Blood at once, and a trait of Blood has neither. The bridge can write a trait with a parameter in place of the type: `generics.bound.own_trait.gives_parameter`."
+issue = "tasks/issues/generics.bound.own_trait.associated.md"
+test = "rust/missing/generics.bound.own_trait.associated.rs"
+driver = "driver/src/kinds/own_trait/take.rs"
+blood = "blood-fork/compiler/rustimport/own_trait.blood"
+crates = ["bevy"]
+
+[generics.bound.own_trait.calls_object]
+rust = "trait Plugin { fn build(&self, app: &mut App); }, where Blood's `build` calls a method of it"
+part_of = "generics.bound.own_trait"
+status = "never"
+why = "A function of a trait has no `needs` in Blood, so it cannot call the library: rust/refused/src/generics.blood. It can keep an object and give it back. A closure can call one."
+test = "rust/src/generics/helped_traits_tests.blood: a trait that takes and gives objects"
+driver = "driver/src/kinds/own_trait/take.rs"
+blood = "blood-fork/compiler/rustimport/own_trait.blood"
+crates = ["bevy"]
+issue = "tasks/blood-issues/generics.bound.own_trait.calls_object.md"
+
+[generics.bound.own_trait.data]
+rust = "trait Tagged { fn tags(&self) -> Vec<String>; fn put(&mut self, x: Object) -> Result<u32, String>; }"
+part_of = "generics.bound.own_trait"
+status = "yes"
+why = "What a closure can take and give."
+test = "rust/src/generics/helped_traits_tests.blood: a trait that takes and gives lists and data"
+driver = "driver/src/kinds/own_trait/take.rs"
+blood = "blood-fork/compiler/rustimport/own_trait.blood"
+crates = ["regex"]
+
+[generics.bound.own_trait.gives_borrow]
+rust = "trait Lender { fn name(&self) -> &str; fn longer<'a>(&'a self, x: &'a str) -> &'a str; }"
+part_of = "generics.bound.own_trait"
+status = "yes"
+why = "A text, a slice of numbers or an object, and an `Option` of these, of `self` or what has its lifetime. The checker holds each `impl` to that."
+test = "rust/src/generics/helped_traits_tests.blood: a trait that lends what a value has"
+driver = "driver/src/kinds/own_trait/take.rs"
+blood = "blood-fork/compiler/rustimport/own_trait.blood"
+
+[generics.bound.own_trait.gives_parameter]
+rust = "trait Stage<O> { fn run(&mut self, text: &str) -> O; }, which takes no O"
+part_of = "generics.bound.own_trait"
+status = "yes"
+why = "The call says which type it is, as for a default. With it a bridge gives Blood a trait that has a type in it, `type Out`."
+test = "rust/src/generics/associated_tests.blood: a trait with a type in it, by way of a parameter"
+driver = "driver/src/kinds/own_trait/make.rs"
+blood = "blood-fork/compiler/rustimport/own_trait.blood"
+
+[generics.bound.own_trait.gives_static]
+rust = "trait Kind { fn kind(&self) -> &'static str; }"
+part_of = "generics.bound.own_trait"
+status = "never"
+why = "Blood has `from {}` for a function, and not for one of a trait."
+test = "rust/missing/generics.bound.own_trait.gives_static.rs"
+driver = "driver/src/kinds/own_trait/take.rs"
+blood = "blood-fork/compiler/rustimport/own_trait.blood"
+issue = "tasks/blood-issues/generics.bound.own_trait.gives_static.md"
+
+[generics.bound.own_trait.parameters]
+rust = "trait Weighter<K, V> { fn weight(&self, key: &K, value: &V) -> u64; }"
+part_of = "generics.bound.own_trait"
+status = "yes"
+why = "At most two, which are types, and for other type parameters of the same function or type. A type of Blood has one `impl` of it."
+test = "rust/src/generics/traits_with_types_tests.blood: a trait with the types of other parameters"
+driver = "driver/src/kinds/own_trait/need.rs"
+blood = "blood-fork/compiler/rustimport/own_trait.blood"
+crates = ["quick_cache"]
+
+[generics.bound.own_trait.without_value]
+rust = "trait Message { fn name() -> String; fn first() -> Self; }, asked as M::name()"
+part_of = "generics.bound.own_trait"
+status = "yes"
+why = "The call says which type it is for, as for a default. Code that Rust keeps may ask it with the mark `tells_types`."
+test = "rust/src/generics/without_value_tests.blood: a function of a trait without a value"
+driver = "driver/src/kinds/own_trait/make.rs"
+blood = "blood-fork/compiler/rustimport/own_trait.blood"
 
 [generics.bound.partial_ord]
 rust = "T: PartialOrd"
@@ -995,9 +1183,10 @@ crates = ["arrayvec", "indexmap", "petgraph"]
 
 [generics.bound.pointer]
 rust = "T: fmt::Pointer, LowerHex"
-status = "no"
-why = "No counterpart in the table."
-test = "driver/tests/generics.rs: a_text_for_a_trait_of_a_library"
+status = "yes"
+needs = "an impl for Any<N, P>"
+why = "Blood has one text for a value and no such trait. The bridge says how the trait follows from one that the type of Blood implements."
+test = "rust/src/generics/traits_of_std_tests.blood: values of blood in other bases"
 driver = "driver/src/erased/needs.rs"
 blood = "blood-fork/compiler/rustimport/glue.blood"
 
@@ -1057,9 +1246,10 @@ blood = "blood-fork/compiler/rustimport/glue.blood"
 
 [generics.bound.with_argument]
 rust = "T: Add<T>, T: Sum<T>, T: PartialOrd<u8>"
-status = "no"
-why = "Only the traits of the table `TRAITS` have a counterpart in Blood."
-test = "driver/tests/generics.rs: bounds_with_arguments_that_no_value_has"
+status = "yes"
+needs = "an impl for Any<N, P>"
+why = "Blood has no traits for operators. The bridge says how the trait follows from one that the type of Blood implements. One `impl` of it for a bridge: all types of Blood are one there."
+test = "rust/src/generics/traits_of_std_tests.blood: a sum of values of blood"
 driver = "driver/src/erased/needs.rs"
 blood = "blood-fork/compiler/rustimport/glue.blood"
 crates = ["petgraph"]
@@ -1085,16 +1275,18 @@ crates = ["arrayvec", "smallvec"]
 [generics.const.array_impl]
 rust = "impl<const N: usize> From<[T; N]> for X"
 part_of = "generics.const"
-status = "no"
-why = "A trait for an array of any length has no single instance."
+status = "yes"
+needs = "expose(with = [..])"
+test = "rust/src/generics/picks_tests.blood: an impl for arrays of any length"
 driver = "driver/src/subset/instances.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 
 [generics.const.open]
 rust = "any N, chosen in Blood"
 part_of = "generics.const"
-status = "no"
-why = "Code for each N is made when the bridge is built; Blood would have to ask for instances."
+status = "never"
+why = "A type parameter of Blood is a type and never a number, and the length of an array is written out. The mark picks the numbers, `with = [take(N = 4)]`."
+issue = "tasks/blood-issues/generics.const.open.md"
 test = "driver/tests/generics.rs: refusals"
 driver = "driver/src/subset/chosen.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
@@ -1133,7 +1325,7 @@ status = "yes"
 test = "driver/tests/generics.rs: free_functions"
 driver = "driver/src/kinds/element/take.rs"
 blood = "blood-fork/compiler/rustimport/element.blood"
-crates = ["arrayvec", "crossbeam-channel", "dashmap", "indexmap", "lru", "petgraph", "quick_cache", "slotmap", "smallvec", "wasmtime"]
+crates = ["arrayvec", "bevy", "crossbeam-channel", "dashmap", "indexmap", "lru", "petgraph", "quick_cache", "slotmap", "smallvec", "wasmtime"]
 
 [generics.method_own]
 rust = "fn beside<U: Ord>(&self, a: U, b: U) -> U"
@@ -1144,9 +1336,9 @@ blood = "blood-fork/compiler/rustimport/element.blood"
 
 [generics.name_twice]
 rust = "pub type Both<U> = All<U>, with fn put<U>(..) in All<T>"
-status = "no"
-why = "Left out: two parameters with one name. The driver could rename one; the bridge can name it otherwise in the alias."
-test = "driver/tests/generics.rs: a_type_parameter_that_is_there_twice"
+status = "yes"
+why = "The second is `U2`."
+test = "rust/src/generics/picks_tests.blood: a parameter of the method with the name of one of its type"
 driver = "driver/src/erased/names.rs"
 blood = "blood-fork/compiler/rustimport/element.blood"
 
@@ -1160,7 +1352,7 @@ blood = "blood-fork/compiler/rustimport/element.blood"
 rust = "an object of Rust as a key"
 part_of = "generics.object_as_value"
 status = "never"
-why = "Traits of Blood are pure, and a call of Rust is not. Concluded from status.md; no test."
+why = "Traits of Blood are pure, and a call of Rust is not. rust/refused/src/generics.blood has the use."
 driver = "driver/src/kinds/element/take.rs"
 blood = "blood-fork/compiler/rustimport/element.blood"
 
@@ -1203,10 +1395,10 @@ crates = ["petgraph"]
 [generics.picked.lender]
 rust = "the result borrows from what the picked type borrows"
 part_of = "generics.picked"
-status = "no"
-why = "A picked borrow lives for the call; it would need a lifetime of its own."
-driver = "driver/src/subset/chosen.rs"
-blood = "blood-fork/compiler/rustimport/render.blood"
+status = "yes"
+why = "The borrow has a lifetime of its own, or the one that a bound wants for it, as `&'a Store: Into<Context<'a>>` does."
+test = "rust/src/lend/picked_tests.blood: what a store lends through a context"
+driver = "driver/src/subset/fills.rs"
 crates = ["wasmtime"]
 
 [generics.picked.named]
@@ -1219,23 +1411,45 @@ driver = "driver/src/subset/chosen.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 crates = ["datafusion", "indexmap", "opendal", "regex", "ropey", "slotmap", "tantivy", "wasmtime"]
 
+[generics.picked.trait_method]
+rust = "trait Layered { fn layer<L: Layer>(&mut self, l: L) }, traits = [Layered], with = [layer(L = Retry)]"
+part_of = "generics.picked"
+status = "yes"
+needs = "expose(with = [..])"
+why = "For one `impl` it is `layer_retry`, for several `layer_u8_retry`. The picks of one method are all for the `impl` or all for the method."
+test = "rust/src/forms/picked_tests.blood: what a method of a trait takes is picked"
+driver = "driver/src/subset/instances.rs"
+crates = ["bevy"]
+
 [generics.picked.tuple]
 rust = "with = [load(P = (u32, u32))]"
 part_of = "generics.picked"
-status = "no"
-why = "The grammar of the mark takes the name of a type, and `&` of it."
-test = "driver/tests/extensions.rs: types_that_the_mark_cannot_pick"
-driver = "driver/src/subset/chosen.rs"
+status = "yes"
+needs = "expose(with = [..])"
+test = "rust/src/generics/picks_tests.blood: tuples that the mark picks"
+driver = "driver/src/marks/picked.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
-crates = ["wasmtime"]
+crates = ["bevy", "wasmtime"]
+
+[generics.picked.visible_type]
+rust = "with = [..] on a type or a function marked `visible`"
+part_of = "generics.picked"
+status = "yes"
+needs = "visible(with = [..])"
+test = "rust/src/generics/own_picks_tests.blood: a visible type with a method for each type that the mark picks"
+driver = "driver/src/marks.rs"
+blood = "blood-fork/compiler/rustimport/render.blood"
+crates = ["bevy"]
 
 [generics.rust_type]
 rust = "never::<Instant>(), a type of Rust as T"
-status = "no"
-why = "An object has no way into generic code of Rust; an instance would be made when the bridge is built."
-driver = "driver/src/kinds/element/take.rs"
-blood = "blood-fork/compiler/rustimport/element.blood"
-crates = ["crossbeam-channel", "petgraph"]
+status = "yes"
+needs = "expose(with = [..])"
+why = "The instance is made when the bridge is built: `never_instant()`."
+test = "rust/src/generics/picks_tests.blood: a type of Rust in generic code of another crate"
+driver = "driver/src/subset/chosen.rs"
+blood = "blood-fork/compiler/rustimport/render.blood"
+crates = ["bevy", "crossbeam-channel", "petgraph"]
 
 [generics.several]
 rust = "pub type Map<K, V>"
@@ -1247,9 +1461,9 @@ crates = ["dashmap", "indexmap", "lru", "petgraph", "quick_cache"]
 
 [generics.type.marked]
 rust = "#[blood::visible] pub struct Q<T>(Vec<T>)"
-status = "no"
-why = "`visible` does not take a type with parameters; `expose` on a `pub type` does."
-test = "driver/tests/refusals.rs: types_that_cannot_be_visible"
+status = "yes"
+why = "The same as a `pub type` of it with its own bounds. A number as a parameter needs a `pub type`."
+test = "rust/src/generics/marked_tests.blood: a generic type with a mark of its own"
 driver = "driver/src/marks.rs"
 blood = "blood-fork/compiler/rustimport/element.blood"
 
@@ -1270,6 +1484,13 @@ status = "yes"
 test = "driver/tests/generics.rs: parameters_that_need_no_choice"
 driver = "driver/src/subset/fills.rs"
 blood = "blood-fork/compiler/rustimport/call.blood"
+
+[impl_arg.as_ref.not_text]
+rust = "p: impl AsRef<Path>, for a path that is not UTF-8"
+status = "no"
+why = "A text stands for it. `std.path.OsPath` could, as it does for a `&Path`."
+test = "driver/tests/view.rs: expose_without_a_list_accounts_for_every_method"
+driver = "driver/src/subset/fills.rs"
 
 [impl_arg.into]
 rust = "x: impl Into<String>"
@@ -1301,6 +1522,14 @@ why = "The type of the items is known by its bound only. A list of texts would d
 test = "rust/missing/impl_arg.iterator.bound.rs"
 driver = "driver/src/subset/fills.rs"
 
+[impl_arg.iterator.borrowed]
+rust = "x: impl IntoIterator<Item = Word<'a>>"
+part_of = "impl_arg.iterator"
+status = "no"
+why = "As `type.object.vec.borrowed`: a list of objects that borrow stands for it."
+test = "rust/missing/impl_arg.iterator.borrowed.rs"
+driver = "driver/src/subset/fills.rs"
+
 [impl_arg.iterator.into]
 rust = "x: impl IntoIterator<Item: Into<Width>>"
 part_of = "impl_arg.iterator"
@@ -1320,11 +1549,12 @@ driver = "driver/src/subset/fills.rs"
 [impl_arg.iterator.lazy]
 rust = "an iterator of Blood, asked one by one"
 part_of = "impl_arg.iterator"
-status = "no"
-why = "Needs an erased iterator in Rust that calls `next` of Blood."
-test = "rust/missing/impl_arg.iterator.lazy.rs"
-driver = "driver/src/subset/fills.rs"
-blood = "blood-fork/compiler/rustimport/call.blood"
+status = "yes"
+why = "As a `Rust.BoxIterator`, which Blood makes with `new` of a state and a closure for `next`. For an `impl IntoIterator`, which a list stands for, the mark picks a box with a name: `with = [fill(I = _), fill(I = Asked)]`."
+import = "The mark of the function picks the box."
+test = "rust/src/dynamic/dynamic_tests.blood: an iterator of blood where a list would do"
+driver = "driver/src/kinds/object/implemented.rs"
+blood = "blood-fork/compiler/rustimport/object.blood"
 crates = ["smallvec"]
 
 [impl_arg.iterator.list]
@@ -1338,9 +1568,9 @@ blood = "blood-fork/compiler/rustimport/call.blood"
 [impl_arg.iterator.object]
 rust = "x: impl IntoIterator<Item = Row>, for an object"
 part_of = "impl_arg.iterator"
-status = "no"
-why = "A list of objects that are given away has no form yet."
-test = "rust/missing/impl_arg.iterator.object.rs"
+status = "yes"
+why = "A list of the objects, which Rust gets for good."
+test = "rust/src/unnamed/unnamed_tests.blood: objects that are given away where an iterator would do"
 driver = "driver/src/subset/fills.rs"
 
 [impl_arg.library_trait]
@@ -1361,11 +1591,12 @@ crates = ["arrayvec", "indexmap", "ropey", "smallvec"]
 
 [impl_arg.read_write]
 rust = "r: impl Read, io::copy<R: Read, W: Write>"
-status = "no"
-why = "No counterpart of `Read` and `Write` in Blood for a value of its own. An object can be picked by `with`."
-test = "driver/tests/refusals.rs: types_that_cannot_be_exposed"
-driver = "driver/src/subset/fills.rs"
-blood = "blood-fork/compiler/rustimport/call.blood"
+status = "yes"
+import = "The box for it would need a name, and Blood makes up none in an import yet."
+why = "As `Rust.BoxRead` and `Rust.BoxWrite`, made of an object that has the trait, or of closures in Blood. Not `Read + Seek`: a trait object has one trait."
+test = "rust/src/dynamic/dynamic_tests.blood: a reader and a writer of blood"
+driver = "driver/src/kinds/object/dynamic.rs"
+blood = "blood-fork/compiler/rustimport/object.blood"
 
 [impl_arg.to_string]
 rust = "x: impl ToString / Display"
@@ -1379,14 +1610,14 @@ blood = "blood-fork/compiler/rustimport/call.blood"
 [impl_result.closure]
 rust = "fn adder(n: u64) -> impl Fn(u64) -> u64"
 status = "yes"
-why = "If the crate has an alias for the box."
+why = "Into the box that the crate has an alias for, or else one that the driver names."
 test = "rust/src/calls/given_tests.blood: a closure that Rust gives"
 driver = "driver/src/kinds/object/closure.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
 
 [impl_result.iterator]
 rust = "fn words(&self) -> impl Iterator<Item = &str>"
-why = "Needs a name: a `pub type` for the box."
+why = "In a box: one with a `pub type`, or one that the driver gives a name inside of the type with the method."
 driver = "driver/src/kinds/object/boxed.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
 crates = ["dashmap", "datafusion", "opendal", "petgraph", "tantivy", "wasmtime"]
@@ -1400,30 +1631,41 @@ driver = "driver/src/kinds/object/boxed.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
 crates = ["dashmap"]
 
+[impl_result.iterator.hidden]
+rust = "fn into_keys(self) -> impl Iterator<Item = K>, which owns values of V as well"
+part_of = "impl_result.iterator"
+status = "yes"
+why = "The type in Blood does not say that there are values of `V` in it, and need not: none of them borrows or has to stay on its thread. Not for a `T` that serde writes, which is lent for the call."
+test = "rust/src/unnamed/unnamed_tests.blood: values of Blood that the type of a result does not say"
+driver = "driver/src/kinds/object/boxed.rs"
+blood = "blood-fork/compiler/rustimport/element.blood"
+
 [impl_result.iterator.of_t]
 rust = "-> impl Iterator<Item = &T> with T of Blood"
 part_of = "impl_result.iterator"
-status = "no"
-why = "An alias with parameters is not found for it."
-test = "driver/tests/returned.rs: closures_that_hold_what_blood_gave"
-driver = "driver/src/kinds/object/boxed.rs"
+status = "yes"
+why = "Of values that it gives, or that it borrows."
+test = "rust/src/unnamed/unnamed_tests.blood: iterators without a name over values of Blood"
+driver = "driver/src/given.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
 crates = ["dashmap", "petgraph", "quick_cache"]
 
 [impl_result.iterator.unnamed]
 rust = "the same without an alias"
 part_of = "impl_result.iterator"
-status = "no"
-why = "Left out; the driver could make up a name."
-test = "driver/tests/returned.rs: closures_that_stay_without_a_name"
-driver = "driver/src/kinds/object/boxed.rs"
+status = "yes"
+import = "Blood makes up no names in an import yet."
+why = "The driver makes up a name inside of the type with the method, or of `Rust`: `Bag.GivenIter`."
+test = "rust/src/unnamed/unnamed_tests.blood: iterators without a name over objects"
+driver = "driver/src/given.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
 crates = ["datafusion", "opendal", "petgraph", "tantivy", "wasmtime"]
 
 [impl_result.other]
 rust = "-> impl Display, impl Error"
-status = "unknown"
-why = "`named Box` is looked for with any trait; no test for other traits was found."
+status = "yes"
+why = "In a box as well. Blood gets what that has by the traits of std: the text of an `impl Display`, say."
+test = "rust/src/unnamed/unnamed_tests.blood: something with a text"
 driver = "driver/src/kinds/object/boxed.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
 
@@ -1431,26 +1673,27 @@ blood = "blood-fork/compiler/rustimport/object.blood"
 
 [lifetime.borrowed_argument]
 rust = "IndexSet<&str>: a container of borrows from Blood"
-status = "no"
-why = "As `lifetime.links_params`, for a value of a type parameter."
+status = "yes"
+why = "Under a `pub type` with a lifetime, filled by its own methods. The container then borrows from everything that was put into it."
+test = "rust/src/lend/stored_tests.blood: a set of texts that stay Blood's"
 driver = "driver/src/borrows.rs"
-blood = "blood-fork/compiler/rustimport/lent.blood"
+blood = "blood-fork/compiler/rustimport/borrow.blood"
 crates = ["indexmap"]
 
 [lifetime.bound_outlives]
 rust = "fn f<'a, 'b: 'a>(..)"
-status = "no"
-why = "Refused whenever a lifetime has a bound. Most could be turned into sources of the result."
-test = "driver/tests/refusals.rs: lifetimes_that_cannot_cross"
+status = "yes"
+why = "What outlives is one more source of the result. `'a: 'static` is refused: Blood cannot promise it."
+test = "rust/src/lend/stored_tests.blood: a lifetime that outlives another"
 driver = "driver/src/borrows.rs"
-blood = "blood-fork/compiler/rustimport/lent.blood"
+blood = "blood-fork/compiler/rustimport/borrow.blood"
 crates = ["arrayvec", "lru", "petgraph", "smallvec", "tantivy"]
 
 [lifetime.bound_sized]
 rust = "fn count(self) where Self: Sized, for a type with a lifetime"
-status = "no"
-why = "`Self` names the type and with it the lifetime, so this is taken for a bound on that. `Sized` says nothing about lifetimes: to look past it would do. Most methods of `Iterator` have it."
-test = "rust/missing/lifetime.bound_sized.rs"
+status = "yes"
+why = "`Sized` says nothing about lifetimes."
+test = "rust/src/unnamed/unnamed_tests.blood: a place that may be empty, lent to be changed"
 driver = "driver/src/borrows.rs"
 
 [lifetime.elided]
@@ -1480,27 +1723,43 @@ crates = ["datafusion", "tantivy", "typst"]
 
 [lifetime.impl_for_some]
 rust = "impl Display for One<'static>"
-status = "no"
-why = "A trait that holds for some lifetimes only is left out, since Blood cannot see which."
-test = "driver/tests/lifetimes.rs: traits_for_some_lifetimes"
-driver = "driver/src/generic.rs"
-blood = "blood-fork/compiler/rustimport/lent.blood"
+status = "yes"
+needs = "a `pub type` with these lifetimes"
+why = "`pub type Fixed = One<'static>;` is what has the trait, and no value with a shorter lifetime is one. Of a type that Blood knows for every lifetime such a trait is left out."
+test = "rust/src/lend/forever_tests.blood: a trait that holds for what stays alone"
+driver = "driver/src/marks.rs"
 
 [lifetime.invariant]
 rust = "fn put(x: &Cell<&'a str>, y: &'a str)"
-status = "no"
-why = "As `lifetime.links_params`."
-test = "driver/tests/lifetimes.rs: lifetimes_that_one_parameter_links_for_another"
+why = "Blood has to know everyone who can look into the cell afterwards."
 driver = "driver/src/borrows.rs"
-blood = "blood-fork/compiler/rustimport/lent.blood"
+blood = "blood-fork/compiler/rustimport/borrow.blood"
+
+[lifetime.invariant.own]
+rust = "struct Pins<'a>(RefCell<Vec<&'a str>>); fn pin(&self, text: &'a str)"
+part_of = "lifetime.invariant"
+status = "yes"
+why = "The object has the cell for itself, also through private fields. Blood passes it as `mut`."
+test = "rust/src/lend/stored_tests.blood: a cell that keeps texts"
+driver = "driver/src/borrows.rs"
+blood = "blood-fork/compiler/rustimport/borrow.blood"
+
+[lifetime.invariant.shared]
+rust = "struct Pins<'a>(Rc<RefCell<Vec<&'a str>>>); fn pin(&self, text: &'a str)"
+part_of = "lifetime.invariant"
+status = "never"
+why = "Another object can lead to the same cell, and would not borrow from the text: the checker of Blood has no name for a lifetime that two objects share."
+test = "driver/tests/refusals.rs: borrowed_types_that_link_two_parameters"
+driver = "driver/src/borrows.rs"
+blood = "blood-fork/compiler/rustimport/borrow.blood"
 
 [lifetime.links_params]
 rust = "fn add(&mut self, name: &'a Name) in impl<'a> Names<'a>"
-status = "no"
-why = "Blood follows a borrow that is stored into a `mut` argument (compiler/own/scope_escape_tests.blood). Whether that is enough for an object, nobody has tried."
-test = "driver/tests/refusals.rs: lifetimes_that_link_two_parameters"
+status = "yes"
+why = "The object borrows from the argument from then on, however the call ends."
+test = "rust/src/lend/stored_tests.blood: texts that an object keeps"
 driver = "driver/src/borrows.rs"
-blood = "blood-fork/compiler/rustimport/lent.blood"
+blood = "blood-fork/compiler/rustimport/borrow.blood"
 crates = ["crossbeam-channel", "petgraph"]
 
 [lifetime.of_type]
@@ -1521,11 +1780,10 @@ crates = ["dashmap", "indexmap", "lru", "petgraph", "quick_cache", "regex", "slo
 
 [lifetime.static_param]
 rust = "fn keep(name: &'static str)"
-status = "no"
-why = "A text of Blood that lives for ever is a literal; the type does not say it. A copy that is never freed would do."
-test = "driver/tests/refusals.rs: lifetimes_that_cannot_cross"
-driver = "driver/src/borrows.rs"
-blood = "blood-fork/compiler/rustimport/lent.blood"
+status = "yes"
+why = "A text, or a slice of numbers: Rust gets a copy that nobody frees, one for each text, however often it comes. An object, a struct and a list of texts for `'static` are refused."
+test = "rust/src/lend/forever_tests.blood: texts that Rust keeps for ever"
+driver = "driver/src/kinds/forever/mod.rs"
 crates = ["datafusion", "opendal", "tantivy", "wasmtime"]
 
 [lifetime.static_result]
@@ -1544,19 +1802,34 @@ blood = "blood-fork/compiler/rustimport/lent.blood"
 crates = ["datafusion", "indexmap"]
 
 [lifetime.value_of_blood]
+rust = "fn f<T: 'a>(x: &'a T) -> .. 'a"
+
+[lifetime.value_of_blood.back]
 rust = "fn f<T: 'a>(x: &'a T) -> &'a T"
+part_of = "lifetime.value_of_blood"
+status = "yes"
+why = "The caller gets the value that it has lent itself, by which argument it is. The result is a `&` of a value or of several in a row, also in an `Option`, a `Result` or a tuple."
+test = "rust/src/lend/back_tests.blood: the larger of two values"
+driver = "driver/src/kinds/element/back.rs"
+blood = "blood-fork/compiler/rustimport/back.blood"
+
+[lifetime.value_of_blood.kept]
+rust = "fn iter<T>(x: &[T]) -> Iter<'_, T>"
+part_of = "lifetime.value_of_blood"
 status = "no"
-why = "Refused where the value of Blood is lent for the call alone."
+why = "An object of Rust's would hold addresses of copies that are gone after the call."
 test = "driver/tests/generics.rs: results_that_borrow_from_a_value"
-driver = "driver/src/kinds/element/take.rs"
-blood = "blood-fork/compiler/rustimport/lent.blood"
+driver = "driver/src/borrows.rs"
+issue = "tasks/blood-issues/lifetime.value_of_blood.kept.md"
 
 # ---- macro
 
 [macro.attribute]
 rust = "#[tokio::main], #[async_trait]"
-status = "unknown"
-why = "Expanded as derive is, but no test has one on an exposed item."
+status = "yes"
+why = "The bridge sees what the macro makes, whether the mark is above it or below."
+test = "rust/src/crates/crates_tests.blood: a function with the attribute of a procedural macro"
+driver = "driver/src/marks.rs"
 
 [macro.derive]
 rust = "#[derive(Clone, Serialize)]"
@@ -1594,12 +1867,13 @@ blood = "blood-fork/compiler/rustimport/render.blood"
 
 [method.deref]
 rust = "list.get(0) through Deref<Target = [T]>"
-status = "no"
-why = "`methods = [..]` knows the methods of the type and of its traits, not those behind `Deref`."
-test = "rust/missing/method.deref.rs"
-driver = "driver/src/subset/receiver.rs"
+status = "yes"
+import = "The mark of the type lists the methods."
+why = "By name in methods = [..], or in with = [get(I = usize)] for a type that exposes all it has. deref itself is a method of the trait: traits = [Deref, DerefMut]."
+test = "rust/src/lend/behind_tests.blood: a list behind a type has its methods there"
+driver = "driver/src/subset/behind.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
-crates = ["quick_cache", "smallvec"]
+crates = ["bevy", "quick_cache", "smallvec"]
 
 [method.mut]
 rust = "fn push(&mut self, x: T)"
@@ -1611,27 +1885,27 @@ crates = ["arrayvec", "crossbeam-channel", "dashmap", "datafusion", "indexmap", 
 
 [method.of_copy.lends]
 rust = "fn as_str(&self) -> &str on a Copy type"
-status = "no"
-why = "Blood holds a Copy object by its bytes, and would lend a copy that ends with the call."
-test = "driver/tests/refusals.rs: results_borrowed_from_a_copy_type"
-driver = "driver/src/subset/borrowed.rs"
-blood = "blood-fork/compiler/rustimport/lent.blood"
+status = "yes"
+why = "A text or a list in the result is a copy, as Blood has the object by its bytes. What goes on reading it, as an iterator, is refused, and so is a `&mut`."
+test = "rust/src/held/copied_lends_tests.blood: a text and lists of an object that is copied"
+driver = "driver/src/kinds/object/lends.rs"
+blood = "blood-fork/compiler/rustimport/object.blood"
 crates = ["arrayvec"]
 
 [method.pin_self]
 rust = "fn poll_next(self: Pin<&mut Self>, cx: &mut Context)"
-status = "no"
-why = "`Pin` is no kind of the driver; for `Unpin` types the wrapper could make one."
-test = "rust/missing/method.pin_self.rs"
-driver = "driver/src/subset/receiver.rs"
+status = "yes"
+why = "As `&mut self`. A type that is not `Unpin` needs a `pub type` for its `Pin<Box<X>>`, which then has the method."
+test = "rust/src/waits/pinned_tests.blood: what must not move stays in its box"
+driver = "driver/src/kinds/pin/take.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 
 [method.rc_self]
 rust = "fn acquire_owned(self: Arc<Self>)"
-status = "no"
-why = "`Arc<Object>` is no kind that crosses, as a parameter neither. An alias `pub type Shared = Arc<X>` gives the object, but not the methods that take it whole."
-test = "rust/missing/method.rc_self.rs"
-driver = "driver/src/subset/receiver.rs"
+status = "yes"
+why = "Of a pub type Shared = Arc<X>, or an Rc or a Box: it has the methods of X that take it as self, and X has them not."
+test = "rust/src/lend/behind_tests.blood: what is shared has the methods that take it as it is"
+driver = "driver/src/subset/behind.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 
 [method.ref]
@@ -1667,11 +1941,10 @@ blood = "blood-fork/compiler/rustimport/render.blood"
 [method.value.of_data.mut]
 rust = "fn grow(&mut self) on data"
 part_of = "method.value.of_data"
-status = "no"
-why = "Rust would change a copy that Blood never sees again."
-test = "driver/tests/refusals.rs: changes_of_data"
-driver = "driver/src/subset/methods.rs"
-blood = "blood-fork/compiler/rustimport/render.blood"
+status = "yes"
+test = "rust/src/shapes/changed_tests.blood: data of any size that Rust changes"
+driver = "driver/src/kinds/place/make.rs"
+blood = "blood-fork/compiler/rustimport/call.blood"
 
 # ---- module
 
@@ -1721,14 +1994,18 @@ issue = "https://github.com/anomalyco/blood/issues/9073"
 rust = "a == b for two objects"
 status = "never"
 why = "Traits of Blood are pure, and a call of Rust is not: `==` goes through `std.Eq`. It is `a.eq(b)`."
+test = "rust/refused/src/generics.blood: ace == other"
 driver = "driver/src/traits.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 crates = ["arrayvec", "indexmap", "petgraph", "ropey"]
+issue = "tasks/blood-issues/generics.bound.own_trait.calls_object.md"
 
 [operator.equal_other_type]
 rust = "IndexMap<K, V, S1> == IndexMap<K, V, S2>"
-status = "no"
-why = "One impl fits for every `S2`; the mark looks at one for each header."
+status = "yes"
+needs = "`with = [eq(other = Fast)]`, with a `pub type Fast`"
+why = "`a.eq_fast(b)`. Without that, `eq` is for two of the same type."
+test = "rust/src/for_std/for_std_tests.blood: two types of one struct are compared"
 driver = "driver/src/subset/instances.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 crates = ["indexmap"]
@@ -1765,19 +2042,28 @@ crates = ["datafusion", "indexmap"]
 [operator.order]
 rust = "a < b for two objects"
 status = "never"
-why = "Traits of Blood are pure, and a call of Rust is not: `<` goes through `std.Ord`."
+why = "Traits of Blood are pure, and a call of Rust is not: `<` goes through `std.Ord`. It is `a.cmp(b)` or `a.partial_cmp(b)`."
+test = "rust/refused/src/generics.blood: ace < other"
 driver = "driver/src/traits.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
+issue = "tasks/blood-issues/generics.bound.own_trait.calls_object.md"
 
 # ---- panic
 
 [panic.abort]
-rust = "panic = \"abort\""
+rust = "[profile.release] panic = \"abort\""
+status = "yes"
+why = "`cargo blood build` compiles the crate with unwinding all the same, so a panic is a trap of Blood that cleans up."
+test = "rust/src/geom/panic_tests.blood: panic_traps_cleanly"
+driver = "cargo-blood/src/main.rs"
+blood = "blood-fork/compiler/rustimport/call.blood"
+
+[panic.abort_by_flag]
+rust = "RUSTFLAGS = \"-Cpanic=abort\""
 status = "no"
-why = "Refused, since a trap could not clean up. The program would end at the panic."
+why = "Refused, since a trap could not clean up: the program would end at the panic. The flag holds for the dependencies as well, and comes after those of `cargo blood build`."
 test = "driver/tests/refusals.rs: panics_have_to_unwind"
 driver = "driver/src/main.rs"
-blood = "blood-fork/compiler/rustimport/call.blood"
 
 [panic.in_rust]
 rust = "panic!() in an exposed function"
@@ -1805,17 +2091,32 @@ blood = "blood-fork/compiler/rustimport/call.blood"
 [panic.payload]
 rust = "the text of the panic for Blood, and going on"
 status = "never"
-why = "A trap of Blood ends the program or the task; there is no catch for one."
+why = "A panic is a trap, and a trap ends the program, also out of a task that is joined. Blood has no catch for one."
+test = "rust/src/calls/ends_tests.blood: a panic in a task that is joined"
 driver = "driver/src/wrappers/runtime.rs"
 blood = "blood-fork/compiler/rustimport/call.blood"
 
 [panic.stack_overflow]
 rust = "endless recursion in Rust"
-status = "no"
-why = "Ends the program without a word, as in Rust. Data that is too deep is a trap."
-test = "rust/src/nested/nested_tests.blood: too_deep_results_trap"
+why = "Ends the program, as in Rust. Data that is too deep is a trap."
 driver = "driver/src/wrappers/runtime.rs"
-blood = "blood-fork/compiler/rustimport/call.blood"
+
+[panic.stack_overflow.blood_thread]
+rust = "endless recursion on a thread of Blood"
+part_of = "panic.stack_overflow"
+status = "yes"
+why = "With the report of Blood that its own recursion gets."
+test = "rust/src/crates/overflow_tests.blood: endless recursion in Rust"
+driver = "driver/src/wrappers/runtime.rs"
+
+[panic.stack_overflow.rust_thread]
+rust = "std::thread::spawn(endless)"
+part_of = "panic.stack_overflow"
+status = "no"
+why = "Ends the program without a word. The report needs a second stack for the signal, which Blood gives to its own threads only, and Rust only where its own `main` runs."
+test = "rust/src/crates/overflow_tests.blood: endless recursion on a thread of Rust"
+driver = "driver/src/wrappers/runtime.rs"
+issue = "tasks/issues/panic.stack_overflow.rust_thread.md"
 
 # ---- result
 
@@ -1828,11 +2129,11 @@ driver = "driver/src/subset.rs"
 
 [result.error.borrowing_value]
 rust = "Result<(), Full<&'a str>>"
-status = "no"
-why = "A `catch` could keep it for longer than the argument lives. It crosses as its text; a copy of what it borrows would do."
-test = "driver/tests/extensions.rs: a_generic_error_with_a_name_for_some_parameters"
+status = "yes"
+why = "A `pub type` with a lifetime names it, and it comes in a `std.Result`, which the checker ties to the argument. Without a name only its text crosses."
+test = "rust/src/lend/failed_tests.blood: an error with a part of the argument"
 driver = "driver/src/kinds/outcome/take.rs"
-blood = "blood-fork/compiler/rustimport/outcome.blood"
+blood = "blood-fork/compiler/rustimport/given.blood"
 crates = ["arrayvec"]
 
 [result.error.boxed]
@@ -1846,18 +2147,18 @@ crates = ["regex"]
 
 [result.error.guard]
 rust = "Result<&V, Guard<'_, K, V>>"
-status = "no"
-why = "An object that borrows as an error. The gap `object-in-error` says \"an object\"; owned ones cross by now."
-test = "rust/missing/result.error.guard.rs"
+status = "yes"
+why = "The guard comes in a `std.Result`, tied to what it borrows from, and ends once."
+test = "rust/src/lend/failed_tests.blood: a guard as the error"
 driver = "driver/src/kinds/outcome/take.rs"
-blood = "blood-fork/compiler/rustimport/outcome.blood"
+blood = "blood-fork/compiler/rustimport/given.blood"
 crates = ["petgraph", "quick_cache"]
 
 [result.error.no_text]
 rust = "an error without Display and Debug that cannot cross"
-status = "no"
-why = "It has neither a form nor a text. Could be an error without a word."
-test = "driver/tests/refusals.rs: errors_that_have_no_text"
+status = "yes"
+why = "Its name is its text. So it is for one that has a text for some lifetimes only."
+test = "rust/src/lend/failed_tests.blood: an error without a word"
 driver = "driver/src/kinds/outcome/take.rs"
 blood = "blood-fork/compiler/rustimport/outcome.blood"
 
@@ -1872,10 +2173,10 @@ crates = ["opendal"]
 
 [result.error.source]
 rust = "std::error::Error::source(), a chain"
-status = "no"
-why = "Only the text of the error itself crosses; `Error` is not in the table of traits."
-driver = "driver/src/kinds/outcome/take.rs"
-blood = "blood-fork/compiler/rustimport/outcome.blood"
+status = "yes"
+why = "The method `causes` gives the texts of the whole chain, the nearest first. The objects in it stay in Rust: a `&dyn Error` has no type that Blood could name."
+test = "rust/src/lend/failed_tests.blood: what caused an error"
+driver = "driver/src/traits.rs"
 
 [result.error.text]
 rust = "an error of another crate, as its text"
@@ -1913,19 +2214,28 @@ crates = ["datafusion", "slotmap", "tantivy", "typst"]
 [serde.closure]
 rust = "f: impl Fn(T) beside T: Serialize"
 part_of = "serde"
-status = "no"
-why = "A closure can stand beside such a value, not be about it."
-test = "driver/tests/serde.rs: closures_and_values"
+status = "yes"
+test = "rust/src/calls/described_tests.blood: a closure makes what serde writes"
 driver = "driver/src/kinds/serde/take.rs"
-blood = "blood-fork/compiler/rustimport/serde.blood"
+blood = "blood-fork/compiler/rustimport/closures.blood"
 
 [serde.derive_of_data]
-rust = "#[derive(Serialize)] on data that crosses"
+rust = "#[derive(Serialize)] on data that crosses: to_json(&receipt)"
 part_of = "serde"
-status = "unknown"
-why = "Such data is a Blood type of its own; whether it has `std.Serde` was not looked at."
+status = "yes"
+needs = "expose(with = [..])"
+why = "In the form that the crate gives it, with all its attributes."
+test = "rust/src/generics/written_tests.blood: data that serde writes and reads as the crate says"
+driver = "driver/src/subset/chosen.rs"
+blood = "blood-fork/compiler/rustimport/render.blood"
+
+[serde.derive_of_data_inside]
+rust = "to_json(vec![receipt]), such data in a Blood value"
+part_of = "serde"
+status = "never"
+why = "`std.Serde` by structure would not know of `#[serde(rename)]`, and nobody would notice. By a call of Rust it is not pure, which a trait of Blood has to be."
 driver = "driver/src/kinds/serde/take.rs"
-blood = "blood-fork/compiler/rustimport/serde.blood"
+blood = "blood-fork/compiler/rustimport/plain.blood"
 
 [serde.in_container]
 rust = "Cache<T: Serialize> that saves itself"
@@ -1937,21 +2247,23 @@ blood = "blood-fork/std/rust/any_serde.blood"
 crates = ["slotmap"]
 
 [serde.inside_type]
-rust = "Vec<Option<T>>, (T, u8), &mut T"
+rust = "Vec<Option<T>>, (T, u8), &mut [T]"
 part_of = "serde"
-status = "no"
-why = "Such a value stands alone: Rust has a copy of it."
-test = "driver/tests/serde.rs: where_a_blood_value_cannot_stand"
+status = "yes"
+why = "By the glue, not by the faster way of a value that stands alone."
+test = "rust/src/generics/written_tests.blood: serde for values inside of something"
 driver = "driver/src/kinds/serde/take.rs"
 blood = "blood-fork/compiler/rustimport/serde.blood"
 
 [serde.object]
 rust = "serde_json::to_string(&map) for a type of Rust"
 part_of = "serde"
-status = "no"
-why = "An object has no `std.Serde`. One function for each type and direction could be made."
-driver = "driver/src/kinds/serde/take.rs"
-blood = "blood-fork/compiler/rustimport/serde.blood"
+status = "yes"
+needs = "expose(with = [..])"
+why = "A function for each type: `to_string_map(map)`."
+test = "rust/src/generics/written_tests.blood: a type of Rust that serde writes and reads"
+driver = "driver/src/subset/chosen.rs"
+blood = "blood-fork/compiler/rustimport/render.blood"
 crates = ["arrayvec", "slotmap", "smallvec"]
 
 [serde.object_inside]
@@ -1966,20 +2278,19 @@ crates = ["slotmap"]
 [serde.other_bounds]
 rust = "T: Serialize + Default"
 part_of = "serde"
-status = "no"
-why = "A value on this way has only what serde needs."
-test = "driver/tests/serde.rs: what_a_blood_value_has_not"
+status = "yes"
+why = "By the glue, as `serde.inside_type`."
+test = "rust/src/generics/written_tests.blood: serde beside other bounds"
 driver = "driver/src/kinds/serde/take.rs"
 blood = "blood-fork/compiler/rustimport/serde.blood"
 
 [serde.other_format]
 rust = "borsh::to_vec(&x), T: BorshSerialize"
 part_of = "serde"
-status = "no"
-why = "Only the traits of serde are in the table."
-test = "rust/missing/serde.other_format.rs"
-driver = "driver/src/kinds/serde/take.rs"
-blood = "blood-fork/compiler/rustimport/serde.blood"
+status = "yes"
+test = "rust/src/generics/implemented_tests.blood: a format with traits of its own"
+driver = "driver/src/erased/implemented.rs"
+blood = "blood-fork/compiler/rustimport/glue.blood"
 crates = ["arrayvec", "indexmap"]
 
 [serde.read]
@@ -1994,10 +2305,10 @@ crates = ["datafusion", "tantivy", "typst"]
 [serde.reader_kept]
 rust = "a handler that Rust keeps, and that reads T later"
 part_of = "serde"
-status = "no"
-why = "The reader would read a value of the type of some other call."
-test = "driver/tests/serde.rs: readers_that_are_kept"
-driver = "driver/src/makers.rs"
+status = "yes"
+why = "With the mark `tells_types(16)` and for a `'static` parameter, `T::default()` as well. Without the mark such a reader would read a value of the type of some other call, and is refused."
+test = "e2e/told/src/told_tests.blood: readers that Rust keeps, each for its type"
+driver = "driver/src/kinds/apart/runtime.rs"
 blood = "blood-fork/compiler/rustimport/serde.blood"
 
 [serde.write]
@@ -2013,17 +2324,19 @@ crates = ["datafusion", "tantivy", "typst"]
 
 [static.mut]
 rust = "pub static mut COUNT: u32"
-status = "no"
-why = "As `fn.unsafe`."
-test = "rust/missing/static.mut.rs"
-driver = "driver/src/marks.rs"
+status = "yes"
+why = "`rust.COUNT()` and `rust.set_COUNT(1)`, both as `fn.unsafe`."
+test = "rust/src/trusted/trusted_tests.blood: a static that changes"
+driver = "driver/src/subset/constant.rs"
+blood = "blood-fork/compiler/rustimport/render.blood"
 
 [static.shared]
 rust = "pub static LIMIT: AtomicU64"
-status = "no"
-why = "Neither mark takes a static."
-test = "rust/missing/static.shared.rs"
-driver = "driver/src/marks.rs"
+status = "yes"
+why = "`rust.LIMIT()` lends the one of the program for ever, or copies what cannot change. Of a `LazyLock` it is what is in it."
+test = "rust/src/fixed/fixed_tests.blood: a static is the one of the program"
+driver = "driver/src/subset/constant.rs"
+blood = "blood-fork/compiler/rustimport/render.blood"
 
 [static.thread_local]
 rust = "thread_local!(static N: Cell<u8>) inside the crate"
@@ -2044,7 +2357,7 @@ blood = "blood-fork/compiler/rustimport/render.blood"
 [target.other]
 rust = "macOS, Windows, arm64, a browser"
 status = "unknown"
-why = "Never run, as status.md says."
+why = "Not run: no such machine was there. In a browser only the page library of `e2e/wasm` ran, by hand, in Firefox 160."
 driver = "driver/src/main.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 
@@ -2057,17 +2370,19 @@ blood = "blood-fork/compiler/rustimport/render.blood"
 [target.wasm32.async_select]
 rust = "Rust.Pending.wait_any"
 part_of = "target.wasm32"
-status = "no"
-why = "Traps without threads, says status.md."
-driver = "driver/src/kinds/operation/shared.rs"
+status = "yes"
+why = "The runtime of the crate waits, and runs the operations meanwhile. With a time limit it looks again and again."
+test = "rust/src/waits/waits_tests.blood: the first of several"
+driver = "driver/src/kinds/operation/runtime.rs"
 blood = "blood-fork/compiler/rustimport/operation.blood"
 
 [target.wasm32.async_start]
 rust = "start_fetch(1)"
 part_of = "target.wasm32"
-status = "unknown"
-why = "status.md: started operations were not tried there."
-driver = "driver/src/kinds/operation/parameters.rs"
+status = "yes"
+why = "With a `spawn` that needs no threads: it keeps the futures, and `block_on` runs them all."
+test = "driver/tests/wasm.rs: operations_without_threads"
+driver = "driver/src/kinds/operation/runtime.rs"
 blood = "blood-fork/compiler/rustimport/operation.blood"
 
 [target.wasm32.async_wait]
@@ -2092,15 +2407,19 @@ blood = "blood-fork/compiler/rustimport/render.blood"
 rust = "a panic as a trap that can be cleaned up after"
 part_of = "target.wasm32"
 status = "no"
-why = "Rust for wasm32 aborts; with exceptions of wasm it could unwind."
-driver = "driver/src/main.rs"
+why = "Rust's `std` for wasm32 aborts, and the machine ends. With one that is built to unwind it works, as bridge.md says."
+test = "driver/tests/wasm.rs: a_panic_ends_the_machine"
+issue = "tasks/issues/target.wasm32.panic.md"
+driver = "driver/src/wrappers/runtime.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 
 [target.wasm32.threads]
 rust = "threads of Rust"
 part_of = "target.wasm32"
 status = "no"
-why = "Neither side has them there."
+why = "Blood has no target with a memory that threads share. Who asks for a thread gets an error."
+test = "driver/tests/wasm.rs: a_thread_is_an_error"
+issue = "tasks/blood-issues/target.wasm32.threads.md"
 driver = "driver/src/main.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 
@@ -2112,7 +2431,7 @@ status = "yes"
 test = "e2e/kept/src/kept_tests.blood: threads"
 driver = "driver/src/kinds/closure/make.rs"
 blood = "blood-fork/compiler/rustimport/closures.blood"
-crates = ["quick_cache", "typst"]
+crates = ["bevy", "quick_cache", "typst"]
 
 [thread.enter]
 rust = "get each thread of Blood ready"
@@ -2141,7 +2460,7 @@ blood = "blood-fork/compiler/rustimport/object.blood"
 [thread.mut_in_scope]
 rust = "scope.spawn(|| cache.iter().next()) with &mut of an object"
 status = "never"
-why = "A `fork` of Blood may not change what it captures."
+why = "A `fork` of Blood may not change what it captures, also if the `scope` waits for it: worker_violation, rust/refused/src/threads.blood. gaps.toml: changed-by-a-thread."
 driver = "driver/src/kinds/object/take.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
 crates = ["lru"]
@@ -2256,9 +2575,9 @@ crates = ["indexmap", "opendal"]
 
 [trait.clone_from]
 rust = "a.clone_from(&b)"
-status = "no"
-why = "The table gives `clone` alone."
-test = "rust/missing/trait.clone_from.rs"
+status = "yes"
+why = "Where the `impl` has one of its own. Any other does what `duplicate` does."
+test = "rust/src/traits/copies_tests.blood: a copy into an object ends what was there, once"
 driver = "driver/src/traits.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 crates = ["arrayvec", "smallvec"]
@@ -2274,8 +2593,9 @@ crates = ["arrayvec", "crossbeam-channel", "datafusion", "indexmap", "lru", "ope
 
 [trait.debug]
 rust = "#[derive(Debug)] -> {:?}"
-status = "no"
-why = "Only `Display` is in the table of traits; `to_debug` beside it would do."
+status = "yes"
+why = "It is `to_debug`, on data and objects alike."
+test = "rust/src/traits/texts_tests.blood: the text of an object for Debug"
 driver = "driver/src/traits.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 crates = ["arrayvec", "petgraph", "regex"]
@@ -2299,9 +2619,11 @@ crates = ["arrayvec", "crossbeam-channel", "dashmap", "datafusion", "indexmap", 
 
 [trait.for_std_type]
 rust = "impl From<Rope> for String; text == rope"
-status = "no"
-why = "Impls are looked for on the exposed type and a borrow of it; these are on `str`, `String`, `Vec`."
-driver = "driver/src/subset/instances.rs"
+status = "yes"
+import = "The mark of the type names the trait."
+why = "Functions of the exposed type, if its mark names the trait: `Rope.string_from(rope)`, `Rope.str_eq(text, rope)`. Types of std are nobody's to extend."
+test = "rust/src/for_std/for_std_tests.blood: a text and a number in front of an object"
+driver = "driver/src/subset/for_std.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 crates = ["ropey", "smallvec"]
 
@@ -2339,8 +2661,9 @@ crates = ["smallvec"]
 [trait.listed.associated_const]
 rust = "trait Mark { const MARK: u8; }"
 part_of = "trait.listed"
-status = "no"
-why = "Items that are no functions are passed over without a word. Inside Rust it works."
+status = "yes"
+why = "As a constant of the type's own: `X.MARK()`."
+test = "rust/src/fixed/fixed_tests.blood: constants of a trait"
 driver = "driver/src/subset/instances.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 
@@ -2356,8 +2679,10 @@ blood = "blood-fork/compiler/rustimport/render.blood"
 [trait.listed.async_method]
 rust = "trait Fetch { async fn get(&self) -> u8; }"
 part_of = "trait.listed"
-status = "unknown"
-why = "With `block_on`. No test of a gate shows it."
+status = "yes"
+needs = "expose(traits = [..])"
+why = "With `block_on`."
+test = "rust/src/waits/listed_tests.blood: a trait whose functions are started"
 driver = "driver/src/subset/instances.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 crates = ["opendal"]
@@ -2375,11 +2700,12 @@ crates = ["smallvec"]
 [trait.listed.collect_borrows]
 rust = "par_keys().collect() into Vec<&K>"
 part_of = "trait.listed"
-status = "no"
-why = "`Vec<&K>` is no list that Blood has; a wrapper could say `cloned()`."
-driver = "driver/src/subset/instances.rs"
+status = "yes"
+why = "The wrapper copies each, so the values have to be `std.Clone`."
+driver = "driver/src/kinds/slice/copies.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 crates = ["indexmap", "petgraph"]
+test = "rust/src/copies/copies_tests.blood: a list of values of Blood that Rust lends"
 
 [trait.listed.default_methods]
 rust = "methods with a body in the trait"
@@ -2458,7 +2784,7 @@ needs = "expose(traits = [..])"
 test = "driver/tests/generics.rs: a_parameter_of_the_method_alone"
 driver = "driver/src/subset/instances.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
-crates = ["indexmap", "quick_cache"]
+crates = ["bevy", "indexmap", "quick_cache"]
 
 [trait.listed.into_iterator]
 rust = "impl IntoIterator for X, for &X"
@@ -2471,14 +2797,26 @@ blood = "blood-fork/compiler/rustimport/render.blood"
 crates = ["arrayvec", "crossbeam-channel", "dashmap", "indexmap", "lru", "regex", "slotmap", "smallvec"]
 
 [trait.listed.iterator_adapters]
-rust = "iter.rev(), iter.map(f), iter.zip(other)"
+rust = "iter.rev(), iter.take(n), iter.enumerate()"
 part_of = "trait.listed"
-status = "no"
-why = "The result is a type without a name in Blood (`Rev<I>`); an alias for each would be needed."
-test = "rust/missing/trait.listed.iterator_adapters.rs"
-driver = "driver/src/subset/instances.rs"
+status = "yes"
+why = "By name, in `methods`. The driver makes up a name for the result, `Rev<I>`."
+test = "rust/src/unnamed/unnamed_tests.blood: adapters of an iterator"
+needs = "expose(traits = [..])"
+driver = "driver/src/subset/unnamed.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 crates = ["arrayvec", "petgraph"]
+
+[trait.listed.iterator_adapters.generic]
+rust = "iter.map(f), iter.zip(other)"
+part_of = "trait.listed"
+status = "yes"
+why = "What `zip` gets and `map` gives is picked. The driver writes a name for the result, with a box for the closure."
+test = "rust/src/unnamed/unnamed_tests.blood: adapters of an iterator with a closure or another iterator"
+driver = "driver/src/kinds/closure/in_type.rs"
+crates = ["arrayvec", "petgraph"]
+needs = "expose(traits = [..], with = [..])"
+blood = "blood-fork/compiler/rustimport/render.blood"
 
 [trait.listed.iterator_methods]
 rust = "Iterator: collect, nth, size_hint"
@@ -2499,7 +2837,7 @@ needs = "expose(traits = [..])"
 test = "driver/tests/extensions.rs: listed_methods_of_a_trait"
 driver = "driver/src/subset/instances.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
-crates = ["arrayvec", "crossbeam-channel", "dashmap", "datafusion", "indexmap", "lru", "opendal", "petgraph", "regex", "ropey", "slotmap", "smallvec", "tantivy", "typst", "wasmtime"]
+crates = ["arrayvec", "bevy", "crossbeam-channel", "dashmap", "datafusion", "indexmap", "lru", "opendal", "petgraph", "regex", "ropey", "slotmap", "smallvec", "tantivy", "typst", "wasmtime"]
 
 [trait.listed.seek]
 rust = "std::io::Seek, BufRead"
@@ -2522,9 +2860,10 @@ blood = "blood-fork/compiler/rustimport/render.blood"
 [trait.listed.some_lifetimes]
 rust = "impl Tr for X<'static>"
 part_of = "trait.listed"
-status = "no"
-why = "Left out: Blood cannot see for which it holds."
-test = "driver/tests/extensions.rs: a_trait_for_some_lifetimes_only"
+status = "yes"
+needs = "a `pub type` with these lifetimes"
+why = "As `lifetime.impl_for_some`."
+test = "rust/src/lend/forever_tests.blood: a trait that holds for what stays alone"
 driver = "driver/src/subset/instances.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
 
@@ -2572,11 +2911,28 @@ blood = "blood-fork/compiler/rustimport/render.blood"
 
 [trait.whole]
 rust = "#[blood::visible] pub trait Shape"
-status = "no"
-why = "Blood gets methods, and no trait."
-test = "driver/tests/refusals.rs: marks_that_mean_nothing"
-driver = "driver/src/marks.rs"
-blood = "blood-fork/compiler/rustimport/render.blood"
+why = "A trait of Blood with the name of Rust's."
+driver = "driver/src/kinds/own_trait/take.rs"
+blood = "blood-fork/compiler/rustimport/own_trait.blood"
+
+[trait.whole.for_blood]
+rust = "impl rust.Shape for Mine, and fn area<S: rust.Shape>(x: S) in Blood"
+part_of = "trait.whole"
+status = "yes"
+why = "As `generics.bound.own_trait`."
+test = "rust/src/generics/own_traits_tests.blood: a function of blood that asks for a trait of rust"
+driver = "driver/src/kinds/own_trait/take.rs"
+blood = "blood-fork/compiler/rustimport/own_trait.blood"
+
+[trait.whole.for_rust_type]
+rust = "fn area<S: rust.Shape>(x: S) in Blood, called with a type of Rust's that has the trait"
+part_of = "trait.whole"
+status = "never"
+why = "Its functions are calls of the library, and a function of a trait has no `needs` in Blood: rust/refused/src/generics.blood. They are methods of the type, with `traits = [Shape]`, and generic code of Rust's takes the type with `with = [area(S = Circle)]`."
+test = "rust/refused/src/generics.blood: rank_of(ace)"
+driver = "driver/src/kinds/own_trait/take.rs"
+blood = "blood-fork/compiler/rustimport/own_trait.blood"
+issue = "tasks/blood-issues/generics.bound.own_trait.calls_object.md"
 
 # ---- type
 
@@ -2599,10 +2955,10 @@ crates = ["indexmap", "slotmap"]
 [type.array.empty]
 rust = "fn f() -> [String; 0]"
 part_of = "type.array"
-status = "no"
-why = "Refused with `Blood has no such array`. Perhaps `never`; as an argument or result of objects it is `()` already."
-test = "driver/tests/refusals.rs: parts_that_are_no_data"
-driver = "driver/src/kinds/data/take.rs"
+status = "yes"
+test = "rust/src/inside/inside_tests.blood: empty arrays, and long ones of texts and tuples"
+driver = "driver/src/kinds/array/take.rs"
+blood = "blood-fork/compiler/rustimport/data.blood"
 
 [type.array.long_numbers]
 rust = "pub hash: [u8; 40]"
@@ -2613,12 +2969,12 @@ driver = "driver/src/kinds/data/take.rs"
 blood = "blood-fork/compiler/rustimport/stream.blood"
 
 [type.array.long_other]
-rust = "fn f() -> [String; 33]"
+rust = "fn f() -> [String; 33], up to 8192"
 part_of = "type.array"
-status = "no"
-why = "More than 32 elements that are no numbers."
-test = "driver/tests/refusals.rs: parts_that_are_no_data"
-driver = "driver/src/kinds/data/take.rs"
+status = "yes"
+test = "rust/src/inside/inside_tests.blood: a long array of texts"
+driver = "driver/src/kinds/array/take.rs"
+blood = "blood-fork/compiler/rustimport/data.blood"
 
 [type.array.object]
 rust = "fn f(x: [Obj; 2]) -> [Obj; 2]"
@@ -2632,18 +2988,19 @@ blood = "blood-fork/compiler/rustimport/array.blood"
 [type.array.object.closure]
 rust = "fn f(g: impl Fn([Obj; 2]))"
 part_of = "type.array"
-status = "no"
-why = "An array of objects is taken apart only in arguments and results."
-test = "rust/missing/type.array.object.closure.rs"
+status = "yes"
+why = "As a tuple."
+test = "rust/src/calls/handed_tests.blood: a closure gets objects in a tuple"
 driver = "driver/src/kinds/closure/take.rs"
 
 [type.array.object.many]
-rust = "fn f() -> [Obj; 5]"
+rust = "fn f() -> [Obj; 5], up to 12"
 part_of = "type.array"
-status = "no"
-why = "several() is for 0 to 4. Read from code, no test."
-test = "rust/missing/type.array.object.many.rs"
+status = "yes"
+why = "One by one: a tuple, or a parameter for each."
+test = "rust/src/shapes/wide_tests.blood: objects, borrows and values in tuples of more than four parts"
 driver = "driver/src/kinds/array/take.rs"
+blood = "blood-fork/compiler/rustimport/tuple.blood"
 
 [type.array.plain]
 rust = "fn f(x: [u64; 4]) -> [f32; 3]"
@@ -2677,10 +3034,10 @@ blood = "blood-fork/compiler/rustimport/closures.blood"
 [type.closure.given]
 rust = "fn f(g: impl Fn(&dyn Fn()))"
 part_of = "type.closure"
-status = "no"
-why = "A closure cannot get a closure, but an object that holds one."
-test = "driver/tests/closures.rs: what_closures_cannot_get_or_give"
-driver = "driver/src/kinds/object/closure.rs"
+status = "yes"
+test = "rust/src/calls/called_tests.blood: a closure that calls one of Rust's"
+driver = "driver/src/kinds/closure/called.rs"
+blood = "blood-fork/compiler/rustimport/closures.blood"
 
 [type.closure.param.kept]
 rust = "fn f(g: Box<dyn Fn(u8) + Send>)"
@@ -2693,10 +3050,10 @@ blood = "blood-fork/compiler/rustimport/closure_kept.blood"
 [type.closure.param.kept_copy]
 rust = "fn f(g: impl Fn() + Copy + 'static)"
 part_of = "type.closure"
-status = "no"
-why = "A state of Blood exists once."
-test = "driver/tests/closures.rs: closures_that_rust_keeps"
-driver = "driver/src/kinds/closure_kept/take.rs"
+status = "yes"
+test = "rust/src/calls/more_tests.blood: copies of a closure that is kept"
+driver = "driver/src/kinds/closure_kept/make.rs"
+blood = "blood-fork/compiler/rustimport/closure_kept.blood"
 
 [type.closure.param.lent]
 rust = "fn f(g: impl FnMut(u8)), &dyn Fn"
@@ -2709,10 +3066,10 @@ blood = "blood-fork/compiler/rustimport/closure_lent.blood"
 [type.closure.param.option]
 rust = "fn f(g: Option<impl Fn()>)"
 part_of = "type.closure"
-status = "no"
-why = "closure() looks at the type itself, &, Box, Arc and Rc. Read from code."
-test = "rust/missing/type.closure.param.option.rs"
+status = "yes"
+test = "rust/src/calls/more_tests.blood: a closure that need not be there"
 driver = "driver/src/kinds/closure/take.rs"
+blood = "blood-fork/compiler/rustimport/closures.blood"
 
 [type.closure.result.named]
 rust = "pub type Rule = Box<dyn Fn(u64) -> u64>"
@@ -2726,10 +3083,10 @@ blood = "blood-fork/compiler/rustimport/object.blood"
 [type.closure.result.unnamed]
 rust = "fn f() -> impl Fn(u8), without a pub type"
 part_of = "type.closure"
-status = "no"
-why = "Needs a name for the box."
-test = "driver/tests/returned.rs: closures_that_stay_without_a_name"
-driver = "driver/src/kinds/object/closure.rs"
+status = "yes"
+test = "rust/src/unnamed/unnamed_tests.blood: closures without a name"
+blood = "blood-fork/compiler/rustimport/object.blood"
+driver = "driver/src/given.rs"
 
 [type.copy_object]
 rust = "#[derive(Copy)] struct with a private field"
@@ -2740,8 +3097,8 @@ blood = "blood-fork/compiler/rustimport/object.blood"
 [type.copy_object.closure.answer]
 rust = "fn f(g: impl Fn() -> Bits)"
 part_of = "type.copy_object"
-status = "no"
-why = "Refused by the Blood side. The table of docs/bridge.md says y; docs/status.md bug 20 knows."
+status = "yes"
+test = "rust/src/calls/handed_tests.blood: a closure gives an object that is Copy"
 driver = "driver/src/kinds/closure/take.rs"
 blood = "blood-fork/compiler/rustimport/closures.blood"
 
@@ -2749,19 +3106,50 @@ blood = "blood-fork/compiler/rustimport/closures.blood"
 rust = "struct Id<T>(u32, PhantomData<fn() -> T>)"
 part_of = "type.copy_object"
 status = "yes"
-why = "as an object with one owner, not as a copy"
-test = "e2e/generic/src/generic_tests.blood: a type that Rust copies and that has a type parameter"
+why = "Blood copies it too, if it holds no value of the type and borrows nothing. Another, as `struct Two<T>(T, T)` or `struct At<'a, T>(&'a T)`, has one owner and `duplicate`."
+test = "rust/src/lend/small_tests.blood: copy objects with a type parameter"
 driver = "driver/src/kinds/object/take.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
+crates = ["bevy"]
+
+[type.copy_object.generic.vec]
+rust = "fn f<T>() -> Vec<Id<T>>"
+part_of = "type.copy_object"
+status = "yes"
+why = "In all data, as type.copy_object.vec. It is a list of one type of value: one of marks for texts is none of marks for numbers."
+test = "rust/src/held/generic_tests.blood: a list of objects that are copied, with a type parameter"
+driver = "driver/src/kinds/object/streamed.rs"
+blood = "blood-fork/compiler/rustimport/stream.blood"
 
 [type.copy_object.lends]
 rust = "fn as_str(&self) -> &str of a Copy type"
 part_of = "type.copy_object"
-status = "no"
-why = "The bytes may be a copy that ends with the call. gaps.toml: copy-lends."
-test = "driver/tests/refusals.rs: results_borrowed_from_a_copy_type"
-driver = "driver/src/borrows.rs"
+status = "yes"
+why = "A text or a list is a copy of that part, also inside an Option, a tuple or a Result. Not in a struct that borrows."
+test = "rust/src/held/copied_lends_tests.blood: parts in options, tuples and results, and next to what is lent"
+driver = "driver/src/kinds/object/lends.rs"
+blood = "blood-fork/compiler/rustimport/object.blood"
 crates = ["arrayvec"]
+
+[type.copy_object.lends_object]
+rust = "fn iter(&self) -> Iter<'_> of a Copy type"
+part_of = "type.copy_object"
+status = "yes"
+why = "With the mark the type has one owner in Blood, and `duplicate`. Without it Blood has only copies of the bytes, and nothing that goes on reading could borrow from one. The same for a `&mut` of a part."
+test = "rust/src/held/owned_tests.blood: an iterator over an object that Rust may copy"
+needs = "visible(one_owner)"
+driver = "driver/src/kinds/object/take.rs"
+blood = "blood-fork/compiler/rustimport/object.blood"
+
+[type.copy_object.mut.closure.given]
+rust = "fn change(f: impl FnMut(&mut Bits))"
+part_of = "type.copy_object"
+status = "yes"
+why = "Blood has the bytes, and they go back when the closure ends. Not of one that borrows, which could get a borrow that ends too early."
+test = "rust/src/held/copied_tests.blood: a closure changes one where it is"
+driver = "driver/src/kinds/closure/changed.rs"
+blood = "blood-fork/compiler/rustimport/closures.blood"
+crates = ["bevy"]
 
 [type.copy_object.mut.param]
 rust = "fn touch(&mut self)"
@@ -2769,6 +3157,25 @@ part_of = "type.copy_object"
 status = "yes"
 test = "e2e/kinds/src/kinds_tests.blood: change_Copied"
 driver = "driver/src/kinds/object/take.rs"
+blood = "blood-fork/compiler/rustimport/object.blood"
+
+[type.copy_object.slice.param]
+rust = "fn add_children(&mut self, all: &[Entity])"
+part_of = "type.copy_object"
+status = "yes"
+why = "Blood sends the bytes of each, and Rust has a list of them for the call."
+test = "rust/src/held/copied_tests.blood: a list of objects that are copied"
+driver = "driver/src/kinds/object/streamed.rs"
+blood = "blood-fork/compiler/rustimport/object.blood"
+crates = ["bevy"]
+
+[type.copy_object.slice.result]
+rust = "fn keys(&self) -> &[Bits]"
+part_of = "type.copy_object"
+status = "yes"
+why = "A list of copies, which borrows nothing. Inside of an `Option` or a tuple it does not cross."
+test = "rust/src/held/copied_tests.blood: what Rust lends of such a list is a copy"
+driver = "driver/src/kinds/object/streamed.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
 
 [type.copy_object.value]
@@ -2782,10 +3189,11 @@ blood = "blood-fork/compiler/rustimport/object.blood"
 [type.copy_object.vec]
 rust = "fn f() -> Vec<Bits>"
 part_of = "type.copy_object"
-status = "no"
-why = "A list of bytes would do."
-test = "rust/missing/type.copy_object.vec.rs"
-driver = "driver/src/kinds/data/take.rs"
+status = "yes"
+why = "In all data, as its bytes: in lists, maps, tuples, options and boxes. Not in an array there, and not as a field."
+test = "rust/src/held/copied_tests.blood: a list of objects that are copied"
+driver = "driver/src/kinds/object/streamed.rs"
+blood = "blood-fork/compiler/rustimport/object.blood"
 
 [type.dst]
 rust = "a struct without a size, &Slice<K, V>"
@@ -2796,16 +3204,17 @@ blood = "blood-fork/compiler/rustimport/object.blood"
 [type.dst.bare]
 rust = "pub type Bare<T> = Slice<T>"
 part_of = "type.dst"
-status = "no"
-why = "A value without a size. Nothing to support, but refused."
-test = "driver/tests/unsized.rs: the_type_itself_has_no_size"
-driver = "driver/src/kinds/object/take.rs"
+status = "yes"
+why = "It has no values, so the name stands for what leads to one: Bare.Ref, Bare.Mut and Bare.Box. With methods or traits in the mark each needs a name of its own."
+test = "rust/src/forms/slices_tests.blood: a type without a size names its borrows and its box"
+driver = "driver/src/subset/unnamed.rs"
+blood = "blood-fork/compiler/rustimport/object.blood"
 
 [type.dst.named]
 rust = "pub type Part<'a, T> = &'a Slice<T>; also &mut, Box"
 part_of = "type.dst"
 status = "yes"
-why = "A borrow of a type without a size crosses under a name. The type itself has no size."
+why = "A borrow of a type without a size crosses under a name, with the methods that it can have in Rust. The type itself has no size."
 test = "rust/src/forms/slices_tests.blood: a borrow reads"
 driver = "driver/src/marks.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
@@ -2828,9 +3237,11 @@ blood = "blood-fork/compiler/rustimport/stream.blood"
 [type.enum.empty]
 rust = "enum Never {}"
 part_of = "type.enum"
-status = "unknown"
-why = "In a Vec it is refused (`has no variants`). Alone, data_adt does not ask. No test alone."
+status = "yes"
+why = "A struct that nobody can make, as Blood has no such enum."
+test = "rust/src/shapes/empty_tests.blood: an enum without variants"
 driver = "driver/src/kinds/data/structs.rs"
+blood = "blood-fork/compiler/rustimport/plain.blood"
 
 [type.enum.fieldless]
 rust = "enum Kind { A, B }"
@@ -2844,10 +3255,12 @@ blood = "blood-fork/compiler/rustimport/plain.blood"
 [type.enum.generic]
 rust = "enum Act<T> { Keep(T), Drop }"
 part_of = "type.enum"
-status = "no"
-why = "Data with a type parameter. gaps.toml: generic-data. With an object in it, it works (forms/parts.rs AnswerOf<T>)."
-test = "rust/missing/type.enum.generic.rs"
+status = "yes"
+why = "A generic enum of Blood's, by `#[blood::expose] pub type`. Filled with types of Rust's it needs an alias of its own, as `pub type Found = Act<Node>`."
+import = "Filled with types, as `Host<&str>` is, it needs a `pub type` with a mark."
+test = "rust/src/shapes/generic_tests.blood: a generic enum is one of Blood's"
 driver = "driver/src/kinds/plain/take.rs"
+blood = "blood-fork/compiler/rustimport/filled.blood"
 crates = ["crossbeam-channel", "petgraph", "quick_cache"]
 
 [type.enum.non_exhaustive.imported]
@@ -2878,25 +3291,28 @@ blood = "blood-fork/compiler/rustimport/parts.blood"
 [type.enum.object.construct]
 rust = "Entry::Occupied(x) made by Blood"
 part_of = "type.enum"
-status = "no"
-why = "parts() is for a result only. No way in found in parameter()."
-driver = "driver/src/kinds/parts/take.rs"
+status = "yes"
+why = "new_<variant>, if the crate has no Drop for it."
+test = "rust/src/forms/parts_tests.blood: variants that Blood makes"
+driver = "driver/src/kinds/parts/construct.rs"
+blood = "blood-fork/compiler/rustimport/render.blood"
 
 [type.enum.object.mut_part]
 rust = "enum E<'a> { One(&'a mut Obj) }"
 part_of = "type.enum"
-status = "no"
-why = "A TMut crosses alone or in an Option."
-test = "driver/tests/extensions.rs: variants_that_cannot_cross"
+status = "yes"
+test = "rust/src/shapes/beside_tests.blood: a part that can be changed in a variant"
 driver = "driver/src/kinds/parts/take.rs"
+blood = "blood-fork/compiler/rustimport/parts.blood"
 
 [type.enum.object.nested_part]
 rust = "enum E { Both(Obj, Vec<String>) }"
 part_of = "type.enum"
-status = "no"
-why = "As type.tuple.object_and_nested."
-test = "driver/tests/extensions.rs: variants_that_cannot_cross"
+status = "yes"
+why = "The list has a stream of its own."
+test = "rust/src/shapes/beside_tests.blood: a list beside an object in a variant"
 driver = "driver/src/kinds/parts/take.rs"
+blood = "blood-fork/compiler/rustimport/stream.blood"
 
 [type.enum.object.result]
 rust = "enum Entry<'a> { Occupied(O<'a>), .. }"
@@ -2919,10 +3335,11 @@ blood = "blood-fork/compiler/rustimport/stream.blood"
 [type.enum.slice]
 rust = "fn f(x: &[Kind])"
 part_of = "type.enum"
-status = "no"
-why = "c_layout() is for structs and numbers, and could_have_c_layout() stops the copy. Read from code; tested for Option<u8>."
-test = "rust/missing/type.enum.slice.rs"
-driver = "driver/src/kinds/plain/take.rs"
+status = "yes"
+why = "As a copy. A &mut of it would change that, and is refused."
+test = "rust/src/shapes/lent_data_tests.blood: a slice of enums"
+driver = "driver/src/kinds/slice/take.rs"
+blood = "blood-fork/compiler/rustimport/stream.blood"
 
 [type.float.f16_f128]
 rust = "fn f(x: f16)"
@@ -2944,17 +3361,18 @@ blood = "blood-fork/compiler/rustimport/scalar.blood"
 
 [type.fn_pointer.param]
 rust = "fn f(g: fn(u8) -> u8)"
-status = "no"
-why = "No room for what a closure captures. One that captures nothing could be made."
-test = "driver/tests/closures.rs: closures_that_are_more_than_that"
-driver = "driver/src/kinds/closure/take.rs"
+status = "yes"
+test = "rust/src/calls/more_tests.blood: a function pointer"
+driver = "driver/src/kinds/closure_kept/pointed.rs"
+blood = "blood-fork/compiler/rustimport/closure_kept.blood"
 
 [type.fn_pointer.result]
 rust = "fn f() -> fn(u8) -> u8"
-status = "no"
-why = "No arm for ty::FnPtr in shape(). Read from code."
-test = "rust/missing/type.fn_pointer.result.rs"
-driver = "driver/src/kinds/object/closure.rs"
+status = "yes"
+why = "As a closure that Rust gives."
+test = "rust/src/unnamed/unnamed_tests.blood: a pointer to a function"
+blood = "blood-fork/compiler/rustimport/object.blood"
+driver = "driver/src/kinds/object/boxed.rs"
 
 [type.impl_trait]
 rust = "impl Trait"
@@ -2965,18 +3383,18 @@ blood = "blood-fork/compiler/rustimport/object.blood"
 [type.impl_trait.future.param]
 rust = "fn f(x: impl Future<Output = V>)"
 part_of = "type.impl_trait"
-status = "no"
-why = "Blood has no value that is a future. gaps.toml: future-parameters; a closure would do."
-test = "rust/missing/type.impl_trait.future.param.rs"
-driver = "driver/src/kinds/operation/take.rs"
+status = "yes"
+test = "rust/src/calls/waits_tests.blood: a future that is a parameter"
+driver = "driver/src/kinds/closure/waits.rs"
+blood = "blood-fork/compiler/rustimport/closures.blood"
 crates = ["quick_cache"]
 
 [type.impl_trait.result.element]
 rust = "fn keys(&self) -> impl Iterator<Item = &K>"
 part_of = "type.impl_trait"
-status = "no"
-why = "Refused for a type parameter. gaps.toml: opaque-results."
-test = "driver/tests/returned.rs: closures_that_hold_what_blood_gave"
+status = "yes"
+test = "rust/src/unnamed/unnamed_tests.blood: iterators without a name over values of Blood"
+blood = "blood-fork/compiler/rustimport/object.blood"
 driver = "driver/src/kinds/object/boxed.rs"
 crates = ["dashmap", "petgraph"]
 
@@ -2991,17 +3409,19 @@ blood = "blood-fork/compiler/rustimport/object.blood"
 [type.impl_trait.result.unnamed]
 rust = "the same without a pub type"
 part_of = "type.impl_trait"
-status = "no"
-why = "Needs a name."
-test = "driver/tests/aliases.rs: iterators_without_a_name"
-driver = "driver/src/kinds/object/boxed.rs"
+status = "yes"
+import = "Blood makes up no names in an import yet."
+test = "rust/src/unnamed/unnamed_tests.blood: iterators without a name"
+blood = "blood-fork/compiler/rustimport/object.blood"
+driver = "driver/src/given.rs"
 
 [type.int.i128]
 rust = "fn f(x: i128)"
-status = "no"
-why = "Left out of scalar(). Blood has no 128-bit integer, so an exact counterpart is a language change; two words or a struct of std would do without one. The owner has to say which of the two counts."
-test = "driver/tests/refusals.rs: types_that_cannot_cross"
-driver = "driver/src/kinds/scalar/take.rs"
+status = "yes"
+why = "`std.I128`, two words in two's complement, as Blood has no such number."
+test = "rust/src/values/numbers_tests.blood: an i128 is a std.I128, everywhere"
+driver = "driver/src/kinds/known/take.rs"
+blood = "blood-fork/compiler/rustimport/known.blood"
 crates = ["wasmtime"]
 
 [type.int.i16]
@@ -3042,12 +3462,12 @@ blood = "blood-fork/compiler/rustimport/scalar.blood"
 
 [type.int.u128]
 rust = "fn f(x: u128)"
-status = "no"
-why = "Left out of scalar(). Blood has no 128-bit integer, so an exact counterpart is a language change; two words or a struct of std would do without one. The owner has to say which of the two counts."
-test = "rust/missing/type.int.u128.rs"
-driver = "driver/src/kinds/scalar/take.rs"
+status = "yes"
+why = "`std.U128`, two words, as Blood has no such number."
+test = "rust/src/values/numbers_tests.blood: a u128 is a std.U128, everywhere"
+driver = "driver/src/kinds/known/take.rs"
+blood = "blood-fork/compiler/rustimport/known.blood"
 crates = ["wasmtime"]
-issue = "https://github.com/anomalyco/blood/issues/9092"
 
 [type.int.u16]
 rust = "fn f(x: u16) -> u16"
@@ -3087,34 +3507,36 @@ blood = "blood-fork/compiler/rustimport/scalar.blood"
 
 [type.never]
 rust = "fn f() -> !"
-status = "no"
-why = "No arm for ty::Never, so it ends at `cannot cross to Blood`. No test. Blood's compiler has a Never type inside (compiler/check/foreign.blood), so it need not be a language change."
-test = "rust/missing/type.never.rs"
+status = "yes"
+test = "rust/src/values/never_tests.blood: a function that gives ! does not come back"
 driver = "driver/src/kinds/scalar/take.rs"
+blood = "blood-fork/compiler/rustimport/scalar.blood"
 
 [type.nonzero]
 rust = "NonZero<usize>"
-why = "As an object only."
-driver = "driver/src/kinds/scalar/take.rs"
+why = "A number. One with a name of the crate's own is an object."
+driver = "driver/src/kinds/known/take.rs"
 blood = "blood-fork/compiler/rustimport/scalar.blood"
 
 [type.nonzero.named]
 rust = "pub type NonZeroUsize = NonZero<usize>"
 part_of = "type.nonzero"
-status = "unknown"
-why = "helper size() of the lru suite uses it No test of a gate shows it."
-driver = "driver/src/kinds/scalar/take.rs"
-blood = "blood-fork/compiler/rustimport/scalar.blood"
+status = "yes"
+why = "An object then, with the methods that it has in Rust."
+test = "rust/src/values/nonzero_tests.blood: a NonZero with a name is an object"
+driver = "driver/src/kinds/object/take.rs"
+blood = "blood-fork/compiler/rustimport/object.blood"
 crates = ["lru"]
 
 [type.nonzero.value]
 rust = "fn cap(&self) -> NonZero<usize>, as a number"
 part_of = "type.nonzero"
-status = "no"
-why = "No arm for it. Blood's std has std.NonZeroU64."
-test = "rust/missing/type.nonzero.value.rs"
-driver = "driver/src/kinds/scalar/take.rs"
-crates = ["lru"]
+status = "yes"
+why = "The number. A 0 from Blood is a trap, as `NonZero::new(0).unwrap()` is a panic. One of a `u128` or a `char` needs a name, and is an object."
+test = "rust/src/values/nonzero_tests.blood: a NonZero is a number, everywhere"
+driver = "driver/src/kinds/known/take.rs"
+blood = "blood-fork/compiler/rustimport/scalar.blood"
+crates = ["bevy", "lru"]
 
 [type.object]
 rust = "a type with a private field"
@@ -3133,10 +3555,11 @@ blood = "blood-fork/compiler/rustimport/operation.blood"
 [type.object.box]
 rust = "fn f() -> Box<Obj>"
 part_of = "type.object"
-status = "no"
-why = "Could be the object itself."
-test = "rust/missing/type.object.box.rs"
-driver = "driver/src/kinds/data/take.rs"
+status = "yes"
+why = "Blood has the object itself."
+test = "rust/src/held/objects_tests.blood: objects in boxes, options, tuples and results"
+driver = "driver/src/kinds/object/streamed.rs"
+blood = "blood-fork/compiler/rustimport/moved.blood"
 
 [type.object.closure.answer]
 rust = "fn f(g: impl Fn() -> Obj)"
@@ -3158,7 +3581,6 @@ blood = "blood-fork/compiler/rustimport/closures.blood"
 rust = "fn f(self) -> Result<u8, Obj>"
 part_of = "type.object"
 status = "yes"
-why = "gaps.toml object-in-error says it cannot; true only for one that borrows"
 test = "rust/src/forms/errors_tests.blood: objects"
 driver = "driver/src/kinds/outcome/take.rs"
 blood = "blood-fork/compiler/rustimport/outcome.blood"
@@ -3166,43 +3588,65 @@ blood = "blood-fork/compiler/rustimport/outcome.blood"
 [type.object.error.borrowed]
 rust = "fn get(&mut self) -> Result<&V, Guard<'_>>"
 part_of = "type.object"
-status = "no"
-why = "error_type() refuses what borrows. gaps.toml: object-in-error, errors-that-borrow."
-test = "driver/tests/refusals.rs: types_that_cannot_cross"
+status = "yes"
+why = "As for a result: the object is tied to what it borrows from, and has to be released."
+test = "rust/src/lend/failed_tests.blood: objects that borrow as both"
 driver = "driver/src/kinds/outcome/take.rs"
+blood = "blood-fork/compiler/rustimport/given.blood"
 crates = ["petgraph", "quick_cache"]
 
 [type.object.field]
 rust = "struct P { pub part: Obj }, with its fields"
 part_of = "type.object"
-status = "no"
-why = "As type.struct.mixed."
-test = "driver/tests/view.rs: objects_with_public_fields_in_the_view"
-driver = "driver/src/kinds/plain/take.rs"
-crates = ["opendal", "petgraph", "tantivy"]
+status = "yes"
+why = "Each public field has a method that reads it, `set_<field>`, and `<field>_mut` where a `&mut` of it can cross. Without a field that is hidden, `new` makes one."
+test = "rust/src/shapes/fields_tests.blood: an object is made from its public fields, and each is read"
+driver = "driver/src/kinds/object/fields.rs"
+blood = "blood-fork/compiler/rustimport/object.blood"
+crates = ["bevy", "opendal", "petgraph", "tantivy"]
+
+[type.object.generic.vec]
+rust = "fn f<T>() -> Vec<Inner<T>>"
+part_of = "type.object"
+status = "yes"
+why = "In all data, as type.object.vec.unnamed: in lists, tuples, options and results, also of a closure and of an async function. Not if numbers are told apart (exact) and the same type has two names."
+test = "rust/src/held/generic_tests.blood: a list of objects with a type parameter"
+driver = "driver/src/kinds/object/streamed.rs"
+blood = "blood-fork/compiler/rustimport/stream.blood"
 
 [type.object.map]
 rust = "fn f(x: HashMap<u32, Obj>)"
 part_of = "type.object"
-status = "no"
-why = "As in a list. With a name it is an object."
-test = "driver/tests/refusals.rs: parts_that_are_no_data"
-driver = "driver/src/kinds/data/take.rs"
+status = "yes"
+why = "A std.BTreeMap in Blood: its Map has only values that may be dropped anywhere."
+test = "rust/src/held/objects_tests.blood: objects in maps"
+driver = "driver/src/kinds/object/streamed.rs"
+blood = "blood-fork/compiler/rustimport/moved.blood"
 
 [type.object.mut.option.param]
 rust = "fn toposort(s: Option<&mut Space>)"
 part_of = "type.object"
-status = "no"
-why = "No &mut inside an Option of an argument."
-test = "driver/tests/refusals.rs: types_that_cannot_cross"
+status = "yes"
+why = "f_without_s for None."
+test = "rust/src/lend/given_tests.blood: what is to be changed can be absent"
 driver = "driver/src/kinds/option/take.rs"
+blood = "blood-fork/compiler/rustimport/without.blood"
 crates = ["petgraph"]
 
 [type.object.mut.param]
 rust = "fn f(x: &mut Obj)"
 part_of = "type.object"
 status = "yes"
+why = "Of an object that Blood owns, or of an Obj.Mut that Rust has lent: see type.object.mut.param.lent."
 test = "rust/src/lend/lend_tests.blood: `&mut` of an object"
+driver = "driver/src/kinds/place/take.rs"
+blood = "blood-fork/compiler/rustimport/lent.blood"
+
+[type.object.mut.param.lent]
+rust = "fn f(x: &mut Obj), given a &mut Obj that Rust has lent"
+part_of = "type.object"
+status = "yes"
+test = "rust/src/lend/given_tests.blood: what Rust has lent to be changed goes to other functions"
 driver = "driver/src/kinds/place/take.rs"
 blood = "blood-fork/compiler/rustimport/lent.blood"
 
@@ -3249,9 +3693,10 @@ blood = "blood-fork/compiler/rustimport/lent.blood"
 [type.object.ref.result.generic]
 rust = "fn same<K, V>(t: &Table<K, V>) -> &Table<K, V>"
 part_of = "type.object"
-status = "no"
-why = "Refused on the Blood side: TRef and TMut have no type parameters. gaps.toml: lent-generic-object."
-blood = "blood-fork/compiler/rustimport/object.blood"
+status = "yes"
+test = "rust/src/lend/generic_tests.blood: a generic object that another one lends"
+driver = "driver/src/kinds/object/take.rs"
+blood = "blood-fork/compiler/rustimport/lent.blood"
 crates = ["petgraph", "wasmtime"]
 
 [type.object.result]
@@ -3274,10 +3719,19 @@ blood = "blood-fork/compiler/rustimport/object.blood"
 [type.object.vec.unnamed]
 rust = "fn f() -> Vec<Obj>"
 part_of = "type.object"
+status = "yes"
+why = "A std.Vec of the objects, which moves with them. Not by & and not in an array."
+test = "rust/src/held/objects_tests.blood: a list of objects goes back and forth"
+driver = "driver/src/kinds/object/streamed.rs"
+blood = "blood-fork/compiler/rustimport/moved.blood"
+
+[type.object.vec.borrowed]
+rust = "fn f(all: Vec<Word<'a>>), fn f(&self) -> Vec<Word<'a>>"
+part_of = "type.object"
 status = "no"
-why = "A list of objects is no data."
-test = "driver/tests/refusals.rs: types_that_cannot_cross"
-driver = "driver/src/kinds/data/take.rs"
+why = "The same for a slice of them, `&[Word<'_>]`. The list would borrow from all that its objects borrow from, and a `std.Vec` has no place to say so."
+test = "rust/missing/type.object.vec.borrowed.rs"
+driver = "driver/src/kinds/object/streamed.rs"
 
 [type.phantom_data.private]
 rust = "struct Keep(Cell<u8>, PhantomData<T>)"
@@ -3289,16 +3743,19 @@ blood = "blood-fork/compiler/rustimport/object.blood"
 
 [type.phantom_data.public]
 rust = "struct P<T> { pub of: PhantomData<T> }"
-status = "unknown"
-why = "No case found. look_adt would ask for a mark on it."
-driver = "driver/src/kinds/data/take.rs"
+status = "yes"
+why = "As ()."
+test = "rust/src/shapes/phantom_tests.blood: data that only says its type"
+driver = "driver/src/kinds/scalar/take.rs"
+blood = "blood-fork/compiler/rustimport/filled.blood"
 
 [type.raw_pointer]
 rust = "fn as_ptr(&self) -> *const T"
-status = "no"
-why = "No arm. Useful only with unsafe; an address as a number would do. Private fields of this type are fine."
-test = "rust/missing/type.raw_pointer.rs"
-driver = "driver/src/kinds/scalar/take.rs"
+status = "yes"
+why = "Its address, a number, which safe code can only give back. One to what has no size does not cross."
+test = "rust/src/values/pointers_tests.blood: a pointer is a number, everywhere"
+driver = "driver/src/kinds/known/take.rs"
+blood = "blood-fork/compiler/rustimport/scalar.blood"
 
 [type.ref]
 rust = "&T, for T a number or a value of Blood"
@@ -3309,10 +3766,10 @@ blood = "blood-fork/compiler/rustimport/kinds.blood"
 [type.ref.element.option.param]
 rust = "fn f<T>(x: Option<&T>)"
 part_of = "type.ref"
-status = "no"
-why = "COPIED, although &[T] in an Option works."
-test = "rust/missing/type.ref.element.option.param.rs"
+status = "yes"
+test = "rust/src/lend/changed_value_tests.blood: values that can be absent"
 driver = "driver/src/kinds/option/take.rs"
+blood = "blood-fork/compiler/rustimport/element.blood"
 
 [type.ref.element.param]
 rust = "fn f<T>(x: &T)"
@@ -3329,14 +3786,15 @@ status = "yes"
 test = "rust/src/forms/slices_tests.blood: a borrow reads"
 driver = "driver/src/kinds/element/take.rs"
 blood = "blood-fork/compiler/rustimport/element.blood"
+crates = ["bevy"]
 
 [type.ref.number.option.param]
 rust = "fn f(x: Option<&P>)"
 part_of = "type.ref"
-status = "no"
-why = "COPIED. The table of docs/bridge.md says y for `&plain` in an Option, the test refuses it."
-test = "driver/tests/refusals.rs: types_that_cannot_cross"
+status = "yes"
+test = "rust/src/shapes/lent_data_tests.blood: lent data that can be absent"
 driver = "driver/src/kinds/option/take.rs"
+blood = "blood-fork/compiler/rustimport/stream.blood"
 
 [type.ref.number.param]
 rust = "fn f(x: &u64, y: &P)"
@@ -3359,9 +3817,17 @@ blood = "blood-fork/compiler/rustimport/scalar.blood"
 [type.ref.ref.param]
 rust = "fn f(x: &&str)"
 part_of = "type.ref"
+status = "yes"
+why = "Without the first &, which the wrapper puts back. Not if the result or something else may be for its lifetime."
+test = "rust/src/lend/twice_tests.blood: a borrow of a borrow"
+driver = "driver/src/kinds/twice/mod.rs"
+
+[type.ref.tuple.vec]
+rust = "fn f(&self) -> Vec<(u16, &Part)>"
+part_of = "type.ref"
 status = "no"
-why = "`take it without the first &`."
-test = "driver/tests/refusals.rs: types_that_cannot_cross"
+why = "A list of borrows alone is one of copies, if they are data. An object has none, and a list of Blood's holds no borrow."
+test = "rust/missing/type.ref.tuple.vec.rs"
 driver = "driver/src/subset/positions.rs"
 
 [type.ref_mut]
@@ -3377,14 +3843,16 @@ status = "yes"
 test = "e2e/kinds/src/kinds_tests.blood: arg_changed_T"
 driver = "driver/src/kinds/closure/take.rs"
 blood = "blood-fork/compiler/rustimport/closures.blood"
+crates = ["bevy"]
 
 [type.ref_mut.element.param]
 rust = "fn f<T>(x: &mut T)"
 part_of = "type.ref_mut"
-status = "no"
-why = "CHANGES_A_COPY."
-test = "rust/missing/type.ref_mut.element.param.rs"
-driver = "driver/src/kinds/place/take.rs"
+status = "yes"
+why = "The value is Rust's during the call, and back where it was at its end."
+test = "rust/src/lend/changed_value_tests.blood: a value that Rust changes"
+driver = "driver/src/kinds/element/make.rs"
+blood = "blood-fork/compiler/rustimport/element.blood"
 
 [type.ref_mut.element.result]
 rust = "fn get_mut(&mut self) -> Option<&mut T>"
@@ -3393,29 +3861,32 @@ status = "yes"
 test = "e2e/generic/src/places_tests.blood: a value of a map"
 driver = "driver/src/kinds/place/take.rs"
 blood = "blood-fork/compiler/rustimport/place.blood"
+crates = ["bevy"]
 
 [type.ref_mut.number.param]
 rust = "fn f(x: &mut u64)"
 part_of = "type.ref_mut"
-status = "no"
-why = "CHANGES_A_COPY."
-test = "rust/missing/type.ref_mut.number.param.rs"
-driver = "driver/src/kinds/place/take.rs"
+status = "yes"
+test = "rust/src/shapes/changed_tests.blood: numbers that Rust changes"
+driver = "driver/src/kinds/place/make.rs"
+blood = "blood-fork/compiler/rustimport/call.blood"
 
 [type.ref_mut.number.result]
 rust = "fn f(&mut self) -> &mut u64"
 part_of = "type.ref_mut"
-status = "no"
-why = "A Rust.Place<u64> is there for a slice of them, not for one."
-test = "driver/tests/refusals.rs: types_that_cannot_cross"
-driver = "driver/src/kinds/place/take.rs"
+status = "yes"
+why = "A Rust.U64Place, with get, set, replace, with and release. For each type of data there is one."
+import = "The place for it would need a name, and Blood makes up none in an import yet."
+test = "rust/src/lend/changed_place_tests.blood: a number that Rust lends to be changed"
+driver = "driver/src/kinds/place/lent.rs"
 
 [type.ref_mut.option.result]
 rust = "fn selected_mut(&mut self) -> &mut Option<usize>"
 part_of = "type.ref_mut"
-status = "no"
-why = "Blood can change an object in place, and the elements of a slice."
-test = "rust/missing/type.ref_mut.option.result.rs"
+status = "yes"
+why = "A `Rust.OptionUsizePlace`, as for a number."
+import = "The place for it would need a name, and Blood makes up none in an import yet."
+test = "rust/src/unnamed/unnamed_tests.blood: a place that may be empty, lent to be changed"
 driver = "driver/src/subset.rs"
 
 [type.slice]
@@ -3436,18 +3907,19 @@ blood = "blood-fork/compiler/rustimport/slice.blood"
 [type.slice.box]
 rust = "fn f() -> Box<[T]>, Box<str>"
 part_of = "type.slice"
-status = "no"
-why = "An explicit refusal for Box of a slice, str or dyn. A name does not help: marks::pointer asks for an ADT behind it."
-test = "driver/tests/refusals.rs: parts_that_are_no_data"
+status = "yes"
+why = "A list or a text as any other: a box of one only has no room for more."
+test = "rust/src/inside/inside_tests.blood: lists and texts in a box"
 driver = "driver/src/kinds/data/take.rs"
+blood = "blood-fork/compiler/rustimport/data.blood"
 
 [type.slice.data.option.param]
 rust = "fn f(x: Option<&[String]>)"
 part_of = "type.slice"
-status = "no"
-why = "Refused as `borrows what crosses as a copy`."
-test = "rust/missing/type.slice.data.option.param.rs"
+status = "yes"
+test = "rust/src/shapes/lent_data_tests.blood: lent data that can be absent"
 driver = "driver/src/kinds/option/take.rs"
+blood = "blood-fork/compiler/rustimport/stream.blood"
 
 [type.slice.data.param]
 rust = "fn f(x: &[String], y: &[Vec<Marked>])"
@@ -3460,19 +3932,31 @@ blood = "blood-fork/compiler/rustimport/stream.blood"
 [type.slice.data.result]
 rust = "fn patterns(&self) -> &[String]"
 part_of = "type.slice"
-status = "no"
-why = "gaps.toml: lists-of-texts."
-test = "rust/missing/type.slice.data.result.rs"
+status = "yes"
+why = "As a copy."
+test = "rust/src/shapes/lent_data_tests.blood: a copy of data that stays in Rust"
 driver = "driver/src/kinds/data/take.rs"
+blood = "blood-fork/compiler/rustimport/stream.blood"
 crates = ["regex"]
+
+[type.slice.fixed.result]
+rust = "fn highlighted(&self) -> &[Range<usize>], &[Duration], &[u128]"
+part_of = "type.slice"
+status = "yes"
+why = "A list of copies, as Blood has other bytes for these values."
+test = "rust/src/values/lent_lists_tests.blood: a slice of values that Rust lends is a list of copies"
+driver = "driver/src/kinds/slice/copies.rs"
+blood = "blood-fork/compiler/rustimport/stream.blood"
+crates = ["tantivy"]
 
 [type.slice.element.from_param]
 rust = "fn half<T>(x: &[T]) -> &[T]"
 part_of = "type.slice"
-status = "no"
-why = "Rust has copies for the call, so a result cannot borrow from them."
-test = "driver/tests/generics.rs: lists_that_are_no_values"
-driver = "driver/src/borrows.rs"
+status = "yes"
+why = "Rust has copies for the call. The wrapper says which values of the list the result is, and Blood lends its own."
+test = "rust/src/lend/back_tests.blood: one value of a list, or some"
+driver = "driver/src/kinds/element/back.rs"
+blood = "blood-fork/compiler/rustimport/back.blood"
 
 [type.slice.element.param]
 rust = "fn f<T>(x: &[T])"
@@ -3493,9 +3977,9 @@ blood = "blood-fork/compiler/rustimport/lists.blood"
 [type.slice.mut.closure.given]
 rust = "fn f(g: impl Fn(&mut [u8]))"
 part_of = "type.slice"
-status = "no"
-why = "`Blood gets as a result only`."
-test = "driver/tests/closures.rs: what_closures_cannot_get_or_give"
+status = "yes"
+why = "As `Rust.Places`."
+test = "rust/src/calls/handed_tests.blood: a closure changes a slice in place"
 driver = "driver/src/kinds/closure/take.rs"
 
 [type.slice.mut.element.param]
@@ -3534,26 +4018,29 @@ blood = "blood-fork/compiler/rustimport/slice.blood"
 [type.slice.mut.option.param]
 rust = "fn f(x: Option<&mut [u8]>)"
 part_of = "type.slice"
-status = "no"
-why = "No &mut inside an Option of an argument."
-test = "driver/tests/refusals.rs: types_that_cannot_cross"
+status = "yes"
+why = "f_without_x for None."
+test = "rust/src/lend/given_tests.blood: values, lists and other objects to change can be absent"
 driver = "driver/src/kinds/option/take.rs"
+blood = "blood-fork/compiler/rustimport/without.blood"
 
 [type.slice.mut.other.param]
 rust = "fn f(x: &mut [char], y: &mut [(u8, u8)])"
 part_of = "type.slice"
-status = "no"
-why = "Changed in place needs one layout on both sides."
-test = "driver/tests/refusals.rs: tuples_that_cannot_cross"
+status = "yes"
+why = "Rust changes a list of its own, which Blood has back at the end of the call."
+test = "rust/src/shapes/changed_if_tests.blood: slices to change that Blood lays out in another way"
 driver = "driver/src/kinds/slice/take.rs"
+blood = "blood-fork/compiler/rustimport/stream.blood"
 
 [type.slice.mut.same_param]
 rust = "fn f(x: &mut [u8]) -> &mut [u8]"
 part_of = "type.slice"
 status = "no"
-why = "A result that borrows from a &mut slice of Blood's."
+why = "Blood would have to keep the list from being read while the result lives, and behind a call it does that for linear values only. `fn f(x: &mut [u8]) -> &[u8]` works."
 test = "driver/tests/refusals.rs: types_that_cannot_cross"
 driver = "driver/src/borrows.rs"
+issue = "tasks/blood-issues/type.slice.mut.same_param.md"
 
 [type.slice.number.closure.given]
 rust = "fn f(g: impl Fn(&[u32]))"
@@ -3590,44 +4077,81 @@ blood = "blood-fork/compiler/rustimport/slice.blood"
 [type.slice.number.tuple.param]
 rust = "fn f(x: (&[u64], u64))"
 part_of = "type.slice"
-status = "no"
-why = "As type.str.tuple.param."
-test = "rust/missing/type.slice.number.tuple.param.rs"
-driver = "driver/src/kinds/tuple/take.rs"
+status = "yes"
+test = "rust/src/shapes/beside_tests.blood: a borrow in a tuple that is a parameter"
+driver = "driver/src/kinds/array/take.rs"
+blood = "blood-fork/compiler/rustimport/call.blood"
 
 [type.slice.number.vec.result]
 rust = "fn f() -> Vec<&[u8]>"
 part_of = "type.slice"
-status = "no"
-why = "Data owns all its parts."
-test = "rust/missing/type.slice.number.vec.result.rs"
-driver = "driver/src/kinds/data/take.rs"
+status = "yes"
+why = "A copy of each, as `Vec<Vec<u8>>`."
+test = "rust/src/copies/copies_tests.blood: a list of slices that Rust lends"
+driver = "driver/src/kinds/slice/copies.rs"
+
+[type.slice.object.closure.given]
+rust = "fn f(g: impl Fn(&[Obj]))"
+part_of = "type.slice"
+status = "yes"
+test = "rust/src/held/objects_tests.blood: a slice of objects that Rust lends"
+driver = "driver/src/kinds/object/listed.rs"
+blood = "blood-fork/compiler/rustimport/object_list.blood"
+
+[type.slice.object.mut.param]
+rust = "fn f(x: &mut [Obj])"
+part_of = "type.slice"
+status = "yes"
+why = "The bytes go back at the end of the call, also after a panic. Not of a Copy object."
+test = "rust/src/held/objects_tests.blood: Rust changes a slice of objects"
+driver = "driver/src/kinds/object/listed.rs"
+blood = "blood-fork/compiler/rustimport/object_list.blood"
+
+[type.slice.object.mut.result]
+rust = "fn f(x: &mut Obj) -> &mut [Obj]"
+part_of = "type.slice"
+status = "yes"
+why = "An X.Muts, which gives one X.Mut at a time. Also in an Option, a tuple and what a closure gets. Not of a Copy object."
+test = "rust/src/held/objects_tests.blood: a slice of objects that Rust lends to be changed"
+driver = "driver/src/kinds/object/listed.rs"
+blood = "blood-fork/compiler/rustimport/object_list.blood"
+
+[type.slice.object.option.param]
+rust = "fn f(x: Option<&[Obj]>)"
+part_of = "type.slice"
+status = "yes"
+test = "rust/src/held/objects_tests.blood: Rust looks at a slice of objects"
+driver = "driver/src/kinds/object/listed.rs"
+blood = "blood-fork/compiler/rustimport/object_list.blood"
 
 [type.slice.object.param]
 rust = "fn f(x: &[Obj])"
 part_of = "type.slice"
-status = "no"
-why = "Needs a length and a call for each element. gaps.toml: lists-of-objects."
-test = "rust/missing/type.slice.object.param.rs"
-driver = "driver/src/kinds/slice/take.rs"
-crates = ["petgraph", "tantivy", "typst", "wasmtime"]
+status = "yes"
+why = "Rust has their bytes next to each other for the call. Not with a Cell in them, a lifetime or a type parameter."
+test = "rust/src/held/objects_tests.blood: Rust looks at a slice of objects"
+driver = "driver/src/kinds/object/listed.rs"
+blood = "blood-fork/compiler/rustimport/object_list.blood"
+crates = ["tantivy", "typst", "wasmtime"]
 
 [type.slice.object.result]
 rust = "fn keys(&self) -> &[Key]"
 part_of = "type.slice"
-status = "no"
-why = "Blood holds an object by its address and cannot step through a row of them (gap `lists-of-objects`)."
-test = "rust/missing/type.slice.object.result.rs"
-driver = "driver/src/kinds/slice/take.rs"
-crates = ["slotmap"]
+status = "yes"
+why = "An X.Refs, which gives an X.Ref for each. Of a Copy object it is a list of copies."
+test = "rust/src/held/objects_tests.blood: a slice of objects that Rust lends"
+driver = "driver/src/kinds/object/listed.rs"
+blood = "blood-fork/compiler/rustimport/object_list.blood"
+crates = ["petgraph", "slotmap"]
 
 [type.slice.option.param]
 rust = "fn f(x: &[Option<u8>])"
 part_of = "type.slice"
-status = "no"
-why = "Plain of fixed size, but no C layout, so neither way is taken."
-test = "driver/tests/refusals.rs: slices_need_the_c_layout"
-driver = "driver/src/kinds/option/take.rs"
+status = "yes"
+why = "A list for the call, as the two sides lay it out differently."
+test = "rust/src/shapes/changed_if_tests.blood: slices to change that Blood lays out in another way"
+driver = "driver/src/kinds/slice/take.rs"
+blood = "blood-fork/compiler/rustimport/stream.blood"
 
 [type.slice.repr_c.param]
 rust = "fn f(x: &[Point]), Point is repr(C)"
@@ -3640,10 +4164,19 @@ blood = "blood-fork/compiler/rustimport/slice.blood"
 [type.slice.repr_rust.param]
 rust = "fn f(x: &[R]), R is a plain struct without repr(C)"
 part_of = "type.slice"
-status = "no"
-why = "Refused to make the author add repr(C). A copy would do, as for &[(u8, u64)]."
-test = "driver/tests/refusals.rs: slices_need_the_c_layout"
+status = "yes"
+test = "rust/src/forms/slices_tests.blood: a slice of structs that Rust lays out as it likes"
 driver = "driver/src/kinds/slice/take.rs"
+blood = "blood-fork/compiler/rustimport/stream.blood"
+
+[type.slice.shared]
+rust = "fn f() -> Arc<str>, Rc<[T]>"
+part_of = "type.slice"
+status = "yes"
+why = "A copy of what it holds, as of any other Arc of data."
+test = "rust/src/inside/inside_tests.blood: lists and texts that are shared"
+driver = "driver/src/kinds/data/take.rs"
+blood = "blood-fork/compiler/rustimport/data.blood"
 
 [type.slice.str.result]
 rust = "fn names() -> &'static [&'static str]"
@@ -3660,6 +4193,14 @@ status = "yes"
 test = "rust/src/nested/nested_tests.blood: chars_tuples_and_arrays"
 driver = "driver/src/kinds/data/take.rs"
 blood = "blood-fork/compiler/rustimport/stream.blood"
+
+[type.slice.tuple.param.lends]
+rust = "fn data(mut self, x: &'a [(f64, f64)]) -> Line<'a>"
+part_of = "type.slice"
+status = "no"
+why = "The wrapper makes the tuples of Rust's for the call, so nothing can borrow from them after it."
+test = "rust/missing/type.slice.tuple.param.lends.rs"
+driver = "driver/src/kinds/data/take.rs"
 
 [type.std.arc]
 rust = "Arc<T>"
@@ -3678,10 +4219,19 @@ blood = "blood-fork/compiler/rustimport/object.blood"
 [type.std.arc.value]
 rust = "fn f() -> Arc<u8>, without a name"
 part_of = "type.std.arc"
+status = "yes"
+why = "As a copy of what it holds, which nobody can tell if that is data. Of an object it needs a name. A struct with one in a field is an object, and the field's method gives a copy."
+test = "rust/src/held/shared_tests.blood: what Rust shares is a value in Blood"
+driver = "driver/src/kinds/data/take.rs"
+blood = "blood-fork/compiler/rustimport/data.blood"
+
+[type.std.arc.of_t]
+rust = "fn next(&mut self) -> Option<Arc<K>>"
+part_of = "type.std.arc"
 status = "no"
-why = "Shared; a copy would not be."
-test = "driver/tests/refusals.rs: parts_that_are_no_data"
-driver = "driver/src/kinds/object/take.rs"
+why = "What it holds is a value of Blood, which Rust shares and may not give away. A copy needs `K: Clone`."
+test = "rust/missing/type.std.arc.of_t.rs"
+driver = "driver/src/subset/recognise.rs"
 
 [type.std.atomic]
 rust = "struct Mint(Arc<AtomicU64>)"
@@ -3713,10 +4263,10 @@ blood = "blood-fork/compiler/rustimport/bound.blood"
 [type.std.bound.nested]
 rust = "fn f() -> Bound<Vec<String>>"
 part_of = "type.std.bound"
-status = "no"
-why = "A `Bound` is in no stream, so what it holds cannot be a list."
-test = "rust/missing/type.std.bound.nested.rs"
-driver = "driver/src/kinds/data/take.rs"
+status = "yes"
+test = "rust/src/inside/inside_tests.blood: a bound of a text or a list"
+driver = "driver/src/kinds/plain/take.rs"
+blood = "blood-fork/compiler/rustimport/bound.blood"
 
 [type.std.bound.plain]
 rust = "fn f(x: Bound<u8>) -> Bound<T>"
@@ -3729,10 +4279,10 @@ blood = "blood-fork/compiler/rustimport/bound.blood"
 [type.std.bound.text.param]
 rust = "fn f(x: Bound<String>)"
 part_of = "type.std.bound"
-status = "no"
-why = "Works as a result, refused as an argument: a Bound is in no stream."
-test = "rust/missing/type.std.bound.text.param.rs"
+status = "yes"
+test = "rust/src/inside/inside_tests.blood: a bound of a text or a list"
 driver = "driver/src/kinds/plain/take.rs"
+blood = "blood-fork/compiler/rustimport/bound.blood"
 
 [type.std.box]
 rust = "Box<T>"
@@ -3750,10 +4300,10 @@ blood = "blood-fork/compiler/rustimport/stream.blood"
 [type.std.box.element]
 rust = "fn f<T>(x: Box<T>)"
 part_of = "type.std.box"
-status = "no"
-why = "Data holds no value of Blood."
-test = "rust/missing/type.std.box.element.rs"
-driver = "driver/src/kinds/data/take.rs"
+status = "yes"
+test = "e2e/unnamed/src/collections_tests.blood: a box"
+driver = "driver/src/kinds/plain/take.rs"
+blood = "blood-fork/compiler/rustimport/element.blood"
 
 [type.std.btreemap]
 rust = "BTreeMap<K, V>"
@@ -3771,18 +4321,19 @@ blood = "blood-fork/compiler/rustimport/stream.blood"
 [type.std.btreemap.element]
 rust = "fn f<K, V>(x: BTreeMap<K, V>), without a name"
 part_of = "type.std.btreemap"
-status = "no"
-why = "A map that holds a value of Blood is no data."
-test = "rust/missing/type.std.btreemap.element.rs"
-driver = "driver/src/kinds/data/maps.rs"
+status = "yes"
+test = "e2e/unnamed/src/collections_tests.blood: maps"
+driver = "driver/src/kinds/rows/take.rs"
+blood = "blood-fork/compiler/rustimport/rows.blood"
 
 [type.std.btreemap.key]
 rust = "BTreeMap<[u8; 2], V>, or a float, map or set as key"
 part_of = "type.std.btreemap"
-status = "no"
-why = "can_be_key(): numbers, char, text, tuples, options and lists of them."
-test = "driver/tests/refusals.rs: parts_that_are_no_data"
+status = "yes"
+why = "An array has no order and no hash in Blood, so as a key it is a list there, whose length is checked. A float is one where the crate has made a type of it that can be a key."
+test = "e2e/unnamed/src/collections_tests.blood: sets, maps and orderings as keys"
 driver = "driver/src/kinds/data/maps.rs"
+blood = "blood-fork/compiler/rustimport/data.blood"
 
 [type.std.btreemap.named]
 rust = "pub type Table<K, V> = BTreeMap<K, V>"
@@ -3795,10 +4346,11 @@ blood = "blood-fork/compiler/rustimport/object.blood"
 
 [type.std.c_str]
 rust = "fn f(x: &CStr), CString"
-status = "no"
-why = "No arm. Read from code; no crate here needs it."
-test = "rust/missing/type.std.c_str.rs"
-driver = "driver/src/kinds/object/take.rs"
+status = "yes"
+why = "Its bytes, `Vec<u8>`, without the 0 at the end. One inside is a trap. What is lent is a copy."
+test = "rust/src/values/system_texts_tests.blood: a CString is its bytes, everywhere"
+driver = "driver/src/kinds/os_text/take.rs"
+blood = "blood-fork/compiler/rustimport/data.blood"
 
 [type.std.cell]
 rust = "struct Tally(Cell<u64>, RefCell<String>)"
@@ -3818,6 +4370,15 @@ driver = "driver/src/kinds/object/take.rs"
 rust = "Cow<str>, Cow<[T]>"
 driver = "driver/src/subset/recognise.rs"
 blood = "blood-fork/compiler/rustimport/text.blood"
+
+[type.std.cow.path]
+rust = "fn f(x: &Path) -> Cow<Path>, Cow<OsStr>, Cow<CStr>"
+part_of = "type.std.cow"
+status = "yes"
+why = "A copy, as of what is lent or owned."
+test = "rust/src/values/system_texts_tests.blood: a Cow of a text of the system is that text"
+driver = "driver/src/kinds/os_text/take.rs"
+blood = "blood-fork/compiler/rustimport/data.blood"
 
 [type.std.cow.slice]
 rust = "fn f(x: &[u8]) -> Cow<[u8]>"
@@ -3840,9 +4401,9 @@ crates = ["regex"]
 [type.std.cow.str.closure.answer]
 rust = "fn f(g: impl Fn(&str) -> Cow<str>)"
 part_of = "type.std.cow"
-status = "no"
-why = "Its lifetime is a borrow. The closure could give the owned form."
-test = "rust/missing/type.std.cow.str.closure.answer.rs"
+status = "yes"
+why = "The owned form."
+test = "rust/src/calls/handed_tests.blood: a closure gives a text of its own for a Cow"
 driver = "driver/src/kinds/closure/take.rs"
 
 [type.std.cow.str.closure.given]
@@ -3865,8 +4426,8 @@ driver = "driver/src/subset.rs"
 rust = "fn f(x: Duration, all: Vec<Duration>) -> Duration"
 status = "yes"
 test = "e2e/aio/src/sync_tests.blood: durations in both directions"
-driver = "driver/src/kinds/scalar/take.rs"
-blood = "blood-fork/compiler/rustimport/scalar.blood"
+driver = "driver/src/kinds/known/take.rs"
+blood = "blood-fork/compiler/rustimport/known.blood"
 crates = ["crossbeam-channel", "quick_cache", "typst"]
 
 [type.std.duration.long]
@@ -3908,26 +4469,46 @@ crates = ["opendal"]
 [type.std.hashmap.element]
 rust = "fn f<K, V>(x: HashMap<K, V>), without a name"
 part_of = "type.std.hashmap"
-status = "no"
-why = "A map that holds a value of Blood is no data."
-test = "rust/missing/type.std.hashmap.element.rs"
-driver = "driver/src/kinds/data/maps.rs"
+status = "yes"
+test = "e2e/unnamed/src/collections_tests.blood: maps"
+driver = "driver/src/kinds/rows/take.rs"
+blood = "blood-fork/compiler/rustimport/rows.blood"
 
 [type.std.hashmap.hasher]
-rust = "HashMap<K, V, S>, S without Default"
+rust = "fn f() -> HashMap<K, V, S>, S without Default"
+part_of = "type.std.hashmap"
+status = "yes"
+why = "Blood gets the entries. Nothing that it gives can have such a map."
+test = "e2e/unnamed/src/collections_tests.blood: a map with a hasher of its own"
+driver = "driver/src/kinds/data/maps.rs"
+blood = "blood-fork/compiler/rustimport/data.blood"
+
+[type.std.hashmap.hasher.param]
+rust = "fn f(x: HashMap<K, V, S>), S without Default"
 part_of = "type.std.hashmap"
 status = "no"
-why = "Rust cannot make the map again."
-test = "driver/tests/refusals.rs: parts_that_are_no_data"
+why = "Rust cannot make the map again. With a name it is an object, and works."
+test = "rust/missing/type.std.hashmap.hasher.param.rs"
 driver = "driver/src/kinds/data/maps.rs"
+issue = "tasks/issues/type.std.hashmap.hasher.param.md"
 
 [type.std.hashmap.key]
 rust = "HashMap<[u8; 2], V>, or a float, map or set as key"
 part_of = "type.std.hashmap"
-status = "no"
-why = "can_be_key(): numbers, char, text, tuples, options and lists of them."
-test = "rust/missing/type.std.hashmap.key.rs"
+status = "yes"
+why = "An array has no order and no hash in Blood, so as a key it is a list there, whose length is checked. A float is one where the crate has made a type of it that can be a key."
+test = "e2e/unnamed/src/collections_tests.blood: a key that is an array in Rust"
 driver = "driver/src/kinds/data/maps.rs"
+blood = "blood-fork/compiler/rustimport/data.blood"
+
+[type.std.hashmap.key.array_in_field]
+rust = "HashMap<Key, V>, struct Key { at: Option<[u8; 2]> }"
+part_of = "type.std.hashmap"
+status = "no"
+why = "Blood derives no std.Hash for it, as an array has none. A field that is an array itself works."
+test = "rust/missing/type.std.hashmap.key.array_in_field.rs"
+driver = "driver/src/kinds/data/maps.rs"
+issue = "tasks/blood-issues/type.std.hashmap.key.array_in_field.md"
 
 [type.std.hashmap.named]
 rust = "pub type Table<K, V> = HashMap<K, V>"
@@ -3940,7 +4521,7 @@ blood = "blood-fork/compiler/rustimport/object.blood"
 
 [type.std.instant]
 rust = "Instant"
-why = "As an object, or as a type of the bridge."
+why = "A value, or an object where the crate gives it a name."
 driver = "driver/src/kinds/object/take.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
 
@@ -3957,21 +4538,23 @@ crates = ["crossbeam-channel"]
 [type.std.instant.value]
 rust = "fn f(at: Instant), as std.time.Instant"
 part_of = "type.std.instant"
-status = "no"
-why = "No arm beside Duration. Blood's std has an Instant; whether the clocks agree was not looked at."
-test = "rust/missing/type.std.instant.value.rs"
-driver = "driver/src/kinds/object/take.rs"
+status = "yes"
+why = "The same reading of the same clock. Rust does not tell it, so the bridge finds once at which `Instant` the clock is 0."
+test = "rust/src/values/times_tests.blood: an Instant is a std.time.Instant, everywhere"
+driver = "driver/src/kinds/known/take.rs"
+blood = "blood-fork/compiler/rustimport/known.blood"
 
 [type.std.io_slice]
 rust = "fn write_vectored(b: &[IoSlice])"
-status = "no"
-why = "A slice of a type with a lifetime."
-test = "rust/missing/type.std.io_slice.rs"
-driver = "driver/src/kinds/object/take.rs"
+status = "yes"
+why = "A list of lists of bytes, each lent for the call. Not `&mut [IoSliceMut]`."
+test = "rust/src/values/system_texts_tests.blood: lists of bytes as IoSlices"
+driver = "driver/src/kinds/os_text/take.rs"
+blood = "blood-fork/compiler/rustimport/data.blood"
 
 [type.std.ip]
 rust = "IpAddr, Ipv4Addr, SocketAddr"
-why = "As objects."
+why = "Values, or objects where the crate gives them a name."
 driver = "driver/src/kinds/object/take.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
 
@@ -3988,10 +4571,11 @@ crates = ["tantivy"]
 [type.std.ip.value]
 rust = "IpAddr as std.sys.IpAddr"
 part_of = "type.std.ip"
-status = "no"
-why = "Its parts have private fields. Blood's std has an enum IpAddr. expose(as = ..) would do by hand."
-test = "rust/missing/type.std.ip.value.rs"
-driver = "driver/src/kinds/object/take.rs"
+status = "yes"
+why = "Also `Ipv4Addr`, `Ipv6Addr` and `SocketAddr`, whose flow label Blood does not have."
+test = "rust/src/values/addresses_tests.blood: an IpAddr is a std.sys.IpAddr, everywhere"
+driver = "driver/src/kinds/known/take.rs"
+blood = "blood-fork/compiler/rustimport/known.blood"
 
 [type.std.maybe_uninit]
 rust = "Arc<MaybeUninit<T>>"
@@ -4005,9 +4589,11 @@ blood = "blood-fork/compiler/rustimport/object.blood"
 [type.std.mutex.lock]
 rust = "fn lock(&self) -> LockResult<MutexGuard<T>>"
 part_of = "type.std.mutex"
-status = "no"
-why = "By hand with a closure: a guard has to go back to its thread, and nothing forces a release. Not tried; tokio's RwLock guard crosses (conformance/aio)."
-driver = "driver/src/kinds/object/take.rs"
+status = "yes"
+why = "Each guard and each PoisonError of one needs a name, as MutexGuard<'a, X>. The guard has the methods of X by name (method.deref), stays on its thread, and the lock is free when it ends. A number in a lock is only read: type.ref_mut.number.result."
+test = "rust/src/held/locked_tests.blood: a guard of a lock"
+driver = "driver/src/subset/behind.rs"
+blood = "blood-fork/compiler/rustimport/object.blood"
 
 [type.std.mutex.named]
 rust = "pub type Locked<T> = Mutex<T>"
@@ -4024,13 +4610,22 @@ why = "Takes what T takes, but for these."
 driver = "driver/src/kinds/option/take.rs"
 blood = "blood-fork/compiler/rustimport/option.blood"
 
+[type.std.option.mut.element.param]
+rust = "fn f<T>(x: &mut Option<T>, y: &mut VecDeque<T>)"
+part_of = "type.std.option"
+status = "no"
+why = "The values would have to go to Rust and come back. For `&mut T` and `&mut Vec<T>` they do."
+test = "rust/missing/type.std.option.mut.element.param.rs"
+driver = "driver/src/kinds/plain/take.rs"
+
 [type.std.option.mut.param]
 rust = "fn f(x: Option<&mut T>)"
 part_of = "type.std.option"
-status = "no"
-why = "No &mut inside an Option of an argument, for any T."
-test = "driver/tests/refusals.rs: types_that_cannot_cross"
-driver = "driver/src/kinds/place/take.rs"
+status = "yes"
+why = "f_without_x for None."
+test = "rust/src/shapes/changed_if_tests.blood: data to change can be absent"
+driver = "driver/src/kinds/option/take.rs"
+blood = "blood-fork/compiler/rustimport/without.blood"
 crates = ["petgraph"]
 
 [type.std.option.nested]
@@ -4052,10 +4647,10 @@ blood = "blood-fork/compiler/rustimport/option.blood"
 [type.std.option.ref_to_option]
 rust = "fn f(x: &Option<Obj>)"
 part_of = "type.std.option"
-status = "no"
-why = "No arm."
-test = "driver/tests/refusals.rs: types_that_cannot_cross"
-driver = "driver/src/kinds/option/take.rs"
+status = "yes"
+why = "As an Option<&Obj>. Not for what can be changed behind a &, nor for an async function."
+test = "rust/src/lend/twice_tests.blood: a borrow of an object that may be absent"
+driver = "driver/src/kinds/twice/mod.rs"
 
 [type.std.ordering]
 rust = "cmp::Ordering"
@@ -4065,10 +4660,10 @@ blood = "blood-fork/compiler/rustimport/scalar.blood"
 [type.std.ordering.nested]
 rust = "fn f(x: (Ordering, String)), Vec, Box, Result of it"
 part_of = "type.std.ordering"
-status = "no"
-why = "look() refuses it in all data of any size."
-test = "driver/tests/refusals.rs: an_ordering_that_is_exposed_or_in_a_list"
-driver = "driver/src/kinds/data/take.rs"
+status = "yes"
+test = "rust/src/inside/inside_tests.blood: an ordering next to a text, in a list and in a box"
+driver = "driver/src/kinds/scalar/take.rs"
+blood = "blood-fork/compiler/rustimport/scalar.blood"
 
 [type.std.ordering.plain]
 rust = "fn cmp(&self, o: &Self) -> Ordering"
@@ -4080,14 +4675,15 @@ blood = "blood-fork/compiler/rustimport/scalar.blood"
 
 [type.std.os_str]
 rust = "fn file_name(&self) -> OsString, &OsStr"
-status = "no"
-why = "No arm. Exposing OsString as an object was not tried. Blood's std has os_path."
-test = "rust/missing/type.std.os_str.rs"
-driver = "driver/src/kinds/object/take.rs"
+status = "yes"
+why = "`std.path.OsPath`, which is any bytes. On wasm32 they have to be UTF-8. What is lent is a copy, in a list too: `Vec<&OsStr>`."
+test = "rust/src/values/system_texts_tests.blood: an OsString is a std.path.OsPath, everywhere"
+driver = "driver/src/kinds/os_text/take.rs"
+blood = "blood-fork/compiler/rustimport/data.blood"
 
 [type.std.path]
 rust = "&Path, PathBuf"
-why = "Only through AsRef<Path>."
+why = "Values, or objects where the crate gives them a name. An `AsRef<Path>` is a text."
 driver = "driver/src/kinds/object/take.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
 
@@ -4102,10 +4698,11 @@ blood = "blood-fork/compiler/rustimport/object.blood"
 [type.std.path.buf.value]
 rust = "fn path(&self) -> PathBuf, as a text or std.path.OsPath"
 part_of = "type.std.path"
-status = "no"
-why = "No arm."
-test = "rust/missing/type.std.path.buf.value.rs"
-driver = "driver/src/kinds/object/take.rs"
+status = "yes"
+why = "`std.path.OsPath`, which is any bytes, unless the crate has a name for it."
+test = "e2e/kept/src/paths_tests.blood: a PathBuf is a std.path.OsPath"
+driver = "driver/src/kinds/os_text/take.rs"
+blood = "blood-fork/compiler/rustimport/data.blood"
 
 [type.std.path.named]
 rust = "pub type P<'a> = &'a Path; pub use PathBuf"
@@ -4117,21 +4714,36 @@ driver = "driver/src/marks.rs"
 [type.std.path.ref.param]
 rust = "fn f(p: &Path)"
 part_of = "type.std.path"
-status = "no"
-why = "Path has no size, and only an exposed name leads to one. A text that is UTF-8 would do for most."
-test = "driver/tests/refusals.rs: types_that_cannot_be_exposed"
-driver = "driver/src/kinds/object/take.rs"
+status = "yes"
+why = "`std.path.OsPath`, lent for the call; `Option<&Path>`, too. As a result a copy."
+test = "e2e/kept/src/paths_tests.blood: a borrowed Path is a copy"
+driver = "driver/src/kinds/os_text/take.rs"
+blood = "blood-fork/compiler/rustimport/data.blood"
 
 [type.std.pin]
 rust = "fn f(self: Pin<&mut Self>), Pin<Box<T>>"
-status = "no"
-why = "Generic without a name; a name was not tried. Pin<Box<dyn Future>> as a result is a future (type of async functions)."
-test = "rust/missing/type.std.pin.rs"
-driver = "driver/src/kinds/object/take.rs"
+why = "It crosses as the pointer in it. Pin<Box<dyn Future>> as a result is a future (type of async functions)."
+driver = "driver/src/kinds/pin/take.rs"
+
+[type.std.pin.lent_not_unpin]
+rust = "fn part(&mut self) -> Pin<&mut T>, where T is not Unpin"
+part_of = "type.std.pin"
+status = "never"
+why = "Blood moves what it is lent as `&mut`, and Rust relies on it that nobody does. As `Pin<&T>` it crosses."
+test = "driver/tests/futures.rs: what_cannot_be_polled_or_pinned"
+driver = "driver/src/kinds/pin/take.rs"
+
+[type.std.pin.pointer]
+rust = "Pin<&mut T>, Pin<&T>, Pin<Box<T>>"
+part_of = "type.std.pin"
+status = "yes"
+why = "A `T` that is not `Unpin` stays in its box: `pub type PinnedCoil = Pin<Box<Coil>>`."
+test = "rust/src/waits/pinned_tests.blood: a pinned box takes an object and gives one"
+driver = "driver/src/kinds/pin/take.rs"
 
 [type.std.range]
 rust = "Range<T>, RangeInclusive<T>, .."
-why = "A bound on a parameter works, the type itself does not."
+why = "Values: a tuple of the two ends. A bound on a parameter is two arguments."
 driver = "driver/src/subset/recognise.rs"
 blood = "blood-fork/compiler/rustimport/call.blood"
 
@@ -4144,22 +4756,41 @@ test = "rust/src/forms/ranges_tests.blood: drain with every kind of range"
 driver = "driver/src/subset/fills.rs"
 blood = "blood-fork/compiler/rustimport/call.blood"
 
+[type.std.range.inclusive]
+rust = "fn f(x: RangeInclusive<u32>)"
+part_of = "type.std.range"
+status = "yes"
+why = "A tuple of its two ends. What they are after an iteration has used the range up, Rust does not say."
+test = "rust/src/values/ranges_tests.blood: a RangeInclusive is a tuple, everywhere"
+driver = "driver/src/kinds/range/take.rs"
+blood = "blood-fork/compiler/rustimport/tuple.blood"
+
 [type.std.range.param]
 rust = "fn f(x: Range<usize>)"
 part_of = "type.std.range"
-status = "no"
-why = "No arm, private to none: start and end are public, but Range is generic and has no name."
-test = "rust/missing/type.std.range.param.rs"
-driver = "driver/src/subset/recognise.rs"
+status = "yes"
+why = "A tuple of its start and its end. A `pub type` with a mark makes it a struct with that name."
+test = "rust/src/values/ranges_tests.blood: a range is a tuple, everywhere"
+driver = "driver/src/kinds/range/take.rs"
+blood = "blood-fork/compiler/rustimport/tuple.blood"
 
 [type.std.range.result]
 rust = "fn range(&self) -> Range<usize>"
 part_of = "type.std.range"
-status = "no"
-why = "gaps.toml: range-results."
-test = "rust/missing/type.std.range.result.rs"
-driver = "driver/src/subset/recognise.rs"
+status = "yes"
+why = "A tuple of its start and its end. A `pub type` with a mark makes it a struct with that name."
+test = "rust/src/values/ranges_tests.blood: a range is a tuple, everywhere"
+driver = "driver/src/kinds/range/take.rs"
+blood = "blood-fork/compiler/rustimport/tuple.blood"
 crates = ["regex", "tantivy"]
+
+[type.std.range.to]
+rust = "fn f(x: RangeTo<usize>), RangeFrom<usize>"
+part_of = "type.std.range"
+status = "no"
+why = "It would be its one end."
+test = "rust/missing/type.std.range.to.rs"
+driver = "driver/src/subset/recognise.rs"
 
 [type.std.rc]
 rust = "Rc<T>"
@@ -4176,10 +4807,11 @@ driver = "driver/src/kinds/object/take.rs"
 [type.std.rc.value]
 rust = "fn f() -> Rc<u8>, without a name"
 part_of = "type.std.rc"
-status = "no"
-why = "Shared; a copy would not be."
-test = "driver/tests/refusals.rs: parts_that_are_no_data"
-driver = "driver/src/kinds/object/take.rs"
+status = "yes"
+why = "As a copy of what it holds, which nobody can tell if that is data. Of an object it needs a name. A struct with one in a field is an object, and the field's method gives a copy."
+test = "rust/src/held/shared_tests.blood: what Rust shares is a value in Blood"
+driver = "driver/src/kinds/data/take.rs"
+blood = "blood-fork/compiler/rustimport/data.blood"
 
 [type.std.result]
 rust = "Result<T, E>"
@@ -4198,9 +4830,9 @@ blood = "blood-fork/compiler/rustimport/outcome.blood"
 [type.std.result.silent_error]
 rust = "E without Display and Debug"
 part_of = "type.std.result"
-status = "no"
-why = "There is nothing to give."
-test = "driver/tests/refusals.rs: errors_that_have_no_text"
+status = "yes"
+why = "The name of the error is its text."
+test = "rust/src/lend/failed_tests.blood: an error without a word"
 driver = "driver/src/kinds/outcome/take.rs"
 
 [type.std.result.text_error]
@@ -4223,10 +4855,10 @@ blood = "blood-fork/compiler/rustimport/stream.blood"
 [type.std.result.value.element]
 rust = "fn f<T>(x: Result<T, String>)"
 part_of = "type.std.result"
-status = "no"
-why = "Data holds no value of Blood and no object."
-test = "rust/missing/type.std.result.value.element.rs"
-driver = "driver/src/kinds/data/take.rs"
+status = "yes"
+test = "e2e/unnamed/src/collections_tests.blood: a result with a value of Blood's"
+driver = "driver/src/kinds/outcome/take.rs"
+blood = "blood-fork/compiler/rustimport/outcome.blood"
 
 [type.std.set]
 rust = "HashSet<T>, BTreeSet<T>"
@@ -4244,10 +4876,10 @@ blood = "blood-fork/compiler/rustimport/stream.blood"
 [type.std.set.element]
 rust = "fn f<T>(x: HashSet<T>), without a name"
 part_of = "type.std.set"
-status = "no"
-why = "A set that holds a value of Blood is no data: give it a name with `pub type`."
-test = "rust/missing/type.std.set.element.rs"
-driver = "driver/src/kinds/data/maps.rs"
+status = "yes"
+test = "e2e/unnamed/src/collections_tests.blood: sets"
+driver = "driver/src/kinds/rows/take.rs"
+blood = "blood-fork/compiler/rustimport/rows.blood"
 
 [type.std.set.named]
 rust = "pub type A = BTreeSet<String>"
@@ -4258,17 +4890,19 @@ driver = "driver/src/kinds/object/take.rs"
 
 [type.std.str_split.result]
 rust = "fn parts(x: &str) -> Option<std::str::Split<'_, char>>"
-status = "no"
-why = "Iterators of std with a type parameter have no name in Blood. `Chars` is the same without one."
-test = "rust/missing/type.std.str_split.result.rs"
+status = "yes"
+why = "Blood makes a name up, `Rust.GivenParts`, as for any other iterator without one."
+import = "Blood makes up no names in an import yet."
+test = "rust/src/unnamed/unnamed_tests.blood: an iterator of the standard library with a type parameter"
 driver = "driver/src/subset.rs"
 
 [type.std.system_time]
 rust = "fn modified(&self) -> SystemTime"
-status = "no"
-why = "Needs to be exposed by the bridge; no bridge does. As a value no arm."
-test = "rust/missing/type.std.system_time.rs"
-driver = "driver/src/kinds/object/take.rs"
+status = "yes"
+why = "`std.time.Timestamp`. Times before 1677 and after 2262 are the nearest that it can say."
+test = "rust/src/values/times_tests.blood: a SystemTime is a std.time.Timestamp, everywhere"
+driver = "driver/src/kinds/known/take.rs"
+blood = "blood-fork/compiler/rustimport/known.blood"
 
 [type.std.vec]
 rust = "Vec<T>"
@@ -4296,13 +4930,22 @@ test = "rust/src/forms/values_tests.blood: a total order, also of floats"
 driver = "driver/src/kinds/element/take.rs"
 blood = "blood-fork/compiler/rustimport/lists.blood"
 
+[type.std.vec.mut.data.closure.given]
+rust = "fn f(g: impl FnMut(&mut Vec<String>))"
+part_of = "type.std.vec"
+status = "yes"
+why = "The closure changes a copy, which goes back when it ends. The same for a map, a box and other data of any size."
+test = "rust/src/calls/handed_tests.blood: a closure changes data of any size in place"
+driver = "driver/src/kinds/closure/changed.rs"
+blood = "blood-fork/compiler/rustimport/closures.blood"
+
 [type.std.vec.mut.data.param]
 rust = "fn f(x: &mut Vec<String>)"
 part_of = "type.std.vec"
-status = "no"
-why = "CHANGES_A_COPY."
-test = "driver/tests/refusals.rs: changes_of_data"
-driver = "driver/src/kinds/data/take.rs"
+status = "yes"
+test = "rust/src/shapes/changed_tests.blood: data of any size that Rust changes"
+driver = "driver/src/kinds/plain/take.rs"
+blood = "blood-fork/compiler/rustimport/call.blood"
 
 [type.std.vec.mut.number.param]
 rust = "fn f(x: &mut Vec<u64>), &mut Vec<T>"
@@ -4323,18 +4966,26 @@ blood = "blood-fork/compiler/rustimport/lists.blood"
 [type.std.vec.ordering]
 rust = "fn f() -> Vec<Ordering>"
 part_of = "type.std.vec"
-status = "no"
-why = "Data has no Ordering."
-test = "driver/tests/refusals.rs: an_ordering_that_is_exposed_or_in_a_list"
+status = "yes"
+test = "rust/src/inside/inside_tests.blood: an ordering next to a text, in a list and in a box"
 driver = "driver/src/kinds/data/take.rs"
+blood = "blood-fork/compiler/rustimport/stream.blood"
+
+[type.std.vec.ref.element.option.param]
+rust = "fn f<T>(x: Option<&Vec<T>>)"
+part_of = "type.std.vec"
+status = "no"
+why = "`Option<&[T]>` works."
+test = "rust/missing/type.std.vec.ref.element.option.param.rs"
+driver = "driver/src/kinds/option/take.rs"
 
 [type.std.vec.ref.element.param]
 rust = "fn f<T>(x: &Vec<T>)"
 part_of = "type.std.vec"
-status = "no"
-why = "`take a &[T]`."
-test = "driver/tests/generics.rs: lists_that_are_no_values"
+status = "yes"
+test = "e2e/unnamed/src/collections_tests.blood: a list that is lent as a Vec"
 driver = "driver/src/kinds/element/take.rs"
+blood = "blood-fork/compiler/rustimport/element.blood"
 
 [type.std.vec.row]
 rust = "fn f<K, V>(x: Vec<(K, V)>) -> Vec<Vec<K>>"
@@ -4347,9 +4998,17 @@ blood = "blood-fork/compiler/rustimport/rows.blood"
 [type.std.vec.row_nested]
 rust = "fn f<T>(x: Vec<(T, Vec<String>)>)"
 part_of = "type.std.vec"
+status = "yes"
+test = "e2e/unnamed/src/collections_tests.blood: a list of Rust's next to a value"
+driver = "driver/src/kinds/rows/take.rs"
+blood = "blood-fork/compiler/rustimport/rows.blood"
+
+[type.std.vec.row_streamed]
+rust = "fn f<T>(x: Vec<(T, Tree)>), struct Tree { kids: Vec<Tree> }"
+part_of = "type.std.vec"
 status = "no"
-why = "A value of Blood has no stream to cross in."
-test = "driver/tests/generics.rs: lists_that_are_no_values"
+why = "A list of values of Blood crosses as words, and data of any size as a stream. A tuple has both next to each other, a list does not."
+test = "rust/missing/type.std.vec.row_streamed.rs"
 driver = "driver/src/kinds/rows/take.rs"
 
 [type.std.vecdeque]
@@ -4368,10 +5027,10 @@ blood = "blood-fork/compiler/rustimport/stream.blood"
 [type.std.vecdeque.element]
 rust = "fn f<T>(x: VecDeque<T>), without a name"
 part_of = "type.std.vecdeque"
-status = "no"
-why = "Only Vec has an arm for a value of Blood."
-test = "rust/missing/type.std.vecdeque.element.rs"
-driver = "driver/src/kinds/data/take.rs"
+status = "yes"
+test = "e2e/unnamed/src/collections_tests.blood: a queue"
+driver = "driver/src/kinds/rows/take.rs"
+blood = "blood-fork/compiler/rustimport/rows.blood"
 
 [type.std.vecdeque.named]
 rust = "pub type Queue<T> = VecDeque<T>"
@@ -4408,17 +5067,18 @@ blood = "blood-fork/compiler/rustimport/operation.blood"
 [type.str.async.started]
 rust = "start_f(..) of an async fn that gives &str"
 part_of = "type.str"
-status = "no"
-why = "An operation would have to borrow what its function got. gaps.toml: borrowed-operations."
+status = "yes"
+test = "rust/src/waits/borrows_tests.blood: an operation gives a text and an object that stay in Rust"
 driver = "driver/src/kinds/operation/parameters.rs"
+blood = "blood-fork/compiler/rustimport/operation.blood"
 crates = ["quick_cache"]
 
 [type.str.closure.answer]
 rust = "fn f(g: impl Fn(&str) -> &str)"
 part_of = "type.str"
-status = "no"
-why = "A borrow that a closure gives is refused: nothing says what it borrows. Blood can write `from` on a function type, so perhaps no language change."
-test = "driver/tests/closures.rs: what_closures_cannot_get_or_give"
+status = "yes"
+why = "The closure captures nothing: closure.gives_borrow.captured."
+test = "rust/src/calls/lends_tests.blood: a closure gives a part of an object"
 driver = "driver/src/kinds/closure/take.rs"
 
 [type.str.closure.given]
@@ -4429,13 +5089,23 @@ test = "rust/src/calls/calls_tests.blood: texts"
 driver = "driver/src/kinds/closure/take.rs"
 blood = "blood-fork/compiler/rustimport/closures.blood"
 
+[type.str.inside.param]
+rust = "fn f(x: &[(&str, &str)], y: Vec<&str>, z: HashMap<&str, &[u8]>, a: Option<(&str, u8)>)"
+part_of = "type.str"
+status = "yes"
+why = "Blood gives texts and lists of its own, and the wrapper borrows from them for the call. Not for `'static`, and no result that stays a borrow."
+test = "rust/src/shapes/lent_parts_tests.blood: a list of pairs of texts"
+driver = "driver/src/kinds/data/lent.rs"
+blood = "blood-fork/compiler/rustimport/stream.blood"
+
 [type.str.mut]
 rust = "fn f(x: &mut str)"
 part_of = "type.str"
-status = "no"
-why = "No arm for it."
-test = "driver/tests/refusals.rs: types_that_cannot_cross"
-driver = "driver/src/kinds/place/take.rs"
+status = "yes"
+why = "Rust changes a copy, which Blood has back at the end of the call."
+test = "rust/src/shapes/changed_if_tests.blood: a text that stays as long as it is"
+driver = "driver/src/kinds/text/take.rs"
+blood = "blood-fork/compiler/rustimport/kinds.blood"
 
 [type.str.option.param]
 rust = "fn f(x: Option<&str>)"
@@ -4473,10 +5143,10 @@ crates = ["datafusion"]
 [type.str.tuple.param]
 rust = "fn f(x: (&str, u8))"
 part_of = "type.str"
-status = "no"
-why = "A tuple of borrows is no plain data, and parameter() wants that."
-test = "driver/tests/refusals.rs: tuples_that_cannot_cross"
-driver = "driver/src/kinds/tuple/take.rs"
+status = "yes"
+test = "rust/src/shapes/beside_tests.blood: a borrow in a tuple that is a parameter"
+driver = "driver/src/kinds/array/take.rs"
+blood = "blood-fork/compiler/rustimport/call.blood"
 
 [type.str.tuple.result]
 rust = "fn f(x: &str) -> (&str, usize)"
@@ -4489,10 +5159,10 @@ blood = "blood-fork/compiler/rustimport/lent.blood"
 [type.str.vec.result]
 rust = "fn f() -> Vec<&str>"
 part_of = "type.str"
-status = "no"
-why = "Data owns all its parts."
-test = "driver/tests/refusals.rs: texts_are_lent_for_the_call"
-driver = "driver/src/kinds/data/take.rs"
+status = "yes"
+why = "A copy of each, as `Vec<String>`. In an `Option`, a `Result` or a tuple as well."
+test = "rust/src/copies/copies_tests.blood: a list of texts that Rust lends"
+driver = "driver/src/kinds/slice/copies.rs"
 
 [type.string]
 rust = "String"
@@ -4503,18 +5173,19 @@ blood = "blood-fork/compiler/rustimport/text.blood"
 [type.string.mut.closure.given]
 rust = "fn f(g: impl FnMut(&mut String))"
 part_of = "type.string"
-status = "no"
-why = "given() refuses what owns a buffer."
-test = "driver/tests/closures.rs: what_closures_cannot_get_or_give"
+status = "yes"
+why = "A text of Blood's that goes back when the closure ends."
+test = "rust/src/calls/handed_tests.blood: a closure changes a text or a list in place"
 driver = "driver/src/kinds/closure/take.rs"
 
 [type.string.mut.option.param]
 rust = "fn f(x: Option<&mut String>)"
 part_of = "type.string"
-status = "no"
-why = "Blood lends nothing to be changed inside an Option."
-test = "driver/tests/refusals.rs: changes_of_data"
+status = "yes"
+why = "f_without_x for None."
+test = "rust/src/shapes/changed_if_tests.blood: data that can be absent comes back from a call that fails"
 driver = "driver/src/kinds/option/take.rs"
+blood = "blood-fork/compiler/rustimport/without.blood"
 
 [type.string.mut.param]
 rust = "fn f(x: &mut String)"
@@ -4527,10 +5198,10 @@ blood = "blood-fork/compiler/rustimport/call.blood"
 [type.string.mut.result]
 rust = "fn f(&mut self) -> &mut String"
 part_of = "type.string"
-status = "no"
-why = "Only objects, a T and slices can be changed where they are."
-test = "rust/missing/type.string.mut.result.rs"
-driver = "driver/src/kinds/place/take.rs"
+status = "yes"
+why = "A Rust.StringPlace, as for other data."
+test = "rust/src/lend/changed_place_tests.blood: a text that Rust lends to be changed"
+driver = "driver/src/kinds/place/lent.rs"
 
 [type.string.ref.result]
 rust = "fn name(&self) -> &String"
@@ -4567,9 +5238,10 @@ crates = ["indexmap", "regex"]
 [type.struct.borrowed.public]
 rust = "struct NoExpand<'s>(pub &'s str)"
 part_of = "type.struct"
-status = "no"
-why = "An object with a lifetime, and Blood cannot make one. gaps.toml: borrowed-data."
-driver = "driver/src/kinds/plain/take.rs"
+status = "yes"
+why = "An object. Blood makes one with `new`, from its fields, and each field is a method. The crate's own methods with these names come first."
+test = "rust/src/lend/open_tests.blood: a struct that borrows is made from its field"
+driver = "driver/src/kinds/object/fields.rs"
 crates = ["regex"]
 
 [type.struct.generic.instance]
@@ -4584,19 +5256,21 @@ blood = "blood-fork/compiler/rustimport/object.blood"
 [type.struct.generic.public]
 rust = "struct Pair<T> { pub a: T }, pub type P<T> = Pair<T>"
 part_of = "type.struct"
-status = "no"
-why = "Refused: `plain data with a type parameter`. gaps.toml: generic-data."
-test = "rust/missing/type.struct.generic.public.rs"
+status = "yes"
+why = "A generic struct of Blood's, by `#[blood::expose] pub type`. Filled with types of Rust's it needs an alias of its own: type.struct.generic.instance."
+test = "rust/src/shapes/generic_tests.blood: a generic struct is one of Blood's"
 driver = "driver/src/kinds/plain/take.rs"
+blood = "blood-fork/compiler/rustimport/filled.blood"
 crates = ["crossbeam-channel", "petgraph", "quick_cache"]
 
 [type.struct.mixed]
 rust = "struct O { pub append: bool, pub since: Timestamp }"
 part_of = "type.struct"
-status = "no"
-why = "One private part anywhere makes all of it an object, without its public fields. gaps.toml: object-in-data."
-test = "driver/tests/view.rs: objects_with_public_fields_in_the_view"
-driver = "driver/src/kinds/plain/take.rs"
+status = "yes"
+why = "An object, whose public fields are read and changed by methods, as for type.object.field."
+test = "rust/src/shapes/fields_tests.blood: fields of an object are changed"
+driver = "driver/src/kinds/object/fields.rs"
+blood = "blood-fork/compiler/rustimport/object.blood"
 crates = ["opendal", "petgraph", "tantivy"]
 
 [type.struct.mut.closure.given]
@@ -4611,10 +5285,10 @@ blood = "blood-fork/compiler/rustimport/closures.blood"
 [type.struct.mut.param]
 rust = "fn f(x: &mut P), also &mut u64"
 part_of = "type.struct"
-status = "no"
-why = "CHANGES_A_COPY. Words could go back as they do for a closure."
-test = "driver/tests/refusals.rs: types_that_cannot_cross"
+status = "yes"
+test = "rust/src/shapes/changed_tests.blood: data with words that Rust changes"
 driver = "driver/src/kinds/plain/take.rs"
+blood = "blood-fork/compiler/rustimport/call.blood"
 
 [type.struct.named.public]
 rust = "struct P { pub a: u8 }"
@@ -4635,17 +5309,20 @@ blood = "blood-fork/compiler/rustimport/stream.blood"
 [type.struct.nested.ref.result]
 rust = "fn f(&self) -> &Named, Named has a String"
 part_of = "type.struct"
-status = "no"
-why = "STAYS: no copy is made."
-test = "driver/tests/refusals.rs: changes_of_data"
+status = "yes"
+why = "As a copy, also in an Option, a tuple, and as what a closure gets."
+test = "rust/src/shapes/lent_data_tests.blood: a copy of data that stays in Rust"
 driver = "driver/src/kinds/plain/take.rs"
+blood = "blood-fork/compiler/rustimport/stream.blood"
 
 [type.struct.non_exhaustive]
 rust = "#[non_exhaustive] struct P { pub a: u8 }"
 part_of = "type.struct"
-status = "no"
-why = "Blood could read one and not make one. It is an object instead. The struct arm has no test."
-driver = "driver/src/kinds/data/structs.rs"
+status = "yes"
+why = "An object, as Blood could read one and not make one. Its public fields have methods."
+test = "rust/src/shapes/fields_tests.blood: fields beside one that is not public"
+driver = "driver/src/kinds/object/fields.rs"
+blood = "blood-fork/compiler/rustimport/object.blood"
 
 [type.struct.plain.ref.result]
 rust = "fn place(&self) -> &Place"
@@ -4701,10 +5378,11 @@ blood = "blood-fork/compiler/rustimport/plain.blood"
 [type.struct.repr.packed.vec]
 rust = "fn f() -> Vec<Packed>"
 part_of = "type.struct"
-status = "no"
-why = "The stream borrows fields, and packed ones cannot be."
-test = "driver/tests/refusals.rs: packed_data"
-driver = "driver/src/kinds/data/take.rs"
+status = "yes"
+why = "If all its fields are Copy, as they are copied out of it."
+test = "rust/src/shapes/packed_tests.blood: lists of packed structs"
+driver = "driver/src/kinds/data/make.rs"
+blood = "blood-fork/compiler/rustimport/stream.blood"
 
 [type.struct.tuple.public]
 rust = "struct Meters(pub f32)"
@@ -4745,18 +5423,56 @@ test = "rust/src/shapes/owned_tests.blood: errors as text"
 driver = "driver/src/kinds/outcome/take.rs"
 blood = "blood-fork/compiler/rustimport/outcome.blood"
 
+[type.trait_object.ref.closure.given]
+rust = "fn each(&self, f: impl FnMut(&mut dyn Shape)), a trait method that gets one"
+part_of = "type.trait_object"
+status = "yes"
+why = "As the same structs. Of a `&mut`, Blood lends the function `one.lend_mut()`, as often as it likes."
+test = "rust/src/dynamic/dynamic_tests.blood: a closure gets one"
+driver = "driver/src/kinds/object/dynamic.rs"
+blood = "blood-fork/compiler/rustimport/closures.blood"
+
+[type.trait_object.ref.list]
+rust = "fn all(of: &[&dyn Query]), fn all(of: Vec<&dyn Query>)"
+part_of = "type.trait_object"
+status = "yes"
+why = "Blood has no list of borrows, so Rust has one: `Rust.DynQueryList`, with `new`, `push`, `len` and `get`."
+test = "rust/src/dynamic/dynamic_tests.blood: a list of any types with a trait"
+driver = "driver/src/kinds/object/dynamic.rs"
+blood = "blood-fork/compiler/rustimport/object.blood"
+crates = ["datafusion", "tantivy"]
+
+[type.trait_object.ref.nested]
+rust = "fn draw(all: &mut [&mut dyn Widget]), fn draw(all: Vec<&mut dyn Widget>)"
+part_of = "type.trait_object"
+status = "yes"
+why = "As `Rust.MutWidgetList`, with `new`, `push`, `len`, `get` and `get_mut`. While something is in the list, nobody else has it."
+test = "rust/src/dynamic/dynamic_tests.blood: a list of any types with a trait, to be changed"
+driver = "driver/src/kinds/object/dynamic.rs"
+blood = "blood-fork/compiler/rustimport/object.blood"
+
 [type.trait_object.ref.param]
 rust = "fn search(q: &dyn Query)"
 part_of = "type.trait_object"
-status = "no"
-why = "No way from an object to a &dyn of it. gaps.toml: trait-objects."
-test = "rust/missing/type.trait_object.ref.param.rs"
-driver = "driver/src/kinds/object/take.rs"
+status = "yes"
+why = "As `Rust.DynQuery`, or `Rust.MutQuery` for a `&mut`, which every exposed type with the trait has a way into. In an `Option` as well."
+test = "rust/src/dynamic/dynamic_tests.blood: what takes any type with a trait"
+driver = "driver/src/kinds/object/dynamic.rs"
+blood = "blood-fork/compiler/rustimport/object.blood"
 crates = ["datafusion", "tantivy"]
+
+[type.trait_object.ref.result]
+rust = "fn get(&self) -> &dyn Query, Option<&mut dyn Query>"
+part_of = "type.trait_object"
+status = "yes"
+why = "As `Rust.DynQuery` or `Rust.MutQuery`. One that holds something for ever gives one for a shorter time with `lend`."
+test = "rust/src/dynamic/dynamic_tests.blood: one that Rust lends"
+driver = "driver/src/kinds/object/dynamic.rs"
+blood = "blood-fork/compiler/rustimport/object.blood"
 
 [type.tuple]
 rust = "(A, B)"
-why = "Two to four parts. What owns or borrows in it decides."
+why = "Up to twelve parts. What owns or borrows in it decides."
 driver = "driver/src/kinds/tuple/take.rs"
 blood = "blood-fork/compiler/rustimport/tuple.blood"
 
@@ -4769,61 +5485,66 @@ driver = "driver/src/kinds/tuple/take.rs"
 blood = "blood-fork/compiler/rustimport/tuple.blood"
 
 [type.tuple.five]
-rust = "fn f() -> (u8, u8, u8, u8, u8)"
+rust = "fn f() -> (u8, u8, u8, u8, u8), up to twelve parts"
 part_of = "type.tuple"
-status = "no"
-why = "Blood's std has Eq and the like for up to four parts. Counted as std, not language."
-test = "driver/tests/refusals.rs: tuples_that_cannot_cross"
+status = "yes"
+why = "As many as the standard libraries of both can compare."
+test = "rust/src/shapes/wide_tests.blood: tuples of five to twelve parts"
 driver = "driver/src/kinds/tuple/take.rs"
+blood = "blood-fork/std/tuple.blood"
 
 [type.tuple.mut_object.result]
 rust = "fn f(&mut self) -> (u8, &mut Obj)"
 part_of = "type.tuple"
-status = "no"
-why = "A `T.Mut` crosses alone or in an Option."
-test = "driver/tests/refusals.rs: tuples_that_cannot_cross"
+status = "yes"
+why = "Also several of them, in an array, and to a closure."
+test = "rust/src/shapes/beside_tests.blood: a part that can be changed, beside others"
 driver = "driver/src/kinds/tuple/take.rs"
+blood = "blood-fork/compiler/rustimport/tuple.blood"
 
 [type.tuple.object.closure.given]
 rust = "fn f(g: impl Fn((u8, Obj)))"
 part_of = "type.tuple"
-status = "no"
-why = "The closure side has one place for an object."
-test = "driver/tests/closures.rs: what_closures_cannot_get_or_give"
+status = "yes"
+why = "Not next to a borrow."
+test = "rust/src/calls/handed_tests.blood: a closure gets objects in a tuple"
 driver = "driver/src/kinds/closure/take.rs"
 
 [type.tuple.object.param]
 rust = "fn f(x: (Obj, u64))"
 part_of = "type.tuple"
-status = "no"
-why = "HOLDS_MORE: only a result may have an object or borrow in a tuple."
-test = "driver/tests/refusals.rs: tuples_that_cannot_cross"
-driver = "driver/src/kinds/tuple/take.rs"
+status = "yes"
+why = "It crosses as data that holds an object. One with a borrow in it does not."
+test = "rust/src/shapes/beside_tests.blood: an object in a tuple that Rust gets"
+driver = "driver/src/kinds/data/take.rs"
+blood = "blood-fork/compiler/rustimport/object_list.blood"
 
 [type.tuple.object.result]
 rust = "fn f() -> (Obj, u64)"
 part_of = "type.tuple"
 status = "yes"
-test = "e2e/kinds/src/kinds_tests.blood: result_opt_pair_Obj_u64"
+test = "e2e/kinds/src/kinds_tests.blood: fallible_res_pair_Obj_u64_String"
 driver = "driver/src/kinds/tuple/take.rs"
 blood = "blood-fork/compiler/rustimport/tuple.blood"
 
 [type.tuple.object_and_nested.result]
 rust = "fn f() -> (Document, Vec<Diagnostic>)"
 part_of = "type.tuple"
-status = "no"
-why = "result() refuses a stream next to an object or borrow. gaps.toml: object-beside-list."
-test = "driver/tests/refusals.rs: tuples_that_cannot_cross"
+status = "yes"
+why = "The list has a stream of its own. A closure gets one next to a text, not next to a borrow of an object."
+test = "rust/src/shapes/beside_tests.blood: a list beside an object"
 driver = "driver/src/kinds/tuple/take.rs"
+blood = "blood-fork/compiler/rustimport/stream.blood"
 crates = ["petgraph", "typst"]
 
 [type.tuple.one]
 rust = "fn f() -> (u8,)"
 part_of = "type.tuple"
-status = "no"
-why = "Refused with `Blood has no such tuple`. Perhaps `never`; or it could cross as the part itself, as an array of one does."
-test = "rust/missing/type.tuple.one.rs"
+status = "yes"
+why = "It is the part itself, as Blood has no such tuple."
+test = "rust/src/shapes/single_tests.blood: a tuple of one part"
 driver = "driver/src/kinds/tuple/take.rs"
+blood = "blood-fork/compiler/rustimport/call.blood"
 
 [type.tuple.plain]
 rust = "fn f(x: (i8, char)) -> (u64, bool)"
@@ -4835,10 +5556,11 @@ blood = "blood-fork/compiler/rustimport/tuple.blood"
 
 [type.union]
 rust = "union U { a: u8 }"
-status = "no"
-why = "Refused by marks and by data. Blood has C unions (docs/guide/ffi.md), but reading one is unsafe."
-test = "rust/missing/type.union.rs"
-driver = "driver/src/marks.rs"
+status = "yes"
+why = "An object with new_<field> and set_<field>. Only functions of Rust read it, as that is unsafe."
+test = "rust/src/shapes/unions_tests.blood: unions that are copied"
+driver = "driver/src/kinds/object/union.rs"
+blood = "blood-fork/compiler/rustimport/render.blood"
 
 [type.unit]
 rust = "fn f() -> Result<(), ()>"

@@ -262,7 +262,7 @@ test "tests/graphmap.rs - scc" {
     }
 }
 
-// Differs: the number of the edges is asserted as well; `raw_edges_` gives each edge with its ends, where Rust has `edge_references`, `source`, `target` and
+// Differs: the number of the edges is asserted as well; `into_graph_` gives each edge with its ends, where Rust has `edge_references`, `source`, `target` and
 // `weight`.
 test "tests/graphmap.rs - test_into_graph" {
     provide { petgraph.Rust } {

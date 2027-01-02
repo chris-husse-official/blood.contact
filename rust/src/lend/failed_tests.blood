@@ -1,0 +1,102 @@
+/// Errors that borrow: they come back in a `std.Result`, tied to what they borrow from.
+namespace rust_tests.lend
+
+test "a guard as the error" {
+    provide { rust.Rust } {
+        let seats = rust.Seats.new()
+        defer seats.release()
+        match move seats.who_or_free("a") {
+            .Ok(_) => { assert false }
+            .Err(free) => {
+                assert free.name() == "a"
+                free.take("Ann")
+            }
+        }
+        match move seats.who_or_free("a") { .Ok(name) => { assert name == "Ann" }, .Err(free) => { free.release(); assert false } }
+        // Nobody takes this one, and it ends once.
+        match move seats.who_or_free("b") { .Ok(_) => { assert false }, .Err(free) => { free.release() } }
+        assert seats.given_up() == 1
+    }
+}
+
+priv fn sitter(mut seats: rust.Seats, name: str) -> str needs { rust.Rust } {
+    match move seats.sitter_or_free(name) {
+        .Ok(sitter) => {
+            defer sitter.release()
+            sitter.name().to_owned()
+        }
+        .Err(free) => {
+            free.take("the next one")
+            "nobody"
+        }
+    }
+}
+
+test "objects that borrow as both" {
+    provide { rust.Rust } {
+        let seats = rust.Seats.new()
+        defer seats.release()
+        assert sitter(mut seats, "a") == "nobody" && sitter(mut seats, "a") == "the next one"
+        assert seats.given_up() == 0
+    }
+}
+
+test "an error with a part of the argument" {
+    provide { rust.Rust } {
+        let text = "abc".clone()
+        assert rust.take_some(text, 3) is .Ok(n) && n == 3
+        assert rust.take_some(text, 1) is .Err(error) && error.rest() == "bc"
+        let rest: view str = match rust.take_some(text, 2) { .Ok(_) => "", .Err(error) => error.rest() }
+        assert rest == "c"
+        assert rust.sum_words("1 20") is .Ok(n) && n == 21
+        assert rust.sum_words("1 two 3") is .Err(at) && at.0 == 1 && at.1 == "two"
+    }
+}
+
+test "the result and the error borrow from different ones" {
+    provide { rust.Rust } {
+        let (one, other) = ("one".clone(), "other".clone())
+        match move rust.one_or_rest(one, other, true) {
+            .Ok(sitter) => { assert sitter.name() == "one"; sitter.release() }
+            .Err(_) => { assert false }
+        }
+        match move rust.one_or_rest(one, other, false) {
+            .Ok(sitter) => { sitter.release(); assert false }
+            .Err(error) => { assert error.rest() == "other" }
+        }
+    }
+}
+
+test "an error that borrows from a call that waits" {
+    provide { rust.Rust } {
+        let text = "abc".clone()
+        assert rust.take_later(text, 1) is .Err(error) && error.rest() == "bc"
+        assert rust.take_later(text, 9) is .Ok(n) && n == 3
+    }
+}
+
+test "an error without a word" {
+    provide { rust.Rust } {
+        let bell = rust.Bell.new()
+        defer bell.release()
+        assert (try rust.mute(bell)) is .Err(error) && error.message == "Mute"
+        assert bell.rung() == 1
+        assert (try rust.mute_in_a_box()) is .Err(error) && error.message == "an error without a text"
+        assert (try rust.half("x")) is .Err(error) && error.message == "Half"
+    }
+}
+
+test "what caused an error" {
+    provide { rust.Rust } {
+        match move rust.broken_part(true) {
+            .Ok(_) => { assert false }
+            .Err(error) => {
+                defer error.release()
+                assert error.to_string() == "the car is broken"
+                assert error.causes() == ["the wheel is broken", "the screw is broken"]
+            }
+        }
+        match move rust.broken_part(false) { .Ok(_) => { assert false }, .Err(error) => { assert error.causes().is_empty(); error.release() } }
+        assert (try rust.read_number("x")) is .Err(error) && error.causes().is_empty() && error.to_string() == "no number"
+    }
+}

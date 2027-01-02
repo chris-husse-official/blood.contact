@@ -1,0 +1,289 @@
+/// Types of Blood that Rust tells apart. The library has 16 of them, so that all tests here have to do with fewer.
+namespace toldapp;
+
+priv const LONG: str = "a text that is too long to be kept in the handle itself"
+
+@derive(std.Copy, std.Eq)
+priv struct Position { priv x: i64, priv y: i64 }
+/// The same words as a [`Position`], in another type.
+@derive(std.Copy, std.Eq)
+priv struct Speed { priv x: i64, priv y: i64 }
+@derive(std.Eq, std.Default)
+priv struct Name { priv text: str }
+/// More than Rust keeps in place.
+@derive(std.Eq)
+priv struct Wide { priv name: str, priv parts: [u64; 9] }
+
+test "values that are kept by their types" {
+    provide { told.Rust } {
+        let world = told.World.new()
+        defer told.World.release(move world)
+        assert !world.has<Position>() && world.get<Position>() == .None
+        assert world.insert(Position { x: 1, y: 2 }) == .None
+        assert !world.has<Speed>() && world.get<Speed>() == .None
+        assert world.insert(Speed { x: 3, y: 4 }) == .None
+        assert world.insert(Name { text: LONG.clone() }) == .None
+        assert world.insert(Wide { name: LONG.clone(), parts: [7; 9] }) == .None
+        assert world.len() == 4
+        assert world.get<Position>() == .Some(Position { x: 1, y: 2 })
+        assert world.get<Speed>() == .Some(Speed { x: 3, y: 4 })
+        assert world.get<Name>() is .Some(name) && name.text == LONG
+        assert world.get<Wide>() is .Some(wide) && wide.name == LONG && wide.parts == [7; 9]
+        // The second value of a type takes the place of the first.
+        assert world.insert(Name { text: "b" }) == .Some(Name { text: LONG.clone() })
+        assert world.insert(Position { x: 5, y: 6 }) == .Some(Position { x: 1, y: 2 })
+        assert world.len() == 4
+        assert world.remove<Name>() == .Some(Name { text: "b" })
+        assert world.remove<Name>() == .None && world.len() == 3
+        assert world.get<Speed>() == .Some(Speed { x: 3, y: 4 })
+    }
+}
+
+test "a value that is changed where it is kept" {
+    provide { told.Rust } {
+        let world = told.World.new()
+        defer told.World.release(move world)
+        let _ = world.insert(Speed { x: 3, y: 4 })
+        let _ = world.insert(Wide { name: "w", parts: [0; 9] })
+        assert world.has<Speed>() && world.has<Wide>() && !world.has<Position>()
+        if move world.change<Speed>() is .Some(speed) { speed.with({ mut speed => speed.x = 30 }) }
+        if move world.change<Wide>() is .Some(wide) { wide.with({ mut wide => wide.parts[8] = 8; wide.name.push(LONG) }) }
+        if move world.change<Position>() is .Some(none) { none.release(); assert false }
+        assert world.get<Speed>() == .Some(Speed { x: 30, y: 4 })
+        assert world.get<Wide>() is .Some(wide) && wide.parts[8] == 8 && wide.name == "w$LONG"
+    }
+}
+
+/// Whether what Rust has or makes is `value`.
+priv fn made<T: std.Eq + std.Default + std.Ends + std.Portable + std.Shareable + std.Storable>(mut world: told.World, value: T) -> bool needs { told.Rust } {
+    let place = world.get_or_default<T>()
+    let same = place.get() == value
+    place.release()
+    same
+}
+
+test "a value that Rust makes" {
+    provide { told.Rust } {
+        let world = told.World.new()
+        defer told.World.release(move world)
+        assert made(mut world, 0u64)
+        assert world.insert(5u64) == .Some(0)
+        assert made(mut world, 5u64) && made(mut world, "")
+        assert world.len() == 2
+    }
+}
+
+test "lists of values that are told apart" {
+    provide { told.Rust } {
+        let world = told.World.new()
+        defer told.World.release(move world)
+        let names = told.List.new<Name>()
+        for i in 0..20 { names.push(Name { text: "$LONG $i" }) }
+        assert names.as_slice().get(19).text == "$LONG 19"
+        world.insert_all(move names)
+        assert !world.has<Name>()
+        match move world.remove_all<Position>() { .Some(none) => { none.release(); assert false }, .None => () }
+        let positions = told.List.new<Position>()
+        for i in 0i64..5 { positions.push(Position { x: i, y: -i }) }
+        assert positions.as_slice().len() == 5 && positions.as_slice().get(3) == Position { x: 3, y: -3 }
+        world.insert_all(move positions)
+        let .Some(names) = world.remove_all<Name>() else { assert false; return }
+        assert names.len() == 20 && names.pop() == .Some(Name { text: "$LONG 19" })
+        let read = 0u64
+        assert told.each(move names, { move name => read += name.text.len(); name.text.ends_with("1") }) == 2
+        assert read == 19 * LONG.len() + 10 * 2 + 9 * 3
+    }
+}
+
+test "the types of two parameters" {
+    provide { told.Rust } {
+        assert told.same(1u64, 2u64) && !told.same(1u64, 1i64)
+        assert !told.same(Position { x: 1, y: 2 }, Speed { x: 1, y: 2 })
+        assert told.same("a", "b") && !told.same(1u64, "a")
+        assert told.cast<u64, u64>(7) == .Some(7) && told.cast<u64, i64>(7) == .None
+        assert told.cast<str, str>(LONG.clone()) == .Some(LONG.clone())
+        assert told.cast<str, u64>(LONG.clone()) == .None
+        // A number of Blood's is none of Rust's.
+        assert !told.is_u64(7u64) && !told.is_u64("7")
+        assert told.on_thread(LONG.clone()) == .Some(LONG.clone())
+        assert told.on_thread(Wide { name: LONG.clone(), parts: [1; 9] }) == .Some(Wide { name: LONG.clone(), parts: [1; 9] })
+    }
+}
+
+/// What is never asked for has no number of its own, so that any number of types can be there.
+test "a list that nothing asks for" {
+    provide { told.Rust } {
+        let queue = told.Queue.new<Name>()
+        for i in 0..5 { queue.push_back(Name { text: "$LONG $i" }) }
+        assert queue.pop_front() == .Some(Name { text: "$LONG 0" }) && queue.len() == 4
+        queue.release()
+    }
+}
+
+priv fn leaves_nothing(run: || -> ()) -> bool needs { told.Rust } {
+    for _ in 0..20 {
+        let before = told.heap_in_use()
+        run()
+        if told.heap_in_use() == before { return true }
+    }
+    false
+}
+
+priv fn come_and_go(count: std.sync.Shared<std.sync.Mutex<u64>>) needs { told.Rust } {
+    let world = told.World.new()
+    let _ = world.insert(Name { text: LONG.clone() })
+    let _ = world.insert(Name { text: "$LONG $LONG" })
+    let _ = world.insert(Wide { name: LONG.clone(), parts: [1; 9] })
+    let _ = world.remove<Wide>()
+    let _ = world.insert(Wide { name: LONG.clone(), parts: [2; 9] })
+    let list = told.List.new<str>()
+    list.push(LONG.clone())
+    world.insert_all(move list)
+    count.with_mutex({ mut n => n += world.len() })
+    world.release()
+    let _ = told.cast<str, u64>(LONG.clone())
+    let bus = told.Bus.new()
+    bus.expect(Left { name: LONG.clone() })
+    bus.start_with<Name>()
+    let _ = bus.send("{\"name\": \"$LONG\"}")
+    let _ = bus.read_and_send<Left>("{\"name\": \"$LONG\"}")
+    bus.release()
+}
+
+impl told.Labeled for Name { fn label(x: Self) -> str { "name ${x.text}" } }
+impl told.Labeled for Speed { fn label(x: Self) -> str { "speed ${x.x}" } }
+
+test "a trait of the library's and the type of a value" {
+    provide { told.Rust } {
+        let world = told.World.new()
+        defer told.World.release(move world)
+        assert world.insert_labeled(Name { text: LONG.clone() }) == "name $LONG"
+        assert world.insert_labeled(Speed { x: 3, y: 4 }) == "speed 3"
+        assert world.len() == 2 && world.label_of<Name>() == .Some("name $LONG") && world.label_of<Speed>() == .Some("speed 3")
+    }
+}
+
+test "each value ends once" {
+    provide { told.Rust } {
+        let count = std.sync.Shared.new_mutex<u64>(0)
+        for _ in 0..50 { come_and_go(count) }
+        assert leaves_nothing({ => for _ in 0..50 { come_and_go(count) } })
+        std.sync.Shared.release_mutex(move count)
+    }
+}
+
+@derive(std.Serde, std.Eq, std.Copy)
+priv struct Flag { priv on: bool }
+@derive(std.Serde, std.Eq)
+priv struct Moved { priv name: str, priv x: i64 }
+@derive(std.Serde, std.Eq, std.Default)
+priv struct Left { priv name: str }
+
+test "readers that Rust keeps, each for its type" {
+    provide { told.Rust } {
+        let bus = told.Bus.new()
+        defer told.Bus.release(move bus)
+        bus.expect(Moved { name: LONG.clone(), x: 1 })
+        bus.expect(Left { name: LONG.clone() })
+        bus.expect(7u64)
+        bus.expect([1u64, 2])
+        assert bus.send("{\"name\": \"$LONG\", \"x\": 1}") == 2
+        assert bus.send("{\"name\": \"$LONG\"}") == 1 && bus.send("{\"name\": \"b\"}") == 0
+        assert bus.send("7") == 1 && bus.send("[1, 2]") == 1 && bus.send("no json") == 0
+        assert bus.send_on_thread("{\"name\": \"$LONG\", \"x\": 1}") == 2 && bus.send_on_thread("7") == 1
+        // A call that reads another type itself changes nothing for them.
+        assert bus.read_and_send<Left>("{\"name\": \"$LONG\", \"x\": 1}") == .Some((Left { name: LONG.clone() }, 2))
+        assert bus.read_and_send<str>("7") == .None
+        // The first call for this type asks for nothing but reading, and the one that compares comes later.
+        assert bus.read_and_send<i64>("3") == .Some((3, 0))
+        bus.expect(3i64)
+        assert bus.send("3") == 1 && bus.read_and_send<i64>("3") == .Some((3, 1))
+        bus.read_copies(4u8)
+        bus.read_copies(Flag { on: true })
+        assert bus.send("[4, 5]") == 1 && bus.send("[5, 4]") == 0 && bus.send("[{\"on\": true}, {\"on\": false}]") == 1
+    }
+}
+
+test "operations that read a value on another thread" {
+    provide { told.Rust } {
+        let one = told.start_read_later<Left>("{\"name\": \"$LONG\"}")
+        let two = told.start_read_later<u64>("5")
+        let bad = told.start_read_later<Left>("5")
+        assert two.wait() == 5
+        assert one.wait() == Left { name: LONG.clone() }
+        assert bad.wait() == Left { name: "" }
+        assert told.read_later<u64>("6") == 6
+    }
+}
+
+test "closures that Rust keeps and gives what it has read" {
+    provide { told.Rust } {
+        let bus = told.Bus.new()
+        defer told.Bus.release(move bus)
+        let seen = std.sync.Shared.new_mutex<Vec<str>>([])
+        bus.on_with_end(seen.share(), { move seen => std.sync.Shared.release_mutex(move seen) }, { seen, move m: Moved => seen.with_mutex({ mut all => all.push("moved ${m.name} ${m.x}") }) })
+        bus.on_with_end(seen.share(), { move seen => std.sync.Shared.release_mutex(move seen) }, { seen, move m: Left => seen.with_mutex({ mut all => all.push("left ${m.name}") }) })
+        assert bus.send("{\"name\": \"$LONG\", \"x\": 1}") == 2 && bus.send("{\"name\": \"b\"}") == 1 && bus.send("1") == 0
+        assert bus.send_on_thread("{\"name\": \"c\"}") == 1
+        assert seen.with_mutex({ mut all => all.clone() }) == ["moved $LONG 1", "left $LONG", "left b", "left c"]
+        std.sync.Shared.release_mutex(move seen)
+    }
+}
+
+test "defaults that Rust makes later" {
+    provide { told.Rust } {
+        let bus = told.Bus.new()
+        defer told.Bus.release(move bus)
+        bus.start_with<u64>()
+        bus.start_with<str>()
+        for _ in 0..2 {
+            let world = told.World.new()
+            defer told.World.release(move world)
+            bus.fill(mut world)
+            assert world.len() == 2 && world.get<u64>() == .Some(0) && world.get<str>() == .Some("")
+        }
+    }
+}
+
+impl told.Starts for Position { fn start(others: u64) -> Self { Position { x: 7, y: others.to_i64() } }  fn name() -> str { "position" } }
+impl told.Starts for Name { fn start(others: u64) -> Self { Name { text: "$LONG $others" } }  fn name() -> str { "name" } }
+
+test "first values that a trait of the library's says later" {
+    provide { told.Rust } {
+        let bus = told.Bus.new()
+        defer told.Bus.release(move bus)
+        assert bus.start_by<Position>() == "position" && bus.start_by<Name>() == "name"
+        for _ in 0..2 {
+            let world = told.World.new()
+            defer told.World.release(move world)
+            bus.fill(mut world)
+            assert world.get<Position>() == .Some(Position { x: 7, y: 0 }) && world.get<Name>() == .Some(Name { text: "$LONG 1" })
+        }
+    }
+}
+
+/// What a program writes that runs `run`, and which ends with a trap.
+priv fn trapped(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("still running") ?? ()
+    }?
+    std.test.assert_msg(std.sys.wait_exit(status) is .Code(code) && code == 101, "status $status: $said")
+    std.test.assert_msg(!said.contains("still running"), said)
+    said
+}
+
+test "more types than the library has" {
+    provide { std.test.TrapChild, std.os.Libc, told.Rust } {
+        let said = trapped() {
+            let _ = told.is_u64([0u8; 1]); let _ = told.is_u64([0u8; 2]); let _ = told.is_u64([0u8; 3]); let _ = told.is_u64([0u8; 4])
+            let _ = told.is_u64([0u8; 5]); let _ = told.is_u64([0u8; 6]); let _ = told.is_u64([0u8; 7]); let _ = told.is_u64([0u8; 8])
+            let _ = told.is_u64([0u8; 9]); let _ = told.is_u64([0u8; 10]); let _ = told.is_u64([0u8; 11]); let _ = told.is_u64([0u8; 12])
+            let _ = told.is_u64([0u8; 13]); let _ = told.is_u64([0u8; 14]); let _ = told.is_u64([0u8; 15]); let _ = told.is_u64([0u8; 16])
+            // The same ones again are no new ones.
+            std.os.eprint("sixteen") ?? ()
+            let _ = told.is_u64([0u8; 1]); let _ = told.is_u64([0u8; 17])
+        }?
+        std.test.assert_msg(said.contains("the library tells 16 types of Blood apart"), said)
+    }
+}

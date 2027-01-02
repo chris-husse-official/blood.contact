@@ -1,19 +1,5 @@
 namespace arrayvec_port
 
-test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::push_unchecked (line 218)" {
-    provide { arrayvec.Rust } {
-        let array = arrayvec.ArrayVec2.new<i32>()
-        defer array.release()
-
-        if array.len() + 2 <= array.capacity() {
-            array.push_unchecked(1)
-            array.push_unchecked(2)
-        }
-
-        assert arrayvec_port.listed(array.as_slice()) == [1, 2]
-    }
-}
-
 test "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::spare_capacity_mut (line 552)" {
     provide { arrayvec.Rust } {
         // Allocate vector big enough for 10 elements.

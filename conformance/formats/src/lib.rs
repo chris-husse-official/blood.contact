@@ -3,6 +3,7 @@
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+pub mod borsh_values;
 pub mod model;
 pub mod rows;
 pub mod sample;

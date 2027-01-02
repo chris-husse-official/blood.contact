@@ -5,7 +5,7 @@ namespace channel_port
 pub fn handed<T: ?Discard + std.Portable + std.Shareable + std.Storable + std.Ends>(move handle: T) -> crossbeam_channel.Receiver<T> needs { crossbeam_channel.Rust } {
     let (s, there) = crossbeam_channel.bounded<T>(1)
     defer s.release()
-    let assert .Ok(_) = (try s.send(move handle))
+    ok(s.send(move handle))
     there
 }
 
@@ -14,7 +14,7 @@ pub fn copies<T: std.Clone + std.Portable + std.Shareable + std.Storable>(sender
     let (s, there) = crossbeam_channel.bounded<crossbeam_channel.Sender<T>>(n)
     defer s.release()
     for _ in 0..n {
-        let assert .Ok(_) = (try s.send(sender.duplicate()))
+        ok(s.send(sender.duplicate()))
     }
     there
 }
@@ -29,10 +29,13 @@ pub fn take<T: ?Discard + std.Portable + std.Shareable + std.Storable + std.Ends
 }
 
 /// `unwrap`.
-pub fn ok<T: ?Discard, E>(move result: std.Result<T, E>) -> T {
+pub fn ok<T: ?Discard, E: ?Discard + std.Ends>(move result: std.Result<T, E>) -> T {
     match move result {
         .Ok(value) => value,
-        .Err(_) => { assert false },
+        .Err(error) => {
+            std.Ends.end(move error)
+            assert false
+        },
     }
 }
 
@@ -79,8 +82,8 @@ pub fn yield_now() needs { std.tasks.Tasks } { channel_port.pause(std.time.nanos
 pub fn owned() -> crossbeam_channel.IntoIter<i32> needs { crossbeam_channel.Rust } {
     let (s, r) = crossbeam_channel.unbounded<i32>()
     defer s.release()
-    channel_port.ok(try s.send(1))
-    channel_port.ok(try s.send(2))
+    channel_port.ok(s.send(1))
+    channel_port.ok(s.send(2))
     r.into_iter()
 }
 

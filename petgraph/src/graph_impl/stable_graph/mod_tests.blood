@@ -127,7 +127,7 @@ test "src/graph_impl/stable_graph/mod.rs - graph_impl::stable_graph::StableGraph
         )
         defer g_miles.release()
 
-        for edge_weight in g_miles.edge_weights_() {
+        for edge_weight in g_miles.edge_weights() {
             assert edge_weight < 10_000
         }
     }
@@ -163,7 +163,7 @@ test "src/graph_impl/stable_graph/mod.rs - graph_impl::stable_graph::StableGraph
         )
         defer g_miles.release()
 
-        for edge_weight in g_miles.edge_weights_() {
+        for edge_weight in g_miles.edge_weights() {
             assert edge_weight < 10_000
         }
     }
@@ -275,7 +275,7 @@ test "graph_impl::stable_graph::test_retain_nodes" {
 
         assert gr.node_count() == 5
         assert gr.edge_count() == 8
-        gr.retain_nodes_({ _, name => name >= "c" })
+        gr.retain_nodes({ mut graph, node => graph.deref().index_node_index(node) >= "c" })
         assert gr.node_count() == 3
         assert gr.edge_count() == 2
 

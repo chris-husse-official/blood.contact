@@ -1,0 +1,98 @@
+/// Serde for types of Rust, and for values of Blood inside of something and beside other bounds.
+namespace rust_tests.generics
+
+@derive(std.Serde, Eq, Default, Show)
+struct Coin { name: str, cents: std.Option<u32> }
+
+priv fn coin(name: str, cents: u32) -> Coin { Coin { name: name.clone(), cents: .Some(cents) } }
+
+test "a type of Rust that serde writes and reads" {
+    provide { rust.Rust } {
+        let pass = rust.Pass.new(7, "Ada")
+        defer pass.release()
+        let text = rust.to_string_pass(pass)?
+        assert text == "{\"number\":7,\"holder\":\"Ada\"}"
+        let reads = rust.ReadsOf.new<str>("beside")
+        defer reads.release()
+        let same = rust.from_str_pass(text)?
+        assert same.holder() == "Ada"
+        same.release()
+        let again = reads.read_pass(text)?
+        assert again.holder() == "Ada"
+        again.release()
+        match try reads.read_pass("{\"number\":7}") {
+            .Ok(pass) => { pass.release(); assert false }
+            .Err(e) => { assert e.message.contains("missing field `holder`") }
+        }
+        let (one, n) = reads.read_pass_u8("[$text,3]")?
+        assert one.holder() == "Ada" && n == 3
+        one.release()
+        // The object is read before the error: Rust drops it.
+        match try reads.read_pass_u8("[$text,300]") {
+            .Ok((pass, _)) => { pass.release(); assert false }
+            .Err(e) => { assert e.message.contains("expected u8") }
+        }
+        let read: Coin = reads.read("{\"name\":\"c\"}")?
+        assert read == Coin { name: "c", cents: .None } && reads.beside() == "beside"
+    }
+}
+
+test "a type of Rust that holds values of Blood" {
+    provide { rust.Rust } {
+        let drawer = rust.DrawerOf.new<str, Coin>()
+        defer drawer.release()
+        assert drawer.put("b", coin("b", 2)) is .None && drawer.put("a", coin("a", 1)) is .None
+        let text = rust.to_string_drawer_of(drawer)?
+        assert text == "{\"a\":{\"name\":\"a\",\"cents\":1},\"b\":{\"name\":\"b\",\"cents\":2}}"
+        let again = rust.from_str_drawer_of<str, Coin>(text)?
+        assert again.get("b") == .Some(coin("b", 2)) && again.get("c") is .None
+        again.release()
+        match try rust.from_str_drawer_of<str, Coin>("{\"a\":{\"name\":\"a\"},\"b\":1}") {
+            .Ok(drawer) => { drawer.release(); assert false }
+            .Err(e) => { assert e.message.contains("invalid type: integer `1`") }
+        }
+    }
+}
+
+test "a value of Blood by itself" {
+    provide { rust.Rust } {
+        assert rust.to_string(coin("a", 1))? == "{\"name\":\"a\",\"cents\":1}"
+        assert rust.to_string([1u8, 2])? == "[1,2]"
+        assert rust.from_str<Coin>("{\"name\":\"a\",\"cents\":1}")? == coin("a", 1)
+    }
+}
+
+test "serde for values inside of something" {
+    provide { rust.Rust } {
+        assert rust.json_of_options([.Some(coin("a", 1)), .None]) == "[{\"name\":\"a\",\"cents\":1},null]"
+        assert rust.json_of_pair(("x", 3)) == "[\"x\",3]"
+        assert rust.rows_of_json<Coin>("[[],[{\"name\":\"a\",\"cents\":1}]]")? == [[], [coin("a", 1)]]
+        assert (try rust.rows_of_json<Coin>("[[{\"name\":\"a\"},{}]]")) is .Err(e) && e.message.contains("missing field")
+        assert rust.pairs_of_json<str, u32>("[[\"a\",null],[\"b\",2]]")? == [("a", .None), ("b", .Some(2))]
+        let all: Vec<Coin> = [coin("a", 1), coin("b", 2)]
+        assert rust.json_then_turned(mut all) == "[{\"name\":\"a\",\"cents\":1},{\"name\":\"b\",\"cents\":2}]"
+        assert all == [coin("b", 2), coin("a", 1)]
+    }
+}
+
+test "serde beside other bounds" {
+    provide { rust.Rust } {
+        assert rust.json_of_default<Coin>() == ("{\"name\":\"\",\"cents\":null}", Coin.default())
+        assert rust.json_and_text(coin("a", 1)) == "{\"name\":\"a\",\"cents\":1} is ${coin("a", 1)}"
+        assert rust.read_or_default<Coin>("{\"name\":\"a\",\"cents\":1}") == coin("a", 1)
+        assert rust.read_or_default<Coin>("{\"name\":1}") == Coin.default()
+        assert rust.read_or_default<Vec<str>>("[\"a\"]") == ["a"]
+    }
+}
+
+/// The form is that of the crate: `rename_all` is known to Rust alone.
+test "data that serde writes and reads as the crate says" {
+    provide { rust.Rust } {
+        let text = rust.to_string_receipt(rust.Receipt { number: 1, lines: ["a", "b"] })?
+        assert text == "{\"NUMBER\":1,\"LINES\":[\"a\",\"b\"]}"
+        let reads = rust.ReadsOf.new<u8>(0)
+        defer reads.release()
+        assert reads.read_receipt(text)? == rust.Receipt { number: 1, lines: ["a", "b"] }
+        assert (try reads.read_receipt("{\"number\":1,\"lines\":[]}")) is .Err(e) && e.message.contains("missing field `NUMBER`")
+    }
+}

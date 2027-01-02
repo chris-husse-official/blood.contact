@@ -1,11 +1,11 @@
-// missing: type.object.vec.unnamed
+// missing: type.ref.tuple.vec
 namespace ratatui_tests.core.buffer
 
 // Differs: `Cell::new("x")` is `Cell::from('x')`; the tuple for a `Position` is converted with `From`.
 test "ratatui_core::buffer::buffer::tests::merge_diff_image_sequences" { provide { ratatui.Rust } {
     let prev = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 20, 1))
     defer prev.release()
-    let assert .Some(one) = ratatui.NonZeroU16.new(1)
+    let assert .Some(one) = std.NonZeroU16.new(1)
     // The first control sequence stores the cursor's state, including the foreground color, and the second one sets the
     // foreground color to an imaginary "kitty protocol image id". Then come special (reserved) unicode placeholder symbols.
     // The width of the symbol is greater than one and would cause the next cell to be skipped without a forced width.

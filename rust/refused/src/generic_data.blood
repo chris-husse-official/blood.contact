@@ -1,0 +1,31 @@
+/// A value in generic data of Rust's is moved and ended as it is alone.
+namespace refused_rust.generic_data
+
+fn used_after_rust_has_it(move tick: rust.Tick) -> bool needs { rust.Rust } {
+    let both: rust.GenericAct<rust.Tick> = .Keep(move tick)
+    rust.panic_with_act(move both)
+    both is .Drop // refused: use_after_move
+}
+
+fn not_ended(move coupon: rust.Coupon) needs { rust.Rust } {
+    let act = rust.act_of(0, move coupon) // refused: linear_not_consumed
+}
+
+fn part_not_ended(move both: rust.GenericBoth<rust.Coupon>) needs { rust.Rust } {
+    let rust.GenericBoth { first, second } = move both // refused: linear_not_consumed
+    std.Ends.end(move first)
+}
+
+fn not_copied(both: rust.GenericBoth<rust.Coupon>) needs { rust.Rust } {
+    std.Ends.end(rust.both_turned(both)) // refused: convention_mismatch
+}
+
+fn compared_without_an_equal(move both: rust.GenericBoth<rust.Coupon>) -> bool needs { rust.Rust } {
+    rust.are_same(move both) // refused: trait_impl
+}
+
+fn a_borrow_gets_out(move list: std.Vec<str>) -> bool needs { rust.Rust } {
+    let both = rust.both_of(rust.half_of(list), rust.half_of(list)) // refused: type_argument
+    list.push("more")
+    both.first.len() == 0
+}

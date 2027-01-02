@@ -155,6 +155,11 @@
         }
     }
 
+    /// A copy of a text that Blood has.
+    pub unsafe fn text(start: u64, count: u64) -> rt::string::String {
+        unsafe { rt::borrow::ToOwned::to_owned(rt::str::from_utf8_unchecked(bytes(start, count))) }
+    }
+
     /// Blood has one text for a value.
     impl<const N: usize, const P: usize> rt::fmt::Display for Bits<N, P> {
         fn fmt(&self, f: &mut rt::fmt::Formatter<'_>) -> rt::fmt::Result {

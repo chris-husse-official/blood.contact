@@ -282,4 +282,4 @@ just bench-wasm       # in node and through wasm2c
 ```
 
 The last argument is the number of samples; more help on a busy machine. Compare two versions only by taking turns
-between their programs (`target/e2e/speed-release.exe`), several times each, and by the minimum of each row.
+between their programs (`target/e2e/<compiler>/speed-release.exe`), several times each, and by the minimum of each row.

@@ -1,4 +1,4 @@
-// missing: impl_arg.iterator.object
+// missing: impl_arg.iterator.borrowed
 namespace ratatui_tests.core.text
 
 test "ratatui_core::text::line::tests::extend" { provide { ratatui.Rust } {

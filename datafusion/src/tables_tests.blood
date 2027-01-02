@@ -12,6 +12,11 @@ priv fn show(ctx: datafusion.SessionContext, query: str) -> str needs { datafusi
     found.pretty()?
 }
 
+/// Whether a table had the name that one gets or gives up.
+fn was_there(move old: Option<datafusion.Rust.ArcTableProvider>) -> bool needs { datafusion.Rust } {
+    match move old { .Some(table) => { table.release(); true }, .None => false }
+}
+
 priv fn kind_of(ctx: datafusion.SessionContext, query: str) -> Option<datafusion.FailureKind> needs { datafusion.Rust } {
     match try show(ctx, query) { .Ok(_) => .None, .Err(e) => .Some(e.kind) }
 }
@@ -20,15 +25,15 @@ priv fn kind_of(ctx: datafusion.SessionContext, query: str) -> Option<datafusion
 priv fn shop() -> datafusion.SessionContext needs { datafusion.Rust } fails { datafusion.Failure } {
     let ctx = datafusion.SessionContext.new()
     let filled = try {
-        datafusion.register_batch(ctx, "sales", datafusion.record_batch([
+        let _ = was_there(ctx.register_batch(datafusion.TableName { name: "sales" }, datafusion.record_batch([
             ("item", .Text([.Some("pen"), .Some("ink"), .Some("pen"), .None, .Some("zeszyt ż")])),
             ("count", .Int([.Some(3), .Some(1), .Some(-2), .Some(7), .None])),
             ("price", .Float([.Some(1.5), .Some(12.25), .Some(1.5), .Some(0.5), .Some(4.0)]))
-        ])?)?
-        datafusion.register_batch(ctx, "makers", datafusion.record_batch([
+        ])?)?)
+        let _ = was_there(ctx.register_batch(datafusion.TableName { name: "makers" }, datafusion.record_batch([
             ("name", .Text([.Some("pen"), .Some("ink"), .Some("glue")])),
             ("country", .Text([.Some("PL"), .Some("JP"), .Some("DE")]))
-        ])?)?
+        ])?)?)
     }
     match filled {
         .Ok(_) => ctx
@@ -171,7 +176,7 @@ test "values for a query, and tables that SQL makes" {
         run(ctx, "CREATE TABLE numbers AS VALUES (1, 'a'), (2, 'b')")?.release()
         run(ctx, "INSERT INTO numbers VALUES (3, 'c')")?.release()
         assert ctx.sql("SELECT * FROM numbers")?.count()? == 3
-        assert datafusion.deregister_table(ctx, "numbers")? && !datafusion.deregister_table(ctx, "numbers")?
+        assert was_there(ctx.deregister_table(datafusion.TableName { name: "numbers" })?) && !was_there(ctx.deregister_table(datafusion.TableName { name: "numbers" })?)
         assert kind_of(ctx, "SELECT * FROM numbers") is .Some(.Plan)
     }
 }

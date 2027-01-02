@@ -11,7 +11,9 @@ src/lib.rs - LruCache<K,V,S>::get_key_value_mut (line 555)
 src/lib.rs - LruCache<K,V,S>::get_mut (line 482)
 src/lib.rs - LruCache<K,V,S>::get_or_insert (line 600)
 src/lib.rs - LruCache<K,V,S>::get_or_insert_mut (line 866)
+src/lib.rs - LruCache<K,V,S>::get_or_insert_mut_ref (line 943)
 src/lib.rs - LruCache<K,V,S>::get_or_insert_mut_with_key (line 896)
+src/lib.rs - LruCache<K,V,S>::get_or_insert_ref (line 677)
 src/lib.rs - LruCache<K,V,S>::get_or_insert_with_key (line 629)
 src/lib.rs - LruCache<K,V,S>::is_empty (line 1631)
 src/lib.rs - LruCache<K,V,S>::iter (line 1722)
@@ -32,7 +34,9 @@ src/lib.rs - LruCache<K,V,S>::resize (line 1663)
 src/lib.rs - LruCache<K,V,S>::retain (line 1549)
 src/lib.rs - LruCache<K,V,S>::try_get_or_insert (line 727)
 src/lib.rs - LruCache<K,V,S>::try_get_or_insert_mut (line 993)
+src/lib.rs - LruCache<K,V,S>::try_get_or_insert_mut_ref (line 1081)
 src/lib.rs - LruCache<K,V,S>::try_get_or_insert_mut_with_key (line 1028)
+src/lib.rs - LruCache<K,V,S>::try_get_or_insert_ref (line 814)
 src/lib.rs - LruCache<K,V,S>::try_get_or_insert_with_key (line 761)
 src/lib.rs - LruCache<K,V,S>::unbounded_with_hasher (line 288)
 src/lib.rs - LruCache<K,V,S>::with_hasher (line 269)
@@ -51,6 +55,8 @@ tests::test_get_key_value
 tests::test_get_key_value_mut
 tests::test_get_mut_and_update
 tests::test_get_mut_with_borrow
+tests::test_get_or_insert_mut_ref
+tests::test_get_or_insert_ref
 tests::test_get_with_borrow
 tests::test_into_iter
 tests::test_iter_backwards
@@ -88,7 +94,9 @@ tests::test_send
 tests::test_that_pop_actually_detaches_node
 tests::test_try_get_or_insert
 tests::test_try_get_or_insert_mut
+tests::test_try_get_or_insert_mut_ref
 tests::test_try_get_or_insert_mut_with_key
+tests::test_try_get_or_insert_ref
 tests::test_try_get_or_insert_with_key
 tests::test_unbounded
 tests::test_with_hasher

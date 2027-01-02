@@ -3,7 +3,7 @@
 
 use super::{decode as decode_any, encode as encode_any, put, words as words_of};
 use crate::kinds::{
-    array::make as array, parts::make as parts, plain::make as plain_type, scalar::make as scalar,
+    array::make as array, parts::make as parts, plain::make as plain_type, range::make as range,
     tuple::make as tuple,
 };
 use crate::subset::{Plain, PlainKind, Shape, Variant};
@@ -17,26 +17,35 @@ impl Plain {
             | PlainKind::Option
             | PlainKind::Ordering
             | PlainKind::Bound
+            | PlainKind::Outcome
             | PlainKind::Parts(_) => true,
             PlainKind::Unit
+            | PlainKind::Never
             | PlainKind::Struct(_)
+            | PlainKind::Range
+            | PlainKind::RangeInclusive
             | PlainKind::Tuple
             | PlainKind::Array
-            | PlainKind::Several => false,
+            | PlainKind::Several
+            | PlainKind::Boxed => false,
         }
     }
 
     /// A variant as a pattern or an expression, with `field(i)` for its i-th field.
     fn source(&self, variant: &Variant, field: impl Fn(usize) -> String) -> String {
         match self.kind {
-            PlainKind::Unit => scalar::UNIT.into(),
-            PlainKind::Tuple => tuple::source(variant, field),
+            PlainKind::Unit => variant.path.clone(),
+            PlainKind::Never => unreachable!("it has no variant"),
+            PlainKind::Tuple | PlainKind::RangeInclusive => tuple::source(variant, field),
             PlainKind::Array | PlainKind::Several => array::source(variant, field),
+            PlainKind::Boxed => field(0),
             PlainKind::Struct(_)
             | PlainKind::Enum(_)
             | PlainKind::Option
             | PlainKind::Ordering
             | PlainKind::Bound
+            | PlainKind::Outcome
+            | PlainKind::Range
             | PlainKind::Parts(_) => plain_type::source(variant, field),
         }
     }
@@ -47,13 +56,18 @@ impl Plain {
             // The crate may say that there are more to come, and then rustc wants to hear about them.
             PlainKind::Parts(_) | PlainKind::Enum(_) => parts::REST,
             PlainKind::Unit
+            | PlainKind::Never
             | PlainKind::Struct(_)
             | PlainKind::Option
             | PlainKind::Ordering
             | PlainKind::Bound
+            | PlainKind::Range
+            | PlainKind::RangeInclusive
             | PlainKind::Tuple
             | PlainKind::Array
-            | PlainKind::Several => "",
+            | PlainKind::Several
+            | PlainKind::Outcome
+            | PlainKind::Boxed => "",
         }
     }
 }
@@ -90,6 +104,11 @@ pub fn encode(
         }
         arms += "} ";
     }
+    let value = match plain.kind {
+        PlainKind::RangeInclusive => range::ends(value),
+        PlainKind::Boxed => format!("*{value}"),
+        _ => value.into(),
+    };
     format!("match {value} {{ {arms}{}}} ", plain.rest())
 }
 
@@ -99,7 +118,12 @@ pub fn decode(plain: &Plain, words: &str, at: usize) -> String {
         plain.source(variant, |i| decode_any(&variant.fields[i].shape, words, offsets[i]))
     };
     if !plain.is_tagged() {
-        return source(&plain.variants[0]);
+        let all = source(&plain.variants[0]);
+        return match plain.kind {
+            PlainKind::RangeInclusive => range::of_ends(&all),
+            PlainKind::Boxed => format!("rt::boxed::Box::new({all})"),
+            _ => all,
+        };
     }
     let arms = plain.variants.iter().enumerate().map(|(number, v)| format!("{number} => {}, ", source(v)));
     format!("match {words}[{at}] {{ {}_ => return PANICKED }}", arms.collect::<String>())

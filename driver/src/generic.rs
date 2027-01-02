@@ -2,13 +2,15 @@
 //! what the parameters of each `impl` stand for.
 
 use crate::erased;
+use crate::kinds::own_trait;
 use crate::marks::ExposedType;
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_infer::infer::{RegionVariableOrigin, TyCtxtInferExt};
 use rustc_middle::ty::{
-    self, GenericArg, GenericArgs, GenericArgsRef, Mutability, ParamEnv, Region, TraitRef, Ty, TyCtxt, TypeFoldable,
-    TypeVisitableExt, TypingEnv, TypingMode,
+    self, GenericArg, GenericArgs, GenericArgsRef, Mutability, ParamEnv, Predicate, Region, TraitRef, Ty, TyCtxt,
+    TypeFoldable, TypeVisitableExt, TypingEnv, TypingMode, Upcast, UpcastFrom,
 };
+use rustc_middle::util::Providers;
 use rustc_span::DUMMY_SP;
 use rustc_trait_selection::regions::InferCtxtRegionExt;
 use rustc_trait_selection::traits::query::evaluate_obligation::InferCtxtExt;
@@ -26,7 +28,11 @@ pub fn implements<'tcx>(tcx: TyCtxt<'tcx>, env: TypingEnv<'tcx>, trait_: DefId, 
 }
 
 /// The same for a trait that has arguments of its own.
-pub fn holds<'tcx>(tcx: TyCtxt<'tcx>, env: TypingEnv<'tcx>, bound: TraitRef<'tcx>) -> bool {
+pub fn holds<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    env: TypingEnv<'tcx>,
+    bound: impl Upcast<TyCtxt<'tcx>, Predicate<'tcx>>,
+) -> bool {
     let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(env);
     let bound = Obligation::new(tcx, ObligationCause::dummy(), env, bound);
     // An answer that needs infinitely many steps is an error of the build in the check below, and "no" in this one.
@@ -50,7 +56,7 @@ pub fn holds_for_some_borrow(tcx: TyCtxt<'_>, t: &ExposedType, trait_: DefId) ->
 }
 
 fn may_hold(tcx: TyCtxt<'_>, t: &ExposedType, trait_: DefId, by: Option<Mutability>) -> bool {
-    let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(without_bounds());
+    let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(without_bounds(tcx));
     let of_type = infcx.fresh_args_for_item(DUMMY_SP, t.named());
     let ty = tcx.type_of(t.named()).instantiate(tcx, of_type);
     let ty = by.map_or(ty, |by| Ty::new_ref(tcx, infcx.next_region_var(RegionVariableOrigin::Misc(DUMMY_SP)), ty, by));
@@ -74,12 +80,21 @@ pub fn arguments<'tcx>(
     method: DefId,
 ) -> Option<Result<GenericArgsRef<'tcx>, String>> {
     let Some(alias) = t.alias else { return Some(Ok(GenericArgs::identity_for_item(tcx, method))) };
-    let lifetime = |of: DefId| Region::new_late_param(tcx, method, ty::LateParamRegionKind::Named(of)).into();
+    let lifetime = |of: DefId| -> GenericArg<'tcx> { Region::new_late_param(tcx, method, ty::LateParamRegionKind::Named(of)).into() };
     let of_alias = erased::arguments(tcx, alias, |_| erased::WORDS, |p| lifetime(p.def_id));
     let ty = tcx.type_of(alias).instantiate(tcx, of_alias);
     // A trait can be there for the pointer itself.
     let is_own = tcx.impl_opt_trait_ref(tcx.parent(method)).is_none();
-    let ty = if is_own { t.behind(ty) } else { ty };
+    arguments_for(tcx, method, if is_own { t.behind(ty) } else { ty })
+}
+
+/// The same for a type that is written with the lifetimes of `method`.
+pub fn arguments_for<'tcx>(
+    tcx: TyCtxt<'tcx>,
+    method: DefId,
+    ty: Ty<'tcx>,
+) -> Option<Result<GenericArgsRef<'tcx>, String>> {
+    let lifetime = |of: DefId| Region::new_late_param(tcx, method, ty::LateParamRegionKind::Named(of)).into();
     Some(of_impl(tcx, tcx.parent(method), ty, lifetime)?.map(|of_impl| {
         GenericArgs::for_item(tcx, method, |p, _| match of_impl.get(p.index as usize) {
             Some(known) => *known,
@@ -99,7 +114,7 @@ fn of_impl<'tcx>(
     ty: Ty<'tcx>,
     lifetime: impl Fn(DefId) -> GenericArg<'tcx>,
 ) -> Option<Result<GenericArgsRef<'tcx>, String>> {
-    let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(without_bounds());
+    let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(without_bounds(tcx));
     let ocx = ObligationCtxt::new(&infcx);
     let cause = ObligationCause::dummy();
     let named: Vec<Ty<'tcx>> = match tcx.impl_opt_trait_ref(of) {
@@ -130,15 +145,53 @@ fn of_impl<'tcx>(
 }
 
 /// For types without parameters. The bounds of a `pub type` are not checked where it is written, so nothing may
-/// rely on them.
-pub fn without_bounds<'tcx>() -> TypingEnv<'tcx> {
-    TypingEnv { typing_mode: TypingMode::non_body_analysis(), param_env: ParamEnv::empty() }
+/// rely on them. A value of Blood has the traits that Blood implements: the wrappers bring the `impl`s, in the second run.
+pub fn without_bounds(tcx: TyCtxt<'_>) -> TypingEnv<'_> {
+    TypingEnv { typing_mode: TypingMode::non_body_analysis(), param_env: of_values(tcx) }
+}
+
+/// What holds in `env`, and that a value of Blood has the traits that Blood implements.
+fn with_values<'tcx>(tcx: TyCtxt<'tcx>, env: TypingEnv<'tcx>) -> TypingEnv<'tcx> {
+    let (own, values) = (env.param_env.caller_bounds(), of_values(tcx));
+    if values.caller_bounds().is_empty() {
+        return env;
+    }
+    if own.is_empty() {
+        return TypingEnv { param_env: values, ..env };
+    }
+    TypingEnv { param_env: ParamEnv::new(tcx.mk_clauses_from_iter(own.iter().chain(values.caller_bounds()))), ..env }
+}
+
+/// That a value of Blood has the traits that Blood implements. These can be hundreds of bounds and nearly every question needs them,
+/// so they are what rustc finds as the bounds of the module with the values: it keeps them for the run. See [`provide`].
+fn of_values(tcx: TyCtxt<'_>) -> ParamEnv<'_> {
+    if own_trait::take::all(tcx).is_empty() { ParamEnv::empty() } else { tcx.param_env(erased::module(tcx)) }
+}
+
+/// Where the size of a type is asked that has values of `size` words each, which have a trait that Blood implements.
+pub fn for_layout(tcx: TyCtxt<'_>, size: impl Fn(usize) -> usize + Copy) -> TypingEnv<'_> {
+    TypingEnv { param_env: assumed(tcx, size), ..TypingEnv::fully_monomorphized() }
+}
+
+fn assumed(tcx: TyCtxt<'_>, size: impl Fn(usize) -> usize + Copy) -> ParamEnv<'_> {
+    let bounds = own_trait::take::assumed(tcx, size).map(|of| UpcastFrom::upcast_from(of, tcx));
+    ParamEnv::new(tcx.mk_clauses_from_iter::<_, ty::Clause<'_>>(bounds))
+}
+
+/// Answers for the module in place of rustc, in the runs that describe the crate: they have no incremental cache.
+pub fn provide(providers: &mut Providers) {
+    providers.queries.param_env = |tcx, item| {
+        if !erased::is_module(tcx, item) {
+            return (rustc_interface::DEFAULT_QUERY_PROVIDERS.queries.param_env)(tcx, item);
+        }
+        assumed(tcx, |_| erased::WORDS)
+    };
 }
 
 /// Where the parameters of the type `t` are used: only the bounds that hold for every value of it do.
 pub fn env_of<'tcx>(tcx: TyCtxt<'tcx>, t: &ExposedType) -> TypingEnv<'tcx> {
     match t.alias {
-        Some(_) => without_bounds(),
+        Some(_) => without_bounds(tcx),
         None => TypingEnv::non_body_analysis(tcx, t.item),
     }
 }
@@ -151,7 +204,7 @@ where
     if !value.has_aliases() {
         return value;
     }
-    let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(TypingEnv::non_body_analysis(tcx, item));
+    let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(with_values(tcx, TypingEnv::non_body_analysis(tcx, item)));
     let ocx = ObligationCtxt::new(&infcx);
     let found = ocx.normalize(&ObligationCause::dummy(), env, value);
     let holds = ocx.evaluate_obligations_error_on_ambiguity().is_empty()

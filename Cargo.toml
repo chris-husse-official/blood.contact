@@ -5,3 +5,8 @@ members = ["driver", "port", "tools/edits"]
 # `target`: the sources that `just port-list` fetches.
 exclude = ["conformance", "blood-fork", "target"]
 resolver = "3"
+
+# The tools are built after every edit of them, and wait for cargo and rustc most of the time that they run.
+[profile.release]
+incremental = true
+opt-level = 0

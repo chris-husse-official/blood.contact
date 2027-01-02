@@ -1,4 +1,4 @@
-// missing: type.struct.borrowed.public
+// missing: type.object.vec.borrowed
 namespace ratatui_tests.core.text
 
 test "ratatui_core::text::text::tests::from_str" { provide { ratatui.Rust } {

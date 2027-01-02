@@ -1,0 +1,31 @@
+/// A closure that is given something with the type parameter of an object beside it, which Rust changes.
+namespace rust_tests.generics
+
+test "the object says what the closure is given" {
+    provide { rust.Rust } {
+        let oracle = rust.Oracle.new("a text that is too long to be kept in the handle itself")
+        // `value` has no methods before the checker knows that it is a text.
+        assert rust.oracle_ask(mut oracle, { move seeker => let length = seeker.value().len(); seeker.release(); length }) == 55
+        {
+            let same = oracle.itself()
+            defer same.release()
+            assert same.asked() == 2
+        }
+        assert rust.oracle_ask(mut oracle, { move seeker => let found = seeker.value().starts_with("a text"); seeker.release(); if found { 1 } else { 0 } }) == 1
+        assert oracle.asked() == 3
+        oracle.release()
+    }
+}
+
+test "an entry asks for less than its map" {
+    provide { rust.Rust } {
+        let roster = rust.Roster.new<str, u64>()
+        {
+            let entry = roster.entry("a name that is too long to be kept in the handle itself")
+            let count = entry.or_insert(1)
+            count.set(5)
+        }
+        assert roster.get("a name that is too long to be kept in the handle itself") is .Some(count) && count == 5
+        roster.release()
+    }
+}

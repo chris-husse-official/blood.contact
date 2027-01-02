@@ -124,3 +124,429 @@ test "ratatui_widgets::block::tests::border_type_from_str" { provide { ratatui.R
     assert (try ratatui.widgets.BorderType.from_str("HeavyQuadrupleDashed")) == .Ok(.HeavyQuadrupleDashed)
     assert (try ratatui.widgets.BorderType.from_str("")) == .Err(.VariantNotFound)
 } }
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::block::tests::render_border_quadrant_outside" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buffer.release()
+    ratatui.widgets.Block.bordered()
+        .border_type(.QuadrantOutside)
+        .render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "▛▀▀▀▀▀▀▀▀▜",
+        "▌        ▐",
+        "▙▄▄▄▄▄▄▄▄▟",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::block::tests::render_double_border" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buffer.release()
+    ratatui.widgets.Block.bordered()
+        .border_type(.Double)
+        .render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "╔════════╗",
+        "║        ║",
+        "╚════════╝",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::block::tests::render_heavy_double_dashed_border" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buffer.release()
+    ratatui.widgets.Block.bordered()
+        .border_type(.HeavyDoubleDashed)
+        .render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "┏╍╍╍╍╍╍╍╍┓",
+        "╏        ╏",
+        "┗╍╍╍╍╍╍╍╍┛",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::block::tests::render_heavy_quadruple_dashed_border" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buffer.release()
+    ratatui.widgets.Block.bordered()
+        .border_type(.HeavyQuadrupleDashed)
+        .render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "┏┉┉┉┉┉┉┉┉┓",
+        "┋        ┋",
+        "┗┉┉┉┉┉┉┉┉┛",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::block::tests::render_heavy_triple_dashed_border" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buffer.release()
+    ratatui.widgets.Block.bordered()
+        .border_type(.HeavyTripleDashed)
+        .render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "┏┅┅┅┅┅┅┅┅┓",
+        "┇        ┇",
+        "┗┅┅┅┅┅┅┅┅┛",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::block::tests::render_light_double_dashed_border" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buffer.release()
+    ratatui.widgets.Block.bordered()
+        .border_type(.LightDoubleDashed)
+        .render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "┌╌╌╌╌╌╌╌╌┐",
+        "╎        ╎",
+        "└╌╌╌╌╌╌╌╌┘",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::block::tests::render_light_quadruple_dashed_border" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buffer.release()
+    ratatui.widgets.Block.bordered()
+        .border_type(.LightQuadrupleDashed)
+        .render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "┌┈┈┈┈┈┈┈┈┐",
+        "┊        ┊",
+        "└┈┈┈┈┈┈┈┈┘",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::block::tests::render_light_triple_dashed_border" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buffer.release()
+    ratatui.widgets.Block.bordered()
+        .border_type(.LightTripleDashed)
+        .render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "┌┄┄┄┄┄┄┄┄┐",
+        "┆        ┆",
+        "└┄┄┄┄┄┄┄┄┘",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`; the expected texts are read from `data/block`, as `include_str!` does when it compiles; `set_stringn` stands for `render` of a text, which is that call.
+test "ratatui_widgets::block::tests::render_merged_borders" { provide { std.sys.SystemFs, ratatui.Rust } {
+    for (strategy, file) in [
+        (ratatui.symbols.merge.MergeStrategy.Replace, "data/block/merge_replace.txt"),
+        (.Exact, "data/block/merge_exact.txt"),
+        (.Fuzzy, "data/block/merge_fuzzy.txt"),
+    ] {
+        let border_types = [
+            ratatui.widgets.BorderType.Plain,
+            .Rounded,
+            .Thick,
+            .Double,
+            .LightDoubleDashed,
+            .HeavyDoubleDashed,
+            .LightTripleDashed,
+            .HeavyTripleDashed,
+            .LightQuadrupleDashed,
+            .HeavyQuadrupleDashed,
+        ]
+        let rects = [
+            // touching at corners
+            (ratatui.layout.Rect.new(0, 0, 5, 5), ratatui.layout.Rect.new(4, 4, 5, 5)),
+            // overlapping
+            (ratatui.layout.Rect.new(10, 0, 5, 5), ratatui.layout.Rect.new(12, 2, 5, 5)),
+            // touching vertical edges
+            (ratatui.layout.Rect.new(18, 0, 5, 5), ratatui.layout.Rect.new(22, 0, 5, 5)),
+            // touching horizontal edges
+            (ratatui.layout.Rect.new(28, 0, 5, 5), ratatui.layout.Rect.new(28, 4, 5, 5)),
+        ]
+        let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 43, 1000))
+        defer buffer.release()
+        let offset = ratatui.layout.Offset.new(0, 0)
+        for border_type_1 in border_types {
+            for border_type_2 in border_types {
+                let title = "${border_type_1.to_string()} + ${border_type_2.to_string()}"
+                let title_area = ratatui.layout.Rect.new(0, 0, 43, 1).add(offset)
+                let _ = buffer.set_stringn(title_area.x, title_area.y, title, title_area.width.to_u64(), ratatui.prelude.Style.new())
+                offset.y += 1
+                for (rect_1, rect_2) in rects {
+                    ratatui.widgets.Block.bordered()
+                        .border_type(border_type_1)
+                        .merge_borders(strategy)
+                        .render(rect_1.add(offset), mut buffer)
+                    ratatui.widgets.Block.bordered()
+                        .border_type(border_type_2)
+                        .merge_borders(strategy)
+                        .render(rect_2.add(offset), mut buffer)
+                }
+                offset.y += 9
+            }
+        }
+        let expected = drawn_lines(std.text.lines(std.sys.Fs.read_text(file)?))
+        defer expected.release()
+        assert expected.eq(buffer)
+    }
+} }
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::block::tests::regression::render_merged_borders_in_minimal_buffer_does_not_panic" { provide { ratatui.Rust } {
+    for strategy in [ratatui.symbols.merge.MergeStrategy.Exact, .Fuzzy] {
+        let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 1, 1))
+        defer buffer.release()
+        ratatui.widgets.Block.bordered()
+            .merge_borders(strategy)
+            .render(buffer.area(), mut buffer)
+        let expected = drawn_lines(["┼"])
+        defer expected.release()
+        assert buffer.eq(expected)
+    }
+} }
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`; functions stand for the constants of `Borders`.
+test "ratatui_widgets::block::tests::render_partial_borders" { provide { ratatui.Rust } {
+    for strategy in [ratatui.symbols.merge.MergeStrategy.Replace, .Exact, .Fuzzy] {
+        let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+        defer buffer.release()
+        ratatui.widgets.Block.new()
+            .borders(borders_top().bitor(borders_left()).bitor(borders_right()).bitor(borders_bottom()))
+            .merge_borders(strategy)
+            .render(buffer.area(), mut buffer)
+        let expected = drawn_lines([
+            "┌────────┐",
+            "│        │",
+            "└────────┘",
+        ])
+        defer expected.release()
+        assert buffer.eq(expected)
+        let buffer_2 = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+        defer buffer_2.release()
+        ratatui.widgets.Block.new()
+            .borders(borders_top().bitor(borders_left()))
+            .merge_borders(strategy)
+            .render(buffer_2.area(), mut buffer_2)
+        let expected_2 = drawn_lines([
+            "┌─────────",
+            "│         ",
+            "│         ",
+        ])
+        defer expected_2.release()
+        assert buffer_2.eq(expected_2)
+        let buffer_3 = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+        defer buffer_3.release()
+        ratatui.widgets.Block.new()
+            .borders(borders_top().bitor(borders_right()))
+            .merge_borders(strategy)
+            .render(buffer_3.area(), mut buffer_3)
+        let expected_3 = drawn_lines([
+            "─────────┐",
+            "         │",
+            "         │",
+        ])
+        defer expected_3.release()
+        assert buffer_3.eq(expected_3)
+        let buffer_4 = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+        defer buffer_4.release()
+        ratatui.widgets.Block.new()
+            .borders(borders_bottom().bitor(borders_left()))
+            .merge_borders(strategy)
+            .render(buffer_4.area(), mut buffer_4)
+        let expected_4 = drawn_lines([
+            "│         ",
+            "│         ",
+            "└─────────",
+        ])
+        defer expected_4.release()
+        assert buffer_4.eq(expected_4)
+        let buffer_5 = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+        defer buffer_5.release()
+        ratatui.widgets.Block.new()
+            .borders(borders_bottom().bitor(borders_right()))
+            .merge_borders(strategy)
+            .render(buffer_5.area(), mut buffer_5)
+        let expected_5 = drawn_lines([
+            "         │",
+            "         │",
+            "─────────┘",
+        ])
+        defer expected_5.release()
+        assert buffer_5.eq(expected_5)
+        let buffer_6 = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+        defer buffer_6.release()
+        ratatui.widgets.Block.new()
+            .borders(borders_top().bitor(borders_bottom()))
+            .merge_borders(strategy)
+            .render(buffer_6.area(), mut buffer_6)
+        let expected_6 = drawn_lines([
+            "──────────",
+            "          ",
+            "──────────",
+        ])
+        defer expected_6.release()
+        assert buffer_6.eq(expected_6)
+        let buffer_7 = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+        defer buffer_7.release()
+        ratatui.widgets.Block.new()
+            .borders(borders_left().bitor(borders_right()))
+            .merge_borders(strategy)
+            .render(buffer_7.area(), mut buffer_7)
+        let expected_7 = drawn_lines([
+            "│        │",
+            "│        │",
+            "│        │",
+        ])
+        defer expected_7.release()
+        assert buffer_7.eq(expected_7)
+    }
+} }
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::block::tests::render_plain_border" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buffer.release()
+    ratatui.widgets.Block.bordered()
+        .border_type(.Plain)
+        .render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "┌────────┐",
+        "│        │",
+        "└────────┘",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::block::tests::render_quadrant_inside" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buffer.release()
+    ratatui.widgets.Block.bordered()
+        .border_type(.QuadrantInside)
+        .render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "▗▄▄▄▄▄▄▄▄▖",
+        "▐        ▌",
+        "▝▀▀▀▀▀▀▀▀▘",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::block::tests::render_rounded_border" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buffer.release()
+    ratatui.widgets.Block.bordered()
+        .border_type(.Rounded)
+        .render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "╭────────╮",
+        "│        │",
+        "╰────────╯",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::block::tests::render_solid_border" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buffer.release()
+    ratatui.widgets.Block.bordered()
+        .border_type(.Thick)
+        .render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "┏━━━━━━━━┓",
+        "┃        ┃",
+        "┗━━━━━━━━┛",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }
+
+// Differs: functions stand for the constants of `Modifier`; the getter of `Styled` stands for the field `style`.
+test "ratatui_widgets::block::tests::style_into_works_from_user_view" { provide { ratatui.Rust } {
+    // nominal style
+    let block = ratatui.widgets.Block.new().style(ratatui.prelude.Style.new().red())
+    defer block.release()
+    assert block.style_().eq(ratatui.prelude.Style.new().red())
+    // auto-convert from Color
+    let block_2 = ratatui.widgets.Block.new().style(ratatui.prelude.Style.from_color(.Red))
+    defer block_2.release()
+    assert block_2.style_().eq(ratatui.prelude.Style.new().red())
+    // auto-convert from (Color, Color)
+    let block_3 = ratatui.widgets.Block.new().style(ratatui.prelude.Style.from_color_color((.Red, .Blue)))
+    defer block_3.release()
+    assert block_3.style_().eq(ratatui.prelude.Style.new().red().on_blue())
+    // auto-convert from Modifier
+    let block_4 = ratatui.widgets.Block.new().style(ratatui.prelude.Style.from_modifier(drawn_bold().bitor(drawn_italic())))
+    defer block_4.release()
+    assert block_4.style_().eq(ratatui.prelude.Style.new().bold().italic())
+    // auto-convert from (Modifier, Modifier)
+    let block_5 = ratatui.widgets.Block.new().style(ratatui.prelude.Style.from_modifier_modifier((drawn_bold().bitor(drawn_italic()), drawn_dim())))
+    defer block_5.release()
+    assert block_5.style_().eq(ratatui.prelude.Style.new().bold().italic().not_dim())
+    // auto-convert from (Color, Modifier)
+    let block_6 = ratatui.widgets.Block.new().style(ratatui.prelude.Style.from_color_modifier((.Red, drawn_bold())))
+    defer block_6.release()
+    assert block_6.style_().eq(ratatui.prelude.Style.new().red().bold())
+    // auto-convert from (Color, Color, Modifier)
+    let block_7 = ratatui.widgets.Block.new().style(ratatui.prelude.Style.from_color_color_modifier((.Red, .Blue, drawn_bold())))
+    defer block_7.release()
+    assert block_7.style_().eq(ratatui.prelude.Style.new().red().on_blue().bold())
+    // auto-convert from (Color, Color, Modifier, Modifier)
+    let block_8 = ratatui.widgets.Block.new().style(ratatui.prelude.Style.from_color_color_modifier_modifier((
+        .Red,
+        .Blue,
+        drawn_bold().bitor(drawn_italic()),
+        drawn_dim(),
+    )))
+    defer block_8.release()
+    assert block_8.style_().eq(ratatui.prelude.Style.new().red().on_blue().bold().italic().not_dim())
+} }
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::block::tests::render_custom_border_set" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buffer.release()
+    ratatui.widgets.Block.bordered()
+        .border_set(ratatui.symbols.border.Set.new(
+            "1",
+            "2",
+            "3",
+            "4",
+            "L",
+            "R",
+            "T",
+            "B"
+        ))
+        .render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "1TTTTTTTT2",
+        "L        R",
+        "3BBBBBBBB4",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

@@ -1,7 +1,7 @@
 //! `DenseSlotMap`, its iterators, and what has no such name.
 
 use crate::keys::SavedKey;
-use crate::{DefaultKey, JsonError};
+use crate::DefaultKey;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 pub use std::iter::IntoIterator;
@@ -9,8 +9,9 @@ pub use std::ops::{Index, IndexMut};
 use upstream::dense;
 
 #[cfg_attr(blood, blood::expose(
+    methods = [.., get_unchecked, get_unchecked_mut],
     traits = [Index, IndexMut, IntoIterator],
-    with = [get_disjoint_mut(N = 2), get_disjoint_mut(N = 3)],
+    with = [get_disjoint_mut(N = 2), get_disjoint_mut(N = 3), get_disjoint_unchecked_mut(N = 2)],
 ))]
 pub type DenseSlotMap<V> = upstream::DenseSlotMap<DefaultKey, V>;
 #[cfg_attr(blood, blood::expose)]
@@ -38,19 +39,3 @@ pub type SavedDenseSlotMapValues<'a, V: Serialize + DeserializeOwned> = dense::V
 pub type SavedDenseSlotMapDrain<'a, V: Serialize + DeserializeOwned> = dense::Drain<'a, SavedKey, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type SavedDenseSlotMapIter<'a, V: Serialize + DeserializeOwned> = dense::Iter<'a, SavedKey, V>;
-
-/// By hand: crate-serde.
-#[cfg_attr(blood, blood::visible)]
-pub fn dense_to_json<V: Serialize + DeserializeOwned>(
-    map: &SavedDenseSlotMap<V>,
-) -> Result<String, JsonError> {
-    serde_json::to_string(map)
-}
-
-/// By hand: crate-serde.
-#[cfg_attr(blood, blood::visible)]
-pub fn dense_from_json<V: Serialize + DeserializeOwned>(
-    text: &str,
-) -> Result<SavedDenseSlotMap<V>, JsonError> {
-    serde_json::from_str(text)
-}

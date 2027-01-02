@@ -98,8 +98,8 @@ test "dense::tests::qc_slotmap_equiv_hashmap" (seed: u64) {
 
                     // Serde round-trip.
                     _ => {
-                        let ser = slotmap_port.ok(try slotmap.dense_to_json(sm))
-                        std.mem.replace(mut sm, slotmap_port.ok(try slotmap.dense_from_json<u32>(ser))).release()
+                        let ser = slotmap_port.ok(try slotmap.to_string_saved_dense_slot_map(sm))
+                        std.mem.replace(mut sm, slotmap_port.ok(try slotmap.from_str_saved_dense_slot_map<u32>(ser))).release()
                     }
                 }
             }
@@ -124,8 +124,8 @@ test "dense::tests::slotmap_serde_freelist" {
         let _ = sm.remove(k0)
         let _ = sm.remove(k1)
 
-        let ser = slotmap.dense_to_json(sm)?
-        let de = slotmap.dense_from_json<i32>(ser)?
+        let ser = slotmap.to_string_saved_dense_slot_map(sm)?
+        let de = slotmap.from_str_saved_dense_slot_map<i32>(ser)?
         defer de.release()
 
         let _ = de.insert(0)
@@ -443,5 +443,142 @@ test "src/dense.rs - dense::DenseSlotMap<K,V>::values_as_mut_slice (line 918)" {
         let values: Set<i32> = slotmap_port.set_of([v for (_, v) in sm.into_iter()])
         let check: Set<i32> = slotmap_port.set_of([3, 6, 9])
         assert values == check
+    }
+}
+
+test "dense::tests::check_drops" {
+    provide { slotmap.Rust } {
+        let drops = std.sync.Shared.new(Atomic.new(0u64))
+        defer drops.release()
+
+        {
+            let clone = {
+                // Insert 1000 items.
+                let sm = slotmap.DenseSlotMap.new<slotmap_port.CountDrop>()
+                defer sm.release()
+                let sm_keys = [sm.insert(slotmap_port.count_drop(drops)) for _ in 0..1000]
+
+                // Remove even keys.
+                for i in 0..1000 { if i % 2 == 0 { std.Ends.end(move sm.remove(sm_keys[i])) } }
+
+                // Should only have dropped 500 so far.
+                assert std.sync.Shared.with(drops, { n => n.load(.Relaxed) }) == 500
+
+                // Let's clone ourselves and then die.
+                sm.duplicate()
+            }
+
+            // Now all original items should have been dropped exactly once.
+            assert std.sync.Shared.with(drops, { n => n.load(.Relaxed) }) == 1000
+
+            // Reuse some empty slots.
+            for _ in 0..250 { let _ = clone.insert(slotmap_port.count_drop(drops)) }
+            clone.release()
+        }
+
+        // 1000 + 750 drops in total should have happened.
+        assert std.sync.Shared.with(drops, { n => n.load(.Relaxed) }) == 1750
+    }
+}
+
+test "src/dense.rs - dense::DenseSlotMap<K,V>::as_mut_slices (line 961)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.DenseSlotMap.new<i32>()
+        defer sm.release()
+        let _ = sm.insert(40)
+        let _ = sm.insert(50)
+        let k = sm.insert(60)
+        let (keys, values) = sm.as_mut_slices()
+        let retired: Vec<slotmap.DefaultKey> = []
+        for i in 0..keys.len() {
+            values.set(i, values.get(i) + 5)
+            if values.get(i) >= 65 { retired.push(keys[i]) }
+        }
+        values.release()
+        assert retired.len() == 1 && retired[0].eq(k)
+    }
+}
+
+test "src/dense.rs - dense::DenseSlotMap<K,V>::as_slices (line 940)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.DenseSlotMap.new<i32>()
+        defer sm.release()
+        let _ = sm.insert(10)
+        let _ = sm.insert(8)
+        let _ = sm.insert(6)
+        let (keys, values) = sm.as_slices()
+        for i in 0..keys.len() { assert sm.index(keys[i]) == values.get(i) }
+    }
+}
+
+test "src/dense.rs - dense::DenseSlotMap<K,V>::keys_as_slice (line 871)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.DenseSlotMap.new<i32>()
+        defer sm.release()
+        let k1 = sm.insert(1)
+        let k2 = sm.insert(2)
+        let _ = sm.remove(k1)
+        let _ = sm.insert(3)
+        let key_slice = sm.keys_as_slice()
+
+        // The order is arbitrary, but we can check if the keys are present.
+        assert key_slice.any({ k => k.eq(k2) })
+        assert key_slice.len() == 2
+
+        // The keys correspond to the values.
+        assert sm.values_as_slice().get(0) == sm.index(key_slice[0])
+    }
+}
+
+test "src/dense.rs - dense::DenseSlotMap<K,V>::values_as_slice (line 894)" {
+    provide { slotmap.Rust } {
+        let sm = slotmap.DenseSlotMap.new<i32>()
+        defer sm.release()
+        let _ = sm.insert(10)
+        let _ = sm.insert(20)
+        let _ = sm.insert(30)
+        let value_slice = sm.values_as_slice()
+        let values: Set<i32> = slotmap_port.set_of([v for v in value_slice])
+        let check: Set<i32> = slotmap_port.set_of([10, 20, 30])
+        assert values == check
+
+        // The keys correspond to the values.
+        assert value_slice.get(0) == sm.index(sm.keys_as_slice()[0])
+    }
+}
+
+test "src/dense.rs - dense::DenseSlotMap<K,V>::get_disjoint_unchecked_mut (line 727)" {
+    provide { slotmap.Rust, std.Unsafe } {
+        let sm = slotmap.DenseSlotMap.new<str>()
+        defer sm.release()
+        let ka = sm.insert("butter")
+        let kb = sm.insert("apples")
+        let (a, b) = sm.get_disjoint_unchecked_mut(ka, kb)
+        slotmap_port.swap(move a, move b)
+        assert sm.index(ka) == "apples"
+        assert sm.index(kb) == "butter"
+    }
+}
+
+test "src/dense.rs - dense::DenseSlotMap<K,V>::get_unchecked (line 584)" {
+    provide { slotmap.Rust, std.Unsafe } {
+        let sm = slotmap.DenseSlotMap.new<str>()
+        defer sm.release()
+        let key = sm.insert("bar")
+        assert sm.get_unchecked(key) == "bar"
+        let _ = sm.remove(key)
+        // sm.get_unchecked(key) is now dangerous!
+    }
+}
+
+test "src/dense.rs - dense::DenseSlotMap<K,V>::get_unchecked_mut (line 636)" {
+    provide { slotmap.Rust, std.Unsafe } {
+        let sm = slotmap.DenseSlotMap.new<str>()
+        defer sm.release()
+        let key = sm.insert("foo")
+        sm.get_unchecked_mut(key).set("bar")
+        assert sm.index(key) == "bar"
+        let _ = sm.remove(key)
+        // sm.get_unchecked_mut(key) is now dangerous!
     }
 }

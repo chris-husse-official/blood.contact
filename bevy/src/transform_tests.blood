@@ -1,0 +1,128 @@
+/// Bevy's own `Transform` in one query with types of Blood: what every game with a picture does.
+namespace bevy_port
+
+priv struct Speed { by: bevy.Vec3, turn: f32 }
+priv struct Trail { xs: Vec<f32> }
+
+priv fn is_near(a: f32, b: f32) -> bool { (a - b).abs() < 0.0001 }
+
+test "a system of Blood moves what Bevy places, with those that belong to it" {
+    provide { bevy.Rust } {
+        let app = bevy.App.new()
+        defer app.release()
+        app.add_minimal_plugins()
+        app.add_transform_plugin()
+        let speed = app.component<Speed>("Speed")
+        let place = app.transform()
+        let everywhere = app.global_transform()
+        let seen = app.resource("Trail", Trail { xs: [] })
+
+        let (ship, gun) = {
+            let world = app.world_mut()
+            defer world.release()
+            let ship = world.spawn_empty()
+            ship.put_transform(bevy.Transform.from_xyz(1.0, 2.0, 0.0))
+            ship.put(speed, Speed { by: bevy.Vec3 { x: 0.5, y: 0.0, z: 0.0 }, turn: 0.0 })
+            let id = ship.id()
+            ship.release()
+            let gun = world.spawn_empty()
+            gun.put_transform(bevy.Transform.from_xyz(0.0, 10.0, 0.0))
+            gun.belong_to(id)
+            let other = gun.id()
+            gun.release()
+            (id, other)
+        }
+
+        let moving = bevy.System.new("move")
+        let movers = moving.change2_transform(place, speed)
+        app.add_system(.Update, move moving, movers, { mut movers, mut queries, mut _, mut _ =>
+            queries.change2_transform(movers, { _, mut t, s =>
+                t.translation.x += s.by.x
+                t.rotation = t.rotation.mul_quat(bevy.Quat.from_rotation_z(s.turn))
+                t.scale.y = 3.0
+            })
+        })
+        // After Bevy has worked out where everything is.
+        let looking = bevy.System.new("look")
+        let all = looking.query1_global_transform(everywhere)
+        looking.changes(seen)
+        app.add_system(.Last, move looking, (all, seen, gun), { mut state, mut queries, mut resources, mut _ =>
+            let xs: Vec<f32> = []
+            let is_there = queries.query1_global_transform_at(state.0, state.2, { t => xs.push(t.translation.x) })
+            if !is_there { return }
+            if resources.get_mut(state.1) is .Some(trail) { trail.with({ mut t => t.xs.push(xs[0]) }) }
+        })
+
+        for _ in 0..3 { app.update() }
+        let world = app.world()
+        assert world.read_transform(ship) is .Some(t) && t.translation.x == 2.5 && t.translation.y == 2.0 && t.scale.y == 3.0
+        // The gun has the place of the ship, and is ten of its units above.
+        assert world.read_global_transform(gun) is .Some(t) && is_near(t.translation.x, 2.5) && is_near(t.translation.y, 32.0)
+        assert world.read_resource(seen) is .Some(t) && t.xs.len() == 3 && is_near(t.xs[0], 1.5) && is_near(t.xs[2], 2.5)
+    }
+}
+
+test "every query with a place in front" {
+    provide { bevy.Rust } {
+        let app = bevy.App.new()
+        defer app.release()
+        let speed = app.component<Speed>("Speed")
+        let name = app.component<str>("Name")
+        let place = app.transform()
+        let seen = app.resource("Trail", Trail { xs: [] })
+        let ids: Vec<bevy.Entity> = []
+        {
+            let world = app.world_mut()
+            defer world.release()
+            for i in 0..3 {
+                let entity = world.spawn_empty()
+                entity.put_transform(bevy.Transform.from_xyz(i.to_f32(), 0.0, 0.0))
+                if i > 0 { entity.put(speed, Speed { by: bevy.Vec3 { x: 1.0, y: 0.0, z: 0.0 }, turn: 0.0 }) }
+                if i > 1 { entity.put(name, "the last, with a name that is long enough") }
+                ids.push(entity.id())
+                entity.release()
+            }
+        }
+        let system = bevy.System.new("all")
+        let one = system.change1_transform(place)
+        one.without(mut system, speed)
+        let both = system.change_both_transform(place, speed)
+        both.without(mut system, name)
+        let three = system.change3_transform(place, speed, name)
+        system.changes(seen)
+        app.add_system(.Update, move system, (one, both, three, ids[1], seen), { mut state, mut queries, mut resources, mut _ =>
+            let n = 0.0f32
+            queries.change1_transform(state.0, { _, mut t => t.translation.y = 1.0; n += 1.0 })
+            queries.change_both_transform(state.1, { _, mut t, mut s => t.translation.y = 2.0; s.turn = t.translation.x })
+            queries.change3_transform(state.2, { _, mut t, s, name => t.translation.y = 3.0 + s.by.x; t.translation.z = name.len().to_f32() })
+            let is_there = queries.change_both_transform_at(state.1, state.3, { mut t, mut s => t.translation.x += s.turn })
+            let is_moved = queries.change1_transform_at(state.0, state.3, { mut t => t.translation.x = 99.0 })
+            let x = 0.0f32
+            queries.look_both_transform(state.1, { _, t, s => x = t.translation.x + s.turn })
+            let xs: Vec<f32> = [n, x, if is_there { 1.0f32 } else { 0.0 }, if is_moved { 1.0f32 } else { 0.0 }]
+            if resources.get_mut(state.4) is .Some(trail) { trail.set(Trail { xs }) }
+        })
+        app.update()
+        let world = app.world()
+        assert world.read_resource(seen) is .Some(t) && t.xs == [1.0, 3.0, 1.0, 0.0]
+        assert world.read_transform(ids[0]) is .Some(t) && t == bevy.Transform.from_xyz(0.0, 1.0, 0.0)
+        assert world.read_transform(ids[1]) is .Some(t) && t == bevy.Transform.from_xyz(2.0, 2.0, 0.0)
+        assert world.read_transform(ids[2]) is .Some(t) && t == bevy.Transform.from_xyz(2.0, 4.0, 41.0)
+    }
+}
+
+test "a place of another world is none here" {
+    provide { std.test.TrapChild, std.os.Libc, bevy.Rust } {
+        let said = panicked() {
+            let (app, other) = (bevy.App.new(), bevy.App.new())
+            let system = bevy.System.new("move")
+            let places = system.change2_transform(other.transform(), app.component<u32>("Number"))
+            app.add_system(.Update, move system, places, { mut places, mut queries, mut _, mut _ =>
+                queries.change2_transform(places, { _, mut _, _ => () })
+            })
+            app.release()
+            other.release()
+        }?
+        assert said.contains("of another world")
+    }
+}

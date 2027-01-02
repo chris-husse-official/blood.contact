@@ -14,7 +14,7 @@
 //!
 //! What Rust passes to the closure crosses as a result does (see [`crate::encode`]), except that every word is an
 //! argument of its own. An opaque value stays where it is, and its address follows the words: Blood moves it out with a
-//! helper `0take`. A `&mut` of plain data is a copy, and the address of the original follows, for a helper `0put`.
+//! helper `0take`. A `&mut` of plain data or of an object that Rust may copy is a copy, and the address of the original follows, for a helper `0put`.
 //!
 //! What the closure gives comes back in the `Reply`, which has a `status` other than 0 if the closure has ended by itself:
 //!
@@ -35,13 +35,21 @@
 //! ```
 
 pub mod bounds;
+pub mod by_trait;
+pub mod changed;
+mod called;
 pub mod helpers;
+pub mod in_type;
+pub mod lent;
 pub mod make;
 mod runtime;
 pub mod take;
 pub mod view;
+pub mod waits;
 
-use super::closure_kept::Kept;
+use self::lent::Lends;
+use super::closure_kept::{Copies, Kept};
+use self::waits::Waits;
 use crate::subset::Shape;
 
 /// How often, and by whom at once, a closure may be called.
@@ -58,24 +66,46 @@ pub struct Closure {
     pub kind: Kind,
     /// `None`: it is lent for the length of the call.
     pub kept: Option<Kept>,
-    /// Whether Rust can have several of it, by the bounds of the parameter. All call the same closure of Blood's.
-    pub is_copied: bool,
+    /// How Rust can have several of it, by the bounds of the parameter. All call the same closure of Blood's.
+    pub copies: Copies,
     /// What stands before and after the closure in the call, such as `&` or `rt::boxed::Box::new(` and `)`.
     pub passed: (&'static str, &'static str),
     pub parameters: Vec<Given>,
+    /// Its types, where the parameter of the function does not say them to the compiler: see [`by_trait`] and [`in_type`].
+    pub annotated: Option<Annotated>,
+    /// The number of the first parameter with the same type parameter, if there are several: one closure makes all of them, so
+    /// they have one type.
+    pub same: Option<usize>,
+    /// Whether it is a future that Rust gets.
+    pub waits: Option<Waits>,
+    /// Whether Rust takes an `Option` of it, and a word says if there is one.
+    pub is_optional: bool,
     /// What it gives, or `T` of a `Result<T, E>`.
     pub result: Answer,
     pub error: Option<Answer>,
+}
+
+/// The types of a Rust closure as the wrappers write them.
+#[derive(Clone)]
+pub struct Annotated {
+    pub parameters: Vec<String>,
+    pub result: String,
+    /// The `dyn` that the box around it is for.
+    pub held: Option<String>,
+    /// For a function pointer: whether it is one for C.
+    pub is_c: bool,
 }
 
 /// What Rust passes to a closure.
 #[derive(Clone)]
 pub struct Given {
     pub shape: Shape,
-    /// For a `&mut` of plain data: the type, and the helper that changes the original.
+    /// For a `&mut` of plain data or of a text: the type, and the helper that changes the original.
     pub changed: Option<Helped>,
-    /// For an opaque value: the helper that moves it to Blood.
-    pub taken: Option<String>,
+    /// For each opaque value in it: the helper that moves it to Blood.
+    pub taken: Vec<String>,
+    /// For what goes into something that has a name first, as a closure of Rust's into a box: what stands before and after it.
+    pub put_into: Option<(String, String)>,
 }
 
 /// What a closure gives.
@@ -86,12 +116,18 @@ pub struct Answer {
     pub put: Option<Helped>,
     /// Whether its words go to `room`: it has a value of a type parameter in it.
     pub in_room: bool,
+    /// What it borrows, if it is a borrow: see [`lent`].
+    pub lends: Option<Lends>,
 }
 
 #[derive(Clone)]
 pub struct Helped {
     /// The type as the wrappers write it.
     pub source: String,
+    /// What the helper makes of the variable `value`, which Blood gives.
+    pub value: &'static str,
+    /// What crosses to the helper, if it isn't what the closure gets or gives.
+    pub shape: Option<Shape>,
     /// Empty until [`helpers::helpers`] has named it.
     pub symbol: String,
 }

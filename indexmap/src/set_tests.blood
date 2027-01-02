@@ -16,7 +16,7 @@ test "src/set.rs - set::IndexSet (line 80)" {
 test "src/set.rs - set::IndexSet<T,S>::extract_if (line 285)" {
     provide { indexmap.Rust } {
         let set = indexmap.IndexSet.from_iter<i32>([x for x in 0..8i32])
-        let extracted = indexmap.IndexSet.from_iter(indexmap.set_extract_if(mut set, .Unbounded, .Unbounded, indexmap_port.usize_max(), { v => v % 2 == 0 }))
+        let extracted = indexmap.IndexSet.from_iter([v for v in set.extract_if(.Unbounded, .Unbounded, (), { mut _, v => v % 2 == 0 })])
 
         let evens = [v for v in extracted.into_iter()]
         let odds = [v for v in set.into_iter()]

@@ -205,7 +205,7 @@ fn a_trait_with_parameters_for_some_lifetimes() {
          #[blood::expose(traits = [Keep])] pub use std::str::Chars;",
         &["`Chars`", "`Keep`", "every lifetime"],
     );
-    // The lifetime of the parameter is the one of the type: the value would hold the text.
+    // The lifetime of the parameter is the one of the type: the value holds the text, and Blood its owner for it.
     let view = view(
         "pub trait Keep<T> { fn keep(&mut self, t: T); fn len(&self) -> usize; }
          pub struct Texts<'a, N>(Vec<&'a str>, N);
@@ -215,8 +215,23 @@ fn a_trait_with_parameters_for_some_lifetimes() {
          }
          #[blood::expose(traits = [Keep])] pub type Kept<'a> = Texts<'a, u8>;",
     );
-    assert_eq!(names(&view), ["Kept::len"]);
-    assert!(reason(&view, "Kept::keep").contains("lifetime"), "{view:?}");
+    assert_eq!(names(&view), ["Kept::keep", "Kept::len"]);
+    let keeps = r#"[{"param": 0, "lifetime": 0, "from": [{"param": 1}]}]"#;
+    assert_eq!(view["functions"].find("name", "keep")["keeps"], Json::parse(keeps));
+}
+
+/// A method of a trait is there as it is, and once more for what the mark picks.
+#[test]
+fn a_method_of_a_trait_with_and_without_a_pick() {
+    let view = view(
+        "pub use std::iter::Extend;
+         pub struct Inner<T>(Vec<T>);
+         impl<T> Extend<T> for Inner<T> { fn extend<I: IntoIterator<Item = T>>(&mut self, all: I) { self.0.extend(all) } }
+         #[blood::expose] pub type Asked<T> = Box<dyn Iterator<Item = T>>;
+         #[blood::expose(traits = [Extend], with = [extend(iter = _), extend(iter = Asked)])] pub type Kept<T> = Inner<T>;",
+    );
+    let all = view["functions"].list().iter().filter(|f| f["owner"] == Json::String("Kept".into()));
+    assert_eq!(all.map(|f| f["name"].str()).collect::<Vec<_>>(), ["extend", "extend_asked"]);
 }
 
 const PICKED: &str = "
@@ -259,7 +274,23 @@ fn types_that_the_mark_picks() {
     ));
     let of_linker = view["functions"].list().iter().filter(|f| f["owner"] == Json::String("Linker".into()));
     let methods: Vec<_> = of_linker.map(|f| f["name"].str()).collect();
-    assert_eq!(methods, ["layer_retry", "layer_timeout", "take_all", "remove", "sum", "lent_0", "lent_1", "lent_2", "plain", "replace", "add", "add_string"]);
+    assert_eq!(
+        methods,
+        [
+            "layer_retry",
+            "layer_timeout",
+            "take_all",
+            "remove",
+            "sum",
+            "lent_0",
+            "lent_1",
+            "lent_2",
+            "plain",
+            "replace",
+            "add",
+            "add_string"
+        ]
+    );
     let find = |name: &str| view["functions"].find("name", name)["params"].list()[1]["type"].clone();
     assert_eq!(find("layer_timeout"), Json::parse(r#"{"kind": "named", "name": "Timeout"}"#));
     let store = r#"{"kind": "ref", "mut": true, "to": {"kind": "named", "name": "Store", "of": ["T"]}}"#;
@@ -300,7 +331,10 @@ fn a_type_that_follows_from_the_one_picked() {
          #[blood::expose(with = [select(all = Exprs)])] pub type Frame<T> = upstream::Frame<T>;",
     );
     for name in ["select", "sort"] {
-        assert_eq!(view["functions"].find("name", name)["params"].list()[1]["type"], Json::parse(r#"{"kind": "named", "name": "Exprs"}"#));
+        assert_eq!(
+            view["functions"].find("name", name)["params"].list()[1]["type"],
+            Json::parse(r#"{"kind": "named", "name": "Exprs"}"#)
+        );
     }
     let why = view["skipped"].find("item", "Frame::other")["reason"].str();
     assert!(why.contains("needs a name: `#[blood::expose] pub type`"));
@@ -334,7 +368,85 @@ fn types_that_the_mark_cannot_pick() {
     bad("sum(N = 2), sum(N = 2)", &["`sum` has `2` twice"]);
     bad("replace(by = &[Retry])", &["a slice in `with` is one of numbers or of texts, as `&[u8]`"]);
     bad("replace(by = &mut [u8])", &["`with = [method(T = Type)]`"]);
-    bad("lent(N = 5)", &["`Linker::lent`", "`[&T; 5]`, which cannot cross to Blood"]);
+    bad("layer(L = (Retry, Other))", &["there is no type `Other` in this module"]);
+    bad("layer(L = (Retry, 2))", &["`with = [method(T = Type)]`"]);
+    bad("layer(L = (Retry))", &["`with = [method(T = Type)]`"]);
+    bad("layer(L = (Retry, u8))", &["`L` cannot be `(Retry, u8)`"]);
+    bad("lent(N = 13)", &["`Linker::lent`", "`[&T; 13]`, which cannot cross to Blood"]);
+}
+
+/// A tuple for a parameter, as the types of a function of a module of WebAssembly. Where the last type alone does not say
+/// which function it is, all of them are in its name.
+#[test]
+fn tuples_that_the_mark_picks() {
+    let view = view(
+        "pub trait Value: Sized { fn sum(self) -> u32; fn of(n: u32) -> Self; }
+         impl Value for u32 { fn sum(self) -> u32 { self } fn of(n: u32) -> u32 { n } }
+         impl Value for () { fn sum(self) -> u32 { 0 } fn of(_: u32) {} }
+         impl Value for (u32, u64) { fn sum(self) -> u32 { self.0 } fn of(n: u32) -> Self { (n, 1) } }
+         impl Value for (Own, u32) { fn sum(self) -> u32 { self.1 } fn of(n: u32) -> Self { (Own(1), n) } }
+         #[blood::visible] pub struct Own(u8);
+         pub mod upstream { use super::Value; pub struct Code<T>(pub T); impl<T> Code<T> {
+             pub fn call<P: Value, R: Value>(&self, p: P) -> R { R::of(p.sum()) }
+             pub fn load<P: Value>(&self, all: Vec<P>) -> u32 { all.into_iter().map(P::sum).sum() }
+             pub fn make<R: Value>(&self) -> R { R::of(3) } } }
+         #[blood::expose(with = [
+             call(P = (u32, u64), R = u32), call(P = (), R = u32), call(P = u32, R = ()), load(P = (u32, u64)), make(R = (Own, u32)),
+         ])] pub type Code = upstream::Code<u8>;",
+    );
+    let all = names(&view);
+    for name in ["Code::call_u32_u64_u32", "Code::call_unit_u32", "Code::call_unit", "Code::load", "Code::make"] {
+        assert!(all.iter().any(|other| other == name), "no {name} in {all:?}");
+    }
+    let make = &view["functions"].find("name", "make")["result"];
+    assert_eq!(make["parts"].list().len(), 2);
+}
+
+/// The parameters of an `impl` of a trait are open where the type does not say them: the mark does.
+#[test]
+fn what_the_mark_picks_for_a_trait() {
+    let source = |with: &str| {
+        format!(
+            "pub use std::{{cmp::PartialEq, convert::From}};
+             pub struct Few<T, S>(Vec<T>, S);
+             impl<T, const N: usize> From<[T; N]> for Few<T, u8> {{ fn from(all: [T; N]) -> Self {{ Few(all.into(), 0) }} }}
+             impl<T> From<Vec<T>> for Few<T, u8> {{ fn from(all: Vec<T>) -> Self {{ Few(all, 0) }} }}
+             impl<T: PartialEq, S, S2> PartialEq<Few<T, S2>> for Few<T, S> {{ fn eq(&self, other: &Few<T, S2>) -> bool {{ self.0 == other.0 }} }}
+             #[blood::expose] pub type Other<T: PartialEq> = Few<T, u16>;
+             #[blood::expose(traits = [From, PartialEq], with = [{with}])] pub type List<T: PartialEq> = Few<T, u8>;"
+        )
+    };
+    let view = view(&source("from(N = 2), from(N = 3), eq(S2 = u16), eq(S2 = u8)"));
+    let all = names(&view);
+    for name in ["List::from", "List::from_2", "List::from_3", "List::eq_u16", "List::eq_u8"] {
+        assert!(all.iter().any(|other| other == name), "no {name} in {all:?}");
+    }
+    assert!(!view["skipped"].list().iter().any(|s| s["item"].str() == "List::from_array"), "{view:?}");
+    for (with, want) in [
+        ("from(M = 2)", "no `impl` of a trait that the mark of `List` names has a `from` for what `2` picks"),
+        ("into(N = 2)", "`List` has no method `into` of its own"),
+    ] {
+        let out = compile(&fresh_dir("extensions"), "bad", &[], &source(with));
+        assert!(!out.status.success() && stderr(&out).contains(want), "no `{want}` in\n{}", stderr(&out));
+    }
+}
+
+/// A trait whose only `impl` has an open parameter is there for what the mark picks, and only then.
+#[test]
+fn a_trait_that_is_there_for_what_the_mark_picks() {
+    let source = |with: &str| {
+        format!(
+            "pub trait Marks<N> {{ fn is_marked(&self, at: &N) -> bool; }}
+             impl<N: Copy + Into<u32>> Marks<N> for std::time::Instant {{ fn is_marked(&self, at: &N) -> bool {{ (*at).into() == 1 }} }}
+             #[blood::expose(traits = [Marks]{with})] pub use std::time::Instant as Map;"
+        )
+    };
+    let all = names(&view(&source(", with = [is_marked(N = u16)]")));
+    assert!(all.iter().any(|name| name == "Map::is_marked_u16"), "{all:?}");
+    for with in ["", ", with = [is_marked(N = String)]"] {
+        let out = compile(&fresh_dir("extensions"), "bad", &[], &source(with));
+        assert!(!out.status.success() && stderr(&out).contains("does not implement `Marks`"), "{}", stderr(&out));
+    }
 }
 
 /// A method of the type goes first, as in Rust. The one of the trait keeps its name with a `_`.
@@ -348,7 +460,8 @@ fn methods_of_a_trait_whose_name_is_taken() {
          impl<T> More for upstream::Plant<T> { fn more(&self) -> u32 { 3 } }
          #[blood::expose(traits = [Grow, More])] pub type Plant = upstream::Plant<u8>;",
     );
-    assert_eq!(names(&view), ["Plant::grow", "Plant::grow_", "Plant::more", "Plant::more_"]);
+    let all = ["Plant::f0", "Plant::grow", "Plant::grow_", "Plant::more", "Plant::more_", "Plant::set_f0"];
+    assert_eq!(names(&view), all);
     assert!(reason(&view, "Plant::more_").contains("a method of its own"), "{view:?}");
 }
 
@@ -429,12 +542,24 @@ fn variants_that_cannot_cross() {
     let why = |types: &str, item: &str| reason(&view(&format!("{ENTRIES} {types}")), item).to_string();
     let seen = why("#[blood::expose] pub type Seen<'a, T> = upstream::Seen<'a, T>;", "Seen::variant");
     assert!(seen.contains("holds a `upstream::Token` in `Both`"), "{seen}");
-    let held = why("#[blood::expose] pub type Held<'a, T> = upstream::Changing<'a, T>;", "Held::variant");
-    assert!(held.contains("`&mut`"), "{held}");
     let growing = why("#[blood::expose] pub type Growing<T> = upstream::Growing<T>;", "Growing::variant");
     assert!(growing.contains("may get more fields in `One`"), "{growing}");
-    let odd = why("#[blood::expose] pub type Odd<T> = upstream::Odd<T>;", "Odd::variant");
-    assert!(odd.contains("data of any size"), "{odd}");
+}
+
+/// A `&mut` of an object, and data of any size next to an object.
+#[test]
+fn variants_with_more_than_words() {
+    let view = view(&format!(
+        "{ENTRIES} #[blood::expose] pub type Held<'a, T> = upstream::Changing<'a, T>;
+         #[blood::expose] pub type Odd<T> = upstream::Odd<T>;
+         impl Token {{ pub fn grow(&mut self) {{}} }}"
+    ));
+    let held = view["functions"].list().iter().find(|f| f["owner"].str() == "Held").unwrap();
+    assert_eq!(held["result"]["variants"].list()[0]["fields"].list()[0]["type"]["kind"].str(), "ref");
+    // Blood calls the methods of what is lent by where it is.
+    assert!(view["functions"].find("name", "grow")["lent_symbol"].str().contains("0lent"));
+    let odd = view["functions"].list().iter().find(|f| f["owner"].str() == "Odd").unwrap();
+    assert_eq!(odd["result"]["variants"].list()[1]["fields"].list()[1]["type"]["kind"].str(), "stream");
 }
 
 /// A crate that turns on the features of the variants that are not stable can name them all.
@@ -456,8 +581,12 @@ fn variants_that_are_not_stable() {
 fn upstream(source: &str) -> (FreshDir, String) {
     let dir = fresh_dir("upstream");
     std::fs::write(dir.join("upstream.rs"), source).unwrap();
-    let out = std::process::Command::new(BLOOD_RUSTC).args(["rustc", "--edition=2024", "--crate-type=rlib", "--crate-name=upstream", "--out-dir"])
-        .arg(&*dir).arg(dir.join("upstream.rs")).output().unwrap();
+    let out = std::process::Command::new(BLOOD_RUSTC)
+        .args(["rustc", "--edition=2024", "--crate-type=rlib", "--crate-name=upstream", "--out-dir"])
+        .arg(&*dir)
+        .arg(dir.join("upstream.rs"))
+        .output()
+        .unwrap();
     assert!(out.status.success(), "{}", stderr(&out));
     let library = format!("upstream={}", dir.join("libupstream.rlib").display());
     (dir, library)
@@ -485,7 +614,11 @@ fn a_type_with_parameters_for_a_free_function() {
              where G: Edges, F: FnMut(G::Id) -> u32 { let _ = goal; graph.from(start).into_iter().map(|(id, _)| (id, cost(id))).collect() }
         ",
     );
-    let out = compile(&dir, "good", &["--extern", &library], "
+    let out = compile(
+        &dir,
+        "good",
+        &["--extern", &library],
+        "
          #[blood::expose(methods = [])] pub type Di<N, E: Clone> = upstream::Graph<N, E>;
          #[blood::expose(methods = [])] pub type Other<N> = upstream::Graph<N, String>;
          #[blood::expose(with = [count(G = &Di), count(G = &Other)])] pub use upstream::count;
@@ -495,25 +628,186 @@ fn a_type_with_parameters_for_a_free_function() {
     assert!(out.status.success(), "{}", stderr(&out));
     let view = Json::parse(&std::fs::read_to_string(dir.join("libgood.bview.json")).unwrap());
     let find = |name: &str| view["functions"].find("name", name).clone();
-    let graph = Json::parse(r#"{"kind": "ref", "mut": false, "to": {"kind": "named", "name": "Di", "of": ["N", "E"]}}"#);
+    let graph = Json::parse(
+        r#"{"kind": "ref", "mut": false, "to": {"kind": "named", "name": "Di", "of": ["N", "E"]}}"#,
+    );
     assert_eq!(find("count_other")["elements"], Json::parse(r#"[{"name": "N", "needs": []}]"#));
     for name in ["count_di", "lent", "costs"] {
         assert_eq!(find(name)["params"].list()[0]["type"], graph, "{name}");
-        assert_eq!(find(name)["elements"], Json::parse(r#"[{"name": "N", "needs": []}, {"name": "E", "needs": ["clone"]}]"#), "{name}");
+        assert_eq!(
+            find(name)["elements"],
+            Json::parse(r#"[{"name": "N", "needs": []}, {"name": "E", "needs": ["clone"]}]"#),
+            "{name}"
+        );
     }
+}
+
+/// A crate can give an iterator of a type that it has no path to.
+#[test]
+fn an_iterator_that_only_its_crate_can_name() {
+    let (dir, library) = upstream(
+        "mod inside {
+             pub struct Weights<'a, N>(pub std::slice::Iter<'a, N>);
+             impl<'a, N> Iterator for Weights<'a, N> { type Item = &'a N; fn next(&mut self) -> Option<&'a N> { self.0.next() } }
+         }
+         pub struct Graph<N>(Vec<N>);
+         impl<N> Graph<N> { pub fn weights(&self) -> inside::Weights<'_, N> { inside::Weights(self.0.iter()) } }",
+    );
+    let source = "#[blood::expose] pub type Graph<N> = upstream::Graph<N>;";
+    let out = compile(&dir, "good", &["--extern", &library], source);
+    assert!(out.status.success(), "{}", stderr(&out));
+    let view = Json::parse(&std::fs::read_to_string(dir.join("libgood.bview.json")).unwrap());
+    let weights = view["functions"].find("name", "weights");
+    assert_eq!(weights["result"]["name"].str(), "Graph.GivenWeights");
+    assert_eq!(weights["borrows"], Json::parse(r#"[[{"param": 0}]]"#));
+    assert_eq!(view["functions"].find("name", "next")["owner"].str(), "Graph.GivenWeights");
 }
 
 #[test]
 fn types_that_a_free_function_cannot_have() {
-    let (dir, library) = upstream("pub trait Count { fn count(&self) -> usize; } impl Count for Vec<u8> { fn count(&self) -> usize { self.len() } } pub fn count<G: Count>(all: &G) -> usize { all.count() }");
+    let (dir, library) = upstream(
+        "pub trait Count { fn count(&self) -> usize; } impl Count for Vec<u8> { fn count(&self) -> usize { self.len() } } pub fn count<G: Count>(all: &G) -> usize { all.count() }",
+    );
     for (with, want) in [
         ("count(G = Line), count(G = Line)", "`count` has `Line` twice"),
         ("counts(G = Line)", "the mark is on `count`, and not on `counts`"),
         ("count(G = Line), counts(G = Line)", "the mark is on `count`, and not on `counts`"),
         ("count(G = Line)", "`G` cannot be `Line`: the bounds of `count` do not hold then"),
     ] {
-        let source = format!("#[blood::expose] pub type Line<T> = std::collections::VecDeque<T>; #[blood::expose(with = [{with}])] pub use upstream::count;");
+        let source = format!(
+            "#[blood::expose] pub type Line<T> = std::collections::VecDeque<T>; #[blood::expose(with = [{with}])] pub use upstream::count;"
+        );
         let out = compile(&dir, "bad", &["--extern", &library], &source);
         assert!(!out.status.success() && stderr(&out).contains(want), "{with}: {}", stderr(&out));
+    }
+}
+
+/// `Num: Takes<'a>` for every `'a` ties nothing to the text. `Kept: Takes<'static>` would keep it.
+#[test]
+fn a_picked_type_and_a_bound_with_a_lifetime() {
+    let source = |with: &str| {
+        format!(
+            "pub trait Takes<'a> {{ fn take(from: &'a str) -> Self; }}
+             #[blood::visible] pub struct Num(u32);
+             impl<'a> Takes<'a> for Num {{ fn take(from: &'a str) -> Self {{ Num(from.len() as u32) }} }}
+             #[blood::visible] pub struct Kept(&'static str);
+             impl Takes<'static> for Kept {{ fn take(from: &'static str) -> Self {{ Kept(from) }} }}
+             impl Kept {{ pub fn len(&self) -> usize {{ self.0.len() }} }}
+             pub struct Reads<T>(T);
+             impl<T> Reads<T> {{ pub fn read<'a, R: Takes<'a>>(&self, from: &'a str) -> R {{ R::take(from) }} }}
+             #[blood::expose(with = [{with}])] pub type Reader = Reads<u8>;"
+        )
+    };
+    assert!(names(&view(&source("read(R = Num)"))).iter().any(|name| name == "Reader::read"));
+    let out = compile(&fresh_dir("extensions"), "bad", &[], &source("read(R = Kept)"));
+    assert!(!out.status.success() && stderr(&out).contains("it has a bound on a lifetime"), "{}", stderr(&out));
+}
+
+/// An `impl` for `&'static Store` can keep the store, and Blood lends it for the call.
+#[test]
+fn a_picked_borrow_and_an_impl_for_some_lifetimes() {
+    let of = |lifetime: &str| {
+        format!(
+            "#[blood::visible] pub struct Store(Vec<u8>);
+             pub trait Keep {{ fn keep(self); }}
+             impl Keep for &{lifetime} Store {{ fn keep(self) {{}} }}
+             pub struct Gen<T>(T);
+             impl<T> Gen<T> {{ pub fn hold<K: Keep>(&self, kept: K) {{ kept.keep() }} }}
+             #[blood::expose(with = [hold(K = &Store)])] pub type Keeper = Gen<u8>;"
+        )
+    };
+    assert!(names(&view(&of(""))).iter().any(|name| name == "Keeper::hold"));
+    refused(&of("'static"), &["`Keeper::hold`", "lifetime"]);
+}
+
+/// A result can borrow from a picked type: the borrow has the lifetime that a bound wants for it.
+#[test]
+fn a_result_that_borrows_from_what_the_mark_picks() {
+    let source = |f: &str, with: &str| {
+        format!(
+            "#[blood::visible] pub struct Store(Vec<u8>);
+             #[blood::visible] pub struct Kept<'k>(Vec<&'k [u8]>);
+             pub struct Context<'a>(&'a Store);
+             pub struct ContextMut<'a>(&'a mut Store);
+             impl<'a> From<&'a Store> for Context<'a> {{ fn from(s: &'a Store) -> Self {{ Context(s) }} }}
+             impl<'a> From<&'a mut Store> for ContextMut<'a> {{ fn from(s: &'a mut Store) -> Self {{ ContextMut(s) }} }}
+             pub trait Lends {{ type Lent; fn lend(self) -> Self::Lent; }}
+             impl<'a> Lends for &'a Store {{ type Lent = &'a [u8]; fn lend(self) -> &'a [u8] {{ &self.0 }} }}
+             pub struct Gen<T>(T);
+             impl<T> Gen<T> {{ {f} }}
+             #[blood::expose(with = [{with}])] pub type Memory = Gen<u8>;"
+        )
+    };
+    let borrows = |f: &str, with: &str| {
+        let view = view(&source(f, with));
+        let functions = view["functions"].list();
+        functions.iter().find(|f| f["owner"].str() == "Memory").expect("it crosses")["borrows"].clone()
+    };
+    let store = Json::parse(r#"[[{"param": 1}]]"#);
+    let data = "pub fn data<'a>(&self, of: impl Into<Context<'a>>) -> &'a [u8] { &of.into().0.0 }";
+    assert_eq!(borrows(data, "data(of = &Store)"), store);
+    let lend = "pub fn lend<L: Lends>(&self, of: L) -> L::Lent { of.lend() }";
+    assert_eq!(borrows(lend, "lend(L = &Store)"), store);
+    let back = "pub fn back<L: Lends + Copy>(&self, of: L) -> L { of }";
+    assert_eq!(borrows(back, "back(L = &Store)"), store);
+    // `U` is what the picked type has there.
+    let named = "pub fn named<'a, U: 'static>(&self, of: impl Into<With<'a, U>>) -> &'a U { of.into().0 }";
+    let with = "pub struct Of<T>(T); pub struct With<'a, T>(&'a T); impl<'a, T> From<&'a Of<T>> for With<'a, T> { fn from(x: &'a Of<T>) -> Self { With(&x.0) } }
+        #[blood::expose] pub type OfAny<T> = Of<T>;";
+    let of_any = view(&format!("{with} {}", source(named, "named(of = &OfAny)")));
+    let named = of_any["functions"].find("name", "named");
+    assert_eq!(named["result"], Json::parse(r#"{"kind": "ref", "mut": false, "to": {"kind": "element", "name": "U"}}"#));
+    assert_eq!(named["borrows"], store);
+    let both = "pub fn both<'a>(&'a self, of: impl Into<Context<'a>>) -> &'a [u8] { &of.into().0.0 }";
+    assert_eq!(borrows(both, "both(of = &Store)"), Json::parse(r#"[[{"param": 0}, {"param": 1}]]"#));
+    // What the picked borrow is tied to can also be a place that keeps it.
+    let keep = "pub fn keep<'a>(&self, to: &mut Kept<'a>, of: impl Into<Context<'a>>) { to.0.push(&of.into().0.0) }";
+    let view = view(&source(keep, "keep(of = &Store)"));
+    let keeps = &view["functions"].find("name", "keep")["keeps"];
+    assert_eq!(*keeps, Json::parse(r#"[{"param": 1, "lifetime": 0, "from": [{"param": 2}]}]"#));
+
+    for (f, with, want) in [
+        // Nobody could use the store again.
+        ("pub fn two<'a>(&self, to: &'a mut Kept<'a>, of: impl Into<Context<'a>>) { to.0.push(&of.into().0.0) }", "two(of = &Store)", "twice"),
+        ("pub fn f(&self, of: impl Into<Context<'static>>) -> &'static [u8] { &of.into().0.0 }", "f(of = &Store)", "lifetime"),
+        ("pub fn f<'a: 'static>(&self, of: impl Into<Context<'a>>) -> &'static [u8] { &of.into().0.0 }", "f(of = &Store)", "'static"),
+    ] {
+        refused(&source(f, with), &["`Memory::", want]);
+    }
+}
+
+/// A type or a function of the crate itself takes picks as well, and is refused for the same mistakes.
+#[test]
+fn picks_for_what_is_visible() {
+    let common = "pub trait Stage {} impl Stage for u8 {} impl Stage for u16 {}
+         #[blood::visible] pub struct Sieve(Vec<u8>); impl Stage for Sieve {} impl Stage for &Sieve {}";
+    let of_type = |with: &str| {
+        format!("{common} #[blood::visible(with = [{with}])] pub struct Pipe(Vec<u8>); impl Pipe {{ pub fn stage<S: Stage>(&self, _: S) {{}} }}")
+    };
+    let of_function = |with: &str| format!("{common} #[blood::visible(with = [{with}])] pub fn stage<S: Stage>(_: S) {{}}");
+    for (of, owner) in [(&of_type as &dyn Fn(&str) -> String, Json::String("Pipe".into())), (&of_function, Json::Null)] {
+        let names = |with: &str| -> Vec<String> {
+            let view = view(&of(with));
+            view["functions"].list().iter().filter(|f| f["owner"] == owner).map(|f| f["name"].str().into()).collect()
+        };
+        assert_eq!(names("stage(S = &Sieve)"), ["stage"]);
+        assert_eq!(names("stage(S = u8), stage(S = Sieve)"), ["stage_u8", "stage_sieve"]);
+        let cases = [
+            ("stage(S = Nothing)", "there is no type `Nothing` in this module"),
+            ("stage(S = u8), stage(S = u8)", "`stage` has `u8` twice"),
+            ("stage(Q = u8)", "`stage` has no type parameter and no argument `Q` with one"),
+            ("stage(S = bool)", "`S` cannot be `bool`: the bounds of `stage` do not hold then"),
+            ("stage", "`with = [method(T = Type)]`"),
+        ];
+        for (with, why) in cases {
+            refused(&of(with), &[why]);
+        }
+    }
+    refused(&of_type("other(S = u8)"), &["`Pipe` has no method `other` of its own"]);
+    refused(&of_function("other(S = u8)"), &["the mark is on `stage`, and not on `other`"]);
+    let no_list = ["#[blood::visible(data, with = [f(T = u8)])] pub fn f<T>(_: T) {}", "#[blood::visible(with = [f(T = u8)])] pub trait F {}",
+        "#[blood::visible(methods = [f])] pub struct F(Vec<u8>);", "#[blood::visible(with = [])] pub struct F(Vec<u8>);"];
+    for source in no_list {
+        refused(source, &["`blood::visible` takes no arguments, except"]);
     }
 }

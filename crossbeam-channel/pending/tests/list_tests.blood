@@ -14,7 +14,7 @@ test "tests/list.rs - channel_through_channel" {
                 let s = channel_port.take(s_)
                 for _ in 0..count {
                     let (new_s, new_r) = crossbeam_channel.unbounded<Link>()
-                    channel_port.ok(try s.send(Link { next: new_r }))
+                    channel_port.ok(s.send(Link { next: new_r }))
                     s.release()
                     s = new_s
                 }

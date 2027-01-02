@@ -14,7 +14,7 @@ pub const NOT_LISTED: &str = "not in the list of `blood::expose`";
 pub const UNSUPPORTED: &str = "cannot cross to Blood";
 
 pub const CHANGES_A_COPY: &str =
-    "would change a copy: only objects, texts and lists of numbers can be changed in place";
+    "would change a copy: only objects, texts, values of a type parameter, and data without objects, borrows and such values in it can be changed in place";
 
 pub const STAYS: &str = "owns a text or a list that stays in Rust: return its parts, or a copy of it";
 

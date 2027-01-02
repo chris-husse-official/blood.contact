@@ -3,7 +3,8 @@
 //! A value has what the function asks that puts it in. An `Entry` of a map puts values into the map, so it has to ask for
 //! what the functions of the map need. An iterator over the same map puts none there, and may ask for nothing.
 
-use super::Collector;
+use super::{Collector, constant};
+use crate::given;
 use crate::erased;
 use crate::generic;
 use crate::marks::{self, ExposedType, Methods};
@@ -41,10 +42,23 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         let mut ways = Vec::new();
         for t in self.types.iter().filter(|t| !t.elements.is_empty()) {
+            self.takers.extend(self.taken_by_closure(t).into_iter().map(|i| (t.name, i)));
             self.methods_to_look_at(t).into_iter().for_each(|(method, of)| self.ways(method, of, &mut ways));
+            // What has a field that Blood can change takes any value, and so does what is in the field.
+            let fields = self.open_field_types(t);
+            if !fields.is_empty() {
+                let own = (0..t.elements.len()).map(|i| (t.name, i));
+                let inside = self.places(&fields);
+                let inside = inside.iter().flat_map(|(name, of, _)| (0..of.len()).map(|i| (*name, i)));
+                ways.push(Way { into: own.chain(inside).collect(), from: Vec::new(), is_open: true });
+            }
         }
-        for f in self.functions.iter().filter(|f| !self.asks_serde(f.item)) {
-            if let Ok(args) = self.function_arguments(f.item, &self.choice_of(f)) {
+        for f in self.functions {
+            let choice = self.choice_of(f);
+            if constant::is_one(self.tcx, f.item) || choice.is_empty() && self.asks_serde(f.item) {
+                continue;
+            }
+            if let Ok(args) = self.function_arguments(f.item, &choice) {
                 self.ways((f.item, args), None, &mut ways);
             }
         }
@@ -61,19 +75,28 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
     }
 
+    /// The parameters of `t` whose values it gets when it is called, if it is a closure.
+    fn taken_by_closure(&self, t: &ExposedType) -> BTreeSet<usize> {
+        let held = self.held(t.ty(self.tcx)).and_then(|held| held.principal());
+        let held = held.filter(|of| self.tcx.fn_trait_kind_from_def_id(of.def_id()).is_some());
+        held.map_or_else(BTreeSet::new, |of| erased::new_in(self.tcx, of.skip_binder().args.type_at(0), 0))
+    }
+
     /// The methods that Blood may get, more rather than fewer.
     fn methods_to_look_at(&self, t: &ExposedType) -> Vec<(Method<'tcx>, Option<&'static TraitMethod>)> {
         let tcx = self.tcx;
         let is_wanted = |name: &str| match &t.methods {
             Methods::Listed(names) => names.iter().any(|n| n.as_str() == name),
             Methods::None => false,
-            Methods::All | Methods::Possible => true,
+            Methods::All | Methods::Possible | Methods::Beside(_) => true,
         };
         let own = self.own_methods(t).into_iter().map(|m| (m.method.def_id, m.args, m.method.name()));
-        let own = own.filter(|(m, ..)| !marks::is_marked(tcx, *m, "skip") && !self.asks_serde(*m));
+        let own = own.filter(|(m, ..)| !marks::is_marked(tcx, *m, "skip"));
         let of_traits = self.methods_of_traits(t).into_iter().map(|m| (m.method.def_id, m.args, m.name));
-        let named = own.chain(of_traits).filter(|(.., name)| is_wanted(name.as_str()));
+        let named = own.chain(of_traits).filter(|(m, _, name)| is_wanted(name.as_str()) || given::is_way(tcx, *m));
+        let named = named.filter(|(m, ..)| !constant::is_one(tcx, *m));
         let named = named.filter_map(|(m, args, _)| Some(((m, args.ok()?), None)));
+        let named = named.filter(|((m, args), _): &(Method<'tcx>, _)| !self.has_serde_values(*m, args));
         let of_std = traits::METHODS.iter().filter(|m| is_wanted(m.name));
         let of_std = of_std.filter_map(|m| Some((m.find(tcx, t)?.ok()?, Some(m))));
         named.chain(of_std).collect()
@@ -101,7 +124,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         let mut open = self.values_in(&values);
         // Rust makes one that has what this function asks.
         if let Ok(needs) = &needs {
-            open.extend(needs.iter().filter(|(_, need)| erased::MADE.contains(need)).map(|(p, _)| *p));
+            open.extend(needs.iter().filter(|(_, need)| erased::is_made_by(need)).map(|(p, _)| *p));
         }
         let of = |all: &[(Symbol, Vec<usize>, Ty<'tcx>)], p: usize| -> Vec<Place> {
             let places =
@@ -119,8 +142,30 @@ impl<'tcx> Collector<'_, 'tcx> {
     /// The generic types in `types`, with the parameters that stand for theirs.
     pub(super) fn places(&self, types: &[Ty<'tcx>]) -> Vec<(Symbol, Vec<usize>, Ty<'tcx>)> {
         let parts = types.iter().flat_map(|ty| ty.walk()).filter_map(|part| part.as_type());
-        let found = parts.filter_map(|ty| self.exposed_with(ty).map(|(t, of)| (t.name, of, ty)));
-        found.filter(|(_, of, _)| !of.is_empty()).collect()
+        parts.filter_map(|ty| self.container(ty).map(|(t, of)| (t.name, of, ty))).collect()
+    }
+
+    /// The generic type that `ty` is, with the parameters that stand for its own, if it stays in Rust. Of one that is data,
+    /// Blood has the parts: a value in it is as good as one alone.
+    pub fn container(&self, ty: Ty<'tcx>) -> Option<(&ExposedType, Vec<usize>)> {
+        self.exposed_with(ty).filter(|(t, of)| !of.is_empty() && !self.open_data.contains(&t.name))
+    }
+
+    /// Finds the generic types that are data. A list of one that is not yet found is none, so one with a list of itself is never
+    /// found.
+    pub(super) fn find_open_data(&mut self) {
+        loop {
+            let count = self.open_data.len();
+            for t in self.types.iter().filter(|t| !t.elements.is_empty()) {
+                self.scope = t.elements.clone();
+                if self.plain(t.ty(self.tcx)).is_some() {
+                    self.open_data.insert(t.name);
+                }
+            }
+            if self.open_data.len() == count {
+                return;
+            }
+        }
     }
 
     /// The parameters of which there is a value in `types` outside of every generic type.
@@ -130,7 +175,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             let mut parts = ty.walk();
             while let Some(part) = parts.next() {
                 let Some(ty) = part.as_type() else { continue };
-                if self.exposed_with(ty).is_some_and(|(_, of)| !of.is_empty()) {
+                if self.container(ty).is_some() {
                     parts.skip_current_subtree();
                 } else if let Some(p) = erased::parameter(self.tcx, ty) {
                     found.insert(p);
@@ -172,7 +217,7 @@ fn look_into<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>, seen: &mut HashSet<Ty<'tcx>>
         ty::Adt(adt, _) if adt.is_phantom_data() => {}
         ty::Adt(adt, args) if owns_alone(tcx, adt) => args.types().for_each(into),
         ty::Adt(adt, args) => {
-            let env = generic::without_bounds();
+            let env = generic::without_bounds(tcx);
             adt.all_fields().for_each(|field| {
                 let ty = field.ty(tcx, args);
                 into(tcx.try_normalize_erasing_regions(env, ty).unwrap_or(ty));

@@ -85,3 +85,24 @@ test "a closure that waits, too" {
         assert sum >= 20 && sum % 2 == 0
     }
 }
+
+test "a started call that has its closure, with a state" {
+    provide { aio.Rust } {
+        let (to, from) = aio.watch("a")
+        let waiting = from.start_wait_for(move 3u64, { mut least, text => text.len() > least })
+        let _ = try to.send("abc")
+        assert !waiting.is_finished()
+        let _ = try to.send("abcd")
+        let found = match try waiting.wait() {
+            .Ok(found) => {
+                let text = found.deref().to_owned()
+                found.release()
+                text
+            }
+            .Err(_) => ""
+        }
+        assert found == "abcd"
+        from.release()
+        to.release()
+    }
+}

@@ -17,6 +17,8 @@
 //! block, polls the future there. So the caller can drop the future itself, at any time, and be sure that nothing
 //! uses what it borrows any more. That the task goes on a little longer in the runtime does no harm.
 //!
+//! A future that is not `Send` stays on the thread that has started it: see [`local`].
+//!
 //! How an operation ends, whatever the crate's runtime does:
 //!
 //! - The future is ready: its value waits for `wait`.
@@ -25,6 +27,8 @@
 //! - `cancel`: the future is dropped at its last `.await`, in the caller's thread, with the runtime at hand. If it is
 //!   being polled, `cancel` waits until it gets to the next `.await`.
 
+mod closures;
+mod local;
 pub mod make;
 pub mod marked;
 pub mod names;

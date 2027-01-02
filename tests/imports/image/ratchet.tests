@@ -14,18 +14,18 @@ codecs::jpeg::encoder::tests::roundtrip_sanity_check	missing	impl_arg.read_write
 codecs::jpeg::encoder::tests::test_image_too_large	missing	impl_arg.read_write
 codecs::png::tests::encode_bad_color_type	missing	impl_arg.read_write
 codecs::png::tests::ensure_no_decoder_off_by_one	missing	impl_arg.read_write
-codecs::png::tests::underlying_error	missing	result.error.source
-color::tests::accuracy_conversion	missing	type.struct.generic.public
-color::tests::test_apply_with_alpha_rgb	missing	type.struct.generic.public
-color::tests::test_apply_with_alpha_rgba	missing	type.struct.generic.public
-color::tests::test_apply_without_alpha_rgb	missing	type.struct.generic.public
-color::tests::test_apply_without_alpha_rgba	missing	type.struct.generic.public
-color::tests::test_blend_luma_alpha	missing	type.struct.generic.public
-color::tests::test_blend_rgba	missing	type.struct.generic.public
-color::tests::test_map_with_alpha_rgb	missing	type.struct.generic.public
-color::tests::test_map_with_alpha_rgba	missing	type.struct.generic.public
-color::tests::test_map_without_alpha_rgb	missing	type.struct.generic.public
-color::tests::test_map_without_alpha_rgba	missing	type.struct.generic.public
+codecs::png::tests::underlying_error	missing	impl_arg.read_write
+color::tests::accuracy_conversion	missing	generics.rust_type
+color::tests::test_apply_with_alpha_rgb	missing	generics.rust_type
+color::tests::test_apply_with_alpha_rgba	missing	generics.rust_type
+color::tests::test_apply_without_alpha_rgb	missing	generics.rust_type
+color::tests::test_apply_without_alpha_rgba	missing	generics.rust_type
+color::tests::test_blend_luma_alpha	missing	generics.rust_type
+color::tests::test_blend_rgba	missing	generics.rust_type
+color::tests::test_map_with_alpha_rgb	missing	generics.rust_type
+color::tests::test_map_with_alpha_rgba	missing	generics.rust_type
+color::tests::test_map_without_alpha_rgb	missing	generics.rust_type
+color::tests::test_map_without_alpha_rgba	missing	generics.rust_type
 hooks::tests::decoding_hook	missing	dyn.by_blood
 hooks::tests::detection_hook	missing	dyn.by_blood
 imageops::affine::test::test_flip_horizontal	missing	generics.rust_type
@@ -69,15 +69,15 @@ imageops::tests::test_image_vertical_gradient_limits	missing	generics.rust_type
 images::buffer::test::apply_color	passes
 images::buffer::test::color_conversion	missing	generics.rust_type
 images::buffer::test::copy_from_band	missing	generics.rust_type
-images::buffer::test::copy_from_pixel	missing	type.struct.generic.public
-images::buffer::test::copy_from_strided	missing	type.struct.generic.public
-images::buffer::test::copy_from_strided_subimage	missing	type.struct.generic.public
+images::buffer::test::copy_from_pixel	missing	generics.rust_type
+images::buffer::test::copy_from_strided	missing	generics.rust_type
+images::buffer::test::copy_from_strided_subimage	missing	generics.rust_type
 images::buffer::test::copy_from_subimage_subimage	missing	generics.rust_type
 images::buffer::test::copy_from_subimage_to_middle	missing	generics.rust_type
 images::buffer::test::default	passes
 images::buffer::test::exact_size_iter_size_hint	missing	generics.rust_type
-images::buffer::test::get_pixel	missing	type.struct.generic.public
-images::buffer::test::get_pixel_checked	missing	type.struct.generic.public
+images::buffer::test::get_pixel	missing	generics.rust_type
+images::buffer::test::get_pixel_checked	missing	generics.rust_type
 images::buffer::test::gray_conversions	missing	generics.rust_type
 images::buffer::test::luma_a_f32_zero_test	missing	generics.rust_type
 images::buffer::test::luma_a_u16_zero_test	missing	generics.rust_type
@@ -121,21 +121,21 @@ images::dynimage::test::issue_1705_can_turn_16bit_image_into_bytes	missing	gener
 images::dynimage::test::open_16bpc_png	passes
 images::dynimage::test::test_convert_to	missing	generics.rust_type
 images::dynimage::test::test_empty_file	passes
-images::dynimage::test::test_grayscale_luma16	missing	type.struct.generic.public
-images::dynimage::test::test_grayscale_luma8	missing	type.struct.generic.public
-images::dynimage::test::test_grayscale_luma_a16	missing	type.struct.generic.public
-images::dynimage::test::test_grayscale_luma_a8	missing	type.struct.generic.public
-images::dynimage::test::test_grayscale_rgb16	missing	type.struct.generic.public
-images::dynimage::test::test_grayscale_rgb32f	missing	type.struct.generic.public
-images::dynimage::test::test_grayscale_rgb8	missing	type.struct.generic.public
-images::dynimage::test::test_grayscale_rgba16	missing	type.struct.generic.public
-images::dynimage::test::test_grayscale_rgba32f	missing	type.struct.generic.public
-images::dynimage::test::test_grayscale_rgba8	missing	type.struct.generic.public
+images::dynimage::test::test_grayscale_luma16	missing	generics.rust_type
+images::dynimage::test::test_grayscale_luma8	missing	generics.rust_type
+images::dynimage::test::test_grayscale_luma_a16	missing	generics.rust_type
+images::dynimage::test::test_grayscale_luma_a8	missing	generics.rust_type
+images::dynimage::test::test_grayscale_rgb16	missing	generics.rust_type
+images::dynimage::test::test_grayscale_rgb32f	missing	generics.rust_type
+images::dynimage::test::test_grayscale_rgb8	missing	generics.rust_type
+images::dynimage::test::test_grayscale_rgba16	missing	generics.rust_type
+images::dynimage::test::test_grayscale_rgba32f	missing	generics.rust_type
+images::dynimage::test::test_grayscale_rgba8	missing	generics.rust_type
 images::dynimage::test::test_to_vecu8	passes
-images::flat::tests::aliasing_view	missing	type.struct.generic.public
-images::flat::tests::image_buffer_conversion	missing	type.struct.generic.public
-images::flat::tests::mutable_view	missing	type.struct.generic.public
-images::flat::tests::normal_forms	missing	type.struct.generic.public
+images::flat::tests::aliasing_view	missing	generics.rust_type
+images::flat::tests::image_buffer_conversion	missing	generics.rust_type
+images::flat::tests::mutable_view	missing	generics.rust_type
+images::flat::tests::normal_forms	missing	generics.rust_type
 images::generic_image::tests::test_can_nest_views	missing	generics.rust_type
 images::generic_image::tests::test_can_subimage_clone_nonmut	missing	generics.rust_type
 images::generic_image::tests::test_copy_sub_image	missing	generics.rust_type
@@ -144,7 +144,7 @@ images::generic_image::tests::test_generic_image_copy_within_br	missing	generics
 images::generic_image::tests::test_generic_image_copy_within_oob	missing	generics.rust_type
 images::generic_image::tests::test_generic_image_copy_within_tl	missing	generics.rust_type
 images::generic_image::tests::test_generic_image_copy_within_tr	missing	generics.rust_type
-images::generic_image::tests::test_image_alpha_blending	missing	type.struct.generic.public
+images::generic_image::tests::test_image_alpha_blending	missing	generics.rust_type
 images::generic_image::tests::test_in_bounds	passes
 images::generic_image::tests::test_view_coordinates_out_of_bounds	missing	generics.rust_type
 images::generic_image::tests::test_view_height_out_of_bounds	missing	generics.rust_type
@@ -169,18 +169,18 @@ src/animation.rs - animation::Delay::from_saturating_duration (line 167)	passes
 src/codecs/jpeg/encoder.rs - codecs::jpeg::encoder::PixelDensity (line 309)	passes
 src/color.rs - color::ExtendedColorType::color_type (line 248)	passes
 src/color.rs - color::ExtendedColorType::color_type (line 258)	passes
-src/hooks.rs - hooks::register_format_detection_hook (line 111)	missing	lifetime.static_param
-src/hooks.rs - hooks::register_format_detection_hook (line 123)	missing	lifetime.static_param
+src/hooks.rs - hooks::register_format_detection_hook (line 111)	passes
+src/hooks.rs - hooks::register_format_detection_hook (line 123)	passes
 src/imageops/colorops.rs - imageops::colorops::BiLevel (line 373)	missing	generics.rust_type
-src/images/buffer.rs - images::buffer::ImageBuffer (line 622)	missing	type.struct.generic.public
+src/images/buffer.rs - images::buffer::ImageBuffer (line 622)	missing	generics.rust_type
 src/images/dynimage.rs - images::dynimage::DynamicImage (line 35)	passes
-src/images/flat.rs - images::flat::FlatSamples<&'buf[Subpixel]>::with_monocolor (line 951)	missing	type.struct.generic.public
-src/images/flat.rs - images::flat::FlatSamples<Buffer>::get_mut_sample (line 575)	missing	type.struct.generic.public
-src/images/flat.rs - images::flat::FlatSamples<Buffer>::get_sample (line 541)	missing	type.struct.generic.public
+src/images/flat.rs - images::flat::FlatSamples<&'buf[Subpixel]>::with_monocolor (line 951)	missing	generics.rust_type
+src/images/flat.rs - images::flat::FlatSamples<Buffer>::get_mut_sample (line 575)	missing	generics.rust_type
+src/images/flat.rs - images::flat::FlatSamples<Buffer>::get_sample (line 541)	missing	generics.rust_type
 src/images/flat.rs - images::flat::SampleLayout::column_major_packed (line 163)	passes
 src/images/flat.rs - images::flat::SampleLayout::row_major_packed (line 132)	passes
-src/images/flat.rs - images::flat::View<Buffer,P>::try_upgrade (line 1222)	missing	type.struct.generic.public
-src/images/generic_image.rs - images::generic_image::GenericImageView (line 9)	missing	dyn.coerce
+src/images/flat.rs - images::flat::View<Buffer,P>::try_upgrade (line 1222)	missing	generics.rust_type
+src/images/generic_image.rs - images::generic_image::GenericImageView (line 9)	missing	dyn.coerce.object
 src/images/sub_image.rs - images::sub_image::SubImage<I>::view (line 111)	missing	generics.rust_type
 src/io/format.rs - io::format::ImageFormat::from_extension (line 68)	passes
 src/io/format.rs - io::format::ImageFormat::from_mime_type (line 144)	passes

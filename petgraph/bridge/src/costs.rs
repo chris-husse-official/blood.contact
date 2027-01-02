@@ -10,46 +10,27 @@ use upstream::visit::UndirectedAdaptor;
 
 use crate::NodeIndex;
 
-/// `Paths<NodeIndex, K>` for costs of a type.
 macro_rules! paths {
-    ($($name:ident $number:ty;)*) => {$(
-        /// By hand: generic-data.
-        #[cfg_attr(blood, blood::visible)]
-        #[derive(Clone, PartialEq, Debug)]
-        pub struct $name {
-            pub distances: Vec<$number>,
-            pub predecessors: Vec<Option<NodeIndex>>,
-        }
-        impl From<algo::bellman_ford::Paths<NodeIndex, $number>> for $name {
-            fn from(paths: algo::bellman_ford::Paths<NodeIndex, $number>) -> $name {
-                $name { distances: paths.distances, predecessors: paths.predecessors }
-            }
-        }
+    ($($name:ident = $node:ty, $cost:ty;)*) => {$(
+        #[cfg_attr(blood, blood::expose)]
+        pub type $name = algo::bellman_ford::Paths<$node, $cost>;
     )*};
 }
 
 paths! {
-    Paths i32;
-    PathsF64 f64;
-    PathsF32 f32;
+    Paths = NodeIndex, i32;
+    PathsF64 = NodeIndex, f64;
+    PathsF32 = NodeIndex, f32;
+    NumberPaths = u32, f64;
 }
+#[cfg_attr(blood, blood::expose)]
+pub use algo::NegativeCycle;
+#[cfg_attr(blood, blood::expose(with = [dag_transitive_reduction_closure(E = (), Ix = u8)]))]
+pub use algo::tred::dag_transitive_reduction_closure;
 
-/// `NegativeCycle`.
+/// What `with_dynamic_goal` gives. The map in Rust's is not the one of `std`, whose values Blood has.
 ///
-/// By hand: object-in-error.
-#[cfg_attr(blood, blood::visible)]
-#[derive(Clone, PartialEq, Debug)]
-pub struct NegativeCycle {}
-
-impl From<algo::NegativeCycle> for NegativeCycle {
-    fn from(_: algo::NegativeCycle) -> NegativeCycle {
-        NegativeCycle {}
-    }
-}
-
-/// What `with_dynamic_goal` gives.
-///
-/// By hand: generic-data.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 #[derive(Clone, PartialEq, Debug)]
 pub struct AlgoResult {
@@ -213,21 +194,21 @@ macro_rules! costs {
                 source: NodeIndex,
                 cost: impl FnMut(EdgeReference<'_, E, u32>) -> i32,
             ) -> Result<Paths, NegativeCycle> {
-                Ok(algo::spfa(self, source, cost)?.into())
+                algo::spfa(self, source, cost)
             }
             fn spfa_f64(
                 &self,
                 source: NodeIndex,
                 cost: impl FnMut(EdgeReference<'_, E, u32>) -> f64,
             ) -> Result<PathsF64, NegativeCycle> {
-                Ok(algo::spfa(self, source, cost)?.into())
+                algo::spfa(self, source, cost)
             }
             fn spfa_f32(
                 &self,
                 source: NodeIndex,
                 cost: impl FnMut(EdgeReference<'_, E, u32>) -> f32,
             ) -> Result<PathsF32, NegativeCycle> {
-                Ok(algo::spfa(self, source, cost)?.into())
+                algo::spfa(self, source, cost)
             }
             fn johnson(&self, cost: impl FnMut(EdgeReference<'_, E, u32>) -> i32) -> Result<Table, NegativeCycle> {
                 Ok(algo::johnson(self, cost)?.into_iter().collect())
@@ -345,7 +326,7 @@ macro_rules! float_paths {
             type Paths = $paths;
 
             fn bellman_ford(&self, source: NodeIndex) -> Result<$paths, NegativeCycle> {
-                Ok(algo::bellman_ford(self, source)?.into())
+                algo::bellman_ford(self, source)
             }
             fn find_negative_cycle(&self, source: NodeIndex) -> Option<Vec<NodeIndex>> {
                 algo::find_negative_cycle(self, source)
@@ -361,13 +342,10 @@ float_paths! {
 
 impl FloatPaths for crate::FloatCsr {
     type Node = u32;
-    type Paths = PathsF64;
+    type Paths = NumberPaths;
 
-    fn bellman_ford(&self, source: u32) -> Result<PathsF64, NegativeCycle> {
-        let paths = algo::bellman_ford(self, source)?;
-        let predecessors =
-            paths.predecessors.into_iter().map(|node| node.map(|node| NodeIndex::new(node as usize)));
-        Ok(PathsF64 { distances: paths.distances, predecessors: predecessors.collect() })
+    fn bellman_ford(&self, source: u32) -> Result<NumberPaths, NegativeCycle> {
+        algo::bellman_ford(self, source)
     }
     fn find_negative_cycle(&self, source: u32) -> Option<Vec<u32>> {
         algo::find_negative_cycle(self, source)

@@ -4,10 +4,10 @@ namespace ropey_port
 test "tests/non_ascii_comparison.rs - non_ascii_eq" {
     provide { ropey.Rust } {
         // Build rope from file contents
-        let rope1 = ropey.Rope.from_str(ropey.test_file("non_ascii.txt"))
+        let rope1 = ropey.Rope.from_str(ropey.NON_ASCII())
         defer rope1.release()
 
-        let rope2 = ropey.Rope.from_str(ropey.test_file("non_ascii.txt"))
+        let rope2 = ropey.Rope.from_str(ropey.NON_ASCII())
         defer rope2.release()
         rope2.remove(.Included(1467), .Excluded(1827))
         for line1 in rope1.lines() {
@@ -22,10 +22,10 @@ test "tests/non_ascii_comparison.rs - non_ascii_eq" {
 test "tests/non_ascii_comparison.rs - non_ascii_ord" {
     provide { ropey.Rust } {
         // Build rope from file contents
-        let rope1 = ropey.Rope.from_str(ropey.test_file("non_ascii.txt"))
+        let rope1 = ropey.Rope.from_str(ropey.NON_ASCII())
         defer rope1.release()
 
-        let rope2 = ropey.Rope.from_str(ropey.test_file("non_ascii.txt"))
+        let rope2 = ropey.Rope.from_str(ropey.NON_ASCII())
         defer rope2.release()
         rope2.remove(.Included(1467), .Excluded(1827))
         for line1 in rope1.lines() {

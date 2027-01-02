@@ -48,7 +48,8 @@ test "a file as a stream of buffers" {
         let stream = reader.into_stream(opendal.BytesRange.new(0, .None))?
         defer stream.release()
         let (read, buffers): (Vec<u8>, u64) = ([], 0)
-        while stream.next()? is .Some(part) {
+        while stream.next() is .Some(next) {
+            let part = (move next)?
             assert part.len() <= 65_536
             read.append_move(part.to_vec())
             buffers += 1

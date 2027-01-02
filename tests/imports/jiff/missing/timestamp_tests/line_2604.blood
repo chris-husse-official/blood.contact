@@ -1,0 +1,8 @@
+// missing: trait.for_std_type
+namespace jiff_tests
+
+test "src/timestamp.rs - timestamp::std::time::SystemTime (line 2604)" { provide { jiff.Rust } {
+    let timestamp = timestamp_from_str("2025-12-30T15:29:46Z")?
+    let system_time = jiff_tests.ok(jiff.Timestamp.system_time_try_from(timestamp))?
+    assert jiff_tests.ok(jiff.Timestamp.try_from(system_time))?.eq(timestamp)
+} }

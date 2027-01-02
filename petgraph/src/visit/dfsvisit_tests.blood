@@ -49,7 +49,7 @@ test "src/visit/dfsvisit.rs - visit::dfsvisit::depth_first_search (line 202)" {
         let result = gr.depth_first_search(.Some(start), { event =>
             match event {
                 .Discover(_, t) => {
-                    discover_time = t
+                    discover_time = t.f0
                     .Continue
                 }
                 .BackEdge(_, to) => {

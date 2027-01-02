@@ -1,10 +1,10 @@
-// missing: trait.debug
+// missing: impl_arg.into.lifetime
 namespace ratatui_tests.core.text
 
 // `Masked::new` is missing too: impl_arg.into.lifetime.
 test "ratatui_core::text::masked::tests::debug" { provide { ratatui.Rust } {
     let masked = ratatui.prelude.Masked.new("12345", 'x')
     defer masked.release()
-    assert masked.to_debug("{:?}") == "12345"
+    assert masked.to_debug() == "12345"
     std.test.assert_msg(masked.to_debug("{:.3?}") == "123", "Debug truncates")
 } }

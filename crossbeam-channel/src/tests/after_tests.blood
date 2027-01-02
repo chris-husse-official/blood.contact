@@ -22,27 +22,27 @@ test "tests/after.rs - fire" {
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
-            let _ = sel.recv_clock(r)
+            let _ = sel.recv_instant(r)
             match (try sel.try_select()) {
                 .Ok(oper) => {
-                    let _ = (try oper.recv_clock(r))
+                    let _ = (try oper.recv_instant(r))
                     assert false
                 },
                 .Err(_) => {},
             }
         }
         {
-            let sel = crossbeam_channel.Select.new()
-            defer sel.release()
-            let _ = sel.recv_clock(r)
             let now1 = crossbeam_channel.after(std.time.millis(200))
             defer now1.release()
-            let _ = sel.recv_clock(now1)
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv_instant(r)
+            let _ = sel.recv_instant(now1)
             let oper = sel.select()
             if oper.index() == 0 {
-                let _ = (try oper.recv_clock(r))
+                let _ = (try oper.recv_instant(r))
                 assert false
-            } else if oper.index() == 1 { let _ = (try oper.recv_clock(now1)) } else {
+            } else if oper.index() == 1 { let _ = (try oper.recv_instant(now1)) } else {
                 oper.release()
                 assert false
             }
@@ -153,10 +153,10 @@ test "tests/after.rs - recv_two" {
                 {
                     let sel = crossbeam_channel.Select.new()
                     defer sel.release()
-                    let _ = sel.recv_clock(r1)
-                    let _ = sel.recv_clock(r2)
+                    let _ = sel.recv_instant(r1)
+                    let _ = sel.recv_instant(r2)
                     let oper = sel.select()
-                    if oper.index() == 0 { let _ = (try oper.recv_clock(r1)) } else if oper.index() == 1 { let _ = (try oper.recv_clock(r2)) } else {
+                    if oper.index() == 0 { let _ = (try oper.recv_instant(r1)) } else if oper.index() == 1 { let _ = (try oper.recv_instant(r2)) } else {
                         oper.release()
                         assert false
                     }
@@ -166,10 +166,10 @@ test "tests/after.rs - recv_two" {
                 {
                     let sel = crossbeam_channel.Select.new()
                     defer sel.release()
-                    let _ = sel.recv_clock(r1)
-                    let _ = sel.recv_clock(r2)
+                    let _ = sel.recv_instant(r1)
+                    let _ = sel.recv_instant(r2)
                     let oper = sel.select()
-                    if oper.index() == 0 { let _ = (try oper.recv_clock(r1)) } else if oper.index() == 1 { let _ = (try oper.recv_clock(r2)) } else {
+                    if oper.index() == 0 { let _ = (try oper.recv_instant(r1)) } else if oper.index() == 1 { let _ = (try oper.recv_instant(r2)) } else {
                         oper.release()
                         assert false
                     }
@@ -185,17 +185,17 @@ test "tests/after.rs - recv_two" {
 test "tests/after.rs - recv_race" {
     provide { crossbeam_channel.Rust } {
         {
-            let sel = crossbeam_channel.Select.new()
-            defer sel.release()
             let now1 = crossbeam_channel.after(std.time.millis(50))
             defer now1.release()
-            let _ = sel.recv_clock(now1)
             let now2 = crossbeam_channel.after(channel_port.ages())
             defer now2.release()
-            let _ = sel.recv_clock(now2)
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv_instant(now1)
+            let _ = sel.recv_instant(now2)
             let oper = sel.select()
-            if oper.index() == 0 { let _ = (try oper.recv_clock(now1)) } else if oper.index() == 1 {
-                let _ = (try oper.recv_clock(now2))
+            if oper.index() == 0 { let _ = (try oper.recv_instant(now1)) } else if oper.index() == 1 {
+                let _ = (try oper.recv_instant(now2))
                 assert false
             } else {
                 oper.release()
@@ -203,19 +203,19 @@ test "tests/after.rs - recv_race" {
             }
         }
         {
-            let sel = crossbeam_channel.Select.new()
-            defer sel.release()
             let now3 = crossbeam_channel.after(channel_port.ages())
             defer now3.release()
-            let _ = sel.recv_clock(now3)
             let now4 = crossbeam_channel.after(std.time.millis(50))
             defer now4.release()
-            let _ = sel.recv_clock(now4)
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
+            let _ = sel.recv_instant(now3)
+            let _ = sel.recv_instant(now4)
             let oper = sel.select()
             if oper.index() == 0 {
-                let _ = (try oper.recv_clock(now3))
+                let _ = (try oper.recv_instant(now3))
                 assert false
-            } else if oper.index() == 1 { let _ = (try oper.recv_clock(now4)) } else {
+            } else if oper.index() == 1 { let _ = (try oper.recv_instant(now4)) } else {
                 oper.release()
                 assert false
             }
@@ -229,27 +229,27 @@ test "tests/after.rs - stress_default" {
         let rounds: u64 = 10
         for _ in 0..rounds {
             {
-                let sel = crossbeam_channel.Select.new()
-                defer sel.release()
                 let now1 = crossbeam_channel.after(std.time.millis(0))
                 defer now1.release()
-                let _ = sel.recv_clock(now1)
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let _ = sel.recv_instant(now1)
                 match (try sel.try_select()) {
-                    .Ok(oper) => { let _ = (try oper.recv_clock(now1)) },
+                    .Ok(oper) => { let _ = (try oper.recv_instant(now1)) },
                     .Err(_) => { assert false },
                 }
             }
         }
         for _ in 0..rounds {
             {
-                let sel = crossbeam_channel.Select.new()
-                defer sel.release()
                 let now2 = crossbeam_channel.after(channel_port.ages())
                 defer now2.release()
-                let _ = sel.recv_clock(now2)
+                let sel = crossbeam_channel.Select.new()
+                defer sel.release()
+                let _ = sel.recv_instant(now2)
                 match (try sel.try_select()) {
                     .Ok(oper) => {
-                        let _ = (try oper.recv_clock(now2))
+                        let _ = (try oper.recv_instant(now2))
                         assert false
                     },
                     .Err(_) => {},
@@ -276,15 +276,15 @@ test "tests/after.rs - select" {
                     defer timeout.release()
                     let sel = crossbeam_channel.Select.new()
                     defer sel.release()
-                    for r in v { let _ = sel.recv_clock(r) }
-                    let oper_timeout = sel.recv_clock(timeout)
+                    for r in v { let _ = sel.recv_instant(r) }
+                    let oper_timeout = sel.recv_instant(timeout)
                     let oper = sel.select()
                     let i = oper.index()
                     if i == oper_timeout {
-                        let _ = channel_port.ok(try oper.recv_clock(timeout))
+                        let _ = channel_port.ok(try oper.recv_instant(timeout))
                         is_over = hits.load(.SeqCst) == rounds
                     } else {
-                        let _ = channel_port.ok(try oper.recv_clock(v[i]))
+                        let _ = channel_port.ok(try oper.recv_instant(v[i]))
                         let _ = hits.fetch_add(1, .SeqCst)
                     }
                 }
@@ -313,8 +313,8 @@ test "tests/after.rs - ready" {
                     defer timeout.release()
                     let sel = crossbeam_channel.Select.new()
                     defer sel.release()
-                    for r in v { let _ = sel.recv_clock(r) }
-                    let oper_timeout = sel.recv_clock(timeout)
+                    for r in v { let _ = sel.recv_instant(r) }
+                    let oper_timeout = sel.recv_instant(timeout)
                     while true {
                         let i = sel.ready()
                         if i == oper_timeout {
@@ -369,21 +369,21 @@ test "tests/after.rs - fairness" {
             let hits = [0u64, 0]
             for i in 0..rounds {
                 {
-                    let sel = crossbeam_channel.Select.new()
-                    defer sel.release()
                     let older = crossbeam_channel.after(std.time.millis(dur))
                     let younger = crossbeam_channel.after(std.time.millis(dur))
                     let (now1, now2) = if i % 2 == 0 { (move older, move younger) } else { (move younger, move older) }
                     defer now1.release()
                     defer now2.release()
-                    let _ = sel.recv_clock(now1)
-                    let _ = sel.recv_clock(now2)
+                    let sel = crossbeam_channel.Select.new()
+                    defer sel.release()
+                    let _ = sel.recv_instant(now1)
+                    let _ = sel.recv_instant(now2)
                     let oper = sel.select()
                     if oper.index() == 0 {
-                        let _ = (try oper.recv_clock(now1))
+                        let _ = (try oper.recv_instant(now1))
                         hits[0] += 1
                     } else if oper.index() == 1 {
-                        let _ = (try oper.recv_clock(now2))
+                        let _ = (try oper.recv_instant(now2))
                         hits[1] += 1
                     } else {
                         oper.release()
@@ -407,26 +407,26 @@ test "tests/after.rs - fairness_duplicates" {
                 {
                     let sel = crossbeam_channel.Select.new()
                     defer sel.release()
-                    let _ = sel.recv_clock(r)
-                    let _ = sel.recv_clock(r)
-                    let _ = sel.recv_clock(r)
-                    let _ = sel.recv_clock(r)
-                    let _ = sel.recv_clock(r)
+                    let _ = sel.recv_instant(r)
+                    let _ = sel.recv_instant(r)
+                    let _ = sel.recv_instant(r)
+                    let _ = sel.recv_instant(r)
+                    let _ = sel.recv_instant(r)
                     let oper = sel.select()
                     if oper.index() == 0 {
-                        let _ = (try oper.recv_clock(r))
+                        let _ = (try oper.recv_instant(r))
                         hits[0] += 1
                     } else if oper.index() == 1 {
-                        let _ = (try oper.recv_clock(r))
+                        let _ = (try oper.recv_instant(r))
                         hits[1] += 1
                     } else if oper.index() == 2 {
-                        let _ = (try oper.recv_clock(r))
+                        let _ = (try oper.recv_instant(r))
                         hits[2] += 1
                     } else if oper.index() == 3 {
-                        let _ = (try oper.recv_clock(r))
+                        let _ = (try oper.recv_instant(r))
                         hits[3] += 1
                     } else if oper.index() == 4 {
-                        let _ = (try oper.recv_clock(r))
+                        let _ = (try oper.recv_instant(r))
                         hits[4] += 1
                     } else {
                         oper.release()

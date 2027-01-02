@@ -103,8 +103,8 @@ test "secondary::tests::qc_secmap_equiv_hashmap" (seed: u64) {
 
                     // Serde round-trip.
                     _ => {
-                        let ser = slotmap_port.ok(try slotmap.secondary_to_json(sec))
-                        std.mem.replace(mut sec, slotmap_port.ok(try slotmap.secondary_from_json<u32>(ser))).release()
+                        let ser = slotmap_port.ok(try slotmap.to_string_saved_secondary_map(sec))
+                        std.mem.replace(mut sec, slotmap_port.ok(try slotmap.from_str_saved_secondary_map<u32>(ser))).release()
                     }
                 }
             }
@@ -712,5 +712,51 @@ test "src/secondary.rs - secondary::VacantEntry<'a,K,V>::key (line 1233)" {
             }
             .Occupied(other) => other.release()
         }
+    }
+}
+
+test "src/secondary.rs - secondary::SecondaryMap<K,V>::get_disjoint_unchecked_mut (line 639)" {
+    provide { slotmap.Rust, std.Unsafe } {
+        let sm = slotmap.SlotMap.new<()>()
+        defer sm.release()
+        let sec = slotmap.SecondaryMap.new<str>()
+        defer sec.release()
+        let ka = sm.insert(())
+        let _ = sec.insert(ka, "butter")
+        let kb = sm.insert(())
+        let _ = sec.insert(kb, "apples")
+        let (a, b) = sec.get_disjoint_unchecked_mut(ka, kb)
+        slotmap_port.swap(move a, move b)
+        assert sec.index(ka) == "apples"
+        assert sec.index(kb) == "butter"
+    }
+}
+
+test "src/secondary.rs - secondary::SecondaryMap<K,V>::get_unchecked (line 491)" {
+    provide { slotmap.Rust, std.Unsafe } {
+        let sm = slotmap.SlotMap.new<str>()
+        defer sm.release()
+        let key = sm.insert("foo")
+        let sec = slotmap.SecondaryMap.new<str>()
+        defer sec.release()
+        let _ = sec.insert(key, "bar")
+        assert sec.get_unchecked(key) == "bar"
+        let _ = sec.remove(key)
+        // sec.get_unchecked(key) is now dangerous!
+    }
+}
+
+test "src/secondary.rs - secondary::SecondaryMap<K,V>::get_unchecked_mut (line 540)" {
+    provide { slotmap.Rust, std.Unsafe } {
+        let sm = slotmap.SlotMap.new<str>()
+        defer sm.release()
+        let key = sm.insert("foo")
+        let sec = slotmap.SecondaryMap.new<str>()
+        defer sec.release()
+        let _ = sec.insert(key, "bar")
+        sec.get_unchecked_mut(key).set("baz")
+        assert sec.index(key) == "baz"
+        let _ = sec.remove(key)
+        // sec.get_unchecked_mut(key) is now dangerous!
     }
 }

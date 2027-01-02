@@ -1,0 +1,85 @@
+/// Lists of objects that Rust may copy.
+namespace rust_tests.held
+
+fn indexes(keys: [rust.HeldKey]) -> Vec<u32> needs { rust.Rust } { [key.index() for key in keys] }
+
+test "a list of objects that are copied" {
+    provide { rust.Rust } {
+        let keys = rust.keys_to(4)
+        assert keys.len() == 4 && keys[3].index() == 3 && keys[3].version() == 30
+        assert rust.sum_of_keys(keys) == 66 && rust.sum_of_keys(keys[1..3]) == 33 && rust.sum_of_keys([]) == 0
+        assert rust.sum_of_keys([keys[2], rust.HeldKey.new(7), keys[2]]) == 121
+        keys.push(rust.HeldKey.new(9))
+        assert indexes(rust.turned_keys(keys)) == [9, 3, 2, 1, 0] && indexes(keys) == [0, 1, 2, 3, 9]
+        assert rust.keys_to(0).is_empty()
+    }
+}
+
+test "lists of large ones, of ones without bytes and of ones of this thread" {
+    provide { rust.Rust } {
+        let wides = rust.wides_to(3)
+        assert wides[2].sum() == 20 && rust.sum_of_wides(wides) == 45 && rust.sum_of_wides([rust.HeldWide.new(1)]) == 15
+        let none = rust.nothings([], 2)
+        assert none.len() == 2 && none[1].is_here() && rust.nothings(none, 3).len() == 5
+        assert [one.number() for one in rust.heres(3)] == [0, 1, 2]
+    }
+}
+
+test "in maps, tuples, options and boxes" {
+    provide { rust.Rust } {
+        let named: std.Map<str, std.Vec<rust.HeldKey>> = std.Map.new()
+        named.insert("b", rust.keys_to(3))
+        named.insert("a", [])
+        let all = rust.keys_by_name(named)
+        assert all.len() == 2 && all[0].0 == "a" && all[0].1 is .None && all[0].2.sum() == 10
+        assert all[1].0 == "b" && all[1].1 is .Some(key) && key.index() == 2 && all[1].2.sum() == 25
+    }
+}
+
+test "given to a closure, and its answer" {
+    provide { rust.Rust } {
+        let keys = rust.keys_to(5)
+        let even = rust.kept_keys(keys, { move keys => [key for key in keys if key.index() % 2 == 0] })
+        assert even is .Some(even) && indexes(even) == [0, 2, 4]
+        assert rust.kept_keys(keys, { move _ => [] }) is .None
+        assert (try rust.given_keys(3, { move keys => [keys[2]] })) is .Ok(kept) && indexes(kept) == [2]
+        assert (try rust.given_keys(0, { move keys => keys })) is .Err(e) && e.message == "none"
+        assert indexes(rust.keys_later(rust.keys_to(2))) == [1, 0]
+    }
+}
+
+test "what Rust lends of such a list is a copy" {
+    provide { rust.Rust } {
+        let ring = rust.HeldRing.new(3)
+        defer rust.HeldRing.release(move ring)
+        let keys = ring.keys()
+        ring.clear()
+        assert indexes(keys) == [0, 1, 2] && ring.keys().is_empty()
+    }
+}
+
+test "one in a tuple that Rust takes" {
+    provide { rust.Rust } {
+        let (one, two) = (rust.HeldKey.new(1), rust.HeldKey.new(2))
+        assert rust.named_key((one, "a"), (two, .Some(one))) == "a 1 2 Some(1)" && rust.named_key((two, ""), (one, .None)) == " 2 1 None"
+    }
+}
+
+test "a closure changes one where it is" {
+    provide { rust.Rust } {
+        let keys = rust.changed_keys(3, { i, mut key => if i == 1 { key = rust.HeldKey.new(8) } else { key.set_index(key.index() + 5) } })
+        assert indexes(keys) == [5, 8, 7] && [key.version() for key in keys] == [0, 80, 20]
+        assert rust.changed_wide({ mut wide => let was = wide.sum(); wide = rust.HeldWide.new(was); true }) == (true, 60)
+        assert rust.changed_id<str>(rust.HeldIdOf.new<str>(3), { mut id => id = rust.HeldIdOf.new<str>(id.number() + 1) }).number() == 4
+    }
+}
+
+test "a closure that Rust keeps changes one" {
+    // needs threads
+    provide { rust.Rust } {
+        let changed = try rust.changed_later(5, { by, mut key => key.set_index(key.index() + by); .Ok(()) })
+        assert changed is .Ok(key) && key.index() == 6
+        let failed = try rust.changed_later((), { _, mut key => key.set_index(0); .Err("no") })
+        assert failed is .Err(e) && e.message == "no"
+    }
+}

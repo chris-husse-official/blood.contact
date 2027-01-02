@@ -1,4 +1,4 @@
-# `just check` while you work, `just port <crate>` when you work on a crate, `just verify` before a merge.
+# `just check` while you work, `just port <crate>` when you work on a crate, `just verify` before a push.
 
 set positional-arguments
 # As by itself, but bash: `sh` is dash on some systems, which has no `<<<`.
@@ -10,8 +10,9 @@ root := justfile_directory()
 blood := absolute_path(env("BLOOD_COMPILER", root / "logs/blood-core3"))
 export BLOOD_STD_STORE := absolute_path(env("BLOOD_STD_STORE", root / "logs/std-core3"))
 
-# Blood's databases of the test packages, and what is known about their last runs.
-work := root / "target/e2e"
+# Blood's databases of the test packages, and what is known about their last runs. Each compiler has its own, as the
+# identity of ours says nothing about `compiler/rustimport/`: see omc/bin/blood.sh.
+work := root / "target/e2e" / file_name(blood)
 
 # The recipes change directory, so they use these two: a relative path on the command line, as in `just work=logs/x full`,
 # means one from the directory of this justfile.
@@ -36,12 +37,14 @@ verify *ARGS:
     omc/bin/verify "$@"
 
 # Our own bridge crates, each with its package and the others that import it. `rust` has the smallest case of everything
-# that the bridge can do, `kinds` is made by a program, and `kept` has a mark that holds for a whole crate. The gates test
-# the bridge with these alone.
+# that the bridge can do, `kinds` is made by a program, `kept` and `told` have marks that hold for a whole crate, and `unnamed` has no
+# names of its own for the collections of values. The gates test the bridge with these alone.
 own := "
 rust rust rust/refused e2e/plugin e2e/wasm
 kinds e2e/kinds
 kept e2e/kept e2e/refused-kept
+told e2e/told
+unnamed e2e/unnamed
 "
 
 # Our own projects that name Rust crates, those of `rust/imports/crates`: one with two packages, whose tests the gates run,
@@ -64,6 +67,10 @@ json json
 sql sql
 formats formats refused-formats
 "
+
+# Whether our own crates are built as drafts: without optimization, and only what has changed since the last time. An edit
+# takes seconds then. `verify` sets 0: what it tests is optimized, as `cargo blood build` makes it for everybody.
+export BLOOD_DRAFT := env("BLOOD_DRAFT", "1")
 
 # A cache for what the bridge crates depend on: see `CACHE` in driver/src/main.rs.
 export BLOOD_RUSTC_CACHE := env("BLOOD_RUSTC_CACHE", shell("command -v kache || true"))
@@ -88,6 +95,11 @@ _bridge crate +outs:
     crate=$1; shift
     if [[ -d {{root}}/$crate/bridge ]]; then cd "{{root}}/$crate/bridge"; select=(); else cd "{{root}}/conformance"; select=(-p "$crate"); export CARGO_TARGET_DIR="{{root}}/conformance/target/bridges/$crate"; fi
     outs=(); for out in "$@"; do outs+=(--out "$out"); done
+    if [[ $BLOOD_DRAFT == 1 ]]; then
+        export CARGO_PROFILE_RELEASE_INCREMENTAL=true
+        # The suites of other crates can have a lot to compute.
+        if awk 'NF { print $1 }' <<< "{{own}}" | grep -qx "$crate"; then export CARGO_PROFILE_RELEASE_OPT_LEVEL=0; fi
+    fi
     said=$("{{root}}/target/release/cargo-blood" blood build "${select[@]}" "${outs[@]}" 2>&1) || { printf '%s: FAILED\n%s\n' "$crate" "$said"; exit 1; }
     # What the driver says about the crate; not cargo's progress.
     grep -vE '^ +(Compiling|Finished|Locking|Adding|Downloading|Downloaded|Blocking|Updating) ' <<< "$said" || true
@@ -113,11 +125,13 @@ driver-tests:
     #!/usr/bin/env bash
     set -euo pipefail
     cd "{{root}}"
+    # For the crates that they build, not for the tests, which are built before it is set.
+    if [[ $BLOOD_DRAFT == 1 ]]; then draft=(env CARGO_PROFILE_RELEASE_OPT_LEVEL=0); else draft=(); fi
     # The driver's library of rustc, as `cargo test` has it. Users get it from `cargo-blood`.
     export LD_LIBRARY_PATH="$(rustc --print sysroot)/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     cargo test --release --no-run --message-format json 2> /dev/null \
       | python3 -c 'import json, os, sys; [print(os.path.dirname(m["manifest_path"]), m["executable"]) for m in map(json.loads, sys.stdin) if m.get("executable") and m["profile"]["test"]]' \
-      | xargs -P 8 -L 1 bash -c 'cd "$0"; said=$("$1" 2>&1) || { printf "%s: FAILED\n%s\n" "$1" "$said"; exit 1; }; printf "%s: %s\n" "$(basename "$1")" "$(grep "^test result" <<< "$said")"'
+      | "${draft[@]}" xargs -P 8 -L 1 bash -c 'cd "$0"; said=$("$1" 2>&1) || { printf "%s: FAILED\n%s\n" "$1" "$said"; exit 1; }; printf "%s: %s\n" "$(basename "$1")" "$(grep "^test result" <<< "$said")"'
     for tests in landing_page/tools/test_*.py tools/test_*.py; do said=$(python3 -I "$tests" 2>&1) || { printf '%s: FAILED\n%s\n' "$tests" "$said"; exit 1; }; echo "$tests: $(tail -1 <<< "$said")"; done
 
 # What the website shows and nobody has accepted yet: each piece of code, the text beside it, and the command to accept it
@@ -184,6 +198,21 @@ site-speed:
 _tools:
     cargo build --release
 
+# `blood check` of our part of the compiler, as the released Blood compiles it, with a database of this worktree
+fork-check:
+    mkdir -p "{{root}}/target/blood-db"
+    cd "{{root}}/blood-fork" && ~/.blood/bin/blood check compiler/rustimport --db "{{root}}/target/blood-db/check"
+
+# These start compilers of their own, and `kinds` uses all cores beside them: the limit only ends what hangs
+# The tests of our part of the compiler, with the compiler that is made of it
+fork-tests:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    mkdir -p "{{root}}/target/blood-db"
+    cd "{{root}}/blood-fork"
+    said=$(nice -n 10 "{{blood_path}}" test --dev --timeout 120 --db "{{root}}/target/blood-db/fork-tests" compiler/rustimport < /dev/null 2>&1) || { printf 'fork-tests: FAILED\n%s\n' "$said"; exit 1; }
+    printf 'fork-tests: %s\n' "$(tail -n 1 <<< "$said")"
+
 _library crate package:
     cd conformance && "{{root}}/target/release/cargo-blood" blood build -p {{crate}} --out "{{root}}/e2e/{{package}}/rust-out"
 
@@ -193,7 +222,7 @@ test: (_suites "x64") refused _imported-once
 
 # No feature falls, and no test of the bridge is lost: after `test` has passed. `kinds` is made by a program
 _ratchet: _port-tool
-    cd "{{root}}" && target/release/port features && target/release/port ratchet rust e2e/kept {{imports}}
+    cd "{{root}}" && target/release/port features && target/release/port ratchet rust e2e/kept e2e/told e2e/unnamed {{imports}}
 
 # What of Rust works from Blood: checks features.toml, or shows a part of it: `just features status=no crate=tantivy`, `just features type.slice`
 features *WORDS: _port-tool

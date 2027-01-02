@@ -1,0 +1,111 @@
+/// Locks of std's: their guards come out, and the lock is free again when a guard ends.
+namespace rust_tests.held
+
+fn locked(lock: rust.TillLock) -> rust.TillGuard needs { rust.Rust } {
+    match lock.lock() { .Ok(guard) => guard, .Err(poisoned) => poisoned.into_inner() }
+}
+
+test "a guard of a lock" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let lock = rust.TillLock.new(rust.HeldTill.new(yard.item(1)))
+        for coin in 1..=3u64 {
+            let guard = locked(lock)
+            guard.put(coin)
+            guard.release()
+        }
+        let guard = locked(lock)
+        assert guard.total() == 6 && guard.items().get(0).number() == 1
+        // What the guard changes is dropped once, and the guard itself drops nothing.
+        guard.swap(yard.item(2))
+        assert yard.alive() == 1
+        guard.release()
+        assert yard.alive() == 1
+        match lock.into_inner() {
+            .Ok(till) => { assert till.total() == 6 && till.items().get(0).number() == 2 && yard.alive() == 1; till.release() }
+            .Err(left) => { left.into_inner().release(); assert false }
+        }
+        assert yard.alive() == 0
+    }
+}
+
+test "a lock that somebody has" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let lock = rust.TillLock.new(rust.HeldTill.new(yard.item(1)))
+        defer lock.release()
+        let guard = locked(lock)
+        match lock.try_lock() {
+            .Ok(other) => { other.release(); assert false }
+            .Err(error) => { assert error.to_string().contains("would block"); error.release() }
+        }
+        guard.release()
+        match lock.try_lock() {
+            .Ok(other) => { assert other.total() == 0; other.release() }
+            .Err(error) => { error.release(); assert false }
+        }
+    }
+}
+
+test "a lock whose owner has panicked" {
+    provide { rust.Rust } {
+        // needs threads
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let lock = rust.TillLock.new(rust.HeldTill.new(yard.item(1)))
+        rust.jam_till(lock)
+        assert lock.is_poisoned()
+        match lock.lock() {
+            .Ok(guard) => { guard.release(); assert false }
+            .Err(poisoned) => {
+                let guard = poisoned.into_inner()
+                assert guard.total() == 1000
+                guard.release()
+            }
+        }
+        // One that nobody takes out gives the lock back, too.
+        match lock.lock() { .Ok(guard) => { guard.release(); assert false }, .Err(poisoned) => poisoned.release() }
+        lock.clear_poison()
+        match lock.lock() { .Ok(guard) => { guard.put(1); guard.release() }, .Err(poisoned) => { poisoned.release(); assert false } }
+        assert yard.alive() == 1
+        lock.release()
+        assert yard.alive() == 0
+    }
+}
+
+test "a lock that several threads have" {
+    provide { rust.Rust, std.tasks.PoolTasks } {
+        // needs threads
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let shared = rust.SharedTill.new(rust.TillLock.new(rust.HeldTill.new(yard.item(1))))
+        defer shared.release()
+        std.tasks.par_for([coin for coin in 1..=1000u64], { coin =>
+            match shared.lock() { .Ok(guard) => { guard.put(coin); guard.release() }, .Err(poisoned) => poisoned.release() }
+        })
+        match shared.lock() { .Ok(guard) => { assert guard.total() == 500_500; guard.release() }, .Err(poisoned) => { poisoned.release(); assert false } }
+    }
+}
+
+test "a guard of a number, and of a lock for many that read" {
+    provide { rust.Rust } {
+        let count = rust.CountLock.new(7)
+        defer count.release()
+        match count.lock() { .Ok(guard) => { assert guard.deref() == 7; guard.release() }, .Err(poisoned) => { poisoned.release(); assert false } }
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let board = rust.TillBoard.new(rust.HeldTill.new(yard.item(1)))
+        match board.write() { .Ok(guard) => { guard.put(5); guard.release() }, .Err(poisoned) => { poisoned.release(); assert false } }
+        match board.read() {
+            .Ok(one) => {
+                defer one.release()
+                match board.read() { .Ok(two) => { assert one.total() == 5 && two.total() == 5; two.release() }, .Err(poisoned) => { poisoned.release(); assert false } }
+            }
+            .Err(poisoned) => { poisoned.release(); assert false }
+        }
+        board.release()
+        assert yard.alive() == 0
+    }
+}

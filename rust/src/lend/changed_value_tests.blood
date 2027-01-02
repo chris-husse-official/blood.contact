@@ -1,0 +1,115 @@
+/// Values of Blood that Rust changes where they are, and ones that may be absent. Items of `rust/bridge/src/lend/changed_value.rs`.
+namespace rust_tests.lend
+
+/// Not copied, and every one that is there counts.
+struct Guest { priv alive: std.sync.Shared<std.sync.Atomic<u64>>, priv number: u64 }
+
+priv fn guest(alive: std.sync.Shared<std.sync.Atomic<u64>>, number: u64) -> Guest {
+    std.sync.Shared.with(alive, { a => std.sync.Atomic.fetch_add(a, 1, .Relaxed) })
+    Guest { alive: std.sync.Shared.share(alive), number }
+}
+
+impl std.Ends for Guest {
+    fn end(move x: Self) {
+        let Guest { alive, number: _ } = move x
+        std.sync.Shared.with(alive, { a => std.sync.Atomic.fetch_sub(a, 1, .Relaxed) })
+        std.sync.Shared.release_atomic(move alive)
+    }
+}
+
+priv fn guests(alive: std.sync.Shared<std.sync.Atomic<u64>>) -> u64 { std.sync.Shared.with(alive, { a => std.sync.Atomic.load(a, .Relaxed) }) }
+
+/// More than Rust keeps in place.
+@derive(std.Ends)
+struct Party { priv first: Guest, priv numbers: [u64; 9] }
+
+/// More alignment than a word has.
+@align(32)
+@derive(std.Copy, std.Eq, std.Ord)
+priv struct Wide { priv number: u64 }
+
+test "a value that Rust changes" {
+    provide { rust.Rust } {
+        let (small, text) = (3u8, "a")
+        assert rust.change_to_larger(mut small, 9) && small == 9 && !rust.change_to_larger(mut small, 2) && small == 9
+        assert rust.change_to_larger(mut text, "a text that is too long to be kept in the handle itself") && text.len() == 55
+        let (list, other): (Vec<str>, Vec<str>) = (["a"], ["b", "c"])
+        rust.change_places(mut list, mut other)
+        assert list == ["b", "c"] && other == ["a"]
+        assert rust.change_to_default(mut list) == ["b", "c"] && list.is_empty()
+        let number = 4.5f64
+        rust.change_copied(mut number, 2.0)
+        assert number == 2.0
+        let (a, b): ([u64; 12], [u64; 12]) = ([1; 12], [2; 12])
+        rust.change_places(mut a, mut b)
+        assert a == [2; 12] && b == [1; 12]
+        let (wide, wider) = (Wide { number: 1 }, Wide { number: 2 })
+        rust.change_places(mut wide, mut wider)
+        assert wide.number == 2 && wider.number == 1
+        // A part of something else.
+        let all = ["p", "q"]
+        for i in 0..2u64 { assert rust.change_to_larger(mut all[i], "z") }
+        assert all == ["z", "z"]
+    }
+}
+
+test "a value that Rust changes ends once" {
+    provide { rust.Rust } {
+        let alive = std.sync.Shared.new_atomic<u64>(0)
+        defer std.sync.Shared.release_atomic(move alive)
+        let (a, b) = (guest(alive, 1), guest(alive, 2))
+        rust.change_places(mut a, mut b)
+        assert a.number == 2 && b.number == 1 && guests(alive) == 2
+        assert (try rust.change_or_fail(mut a, move b, false)) is .Ok(_) && a.number == 1 && guests(alive) == 1
+        assert (try rust.change_or_fail(mut a, guest(alive, 3), true)) is .Err(_) && a.number == 3 && guests(alive) == 1
+        let party = Party { first: move a, numbers: [0; 9] }
+        let other = Party { first: guest(alive, 4), numbers: [1; 9] }
+        rust.change_places(mut party, mut other)
+        assert party.first.number == 4 && party.numbers[8] == 1 && guests(alive) == 2
+        assert (try rust.change_or_fail(mut party, move other, true)) is .Err(_) && party.first.number == 3 && guests(alive) == 1
+        // Into a container and out of it.
+        let line = rust.Stretch.new<Party>()
+        assert !rust.change_with_first(mut line, mut party)
+        line.add(Party { first: guest(alive, 5), numbers: [5; 9] })
+        assert rust.change_with_first(mut line, mut party) && party.first.number == 5 && guests(alive) == 2
+        line.release()
+        assert guests(alive) == 1
+        std.Ends.end(move party)
+        assert guests(alive) == 0
+    }
+}
+
+test "values that can be absent" {
+    provide { rust.Rust } {
+        let (text, by) = ("a", "a text that is too long to be kept in the handle itself")
+        assert rust.change_if(mut text, .Some(by)) == (3, false) && text == by
+        assert rust.change_if(mut text, .Some(by)) == (3, true) && rust.change_if(mut text, .None) == (1, false) && text == by
+        assert rust.change_if_without_value<str>(.Some(by)) == (2, false) && rust.change_if_without_value<str>(.None) == (0, false)
+        let (a, b): ([u64; 12], [u64; 12]) = ([1; 12], [2; 12])
+        assert rust.change_if(mut a, .Some(b)) == (3, false) && a == b
+        let (wide, wider) = (4u8, 5u8)
+        assert rust.change_if(mut wide, .Some(wider)) == (3, false) && wide == 5
+    }
+}
+
+test "values that serde writes and reads where they are" {
+    provide { rust.Rust } {
+        let (names, count): (Vec<str>, u64) = (["a"], 4)
+        assert (try rust.change_to_read(mut names, "[\"b\",\"c\"]")) == .Ok("[\"a\"]") && names == ["b", "c"]
+        assert (try rust.change_to_read(mut names, "[1]")) is .Err(_) && names == ["b", "c"]
+        assert (try rust.change_to_read(mut count, "5")) == .Ok("4") && count == 5
+        assert rust.written_if<Vec<str>>(.Some(names)) == "[\"b\",\"c\"]" && rust.written_if<u64>(.None) == "null"
+    }
+}
+
+test "values that Rust has changed when it panics" {
+    provide { std.test.TrapChild, std.os.Libc, rust.Rust } {
+        let (status, said) = std.test.child_report() {
+            let (a, b) = ("a", "b")
+            rust.change_or_panic(mut a, mut b)
+            std.os.eprint("still running") ?? ()
+        }?
+        assert std.sys.wait_exit(status) is .Code(code) && code == 101
+        assert said.contains("changed both") && !said.contains("still running")
+    }
+}

@@ -5,7 +5,7 @@ test "date_time_field" {
     provide { tantivy.Rust } {
         let builder = tantivy.Schema.builder()
         let occurred_at = builder.add_date_field("occurred_at", tantivy.DateOptions.default().set_indexed().set_stored().set_fast().set_precision(.Seconds))
-        let event = builder.add_text_field("event", tantivy.string().set_stored())
+        let event = builder.add_text_field("event", tantivy.STRING().set_stored())
         let index = tantivy.Index.create_in_ram(builder.build())
         defer index.release()
         let schema = index.schema()
@@ -27,7 +27,7 @@ test "date_time_field" {
         let noon = 1_655_899_200_000_000_000
         let query = tantivy.of_range(.Some(tantivy.Term.from_field_date_for_search(occurred_at, tantivy.Time { nanoseconds: noon })), .Some(tantivy.Term.from_field_date_for_search(occurred_at, tantivy.Time { nanoseconds: noon + 3_660_000_000_000 })))
         defer query.release()
-        assert tantivy.count(searcher, query)? == 2
+        assert searcher.search(tantivy.Rust.DynQuery.from_query(query), tantivy.Count {})? == 2
         let (_, at) = tantivy.search(searcher, query, 2, 1)?[0]
         let document = searcher.doc(at)?
         defer document.release()
@@ -63,7 +63,7 @@ test "integer_range_search, and the order of a number" {
         defer searcher.release()
         let sixties = tantivy.of_range(.Some(tantivy.Term.from_field_u64(year, 1960)), .Some(tantivy.Term.from_field_u64(year, 1970)))
         defer sixties.release()
-        assert tantivy.count(searcher, sixties)? == 10
+        assert searcher.search(tantivy.Rust.DynQuery.from_query(sixties), tantivy.Count {})? == 10
         let best = [(n ?? 0) for (n, _) in tantivy.search_by_number(searcher, sixties, "year", 3)?]
         assert best == [1969u64, 1968u64, 1967u64]
         let parser = tantivy.QueryParser.for_index(index, [])
@@ -71,7 +71,7 @@ test "integer_range_search, and the order of a number" {
         for (text, count) in [("leap:true", 17u64), ("change:<0", 38u64), ("change:\"-3\"", 1u64), ("weight:[975 TO 976]", 3u64), ("year:IN [1950 1999 3000]", 2u64), ("*", 69u64)] {
             let query = parser.parse_query(text)?
             defer query.release()
-            let found = tantivy.count(searcher, query)?
+            let found = searcher.search(tantivy.Rust.DynQuery.from_query(query), tantivy.Count {})?
             assert "$text $found" == "$text $count"
         }
         // The crate's own message for a field that is not fast.
@@ -91,8 +91,8 @@ priv struct Stored { kind: Vec<str>, tags: Vec<str>, count: Vec<u64> }
 test "documents out of values of Blood, and back" {
     provide { tantivy.Rust } {
         let builder = tantivy.Schema.builder()
-        let kind = builder.add_text_field("kind", tantivy.string().set_stored())
-        let _ = builder.add_text_field("tags", tantivy.text().set_stored())
+        let kind = builder.add_text_field("kind", tantivy.STRING().set_stored())
+        let _ = builder.add_text_field("tags", tantivy.TEXT().set_stored())
         let _ = builder.add_u64_field("count", tantivy.NumericOptions.default().set_stored().set_indexed())
         let index = tantivy.Index.create_in_ram(builder.build())
         defer index.release()
@@ -110,7 +110,7 @@ test "documents out of values of Blood, and back" {
         defer reader.release()
         let searcher = reader.searcher()
         defer searcher.release()
-        let query = tantivy.of_term(tantivy.TermQuery.new(tantivy.Term.from_field_text(kind, "click"), .Basic))
+        let query = tantivy.Query.from_term_query(tantivy.TermQuery.new(tantivy.Term.from_field_text(kind, "click"), .Basic))
         defer query.release()
         let (_, at) = tantivy.search(searcher, query, 1, 0)?[0]
         let document = searcher.doc(at)?
@@ -138,7 +138,7 @@ test "every kind of value" {
         fields.insert("a", .Array([.U64(1), .Null, .Str("x"), .Bool(true)]))
         let document = tantivy.TantivyDocument.new()
         document.add_bytes(bytes, [0u8, 255u8, 7u8])
-        document.add_ip_addr(ip, tantivy.IpAddress { text: "::ffff:10.0.0.1" })
+        document.add_ip_addr(ip, std.sys.Ipv6Addr { hi: 0, lo: 0xffff0a000001 })
         tantivy.add_value(mut document, place, .Facet(tantivy.FacetPath { path: "/europe/poland" }))
         document.add_f64(number, -0.5)
         document.add_object(own, fields)
@@ -152,20 +152,20 @@ test "every kind of value" {
         let back = searcher.doc(tantivy.DocAddress { segment_ord: 0, doc_id: 0 })?
         defer back.release()
         assert tantivy.first(back, bytes) is .Some(.Bytes(raw)) && raw == [0u8, 255u8, 7u8]
-        assert tantivy.first(back, ip) is .Some(.IpAddr(at)) && at.text == "::ffff:10.0.0.1"
+        assert tantivy.first(back, ip) is .Some(.IpAddr(at)) && at == std.sys.Ipv6Addr { hi: 0, lo: 0xffff0a000001 }
         assert tantivy.first(back, place) is .Some(.Facet(at)) && at.path == "/europe/poland"
         assert tantivy.first(back, number) is .Some(.F64(n)) && n == -0.5
         assert back.to_json(searcher.schema()).contains("\"own\":[{\"a\":[1,null,\"x\",true]}]")
-        let term = tantivy.of_term(tantivy.TermQuery.new(tantivy.Term.from_field_ip_addr(ip, tantivy.IpAddress { text: "::ffff:10.0.0.1" }), .Basic))
+        let term = tantivy.Query.from_term_query(tantivy.TermQuery.new(tantivy.Term.from_field_ip_addr(ip, std.sys.Ipv6Addr { hi: 0, lo: 0xffff0a000001 }), .Basic))
         defer term.release()
-        assert tantivy.count(searcher, term)? == 1
+        assert searcher.search(tantivy.Rust.DynQuery.from_query(term), tantivy.Count {})? == 1
     }
 }
 
 test "faceted_search" {
     provide { tantivy.Rust } {
         let builder = tantivy.Schema.builder()
-        let name = builder.add_text_field("name", tantivy.text().set_stored())
+        let name = builder.add_text_field("name", tantivy.TEXT().set_stored())
         let kind = builder.add_facet_field("classification", tantivy.FacetOptions.default())
         let index = tantivy.Index.create_in_ram(builder.build())
         defer index.release()
@@ -185,16 +185,16 @@ test "faceted_search" {
         defer all.release()
         let counts = ["${facet.path} $n" for (facet, n) in tantivy.facets(searcher, all, "classification", "/Felidae")?]
         assert counts == ["/Felidae/Felinae 2", "/Felidae/Pantherinae 1"]
-        let cats = tantivy.of_term(tantivy.TermQuery.new(tantivy.Term.from_facet(kind, tantivy.FacetPath { path: "/Felidae" }), .Basic))
+        let cats = tantivy.Query.from_term_query(tantivy.TermQuery.new(tantivy.Term.from_facet(kind, tantivy.FacetPath { path: "/Felidae" }), .Basic))
         defer cats.release()
-        assert tantivy.count(searcher, cats)? == 3
+        assert searcher.search(tantivy.Rust.DynQuery.from_query(cats), tantivy.Count {})? == 3
     }
 }
 
 test "aggregation: numbers of groups" {
     provide { tantivy.Rust } {
         let builder = tantivy.Schema.builder()
-        let category = builder.add_text_field("category", tantivy.string().set_fast("raw"))
+        let category = builder.add_text_field("category", tantivy.STRING().set_fast("raw"))
         let price = builder.add_f64_field("price", tantivy.NumericOptions.default().set_fast())
         let index = tantivy.Index.create_in_ram(builder.build())
         defer index.release()

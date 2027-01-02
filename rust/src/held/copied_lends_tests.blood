@@ -1,0 +1,65 @@
+/// What objects that Rust may copy lend of themselves.
+namespace rust_tests.held
+
+fn made(name: str) -> rust.HeldName needs { rust.Rust } { rust.HeldName.new(name) }
+
+test "a text and lists of an object that is copied" {
+    provide { rust.Rust } {
+        let name = made("falcon")
+        assert name.as_str() == "falcon" && name.bytes().len() == 6 && name.bytes()[0] == 102
+        assert name.numbers() == [6, 1 << 40, 3]
+        let dots = name.dots()
+        assert dots.len() == 2 && dots[0].x == 6 && dots[0].y == 1 && dots[1].x == 2 && dots[1].y == 6
+        assert [key.index() for key in name.keys()] == [6, 7]
+    }
+}
+
+test "such a part is there when the object is another one, or was none that stays" {
+    provide { rust.Rust } {
+        let name = made("falcon")
+        let (text, numbers) = (name.as_str(), name.numbers())
+        name = made("owl")
+        assert text == "falcon" && numbers[0] == 6 && name.as_str() == "owl"
+        let all = [made("a${i}").as_str() for i in 0..50u64]
+        assert all[0] == "a0" && all[49] == "a49"
+        assert text.len() == 6
+    }
+}
+
+test "parts in options, tuples and results, and next to what is lent" {
+    provide { rust.Rust } {
+        let name = made("falcon")
+        assert name.first() is .Some(first) && first == "f"
+        assert made("").first() is .None
+        let (one, number, two) = name.halves(2)
+        assert one == "fa" && number == 7 && two.len() == 4 && two[0] == 108
+        assert (try name.checked(3)) is .Ok(text) && text == "falcon"
+        assert (try name.checked(9)) is .Err(e) && e.message == "falcon is too short"
+        assert name.or("a longer one") == "a longer one" && name.or("b") == "falcon"
+        assert rust.name_or(.Some(name), "none") == "falcon" && rust.name_or(.None, "none") == "none"
+    }
+}
+
+test "of one that the call changes" {
+    provide { rust.Rust } {
+        let name = made("falcon")
+        let was = name.as_str()
+        assert name.cut(3) == "fal" && name.as_str() == "fal" && was == "falcon"
+    }
+}
+
+test "of one that waits" {
+    provide { rust.Rust } {
+        let name = made("falcon")
+        assert name.later() == "falcon" && name.first_number() == 6
+    }
+}
+
+test "of one that borrows" {
+    provide { rust.Rust } {
+        let text = "a text that is longer than a word, ${1u64}"
+        let short = rust.HeldCut.new(text).short()
+        let whole = rust.HeldCut.new(text).whole()
+        assert short == text && whole == text
+    }
+}

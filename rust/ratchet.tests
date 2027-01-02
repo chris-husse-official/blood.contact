@@ -1,145 +1,509 @@
 # Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
 Deref
 PartialOrd
+Rust and Blood read one clock
+Rust changes a slice of objects
+Rust copies a value without Clone, and each ends once
+Rust looks at a slice of objects
 Seek
 TryFrom
 `&mut` of an object
 `&mut` of small objects
+a 0 is no NonZero
+a CString has no 0 inside
+a CString is its bytes, everywhere
+a Cow of a text of the system is that text
+a NonZero is a number, everywhere
+a NonZero of every size
+a NonZero with a name is an object
+a RangeInclusive is a tuple, everywhere
+a RangeInclusive of other types, and of values
+a SocketAddr is a std.sys.SocketAddr, everywhere
+a SystemTime is a std.time.Timestamp, everywhere
 a borrow from nothing
+a borrow in a tuple that is a parameter
+a borrow of a borrow
+a borrow of a borrow that is there while an operation waits
 a borrow of an object for a trait
+a borrow of an object that may be absent
 a borrow reads
 a borrow that changes
 a borrowed object that guards its owner
 a bound alone
+a bound of a text or a list
+a bound with an argument
 a box owns its items
+a box with a list of methods
+a box with any type of a trait
 a boxed future
 a boxed trait object as the one above it
+a call that fails has kept the text
 a call waits for its future
+a cancelled task that waits for one of its thread
 a cell
+a cell that keeps texts
 a closure calls the function that it is in
+a closure changes a part beside others
+a closure changes a slice in place
+a closure changes a text or a list in place
+a closure changes data of any size in place
+a closure changes one where it is
+a closure changes what serde reads and writes
+a closure for a trait of the crate
+a closure for a trait that nothing else has
+a closure gets a generic object
+a closure gets a list of objects and gives one
+a closure gets a slice of values as a list
+a closure gets generic data
+a closure gets objects in a tuple
+a closure gets one
+a closure gets one that borrows, as a caller with its data
+a closure gets such a list and gives one
+a closure gets what lives as long as an argument
+a closure gets what serde reads
+a closure gets what the mark says
+a closure gives a part of an object
+a closure gives a text of its own for a Cow
+a closure gives an object that is Copy
+a closure gives what is always there
+a closure in a type without parameters
+a closure is spawned
+a closure lends an object
+a closure makes what serde writes
 a closure next to a value of any type
+a closure of Blood's in what a function gives
 a closure that Rust gives
+a closure that Rust has for ever
+a closure that Rust keeps changes one
+a closure that Rust keeps gets one
+a closure that Rust keeps gives a part of what it gets
+a closure that borrows, where the one with a name does not
 a closure that calls Rust with a closure
+a closure that calls one of Rust's
+a closure that calls one of Rust's that changes something
 a closure that changes what it holds
 a closure that gets objects and texts
+a closure that gives any type with a trait
 a closure that is a parameter
 a closure that is called while it runs
+a closure that is equal and hashed
+a closure that is kept and calls one of Rust's
+a closure that is kept and gives boxed futures
+a closure that is kept and need not be there
 a closure that may not be there
+a closure that need not be there
 a closure that runs once
 a closure that runs once, or not at all
+a closure whose answer is a future
+a closure with a second trait
+a closure without a name that may not be there
+a closure without a name that runs once
 a closure, an error and an Option
+a constant for a future
+a constant next to a borrow
+a constant that could borrow borrows nothing
+a constant that is an object is a new one each time
+a container asks a value about the others
+a container asks its values by a trait of blood
+a container of objects is copied
+a container of values without Clone is copied
+a container of what has the trait
+a container that adds values of blood up
+a container that makes its values by a trait of blood
+a copy into a container of values of Blood
+a copy into an object ends what was there, once
+a copy object with a type parameter on another thread
 a copy of a reference is an object of its own
+a copy of data that stays in Rust
+a copy of such an object is one that Blood asks for
+a copy of what borrows
+a copy that Rust keeps, and the value itself
+a copy that is called while another one runs
 a counted pointer
 a deprecated function
 a duration that is too long for Blood
+a format with traits of its own
+a function for processors with a feature
 a function of a trait for two types
+a function of a trait without a value
+a function of blood that asks for a trait of rust
+a function pointer
 a function that a macro makes
+a function that gives ! does not come back
+a function that is asked again with what it was lent
+a function that is asked is started
+a function that is asked until it is ready
 a function with the ABI of C
+a function with the attribute of a procedural macro
+a function without a value around a call for another type
+a future of what a tuple borrows
+a future that is a parameter
+a future that is a parameter and is kept
+a future with a result of Blood's types
+a generic enum is one of Blood's
 a generic object aligned to 16 bytes, and a closure
+a generic object that another one lends
+a generic struct is one of Blood's
+a generic struct with two parameters and a number
+a generic type with a mark of its own
+a generic type with a mark of its own and a bound
+a generic type with public parts and one for a known type
+a guard as the error
+a guard of a lock
+a guard of a number, and of a lock for many that read
 a hash
+a key looked for by what is like it
+a library in C of the build script
+a lifetime that outlives another
+a list behind a type has its methods there
+a list beside a borrow
+a list beside a borrow, from an async function and to a closure
+a list beside an object
+a list beside an object in a variant
+a list of Cows that borrow from a parameter
+a list of any types with a trait
+a list of any types with a trait, to be changed
+a list of borrowed texts of the system is a list of copies
+a list of boxes
+a list of objects for an async function
+a list of objects goes back and forth
+a list of objects that are copied
+a list of objects that are copied, with a type parameter
 a list of objects that has a name
+a list of objects with a type parameter
+a list of pairs of texts
+a list of slices that Rust lends
+a list of such objects
 a list of texts is lent
+a list of texts that Rust lends
+a list of values of Blood that Rust lends
 a list of what the mark picks
+a list or an error
+a list that crates put together over the whole program
 a list that is borrowed or owned
+a list with a name inside of another
+a lock that several threads have
+a lock that somebody has
+a lock whose owner has panicked
+a long array of texts
 a loop ends an iterator without a name
 a loop over objects
 a loop releases its iterator on every way out
+a marker with a borrow for any call
 a method for each type that the mark picks
+a method that the mark names beside all others
+a number that Rust lends to be changed
+a number that an async function lends to be changed
 a panic after a closure has run
+a panic drops such a list, once
+a panic drops what has come over, once
+a panic ends the value in generic data
 a panic in a call that a closure makes
 a panic in a closure that Rust gives
+a panic in a task that is joined
+a panic in an iterator without a name
 a panic traps where Blood waits
+a panic while Rust changes data
+a parameter of the method with the name of one of its type
 a parameter that is Unpin
 a parameter that need not have a size
+a part that can be changed in a variant
+a part that can be changed, beside others
 a part that is half there leaves nothing
 a path as an object
 a picked type that brings a parameter
+a pinned box takes an object and gives one
+a place that may be empty, lent to be changed
+a pointer is a number, everywhere
+a pointer says where something is
+a pointer to a function
+a range is a tuple, everywhere
 a range of keys
+a range with a name is that
+a reader and a writer of blood
 a result
+a result that borrows from a list of borrows
 a result that calls Blood when it ends
 a safe foreign function
 a set as an object
+a set of texts that stay Blood's
+a sink takes texts step by step
+a sink takes values of Blood's
 a slice is changed in place
+a slice of Blood's values for a trait that is solved from what it gets
+a slice of enums
+a slice of objects that Rust lends
+a slice of objects that Rust lends to be changed
+a slice of objects with a type parameter
+a slice of structs that Rust lays out as it likes
+a slice of values that Blood has lent comes back as a list
+a slice of values that Rust lends is a list of copies
+a source, a cfg and a variable of the build script
+a static is the one of the program
+a static that changes
+a static that is made when it is first asked for
 a struct of Blood that Rust writes
+a struct that borrows and is copied
+a struct that borrows from several
+a struct that borrows is made from its field
+a struct with a shared part is an object
 a struct without parts
+a sum of values of blood
+a table that is longer than an array of Blood
+a task is waited for in an operation
+a text and a list made of an object
+a text and a number in front of an object
+a text and lists of an object that is copied
+a text that Rust lends to be changed
+a text that borrows from an object
+a text that stays as long as it is
 a total order, also of floats
 a trait above another
 a trait for every type
+a trait for values of one type with each other
+a trait for what is copied and for what is not
+a trait object of blood on another thread
+a trait of another crate that a type of blood implements
+a trait of blood for what is copied
+a trait of blood that takes and gives its own type
+a trait of rust that a type of blood implements
+a trait of rust that blood implements
+a trait that asks for another one
+a trait that blood implements gets one
+a trait that holds for what stays alone
+a trait that lends what a value has
+a trait that takes and gives lists and data
+a trait that takes and gives objects
+a trait whose functions are started
+a trait whose functions wait
+a trait with a parameter that is copied
+a trait with a type in it, by way of a parameter
+a trait with the types of other parameters
 a trap inside a closure
+a tuple of one part
+a type of Rust in generic code of another crate
+a type of Rust that holds values of Blood
+a type of Rust that serde writes and reads
+a type of the crate with a stage in it
+a type with values of Blood in a box
+a type without a size names its borrows and its box
+a u128 is a std.U128, everywhere
+a union that borrows
+a value of Blood by itself
+a value of a list or another one
+a value of a list that Rust writes
+a value that Rust changes
+a value that Rust changes ends once
 a value that borrows a slice
 a value that borrows a text
+a value that is Clone needs nothing more
+a value with a trait of blood ends once
 a value without an order
+a visible enum with picks
+a visible function with picks
+a visible type with a method for each type that the mark picks
 a_borrowed_value_is_read_by_two
 a_fork_gives_back_what_it_made
 a_lock_lends_a_send_object_to_one_thread_at_a_time
 a_send_object_moves
 a_shared_object_lends_its_parts_to_be_changed
+adapters of an iterator
+adapters of an iterator with a closure or another iterator
 allocations
+an Instant is a std.time.Instant, everywhere
+an IpAddr is a std.sys.IpAddr, everywhere
+an Ipv4Addr is a std.sys.Ipv4Addr, everywhere
+an Ipv6Addr is a std.sys.Ipv6Addr, everywhere
+an OsString is a std.path.OsPath, everywhere
+an OsString need not be UTF-8
 an alias in a signature
 an argument that calls Blood when it ends
+an array of what Rust lends is a tuple of copies
 an associated type with a lifetime
+an async closure
+an async closure that calls an async function
+an async function takes such a list and gives one
 an atomic
+an entry asks for less than its map
 an entry is what it is
 an enum that may grow, marked as data
+an enum without variants
+an error gives the value back
+an error that borrows from a call that waits
+an error with a part of the argument
+an error without a word
+an i128 is a std.I128, everywhere
+an impl for arrays of any length
 an iterator from both ends
 an iterator lends its items
+an iterator of blood where a list would do
+an iterator of blood, asked one by one
+an iterator of the standard library with a type parameter
+an iterator of what two lifetimes say
+an iterator over an object that Rust may copy
 an iterator over references
+an iterator that borrows from two texts
+an iterator that has a closure in its type
 an iterator that knows its length
 an iterator without a name
+an object behind a type has its methods there
+an object in a tuple that Rust gets
+an object is made from its public fields, and each is read
 an object or the text of an error
+an object that another one keeps to change it
 an object that borrows and may be absent
+an object that is given back is the same
+an object that is made of constants
+an operation gives a part of a text or a list
+an operation gives a part to change
+an operation gives a text and an object that stay in Rust
+an operation gives a value that stays in Rust
+an operation gives what borrows from its object
 an operation goes on by itself
+an operation has a closure that changes its state
+an operation has a list with texts in it
+an operation has such a list
+an operation has the value that its function looks at
+an operation is given what borrows
 an operation is inside of the type of its method
+an operation makes a value when its future ends
+an operation makes values
+an operation stays on its thread
+an operation that is cancelled drops what borrows
+an operation with a list of borrows
+an operation with one
+an operation with these inside
+an ordering next to a text, in a list and in a box
+an unsafe function of a module
+an unsafe function of a type that stands in std
+another thread has such a list
+another thread opens the gate
 arguments_side_by_side
 arrays of an exact length as arguments
 arrays of any length, for the lengths of the mark
+behind a reference
 blocks_as_arguments
+borrowed texts and lists in every kind of thing
 borrows in an option and in a tuple
 borrows_allocate_nothing
+both sides mean the same address
+both sides mean the same number
 chars_tuples_and_arrays
 closures from both sides
 closures inside closures
 closures that borrow
 closures that can fail
 closures with an arena
+closures without a name
+closures without a name that get values of Blood
 collect
+constants of a module
+constants of a trait
+constants of a type
+constants of a type with a parameter
+copies of a closure that changes its state
+copies of a closure that is kept
 copy objects of any size
+copy objects with a type parameter
 data of another crate by value, under a name of our own
 data of any depth by value
+data of any size that Rust changes
+data of other kinds that Rust lends to be changed
+data that an async function changes
+data that can be absent comes back from a call that fails
+data that only says its type
+data that serde writes and reads as the crate says
+data to change can be absent
+data with an ordering, a bound and lists in boxes
+data with words that Rust changes
 deep_values
 drain with every kind of range
 each_worker_has_its_own_handles
+empty arrays, and long ones of texts and tuples
+endless recursion in Rust
+endless recursion in Rust on another thread of Blood
+endless recursion on a thread of Rust
 enter runs before every call and every drop
 errors as text
 errors_are_typed
+every object of such a slice, and none
 everything_comes_back
+fields beside one that is not public
+fields of a struct that borrows
+fields of a struct that is copied
+fields of an object are changed
+fields with values of Blood
 for loops
+forms for a state that has an end, and for no closure
 from a text and back
 from one of several
+function pointers that Rust keeps
+generic data in lists, options and other generic data
+given to a closure, and its answer
+in maps, tuples, options and boxes
 index by a number and by a text
+iterators without a name
+iterators without a name over objects
+iterators without a name over values of Blood
+lent data that can be absent
 lists
 lists
+lists and texts in a box
+lists and texts that are shared
+lists of bytes as IoSlices
+lists of large ones, of ones without bytes and of ones of this thread
+lists of objects of this thread, and of ones without bytes
+lists of packed structs
 lists_and_failures
+many keys, so that hashes meet
+methods that pin their object
 methods_of_data
+more than one without a name
+names with other letters
 nested plain values both ways
 no place outside of the list
 numbers and structs that Rust lends to be changed
 numbers as themselves, and everything else
+numbers of 128 bits as keys
+numbers that Rust changes
 object_calls_and_results
 object_stays_one_object
 objects
 objects aligned to 64 bytes
+objects are back after a panic that interrupts a change
 objects at any address
+objects in a list in a box
 objects in an array, one by one
+objects in an error
+objects in boxes, options, tuples and results
+objects in maps
 objects in results and by value
+objects in the objects of a list end once
+objects that another one keeps
+objects that are given away where an iterator would do
 objects that are lent
 objects that borrow
+objects that borrow as both
 objects that change hands
+objects, borrows and values in tuples of more than four parts
+of one that borrows
+of one that the call changes
+of one that waits
+one in a tuple that Rust takes
+one that Rust lends
+one that borrows is one with its trait
+one that fails, and those that are waited for
+one that is cancelled is gone at once
+one that several have
+one value of a list, or some
+one waits for the other on the same thread
+one where a function takes an object of Blood's own, too
 one_allocation_per_object_none_per_call
 one_drop_by_the_function_that_takes_it
 one_drop_from_an_option_and_a_list
 one_drop_on_every_exit
 one_drop_per_object_of_a_loop
+operators of rust on values of blood
 operators of two borrows
 optional parameters
 options and enums
@@ -147,49 +511,134 @@ pairs
 panic_traps_cleanly
 panic_while_lent_to_change_traps_cleanly
 panics trap
+parts in options, tuples and results, and next to what is lent
 parts_are_what_rust_made
 plain data of any size
 plain data that owns
 plain_arguments_are_not_allocated
 plain_data_by_value
 points_roundtrip
+ranges of other things
 references
 references as lenders
 references to objects of 12 bytes
 references to objects of 2 bytes
 references to objects without bytes
+results that are pinned
 scalars
 scalars of every kind
+serde beside other bounds
+serde for values inside of something
 several lenders
+slices of objects of this thread, and of ones without bytes
+slices to change that Blood lays out in another way
 small_stacks
+something with a text
 sorting
+such a part is there when the object is another one, or was none that stays
+such a slice of objects with values of Blood
+such an object with a type parameter
+such objects in tuples and options
+such slices in an option, in a tuple and in a closure
 texts
 texts
 texts and lists next to values
+texts that Rust keeps for ever
+texts that an object keeps
 the first of several
+the first of several that stay and one that does not
+the larger of two values
+the object says what the closure is given
+the result and the error borrow from different ones
+the same function for a value of Blood
+the state ends with the operation
+the state of a closure in what a function gives
+the text of a container for Debug, with values of Blood
+the text of an object for Debug
+the text of data for Debug
+the value of a trait object ends once
 the variants of an object are inside of its type
 threads_share_an_object
 threads_share_what_rust_lends
+times before 1970, and those that are too far away
 too_deep_arguments_trap
 too_deep_results_trap
 tuples and characters
 tuples and lists
+tuples of five to twelve parts
+tuples that the mark picks
 tuples_that_borrow
+two borrows of a type without a size change each other
 two closures in one call
+two closures of one type
+two closures of one type that are kept
+two closures that give something else
+two closures that need not be there
 two lists of texts, and an error
+two objects that keep what the other one has
+two streams in one result, small and large
+two type parameters that are those of two lists
+two types of one struct are compared
+unions that are copied
+unsafe methods that lend, change, call back and fail
 values
 values aligned to 16 bytes
+values and objects in one that stays
+values in generic data end once
+values of Blood that the type of a result does not say
+values of any type go through them
 values of any type wait in Rust
+values of blood in other bases
+values of blood next to a number of rust
+values of every size in such a list
+values that Rust has changed when it panics
 values that Rust lends to be changed
+values that a trait takes end once
+values that can be absent
 values that hold a `&mut`
+values that serde writes and reads where they are
+values, lists and other objects to change can be absent
+variants that Blood makes
+variants that Blood makes of borrows
 variants that borrow
 variants with any number of parts
 ways to take a closure
+what Rust copies with a value in it has one owner
+what Rust has lent to be changed goes to other functions
 what Rust lends of an object is inside of its type
+what Rust lends of such a list is a copy
+what Rust shares is a value in Blood
 what a closure changes in place
+what a closure gets and gives with these inside
 what a closure gets calls Blood when it ends
+what a closure lends is what the function lends
+what a container has, or what it was asked with
+what a function lends of one of two
+what a method of a trait takes is picked
+what a spawned closure has and gives ends once
+what a store lends through a context
+what a store lends to be changed
+what a trait gives of another type ends once
+what a type gives by a trait that asks for the trait of blood
+what an object gives of the texts that it keeps outlives it
+what an operation gives without a name
+what an operation was given ends once
 what belongs to no type is inside of the service
+what caused an error
+what changes such an object changes the one that Blood has
 what follows from the type is known in a closure and in the result
 what is behind a reference crosses as a view or a copy
+what is behind a type without a size is dropped once
+what is lent of a text of the system is a copy
+what is like a key and has another size
+what is like a key, by a trait of the crate, and compared from both sides
+what is only there for another target
+what is shared has the methods that take it as it is
+what is to be changed can be absent
+what keeps one for as long as it is lent
+what must not move stays in its box
+what runs before main in a crate that nobody calls
+what stops early leaves the rest
+what takes any type with a trait
 wide and small values that Rust lends to be changed
 workers_call_rust

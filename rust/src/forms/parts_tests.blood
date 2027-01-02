@@ -58,3 +58,37 @@ test "variants that borrow" {
         assert all == ["word", "7", "2 2"]
     }
 }
+
+test "variants that Blood makes" {
+    provide { rust.Rust } {
+        let before = rust.live_tokens()
+        assert said(rust.AnswerOf.new_nothing<str>()) == "nothing"
+        assert said(rust.AnswerOf.new_value("x")) == "x"
+        assert said(rust.AnswerOf.new_both(rust.FormToken.new(6), "x")) == "6 x"
+        assert said(rust.AnswerOf.new_named<str>(rust.FormToken.new(7), "seven", .None)) == "7 seven 0"
+        assert said(rust.AnswerOf.new_tokens<str>(rust.FormToken.new(8), rust.FormToken.new(9))) == "8 9"
+        // What is in it ends with it.
+        rust.AnswerOf.new_both(rust.FormToken.new(6), "x").release()
+        assert rust.live_tokens() == before
+    }
+}
+
+test "variants that Blood makes of borrows" {
+    provide { rust.Rust } {
+        let (text, token) = ("word", rust.FormToken.new(7))
+        let (word, seen) = (rust.Seen.new_word(text), rust.Seen.new_token(token))
+        assert word.variant() is .Word(same) && same == "word"
+        assert seen.variant() is .Token(same) && same.number() == 7
+        token.release()
+        let slot = rust.OneSlot.new<str, i32>()
+        match slot.place("a").variant() {
+            .Taken(taken) => { taken.release(); std.test.fail_msg("nothing is there") }
+            .Free(free) => match rust.SlotPlace.new_free(move free).variant() {
+                .Taken(taken) => { taken.release(); std.test.fail_msg("it was free") }
+                .Free(free) => free.fill(1)
+            }
+        }
+        assert slot.value() == .Some(1)
+        slot.release()
+    }
+}

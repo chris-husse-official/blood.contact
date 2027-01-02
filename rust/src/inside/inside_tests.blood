@@ -1,0 +1,90 @@
+/// An `Ordering`, a `Bound` and a list in a box as a part of data of any size.
+namespace rust_tests.inside
+
+test "data with an ordering, a bound and lists in boxes" {
+    provide { rust.Rust } {
+        for n in 0..7u64 {
+            let all = rust.inside_made(n)
+            assert rust.inside_is_made(all, n) && all.orders.len() == n && all.ends.len() == n
+            assert !rust.inside_is_made(all, n + 1)
+        }
+        let all = rust.inside_made(4)
+        assert all.order is .Equal && all.from == .Included("a") && all.to == .Excluded(["", "é", "éé", "ééé"])
+        assert all.ends == [(.Included(1), .Some(.Less)), (.Excluded(2), .None), (.Unbounded, .Some(.Greater)), (.Included(1), .None)]
+        assert all.word == "éééééé" && all.words.len() == 4 && all.bytes == [0u8, 1, 2, 3]
+    }
+}
+
+test "an ordering next to a text, in a list and in a box" {
+    provide { rust.Rust } {
+        assert rust.inside_ordering((.Less, "a"), [.Equal], std.Box.new(.Greater)) == .Ok([("a", .Equal), ("a", .Greater), ("a", .Less)])
+        assert rust.inside_ordering((.Less, ""), [], std.Box.new(.Greater)) == .Err([.Less, .Greater])
+    }
+}
+
+test "a bound of a text or a list" {
+    provide { rust.Rust } {
+        assert rust.inside_bound(.Included("a b")) == .Included(["a", "b"])
+        assert rust.inside_bound(.Excluded("")) == .Excluded([""])
+        assert rust.inside_bound(.Unbounded) is .Unbounded
+        assert rust.inside_bound_back(.Excluded(["a", "bc"]), .Some(.Unbounded)) == (.Excluded("abc"), true)
+        assert rust.inside_bound_back(.Unbounded, .None) == (.Unbounded, false)
+    }
+}
+
+test "lists and texts in a box" {
+    provide { rust.Rust } {
+        assert rust.inside_boxed("é", [1, 2], ["a", ""]) == ("É", .Some([2, 1]), .Ok(["a", ""]))
+        assert rust.inside_boxed("", [], []) == ("", .None, .Err(""))
+    }
+}
+
+test "lists and texts that are shared" {
+    provide { rust.Rust } {
+        assert rust.inside_shared("é", [1, 2], ["a", ""]) == ("é", .Some([1, 2]), [["a", ""], ["a", ""]])
+        assert rust.inside_shared("", [], []) == ("", .Some([]), [[], []])
+    }
+}
+
+test "what a closure gets and gives with these inside" {
+    provide { rust.Rust } {
+        let all = rust.inside_closure({ move text, move orders, move end => ([text.clone(), "!"], if orders.is_empty() { .Greater } else { orders[0] }, end.clone()) })
+        assert all == [(["a", "!"], .Less, .Unbounded), (["b", "!"], .Greater, .Excluded("x"))]
+    }
+}
+
+test "an operation with these inside" {
+    provide { rust.Rust } {
+        // needs threads
+        assert rust.inside_later(["a", "b"], [.Less], .Included("c")) == ("ab", [.Less], .Included(["c"]))
+    }
+}
+
+test "objects in a list in a box" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let back = rust.inside_objects(move yard.items(3))
+        assert back.len() == 3 && yard.alive() == 3 && back[2].number() == 2
+        for item in move back { item.release() }
+        assert yard.alive() == 0
+    }
+}
+
+test "empty arrays, and long ones of texts and tuples" {
+    provide { rust.Rust } {
+        let all = rust.inside_arrays_made()
+        assert all.none.len() == 0 && all.no_numbers.len() == 0 && all.words[32] == "32" && all.pairs[39] == (39, .None)
+        let more = rust.inside_arrays(all, "é")
+        assert more.words[0] == "1" && more.words[32] == "é" && more.pairs[1] == (38, .Some("38")) && more != all
+        let (none, two, no_numbers) = rust.inside_empty({ _, _ => [] })
+        assert none.len() == 0 && two == [[], []] && no_numbers.len() == 0
+    }
+}
+
+test "a long array of texts" {
+    provide { rust.Rust } {
+        let all = rust.inside_long(rust.inside_long_made())
+        assert all.len() == 1024 && all[0] == "1023" && all[1023] == "0"
+    }
+}

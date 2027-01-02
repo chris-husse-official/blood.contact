@@ -1,4 +1,4 @@
-// missing: lifetime.bound_sized
+// missing: impl_arg.iterator.into_lifetime
 namespace ratatui_tests.widgets
 
 // Differs: `Rect.new(0, 0, 0, 0)` stands for `Rect::ZERO`.

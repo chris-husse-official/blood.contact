@@ -1,16 +1,23 @@
 //! Its code in the wrappers, and its part of the view.
 
 use crate::encode::put;
+use crate::kinds::{known::make as known, os_text::make as os_text, object::streamed};
 use crate::parcel;
 use crate::subset::{Crate, Data, Definition, Foreign, Nested, Passed};
-use crate::view::{Own, data_use, key_mark, list, string, variant};
+use crate::kinds::data::Held;
+use crate::view::{Own, data_use, key_mark, list, name_of, variant};
 use crate::wrappers::Argument;
 use std::fmt::Write;
 
-fn implement(of: &str, put: &str, get: &str, more: &str) -> String {
+pub fn implement(of: &str, put: &str, get: &str, more: &str) -> String {
+    implement_for("", of, put, get, more)
+}
+
+/// The same with the parameters `declared`, as `<const N: usize>`.
+pub fn implement_for(declared: &str, of: &str, put: &str, get: &str, more: &str) -> String {
     format!(
         "
-        impl Data for {of} {{
+        impl{declared} Data for {of} {{
             fn put(&self, to: &mut Parcel) {{ {put} }}
             fn get(from: &mut Reader<'_>) -> Self {{ {get} }}{more}
         }}
@@ -34,6 +41,11 @@ pub fn implementation(definition: &Definition) -> String {
         if definition.is_enum {
             let _ = write!(put, "{pattern} => {{ to.word({number}); {parts}}} ");
             let _ = write!(get, "{number} => {made}, ");
+        } else if definition.is_packed {
+            for (_, ident, _) in &variant.fields {
+                let _ = write!(put, "Data::put(&{{ self.{ident} }}, to); ");
+            }
+            get += &made;
         } else {
             let _ = write!(put, "let {pattern} = self; {parts}");
             get += &made;
@@ -44,7 +56,9 @@ pub fn implementation(definition: &Definition) -> String {
     if definition.is_enum {
         let open =
             if definition.is_open { "_ => rt::panic!(\"a variant that Blood does not know\") " } else { "" };
-        put = format!("match self {{ {put}{open}}}");
+        // Without variants, a `&` of it is what rustc thinks there could be.
+        let value = if definition.variants.is_empty() { "*self" } else { "self" };
+        put = format!("match {value} {{ {put}{open}}}");
         get = format!("match from.word() {{ {get}_ => rt::panic!(\"Blood knows other variants\") }}");
     }
     let (put, get) = (checked("to") + &put, checked("from") + &get);
@@ -68,11 +82,28 @@ pub fn implementation(definition: &Definition) -> String {
 /// The same for a type of another crate.
 pub fn implementation_of_foreign(foreign: &Foreign) -> String {
     let (of, put, get) = match foreign {
+        Foreign::Object { forms, words, moves, .. } => return streamed::implementation(forms, *words, *moves),
+        Foreign::Known { source, name } => return known::implementation(source, name),
+        Foreign::OsText { source, name } => return os_text::implementation(source, name),
+        Foreign::Hasher { source, is_made } => {
+            // No function takes a map without one: see `only_given`.
+            let made = if *is_made { "rt::default::Default::default()" } else { "rt::unreachable!()" };
+            return format!("\n        impl Hashes for {source} {{ fn made() -> Self {{ {made} }} }}\n");
+        }
         Foreign::Map { source, key, value } => (
             source,
             format!("put_entries::<{key}, {value}>(rt::iter::IntoIterator::into_iter(self), to);"),
             format!("get_entries::<{key}, {value}, Self>(from)"),
         ),
+        // A copy of what is shared goes into the stream, and one that nobody shares comes out.
+        Foreign::Shared { source, held } => {
+            let (put, get) = match held {
+                Held::Value => ("Data::put(&**self, to);", "Self::new(Data::get(from))"),
+                Held::Text => ("to.text(self);", "Self::from(from.text())"),
+                Held::List => ("to.all(self);", "Self::from(Data::get_all(from))"),
+            };
+            (source, put.into(), get.into())
+        }
         Foreign::StandIn { source, by, is_made } => (
             source,
             format!("<{by} as Data>::put(&<{by} as rt::convert::From<&Self>>::from(self), to);"),
@@ -90,6 +121,14 @@ pub fn implementation_of_foreign(foreign: &Foreign) -> String {
 pub const WORDS: usize = parcel::WORDS;
 
 pub fn encode(nested: &Nested, value: &str, at: usize) -> String {
+    let value = match nested.passed {
+        Passed::AsSlice => format!("stream::Lent(&{value}[..])"),
+        Passed::ByRef => format!("stream::Lent(&*{value})"),
+        Passed::AsDeref => format!("rt::borrow::ToOwned::to_owned({value})"),
+        Passed::AsOptionalDeref => format!("{value}.map(rt::borrow::ToOwned::to_owned)"),
+        // The last two are for parameters only.
+        Passed::ByValue | Passed::AsLent(_) | Passed::AsOptionalRef => value.to_string(),
+    };
     let rest: String = (1..WORDS).map(|k| put(at + k, &format!("parts[{k}]"))).collect();
     format!(
         "{{ let parts = stream::pack({value}, {}, &mut kept); {}{rest}}} ",
@@ -104,13 +143,17 @@ pub fn argument(a: &str, nested: &Nested) -> Argument {
         Passed::ByValue => a.to_string(),
         Passed::ByRef => format!("&{a}"),
         Passed::AsSlice => format!("&{a}[..]"),
-        // Inside the call, so that an operation that goes on after it can have the texts and what borrows them.
-        Passed::AsTexts => {
-            format!("&{a}.iter().map(rt::string::String::as_str).collect::<rt::vec::Vec<&str>>()[..]")
+        Passed::AsDeref => format!("&*{a}"),
+        Passed::AsOptionalDeref => format!("{a}.as_deref()"),
+        Passed::AsOptionalRef => format!("{a}.as_ref()"),
+        Passed::AsLent(lent) => {
+            let (made, passed) = lent.of(a);
+            passed(&made)
         }
     };
     let prepared = format!("let {a} = <{} as stream::Data>::get(&mut from);", nested.source);
-    Argument { declared: String::new(), prepared, passed, moves: false }
+    // Objects may be in it. And they all come out of one stream, in their order: none may wait for another argument.
+    Argument { declared: String::new(), prepared, passed, moves: true }
 }
 
 /// A struct or an enum in the view.
@@ -118,7 +161,7 @@ pub fn definition(krate: &Crate, definition: &Definition, own: Own<'_>) -> Strin
     let Definition { name, is_enum, variants, .. } = definition;
     let fields = |fields: &[(String, String, Data)]| {
         let one = |(name, _, data): &(String, String, Data)| {
-            format!(r#"{{"name": {}, "type": {}}}"#, string(name), data_use(data, own))
+            format!(r#"{{"name": {}, "type": {}}}"#, name_of(name), data_use(data, own))
         };
         list(fields.iter().map(one))
     };
@@ -127,10 +170,10 @@ pub fn definition(krate: &Crate, definition: &Definition, own: Own<'_>) -> Strin
     let key = format!(r#", "stream": true{recursive}{}"#, key_mark(krate, name));
     if !is_enum {
         let fields = fields(&variants[0].fields);
-        return format!(r#"{{"name": {}, "kind": "struct", "fields": {fields}{key}}}"#, string(own.plain(name)));
+        return format!(r#"{{"name": {}, "kind": "struct", "fields": {fields}{key}}}"#, name_of(own.plain(name)));
     }
     let variants = variants.iter().map(|v| variant(&v.name, fields(&v.fields)));
-    format!(r#"{{"name": {}, "kind": "enum", "variants": {}{key}}}"#, string(own.plain(name)), list(variants))
+    format!(r#"{{"name": {}, "kind": "enum", "variants": {}{key}}}"#, name_of(own.plain(name)), list(variants))
 }
 
 /// The type of a value in the view, where it is used.

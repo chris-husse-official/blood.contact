@@ -1,4 +1,4 @@
-// missing: type.struct.generic.public
+// missing: generics.rust_type
 namespace image_tests.images
 
 test "images::buffer::test::get_pixel_checked" { provide { image.Rust } {

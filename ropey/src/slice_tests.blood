@@ -669,17 +669,17 @@ test "slice::tests::line_01" {
         // "'s a fine day, isn't it?\nAren't you glad \
         //  we're alive?\nこんにちは、みん"
         let l0 = s.line(0)
-        assert l0.eq_text("'s a fine day, isn't it?\n")
+        assert l0.eq_str("'s a fine day, isn't it?\n")
         assert l0.len_bytes() == 25
         assert l0.len_chars() == 25
         assert l0.len_lines() == 2
         let l1 = s.line(1)
-        assert l1.eq_text("Aren't you glad we're alive?\n")
+        assert l1.eq_str("Aren't you glad we're alive?\n")
         assert l1.len_bytes() == 29
         assert l1.len_chars() == 29
         assert l1.len_lines() == 2
         let l2 = s.line(2)
-        assert l2.eq_text("こんにちは、みん")
+        assert l2.eq_str("こんにちは、みん")
         assert l2.len_bytes() == 24
         assert l2.len_chars() == 8
         assert l2.len_lines() == 1
@@ -692,8 +692,8 @@ test "slice::tests::line_02" {
         defer r.release()
         let s = r.slice(.Included(34), .Excluded(59))
         // "'s a fine day, isn't it?\n"
-        assert s.line(0).eq_text("'s a fine day, isn't it?\n")
-        assert s.line(1).eq_text("")
+        assert s.line(0).eq_str("'s a fine day, isn't it?\n")
+        assert s.line(1).eq_str("")
     }
 }
 
@@ -702,12 +702,12 @@ test "slice::tests::line_03" {
         let r = ropey.Rope.from_str("Hi\nHi\nHi\nHi\nHi\nHi\n")
         defer r.release()
         let s = r.slice(.Included(1), .Excluded(17))
-        assert s.line(0).eq_text("i\n")
-        assert s.line(1).eq_text("Hi\n")
-        assert s.line(2).eq_text("Hi\n")
-        assert s.line(3).eq_text("Hi\n")
-        assert s.line(4).eq_text("Hi\n")
-        assert s.line(5).eq_text("Hi")
+        assert s.line(0).eq_str("i\n")
+        assert s.line(1).eq_str("Hi\n")
+        assert s.line(2).eq_str("Hi\n")
+        assert s.line(3).eq_str("Hi\n")
+        assert s.line(4).eq_str("Hi\n")
+        assert s.line(5).eq_str("Hi")
     }
 }
 
@@ -716,7 +716,7 @@ test "slice::tests::line_04" {
         let r = ropey.Rope.from_str(SLICE_TEXT_LINES)
         defer r.release()
         let s = r.slice(.Included(43), .Excluded(43))
-        assert s.line(0).eq_text("")
+        assert s.line(0).eq_str("")
     }
 }
 
@@ -842,7 +842,7 @@ test "slice::tests::slice_01" {
         defer r.release()
         let s1 = r.slice(.Unbounded, .Unbounded)
         let s2 = s1.slice(.Unbounded, .Unbounded)
-        assert s2.eq_text(SLICE_TEXT)
+        assert s2.eq_str(SLICE_TEXT)
     }
 }
 
@@ -852,7 +852,7 @@ test "slice::tests::slice_02" {
         defer r.release()
         let s1 = r.slice(.Included(5), .Excluded(43))
         let s2 = s1.slice(.Included(3), .Excluded(25))
-        assert s2.eq_text(SLICE_TEXT[8..30])
+        assert s2.eq_str(SLICE_TEXT[8..30])
     }
 }
 
@@ -862,7 +862,7 @@ test "slice::tests::slice_03" {
         defer r.release()
         let s1 = r.slice(.Included(31), .Excluded(97))
         let s2 = s1.slice(.Included(7), .Excluded(64))
-        assert s2.eq_text(SLICE_TEXT[38..103])
+        assert s2.eq_str(SLICE_TEXT[38..103])
     }
 }
 
@@ -895,7 +895,7 @@ test "slice::tests::byte_slice_01" {
         defer r.release()
         let s1 = r.byte_slice(.Unbounded, .Unbounded)
         let s2 = s1.byte_slice(.Unbounded, .Unbounded)
-        assert s2.eq_text(SLICE_TEXT)
+        assert s2.eq_str(SLICE_TEXT)
     }
 }
 
@@ -905,7 +905,7 @@ test "slice::tests::byte_slice_02" {
         defer r.release()
         let s1 = r.byte_slice(.Included(50), .Excluded(118))
         let s2 = s1.byte_slice(.Included(3), .Excluded(25))
-        assert s2.eq_text(SLICE_TEXT[53..75])
+        assert s2.eq_str(SLICE_TEXT[53..75])
     }
 }
 
@@ -915,7 +915,7 @@ test "slice::tests::byte_slice_03" {
         defer r.release()
         let s1 = r.byte_slice(.Included(50), .Excluded(118))
         let s2 = s1.byte_slice(.Included(7), .Excluded(65))
-        assert s2.eq_text(SLICE_TEXT[57..115])
+        assert s2.eq_str(SLICE_TEXT[57..115])
     }
 }
 
@@ -971,8 +971,8 @@ test "slice::tests::eq_str_01" {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
         let slice = r.slice(.Unbounded, .Unbounded)
-        assert slice.eq_text(SLICE_TEXT)
-        assert slice.eq_text(SLICE_TEXT)
+        assert slice.eq_str(SLICE_TEXT)
+        assert ropey.RopeSlice.str_eq(SLICE_TEXT, slice)
     }
 }
 
@@ -981,8 +981,8 @@ test "slice::tests::eq_str_02" {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
         let slice = r.slice(.Included(0), .Excluded(20))
-        assert !slice.eq_text(SLICE_TEXT)
-        assert !slice.eq_text(SLICE_TEXT)
+        assert !slice.eq_str(SLICE_TEXT)
+        assert !ropey.RopeSlice.str_eq(SLICE_TEXT, slice)
     }
 }
 
@@ -993,8 +993,8 @@ test "slice::tests::eq_str_03" {
         r.remove(.Included(20), .Excluded(21))
         r.insert(20, "z")
         let slice = r.slice(.Unbounded, .Unbounded)
-        assert !slice.eq_text(SLICE_TEXT)
-        assert !slice.eq_text(SLICE_TEXT)
+        assert !slice.eq_str(SLICE_TEXT)
+        assert !ropey.RopeSlice.str_eq(SLICE_TEXT, slice)
     }
 }
 
@@ -1005,7 +1005,7 @@ test "slice::tests::eq_str_04" {
         let slice = r.slice(.Unbounded, .Unbounded)
         let s = SLICE_TEXT.clone()
         assert slice.eq_string(s.clone())
-        assert slice.eq_string(s.clone())
+        assert ropey.RopeSlice.string_eq(s.clone(), slice)
     }
 }
 
@@ -1089,7 +1089,7 @@ test "slice::tests::to_string_01" {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
         let slc = r.slice(.Unbounded, .Unbounded)
-        let s = slc.into_string()
+        let s = ropey.RopeSlice.string_from(slc)
         assert r.eq_string(s.clone())
         assert slc.eq_string(s.clone())
     }
@@ -1100,7 +1100,7 @@ test "slice::tests::to_string_02" {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
         let slc = r.slice(.Included(0), .Excluded(24))
-        let s = slc.into_string()
+        let s = ropey.RopeSlice.string_from(slc)
         assert slc.eq_string(s.clone())
     }
 }
@@ -1110,7 +1110,7 @@ test "slice::tests::to_string_03" {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
         let slc = r.slice(.Included(13), .Excluded(89))
-        let s = slc.into_string()
+        let s = ropey.RopeSlice.string_from(slc)
         assert slc.eq_string(s.clone())
     }
 }
@@ -1120,7 +1120,7 @@ test "slice::tests::to_string_04" {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
         let slc = r.slice(.Included(13), .Excluded(41))
-        let s = slc.into_string()
+        let s = ropey.RopeSlice.string_from(slc)
         assert slc.eq_string(s.clone())
     }
 }
@@ -1130,7 +1130,7 @@ test "slice::tests::to_cow_01" {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
         let s = r.slice(.Included(13), .Excluded(83))
-        let cow = s.into_cow()
+        let cow = ropey.RopeSlice.cow_from(s)
         assert s.eq_cow(cow)
     }
 }
@@ -1140,9 +1140,9 @@ test "slice::tests::to_cow_02" {
         let r = ropey.Rope.from_str(SLICE_TEXT)
         defer r.release()
         let s = r.slice(.Included(13), .Excluded(14))
-        let cow = s.into_cow()
+        let cow = ropey.RopeSlice.cow_from(s)
         // Make sure it's borrowed.
-        if !s.into_cow_borrows() { std.test.fail_msg("Small Cow conversions should result in a borrow.") }
+        if !s.cow_borrows() { std.test.fail_msg("Small Cow conversions should result in a borrow.") }
         assert s.eq_cow(cow)
     }
 }

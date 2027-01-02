@@ -1,0 +1,61 @@
+/// Numbers of 128 bits are two words.
+namespace rust_tests.values
+
+test "a u128 is a std.U128, everywhere" {
+    provide { rust.Rust } {
+        let (x, y): (std.U128, std.U128) = (std.U128 { hi: 3, lo: 5 }, std.U128.MAX)
+        assert rust.wide(x) == x && rust.wide(y) == y
+        assert rust.wide_maybe(.Some(y)) == .Some(y) && rust.wide_maybe(.None) is .None
+        assert rust.wide_pair((x, 1), [y, x, y]) == (1u8, x, [y, x, y])
+        let all: Vec<std.U128> = [x, y, y]
+        assert rust.wide_all(all) == all
+        assert rust.wide_lent(x, [y]) == [y, x]
+        assert rust.wide_asked(x, { _ => y }, { maybe => if maybe == .Some(y) { .Some(x) } else { .None } }) == .Some(x)
+        assert rust.wide_kept(x, y, { mut kept, got => let old = kept; kept = got; .Ok(old) }) == .Ok(y)
+        assert rust.wide_kept(x, y, { mut _, got => .Err(got) }) == .Err(x)
+        assert rust.wide_changed(x, { mut place => place = y }) == y
+        assert rust.wide_awaited(y) == y
+        let held = rust.wide_held(rust.WideHolder { one: x, some: .Some(y), all: [y, x] })
+        assert held.one == x && held.some == .Some(y) && held.all == [y, x]
+    }
+}
+
+test "an i128 is a std.I128, everywhere" {
+    provide { rust.Rust } {
+        let (x, y): (std.I128, std.I128) = (std.I128.from_i64(-7), std.I128.MIN)
+        assert rust.signed(x) == x && rust.signed(y) == y
+        assert rust.signed_maybe(.Some(y)) == .Some(y) && rust.signed_maybe(.None) is .None
+        assert rust.signed_pair((x, 1), [y, x, y]) == (1u8, x, [y, x, y])
+        let all: Vec<std.I128> = [x, y, y]
+        assert rust.signed_all(all) == all
+        assert rust.signed_lent(x, [y]) == [y, x]
+        assert rust.signed_asked(x, { _ => y }, { maybe => if maybe == .Some(y) { .Some(x) } else { .None } }) == .Some(x)
+        assert rust.signed_kept(x, y, { mut kept, got => let old = kept; kept = got; .Ok(old) }) == .Ok(y)
+        assert rust.signed_kept(x, y, { mut _, got => .Err(got) }) == .Err(x)
+        assert rust.signed_changed(x, { mut place => place = y }) == y
+        assert rust.signed_awaited(y) == y
+        let held = rust.signed_held(rust.SignedHolder { one: x, some: .Some(y), all: [y, x] })
+        assert held.one == x && held.some == .Some(y) && held.all == [y, x]
+    }
+}
+
+test "both sides mean the same number" {
+    provide { rust.Rust } {
+        assert rust.wide_text(std.U128.MAX, std.I128.MIN) == "${std.U128.MAX} ${std.I128.MIN}"
+        assert rust.wide_text(std.U128.from_u64(12), std.I128.from_i64(-34)) == "12 -34"
+        assert "${rust.wide_product(std.u64.MAX, 10)}" == "184467440737095516150"
+        assert rust.wide_sum([rust.WideRow { n: std.U128 { hi: 1, lo: 0 }, m: 2 }, rust.WideRow { n: std.U128 { hi: 2, lo: 1 }, m: 3 }]) == std.U128 { hi: 3, lo: 6 }
+        assert rust.wide_beside("text", std.U128.MAX) == ("text", std.U128.MAX)
+    }
+}
+
+test "numbers of 128 bits as keys" {
+    provide { rust.Rust } {
+        let given: Map<std.U128, std.I128> = Map.new()
+        given.insert(std.U128.MAX, std.I128.from_i64(1))
+        given.insert(std.U128.from_u64(4), std.I128.from_i64(-1))
+        let keys: Vec<std.I128> = []
+        rust.wide_keys(given).for_each({ key, _ => keys.push(key) })
+        assert keys == [std.I128.from_i64(-1), std.I128.from_i64(1)]
+    }
+}

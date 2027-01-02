@@ -21,7 +21,7 @@ test "tests/select_macro.rs - channel_through_channel" {
                             let oper1 = sel.send(s)
                             let oper = sel.select()
                             assert oper.index() == oper1
-                            assert (try oper.send(s, Link { next: new_r })) is .Ok(_)
+                            channel_port.ok(oper.send(s, Link { next: new_r }))
                         }
                         s.release()
                         s = new_s

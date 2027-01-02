@@ -9,6 +9,11 @@ export function load(crate, env = () => ({})) {
   let instance;
   const wasi = new WASI({ version: "preview1", returnOnExit: true });
   const imports = { ...wasi.getImportObject(), env: env(() => instance.exports) };
+  // That of `node` only works for a program.
+  imports.wasi_snapshot_preview1.clock_time_get = (_clock, _precision, at) => {
+    new DataView(instance.exports.memory.buffer).setBigUint64(at, process.hrtime.bigint(), true);
+    return 0;
+  };
   instance = new WebAssembly.Instance(module, imports);
   const { memory, __stack_pointer: stack } = instance.exports;
   const view = () => new DataView(memory.buffer);
@@ -16,6 +21,8 @@ export function load(crate, env = () => ({})) {
   return {
     view,
     memory,
+    /** The address of a static. */
+    global: (name) => instance.exports[name].value,
     /** The status of a call, and the `words` words of its result, unless it panicked. A `Reply` is written to an address. */
     call(name, words, ...args) {
       const top = stack.value;

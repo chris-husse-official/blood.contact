@@ -1,7 +1,7 @@
 //! `SparseSecondaryMap`, its iterators and entries, and what has no such name.
 
 use crate::keys::SavedKey;
-use crate::{DefaultKey, JsonError};
+use crate::DefaultKey;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 pub use std::iter::IntoIterator;
@@ -9,8 +9,9 @@ pub use std::ops::{Index, IndexMut};
 use upstream::sparse_secondary;
 
 #[cfg_attr(blood, blood::expose(
+    methods = [.., get_unchecked, get_unchecked_mut],
     traits = [Index, IndexMut, IntoIterator],
-    with = [get_disjoint_mut(N = 2), get_disjoint_mut(N = 3)],
+    with = [get_disjoint_mut(N = 2), get_disjoint_mut(N = 3), get_disjoint_unchecked_mut(N = 2)],
 ))]
 pub type SparseSecondaryMap<V: PartialEq> = upstream::SparseSecondaryMap<DefaultKey, V>;
 #[cfg_attr(blood, blood::expose)]
@@ -42,22 +43,6 @@ pub type SavedSparseSecondaryMap<V: Serialize + DeserializeOwned> = upstream::Sp
 #[cfg_attr(blood, blood::expose)]
 pub type SavedSparseSecondaryMapValues<'a, V: Serialize + DeserializeOwned> =
     sparse_secondary::Values<'a, SavedKey, V>;
-
-/// By hand: crate-serde.
-#[cfg_attr(blood, blood::visible)]
-pub fn sparse_to_json<V: Serialize + DeserializeOwned>(
-    map: &SavedSparseSecondaryMap<V>,
-) -> Result<String, JsonError> {
-    serde_json::to_string(map)
-}
-
-/// By hand: crate-serde.
-#[cfg_attr(blood, blood::visible)]
-pub fn sparse_from_json<V: Serialize + DeserializeOwned>(
-    text: &str,
-) -> Result<SavedSparseSecondaryMap<V>, JsonError> {
-    serde_json::from_str(text)
-}
 
 /// The same with another hasher, and with values that can be compared.
 #[cfg_attr(blood, blood::expose(traits = [Index], methods = [default, insert, len, iter, eq, index]))]

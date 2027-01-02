@@ -25,7 +25,7 @@ test "src/algo/steiner_tree.rs - algo::steiner_tree::steiner_tree (line 152)" {
         let tree = graph.steiner_tree(terminals)
         defer tree.release()
         let sum = 0i32
-        for weight in tree.edge_weights_() { sum += weight }
+        for weight in tree.edge_weights() { sum += weight }
         assert sum == 12
     }
 }

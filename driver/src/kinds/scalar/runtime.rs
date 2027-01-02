@@ -100,12 +100,20 @@ pub const STREAM: &str = r#"
             }
         }
 
-        impl Data for rt::time::Duration {
+        impl Data for rt::cmp::Ordering {
             fn put(&self, to: &mut Parcel) {
-                to.word(super::nanoseconds(self));
+                to.word(match self {
+                    rt::cmp::Ordering::Less => 0,
+                    rt::cmp::Ordering::Equal => 1,
+                    rt::cmp::Ordering::Greater => 2,
+                });
             }
             fn get(from: &mut Reader<'_>) -> Self {
-                super::duration(from.word())
+                match from.word() {
+                    0 => rt::cmp::Ordering::Less,
+                    1 => rt::cmp::Ordering::Equal,
+                    _ => rt::cmp::Ordering::Greater,
+                }
             }
         }
 
@@ -113,17 +121,11 @@ pub const STREAM: &str = r#"
             fn put(&self, _: &mut Parcel) {}
             fn get(_: &mut Reader<'_>) -> Self {}
         }
-"#;
 
-/// A `Duration` in one word.
-pub const TIMES: &str = r#"
-    /// Blood counts nanoseconds in an `i64`, which are 292 years.
-    fn nanoseconds(of: &rt::time::Duration) -> u64 {
-        rt::cmp::Ord::min(of.as_nanos(), i64::MAX as u128) as u64
-    }
-
-    /// No time is left where Blood's is negative, as in `end - now`.
-    fn duration(nanoseconds: u64) -> rt::time::Duration {
-        rt::time::Duration::from_nanos(rt::cmp::Ord::max(nanoseconds as i64, 0) as u64)
-    }
+        impl<T: ?Sized> Data for rt::marker::PhantomData<T> {
+            fn put(&self, _: &mut Parcel) {}
+            fn get(_: &mut Reader<'_>) -> Self {
+                rt::marker::PhantomData
+            }
+        }
 "#;

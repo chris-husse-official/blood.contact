@@ -1,8 +1,0 @@
-// missing: type.struct.borrowed.public
-namespace ratatui_tests.core.text
-
-test "ratatui_core::text::line::tests::centered" { provide { ratatui.Rust } {
-    let line = ratatui.prelude.Line.from_str("Hello, world!").centered()
-    defer line.release()
-    assert line.alignment == .Some(.Center)
-} }

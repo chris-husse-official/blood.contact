@@ -4,10 +4,10 @@ namespace channel_port
 test "tests/never.rs - smoke" {
     provide { crossbeam_channel.Rust } {
         {
-            let sel = crossbeam_channel.Select.new()
-            defer sel.release()
             let now1 = crossbeam_channel.never<i32>()
             defer now1.release()
+            let sel = crossbeam_channel.Select.new()
+            defer sel.release()
             let _ = sel.recv(now1)
             match (try sel.try_select()) {
                 .Ok(oper) => {
@@ -25,8 +25,8 @@ test "tests/never.rs - optional" {
         let (s, r) = crossbeam_channel.unbounded<i32>()
         defer s.release()
         defer r.release()
-        channel_port.ok(try s.send(1))
-        channel_port.ok(try s.send(2))
+        channel_port.ok(s.send(1))
+        channel_port.ok(s.send(2))
         let never1 = crossbeam_channel.never<i32>()
         defer never1.release()
         let chosen: Option<view crossbeam_channel.Receiver<i32>> = .Some(r)
@@ -64,10 +64,10 @@ test "tests/never.rs - tick_n" {
             {
                 let sel = crossbeam_channel.Select.new()
                 defer sel.release()
-                let _ = sel.recv_clock(r)
+                let _ = sel.recv_instant(r)
                 match (try sel.select_timeout(std.time.millis(500))) {
                     .Ok(oper) => {
-                        let _ = (try oper.recv_clock(r))
+                        let _ = (try oper.recv_instant(r))
                         step += 1
                     },
                     .Err(_) => { break },
@@ -75,7 +75,7 @@ test "tests/never.rs - tick_n" {
             }
             if step == 10 {
                 r.release()
-                r = crossbeam_channel.never_clock()
+                r = crossbeam_channel.never_instant()
             }
         }
         assert step == 10

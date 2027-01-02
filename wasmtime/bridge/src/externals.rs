@@ -1,16 +1,17 @@
 //! Modules and what instances export.
 
 use crate::{Context, Failure, Linker, Store};
-use upstream::{AsContext, AsContextMut, Mutability, Ref, RefType, Val, ValType};
+use upstream::{AsContextMut, Mutability, Ref, RefType, Val, ValType};
 
 #[cfg_attr(blood, blood::expose(with = [
     get_func(store = &mut Context), get_memory(store = &mut Context), get_global(store = &mut Context),
     get_table(store = &mut Context),
 ]))]
 pub use upstream::Instance;
-#[cfg_attr(blood, blood::expose(traits = [MemoryIn], with = [
+#[cfg_attr(blood, blood::expose(with = [
     new(store = &mut Context), ty(store = &Context), read(store = &Context), write(store = &mut Context),
     size(store = &Context), data_size(store = &Context), grow(store = &mut Context),
+    data(store = &Context),
 ]))]
 pub use upstream::Memory;
 #[cfg_attr(blood, blood::expose(traits = [GlobalIn], with = [ty(store = &Context)]))]
@@ -31,8 +32,7 @@ pub enum Value {
     I64(i64),
     F32(f32),
     F64(f64),
-    /// The lower half and the upper one.
-    V128(u64, u64),
+    V128(u128),
     Null,
     /// A reference that is not null.
     Reference,
@@ -81,7 +81,7 @@ impl From<&Val> for Value {
             Val::I64(x) => Value::I64(*x),
             Val::F32(bits) => Value::F32(f32::from_bits(*bits)),
             Val::F64(bits) => Value::F64(f64::from_bits(*bits)),
-            Val::V128(x) => Value::V128(x.as_u128() as u64, (x.as_u128() >> 64) as u64),
+            Val::V128(x) => Value::V128(x.as_u128()),
             Val::FuncRef(None) | Val::ExternRef(None) | Val::AnyRef(None) | Val::ExnRef(None) | Val::ContRef(None) => Value::Null,
             _ => Value::Reference,
         }
@@ -96,7 +96,7 @@ impl Value {
             Value::I64(x) => Val::I64(x),
             Value::F32(x) => Val::F32(x.to_bits()),
             Value::F64(x) => Val::F64(x.to_bits()),
-            Value::V128(low, high) => Val::V128((u128::from(low) | u128::from(high) << 64).into()),
+            Value::V128(x) => Val::V128(x.into()),
             Value::Null => match ty {
                 ValType::Ref(ty) => Val::null_ref(ty.heap_type()),
                 _ => upstream::bail!("a null where {ty} is wanted"),
@@ -197,36 +197,11 @@ pub fn define<T: 'static>(linker: &mut Linker<T>, store: &Store<T>, module: &str
     Ok(())
 }
 
-/// `Linker::alias`. By hand: lent-generic-object.
-#[cfg_attr(blood, blood::visible)]
-pub fn alias<T: 'static>(linker: &mut Linker<T>, module: &str, name: &str, as_module: &str, as_name: &str) -> Result<(), Failure> {
-    linker.alias(module, name, as_module, as_name)?;
-    Ok(())
-}
-
-/// `Linker::allow_shadowing`. By hand: lent-generic-object.
-#[cfg_attr(blood, blood::visible)]
-pub fn allow_shadowing<T: 'static>(linker: &mut Linker<T>, allow: bool) {
-    linker.allow_shadowing(allow);
-}
-
 /// `Linker::instance`. By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn define_instance<T: 'static>(linker: &mut Linker<T>, store: &mut Store<T>, name: &str, instance: Instance) -> Result<(), Failure> {
     linker.instance(store, name, instance)?;
     Ok(())
-}
-
-/// `Memory::data`, which takes what its result borrows by value. By hand: other-instances.
-pub trait MemoryIn {
-    /// A view of the whole memory: nothing can run while it lives.
-    fn bytes<'c, T: 'static>(&self, context: &'c Context<'_, T>) -> &'c [u8];
-}
-
-impl MemoryIn for Memory {
-    fn bytes<'c, T: 'static>(&self, context: &'c Context<'_, T>) -> &'c [u8] {
-        self.data(context.as_context())
-    }
 }
 
 /// `Global::new`. By hand: other-instances.

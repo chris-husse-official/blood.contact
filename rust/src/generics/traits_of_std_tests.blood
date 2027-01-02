@@ -1,0 +1,71 @@
+/// Bounds with traits of Rust's `std` that Blood has no counterpart of: types of Blood have them by a trait of the crate.
+namespace rust_tests.generics
+
+@derive(std.Eq)
+struct Goals { home: u8, notes: Vec<str> }
+
+impl std.Default for Goals { fn default() -> Self { Goals { home: 0, notes: [] } } }
+
+impl rust.Points for Goals {
+    fn and(move this: Self, move other: Self) -> Self {
+        let notes = this.notes.clone()
+        notes.append_cloned(other.notes)
+        Goals { home: this.home + other.home, notes }
+    }
+    fn without(this: Self) -> Self { Goals { home: 0, notes: this.notes.clone() } }
+    fn worth(this: Self) -> u8 { this.home }
+    fn digits(this: Self) -> str { "${this.home}a" }
+}
+
+/// One word, and without a default.
+@derive(std.Eq)
+struct Laps { n: u32 }
+
+impl rust.Points for Laps {
+    fn and(move this: Self, move other: Self) -> Self { Laps { n: this.n + other.n } }
+    fn without(this: Self) -> Self { Laps { n: 1 } }
+    fn worth(this: Self) -> u8 { this.n.to_u8() }
+    fn digits(this: Self) -> str { "${this.n}" }
+}
+
+fn goals(home: u8, note: str) -> Goals { Goals { home, notes: [note.clone()] } }
+
+test "a sum of values of blood" {
+    provide { rust.Rust } {
+        assert rust.points_sum<Goals>([goals(1, "a"), goals(2, "b")]) == Goals { home: 3, notes: ["a", "b"] }
+        assert rust.points_sum<Goals>([]) == Goals { home: 0, notes: [] }
+    }
+}
+
+test "operators of rust on values of blood" {
+    provide { rust.Rust } {
+        assert rust.points_back(goals(5, "a"), goals(2, "b")) == Goals { home: 2, notes: ["a", "b"] }
+        assert rust.points_back(Laps { n: 5 }, Laps { n: 2 }) == Laps { n: 3 }
+    }
+}
+
+test "values of blood next to a number of rust" {
+    provide { rust.Rust } {
+        assert rust.points_above<Laps>([Laps { n: 3 }, Laps { n: 9 }, Laps { n: 200 }], 4) == [Laps { n: 9 }]
+        assert rust.points_above<Goals>([goals(3, "a"), goals(9, "b")], 9) == [goals(9, "b")]
+    }
+}
+
+test "values of blood in other bases" {
+    provide { rust.Rust } {
+        assert rust.points_hex<Goals>([goals(3, ""), goals(12, "")]) == "0x003a at 3a, 0x012a at 12a"
+    }
+}
+
+test "a container that adds values of blood up" {
+    provide { rust.Rust } {
+        let tally = rust.TallyOf.new<Goals>()
+        defer tally.release()
+        assert tally.total() is .None && tally.is_below(0)
+        tally.add(goals(3, "a"))
+        tally.add(goals(4, "b"))
+        let assert .Some(total) = tally.total()
+        assert total == Goals { home: 7, notes: ["a", "b"] }
+        assert !tally.is_below(7) && tally.is_below(8)
+    }
+}

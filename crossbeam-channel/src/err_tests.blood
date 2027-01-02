@@ -7,7 +7,7 @@ test "crossbeam-channel/src/err.rs - err::SendError<T>::into_inner (line 137)" {
         let (s, r) = crossbeam_channel.unbounded<str>()
         defer s.release()
         r.release()
-        if crossbeam_channel.send_back(s, "foo") is .Some(err) { assert err == "foo" }
+        if s.send("foo") is .Err(back) { assert back.f0 == "foo" }
     }
 }
 
@@ -17,7 +17,7 @@ test "crossbeam-channel/src/err.rs - err::TrySendError<T>::into_inner (line 185)
         let (s, r) = crossbeam_channel.bounded<str>(0)
         defer s.release()
         defer r.release()
-        if crossbeam_channel.try_send_back(s, "foo") is .Some((_, err)) { assert err == "foo" }
+        if s.try_send("foo") is .Err(.Full(err) | .Disconnected(err)) { assert err == "foo" }
     }
 }
 
@@ -27,6 +27,6 @@ test "crossbeam-channel/src/err.rs - err::SendTimeoutError<T>::into_inner (line 
         let (s, r) = crossbeam_channel.unbounded<str>()
         defer s.release()
         defer r.release()
-        if crossbeam_channel.send_timeout_back(s, "foo", std.time.seconds(1)) is .Some((_, err)) { assert err == "foo" }
+        if s.send_timeout("foo", std.time.seconds(1)) is .Err(.Timeout(err) | .Disconnected(err)) { assert err == "foo" }
     }
 }

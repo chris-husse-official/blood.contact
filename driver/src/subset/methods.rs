@@ -4,6 +4,8 @@ use super::function::Called;
 use super::instances::Offered;
 use super::{Collector, Function, NOT_LISTED, Skipped};
 use crate::erased;
+use crate::given;
+use crate::kinds::object::fields::OpenField;
 use crate::marks::{self, ExposedType, Methods};
 use crate::{reader, reasons};
 use crate::traits::{self, Method, TraitMethod};
@@ -12,7 +14,7 @@ use rustc_middle::ty::{self, TyCtxt};
 use rustc_span::{Span, Symbol};
 
 /// A method from a trait of the standard library, and the one in the `impl`, or why Blood cannot have it.
-type OfStd<'tcx> = (&'static TraitMethod, Result<Method<'tcx>, String>);
+pub(super) type OfStd<'tcx> = (&'static TraitMethod, Result<Method<'tcx>, String>);
 
 /// What a method that cannot cross does.
 enum Otherwise {
@@ -41,6 +43,17 @@ fn is_hidden(tcx: TyCtxt<'_>, method: DefId) -> bool {
     tcx.is_doc_hidden(method) || tcx.is_doc_hidden(tcx.parent(method))
 }
 
+/// Why Blood gets the method of a type of another crate only if the mark names it, if that is so.
+pub(super) fn why_to_be_named(tcx: TyCtxt<'_>, method: DefId) -> Option<&'static str> {
+    if is_hidden(tcx, method) {
+        return Some(reasons::HIDDEN);
+    }
+    let is_unsafe = tcx.def_kind(method).is_fn_like()
+        && tcx.fn_sig(method).skip_binder().safety().is_unsafe()
+        && !tcx.codegen_fn_attrs(method).safe_target_features;
+    is_unsafe.then(reasons::unsafe_to_be_named)
+}
+
 impl<'tcx> Collector<'_, 'tcx> {
     pub fn methods(&mut self, t: &ExposedType) -> Vec<Function> {
         if let Methods::None = t.methods {
@@ -53,11 +66,21 @@ impl<'tcx> Collector<'_, 'tcx> {
         let of_std = self.offered_by_std(t);
         let methods = self.offered(t, &of_std);
         self.scope = t.elements.clone();
-        self.check_listed(t, &methods, &of_std);
+        let of_fields = self.open_fields(t);
+        self.check_listed(t, &methods, &of_std, &of_fields);
         let no_self = self.why_no_self(t);
         let mut functions = Vec::new();
         for some in of_std {
             functions.extend(self.method_of_std(t, some, &methods, no_self.as_ref()));
+        }
+        for field in of_fields {
+            // What a trait of std gives, as `hash`, has its name before a field.
+            if functions.iter().any(|f: &Function| f.name == field.name) {
+                let reason = "the type has another method with the name of this one".into();
+                self.skipped.push(Skipped::new(format!("{}::{}", t.name, field.name), reason));
+                continue;
+            }
+            functions.extend(self.method_of_field(t, field, &methods));
         }
         let (names, mut left_out) = (methods.iter().map(|some| some.name).collect::<Vec<_>>(), LeftOut::default());
         for (i, some) in methods.into_iter().enumerate() {
@@ -84,7 +107,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 
     /// The methods that the type has by itself and from the traits that its mark names. One from a trait gets a `_` if its
     /// name is taken. An import offers every trait, and `of_std` are the methods that Blood has in another way.
-    fn offered(&mut self, t: &ExposedType, of_std: &[OfStd<'tcx>]) -> Vec<Offered<'tcx>> {
+    pub(super) fn offered(&mut self, t: &ExposedType, of_std: &[OfStd<'tcx>]) -> Vec<Offered<'tcx>> {
         let tcx = self.tcx;
         let mut methods = self.own_methods(t);
         if self.import.is_some() {
@@ -138,10 +161,18 @@ impl<'tcx> Collector<'_, 'tcx> {
     }
 
     /// Reports the methods in the list of the mark that are not there.
-    fn check_listed(&self, t: &ExposedType, methods: &[Offered<'tcx>], of_std: &[OfStd<'tcx>]) {
-        let Methods::Listed(names) = &t.methods else { return };
+    fn check_listed(
+        &self,
+        t: &ExposedType,
+        methods: &[Offered<'tcx>],
+        of_std: &[OfStd<'tcx>],
+        of_fields: &[OpenField<'tcx>],
+    ) {
+        let names = t.methods.names();
         let has = |name: Symbol| {
-            methods.iter().any(|m| m.name == name) || of_std.iter().any(|(m, _)| m.name == name.as_str())
+            methods.iter().any(|m| m.name == name)
+                || of_std.iter().any(|(m, _)| m.name == name.as_str())
+                || of_fields.iter().any(|field| field.name == name.as_str())
         };
         for name in names.iter().filter(|n| !has(n.name)) {
             let message = format!(
@@ -160,34 +191,66 @@ impl<'tcx> Collector<'_, 'tcx> {
         methods: &[Offered<'tcx>],
         no_self: Option<&String>,
     ) -> Option<Function> {
-        let item = format!("{}::{}", t.name, of_trait.name);
+        let listed = self.asked_for(t, of_trait.name, methods)?;
+        let function = implemented.and_then(|implemented| {
+            let has_self = self.tcx.associated_item(implemented.0).is_method();
+            match no_self.filter(|_| has_self && listed.is_none()) {
+                Some(why) => Err(why.clone()),
+                None => self.function(implemented, Some(t), Called::ByTrait(of_trait)),
+            }
+        });
+        self.or_reported(t, of_trait.name, function, listed)
+    }
+
+    /// The same for what it can do with a field.
+    fn method_of_field(
+        &mut self,
+        t: &ExposedType,
+        field: OpenField<'tcx>,
+        methods: &[Offered<'tcx>],
+    ) -> Option<Function> {
+        let (name, listed) = (field.name.clone(), self.asked_for(t, &field.name, methods)?);
+        let function = self.open_field(t, field).map_err(|why| erased::readable(why, &self.scope));
+        self.or_reported(t, &name, function, listed)
+    }
+
+    /// Whether Blood gets what the driver offers as `name`, and where the mark lists it, if it does.
+    fn asked_for(&mut self, t: &ExposedType, name: &str, methods: &[Offered<'tcx>]) -> Option<Option<Span>> {
+        let item = format!("{}::{name}", t.name);
         let listed = match &t.methods {
-            Methods::Listed(names) => match names.iter().find(|n| n.name.as_str() == of_trait.name) {
+            Methods::Listed(names) => match names.iter().find(|n| n.name.as_str() == name) {
                 Some(name) => Some(name.span),
                 None => {
                     self.skipped.push(Skipped::new(item, NOT_LISTED.into()));
                     return None;
                 }
             },
+            Methods::Beside(_) => t.methods.named(name).map(|name| name.span),
             Methods::All | Methods::Possible | Methods::None => None,
         };
-        if methods.iter().any(|m| m.name.as_str() == of_trait.name) {
-            // Then this is the one that the list means, too.
-            let reason = "the type has a method of its own with the name of this one from a trait".into();
-            self.skipped.push(Skipped::new(item, reason));
+        if methods.iter().any(|m| m.name.as_str() == name) {
+            // Then this is the one that the list means, too. In an import somebody who looks for the name has found it.
+            if !reasons::is_import() {
+                let reason = "the type has a method of its own with the name of this one".into();
+                self.skipped.push(Skipped::new(item, reason));
+            }
             return None;
         }
         if let Some(reason) = self.ruled_out(&item) {
             self.skipped.push(Skipped::new(item, reason));
             return None;
         }
-        let function = implemented.and_then(|implemented| {
-            let has_self = self.tcx.associated_item(implemented.0).is_method();
-            match no_self.filter(|_| has_self) {
-                Some(why) => Err(why.clone()),
-                None => self.function(implemented, Some(t), Called::ByTrait(of_trait)),
-            }
-        });
+        Some(listed)
+    }
+
+    fn or_reported(
+        &mut self,
+        t: &ExposedType,
+        name: &str,
+        function: Result<Function, String>,
+        listed: Option<Span>,
+    ) -> Option<Function> {
+        let item = format!("{}::{name}", t.name);
         match (function, listed) {
             (Ok(function), _) => return Some(function),
             (Err(why), Some(span)) => {
@@ -209,15 +272,25 @@ impl<'tcx> Collector<'_, 'tcx> {
         left_out: &mut LeftOut,
     ) -> Option<Function> {
         let (tcx, item) = (self.tcx, format!("{}::{name}", t.name));
-        let no_self = no_self.filter(|_| method.is_method());
+        let no_self = no_self.filter(|_| method.is_method() && t.methods.named(name.as_str()).is_none());
         let with = t.with.iter().find(|with| {
-            method.name() == with.method.name && (name == with.method.name || name == with.name())
+            let is_own = tcx.trait_of_assoc(method.def_id).is_none();
+            method.name() == with.method.name && (is_own && name == with.method.name || name == with.name())
         });
         let args = args.map_err(|why| with.map_or(why, |with| self.why_not_with(with)));
+        let taken = if of.behind == 0 && of.other.is_none() && method.is_method() { self.owner_with(t, method.def_id) } else { None };
+        let (named, to_be_named) = (t.methods.named(name.as_str()), why_to_be_named(tcx, method.def_id));
+        let fix = "Take it out of `methods`, and write a free function around it if Blood needs it";
         let otherwise = match (with, &t.methods) {
             (Some(with), _) => Otherwise::Error(with.method.span, "Take it out of `with`"),
             (None, Methods::All) if marks::is_marked(tcx, method.def_id, "skip") => {
                 self.skipped.push(Skipped::new(item, "marked `blood::skip`".into()));
+                return None;
+            }
+            (None, Methods::Beside(_)) if named.is_some() => Otherwise::Error(named.expect("it has been looked at").span, fix),
+            (None, Methods::All | Methods::Possible | Methods::Beside(_)) if taken.is_some() => {
+                let owner = taken.expect("it has been looked at");
+                self.skipped.push(Skipped::new(item, format!("it is a method of `{owner}`, which it takes as `self`")));
                 return None;
             }
             (None, Methods::All) => {
@@ -225,18 +298,15 @@ impl<'tcx> Collector<'_, 'tcx> {
                 Otherwise::Error(tcx.def_span(method.def_id), fix)
             }
             (None, Methods::Possible) if self.import.is_some() && is_internal(tcx, method) => return None,
-            (None, Methods::Possible) if is_hidden(tcx, method.def_id) => {
-                let reason = "the crate hides it from its documentation".into();
-                left_out.skipped.push(Skipped::new(item, reason));
+            (None, Methods::Possible | Methods::Beside(_)) if to_be_named.is_some() => {
+                left_out.skipped.push(Skipped::new(item, to_be_named.expect("it has been looked at").into()));
                 return None;
             }
-            (None, Methods::Possible | Methods::None) => Otherwise::Note,
+            (None, Methods::Possible | Methods::Beside(_) | Methods::None) => Otherwise::Note,
+            // Nobody can list what the driver has added.
+            (None, Methods::Listed(_)) if given::is_way(tcx, method.def_id) => Otherwise::Note,
             (None, Methods::Listed(names)) => match names.iter().find(|n| n.name == name) {
-                Some(name) => {
-                    let fix =
-                        "Take it out of `methods`, and write a free function around it if Blood needs it";
-                    Otherwise::Error(name.span, fix)
-                }
+                Some(name) => Otherwise::Error(name.span, fix),
                 None => {
                     self.skipped.push(Skipped::new(item, NOT_LISTED.into()));
                     return None;
@@ -246,16 +316,11 @@ impl<'tcx> Collector<'_, 'tcx> {
         let function = match no_self.cloned().or(self.ruled_out(&item)) {
             Some(why) => Err(why),
             None => {
-                let is_serde = self.asks_serde(method.def_id);
                 let function = args.and_then(|args| {
                     // Its own type parameters come after those of the type.
-                    if !is_serde {
-                        let own = erased::new_parameters(tcx, method.def_id, args, t.elements.len());
-                        self.scope.extend(own.into_iter().map(|name| match self.import {
-                            // The type has the names of its definition, and an `impl` can have others.
-                            Some(_) if t.elements.contains(&name) => Symbol::intern(&format!("{name}2")),
-                            _ => name,
-                        }));
+                    if !self.has_serde_values(method.def_id, args) {
+                        let own = erased::new_parameters(tcx, method.def_id, args, &self.scope);
+                        self.scope.extend(own);
                     }
                     self.function((method.def_id, args), Some(t), Called::Method { name, of })
                 });
@@ -283,7 +348,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 
     /// Says which methods Blood does not get although nobody has said so. Whoever imports a crate finds them in the view.
     fn note(&self, t: &ExposedType, left_out: &[Skipped]) {
-        if left_out.is_empty() || self.import.is_some() {
+        // Nobody has asked for more than what such a type is.
+        if left_out.is_empty() || t.is_given || self.import.is_some() {
             return;
         }
         let message = format!("Blood does not get these methods of `{}`", t.name);
@@ -298,7 +364,7 @@ impl<'tcx> Collector<'_, 'tcx> {
     fn why_no_self(&self, t: &ExposedType) -> Option<String> {
         let ty = t.ty(self.tcx);
         // Nobody can list a method for an import, so all are there.
-        let is_possible = matches!(t.methods, Methods::Possible) && self.import.is_none();
+        let is_possible = matches!(t.methods, Methods::Possible | Methods::Beside(_)) && self.import.is_none();
         if !is_possible || self.is_fixed_size(ty) || self.objects.contains_key(&self.erased(ty)) {
             return None;
         }

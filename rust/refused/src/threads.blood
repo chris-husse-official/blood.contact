@@ -29,6 +29,11 @@ fn change_in_two_threads(mut m: rust.Meter) needs { rust.Rust, std.tasks.Tasks }
     let _ = all { m.rename("a"), m.rename("b") } // refused: worker_violation
 }
 
+/// Also if only one of them has it, and the `scope` waits for that: nothing says so to the one who has lent it.
+fn change_in_one_fork(mut m: rust.Meter) needs { rust.Rust, std.tasks.Tasks } {
+    scope { fork { m.rename("a") }.join_ok() } // refused: worker_violation
+}
+
 fn change_in_workers(mut m: rust.Meter) needs { rust.Rust, std.tasks.Tasks } {
     std.tasks.par_for([1u64, 2, 3], { _ => m.rename("a") }) // refused: worker_violation
 }

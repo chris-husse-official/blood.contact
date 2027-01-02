@@ -1,25 +1,17 @@
 # The tests of arrayvec that do not pass from Blood, and why.
 
 [[gap]]
-gap = "errors-that-borrow"
-stops = ["no method `.element` on `arrayvec.CapacityError`"]
-tests = [
-    "src/array_string.rs - array_string::ArrayString<CAP>::try_push_str (line 270)",
-]
-
-[[gap]]
-gap = "ends-and-clone"
+gap = "arrays-of-ends"
 stops = [
-    "`arrayvec.IntoIter3.duplicate` requires `Discard`",
-    # Nothing takes the values out of an array of a fixed length, if each has to be ended.
-    "no method `.drain_with` on `[arrayvec_port.tests.Bump; 3]`",
+    "linear value must be consumed before scope exit",
+    "borrowed view (borrowed at expr",
 ]
 tests = [
     "tests/tests.rs - test_drop",
 ]
 
 [[gap]]
-gap = "debug-text"
+gap = "borsh"
 stops = [
     "no method `.to_debug` on `arrayvec.IntoIter3<i32>`",
     "no method `.to_debug` on `arrayvec.IntoIter2<arrayvec_port.tests.Cell>`",
@@ -29,15 +21,9 @@ tests = [
 ]
 
 [[gap]]
-gap = "unsafe-functions"
-stops = [
-    "no method `.push_unchecked`",
-    "no method `.spare_capacity_mut`",
-    "no method `.set_len`",
-]
+gap = "uninitialized"
+stops = ["no method `.spare_capacity_mut`"]
 tests = [
-    "src/array_string.rs - array_string::ArrayString<CAP> (line 697)",
-    "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::push_unchecked (line 218)",
     "src/arrayvec.rs - arrayvec::ArrayVec<T,CAP>::spare_capacity_mut (line 552)",
 ]
 

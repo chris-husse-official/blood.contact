@@ -155,3 +155,23 @@ test "a list of objects that has a name" {
         assert back.len() == 2
     }
 }
+
+test "what a method of a trait takes is picked" {
+    provide { rust.Rust } {
+        let wall = rust.WallOf.new<str>()
+        defer wall.release()
+        assert wall.mount_retry("a place with a long name of its own", rust.Retry.new(3)) == 1
+        assert wall.mount_timeout("b", rust.Timeout { millis: 250 }) == 2
+        assert wall.at(0) is .Some(first) && first.0 == "a place with a long name of its own" && first.1 == "retry 3"
+        assert wall.at(1) is .Some(second) && second.0 == "b" && second.1 == "timeout 250"
+        assert wall.name_of(rust.Timeout { millis: 1 }) == "timeout 1"
+
+        let gate = rust.GateOf.new<u64>()
+        defer gate.release()
+        assert gate.mount_u8_retry(1, rust.Retry.new(1)) == 1 && gate.mount_string_timeout("two", rust.Timeout { millis: 2 }) == 2
+        let retry = rust.Retry.new(9)
+        defer retry.release()
+        assert gate.name_of_u8(retry) == "retry 9" && gate.name_of_string(retry) == "retry 9"
+        assert gate.names() == ["1: retry 1", "two: timeout 2"]
+    }
+}

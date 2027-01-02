@@ -5,11 +5,11 @@
 //! |---|---|
 //! | scalar, `char` | one word, sign-extended or as its bits |
 //! | `Duration` | one word, the nanoseconds |
-//! | `String` | its length; the bytes go to the texts |
+//! | `String`, `Box<str>` | its length; the bytes go to the texts |
 //! | struct, tuple, array | its parts in order |
-//! | enum, `Option`, `Result` | the number of the variant, then the parts of that one only |
+//! | enum, `Option`, `Result`, `Bound`, `Ordering` | the number of the variant, then the parts of that one only |
 //! | `Box` | what is in it |
-//! | list, set | its length, then the elements |
+//! | list, set, `Box<[T]>` | its length, then the elements |
 //! | map | its length, then each key and its value |
 //! | list of numbers or of structs that both languages lay out like C | its length, then the elements as Rust has them, filled up to a whole word |
 //!
@@ -30,7 +30,7 @@ mod stack;
 
 pub use self::stack::{margin, recursive};
 
-use crate::kinds::data::make as data;
+use crate::kinds::{data::make as data, os_text::make as os_text};
 use crate::subset::{Crate, Definition, Foreign};
 use crate::view::string;
 use crate::wrappers::extern_function;
@@ -47,7 +47,11 @@ pub fn module(definitions: &[Definition], foreign: &[Foreign]) -> String {
     }
     definitions.iter().for_each(|d| source += &data::implementation(d));
     foreign.iter().for_each(|f| source += &data::implementation_of_foreign(f));
-    source + "    }\n"
+    source += "    }\n";
+    if foreign.iter().any(|f| matches!(f, Foreign::OsText { .. })) {
+        source += os_text::SOURCE;
+    }
+    source
 }
 
 /// The wrappers that the view names for all streams.

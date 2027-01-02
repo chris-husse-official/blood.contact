@@ -92,7 +92,7 @@ test "tests/lib.rs - replace::no_expand1" {
     provide { regex.Rust } {
         let re = regex.Regex.new(r"([^ ]+)[ ]+([^ ]+)")?
         defer re.release()
-        assert re.replace_no_expand("w1 w2", "$$2 $$1") == "$$2 $$1"
+        assert re.replace_no_expand("w1 w2", regex.NoExpand.new("$$2 $$1")) == "$$2 $$1"
     }
 }
 
@@ -100,7 +100,7 @@ test "tests/lib.rs - replace::no_expand2" {
     provide { regex.Rust } {
         let re = regex.Regex.new(r"([^ ]+)[ ]+([^ ]+)")?
         defer re.release()
-        assert re.replace_no_expand("w1 w2", "$$$$1") == "$$$$1"
+        assert re.replace_no_expand("w1 w2", regex.NoExpand.new("$$$$1")) == "$$$$1"
     }
 }
 
@@ -108,7 +108,7 @@ test "tests/lib.rs - replace::closure_returning_reference" {
     provide { regex.Rust } {
         let re = regex.Regex.new(r"([0-9]+)")?
         defer re.release()
-        assert re.replace_by("age: 26", { captures => captures.index_usize(1)[0..1].clone() }) == "age: 2"
+        assert re.replace_fn_mut("age: 26", { captures => captures.index_usize(1)[0..1].clone() }) == "age: 2"
     }
 }
 
@@ -116,7 +116,7 @@ test "tests/lib.rs - replace::closure_returning_value" {
     provide { regex.Rust } {
         let re = regex.Regex.new(r"[0-9]+")?
         defer re.release()
-        assert re.replace_by("age: 26", { _ => "Z" }) == "age: Z"
+        assert re.replace_fn_mut("age: 26", { _ => "Z" }) == "age: Z"
     }
 }
 

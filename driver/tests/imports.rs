@@ -395,25 +395,25 @@ fn a_name_for_one_form() {
 #[test]
 fn types_of_std() {
     let source = "
-        use std::{num::NonZeroUsize, sync::Arc, time::{Duration, SystemTime}};
-        pub fn room(x: NonZeroUsize) -> usize { x.get() }
-        pub fn shared(x: Arc<String>) -> usize { x.len() }
-        pub fn at(x: SystemTime) -> SystemTime { x }
+        use std::{alloc::Layout, num::NonZeroU128, sync::Weak, time::Duration};
+        pub fn room(x: NonZeroU128) -> u128 { x.get() }
+        pub fn shared(x: Weak<String>) -> usize { x.strong_count() }
+        pub fn at(x: Layout) -> Layout { x }
         pub fn later(x: Duration, of: String) -> Duration { drop(of); x }
         pub fn read() -> Result<u8, std::io::Error> { Ok(1) }";
-    let all = good(&[("first", source), ("second", "pub fn more(x: std::num::NonZeroUsize) -> usize { x.get() }")], "");
-    for name in ["NonZeroUsize.new", "NonZeroUsize.get", "room", "at", "later", "read"] {
+    let all = good(&[("first", source), ("second", "pub fn more(x: std::num::NonZeroU128) -> u128 { x.get() }")], "");
+    for name in ["NonZeroU128.new", "NonZeroU128.get", "room", "at", "later", "read"] {
         assert!(all.has("first", name), "no `{name}`: {:?}", all.skipped("first"));
     }
-    assert_eq!(all.why("first", "shared"), "takes a `Arc<String>`, which has no name in Blood");
-    for name in ["SystemTime", "Error"] {
+    assert_eq!(all.why("first", "shared"), "takes a `std::sync::Weak<String>`, which has no name in Blood");
+    for name in ["Layout", "Error"] {
         assert!(all.types("first").contains(&name), "{:?}", all.types("first"));
     }
     assert!(!all.types("first").contains(&"Duration") && !all.types("first").contains(&"String"));
     // One type for all crates.
     assert!(all.types("second").is_empty(), "{:?}", all.types("second"));
     let taken = &all.function("second", "more")["params"].list()[0]["type"];
-    assert_eq!((taken["crate"].str(), taken["name"].str()), ("first", "NonZeroUsize"));
+    assert_eq!((taken["crate"].str(), taken["name"].str()), ("first", "NonZeroU128"));
 }
 
 const BACK: &str = "pub struct Thing(u8); impl Thing { pub fn new() -> Thing { Thing(1) } pub fn get(&self) -> u8 { self.0 } }";
@@ -501,25 +501,25 @@ fn a_crate_to_add_has_the_name_of_its_package() {
 fn one_refusal_stops_nothing() {
     let source = "
         pub trait Pixel { fn of(&self) -> u8; }
-        pub fn bad(x: i128) -> i128 { x }
+        pub fn bad(x: &'static dyn std::any::Any) -> &'static dyn std::any::Any { x }
         pub fn show(x: impl Pixel) -> u8 { x.of() }
         pub async fn later() -> u8 { 1 }
-        pub struct Pair<T> { pub a: T, pub b: T }
-        pub fn pair(x: Pair<u8>) -> u8 { x.a }
+        pub struct Pair<const N: usize>([u8; N]);
+        pub fn pair(x: Pair<2>) -> u8 { x.0[0] }
         pub fn good(x: u8) -> u8 { x }
         pub struct Good(u8);
-        impl Good { pub fn new() -> Good { Good(1) } pub fn wide(&self) -> i128 { 1 } }";
+        impl Good { pub fn new() -> Good { Good(1) } pub fn wide(&self) -> &'static dyn std::any::Any { &1u8 } }";
     let all = good(&[("mixed", source)], "");
     for name in ["good", "Good.new"] {
         assert!(all.has("mixed", name), "{:?}", all.functions("mixed"));
     }
-    assert!(all.why("mixed", "bad").contains("i128"));
-    assert!(all.why("mixed", "Good::wide").contains("i128"));
+    assert!(all.why("mixed", "bad").contains("dyn std::any::Any"));
+    assert!(all.why("mixed", "Good::wide").contains("dyn std::any::Any"));
     assert_eq!(all.why("mixed", "show"), "works for any type with the trait `Pixel`, and no type of Blood has it");
     assert_eq!(all.why("mixed", "later"), "is `async`, which an import can't wait for yet");
     let why = all.why("mixed", "Pair");
-    assert!(why.contains("type parameter"), "{why}");
-    assert_eq!(all.why("mixed", "pair"), format!("needs the type `Pair`, which is not imported: {why}"));
+    assert!(why.contains("a constant as a parameter"), "{why}");
+    assert_eq!(all.why("mixed", "pair"), "takes a `Pair<2>`, which has a private field, so Blood cannot see into it");
 }
 
 #[test]
@@ -589,15 +589,15 @@ fn exact_numbers() {
 #[test]
 fn required_and_left_out() {
     let source = "
-        pub fn bad(x: i128) -> i128 { x }
+        pub fn bad(x: &'static dyn std::any::Any) -> &'static dyn std::any::Any { x }
         pub struct Good(u8);
-        impl Good { pub fn new() -> Good { Good(1) } pub fn wide(&self) -> i128 { 1 } }
+        impl Good { pub fn new() -> Good { Good(1) } pub fn wide(&self) -> &'static dyn std::any::Any { &1u8 } }
         pub mod a { pub use crate::Good; }";
     let with = |names: &str| import(&[("strict", source)], &format!("strict: \"require\": [{names}]"));
     for (names, want) in [
-        ("\"bad\"", vec!["`bad`", "i128"]),
+        ("\"bad\"", vec!["`bad`", "dyn std::any::Any"]),
         ("\"nothing\"", vec!["has no `nothing`"]),
-        ("\"Good.wide\"", vec!["`Good.wide`", "i128"]),
+        ("\"Good.wide\"", vec!["`Good.wide`", "dyn std::any::Any"]),
         ("\"Good.nothing\"", vec!["has no `Good.nothing`"]),
         ("\"a.Good\"", vec!["`a.Good`", "`strict.Good`"]),
     ] {
@@ -668,11 +668,11 @@ fn one_that_keeps_a_maker() {
 
 #[test]
 fn required_in_the_crate_itself() {
-    let bad = "#[cfg_attr(blood, blood::visible)] pub fn bad(x: i128) -> i128 { x } pub fn good() {}";
+    let bad = "#[cfg_attr(blood, blood::visible)] pub fn bad(x: &'static dyn std::any::Any) -> &'static dyn std::any::Any { x } pub fn good() {}";
     let refused = import(&[("own", bad)], "");
     assert_eq!(refused.code, REFUSED, "{}", refused.stderr);
-    assert!(refused.stderr.contains("`bad`") && refused.stderr.contains("i128"), "{}", refused.stderr);
-    let fine = "#[cfg_attr(blood, blood::visible)] pub fn good() {} pub fn bad(x: i128) -> i128 { x }";
+    assert!(refused.stderr.contains("`bad`") && refused.stderr.contains("dyn std::any::Any"), "{}", refused.stderr);
+    let fine = "#[cfg_attr(blood, blood::visible)] pub fn good() {} pub fn bad(x: &'static dyn std::any::Any) -> &'static dyn std::any::Any { x }";
     assert!(good(&[("own", fine)], "").has("own", "good"));
 }
 
@@ -690,12 +690,12 @@ fn required_in_the_crate_itself_and_never_there() {
         ("Any", format!("{mark} pub type Any<T> = Result<T, u8>;")),
         ("Table.len", format!("pub struct Table<const N: usize>([u8; N]); impl<const N: usize> Table<N> {{ {mark} pub fn len(&self) -> usize {{ N }} }}")),
         ("Dog.LEGS", format!("{dog} impl Dog {{ {mark} pub const LEGS: u8 = 4; }}")),
-        ("Dog.walk", format!("{dog} pub trait Walks {{ fn walk(&self) -> i128; }} impl Walks for Dog {{ {mark} fn walk(&self) -> i128 {{ 1 }} }}")),
+        ("Dog.walk", format!("{dog} pub trait Walks {{ fn walk(&self) -> &'static dyn std::any::Any; }} impl Walks for Dog {{ {mark} fn walk(&self) -> &'static dyn std::any::Any {{ &1u8 }} }}")),
         // The first trait has the name, and the method that is marked would be there under another one.
-        ("Dog.walk_", format!("{dog} pub trait A {{ fn walk(&self) -> u8; }} pub trait B {{ fn walk(&self) -> i128; }}
-            impl A for Dog {{ fn walk(&self) -> u8 {{ 1 }} }} impl B for Dog {{ {mark} fn walk(&self) -> i128 {{ 1 }} }}")),
+        ("Dog.walk_", format!("{dog} pub trait A {{ fn walk(&self) -> u8; }} pub trait B {{ fn walk(&self) -> &'static dyn std::any::Any; }}
+            impl A for Dog {{ fn walk(&self) -> u8 {{ 1 }} }} impl B for Dog {{ {mark} fn walk(&self) -> &'static dyn std::any::Any {{ &1u8 }} }}")),
         ("Dog.index_wide", format!("{dog} pub struct Wide(u8); impl std::ops::Index<usize> for Dog {{ type Output = u8; fn index(&self, _: usize) -> &u8 {{ &self.0 }} }}
-            impl std::ops::Index<Wide> for Dog {{ type Output = i128; {mark} fn index(&self, _: Wide) -> &i128 {{ &1 }} }}")),
+            impl std::ops::Index<Wide> for Dog {{ type Output = dyn std::any::Any; {mark} fn index(&self, _: Wide) -> &(dyn std::any::Any + 'static) {{ &1u8 }} }}")),
     ] {
         let refused = import(&[("own", &source)], "");
         assert_eq!(refused.code, REFUSED, "`{name}`: {}", refused.stderr);
@@ -718,16 +718,16 @@ fn required_in_the_crate_itself_and_never_there() {
 #[test]
 fn types_of_std_in_impls_of_traits() {
     let source = "
-        use std::time::SystemTime;
+        use std::alloc::Layout;
         #[derive(Clone, PartialEq, PartialOrd)] pub struct Stamp(f64);
-        impl TryFrom<SystemTime> for Stamp {
+        impl TryFrom<Layout> for Stamp {
             type Error = std::net::AddrParseError;
-            fn try_from(_: SystemTime) -> Result<Stamp, Self::Error> { Ok(Stamp(1.0)) }
+            fn try_from(_: Layout) -> Result<Stamp, Self::Error> { Ok(Stamp(1.0)) }
         }
-        pub trait Reaches { fn ip(&self) -> std::net::Ipv4Addr; }
-        impl Reaches for Stamp { fn ip(&self) -> std::net::Ipv4Addr { std::net::Ipv4Addr::LOCALHOST } }";
+        pub trait Reaches { fn ip(&self) -> std::fs::Metadata; }
+        impl Reaches for Stamp { fn ip(&self) -> std::fs::Metadata { todo!() } }";
     let all = good(&[("stamps", source)], "");
-    for name in ["SystemTime", "AddrParseError", "Ipv4Addr"] {
+    for name in ["Layout", "AddrParseError", "Metadata"] {
         assert!(all.types("stamps").contains(&name), "no `{name}`: {:?}", all.types("stamps"));
     }
     for name in ["Stamp.try_from", "Stamp.ip", "Stamp.partial_cmp"] {
@@ -741,75 +741,73 @@ fn types_of_std_in_impls_of_traits() {
 /// only a `pub type` has, and in the bounds of a parameter.
 #[test]
 fn types_of_std_that_no_signature_names() {
-    let of_closure = "pub fn each(f: impl Fn(std::time::SystemTime) -> u8) -> u8 { f(std::time::SystemTime::UNIX_EPOCH) }";
+    let of_closure = "pub fn each(f: impl Fn(std::alloc::Layout) -> u8) -> u8 { f(std::alloc::Layout::new::<u8>()) }";
     let all = good(&[("first", "pub fn nothing() {}"), ("calls", of_closure)], "");
     assert!(all.has("calls", "each"), "{:?}", all.skipped("calls"));
-    assert!(all.types("calls").contains(&"SystemTime") && all.types("first").is_empty(), "{:?}", all.types("calls"));
+    assert!(all.types("calls").contains(&"Layout") && all.types("first").is_empty(), "{:?}", all.types("calls"));
 
     let of_alias = "
-        use std::{net::Ipv4Addr, num::NonZeroU8};
+        use std::{fs::Metadata, num::NonZeroU128};
         pub trait Kind {}
         pub struct Wide; impl Kind for Wide {}
         pub struct Host<K: Kind>(K);
         impl<K: Kind> Host<K> {
-            pub fn ip(&self) -> Ipv4Addr { Ipv4Addr::LOCALHOST }
-            pub fn count(&self) -> NonZeroU8 { NonZeroU8::MIN }
+            pub fn ip(&self) -> Metadata { todo!() }
+            pub fn count(&self) -> NonZeroU128 { NonZeroU128::MIN }
         }
         pub type WideHost = Host<Wide>;
-        pub type Call = Box<dyn Fn(std::time::SystemTime) -> u8>;";
+        pub type Call = Box<dyn Fn(std::alloc::Layout) -> u8>;";
     let all = good(&[("names", of_alias)], "");
-    for name in ["WideHost.ip", "WideHost.count", "Call.call", "NonZeroU8.get", "Ipv4Addr.octets"] {
+    for name in ["WideHost.ip", "WideHost.count", "Call.call", "NonZeroU128.get", "Metadata.len"] {
         assert!(all.has("names", name), "no `{name}`: {:?}", all.skipped("names"));
     }
     // The crate itself needs no other one, and one would bring many.
-    let why = "needs the type `Ipv6Addr` of Rust's standard library, which is not imported";
-    assert_eq!(all.why("names", "Ipv4Addr::to_ipv6_mapped"), why);
+    let why = "needs the type `Permissions` of Rust's standard library, which is not imported";
+    assert_eq!(all.why("names", "Metadata::permissions"), why);
 
     // Here it is the crate that says so.
     let of_trait = "
-        pub trait Reaches { fn ip(&self) -> std::net::Ipv4Addr; }
-        impl Reaches for std::time::SystemTime { fn ip(&self) -> std::net::Ipv4Addr { std::net::Ipv4Addr::LOCALHOST } }
-        pub fn now() -> std::time::SystemTime { std::time::SystemTime::now() }";
+        pub trait Reaches { fn ip(&self) -> std::fs::Metadata; }
+        impl Reaches for std::alloc::Layout { fn ip(&self) -> std::fs::Metadata { todo!() } }
+        pub fn now() -> std::alloc::Layout { std::alloc::Layout::new::<u8>() }";
     let all = good(&[("reaches", of_trait)], "");
-    assert!(all.has("reaches", "SystemTime.ip"), "{:?}", all.skipped("reaches"));
-    let marked = of_trait.replace("impl Reaches for std::time::SystemTime { fn", "impl Reaches for std::time::SystemTime { #[cfg_attr(blood, blood::visible)] fn");
-    assert!(good(&[("reaches", &marked)], "").has("reaches", "SystemTime.ip"));
-    let refused = import(&[("reaches", &marked.replace("std::net::Ipv4Addr::LOCALHOST", "1").replace("std::net::Ipv4Addr", "i128"))], "");
+    assert!(all.has("reaches", "Layout.ip"), "{:?}", all.skipped("reaches"));
+    let marked = of_trait.replace("impl Reaches for std::alloc::Layout { fn", "impl Reaches for std::alloc::Layout { #[cfg_attr(blood, blood::visible)] fn");
+    assert!(good(&[("reaches", &marked)], "").has("reaches", "Layout.ip"));
+    let refused = import(&[("reaches", &marked.replace("-> std::fs::Metadata", "-> &'static dyn std::any::Any"))], "");
     assert_eq!(refused.code, REFUSED, "{}", refused.stderr);
-    assert!(refused.stderr.contains("`SystemTime.ip` of the crate `reaches` is required"), "{}", refused.stderr);
+    assert!(refused.stderr.contains("`Layout.ip` of the crate `reaches` is required"), "{}", refused.stderr);
 
     let of_bound = "
-        use std::time::SystemTime;
+        use std::alloc::Layout;
         pub struct Log(usize);
         impl Log {
             pub fn new() -> Log { Log(0) }
-            pub fn add<T: IntoIterator<Item = SystemTime>>(&mut self, all: T) { self.0 += all.into_iter().count() }
+            pub fn add<T: IntoIterator<Item = Layout>>(&mut self, all: T) { self.0 += all.into_iter().count() }
         }";
     let all = good(&[("bounds", of_bound)], "");
-    assert!(all.types("bounds").contains(&"SystemTime"), "{:?} {:?}", all.types("bounds"), all.skipped("bounds"));
-    // It is a list of them that has no name, and the reason says what is in the way of a copy.
-    let why = all.why("bounds", "Log::add");
-    assert!(why.contains("it holds a `SystemTime`, which has a private field"), "{why}");
+    assert!(all.types("bounds").contains(&"Layout"), "{:?} {:?}", all.types("bounds"), all.skipped("bounds"));
+    assert!(all.has("bounds", "Log.add"), "{:?}", all.skipped("bounds"));
 }
 
 /// If several crates need it, it is the first one's, whatever needs it there.
 #[test]
 fn a_type_of_std_belongs_to_the_first_crate() {
-    let first = "pub fn each(f: impl Fn(std::time::SystemTime)) { f(std::time::SystemTime::UNIX_EPOCH) }";
+    let first = "pub fn each(f: impl Fn(std::alloc::Layout)) { f(std::alloc::Layout::new::<u8>()) }";
     let second = "
-        pub struct Stamp { pub at: std::time::SystemTime }
-        impl Stamp { pub fn get(&self) -> std::time::SystemTime { self.at } }";
+        pub struct Stamp { pub at: std::alloc::Layout }
+        impl Stamp { pub fn get(&self) -> std::alloc::Layout { self.at } }";
     let all = good(&[("first", first), ("second", second)], "");
-    assert!(all.types("first").contains(&"SystemTime"), "{:?}", all.skipped("first"));
-    assert!(!all.types("second").contains(&"SystemTime") && all.has("second", "Stamp.get"), "{:?}", all.skipped("second"));
+    assert!(all.types("first").contains(&"Layout"), "{:?}", all.skipped("first"));
+    assert!(!all.types("second").contains(&"Layout") && all.has("second", "Stamp.get"), "{:?}", all.skipped("second"));
 
     // The first crate asks for the second type only once it has the first one, and the other crate asks at once.
     let first = "
-        use std::{num::NonZeroU8, time::SystemTime};
-        pub fn f(x: NonZeroU8, at: SystemTime) -> u8 { drop(at); x.get() }";
-    let second = "pub fn g(at: std::time::SystemTime) -> bool { at == std::time::SystemTime::UNIX_EPOCH }";
+        use std::{alloc::Layout, num::NonZeroU128};
+        pub fn f(x: NonZeroU128, at: Layout) -> u128 { drop(at); x.get() }";
+    let second = "pub fn g(at: std::alloc::Layout) -> bool { at == std::alloc::Layout::new::<u8>() }";
     let all = good(&[("first", first), ("second", second)], "");
-    for name in ["NonZeroU8", "SystemTime"] {
+    for name in ["NonZeroU128", "Layout"] {
         assert!(all.types("first").contains(&name), "{name}: {:?}", all.types("first"));
     }
     assert!(all.types("second").is_empty(), "{:?}", all.types("second"));
@@ -827,9 +825,9 @@ fn another_name_for_a_type() {
         pub type Own = inside::Kept;
         pub type Far = back::Thing;
         pub type Text = String;
-        pub type Stamp = std::time::SystemTime;
+        pub type Stamp = std::alloc::Layout;
         pub type Error = a::Bar;
-        pub fn now(x: Id) -> std::time::SystemTime { drop(x); std::time::SystemTime::now() }
+        pub fn now(x: Id) -> std::alloc::Layout { drop(x); std::alloc::Layout::new::<u8>() }
         pub fn read() -> Result<u8, std::io::Error> { Ok(1) }";
     let all = good(&[("back", BACK), ("renames", source)], "back: -");
     assert_eq!(all.instead("renames", "Foo"), "a.Bar");
@@ -841,7 +839,7 @@ fn another_name_for_a_type() {
     // One of the standard library has no other name here.
     assert!(all.types("renames").contains(&"Stamp"), "{:?}", all.types("renames"));
     assert_eq!(all.function("renames", "now")["result"]["name"].str(), "Stamp");
-    assert!(all.reason("renames", "SystemTime").is_none());
+    assert!(all.reason("renames", "Layout").is_none());
     // The name is taken, though there is no type in Blood that has it.
     assert_eq!(all.instead("renames", "Error"), "a.Bar");
     assert!(all.types("renames").contains(&"IoError") && all.has("renames", "read"), "{:?}", all.types("renames"));
@@ -950,8 +948,9 @@ fn every_trait_of_std() {
         assert!(all.reason("traits", &format!("Words::{name}")).is_none(), "`{name}` has two reasons");
     }
     assert!(why.ends_with("which have no name in Blood"), "{why}");
-    for item in ["Name::Debug", "Name::LowerHex", "Point::Debug"] {
-        assert!(all.why("traits", item).contains("format"), "{}", all.why("traits", item));
+    assert!(all.why("traits", "Name::LowerHex").contains("format"), "{}", all.why("traits", "Name::LowerHex"));
+    for name in ["Name.to_debug", "Point.to_debug"] {
+        assert!(all.has("traits", name), "no `{name}`: {:?}", all.skipped("traits"));
     }
     // Nothing is silent for a type that has the trait only if its values have it.
     for (item, of) in [("Pair::eq", "PartialEq"), ("Pair::hash", "Hash")] {
@@ -974,11 +973,11 @@ fn every_trait_of_std() {
 #[test]
 fn a_type_of_std_whose_names_are_taken() {
     let source = "
-        pub struct SystemTime(u8);
-        pub fn TimeSystemTime() {}
-        pub fn now() -> std::time::SystemTime { std::time::SystemTime::now() }";
+        pub struct Layout(u8);
+        pub fn LayoutLayout() {}
+        pub fn now() -> std::alloc::Layout { std::alloc::Layout::new::<u8>() }";
     let all = good(&[("taken", source)], "");
-    assert_eq!(all.why("taken", "TimeSystemTime"), "has a name that another type of the crate has");
+    assert_eq!(all.why("taken", "LayoutLayout"), "has a name that another type of the crate has");
 }
 
 #[test]
@@ -1235,8 +1234,7 @@ fn reasons_give_no_advice() {
         pub fn fails() -> Result<u8, Silent> { Ok(1) }
         pub fn fails_too() -> Result<u8, (Silent, *const u8)> { Ok(1) }";
     let all = good(&[("advice", source)], "");
-    assert!(all.why("advice", "Link").contains("Inner<T>"), "{}", all.why("advice", "Link"));
-    for item in ["Names::all", "first", "pairs", "no_one", "pointer", "linked", "lends", "nowhere", "fails_too", "Linked::call"] {
+    for item in ["pairs", "no_one", "linked", "lends", "nowhere", "Linked::call"] {
         let why = all.why("advice", item);
         let advice = ["return", "leave out", ": take", "without the", "leave it out", "write", "add `", "implement"];
         assert!(!advice.iter().any(|word| why.contains(word)), "{why}");
@@ -1275,7 +1273,7 @@ fn reasons_are_for_the_user() {
         pub use std::collections::BTreeMap;
         pub use Open::A;";
     let all = good(&[("says", source)], "");
-    let items = ["objects", "table", "walk", "raw", "pointer", "packed", "loose", "change", "sized", "pick", "twice", "future", "Table"];
+    let items = ["walk", "raw", "packed", "sized", "pick", "future", "Table", "Callback::call"];
     for item in items {
         assert!(!all.why("says", item).is_empty());
     }
@@ -1377,7 +1375,7 @@ fn nothing_is_silent() {
             pub const SIZE: u8 = 1;
             #[doc(hidden)] pub const HIDDEN: u8 = 1;
             pub fn new() -> Thing { Thing(1) }
-            pub fn wide(&self) -> i128 { 1 }
+            pub fn wide(&self) -> &'static dyn std::any::Any { &1u8 }
             #[doc(hidden)] pub fn hidden(&self) {}
             pub fn __raw(&self) {}
             #[allow(dead_code)] fn private(&self) {}
@@ -1400,7 +1398,7 @@ fn nothing_is_silent() {
             pub use far::{FarThing, FarKind, FarKind::FarFirst, FarUnion, far_free, far_later, FAR_CONST, FAR_STATIC, FarNumber, FarMany, far_macro, far_abs};
         }
         pub mod of_std {
-            pub use std::{collections::BTreeMap, f64::consts::PI, io::Read, mem::swap, net::Ipv4Addr, primitive::u16, process::id, println, time::SystemTime};
+            pub use std::{alloc::Layout, collections::BTreeMap, f64::consts::PI, io::Read, mem::swap, net::AddrParseError, primitive::u16, process::id, println};
         }";
     let crates = [("far", &*one_of_each("far")), ("near", &*one_of_each("near")), ("own", &*own)];
     let mut wanted: Vec<(&str, String, Told)> = Vec::new();
@@ -1438,14 +1436,13 @@ fn nothing_is_silent() {
         want("own", &format!("of_near::{name}"), why(&format!("of_near::{name}"), "is there as"));
     }
     want("own", "of_near::NearFirst", why("of_near::NearFirst", "is a variant"));
-    for name in ["SystemTime", "id"] {
+    for name in ["Layout", "id", "swap"] {
         want("own", &format!("of_std::{name}"), Told::There);
     }
     for (name, reason) in [
         ("BTreeMap", "standard library"),
         ("PI", "is a constant"),
         ("Read", "is a trait of Rust's standard library"),
-        ("swap", ""),
         ("u16", "is another name for `u16`"),
         ("println", "is a macro"),
     ] {
@@ -1454,7 +1451,7 @@ fn nothing_is_silent() {
 
     // What the type has by itself.
     want("own", "Thing::new", Told::There);
-    for (name, reason) in [("Thing::SIZE", "is a constant"), ("Thing::wide", "i128"), ("Bag::texts", "only"), ("Bag::TEXTS", "is a constant")] {
+    for (name, reason) in [("Thing::SIZE", "is a constant"), ("Thing::wide", "dyn std::any::Any"), ("Bag::texts", "only"), ("Bag::TEXTS", "is a constant")] {
         want("own", name, why(name, reason));
     }
     for name in ["Thing::hidden", "Thing::HIDDEN", "Thing::__raw"] {
@@ -1526,11 +1523,11 @@ fn nothing_is_silent() {
     }
 
     // And from those of the standard library.
-    for name in ["next", "nth", "from", "to_string", "duplicate"] {
+    for name in ["next", "nth", "from", "to_string", "to_debug", "duplicate"] {
         want("own", &format!("Thing::{name}"), Told::There);
     }
     want("own", "Thing::map", why("Thing::Iterator", "`map`"));
-    want("own", "Thing::fmt", why("Thing::Debug", "formats"));
+    want("own", "Thing::fmt", Told::Silent("it is `to_string` and `to_debug`"));
     want("own", "Thing::From", why("Thing::From", "`String` has with this type"));
     want("own", "Thing::PartialEq", why("Thing::PartialEq", "`str` has with this type"));
     for name in ["to_string", "hash"] {
@@ -1542,9 +1539,9 @@ fn nothing_is_silent() {
         want("own", &format!("Thing::{name}"), Told::Silent("std has it for all types, and another trait is behind it"));
     }
 
-    want("own", "of_std::Ipv4Addr::own_all", Told::There);
+    want("own", "of_std::AddrParseError::own_all", Told::There);
     for name in ["far_all", "FAR_ALL", "far_ref", "own_ref", "OWN_REF", "own_mut"] {
-        want("own", &format!("of_std::Ipv4Addr::{name}"), Told::Silent("nobody looks for it at a type of std"));
+        want("own", &format!("of_std::AddrParseError::{name}"), Told::Silent("nobody looks for it at a type of std"));
     }
 
     let all = good(&crates, "far: -");

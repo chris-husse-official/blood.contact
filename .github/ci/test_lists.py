@@ -98,22 +98,25 @@ class Verify(unittest.TestCase):
     def test_order_of_the_whole(self):
         ran, calls = self.verify()
         self.assertEqual(calls[:3], ["requirements", "blood.sh", "build"])
-        self.assertEqual([name for name in self.recipes(calls) if name != "kinds"], ["driver-tests", "full", "_ratchet", "wasm", "edits"])
+        self.assertEqual([name for name in self.recipes(calls) if name not in ("kinds", "fork-tests")], ["driver-tests", "full", "_ratchet", "wasm", "edits"])
+        for beside in ["kinds", "fork-tests"]:
+            self.assertLess(calls.index(f"just {beside}"), calls.index("just edits"))
+            self.assertLess(calls.index(f"end {beside}"), calls.index("just edits"))
         self.assertLess(calls.index("just kinds"), calls.index("just wasm"))
         self.assertLess(calls.index("just wasm"), calls.index("end kinds"))
         self.assertEqual(calls[-2:], ["just edits", "end edits"])
         # The time of `full` is without the ratchet. `kinds` ends at any time after `wasm` has begun.
         said = re.sub(r"\d+ s", "N s", ran.stdout).splitlines()
-        want = [f"verify: `just {name}` took N s, exit 0" for name in ["driver-tests", "full", "wasm", "kinds", "edits"]]
+        want = [f"verify: `just {name}` took N s, exit 0" for name in ["driver-tests", "fork-tests", "full", "wasm", "kinds", "edits"]]
         self.assertEqual(sorted(said), sorted([*want, "verify: N s after the build"]))
 
     def test_a_failure_stops_no_other_part(self):
-        for fails in ["kinds", "driver-tests", "full", "_ratchet", "wasm", "edits"]:
+        for fails in ["kinds", "fork-tests", "driver-tests", "full", "_ratchet", "wasm", "edits"]:
             with self.subTest(fails):
                 ran, calls = self.verify(fails=fails)
                 self.assertEqual(ran.returncode, 1)
                 # Only the ratchet needs what was before it.
-                want = {"kinds", "driver-tests", "full", "_ratchet", "wasm", "edits"} - ({"_ratchet"} if fails == "full" else set())
+                want = {"kinds", "fork-tests", "driver-tests", "full", "_ratchet", "wasm", "edits"} - ({"_ratchet"} if fails == "full" else set())
                 self.assertEqual(set(self.recipes(calls)), want)
 
     def test_a_failed_build_ends_it(self):
@@ -124,7 +127,7 @@ class Verify(unittest.TestCase):
                 self.assertEqual(calls, ["requirements", "blood.sh", "build"])
 
     def test_the_environment_names_no_part(self):
-        self.assertEqual(set(self.recipes(self.verify(one="edits")[1])), {"kinds", "driver-tests", "full", "_ratchet", "wasm", "edits"})
+        self.assertEqual(set(self.recipes(self.verify(one="edits")[1])), {"kinds", "fork-tests", "driver-tests", "full", "_ratchet", "wasm", "edits"})
 
     def test_each_part_by_itself(self):
         lines = self.verify("--list")[0].stdout.splitlines()

@@ -27,7 +27,10 @@ impl<'tcx> Collector<'_, 'tcx> {
         let is_method = tcx.opt_associated_item(item).is_some_and(|item| item.is_method());
         match asked.owner.filter(|owner| owner.pointer.is_some() && is_method) {
             Some(owner) => self.through_pointer(owner, item, signature),
-            None => Ok((signature, "")),
+            None => match (asked.owner, asked.self_is().behind) {
+                (Some(owner), levels) if levels > 0 && is_method => self.through_deref(owner, item, signature, levels),
+                _ => Ok((signature, "")),
+            },
         }
     }
 

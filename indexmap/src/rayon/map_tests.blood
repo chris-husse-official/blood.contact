@@ -73,7 +73,7 @@ test "rayon::map::tests::keys" {
     provide { indexmap.Rust } {
         let map = indexmap.IndexMap.from_par_iter<i32, u32>([(1, 'a'), (2, 'b'), (3, 'c')])
         defer map.release()
-        let keys = indexmap.par_keys_collect(map.par_keys())
+        let keys = map.par_keys().collect()
         assert keys.len() == 3
         assert keys.contains(1)
         assert keys.contains(2)
@@ -85,7 +85,7 @@ test "rayon::map::tests::values" {
     provide { indexmap.Rust } {
         let map = indexmap.IndexMap.from_par_iter<i32, u32>([(1, 'a'), (2, 'b'), (3, 'c')])
         defer map.release()
-        let values = indexmap.par_values_collect(map.par_values())
+        let values = map.par_values().collect()
         assert values.len() == 3
         assert values.contains('a')
         assert values.contains('b')
@@ -98,7 +98,7 @@ test "rayon::map::tests::values_mut" {
         let map = indexmap.IndexMap.from_par_iter<i32, i32>([(1, 1), (2, 2), (3, 3)])
         defer map.release()
         map.par_values_mut().for_each((), { _, mut value => value *= 2 })
-        let values = indexmap.par_values_collect(map.par_values())
+        let values = map.par_values().collect()
         assert values.len() == 3
         assert values.contains(2)
         assert values.contains(4)

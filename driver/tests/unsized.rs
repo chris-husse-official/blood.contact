@@ -76,9 +76,48 @@ fn a_box_has_all() {
 }
 
 #[test]
-fn the_type_itself_has_no_size() {
-    let source = format!("{PART}#[blood::expose] pub type Bare<T> = Part<T>;");
-    let out = compile(&fresh_dir("unsized"), "bad", &[], &source);
-    assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
-    assert!(stderr(&out).contains("has no fixed size"), "{}", stderr(&out));
+fn a_bare_type_names_what_leads_to_it() {
+    let view = view(
+        "#[blood::expose] pub type Bare<T: Clone> = Part<T>;
+         #[blood::visible] pub fn count<T: Clone>(of: &Part<T>) -> usize { of.items.len() }",
+    );
+    assert_eq!(view["types"].find("name", "Bare.Ref")["kind"].str(), "inline");
+    let names = |owner| methods(&view, owner);
+    let (lent, changed, owned) = (names("Bare.Ref"), names("Bare.Mut"), names("Bare.Box"));
+    assert!(lent.contains(&"rest") && !lent.contains(&"rest_mut"), "{lent:?}");
+    assert!(changed.contains(&"rest_mut") && !changed.contains(&"into_first"), "{changed:?}");
+    assert!(owned.contains(&"into_first"), "{owned:?}");
+    assert!(view["functions"].list().iter().any(|f| f["name"].str() == "count"));
+}
+
+#[test]
+fn what_the_crate_has_named_keeps_its_name() {
+    let view = view(
+        "#[blood::expose] pub type Bare<T> = Part<T>;
+         #[blood::expose] pub type PartRef<'a, T> = &'a Part<T>;",
+    );
+    assert!(methods(&view, "PartRef").contains(&"rest"));
+    assert!(methods(&view, "Bare.Ref").is_empty());
+    assert!(methods(&view, "Bare.Mut").contains(&"at_mut"));
+}
+
+#[test]
+fn a_bare_type_that_cannot_be_named() {
+    for (source, why) in [
+        ("#[blood::expose(methods = [into_first])] pub type Bare<T> = Part<T>;", "have different methods"),
+        ("#[blood::expose(data)] pub type Bare<T> = Part<T>;", "have different methods"),
+        (
+            "#[blood::expose] pub type Bare<T> = Part<T>; #[blood::expose] pub type Other<T> = Part<T>;",
+            "`Other` is there already, as `Bare`",
+        ),
+        (
+            "#[blood::expose] pub type Bare<T> = Part<T>;
+             pub mod other { #[blood::visible] pub struct Bare { pub(crate) _a: std::cell::Cell<u8> } }",
+            "is there already",
+        ),
+    ] {
+        let out = compile(&fresh_dir("unsized"), "bad", &[], &format!("{PART}{source}"));
+        assert_eq!(out.status.code(), Some(1), "{source}\n{}", stderr(&out));
+        assert!(stderr(&out).contains(why), "{source}\n{}", stderr(&out));
+    }
 }

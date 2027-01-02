@@ -38,7 +38,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             Some(element::NO_DATA)
         } else if adt.is_union() {
             Some("is a union")
-        } else if adt.repr().packed() {
+        } else if adt.repr().packed() && !self.has_copied_fields(adt, args) {
             Some(reasons::packed())
         } else if !self.is_nameable(adt) {
             Some("is private to its crate")
@@ -48,8 +48,6 @@ impl<'tcx> Collector<'_, 'tcx> {
             Some(HIDES)
         } else if adt.variants().iter().any(|v| v.is_field_list_non_exhaustive()) {
             Some(reasons::no_fields_known())
-        } else if adt.variants().is_empty() {
-            Some("has no variants, so there is no value of it")
         } else {
             None
         };
@@ -91,7 +89,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 let field_type = tcx
                     .try_normalize_erasing_regions(TypingEnv::fully_monomorphized(), field_type)
                     .unwrap_or(field_type);
-                let data = self.look(field_type, added).map_err(|mut why| {
+                let data = self.look(field_type, added).and_then(|data| self.check_field(field_type, data)).map_err(|mut why| {
                     let owner = tcx.item_name(adt.did());
                     why.path.push(if adt.is_enum() {
                         format!("{owner}::{}.{}", variant.name, field.name)
@@ -112,12 +110,19 @@ impl<'tcx> Collector<'_, 'tcx> {
             is_enum: adt.is_enum(),
             variants,
             is_open: adt.is_variant_list_non_exhaustive() && !adt.did().is_local(),
+            is_packed: adt.repr().packed(),
             is_flat: self.is_flat(ty, &Data::Named(name.clone())),
             is_recursive: false,
             is_key: false,
         };
         self.data.borrow_mut().definitions.push((ty, definition));
         Ok(Data::Named(name))
+    }
+
+    /// Whether each field is `Copy`, so that it can be read where it has no alignment.
+    pub fn has_copied_fields(&self, adt: AdtDef<'tcx>, args: GenericArgsRef<'tcx>) -> bool {
+        let env = TypingEnv::fully_monomorphized();
+        adt.all_fields().all(|field| self.tcx.type_is_copy_modulo_regions(env, field.ty(self.tcx, args)))
     }
 
     /// What the struct or enum `ty` consists of, which [`Self::data_type`] has accepted.
@@ -165,6 +170,8 @@ pub fn without_mark(item: DefId, name: Symbol, span: Span) -> ExposedType {
         with: Vec::new(),
         is_exact: false,
         is_data: false,
+        has_owner: false,
+        is_given: false,
     }
 }
 

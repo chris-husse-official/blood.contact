@@ -1,0 +1,227 @@
+/// Values of Blood's in queues, sets and maps of Rust's, in a box and in a result, and lists next to them.
+namespace unnamedapp
+
+priv fn long(n: u64) -> str { "text number $n that has a buffer of its own" }
+
+/// More than Rust keeps in place.
+@derive(Eq, Ord, Hash)
+priv struct Wide { priv id: u64, priv parts: [u64; 9], priv name: str }
+
+priv fn wide(n: u64) -> Wide { Wide { id: n, parts: [n; 9], name: long(n) } }
+
+/// Every one that is there counts.
+priv struct Token { priv alive: std.sync.Shared<std.sync.Atomic<u64>>, priv number: u64 }
+
+priv fn token(alive: std.sync.Shared<std.sync.Atomic<u64>>, number: u64) -> Token {
+    std.sync.Shared.with(alive, { a => std.sync.Atomic.fetch_add(a, 1, .Relaxed) })
+    Token { alive: std.sync.Shared.share(alive), number }
+}
+
+impl std.Ends for Token {
+    fn end(move x: Self) {
+        let Token { alive, number: _ } = move x
+        std.sync.Shared.with(alive, { a => std.sync.Atomic.fetch_sub(a, 1, .Relaxed) })
+        std.sync.Shared.release_atomic(move alive)
+    }
+    fn copied(x: Self) -> Option<Token> { .Some(token(x.alive, x.number)) }
+}
+
+priv fn there(alive: std.sync.Shared<std.sync.Atomic<u64>>) -> u64 { std.sync.Shared.with(alive, { a => std.sync.Atomic.load(a, .Relaxed) }) }
+
+test "a queue" {
+    provide { unnamed.Rust } {
+        assert unnamed.turned_round<str>([long(1), long(2), long(3)], 1) == [long(2), long(3), long(1)]
+        assert unnamed.turned_round<Wide>([wide(1), wide(2)], 3) == [wide(2), wide(1)]
+        assert unnamed.turned_round<u8>([], 2).is_empty()
+    }
+}
+
+test "sets" {
+    provide { unnamed.Rust } {
+        assert unnamed.sorted_set<str>(["c", "a", "c"], ["b", "a"]) == (["a", "b", "c"], 2)
+        assert unnamed.sorted_set<(u8, str)>([], [(2, "a"), (1, "b")]) == ([(1, "b"), (2, "a")], 0)
+        let (both, rest) = unnamed.set_without<str>([long(1), long(2), long(1)], .Some([long(2), long(3)]))
+        assert both == 1 && rest == [long(1)]
+        assert unnamed.set_without<u64>([4, 4], .None) == (0, [4])
+    }
+}
+
+test "maps" {
+    provide { unnamed.Rust } {
+        assert unnamed.map_size<str, u8>([("a", 1), ("a", 2)], [("a", 1), ("b", 2)]) == (1, 2)
+        assert unnamed.by_value<u8, str>([(long(1), 2), (long(1), 3), (long(2), 1)]) == [(1, [long(2)]), (3, [long(1)])]
+        let by = unnamed.by_length<Wide>([("b", wide(2)), ("a", wide(1)), ("éé", wide(3))])
+        assert by == [(1, [[("a", wide(1))], [("b", wide(2))]]), (4, [[("éé", wide(3))]])]
+        assert unnamed.by_length<u8>([]).is_empty()
+    }
+}
+
+test "a map through a closure and in an error" {
+    provide { unnamed.Rust } {
+        assert unnamed.map_through<str, u8>([], { move all => all.push(("a", 9)); move all }) == .Ok([9])
+        assert unnamed.map_through<str, u8>([("b", 1), ("a", 2)], { move all => all.push(("a", 9)); move all }) == .Err([("a", 9), ("b", 1)])
+    }
+}
+
+test "a box" {
+    provide { unnamed.Rust } {
+        assert unnamed.boxed<str>(long(1), .Some(long(2)), [long(3)]) == (long(1), [long(2), long(3)])
+        assert unnamed.boxed<Wide>(wide(1), .None, []) == (wide(1), [])
+    }
+}
+
+test "a result with a value of Blood's" {
+    provide { unnamed.Rust } {
+        let (all, wrong) = unnamed.outcomes<str, Wide>(.Ok(long(1)), [.Ok("a"), .Err(wide(1)), .Ok("b")], { move x => match x { .Ok(x) => .Err("$x!"), .Err(n) => .Ok(n) } })
+        assert all == [.Ok(long(1)), .Ok("a"), .Ok("b!")] && wrong == [wide(1)]
+        let (all, wrong) = unnamed.outcomes<u8, u8>(.Err(long(2)), [.Err(5)], { move x => match x { .Ok(x) => .Err(x), .Err(n) => .Ok(n) } })
+        assert all == [.Err(long(2)), .Err("3")] && wrong == [5]
+    }
+}
+
+test "a list that is lent as a Vec" {
+    provide { unnamed.Rust } {
+        let all = [long(3), long(7), long(5)]
+        assert unnamed.largest(all, "") == long(7) && unnamed.largest<str>([], "spare") == "spare"
+        assert unnamed.counts_lent(all, long(7)) == 1 && all.len() == 3
+        assert unnamed.counts_lent<u8>([1, 2, 1], 1) == 2 && unnamed.counts_lent<u8>([], 1) == 0
+        assert unnamed.counts_lent<Wide>([wide(1), wide(2)], wide(2)) == 1
+        let shelf = unnamed.ShelfOf.of<str>(["a", long(2)])
+        defer shelf.release()
+        let (all, count) = shelf.shown({ all => if all.get(1) == long(2) { all.len() } else { 0 } })
+        assert count == 2 && all.to_vec() == ["a", long(2)]
+    }
+}
+
+test "a list of Rust's next to a value" {
+    provide { unnamed.Rust } {
+        assert unnamed.tagged<Wide>([(wide(1), ["a", long(1)]), (wide(2), [])], ([(1, "x"), (2, long(2))], wide(3)))
+            == [(wide(3), ["1 x", "2 ${long(2)}"]), (wide(2), []), (wide(1), ["a", long(1)])]
+        assert unnamed.tagged<u8>([], ([], 1)) == [(1, [])]
+    }
+}
+
+test "each value in a collection ends once" {
+    provide { unnamed.Rust } {
+        let alive = std.sync.Shared.new_atomic<u64>(0)
+        defer std.sync.Shared.release_atomic(move alive)
+        // The second value for a key takes the place of the first one.
+        assert unnamed.map_size<u8, Token>([(1, token(alive, 1)), (1, token(alive, 2))], [(1, token(alive, 3)), (1, token(alive, 4))]) == (1, 1)
+        assert there(alive) == 0
+        let queue = unnamed.turned_round<Token>([token(alive, 1), token(alive, 2)], 1)
+        assert queue[0].number == 2 && there(alive) == 2
+        std.Ends.end(move queue)
+        let (one, more) = unnamed.boxed<Token>(token(alive, 1), .Some(token(alive, 2)), [token(alive, 3)])
+        assert there(alive) == 3 && one.number == 1 && more[1].number == 3
+        std.Ends.end((move one, move more))
+        let (all, wrong) = unnamed.outcomes<Token, Token>(.Ok(token(alive, 1)), [.Err(token(alive, 2))], { move x =>
+            if move x is .Ok(x) { std.Ends.end(move x) }
+            .Ok(1)
+        })
+        assert there(alive) == 2 && all.len() == 2
+        for x in move all { if move x is .Ok(x) { std.Ends.end(move x) } }
+        std.Ends.end(move wrong)
+        let lent: Vec<Token> = [token(alive, 1), token(alive, 2)]
+        assert unnamed.takes_next_to<Token>(lent, [token(alive, 3)]) == (2, 1) && there(alive) == 2
+        std.Ends.end(move lent)
+        assert there(alive) == 0
+    }
+}
+
+priv fn tree<T: Ord>(move items: Vec<T>) -> std.BTreeSet<T> {
+    let set: std.BTreeSet<T> = std.BTreeSet.new()
+    for item in move items { let _ = set.insert(move item) }
+    set
+}
+
+/// An array has no order and no hash in Blood, so as a key it is a list.
+test "a key that is an array in Rust" {
+    provide { unnamed.Rust } {
+        let all: std.Map<Vec<u8>, u32> = std.Map.new()
+        let _ = all.insert([1, 2], 5)
+        let _ = all.insert([9, 0], 1)
+        let votes = unnamed.votes(all, [[1, 2], [0, 7]])
+        assert votes.len() == 3 && votes.get_cloned([1, 2]) == .Some(6) && votes.get_cloned([0, 7]) == .Some(1) && votes.get_cloned([9, 0]) == .Some(1)
+        assert votes.get_cloned([1]) is .None
+
+        let keyed: std.BTreeMap<(Option<Vec<i16>>, str), [u8; 2]> = std.BTreeMap.new()
+        let _ = keyed.insert((.Some([-1, 2, 3]), long(1)), [1, 1])
+        let _ = keyed.insert((.None, "b"), [0, 2])
+        let (back, names) = unnamed.moved_keys(keyed, { move grid, move names =>
+            assert grid.len() == 2 && grid.contains([[true, false], [false, true]]) && grid.contains([[false, false], [false, false]])
+            let _ = names.insert(["x", long(2)])
+            names
+        })
+        assert back.len() == 2 && back.get_cloned([1, 1]) == .Some((.Some([-1, 2, 3]), long(1))) && back.get_cloned([0, 2]) == .Some((.None, "b"))
+        assert names.len() == 3 && names.contains(["b", "B"]) && names.contains(["x", long(2)])
+    }
+}
+
+test "a key that is no such array" {
+    provide { std.test.TrapChild, std.os.Libc, unnamed.Rust } {
+        let (_, said) = std.test.child_report() {
+            let all: std.Map<Vec<u8>, u32> = std.Map.new()
+            let _ = all.insert([1, 2, 3], 5)
+            let _ = unnamed.votes(all, [])
+            std.os.eprint("still running") ?? ()
+        }?
+        std.test.assert_msg(said.contains("blood trap: assertion_failed") && !said.contains("still running"), said)
+    }
+}
+
+test "a key with arrays, a float and a set in its fields" {
+    provide { unnamed.Rust } {
+        let cell = unnamed.Cell { at: [1, 2], names: ["a", long(1)], weight: unnamed.Finite { number: 1.5 }, tags: tree([[3, 4], [1, 2]]) }
+        let cells: std.Map<unnamed.Cell, unnamed.Finite> = std.Map.new()
+        let _ = cells.insert(cell.clone(), unnamed.Finite { number: 0.25 })
+        assert cells.get(cell)?.number == 0.25
+        let heavy = unnamed.heaviest(cells)
+        assert heavy.len() == 1 && heavy.get_cloned(unnamed.Finite { number: 1.75 }) == .Some(cell)
+    }
+}
+
+test "sets, maps and orderings as keys" {
+    provide { unnamed.Rust } {
+        let map: std.BTreeMap<u8, str> = std.BTreeMap.new()
+        let _ = map.insert(2, "two")
+        let _ = map.insert(1, long(1))
+        let maps: std.Set<std.BTreeMap<u8, str>> = std.Set.new()
+        let _ = maps.insert(map.clone())
+        let _ = maps.insert(std.BTreeMap.new())
+        let (sets, turned) = unnamed.by_set([tree([3, 1]), tree([1, 3]), tree([])], maps)
+        assert sets.len() == 2 && sets.get(tree([1, 3]))? == 2 && sets.get(tree([]))? == 1
+        let back: std.BTreeMap<str, u8> = std.BTreeMap.new()
+        let _ = back.insert("two", 2)
+        let _ = back.insert(long(1), 1)
+        assert turned.len() == 2 && turned.get_cloned(back) == .Some(2) && turned.get_cloned(std.BTreeMap.new()) == .Some(0)
+        let by = unnamed.against([5, 1, 3, 7], 3)
+        assert by.len() == 3 && by.get_cloned(.Less) == .Some([1]) && by.get_cloned(.Equal) == .Some([3]) && by.get_cloned(.Greater) == .Some([5, 7])
+    }
+}
+
+test "a map with a hasher of its own" {
+    provide { unnamed.Rust } {
+        let (all, starts, letters) = unnamed.counted(["ab", "abc", "ab", "xy"], 7, { move letters => letters.len() }) ?? { return fail std.NotFound {} }
+        assert all.words.len() == 3 && all.words.get("ab")? == 2 && all.words.get("xy")? == 1 && all.first == [97, 98]
+        assert starts.len() == 2 && starts.contains([97, 98]) && starts.contains([120, 121]) && letters == 5
+        assert unnamed.counted([], 7, { move letters => letters.len() }) is .None
+        let counts = unnamed.each_once<str>([long(1), "b", long(1)], 9)
+        assert counts.len() == 2 && counts.any({ x => x.0 == long(1) && x.1 == 2 }) && counts.any({ x => x.0 == "b" && x.1 == 1 })
+    }
+}
+
+test "a map of borrowed texts" {
+    provide { unnamed.Rust } {
+        let all: std.Map<str, Vec<u8>> = std.Map.new()
+        let _ = all.insert("bytes", [1, 2, 3])
+        let _ = all.insert("no", [1])
+        let skip: std.Set<str> = std.Set.new()
+        let _ = skip.insert("no")
+        let more: std.Map<str, Option<str>> = std.Map.new()
+        let _ = more.insert(long(1), .Some(long(2)))
+        let _ = more.insert("none", .None)
+        let lengths = unnamed.lengths(all, skip, more, tree(["z", "y"]))
+        assert lengths.len() == 5 && lengths.get_cloned("y") == .Some(0) && lengths.get_cloned("bytes") == .Some(3) && lengths.get_cloned("none") == .Some(0)
+        assert lengths.get_cloned(long(1)) == .Some(long(2).len())
+    }
+}

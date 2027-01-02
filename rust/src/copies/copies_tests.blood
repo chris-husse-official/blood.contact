@@ -1,0 +1,42 @@
+/// Lists of borrows as results: Blood gets a copy of each, which outlives what it was borrowed from.
+namespace rust_tests.copies
+
+test "a list of texts that Rust lends" {
+    provide { rust.Rust } {
+        let text = std.text.join(["one", "two words"], " ")
+        let words = rust.copied_words(text)
+        let places = rust.copied_places(text, "!")
+        text = ""
+        assert words == ["one", "two", "words"] && places == .Some([(3, "one", "!"), (3, "two", "!"), (5, "words", "!")])
+        assert rust.copied_places("one", "!") is .None
+    }
+}
+
+test "a list of slices that Rust lends" {
+    provide { rust.Rust } {
+        let parts = rust.copied_parts([1, 2, 3, 4, 5], 2)
+        assert parts.len() == 3 && parts[0] == [1u8, 2] && parts[2] == [5u8]
+    }
+}
+
+test "a list of values of Blood that Rust lends" {
+    provide { rust.Rust } {
+        let ledger = rust.CopyLedger.new<str, Vec<u64>>()
+        ledger.put("b", [1, 2])
+        ledger.put("a", [3])
+        ledger.put("c", [])
+        let (keys, all) = (ledger.keys(), ledger.gathered())
+        assert ledger.walk().collect() == keys
+        let some = ledger.larger("a")
+        let none = ledger.larger("x")
+        ledger.release()
+        assert keys == ["a", "b", "c"] && all == [[3], [1, 2], []] && some == .Ok([[1, 2], []]) && none == .Err(3)
+    }
+}
+
+test "an operation with a list of borrows" {
+    provide { rust.Rust } {
+        // needs threads
+        assert rust.copied_later([1, 2, 3]) == [3, 2, 1]
+    }
+}

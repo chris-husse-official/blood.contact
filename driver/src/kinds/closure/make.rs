@@ -1,5 +1,6 @@
 //! The code of a wrapper that hands values to a closure of Blood's, and takes what it gives.
 
+use super::waits::Waits;
 use super::{Closure, Given, runtime};
 use crate::encode::{REFUSED, decode, encode, is_tagged, words};
 use crate::kinds::{closure_kept, closure_lent};
@@ -14,15 +15,23 @@ pub const PRELUDE: &LazyLock<String> = &runtime::SOURCE;
 
 /// The parameters of the wrapper for the closure `a`, and the closure that the wrapper passes on.
 pub fn argument(a: &str, closure: &Closure) -> Argument {
-    match closure.kept {
+    let argument = match closure.kept {
         None => closure_lent::make::argument(a, closure),
         Some(kept) => closure_kept::make::argument(a, closure, kept),
+    };
+    if !closure.is_optional {
+        return argument;
     }
+    // There is always one, so that the compiler knows its type.
+    let Argument { declared, passed, .. } = argument;
+    Argument { declared: format!("{declared}, {a}_is: u64"), passed: format!("given({a}_is, {passed})"), ..argument }
 }
 
 /// The body of the Rust closure, as far as it is written.
 pub struct Body {
     pub source: String,
+    /// The type of Blood's function.
+    pub callback: String,
     /// The arguments for Blood's function.
     pub passed: Vec<String>,
 }
@@ -31,16 +40,24 @@ impl Body {
     /// Turns what the closure gets into words, and makes room for what it gives.
     pub fn new(closure: &Closure) -> Self {
         let mut body = String::new();
-        if closure.parameters.iter().any(|given| matches!(given.shape, Shape::Nested(_))) {
+        if closure.parameters.iter().any(|given| given.shape.has_stream()) {
             let _ = writeln!(body, "{}", parcel::KEPT);
         }
         let mut passed = Vec::new();
         let mut slots = 0;
-        for (i, Given { shape, changed, .. }) in closure.parameters.iter().enumerate() {
+        for (i, Given { shape, changed, put_into, .. }) in closure.parameters.iter().enumerate() {
+            if let Some((before, after)) = put_into {
+                let _ = writeln!(body, "let x{i} = {before}x{i}{after};");
+            }
             let (count, first) = (words(shape), slots);
             // Behind a `&mut`, it is read like behind a `&`.
-            let read = if changed.is_some() { &Shape::Copied(Box::new(shape.clone())) } else { shape };
-            let encoded = encode(read, &format!("x{i}"), 0, &mut slots);
+            let (read, value) = match changed {
+                // A stream is written from a borrow.
+                Some(_) if matches!(shape, Shape::Nested(_)) => (shape, format!("(&*x{i})")),
+                Some(_) => (&Shape::Copied(Box::new(shape.clone())), format!("(&*x{i})")),
+                None => (shape, format!("x{i}")),
+            };
+            let encoded = encode(read, &value, 0, &mut slots);
             for slot in first..slots {
                 let _ = writeln!(body, "let mut slot{slot} = rt::mem::MaybeUninit::uninit();");
             }
@@ -67,7 +84,7 @@ impl Body {
             let _ = writeln!(body, "let mut room = [0u64; {count}];");
             passed.push("room.as_mut_ptr() as usize as u64".into());
         }
-        Body { source: body, passed }
+        Body { source: body, callback: String::new(), passed }
     }
 
     /// Calls Blood's function, `a`, with `context` as the last argument. Gives the C parameters for the two.
@@ -79,19 +96,53 @@ impl Body {
         if closure.empties() {
             self.source += "if reply.status == 0 { emptied(); }\n";
         }
-        format!("{a}: extern \"C\" fn({}) -> Reply, {a}_context: *mut rt::ffi::c_void", declared.join(", "))
+        self.callback = format!("extern \"C\" fn({}) -> Reply", declared.join(", "));
+        format!("{a}: {}, {a}_context: *mut rt::ffi::c_void", self.callback)
     }
 
-    /// The whole Rust closure, which begins with `start`.
-    pub fn closure(self, closure: &Closure, start: &str) -> String {
-        let (before, after) = closure.passed;
-        let names: Vec<_> = (0..closure.parameters.len()).map(|i| format!("x{i}")).collect();
-        format!(
-            "{before}move |{}| {{\n{start}\n{}{}\n}}{after}",
-            names.join(", "),
-            self.source,
-            answer(closure)
-        )
+    /// The whole Rust closure for the parameter `a`, which begins with `start`, and what has to stand in front of the call for it.
+    /// It has the callback `a`, and `captured` next to that, each with its type if the compiler needs to know it.
+    pub fn closure(self, a: &str, closure: &Closure, start: &str, captured: &[(String, Option<String>)]) -> (String, String) {
+        let Some(first) = closure.same else { return (String::new(), self.written(closure, start)) };
+        // Two closures have one type if they are the same piece of source. So the first makes the others as well.
+        let first = format!("a{first}_same");
+        let names: Vec<_> = captured.iter().map(|(name, _)| name.as_str()).collect();
+        let is_future = closure.waits == Some(Waits::Itself);
+        let (before, after) = if is_future { ("", "") } else { closure.passed };
+        let passed = format!("{before}{first}({a}, {}){after}", names.join(", "));
+        if first != format!("{a}_same") {
+            return (String::new(), passed);
+        }
+        let typed = |(name, ty): &(String, Option<String>)| match ty {
+            Some(ty) => format!("{name}: {ty}"),
+            None => name.clone(),
+        };
+        let typed: Vec<_> = captured.iter().map(typed).collect();
+        let callback = self.callback.clone();
+        let made = self.written(&Closure { passed: ("", ""), ..closure.clone() }, start);
+        (format!("let {first} = |{a}: {callback}, {}| {made};", typed.join(", ")), passed)
+    }
+
+    fn written(&self, closure: &Closure, start: &str) -> String {
+        let (before, after) = match closure.waits {
+            Some(Waits::Itself) => ("async move { (", ")() }"),
+            _ => closure.passed,
+        };
+        let name = |i: usize| match &closure.annotated {
+            Some(annotated) => format!("x{i}: {}", annotated.parameters[i]),
+            None => format!("x{i}"),
+        };
+        let names: Vec<_> = (0..closure.parameters.len()).map(name).collect();
+        let gives = closure.annotated.as_ref().map(|of| format!("-> {} ", of.result)).unwrap_or_default();
+        let held = closure.annotated.as_ref().and_then(|of| of.held.as_ref());
+        let held = held.map(|held| format!(" as rt::boxed::Box<{held}>")).unwrap_or_default();
+        format!("{before}move |{}| {gives}{}{after}{held}", names.join(", "), self.whole(closure, start))
+    }
+
+    /// What it does.
+    pub fn whole(&self, closure: &Closure, start: &str) -> String {
+        let (before, after) = closure.waits.map_or(("", ""), Waits::around);
+        format!("{{\n{start}\n{}{before}{}{after}\n}}", self.source, answer(closure))
     }
 }
 
@@ -103,7 +154,7 @@ pub fn fits(shape: &Shape, is_part: bool) -> bool {
 }
 
 /// The value that `reply` stands for.
-fn answer(closure: &Closure) -> String {
+pub fn answer(closure: &Closure) -> String {
     const PUT: &str = "3 => unsafe { answer.assume_init() }, ";
     let word = |shape: &Shape, words: &str| {
         // Blood has made the value, so this cannot happen. The closure has no `Reply` to return for it.

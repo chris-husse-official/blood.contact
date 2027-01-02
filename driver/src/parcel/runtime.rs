@@ -1,6 +1,6 @@
 //! The stream itself, as it is pasted into the crate. What each kind of value is in it, its own module says.
 
-use crate::kinds::{array, data, option, outcome, scalar, text, tuple};
+use crate::kinds::{array, data, object, option, outcome, plain, range, scalar, text, tuple};
 
 /// The inside of the module `stream`, without the types of the crate.
 pub fn source() -> String {
@@ -12,9 +12,14 @@ pub fn source() -> String {
         option::runtime::STREAM,
         outcome::runtime::STREAM,
         data::runtime::LISTS,
+        data::runtime::LENT,
         array::runtime::STREAM,
         tuple::runtime::STREAM,
+        range::runtime::STREAM,
+        plain::runtime::STREAM,
         data::runtime::MAPS,
+        data::lent::STREAM,
+        object::streamed::STREAM,
         RESULTS,
     ]
     .concat()
@@ -23,7 +28,7 @@ pub fn source() -> String {
 /// Writing and reading, and what each type has to say: `Data`.
 const BASE: &str = r#"
     mod stream {
-        use super::rt;
+        use super::{known, rt};
         use self::rt::prelude::rust_2021::*;
         use self::rt::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
         use self::rt::hash::{BuildHasher, Hash};
@@ -132,9 +137,18 @@ const BASE: &str = r#"
             rt::panic!("the stream from Blood ends too early")
         }
 
-        pub trait Data: Sized + 'static {
+        /// One that borrows, as a `Cow` can, is written like one that does not, and what is read owns all it has.
+        pub trait Data: Sized {
             fn put(&self, to: &mut Parcel);
             fn get(from: &mut Reader<'_>) -> Self;
+
+            /// Whether an object is in it that has one owner. Then it is written by [`Self::give`] alone.
+            const MOVES: bool = false;
+
+            /// Writes the value and ends it, or moves it into the stream: then Blood has it.
+            fn give(self, to: &mut Parcel) {
+                self.put(to);
+            }
 
             /// The elements of a list, without its length.
             fn put_all(list: &[Self], to: &mut Parcel) {
@@ -189,9 +203,8 @@ const RESULTS: &str = r#"
             let keeps = known.is_ok() && kept.0.is_none();
             let mut parcel = known.unwrap_or_default();
             parcel.stack = stack;
-            if stack == 0 {
-                value.put(&mut parcel);
-                rt::mem::drop(value);
+            if stack == 0 || T::MOVES {
+                value.give(&mut parcel);
             } else {
                 // One that is too deep to be written could be too deep to be dropped, which would end the program in a worse
                 // way than the panic.

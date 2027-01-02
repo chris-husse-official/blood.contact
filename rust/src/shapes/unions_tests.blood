@@ -1,0 +1,30 @@
+/// Unions. Items of `rust/bridge/src/shapes/unions.rs`.
+namespace rust_tests.shapes
+
+test "unions that are copied" {
+    provide { rust.Rust } {
+        assert rust.UnionBits.new_number(5).low() == 5
+        assert rust.UnionBits.new_float(1.0).low() == 0x3f800000
+        let bits = rust.UnionBits.cleared()
+        assert bits.low() == 0
+        bits.set_bytes([1, 1, 0, 0, 9, 9, 9, 9])
+        let copy = bits
+        bits.set_number(6)
+        assert copy.low() == 257 && bits.low() == 6
+        let all = rust.union_list([copy, bits], .Some(rust.UnionBits.new_number(8)), mut bits)
+        assert [x.low() for x in all] == [257, 6, 8] && bits.low() == 77
+    }
+}
+
+test "a union that borrows" {
+    provide { rust.Rust } {
+        let text = "text".repeat(2)
+        let one = rust.UnionText.new_text(text)
+        one.set_number((1, 2))
+        one.set_text(text)
+        rust.union_back(move one).release()
+        let told = rust.UnionTold.of_text(text)
+        assert told.text() == .Some("texttext")
+        told.release()
+    }
+}

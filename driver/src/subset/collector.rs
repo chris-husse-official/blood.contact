@@ -1,10 +1,12 @@
 //! What is known about the crate while it is described.
 
+use super::names::in_ascii;
 use super::data;
 use super::description::{Function, Skipped};
 use super::paths::object_path;
 use super::shape::Object;
 use crate::erased::{self, Needs};
+use crate::given::Added;
 use crate::import::Context;
 use crate::kinds::operation::marked::Runtime;
 use crate::kinds::serde::take::{Serde, Value};
@@ -45,12 +47,20 @@ pub struct Collector<'a, 'tcx> {
     pub elements: HashMap<Symbol, Needs>,
     /// The parameters of generic types for which a value can get in: see `leads.rs`.
     pub takers: BTreeSet<(Symbol, usize)>,
+    /// The generic types of which Blood has every part.
+    pub open_data: BTreeSet<Symbol>,
     /// The type parameters of what is described at the moment.
     pub scope: Vec<Symbol>,
     pub stand_ins: &'a [StandIn],
     pub generic_data: data::Generics,
     pub data: data::Cell<'tcx>,
     pub exact: Vec<usize>,
+    /// The types that functions give and that have no name yet.
+    pub given: std::cell::RefCell<Added>,
+    /// Whether what is looked at is next to a value of a type parameter: see [`Self::beside_values`].
+    pub is_beside: std::cell::Cell<bool>,
+    /// Whether this run has found some that the last one had not.
+    pub is_given_more: std::cell::Cell<bool>,
     /// Only for an import.
     pub import: Option<&'a Context>,
     /// What [`Self::error`] has refused for an import.
@@ -86,11 +96,15 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
             offered: Vec::new(),
             elements: HashMap::new(),
             takers: BTreeSet::new(),
+            open_data: BTreeSet::new(),
             scope: Vec::new(),
             stand_ins: &marked.stand_ins,
             generic_data,
             data: Default::default(),
             exact: marked.exact.iter().copied().collect(),
+            given: Default::default(),
+            is_beside: Default::default(),
+            is_given_more: Default::default(),
             import: None,
             refused: Default::default(),
             within: String::new(),
@@ -165,12 +179,11 @@ impl<'a, 'tcx> Collector<'a, 'tcx> {
 
     /// The symbol of the wrapper `name` for `item`, or why there can be none.
     pub fn symbol(&mut self, name: &str, item: String, span: Span) -> Result<String, String> {
-        // `geom.flat.Point__new` is `geom__flat__0Point__new`.
-        let name = name.replacen('.', "__", 1).replace('.', "__0");
-        let symbol = format!("{}{}{name}", self.prefix, if self.import.is_some() { "_" } else { "__" });
-        if !symbol.is_ascii() {
-            return Err(reasons::symbol_not_ascii(&symbol));
-        }
+        // `geom.flat.Point__new` is `geom__flat__0Point__new` in an import. A name inside of another one has a dot. No name of
+        // Rust's starts with a digit, so none can have the symbol.
+        let (name, between) = (in_ascii(name), if self.import.is_some() { "_" } else { "__" });
+        let name = if self.import.is_some() { name.replacen('.', "__", 1) } else { name.into_owned() };
+        let symbol = format!("{}{between}{}", self.prefix, name.replace('.', "__0"));
         if let Some((other, _)) = self.symbols.get(&symbol) {
             return Err(reasons::symbol_taken(&symbol, other));
         }

@@ -1,4 +1,4 @@
-// missing: type.closure.param.option
+// missing: closure.lent_in_object
 namespace url_tests.tests
 
 // Differs: Rust gives the same closure twice. In Blood one that captures is written where it is given.

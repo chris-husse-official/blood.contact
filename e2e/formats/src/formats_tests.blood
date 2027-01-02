@@ -62,6 +62,7 @@ test "every_format_writes_what_rust_writes" {
         assert formats.to_msgpack(order)? == formats.sample_bytes("msgpack")?
         assert formats.to_postcard(order)? == formats.sample_bytes("postcard")?
         assert formats.to_bincode(order)? == formats.sample_bytes("bincode")?
+        assert formats.to_borsh(order)? == formats.sample_bytes("borsh")?
         assert formats.is_sample("json", bytes(formats.to_pretty_json(order)?))?
     }
 }
@@ -76,6 +77,7 @@ test "every_format_reads_what_rust_writes" {
         assert formats.from_msgpack<Order>(formats.sample_bytes("msgpack")?)? == order
         assert formats.from_postcard<Order>(formats.sample_bytes("postcard")?)? == order
         assert formats.from_bincode<Order>(formats.sample_bytes("bincode")?)? == order
+        assert formats.from_borsh<Order>(formats.sample_bytes("borsh")?)? == order
     }
 }
 

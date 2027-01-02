@@ -6,6 +6,8 @@ edition = "2024"
 [[bin]]
 name = "blood-rustc"
 path = "src/main.rs"
+# It has none of its own: they are in `tests/`.
+test = false
 
 # In this package because it only works with the `blood-rustc` installed beside it.
 [[bin]]

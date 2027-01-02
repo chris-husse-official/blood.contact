@@ -1,14 +1,13 @@
-//! Tuples of two to four parts. As a parameter all parts are data or values of Blood; as a result they can be objects and
-//! borrows, too, but no `&mut` of an object, and no data of any size next to a borrow.
+//! Tuples of up to twelve parts, where one of a single part is that part for Blood. As a parameter all parts are data or values of Blood; as a result they can be whatever a result
+//! can be, each in the way in which it crosses alone: data of any size next to a borrow has a stream of its own.
 
 use crate::kinds::data::{Added, Data, NotData};
-use crate::reasons;
 use crate::subset::{Collector, PlainKind, Refusal, Shape, plain_parts};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{List, Ty};
 
-/// How many parts a tuple may have: as many as Blood's standard library can compare.
-pub const TUPLES: std::ops::RangeInclusive<usize> = 2..=4;
+/// How many parts a tuple may have that is not `()`: as many as Blood's standard library can compare.
+pub const TUPLES: std::ops::RangeInclusive<usize> = 1..=12;
 
 type Parts<'tcx> = &'tcx List<Ty<'tcx>>;
 
@@ -30,9 +29,8 @@ pub fn look<'tcx>(
 ) -> Result<Data, NotData<'tcx>> {
     match parts.len() {
         0 => Ok(Data::Unit),
-        1 => Err(NotData::of(ty, "has one part, and Blood has no such tuple")),
         // What `Eq` and the like have in Blood's standard library.
-        5.. => Err(NotData::of(ty, "has more than four parts, too many for Blood")),
+        13.. => Err(NotData::of(ty, "has more than twelve parts, too many for Blood")),
         _ => Ok(Data::Tuple(parts.iter().map(|part| c.look(part, added)).collect::<Result<_, _>>()?)),
     }
 }
@@ -57,16 +55,5 @@ pub fn result<'tcx>(
     if c.plain(ty).is_some() {
         return Ok(shape.clone());
     }
-    let part = |of: Ty<'tcx>| {
-        let shape = c.result(of)?;
-        let why = if shape.lent_mut().is_some() {
-            reasons::advised("is `&mut`, which crosses alone or in an `Option`: return it without the tuple")
-        } else if let Shape::Nested(_) = shape.optional().unwrap_or(&shape) {
-            reasons::advised("is data of any size next to a borrow: return the two from functions of their own")
-        } else {
-            return Ok(shape);
-        };
-        Err(Refusal::of(ty, format!("holds a `{of}`, which {why}")))
-    };
-    Ok(tuple(parts.iter().map(part).collect::<Result<_, _>>()?))
+    Ok(tuple(parts.iter().map(|of| c.result(of)).collect::<Result<_, _>>()?))
 }

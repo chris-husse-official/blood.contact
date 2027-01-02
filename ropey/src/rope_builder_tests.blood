@@ -22,9 +22,9 @@ test "rope_builder::tests::rope_builder_01" {
         b.append("ん！")
         let r = b.finish()
         defer r.release()
-        assert r.eq_text(ROPE_BUILDER_TEXT)
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str(ROPE_BUILDER_TEXT)
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -36,9 +36,9 @@ test "rope_builder::tests::rope_builder_default_01" {
         b.append("glad we're alive?\r\nこんにちは、みんなさん！")
         let r = b.finish()
         defer r.release()
-        assert r.eq_text(ROPE_BUILDER_TEXT)
-        r.assert_integrity_of_tree()
-        r.assert_invariants_of_tree()
+        assert r.eq_str(ROPE_BUILDER_TEXT)
+        r.assert_integrity()
+        r.assert_invariants()
     }
 }
 
@@ -55,6 +55,6 @@ test "src/rope_builder.rs - rope_builder::RopeBuilder (line 26)" {
         let rope = builder.finish()
         defer rope.release()
 
-        assert rope.eq_text("Hello world!\nHow's it going?")
+        assert rope.eq_str("Hello world!\nHow's it going?")
     }
 }

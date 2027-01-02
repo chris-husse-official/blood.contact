@@ -1,0 +1,56 @@
+/// What types of std do with one of the crate, as functions of that.
+namespace rust_tests.for_std
+
+fn rod() -> rust.ForStdRod needs { rust.Rust } {
+    let rod = rust.ForStdRod.new()
+    for n in [72u8, 105] { rod.put(n) }
+    rod
+}
+
+test "a text and a list made of an object" {
+    provide { rust.Rust } {
+        assert rust.ForStdRod.string_from(rod()) == "72-105"
+        let list = rust.ForStdRod.vec_from(rod())
+        assert list.len() == 2 && list[1] == 105
+        let any = rust.ForStdAny.new<str>()
+        any.put("one")
+        assert rust.ForStdAny.vec_from(move any) == ["one".clone()]
+    }
+}
+
+test "a text that borrows from an object" {
+    provide { rust.Rust } {
+        let rod = rod()
+        defer rod.release()
+        assert rust.ForStdRod.cow_from(rod) == "Hi"
+    }
+}
+
+test "a text and a number in front of an object" {
+    provide { rust.Rust } {
+        let one = rod()
+        defer one.release()
+        assert rust.ForStdRod.str_eq("72-105", one) && !rust.ForStdRod.str_eq("72", one)
+        assert rust.ForStdRod.string_eq("72-105", one)
+        let text = "it is "
+        rust.ForStdRod.string_bitor_assign(mut text, one)
+        assert text == "it is 72-105"
+        let two = rust.ForStdRod.u8_mul(2, rod())
+        defer two.release()
+        assert rust.ForStdRod.str_eq("144-210", two)
+    }
+}
+
+test "two types of one struct are compared" {
+    provide { rust.Rust } {
+        let (a, b): (Vec<str>, Vec<str>) = (["a".clone()], ["b".clone()])
+        let left = rust.ForStdLeft.new(a.clone())
+        let right = rust.ForStdRight.new(move a)
+        let other = rust.ForStdRight.new(move b)
+        assert left.eq_for_std_right(right) && right.eq_for_std_left(left)
+        assert !left.eq_for_std_right(other) && !other.eq(right)
+        left.release()
+        right.release()
+        other.release()
+    }
+}

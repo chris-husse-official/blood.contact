@@ -98,8 +98,8 @@ test "basic::tests::qc_slotmap_equiv_hashmap" (seed: u64) {
 
                     // Serde round-trip.
                     _ => {
-                        let ser = slotmap_port.ok(try slotmap.slotmap_to_json(sm))
-                        std.mem.replace(mut sm, slotmap_port.ok(try slotmap.slotmap_from_json<u32>(ser))).release()
+                        let ser = slotmap_port.ok(try slotmap.to_string_saved_slot_map(sm))
+                        std.mem.replace(mut sm, slotmap_port.ok(try slotmap.from_str_saved_slot_map<u32>(ser))).release()
                     }
                 }
             }
@@ -122,8 +122,8 @@ test "basic::tests::slotmap_serde_freelist" {
         let k = sm.insert(5)
         let _ = sm.remove(k)
 
-        let ser = slotmap.slotmap_to_json(sm)?
-        let de = slotmap.slotmap_from_json<i32>(ser)?
+        let ser = slotmap.to_string_saved_slot_map(sm)?
+        let de = slotmap.from_str_saved_slot_map<i32>(ser)?
         defer de.release()
 
         let _ = de.insert(0)
@@ -425,5 +425,76 @@ test "src/basic.rs - basic::SlotMap<K,V>::with_key (line 170)" {
     provide { slotmap.Rust } {
         let positions = slotmap.PositionMap.with_key<i32>()
         positions.release()
+    }
+}
+
+test "basic::tests::check_drops" {
+    provide { slotmap.Rust } {
+        let drops = std.sync.Shared.new(Atomic.new(0u64))
+        defer drops.release()
+
+        {
+            let clone = {
+                // Insert 1000 items.
+                let sm = slotmap.SlotMap.new<slotmap_port.CountDrop>()
+                defer sm.release()
+                let sm_keys = [sm.insert(slotmap_port.count_drop(drops)) for _ in 0..1000]
+
+                // Remove even keys.
+                for i in 0..1000 { if i % 2 == 0 { std.Ends.end(move sm.remove(sm_keys[i])) } }
+
+                // Should only have dropped 500 so far.
+                assert std.sync.Shared.with(drops, { n => n.load(.Relaxed) }) == 500
+
+                // Let's clone ourselves and then die.
+                sm.duplicate()
+            }
+
+            // Now all original items should have been dropped exactly once.
+            assert std.sync.Shared.with(drops, { n => n.load(.Relaxed) }) == 1000
+
+            // Reuse some empty slots.
+            for _ in 0..250 { let _ = clone.insert(slotmap_port.count_drop(drops)) }
+            clone.release()
+        }
+
+        // 1000 + 750 drops in total should have happened.
+        assert std.sync.Shared.with(drops, { n => n.load(.Relaxed) }) == 1750
+    }
+}
+
+test "src/basic.rs - basic::SlotMap<K,V>::get_disjoint_unchecked_mut (line 807)" {
+    provide { slotmap.Rust, std.Unsafe } {
+        let sm = slotmap.SlotMap.new<str>()
+        defer sm.release()
+        let ka = sm.insert("butter")
+        let kb = sm.insert("apples")
+        let (a, b) = sm.get_disjoint_unchecked_mut(ka, kb)
+        slotmap_port.swap(move a, move b)
+        assert sm.index(ka) == "apples"
+        assert sm.index(kb) == "butter"
+    }
+}
+
+test "src/basic.rs - basic::SlotMap<K,V>::get_unchecked (line 674)" {
+    provide { slotmap.Rust, std.Unsafe } {
+        let sm = slotmap.SlotMap.new<str>()
+        defer sm.release()
+        let key = sm.insert("bar")
+        assert sm.get_unchecked(key) == "bar"
+        let _ = sm.remove(key)
+        // sm.get_unchecked(key) is now dangerous!
+    }
+}
+
+test "src/basic.rs - basic::SlotMap<K,V>::get_unchecked_mut (line 718)" {
+    provide { slotmap.Rust, std.Unsafe } {
+        let sm = slotmap.SlotMap.new<str>()
+        defer sm.release()
+        let key = sm.insert("foo")
+        sm.get_unchecked_mut(key).set("bar")
+        assert sm.index(key) == "bar"
+        let _ = sm.remove(key)
+        // sm.get_unchecked_mut(key) is now dangerous!
     }
 }

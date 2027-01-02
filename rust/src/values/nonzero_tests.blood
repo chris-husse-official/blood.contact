@@ -1,0 +1,59 @@
+/// A `NonZero` is the number.
+namespace rust_tests.values
+
+test "a NonZero is a number, everywhere" {
+    provide { rust.Rust } {
+        assert rust.nz(7) == 7 && rust.nz(std.u32.MAX) == std.u32.MAX
+        assert rust.nz_maybe(.Some(3)) == .Some(3) && rust.nz_maybe(.None) is .None
+        assert rust.nz_pair((5, 1), [1, 2, 3]) == (1u8, 5u32, [1u32, 2, 3])
+        let all: Vec<u32> = [1, 2, 3]
+        assert rust.nz_all(all) == [1u32, 2, 3]
+        assert rust.nz_lent(9, all) == [1u32, 2, 3, 9]
+        assert rust.nz_asked(4, { x => x + 1 }, { maybe => if maybe is .Some(x) { .Some(x * 2) } else { .None } }) == .Some(10)
+        assert rust.nz_asked(4, { x => x }, { _ => .None }) is .None
+        assert rust.nz_kept(4, 10u32, { mut more, x => more += x; .Ok(more) }) == .Ok(14)
+        assert rust.nz_kept(4, 10u32, { mut _, x => .Err(x) }) == .Err(4)
+        assert rust.nz_changed(4, { mut x => x = x * 3 }) == 12
+        assert rust.nz_awaited(8) == 8
+        let held = rust.nz_held(rust.NzHolder { one: 1, some: .Some(2), all: [3, 4] })
+        assert held.one == 1 && held.some == .Some(2) && held.all == [3u32, 4]
+    }
+}
+
+test "a NonZero of every size" {
+    provide { rust.Rust } {
+        assert rust.nz_sizes(1, -128, std.u64.MAX, -1) == (1u64, -128i8, std.u64.MAX, -1i64)
+        assert rust.nz_beside("text", 65535) == ("text", 65535u16)
+        assert rust.nz_sum([rust.NzRow { n: 1, m: 0 }, rust.NzRow { n: 2, m: 3 }]) == 6
+    }
+}
+
+test "a NonZero with a name is an object" {
+    provide { rust.Rust } {
+        assert rust.NzNamed.new(0) is .None
+        assert rust.NzNamed.new(-5) is .Some(five) && rust.nz_named(five).get() == -5
+    }
+}
+
+/// Each way in that Blood has: an argument, its words, a stream, and what a closure gives.
+test "a 0 is no NonZero" {
+    provide { std.test.TrapChild, std.os.Libc, rust.Rust } {
+        for way in 0u64..7 {
+            let (status, said) = std.test.child_report() {
+                match way {
+                    0 => { let _ = rust.nz(0) }
+                    1 => { let _ = rust.nz_maybe(.Some(0)) }
+                    2 => { let _ = rust.nz_pair((1, 1), [1, 0, 1]) }
+                    3 => { let _ = rust.nz_all([1, 0]) }
+                    4 => { let _ = rust.nz_sum([rust.NzRow { n: 0, m: 1 }]) }
+                    5 => { let _ = rust.nz_asked(1, { x => x - 1 }, { maybe => maybe }) }
+                    _ => { let _ = rust.nz_beside("text", 0) }
+                }
+                std.os.eprint("a result") ?? ()
+            }?
+            assert std.sys.wait_exit(status) is .Code(code) && code == 101
+            std.test.assert_msg(said.contains("blood trap"), said)
+            std.test.assert_msg(!said.contains("a result"), said)
+        }
+    }
+}

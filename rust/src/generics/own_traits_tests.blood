@@ -1,0 +1,143 @@
+/// Traits of Rust that types of Blood implement: `impl rust.Card for ..`.
+namespace rust_tests.generics
+
+@derive(std.Eq, std.Ord)
+struct Playing { value: u32, suit: str }
+
+impl rust.Card for Playing {
+    fn rank(this: Self) -> u32 { this.value }
+    fn title(this: Self, lang: view str, short: bool) -> str { if short { "${this.value}" } else { "${this.value} of ${this.suit} ($lang)" } }
+}
+
+/// More than Rust has room for, in place, and an object in it that has to be ended.
+@derive(std.Ends)
+struct Tarot { numbers: [u32; 20], coupon: rust.Coupon }
+
+impl std.Eq for Tarot { fn eq(a: Self, b: Self) -> bool { a.numbers[0] == b.numbers[0] } }
+impl std.Ord for Tarot {
+    fn cmp(a: Self, b: Self) -> std.Ordering { std.Ord.cmp(a.numbers[0], b.numbers[0]) }
+    fn unordered(v: Self) -> bool { false }
+}
+impl rust.Card for Tarot {
+    fn rank(this: Self) -> u32 { this.numbers[19] }
+    fn title(this: Self, lang: view str, short: bool) -> str { "" }
+}
+
+fn playing(value: u32, suit: str) -> Playing { Playing { value, suit: suit.clone() } }
+
+test "a trait of rust that a type of blood implements" {
+    provide { rust.Rust } {
+        assert rust.best<Playing>([playing(3, "hearts"), playing(12, "spades"), playing(12, "clubs")]) == .Some(playing(12, "spades"))
+        assert rust.best<Playing>([]) == .None
+        assert rust.titles<Playing>([playing(7, "hearts"), playing(2, "a suit with a long name")], "de") == "2 of a suit with a long name (de), 7 of hearts (de)"
+        assert rust.titles<Playing>([playing(7, ""), playing(2, ""), playing(1, "")], "de") == "1, 2, 7"
+    }
+}
+
+fn twice<C: rust.Card>(card: C) -> u32 { card.rank() * 2 }
+
+test "a function of blood that asks for a trait of rust" {
+    provide { rust.Rust } {
+        assert twice(playing(4, "hearts")) == 8
+        assert rust.best<Playing>([playing(twice(playing(4, "")), "hearts"), playing(7, "clubs")]) == .Some(playing(8, "hearts"))
+    }
+}
+
+test "a container asks its values by a trait of blood" {
+    provide { rust.Rust } {
+        // needs threads
+        let deck = rust.DeckOf.new<Playing>()
+        defer deck.release()
+        deck.add(playing(4, "hearts"))
+        deck.add(playing(5, "clubs"))
+        assert deck.total() == 9
+        assert deck.title(1) == .Some("5 of clubs (en)") && deck.title(2) is .None
+    }
+}
+
+test "a value with a trait of blood ends once" {
+    provide { rust.Rust } {
+        let ticks = rust.Ticks.new()
+        let others = rust.DeckOf.new<Tarot>()
+        for i in 1u32..4 { others.add(Tarot { numbers: [i; 20], coupon: rust.Coupon.new(ticks, 1) }) }
+        assert others.total() == 6
+        let assert .Some(best) = rust.best<Tarot>([Tarot { numbers: [i; 20], coupon: rust.Coupon.new(ticks, 1) } for i in 1u32..4])
+        assert best.numbers[3] == 3 && ticks.alive() == 4
+        std.Ends.end(move best)
+        others.release()
+        assert ticks.alive() == 0
+        ticks.release()
+    }
+}
+
+@derive(std.Eq)
+struct Money { cents: i64, notes: Vec<str> }
+
+impl rust.Amount for Money {
+    fn plus(move this: Self, move other: Self) -> Self {
+        let notes = this.notes.clone()
+        notes.append_cloned(other.notes)
+        Money { cents: this.cents + other.cents, notes }
+    }
+    fn halve(mut this: Self, times: u8) { for _ in 0..times { this.cents /= 2 } }
+    fn split(move this: Self) -> (Self, Self) { (Money { cents: this.cents / 2, notes: [] }, Money { cents: this.cents - this.cents / 2, notes: this.notes.clone() }) }
+    fn less(this: Self, other: Self) -> std.Option<Self> { if this.cents < other.cents { .None } else { .Some(Money { cents: this.cents - other.cents, notes: this.notes.clone() }) } }
+    fn order(this: Self, by: std.Option<i16>, other: Self) -> std.Ordering { if by == .Some(1) { std.Ord.cmp(this.cents, other.cents) } else { .Equal } }
+}
+
+/// A single word.
+@derive(std.Eq)
+struct Count { n: u64 }
+
+impl rust.Amount for Count {
+    fn plus(move this: Self, move other: Self) -> Self { Count { n: this.n + other.n } }
+    fn halve(mut this: Self, times: u8) { this.n = this.n >> times.to_u64() }
+    fn split(move this: Self) -> (Self, Self) { (Count { n: this.n / 2 }, Count { n: this.n - this.n / 2 }) }
+    fn less(this: Self, other: Self) -> std.Option<Self> { .Some(Count { n: this.n - other.n }) }
+    fn order(this: Self, by: std.Option<i16>, other: Self) -> std.Ordering { std.Ord.cmp(this.n, other.n) }
+}
+
+fn money(cents: i64, note: str) -> Money { Money { cents, notes: [note.clone()] } }
+
+test "a trait of blood that takes and gives its own type" {
+    provide { rust.Rust } {
+        assert rust.whole_amount<Money>([money(1, "a"), money(2, "b"), money(3, "c")]) == .Some(Money { cents: 6, notes: ["a", "b", "c"] })
+        let (one, two) = rust.amount_halves(money(20, "x"), 2)
+        assert one == Money { cents: 2, notes: [] } && two == money(3, "x")
+        assert rust.difference(money(3, "x"), money(10, "y")) == .Some(money(7, "y"))
+        assert rust.whole_amount<Count>([Count { n: 1 }, Count { n: 2 }, Count { n: 39 }]) == .Some(Count { n: 42 })
+        assert rust.amount_halves(Count { n: 20 }, 1) == (Count { n: 5 }, Count { n: 5 })
+    }
+}
+
+test "a bound with an argument" {
+    provide { rust.Rust } {
+        assert rust.twice_and(money(1, "a"), money(2, "b")) == Money { cents: 4, notes: ["a", "b", "a"] }
+        assert rust.twice_and(Count { n: 1 }, Count { n: 2 }) == Count { n: 4 }
+    }
+}
+
+@derive(std.Copy, std.Eq)
+struct Slot { index: u32, version: u32 }
+
+impl rust.Indexed for Slot { fn index(move this: Self) -> u64 { this.index.to_u64() } }
+
+test "a trait of blood for what is copied" {
+    provide { rust.Rust } {
+        assert rust.same_slot(Slot { index: 1, version: 1 }, Slot { index: 1, version: 2 })
+        assert !rust.same_slot(Slot { index: 1, version: 1 }, Slot { index: 2, version: 1 })
+    }
+}
+
+struct Crate { weight: u64, to: str }
+
+impl rust.Sized2 for Crate {
+    fn size(this: Self) -> u64 { this.weight }
+    fn called(this: Self) -> str { this.to.clone() }
+}
+
+test "a trait of another crate that a type of blood implements" {
+    provide { rust.Rust } {
+        assert rust.large<Crate>([Crate { weight: 101, to: "Oslo" }, Crate { weight: 100, to: "Rome" }]) == ["Oslo"]
+    }
+}

@@ -1,0 +1,62 @@
+/// What Rust keeps for as long as the program runs: it gets a copy, and nothing of Blood's has to stay.
+namespace rust_tests.lend
+
+test "texts that Rust keeps for ever" {
+    provide { rust.Rust } {
+        let text = long(1)
+        let first = rust.add_name(text)
+        // The same text is there only once.
+        let second = rust.add_name(long(1))
+        let other = rust.add_name("")
+        text = "changed"
+        assert rust.name_of(first) is .Some(name) && name == long(1)
+        assert rust.is_same_name(first, second) && !rust.is_same_name(first, other)
+        assert rust.name_of(other) is .Some(name) && name == ""
+    }
+}
+
+test "an object that is made of constants" {
+    provide { rust.Rust } {
+        let (name, bounds): (str, Vec<f64>) = (long(2), [0.5, 1.0])
+        let metric = rust.Metric.new(name, .Some("ms"), bounds)
+        name = ""
+        bounds.clear()
+        let (own, unit, all) = (metric.name(), metric.unit(), metric.bounds())
+        metric.release()
+        assert own == long(2) && unit is .Some(ms) && ms == "ms" && all.len() == 2 && all[1] == 1.0
+        let bare = rust.Metric.new("bare", .None, [])
+        assert bare.unit() is .None && bare.bounds().is_empty()
+        bare.release()
+    }
+}
+
+test "a constant next to a borrow" {
+    provide { rust.Rust } {
+        let text = ""
+        let got = {
+            let other = long(3)
+            rust.text_or_name(text, other)
+        }
+        assert got == long(3)
+    }
+}
+
+test "a constant for a future" {
+    provide { rust.Rust } {
+        let name = long(4)
+        assert rust.name_later(name) == long(4)
+        let started = rust.start_name_later(name)
+        name = ""
+        assert started.wait() == long(4)
+    }
+}
+
+test "a trait that holds for what stays alone" {
+    provide { rust.Rust } {
+        let label = rust.FixedLabel.new("one")
+        assert label.to_string() == "<one>"
+        let text = label.stays()
+        label.release()
+        assert text == "one"
+    }
+}

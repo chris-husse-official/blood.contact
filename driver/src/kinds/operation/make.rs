@@ -1,6 +1,11 @@
 //! The wrappers that start a function and wait for it, one pair for each.
 
-use super::{runtime, shared};
+use super::parameters::is_given;
+use super::{closures, runtime, shared};
+use crate::kinds::data::lent;
+use crate::kinds::element::make as element;
+use crate::kinds::forever::make as forever;
+use crate::kinds::place::make as place;
 use crate::subset::{Crate, Function, Shape, Start};
 use crate::wrappers::{
     Argument, argument, buffers, call, declared_arguments, extern_function, future, in_registers, needs_out,
@@ -27,18 +32,29 @@ pub fn operations(krate: &Crate) -> String {
 }
 
 fn start_wrapper(function: &Function, start: &Start, krate: &Crate) -> String {
+    let function = &closures::started(function, start);
     let arguments: Vec<_> =
-        function.parameters.iter().enumerate().map(|(i, (_, shape))| held(i, shape, start)).collect();
+        function.parameters.iter().enumerate().map(|(i, (_, shape))| {
+            if function.for_ever.contains(&i) { forever::argument(i, shape, argument(i, shape)) } else { held(i, shape, start) }
+        }).collect();
+    let mut kept = String::new();
+    let keep = |(i, argument): (usize, Argument)| {
+        let (line, argument) = lent::kept(&format!("a{i}"), &function.parameters[i].1, argument);
+        kept += &line;
+        argument
+    };
+    let arguments: Vec<_> = arguments.into_iter().enumerate().map(keep).collect();
     let declared = declared_arguments(function, &arguments);
     let mut slots_of = String::new();
     for (i, object) in slots(function).enumerate() {
         let _ = writeln!(slots_of, "            let slot{i} = slots[{i}].cast::<{}>();", object.path);
     }
     let body = format!(
-        "{}{}            start({}, move |value, out, slots| {{\n{}{slots_of}{}            }})\n",
-        types(function),
+        "{}{}            {}({}, move |value, out, slots| {{\n{}{slots_of}{}            }})\n",
+        types(function, krate),
         prepared(function, &arguments),
-        future(function, &call(function, &arguments)),
+        if start.local { "start_local" } else { "start" },
+        element::telling(function, future(function, &kept, &call(function, &arguments))),
         buffers(function),
         stored(function)
     );
@@ -51,7 +67,21 @@ fn start_wrapper(function: &Function, start: &Start, krate: &Crate) -> String {
 
 /// An argument that stays as long as the operation: what is borrowed for the call only is copied.
 fn held(i: usize, shape: &Shape, start: &Start) -> Argument {
+    let is_lent = start.lent.contains(&i);
+    // Blood passes its address as a number, whether it is Blood's own or what Rust has lent.
+    if is_lent && matches!(shape, Shape::Ref { mutable: true, .. }) {
+        return place::argument_at(i, shape);
+    }
+    if let Shape::Ref { to, .. } = shape
+        && is_given(shape)
+    {
+        return Argument { passed: format!("&a{i}"), ..argument(i, to) };
+    }
     let argument = argument(i, shape);
+    // The text or the list stays where it is: what the function gives borrows from it.
+    if is_lent && matches!(shape.optional().unwrap_or(shape), Shape::Str | Shape::Slice { .. }) {
+        return argument;
+    }
     // Blood uses neither the object nor the elements until the operation has ended.
     if start.taken.contains(&i) {
         return argument;
@@ -71,7 +101,7 @@ fn held(i: usize, shape: &Shape, start: &Start) -> Argument {
         Shape::Slice { .. } => copied(format!("copied(a{i})"), "copied", "as_deref"),
         // The wrapper has made a copy already.
         Shape::Ref { to, .. } if in_registers(to).is_some() => return argument,
-        Shape::Ref { to, .. } if matches!(**to, Shape::Object(_)) && !start.lent.contains(&i) => {
+        Shape::Ref { to, .. } if matches!(&**to, Shape::Object(object) if object.drop_symbol.is_none()) => {
             copied(format!("*a{i}"), "|a| *a", "as_ref")
         }
         // The operation has a copy of any value.

@@ -1,0 +1,6 @@
+/// What Blood must refuse of an enum without variants: `rust/bridge/src/shapes/empty.rs`.
+namespace refused_rust.empty
+
+fn nobody_makes_one() -> rust.Nobody { rust.Nobody { nothing: () } } // refused: privacy_violation
+
+fn nor_without_what_it_has() -> rust.Nobody { rust.Nobody {} } // refused: privacy_violation

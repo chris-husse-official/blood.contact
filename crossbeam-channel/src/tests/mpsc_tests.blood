@@ -12,7 +12,7 @@ priv fn send_on(move tx: crossbeam_channel.Sender<i32>, i: i32) needs { crossbea
     scope {
         let t = fork {
             let tx = channel_port.take(tx_)
-            channel_port.ok(try tx.send(i))
+            channel_port.ok(tx.send(i))
             send_on(move tx, i + 1)
         }
         t.join_ok()
@@ -53,9 +53,9 @@ priv fn repro() needs { crossbeam_channel.Rust, std.tasks.Tasks } {
             let tx2 = channel_port.take(tx2_)
             defer tx2.release()
             let _ = channel_port.ok(try rx1.recv())
-            channel_port.ok(try tx2.try_send(()))
+            channel_port.ok(tx2.try_send(()))
         }
-        channel_port.ok(try tx1.try_send(()))
+        channel_port.ok(tx1.try_send(()))
         let _ = channel_port.ok(try rx2.recv())
         t.join_ok()
     }
@@ -66,7 +66,7 @@ test "tests/mpsc.rs - channel_tests::smoke" {
         let (tx, rx) = crossbeam_channel.unbounded<i32>()
         defer tx.release()
         defer rx.release()
-        channel_port.ok(try tx.send(1))
+        channel_port.ok(tx.send(1))
         assert channel_port.ok(try rx.recv()) == 1
     }
 }
@@ -76,7 +76,7 @@ test "tests/mpsc.rs - channel_tests::drop_full" {
         let (tx, _rx) = crossbeam_channel.unbounded<i64>()
         defer tx.release()
         defer _rx.release()
-        channel_port.ok(try tx.send(1))
+        channel_port.ok(tx.send(1))
     }
 }
 
@@ -87,7 +87,7 @@ test "tests/mpsc.rs - channel_tests::drop_full_shared" {
         defer _rx.release()
         tx.duplicate().release()
         tx.duplicate().release()
-        channel_port.ok(try tx.send(1))
+        channel_port.ok(tx.send(1))
     }
 }
 
@@ -96,11 +96,11 @@ test "tests/mpsc.rs - channel_tests::smoke_shared" {
         let (tx, rx) = crossbeam_channel.unbounded<i32>()
         defer tx.release()
         defer rx.release()
-        channel_port.ok(try tx.send(1))
+        channel_port.ok(tx.send(1))
         assert channel_port.ok(try rx.recv()) == 1
         let tx = tx.duplicate()
         defer tx.release()
-        channel_port.ok(try tx.send(1))
+        channel_port.ok(tx.send(1))
         assert channel_port.ok(try rx.recv()) == 1
     }
 }
@@ -116,7 +116,7 @@ test "tests/mpsc.rs - channel_tests::smoke_threads" {
             let t = fork {
                 let tx = channel_port.take(tx_)
                 defer tx.release()
-                channel_port.ok(try tx.send(1))
+                channel_port.ok(tx.send(1))
             }
             assert channel_port.ok(try rx.recv()) == 1
             t.join_ok()
@@ -129,7 +129,7 @@ test "tests/mpsc.rs - channel_tests::smoke_port_gone" {
         let (tx, rx) = crossbeam_channel.unbounded<i32>()
         defer tx.release()
         rx.release()
-        assert (try tx.send(1)) is .Err(_)
+        assert tx.send(1) is .Err(_)
     }
 }
 
@@ -138,7 +138,7 @@ test "tests/mpsc.rs - channel_tests::smoke_shared_port_gone" {
         let (tx, rx) = crossbeam_channel.unbounded<i32>()
         defer tx.release()
         rx.release()
-        assert (try tx.send(1)) is .Err(_)
+        assert tx.send(1) is .Err(_)
     }
 }
 
@@ -149,7 +149,7 @@ test "tests/mpsc.rs - channel_tests::smoke_shared_port_gone2" {
         let tx2 = tx.duplicate()
         defer tx2.release()
         tx.release()
-        assert (try tx2.send(1)) is .Err(_)
+        assert tx2.send(1) is .Err(_)
     }
 }
 
@@ -166,7 +166,7 @@ test "tests/mpsc.rs - channel_tests::port_gone_concurrent" {
                 defer rx.release()
                 let _ = channel_port.ok(try rx.recv())
             }
-            while (try tx.send(1)) is .Ok(_) {}
+            while (tx.send(1)) is .Ok(_) {}
             t.join_ok()
         }
     }
@@ -187,7 +187,7 @@ test "tests/mpsc.rs - channel_tests::port_gone_concurrent_shared" {
                 defer rx.release()
                 let _ = channel_port.ok(try rx.recv())
             }
-            while (try tx.send(1)) is .Ok(_) && (try tx2.send(1)) is .Ok(_) {}
+            while (tx.send(1)) is .Ok(_) && (tx2.send(1)) is .Ok(_) {}
             t.join_ok()
         }
     }
@@ -224,8 +224,8 @@ test "tests/mpsc.rs - channel_tests::chan_gone_concurrent" {
             let t = fork {
                 let tx = channel_port.take(tx_)
                 defer tx.release()
-                channel_port.ok(try tx.send(1))
-                channel_port.ok(try tx.send(1))
+                channel_port.ok(tx.send(1))
+                channel_port.ok(tx.send(1))
             }
             while (try rx.recv()) is .Ok(_) {}
             t.join_ok()
@@ -245,7 +245,7 @@ test "tests/mpsc.rs - channel_tests::stress" {
             let t = fork {
                 let tx = channel_port.take(tx_)
                 defer tx.release()
-                for _ in 0..rounds { channel_port.ok(try tx.send(1)) }
+                for _ in 0..rounds { channel_port.ok(tx.send(1)) }
             }
             for _ in 0..rounds { assert channel_port.ok(try rx.recv()) == 1 }
             t.join_ok()
@@ -273,7 +273,7 @@ test "tests/mpsc.rs - channel_tests::stress_shared" {
             let ts = [fork {
                 let tx = channel_port.take(tx_1)
                 defer tx.release()
-                for _ in 0..amt { channel_port.ok(try tx.send(1)) }
+                for _ in 0..amt { channel_port.ok(tx.send(1)) }
             } for _ in 0..nthreads]
             tx.release()
             t.join_ok()
@@ -300,14 +300,14 @@ test "tests/mpsc.rs - channel_tests::send_from_outside_runtime" {
                 defer tx1.release()
                 let rx2 = channel_port.take(rx2_)
                 defer rx2.release()
-                channel_port.ok(try tx1.send(()))
+                channel_port.ok(tx1.send(()))
                 for _ in 0..40 { assert channel_port.ok(try rx2.recv()) == 1 }
             }
             let _ = channel_port.ok(try rx1.recv())
             let t2 = fork {
                 let tx2 = channel_port.take(tx2_)
                 defer tx2.release()
-                for _ in 0..40 { channel_port.ok(try tx2.send(1)) }
+                for _ in 0..40 { channel_port.ok(tx2.send(1)) }
             }
             t1.join_ok()
             t2.join_ok()
@@ -328,7 +328,7 @@ test "tests/mpsc.rs - channel_tests::recv_from_outside_runtime" {
                 defer rx.release()
                 for _ in 0..40 { assert channel_port.ok(try rx.recv()) == 1 }
             }
-            for _ in 0..40 { channel_port.ok(try tx.send(1)) }
+            for _ in 0..40 { channel_port.ok(tx.send(1)) }
             t.join_ok()
         }
     }
@@ -354,14 +354,14 @@ test "tests/mpsc.rs - channel_tests::no_runtime" {
                 let tx2 = channel_port.take(tx2_)
                 defer tx2.release()
                 assert channel_port.ok(try rx1.recv()) == 1
-                channel_port.ok(try tx2.send(2))
+                channel_port.ok(tx2.send(2))
             }
             let t2 = fork {
                 let tx1 = channel_port.take(tx1_)
                 defer tx1.release()
                 let rx2 = channel_port.take(rx2_)
                 defer rx2.release()
-                channel_port.ok(try tx1.send(1))
+                channel_port.ok(tx1.send(1))
                 assert channel_port.ok(try rx2.recv()) == 2
             }
             t1.join_ok()
@@ -394,7 +394,7 @@ test "tests/mpsc.rs - channel_tests::oneshot_single_thread_send_port_close" {
         let (tx, rx) = crossbeam_channel.unbounded<i32>()
         defer tx.release()
         rx.release()
-        assert (try tx.send(0)) is .Err(_)
+        assert tx.send(0) is .Err(_)
     }
 }
 
@@ -412,7 +412,7 @@ test "tests/mpsc.rs - channel_tests::oneshot_single_thread_send_then_recv" {
         let (tx, rx) = crossbeam_channel.unbounded<i32>()
         defer tx.release()
         defer rx.release()
-        channel_port.ok(try tx.send(10))
+        channel_port.ok(tx.send(10))
         assert channel_port.ok(try rx.recv()) == 10
     }
 }
@@ -422,7 +422,7 @@ test "tests/mpsc.rs - channel_tests::oneshot_single_thread_try_send_open" {
         let (tx, rx) = crossbeam_channel.unbounded<i32>()
         defer tx.release()
         defer rx.release()
-        assert (try tx.send(10)) is .Ok(_)
+        assert tx.send(10) is .Ok(_)
         assert channel_port.ok(try rx.recv()) == 10
     }
 }
@@ -432,7 +432,7 @@ test "tests/mpsc.rs - channel_tests::oneshot_single_thread_try_send_closed" {
         let (tx, rx) = crossbeam_channel.unbounded<i32>()
         defer tx.release()
         rx.release()
-        assert (try tx.send(10)) is .Err(_)
+        assert tx.send(10) is .Err(_)
     }
 }
 
@@ -441,7 +441,7 @@ test "tests/mpsc.rs - channel_tests::oneshot_single_thread_try_recv_open" {
         let (tx, rx) = crossbeam_channel.unbounded<i32>()
         defer tx.release()
         defer rx.release()
-        channel_port.ok(try tx.send(10))
+        channel_port.ok(tx.send(10))
         assert (try rx.recv()) == .Ok(10)
     }
 }
@@ -461,7 +461,7 @@ test "tests/mpsc.rs - channel_tests::oneshot_single_thread_peek_data" {
         defer tx.release()
         defer rx.release()
         assert (try rx.try_recv()) == .Err(.Empty)
-        channel_port.ok(try tx.send(10))
+        channel_port.ok(tx.send(10))
         assert (try rx.try_recv()) == .Ok(10)
     }
 }
@@ -498,7 +498,7 @@ test "tests/mpsc.rs - channel_tests::oneshot_multi_task_recv_then_send" {
                 defer rx.release()
                 assert channel_port.ok(try rx.recv()) == 10
             }
-            channel_port.ok(try tx.send(10))
+            channel_port.ok(tx.send(10))
             t.join_ok()
         }
     }
@@ -566,7 +566,7 @@ test "tests/mpsc.rs - channel_tests::oneshot_multi_thread_send_close_stress" {
                 let t1 = fork {
                     let tx = channel_port.take(tx_)
                     defer tx.release()
-                    let _ = (try tx.send(1))
+                    let _ = tx.send(1)
                 }
                 t1.join_ok()
                 t.join_ok()
@@ -631,7 +631,7 @@ test "tests/mpsc.rs - channel_tests::oneshot_multi_thread_send_recv_stress" {
                 let t = fork {
                     let tx = channel_port.take(tx_)
                     defer tx.release()
-                    channel_port.ok(try tx.send(10))
+                    channel_port.ok(tx.send(10))
                 }
                 assert channel_port.ok(try rx.recv()) == 10
                 t.join_ok()
@@ -665,10 +665,10 @@ test "tests/mpsc.rs - channel_tests::oneshot_single_thread_recv_timeout" {
         let (tx, rx) = crossbeam_channel.unbounded<()>()
         defer tx.release()
         defer rx.release()
-        channel_port.ok(try tx.send(()))
+        channel_port.ok(tx.send(()))
         assert (try rx.recv_timeout(std.time.millis(1))) == .Ok(())
         assert (try rx.recv_timeout(std.time.millis(1))) == .Err(.Timeout)
-        channel_port.ok(try tx.send(()))
+        channel_port.ok(tx.send(()))
         assert (try rx.recv_timeout(std.time.millis(1))) == .Ok(())
     }
 }
@@ -688,7 +688,7 @@ test "tests/mpsc.rs - channel_tests::stress_recv_timeout_two_threads" {
                 defer tx.release()
                 for i in 0..stress {
                     if i % 2 == 0 { channel_port.pause(std.time.millis(200)) }
-                    channel_port.ok(try tx.send(1u64))
+                    channel_port.ok(tx.send(1u64))
                 }
             }
             let recv_count: u64 = 0
@@ -735,7 +735,7 @@ test "tests/mpsc.rs - channel_tests::stress_recv_timeout_shared" {
                 let tx = channel_port.take(tx_1)
                 defer tx.release()
                 channel_port.pause(std.time.millis((i * 10).to_i64()))
-                channel_port.ok(try tx.send(1u64))
+                channel_port.ok(tx.send(1u64))
             } for i in 0..stress]
             tx.release()
             let recv_count: u64 = 0
@@ -762,7 +762,7 @@ test "tests/mpsc.rs - channel_tests::recv_a_lot" {
         let (tx, rx) = crossbeam_channel.unbounded<()>()
         defer tx.release()
         defer rx.release()
-        for _ in 0..n { channel_port.ok(try tx.send(())) }
+        for _ in 0..n { channel_port.ok(tx.send(())) }
         for _ in 0..n { let _ = channel_port.ok(try rx.recv()) }
     }
 }
@@ -780,11 +780,11 @@ test "tests/mpsc.rs - channel_tests::shared_recv_timeout" {
             let ts = [fork {
                 let tx = channel_port.take(tx_1)
                 defer tx.release()
-                channel_port.ok(try tx.send(()))
+                channel_port.ok(tx.send(()))
             } for _ in 0..total]
             for _ in 0..total { let _ = channel_port.ok(try rx.recv()) }
             assert (try rx.recv_timeout(std.time.millis(1))) == .Err(.Timeout)
-            channel_port.ok(try tx.send(()))
+            channel_port.ok(tx.send(()))
             assert (try rx.recv_timeout(std.time.millis(1))) == .Ok(())
             for t in move ts { t.join_ok() }
         }
@@ -804,7 +804,7 @@ test "tests/mpsc.rs - channel_tests::shared_chan_stress" {
             let ts = [fork {
                 let tx = channel_port.take(tx_1)
                 defer tx.release()
-                channel_port.ok(try tx.send(()))
+                channel_port.ok(tx.send(()))
             } for _ in 0..total]
             for _ in 0..total { let _ = channel_port.ok(try rx.recv()) }
             for t in move ts { t.join_ok() }
@@ -832,11 +832,11 @@ test "tests/mpsc.rs - channel_tests::test_nested_recv_iter" {
                 let iter1 = rx.iter()
                 defer iter1.release()
                 while iter1.next() is .Some(x) { acc += x }
-                channel_port.ok(try total_tx.send(acc))
+                channel_port.ok(total_tx.send(acc))
             }
-            channel_port.ok(try tx.send(3))
-            channel_port.ok(try tx.send(1))
-            channel_port.ok(try tx.send(2))
+            channel_port.ok(tx.send(3))
+            channel_port.ok(tx.send(1))
+            channel_port.ok(tx.send(2))
             tx.release()
             assert channel_port.ok(try total_rx.recv()) == 6
             t.join_ok()
@@ -864,12 +864,12 @@ test "tests/mpsc.rs - channel_tests::test_recv_iter_break" {
                 let iter1 = rx.iter()
                 defer iter1.release()
                 while iter1.next() is .Some(x) { if count >= 3 { break } else { count += x } }
-                channel_port.ok(try count_tx.send(count))
+                channel_port.ok(count_tx.send(count))
             }
-            channel_port.ok(try tx.send(2))
-            channel_port.ok(try tx.send(2))
-            channel_port.ok(try tx.send(2))
-            let _ = (try tx.send(2))
+            channel_port.ok(tx.send(2))
+            channel_port.ok(tx.send(2))
+            channel_port.ok(tx.send(2))
+            let _ = tx.send(2)
             tx.release()
             assert channel_port.ok(try count_rx.recv()) == 4
             t.join_ok()
@@ -904,13 +904,13 @@ test "tests/mpsc.rs - channel_tests::test_recv_try_iter" {
                         count += x
                         if count == 6 { break }
                     }
-                    if count != 6 { channel_port.ok(try request_tx.send(())) }
+                    if count != 6 { channel_port.ok(request_tx.send(())) }
                 }
                 sum.store(count, .SeqCst)
             }
             let iter2 = request_rx.iter()
             defer iter2.release()
-            while iter2.next() is .Some(_) { if (try response_tx.send(2)) is .Err(_) { break } }
+            while iter2.next() is .Some(_) { if response_tx.send(2) is .Err(_) { break } }
             t.join_ok()
         }
         assert sum.load(.SeqCst) == 6
@@ -932,8 +932,8 @@ test "tests/mpsc.rs - channel_tests::test_recv_into_iter_borrowed" {
     provide { crossbeam_channel.Rust } {
         let (tx, rx) = crossbeam_channel.unbounded<i32>()
         defer rx.release()
-        channel_port.ok(try tx.send(1))
-        channel_port.ok(try tx.send(2))
+        channel_port.ok(tx.send(1))
+        channel_port.ok(tx.send(2))
         tx.release()
         let iter = rx.iter()
         defer iter.release()
@@ -966,18 +966,18 @@ test "tests/mpsc.rs - channel_tests::try_recv_states" {
                 let tx3 = channel_port.take(tx3_)
                 defer tx3.release()
                 let _ = channel_port.ok(try rx2.recv())
-                channel_port.ok(try tx1.send(1))
-                channel_port.ok(try tx3.send(()))
+                channel_port.ok(tx1.send(1))
+                channel_port.ok(tx3.send(()))
                 let _ = channel_port.ok(try rx2.recv())
                 tx1.release()
-                channel_port.ok(try tx3.send(()))
+                channel_port.ok(tx3.send(()))
             }
             assert (try rx1.try_recv()) == .Err(.Empty)
-            channel_port.ok(try tx2.send(()))
+            channel_port.ok(tx2.send(()))
             let _ = channel_port.ok(try rx3.recv())
             assert (try rx1.try_recv()) == .Ok(1)
             assert (try rx1.try_recv()) == .Err(.Empty)
-            channel_port.ok(try tx2.send(()))
+            channel_port.ok(tx2.send(()))
             let _ = channel_port.ok(try rx3.recv())
             assert (try rx1.try_recv()) == .Err(.Disconnected)
             t.join_ok()
@@ -1004,7 +1004,7 @@ test "tests/mpsc.rs - channel_tests::destroy_upgraded_shared_port_when_sender_st
                 // wait on a oneshot
                 rx.release()
                 // destroy a shared
-                channel_port.ok(try tx2.send(()))
+                channel_port.ok(tx2.send(()))
             }
             // make sure the other thread has gone to sleep
             for _ in 0..5000 { channel_port.yield_now() }
@@ -1012,7 +1012,7 @@ test "tests/mpsc.rs - channel_tests::destroy_upgraded_shared_port_when_sender_st
             let tx2 = tx.duplicate()
             defer tx2.release()
             tx.release()
-            channel_port.ok(try tx2.send(()))
+            channel_port.ok(tx2.send(()))
             // wait for the child thread to exit before we exit
             let _ = channel_port.ok(try rx2.recv())
             t.join_ok()
@@ -1025,8 +1025,8 @@ test "tests/mpsc.rs - channel_tests::issue_32114" {
         let (tx, gone_r) = crossbeam_channel.unbounded<i32>()
         defer tx.release()
         gone_r.release()
-        let _ = (try tx.send(123))
-        assert crossbeam_channel.send_back(tx, 123) == .Some(123)
+        let _ = tx.send(123)
+        assert tx.send(123) == .Err(crossbeam_channel.SendError { f0: 123 })
     }
 }
 
@@ -1035,7 +1035,7 @@ test "tests/mpsc.rs - sync_channel_tests::smoke" {
         let (tx, rx) = crossbeam_channel.bounded<i32>(1)
         defer tx.release()
         defer rx.release()
-        channel_port.ok(try tx.send(1))
+        channel_port.ok(tx.send(1))
         assert channel_port.ok(try rx.recv()) == 1
     }
 }
@@ -1045,7 +1045,7 @@ test "tests/mpsc.rs - sync_channel_tests::drop_full" {
         let (tx, _rx) = crossbeam_channel.bounded<i64>(1)
         defer tx.release()
         defer _rx.release()
-        channel_port.ok(try tx.send(1))
+        channel_port.ok(tx.send(1))
     }
 }
 
@@ -1054,11 +1054,11 @@ test "tests/mpsc.rs - sync_channel_tests::smoke_shared" {
         let (tx, rx) = crossbeam_channel.bounded<i32>(1)
         defer tx.release()
         defer rx.release()
-        channel_port.ok(try tx.send(1))
+        channel_port.ok(tx.send(1))
         assert channel_port.ok(try rx.recv()) == 1
         let tx = tx.duplicate()
         defer tx.release()
-        channel_port.ok(try tx.send(1))
+        channel_port.ok(tx.send(1))
         assert channel_port.ok(try rx.recv()) == 1
     }
 }
@@ -1069,7 +1069,7 @@ test "tests/mpsc.rs - sync_channel_tests::recv_timeout" {
         defer tx.release()
         defer rx.release()
         assert (try rx.recv_timeout(std.time.millis(1))) == .Err(.Timeout)
-        channel_port.ok(try tx.send(1))
+        channel_port.ok(tx.send(1))
         assert (try rx.recv_timeout(std.time.millis(1))) == .Ok(1)
     }
 }
@@ -1085,7 +1085,7 @@ test "tests/mpsc.rs - sync_channel_tests::smoke_threads" {
             let t = fork {
                 let tx = channel_port.take(tx_)
                 defer tx.release()
-                channel_port.ok(try tx.send(1))
+                channel_port.ok(tx.send(1))
             }
             assert channel_port.ok(try rx.recv()) == 1
             t.join_ok()
@@ -1098,7 +1098,7 @@ test "tests/mpsc.rs - sync_channel_tests::smoke_port_gone" {
         let (tx, rx) = crossbeam_channel.bounded<i32>(0)
         defer tx.release()
         rx.release()
-        assert (try tx.send(1)) is .Err(_)
+        assert tx.send(1) is .Err(_)
     }
 }
 
@@ -1109,7 +1109,7 @@ test "tests/mpsc.rs - sync_channel_tests::smoke_shared_port_gone2" {
         let tx2 = tx.duplicate()
         defer tx2.release()
         tx.release()
-        assert (try tx2.send(1)) is .Err(_)
+        assert tx2.send(1) is .Err(_)
     }
 }
 
@@ -1126,7 +1126,7 @@ test "tests/mpsc.rs - sync_channel_tests::port_gone_concurrent" {
                 defer rx.release()
                 let _ = channel_port.ok(try rx.recv())
             }
-            while (try tx.send(1)) is .Ok(_) {}
+            while (tx.send(1)) is .Ok(_) {}
             t.join_ok()
         }
     }
@@ -1147,7 +1147,7 @@ test "tests/mpsc.rs - sync_channel_tests::port_gone_concurrent_shared" {
                 defer rx.release()
                 let _ = channel_port.ok(try rx.recv())
             }
-            while (try tx.send(1)) is .Ok(_) && (try tx2.send(1)) is .Ok(_) {}
+            while (tx.send(1)) is .Ok(_) && (tx2.send(1)) is .Ok(_) {}
             t.join_ok()
         }
     }
@@ -1184,8 +1184,8 @@ test "tests/mpsc.rs - sync_channel_tests::chan_gone_concurrent" {
             let t = fork {
                 let tx = channel_port.take(tx_)
                 defer tx.release()
-                channel_port.ok(try tx.send(1))
-                channel_port.ok(try tx.send(1))
+                channel_port.ok(tx.send(1))
+                channel_port.ok(tx.send(1))
             }
             while (try rx.recv()) is .Ok(_) {}
             t.join_ok()
@@ -1205,7 +1205,7 @@ test "tests/mpsc.rs - sync_channel_tests::stress" {
             let t = fork {
                 let tx = channel_port.take(tx_)
                 defer tx.release()
-                for _ in 0..n { channel_port.ok(try tx.send(1)) }
+                for _ in 0..n { channel_port.ok(tx.send(1)) }
             }
             for _ in 0..n { assert channel_port.ok(try rx.recv()) == 1 }
             t.join_ok()
@@ -1225,7 +1225,7 @@ test "tests/mpsc.rs - sync_channel_tests::stress_recv_timeout_two_threads" {
             let t = fork {
                 let tx = channel_port.take(tx_)
                 defer tx.release()
-                for _ in 0..n { channel_port.ok(try tx.send(1)) }
+                for _ in 0..n { channel_port.ok(tx.send(1)) }
             }
             let recv_count: u64 = 0
             while true {
@@ -1277,12 +1277,12 @@ test "tests/mpsc.rs - sync_channel_tests::stress_recv_timeout_shared" {
                 }
                 assert recv_count == amt * nthreads
                 assert (try rx.try_recv()) is .Err(_)
-                channel_port.ok(try dtx.send(()))
+                channel_port.ok(dtx.send(()))
             }
             let ts = [fork {
                 let tx = channel_port.take(tx_1)
                 defer tx.release()
-                for _ in 0..amt { channel_port.ok(try tx.send(1)) }
+                for _ in 0..amt { channel_port.ok(tx.send(1)) }
             } for _ in 0..nthreads]
             tx.release()
             let _ = channel_port.ok(try drx.recv())
@@ -1314,12 +1314,12 @@ test "tests/mpsc.rs - sync_channel_tests::stress_shared" {
                 defer dtx.release()
                 for _ in 0..amt * nthreads { assert channel_port.ok(try rx.recv()) == 1 }
                 assert (try rx.try_recv()) is .Err(_)
-                channel_port.ok(try dtx.send(()))
+                channel_port.ok(dtx.send(()))
             }
             let ts = [fork {
                 let tx = channel_port.take(tx_1)
                 defer tx.release()
-                for _ in 0..amt { channel_port.ok(try tx.send(1)) }
+                for _ in 0..amt { channel_port.ok(tx.send(1)) }
             } for _ in 0..nthreads]
             tx.release()
             let _ = channel_port.ok(try drx.recv())
@@ -1353,7 +1353,7 @@ test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_send_port_close"
         let (tx, rx) = crossbeam_channel.bounded<i32>(0)
         defer tx.release()
         rx.release()
-        assert (try tx.send(0)) is .Err(_)
+        assert tx.send(0) is .Err(_)
     }
 }
 
@@ -1371,7 +1371,7 @@ test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_send_then_recv" 
         let (tx, rx) = crossbeam_channel.bounded<i32>(1)
         defer tx.release()
         defer rx.release()
-        channel_port.ok(try tx.send(10))
+        channel_port.ok(tx.send(10))
         assert channel_port.ok(try rx.recv()) == 10
     }
 }
@@ -1381,7 +1381,7 @@ test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_send_open" {
         let (tx, rx) = crossbeam_channel.bounded<i32>(1)
         defer tx.release()
         defer rx.release()
-        assert (try tx.try_send(10)) is .Ok(_)
+        assert tx.try_send(10) is .Ok(_)
         assert channel_port.ok(try rx.recv()) == 10
     }
 }
@@ -1391,7 +1391,7 @@ test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_send_closed"
         let (tx, rx) = crossbeam_channel.bounded<i32>(0)
         defer tx.release()
         rx.release()
-        assert crossbeam_channel.try_send_back(tx, 10) == .Some((.Disconnected, 10))
+        assert tx.try_send(10) == .Err(.Disconnected(10))
     }
 }
 
@@ -1400,7 +1400,7 @@ test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_send_closed2
         let (tx, _rx) = crossbeam_channel.bounded<i32>(0)
         defer tx.release()
         defer _rx.release()
-        assert crossbeam_channel.try_send_back(tx, 10) == .Some((.Full, 10))
+        assert tx.try_send(10) == .Err(.Full(10))
     }
 }
 
@@ -1409,7 +1409,7 @@ test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_recv_open" {
         let (tx, rx) = crossbeam_channel.bounded<i32>(1)
         defer tx.release()
         defer rx.release()
-        channel_port.ok(try tx.send(10))
+        channel_port.ok(tx.send(10))
         assert (try rx.recv()) == .Ok(10)
     }
 }
@@ -1427,7 +1427,7 @@ test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_try_recv_closed_
     provide { crossbeam_channel.Rust } {
         let (tx, rx) = crossbeam_channel.bounded<i32>(1)
         defer rx.release()
-        channel_port.ok(try tx.send(10))
+        channel_port.ok(tx.send(10))
         tx.release()
         assert (try rx.try_recv()) == .Ok(10)
         assert (try rx.try_recv()) == .Err(.Disconnected)
@@ -1440,7 +1440,7 @@ test "tests/mpsc.rs - sync_channel_tests::oneshot_single_thread_peek_data" {
         defer tx.release()
         defer rx.release()
         assert (try rx.try_recv()) == .Err(.Empty)
-        channel_port.ok(try tx.send(10))
+        channel_port.ok(tx.send(10))
         assert (try rx.try_recv()) == .Ok(10)
     }
 }
@@ -1477,7 +1477,7 @@ test "tests/mpsc.rs - sync_channel_tests::oneshot_multi_task_recv_then_send" {
                 defer rx.release()
                 assert channel_port.ok(try rx.recv()) == 10
             }
-            channel_port.ok(try tx.send(10))
+            channel_port.ok(tx.send(10))
             t.join_ok()
         }
     }
@@ -1545,7 +1545,7 @@ test "tests/mpsc.rs - sync_channel_tests::oneshot_multi_thread_send_close_stress
                 let t1 = fork {
                     let tx = channel_port.take(tx_)
                     defer tx.release()
-                    let _ = (try tx.send(1))
+                    let _ = tx.send(1)
                 }
                 t1.join_ok()
                 t.join_ok()
@@ -1610,7 +1610,7 @@ test "tests/mpsc.rs - sync_channel_tests::oneshot_multi_thread_send_recv_stress"
                 let t = fork {
                     let tx = channel_port.take(tx_)
                     defer tx.release()
-                    channel_port.ok(try tx.send(10))
+                    channel_port.ok(tx.send(10))
                 }
                 assert channel_port.ok(try rx.recv()) == 10
                 t.join_ok()
@@ -1646,7 +1646,7 @@ test "tests/mpsc.rs - sync_channel_tests::recv_a_lot" {
         let (tx, rx) = crossbeam_channel.bounded<()>(n)
         defer tx.release()
         defer rx.release()
-        for _ in 0..n { channel_port.ok(try tx.send(())) }
+        for _ in 0..n { channel_port.ok(tx.send(())) }
         for _ in 0..n { let _ = channel_port.ok(try rx.recv()) }
     }
 }
@@ -1664,7 +1664,7 @@ test "tests/mpsc.rs - sync_channel_tests::shared_chan_stress" {
             let ts = [fork {
                 let tx = channel_port.take(tx_1)
                 defer tx.release()
-                channel_port.ok(try tx.send(()))
+                channel_port.ok(tx.send(()))
             } for _ in 0..total]
             for _ in 0..total { let _ = channel_port.ok(try rx.recv()) }
             for t in move ts { t.join_ok() }
@@ -1692,11 +1692,11 @@ test "tests/mpsc.rs - sync_channel_tests::test_nested_recv_iter" {
                 let iter1 = rx.iter()
                 defer iter1.release()
                 while iter1.next() is .Some(x) { acc += x }
-                channel_port.ok(try total_tx.send(acc))
+                channel_port.ok(total_tx.send(acc))
             }
-            channel_port.ok(try tx.send(3))
-            channel_port.ok(try tx.send(1))
-            channel_port.ok(try tx.send(2))
+            channel_port.ok(tx.send(3))
+            channel_port.ok(tx.send(1))
+            channel_port.ok(tx.send(2))
             tx.release()
             assert channel_port.ok(try total_rx.recv()) == 6
             t.join_ok()
@@ -1724,12 +1724,12 @@ test "tests/mpsc.rs - sync_channel_tests::test_recv_iter_break" {
                 let iter1 = rx.iter()
                 defer iter1.release()
                 while iter1.next() is .Some(x) { if count >= 3 { break } else { count += x } }
-                channel_port.ok(try count_tx.send(count))
+                channel_port.ok(count_tx.send(count))
             }
-            channel_port.ok(try tx.send(2))
-            channel_port.ok(try tx.send(2))
-            channel_port.ok(try tx.send(2))
-            let _ = (try tx.try_send(2))
+            channel_port.ok(tx.send(2))
+            channel_port.ok(tx.send(2))
+            channel_port.ok(tx.send(2))
+            let _ = tx.try_send(2)
             tx.release()
             assert channel_port.ok(try count_rx.recv()) == 4
             t.join_ok()
@@ -1760,18 +1760,18 @@ test "tests/mpsc.rs - sync_channel_tests::try_recv_states" {
                 let tx3 = channel_port.take(tx3_)
                 defer tx3.release()
                 let _ = channel_port.ok(try rx2.recv())
-                channel_port.ok(try tx1.send(1))
-                channel_port.ok(try tx3.send(()))
+                channel_port.ok(tx1.send(1))
+                channel_port.ok(tx3.send(()))
                 let _ = channel_port.ok(try rx2.recv())
                 tx1.release()
-                channel_port.ok(try tx3.send(()))
+                channel_port.ok(tx3.send(()))
             }
             assert (try rx1.try_recv()) == .Err(.Empty)
-            channel_port.ok(try tx2.send(()))
+            channel_port.ok(tx2.send(()))
             let _ = channel_port.ok(try rx3.recv())
             assert (try rx1.try_recv()) == .Ok(1)
             assert (try rx1.try_recv()) == .Err(.Empty)
-            channel_port.ok(try tx2.send(()))
+            channel_port.ok(tx2.send(()))
             let _ = channel_port.ok(try rx3.recv())
             assert (try rx1.try_recv()) == .Err(.Disconnected)
             t.join_ok()
@@ -1798,7 +1798,7 @@ test "tests/mpsc.rs - sync_channel_tests::destroy_upgraded_shared_port_when_send
                 // wait on a oneshot
                 rx.release()
                 // destroy a shared
-                channel_port.ok(try tx2.send(()))
+                channel_port.ok(tx2.send(()))
             }
             // make sure the other thread has gone to sleep
             for _ in 0..5000 { channel_port.yield_now() }
@@ -1806,7 +1806,7 @@ test "tests/mpsc.rs - sync_channel_tests::destroy_upgraded_shared_port_when_send
             let tx2 = tx.duplicate()
             defer tx2.release()
             tx.release()
-            channel_port.ok(try tx2.send(()))
+            channel_port.ok(tx2.send(()))
             // wait for the child thread to exit before we exit
             let _ = channel_port.ok(try rx2.recv())
             t.join_ok()
@@ -1827,7 +1827,7 @@ test "tests/mpsc.rs - sync_channel_tests::send1" {
                 defer rx.release()
                 let _ = channel_port.ok(try rx.recv())
             }
-            assert (try tx.send(1)) is .Ok(_)
+            assert tx.send(1) is .Ok(_)
             t.join_ok()
         }
     }
@@ -1845,7 +1845,7 @@ test "tests/mpsc.rs - sync_channel_tests::send2" {
                 let rx = channel_port.take(rx_)
                 rx.release()
             }
-            assert (try tx.send(1)) is .Err(_)
+            assert tx.send(1) is .Err(_)
             t.join_ok()
         }
     }
@@ -1856,7 +1856,7 @@ test "tests/mpsc.rs - sync_channel_tests::send3" {
         // needs threads
         let (tx, rx) = crossbeam_channel.bounded<i32>(1)
         defer tx.release()
-        assert (try tx.send(1)) is .Ok(_)
+        assert tx.send(1) is .Ok(_)
         let rx_ = channel_port.handed(move rx)
         defer rx_.release()
         scope {
@@ -1864,7 +1864,7 @@ test "tests/mpsc.rs - sync_channel_tests::send3" {
                 let rx = channel_port.take(rx_)
                 rx.release()
             }
-            assert (try tx.send(1)) is .Err(_)
+            assert tx.send(1) is .Err(_)
             t.join_ok()
         }
     }
@@ -1892,16 +1892,16 @@ test "tests/mpsc.rs - sync_channel_tests::send4" {
                 defer tx.release()
                 let done = channel_port.take(done_)
                 defer done.release()
-                assert (try tx.send(1)) is .Err(_)
-                channel_port.ok(try done.send(()))
+                assert tx.send(1) is .Err(_)
+                channel_port.ok(done.send(()))
             }
             let t2 = fork {
                 let tx2 = channel_port.take(tx2_)
                 defer tx2.release()
                 let done2 = channel_port.take(done2_)
                 defer done2.release()
-                assert (try tx2.send(2)) is .Err(_)
-                channel_port.ok(try done2.send(()))
+                assert tx2.send(2) is .Err(_)
+                channel_port.ok(done2.send(()))
             }
             rx.release()
             let _ = channel_port.ok(try donerx.recv())
@@ -1917,7 +1917,7 @@ test "tests/mpsc.rs - sync_channel_tests::try_send1" {
         let (tx, _rx) = crossbeam_channel.bounded<i32>(0)
         defer tx.release()
         defer _rx.release()
-        assert crossbeam_channel.try_send_back(tx, 1) == .Some((.Full, 1))
+        assert tx.try_send(1) == .Err(.Full(1))
     }
 }
 
@@ -1926,8 +1926,8 @@ test "tests/mpsc.rs - sync_channel_tests::try_send2" {
         let (tx, _rx) = crossbeam_channel.bounded<i32>(1)
         defer tx.release()
         defer _rx.release()
-        assert (try tx.try_send(1)) is .Ok(_)
-        assert crossbeam_channel.try_send_back(tx, 1) == .Some((.Full, 1))
+        assert tx.try_send(1) is .Ok(_)
+        assert tx.try_send(1) == .Err(.Full(1))
     }
 }
 
@@ -1935,9 +1935,9 @@ test "tests/mpsc.rs - sync_channel_tests::try_send3" {
     provide { crossbeam_channel.Rust } {
         let (tx, rx) = crossbeam_channel.bounded<i32>(1)
         defer tx.release()
-        assert (try tx.try_send(1)) is .Ok(_)
+        assert tx.try_send(1) is .Ok(_)
         rx.release()
-        assert crossbeam_channel.try_send_back(tx, 1) == .Some((.Disconnected, 1))
+        assert tx.try_send(1) == .Err(.Disconnected(1))
     }
 }
 
@@ -1955,7 +1955,7 @@ test "tests/mpsc.rs - select_tests::smoke" {
         defer rx1.release()
         let (tx2, rx2) = crossbeam_channel.unbounded<i32>()
         defer rx2.release()
-        channel_port.ok(try tx1.send(1))
+        channel_port.ok(tx1.send(1))
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -1970,7 +1970,7 @@ test "tests/mpsc.rs - select_tests::smoke" {
                 assert false
             }
         }
-        channel_port.ok(try tx2.send(2))
+        channel_port.ok(tx2.send(2))
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -2028,7 +2028,7 @@ test "tests/mpsc.rs - select_tests::smoke2" {
         let (tx5, rx5) = crossbeam_channel.unbounded<i32>()
         defer tx5.release()
         defer rx5.release()
-        channel_port.ok(try tx5.send(4))
+        channel_port.ok(tx5.send(4))
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -2104,7 +2104,7 @@ test "tests/mpsc.rs - select_tests::unblocks" {
                 let rx3 = channel_port.take(rx3_)
                 defer rx3.release()
                 for _ in 0..20 { channel_port.yield_now() }
-                channel_port.ok(try tx1.send(1))
+                channel_port.ok(tx1.send(1))
                 let _ = channel_port.ok(try rx3.recv())
                 for _ in 0..20 { channel_port.yield_now() }
             }
@@ -2122,7 +2122,7 @@ test "tests/mpsc.rs - select_tests::unblocks" {
                     assert false
                 }
             }
-            channel_port.ok(try tx3.send(1))
+            channel_port.ok(tx3.send(1))
             {
                 let sel = crossbeam_channel.Select.new()
                 defer sel.release()
@@ -2166,8 +2166,8 @@ test "tests/mpsc.rs - select_tests::both_ready" {
                 let rx3 = channel_port.take(rx3_)
                 defer rx3.release()
                 for _ in 0..20 { channel_port.yield_now() }
-                channel_port.ok(try tx1.send(1))
-                channel_port.ok(try tx2.send(2))
+                channel_port.ok(tx1.send(1))
+                channel_port.ok(tx2.send(2))
                 let _ = channel_port.ok(try rx3.recv())
             }
             {
@@ -2194,7 +2194,7 @@ test "tests/mpsc.rs - select_tests::both_ready" {
             }
             assert (try rx1.try_recv()) == .Err(.Empty)
             assert (try rx2.try_recv()) == .Err(.Empty)
-            channel_port.ok(try tx3.send(()))
+            channel_port.ok(tx3.send(()))
             t.join_ok()
         }
     }
@@ -2226,7 +2226,7 @@ test "tests/mpsc.rs - select_tests::stress" {
                 let rx3 = channel_port.take(rx3_)
                 defer rx3.release()
                 for i in 0..amt {
-                    if i % 2 == 0 { channel_port.ok(try tx1.send(i)) } else { channel_port.ok(try tx2.send(i)) }
+                    if i % 2 == 0 { channel_port.ok(tx1.send(i)) } else { channel_port.ok(tx2.send(i)) }
                     let _ = channel_port.ok(try rx3.recv())
                 }
             }
@@ -2248,7 +2248,7 @@ test "tests/mpsc.rs - select_tests::stress" {
                         assert false
                     }
                 }
-                channel_port.ok(try tx3.send(()))
+                channel_port.ok(tx3.send(()))
             }
             t.join_ok()
         }
@@ -2278,10 +2278,10 @@ test "tests/mpsc.rs - select_tests::cloning" {
                 let _ = channel_port.ok(try rx3.recv())
                 tx1.duplicate().release()
                 assert (try rx3.try_recv()) == .Err(.Empty)
-                channel_port.ok(try tx1.send(2))
+                channel_port.ok(tx1.send(2))
                 let _ = channel_port.ok(try rx3.recv())
             }
-            channel_port.ok(try tx3.send(()))
+            channel_port.ok(tx3.send(()))
             {
                 let sel = crossbeam_channel.Select.new()
                 defer sel.release()
@@ -2296,7 +2296,7 @@ test "tests/mpsc.rs - select_tests::cloning" {
                     assert false
                 }
             }
-            channel_port.ok(try tx3.send(()))
+            channel_port.ok(tx3.send(()))
             t.join_ok()
         }
     }
@@ -2325,10 +2325,10 @@ test "tests/mpsc.rs - select_tests::cloning2" {
                 let _ = channel_port.ok(try rx3.recv())
                 tx1.duplicate().release()
                 assert (try rx3.try_recv()) == .Err(.Empty)
-                channel_port.ok(try tx1.send(2))
+                channel_port.ok(tx1.send(2))
                 let _ = channel_port.ok(try rx3.recv())
             }
-            channel_port.ok(try tx3.send(()))
+            channel_port.ok(tx3.send(()))
             {
                 let sel = crossbeam_channel.Select.new()
                 defer sel.release()
@@ -2343,7 +2343,7 @@ test "tests/mpsc.rs - select_tests::cloning2" {
                     assert false
                 }
             }
-            channel_port.ok(try tx3.send(()))
+            channel_port.ok(tx3.send(()))
             t.join_ok()
         }
     }
@@ -2386,11 +2386,11 @@ test "tests/mpsc.rs - select_tests::cloning3" {
                         assert false
                     }
                 }
-                channel_port.ok(try tx3.send(()))
+                channel_port.ok(tx3.send(()))
             }
             for _ in 0..1000 { channel_port.yield_now() }
             tx1.duplicate().release()
-            channel_port.ok(try tx2.send(()))
+            channel_port.ok(tx2.send(()))
             let _ = channel_port.ok(try rx3.recv())
             t.join_ok()
         }
@@ -2402,7 +2402,7 @@ test "tests/mpsc.rs - select_tests::preflight1" {
         let (tx, rx) = crossbeam_channel.unbounded<()>()
         defer tx.release()
         defer rx.release()
-        channel_port.ok(try tx.send(()))
+        channel_port.ok(tx.send(()))
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -2418,8 +2418,8 @@ test "tests/mpsc.rs - select_tests::preflight2" {
         let (tx, rx) = crossbeam_channel.unbounded<()>()
         defer tx.release()
         defer rx.release()
-        channel_port.ok(try tx.send(()))
-        channel_port.ok(try tx.send(()))
+        channel_port.ok(tx.send(()))
+        channel_port.ok(tx.send(()))
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -2436,7 +2436,7 @@ test "tests/mpsc.rs - select_tests::preflight3" {
         defer tx.release()
         defer rx.release()
         tx.duplicate().release()
-        channel_port.ok(try tx.send(()))
+        channel_port.ok(tx.send(()))
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -2452,7 +2452,7 @@ test "tests/mpsc.rs - select_tests::preflight4" {
         let (tx, rx) = crossbeam_channel.unbounded<()>()
         defer tx.release()
         defer rx.release()
-        channel_port.ok(try tx.send(()))
+        channel_port.ok(tx.send(()))
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -2468,8 +2468,8 @@ test "tests/mpsc.rs - select_tests::preflight5" {
         let (tx, rx) = crossbeam_channel.unbounded<()>()
         defer tx.release()
         defer rx.release()
-        channel_port.ok(try tx.send(()))
-        channel_port.ok(try tx.send(()))
+        channel_port.ok(tx.send(()))
+        channel_port.ok(tx.send(()))
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -2486,7 +2486,7 @@ test "tests/mpsc.rs - select_tests::preflight6" {
         defer tx.release()
         defer rx.release()
         tx.duplicate().release()
-        channel_port.ok(try tx.send(()))
+        channel_port.ok(tx.send(()))
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -2516,7 +2516,7 @@ test "tests/mpsc.rs - select_tests::preflight8" {
     provide { crossbeam_channel.Rust } {
         let (tx, rx) = crossbeam_channel.unbounded<()>()
         defer rx.release()
-        channel_port.ok(try tx.send(()))
+        channel_port.ok(tx.send(()))
         tx.release()
         let _ = channel_port.ok(try rx.recv())
         {
@@ -2534,7 +2534,7 @@ test "tests/mpsc.rs - select_tests::preflight9" {
         let (tx, rx) = crossbeam_channel.unbounded<()>()
         defer rx.release()
         tx.duplicate().release()
-        channel_port.ok(try tx.send(()))
+        channel_port.ok(tx.send(()))
         tx.release()
         let _ = channel_port.ok(try rx.recv())
         {
@@ -2571,10 +2571,10 @@ test "tests/mpsc.rs - select_tests::oneshot_data_waiting" {
                     let oper = sel.select()
                     let _ = (try oper.recv(rx1))
                 }
-                channel_port.ok(try tx2.send(()))
+                channel_port.ok(tx2.send(()))
             }
             for _ in 0..100 { channel_port.yield_now() }
-            channel_port.ok(try tx1.send(()))
+            channel_port.ok(tx1.send(()))
             let _ = channel_port.ok(try rx2.recv())
             t.join_ok()
         }
@@ -2588,8 +2588,8 @@ test "tests/mpsc.rs - select_tests::stream_data_waiting" {
         defer tx1.release()
         let (tx2, rx2) = crossbeam_channel.unbounded<()>()
         defer rx2.release()
-        channel_port.ok(try tx1.send(()))
-        channel_port.ok(try tx1.send(()))
+        channel_port.ok(tx1.send(()))
+        channel_port.ok(tx1.send(()))
         let _ = channel_port.ok(try rx1.recv())
         let _ = channel_port.ok(try rx1.recv())
         let rx1_ = channel_port.handed(move rx1)
@@ -2609,10 +2609,10 @@ test "tests/mpsc.rs - select_tests::stream_data_waiting" {
                     let oper = sel.select()
                     let _ = (try oper.recv(rx1))
                 }
-                channel_port.ok(try tx2.send(()))
+                channel_port.ok(tx2.send(()))
             }
             for _ in 0..100 { channel_port.yield_now() }
-            channel_port.ok(try tx1.send(()))
+            channel_port.ok(tx1.send(()))
             let _ = channel_port.ok(try rx2.recv())
             t.join_ok()
         }
@@ -2627,7 +2627,7 @@ test "tests/mpsc.rs - select_tests::shared_data_waiting" {
         let (tx2, rx2) = crossbeam_channel.unbounded<()>()
         defer rx2.release()
         tx1.duplicate().release()
-        channel_port.ok(try tx1.send(()))
+        channel_port.ok(tx1.send(()))
         let _ = channel_port.ok(try rx1.recv())
         let rx1_ = channel_port.handed(move rx1)
         defer rx1_.release()
@@ -2646,10 +2646,10 @@ test "tests/mpsc.rs - select_tests::shared_data_waiting" {
                     let oper = sel.select()
                     let _ = (try oper.recv(rx1))
                 }
-                channel_port.ok(try tx2.send(()))
+                channel_port.ok(tx2.send(()))
             }
             for _ in 0..100 { channel_port.yield_now() }
-            channel_port.ok(try tx1.send(()))
+            channel_port.ok(tx1.send(()))
             let _ = channel_port.ok(try rx2.recv())
             t.join_ok()
         }
@@ -2661,7 +2661,7 @@ test "tests/mpsc.rs - select_tests::sync1" {
         let (tx, rx) = crossbeam_channel.bounded<i32>(1)
         defer tx.release()
         defer rx.release()
-        channel_port.ok(try tx.send(1))
+        channel_port.ok(tx.send(1))
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -2684,7 +2684,7 @@ test "tests/mpsc.rs - select_tests::sync2" {
                 let tx = channel_port.take(tx_)
                 defer tx.release()
                 for _ in 0..100 { channel_port.yield_now() }
-                channel_port.ok(try tx.send(1))
+                channel_port.ok(tx.send(1))
             }
             {
                 let sel = crossbeam_channel.Select.new()
@@ -2713,12 +2713,12 @@ test "tests/mpsc.rs - select_tests::sync3" {
             let t = fork {
                 let tx1 = channel_port.take(tx1_)
                 defer tx1.release()
-                channel_port.ok(try tx1.send(1))
+                channel_port.ok(tx1.send(1))
             }
             let t2 = fork {
                 let tx2 = channel_port.take(tx2_)
                 defer tx2.release()
-                channel_port.ok(try tx2.send(2))
+                channel_port.ok(tx2.send(2))
             }
             {
                 let sel = crossbeam_channel.Select.new()

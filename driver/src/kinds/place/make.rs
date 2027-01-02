@@ -1,11 +1,12 @@
 //! Its code in the wrappers, and its part of the view. As an argument, a `&mut` of a text or a list is here: Rust changes its own,
 //! and Blood gets back what that is after the call.
 
-use crate::encode::{buffer, put};
+use crate::encode::{buffer, encode as encode_any, put, words};
 use crate::erased;
-use crate::kinds::object::make as object;
-use crate::subset::{Function, Shape};
-use crate::wrappers::{Argument, argument as argument_of, lent};
+use crate::kinds::element::make as element;
+use crate::kinds::object::{listed, make as object};
+use crate::subset::{Function, Nested, Passed, Shape};
+use crate::wrappers::{Argument, argument as argument_of, in_words, lent};
 use std::fmt::Write;
 
 /// A `&mut` in a result: where the value is.
@@ -36,6 +37,7 @@ pub fn encode(to: &Shape, value: &str, at: usize) -> String {
 pub fn encode_all(of: &Shape, value: &str, at: usize) -> String {
     let first = match *of {
         Shape::Element { number, .. } => format!("<{} as Value>::address_mut(first)", erased::path(number)),
+        Shape::Object(_) => return listed::encode_mut(value, at),
         Shape::Scalar(_) | Shape::Plain(_) => "rt::ptr::from_mut(first) as usize as u64".into(),
         _ => unreachable!("refused as an element"),
     };
@@ -47,17 +49,46 @@ pub fn encode_all(of: &Shape, value: &str, at: usize) -> String {
     )
 }
 
+/// Whether Rust changes all that is in a text or a list, and not how long it is.
+pub fn is_part(to: &Shape) -> bool {
+    matches!(to, Shape::Str | Shape::Nested(Nested { passed: Passed::AsSlice, .. }))
+}
+
+/// What leads from the variable to what the function takes a `&mut` of.
+fn all_of(to: &Shape) -> &'static str {
+    if is_part(to) { "[..]" } else { "" }
+}
+
 pub fn argument(i: usize, to: &Shape) -> Argument {
     let a = format!("a{i}");
     match to {
-        Shape::String | Shape::Vec(_) => {
-            let Argument { declared, prepared, .. } = argument_of(i, to);
+        Shape::Str | Shape::String | Shape::Vec(_) => {
+            // Of a `&mut str`, too, Rust has a `String`.
+            let Argument { declared, prepared, .. } = argument_of(i, if let Shape::Str = to { &Shape::String } else { to });
             Argument {
                 declared: format!("{declared}, {a}_out: *mut [u64; 3]"),
                 // A future takes what it uses, and the list has to be here afterwards.
-                prepared: prepared.replacen("let ", "let mut ", 1) + &format!(" let {a}_at = &mut {a};"),
+                prepared: prepared.replacen("let ", "let mut ", 1) + &format!(" let {a}_at = &mut {a}{};", all_of(to)),
                 passed: format!("{a}_at"),
                 moves: false,
+            }
+        }
+        // The same for data, as its words or as what says where its stream is.
+        Shape::Scalar(_) | Shape::Plain(_) | Shape::Nested(_) => {
+            let Argument { declared, prepared, moves, .. } = match to {
+                Shape::Nested(_) => argument_of(i, to),
+                // A number, too, crosses as a word behind a borrow.
+                _ => {
+                    let (declared, prepared) = in_words(&a, to);
+                    Argument::new(&a, declared, prepared)
+                }
+            };
+            let declared = [declared, format!("{a}_out: *mut [u64; {}]", words(to))];
+            Argument {
+                declared: declared.into_iter().filter(|some| !some.is_empty()).collect::<Vec<_>>().join(", "),
+                prepared: prepared.replacen("let ", "let mut ", 1) + &format!(" let {a}_at = &mut {a}{};", all_of(to)),
+                passed: format!("{a}_at"),
+                moves,
             }
         }
         // Rust has the list, and Blood gets what Rust makes of it.
@@ -73,20 +104,24 @@ pub fn argument(i: usize, to: &Shape) -> Argument {
             }
         }
         Shape::Object(object) => object::argument_mut(&a, object),
-        Shape::Scalar(_)
-        | Shape::Str
-        | Shape::Slice { .. }
+        Shape::Element { number, .. } => element::argument_changed(&a, *number),
+        Shape::Slice { .. }
         | Shape::Cow(_)
         | Shape::Message { .. }
-        | Shape::Plain(_)
         | Shape::Ref { .. }
         | Shape::Copied(_)
-        | Shape::Element { .. }
         | Shape::Rows(_)
         | Shape::Value { .. }
-        | Shape::Nested(_)
         | Shape::Definition(_)
         | Shape::Closure(_) => lent(i, to),
+    }
+}
+
+/// A `&mut` of an object that may be one that Rust has lent, so that Blood only knows where it is.
+pub fn argument_at(i: usize, shape: &Shape) -> Argument {
+    match shape.lent_mut() {
+        Some(object) if shape.optional().is_none() => object::argument_at(&format!("a{i}"), object),
+        _ => argument_of(i, shape),
     }
 }
 
@@ -103,25 +138,33 @@ pub fn lent_self(shape: &Shape) -> Argument {
     }
 }
 
-/// The statements that hand each text or list that the call may have changed back to Blood.
+/// The statements that hand all data that the call may have changed back to Blood: what can still fail comes last.
 pub fn given_back(function: &Function) -> String {
-    let parameters = function.parameters.iter().enumerate();
-    let changed = parameters.clone().filter_map(|(i, (_, shape))| Some((i, shape.changed_buffer()?)));
-    let lists = parameters.filter_map(|(i, (_, shape))| match shape {
-        Shape::Ref { mutable: true, to } => match **to {
-            Shape::Values { number, .. } => Some((i, number)),
-            _ => None,
-        },
-        _ => None,
-    });
-    let lists = lists.fold(String::new(), |mut body, (i, number)| {
-        let list = format!("<{}>::give_list(a{i})", erased::path(number));
-        let _ = writeln!(body, "            unsafe {{ a{i}_out.cast::<[u64; 3]>().write({list}) }};");
-        body
-    });
-    changed.fold(String::new(), |mut body, (i, shape)| {
-        let buffer = buffer(shape, &format!("a{i}"));
-        let _ = writeln!(body, "            unsafe {{ a{i}_out.write(hand_over({buffer})) }};");
-        body
-    }) + &lists
+    let (mut buffers, mut lists, mut data) = (String::new(), String::new(), String::new());
+    for (i, (_, shape)) in function.parameters.iter().enumerate() {
+        let Some(to) = shape.changed() else { continue };
+        let a = format!("a{i}");
+        let (all, back) = match to {
+            Shape::Str | Shape::String | Shape::Vec(_) => {
+                let owned = if let Shape::Str = to { &Shape::String } else { to };
+                (&mut buffers, format!("{a}_out.write(hand_over({}))", buffer(owned, &a)))
+            }
+            Shape::Values { number, .. } => {
+                (&mut lists, format!("{a}_out.cast::<[u64; 3]>().write(<{}>::give_list({a}))", erased::path(*number)))
+            }
+            Shape::Scalar(_) | Shape::Plain(_) | Shape::Nested(_) => {
+                let encoded = encode_any(to, &a, 0, &mut 0);
+                (&mut data, format!("let out = {a}_out.cast::<u64>(); let mut word = 0; {encoded}out.write(word)"))
+            }
+            // Blood has the object itself, and gives no other.
+            _ => continue,
+        };
+        let back = format!("unsafe {{ {back}; }}");
+        let back = match shape.optional() {
+            Some(_) => format!("if let rt::option::Option::Some({a}) = {a} {{ {back} }}"),
+            None => back,
+        };
+        let _ = writeln!(all, "            {back}");
+    }
+    buffers + &lists + &data
 }

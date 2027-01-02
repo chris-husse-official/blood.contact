@@ -1,6 +1,6 @@
 //! Which functions return a future, and which of them can go on by themselves.
 
-use super::names;
+use super::{closures, names};
 use crate::generic;
 use crate::kinds::serde::take::known_to_be_send;
 use crate::marks::ExposedType;
@@ -34,7 +34,7 @@ impl<'tcx> Collector<'_, 'tcx> {
     }
 
     /// How to start the function without waiting for it, or why Blood cannot. The operation outlives the call, and
-    /// moves between the threads of the runtime.
+    /// moves between the threads of the runtime if all of it can.
     pub fn start(
         &self,
         item: DefId,
@@ -45,59 +45,39 @@ impl<'tcx> Collector<'_, 'tcx> {
     ) -> Result<Start, String> {
         let spawn =
             self.runtime.spawn.clone().ok_or("the crate has no function that is marked `#[blood::spawn]`")?;
-        if let Some(made) = function.elements.iter().find(|e| e.is_made()) {
+        if let Some(keep) = function.keeps.first() {
             return Err(format!(
-                "it may make a `{}` by itself, and Rust only knows how to for as long as a call lasts",
-                made.name
+                "`{}` can keep what it is given in the call, which would have to outlive that",
+                function.parameters[keep.parameter].0
             ));
         }
-        if let Some(source) = function.borrows.iter().flatten().next() {
-            return Err(format!(
-                "its result borrows from `{}`: only a result that owns its data outlives the call",
-                function.parameters[source.parameter].0
-            ));
-        }
-        let (lent, taken) = self.parameters_to_start(signature, function)?;
-        self.check_send(item, signature, output, function)?;
+        let (lent, taken, kept) = self.parameters_to_start(signature, function)?;
         let name = format!("start_{}", function.name);
         if self.is_name_taken(owner, &name) {
             return Err(format!("the crate has a function `{name}` already"));
         }
-        Ok(Start {
+        let start = Start {
             spawn,
             type_name: names::type_name(function),
             symbol: self.symbol_beside(function, "start_"),
             wait: self.symbol_beside(function, "wait_"),
             lent,
             taken,
-        })
+            local: !kept.is_empty() || !self.is_send(item, signature, output, function),
+            kept,
+        };
+        self.check_made(&closures::started(function, &start).parameters, &function.elements)?;
+        Ok(start)
     }
 
-    /// Refuses what cannot go to another thread.
-    fn check_send(
-        &self,
-        item: DefId,
-        signature: FnSig<'tcx>,
-        output: Ty<'tcx>,
-        function: &Function,
-    ) -> Result<(), String> {
+    /// Whether all of it can go to another thread.
+    fn is_send(&self, item: DefId, signature: FnSig<'tcx>, output: Ty<'tcx>, function: &Function) -> bool {
         let tcx = self.tcx;
         // With the function's own lifetimes, about which nothing is known: what is `Send` for some of them only is not
         // for those of the operation.
         let send = tcx.get_diagnostic_item(sym::Send).expect("a trait of the standard library");
         let env = known_to_be_send(tcx, TypingEnv::non_body_analysis(tcx, item), &function.generics);
-        let is_send = |ty| generic::implements(tcx, env, send, ty);
-        for ((name, _), ty) in function.parameters.iter().zip(signature.inputs()) {
-            if !is_send(*ty) {
-                return Err(format!("`{name}` cannot go to another thread: `{ty}` is not `Send`"));
-            }
-        }
-        if !is_send(output) {
-            return Err(format!("its result cannot come from another thread: `{output}` is not `Send`"));
-        }
-        if !is_send(signature.output()) {
-            return Err("its future is not `Send`, so the runtime cannot move it between threads".into());
-        }
-        Ok(())
+        let parameters = signature.inputs().iter().take(function.parameters.len());
+        parameters.chain([&output, &signature.output()]).all(|ty| generic::implements(tcx, env, send, *ty))
     }
 }

@@ -1,9 +1,0 @@
-// missing: trait.debug
-namespace ratatui_tests.core.buffer
-
-// Differs: `Rect::ZERO` is written out.
-test "ratatui_core::buffer::buffer::tests::debug_empty_buffer" { provide { ratatui.Rust } {
-    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect { x: 0, y: 0, width: 0, height: 0 })
-    defer buffer.release()
-    assert buffer.to_debug() == "Buffer {\n    area: Rect { x: 0, y: 0, width: 0, height: 0 }\n}"
-} }

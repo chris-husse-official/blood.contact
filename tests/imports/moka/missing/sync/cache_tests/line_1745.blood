@@ -1,4 +1,4 @@
-// missing: type.std.arc.value
+// missing: type.std.arc.of_t
 namespace moka_tests.sync
 
 test "src/sync/cache.rs - sync::cache::Cache<K,V,S>::iter (line 1745)" { provide { moka.Rust } {

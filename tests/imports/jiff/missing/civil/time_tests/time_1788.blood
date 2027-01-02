@@ -1,4 +1,4 @@
-// missing: trait.debug
+// missing: trait.display.options
 namespace jiff_tests.civil
 
 test "src/civil/time.rs - civil::time::Time (line 1788)" { provide { jiff.Rust } {

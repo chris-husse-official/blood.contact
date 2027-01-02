@@ -3,13 +3,14 @@
 //! type `Blood` of `bridge/`, which holds any value together with the description of its type.
 
 use crate::erased;
+use crate::kinds::apart;
 use crate::kinds::closure::bounds::{Bounds, is_one};
 use crate::reasons;
 use crate::subset::{Collector, Refusal, Shape};
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{
-    self, Clause, ClauseKind, GenericParamDefKind, ParamEnv, TraitRef, Ty, TyCtxt, TypingEnv, Upcast,
+    self, Clause, ClauseKind, GenericArgsRef, GenericParamDefKind, Mutability, ParamEnv, TraitRef, Ty, TyCtxt, TypingEnv, Upcast,
 };
 use rustc_span::{DUMMY_SP, Symbol, sym};
 use std::path::PathBuf;
@@ -40,17 +41,12 @@ impl Value {
 pub const LENT: &str = "is a borrow of a copy: return the value without the `&`";
 
 impl<'tcx> Collector<'_, 'tcx> {
-    /// Whether the type parameters that the function itself has are values that cross as words and a text. That is
-    /// the faster way for all that serde does with one. A function that wants more of a value, or keeps it in a
-    /// generic type, gets the value itself: see [`crate::erased`].
+    /// Whether the type parameters that the function itself has are values that cross as words and a text, if no mark picks
+    /// types for them. That is the faster way for all that serde does with one. A function that wants more of a value, has it
+    /// inside of something, or keeps it in a generic type, gets the value itself: see [`crate::erased`].
     pub fn asks_serde(&self, item: DefId) -> bool {
         let tcx = self.tcx;
-        let own = tcx.generics_of(item).own_params.iter();
-        let own: Vec<u32> = own
-            .filter(|p| !matches!(p.kind, GenericParamDefKind::Lifetime))
-            .map(|p| p.index)
-            .filter(|index| !is_one(tcx, item, *index))
-            .collect();
+        let own = self.own_types(item);
         let is_own = |ty: Ty<'tcx>| own.iter().any(|index| ty.is_param(*index));
         let mut without = own.clone();
         // More than serde, and all of it is something that such a value can do.
@@ -60,32 +56,100 @@ impl<'tcx> Collector<'_, 'tcx> {
                 ClauseKind::Trait(of) if is_own(of.self_ty()) => {
                     if erased::is_of_serde(tcx, of.def_id()) {
                         without.retain(|index| !of.self_ty().is_param(*index));
-                    } else if matches!(
-                        erased::known(tcx, of.def_id()),
-                        Some("eq" | "partial_ord" | "ord" | "hash")
-                    ) {
+                    } else if self.is_of_all_data(of.def_id()) {
+                        continue;
+                    } else if erased::known(tcx, of.def_id()).is_some() {
                         has_more = true;
-                    } else if !self.is_of_all_data(of.def_id()) {
+                    } else {
                         is_possible = false;
                     }
                 }
+                // It may be asked for its type, which only a value itself has: see `kinds/apart`.
+                ClauseKind::TypeOutlives(of) if is_own(of.0) && of.1.is_static() && apart::count(tcx).is_some() => has_more = true,
                 _ => {}
             }
         }
         if without.len() == own.len() {
             return false;
         }
-        let signature = tcx.fn_sig(item).instantiate_identity().skip_binder();
-        let holds_own = |ty: Ty<'tcx>| ty.walk().filter_map(|part| part.as_type()).any(is_own);
-        let is_kept = signature.inputs_and_output.iter().flat_map(|ty| ty.walk()).any(|part| {
-            matches!(part.as_type().map(Ty::kind), Some(ty::Adt(adt, args))
-                if self.types.iter().any(|t| t.item == adt.did() && !t.elements.is_empty())
-                    && args.types().any(holds_own))
-        });
-        let is_optional = signature.inputs().iter().any(
-            |ty| matches!(ty.kind(), ty::Adt(adt, args) if self.is_option(*adt) && is_own(args.type_at(0))),
-        );
-        !(is_possible && (has_more || is_kept || is_optional || !without.is_empty()))
+        let signature = tcx.liberate_late_bound_regions(item, tcx.fn_sig(item).instantiate_identity());
+        let output = self.future_output(item, signature.output()).unwrap_or(signature.output());
+        let is_own_in = |ty: Ty<'tcx>| holds(ty, &is_own);
+        let stands_alone = !self.is_for_a_closure(item, &is_own_in) && signature.inputs().iter().all(|ty| self.is_given_alone(*ty, &is_own))
+            && self.is_result_alone(output, &is_own);
+        !(is_possible && (has_more || !stands_alone || !without.is_empty()))
+    }
+
+    /// Whether a closure that the function takes gets such a value, or gives one: it is for the closure to say how it crosses.
+    fn is_for_a_closure(&self, item: DefId, is_in: &dyn Fn(Ty<'tcx>) -> bool) -> bool {
+        let bounds = self.tcx.predicates_of(item).instantiate_identity(self.tcx).predicates;
+        bounds.iter().any(|bound| {
+            let (of, mut parts) = match bound.kind().skip_binder() {
+                ClauseKind::Trait(of) => (of.self_ty(), of.trait_ref.args[1..].to_vec()),
+                ClauseKind::Projection(of) => (of.projection_term.self_ty(), vec![of.term.into_arg()]),
+                _ => return false,
+            };
+            matches!(of.kind(), ty::Param(p) if is_one(self.tcx, item, p.index))
+                && parts.drain(..).any(|part| part.as_type().is_some_and(is_in))
+        }) || self.tcx.fn_sig(item).instantiate_identity().skip_binder().inputs().iter().any(|ty| {
+            let parts = ty.walk().filter_map(|part| part.as_type());
+            let mut closures = parts.filter_map(|ty| match ty.kind() {
+                ty::Dynamic(bounds, _) => Some(*bounds),
+                _ => None,
+            });
+            closures.any(|bounds| bounds.iter().any(|bound| match bound.skip_binder() {
+                ty::ExistentialPredicate::Trait(of) => of.args.types().any(is_in),
+                ty::ExistentialPredicate::Projection(of) => of.term.as_type().is_some_and(is_in),
+                ty::ExistentialPredicate::AutoTrait(_) => false,
+            }))
+        })
+    }
+
+    /// The numbers of the type parameters that the function itself has and that stand for no closure.
+    fn own_types(&self, item: DefId) -> Vec<u32> {
+        let own = self.tcx.generics_of(item).own_params.iter();
+        let own = own.filter(|p| !matches!(p.kind, GenericParamDefKind::Lifetime)).map(|p| p.index);
+        own.filter(|index| !is_one(self.tcx, item, *index)).collect()
+    }
+
+    /// Whether `args` leaves the values of [`Self::asks_serde`] what they are. A mark can have picked types for them.
+    pub fn has_serde_values(&self, item: DefId, args: GenericArgsRef<'tcx>) -> bool {
+        let is_itself = |index: &u32| args[*index as usize].as_type().is_some_and(|ty| ty.is_param(*index));
+        self.own_types(item).iter().any(is_itself) && self.asks_serde(item)
+    }
+
+    /// Whether the values in an argument are in places for one that crosses as words: alone or in a list, by value or as a `&`.
+    fn is_given_alone(&self, ty: Ty<'tcx>, is_own: &dyn Fn(Ty<'tcx>) -> bool) -> bool {
+        let by_value = match *ty.kind() {
+            ty::Ref(_, to, Mutability::Not) => to,
+            _ => ty,
+        };
+        match *by_value.kind() {
+            ty::Slice(of) if is_own(of) => true,
+            _ => self.is_alone(by_value, is_own),
+        }
+    }
+
+    fn is_result_alone(&self, ty: Ty<'tcx>, is_own: &dyn Fn(Ty<'tcx>) -> bool) -> bool {
+        match *ty.kind() {
+            ty::Adt(adt, args) if self.is_option(adt) => self.is_result_alone(args.type_at(0), is_own),
+            ty::Adt(adt, args) if self.is_result(adt) => {
+                self.is_result_alone(args.type_at(0), is_own) && !holds(args.type_at(1), is_own)
+            }
+            ty::Tuple(parts) => parts.iter().all(|part| self.is_result_alone(part, is_own)),
+            // It has all type parameters, whatever it is.
+            ty::Alias(..) => true,
+            _ => self.is_alone(ty, is_own),
+        }
+    }
+
+    /// Whether the type is a value or a `Vec` of them, or has none in it.
+    fn is_alone(&self, ty: Ty<'tcx>, is_own: &dyn Fn(Ty<'tcx>) -> bool) -> bool {
+        let list = match ty.kind() {
+            ty::Adt(adt, args) if self.is_vec(*adt) => is_own(args.type_at(0)),
+            _ => false,
+        };
+        is_own(ty) || list || !holds(ty, is_own)
     }
 
     /// Whether any value that is only data has the trait.
@@ -214,6 +278,11 @@ impl<'tcx> Collector<'_, 'tcx> {
         };
         self.value(ty).is_some()
     }
+}
+
+/// Whether there is such a type in `ty`.
+fn holds<'tcx>(ty: Ty<'tcx>, is_one: &dyn Fn(Ty<'tcx>) -> bool) -> bool {
+    ty.walk().filter_map(|part| part.as_type()).any(is_one)
 }
 
 /// The size of `EXPECTED` in `bridge/description.rs`.

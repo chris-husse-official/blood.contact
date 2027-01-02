@@ -1,4 +1,4 @@
-// missing: type.slice.object.param
+// missing: type.object.vec.borrowed
 namespace ratatui_tests.core.text
 
 test "ratatui_core::text::line::tests::from_slice_of_spans" { provide { ratatui.Rust } {

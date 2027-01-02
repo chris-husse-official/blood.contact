@@ -14,7 +14,7 @@ test "imports, data and packages" {
             ("@preview/shout:0.1.0/src/all.typ", "#let shout(t) = upper(t) + \"!\""),
         ])?
         defer world.release()
-        let document = typst.compile(world)?
+        let (document, _) = typst.compile(world)?
         defer document.release()
         let text = document.page_text(0) ?? ""
         std.test.assert_msg(text.starts_with("First chapter.") && text.contains("Ann") && text.contains("HEY!") && text.ends_with("1 zażółć"), text)
@@ -99,7 +99,7 @@ test "the date" {
         defer world.release()
         assert problems(world).errors[0].message == "unable to get the current date"
         assert !world.set_today(2023, 2, 29) && world.set_today(2024, 2, 29)
-        let document = typst.compile(world)?
+        let (document, _) = typst.compile(world)?
         defer document.release()
         assert document.page_text(0) == .Some("2024-02-29")
     }

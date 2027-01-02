@@ -52,7 +52,7 @@ fn says(text: str) -> str needs { typst.Rust } fails { typst.Message } {
 /// The text of the first page, or why there is none.
 fn first_page(world: typst.World) -> str needs { typst.Rust } {
     match try typst.compile(world) {
-        .Ok(document) => { defer document.release(); document.page_text(0) ?? "no page" }
+        .Ok((document, _)) => { defer document.release(); document.page_text(0) ?? "no page" }
         .Err(problems) => "error: ${problems.errors[0].message}"
     }
 }
@@ -60,7 +60,7 @@ fn first_page(world: typst.World) -> str needs { typst.Rust } {
 /// Why there is no document.
 fn problems(world: typst.World) -> typst.Problems needs { typst.Rust, std.test.Asserts } {
     match try typst.compile(world) {
-        .Ok(document) => { document.release(); std.test.fail_msg("it compiles"); typst.Problems { errors: [], warnings: [] } }
+        .Ok((document, _)) => { document.release(); std.test.fail_msg("it compiles"); typst.Problems { errors: [], warnings: [] } }
         .Err(problems) => problems
     }
 }

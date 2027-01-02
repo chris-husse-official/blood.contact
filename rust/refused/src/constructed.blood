@@ -1,0 +1,23 @@
+/// What Blood must refuse of the variants it makes: items of `rust/bridge/src/forms/parts.rs`.
+namespace refused_rust.constructed
+
+fn it_has_one_owner(move token: rust.FormToken) needs { rust.Rust } {
+    rust.AnswerOf.new_both(move token, "x").release()
+    token.release() // refused: use_after_move
+}
+
+fn it_has_to_end(move token: rust.FormToken) needs { rust.Rust } {
+    let answer = rust.AnswerOf.new_value("x") // refused: linear_not_consumed
+    token.release()
+}
+
+fn what_it_borrows_ends_first(move token: rust.FormToken) -> bool needs { rust.Rust } {
+    let seen = rust.Seen.new_token(token)
+    token.release() // refused: live_view
+    seen.variant() is .Token(_)
+}
+
+fn it_is_given_away() -> rust.Seen needs { rust.Rust } {
+    let text = "a".repeat(3)
+    rust.Seen.new_word(text) // refused: view_escapes
+}

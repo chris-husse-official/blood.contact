@@ -11,7 +11,7 @@ name = "quick_cache"
 upstream = { package = "quick_cache", version = "=0.6.24" }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }

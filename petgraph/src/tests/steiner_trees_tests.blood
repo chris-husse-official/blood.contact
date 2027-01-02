@@ -5,7 +5,7 @@ fn assert_steiner_tree(graph: petgraph.SteinerGraph, terminals: [petgraph.Node],
     let st = graph.steiner_tree([t for t in terminals])
     defer st.release()
     let weights = 0i32
-    for w in st.edge_weights_() { weights += w }
+    for w in st.edge_weights() { weights += w }
     let steiner_tree_nodes = st.node_identifiers()
     for t in terminals { assert steiner_tree_nodes.contains(t) }
     assert st.edge_count() == st.node_count() - 1

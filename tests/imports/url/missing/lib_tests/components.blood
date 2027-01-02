@@ -1,4 +1,4 @@
-// missing: type.std.range.param
+// missing: type.enum.generic
 namespace url_tests
 
 test "src/lib.rs - (line 26)" { provide { url.Rust } {

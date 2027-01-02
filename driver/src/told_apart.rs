@@ -10,6 +10,8 @@
 //! will drop is refused as well. With the mark `#![blood::keeps_any]` such a library is built: [`resolve`] puts a function
 //! that panics into the table, so nobody ever gets an identity that two types of Blood would share. Code that names the
 //! type when it asks is refused as before.
+//!
+//! With the mark `#![blood::tells_types(16)]`, some types are told apart, and may be asked for: see [`crate::kinds::apart`].
 
 use crate::erased;
 use crate::import::{self, Culprit};
@@ -38,6 +40,14 @@ fn keeps_any(tcx: TyCtxt<'_>) -> bool {
 fn is_any_type_id(tcx: TyCtxt<'_>, item: DefId) -> bool {
     tcx.opt_item_name(item) == Some(sym::type_id)
         && tcx.trait_of_assoc(item).is_some_and(|of| tcx.is_diagnostic_item(sym::Any, of))
+}
+
+/// A name for how [`resolve`] answers: another one for each version of this file and of those that it asks.
+pub fn answers() -> String {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut hasher = DefaultHasher::new();
+    [include_str!("told_apart.rs"), include_str!("erased.rs"), include_str!("erased/stand.rs")].hash(&mut hasher);
+    format!("blood-{:016x}", hasher.finish())
 }
 
 type Key<'tcx> = PseudoCanonicalInput<'tcx, (DefId, GenericArgsRef<'tcx>)>;
@@ -85,7 +95,8 @@ fn all_that_ask(tcx: TyCtxt<'_>) -> Vec<(Instance<'_>, String)> {
     let mut look = Look { tcx, seen: HashSet::new(), asks: false };
     for item in tcx.collect_and_partition_mono_items(()).codegen_units.iter().flat_map(|unit| unit.items()) {
         let MonoItem::Fn(instance) = *item.0 else { continue };
-        if !has_value(tcx, instance.args) {
+        // Only the crate itself can name such a type where its arguments have none, and what it calls can be inlined there.
+        if !instance.def_id().is_local() && !has_value(tcx, instance.args) {
             continue;
         }
         look.asks = false;
@@ -95,7 +106,9 @@ fn all_that_ask(tcx: TyCtxt<'_>) -> Vec<(Instance<'_>, String)> {
             let message = format!(
                 "`{name}` in this library asks for the `TypeId` of a value of Blood, and all types of Blood are one \
                  to Rust: it would take one for another. Remove what calls it, a function with a bound like \
-                 `T: 'static` or a type that keeps values by their types, or give it a type of Rust"
+                 `T: 'static` or a type that keeps values by their types, or give it a type of Rust. \
+                 With `#![blood::tells_types(16)]` on the crate, Rust has a type for each of the first 16 that it gets, where \
+                 a parameter is `'static` and not `Copy`"
             );
             found.push((instance, message));
         }
@@ -103,9 +116,10 @@ fn all_that_ask(tcx: TyCtxt<'_>) -> Vec<(Instance<'_>, String)> {
     found
 }
 
+/// Whether there is a value in them of which Rust cannot know the type.
 fn has_value<'tcx>(tcx: TyCtxt<'tcx>, args: GenericArgsRef<'tcx>) -> bool {
     let mut parts = args.iter().flat_map(|arg| arg.walk()).filter_map(|part| part.as_type());
-    parts.any(|ty| erased::parameter(tcx, ty).is_some())
+    parts.any(|ty| (erased::parameter(tcx, ty).is_some() && !erased::is_told_apart(tcx, ty)) || erased::is_asked(tcx, ty))
 }
 
 struct Look<'tcx> {

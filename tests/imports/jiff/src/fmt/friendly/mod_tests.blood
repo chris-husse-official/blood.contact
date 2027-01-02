@@ -92,3 +92,13 @@ test "src/fmt/friendly/mod.rs - fmt::friendly (line 277)" {
         assert printer.span_to_string(span) == "2y 1month 15d 5h 59m 1s 123ms 456us 789ns"
     }
 }
+
+test "src/fmt/friendly/mod.rs - fmt::friendly (line 94)" {
+    provide { jiff.Rust } {
+        let span = jiff_tests.span().months(2).days(35).hours(2).minutes(30)
+        assert span.to_debug() == "2mo 35d 2h 30m"
+
+        let sdur = jiff.SignedDuration.new(2 * 60 * 60 + 30 * 60, 123_456_789)
+        assert sdur.to_debug() == "2h 30m 123ms 456µs 789ns"
+    }
+}

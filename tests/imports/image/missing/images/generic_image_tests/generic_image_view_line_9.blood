@@ -1,4 +1,4 @@
-// missing: dyn.coerce
+// missing: dyn.coerce.object
 namespace image_tests.images
 
 test "src/images/generic_image.rs - images::generic_image::GenericImageView (line 9)" { provide { image.Rust } {

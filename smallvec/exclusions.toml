@@ -1,24 +1,9 @@
 # The tests of smallvec that do not pass from Blood, and why.
 
 [[gap]]
-gap = "closure-in-type"
-stops = [
-    "no method `.drain_filter`",
-]
+gap = "uninitialized"
+stops = ["from_buf_and_len_unchecked"]
 tests = [
-    "tests::drain_keep_rest",
-    "tests::drain_keep_rest_zero_inline_capacity",
-    "src/lib.rs - DrainFilter<'_,T,F>::keep_rest (line 651)",
-]
-
-[[gap]]
-gap = "unsafe-functions"
-stops = [
-    "from_const_with_len_unchecked",
-    "from_buf_and_len_unchecked",
-]
-tests = [
-    "tests::const_new",
     "src/lib.rs - SmallVec<A>::from_buf_and_len_unchecked (line 1062)",
 ]
 

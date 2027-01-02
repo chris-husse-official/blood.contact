@@ -1,0 +1,336 @@
+/// What systems of Blood can do, and what they are kept from.
+namespace bevy_port
+
+priv struct Health { left: u32 }
+priv struct Name { text: str, tags: Vec<str> }
+priv struct Frozen {}
+priv struct Hit { on: bevy.Entity, hard: u32, by: str }
+priv struct Log { lines: Vec<str> }
+
+/// A value of more than a few words, which counts its ends.
+priv struct Counted { ends: std.sync.Shared<Atomic<u64>>, name: str }
+
+impl std.Ends for Counted {
+    fn end(move x: Counted) {
+        let Counted { ends, name: _ } = move x
+        let _ = std.sync.Shared.with(ends, { n => n.fetch_add(1, .Relaxed) })
+        ends.release()
+    }
+}
+
+priv fn ended(ends: std.sync.Shared<Atomic<u64>>) -> u64 { std.sync.Shared.with(ends, { n => n.load(.Relaxed) }) }
+
+test "a query with a filter, and one entity by its id" {
+    provide { bevy.Rust } {
+        let app = bevy.App.new()
+        defer app.release()
+        let health = app.component<Health>("Health")
+        let name = app.component<Name>("Name")
+        let frozen = app.component<Frozen>("Frozen")
+        let log = app.resource("Log", Log { lines: [] })
+        let world = app.world_mut()
+        let ids: Vec<bevy.Entity> = []
+        for i in 0u32..4 {
+            let entity = world.spawn_empty()
+            entity.put(health, Health { left: 10 * i })
+            entity.put(name, Name { text: "number $i, with a name that is too long for the handle", tags: ["a", "$i"] })
+            if i == 2 { entity.put(frozen, Frozen {}) }
+            ids.push(entity.id())
+            entity.release()
+        }
+        world.release()
+
+        let hurting = bevy.System.new("hurt")
+        let warm = hurting.change2(health, name)
+        warm.without(mut hurting, frozen)
+        hurting.changes(log)
+        app.add_system(.Update, move hurting, move (warm, log, ids[3]), { mut state, mut queries, mut resources, mut _ =>
+            let is_there = queries.change2_at(state.0, state.2, { mut h, _ => h.left += 100 })
+            queries.change2(state.0, { _, mut h, _ => h.left += 1 })
+            let lines: Vec<str> = if is_there { [] } else { ["not there"] }
+            queries.look2(state.0, { _, h, n => lines.push("${n.tags[1]}: ${h.left}") })
+            if resources.get_mut(state.1) is .Some(place) { place.with({ mut l => l.lines.push(std.text.join(lines, ", ")) }) }
+        })
+        app.update()
+        app.update()
+        let world = app.world()
+        assert world.read(health, ids[2]) is .Some(h) && h.left == 20
+        assert world.read(health, ids[3]) is .Some(h) && h.left == 232
+        assert world.read_resource(log) is .Some(l) && l.lines == ["0: 1, 1: 11, 3: 131", "0: 2, 1: 12, 3: 232"]
+    }
+}
+
+test "commands: what a system spawns and despawns, and each value ends once" {
+    provide { bevy.Rust } {
+        let ends = std.sync.Shared.new(Atomic<u64>.new(0))
+        {
+            let app = bevy.App.new()
+            defer app.release()
+            let counted = app.component<Counted>("Counted")
+            let health = app.component<Health>("Health")
+            app.add_system_with_end(.Startup, bevy.System.new("spawn"), move (counted, health, ends.share()), { move state => state.2.release() }, { mut state, mut _, mut _, mut commands =>
+                for i in 0u32..10 {
+                    let entity = commands.spawn_empty()
+                    entity.put(state.0, move Counted { ends: state.2.share(), name: "one of ten, whose name is too long for the handle" })
+                    entity.put(state.1, Health { left: i })
+                    entity.release()
+                }
+            })
+            let reaping = bevy.System.new("reap")
+            let all = reaping.query1(health)
+            app.add_system(.Update, move reaping, (all, counted), { mut state, mut queries, mut _, mut commands =>
+                queries.query1(state.0, { id, h =>
+                    let entity = commands.entity(id)
+                    if h.left < 3 { entity.despawn() } else if h.left == 3 { entity.take_off(state.1) }
+                    entity.release()
+                })
+            })
+            app.update()
+            assert ended(ends) == 4
+            let world = app.world_mut()
+            assert world.count(health) == 7 && world.count(counted) == 6
+            world.release()
+        }
+        assert ended(ends) == 10
+        ends.release()
+    }
+}
+
+test "messages between systems, in the order that their names say" {
+    provide { bevy.Rust } {
+        let app = bevy.App.new()
+        defer app.release()
+        let health = app.component<Health>("Health")
+        let hit = app.message<Hit>("Hit")
+        let log = app.resource("Log", Log { lines: [] })
+        let target = {
+            let world = app.world_mut()
+            defer world.release()
+            let entity = world.spawn_empty()
+            defer entity.release()
+            entity.put(health, Health { left: 1 })
+            entity.id()
+        }
+        app.add_world_system(.Startup, "heal", (health, target), { mut state, mut world =>
+            if world.change(state.0, state.1) is .Some(place) { place.set(Health { left: 100 }) }
+        })
+
+        let suffering = bevy.System.new("suffer")
+        suffering.after("shoot")
+        let hits = suffering.receives(hit)
+        let all = suffering.change1(health)
+        app.add_system(.Update, move suffering, (hits, all), { mut state, mut queries, mut resources, mut _ =>
+            resources.received(state.0, { one => let _ = queries.change1_at(state.1, one.on, { mut h => h.left -= one.hard }) })
+        })
+
+        // Each reader has its own count of what it has seen.
+        let telling = bevy.System.new("tell")
+        telling.after("shoot")
+        let hits = telling.receives(hit)
+        telling.changes(log)
+        app.add_system(.Update, move telling, (hits, log), { mut state, mut _, mut resources, mut _ =>
+            let lines: Vec<str> = []
+            resources.received(state.0, { one => lines.push("${one.by}: ${one.hard}") })
+            if resources.get_mut(state.1) is .Some(place) { place.with({ mut l => for line in lines { l.lines.push(line.clone()) } }) }
+        })
+
+        // Added later, and runs before.
+        let shooting = bevy.System.new("shoot")
+        let targets = shooting.query1(health)
+        shooting.sends(hit)
+        app.add_system(.Update, move shooting, (targets, hit, 0u32), { mut state, mut queries, mut resources, mut _ =>
+            state.2 += 1
+            let on: Vec<bevy.Entity> = []
+            queries.query1(state.0, { id, _ => on.push(id) })
+            for id in on { resources.send(state.1, Hit { on: id, hard: state.2, by: "shot ${state.2}" }) }
+        })
+        for _ in 0..3 { app.update() }
+        assert app.world().read_resource(log) is .Some(l) && l.lines == ["shot 1: 1", "shot 2: 2", "shot 3: 3"]
+        assert app.world().read(health, target) is .Some(h) && h.left == 94
+    }
+}
+
+test "the time, fixed steps, and a run that ends" {
+    provide { bevy.Rust } {
+        let app = bevy.App.new()
+        defer app.release()
+        app.add_minimal_plugins()
+        app.step_by(std.time.millis(125))
+        let log = app.resource("Steps", (0u64, 0.0f64))
+        let fixed = bevy.System.new("fixed")
+        fixed.changes(log)
+        app.add_system(.FixedUpdate, move fixed, log, { mut log, mut _, mut resources, mut _ =>
+            if resources.get_mut(log) is .Some(place) { place.with({ mut l => l.0 += 1 }) }
+        })
+        let timed = bevy.System.new("timed")
+        timed.changes(log)
+        app.add_system(.Update, move timed, log, { mut log, mut _, mut resources, mut _ =>
+            let passed = if resources.time() is .Some(time) { time.delta_secs_f64() } else { -1000.0 }
+            if resources.get_mut(log) is .Some(place) { place.with({ mut l => l.1 += passed }) }
+        })
+        for _ in 0..3 { app.update() }
+        let (steps, passed) = if app.world().read_resource(log) is .Some(l) { (l.0, l.1) } else { (0u64, 0.0f64) }
+        for _ in 0..8 { app.update() }
+        // Each update is an eighth of a second, and a fixed step a 64th.
+        assert app.world().read_resource(log) is .Some(l) && l.0 == steps + 64 && l.1 == passed + 1.0
+        // It leaves an empty app behind.
+        app.exit_after(5)
+        assert app.run() == .Success
+    }
+}
+
+test "systems in the form of Bevy's own" {
+    provide { bevy.Rust } {
+        let app = bevy.App.new()
+        defer app.release()
+        app.add_minimal_plugins()
+        app.step_by(std.time.millis(250))
+        let health = app.component<Health>("Health")
+        // What each gets is in the mark of `add_systems`, and it keeps its state from one run to the next.
+        app.add_systems_time_commands(.{}, (health, 0u32), { mut state, mut time, mut commands =>
+            state.1 += 1
+            if time.deref().elapsed_secs_f64() > 0.6 {
+                let entity = commands.spawn_empty()
+                entity.put(state.0, Health { left: state.1 })
+                entity.release()
+            }
+        }).release()
+        app.add_systems_commands(.{}, (), { mut _, mut commands => commands.spawn_empty().release() }).release()
+        for _ in 0..5 { app.update() }
+        // The time is 0 in the first run, and 0.75 in the fourth.
+        let world = app.world_mut()
+        assert world.count(health) == 2
+        world.release()
+    }
+}
+
+test "systems that run at the same time" {
+    // needs threads
+    provide { bevy.Rust } {
+        let app = bevy.App.new()
+        defer app.release()
+        app.add_minimal_plugins()
+        let health = app.component<Health>("Health")
+        let sums = [app.resource("Sum $i", 0u64) for i in 0..8]
+        let world = app.world_mut()
+        for i in 0u32..1000 {
+            let entity = world.spawn_empty()
+            entity.put(health, Health { left: i })
+            entity.release()
+        }
+        world.release()
+        for sum in sums {
+            let adding = bevy.System.new("add")
+            let all = adding.query1(health)
+            adding.changes(sum)
+            app.add_system(.Update, move adding, (all, sum), { mut state, mut queries, mut resources, mut _ =>
+                let found = 0u64
+                queries.query1(state.0, { _, h => found += "${h.left}".parse_u64() ?? 0 })
+                if resources.get_mut(state.1) is .Some(place) { place.with({ mut s => s += found }) }
+            })
+        }
+        for _ in 0..50 { app.update() }
+        for sum in sums { assert app.world().read_resource(sum) is .Some(s) && s == 50 * 499_500 }
+    }
+}
+
+// ---- what a program is kept from
+
+test "handles of another world" {
+    provide { std.test.TrapChild, std.os.Libc, bevy.Rust } {
+        let said = panicked() {
+            let (one, other) = (bevy.World.new(), bevy.World.new())
+            defer one.release()
+            defer other.release()
+            let text = one.component_of<str>("Text")
+            let _ = other.component_of<u64>("Number")
+            let entity = other.spawn_empty()
+            defer entity.release()
+            entity.put(text, "a")
+        }?
+        assert said.contains("of another world")
+        let said = panicked() {
+            let (app, world) = (bevy.App.new(), bevy.World.new())
+            defer app.release()
+            defer world.release()
+            let _ = app.resource("Number", 1u64)
+            let text = world.add_resource("Text", "a")
+            let system = bevy.System.new("reads")
+            system.reads(text)
+            app.add_system(.Update, move system, (), { mut _, mut _, mut _, mut _ => () })
+        }?
+        assert said.contains("of another world")
+    }
+}
+
+test "a query that would lend a value twice" {
+    provide { std.test.TrapChild, std.os.Libc, bevy.Rust } {
+        let said = panicked() {
+            let app = bevy.App.new()
+            defer app.release()
+            let health = app.component<Health>("Health")
+            let system = bevy.System.new("twice")
+            defer system.release()
+            let _ = system.change2(health, health)
+        }?
+        assert said.contains("asks for it once more")
+        // Of two queries, Bevy sees it.
+        let said = panicked() {
+            let app = bevy.App.new()
+            defer app.release()
+            let health = app.component<Health>("Health")
+            let system = bevy.System.new("twice")
+            let _ = system.change1(health)
+            let _ = system.query1(health)
+            app.add_system(.Update, move system, (), { mut _, mut _, mut _, mut _ => () })
+        }?
+        assert said.contains("error[B0001]")
+    }
+}
+
+test "what a system has not said" {
+    provide { std.test.TrapChild, std.os.Libc, bevy.Rust } {
+        let said = panicked() {
+            let app = bevy.App.new()
+            defer app.release()
+            let log = app.resource("Log", Log { lines: [] })
+            app.add_system(.Update, bevy.System.new("silent"), log, { mut log, mut _, mut resources, mut _ => let _ = resources.get(log) is .Some(_) })
+            app.update()
+        }?
+        assert said.contains("system.reads(..)")
+        let said = panicked() {
+            let app = bevy.App.new()
+            defer app.release()
+            let health = app.component<Health>("Health")
+            let other = bevy.System.new("other")
+            let all = other.query1(health)
+            other.release()
+            let system = bevy.System.new("thief")
+            let _ = system.query1(health)
+            app.add_system(.Update, move system, all, { mut all, mut queries, mut _, mut _ => queries.query1(all, { _, _ => () }) })
+            app.update()
+        }?
+        assert said.contains("a query of another system")
+    }
+}
+
+test "a child ends with its parent" {
+    provide { bevy.Rust } {
+        let app = bevy.App.new()
+        defer app.release()
+        let health = app.component<Health>("Health")
+        let world = app.world_mut()
+        defer world.release()
+        let child = world.spawn_empty()
+        child.put(health, Health { left: 1 })
+        let child_id = child.id()
+        child.release()
+        let parent = world.spawn_empty()
+        parent.add_child(child_id).release()
+        let parent_id = parent.id()
+        parent.release()
+        assert world.count(health) == 1
+        if world.entity_of(parent_id) is .Some(parent) { parent.despawn() } else { assert false }
+        assert world.count(health) == 0 && world.read(health, child_id) is .None
+    }
+}

@@ -46,8 +46,8 @@ test "basic_search: in a directory that is opened again" {
     provide { tantivy.Rust, std.sys.SystemFs, std.sys.SystemEnv } {
         std.r#test.with_temp_dir("tantivy", { dir =>
             let schema = tantivy.Schema.builder()
-            let title = schema.add_text_field("title", tantivy.text().set_stored())
-            let body = schema.add_text_field("body", tantivy.text())
+            let title = schema.add_text_field("title", tantivy.TEXT().set_stored())
+            let body = schema.add_text_field("body", tantivy.TEXT())
             let made = tantivy.Index.create_in_dir(dir, schema.build())?
             let added = try add_books(made, title, body)
             made.release()
@@ -79,8 +79,8 @@ test "basic_search: in a directory that is opened again" {
 test "deleting_updating_documents" {
     provide { tantivy.Rust } {
         let builder = tantivy.Schema.builder()
-        let isbn = builder.add_text_field("isbn", tantivy.string().set_stored())
-        let title = builder.add_text_field("title", tantivy.text().set_stored())
+        let isbn = builder.add_text_field("isbn", tantivy.STRING().set_stored())
+        let title = builder.add_text_field("title", tantivy.TEXT().set_stored())
         let index = tantivy.Index.create_in_ram(builder.build())
         defer index.release()
         let writer = index.writer(50_000_000)?
@@ -125,7 +125,7 @@ priv fn documents(reader: tantivy.IndexReader) -> u64 needs { tantivy.Rust } {
 priv fn by_isbn(reader: tantivy.IndexReader, isbn: tantivy.FieldId, number: str) -> str needs { tantivy.Rust } fails { tantivy.TantivyFailure } {
     let searcher = reader.searcher()
     defer searcher.release()
-    let query = tantivy.of_term(tantivy.TermQuery.new(tantivy.Term.from_field_text(isbn, number), .Basic))
+    let query = tantivy.Query.from_term_query(tantivy.TermQuery.new(tantivy.Term.from_field_text(isbn, number), .Basic))
     defer query.release()
     let found = tantivy.search(searcher, query, 1, 0)?
     if found.is_empty() { return "" }
@@ -138,8 +138,8 @@ priv fn by_isbn(reader: tantivy.IndexReader, isbn: tantivy.FieldId, number: str)
 test "snippet" {
     provide { tantivy.Rust } {
         let schema = tantivy.Schema.builder()
-        let title = schema.add_text_field("title", tantivy.text().set_stored())
-        let body = schema.add_text_field("body", tantivy.text().set_stored())
+        let title = schema.add_text_field("title", tantivy.TEXT().set_stored())
+        let body = schema.add_text_field("body", tantivy.TEXT().set_stored())
         let index = tantivy.Index.create_in_ram(schema.build())
         defer index.release()
         add_books(index, title, body)?
@@ -157,11 +157,11 @@ test "snippet" {
         assert score > 0.0
         let document = searcher.doc(at)?
         defer document.release()
-        let maker = tantivy.snippet_generator(searcher, query, body)?
+        let maker = tantivy.SnippetGenerator.create(searcher, tantivy.Rust.DynQuery.from_query(query), body)?
         defer maker.release()
         let snippet = maker.snippet_from_doc(document)
         defer snippet.release()
-        let words = [snippet.fragment()[from..to].clone() for (from, to) in tantivy.highlighted(snippet)]
+        let words = [snippet.fragment()[from..to].clone() for (from, to) in snippet.highlighted()]
         assert std.text.join(words, "|") == "spring|sycamores"
         assert snippet.to_html().contains("<b>spring</b>, and <b>sycamores</b>")
         snippet.set_snippet_prefix_postfix("[", "]")
@@ -170,7 +170,7 @@ test "snippet" {
         maker.set_max_num_chars(60)
         let short = maker.snippet_from_doc(document)
         defer short.release()
-        assert short.fragment().len() <= 60 && tantivy.highlighted(short).len() == 1
+        assert short.fragment().len() <= 60 && short.highlighted().len() == 1
     }
 }
 
@@ -183,7 +183,7 @@ priv fn words(field: tantivy.FieldId, all: Vec<str>) -> tantivy.Terms needs { ta
 test "fuzzy_search, and queries made of others" {
     provide { tantivy.Rust } {
         let schema = tantivy.Schema.builder()
-        let title = schema.add_text_field("title", tantivy.text().set_stored())
+        let title = schema.add_text_field("title", tantivy.TEXT().set_stored())
         let index = tantivy.Index.create_in_ram(schema.build())
         defer index.release()
         let writer = index.writer(50_000_000)?
@@ -200,10 +200,10 @@ test "fuzzy_search, and queries made of others" {
         let searcher = reader.searcher()
         defer searcher.release()
 
-        let fuzzy = tantivy.of_fuzzy(tantivy.FuzzyTermQuery.new(tantivy.Term.from_field_text(title, "diary"), 2, true))
-        let close = try tantivy.count(searcher, fuzzy)
-        let young = tantivy.of_term(tantivy.TermQuery.new(tantivy.Term.from_field_text(title, "young"), .Basic))
-        let both = tantivy.of_boolean(tantivy.combined(.Must, fuzzy, .MustNot, young))
+        let fuzzy = tantivy.Query.from_fuzzy_term_query(tantivy.FuzzyTermQuery.new(tantivy.Term.from_field_text(title, "diary"), 2, true))
+        let close = try searcher.search(tantivy.Rust.DynQuery.from_query(fuzzy), tantivy.Count {})
+        let young = tantivy.Query.from_term_query(tantivy.TermQuery.new(tantivy.Term.from_field_text(title, "young"), .Basic))
+        let both = tantivy.Query.from_boolean_query(tantivy.BooleanQuery.new([(.Must, move fuzzy), (.MustNot, move young)]))
         defer both.release()
         assert close? == 3
         let names = titles(searcher, both, title)?
@@ -212,14 +212,14 @@ test "fuzzy_search, and queries made of others" {
 
         let phrase = tantivy.PhraseQuery.new(words(title, ["diary", "muadib"]))
         phrase.set_slop(1)
-        let near = tantivy.of_phrase(phrase)
+        let near = tantivy.Query.from_phrase_query(phrase)
         defer near.release()
         assert titles(searcher, near, title)? == ["The Diary of Muadib"]
-        let strict = tantivy.of_phrase(tantivy.PhraseQuery.new(words(title, ["diary", "muadib"])))
+        let strict = tantivy.Query.from_phrase_query(tantivy.PhraseQuery.new(words(title, ["diary", "muadib"])))
         defer strict.release()
-        assert tantivy.count(searcher, strict)? == 0
+        assert searcher.search(tantivy.Rust.DynQuery.from_query(strict), tantivy.Count {})? == 0
 
-        let pattern = tantivy.of_regex(tantivy.RegexQuery.from_pattern("(w|g)i.*", title)?)
+        let pattern = tantivy.Query.from_regex_query(tantivy.RegexQuery.from_pattern("(w|g)i.*", title)?)
         defer pattern.release()
         assert pattern.count(searcher)? == 2
         let term = tantivy.Term.from_field_text(title, "diary")
@@ -231,7 +231,7 @@ test "fuzzy_search, and queries made of others" {
 test "a query that is wrong" {
     provide { tantivy.Rust } {
         let schema = tantivy.Schema.builder()
-        let title = schema.add_text_field("title", tantivy.text())
+        let title = schema.add_text_field("title", tantivy.TEXT())
         let _ = schema.add_u64_field("year", tantivy.NumericOptions.default().set_indexed())
         let index = tantivy.Index.create_in_ram(schema.build())
         defer index.release()
@@ -260,7 +260,7 @@ test "the same as in Rust, and the same scores" {
         let native = tantivy.native(names, queries)?
 
         let schema = tantivy.Schema.builder()
-        let title = schema.add_text_field("title", tantivy.text().set_stored())
+        let title = schema.add_text_field("title", tantivy.TEXT().set_stored())
         let index = tantivy.Index.create_in_ram(schema.build())
         defer index.release()
         let writer = index.writer_with_num_threads(1, 20_000_000)?

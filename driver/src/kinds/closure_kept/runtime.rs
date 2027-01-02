@@ -46,6 +46,12 @@ pub const SOURCE: &str = r#"
             self.place()
         }
 
+        /// Whether the other one is the same, word by word. Blood has written all of them.
+        fn has_words_of(&self, other: &Self) -> bool {
+            let words = |of: &Self| unsafe { of.words.get().cast::<[u64; KEPT]>().read() };
+            words(self) == words(other)
+        }
+
         /// Gives the state to Blood, which finds it at the address of the result.
         #[inline(always)]
         fn give(self) -> rt::mem::ManuallyDrop<Self> {
@@ -58,6 +64,52 @@ pub const SOURCE: &str = r#"
             if !self.is_lost.get() {
                 (self.end)(self.place(), rt::ptr::null_mut());
             }
+        }
+    }
+
+    /// The state that all copies of a `FnMut` have. One of them runs at a time, as if there were one closure in a mutex.
+    struct Turns {
+        kept: Kept,
+        turn: rt::sync::Mutex<()>,
+        runs_on: rt::sync::Mutex<Option<rt::thread::ThreadId>>,
+    }
+
+    struct Turn<'a> {
+        of: &'a Turns,
+        _turn: rt::sync::MutexGuard<'a, ()>,
+    }
+
+    impl Turns {
+        fn new(kept: Kept) -> Self {
+            Turns { kept, turn: rt::sync::Mutex::new(()), runs_on: rt::sync::Mutex::new(None) }
+        }
+
+        fn runs_on(&self) -> rt::sync::MutexGuard<'_, Option<rt::thread::ThreadId>> {
+            self.runs_on.lock().unwrap_or_else(|error| error.into_inner())
+        }
+
+        /// Waits until no other copy runs.
+        fn turn(&self) -> Turn<'_> {
+            let here = Some(rt::thread::current().id());
+            if *self.runs_on() == here {
+                rt::panic!("a closure from Blood is called while it runs");
+            }
+            let turn = self.turn.lock().unwrap_or_else(|error| error.into_inner());
+            *self.runs_on() = here;
+            Turn { of: self, _turn: turn }
+        }
+    }
+
+    impl rt::ops::Deref for Turn<'_> {
+        type Target = Kept;
+        fn deref(&self) -> &Kept {
+            &self.of.kept
+        }
+    }
+
+    impl rt::ops::Drop for Turn<'_> {
+        fn drop(&mut self) {
+            *self.of.runs_on() = None;
         }
     }
 "#;

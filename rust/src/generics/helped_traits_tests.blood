@@ -1,0 +1,101 @@
+/// Traits of the library's whose functions take and give lists, data, objects and errors.
+namespace rust_tests.generics
+
+priv const LONG: str = "a text that is too long to be kept in the handle itself"
+
+@derive(std.Ends)
+priv struct Note { priv text: str, priv numbers: Vec<u32> }
+
+impl rust.Tagged for Note {
+    fn tags(this: Self) -> Vec<str> { [this.text.clone(), LONG.clone()] }
+    fn label(this: Self, move before: Vec<str>) -> rust.Sticker { rust.Sticker { text: std.text.join(before, "+"), parts: [(this.text.clone(), this.numbers.len().to_u32())] } }
+    fn relabel(mut this: Self, move label: rust.Sticker, by: view str) -> std.Result<u32, str> {
+        if label.text == "" { return .Err("no text for ${this.text} by $by") }
+        this.text = label.text.clone()
+        for part in label.parts { this.numbers.push(part.1) }
+        .Ok(this.numbers.len().to_u32())
+    }
+    fn find(this: Self, move name: std.Option<str>) -> std.Option<Vec<u32>> { if move name is .Some(name) && name == "x" { .Some(this.numbers.clone()) } else { .None } }
+    fn write(this: Self, mut to: str) { to.push("!${this.text}") }
+}
+
+test "a trait that takes and gives lists and data" {
+    // needs threads
+    provide { rust.Rust } {
+        let all = [Note { text: "a", numbers: [1, 2] }, Note { text: LONG.clone(), numbers: [] }]
+        let labels = rust.stickers(all)
+        assert labels.len() == 2
+        assert labels[0].text == "a+$LONG!a" && labels[0].parts == [("a", 2), ("x", 1), ("x", 2)]
+        assert labels[1].text == "$LONG+$LONG!$LONG" && labels[1].parts == [(LONG.clone(), 0)]
+        let (note, said, _) = rust.restick(move Note { text: "old", numbers: [7] }, rust.Sticker { text: "new", parts: [("p", 8), (LONG.clone(), 9)] })
+        assert said == 3 && note.text == "new" && note.numbers == [7, 8, 9]
+        let (same, _, why) = rust.restick(move note, rust.Sticker { text: "", parts: [] })
+        assert why == .Some("no text for new by one") && same.text == "new"
+    }
+}
+
+@derive(std.Ends)
+priv struct Shelf { priv ticks: std.Vec<rust.Tick>, priv times: u64 }
+
+impl rust.Keeper for Shelf {
+    fn put(mut this: Self, move tick: rust.Tick, move pair: (rust.Tick, u8)) {
+        let (second, n) = move pair
+        this.ticks.push(move tick)
+        this.ticks.push(move second)
+        this.times += n.to_u64()
+    }
+    fn take(mut this: Self) -> std.Option<rust.Tick> { try { .Some(this.ticks.pop()?) } catch { std.NotFound {} => .None } }
+    fn see(mut this: Self, tick: rust.Tick.Ref) { this.times += 1 }
+    fn last(move this: Self) -> std.Result<rust.Tick, str> {
+        let Shelf { ticks, times: _ } = move this
+        let last: std.Option<rust.Tick> = try { .Some(ticks.pop()?) } catch { std.NotFound {} => .None }
+        std.Ends.end(move ticks)
+        match move last { .Some(tick) => .Ok(move tick), .None => .Err("nothing") }
+    }
+}
+
+test "a trait that takes and gives objects" {
+    // needs threads
+    provide { rust.Rust } {
+        let ticks = rust.Ticks.new()
+        assert rust.keeps(move Shelf { ticks: Vec.new_linear<rust.Tick>(), times: 0 }, ticks) == [2, 6, 5, 0, 8, 0]
+        assert rust.leaves(move Shelf { ticks: Vec.new_linear<rust.Tick>(), times: 0 }, ticks) == 2 && ticks.alive() == 0
+        ticks.release()
+    }
+}
+
+/// Small enough that Rust keeps it in place, with a text that may be in the handle itself.
+@derive(std.Ends)
+priv struct Small { priv text: str, priv two: [u32; 2] }
+
+impl rust.Lender for Small {
+    fn name(this: Self, or: view str) -> view str { this.text }
+    fn numbers(this: Self) -> [u32] { this.two }
+    fn part(this: Self, at: u64) -> std.Option<view str> { if at == 0 { .Some(this.text[1..]) } else { .None } }
+    fn tick(this: Self, or: rust.Tick.Ref) -> std.Option<rust.Tick.Ref> { .None }
+    fn longer(this: Self, text: view str) -> view str { if this.text.len() > text.len() { this.text } else { text } }
+}
+
+@derive(std.Ends)
+priv struct Large { priv text: str, priv numbers: std.Vec<u32>, priv parts: [str; 3], priv fixed: [u64; 6] }
+
+impl rust.Lender for Large {
+    fn name(this: Self, or: view str) -> view str { if this.text == "" { "-" } else { this.text } }
+    fn numbers(this: Self) -> [u32] { this.numbers }
+    fn part(this: Self, at: u64) -> std.Option<view str> { if at < 3 { .Some(this.parts[at]) } else { .None } }
+    fn tick(this: Self, or: rust.Tick.Ref) -> std.Option<rust.Tick.Ref> { .Some(or) }
+    fn longer(this: Self, text: view str) -> view str { text }
+}
+
+test "a trait that lends what a value has" {
+    provide { rust.Rust } {
+        let ticks = rust.Ticks.new()
+        let tick = ticks.tick(9)
+        let small: Vec<Small> = [Small { text: "ab", two: [3, 4] }, Small { text: LONG.clone(), two: [5, 6] }]
+        assert rust.lent_by(move small, "abc", tick) == ["ab[3, 4]", "$LONG[5, 6]", "b|${LONG[1..]}", "0", "abc|$LONG"]
+        let large: Vec<Large> = [Large { text: "", numbers: [1, 2], parts: ["x", LONG.clone(), "z"], fixed: [0; 6] }]
+        assert rust.lent_by(move large, "abc", tick) == ["-[1, 2]", "x|$LONG|z", "9", "abc"]
+        tick.release()
+        ticks.release()
+    }
+}

@@ -1,4 +1,4 @@
-// missing: lifetime.bound_sized
+// missing: impl_arg.iterator.into_lifetime
 namespace ratatui_tests.widgets
 
 test "ratatui_widgets::table::tests::render::render_with_footer" { provide { ratatui.Rust } {

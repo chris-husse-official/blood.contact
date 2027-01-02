@@ -4,8 +4,8 @@ namespace ropey_port
 /// A rope of these chunks, as they are.
 priv fn of_chunks(chunks: [str]) -> ropey.Rope needs { ropey.Rust } {
     let b = ropey.RopeBuilder.new()
-    for chunk in chunks { b.append_chunk(chunk) }
-    b.finish_no_fix()
+    for chunk in chunks { b._append_chunk(chunk) }
+    b._finish_no_fix()
 }
 
 /// `text.as_bytes().chunks(size)`. Each byte of the text is a character.
@@ -13,7 +13,7 @@ priv fn chunks_of(text: str, size: u64) -> Vec<str> {
     [text[i * size..std.num.min((i + 1) * size, text.len())].clone() for i in 0..(text.len() + size - 1) / size]
 }
 
-// Differs: `append_chunk` is `_append_chunk`, and `finish_no_fix` is `_finish_no_fix`. `hash_test` makes the hasher, and gives what its
+// Differs: `hash_test` makes the hasher, and gives what its
 // `finish` does.
 test "tests/hash.rs - hash_1" {
     provide { ropey.Rust } {
@@ -27,28 +27,28 @@ test "tests/hash.rs - hash_1" {
     }
 }
 
-// Differs: `append_chunk` is `_append_chunk`, and `finish_no_fix` is `_finish_no_fix`. `hash_test` makes the hasher, and gives what its
+// Differs: `hash_test` makes the hasher, and gives what its
 // `finish` does.
 test "tests/hash.rs - hash_2" {
     provide { ropey.Rust } {
         // Build two ropes with the same contents but different chunk boundaries.
-        let r1 = of_chunks(chunks_of(ropey.test_file("small_ascii.txt"), 5))
+        let r1 = of_chunks(chunks_of(ropey.SMALL_ASCII(), 5))
         defer r1.release()
-        let r2 = of_chunks(chunks_of(ropey.test_file("small_ascii.txt"), 7))
+        let r2 = of_chunks(chunks_of(ropey.SMALL_ASCII(), 7))
         defer r2.release()
 
         for (l1, l2) in ropey_port.zip([line for line in r1.lines()], [line for line in r2.lines()]) { assert l1.hash_test() == l2.hash_test() }
     }
 }
 
-// Differs: `append_chunk` is `_append_chunk`, and `finish_no_fix` is `_finish_no_fix`. `hash_test` makes the hasher, and gives what its
+// Differs: `hash_test` makes the hasher, and gives what its
 // `finish` does.
 test "tests/hash.rs - hash_3" {
     provide { ropey.Rust } {
         // Build two ropes with the same contents but different chunk boundaries.
-        let r1 = of_chunks(chunks_of(ropey.test_file("small_ascii.txt"), 521))
+        let r1 = of_chunks(chunks_of(ropey.SMALL_ASCII(), 521))
         defer r1.release()
-        let r2 = of_chunks(chunks_of(ropey.test_file("small_ascii.txt"), 547))
+        let r2 = of_chunks(chunks_of(ropey.SMALL_ASCII(), 547))
         defer r2.release()
 
         assert r1.hash_test() == r2.hash_test()

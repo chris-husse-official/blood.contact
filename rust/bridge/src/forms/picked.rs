@@ -284,3 +284,68 @@ impl<T> Walk<T> {
         self.0.clone()
     }
 }
+
+/// A trait whose methods have parameters of their own.
+pub trait Mounts<At> {
+    fn mount<L: Layer>(&mut self, at: At, layer: L) -> usize;
+
+    /// This one is the trait's own.
+    fn name_of<L: Layer>(&self, layer: &L) -> String {
+        layer.name()
+    }
+}
+
+/// With one `impl` the method has its own name and that of the pick.
+#[cfg_attr(blood, blood::expose(traits = [Mounts], with = [
+    mount(L = Retry), mount(L = Timeout), name_of(L = Timeout),
+]))]
+pub type WallOf<T> = Wall<T>;
+
+pub struct Wall<T>(Vec<(T, String)>);
+
+impl<T> Wall<T> {
+    pub fn new() -> Self {
+        Wall(Vec::new())
+    }
+
+    pub fn at(&self, i: usize) -> Option<(&T, &str)> {
+        self.0.get(i).map(|(at, name)| (at, &name[..]))
+    }
+}
+
+impl<T> Mounts<T> for Wall<T> {
+    fn mount<L: Layer>(&mut self, at: T, layer: L) -> usize {
+        self.0.push((at, layer.name()));
+        self.0.len()
+    }
+}
+
+/// With several, that of what each is for stands between the two.
+#[cfg_attr(blood, blood::expose(traits = [Mounts], with = [mount(L = Retry), mount(L = Timeout), name_of(L = Retry)]))]
+pub type GateOf<T> = Gate<T>;
+
+pub struct Gate<T>(Wall<T>);
+
+impl<T> Gate<T> {
+    pub fn new() -> Self {
+        Gate(Wall::new())
+    }
+
+    pub fn names(&self) -> Vec<String> {
+        self.0.0.iter().map(|(_, name)| name.clone()).collect()
+    }
+}
+
+impl<T: Default> Mounts<u8> for Gate<T> {
+    fn mount<L: Layer>(&mut self, at: u8, layer: L) -> usize {
+        self.0.0.push((T::default(), format!("{at}: {}", layer.name())));
+        self.0.0.len()
+    }
+}
+
+impl<T: Default> Mounts<String> for Gate<T> {
+    fn mount<L: Layer>(&mut self, at: String, layer: L) -> usize {
+        self.0.0.push((T::default(), format!("{at}: {}", layer.name())));
+        self.0.0.len()
+    }
+}

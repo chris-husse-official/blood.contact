@@ -50,7 +50,12 @@ fn futures_in_the_view() {
          #[blood::visible] pub enum Bad {{ Closed }}
          #[blood::visible] #[derive(Clone, Copy)] pub struct Plain {{ n: u8 }}
          #[blood::visible] pub struct Pool {{ all: Vec<Client> }}
-         impl Pool {{ pub fn first(&mut self) -> &mut Client {{ &mut self.all[0] }} }}
+         impl Pool {{
+             pub fn first(&mut self) -> &mut Client {{ &mut self.all[0] }}
+             pub async fn first_later(&mut self) -> &mut Client {{ &mut self.all[0] }}
+         }}
+         #[blood::visible] pub async fn part_of<'a>(text: &'a str, of: Option<&'a str>) -> &'a str {{ of.unwrap_or(text) }}
+         #[blood::visible] pub async fn sorted<'a>(all: &'a mut [u64]) -> &'a [u64] {{ all.sort(); all }}
          impl Client {{
              pub async fn new(name: &str) -> Client {{ Client {{ name: name.into() }} }}
              pub async fn fetch(&self, path: &str) -> Result<String, Bad> {{ Ok(format!(\"{{}}{{path}}\", self.name)) }}
@@ -63,6 +68,7 @@ fn futures_in_the_view() {
          }}
          #[blood::visible] pub fn later(n: u32) -> impl Future<Output = u32> {{ async move {{ n + 1 }} }}
          #[blood::visible] #[derive(Clone, Copy)] pub struct Hidden {{ n: u8 }}
+         #[blood::visible] pub async fn count(words: &mut (u8, u64)) {{ words.0 += 1 }}
          #[blood::visible] pub async fn step(plain: &mut Hidden) {{ plain.n += 1 }}
          #[blood::visible] pub async fn local() -> Local {{ Local(Default::default()) }}
          #[blood::visible] pub async fn of_local(local: &Local) -> u8 {{ *local.0 }}
@@ -106,15 +112,14 @@ fn futures_in_the_view() {
     // These can be called, but not started.
     assert_eq!(function(&view, "name")["result"]["kind"].str(), "str");
     assert_eq!(function(&view, "name")["borrows"], Json::parse(r#"[[{"param": 0}]]"#));
+    // What its result borrows from is lent, also a text or a `&mut`, and so is what holds a borrow of its own.
+    for (name, lent) in [("name", "[0]"), ("of_label", "[0]"), ("of_no_label", "[0]"), ("at_label", "[0]"), ("part_of", "[0, 1]"), ("first_later", "[0]")] {
+        assert_eq!((&start(name)["lent"], &start(name)["taken"]), (&Json::parse(lent), &Json::parse("[]")), "{name}");
+    }
     for (item, why) in [
-        ("Client::start_name", "borrows from `self`"),
+        ("start_sorted", "borrows from `all`, which is a `&mut` slice"),
         ("start_step", "`plain` is a `&mut` of a `Copy` value"),
-        ("start_local", "result cannot come from another thread"),
-        ("start_of_local", "`local` cannot go to another thread"),
-        ("start_of_label", "`label` holds a borrow of its own"),
-        ("start_of_no_label", "`label` holds a borrow of its own"),
-        ("start_at_label", "`label` holds a borrow of its own"),
-        ("start_holds", "its future is not `Send`"),
+        ("start_count", "`words` is a `&mut` of a `Copy` value"),
         ("start_taken", "has a function `start_taken` already"),
     ] {
         let name = item.rsplit("start_").next().unwrap();
@@ -168,7 +173,7 @@ fn texts_and_lists_that_change() {
     assert_eq!(of("read_to_end", 1), list);
     assert_eq!(of("line", 1), Json::parse(r#"{"kind": "ref", "mut": true, "to": {"kind": "string"}}"#));
     let why = reason(&view, "Socket::start_read_to_end");
-    assert!(why.contains("`into` is a list or a text that Rust makes longer"), "{why}");
+    assert!(why.contains("`into` is a list, a text or data that Rust changes"), "{why}");
 }
 
 /// The compiler panics at its end if it has shortened a path and then reports nothing, so this crate has no warnings.
@@ -181,6 +186,7 @@ fn types_that_are_not_send_in_a_crate_without_warnings() {
          #[blood::visible] pub async fn local() -> Local {{ Local(Default::default()) }}
          #[blood::visible] pub async fn of_local(local: &Local) -> u8 {{ *local.0 }}
          #[blood::visible] pub async fn holds() {{ let r = std::rc::Rc::new(1); later().await; drop(r) }}
+         #[blood::visible] pub async fn later_for_all() {{}}
          async fn later() {{}}",
         RUNTIME = RUNTIME.replace("] fn ", "] pub fn ")
     );
@@ -189,16 +195,14 @@ fn types_that_are_not_send_in_a_crate_without_warnings() {
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(stderr(&out), "");
     let view = Json::parse(&std::fs::read_to_string(dir.join("libdemo.bview.json")).unwrap());
-    assert!(
-        reason(&view, "start_local").contains("`Local` is not `Send`"),
-        "{}",
-        reason(&view, "start_local")
-    );
-    assert!(reason(&view, "start_of_local").contains("`local` cannot go to another thread"));
-    assert!(reason(&view, "start_holds").contains("its future is not `Send`"));
+    let local = |name| &function(&view, name)["async"]["start"]["local"];
+    for name in ["local", "of_local", "holds"] {
+        assert_eq!(*local(name), Json::Bool(true), "{name}");
+    }
+    assert_eq!(*local("later_for_all"), Json::Bool(false));
 }
 
-/// Where a type is `Send` for some lifetimes only, the runtime cannot have it: the operation says nothing about them.
+/// Where a type is `Send` for some lifetimes only, the operation stays on its thread: it says nothing about them.
 #[test]
 fn futures_that_are_send_for_some_lifetimes_only() {
     let view = view(&format!(
@@ -217,11 +221,10 @@ fn futures_that_are_send_for_some_lifetimes_only() {
          #[blood::visible] pub async fn all_inside(obj: &Obj) -> u8 {{ all(obj).await }}"
     ));
     for name in ["some", "opaque", "inside"] {
-        assert_eq!(function(&view, name)["async"]["start"], Json::Null, "{name}");
-        assert!(reason(&view, &format!("start_{name}")).contains("its future is not `Send`"), "{name}");
+        assert_eq!(function(&view, name)["async"]["start"]["local"], Json::Bool(true), "{name}");
     }
     for name in ["all", "all_inside"] {
-        assert_ne!(function(&view, name)["async"]["start"], Json::Null, "{name}");
+        assert_eq!(function(&view, name)["async"]["start"]["local"], Json::Bool(false), "{name}");
     }
 }
 
@@ -247,11 +250,11 @@ fn data_that_an_operation_keeps() {
         assert_ne!(*start(name), Json::Null, "{name}: {}", reason(&view, &format!("start_{name}")));
         assert_eq!(start(name)["lent"].list().len(), 0, "{name}");
     }
-    assert!(reason(&view, "start_pair").contains("borrows from `a`"), "{}", reason(&view, "start_pair"));
+    assert_eq!(start("pair")["lent"], Json::parse("[0]"));
 }
 
 /// A call that waits lends a closure as any other does: the future has it, is not `Send` for that reason, and so is polled
-/// on the caller's thread only, before the call ends. What goes on after the call cannot have it.
+/// on the caller's thread only, before the call ends. An operation goes on after the call, so it has one with a state.
 #[test]
 fn closures_that_are_lent_to_a_call_that_waits() {
     let view = view(&format!(
@@ -262,6 +265,8 @@ fn closures_that_are_lent_to_a_call_that_waits() {
              pub async fn find(&self, f: &dyn Fn(&str) -> bool) -> Option<&str> {{ self.0.iter().map(|x| &x[..]).find(|x| f(x)) }}
          }}
          #[blood::visible] pub async fn first<R>(f: impl FnOnce() -> R) -> R {{ f() }}
+         #[blood::visible] pub async fn copied(f: impl FnOnce() -> u8 + Clone) -> u8 {{ f.clone()() + f() }}
+         #[blood::visible] pub async fn shorter(text: &str, f: impl Fn(&str) -> &str) -> usize {{ f(text).len() }}
          #[blood::visible] pub async fn kept(f: impl Fn(u8) + Send + Sync + 'static) {{ f(1) }}"
     ));
     for name in ["each", "find", "first"] {
@@ -269,10 +274,17 @@ fn closures_that_are_lent_to_a_call_that_waits() {
         let closure = f["params"].list().last().unwrap();
         assert_eq!(closure["type"]["kind"].str(), "closure", "{name}");
         assert!(!format!("{closure:?}").contains("kept"), "{name}");
-        assert_eq!(f["async"]["start"], Json::Null, "{name}");
+        let start = &f["async"]["start"];
+        let [kept] = start["kept"].list() else { panic!("{name}: {start:?}") };
+        assert_eq!(kept["param"], Json::Number(f["params"].list().len() as u64 - 1), "{name}");
+        assert_eq!(kept["type"]["kept"], Json::parse(r#"{"send": false, "sync": false}"#), "{name}");
+        assert_eq!((&kept["type"]["call"], &start["local"]), (&closure["type"]["call"], &Json::Bool(true)), "{name}");
     }
-    assert!(reason(&view, "Lines::start_each").contains("`f` is a closure that Blood lends"));
-    assert_ne!(function(&view, "kept")["async"]["start"], Json::Null);
+    let start = &function(&view, "kept")["async"]["start"];
+    assert_eq!((start["kept"].list().len(), &start["local"]), (0, &Json::Bool(false)));
+    // One that is copied has one state for all, so none of them takes it.
+    assert_eq!(function(&view, "copied")["async"]["start"]["kept"].list()[0]["type"]["call"].str(), "fn");
+    assert!(reason(&view, "start_shorter").contains("`f` is a closure that gives a borrow"), "{}", reason(&view, "start_shorter"));
 }
 
 /// An operation may have values of Blood's and give them back, whatever their type is.
@@ -295,12 +307,23 @@ fn operations_with_values_of_any_type() {
          #[blood::visible] pub async fn new<T: Default + Send + 'static>() -> T {{ T::default() }}
          #[blood::visible] pub async fn twice<T: Copy + Send + 'static>(x: T) -> (T, T) {{ (x, x) }}"
     ));
-    for name in ["take", "offer", "is_empty", "split", "both", "made", "twice"] {
+    // Rust has the value until the operation ends.
+    for name in ["take", "offer", "is_empty", "holds", "split", "both", "made", "new", "twice"] {
         assert_ne!(function(&view, name)["async"]["start"], Json::Null, "{name}");
     }
-    assert!(reason(&view, "Place::start_holds").contains("`other` is a value that stays Blood's"));
-    assert!(reason(&view, "Place::start_first").contains("borrows from `self`"));
-    assert!(reason(&view, "start_new").contains("it may make a `T` by itself"));
+    assert_eq!(function(&view, "first")["async"]["start"]["lent"], Json::parse("[0]"));
+}
+
+/// Where types are told apart, whoever makes a value knows which it is: see `a value that Rust makes` and others in `e2e/told`.
+#[test]
+fn operations_that_make_values_told_apart() {
+    let of = |bounds: &str| view(&format!(
+        "#![blood::tells_types(2)] {RUNTIME} #[blood::visible] pub async fn new<T: Default + Send{bounds}>() -> T {{ T::default() }}"
+    ));
+    // One that is not `'static` is a type like all others.
+    for bounds in [" + 'static", " + Copy + 'static", ""] {
+        assert_ne!(function(&of(bounds), "new")["async"]["start"], Json::Null, "{bounds}");
+    }
 }
 
 /// The values of a list that Rust borrows are Blood's again when a call ends, so no operation can have them.
@@ -416,14 +439,19 @@ fn futures_that_cannot_be_run() {
         &["`f` cannot be exposed", "#[blood::block_on] fn block_on<F: Future>(future: F) -> F::Output"],
     );
     refused(
-        &format!("{RUNTIME} #[blood::visible] pub async fn f() -> Vec<i128> {{ vec![] }}"),
-        &["the result `Vec<i128>`"],
+        &format!("{RUNTIME} #[blood::visible] pub async fn f() -> Vec<*const str> {{ vec![] }}"),
+        &["the result `Vec<*const str>`"],
+    );
+    // An operation would end the value, and a call only has its bits.
+    refused(
+        &format!("{RUNTIME} #[blood::visible] pub async fn larger<'a, T: Ord>(a: &'a T, b: &'a T) -> &'a T {{ a.max(b) }}"),
+        &["its future gives a borrow of `a`, a value of Blood"],
     );
     refused(
         &format!(
-            "{RUNTIME} #[blood::visible] pub fn f<'a, 'b>(a: &'a str, b: &'b str) -> Pin<Box<dyn Future<Output = &'a &'b str>>> {{ loop {{}} }}"
+            "{RUNTIME} #[blood::visible] pub fn f<'b>(b: &'b str) -> Pin<Box<dyn Future<Output = &'static &'b str>>> {{ loop {{}} }}"
         ),
-        &["`f`"],
+        &["`f`", "`'b`", "outlives `'static`"],
     );
     let mark = "use std::future::Future; #[blood::block_on]";
     for function in [
@@ -508,4 +536,89 @@ fn an_enter_that_enters_nothing() {
     };
     assert!(said("let _guard = RUNTIME.enter();") && said("RUNTIME.enter();"));
     assert!(!said("std::mem::forget(RUNTIME.enter())"));
+}
+
+#[test]
+fn functions_that_are_polled_and_what_is_pinned() {
+    let view = view(&format!(
+        "{RUNTIME}
+         use std::marker::PhantomPinned;
+         #[blood::visible] pub struct Tape {{ all: Vec<u8> }}
+         impl Tape {{
+             pub fn poll_next(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<u8>> {{ Poll::Ready(self.all.pop()) }}
+             pub fn poll_all<'a>(&'a self, context: &mut Context<'_>) -> Poll<Result<&'a [u8], String>> {{ Poll::Ready(Ok(&self.all)) }}
+             pub fn boxed(self: Pin<Box<Self>>) -> Pin<Box<Self>> {{ self }}
+         }}
+         #[blood::visible] pub struct Knot {{ own: *const Knot, pin: PhantomPinned }}
+         impl Knot {{ pub fn tie(self: Pin<&mut Self>) {{}} }}
+         #[blood::expose] pub type Tied = Pin<Box<Knot>>;
+         #[blood::visible] pub fn tie_again(knot: Pin<&mut Knot>) {{}}"
+    ));
+    for (name, lent, taken) in [("poll_next", 0, 1), ("poll_all", 1, 0)] {
+        let polled = function(&view, name);
+        assert_eq!(polled["params"].list().len(), 1, "Blood gives no context: {polled:?}");
+        let start = &polled["async"]["start"];
+        assert_eq!((start["lent"].list().len(), start["taken"].list().len()), (lent, taken), "{name}");
+    }
+    assert_eq!(function(&view, "tie")["owner"].str(), "Tied");
+    assert_eq!(function(&view, "tie_again")["params"].list()[0]["type"]["to"]["name"].str(), "Tied");
+    assert_eq!(reason(&view, "Knot::tie"), "it is a method of `Tied`, which it takes as `self`");
+    assert!(reason(&view, "Tied::as_mut").contains("`Knot` is not `Unpin`, and Blood moves what it has"));
+}
+
+#[test]
+fn what_cannot_be_polled_or_pinned() {
+    let out = compile(
+        &fresh_dir("futures"),
+        "demo",
+        &[],
+        &format!(
+            "{RUNTIME}
+             #[blood::visible] pub struct Tape {{ all: Vec<u8> }}
+             impl Tape {{
+                 pub fn poll_give(&mut self, context: &mut Context<'_>, text: String) -> Poll<()> {{ Poll::Pending }}
+                 pub fn poll_lend(&mut self, context: &mut Context<'_>) -> Poll<&u8> {{ Poll::Pending }}
+             }}
+             #[blood::visible] pub struct Knot {{ pin: std::marker::PhantomPinned }}
+             impl Knot {{
+                 pub fn tie(self: Pin<&mut Self>) {{}}
+                 pub fn look(self: Pin<&Self>) {{}}
+             }}
+             #[blood::visible] pub fn knot(tape: &mut Tape) -> Option<Pin<&mut Knot>> {{ None }}"
+        ),
+    );
+    let said = stderr(&out);
+    for why in [
+        "`text` is a `String`, which Blood gives away once, and Rust asks for it until it is ready",
+        "each time with a new borrow of `self`, and something else has to live as long as that",
+        "`self` has the type `Pin<&mut Knot>`, and `Knot` is not `Unpin`",
+        "`self` has the type `Pin<&Knot>`, and `Knot` is not `Unpin`",
+        "the result has the type `Option<Pin<&mut Knot>>`, and `Knot` is not `Unpin`",
+    ] {
+        assert!(said.contains(why), "{why}\n{said}");
+    }
+}
+
+#[test]
+fn a_future_of_which_the_caller_says_what_it_gives() {
+    let of = |more: &str| {
+        format!(
+            "{RUNTIME}
+             pub struct Jobs<T>(Vec<T>);
+             #[blood::expose] pub type Job<T> = Jobs<T>;
+             #[blood::visible] pub fn go<F>(future: F) -> Jobs<F::Output> where F: Future + Send + 'static, F::Output: Send + 'static {{ Jobs(vec![]) }}
+             #[blood::visible] pub async fn join<A: Future, B: Future>(a: A, b: B) -> (A::Output, B::Output) {{ (a.await, b.await) }}
+             {more}"
+        )
+    };
+    let view = view(&of(""));
+    let elements = |name| function(&view, name)["elements"].list().iter().map(|of| of["name"].str()).collect::<Vec<_>>();
+    assert_eq!(elements("go"), ["Output"]);
+    assert_eq!(elements("join"), ["Output", "Output2"]);
+    assert_eq!(function(&view, "go")["result"]["of"].list()[0].str(), "Output");
+    let out = compile(&fresh_dir("futures"), "demo", &[], &of(
+        "pub struct Held<F>(F);
+         #[blood::visible] pub fn hold<F: Future>(future: F) -> Held<F> { Held(future) }",
+    ));
+    assert!(stderr(&out).contains("its result has the future `F` in its type, which has no name: box it"), "{}", stderr(&out));
 }

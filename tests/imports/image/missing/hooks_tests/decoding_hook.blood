@@ -14,7 +14,7 @@ impl image.ImageDecoder for HooksDecodingMock {
 }
 
 test "hooks::tests::decoding_hook" { provide { image.Rust } {
-    image.hooks.register_decoding_hook(image.OsString.from_string("MOCKHOOK"), { _ => .Ok(HooksDecodingMock {}) })
+    image.hooks.register_decoding_hook(std.path.OsPath.from_str("MOCKHOOK"), { _ => .Ok(HooksDecodingMock {}) })
 
     let reader = image_tests.io.image_reader_type_ok(image.ImageReader.open("data/images/hook/extension.MoCkHoOk"))?
     let img = image_tests.ok(reader.decode())?

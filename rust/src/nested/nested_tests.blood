@@ -136,6 +136,8 @@ test "deep_values" {
     provide { rust.Rust } {
         assert rust.depth(rust.deep(2000)) == 2000
         assert rust.levels(rust.big(50)) == 50
+        let (text, tree) = rust.deep_beside("text", 2000)
+        assert text == "text" && rust.depth(tree) == 2000
     }
 }
 
@@ -146,6 +148,7 @@ test "too_deep_results_trap" {
     provide { std.test.TrapChild } {
         provide { rust.Rust } {
             std.test.expect_trap_msg("assertion_failed", { => let _ = rust.deep(200_000) })
+            std.test.expect_trap_msg("assertion_failed", { => let _ = rust.deep_beside("text", 200_000) })
             std.test.expect_trap_msg("assertion_failed", { => let _ = rust.big(3000) })
         }
     }

@@ -29,9 +29,11 @@ sync::tests::test_try_get
 sync::tests::test_try_insert
 sync::tests::test_try_peek
 sync::tests::test_try_remove
+tests::test_borrow_keys
 tests::test_capacity_one
 tests::test_change_get_mut_change_weight
 tests::test_custom_cost
+tests::test_equivalent
 tests::test_get_or_insert
 tests::test_get_or_insert_async
 tests::test_get_or_insert_sync

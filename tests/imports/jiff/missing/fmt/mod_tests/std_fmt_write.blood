@@ -1,4 +1,4 @@
-// missing: type.struct.generic.public
+// missing: generics.rust_type
 namespace jiff_tests.fmt
 
 priv struct ModMyDateTime { of: jiff.civil.DateTime }

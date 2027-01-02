@@ -1,0 +1,74 @@
+/// A trait of a crate with a type in it: in Blood the type is a parameter of the trait.
+namespace rust_tests.generics
+
+priv const LONG_START: str = "a text that is too long to be kept in the handle itself"
+
+/// Counts what it has seen.
+@derive(std.Eq)
+struct Lengths { seen: u64 }
+
+impl rust.StageWith<u64> for Lengths {
+    fn run(mut this: Self, text: view str) -> std.Option<u64> { this.seen += 1; if text == "" { .None } else { .Some(text.len()) } }
+    fn merge(this: Self, move a: u64, move b: u64) -> u64 { a + b }
+    fn empty(this: Self) -> u64 { 1000 }
+}
+
+struct Joins { start: str }
+
+impl rust.StageWith<str> for Joins {
+    fn run(mut this: Self, text: view str) -> std.Option<str> { .Some("${this.start} $text") }
+    fn merge(this: Self, move a: str, move b: str) -> str { "$a, $b" }
+    fn empty(this: Self) -> str { "" }
+}
+
+test "a trait with a type in it, by way of a parameter" {
+    provide { rust.Rust } {
+        assert rust.run_stage<Lengths, u64>(Lengths { seen: 0 }, ["ab", "", "c", "more than the most"]) == .Some(1003)
+        assert rust.run_stage<Lengths, u64>(Lengths { seen: 0 }, []) == .None
+        assert rust.run_stage<Joins, str>(Joins { start: LONG_START.clone() }, ["a", "b"]) == .Some("$LONG_START a, $LONG_START b")
+    }
+}
+
+test "a type of the crate with a stage in it" {
+    provide { rust.Rust } {
+        let line = rust.Conveyor.with<Joins, str>(Joins { start: LONG_START.clone() })
+        assert line.last() == .None && line.feed("a") == .None
+        assert line.last() is .Some(last) && last == "$LONG_START a"
+        assert line.feed("b") == .Some("$LONG_START a")
+        line.release()
+    }
+}
+
+/// Gives what it has, and keeps one of two.
+@derive(std.Ends)
+struct Hands { coupons: Vec<rust.Coupon>, spare: rust.Coupon }
+
+impl rust.StageWith<std.Option<rust.Coupon>> for Hands {
+    fn run(mut this: Self, text: view str) -> std.Option<std.Option<rust.Coupon>> {
+        if text == "none" { return .None }
+        let one = try { this.coupons.pop()? } catch { std.NotFound { .. } => return .Some(.None) }
+        .Some(.Some(move one))
+    }
+    fn merge(this: Self, move a: std.Option<rust.Coupon>, move b: std.Option<rust.Coupon>) -> std.Option<rust.Coupon> { std.Ends.end(move a); move b }
+    fn empty(this: Self) -> std.Option<rust.Coupon> { .None }
+}
+
+test "what a trait gives of another type ends once" {
+    provide { rust.Rust } {
+        let ticks = rust.Ticks.new()
+        let hands = Hands { coupons: [rust.Coupon.new(ticks, 1) for _ in 0..3], spare: rust.Coupon.new(ticks, 1) }
+        assert ticks.alive() == 4
+        let last = rust.run_stage<Hands, std.Option<rust.Coupon>>(move hands, ["a", "none", "b", "never"])
+        // The one that has come last is here, and all others are gone.
+        assert ticks.alive() == 1
+        std.Ends.end(move last)
+        assert ticks.alive() == 0
+        let belt = rust.Conveyor.with<Hands, std.Option<rust.Coupon>>(Hands { coupons: [rust.Coupon.new(ticks, 1) for _ in 0..3], spare: rust.Coupon.new(ticks, 1) })
+        std.Ends.end(belt.feed("a"))
+        std.Ends.end(belt.feed("b"))
+        assert ticks.alive() == 3
+        belt.release()
+        assert ticks.alive() == 0
+        ticks.release()
+    }
+}

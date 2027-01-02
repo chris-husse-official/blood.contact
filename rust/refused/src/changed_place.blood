@@ -1,0 +1,50 @@
+/// What Blood must refuse of data that Rust lends to be changed: items of `rust/bridge/src/lend/changed_place.rs`.
+namespace refused_rust.changed_place
+
+fn outlives_its_owner() needs { rust.Rust } {
+    let ledger = rust.Ledger.new("t")
+    let first = ledger.first_mut()
+    ledger.release() // refused: live_view
+    first.set(1)
+}
+
+fn escapes_with_its_owner() -> rust.Rust.U64Place needs { rust.Rust } {
+    let ledger = rust.Ledger.new("t")
+    ledger.first_mut() // refused: view_escapes
+}
+
+fn two_at_once(mut ledger: rust.Ledger) needs { rust.Rust } {
+    let first = ledger.first_mut()
+    let again = ledger.first_mut() // refused: live_view
+    first.set(1)
+    again.set(2)
+}
+
+fn looked_at_meanwhile(mut ledger: rust.Ledger) needs { rust.Rust } {
+    let first = ledger.first_mut()
+    let _ = ledger.told() // refused: live_view
+    first.set(1)
+}
+
+fn a_text_that_is_gone(mut ledger: rust.Ledger) -> u64 needs { rust.Rust } {
+    let title = ledger.title_mut()
+    let old = title.get()
+    title.set("new") // refused: live_view
+    old.len()
+}
+
+fn used_up(mut ledger: rust.Ledger) needs { rust.Rust } {
+    let first = ledger.first_mut()
+    first.set(1)
+    first.set(2) // refused: use_after_move
+}
+
+fn one_of_two(mut a: rust.Ledger, mut b: rust.Ledger) needs { rust.Rust } {
+    let title = rust.longer_title(mut a, mut b)
+    let _ = b.told() // refused: live_view
+    title.set("")
+}
+
+fn nobody_may_change_it(ledger: rust.Ledger) needs { rust.Rust } {
+    ledger.first_mut().set(1) // refused: cannot_mutate_immutable_borrow
+}

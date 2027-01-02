@@ -1,0 +1,117 @@
+/// What is pinned in Rust, and functions that are asked until they are ready.
+namespace rust_tests.waits_pinned
+
+test "methods that pin their object" {
+    provide { rust.Rust } {
+        let belt = rust.Belt.new<str>()
+        assert belt.put("a text that is too long to be kept in place") == 1 && belt.put("two") == 2
+        assert belt.first() is .Some("a text that is too long to be kept in place")
+        assert belt.take_last() is .Some("two")
+    }
+}
+
+test "results that are pinned" {
+    provide { rust.Rust } {
+        let bytes: Vec<u8> = [1, 2, 3]
+        let reel = rust.Reel.new(bytes)
+        let one = reel.pinned()
+        assert one.left() == 3
+        one.release()
+        let .Some(one) = reel.pinned_if(true) else { assert false }
+        assert one.left() == 3
+        one.release()
+        match reel.pinned_if(false) {
+            .Some(one) => { one.release(); assert false }
+            .None => {}
+        }
+        let there = try reel.looked_at(true)
+        assert there is .Ok(one) && one.left() == 3
+        let none = try reel.looked_at(false)
+        assert none is .Err(_)
+        reel.release()
+    }
+}
+
+test "a pinned box takes an object and gives one" {
+    provide { rust.Rust } {
+        let (one, two): (Vec<u8>, Vec<u8>) = ([1, 2], [3])
+        let reel = rust.wound(rust.Reel.new(one), .Some(rust.Reel.new(two)))
+        assert reel.left() == 3
+        let reel = rust.wound(move reel, .None)
+        assert reel.left() == 3
+        reel.release()
+    }
+}
+
+test "what must not move stays in its box" {
+    provide { rust.Rust } {
+        let coil = rust.pinned_coil(rust.Coil.new(7))
+        assert coil.turn()
+        let moved = move coil
+        assert moved.turn() && moved.turns() == 9
+        let other = rust.pinned_coil(rust.Coil.new(1))
+        assert rust.turn_twice(mut moved, other)
+        other.release()
+        let all: Vec<rust.PinnedCoil> = []
+        all.push(move moved)
+        for i in 0..20u64 { all.push(rust.pinned_coil(rust.Coil.new(i))) }
+        let turns: Vec<u64> = []
+        for coil in move all { assert coil.turn(); turns.push(coil.end()) }
+        assert turns[0] == 12 && turns[20] == 20
+    }
+}
+
+test "a function that is asked until it is ready" {
+    provide { rust.Rust } {
+        let belt = rust.Belt.new<str>()
+        let count = belt.put("a text that is too long to be kept in place")
+        assert count == 1 && belt.poll_next() is .Some("a text that is too long to be kept in place")
+        assert belt.poll_next() is .None && belt.asked() == 4
+        belt.release()
+    }
+}
+
+test "a function that is asked again with what it was lent" {
+    provide { rust.Rust } {
+        let gate = rust.Gate.new()
+        defer rust.Gate.release(move gate)
+        gate.open()
+        let (bytes, none, into): (Vec<u8>, Vec<u8>, Vec<u8>) = ([1, 2, 3], [], [0, 0])
+        let (reel, copy) = (rust.Reel.new(bytes), rust.Reel.new(none))
+        let count = try reel.poll_read(gate, mut into, mut copy)
+        assert count is .Ok(2) && into == [1u8, 2] && copy.left() == 2
+        assert reel.poll_rest(gate) == [3u8]
+        let count = try reel.poll_read_without_copy(gate, mut into)
+        assert count is .Ok(1) && into == [3u8, 2]
+        match try reel.poll_read_without_copy(gate, mut into) {
+            .Ok(_) => { assert false }
+            .Err(e) => { assert e.message == "at the end" }
+        }
+        reel.release()
+        copy.release()
+    }
+}
+
+test "a function that is asked is started" {
+    provide { rust.Rust } {
+        let (gate, shut) = (rust.Gate.new(), rust.Gate.new())
+        defer rust.Gate.release(move gate)
+        defer rust.Gate.release(move shut)
+        let (coil, other) = (rust.pinned_coil(rust.Coil.new(1)), rust.pinned_coil(rust.Coil.new(5)))
+        assert coil.turn()
+        let bytes: Vec<u8> = [4, 5]
+        let reel = rust.Reel.new(bytes)
+        {
+            let (passed, turned, rest) = (gate.start_poll_pass(), coil.start_poll_turn(gate), reel.start_poll_rest(gate))
+            assert !passed.wait_timeout(std.time.seconds(0))
+            gate.open()
+            let (coil, is_there) = turned.wait()
+            let (turns, passed) = (coil.end(), passed.wait())
+            assert is_there && turns == 3 && passed < 3
+            assert rest.wait() == [4u8, 5]
+        }
+        let other = other.start_poll_turn(shut).cancel()
+        assert other.end() == 5
+        reel.release()
+    }
+}

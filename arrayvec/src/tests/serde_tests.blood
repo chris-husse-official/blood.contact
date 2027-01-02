@@ -53,7 +53,7 @@ test "tests/serde.rs - array_string::test_ser_de_empty" {
 
 test "tests/serde.rs - array_string::test_ser_de" {
     provide { arrayvec.Rust } {
-        let string = arrayvec.ArrayString9.from("1234 abcd")?
+        let assert .Ok(string) = arrayvec.ArrayString9.from("1234 abcd")
 
         string.assert_tokens([
             .Str("1234 abcd"),

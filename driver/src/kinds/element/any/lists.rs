@@ -10,11 +10,11 @@
     }
 
     /// Blood's list as one of Rust's, each value with its glue. `list` is the address of the values, how many there are,
-    /// and for how many the block has room. Blood moves them all in one call.
+    /// and for how many the block has room. Blood moves them all in one call, and gets to know how far one is from the next here.
     pub unsafe fn list<V: Stand>(glue: u64, list: [u64; 3], how: How) -> rt::vec::Vec<ManuallyDrop<V>> {
         let count = list[1] as usize;
         let mut all = rt::vec::Vec::<ManuallyDrop<V>>::with_capacity(count);
-        let from = [list[0], list[1], list[2], how as u64, glue];
+        let from = [list[0], list[1], list[2], how as u64, glue, rt::mem::size_of::<V>() as u64];
         unsafe {
             ask(glue, FILL_LIST, all.as_mut_ptr() as usize as u64, from.as_ptr() as usize as u64);
             all.set_len(count);
@@ -29,7 +29,7 @@
 
     /// Moves the values back to where [`list`] has found them.
     pub unsafe fn put_back<V: Stand>(glue: u64, all: &[ManuallyDrop<V>], to: u64) {
-        let to = [to, all.len() as u64];
+        let to = [to, all.len() as u64, rt::mem::size_of::<V>() as u64];
         unsafe { ask(glue, EMPTY_LIST, all.as_ptr() as usize as u64, to.as_ptr() as usize as u64) };
     }
 
@@ -38,7 +38,7 @@
         // Every value of one type has the same glue here: the one that its container asks for, or one that does more.
         let rt::option::Option::Some(first) = all.first() else { return [0; 3] };
         let (glue, count) = (first.glue(), all.len());
-        let mut to = [count as u64, 0, 0];
+        let mut to = [count as u64, rt::mem::size_of::<V>() as u64, 0];
         unsafe {
             all.set_len(0);
             ask(glue, GIVE_LIST, all.as_ptr() as usize as u64, to.as_mut_ptr() as usize as u64);

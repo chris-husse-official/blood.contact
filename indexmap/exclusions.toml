@@ -11,15 +11,6 @@ tests = [
     "borsh::borsh_tests::set_borsh_roundtrip",
 ]
 
-[[gap]]
-gap = "equivalent"
-stops = [
-    "expected `(str, str)`, found `indexmap_port.tests.Pair<str, str>`",
-]
-tests = [
-    "tests/equivalent_trait.rs - test_lookup",
-]
-
 [[internal]]
 why = "`Core` is private: it is what a map and a set are made of"
 tests = [

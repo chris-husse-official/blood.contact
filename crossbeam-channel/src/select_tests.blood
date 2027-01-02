@@ -38,7 +38,7 @@ test "crossbeam-channel/src/select.rs - select::Select (line 555)" {
         let (s2, r2) = crossbeam_channel.unbounded<i32>()
         defer s2.release()
         let rs: std.Vec<crossbeam_channel.Receiver<i32>> = [r1, r2]
-        channel_port.ok(try s2.send(7))
+        channel_port.ok(s2.send(7))
         assert (try recv_multiple<i32>(rs)) == .Ok(7)
         for r in move rs { r.release() }
     }
@@ -52,7 +52,7 @@ test "crossbeam-channel/src/select.rs - select::Select (line 574)" {
         let (s2, r2) = crossbeam_channel.unbounded<i32>()
         defer s2.release()
         let rs: std.Vec<crossbeam_channel.Receiver<i32>> = [r1, r2]
-        channel_port.ok(try s2.send(7))
+        channel_port.ok(s2.send(7))
         assert recv_multiple_ready<i32>(rs) == .Ok(7)
         for r in move rs { r.release() }
     }
@@ -123,7 +123,7 @@ test "crossbeam-channel/src/select.rs - select::Select<'a>::remove (line 722)" {
         assert oper.index() == oper2
         assert (try oper.recv(r2)) is .Err(_)
         sel.remove(oper2)
-        channel_port.ok(try s1.send(10))
+        channel_port.ok(s1.send(10))
         let oper = sel.select()
         assert oper.index() == oper1
         assert (try oper.recv(r1)) == .Ok(10)
@@ -138,8 +138,8 @@ test "crossbeam-channel/src/select.rs - select::Select<'a>::try_select (line 777
         let (s2, r2) = crossbeam_channel.unbounded<i32>()
         defer s2.release()
         defer r2.release()
-        channel_port.ok(try s1.send(10))
-        channel_port.ok(try s2.send(20))
+        channel_port.ok(s1.send(10))
+        channel_port.ok(s2.send(20))
         let sel = crossbeam_channel.Select.new()
         defer sel.release()
         let oper1 = sel.recv(r1)
@@ -173,12 +173,12 @@ test "crossbeam-channel/src/select.rs - select::Select<'a>::select (line 822)" {
                 let s1 = channel_port.take(s1_)
                 defer s1.release()
                 channel_port.pause(std.time.seconds(1))
-                channel_port.ok(try s1.send(10))
+                channel_port.ok(s1.send(10))
             }
             let t2 = fork {
                 let s2 = channel_port.take(s2_)
                 defer s2.release()
-                channel_port.ok(try s2.send(20))
+                channel_port.ok(s2.send(20))
             }
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -213,12 +213,12 @@ test "crossbeam-channel/src/select.rs - select::Select<'a>::select_timeout (line
                 let s1 = channel_port.take(s1_)
                 defer s1.release()
                 channel_port.pause(std.time.seconds(1))
-                channel_port.ok(try s1.send(10))
+                channel_port.ok(s1.send(10))
             }
             let t2 = fork {
                 let s2 = channel_port.take(s2_)
                 defer s2.release()
-                channel_port.ok(try s2.send(20))
+                channel_port.ok(s2.send(20))
             }
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -257,12 +257,12 @@ test "crossbeam-channel/src/select.rs - select::Select<'a>::select_deadline (lin
                 let s1 = channel_port.take(s1_)
                 defer s1.release()
                 channel_port.pause(std.time.seconds(1))
-                channel_port.ok(try s1.send(10))
+                channel_port.ok(s1.send(10))
             }
             let t2 = fork {
                 let s2 = channel_port.take(s2_)
                 defer s2.release()
-                channel_port.ok(try s2.send(20))
+                channel_port.ok(s2.send(20))
             }
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -293,8 +293,8 @@ test "crossbeam-channel/src/select.rs - select::Select<'a>::try_ready (line 968)
         let (s2, r2) = crossbeam_channel.unbounded<i32>()
         defer s2.release()
         defer r2.release()
-        channel_port.ok(try s1.send(10))
-        channel_port.ok(try s2.send(20))
+        channel_port.ok(s1.send(10))
+        channel_port.ok(s2.send(20))
         let sel = crossbeam_channel.Select.new()
         defer sel.release()
         let oper1 = sel.recv(r1)
@@ -325,12 +325,12 @@ test "crossbeam-channel/src/select.rs - select::Select<'a>::ready (line 1013)" {
                 let s1 = channel_port.take(s1_)
                 defer s1.release()
                 channel_port.pause(std.time.seconds(1))
-                channel_port.ok(try s1.send(10))
+                channel_port.ok(s1.send(10))
             }
             let t2 = fork {
                 let s2 = channel_port.take(s2_)
                 defer s2.release()
-                channel_port.ok(try s2.send(20))
+                channel_port.ok(s2.send(20))
             }
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -365,12 +365,12 @@ test "crossbeam-channel/src/select.rs - select::Select<'a>::ready_timeout (line 
                 let s1 = channel_port.take(s1_)
                 defer s1.release()
                 channel_port.pause(std.time.seconds(1))
-                channel_port.ok(try s1.send(10))
+                channel_port.ok(s1.send(10))
             }
             let t2 = fork {
                 let s2 = channel_port.take(s2_)
                 defer s2.release()
-                channel_port.ok(try s2.send(20))
+                channel_port.ok(s2.send(20))
             }
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -407,12 +407,12 @@ test "crossbeam-channel/src/select.rs - select::Select<'a>::ready_deadline (line
                 let s1 = channel_port.take(s1_)
                 defer s1.release()
                 channel_port.pause(std.time.seconds(1))
-                channel_port.ok(try s1.send(10))
+                channel_port.ok(s1.send(10))
             }
             let t2 = fork {
                 let s2 = channel_port.take(s2_)
                 defer s2.release()
-                channel_port.ok(try s2.send(20))
+                channel_port.ok(s2.send(20))
             }
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
@@ -452,7 +452,7 @@ test "crossbeam-channel/src/select.rs - select::SelectedOperation<'_>::index (li
         assert oper.index() == 2
         assert oper.index() == oper3
         // Complete the operation.
-        channel_port.ok(try oper.send(s3, ()))
+        channel_port.ok(oper.send(s3, ()))
     }
 }
 
@@ -466,7 +466,7 @@ test "crossbeam-channel/src/select.rs - select::SelectedOperation<'_>::send (lin
         let oper1 = sel.send(s)
         let oper = sel.select()
         assert oper.index() == oper1
-        assert oper.send_back(s, 10) == .Some(10)
+        assert oper.send(s, 10) == .Err(crossbeam_channel.SendError { f0: 10 })
     }
 }
 

@@ -2,23 +2,12 @@
 
 use crate::*;
 use serde::{Serialize, de::DeserializeOwned};
-use upstream::schema::{STRING, TEXT, Value};
+use upstream::schema::Value;
 
-/// `TEXT`: words in lower case, with their positions.
-///
-/// By hand: constants.
-#[cfg_attr(blood, blood::visible)]
-pub fn text() -> TextOptions {
-    TEXT
-}
-
-/// `STRING`: the whole text is one term.
-///
-/// By hand: constants.
-#[cfg_attr(blood, blood::visible)]
-pub fn string() -> TextOptions {
-    STRING
-}
+#[cfg_attr(blood, blood::expose)]
+pub use upstream::schema::STRING;
+#[cfg_attr(blood, blood::expose)]
+pub use upstream::schema::TEXT;
 
 /// `document.get_first(field)`, as a value of its own.
 ///

@@ -1,0 +1,70 @@
+/// A range is a tuple of where it starts and where it ends.
+namespace rust_tests.values
+
+test "a range is a tuple, everywhere" {
+    provide { rust.Rust } {
+        let (from, to) = rust.range((2, 5))
+        assert "abcdefg"[from..to] == "cde"
+        assert rust.range((9, 1)) == (9u64, 1u64)
+        assert rust.range_maybe(.Some((3, 4))) == .Some((3u64, 4u64)) && rust.range_maybe(.None) is .None
+        assert rust.range_pair(((5, 6), 1), [(0, 1), (1, 2), (2, 3)]) == (1u8, (5u64, 6u64), [(0u64, 1u64), (1, 2), (2, 3)])
+        let all: Vec<(u64, u64)> = [(1, 2), (3, 4)]
+        assert rust.range_all(all) == all && rust.range_lent((9, 9), all) == [(1u64, 2u64), (3, 4), (9, 9)]
+        assert rust.range_asked((4, 8), { x => (x.0 + 1, x.1) }, { maybe => maybe }) == .Some((5u64, 8u64))
+        assert rust.range_kept((4, 8), 10u64, { mut more, x => .Ok((more, x.1)) }) == .Ok((10u64, 8u64))
+        assert rust.range_changed((4, 5), { mut x => x.1 = 9 }) == (4u64, 9u64)
+        assert rust.range_awaited((8, 9)) == (8u64, 9u64)
+        let held = rust.range_held(rust.RangeHolder { one: (1, 2), some: .Some((2, 3)), all })
+        assert held.one == (1u64, 2u64) && held.some == .Some((2u64, 3u64)) && held.all == [(1u64, 2u64), (3, 4)]
+    }
+}
+
+test "ranges of other things" {
+    provide { rust.Rust } {
+        let (a, b, c) = rust.range_of_others((-3, 3), (std.text.Char('a'), std.text.Char('z')), (0.5, 1.5))
+        assert a == (-3i32, 3i32) && c == (0.5f64, 1.5f64)
+        let first: u32 = b.0
+        let last: u32 = b.1
+        assert first == 'a' && last == 'z'
+        assert rust.range_of_texts(("from", "to")) == ("to", "from")
+        let (x, all) = rust.range_of_values<str>(("a", "b"), [("c", "d"), ("e", "f")])
+        assert x == ("b", "a") && all == [("c", "d"), ("e", "f")]
+        assert rust.range_of_values_asked<str>(("a", "b"), { move x => .Some(x) }) == .Some(("a", "b"))
+    }
+}
+
+test "a range with a name is that" {
+    provide { rust.Rust } {
+        let span = rust.range_named(rust.Span { start: 1, end: 2 })
+        assert span.start == 1 && span.end == 2
+    }
+}
+
+test "a RangeInclusive is a tuple, everywhere" {
+    provide { rust.Rust } {
+        let (x, y): ((u64, u64), (u64, u64)) = ((1, 9), (5, 0))
+        assert rust.whole(x) == x && rust.whole(y) == y
+        assert rust.whole_maybe(.Some(y)) == .Some(y) && rust.whole_maybe(.None) is .None
+        assert rust.whole_pair((x, 1), [y, x, y]) == (1u8, x, [y, x, y])
+        let all: Vec<(u64, u64)> = [x, y, y]
+        assert rust.whole_all(all) == all
+        assert rust.whole_lent(x, [y]) == [y, x]
+        assert rust.whole_asked(x, { _ => y }, { maybe => if maybe == .Some(y) { .Some(x) } else { .None } }) == .Some(x)
+        assert rust.whole_kept(x, y, { mut kept, got => let old = kept; kept = got; .Ok(old) }) == .Ok(y)
+        assert rust.whole_kept(x, y, { mut _, got => .Err(got) }) == .Err(x)
+        assert rust.whole_changed(x, { mut place => place = y }) == y
+        assert rust.whole_awaited(y) == y
+        let held = rust.whole_held(rust.WholeHolder { one: x, some: .Some(y), all: [y, x] })
+        assert held.one == x && held.some == .Some(y) && held.all == [y, x]
+    }
+}
+
+test "a RangeInclusive of other types, and of values" {
+    provide { rust.Rust } {
+        assert rust.whole_of_values(("a", "b"), (1, 4)) == (("b", "a"), 10u32)
+        assert rust.whole_of_texts(("a", "b"), { range => range == (1, 2) }) == .Some(("a", "b"))
+        let kept = rust.WholeKept.new((3, 7))
+        defer kept.release()
+        assert kept.range() == (3u32, 7u32)
+    }
+}

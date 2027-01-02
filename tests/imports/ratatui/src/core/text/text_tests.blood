@@ -176,3 +176,222 @@ test "ratatui-core/src/text/text.rs - text::text::Text<'a>::width (line 283)" { 
     defer text.release()
     assert text.width() == 15
 } }
+
+// Differs: `from_str` stands for `raw`; the expected text is made with `Line.add_line`, not written out.
+test "ratatui_core::text::text::tests::add_assign_line" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Red").red()
+    defer text.release()
+    text.add_assign_line(ratatui.prelude.Line.from_str("Blue").blue())
+    let expected = ratatui.prelude.Line.from_str("Red").add_line(ratatui.prelude.Line.from_str("Blue").blue()).style(ratatui.prelude.Style.new().red())
+    defer expected.release()
+    assert text.eq(expected)
+} }
+
+// Differs: `from_str` stands for `raw`; the expected text is made with `Line.add_line`, not written out.
+test "ratatui_core::text::text::tests::add_assign_text" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Red").red()
+    defer text.release()
+    text.add_assign_text(ratatui.prelude.Text.from_str("Blue").blue())
+    let expected = ratatui.prelude.Line.from_str("Red").add_line(ratatui.prelude.Line.from_str("Blue")).style(ratatui.prelude.Style.new().red())
+    defer expected.release()
+    assert text.eq(expected)
+} }
+
+// Differs: Rust only compiles the function around it, and here it runs with a buffer.
+test "ratatui-core/src/text/text.rs - text::text::Text (line 151)" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 15, 2)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    let text = ratatui.prelude.Text.from_str("The first line\nThe second line")
+    text.render(area, mut buf)
+} }
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::text::tests::widget::render" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("foo")
+    let area = ratatui.layout.Rect.new(0, 0, 5, 1)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    text.render(area, mut buf)
+    let expected = line_buffer(["foo  "])
+    defer expected.release()
+    assert buf.eq(expected)
+} }
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::text::tests::widget::render_centered_even" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("foo").alignment(.Center)
+    let area = ratatui.layout.Rect.new(0, 0, 6, 1)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    text.render(area, mut buf)
+    let expected = line_buffer([" foo  "])
+    defer expected.release()
+    assert buf.eq(expected)
+} }
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::text::tests::widget::render_centered_even_with_truncation" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("123456789").alignment(.Center)
+    let area = ratatui.layout.Rect.new(0, 0, 6, 1)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    text.render(area, mut buf)
+    let expected = line_buffer(["234567"])
+    defer expected.release()
+    assert buf.eq(expected)
+} }
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::text::tests::widget::render_centered_odd" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("foo").alignment(.Center)
+    let area = ratatui.layout.Rect.new(0, 0, 5, 1)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    text.render(area, mut buf)
+    let expected = line_buffer([" foo "])
+    defer expected.release()
+    assert buf.eq(expected)
+} }
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::text::tests::widget::render_centered_odd_with_truncation" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("123456789").alignment(.Center)
+    let area = ratatui.layout.Rect.new(0, 0, 5, 1)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    text.render(area, mut buf)
+    let expected = line_buffer(["34567"])
+    defer expected.release()
+    assert buf.eq(expected)
+} }
+
+// Differs: `add_line` stands for the text of a `vec!` of lines; `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::text::tests::widget::render_one_line_right" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Line.from_str("foo").add_line(ratatui.prelude.Line.from_str("bar").alignment(.Center)).alignment(.Right)
+    let area = ratatui.layout.Rect.new(0, 0, 5, 2)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    text.render(area, mut buf)
+    let expected = line_buffer(["  foo", " bar "])
+    defer expected.release()
+    assert buf.eq(expected)
+} }
+
+// Differs: `to_span` of a line stands for the text that Rust styles; `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::text::tests::widget::render_only_styles_line_area" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 5, 1)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    let source = ratatui.prelude.Line.from_str("foo")
+    defer source.release()
+    ratatui.prelude.Text.from_span(source.to_span().on_blue()).render(area, mut buf)
+
+    let expected = line_buffer(["foo  "])
+    defer expected.release()
+    expected.set_style(ratatui.layout.Rect.new(0, 0, 3, 1), ratatui.prelude.Style.new().bg(.Blue))
+    assert buf.eq(expected)
+} }
+
+test "ratatui_core::text::text::tests::widget::render_out_of_bounds" { provide { ratatui.Rust } {
+    let small_buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 1))
+    defer small_buf.release()
+    let out_of_bounds_area = ratatui.layout.Rect.new(20, 20, 10, 1)
+    ratatui.prelude.Text.from_str("Hello, world!").render(out_of_bounds_area, mut small_buf)
+    let expected = ratatui.buffer.Buffer.empty(small_buf.area())
+    defer expected.release()
+    assert small_buf.eq(expected)
+} }
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::text::tests::widget::render_right_aligned" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("foo").alignment(.Right)
+    let area = ratatui.layout.Rect.new(0, 0, 5, 1)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    text.render(area, mut buf)
+    let expected = line_buffer(["  foo"])
+    defer expected.release()
+    assert buf.eq(expected)
+} }
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::text::tests::widget::render_right_aligned_with_truncation" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("123456789").alignment(.Right)
+    let area = ratatui.layout.Rect.new(0, 0, 5, 1)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    text.render(area, mut buf)
+    let expected = line_buffer(["56789"])
+    defer expected.release()
+    assert buf.eq(expected)
+} }
+
+// Differs: `to_span` of a line stands for the text that Rust styles; `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::text::tests::widget::render_truncates" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 6, 1))
+    defer buf.release()
+    let source = ratatui.prelude.Line.from_str("foobar")
+    defer source.release()
+    ratatui.prelude.Text.from_span(source.to_span().on_blue()).render(ratatui.layout.Rect.new(0, 0, 3, 1), mut buf)
+
+    let expected = line_buffer(["foo   "])
+    defer expected.release()
+    expected.set_style(ratatui.layout.Rect.new(0, 0, 3, 1), ratatui.prelude.Style.new().bg(.Blue))
+    assert buf.eq(expected)
+} }
+
+// Differs: the method `alignment` hides the field, so the text for `Debug` says what it is.
+test "ratatui_core::text::text::tests::centered" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Hello, world!").centered()
+    defer text.release()
+    assert text.to_debug().contains(".centered()")
+} }
+
+// Differs: `from_str` stands for `raw`; `from_str` and `style` stand for `Text::styled`; `add_line` stands for the text of a `vec!` of lines.
+test "ratatui_core::text::text::tests::debug" { provide { ratatui.Rust } {
+    let default = ratatui.prelude.Text.default()
+    defer default.release()
+    assert default.to_debug() == "Text::default()"
+    let raw = ratatui.prelude.Text.from_str("Hello, world!")
+    defer raw.release()
+    assert raw.to_debug() == r#"Text::from(Line::from("Hello, world!"))"#
+    let styled = ratatui.prelude.Text.from_str("Hello, world!").style(ratatui.prelude.Style.from_color(.Yellow))
+    defer styled.release()
+    assert styled.to_debug() == r#"Text::from(Line::from("Hello, world!")).yellow()"#
+    let complex_styled = ratatui.prelude.Text.from_str("Hello, world!").yellow().on_blue().bold().italic().not_dim().not_hidden()
+    defer complex_styled.release()
+    assert complex_styled.to_debug() == r#"Text::from(Line::from("Hello, world!")).yellow().on_blue().bold().italic().not_dim().not_hidden()"#
+    let alignment = ratatui.prelude.Text.from_str("Hello, world!").centered()
+    defer alignment.release()
+    assert alignment.to_debug() == r#"Text::from(Line::from("Hello, world!")).centered()"#
+    let styled_alignment = ratatui.prelude.Text.from_str("Hello, world!").style(ratatui.prelude.Style.from_color(.Yellow)).centered()
+    defer styled_alignment.release()
+    assert styled_alignment.to_debug() == r#"Text::from(Line::from("Hello, world!")).yellow().centered()"#
+    let multiple_lines = ratatui.prelude.Line.from_str("Hello, world!").add_line(ratatui.prelude.Line.from_str("How are you?"))
+    defer multiple_lines.release()
+    assert multiple_lines.to_debug() == r#"Text::from_iter([Line::from("Hello, world!"), Line::from("How are you?")])"#
+} }
+
+// Differs: the method `alignment` hides the field, so the text for `Debug` says what it is.
+test "ratatui-core/src/text/text.rs - text::text::Text<'a>::alignment (line 409)" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Hi, what's up?")
+    assert !text.to_debug().contains("aligned()") && !text.to_debug().contains("centered()")
+    let right = text.alignment(.Right)
+    defer right.release()
+    assert right.to_debug().contains(".right_aligned()")
+} }
+
+// Differs: the method `alignment` hides the field, so the text for `Debug` says what it is.
+test "ratatui_core::text::text::tests::left_aligned" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Hello, world!").left_aligned()
+    defer text.release()
+    assert text.to_debug().contains(".left_aligned()")
+} }
+
+// Differs: the method `alignment` hides the field, so the text for `Debug` says what it is.
+test "ratatui_core::text::text::tests::right_aligned" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Hello, world!").right_aligned()
+    defer text.release()
+    assert text.to_debug().contains(".right_aligned()")
+} }

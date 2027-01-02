@@ -149,7 +149,7 @@ impl From<Value> for ScalarValue {
 
 /// A table in memory, each column by its name.
 ///
-/// By hand: trait-objects.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn record_batch(columns: Vec<(String, Values)>) -> Result<RecordBatch, DataFusionError> {
     let (fields, arrays): (Vec<_>, Vec<_>) = columns

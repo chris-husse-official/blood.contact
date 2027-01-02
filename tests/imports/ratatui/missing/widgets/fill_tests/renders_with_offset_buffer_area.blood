@@ -1,4 +1,4 @@
-// missing: lifetime.bound_sized
+// missing: impl_arg.into.lifetime
 namespace ratatui_tests.widgets
 
 test "ratatui_widgets::fill::tests::renders_with_offset_buffer_area" { provide { ratatui.Rust } {

@@ -1,14 +1,14 @@
 //! What has no form in Blood, each beside something that has: it stops nothing else.
 
 use std::any::TypeId;
-use std::sync::{Arc, Mutex};
+use std::sync::{Mutex, Weak};
 
 pub fn good(x: u8) -> u8 {
     x + 1
 }
 
-pub fn wide(x: i128) -> i128 {
-    x
+pub fn wide(x: &'static dyn std::any::Any) -> bool {
+    x.is::<u8>()
 }
 
 pub fn show(x: impl crate::Pixel) -> usize {
@@ -31,8 +31,8 @@ pub fn print<W: Write>(x: u8, mut to: W) {
     to.write(&x.to_string());
 }
 
-pub fn shared(x: Arc<String>) -> usize {
-    x.len()
+pub fn shared(x: Weak<String>) -> usize {
+    x.strong_count()
 }
 
 pub async fn later() -> u8 {
@@ -50,13 +50,12 @@ macro_rules! twice {
     };
 }
 
-pub struct Pair<T> {
-    pub a: T,
-    pub b: T,
+pub struct Pair<const N: usize> {
+    pub all: [u8; N],
 }
 
-pub fn pair(x: Pair<u8>) -> u8 {
-    x.a + x.b
+pub fn pair(x: Pair<2>) -> u8 {
+    x.all[0]
 }
 
 #[doc(hidden)]

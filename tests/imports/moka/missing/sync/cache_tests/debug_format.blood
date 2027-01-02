@@ -1,4 +1,4 @@
-// missing: trait.debug
+// missing: generics.bound.more_than_type
 namespace moka_tests.sync
 
 test "sync::cache::tests::test_debug_format" { provide { moka.Rust } {

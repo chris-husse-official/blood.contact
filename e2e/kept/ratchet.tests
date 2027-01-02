@@ -1,10 +1,16 @@
 # Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
 Rust asks for the type of a value that it keeps as anything
+a Cow of a Path is a path
+a PathBuf is a std.path.OsPath
+a borrowed Path is a copy
+a closure gets a path and gives one
 a closure that calls Rust
 a closure that runs once or never
 a large state
+a list of borrowed Paths is a list of copies
 a panic in a call that a closure makes on another thread
 a panic on another thread of Rust's
+a path in an error
 a state that ends on another thread
 a state that holds something shared
 a state with an object

@@ -1,5 +1,13 @@
 namespace indexmap_port.tests
 
+/// Equal to a tuple of the same parts, and with the same hash.
+@derive(std.Hash)
+priv struct Pair<A, B> { first: A, second: B }
+
+impl<A: std.Eq, B: std.Eq> std.Equivalent<(A, B)> for Pair<A, B> {
+    fn equals(asked: Self, key: (A, B)) -> bool { asked.first == key.0 && asked.second == key.1 }
+}
+
 test "tests/equivalent_trait.rs - test_string_str" {
     provide { indexmap.Rust } {
         let map = indexmap.IndexMap.from_iter<str, i32>([("a", 1), ("b", 2), ("x", 3), ("y", 4)])
@@ -8,5 +16,15 @@ test "tests/equivalent_trait.rs - test_string_str" {
         assert map.contains_key("a")
         assert !map.contains_key("z")
         assert map.swap_remove("b") == .Some(2)
+    }
+}
+
+test "tests/equivalent_trait.rs - test_lookup" {
+    provide { indexmap.Rust } {
+        let map = indexmap.IndexMap.from_iter<(str, str), i32>([(("a", "b"), 1), (("a", "x"), 2)])
+        defer map.release()
+
+        assert map.contains_key_like(Pair { first: "a", second: "b" })
+        assert !map.contains_key_like(Pair { first: "b", second: "a" })
     }
 }

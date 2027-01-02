@@ -81,7 +81,7 @@ impl<const N: usize, const P: usize> Serialize for Bits<N, P> {
 
 impl<'de, const N: usize, const P: usize> Deserialize<'de> for Bits<N, P> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let Some(mut making) = making::<P>(N) else { return Err(D::Error::custom(ELSEWHERE)) };
+        let Some(mut making) = making::<P>(N, READ) else { return Err(D::Error::custom(ELSEWHERE)) };
         if making.shape == 0 {
             let mut id = [0; 2];
             unsafe { ask(making.glue, IDENTIFY, 0, id.as_mut_ptr() as usize as u64) };

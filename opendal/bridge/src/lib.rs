@@ -76,14 +76,8 @@ pub use upstream::ChecksumAlgo;
 #[cfg_attr(blood, blood::expose(data))]
 pub use upstream::WriteChecksum;
 
-/// The crate's own way to make its services known runs before `main`, and a linker takes no such code out of a static
-/// library.
-///
-/// By hand: code-before-main.
-static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| {
-    upstream::install_default();
-    Runtime::new().expect("a runtime")
-});
+/// The services are known by then: the crate registers them before `main`.
+static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| Runtime::new().expect("a runtime"));
 
 /// Some functions that are not `async` start work on the runtime of their thread.
 #[cfg_attr(blood, blood::enter)]

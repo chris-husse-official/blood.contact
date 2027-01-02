@@ -120,6 +120,51 @@ fn change_a_list(mut list: Vec<u64>) needs { rust.Rust } {
     rust.sort_by_key(mut list) { n => list.push(n); n } // refused: call_aliases
 }
 
+fn keep_the_changed(mut list: Vec<u64>) needs { rust.Rust } {
+    let kept: std.Option<rust.Rust.Places<u64>> = .None
+    rust.handed_chunks(mut list, 2) { mut part => kept = .Some(move part) } // refused: ownership
+    kept = .None
+}
+
+fn trade_lists(mut a: rust.Rust.Places<u64>, mut b: rust.Rust.Places<u64>) {
+    let was = move a
+    a = move b
+    b = move was
+}
+
+/// The outer closure would go on with what the inner one was lent.
+fn exchange_lists(mut list: Vec<u64>, mut other: Vec<u64>) needs { rust.Rust } {
+    rust.handed_chunks(mut list, 2) { mut a => rust.handed_chunks(mut other, 2) { mut b => trade_lists(mut a, mut b) } } // refused: view_escapes
+}
+
+fn take_the_changed(mut text: Vec<u64>) needs { rust.Rust } {
+    rust.handed_chunks(mut text, 2) { mut part => part.release() } // refused: mut_place_empty
+}
+
+/// One of the objects of a tuple is forgotten.
+fn forget_one_of_two() needs { rust.Rust } {
+    rust.handed_pairs(1, { move pair => let (_, item) = move pair; item.release() }, { move three => let (a, _, b) = move three; a.release() }) // refused: linear_not_consumed
+}
+
+// What a closure lends Rust is a part of what it gets.
+
+fn lend_what_is_captured(bag: rust.Bag) -> str needs { rust.Rust } {
+    let mine = "a text of this function"
+    rust.lends_text(bag, { item => mine[2..] }) // refused: second_class_closure
+}
+
+fn lend_what_is_made(bag: rust.Bag) -> str needs { rust.Rust } {
+    rust.lends_text(bag, { item => let made = "${item.id()}"; made[..] }) // refused: view_escapes
+}
+
+fn lend_for_ever(text: str) -> str needs { rust.Rust } {
+    rust.lends_static { i => text[i..] } // refused: view_escapes
+}
+
+fn lend_the_state() -> str needs { rust.Rust } {
+    rust.lends_kept("abcd", "state", { move state, text => state[1..] }) // refused: view_escapes
+}
+
 // Rust has no way to go on if a closure fails.
 
 struct Odd { n: u64 }
@@ -188,4 +233,67 @@ fn share_what_changes() -> rust.Rule needs { rust.Rust } {
 /// Rust keeps the closure for longer than the text lives.
 fn keep_what_a_closure_borrows(text: str) -> rust.Rule needs { rust.Rust } {
     rust.twice_with_end(rust.longer_than(text), { move longer => longer.release() }, { longer, x => x }) // refused: type_argument
+}
+
+fn change_what_an_iterator_takes_from(mut stock: rust.InTypeStock<u64>) needs { rust.Rust } {
+    let picks = stock.pick((), { mut _, mut n => n == 2 })
+    let _ = stock.len() // refused: live_view
+    picks.release()
+}
+
+/// The closure is kept in the iterator, so it captures nothing.
+fn capture_in_a_type(mut stock: rust.InTypeStock<u64>, limit: u64) needs { rust.Rust } {
+    stock.pick((), { mut _, mut n => n == limit }).release() // refused: second_class_closure
+}
+
+fn keep_what_a_trait_gives(sentence: rust.Sentence) needs { rust.Rust } {
+    let kept: view str = ""
+    let _ = sentence.change_fn_mut { word => kept = word.text(); "" } // refused: view_escapes
+    let _ = kept.len()
+}
+
+/// A function pointer has no room for what a closure captures.
+fn point_to_what_captures(by: u64) -> u64 needs { rust.Rust } {
+    rust.pointed(3, { n => n * by }) // refused: second_class_closure
+}
+
+/// Rust has it for ever, so it captures nothing.
+fn capture_for_ever(by: u64) -> u64 needs { rust.Rust } {
+    rust.for_ever(1u64, { one, n => n * by }) // refused: second_class_closure
+}
+
+/// Copies on other threads read one state.
+fn share_what_copies_change() -> u64 needs { rust.Rust } {
+    rust.copied_to_threads(3, std.Unshared {}, { state, n => n }) // refused: trait_impl
+}
+
+/// What a future gives is given when Rust asks for it, and what it gets has gone by then.
+fn keep_what_a_future_got(mut kept: Vec<view str>) -> Vec<str> needs { rust.Rust } {
+    rust.served(["/a"]) { path => kept.push(path); .Ok("") } // refused: view_escapes
+}
+
+/// Rust's closure ends with the call that lends it.
+fn release_what_is_lent() -> i64 needs { rust.Rust } {
+    rust.around(1, { mut next, n => next.release(); n }) // refused: mut_place_empty
+}
+
+// ---- a closure that gets what a mark says
+
+fn gauge_is_kept_by_the_state(mut plant: rust.Plant) needs { rust.Rust } {
+    let all: Vec<rust.PlantGauge> = []
+    plant.add_plant_gauge_u64(move all, { mut all, mut gauge => all.push(move gauge); 1 }) // refused: type_argument
+}
+
+fn note_is_forgotten(mut plant: rust.Plant) needs { rust.Rust } {
+    plant.add_plant_gauge_plant_note_u64(move (), { mut _, mut gauge, move note => gauge.heat() }) // refused: linear_not_consumed
+}
+
+fn system_captures(mut plant: rust.Plant) -> u64 needs { rust.Rust } {
+    let seen: u64 = 0
+    plant.add_u32(move (), { mut _ => seen += 1; 1 }) // refused: second_class_closure
+    seen
+}
+
+fn system_has_another_parameter(mut plant: rust.Plant) needs { rust.Rust } {
+    plant.add_u32(move (), { mut _, mut gauge => 1 }) // refused: argument_arity_mismatch
 }

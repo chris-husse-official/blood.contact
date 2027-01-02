@@ -1,0 +1,100 @@
+/// The public fields of structs that are objects. Items of `rust/bridge/src/shapes/fields.rs`.
+namespace rust_tests.shapes
+
+test "an object is made from its public fields, and each is read" {
+    provide { rust.Rust } {
+        let before = rust.live_parts()
+        let options = rust.FieldOptions.new(true, "log", rust.FieldPart.new(3), .Some(rust.FieldPart.new(4)), .None, [1, 2], (5, std.text.Char('x')))
+        assert options.append() && options.name() == "log" && options.part().number() == 3
+        assert options.spare() is .Some(spare) && spare.number() == 4
+        assert options.title() is .None && options.sizes().len() == 2 && options.sizes()[1] == 2
+        assert options.r#type() == (5, std.text.Char('x'))
+        assert options.said() == "true log 3 4 None [1, 2] (5, 'x')"
+        assert rust.live_parts() == before + 2
+        options.release()
+        assert rust.live_parts() == before
+    }
+}
+
+test "fields of an object are changed" {
+    provide { rust.Rust } {
+        let before = rust.live_parts()
+        let options = rust.FieldOptions.new(true, "log", rust.FieldPart.new(3), .None, .None, [], (5, std.text.Char('x')))
+        options.set_append(false)
+        options.set_name("other")
+        options.set_title(.Some("a title"))
+        options.set_sizes([7])
+        // What was there ends.
+        options.set_part(rust.FieldPart.new(8))
+        assert rust.live_parts() == before + 1
+        options.set_spare(.Some(rust.FieldPart.new(9)))
+        let part = options.part_mut()
+        part.grow()
+        part.grow()
+        part.release()
+        let assert .Some(spare) = options.spare_mut()
+        spare.grow()
+        spare.release()
+        assert options.said() == "false other 10 10 Some(\"a title\") [7] (5, 'x')"
+        assert options.title() == .Some("a title")
+        options.set_spare(.None)
+        assert options.spare() is .None && rust.live_parts() == before + 1
+        options.release()
+        assert rust.live_parts() == before
+    }
+}
+
+test "fields beside one that is not public" {
+    provide { rust.Rust } {
+        let half = rust.FieldHalf.start(2)
+        defer half.release()
+        assert half.level() == 2
+        // The crate's own.
+        half.set_level(3)
+        assert half.level() == 3 && half.secret() == 2
+        half.set_hash(9)
+        let more = rust.FieldMore.default()
+        defer more.release()
+        more.set_width(more.width() + 12)
+        assert more.width() == 12
+    }
+}
+
+test "fields of a struct that is copied" {
+    provide { rust.Rust } {
+        let place = rust.FieldPlace.new((1.0, 2.0), rust.FieldTurn.of(0.5))
+        let same = place
+        place.set_at((place.at().0 + 1.0, 4.0))
+        place.set_turn(rust.FieldTurn.of(3.0))
+        assert place.said() == "(2.0, 4.0) 3" && same.said() == "(1.0, 2.0) 0.5"
+        assert place.turn().by() == 3.0
+    }
+}
+
+test "fields with values of Blood" {
+    provide { rust.Rust } {
+        let one = rust.FieldLabelled.start<str>("a")
+        defer one.release()
+        assert one.value() == "a" && one.last() is .None && one.label() == ""
+        one.set_label("first")
+        one.set_last(.Some("b"))
+        assert one.last() == .Some("b") && !one.is_last()
+        let value = one.value_mut()
+        value.set("b")
+        assert one.is_last() && one.value() == "b" && one.label() == "first"
+        one.set_others(["x", "y"])
+        assert [other.to_owned() for other in one.others()] == ["x", "y"]
+        assert one.seen() == 0
+    }
+}
+
+test "fields of a struct that borrows" {
+    provide { rust.Rust } {
+        let (text, other) = ("here", "there")
+        let view = rust.FieldView.new(text, rust.FieldPart.new(1))
+        defer view.release()
+        view.set_text(other)
+        view.set_part(rust.FieldPart.new(2))
+        assert view.text() == "there" && view.part().number() == 2
+    }
+}

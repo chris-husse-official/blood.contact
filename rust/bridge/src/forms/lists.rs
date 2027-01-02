@@ -3,7 +3,10 @@
 use std::collections::HashMap;
 use std::hash::Hash;
 
-#[cfg_attr(blood, blood::expose(methods = [len, get]))]
+/// Also looked into by what is only like a key: see `generics/likes.rs`.
+#[cfg_attr(blood, blood::expose(methods = [new, insert, len], with = [
+    get(Q = _), get(Q = like), contains_key(Q = _), contains_key(Q = like), remove(Q = _), remove(Q = like),
+]))]
 pub type FormTable<K: Hash + Eq, V> = HashMap<K, V>;
 
 #[cfg_attr(blood, blood::visible)]

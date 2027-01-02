@@ -7,7 +7,7 @@ pub mod paths;
 pub mod set;
 
 use std::hash::Hash;
-use std::num::NonZeroUsize;
+use std::num::NonZeroU128;
 
 // Each item has one path in Blood, the shortest. What is re-exported belongs to this crate, a whole crate too, as long as
 // the crate that defines it is not in the list.
@@ -160,7 +160,7 @@ impl<P: Pixel> Image<P> {
 pub type Rgb = Image<RgbPixel>;
 
 /// It needs a type of the standard library that has a name.
-pub fn room(x: NonZeroUsize) -> usize {
+pub fn room(x: NonZeroU128) -> u128 {
     x.get()
 }
 

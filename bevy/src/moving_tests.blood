@@ -1,0 +1,54 @@
+/// A program as Bevy's readme has it: entities that move, with types and systems of Blood.
+namespace bevy_port
+
+@derive(std.Eq)
+priv struct Position { x: f64, y: f64 }
+@derive(std.Eq)
+priv struct Velocity { dx: f64, dy: f64 }
+priv struct Score { steps: u64, seen: Vec<str> }
+
+/// What is a plugin in Rust is a function here.
+priv fn motion(mut app: bevy.App, position: bevy.Component<Position>, velocity: bevy.Component<Velocity>, score: bevy.Resource<Score>) needs { bevy.Rust } {
+    let moving = bevy.System.new("move")
+    let movers = moving.change2(position, velocity)
+    moving.changes(score)
+    app.add_system(.Update, move moving, (movers, score), { mut state, mut queries, mut resources, mut _ =>
+        queries.change2(state.0, { _, mut p, v => p.x += v.dx; p.y += v.dy })
+        if resources.get_mut(state.1) is .Some(place) { place.with({ mut s => s.steps += 1 }) }
+    })
+}
+
+test "entities that move" {
+    provide { bevy.Rust } {
+        let app = bevy.App.new()
+        defer app.release()
+        let position = app.component<Position>("Position")
+        let velocity = app.component<Velocity>("Velocity")
+        let score = app.resource("Score", Score { steps: 0, seen: [] })
+
+        app.add_system(.Startup, bevy.System.new("spawn"), (position, velocity), { mut parts, mut _, mut _, mut commands =>
+            for i in 0..3 {
+                let entity = commands.spawn_empty()
+                entity.put(parts.0, Position { x: i.to_f64(), y: 0.0 })
+                if i > 0 { entity.put(parts.1, Velocity { dx: 1.0, dy: i.to_f64() }) }
+                entity.release()
+            }
+        })
+
+        motion(mut app, position, velocity, score)
+
+        let looking = bevy.System.new("look")
+        looking.after("move")
+        let all = looking.query1(position)
+        looking.changes(score)
+        app.add_system(.Update, move looking, (all, score), { mut state, mut queries, mut resources, mut _ =>
+            let seen: Vec<str> = []
+            let n = 0u64
+            queries.query1(state.0, { _, p => seen.push("$n is at ${p.x.to_i64()}, ${p.y.to_i64()}"); n += 1 })
+            if resources.get_mut(state.1) is .Some(place) { place.with({ mut s => s.seen = seen.clone() }) }
+        })
+
+        for _ in 0..4 { app.update() }
+        assert app.world().read_resource(score) is .Some(s) && s.steps == 4 && s.seen == ["0 is at 0, 0", "1 is at 5, 4", "2 is at 6, 8"]
+    }
+}

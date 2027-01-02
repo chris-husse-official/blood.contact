@@ -6,6 +6,6 @@ test "src/lib.rs - (line 65)" {
         defer std_set.release()
         let fnv = indexmap.FnvSet.from_iter<i32>([i for i in 0..100i32])
         defer fnv.release()
-        assert indexmap.set_eq_fnv(std_set, fnv)
+        assert std_set.eq_fnv_hash(fnv)
     }
 }

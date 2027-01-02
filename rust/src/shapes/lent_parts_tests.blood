@@ -1,0 +1,27 @@
+/// Borrowed texts and lists inside of something that the function takes. Items of `rust/bridge/src/shapes/lent_parts.rs`.
+namespace rust_tests.shapes
+
+test "a list of pairs of texts" {
+    provide { rust.Rust } {
+        assert rust.query([("name", "a text that is not short"), ("n", "")], ["all", "b"]) == "name=a text that is not short&n=&all&b"
+        assert rust.query([], []) == ""
+    }
+}
+
+test "borrowed texts and lists in every kind of thing" {
+    provide { rust.Rust } {
+        let counts: std.BTreeMap<(str, u8), Vec<Vec<u32>>> = std.BTreeMap.new()
+        let _ = counts.insert(("k", 1), [[1, 2], []])
+        let said = rust.lent_kinds([(.Some("x"), "own", std.text.Char('c'), [0.5]), (.None, "", std.text.Char('d'), [])], .Some(("one", 7)), [[1, 2], [3]], .Some(["s", "t"]), counts)
+        assert said == "[(Some(\"x\"), \"own\", 'c', [0.5]), (None, \"\", 'd', [])] Some((\"one\", 7)) [[1, 2], [3]] Some([\"s\", \"t\"]) {(\"k\", 1): [[1, 2], []]}"
+        let said = rust.lent_kinds([], .None, [], .None, std.BTreeMap.new())
+        assert said == "[] None [] None {}"
+    }
+}
+
+test "a result that borrows from a list of borrows" {
+    provide { rust.Rust } {
+        assert rust.longest_texts([("a", 1), ("bcd", 2), ("xyz", 3)]) == .Some(["bcd", "xyz"])
+        assert rust.longest_texts([]) is .None
+    }
+}

@@ -3,7 +3,7 @@
 use super::runtime;
 use crate::encode::{checked, hand_over};
 use crate::subset::{Crate, Function, Value};
-use crate::view::string;
+use crate::view::{name_of, string};
 use crate::wrappers::{Argument, extern_function};
 use std::fmt::Write;
 
@@ -48,10 +48,10 @@ pub fn declared_types(function: &Function) -> Vec<String> {
     (0..function.generics.len()).map(|of| format!("t{of}: u64")).collect()
 }
 
-/// The future of a call. It says which types it is to read each time it goes on: that may be on another thread.
-pub fn future(function: &Function, call: &str) -> String {
+/// The future of a call, with the statements that come `before` it. It says which types it is to read each time it goes on: that may be on another thread.
+pub fn future(function: &Function, before: &str, call: &str) -> String {
     let read = function.generics.iter().enumerate().filter(|(_, value)| value.read);
-    read.fold(format!("async move {{ {call}.await }}"), |future, (of, _)| {
+    read.fold(format!("async move {{ {before}{call}.await }}"), |future, (of, _)| {
         format!("serde_bridge::expecting::<{of}, _>(t{of}, {future})")
     })
 }
@@ -128,7 +128,7 @@ pub fn json(of: usize, list: bool) -> String {
 /// A type parameter of a function in the view.
 pub fn parameter_json(value: &Value) -> String {
     let Value { name, write, read, .. } = value;
-    format!(r#"{{"name": {}, "write": {write}, "read": {read}}}"#, string(name))
+    format!(r#"{{"name": {}, "write": {write}, "read": {read}}}"#, name_of(name))
 }
 
 /// What the view says for all functions with such a parameter.

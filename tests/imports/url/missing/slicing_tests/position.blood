@@ -1,4 +1,4 @@
-// missing: type.std.range.param
+// missing: type.std.range.to
 namespace url_tests
 
 priv fn slices_of(some_url: url.Url) needs { url.Rust } {

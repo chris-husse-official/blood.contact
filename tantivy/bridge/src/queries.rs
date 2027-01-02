@@ -3,7 +3,9 @@
 use crate::*;
 use upstream::Order;
 use upstream::aggregation::{AggregationCollector, agg_req::Aggregations};
-use upstream::collector::{Count, FacetCollector, TopDocs};
+use upstream::collector::{FacetCollector, TopDocs};
+#[cfg_attr(blood, blood::expose)]
+pub use upstream::collector::Count;
 pub use upstream::query::Query as QueryMethods;
 
 /// Any query. It is what the parser makes.
@@ -31,36 +33,13 @@ pub use upstream::snippet::Snippet;
 #[cfg_attr(blood, blood::expose(with = [snippet_from_doc(D = TantivyDocument)]))]
 pub use upstream::snippet::SnippetGenerator;
 
-/// Each of these is the value of its type in a box, as a `dyn Query` needs it.
-///
-/// By hand: trait-objects.
-macro_rules! boxed {
-    ($($name:ident: $of:ident),* $(,)?) => { $(
-        /// By hand: trait-objects.
-        #[cfg_attr(blood, blood::visible)]
-        pub fn $name(query: $of) -> Query {
-            Box::new(query)
-        }
-    )* };
-}
-
-boxed!(of_term: TermQuery, of_phrase: PhraseQuery, of_fuzzy: FuzzyTermQuery, of_regex: RegexQuery, of_boolean: BooleanQuery);
-
-/// `BooleanQuery::new(vec![(a, first), (b, second)])`.
-///
-/// By hand: lists-of-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn combined(a: Occur, first: Query, b: Occur, second: Query) -> BooleanQuery {
-    BooleanQuery::new(vec![(a, first), (b, second)])
-}
-
 /// The words of a `PhraseQuery`, of one field.
 #[cfg_attr(blood, blood::expose(methods = [new, push, len]))]
 pub type Terms = Vec<Term>;
 
 /// `searcher.search(query, &TopDocs::with_limit(limit).and_offset(offset).order_by_score())`.
 ///
-/// By hand: trait-objects.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn search(searcher: &Searcher, query: &Query, limit: usize, offset: usize) -> Result<Vec<(f32, DocAddress)>, TantivyError> {
     searcher.search(query, &TopDocs::with_limit(limit).and_offset(offset).order_by_score())
@@ -68,23 +47,15 @@ pub fn search(searcher: &Searcher, query: &Query, limit: usize, offset: usize) -
 
 /// The same in the order of a fast field of numbers, the largest first.
 ///
-/// By hand: trait-objects.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn search_by_number(searcher: &Searcher, query: &Query, field: &str, limit: usize) -> Result<Vec<(Option<u64>, DocAddress)>, TantivyError> {
     searcher.search(query, &TopDocs::with_limit(limit).order_by_u64_field(field, Order::Desc))
 }
 
-/// `searcher.search(query, &Count)`.
-///
-/// By hand: trait-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn count(searcher: &Searcher, query: &Query) -> Result<usize, TantivyError> {
-    searcher.search(query, &Count)
-}
-
 /// How many of what the query finds are at each place below `root`, of a field of facets.
 ///
-/// By hand: trait-objects.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn facets(searcher: &Searcher, query: &Query, field: &str, root: &str) -> Result<Vec<(Facet, u64)>, TantivyError> {
     let mut collector = FacetCollector::for_field(field);
@@ -95,7 +66,7 @@ pub fn facets(searcher: &Searcher, query: &Query, field: &str, root: &str) -> Re
 
 /// An aggregation as Elasticsearch writes it, and its result, both as JSON.
 ///
-/// By hand: trait-objects.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn aggregate(searcher: &Searcher, query: &Query, request: &str) -> Result<String, TantivyError> {
     let request: Aggregations = serde_json::from_str(request).map_err(|e| TantivyError::InvalidArgument(e.to_string()))?;
@@ -103,25 +74,9 @@ pub fn aggregate(searcher: &Searcher, query: &Query, request: &str) -> Result<St
     serde_json::to_string(&result).map_err(|e| TantivyError::InternalError(e.to_string()))
 }
 
-/// `SnippetGenerator::create(searcher, query, field)`.
-///
-/// By hand: trait-objects.
-#[cfg_attr(blood, blood::visible)]
-pub fn snippet_generator(searcher: &Searcher, query: &Query, field: Field) -> Result<SnippetGenerator, TantivyError> {
-    SnippetGenerator::create(searcher, query, field)
-}
-
-/// `snippet.highlighted()`: where each match begins and ends in the fragment, in bytes.
-///
-/// By hand: range-results.
-#[cfg_attr(blood, blood::visible)]
-pub fn highlighted(snippet: &Snippet) -> Vec<(usize, usize)> {
-    snippet.highlighted().iter().map(|range| (range.start, range.end)).collect()
-}
-
 /// `RangeQuery::new(Bound::Included(from), Bound::Excluded(to))`, where `None` is no bound.
 ///
-/// By hand: trait-objects.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn of_range(from: Option<Term>, to: Option<Term>) -> Query {
     use std::ops::Bound;

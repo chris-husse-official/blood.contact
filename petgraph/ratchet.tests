@@ -229,6 +229,7 @@ tests/graph.rs - multi
 tests/graph.rs - neighbor_order
 tests/graph.rs - neighbors_selfloops
 tests/graph.rs - oob_index
+tests/graph.rs - retain
 tests/graph.rs - scc
 tests/graph.rs - selfloop
 tests/graph.rs - tarjan_scc

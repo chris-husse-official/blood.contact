@@ -1,0 +1,49 @@
+/// Started functions in which Rust makes values of Blood's by itself.
+namespace rust_tests.waits_makes
+
+@derive(std.Eq)
+struct MadeLabel { text: str, numbers: [u64; 9] }
+
+impl std.Default for MadeLabel { fn default() -> MadeLabel { MadeLabel { text: "a label that is too long to be kept in place", numbers: [7; 9] } } }
+impl std.Show for MadeLabel { fn show(x: Self, mut to: str) { to.push(x.text) } }
+
+struct MadeNumber { n: u64 }
+
+impl std.Default for MadeNumber { fn default() -> MadeNumber { MadeNumber { n: 42 } } }
+
+test "an operation makes values" {
+    provide { rust.Rust } {
+        let gate = rust.Gate.new()
+        let labels = rust.start_made_later<MadeLabel>(gate, 3)
+        let numbers = rust.start_made_later<MadeNumber>(gate, 4)
+        let pair = rust.start_pair_made_later<MadeNumber, MadeLabel>(gate)
+        gate.open()
+        let sum: u64 = 0
+        for number in numbers.wait() { sum += number.n }
+        let (number, label) = pair.wait()
+        let labels = labels.wait()
+        assert labels.len() == 3 && labels[2] == std.Default.default<MadeLabel>() && labels[0] == label
+        assert sum == 4 * 42 && number.n == 42
+        // Waiting for it is the same.
+        assert rust.made_later<MadeLabel>(gate, 2)[1] == label
+        gate.release()
+    }
+}
+
+test "an operation makes a value when its future ends" {
+    provide { rust.Rust } {
+        let (shut, open) = (rust.Gate.new(), rust.Gate.new())
+        let log = rust.MadeLog.new()
+        open.open()
+        let label = rust.start_made_at_end<MadeLabel>(open, log).wait()
+        assert label.numbers == [7; 9]
+        let waiting = rust.start_made_at_end<MadeLabel>(shut, log)
+        // It may not have begun: then there is nothing that makes one.
+        waiting.cancel()
+        for text in log.all() { assert text == "a label that is too long to be kept in place" }
+        assert log.all().len() >= 1
+        log.release()
+        shut.release()
+        open.release()
+    }
+}

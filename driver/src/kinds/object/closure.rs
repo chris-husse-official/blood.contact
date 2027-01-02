@@ -112,10 +112,14 @@ impl<'tcx> Collector<'_, 'tcx> {
         );
         let (ok, error) = outcome::take::split(self, gives);
         let result = self.result(ok).map_err(|Refusal { ty, why }| reasons::result(ty, &why))?;
-        let error = error.map(|e| self.error_type(item, e)).transpose()?;
-        let known = borrows::Known::in_body(tcx, item, args, signature, gives);
-        let borrows = borrows::sources(&known, signature, ok, &result, &parameters, &|ty| self.alias(ty));
-        let borrows = borrows.map_err(|why| reasons::advised(&why).to_string())?;
+        let error = error.map(|e| Ok::<_, String>((e, self.error_type(item, e)?))).transpose()?;
+        let known = borrows::Known::in_body(tcx, item, args, signature, gives, Vec::new());
+        let outputs: Vec<_> =
+            [(ok, &result)].into_iter().chain(error.as_ref().map(|(ty, shape)| (*ty, shape))).collect();
+        let borrows::Borrows { result: borrows, keeps } =
+            borrows::sources(&known, signature, &outputs, &parameters, &|ty| self.alias(ty))
+                .map_err(|why| reasons::advised(&why).to_string())?;
+        let error = error.map(|(_, shape)| shape);
         let object = self.objects[&self.erased(t.ty(tcx))].clone();
         let symbol = self.symbol(&format!("{}__call", t.name), format!("{}::call", t.name), t.span)?;
         if let Some(Shape::Message { name, .. }) = &error {
@@ -127,16 +131,24 @@ impl<'tcx> Collector<'_, 'tcx> {
             path: CALL.into(),
             symbol,
             lent_symbol: None,
+            by_place: Default::default(),
             generics: Vec::new(),
             parameters,
             result,
             error,
             borrows,
+            keeps,
             elements: object.elements,
             awaited: None,
             around: Default::default(),
             through: "",
-            arrays: Vec::new(),
+            joined: Vec::new(),
+            for_ever: Vec::new(),
+            pinned: Vec::new(),
+            polled: None,
+            unwrapped: Vec::new(),
+            behind: Vec::new(),
+            care: Default::default(),
             is_turned: false,
         })
     }

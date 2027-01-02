@@ -438,7 +438,7 @@ test "tests/tests.rs - array_clone_from" {
         let reference = arrayvec_port.listed(v.as_slice())
         let u = arrayvec.ArrayVec4.new<Vec<i32>>()
         defer u.release()
-        arrayvec.clone_from(mut u, v)
+        u.clone_from(v)
         assert arrayvec_port.listed(u.as_slice()) == reference
 
         let t = arrayvec.ArrayVec4.new<Vec<i32>>()
@@ -447,24 +447,25 @@ test "tests/tests.rs - array_clone_from" {
         t.push([])
         t.push([5, 6, 2])
         t.push([2])
-        arrayvec.clone_from(mut t, v)
+        t.clone_from(v)
         assert arrayvec_port.listed(t.as_slice()) == reference
         t.clear()
-        arrayvec.clone_from(mut t, v)
+        t.clone_from(v)
         assert arrayvec_port.listed(t.as_slice()) == reference
     }
 }
 
-priv fn too_long(text: str) needs { arrayvec.Rust } fails { arrayvec.CapacityError } {
+priv fn too_long(text: str) -> std.Result<(), arrayvec.TextOverflow> from text needs { arrayvec.Rust } {
     let t = arrayvec.ArrayString2.new()
-    t.try_push_str(text)?
+    t.try_push_str(text)
 }
 
+// Differs: `unwrap` is an assertion here, as an error that borrows cannot be raised with `?`.
 test "tests/tests.rs - test_string" {
     provide { arrayvec.Rust } {
         let text = "hello world"
         let s = arrayvec.ArrayString16.new()
-        s.try_push_str(text)?
+        assert s.try_push_str(text) is .Ok(_)
         assert s.to_string() == text
         assert text == s.to_string()
 
@@ -472,17 +473,17 @@ test "tests/tests.rs - test_string" {
         let map = arrayvec.StringMap.new()
         defer map.release()
         let _ = map.insert(s, 1)
-        assert arrayvec.string_map_at(map, text) == 1
+        assert map.index_str(text) == 1
 
         let t = arrayvec.ArrayString2.new()
-        assert (try t.try_push_str(text)) is .Err(_)
+        assert t.try_push_str(text) is .Err(_)
         assert t.to_string() == ""
 
         t.push_str("ab")
         assert t.to_string() == "ab"
 
         // Test Error trait / try
-        assert (try too_long(text)) is .Err(_)
+        assert too_long(text) is .Err(_)
     }
 }
 
@@ -490,7 +491,7 @@ test "tests/tests.rs - test_string_from" {
     provide { arrayvec.Rust } {
         let text = "hello world"
         // Test `from` constructor
-        let u = arrayvec.ArrayString11.from(text)?
+        let assert .Ok(u) = arrayvec.ArrayString11.from(text)
         assert u.to_string() == text
         assert u.len() == text.len()
     }
@@ -519,8 +520,8 @@ test "tests/tests.rs - test_string_clone" {
         let text = "hi"
         let s = arrayvec.ArrayString4.new()
         s.push_str("abcd")
-        let t = arrayvec.ArrayString4.from(text)?
-        arrayvec.string_clone_from(mut s, t)
+        let assert .Ok(t) = arrayvec.ArrayString4.from(text)
+        s.clone_from(t)
         assert t.eq(s)
     }
 }
@@ -679,7 +680,7 @@ test "tests/tests.rs - test_arraystring_const_constructible" {
 test "tests/tests.rs - test_arraystring_zero_filled_has_some_sanity_checks" {
     provide { arrayvec.Rust } {
         let string = arrayvec.ArrayString4.zero_filled()
-        assert arrayvec.as_str(string) == "\0\0\0\0"
+        assert string.as_str() == "\0\0\0\0"
         assert string.len() == 4
     }
 }

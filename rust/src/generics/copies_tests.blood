@@ -1,0 +1,111 @@
+/// Rust makes copies of a value that says itself how it is copied and how it ends.
+namespace rust_tests.generics
+
+/// Every one that is there counts.
+struct Counted { priv alive: std.sync.Shared<std.sync.Atomic<u64>>, priv number: u64 }
+
+priv fn counted(alive: std.sync.Shared<std.sync.Atomic<u64>>, number: u64) -> Counted {
+    std.sync.Shared.with(alive, { a => std.sync.Atomic.fetch_add(a, 1, .Relaxed) })
+    Counted { alive: std.sync.Shared.share(alive), number }
+}
+
+impl std.Ends for Counted {
+    fn end(move x: Self) {
+        let Counted { alive, number: _ } = move x
+        std.sync.Shared.with(alive, { a => std.sync.Atomic.fetch_sub(a, 1, .Relaxed) })
+        std.sync.Shared.release_atomic(move alive)
+    }
+    fn copied(x: Self) -> Option<Counted> { .Some(std.Duplicate.duplicate(x)) }
+}
+impl std.Duplicate for Counted { fn duplicate(x: Self) -> Counted { counted(x.alive, x.number) } }
+
+/// More than Rust keeps in place.
+@derive(std.Ends, std.Duplicate)
+struct Crowd { priv first: Counted, priv all: Vec<Counted>, priv numbers: [u64; 9] }
+
+priv fn alive_of(alive: std.sync.Shared<std.sync.Atomic<u64>>) -> u64 { std.sync.Shared.with(alive, { a => std.sync.Atomic.load(a, .Relaxed) }) }
+
+test "Rust copies a value without Clone, and each ends once" {
+    provide { rust.Rust } {
+        let alive = std.sync.Shared.new_atomic<u64>(0)
+        defer std.sync.Shared.release_atomic(move alive)
+        let one = counted(alive, 7)
+        let (a, b) = rust.two_of(one)
+        assert a.number == 7 && b.number == 7 && alive_of(alive) == 3
+        std.Ends.end(move a)
+        std.Ends.end((move b, move one))
+        assert alive_of(alive) == 0
+
+        let all = rust.many_of(counted(alive, 1), 5, false)?
+        assert all.len() == 5 && alive_of(alive) == 5
+        std.Ends.end(move all)
+        assert alive_of(alive) == 0
+        match try rust.many_of(counted(alive, 1), 5, true) {
+            .Ok(all) => { std.Ends.end(move all); assert false }
+            .Err(e) => { assert e.message == "5 too many" }
+        }
+        let none = rust.many_of(counted(alive, 1), 0, false)?
+        assert none.is_empty() && alive_of(alive) == 0
+        std.Ends.end(move none)
+
+        let crowd = Crowd { first: counted(alive, 1), all: [counted(alive, 2), counted(alive, 3)], numbers: [4; 9] }
+        let (c, d) = rust.two_of(crowd)
+        assert alive_of(alive) == 9 && c.all[1].number == 3 && d.numbers[8] == 4
+        std.Ends.end<(Crowd, Crowd, Crowd)>((move c, move d, move crowd))
+        assert alive_of(alive) == 0 && std.sync.Shared.strong_count(alive) == 1
+    }
+}
+
+test "a container of values without Clone is copied" {
+    provide { rust.Rust } {
+        let alive = std.sync.Shared.new_atomic<u64>(0)
+        defer std.sync.Shared.release_atomic(move alive)
+        let rack = rust.RackOf.new<str, (Counted, u8)>()
+        rack.put("a", .Some((counted(alive, 1), 2)))
+        rack.put("b", .None)
+        let other = rack.duplicate()
+        rack.release()
+        assert alive_of(alive) == 1 && other.first() == .Some("a")
+        let assert .Some((_, none)) = other.pop()
+        std.Ends.end(move none)
+        let assert .Some((_, some)) = other.pop()
+        let assert .Some(pair) = move some
+        assert pair.0.number == 1 && pair.1 == 2
+        std.Ends.end(move pair)
+        other.release()
+        assert alive_of(alive) == 0 && std.sync.Shared.strong_count(alive) == 1
+    }
+}
+
+test "a container of objects is copied" {
+    provide { rust.Rust } {
+        let ticks = rust.Ticks.new()
+        let rack = rust.RackOf.new<rust.Coupon, Vec<rust.Coupon>>()
+        rack.put(rust.Coupon.new(ticks, 4), .Some([rust.Coupon.new(ticks, 5), rust.Coupon.new(ticks, 6)]))
+        let other = rack.duplicate()
+        assert ticks.alive() == 6
+        rack.release()
+        let assert .Some((key, some)) = other.pop()
+        let assert .Some(all) = move some
+        assert key.number() == 4 && all[1].number() == 6 && ticks.alive() == 3
+        let (a, b) = rust.two_of(key)
+        assert a.number() == 4 && ticks.alive() == 5
+        std.Ends.end<(rust.Coupon, rust.Coupon, rust.Coupon)>((move a, move b, move key))
+        std.Ends.end(move all)
+        other.release()
+        assert ticks.alive() == 0
+        ticks.release()
+    }
+}
+
+/// Any function of Blood with the bound can call one of Rust with `Clone`, also for a type that is `Clone`.
+priv fn pair_of<T: ?Discard + std.Ends + std.Duplicate + std.Portable + std.Shareable + std.Storable>(value: T) -> (T, T) needs { rust.Rust } { rust.two_of(value) }
+priv fn pair_of_clone<T: std.Clone + std.Portable + std.Shareable + std.Storable>(value: T) -> (T, T) needs { rust.Rust } { rust.two_of(value) }
+
+test "a value that is Clone needs nothing more" {
+    provide { rust.Rust } {
+        assert pair_of("a text that is too long to be kept in the handle itself") == ("a text that is too long to be kept in the handle itself", "a text that is too long to be kept in the handle itself")
+        assert pair_of_clone<Vec<str>>(["a"]) == (["a"], ["a"]) && pair_of_clone(7u8) == (7, 7)
+        assert rust.many_of([1u64; 9], 2, false)? == [[1; 9], [1; 9]]
+    }
+}

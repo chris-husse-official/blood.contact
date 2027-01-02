@@ -1,0 +1,81 @@
+/// Objects with type parameters that Rust lends, in a result and to a closure.
+namespace rust_tests.lend
+
+fn filled() -> rust.LentCellar<str, u64> needs { rust.Rust } {
+    let cellar = rust.LentCellar.new<str, u64>()
+    cellar.put("a", 1)
+    cellar.put("b", 2)
+    cellar
+}
+
+test "a generic object that another one lends" {
+    provide { rust.Rust } {
+        let cellar = filled()
+        defer cellar.release()
+        let keys = cellar.keys()
+        assert keys.len() == 2 && keys.first() == .Some("a")
+        let (same, count) = keys.itself()
+        assert count == 2 && same.changes() == 2
+        assert cellar.values() is .Some(values) && values.first() == .Some(1)
+        let values = cellar.values_mut()
+        values.push(7)
+        assert values.len() == 3 && values.pop() == .Some(7)
+        if values.first_mut() is .Some(first) { first.set(5) }
+        values.release()
+        assert cellar.values() is .Some(changed) && changed.first() == .Some(5) && changed.changes() == 4
+    }
+}
+
+test "one where a function takes an object of Blood's own, too" {
+    provide { rust.Rust } {
+        let (cellar, own) = (filled(), rust.LentBasket.new<str>())
+        defer cellar.release()
+        defer own.release()
+        own.push("c")
+        assert rust.lent_sum(cellar.keys(), own, own) == 4
+        assert cellar.values() is .Some(values) && rust.lent_sum(own, own, values) == 4
+        assert rust.lent_longer(own, .Some(cellar.keys())).len() == 2
+        assert rust.lent_longer(own, .None).len() == 1
+        assert rust.lent_longer(own, .Some(own.as_ref())).first() == .Some("c")
+    }
+}
+
+test "a closure gets a generic object" {
+    provide { rust.Rust } {
+        let cellar = filled()
+        defer cellar.release()
+        let seen: u64 = 0
+        let said = cellar.visit { keys, values =>
+            seen += keys.len()
+            match values { .Some(values) => values.len() * 10, .None => 1 }
+        }
+        assert said == 21 && seen == 4
+        cellar.change { mut values => values.push(seen) }
+        assert cellar.values() is .Some(values) && values.len() == 3
+    }
+}
+
+struct Counted { calls: u64, names: Vec<str> }
+
+test "a closure gets one that borrows, as a caller with its data" {
+    provide { rust.Rust } {
+        let after = rust.lent_call(Counted { calls: 0, names: [] }, "a b c") { mut guest =>
+            let name = guest.name().to_owned()
+            let data = guest.data_mut()
+            data.with { mut data => data.calls += 1; data.names.push(name.clone()) }
+            guest.data().calls < 2
+        }
+        assert after.calls == 2 && after.names == ["a", "b"]
+    }
+}
+
+test "a closure that Rust keeps gets one" {
+    provide { rust.Rust } {
+        let calls = rust.LentCalls.new<str>()
+        defer calls.release()
+        calls.add(3u64, { by, mut guest, n => guest.data_mut().with { mut text => text = "$text+$by" }; n * by })
+        calls.add("x", { by, mut guest, n => guest.data_mut().with { mut text => text = "$text+$by" }; n + 1 })
+        let (host, n) = calls.run("host", 2)
+        assert host == "host+3+x" && n == 7
+    }
+}

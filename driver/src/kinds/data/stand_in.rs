@@ -1,9 +1,10 @@
 //! Types that cross as another one, which a mark names with `as`, and the types of other crates that the streams need an
 //! implementation for.
 
+use super::maps::no_hasher;
 use super::types::{Added, Data, Foreign, NotData};
 use crate::marks::StandIn;
-use crate::subset::{Collector, Refusal, UNSUPPORTED};
+use crate::subset::{Collector, UNSUPPORTED};
 use rustc_infer::infer::TyCtxtInferExt;
 use rustc_middle::ty::{self, Ty, TypingEnv};
 use rustc_span::sym;
@@ -40,28 +41,31 @@ impl<'tcx> Collector<'_, 'tcx> {
         infcx.type_implements_trait(from, [ty, by], env).must_apply_modulo_regions()
     }
 
-    /// A type in `ty` that crosses as another one and that Rust cannot make from that: a result can have it, and
-    /// nothing that Blood gives.
-    pub fn only_given(&self, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
+    /// A part of `ty` that Rust cannot make of what Blood gives, and why: a type that crosses as another one, or a map with a hasher
+    /// of its own. A result can have it, and nothing that Blood gives.
+    pub fn only_given(&self, ty: Ty<'tcx>) -> Option<String> {
         let tcx = self.tcx;
         let is_one_way =
             |s: &&StandIn| !self.is_made_from(s.theirs(tcx), tcx.type_of(s.by).instantiate_identity());
         let all: Vec<Ty<'tcx>> = self.stand_ins.iter().filter(is_one_way).map(|s| s.theirs(tcx)).collect();
-        if all.is_empty() {
-            return None;
-        }
         let (mut seen, mut open) = (HashSet::new(), vec![ty]);
-        while let Some(ty) = open.pop() {
-            let mut parts = ty.walk();
+        while let Some(one) = open.pop() {
+            let mut parts = one.walk();
             while let Some(part) = parts.next() {
                 let Some(part) = part.as_type().filter(|part| seen.insert(*part)) else { continue };
                 let ty::Adt(adt, args) = *part.kind() else { continue };
                 if all.contains(&self.erased(part)) {
-                    return Some(part);
+                    let why = format!(
+                        "crosses to Blood only, as Rust cannot make a `{part}` from what stands for it: that needs an \
+                         `impl From<..> for {part}`"
+                    );
+                    return Some(why);
                 }
                 // An object stays in Rust with all it has. What is no data has no part that crosses.
                 if self.objects.contains_key(&self.erased(part)) {
                     parts.skip_current_subtree();
+                } else if self.has_hasher_of_its_own(part) {
+                    return Some(if part == ty { no_hasher().into() } else { format!("holds a `{part}`, which {}", no_hasher()) });
                 } else if self.data.borrow().names.contains_key(&part) && self.stand_in(part).is_none() {
                     open.extend(adt.all_fields().map(|field| field.ty(self.tcx, args)));
                 }
@@ -116,13 +120,4 @@ impl<'tcx> Collector<'_, 'tcx> {
             added.foreign.push(ty);
         }
     }
-}
-
-/// Why the parameter `ty` with `part` in it cannot be taken: see [`Collector::only_given`].
-pub fn not_made<'tcx>(ty: Ty<'tcx>, part: Ty<'tcx>) -> Refusal<'tcx> {
-    let why = format!(
-        "crosses to Blood only, as Rust cannot make a `{part}` from what stands for it: that needs an \
-         `impl From<..> for {part}`"
-    );
-    Refusal::of(ty, why)
 }

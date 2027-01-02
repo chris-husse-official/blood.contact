@@ -1,8 +1,0 @@
-// missing: type.enum.empty
-namespace ratatui_tests.core.backend
-
-test "ratatui_core::backend::test::tests::size" { provide { ratatui.Rust } {
-    let backend = ratatui.backend.TestBackend.new(10, 2)
-    defer backend.release()
-    assert backend.size()? == ratatui.layout.Size.new(10, 2)
-} }

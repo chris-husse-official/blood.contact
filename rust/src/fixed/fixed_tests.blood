@@ -1,0 +1,83 @@
+/// Constants and statics of Rust.
+namespace rust_tests.fixed
+
+test "constants of a module" {
+    provide { rust.Rust } {
+        assert rust.FIXED_MOST() == 7 && rust.FIXED_NAME() == "seven"
+        assert rust.FIXED_PAIR() == (-1i8, .Some(std.text.Char('x')))
+        assert rust.PI() > 3.14159 && rust.PI() < 3.1416
+    }
+}
+
+test "a constant that is an object is a new one each time" {
+    provide { rust.Rust } {
+        let (one, two) = (rust.FIXED_FRESH(), rust.FIXED_FRESH())
+        assert one.add(1) == 6 && one.add(1) == 7 && two.add(1) == 6
+        one.release()
+        two.release()
+        let spot = rust.FIXED_SPOT()
+        assert spot.words() == "a b" && spot.x() == 1
+        spot.release()
+    }
+}
+
+test "a table that is longer than an array of Blood" {
+    provide { rust.Rust } {
+        let table = rust.FIXED_TABLE()
+        assert table.len() == 1000 && table[999] == 1998
+        assert rust.FIXED_ROW().len() == 300 && rust.FIXED_ROW()[299] == 3
+    }
+}
+
+test "a static is the one of the program" {
+    provide { rust.Rust } {
+        let before = rust.FIXED_SHARED().add(0)
+        assert rust.FIXED_SHARED().add(2) >= before + 2
+        assert rust.FIXED_SHARED().add(0) >= before + 2
+        let limit = rust.FIXED_LIMIT()
+        let was = limit.fetch_add(1, .SeqCst)
+        assert was >= 10 && rust.FIXED_LIMIT().load(.Acquire) > was
+        assert rust.FIXED_WORD() == "a word"
+    }
+}
+
+test "a static that is made when it is first asked for" {
+    provide { rust.Rust } {
+        assert rust.FIXED_LAZY().add(1) == 101 && rust.FIXED_LAZY().add(1) == 102
+        assert rust.FIXED_LAZY_TEXT() == "made made "
+    }
+}
+
+test "constants of a type" {
+    provide { rust.Rust } {
+        assert rust.FixedCount.START() == 5
+        let empty = rust.FixedCount.EMPTY()
+        assert empty.add(3) == 3
+        empty.release()
+    }
+}
+
+test "constants of a type with a parameter" {
+    provide { rust.Rust } {
+        assert rust.FixedRing.ROOM<str>() == 2
+        let ring = rust.FixedRing.NEW<str>()
+        assert ring.push("a") && ring.push("b") && !ring.push("c")
+        assert ring.pop() is .Some("a")
+        ring.release()
+    }
+}
+
+test "a constant that could borrow borrows nothing" {
+    provide { rust.Rust } {
+        let label = rust.TraitLabel.NONE()
+        assert label.text() == "none"
+        label.release()
+    }
+}
+
+test "constants of a trait" {
+    provide { rust.Rust } {
+        assert rust.FixedWide.MARK<u8>() == 9 && rust.FixedWide.LABEL<u8>() == "no label"
+        assert rust.FixedWide.WEIGHT_i16<u8>() == -3 && rust.FixedWide.WEIGHT_u64<u8>() == 4
+    }
+}

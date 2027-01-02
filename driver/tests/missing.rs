@@ -9,8 +9,12 @@ use std::sync::Mutex;
 #[test]
 fn what_is_missing_is_refused_for_its_reason() {
     let dir = manifest_dir().join("../rust/missing");
-    let files = Mutex::new(names(&dir));
-    assert!(files.lock().unwrap().len() > 50, "the examples are gone");
+    let features = std::fs::read_to_string(manifest_dir().join("../features.toml")).unwrap();
+    let mut named: Vec<_> = features.lines().filter_map(|l| l.strip_prefix("test = \"rust/missing/")?.strip_suffix('"')).collect();
+    named.sort_unstable();
+    let files = names(&dir);
+    assert_eq!(files, named, "the examples are not those that `features.toml` names");
+    let files = Mutex::new(files);
     let wrong = Mutex::new(Vec::new());
     std::thread::scope(|scope| {
         for _ in 0..8 {

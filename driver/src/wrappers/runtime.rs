@@ -1,22 +1,30 @@
 //! What every crate gets in front of its wrappers: the reply, panics, and buffers that change hands. What only one kind of value
 //! needs, its own module has.
 
-use crate::kinds::{outcome, scalar, slice};
+use crate::kinds::{forever, known, object, outcome, range, slice, twice};
 use crate::subset::Crate;
 
 pub fn source(krate: &Crate) -> String {
     [
         START,
         slice::runtime::SLICES,
+        object::listed::LISTS,
+        twice::RUNTIME,
         PARTS,
         slice::runtime::SIZED,
-        scalar::runtime::TIMES,
+        known::runtime::SOURCE,
+        range::runtime::SOURCE,
         slice::runtime::GIVEN,
         END_BLOCK,
         HASH,
+        DEBUG,
+        forever::runtime::FOR_EVER,
+        outcome::runtime::CAUSES_OF,
         outcome::runtime::TEXT_OF,
         if krate.uses_malloc { HAND_OVER } else { HAND_OVER_A_COPY },
         if krate.needs_allocator { super::allocator::ALLOCATOR } else { "" },
+        if krate.shares_memory { super::allocator::SHARED } else { "" },
+        if krate.throws { EXCEPTION } else { "" },
     ]
     .concat()
 }
@@ -59,6 +67,16 @@ const START: &str = r#"
     }
 "#;
 
+/// What a panic throws on wasm. Rust's `std` names this tag, and nothing in a program of Blood's has it. That of a library
+/// in C++ goes before it.
+const EXCEPTION: &str = r#"
+    rt::arch::global_asm!(
+        ".weak __cpp_exception",
+        ".tagtype __cpp_exception i32",
+        "__cpp_exception:",
+    );
+"#;
+
 /// A buffer as three words.
 const PARTS: &str = r#"
     fn parts<T>(buffer: rt::vec::Vec<T>) -> [u64; 3] {
@@ -84,6 +102,13 @@ const HASH: &str = r#"
         let mut hasher = rt::hash::DefaultHasher::new();
         value.hash(&mut hasher);
         rt::hash::Hasher::finish(&hasher)
+    }
+"#;
+
+/// For the method `to_debug`.
+const DEBUG: &str = r#"
+    fn debug_of<T: rt::fmt::Debug>(value: &T) -> rt::string::String {
+        rt::format!("{value:?}")
     }
 "#;
 

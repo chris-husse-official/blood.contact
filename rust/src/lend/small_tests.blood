@@ -85,3 +85,49 @@ test "copy objects of any size" {
         assert all == 12_345 + 452_301 + 12_345
     }
 }
+
+priv struct Coat { priv owner: str, priv ticket: std.Option<rust.TicketOf<Coat>> }
+
+/// Nothing ends a ticket, and each can be used any number of times.
+test "copy objects with a type parameter" {
+    provide { rust.Rust } {
+        let room = rust.CloakroomOf.new<Coat>()
+        defer room.release()
+        let first = room.leave(Coat { owner: "Ada, whose name is too long for the handle", ticket: .None })
+        let second = room.leave(Coat { owner: "Bo", ticket: .Some(first) })
+        assert first.number() == 0 && first.number() == 0 && !first.is(second) && first.is(first)
+        assert room.see(second) is .Some(coat) && coat.ticket is .Some(t) && t.is(first)
+        let all = [first, second, first]
+        let names = ""
+        for ticket in all { if room.see(ticket) is .Some(coat) { names.push(coat.owner[0..2]) } }
+        assert names == "AdBoAd"
+        let seen = 0u32
+        room.each({ ticket, coat => if room_is(ticket, second) { seen += coat.owner.len().to_u32() } })
+        assert seen == 2
+        assert room.last() is .Some((last, 2)) && last.is(second)
+        assert room.fetch(.Some(second)) is .Some(_) && room.see(second) is .None && room.fetch(.None) is .None
+        assert room.see(first) is .Some(_)
+    }
+}
+
+priv fn room_is(a: rust.TicketOf<Coat>, b: rust.TicketOf<Coat>) -> bool needs { rust.Rust } { a.is(b) }
+
+test "a copy object with a type parameter on another thread" {
+    // needs threads
+    provide { rust.Rust } {
+        let ticket: rust.TicketOf<str> = rust.TicketOf.new(7)
+        assert rust.ticket_on_a_thread((ticket, 1u32), { move state => state.0.number() + state.1 }) == 8
+        assert ticket.number() == 7
+    }
+}
+
+/// With a value in it, it is an object like any other.
+test "what Rust copies with a value in it has one owner" {
+    provide { rust.Rust } {
+        let pair = rust.DoubledOf.new(5u64)
+        let same = pair.duplicate()
+        pair.release()
+        assert same.second() == 5
+        same.release()
+    }
+}

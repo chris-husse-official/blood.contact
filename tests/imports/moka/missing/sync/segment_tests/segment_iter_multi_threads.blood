@@ -1,4 +1,4 @@
-// missing: type.std.arc.value
+// missing: generics.rust_type
 namespace moka_tests.sync
 
 // Differs: an entry may be idle for an hour and not for ten seconds, so no result depends on the speed of the machine.

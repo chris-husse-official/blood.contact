@@ -77,28 +77,6 @@ impl From<FacetPath> for Facet {
     }
 }
 
-#[cfg_attr(blood, blood::expose(as = IpAddress))]
-pub use std::net::Ipv6Addr;
-
-/// An address of a machine, one of four numbers as `::ffff:10.0.0.1`.
-#[cfg_attr(blood, blood::visible(data))]
-#[derive(Clone, Debug)]
-pub struct IpAddress {
-    pub text: String,
-}
-
-impl From<&Ipv6Addr> for IpAddress {
-    fn from(a: &Ipv6Addr) -> IpAddress {
-        IpAddress { text: a.to_string() }
-    }
-}
-
-impl From<IpAddress> for Ipv6Addr {
-    fn from(a: IpAddress) -> Ipv6Addr {
-        a.text.parse().expect("an address of IPv6")
-    }
-}
-
 #[cfg_attr(blood, blood::expose(as = TantivyFailure))]
 pub use upstream::TantivyError;
 

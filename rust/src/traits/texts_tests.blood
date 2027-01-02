@@ -1,0 +1,27 @@
+/// The text that Rust writes for `{:?}`.
+namespace rust_tests.traits
+
+test "the text of an object for Debug" {
+    provide { rust.Rust } {
+        let secret = rust.TraitSecret.new("open")
+        assert secret.to_debug() == "TraitSecret(4 letters)"
+        secret.release()
+    }
+}
+
+test "the text of data for Debug" {
+    provide { rust.Rust } {
+        assert rust.TraitSpot { x: -1, label: .Some(2) }.to_debug() == "TraitSpot { x: -1, label: Some(2) }"
+    }
+}
+
+test "the text of a container for Debug, with values of Blood" {
+    provide { rust.Rust } {
+        let row = rust.TraitRow.new<(u32, str)>()
+        assert row.to_debug() == "[]"
+        row.push_back((1, "a"))
+        row.push_back((2, "b"))
+        assert row.to_debug() == "[${(1u32, "a")}, ${(2u32, "b")}]"
+        row.release()
+    }
+}

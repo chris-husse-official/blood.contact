@@ -5,23 +5,23 @@ src/lib.rs - doctests::ReadMeDoctests (line 728)	missing	generics.rust_type
 src/sync/builder.rs - sync::builder::CacheBuilder (line 25)	missing	generics.rust_type
 src/sync/cache.rs - sync::cache::Cache (line 178)	missing	generics.rust_type
 src/sync/cache.rs - sync::cache::Cache (line 235)	missing	generics.rust_type
-src/sync/cache.rs - sync::cache::Cache (line 397)	missing	type.std.arc.value
+src/sync/cache.rs - sync::cache::Cache (line 397)	missing	generics.rust_type
 src/sync/cache.rs - sync::cache::Cache (line 65)	passes
 src/sync/cache.rs - sync::cache::Cache<K,V,S>::entry (line 818)	missing	generics.rust_type
 src/sync/cache.rs - sync::cache::Cache<K,V,S>::entry_by_ref (line 849)	missing	generics.rust_type
 src/sync/cache.rs - sync::cache::Cache<K,V,S>::entry_count (line 647)	passes
 src/sync/cache.rs - sync::cache::Cache<K,V,S>::get_with (line 884)	passes
-src/sync/cache.rs - sync::cache::Cache<K,V,S>::iter (line 1745)	missing	type.std.arc.value
+src/sync/cache.rs - sync::cache::Cache<K,V,S>::iter (line 1745)	missing	type.std.arc.of_t
 src/sync/cache.rs - sync::cache::Cache<K,V,S>::optionally_get_with (line 1106)	passes
 src/sync/cache.rs - sync::cache::Cache<K,V,S>::try_get_with (line 1297)	missing	result.error.arc_of_element
-src/sync/entry_selector.rs - sync::entry_selector::OwnedKeyEntrySelector<'a,K,V,S>::and_compute_with (line 82)	missing	type.enum.generic
+src/sync/entry_selector.rs - sync::entry_selector::OwnedKeyEntrySelector<'a,K,V,S>::and_compute_with (line 82)	missing	generics.rust_type
 src/sync/entry_selector.rs - sync::entry_selector::OwnedKeyEntrySelector<'a,K,V,S>::and_upsert_with (line 248)	missing	generics.rust_type
 src/sync/entry_selector.rs - sync::entry_selector::OwnedKeyEntrySelector<'a,K,V,S>::or_default (line 306)	missing	generics.rust_type
 src/sync/entry_selector.rs - sync::entry_selector::OwnedKeyEntrySelector<'a,K,V,S>::or_insert (line 338)	missing	generics.rust_type
 src/sync/entry_selector.rs - sync::entry_selector::OwnedKeyEntrySelector<'a,K,V,S>::or_insert_with (line 368)	missing	generics.rust_type
 src/sync/entry_selector.rs - sync::entry_selector::OwnedKeyEntrySelector<'a,K,V,S>::or_optionally_insert_with (line 436)	missing	generics.rust_type
 src/sync/entry_selector.rs - sync::entry_selector::OwnedKeyEntrySelector<'a,K,V,S>::or_try_insert_with (line 497)	missing	generics.rust_type
-src/sync/entry_selector.rs - sync::entry_selector::RefKeyEntrySelector<'a,K,Q,V,S>::and_compute_with (line 624)	missing	type.enum.generic
+src/sync/entry_selector.rs - sync::entry_selector::RefKeyEntrySelector<'a,K,Q,V,S>::and_compute_with (line 624)	missing	generics.rust_type
 src/sync/entry_selector.rs - sync::entry_selector::RefKeyEntrySelector<'a,K,Q,V,S>::and_upsert_with (line 790)	missing	generics.rust_type
 src/sync/entry_selector.rs - sync::entry_selector::RefKeyEntrySelector<'a,K,Q,V,S>::or_default (line 849)	missing	generics.rust_type
 src/sync/entry_selector.rs - sync::entry_selector::RefKeyEntrySelector<'a,K,Q,V,S>::or_insert (line 880)	missing	generics.rust_type
@@ -29,7 +29,7 @@ src/sync/entry_selector.rs - sync::entry_selector::RefKeyEntrySelector<'a,K,Q,V,
 src/sync/entry_selector.rs - sync::entry_selector::RefKeyEntrySelector<'a,K,Q,V,S>::or_optionally_insert_with (line 986)	missing	generics.rust_type
 src/sync/entry_selector.rs - sync::entry_selector::RefKeyEntrySelector<'a,K,Q,V,S>::or_try_insert_with (line 1047)	missing	generics.rust_type
 src/sync/segment.rs - sync::segment::SegmentedCache<K,V,S>::entry_count (line 152)	passes
-src/sync/segment.rs - sync::segment::SegmentedCache<K,V,S>::iter (line 599)	missing	type.std.arc.value
+src/sync/segment.rs - sync::segment::SegmentedCache<K,V,S>::iter (line 599)	missing	type.std.arc.of_t
 sync::builder::tests::build_cache	missing	generics.rust_type
 sync::builder::tests::build_cache_too_long_tti	missing	generics.rust_type
 sync::builder::tests::build_cache_too_long_ttl	missing	generics.rust_type
@@ -38,7 +38,7 @@ sync::cache::tests::basic_lru_single_thread	missing	generics.rust_type
 sync::cache::tests::basic_multi_threads	passes
 sync::cache::tests::basic_single_thread	missing	generics.rust_type
 sync::cache::tests::borrowed_forms_of_key	missing	generics.bound.equivalent.other
-sync::cache::tests::compute_with	missing	type.enum.generic
+sync::cache::tests::compute_with	missing	generics.rust_type
 sync::cache::tests::get_with	passes
 sync::cache::tests::get_with_by_ref	passes
 sync::cache::tests::handle_panic_in_get_with	fails
@@ -47,12 +47,12 @@ sync::cache::tests::invalidate_all	missing	generics.rust_type
 sync::cache::tests::invalidate_entries_if	missing	generics.rust_type
 sync::cache::tests::max_capacity_zero	passes
 sync::cache::tests::recover_from_panicking_eviction_listener	missing	closure.trap_inside
-sync::cache::tests::test_debug_format	missing	trait.debug
+sync::cache::tests::test_debug_format	missing	generics.bound.more_than_type
 sync::cache::tests::test_expiry_using_get_with	missing	generics.bound.own_trait.implemented
-sync::cache::tests::test_iter	missing	type.std.arc.value
-sync::cache::tests::test_iter_multi_threads	missing	type.std.arc.value
-sync::cache::tests::test_removal_notifications	missing	type.std.arc.value
-sync::cache::tests::try_compute_with	missing	type.enum.generic
+sync::cache::tests::test_iter	missing	generics.rust_type
+sync::cache::tests::test_iter_multi_threads	missing	generics.rust_type
+sync::cache::tests::test_removal_notifications	missing	generics.rust_type
+sync::cache::tests::try_compute_with	missing	generics.rust_type
 sync::cache::tests::upsert_with	missing	generics.rust_type
 sync::segment::tests::basic_multi_threads	passes
 sync::segment::tests::basic_single_thread	missing	generics.rust_type
@@ -61,10 +61,10 @@ sync::segment::tests::get_with	passes
 sync::segment::tests::invalidate_all	missing	generics.rust_type
 sync::segment::tests::invalidate_entries_if	missing	generics.rust_type
 sync::segment::tests::max_capacity_zero	passes
-sync::segment::tests::non_power_of_two_segments	missing	lifetime.bound_sized
-sync::segment::tests::test_debug_format	missing	trait.debug
-sync::segment::tests::test_iter	missing	type.std.arc.value
-sync::segment::tests::test_iter_multi_threads	missing	type.std.arc.value
+sync::segment::tests::non_power_of_two_segments	passes
+sync::segment::tests::test_debug_format	missing	generics.bound.more_than_type
+sync::segment::tests::test_iter	missing	generics.rust_type
+sync::segment::tests::test_iter_multi_threads	missing	generics.rust_type
 tests/entry_api_sync.rs - test_cache_get_with	missing	generics.rust_type
 tests/entry_api_sync.rs - test_cache_optionally_get_with	missing	generics.rust_type
 tests/entry_api_sync.rs - test_cache_try_get_with	missing	result.error.arc_of_element

@@ -17,22 +17,10 @@ pub use std::iter::{DoubleEndedIterator, ExactSizeIterator, Extend, FromIterator
 pub trait ByHand: Sized {
     type Item;
 
-    /// `Extend`, from an iterator that asks `next`: after a `None`, others may come.
-    ///
-    /// By hand: iterator-parameters.
-    fn extend_from(&mut self, next: impl FnMut() -> Option<Self::Item>);
     /// `insert_many`, from an iterator that asks `next`, and says that there are at least `hint`.
     ///
     /// By hand: iterator-parameters.
     fn insert_many_hinted(&mut self, index: usize, hint: usize, next: impl FnMut() -> Option<Self::Item>);
-    /// `drain_filter`, and everything that it gives.
-    ///
-    /// By hand: closure-in-type.
-    fn drain_filter_all(&mut self, filter: impl FnMut(&mut Self::Item) -> bool) -> Vec<Self::Item>;
-    /// That of the slice which a `SmallVec` is, too.
-    ///
-    /// By hand: deref-methods.
-    fn get(&self, index: usize) -> Option<&Self::Item>;
 }
 
 /// An iterator of a function, which also says what it is told to say about how many there are.
@@ -54,40 +42,40 @@ impl<T, F: FnMut() -> Option<T>> Iterator for Hinted<F> {
 impl<A: Array> ByHand for upstream::SmallVec<A> {
     type Item = A::Item;
 
-    fn extend_from(&mut self, next: impl FnMut() -> Option<A::Item>) {
-        self.extend(std::iter::from_fn(next))
-    }
     fn insert_many_hinted(&mut self, index: usize, hint: usize, next: impl FnMut() -> Option<A::Item>) {
         self.insert_many(index, Hinted { next, hint })
     }
-    fn drain_filter_all(&mut self, filter: impl FnMut(&mut A::Item) -> bool) -> Vec<A::Item> {
-        self.drain_filter(filter).collect()
-    }
-    fn get(&self, index: usize) -> Option<&A::Item> {
-        self.as_slice().get(index)
-    }
 }
 
+/// An iterator that is asked for one after the other, where a list would do as well: `extend_asked`.
+#[cfg_attr(blood, blood::expose(methods = []))]
+pub type Asked<T: PartialEq> = Box<dyn Iterator<Item = T>>;
+
+/// The closure of a `DrainFilter`.
+type Filter<'a, T> = Box<dyn FnMut(&mut T) -> bool + 'a>;
+
 macro_rules! vecs {
-    ($($inline:literal $vec:ident $into_iter:ident $drain:ident)*) => {$(
-        #[cfg_attr(blood, blood::expose(traits = [ByHand, IntoIterator, From, FromIterator, Extend]))]
+    ($($inline:literal $vec:ident $into_iter:ident $drain:ident $filter:ident)*) => {$(
+        #[cfg_attr(blood, blood::expose(methods = [.., from_const_with_len_unchecked], traits = [ByHand, IntoIterator, From, FromIterator, Extend], with = [get(I = usize), extend(iter = _), extend(iter = Asked)]))]
         pub type $vec<T: PartialEq> = upstream::SmallVec<[T; $inline]>;
         #[cfg_attr(blood, blood::expose(traits = [DoubleEndedIterator, ExactSizeIterator]))]
         pub type $into_iter<T: PartialEq> = upstream::IntoIter<[T; $inline]>;
         #[cfg_attr(blood, blood::expose(traits = [DoubleEndedIterator, ExactSizeIterator]))]
         pub type $drain<'a, T: PartialEq> = upstream::Drain<'a, [T; $inline]>;
+        #[cfg_attr(blood, blood::expose)]
+        pub type $filter<'a, T: PartialEq> = upstream::DrainFilter<'a, [T; $inline], Filter<'a, T>>;
     )*};
 }
 
 vecs! {
-    0 SmallVec0 IntoIter0 Drain0
-    1 SmallVec1 IntoIter1 Drain1
-    2 SmallVec2 IntoIter2 Drain2
-    3 SmallVec3 IntoIter3 Drain3
-    4 SmallVec4 IntoIter4 Drain4
-    5 SmallVec5 IntoIter5 Drain5
-    8 SmallVec8 IntoIter8 Drain8
-    16 SmallVec16 IntoIter16 Drain16
+    0 SmallVec0 IntoIter0 Drain0 DrainFilter0
+    1 SmallVec1 IntoIter1 Drain1 DrainFilter1
+    2 SmallVec2 IntoIter2 Drain2 DrainFilter2
+    3 SmallVec3 IntoIter3 Drain3 DrainFilter3
+    4 SmallVec4 IntoIter4 Drain4 DrainFilter4
+    5 SmallVec5 IntoIter5 Drain5 DrainFilter5
+    8 SmallVec8 IntoIter8 Drain8 DrainFilter8
+    16 SmallVec16 IntoIter16 Drain16 DrainFilter16
 }
 
 #[cfg_attr(blood, blood::expose(methods = [from_vec, len, as_slice]))]
@@ -101,28 +89,34 @@ pub type SmallVec987<T: PartialEq> = upstream::SmallVec<[T; 987]>;
 
 /// What is there only for some types of elements needs a type of Rust's for them.
 macro_rules! of_numbers {
-    ($($of:ty, $inline:literal $vec:ident)*) => {$(
-        #[cfg_attr(blood, blood::expose(traits = [ByHand, FromIterator, ExtendFromSlice], methods = [
+    ($($of:ty, $inline:literal $vec:ident $filter:ident)*) => {$(
+        #[cfg_attr(blood, blood::expose(traits = [ByHand, FromIterator, Extend, ExtendFromSlice], methods = [
             new, from_slice, from_vec, from_iter, push, pop, remove, len, is_empty, spilled, as_slice, capacity, retain,
-            dedup, resize, insert_from_slice, extend_from_slice, extend_from_slice_, drain_filter_all, extend_from,
+            dedup, resize, insert_from_slice, extend_from_slice, extend_from_slice_, drain_filter, extend,
             from_buf, from_buf_and_len,
         ]))]
         pub type $vec = upstream::SmallVec<[$of; $inline]>;
+        #[cfg_attr(blood, blood::expose)]
+        pub type $filter<'a> = upstream::DrainFilter<'a, [$of; $inline], Filter<'a, $of>>;
     )*};
 }
 
 of_numbers! {
-    u8, 8 U8s8
-    i32, 3 I32s3
-    i32, 5 I32s5
-    i32, 8 I32s8
-    i32, 16 I32s16
+    u8, 8 U8s8 DrainFilterU8s8
+    i32, 3 I32s3 DrainFilterI32s3
+    i32, 5 I32s5 DrainFilterI32s5
+    i32, 8 I32s8 DrainFilterI32s8
+    i32, 16 I32s16 DrainFilterI32s16
 }
 
 #[cfg_attr(blood, blood::expose(traits = [Write, ByHand, FromIterator, Extend]))]
 pub type U8s2 = upstream::SmallVec<[u8; 2]>;
+#[cfg_attr(blood, blood::expose)]
+pub type DrainFilterU8s2<'a> = upstream::DrainFilter<'a, [u8; 2], Filter<'a, u8>>;
 #[cfg_attr(blood, blood::expose(traits = [IntoIterator, ByHand, From, FromIterator, Extend, AsRef, Borrow]))]
 pub type U32s2 = upstream::SmallVec<[u32; 2]>;
+#[cfg_attr(blood, blood::expose)]
+pub type DrainFilterU32s2<'a> = upstream::DrainFilter<'a, [u32; 2], Filter<'a, u32>>;
 #[cfg_attr(blood, blood::expose(traits = [DoubleEndedIterator, ExactSizeIterator]))]
 pub type IntoU32s2 = upstream::IntoIter<[u32; 2]>;
 #[cfg_attr(blood, blood::expose(traits = [DoubleEndedIterator, ExactSizeIterator]))]
@@ -146,12 +140,6 @@ impl Format for I32s2 {
     fn from_bincode(bytes: &[u8]) -> Result<Self, bincode::Error> {
         bincode::deserialize(bytes)
     }
-}
-
-/// By hand: clone-from.
-#[cfg_attr(blood, blood::visible)]
-pub fn clone_from<T: PartialEq + Clone>(to: &mut SmallVec2<T>, from: &SmallVec2<T>) {
-    Clone::clone_from(to, from)
 }
 
 /// `append` of one with another number of inline elements.

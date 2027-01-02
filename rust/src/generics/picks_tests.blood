@@ -1,0 +1,107 @@
+/// What the mark says a parameter is: a type of Rust, a tuple, the length of an array.
+namespace rust_tests.generics
+
+priv fn nothing_in(mut slot: rust.TickSlot) needs { rust.Rust } {
+    match slot.take() {
+        .Some(tick) => { tick.release(); assert false }
+        .None => ()
+    }
+}
+
+test "a type of Rust in generic code of another crate" {
+    provide { rust.Rust } {
+        let ticks = rust.Ticks.new()
+        let empty: rust.TickSlot = rust.no_value_tick()
+        nothing_in(mut empty)
+        empty.release()
+        let full: rust.TickSlot = rust.with_value_tick(ticks.tick(3))
+        assert ticks.alive() == 1
+        let assert .Some(tick) = full.take()
+        assert tick.at() == 3 && ticks.alive() == 1
+        nothing_in(mut full)
+        tick.release()
+        assert ticks.alive() == 0
+        full.release()
+
+        // What is still inside ends with its owner, once.
+        let last = rust.with_value_tick(ticks.tick(4))
+        assert ticks.alive() == 1
+        last.release()
+        assert ticks.alive() == 0
+
+        // Rust drops the one that it does not give back.
+        let greater = rust.greater(ticks.tick(5), ticks.tick(9))
+        assert greater.at() == 9 && ticks.alive() == 1
+        greater.release()
+        assert ticks.alive() == 0
+        ticks.release()
+    }
+}
+
+test "the same function for a value of Blood" {
+    provide { rust.Rust } {
+        let none = rust.no_value<str>()
+        assert none.take() is .None
+        none.release()
+        let some = rust.with_value<Vec<str>>(["a", "b"])
+        assert some.take() == .Some(["a", "b"]) && some.take() is .None
+        some.release()
+    }
+}
+
+test "tuples that the mark picks" {
+    provide { rust.Rust } {
+        let module = rust.WasmModule.new<str>("state")
+        assert module.call_u32_string((2, 40)) == (2, "[2, 40]")
+        assert module.call_unit_u32(()) == 0
+        assert module.call_u32_string_u32((2, "four")) == 6
+        module.call_unit((1, 2))
+        assert module.call_all([(1, "a"), (7, "")]) == [(2, "[1, 1]"), (2, "[7, 0]")]
+        assert module.call_with(.Some((5, "five"))) { move pair => (pair.0 + 1, "${pair.1}!") } == .Some((3, "[5, 4]!"))
+        assert module.call_with(.None) { move pair => pair } is .None
+        module.release()
+    }
+}
+
+test "an impl for arrays of any length" {
+    provide { rust.Rust } {
+        let none = rust.FewOf.from_0<str>()
+        assert none.count() == 0
+        none.release()
+        let two = rust.FewOf.from_2<str>(["a", "b"])
+        assert two.count() == 2 && two.last() == .Some("b") && two.count() == 1
+        two.release()
+        let three = rust.FewOf.from_3<u64>([1, 2, 3])
+        assert three.last() == .Some(3) && three.count() == 2
+        three.release()
+        let list = rust.FewOf.from<str>(["a", "b", "c", "d"])
+        assert list.count() == 4
+        list.release()
+    }
+}
+
+test "a parameter of the method with the name of one of its type" {
+    provide { rust.Rust } {
+        let both: rust.Both<str> = rust.both_new()
+        assert both.put("a", 7u64) == (1, 7)
+        assert both.put("b", ["x"]) == (2, ["x"])
+        assert both.count_of(3u8, [3, 4, 3]) == 4
+        both.release()
+    }
+}
+
+test "a slice of Blood's values for a trait that is solved from what it gets" {
+    provide { rust.Rust } {
+        let few = match try rust.FewOf.try_from<str>(["a", "b"]) {
+            .Ok(few) => few
+            .Err(_) => rust.FewOf.from_0<str>()
+        }
+        assert few.count() == 2
+        assert few.last() == .Some("b")
+        few.release()
+        match try rust.FewOf.try_from<u64>([1, 2, 3, 4]) {
+            .Ok(few) => { few.release(); assert false }
+            .Err(why) => assert why.message == "4 are not few"
+        }
+    }
+}

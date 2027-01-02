@@ -1,7 +1,7 @@
 //! Which closures Rust may keep: those with a bound that lets them outlive the call or leave the thread, and those in a pointer
 //! that owns them.
 
-use super::Kept;
+use super::{Copies, Kept};
 use crate::erased::Parameter;
 use crate::reasons;
 use crate::subset::{Collector, Shape};
@@ -9,37 +9,40 @@ use crate::wrappers::takes;
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, ClosureKind, Ty};
-use rustc_span::{Symbol, sym};
+use rustc_span::sym;
 
 impl<'tcx> Collector<'_, 'tcx> {
-    /// What Rust may do with the closure of the type parameter `name`, by its bounds. `None`: it is lent.
+    /// What Rust may do with the closure of a type parameter, by its bounds. `None`: it is lent.
     pub fn kept_by_bounds(
         &self,
-        name: Symbol,
         kind: ClosureKind,
         traits: &[DefId],
         has_lifetime: bool,
-    ) -> Result<Option<Kept>, String> {
+    ) -> Option<Kept> {
         let mut kept = has_lifetime.then(Kept::default);
         traits.iter().for_each(|item| self.keep(&mut kept, *item));
-        let has = |item| traits.iter().any(|of| self.tcx.is_lang_item(*of, item));
         if let Some(kept) = &mut kept {
-            if has(LangItem::Copy) || has(LangItem::Clone) && kind != ClosureKind::Fn {
-                return Err(format!(
-                    "`{name}` is a closure that Rust may keep and copy, and Blood's state for one exists once: \
-                     only a `Fn() + Clone` can share it"
-                ));
-            }
-            kept.clone = has(LangItem::Clone);
-            // Two of them can run at once if one of them can go to another thread.
-            kept.sync |= kept.clone && kept.send;
+            kept.copies = self.copies_by_bounds(traits);
+            // Two of them can run at once if one of them can go to another thread. Those that change the state take turns.
+            kept.sync |= kept.copies != Copies::None && kept.send && kind != ClosureKind::FnMut;
         }
-        Ok(kept)
+        kept
+    }
+
+    /// How Rust can make more of a closure with these bounds.
+    pub fn copies_by_bounds(&self, traits: &[DefId]) -> Copies {
+        let has = |item| traits.iter().any(|of| self.tcx.is_lang_item(*of, item));
+        match () {
+            _ if has(LangItem::Copy) => Copies::Copied,
+            _ if has(LangItem::Clone) => Copies::Cloned,
+            _ => Copies::None,
+        }
     }
 
     /// The same for a `dyn` with these auto traits, which the parameter takes as `ty`.
     pub fn kept_by_type(&self, ty: Ty<'tcx>, traits: impl Iterator<Item = DefId>) -> Option<Kept> {
-        let mut kept = (!ty.is_ref()).then(Kept::default);
+        let is_lent = matches!(ty.kind(), ty::Ref(lifetime, ..) if !lifetime.is_static());
+        let mut kept = (!is_lent).then(Kept::default);
         traits.for_each(|item| self.keep(&mut kept, item));
         kept
     }
@@ -82,7 +85,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         for (name, shape) in parameters {
             let Shape::Closure(closure) = shape else { continue };
             let gets = |p| closure.parameters.iter().any(|given| takes(&given.shape, p));
-            let made = elements.iter().enumerate().find(|(p, element)| element.is_made() && gets(*p));
+            let made = elements.iter().enumerate().find(|(p, element)| element.is_made() && !element.is_apart && gets(*p));
             if let (Some(_), Some((_, element))) = (closure.kept, made) {
                 return Err(reasons::kept_and_made(&element.name, name));
             }

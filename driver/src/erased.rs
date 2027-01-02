@@ -15,21 +15,23 @@
 //! - Every value brings the function for its type. It has what the parameter's bounds ask for, so each method only
 //!   gets to Blood if the values in the container are known to have what it needs: [`needs_of`].
 //! - Whatever tells types apart at run time would take a value of one type for one of another. [`crate::told_apart`]
-//!   sees to it that nothing in the library does.
+//!   sees to it that nothing in the library does, unless the crate asks for types that are told apart: [`crate::kinds::apart`].
 //! - Blood checks the types that Rust cannot see: `Queue<str>` and `Queue<u64>` are two types there.
 
 mod bounds;
+mod implemented;
 mod matched;
 mod names;
 mod needs;
 mod stand;
 
-pub use self::bounds::{BROUGHT, MADE, MOST_MADE, has_texts, implied, is_of_bare_serde, is_of_serde, known, spelled};
+pub use self::bounds::{BROUGHT, GIVEN, MOST_MADE, OWN_IMPL, has_texts, implied, is_made_by, is_of_bare_serde, is_of_serde, known, spelled};
+pub use self::implemented::implements;
 pub use self::matched::{differs_in_copy, matched};
 pub use self::names::{named, named_in_call, new_in, new_parameters, readable, simple, taken};
-pub use self::needs::{Needs, holds, needs_of, shows_values, written};
-pub use self::stand::{
-    arguments, is_added, is_copy, is_value, parameter, path, path_of_size, sizes, stand_in, unknown_type,
+pub use self::needs::{Needs, holds, holds_for_closure, needs, needs_of, shows_values, written};
+pub use self::stand::{forget_module, is_module, module, 
+    arguments, asked, choices, is_added, is_asked, is_bits, is_copy, is_value, parameter, path, path_of_any_size, path_of_asked, path_of_number, path_of_size, is_told_apart, stand_in, unknown_type,
 };
 pub use crate::kinds::element::{declared::declared, runtime::SOURCE};
 
@@ -49,12 +51,18 @@ pub struct Parameter {
     pub needs: BTreeSet<&'static str>,
     /// Whether the numbers that the crate asks for stand for themselves here: see [`crate::kinds::exact::settle`].
     pub is_exact: bool,
+    /// Whether the types that it can be are told apart: see [`crate::kinds::apart`].
+    pub is_apart: bool,
+    /// Whether they cannot: see [`bounds::OWN_IMPL`].
+    pub is_never_exact: bool,
+    /// Whether Blood gives values of it that nothing comes with: see [`bounds::GIVEN`].
+    pub is_given: bool,
 }
 
 impl Parameter {
-    /// Whether Rust may make a value for it by itself.
+    /// Whether Rust may make a value for it by itself, or ask something of its type.
     pub fn is_made(&self) -> bool {
-        MADE.iter().any(|need| self.needs.contains(need))
+        self.is_given || self.needs.iter().any(|need| is_made_by(need))
     }
 
     pub fn uses_serde(&self) -> bool {

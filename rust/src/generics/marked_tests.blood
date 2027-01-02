@@ -1,0 +1,50 @@
+/// Generic types with a mark of their own, and no `pub type`.
+namespace rust_tests.generics
+
+priv const TEXT: str = "a text that is too long to be kept in the handle itself"
+
+test "a generic type with a mark of its own" {
+    provide { rust.Rust } {
+        let line = rust.Stretch.new<str>()
+        line.add(TEXT.clone())
+        line.add("b")
+        assert line.first() is .Some(first) && first == TEXT
+        let walk = line.walk()
+        assert walk.next() is .Some(one) && one == TEXT
+        assert walk.next() is .Some(two) && two == "b"
+        assert walk.next() == .None
+        walk.release()
+        if move line.first_mut() is .Some(first) { first.with({ mut first => first.push("!") }) }
+        let twin = line.duplicate()
+        assert line.take() == .Some("b") && line.take() == .Some("$TEXT!") && line.take() == .None
+        line.release()
+        let lengths = (move twin).each({ move text => text.len() })
+        assert lengths.take() == .Some(1) && lengths.take() == .Some(TEXT.len() + 1)
+        lengths.release()
+    }
+}
+
+test "a generic type with a mark of its own and a bound" {
+    provide { rust.Rust } {
+        let ledger = rust.Almanac.new<str, Vec<u64>>()
+        assert ledger.note("b", [1, 2]) == .None && ledger.note(TEXT.clone(), [3]) == .None
+        assert ledger.note("b", [4]) == .Some([1, 2])
+        assert ledger.read("b") is .Some(all) && all == [4]
+        assert ledger.read("c") == .None
+        let keys = (move ledger).into_keys()
+        assert keys.take() == .Some("b") && keys.take() == .Some(TEXT.clone()) && keys.take() == .None
+        keys.release()
+    }
+}
+
+test "a generic type with public parts and one for a known type" {
+    provide { rust.Rust } {
+        let switched = rust.switched(rust.Couple { left: 1u64, right: TEXT.clone() })
+        assert switched.left == TEXT && switched.right == 1
+        let counts = rust.Counts.new()
+        counts.add(3)
+        counts.add(4)
+        assert rust.counts_sum(counts) == 7
+        counts.release()
+    }
+}

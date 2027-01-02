@@ -1,0 +1,26 @@
+/// What Blood must refuse of borrows of borrows: items of `rust/bridge/src/lend/twice.rs`.
+namespace refused_rust.twice
+
+fn text_is_gone(mut text: str) -> u64 needs { rust.Rust } {
+    let first = rust.twice_first(text)
+    text.push("!") // refused: live_view
+    first.len()
+}
+
+fn label_is_gone(move one: rust.Crate, move two: rust.Crate) -> u64 needs { rust.Rust } {
+    let label = rust.twice_objects(one, .Some(two.as_ref()))
+    two.release() // refused: live_view
+    let len = label.len()
+    one.release()
+    len
+}
+
+fn text_escapes() -> view str needs { rust.Rust } {
+    let text = "a b"
+    rust.twice_first(text) // refused: view_escapes
+}
+
+fn object_is_gone(move one: rust.Crate) -> str needs { rust.Rust } {
+    one.release()
+    rust.label_if(.Some(one.as_ref())) // refused: use_after_move
+}

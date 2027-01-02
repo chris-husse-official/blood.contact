@@ -12,6 +12,10 @@ use rustc_middle::ty::{self, Ty, TypingEnv};
 /// An array of more words than this crosses as a stream.
 const ARRAY_WORDS: u64 = 32;
 
+/// As many elements as an array in a stream may have that are no numbers: Blood makes one of those only with an expression for each
+/// of them, and the compiler has to read all that.
+const LISTED: u64 = 8192;
+
 impl<'tcx> Collector<'_, 'tcx> {
     /// How many an array has whose elements cross one by one: as arguments of their own, or as the parts of a tuple.
     pub fn several(&self, ty: Ty<'tcx>) -> Option<usize> {
@@ -51,11 +55,12 @@ pub fn look<'tcx>(
 ) -> Result<Data, NotData<'tcx>> {
     let Some(len) = c.array_len(len) else { return Err(NotData::of(ty, UNSUPPORTED)) };
     let of = c.look(of, added)?;
-    if len == 0 {
-        return Err(NotData::of(ty, "is empty, and Blood has no such array"));
+    if of.has_object() {
+        // Alone it would be a tuple: see [`Collector::several`].
+        return Err(NotData::of(ty, "is an array of objects: use a `Vec`"));
     }
-    if len > 32 && !matches!(of, Data::Scalar(name) if !is_loose(name)) {
-        return Err(NotData::of(ty, reasons::advised("is a long array of things that are no numbers: use a `Vec`")));
+    if len > LISTED && !matches!(of, Data::Scalar(name) if !is_loose(name)) {
+        return Err(NotData::of(ty, reasons::advised("is an array of more than 8192 things that are no numbers: use a `Vec`")));
     }
     Ok(Data::Array(Box::new(of), len))
 }
@@ -70,25 +75,26 @@ pub fn shape<'tcx>(c: &Collector<'_, 'tcx>, ty: Ty<'tcx>, of: Ty<'tcx>) -> Resul
 /// One with `len` elements that are no data.
 pub fn result<'tcx>(
     c: &Collector<'_, 'tcx>,
-    ty: Ty<'tcx>,
     of: Ty<'tcx>,
     len: usize,
 ) -> Result<Shape, Refusal<'tcx>> {
-    let shape = c.result(of)?;
-    let some = shape.optional().unwrap_or(&shape);
-    let of_objects = shape.lent_mut().is_some() && len > 1;
-    if of_objects || matches!(some, Shape::Nested(_)) {
-        return Err(Refusal::of(ty, format!("holds a `{of}`, which can be no part of an array for Blood")));
-    }
-    Ok(plain_parts(PlainKind::Several, vec![shape; len]))
+    Ok(plain_parts(PlainKind::Several, vec![c.result(of)?; len]))
 }
 
-/// A signature with an argument for each element of an array that cannot cross as a whole.
+/// A signature with an argument for each element of an array, and for each part of a tuple, that cannot cross as a whole.
 pub struct OneByOne<'tcx> {
     pub signature: ty::FnSig<'tcx>,
     pub names: Vec<String>,
-    /// Where the arguments for an array begin, and how many it has.
-    pub arrays: Vec<(usize, usize)>,
+    pub joined: Vec<Joined>,
+}
+
+/// Arguments that are one for Rust.
+#[derive(Clone)]
+pub struct Joined {
+    /// Which one is the first, and how many there are.
+    pub at: usize,
+    pub len: usize,
+    pub is_tuple: bool,
 }
 
 pub fn one_by_one<'tcx>(
@@ -96,23 +102,28 @@ pub fn one_by_one<'tcx>(
     signature: ty::FnSig<'tcx>,
     names: Vec<String>,
 ) -> OneByOne<'tcx> {
-    let (mut types, mut all, mut arrays) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut types, mut all, mut joined) = (Vec::new(), Vec::new(), Vec::new());
     for (ty, name) in signature.inputs().iter().zip(names) {
-        if let ty::Array(of, _) = *ty.kind()
-            && let Some(len) = c.several(*ty)
-            && c.parameter(*ty).is_err()
-            && c.parameter(of).is_ok()
-        {
-            arrays.push((types.len(), len));
-            types.extend((0..len).map(|_| of));
-            let named = |i| if len == 1 { name.clone() } else { format!("{name}_{i}") };
-            all.extend((0..len).map(named));
-        } else {
+        let parts = match *ty.kind() {
+            ty::Array(of, _) => c.several(*ty).map(|len| vec![of; len]),
+            ty::Tuple(parts) => Some(parts.to_vec()).filter(|parts| TUPLES.contains(&parts.len())),
+            _ => None,
+        };
+        // A borrow in it is one of an argument then, so that Blood sees for how long.
+        // Of an empty one there is no argument.
+        let parts = parts.filter(|parts| (parts.is_empty() || c.parameter(*ty).is_err()) && parts.iter().all(|part| c.parameter(*part).is_ok()));
+        let Some(parts) = parts else {
             types.push(*ty);
             all.push(name);
-        }
+            continue;
+        };
+        let len = parts.len();
+        joined.push(Joined { at: types.len(), len, is_tuple: matches!(ty.kind(), ty::Tuple(_)) });
+        types.extend(parts);
+        let named = |i| if len == 1 { name.clone() } else { format!("{name}_{i}") };
+        all.extend((0..len).map(named));
     }
     types.push(signature.output());
     let signature = ty::FnSig { inputs_and_output: c.tcx.mk_type_list(&types), ..signature };
-    OneByOne { signature, names: all, arrays }
+    OneByOne { signature, names: all, joined }
 }

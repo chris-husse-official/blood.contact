@@ -1,7 +1,0 @@
-// missing: type.tuple.object.param
-namespace ratatui_tests.core
-
-// Differs: the constants of `Modifier` come from `Modifier::from_name`.
-test "ratatui_core::style::tests::from_modifier_modifier" { provide { ratatui.Rust } {
-    assert ratatui.prelude.Style.from_modifier_modifier((ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("ITALIC")), ratatui_tests.rstyle_modifier("DIM"))).eq(ratatui.prelude.Style.new().add_modifier(ratatui_tests.rstyle_modifier("BOLD")).add_modifier(ratatui_tests.rstyle_modifier("ITALIC")).remove_modifier(ratatui_tests.rstyle_modifier("DIM")))
-} }

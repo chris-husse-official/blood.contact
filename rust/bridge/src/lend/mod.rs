@@ -1,16 +1,40 @@
 //! What borrows look like at their edges: references to objects, results that borrow from several parameters,
 //! `Option`s of borrows, and an iterator over references.
 
+mod back;
+mod behind;
+mod changed_place;
+mod changed_value;
+mod failed;
+mod forever;
+mod generic;
+mod given;
+mod open;
+mod picked;
 mod small;
+mod stored;
 mod texts;
+mod twice;
 mod wide;
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
+pub use back::*;
+pub use behind::*;
+pub use changed_place::*;
+pub use changed_value::*;
+pub use failed::*;
+pub use forever::*;
+pub use generic::*;
+pub use given::*;
+pub use open::*;
+pub use picked::*;
 pub use small::*;
+pub use stored::*;
 pub use texts::*;
+pub use twice::*;
 pub use wide::*;
 
 #[cfg_attr(blood, blood::visible)]
@@ -316,4 +340,10 @@ pub fn rest_of<'t>(walk: Option<Walk<'t>>) -> Option<&'t LendTree> {
 pub fn next_of<'t>(skip: u64, walk: Option<Walk<'t>>, other: Option<Walk<'_>>) -> Option<&'t LendTree> {
     drop(other);
     walk?.nth(skip as usize)
+}
+
+/// A `&mut` that is no `self`.
+#[cfg_attr(blood, blood::visible)]
+pub fn add_kid(tree: &mut LendTree, name: &str) {
+    tree.push(LendTree::new(name, &[]));
 }

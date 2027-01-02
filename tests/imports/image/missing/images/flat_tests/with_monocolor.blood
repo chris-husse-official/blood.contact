@@ -1,4 +1,4 @@
-// missing: type.struct.generic.public
+// missing: generics.rust_type
 namespace image_tests.images
 
 test "src/images/flat.rs - images::flat::FlatSamples<&'buf[Subpixel]>::with_monocolor (line 951)" { provide { image.Rust } {

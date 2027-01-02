@@ -11,7 +11,7 @@ priv fn send_rope(there: std.sync.Channel<ropey.Rope>, move rope: ropey.Rope) ne
 test "tests/clone_rope_to_thread.rs - clone_rope_to_thread" {
     provide { ropey.Rust, std.tasks.PoolTasks } {
         // needs threads
-        let rope1 = ropey.Rope.from_str(ropey.test_file("test_text.txt"))
+        let rope1 = ropey.Rope.from_str(ropey.TEST_TEXT())
         defer rope1.release()
         let rope2 = rope1.duplicate()
 

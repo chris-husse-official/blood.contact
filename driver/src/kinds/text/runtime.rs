@@ -11,7 +11,7 @@ pub const STREAM: &str = r#"
             }
         }
 
-        impl Data for rt::borrow::Cow<'static, str> {
+        impl Data for rt::borrow::Cow<'_, str> {
             fn put(&self, to: &mut Parcel) {
                 to.text(self);
             }

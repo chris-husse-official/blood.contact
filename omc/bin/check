@@ -11,14 +11,14 @@ if (($#)); then exec just "$@"; fi
 # The code on the website and the text beside it, before anything that takes long.
 just site-check
 omc/bin/build
-# One gate at a time over all worktrees: some tests have time limits, and two gates at once break them.
-logs=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/logs
+# Two at a time over all worktrees, and none beside `verify`, which has tests with time limits. Most of the time a few long
+# processes are what is left, so two share the cores well.
+logs="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/logs"
 mkdir -p "$logs"
-exec {gate}> "$logs/.gate-lock"
-flock "$gate"
+exec {one}> "$logs/.check-lock-1" {two}> "$logs/.check-lock-2" {gate}> "$logs/.gate-lock"
+until flock -n "$one" || flock -n "$two"; do sleep 1; done
+flock -s "$gate"
 start=$(date +%s)
-# What the build has made need not be made again by the tests of the driver.
-export BLOOD_BUILT=1
 nice -n 10 just driver-tests & tests=$!
 status=0
 { just test && just _ratchet; } || status=1

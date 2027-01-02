@@ -9,6 +9,8 @@ use std::path::Path;
 const FILE: &str = "features.toml";
 const RATCHET: &str = "features.ratchet";
 const MISSING: &str = "rust/missing";
+/// Uses in Blood that the compiler has to refuse, each with `// refused: <code>` behind it.
+const REFUSED: &str = "rust/refused/";
 
 /// In their order: a feature may only go up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -46,8 +48,8 @@ impl Status {
     }
 }
 
-const KEYS: [&str; 11] =
-    ["rust", "status", "out", "part_of", "why", "needs", "test", "driver", "blood", "crates", "issue"];
+const KEYS: [&str; 12] =
+    ["rust", "status", "out", "part_of", "why", "needs", "import", "test", "driver", "blood", "crates", "issue"];
 
 struct Features {
     tables: Vec<Table>,
@@ -75,6 +77,9 @@ pub fn check(root: &Path) -> Result<String, Vec<String>> {
             }
         }
         let status = features.status.get(id).copied();
+        if t.text("import").is_some() && status != Some(Status::Yes) {
+            error("says what an import has not, and only what is `yes` needs that".into());
+        }
         match (status, t.text("test")) {
             (Some(Status::Yes), None) if t.text("status").is_some() => {
                 error("is `yes` without a `test`. Without one it is `unknown`".into());
@@ -83,6 +88,9 @@ pub fn check(root: &Path) -> Result<String, Vec<String>> {
             (_, Some(link)) => {
                 if let Err(why) = exists(root, link, &mut tests) {
                     error(why);
+                }
+                if link.starts_with(REFUSED) && matches!(status, Some(Status::Yes | Status::Unknown)) {
+                    error("has a refused use as its test, so it is `no` or `never`".into());
                 }
                 if let Some(file) = link.strip_prefix(&format!("{MISSING}/")) {
                     linked.insert(file.to_string());
@@ -135,11 +143,13 @@ pub fn find(root: &Path, words: &[&str]) -> Result<String, Vec<String>> {
     Ok(said.join("\n"))
 }
 
-/// Every feature, and whether it works.
+/// Every feature, and whether it works in an import: what needs a mark does not, as nobody writes one there.
 pub fn works(root: &Path) -> Result<BTreeMap<String, bool>, Vec<String>> {
     let features = read(root)?;
-    let works = |id| features.status.get(id) == Some(&Status::Yes);
-    Ok(features.tables.iter().map(|t| (t.name.clone(), works(&t.name))).collect())
+    let works = |t: &Table| {
+        features.status.get(&t.name) == Some(&Status::Yes) && t.text("needs").is_none() && t.text("import").is_none()
+    };
+    Ok(features.tables.iter().map(|t| (t.name.clone(), works(t))).collect())
 }
 
 fn read(root: &Path) -> Result<Features, Vec<String>> {
@@ -228,6 +238,13 @@ fn exists(
 
 fn names(root: &Path, file: &str) -> Result<Vec<String>, String> {
     let path = root.join(file);
+    if file.starts_with(REFUSED) {
+        let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+        return Ok(text
+            .lines()
+            .filter_map(|l| Some(l.split_once(" // refused:")?.0.trim().into()))
+            .collect());
+    }
     if file.ends_with(".blood") {
         let all = blood::tests(path.parent().unwrap())?;
         return Ok(all
@@ -366,6 +383,26 @@ mod tests {
         check(&dir).unwrap();
         write(format!("{}{}", yes("a", ""), yes("b", "")));
         check(&dir).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_refused_use_shows_what_does_not_work() {
+        let text = "fn f() {\n    a == b // refused: type_mismatch\n    a.eq(b)\n}\n";
+        let link = |used: &str| format!("test = \"rust/refused/src/a.blood: {used}\"");
+        let dir = directory(
+            "refused_use",
+            &[(FILE, &no("a", &link("a == b"))), ("rust/refused/src/a.blood", text)],
+        );
+        check(&dir).unwrap();
+        assert!(std::fs::read_to_string(dir.join(RATCHET)).unwrap().contains("unproven 0"));
+        let fails = |toml: String, want: &str| {
+            std::fs::write(dir.join(FILE), toml).unwrap();
+            let errors = check(&dir).unwrap_err().concat();
+            assert!(errors.contains(want), "{errors}");
+        };
+        fails(no("a", &link("a.eq(b)")), "`a.eq(b)`, which is not in");
+        fails(yes("a", "").replace(TEST, &link("a == b")), "has a refused use as its test");
         std::fs::remove_dir_all(dir).unwrap();
     }
 

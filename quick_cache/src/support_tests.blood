@@ -31,7 +31,7 @@ pub fn held<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable + st
     }
 }
 
-pub fn weighted_held<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable + std.Storable, V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable, T: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move result: quick_cache.SyncWeightedEntryResult<K, V, T>) -> Held<K, V, T> needs { quick_cache.Rust } {
+pub fn weighted_held<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable + std.Storable, V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable, W: quick_cache.Weighter<K, V> + std.Clone + std.Portable + std.Shareable + std.Storable, T: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move result: quick_cache.SyncWeightedEntryResult<K, V, W, T>) -> Held<K, V, T> needs { quick_cache.Rust } {
     match result.variant() {
         .Retained(given) => .Retained(given)
         .Removed(key, value) => .Removed(key, value)
@@ -60,7 +60,7 @@ pub fn replaced<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable 
 }
 
 /// The guard and the old value in `EntryResult::Replaced`.
-pub fn weighted_replaced<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable + std.Storable, V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable, T: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move result: quick_cache.SyncWeightedEntryResult<K, V, T>) -> Option<(quick_cache.SyncWeightedGuard<K, V>, V)> needs { quick_cache.Rust } {
+pub fn weighted_replaced<K: std.Eq + std.Hash + std.Clone + std.Portable + std.Shareable + std.Storable, V: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable, W: quick_cache.Weighter<K, V> + std.Clone + std.Portable + std.Shareable + std.Storable, T: std.Eq + std.Clone + std.Portable + std.Shareable + std.Storable>(move result: quick_cache.SyncWeightedEntryResult<K, V, W, T>) -> Option<(quick_cache.SyncWeightedGuard<K, V, W>, V)> needs { quick_cache.Rust } {
     match result.variant() {
         .Replaced(guard, old) => .Some((guard, old))
         .Vacant(guard) => { guard.release(); .None }
@@ -82,7 +82,7 @@ pub fn is_removed(move result: quick_cache.SyncEntryResult<i32, i32, ()>, key: i
 pub fn is_timeout(move result: quick_cache.SyncEntryResult<i32, i32, i32>) -> bool needs { quick_cache.Rust } { held(move result) is .Timeout }
 
 /// `EntryAction::Retain(*v)`.
-pub fn retain(_k: i32, v: i32) -> (quick_cache.Action, Option<i32>) { (.Retain, .Some(v)) }
+pub fn retain(_k: i32, v: i32) -> quick_cache.EntryAction<i32> { .Retain(v) }
 
 /// Goes on when `all` tasks have come here.
 pub fn meet(there: Atomic<u64>, all: u64) needs { std.tasks.Tasks } {
@@ -107,32 +107,50 @@ pub fn never<V>() -> std.Result<V, str> {
 }
 
 /// Whether `get_ref_or_guard` found `value`.
-pub fn is_ref(move found: (Option<view u64>, Option<quick_cache.UnsyncGuard<u64, u64>>), value: u64) -> bool needs { quick_cache.Rust } {
-    let (there, guard) = move found
-    if move guard is .Some(guard) { guard.release() }
-    there == .Some(value)
+pub fn is_ref(move found: std.Result<view u64, quick_cache.UnsyncGuard<u64, u64>>, value: u64) -> bool needs { quick_cache.Rust } {
+    match move found { .Ok(there) => there == value, .Err(guard) => { guard.release(); false } }
 }
 
 /// The guard of `get_ref_or_guard`, which found nothing.
-pub fn no_ref(move found: (Option<view u64>, Option<quick_cache.UnsyncGuard<u64, u64>>)) -> quick_cache.UnsyncGuard<u64, u64> needs { std.test.Asserts } {
-    let (value, guard) = move found
-    assert value is .None
-    let assert .Some(guard) = move guard
+pub fn no_ref(move found: std.Result<view u64, quick_cache.UnsyncGuard<u64, u64>>) -> quick_cache.UnsyncGuard<u64, u64> needs { std.test.Asserts } {
+    let assert .Err(guard) = move found
     guard
 }
 
 /// What `get_mut_or_guard` found.
-pub fn mut_of(move found: (Option<quick_cache.UnsyncRefMut<u64, u64>>, Option<quick_cache.UnsyncGuard<u64, u64>>)) -> quick_cache.UnsyncRefMut<u64, u64> needs { quick_cache.Rust } {
-    let (value, guard) = move found
-    if move guard is .Some(guard) { guard.release() }
+pub fn mut_of(move found: std.Result<Option<quick_cache.UnsyncRefMut<u64, u64>>, quick_cache.UnsyncGuard<u64, u64>>) -> quick_cache.UnsyncRefMut<u64, u64> needs { quick_cache.Rust } {
+    let value: Option<quick_cache.UnsyncRefMut<u64, u64>> = match move found { .Ok(value) => value, .Err(guard) => { guard.release(); .None } }
     let assert .Some(value) = move value
     value
 }
 
 /// The guard of `get_mut_or_guard`, which found nothing.
-pub fn no_mut(move found: (Option<quick_cache.UnsyncRefMut<u64, u64>>, Option<quick_cache.UnsyncGuard<u64, u64>>)) -> quick_cache.UnsyncGuard<u64, u64> needs { quick_cache.Rust } {
-    let (value, guard) = move found
-    if move value is .Some(value) { value.release() }
+pub fn no_mut(move found: std.Result<Option<quick_cache.UnsyncRefMut<u64, u64>>, quick_cache.UnsyncGuard<u64, u64>>) -> quick_cache.UnsyncGuard<u64, u64> needs { quick_cache.Rust } {
+    let guard: Option<quick_cache.UnsyncGuard<u64, u64>> = match move found {
+        .Ok(value) => { if move value is .Some(value) { value.release() }; .None }
+        .Err(guard) => .Some(move guard)
+    }
     let assert .Some(guard) = move guard
     guard
+}
+
+/// The guard of `get_value_or_guard_async`, which found nothing.
+pub fn error(move found: std.Result<u64, quick_cache.SyncGuard<u64, u64>>) -> quick_cache.SyncGuard<u64, u64> needs { quick_cache.Rust } {
+    let assert .Err(guard) = move found
+    guard
+}
+
+/// Whether `get_value_or_guard_async` found `value`.
+pub fn is_found(move found: std.Result<u64, quick_cache.SyncGuard<u64, u64>>, value: u64) -> bool needs { quick_cache.Rust } {
+    match move found { .Ok(there) => there == value, .Err(guard) => { guard.release(); false } }
+}
+
+/// What the tests call `StringWeighter`.
+pub struct StringWeighter {}
+
+impl quick_cache.Weighter<u64, str> for StringWeighter {
+    fn weight(this: Self, key: view u64, val: view str) -> u64 {
+        // Be cautious about zero weights!
+        val.len()
+    }
 }
