@@ -80,6 +80,10 @@ async function art(){
  await view("#top");await becomes("hero: install for Linux",command,typed("commands.sh"));await tab("#top","windows");await becomes("hero: install for Windows",command,typed("install.ps1"));await sleep(900);await shot("t-hero-windows");
  check("hero: a link to the release",await js(`!!document.querySelector('#top a[href$="releases/tag/${RELEASE}"]')`));check("hero: the release is named",!(await js("document.documentElement.outerHTML")).includes("releases/latest"));check("no code that the release cannot run",!await js("!!document.querySelector('#import')||document.documentElement.outerHTML.includes('tutorial')"));
  // What nothing on the page changes is looked at once.
+ const squares=await js("document.querySelectorAll('#features a.map-dots span').length");check("features: a square for each",squares===MAP.all,squares);
+ const stamp=await js("document.querySelector('#features .bs-stamp').textContent");check("features: the numbers",stamp===`${MAP.works} of ${MAP.all}`,stamp);
+ const red=await js("document.querySelectorAll('#features a.map-dots span[data-is=y]').length");check("features: a red square for each that works",red===MAP.works,red);
+ const key=await js("[...document.querySelectorAll('#features .map-key .map-dots')].map(e=>e.textContent).join()");check("features: the key adds up",key.match(/\d+/g).reduce((a,b)=>a+ +b,0)===MAP.all,key);
  const crates=JSON.parse(await js("JSON.stringify([...document.querySelectorAll('#crates .crates li')].map(l=>l.textContent))"));
  check("crates: all of them",crates.join()===FACTS.crates.join(),crates.join());
  let was=(await text("#crates")).toLowerCase();check("crates: their number",was.startsWith(`${FACTS.crate_count} crates`),was);

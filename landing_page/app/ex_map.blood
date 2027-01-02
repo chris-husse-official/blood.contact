@@ -20,7 +20,7 @@ pub struct MapState {
     pub rows: Vec<MapRow>, pub tab: u32, pub query: str, pub spot: TabSpot, pub reduced: bool, pub muted: bool, pub raf_on: bool,
 }
 
-priv fn map_rows() -> Vec<MapRow> {
+pub fn map_rows() -> Vec<MapRow> {
     let out: Vec<MapRow> = []
     for line in MAP_DATA.split("¦") {
         let p = line.split("¶")
@@ -90,9 +90,9 @@ priv fn map_fits(s: MapState, r: MapRow, query: str) -> bool {
     query.is_empty() || r.words.contains(query)
 }
 
-priv fn map_count(s: MapState, state: str) -> u64 {
+pub fn map_count(rows: Vec<MapRow>, state: str) -> u64 {
     let n = 0u64
-    for r in s.rows { if r.state == state { n += 1 } }
+    for r in rows { if r.state == state { n += 1 } }
     n
 }
 
@@ -105,7 +105,7 @@ priv fn map_note(text: str, mut v: web.View<MapMsg>) {
     }
 }
 
-priv fn map_word(state: str) -> str {
+pub fn map_word(state: str) -> str {
     match state { "y" => "works", "n" => "not yet", "x" => "never", "u" => "not tried", "o" => "left out", _ => "" }
 }
 
@@ -140,7 +140,7 @@ pub fn map_draw(s: MapState, mut v: web.View<MapMsg>) {
                 v.on_scroll(.Scroll)
                 for i in 0u32..6 {
                     let active = i == s.tab
-                    let n = if i == 0u32 { 0u64 } else { map_count(s, MAP_KEYS[i.to_u64()]) }
+                    let n = if i == 0u32 { 0u64 } else { map_count(s.rows, MAP_KEYS[i.to_u64()]) }
                     v.button { v =>
                         v.type_attr("button"); v.role("tab"); v.aria("selected", if active { "true" } else { "false" })
                         if active { v.attr("data-current", "") }
