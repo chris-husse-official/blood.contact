@@ -3,11 +3,13 @@
 Run: python3 -I landing_page/tools/test_facts.py. It builds nothing.
 """
 import json
+import os
 import re
 import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
@@ -166,6 +168,13 @@ class Release(Repository):
                 self.stops(facts.release, "landing_page/release.toml")
         (self.root / "landing_page/release.toml").unlink()
         self.stops(facts.release, "landing_page/release.toml")
+
+    def test_the_tag_that_is_given(self):
+        with mock.patch.dict(os.environ, RELEASE="v1.2.3-rust.5"):
+            self.assertEqual(facts.release(self.root), "v1.2.3-rust.5")
+        for tag in ["latest", "v1.2.3; rm a", "v1.2.3\n"]:
+            with self.subTest(tag), mock.patch.dict(os.environ, RELEASE=tag):
+                self.stops(facts.release, "RELEASE")
 
     def test_the_command(self):
         ran = subprocess.run([sys.executable, "-I", TOOLS / "facts.py", "release"], capture_output=True, text=True)

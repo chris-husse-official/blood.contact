@@ -1,17 +1,18 @@
 """What the website says in numbers, made from the repository on each build: crates, tests, the feature map, speed, and the linked release.
 
     python3 -I landing_page/tools/facts.py      writes app/{facts,map,speed}_data.blood, and target/facts.json for test/page.mjs
-    python3 -I landing_page/tools/facts.py release   prints the tag of landing_page/release.toml
+    python3 -I landing_page/tools/facts.py release   prints the tag that the page links
 
 - The crates are those from crates.io that the suites name as direct dependencies: in `<crate>/bridge/Cargo.toml`, in the Cargo.toml of
   the suites that the justfile has in `own` and `others`, and in `tests/imports/*/package.blood`. Each once, under its real name.
 - The tests are the sums of the table in docs/coverage.md. A test of `port` fails when that file is not what `just coverage` writes.
 - The feature map is features.toml: map_data.py.
 - The speeds are calculated from landing_page/speed.toml: speed.py.
-- The release that the page links is the tag in landing_page/release.toml.
+- The release that the page links is `RELEASE`, which .github/workflows/release.yml sets. Any other build has the tag of landing_page/release.toml.
 - The lines of "not yet" are in landing_page/not-yet.toml, each with what bears it out.
 """
 import json
+import os
 import re
 import sys
 import tomllib
@@ -26,6 +27,7 @@ from sections import SiteError  # noqa: E402
 
 COVERAGE = "docs/coverage.md"
 RELEASE = "landing_page/release.toml"
+TAG = r"v\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?"
 NOT_YET = "landing_page/not-yet.toml"
 OUT = ("app/facts_data.blood", "app/map_data.blood", "app/speed_data.blood", "target/facts.json")
 
@@ -118,10 +120,14 @@ def ported(root: Path) -> tuple[int, int, int]:
 
 
 def release(root: Path) -> str:
-    """The tag of the release that the website links. It goes into addresses and into a shell."""
+    """The tag of the release that the website links: `RELEASE`, or that of release.toml. It goes into addresses and into a shell."""
+    if given := os.environ.get("RELEASE"):
+        if not re.fullmatch(TAG, given):
+            raise SiteError(f"RELEASE: `{given}` is no tag of a release")
+        return given
     found = _toml(root, root / RELEASE)
     tag = found.get("tag")
-    if found.keys() != {"tag"} or not isinstance(tag, str) or not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?", tag):
+    if found.keys() != {"tag"} or not isinstance(tag, str) or not re.fullmatch(TAG, tag):
         raise SiteError(f'{RELEASE}: it has one key, the tag of a release, as `tag = "v0.0.28-rust.1"`')
     return tag
 

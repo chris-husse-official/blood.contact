@@ -1,0 +1,3 @@
+Package { name: "crates", src: "src", entry: "crates.main", ffi: Ffi { rust: Rust { crates: [
+    Crate { name: "regex", version: "1" },
+] } } }
