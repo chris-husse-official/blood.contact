@@ -17,7 +17,7 @@ test "src/array_string.rs - array_string::ArrayString<CAP>::new_const (line 76)"
 
 test "src/array_string.rs - array_string::ArrayString<CAP>::from (line 100)" {
     provide { arrayvec.Rust } {
-        let string = arrayvec.ArrayString3.from("foo")?
+        let assert .Ok(string) = arrayvec.ArrayString3.from("foo")
         assert string.to_string() == "foo"
         assert string.len() == 3
         assert string.capacity() == 3
@@ -55,7 +55,7 @@ test "src/array_string.rs - array_string::ArrayString<CAP>::is_full (line 170)" 
 
 test "src/array_string.rs - array_string::ArrayString<CAP>::remaining_capacity (line 182)" {
     provide { arrayvec.Rust } {
-        let string = arrayvec.ArrayString3.from("abc")?
+        let assert .Ok(string) = arrayvec.ArrayString3.from("abc")
         let _ = string.pop()
         assert string.remaining_capacity() == 1
     }
@@ -81,7 +81,7 @@ test "src/array_string.rs - array_string::ArrayString<CAP>::push_str (line 249)"
 
 test "src/array_string.rs - array_string::ArrayString<CAP>::pop (line 302)" {
     provide { arrayvec.Rust } {
-        let s = arrayvec.ArrayString3.from("foo")?
+        let assert .Ok(s) = arrayvec.ArrayString3.from("foo")
         assert s.pop() == .Some(std.text.Char('o'))
         assert s.pop() == .Some(std.text.Char('o'))
         assert s.pop() == .Some(std.text.Char('f'))
@@ -91,7 +91,7 @@ test "src/array_string.rs - array_string::ArrayString<CAP>::pop (line 302)" {
 
 test "src/array_string.rs - array_string::ArrayString<CAP>::truncate (line 329)" {
     provide { arrayvec.Rust } {
-        let string = arrayvec.ArrayString6.from("foobar")?
+        let assert .Ok(string) = arrayvec.ArrayString6.from("foobar")
         string.truncate(3)
         assert string.to_string() == "foo"
         string.truncate(4)
@@ -101,7 +101,7 @@ test "src/array_string.rs - array_string::ArrayString<CAP>::truncate (line 329)"
 
 test "src/array_string.rs - array_string::ArrayString<CAP>::remove (line 359)" {
     provide { arrayvec.Rust } {
-        let s = arrayvec.ArrayString3.from("foo")?
+        let assert .Ok(s) = arrayvec.ArrayString3.from("foo")
         assert s.remove(0) == 'f'
         assert s.remove(1) == 'o'
         assert s.remove(0) == 'o'
@@ -121,5 +121,33 @@ test "src/array_string.rs - array_string::ArrayString<CAP>::try_push (line 218)"
         assert string.to_string() == "ab"
         let assert .Err(error) = overflow
         assert error.element() == 'c'
+    }
+}
+
+// Differs: `unwrap` is an assertion here, as an error that borrows cannot be raised with `?`.
+test "src/array_string.rs - array_string::ArrayString<CAP>::try_push_str (line 270)" {
+    provide { arrayvec.Rust } {
+        let string = arrayvec.ArrayString2.new()
+
+        assert string.try_push_str("a") is .Ok(_)
+        let overflow1 = string.try_push_str("bc")
+        assert string.try_push_str("d") is .Ok(_)
+        let overflow2 = string.try_push_str("ef")
+
+        assert string.to_string() == "ad"
+        let assert .Err(error1) = overflow1
+        let assert .Err(error2) = overflow2
+        assert error1.element() == "bc"
+        assert error2.element() == "ef"
+    }
+}
+
+test "src/array_string.rs - array_string::ArrayString<CAP> (line 697)" {
+    provide { arrayvec.Rust, std.Unsafe } {
+        let assert .Ok(string) = arrayvec.ArrayString6.from("foobar")
+        string.zeroize()
+        assert string.len() == 0
+        string.set_len(string.capacity())
+        assert string.to_string() == "\0\0\0\0\0\0"
     }
 }

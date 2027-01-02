@@ -1,0 +1,65 @@
+/// Functions that wait, of a trait that a mark lists.
+namespace rust_tests.waits_listed
+
+test "a trait whose functions wait" {
+    provide { rust.Rust } {
+        let shop = rust.Shop.new()
+        defer rust.Shop.release(move shop)
+        assert shop.first() is .None
+        let (one, two) = (try shop.put("first", "one"), try shop.put("second", "two"))
+        assert one is .Ok(1) && two is .Ok(2)
+        assert shop.count() == 2 && shop.get("second") is .Some("two") && shop.first() is .Some("one")
+        match try shop.put("", "three") {
+            .Ok(_) => { assert false }
+            .Err(e) => { assert e.message == "no key" }
+        }
+    }
+}
+
+test "a trait whose functions are started" {
+    provide { rust.Rust } {
+        let shop = rust.Shop.new()
+        let (shop, put) = shop.start_put("first", "one").wait()
+        assert put is .Ok(1)
+        {
+            let (found, none, count, first) = (shop.start_get("first"), shop.start_get("second"), shop.start_count(), shop.start_first())
+            let (found, none, count, first) = (found.wait(), none.wait(), count.wait(), first.wait())
+            assert found is .Some("one") && none is .None && first is .Some("one") && count == 1
+        }
+        shop.release()
+    }
+}
+
+test "a sink takes texts step by step" {
+    provide { rust.Rust } {
+        let pipe = rust.TextPipe.new(2)
+        for text in ["one", "two"] {
+            let (ready, sent) = (try pipe.poll_ready(), try pipe.start_send(text))
+            assert ready is .Ok(_) && sent is .Ok(_)
+            let flushed = try pipe.poll_flush()
+            assert flushed is .Ok(_)
+        }
+        match try pipe.poll_ready() {
+            .Ok(_) => { assert false }
+            .Err(e) => { assert e.message == "no room" }
+        }
+        assert pipe.passed() == ["one", "two"]
+        pipe.release()
+    }
+}
+
+test "a sink takes values of Blood's" {
+    provide { rust.Rust } {
+        let pipe = rust.AnyPipe.new<(str, [u64; 12])>(2)
+        let one = try pipe.send(("a text that is too long to be kept in place", [1; 12]))
+        assert one is .Ok(_)
+        let (pipe, sent) = pipe.start_send(("b", [2; 12])).wait()
+        assert sent is .Ok(_)
+        let (pipe, sent) = pipe.start_send(("another that is too long to be kept in place", [3; 12])).wait()
+        assert sent is .Err(_)
+        let names: Vec<str> = []
+        for one in pipe.passed() { names.push(one.0.clone()) }
+        assert names == ["a text that is too long to be kept in place", "b"]
+        pipe.release()
+    }
+}

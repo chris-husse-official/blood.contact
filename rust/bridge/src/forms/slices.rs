@@ -1,5 +1,6 @@
 //! A type without a size of its own, which only borrows and boxes lead to.
 
+use crate::geom::DropCounter;
 pub use std::ops::{Index, IndexMut};
 
 /// Some of the items of a list.
@@ -98,5 +99,136 @@ impl<T> Index<usize> for Piece<T> {
 impl<T> IndexMut<usize> for Piece<T> {
     fn index_mut(&mut self, index: usize) -> &mut T {
         &mut self.items[index]
+    }
+}
+
+/// The type itself has the mark: its borrows and its box are `Strip.Ref`, `Strip.Mut` and `Strip.Box`.
+#[cfg_attr(blood, blood::expose)]
+pub type Strip<T: Clone> = Cells<T>;
+
+/// The same with what is in it: nobody gives a type for it.
+#[cfg_attr(blood, blood::expose)]
+pub type Jars = Cells<Jar>;
+
+#[repr(transparent)]
+pub struct Cells<T> {
+    cells: [T],
+}
+
+impl<T> Cells<T> {
+    fn new(cells: &[T]) -> &Cells<T> {
+        unsafe { &*(cells as *const [T] as *const Cells<T>) }
+    }
+
+    pub fn len(&self) -> usize {
+        self.cells.len()
+    }
+
+    pub fn all(&self) -> &Cells<T> {
+        self
+    }
+
+    pub fn all_mut(&mut self) -> &mut Cells<T> {
+        self
+    }
+
+    pub fn first(&self) -> Option<&T> {
+        self.cells.first()
+    }
+
+    pub fn first_mut(&mut self) -> Option<&mut T> {
+        self.cells.first_mut()
+    }
+
+    pub fn rest(&self) -> Option<&Cells<T>> {
+        self.cells.get(1..).map(Cells::new)
+    }
+
+    pub fn reverse(&mut self) {
+        self.cells.reverse();
+    }
+
+    pub fn into_len(self: Box<Self>) -> usize {
+        self.cells.len()
+    }
+}
+
+/// Counts its drop.
+#[cfg_attr(blood, blood::visible)]
+pub struct Jar {
+    label: String,
+    counter: DropCounter,
+}
+
+impl Jar {
+    pub fn label(&self) -> String {
+        self.label.clone()
+    }
+}
+
+impl Drop for Jar {
+    fn drop(&mut self) {
+        self.counter.count();
+    }
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub fn strip_of<T: Clone>(cells: Vec<T>) -> Box<Cells<T>> {
+    strip_of_any(cells)
+}
+
+fn strip_of_any<T>(cells: Vec<T>) -> Box<Cells<T>> {
+    unsafe { Box::from_raw(Box::into_raw(cells.into_boxed_slice()) as *mut Cells<T>) }
+}
+
+/// As many as both have.
+#[cfg_attr(blood, blood::visible)]
+pub fn strip_swap<T: Clone>(a: &mut Cells<T>, b: &mut Cells<T>) -> usize {
+    a.cells.iter_mut().zip(&mut b.cells).map(|(a, b)| std::mem::swap(a, b)).count()
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub fn strip_lens<T: Clone>(a: &Cells<T>, b: Option<&Cells<T>>) -> (usize, usize) {
+    (a.len(), b.map_or(0, Cells::len))
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub fn jars(count: usize, counter: &DropCounter) -> Box<Cells<Jar>> {
+    strip_of_any((0..count).map(|n| Jar { label: format!("jar {n}"), counter: counter.another() }).collect())
+}
+
+/// Laid out as Rust likes, which Blood cannot read where it is.
+#[derive(Debug, PartialEq)]
+#[cfg_attr(blood, blood::visible)]
+pub struct FormRow {
+    pub small: u8,
+    pub large: u64,
+    pub last: u8,
+}
+
+/// The sums of the fields, and how many rows there are.
+#[cfg_attr(blood, blood::visible)]
+pub fn sum_rows(rows: &[FormRow], more: Option<&[FormRow]>) -> (u64, usize) {
+    let all = rows.iter().chain(more.unwrap_or_default());
+    all.fold((0, 0), |(sum, n), row| (sum + row.small as u64 * 1000 + row.large * 10 + row.last as u64, n + 1))
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub fn turn_rows(rows: &mut [FormRow]) {
+    rows.reverse();
+    rows.iter_mut().for_each(|row| row.large += 1);
+}
+
+#[cfg_attr(blood, blood::visible)]
+pub struct FormRows(Vec<FormRow>);
+
+impl FormRows {
+    pub fn new(rows: &[FormRow]) -> Self {
+        FormRows(rows.iter().map(|row| FormRow { ..*row }).collect())
+    }
+
+    /// Blood gets a list of copies.
+    pub fn from(&self, at: usize) -> Option<&[FormRow]> {
+        self.0.get(at..)
     }
 }

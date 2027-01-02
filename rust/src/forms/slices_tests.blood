@@ -59,3 +59,63 @@ test "a box owns its items" {
         assert taken.into_last() is .Some(last) && last == "third"
     }
 }
+
+test "a type without a size names its borrows and its box" {
+    provide { rust.Rust } {
+        let strip: rust.Strip.Box<str> = rust.strip_of(["first value, which is long", "second value, which is long"])
+        defer strip.release()
+        assert strip.len() == 2
+        {
+            let changed: rust.Strip.Mut<str> = strip.all_mut()
+            defer changed.release()
+            changed.reverse()
+            if changed.first_mut() is .Some(first) { first.set("changed, and long enough for the heap") }
+        }
+        let lent: rust.Strip.Ref<str> = strip.all()
+        assert lent.first() is .Some(first) && first == "changed, and long enough for the heap"
+        assert rust.strip_lens(lent, lent.rest()) == (2, 1) && rust.strip_lens(lent, .None) == (2, 0)
+        assert lent.rest() is .Some(rest) && rest.first() is .Some(last) && last == "first value, which is long"
+    }
+}
+
+test "two borrows of a type without a size change each other" {
+    provide { rust.Rust } {
+        let (one, other) = (rust.strip_of<i64>([1, 2, 3]), rust.strip_of<i64>([7, 8]))
+        assert rust.strip_swap(one.all_mut(), other.all_mut()) == 2
+        assert one.first() is .Some(first) && first == 7
+        assert other.first() is .Some(first) && first == 1
+        one.release()
+        other.release()
+    }
+}
+
+test "what is behind a type without a size is dropped once" {
+    provide { rust.Rust } {
+        let counter = rust.DropCounter.new()
+        defer counter.release()
+        let jars: rust.Jars.Box = rust.jars(3, counter)
+        assert jars.rest() is .Some(rest) && rest.first() is .Some(jar) && jar.label() == "jar 1"
+        assert counter.drops() == 0
+        jars.release()
+        assert counter.drops() == 3
+        let taken = rust.jars(2, counter)
+        assert taken.into_len() == 2 && counter.drops() == 5
+    }
+}
+
+priv fn row(small: u8, large: u64, last: u8) -> rust.FormRow { rust.FormRow { small, large, last } }
+
+test "a slice of structs that Rust lays out as it likes" {
+    provide { rust.Rust } {
+        let rows: Vec<rust.FormRow> = [row(1, 2, 3), row(4, 5, 6)]
+        assert rust.sum_rows(rows, .None) == (5079, 2) && rust.sum_rows([], .Some(rows.clone())) == (5079, 2)
+        assert rust.sum_rows([], .None) == (0, 0)
+        let kept = rust.FormRows.new(rows)
+        rust.turn_rows(mut rows)
+        assert rows == [row(4, 6, 6), row(1, 3, 3)]
+        let assert .Some(from) = kept.from(1)
+        assert kept.from(3) is .None
+        kept.release()
+        assert from == [row(4, 5, 6)]
+    }
+}

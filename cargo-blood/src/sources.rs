@@ -4,7 +4,7 @@
 
 use crate::json::{member, string_member, strings};
 use crate::toolchain::Tools;
-use crate::{Built, Result, output};
+use crate::{Built, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -84,7 +84,13 @@ pub fn find(tools: &Tools, built: &Built, metadata: &str, generated: &[PathBuf])
     for (_, manifest) in manifests.iter().filter(|(id, _)| !members.contains(id)) {
         let mut locate = tools.cargo("locate-project");
         locate.args(["--workspace", "--message-format", "plain", "--manifest-path"]).arg(manifest);
-        files.require(Path::new(output(&mut locate)?.trim()))?;
+        // Cargo builds a package that lies inside of a workspace and is no member of it, but does not locate it.
+        match locate.output().map_err(|e| format!("cannot run cargo: {e}"))? {
+            found if found.status.success() => {
+                files.require(Path::new(String::from_utf8_lossy(&found.stdout).trim()))?;
+            }
+            _ => files.add_workspace_above(manifest)?,
+        }
     }
     // Compiler flags and more. The user's own configuration, in cargo's home, is not a part of the project.
     let home = std::env::var_os("CARGO_HOME").map(PathBuf::from);
@@ -208,6 +214,17 @@ impl Files<'_> {
     fn add_package(&mut self, manifest: &Path) -> Result<()> {
         let root = manifest.parent().ok_or(format!("{} is no manifest", manifest.display()))?;
         self.walk(root, Some(root))
+    }
+
+    /// The manifest of the workspace that the package lies in. The package can inherit from it without being a member.
+    fn add_workspace_above(&mut self, manifest: &Path) -> Result<()> {
+        for directory in manifest.ancestors().skip(2) {
+            let above = directory.join("Cargo.toml");
+            if above.is_file() && read(&above)?.lines().any(|l| l.trim_start().starts_with("[workspace")) {
+                return self.add(&above);
+            }
+        }
+        Ok(())
     }
 
     /// A configuration file of cargo and those it includes: every file it names that ends in `.toml` and

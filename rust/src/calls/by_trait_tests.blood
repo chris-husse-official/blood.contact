@@ -1,0 +1,36 @@
+/// Parameters with a trait of the crate's own that every closure has.
+namespace rust_tests.calls
+
+test "a closure for a trait of the crate" {
+    provide { rust.Rust } {
+        let sentence = rust.Sentence.new("one two three")
+        defer sentence.release()
+        assert sentence.change("-") == "---"
+        let longest: u64 = 0
+        let said = sentence.change_fn_mut { word =>
+            longest = std.num.max(longest, word.text().len())
+            "${word.text()}${word.at()} "
+        }
+        assert said == "one0 two1 three2 " && longest == 5
+    }
+}
+
+test "a closure for a trait that nothing else has" {
+    provide { rust.Rust } {
+        assert rust.by_trait_run("four", { move state, n => state.len() * 10 + n }, 2) == 42
+    }
+}
+
+test "a trait that asks for another one" {
+    provide { rust.Rust } {
+        let factor: u64 = 10
+        assert rust.by_trait_twice({ move item => defer item.release(); item.id() * factor }) == 70
+        assert rust.live() == 0
+    }
+}
+
+test "a closure with a second trait" {
+    provide { rust.Rust } {
+        assert rust.by_trait_also({ n => n + 1 }, "of") == "named of 3"
+    }
+}

@@ -1,9 +1,0 @@
-// missing: type.enum.empty
-namespace ratatui_tests.core.backend
-
-// Differs: the position by its fields for `Position::ORIGIN`.
-test "ratatui_core::backend::test::tests::get_cursor_position" { provide { ratatui.Rust } {
-    let backend = ratatui.backend.TestBackend.new(10, 2)
-    defer backend.release()
-    assert backend.get_cursor_position()? == ratatui.layout.Position { x: 0, y: 0 }
-} }

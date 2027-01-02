@@ -1,0 +1,31 @@
+/// What borrows from a type that the mark picks is tied to that argument.
+namespace refused_rust.picked
+
+fn data_outlives_the_store() -> [u64] needs { rust.Rust } {
+    let store = rust.Store.new(5)
+    let place = rust.store_place(3)
+    defer place.release()
+    let data = place.data(store)
+    store.release() // refused: live_view
+    data // refused: view_escapes
+}
+
+fn rest_outlives_the_store() -> u64 needs { rust.Rust } {
+    let store = rust.Store.new(5)
+    let place = rust.store_place(3)
+    defer place.release()
+    let rest = place.rest(store)
+    store.release() // refused: live_view
+    if rest is .Some(all) { all[0] } else { 0 }
+}
+
+fn store_changes_twice() needs { rust.Rust } {
+    let store = rust.Store.new(5)
+    defer store.release()
+    let place = rust.store_place(3)
+    defer place.release()
+    let places = place.data_mut(mut store)
+    let first = place.data(store)[0] // refused: live_view
+    places.set(0, first)
+    places.release()
+}

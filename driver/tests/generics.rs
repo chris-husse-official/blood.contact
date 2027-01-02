@@ -62,6 +62,30 @@ fn a_queue_of_anything() {
     assert!(reason.contains("`T: PartialEq`") && reason.contains("pub type Queue<T: PartialEq>"), "{reason}");
 }
 
+/// Blood has all of it: the definition says the parameters, and each use what it holds with those of the function.
+#[test]
+fn data_of_anything() {
+    let view = view(
+        "pub struct Both<K, V> { pub first: K, pub second: Option<V> }
+         #[blood::expose] pub type Two<V, K> = Both<K, V>;
+         pub enum Act<T> { Keep(T), Change { to: T, times: u32 }, Drop }
+         #[blood::expose] pub type Acts<T> = Act<T>;
+         #[blood::visible] pub fn two<A, B>(a: A, b: B) -> Two<B, A> { Both { first: a, second: Some(b) } }
+         #[blood::visible] pub fn act<X>(x: Acts<X>) { drop(x) }",
+    );
+    let two = view["types"].find("name", "Two");
+    assert_eq!(two["kind"].str(), "struct");
+    assert_eq!(two["elements"], Json::parse(r#"[{"name": "V", "needs": []}, {"name": "K", "needs": []}]"#));
+    let find = |name: &str| view["functions"].find("name", name).clone();
+    let fields = r#"[{"name": "first", "type": {"kind": "element", "name": "A"}}, {"name": "second", "type": {"kind": "option", "of": {"kind": "element", "name": "B"}}}]"#;
+    let filled = format!(r#"{{"kind": "filled", "name": "Two", "of": ["B", "A"], "fields": {fields}}}"#);
+    assert_eq!(find("two")["result"], Json::parse(&filled));
+    let act = find("act")["params"].list()[0]["type"].clone();
+    assert_eq!((act["kind"].str(), act["of"].list()[0].str()), ("filled", "X"));
+    let names: Vec<_> = act["variants"].list().iter().map(|v| v["name"].str()).collect();
+    assert_eq!(names, ["Keep", "Change", "Drop"]);
+}
+
 /// What the `pub type` asks for, every value has.
 #[test]
 fn bounds_of_the_alias() {
@@ -117,7 +141,7 @@ fn free_functions() {
 #[test]
 fn refusals() {
     let queue = "#[blood::expose] pub type Queue<T> = std::collections::VecDeque<T>;";
-    let cases: [(&str, &[&str]); 5] = [
+    let cases: [(&str, &[&str]); 7] = [
         // One of Rust's own types would stand for all of Blood's.
         ("#[blood::visible] pub fn keep<T: std::any::Any>(_: T) {}", &["`keep`", "tells types apart"]),
         (
@@ -128,6 +152,20 @@ fn refusals() {
         (
             "#[blood::visible] pub fn sort<T: Ord>(q: &mut Queue<T>) { q.make_contiguous().sort() }",
             &["`sort`", "`T: Ord`", "Queue"],
+        ),
+        // A value in data is as good as one alone: it goes into the queue.
+        (
+            "pub struct Both<T> { pub a: T, pub b: T }
+             #[blood::expose] pub type Two<T> = Both<T>;
+             #[blood::visible] pub fn sorted<T: Ord>(two: Two<T>, q: &mut Queue<T>) { q.extend([two.a, two.b]); q.make_contiguous().sort() }",
+            &["`sorted`", "`T: Ord`", "Queue"],
+        ),
+        // A list of itself: such a one is no data, and has no fields that Blood could not see to make it an object.
+        (
+            "pub enum Tree<T> { Leaf(T), Node(Vec<Tree<T>>) }
+             #[blood::expose] pub type Trees<T> = Tree<T>;
+             #[blood::visible] pub fn plant<T>(tree: &Vec<Trees<T>>) -> usize { tree.len() }",
+            &["`plant`"],
         ),
         // A copy of a value would be dropped twice.
         (
@@ -278,8 +316,9 @@ fn texts_and_defaults() {
     let one = |need: &str| Json::parse(&format!(r#"[{{"name": "T", "needs": ["{need}"]}}]"#));
     assert_eq!(elements("printed"), one("show"));
     assert_eq!(elements("joined"), one("show"));
-    assert_eq!(elements("made"), one("default"));
-    let at = r#"[{"name": "K", "needs": ["eq", "hash"]}, {"name": "V", "needs": ["default"]}]"#;
+    // Without a value of it among the arguments, the call has to say of which type one is made.
+    assert_eq!(elements("made"), Json::parse(r#"[{"name": "T", "needs": ["default"], "made": true}]"#));
+    let at = r#"[{"name": "K", "needs": ["eq", "hash"]}, {"name": "V", "needs": ["default"], "made": true}]"#;
     assert_eq!(elements("at"), Json::parse(at));
     // It has a text, and that is all that is wanted of it: Blood lends one.
     assert_eq!(
@@ -421,6 +460,58 @@ fn values_kept_as_anything() {
         refused(&format!("{common}\n{case}"), &["asks for the `TypeId` of a value of Blood"]);
     }
     refused("#[blood::keeps_any] pub fn f() {}", &["`blood::keeps_any` belongs on the crate"]);
+}
+
+/// With `blood::tells_types`, the types that a `'static` parameter can be are types of their own in Rust: `e2e/told`.
+#[test]
+fn types_that_have_a_number() {
+    let common = "#![blood::tells_types(16)]
+         use std::any::{Any, TypeId}; use std::collections::{HashMap, VecDeque};
+         #[blood::expose(methods = [new, push])] pub type List<T> = Vec<T>;
+         #[blood::expose(methods = [new, push_back])] pub type Queue<T> = VecDeque<T>;
+         #[blood::visible] pub fn lists<T: Any>(_: List<T>) -> bool { TypeId::of::<T>() == TypeId::of::<List<T>>() }";
+    let view = view(&format!(
+        "{common}
+         #[blood::visible] pub fn two<T: Any, U: Any>(_: &T, _: &U) -> bool {{ TypeId::of::<T>() == TypeId::of::<U>() }}
+         #[blood::visible] pub fn either<T: Any, U>(_: &T, _: &U) -> bool {{ TypeId::of::<T>() == TypeId::of::<u64>() }}
+         #[blood::visible] pub fn three<T: Any, U: Any, V: Any>(_: &T, _: &U, _: &V) {{}}"
+    ));
+    assert_ne!(view["apart"], Json::Null);
+    let apart = |list: &Json| list.list().iter().map(|e| format!("{e:?}").contains("apart")).collect::<Vec<_>>();
+    let of = |name: &str| apart(&view["functions"].find("name", name)["elements"]);
+    assert_eq!((of("two"), of("either"), of("lists")), (vec![true, true], vec![true, false], vec![true]));
+    // A list has its values in common with what asks for them. Nobody asks for those of a queue.
+    assert_eq!(of("push"), [true]);
+    assert_eq!(of("push_back"), [false]);
+    assert!(why(&view, "three").contains("4096 instances"), "{}", why(&view, "three"));
+
+    let cases = [
+        // Rust copies its bytes without asking, so all of these are one type.
+        "#[blood::visible] pub fn f<T: Any + Copy>(x: T) -> bool { TypeId::of::<T>() == x.type_id() }",
+        // With a lifetime in it, two types have the same identity in Rust. So nothing says that somebody will ask.
+        "trait Id { fn id(&self) -> TypeId where Self: 'static; }
+         impl<T> Id for std::marker::PhantomData<T> { fn id(&self) -> TypeId where Self: 'static { TypeId::of::<T>() } }
+         #[blood::visible] pub fn f<T>(_: T) -> bool {
+             let it = std::marker::PhantomData::<T>; let it: &dyn Id = &it;
+             let it = unsafe { std::mem::transmute::<&dyn Id, &(dyn Id + 'static)>(it) };
+             it.id() == TypeId::of::<u64>()
+         }",
+    ];
+    for case in cases {
+        refused(&format!("{common}\n{case}"), &["asks for the `TypeId` of a value of Blood"]);
+    }
+    // Code that makes a value can be kept if its type has a number, and no other can.
+    let maker = |bound: &str| format!(
+        "{common} #[blood::visible] pub fn f<T: Default{bound}>() -> bool {{
+             let make: Vec<Box<dyn Fn() -> T>> = vec![Box::new(|| T::default())]; drop(make[0]()); true
+         }}"
+    );
+    self::view(&maker(" + 'static"));
+    refused(&maker(""), &["takes the address of code that makes values of a type parameter", "`#![blood::tells_types(16)]`"]);
+    for mark in ["tells_types", "tells_types()", "tells_types(1)", "tells_types(201)", "tells_types(many)", "tells_types(2, 3)"] {
+        refused(&format!("#![blood::{mark}] pub fn f() {{}}"), &["takes how many types, from 2 to 200"]);
+    }
+    refused("#[blood::tells_types(16)] pub fn f() {}", &["`blood::tells_types` belongs on the crate"]);
 }
 
 /// What a `debug_assert!` asks is not asked in a build without them. rustc takes the branch out of the function, and
@@ -566,18 +657,23 @@ fn numbers_as_themselves() {
 }
 
 /// Then nobody could say which one is meant.
+/// A method can call its own parameter as the `pub type` calls the one of the type. In Blood it has a number then.
 #[test]
 fn a_type_parameter_that_is_there_twice() {
     let view = view(
         "pub struct All<T>(Vec<T>);
-         impl<T> All<T> { pub fn put<U>(&mut self, value: T, _: U) { self.0.push(value) } }
+         impl<T> All<T> {
+             pub fn put<U>(&mut self, value: T, _: U) { self.0.push(value) }
+             pub fn both<U, U2: Ord>(&mut self, _: U, _: U2) {}
+         }
          #[blood::expose] pub type Both<U> = All<U>;",
     );
-    assert!(
-        view["skipped"].find("item", "Both::put")["reason"]
-            .str()
-            .contains("it has a type parameter `U` of its own, and so has its type")
-    );
+    let elements = |name: &str| view["functions"].find("name", name)["elements"].clone();
+    assert_eq!(elements("put"), Json::parse(r#"[{"name": "U", "needs": []}, {"name": "U2", "needs": []}]"#));
+    let both = r#"[{"name": "U", "needs": []}, {"name": "U3", "needs": []}, {"name": "U2", "needs": ["eq", "ord"]}]"#;
+    assert_eq!(elements("both"), Json::parse(both));
+    let put = view["functions"].find("name", "put");
+    assert_eq!(put["params"].list()[2]["type"], Json::parse(r#"{"kind": "element", "name": "U2"}"#));
 }
 
 #[test]
@@ -620,21 +716,141 @@ fn a_lifetime_of_the_impl_alone() {
 /// Rust gets a copy of the words of a value that is lent to it, and the copy is gone when the call ends.
 #[test]
 fn results_that_borrow_from_a_value() {
-    let why = "`, a value of Blood that Rust only has during the call";
-    refused(
-        "#[blood::visible] pub fn larger<'a, T: Ord>(a: &'a T, b: &'a T) -> &'a T { a.max(b) }",
-        &[&format!("its result borrows from `a{why}")],
-    );
+    // Blood has the value itself, and gets told which one it is.
     let view = view(
-        "pub struct Map<K>(Vec<K>);
+        "#[blood::visible] pub fn larger<'a, T: Ord>(a: &'a T, b: &'a T) -> &'a T { a.max(b) }
+         #[blood::visible] pub fn first<T>(values: &[T]) -> Option<&T> { values.first() }
+         #[blood::visible] pub fn ends<T>(values: &[T]) -> (&T, &T) { (&values[0], &values[values.len() - 1]) }
+         #[blood::visible] pub fn parted<T>(values: &[T]) -> (&[T], &[T]) { values.split_at(1) }
+         #[blood::visible] pub fn other<'a, K, V>(key: &'a K, value: &'a V) -> &'a K { key }
+         #[blood::visible] pub fn tried<T>(value: &T, or: bool) -> Result<&T, &T> { if or { Ok(value) } else { Err(value) } }
+         pub struct Map<K>(Vec<K>);
          #[blood::expose] pub type Table<K: Eq> = Map<K>;
          impl<K: Eq> Map<K> {
              pub fn get(&self, key: &K) -> Option<&K> { self.0.iter().find(|k| *k == key) }
              pub fn get_or<'a>(&'a self, key: &'a K) -> &'a K { self.get(key).unwrap_or(key) }
          }",
     );
-    assert_eq!(methods(&view, "Table"), ["get"]);
-    assert!(self::why(&view, "Table::get_or").contains(why), "{}", self::why(&view, "Table::get_or"));
+    assert_eq!(methods(&view, "Table"), ["get", "get_or"]);
+    let borrows = |name: &str| view["functions"].find("name", name)["borrows"].clone();
+    let both = Json::parse(r#"[[{"param": 0}, {"param": 1}]]"#);
+    for name in ["larger", "get_or", "other"] {
+        assert_eq!(borrows(name), both, "{name}");
+    }
+    assert_eq!(borrows("first"), Json::parse(r#"[[{"param": 0}]]"#));
+    for name in ["ends", "parted", "tried"] {
+        assert_eq!(borrows(name), Json::parse(r#"[[{"param": 0}], [{"param": 0}]]"#), "{name}");
+    }
+    // Nobody could tell where such a result is, or it can be changed, or it stays when the call is over.
+    let run = "#[blood::block_on] pub fn block_on<F: Future>(future: F) -> F::Output { loop {} }
+        pub struct Kept<'a, T>(&'a T); #[blood::expose] pub type KeptAny<'a, T> = Kept<'a, T>;
+        pub struct Cells<'a, T>(std::cell::RefCell<Vec<&'a T>>); #[blood::expose] pub type Held<'a, T> = Cells<'a, T>;";
+    let why = "a value of Blood that Rust only has";
+    for (f, why) in [
+        ("pub fn f<T>(x: &T) -> Kept<'_, T> { Kept(x) }", why),
+        ("pub fn f<T>(x: &[T]) -> Kept<'_, T> { Kept(&x[0]) }", "only has during the call"),
+        ("pub fn f<T>(x: &T) -> &[T] { std::slice::from_ref(x) }", why),
+        ("pub fn f<'a, T>(held: &Cells<'a, T>, x: &'a T) { held.0.borrow_mut().push(x) }", why),
+        ("pub fn f<'a, T>(x: &'a [T], held: &Cells<'a, T>) { held.0.borrow_mut().push(&x[0]) }", "only has during the call"),
+        ("pub async fn f<T>(x: &T) -> &T { x }", why),
+        ("pub async fn f<T>(x: &[T]) -> Option<&T> { x.first() }", why),
+        ("pub fn f<T>(x: Option<&T>) -> Option<&T> { x }", "`f`"),
+        ("pub fn f<T>(x: &mut [T]) -> &T { &x[0] }", "only has during the call"),
+        ("pub fn f<T>(x: &mut [T]) -> &mut [T] { x }", "only has during the call"),
+    ] {
+        refused(&format!("{run} #[blood::visible] {f}"), &[why]);
+    }
+}
+
+/// What is only like a key is compared by code that knows one type of keys, and is there only for the call.
+#[test]
+fn what_is_only_like_a_key() {
+    let of = |f: &str| {
+        let out = fresh_dir("generic");
+        let source = format!(
+            "use std::borrow::Borrow;
+             pub struct Pair<K, V> {{ pub(crate) k: K, pub(crate) v: V }}
+             pub trait Both<K, V> {{}}
+             impl<K: Borrow<Q>, V: Borrow<Q>, Q> Both<K, V> for Q {{}}
+             #[blood::expose(with = [f(Q = like)])] pub type Pairs<K: Eq + std::hash::Hash, V: Eq + std::hash::Hash> = Pair<K, V>;
+             impl<K, V> Pair<K, V> {{ {f} }}"
+        );
+        let done = compile(&out, "good", &[], &source);
+        let view = done.status.success().then(|| std::fs::read_to_string(out.join("libgood.bview.json")).unwrap());
+        (view.map(|view| Json::parse(&view)), stderr(&done))
+    };
+    let (view, _) = of("pub fn f<Q: Eq>(&self, v: V, q: &Q) -> bool where K: Borrow<Q> { self.k.borrow() == q }");
+    let f = view.unwrap()["functions"].find("name", "f").clone();
+    let asked = r#"{"name": "q", "type": {"kind": "ref", "mut": false, "to": {"kind": "element", "name": "K"}}, "like": true}"#;
+    assert_eq!(f["params"].list()[2], Json::parse(asked));
+
+    let cases = [
+        // A `V` would be compared as if it were a `K`.
+        ("pub fn f<Q: Eq>(&self, q: &Q) -> bool where K: Borrow<Q>, V: Borrow<Q> { self.k.borrow() == q && self.v.borrow() == q }",
+         "the bounds name no type of the keys, or more than one"),
+        ("pub fn f<Q: Both<K, V>>(&self, q: &Q) {}", "the bounds name no type of the keys, or more than one"),
+        ("pub fn f<Q: Eq>(&self, q: &Q) {}", "the bounds name no type of the keys, or more than one"),
+        ("pub fn f<Q: Eq>(&self, a: &Q, b: &Q) -> bool where K: Borrow<Q> { a == b }", "nothing of Blood's compares the two"),
+        ("pub fn f<Q: Eq>(&self, q: Option<&Q>) where K: Borrow<Q> {}", "crosses alone as a `&Q`"),
+        ("pub fn f<'a, Q: Eq>(&'a self, q: &'a Q) -> &'a Q where K: Borrow<Q> { q }", "the result"),
+        ("pub fn f<'a, Q: Eq>(&'a self, q: &'a Q) -> &'a K where K: Borrow<Q> { &self.k }", "its result borrows from `q`, a value of Blood"),
+        ("pub fn f<Q: Eq>(&self, q: &Q, with: impl Fn(&Q)) where K: Borrow<Q> { with(q) }", "`with`"),
+        // Blood has no order for the two.
+        ("pub fn f<Q: Ord>(&self, q: &Q) where K: Borrow<Q> {}", "`f`"),
+        ("pub fn f<Q: std::any::Any>(&self, q: &Q) where K: Borrow<Q> { q.type_id(); }", "`"),
+    ];
+    for (f, want) in cases {
+        let (view, said) = of(f);
+        assert!(view.is_none_or(|view| view["functions"].list().is_empty()), "accepted:\n{f}");
+        assert!(said.contains(want), "no `{want}` for\n{f}\nin\n{said}");
+    }
+}
+
+/// The crate says itself how a value of Blood has a trait. What that needs, Blood's types need to have.
+#[test]
+fn a_trait_that_the_crate_implements() {
+    const OPEN: &str = "impl<const N: usize, const P: usize> Save for crate::__blood_any::Any<N, P>";
+    let of = |source: &str| {
+        let out = fresh_dir("generic");
+        let source = format!("pub trait Save: Sized {{ fn save(self) -> Option<Self>; }}\n{source}");
+        let done = compile(&out, "good", &[], &source);
+        let view = done.status.success().then(|| std::fs::read_to_string(out.join("libgood.bview.json")).unwrap());
+        (view.map(|view| Json::parse(&view)), stderr(&done))
+    };
+    let f = "#[blood::visible] pub fn f<T: Save>(x: Vec<T>) -> usize { x.into_iter().filter_map(T::save).count() }";
+    let (view, said) = of(&format!(
+        "{OPEN} where Self: Ord + std::fmt::Debug {{ fn save(self) -> Option<Self> {{ (self >= self && format!(\"{{self:?}}\") != \"\").then_some(self) }} }} {f}"
+    ));
+    let view = view.unwrap_or_else(|| panic!("{said}"));
+    let needs = &view["functions"].find("name", "f")["elements"].list()[0]["needs"];
+    assert_eq!(*needs, Json::parse(r#"["eq", "ord", "show"]"#));
+    // Nobody has to use it.
+    let (view, said) = of(&format!("{OPEN} {{ fn save(self) -> Option<Self> {{ None }} }} #[blood::visible] pub fn f() {{}}"));
+    assert!(view.is_some(), "{said}");
+
+    let keep = "static KEPT: std::sync::Mutex<Vec<crate::__blood_any::Any<1, 0>>> = std::sync::Mutex::new(Vec::new());";
+    let only = "the type that stands for a value of Blood is here only for";
+    let cases = [
+        // What it needs has to be said, or a value would come without it.
+        (format!("{OPEN} {{ fn save(self) -> Option<Self> {{ (self >= self).then_some(self) }} }} {f}"), "`>=`"),
+        (format!("{OPEN} {{ fn save(self) -> Option<Self> {{ Some(self.clone()) }} }} {f}"), "clone"),
+        // A value of one type would come out as one of another.
+        (format!("{keep} {f}"), only),
+        (format!("impl Save for crate::__blood_any::Any<1, 0> {{ fn save(self) -> Option<Self> {{ None }} }} {f}"), only),
+        (format!("impl<const P: usize> Save for crate::__blood_any::Any<1, P> {{ fn save(self) -> Option<Self> {{ None }} }} {f}"), only),
+        (format!("impl<const N: usize> Save for crate::__blood_any::Any<N, N> {{ fn save(self) -> Option<Self> {{ None }} }} {f}"), only),
+        (format!("use crate::__blood_any::Any as Value; type One = Value<1, 0>; {f}"), only),
+        (format!("{OPEN} {{ fn save(self) -> Option<Self> {{ fn of(_: &crate::__blood_any::Any<1, 0>) {{}} None }} }} {f}"), only),
+        // Two of one value.
+        (format!("{OPEN} {{ fn save(self) -> Option<Self> {{ let bits = self.0; None }} }} {f}"), "private"),
+        // Only values that are copied have it.
+        (format!("{} {{ fn save(self) -> Option<Self> {{ None }} }} {f}", OPEN.replace("Any<", "Bits<")), "it needs `T: Save`"),
+    ];
+    for (source, want) in cases {
+        let (view, said) = of(&source);
+        assert!(view.is_none(), "accepted:\n{source}");
+        assert!(said.contains(want), "no `{want}` for\n{source}\nin\n{said}");
+    }
 }
 
 #[test]
@@ -643,6 +859,59 @@ fn bounds_that_no_value_has() {
         "#[blood::visible] pub fn f<T: std::fmt::Binary>(x: T) -> String { format!(\"{x:b}\") }",
         &["it needs `T: Binary`, which no type of Blood has for Rust: expose a free function that picks"],
     );
+}
+
+/// A trait that types of Blood implement has only what Blood can say about a value.
+#[test]
+fn traits_that_blood_cannot_have() {
+    let refused_trait = |source: &str, why: &str| refused(source, &["`Key` cannot be a trait in Blood: ", why]);
+    for (functions, why) in [
+        ("const N: u8;", "`N` is a type or a constant"),
+        ("fn n<T>(&self, x: T);", "`n` has parameters for types or lifetimes of its own"),
+        ("unsafe fn n(&self);", "`n` is `unsafe` or `async`"),
+        ("fn n(&self) -> &'static str;", "`n` gives a borrow that lives for ever"),
+        ("fn n<'a>(&self, x: &'a str) -> &'a str;", "`n` gives a borrow of something else than `self`"),
+        ("fn n(&mut self) -> &str;", "`n` takes or gives `&str`, which is a borrow that the closure gives of something that it may change"),
+        ("fn n(self, x: Queue<Self>) where Self: Sized;", "`n` takes or gives an object with values of the type inside"),
+        ("fn n(&self) -> Option<Queue<Self>> where Self: Sized;", "`n` takes or gives an object with values of the type inside"),
+    ] {
+        let queue = "#[blood::expose] pub type Queue<T> = std::collections::VecDeque<T>;";
+        refused_trait(&format!("{queue} #[blood::visible] pub trait Key {{ {functions} }}"), why);
+    }
+    refused_trait("#[blood::visible] pub unsafe trait Key { fn n(&self) -> u8; }", "it is `unsafe`");
+    refused(
+        "pub trait Key { fn n(&self) -> u8; } #[blood::visible] pub fn f<K: Key>(k: K) {}",
+        &["it needs `K: Key`, which no type of Blood has for Rust", "or mark the trait `#[blood::visible]`"],
+    );
+    // One without a value is for the type that the call is for, so Rust may not keep what asks it.
+    let first = "#[blood::visible] pub trait Key { fn first() -> u8; }";
+    let view_of_first = view(&format!("{first} #[blood::visible] pub fn f<K: Key>() -> u8 {{ K::first() }}"));
+    assert_eq!(view_of_first["functions"].find("name", "f")["elements"].list()[0]["made"], Json::Bool(true));
+    let kept = "#[blood::visible] pub fn f<K: Key + 'static>() -> u8 { let all: Vec<Box<dyn Fn() -> u8>> = vec![Box::new(K::first)]; all[0]() }";
+    refused(&format!("{first} {kept}"), &["takes the address of code that makes values of a type parameter, or asks its type something"]);
+    view(&format!("#![blood::tells_types(2)] {first} {kept}"));
+    // Its type parameters are others of the same function or type.
+    let of = |bound: &str| format!("#[blood::visible] pub trait Key<A, B> {{ fn n(&self, a: &A, b: B) -> u8; }} #[blood::visible] pub fn f<K: {bound}, A, B>(k: K, a: A, b: B) {{}}");
+    for (bound, need) in [("Key<A, B>", "trait Key<A, B>"), ("Key<B, A>", "trait Key<B, A>")] {
+        let view = view(&of(bound));
+        let needs = &view["functions"].find("name", "f")["elements"].list()[0]["needs"];
+        assert_eq!(*needs, Json::parse(&format!("[\"{need}\"]")));
+    }
+    refused(&of("Key<A, u8>"), &["Blood knows the trait with other type parameters alone"]);
+    refused(&of("Key<Vec<A>, B>"), &["Blood knows the trait with other type parameters alone"]);
+    refused(&of("Key<A, B> + Key<B, A>"), &["`K: Key<..>` with two sets of parameters"]);
+    refused_trait("#[blood::visible] pub trait Key<const N: usize> { fn n(&self) -> u8; }", "it has a parameter that is no type, or more than 2");
+    refused_trait("#[blood::visible] pub trait Key<A, B, C> { fn n(&self, a: A, b: B, c: C); }", "it has a parameter that is no type, or more than 2");
+    // It gives a value that nothing comes with: the call says which type it is, as for one that Rust makes.
+    let gives = "#[blood::visible] pub trait Key<A> { fn n(&self) -> A; }";
+    let view_of_gives = view(&format!("{gives} #[blood::visible] pub fn f<K: Key<A>, A>(k: K) -> A {{ k.n() }}"));
+    let elements = &view_of_gives["functions"].find("name", "f")["elements"];
+    assert_eq!(*elements, Json::parse(r#"[{"name": "K", "needs": ["trait Key<A>"]}, {"name": "A", "needs": [], "made": true}]"#));
+    let kept = "#[blood::visible] pub fn f<K: Key<A> + 'static, A: 'static>(k: K) -> A { let all: Vec<Box<dyn Fn() -> A>> = vec![Box::new(move || k.n())]; all[0]() }";
+    refused(&format!("{gives} {kept}"), &["takes the address of code that makes values of a type parameter"]);
+    view(&format!("#![blood::tells_types(2)] {gives} {kept}"));
+    refused("mod m { pub trait Key {} } #[blood::expose] pub use m::Key;", &["is a trait of this crate: mark its definition"]);
+    refused("#[blood::expose(data)] pub use std::fmt::Write;", &["takes no arguments on a trait"]);
 }
 
 /// A value that Rust may copy as it likes is one that Blood copies so, too. Another type stands for it, so a container of
@@ -729,7 +998,10 @@ fn lists_to_change() {
     let slice = |of: &str| format!(r#"{{"kind": "slice", "mut": true, "of": {of}}}"#);
     let of_t = slice(r#"{"kind": "element", "name": "T"}"#);
     assert_eq!(find("make_contiguous")["result"], Json::parse(&of_t));
-    assert_eq!(find("as_mut_slices")["result"], Json::parse(&format!(r#"{{"kind": "tuple", "parts": [{of_t}, {of_t}]}}"#)));
+    assert_eq!(
+        find("as_mut_slices")["result"],
+        Json::parse(&format!(r#"{{"kind": "tuple", "parts": [{of_t}, {of_t}]}}"#))
+    );
     let option = format!(r#"{{"kind": "option", "of": {}}}"#, slice(r#"{"kind": "u16"}"#));
     assert_eq!(find("all")["result"], Json::parse(&option));
     assert_eq!(find("all")["borrows"], Json::parse(r#"[[{"param": 0}]]"#));
@@ -738,16 +1010,11 @@ fn lists_to_change() {
 #[test]
 fn lists_that_are_no_values() {
     let copy = "whose values Rust only has during the call";
-    refused("#[blood::visible] pub fn first<T>(values: &[T]) -> Option<&T> { values.first() }", &[copy]);
-    refused("#[blood::visible] pub fn half<T>(values: &[T]) -> &[T] { &values[1..] }", &[copy]);
     refused("#[blood::visible] pub fn last<T>(values: &mut Vec<T>) -> &mut T { &mut values[0] }", &[copy]);
     refused(
-        "#[blood::visible] pub fn count<T>(values: &Vec<T>) -> usize { values.len() }",
-        &["take a `&[T]`"],
-    );
-    refused(
-        "#[blood::visible] pub fn named<T>(values: Vec<(T, Vec<String>)>) -> usize { values.len() }",
-        &["`Vec<(T, Vec<String>)>`", "is a value of Blood"],
+        "#[blood::visible] pub struct Tree { pub name: String, pub below: Vec<Tree> }
+         #[blood::visible] pub fn named<T>(values: Vec<(T, Tree)>) -> usize { values.len() }",
+        &["`Vec<(T, Tree)>`", "is a value of Blood"],
     );
     refused(
         "#[blood::expose] pub type Queue<T> = std::collections::VecDeque<T>;
@@ -787,13 +1054,23 @@ fn bounds_with_arguments_that_no_value_has() {
     }
 }
 
-/// Rust's own closure stands for one type of Blood and not for each.
+/// What Rust's own closure does with the values that it gets, its type has to ask of them: nobody sees what it came from.
 #[test]
 fn a_closure_of_rust_with_a_type_parameter() {
+    let mapper = "#[blood::expose] pub type Mapper<T> = Box<dyn Fn(T, T) -> T + Send + Sync>;";
+    let good =
+        view(&format!("{mapper} #[blood::visible] pub fn f<T>() -> Mapper<T> {{ Box::new(|a, _| a) }}"));
+    assert!(methods(&good, "Mapper").contains(&"call"), "{:?}", methods(&good, "Mapper"));
     refused(
-        "#[blood::expose] pub type Mapper<T> = Box<dyn Fn(T) -> T + Send + Sync>;
-         #[blood::visible] pub fn f<T>() -> Mapper<T> { Box::new(|x| x) }",
-        &["a closure of Rust's that gets or gives a value of a type parameter", "for one type"],
+        &format!(
+            "{mapper} #[blood::visible] pub fn f<T: Ord>() -> Mapper<T> {{ Box::new(|a, b| a.max(b)) }}"
+        ),
+        &["`f`", "`T: Ord`", "`Mapper` does not ask that"],
+    );
+    // A default is for the type that the call is for, and the closure runs in another call.
+    refused(
+        "#[blood::visible] pub fn f<T: Default>() -> impl Fn() -> T { || T::default() }",
+        &["takes the address of code that makes values of a type parameter"],
     );
 }
 
@@ -1011,4 +1288,24 @@ fn lists_of_pairs() {
         &format!("#[blood::visible] pub struct Obj(u8); {}", of("Vec<(T, Obj)>")),
         &["`all`", "`Vec<(T, Obj)>`"],
     );
+}
+
+/// An `Option<Result<X, E>>` crosses as it is if both are data, or a value of Blood, and an object is, whatever its type parameters are. Anything else
+/// crosses as a function that fails.
+#[test]
+fn a_result_in_an_option() {
+    let view = view(
+        "#[blood::visible] pub struct Plain(Vec<u8>);
+         pub struct Stack<T>(Vec<T>);
+         #[blood::expose] pub type StackOf<T> = Stack<T>;
+         #[blood::visible] pub fn object() -> Option<Result<Plain, String>> { None }
+         #[blood::visible] pub fn generic<T>() -> Option<Result<Stack<T>, String>> { None }
+         #[blood::visible] pub fn iterator(n: u64) -> Option<Result<impl Iterator<Item = u64>, String>> { Some(Ok(0..n)) }
+         #[blood::visible] pub fn value<T>(x: T) -> Option<Result<T, String>> { Some(Ok(x)) }
+         #[blood::visible] pub fn mapped<T>(x: T) -> Option<Result<T, std::io::Error>> { Some(Ok(x)) }",
+    );
+    for (name, kind, fails) in [("object", "stream", false), ("generic", "stream", false), ("iterator", "stream", false), ("value", "option", false), ("mapped", "option", true)] {
+        let f = view["functions"].find("name", name);
+        assert_eq!((f["result"]["kind"].str(), !matches!(f["error"], Json::Null)), (kind, fails), "{name}");
+    }
 }

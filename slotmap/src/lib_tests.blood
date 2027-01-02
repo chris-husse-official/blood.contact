@@ -55,13 +55,13 @@ test "tests::key_serde" {
         let sm = slotmap.SlotMap.new<i32>()
         defer sm.release()
         let k = sm.insert(42)
-        let ser = slotmap.key_to_json(k)?
-        let de = slotmap.key_from_json(ser)?
+        let ser = slotmap.to_string_default_key(k)?
+        let de = slotmap.from_str_default_key(ser)?
         assert k.eq(de)
 
         // Even if a malicious entity sends up even (unoccupied) versions in the
         // key, we make the version point to the occupied version.
-        let malicious = slotmap.key_data_from_json(r#"{"idx":0,"version":4}"#)?
+        let malicious = slotmap.from_str_key_data(r#"{"idx":0,"version":4}"#)?
         assert malicious.as_ffi() >> 32 == 5
     }
 }

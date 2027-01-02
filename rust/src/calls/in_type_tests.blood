@@ -1,0 +1,51 @@
+/// Closures that are in the type of what a function gives.
+namespace rust_tests.calls
+
+test "an iterator that has a closure in its type" {
+    provide { rust.Rust } {
+        let words: Vec<str> = ["a", "bb", "c", "dd", "ee"]
+        let stock = rust.InTypeStock.new(move words)
+        let found: Vec<str> = []
+        {
+            let picks = stock.pick("!", { mut mark, mut word =>
+                mark = "$mark!"
+                word = "$word$mark"
+                word.len() > 4
+            })
+            while picks.next() is .Some(word) { found.push(word) }
+            picks.release()
+        }
+        assert found == ["bb!!!", "c!!!!", "dd!!!!!", "ee!!!!!!"]
+        assert stock.into_all() == ["a!!"]
+    }
+}
+
+test "what stops early leaves the rest" {
+    provide { rust.Rust } {
+        let numbers: Vec<u64> = [1, 2, 3, 4]
+        let stock = rust.InTypeStock.new(move numbers)
+        {
+            let picks = stock.pick((), { mut state, mut n => n % 2 == 0 })
+            assert picks.next() is .Some(n) && n == 2
+            picks.release()
+        }
+        assert stock.len() == 3
+        assert stock.into_all() == [1, 3, 4]
+    }
+}
+
+test "a closure in a type without parameters" {
+    provide { rust.Rust } {
+        match move rust.in_type_steps(5, "step", { name, n => rust.Item.new(n, name) }) {
+            .Some(steps) => {
+                let (a, b) = (steps.step(), steps.step())
+                assert a.id() == 6 && b.id() == 7 && b.name() == "step"
+                a.release()
+                b.release()
+                steps.release()
+            }
+            .None => assert false
+        }
+        assert rust.live() == 0
+    }
+}

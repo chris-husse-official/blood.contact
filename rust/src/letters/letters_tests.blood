@@ -1,0 +1,18 @@
+/// Names of Rust's with letters that Blood's names do not have: each such letter is its number in Unicode.
+namespace rust_tests.letters
+
+test "names with other letters" {
+    provide { rust.Rust } {
+        assert rust.gr_f6_df_e(3, "four") == 12
+        let size = rust.Ma_df { h_f6_he: 7 }
+        let street = rust.Stra_df_e.neu(size, .K_fc_r { st_fc_ck: 2 })
+        defer street.release()
+        assert street.ue9() == "7 2"
+        let .Some(longer) = street.gr_f6_df_er() else { assert false }
+        assert longer.ue9() == "7 2!"
+        longer.release()
+        let baskets = rust.K_f6_rbchen.f_fc_llen("one")
+        defer baskets.release()
+        baskets.jeder({ one => assert one == "one" })
+    }
+}

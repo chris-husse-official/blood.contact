@@ -1,0 +1,28 @@
+/// A pointer is its address, a number.
+namespace rust_tests.values
+
+test "a pointer is a number, everywhere" {
+    provide { rust.Rust } {
+        assert rust.ptr(0) == 0 && rust.ptr(4096) == 4096
+        assert rust.ptr_maybe(.Some(3)) == .Some(3) && rust.ptr_maybe(.None) is .None
+        assert rust.ptr_pair((5, 1), [1, 2, 3]) == (1u8, 5u64, [1u64, 2, 3])
+        let all: Vec<u64> = [1, 0, 3]
+        assert rust.ptr_all(all) == [1u64, 0, 3] && rust.ptr_lent(9, all) == [1u64, 0, 3, 9]
+        assert rust.ptr_asked(4, { x => x + 1 }, { maybe => maybe }) == .Some(5)
+        assert rust.ptr_kept(4, 10u64, { mut more, x => more += x; .Ok(more) }) == .Ok(14)
+        assert rust.ptr_changed(4, { mut x => x = x * 3 }) == 12
+        assert rust.ptr_awaited(8) == 8
+        let held = rust.ptr_held(rust.PtrHolder { one: 1, some: .Some(0), all: [3, 4] })
+        assert held.one == 1 && held.some == .Some(0) && held.all == [3u64, 4]
+    }
+}
+
+test "a pointer says where something is" {
+    provide { rust.Rust } {
+        let block = rust.PtrBlock.new(3)
+        let at = block.as_ptr()
+        assert at != 0 && at % 4 == 0 && block.as_mut_ptr() == at
+        assert block.starts_at(at, at) && !block.starts_at(at + 4, at)
+        block.release()
+    }
+}

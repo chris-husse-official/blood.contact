@@ -1,0 +1,65 @@
+/// An error that borrows keeps its owner as it is, like a result that does.
+namespace refused_rust.failed
+
+fn text() -> str { "a text that is longer than what fits into a word ${1u64}" }
+
+fn guard_keeps_the_owner() needs { rust.Rust } {
+    let seats = rust.Seats.new()
+    defer seats.release()
+    match move seats.who_or_free("a") {
+        .Ok(_) => {}
+        .Err(free) => {
+            assert seats.given_up() == 0 // refused: live_view
+            free.take("Ann")
+        }
+    }
+}
+
+fn guard_outlives_the_owner() -> Option<rust.FreeSeat> needs { rust.Rust } {
+    let seats = rust.Seats.new()
+    let free: Option<rust.FreeSeat> = match move seats.who_or_free("a") { .Ok(_) => .None, .Err(free) => .Some(move free) }
+    seats.release() // refused: live_view
+    free // refused: view_escapes
+}
+
+fn guard_is_not_forgotten() needs { rust.Rust } {
+    let seats = rust.Seats.new()
+    defer seats.release()
+    match move seats.who_or_free("a") { // refused: linear_not_consumed
+        .Ok(_) => {}
+        .Err(free) => { let _ = free.name() }
+    }
+}
+
+fn result_of_the_call_keeps_the_owner() needs { rust.Rust } {
+    let own = text()
+    let failed = rust.take_some(own, 1)
+    own = text() // refused: live_view
+    assert failed is .Err(error) && error.rest() == ""
+}
+
+fn part_of_the_argument_outlives_it() -> u64 needs { rust.Rust } {
+    let rest: view str = ""
+    {
+        let own = text()
+        if rust.take_some(own, 1) is .Err(error) { rest = error.rest() } // refused: view_escapes
+    }
+    rest.len()
+}
+
+fn pair_keeps_the_argument() -> u64 needs { rust.Rust } {
+    let own = text()
+    let word: view str = if rust.sum_words(own) is .Err(at) { at.1 } else { "" }
+    own = text() // refused: live_view
+    word.len()
+}
+
+fn error_keeps_its_own_owner() -> u64 needs { rust.Rust } {
+    let (one, other) = (text(), text())
+    let rest: view str = match move rust.one_or_rest(one, other, false) {
+        .Ok(sitter) => { sitter.release(); "" }
+        .Err(error) => error.rest()
+    }
+    other = text() // refused: live_view
+    rest.len()
+}

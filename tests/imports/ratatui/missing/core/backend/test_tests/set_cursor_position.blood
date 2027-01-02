@@ -1,9 +1,0 @@
-// missing: type.enum.empty
-namespace ratatui_tests.core.backend
-
-test "ratatui_core::backend::test::tests::set_cursor_position" { provide { ratatui.Rust } {
-    let backend = ratatui.backend.TestBackend.new(10, 10)
-    defer backend.release()
-    backend.set_cursor_position(ratatui.layout.Position { x: 5, y: 5 })?
-    assert backend.cursor_position() == ratatui.layout.Position { x: 5, y: 5 }
-} }

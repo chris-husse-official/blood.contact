@@ -1,0 +1,186 @@
+/// Data of any size, objects and borrows next to each other. Items of `rust/bridge/src/shapes/beside.rs`.
+namespace rust_tests.shapes
+
+test "a list beside an object" {
+    provide { rust.Rust } {
+        let before = rust.live_parts()
+        let assert .Ok((part, list)) = move rust.beside_object(3, "a bc")
+        assert part.number() == 3 && list == ["a", "bc"] && rust.live_parts() == before + 1
+        part.release()
+        assert rust.live_parts() == before
+        match move rust.beside_object(0, "x y") {
+            .Ok((part, _)) => { part.release(); assert false }
+            .Err(list) => assert list == ["x", "y"]
+        }
+        let (bag, words) = rust.beside_bag("one", "two three")
+        assert bag.len() == 1 && words == ["two", "three"]
+        assert bag.into_all() == ["one"]
+    }
+}
+
+test "a list beside a borrow" {
+    provide { rust.Rust } {
+        let text = " a b "
+        let (trimmed, list) = rust.beside_text(text)
+        assert trimmed == "a b" && list == ["a", "b"]
+        assert rust.beside_perhaps("") is .None
+        assert rust.beside_perhaps("c") is .Some((trimmed, list)) && trimmed == "c" && list == ["c"]
+        assert rust.beside_failure("12") is .Ok(12)
+        assert rust.beside_failure("no 12") is .Err((whole, list)) && whole == "no 12" && list == ["no", "12"]
+    }
+}
+
+test "two streams in one result, small and large" {
+    provide { rust.Rust } {
+        // The thread keeps the buffers of a small one, and the second has its own.
+        for times in [1u64, 3, 30000] {
+            let (all, text, count) = rust.beside_two("ab c ", times)
+            assert all.len() == times * 2 && all[all.len() - 1] == "c" && text == "ab c"
+            assert count.len() == 2 && count.get_cloned("ab") == .Some(1)
+        }
+    }
+}
+
+test "a list beside a borrow, from an async function and to a closure" {
+    provide { rust.Rust } {
+        let (text, list) = rust.beside_later("d e")
+        assert text == "d e" && list.len() == 2
+        let seen: Vec<str> = []
+        let sum = rust.beside_given("x yz", { move both =>
+            let (text, list) = move both
+            seen.append_cloned(list)
+            text.len() + list.len()
+        })
+        assert sum == 6 + 8 && seen == ["x", "yz", "a", "b", "c"]
+    }
+}
+
+test "a list beside an object in a variant" {
+    provide { rust.Rust } {
+        let before = rust.live_parts()
+        for which in [0u32, 1, 2, 3] {
+            let text = " f g "
+            match move rust.beside_answer(which, text).variant() {
+                .Lent(text, list) => assert which == 0 && text == "f g" && list == ["f", "g"]
+                .Part { part, notes, more } => {
+                    assert part.number() == which && notes.len() == 2 && (more is .Some(_)) == (which == 2)
+                    part.release()
+                }
+                .Neither => assert which == 3
+            }
+        }
+        // One that is not taken apart ends what it has.
+        rust.beside_answer(1, "h").release()
+        assert rust.live_parts() == before
+    }
+}
+
+test "an object in a tuple that Rust gets" {
+    provide { rust.Rust } {
+        let before = rust.live_parts()
+        assert rust.beside_taken((rust.FieldPart.new(1), 2), (rust.FieldPart.new(3), ["a", "b"])) == 8
+        assert rust.live_parts() == before
+        let assert .Some((number, part)) = move rust.beside_taken_perhaps(.Some((rust.FieldPart.new(4), 5)))
+        assert number == 5 && part.number() == 4 && rust.live_parts() == before + 1
+        part.release()
+        match move rust.beside_taken_perhaps(.None) { .Some((_, part)) => { part.release(); assert false }, .None => () }
+        assert rust.beside_taken_later((1, rust.FieldPart.new(6))) == 7
+        assert rust.beside_made({ n => (rust.FieldPart.new(n * 10), "$n!") }) == "10 1! 20 2!"
+        assert rust.live_parts() == before
+        match try rust.beside_taken_fails((rust.FieldPart.new(7), 0)) {
+            .Ok(part) => { part.release(); assert false }
+            .Err(why) => assert why.message == "none"
+        }
+        assert rust.live_parts() == before
+    }
+}
+
+test "a part that can be changed, beside others" {
+    provide { rust.Rust } {
+        let before = rust.live_parts()
+        let shelf = rust.BesideShelf.new("my shelf", 1, 10)
+        let (number, part) = shelf.first_mut()
+        part.grow()
+        assert number == 1 && part.number() == 2
+        part.release()
+        let (first, name, second) = shelf.both_mut()
+        first.grow()
+        second.grow()
+        assert name == "my shelf"
+        second.release()
+        first.release()
+        let (one, two) = shelf.all_mut()
+        two.grow()
+        one.release()
+        two.release()
+        assert shelf.numbers() == (3, 12)
+        match move shelf.perhaps_mut(false) {
+            .None => ()
+            .Some((some, _)) => { if move some is .Some(part) { part.release() }; assert false }
+        }
+        let assert .Some((some, list)) = move shelf.perhaps_mut(true)
+        let assert .Some(part) = move some
+        part.grow()
+        part.release()
+        assert list == ["my", "shelf"] && shelf.numbers() == (3, 13)
+        // Nothing of it is dropped.
+        assert rust.live_parts() == before + 2
+        shelf.release()
+        assert rust.live_parts() == before
+    }
+}
+
+test "a part that can be changed in a variant" {
+    provide { rust.Rust } {
+        let shelf = rust.BesideShelf.new("a b", 1, 10)
+        for place in [0u32, 1, 2] {
+            match move shelf.at(place).variant() {
+                .Full(part) => { part.grow(); part.release() }
+                .Named { part, name, words } => {
+                    assert name == "a b" && words.len() == 2
+                    part.grow()
+                    part.release()
+                }
+                .Empty => assert place == 2
+            }
+        }
+        assert shelf.numbers() == (2, 11)
+        shelf.release()
+    }
+}
+
+test "a closure changes a part beside others" {
+    provide { rust.Rust } {
+        let before = rust.live_parts()
+        let shelf = rust.BesideShelf.new("name", 1, 10)
+        let sum = shelf.each_mut({ mut one, mut other =>
+            one.1.grow()
+            // What is in an `Option` can be read there.
+            let more = if other is .Some((name, part)) { assert name == "name"; part.number() } else { 0 }
+            one.0 + one.1.number() + more
+        })
+        assert sum == 1 + 2 + 2 + 3 + 10 && shelf.numbers() == (3, 10)
+        shelf.release()
+        assert rust.live_parts() == before
+    }
+}
+
+test "a borrow in a tuple that is a parameter" {
+    provide { rust.Rust } {
+        let sums: Vec<u64> = [1]
+        assert rust.beside_cut("a text", 2, [1, 2, 3], mut sums) == "text" && sums == [1, 6]
+        assert rust.beside_cut("", 0, [], mut sums) == "" && sums == [1, 6, 0]
+        let part = rust.FieldPart.new(3)
+        defer part.release()
+        assert rust.beside_grow(mut part, 2, "own", rust.FieldPart.new(7), .Some("more")) == ("own", 7, .Some("more"))
+        assert part.number() == 5
+        assert rust.beside_grow(mut part, 0, 9u8, rust.FieldPart.new(8), .None) == (9, 8, .None)
+        let text = "a".repeat(20)
+        let notes = rust.BesideNotes.new()
+        defer notes.release()
+        assert notes.first() is .None
+        notes.add(text, 1)
+        notes.add("b", 2)
+        assert notes.first() is .Some((first, n)) && first == text && n == 1
+    }
+}

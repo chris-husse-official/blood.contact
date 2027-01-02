@@ -200,7 +200,7 @@ test "src/lib.rs - (line 592)" {
         let assert .Some(m) = re.find("ΔδΔ")
         assert (m.start(), m.end()) == (0, 6)
         // alternatively:
-        assert m.range_pair() == (0, 6)
+        assert m.range() == (0, 6)
     }
 }
 
@@ -209,7 +209,7 @@ test "src/lib.rs - (line 606)" {
         let re = regex.Regex.new(r"[\pN\p{Greek}\p{Cherokee}]+")?
         defer re.release()
         let assert .Some(m) = re.find("abcΔᎠβⅠᏴγδⅡxyz")
-        assert m.range_pair() == (3, 23)
+        assert m.range() == (3, 23)
     }
 }
 
@@ -250,11 +250,11 @@ test "src/lib.rs - (line 772)" {
     provide { regex.Rust } {
         let re = regex.Regex.new(r"")?
         defer re.release()
-        let ranges = [m.range_pair() for m in re.find_iter("💩")]
+        let ranges = [m.range() for m in re.find_iter("💩")]
         assert ranges == [(0, 0), (4, 4)]
         let re = regex.BytesRegex.new(r"")?
         defer re.release()
-        let ranges = [m.range_pair() for m in re.find_iter(b"\xf0\x9f\x92\xa9")]
+        let ranges = [m.range() for m in re.find_iter(b"\xf0\x9f\x92\xa9")]
         assert ranges == [(0, 0), (1, 1), (2, 2), (3, 3), (4, 4)]
     }
 }

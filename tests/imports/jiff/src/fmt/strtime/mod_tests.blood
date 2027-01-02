@@ -1004,3 +1004,13 @@ test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::set_meridiem (line 
         assert jiff_tests.ok(tm.to_string(b"%T"))? == "01:04:05"
     }
 }
+
+test "fmt::strtime::tests::ok_non_ascii" {
+    provide { jiff.Rust } {
+        let format = std.bytes.of_str("%Y年%m月%d日，%H时%M分%S秒")
+        let dt = jiff.civil.date(2022, 2, 4).at(3, 58, 59, 0)
+        assert mod_shown(dt.strftime(format.view_of())) == "2022年02月04日，03时58分59秒"
+        let parsed = jiff_tests.ok(jiff.civil.DateTime.strptime(format.view_of(), std.bytes.of_str("2022年02月04日，03时58分59秒").view_of()))?
+        assert parsed.to_debug() == "2022-02-04T03:58:59"
+    }
+}

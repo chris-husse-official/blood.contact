@@ -1,0 +1,50 @@
+/// Closures that give a borrow of what they get: functions that capture nothing.
+namespace rust_tests.calls
+
+test "a closure gives a part of an object" {
+    provide { rust.Rust } {
+        let bag = rust.Bag.fill(3) { i => rust.Item.new(i, "item $i") }
+        defer rust.Bag.release(move bag)
+        assert rust.lends_text(bag, { item => item.name() }) == "item 0,item 1,item 2"
+        assert rust.lends_text(bag, { item => if item.id() == 1 { "one" } else { item.name()[5..] } }) == "0,one,2"
+    }
+}
+
+test "what a closure lends is what the function lends" {
+    provide { rust.Rust } {
+        let text = std.text.join(["key", "value"], "=")
+        let part = rust.lends_part(text, { all => all[4..] })
+        assert part == "value"
+        assert rust.lends_maybe(text, { all, i => if i == 2 { .Some(all[..i]) } else { .None } }) is .Some(two) && two == "ke"
+        assert rust.lends_maybe(text, { _, _ => .None }) is .None
+        assert rust.lends_list([1, 2, 3, 4], { list => list[1..] }) == 7
+        assert rust.lends_again([1, 2, 3], { list => if list is .Some(some) { .Some(some[1..]) } else { .None } }) == 3
+        assert rust.lends_again([1, 2, 3], { list => list }) == 6
+        assert (try rust.lends_or("ab cd", { word => .Ok(word[1..]) })) is .Ok(all) && all == "bd"
+        assert (try rust.lends_or("ab cd", { word => .Err("not $word") })) is .Err(e) && e.message == "not ab"
+        assert rust.lends_made(text, { all => rust.lends_made_of(all[..3]) }) == 3
+    }
+}
+
+test "a closure lends an object" {
+    provide { rust.Rust } {
+        let bag = rust.Bag.fill(2) { i => rust.Item.new(i, "item $i") }
+        let found = rust.lends_object(bag, { bag => .None })
+        assert found is .None
+        bag.release()
+    }
+}
+
+test "a closure gives what is always there" {
+    provide { rust.Rust } {
+        let odd: u64 = 1
+        assert rust.lends_static { i => if i == odd { "odd" } else { "even" } } == "evenoddeven"
+    }
+}
+
+test "a closure that Rust keeps gives a part of what it gets" {
+    provide { rust.Rust } {
+        let from: u64 = 2
+        assert rust.lends_kept("abcd", from, { move from, text => text[from..] }) == "CD"
+    }
+}

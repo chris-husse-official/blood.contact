@@ -6,9 +6,9 @@ test "tests/list.rs - smoke" {
         let (s, r) = crossbeam_channel.unbounded<i32>()
         defer s.release()
         defer r.release()
-        channel_port.ok(try s.try_send(7))
+        channel_port.ok(s.try_send(7))
         assert (try r.try_recv()) == .Ok(7)
-        channel_port.ok(try s.send(8))
+        channel_port.ok(s.send(8))
         assert (try r.recv()) == .Ok(8)
         assert (try r.try_recv()) == .Err(.Empty)
         assert (try r.recv_timeout(std.time.millis(1000))) == .Err(.Timeout)
@@ -36,7 +36,7 @@ test "tests/list.rs - len_empty_full" {
         assert r.len() == 0
         assert r.is_empty()
         assert !r.is_full()
-        channel_port.ok(try s.send(()))
+        channel_port.ok(s.send(()))
         assert s.len() == 1
         assert !s.is_empty()
         assert !s.is_full()
@@ -81,7 +81,7 @@ test "tests/list.rs - try_recv" {
                 let s = channel_port.take(s_)
                 defer s.release()
                 looked.wait()
-                channel_port.ok(try s.send(7))
+                channel_port.ok(s.send(7))
                 sent.count_down()
             }
             t1.join_ok()
@@ -113,9 +113,9 @@ test "tests/list.rs - recv" {
                 let s = channel_port.take(s_)
                 defer s.release()
                 channel_port.pause(std.time.millis(1500))
-                channel_port.ok(try s.send(7))
-                channel_port.ok(try s.send(8))
-                channel_port.ok(try s.send(9))
+                channel_port.ok(s.send(7))
+                channel_port.ok(s.send(8))
+                channel_port.ok(s.send(9))
             }
             t1.join_ok()
             t2.join_ok()
@@ -147,7 +147,7 @@ test "tests/list.rs - recv_timeout" {
                 defer s.release()
                 over.wait()
                 channel_port.pause(std.time.millis(500))
-                channel_port.ok(try s.send(7))
+                channel_port.ok(s.send(7))
             }
             t1.join_ok()
             t2.join_ok()
@@ -160,7 +160,7 @@ test "tests/list.rs - recv_timeout_nonempty_expired" {
         let (s, r) = crossbeam_channel.unbounded<i32>()
         defer s.release()
         defer r.release()
-        channel_port.ok(try s.send(5))
+        channel_port.ok(s.send(5))
         // A non-empty channel yields an already-available message even with a zero (elapsed) timeout.
         assert (try r.recv_timeout(std.time.millis(0))) == .Ok(5)
         assert (try r.recv_timeout(std.time.millis(0))) == .Err(.Timeout)
@@ -172,9 +172,9 @@ test "tests/list.rs - try_send" {
         let rounds: u64 = 1000
         let (s, r) = crossbeam_channel.unbounded<u64>()
         defer s.release()
-        for i in 0..rounds { assert (try s.try_send(i)) is .Ok(_) }
+        for i in 0..rounds { assert s.try_send(i) is .Ok(_) }
         r.release()
-        assert crossbeam_channel.try_send_back(s, 777) == .Some((.Disconnected, 777))
+        assert s.try_send(777) == .Err(.Disconnected(777))
     }
 }
 
@@ -183,9 +183,9 @@ test "tests/list.rs - send" {
         let rounds: u64 = 1000
         let (s, r) = crossbeam_channel.unbounded<u64>()
         defer s.release()
-        for i in 0..rounds { assert (try s.send(i)) is .Ok(_) }
+        for i in 0..rounds { assert s.send(i) is .Ok(_) }
         r.release()
-        assert crossbeam_channel.send_back(s, 777) == .Some(777)
+        assert s.send(777) == .Err(crossbeam_channel.SendError { f0: 777 })
     }
 }
 
@@ -194,9 +194,9 @@ test "tests/list.rs - send_timeout" {
         let rounds: u64 = 1000
         let (s, r) = crossbeam_channel.unbounded<u64>()
         defer s.release()
-        for i in 0..rounds { assert (try s.send_timeout(i, std.time.millis(i.to_i64()))) is .Ok(_) }
+        for i in 0..rounds { assert s.send_timeout(i, std.time.millis(i.to_i64())) is .Ok(_) }
         r.release()
-        assert crossbeam_channel.send_timeout_back(s, 777, std.time.millis(0)) == .Some((.Disconnected, 777))
+        assert s.send_timeout(777, std.time.millis(0)) == .Err(.Disconnected(777))
     }
 }
 
@@ -204,13 +204,13 @@ test "tests/list.rs - send_after_disconnect" {
     provide { crossbeam_channel.Rust } {
         let (s, r) = crossbeam_channel.unbounded<i32>()
         defer s.release()
-        channel_port.ok(try s.send(1))
-        channel_port.ok(try s.send(2))
-        channel_port.ok(try s.send(3))
+        channel_port.ok(s.send(1))
+        channel_port.ok(s.send(2))
+        channel_port.ok(s.send(3))
         r.release()
-        assert crossbeam_channel.send_back(s, 4) == .Some(4)
-        assert crossbeam_channel.try_send_back(s, 5) == .Some((.Disconnected, 5))
-        assert crossbeam_channel.send_timeout_back(s, 6, std.time.millis(0)) == .Some((.Disconnected, 6))
+        assert s.send(4) == .Err(crossbeam_channel.SendError { f0: 4 })
+        assert s.try_send(5) == .Err(.Disconnected(5))
+        assert s.send_timeout(6, std.time.millis(0)) == .Err(.Disconnected(6))
     }
 }
 
@@ -218,9 +218,9 @@ test "tests/list.rs - recv_after_disconnect" {
     provide { crossbeam_channel.Rust } {
         let (s, r) = crossbeam_channel.unbounded<i32>()
         defer r.release()
-        channel_port.ok(try s.send(1))
-        channel_port.ok(try s.send(2))
-        channel_port.ok(try s.send(3))
+        channel_port.ok(s.send(1))
+        channel_port.ok(s.send(2))
+        channel_port.ok(s.send(3))
         s.release()
         assert (try r.recv()) == .Ok(1)
         assert (try r.recv()) == .Ok(2)
@@ -237,7 +237,7 @@ test "tests/list.rs - len" {
         assert s.len() == 0
         assert r.len() == 0
         for i in 0..50 {
-            channel_port.ok(try s.send(i))
+            channel_port.ok(s.send(i))
             assert s.len() == i + 1
         }
         for i in 0..50 {
@@ -293,7 +293,7 @@ test "tests/list.rs - spsc" {
             let t2 = fork {
                 let s = channel_port.take(s_)
                 defer s.release()
-                for i in 0..rounds { channel_port.ok(try s.send(i)) }
+                for i in 0..rounds { channel_port.ok(s.send(i)) }
             }
             t1.join_ok()
             t2.join_ok()
@@ -317,7 +317,7 @@ test "tests/list.rs - mpmc" {
                     let _ = v[n].fetch_add(1, .SeqCst)
                 }
             } for _ in 0..threads]
-            let all2 = [fork { for i in 0..rounds { channel_port.ok(try s.send(i)) } } for _ in 0..threads]
+            let all2 = [fork { for i in 0..rounds { channel_port.ok(s.send(i)) } } for _ in 0..threads]
             for t in move all1 { t.join_ok() }
             for t in move all2 { t.join_ok() }
         }
@@ -337,7 +337,7 @@ test "tests/list.rs - stress_oneshot" {
             defer r.release()
             scope {
                 let t1 = fork { let _ = channel_port.ok(try r.recv()) }
-                let t2 = fork { channel_port.ok(try s.send(0)) }
+                let t2 = fork { channel_port.ok(s.send(0)) }
                 t1.join_ok()
                 t2.join_ok()
             }
@@ -376,12 +376,12 @@ test "tests/list.rs - stress_iter" {
                         }
                     }
                     if is_over { break }
-                    channel_port.ok(try request_s.send(()))
+                    channel_port.ok(request_s.send(()))
                 }
             }
             let iter3 = request_r.iter()
             defer iter3.release()
-            while iter3.next() is .Some(_) { if (try response_s.send(1)) is .Err(_) { break } }
+            while iter3.next() is .Some(_) { if response_s.send(1) is .Err(_) { break } }
             t1.join_ok()
         }
     }
@@ -398,7 +398,7 @@ test "tests/list.rs - stress_timeout_two_threads" {
             let t1 = fork {
                 for i in 0..rounds {
                     if i % 2 == 0 { channel_port.pause(std.time.millis(50)) }
-                    channel_port.ok(try s.send(i))
+                    channel_port.ok(s.send(i))
                 }
             }
             let t2 = fork {
@@ -436,12 +436,12 @@ test "tests/list.rs - drops" {
                     for _ in 0..steps { channel_port.end(channel_port.ok(try r.recv())) }
                 }
                 let t2 = fork {
-                    for _ in 0..steps { channel_port.ok(try s.send(channel_port.drop_counter(drops))) }
+                    for _ in 0..steps { channel_port.ok(s.send(channel_port.drop_counter(drops))) }
                 }
                 t1.join_ok()
                 t2.join_ok()
             }
-            for _ in 0..additional { channel_port.ok(try s.try_send(channel_port.drop_counter(drops))) }
+            for _ in 0..additional { channel_port.ok(s.try_send(channel_port.drop_counter(drops))) }
             assert channel_port.ended(drops) == steps
             s.release()
             r.release()
@@ -461,7 +461,7 @@ test "tests/list.rs - linearizable" {
         scope {
             let all1 = [fork {
                 for _ in 0..rounds {
-                    channel_port.ok(try s.send(0))
+                    channel_port.ok(s.send(0))
                     let _ = channel_port.ok(try r.try_recv())
                 }
             } for _ in 0..threads]
@@ -480,8 +480,8 @@ test "tests/list.rs - fairness" {
         defer s2.release()
         defer r2.release()
         for _ in 0..rounds {
-            channel_port.ok(try s1.send(()))
-            channel_port.ok(try s2.send(()))
+            channel_port.ok(s1.send(()))
+            channel_port.ok(s2.send(()))
         }
         let hits = [0u64, 0]
         for _ in 0..rounds {
@@ -513,7 +513,7 @@ test "tests/list.rs - fairness_duplicates" {
         let (s, r) = crossbeam_channel.unbounded<()>()
         defer s.release()
         defer r.release()
-        for _ in 0..rounds { channel_port.ok(try s.send(())) }
+        for _ in 0..rounds { channel_port.ok(s.send(())) }
         let hits = [0u64, 0, 0, 0, 0]
         for _ in 0..rounds {
             {
@@ -555,14 +555,14 @@ test "tests/list.rs - recv_in_send" {
         let (s, r) = crossbeam_channel.unbounded<()>()
         defer s.release()
         defer r.release()
-        channel_port.ok(try s.send(()))
+        channel_port.ok(s.send(()))
         {
             let sel = crossbeam_channel.Select.new()
             defer sel.release()
             let _ = sel.send(s)
             let oper = sel.select()
             assert (try r.recv()) == .Ok(())
-            let _ = (try oper.send(s, ()))
+            let _ = oper.send(s, ())
         }
     }
 }
@@ -572,7 +572,7 @@ test "tests/list.rs - stack_overflow" {
         let (sender, receiver) = crossbeam_channel.unbounded<[u8; 32_768]>()
         defer sender.release()
         defer receiver.release()
-        channel_port.ok(try sender.send([0u8; 32_768]))
+        channel_port.ok(sender.send([0u8; 32_768]))
         let iter1 = receiver.try_iter()
         defer iter1.release()
         while iter1.next() is .Some(_) {}

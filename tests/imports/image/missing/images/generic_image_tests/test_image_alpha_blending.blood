@@ -1,4 +1,4 @@
-// missing: type.struct.generic.public
+// missing: generics.rust_type
 namespace image_tests.images
 
 test "images::generic_image::tests::test_image_alpha_blending" { provide { image.Rust } {

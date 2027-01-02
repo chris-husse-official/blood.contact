@@ -1,0 +1,72 @@
+/// A `&mut` of data. Items of `rust/bridge/src/shapes/changed.rs`.
+namespace rust_tests.shapes
+
+priv fn depth(tree: rust.ChangedTree) -> u32 { match tree { .Leaf => 0, .Both(left, _) => 1 + depth(left.view()) } }
+
+test "numbers that Rust changes" {
+    provide { rust.Rust } {
+        let (a, b, c, d, e) = (4u8, 0.5f64, false, 9u64, std.text.Char('a'))
+        assert rust.changed_numbers(mut a, mut b, mut c, mut d, mut e) == 5
+        assert a == 5 && b == 4.5 && c && d == 8 && e == std.text.Char('A')
+    }
+}
+
+test "data with words that Rust changes" {
+    provide { rust.Rust } {
+        let point = rust.ChangedPoint { x: 3, y: 1.5 }
+        assert point.shift(4) == 7 && point.shift(-1) == 6
+        assert point == rust.ChangedPoint { x: 6, y: 6.0 }
+        let state: rust.ChangedState = .Idle
+        assert rust.changed_state(mut state, 12)
+        assert state is .Busy { since, part } && since == 12 && part is .Some(p) && p.x == 1 && p.y == 2.0
+        assert !rust.changed_state(mut state, 12) && state is .Idle
+        let (a, b, c, d): ([u32; 6], (i8, bool), std.Option<u16>, std.time.Duration) = ([1, 2, 3, 4, 5, 6], (7, false), .None, std.time.millis(4))
+        rust.changed_parts(mut a, mut b, mut c, mut d)
+        assert a == [6, 5, 4, 3, 2, 1] && b == (-7, true) && c == .Some(5) && d == std.time.millis(8)
+        rust.changed_parts(mut a, mut b, mut c, mut d)
+        assert a[0] == 1 && b == (7, false) && c == .None
+    }
+}
+
+test "data of any size that Rust changes" {
+    provide { rust.Rust } {
+        let note = rust.ChangedNote { title: "a", lines: ["x"] }
+        // Also if the call fails.
+        assert (try note.add("y")) == .Ok(2) && (try note.add("")) is .Err(why) && why.message == "empty"
+        assert note.lines == ["x", "y", ""]
+        // The thread keeps the buffers of a small stream, and the others have their own.
+        for times in [1u64, 30000] {
+            let note = rust.ChangedNote { title: "a", lines: ["x", "y"] }
+            let (all, names): (Vec<rust.ChangedNote>, std.BTreeMap<str, u32>) = ([rust.ChangedNote { title: "0", lines: [] }], std.BTreeMap.new())
+            let lines = rust.changed_notes(mut note, mut all, mut names, times)
+            assert lines.len() == times * 2 && lines[lines.len() - 1] == "y"
+            assert note.title == "new" && note.lines == []
+            assert all.len() == 2 && all[1].title == "a" && all[1].lines == ["x", "y"]
+            assert names.len() == 1 && names.get_cloned("a") == .Some(1)
+        }
+        let tree: rust.ChangedTree = .Leaf
+        for _ in 0..100u32 { rust.changed_tree(mut tree) }
+        assert depth(tree) == 100
+        let numbers: Vec<u32> = [3, 9, 1]
+        assert rust.changed_longest(mut numbers) == .Some(9) && numbers == [1, 3, 9]
+        let bits: Vec<rust.ChangedBits> = [rust.ChangedBits.new(3), rust.ChangedBits.new(4)]
+        rust.changed_bits(mut bits)
+        assert bits.len() == 3 && bits[0].bits() == 6 && bits[1].bits() == 8 && bits[2].bits() == 1
+        let (words, sort): (Vec<str>, rust.ChangedSort) = (["b", "a"], rust.changed_sort())
+        sort.call(mut words)
+        sort.release()
+        assert words == ["a", "b"]
+        let empty: Vec<u32> = []
+        assert rust.changed_longest(mut empty) == .None
+    }
+}
+
+test "a panic while Rust changes data" {
+    provide { std.test.TrapChild, std.os.Libc, rust.Rust } {
+        let said = trapped() {
+            let (note, at) = (rust.ChangedNote { title: "a", lines: ["x"] }, 9u32)
+            rust.changed_or_panics(mut note, mut at)
+        }?
+        assert said.contains("too far")
+    }
+}

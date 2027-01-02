@@ -400,8 +400,12 @@ box for each value (an allocation for each, and Rust's containers are fast becau
 - **In a call that waits**, a closure is lent as in any other: `watch.wait_for({ value => value > limit })`. The future has the closure,
   so it is not `Send`, and `block_on` promises no more than `F: Future`: safe Rust can poll it on the caller's thread only, and not
   after the call. The closure may itself wait, or start tasks. A `start_` form does not exist then.
-- **Refused:** the bound `Copy` on a closure that Rust keeps, and there `Clone` with `FnMut` or `FnOnce`; closures that
-  give a borrow, or get another closure; a result that holds a closure which Blood only lent; one type parameter for two closures;
+- **A copy of a closure that Rust keeps** has the same state. Those of a `FnMut` take turns, across threads too, and one that is called
+  while another one runs on the same thread panics. Of a `Copy` closure, and of one for `&'static`, nobody knows when it ends, so
+  neither does its state.
+- **A function pointer** is one of 64 functions in Rust for each parameter, and each of these gets a function of Blood's for ever. It has
+  no state. It is also what a closure with a bound such as `Debug` or `Eq` is for Rust.
+- **Refused:** a result that holds a closure which Blood only lent, a value of a type parameter that a function pointer gives,
   something that Blood can change, or a borrow of anything but text next to a value of Blood's own, in a tuple that a closure gets.
 
 Rejected: copying what a closure captures to the heap when Rust keeps it (a hidden copy, and the type of a Blood closure does not

@@ -207,3 +207,195 @@ test "ratatui-core/src/text/line.rs - text::line::Line<'a>::width (line 433)" { 
     defer line.release()
     assert line.width() == 12
 } }
+
+// Differs: `from_str` stands for `Line::raw`; `to_span` of a line stands for `Span::raw`; the expected line is made with `add` of two spans, not written out.
+test "ratatui_core::text::line::tests::add_assign_span" { provide { ratatui.Rust } {
+    let red = ratatui.prelude.Line.from_str("Red")
+    defer red.release()
+    let blue = ratatui.prelude.Line.from_str("Blue")
+    defer blue.release()
+    let line = ratatui.prelude.Line.from_str("Red").red()
+    defer line.release()
+    line.add_assign(blue.to_span().blue())
+    let expected = red.to_span().add(blue.to_span().blue()).style(ratatui.prelude.Style.new().red())
+    defer expected.release()
+    assert line.eq(expected)
+} }
+
+// Differs: Rust only compiles the function around it, and here it runs with a buffer.
+test "ratatui-core/src/text/line.rs - text::line::Line (line 137)" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 12, 1)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    let line = ratatui.prelude.Line.from_str("Hello world!").style(ratatui.prelude.Style.new().yellow().italic())
+    line.render(area, mut buf)
+} }
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::regression_1032" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.from_str("🦀 RFC8628 OAuth 2.0 Device Authorization GrantでCLIからGithubのaccess tokenを取得する")
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 83, 1))
+    defer buf.release()
+    line.render(buf.area(), mut buf)
+    let expected = line_buffer(["🦀 RFC8628 OAuth 2.0 Device Authorization GrantでCLIからGithubのaccess tokenを取得 "])
+    defer expected.release()
+    assert buf.eq(expected)
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `add` of spans stands for the line of a `vec!` of them; `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::render" { provide { ratatui.Rust } {
+    let hello = ratatui.prelude.Line.from_str("Hello ")
+    defer hello.release()
+    let world = ratatui.prelude.Line.from_str("world!")
+    defer world.release()
+    let line = hello.to_span().style(ratatui.prelude.Style.new().blue()).add(world.to_span().style(ratatui.prelude.Style.new().green())).style(ratatui.prelude.Style.new().italic())
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 1))
+    defer buf.release()
+    line.render(ratatui.layout.Rect.new(0, 0, 15, 1), mut buf)
+    let expected = line_buffer(["Hello world!   "])
+    defer expected.release()
+    expected.set_style(ratatui.layout.Rect.new(0, 0, 15, 1), ratatui.prelude.Style.new().italic())
+    expected.set_style(ratatui.layout.Rect.new(0, 0, 6, 1), ratatui.prelude.Style.new().blue())
+    expected.set_style(ratatui.layout.Rect.new(6, 0, 6, 1), ratatui.prelude.Style.new().green())
+    assert buf.eq(expected)
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `add` of spans stands for the line of a `vec!` of them; `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::render_centered" { provide { ratatui.Rust } {
+    let hello = ratatui.prelude.Line.from_str("Hello ")
+    defer hello.release()
+    let world = ratatui.prelude.Line.from_str("world!")
+    defer world.release()
+    let line = hello.to_span().style(ratatui.prelude.Style.new().blue()).add(world.to_span().style(ratatui.prelude.Style.new().green())).style(ratatui.prelude.Style.new().italic())
+    let centered = line.alignment(.Center)
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 1))
+    defer buf.release()
+    centered.render(ratatui.layout.Rect.new(0, 0, 15, 1), mut buf)
+    let expected = line_buffer([" Hello world!  "])
+    defer expected.release()
+    expected.set_style(ratatui.layout.Rect.new(0, 0, 15, 1), ratatui.prelude.Style.new().italic())
+    expected.set_style(ratatui.layout.Rect.new(1, 0, 6, 1), ratatui.prelude.Style.new().blue())
+    expected.set_style(ratatui.layout.Rect.new(7, 0, 6, 1), ratatui.prelude.Style.new().green())
+    assert buf.eq(expected)
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `add` of spans stands for the line of a `vec!` of them; `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::render_only_styles_first_line" { provide { ratatui.Rust } {
+    let hello = ratatui.prelude.Line.from_str("Hello ")
+    defer hello.release()
+    let world = ratatui.prelude.Line.from_str("world!")
+    defer world.release()
+    let line = hello.to_span().style(ratatui.prelude.Style.new().blue()).add(world.to_span().style(ratatui.prelude.Style.new().green())).style(ratatui.prelude.Style.new().italic())
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 20, 2))
+    defer buf.release()
+    line.render(buf.area(), mut buf)
+    let expected = line_buffer(["Hello world!        ", "                    "])
+    defer expected.release()
+    expected.set_style(ratatui.layout.Rect.new(0, 0, 20, 1), ratatui.prelude.Style.new().italic())
+    expected.set_style(ratatui.layout.Rect.new(0, 0, 6, 1), ratatui.prelude.Style.new().blue())
+    expected.set_style(ratatui.layout.Rect.new(6, 0, 6, 1), ratatui.prelude.Style.new().green())
+    assert buf.eq(expected)
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `add` of spans stands for the line of a `vec!` of them; `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::render_only_styles_line_area" { provide { ratatui.Rust } {
+    let hello = ratatui.prelude.Line.from_str("Hello ")
+    defer hello.release()
+    let world = ratatui.prelude.Line.from_str("world!")
+    defer world.release()
+    let line = hello.to_span().style(ratatui.prelude.Style.new().blue()).add(world.to_span().style(ratatui.prelude.Style.new().green())).style(ratatui.prelude.Style.new().italic())
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 20, 1))
+    defer buf.release()
+    line.render(ratatui.layout.Rect.new(0, 0, 15, 1), mut buf)
+    let expected = line_buffer(["Hello world!        "])
+    defer expected.release()
+    expected.set_style(ratatui.layout.Rect.new(0, 0, 15, 1), ratatui.prelude.Style.new().italic())
+    expected.set_style(ratatui.layout.Rect.new(0, 0, 6, 1), ratatui.prelude.Style.new().blue())
+    expected.set_style(ratatui.layout.Rect.new(6, 0, 6, 1), ratatui.prelude.Style.new().green())
+    assert buf.eq(expected)
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `add` of spans stands for the line of a `vec!` of them.
+test "ratatui_core::text::line::tests::widget::render_out_of_bounds" { provide { ratatui.Rust } {
+    let hello = ratatui.prelude.Line.from_str("Hello ")
+    defer hello.release()
+    let world = ratatui.prelude.Line.from_str("world!")
+    defer world.release()
+    let line = hello.to_span().style(ratatui.prelude.Style.new().blue()).add(world.to_span().style(ratatui.prelude.Style.new().green())).style(ratatui.prelude.Style.new().italic())
+    let small_buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 1))
+    defer small_buf.release()
+    let out_of_bounds = ratatui.layout.Rect.new(20, 20, 10, 1)
+    line.render(out_of_bounds, mut small_buf)
+    let expected = ratatui.buffer.Buffer.empty(small_buf.area())
+    defer expected.release()
+    assert small_buf.eq(expected)
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `add` of spans stands for the line of a `vec!` of them; `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::render_right_aligned" { provide { ratatui.Rust } {
+    let hello = ratatui.prelude.Line.from_str("Hello ")
+    defer hello.release()
+    let world = ratatui.prelude.Line.from_str("world!")
+    defer world.release()
+    let line = hello.to_span().style(ratatui.prelude.Style.new().blue()).add(world.to_span().style(ratatui.prelude.Style.new().green())).style(ratatui.prelude.Style.new().italic())
+    let right = line.alignment(.Right)
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 1))
+    defer buf.release()
+    right.render(ratatui.layout.Rect.new(0, 0, 15, 1), mut buf)
+    let expected = line_buffer(["   Hello world!"])
+    defer expected.release()
+    expected.set_style(ratatui.layout.Rect.new(0, 0, 15, 1), ratatui.prelude.Style.new().italic())
+    expected.set_style(ratatui.layout.Rect.new(3, 0, 6, 1), ratatui.prelude.Style.new().blue())
+    expected.set_style(ratatui.layout.Rect.new(9, 0, 6, 1), ratatui.prelude.Style.new().green())
+    assert buf.eq(expected)
+} }
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::render_truncates" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 1))
+    defer buf.release()
+    ratatui.prelude.Line.from_str("Hello world!").render(ratatui.layout.Rect.new(0, 0, 5, 1), mut buf)
+    let expected = line_buffer(["Hello     "])
+    defer expected.release()
+    assert buf.eq(expected)
+} }
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::render_truncates_center" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 5, 1))
+    defer buf.release()
+    ratatui.prelude.Line.from_str("Hello world").centered().render(buf.area(), mut buf)
+    let expected = line_buffer(["lo wo"])
+    defer expected.release()
+    assert buf.eq(expected)
+} }
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::render_truncates_left" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 5, 1))
+    defer buf.release()
+    ratatui.prelude.Line.from_str("Hello world").left_aligned().render(buf.area(), mut buf)
+    let expected = line_buffer(["Hello"])
+    defer expected.release()
+    assert buf.eq(expected)
+} }
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::render_truncates_right" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 5, 1))
+    defer buf.release()
+    ratatui.prelude.Line.from_str("Hello world").right_aligned().render(buf.area(), mut buf)
+    let expected = line_buffer(["world"])
+    defer expected.release()
+    assert buf.eq(expected)
+} }
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::render_with_newlines" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 11, 1))
+    defer buf.release()
+    ratatui.prelude.Line.from_str("Hello\nworld!").render(ratatui.layout.Rect.new(0, 0, 11, 1), mut buf)
+    let expected = line_buffer(["Helloworld!"])
+    defer expected.release()
+    assert buf.eq(expected)
+} }

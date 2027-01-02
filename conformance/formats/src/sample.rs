@@ -1,9 +1,11 @@
-//! What `serde`'s own derives make of the types in `e2e/formats`, to compare with what Blood's make.
+//! What the derives of `serde` and `borsh` make of the types in `e2e/formats`, to compare with what Blood's make.
 
+use borsh::io::{Read, Write};
+use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[derive(Serialize, Deserialize, PartialEq)]
+#[derive(Serialize, Deserialize, BorshSerialize, BorshDeserialize, PartialEq)]
 enum Status {
     New,
     Paid(f64),
@@ -11,7 +13,7 @@ enum Status {
     Sent { by: String, days: u8 },
 }
 
-#[derive(Serialize, Deserialize, PartialEq)]
+#[derive(Serialize, Deserialize, BorshSerialize, BorshDeserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 struct Line {
     item_name: String,
@@ -21,12 +23,13 @@ struct Line {
     note: Option<String>,
 }
 
-#[derive(Serialize, Deserialize, PartialEq)]
+#[derive(Serialize, Deserialize, BorshSerialize, BorshDeserialize, PartialEq)]
 struct Order {
     id: u64,
     change: i64,
     tiny: i8,
     express: bool,
+    #[borsh(serialize_with = "write_letter", deserialize_with = "read_letter")]
     letter: char,
     buyer: Option<String>,
     seller: Option<String>,
@@ -35,6 +38,15 @@ struct Order {
     past: Vec<Status>,
     lines: Vec<Line>,
     tags: BTreeMap<String, i32>,
+}
+
+/// borsh has no character, and so each of its users decides: here it is its number.
+fn write_letter<W: Write>(letter: &char, writer: &mut W) -> borsh::io::Result<()> {
+    BorshSerialize::serialize(&u32::from(*letter), writer)
+}
+
+fn read_letter<R: Read>(reader: &mut R) -> borsh::io::Result<char> {
+    Ok(char::from_u32(u32::deserialize_reader(reader)?).unwrap_or_default())
 }
 
 fn sample() -> Order {
@@ -93,6 +105,7 @@ oracle! {
     "msgpack": rmp_serde::to_vec_named, rmp_serde::from_slice;
     "postcard": postcard::to_stdvec, postcard::from_bytes;
     "bincode": bincode::serialize, bincode::deserialize;
+    "borsh": borsh::to_vec, borsh::from_slice;
 }
 
 #[derive(Serialize, Deserialize)]

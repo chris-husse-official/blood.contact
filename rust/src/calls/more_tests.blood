@@ -1,0 +1,141 @@
+/// Closures of which the crate asks for more: several of one type, copies that Rust keeps, ones that Rust has for ever, and function pointers.
+namespace rust_tests.calls
+
+test "two closures of one type" {
+    provide { rust.Rust } {
+        let (left, right): (u64, u64) = (0, 0)
+        let said = rust.exchanged({ text => left += 1; "<$text" }, { text => right += 1; "$text>" })
+        assert said == "a><bc>" && left == 1 && right == 2
+        let whole: str = rust.folded_by("x", { move text => "${text}1" }, { move text => "${text}2" })
+        assert whole == "x12"
+    }
+}
+
+/// wasm32 has no second thread for it.
+test "two closures of one type that are kept" {
+    provide { rust.Rust } {
+        // needs threads
+        let item = rust.exchanged_on_a_thread(rust.Item.new(1, "one"),
+            10, { by, move item => defer item.release(); rust.Item.new(item.id() + by, "ten") },
+            "last", { name, move item => defer item.release(); rust.Item.new(item.id(), name) })
+        defer item.release()
+        assert item.id() == 11 && item.name() == "last"
+    }
+}
+
+/// wasm32 has no second thread for it.
+test "copies of a closure that is kept" {
+    provide { rust.Rust } {
+        // needs threads
+        assert rust.copied_to_threads(4, 10, { by, n => by * n }) == 60
+        assert rust.once_each(["a", "bcd"], 5, { more, name => rust.Item.new(name.len() + more, name) }) == 14
+        assert rust.live() == 0
+    }
+}
+
+/// All of them change one state, and none of the changes is lost. wasm32 has no threads for it.
+test "copies of a closure that changes its state" {
+    provide { rust.Rust } {
+        // needs threads
+        assert rust.cloned_to_threads(4, 0u64, { mut count, _ => count += 1; count }) == 400
+    }
+}
+
+test "a copy that is called while another one runs" {
+    provide { std.test.TrapChild, std.os.Libc, rust.Rust } {
+        let said = trapped() { rust.echoed(0u64) { mut count, echo, n => count += 1; if n == 0 { echo.call(1) } } }?
+        std.test.assert_msg(said.contains("is called while it runs"), said)
+    }
+}
+
+/// wasm32 has no second thread for it.
+test "a closure that Rust has for ever" {
+    provide { rust.Rust } {
+        // needs threads
+        assert rust.for_ever(3, { by, n => n * by }) == 9
+        assert rust.changed_for_ever(10, { mut sum, n => sum += n; sum }) == 13
+    }
+}
+
+priv fn squared(n: u64) -> u64 { n * n }
+
+test "a function pointer" {
+    provide { rust.Rust } {
+        assert rust.pointed(4, squared) == 14
+        assert rust.pointed(4, { n => n + 1 }) == 10
+        assert rust.pointed_from_c({ n, x => n.to_f64() * x }) == 1.0
+        let all = rust.named_by(["a", "b", "c"], { name, move item => defer item.release(); if item.id() == 1 { .None } else { .Some("$name${item.id()}") } })
+        assert all.len() == 2 && all[0] == "a0" && all[1] == "c2"
+        assert rust.live() == 0
+        assert rust.pointed_later({ n => n * 2 }) == 41
+    }
+}
+
+priv fn counted(text: view str) -> Result<u64, str> { .Ok(text.len()) }
+
+test "function pointers that Rust keeps" {
+    provide { rust.Rust } {
+        let table = rust.Plugins.new()
+        defer table.release()
+        assert table.add(counted)
+        assert table.add({ text => .Err("no $text") })
+        // As in Rust, one function can have several addresses, but not a new one each time.
+        let new: u64 = 0
+        for _ in 0..100 { if table.add(counted) { new += 1 } }
+        assert new <= 1
+        assert table.call(0, "four")? == 4
+        let said = try { let _ = table.call(1, "way")?; "nothing" } catch { rust.Message { message } => message }
+        assert said == "no way"
+        assert table.call(50, "six")? == 3
+    }
+}
+
+test "a closure that is equal and hashed" {
+    provide { rust.Rust } {
+        assert rust.different({ text => text.len() }, { text => text.len() * 2 }) == 25
+    }
+}
+
+/// The function has a second form without the closure.
+test "a closure that need not be there" {
+    provide { rust.Rust } {
+        let by: u64 = 10
+        assert rust.summed_by([1, 2], { n => n * by }) == 30
+        assert rust.summed_by_without_f([1, 2]) == 3
+        assert rust.maybe_pointed({ n => n + 1 }) == 2
+        assert rust.maybe_pointed_without_f() == 0
+    }
+}
+
+test "two closures that need not be there" {
+    provide { rust.Rust } {
+        let heard: Vec<str> = []
+        assert rust.fetched("a", { url => heard.push(url.to_owned()) }, { url => .Ok(()) })? == "A"
+        assert rust.fetched_without_check("b", { url => heard.push(url.to_owned()) })? == "B"
+        assert rust.fetched_without_progress("c", { url => .Ok(()) })? == "C"
+        assert rust.fetched_without_progress_check("d")? == "D"
+        assert heard == ["a", "b"]
+    }
+}
+
+priv fn is_nothing(move item: Option<rust.Item>) -> bool needs { rust.Rust } {
+    match move item { .Some(item) => { item.release(); false }, .None => true }
+}
+
+test "a closure that is kept and need not be there" {
+    provide { rust.Rust } {
+        let maker = rust.Maker.new()
+        defer maker.release()
+        assert is_nothing(maker.make(1))
+        maker.set(7u64, { mut more, n => more += 1; rust.Item.new(n + more, "made") })
+        let item = maker.make(1)
+        match move item {
+            .Some(item) => { assert item.id() == 9; item.release() }
+            .None => assert false
+        }
+        maker.set_with_end(rust.Item.new(5, "state"), { move state => state.release() }, { mut state, n => rust.Item.new(state.id() + n, "other") })
+        assert rust.live() == 1
+        maker.set_without_make()
+        assert rust.live() == 0 && is_nothing(maker.make(1))
+    }
+}

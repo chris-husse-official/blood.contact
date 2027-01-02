@@ -183,6 +183,7 @@ src/set.rs - set::IndexSet<T,S>::pop_if (line 925)
 src/set.rs - set::IndexSet<T,S>::shift_insert (line 542)
 src/set.rs - set::IndexSet<T,S>::shift_insert (line 570)
 src/set.rs - set::IndexSet<T,S>::splice (line 684)
+tests/equivalent_trait.rs - test_lookup
 tests/equivalent_trait.rs - test_string_str
 tests/quick.rs - contains
 tests/quick.rs - contains_not

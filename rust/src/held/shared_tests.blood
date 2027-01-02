@@ -1,0 +1,28 @@
+/// An `Arc` and an `Rc` of data are values in Blood.
+namespace rust_tests.held
+
+test "what Rust shares is a value in Blood" {
+    provide { rust.Rust } {
+        let words = rust.Interner.new()
+        defer rust.Interner.release(move words)
+        let one: str = words.intern("one")
+        assert one == "one" && words.intern("one") == one && words.intern("") == ""
+        assert words.all() == ["", "one"]
+        // Each is one of its own in Rust.
+        assert rust.shared_sum(1, [2, 3], [4, 5], [6, 7]) == (1, 28)
+        assert rust.shared_numbers(9) is .Ok((list, pair)) && list == [9, 9] && pair == [1, 9]
+        assert rust.shared_numbers(0) is .Err(why) && why == 7
+        let ferries: std.Vec<rust.SharedFerry> = [rust.Ferry.shared("a", 2), rust.Ferry.shared("b", 3)]
+        assert rust.shared_named(move ferries, [1, 2]) == (5, [2, 3])
+    }
+}
+
+test "a struct with a shared part is an object" {
+    provide { rust.Rust } {
+        let flyer = rust.flyer("free")
+        assert flyer.title() == "free" && flyer.copies() == 1
+        flyer.set_title("sold")
+        assert flyer.title() == "sold"
+        flyer.release()
+    }
+}

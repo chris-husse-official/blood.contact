@@ -1,0 +1,361 @@
+/// What has no name in Rust has one in Blood, inside of the type whose method gives it, or of the service.
+namespace rust_tests.unnamed
+
+/// What a program writes that runs `run`, and which ends with a trap.
+priv fn trapped(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("still running") ?? ()
+    }?
+    std.test.assert_msg(std.sys.wait_exit(status) is .Code(code) && code == 101, "status $status: $said")
+    std.test.assert_msg(!said.contains("still running"), said)
+    said
+}
+
+test "closures without a name" {
+    provide { rust.Rust } {
+        let add: rust.Rust.GivenUnnamedAdder = rust.unnamed_adder(3)
+        // The same type under the name of the first.
+        let times: rust.Rust.GivenUnnamedAdder = rust.unnamed_times(3)
+        let local: rust.Rust.GivenUnnamedLocal = rust.unnamed_local(4)
+        assert add.call(4) == 7 && times.call(4) == 12 && local.call(4) == 8
+        add.release()
+        times.release()
+        local.release()
+    }
+}
+
+test "a closure without a name that may not be there" {
+    provide { rust.Rust } {
+        if move rust.unnamed_counter(0) is .Some(never) { never.release(); assert false }
+        let .Some(next) = rust.unnamed_counter(7) else { assert false }
+        assert next.call() == 8 && next.call() == 9
+        next.release()
+    }
+}
+
+/// What it holds is dropped once, whether it runs or not.
+test "a closure without a name that runs once" {
+    provide { rust.Rust } {
+        let item = rust.unnamed_holder(rust.Item.new(1, "a")).call(1)?
+        assert item.name() == "a" && rust.live() == 1
+        let failed = try rust.unnamed_holder(move item).call(0)
+        match move failed {
+            .Ok(item) => { item.release(); assert false },
+            .Err(e) => assert e.at == 1,
+        }
+        assert rust.live() == 0
+        let never = rust.unnamed_holder(rust.Item.new(2, "a"))
+        assert rust.live() == 1
+        never.release()
+        assert rust.live() == 0
+    }
+}
+
+test "a pointer to a function" {
+    provide { rust.Rust } {
+        let (double, same) = (rust.unnamed_pointer(true), rust.unnamed_pointer(false))
+        assert double.call(4) == 8 && same.call(4) == 4
+        double.release()
+        same.release()
+        if move rust.unnamed_first(false) is .Some(never) { never.release(); assert false }
+        let .Some(first) = rust.unnamed_first(true) else { assert false }
+        let text = std.text.join(["a", "b"], "")
+        let part = first.call(text)
+        // It is a part of what the function got.
+        first.release()
+        assert part == "a"
+    }
+}
+
+test "something with a text" {
+    provide { rust.Rust } {
+        let shown: rust.Rust.GivenUnnamedShown = rust.unnamed_shown(5)
+        assert shown.to_string() == "<5>"
+        shown.release()
+    }
+}
+
+test "iterators without a name" {
+    provide { rust.Rust } {
+        let squares = rust.unnamed_numbers(4)?
+        let sum: u32 = 0
+        while squares.next() is .Some(n) { sum += n }
+        squares.release()
+        assert sum == 14
+        match try rust.unnamed_numbers(0) {
+            .Ok(all) => { all.release(); assert false },
+            .Err(e) => assert e.at == 0,
+        }
+        let back = rust.unnamed_backwards([1, 2, 3])
+        let same = back.duplicate()
+        assert back.next() == .Some(3) && back.next() == .Some(2) && same.next() == .Some(3)
+        back.release()
+        same.release()
+    }
+}
+
+test "more than one without a name" {
+    provide { rust.Rust } {
+        let (letters, times, n) = rust.unnamed_parts("abc", 2)
+        assert letters.next() is .Some(c) && c == std.text.Char('c') && n == 3
+        letters.release()
+        let .Some(times) = times else { assert false }
+        assert times.call(4) == 8
+        times.release()
+    }
+}
+
+test "what an operation gives without a name" {
+    provide { rust.Rust } {
+        // needs threads
+        let asked = rust.start_unnamed_later(3)
+        let counted = asked.wait()?
+        assert counted.next() == .Some(1)
+        counted.release()
+        match try rust.unnamed_later(0) {
+            .Ok(all) => { all.release(); assert false },
+            .Err(e) => assert e.at == 0,
+        }
+        let text = std.text.join(["a", "b"], "|")
+        let lines = rust.unnamed_lines(text)
+        assert lines.next() == .Some("a") && lines.next() == .Some("b")
+        lines.release()
+    }
+}
+
+test "adapters of an iterator" {
+    provide { rust.Rust } {
+        let bytes: [i16; 3] = [5, 6, 7]
+        let back: rust.UnnamedNumbers.GivenRev = rust.unnamed_items(bytes).rev()
+        assert back.next() is .Some(b) && b == 7
+        back.release()
+        let two: rust.UnnamedNumbers.GivenTake = rust.unnamed_items(bytes).take(2)
+        let sum: i16 = 0
+        while two.next() is .Some(b) { sum += b }
+        two.release()
+        assert sum == 11
+        let counted = rust.unnamed_items(bytes).enumerate()
+        let _ = counted.next()
+        assert counted.next() is .Some((i, b)) && i == 1 && b == 6
+        counted.release()
+    }
+}
+
+test "an iterator that borrows from two texts" {
+    provide { rust.Rust } {
+        let (a, b) = (std.text.join(["a", "b"], " "), std.text.join(["1", "2"], " "))
+        let words = rust.unnamed_words(a, b)
+        let seen: Vec<str> = []
+        while words.next() is .Some(word) { seen.push(word) }
+        words.release()
+        assert seen == ["a1", "b2"]
+    }
+}
+
+test "an iterator of what two lifetimes say" {
+    provide { rust.Rust } {
+        let bag = rust.Bag.fill(2) { i => rust.Item.new(i, "item $i") }
+        let text = std.text.join(["a", "b", "c"], " ")
+        let both = rust.unnamed_both(text, bag)
+        let first = both.next()
+        both.release()
+        assert first is .Some((word, item)) && word == "a" && item.name() == "item 0"
+        bag.release()
+    }
+}
+
+test "iterators without a name over objects" {
+    provide { rust.Rust } {
+        let bag = rust.Bag.fill(3) { i => rust.Item.new(i, "item $i") }
+        // The crate has a name for this one.
+        let names: rust.CallWords = bag.names()
+        assert names.next() == .Some("item 0")
+        names.release()
+        let all: rust.Bag.GivenIterMut = bag.iter_mut()
+        while all.next() is .Some(item) {
+            item.rename("new")
+            item.release()
+        }
+        all.release()
+        let sum: u64 = 0
+        let items: rust.Bag.GivenIter = bag.iter()
+        while items.next() is .Some(item) {
+            assert item.name() == "new"
+            sum += item.id()
+        }
+        items.release()
+        assert sum == 3
+        // The rest of them goes with the iterator.
+        let given: rust.Bag.GivenIntoItems = bag.into_items()
+        let .Some(first) = given.next() else { assert false }
+        assert rust.live() == 3 && first.id() == 0
+        first.release()
+        given.release()
+        assert rust.live() == 0
+    }
+}
+
+test "iterators without a name over values of Blood" {
+    provide { rust.Rust } {
+        let bin = rust.UnnamedBin.new<str, Vec<u64>>()
+        for name in ["b", "a", "c"] { let _ = bin.insert(name.clone(), [name.len(), 7]) }
+        let keys: rust.UnnamedBin.GivenKeys<str> = bin.keys()
+        let seen: str = ""
+        while keys.next() is .Some(key) { seen.push(key) }
+        keys.release()
+        let back: rust.UnnamedBin.GivenBackwards<str, Vec<u64>> = bin.backwards()
+        while back.next() is .Some((key, value)) { seen.push("$key${value.len()}") }
+        back.release()
+        assert seen == "abcc2b2a2"
+        let values: rust.UnnamedBin.GivenValuesMut<Vec<u64>> = bin.values_mut()
+        while values.next() is .Some(place) { place.set([1]) }
+        values.release()
+        let all = bin.iter()
+        while all.next() is .Some((_, value)) { assert value == [1] }
+        all.release()
+        // What nobody takes out is dropped.
+        let given: rust.UnnamedBin.GivenIntoAll<str, Vec<u64>> = bin.into_all()
+        assert given.next() is .Some((key, value)) && key == "a" && value == [1]
+        given.release()
+        let list: Vec<str> = ["x", "y"]
+        let twice = rust.unnamed_twice(move list)
+        assert twice.next() == .Some("x") && twice.next() == .Some("x") && twice.next() == .Some("y")
+        twice.release()
+    }
+}
+
+test "closures without a name that get values of Blood" {
+    provide { rust.Rust } {
+        let larger = rust.unnamed_larger<str>()
+        assert larger.call("b", "a") == "b" && larger.call("c", "d") == "d"
+        larger.release()
+        let swap = rust.unnamed_swap<Vec<str>>(["a"])
+        assert swap.call(["b"]) == ["a"] && swap.call(["c"]) == ["b"]
+        swap.release()
+        let bin = rust.UnnamedBin.new<str, u64>()
+        let _ = bin.insert("a", 7)
+        let find: rust.UnnamedBin.GivenFinder<str, u64> = bin.finder()
+        assert find.call("a") is .Some(n) && n == 7
+        find.release()
+        bin.release()
+    }
+}
+
+test "a closure that borrows, where the one with a name does not" {
+    provide { rust.Rust } {
+        let list: Vec<u64> = [4, 5, 6]
+        let at: rust.Rust.GivenUnnamedRule = rust.unnamed_rule(list)
+        assert at.call(2) == 6
+        at.release()
+    }
+}
+
+test "a panic in an iterator without a name" {
+    provide { std.test.TrapChild, std.os.Libc, rust.Rust } {
+        let all = rust.unnamed_panic()
+        defer rust.Rust.GivenUnnamedNumbers.release(move all)
+        assert all.next() == .Some(0) && all.next() == .Some(1)
+        let said = trapped() { let _ = all.next() }?
+        std.test.assert_msg(said.contains("no more than two") && said.contains("blood trap: assertion_failed"), said)
+    }
+}
+
+test "a closure of Blood's in what a function gives" {
+    provide { rust.Rust } {
+        // It is there for longer than the call.
+        let twice = rust.unnamed_composed(3u64, { more, x => x * more })
+        assert twice.call(2) == 18 && twice.call(1) == 9
+        twice.release()
+        let all = rust.unnamed_mapped(3, 10u32, { mut sum, x => sum += x; sum })
+        assert all.next() == .Some(10) && all.next() == .Some(11) && all.next() == .Some(13) && all.next() is .None
+        all.release()
+        let long = rust.unnamed_held(2u64, { least, text => text.len() > least })
+        assert long.holds("abc") && !long.holds("ab")
+        long.release()
+    }
+}
+
+/// What the closure has is dropped once, with what holds the closure.
+test "the state of a closure in what a function gives" {
+    provide { rust.Rust } {
+        let twice = rust.unnamed_composed_with_end(rust.Item.new(5, "a"), { move item => item.release() }, { item, x => x + item.id() })
+        assert twice.call(1) == 11 && rust.live() == 1
+        twice.release()
+        assert rust.live() == 0
+        let start = std.text.join(["a", "b"], "")
+        let held = rust.unnamed_held_with_with_end(start, rust.Item.new(3, "b"), { move item => item.release() }, { item, text => text.len() == item.id() })
+        assert held.holds("abc") && !held.holds("abcd") && !held.holds("xbc") && rust.live() == 1
+        held.release()
+        assert rust.live() == 0
+        // One that never runs.
+        let never = rust.unnamed_mapped_with_end(3, rust.Item.new(1, "c"), { move item => item.release() }, { mut item, x => x })
+        assert rust.live() == 1
+        never.release()
+        assert rust.live() == 0
+    }
+}
+
+test "adapters of an iterator with a closure or another iterator" {
+    provide { rust.Rust } {
+        let (few, more): ([i16; 2], [i16; 3]) = ([5, 6], [1, 2, 3])
+        let squares: rust.UnnamedNumbers.GivenMap = rust.unnamed_items(few).map(1i64, { mut step, x => step += 1; step })
+        assert squares.next() == .Some(2) && squares.next() == .Some(3) && squares.next() is .None
+        squares.release()
+        let both: rust.UnnamedNumbers.GivenZip = rust.unnamed_items(few).zip(rust.unnamed_items(more))
+        assert both.next() is .Some((a, b)) && a == 5 && b == 1
+        assert both.next() is .Some((a, b)) && a == 6 && b == 2
+        assert both.next() is .None
+        both.release()
+    }
+}
+
+/// What the type does not say that it holds is dropped once, with what holds it.
+test "values of Blood that the type of a result does not say" {
+    provide { rust.Rust } {
+        let bin = rust.UnnamedBin.new<str, rust.Item>()
+        for name in ["b", "a", "c"] { if bin.insert(name.clone(), rust.Item.new(name.len(), name)) is .Some(old) { old.release() } }
+        assert rust.live() == 3
+        let keys: rust.UnnamedBin.GivenIntoKeys<str> = bin.into_keys()
+        assert keys.next() == .Some("a")
+        keys.release()
+        assert rust.live() == 0
+        let counter = rust.unnamed_length<rust.Item>([rust.Item.new(1, "x"), rust.Item.new(2, "y")])
+        assert counter.call(3) == 5 && rust.live() == 2
+        counter.release()
+        assert rust.live() == 0
+    }
+}
+
+test "an iterator of the standard library with a type parameter" {
+    provide { rust.Rust } {
+        if rust.unnamed_split("whole") is .Some(parts) {
+            parts.release()
+            assert false
+        }
+        let .Some(parts) = rust.unnamed_split("a/bc//d") else { assert false }
+        let found: Vec<str> = []
+        while parts.next() is .Some(part) { found.push(part.to_owned()) }
+        parts.release()
+        assert found == ["a", "bc", "", "d"]
+    }
+}
+
+test "objects that are given away where an iterator would do" {
+    provide { rust.Rust } {
+        assert rust.unnamed_total([rust.UnnamedRow.new(2), rust.UnnamedRow.new(0), rust.UnnamedRow.new(5)]) == 7
+        assert rust.unnamed_total([]) == 0
+    }
+}
+
+test "a place that may be empty, lent to be changed" {
+    provide { rust.Rust } {
+        let text = "four"
+        let choice = rust.unnamed_choice(text)
+        assert choice.selected_mut().replace(.Some(7)) is .None
+        assert choice.selected_mut().replace(.Some(8)) == .Some(7)
+        assert choice.count() == 12
+        // The bound `Self: Sized` is about no lifetime.
+        assert rust.unnamed_choice(text).count() == 104
+    }
+}

@@ -3,7 +3,7 @@
 use upstream::graph::Graph;
 use upstream::visit::{
     self, EdgeFiltered, EdgeRef, GraphBase, IntoEdgeReferences, IntoEdges, IntoEdgesDirected, IntoNeighbors,
-    IntoNodeIdentifiers, NodeFiltered, NodeIndexable, NodeRef, Reversed, UndirectedAdaptor, VisitMap,
+    IntoNodeIdentifiers, NodeFiltered, NodeIndexable, NodeRef, Reversed, UndirectedAdaptor,
     Visitable, Walker as _,
 };
 use upstream::{Directed, Direction, EdgeType, graph, graphmap, stable_graph};
@@ -13,15 +13,17 @@ use crate::{EdgeIndex, NodeIndex, NodeIndexUsize};
 #[cfg(blood)]
 #[allow(unused_imports)]
 use crate::{Strong, UndirectedView};
+/// Its methods come along with `Seen`.
+pub use upstream::visit::VisitMap;
 
-/// The nodes that a walk has seen.
-#[cfg_attr(blood, blood::expose)]
+/// The nodes that a walk has seen: its public field `discovered`, and what `visit_map` gives.
+#[cfg_attr(blood, blood::expose(traits = [VisitMap], with = [visit(Ix = NodeIndex), is_visited(Ix = NodeIndex)]))]
 pub use fixedbitset::FixedBitSet as Seen;
 
 macro_rules! walks {
     ($($(#[$doc:meta])* $name:ident = $type:ty;)*) => {$(
         $(#[$doc])*
-        #[cfg_attr(blood, blood::expose(traits = [Discovered]))]
+        #[cfg_attr(blood, blood::expose)]
         pub type $name = $type;
     )*};
 }
@@ -43,49 +45,6 @@ walks! {
 pub type Topo = visit::Topo<NodeIndex, Seen>;
 #[cfg_attr(blood, blood::expose)]
 pub type DfsSpace = upstream::algo::DfsSpace<NodeIndex, Seen>;
-
-/// `visit_map`, and what a walk has as its public field `discovered`.
-///
-/// By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub struct Visited(Seen);
-
-impl Visited {
-    /// By hand: functions-by-trait.
-    pub fn visit(&mut self, node: NodeIndex) -> bool {
-        self.0.visit(node)
-    }
-    /// By hand: functions-by-trait.
-    pub fn is_visited(&self, node: NodeIndex) -> bool {
-        self.0.is_visited(&node)
-    }
-}
-
-/// The public field `discovered`.
-pub trait Discovered {
-    /// `discovered.is_visited(node)`, and `discovered[node]`.
-    ///
-    /// By hand: object-in-data.
-    fn is_visited(&self, node: u64) -> bool;
-    /// `discovered`, as a copy.
-    ///
-    /// By hand: object-in-data.
-    fn discovered(&self) -> Visited;
-}
-
-macro_rules! discovered {
-    ($($walk:ident)*) => {$(
-        impl<N> Discovered for visit::$walk<N, Seen> {
-            fn is_visited(&self, node: u64) -> bool {
-                self.discovered.is_visited(&NodeIndex::new(node as usize))
-            }
-            fn discovered(&self) -> Visited {
-                Visited(self.discovered.clone())
-            }
-        }
-    )*};
-}
-discovered!(Dfs Bfs DfsPostOrder);
 
 /// Walks, each of whose functions is generic over the graph. What is an iterator in Rust is a list.
 pub trait Walk: GraphBase<NodeId: Copy + PartialEq> + Visitable {
@@ -255,74 +214,40 @@ node_references! {
     [N: Clone, E, Ty: EdgeType] upstream::csr::Csr<N, E, Ty, u32>, N;
 }
 
-/// What a depth first search tells: `DfsEvent`, with the indices of a `Graph`.
-///
-/// By hand: generic-data.
-#[cfg_attr(blood, blood::visible)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum DfsEvent {
-    Discover(NodeIndex, u64),
-    TreeEdge(NodeIndex, NodeIndex),
-    BackEdge(NodeIndex, NodeIndex),
-    CrossForwardEdge(NodeIndex, NodeIndex),
-    Finish(NodeIndex, u64),
-}
-
-/// `Control<NodeIndex>`.
-///
-/// By hand: generic-data.
-#[cfg_attr(blood, blood::visible)]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Control {
-    Continue,
-    Prune,
-    Break(NodeIndex),
-}
+/// What a depth first search tells.
+#[cfg_attr(blood, blood::expose)]
+pub type DfsEvent = visit::DfsEvent<NodeIndex>;
+#[cfg_attr(blood, blood::expose)]
+pub use upstream::visit::Time;
+#[cfg_attr(blood, blood::expose)]
+pub type Control<B> = visit::Control<B>;
 
 /// A depth first search, and the places for what one has seen.
 pub trait Search {
     /// `depth_first_search`. Gives what the closure stopped with.
     ///
-    /// By hand: generic-data.
-    fn depth_first_search(
+    /// By hand: functions-by-trait.
+    fn depth_first_search<B>(
         &self,
         start: Option<NodeIndex>,
-        visitor: impl FnMut(DfsEvent) -> Control,
-    ) -> Control;
+        visitor: impl FnMut(DfsEvent) -> Control<B>,
+    ) -> Control<B>;
     /// `visit_map`: a place for each node of the graph.
     ///
     /// By hand: functions-by-trait.
-    fn visit_map(&self) -> Visited;
+    fn visit_map(&self) -> Seen;
 }
 
 impl<N, E> Search for graph::DiGraph<N, E, u32> {
-    fn depth_first_search(
+    fn depth_first_search<B>(
         &self,
         start: Option<NodeIndex>,
-        mut visitor: impl FnMut(DfsEvent) -> Control,
-    ) -> Control {
-        let control = visit::depth_first_search(self, start, |event| {
-            let event = match event {
-                visit::DfsEvent::Discover(n, t) => DfsEvent::Discover(n, t.0 as u64),
-                visit::DfsEvent::TreeEdge(a, b) => DfsEvent::TreeEdge(a, b),
-                visit::DfsEvent::BackEdge(a, b) => DfsEvent::BackEdge(a, b),
-                visit::DfsEvent::CrossForwardEdge(a, b) => DfsEvent::CrossForwardEdge(a, b),
-                visit::DfsEvent::Finish(n, t) => DfsEvent::Finish(n, t.0 as u64),
-            };
-            match visitor(event) {
-                Control::Continue => visit::Control::Continue,
-                Control::Prune => visit::Control::Prune,
-                Control::Break(at) => visit::Control::Break(at),
-            }
-        });
-        match control {
-            visit::Control::Continue => Control::Continue,
-            visit::Control::Prune => Control::Prune,
-            visit::Control::Break(at) => Control::Break(at),
-        }
+        visitor: impl FnMut(DfsEvent) -> Control<B>,
+    ) -> Control<B> {
+        visit::depth_first_search(self, start, visitor)
     }
-    fn visit_map(&self) -> Visited {
-        Visited(Visitable::visit_map(self))
+    fn visit_map(&self) -> Seen {
+        Visitable::visit_map(self)
     }
 }
 
@@ -440,7 +365,7 @@ pub trait Filtered<E> {
     /// `dfs.next(&NodeFiltered(graph, seen))`.
     ///
     /// By hand: closure-in-type.
-    fn visited_post_order_next(&self, seen: &Visited, dfs: &mut DfsPostOrder) -> Option<NodeIndex>;
+    fn visited_post_order_next(&self, seen: &Seen, dfs: &mut DfsPostOrder) -> Option<NodeIndex>;
     /// What a `Dfs` visits of `EdgeFiltered`, one `next` after the other.
     ///
     /// By hand: closure-in-type.
@@ -502,8 +427,8 @@ impl<N, E, Ty: EdgeType> Filtered<E> for Graph<N, E, Ty, u32> {
         let mut dfs = visit::DfsPostOrder::new(&view, start);
         std::iter::from_fn(|| dfs.next(&view)).collect()
     }
-    fn visited_post_order_next(&self, seen: &Visited, dfs: &mut DfsPostOrder) -> Option<NodeIndex> {
-        dfs.next(&NodeFiltered(self, seen.0.clone()))
+    fn visited_post_order_next(&self, seen: &Seen, dfs: &mut DfsPostOrder) -> Option<NodeIndex> {
+        dfs.next(&NodeFiltered(self, seen.clone()))
     }
     fn edge_filtered_from_fn_dfs_next(&self, keep: impl Fn(&E) -> bool, start: NodeIndex) -> Vec<NodeIndex> {
         let view = EdgeFiltered::from_fn(self, |edge: graph::EdgeReference<'_, E, u32>| keep(edge.weight()));

@@ -545,10 +545,10 @@ test "src/signed_duration.rs - signed_duration::SignedDuration::is_negative (lin
     assert jiff.SignedDuration.new(0, -1).is_negative()
 } }
 
-// Differs: `SystemTime::UNIX_EPOCH` is made with `try_from_timestamp`.
+// Differs: `SystemTime` is a `std.time.Timestamp`, whose numbers are added to.
 test "src/signed_duration.rs - signed_duration::SignedDuration::system_until (line 2170)" { provide { jiff.Rust } {
-    let time1 = jiff_tests.ok(jiff.SystemTime.try_from_timestamp(jiff.Timestamp.constant(0, 0)))?
-    let assert .Some(time2) = time1.checked_add(std.time.seconds(86_400))
+    let time1 = std.time.Timestamp { ns: 0 }
+    let time2 = std.time.Timestamp { ns: 86_400_000_000_000 }
     assert jiff_tests.ok(jiff.SignedDuration.system_until(time1, time2))?.eq(jiff.SignedDuration.from_hours(24))
 } }
 

@@ -8,41 +8,18 @@ mod texts;
 use std::borrow::Cow;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
+pub use std::cmp::PartialEq;
 pub use std::convert::From;
 pub use std::iter::{ExactSizeIterator, FromIterator};
 
-pub use texts::{max_bytes, test_file};
+pub use texts::{LONG_GRAPHEMES, MAX_BYTES, MEDIUM, NON_ASCII, SMALL_ASCII, TEST_TEXT};
 
 /// What a `Rope` and a `RopeSlice` have besides their methods.
 pub trait ByHand {
-    /// `self == text`, and that `text == self` is the same.
+    /// Whether the `Cow` of it borrows, which Blood does not see in a text.
     ///
-    /// By hand: impls-for-std.
-    fn eq_text(&self, text: &str) -> bool;
-    /// `self == text` for a `String`, and that `text == self` is the same.
-    ///
-    /// By hand: impls-for-std.
-    fn eq_string(&self, text: String) -> bool;
-    /// `self == text` for a `Cow`, and that `text == self` is the same.
-    ///
-    /// By hand: impls-for-std.
-    fn eq_cow(&self, text: Cow<'_, str>) -> bool;
-    /// `self == rope`.
-    ///
-    /// By hand: impls-for-std.
-    fn eq_rope(&self, rope: &upstream::Rope) -> bool;
-    /// `Into<String>`.
-    ///
-    /// By hand: impls-for-std.
-    fn into_string(&self) -> String;
-    /// `Into<Cow<str>>`.
-    ///
-    /// By hand: impls-for-std.
-    fn into_cow(&self) -> Cow<'_, str>;
-    /// Whether `into_cow` borrows, which Blood does not see in a text.
-    ///
-    /// By hand: impls-for-std.
-    fn into_cow_borrows(&self) -> bool;
+    /// By hand: borrowed-or-owned.
+    fn cow_borrows(&self) -> bool;
     /// `Hash::hash`, with a new hasher of the tests of the crate, and what that gives in the end.
     ///
     /// By hand: other-instances.
@@ -64,25 +41,7 @@ pub trait Whole: Sized {
 macro_rules! by_hand {
     ($type:ty) => {
         impl ByHand for $type {
-            fn eq_text(&self, text: &str) -> bool {
-                same(*self == text, text == *self)
-            }
-            fn eq_string(&self, text: String) -> bool {
-                same(*self == text, text == *self)
-            }
-            fn eq_cow(&self, text: Cow<'_, str>) -> bool {
-                same(*self == text, text == *self)
-            }
-            fn eq_rope(&self, rope: &upstream::Rope) -> bool {
-                same(*self == *rope, *rope == *self)
-            }
-            fn into_string(&self) -> String {
-                self.clone().into()
-            }
-            fn into_cow(&self) -> Cow<'_, str> {
-                cow(self)
-            }
-            fn into_cow_borrows(&self) -> bool {
+            fn cow_borrows(&self) -> bool {
                 matches!(cow(self), Cow::Borrowed(_))
             }
             fn hash_test(&self) -> u64 {
@@ -95,12 +54,6 @@ macro_rules! by_hand {
 }
 by_hand!(upstream::Rope);
 by_hand!(upstream::RopeSlice<'_>);
-
-/// `==` from both sides.
-fn same(one: bool, other: bool) -> bool {
-    assert_eq!(one, other, "`a == b` is not `b == a`");
-    one
-}
 
 /// The conversion of either type: a `RopeSlice` is converted by value, and a `Rope` by reference.
 trait ToCow {
@@ -133,68 +86,11 @@ impl Whole for upstream::Rope {
     }
 }
 
-/// What the crate has for its own tests, and hides from its documentation.
-pub trait Checked {
-    /// `assert_integrity`.
-    ///
-    /// By hand: hidden.
-    fn assert_integrity_of_tree(&self);
-    /// `assert_invariants`.
-    ///
-    /// By hand: hidden.
-    fn assert_invariants_of_tree(&self);
-}
-impl Checked for upstream::Rope {
-    fn assert_integrity_of_tree(&self) {
-        self.assert_integrity();
-    }
-    fn assert_invariants_of_tree(&self) {
-        self.assert_invariants();
-    }
-}
-
-/// What the crate has for its own tests, and hides from its documentation.
-pub trait Chunked {
-    /// `_append_chunk`.
-    ///
-    /// By hand: hidden.
-    fn append_chunk(&mut self, contents: &str);
-    /// `_finish_no_fix`.
-    ///
-    /// By hand: hidden.
-    fn finish_no_fix(self) -> upstream::Rope;
-}
-impl Chunked for upstream::RopeBuilder {
-    fn append_chunk(&mut self, contents: &str) {
-        self._append_chunk(contents);
-    }
-    fn finish_no_fix(self) -> upstream::Rope {
-        self._finish_no_fix()
-    }
-}
-
-/// What the crate has for its own tests, and hides from its documentation.
-pub trait FromText {
-    type Made<'a>;
-
-    /// `from_str_pt`.
-    ///
-    /// By hand: hidden.
-    fn text_from_str_pt(text: &str) -> Self::Made<'_>;
-}
-impl FromText for upstream::iter::Lines<'_> {
-    type Made<'a> = upstream::iter::Lines<'a>;
-
-    fn text_from_str_pt(text: &str) -> upstream::iter::Lines<'_> {
-        upstream::iter::Lines::from_str_pt(text)
-    }
-}
-
-#[cfg_attr(blood, blood::expose(traits = [ByHand, Whole, Checked, From, FromIterator], with = [from_reader(reader = &[u8])]))]
+#[cfg_attr(blood, blood::expose(methods = [.., assert_integrity, assert_invariants], traits = [ByHand, Whole, From, FromIterator, PartialEq], with = [from_reader(reader = &[u8])]))]
 pub use upstream::Rope;
-#[cfg_attr(blood, blood::expose(traits = [Chunked]))]
+#[cfg_attr(blood, blood::expose(methods = [.., _append_chunk, _finish_no_fix]))]
 pub use upstream::RopeBuilder;
-#[cfg_attr(blood, blood::expose(traits = [ByHand]))]
+#[cfg_attr(blood, blood::expose(traits = [ByHand, From, PartialEq]))]
 pub use upstream::RopeSlice;
 #[cfg_attr(blood, blood::expose(traits = [ExactSizeIterator]))]
 pub use upstream::iter::Bytes;
@@ -202,7 +98,7 @@ pub use upstream::iter::Bytes;
 pub use upstream::iter::Chars;
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::iter::Chunks;
-#[cfg_attr(blood, blood::expose(traits = [ExactSizeIterator, FromText]))]
+#[cfg_attr(blood, blood::expose(methods = [.., from_str_pt], traits = [ExactSizeIterator]))]
 pub use upstream::iter::Lines;
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::str_utils::byte_to_char_idx;

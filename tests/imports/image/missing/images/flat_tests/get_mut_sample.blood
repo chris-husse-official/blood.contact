@@ -1,4 +1,4 @@
-// missing: type.struct.generic.public
+// missing: generics.rust_type
 namespace image_tests.images
 
 test "src/images/flat.rs - images::flat::FlatSamples<Buffer>::get_mut_sample (line 575)" { provide { image.Rust } {

@@ -53,6 +53,13 @@ impl DropCounter {
     pub fn drops(&self) -> u64 {
         self.drops.load(Ordering::Relaxed)
     }
+    /// The same counter, for another thing that counts its drop.
+    pub(crate) fn another(&self) -> Self {
+        DropCounter { drops: self.drops.clone() }
+    }
+    pub(crate) fn count(&self) {
+        self.drops.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 impl Polygon {

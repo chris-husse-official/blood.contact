@@ -1,0 +1,15 @@
+/// Structs that are packed in Rust. Items of `rust/bridge/src/shapes/packed.rs`.
+namespace rust_tests.shapes
+
+test "lists of packed structs" {
+    provide { rust.Rust } {
+        let one = rust.PackedRow { tag: 1, at: 0x1122334455667788, part: (7, true), maybe: .Some(9) }
+        let other = rust.PackedRow { tag: 2, at: 20, part: (3, false), maybe: .None }
+        let rows = rust.PackedRows.new([one, other])
+        assert rows.turned() == [other, one] && rows.r#all() == [one, other]
+        assert rows.first() == .Some(one)
+        rows.release()
+        assert rust.packed_sum([other, other], .None) == 50
+        assert rust.packed_sum([], .Some(std.Box.new(other))) == 25
+    }
+}

@@ -1,0 +1,379 @@
+/// Lists, maps and boxes of objects with one owner: each is dropped once, whoever has it at the end.
+namespace rust_tests.held
+
+fn end_all(move items: std.Vec<rust.HeldItem>) -> Vec<u32> needs { rust.Rust } {
+    let numbers: Vec<u32> = []
+    for item in move items {
+        numbers.push(item.number())
+        item.release()
+    }
+    numbers
+}
+
+fn put_items(mut named: std.BTreeMap<str, std.Vec<rust.HeldItem>>, name: str, move items: std.Vec<rust.HeldItem>) needs { rust.Rust } {
+    match named.replace(name.clone(), move items) {
+        .Some(old) => { let _ = end_all(move old) }
+        .None => ()
+    }
+}
+
+test "a list of objects goes back and forth" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let items = yard.items(4)
+        assert items.len() == 4 && items[2].number() == 2 && yard.alive() == 4
+        items.push(yard.item(9))
+        let turned = rust.turned_items(move items)
+        assert yard.alive() == 5 && turned[0].number() == 9
+        assert end_all(move turned) == [9, 3, 2, 1, 0] && yard.alive() == 0
+        assert rust.end_items(yard.items(5)) == 10 && yard.alive() == 0
+        assert rust.end_items([]) == 0 && end_all(yard.items(0)) == []
+    }
+}
+
+test "a list or an error" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        match try yard.items_or(3) {
+            .Ok(items) => assert end_all(move items) == [0, 1, 2]
+            .Err(_) => assert false
+        }
+        match try yard.items_or(4) {
+            .Ok(items) => { assert end_all(move items) == [] }
+            .Err(e) => assert e.message == "4 are too many"
+        }
+        assert yard.alive() == 0
+    }
+}
+
+test "objects in an error" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        match rust.stored(yard.items(3), 3) {
+            .Ok(sum) => assert sum == 3
+            .Err(rest) => assert end_all(move rest) == []
+        }
+        match rust.stored(yard.items(4), 2) {
+            .Ok(_) => assert false
+            .Err(rest) => assert end_all(move rest) == [2, 3]
+        }
+        assert yard.alive() == 0
+    }
+}
+
+test "a panic drops what has come over, once" {
+    provide { std.test.TrapChild, std.os.Libc, rust.Rust } {
+        let (status, said) = std.test.child_report() {
+            let yard = rust.HeldYard.new()
+            let _ = end_all(rust.panic_with_items(yard.items(4), 2))
+            yard.release()
+        }?
+        assert std.sys.wait_exit(status) is .Code(101)
+        assert said.contains("no item 2") && said.contains(" dropped, 0 left") && std.text.count(said, " dropped, ") == 4
+    }
+}
+
+test "objects in maps" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let all = yard.by_number(6)
+        assert all.len() == 6 && yard.alive() == 6
+        match all.remove(4) {
+            .Some(item) => { assert item.number() == 4; item.release() }
+            .None => assert false
+        }
+        assert yard.alive() == 5
+        let rest = std.BTreeMap.into_values(move all)
+        for item in move rest { item.release() }
+        assert yard.alive() == 0
+
+        let named: std.BTreeMap<str, std.Vec<rust.HeldItem>> = std.BTreeMap.new()
+        put_items(mut named, "b", yard.items(3))
+        put_items(mut named, "a", [])
+        put_items(mut named, "c", [yard.item(8), yard.item(7)])
+        let firsts = rust.first_items(move named)
+        assert firsts.len() == 2 && yard.alive() == 2
+        let seen: Vec<str> = []
+        for one in move firsts {
+            let (name, item) = move one
+            seen.push("$name${item.number()}")
+            item.release()
+        }
+        assert seen == ["b0", "c8"] && yard.alive() == 0
+    }
+}
+
+test "objects in boxes, options, tuples and results" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let boxed = yard.boxed()
+        assert boxed.number() == 5
+        let said = rust.joined_items(yard.items(2), "all", yard.item(3), .Some(yard.items(1)), move boxed, (4, .Ok(yard.item(6))))
+        assert said == "all [0, 1, 3, 0, 5] 4 Ok(6)" && yard.alive() == 0
+        let said = rust.joined_items([], "few", yard.item(3), .None, yard.boxed(), (4, .Err("none")))
+        assert said == "few [3, 5] 4 Err(\"none\")" && yard.alive() == 0
+
+        let numbers: Vec<u32> = []
+        let all = yard.some(4)
+        for one in move all {
+            let (_, some, other) = move one
+            match move some {
+                .Some(item) => { numbers.push(item.number()); item.release() }
+                .None => ()
+            }
+            match move other {
+                .Ok(item) => { numbers.push(item.number()); item.release() }
+                .Err(n) => numbers.push(100 + n.to_u32())
+            }
+        }
+        assert numbers == [0, 100, 10, 2, 102, 30] && yard.alive() == 0
+    }
+}
+
+test "a closure gets a list of objects and gives one" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let sum = rust.sorted_out(yard, 5, { move items =>
+            let kept: std.Vec<rust.HeldItem> = []
+            for item in move items { if item.number() % 2 == 0 { kept.push(move item) } else { item.release() } }
+            kept
+        })
+        assert sum == 6 && yard.alive() == 0
+        match try rust.sorted_out_or(yard, { move items => .Ok(rust.turned_items(move items)) }) {
+            .Ok(items) => assert end_all(move items) == [2, 1, 0]
+            .Err(_) => assert false
+        }
+        match try rust.sorted_out_or(yard, { move items => let _ = end_all(move items); .Err("no") }) {
+            .Ok(items) => assert end_all(move items) == []
+            .Err(e) => assert e.message == "no"
+        }
+        assert yard.alive() == 0
+    }
+}
+
+test "a list of objects for an async function" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let left = rust.items_later(yard.items(3))
+        assert yard.alive() == 2
+        assert end_all(move left) == [0, 1]
+        assert yard.alive() == 0
+    }
+}
+
+test "lists of objects of this thread, and of ones without bytes" {
+    provide { rust.Rust } {
+        let all = rust.tied(3)
+        assert all[0].others() == 2
+        for one in move all { one.release() }
+        let some = rust.empties([], 2)
+        let more = rust.empties(move some, 3)
+        assert more.len() == 5 && rust.ended_empties() == 0
+        for one in move more { one.release() }
+        assert rust.ended_empties() == 5
+    }
+}
+
+test "a list with a name inside of another" {
+    provide { rust.Rust } {
+        let piles = rust.held_heaps([[rust.Item.new(1, "x"), rust.Item.new(2, "x")], [rust.Item.new(3, "x")]])
+        assert piles.len() == 2 && rust.live() == 3
+        let sum: u64 = 0
+        for (count, pile) in move piles {
+            sum = sum * 10 + count
+            for one in move pile { sum = sum * 10 + one.id(); one.release() }
+        }
+        assert sum == 13212 && rust.live() == 0
+    }
+}
+
+test "Rust looks at a slice of objects" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let items = yard.items(4)
+        assert rust.numbers_of(items) == [0, 1, 2, 3] && rust.numbers_of(items[1..3]) == [1, 2] && rust.numbers_of(items[0..0]) == []
+        assert rust.largest_of(items, .None) is .Some(3) && rust.largest_of(items[0..2], .Some(items)) is .Some(5)
+        assert rust.largest_of(items[0..0], .Some(items[0..0])) is .None
+        assert yard.alive() == 4
+        assert end_all(move items) == [0, 1, 2, 3]
+        assert yard.alive() == 0
+    }
+}
+
+test "Rust changes a slice of objects" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let items: std.Vec<rust.HeldItem> = [yard.item(5), yard.item(2), yard.item(8)]
+        assert rust.sort_items(mut items, yard, false) == 2
+        assert yard.alive() == 3 && rust.numbers_of(items) == [100, 5, 8]
+        assert rust.sort_items(mut items[1..3], yard, false) == 5
+        assert end_all(move items) == [100, 100, 8]
+        assert yard.alive() == 0
+    }
+}
+
+test "objects are back after a panic that interrupts a change" {
+    provide { std.test.TrapChild, std.os.Libc, rust.Rust } {
+        let (status, said) = std.test.child_report() {
+            let yard = rust.HeldYard.new()
+            let items = yard.items(3)
+            let _ = rust.sort_items(mut items, yard, true)
+            let _ = end_all(move items)
+            yard.release()
+        }?
+        assert std.sys.wait_exit(status) is .Code(101)
+        assert said.contains("in the middle") && std.text.count(said, " dropped, ") == 1 && said.contains("item 0 dropped, 3 left")
+    }
+}
+
+test "slices of objects of this thread, and of ones without bytes" {
+    provide { rust.Rust } {
+        let all = rust.tied(3)
+        assert rust.others_of(all) == 6
+        for one in move all { one.release() }
+    }
+}
+
+test "a slice of objects that Rust lends" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let shelf = rust.HeldShelf.new(yard, 4)
+        let items = shelf.items()
+        assert items.len() == 4 && items.get(2).number() == 2 && !items.is_empty()
+        assert [item.number() for item in items] == [0, 1, 2, 3]
+        assert shelf.items_from(5) is .None && shelf.items_from(3) is .Some(last) && last.len() == 1 && last.get(0).number() == 3
+        let (few, rest) = shelf.apart(1)
+        assert few.len() == 1 && [item.number() for item in rest] == [1, 2, 3]
+        assert shelf.tied().get(3).others() == 3
+        assert shelf.each_two({ two => two.get(0).number() * two.get(1).number() }) == 8
+        shelf.add(yard.item(9))
+        assert shelf.items().get(4).number() == 9 && yard.alive() == 5
+        shelf.release()
+        assert yard.alive() == 0
+    }
+}
+
+test "a slice of objects with a type parameter" {
+    provide { rust.Rust } {
+        let texts: rust.HeldPile<str> = rust.HeldPile.new()
+        texts.put("one")
+        texts.put("two")
+        assert ["${one.number()} ${one.value()}" for one in texts.all()] == ["0 one", "1 two"]
+        texts.release()
+        let large: rust.HeldPile<(u64, str, Vec<u64>, u8)> = rust.HeldPile.new()
+        for i in 0..3u64 { large.put((i, "no. $i", [i, i], 1)) }
+        let last = large.all().get(2)
+        assert last.number() == 2 && last.value().1 == "no. 2" && last.value().2 == [2, 2]
+        large.release()
+        let small: rust.HeldPile<u8> = rust.HeldPile.new()
+        for i in 0..5u8 { small.put(i) }
+        assert small.all().get(4).value() == 4 && small.all().len() == 5
+        small.release()
+    }
+}
+
+fn numbers(shelf: rust.HeldShelf) -> Vec<u32> needs { rust.Rust } { [item.number() for item in shelf.items()] }
+
+test "a slice of objects that Rust lends to be changed" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let shelf = rust.HeldShelf.new(yard, 4)
+        let items = shelf.items_mut()
+        assert items.len() == 4 && items.get(3).number() == 3
+        let last = items.get_mut(3)
+        last.renumber(30)
+        assert last.number() == 30
+        last.release()
+        // The first is none of them from then on.
+        if items.next() is .Some(first) { first.renumber(10); first.release() } else { assert false }
+        assert items.len() == 3 && items.get(0).number() == 1 && items.get(2).number() == 30
+        items.release()
+        assert numbers(shelf) == [10, 1, 2, 30] && yard.alive() == 4
+        shelf.release()
+        assert yard.alive() == 0
+    }
+}
+
+test "every object of such a slice, and none" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let shelf = rust.HeldShelf.new(yard, 3)
+        let items = shelf.items_mut()
+        while items.next() is .Some(one) {
+            one.renumber(one.number() + 7)
+            one.release()
+        }
+        assert items.is_empty()
+        items.release()
+        assert numbers(shelf) == [7, 8, 9]
+        shelf.release()
+        let empty = rust.HeldShelf.new(yard, 0)
+        let none = empty.items_mut()
+        assert none.len() == 0
+        match none.next() { .Some(one) => { one.release(); assert false }, .None => () }
+        none.release()
+        empty.release()
+        assert yard.alive() == 0
+    }
+}
+
+test "such slices in an option, in a tuple and in a closure" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let shelf = rust.HeldShelf.new(yard, 5)
+        match shelf.items_mut_from(4) {
+            .Some(rest) => { assert rest.len() == 1; let one = rest.get_mut(0); one.renumber(40); one.release(); rest.release() }
+            .None => assert false
+        }
+        match shelf.items_mut_from(6) { .Some(rest) => { rest.release(); assert false }, .None => () }
+        // Both halves at once.
+        let (left, right) = shelf.apart_mut(2)
+        let (one, other) = (left.get_mut(1), right.get_mut(0))
+        let (a, b) = (one.number(), other.number())
+        one.renumber(b)
+        other.renumber(a)
+        one.release()
+        other.release()
+        left.release()
+        right.release()
+        assert numbers(shelf) == [0, 2, 1, 3, 40]
+        shelf.each_two_mut({ mut two =>
+            let sum = two.get(0).number() + (if two.len() == 2 { 2u32 } else { 1 })
+            let one = two.get_mut(0)
+            one.renumber(sum)
+            one.release()
+        })
+        assert numbers(shelf) == [2, 2, 3, 3, 41] && yard.alive() == 5
+        shelf.release()
+        assert yard.alive() == 0
+    }
+}
+
+test "such a slice of objects with values of Blood" {
+    provide { rust.Rust } {
+        let pile: rust.HeldPile<str> = rust.HeldPile.new()
+        pile.put("one")
+        pile.put("two")
+        let all = pile.all_mut()
+        let second = all.get_mut(1)
+        assert second.relabel("a text that is longer than a word") == "two"
+        second.release()
+        assert all.get(1).value().len() == 33
+        all.release()
+        assert ["${one.number()} ${one.value()}" for one in pile.all()] == ["0 one", "1 a text that is longer than a word"]
+        pile.release()
+    }
+}

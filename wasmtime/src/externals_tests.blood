@@ -22,7 +22,7 @@ test "a memory from both sides" {
         let keep = func(instance, mut context, "store")?
         assert memory.size(context) == 2
         {
-            let bytes = memory.bytes(context)
+            let bytes = memory.data(context)
             assert bytes.len() == 0x20000 && bytes[0] == 0 && bytes[0x1000] == 1 && bytes[0x1003] == 4
         }
         assert size.invoke(mut context, [])? == [.I32(2)]
@@ -256,12 +256,12 @@ test "values of every type" {
         let context = store.as_context_mut()
         defer context.release()
         let swap = func(instance, mut context, "swap")?
-        let given: Vec<wasmtime.Value> = [.I32(std.i32.MIN), .I64(-2), .F32(-0.0), .F64(std.f64.INFINITY), .V128(1, 0x8000_0000_0000_0000), .Null, .Null]
+        let given: Vec<wasmtime.Value> = [.I32(std.i32.MIN), .I64(-2), .F32(-0.0), .F64(std.f64.INFINITY), .V128(std.U128 { hi: 0x8000_0000_0000_0000, lo: 1 }), .Null, .Null]
         let back = swap.invoke(mut context, given.clone())?
         assert back.len() == 7
         for i in 0..7 { assert back[i] == given[6 - i] }
         assert (try swap.invoke(mut context, [.I32(1)])) is .Err(e) && e.message.contains("expected 7 arguments, got 1")
-        assert (try swap.invoke(mut context, [.I64(1), .I64(-2), .F32(0.0), .F64(0.0), .V128(1, 1), .Null, .Null])) is .Err(e) && e.message.contains("type mismatch")
+        assert (try swap.invoke(mut context, [.I64(1), .I64(-2), .F32(0.0), .F64(0.0), .V128(std.U128 { hi: 1, lo: 1 }), .Null, .Null])) is .Err(e) && e.message.contains("type mismatch")
     }
 }
 
@@ -281,10 +281,13 @@ test "one linker for many stores" {
         let linker: wasmtime.Linker<i32> = wasmtime.Linker.new(engine)
         defer linker.release()
         wasmtime.wrap_0_to_i32(mut linker, "a", "next", (), { _, mut caller => .Ok(caller.data_mut().with({ mut n => n += 1; n })) })?
-        assert (try wasmtime.alias(mut linker, "a", "next", "a", "next")) is .Err(_)
-        wasmtime.allow_shadowing(mut linker, true)
-        wasmtime.alias(mut linker, "a", "next", "a", "next")?
-        wasmtime.alias(mut linker, "a", "next", "b", "same")?
+        match try linker.alias("a", "next", "a", "next") {
+            .Ok(linker) => { linker.release(); assert false }
+            .Err(_) => ()
+        }
+        linker.allow_shadowing(true).release()
+        linker.alias("a", "next", "a", "next")?.release()
+        linker.alias("a", "next", "b", "same")?.release()
         linker.define_unknown_imports_as_traps(module)?
         let ready = linker.instantiate_pre(module)?
         defer ready.release()

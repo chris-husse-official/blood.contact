@@ -22,7 +22,7 @@ test "src/lib.rs - (line 14)" {
         // one edge was trimmed.
         let mst = petgraph.UnGraph.from_elements<i32, ()>(g.min_spanning_tree())
         defer mst.release()
-        assert g.raw_edges_().len() - 1 == mst.raw_edges_().len()
+        assert g.raw_edges().len() - 1 == mst.raw_edges().len()
     }
 }
 
@@ -82,7 +82,7 @@ test "src/lib.rs - (line 287)" {
         defer mst.release()
 
         // Check that the minimum spanning tree has one edge less than the original graph.
-        assert g.raw_edges_().len() - 1 == mst.raw_edges_().len()
+        assert g.raw_edges().len() - 1 == mst.raw_edges().len()
     }
 }
 
@@ -113,7 +113,7 @@ test "src/lib.rs - (line 318)" {
         defer g_miles.release()
         assert g_miles.node_weight(ber) == .Some("Berlin")
         let miles: Vec<str> = ["3728 miles", "6214 miles", "9942 miles", "8699 miles", "7456 miles", "9321 miles"]
-        assert g_miles.edge_weights_() == miles
+        assert [weight.to_owned() for weight in g_miles.edge_weights()] == miles
     }
 }
 
@@ -161,7 +161,7 @@ test "src/lib.rs - (line 357)" {
         let texts = petgraph.TextUnGraph.new_undirected()
         defer texts.release()
         for city in ["Berlin", "New Delhi", "Mexico City", "Sydney"] { let _ = texts.add_node(city) }
-        for (a, b, distance) in g.raw_edges_() { let _ = texts.add_edge(petgraph_port.n(a.to_u64()), petgraph_port.n(b.to_u64()), "$distance") }
+        for edge in g.raw_edges() { let _ = texts.add_edge(edge.source(), edge.target(), "${edge.weight()}") }
         let fancy_dot = texts.dot_with_attr_getters([], { distance => if distance.len() == 5 && distance > "12500" { "style=dashed, penwidth=3" } else { "style=solid" } }, { _ => "" })
         assert fancy_dot.contains("    0 -- 1 [ label = \"\\\"6000\\\"\" style=solid]\n")
         assert fancy_dot.contains("    0 -- 3 [ label = \"\\\"16000\\\"\" style=dashed, penwidth=3]\n")

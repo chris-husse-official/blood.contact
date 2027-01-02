@@ -3,7 +3,7 @@ namespace ropey_port
 
 test "tests/clone_rope.rs - clone_rope" {
     provide { ropey.Rust } {
-        let rope1 = ropey.Rope.from_str(ropey.test_file("test_text.txt"))
+        let rope1 = ropey.Rope.from_str(ropey.TEST_TEXT())
         defer rope1.release()
         let rope2 = rope1.duplicate()
         defer rope2.release()

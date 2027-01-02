@@ -9,7 +9,7 @@ use upstream::logical_expr::{ColumnarValue, ScalarFunctionImplementation};
 /// A function that gets whole columns and gives one, all of the same length. It is called for each piece of a table, and
 /// from several threads at once.
 ///
-/// By hand: trait-objects.
+/// By hand: other-instances.
 #[cfg_attr(blood, blood::visible)]
 pub fn register_udf(
     ctx: &SessionContext,

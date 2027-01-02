@@ -2,7 +2,7 @@
 #![allow(deprecated)]
 
 use crate::keys::SavedKey;
-use crate::{DefaultKey, JsonError};
+use crate::DefaultKey;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 pub use std::iter::IntoIterator;
@@ -10,8 +10,9 @@ pub use std::ops::{Index, IndexMut};
 use upstream::hop;
 
 #[cfg_attr(blood, blood::expose(
+    methods = [.., get_unchecked, get_unchecked_mut],
     traits = [Index, IndexMut, IntoIterator],
-    with = [get_disjoint_mut(N = 2), get_disjoint_mut(N = 3)],
+    with = [get_disjoint_mut(N = 2), get_disjoint_mut(N = 3), get_disjoint_unchecked_mut(N = 2)],
 ))]
 pub type HopSlotMap<V> = upstream::HopSlotMap<DefaultKey, V>;
 #[cfg_attr(blood, blood::expose)]
@@ -39,15 +40,3 @@ pub type SavedHopSlotMapValues<'a, V: Serialize + DeserializeOwned> = hop::Value
 pub type SavedHopSlotMapDrain<'a, V: Serialize + DeserializeOwned> = hop::Drain<'a, SavedKey, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type SavedHopSlotMapIter<'a, V: Serialize + DeserializeOwned> = hop::Iter<'a, SavedKey, V>;
-
-/// By hand: crate-serde.
-#[cfg_attr(blood, blood::visible)]
-pub fn hop_to_json<V: Serialize + DeserializeOwned>(map: &SavedHopSlotMap<V>) -> Result<String, JsonError> {
-    serde_json::to_string(map)
-}
-
-/// By hand: crate-serde.
-#[cfg_attr(blood, blood::visible)]
-pub fn hop_from_json<V: Serialize + DeserializeOwned>(text: &str) -> Result<SavedHopSlotMap<V>, JsonError> {
-    serde_json::from_str(text)
-}

@@ -42,3 +42,11 @@ test "ratatui_core::layout::position::tests::add_and_subtract_offset" { provide 
 
     assert position == ratatui.layout.Position.new(2, 0)
 } }
+
+test "ratatui_core::layout::position::tests::add_assign_and_sub_assign_offset" { provide { ratatui.Rust } {
+    let position = ratatui.layout.Position.new(5, 5)
+    position.add_assign(ratatui.layout.Offset.new(2, 3))
+    position.sub_assign(ratatui.layout.Offset.new(10, 1))
+
+    assert position == ratatui.layout.Position.new(0, 7)
+} }

@@ -453,7 +453,6 @@ test "tests/stable_graph.rs - from_min_spanning_tree" {
     }
 }
 
-// Differs: `weights_mut` of a `StableGraph` gives each place to a closure.
 test "tests/stable_graph.rs - weights_mut_iterator" {
     provide { petgraph.Rust } {
         let gr = petgraph.StableDiGraph.new<i32, i32>()
@@ -466,12 +465,18 @@ test "tests/stable_graph.rs - weights_mut_iterator" {
         let e3 = gr.add_edge(b, c, 30)
         let e4 = gr.add_edge(a, c, 40)
 
-        let _ = gr.node_weights_mut_({ mut n => n += 1 })
+        for n in gr.node_weights_mut() {
+            let weight = n.get() + 1
+            n.set(weight)
+        }
         assert gr.index_node_index(a) == 2
         assert gr.index_node_index(b) == 3
         assert gr.index_node_index(c) == 4
 
-        let _ = gr.edge_weights_mut_({ mut e => e -= 1 })
+        for e in gr.edge_weights_mut() {
+            let weight = e.get() - 1
+            e.set(weight)
+        }
         assert gr.index_edge_index(e1) == 9
         assert gr.index_edge_index(e2) == 19
         assert gr.index_edge_index(e3) == 29
@@ -479,8 +484,17 @@ test "tests/stable_graph.rs - weights_mut_iterator" {
 
         // test on deletion
         let _ = gr.remove_node(b)
-        assert gr.node_weights_mut_({ mut n => () }) == gr.node_count()
-        assert gr.edge_weights_mut_({ mut e => () }) == gr.edge_count()
+        let (nodes, edges) = (0u64, 0u64)
+        for weight in gr.node_weights_mut() {
+            weight.release()
+            nodes += 1
+        }
+        for weight in gr.edge_weights_mut() {
+            weight.release()
+            edges += 1
+        }
+        assert nodes == gr.node_count()
+        assert edges == gr.edge_count()
     }
 }
 
@@ -531,7 +545,7 @@ test "tests/stable_graph.rs - test_map_owned" {
     }
 }
 
-// Differs: `retain_edges` gives its closure where the edge leads in the place of the graph; each edge comes with its ends and its index in a list, or in
+// Differs: each edge comes with its ends and its index in a list, or in
 // `assert_stable_un_consistent`, where Rust has `edge_references`, `source` and `target`; `assert_stable_un_consistent` calls `edge_indices` and `find_edge`.
 test "tests/stable_graph.rs - test_filter_map" {
     provide { petgraph.Rust } {
@@ -556,7 +570,7 @@ test "tests/stable_graph.rs - test_filter_map" {
         let g2: petgraph.StableUnGraph<str, i32> = g.filter_map({ _, name => .Some(name.to_owned()) }, { _, weight => if weight >= 10 { .Some(weight) } else { .None } })
         defer g2.release()
         assert g2.edge_count() == 4
-        for weight in g2.edge_weights_() { assert weight >= 10 }
+        for weight in g2.edge_weights() { assert weight >= 10 }
         assert g2.node_count() == g.node_count()
         // Check if node indices are compatible
         for i in g.node_indices() { assert g2.node_weight(i) == g.node_weight(i) }
@@ -580,8 +594,8 @@ test "tests/stable_graph.rs - test_filter_map" {
 
         let g4 = g.duplicate()
         defer g4.release()
-        g4.retain_edges_({ ends, _ =>
-            let (s, t) = ends
+        g4.retain_edges({ mut graph, edge =>
+            let (s, t) = petgraph_port.some(graph.deref().edge_endpoints(edge))
             !(s == a || s == e || t == a || t == e)
         })
         assert g4.edge_count() == g.edge_count() - 5
@@ -589,7 +603,7 @@ test "tests/stable_graph.rs - test_filter_map" {
     }
 }
 
-// Differs: `retain_edges` gives its closure where the edge leads in the place of the graph; each edge comes with its ends and its index in a list, or in
+// Differs: each edge comes with its ends and its index in a list, or in
 // `assert_stable_un_consistent`, where Rust has `edge_references`, `source` and `target`; `assert_stable_un_consistent` calls `edge_indices` and `find_edge`.
 test "tests/stable_graph.rs - test_filter_map_owned" {
     provide { petgraph.Rust } {
@@ -614,7 +628,7 @@ test "tests/stable_graph.rs - test_filter_map_owned" {
         let g2: petgraph.StableUnGraph<str, i32> = g.duplicate().filter_map_owned({ _, move name => .Some(name) }, { _, move weight => if weight >= 10 { .Some(weight) } else { .None } })
         defer g2.release()
         assert g2.edge_count() == 4
-        for weight in g2.edge_weights_() { assert weight >= 10 }
+        for weight in g2.edge_weights() { assert weight >= 10 }
         assert g2.node_count() == g.node_count()
         // Check if node indices are compatible
         for i in g.node_indices() { assert g2.node_weight(i) == g.node_weight(i) }
@@ -638,8 +652,8 @@ test "tests/stable_graph.rs - test_filter_map_owned" {
 
         let g4 = g.duplicate()
         defer g4.release()
-        g4.retain_edges_({ ends, _ =>
-            let (s, t) = ends
+        g4.retain_edges({ mut graph, edge =>
+            let (s, t) = petgraph_port.some(graph.deref().edge_endpoints(edge))
             !(s == a || s == e || t == a || t == e)
         })
         assert g4.edge_count() == g.edge_count() - 5

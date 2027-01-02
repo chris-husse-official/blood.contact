@@ -38,25 +38,27 @@
 //! have, and for each type parameter of which it takes or reads a value the function of Blood that knows the type. See
 //! [`crate::erased`].
 //!
-//! The call itself stands outside `unsafe`, so rustc checks that it is a safe one.
+//! The call itself stands outside `unsafe`, so rustc checks that it is a safe one. Only what the view calls `unsafe`, and what needs
+//! a feature of the processor that the wrapper has asked for, is called inside.
 
 mod allocator;
 mod runtime;
-mod sizes;
+pub mod sizes;
 
 pub use self::sizes::{for_each_size, sized_function, takes};
 pub use crate::kinds::serde::make::{SERDE, future};
 
 use crate::encode::{checked, decode, encode, words};
 use crate::kinds::operation::make::operations;
+use crate::kinds::element::back::told;
 use crate::kinds::{
-    array::make as array, closure::make as closure, data::make as data, element::make as element,
-    exact::make as exact, object::make as object, option::make as option, outcome::make as outcome,
-    place::make as place, rows::make as rows, scalar::make as scalar, serde::make as serde,
-    slice::make as slice, text::make as text,
+    apart::make as apart, array::make as array, closure::make as closure, data::lent, data::make as data, element::make as element,
+    exact::make as exact, forever::make as forever, object::make as object, option::make as option, outcome::make as outcome, own_trait::make as own_trait,
+    place::make as place, poll::make as poll, rows::make as rows, scalar::make as scalar, serde::make as serde,
+    slice::make as slice, text::make as text, tuple::make as tuple,
 };
-use crate::parcel;
-use crate::subset::{Crate, Function, Object, Shape};
+use crate::{parcel, registered};
+use crate::subset::{Care, Crate, Function, Object, Shape};
 use std::fmt::Write;
 
 /// A plain value or a `Copy` object of more words than this is passed as a pointer to them.
@@ -65,9 +67,13 @@ pub const REGISTER_WORDS: usize = 4;
 /// The source of the module that holds all wrappers.
 pub fn module(krate: &Crate) -> String {
     let mut source = format!("mod __blood_wrappers {{{}", runtime::source(krate));
-    if krate.is_generic() {
+    source += &registered::source(&krate.registered);
+    if krate.is_generic() || !krate.own_traits.is_empty() {
         source += &element::source(krate.keeps_serde_values());
         source += &exact::source(&krate.exact);
+        if let Some(count) = krate.apart {
+            source += &apart::source(&krate.number_symbol(), count);
+        }
     }
     for shape in &krate.types {
         if let Shape::Object(object) = shape {
@@ -78,10 +84,12 @@ pub fn module(krate: &Crate) -> String {
         source += &parcel::module(&krate.data, &krate.foreign);
         source += &parcel::shared_wrappers(krate);
     }
-    if krate.functions.iter().any(Function::takes_a_closure) {
+    if krate.functions.iter().any(Function::takes_a_closure) || !krate.own_traits.is_empty() {
         source += closure::PRELUDE;
     }
+    krate.own_traits.iter().for_each(|own| source += &own_trait::source(own));
     for f in krate.functions.iter().chain(&krate.helpers) {
+        let argument = |i, shape: &_| if f.by_place.contains(&i) { place::argument_at(i, shape) } else { argument(i, shape) };
         source += &wrapper(f, &f.symbol, krate, argument);
         if let Some(symbol) = &f.lent_symbol {
             source +=
@@ -135,12 +143,18 @@ pub fn argument(i: usize, shape: &Shape) -> Argument {
     if let Some(some) = shape.optional() {
         return option::argument(i, some);
     }
+    // For Blood it is its part, which crosses as it does alone.
+    if let Shape::Plain(plain) = shape
+        && let Some(part) = plain.only_part()
+    {
+        return tuple::argument_of_one(i, part);
+    }
     let a = &format!("a{i}");
     match shape {
         Shape::Scalar(name) => scalar::argument(a, name),
         Shape::Str => text::argument_lent(a),
         Shape::String => text::argument(a),
-        Shape::Slice { mutable, element } => slice::argument(a, *mutable, element),
+        Shape::Slice { mutable, element, is_vec } => slice::argument(a, *mutable, element, *is_vec),
         Shape::Vec(of) => slice::argument_numbers(a, of),
         Shape::Values { number, .. } => slice::argument_values(a, *number),
         Shape::Plain(_) => {
@@ -166,6 +180,7 @@ pub fn lent(i: usize, to: &Shape) -> Argument {
     let a = &format!("a{i}");
     match to {
         Shape::Object(object) => object::argument_lent(a, object),
+        Shape::Element { like: true, .. } => element::argument_like(a),
         Shape::Element { number, .. } => element::argument_lent(a, *number),
         Shape::Value { of, owned, list } => serde::argument_lent(a, *of, *owned, *list),
         Shape::Scalar(_)
@@ -222,18 +237,43 @@ pub fn in_words(a: &str, shape: &Shape) -> (String, String) {
 
 /// The variable `value` in the wrapper is the result of this.
 pub fn call(function: &Function, arguments: &[Argument]) -> String {
-    let all = arguments.iter().map(|a| a.passed.clone()).collect();
-    let mut passed = array::joined(function, all).join(", ");
-    if !function.through.is_empty() {
-        passed = format!("{}({passed}", function.through).replacen(
-            &arguments[0].passed,
-            &format!("{})", arguments[0].passed),
-            1,
-        );
-    }
+    let all = arguments.iter().enumerate().map(|(i, a)| {
+        let of = function.unwrapped.iter().find(|(at, _)| *at == i).map_or("", |(_, of)| of);
+        let (before, after) = function.behind.iter().find(|(at, ..)| *at == i).map_or(("", ""), |(_, before, after)| (before, after));
+        format!("{before}{}{of}{after}", a.passed)
+    });
+    let all: Vec<String> = array::joined(function, all.collect());
     let types = serde::named_types(function);
     let (before, after) = &function.around;
-    format!("{before}{}{types}({passed}){after}", function.path)
+    let call = |mut all: Vec<String>| {
+        if !function.through.is_empty() {
+            all[0] = format!("{}({})", function.through, all[0]);
+        }
+        function.pinned.iter().for_each(|(i, around)| all[*i] = around.put(&all[*i]));
+        // This one Blood does not give.
+        function.polled.iter().for_each(|polled| all.insert(polled.context, poll::CONTEXT.into()));
+        careful(function, format!("{}{types}({})", function.path, all.join(", ")))
+    };
+    match &function.polled {
+        None => format!("{before}{}{after}", call(all)),
+        Some(polled) => poll::future(polled, &all, |all| {
+            let value = call(all);
+            if before.is_empty() && after.is_empty() { value } else { format!("{value}.map(|value| {before}value{after})") }
+        }),
+    }
+}
+
+/// The `call` after what it asks of the processor, and as `unsafe` if rustc would not have it otherwise.
+fn careful(function: &Function, call: String) -> String {
+    let Care { is_unsafe, features } = &function.care;
+    if !is_unsafe && features.is_none() {
+        return call;
+    }
+    let asks = features.iter().flat_map(|(finds, features)| features.iter().map(move |name| (finds, name))).map(|(finds, name)| {
+        let name_of = &function.name;
+        format!(r#"assert!(rt::arch::{finds}!("{name}"), "the processor does not have `{name}`, which `{name_of}` needs"); "#)
+    });
+    format!("{{ {}unsafe {{ {call} }} }}", asks.collect::<String>())
 }
 
 /// The wrapper `symbol` for the function, with its arguments as `argument` prepares them.
@@ -243,24 +283,29 @@ fn wrapper(
     krate: &Crate,
     argument: impl Fn(usize, &Shape) -> Argument,
 ) -> String {
-    let arguments: Vec<Argument> =
-        function.parameters.iter().enumerate().map(|(i, (_, s))| argument(i, s)).collect();
+    let arguments = function.parameters.iter().enumerate().map(|(i, (_, shape))| {
+        let (kept, mut argument) = lent::kept(&format!("a{i}"), shape, argument(i, shape));
+        argument.prepared += &kept;
+        if function.for_ever.contains(&i) { forever::argument(i, shape, argument) } else { argument }
+    });
+    let arguments: Vec<Argument> = arguments.collect();
     let mut declared = declared_result(function);
     declared.extend(declared_arguments(function, &arguments));
     let mut call = call(function, &arguments);
     if let Some(awaited) = &function.awaited {
         // The call is a part of the future: it may need the runtime as well.
-        call = format!("{}({})", awaited.block_on, future(function, &call));
+        let waits = if awaited.with_local { "wait_with_local" } else { &awaited.block_on };
+        call = format!("{waits}({})", future(function, "", &call));
     }
     let enter =
         if function.awaited.is_some() { String::new() } else { format!("            {}\n", entered(krate)) };
     let body = format!(
         "{}{enter}{}{}            let value = {call};\n{}{}",
         buffers(function),
-        types(function),
+        types(function, krate),
         prepared(function, &arguments),
-        place::given_back(function),
-        stored(function)
+        told(function),
+        stored_and_back(function)
     );
     if function.elements.is_empty() {
         extern_function(symbol, &declared, &body)
@@ -270,8 +315,8 @@ fn wrapper(
 }
 
 /// The statements that say of which types of Blood the call may make values.
-pub fn types(function: &Function) -> String {
-    serde::types(function) + &element::types(function)
+pub fn types(function: &Function, krate: &Crate) -> String {
+    serde::types(function) + &element::types(function, krate)
 }
 
 pub fn extern_function(symbol: &str, declared: &[String], body: &str) -> String {
@@ -315,7 +360,7 @@ pub fn needs_out(function: &Function) -> bool {
 }
 
 pub fn slots(function: &Function) -> impl Iterator<Item = &Object> {
-    results(function).flat_map(objects)
+    results(function).flat_map(slots_in)
 }
 
 /// The statements that make the arguments.
@@ -353,13 +398,19 @@ pub fn stored(function: &Function) -> String {
         }
 }
 
+/// The same with what the call has changed, which goes back last: the result can be a copy of what it borrows from that.
+fn stored_and_back(function: &Function) -> String {
+    let (stored, back) = (stored(function), place::given_back(function));
+    if back.is_empty() { stored } else { format!("            let reply = {{\n{stored}            }};\n{back}            reply\n") }
+}
+
 /// The objects in a result, in the order in which [`encode`] numbers their slots.
-fn objects(shape: &Shape) -> Vec<&Object> {
+pub fn slots_in(shape: &Shape) -> Vec<&Object> {
     match shape {
         Shape::Object(object) => vec![object],
-        Shape::Copied(shape) => objects(shape),
+        Shape::Copied(shape) => slots_in(shape),
         Shape::Plain(plain) => {
-            plain.variants.iter().flat_map(|v| &v.fields).flat_map(|f| objects(&f.shape)).collect()
+            plain.variants.iter().flat_map(|v| &v.fields).flat_map(|f| slots_in(&f.shape)).collect()
         }
         Shape::Scalar(_)
         | Shape::Str

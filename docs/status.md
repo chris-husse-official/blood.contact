@@ -39,16 +39,17 @@ Each crate has a suite of its own, 2,621 tests in all, which runs when somebody 
 | `tiktoken-rs` | 0.12.1 | `conformance/tokenize` | `tokenize` (4) | yes | not ported |
 | `sqlparser` | 0.64.0 | `conformance/sql` | `sql` (7) | not run | not ported |
 | `rayon` | 1.12.0 | `conformance/kept`, `containers`, `indexmap/bridge` | `kept` (22), `containers` | no threads there | not ported |
-| `petgraph` | 0.8.3 | `petgraph/bridge`, `conformance/containers` | `petgraph/` (415), `containers` (25) | yes | **415 of 422** |
+| `petgraph` | 0.8.3 | `petgraph/bridge`, `conformance/containers` | `petgraph/` (416), `containers` (25) | yes | **416 of 422** |
 | `crossbeam-channel` | 0.5.17 | `crossbeam-channel/bridge`, `conformance/containers` | `crossbeam-channel/` (438), `containers` (25) | yes | **438 of 464** |
 | `quick_cache` | 0.6.24 | `quick_cache/bridge`, `conformance/containers` | `quick_cache/` (46), `containers` (25) | yes | **46 of 58** |
-| `slotmap` | 1.1.1 | `slotmap/bridge`, `conformance/generic` | `slotmap/` (178), `generic` | yes | **178 of 205** |
-| `lru` | 0.18.5 | `lru/bridge`, `conformance/generic` | `lru/` (93), `generic` (45) | yes | **93 of 105** |
-| `arrayvec` | 0.7.9 | `arrayvec/bridge`, `conformance/containers` | `arrayvec/` (98), `containers` (25) | yes | **98 of 113** |
-| `smallvec` | 1.16.7 | `smallvec/bridge`, `conformance/containers` | `smallvec/` (69), `containers` (25) | yes | **69 of 93** |
+| `slotmap` | 1.1.1 | `slotmap/bridge`, `conformance/generic` | `slotmap/` (200), `generic` | yes | **200 of 205** |
+| `lru` | 0.18.5 | `lru/bridge`, `conformance/generic` | `lru/` (101), `generic` (45) | yes | **101 of 105** |
+| `arrayvec` | 0.7.9 | `arrayvec/bridge`, `conformance/containers` | `arrayvec/` (101), `containers` (25) | yes | **101 of 113** |
+| `smallvec` | 1.16.7 | `smallvec/bridge`, `conformance/containers` | `smallvec/` (73), `containers` (25) | yes | **73 of 93** |
 | `dashmap` | 6.2.1 | `dashmap/bridge`, `conformance/generic` | `dashmap/` (65), `generic` (45) | yes | **65 of 66** |
 | `wasmtime` | 47.0.4 | `wasmtime/bridge` | `wasmtime/` (21) | no | not ported |
 | `typst` | 0.15.1 | `typst/bridge` | `typst/` (21) | no | not ported |
+| `bevy` | 0.20.1 | `bevy/bridge` | `bevy/` (13) | not tried | not ported |
 
 Packages without a crate of others: `rust`, `kinds`, `kept`, `speed` (4), and `e2e/plugin`, a C program with a Blood library. What `rust` covers is in [add-crate.md](add-crate.md#the-crate-rust).
 
@@ -56,50 +57,50 @@ Packages without a crate of others: `rust`, `kinds`, `kept`, `speed` (4), and `e
 
 - **248 tests** of its own (unit, integration, doc): 227 pass, 3 are stopped by gaps and stay in `indexmap/pending/`, 1 calls something private, 17 have a meaning only in Rust. [coverage.md](coverage.md) has the list, `gaps.toml` the reasons.
 - 162 of the 181 pass on wasm32 as well. The other 19 start a process to see a panic.
-- 54 types and 617 functions cross. **13 functions and types are written by hand**, each with the gap that is the reason.
-- Missing: `borsh`, and lookup by another type than that of the keys.
+- 55 types and 618 functions cross. **10 functions and types are written by hand**, each with the gap that is the reason.
+- Missing: `borsh` for a map, whose type does not ask that of its values.
 
 ### slotmap
 
-- **205 tests** of its own: 178 pass, all of them on wasm32 as well. 25 are stopped by gaps, 1 calls something private, 1 is about the syntax of a macro.
-- All five maps with their iterators and entries, keys, and another hasher: 80 types, 389 functions. **28 functions and types are written by hand**: a key type for each `new_key_type!` of the tests, and serde of the maps.
-- Missing: `get_unchecked` and its like (unsafe, 15 tests), `&[Key]` (4), a value that counts its ends and is cloned (3), a key inside a value for serde (3), `&mut [V]` as a result (1).
+- **205 tests** of its own: 200 pass, 181 of them on wasm32 as well (the others were not tried there). 3 are stopped by gaps, 1 calls something private, 1 is about the syntax of a macro.
+- All five maps with their iterators and entries, keys, and another hasher: 80 types, 424 functions. **15 functions and types are written by hand**: a key type for each `new_key_type!` of the tests.
+- `get_unchecked` and its like are unsafe, so they are named in the mark and ask for `std.Unsafe`.
+- Missing: a key inside a value for serde (3 tests).
 - Keys are compared with `a.eq(b)`, and are no keys of a `Set` or `Map` of Blood's: `key.data().as_ffi()` is.
 
 ### lru
 
-- **105 tests** of its own: 93 pass, 91 of them on wasm32 (the other two need threads). 9 are stopped by gaps, 3 have a meaning only in Rust.
+- **105 tests** of its own: 101 pass, 91 of them on wasm32 (two others need threads, 8 were not tried there). 1 is stopped by a gap, 3 have a meaning only in Rust.
 - All of it crosses with `expose`: 7 types, 80 functions, **none written by hand**.
 - Missing: keys that count their ends and are cloned, as `Rc<String>` in Rust (8 tests), and an iterator that another thread moves on (1).
 
 ### arrayvec
 
-- **113 tests** of its own: 98 pass, 89 of them on wasm32 (the others start processes or threads). 6 are stopped by gaps, 2 call something private, 7 have a meaning only in Rust.
-- A name for each capacity that the tests use: 60 types, 1,256 functions. **9 functions and types are written by hand**.
-- Missing: what is `unsafe` (3), the text that `try_push_str` gives back in its error (1), `{:?}` of an iterator (1), a value that is counted when it ends and can be copied (1).
+- **113 tests** of its own: 101 pass, 89 of them on wasm32 (9 others start processes or threads, 3 were not tried there). 3 are stopped by gaps, 2 call something private, 7 have a meaning only in Rust.
+- A name for each capacity that the tests use: 227 types, 1,511 functions. **5 functions and types are written by hand**.
+- Missing: memory without a value yet, `spare_capacity_mut` (1 test), `{:?}` of an iterator (1), a value that is counted when it ends and can be copied (1).
 - An array of 65,536 values of Blood by value is too large for the stack of a thread: a value of Blood takes more room in Rust than a `u8` does.
 
 ### smallvec
 
-- **93 tests** of its own: 69 pass, 61 of them on wasm32 (the others start processes). 5 are stopped by gaps, 19 have a meaning only in Rust: a `drop`, closure or iterator that panics and is caught (9), and the macros (6).
-- A name for each number of inline elements that the tests use: 41 types, 857 functions. **9 functions are written by hand**.
-- Missing: `DrainFilter`, whose type has the closure in it (3), `&mut [T]` as a result (3), what is `unsafe` (2).
+- **93 tests** of its own: 73 pass, 61 of them on wasm32 (8 others start processes, 4 were not tried there). 1 is stopped by a gap, 19 have a meaning only in Rust: a `drop`, closure or iterator that panics and is caught (9), and the macros (6).
+- A name for each number of inline elements that the tests use: 60 types, 1,000 functions. **5 functions are written by hand**.
+- Missing: `MaybeUninit<[T; N]>` as a parameter, for `from_buf_and_len_unchecked` (1 test).
 
 ### tokio
 
 - **Works** (`aio`, nearly all of it `pub use`): 77 types and 891 functions, of them 460 `async`, 425 of these also as operations that go on while Blood does something else. Files and directories, TCP, UDP and Unix sockets with their halves and buffered readers and writers,
   processes, signals, `Notify`, `Semaphore`, `RwLock`, `mpsc`, `watch`, `JoinSet`, `interval`, `sleep`, `CancellationToken`, streams from `tokio-stream`. In `net` also `oneshot`, `broadcast`, `Mutex`, `spawn`, `spawn_blocking`.
 - `Rust.Pending.wait_any` is Blood's `select!`. There is no `timeout`: an operation has `wait_timeout`, and one that has not ended can be cancelled.
-- **By hand:** the runtime (`block_on`, `spawn`, `enter`); `IoError` for `io::Error` (kind and text); `take_stdin`, `take_stdout`, `take_stderr` (public fields beside private ones); `ExitStatus`, and the name of a directory entry (`OsString`);
+- **By hand:** the runtime (`block_on`, `spawn`, `enter`); `IoError` for `io::Error` (kind and text); `take_stdin`, `take_stdout`, `take_stderr` (public fields beside private ones); and `ExitStatus`;
   in `net` `offer`, `answer`, `latest`, `seen`, `put` for the channels and the lock.
 - **Left out of `aio`:** 333 methods, and 35 `start_` forms.
 
   | Reason | Examples |
   |---|---|
   | generic over a buffer or a stream | `read_buf`, `write_buf`, `write_all_buf`, `chain` |
-  | takes or gives a type of std that is not exposed | `from_std`, `into_std`, `set_permissions`, `modified`, `path`, `file_name` |
+  | takes or gives a type of std that is not exposed | `from_std`, `into_std`, `set_permissions` |
   | needs a `Context`: meant for futures written by hand | `poll_read_ready`, `poll_recv`, .. |
-  | 128-bit numbers | `read_u128`, `write_i128`, `Ipv6Addr::to_bits` |
   | vectored I/O | `write_vectored`, `try_read_vectored` |
   | the receiver is an `Arc<Self>` | `acquire_owned`, `read_owned`, `write_owned` |
   | its result has no name in the bridge (could be added) | `reserve`, `try_reserve`, `take`, `split`, `Sender::downgrade` |
@@ -107,11 +108,10 @@ Packages without a crate of others: `rust`, `kinds`, `kept`, `speed` (4), and `e
   | generic in an argument | `Command::args`, `envs`, `JoinSet::spawn` (use `spawn_blocking`) |
   | unstable or hidden in Rust | `IpAddr::is_global` |
   | no `start_`: Rust makes the list longer | `read_to_end`, `read_line` |
-  | no `start_`: the result borrows | `RwLock::read`, `Semaphore::acquire`, `fill_buf` |
 
 - **Not tried:** `Barrier`, `OnceCell`, `LocalSet`, `mpsc::unbounded_channel`, `io::copy`, `io::duplex`, `task_local!`, `tokio_util::codec`, Windows named pipes.
 - **wasm32:** tokio has five features there: `sync`, `macros`, `io-util`, `rt`, `time`. With only these and `new_current_thread().enable_time()` as the runtime, a scratch crate with a channel of Blood texts, `join!` and `sleep` built for `wasm32-wasip1`
-  and ran in node (177 KB). It is not a suite yet. Started operations were not tried there, and `wait_any` traps without threads. `aio`, `net` and `web` use sockets, which tokio does not have on wasm.
+  and ran in node (177 KB). It is not a suite yet. Operations can be started there with a runtime of one thread: they go on while anybody waits, also in `wait_any`. tokio's was not tried for that. `aio`, `net` and `web` use sockets, which tokio does not have on wasm.
 
 ### axum, reqwest, hyper
 
@@ -135,48 +135,48 @@ Packages without a crate of others: `rust`, `kinds`, `kept`, `speed` (4), and `e
 ### regex
 
 - **321 tests** of its own, among them the four runs of its suite of cases in TOML: 307 pass, 305 of them on wasm32 (two start a process). No gap stops one. 7 call something private, 7 have a meaning only in Rust: the macro `regex!` and the unstable `Pattern`.
-- All of it crosses, for texts and for bytes (`BytesRegex` and so on): 35 types, 223 functions. **9 functions are written by hand**: replacement by a closure, `NoExpand`, `patterns`, `Match::range`, `{:?}`.
+- All of it crosses, for texts and for bytes (`BytesRegex` and so on): 37 types, 270 functions. **3 functions are written by hand**.
 - A match keeps the text and not the regex. `demo/grep` compares the speed with Rust's.
 
 ### ropey
 
 - **424 tests** of its own: 372 pass, 323 of them on wasm32 (48 start a process, one needs threads). No gap stops one. The 52 others call something private: the modules `crlf` and `tree`, `is_light`, and the constructors of the iterators.
-- All of it crosses: 9 types, 194 functions. **17 functions are written by hand**: `==` with a text on the left, `write_to`, conversions into `String` and `Cow`, and what the crate has for its own tests and hides (`assert_integrity`, `_append_chunk`).
+- All of it crosses: 13 types, 240 functions. **4 functions are written by hand**: whether a `Cow` borrows, `write_to`, and the hash with a hasher of the tests. What the crate has for its own tests and hides (`assert_integrity`, `_append_chunk`) is named in the mark.
 - The bridge of the port has chunks of 9 bytes, by the feature `small_chunks`, as the crate has in its own unit tests. With the 984 of everybody else most of these texts are one chunk.
 
 ### dashmap
 
 - **66 tests** of its own: 65 pass, all of them on wasm32 as well. The other one counts the shards, which are private without `raw-api`.
-- 23 types, 132 functions. **3 functions are written by hand**: the iterators of `ReadOnlyView`, which have no name in Rust.
+- 23 types, 133 functions. Nothing is written by hand. The iterators of `ReadOnlyView`, which have no name in Rust, are `ReadOnlyView.GivenIter` and `.GivenKeys` in Blood.
 - Missing: `Ref::map` and its like, whose closure gives a borrow. None of its tests uses them. What a map lends locks a part of it until `release`: a second lock in the same task waits forever, as in Rust.
 
 ### quick_cache
 
-- **58 tests** of its own: 46 pass, 32 of them on wasm32 (the other 14 need threads). 2 are stopped by a gap (`equivalent`), 10 look at private parts, most of them to hold a lock.
-- Both caches, `SyncCache` and `UnsyncCache`, and each once more with a weight that a closure of Blood says (`SyncWeightedCache`, `UnsyncWeightedCache`): a type of Blood can't implement the crate's `Weighter`. A `Lifecycle` of one's own does not cross.
-- By hand (12): `entry`, whose closure answers with an enum that has a type parameter, and the `async` forms. Four tests with a hundred tasks run 100 rounds and not 2,000 or 5,000.
+- **58 tests** of its own: 48 pass, 32 of them on wasm32 (the other 14 need threads). 10 look at private parts, most of them to hold a lock.
+- Both caches, `SyncCache` and `UnsyncCache`, and each once more with a weight that a type of Blood says (`SyncWeightedCache`, `UnsyncWeightedCache`, `impl quick_cache.Weighter<u64, str> for Lengths`). A `Lifecycle` of one's own does not cross.
+- By hand: the `async` forms. Four tests with a hundred tasks run 100 rounds and not 2,000 or 5,000.
 - A call that waits for the value of somebody else (`get_value_or_guard`, `entry`) holds a thread of Blood's pool meanwhile. For the `async` forms the pool gets another one.
 
 ### crossbeam-channel
 
 - **464 tests** of its own: 438 pass, 206 of them on wasm32 (the others need threads). 6 are stopped by a gap, a channel that is sent through a channel of its own type (`own-type-in-bounds`, bug 26). 20 mean something in Rust only: 17 are about the syntax of `select!`.
-- 23 types, 92 functions. By hand: `Select` and `SelectedOperation` with their methods, since Rust's keeps what it borrows (`linked-lifetimes`), and `never` for times. Blood has no `select!`: a test says `sel.recv(r)`, `sel.select()` and `oper.recv(r)`.
+- 22 types, 103 functions. A `Select` borrows from the channels that it was given, so these end after it. For times, the mark `with` makes `never_instant` and `recv_instant`. Blood has no `select!`: a test says `sel.recv(r)`, `sel.select()` and `oper.recv(r)`.
 - The `Select` of the bridge holds a clone of each end that was added. So a channel counts as connected until `sel.release()`, as it does in Rust until the borrow is over.
 - A task that waits in a call of Rust keeps its thread of Blood's pool, and the pool gets another one only every 200 ms. So the suite runs with `BLOOD_THREADS=128`: a hundred tasks that wait for each other (`goroutines::main`) have a thread each, as in Rust.
 - No result depends on how fast the machine is, unlike in Rust: what must not fire is an hour away, threads wait for each other instead of for a time, and times are compared with when the timer was made. The suite passes while its processes are stopped for 1.5 s again and again.
 
 ### petgraph
 
-- **422 tests** of its own: 415 pass, 406 of them on wasm32 (the other 9 start a process to see a panic). 1 is stopped by a gap (`retain_edges`, whose closure gets the graph: `lent-generic-object`), 6 call private functions. The crate's property tests are behind a feature and not in the list.
-- 152 types, 2,394 functions: `Graph`, `StableGraph`, `GraphMap`, `MatrixGraph`, `Csr` and `List`, directed and undirected, with values of Blood as weights, their iterators and walkers, `Acyclic`, `UnionFind`, and all algorithms that the tests call.
-- **By hand: 181**, more than in any other bridge. 124 of them have one reason, `functions-by-trait`: an algorithm is a free function for every `G: IntoEdges`, and Blood has no name for it with a `&DiGraph<N, E>`. That gap is worth the most here.
+- **422 tests** of its own: 416 pass, all but 9 of them on wasm32, too (those start a process to see a panic). 6 call private functions. The crate's property tests are behind a feature and not in the list.
+- 346 types, 3,028 functions: `Graph`, `StableGraph`, `GraphMap`, `MatrixGraph`, `Csr` and `List`, directed and undirected, with values of Blood as weights, their iterators and walkers, `Acyclic`, `UnionFind`, and all algorithms that the tests call.
+- **By hand: 155**, more than in any other bridge. 129 of them have one reason, `functions-by-trait`: an algorithm is a free function for every `G: IntoEdges`, and Blood has no name for it with a `&DiGraph<N, E>`. That gap is worth the most here.
 - **Different from Rust:** `NodeIndex` and `EdgeIndex` are plain values (`node.index`). Costs are `i32`, `f32` or `f64`, each with a function of its own. An iterator of edges and each edge that it gives have to be released; `listed()` gives all at once as values. A weight of Blood stands in a `Dot` as its `Show` text, so without the quotes of Rust's `Debug`.
 - The bridge takes 2.5 minutes to build, for wasm32 4, and the suite 10 to 17 s.
 
 ### tiktoken-rs
 
 - **Works:** `cl100k`, `encode_ordinary`, `decode`, `decode_bytes`. With all methods also `encode_with_special_tokens`, `count_ordinary`, `split_by_token`.
-- **Left out:** `encode`, `count` and `special_tokens` (a set of `&str`), the iterators (`impl Iterator` without a name).
+- **Left out:** `encode`, `count` and `special_tokens` (a set of `&str`).
 - Exposing all of `CoreBPE` needs `rustc-hash` among the bridge's dependencies, see bug 7. Other vocabularies than `cl100k` were not tried.
 
 ### sqlparser
@@ -195,12 +195,12 @@ Packages without a crate of others: `rust`, `kinds`, `kept`, `speed` (4), and `e
 - **Works:** `Operator` with the services `memory` and `fs`, 301 functions of 34 types, 47 of them `async`, and each of those can be started and waited for later. Read, write, stat, list, delete, copy, rename and exists with all their option structs; readers, writers, listers and deleters in pieces; errors by kind; layers for retries and timeouts. 20 operations give the same results and error messages as in Rust, in memory and on disk.
 - **Names:** Blood keeps `copy`, `clone` and `release` for itself, so a method called so gets a `_`: `op.copy_("a", "b")`.
 - **By hand:** nothing but the runtime. Layers are `op.layer_retry_layer(..)` and `op.layer_timeout_layer(..)`. `Timestamp`, `Metadata`, `Entry` and `Error` cross as types of the bridge's own (`expose(as = ..)`).
-- **Left out:** 114 methods. Services register themselves before `main`, which a static library loses (`code-before-main` in `gaps.toml`), so the bridge calls `install_default()`. No service on the network was tried.
+- **Left out:** 114 methods. No service on the network was tried.
 
 ### tantivy
 
 - **Works:** 303 functions of 49 types. Schemas with fields of text, numbers, dates, `bool`, bytes, IP addresses, facets and JSON; an index in memory or in a directory that is opened again; adding, committing, rolling back, deleting by term; `QueryParser`, and term, phrase, fuzzy, regex, range and boolean queries; the best documents with their scores, or ordered by a fast field; counts, facets, aggregations as JSON; snippets; documents as values, as JSON and as structs of Blood's. 10 queries over 200 documents give the same documents, scores to the bit and error messages as in Rust.
-- **By hand:** 21 functions. `search` and everything else that takes a `&dyn Query` or a collector (`trait-objects`), values of a document, lists of queries, the constants `TEXT` and `STRING`. `Field`, `DateTime`, `Facet` and `TantivyError` cross as types of the bridge's own.
+- **By hand:** 14 functions: `search` with the collectors other than `Count`, and values of a document. `Field`, `DateTime`, `Facet` and `TantivyError` cross as types of the bridge's own.
 - **Left out:** collectors, tokenizers, merge policies and directories of one's own.
 
 ### datafusion
@@ -208,7 +208,7 @@ Packages without a crate of others: `rust`, `kinds`, `kept`, `speed` (4), and `e
 - **Works:** 238 functions of 26 types. SQL with joins, windows, `CREATE TABLE`, parameters and options that forbid writing; data frames (filter, select, aggregate, join, union, sort, views); CSV and Parquet, read and written; tables in memory from Blood's lists; results by column, by row and as structs; errors by kind; a closure of Blood's as a scalar function, which gets whole columns and is called from several threads. 8 queries give the same tables and messages as in Rust.
 - **Size:** features `parquet`, `sql`, `string_expressions`, `unicode_expressions` only, 253 crates. The dependencies took 4.5 min on a busy machine with 16 cores, the bridge alone 39 s. The library has 550 MB, 118 MB of it code. The suite takes 50 s on an empty database, 8 to 20 s after that.
 - **Needs a trick:** it asks for Rust 1.95, and the pinned compiler is a 1.95 from before four of its features were stable. The bridge turns them on for six packages with `profile-rustflags`. A newer compiler makes that unnecessary.
-- **By hand:** 8 functions, for tables and functions behind `Arc<dyn ..>` (`trait-objects`) and for values. Lists of expressions and record batches are lists with a name: `frame.select(exprs)`. Columns cross as seven kinds of lists; decimals become `f64`, and nested types text.
+- **By hand:** 5 functions, for columns, functions of SQL and values. Lists of expressions and record batches are lists with a name: `frame.select(exprs)`. Columns cross as seven kinds of lists; decimals become `f64`, and nested types text.
 - **Left out:** `SessionConfig::with_extension` (it asks for a `TypeId`), aggregate and window functions of one's own, streams of results.
 
 ### Containers: petgraph, smallvec, arrayvec, crossbeam-channel, quick_cache, lru, dashmap, slotmap
@@ -222,7 +222,7 @@ They hold any type of Blood, and objects of Rust's where the crate does not ask 
 | `arrayvec` | `ArrayVec<T, 8>` (23) | see [arrayvec](#arrayvec) |
 | `crossbeam-channel` | `Sender` (9), `Receiver` (7), `bounded` and a `receive` that waits by hand | `recv` and `recv_timeout` (their error types are not exposed), `iter`, `select!`, deadlines |
 | `quick_cache` | 6 listed methods; with all methods 19 | `iter`, `entry`, guards, caches with weights or a lifecycle |
-| `lru` | `LruCache` (36), `cache` by hand (`NonZero`) | `new`, `sparse`, `with_hasher`, `cap`, `resize` (`NonZero`), `iter`, `iter_mut` |
+| `lru` | `LruCache` (36), `cache` by hand | `iter`, `iter_mut` |
 | `dashmap` | `DashMap` (24), `Ref`, `RefMut` | `iter`, `entry`, `try_get`, `Ref::map`; `DashSet` was not tried |
 
 Most of these are an alias or a function away: the driver's note says which.
@@ -243,10 +243,17 @@ Most of these are an alias or a function away: the driver's note says which.
 ### typst
 
 - **Works:** a `World` whose files and packages come from a closure of Blood's, with the fonts of typst-assets and others from bytes; `sys.inputs` from texts or from any value with serde, the date, documents with their pages, sizes, texts and what they say about themselves, errors and warnings with file, line, column, hints and the calls that led there, PDF with its standards, SVG, and `query` with the answer as values of Blood. PDF and SVG of the readme's document are byte for byte what Rust makes alone.
-- **By hand:** the trait `World`, which Blood cannot implement, so the bridge has one that remembers each file until `forget`; `compile` and `warnings`, which are one function in typst; and what stands in `&[Page]`.
+- **By hand:** the trait `World`, which Blood cannot implement, so the bridge has one that remembers each file until `forget`; and what stands in `&[Page]`.
 - **Left out:** HTML, PNG (`typst-render`), bundles, files attached to a PDF, downloading packages (the closure is asked for their files), and looking at the content of a document other than by `query`.
 - typst remembers what it has compiled for all worlds of a process: a program that runs for long calls `typst.evict`.
 - From nothing the dependencies take about 17 minutes of processor time, 3 min 49 s here, and with them in kache the library takes 11 s. The suite takes 5 s. The library has 221 MB, 1.3 GB with what cargo keeps.
+
+### bevy
+
+- **Works**, without a window: entities with components of Blood's types, queries about up to three of them, filters, resources, commands, messages, systems that are closures of Blood with a state, their order, all schedules of `App`, fixed steps, `Time`, `MinimalPlugins`, `run`. Systems run side by side on Bevy's threads.
+- **How:** components by layout and queries built at run time, which Bevy has for scripts. `app.component<Position>("Position")` gives the handle that stands for a type, `app.transform()` the one for Bevy's own `Transform`, so that both are in one query. [tasks/bevy.md](../tasks/bevy.md) has what Blood writes for each thing in Rust.
+- **By hand:** everything with a type of Blood or a system in it (`crate-traits`, `closure-by-trait`). `World`, `Entity`, `Commands`, `EntityCommands` and `Time` are exposed.
+- **Left out:** Bevy's other components in a query with Blood's (each needs methods by hand), states, observers, hooks, run conditions, assets, windows and rendering. tasks/bevy.md orders them by feature.
 
 ## Crates that are imported
 
@@ -271,10 +278,10 @@ The table of kinds and positions is in [bridge.md](bridge.md#where-each-kind-can
 
 | Feature | State |
 |---|---|
-| Values: numbers, structs, enums, texts, lists, maps, trees | works, in both directions. Not: 128 bits, `&Path`, `Range`, `NonZero` as a number (it is an object under a name, as `pub type NonZeroUsize`) |
-| Objects | works, with one `release`. Not: lists of objects (`Vec<Object>`), `Arc<Object>`; an alias `Shared<T> = Arc<T>` does it |
+| Values: numbers, structs, enums, texts, lists, maps, trees | works, in both directions. |
+| Objects | works, with one `release`. Lists and maps of them (`Vec<Object>`) move as a whole, and slices of them are lent. Not: `Arc<Object>`; an alias `Shared<T> = Arc<T>` does it |
 | References that Rust gives (`&T`, `&mut T`, `&mut V` of a map) | works, tied to the owner |
-| Types that borrow (`Match<'h>`, `Drain`, guards) | works. A type without a size has no values of its own: what leads to it does, under a name (`pub type Part<'a, T> = &'a Slice<T>`) |
+| Types that borrow (`Match<'h>`, `Drain`, guards, `&Slice<K, V>`) | works |
 | Iterators | works in `for`. Not: adapters with closures that stay in the type |
 | Closures for the time of a call | works, also with values of a type parameter, and closures that fail |
 | Closures that Rust keeps | works: a state and a function. Not: `Copy`, one type parameter for two closures |
@@ -282,7 +289,7 @@ The table of kinds and positions is in [bridge.md](bridge.md#where-each-kind-can
 | Type parameters: containers of any type of Blood | works, with `Clone`, `Eq`, `Ord`, `Hash`, `Debug`, `Display`, `Default`, `Copy` and serde as bounds. Not: a trait of the crate's own |
 | Exact numbers in containers | works for whole numbers of up to 64 bits, where the bridge asks for it |
 | `async` | works with any runtime that the crate names. Operations can be started, waited for, selected, cancelled |
-| serde | works |
+| serde | works, for a type of the crate by `with = [to_string(T = Map)]`. Not: an object inside a value of Blood |
 | Traits | `next`, `to_string`, `duplicate`, `eq`, `cmp`, `hash`, `default`, `from_str` by themselves; any other trait by `traits = [..]`, also operators, `From`, `FromIterator` and `Extend` |
 | Ranges, lists of pairs, anything that can be gone through | work: a range is two arguments |
 | `impl Trait` and `T: Trait` for a trait of a crate's own | works for the types that the mark names: `with = [layer(L = Retry)]` |
@@ -298,11 +305,11 @@ The table of kinds and positions is in [bridge.md](bridge.md#where-each-kind-can
 - `a.eq(b)`, not `a == b`: traits in Blood are pure, and a call into Rust is not.
 - About 250 Blood tasks can wait in calls at the same time (`max(256, 16 x processors)` threads). Started operations have no such limit.
 - A trap inside a closure that Rust calls ends the program. So does a stack overflow in Rust.
-- A library in which something asks for the `TypeId` of a type parameter, or keeps code that makes one (`async_trait`, `erased_serde`, a rayon closure that reads a `T`), is refused as a whole if it is a bridge's; an import leaves out the functions that lead there. Only for values that are kept as `dyn Any` is there a mark, `blood::keeps_any`.
+- A library in which something asks for the `TypeId` of a type parameter, or keeps code that makes one (`async_trait`, `erased_serde`, a rayon closure that reads a `T`), is refused as a whole if it is a bridge's; an import leaves out the functions that lead there. For values that are kept as `dyn Any` there is a mark, `blood::keeps_any`, and for a crate that asks for types, or keeps what makes values, another, `blood::tells_types(16)`, with a number of types that is fixed when the library is built.
 - A generic function is compiled for each combination of sizes: `(3 + exact numbers)^parameters` times. Four parameters would be expensive.
 - `T: Copy` of more than 64 bytes traps at its first use, not when it is compiled.
 - A straight chain of more than 64 types, each in the next, is refused. A ring of types, as in a syntax tree, is not.
-- wasm32: a panic of Rust ends the machine. No threads.
+- wasm32: a panic of Rust ends the machine, unless `std` is built to unwind (bridge.md, section 1). No threads.
 - x86-64 needs AVX2, unless `BLOOD_CPU` says something else for both sides.
 
 ## Known bugs
@@ -311,12 +318,10 @@ Add new ones at the end of the table, with the smallest program that shows it. "
 
 | # | Where | What happens | Way around | Seen |
 |---|---|---|---|---|
-| 10 | compiler | In a function that gets `mut a`, an object that borrows, a text made in the argument of a call on `a` is refused (`BorrowedReturn`): `a.grow("${a.len()}!")`. The cause is known: a BIR function does not carry what a call lets escape (`own_call_inout_loans`, `compiler/prove/verify_bir_own.blood`). It is a redesign: the table of what escapes has to go into the format of BIR, and the verifier, which trusts nobody, has to check it. Assuming it for each argument refuses right code, as the comment there says | a `let` before the call | 2027-01-01 |
+| 10 | compiler | In a function that gets `mut a`, an object that borrows, a text made in the argument of a call on `a` is refused (`BorrowedReturn`): `a.grow("${a.len()}!")`. The cause is known: a BIR function does not carry what a call lets escape (`own_call_inout_loans`, `compiler/prove/verify_bir_own.blood`). It is a redesign: the table of what escapes has to go into the format of BIR, and the verifier, which trusts nobody, has to check it. Assuming it for each argument refuses right code, as the comment there says | a `let` before the call. It also refuses a closure that gets a `mut` and adds to a list outside of itself, if the object is used again afterwards, `LenderKilled`: `queries.change1(q, { _, mut h => lines.push(line) })`. There, change first and look in a second call | 2027-01-01 |
 | 11 | compiler | A new test in a package with many tests checks the whole package again (about 1 s). Cause unknown, start at `compiler/query/wave/engine.blood` | none | reported 2027-01-01 |
 | 12 | compiler | A new name for a struct or enum that is in the signature of a function makes the whole image anew: 126 of 126 functions, 1.0 s against 0.2 s. It is not about errors, as was reported: a new name for an error in `fails`, a type used only inside a body and one more parameter are patches. `BLOOD_DEV_STATS` has no reason in `.miss`, so it is decided before `x64_project_delta` (`compiler/emit/dev/x64.blood`) | none | measured 2027-01-01 |
-| 13 | justfile | `just kinds 1` ends with a `FAULT`: a shard of so few cases makes a crate without `Values`, and its test names it | depth 2 or 3 | 2027-01-01 |
 | 17 | std | A value with a `Mutex` or an atomic in it, lent to Rust as `&T` or `&[T]`, is refused only by accident: by `let _ = x` in `std/ends.blood` and `let _ = value` in `std/rust/any.blood`. Without these lines a change would reach only a copy. `blood check` accepts it if the type has `impl std.Ends` by hand, and only a build or test refuses it, with a message about `.clone()` in `std.rust.hold`. Without such an impl the hint asks for `@derive(std.Ends)`, which does not help. No test fails if the lines go. A bound of its own needs a new marker trait next to `Shareable` (`compiler/own/types/classify.blood`, the kinds of bounds and their codec) | keep both lines; a check of its own is missing | review, 2027-01-01 |
-| 20 | driver | A closure of Blood's cannot answer with an object that is `Copy`: `takes a closure that gives a `Bits`, whose bytes only Rust reads`. docs/bridge.md has `y` for this | answer with data | 2027-01-01 |
 | 21 | compiler | A test that ends with `?` on an error of a crate prints its type and tag only, `returned error opendal.OpendalError (tag 1)`, and not its message | `try`, then `assert` on the message | 2027-01-01 |
 | 22 | compiler | 21 of the 407 tests of the fork's `compiler/drive_core/workspace` fail here, most with `PkgFault` (tag 3) for external packages, two in `dc_expect`. No gate runs them. Cause not looked for | none | 2027-01-01 |
 | 23 | compiler | What a link cannot use is refused with `unprovable package link inputs (dev)`, without the file and the reason. Seen with a library over the limit, which was 512 MB and is 2 GB now | look for a file that is missing, too large or a linker script | 2027-01-01 |
@@ -324,7 +329,9 @@ Add new ones at the end of the table, with the smallest program that shows it. "
 | 25 | std | Blood's handler for SIGSEGV, SIGILL and SIGFPE raises the signal again to end the program by it, and relies on `SA_RESETHAND` for that. If a library has put its own handler before it that passes the signal on, as wasmtime does, the handler gets the signal a second time and ends the program with `exit 139` instead. The report is complete. `wasmtime/src/ends_tests.blood` has it | none needed. `signal(signo, SIG_DFL)` before the `raise` in `compiler/llvm/llvm_crash_unwind.blood` would do | 2027-01-01 |
 | 26 | compiler | A type cannot use itself as the argument of a type with a bound that it derives: `pub struct Need<T: std.Show> { pub v: std.Vec<T> }`, `@derive(std.Show) pub struct Link { pub next: Need<Link> }` gives `no impl of std.Show for Link`. Start at `compiler/check/types` | none | 2027-01-01 |
 | 27 | compiler | A view chosen by `if` as an argument is refused in `lower`: `linear struct Handle { n: i64 }`, `priv fn n_of(h: Handle) -> i64 { h.n }`, `n_of(if first { a } else { b })` gives `BIR ownership rule FillOccupied` or `LinearAtExit` | `if` around the calls, or `chosen ?? b` with an `Option<view Handle>` | 2027-01-01 |
+| 28 | compiler | While the result of a call lives, no argument of it can be moved, ended or set, even if the signature says that the result borrows from another one. Without any import: `fn pick(text: str, other: str) -> view str from { text }`, `let got = pick(text, other)`, `other = ""`, and `got` after that gives `BIR ownership rule LenderKilled` | end `other` later, or in a block around the call. [Draft](../tasks/blood-issues/result-borrows-from-every-argument.md) | 2027-01-01 |
 | 29 | driver | A `Duration` of more than 292 years arrives as the longest that Blood has, without a word, as Blood counts nanoseconds in an `i64`: `pub fn forever() -> Duration { Duration::MAX }`. Five tests of `tests/imports/jiff` fail by it | a number of seconds, or the crate's own type (`jiff.SignedDuration`) | 2027-01-02 |
+| 30 | compiler | A view of a number that a `match` takes out of a moved `Option` counts as a borrow of its new name: with `all: Option<view u64>`, `match move all { .Some(ok) => .Some(ok), .None => .None }` is refused with `view_escapes`. A view of a text or a struct is not | give `all` itself | 2027-01-01 |
 
 Smaller things that are known: a closure that Rust keeps, or that gets a `mut`, costs 2.5 ns more per call than one that Rust only borrows. `None` for an object as an argument still makes a box. Arrays of values that have to be ended cannot be taken apart
 in Blood. A type parameter that the user never wrote (`T0`) appears in some messages and has to be written if the others are. A pool of eight x64 workers is shared by all sessions of a user.
@@ -334,7 +341,7 @@ in Blood. A type parameter that the user never wrote (`T0`) appears in some mess
 ## Never run
 
 - macOS, Windows, arm64, musl, and 32 bits other than wasm32. Addresses and allocators were written with them in mind, no more.
-- A browser: the page library ran in node. `wasm32-unknown-unknown` through wasm2c.
+- `wasm32-unknown-unknown` through wasm2c. In a browser only the page library of `e2e/wasm` ran, once and by hand, in Firefox 160: it gave what it gives in node.
 - TLS. A server with real traffic.
 - Miri, valgrind, a race detector. The address sanitizer ran once on `kinds` of depth 1 and on one shard of depth 2.
 - All combinations of kinds of depth 3 on anything but x64 `--dev` (there 29,869 cases were run once, 45 minutes).
@@ -350,7 +357,7 @@ in Blood. A type parameter that the user never wrote (`T0`) appears in some mess
    - **Split the shared lists.** The package lists in the justfile and `gaps.toml` are single lines and one file that every port changes. One file for each gap, and packages found by directory.
    - **A speed gate that counts instructions.** Times on a shared machine are too noisy to fail on. Counting by `ptrace` steps worked without special rights.
    - One current reference: done, [bridge.md](bridge.md).
-2. **The gaps, by what they unblock.** By tests: `ends-and-clone` (12), `lists-of-objects` (4), `equivalent` and `crate-serde` (3 each). By functions written by hand, which every next crate will need again: `other-instances`, `lists-of-objects`.
+2. **The gaps, by what they unblock.** By tests: `crate-serde` (3, a key inside a value). By functions written by hand, which every next crate will need again: `other-instances`, `lists-of-objects`.
 3. **The porting loop** of [add-crate.md](add-crate.md) for the crates in the table above: port the crate's own tests, collect gaps, build, judge, again. tokio has over 1,500 tests: split it by file.
    For tokio on wasm32 begin with the five features named above.
 4. **A skill for a bridge by hand** that does this loop by itself and knows when to stop ("When to stop on a gap" in add-crate.md).
@@ -371,7 +378,7 @@ An open question of naming: `visible` and `expose` differ in whether a method th
 | Command | What it does | Time |
 |---|---|---|
 | `just build` | compiler, driver, tools, every library and view, `blood check` of every package | 1 min 41 s from nothing with the compiler there and some dependencies in kache, 1.3 s if nothing changed |
-| `just check` | `just build`, then the tests of the driver, our own suites on strict x64, the refused uses, the ratchet of `rust` and `kept` | after the build 15 s |
+| `just check` | `just build`, then the tests of the driver, our own suites on strict x64, the refused uses, the ratchet of `rust` and `kept` | with an edit of the driver about 30 s, build included |
 | `just verify` | `just check` and LLVM debug and release, wasm32, all eight shards of `kinds`, `edits` | after the build 5 min, 4 min 16 s of it `kinds` |
 | `just blood` | compiler and std store from `blood-fork/` | 1 min 18 s, 9 min of CPU |
 | `just rust` | driver, tools, and the Rust library and view of every package | 6 min the first time, 6 to 8 s if nothing changed. Once 2 min 17 s after other recipes had run: cargo built dependencies again, cause not looked at |
@@ -408,7 +415,7 @@ Times of 2027-01-01 in a fresh clone, 16 threads, with a load of 15 to 30 from o
 - **A new compiler needs a new std store**, under a new name. A store that exists is not written again.
 - **A green `blood test` does not mean that the import is fine:** only what a test uses is compiled. `blood check` in the package looks at everything.
 - **Read what `cargo blood build` prints.** Something missing in Blood has its reason there, and mostly the line to add.
-- **Two green changes can be wrong together**, as every new kind of value meets every old position. After a merge run `just verify`, not only the suite at hand.
+- **Two green changes can be wrong together**, as every new kind of value meets every old position. After a merge run `just check`, not only the suite at hand, and `just verify` before the result is pushed.
 - **A wrapper by hand hides a gap.** Each has the line `By hand: <gap>.` in a port, so that it goes when the gap is closed.
 - **`expose(exact = [..])` and types with two parameters** make a library slow to build: look at the time of `just rust` after adding one.
 - **Scratch space:** databases of Blood and cargo's build directories grew to tens of gigabytes in some rounds. Each agent or worktree should have a limit, and name what can be deleted.

@@ -110,19 +110,48 @@ fn what_a_call_puts_into_a_closure() {
     );
 }
 
+/// The driver makes one, inside of the service or of the type with the method.
 #[test]
-fn closures_that_stay_without_a_name() {
-    let hint = "`#[blood::expose] pub type Name = Box<dyn Fn(u8) -> u8>;`";
-    refused("#[blood::visible] pub fn f() -> impl Fn(u8) -> u8 { |x| x }", &["`f`", "has no name", hint]);
-    // None of the named ones may borrow.
-    let borrows =
-        "#[blood::visible] pub fn f(n: &str) -> impl Fn(u64) -> u64 { move |x| x + n.len() as u64 }";
-    refused(borrows, &["`f`", "has no name", "+ 'a"]);
-    let two =
-        "#[blood::visible] pub fn f<'a, 'b>(a: &'a str, b: &'b str) -> impl Fn(&str) -> bool + use<'a, 'b> {
-                   move |t| t == a || t == b
-               }";
-    refused(two, &["`f`", "more than one lifetime"]);
+fn closures_and_iterators_without_a_name() {
+    assert_eq!(gives("pub fn f() -> impl Fn(u8) -> u8 { |x| x }"), "Rust.GivenF");
+    assert_eq!(gives("pub fn f() -> fn(u8) -> u8 { |x| x }"), "Rust.GivenF");
+    assert_eq!(gives("pub fn f() -> Option<impl Fn(u8) -> u8> { Some(|x| x) }"), "Rust.GivenF");
+    assert_eq!(gives("pub fn f() -> Result<impl FnMut(u8) -> u8, String> { Ok(|x| x) }"), "Rust.GivenF");
+    assert_eq!(gives("pub fn f() -> impl std::fmt::Display { 5 }"), "Rust.GivenF");
+    // `Step` may not borrow, so this is another type.
+    let borrows = "pub fn f(n: &str) -> impl Fn(u64) -> u64 { move |x| x + n.len() as u64 }";
+    assert_eq!(gives(borrows), "Rust.GivenF");
+    let shared = view(
+        "#[blood::visible] pub struct Seven(Vec<u8>);
+         impl Seven {
+             pub fn a_b(&self) -> impl Fn(u8) -> u8 { |x| x + self.0[0] }
+             pub fn b(&self) -> impl Fn(u8) -> u8 { |x| x - self.0[0] }
+         }
+         #[blood::visible] pub fn c() -> impl Fn(u8) -> u8 { |x| x }",
+    );
+    let result = |name| shared["functions"].find("name", name)["result"]["name"].str().to_string();
+    assert_eq!([result("a_b"), result("b"), result("c")], ["Seven.GivenAB"; 3]);
+    let borrows = |name| shared["functions"].find("name", name)["borrows"].clone();
+    assert_eq!(borrows("b"), Json::parse(r#"[[{"param": 0}]]"#));
+    assert_eq!(borrows("c"), Json::parse("[[]]"));
+}
+
+/// The box has one lifetime, for the shortest of all that the value borrows for.
+#[test]
+fn what_borrows_for_more_than_one_lifetime() {
+    let view = self::view(
+        "#[blood::visible] pub fn two<'a, 'b>(a: &'a str, b: &'b str) -> impl Fn(&str) -> bool + use<'a, 'b> {
+             move |t| t == a || t == b
+         }",
+    );
+    let borrows = view["functions"].find("name", "two")["borrows"].clone();
+    assert_eq!(borrows, Json::parse(r#"[[{"param": 0}, {"param": 1}]]"#));
+    // Something shorter could get into the cell, and then out of it where it is longer.
+    refused(
+        "#[blood::visible] pub fn f<'a, 'b>(a: &'a std::cell::Cell<&'b str>, b: &'b str)
+             -> impl Iterator<Item = &'a std::cell::Cell<&'b str>> { let _ = b; std::iter::once(a) }",
+        &["`f`"],
+    );
 }
 
 /// The box says nothing of what a closure holds, so that has to follow from the bounds.
@@ -135,19 +164,15 @@ fn closures_that_hold_what_blood_gave() {
     );
     let shared = "Fn(u64) -> u64 + Send + Sync + 'static";
     assert_eq!(gives(&format!("pub fn f(g: impl {shared}) -> impl Fn(u64) -> u64 {{ {twice} }}")), "Step");
-    refused(
-        &format!("#[blood::visible] pub fn f(g: impl Fn(u64) -> u64) -> impl Fn(u64) -> u64 {{ {twice} }}"),
-        &["`f`", "holds the closure `impl Fn(u64) -> u64`", "for the call only", "+ 'static"],
-    );
-    refused(
-        "#[blood::visible] pub fn f<T: 'static>(t: T) -> impl Fn(u64) -> u64 { move |x| { let _ = &t; x } }",
-        &["`f`", "holds values of `T`", "return the `Box<dyn ..>` itself"],
-    );
+    // What holds it is there after the call, so Blood gives one away.
+    assert_eq!(gives(&format!("pub fn f(g: impl Fn(u64) -> u64) -> impl Fn(u64) -> u64 {{ {twice} }}")), "LocalStep");
+    // A value of Blood borrows nothing and may go to any thread, so nobody has to see that it is in there.
+    assert_eq!(gives("pub fn f<T: 'static>(t: T) -> impl Fn(u64) -> u64 { move |x| { let _ = &t; x } }"), "Step");
 }
 
 #[test]
 fn closures_that_cannot_be_called() {
-    let cut = "#[blood::expose] pub type Sort = Box<dyn Fn(&mut Vec<String>)>;";
+    let cut = "#[blood::visible] pub struct Obj(Vec<u8>); #[blood::expose] pub type Sort = Box<dyn Fn(&mut Vec<Obj>)>;";
     refused(cut, &["`Sort::call`", "cannot be exposed"]);
     refused(
         "#[blood::expose(methods = [run])] pub type Run = Box<dyn Fn()>;",

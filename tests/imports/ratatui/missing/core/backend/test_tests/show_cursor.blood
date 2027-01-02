@@ -1,9 +1,0 @@
-// missing: type.enum.empty
-namespace ratatui_tests.core.backend
-
-test "ratatui_core::backend::test::tests::show_cursor" { provide { ratatui.Rust } {
-    let backend = ratatui.backend.TestBackend.new(10, 2)
-    defer backend.release()
-    backend.show_cursor()?
-    assert backend.cursor_visible()
-} }

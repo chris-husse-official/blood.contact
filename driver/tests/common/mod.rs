@@ -93,20 +93,19 @@ pub fn manifest_dir() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR"))
 }
 
-/// A built conformance crate. The library and the view are in `out`. With `BLOOD_BUILT=1`, as the gates set it after
-/// `just build`, they are copies of what that has built with this very driver, if it has. Otherwise they are built from nothing.
+/// A built conformance crate. The library and the view are in `out`. Cargo's directories are those of the last run, so
+/// only what has changed since then is built.
 pub fn built(krate: &str) -> FreshDir {
-    let from = manifest_dir().join("../e2e").join(krate).join("rust-out");
-    if std::env::var("BLOOD_BUILT").is_ok_and(|set| set == "1") && from.is_dir() {
-        let dir = fresh_dir(krate);
-        std::fs::create_dir(dir.join("out")).unwrap();
-        for file in ["libblood_rust.a", "view.bview.json"] {
-            std::fs::copy(from.join(file), dir.join("out").join(file))
-                .unwrap_or_else(|e| panic!("no {file} of `{krate}`, run `just build`: {e}"));
-        }
-        return dir;
-    }
-    built_anew(krate)
+    let dir = fresh_dir(krate);
+    let kept = Path::new(env!("CARGO_TARGET_TMPDIR")).join("built").join(krate);
+    let out = blood_build(Path::new(CARGO_BLOOD), krate, &dir)
+        .env("CARGO_TARGET_DIR", kept.join("target"))
+        .env("CARGO_BUILD_BUILD_DIR", kept.join("build"))
+        .env("CARGO_PROFILE_RELEASE_INCREMENTAL", "true")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", stderr(&out));
+    dir
 }
 
 /// Like `built`, always from nothing: for what a view says about where it is.
@@ -151,7 +150,7 @@ pub fn compile(dir: &Path, krate: &str, options: &[&str], source: &str) -> Outpu
     Command::new(BLOOD_RUSTC)
         .arg("rustc")
         .args(edition)
-        .args(["--crate-type=staticlib", "--cfg", "blood_driver=\"test\""])
+        .args(["--crate-type=staticlib", "--cfg", "blood_driver"])
         .args(["--crate-name", krate, "--out-dir"])
         .arg(dir)
         .args(options)

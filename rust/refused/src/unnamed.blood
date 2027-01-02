@@ -1,0 +1,105 @@
+/// What Blood must refuse around what functions give without a name: it borrows like everything with one.
+namespace refused_rust.unnamed
+
+fn iterator_blocks_change(mut bag: rust.Bag) needs { rust.Rust } {
+    let all = bag.iter()
+    bag.push(rust.Item.new(1, "x")) // refused: live_view
+    all.release()
+}
+
+fn iterator_outlives_its_bag() -> rust.CallWords needs { rust.Rust } {
+    let bag = rust.Bag.new()
+    defer rust.Bag.release(move bag) // refused: live_view
+    bag.names() // refused: view_escapes
+}
+
+fn changing_blocks_reading(mut bag: rust.Bag) -> u64 needs { rust.Rust } {
+    let all = bag.iter_mut()
+    let count = bag.len() // refused: live_view
+    all.release()
+    count
+}
+
+fn iterator_outlives_its_values(move bin: rust.UnnamedBin<str, u64>) -> u64 needs { rust.Rust } {
+    let keys = bin.keys()
+    bin.release() // refused: live_view
+    let n: u64 = if keys.next() is .Some(key) { key.len() } else { 0 }
+    keys.release()
+    n
+}
+
+/// Of the two that it borrows, neither may go.
+fn iterator_outlives_the_shorter(bag: rust.Bag) -> rust.Rust.GivenUnnamedBoth needs { rust.Rust } {
+    let text = std.text.join(["a", "b"], " ")
+    rust.unnamed_both(text, bag) // refused: view_escapes
+}
+
+fn values_have_their_types(bin: rust.UnnamedBin<str, u64>) -> rust.UnnamedBin.GivenKeys<u64> needs { rust.Rust } {
+    bin.keys() // refused: type_mismatch
+}
+
+fn closure_runs_once() needs { rust.Rust } {
+    let give = rust.unnamed_holder(rust.Item.new(1, "x"))
+    let first = try give.call(1)
+    let second = try give.call(1) // refused: use_after_move
+    if move first is .Ok(item) { item.release() }
+    if move second is .Ok(item) { item.release() }
+}
+
+fn closure_outlives_its_list() -> rust.Rust.GivenUnnamedRule needs { rust.Rust } {
+    let list: Vec<u64> = [1, 2]
+    rust.unnamed_rule(list) // refused: view_escapes
+}
+
+/// It compares them.
+fn closure_gets_what_has_no_order() needs { rust.Rust } {
+    let larger = rust.unnamed_larger<Unordered>() // refused: trait_impl
+    larger.release()
+}
+
+struct Unordered { n: u64 }
+
+/// The closure is there for as long as what Rust gave, so it has no borrow of what is around it.
+fn closure_in_a_result_borrows() needs { rust.Rust } {
+    let list: Vec<u64> = [1, 2]
+    let add = rust.unnamed_composed((), { _, x => x + list[0] }) // refused: second_class_closure
+    add.release()
+}
+
+/// The text is lent for that long.
+fn text_beside_a_closure_in_a_result() -> rust.UnnamedHeld needs { rust.Rust } {
+    let start = std.text.join(["a", "b"], "")
+    rust.unnamed_held_with(start, (), { _, text => text.len() > 1 }) // refused: view_escapes
+}
+
+fn iterator_in_an_iterator_outlives_its_list() -> rust.UnnamedNumbers.GivenZip needs { rust.Rust } {
+    let first: Vec<i16> = [1]
+    let second: Vec<i16> = [2]
+    rust.unnamed_items(first).zip(rust.unnamed_items(second)) // refused: view_escapes
+}
+
+/// What Rust gives does not say that the handle is in there, so none gets in that has to stay on its thread.
+fn length_hides_what_stays_on_its_thread() needs { rust.Rust } {
+    let counter = rust.unnamed_length<rust.Handle>([rust.Handle.new("h")]) // refused: trait_impl
+    counter.release()
+}
+
+/// Nor one that borrows.
+fn length_hides_a_borrow(parts: Vec<f64>) -> u64 needs { rust.Rust } {
+    let length = rust.unnamed_length<rust.DynCut>([rust.DynCut.new(parts)]) // refused: type_argument
+    let n = length.call(1)
+    length.release()
+    n
+}
+
+fn keys_hide_what_stays_on_its_thread() needs { rust.Rust } {
+    let bin = rust.UnnamedBin.new<str, rust.Handle>() // refused: trait_impl
+    bin.into_keys().release()
+}
+
+/// The keys have all that was in it.
+fn bin_is_gone(move bin: rust.UnnamedBin<str, u64>) needs { rust.Rust } {
+    let keys = bin.into_keys()
+    bin.release() // refused: use_after_move
+    keys.release()
+}

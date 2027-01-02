@@ -6,9 +6,11 @@
 
 use super::Collector;
 use super::chosen::Choice;
-use crate::kinds::closure::bounds::is_one;
+use crate::kinds::closure::bounds::{call_kind, is_one};
+use crate::kinds::closure::waits;
 use crate::erased;
 use crate::generic;
+use crate::kinds::own_trait;
 use crate::kinds::plain::take::bound_type;
 use crate::marks::ExposedType;
 use crate::reader::is_of_std;
@@ -18,7 +20,9 @@ use rustc_middle::ty::{
     self, ClauseKind, GenericArg, GenericArgs, GenericArgsRef, GenericParamDefKind, Ty, TyCtxt,
     TypeVisitableExt,
 };
-use rustc_span::sym;
+use rustc_infer::infer::TyCtxtInferExt;
+use rustc_span::{DUMMY_SP, sym};
+use rustc_trait_selection::traits::{Obligation, ObligationCause, ObligationCtxt};
 use std::collections::BTreeSet;
 
 /// No function has bounds for which it takes more than some tries.
@@ -27,9 +31,8 @@ const TRIES: usize = 64;
 /// The compiler numbers the lifetimes without a name in a signature from 0.
 pub(super) const NEW: u32 = 1 << 16;
 
-/// Whether the lifetime is the one of a borrow that ends with the call: neither the result nor another argument can
-/// have it.
-pub(super) fn is_for_call(lifetime: ty::Region<'_>) -> bool {
+/// Whether the lifetime is the one of a borrow that the driver has picked, and not one of the function.
+fn is_for_call(lifetime: ty::Region<'_>) -> bool {
     matches!(lifetime.kind(), ty::ReLateParam(ty::LateParamRegion { kind: ty::LateParamRegionKind::Anon(n), .. }) if n >= NEW)
 }
 
@@ -41,7 +44,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         method: DefId,
         choice: &Choice<'tcx>,
     ) -> Option<Result<GenericArgsRef<'tcx>, String>> {
-        if self.asks_serde(method) {
+        if choice.is_empty() && self.asks_serde(method) {
             // Its own parameters stand for themselves: see [`crate::kinds::serde`].
             return generic::arguments(self.tcx, t, method);
         }
@@ -54,7 +57,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             _ => Vec::new(),
         };
         let filled = self.filled(method, args, t.elements.len(), &of_type, choice);
-        Some(filled.ok_or_else(|| reasons::method_not_filled(self.unknown_bound(method))))
+        Some(filled.ok_or_else(|| reasons::method_not_filled(self.unknown_bound(method).map(|(_, bound)| bound))))
     }
 
     /// The same for a free function, which has no type.
@@ -64,17 +67,26 @@ impl<'tcx> Collector<'_, 'tcx> {
         choice: &Choice<'tcx>,
     ) -> Result<GenericArgsRef<'tcx>, String> {
         let args = GenericArgs::identity_for_item(self.tcx, item);
-        self.filled(item, args, 0, &[], choice).ok_or_else(|| reasons::function_not_filled(self.unknown_bound(item)))
+        self.filled(item, args, 0, &[], choice).ok_or_else(|| match self.unknown_bound(item) {
+            Some((of, bound)) if !reasons::is_import() && own_trait::take::name(self.tcx, of).is_some() => {
+                format!("it needs `{}: {}`, and {}", bound.parameter, bound.of, own_trait::take::FIXED)
+            }
+            Some((of, bound)) => {
+                let could = of.is_local() && own_trait::take::can_have_arguments(self.tcx, of);
+                reasons::function_not_filled(Some(bound), could)
+            }
+            None => reasons::function_not_filled(None, false),
+        })
     }
 
-    /// A bound on a parameter of `item` alone that no value of Blood can meet.
-    pub(super) fn unknown_bound(&self, item: DefId) -> Option<reasons::Unknown> {
+    /// A bound on a parameter of `item` alone that no value of Blood can meet, and its trait.
+    pub(super) fn unknown_bound(&self, item: DefId) -> Option<(DefId, reasons::Unknown)> {
         let tcx = self.tcx;
         let with = erased::arguments(tcx, item, |_| erased::WORDS, |p| tcx.mk_param_from_def(p));
         let bounds = tcx.predicates_of(item).instantiate_identity(tcx).predicates;
         bounds.iter().find_map(|bound| match bound.kind().skip_binder() {
             // What a closure needs is for [`Self::closure_bounds`] to say.
-            ClauseKind::Trait(of) if tcx.fn_trait_kind_from_def_id(of.def_id()).is_none() => {
+            ClauseKind::Trait(of) if call_kind(tcx, of.def_id()).is_none() => {
                 let ty::Param(p) = *of.self_ty().kind() else { return None };
                 // Of a trait's method, `Self` is the type that has it.
                 if (p.index as usize) < tcx.generics_of(item).parent_count {
@@ -82,7 +94,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 }
                 let any = ty::EarlyBinder::bind(of.trait_ref).instantiate(tcx, with);
                 if any.has_escaping_bound_vars()
-                    || generic::holds(tcx, generic::without_bounds(), tcx.erase_and_anonymize_regions(any))
+                    || generic::holds(tcx, generic::without_bounds(tcx), tcx.erase_and_anonymize_regions(any))
                 {
                     return None;
                 }
@@ -95,11 +107,12 @@ impl<'tcx> Collector<'_, 'tcx> {
                 };
                 let more: Vec<_> = of.trait_ref.args[1..].iter().map(|arg| spelled(*arg)).collect();
                 let more = if more.is_empty() { String::new() } else { format!("<{}>", more.join(", ")) };
-                Some(reasons::Unknown {
+                let unknown = reasons::Unknown {
                     parameter: p.name.to_string(),
                     of: format!("{}{more}", tcx.item_name(of.def_id())),
                     is_bare_serde: erased::is_of_bare_serde(tcx, of.def_id()),
-                })
+                };
+                Some((of.def_id(), unknown))
             }
             _ => None,
         })
@@ -116,6 +129,8 @@ impl<'tcx> Collector<'_, 'tcx> {
         choice: &Choice<'tcx>,
     ) -> Option<GenericArgsRef<'tcx>> {
         let tcx = self.tcx;
+        let in_type = self.closures_in_type(item, args);
+        let choice = &[&choice[..], &in_type].concat();
         let chosen = |index: u32| choice.iter().find(|(of, _)| *of == index).map(|(_, is)| *is);
         let args = GenericArgs::for_item(tcx, item, |p, _| chosen(p.index).unwrap_or(args[p.index as usize]));
         let own = &tcx.generics_of(item).own_params;
@@ -129,28 +144,37 @@ impl<'tcx> Collector<'_, 'tcx> {
             return None;
         }
         let mut found: Vec<Vec<Ty<'tcx>>> = vec![Vec::new()];
+        let mut open: Vec<_> = own.iter().filter(is_type).collect();
+        // What a future gives has to be known before the future is.
+        open.sort_by_key(|p| waits::is_future(tcx, item, p.index));
         let with = |types: &[Ty<'tcx>]| {
-            let mut types = types.iter();
             GenericArgs::for_item(tcx, item, |p, _| {
-                let own = own.iter().filter(is_type).find(|o| o.index == p.index);
-                own.and_then(|_| types.next()).map_or(args[p.index as usize], |ty| (*ty).into())
+                let at = open.iter().position(|own| own.index == p.index);
+                at.and_then(|at| types.get(at)).map_or(args[p.index as usize], |ty| (*ty).into())
             })
         };
         let picked: BTreeSet<usize> = choice.iter().filter_map(|(_, is)| is.as_type()).flat_map(|ty| erased::new_in(tcx, ty, count)).collect();
         let first = count + picked.len();
-        for p in own.iter().filter(is_type) {
+        for p in &open {
             found = (found.iter())
                 .flat_map(|some| {
                     // What one can be may depend on those in front of it, as in `range<T, R: RangeBounds<T>>`.
-                    let known = self.candidates(item, with(some), p, of_type);
+                    let mut known = self.candidates(item, with(some), p, of_type);
+                    // The key that a free function looks for is what its keys are, too.
+                    let is_value = |ty: &&Ty<'tcx>| erased::parameter(tcx, **ty).is_some();
+                    known.extend(some.iter().filter(is_value).filter(|ty| is_connected(tcx, item, with(some), p, **ty)));
+                    if !choice.is_empty() {
+                        known.extend(self.follows(item, with(some), p));
+                    }
                     // A text that only has to be written somewhere is lent, and not moved.
                     let text_first = known.first().is_some_and(|ty| *ty == tcx.types.str_)
                         && self.is_written(item, p);
                     // Numbers without gaps: a parameter that Rust fills has none.
-                    let number = |ty: &&Ty<'tcx>| erased::parameter(tcx, **ty).is_some_and(|n| n >= count);
-                    let number = first + some.iter().filter(number).count();
+                    let numbers: BTreeSet<usize> = some.iter().flat_map(|ty| erased::new_in(tcx, *ty, first)).collect();
+                    let number = first + numbers.len();
                     let is_copy = erased::is_copy(tcx, item, p.index);
                     let new = erased::stand_in(tcx, erased::WORDS, number, is_copy);
+                    let new = if waits::is_open(tcx, item, p.index) { self.ready_with(new).unwrap_or(new) } else { new };
                     let all: Vec<_> = if text_first {
                         known.into_iter().chain([new]).collect()
                     } else {
@@ -163,7 +187,43 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         let fitting: Vec<_> =
             found.iter().map(|types| with(types)).filter(|args| erased::holds(tcx, item, args)).collect();
-        fitting.iter().find(|args| self.has_known_types(item, args)).or(fitting.first()).copied()
+        let found = fitting.iter().find(|args| self.has_known_types(item, args)).or(fitting.first());
+        found.map(|args| self.tied(item, args)).or_else(|| {
+            let closures = self.closures_by_trait(item, choice);
+            let with_closures = [&choice[..], &closures].concat();
+            if closures.is_empty() { None } else { self.filled(item, args, count, of_type, &with_closures) }
+        })
+    }
+
+    /// `args` with a lifetime of the function for each borrow that a mark picks, where a bound needs the two to be the same:
+    /// `&Store: Into<Context<'a>>` holds for `&'a Store` alone. That is one way to call the function, like any other. So the
+    /// borrow is one for `'a` from there on, and everything that is asked of a signature is asked of this one, as if the crate
+    /// had written it so.
+    fn tied(&self, item: DefId, args: GenericArgsRef<'tcx>) -> GenericArgsRef<'tcx> {
+        let tcx = self.tcx;
+        let all = |args| tcx.predicates_of(item).instantiate(tcx, args).predicates;
+        let names = |bound: &ty::Clause<'tcx>, lifetime| {
+            let mut found = false;
+            tcx.for_each_free_region(bound, |r| found |= r == lifetime);
+            found
+        };
+        let is_trait = |bound: &ty::Clause<'tcx>| {
+            matches!(bound.kind().skip_binder(), ClauseKind::Trait(_) | ClauseKind::Projection(_))
+        };
+        let holds = |args, lifetime| {
+            let bounds = all(args).into_iter().filter(|bound| is_trait(bound) && names(bound, lifetime));
+            bounds.into_iter().all(|bound| generic::holds(tcx, generic::without_bounds(tcx), bound))
+        };
+        let mut picked = Vec::new();
+        tcx.for_each_free_region(&args, |r| picked.extend(is_for_call(r).then_some(r)));
+        picked.into_iter().fold(args, |args, lifetime| {
+            if holds(args, lifetime) {
+                return args;
+            }
+            let to = |own: ty::Region<'tcx>| ty::fold_regions(tcx, args, |r, _| if r == lifetime { own } else { r });
+            let own = args.regions().filter(|own| !is_for_call(*own));
+            own.map(|own| (own, to(own))).find(|(own, args)| holds(args, *own)).map_or(args, |(_, args)| args)
+        })
     }
 
     /// Whether the arguments have no instance of an exposed type that Blood has no name for: for `&mut IndexMap<K, V, S2>`
@@ -225,10 +285,17 @@ impl<'tcx> Collector<'_, 'tcx> {
                 ClauseKind::Trait(of) if is_it(of.self_ty()) => of.trait_ref.args.types().nth(1),
                 _ => None,
             });
-            let of = of.map(|of| generic::normalized(tcx, item, of)).filter(|of| is_owned(*of));
+            let of = of.map(|of| generic::normalized(tcx, item, of)).filter(|of| is_owned(*of) || self.copied(*of, "").is_some());
             return of.filter_map(|of| self.list_of(of)).collect();
         }
-        if signature.inputs().iter().all(|ty| uses(*ty) == 0) && !is_of_range {
+        let is_given = waits::is_given(tcx, item, p.index);
+        if is_given && let Some(future) = bounds.iter().find_map(|bound| {
+            let of = bound.as_projection_clause()?.skip_binder();
+            if is_it(of.self_ty()) { self.ready_future(ClauseKind::Projection(of)) } else { None }
+        }) {
+            return vec![future];
+        }
+        if signature.inputs().iter().all(|ty| uses(*ty) == 0) && !is_of_range && !is_given {
             return Vec::new();
         }
         let string = tcx.type_of(tcx.lang_items().string().expect("there is one")).instantiate_identity();
@@ -298,11 +365,36 @@ impl<'tcx> Collector<'_, 'tcx> {
         }
         let is_short = |ty: &Ty<'tcx>| matches!(ty.kind(), ty::Ref(lifetime, ..) if is_for_call(*lifetime));
         found.retain(|ty| is_owned(*ty) || is_short(ty) && !ty.has_param() && !ty.has_aliases());
+        // The last way: whatever has the trait, in a box.
+        found.extend(self.box_for(&bounds, |ty| is_it(ty)));
         found
     }
 
+    /// The one type that the parameter `p` can be, if the bounds say so: of `impl Into<Context<'a, T>>` that is `&Context<u8>`,
+    /// `T` is `u8`.
+    fn follows(&self, item: DefId, args: GenericArgsRef<'tcx>, p: &ty::GenericParamDef) -> Option<Ty<'tcx>> {
+        let tcx = self.tcx;
+        let (infcx, env) = tcx.infer_ctxt().build_with_typing_env(generic::without_bounds(tcx));
+        let ocx = ObligationCtxt::new(&infcx);
+        let (cause, open) = (ObligationCause::dummy(), infcx.next_ty_var(DUMMY_SP));
+        let args = GenericArgs::for_item(tcx, item, |of, _| {
+            if of.index == p.index { open.into() } else { args[of.index as usize] }
+        });
+        for bound in tcx.predicates_of(item).instantiate(tcx, args).predicates {
+            // Only what has all its other types says something.
+            if bound.has_infer() && !bound.has_non_region_param() {
+                ocx.register_obligation(Obligation::new(tcx, cause.clone(), env, bound));
+            }
+        }
+        if !ocx.try_evaluate_obligations().is_empty() {
+            return None;
+        }
+        let found = infcx.resolve_vars_if_possible(open);
+        (!found.has_infer() && !found.has_aliases()).then_some(found)
+    }
+
     /// `Vec<of>`
-    fn list_of(&self, of: Ty<'tcx>) -> Option<Ty<'tcx>> {
+    pub fn list_of(&self, of: Ty<'tcx>) -> Option<Ty<'tcx>> {
         let tcx = self.tcx;
         let vec = tcx.get_diagnostic_item(sym::Vec)?;
         let global = tcx.lang_items().global_alloc_ty()?;

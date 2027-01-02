@@ -11,6 +11,7 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Serialize, de::DeserializeOwned};
 
 pub use std::io::Write;
+pub use std::ops::Index;
 pub use std::convert::{From, TryFrom};
 pub use std::iter::{DoubleEndedIterator, ExactSizeIterator, Extend, FromIterator, IntoIterator, Iterator};
 pub use zeroize::Zeroize;
@@ -19,24 +20,18 @@ pub use zeroize::Zeroize;
 #[cfg_attr(blood, blood::expose)]
 pub type IterMut<'a, T: PartialEq> = std::slice::IterMut<'a, T>;
 
-/// What did not fit, with the element itself in it. An error can't borrow, so that of a text has no such name, and Blood
-/// gets what it says.
+/// What did not fit, with the element itself in it.
 #[cfg_attr(blood, blood::expose)]
 pub type Overflow<T: PartialEq> = upstream::CapacityError<T>;
 #[cfg_attr(blood, blood::expose)]
 pub type CharOverflow = upstream::CapacityError<char>;
-
-/// `clone_from`, which a type has with its `Clone`.
-///
-/// By hand: clone-from.
-#[cfg_attr(blood, blood::visible)]
-pub fn clone_from<T: PartialEq + Clone>(to: &mut ArrayVec4<T>, from: &ArrayVec4<T>) {
-    Clone::clone_from(to, from)
-}
+/// The text stays where it is.
+#[cfg_attr(blood, blood::expose)]
+pub type TextOverflow<'a> = upstream::CapacityError<&'a str>;
 
 macro_rules! vecs {
     ($($capacity:literal $vec:ident $into_iter:ident $drain:ident)*) => {$(
-        #[cfg_attr(blood, blood::expose(traits = [IntoIterator, From, TryFrom, FromIterator, Extend]))]
+        #[cfg_attr(blood, blood::expose(methods = [.., push_unchecked], traits = [IntoIterator, From, TryFrom, FromIterator, Extend]))]
         pub type $vec<T: PartialEq> = upstream::ArrayVec<T, $capacity>;
         #[cfg_attr(blood, blood::expose(traits = [Iterator, DoubleEndedIterator, ExactSizeIterator]))]
         pub type $into_iter<T: PartialEq> = upstream::IntoIter<T, $capacity>;
@@ -83,7 +78,7 @@ pub type U32s3 = upstream::ArrayVec<u32, 3>;
 
 macro_rules! strings {
     ($($capacity:literal $string:ident)*) => {$(
-        #[cfg_attr(blood, blood::expose(traits = [Zeroize, Formats]))]
+        #[cfg_attr(blood, blood::expose(methods = [.., set_len], traits = [Zeroize, Formats]))]
         pub type $string = upstream::ArrayString<$capacity>;
     )*};
 }
@@ -103,29 +98,9 @@ strings! {
     1024 ArrayString1024
 }
 
-/// By hand: copy-lends.
-#[cfg_attr(blood, blood::visible)]
-pub fn as_str(string: &ArrayString4) -> String {
-    string.as_str().into()
-}
-
-/// By hand: clone-from.
-#[cfg_attr(blood, blood::visible)]
-pub fn string_clone_from(to: &mut ArrayString4, from: &ArrayString4) {
-    to.clone_from(from)
-}
-
 /// A map whose keys the crate's strings are, asked with a text.
-#[cfg_attr(blood, blood::expose(methods = [new, insert]))]
+#[cfg_attr(blood, blood::expose(methods = [new, insert], traits = [Index], with = [index(Q = str)]))]
 pub type StringMap = HashMap<ArrayString16, i32>;
-
-/// `map[text]`.
-///
-/// By hand: equivalent.
-#[cfg_attr(blood, blood::visible)]
-pub fn string_map_at(map: &StringMap, text: &str) -> i32 {
-    map[text]
-}
 
 /// One of serde's tokens, as `serde_test` has them.
 ///

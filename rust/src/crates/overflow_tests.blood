@@ -1,0 +1,46 @@
+/// A stack that is used up in Rust ends the program as one that is used up in Blood does, with a report.
+namespace rust_tests.crates
+
+priv fn ended(run: || -> ()) -> (str, str) needs { std.test.TrapChild, std.os.Libc } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("it is back") ?? ()
+    }?
+    (match std.sys.wait_exit(status) { .Code(code) => "exit $code", .Signal(signal) => "signal $signal", _ => "else" }, said)
+}
+
+priv fn in_blood(depth: u64) -> u64 { if depth == 0xffff_ffff_ffff { 0 } else { in_blood(depth + 1) + depth % 3 } }
+
+priv fn is_reported(status: str, said: str) needs { std.test.Asserts } {
+    std.test.assert_msg(status == "signal 11" && said.contains("blood crash: SIGSEGV") && said.contains("(possible stack overflow)") && !said.contains("it is back"), "$status: $said")
+}
+
+test "endless recursion in Rust" {
+    provide { std.test.TrapChild, std.os.Libc, rust.Rust } {
+        let (own, said) = ended() { let _ = in_blood(0) }?
+        is_reported(own, said)
+        let (status, said) = ended() { let _ = rust.crate_endless(0) }?
+        is_reported(status, said)
+    }
+}
+
+test "endless recursion in Rust on another thread of Blood" {
+    provide { std.test.TrapChild, std.os.Libc, std.sys.Threads.Live, rust.Rust } {
+        let (status, said) = ended() {
+            let small = std.sys.Thread.Options { stack_bytes: .Some(1 << 20) }
+            match std.sys.Thread.spawn(0u64, small, { move depth => rust.crate_endless(depth) }) {
+                .Ok(thread) => { let _ = std.sys.Thread.join(move thread) }
+                .Err(_) => {}
+            }
+        }?
+        is_reported(status, said)
+    }
+}
+
+/// A report needs a second stack for the signal, and only Blood's threads have one.
+test "endless recursion on a thread of Rust" {
+    provide { std.test.TrapChild, std.os.Libc, rust.Rust } {
+        let (status, said) = ended() { let _ = rust.crate_endless_on_a_thread() }?
+        std.test.assert_msg(status == "signal 11" && !said.contains("it is back"), "$status: $said")
+    }
+}

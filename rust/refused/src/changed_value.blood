@@ -1,0 +1,32 @@
+/// What Blood must refuse where Rust changes values: items of `rust/bridge/src/lend/changed_value.rs` and `shapes/changed_if.rs`.
+namespace refused_rust.changed_value
+
+fn one_for_two(mut text: str) needs { rust.Rust } {
+    rust.change_places(mut text, mut text) // refused: aliased_call_arguments
+}
+
+fn looked_at_meanwhile(mut all: Vec<str>) -> u64 needs { rust.Rust } {
+    let first: view str = all[0]
+    let _ = rust.change_to_default(mut all) // refused: live_view
+    first.len()
+}
+
+fn the_one_to_change_by(mut text: str) needs { rust.Rust } {
+    let _ = rust.change_if(mut text, .Some(text)) // refused: live_view
+}
+
+fn nobody_may_change_it(text: str) needs { rust.Rust } {
+    let _ = rust.change_to_default(mut text) // refused: cannot_mutate_immutable_borrow
+}
+
+fn an_absent_one_is_named(mut note: rust.ChangedNote, mut text: str) needs { rust.Rust } {
+    let title: view str = note.title
+    let _ = rust.changed_if_without_count(mut text, mut note) // refused: live_view
+    let _ = title.len()
+}
+
+fn letters_of_a_view(mut text: str) -> u64 needs { rust.Rust } {
+    let part: view str = text
+    let _ = rust.changed_letters(mut text) // refused: live_view
+    part.len()
+}

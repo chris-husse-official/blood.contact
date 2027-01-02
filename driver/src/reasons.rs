@@ -111,9 +111,9 @@ pub fn no_c_layout() -> &'static str {
 
 pub fn packed() -> &'static str {
     either(
-        "is packed, so its fields cannot be borrowed: remove `packed`, or keep it private and expose \
-         functions that copy the fields",
-        "is packed, so its fields cannot be borrowed",
+        "is packed and has a field that is not `Copy`, which could not be borrowed: remove `packed`, or keep it \
+         private and expose functions that give its parts",
+        "is packed and has a field that is not `Copy`, which could not be borrowed",
     )
 }
 
@@ -125,14 +125,6 @@ pub fn no_variants_known() -> &'static str {
     either(
         "is `#[non_exhaustive]`: only a type marked as `data` may hold it",
         "is `non_exhaustive`, so it may get more variants",
-    )
-}
-
-pub fn plain_and_generic() -> &'static str {
-    either(
-        "is plain data with a type parameter. Give it a private field, which makes it an object, or \
-         give the parameter a type",
-        "is plain data with a type parameter, and Blood knows only objects with one",
     )
 }
 
@@ -243,7 +235,7 @@ pub fn trait_of_other_type(other: &str) -> String {
 
 /// For all methods of a trait at once.
 pub const WHOLE_TRAIT_FOR_SOME: &str = "is a trait that the type has for some lifetimes or parameters only";
-pub const FORMATS: &str = "is a trait for the formats of Rust's `format!`, and only what `Display` writes is a text in Blood";
+pub const FORMATS: &str = "is a trait for the formats of Rust's `format!`, and only what `Display` and `Debug` write is a text in Blood";
 
 /// For the methods of a trait that give another type with the value in it, as `map` and `filter` of an iterator.
 pub fn around_itself(methods: &[impl Display]) -> String {
@@ -297,12 +289,19 @@ pub fn method_not_filled(unknown: Option<Unknown>) -> String {
     }
 }
 
-/// The same for a free function.
-pub fn function_not_filled(unknown: Option<Unknown>) -> String {
+/// The same for a free function. `could` is whether a type of Blood could have the trait if that had a mark.
+pub fn function_not_filled(unknown: Option<Unknown>, could: bool) -> String {
     match (mode(), unknown) {
-        (Mode::Bridge, Some(Unknown { parameter, of, .. })) => format!(
-            "it needs `{parameter}: {of}`, which no type of Blood has for Rust: expose a free function that picks the types"
-        ),
+        (Mode::Bridge, Some(Unknown { parameter, of, .. })) => {
+            let or = match could {
+                true => "mark the trait `#[blood::visible]`, for types of Blood to implement it",
+                false => "say how they have it, with an `impl` for `crate::__blood_any::Any<N, P>`",
+            };
+            format!(
+                "it needs `{parameter}: {of}`, which no type of Blood has for Rust: expose a free function that picks the types, \
+                 or {or}"
+            )
+        }
         (Mode::Bridge, None) => "generic: expose a free function that picks the types".into(),
         (_, Some(unknown)) => unknown.for_import(),
         (_, None) => OPEN.into(),
@@ -331,8 +330,8 @@ pub fn more_than_serde(name: &str, bound: impl Display) -> String {
 }
 
 /// What `needs` are in Rust, for `of` them by their names in the view.
-pub fn bounds<'n>(names: impl Iterator<Item = &'n str>) -> String {
-    let spelled = |name: &'n str| if is_import() && name == "eq" { "Eq" } else { crate::erased::spelled(name) };
+pub fn bounds(names: impl Iterator<Item = &'static str>) -> String {
+    let spelled = |name: &'static str| if is_import() && name == "eq" { "Eq" } else { crate::erased::spelled(name) };
     let mut all: Vec<_> = names.map(spelled).collect();
     if is_import() {
         // As everybody writes it: `Hash + Eq`.
@@ -341,23 +340,25 @@ pub fn bounds<'n>(names: impl Iterator<Item = &'n str>) -> String {
     all.join(" + ")
 }
 
-/// The function needs more of a value than the type `name` asks for, which is `has`.
-pub fn not_asked(name: &str, parameter: impl Display, bounds: &str, has: &str) -> String {
+/// The function needs more of a value than the type `name` asks for, which is `has`. That can have the mark itself, or there is
+/// a `pub type`.
+pub fn not_asked(name: &str, parameter: impl Display, bounds: &str, has: &str, is_marked_itself: bool) -> String {
     match mode() {
-        Mode::Bridge => format!(
-            "it needs `{parameter}: {bounds}`, and `{name}` does not ask that of its values. Write \
-             `pub type {name}<{parameter}: {bounds}>` if it should"
-        ),
+        Mode::Bridge => {
+            let how = match is_marked_itself {
+                true => format!(
+                    "Write the bound where `{name}` is defined if it should, or a `#[blood::expose] pub type` with it instead of \
+                     the mark there"
+                ),
+                false => format!("Write `pub type {name}<{parameter}: {bounds}>` if it should"),
+            };
+            format!("it needs `{parameter}: {bounds}`, and `{name}` does not ask that of its values. {how}")
+        }
         Mode::Import if has.is_empty() => {
             format!("{WHOLE}needs `{parameter}: {bounds}`, and `{name}` asks for nothing")
         }
         Mode::Import => format!("{WHOLE}needs `{parameter}: {bounds}`, and `{name}` asks only for `{has}`"),
     }
-}
-
-pub fn parameter_twice(name: impl Display) -> String {
-    let more = either(": call that one differently in the `pub type`", "");
-    format!("it has a type parameter `{name}` of its own, and so has its type{more}")
 }
 
 // ---- functions
@@ -402,7 +403,10 @@ pub fn holds_a_value(value: impl Display) -> String {
 
 /// For a closure `name` that Rust may keep, and that gets values of `element` which Rust makes.
 pub fn kept_and_made(element: &str, name: &str) -> String {
-    let more = either(". Write a function for one type", "");
+    let more = either(
+        ". Write a function for one type, or mark the crate `#![blood::tells_types(16)]` and ask for `'static`",
+        "",
+    );
     format!(
         "Rust can make values of the type `{element}`, and may keep the closure `{name}`, which gets some: then nobody would \
          know for which type of Blood one is made{more}"
@@ -417,9 +421,15 @@ pub fn borrows_from_nothing() -> &'static str {
     )
 }
 
-pub fn unsafe_to_call() -> &'static str {
-    either("unsafe to call: expose a safe free function around it", "is `unsafe`, and Blood cannot promise what it asks for")
+pub const UNSAFE: &str = "is `unsafe`, and Blood cannot promise what it asks for";
+
+/// For a method of a type of another crate that Blood gets only if the mark names it.
+pub fn unsafe_to_be_named() -> &'static str {
+    either("unsafe to call: `methods = [.., name]` has it beside the others, for a caller with `std.Unsafe`", UNSAFE)
 }
+
+/// The same. An import takes no notice of such a method.
+pub const HIDDEN: &str = "the crate hides it from its documentation: `methods = [.., name]` has it beside the others";
 
 pub fn closure_of_values() -> &'static str {
     either(
@@ -428,13 +438,6 @@ pub fn closure_of_values() -> &'static str {
         "is a closure of Rust's that gets or gives a value of a type parameter, and Blood can only call \
          those for types of Rust",
     )
-}
-
-pub fn symbol_not_ascii(symbol: &str) -> String {
-    match mode() {
-        Mode::Bridge => format!("its wrapper would be the symbol `{symbol}`, which is not ASCII"),
-        Mode::Import => "has a name that is not ASCII".into(),
-    }
 }
 
 pub fn symbol_taken(symbol: &str, other: &str) -> String {
@@ -456,9 +459,10 @@ pub fn no_runtime() -> &'static str {
 /// For an import only.
 pub const ASYNC: &str = "is `async`, which an import can't wait for yet";
 
-pub fn error_borrows(ty: impl Display) -> String {
+/// For an error with a name that crosses as its text all the same.
+pub fn error_as_text(ty: impl Display, why: &str) -> String {
     let more = either(": remove its mark, and Blood gets its text", "");
-    format!("the error `{ty}` borrows, and an error can only be a value of its own{more}")
+    format!("the error `{ty}` {why}{more}")
 }
 
 pub fn error_name_taken(ty: impl Display, name: &str, other: &str, how: &str) -> String {
@@ -473,26 +477,14 @@ pub fn error_part(ty: impl Display, part: impl Display, how: &str) -> String {
 
 // ---- the whole library
 
-/// For a crate with a `#[global_allocator]`, on wasm. Not even an import can go on without it.
-pub fn own_allocator(krate: impl Display) -> String {
-    match mode() {
-        Mode::Bridge => format!(
-            "`{krate}` has a `#[global_allocator]`. On wasm, Rust and Blood share one memory, so both must use Blood's \
-             allocator: put `#[cfg(not(target_family = \"wasm\"))]` on it"
-        ),
-        Mode::Import => format!(
-            "the crate `{krate}` cannot be used on wasm: it has a global allocator of its own, and Rust and Blood share \
-             one memory there, so both must use Blood's allocator"
-        ),
-    }
-}
-
 const TELLS_APART: &str = "asks which type it was given, and all types of Blood are one to Rust";
 
 /// For a bound `T: Any`.
 pub fn needs_any() -> String {
     match mode() {
-        Mode::Bridge => "it needs `T: Any`, with which Rust tells types apart, and all types of Blood are one to it".into(),
+        Mode::Bridge => "it needs `T: Any`, with which Rust tells types apart, and all types of Blood are one to it. With \
+                         `#![blood::tells_types(16)]` on the crate, Rust has a type for each of the first 16"
+            .into(),
         Mode::Import => format!("{WHOLE}{TELLS_APART}"),
     }
 }

@@ -23,6 +23,9 @@
     const END_SHOWN: u64 = 11;
     const MAKE: u64 = 12;
     const PARTIAL_CMP: u64 = 13;
+    const IS_ASKED: u64 = 21;
+    /// Ends the text that a function of a trait in Blood has given: see `kinds/own_trait`.
+    pub const END_TEXT: u64 = 22;
 
     /// The words of a value of Blood, moved here bit by bit, and the function that knows the value. Some of the bits can be
     /// padding.

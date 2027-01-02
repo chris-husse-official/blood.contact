@@ -3,8 +3,21 @@
 
 // The wrappers contain `unsafe`; a crate that forbids it for itself must still build.
 
+pub mod beside;
 pub mod borrowed;
+pub mod changed;
+pub mod empty;
+pub mod changed_if;
+pub mod fields;
+pub mod generic;
+pub mod lent_data;
+pub mod lent_parts;
 pub mod owned;
+pub mod packed;
+pub mod phantom;
+pub mod single;
+pub mod unions;
+pub mod wide;
 
 mod hidden {
     /// Reachable only through the re-export in the crate root.

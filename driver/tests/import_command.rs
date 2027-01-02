@@ -11,7 +11,7 @@ const HOST: &str = "x86_64-unknown-linux-gnu";
 const TOOLCHAIN: &str = "nightly-2026-02-03";
 const GOOD: &str =
     "pub struct Top(u8); impl Top { pub fn new() -> Top { Top(7) } pub fn get(&self) -> u8 { self.0 } }
-    pub fn wide(x: i128) -> i128 { x }";
+    pub fn wide(x: &'static dyn std::any::Any) -> &'static dyn std::any::Any { x }";
 
 /// A project that imports crates.
 struct Project {
@@ -196,7 +196,7 @@ fn a_crate_that_is_named_later_says_what_it_needs() {
     let back = project.krate(
         "back",
         "",
-        "#[cfg_attr(blood, blood::visible)] pub fn bad(x: i128) {} pub struct Thing;",
+        "#[cfg_attr(blood, blood::visible)] pub fn bad(x: &'static dyn std::any::Any) {} pub struct Thing;",
     );
     let front = project.krate(
         "front",
@@ -463,8 +463,8 @@ fn on_wasm() {
     assert!(project.current().join("libblood_rust.a").is_file());
 }
 
-/// Nothing can be left out to help: the whole library would use the allocator. The crate that has it can be one that the
-/// project does not name.
+/// Blood's allocator shares the memory with it: see `own_allocator_in_the_same_memory` in `wasm.rs`. The crate that has it can
+/// be one that the project does not name.
 #[test]
 fn an_allocator_on_wasm() {
     let mut project = Project::new("project");
@@ -481,16 +481,10 @@ fn an_allocator_on_wasm() {
     let back = project.krate("back", "", source);
     let needs_back = format!("back = {{ path = {back:?} }}");
     let front = project.krate("front", &needs_back, "pub fn two() -> u8 { back::one() + 1 }");
-    for krate in [local("back", &back), local("front", &front)] {
-        let message = project.refused(&[krate]);
-        for part in ["`back` cannot be used on wasm", "global allocator of its own", "share one memory"] {
-            assert!(message.contains(part), "no `{part}` in {message}");
-        }
-        for part in ["#[", "cfg"] {
-            assert!(!message.contains(part), "`{part}` in {message}");
-        }
+    for (name, krate, function) in [("back", local("back", &back), "one"), ("front", local("front", &front), "two")] {
+        project.good(&[krate]);
+        assert!(has_function(&project.view(name), function));
     }
-    assert!(!project.current().exists());
 }
 
 /// A cache for rustc can give a library other paths of its sources than those that it has. The import reads the sources: for

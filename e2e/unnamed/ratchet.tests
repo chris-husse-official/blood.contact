@@ -1,0 +1,16 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+a box
+a key that is an array in Rust
+a key that is no such array
+a key with arrays, a float and a set in its fields
+a list of Rust's next to a value
+a list that is lent as a Vec
+a map of borrowed texts
+a map through a closure and in an error
+a map with a hasher of its own
+a queue
+a result with a value of Blood's
+each value in a collection ends once
+maps
+sets
+sets, maps and orderings as keys

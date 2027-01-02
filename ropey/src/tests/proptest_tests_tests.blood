@@ -8,9 +8,9 @@ test "tests/proptest_tests.rs - pt_from_str" (seed: u64) {
             let text = ropey_port.any_text(mut tape, 200)
             let rope = ropey.Rope.from_str(text)
             defer rope.release()
-            rope.assert_integrity_of_tree()
-            rope.assert_invariants_of_tree()
-            assert rope.eq_text(text)
+            rope.assert_integrity()
+            rope.assert_invariants()
+            assert rope.eq_str(text)
         })
     }
 }
@@ -22,9 +22,9 @@ test "tests/proptest_tests.rs - pt_from_str_crlf" (seed: u64) {
             let text = ropey_port.any_breaks(mut tape, 200)
             let rope = ropey.Rope.from_str(text)
             defer rope.release()
-            rope.assert_integrity_of_tree()
-            rope.assert_invariants_of_tree()
-            assert rope.eq_text(text)
+            rope.assert_integrity()
+            rope.assert_invariants()
+            assert rope.eq_str(text)
         })
     }
 }
@@ -33,7 +33,7 @@ test "tests/proptest_tests.rs - pt_from_str_crlf" (seed: u64) {
 test "tests/proptest_tests.rs - pt_insert" (seed: u64) {
     provide { ropey.Rust } {
         ropey_port.quick(seed, { mut tape =>
-            let whole = ropey.test_file("long_graphemes.txt")
+            let whole = ropey.LONG_GRAPHEMES()
             let char_idx = ropey_port.between(mut tape, 0, 18268)
             let ins_text = ropey_port.any_text(mut tape, 32)
             let rope = ropey.Rope.from_str(whole)
@@ -42,8 +42,8 @@ test "tests/proptest_tests.rs - pt_insert" (seed: u64) {
             let len = rope.len_chars()
             rope.insert(char_idx % (len + 1), ins_text)
             ropey_port.string_insert(mut text, char_idx % (len + 1), ins_text)
-            rope.assert_integrity_of_tree()
-            rope.assert_invariants_of_tree()
+            rope.assert_integrity()
+            rope.assert_invariants()
             assert rope.eq_string(text.clone())
         })
     }
@@ -53,7 +53,7 @@ test "tests/proptest_tests.rs - pt_insert" (seed: u64) {
 test "tests/proptest_tests.rs - pt_remove" (seed: u64) {
     provide { ropey.Rust } {
         ropey_port.quick(seed, { mut tape =>
-            let whole = ropey.test_file("long_graphemes.txt")
+            let whole = ropey.LONG_GRAPHEMES()
             let range = (ropey_port.between(mut tape, 0, 18268), ropey_port.between(mut tape, 0, 18268))
             let rope = ropey.Rope.from_str(whole)
             defer rope.release()
@@ -63,8 +63,8 @@ test "tests/proptest_tests.rs - pt_remove" (seed: u64) {
             if idx1 > idx2 { std.mem.swap(mut idx1, mut idx2) }
             rope.remove(.Included(idx1), .Excluded(idx2))
             ropey_port.string_remove(mut text, idx1, idx2)
-            rope.assert_integrity_of_tree()
-            rope.assert_invariants_of_tree()
+            rope.assert_integrity()
+            rope.assert_invariants()
             assert rope.eq_string(text.clone())
         })
     }
@@ -73,20 +73,20 @@ test "tests/proptest_tests.rs - pt_remove" (seed: u64) {
 test "tests/proptest_tests.rs - pt_split_off_and_append" (seed: u64) {
     provide { ropey.Rust } {
         ropey_port.quick(seed, { mut tape =>
-            let whole = ropey.test_file("long_graphemes.txt")
+            let whole = ropey.LONG_GRAPHEMES()
             let idx = ropey_port.between(mut tape, 0, 18268)
             let rope = ropey.Rope.from_str(whole)
             defer rope.release()
             idx = idx % (rope.len_chars() + 1)
             let rope2 = rope.split_off(idx)
-            rope.assert_integrity_of_tree()
-            rope.assert_invariants_of_tree()
-            rope2.assert_integrity_of_tree()
-            rope2.assert_invariants_of_tree()
+            rope.assert_integrity()
+            rope.assert_invariants()
+            rope2.assert_integrity()
+            rope2.assert_invariants()
             rope.append(rope2)
-            rope.assert_integrity_of_tree()
-            rope.assert_invariants_of_tree()
-            assert rope.eq_text(whole)
+            rope.assert_integrity()
+            rope.assert_invariants()
+            assert rope.eq_str(whole)
         })
     }
 }
@@ -105,10 +105,10 @@ test "tests/proptest_tests.rs - pt_shrink_to_fit_01" (seed: u64) {
             let rope_clone = rope.duplicate()
             defer rope_clone.release()
             rope.shrink_to_fit()
-            rope.assert_integrity_of_tree()
-            rope.assert_invariants_of_tree()
+            rope.assert_integrity()
+            rope.assert_invariants()
             assert rope.eq(rope_clone)
-            assert (rope.capacity() - rope.len_bytes()) <= ropey.max_bytes()
+            assert (rope.capacity() - rope.len_bytes()) <= ropey.MAX_BYTES()
             assert rope.capacity() <= capacity_before
         })
     }
@@ -128,10 +128,10 @@ test "tests/proptest_tests.rs - pt_shrink_to_fit_02" (seed: u64) {
             let rope_clone = rope.duplicate()
             defer rope_clone.release()
             rope.shrink_to_fit()
-            rope.assert_integrity_of_tree()
-            rope.assert_invariants_of_tree()
+            rope.assert_integrity()
+            rope.assert_invariants()
             assert rope.eq(rope_clone)
-            let max_diff = ropey.max_bytes() + ((rope.len_bytes() / ropey.max_bytes()) * ins_text.len())
+            let max_diff = ropey.MAX_BYTES() + ((rope.len_bytes() / ropey.MAX_BYTES()) * ins_text.len())
             assert (rope.capacity() - rope.len_bytes()) <= max_diff
         })
     }
@@ -341,7 +341,7 @@ test "tests/proptest_tests.rs - pt_slice" (seed: u64) {
             if idx1 > idx2 { std.mem.swap(mut idx1, mut idx2) }
             let slice = rope.slice(.Included(idx1), .Excluded(idx2))
             let text_slice: view str = ropey_port.string_slice(text, idx1, idx2)
-            assert slice.eq_text(text_slice)
+            assert slice.eq_str(text_slice)
             assert slice.len_bytes() == text_slice.len()
             assert slice.len_chars() == ropey_port.chars(text_slice).len()
         })
@@ -360,7 +360,7 @@ test "tests/proptest_tests.rs - pt_get_byte_slice" (seed: u64) {
             if idx1 > idx2 { std.mem.swap(mut idx1, mut idx2) }
             if rope.get_byte_slice(.Included(idx1), .Excluded(idx2)) is .Some(slice) {
                 let text_slice: view str = text[idx1..idx2]
-                assert slice.eq_text(text_slice)
+                assert slice.eq_str(text_slice)
                 assert slice.len_bytes() == text_slice.len()
                 assert slice.len_chars() == ropey_port.chars(text_slice).len()
             }
@@ -410,7 +410,7 @@ test "tests/proptest_tests.rs - pt_bytes_iter_next" (seed: u64) {
 test "tests/proptest_tests.rs - pt_bytes_iter_prev" (seed: u64) {
     provide { ropey.Rust } {
         ropey_port.quick(seed, { mut tape =>
-            let whole = ropey.test_file("long_graphemes.txt")
+            let whole = ropey.LONG_GRAPHEMES()
             let directions = ropey_port.numbers(mut tape, 2, 0, 1000)
             let idx1 = ropey_port.between(mut tape, 0, 18267)
             let idx2 = ropey_port.between(mut tape, 0, 18267)
@@ -458,7 +458,7 @@ test "tests/proptest_tests.rs - pt_chars_iter_next" (seed: u64) {
 test "tests/proptest_tests.rs - pt_chars_iter_prev" (seed: u64) {
     provide { ropey.Rust } {
         ropey_port.quick(seed, { mut tape =>
-            let whole = ropey.test_file("long_graphemes.txt")
+            let whole = ropey.LONG_GRAPHEMES()
             let directions = ropey_port.numbers(mut tape, 2, 0, 1000)
             let idx1 = ropey_port.between(mut tape, 0, 18267)
             let idx2 = ropey_port.between(mut tape, 0, 18267)
@@ -508,7 +508,7 @@ test "tests/proptest_tests.rs - pt_chunks_iter_next_01" (seed: u64) {
 test "tests/proptest_tests.rs - pt_chunks_iter_next_02" (seed: u64) {
     provide { ropey.Rust } {
         ropey_port.quick(seed, { mut tape =>
-            let whole = ropey.test_file("long_graphemes.txt")
+            let whole = ropey.LONG_GRAPHEMES()
             let idx1 = ropey_port.between(mut tape, 0, 18267)
             let idx2 = ropey_port.between(mut tape, 0, 18267)
             let start = std.num.min(idx1, idx2)
@@ -557,7 +557,7 @@ test "tests/proptest_tests.rs - pt_chunks_iter_prev_01" (seed: u64) {
 test "tests/proptest_tests.rs - pt_chunks_iter_prev_02" (seed: u64) {
     provide { ropey.Rust } {
         ropey_port.quick(seed, { mut tape =>
-            let whole = ropey.test_file("long_graphemes.txt")
+            let whole = ropey.LONG_GRAPHEMES()
             let directions = ropey_port.numbers(mut tape, 2, 0, 1000)
             let idx1 = ropey_port.between(mut tape, 0, 18267)
             let idx2 = ropey_port.between(mut tape, 0, 18267)
@@ -601,7 +601,7 @@ test "tests/proptest_tests.rs - pt_lines_iter_01" (seed: u64) {
             let end = std.num.max(idx1_2, idx2_2)
             let s = r.slice(.Included(start), .Excluded(end))
             let text_2: view str = ropey_port.string_slice(text, start, end)
-            let itr1 = ropey.Lines.text_from_str_pt(text_2)
+            let itr1 = ropey.Lines.from_str_pt(text_2)
             defer itr1.release()
             let itr2 = s.lines()
             defer itr2.release()
@@ -619,7 +619,7 @@ test "tests/proptest_tests.rs - pt_lines_iter_01" (seed: u64) {
 test "tests/proptest_tests.rs - pt_bytes_at_01" (seed: u64) {
     provide { ropey.Rust } {
         ropey_port.quick(seed, { mut tape =>
-            let whole = ropey.test_file("long_graphemes.txt")
+            let whole = ropey.LONG_GRAPHEMES()
             let idx = ropey_port.between(mut tape, 0, 31539)
             let r = ropey.Rope.from_str(whole)
             defer r.release()
@@ -636,7 +636,7 @@ test "tests/proptest_tests.rs - pt_bytes_at_01" (seed: u64) {
 test "tests/proptest_tests.rs - pt_bytes_at_02" (seed: u64) {
     provide { ropey.Rust } {
         ropey_port.quick(seed, { mut tape =>
-            let whole = ropey.test_file("long_graphemes.txt")
+            let whole = ropey.LONG_GRAPHEMES()
             let idx = ropey_port.between(mut tape, 0, 31539)
             let r = ropey.Rope.from_str(whole)
             defer r.release()
@@ -655,7 +655,7 @@ test "tests/proptest_tests.rs - pt_bytes_at_02" (seed: u64) {
 test "tests/proptest_tests.rs - pt_chars_at_01" (seed: u64) {
     provide { ropey.Rust } {
         ropey_port.quick(seed, { mut tape =>
-            let whole = ropey.test_file("long_graphemes.txt")
+            let whole = ropey.LONG_GRAPHEMES()
             let idx = ropey_port.between(mut tape, 0, 18267)
             let r = ropey.Rope.from_str(whole)
             defer r.release()
@@ -672,7 +672,7 @@ test "tests/proptest_tests.rs - pt_chars_at_01" (seed: u64) {
 test "tests/proptest_tests.rs - pt_chars_at_02" (seed: u64) {
     provide { ropey.Rust } {
         ropey_port.quick(seed, { mut tape =>
-            let whole = ropey.test_file("long_graphemes.txt")
+            let whole = ropey.LONG_GRAPHEMES()
             let idx = ropey_port.between(mut tape, 0, 18267)
             let r = ropey.Rope.from_str(whole)
             defer r.release()
@@ -689,7 +689,7 @@ test "tests/proptest_tests.rs - pt_chars_at_02" (seed: u64) {
 test "tests/proptest_tests.rs - pt_bytes_iter_exact_01" (seed: u64) {
     provide { ropey.Rust } {
         ropey_port.quick(seed, { mut tape =>
-            let whole = ropey.test_file("long_graphemes.txt")
+            let whole = ropey.LONG_GRAPHEMES()
             let idx = ropey_port.between(mut tape, 1024, 17243)
             let r = ropey.Rope.from_str(whole)
             defer r.release()
@@ -729,7 +729,7 @@ test "tests/proptest_tests.rs - pt_bytes_iter_exact_01" (seed: u64) {
 test "tests/proptest_tests.rs - pt_chars_iter_exact_01" (seed: u64) {
     provide { ropey.Rust } {
         ropey_port.quick(seed, { mut tape =>
-            let whole = ropey.test_file("long_graphemes.txt")
+            let whole = ropey.LONG_GRAPHEMES()
             let idx = ropey_port.between(mut tape, 1024, 17243)
             let r = ropey.Rope.from_str(whole)
             defer r.release()
@@ -765,7 +765,7 @@ test "tests/proptest_tests.rs - pt_chars_iter_exact_01" (seed: u64) {
 test "tests/proptest_tests.rs - pt_lines_iter_exact_01" (seed: u64) {
     provide { ropey.Rust } {
         ropey_port.quick(seed, { mut tape =>
-            let whole = ropey.test_file("long_graphemes.txt")
+            let whole = ropey.LONG_GRAPHEMES()
             let idx = ropey_port.between(mut tape, 1024, 17243)
             let r = ropey.Rope.from_str(whole)
             defer r.release()

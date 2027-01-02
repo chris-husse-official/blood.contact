@@ -1,0 +1,258 @@
+/// What Blood must refuse around operations whose result borrows: what the function was given stays until the operation has
+/// ended, and what it gives no longer than that. Everything else here has to be accepted.
+namespace refused_rust.waits
+
+// ---- the operation keeps what the function was given
+
+fn vault_goes_before_the_operation(move v: rust.Vault, gate: rust.Gate) needs { rust.Rust } {
+    let asked = v.start_key(gate, 0)
+    v.release() // refused: live_view
+    asked.cancel()
+}
+
+fn operation_outlives_its_vault(gate: rust.Gate) -> rust.Vault.StartedKey needs { rust.Rust } {
+    let v = rust.Vault.new(["a"])
+    defer rust.Vault.release(move v) // refused: live_view
+    v.start_key(gate, 0) // refused: view_escapes
+}
+
+fn text_changes_under_the_operation(gate: rust.Gate) -> u64 needs { rust.Rust } {
+    let text = "a b"
+    let word = rust.start_first_word_later(gate, text)
+    text.push("c") // refused: live_view
+    word.wait().len()
+}
+
+fn list_changes_under_the_operation(gate: rust.Gate) -> u64 needs { rust.Rust } {
+    let list: Vec<u64> = [1, 2]
+    let rest = rust.start_rest_later(gate, list)
+    list.push(3) // refused: live_view
+    rest.wait().len()
+}
+
+// ---- and its result does, too
+
+fn vault_goes_before_the_key(move v: rust.Vault, gate: rust.Gate) needs { rust.Rust } {
+    let asked = v.start_key(gate, 0)
+    let key = asked.wait()
+    v.release() // refused: live_view
+    if move key is .Some(key) { key.release() }
+}
+
+fn vault_goes_before_the_name(move v: rust.Vault, gate: rust.Gate) -> u64 needs { rust.Rust } {
+    let name = v.start_name(gate, 0).wait()
+    v.release() // refused: live_view
+    name.len()
+}
+
+fn vault_changes_under_the_item(mut v: rust.Vault, gate: rust.Gate) -> u64 needs { rust.Rust } {
+    let item = v.start_item(gate, 0).wait()
+    if v.item_mut(gate, 0) is .Some(other) { other.release() } // refused: live_view
+    if item is .Some(item) { item.name().len() } else { 0 }
+}
+
+fn word_outlives_its_text(gate: rust.Gate) -> view str needs { rust.Rust } {
+    let text = "a b"
+    rust.start_first_word_later(gate, text).wait() // refused: view_escapes
+}
+
+fn text_changes_under_the_word(gate: rust.Gate) -> u64 needs { rust.Rust } {
+    let text = "a b"
+    let word = rust.start_first_word_later(gate, text).wait()
+    text.push("c") // refused: live_view
+    word.len()
+}
+
+fn shelf_goes_before_the_value(move shelf: rust.LateShelf<str>, gate: rust.Gate) -> u64 needs { rust.Rust } {
+    let value = shelf.start_get(gate, 0).wait()
+    shelf.release() // refused: live_view
+    if value is .Some(text) { text.len() } else { 0 }
+}
+
+// ---- what it may change, nobody looks at meanwhile
+
+fn looks_while_the_operation_changes(mut v: rust.Vault, gate: rust.Gate) -> u64 needs { rust.Rust } {
+    let asked = v.start_item_mut(gate, 0)
+    let out = v.out() // refused: live_view
+    if asked.wait() is .Some(item) { item.release() }
+    out
+}
+
+fn two_operations_that_change(mut v: rust.Vault, gate: rust.Gate) needs { rust.Rust } {
+    let a = v.start_item_mut(gate, 0)
+    let b = v.start_item_mut(gate, 1) // refused: live_view
+    a.cancel()
+    b.cancel()
+}
+
+fn looks_while_the_part_lives(mut v: rust.Vault, gate: rust.Gate) -> u64 needs { rust.Rust } {
+    let item = v.start_item_mut(gate, 0).wait()
+    let out = v.out() // refused: live_view
+    if move item is .Some(item) { item.release() }
+    out
+}
+
+fn changes_again_after_the_end(mut v: rust.Vault, gate: rust.Gate) -> u64 needs { rust.Rust } {
+    v.start_item_mut(gate, 0).cancel()
+    if v.start_item_mut(gate, 1).wait() is .Some(item) { item.release() }
+    v.out()
+}
+
+// ---- what an argument borrows stays as well
+
+fn vault_goes_while_a_key_waits(move v: rust.Vault, gate: rust.Gate) needs { rust.Rust } {
+    let .Some(key) = v.key(gate, 0) else { v.release(); return }
+    let next = key.start_next(gate)
+    v.release() // refused: live_view
+    next.cancel()
+}
+
+fn vault_goes_while_a_key_moves(move v: rust.Vault, gate: rust.Gate) needs { rust.Rust } {
+    let .Some(key) = v.key(gate, 0) else { v.release(); return }
+    let moving = key.start_advance(gate)
+    v.release() // refused: live_view
+    moving.cancel().release()
+}
+
+fn item_outlives_the_key_and_not_the_vault(move v: rust.Vault, gate: rust.Gate) -> u64 needs { rust.Rust } {
+    let .Some(key) = v.key(gate, 0) else { v.release(); return 0 }
+    let item = key.start_item_later(gate).wait()
+    key.release()
+    v.release() // refused: live_view
+    item.name().len()
+}
+
+fn text_changes_under_a_label(gate: rust.Gate) needs { rust.Rust } {
+    let text = "a b"
+    let asked = rust.start_label_later(gate, rust.vault_label(text), rust.vault_label("c"))
+    text.push("c") // refused: live_view
+    asked.cancel()
+}
+
+fn text_changes_under_what_is_behind_a_borrow(gate: rust.Gate) needs { rust.Rust } {
+    let text = "a b"
+    let asked = rust.start_label_later(gate, rust.vault_label("c"), rust.vault_label(text))
+    text.push("c") // refused: live_view
+    asked.cancel()
+}
+
+// ---- and a value that it only looks at is its own
+
+fn key_is_used_after_it_was_given(shelf: rust.LateShelf<str>, gate: rust.Gate) -> u64 needs { rust.Rust } {
+    let key = "a"
+    let asked = shelf.start_find(gate, move key)
+    asked.cancel()
+    key.len() // refused: use_after_move
+}
+
+// ---- what is pinned
+
+fn reel_goes_while_it_is_pinned(move reel: rust.Reel) needs { rust.Rust } {
+    let one = reel.pinned()
+    reel.release() // refused: live_view
+    one.release()
+}
+
+fn reel_is_read_while_it_is_pinned(mut reel: rust.Reel) -> u64 needs { rust.Rust } {
+    let one = reel.pinned()
+    let left = reel.left() // refused: live_view
+    one.release()
+    left
+}
+
+fn coil_is_pinned_twice(mut coil: rust.PinnedCoil) -> bool needs { rust.Rust } {
+    rust.turn_twice(mut coil, coil) // refused: aliased_call_arguments
+}
+
+fn reel_goes_while_it_is_asked(move reel: rust.Reel, gate: rust.Gate) needs { rust.Rust } {
+    let rest = reel.start_poll_rest(gate)
+    reel.release() // refused: live_view
+    rest.cancel()
+}
+
+fn what_was_asked_outlives_the_reel(move reel: rust.Reel, gate: rust.Gate) -> u64 needs { rust.Rust } {
+    let rest = reel.poll_rest(gate)
+    reel.release() // refused: live_view
+    rest.len()
+}
+
+// ---- a closure that Rust keeps
+
+fn spawned_closure_captures(gate: rust.Gate) needs { rust.Rust } {
+    let seen: Vec<str> = []
+    let task = rust.go(move 1u64, { move n => seen.push("a"); n }) // refused: second_class_closure
+    task.release()
+}
+
+fn state_is_used_after_it_was_given() -> u64 needs { rust.Rust } {
+    let text = "a"
+    let task = rust.go(move text, { move text => text.len() })
+    task.release()
+    text.len() // refused: use_after_move
+}
+
+// ---- an operation that stays on its thread
+
+fn local_ends_in_another_thread(desk: rust.SlipDesk) -> str needs { rust.Rust, std.tasks.Tasks } {
+    let taking = desk.start_take()
+    scope {
+        let t = fork { taking.wait() } // refused: worker_violation
+        t.join_ok()
+    }
+}
+
+/// Nothing in the signature says that the future stays: the operation does.
+fn local_future_is_asked_by_another_thread(gate: rust.Gate) -> bool needs { rust.Rust, std.tasks.Tasks } {
+    let held = rust.start_held_back(gate, 1u64)
+    let ended = scope {
+        let t = fork { held.is_finished() } // refused: worker_violation
+        t.join_ok()
+    }
+    held.cancel()
+    ended
+}
+
+fn local_is_asked_by_workers(gate: rust.Gate) needs { rust.Rust, std.tasks.Tasks } {
+    let held = rust.start_held_back(gate, 1u64)
+    std.tasks.par_for([1u64, 2, 3], { _ => { let _ = held.is_finished() } }) // refused: worker_violation
+    held.cancel()
+}
+
+fn desk_goes_while_it_is_asked(move desk: rust.SlipDesk) -> str needs { rust.Rust } {
+    let taking = desk.start_take()
+    desk.release() // refused: live_view
+    taking.wait()
+}
+
+// ---- a closure that a call lends, and that an operation has
+
+fn started_closure_captures(verses: rust.Verses, gate: rust.Gate) needs { rust.Rust } {
+    let seen: Vec<str> = []
+    let going = verses.start_each(gate, move (), { mut _, verse => seen.push("$verse") }) // refused: second_class_closure
+    going.cancel()
+}
+
+fn started_closure_keeps_what_it_gets(verses: rust.Verses, gate: rust.Gate) needs { rust.Rust } {
+    let going = verses.start_each(gate, move "", { mut longest, verse => longest = verse }) // refused: type_mismatch
+    going.cancel()
+}
+
+fn state_is_used_while_the_operation_has_it(verses: rust.Verses, gate: rust.Gate) -> u64 needs { rust.Rust } {
+    let all: Vec<u64> = []
+    let going = verses.start_each(gate, move all, { mut all, verse => all.push(verse.len()) })
+    going.cancel()
+    all.len() // refused: use_after_move
+}
+
+fn state_is_a_borrow(verses: rust.Verses, gate: rust.Gate, text: view str) needs { rust.Rust } {
+    let going = verses.start_each(gate, move text, { mut text, _ => { let _ = text.len() } }) // refused: type_argument
+    going.cancel()
+}
+
+fn started_closure_goes_to_another_thread(verses: rust.Verses, gate: rust.Gate) -> u64 needs { rust.Rust, std.tasks.Tasks } {
+    let going = verses.start_each(gate, move 0u64, { mut n, _ => n += 1 })
+    scope {
+        let t = fork { going.wait() } // refused: worker_violation
+        t.join_ok()
+    }
+}

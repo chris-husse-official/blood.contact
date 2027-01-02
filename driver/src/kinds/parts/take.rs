@@ -17,7 +17,12 @@ pub const VARIANT: &str = "variant";
 pub fn find<'tcx>(tcx: TyCtxt<'tcx>, from: DefId, t: &ExposedType) -> Option<Result<Method<'tcx>, String>> {
     let of = t.ty(tcx).ty_adt_def()?;
     // One that has no data is made by nobody, and a union says nothing of what it is.
-    (of.is_enum() && !of.variants().is_empty()).then(|| itself(tcx, from, t))
+    (of.is_enum() && !of.variants().is_empty()).then(|| {
+        if of.has_dtor(tcx) {
+            return Err("it does something when it is dropped, so nothing can be moved out of it".into());
+        }
+        itself(tcx, from, t)
+    })
 }
 
 /// `from` of the `impl` that gives a value of `t` back as it is.
@@ -68,18 +73,10 @@ pub fn result<'tcx>(
             let shape = c.result(part).map_err(|Refusal { ty: part, why }| {
                 Refusal::of(ty, format!("holds a `{part}` in `{of}`, which {why}"))
             })?;
-            if shape.lent_mut().is_some() {
-                return refuse(format!(
-                    "holds the `&mut` `{part}` in `{of}`, which crosses alone or in an `Option`"
-                ));
-            }
-            if let Shape::Nested(_) = shape.optional().unwrap_or(&shape) {
-                return refuse(format!("holds a `{part}` in `{of}`, which is data of any size"));
-            }
             fields.push(Field { name: field.name.to_string(), ident: field.ident(tcx).to_string(), shape });
         }
         let path = format!("{}::{of}", c.paths[&owner.named()]);
         variants.push(Variant { name: variant.name.to_string(), path, fields });
     }
-    Ok(Shape::Plain(Plain { kind: PlainKind::Parts(name), variants }))
+    Ok(Shape::Plain(Plain { kind: PlainKind::Parts(name), of: Vec::new(), is_packed: false, variants }))
 }

@@ -6,14 +6,14 @@ test "the document of the readme as PDF and SVG" {
     provide { typst.Rust } {
         let world = alone(FIBONACCI)?
         defer world.release()
-        let document = typst.compile(world)?
+        let (document, warnings) = typst.compile(world)?
         defer document.release()
         let pdf = typst.pdf(document, world, typst.PdfSettings.default())?
         let (rust_pdf, rust_pages) = typst.oracle(FIBONACCI)
         assert pdf.len() > 10_000 && pdf[0..5] == b"%PDF-" && pdf == rust_pdf
         assert document.page_count() == 1 && rust_pages.len() == 1
         assert document.svg(0) == .Some(rust_pages[0].clone()) && document.svg(1) == .None
-        assert typst.warnings(world) == []
+        assert warnings == []
         let text = document.page_text(0) ?? ""
         std.test.assert_msg(text.starts_with("1. Fibonacci sequence") && text.ends_with("1 1 2 3 5 8 13 21"), text)
     }
@@ -28,7 +28,7 @@ One
 #page(width: 50pt, height: 60pt)[Two]
 Three żółć"#)?
         defer world.release()
-        let document = typst.compile(world)?
+        let (document, _) = typst.compile(world)?
         defer document.release()
         assert document.page_count() == 3
         assert [document.page_size(i) for i in 0u64..4] == [.Some((200.0, 100.0)), .Some((50.0, 60.0)), .Some((200.0, 100.0)), .None]
@@ -55,7 +55,7 @@ test "the settings of a PDF" {
     provide { typst.Rust } {
         let world = alone("#set document(title: [A], date: datetime(year: 2024, month: 2, day: 29))\n= Head\nText")?
         defer world.release()
-        let document = typst.compile(world)?
+        let (document, _) = typst.compile(world)?
         defer document.release()
         assert pdf(document, world, typst.PdfSettings { standards: [.V_1_4], ..typst.PdfSettings.default() }).starts_with("%PDF-1.4")
         assert pdf(document, world, typst.PdfSettings { standards: [.V_2_0], ..typst.PdfSettings.default() }).starts_with("%PDF-2.0")
@@ -75,7 +75,7 @@ test "a PDF that a standard does not allow" {
     provide { typst.Rust } {
         let world = alone("= Head\n#rect(width: 5pt)\n$ x $")?
         defer world.release()
-        let document = typst.compile(world)?
+        let (document, _) = typst.compile(world)?
         defer document.release()
         assert (try typst.pdf(document, world, typst.PdfSettings { standards: [.Ua_1], ..typst.PdfSettings.default() })) is .Err(problems)
             && problems.errors.len() >= 1 && problems.errors[0].message.contains("PDF/UA-1")
@@ -88,12 +88,14 @@ test "fonts" {
         defer world.release()
         let families = world.families()
         assert families.contains("Libertinus Serif") && families.contains("DejaVu Sans Mono") && families.contains("New Computer Modern")
-        assert typst.warnings(world) == []
+        let (before, warnings) = typst.compile(world)?
+        before.release()
+        assert warnings == []
         assert world.add_fonts(std.bytes.of_str("not a font")) == 0
         // A file that Blood has in its hands.
         let file = typst.font_file(0) ?? []
         assert file.len() > 10_000 && world.add_fonts(file) == 1 && world.families().len() == families.len()
-        let document = typst.compile(world)?
+        let (document, _) = typst.compile(world)?
         defer document.release()
         assert document.page_text(0) == .Some("mono")
     }
@@ -103,9 +105,8 @@ test "a font that is not there is a warning" {
     provide { typst.Rust } {
         let world = alone("Text\n#set text(font: \"Nobody Has This\")\nmore")?
         defer world.release()
-        let document = typst.compile(world)?
+        let (document, warnings) = typst.compile(world)?
         defer document.release()
-        let warnings = typst.warnings(world)
         assert warnings.len() == 1 && !warnings[0].is_error && warnings[0].message == "unknown font family: nobody has this"
         assert warnings[0].place is .Some(place) && place.line == 2 && place.column == 17 && place.end - place.start == 17
     }

@@ -1,0 +1,48 @@
+/// Values of Blood where Rust asks for a trait of its own, which the bridge implements for them.
+namespace rust_tests.generics
+
+@derive(std.Serde, std.Eq)
+struct Parcel { name: str, weights: Vec<u16> }
+
+/// More than Rust has room for, in place.
+@derive(std.Serde, std.Eq, std.Ord, std.Copy)
+struct Far { a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64 }
+
+test "a format with traits of its own" {
+    provide { rust.Rust } {
+        let parcel = Parcel { name: "shoes", weights: [1, 2] }
+        let data = rust.pack(parcel)?
+        assert data[0] == 1 && data.len() == 2 + "{\"name\":\"shoes\",\"weights\":[1,2]}".len
+        assert rust.unpack<Parcel>(data)? == parcel
+        assert rust.pack(7u64)? == [1, 1, 55]
+        // `Vec<T>` has the trait because `T` has it.
+        let all = rust.pack_all<Parcel, str>([parcel.clone(), parcel.clone()], "end")?
+        assert all[0] == 3 && all[1] == 2
+        let numbers = rust.pack_all<u64, bool>([1, 23], true)?
+        assert numbers == [3, 2, 1, 49, 2, 50, 51, 4, 116, 114, 117, 101]
+        assert rust.unpack_all<u64>([2, 2, 1, 49, 2, 50, 51])? == [1, 23]
+        assert (try rust.unpack<Parcel>([1, 1, 55])) is .Err(_)
+        assert (try rust.unpack<Parcel>([])) is .Err(_)
+    }
+}
+
+test "a container of what has the trait" {
+    provide { rust.Rust } {
+        let crates = rust.CratesOf.new<Parcel>()
+        defer crates.release()
+        crates.load(Parcel { name: "a", weights: [] })
+        crates.load(Parcel { name: "b", weights: [3] })
+        let parcels = rust.unpack_all<Parcel>(crates.pack()?)?
+        assert parcels.len() == 2 && parcels[1].name == "b" && parcels[1].weights == [3]
+    }
+}
+
+test "a trait for what is copied and for what is not" {
+    provide { rust.Rust } {
+        assert rust.loudest("tea", "milk") == "tea"
+        assert rust.loudest_twice<u64>(3, 9) == (9, 9)
+        let far = Far { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7 }
+        let (one, two) = rust.loudest_twice(far, Far { g: 8, ..far })
+        assert one.g == 8 && two.g == 8
+    }
+}

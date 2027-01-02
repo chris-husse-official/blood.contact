@@ -1,0 +1,260 @@
+/// What an argument may hold after a call keeps its owner as it is, for as long as the argument lives: see `e2e/refused`.
+namespace refused_rust.stored
+
+fn text() -> str { "a text that is longer than what fits into a word ${1u64}" }
+
+fn kept_text_is_not_changed() -> str needs { rust.Rust } {
+    let own = text()
+    let notes = rust.Notes.new()
+    notes.add(own)
+    own = text() // refused: live_view
+    let all = notes.joined()
+    notes.release()
+    all
+}
+
+fn first_of_two_is_not_changed() -> str needs { rust.Rust } {
+    let (one, two) = (text(), text())
+    let notes = rust.Notes.new()
+    notes.add(one)
+    notes.add(two)
+    one = text() // refused: live_view
+    let all = notes.joined()
+    notes.release()
+    all
+}
+
+fn kept_text_is_not_changed_before_the_end() needs { rust.Rust } {
+    let own = text()
+    let notes = rust.Notes.new()
+    notes.add(own)
+    own = text() // refused: live_view
+    notes.release()
+}
+
+fn kept_text_outlives_its_block() -> str needs { rust.Rust } {
+    let notes = rust.Notes.new()
+    {
+        let own = text()
+        notes.add(own) // refused: view_escapes
+    }
+    let all = notes.joined()
+    notes.release()
+    all
+}
+
+fn notes_do_not_leave_with_it() -> rust.Notes needs { rust.Rust } {
+    let own = text()
+    let notes = rust.Notes.new()
+    notes.add(own)
+    notes // refused: view_escapes
+}
+
+fn what_a_remark_borrows_is_kept() -> str needs { rust.Rust } {
+    let own = text()
+    let notes = rust.Notes.new()
+    notes.add_remark(rust.remark(own))
+    own = text() // refused: live_view
+    let all = notes.joined()
+    notes.release()
+    all
+}
+
+fn what_an_option_holds_is_kept() -> str needs { rust.Rust } {
+    let own = text()
+    let notes = rust.Notes.new()
+    let _ = notes.add_some(.Some(own))
+    own = text() // refused: live_view
+    let all = notes.joined()
+    notes.release()
+    all
+}
+
+fn what_failed_has_kept_it() -> str needs { rust.Rust } {
+    let own = text()
+    let notes = rust.Notes.new()
+    let _ = try notes.add_then_fail(own)
+    own = text() // refused: live_view
+    let all = notes.joined()
+    notes.release()
+    all
+}
+
+fn other_notes_have_it_too() -> str needs { rust.Rust } {
+    let own = text()
+    let (one, two) = (rust.Notes.new(), rust.Notes.new())
+    one.add(own)
+    two.share(mut one)
+    one.release()
+    own = text() // refused: live_view
+    let all = two.joined()
+    two.release()
+    all
+}
+
+fn argument_gets_what_self_has() -> str needs { rust.Rust } {
+    let own = text()
+    let (one, two) = (rust.Notes.new(), rust.Notes.new())
+    one.add(own)
+    one.share(mut two)
+    one.release()
+    own = text() // refused: live_view
+    let all = two.joined()
+    two.release()
+    all
+}
+
+fn copied_from_what_lives_longer() -> str needs { rust.Rust } {
+    let own = text()
+    let (one, two) = (rust.Notes.new(), rust.Notes.new())
+    one.add(own)
+    two.copy_from(one)
+    one.release()
+    own = text() // refused: live_view
+    let all = two.joined()
+    two.release()
+    all
+}
+
+fn result_may_be_what_was_there() -> str needs { rust.Rust } {
+    let (one, two) = (text(), text())
+    let notes = rust.Notes.new()
+    notes.add(one)
+    let old = notes.replace_first(two)
+    one = text() // refused: live_view
+    let all = old.to_owned()
+    notes.release()
+    all
+}
+
+fn what_gives_itself_back_gets_no_more(own: str) needs { rust.Rust } {
+    let notes = rust.Notes.new()
+    let again = notes.with(own)
+    again.add(own) // refused: dot_call
+    again.release()
+    notes.release()
+}
+
+fn object_is_not_released_while_kept() needs { rust.Rust } {
+    let bell = rust.Bell.new()
+    let bells = rust.Bells.new()
+    let _ = bells.add(bell)
+    bell.release() // refused: live_view
+    bells.release()
+}
+
+fn object_is_not_released_before_what_was_deferred() needs { rust.Rust } {
+    let bells = rust.Bells.new()
+    defer bells.release()
+    let bell = rust.Bell.new()
+    let _ = bells.add(bell) // refused: view_escapes
+    bell.release() // refused: live_view
+}
+
+fn through_a_function_of_blood() -> str needs { rust.Rust } {
+    let own = text()
+    let notes = rust.Notes.new()
+    add_to(mut notes, own)
+    own = text() // refused: live_view
+    let all = notes.joined()
+    notes.release()
+    all
+}
+
+fn add_to(mut notes: rust.Notes, own: view str) needs { rust.Rust } { notes.add(own) }
+
+fn in_a_loop() -> str needs { rust.Rust } {
+    let notes = rust.Notes.new()
+    for i in 0..3u64 {
+        let own = "$i" // refused: live_view
+        notes.add(own) // refused: view_escapes
+    }
+    let all = notes.joined()
+    notes.release()
+    all
+}
+
+// ---- a cell, which Rust changes through a `&`
+
+fn pinned_text_is_not_changed() -> str needs { rust.Rust } {
+    let own = text()
+    let pins = rust.Pins.new()
+    let _ = pins.pin(own)
+    own = text() // refused: live_view
+    let all = pins.joined()
+    pins.release()
+    all
+}
+
+fn pinned_to_what_is_only_read(pins: rust.Pins, own: str) needs { rust.Rust } {
+    let _ = pins.pin(own) // refused: cannot_mutate_immutable_borrow
+}
+
+fn pinned_to_both() -> str needs { rust.Rust } {
+    let own = text()
+    let (one, two) = (rust.Pins.new(), rust.Pins.new())
+    rust.pin_both(mut one, mut two, own)
+    one.release()
+    own = text() // refused: live_view
+    let all = two.joined()
+    two.release()
+    all
+}
+
+fn swapped_text_is_not_changed() -> u64 needs { rust.Rust } {
+    let own = text()
+    let pins = rust.SharedPins.new()
+    let _ = pins.swap(own)
+    own = text() // refused: live_view
+    let len = if pins.last() is .Some(last) { last.len() } else { 0 }
+    pins.release()
+    len
+}
+
+// ---- a container of borrows, and a lifetime that outlives another
+
+fn text_in_a_set_is_not_changed() -> u64 needs { rust.Rust } {
+    let own = text()
+    let set = rust.TextSet.new()
+    let _ = set.insert(own)
+    own = text() // refused: live_view
+    let len = set.len()
+    set.release()
+    len
+}
+
+fn result_borrows_from_what_lives_longer() -> u64 needs { rust.Rust } {
+    let (one, two) = (text(), text())
+    let found = rust.longer_of(one, two)
+    two = text() // refused: live_view
+    found.len()
+}
+
+fn result_borrows_from_the_second() -> u64 needs { rust.Rust } {
+    let (one, two) = (text(), text())
+    let found = rust.second_of(one, two)
+    one = text()
+    two = text() // refused: live_view
+    found.len()
+}
+
+// ---- an object that is kept to be changed
+
+fn read_what_is_kept_to_be_changed() needs { rust.Rust } {
+    let bell = rust.Bell.new()
+    defer bell.release()
+    let tuners = rust.Tuners.new()
+    tuners.add(mut bell)
+    assert bell.rung() == 0 // refused: live_view
+    tuners.tune(1)
+    tuners.release()
+}
+
+fn keep_twice_to_be_changed() needs { rust.Rust } {
+    let bell = rust.Bell.new()
+    defer bell.release()
+    let tuners = rust.Tuners.new()
+    tuners.add(mut bell)
+    tuners.add(mut bell) // refused: live_view
+    tuners.release()
+}

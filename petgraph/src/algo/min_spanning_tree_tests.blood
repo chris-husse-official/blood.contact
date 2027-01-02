@@ -41,7 +41,7 @@ test "src/algo/min_spanning_tree.rs - algo::min_spanning_tree::min_spanning_tree
         // | 1     | 1
         // \------ e
 
-        let edge_weight_vec = mst.edge_weights_()
+        let edge_weight_vec = [weight for weight in mst.edge_weights()]
         // Differs: floats have an order of their own, so no `partial_cmp`.
         edge_weight_vec.sort()
         assert edge_weight_vec == [1.0, 1.0, 1.0, 2.0, 4.0]
@@ -89,7 +89,7 @@ test "src/algo/min_spanning_tree.rs - algo::min_spanning_tree::min_spanning_tree
         // | 1     | 1
         // \------ e
 
-        let edge_weight_vec = mst.edge_weights_()
+        let edge_weight_vec = [weight for weight in mst.edge_weights()]
         // Differs: floats have an order of their own, so no `partial_cmp`.
         edge_weight_vec.sort()
         assert edge_weight_vec == [1.0, 1.0, 1.0, 2.0, 4.0]

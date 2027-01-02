@@ -43,7 +43,8 @@ fn maps_and_their_iterators() {
     );
     let names =
         ["Counts::clear", "Counts::duplicate", "Counts::eq", "Counts::keys", "Counts::len", "Counts::new"];
-    let of_names = ["Names::default", "Names::duplicate", "Names::next", "get", "same"];
+    let of_names =
+        ["Names::default", "Names::duplicate", "Names::next", "Names::to_debug", "get", "same"];
     assert_eq!(functions(&view), [&names[..], &of_names].concat());
     let types = view["types"].list();
     assert_eq!((types.len(), types[0]["kind"].str(), types[1]["kind"].str()), (2, "object", "object"));
@@ -70,9 +71,19 @@ fn borrows_in_a_collection() {
     assert_eq!(borrows("words"), Json::parse(r#"[[{"param": 0}]]"#));
     assert_eq!(borrows("iter"), Json::parse(r#"[[{"param": 0}], [{"param": 0, "lifetime": 0}]]"#));
     assert_eq!(borrows("next"), Json::parse(r#"[[{"param": 0, "lifetime": 1}]]"#));
-    refused(
-        "#[blood::expose(methods = [])] pub type Words<'t> = std::collections::BTreeSet<&'t str>;
+    // The set keeps the text, so Blood keeps its owner for the set.
+    let view = self::view(
+        "#[blood::expose(methods = [insert])] pub type Words<'t> = std::collections::BTreeSet<&'t str>;
          #[blood::visible] pub fn add<'t>(words: &mut Words<'t>, word: &'t str) { words.insert(word); }",
+    );
+    let keeps = Json::parse(r#"[{"param": 0, "lifetime": 0, "from": [{"param": 1}]}]"#);
+    for name in ["add", "insert"] {
+        assert_eq!(view["functions"].find("name", name)["keeps"], keeps, "{name}");
+    }
+    // Two lists can share this one, and Blood would know about one of them only.
+    refused(
+        "#[blood::expose(methods = [])] pub type Words<'t> = std::rc::Rc<std::cell::RefCell<Vec<&'t str>>>;
+         #[blood::visible] pub fn add<'t>(words: &mut Words<'t>, word: &'t str) { words.borrow_mut().push(word); }",
         &["`add`", "links `words` and `word`"],
     );
 }
@@ -91,10 +102,17 @@ fn iterators_without_a_name() {
     let borrows = |name| view["functions"].find("name", name)["borrows"].clone();
     assert_eq!(borrows("longer"), Json::parse(r#"[[{"param": 0}]]"#));
     assert_eq!(borrows("next"), Json::parse(r#"[[{"param": 0, "lifetime": 0}]]"#));
-    refused(
-        "#[blood::visible] pub fn f(text: &str) -> impl Iterator<Item = &str> { text.split(' ') }",
-        &["`f`", "has no name", "Box<dyn Iterator", "#[blood::expose] pub type"],
+    // Without one of the crate's, the driver makes a name.
+    let view = self::view(
+        "#[blood::visible] pub fn words(text: &str) -> impl Iterator<Item = &str> { text.split(' ') }
+         #[blood::visible] pub fn back(text: &str) -> std::iter::Rev<std::str::Chars<'_>> { text.chars().rev() }",
     );
+    let all: Vec<_> = functions(&view);
+    for name in ["Rust.GivenWords::next", "Rust.GivenBack::next"] {
+        assert!(all.contains(&name.into()), "no {name} in {all:?}");
+    }
+    let borrows = |name| view["functions"].find("name", name)["borrows"].clone();
+    assert_eq!(borrows("words"), Json::parse(r#"[[{"param": 0}]]"#));
     refused(
         "#[blood::expose] pub type Bytes<'a> = Box<dyn Iterator<Item = &'a mut u8> + 'a>;
          #[blood::visible] pub fn f(bytes: &mut [u8]) -> Bytes<'_> { Box::new(bytes.iter_mut()) }",
@@ -223,7 +241,7 @@ fn aliases_that_cannot_be_exposed() {
         "pub struct Few<const N: usize>([u8; N]); #[blood::expose] pub type All<const N: usize> = Few<N>;",
         &["`All`", "a constant as a parameter"],
     );
-    refused("#[blood::expose] pub type Byte = u8;", &["`Byte`", "struct or enum"]);
+    refused("#[blood::expose] pub type Byte = u8;", &["`Byte`", "struct, enum or union"]);
     refused("#[blood::expose] pub type Bytes = Vec<u8>;", &["`Bytes`", "crosses", "as it is"]);
     refused("#[blood::expose] pub type Name = String;", &["`Name`", "crosses", "as it is"]);
     let set = "std::collections::BTreeSet<String>";

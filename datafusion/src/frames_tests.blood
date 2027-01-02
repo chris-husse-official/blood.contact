@@ -70,7 +70,8 @@ test "aggregate and join" {
         let all = try twice.duplicate().count()
         let each = twice.distinct()?.count()?
         assert all? == 10 && each == 5
-        datafusion.register_view(ctx, "dear", sales(ctx)?.filter(datafusion.ident("price").gt(datafusion.lit(.Float(2.0))))?)?
+        let dear = sales(ctx)?.filter(datafusion.ident("price").gt(datafusion.lit(.Float(2.0))))?
+        assert !was_there(ctx.register_table(datafusion.TableName { name: "dear" }, dear.into_view())?)
         assert show(ctx, "SELECT count(*) AS n FROM dear")? == "+---+\n| n |\n+---+\n| 2 |\n+---+"
     }
 }
@@ -126,7 +127,7 @@ test "many queries at once, over a large table" {
         let ctx = datafusion.SessionContext.new_with_config(datafusion.SessionConfig.new().with_target_partitions(4).with_batch_size(1000))
         defer ctx.release()
         let n = 100_000i64
-        datafusion.register_batch(ctx, "big", datafusion.record_batch([("i", .Int([.Some(i) for i in 0i64..n])), ("k", .Int([.Some(i % 7) for i in 0i64..n]))])?)?
+        let _ = was_there(ctx.register_batch(datafusion.TableName { name: "big" }, datafusion.record_batch([("i", .Int([.Some(i) for i in 0i64..n])), ("k", .Int([.Some(i % 7) for i in 0i64..n]))])?)?)
         datafusion.register_udf(ctx, "half", [.Int], .Int, .Immutable, (), { _, move columns =>
             if columns[0] is .Int(all) { .Ok(.Int([if x is .Some(y) { .Some(y / 2) } else { .None } for x in all])) } else { .Err("half takes an int") }
         })

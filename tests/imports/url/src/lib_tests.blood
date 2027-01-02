@@ -29,7 +29,7 @@ priv fn lib_domain_origin(move origin: url.Origin) -> Option<(str, str, u16)> ne
             opaque.release()
             .None
         }
-        .Tuple(scheme, host, port) => match host.variant() {
+        .Tuple(scheme, host, port) => match host {
             .Domain(domain) => .Some((scheme, domain, port))
             .Ipv4(_) => .None
             .Ipv6(_) => .None
@@ -518,7 +518,7 @@ test "src/lib.rs - Url::set_host (line 1995)" { provide { url.Rust } {
 test "src/lib.rs - Url::set_ip_host (line 2135)" { provide { url.Rust } {
     let u = url.Url.parse("http://example.com")?
     defer u.release()
-    let _ = u.set_ip_host(url.IpAddr.from_str("127.0.0.1")?)
+    let _ = u.set_ip_host(std.sys.IpAddr.parse("127.0.0.1")?)
     assert u.host_str() is .Some("127.0.0.1")
     assert u.as_str() == "http://127.0.0.1/"
 } }
@@ -526,7 +526,7 @@ test "src/lib.rs - Url::set_ip_host (line 2135)" { provide { url.Rust } {
 test "src/lib.rs - Url::set_ip_host (line 2150)" { provide { url.Rust } {
     let u = url.Url.parse("mailto:rms@example.com")?
     defer u.release()
-    let result = u.set_ip_host(url.IpAddr.from_str("127.0.0.1")?)
+    let result = u.set_ip_host(std.sys.IpAddr.parse("127.0.0.1")?)
 
     assert u.as_str() == "mailto:rms@example.com"
     assert result is .Err(_)
@@ -629,7 +629,7 @@ test "src/lib.rs - Url::to_file_path (line 2700)" { provide { url.Rust } {
     let u = url.Url.parse("file:///etc/passwd")?
     defer u.release()
     match u.to_file_path() {
-        .Ok(path) => path.release()
+        .Ok(_) => {}
         .Err(_) => {}
     }
 } }

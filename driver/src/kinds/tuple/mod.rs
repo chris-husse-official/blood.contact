@@ -1,4 +1,4 @@
-//! `(A, B)` up to four parts.
+//! `(A, B)` up to twelve parts.
 
 pub mod make;
 pub mod runtime;

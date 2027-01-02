@@ -1,0 +1,43 @@
+/// Structs that borrow and whose fields are all public. Items of `rust/bridge/src/lend/open.rs`.
+namespace rust_tests.lend
+
+test "a struct that borrows is made from its field" {
+    provide { rust.Rust } {
+        let text = "a\"b"
+        let quoted = rust.Quoted.new(text)
+        assert quoted.f0() == "a\"b" && quoted.written() == "\"a\\\"b\""
+        quoted.release()
+        let pen = rust.open_pen(2)
+        defer pen.release()
+        assert pen.write_str("x") == "xx"
+        assert pen.write_quoted(rust.Quoted.new("x")) == "\"x\"\"x\""
+    }
+}
+
+test "a struct that borrows from several" {
+    provide { rust.Rust } {
+        let book = rust.OpenBook.new("Momo")
+        defer book.release()
+        let pages: [u32] = [3, 5, 8]
+        let place = rust.OpenPlace.new(book, .Some("dog-eared"), pages, 1, rust.Quoted.new("time"))
+        assert place.page() == .Some(5) && place.note() == .Some("dog-eared")
+        assert place.pages().len() == 3 && place.pages()[2] == 8
+        assert place.quoted().f0() == "time"
+        // The crate has a method with that name.
+        assert place.at() == 2
+        assert place.book().title() == "Momo"
+        let same = place.into_book()
+        assert same.title() == "Momo" && book.read() == 2
+        let none = rust.OpenPlace.new(book, .None, [], 0, rust.Quoted.new(""))
+        defer none.release()
+        assert none.page() is .None && none.note() is .None
+    }
+}
+
+test "a struct that borrows and is copied" {
+    provide { rust.Rust } {
+        let pair = rust.OpenPair.new("left", "right")
+        let same = pair
+        assert pair.left() == "left" && same.right() == "right"
+    }
+}

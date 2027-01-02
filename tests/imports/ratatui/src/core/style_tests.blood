@@ -229,3 +229,79 @@ test "ratatui_core::style::tests::from_color_color" { provide { ratatui.Rust } {
 test "ratatui_core::style::tests::from_modifier" { provide { ratatui.Rust } {
     assert ratatui.prelude.Style.from_modifier(ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("ITALIC"))).eq(ratatui.prelude.Style.new().add_modifier(ratatui_tests.rstyle_modifier("BOLD")).add_modifier(ratatui_tests.rstyle_modifier("ITALIC")))
 } }
+
+test "ratatui_core::style::tests::debug" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.prelude.Style, str)> = [
+        (ratatui.prelude.Style.new(), "Style::new()"),
+        (ratatui.prelude.Style.default(), "Style::new()"),
+        (ratatui.prelude.Style.new().red(), "Style::new().red()"),
+        (ratatui.prelude.Style.new().on_blue(), "Style::new().on_blue()"),
+        (ratatui.prelude.Style.new().bold(), "Style::new().bold()"),
+        (ratatui.prelude.Style.new().not_italic(), "Style::new().not_italic()"),
+        (ratatui.prelude.Style.new().red().on_blue().bold().italic().not_dim().not_hidden(), "Style::new().red().on_blue().bold().italic().not_dim().not_hidden()"),
+    ]
+    for (style, expected) in cases { assert style.to_debug() == expected }
+} }
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui-core/src/style.rs - style::Style::from (line 625)" { provide { ratatui.Rust } {
+    // add bold and italic, remove dim
+    let _ = ratatui.prelude.Style.from_modifier_modifier((ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("ITALIC")), ratatui_tests.rstyle_modifier("DIM")))
+} }
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui-core/src/style.rs - style::Style::from (line 645)" { provide { ratatui.Rust } {
+    // red foreground, add bold and italic
+    let _ = ratatui.prelude.Style.from_color_modifier((.Red, ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("ITALIC"))))
+} }
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui-core/src/style.rs - style::Style::from (line 663)" { provide { ratatui.Rust } {
+    // red foreground, blue background, add bold and italic
+    let _ = ratatui.prelude.Style.from_color_color_modifier((.Red, .Blue, ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("ITALIC"))))
+} }
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui-core/src/style.rs - style::Style::from (line 680)" { provide { ratatui.Rust } {
+    // red foreground, blue background, add bold and italic, remove dim
+    let _ = ratatui.prelude.Style.from_color_color_modifier_modifier((.Red, .Blue, ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("ITALIC")), ratatui_tests.rstyle_modifier("DIM")))
+} }
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui_core::style::tests::from_color_color_modifier" { provide { ratatui.Rust } {
+    assert ratatui.prelude.Style.from_color_color_modifier((.Red, .Blue, ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("ITALIC")))).eq(ratatui.prelude.Style.new().fg(.Red).bg(.Blue).add_modifier(ratatui_tests.rstyle_modifier("BOLD")).add_modifier(ratatui_tests.rstyle_modifier("ITALIC")))
+} }
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui_core::style::tests::from_color_color_modifier_modifier" { provide { ratatui.Rust } {
+    assert ratatui.prelude.Style.from_color_color_modifier_modifier((.Red, .Blue, ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("ITALIC")), ratatui_tests.rstyle_modifier("DIM"))).eq(ratatui.prelude.Style.new().fg(.Red).bg(.Blue).add_modifier(ratatui_tests.rstyle_modifier("BOLD")).add_modifier(ratatui_tests.rstyle_modifier("ITALIC")).remove_modifier(ratatui_tests.rstyle_modifier("DIM")))
+} }
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui_core::style::tests::from_color_modifier" { provide { ratatui.Rust } {
+    assert ratatui.prelude.Style.from_color_modifier((.Red, ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("ITALIC")))).eq(ratatui.prelude.Style.new().fg(.Red).add_modifier(ratatui_tests.rstyle_modifier("BOLD")).add_modifier(ratatui_tests.rstyle_modifier("ITALIC")))
+} }
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui_core::style::tests::from_modifier_modifier" { provide { ratatui.Rust } {
+    assert ratatui.prelude.Style.from_modifier_modifier((ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("ITALIC")), ratatui_tests.rstyle_modifier("DIM"))).eq(ratatui.prelude.Style.new().add_modifier(ratatui_tests.rstyle_modifier("BOLD")).add_modifier(ratatui_tests.rstyle_modifier("ITALIC")).remove_modifier(ratatui_tests.rstyle_modifier("DIM")))
+} }
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui_core::style::tests::modifier_debug" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.prelude.Modifier, str)> = [
+        (ratatui.prelude.Modifier.empty(), "NONE"),
+        (ratatui_tests.rstyle_modifier("BOLD"), "BOLD"),
+        (ratatui_tests.rstyle_modifier("DIM"), "DIM"),
+        (ratatui_tests.rstyle_modifier("ITALIC"), "ITALIC"),
+        (ratatui_tests.rstyle_modifier("UNDERLINED"), "UNDERLINED"),
+        (ratatui_tests.rstyle_modifier("SLOW_BLINK"), "SLOW_BLINK"),
+        (ratatui_tests.rstyle_modifier("RAPID_BLINK"), "RAPID_BLINK"),
+        (ratatui_tests.rstyle_modifier("REVERSED"), "REVERSED"),
+        (ratatui_tests.rstyle_modifier("HIDDEN"), "HIDDEN"),
+        (ratatui_tests.rstyle_modifier("CROSSED_OUT"), "CROSSED_OUT"),
+        (ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("DIM")), "BOLD | DIM"),
+        (ratatui.prelude.Modifier.all(), "BOLD | DIM | ITALIC | UNDERLINED | SLOW_BLINK | RAPID_BLINK | REVERSED | HIDDEN | CROSSED_OUT"),
+    ]
+    for (modifier, expected) in cases { assert modifier.to_debug() == expected }
+} }

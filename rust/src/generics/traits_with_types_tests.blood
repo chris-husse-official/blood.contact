@@ -1,0 +1,129 @@
+/// Traits of Rust with type parameters: `impl rust.Weighs<str, Load3> for Scales`.
+namespace rust_tests.generics
+
+@derive(std.Eq)
+struct Load3 { grams: u64, to: str, stamps: [u64; 9] }
+
+fn load3(grams: u64, to: str) -> Load3 { Load3 { grams, to: to.clone(), stamps: [grams; 9] } }
+
+@derive(std.Eq)
+struct Scales { factor: u64, asked: Vec<str> }
+
+impl rust.Weighs<str, Load3> for Scales {
+    fn weight(this: Self, key: view str, value: view Load3) -> u64 { this.factor * value.grams + key.len() + value.stamps[8] - value.grams }
+    fn cut(mut this: Self, key: view str, move value: Load3, most: u64) -> std.Option<Load3> {
+        this.asked.push(key.to_owned())
+        if key == "none" { .None } else { .Some(Load3 { grams: most / this.factor, to: value.to.clone(), stamps: value.stamps }) }
+    }
+}
+
+/// For other values, in place and as numbers. One type has one `impl`.
+struct Bytes2 { factor: u64 }
+
+impl rust.Weighs<u32, u8> for Bytes2 {
+    fn weight(this: Self, key: view u32, value: view u8) -> u64 { this.factor * key.to_u64() + value.to_u64() }
+    fn cut(mut this: Self, key: view u32, move value: u8, most: u64) -> std.Option<u8> { if value > 9 { .Some(9) } else { .None } }
+}
+
+fn scales(factor: u64) -> Scales { Scales { factor, asked: [] } }
+
+test "a trait with the types of other parameters" {
+    provide { rust.Rust } {
+        assert rust.heaviest<str, Load3, Scales>(scales(2), [("a", load3(3, "x")), ("b", load3(7, "y")), ("c", load3(5, "z"))]) == .Some("b")
+        assert rust.heaviest<str, Load3, Scales>(scales(2), []) is .None
+        assert rust.heaviest<u32, u8, Bytes2>(Bytes2 { factor: 2 }, [(3, 250), (200, 1)]) == .Some(200)
+        assert rust.weight_of<Scales, Load3, str>(scales(3), load3(5, "x"), "four") == 19
+        assert rust.weight_of<Bytes2, u8, u32>(Bytes2 { factor: 3 }, 5, 100) == 305
+    }
+}
+
+test "a container asks a value about the others" {
+    provide { rust.Rust } {
+        // needs threads
+        let scale = rust.ScaleOf.with_weigher<str, Load3, Scales>(20, scales(2))
+        defer scale.release()
+        assert scale.put("a", load3(4, "Oslo")) && scale.put("heavy", load3(100, "Rome")) && !scale.put("none", load3(100, "Bonn"))
+        assert scale.total_elsewhere() == scale.total()
+        let assert .Some(cut) = scale.get("heavy")
+        assert cut.grams == 10 && cut.to == "Rome"
+    }
+}
+
+test "what a type gives by a trait that asks for the trait of blood" {
+    provide { rust.Rust } {
+        let scale = rust.ScaleOf.with_weigher<u32, u8, Bytes2>(1000, Bytes2 { factor: 2 })
+        defer scale.release()
+        assert scale.put(3, 4) && scale.total() == 10
+        let assert .Some(held) = scale.hold(3)
+        assert held.deref() == 4
+        held.deref_mut().with({ mut v => { v += 5 } })
+        assert held.deref() == 9
+        held.release()
+        assert scale.total() == 15
+    }
+}
+
+/// Has to be ended, and is larger than what Rust has room for.
+@derive(std.Ends)
+struct Crate9 { load: [u64; 12], coupon: rust.Coupon }
+
+struct Lift { most: u64 }
+
+impl rust.Weighs<u64, Crate9> for Lift {
+    fn weight(this: Self, key: view u64, value: view Crate9) -> u64 { key + value.load[11] }
+    fn cut(mut this: Self, key: view u64, move value: Crate9, most: u64) -> std.Option<Crate9> {
+        let Crate9 { load: _, coupon } = move value
+        if key > 100 { std.Ends.end(move coupon); .None } else { .Some(Crate9 { load: [1; 12], coupon: move coupon }) }
+    }
+}
+
+test "values that a trait takes end once" {
+    provide { rust.Rust } {
+        let ticks = rust.Ticks.new()
+        let scale = rust.ScaleOf.with_weigher<u64, Crate9, Lift>(50, Lift { most: 1 })
+        assert scale.put(1, Crate9 { load: [7; 12], coupon: rust.Coupon.new(ticks, 1) })
+        assert scale.put(2, Crate9 { load: [70; 12], coupon: rust.Coupon.new(ticks, 2) })
+        assert !scale.put(200, Crate9 { load: [70; 12], coupon: rust.Coupon.new(ticks, 3) })
+        assert ticks.alive() == 2 && scale.total() == 1 + 7 + 2 + 1
+        scale.release()
+        assert ticks.alive() == 0
+        ticks.release()
+    }
+}
+
+@derive(std.Eq)
+struct Rope2 { pieces: Vec<str> }
+
+impl rust.Joins<Rope2> for Rope2 {
+    fn join(move this: Self, move other: Rope2) -> Self {
+        let pieces = this.pieces.clone()
+        pieces.append_cloned(other.pieces)
+        Rope2 { pieces }
+    }
+    fn part(this: Self, of: view Rope2) -> std.Result<Rope2, str> { if of.pieces.is_empty() { .Err("no piece") } else { .Ok(Rope2 { pieces: of.pieces.clone() }) } }
+}
+
+test "a trait for values of one type with each other" {
+    provide { rust.Rust } {
+        assert rust.join_all<Rope2>([Rope2 { pieces: ["a"] }, Rope2 { pieces: ["b", "c"] }]) == .Some(Rope2 { pieces: ["a", "b", "c"] })
+        assert rust.join_parts<Rope2, Rope2>(Rope2 { pieces: ["a"] }, [Rope2 { pieces: ["b"] }, Rope2 { pieces: ["c"] }])? == Rope2 { pieces: ["a", "b", "c"] }
+        let said = try { rust.join_parts<Rope2, Rope2>(Rope2 { pieces: [] }, [Rope2 { pieces: [] }])?; "" } catch { rust.Message { message } => message }
+        assert said == "no piece"
+    }
+}
+
+@derive(std.Copy, std.Eq)
+struct Square { x: i32, y: i32 }
+
+struct Hop { dx: i32, dy: i32 }
+
+impl rust.Strides<Square> for Hop {
+    fn beside(this: Self, move place: Square, by: i32) -> Square { Square { x: place.x + this.dx * by, y: place.y + this.dy * by } }
+}
+
+test "a trait with a parameter that is copied" {
+    provide { rust.Rust } {
+        assert rust.walk_strides<Square, Hop>([Hop { dx: 1, dy: 0 }, Hop { dx: 0, dy: 2 }, Hop { dx: -1, dy: -2 }], Square { x: 0, y: 0 })
+            == [Square { x: 0, y: 0 }, Square { x: 1, y: 0 }, Square { x: 1, y: 2 }]
+    }
+}

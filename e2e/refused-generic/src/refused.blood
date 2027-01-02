@@ -392,7 +392,7 @@ fn conn_seen_after_its_place_was_set(mut queue: generic.Queue<generic.Conn>, mov
 }
 
 fn conns_are_not_copied(move conn: generic.Conn) needs { generic.Rust } {
-    generic.repeated(move conn, 3).release() // refused: type_argument
+    generic.repeated(move conn, 3).release() // refused: trait_impl
 }
 
 fn object_of_one_thread() needs { generic.Rust } {

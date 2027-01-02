@@ -1,0 +1,12 @@
+namespace bevy_port
+
+/// What a program writes that runs `run`, which ends with a panic of Rust's.
+fn panicked(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("still running") ?? ()
+    }?
+    std.test.assert_msg(std.sys.wait_exit(status) is .Code(code) && code == 101, "status $status: $said")
+    std.test.assert_msg(said.contains("panicked at") && !said.contains("still running"), said)
+    said
+}

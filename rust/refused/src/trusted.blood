@@ -1,0 +1,29 @@
+/// What Blood must refuse around what Rust calls `unsafe`: items of `rust/bridge/src/trusted.rs`.
+namespace refused_rust.trusted
+
+fn a_name_without_a_promise(row: rust.TrustedRow) -> u64 needs { rust.Rust } {
+    row.name(7).len() // refused: service_wiring
+}
+
+fn an_operation_without_one(row: rust.TrustedRow) -> u64 needs { rust.Rust } {
+    let started = row.start_later(7) // refused: service_wiring
+    started.wait()
+}
+
+fn a_static_without_one() needs { rust.Rust } {
+    rust.set_TRUSTED_COUNT(1) // refused: service_wiring
+}
+
+fn a_name_that_outlives_its_row() -> u64 needs { rust.Rust, std.Unsafe } {
+    let row = rust.TrustedRow.new(["one".clone()])
+    let name = row.name(0)
+    row.release() // refused: live_view
+    name.len()
+}
+
+fn two_that_change(mut row: rust.TrustedRow) needs { rust.Rust, std.Unsafe } {
+    let one = row.spot(0)
+    let two = row.spot(0) // refused: live_view
+    one.set(1)
+    two.set(2)
+}

@@ -1,7 +1,9 @@
 //! The type parameters of a function or a container by name: in the view, in a call, and in a message.
 
+use super::bounds::{GIVEN, OWN_IMPL};
 use super::stand::{MODULE, STANDS, parameter, path};
 use super::{Needs, Parameter, WORDS};
+use crate::kinds::{apart, closure::waits, own_trait};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, GenericArgsRef, Ty, TyCtxt};
 use rustc_span::{Symbol, sym};
@@ -22,13 +24,15 @@ pub fn new_in<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>, count: usize) -> BTreeSet<u
     parts.filter_map(|ty| parameter(tcx, ty)).filter(|p| *p >= count).collect()
 }
 
-/// The names of the type parameters that `item` has itself and for which `args` has new ones, after the first `count`.
+/// The names of the type parameters that `item` has itself and for which `args` has new ones, after those in `scope`. No two
+/// are the same: of `fn put<U>(..)` of a type with a `U`, Blood's is a `U2`.
 pub fn new_parameters<'tcx>(
     tcx: TyCtxt<'tcx>,
     item: DefId,
     args: GenericArgsRef<'tcx>,
-    count: usize,
+    scope: &[Symbol],
 ) -> Vec<Symbol> {
+    let count = scope.len();
     let mut found: BTreeMap<usize, Symbol> = BTreeMap::new();
     for p in &tcx.generics_of(item).own_params {
         let Some(ty) = args[p.index as usize].as_type() else { continue };
@@ -39,18 +43,32 @@ pub fn new_parameters<'tcx>(
             let name = match p.kind {
                 ty::GenericParamDefKind::Type { synthetic: false, .. } if is_itself => p.name,
                 _ if is_itself => Symbol::intern(&format!("T{}", p.index)),
+                _ if waits::is_open(tcx, item, p.index) => sym::Output,
                 _ => Symbol::intern(&format!("T{part}")),
             };
             found.entry(part).or_insert(name);
         }
     }
-    found.into_values().collect()
+    let mut names: Vec<Symbol> = Vec::new();
+    for name in found.values() {
+        // A name that a later one has by itself stays free for that.
+        let is_taken = |new: Symbol| {
+            scope.contains(&new) || names.contains(&new) || new != *name && found.values().any(|own| *own == new)
+        };
+        let others = (2..).map(|n| Symbol::intern(&format!("{name}{n}")));
+        names.push(std::iter::once(*name).chain(others).find(|new| !is_taken(*new)).expect("there is always one more"));
+    }
+    names
 }
 
 /// `K: hash, V: ..` as the parameters of a type or a function.
 pub fn named(names: &[Symbol], needs: &Needs) -> Vec<Parameter> {
     let of = |p: usize| {
-        let mut all: BTreeSet<_> = needs.iter().filter(|(q, _)| *q == p).map(|(_, name)| *name).collect();
+        let own = needs.iter().filter(|(q, _)| *q == p);
+        let mut all: BTreeSet<_> = own.map(|(_, name)| own_trait::need::with_names(name, names)).collect();
+        all.remove(OWN_IMPL);
+        all.remove(GIVEN);
+        all.remove(apart::NEED);
         if all.contains("ord") {
             all.remove("partial_ord");
         }
@@ -59,7 +77,14 @@ pub fn named(names: &[Symbol], needs: &Needs) -> Vec<Parameter> {
     names
         .iter()
         .enumerate()
-        .map(|(p, name)| Parameter { name: name.to_string(), needs: of(p), is_exact: false })
+        .map(|(p, name)| Parameter {
+            name: name.to_string(),
+            needs: of(p),
+            is_exact: false,
+            is_apart: needs.contains(&(p, apart::NEED)),
+            is_never_exact: needs.contains(&(p, OWN_IMPL)),
+            is_given: needs.contains(&(p, GIVEN)),
+        })
         .collect()
 }
 

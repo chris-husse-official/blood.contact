@@ -178,19 +178,15 @@ impl upstream::World for World {
     }
 }
 
-/// `typst::compile`. By hand: other-instances (the kind of document).
+/// `typst::compile`: the document and the warnings. By hand: other-instances (the kind of document).
 #[cfg_attr(blood, blood::visible)]
-pub fn compile(world: &World) -> Result<Document, Problems> {
+pub fn compile(world: &World) -> Result<(Document, Vec<diagnostics::Diagnostic>), Problems> {
     let compiled = upstream::compile::<Document>(world);
-    let problems = |errors: Vec<_>| Problems { errors, warnings: diagnostics::all(world, &compiled.warnings) };
-    compiled.output.map_err(|errors| problems(diagnostics::all(world, &errors)))
-}
-
-/// The warnings of a document that compiles or not. typst remembers what it has compiled, so asking after
-/// [`compile`] is cheap. By hand: object-beside-list.
-#[cfg_attr(blood, blood::visible)]
-pub fn warnings(world: &World) -> Vec<diagnostics::Diagnostic> {
-    diagnostics::all(world, &upstream::compile::<Document>(world).warnings)
+    let warnings = diagnostics::all(world, &compiled.warnings);
+    match compiled.output {
+        Ok(document) => Ok((document, warnings)),
+        Err(errors) => Err(Problems { errors: diagnostics::all(world, &errors), warnings }),
+    }
 }
 
 /// `comemo::evict`: forgets what no call has used for so many of these calls. typst keeps every result until then.

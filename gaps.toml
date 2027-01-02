@@ -4,65 +4,48 @@
 #   case      the smallest Rust and Blood that show it
 #   given_up  and `again`: why nobody works on it, and when that is worth another look
 
-[equivalent]
-what = "A lookup by another type of Blood than that of the keys, by the crate's own `Equivalent` or std's `Borrow` (`Pair { .. }` for a tuple)."
-needs = "`contains_key<Q: Hash + Equivalent<K>>` is shown with `Q = K` alone. A second type parameter with a relation to the first needs a trait of Blood's that says `equal to a K, and hashes like it`, and an erased value that calls it with a `K`."
-case = "Rust: `pub fn has<K, Q: Hash + Equivalent<K>>(map: &IndexMap<K, u64>, key: &Q) -> bool`. Blood: a `Pair` as key for a map with tuples as keys."
-
 [borsh]
-what = "Values of Blood in a format that isn't serde's: `borsh::to_vec(&map)` for a map that holds them."
-needs = "`BorshSerialize` and `BorshDeserialize` for a value of Blood in driver/src/erased.rs, as serde's traits are there. What it does for serde with a Blood type's `std.serde` plan could do this too: borsh is the fields in their order, without names."
-case = "Rust: `borsh::to_vec(&map)` with `IndexMap<K, V>` whose keys and values are Blood's."
+what = "A function that asks more of the values in a container than the container's type does: `borsh::to_vec(&map)` for an `IndexMap<K, V>`, which takes values without `BorshSerialize`, or `{:?}` of an iterator over values that need no `Debug`."
+needs = "The traits themselves are no gap: the bridge implements them for values of Blood, as conformance/formats/src/borsh_values.rs does. But a value brings what its container's type asks for (driver/src/subset/elements.rs), and a `pub type` of indexmap's with `K: BorshSerialize` would be closed to all others. The wrapper of such a function knows `K` and could say for the call what to ask instead, as `expect` does where Rust makes a value."
+case = "Rust: `pub fn save<K: BorshSerialize + Hash + Eq>(map: &IndexMap<K, u8>) -> Vec<u8>`, where `pub type IndexMap<K: Hash + Eq>` has no `BorshSerialize`."
 
 [functions-by-trait]
 what = "A function of the crate for all types that have a trait of its own, for a type with parameters: `dijkstra<G: IntoEdges>(graph: G, ..)` for `&DiGraph<N, E>`. The mark can pick such a type by now, `with = [kosaraju_scc(G = &DiGraph)]`, and petgraph's bridge has not been changed to it. By hand, a trait in the bridge with a method for each function."
-needs = "Work in petgraph/bridge: of nine algorithms that were tried, `kosaraju_scc`, `is_cyclic_directed`, `connected_components`, `astar` and `is_isomorphic` crossed as they are. `bellman_ford` needs a name for `Paths`, and `dijkstra` one for its map, whose hasher is of a crate that the bridge does not depend on. `toposort` and `has_path_connecting` take an `Option<&mut DfsSpace>`, which the driver refuses (driver/src/subset.rs). Such a parameter could be left out, as `None`."
-case = "Rust: `pub fn toposort<G: ..>(graph: G, space: Option<&mut DfsSpace<..>>) -> Result<..>`. Blood: `petgraph.toposort(graph)`."
+needs = "Work in petgraph/bridge: of nine algorithms that were tried, `kosaraju_scc`, `is_cyclic_directed`, `connected_components`, `astar` and `is_isomorphic` crossed as they are. `bellman_ford` needs a name for `Paths`, and `dijkstra` one for its map, whose hasher is of a crate that the bridge does not depend on. `toposort` and `has_path_connecting` take an `Option<&mut DfsSpace>`, which crosses since 2027-01-02, with a `toposort_without_space` for `None`."
+case = "Rust: `pub fn toposort<G: ..>(graph: G, space: Option<&mut DfsSpace<..>>) -> Result<..>`. Blood: `petgraph.toposort_without_space(graph)`."
 
 [other-instances]
-what = "A type parameter that could be several types, where the mark `with = [writer(D = TantivyDocument)]` does not help: the type is a tuple or an alias of its own, the bound has a lifetime (`V: Value<'a>`), the trait has the parameter (`a == b` with another hasher), or the result borrows from what the picked type borrows."
-needs = "`with` (driver/src/subset/chosen.rs) takes the name of a type, and `&` or `&mut` of it. Tuples need a grammar in driver/src/marks.rs. A picked borrow lives for the call, so a result cannot borrow from it: it would need a lifetime of its own (driver/src/borrows.rs). For operators, `traits = [PartialEq]` looks at one `impl` for each header (driver/src/subset/instances.rs), and this one fits for every `S2`."
-case = "Rust: `impl Memory { pub fn data<'a, T: 'static>(&self, store: impl Into<StoreContext<'a, T>>) -> &'a [u8] }`. Blood: `memory.data(context)`."
+what = "A type parameter that could be several types, where the mark `with = [writer(D = TantivyDocument)]` does not help: the bound has a lifetime that is not the one of an argument (`V: Value<'a>`), or the argument is a type that only Rust can write."
+needs = "The driver gives a picked borrow the lifetime that the bounds want (`tied` of driver/src/subset/fills.rs). A value that is no borrow itself and has a lifetime in its trait is not tried."
+case = "Rust: `Global::new(store: impl AsContextMut, ty: GlobalType, val: Val)`, whose `Val` has no form in Blood."
 
 [collect-borrows]
-what = "`collect` of an iterator whose items are borrows, where it can't be gone through one by one: rayon's `ParKeys`. By hand, as `cloned().collect()`."
-needs = "`Vec<&K>` is no list that Blood has. With `K: Clone` a copy of each would do: `collect` into `Vec<K>` where the items are `&K`, which needs a wrapper that says `cloned()` in between."
-case = "Rust: `map.par_keys().collect::<Vec<_>>()`. Blood: `map.par_keys().collect()`."
+what = "All items of an iterator at once, where they are objects: petgraph's edges, each with its two ends and its weight. By hand, as a list of tuples. A list of borrows, `Vec<&K>` or `Vec<(&K, &V)>`, is one of copies for Blood."
+needs = "Going through them one by one works, with a call for each part of each. A `map` with a closure that Rust keeps, or an exposed plain type with a `From` of the item, would do it in one."
+case = "Rust: `graph.edges(a).map(|e| (e.source(), e.target(), e.weight())).collect::<Vec<_>>()`. Blood: a loop over `graph.edges(a)`."
 
 [closure-in-type]
-what = "A type that holds the closure it was made with: `ExtractIf<'_, K, V, F>`. By hand, everything is taken out in one call."
-needs = "The closure's type needs a name, and `Box<dyn FnMut(&K, &mut V) -> bool + 'a>` is one that the driver takes. The crate's own method is generic over the closure (`extract_if<F>`), so a function by hand makes the box: the driver could choose the box for `F` where a `pub type` has the result with it."
-case = "Rust: `pub type Extract<'a, K, V> = map::ExtractIf<'a, K, V, Box<dyn FnMut(&K, &mut V) -> bool + 'a>>;`."
+what = "A type that holds a closure which captures, for the time of one call: `NodeFiltered::from_fn(graph, keep)`, and the algorithms that take it by a trait. By hand, with one function for each use."
+needs = "A closure of Blood's that captures cannot be stored. With a state it can: where a `pub type` has the type with a box for the closure (`ExtractIf<'a, K, V, Box<dyn FnMut(&K, &mut V) -> bool + 'a>>`), the crate's own function gives that. What takes the type is generic over a trait then: see `functions-by-trait`."
+case = "Rust: `connected_components(&EdgeFiltered::from_fn(&graph, |edge| edge.weight() > &limit))`."
 
-[borrowed-values]
-what = "A container of Blood's borrowed texts, as `IndexSet<&str>`: a type of its own for each such instance, filled by a function written by hand."
-needs = "A type parameter stands for an owned, `Storable` type of Blood. For `view str` the container would borrow from every text that is put into it, which Blood's `from` can say of the arguments of one call, but not of a call that changes the container."
-case = "Rust: `pub type Words<'t> = IndexSet<&'t str>;`. Blood: `indexmap.set_from<view str>(text.split_views(\" \"))`."
-
-[ends-and-clone]
-what = "A value of Blood that says how it ends (`std.Ends`, as one that counts its ends does) and can be copied by Rust: `SlotMap<CountDrop>::clone`."
-needs = "`Clone` for a value of Blood is `std.Clone`, which Blood gives by structure to types without an end of their own. A `linear` type that has both an `std.Ends` and a way to copy itself (`std.Ends.duplicate` is there, and asked only for types that are `Clone`) would need a trait that a user can implement, and the bound `T: Clone` shown as that one. An object of Rust that is `Clone` inside a container is the same case."
-case = "Rust: `pub fn twice<T: Clone>(value: &T) -> (T, T)`. Blood: a `linear struct Counted { drops: std.sync.Shared<Atomic<u64>> }` as `T`."
+[arrays-of-ends]
+what = "The values out of an array of a fixed length, `[T; 3]`, when each has to be ended: `into_inner` of an `ArrayVec` of values that count their ends."
+needs = "Blood has no way to take an array apart: `for x in move all` lends, there are no slice patterns, and no function can be generic over the length. `std.rust.values_of` does it for the source of a library, which knows the length. The checker and the loop have to learn `for x in move all` for an array, and `std.Ends` would need an impl for every length. See tasks/blood-issues/arrays-of-ends.md."
+case = "Rust: `fn three<T>(a: T, b: T, c: T) -> [T; 3]`. Blood: `for one in move rust.three(a, b, c) { std.Ends.end(move one) }`."
 
 [crate-serde]
-what = "Serde of a type of the crate: `serde_json::to_string(&map)`, and an object of Rust (a key) inside a value of Blood that Rust writes. By hand, one function for each type and direction."
-needs = "`T: Serialize` stands for a type of Blood, and an object has no `std.Serde`. An exposed type that is `Serialize` could have it, by a call of Rust that writes it into the same words and texts as Blood's values (driver/src/serde_bridge.rs). Traits of Blood are pure, and such a call is not."
-case = "Rust: `pub fn to_json<T: Serialize>(value: &T) -> String`. Blood: `to_json((key, 1))` with a `slotmap.DefaultKey`, and `to_json(map)`."
+what = "An object of Rust (a key) inside a value of Blood that Rust writes. For the object by itself the mark makes a function: `with = [to_json(T = Map)]`."
+needs = "`T: Serialize` stands for a type of Blood, and an object has no `std.Serde`. A call of Rust could write it into the same words and texts as Blood's values, but traits of Blood are pure, and such a call is not."
+case = "Rust: `pub fn to_json<T: Serialize>(value: &T) -> String`. Blood: `to_json((key, 1))` with a `slotmap.DefaultKey`."
 
 [crate-traits]
-what = "A type of Blood that has a trait of the crate's own, and functions with such a bound: a key type of one's own (`new_key_type!`), `K: Key`. By hand, a type in the bridge for each, and an alias of each generic type for each of them."
-needs = "A trait of the crate needs a counterpart in Blood, with a function of Blood for each of its methods, as serde's have. Where the crate's trait is `unsafe`, as `slotmap::Key` is, it has to be a type of Rust's in any case. `blood::visible` takes no `traits = [..]`, so the methods of such a trait on a type of the bridge are functions by hand, too."
+what = "A type of Blood with a trait of the crate's own that is `unsafe`, or has types or constants: a key type of one's own (`new_key_type!`), `K: Key`. By hand, a type in the bridge for each, and an alias of each generic type for each of them. Other traits are traits in Blood, with `blood::visible` or `blood::expose`."
+needs = "Nothing in Blood promises what an `unsafe` trait asks for, as `slotmap::Key` is, so it has to be a type of Rust's in any case. `blood::visible` takes no `traits = [..]`, so the methods of such a trait on a type of the bridge are functions by hand, too."
 case = "Rust: `pub type Slots<K: slotmap::Key, V> = slotmap::SlotMap<K, V>;`. Blood: `Slots.with_key<PlayerKey, str>()`."
 
-[unsafe-functions]
-what = "Functions that Rust calls `unsafe`, as `get_unchecked`."
-needs = "Nothing in Blood says that the caller has checked what the function asks for. A safe function around it in the bridge has to check it itself, and is then another function."
-case = "Rust: `pub unsafe fn get_unchecked(&self, key: K) -> &V`. Blood: `map.get_unchecked(key)`."
-given_up = "What Blood offers is that safe code causes no undefined behaviour. A checked wrapper is as slow as `get`, which crosses."
-again = "When Blood has a way to mark a call as unchecked, or a crate does not offer a safe function for the same."
-
 [lists-of-objects]
-what = "Slices of objects of Rust, `&[DefaultKey]` and `&[Page]`, and lists of tuples of them, `Vec<(Occur, Query)>`. A `Vec<Object>` crosses if it has a name: `pub type Exprs = Vec<Expr>`."
+what = "Lists of objects next to a value of a type parameter, `Vec<(DefaultKey, V)>`. `Vec<Object>`, `Vec<Object<T>>`, `&[Object]`, `&mut [Object]`, a pair of slices of keys and values, and `Vec<(Occur, Query)>` cross."
 needs = "An object is an address of a place of its size and alignment, which Blood does not see. A slice of them can be lent as `&[T]` of a type parameter is: a length, and a call (or a step known from the view) for each element, each a reference that borrows. For `Copy` objects, whose bytes Blood holds already, a copy of the list would do."
 case = "Rust: `pub fn keys_as_slice(&self) -> &[DefaultKey]`. Blood: `map.keys_as_slice()[0]`."
 
@@ -71,132 +54,42 @@ what = "`&mut` of an object in another thread, as a scoped thread of Rust's take
 needs = "A rule of Blood's, not of the bridge: a `fork` may not change what it captures, because nothing says that the one who lends waits. An object that borrows isn't `std.Portable` and goes through no `Channel` and into no `Mutex`. `scope` does wait for its forks, so a `mut` capture by one of them alone would be sound (blood-fork/compiler/check, `worker_violation`)."
 case = "Blood: `let iter = cache.iter()`, then `scope { fork { let _ = iter.next() }.join_ok() }`."
 
-[copy-lends]
-what = "A method of a `Copy` type of the crate that lends a part of it, as `ArrayString::as_str`. By hand, or `to_string`, which copies."
-needs = "The driver refuses it, because Blood holds a `Copy` object by its bytes and may lend a copy that ends with the call. The call could be given the place where the value is, if it has one, or the object be kept behind an address for types that lend (an option at `expose`)."
-case = "Rust: `#[derive(Clone, Copy)] pub struct Name([u8; 8])` with `fn as_str(&self) -> &str`. Blood: `name.as_str().len()`."
-
-[clone-from]
-what = "`a.clone_from(&b)`, which keeps the memory that `a` has. By hand."
-needs = "`Clone` of an exposed type is found without being asked for and gives `duplicate` alone (driver/src). `clone_from` could come with it, under the same bounds."
-case = "Rust: `pub type List<T> = Vec<T>` or any type with `Clone`. Blood: `a.duplicate_from(b)`."
-
-[deref-methods]
-what = "The methods of what a type of the crate derefs to, as `SmallVec::get`, which is the slice's. By hand, or `as_slice`, which lends all of it."
-needs = "`methods = [..]` and the notes know the methods of the type itself and of its traits (driver/src). Those of the type behind `Deref` could be asked for by name, as `methods = [get, first, last]`, with the borrow of the object itself."
-case = "Rust: a type with `Deref<Target = [T]>`. Blood: `list.get(0)`, `list.first()`."
-
-[debug-text]
-what = "`{:?}` of an object: `to_string` is there for `Display` alone. By hand."
-needs = "`to_debug` beside `to_string` for each exposed type with `Debug` (driver/src), which its text tests need, and a person who looks at a value."
-case = "Rust: `#[derive(Debug)]` on any exposed type. Blood: `regex.to_debug()`."
-
-[range-results]
-what = "A `Range<usize>` as a result, as `Match::range`. By hand, as a tuple of its start and its end."
-needs = "`Range<T>` of plain data is plain data with two fields, and could cross as a tuple, or as a type of Blood's std."
-case = "Rust: `pub fn range(&self) -> Range<usize>`. Blood: `m.range()`."
-
-[lists-of-texts]
-what = "A `&[String]` that Rust lends, as `RegexSet::patterns`. By hand, as a copy."
-needs = "A slice of texts can be lent as `&[T]` of a type parameter is: a length, and a call for each text, which borrows. Or the driver copies it, as it does for a `Cow`."
-case = "Rust: `pub fn patterns(&self) -> &[String]`. Blood: `set.patterns()[0]`."
-
-[hidden]
-what = "What a crate has for its own tests, and hides from its documentation: `Rope::assert_integrity`, `RopeBuilder::_append_chunk`."
-needs = "`blood::expose` leaves out what is `#[doc(hidden)]`, and that is right for a user of the crate. A mark could name what a bridge wants anyway: `blood::expose(hidden = [assert_integrity])`."
-case = "Rust: `#[blood::expose] pub use ropey::Rope;`. Blood: `rope.assert_integrity()`."
-
-[opaque-results]
-what = "A method of a generic type that gives an `impl Iterator` with values of its parameters in it: `ReadOnlyView::iter`, `keys` and `values`. By hand, with a struct around the box."
-needs = "The result has no name. An alias for the box, `pub type Iter<'a, K, V> = Box<dyn Iterator<Item = (&'a K, &'a V)> + 'a>`, gives one where `K` and `V` are types of Rust, but not where they are parameters: a function that returns it is refused, as if the alias were not there."
-case = "Rust: `impl<K, V> View<K, V> { pub fn keys(&self) -> impl Iterator<Item = &K> + '_ }`. Blood: `let keys = view.keys()`."
-
-[object-in-error]
-what = "A `Result` whose error is an object: `get_value_or_guard_async` and `get_ref_or_guard` give the guard to insert the value as the error. By hand, as an enum of the crate's or as two options."
-needs = "An object can't be the error of a function in Blood, since a failure has to be a value that a `catch` can drop. It could cross as `std.Result<T, Guard>`, a plain result, as the functions with an error of type `E` do."
-case = "Rust: `pub fn get(&mut self, key: &K) -> Result<&V, Guard<'_, K, V>>`. Blood: `match cache.get(key) { .Ok(v) => .., .Err(guard) => guard.insert(1) }`."
-
-[future-parameters]
-what = "A future as an argument: `get_or_insert_async(&key, async { .. })`. By hand, with a closure that the future calls."
-needs = "Blood has no value that is a future. A closure that Rust calls when the future is asked is one, if it may wait."
-case = "Rust: `pub async fn get_or<V>(with: impl Future<Output = V>) -> V`. Blood: `get_or({ => load(3) })`."
-
-[borrowed-operations]
-what = "The `start_` form of an `async` function whose result borrows from an argument, with `wait_timeout` and `cancel`. By hand, with the time limit in the bridge."
-needs = "An operation that borrows what its function was given. The driver says \"its result borrows from `cache`: only a result that owns its data outlives the call\"."
-case = "Rust: `pub async fn guard<'a>(cache: &'a Cache, key: &u64) -> Guard<'a>`. Blood: `let asked = cache.start_guard(1); if !asked.wait_timeout(ms) { asked.cancel() }`."
-
-[generic-data]
-what = "An enum or a struct of public data with a type parameter: `EntryAction<T> { Retain(T), Remove, .. }` as the answer of a closure, or as an error, `SendTimeoutError<T>`. By hand, as a plain enum beside an `Option<T>`."
-needs = "`pub type` with a parameter is refused for plain data: \"give it a private field, which makes it an object, or give the parameter a type\". A generic enum of Blood's with the same variants would do, since values of `T` cross in options and tuples already."
-case = "Rust: `pub enum Act<T> { Keep(T), Drop }` and `pub fn act<T>(f: impl FnOnce(u64) -> Act<T>) -> Option<T>`. Blood: `act({ n => .Keep(n) })`."
-
-[lent-generic-object]
-what = "A reference to an object that has type parameters, from a function or for a closure: `Linker<T>` methods that return `&mut Self`, a host function with `&mut Caller<'_, T>`."
-needs = "`need_result` in blood-fork/compiler/rustimport/render.blood refuses it, and `is_lent` in lent.blood leaves such types out: `T.Ref`, `T.Mut` and `T.Any` have no type parameters yet. They would take those of the object, with their bounds. A closure can take an object with a lifetime by value instead, which the bridge ends."
-case = "Rust: `pub type Table<K: Hash + Eq, V> = IndexMap<K, V>; pub fn same<K: Hash + Eq, V>(table: &Table<K, V>) -> &Table<K, V> { table }`. Blood: `same(table).len()`."
-
-[object-beside-list]
-what = "A tuple with an object and data of any size in it, as `(Document, Vec<Diagnostic>)`, also in a `Result`: two functions, or a struct that is an object."
-needs = "`result` in driver/src/subset.rs takes every tuple that is not plain for one that borrows, and refuses `Shape::Nested` in it. Nested data would need its buffer next to the object's."
-case = "Rust: `pub fn compile(text: &str) -> (Document, Vec<Diagnostic>)`, where `Document` is an object and `Diagnostic` has a `String`."
+[copy-changed]
+what = "A `Copy` type of the crate that is not all public data and that Rust lends as `&mut`, to a closure or as a parameter: Bevy's `Transform`. By hand, plain data in its place, copied in and out."
+needs = "Blood holds a `Copy` object by its bytes, so what Rust changes is a copy. The bytes would have to go back after the call, as the words of plain data that a closure gets do. See `type.copy_object.mut.closure.given` of features.toml."
+case = "Rust: `#[derive(Clone, Copy)] pub struct Bits { v: u64 }` and `pub fn change(f: impl FnMut(&mut Bits))`. Blood: `change({ mut bits => bits.grow() })`."
 
 [object-in-data]
-what = "A public struct that holds a type with private fields is an object as a whole, so Blood can neither read nor fill in its other fields: `WriteOptions { if_not_changed: Option<Metadata>, append: bool, .. }`."
+what = "A public struct that holds a type with private fields is an object as a whole. Blood reads and changes its public fields by methods, but it is no data: it has no literal, is not compared field by field, and a list of them is one of objects."
 needs = "`expose(as = Type)` with a type and two conversions by hand does it for values that are small enough to be copied. For a real object, a struct of Blood's that owns an object: the words of the others and a slot for it, as a tuple in a result has (driver/src/encode.rs), also in streams and in both directions."
-case = "Rust: `pub struct Options { pub append: bool, pub since: Option<Timestamp> }` with `Timestamp(jiff::Timestamp)`. Blood: `options.append = true`."
-
-[code-before-main]
-what = "Code of a crate that runs before `main` (`#[ctor]`, `inventory::submit!`, `linkme`): it is not in the program, so services that make themselves known that way are missing."
-needs = "A linker takes an object out of a static library only if something asks for a symbol in it, and nobody asks for these. rustc keeps them for its own programs with a list of all `#[used]` statics. `cargo blood build` could make one object of all that have an `.init_array`, or write such a list into the object of the wrappers."
-case = "Rust: `#[ctor::ctor(unsafe)] fn start() { READY.store(true, Relaxed) }` in a dependency. Blood: `ready()` is false. In `opendal` the bridge calls `install_default()` instead."
-
-[trait-objects]
-what = "`&dyn Trait` and `Box<dyn Trait>` for a trait of the crate's own, with a type that Blood has as an object: `searcher.search(&dyn Query, ..)`, `Box<dyn Query>` out of a `TermQuery`, `Arc<dyn TableProvider>`, `dyn Array`."
-needs = "`pub type Query = Box<dyn Query>` is an object already, so what is missing is the way into it: a constructor `from` for each exposed type that implements the trait, and a `&dyn Trait` parameter that takes a reference to any of them, one wrapper for each. Which types those are, rustc knows."
-case = "Rust: `pub trait Shape { fn area(&self) -> f64; } pub fn sum(all: &dyn Shape) -> f64`. Blood: `sum(square)`."
-
-[constants]
-what = "A `pub const` of a type that is an object, as tantivy's `TEXT` and `STRING`: a function by hand for each."
-needs = "`expose` on a constant could make a function without parameters that gives a new value of it each time."
-case = "Rust: `pub const TEXT: TextOptions = ..`. Blood: `schema.add_text_field(\"title\", tantivy.TEXT())`."
-
-[impls-for-std]
-what = "A trait of Rust's for a type of its own, with a type of the crate as its parameter: `text == rope`, `String::from(rope)`, `Cow::from(rope)`. By hand, as a method of the type."
-needs = "`traits = [..]` goes through the `impl`s for the exposed type and a borrow of it (driver/src/subset/instances.rs). These are `impl`s for a `str`, a `String` or a `Vec`, and a method on those can only be a free function for Blood."
-case = "Rust: `impl From<Rope> for String`. Blood: `ropey.string_from(rope)`."
-
-[closure-by-trait]
-what = "A closure for a parameter with a trait of the crate's own, which it has for every function: `re.replace(text, |caps: &Captures| ..)`, where `F: FnMut(&Captures) -> T` is a `Replacer`. By hand, with the closure's bound."
-needs = "The driver takes a parameter for a closure if its bound is `Fn`, `FnMut` or `FnOnce` (driver/src/subset/closures.rs). Here that is the bound of an `impl<F: FnMut(..)> Replacer for F`, and the mark would have to say it: `with = [replace(R = impl FnMut)]`."
-case = "Rust: `impl<F: FnMut(&str) -> String> Replacer for F {}`, `pub fn replace<R: Replacer>(r: R)`. Blood: `replace({ text => text.upper() })`."
+case = "Rust: `pub struct Options { pub append: bool, pub since: Option<Timestamp> }` with `Timestamp(jiff::Timestamp)`. Blood: `Options { append: true, since: .None }`; `options.set_append(true)` works."
 
 [iterator-parameters]
-what = "An iterator of Blood's as an argument. A list is given as a whole, so what an iterator does late, says about how many there are, or gives after its first `None` is lost. By hand, with a closure that gives the next one."
-needs = "An erased iterator of Rust's that calls `next` of Blood's, as an erased value does for `Eq` and `Hash`, and that ends with the call."
-case = "Rust: `pub fn take_two(all: impl Iterator<Item = u32>) -> u32`. Blood: an iterator that never ends."
-
-[borrowed-data]
-what = "A public struct that borrows can only be had from Rust: `NoExpand(text)`, a tuple struct with a `&str` in it. By hand, as an argument of its own."
-needs = "An object that borrows has the functions that the crate has for it, and none that fills in its fields. The driver could make one, `NoExpand.new(text)`, for a struct whose fields are all public."
-case = "Rust: `pub struct NoExpand<'s>(pub &'s str);`. Blood: `NoExpand.new(text)`."
-
-[errors-that-borrow]
-what = "An error that borrows from an argument: `try_push_str` gives the text back that did not fit. Blood gets what the error says."
-needs = "An error is a value of its own, since a `catch` can keep it for longer than the argument lives. It could hold a copy of the text."
-case = "Rust: `pub fn push<'a>(&mut self, text: &'a str) -> Result<(), Full<&'a str>>`. Blood: `text.push(other)` in a `catch`, with `error.element() == other`."
+what = "An iterator of Blood's that says how many there are, `size_hint`, and perhaps says it wrong, as an argument. By hand, with a closure that gives the next one and a number."
+needs = "An iterator that is asked one by one crosses: a box with a name, which the mark picks, `with = [fill(I = _), fill(I = Asked)]`. Its `new` takes a function for each method that the trait does not do itself, and `size_hint` is one that it does."
+case = "Rust: `pub fn room(all: impl IntoIterator<Item = u32>) -> usize { all.into_iter().size_hint().0 }`. Blood: an iterator that says 5 and gives 2."
 
 [own-type-in-bounds]
 what = "A type of Blood whose own field is a type of Rust's with the type itself as a parameter: `struct Link { next: Receiver<Link> }`, a channel that is sent through a channel."
 needs = "The bound of `Receiver<T>` asks for `T: std.Ends`, and whether `Link` has it is asked while `Link` is being looked at, before its `@derive` counts. It is the same without Rust: `struct Need<T: std.Show> { v: std.Vec<T> }` and `@derive(std.Show) struct Chain { next: Need<Chain> }` (blood-fork/compiler/check/types, the traits' evidence)."
 case = "Blood: `@derive(std.Ends) struct Link { next: crossbeam_channel.Receiver<Link> }`."
 
-[linked-lifetimes]
-what = "A method that keeps a borrow in `self` for the lifetime of the type: `fn recv<T>(&mut self, r: &'a Receiver<T>)` of `Select<'a>`. By hand, as an object that keeps a clone of each."
-needs = "The driver refuses it (\"the lifetime `'a` links `self` and `r`\"), since nothing in the signature that Blood sees says that `self` borrows from `r` after the call. Blood would need a way to add a borrow to an object that is there already."
-case = "Rust: `impl<'a> Names<'a> { pub fn add(&mut self, name: &'a Name) }`. Blood: `names.add(name)`, and `name` cannot end before `names`."
+[impls-for-std]
+what = "A trait of the crate for a type of std alone: `ExtendFromSlice<T> for Vec<T>`. By hand, as a function."
+needs = "`traits = [..]` on an exposed type gives what the trait does for that type, or for a type of std with that type as its parameter. Here no exposed type is in the `impl`, so there is no mark to name it."
+case = "Rust: `ExtendFromSlice::extend_from_slice(&mut vec, slice)`. Blood: `smallvec.trait_vec_extend_from_slice(slice)`."
 
-[types-of-rust]
-what = "A type of Rust's as an argument of a generic function of the crate: `never::<Instant>()`, where the result is known as `Clock`. By hand, one function for each type."
-needs = "A type parameter stands for a type of Blood. An object as an argument has no way into Rust's generic code, which would have to be made for that type when the bridge is built."
-case = "Rust: `pub type Clock = Receiver<Instant>; pub use upstream::never;`. Blood: `let clock: Clock = crossbeam_channel.never<Instant>()`."
+[borrowed-or-owned]
+what = "Whether a `Cow` borrows. By hand, as a question of its own."
+needs = "A `Cow<str>` crosses as a text, as Blood's own texts say nothing about where they are."
+case = "Rust: `matches!(Cow::from(&rope), Cow::Borrowed(_))`. Blood: `rope.cow_borrows()`."
+
+[stand-in-methods]
+what = "The functions of a type for which another one stands, as `NodeIndex::end()` with `expose(as = Node)`. By hand."
+needs = "Blood has no type with the name, so the functions would belong to the one that stands for it."
+case = "Rust: `NodeIndex::<u32>::end()`. Blood: `petgraph.node_end()`."
+
+[uninitialized]
+what = "Memory that has no value yet: `&mut [MaybeUninit<T>]` of `spare_capacity_mut`, and `MaybeUninit<[T; N]>` as a parameter."
+needs = "A `MaybeUninit<T>` could be an object that takes a value with an `unsafe` function. Each element of the slice would be one."
+case = "Rust: `v.spare_capacity_mut()[0].write(1); unsafe { v.set_len(1) }`."

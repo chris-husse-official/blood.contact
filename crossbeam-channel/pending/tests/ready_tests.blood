@@ -20,7 +20,7 @@ test "tests/ready.rs - channel_through_channel" {
                             defer sel.release()
                             let _ = sel.send(s)
                             assert sel.ready() == 0
-                            assert (try s.try_send(Link { next: new_r })) is .Ok(_)
+                            channel_port.ok(s.try_send(Link { next: new_r }))
                         }
                         s.release()
                         s = new_s

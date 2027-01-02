@@ -3,7 +3,8 @@
 use crate::encode::put;
 use crate::kinds::element::make as element;
 use crate::subset::{Crate, Object};
-use crate::view::{Own, list, string};
+use crate::erased;
+use crate::view::{Own, list, name_of, string};
 use crate::wrappers::{Argument, REGISTER_WORDS, entered, for_each_size};
 use std::fmt::Write;
 
@@ -44,6 +45,11 @@ pub fn argument_mut(a: &str, object: &Object) -> Argument {
     Argument::new(a, format!("{a}: *mut {}", object.path), format!("&mut *{a}"))
 }
 
+/// The same for one that Blood passes as a number, which has 64 bits on every target.
+pub fn argument_at(a: &str, object: &Object) -> Argument {
+    Argument::new(a, format!("{a}: u64"), format!("&mut *({a} as usize as *mut {})", object.path))
+}
+
 pub fn argument_lent(a: &str, object: &Object) -> Argument {
     match in_registers(object) {
         None => Argument::new(a, format!("{a}: *const {}", object.path), format!("&*{a}")),
@@ -63,12 +69,12 @@ pub fn drop_wrapper(object: &Object, krate: &Crate) -> Option<String> {
         );
         // A value of this type can be dropped while a function runs that makes values of another one.
         for (p, _) in elements.iter().enumerate().filter(|(_, e)| e.is_made()) {
-            let _ = writeln!(body, "            let _making{p} = crate::__blood_any::expect_none::<{p}>();");
+            let _ = writeln!(body, "            let _making{p} = crate::__blood_any::expect_none(<{} as Value>::NUMBER);", erased::path(p));
         }
         body += &format!("            {enter}\n");
         body += "            unsafe { rt::ptr::drop_in_place(object) }; Reply { status: 0, word: 0 }\n";
         let declared = [format!("object: *mut {path}")];
-        return Some(for_each_size(drop_symbol, elements, &krate.exact, &declared, &body));
+        return Some(for_each_size(drop_symbol, elements, krate, &declared, &body));
     }
     Some(format!(
         "
@@ -83,7 +89,9 @@ pub fn drop_wrapper(object: &Object, krate: &Crate) -> Option<String> {
 /// The type in the view.
 pub fn definition(object: &Object, own: Own<'_>) -> String {
     let Object { name, size, align, lifetimes, drop_symbol, send, sync, elements, .. } = object;
-    let name = string(own.plain(name));
+    // In a bridge, only the driver gives names with a dot. Those of an import have their module in front.
+    let unnamed = if own.is_bridge() && name.contains('.') { r#", "unnamed": true"# } else { "" };
+    let name = format!("{}{unnamed}", name_of(own.plain(name)));
     let lifetimes = match lifetimes {
         0 => String::new(),
         n => format!(r#", "lifetimes": {n}"#),
@@ -106,9 +114,13 @@ pub fn definition(object: &Object, own: Own<'_>) -> String {
 
 /// The type where it is used.
 pub fn json(object: &Object, own: Own<'_>) -> String {
-    if object.of.is_empty() {
-        return own.named(&object.name);
+    json_with(&object.name, &object.of, own)
+}
+
+pub fn json_with(name: &str, of: &[String], own: Own<'_>) -> String {
+    if of.is_empty() {
+        return own.named(name);
     }
-    let of = list(object.of.iter().map(|name| string(name)));
-    format!(r#"{{"kind": "named", {}, "of": {of}}}"#, own.members(&object.name))
+    let of = list(of.iter().map(|name| name_of(name)));
+    format!(r#"{{"kind": "named", {}, "of": {of}}}"#, own.members(name))
 }

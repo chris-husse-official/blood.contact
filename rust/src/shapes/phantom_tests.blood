@@ -1,0 +1,16 @@
+/// Data with a `PhantomData` in it, which is `()` here. Items of `rust/bridge/src/shapes/phantom.rs`.
+namespace rust_tests.shapes
+
+test "data that only says its type" {
+    provide { rust.Rust } {
+        let one = rust.PhantomMetres { number: 1, unit: () }
+        let (more, all, _) = rust.phantom_more(one, [one, rust.PhantomMetres { number: 5, unit: () }], ())
+        assert more.number == 2 && [x.number for x in all] == [2, 6]
+        let note = rust.PhantomNote { text: "a", of: (1, ()) }
+        assert rust.phantom_notes(mut note, .Some([rust.PhantomNote { text: "b", of: (7, ()) }])) is .Some(notes) && notes[0].text == "b" && notes[0].of.0 == 7
+        assert note.text == "a!" && note.of.0 == 2
+        assert rust.phantom_closure({ _, metres => rust.PhantomMetres { number: metres.number * 3, unit: () } }) == 12
+        let (value, count) = rust.phantom_value("text", rust.PhantomCount { number: 4, unit: () })
+        assert value == "text" && count.number == 8
+    }
+}

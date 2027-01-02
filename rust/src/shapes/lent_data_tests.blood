@@ -1,0 +1,62 @@
+/// Data behind a `&`. Items of `rust/bridge/src/shapes/lent_data.rs`.
+namespace rust_tests.shapes
+
+priv fn shown(note: rust.LentNote) -> str {
+    let text = note.title.clone()
+    for kind in note.kinds {
+        let more = match kind { .Small => "small", .Wide(n) => "$n", .Other { text: inner } => "$inner" }
+        text = "$text $more"
+    }
+    text
+}
+
+test "a copy of data that stays in Rust" {
+    provide { rust.Rust } {
+        let book = rust.LentBook.new(3)
+        let first = book.first()
+        assert shown(first) == "note 0 small 0 kind 0"
+        assert book.note(2) is .Some(last) && shown(last) == "note 2 small 2 kind 2"
+        assert book.note(3) is .None
+        assert (try book.named("name 1")) is .Ok(named) && shown(named) == "note 1 small 1 kind 1"
+        assert (try book.named("x")) is .Err(why) && why.message == "no x"
+        let (seven, note, name) = book.beside(1)
+        assert seven == 7 && shown(note) == "note 1 small 1 kind 1" && name == "name 1"
+        // Blood owns the copy, which stays when Rust goes on.
+        book.push(rust.LentNote { title: "more", kinds: [] })
+        assert book.r#all().len() == 4 && book.r#all()[3].title == "more"
+        assert book.names() == ["name 0", "name 1", "name 2"]
+        assert book.marks() is .Some(marks) && marks == [rust.LentMark.Low, rust.LentMark.High, rust.LentMark.Low]
+        assert book.bits() is .Some(bits) && bits.len() == 3 && bits[2].bits() == 2
+        assert book.index().len() == 3
+        let said = Vec.new<str>()
+        book.each({ move note, move names => said.push("${note.title} ${if names is .Some(all) { all.len() } else { 0 }}") })
+        assert said == ["note 0 0", "note 1 1", "note 2 2", "more 3"]
+        book.release()
+        assert shown(first) == "note 0 small 0 kind 0"
+        let none = rust.LentBook.new(0)
+        assert none.marks() is .None && none.r#all().is_empty() && none.index().len() == 0
+        none.release()
+        let (short, long) = (rust.LentNote { title: "a", kinds: [] }, rust.LentNote { title: "b", kinds: [.Wide(4)] })
+        assert shown(rust.lent_more_kinds(short, long)) == "b 4"
+    }
+}
+
+test "a slice of enums" {
+    provide { rust.Rust } {
+        let marks: Vec<rust.LentMark> = [.High, .Low, .High]
+        assert rust.lent_high(marks) == 2 && rust.lent_high([]) == 0
+        let pairs: Vec<rust.LentPair> = [rust.LentPair { mark: .High, at: 5 }, rust.LentPair { mark: .Low, at: 50 }, rust.LentPair { mark: .High, at: 7 }]
+        let (parts, maybe): (Vec<(u8, bool)>, Vec<std.Option<u16>>) = ([(100, true), (1, false)], [.Some(1000), .None])
+        assert rust.lent_pairs(pairs, parts, maybe) == 1112
+    }
+}
+
+test "lent data that can be absent" {
+    provide { rust.Rust } {
+        assert rust.lent_if(.None, .None, .None, .None, .None) == "- 0 - 0 0.5"
+        let note = rust.LentNote { title: "a", kinds: [.Small] }
+        let (marks, names): (Vec<rust.LentMark>, Vec<str>) = ([.High, .High], ["x", "y"])
+        assert rust.lent_if(.Some(note.clone()), .Some(marks), .Some(names.clone()), .Some(rust.LentPair { mark: .Low, at: 9 }), .Some(2.5)) == "a 2 x+y 9 2.5"
+        assert note.title == "a" && names.len() == 2
+    }
+}

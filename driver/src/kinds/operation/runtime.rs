@@ -1,5 +1,7 @@
 //! Rust source that is pasted into a crate with functions that can be started: an operation, its task, and who waits for it.
 
+use super::local;
+
 pub const SOURCE: &str = r#"
     use self::rt::sync::atomic::{AtomicBool, Ordering};
     use self::rt::sync::{Arc, Mutex, MutexGuard};
@@ -187,7 +189,18 @@ pub const SOURCE: &str = r#"
         F::Output: rt::marker::Send,
         S: rt::ops::Fn(F::Output, *mut u64, &[*mut u8]) -> Reply + rt::marker::Send + rt::marker::Sync + 'static,
     {
-        let operation = Arc::new(Operation {
+        let operation = operation(future, store);
+        begin(Task(operation.clone()));
+        Reply { status: 0, word: Arc::into_raw(operation) as usize as u64 }
+    }
+
+    /// One that has not begun.
+    fn operation<F, S>(future: F, store: S) -> Arc<Operation<F, S>>
+    where
+        F: rt::future::Future,
+        S: rt::ops::Fn(F::Output, *mut u64, &[*mut u8]) -> Reply,
+    {
+        Arc::new(Operation {
             head: Head {
                 calls: &Operation::<F, S>::CALLS,
                 finished: AtomicBool::new(false),
@@ -195,9 +208,7 @@ pub const SOURCE: &str = r#"
             },
             progress: Mutex::new(Progress { step: Step::Running(future), task: rt::option::Option::None }),
             store,
-        });
-        begin(Task(operation.clone()));
-        Reply { status: 0, word: Arc::into_raw(operation) as usize as u64 }
+        })
     }
 
     /// The caller's half of an operation that it has ended.
@@ -226,6 +237,7 @@ pub const SOURCE: &str = r#"
         if !head.finished.load(Ordering::Acquire) {
             // The runtime waits, because one without threads of its own only works while it does.
             block_on(rt::future::poll_fn(|context| {
+                go_on(context);
                 let mut waiter = lock(&head.waiter);
                 if head.finished.load(Ordering::Acquire) {
                     return Poll::Ready(());
@@ -247,26 +259,78 @@ pub const SOURCE: &str = r#"
 
     fn wait_for(head: &Head, nanoseconds: u64) -> bool {
         let finished = || head.finished.load(Ordering::Acquire);
-        if finished() || nanoseconds == 0 {
+        if finished() {
+            return true;
+        }
+        if nanoseconds == 0 {
+            go_on_with(Waker::noop());
             return finished();
+        }
+        if rt::cfg!(target_family = "wasm") {
+            return first_within(&[head as *const Head as usize as u64], nanoseconds) != 0;
         }
         let end = rt::time::Instant::now().checked_add(rt::time::Duration::from_nanos(nanoseconds));
         let unpark = Waker::from(Arc::new(Unpark(rt::thread::current())));
-        *lock(&head.waiter) = rt::option::Option::Some(unpark);
-        while !finished() {
+        *lock(&head.waiter) = rt::option::Option::Some(unpark.clone());
+        loop {
+            go_on_with(&unpark);
+            if finished() {
+                return true;
+            }
             match end.map(|end| end.saturating_duration_since(rt::time::Instant::now())) {
                 rt::option::Option::Some(left) if left.is_zero() => return false,
                 rt::option::Option::Some(left) => rt::thread::park_timeout(left),
                 rt::option::Option::None => rt::thread::park(),
             }
         }
-        true
     }
 
     /// The number of the first operation that has finished, from 1, or 0.
     fn first(operations: &[u64]) -> u64 {
         let ended = |operation: &u64| unsafe { head(*operation) }.finished.load(Ordering::Acquire);
         operations.iter().position(ended).map_or(0, |i| i as u64 + 1)
+    }
+
+    /// The same, after those of this thread have gone on: they ring `bell`, if it is not 0.
+    unsafe fn look(operations: &[u64], bell: u64) -> u64 {
+        if bell == 0 {
+            go_on_with(Waker::noop());
+        } else {
+            let bell = bell as usize as *const Bell;
+            // The caller has it until it leaves. This is one more.
+            unsafe { Arc::increment_strong_count(bell) };
+            go_on_with(&Waker::from(unsafe { Arc::from_raw(bell) }));
+        }
+        first(operations)
+    }
+
+    /// Waits until [`first`] finds one, or until `nanoseconds` have gone by if they are not `u64::MAX`, and gives what it finds.
+    /// The runtime waits: where nobody has threads, the operations only go on while it does. Nothing wakes it there at the end of
+    /// the time, so it looks again and again.
+    fn first_within(operations: &[u64], nanoseconds: u64) -> u64 {
+        let end = (nanoseconds != u64::MAX).then(|| (rt::time::Instant::now(), rt::time::Duration::from_nanos(nanoseconds)));
+        let found = block_on(rt::future::poll_fn(|context| {
+            for operation in operations {
+                let waiter = rt::option::Option::Some(context.waker().clone());
+                *lock(&unsafe { head(*operation) }.waiter) = waiter;
+            }
+            go_on(context);
+            let found = first(operations);
+            if let (0, rt::option::Option::Some((start, all))) = (found, &end) {
+                if start.elapsed() < *all {
+                    context.waker().wake_by_ref();
+                    return Poll::Pending;
+                }
+            } else if found == 0 {
+                return Poll::Pending;
+            }
+            Poll::Ready(found)
+        }));
+        for operation in operations {
+            let waiter = lock(&unsafe { head(*operation) }.waiter).take();
+            rt::mem::drop(waiter);
+        }
+        found
     }
 
     /// Rings for a thread of the caller's that waits for several operations, in a way of its own.
@@ -336,7 +400,7 @@ pub fn of_crate(block_on: &str, spawn: &str, enter: Option<&str>) -> String {
     }}
 "
     );
-    given + &begin(enter)
+    given + &begin(enter) + local::SOURCE + &local::begin(enter)
 }
 
 /// Hands a new operation to the runtime. If the crate can get the thread ready for that, the future first goes to where it

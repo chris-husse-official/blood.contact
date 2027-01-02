@@ -1,0 +1,53 @@
+/// A value that a function gives back is borrowed like the argument that it was.
+namespace refused_rust.back
+
+fn part_outlives_the_list(move list: std.Vec<str>) -> str needs { rust.Rust } {
+    let half = rust.half_of(list)
+    list.push("more") // refused: live_view
+    half.get(0).to_owned()
+}
+
+fn first_outlives_the_list(move list: std.Vec<str>) -> str needs { rust.Rust } {
+    let first = rust.first_of(list)
+    list.clear() // refused: live_view
+    if first is .Some(one) { one.to_owned() } else { "" }
+}
+
+fn larger_outlives_either(a: str) -> str needs { rust.Rust } {
+    let b = "b$a"
+    let larger = rust.larger_of(a, b)
+    b.push("c") // refused: live_view
+    larger.to_owned()
+}
+
+fn larger_escapes(a: str) -> view str from { a } needs { rust.Rust } {
+    let b = "b$a"
+    rust.larger_of(a, b) // refused: view_escapes
+}
+
+fn what_is_lent_outlives_the_shelf() -> str needs { rust.Rust } {
+    let shelf = rust.BackShelf.new<str>()
+    shelf.put("a")
+    let asked = "a"
+    let found = shelf.get_or(asked)
+    shelf.release() // refused: live_view
+    found.to_owned()
+}
+
+fn what_is_lent_is_tied_to_what_was_asked() -> str needs { rust.Rust } {
+    let shelf = rust.BackShelf.new<str>()
+    defer shelf.release()
+    let asked = "a"
+    let found = shelf.get_or(asked)
+    asked.push("b") // refused: live_view
+    found.to_owned()
+}
+
+fn object_goes_while_it_is_lent() -> u64 needs { rust.Rust } {
+    let a = rust.Store.new(1)
+    let b = rust.Store.new(2)
+    defer b.release()
+    let one = rust.key_of(a, b)
+    a.release() // refused: live_view
+    rust.store_place(0).data(one).len()
+}

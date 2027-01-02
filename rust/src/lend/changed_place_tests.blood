@@ -1,0 +1,100 @@
+/// Data that Rust lends to be changed. Items of `rust/bridge/src/lend/changed_place.rs`.
+namespace rust_tests.lend
+
+test "a number that Rust lends to be changed" {
+    provide { rust.Rust } {
+        let ledger = rust.Ledger.new("t")
+        defer { ledger.release() }
+        let first = ledger.first_mut()
+        assert first.get() == 1
+        first.set(5)
+        ledger.first_mut().with({ mut n => n += 2 })
+        assert ledger.first_mut().replace(9) == 7
+        match ledger.sum_mut(2) {
+            .Some(sum) => { sum.set(4) }
+            .None => { assert false }
+        }
+        match ledger.sum_mut(3) {
+            .Some(sum) => {
+                sum.release()
+                assert false
+            }
+            .None => ()
+        }
+        assert ledger.told().starts_with("[9, 2, 4] t ")
+        // One that is only looked at.
+        let seen = ledger.first_mut()
+        let n = seen.get()
+        seen.release()
+        assert n == 9
+    }
+}
+
+test "a text that Rust lends to be changed" {
+    provide { rust.Rust } {
+        let ledger = rust.Ledger.new("a title that is too long to be kept in the handle itself")
+        defer { ledger.release() }
+        let title = ledger.title_mut()
+        assert title.get().starts_with("a title") && title.get().len() == 56
+        assert title.replace("b").len() == 56
+        ledger.title_mut().with({ mut text => text = "${text}c" })
+        let open = ledger.title_if_mut(true)?
+        assert open.get() == "bc"
+        open.set("d")
+        match try ledger.title_if_mut(false) {
+            .Ok(title) => {
+                title.release()
+                assert false
+            }
+            .Err(why) => { assert why.message == "closed" }
+        }
+        let (left, right) = ledger.both_mut()
+        left.set("e")
+        right.set(8)
+        assert ledger.told().starts_with("[1, 8, 3] e ")
+    }
+}
+
+test "data of other kinds that Rust lends to be changed" {
+    provide { rust.Rust } {
+        let ledger = rust.Ledger.new("t")
+        defer { ledger.release() }
+        let sums = ledger.sums_mut()
+        assert sums.get().len() == 3
+        sums.set([7])
+        ledger.sums_mut().with({ mut all => all.push(8) })
+        assert ledger.last_mut().replace(.None) == .Some(std.text.Char('a'))
+        ledger.at_mut().with({ mut at => at.x = 6 })
+        assert ledger.at_mut().replace(rust.ChangedPoint { x: 3, y: 0.5 }).x == 6
+        assert ledger.state_mut().replace(.Busy { since: 1, part: .None }) is .Idle
+        let note = ledger.note_mut()
+        assert note.get().title == "n" && note.get().lines == ["l"]
+        note.set(rust.ChangedNote { title: "", lines: ["x", "y"] })
+        ledger.bits_mut().set(rust.ChangedBits.new(5))
+        let names = std.BTreeMap.new<str, u64>()
+        names.insert("k", 1)
+        assert ledger.names_mut().replace(names).is_empty()
+        assert ledger.told() == "[7, 8] t None 3 Busy { since: 1, part: None } [\"x\", \"y\"] 5 {\"k\": 1}"
+    }
+}
+
+test "what a function lends of one of two" {
+    provide { rust.Rust } {
+        let (a, b) = (rust.Ledger.new("a"), rust.Ledger.new("bb"))
+        rust.longer_title(mut a, mut b).set("")
+        assert a.told().contains(" a ") && !b.told().contains("bb")
+        a.release()
+        b.release()
+    }
+}
+
+test "a number that an async function lends to be changed" {
+    provide { rust.Rust } {
+        let (ledger, gate) = (rust.Ledger.new("t"), rust.Gate.new())
+        gate.open()
+        ledger.first_later(gate).set(6)
+        assert ledger.told().starts_with("[6, ")
+        ledger.release()
+        gate.release()
+    }
+}

@@ -34,10 +34,10 @@ const ADDRESS: usize = 1;
 
 pub fn words(shape: &Shape) -> usize {
     match shape {
-        Shape::Scalar(_) => scalar::WORDS,
+        Shape::Scalar(name) => scalar::words(name),
         Shape::Str => text::LENT_WORDS,
         Shape::String => text::WORDS,
-        Shape::Slice { mutable, element } => slice::words(*mutable, element),
+        Shape::Slice { mutable, element, .. } => slice::words(*mutable, element),
         Shape::Vec(_) | Shape::Values { .. } => slice::LIST_WORDS,
         Shape::Message { .. } => outcome::WORDS,
         Shape::Rows(_) => rows::WORDS,
@@ -89,13 +89,13 @@ pub fn encode(shape: &Shape, value: &str, at: usize, slots: &mut usize) -> Strin
         Shape::Str => text::encode_lent(value, at),
         Shape::String => text::encode(value, at),
         Shape::Cow(owned) => text::encode_cow(owned, value, at, slots),
-        Shape::Slice { mutable: true, element } => place::encode_all(element, value, at),
-        Shape::Slice { mutable: false, element } => slice::encode(element, value, at),
+        Shape::Slice { mutable: true, element, .. } => place::encode_all(element, value, at),
+        Shape::Slice { mutable: false, element, .. } => slice::encode(element, value, at),
         Shape::Vec(of) => slice::encode_numbers(of, value, at),
         Shape::Values { number, .. } => slice::encode_values(*number, value, at),
-        Shape::Message { has_display, .. } => outcome::encode(*has_display, value, at),
+        Shape::Message { text, .. } => outcome::encode(text, value, at),
         Shape::Object(_) => object::encode(value, slots),
-        Shape::Rows(row) => rows::encode(row, value, at, slots),
+        Shape::Rows(rows) => rows::encode(rows, value, at, slots),
         Shape::Element { .. } => element::encode(value, at),
         Shape::Value { of, list, .. } => serde::encode(*of, *list, value, at),
         Shape::Nested(nested) => data::encode(nested, value, at),
@@ -145,12 +145,12 @@ pub fn buffer(shape: &Shape, value: &str) -> String {
 /// as a panic does, if the words are no such value.
 pub fn decode(shape: &Shape, words: &str, at: usize) -> String {
     match shape {
-        Shape::Scalar(name) => scalar::decode(name, &format!("{words}[{at}]")),
+        Shape::Scalar(name) => scalar::decode_at(name, words, at),
         Shape::String => text::decode(words, at),
         Shape::Vec(of) => slice::decode_numbers(of, words, at),
         Shape::Values { number, .. } => slice::decode_values(*number, words, at),
         Shape::Element { number, .. } => element::decode(*number, words, at),
-        Shape::Rows(row) => rows::decode(row, words, at),
+        Shape::Rows(rows) => rows::decode(rows, words, at),
         Shape::Plain(plain) => fields::decode(plain, words, at),
         Shape::Str
         | Shape::Slice { .. }

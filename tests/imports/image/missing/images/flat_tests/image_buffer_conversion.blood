@@ -1,4 +1,4 @@
-// missing: type.struct.generic.public
+// missing: generics.rust_type
 namespace image_tests.images
 
 test "images::flat::tests::image_buffer_conversion" { provide { image.Rust } {

@@ -1,4 +1,4 @@
-// missing: type.struct.generic.public
+// missing: generics.rust_type
 namespace image_tests
 
 test "color::tests::test_map_without_alpha_rgba" { provide { image.Rust } {

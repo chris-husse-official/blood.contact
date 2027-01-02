@@ -47,7 +47,13 @@ priv fn sends<T: ?Discard + std.Portable + std.Shareable + std.Storable + std.En
     assert Mutex.with(c, { mut inner => inner.s is .Some(_) })
     let s = tx(c)
     defer s.release()
-    (try s.send(move msg)) is .Ok(_)
+    match s.send(move msg) {
+        .Ok(_) => true
+        .Err(back) => {
+            std.Ends.end(move back)
+            false
+        }
+    }
 }
 
 priv fn send<T: ?Discard + std.Portable + std.Shareable + std.Storable + std.Ends>(c: Mutex<Chan<T>>, move msg: T) needs { crossbeam_channel.Rust } { let _ = sends(c, move msg) }
@@ -100,7 +106,7 @@ priv fn select_tx<T: std.Portable + std.Shareable + std.Storable + std.Ends>(c: 
     let _ = sel.send(s)
     match (try sel.try_select()) {
         .Ok(oper) => {
-            let _ = (try oper.send(s, move v))
+            let _ = oper.send(s, move v)
             true
         },
         .Err(_) => false,
@@ -135,7 +141,7 @@ priv fn doubleselect_sender(n: i32, c1: Mutex<Chan<i32>>, c2: Mutex<Chan<i32>>, 
         let _ = sel.send(s4)
         let oper = sel.select()
         let at = oper.index()
-        if at == 0 { let _ = (try oper.send(s1, i)) } else if at == 1 { let _ = (try oper.send(s2, i)) } else if at == 2 { let _ = (try oper.send(s3, i)) } else { let _ = (try oper.send(s4, i)) }
+        if at == 0 { let _ = oper.send(s1, i) } else if at == 1 { let _ = oper.send(s2, i) } else if at == 2 { let _ = oper.send(s3, i) } else { let _ = oper.send(s4, i) }
     }
     s1.release()
     s2.release()
@@ -226,10 +232,10 @@ priv fn send_both(a: Option<view Mutex<Chan<u32>>>, b: Option<view Mutex<Chan<u3
             .Ok(oper) => {
                 i += 1
                 if oper.index() == 0 {
-                    let _ = (try oper.send(s1, v1))
+                    let _ = oper.send(s1, v1)
                     a_waits = false
                 } else {
-                    let _ = (try oper.send(s2, v2))
+                    let _ = oper.send(s2, v2)
                     b_waits = false
                 }
             },
@@ -280,8 +286,8 @@ priv fn send_by(how: u64, recv: u64) needs { crossbeam_channel.Rust, std.tasks.T
             let _ = sel.send(s)
             if how == 3 { let _ = sel.send(s2) }
             let oper = sel.select()
-            if oper.index() == 0 { let _ = (try oper.send(s, 1)) } else {
-                let _ = (try oper.send(s2, 1))
+            if oper.index() == 0 { let _ = oper.send(s, 1) } else {
+                let _ = oper.send(s2, 1)
                 // Nobody waits for what was sent to the other one: in Rust the task is left behind.
                 send(c, 1)
             }
@@ -357,7 +363,7 @@ priv fn through_all(c: std.Vec<Mutex<Chan<i32>>>, n: u64, sends: bool) needs { c
         let oper = sel.select()
         let at: u64 = 0
         while opers[at] != oper.index() { at += 1 }
-        if sends { let _ = (try oper.send(ss[at], 0)) } else { let _ = (try oper.recv(rs[at])) }
+        if sends { let _ = oper.send(ss[at], 0) } else { let _ = (try oper.recv(rs[at])) }
         counts[at] += 1
     }
     for s in move ss { s.release() }
@@ -472,7 +478,7 @@ priv fn sel_vals(ca: std.Vec<Mutex<Chan<i32>>>, vals: Vals, tot: Totals, randx: 
                 if has_received(ca, vals, tot, from_[at], v) { a -= 1 }
             } else {
                 let i = to[at - 4]
-                let _ = (try oper.send(ss[at - 4], vals.sv[i].load(.SeqCst)))
+                let _ = oper.send(ss[at - 4], vals.sv[i].load(.SeqCst))
                 if has_sent(ca, vals, tot, i) { a -= 1 }
             }
         }
@@ -892,7 +898,7 @@ test "tests/golang.rs - chan_test::test_self_select" {
                         let send_at = sel.send(s)
                         if sends_first { let _ = sel.recv(r) }
                         let oper = sel.select()
-                        if oper.index() == send_at { let _ = (try oper.send(s, p)) } else {
+                        if oper.index() == send_at { let _ = oper.send(s, p) } else {
                             let v = (try oper.recv(r)).ok()
                             assert !(cap == 0 && v == .Some(p))
                         }
@@ -970,7 +976,7 @@ test "tests/golang.rs - chan_test::test_select_fairness" {
                     let _ = sel.send(to)
                     let _ = sel.recv(end)
                     let oper = sel.select()
-                    if oper.index() == 0 { let _ = (try oper.send(to, b)) } else {
+                    if oper.index() == 0 { let _ = oper.send(to, b) } else {
                         let _ = (try oper.recv(end))
                         break
                     }
@@ -1015,7 +1021,7 @@ test "tests/golang.rs - chan_test::test_chan_send_interface" {
         let _ = sel.send(s)
         let _ = sel.send(s)
         match (try sel.try_select()) {
-            .Ok(oper) => { let _ = (try oper.send(s, Mt {})) },
+            .Ok(oper) => { let _ = oper.send(s, Mt {}) },
             .Err(_) => {},
         }
     }
@@ -1047,7 +1053,7 @@ test "tests/golang.rs - chan_test::test_pseudo_random_send" {
                     let _ = sel.send(s)
                     let oper = sel.select()
                     let message: i32 = if oper.index() == 0 { 1 } else { 0 }
-                    let _ = (try oper.send(s, message))
+                    let _ = oper.send(s, message)
                 }
                 t.join_ok()
             }

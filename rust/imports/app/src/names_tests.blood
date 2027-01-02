@@ -60,9 +60,9 @@ test "a name for one form of a type" {
 /// It is one type in both crates, under the first one.
 test "a type of Rust's standard library" {
     provide { front.Rust, back.Rust } {
-        assert front.NonZeroUsize.new(0) is .None
-        if front.NonZeroUsize.new(9) is .Some(nine) {
-            assert nine.get() == 9 && front.room(nine) == 9 && back.half(nine) == 4
+        assert front.NonZeroU128.new(std.U128 { hi: 0, lo: 0 }) is .None
+        if front.NonZeroU128.new(std.U128 { hi: 0, lo: 9 }) is .Some(nine) {
+            assert nine.get().lo == 9 && front.room(nine).lo == 9 && back.half(nine).lo == 4
         } else { assert false }
     }
 }

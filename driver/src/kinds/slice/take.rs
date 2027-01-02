@@ -2,6 +2,7 @@
 //! `Option` as well, where a parameter is no `&mut`. A `Vec` of numbers may be both, and a parameter also behind a `&mut`.
 
 use crate::kinds::data::{Data, Nested, Passed};
+use crate::kinds::object::listed;
 use crate::reasons;
 use crate::subset::{Collector, Plain, PlainKind, Refusal, Shape};
 use rustc_middle::ty::{self, AdtDef, Ty, TypingEnv};
@@ -28,20 +29,19 @@ impl<'tcx> Collector<'_, 'tcx> {
         Err(Refusal::of(ty, why))
     }
 
-    /// Whether it is up to the crate that a slice of this plain type can be read in place.
-    fn could_have_c_layout(&self, ty: Ty<'tcx>) -> bool {
-        self.plain(ty).is_some_and(|shape| !shape.owns_buffer() && !shape.has_loose_parts())
-    }
-
     /// Size and alignment, if the type has the layout that C gives its fields in declaration order.
     pub fn c_layout(&self, ty: Ty<'tcx>) -> Option<(u64, u64)> {
         let layout = self.tcx.layout_of(TypingEnv::fully_monomorphized().as_query_input(ty)).ok()?;
         let (size, align) = (layout.size.bytes(), layout.align.abi.bytes());
+        // Blood has another type for these.
+        let is_phantom = ty.ty_adt_def().is_some_and(|adt| adt.is_phantom_data());
+        if is_phantom || self.known(ty).is_some() || ty.ty_adt_def().is_some_and(|adt| self.is_range(ty, adt)) {
+            return None;
+        }
         match *ty.kind() {
             // In Blood these have 64 bits on every target.
             ty::Int(ty::IntTy::Isize) | ty::Uint(ty::UintTy::Usize) => (size == 8).then_some((size, align)),
             ty::Bool | ty::Int(_) | ty::Uint(_) | ty::Float(_) => Some((size, align)),
-            ty::Adt(adt, _) if self.is_duration(adt) => None,
             ty::Adt(adt, args) if adt.is_struct() => {
                 let (mut end, mut max_align) = (0u64, 1);
                 for (i, field) in adt.non_enum_variant().fields.iter().enumerate() {
@@ -60,23 +60,27 @@ impl<'tcx> Collector<'_, 'tcx> {
     }
 }
 
-/// `&[element]` and `&mut [element]`. One that Rust only reads and that Blood cannot lay out crosses as a stream.
+/// `&[element]` and `&mut [element]`. One that Blood cannot lay out crosses as a stream, and comes back as one if Rust changes it.
 pub fn shape<'tcx>(
     c: &Collector<'_, 'tcx>,
     element: Ty<'tcx>,
     mutable: bool,
 ) -> Result<Shape, Refusal<'tcx>> {
+    if let Some(object) = c.object(element).and_then(|object| listed::element(element, object)) {
+        return Ok(Shape::Slice { mutable, element: Box::new(object?), is_vec: false });
+    }
     match c.element(element) {
-        Ok(element) => Ok(Shape::Slice { mutable, element: Box::new(element) }),
-        Err(why) if mutable || c.could_have_c_layout(element) => Err(why),
+        Ok(element) => Ok(Shape::Slice { mutable, element: Box::new(element), is_vec: false }),
         Err(why) => {
-            let of = Box::new(c.data_type(element).map_err(|_| why)?);
-            Ok(Shape::Nested(Nested {
+            let data = c.data_type(element).ok().filter(|data| !data.moves());
+            let of = Box::new(data.ok_or(why)?);
+            let list = Shape::Nested(Nested {
                 data: Data::List { of, flat: false },
                 source: format!("rt::vec::Vec<{}>", c.source(element)),
                 passed: Passed::AsSlice,
                 is_deep: false,
-            }))
+            });
+            Ok(if mutable { Shape::Ref { mutable, to: Box::new(list) } } else { list })
         }
     }
 }
@@ -86,5 +90,5 @@ pub fn lent_result<'tcx>(c: &Collector<'_, 'tcx>, of: Ty<'tcx>) -> Result<Shape,
     let ty::Adt(_, args) = of.kind() else { unreachable!("a `Vec` or a `Cow` is one") };
     let of = args.types().next().expect("the elements, or a slice of them");
     let of = if let ty::Slice(element) = *of.kind() { element } else { of };
-    Ok(Shape::Slice { mutable: false, element: Box::new(c.element(of)?) })
+    Ok(Shape::Slice { mutable: false, element: Box::new(c.element(of)?), is_vec: false })
 }

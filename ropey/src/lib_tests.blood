@@ -38,7 +38,7 @@ priv fn byte_to_char(rope: ropey.Rope, byte_idx: u64) -> u64 needs { ropey.Rust 
 
 test "src/lib.rs - (line 93)" {
     provide { ropey.Rust } {
-        let rope = ropey.Rope.from_str(ropey.test_file("non_ascii.txt"))
+        let rope = ropey.Rope.from_str(ropey.NON_ASCII())
         defer rope.release()
         let _ = byte_to_char(rope, 1000)
     }

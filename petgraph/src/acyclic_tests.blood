@@ -19,13 +19,13 @@ fn check_order(ordered_nodes: [petgraph.Node], node_count: u64, nodes: [petgraph
 fn assert_valid_topological_order(acyclic: petgraph.AcyclicGraph<(), ()>) needs { petgraph.Rust, std.test.Asserts } {
     let inner = acyclic.duplicate().into_inner()
     defer inner.release()
-    petgraph_port.check_order(acyclic.nodes_iter_(), acyclic.node_count(), inner.node_identifiers(), { a, b => acyclic.comes_before(a, b) }, { node => [next for next in inner.neighbors(node)] })
+    petgraph_port.check_order([node for node in acyclic.nodes_iter()], acyclic.node_count(), inner.node_identifiers(), { a, b => acyclic.comes_before(a, b) }, { node => [next for next in inner.neighbors(node)] })
 }
 
 fn assert_valid_stable_topological_order(acyclic: petgraph.AcyclicStableGraph<(), ()>) needs { petgraph.Rust, std.test.Asserts } {
     let inner = acyclic.duplicate().into_inner()
     defer inner.release()
-    petgraph_port.check_order(acyclic.nodes_iter_(), acyclic.node_count(), inner.node_identifiers(), { a, b => acyclic.comes_before(a, b) }, { node => [next for next in inner.neighbors(node)] })
+    petgraph_port.check_order([node for node in acyclic.nodes_iter()], acyclic.node_count(), inner.node_identifiers(), { a, b => acyclic.comes_before(a, b) }, { node => [next for next in inner.neighbors(node)] })
 }
 
 // Differs: `check_order` has the calls of `assert_valid_topological_order`: `get_position`, `inner`, `neighbors`, `node_count`, `node_identifiers` and
@@ -41,7 +41,8 @@ test "acyclic::tests::test_acyclic_graph" {
         let _ = graph.add_edge(b, c, ())
 
         // Create an Acyclic object
-        let acyclic = petgraph.AcyclicGraph.try_from_graph(graph)?
+        let made: Option<petgraph.AcyclicGraph<(), ()>> = match move petgraph.AcyclicGraph.try_from_graph(graph) { .Ok(acyclic) => .Some(move acyclic), .Err(cycle) => { cycle.release(); .None } }
+        let assert .Some(acyclic) = move made
         defer acyclic.release()
 
         // Test initial topological order

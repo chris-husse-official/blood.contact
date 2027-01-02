@@ -1,8 +1,8 @@
 //! Which types are texts, and where they may stand: `&str`, `String` and a list `&[&str]` as a parameter, all but the last
 //! as a result.
 
-use crate::kinds::data::{Data, Nested, NotData, Passed};
-use crate::subset::{Collector, Refusal, Shape, UNSUPPORTED, scalar};
+use crate::kinds::data::{Data, Lent, Nested, NotData, Passed};
+use crate::subset::{Collector, Shape, UNSUPPORTED, scalar};
 use rustc_hir::LangItem;
 use rustc_middle::ty::{self, AdtDef, GenericArgsRef, Ty};
 
@@ -27,9 +27,14 @@ pub fn look_cow<'tcx>(ty: Ty<'tcx>, args: GenericArgsRef<'tcx>) -> Result<Data, 
     if args.type_at(1).is_str() { Ok(Data::String) } else { Err(NotData::of(ty, UNSUPPORTED)) }
 }
 
-/// `&str`, and `&mut str`, which does not cross.
-pub fn shape(ty: Ty<'_>, mutable: bool) -> Result<Shape, Refusal<'_>> {
-    if mutable { Err(Refusal::of(ty, UNSUPPORTED)) } else { Ok(Shape::Str) }
+/// `&str`, and `&mut str`, which is a `&mut` of one: as a parameter Rust changes a copy, and Blood gets that back.
+pub fn shape(mutable: bool) -> Shape {
+    if mutable { Shape::Ref { mutable, to: Box::new(Shape::Str) } } else { Shape::Str }
+}
+
+/// Whether it is a `&mut str`, and no `&mut &str`.
+pub fn is_changed_text(ty: Ty<'_>) -> bool {
+    matches!(*ty.kind(), ty::Ref(_, to, ty::Mutability::Mut) if to.is_str())
 }
 
 /// Whether it is `&[&str]`. Blood's texts are owned, so the wrapper borrows from each.
@@ -47,7 +52,7 @@ pub fn list_of_texts() -> Shape {
     Shape::Nested(Nested {
         data: Data::List { of: Box::new(Data::String), flat: false },
         source: "rt::vec::Vec<rt::string::String>".into(),
-        passed: Passed::AsTexts,
+        passed: Passed::AsLent(Lent::List),
         is_deep: false,
     })
 }

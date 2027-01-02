@@ -9,7 +9,10 @@ impl std.Ends for Bump {
         let _ = std.sync.Shared.with(flag, { n => n.fetch_add(1, .Relaxed) })
         flag.release()
     }
+    fn copied(x: Self) -> Option<Bump> { .Some(std.Duplicate.duplicate(x)) }
 }
+
+impl std.Duplicate for Bump { fn duplicate(x: Self) -> Bump { bump(x.flag) } }
 
 impl std.Eq for Bump { fn eq(a: Self, b: Self) -> bool { let _ = a; let _ = b; true } }
 
@@ -101,7 +104,7 @@ test "tests/tests.rs - test_drop" {
                 .Ok(inner) => {
                     assert inner.len() == 3
                     assert got(flag) == 0
-                    inner.drain_with({ move b => std.Ends.end(move b) })
+                    for b in move inner { std.Ends.end(move b) }
                 }
                 .Err(array) => { array.release(); std.test.fail_msg("there was room left") }
             }

@@ -1,9 +1,11 @@
 //! The types that stand for Blood's, as the first run of the compiler gets them.
 
+use crate::erased::WORDS;
 use crate::kinds::serde::runtime::DECLARED as DECLARED_FOR_SERDE;
 
 /// The type that stands for Blood's, as the first run needs it: what it has, and not how. It has to be fine with
-/// whatever the crate forbids. Its fields are the ones of the second run, for the sizes of all types that hold one.
+/// whatever the crate forbids. It has each trait for the one size that the driver asks about, so that an `impl` of the crate's
+/// own for all sizes cannot use one without asking for it: see [`crate::erased::implements`]. Its fields are the ones of the second run, for the sizes of all types that hold one.
 const DECLARED: &str = r#"/// Added for Blood
 pub mod __blood_any {
     extern crate std as rt;
@@ -27,58 +29,92 @@ pub mod __blood_any {
 
     /// Any value of Blood
     #[repr(transparent)]
-    pub struct Any<const N: usize, const P: usize>(pub Bits<N, P>);
+    pub struct Any<const N: usize, const P: usize>(Bits<N, P>);
 
     impl<const N: usize, const P: usize> rt::ops::Drop for Any<N, P> {
         fn drop(&mut self) {}
     }
 
-    impl<const N: usize, const P: usize> rt::clone::Clone for Any<N, P> {
+    impl<const P: usize> rt::clone::Clone for Any<@WORDS@, P> {
         fn clone(&self) -> Self {
             Any(self.0)
         }
     }
-@BOTH@}"#;
 
-/// What both types of [`DECLARED`] have.
-const DECLARED_FOR_BOTH: &str = r#"
-    impl<const N: usize, const P: usize> rt::cmp::PartialEq for @NAME@<N, P> {
+    /// A value of Blood that is like a key, for a lookup: `K: Borrow<Q>`
+    #[repr(transparent)]
+    pub struct Asked(Bits<1, 0>);
+
+    impl<const P: usize> rt::borrow::Borrow<Asked> for Any<@WORDS@, P>
+    where
+        Self: rt::cmp::Eq + rt::hash::Hash,
+    {
+        fn borrow(&self) -> &Asked {
+            rt::unimplemented!()
+        }
+    }
+
+    impl<const P: usize> rt::borrow::Borrow<Asked> for Bits<@WORDS@, P>
+    where
+        Self: rt::cmp::Eq + rt::hash::Hash,
+    {
+        fn borrow(&self) -> &Asked {
+            rt::unimplemented!()
+        }
+    }
+
+    impl rt::cmp::PartialEq for Asked {
         fn eq(&self, _: &Self) -> bool {
             true
         }
     }
 
-    impl<const N: usize, const P: usize> rt::cmp::Eq for @NAME@<N, P> {}
+    impl rt::cmp::Eq for Asked {}
 
-    impl<const N: usize, const P: usize> rt::cmp::Ord for @NAME@<N, P> {
+    impl rt::hash::Hash for Asked {
+        fn hash<H: rt::hash::Hasher>(&self, _: &mut H) {}
+    }
+@BOTH@}"#;
+
+/// What both types of [`DECLARED`] have.
+const DECLARED_FOR_BOTH: &str = r#"
+    impl<const P: usize> rt::cmp::PartialEq for @NAME@<@WORDS@, P> {
+        fn eq(&self, _: &Self) -> bool {
+            true
+        }
+    }
+
+    impl<const P: usize> rt::cmp::Eq for @NAME@<@WORDS@, P> {}
+
+    impl<const P: usize> rt::cmp::Ord for @NAME@<@WORDS@, P> {
         fn cmp(&self, _: &Self) -> rt::cmp::Ordering {
             rt::cmp::Ordering::Equal
         }
     }
 
-    impl<const N: usize, const P: usize> rt::cmp::PartialOrd for @NAME@<N, P> {
+    impl<const P: usize> rt::cmp::PartialOrd for @NAME@<@WORDS@, P> {
         fn partial_cmp(&self, other: &Self) -> rt::option::Option<rt::cmp::Ordering> {
             rt::option::Option::Some(rt::cmp::Ord::cmp(self, other))
         }
     }
 
-    impl<const N: usize, const P: usize> rt::hash::Hash for @NAME@<N, P> {
+    impl<const P: usize> rt::hash::Hash for @NAME@<@WORDS@, P> {
         fn hash<H: rt::hash::Hasher>(&self, _: &mut H) {}
     }
 
-    impl<const N: usize, const P: usize> rt::fmt::Display for @NAME@<N, P> {
+    impl<const P: usize> rt::fmt::Display for @NAME@<@WORDS@, P> {
         fn fmt(&self, _: &mut rt::fmt::Formatter<'_>) -> rt::fmt::Result {
             rt::result::Result::Ok(())
         }
     }
 
-    impl<const N: usize, const P: usize> rt::fmt::Debug for @NAME@<N, P> {
+    impl<const P: usize> rt::fmt::Debug for @NAME@<@WORDS@, P> {
         fn fmt(&self, _: &mut rt::fmt::Formatter<'_>) -> rt::fmt::Result {
             rt::result::Result::Ok(())
         }
     }
 
-    impl<const N: usize, const P: usize> rt::default::Default for @NAME@<N, P> {
+    impl<const P: usize> rt::default::Default for @NAME@<@WORDS@, P> {
         fn default() -> Self {
             rt::unimplemented!()
         }
@@ -97,5 +133,5 @@ pub fn declared(has_serde: bool) -> String {
             both += &DECLARED_FOR_SERDE.replace("@NAME@", name).replace("serde::", "self::serde::");
         }
     }
-    DECLARED.replace("@BOTH@", &both)
+    DECLARED.replace("@BOTH@", &both).replace("@WORDS@", &WORDS.to_string())
 }

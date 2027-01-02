@@ -4,6 +4,7 @@
 pub const NUMBER: &str = "
     impl Value for @NUMBER@ {
         const WORDS: usize = 1;
+        const NUMBER: usize = usize::MAX;
         #[inline(always)]
         unsafe fn take(_: u64, from: *const u64) -> Self { unsafe { from.cast::<Self>().read() } }
         #[inline(always)]
@@ -23,7 +24,7 @@ pub const NUMBER: &str = "
         }
         #[inline(always)]
         unsafe fn lend_list<'a>(_: u64, from: *const u64, count: usize) -> Lent<'a, Self> {
-            Lent::There(unsafe { slice(from.cast(), count) })
+            Lent::there(unsafe { slice(from.cast(), count) })
         }
         #[inline(always)]
         unsafe fn change_list<'a>(_: u64, from: *const u64, count: usize) -> Changed<'a, Self> {

@@ -326,9 +326,9 @@ test "tests/quick.rs - extract_if_odd" (seed: u64) {
             let odd = [k for k in map.keys() if k % 2 == 1]
             let even = [k for k in map.keys() if k % 2 != 1]
 
-            let extracted = indexmap.map_extract_if(mut map, .Unbounded, .Unbounded, indexmap_port.usize_max(), { k, _ => k % 2 == 1 })
+            let extracted = [k for (k, _) in map.extract_if(.Unbounded, .Unbounded, (), { mut _, k, mut _ => k % 2 == 1 })]
 
-            assert even.all({ k => map.contains_key(k) }) && [k for k in map.keys()] == even && [k for (k, _) in extracted] == odd
+            assert even.all({ k => map.contains_key(k) }) && [k for k in map.keys()] == even && extracted == odd
         })
     }
 }
@@ -345,7 +345,12 @@ test "tests/quick.rs - extract_if_odd_limit" (seed: u64) {
             let (odd, other): (Vec<u8>, Vec<u8>) = ([], [])
             for k in map.keys() { if k % 2 == 1 && odd.len() < limit { odd.push(k) } else { other.push(k) } }
 
-            let extracted = indexmap.map_extract_if(mut map, .Unbounded, .Unbounded, limit, { k, _ => k % 2 == 1 })
+            let extracted: Vec<(u8, str)> = []
+            {
+                let taken = map.extract_if(.Unbounded, .Unbounded, (), { mut _, k, mut _ => k % 2 == 1 })
+                defer taken.release()
+                while extracted.len() < limit && taken.next() is .Some(pair) { extracted.push(pair) }
+            }
 
             assert other.all({ k => map.contains_key(k) }) && [k for k in map.keys()] == other && [k for (k, _) in extracted] == odd
         })
@@ -817,7 +822,7 @@ test "tests/quick.rs - equality" (seed: u64) {
             defer map2.release()
             let reference2: Map<i8, i8> = Map.new()
             do_ops_fnv(ops2, mut map2, mut reference2)
-            assert indexmap.map_eq_fnv(map, map2) == (reference == reference2)
+            assert map.eq_fnv_hash(map2) == (reference == reference2)
         })
     }
 }

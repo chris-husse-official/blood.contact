@@ -1,0 +1,284 @@
+/// What Blood must refuse around objects in lists, boxes and the like: see `e2e/refused`. Everything else here has to be
+/// accepted.
+namespace refused_rust.held
+
+// ---- lists of objects that are copied
+
+fn keys_in_two_tasks(keys: [rust.HeldKey]) needs { rust.Rust, std.tasks.Tasks } {
+    std.tasks.par_for(keys, { key => { let _ = key.index() } })
+}
+
+/// A list of ones that stay in their thread stays there as well.
+fn list_of_this_thread(c: std.sync.Channel<Vec<rust.HeldHere>>) needs { rust.Rust } {
+    let _ = c.send(rust.heres(3)) // refused: trait_impl
+}
+
+fn read_by_a_fork() -> u64 needs { rust.Rust, std.tasks.Tasks } {
+    let all = rust.heres(3)
+    scope { fork { all[0].number().to_u64() }.join_ok() } // refused: worker_violation
+}
+
+fn made_from_words() -> rust.HeldKey { rust.HeldKey {} } // refused: privacy_violation
+
+// ---- lists of objects with one owner
+
+fn items_end_once(yard: rust.HeldYard) -> u32 needs { rust.Rust } {
+    let items = yard.items(3)
+    items.push(yard.item(3))
+    rust.end_items(rust.turned_items(move items))
+}
+
+fn items_without_end(yard: rust.HeldYard) -> u64 needs { rust.Rust } {
+    let items = yard.items(3)
+    items.len() // refused: linear_not_consumed
+}
+
+fn items_after_they_went(yard: rust.HeldYard) -> u64 needs { rust.Rust } {
+    let items = yard.items(3)
+    let _ = rust.end_items(move items)
+    items.len() // refused: use_after_move
+}
+
+fn items_only_shown(items: std.Vec<rust.HeldItem>) -> u32 needs { rust.Rust } {
+    rust.end_items(items) // refused: convention_mismatch
+}
+
+fn an_item_out_of_the_list(yard: rust.HeldYard) needs { rust.Rust } {
+    let items = yard.items(3)
+    let first = items[0]
+    first.release() // refused: view_escapes
+    let _ = rust.end_items(move items)
+}
+
+fn a_closure_that_loses_items(yard: rust.HeldYard) -> u32 needs { rust.Rust } {
+    rust.sorted_out(yard, 2, { move items => [] }) // refused: linear_not_consumed
+}
+
+fn tied_in_a_fork() -> u32 needs { rust.Rust, std.tasks.Tasks } {
+    let all = rust.tied(3)
+    let others = scope { fork { all[0].others() }.join_ok() } // refused: worker_violation
+    for one in move all { one.release() }
+    others
+}
+
+// ---- slices of objects
+
+fn look_while_they_change(items: std.Vec<rust.HeldItem>) -> Vec<u32> needs { rust.Rust } {
+    rust.numbers_of(items)
+}
+
+fn change_what_is_only_shown(items: [rust.HeldItem], yard: rust.HeldYard) -> u32 needs { rust.Rust } {
+    rust.sort_items(mut items, yard, false) // refused: cannot_mutate_immutable_borrow
+}
+
+fn a_slice_longer_than_its_owner(yard: rust.HeldYard) -> rust.HeldItem.Refs needs { rust.Rust } {
+    let shelf = rust.HeldShelf.new(yard, 2)
+    let items = shelf.items()
+    shelf.release() // refused: live_view
+    items // refused: view_escapes
+}
+
+fn an_item_longer_than_its_owner(yard: rust.HeldYard) -> u32 needs { rust.Rust } {
+    let shelf = rust.HeldShelf.new(yard, 2)
+    let first = shelf.items().get(0)
+    shelf.release() // refused: live_view
+    first.number()
+}
+
+fn change_under_a_slice(mut shelf: rust.HeldShelf, yard: rust.HeldYard) -> u64 needs { rust.Rust } {
+    let items = shelf.items()
+    shelf.add(yard.item(1)) // refused: live_view
+    items.len()
+}
+
+fn end_what_is_lent(shelf: rust.HeldShelf) needs { rust.Rust } {
+    shelf.items().get(0).release() // refused: dot_call
+}
+
+fn tied_ones_in_a_fork(shelf: rust.HeldShelf) -> u32 needs { rust.Rust, std.tasks.Tasks } {
+    let tied = shelf.tied()
+    scope { fork { tied.get(0).others() }.join_ok() } // refused: worker_violation
+}
+
+// ---- whoever has the guard has the lock, and gives it back where it was taken
+
+fn till_in_a_lock(yard: rust.HeldYard) -> rust.TillLock needs { rust.Rust } { rust.TillLock.new(rust.HeldTill.new(yard.item(1))) }
+
+fn guard_that_stays(lock: rust.TillLock) -> u64 needs { rust.Rust } {
+    let guard = match lock.lock() { .Ok(guard) => guard, .Err(poisoned) => poisoned.into_inner() }
+    guard.total() // refused: linear_not_consumed
+}
+
+fn guard_after_its_lock(yard: rust.HeldYard) needs { rust.Rust } {
+    let lock = till_in_a_lock(yard)
+    let guard = match lock.lock() { .Ok(guard) => guard, .Err(poisoned) => poisoned.into_inner() }
+    lock.release() // refused: live_view
+    guard.release()
+}
+
+fn guard_while_the_till_goes(yard: rust.HeldYard) needs { rust.Rust } {
+    let lock = till_in_a_lock(yard)
+    let guard = match lock.lock() { .Ok(guard) => guard, .Err(poisoned) => poisoned.into_inner() }
+    match lock.into_inner() { .Ok(till) => till.release(), .Err(left) => left.into_inner().release() } // refused: live_view
+    guard.release()
+}
+
+fn guard_given_back_twice(lock: rust.TillLock) needs { rust.Rust } {
+    let guard = match lock.lock() { .Ok(guard) => guard, .Err(poisoned) => poisoned.into_inner() }
+    guard.release()
+    guard.release() // refused: use_after_move
+}
+
+fn item_after_the_guard(lock: rust.TillLock) -> u32 needs { rust.Rust } {
+    let guard = match lock.lock() { .Ok(guard) => guard, .Err(poisoned) => poisoned.into_inner() }
+    let items = guard.items()
+    guard.release() // refused: live_view
+    items.get(0).number()
+}
+
+fn guard_to_another_thread(lock: rust.TillLock) needs { rust.Rust, std.tasks.Tasks } {
+    let guard = match lock.lock() { .Ok(guard) => guard, .Err(poisoned) => poisoned.into_inner() }
+    scope { fork { guard.release() }.join_ok() } // refused: worker_violation
+}
+
+fn guard_in_a_channel(c: std.sync.Channel<rust.TillGuard>) needs { rust.Rust } {
+    let _ = c.len() // refused: trait_impl
+}
+
+// ---- of a `&mut` slice that Rust lends, one object at a time can be changed, and nobody else sees the list meanwhile
+
+fn two_places_of_one(mut shelf: rust.HeldShelf) needs { rust.Rust } {
+    let items = shelf.items_mut()
+    let (one, same) = (items.get_mut(0), items.get_mut(0)) // refused: live_view
+    one.release()
+    same.release()
+    items.release()
+}
+
+fn next_while_one_is_there(mut shelf: rust.HeldShelf) needs { rust.Rust } {
+    let items = shelf.items_mut()
+    let first = items.get_mut(0)
+    if items.next() is .Some(same) { same.release() } // refused: live_view
+    first.release()
+    items.release()
+}
+
+fn read_while_one_changes(mut shelf: rust.HeldShelf) -> u32 needs { rust.Rust } {
+    let items = shelf.items_mut()
+    let first = items.get(0)
+    let same = items.get_mut(0) // refused: live_view
+    same.renumber(1)
+    same.release()
+    let number = first.number()
+    items.release()
+    number
+}
+
+fn add_under_places(mut shelf: rust.HeldShelf, yard: rust.HeldYard) needs { rust.Rust } {
+    let items = shelf.items_mut()
+    shelf.add(yard.item(1)) // refused: live_view
+    items.release()
+}
+
+fn read_the_shelf_under_places(mut shelf: rust.HeldShelf) -> u64 needs { rust.Rust } {
+    let items = shelf.items_mut()
+    let n = shelf.items().len() // refused: live_view
+    items.release()
+    n
+}
+
+fn end_the_shelf_under_places(yard: rust.HeldYard) needs { rust.Rust } {
+    let shelf = rust.HeldShelf.new(yard, 2)
+    let items = shelf.items_mut()
+    shelf.release() // refused: live_view
+    items.release()
+}
+
+fn a_place_after_its_list(mut shelf: rust.HeldShelf) needs { rust.Rust } {
+    let items = shelf.items_mut()
+    let first = items.get_mut(0)
+    items.release() // refused: live_view
+    first.release()
+}
+
+fn places_not_released(mut shelf: rust.HeldShelf) -> u64 needs { rust.Rust } {
+    shelf.items_mut().len() // refused: linear_not_consumed
+}
+
+fn an_object_out_of_its_place(mut shelf: rust.HeldShelf) -> rust.HeldItem needs { rust.Rust } {
+    let items = shelf.items_mut()
+    let first = items.get_mut(0) // refused: type_mismatch
+    items.release()
+    first
+}
+
+fn places_kept_by_a_closure(mut shelf: rust.HeldShelf) needs { rust.Rust } {
+    let kept: Vec<rust.HeldItem.Ref> = []
+    shelf.each_two_mut({ mut two => kept.push(two.get(0)) }) // refused: view_escapes
+}
+
+// ---- lists of objects with type parameters
+
+fn labels_without_end(mut pile: rust.HeldPile<str>) -> u64 needs { rust.Rust } {
+    let all = pile.empty()
+    all.len() // refused: linear_not_consumed
+}
+
+fn labels_after_they_went(mut pile: rust.HeldPile<str>) -> u64 needs { rust.Rust } {
+    let all = pile.empty()
+    pile.fill(move all)
+    all.len() // refused: use_after_move
+}
+
+fn labels_of_another_type(mut texts: rust.HeldPile<str>, mut numbers: rust.HeldPile<u64>) needs { rust.Rust } {
+    numbers.fill(texts.empty()) // refused: type_mismatch
+}
+
+fn marks_of_another_type(texts: rust.HeldPile<str>, numbers: rust.HeldPile<u64>) -> u32 needs { rust.Rust } {
+    numbers.marked(texts.marks()) // refused: type_mismatch
+}
+
+fn a_value_of_a_list_that_went(mut pile: rust.HeldPile<str>) -> u64 needs { rust.Rust } {
+    let all = pile.empty()
+    let text = all[0].value()
+    pile.fill(move all) // refused: live_view
+    text.len()
+}
+
+// ---- objects that Rust may copy, with one owner in Blood
+
+fn ones_longer_than_their_mask() -> rust.HeldOnes needs { rust.Rust } {
+    let mask = rust.HeldMask.of([1])
+    let ones = mask.ones()
+    mask.release() // refused: live_view
+    ones // refused: view_escapes
+}
+
+fn ones_of_a_mask_that_changes(mut mask: rust.HeldMask) needs { rust.Rust } {
+    let ones = mask.ones()
+    mask.clear() // refused: live_view
+    ones.release()
+}
+
+fn ones_of_a_mask_that_went() -> u32 needs { rust.Rust } {
+    let mask = rust.HeldMask.of([1])
+    let ones = mask.ones()
+    let count = rust.HeldMask.count(move mask) // refused: live_view
+    ones.release()
+    count
+}
+
+fn a_mask_copied_by_itself(mask: rust.HeldMask) -> u32 needs { rust.Rust } {
+    mask.count() // refused: moved_read_param
+}
+
+fn a_mask_without_end() -> u64 needs { rust.Rust } {
+    let mask = rust.HeldMask.of([1])
+    mask.bytes().len() // refused: linear_not_consumed
+}
+
+fn two_that_change_a_mask(mut mask: rust.HeldMask) needs { rust.Rust } {
+    let (one, other) = (mask.bytes_mut(), mask.bytes_mut()) // refused: live_view
+    one.release()
+    other.release()
+}

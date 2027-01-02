@@ -79,7 +79,7 @@ test "the entries of a directory" {
                 defer aio.DirEntry.release(move entry)
                 let about = entry.metadata()?
                 defer aio.Metadata.release(move about)
-                found.push("${aio.entry_name(entry)?} ${about.is_dir()} ${if about.is_file() { about.len() } else { 0 }}")
+                found.push("${entry.file_name()} ${about.is_dir()} ${if about.is_file() { about.len() } else { 0 }}")
             }
             found.sort()
             assert found == ["b true 0", "żółw false 5"]

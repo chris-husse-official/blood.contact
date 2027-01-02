@@ -14,6 +14,7 @@ a set of jobs
 a shared value
 a signal
 a socket with a name in the file system
+a started call that has its closure, with a state
 a stream of values
 a task that is cancelled while it waits for a read
 a thousand operations and one thread

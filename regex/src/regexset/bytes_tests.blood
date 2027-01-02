@@ -9,7 +9,7 @@ test "src/regexset/bytes.rs - regexset::bytes::RegexSet (line 49)" {
         let set = regex.BytesRegexSet.new(["foo", "bar"])?
         defer set.release()
         // Compile each pattern independently.
-        let patterns = set.patterns_copied()
+        let patterns = set.patterns()
 
         // Match against the whole set first and identify the individual
         // matching patterns.
@@ -144,7 +144,7 @@ test "src/regexset/bytes.rs - regexset::bytes::RegexSet::patterns (line 428)" {
     provide { regex.Rust } {
         let set = regex.BytesRegexSet.new([r"\w+", r"\d+", r"\pL+", r"foo", r"bar", r"barfoo", r"foobar"])?
         defer set.release()
-        let patterns = set.patterns_copied()
+        let patterns = set.patterns()
         let matches = [patterns[index].clone() for index in set.matches(b"foobar").into_iter()]
         assert matches == [r"\w+", r"\pL+", r"foo", r"bar", r"foobar"]
     }

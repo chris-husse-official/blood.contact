@@ -1,0 +1,111 @@
+/// Lookups by what is only like a key: `std.Equivalent`.
+namespace rust_tests.generics
+
+/// Like a tuple of the same parts, and with its hash.
+@derive(std.Hash)
+struct Pair<A, B> { first: A, second: B }
+
+impl<A: std.Eq, B: std.Eq> std.Equivalent<(A, B)> for Pair<A, B> {
+    fn equals(asked: Self, key: (A, B)) -> bool { asked.first == key.0 && asked.second == key.1 }
+}
+
+/// More than Rust has room for, in place.
+@derive(std.Eq, std.Hash)
+struct Wide { a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64, i: u64, name: str }
+
+@derive(std.Hash)
+struct WideLike { a: u64, rest: [u64; 8], name: str }
+
+impl std.Equivalent<Wide> for WideLike {
+    fn equals(asked: Self, key: Wide) -> bool { asked.a == key.a && asked.rest[7] == key.i && asked.name == key.name }
+}
+
+/// Like a number, and a value that has to be ended: a lookup only looks at it.
+@derive(std.Ends)
+struct Claim { number: u64, coupon: rust.Coupon }
+
+impl std.Hash for Claim { fn hash(v: Self) -> u64 { std.Hash.hash(v.number) } }
+
+impl std.Equivalent<u64> for Claim {
+    fn equals(asked: Self, key: u64) -> bool { asked.number == key }
+}
+
+fn wide(a: u64, name: str) -> Wide { Wide { a, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9, name: name.clone() } }
+
+test "a key looked for by what is like it" {
+    provide { rust.Rust } {
+        let atlas = rust.FormTable.new<(str, i32), str>()
+        defer atlas.release()
+        let _ = atlas.insert(("square", 2022), "blue")
+        let _ = atlas.insert(("square", 2023), "black")
+        assert atlas.get_like(Pair { first: "square", second: 2022i32 }) == .Some("blue")
+        assert atlas.get_like(Pair { first: "square", second: 2024i32 }) is .None
+        assert atlas.contains_key_like(Pair { first: "square", second: 2023i32 })
+        assert !atlas.contains_key_like(Pair { first: "circle", second: 2023i32 })
+        // By a key itself, as before.
+        assert atlas.get(("square", 2022)) == .Some("blue")
+        assert atlas.remove_like(Pair { first: "square", second: 2022i32 }) == .Some("blue")
+        assert atlas.len() == 1 && !atlas.contains_key(("square", 2022))
+        assert rust.is_in_like(atlas, Pair { first: "square", second: 2023i32 })
+        assert !rust.is_in_like(atlas, Pair { first: "", second: 2023i32 }) && rust.is_in(atlas, ("square", 2023))
+    }
+}
+
+test "many keys, so that hashes meet" {
+    provide { rust.Rust } {
+        let atlas = rust.FormTable.new<(u64, u64), u64>()
+        defer atlas.release()
+        for i in 0..1000u64 { let _ = atlas.insert((i, i * i), i) }
+        for i in 0..1000u64 {
+            assert atlas.get_like(Pair { first: i, second: i * i }) == .Some(i)
+            assert atlas.get_like(Pair { first: i, second: i * i + 1 }) is .None
+        }
+    }
+}
+
+test "what is like a key, by a trait of the crate, and compared from both sides" {
+    provide { rust.Rust } {
+        let ring = rust.Ring.new<(str, str), u64>()
+        defer ring.release()
+        ring.push(("a", "b"), 1)
+        ring.push(("a long text that has a block of its own", "b"), 2)
+        assert ring.find_like(Pair { first: "a", second: "b" }) == .Some(1)
+        assert ring.find_like(Pair { first: "b", second: "a" }) is .None
+        let long = Pair { first: "a long text that has a block of its own", second: "b" }
+        assert ring.find_like(long) == .Some(2) && ring.find_from_the_key_like(long) == .Some(2)
+        assert ring.find_from_the_key_like(Pair { first: "b", second: "b" }) is .None
+        assert ring.find(("a", "b")) == .Some(1) && ring.find_from_the_key(("a", "b")) == .Some(1)
+    }
+}
+
+test "what is like a key and has another size" {
+    provide { rust.Rust } {
+        // A key behind a pointer, and a small one with a large value that is like it.
+        let atlas = rust.FormTable.new<Wide, u64>()
+        defer atlas.release()
+        let _ = atlas.insert(wide(1, "one"), 1)
+        let like = WideLike { a: 1, rest: [2, 3, 4, 5, 6, 7, 8, 9], name: "one" }
+        assert atlas.get_like(like) == .Some(1)
+        assert atlas.get_like(WideLike { a: 1, rest: [2, 3, 4, 5, 6, 7, 8, 9], name: "two" }) is .None
+
+        let numbers = rust.FormTable.new<u64, str>()
+        defer numbers.release()
+        let _ = numbers.insert(7, "seven")
+        let ticks = rust.Ticks.new()
+        defer ticks.release()
+        let claim = Claim { number: 7, coupon: rust.Coupon.new(ticks, 1) }
+        assert numbers.get_like(claim) == .Some("seven")
+        std.Ends.end(move claim)
+        assert ticks.alive() == 0
+        let other = Claim { number: 8, coupon: rust.Coupon.new(ticks, 2) }
+        assert !numbers.contains_key_like(other) && ticks.alive() == 1
+        std.Ends.end(move other)
+        assert ticks.alive() == 0
+
+        let plots = rust.PlotsOf.new<(u32, u32), str>()
+        defer plots.release()
+        plots.add((3, 4), "here")
+        assert plots.has(Pair { first: 3u32, second: 4u32 })
+        assert !plots.has(Pair { first: 4u32, second: 3u32 })
+    }
+}

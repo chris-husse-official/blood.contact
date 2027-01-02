@@ -1,0 +1,59 @@
+/// A slice of values that Blood cannot read in place, as it has other bytes for them, is a list of copies.
+namespace rust_tests.values
+
+priv fn ms(n: i64) -> std.time.Duration { std.time.Duration { ns: n * 1_000_000 } }
+
+test "a slice of values that Rust lends is a list of copies" {
+    provide { rust.Rust } {
+        let lists = rust.LentLists.new(4)
+        defer lists.release()
+        let spans = lists.spans()
+        assert rust.lent_awaited(lists) == spans
+        lists.clear()
+        assert lists.spans().is_empty() && spans == [(0u64, 0u64), (1, 1), (2, 4), (3, 9)]
+        assert lists.times(4) is .Some(times) && times == [ms(0), ms(1), ms(2), ms(3)]
+        assert lists.times(5) is .None
+        assert lists.wide(3)? == [std.U128 { hi: 0xffff_ffff_ffff_ffff, lo: 0xffff_ffff_ffff_fffc }]
+        assert (try { lists.wide(5)?.len() } catch { e => 99 }) == 99
+        let (maybe, count) = lists.maybe()
+        assert count == 4 && maybe == [.None, .Some(std.text.Char(0xe9)), .None, .Some(std.text.Char(0xe9))]
+        assert lists.halves() == [[ms(0), ms(1)], [ms(2), ms(3)]]
+    }
+}
+
+test "a closure gets a slice of values as a list" {
+    provide { rust.Rust } {
+        let lists = rust.LentLists.new(3)
+        defer lists.release()
+        let seen: Vec<(u64, u64)> = []
+        assert lists.each({ move spans, move wide => seen.push((spans.len(), wide.len())); if spans.is_empty() { 1 } else { spans[2].1.to_u32() } }) == 5
+        assert seen == [(3u64, 3u64), (0, 2)]
+    }
+}
+
+test "a slice of values that Blood has lent comes back as a list" {
+    provide { rust.Rust } {
+        let v4 = std.sys.IpAddr.V4(std.sys.Ipv4Addr { addr: 1 })
+        let (numbers, addresses) = rust.lent_back([1, 2, 3], [v4])
+        assert numbers == [2u32, 3] && addresses == [v4]
+    }
+}
+
+test "a list of Cows that borrow from a parameter" {
+    provide { rust.Rust } {
+        assert rust.lent_cows(["a", "b c", ""]) == ["a", "b_c", ""]
+        assert rust.lent_cows([]).is_empty()
+    }
+}
+
+test "an array of what Rust lends is a tuple of copies" {
+    provide { rust.Rust } {
+        let (x, y) = (std.path.OsPath.from_str("x"), std.path.OsPath.from_str("a longer name, for a buffer of its own"))
+        assert rust.lent_ends([x.clone(), x.clone(), y.clone()]) is .Some((first, last)) && first == x && last == y
+        assert rust.lent_ends([]) is .None
+        let lists = rust.LentLists.new(3)
+        defer lists.release()
+        let ((left, few), (right, more)) = rust.lent_halves(lists)
+        assert left == [(0u64, 0u64)] && few == 1 && right == [(1u64, 1u64), (2, 4)] && more == 2
+    }
+}

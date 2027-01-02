@@ -143,10 +143,10 @@ fmt::rfc2822::tests::err_print_timestamp	missing	impl_arg.read_write
 fmt::rfc2822::tests::err_print_zoned_datetime	missing	impl_arg.read_write
 fmt::rfc2822::tests::ok_maximum_offset_roundtrip	passes
 fmt::rfc2822::tests::ok_minimum_offset_roundtrip	passes
-fmt::rfc2822::tests::ok_parse_basic	missing	trait.debug
-fmt::rfc2822::tests::ok_parse_comment	missing	trait.debug
-fmt::rfc2822::tests::ok_parse_obsolete_zone	missing	trait.debug
-fmt::rfc2822::tests::ok_parse_whitespace	missing	trait.debug
+fmt::rfc2822::tests::ok_parse_basic	passes
+fmt::rfc2822::tests::ok_parse_comment	passes
+fmt::rfc2822::tests::ok_parse_obsolete_zone	passes
+fmt::rfc2822::tests::ok_parse_whitespace	passes
 fmt::rfc2822::tests::ok_print_rfc9110_timestamp	missing	impl_arg.read_write
 fmt::rfc2822::tests::ok_print_timestamp	missing	impl_arg.read_write
 fmt::rfc2822::tests::ok_print_zoned_datetime	missing	impl_arg.read_write
@@ -183,7 +183,7 @@ fmt::strtime::printer::tests::ok_format_year_2digit	passes
 fmt::strtime::printer::tests::ok_format_year_negative_padded	passes
 fmt::strtime::printer::tests::regression_timestamp_2s	passes
 fmt::strtime::tests::iana_time_zone_from_zoned	passes
-fmt::strtime::tests::ok_non_ascii	missing	trait.debug
+fmt::strtime::tests::ok_non_ascii	passes
 fmt::strtime::tests::parse_non_delimited	passes
 fmt::strtime::tests::parse_zoned_datetime_out_of_range	passes
 fmt::temporal::tests::err_temporal_datetime_offset	passes
@@ -637,7 +637,7 @@ src/fmt/friendly/mod.rs - fmt::friendly (line 332)	passes
 src/fmt/friendly/mod.rs - fmt::friendly (line 351)	passes
 src/fmt/friendly/mod.rs - fmt::friendly (line 439)	missing	impl_arg.into.lifetime
 src/fmt/friendly/mod.rs - fmt::friendly (line 79)	missing	trait.display.options
-src/fmt/friendly/mod.rs - fmt::friendly (line 94)	missing	trait.debug
+src/fmt/friendly/mod.rs - fmt::friendly (line 94)	passes
 src/fmt/friendly/parser.rs - fmt::friendly::parser::SpanParser (line 40)	passes
 src/fmt/friendly/parser.rs - fmt::friendly::parser::SpanParser (line 56)	passes
 src/fmt/friendly/parser.rs - fmt::friendly::parser::SpanParser::new (line 95)	passes
@@ -889,7 +889,7 @@ src/lib.rs - (line 226)	passes
 src/lib.rs - (line 240)	passes
 src/lib.rs - (line 257)	passes
 src/lib.rs - (line 284)	passes
-src/lib.rs - (line 295)	missing	type.int.i128
+src/lib.rs - (line 295)	passes
 src/lib.rs - (line 311)	passes
 src/lib.rs - (line 332)	passes
 src/lib.rs - (line 349)	passes
@@ -1182,7 +1182,7 @@ src/timestamp.rs - timestamp::TimestampRound (line 3339)	passes
 src/timestamp.rs - timestamp::TimestampRound::increment (line 3467)	passes
 src/timestamp.rs - timestamp::TimestampRound::mode (line 3421)	passes
 src/timestamp.rs - timestamp::TimestampRound::smallest (line 3388)	passes
-src/timestamp.rs - timestamp::std::time::SystemTime (line 2604)	passes
+src/timestamp.rs - timestamp::std::time::SystemTime (line 2604)	missing	trait.for_std_type
 src/tz/ambiguous.rs - tz::ambiguous::AmbiguousOffset (line 140)	passes
 src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp (line 286)	passes
 src/tz/ambiguous.rs - tz::ambiguous::AmbiguousTimestamp::compatible (line 454)	passes
@@ -1210,8 +1210,8 @@ src/tz/db/mod.rs - tz::db::TimeZoneDatabase::get (line 477)	passes
 src/tz/db/mod.rs - tz::db::TimeZoneDatabase::is_definitively_empty (line 653)	passes
 src/tz/db/mod.rs - tz::db::TimeZoneDatabase::none (line 231)	passes
 src/tz/db/mod.rs - tz::db::TimeZoneDatabase::try_system_with_tz_env (line 539)	passes
-src/tz/db/mod.rs - tz::db::TimeZoneLocation (line 807)	missing	method.of_copy.lends
-src/tz/db/mod.rs - tz::db::TimeZoneLocation::country (line 841)	missing	method.of_copy.lends
+src/tz/db/mod.rs - tz::db::TimeZoneLocation (line 807)	passes
+src/tz/db/mod.rs - tz::db::TimeZoneLocation::country (line 841)	passes
 src/tz/db/mod.rs - tz::db::TimeZoneLocation::latitude (line 859)	passes
 src/tz/db/mod.rs - tz::db::TimeZoneLocation::longitude (line 877)	passes
 src/tz/db/mod.rs - tz::db::db (line 31)	passes
@@ -1273,7 +1273,7 @@ src/tz/timezone.rs - tz::timezone::TimeZone::iana_name (line 715)	passes
 src/tz/timezone.rs - tz::timezone::TimeZone::into_ambiguous_zoned_datetime (line 1257)	passes
 src/tz/timezone.rs - tz::timezone::TimeZone::is_primary (line 793)	passes
 src/tz/timezone.rs - tz::timezone::TimeZone::is_unknown (line 872)	passes
-src/tz/timezone.rs - tz::timezone::TimeZone::location (line 826)	missing	method.of_copy.lends
+src/tz/timezone.rs - tz::timezone::TimeZone::location (line 826)	passes
 src/tz/timezone.rs - tz::timezone::TimeZone::posix (line 546)	passes
 src/tz/timezone.rs - tz::timezone::TimeZone::preceding (line 1466)	missing	impl_arg.into.lifetime
 src/tz/timezone.rs - tz::timezone::TimeZone::preceding (line 1485)	passes
@@ -1680,7 +1680,7 @@ timestamp::tests::millisecond_roundtrip_boundaries	missing	type.int.i128
 timestamp::tests::nanosecond_roundtrip_boundaries	missing	type.int.i128
 timestamp::tests::parse_timestamp_boundaries	passes
 timestamp::tests::parse_timestamp_fractional_offset	passes
-timestamp::tests::prop_nanos_roundtrip_unix	missing	type.int.i128
+timestamp::tests::prop_nanos_roundtrip_unix	passes
 timestamp::tests::prop_unix_seconds_roundtrip	passes
 timestamp::tests::round_timestamp_before_epoch	passes
 timestamp::tests::system_time_limits	missing	type.std.duration.long

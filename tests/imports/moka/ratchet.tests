@@ -61,7 +61,7 @@ sync::segment::tests::get_with	passes
 sync::segment::tests::invalidate_all	missing	generics.rust_type
 sync::segment::tests::invalidate_entries_if	missing	generics.rust_type
 sync::segment::tests::max_capacity_zero	passes
-sync::segment::tests::non_power_of_two_segments	missing	lifetime.bound_sized
+sync::segment::tests::non_power_of_two_segments	passes
 sync::segment::tests::test_debug_format	missing	trait.debug
 sync::segment::tests::test_iter	missing	type.std.arc.value
 sync::segment::tests::test_iter_multi_threads	missing	type.std.arc.value

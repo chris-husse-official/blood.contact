@@ -1,0 +1,15 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+a child ends with its parent
+a place of another world is none here
+a query that would lend a value twice
+a query with a filter, and one entity by its id
+a system of Blood moves what Bevy places, with those that belong to it
+commands: what a system spawns and despawns, and each value ends once
+entities that move
+every query with a place in front
+handles of another world
+messages between systems, in the order that their names say
+systems in the form of Bevy's own
+systems that run at the same time
+the time, fixed steps, and a run that ends
+what a system has not said

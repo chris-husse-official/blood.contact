@@ -1,11 +1,6 @@
 /// For all tests, whatever they are about.
 namespace lru_port
 
-pub fn size(n: u64) -> lru.NonZeroUsize needs { lru.Rust } {
-    let assert .Some(size) = lru.NonZeroUsize.new(n)
-    size
-}
-
 pub fn ok<V>(move v: V) -> std.Result<V, str> { .Ok(v) }
 pub fn failed<V>() -> std.Result<V, str> { .Err("failed") }
 

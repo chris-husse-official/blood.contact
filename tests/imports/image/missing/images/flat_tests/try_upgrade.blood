@@ -1,4 +1,4 @@
-// missing: type.struct.generic.public
+// missing: generics.rust_type
 namespace image_tests.images
 
 test "src/images/flat.rs - images::flat::View<Buffer,P>::try_upgrade (line 1222)" { provide { image.Rust } {

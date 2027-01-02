@@ -1,0 +1,17 @@
+/// What Blood must refuse where Rust changes data: items of `rust/bridge/src/shapes/changed.rs`.
+namespace refused_rust.changed
+
+fn a_part_is_looked_at(mut note: rust.ChangedNote) -> u64 needs { rust.Rust } {
+    let title: view str = note.title
+    let _ = try note.add("more") // refused: live_view
+    title.len()
+}
+
+fn one_for_two(mut names: std.BTreeMap<str, u32>, mut note: rust.ChangedNote, mut all: Vec<rust.ChangedNote>) needs { rust.Rust } {
+    let _ = rust.changed_notes(mut note, mut all, mut names, 1)
+    let _ = rust.changed_notes(mut all[0], mut all, mut names, 1) // refused: aliased_call_arguments
+}
+
+fn nobody_may_change_it(at: rust.ChangedPoint) -> i32 needs { rust.Rust } {
+    at.shift(1) // refused: cannot_mutate_immutable_borrow
+}

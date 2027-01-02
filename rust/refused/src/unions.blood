@@ -1,0 +1,16 @@
+/// What Blood must refuse of a union: items of `rust/bridge/src/shapes/unions.rs`.
+namespace refused_rust.unions
+
+fn nothing_reads_it(bits: rust.UnionBits) -> u32 needs { rust.Rust } { bits.number } // refused: unknown_field
+
+fn it_keeps_what_was_put_in(mut one: rust.UnionText) needs { rust.Rust } {
+    let text = "a".repeat(3)
+    one.set_text(text) // refused: view_escapes
+}
+
+fn what_it_borrows_stays() needs { rust.Rust } {
+    let text = "a".repeat(3)
+    let one = rust.UnionText.new_text(text)
+    text.push("b") // refused: live_view
+    one.release()
+}

@@ -228,9 +228,8 @@ test "tests/unit.rs - test_set_host" { provide { url.Rust } {
     assert u.as_str() == "foo://go%C8%99u.ro"
 } }
 
-// Differs: `Host::Domain(..)` is taken apart with `variant`, and its text compared. Blood can't make one.
 test "tests/unit.rs - test_leading_dots" { provide { url.Rust } {
-    assert url.Host.parse(".org")?.variant() is .Domain(domain) && domain == ".org"
+    assert url.Host.parse(".org")? is .Domain(domain) && domain == ".org"
     let u = url.Url.parse("file://./foo")?
     defer u.release()
     assert u.domain() is .Some(".")
@@ -360,10 +359,10 @@ test "tests/unit.rs - test_set_ip_host" { provide { url.Rust } {
     let u = url.Url.parse("http://example.com")?
     defer u.release()
 
-    let assert .Ok(_) = u.set_ip_host(url.IpAddr.from_str("127.0.0.1")?)
+    let assert .Ok(_) = u.set_ip_host(std.sys.IpAddr.parse("127.0.0.1")?)
     assert u.host_str() is .Some("127.0.0.1")
 
-    let assert .Ok(_) = u.set_ip_host(url.IpAddr.from_str("::1")?)
+    let assert .Ok(_) = u.set_ip_host(std.sys.IpAddr.parse("::1")?)
     assert u.host_str() is .Some("[::1]")
 } }
 

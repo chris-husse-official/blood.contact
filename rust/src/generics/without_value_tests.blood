@@ -1,0 +1,58 @@
+/// Traits with functions that get no value: the call says which type it is.
+namespace rust_tests.generics
+
+priv const LONG_UNIT: str = "a unit with a name that is too long to be kept in the handle itself"
+
+@derive(std.Eq, std.Copy)
+struct Meters { n: u64 }
+
+impl rust.Measure for Meters {
+    fn zero() -> Self { Meters { n: 0 } }
+    fn symbol() -> str { "m" }
+    fn in_base(units: u64) -> u64 { units }
+    fn parse(text: view str) -> std.Option<Self> { if text == "one" { .Some(Meters { n: 1 }) } else { .None } }
+    fn units(this: Self) -> u64 { this.n }
+}
+
+/// More than Rust keeps in place, with something to end.
+@derive(std.Eq)
+struct Tonnes { parts: [u64; 10], note: str }
+
+impl rust.Measure for Tonnes {
+    fn zero() -> Self { Tonnes { parts: [0; 10], note: LONG_UNIT.clone() } }
+    fn symbol() -> str { LONG_UNIT.clone() }
+    fn in_base(units: u64) -> u64 { units * 1000 }
+    fn parse(text: view str) -> std.Option<Self> { if text == "one" { .Some(Tonnes { parts: [1; 10], note: text.to_owned() }) } else { .None } }
+    fn units(this: Self) -> u64 { this.parts[9] }
+}
+
+test "a function of a trait without a value" {
+    provide { rust.Rust } {
+        assert rust.symbol_of<Meters>() == "m" && rust.symbol_of<Tonnes>() == LONG_UNIT
+        assert rust.total_said<Meters>([Meters { n: 2 }, Meters { n: 3 }]) == "5 of m, first 2 m"
+        assert rust.total_said<Tonnes>([]) == "0 of $LONG_UNIT"
+        assert rust.both_symbols<Meters, Tonnes>() == "m/$LONG_UNIT" && rust.both_symbols<Tonnes, Meters>() == "$LONG_UNIT/m"
+        assert rust.parse_all<Meters>("one two") == [Meters { n: 1 }, Meters { n: 0 }]
+        let all = rust.parse_all<Tonnes>("two one")
+        assert all.len() == 2 && all[0].note == LONG_UNIT && all[0].parts[9] == 0 && all[1].note == "one"
+    }
+}
+
+test "a function without a value around a call for another type" {
+    provide { rust.Rust } {
+        assert rust.symbol_around<Meters>({ => rust.symbol_of<Tonnes>() }) == "m $LONG_UNIT m"
+        assert rust.symbol_around<Tonnes>({ => rust.symbol_around<Meters>({ => "-" }) }) == "$LONG_UNIT m - m $LONG_UNIT"
+    }
+}
+
+test "a container that makes its values by a trait of blood" {
+    provide { rust.Rust } {
+        let gauge = rust.Gauge.new<Tonnes>()
+        let other = rust.Gauge.new<Meters>()
+        assert gauge.read("one") && !gauge.read("none") && other.read("one")
+        assert gauge.last().note == "one" && gauge.last().note == LONG_UNIT && gauge.last().parts[0] == 0
+        assert other.last() == Meters { n: 1 } && other.last() == Meters { n: 0 } && other.last() == Meters { n: 0 }
+        gauge.release()
+        other.release()
+    }
+}

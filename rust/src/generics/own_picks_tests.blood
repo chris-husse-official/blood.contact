@@ -1,0 +1,40 @@
+/// What the mark picks for functions of the bridge's own.
+namespace rust_tests.generics
+
+test "a visible type with a method for each type that the mark picks" {
+    provide { rust.Rust } {
+        let pipe = rust.Pipe.new()
+        defer pipe.release()
+        pipe.stage_sieve(rust.Sieve.new("a"))
+        pipe.stage_repeat(rust.Repeat { times: 2 })
+        pipe.stage_sieve(rust.Sieve.new("b"))
+        assert pipe.run("abc") == "cc"
+        assert pipe.first("abc") == "bcbc"
+        assert pipe.tag(rust.Repeat { times: 2 }, "xa", ["a tag", "of Blood's"]) == ("xxxx", ["a tag", "of Blood's"])
+        assert pipe.tag(rust.Repeat { times: 1 }, "xa", 7u8) == ("xx", 7)
+        let sieve = rust.Sieve.new("c")
+        assert pipe.lent(sieve, "abcd") == "dd"
+        let calls = 0u32
+        let assert .Some(back) = pipe.made(move sieve, { it => calls += 1; if pipe.lent(it, "cd") == "dd" { calls } else { 0 } })
+        assert calls == 1 && pipe.lent(back, "abcd") == "dd"
+        match pipe.made(move back, { _ => 0 }) { .Some(one) => { one.release(); assert false }, .None => () }
+    }
+}
+
+test "a visible enum with picks" {
+    provide { rust.Rust } {
+        let within = rust.Frame.Within { left: "<", right: ">" }
+        assert within.shown_u8(7) == "<7>" && within.shown_str("x") == "<x>"
+        assert rust.Frame.Plain.shown_u8(7) == "7"
+    }
+}
+
+test "a visible function with picks" {
+    provide { rust.Rust } {
+        let sieve = rust.Sieve.new("a")
+        defer sieve.release()
+        assert rust.apply_to_repeat(rust.Repeat { times: 3 }, "ab") == "ababab"
+        assert rust.apply_to_sieve(sieve, "abab") == "bb"
+        assert rust.apply_twice(rust.Repeat { times: 2 }, "ab") == "abababab"
+    }
+}

@@ -63,3 +63,13 @@ test "ratatui_core::buffer::cell::tests::cell_ne" { provide { ratatui.Rust } {
     defer cell2.release()
     assert !cell1.eq(cell2)
 } }
+
+// Differs: the expected `Cell` has a private field: it is `Cell::default()` with the symbol.
+test "ratatui_core::buffer::cell::tests::new" { provide { ratatui.Rust } {
+    let cell = ratatui.buffer.Cell.new("あ")
+    defer cell.release()
+    let expected = ratatui.buffer.Cell.default()
+    defer expected.release()
+    expected.set_symbol("あ").release()
+    assert cell.eq(expected)
+} }

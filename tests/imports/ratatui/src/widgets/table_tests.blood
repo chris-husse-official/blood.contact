@@ -1,0 +1,11 @@
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::table::tests::render::render_default" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 3))
+    defer buf.release()
+    let table = ratatui.widgets.Table.default()
+    table.render_(ratatui.layout.Rect.new(0, 0, 15, 3), mut buf)
+    let expected = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 3))
+    defer expected.release()
+    assert buf.eq(expected)
+} }

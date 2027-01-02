@@ -1,0 +1,57 @@
+/// A `&mut` of data that may be absent, or whose length stays. Items of `rust/bridge/src/shapes/changed_if.rs`.
+namespace rust_tests.shapes
+
+test "data to change can be absent" {
+    provide { rust.Rust } {
+        let (count, text, note) = (1u64, "ab", rust.ChangedNote { title: "a", lines: ["x"] })
+        assert rust.changed_if(mut count, mut text, mut note) == (true, true, true)
+        assert count == 4 && text == "ab!" && note.lines == ["first", "x"]
+        assert rust.changed_if_without_note(mut count, mut text) == (true, true, false) && count == 8 && text == "ab!!"
+        assert rust.changed_if_without_count_text(mut note) == (false, false, true) && note.lines.len() == 3
+        assert rust.changed_if_without_count_text_note() == (false, false, false)
+        let (parts, list, bits): ([u16; 6], Vec<u32>, rust.ChangedBits) = ([1, 2, 3, 4, 5, 6], [1], rust.ChangedBits.new(8))
+        assert rust.changed_if_wide(mut parts, mut list, mut bits) == 111
+        assert parts == [6, 5, 4, 3, 2, 1] && list == [1, 7] && bits.bits() == 9
+        assert rust.changed_if_wide_without_parts(mut list, mut bits) == 110 && rust.changed_if_wide_without_list_bits(mut parts) == 1
+        assert parts[0] == 1 && list.len() == 3 && bits.bits() == 10 && rust.changed_if_wide_without_parts_list_bits() == 0
+        let (a, b) = (rust.ChangedPoint { x: 1, y: 1.0 }, rust.ChangedPoint { x: 2, y: 2.0 })
+        assert a.take_from(mut b) && a.x == 2 && b.x == 1
+        assert !a.take_from_without_other() && a.x == 2
+    }
+}
+
+test "data that can be absent comes back from a call that fails" {
+    provide { rust.Rust } {
+        let text = "a"
+        assert (try rust.changed_if_fails(mut text, false)) == .Ok(2) && text == ">a"
+        assert (try rust.changed_if_fails(mut text, true)) is .Err(why) && why.message == ">>a" && text == ">>a"
+        assert (try rust.changed_if_fails_without_text(true)) == .Ok(0)
+    }
+}
+
+test "a text that stays as long as it is" {
+    provide { rust.Rust } {
+        let (short, long) = ("aé", "a text that is too long to be kept in the handle itself")
+        let other = long.clone()
+        assert rust.changed_letters(mut short) == 3 && short == "Aé"
+        assert rust.changed_letters(mut long) == other.len() && long.starts_with("A TEXT THAT") && other.starts_with("a text")
+        let none = ""
+        assert rust.changed_letters(mut none) == 0 && none == ""
+    }
+}
+
+test "slices to change that Blood lays out in another way" {
+    provide { rust.Rust } {
+        let (letters, pairs, maybe): (Vec<std.text.Char>, Vec<(u8, bool)>, Vec<std.Option<u16>>) = ([std.text.Char('a'), std.text.Char('b')], [(1, false), (2, false)], [.Some(3), .None])
+        assert rust.changed_all(mut letters, mut pairs, mut maybe) == 6
+        assert letters == [std.text.Char('b'), std.text.Char('a')] && pairs == [(2, false), (3, true)] && maybe == [.None, .Some(5)]
+        let (names, states, bits): (Vec<str>, Vec<rust.ChangedState>, Vec<rust.ChangedBits>) = (["b", "a"], [.Busy { since: 1, part: .None }], [rust.ChangedBits.new(1), rust.ChangedBits.new(2)])
+        rust.changed_all_data(mut names, mut states, mut bits)
+        assert names == ["a", "b"] && states.len() == 1 && states[0] is .Idle && bits[0].bits() == 2
+        let text = "ab"
+        assert rust.changed_all_if(mut text, mut names) == 11 && text == "AB" && names == ["b", "a"]
+        assert rust.changed_all_if_without_text(mut names) == 10 && rust.changed_all_if_without_names(mut text) == 1 && rust.changed_all_if_without_text_names() == 0
+        let empty: Vec<std.Option<u8>> = []
+        assert rust.some_of([.Some(3), .None, .Some(250)]) == 253 && rust.some_of(empty) == 0
+    }
+}

@@ -5,12 +5,14 @@
 pub mod sync;
 pub mod unsync;
 
-use std::hash::Hash;
 use std::pin::pin;
 use std::sync::Arc;
+#[cfg(not(target_family = "wasm"))]
+use std::sync::LazyLock;
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread::Thread;
-use upstream::Weighter;
+#[cfg(not(target_family = "wasm"))]
+use tokio::runtime::Runtime;
 
 #[cfg_attr(blood, blood::expose)]
 pub type DefaultHashBuilder = upstream::DefaultHashBuilder;
@@ -22,32 +24,9 @@ pub use upstream::Options;
 pub use upstream::OptionsBuilder;
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::UnitWeighter;
-
-/// A `Weighter` that asks a closure.
-pub struct ByClosure<K, V>(Arc<dyn Fn(&K, &V) -> u64 + Send + Sync>);
-
+/// A type of Blood says what an entry weighs: `impl quick_cache.Weighter<u64, str> for Lengths`.
 #[cfg_attr(blood, blood::expose)]
-pub type ClosureWeighter<K: Hash + Eq, V> = ByClosure<K, V>;
-
-impl<K, V> Clone for ByClosure<K, V> {
-    fn clone(&self) -> Self {
-        ByClosure(self.0.clone())
-    }
-}
-
-impl<K, V> Weighter<K, V> for ByClosure<K, V> {
-    fn weight(&self, key: &K, value: &V) -> u64 {
-        (self.0)(key, value)
-    }
-}
-
-/// By hand: crate-traits.
-#[cfg_attr(blood, blood::visible)]
-pub fn weighter<K: Hash + Eq, V>(
-    weight: impl Fn(&K, &V) -> u64 + Send + Sync + 'static,
-) -> ClosureWeighter<K, V> {
-    ByClosure(Arc::new(weight))
-}
+pub use upstream::Weighter;
 
 /// The crate says nothing about a runtime, so this is the smallest one: the thread sleeps until something wakes it.
 #[cfg_attr(blood, blood::block_on)]
@@ -67,4 +46,12 @@ pub fn block_on<F: Future>(future: F) -> F::Output {
             Poll::Pending => std::thread::park(),
         }
     }
+}
+
+/// Lets a future run that Blood has started, and waits for later.
+#[cfg(not(target_family = "wasm"))]
+#[cfg_attr(blood, blood::spawn)]
+pub fn spawn<F: Future<Output = ()> + Send + 'static>(future: F) {
+    static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| Runtime::new().expect("a runtime"));
+    RUNTIME.spawn(future);
 }

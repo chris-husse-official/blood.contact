@@ -1,0 +1,128 @@
+/// Operations that have a closure which a call lends: each comes with a state.
+namespace rust_tests.waits_lent
+
+@derive(std.Eq)
+struct LentLabel { text: str, numbers: [u64; 9] }
+
+priv fn lent_label(text: str) -> LentLabel { LentLabel { text: "$text, and more than is kept in place", numbers: [3; 9] } }
+
+priv fn lent_verses() -> rust.Verses needs { rust.Rust } { rust.Verses.new(["a verse that is too long to be kept in place", "two", "three"]) }
+
+/// Every one that is there counts.
+struct LentCounted { priv alive: std.sync.Shared<std.sync.Atomic<u64>>, n: u64 }
+
+priv fn lent_counted(alive: std.sync.Shared<std.sync.Atomic<u64>>, n: u64) -> LentCounted {
+    std.sync.Shared.with(alive, { a => std.sync.Atomic.fetch_add(a, 1, .Relaxed) })
+    LentCounted { alive: std.sync.Shared.share(alive), n }
+}
+
+impl std.Ends for LentCounted {
+    fn end(move one: Self) {
+        let LentCounted { alive, n: _ } = move one
+        std.sync.Shared.with(alive, { a => std.sync.Atomic.fetch_sub(a, 1, .Relaxed) })
+        std.sync.Shared.release_atomic(move alive)
+    }
+}
+
+priv fn lent_alive(alive: std.sync.Shared<std.sync.Atomic<u64>>) -> u64 { std.sync.Shared.with(alive, { a => std.sync.Atomic.load(a, .Relaxed) }) }
+
+test "an operation has a closure that changes its state" {
+    provide { rust.Rust } {
+        let (gate, verses, desk) = (rust.Gate.new(), lent_verses(), rust.SlipDesk.new())
+        let counting = verses.start_each(gate, move 0u64, { mut n, verse => n += verse.len() })
+        let going = verses.start_each_with_end(gate, desk.duplicate(), { move desk => desk.release() }, { mut desk, verse => desk.put(verse) })
+        assert !going.is_finished()
+        gate.open()
+        assert going.wait() == 3
+        assert counting.wait() == 3
+        assert desk.take() == "three"
+        assert desk.take() == "two"
+        assert desk.take() == "a verse that is too long to be kept in place"
+        // The call lends one as before.
+        let count: u64 = 0
+        assert verses.each(gate, { verse => count += verse.len() }) == 3 && count == 52
+        desk.release()
+        verses.release()
+        gate.release()
+    }
+}
+
+test "behind a reference" {
+    provide { rust.Rust } {
+        let (gate, verses) = (rust.Gate.new(), lent_verses())
+        let (found, none) = (verses.start_find(gate, move "thr", { start, verse => verse.starts_with(start) }), verses.start_find(gate, move "x", { start, verse => verse == start }))
+        gate.open()
+        assert found.wait() == .Some("three")
+        assert none.wait() is .None
+        let changing = verses.start_change(gate, move 0u64, { mut n, verse => n += 1; "$n${verse.len()}" })
+        let verses = changing.wait()
+        assert verses.find(gate, { verse => verse.len() == 2 }) == .Some("23")
+        verses.release()
+        gate.release()
+    }
+}
+
+test "values of any type go through them" {
+    provide { rust.Rust } {
+        let gate = rust.Gate.new()
+        let once = rust.start_once_later(gate, move "made", { move text => lent_label(text) })
+        let all: Vec<u64> = [1, 2, 3]
+        let through = rust.start_through_later(gate, lent_label("a"), move "-", { dash, move label => LentLabel { text: "$dash${label.text}", numbers: label.numbers } }, move all, { mut all, move label => all.push(4); LentLabel { text: "${label.text}${all.len()}", numbers: [all[3]; 9] } })
+        gate.open()
+        assert once.wait() == lent_label("made")
+        assert through.wait() == LentLabel { text: "--a, and more than is kept in place4", numbers: [4; 9] }
+        gate.release()
+    }
+}
+
+test "the state ends with the operation" {
+    provide { rust.Rust } {
+        let (gate, shut) = (rust.Gate.new(), rust.Gate.new())
+        let alive = std.sync.Shared.new_atomic<u64>(0)
+        let going = rust.start_cloned_later_with_end(gate, lent_counted(alive, 10), { move one => std.Ends.end(move one) }, { one, n => one.n + n }, lent_counted(alive, 1), { move one => std.Ends.end(move one) }, { mut one => one.n *= 2; one.n })
+        let never = rust.start_once_later_with_end(shut, lent_counted(alive, 5), { move one => std.Ends.end(move one) }, { move one => let n = one.n; std.Ends.end(move one); n })
+        let given = rust.start_once_later_with_end(gate, lent_counted(alive, 6), { move one => std.Ends.end(move one) }, { move one => move one })
+        assert lent_alive(alive) == 4 && !never.is_finished()
+        never.cancel()
+        assert lent_alive(alive) == 3
+        gate.open()
+        // 11 and 12, and then 2 and 4 by the one state that both have.
+        assert going.wait() == 29 && lent_alive(alive) == 1
+        let one = given.wait()
+        assert one.n == 6 && lent_alive(alive) == 1
+        std.Ends.end(move one)
+        assert lent_alive(alive) == 0
+        std.sync.Shared.release_atomic(move alive)
+        gate.release()
+        shut.release()
+    }
+}
+
+test "forms for a state that has an end, and for no closure" {
+    provide { rust.Rust } {
+        let (gate, desk) = (rust.Gate.new(), rust.SlipDesk.new())
+        let putting = rust.start_maybe_later_with_end(gate, desk.duplicate(), { move desk => desk.put("end"); desk.release() }, { mut desk, n => desk.put("$n") })
+        let without = rust.start_maybe_later_without_f(gate)
+        gate.open()
+        assert putting.wait()
+        assert !without.wait()
+        assert desk.take() == "end"
+        assert desk.take() == "7"
+        desk.release()
+        gate.release()
+    }
+}
+
+test "one that fails, and those that are waited for" {
+    provide { rust.Rust } {
+        let gate = rust.Gate.new()
+        let failing = rust.start_tried_later(gate, move 2u64, { mut last, n => if n > last { .Err("no $n") } else { .Ok(n) } })
+        let fine = rust.start_tried_later(gate, move (), { mut _, n => .Ok(n) })
+        let awaited = rust.start_awaited_later(gate, move 10u64, { ten, n => ten * n }, move 100u64, { move n => n })
+        gate.open()
+        assert (try failing.wait()) is .Err(why) && why.message == "no 3"
+        assert (try fine.wait()) is .Ok(6)
+        assert awaited.wait() == 130
+        gate.release()
+    }
+}

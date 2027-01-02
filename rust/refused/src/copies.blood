@@ -1,0 +1,11 @@
+/// What Blood must refuse around lists of borrows, of which it gets copies.
+namespace refused_rust.copies
+
+@derive(std.Ends)
+struct Single { coupon: rust.Coupon }
+
+fn copies_what_has_none(ledger: rust.CopyLedger<str, Single>) -> u64 needs { rust.Rust } {
+    let all = ledger.gathered() // refused: trait_impl
+    for one in move all { std.Ends.end(move one) }
+    0
+}

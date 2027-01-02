@@ -1,0 +1,60 @@
+/// A `&mut` of an object as an argument: of Blood's own, or of one that Rust has lent for it.
+namespace rust_tests.lend
+
+test "what Rust has lent to be changed goes to other functions" {
+    provide { rust.Rust } {
+        let root = family()
+        defer rust.LendTree.release(move root)
+        rust.add_kid(mut root, "c")
+        if root.kid_mut(0) is .Some(a) {
+            rust.add_kid(mut a, "a3")
+            assert a.last().name() == "a3" && rust.longer_name(mut a, "!") == "a!"
+            let other = rust.LendTree.new("other", [])
+            rust.swap_trees(mut a, mut other)
+            assert a.name() == "other" && other.name() == "a!" && other.last().name() == "a3"
+            rust.swap_trees(mut other, mut a)
+            other.release()
+            a.release()
+        }
+        assert root.kid(0) is .Some(a) && a.name() == "a!" && root.last().name() == "c"
+        for kid in root.kids_mut() {
+            let own = kid
+            rust.add_kid(mut own, "last")
+            own.release()
+        }
+        assert root.last().name() == "last"
+    }
+}
+
+test "what is to be changed can be absent" {
+    provide { rust.Rust } {
+        let root = family()
+        defer rust.LendTree.release(move root)
+        let counts: [u8; 3] = [9; 3]
+        assert rust.count_into(mut root, mut counts) == 2 && counts == [2, 2, 2] && root.name() == "counted"
+        assert rust.count_into_without_tree(mut counts) == 1 && rust.count_into_without_tree_counts() == 0
+        if root.kid_mut(0) is .Some(a) {
+            assert rust.count_into_without_counts(mut a) == 1 && a.name() == "counted"
+            a.release()
+        }
+        let other = family()
+        let .Some(kid) = other.kid_mut(0) else { assert false; return }
+        assert root.take_kids(mut kid) == 4 && kid.kid(0) is .None
+        kid.release()
+        assert root.take_kids_without_from() == 4 && other.take_kids(mut root) == 6
+        other.release()
+    }
+}
+
+test "values, lists and other objects to change can be absent" {
+    provide { rust.Rust } {
+        let (texts, ring): (Vec<str>, rust.HeldRing) = (["a", "b", "c"], rust.HeldRing.new(3))
+        let trees: std.Vec<rust.LendTree> = [rust.LendTree.new("one", []), rust.LendTree.new("two", [])]
+        assert rust.turn_all<str>(mut texts, mut ring, mut trees) == 111
+        assert texts == ["c", "b", "a"] && ring.keys().is_empty() && trees[0].name() == "two"
+        assert rust.turn_all_without_ring<str>(mut texts, mut trees) == 101 && texts[0] == "a" && trees[0].name() == "one"
+        assert rust.turn_all_without_values_trees<str>(mut ring) == 10 && rust.turn_all_without_values_ring_trees<str>() == 0
+        for tree in move trees { tree.release() }
+        ring.release()
+    }
+}

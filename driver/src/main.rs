@@ -1,7 +1,7 @@
 //! `blood-rustc`: rustc for one crate that Blood imports. `cargo blood build` installs it as
 //! `RUSTC_WORKSPACE_WRAPPER`, so it is called as `blood-rustc <path of rustc> <arguments>`.
 //!
-//! The consumer crate is the one compiled with `--cfg blood_driver="<hash>"`; every other call is handed to
+//! The consumer crate is the one compiled with `--cfg blood_driver`; every other call is handed to
 //! rustc unchanged. The consumer crate is compiled twice in this process:
 //!
 //! 1. analysis only: find the marked items and describe them ([`subset`]), or refuse them;
@@ -28,11 +28,13 @@ extern crate rustc_session;
 extern crate rustc_span;
 extern crate rustc_target;
 extern crate rustc_trait_selection;
+extern crate rustc_type_ir;
 
 mod borrows;
 mod encode;
 mod erased;
 mod generic;
+mod given;
 mod import;
 #[path = "../../cargo-blood/src/json.rs"]
 mod json;
@@ -40,6 +42,7 @@ mod kinds;
 mod makers;
 mod marks;
 mod parcel;
+mod registered;
 mod reader;
 mod reasons;
 mod subset;
@@ -53,7 +56,7 @@ use rustc_hir::def_id::LOCAL_CRATE;
 use rustc_interface::interface::{Compiler, Config};
 use rustc_middle::ty::TyCtxt;
 use rustc_session::config::CrateType;
-use rustc_span::{SourceFileHash, SourceFileHashAlgorithm};
+use rustc_span::{SourceFileHash, SourceFileHashAlgorithm, Symbol};
 use rustc_target::spec::PanicStrategy;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -64,6 +67,11 @@ use std::process::{Command, exit};
 /// A compiler cache for the dependencies, which are plain Rust. It knows nothing of the view, so the exposed crate and
 /// the other members of its workspace never go through it.
 const CACHE: &str = "BLOOD_RUSTC_CACHE";
+
+/// The digest of this program, from `cargo-blood`. The crate depends on it as if it had asked for it with `env!`, so cargo
+/// builds it again when the driver has changed. As an argument it would make another crate of it to rustc, and nothing
+/// of the last build could be used again.
+const DRIVER: &str = "BLOOD_DRIVER";
 
 /// A directory for what is made of a crate: the wrappers, the view, and how to do it again. With `only` in front of it
 /// nothing is built after that. `tools/same.py` compares two drivers with it.
@@ -113,11 +121,7 @@ fn main() {
 }
 
 fn is_consumer(args: &[OsString]) -> bool {
-    let is_mark = |a: &OsString| {
-        let a = a.as_encoded_bytes();
-        a.starts_with(b"blood_driver=") || a.starts_with(b"blood_import=")
-    };
-    args.windows(2).any(|w| w[0] == "--cfg" && is_mark(&w[1]))
+    args.windows(2).any(|w| w[0] == "--cfg" && (w[1] == "blood_driver" || w[1].as_encoded_bytes().starts_with(b"blood_import=")))
 }
 
 /// What a crate on this machine needs that says by marks what has to be there, if this is one that is imported.
@@ -139,6 +143,14 @@ fn for_marks(args: &[OsString]) -> &'static [&'static str] {
 const MARKS: [&str; 4] =
     ["--cfg=blood", "--check-cfg=cfg(blood)", "-Zcrate-attr=feature(register_tool)", "-Zcrate-attr=register_tool(blood)"];
 
+/// What the wrappers need of the compiler.
+const FOR_WRAPPERS: [&str; 2] = [
+    // For what keeps the statics of `registered`.
+    "-Zcrate-attr=feature(used_with_arg)",
+    // For the tag that a panic has on wasm.
+    "-Zcrate-attr=feature(asm_experimental_arch)",
+];
+
 fn request_at(path: &Path) -> reader::Request {
     let text = std::fs::read_to_string(path)
         .unwrap_or_else(|e| fail(&format!("cannot read {}: {e}", path.display())));
@@ -155,9 +167,9 @@ fn compile(rustc: &str, args: &[String]) {
         let _ = std::fs::write(Path::new(&dump).join(format!("{name}.args")), lines);
     }
     let mut args = [&[rustc.to_string()], args].concat();
-    args.extend(MARKS.map(String::from));
+    args.extend(MARKS.iter().chain(&FOR_WRAPPERS).map(|arg| arg.to_string()));
     let own = [
-        "--check-cfg=cfg(blood_driver, values(any()))",
+        "--check-cfg=cfg(blood_driver)",
         // For a mark on the crate itself.
         "-Zcrate-attr=feature(custom_inner_attributes)",
         // For Blood they are: see `erased::written`.
@@ -169,12 +181,19 @@ fn compile(rustc: &str, args: &[String]) {
     let own_serde = serde_of(&args);
     args.extend(own_serde.as_ref().map(|path| format!("--extern={}={path}", wrappers::SERDE)));
 
-    let mut collect = Collect { found: None, has_serde: own_serde.is_some() };
+    let mut collect = Collect { found: None, has_serde: own_serde.is_some(), given: Default::default(), more: None };
     run(&args, &mut collect);
+    // What a type gives that has got its name just now can have none either.
+    while let Some(given) = collect.more.take() {
+        collect.given = given;
+        run(&args, &mut collect);
+    }
+    let given = given::module(&collect.given);
     // Without an error there is always a result, except for calls that only print something.
-    let Some((krate, library)) = collect.found else {
+    let Some((mut krate, library)) = collect.found else {
         return;
     };
+    krate.implements_with_serde = krate.implements && collect.has_serde;
     if let (None, Some(serde)) = (own_serde, &krate.serde) {
         let path = serde.to_str().unwrap_or_else(|| fail("the path of serde is not UTF-8"));
         args.push(format!("--extern={}={path}", wrappers::SERDE));
@@ -187,14 +206,16 @@ fn compile(rustc: &str, args: &[String]) {
             std::fs::write(&path, text)
                 .unwrap_or_else(|e| fail(&format!("cannot write {}: {e}", path.display())));
         };
-        write("wrappers.rs", &wrappers);
+        write("wrappers.rs", &format!("{wrappers}{given}"));
         write("view.json", &view::json(&krate, ""));
         write("any.rs", &format!("{}\n{}", erased::declared(collect.has_serde), erased::SOURCE));
         if only {
             return;
         }
     }
-    run(&args, &mut Build { wrappers });
+    let apart = (krate.apart.unwrap_or(0), kinds::apart::make::count_of_operations(&krate));
+    let has_values = krate.implements || has_any(&wrappers);
+    run(&args, &mut Build { wrappers, has_values, given, apart });
     let view = view::json(&krate, &digest(&library));
     let path = library.with_extension("bview.json");
     std::fs::write(&path, view).unwrap_or_else(|e| fail(&format!("cannot write {}: {e}", path.display())));
@@ -207,6 +228,7 @@ fn import_crates(rustc: &str, args: &[String], path: &str) {
     let request = request_at(Path::new(&path.unwrap_or_else(|| fail("`blood_import` is no path"))));
     let mut args = [&[rustc.to_string()], args].concat();
     args.extend(["--check-cfg=cfg(blood_import, values(any()))", "-Atype_alias_bounds"].map(String::from));
+    args.extend(FOR_WRAPPERS.map(String::from));
 
     let mut read = Read { request: &request, found: None };
     run(&args, &mut read);
@@ -276,18 +298,12 @@ fn check_build(tcx: TyCtxt<'_>) {
     if tcx.crate_types() != [CrateType::StaticLib] {
         tcx.dcx().fatal("a crate for Blood is built as a `staticlib` and nothing else");
     }
-    // Wasm cannot unwind; a panic is a trap there.
+    // On wasm it is a trap of the machine, unless `std` is built for more.
     if tcx.sess.panic_strategy() != PanicStrategy::Unwind && !tcx.sess.target.is_like_wasm {
         tcx.dcx().fatal(
             "this build does not unwind on a panic, so a panic would end the Blood program: \
              look for `-Cpanic` in `RUSTFLAGS` or in cargo's configuration",
         );
-    }
-    if tcx.sess.target.is_like_wasm
-        && let Some(own) =
-            tcx.crates(()).iter().chain([&LOCAL_CRATE]).find(|&&krate| tcx.has_global_allocator(krate))
-    {
-        tcx.dcx().fatal(reasons::own_allocator(tcx.crate_name(*own)));
     }
 }
 
@@ -302,19 +318,34 @@ struct Collect {
     /// The crate's description, and where the library will be.
     found: Option<(subset::Crate, PathBuf)>,
     has_serde: bool,
+    /// The types that the driver has given a name, and the same with those that are new in the last run: see [`given`].
+    given: given::Added,
+    more: Option<given::Added>,
 }
 
 impl Callbacks for Collect {
     fn config(&mut self, config: &mut Config) {
         // The incremental cache belongs to the real build.
         config.opts.incremental = None;
+        config.override_queries = Some(|_, providers| generic::provide(providers));
         // As plain rustc does: `Vec` in messages, not `std::vec::Vec`.
         config.opts.trimmed_def_paths = true;
+        if !self.given.is_empty() {
+            // The run before this one has reported the crate's own lints.
+            config.opts.lint_cap = Some(rustc_lint_defs::Level::Allow);
+        }
     }
 
     fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
         check_build(tcx);
-        let krate = subset::collect(tcx);
+        let krate = match subset::collect(tcx, &self.given) {
+            Ok(krate) => krate,
+            Err(more) => {
+                tcx.dcx().reset_err_count();
+                self.more = Some(more);
+                return Compilation::Stop;
+            }
+        };
         tcx.dcx().abort_if_errors();
         // rustc takes it for a bug if short names are made and nothing is reported. The reasons in the view have some.
         tcx.dcx().reset_err_count();
@@ -327,6 +358,9 @@ impl Callbacks for Collect {
         if !krate.attrs.iter().any(|a| a.has_name(rustc_span::sym::no_core)) {
             add_module(compiler, krate, "any", &erased::declared(self.has_serde));
         }
+        if !self.given.is_empty() {
+            add_module(compiler, krate, "given", &given::module(&self.given));
+        }
         Compilation::Continue
     }
 }
@@ -335,6 +369,7 @@ impl Callbacks for Collect {
 /// with one name for the same text.
 fn add_module(compiler: &Compiler, krate: &mut rustc_ast::Crate, name: &str, source: &str) {
     use rustc_parse::parser::{AllowConstBlockItems, ForceCollect};
+    erased::forget_module();
     let name = rustc_span::FileName::Custom(format!("blood {name}"));
     let strip = rustc_parse::lexer::StripTokens::Nothing;
     let parser = rustc_parse::new_parser_from_source_str(&compiler.sess.psess, name, source.into(), strip);
@@ -350,6 +385,11 @@ fn add_module(compiler: &Compiler, krate: &mut rustc_ast::Crate, name: &str, sou
 /// The second run.
 struct Build {
     wrappers: String,
+    given: String,
+    /// Whether the crate or the wrappers name the types that stand for Blood's.
+    has_values: bool,
+    /// How many types of Blood the crate tells apart, and how many operations each can have.
+    apart: (usize, usize),
 }
 
 impl Callbacks for Build {
@@ -357,27 +397,52 @@ impl Callbacks for Build {
         // The first run reported the crate's own lints. The wrappers are not the user's code: a crate
         // with `#![forbid(unsafe_code)]` has kept its promise.
         config.opts.lint_cap = Some(rustc_lint_defs::Level::Allow);
-        if has_any(&self.wrappers) {
-            config.override_queries =
-                Some(|_, providers| providers.queries.resolve_instance_raw = told_apart::resolve);
+        // rustc uses what it knows from the last build as long as the crate is the same. What this driver answers
+        // instead of rustc is not a part of the crate, so another answer has a directory of its own.
+        if let Some(incremental) = &mut config.opts.incremental {
+            incremental.push(told_apart::answers());
         }
+        config.override_queries = Some(if self.has_values {
+            |_, providers| {
+                registered::provide(providers);
+                providers.queries.resolve_instance_raw = told_apart::resolve;
+            }
+        } else {
+            |_, providers| registered::provide(providers)
+        });
     }
 
     fn after_crate_root_parsing(&mut self, compiler: &Compiler, krate: &mut rustc_ast::Crate) -> Compilation {
-        add_wrappers(compiler, krate, &self.wrappers);
+        depend_on_driver(compiler);
+        if self.has_values {
+            let (types, operations) = self.apart;
+            let source = erased::SOURCE
+                .replace("const APART: usize = 0;", &format!("const APART: usize = {types};"))
+                .replace("const OPERATIONS: usize = 64;", &format!("const OPERATIONS: usize = {operations};"));
+            add_module(compiler, krate, "any", &source);
+        }
+        if !self.given.is_empty() {
+            add_module(compiler, krate, "given", &self.given);
+        }
+        add_module(compiler, krate, "wrappers", &self.wrappers);
         Compilation::Continue
     }
 
     fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
-        if has_any(&self.wrappers) {
+        if self.has_values {
             told_apart::check(tcx);
         }
-        if can_make(&self.wrappers) {
+        if self.has_values || has_serde_bridge(&self.wrappers) {
             makers::check(tcx);
         }
         tcx.dcx().abort_if_errors();
         Compilation::Continue
     }
+}
+
+fn depend_on_driver(compiler: &Compiler) {
+    let driver = std::env::var(DRIVER).ok().map(|digest| Symbol::intern(&digest));
+    compiler.sess.psess.env_depinfo.borrow_mut().insert((Symbol::intern(DRIVER), driver));
 }
 
 /// Whether the wrappers use the type that stands for those of Blood.
@@ -387,7 +452,11 @@ fn has_any(wrappers: &str) -> bool {
 
 /// Whether Rust can make values of Blood.
 fn can_make(wrappers: &str) -> bool {
-    has_any(wrappers) || wrappers.contains("mod serde_bridge")
+    has_any(wrappers) || has_serde_bridge(wrappers)
+}
+
+fn has_serde_bridge(wrappers: &str) -> bool {
+    wrappers.contains("mod serde_bridge")
 }
 
 fn add_wrappers(compiler: &Compiler, krate: &mut rustc_ast::Crate, wrappers: &str) {
@@ -415,6 +484,7 @@ struct Found {
 /// For every run before the last one.
 fn only_look(config: &mut Config) {
     config.opts.incremental = None;
+    config.override_queries = Some(|_, providers| generic::provide(providers));
     config.opts.trimmed_def_paths = true;
     config.opts.lint_cap = Some(rustc_lint_defs::Level::Allow);
 }
@@ -485,6 +555,7 @@ impl Callbacks for BuildImport<'_> {
     }
 
     fn after_crate_root_parsing(&mut self, compiler: &Compiler, krate: &mut rustc_ast::Crate) -> Compilation {
+        depend_on_driver(compiler);
         add_module(compiler, krate, "import", self.source);
         add_wrappers(compiler, krate, &self.wrappers);
         Compilation::Continue

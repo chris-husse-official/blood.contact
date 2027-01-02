@@ -42,7 +42,7 @@ fn place(f: &Function) -> (bool, String) {
 }
 
 /// Leaves out each start whose type would have the name of another one in the same place: of `a_b` and `a__b` only the first
-/// can be started.
+/// can be started. Then it is known whether some stay on their thread.
 pub fn check_names(krate: &mut Crate) {
     let mut names = HashSet::new();
     for f in &mut krate.functions {
@@ -55,6 +55,10 @@ pub fn check_names(krate: &mut Crate) {
             krate.skipped.push(Skipped::new(name, reason));
             awaited.start = None;
         }
+    }
+    let starts = || krate.functions.iter().filter_map(|f| f.awaited.as_ref()?.start.as_ref());
+    if starts().any(|start| start.local) {
+        krate.functions.iter_mut().filter_map(|f| f.awaited.as_mut()).for_each(|awaited| awaited.with_local = true);
     }
 }
 

@@ -67,11 +67,11 @@ impl<'tcx> Collector<'_, 'tcx> {
         let ty = t.ty(self.tcx);
         self.scope = t.elements.clone();
         self.begin(t, None);
+        if t.has_owner && (self.plain(ty).is_some() || self.data_type(ty).is_ok_and(|data| matches!(data, Data::Named(_)))) {
+            self.error(t.span, t.name.as_str(), "cannot have `one_owner`: it crosses by value, as all of its fields are public");
+            return None;
+        }
         if let Some(plain) = self.plain(ty) {
-            if !t.elements.is_empty() {
-                self.error(t.span, t.name.as_str(), reasons::plain_and_generic());
-                return None;
-            }
             if matches!(&plain, Shape::Plain(Plain { kind: PlainKind::Ordering, .. })) {
                 self.error(t.span, t.name.as_str(), reasons::blood_has_it());
                 return None;

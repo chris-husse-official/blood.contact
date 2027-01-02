@@ -105,6 +105,9 @@ impl std.Ends for CountDrop {
         let _ = std.sync.Shared.with(drops, { n => n.fetch_add(1, .Relaxed) })
         drops.release()
     }
+    fn copied(x: Self) -> Option<CountDrop> { .Some(std.Duplicate.duplicate(x)) }
 }
+
+impl std.Duplicate for CountDrop { fn duplicate(x: Self) -> CountDrop { count_drop(x.drops) } }
 
 pub fn count_drop(drops: std.sync.Shared<Atomic<u64>>) -> CountDrop { CountDrop { drops: drops.share() } }

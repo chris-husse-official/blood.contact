@@ -1,0 +1,187 @@
+/// Objects with type parameters in lists, tuples and the like. Each moves with its values of Blood, and these end once.
+namespace rust_tests.held
+
+const LONG: str = "a text that is longer than a word"
+
+/// A value of four words, which has no room in place in the smallest size.
+@derive(Eq)
+struct Wide { a: u64, b: str, c: bool }
+
+fn values<T: std.Ends + std.Portable + std.Shareable + std.Storable>(move all: std.Vec<rust.HeldLabelled<T>>) -> std.Vec<T> needs { rust.Rust } {
+    let values: std.Vec<T> = []
+    for one in move all { values.push(one.into_value()) }
+    values
+}
+
+fn end_labels(move all: std.Vec<rust.HeldLabelled<rust.HeldItem>>) -> u64 needs { rust.Rust } {
+    let count = all.len()
+    for one in move all { one.release() }
+    count
+}
+
+test "a list of objects with a type parameter" {
+    provide { rust.Rust } {
+        let pile: rust.HeldPile<str> = rust.HeldPile.new()
+        pile.put("one")
+        pile.put(LONG.clone())
+        let all = pile.empty()
+        assert pile.all().len() == 0 && all.len() == 2 && all[1].value() == LONG
+        all.push(rust.held_label("three", 3))
+        pile.fill(move all)
+        assert [one.value().to_owned() for one in pile.all()] == ["one", LONG, "three"]
+        assert values(pile.empty()) == ["one", LONG, "three"] && values(pile.empty()) == []
+        pile.release()
+    }
+}
+
+test "values of every size in such a list" {
+    provide { rust.Rust } {
+        let small: rust.HeldPile<u8> = rust.HeldPile.new()
+        let wide: rust.HeldPile<Wide> = rust.HeldPile.new()
+        for i in 0..40u64 {
+            small.put(i.to_u8())
+            wide.put(Wide { a: i, b: "$LONG $i", c: i % 2 == 0 })
+        }
+        small.fill(small.empty())
+        wide.fill(wide.empty())
+        let (numbers, parts) = (values(small.empty()), values(wide.empty()))
+        assert numbers.len() == 40 && parts.len() == 40
+        for i in 0..40u64 { assert numbers[i] == i.to_u8() && parts[i] == Wide { a: i, b: "$LONG $i", c: i % 2 == 0 } }
+        small.release()
+        wide.release()
+    }
+}
+
+test "objects in the objects of a list end once" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let pile: rust.HeldPile<rust.HeldItem> = rust.HeldPile.new()
+        for i in 0..6u32 { pile.put(yard.item(i)) }
+        let all = pile.empty()
+        assert yard.alive() == 6
+        match try all.pop() { .Ok(last) => last.release(), .Err(_) => assert false }
+        assert yard.alive() == 5
+        pile.fill(move all)
+        assert yard.alive() == 5
+        // Rust drops the list and gives the error.
+        let (said, ended) = ("".clone(), 0u64)
+        match try pile.empty_or(4) {
+            .Ok(all) => ended = end_labels(move all)
+            .Err(e) => said = e.message.clone()
+        }
+        assert said == "5 are too many" && ended == 0
+        assert yard.alive() == 0
+        pile.put(yard.item(1))
+        match try pile.empty_or(4) {
+            .Ok(all) => ended = end_labels(move all)
+            .Err(e) => said = e.message.clone()
+        }
+        assert said == "5 are too many" && ended == 1
+        assert yard.alive() == 0
+        pile.put(yard.item(2))
+        pile.release()
+        assert yard.alive() == 0
+    }
+}
+
+test "such objects in tuples and options" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let pile: rust.HeldPile<rust.HeldItem> = rust.HeldPile.new()
+        for i in 0..3u32 { pile.put(yard.item(i)) }
+        let seen: Vec<str> = []
+        let pairs = pile.in_pairs()
+        for pair in move pairs {
+            let (name, one, other) = move pair
+            seen.push("$name: ${one.value().number()}")
+            one.release()
+            match move other {
+                .Some(other) => { seen.push("and ${other.value().number()}"); other.release() }
+                .None => ()
+            }
+        }
+        assert seen == ["from 0: 0", "and 1", "from 2: 2"] && yard.alive() == 0
+        pile.release()
+    }
+}
+
+test "two type parameters that are those of two lists" {
+    provide { rust.Rust } {
+        let (of_texts, of_numbers) = rust.held_labels(5u64, LONG.clone())
+        let (texts, numbers) = (values(move of_texts), values(move of_numbers))
+        assert texts == [LONG] && numbers == [5]
+    }
+}
+
+test "a closure gets such a list and gives one" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let pile: rust.HeldPile<rust.HeldItem> = rust.HeldPile.new()
+        for i in 0..4u32 { pile.put(yard.item(i)) }
+        pile.fill_by({ move all =>
+            match try all.pop() { .Ok(last) => last.release(), .Err(_) => () }
+            all.push(rust.held_label(yard.item(9), 9))
+            all
+        })
+        assert [one.value().number() for one in pile.all()] == [0, 1, 2, 9] && yard.alive() == 4
+        pile.release()
+        assert yard.alive() == 0
+    }
+}
+
+test "an async function takes such a list and gives one" {
+    provide { rust.Rust } {
+        let all: std.Vec<rust.HeldLabelled<str>> = [rust.held_label(LONG.clone(), 1), rust.held_label("two", 2)]
+        assert values(rust.held_labels_later(move all)) == ["two", LONG]
+    }
+}
+
+test "a panic drops such a list, once" {
+    provide { std.test.TrapChild, std.os.Libc, rust.Rust } {
+        let (status, said) = std.test.child_report() {
+            let yard = rust.HeldYard.new()
+            let pile: rust.HeldPile<rust.HeldItem> = rust.HeldPile.new()
+            pile.put(yard.item(1))
+            pile.fill_and_panic([rust.held_label(yard.item(2), 2)])
+            pile.release()
+            yard.release()
+        }?
+        assert std.sys.wait_exit(status) is .Code(101)
+        assert said.contains("with 2 of them") && said.contains(" dropped, 1 left")
+        assert std.text.count(said, " dropped, ") == 1
+    }
+}
+
+test "a list of objects that are copied, with a type parameter" {
+    provide { rust.Rust } {
+        let pile: rust.HeldPile<str> = rust.HeldPile.new()
+        for text in ["a", "b", "c"] { pile.put(text.clone()) }
+        let marks = pile.marks()
+        assert [mark.number() for mark in marks] == [0, 1, 2]
+        let two = [marks[2], marks[0]]
+        assert pile.marked(two.clone()) == 2 && pile.marked_of(two) == 2 && pile.marked_of([]) == 0 && marks.len() == 3
+        pile.release()
+    }
+}
+
+test "another thread has such a list" {
+    // needs threads
+    provide { rust.Rust } {
+        let all: std.Vec<rust.HeldLabelled<str>> = [rust.held_label("one", 1), rust.held_label(LONG.clone(), 2)]
+        let more = rust.held_by_thread(move all, 1u64, { move at, move all => all.swap(0, at); all })
+        assert values(move more) == [LONG, "one"]
+    }
+}
+
+test "an operation has such a list" {
+    provide { rust.Rust } {
+        let yard = rust.HeldYard.new()
+        defer yard.release()
+        let all: std.Vec<rust.HeldLabelled<rust.HeldItem>> = [rust.held_label(yard.item(1), 1), rust.held_label(yard.item(2), 2)]
+        let operation = rust.start_held_labels_later(move all)
+        assert end_labels(operation.wait()) == 2 && yard.alive() == 0
+    }
+}

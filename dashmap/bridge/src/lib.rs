@@ -49,36 +49,3 @@ pub type TryResult<'a, K: Hash + Eq, V> = upstream::try_result::TryResult<Ref<'a
 pub type TryResultMut<'a, K: Hash + Eq, V> = upstream::try_result::TryResult<RefMut<'a, K, V>>;
 /// Without a mark: an error crosses as its text.
 pub use upstream::TryReserveError;
-
-/// An iterator without a name, which the methods of `ReadOnlyView` give.
-pub struct Opaque<'a, T>(Box<dyn Iterator<Item = T> + 'a>);
-
-impl<T> Iterator for Opaque<'_, T> {
-    type Item = T;
-    fn next(&mut self) -> Option<T> {
-        self.0.next()
-    }
-}
-
-#[cfg_attr(blood, blood::expose)]
-pub type ViewIter<'a, K: Hash + Eq, V> = Opaque<'a, (&'a K, &'a V)>;
-#[cfg_attr(blood, blood::expose)]
-pub type Parts<'a, T> = Opaque<'a, &'a T>;
-
-/// By hand: opaque-results.
-#[cfg_attr(blood, blood::visible)]
-pub fn view_iter<K: Hash + Eq, V>(view: &ReadOnlyView<K, V>) -> ViewIter<'_, K, V> {
-    Opaque(Box::new(view.iter()))
-}
-
-/// By hand: opaque-results.
-#[cfg_attr(blood, blood::visible)]
-pub fn view_keys<K: Hash + Eq, V>(view: &ReadOnlyView<K, V>) -> Parts<'_, K> {
-    Opaque(Box::new(view.keys()))
-}
-
-/// By hand: opaque-results.
-#[cfg_attr(blood, blood::visible)]
-pub fn view_values<K: Hash + Eq, V>(view: &ReadOnlyView<K, V>) -> Parts<'_, V> {
-    Opaque(Box::new(view.values()))
-}

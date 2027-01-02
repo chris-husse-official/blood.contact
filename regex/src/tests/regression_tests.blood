@@ -13,7 +13,7 @@ test "tests/lib.rs - regression::regression_many_repeat_stack_overflow" {
     provide { regex.Rust } {
         let re = regex.Regex.new("^.{1,2500}")?
         defer re.release()
-        assert [m.range_pair() for m in re.find_iter("a")] == [(0, 1)]
+        assert [m.range() for m in re.find_iter("a")] == [(0, 1)]
     }
 }
 

@@ -25,7 +25,7 @@ test "tests/small_random_inserts.rs - small_random_inserts" {
         }
 
         // Make sure the tree is sound
-        tree.assert_integrity_of_tree()
-        tree.assert_invariants_of_tree()
+        tree.assert_integrity()
+        tree.assert_invariants()
     }
 }

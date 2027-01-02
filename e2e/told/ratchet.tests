@@ -1,0 +1,15 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+a list that nothing asks for
+a trait of the library's and the type of a value
+a value that Rust makes
+a value that is changed where it is kept
+closures that Rust keeps and gives what it has read
+defaults that Rust makes later
+each value ends once
+first values that a trait of the library's says later
+lists of values that are told apart
+more types than the library has
+operations that read a value on another thread
+readers that Rust keeps, each for its type
+the types of two parameters
+values that are kept by their types

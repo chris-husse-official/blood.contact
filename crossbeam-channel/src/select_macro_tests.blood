@@ -9,7 +9,7 @@ test "crossbeam-channel/src/select_macro.rs - select_macro::select (line 1017)" 
         let (s2, r2) = crossbeam_channel.unbounded<i32>()
         defer s2.release()
         defer r2.release()
-        channel_port.ok(try s1.send(10))
+        channel_port.ok(s1.send(10))
         // Since both operations are initially ready, a random one will be executed.
         {
             let sel = crossbeam_channel.Select.new()
@@ -18,7 +18,7 @@ test "crossbeam-channel/src/select_macro.rs - select_macro::select (line 1017)" 
             let _ = sel.send(s2)
             let oper = sel.select()
             if oper.index() == 0 { assert (try oper.recv(r1)) == .Ok(10) } else if oper.index() == 1 {
-                let res = (try oper.send(s2, 20))
+                let res = oper.send(s2, 20)
                 assert res == .Ok(())
                 assert (try r2.recv()) == .Ok(20)
             } else {
@@ -47,13 +47,13 @@ test "crossbeam-channel/src/select_macro.rs - select_macro::select (line 1036)" 
                 let s1 = channel_port.take(s1_)
                 defer s1.release()
                 over.wait()
-                channel_port.ok(try s1.send(10))
+                channel_port.ok(s1.send(10))
             }
             let t2 = fork {
                 let s2 = channel_port.take(s2_)
                 defer s2.release()
                 over.wait()
-                channel_port.ok(try s2.send(20))
+                channel_port.ok(s2.send(20))
             }
             // None of the operations are initially ready.
             {
@@ -102,13 +102,13 @@ test "crossbeam-channel/src/select_macro.rs - select_macro::select (line 1063)" 
                 let s1 = channel_port.take(s1_)
                 defer s1.release()
                 over.wait()
-                channel_port.ok(try s1.send(10))
+                channel_port.ok(s1.send(10))
             }
             let t2 = fork {
                 let s2 = channel_port.take(s2_)
                 defer s2.release()
                 over.wait()
-                channel_port.ok(try s2.send(20))
+                channel_port.ok(s2.send(20))
             }
             // None of the two operations will become ready within 100 milliseconds.
             {
@@ -157,13 +157,13 @@ test "crossbeam-channel/src/select_macro.rs - select_macro::select (line 1090)" 
                 let s1 = channel_port.take(s1_)
                 defer s1.release()
                 over.wait()
-                channel_port.ok(try s1.send(10))
+                channel_port.ok(s1.send(10))
             }
             let t2 = fork {
                 let s2 = channel_port.take(s2_)
                 defer s2.release()
                 channel_port.pause(std.time.millis(500))
-                channel_port.ok(try s2.send(20))
+                channel_port.ok(s2.send(20))
             }
             // This receiver can be a `Some` or a `None`.
             let chosen: Option<view crossbeam_channel.Receiver<i32>> = .Some(r2)

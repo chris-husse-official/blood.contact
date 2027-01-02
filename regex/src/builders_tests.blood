@@ -46,7 +46,7 @@ test "src/builders.rs - builders::string::RegexBuilder::multi_line (line 352)" {
         builder.multi_line(true).release()
         let re = builder.build()?
         defer re.release()
-        assert re.find("\nfoo\n") is .Some(m) && m.range_pair() == (1, 4)
+        assert re.find("\nfoo\n") is .Some(m) && m.range() == (1, 4)
     }
 }
 
@@ -86,7 +86,7 @@ test "src/builders.rs - builders::string::RegexBuilder::crlf (line 438)" {
         let re = builder.build()?
         defer re.release()
         let hay = "\r\n\r\n"
-        let ranges = [m.range_pair() for m in re.find_iter(hay)]
+        let ranges = [m.range() for m in re.find_iter(hay)]
         assert ranges == [(0, 0), (2, 2), (4, 4)]
     }
 }
@@ -100,7 +100,7 @@ test "src/builders.rs - builders::string::RegexBuilder::line_terminator (line 47
         let re = builder.build()?
         defer re.release()
         let hay = "\u{0}foo\u{0}"
-        assert re.find(hay) is .Some(m) && m.range_pair() == (1, 4)
+        assert re.find(hay) is .Some(m) && m.range() == (1, 4)
     }
 }
 
@@ -485,7 +485,7 @@ test "src/builders.rs - builders::bytes::RegexBuilder::multi_line (line 1522)" {
         builder.multi_line(true).release()
         let re = builder.build()?
         defer re.release()
-        assert re.find(b"\nfoo\n") is .Some(m) && m.range_pair() == (1, 4)
+        assert re.find(b"\nfoo\n") is .Some(m) && m.range() == (1, 4)
     }
 }
 
@@ -525,7 +525,7 @@ test "src/builders.rs - builders::bytes::RegexBuilder::crlf (line 1608)" {
         let re = builder.build()?
         defer re.release()
         let hay = b"\r\n\r\n"
-        let ranges = [m.range_pair() for m in re.find_iter(hay)]
+        let ranges = [m.range() for m in re.find_iter(hay)]
         assert ranges == [(0, 0), (2, 2), (4, 4)]
     }
 }
@@ -539,7 +539,7 @@ test "src/builders.rs - builders::bytes::RegexBuilder::line_terminator (line 164
         let re = builder.build()?
         defer re.release()
         let hay = b"\x00foo\x00"
-        assert re.find(hay) is .Some(m) && m.range_pair() == (1, 4)
+        assert re.find(hay) is .Some(m) && m.range() == (1, 4)
     }
 }
 

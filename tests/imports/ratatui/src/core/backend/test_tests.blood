@@ -73,3 +73,43 @@ test "ratatui_core::backend::test::tests::assert_cursor_position" { provide { ra
     defer backend.release()
     backend.assert_cursor_position(ratatui.layout.Position { x: 0, y: 0 })
 } }
+
+test "ratatui_core::backend::test::tests::flush" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(10, 2)
+    defer backend.release()
+    backend.flush()?
+} }
+
+// Differs: the position by its fields for `Position::ORIGIN`.
+test "ratatui_core::backend::test::tests::get_cursor_position" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(10, 2)
+    defer backend.release()
+    assert backend.get_cursor_position()? == ratatui.layout.Position { x: 0, y: 0 }
+} }
+
+test "ratatui_core::backend::test::tests::hide_cursor" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(10, 2)
+    defer backend.release()
+    backend.hide_cursor()?
+    assert !backend.cursor_visible()
+} }
+
+test "ratatui_core::backend::test::tests::set_cursor_position" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(10, 10)
+    defer backend.release()
+    backend.set_cursor_position(ratatui.layout.Position { x: 5, y: 5 })?
+    assert backend.cursor_position() == ratatui.layout.Position { x: 5, y: 5 }
+} }
+
+test "ratatui_core::backend::test::tests::show_cursor" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(10, 2)
+    defer backend.release()
+    backend.show_cursor()?
+    assert backend.cursor_visible()
+} }
+
+test "ratatui_core::backend::test::tests::size" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(10, 2)
+    defer backend.release()
+    assert backend.size()? == ratatui.layout.Size.new(10, 2)
+} }

@@ -1,4 +1,5 @@
 # Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+src/lib.rs - DrainFilter<'_,T,F>::keep_rest (line 651)
 src/lib.rs - ExtendFromSlice (line 314)
 src/lib.rs - SmallVec (line 889)
 src/lib.rs - SmallVec<A>::append (line 1344)
@@ -11,8 +12,11 @@ src/lib.rs - SmallVec<A>::from_vec (line 979)
 src/lib.rs - SmallVec<A>::resize_with (line 1895)
 src/lib.rs - SmallVec<A>::with_capacity (line 959)
 tests::const_generics
+tests::const_new
 tests::drain
 tests::drain_filter
+tests::drain_keep_rest
+tests::drain_keep_rest_zero_inline_capacity
 tests::drain_overflow
 tests::drain_rev
 tests::grow_spilled_same_size

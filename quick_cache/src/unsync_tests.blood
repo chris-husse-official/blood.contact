@@ -1,9 +1,14 @@
 namespace quick_cache_port
 
+priv struct Weighter {}
+
+impl quick_cache.Weighter<u32, u32> for Weighter {
+    fn weight(this: Self, key: view u32, val: view u32) -> u64 { val.to_u64() }
+}
+
 test "unsync::tests::test_zero_weights" {
     provide { quick_cache.Rust } {
-        let weighter = quick_cache.weighter<u32, u32, ()>((), { _, _key, val => val.to_u64() })
-        let cache = quick_cache.UnsyncWeightedCache.with_weighter<u32, u32>(100, 100, weighter)
+        let cache = quick_cache.UnsyncWeightedCache.with_weighter<u32, u32, Weighter>(100, 100, Weighter {})
         defer cache.release()
         cache.insert(0, 0)
         assert cache.weight() == 0
@@ -15,7 +20,7 @@ test "unsync::tests::test_zero_weights" {
         assert cache.contains_key(0)
         let a = cache.weight()
         if cache.get_mut(0) is .Some(held) {
-            quick_cache.weighted_deref_mut(mut held).with({ mut v => { v += 1 } })
+            held.deref_mut().with({ mut v => { v += 1 } })
             held.release()
         }
         assert cache.weight() == a + 1
@@ -29,7 +34,7 @@ test "unsync::tests::test_zero_weights" {
         cache.insert(0, 1)
         let a = cache.weight()
         if cache.get_mut(0) is .Some(held) {
-            quick_cache.weighted_deref_mut(mut held).with({ mut v => { v -= 1 } })
+            held.deref_mut().with({ mut v => { v -= 1 } })
             held.release()
         }
         assert cache.weight() == a - 1

@@ -366,3 +366,126 @@ fn rest_outlives_the_tree(move tree: rust.LendTree) -> u64 needs { rust.Rust } {
     tree.release() // refused: live_view
     if last is .Some(last) { last.name().len() } else { 0 }
 }
+
+/// Both have to hold values of one type.
+fn mix(cellar: rust.LentCellar<str, u64>, own: rust.LentBasket<u64>) -> u64 needs { rust.Rust } {
+    rust.lent_sum(cellar.keys(), own, own) // refused: type_argument
+}
+
+fn change_under_a_lent_one(mut cellar: rust.LentCellar<str, u64>) -> u64 needs { rust.Rust } {
+    let keys = cellar.keys()
+    cellar.put("a", 1) // refused: live_view
+    keys.len()
+}
+
+fn keep_a_guest(move own: str) -> u64 needs { rust.Rust } {
+    let kept: view str = ""
+    let _ = rust.lent_call<str>(move own, "a") { mut guest => kept = guest.name(); true } // refused: view_escapes
+    kept.len()
+}
+
+fn read_beside_a_change(mut cellar: rust.LentCellar<str, u64>) -> u64 needs { rust.Rust } {
+    let values = cellar.values_mut()
+    let n = cellar.keys().len() // refused: live_view
+    values.release()
+    n
+}
+
+// ---- a `Copy` object belongs to its type of value
+
+fn ticket_for_another_type(room: rust.CloakroomOf<u64>, ticket: rust.TicketOf<str>) -> bool needs { rust.Rust } {
+    room.see(ticket) is .Some(_) // refused: type_mismatch
+}
+
+// ---- what Rust lends as `&mut` has the methods of its type, and is an argument for a `&mut`
+
+fn lent_to_a_function(mut tree: rust.LendTree) needs { rust.Rust } {
+    rust.add_kid(mut tree, "a")
+    if tree.kid_mut(0) is .Some(kid) {
+        rust.add_kid(mut kid, "b")
+        kid.release()
+    }
+}
+
+// ---- a `&mut` as an argument, which may be one that Rust has lent
+
+fn change_what_is_lent_to_look_at(tree: rust.LendTree) needs { rust.Rust } {
+    rust.add_kid(mut tree.last(), "a") // refused: trait_impl
+}
+
+fn change_while_a_kid_is_lent(mut tree: rust.LendTree) needs { rust.Rust } {
+    if tree.kid_mut(0) is .Some(kid) {
+        rust.swap_trees(mut tree, mut kid) // refused: call_aliases
+        kid.release()
+    }
+}
+
+fn change_the_same_twice(mut tree: rust.LendTree) needs { rust.Rust } {
+    rust.swap_trees(mut tree, mut tree) // refused: aliased_call_arguments
+}
+
+fn read_while_a_part_is_lent(mut tree: rust.LendTree) -> u64 needs { rust.Rust } {
+    let name = rust.longer_name(mut tree, "x")
+    tree.rename("a").release() // refused: live_view
+    name.len()
+}
+
+fn part_of_one_that_is_gone(mut tree: rust.LendTree) -> u64 needs { rust.Rust } {
+    let .Some(kid) = tree.kid_mut(0) else { return 0 }
+    let name = rust.longer_name(mut kid, "x")
+    kid.release() // refused: live_view
+    name.len()
+}
+
+fn change_an_optional_one_while_it_lends(mut tree: rust.LendTree) -> u64 needs { rust.Rust } {
+    let counts: [u8; 4] = [0; 4]
+    let last = tree.last()
+    let n = rust.count_into(mut tree, mut counts) // refused: live_view
+    n + last.name().len()
+}
+
+// ---- a method of what a type derefs to lends from the whole type
+
+fn push_while_an_item_is_lent(mut row: rust.BeadRow<str>) -> u64 needs { rust.Rust } {
+    let first = row.first()
+    row.push("a") // refused: live_view
+    if first is .Some(first) { first.len() } else { 0 }
+}
+
+fn item_outlives_the_row(move row: rust.BeadRow<str>) -> u64 needs { rust.Rust } {
+    let item = row.get(0)
+    row.release() // refused: live_view
+    if item is .Some(item) { item.len() } else { 0 }
+}
+
+fn read_while_a_place_is_lent(mut row: rust.BeadRow<str>) -> u64 needs { rust.Rust } {
+    let .Some(last) = row.last_mut() else { return 0 }
+    let n = row.len() // refused: live_view
+    last.release()
+    n
+}
+
+fn clasp_keeps_a_short_name(mut clasp: rust.NecklaceClasp) needs { rust.Rust } {
+    let name = "short".clone()
+    clasp.rename(name) // refused: view_escapes
+}
+
+fn ferry_is_given_away(move ferry: rust.SharedFerry) -> u64 needs { rust.Rust } {
+    if ferry.take() is .Some(cabin) { cabin.release() }
+    ferry.sharers() // refused: use_after_move
+}
+
+fn label_outlives_its_ferry(move ferry: rust.SharedFerry) -> u64 needs { rust.Rust } {
+    let label = ferry.label()
+    if ferry.take() is .Some(cabin) { cabin.release() } // refused: live_view
+    label.len()
+}
+
+// ---- what an object that Rust may copy lends for longer than it is there itself is no copy
+
+fn cut_of_a_text_that_ends() -> u64 needs { rust.Rust } {
+    let text = "a text that is longer than a word".clone()
+    let whole = rust.HeldCut.new(text).whole()
+    text = "" // refused: live_view
+    whole.len()
+}

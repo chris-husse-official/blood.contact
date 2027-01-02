@@ -1,5 +1,6 @@
 //! What a value of Blood can do in Rust, one row for each: a new need of a type parameter is a new row.
 
+use crate::kinds::own_trait::{self, NEED};
 use crate::reasons;
 use rustc_hir::LangItem;
 use rustc_hir::def_id::{CrateNum, DefId};
@@ -54,8 +55,10 @@ pub fn has_texts(tcx: TyCtxt<'_>, serde: CrateNum) -> bool {
     })
 }
 
-/// What lets Rust make a value.
-pub const MADE: [&str; 2] = ["read", "default"];
+/// Whether Rust can make a value with this need, or ask its type something without one: then a call has to say which type it is.
+pub fn is_made_by(need: &str) -> bool {
+    ["read", "default", GIVEN].contains(&need) || own_trait::take::asks_without_value(need)
+}
 
 /// Of parameters with a higher number Rust cannot make one: `MAKING` in `making.rs` of [`crate::kinds::element`] has room for so many.
 pub const MOST_MADE: usize = 8;
@@ -72,12 +75,20 @@ impl Known {
 
 /// What the trait is called in the view.
 pub fn known(tcx: TyCtxt<'_>, trait_: DefId) -> Option<&'static str> {
-    TRAITS.iter().find(|(_, traits)| traits.iter().any(|t| t.is(tcx, trait_))).map(|(name, _)| *name)
+    let row = TRAITS.iter().find(|(_, traits)| traits.iter().any(|t| t.is(tcx, trait_)));
+    row.map(|(name, _)| *name).or_else(|| own_trait::take::name(tcx, trait_))
 }
 
 /// What each value brings along whatever function takes it, if its type has it. Only a function that asks for it is
 /// restricted to the types that do.
 pub const BROUGHT: &str = "clone";
+
+/// Beside the needs of a parameter: some are from an `impl` of the crate's own for values of Blood. A number of Rust's has the
+/// trait in its own way, or not at all, so none stands for itself there, as `exact` says.
+pub const OWN_IMPL: &str = "own impl";
+
+/// Beside the needs of a parameter: a trait that Blood implements gives values of it, and nothing comes with them that would know them.
+pub const GIVEN: &str = "given";
 
 /// What whoever has `need` has as well.
 pub fn implied(need: &str) -> &'static [&'static str] {
@@ -89,7 +100,10 @@ pub fn implied(need: &str) -> &'static [&'static str] {
 }
 
 /// The bound in Rust that says the same.
-pub fn spelled(name: &str) -> &'static str {
+pub fn spelled(name: &'static str) -> &'static str {
+    if let Some(own) = name.strip_prefix(NEED) {
+        return own;
+    }
     match name {
         "copy" => "Copy",
         "eq" => "PartialEq",

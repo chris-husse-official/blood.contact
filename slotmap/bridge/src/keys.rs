@@ -1,7 +1,7 @@
 //! Keys of one's own: `new_key_type!` makes a type of Rust's, so every one that the tests have is made here, and with it
 //! its slot map.
 
-use crate::{DefaultKey, KeyData};
+use crate::KeyData;
 use upstream::{Key as _, SlotMap, new_key_type};
 
 pub use std::ops::Index;
@@ -59,18 +59,6 @@ pub fn user_key_from(data: KeyData) -> UserKey {
     data.into()
 }
 
-/// By hand: crate-serde.
-#[cfg_attr(blood, blood::visible)]
-pub fn key_to_json(key: DefaultKey) -> Result<String, crate::JsonError> {
-    serde_json::to_string(&key)
-}
-
-/// By hand: crate-serde.
-#[cfg_attr(blood, blood::visible)]
-pub fn key_from_json(text: &str) -> Result<DefaultKey, crate::JsonError> {
-    serde_json::from_str(text)
-}
-
 /// By hand: crate-traits.
 #[cfg_attr(blood, blood::visible)]
 pub fn my_key_null() -> MyKey {
@@ -87,12 +75,6 @@ pub fn my_key_is_null(key: MyKey) -> bool {
 #[cfg_attr(blood, blood::visible)]
 pub fn my_key_data(key: MyKey) -> KeyData {
     key.data()
-}
-
-/// By hand: crate-serde.
-#[cfg_attr(blood, blood::visible)]
-pub fn key_data_from_json(text: &str) -> Result<KeyData, crate::JsonError> {
-    serde_json::from_str(text)
 }
 
 /// By hand: crate-traits.

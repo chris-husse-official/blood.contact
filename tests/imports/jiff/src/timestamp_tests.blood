@@ -421,10 +421,10 @@ test "src/timestamp.rs - timestamp::Timestamp::from_microsecond (line 709)" { pr
     assert timestamp_or_limit(jiff.Timestamp.from_microsecond(999999999999999999), false).eq(timestamp_max())
 } }
 
-// Differs: `SystemTime::UNIX_EPOCH` is made with `try_from_timestamp`, and `Timestamp::UNIX_EPOCH` with `constant`.
-test "src/timestamp.rs - timestamp::Timestamp::from_duration (line 831)" { provide { jiff.Rust } {
-    let unix_epoch = jiff_tests.ok(jiff.SystemTime.try_from_timestamp(timestamp_epoch()))?
-    let now = jiff.SystemTime.now()
+// Differs: `SystemTime` is a `std.time.Timestamp`, and `Timestamp::UNIX_EPOCH` is made with `constant`.
+test "src/timestamp.rs - timestamp::Timestamp::from_duration (line 831)" { provide { jiff.Rust, std.sys.Clock.Live } {
+    let unix_epoch = std.time.Timestamp { ns: 0 }
+    let now = std.sys.Clock.wall()
     let duration = jiff_tests.ok(jiff.SignedDuration.system_until(unix_epoch, now))?
     let ts = jiff_tests.ok(jiff.Timestamp.from_duration(duration))?
     assert ts.gt(timestamp_epoch())
@@ -761,12 +761,6 @@ test "src/timestamp.rs - timestamp::Timestamp::display_with_offset (line 2211)" 
     assert ts.display_with_offset(jiff.tz.offset(-5)).to_string() == "1969-12-31T19:00:01-05:00"
 } }
 
-test "src/timestamp.rs - timestamp::std::time::SystemTime (line 2604)" { provide { jiff.Rust } {
-    let timestamp = timestamp_from_str("2025-12-30T15:29:46Z")?
-    let system_time = jiff_tests.ok(jiff.SystemTime.try_from_timestamp(timestamp))?
-    assert jiff_tests.ok(jiff.Timestamp.try_from(system_time))?.eq(timestamp)
-} }
-
 test "src/timestamp.rs - timestamp::TimestampArithmetic (line 2863)" { provide { jiff.Rust } {
     let ts = timestamp_from_str("2024-02-28T00:00:00Z")?
     let by_span = jiff_tests.ok(ts.checked_add(jiff.TimestampArithmetic.from_span(jiff_tests.span().hours(48))))?
@@ -888,4 +882,12 @@ test "src/timestamp.rs - timestamp::TimestampRound (line 3339)" { provide { jiff
     let ts = timestamp_from_str("2024-06-20 16:24:59.5Z")?
     // The second just gets truncated as if it wasn't there.
     assert jiff_tests.ok(ts.round(jiff.TimestampRound.new().smallest(.Second).mode(.Trunc)))?.to_string() == "2024-06-20T16:24:59Z"
+} }
+
+test "timestamp::tests::prop_nanos_roundtrip_unix" (seed: u64) { provide { jiff.Rust } {
+    timestamp_quick(seed, { mut tape =>
+        let t = timestamp_any(mut tape)
+        let nanos = t.as_nanosecond()
+        assert timestamp_is(jiff.Timestamp.from_nanosecond(nanos), .Some(t))
+    })
 } }

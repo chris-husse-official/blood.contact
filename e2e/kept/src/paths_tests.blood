@@ -1,0 +1,63 @@
+/// A `PathBuf` is a `std.path.OsPath`, and what is lent of one is a copy.
+namespace keptapp
+
+test "a PathBuf is a std.path.OsPath" {
+    provide { kept.Rust } {
+        // No text in UTF-8, and with a 0 in it.
+        let (x, y) = (std.path.OsPath.from_bytes([0x61, 0xff, 0x2f, 0x00, 0x62]), std.path.OsPath.from_str("a/b.c"))
+        let (all, maybe) = kept.path_same(x, [y.clone(), x.clone()], (.Some(y.clone()), 1))
+        assert all == [x.clone(), y.clone(), x.clone()] && maybe == .Some(y.clone())
+        assert kept.path_same(x, [], (.None, 1)) == ([x.clone()], .None)
+        assert kept.path_lent(x, [y.clone()]) == [y.clone(), x.clone()]
+    }
+}
+
+test "a borrowed Path is a copy" {
+    provide { kept.Rust } {
+        let path = std.path.OsPath.from_str("/usr/lib")
+        assert kept.path_parent(path) == .Some(std.path.OsPath.from_str("/usr"))
+        assert kept.path_parent(std.path.OsPath.from_str("/")) is .None
+        assert kept.path_name(path) == std.path.OsPath.from_str("lib") && kept.path_name(std.path.OsPath.from_str("/")).is_empty()
+        assert kept.path_join(.Some(path.clone()), std.path.OsPath.from_str("x")) == std.path.OsPath.from_str("/usr/lib/x")
+        assert kept.path_join(.None, std.path.OsPath.from_str("x")) == std.path.OsPath.from_str("none/x")
+        assert kept.path_bytes(std.path.OsPath.from_bytes([0x61, 0xff, 0x2f, 0x00, 0x62])) == [0x61u8, 0xff, 0x2f, 0x00, 0x62]
+        let sizes: std.BTreeMap<std.path.OsPath, u64> = std.BTreeMap.new()
+        sizes.insert(path.clone(), 1)
+        sizes.insert(std.path.OsPath.from_str("big"), 2)
+        let left = kept.path_sizes(sizes)
+        assert left.len() == 1 && left.contains(std.path.OsPath.from_str("big"))
+    }
+}
+
+test "a path in an error" {
+    provide { kept.Rust } {
+        assert kept.path_open(std.path.OsPath.from_str("a"))? == "a"
+        assert (try { kept.path_open(std.path.OsPath.from_str(""))? } catch { kept.PathError.Missing(path) => "${path}", _ => "other" }) == "nowhere"
+        assert (try { kept.path_open(std.path.OsPath.from_bytes([0x61, 0xff, 0x2f, 0x00, 0x62]))? } catch { kept.PathError.NotAText { path, at } => "${path.len()} $at", _ => "other" }) == "5 1"
+    }
+}
+
+test "a closure gets a path and gives one" {
+    provide { kept.Rust } {
+        let root = kept.PathRoot.at(std.path.OsPath.from_str("/r"))
+        defer root.release()
+        assert root.root() == std.path.OsPath.from_str("/r")
+        assert root.each(2, { move path, n => path.join_str("$n") }) == [std.path.OsPath.from_str("/r/0"), std.path.OsPath.from_str("/r/1")]
+    }
+}
+
+priv fn of(text: str) -> std.path.OsPath { std.path.OsPath.from_str(text) }
+
+test "a list of borrowed Paths is a list of copies" {
+    provide { kept.Rust } {
+        assert kept.path_ancestors(of("/usr/lib")) == [of("/usr/lib"), of("/usr"), of("/")]
+    }
+}
+
+test "a Cow of a Path is a path" {
+    provide { kept.Rust } {
+        assert kept.path_absolute(of("a"), .Some(of("/r"))) == of("/r/a")
+        assert kept.path_absolute(of("/a"), .Some(of("/r"))) == of("/a") && kept.path_absolute(of("a"), .None) == of("a")
+        assert kept.path_mapped([of("a"), of("b")], { move path => path.join_str("x") }) == [of("a/x"), of("b/x")]
+    }
+}

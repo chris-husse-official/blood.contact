@@ -16,8 +16,8 @@ test "tests/matching.rs - greedy_empty" {
         defer g.release()
         let m = g.greedy_matching()
         defer m.release()
-        assert petgraph_port.matched_edges(m.edges_()) == petgraph_port.pairs([])
-        assert petgraph_port.matched_nodes(m.nodes_()) == petgraph_port.numbers([])
+        assert petgraph_port.matched_edges([e for e in m.edges()]) == petgraph_port.pairs([])
+        assert petgraph_port.matched_nodes([n for n in m.nodes()]) == petgraph_port.numbers([])
     }
 }
 
@@ -27,8 +27,8 @@ test "tests/matching.rs - greedy_disjoint" {
         defer g.release()
         let m = g.greedy_matching()
         defer m.release()
-        assert petgraph_port.matched_edges(m.edges_()) == petgraph_port.pairs([(0, 1), (2, 3)])
-        assert petgraph_port.matched_nodes(m.nodes_()) == petgraph_port.numbers([0, 1, 2, 3])
+        assert petgraph_port.matched_edges([e for e in m.edges()]) == petgraph_port.pairs([(0, 1), (2, 3)])
+        assert petgraph_port.matched_nodes([n for n in m.nodes()]) == petgraph_port.numbers([0, 1, 2, 3])
     }
 }
 
@@ -40,9 +40,9 @@ test "tests/matching.rs - greedy_odd_path" {
         let m = g.greedy_matching()
         defer m.release()
         let options: Vec<Set<(u64, u64)>> = [petgraph_port.pairs([(0, 1), (2, 3)]), petgraph_port.pairs([(1, 2)])]
-        assert options.contains(petgraph_port.matched_edges(m.edges_()))
+        assert options.contains(petgraph_port.matched_edges([e for e in m.edges()]))
         let options: Vec<Set<u64>> = [petgraph_port.numbers([0, 1, 2, 3]), petgraph_port.numbers([1, 2])]
-        assert options.contains(petgraph_port.matched_nodes(m.nodes_()))
+        assert options.contains(petgraph_port.matched_nodes([n for n in m.nodes()]))
     }
 }
 
@@ -54,9 +54,9 @@ test "tests/matching.rs - greedy_star" {
         let m = g.greedy_matching()
         defer m.release()
         let options: Vec<Set<(u64, u64)>> = [petgraph_port.pairs([(0, 1)]), petgraph_port.pairs([(0, 2)]), petgraph_port.pairs([(0, 3)])]
-        assert options.contains(petgraph_port.matched_edges(m.edges_()))
+        assert options.contains(petgraph_port.matched_edges([e for e in m.edges()]))
         let options: Vec<Set<u64>> = [petgraph_port.numbers([0, 1]), petgraph_port.numbers([0, 2]), petgraph_port.numbers([0, 3])]
-        assert options.contains(petgraph_port.matched_nodes(m.nodes_()))
+        assert options.contains(petgraph_port.matched_nodes([n for n in m.nodes()]))
     }
 }
 
@@ -66,8 +66,8 @@ test "tests/matching.rs - maximum_empty" {
         defer g.release()
         let m = g.maximum_matching()
         defer m.release()
-        assert petgraph_port.matched_edges(m.edges_()) == petgraph_port.pairs([])
-        assert petgraph_port.matched_nodes(m.nodes_()) == petgraph_port.numbers([])
+        assert petgraph_port.matched_edges([e for e in m.edges()]) == petgraph_port.pairs([])
+        assert petgraph_port.matched_nodes([n for n in m.nodes()]) == petgraph_port.numbers([])
     }
 }
 
@@ -77,8 +77,8 @@ test "tests/matching.rs - maximum_disjoint" {
         defer g.release()
         let m = g.maximum_matching()
         defer m.release()
-        assert petgraph_port.matched_edges(m.edges_()) == petgraph_port.pairs([(0, 1), (2, 3)])
-        assert petgraph_port.matched_nodes(m.nodes_()) == petgraph_port.numbers([0, 1, 2, 3])
+        assert petgraph_port.matched_edges([e for e in m.edges()]) == petgraph_port.pairs([(0, 1), (2, 3)])
+        assert petgraph_port.matched_nodes([n for n in m.nodes()]) == petgraph_port.numbers([0, 1, 2, 3])
     }
 }
 
@@ -88,8 +88,8 @@ test "tests/matching.rs - maximum_odd_path" {
         defer g.release()
         let m = g.maximum_matching()
         defer m.release()
-        assert petgraph_port.matched_edges(m.edges_()) == petgraph_port.pairs([(0, 1), (2, 3)])
-        assert petgraph_port.matched_nodes(m.nodes_()) == petgraph_port.numbers([0, 1, 2, 3])
+        assert petgraph_port.matched_edges([e for e in m.edges()]) == petgraph_port.pairs([(0, 1), (2, 3)])
+        assert petgraph_port.matched_nodes([n for n in m.nodes()]) == petgraph_port.numbers([0, 1, 2, 3])
     }
 }
 
@@ -106,9 +106,9 @@ test "tests/matching.rs - maximum_in_stable_graph" {
         let m = g.maximum_matching()
         defer m.release()
         let options: Vec<Set<(u64, u64)>> = [petgraph_port.pairs([(0, 1), (3, 5)]), petgraph_port.pairs([(0, 2), (1, 3)]), petgraph_port.pairs([(0, 2), (3, 5)])]
-        assert options.contains(petgraph_port.matched_edges(m.edges_()))
+        assert options.contains(petgraph_port.matched_edges([e for e in m.edges()]))
         let options: Vec<Set<u64>> = [petgraph_port.numbers([0, 1, 3, 5]), petgraph_port.numbers([0, 2, 1, 3]), petgraph_port.numbers([0, 2, 3, 5])]
-        assert options.contains(petgraph_port.matched_nodes(m.nodes_()))
+        assert options.contains(petgraph_port.matched_nodes([n for n in m.nodes()]))
     }
 }
 

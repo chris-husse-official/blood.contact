@@ -1,0 +1,229 @@
+/// What a type parameter of Rust asks for, and a value has not.
+namespace refused_rust.generics
+
+// One part of it has no copies.
+@derive(std.Ends, std.Duplicate) // refused: trait_impl
+struct Half { one: rust.Coupon, tick: rust.Tick }
+
+fn copy_what_has_no_copies(tick: rust.Tick) needs { rust.Rust } {
+    std.Ends.end(rust.two_of(tick)) // refused: trait_impl
+}
+
+fn copy_a_container_of_such(rack: rust.RackOf<str, rust.Tick>) needs { rust.Rust } {
+    rack.duplicate().release() // refused: trait_impl
+}
+
+fn copy_by_a_bound_that_says_nothing_of_it<T: ?Discard + std.Ends + std.Portable + std.Shareable + std.Storable>(value: T) needs { rust.Rust } {
+    std.Ends.end(rust.two_of(value)) // refused: trait_impl
+}
+
+fn copies_are_accepted(coupon: rust.Coupon) needs { rust.Rust } { std.Ends.end(rust.two_of(coupon)) }
+
+// Equal to a key, and without a hash, or like a key of another type.
+struct NoHash { number: u64 }
+impl std.Equivalent<u64> for NoHash { fn equals(asked: Self, key: u64) -> bool { asked.number == key } }
+
+fn look_for_what_has_no_hash(table: rust.FormTable<u64, u64>) -> bool needs { rust.Rust } {
+    table.contains_key_like(NoHash { number: 1 }) // refused: trait_impl
+}
+
+@derive(std.Hash)
+struct LikeNumber { number: u64 }
+impl std.Equivalent<u64> for LikeNumber { fn equals(asked: Self, key: u64) -> bool { asked.number == key } }
+
+fn look_for_what_is_like_no_key(table: rust.FormTable<str, u64>) -> bool needs { rust.Rust } {
+    table.contains_key_like(LikeNumber { number: 1 }) // refused: type_mismatch
+}
+
+fn change_while_what_was_found_lives(mut table: rust.FormTable<u64, str>) -> bool needs { rust.Rust } {
+    let found = table.get_like(LikeNumber { number: 1 })
+    let _ = table.insert(1, "one") // refused: live_view
+    found is .Some(_)
+}
+
+// The bridge says how a value is packed, with what `std.Serde` says of it.
+struct NoPlan { number: u64 }
+
+fn pack_what_has_no_plan(value: NoPlan) needs { rust.Rust } {
+    let _ = try rust.pack(value) // refused: trait_impl
+}
+
+// A trait of Rust's that a type of Blood has to implement, whole, and with what stands above it.
+struct NoCard { value: u32 }
+
+fn ask_what_is_no_card(card: NoCard) needs { rust.Rust } {
+    let _ = rust.best<NoCard>([card.clone()]) // refused: trait_impl
+}
+
+struct HalfCard { value: u32 }
+impl rust.Card for HalfCard { fn rank(this: Self) -> u32 { this.value } } // refused: type_mismatch
+
+struct NoOrder { value: u32 }
+impl rust.Card for NoOrder {
+    fn rank(this: Self) -> u32 { this.value }
+    fn title(this: Self, lang: view str, short: bool) -> str { "" }
+}
+
+fn ask_what_has_no_order(card: NoOrder) needs { rust.Rust } {
+    let _ = rust.best<NoOrder>([card.clone()]) // refused: trait_impl
+}
+
+// Only what is copied can have it.
+struct NoCopy { text: str }
+impl rust.Indexed for NoCopy { fn index(move this: Self) -> u64 { 0 } }
+
+fn ask_what_is_not_copied(a: NoCopy) -> bool needs { rust.Rust } {
+    rust.same_slot<NoCopy>(a.clone(), a.clone()) // refused: type_argument
+}
+
+// What Rust lends is there for that one call.
+struct Names { all: Vec<str>, last: str }
+impl rust.Sized2 for Names {
+    fn size(this: Self) -> u64 {
+        this.last = "x" // refused: cannot_mutate_immutable_borrow
+        0
+    }
+    fn called(this: Self) -> str { this.last.clone() }
+}
+
+// What a trait's function gives of the value is a part of what the trait says, and of nothing else.
+struct LendsOther { name: str, all: Vec<u32> }
+impl rust.Lender for LendsOther {
+    fn name(this: Self, or: view str) -> view str { or } // refused: view_escapes
+    fn numbers(this: Self) -> [u32] { this.all }
+    fn part(this: Self, at: u64) -> std.Option<view str> { .None }
+    fn tick(this: Self, or: rust.Tick.Ref) -> std.Option<rust.Tick.Ref> { .Some(or) }
+    fn longer(this: Self, text: view str) -> view str { text }
+}
+
+struct LendsLocal { name: str, all: Vec<u32> }
+impl rust.Lender for LendsLocal {
+    fn name(this: Self, or: view str) -> view str { this.name }
+    fn numbers(this: Self) -> [u32] { this.all }
+    fn part(this: Self, at: u64) -> std.Option<view str> { let made = "${this.name}!"; .Some(made) } // refused: view_escapes
+    fn tick(this: Self, or: rust.Tick.Ref) -> std.Option<rust.Tick.Ref> { .Some(or) }
+    fn longer(this: Self, text: view str) -> view str { text }
+}
+
+// An object that Rust lends to it is gone after the call, and it cannot call the library: no function of a trait has `needs`.
+struct Keeps { last: std.Option<rust.Tick.Ref> }
+impl rust.Keeper for Keeps {
+    fn put(mut this: Self, move tick: rust.Tick, move pair: (rust.Tick, u8)) { std.Ends.end(move tick); std.Ends.end(move pair) }
+    fn take(mut this: Self) -> std.Option<rust.Tick> { .None }
+    fn see(mut this: Self, tick: rust.Tick.Ref) { this.last = .Some(tick) } // refused: view_escapes
+    fn last(move this: Self) -> std.Result<rust.Tick, str> { .Err("") }
+}
+
+struct Looks { sum: u64 }
+impl rust.Keeper for Looks {
+    fn put(mut this: Self, move tick: rust.Tick, move pair: (rust.Tick, u8)) { std.Ends.end(move tick); std.Ends.end(move pair) }
+    fn take(mut this: Self) -> std.Option<rust.Tick> { .None }
+    fn see(mut this: Self, tick: rust.Tick.Ref) { this.sum += tick.at() } // refused: service_wiring
+    fn last(move this: Self) -> std.Result<rust.Tick, str> { .Err("") }
+}
+
+// A trait with type parameters: for the types that the `impl` names and no others, and what it is lent is gone after the call.
+struct Weigher { seen: Vec<view str> }
+impl rust.Weighs<str, u64> for Weigher {
+    fn weight(mut this: Self, key: view str, value: view u64) -> u64 { 0 } // refused: type_mismatch
+    fn cut(mut this: Self, key: view str, move value: u64, most: u64) -> std.Option<u64> { .None }
+}
+
+struct KeepsKey { seen: std.Option<view str> }
+impl rust.Weighs<str, u64> for KeepsKey {
+    fn weight(this: Self, key: view str, value: view u64) -> u64 { 0 }
+    fn cut(mut this: Self, key: view str, move value: u64, most: u64) -> std.Option<u64> {
+        this.seen = .Some(key)
+        .None // refused: view_escapes
+    }
+}
+
+struct ByText { most: u64 }
+impl rust.Weighs<str, u64> for ByText {
+    fn weight(this: Self, key: view str, value: view u64) -> u64 { 0 }
+    fn cut(mut this: Self, key: view str, move value: u64, most: u64) -> std.Option<u64> { .None }
+}
+
+fn weigh_by_what_is_for_other_types(by: ByText) needs { rust.Rust } {
+    let _ = rust.heaviest<u32, u64, ByText>(by, [(1, 2)]) // refused: type_mismatch
+}
+
+// A value that it takes is taken once.
+struct Twice { most: u64 }
+impl rust.Weighs<u64, rust.Tick> for Twice {
+    fn weight(this: Self, key: view u64, value: view rust.Tick) -> u64 { 0 }
+    fn cut(mut this: Self, key: view u64, move value: rust.Tick, most: u64) -> std.Option<rust.Tick> {
+        std.Ends.end(move value)
+        .Some(move value) // refused: use_after_move
+    }
+}
+
+// A generic type with a mark of its own is as strict as one behind a `pub type`.
+fn changed_while_lent(mut line: rust.Stretch<str>) needs { rust.Rust } {
+    if line.first() is .Some(first) {
+        line.add("b") // refused: live_view
+        let _ = first.len()
+    }
+}
+
+fn walks_on_after_the_end() needs { rust.Rust } {
+    let line = rust.Stretch.new<str>()
+    let walk = line.walk()
+    line.release() // refused: live_view
+    walk.release()
+}
+
+fn another_type_in_it(mut line: rust.Stretch<str>) needs { rust.Rust } {
+    line.add(7u64) // refused: type_mismatch
+}
+
+// What a trait gives of its parameter is of the type that the `impl` names.
+struct GivesNumbers { n: u64 }
+impl rust.StageWith<u64> for GivesNumbers {
+    fn run(mut this: Self, text: view str) -> std.Option<u64> { .Some(this.n) }
+    fn merge(this: Self, move a: u64, move b: u64) -> u64 { a }
+    fn empty(this: Self) -> u64 { 0 }
+}
+
+fn asks_for_another_type() needs { rust.Rust } {
+    let _ = rust.run_stage<GivesNumbers, str>(GivesNumbers { n: 1 }, ["a"]) // refused: type_mismatch
+}
+
+struct GivesText { n: u64 }
+impl rust.StageWith<u64> for GivesText {
+    fn run(mut this: Self, text: view str) -> std.Option<u64> { .Some(text.clone()) } // refused: type_mismatch
+    fn merge(this: Self, move a: u64, move b: u64) -> u64 { a }
+    fn empty(this: Self) -> u64 { 0 }
+}
+
+// An object cannot be a key: what compares and hashes it in Blood is a function of a trait, and that has no `needs`.
+struct KeyOfObject { coupon: rust.Coupon }
+impl std.Eq for KeyOfObject {
+    fn eq(a: Self, b: Self) -> bool { a.coupon.number() == b.coupon.number() } // refused: service_wiring
+}
+
+// A value inside of a type that holds values of its own type.
+struct Link { next: std.Option<rust.Stretch<Link>> } // refused: trait_impl
+
+// A type of Rust's has the trait in Rust alone. To ask it is a call of the library, and no function of a trait makes one.
+fn rank_of<C: rust.Card>(card: C) -> u32 { card.rank() }
+
+// `==` and `<` are functions of a trait as well. By name the library is called: `ace.eq(other)`.
+fn same_aces(ace: rust.Ace, other: rust.Ace) -> bool {
+    ace == other // refused: trait_impl
+}
+
+fn lesser_ace(ace: rust.Ace, other: rust.Ace) -> bool {
+    ace < other // refused: invalid_operator
+}
+
+fn ask_an_ace() -> u32 needs { rust.Rust } {
+    let ace = rust.Ace.new(1)
+    defer ace.release()
+    rank_of(ace) // refused: type_argument
+}
+
+impl rust.Card for rust.Ace { // refused: orphan_impl
+    fn rank(this: Self) -> u32 { this.worth() }
+    fn title(this: Self, lang: view str, short: bool) -> str { "" }
+}

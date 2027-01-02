@@ -6,8 +6,6 @@ mod select;
 
 pub use select::{Select, SelectedOperation};
 pub use std::iter::IntoIterator;
-use std::time::Duration;
-use upstream::{SendTimeoutError, TrySendError};
 
 #[cfg_attr(blood, blood::expose)]
 pub type Sender<T> = upstream::Sender<T>;
@@ -31,6 +29,13 @@ pub type ClockIntoIter = upstream::IntoIter<Instant>;
 #[cfg_attr(blood, blood::expose)]
 pub use std::time::Instant;
 
+/// Each of these has the message that did not go.
+#[cfg_attr(blood, blood::expose)]
+pub type SendError<T> = upstream::SendError<T>;
+#[cfg_attr(blood, blood::expose)]
+pub type TrySendError<T> = upstream::TrySendError<T>;
+#[cfg_attr(blood, blood::expose)]
+pub type SendTimeoutError<T> = upstream::SendTimeoutError<T>;
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::RecvError;
 #[cfg_attr(blood, blood::expose)]
@@ -51,70 +56,9 @@ pub use upstream::after;
 pub use upstream::at;
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::bounded;
-#[cfg_attr(blood, blood::expose)]
+#[cfg_attr(blood, blood::expose(with = [never(T = _), never(T = Instant)]))]
 pub use upstream::never;
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::tick;
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::unbounded;
-
-/// `never` with times for messages.
-///
-/// By hand: types-of-rust.
-#[cfg_attr(blood, blood::visible)]
-pub fn never_clock() -> Clock {
-    upstream::never()
-}
-
-/// Why a message did not go.
-///
-/// By hand: generic-data.
-#[cfg_attr(blood, blood::visible)]
-#[derive(Clone, Copy, PartialEq)]
-pub enum NotSent {
-    Full,
-    Timeout,
-    Disconnected,
-}
-
-/// The message comes back.
-///
-/// By hand: generic-data.
-#[cfg_attr(blood, blood::visible)]
-pub fn send_back<T>(to: &Sender<T>, message: T) -> Option<T> {
-    to.send(message).err().map(|error| error.0)
-}
-
-/// The message comes back.
-///
-/// By hand: generic-data.
-#[cfg_attr(blood, blood::visible)]
-pub fn try_send_back<T>(to: &Sender<T>, message: T) -> Option<(NotSent, T)> {
-    to.try_send(message).err().map(|error| match error {
-        TrySendError::Full(message) => (NotSent::Full, message),
-        TrySendError::Disconnected(message) => (NotSent::Disconnected, message),
-    })
-}
-
-/// The message comes back.
-///
-/// By hand: generic-data.
-#[cfg_attr(blood, blood::visible)]
-pub fn send_timeout_back<T>(to: &Sender<T>, message: T, timeout: Duration) -> Option<(NotSent, T)> {
-    to.send_timeout(message, timeout).err().map(back)
-}
-
-/// The message comes back.
-///
-/// By hand: generic-data.
-#[cfg_attr(blood, blood::visible)]
-pub fn send_deadline_back<T>(to: &Sender<T>, message: T, deadline: Instant) -> Option<(NotSent, T)> {
-    to.send_deadline(message, deadline).err().map(back)
-}
-
-fn back<T>(error: SendTimeoutError<T>) -> (NotSent, T) {
-    match error {
-        SendTimeoutError::Timeout(message) => (NotSent::Timeout, message),
-        SendTimeoutError::Disconnected(message) => (NotSent::Disconnected, message),
-    }
-}

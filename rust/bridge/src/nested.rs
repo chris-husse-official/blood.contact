@@ -296,3 +296,9 @@ impl Tree {
         }
     }
 }
+
+/// One that holds itself, next to a borrow.
+#[cfg_attr(blood, blood::visible)]
+pub fn deep_beside(text: &str, levels: usize) -> (&str, Tree) {
+    (text, deep(levels))
+}

@@ -32,10 +32,10 @@ test "tests/shrink_to_fit.rs - shrink_to_fit" {
         assert rope.capacity() < rope2.capacity()
 
         // Make sure the rope is sound
-        rope.assert_integrity_of_tree()
-        rope.assert_invariants_of_tree()
+        rope.assert_integrity()
+        rope.assert_invariants()
 
-        rope2.assert_integrity_of_tree()
-        rope2.assert_invariants_of_tree()
+        rope2.assert_integrity()
+        rope2.assert_invariants()
     }
 }

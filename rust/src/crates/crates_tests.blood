@@ -1,0 +1,42 @@
+/// What cargo and the compiler do with a crate before the bridge sees it.
+namespace rust_tests.crates
+
+test "a source, a cfg and a variable of the build script" {
+    provide { rust.Rust } {
+        assert rust.crate_generated(1) == 8
+        assert rust.crate_chosen()
+        assert rust.crate_variable() == "said by the script"
+    }
+}
+
+test "a library in C of the build script" {
+    provide { rust.Rust } {
+        assert rust.crate_in_c(21) == 42
+    }
+}
+
+test "what is only there for another target" {
+    provide { rust.Rust } {
+        assert rust.CrateTarget.here() == rust.CrateTarget { bits: if std.os.target() is .Wasm { 32 } else { 64 } }
+    }
+}
+
+test "a function with the attribute of a procedural macro" {
+    provide { rust.Rust } {
+        assert rust.crate_plus(1) == 11
+        assert rust.crate_plus_above(1) == 21
+    }
+}
+
+test "what runs before main in a crate that nobody calls" {
+    provide { rust.Rust } {
+        assert rust.crate_started() == 11
+    }
+}
+
+test "a list that crates put together over the whole program" {
+    // needs unix
+    provide { rust.Rust } {
+        assert rust.crate_names() == ["a crate that nobody calls", "a private module", "plainlib"]
+    }
+}

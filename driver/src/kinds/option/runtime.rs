@@ -15,5 +15,15 @@ pub const STREAM: &str = r#"
             fn get(from: &mut Reader<'_>) -> Self {
                 if from.word() == 0 { None } else { Some(T::get(from)) }
             }
+            const MOVES: bool = T::MOVES;
+            fn give(self, to: &mut Parcel) {
+                match self {
+                    None => to.word(0),
+                    Some(some) => {
+                        to.word(1);
+                        some.give(to);
+                    }
+                }
+            }
         }
 "#;

@@ -1,0 +1,32 @@
+cargo-features = ["profile-rustflags"]
+
+[package]
+name = "bevy-bridge"
+version = "0.0.0"
+edition = "2024"
+
+# Blood calls the library by this name.
+[lib]
+name = "bevy"
+
+[dependencies]
+# What `bevy` consists of: that crate is one line, `pub use bevy_internal::*`, and asks for Rust 1.97.1. None of the others does.
+upstream = { package = "bevy_internal", version = "=0.20.1", default-features = false, features = ["multi_threaded", "std"] }
+# For its macros, which look for it in this file.
+bevy_ecs = { version = "=0.20.1", default-features = false }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }
+
+# A workspace of its own, so that no other port has a say in the versions of `Cargo.lock`.
+[workspace]
+
+# On purpose: `cargo blood build` has to override it, or a panic would kill the Blood process.
+[profile.release]
+panic = "abort"
+
+# Stable in the Rust that Bevy asks for. The pinned compiler has it behind features.
+[profile.release.package.bevy_app]
+rustflags = ["-Zcrate-attr=feature(cfg_select)"]
+[profile.release.package.bevy_ecs]
+rustflags = ["-Zcrate-attr=feature(atomic_try_update)"]

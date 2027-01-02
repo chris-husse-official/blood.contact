@@ -7,11 +7,13 @@
 
 use crate::erased;
 use crate::generic;
+use crate::given::Added;
+use crate::kinds::own_trait;
 use crate::kinds::exact::make as exact;
 use crate::marks::{self, ExposedFunction, ExposedType, Marked, Methods};
 use crate::reader::{self, Import, Item, MODULE, Mark, Request};
 use crate::reasons;
-use crate::subset::{self, Collector, Crate, Function, Has, Shape, Skipped};
+use crate::subset::{self, Collector, Crate, Function, Has, Shape, Skipped, Stopped};
 use crate::traits;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId, DefPathHash};
@@ -106,13 +108,13 @@ const NOT_OFFERED: [(&str, Option<&str>); 15] = [
     ("clone::Clone", None),
     ("cmp::Ord", None),
     ("default::Default", None),
+    ("fmt::Debug", None),
     ("fmt::Display", None),
     ("hash::Hash", None),
     ("str::FromStr", None),
     // The end of a value in Blood, and nobody may call it.
     ("ops::Drop", None),
     ("fmt::Binary", Some(reasons::FORMATS)),
-    ("fmt::Debug", Some(reasons::FORMATS)),
     ("fmt::LowerExp", Some(reasons::FORMATS)),
     ("fmt::LowerHex", Some(reasons::FORMATS)),
     ("fmt::Octal", Some(reasons::FORMATS)),
@@ -143,6 +145,7 @@ struct Offer {
 
 /// Describes all that can cross, but for the items in `without`.
 pub fn collect(tcx: TyCtxt<'_>, request: &Request, mut import: Import, without: &BTreeMap<String, String>) -> Library {
+    own_trait::take::find(tcx);
     loop {
         let (krate, types, wanted) = described(tcx, request, &import, without);
         if !import.add_of_std(tcx, request, wanted) {
@@ -173,6 +176,7 @@ fn described(tcx: TyCtxt<'_>, request: &Request, import: &Import, without: &BTre
     let marked = |is_there: &dyn Fn(&Item) -> bool, traits: &HashMap<String, Vec<DefId>>| {
         let mut marked = Marked {
             types: Vec::new(),
+            bare: Vec::new(),
             functions: Vec::new(),
             stand_ins: Vec::new(),
             block_on: None,
@@ -214,6 +218,8 @@ fn described(tcx: TyCtxt<'_>, request: &Request, import: &Import, without: &BTre
                         elements,
                         with: Vec::new(),
                         is_data: false,
+                        has_owner: false,
+                        is_given: false,
                     });
                 }
             }
@@ -361,12 +367,13 @@ fn described(tcx: TyCtxt<'_>, request: &Request, import: &Import, without: &BTre
             }
         }
         let marked = marked(&|item| !gone.contains_key(&named(item)), &traits);
-        match subset::describe(Collector::for_import(tcx, paths.clone(), &marked, &context), &marked) {
+        match subset::describe(Collector::for_import(tcx, paths.clone(), &marked, &context), &marked, &Added::default()) {
             Ok(krate) => {
                 let types = marked.types.iter().map(|t| (t.name.to_string(), tcx.def_path_hash(t.item)));
                 break (krate, types.collect::<Vec<_>>());
             }
-            Err(refused) => {
+            Err(Stopped::Unnamed(_)) => unreachable!("an import names nothing"),
+            Err(Stopped::Refused(refused)) => {
                 let count = gone.len();
                 for (name, reason) in &refused {
                     let t = marked.types.iter().find(|t| t.name.as_str() == name);

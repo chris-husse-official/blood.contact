@@ -172,3 +172,180 @@ test "ratatui-core/src/text/span.rs - text::span::Span<'a>::style (line 207)" { 
     let span = ratatui.prelude.Span.default().style(ratatui.prelude.Style.new().green())
     defer span.release()
 } }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `span_cells_are` compares each cell with one that `set_symbol` made, for `content()` and `Cell::new`.
+test "ratatui_core::text::span::tests::issue_1160" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("Hello\u{200E}")
+    defer source.release()
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 5, 1))
+    defer buf.release()
+    source.to_span().render(buf.area(), mut buf)
+    assert span_cells_are(buf, ["H", "e", "l", "l", "o\u{200E}"])
+} }
+
+// Differs: `to_span` of a line and `style` stand for `Span::styled`; the expected buffer is written with `set_string`, not by `Buffer::with_lines`.
+test "ratatui_core::text::span::tests::widget::render" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.new().green().on_yellow()
+    let source = ratatui.prelude.Line.from_str("test content")
+    defer source.release()
+    let span = source.to_span().style(style)
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 1))
+    defer buf.release()
+    span.render(buf.area(), mut buf)
+    let expected = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 1))
+    defer expected.release()
+    expected.set_string(0, 0, "test content", ratatui.prelude.Style.new().green().on_yellow())
+    expected.set_string(12, 0, "   ", ratatui.prelude.Style.default())
+    assert buf.eq(expected)
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `span_cells_are` compares each cell with one that `set_symbol` made, for `content()` and `Cell::new`.
+test "ratatui_core::text::span::tests::widget::render_first_zero_width" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("\u{200B}abc")
+    defer source.release()
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 3, 1))
+    defer buf.release()
+    source.to_span().render(buf.area(), mut buf)
+    assert span_cells_are(buf, ["\u{200B}a", "b", "c"])
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `span_cells_are` compares each cell with one that `set_symbol` made, for `content()` and `Cell::new`.
+test "ratatui_core::text::span::tests::widget::render_last_zero_width" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("abc\u{200B}")
+    defer source.release()
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 3, 1))
+    defer buf.release()
+    source.to_span().render(buf.area(), mut buf)
+    assert span_cells_are(buf, ["a", "b", "c\u{200B}"])
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `span_cells_are` compares each cell with one that `set_symbol` made, for `content()` and `Cell::new`.
+test "ratatui_core::text::span::tests::widget::render_middle_zero_width" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("ab\u{200B}c")
+    defer source.release()
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 3, 1))
+    defer buf.release()
+    source.to_span().render(buf.area(), mut buf)
+    assert span_cells_are(buf, ["a", "b\u{200B}", "c"])
+} }
+
+// Differs: `to_span` of a line and `style` stand for `Span::styled`; the expected buffer is written with `set_string`, not by `Buffer::with_lines`.
+test "ratatui_core::text::span::tests::widget::render_multi_width_symbol" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.new().green().on_yellow()
+    let source = ratatui.prelude.Line.from_str("test 😃 content")
+    defer source.release()
+    let span = source.to_span().style(style)
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 1))
+    defer buf.release()
+    span.render(buf.area(), mut buf)
+    // `set_string` clears the cells that a wide grapheme hides, as `set_line` does.
+    let expected = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 1))
+    defer expected.release()
+    expected.set_string(0, 0, "test 😃 content", ratatui.prelude.Style.new().green().on_yellow())
+    assert buf.eq(expected)
+} }
+
+// Differs: `to_span` of a line and `style` stand for `Span::styled`; the expected buffer is written with `set_string`, not by `Buffer::with_lines`.
+// The emoji is 2 columns wide, so it is cut off.
+test "ratatui_core::text::span::tests::widget::render_multi_width_symbol_truncates_entire_symbol" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.new().green().on_yellow()
+    let source = ratatui.prelude.Line.from_str("test 😃 content")
+    defer source.release()
+    let span = source.to_span().style(style)
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 6, 1))
+    defer buf.release()
+    span.render(buf.area(), mut buf)
+
+    let expected = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 6, 1))
+    defer expected.release()
+    expected.set_string(0, 0, "test ", ratatui.prelude.Style.new().green().on_yellow())
+    expected.set_string(5, 0, " ", ratatui.prelude.Style.default())
+    assert buf.eq(expected)
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`.
+test "ratatui_core::text::span::tests::widget::render_out_of_bounds" { provide { ratatui.Rust } {
+    for (x, y) in [(20u16, 0u16), (0u16, 20u16), (20u16, 20u16)] {
+        let small_buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 1))
+        defer small_buf.release()
+        let out_of_bounds = ratatui.layout.Rect.new(x, y, 10, 1)
+        let source = ratatui.prelude.Line.from_str("Hello, World!")
+        defer source.release()
+        source.to_span().render(out_of_bounds, mut small_buf)
+        let expected = ratatui.buffer.Buffer.empty(small_buf.area())
+        defer expected.release()
+        assert small_buf.eq(expected)
+    }
+} }
+
+// Differs: `to_span` of a line and `style` stand for `Span::styled`; the expected buffer is written with `set_string`, not by `Buffer::with_lines`.
+test "ratatui_core::text::span::tests::widget::render_overflowing_area_truncates" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.new().green().on_yellow()
+    let source = ratatui.prelude.Line.from_str("test content")
+    defer source.release()
+    let span = source.to_span().style(style)
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 1))
+    defer buf.release()
+    span.render(ratatui.layout.Rect.new(10, 0, 20, 1), mut buf)
+
+    let expected = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 1))
+    defer expected.release()
+    expected.set_string(0, 0, "          ", ratatui.prelude.Style.default())
+    expected.set_string(10, 0, "test ", ratatui.prelude.Style.new().green().on_yellow())
+    assert buf.eq(expected)
+} }
+
+// Differs: `to_span` of a line and `style` stand for `Span::styled`; the expected buffer is written with `set_string`, not by `Buffer::with_lines`.
+test "ratatui_core::text::span::tests::widget::render_patches_existing_style" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.new().green().on_yellow()
+    let source = ratatui.prelude.Line.from_str("test content")
+    defer source.release()
+    let span = source.to_span().style(style)
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 1))
+    defer buf.release()
+    buf.set_style(buf.area(), ratatui.prelude.Style.new().italic())
+    span.render(buf.area(), mut buf)
+    let expected = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 1))
+    defer expected.release()
+    expected.set_string(0, 0, "test content", ratatui.prelude.Style.new().green().on_yellow().italic())
+    expected.set_string(12, 0, "   ", ratatui.prelude.Style.new().italic())
+    assert buf.eq(expected)
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `span_cells_are` compares each cell with one that `set_symbol` made, for `content()` and `Cell::new`.
+test "ratatui_core::text::span::tests::widget::render_second_zero_width" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("a\u{200B}bc")
+    defer source.release()
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 3, 1))
+    defer buf.release()
+    source.to_span().render(buf.area(), mut buf)
+    assert span_cells_are(buf, ["a\u{200B}", "b", "c"])
+} }
+
+// Differs: `to_span` of a line and `style` stand for `Span::styled`; the expected buffer is written with `set_string`, not by `Buffer::with_lines`.
+test "ratatui_core::text::span::tests::widget::render_truncates_too_long_content" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.new().green().on_yellow()
+    let source = ratatui.prelude.Line.from_str("test content")
+    defer source.release()
+    let span = source.to_span().style(style)
+
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 1))
+    defer buf.release()
+    span.render(ratatui.layout.Rect.new(0, 0, 5, 1), mut buf)
+
+    let expected = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 1))
+    defer expected.release()
+    expected.set_string(0, 0, "test ", ratatui.prelude.Style.new().green().on_yellow())
+    expected.set_string(5, 0, "     ", ratatui.prelude.Style.default())
+    assert buf.eq(expected)
+} }
+
+// Differs: `to_span` of a text, which keeps the line break, stands for `Span::raw`; `span_cells_are` compares each cell with one that `set_symbol` made, for `content()` and `Cell::new`.
+test "ratatui_core::text::span::tests::widget::render_with_newlines" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Text.from_str("a\nb")
+    defer source.release()
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 2, 1))
+    defer buf.release()
+    source.to_span().render(buf.area(), mut buf)
+    assert span_cells_are(buf, ["a", "b"])
+} }

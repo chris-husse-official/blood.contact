@@ -5,8 +5,8 @@ namespace refused_imports
 // A type: no type of Blood can stand for its parameter.
 fn a_type(image: front.Image) -> u64 { 1 } // refused: unbound_name
 
-// A plain struct with a parameter.
-fn a_struct_with_a_parameter(pair: front.left_out.Pair<u8>) { } // refused: unbound_name
+// A struct with a number as its parameter.
+fn a_struct_with_a_parameter(pair: front.left_out.Pair) { } // refused: unbound_name
 
 // Functions: what three of them take, one that waits, and two that would stop the whole library.
 fn a_function() needs { front.Rust } { let _ = front.left_out.wide(1) } // refused: unbound_name

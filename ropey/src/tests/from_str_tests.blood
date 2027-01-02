@@ -4,14 +4,14 @@ namespace ropey_port
 test "tests/from_str.rs - from_str" {
     provide { ropey.Rust } {
         // Build rope from file contents
-        let rope = ropey.Rope.from_str(ropey.test_file("test_text.txt"))
+        let rope = ropey.Rope.from_str(ropey.TEST_TEXT())
         defer rope.release()
 
         // Verify rope integrity
-        rope.assert_integrity_of_tree()
-        rope.assert_invariants_of_tree()
+        rope.assert_integrity()
+        rope.assert_invariants()
 
         // Verify that they match
-        assert rope.eq_text(ropey.test_file("test_text.txt"))
+        assert rope.eq_str(ropey.TEST_TEXT())
     }
 }

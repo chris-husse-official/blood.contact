@@ -25,7 +25,7 @@ pub fn check_lifetimes<'tcx>(
             continue;
         }
         let own = borrows::lifetimes(tcx, *ty);
-        if own.iter().any(|lifetime| lifetime.is_static()) {
+        if closure.kept.is_none() && own.iter().any(|lifetime| lifetime.is_static()) {
             return Err(format!(
                 "the closure `{name}` is lent for `'static`, and Blood lends one for the call only"
             ));

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Everything about the bridge: our own suites in all modes, wasm32, every kind of value in every other one, and random edits.
+# Everything about the bridge: our own suites in all modes, wasm32, the tests of our part of the compiler, every kind of value in every other one, and random edits.
 # With arguments, a partial run, the recipe of the justfile they name: `kinds 2 0/8`, `wasm`, `port indexmap full`.
 # `--list` prints the parts, one a line, and `--part` runs one of these lines, after the build if it needs that:
 # `--part kinds 0/8`, `--part full`. The pipeline gives each line a machine of its own.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-parts=(kinds driver-tests full wasm edits)
+parts=(kinds fork-tests driver-tests full wasm edits)
 list() { local name; for name in "${parts[@]}"; do if [[ $name == kinds ]]; then printf 'kinds %s/8\n' {0..7}; else echo "$name"; fi; done; }
 timed() { local from=$(date +%s) status=0; "$@" || status=$?; echo "verify: \`$*\` took $(($(date +%s) - from)) s, exit $status"; return "$status"; }
 run_part() {
@@ -26,6 +26,7 @@ fi
 source omc/bin/requirements.sh
 requirements cargo rustup just git cc clang node nm curl wasm2c python3
 source omc/bin/blood.sh
+export BLOOD_DRAFT=0
 if [[ -z $one ]] && (($#)); then exec just "$@"; fi
 # `kinds` only needs the driver, which its recipe builds.
 if [[ $one != kinds* ]]; then omc/bin/build; export BLOOD_BUILT=1; fi
@@ -45,8 +46,9 @@ for name in "${parts[@]}"; do
     case $name in
         # All kinds need most of the time. They give way to the others, some of whose tests have time limits.
         kinds) run_part kinds & kinds=$! ;;
+        fork-tests) run_part fork-tests & fork=$! ;;
         # After `kinds`, as both use all cores.
-        edits) wait "$kinds" || status=1; run_part edits || status=1 ;;
+        edits) wait "$kinds" || status=1; wait "$fork" || status=1; run_part edits || status=1 ;;
         *) run_part "$name" || status=1 ;;
     esac
 done

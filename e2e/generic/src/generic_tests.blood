@@ -153,16 +153,16 @@ test "whole queues in closures and in queues" {
     }
 }
 
-/// Rust copies such a value; in Blood it has one owner, and `duplicate`.
+/// Blood copies such a value as Rust does.
 test "a type that Rust copies and that has a type parameter" {
     provide { generic.Rust } {
         let queue = generic.single(order(1))
         queue.push_back(order(2))
         let id = generic.IdOf.of(queue)
-        let same = id.duplicate()
-        // `number` takes `self`, so each is used up.
+        let same = id
+        // `number` takes `self`, and both are still there.
         let (one, other) = (id.number(), same.number())
-        assert one == 2 && other == 2
+        assert one == 2 && other == 2 && id.number() == 2
         queue.release()
     }
 }

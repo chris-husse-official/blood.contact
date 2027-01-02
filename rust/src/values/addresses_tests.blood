@@ -1,0 +1,91 @@
+/// Addresses on the net are those of Blood's `std.sys`.
+namespace rust_tests.values
+
+test "an IpAddr is a std.sys.IpAddr, everywhere" {
+    provide { rust.Rust } {
+        let (x, y): (std.sys.IpAddr, std.sys.IpAddr) = (.V4(std.sys.Ipv4Addr.LOCALHOST), .V6(std.sys.Ipv6Addr { hi: 0xfe80000000000000, lo: 1 }))
+        assert rust.ip(x) == x && rust.ip(y) == y
+        assert rust.ip_maybe(.Some(y)) == .Some(y) && rust.ip_maybe(.None) is .None
+        assert rust.ip_pair((x, 1), [y, x, y]) == (1u8, x, [y, x, y])
+        let all: Vec<std.sys.IpAddr> = [x, y, y]
+        assert rust.ip_all(all) == all
+        assert rust.ip_lent(x, [y]) == [y, x]
+        assert rust.ip_asked(x, { _ => y }, { maybe => if maybe == .Some(y) { .Some(x) } else { .None } }) == .Some(x)
+        assert rust.ip_kept(x, y, { mut kept, got => let old = kept; kept = got; .Ok(old) }) == .Ok(y)
+        assert rust.ip_kept(x, y, { mut _, got => .Err(got) }) == .Err(x)
+        assert rust.ip_changed(x, { mut place => place = y }) == y
+        assert rust.ip_awaited(y) == y
+        let held = rust.ip_held(rust.IpHolder { one: x, some: .Some(y), all: [y, x] })
+        assert held.one == x && held.some == .Some(y) && held.all == [y, x]
+    }
+}
+
+test "an Ipv4Addr is a std.sys.Ipv4Addr, everywhere" {
+    provide { rust.Rust } {
+        let (x, y): (std.sys.Ipv4Addr, std.sys.Ipv4Addr) = (std.sys.Ipv4Addr.LOCALHOST, std.sys.Ipv4Addr { addr: 0xffffffff })
+        assert rust.ip4(x) == x && rust.ip4(y) == y
+        assert rust.ip4_maybe(.Some(y)) == .Some(y) && rust.ip4_maybe(.None) is .None
+        assert rust.ip4_pair((x, 1), [y, x, y]) == (1u8, x, [y, x, y])
+        let all: Vec<std.sys.Ipv4Addr> = [x, y, y]
+        assert rust.ip4_all(all) == all
+        assert rust.ip4_lent(x, [y]) == [y, x]
+        assert rust.ip4_asked(x, { _ => y }, { maybe => if maybe == .Some(y) { .Some(x) } else { .None } }) == .Some(x)
+        assert rust.ip4_kept(x, y, { mut kept, got => let old = kept; kept = got; .Ok(old) }) == .Ok(y)
+        assert rust.ip4_kept(x, y, { mut _, got => .Err(got) }) == .Err(x)
+        assert rust.ip4_changed(x, { mut place => place = y }) == y
+        assert rust.ip4_awaited(y) == y
+        let held = rust.ip4_held(rust.Ip4Holder { one: x, some: .Some(y), all: [y, x] })
+        assert held.one == x && held.some == .Some(y) && held.all == [y, x]
+    }
+}
+
+test "an Ipv6Addr is a std.sys.Ipv6Addr, everywhere" {
+    provide { rust.Rust } {
+        let (x, y): (std.sys.Ipv6Addr, std.sys.Ipv6Addr) = (std.sys.Ipv6Addr.LOCALHOST, std.sys.Ipv6Addr { hi: 0xfe80000000000000, lo: 1 })
+        assert rust.ip6(x) == x && rust.ip6(y) == y
+        assert rust.ip6_maybe(.Some(y)) == .Some(y) && rust.ip6_maybe(.None) is .None
+        assert rust.ip6_pair((x, 1), [y, x, y]) == (1u8, x, [y, x, y])
+        let all: Vec<std.sys.Ipv6Addr> = [x, y, y]
+        assert rust.ip6_all(all) == all
+        assert rust.ip6_lent(x, [y]) == [y, x]
+        assert rust.ip6_asked(x, { _ => y }, { maybe => if maybe == .Some(y) { .Some(x) } else { .None } }) == .Some(x)
+        assert rust.ip6_kept(x, y, { mut kept, got => let old = kept; kept = got; .Ok(old) }) == .Ok(y)
+        assert rust.ip6_kept(x, y, { mut _, got => .Err(got) }) == .Err(x)
+        assert rust.ip6_changed(x, { mut place => place = y }) == y
+        assert rust.ip6_awaited(y) == y
+        let held = rust.ip6_held(rust.Ip6Holder { one: x, some: .Some(y), all: [y, x] })
+        assert held.one == x && held.some == .Some(y) && held.all == [y, x]
+    }
+}
+
+test "a SocketAddr is a std.sys.SocketAddr, everywhere" {
+    provide { rust.Rust } {
+        let (x, y): (std.sys.SocketAddr, std.sys.SocketAddr) = (std.sys.SocketAddr.localhost(65535), std.sys.SocketAddr.v6_scoped(std.sys.Ipv6Addr { hi: 0xfe80000000000000, lo: 1 }, 443, 0xffffffff))
+        assert rust.sock(x) == x && rust.sock(y) == y
+        assert rust.sock_maybe(.Some(y)) == .Some(y) && rust.sock_maybe(.None) is .None
+        assert rust.sock_pair((x, 1), [y, x, y]) == (1u8, x, [y, x, y])
+        let all: Vec<std.sys.SocketAddr> = [x, y, y]
+        assert rust.sock_all(all) == all
+        assert rust.sock_lent(x, [y]) == [y, x]
+        assert rust.sock_asked(x, { _ => y }, { maybe => if maybe == .Some(y) { .Some(x) } else { .None } }) == .Some(x)
+        assert rust.sock_kept(x, y, { mut kept, got => let old = kept; kept = got; .Ok(old) }) == .Ok(y)
+        assert rust.sock_kept(x, y, { mut _, got => .Err(got) }) == .Err(x)
+        assert rust.sock_changed(x, { mut place => place = y }) == y
+        assert rust.sock_awaited(y) == y
+        let held = rust.sock_held(rust.SockHolder { one: x, some: .Some(y), all: [y, x] })
+        assert held.one == x && held.some == .Some(y) && held.all == [y, x]
+    }
+}
+
+test "both sides mean the same address" {
+    provide { rust.Rust } {
+        let v6 = std.sys.Ipv6Addr { hi: 0xfe80000000000000, lo: 1 }
+        let port = std.sys.SocketAddr.v6_scoped(v6, 80, 7)
+        let texts = rust.ip_texts(.V6(v6), std.sys.Ipv4Addr.LOCALHOST, v6, port)
+        assert texts == ["fe80::1", "127.0.0.1", "fe80::1", "[fe80::1%7]:80"]
+        assert rust.ip_parse("10.1.2.3:9") == .Some(std.sys.SocketAddr.v4(std.sys.Ipv4Addr { addr: 0x0a010203 }, 9))
+        assert rust.ip_parse("10.1.2") is .None
+        let set = rust.ip_set([.V6(v6), .V4(std.sys.Ipv4Addr.LOCALHOST), .V6(v6)])
+        assert set.len() == 2
+    }
+}

@@ -4,8 +4,9 @@
 use crate::encode::{hand_over, put, put_slice};
 use crate::erased;
 use crate::kinds::element::make as element;
+use crate::kinds::object::listed;
 use crate::subset::Shape;
-use crate::view::string;
+use crate::view::{name_of, ref_to};
 use crate::wrappers::{Argument, length};
 
 /// Of a `Vec`.
@@ -13,17 +14,24 @@ pub const LIST_WORDS: usize = 3;
 
 /// Of a slice: with the distance from one value to the next, if Blood has to know that.
 pub fn words(mutable: bool, element: &Shape) -> usize {
-    if mutable || element.holds_element() { 3 } else { 2 }
+    match element {
+        Shape::Object(_) => listed::WORDS,
+        _ if mutable || element.holds_element() => 3,
+        _ => 2,
+    }
 }
 
 /// One that Rust lends to be changed is a matter of [`crate::kinds::place`].
 pub fn encode(of: &Shape, value: &str, at: usize) -> String {
+    if let Shape::Object(_) = of {
+        return listed::encode(value, at);
+    }
     if !of.holds_element() {
         return put_slice(value, at);
     }
     let Shape::Element { number, .. } = *of else { unreachable!("a slice of values") };
     let ty = erased::path(number);
-    put(at, &format!("{value}.first().map_or(0, |first| <{ty} as Value>::address(first))"))
+    put(at, &format!("placed(<{ty} as Value>::start({value}))"))
         + &put(at + 1, &format!("{value}.len() as u64"))
         + &put(at + 2, &format!("rt::mem::size_of::<{ty}>() as u64"))
 }
@@ -60,17 +68,24 @@ pub fn decode_values(number: usize, words: &str, at: usize) -> String {
     element::call("take_list", number, &format!("{words}.as_ptr().add({at})"))
 }
 
-pub fn argument(a: &str, mutable: bool, of: &Shape) -> Argument {
+pub fn argument(a: &str, mutable: bool, of: &Shape, is_vec: bool) -> Argument {
+    if let Shape::Object(object) = of {
+        return listed::argument(a, mutable, object);
+    }
     let len = length(a);
     if of.holds_element() {
         let Shape::Element { number, .. } = *of else { unreachable!("refused as an element") };
-        let (how, mutable, lent) =
-            if mutable { ("change_list", "mut ", "&mut *") } else { ("lend_list", "", "&*") };
+        // What it is passed as is the type of the parameter itself: a trait's `_` is solved from it.
+        let (how, mutable, passed) = match (mutable, is_vec) {
+            (true, _) => ("change_list", "mut ", format!("&mut *{a}")),
+            (false, true) => ("lend_list", "", format!("&*{a}")),
+            (false, false) => ("lend_list", "", format!("&{a}[..]")),
+        };
         // Blood has an address as a number of 64 bits, on every target.
         let list = element::call(how, number, &format!("{a} as usize as *const u64, {len}"));
         return Argument {
             prepared: format!("let {mutable}{a} = unsafe {{ {list} }};"),
-            passed: format!("{lent}{a}"),
+            passed,
             ..Argument::new(a, format!("{a}: u64, {a}_len: u64"), String::new())
         };
     }
@@ -101,7 +116,9 @@ pub fn argument_values(a: &str, number: usize) -> Argument {
 }
 
 /// A slice in the view, of what `of` is there.
-pub fn json(mutable: bool, of: String) -> String {
+pub fn json(mutable: bool, element: &Shape, of: String) -> String {
+    // Blood has no such slice in one piece, but a reference to each.
+    let of = if let Shape::Object(_) = element { ref_to(false, of) } else { of };
     format!(r#"{{"kind": "slice", "mut": {mutable}, "of": {of}}}"#)
 }
 
@@ -110,5 +127,5 @@ pub fn json_of_numbers(of: String) -> String {
 }
 
 pub fn json_of_values(name: &str) -> String {
-    format!(r#"{{"kind": "values", "name": {}}}"#, string(name))
+    format!(r#"{{"kind": "values", "name": {}}}"#, name_of(name))
 }

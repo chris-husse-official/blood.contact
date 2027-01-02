@@ -14,10 +14,10 @@ impl image.ImageDecoder for HooksDetectionMock {
 }
 
 test "hooks::tests::detection_hook" { provide { image.Rust } {
-    image.hooks.register_decoding_hook(image.OsString.from_string("MOCKHOOK"), { _ => .Ok(HooksDetectionMock {}) })
+    image.hooks.register_decoding_hook(std.path.OsPath.from_str("MOCKHOOK"), { _ => .Ok(HooksDetectionMock {}) })
 
     image.hooks.register_format_detection_hook(
-        image.OsString.from_string("MOCKHOOK"),
+        std.path.OsPath.from_str("MOCKHOOK"),
         b"HEAD\x00\x00\x00\x00MOCK",
         .Some(b"\xff\xff\xff\xff\x00\x00\x00\x00\xff\xff\xff\xff"),
     )

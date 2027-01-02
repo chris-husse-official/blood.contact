@@ -35,7 +35,7 @@ test "algo::tred::test_easy_tred" {
         let _ = input.add_edge(a, b, ())
         let _ = input.add_edge(a, c, ())
         let _ = input.add_edge(b, c, ())
-        let (tred, tclos) = input.dag_transitive_reduction_closure()
+        let (tred, tclos) = petgraph.dag_transitive_reduction_closure(input)
         defer tred.release()
         defer tclos.release()
         // Differs: the nodes are listed, which is the `node_count`.

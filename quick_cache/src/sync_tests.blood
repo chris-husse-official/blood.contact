@@ -134,29 +134,29 @@ test "sync::tests::test_entry_actions" {
         cache.insert(2, 20)
 
         // Retain returns the value via callback, entry stays
-        let result = quick_cache.entry(cache, 1, .None, { k, v => quick_cache_port.retain(k, v) })
+        let result = cache.entry(1, .None, { k, v => quick_cache_port.retain(k, v) })
         assert quick_cache_port.is_retained(result, 10)
         assert cache.get(1) == .Some(10)
 
         // Mutate in place via Retain
-        let result = quick_cache.entry(cache, 1, .None, { _k, mut v => v += 5; (.Retain, .Some(())) })
+        let result = cache.entry(1, .None, { _k, mut v => v += 5; .Retain(()) })
         assert quick_cache_port.is_retained(result, ())
         assert cache.get(1) == .Some(15)
 
         // Remove
-        let result = quick_cache.entry<i32, i32, ()>(cache, 1, .None, { _k, _v => (.Remove, .None) })
+        let result: quick_cache.SyncEntryResult<i32, i32, ()> = cache.entry(1, .None, { _k, _v => .Remove })
         assert quick_cache_port.is_removed(result, 1, 15)
         assert cache.get(1) is .None
 
         // Remove then re-enter same key -> Vacant
-        let result = quick_cache.entry(cache, 1, .None, { k, v => quick_cache_port.retain(k, v) })
+        let result = cache.entry(1, .None, { k, v => quick_cache_port.retain(k, v) })
         let assert .Some(g) = quick_cache_port.vacant(result)
         let _ = g.insert(99)
         assert cache.get(1) == .Some(99)
 
         // ReplaceWithGuard: capture old value, get guard, insert new
         let old_val = 0
-        let result = quick_cache.entry<i32, i32, ()>(cache, 2, .None, { _k, v => old_val = v; (.ReplaceWithGuard, .None) })
+        let result: quick_cache.SyncEntryResult<i32, i32, ()> = cache.entry(2, .None, { _k, v => old_val = v; .ReplaceWithGuard })
         assert old_val == 20
         let assert .Some((g, old)) = quick_cache_port.replaced(result)
         assert old == 20
@@ -164,13 +164,13 @@ test "sync::tests::test_entry_actions" {
         assert cache.get(2) == .Some(120)
 
         // ReplaceWithGuard then abandon guard -> entry gone
-        let result = quick_cache.entry<i32, i32, ()>(cache, 2, .None, { _k, _v => (.ReplaceWithGuard, .None) })
+        let result: quick_cache.SyncEntryResult<i32, i32, ()> = cache.entry(2, .None, { _k, _v => .ReplaceWithGuard })
         let assert .Some((g, _old)) = quick_cache_port.replaced(result)
         g.release()
         assert cache.get(2) is .None
 
         // Vacant key -> guard
-        let result = quick_cache.entry(cache, 3, .None, { k, v => quick_cache_port.retain(k, v) })
+        let result = cache.entry(3, .None, { k, v => quick_cache_port.retain(k, v) })
         let assert .Some(g) = quick_cache_port.vacant(result)
         let _ = g.insert(30)
         assert cache.get(3) == .Some(30)
@@ -181,32 +181,31 @@ test "sync::tests::test_entry_actions" {
 // Differs: `clear` is that of `String`, here `v = ""`.
 test "sync::tests::test_entry_weight_tracking" {
     provide { quick_cache.Rust } {
-        let weighter = quick_cache.weighter<u64, str, ()>((), { _, _key, val => val.len() })
-        let cache = quick_cache.SyncWeightedCache.with_weighter<u64, str>(100, 100_000, weighter)
+        let cache = quick_cache.SyncWeightedCache.with_weighter<u64, str, StringWeighter>(100, 100_000, StringWeighter {})
         defer cache.release()
         cache.insert(1, "hello")
         cache.insert(2, "world")
         assert cache.weight() == 10
 
         // Retain without mutation - weight unchanged
-        let result = quick_cache.weighted_entry(cache, 1, .None, { _k, _v => (.Retain, .Some(())) })
+        let result = cache.entry(1, .None, { _k, _v => .Retain(()) })
         assert quick_cache_port.weighted_held(result) is .Retained(_)
         assert cache.weight() == 10
 
         // Mutate to longer string - weight increases
-        let result = quick_cache.weighted_entry(cache, 1, .None, { _k, mut v => v = "${v} world"; (.Retain, .Some(())) })
+        let result = cache.entry(1, .None, { _k, mut v => v = "${v} world"; .Retain(()) })
         assert quick_cache_port.weighted_held(result) is .Retained(_)
         assert cache.weight() == 16 // "hello world" (11) + "world" (5)
         assert cache.get(1) == .Some("hello world")
 
         // Mutate to empty string - weight to zero, entry stays
-        let result = quick_cache.weighted_entry(cache, 1, .None, { _k, mut v => v = ""; (.Retain, .Some(())) })
+        let result = cache.entry(1, .None, { _k, mut v => v = ""; .Retain(()) })
         assert quick_cache_port.weighted_held(result) is .Retained(_)
         assert cache.weight() == 5 // "" (0) + "world" (5)
         assert cache.get(1) == .Some("")
 
         // Remove - weight decremented
-        let result = quick_cache.weighted_entry<u64, str, ()>(cache, 2, .None, { _k, _v => (.Remove, .None) })
+        let result: quick_cache.SyncWeightedEntryResult<u64, str, StringWeighter, ()> = cache.entry(2, .None, { _k, _v => .Remove })
         assert quick_cache_port.weighted_held(result) is .Removed(k, _) && k == 2
         assert cache.weight() == 0
         assert cache.len() == 1
@@ -214,7 +213,7 @@ test "sync::tests::test_entry_weight_tracking" {
         // ReplaceWithGuard - old weight gone, new weight after insert
         cache.insert(3, "hello")
         assert cache.weight() == 5
-        let result = quick_cache.weighted_entry<u64, str, ()>(cache, 3, .None, { _k, _v => (.ReplaceWithGuard, .None) })
+        let result: quick_cache.SyncWeightedEntryResult<u64, str, StringWeighter, ()> = cache.entry(3, .None, { _k, _v => .ReplaceWithGuard })
         let assert .Some((g, _old)) = quick_cache_port.weighted_replaced(result)
         assert cache.weight() == 0
         let _ = g.insert("hello world!!")
@@ -232,7 +231,7 @@ test "sync::tests::test_entry_eviction" {
         cache.insert(2, 20)
         assert cache.len() == 2
 
-        let result = quick_cache.entry(cache, 3, .None, { k, v => quick_cache_port.retain(k, v) })
+        let result = cache.entry(3, .None, { k, v => quick_cache_port.retain(k, v) })
         let assert .Some(g) = quick_cache_port.vacant(result)
         let _ = g.insert(30)
         assert cache.len() <= 2
@@ -241,7 +240,7 @@ test "sync::tests::test_entry_eviction" {
         // Zero-capacity cache - insert evicts immediately
         let none = quick_cache.SyncCache.new<i32, i32>(0)
         defer none.release()
-        let result = quick_cache.entry(none, 1, .None, { k, v => quick_cache_port.retain(k, v) })
+        let result = none.entry(1, .None, { k, v => quick_cache_port.retain(k, v) })
         let assert .Some(g) = quick_cache_port.vacant(result)
         let _ = g.insert(10)
         assert none.get(1) is .None
@@ -266,7 +265,7 @@ test "sync::tests::test_entry_concurrent_placeholder_wait" {
             }
 
             quick_cache_port.meet(there, 2)
-            let result = quick_cache.entry(cache, 1, .None, { k, v => quick_cache_port.retain(k, v) })
+            let result = cache.entry(1, .None, { k, v => quick_cache_port.retain(k, v) })
             assert quick_cache_port.is_retained(result, 42)
             handle.join_ok()
         }
@@ -290,7 +289,7 @@ test "sync::tests::test_entry_concurrent_placeholder_guard_abandoned" {
             }
 
             quick_cache_port.meet(there, 2)
-            let result = quick_cache.entry(cache, 1, .None, { k, v => quick_cache_port.retain(k, v) })
+            let result = cache.entry(1, .None, { k, v => quick_cache_port.retain(k, v) })
             let assert .Some(g) = quick_cache_port.vacant(result)
             let _ = g.insert(99)
             assert cache.get(1) == .Some(99)
@@ -309,7 +308,7 @@ test "sync::tests::test_entry_timeout" {
 
         // Zero timeout - immediate Timeout when placeholder exists
         let guard = quick_cache_port.guard(first.get_value_or_guard(1, .None))
-        let result = quick_cache.entry(first, 1, .Some(std.time.millis(0)), { k, v => quick_cache_port.retain(k, v) })
+        let result = first.entry(1, .Some(std.time.millis(0)), { k, v => quick_cache_port.retain(k, v) })
         assert quick_cache_port.is_timeout(result)
         let _ = guard.insert(1)
 
@@ -327,7 +326,7 @@ test "sync::tests::test_entry_timeout" {
             }
 
             quick_cache_port.meet(there, 2)
-            let result = quick_cache.entry(cache, 1, .Some(std.time.millis(50)), { k, v => quick_cache_port.retain(k, v) })
+            let result = cache.entry(1, .Some(std.time.millis(50)), { k, v => quick_cache_port.retain(k, v) })
             over.count_down()
             assert quick_cache_port.is_timeout(result)
             holder.join_ok()
@@ -352,7 +351,7 @@ test "sync::tests::test_entry_concurrent_multiple_waiters" {
             }
             let waiters = [fork {
                 quick_cache_port.meet(there, 4)
-                let result = quick_cache.entry(cache, 1, .None, { k, v => quick_cache_port.retain(k, v) })
+                let result = cache.entry(1, .None, { k, v => quick_cache_port.retain(k, v) })
                 quick_cache_port.is_retained(result, 42)
             } for _ in 0..3]
 
@@ -379,7 +378,7 @@ test "sync::tests::test_entry_concurrent_action_after_wait" {
             }
 
             quick_cache_port.meet(there, 2)
-            let result = quick_cache.entry<i32, i32, ()>(cache, 1, .None, { _k, _v => (.ReplaceWithGuard, .None) })
+            let result: quick_cache.SyncEntryResult<i32, i32, ()> = cache.entry(1, .None, { _k, _v => .ReplaceWithGuard })
             let assert .Some((g, old)) = quick_cache_port.replaced(result)
             assert old == 42
             let _ = g.insert(100)
@@ -400,7 +399,7 @@ test "sync::tests::test_entry_concurrent_action_after_wait" {
             }
 
             quick_cache_port.meet(here, 2)
-            let result = quick_cache.entry<i32, i32, ()>(second, 1, .None, { _k, _v => (.Remove, .None) })
+            let result: quick_cache.SyncEntryResult<i32, i32, ()> = second.entry(1, .None, { _k, _v => .Remove })
             assert quick_cache_port.is_removed(result, 1, 42)
             assert second.get(1) is .None
             loader.join_ok()
@@ -421,7 +420,7 @@ test "sync::tests::test_entry_concurrent_stress" {
                 quick_cache_port.meet(there, threads)
                 for i in 0..ops {
                     let key = (t * ops + i) % keys
-                    let result = quick_cache.entry(cache, key, .Some(std.time.millis(10)), { _k, v => (.Retain, .Some(v)) })
+                    let result = cache.entry(key, .Some(std.time.millis(10)), { _k, v => .Retain(v) })
                     // Differs: nothing is removed or replaced here, so this asks for no more than what is vacant.
                     if quick_cache_port.vacant(result) is .Some(g) { let _ = g.insert(key * 10) }
                 }
@@ -447,24 +446,24 @@ test "sync::tests::test_entry_async_actions" {
         cache.insert(2, 20)
 
         // Retain
-        let result = quick_cache.entry_async(cache, 1, { k, v => quick_cache_port.retain(k, v) })
+        let result = cache.entry_async(1, { k, v => quick_cache_port.retain(k, v) })
         assert quick_cache_port.is_retained(result, 10)
         assert cache.get(1) == .Some(10)
 
         // Remove
-        let result = quick_cache.entry_async<i32, i32, ()>(cache, 1, { _k, _v => (.Remove, .None) })
+        let result: quick_cache.SyncEntryResult<i32, i32, ()> = cache.entry_async(1, { _k, _v => .Remove })
         assert quick_cache_port.is_removed(result, 1, 10)
         assert cache.get(1) is .None
 
         // ReplaceWithGuard
-        let result = quick_cache.entry_async<i32, i32, ()>(cache, 2, { _k, _v => (.ReplaceWithGuard, .None) })
+        let result: quick_cache.SyncEntryResult<i32, i32, ()> = cache.entry_async(2, { _k, _v => .ReplaceWithGuard })
         let assert .Some((g, old)) = quick_cache_port.replaced(result)
         assert old == 20
         let _ = g.insert(42)
         assert cache.get(2) == .Some(42)
 
         // Vacant
-        let result = quick_cache.entry_async(cache, 3, { k, v => quick_cache_port.retain(k, v) })
+        let result = cache.entry_async(3, { k, v => quick_cache_port.retain(k, v) })
         let assert .Some(g) = quick_cache_port.vacant(result)
         let _ = g.insert(99)
         assert cache.get(3) == .Some(99)
@@ -487,7 +486,7 @@ test "sync::tests::test_entry_async_concurrent_wait" {
             }
 
             quick_cache_port.meet(there, 2)
-            let result = quick_cache.entry_async(cache, 1, { k, v => quick_cache_port.retain(k, v) })
+            let result = cache.entry_async(1, { k, v => quick_cache_port.retain(k, v) })
             assert quick_cache_port.is_retained(result, 42)
             holder.join_ok()
         }
@@ -510,7 +509,7 @@ test "sync::tests::test_entry_async_concurrent_guard_abandoned" {
             }
 
             quick_cache_port.meet(there, 2)
-            let result = quick_cache.entry_async(cache, 1, { k, v => quick_cache_port.retain(k, v) })
+            let result = cache.entry_async(1, { k, v => quick_cache_port.retain(k, v) })
             let assert .Some(g) = quick_cache_port.vacant(result)
             let _ = g.insert(99)
             holder.join_ok()
@@ -532,7 +531,7 @@ test "sync::tests::test_entry_async_concurrent_stress" {
                 quick_cache_port.meet(there, tasks)
                 for i in 0..ops {
                     let key = (t * ops + i) % keys
-                    let _ = quick_cache.get_or_insert_async(cache, key, { => quick_cache_port.ok(key * 10) })
+                    let _ = cache.get_or_insert_async(key, { => quick_cache_port.ok(key * 10) })
                 }
             } for t in 0..tasks]
             for t in move all { t.join_ok() }
@@ -644,7 +643,7 @@ test "src/sync.rs - sync::Cache<Key,Val,We,B,L>::entry (line 687)" {
         cache.insert("counter", 0)
 
         // Mutate in place: increment a counter
-        let result = quick_cache.entry(cache, "counter", .None, { _k, mut v => v += 1; (.Retain, .Some(v)) })
+        let result = cache.entry("counter", .None, { _k, mut v => v += 1; .Retain(v) })
         assert quick_cache_port.held(result) is .Retained(v) && v == 1
         assert cache.get("counter") == .Some(1)
     }

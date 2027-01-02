@@ -52,8 +52,14 @@ fn walk_outlives_the_map(move counts: indexmap.IndexMap<str, u64>) needs { index
 
 // ---- a set of words keeps the text, and a word of it only the text
 
+fn words_of(text: str) -> indexmap.Words from text needs { indexmap.Rust } {
+    let all = indexmap.Words.new()
+    for word in std.text.split_views(text, " ") { let _ = all.insert(word) }
+    all
+}
+
 fn text_of_a_set(mut text: str) -> u64 needs { indexmap.Rust } {
-    let all = indexmap.words(text)
+    let all = words_of(text)
     text.push("x") // refused: live_view
     let n = all.len()
     all.release()
@@ -61,7 +67,7 @@ fn text_of_a_set(mut text: str) -> u64 needs { indexmap.Rust } {
 }
 
 fn text_of_a_word(mut text: str) -> u64 needs { indexmap.Rust } {
-    let all = indexmap.words(text)
+    let all = words_of(text)
     let first = all.first() ?? ""
     all.release()
     text.push("x") // refused: live_view
@@ -69,14 +75,14 @@ fn text_of_a_word(mut text: str) -> u64 needs { indexmap.Rust } {
 }
 
 fn word_outlives_the_set(text: str) -> view str needs { indexmap.Rust } {
-    let all = indexmap.words(text)
+    let all = words_of(text)
     let first = all.first() ?? ""
     all.release()
     first
 }
 
 fn duplicate_keeps_the_text(mut text: str) needs { indexmap.Rust } {
-    let all = indexmap.words(text)
+    let all = words_of(text)
     let copy = all.duplicate()
     all.release()
     text.push("x") // refused: live_view
@@ -84,6 +90,6 @@ fn duplicate_keeps_the_text(mut text: str) needs { indexmap.Rust } {
 }
 
 fn set_is_released(text: str) -> u64 needs { indexmap.Rust } {
-    let all = indexmap.words(text)
+    let all = words_of(text)
     all.len() // refused: linear_not_consumed
 }

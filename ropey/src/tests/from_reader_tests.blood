@@ -3,14 +3,14 @@ namespace ropey_port
 
 test "tests/from_reader.rs - from_reader_01" {
     provide { ropey.Rust } {
-        let rope = ropey.Rope.from_reader(std.bytes.of_str(ropey.test_file("test_text.txt")))?
+        let rope = ropey.Rope.from_reader(std.bytes.of_str(ropey.TEST_TEXT()))?
         defer rope.release()
 
-        assert rope.eq_text(ropey.test_file("test_text.txt"))
+        assert rope.eq_str(ropey.TEST_TEXT())
 
         // Make sure the tree is sound
-        rope.assert_integrity_of_tree()
-        rope.assert_invariants_of_tree()
+        rope.assert_integrity()
+        rope.assert_invariants()
     }
 }
 
@@ -19,11 +19,11 @@ test "tests/from_reader.rs - from_reader_02" {
         let rope = ropey.Rope.from_reader(std.bytes.of_str(""))?
         defer rope.release()
 
-        assert rope.eq_text("")
+        assert rope.eq_str("")
 
         // Make sure the tree is sound
-        rope.assert_integrity_of_tree()
-        rope.assert_invariants_of_tree()
+        rope.assert_integrity()
+        rope.assert_invariants()
     }
 }
 
@@ -31,7 +31,7 @@ test "tests/from_reader.rs - from_reader_02" {
 test "tests/from_reader.rs - from_reader_03" {
     provide { ropey.Rust } {
         // Make text with a utf8-invalid byte sequence in it.
-        let text = std.bytes.of_str(ropey.test_file("test_text.txt"))
+        let text = std.bytes.of_str(ropey.TEST_TEXT())
         text[6132] = 0b1100_0000
         text[6133] = 0b0100_0000
 

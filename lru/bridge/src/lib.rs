@@ -13,7 +13,3 @@ pub type IterMut<'a, K: Hash + Eq, V> = upstream::IterMut<'a, K, V>;
 pub type IntoIter<K: Hash + Eq, V> = upstream::IntoIter<K, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type DefaultHasher = upstream::DefaultHasher;
-
-/// How many entries a cache has room for.
-#[cfg_attr(blood, blood::expose)]
-pub type NonZeroUsize = std::num::NonZero<usize>;

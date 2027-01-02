@@ -21,11 +21,11 @@ test "tests/iter.rs - nested_recv_iter" {
                 let iter2 = r.iter()
                 defer iter2.release()
                 while iter2.next() is .Some(x) { acc += x }
-                channel_port.ok(try total_s.send(acc))
+                channel_port.ok(total_s.send(acc))
             }
-            channel_port.ok(try s.send(3))
-            channel_port.ok(try s.send(1))
-            channel_port.ok(try s.send(2))
+            channel_port.ok(s.send(3))
+            channel_port.ok(s.send(1))
+            channel_port.ok(s.send(2))
             s.release()
             assert channel_port.ok(try total_r.recv()) == 6
             t1.join_ok()
@@ -53,12 +53,12 @@ test "tests/iter.rs - recv_iter_break" {
                 let iter2 = r.iter()
                 defer iter2.release()
                 while iter2.next() is .Some(x) { if count >= 3 { break } else { count += x } }
-                channel_port.ok(try count_s.send(count))
+                channel_port.ok(count_s.send(count))
             }
-            channel_port.ok(try s.send(2))
-            channel_port.ok(try s.send(2))
-            channel_port.ok(try s.send(2))
-            let _ = (try s.send(2))
+            channel_port.ok(s.send(2))
+            channel_port.ok(s.send(2))
+            channel_port.ok(s.send(2))
+            let _ = s.send(2)
             s.release()
             assert channel_port.ok(try count_r.recv()) == 4
             t1.join_ok()
@@ -96,12 +96,12 @@ test "tests/iter.rs - recv_try_iter" {
                         }
                     }
                     if is_over { break }
-                    channel_port.ok(try request_s.send(()))
+                    channel_port.ok(request_s.send(()))
                 }
             }
             let iter3 = request_r.iter()
             defer iter3.release()
-            while iter3.next() is .Some(_) { if (try response_s.send(2)) is .Err(_) { break } }
+            while iter3.next() is .Some(_) { if response_s.send(2) is .Err(_) { break } }
             t1.join_ok()
         }
     }
@@ -122,8 +122,8 @@ test "tests/iter.rs - recv_into_iter_borrowed" {
     provide { crossbeam_channel.Rust } {
         let (s, r) = crossbeam_channel.unbounded<i32>()
         defer r.release()
-        channel_port.ok(try s.send(1))
-        channel_port.ok(try s.send(2))
+        channel_port.ok(s.send(1))
+        channel_port.ok(s.send(2))
         s.release()
         let iter = r.iter()
         defer iter.release()

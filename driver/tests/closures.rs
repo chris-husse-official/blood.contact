@@ -11,6 +11,7 @@ const TYPES: &str = "
     #[blood::visible] pub struct Obj { v: Vec<u8> }
     #[blood::visible] pub struct Held<'a>(RefCell<Vec<&'a str>>);
     #[blood::visible] pub struct P { pub a: u8, pub b: u64 }
+    #[blood::visible] #[derive(Clone, Copy)] pub struct Bits { v: u64 }
     pub trait Other {}
 ";
 
@@ -75,7 +76,6 @@ fn closures_of_methods() {
 
 #[test]
 fn closures_that_live_too_long() {
-    refused("pub fn f(g: &'static dyn Fn())", &["`g`", "'static"]);
     refused("pub fn f<'a>(g: &'a dyn Fn(), x: &Held<'a>)", &["`'a`", "closure `g`", "leave it out"]);
     refused("pub fn f<'a>(g: &'a dyn Fn()) -> &'a str", &["`'a`", "closure `g`"]);
     refused("pub fn f<'a>(g: &'a mut dyn FnMut(&'a str), x: &str)", &["`g`", "lifetime with a name"]);
@@ -106,6 +106,13 @@ fn closures_that_rust_keeps() {
         // All copies have one state.
         ("pub fn f(g: impl Fn() + Clone + 'static)", false, false),
         ("pub fn f(g: impl Fn() + Clone + Send + 'static)", true, true),
+        ("pub fn f(g: impl Fn() + Copy + 'static)", false, false),
+        ("pub fn f(g: impl FnOnce() + Clone + Send)", true, true),
+        // These take turns.
+        ("pub fn f(g: impl FnMut() + Clone + Send)", true, false),
+        // Rust has it for ever, so nobody ends its state.
+        ("pub fn f(g: &'static dyn Fn())", false, false),
+        ("pub fn f(g: &'static mut (dyn FnMut() + Send))", true, false),
     ] {
         let kept = closure(signature).contains("\"kept\"");
         assert!(kept, "{signature}");
@@ -113,9 +120,44 @@ fn closures_that_rust_keeps() {
         let kept = &view["functions"].find("name", "f")["params"].list()[0]["type"]["kept"];
         assert_eq!(*kept, Json::parse(&format!(r#"{{"send": {send}, "sync": {sync}}}"#)), "{signature}");
     }
-    let copy = "a closure that Rust may keep and copy";
-    refused("pub fn f(g: impl Fn() + Copy + 'static)", &[copy]);
-    refused("pub fn f(g: impl FnMut() + Clone + Send)", &[copy]);
+}
+
+/// A pointer has no state, and does for a closure that has to be `Debug` or `Eq`.
+#[test]
+fn function_pointers() {
+    for (signature, call) in [
+        ("pub fn f(g: fn(u8) -> String)", "fn"),
+        ("pub fn f(g: extern \"C\" fn(u8) -> String)", "fn"),
+        ("pub fn f(g: unsafe fn(u8) -> String)", "fn"),
+        ("pub fn f(g: impl FnMut(u8) -> String + std::fmt::Debug)", "fn"),
+        ("pub fn f<F: Fn(u8) -> String + Eq + std::hash::Hash>(g: F, h: F)", "fn"),
+    ] {
+        let view = view(&format!("#[blood::visible] {signature} {{ loop {{}} }}"));
+        let made = &view["functions"].find("name", "f")["params"].list()[0]["type"];
+        assert_eq!(made["call"].str(), call, "{signature}");
+        assert_eq!(made["kept"], Json::parse(r#"{"send": true, "sync": true, "pointer": true}"#), "{signature}");
+    }
+    refused("pub fn f<T>(x: T, g: fn(T) -> T) -> T", &["`T`", "a function pointer gives", "take `impl Fn(..)`"]);
+    refused("pub fn f(g: extern \"system\" fn(u8))", &["calling convention"]);
+    refused("pub fn f(g: fn(&str) -> &str)", &["a borrow that the closure gives"]);
+}
+
+/// The view says that there need not be one.
+#[test]
+fn closures_in_an_option() {
+    let same = closure("pub fn f(g: impl Fn(u8) -> bool)");
+    for signature in [
+        "pub fn f(g: Option<impl Fn(u8) -> bool>)",
+        "pub fn f(g: Option<&dyn Fn(u8) -> bool>)",
+        "pub fn f<'a>(g: Option<&'a mut dyn Fn(u8) -> bool>)",
+    ] {
+        let view = view(&format!("#[blood::visible] {signature} {{ loop {{}} }}"));
+        let made = &view["functions"].find("name", "f")["params"].list()[0]["type"];
+        assert_eq!(made["optional"], Json::parse("true"), "{signature}");
+        assert_eq!(made["params"], Json::parse(r#"[{"type": {"kind": "u8"}}]"#), "{signature}");
+    }
+    assert!(!same.contains("optional"));
+    refused("pub fn f(g: Option<Option<impl Fn()>>)", &["`g`"]);
 }
 
 #[test]
@@ -123,21 +165,52 @@ fn closures_that_are_more_than_that() {
     refused("pub fn f<G: Fn() + Other>(g: G)", &["`G`", "Other"]);
     // Whether Rust may copy one has to stand in its own bounds: the wrapper looks at these.
     refused("pub fn f<G: FnMut()>(g: G) where Option<G>: Clone", &["generic"]);
-    refused("pub fn f(g: fn(u8))", &["`g`", "function pointer", "`impl Fn(..)`"]);
 }
 
 #[test]
 fn what_closures_cannot_get_or_give() {
-    refused("pub fn f(g: impl Fn(&mut String))", &["`&mut String`"]);
-    refused("pub fn f(g: impl Fn((u8, Obj)))", &["`(u8, Obj)`", "one by one"]);
-    refused("pub fn f(g: impl Fn(&mut [u8]))", &["`&mut [u8]`", "one by one"]);
-    refused("pub fn f(g: impl Fn(Option<&mut [u8]>))", &["as a result only"]);
-    refused("pub fn f(g: impl Fn(&dyn Fn()))", &["`g`"]);
-    refused("pub fn f(g: impl Fn(i128))", &["the closure `g` has `i128` in its type"]);
-    refused("pub fn f(g: impl Fn(&str) -> &str)", &["`&str`", "a borrow that the closure gives"]);
-    refused("pub fn f(g: impl Fn() -> &'static str)", &["a borrow that the closure gives"]);
-    refused("pub fn f(g: impl Fn(&str) -> Held<'_>)", &["`Held<", "a borrow that the closure gives"]);
+    for signature in [
+        "pub fn f(g: impl Fn(&mut String))",
+        "pub fn f(g: impl Fn((u8, Obj)))",
+        "pub fn f(g: impl Fn(&mut [u8]))",
+        "pub fn f(g: impl Fn() -> Bits)",
+        "pub fn f(g: impl Fn(&str) -> std::borrow::Cow<'_, str>)",
+        "pub fn f<'a>(x: &'a str, g: impl Fn(&'a str))",
+    ] {
+        closure(signature);
+    }
+    // Blood cannot change what is inside of a borrowed `Option`.
+    refused("pub fn f(g: impl Fn(Option<&mut [u8]>))", &["`&mut` slice in it", "gets alone"]);
+    refused("pub fn f(g: impl Fn((&str, Obj)))", &["`(&str, Obj)`", "one by one"]);
+    refused("pub fn f(g: impl Fn((u8, Held<'_>)))", &["an object that borrows", "one by one"]);
+    // Behind a `&`, a `&mut` is one to read through.
+    refused("pub fn f<T>(g: impl Fn(&(&T, &mut T)))", &["`g`", "a `&mut` that stays in Rust"]);
+    refused("pub fn f(g: impl Fn(&(u8, &mut Obj)))", &["`g`", "a `&mut` that stays in Rust"]);
+    refused("pub fn f(g: impl Fn(&dyn Fn()))", &["`g`", "pub type Name<'a> = Box<dyn Fn() + 'a>;"]);
+    refused("pub fn f(g: impl Fn(*const str))", &["the closure `g` has `*const str` in its type"]);
     refused("pub fn f(g: impl Fn() -> Result<u8, std::fmt::Error>)", &["Error"]);
+    // Rust builds on it that such a closure does not return, and nothing keeps one of Blood's from it.
+    refused("pub fn f(g: fn(u8) -> !)", &["`g`", "`!`"]);
+}
+
+/// What a closure lends Rust may be a part of what it gets, or a constant.
+#[test]
+fn closures_that_give_a_borrow() {
+    for (signature, lends) in [
+        ("pub fn f(g: impl Fn(&str) -> &str)", "arguments"),
+        ("pub fn f(g: impl Fn(&Obj, u8) -> Option<&str>)", "arguments"),
+        ("pub fn f(g: impl Fn(&str) -> Held<'_>)", "arguments"),
+        ("pub fn f(g: Box<dyn FnOnce(&str) -> &str>)", "arguments"),
+        ("pub fn f(g: impl Fn() -> &'static str)", "static"),
+    ] {
+        assert!(closure(signature).contains(&format!("{lends:?}")), "{signature}: {}", closure(signature));
+    }
+    refused("pub fn f<'a>(x: &'a str, g: impl Fn(&str) -> &'a str)", &["a lifetime with a name"]);
+    refused("pub fn f(g: impl Fn(&mut Obj) -> &str)", &["something that it may change"]);
+    refused("pub fn f(g: impl for<'a> Fn(&'a str, &str) -> &'a str)", &["one of several things"]);
+    refused("pub fn f(g: Box<dyn Fn(&str) -> &str>)", &["Rust may keep the closure"]);
+    refused("pub fn f(g: Box<dyn FnOnce() -> &'static str>)", &["Rust may keep the closure"]);
+    refused("pub fn f(g: impl Fn(&P) -> &P)", &["Blood has only a copy"]);
 }
 
 /// The helpers that closures share are there once, and none is there without a closure that needs it.
@@ -239,13 +312,40 @@ fn closures_and_containers() {
 
 #[test]
 fn values_of_a_type_parameter_that_cannot_cross() {
-    refused("pub fn f<T>(g: impl Fn() -> (Vec<String>, T))", &["`(Vec<String>, T)`"]);
+    refused("pub fn f<T>(g: impl Fn() -> (std::collections::HashMap<u8, String>, T))", &["`(HashMap<u8, String>, T)`"]);
     refused(
-        "pub fn f<T>(g: impl Fn() -> Vec<(T, Vec<String>)>)",
-        &["`Vec<(T, Vec<String>)>`", "is a value of Blood"],
+        "pub fn f<T>(g: impl Fn() -> Vec<(T, std::collections::HashMap<u8, String>)>)",
+        &["`Vec<(T, HashMap<u8, String>)>`", "is a value of Blood"],
     );
     refused("pub fn f<T>(g: impl Fn(&T) -> &T)", &["a borrow that the closure gives"]);
     refused("pub fn f<T>(g: impl Fn(&mut Option<T>))", &["`&mut Option<T>`"]);
+}
+
+/// A future is what the closure gives, or a closure itself, and Blood sees nothing of it.
+#[test]
+fn closures_and_futures() {
+    let block_on = "#[blood::block_on] pub fn block_on<F: std::future::Future>(f: F) -> F::Output { loop {} } use std::{future::Future, pin::Pin};";
+    let text = closure("pub fn f(g: impl Fn(u8) -> Option<String>)");
+    for signature in [
+        "pub fn f<F: Future<Output = Option<String>>>(g: impl Fn(u8) -> F)",
+        "pub fn f(g: impl AsyncFn(u8) -> Option<String>)",
+        "pub fn f(g: impl Fn(u8) -> Pin<Box<dyn Future<Output = Option<String>>>>)",
+        "pub fn f(g: impl Fn(u8) -> Pin<Box<dyn Future<Output = Option<String>> + Send>>)",
+    ] {
+        let view = view(&format!("{block_on} #[blood::visible] {signature} {{}}"));
+        let made = &view["functions"].find("name", "f")["params"].list()[0]["type"];
+        assert_eq!(format!("{made:?}"), text, "{signature}");
+    }
+    let view = view(&format!("{block_on} #[blood::visible] pub async fn f(g: impl Future<Output = u8>) {{}}"));
+    let taken = &view["functions"].find("name", "f")["params"].list()[0]["type"];
+    assert_eq!(taken["kind"].str(), "closure");
+    assert!(taken["params"].list().is_empty());
+    // What it gives is for the caller to say.
+    let view = crate::view(&format!("{block_on} #[blood::visible] pub fn f(g: impl Future) {{}}"));
+    let taken = &view["functions"].find("name", "f")["params"].list()[0]["type"];
+    assert_eq!((taken["kind"].str(), taken["result"]["type"]["kind"].str()), ("closure", "element"), "{taken:?}");
+    // Nobody could say what it gives.
+    refused("pub fn f<F: std::future::Future>(g: impl Fn() -> F)", &["Future`"]);
 }
 
 /// Short names of types stand in the reasons of the view, also if rustc itself has nothing to report.
@@ -257,14 +357,12 @@ fn reasons_without_a_report() {
     assert_eq!(stderr(&out), "");
 }
 
-/// Each closure of Blood's has a type of its own, and so has each parameter that takes one.
+/// One closure of Rust's makes both, so they have one type.
 #[test]
 fn one_type_parameter_for_several_closures() {
     for parameters in ["a: F, b: F", "a: &F, b: F"] {
-        refused(
-            &format!("pub fn f<F: Fn(u64) -> u64>({parameters}) -> u64"),
-            &["`F` is the type of several closures", "a type parameter of its own"],
-        );
+        let one = closure("pub fn f(a: impl Fn(u64) -> u64) -> u64");
+        assert_eq!(closure(&format!("pub fn f<F: Fn(u64) -> u64>({parameters}) -> u64")), one);
     }
     refused("pub fn f<F: Fn(u64) -> u64>(x: u64) -> u64", &["`F` is a closure that no parameter takes"]);
 }
@@ -272,8 +370,55 @@ fn one_type_parameter_for_several_closures() {
 /// The way out is in the message.
 #[test]
 fn a_result_that_keeps_a_closure() {
-    refused(
-        "pub fn f<'a>(g: impl Fn(u8) -> bool + 'a) -> Held<'a>",
-        &["borrows from none of its parameters", "write `'static` for its lifetime"],
+    // Blood gives one that borrows nothing, so the lifetime can be any.
+    let kept = closure("pub fn f<'a>(g: impl Fn(u8) -> bool + 'a) -> Held<'a>");
+    assert_eq!(kept, closure("pub fn f(g: impl Fn(u8) -> bool + 'static)"));
+    assert_eq!(closure("pub fn f<F: Fn(u8) -> bool>(g: F) -> F::Output"), closure("pub fn f(g: impl Fn(u8) -> bool)"));
+    // Here it says more than how long the closure is there.
+    let refused_for = |signature: &str, why: &str| refused(signature, &[why]);
+    refused_for("pub fn f<'a>(g: impl Fn(&'a str) -> bool + 'a) -> Held<'a>", "borrows from none of its parameters");
+    refused_for("pub fn f<'a>(g: impl Fn(u8) -> &'a str + 'a) -> Held<'a>", "lifetime with a name");
+    refused_for(
+        "pub fn f<'a, 'b: 'a>(g: impl Fn(u8) -> bool + 'a, h: impl Fn(&'b str) + 'b) -> Held<'a>",
+        "borrows from none of its parameters",
     );
+}
+
+/// Only the marker of the trait has the parameters, and the mark says which.
+#[test]
+fn what_a_mark_says_that_a_closure_gets() {
+    let traits = "
+        pub trait Run<M> { fn run(self); }
+        impl<F: FnMut()> Run<fn()> for F { fn run(mut self) { self() } }
+        impl<F: FnMut(u32)> Run<fn(u32)> for F { fn run(mut self) { self(1) } }
+        impl<F: FnMut(&str) -> u8> Run<fn(&str) -> u8> for F { fn run(mut self) { self(\"a\"); } }
+        pub trait Need { type Item<'w>; }
+        #[blood::visible] pub struct Part<'w>(&'w str);
+        impl Need for Part<'_> { type Item<'w> = Part<'w>; }
+        pub struct Called;
+        impl<F, A: Need> Run<(Called, fn(A))> for F where for<'a> &'a mut F: FnMut(A) + FnMut(A::Item<'_>) { fn run(self) {} }";
+    let view = view(&format!(
+        "{traits}
+         #[blood::visible(with = [run(M = fn()), run(M = fn(u32)), run(M = fn(&str) -> u8), run(M = (Called, fn(Part)))])] pub fn run<M>(f: impl Run<M>) {{ f.run() }}"
+    ));
+    let closure = |name: &str| {
+        let f = view["functions"].list().iter().find(|f| f["name"].str() == name).unwrap_or_else(|| panic!("no {name}"));
+        let closure = &f["params"].list()[0]["type"];
+        assert_eq!((closure["kind"].str(), closure["call"].str()), ("closure", "fn_mut"), "{name}");
+        closure["params"].list().iter().map(|p| p["type"]["kind"].str().to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!(closure("run_unit"), [""; 0]);
+    assert_eq!(closure("run_u32"), ["u32"]);
+    assert_eq!(closure("run_str_u8"), ["str"]);
+    assert_eq!(closure("run_part"), ["named"]);
+    for (marker, want) in [
+        ("fn(u64)", "`M` cannot be `fn(u64)`: the bounds of `run` do not hold then"),
+        ("fn(u32, u32) -> bool", "`M` cannot be `fn(u32, u32) -> bool`"),
+        ("fn(_)", "takes no arguments, except"),
+        ("fn(u32) -> FnMut", "takes no arguments, except"),
+    ] {
+        let source = format!("{traits} #[blood::visible(with = [run(M = {marker})])] pub fn run<M>(f: impl Run<M>) {{ f.run() }}");
+        let out = compile(&fresh_dir("closures"), "bad", &[], &source);
+        assert!(stderr(&out).contains(want), "no `{want}` in\n{}", stderr(&out));
+    }
 }

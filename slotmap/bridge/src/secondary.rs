@@ -1,7 +1,7 @@
 //! `SecondaryMap`, its iterators and entries, and what has no such name.
 
 use crate::keys::SavedKey;
-use crate::{DefaultKey, JsonError};
+use crate::DefaultKey;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 pub use std::iter::IntoIterator;
@@ -9,8 +9,9 @@ pub use std::ops::{Index, IndexMut};
 use upstream::secondary;
 
 #[cfg_attr(blood, blood::expose(
+    methods = [.., get_unchecked, get_unchecked_mut],
     traits = [Index, IndexMut, IntoIterator],
-    with = [get_disjoint_mut(N = 2), get_disjoint_mut(N = 3)],
+    with = [get_disjoint_mut(N = 2), get_disjoint_mut(N = 3), get_disjoint_unchecked_mut(N = 2)],
 ))]
 pub type SecondaryMap<V: PartialEq> = upstream::SecondaryMap<DefaultKey, V>;
 #[cfg_attr(blood, blood::expose)]
@@ -40,19 +41,3 @@ pub type SecondaryMapVacantEntry<'a, V: PartialEq> = secondary::VacantEntry<'a, 
 pub type SavedSecondaryMap<V: Serialize + DeserializeOwned> = upstream::SecondaryMap<SavedKey, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type SavedSecondaryMapValues<'a, V: Serialize + DeserializeOwned> = secondary::Values<'a, SavedKey, V>;
-
-/// By hand: crate-serde.
-#[cfg_attr(blood, blood::visible)]
-pub fn secondary_to_json<V: Serialize + DeserializeOwned>(
-    map: &SavedSecondaryMap<V>,
-) -> Result<String, JsonError> {
-    serde_json::to_string(map)
-}
-
-/// By hand: crate-serde.
-#[cfg_attr(blood, blood::visible)]
-pub fn secondary_from_json<V: Serialize + DeserializeOwned>(
-    text: &str,
-) -> Result<SavedSecondaryMap<V>, JsonError> {
-    serde_json::from_str(text)
-}

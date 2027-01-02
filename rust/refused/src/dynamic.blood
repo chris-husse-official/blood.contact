@@ -1,0 +1,187 @@
+/// What Blood must refuse around trait objects: what is lent as one, and the values that Blood implements a trait for.
+namespace refused_rust.dynamic
+
+fn object_outlives_its_value() -> rust.Rust.DynDynShape needs { rust.Rust } {
+    let square = rust.DynSquare.new(2.0)
+    defer rust.DynSquare.release(move square) // refused: live_view
+    rust.Rust.DynDynShape.from_dyn_square(square) // refused: view_escapes
+}
+
+fn keeper_outlives_the_value() -> f64 needs { rust.Rust } {
+    let square = rust.DynSquare.new(2.0)
+    let viewer = rust.DynViewer.new(rust.Rust.DynDynShape.from_dyn_square(square))
+    square.release() // refused: live_view
+    let total = viewer.total()
+    viewer.release()
+    total
+}
+
+fn changing_blocks_reading(mut square: rust.DynSquare) -> f64 needs { rust.Rust } {
+    let of = rust.Rust.MutDynShape.from_dyn_square(mut square)
+    let side = square.side() // refused: live_view
+    rust.dyn_grow(of, 2.0)
+    side
+}
+
+fn boxed_is_gone() -> f64 needs { rust.Rust } {
+    let square = rust.DynSquare.new(2.0)
+    let boxed = rust.DynOwned.from_dyn_square(move square)
+    boxed.release()
+    square.side() // refused: use_after_move
+}
+
+fn one_that_borrows_for_ever(cut: rust.DynCut) -> f64 needs { rust.Rust } {
+    rust.dyn_static(rust.Rust.DynDynShape.from_dyn_cut(cut)) // refused: type_mismatch
+}
+
+/// All that a method needs is in the value.
+fn method_captures(by: f64) -> rust.DynOwned needs { rust.Rust } {
+    rust.DynOwned.new(move 1.0, { side => side * by }, { mut side, by => side *= by }) // refused: second_class_closure
+}
+
+/// The struct would have a borrow for as long as it likes.
+fn value_borrows(text: view str) -> rust.DynOwned needs { rust.Rust } {
+    rust.DynOwned.new(move text, { text => 1.0 }, { mut text, by => () }) // refused: type_argument
+}
+
+/// The box does not say that the handle is in it.
+fn box_hides_what_stays_on_its_thread() -> rust.DynOwned needs { rust.Rust } {
+    let stack = rust.DynStack.new<rust.Handle>() // refused: trait_impl
+    rust.DynOwned.from_dyn_stack(move stack)
+}
+
+/// Nor that something borrowed is.
+fn box_hides_a_borrow(parts: Vec<f64>) -> rust.DynOwned needs { rust.Rust } {
+    let stack = rust.DynStack.new<rust.DynCut>() // refused: type_argument
+    stack.push(rust.DynCut.new(parts))
+    rust.DynOwned.from_dyn_stack(move stack)
+}
+
+fn lent_outlives_its_stack() -> rust.Rust.DynDynShape needs { rust.Rust } {
+    let stack = rust.DynStack.new<str>()
+    defer rust.DynStack.release(move stack) // refused: live_view
+    rust.Rust.DynDynShape.from_dyn_stack(stack) // refused: view_escapes
+}
+
+fn stack_changes_while_it_is_lent(mut stack: rust.DynStack<str>) -> f64 needs { rust.Rust } {
+    let of = rust.Rust.DynDynShape.from_dyn_stack(stack)
+    stack.push("a") // refused: live_view
+    rust.dyn_area(of)
+}
+
+/// It says how it ends, and still has to stay on its thread.
+struct Stays { state: std.Unshared }
+impl std.Ends for Stays { fn end(move x: Self) { let _ = x } }
+
+fn box_hides_what_says_how_it_ends() -> rust.DynOwned needs { rust.Rust } {
+    let stack = rust.DynStack.new<Stays>() // refused: trait_impl
+    rust.DynOwned.from_dyn_stack(move stack)
+}
+
+/// What the room lends ends with it.
+fn lent_outlives_its_room() -> rust.Rust.DynDynShape needs { rust.Rust } {
+    let room = rust.DynRoom.new()
+    defer rust.DynRoom.release(move room) // refused: live_view
+    room.first() // refused: view_escapes
+}
+
+fn room_changes_while_one_is_lent(mut room: rust.DynRoom) -> f64 needs { rust.Rust } {
+    let first = room.first()
+    rust.dyn_grow(room.first_mut(), 2.0) // refused: live_view
+    rust.dyn_area(first)
+}
+
+/// It is there for the call only.
+fn closure_keeps_one(room: rust.DynRoom) -> f64 needs { rust.Rust } {
+    let kept: Option<rust.Rust.DynDynShape> = .None
+    room.each({ one => kept = .Some(one) }) // refused: view_escapes
+    0.0
+}
+
+/// While it is lent once more, nobody else has it.
+fn lent_twice(mut room: rust.DynRoom) needs { rust.Rust } {
+    let one = room.first_mut()
+    let again = one.lend_mut()
+    rust.dyn_grow(one.lend_mut(), 2.0) // refused: live_view
+    rust.dyn_grow(move again, 2.0)
+}
+
+fn list_outlives_what_is_in_it() -> f64 needs { rust.Rust } {
+    let square = rust.DynSquare.new(2.0)
+    let all = rust.Rust.DynDynShapeList.new()
+    all.push(rust.Rust.DynDynShape.from_dyn_square(square))
+    square.release() // refused: live_view
+    let sum = rust.dyn_among(all)
+    all.release()
+    sum
+}
+
+/// Out of the list it still borrows what was put in.
+fn last_outlives_its_value() -> f64 needs { rust.Rust } {
+    let square = rust.DynSquare.new(2.0)
+    let all = rust.Rust.DynDynShapeList.new()
+    all.push(rust.Rust.DynDynShape.from_dyn_square(square))
+    let last = rust.dyn_last(move all)
+    square.release() // refused: live_view
+    match last { .Some(one) => rust.dyn_area(one), .None => 0.0 }
+}
+
+fn changed_list_outlives_what_is_in_it() -> f64 needs { rust.Rust } {
+    let square = rust.DynSquare.new(2.0)
+    let all = rust.Rust.MutDynShapeList.new()
+    all.push(rust.Rust.MutDynShape.from_dyn_square(mut square))
+    square.release() // refused: live_view
+    rust.dyn_grow_all(mut all, 2.0)
+    all.release()
+    0.0
+}
+
+/// While it is in the list, nobody else has it.
+fn in_the_list_and_outside() -> f64 needs { rust.Rust } {
+    let square = rust.DynSquare.new(2.0)
+    let all = rust.Rust.MutDynShapeList.new()
+    all.push(rust.Rust.MutDynShape.from_dyn_square(mut square))
+    let area = rust.dyn_area(rust.Rust.DynDynShape.from_dyn_square(square)) // refused: live_view
+    rust.dyn_grow_all(mut all, 2.0)
+    all.release()
+    square.release()
+    area
+}
+
+fn twice_in_the_list() needs { rust.Rust } {
+    let square = rust.DynSquare.new(2.0)
+    let all = rust.Rust.MutDynShapeList.new()
+    all.push(rust.Rust.MutDynShape.from_dyn_square(mut square))
+    all.push(rust.Rust.MutDynShape.from_dyn_square(mut square)) // refused: live_view
+    all.release()
+    square.release()
+}
+
+/// What a function puts into the list is as if Blood had.
+fn list_keeps_what_a_function_puts_in() needs { rust.Rust } {
+    let square = rust.DynSquare.new(2.0)
+    let other = rust.DynSquare.new(3.0)
+    let all = rust.Rust.MutDynShapeList.new()
+    all.push(rust.Rust.MutDynShape.from_dyn_square(mut square))
+    rust.dyn_replace_first(mut all, rust.Rust.MutDynShape.from_dyn_square(mut other))
+    other.release() // refused: live_view
+    rust.dyn_grow_all(mut all, 2.0)
+    all.release()
+    square.release()
+}
+
+fn largest_outlives_its_value() needs { rust.Rust } {
+    let square = rust.DynSquare.new(2.0)
+    let all = rust.Rust.MutDynShapeList.new()
+    all.push(rust.Rust.MutDynShape.from_dyn_square(mut square))
+    let largest = rust.dyn_largest(move all)
+    square.release() // refused: live_view
+    match largest { .Some(one) => rust.dyn_grow(move one, 2.0), .None => {} }
+}
+
+fn two_of_a_list_at_once(mut all: rust.Rust.MutDynShapeList) needs { rust.Rust } {
+    let first = all.get_mut(0)
+    let again = all.get_mut(0) // refused: live_view
+    match first { .Some(one) => rust.dyn_grow(move one, 2.0), .None => {} }
+    match again { .Some(one) => rust.dyn_grow(move one, 2.0), .None => {} }
+}

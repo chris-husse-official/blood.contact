@@ -5,12 +5,20 @@ use std::sync::LazyLock;
 
 /// That of the two kinds as well.
 pub static SOURCE: LazyLock<String> =
-    LazyLock::new(|| [closure_lent::runtime::SOURCE, ADDRESS, closure_kept::runtime::SOURCE, ENDS].concat());
+    LazyLock::new(|| [closure_lent::runtime::SOURCE, ADDRESS, closure_kept::runtime::SOURCE, closure_kept::pointed::SOURCE, GIVEN, ENDS].concat());
 
 const ADDRESS: &str = r#"
     #[inline(always)]
     fn address<T>(place: &mut rt::mem::MaybeUninit<T>) -> u64 {
         place.as_mut_ptr() as usize as u64
+    }
+"#;
+
+/// For an `Option` of a closure.
+const GIVEN: &str = r#"
+    #[inline(always)]
+    fn given<F>(is: u64, closure: F) -> rt::option::Option<F> {
+        if is != 0 { rt::option::Option::Some(closure) } else { rt::option::Option::None }
     }
 "#;
 

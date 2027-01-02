@@ -1,0 +1,108 @@
+/// Texts of the system, which need not be UTF-8.
+namespace rust_tests.values
+
+test "an OsString is a std.path.OsPath, everywhere" {
+    provide { rust.Rust } {
+        let (x, y): (std.path.OsPath, std.path.OsPath) = (std.path.OsPath.from_str("name"), std.path.OsPath.from_str("a long name with \u{e9} in it"))
+        assert rust.os(x) == x && rust.os(y) == y
+        assert rust.os_maybe(.Some(y.clone())) == .Some(y.clone()) && rust.os_maybe(.None) is .None
+        assert rust.os_pair((x.clone(), 1), [y.clone(), x.clone(), y.clone()]) == (1u8, x.clone(), [y.clone(), x.clone(), y.clone()])
+        let all: Vec<std.path.OsPath> = [x.clone(), y.clone(), y.clone()]
+        assert rust.os_all(all) == all
+        assert rust.os_lent(x, [y.clone()]) == [y.clone(), x.clone()]
+        assert rust.os_asked(x, { move _ => y.clone() }, { move maybe => if maybe == .Some(y.clone()) { .Some(x.clone()) } else { .None } }) == .Some(x.clone())
+        assert rust.os_kept(x, y.clone(), { mut kept, move got => let old = kept.clone(); kept = got; .Ok(old) }) == .Ok(y.clone())
+        assert rust.os_kept(x, y.clone(), { mut _, move got => .Err(got) }) == .Err(x.clone())
+        assert rust.os_awaited(y) == y
+        let held = rust.os_held(rust.OsHolder { one: x.clone(), some: .Some(y.clone()), all: [y.clone(), x.clone()] })
+        assert held.one == x && held.some == .Some(y.clone()) && held.all == [y.clone(), x.clone()]
+    }
+}
+
+test "a CString is its bytes, everywhere" {
+    provide { rust.Rust } {
+        let (x, y): (Vec<u8>, Vec<u8>) = ([104, 105], [255, 1])
+        assert rust.c(x) == x && rust.c(y) == y
+        assert rust.c_maybe(.Some(y.clone())) == .Some(y.clone()) && rust.c_maybe(.None) is .None
+        assert rust.c_pair((x.clone(), 1), [y.clone(), x.clone(), y.clone()]) == (1u8, x.clone(), [y.clone(), x.clone(), y.clone()])
+        let all: Vec<Vec<u8>> = [x.clone(), y.clone(), y.clone()]
+        assert rust.c_all(all) == all
+        assert rust.c_lent(x, [y.clone()]) == [y.clone(), x.clone()]
+        assert rust.c_asked(x, { move _ => y.clone() }, { move maybe => if maybe == .Some(y.clone()) { .Some(x.clone()) } else { .None } }) == .Some(x.clone())
+        assert rust.c_kept(x, y.clone(), { mut kept, move got => let old = kept.clone(); kept = got; .Ok(old) }) == .Ok(y.clone())
+        assert rust.c_kept(x, y.clone(), { mut _, move got => .Err(got) }) == .Err(x.clone())
+        assert rust.c_awaited(y) == y
+        let held = rust.c_held(rust.CHolder { one: x.clone(), some: .Some(y.clone()), all: [y.clone(), x.clone()] })
+        assert held.one == x && held.some == .Some(y.clone()) && held.all == [y.clone(), x.clone()]
+    }
+}
+
+test "what is lent of a text of the system is a copy" {
+    provide { rust.Rust } {
+        let (short, long) = (std.path.OsPath.from_str("ab"), std.path.OsPath.from_str("abc"))
+        assert rust.os_longer(short, .Some(long.clone())) == .Some(long.clone())
+        assert rust.os_longer(long, .Some(short.clone())) is .None && rust.os_longer(short, .None) is .None
+        let sizes: std.BTreeMap<std.path.OsPath, u64> = std.BTreeMap.new()
+        sizes.insert(short.clone(), 1)
+        sizes.insert(long.clone(), 2)
+        let left = rust.os_keys(sizes)
+        assert left.len() == 1 && left.contains(long)
+        assert rust.c_len([1, 2, 3]) == 4
+        assert rust.c_rest([1, 2, 3]) is .Some(rest) && rest == [2u8, 3]
+        assert rust.c_rest([]) is .None
+    }
+}
+
+test "an OsString need not be UTF-8" {
+    provide { rust.Rust } {
+        // needs unix
+        let odd = std.path.OsPath.from_bytes([0x61, 0xff, 0x2f, 0x00, 0x62])
+        assert rust.os(odd) == odd && rust.os_all([odd.clone()]) == [odd.clone()]
+    }
+}
+
+test "lists of bytes as IoSlices" {
+    provide { rust.Rust } {
+        let parts: Vec<Vec<u8>> = [[1, 2], [], [3]]
+        assert rust.io_written(parts) == [1u8, 2, 3]
+        assert rust.io_written([]).is_empty()
+    }
+}
+
+test "a CString has no 0 inside" {
+    provide { std.test.TrapChild, std.os.Libc, rust.Rust } {
+        for way in 0u64..3 {
+            let (status, said) = std.test.child_report() {
+                match way {
+                    0 => { let _ = rust.c([1, 0, 2]) }
+                    1 => { let _ = rust.c_len([0]) }
+                    _ => { let _ = rust.c_asked([1], { move _ => [0] }, { move maybe => maybe }) }
+                }
+                std.os.eprint("a result") ?? ()
+            }?
+            assert std.sys.wait_exit(status) is .Code(code) && code == 101
+            std.test.assert_msg(!said.contains("a result"), said)
+        }
+    }
+}
+
+test "a list of borrowed texts of the system is a list of copies" {
+    provide { rust.Rust } {
+        let (x, y) = (std.path.OsPath.from_str("x"), std.path.OsPath.from_str("a longer name, for a buffer of its own"))
+        assert rust.os_lent_list([x.clone(), y.clone()]) == [y.clone(), x.clone()]
+        assert rust.os_lent_list([]).is_empty()
+        assert rust.c_lent_list([[1, 2], []]) is .Some(all) && all == [([1u8, 2], 2u32), ([], 0)]
+        assert rust.c_lent_list([]) is .None
+    }
+}
+
+test "a Cow of a text of the system is that text" {
+    provide { rust.Rust } {
+        let (x, y) = (std.path.OsPath.from_str("x"), std.path.OsPath.from_str("a longer name, for a buffer of its own"))
+        let (same, all) = rust.os_cow(x, y, [x.clone(), y.clone()])
+        assert same == x && all == [y.clone(), x.clone(), y.clone()]
+        assert rust.c_cow([1, 2], { move text => text }) == .Some([1u8, 2])
+        assert rust.c_cow([1, 2], { move text => [text[1]] }) == .Some([2u8])
+        assert rust.c_cow([1, 2], { move _ => [] }) is .None
+    }
+}

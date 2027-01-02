@@ -1,0 +1,354 @@
+/// Trait objects: the ways from a type with the trait into one, and traits of Rust's that Blood implements.
+namespace rust_tests.dynamic
+
+fn area(of: rust.DynOwned) -> f64 needs { rust.Rust } { rust.dyn_area(rust.Rust.DynDynShape.from_dyn_owned(of)) }
+
+test "what takes any type with a trait" {
+    provide { rust.Rust } {
+        let square = rust.DynSquare.new(3.0)
+        assert rust.dyn_area(rust.Rust.DynDynShape.from_dyn_square(square)) == 9.0
+        rust.dyn_grow(rust.Rust.MutDynShape.from_dyn_square(mut square), 2.0)
+        assert square.side() == 6.0
+        assert rust.dyn_maybe(.Some(rust.Rust.DynDynShape.from_dyn_square(square))) == 36.0 && rust.dyn_maybe(.None) == -1.0
+        assert rust.dyn_static(rust.Rust.DynDynShapeStatic.from_dyn_square(square)) == 36.0
+        assert rust.live() == 1
+        square.release()
+        assert rust.live() == 0
+    }
+}
+
+test "one that borrows is one with its trait" {
+    provide { rust.Rust } {
+        let parts: Vec<f64> = [1.0, 2.0, 3.0]
+        let cut = rust.DynCut.new(parts)
+        assert rust.dyn_area(rust.Rust.DynDynShape.from_dyn_cut(cut)) == 6.0
+        rust.dyn_grow(rust.Rust.MutDynShape.from_dyn_cut(mut cut), 0.0)
+        assert rust.dyn_area(rust.Rust.DynDynShape.from_dyn_cut(cut)) == 5.0
+        cut.release()
+    }
+}
+
+test "what keeps one for as long as it is lent" {
+    provide { rust.Rust } {
+        let square = rust.DynSquare.new(2.0)
+        let viewer = rust.DynViewer.new(rust.Rust.DynDynShape.from_dyn_square(square))
+        assert viewer.total() == 4.0
+        viewer.release()
+        square.release()
+        assert rust.live() == 0
+    }
+}
+
+test "an operation with one" {
+    provide { rust.Rust } {
+        // needs threads
+        let square = rust.DynSquare.new(2.0)
+        assert rust.dyn_later(rust.Rust.DynDynShapeSync.from_dyn_square(square)) == 4.0
+        let same = rust.dyn_soon(rust.Rust.DynDynShapeSync.from_dyn_square(square))
+        assert rust.dyn_later(same) == 4.0
+        square.release()
+    }
+}
+
+/// It goes into the box, and ends with that.
+test "a box with any type of a trait" {
+    provide { rust.Rust } {
+        let (a, b) = (rust.DynOwned.from_dyn_square(rust.DynSquare.new(2.0)), rust.DynOwned.from_dyn_bits(rust.DynBits.new(5)))
+        assert area(a) == 4.0 && rust.live() == 1
+        rust.dyn_grow(rust.Rust.MutDynShape.from_dyn_owned(mut b), 2.0)
+        let larger = rust.dyn_larger(move a, move b)
+        assert area(larger) == 10.0 && rust.live() == 0
+        assert rust.dyn_sum(move larger, .Some(rust.DynOwned.from_dyn_square(rust.DynSquare.new(3.0)))) == 19.0
+        assert rust.dyn_sum(rust.DynOwned.from_dyn_dot(rust.DynDot { at: 1.5 }), .None) == 1.5
+        assert rust.live() == 0
+        let never = rust.DynOwned.from_dyn_square(rust.DynSquare.new(2.0))
+        never.release()
+        assert rust.live() == 0
+    }
+}
+
+test "one that several have" {
+    provide { rust.Rust } {
+        assert rust.dyn_shared(rust.Rust.ArcDynShape.from_dyn_square(rust.DynSquare.new(2.0))) == 8.0
+        assert rust.live() == 0
+    }
+}
+
+test "a box with a list of methods" {
+    provide { rust.Rust } {
+        let (a, b) = (rust.DynCounts.from_dyn_square(rust.DynSquare.new(2.0)), rust.DynCounts.new(move 3u32, { n => n }))
+        defer { a.release(); b.release() }
+        assert a.count() == 2 && b.count() == 3 && rust.dyn_count(rust.Rust.DynDynCounter.from_dyn_counts(a)) == 2
+    }
+}
+
+test "a list of boxes" {
+    provide { rust.Rust } {
+        let (a, b) = (rust.Rust.BoxDynShapeSend.from_dyn_square(rust.DynSquare.new(2.0)), rust.Rust.BoxDynShapeSend.from_dyn_dot(rust.DynDot { at: 3.0 }))
+        assert rust.dyn_all([(2, move a), (3, move b)]) == 17.0 && rust.live() == 0
+        let (a, b) = (rust.Rust.BoxDynShapeSend.from_dyn_square(rust.DynSquare.new(2.0)), rust.Rust.BoxDynShapeSend.from_dyn_dot(rust.DynDot { at: 3.0 }))
+        let back = rust.dyn_list([move a, move b])
+        assert back.len() == 2 && rust.live() == 1
+        for one in move back { one.release() }
+        assert rust.live() == 0
+    }
+}
+
+@derive(std.Show)
+struct Counter { name: str, sum: u32 }
+
+fn counter(name: str) -> Counter { Counter { name: name.clone(), sum: 0 } }
+
+fn plugin(name: str) -> rust.Rust.BoxDynPlugin needs { rust.Rust } {
+    rust.Rust.BoxDynPlugin.new(
+        move counter(name),
+        { state => state.name.clone() },
+        { mut state, text, n =>
+            if text == "no" { return .Err(rust.Refused { at: n.to_u64() }) }
+            state.sum += n + text.len().to_u32()
+            .Ok(state.sum)
+        },
+        { state, move item =>
+            defer item.release()
+            if item.id() == 9 { .Err("${state.name} keeps no 9") } else { .Ok("${state.name}${state.sum}") }
+        },
+    )
+}
+
+test "a trait of rust that blood implements" {
+    provide { rust.Rust } {
+        let host = rust.DynHost.new()
+        defer host.release()
+        host.add(plugin("first"))
+        host.add(plugin("other"))
+        // (4, 9) and the same again.
+        assert host.run("abc")? == 26
+        let names = host.names()
+        assert names.len() == 2 && names[0].starts_with("firstfirst ") && names[1].starts_with("otherother ")
+        assert names[0].contains("9")
+        assert host.save(1)? == "first9other9" && rust.live() == 0
+        match try host.save(9) {
+            .Ok(_) => assert false,
+            .Err(e) => assert e.message.contains("first keeps no 9"),
+        }
+        assert rust.live() == 0
+        match try host.run("no") {
+            .Ok(_) => assert false,
+            .Err(e) => assert e.at == 1,
+        }
+    }
+}
+
+/// An object in the value, which ends with the box.
+test "the value of a trait object ends once" {
+    provide { rust.Rust } {
+        let never = rust.DynOwned.new(move rust.Item.new(4, "x"), { item => item.id().to_f64() }, { mut item, by => () })
+        assert rust.live() == 1 && area(never) == 4.0
+        never.release()
+        assert rust.live() == 0
+        let given = rust.DynOwned.new(move rust.Item.new(5, "x"), { item => item.id().to_f64() }, { mut item, by => () })
+        assert rust.dyn_sum(move given, .None) == 5.0 && rust.live() == 0
+    }
+}
+
+test "a trait object of blood on another thread" {
+    provide { rust.Rust } {
+        // needs threads
+        assert rust.dyn_moved(plugin("x")) == 8
+    }
+}
+
+test "an iterator of blood, asked one by one" {
+    provide { rust.Rust } {
+        // It has no end.
+        let all = rust.Rust.BoxIteratorU32.new(move 0u32, { mut n => n += 2; .Some(n) })
+        assert rust.dyn_take(move all, 3) == [2, 4, 6]
+        let asked: u64 = 0
+        let words = rust.Rust.BoxIterator.new<str, u64>(move asked, { mut n => n += 1; if n > 2 { .None } else { .Some("word $n") } })
+        assert rust.dyn_collect<str>(move words, 9) == ["word 1", "word 2"]
+    }
+}
+
+test "an iterator of blood where a list would do" {
+    provide { rust.Rust } {
+        let two = rust.DynFirst.new(2)
+        assert two.first([1, 2, 3]) == [1, 2]
+        // It has no end.
+        assert two.first_dyn_numbers(rust.DynNumbers.new(move 0i16, { mut n => n += 2; .Some(n) })) == [2, 4]
+        two.release()
+        let shelf = rust.DynShelf.new<str>()
+        shelf.fill([("a", 0)])
+        shelf.fill_dyn_asked(rust.DynAsked.new<str, u64>(move 0, { mut n => n += 1; if n > 2 { .None } else { .Some(("word $n", 7u32)) } }))
+        // The same by a method of a trait.
+        shelf.extend([("b", 1)])
+        shelf.extend_dyn_asked(rust.DynAsked.new<str, u32>(move 0, { mut n => n += 1; if n > 1 { .None } else { .Some(("last", n)) } }))
+        assert shelf.into_all() == [("a", 0), ("word 1", 7), ("word 2", 7), ("b", 1), ("last", 1)]
+        assert rust.live() == 0
+    }
+}
+
+test "a reader and a writer of blood" {
+    provide { rust.Rust } {
+        let from = rust.Rust.BoxRead.new(move 3u32, { mut left, mut buffer =>
+            if left == 0 { return .Ok(0) }
+            left -= 1
+            buffer.set(0, 0x61)
+            .Ok(1)
+        })
+        assert rust.dyn_read(move from)? == "aaa"
+        // Three bytes at a time. What ends it says what there was.
+        let all: Vec<u8> = []
+        let to = rust.Rust.BoxWrite.new(move all, { mut all, bytes =>
+            let n = if bytes.len() < 3 { bytes.len() } else { 3 }
+            for i in 0..n { all.push(bytes[i]) }
+            .Ok(n)
+        }, { mut all => .Err("${all.len()}, the last is ${all[all.len() - 1]}") })
+        match try rust.dyn_write(mut to, "abcdefg") {
+            .Ok(_) => assert false,
+            .Err(e) => assert e.message.contains("7, the last is 103"),
+        }
+        let more = rust.Rust.BoxRead.new(move 2u32, { mut left, mut buffer =>
+            if left == 0 { return .Err("no more") }
+            left -= 1
+            buffer.set(0, 0x62)
+            .Ok(1)
+        })
+        match try rust.dyn_copied(rust.Rust.MutRead.from_box_read(mut more), rust.Rust.MutWrite.from_box_write(mut to)) {
+            .Ok(_) => assert false,
+            .Err(e) => assert e.message.contains("no more"),
+        }
+        more.release()
+        to.release()
+    }
+}
+
+/// The values end with the box, which says nothing of them.
+test "a type with values of Blood in a box" {
+    provide { rust.Rust } {
+        let stack = rust.DynStack.new<rust.Item>()
+        stack.push(rust.Item.new(1, "a"))
+        stack.push(rust.Item.new(2, "b"))
+        assert rust.dyn_area(rust.Rust.DynDynShape.from_dyn_stack(stack)) == 2.0
+        rust.dyn_grow(rust.Rust.MutDynShape.from_dyn_stack(mut stack), 1.0)
+        assert stack.len() == 1 && rust.live() == 1
+        let boxed = rust.DynOwned.from_dyn_stack(move stack)
+        assert area(boxed) == 1.0 && rust.live() == 1
+        boxed.release()
+        assert rust.live() == 0
+        let words = rust.DynStack.new<str>()
+        words.push("a")
+        assert rust.dyn_all([(3, rust.Rust.BoxDynShapeSend.from_dyn_stack(move words))]) == 3.0
+        // The trait compares them.
+        let sorted = rust.DynOwned.from_dyn_sorted(rust.DynSorted.new<str>(["b", "a", "c"]))
+        rust.dyn_grow(rust.Rust.MutDynShape.from_dyn_owned(mut sorted), 0.0)
+        assert area(sorted) == 3.0
+        sorted.release()
+    }
+}
+
+fn room(sides: Vec<f64>) -> rust.DynRoom needs { rust.Rust } {
+    let room = rust.DynRoom.new()
+    for side in sides { room.add(rust.DynOwned.from_dyn_square(rust.DynSquare.new(side))) }
+    room
+}
+
+test "one that Rust lends" {
+    provide { rust.Rust } {
+        let all = room([2.0, 3.0, 1.0])
+        assert rust.dyn_area(all.first()) == 4.0
+        rust.dyn_grow(all.first_mut(), 2.0)
+        assert rust.dyn_area(all.first()) == 16.0
+        match all.at(1) {
+            .Some(one) => assert rust.dyn_area(rust.dyn_wider(one.lend(), all.first())) == 16.0,
+            .None => assert false,
+        }
+        assert all.at(3).is_none()
+        match try all.ends() {
+            .Ok((first, last)) => assert rust.dyn_area(first) == 16.0 && rust.dyn_area(last) == 1.0,
+            .Err(_) => assert false,
+        }
+        all.release()
+        assert rust.live() == 0
+    }
+}
+
+test "a closure gets one" {
+    provide { rust.Rust } {
+        let all = room([2.0, 3.0])
+        let sum = 0.0
+        all.each({ one => sum += rust.dyn_area(one) })
+        assert sum == 13.0
+        // More than once, and looked at.
+        all.each_mut({ mut one, i =>
+            rust.dyn_grow(one.lend_mut(), i.to_f64() + 1.0)
+            sum += rust.dyn_area(one.lend())
+            rust.dyn_grow(one.lend_mut(), 0.5)
+        })
+        assert sum == 53.0 && rust.dyn_area(all.first()) == 1.0
+        assert all.maybe(1, { one => match one { .Some(one) => rust.dyn_area(one), .None => -1.0 } }) == 9.0
+        assert all.maybe(2, { one => match one { .Some(one) => rust.dyn_area(one), .None => -1.0 } }) == -1.0
+        all.release()
+        assert rust.live() == 0
+    }
+}
+
+test "a trait that blood implements gets one" {
+    provide { rust.Rust } {
+        let all = room([2.0, 3.0])
+        let by = rust.Rust.BoxDynVisitor.new(
+            move 0.0,
+            { mut sum, one, n => sum += rust.dyn_area(one) * (n.to_f64() + 1.0); sum },
+            { sum, mut one => rust.dyn_grow(one.lend_mut(), 2.0) },
+        )
+        // 16, and that with two times 36.
+        assert rust.dyn_visited(mut all, move by) == 104.0
+        all.release()
+        assert rust.live() == 0
+    }
+}
+
+/// Blood has no list of borrows, so Rust has it.
+test "a list of any types with a trait" {
+    provide { rust.Rust } {
+        let square = rust.DynSquare.new(2.0)
+        let parts: Vec<f64> = [1.0, 2.0]
+        let cut = rust.DynCut.new(parts)
+        let all = rust.Rust.DynDynShapeList.new()
+        assert rust.dyn_among(all) == 0.0
+        all.push(rust.Rust.DynDynShape.from_dyn_square(square))
+        all.push(rust.Rust.DynDynShape.from_dyn_cut(cut))
+        assert all.len() == 2 && rust.dyn_among(all) == 7.0
+        assert match all.get(0) { .Some(one) => rust.dyn_area(one) == 4.0, .None => false } && all.get(2).is_none()
+        match rust.dyn_last(move all) {
+            .Some(one) => assert rust.dyn_area(one) == 3.0,
+            .None => assert false,
+        }
+        cut.release()
+        square.release()
+        assert rust.live() == 0
+    }
+}
+
+test "a list of any types with a trait, to be changed" {
+    provide { rust.Rust } {
+        let square = rust.DynSquare.new(2.0)
+        let other = rust.DynSquare.new(3.0)
+        let all = rust.Rust.MutDynShapeList.new()
+        all.push(rust.Rust.MutDynShape.from_dyn_square(mut square))
+        all.push(rust.Rust.MutDynShape.from_dyn_square(mut other))
+        rust.dyn_grow_all(mut all, 2.0)
+        assert all.len() == 2
+        assert match all.get(0) { .Some(one) => rust.dyn_area(one) == 16.0, .None => false } && all.get(2).is_none()
+        match all.get_mut(1) { .Some(one) => rust.dyn_grow(move one, 0.5), .None => assert false }
+        match rust.dyn_largest(move all) {
+            .Some(one) => rust.dyn_grow(move one, 2.0),
+            .None => assert false,
+        }
+        // 2 * 2 * 2, and 3 * 2 * 0.5.
+        assert rust.dyn_area(rust.Rust.DynDynShape.from_dyn_square(square)) == 64.0
+        assert rust.dyn_area(rust.Rust.DynDynShape.from_dyn_square(other)) == 9.0
+        other.release()
+        square.release()
+        assert rust.live() == 0
+    }
+}

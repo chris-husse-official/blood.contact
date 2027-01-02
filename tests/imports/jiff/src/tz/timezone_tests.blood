@@ -1360,3 +1360,21 @@ test "tz::timezone::tests::regression_tz_lookup_datetime_min" {
         assert jiff_tests.err(tz.to_timestamp(min))? == "converting datetime with time zone offset `-04:02:40` to timestamp overflowed: parameter 'Unix timestamp seconds' is not in the required range of -377705023201..=253402207200"
     }
 }
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone::location (line 826)" {
+    provide { jiff.Rust } {
+        if !timezone_has("Asia/Calcutta") { return }
+        let tz0 = jiff_tests.ok(jiff.tz.TimeZone.get("Europe/Copenhagen"))?
+        defer tz0.release()
+        let assert .Some(loc0) = tz0.location()
+        assert loc0.country() == "DK"
+        let tz1 = jiff_tests.ok(jiff.tz.TimeZone.get("EuRoPe/BeRlIn"))?
+        defer tz1.release()
+        let assert .Some(loc1) = tz1.location()
+        assert loc1.country() == "DE"
+        let tz2 = jiff_tests.ok(jiff.tz.TimeZone.get("asia/calcutta"))?
+        defer tz2.release()
+        let assert .Some(loc2) = tz2.location()
+        assert loc2.country() == "IN"
+    }
+}

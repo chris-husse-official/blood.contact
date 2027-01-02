@@ -1,6 +1,7 @@
 //! Types that can hold themselves: which ones do, how much stack a value of one needs, and what the crate asks the system about
 //! its stack.
 
+use crate::kinds::scalar::make as scalar;
 use crate::subset::{Data, Definition};
 use std::collections::{HashMap, HashSet};
 
@@ -58,14 +59,16 @@ impl Data {
             Data::List { of, .. }
             | Data::Boxed(of)
             | Data::Option(of)
+            | Data::Bound(of)
             | Data::Array(of, _)
+            | Data::Listed(of, _)
             | Data::Set { of, .. } => of.names(names),
             Data::Result(a, b) | Data::Map { key: a, value: b, .. } => {
                 a.names(names);
                 b.names(names);
             }
             Data::Tuple(parts) => parts.iter().for_each(|part| part.names(names)),
-            Data::Unit | Data::Scalar(_) | Data::String => {}
+            Data::Unit | Data::Scalar(_) | Data::Ordering | Data::String | Data::OsPath | Data::Object { .. } => {}
         }
     }
 
@@ -73,13 +76,15 @@ impl Data {
     fn size(&self, definitions: &[Definition]) -> u64 {
         match self {
             Data::Unit => 0,
-            Data::Scalar(_) | Data::Boxed(_) => 8,
-            Data::String | Data::List { .. } => 24,
+            Data::Scalar(name) => 8 * scalar::words(name) as u64,
+            Data::Boxed(_) | Data::Ordering => 8,
+            Data::Object { size, .. } => *size,
+            Data::String | Data::OsPath | Data::List { .. } => 24,
             Data::Map { .. } | Data::Set { .. } => 64,
-            Data::Option(some) => 8 + some.size(definitions),
+            Data::Option(some) | Data::Bound(some) => 8 + some.size(definitions),
             Data::Result(ok, error) => 8 + ok.size(definitions).max(error.size(definitions)),
             Data::Tuple(parts) => parts.iter().map(|part| part.size(definitions)).sum(),
-            Data::Array(of, len) => of.size(definitions) * len,
+            Data::Array(of, len) | Data::Listed(of, len) => of.size(definitions) * len,
             // Ends: what holds itself does so in a box, a list or a map.
             Data::Named(name) => {
                 let definition = definitions.iter().find(|d| d.name == *name).expect("defined");
@@ -95,12 +100,12 @@ impl Data {
     /// before it is there.
     fn frame(&self, definitions: &[Definition]) -> u64 {
         let inside = match self {
-            Data::Unit | Data::Scalar(_) | Data::String | Data::Named(_) => 0,
-            Data::Boxed(of) | Data::List { of, .. } | Data::Set { of, .. } | Data::Option(of) => {
+            Data::Unit | Data::Scalar(_) | Data::Ordering | Data::String | Data::OsPath | Data::Named(_) | Data::Object { .. } => 0,
+            Data::Boxed(of) | Data::List { of, .. } | Data::Set { of, .. } | Data::Option(of) | Data::Bound(of) => {
                 of.frame(definitions)
             }
             // Its elements are made in place.
-            Data::Array(of, _) => of.frame(definitions),
+            Data::Array(of, _) | Data::Listed(of, _) => of.frame(definitions),
             Data::Result(a, b) | Data::Map { key: a, value: b, .. } => {
                 a.frame(definitions) + b.frame(definitions)
             }

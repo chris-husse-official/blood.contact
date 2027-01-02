@@ -354,3 +354,37 @@ test "ratatui_core::buffer::buffer::tests::index_pos_of_u16_max" { provide { rat
     assert buffer.index_of(255, 256) == 65791
     assert buffer.pos_of(65791) == (255u16, 256u16)
 } }
+
+// Differs: `Rect::ZERO` is written out.
+test "ratatui_core::buffer::buffer::tests::debug_empty_buffer" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect { x: 0, y: 0, width: 0, height: 0 })
+    defer buffer.release()
+    assert buffer.to_debug() == "Buffer {\n    area: Rect { x: 0, y: 0, width: 0, height: 0 }\n}"
+} }
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line.
+test "ratatui_core::buffer::buffer::tests::debug_grapheme_override" { provide { ratatui.Rust } {
+    let buffer = ratatui_tests.rstyle_lines(["a🦀b"])
+    defer buffer.release()
+    assert buffer.to_debug() == "Buffer {\n    area: Rect { x: 0, y: 0, width: 4, height: 1 },\n    content: [\n        \"a🦀b\", // hidden by multi-width symbols: [(2, \" \")]\n    ],\n    styles: [\n        x: 0, y: 0, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,\n    ]\n}"
+} }
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui_core::buffer::buffer::tests::debug_some_example" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 12, 2))
+    defer buffer.release()
+    buffer.set_string(0, 0, "Hello World!", ratatui.prelude.Style.default())
+    buffer.set_string(0, 1, "G'day World!", ratatui.prelude.Style.default().fg(.Green).bg(.Yellow).add_modifier(ratatui_tests.rstyle_modifier("BOLD")))
+    assert buffer.to_debug() == "Buffer {\n    area: Rect { x: 0, y: 0, width: 12, height: 2 },\n    content: [\n        \"Hello World!\",\n        \"G'day World!\",\n    ],\n    styles: [\n        x: 0, y: 0, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,\n        x: 0, y: 1, fg: Green, bg: Yellow, underline: Reset, modifier: BOLD,\n    ]\n}"
+} }
+
+// Differs: `Cell::new("x")` is `Cell::from('x')`.
+test "ratatui_core::buffer::buffer::tests::diff_empty_filled" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 40, 40)
+    let prev = ratatui.buffer.Buffer.empty(area)
+    defer prev.release()
+    let next = ratatui.buffer.Buffer.filled(area, ratatui.buffer.Cell.from(std.text.Char('a')))
+    defer next.release()
+    let diff = prev.diff_iter(next)
+    assert diff.count() == 40 * 40
+} }

@@ -1,6 +1,6 @@
 //! What another crate of the project shares: its types are the same ones there.
 
-use std::num::NonZeroUsize;
+use std::num::NonZeroU128;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -45,7 +45,7 @@ impl Watch {
 }
 
 /// `front` has this type of the standard library, too, and it is one.
-pub fn half(room: NonZeroUsize) -> usize {
+pub fn half(room: NonZeroU128) -> u128 {
     room.get() / 2
 }
 

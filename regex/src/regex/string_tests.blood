@@ -25,7 +25,7 @@ test "src/regex/string.rs - regex::string::Regex (line 80)" {
         let re = regex.Regex.new("[0-9]{3}-[0-9]{3}-[0-9]{4}")?
         defer re.release()
         let assert .Some(m) = re.find("phone: 111-222-3333")
-        assert m.range_pair() == (7, 19)
+        assert m.range() == (7, 19)
     }
 }
 
@@ -77,7 +77,7 @@ test "src/regex/string.rs - regex::string::Regex::find (line 271)" {
         defer re.release()
         let hay = "I categorically deny having triskaidekaphobia."
         let assert .Some(mat) = re.find(hay)
-        assert mat.range_pair() == (2, 15)
+        assert mat.range() == (2, 15)
         assert mat.as_str() == "categorically"
     }
 }
@@ -348,7 +348,7 @@ test "src/regex/string.rs - regex::string::Regex::replace (line 733)" {
     provide { regex.Rust } {
         let re = regex.Regex.new(r"([^,\s]+),\s+(\S+)")?
         defer re.release()
-        let result = re.replace_by("Springsteen, Bruce", { caps => "${caps.index_usize(2)} ${caps.index_usize(1)}" })
+        let result = re.replace_fn_mut("Springsteen, Bruce", { caps => "${caps.index_usize(2)} ${caps.index_usize(1)}" })
         assert result == "Bruce Springsteen"
     }
 }
@@ -375,7 +375,7 @@ test "src/regex/string.rs - regex::string::Regex::replace (line 780)" {
     provide { regex.Rust } {
         let re = regex.Regex.new(r"(?<last>[^,\s]+),\s+(\S+)")?
         defer re.release()
-        let result = re.replace_no_expand("Springsteen, Bruce", "$$2 $$last")
+        let result = re.replace_no_expand("Springsteen, Bruce", regex.NoExpand.new("$$2 $$last"))
         assert result == "$$2 $$last"
     }
 }
@@ -451,7 +451,7 @@ test "src/regex/string.rs - regex::string::Regex::find_at (line 1143)" {
         defer re.release()
         let hay = "eschew"
         // We get a match here, but it's probably not intended.
-        assert re.find(hay[2..]) is .Some(m) && m.range_pair() == (0, 4)
+        assert re.find(hay[2..]) is .Some(m) && m.range() == (0, 4)
         // No match because the  assertions take the context into account.
         assert re.find_at(hay, 2) is .None
     }
@@ -600,7 +600,7 @@ test "src/regex/string.rs - regex::string::Match (line 1525)" {
         assert m.end() == 15
         assert !m.is_empty()
         assert m.len() == 8
-        assert m.range_pair() == (7, 15)
+        assert m.range() == (7, 15)
         assert m.as_str() == "αβγδ"
     }
 }
@@ -751,7 +751,7 @@ test "src/regex/string.rs - regex::string::CaptureLocations (line 2122)" {
         let locs = re.capture_locations()
         defer locs.release()
         let assert .Some(m) = re.captures_read(mut locs, "Bruce Springsteen")
-        assert m.range_pair() == (0, 17)
+        assert m.range() == (0, 17)
         assert locs.get(0) == .Some((0, 17))
         assert locs.get(1) == .Some((0, 5))
         assert locs.get(2) == .Some((6, 17))
@@ -809,7 +809,7 @@ test "src/regex/string.rs - regex::string::Replacer (line 2484)" {
     provide { regex.Rust } {
         let re = regex.Regex.new(r"(?<last>[^,\s]+),\s+(?<first>\S+)")?
         defer re.release()
-        let result = re.replace_by("Springsteen, Bruce", { caps =>
+        let result = re.replace_fn_mut("Springsteen, Bruce", { caps =>
             let (first, last) = (caps.index_str("first"), caps.index_str("last"))
             "$first $last"
         })
@@ -823,8 +823,8 @@ test "src/regex/string.rs - regex::string::Replacer::by_ref (line 2531)" {
         let re = regex.Regex.new(r"[a-z]")?
         defer re.release()
         let calls = 0u64
-        let dst = re.replace_all_by("a", { _ => calls += 1; "1b" })
-        let dst = re.replace_all_by(dst, { _ => calls += 1; "1b" })
+        let dst = re.replace_all_fn_mut("a", { _ => calls += 1; "1b" })
+        let dst = re.replace_all_fn_mut(dst, { _ => calls += 1; "1b" })
         assert dst == "11b" && calls == 2
     }
 }
@@ -833,7 +833,7 @@ test "src/regex/string.rs - regex::string::NoExpand (line 2640)" {
     provide { regex.Rust } {
         let re = regex.Regex.new(r"(?<last>[^,\s]+),\s+(\S+)")?
         defer re.release()
-        let result = re.replace_no_expand("Springsteen, Bruce", "$$2 $$last")
+        let result = re.replace_no_expand("Springsteen, Bruce", regex.NoExpand.new("$$2 $$last"))
         assert result == "$$2 $$last"
     }
 }

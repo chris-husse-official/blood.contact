@@ -55,7 +55,7 @@ pub use upstream::IndexReader;
 pub use upstream::IndexReaderBuilder;
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::ReloadPolicy;
-#[cfg_attr(blood, blood::expose(with = [doc(D = TantivyDocument)]))]
+#[cfg_attr(blood, blood::expose(with = [doc(D = TantivyDocument), search(C = Count)]))]
 pub use upstream::Searcher;
 #[cfg_attr(blood, blood::expose(traits = [DocumentMethods]))]
 pub use upstream::TantivyDocument;

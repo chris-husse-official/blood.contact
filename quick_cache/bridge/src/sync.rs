@@ -1,18 +1,13 @@
 //! `quick_cache::sync`.
 
-use crate::{ClosureWeighter, DefaultHashBuilder, UnitWeighter};
+use crate::{DefaultHashBuilder, UnitWeighter, Weighter};
 use std::hash::Hash;
-#[cfg(not(target_family = "wasm"))]
-use std::sync::LazyLock;
-use std::time::Duration;
-#[cfg(not(target_family = "wasm"))]
-use tokio::runtime::Runtime;
-use upstream::sync::{self, EntryAction, GuardResult};
+use upstream::sync;
 
 #[cfg_attr(blood, blood::expose)]
 pub use upstream::sync::LockContention;
 
-#[cfg_attr(blood, blood::expose)]
+#[cfg_attr(blood, blood::expose(with = [get(Q = _), get(Q = like), entry(Q = _, T = _), entry_async(Q = _, T = _)]))]
 pub type SyncCache<K: Hash + Eq + Clone, V: Clone> = sync::Cache<K, V>;
 #[cfg_attr(blood, blood::expose)]
 pub type SyncLifecycle<K: Hash + Eq + Clone, V: Clone> = sync::DefaultLifecycle<K, V>;
@@ -32,127 +27,28 @@ pub type SyncGuardResult<'a, K: Hash + Eq + Clone, V: Clone> =
 pub type SyncEntryResult<'a, K: Hash + Eq + Clone, V: Clone, T> =
     sync::EntryResult<'a, K, V, UnitWeighter, DefaultHashBuilder, sync::DefaultLifecycle<K, V>, T>;
 
-/// Which `EntryAction` it is.
-///
-/// By hand: generic-data.
-#[cfg_attr(blood, blood::visible)]
-#[derive(Clone, Copy)]
-pub enum Action {
-    /// What is beside it says with what.
-    Retain,
-    Remove,
-    ReplaceWithGuard,
-}
-
-/// An `EntryAction`. `Retain` without a value would have no answer.
-fn action<T>((action, given): (Action, Option<T>)) -> EntryAction<T> {
-    match action {
-        Action::Retain => EntryAction::Retain(given.expect("`Retain` comes with a value")),
-        Action::Remove => EntryAction::Remove,
-        Action::ReplaceWithGuard => EntryAction::ReplaceWithGuard,
-    }
-}
-
-/// By hand: generic-data.
-#[cfg_attr(blood, blood::visible)]
-pub fn entry<'a, K: Hash + Eq + Clone, V: Clone, T>(
-    cache: &'a SyncCache<K, V>,
-    key: &K,
-    timeout: Option<Duration>,
-    on_occupied: impl FnOnce(&K, &mut V) -> (Action, Option<T>),
-) -> SyncEntryResult<'a, K, V, T> {
-    cache.entry(key, timeout, |key, value| action(on_occupied(key, value)))
-}
-
-/// By hand: generic-data.
-#[cfg_attr(blood, blood::visible)]
-pub async fn entry_async<'a, K: Hash + Eq + Clone + Send + Sync, V: Clone + Send + Sync, T>(
-    cache: &'a SyncCache<K, V>,
-    key: &K,
-    on_occupied: impl FnOnce(&K, &mut V) -> (Action, Option<T>),
-) -> SyncEntryResult<'a, K, V, T> {
-    cache.entry_async(key, |key, value| action(on_occupied(key, value))).await
-}
-
-/// As a `GuardResult`, which the crate gives where nothing is `async`.
-///
-/// By hand: object-in-error.
-#[cfg_attr(blood, blood::visible)]
-pub async fn get_value_or_guard_async<'a, K: Hash + Eq + Clone + Send + Sync, V: Clone + Send + Sync>(
-    cache: &'a SyncCache<K, V>,
-    key: &K,
-) -> SyncGuardResult<'a, K, V> {
-    match cache.get_value_or_guard_async(key).await {
-        Ok(value) => GuardResult::Value(value),
-        Err(guard) => GuardResult::Guard(guard),
-    }
-}
-
-/// The same, dropped where it waits after `limit`, which is a `GuardResult::Timeout`.
-///
-/// By hand: borrowed-operations.
-#[cfg(not(target_family = "wasm"))]
-#[cfg_attr(blood, blood::visible)]
-pub async fn get_value_or_guard_async_within<
-    'a,
-    K: Hash + Eq + Clone + Send + Sync,
-    V: Clone + Send + Sync,
->(
-    cache: &'a SyncCache<K, V>,
-    key: &K,
-    limit: Duration,
-) -> SyncGuardResult<'a, K, V> {
-    static RUNTIME: LazyLock<Runtime> = LazyLock::new(|| Runtime::new().expect("a runtime"));
-    let waiting = {
-        let _clock = RUNTIME.enter();
-        tokio::time::timeout(limit, cache.get_value_or_guard_async(key))
-    };
-    match waiting.await {
-        Ok(Ok(value)) => GuardResult::Value(value),
-        Ok(Err(guard)) => GuardResult::Guard(guard),
-        Err(_) => GuardResult::Timeout,
-    }
-}
-
-/// By hand: future-parameters.
-#[cfg_attr(blood, blood::visible)]
-pub async fn get_or_insert_async<K: Hash + Eq + Clone + Send + Sync, V: Clone + Send + Sync, E>(
-    cache: &SyncCache<K, V>,
-    key: &K,
-    with: impl FnOnce() -> Result<V, E>,
-) -> Result<V, E> {
-    cache.get_or_insert_async(key, async { with() }).await
-}
-
+/// What the closure of `entry` says.
 #[cfg_attr(blood, blood::expose)]
-pub type SyncWeightedCache<K: Hash + Eq + Clone, V: Clone> = sync::Cache<K, V, ClosureWeighter<K, V>>;
+pub type EntryAction<T> = sync::EntryAction<T>;
+
+#[cfg_attr(blood, blood::expose(with = [entry(Q = _, T = _)]))]
+pub type SyncWeightedCache<K: Hash + Eq + Clone, V: Clone, W: Weighter<K, V> + Clone> = sync::Cache<K, V, W>;
 #[cfg_attr(blood, blood::expose)]
-pub type SyncWeightedGuard<'a, K: Hash + Eq + Clone, V: Clone> = sync::PlaceholderGuard<
+pub type SyncWeightedGuard<'a, K: Hash + Eq + Clone, V: Clone, W: Weighter<K, V> + Clone> = sync::PlaceholderGuard<
     'a,
     K,
     V,
-    ClosureWeighter<K, V>,
+    W,
     DefaultHashBuilder,
     sync::DefaultLifecycle<K, V>,
 >;
 #[cfg_attr(blood, blood::expose)]
-pub type SyncWeightedEntryResult<'a, K: Hash + Eq + Clone, V: Clone, T> = sync::EntryResult<
+pub type SyncWeightedEntryResult<'a, K: Hash + Eq + Clone, V: Clone, W: Weighter<K, V> + Clone, T> = sync::EntryResult<
     'a,
     K,
     V,
-    ClosureWeighter<K, V>,
+    W,
     DefaultHashBuilder,
     sync::DefaultLifecycle<K, V>,
     T,
 >;
-
-/// By hand: generic-data.
-#[cfg_attr(blood, blood::visible)]
-pub fn weighted_entry<'a, K: Hash + Eq + Clone, V: Clone, T>(
-    cache: &'a SyncWeightedCache<K, V>,
-    key: &K,
-    timeout: Option<Duration>,
-    on_occupied: impl FnOnce(&K, &mut V) -> (Action, Option<T>),
-) -> SyncWeightedEntryResult<'a, K, V, T> {
-    cache.entry(key, timeout, |key, value| action(on_occupied(key, value)))
-}

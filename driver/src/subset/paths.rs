@@ -2,13 +2,14 @@
 
 use super::Collector;
 use crate::erased;
+use crate::given::Writer;
 use crate::marks::ExposedType;
 use rustc_hir::LangItem;
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{CRATE_DEF_ID, DefId};
 use rustc_middle::ty::print::with_no_trimmed_paths;
 use rustc_middle::ty::{self, Ty, TyCtxt};
-use rustc_span::kw;
+use rustc_span::{Symbol, kw};
 use std::collections::{HashMap, VecDeque};
 
 /// A path for every type and function that code in a child module of the crate root can name.
@@ -22,9 +23,12 @@ pub fn paths_from_root(tcx: TyCtxt<'_>) -> HashMap<DefId, String> {
                 kind,
                 DefKind::Struct
                     | DefKind::Enum
+                    | DefKind::Union
                     | DefKind::TyAlias
                     | DefKind::Trait
                     | DefKind::Fn
+                    | DefKind::Const
+                    | DefKind::Static { .. }
                     | DefKind::Mod
             ) || !child.vis.is_accessible_from(CRATE_DEF_ID, tcx)
                 || child.ident.name == kw::Underscore
@@ -68,6 +72,19 @@ pub fn with_module(tcx: TyCtxt<'_>, item: DefId) -> Option<String> {
 /// The name without the crate and the modules that an import puts in front of it.
 pub fn last(name: &str) -> &str {
     name.rsplit('.').next().unwrap_or(name)
+}
+
+/// How the wrappers write a type without a path: a number, a text, a value of Blood, or several of them.
+pub fn spelled<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Option<String> {
+    if let Some(number) = erased::parameter(tcx, ty) {
+        return Some(erased::path(number));
+    }
+    match *ty.kind() {
+        ty::Slice(of) => Some(format!("[{}]", spelled(tcx, of)?)),
+        ty::Str => Some("str".into()),
+        _ if ty.is_primitive() => Some(ty.to_string()),
+        _ => None,
+    }
 }
 
 /// The path of a type of another crate.
@@ -123,6 +140,9 @@ impl<'tcx> Collector<'_, 'tcx> {
 
     /// The type as the wrappers write it.
     pub fn source(&self, ty: Ty<'tcx>) -> String {
+        if let Some(p) = erased::parameter(self.tcx, ty) {
+            return erased::path(p);
+        }
         // With the type parameters of the function that it stands in.
         if let Some(object) = self.object(ty) {
             return object.path;
@@ -153,6 +173,17 @@ impl<'tcx> Collector<'_, 'tcx> {
                 });
                 let args: Vec<_> = args.collect();
                 if args.is_empty() { path } else { format!("{path}<{}>", args.join(", ")) }
+            }
+            // No wrapper is a place to check a lifetime: Blood does that.
+            ty::Ref(_, to, mutability) => {
+                format!("&'static {}{}", if mutability.is_mut() { "mut " } else { "" }, self.source(to))
+            }
+            ty::Slice(of) => format!("[{}]", self.source(of)),
+            ty::Dynamic(..) => {
+                // By its path, which a trait has here as in the module of the driver's own types.
+                let of = ty::fold_regions(self.tcx, ty, |_, _| self.tcx.lifetimes.re_static);
+                let names: Vec<_> = (0..self.scope.len()).map(|p| Symbol::intern(&erased::path(p))).collect();
+                Writer::new(self, Vec::new(), &names).source(of).map_or(ty.to_string(), |of| format!("({of})"))
             }
             _ => ty.to_string(),
         }

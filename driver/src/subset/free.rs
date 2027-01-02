@@ -1,7 +1,7 @@
 //! The free functions with a mark.
 
 use super::function::Called;
-use super::{Collector, Function, Skipped};
+use super::{Collector, Function, Skipped, constant};
 use crate::marks::ExposedFunction;
 use crate::reasons;
 use crate::traits::Method;
@@ -27,14 +27,18 @@ impl<'tcx> Collector<'_, 'tcx> {
     }
 
     /// The function with what stands for its type parameters. Those that are Blood's are the scope from here on.
-    fn free_arguments(&mut self, f: &ExposedFunction) -> Result<Method<'tcx>, String> {
-        let item = f.item;
-        // Serde says itself what each type parameter is.
-        if self.asks_serde(item) {
+    pub(super) fn free_arguments(&mut self, f: &ExposedFunction) -> Result<Method<'tcx>, String> {
+        let (item, choice) = (f.item, self.choice_of(f));
+        if constant::is_one(self.tcx, item) {
             self.scope = Vec::new();
             return Ok((item, ty::GenericArgs::identity_for_item(self.tcx, item)));
         }
-        let args = self.function_arguments(item, &self.choice_of(f));
+        // Serde says itself what each type parameter is.
+        if choice.is_empty() && self.asks_serde(item) {
+            self.scope = Vec::new();
+            return Ok((item, ty::GenericArgs::identity_for_item(self.tcx, item)));
+        }
+        let args = self.function_arguments(item, &choice);
         let args = args.map_err(|why| f.with.first().map_or(why, |with| self.why_not_with(with)));
         self.scope = args.as_ref().map_or(vec![], |args| self.parameters_of(f, args));
         Ok((item, args?))

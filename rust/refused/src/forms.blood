@@ -92,6 +92,12 @@ fn list_while_one_of_its_places_lives() needs { rust.Rust } {
     all.release()
 }
 
+fn value_read_before_another_is_there(mut all: rust.Rust.Places<str>) -> u64 {
+    let was = all.get(0)
+    all.set(0, "another") // refused: live_view
+    was.len()
+}
+
 fn two_lists_to_change() needs { rust.Rust } {
     let line = rust.LineOf.of<str>(["a", "b"])
     defer line.release()
@@ -133,3 +139,37 @@ fn one_place_twice() needs { rust.Rust } {
 }
 
 fn a_list_from_nowhere() -> rust.Rust.Places<u16> { rust.Rust.Places { address: 8, count: 1, step: 2, pin: std.Linear.new(), lender_0: "" } } // refused: privacy_violation
+
+fn bare_borrow_of_a_released_box() -> u64 needs { rust.Rust } {
+    let strip = rust.strip_of<str>(["a", "b"])
+    let lent = strip.all()
+    strip.release() // refused: live_view
+    lent.len()
+}
+
+fn bare_borrow_that_gets_out() -> rust.Strip.Ref<str> needs { rust.Rust } {
+    let strip = rust.strip_of<str>(["a", "b"])
+    defer strip.release() // refused: live_view
+    strip.all() // refused: view_escapes
+}
+
+fn read_while_a_bare_borrow_changes_it() -> u64 needs { rust.Rust } {
+    let strip = rust.strip_of<str>(["a", "b"])
+    defer strip.release()
+    let changed = strip.all_mut()
+    let length = strip.len() // refused: live_view
+    changed.release()
+    length
+}
+
+fn bare_box_that_is_used_after_its_end() -> u64 needs { rust.Rust } {
+    let strip = rust.strip_of<str>(["a", "b"])
+    let _ = strip.into_len()
+    strip.len() // refused: use_after_move
+}
+
+fn bare_borrow_does_not_change() needs { rust.Rust } {
+    let strip = rust.strip_of<str>(["a", "b"])
+    defer strip.release()
+    strip.all().reverse() // refused: dot_call
+}

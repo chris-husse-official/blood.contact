@@ -1,7 +1,6 @@
 //! The allocator for a crate on wasm.
 
-/// On wasm both sides take blocks from one memory. Rust's own allocator there and Blood's would each believe that
-/// all of it past some address is theirs, so Rust uses Blood's.
+/// Without one of the crate's own, Rust uses Blood's: two would each keep pages that the other one needs.
 pub const ALLOCATOR: &str = r#"
     struct Malloc;
 
@@ -58,4 +57,12 @@ pub const ALLOCATOR: &str = r#"
             unsafe { free(block) }
         }
     }
+"#;
+
+/// For a crate that brings its own. Blood's allocator goes around the pages that somebody else has added. The memory
+/// between the program's data and the first new page would be taken by both, as that of `System` begins there, so Blood's
+/// leaves it alone if this is not zero.
+pub const SHARED: &str = r#"
+    #[unsafe(no_mangle)]
+    static __blood_foreign_heap: u8 = 1;
 "#;

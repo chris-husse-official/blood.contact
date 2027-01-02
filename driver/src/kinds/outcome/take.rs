@@ -4,8 +4,9 @@
 use crate::erased;
 use crate::generic;
 use crate::kinds::data::{Added, Data, NotData};
+use crate::kinds::rows::take::has_values;
 use crate::reasons;
-use crate::subset::{Collector, Function, Plain, PlainKind, Shape, with_module};
+use crate::subset::{Collector, ErrorText, Field, Function, Plain, PlainKind, Shape, Variant, with_module};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, AdtDef, GenericArgsRef, Ty, TypingEnv};
 use rustc_span::sym;
@@ -32,9 +33,9 @@ impl<'tcx> Collector<'_, 'tcx> {
     pub fn error_type(&self, item: DefId, ty: Ty<'tcx>) -> Result<Shape, String> {
         let tcx = self.tcx;
         let env = TypingEnv::non_body_analysis(tcx, item);
-        // Whatever a result can be, if it is a value of its own and more than a text.
+        // Whatever a result can be, if it is more than a text.
         if let Ok(shape) = self.result(ty)
-            && !shape.borrows()
+            && !matches!(shape, Shape::Str)
             && !self.data_type(ty).is_ok_and(|data| data.is_text())
         {
             return Ok(shape);
@@ -55,7 +56,8 @@ impl<'tcx> Collector<'_, 'tcx> {
         let is_named =
             |item| !tcx.generics_of(item).requires_monomorphization(tcx) || self.result(ty).is_ok();
         if named.is_some_and(|item| self.exposed(item).is_some() && is_named(item)) {
-            return Err(reasons::error_borrows(ty));
+            let why = self.result(ty).err().map_or("crosses as its text".into(), |refusal| refusal.why);
+            return Err(reasons::error_as_text(ty, &why));
         }
         let simple = named.map_or("Message".into(), |item| tcx.item_name(item).to_string());
         let simple = self.within.clone() + &simple;
@@ -85,7 +87,6 @@ impl<'tcx> Collector<'_, 'tcx> {
             let item = tcx.get_diagnostic_item(name).expect("a trait of the standard library");
             generic::implements(tcx, env, item, ty).then_some(item)
         };
-        let has_display = implements(sym::Display).is_some();
         // An error comes from a function that need not have asked for the text of its values.
         let text = implements(sym::Display).or(implements(sym::Debug));
         if text.is_some_and(|of| erased::shows_values(tcx, of, ty)) {
@@ -95,14 +96,15 @@ impl<'tcx> Collector<'_, 'tcx> {
             );
             return Err(reasons::advised(&why).into());
         }
-        if text.is_none() {
-            let why = format!(
-                "the error `{ty}` is not plain data, and it has no text either: implement `Display` or `Debug`, \
-                 for every lifetime"
-            );
-            return Err(reasons::advised(&why).into());
-        }
-        Ok(Shape::Message { name, has_display })
+        // One that has a text for some lifetimes only has none: what makes it could keep what the error borrows.
+        let text = if implements(sym::Display).is_some() {
+            ErrorText::Display
+        } else if text.is_some() {
+            ErrorText::Debug
+        } else {
+            ErrorText::Name(named.map_or_else(|| "an error without a text".into(), |_| name.clone()))
+        };
+        Ok(Shape::Message { name, text })
     }
 
     /// The type that gives an error its name, if it has one that says something about the error.
@@ -138,4 +140,22 @@ pub fn messages(functions: &[Function]) -> impl Iterator<Item = Shape> {
         _ => None,
     });
     messages.collect::<BTreeMap<_, _>>().into_values()
+}
+
+/// One with a value of a type parameter in it, as a part of something or as a parameter. Any other is data of any size.
+pub fn data<'tcx>(c: &Collector<'_, 'tcx>, args: GenericArgsRef<'tcx>, unexposed: &mut Vec<DefId>) -> Option<Shape> {
+    if !args.types().any(|ty| has_values(c, ty)) {
+        return None;
+    }
+    let mut variant = |name: &str, i: usize| {
+        let field = Field { name: "0".into(), ident: "0".into(), shape: c.data(args.type_at(i), unexposed)? };
+        Some(Variant { name: name.into(), path: format!("rt::result::Result::{name}"), fields: vec![field] })
+    };
+    let plain = Plain {
+        kind: PlainKind::Outcome,
+        of: Vec::new(),
+        is_packed: false,
+        variants: vec![variant("Ok", 0)?, variant("Err", 1)?],
+    };
+    Some(Shape::Plain(plain))
 }

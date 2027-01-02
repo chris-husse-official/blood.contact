@@ -1,0 +1,127 @@
+/// What a call leaves in one argument of another one.
+namespace rust_tests.lend
+
+fn long(i: u64) -> str { "a text that is too long to stand in a word, number $i" }
+
+test "texts that an object keeps" {
+    provide { rust.Rust } {
+        let (one, two, three) = (long(1), long(2), long(3))
+        let notes = rust.Notes.new()
+        notes.add(one)
+        notes.add_remark(rust.remark(two))
+        assert notes.add_some(.Some(three)) && !notes.add_some(.None)
+        notes.add("four")
+        assert notes.joined() == "$one $two $three four"
+        assert notes.first() is .Some(first) && first == one
+        // A part of a text, from where it stands.
+        notes.add(one[2..6])
+        assert notes.joined().contains("four text")
+        notes.release()
+        one = "changed"
+        assert one == "changed"
+    }
+}
+
+test "what an object gives of the texts that it keeps outlives it" {
+    provide { rust.Rust } {
+        let (one, two) = (long(1), long(2))
+        let notes = rust.Notes.new()
+        assert notes.replace_first(one) == one
+        notes.add(one)
+        let old = notes.replace_first(two)
+        let first = notes.first()
+        notes.release()
+        assert old == one && first is .Some(text) && text == two
+    }
+}
+
+test "a call that fails has kept the text" {
+    provide { rust.Rust } {
+        let one = long(1)
+        let notes = rust.Notes.new()
+        assert (try notes.add_then_fail(one)) == .Err(rust.NotesFull { most: 1 })
+        assert notes.joined() == one
+        notes.release()
+    }
+}
+
+test "two objects that keep what the other one has" {
+    provide { rust.Rust } {
+        let (one, two) = (long(1), long(2))
+        let (a, b) = (rust.Notes.new(), rust.Notes.new())
+        a.add(one)
+        b.add(two)
+        a.share(mut b)
+        assert a.joined() == "$one $two" && b.joined() == "$two $one"
+        a.release()
+        let c = rust.Notes.new()
+        c.copy_from(b)
+        b.release()
+        assert c.joined() == "$two $one"
+        c.with("x").release()
+        assert c.joined() == "$two $one x"
+        c.release()
+    }
+}
+
+test "objects that another one keeps" {
+    provide { rust.Rust } {
+        let (one, two) = (rust.Bell.new(), rust.Bell.new())
+        defer { one.release(); two.release() }
+        let bells = rust.Bells.new()
+        assert bells.add(one) == 0 && bells.add(two) == 1 && bells.add(one) == 2
+        bells.ring()
+        assert one.rung() == 2 && two.rung() == 1
+        bells.release()
+        assert one.rung() == 4 && two.rung() == 2
+    }
+}
+
+test "a cell that keeps texts" {
+    provide { rust.Rust } {
+        let (one, two) = (long(1), long(2))
+        let (a, b) = (rust.Pins.new(), rust.Pins.new())
+        assert a.pin(one) == 1 && a.pin(two) == 2
+        rust.pin_both(mut a, mut b, "x")
+        assert a.joined() == "$one $two x" && b.joined() == "x"
+        a.release()
+        b.release()
+        let last = rust.SharedPins.new()
+        assert last.swap(one) is .None
+        assert last.swap(two) is .Some(text) && text == one
+        assert last.last() is .Some(text) && text == two
+        last.release()
+    }
+}
+
+test "a set of texts that stay Blood's" {
+    provide { rust.Rust } {
+        let (one, two) = (long(1), long(2))
+        let set = rust.TextSet.new()
+        assert set.insert(two) && set.insert(one) && !set.insert(long(1))
+        assert set.len() == 2 && set.contains(one) && !set.contains("x")
+        assert set.first() is .Some(text) && text == one
+        assert set.remove(one) && set.len() == 1
+        set.release()
+    }
+}
+
+test "a lifetime that outlives another" {
+    provide { rust.Rust } {
+        let (one, two) = ("ab".clone(), "abc".clone())
+        assert rust.longer_of(one, two) == "abc" && rust.longer_of(two, one) == "abc"
+        assert rust.second_of(one, two) == "abc" && rust.second_of("", two) == ""
+    }
+}
+
+test "an object that another one keeps to change it" {
+    provide { rust.Rust } {
+        let bell = rust.Bell.new()
+        defer bell.release()
+        let tuners = rust.Tuners.new()
+        tuners.add(mut bell)
+        tuners.tune(7)
+        tuners.release()
+        assert bell.rung() == 7
+    }
+}

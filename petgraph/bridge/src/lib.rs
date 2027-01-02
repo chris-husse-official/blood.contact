@@ -16,7 +16,7 @@ pub use visit::*;
 pub use std::convert::From;
 use std::fmt::Debug;
 pub use std::iter::{ExactSizeIterator, Iterator};
-pub use std::ops::Index;
+pub use std::ops::{Deref, Index};
 
 use upstream::data::{DataMap, DataMapMut};
 pub use upstream::visit::{EdgeIndexable, EdgeRef, NodeIndexable};
@@ -47,9 +47,9 @@ macro_rules! graphs {
 graphs! {
     [Index, Walk]
     DiGraphUsize = graph::Graph<N, E, Directed, usize>;
-    [Index, NodeIndexable, EdgeIndexable, From, Edges, Nodes, Elements, Raw, Walker, Walk, NodeWeightsByHand, Views, Filtered, Order, Algorithms, Connected, Tarjan, DiAlgorithms, DiCosts, Alike, Adjacent, Cliques, WithDot, DiByHand, Search]
+    [Index, NodeIndexable, EdgeIndexable, From, Edges, Nodes, Elements, Twice, Walker, Walk, NodeWeightsByHand, Views, Filtered, Order, Algorithms, Connected, Tarjan, DiAlgorithms, DiCosts, Alike, Adjacent, Cliques, WithDot, DiByHand, Search]
     DiGraph = graph::Graph<N, E, Directed, u32>;
-    [Index, NodeIndexable, EdgeIndexable, From, Edges, Nodes, Elements, Raw, Walker, Walk, NodeWeightsByHand, UnViews, Filtered, Algorithms, Connected, Tarjan, UnAlgorithms, UnCosts, Alike, Adjacent, Cliques, WithDot]
+    [Index, NodeIndexable, EdgeIndexable, From, Edges, Nodes, Elements, Twice, Walker, Walk, NodeWeightsByHand, UnViews, Filtered, Algorithms, Connected, Tarjan, UnAlgorithms, UnCosts, Alike, Adjacent, Cliques, WithDot]
     UnGraph = graph::Graph<N, E, Undirected, u32>;
     [Index, NodeIndexable, EdgeIndexable, From, Edges, Nodes, Elements, Stable, Walker, Walk, NodeWeightsByHand, Algorithms, WithDot, StableDiByHand]
     StableDiGraph = stable_graph::StableGraph<N, E, Directed, u32>;
@@ -89,6 +89,10 @@ lends! {
     #[cfg_attr(blood, blood::expose(traits = [Listed]))]
     EdgeReferences<'a, E> = graph::EdgeReferences<'a, E, u32>;
     #[cfg_attr(blood, blood::expose)]
+    RawNode<N> = graph::Node<N, u32>;
+    #[cfg_attr(blood, blood::expose)]
+    RawEdge<E> = graph::Edge<E, u32>;
+    #[cfg_attr(blood, blood::expose)]
     DiExternals<'a, N> = graph::Externals<'a, N, Directed, u32>;
     #[cfg_attr(blood, blood::expose)]
     UnExternals<'a, N> = graph::Externals<'a, N, Undirected, u32>;
@@ -96,6 +100,16 @@ lends! {
     NodeWeightsMut<'a, N> = graph::NodeWeightsMut<'a, N, u32>;
     #[cfg_attr(blood, blood::expose)]
     EdgeWeightsMut<'a, E> = graph::EdgeWeightsMut<'a, E, u32>;
+
+    // What the closure of a `retain_nodes` or a `retain_edges` gets.
+    #[cfg_attr(blood, blood::expose(traits = [Deref, FrozenWeights]))]
+    FrozenDiGraph<'a, N, E> = graph::Frozen<'a, graph::Graph<N, E, Directed, u32>>;
+    #[cfg_attr(blood, blood::expose(traits = [Deref, FrozenWeights]))]
+    FrozenUnGraph<'a, N, E> = graph::Frozen<'a, graph::Graph<N, E, Undirected, u32>>;
+    #[cfg_attr(blood, blood::expose(traits = [Deref]))]
+    FrozenStableDiGraph<'a, N, E> = graph::Frozen<'a, stable_graph::StableGraph<N, E, Directed, u32>>;
+    #[cfg_attr(blood, blood::expose(traits = [Deref]))]
+    FrozenStableUnGraph<'a, N, E> = graph::Frozen<'a, stable_graph::StableGraph<N, E, Undirected, u32>>;
 
     #[cfg_attr(blood, blood::expose)]
     StableNeighbors<'a, E> = stable_graph::Neighbors<'a, E, u32>;
@@ -223,7 +237,7 @@ units! {
     [Nodes, AdjacentCsr] DiCsr16 = csr::Csr<(), (), Directed, u16>;
     [Nodes, AdjacentCsr, Graph6] UnCsr16 = csr::Csr<(), (), Undirected, u16>;
     [Nodes, Adjacent] List16 = adj::List<(), u16>;
-    [Nodes, ListAlgorithms] List8 = adj::List<(), u8>;
+    [Nodes] List8 = adj::List<(), u8>;
     [] DiMatrix8 = matrix_graph::MatrixGraph<(), u32, std::hash::RandomState, Directed, Option<u32>, u8>;
     [] NotZeroMatrix = matrix_graph::MatrixGraph<(), i32, std::hash::RandomState, Directed, matrix_graph::NotZero<i32>, u16>;
     [] NotZeroF32Matrix = matrix_graph::MatrixGraph<(), f32, std::hash::RandomState, Directed, matrix_graph::NotZero<f32>, u16>;
@@ -375,51 +389,34 @@ edges! {
         [S: std::hash::BuildHasher + Default, Null: matrix_graph::Nullable<Wrapped = E>, Ix: graph::IndexType];
 }
 
-/// What a `Graph` keeps, and lends as slices of its own structs.
-pub trait Raw<N, E> {
-    /// `raw_nodes`: the weight of each, as a copy.
-    ///
-    /// By hand: lists-of-objects.
-    fn raw_nodes(&self) -> Vec<N>;
-    /// `raw_edges`: the source, the target and the weight of each, as a copy.
-    ///
-    /// By hand: lists-of-objects.
-    fn raw_edges(&self) -> Vec<(u32, u32, E)>;
-    /// By hand: opaque-results.
-    fn node_weights(&self) -> Vec<N>;
-    /// By hand: opaque-results.
-    fn edge_weights(&self) -> Vec<E>;
+/// Two weights of a `Graph` at once.
+pub trait Twice<N, E> {
     /// Both weights, to change the first with the second.
     ///
     /// By hand: other-instances.
     fn index_twice_mut(&mut self, node: NodeIndex, edge: EdgeIndex) -> (&mut N, &mut E);
-    /// `retain_edges` with a closure that only asks where an edge leads.
-    ///
-    /// By hand: lent-generic-object.
-    fn retain_edges(&mut self, keep: impl FnMut((NodeIndex, NodeIndex), &E) -> bool);
 }
 
-impl<N: Clone, E: Clone, Ty: EdgeType> Raw<N, E> for graph::Graph<N, E, Ty, u32> {
-    fn raw_nodes(&self) -> Vec<N> {
-        self.raw_nodes().iter().map(|node| node.weight.clone()).collect()
-    }
-    fn node_weights(&self) -> Vec<N> {
-        self.node_weights().cloned().collect()
-    }
-    fn edge_weights(&self) -> Vec<E> {
-        self.edge_weights().cloned().collect()
-    }
-    fn raw_edges(&self) -> Vec<(u32, u32, E)> {
-        self.raw_edges()
-            .iter()
-            .map(|edge| (edge.source().index() as u32, edge.target().index() as u32, edge.weight.clone()))
-            .collect()
-    }
+impl<N, E, Ty: EdgeType> Twice<N, E> for graph::Graph<N, E, Ty, u32> {
     fn index_twice_mut(&mut self, node: NodeIndex, edge: EdgeIndex) -> (&mut N, &mut E) {
         self.index_twice_mut(node, edge)
     }
-    fn retain_edges(&mut self, mut keep: impl FnMut((NodeIndex, NodeIndex), &E) -> bool) {
-        self.retain_edges(|graph, edge| keep(graph.edge_endpoints(edge).unwrap(), &graph[edge]))
+}
+
+/// `IndexMut`, which a `Frozen` has for every index that the graph has one for.
+pub trait FrozenWeights<N, E> {
+    /// By hand: other-instances.
+    fn node_weight_mut(&mut self, node: NodeIndex) -> &mut N;
+    /// By hand: other-instances.
+    fn edge_weight_mut(&mut self, edge: EdgeIndex) -> &mut E;
+}
+
+impl<N, E, Ty: EdgeType> FrozenWeights<N, E> for graph::Frozen<'_, graph::Graph<N, E, Ty, u32>> {
+    fn node_weight_mut(&mut self, node: NodeIndex) -> &mut N {
+        &mut self[node]
+    }
+    fn edge_weight_mut(&mut self, edge: EdgeIndex) -> &mut E {
+        &mut self[edge]
     }
 }
 
@@ -427,43 +424,11 @@ impl<N: Clone, E: Clone, Ty: EdgeType> Raw<N, E> for graph::Graph<N, E, Ty, u32>
 pub trait Stable<N, E> {
     /// By hand: functions-by-trait.
     fn edge_references(&self) -> stable_graph::EdgeReferences<'_, E, u32>;
-    /// By hand: opaque-results.
-    fn node_weights(&self) -> Vec<N>;
-    /// By hand: opaque-results.
-    fn edge_weights(&self) -> Vec<E>;
-    /// Adds one to each weight, or whatever `change` does.
-    ///
-    /// By hand: opaque-results.
-    fn node_weights_mut(&mut self, change: impl FnMut(&mut N)) -> u64;
-    /// By hand: opaque-results.
-    fn edge_weights_mut(&mut self, change: impl FnMut(&mut E)) -> u64;
-    /// By hand: lent-generic-object.
-    fn retain_edges(&mut self, keep: impl FnMut((NodeIndex, NodeIndex), &E) -> bool);
-    /// By hand: lent-generic-object.
-    fn retain_nodes(&mut self, keep: impl FnMut(NodeIndex, &N) -> bool);
 }
 
 impl<N: Clone, E: Clone, Ty: EdgeType> Stable<N, E> for stable_graph::StableGraph<N, E, Ty, u32> {
     fn edge_references(&self) -> stable_graph::EdgeReferences<'_, E, u32> {
         IntoEdgeReferences::edge_references(self)
-    }
-    fn node_weights(&self) -> Vec<N> {
-        self.node_weights().cloned().collect()
-    }
-    fn edge_weights(&self) -> Vec<E> {
-        self.edge_weights().cloned().collect()
-    }
-    fn node_weights_mut(&mut self, change: impl FnMut(&mut N)) -> u64 {
-        self.node_weights_mut().map(change).count() as u64
-    }
-    fn edge_weights_mut(&mut self, change: impl FnMut(&mut E)) -> u64 {
-        self.edge_weights_mut().map(change).count() as u64
-    }
-    fn retain_edges(&mut self, mut keep: impl FnMut((NodeIndex, NodeIndex), &E) -> bool) {
-        self.retain_edges(|graph, edge| keep(graph.edge_endpoints(edge).unwrap(), &graph[edge]))
-    }
-    fn retain_nodes(&mut self, mut keep: impl FnMut(NodeIndex, &N) -> bool) {
-        self.retain_nodes(|graph, node| keep(node, &graph[node]))
     }
 }
 
@@ -523,7 +488,9 @@ impl<N: graphmap::NodeTrait, E: Clone> DiMapByHand<N, E>
 {
     fn into_graph(self) -> (Vec<N>, Vec<(u32, u32, E)>) {
         let graph: graph::DiGraph<N, E, u32> = self.into_graph();
-        (Raw::node_weights(&graph), Raw::raw_edges(&graph))
+        let ends = |edge: &graph::Edge<E, u32>| (edge.source().index() as u32, edge.target().index() as u32);
+        let edges = graph.raw_edges().iter().map(|edge| (ends(edge).0, ends(edge).1, edge.weight.clone())).collect();
+        (graph.node_weights().cloned().collect(), edges)
     }
     fn from_graph(nodes: Vec<N>, edges: Vec<(u32, u32, E)>) -> Self {
         Self::from_graph(graph_of(nodes, edges))

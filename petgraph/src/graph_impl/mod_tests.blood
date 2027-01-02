@@ -164,7 +164,7 @@ test "src/graph_impl/mod.rs - graph_impl::Graph<N,E,Ty,Ix>::map (line 1540)" {
         )
         defer g_miles.release()
 
-        for edge_weight in g_miles.edge_weights_() {
+        for edge_weight in g_miles.edge_weights() {
             assert edge_weight < 10_000
         }
     }
@@ -200,7 +200,7 @@ test "src/graph_impl/mod.rs - graph_impl::Graph<N,E,Ty,Ix>::map_owned (line 1604
         )
         defer g_miles.release()
 
-        for edge_weight in g_miles.edge_weights_() {
+        for edge_weight in g_miles.edge_weights() {
             assert edge_weight < 10_000
         }
     }

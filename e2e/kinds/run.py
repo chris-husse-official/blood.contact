@@ -14,6 +14,7 @@ read them after a change. Each shard has a directory of its own, `DIR/shard-I-N`
 
 import argparse
 import copy
+import json
 import os
 import re
 import subprocess
@@ -25,6 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import generate
 
 FLAGS = {"x64": "--dev", "debug": "", "release": "--release", "asan": "--asan"}
+BATCH = 1000
 MANIFEST = """[package]
 name = "kinds"
 version = "0.0.0"
@@ -88,12 +90,14 @@ class Run:
         """Tries more and more cases for what is not shown yet, and chooses among those that work."""
         works, many = set(), 2
         while cases := generate.candidates(self.refused, works, many):
-            left = self.prepare(lambda: cases)
-            if left is None: return
-            works |= {c.name for c in left}
-            print(f"{len(cases)} cases tried, {len(left)} work", flush=True)
+            # The driver needs much more than twice the time for twice as many.
+            for first in range(0, len(cases), BATCH):
+                left = self.prepare(lambda: cases[first:first + BATCH], runs=False)
+                if left is None: return
+                works |= {c.name for c in left}
+            print(f"{len(cases)} cases tried, {len(works)} work so far", flush=True)
             many *= 4
-        left = self.prepare(lambda: generate.quick(works))
+        left = self.prepare(lambda: generate.quick(works), runs=False)
         if left is None: return
         here = os.path.dirname(os.path.abspath(__file__))
         for dir, file, text in zip(("../../conformance/kinds/src", "src"), ("lib.rs", "kinds_tests.blood"), generate.program(left)):
@@ -101,8 +105,8 @@ class Run:
             self.write(f"{here}/{dir}/{file}", text)
         print(f"{len(left)} cases, {len(self.refused)} refused")
 
-    def prepare(self, cases):
-        """Builds the crate and checks the test for `cases()` without what is refused, and gives what is left."""
+    def prepare(self, cases, runs=True):
+        """Builds the crate and checks the test for `cases()` without what is refused, and gives what is left. If nobody `runs` it, a draft is enough."""
         # What the import leaves out is known once there is a view, whose library nobody runs: so the first one is a draft.
         is_draft = True
         while True:
@@ -110,10 +114,11 @@ class Run:
             if status:
                 if self.refuse(re.findall(r"^error: `(\w+?)(?:::\w+)?` (.*)$", text, re.M)): continue
                 return self.fault("the crate", text)
+            if self.refuse(self.errors_as_text()): continue
             status, text = self.said(self.package, self.args.blood, "check", "--db", f"{self.args.work}/check")
-            was_draft, is_draft = is_draft, False
+            was_draft, is_draft = is_draft, not runs
             if status == 0:
-                if was_draft: continue
+                if was_draft and runs: continue
                 return left
             missing = re.findall(r"`kinds::(\w+?)(?:::\w+)?` is not imported: (.*?) \(src", text)
             # `start_f` starts what `f` awaits.
@@ -121,6 +126,13 @@ class Run:
             self.fault("the import or the test", text)
             broken = set(re.findall(r"kinds:kinds\.(\w+?)(?:_with_end)?\)", text))
             if not self.refuse((name, "FAULT") for name in broken): return
+
+    def errors_as_text(self):
+        """The errors that Blood cannot have as they are, so that only their text is there, with no parts to compare."""
+        with open(f"{self.package}/rust-out/view.bview.json") as file: view = json.load(file)
+        texts = {t["name"] for t in view["types"] if t["kind"] == "message"}
+        for f in view["functions"]:
+            if f["name"].startswith("error_") and (f.get("error") or {}).get("name") in texts: yield f["name"], "crosses as its text"
 
 def main():
     args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

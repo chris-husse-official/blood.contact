@@ -1,16 +1,5 @@
 # The tests of quick_cache that do not pass from Blood, and why.
 
-[[gap]]
-gap = "equivalent"
-stops = [
-    "expected `(str, i32)`, found `quick_cache_port.tests.Pair<str, i32>`",
-    "expected `(std.Vec<u8>, std.Vec<u8>)`, found `quick_cache_port.tests.Pair<std.Vec<u8>, std.Vec<u8>>`",
-]
-tests = [
-    "tests::test_equivalent",
-    "tests::test_borrow_keys",
-]
-
 [[internal]]
 why = "the modules `linked_slab` and `shard` are private"
 tests = [

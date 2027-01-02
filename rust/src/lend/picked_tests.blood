@@ -1,0 +1,31 @@
+/// Results that borrow from a type that the mark picks.
+namespace rust_tests.lend
+
+test "what a store lends through a context" {
+    provide { rust.Rust } {
+        let store = rust.Store.new(5)
+        defer store.release()
+        let place = rust.store_place(3)
+        defer place.release()
+        let data = place.data(store)
+        let rest = place.rest(store)
+        assert data.len() == 2 && data[1] == 4
+        assert rest is .Some(all) && all[0] == 3
+        let far = rust.store_place(9)
+        defer far.release()
+        assert far.rest(store) is .None
+    }
+}
+
+test "what a store lends to be changed" {
+    provide { rust.Rust } {
+        let store = rust.Store.new(3)
+        defer store.release()
+        let place = rust.store_place(1)
+        defer place.release()
+        let places = place.data_mut(mut store)
+        places.set(1, 9)
+        places.release()
+        assert place.data(store)[1] == 9 && place.data(store)[0] == 1
+    }
+}

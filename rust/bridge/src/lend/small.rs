@@ -236,3 +236,82 @@ pub fn copies(
     let v = v.map(|v| v.sum());
     format!("{} {} {} {} {c:?} {v:?} {end}", a.number(), w.sum(), b.number(), n.count(n))
 }
+
+// ---- `Copy` objects with a type parameter
+
+/// Belongs to one type of value, and holds none of them.
+pub struct Ticket<T>(u32, std::marker::PhantomData<fn() -> T>);
+
+impl<T> Clone for Ticket<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for Ticket<T> {}
+
+impl<T> Ticket<T> {
+    pub fn new(number: u32) -> Ticket<T> {
+        Ticket(number, std::marker::PhantomData)
+    }
+    pub fn number(self) -> u32 {
+        self.0
+    }
+    pub fn is(&self, other: &Ticket<T>) -> bool {
+        self.0 == other.0
+    }
+}
+
+#[cfg_attr(blood, blood::expose)]
+pub type TicketOf<T> = Ticket<T>;
+
+/// Keeps values, and gives a ticket for each.
+pub struct Cloakroom<T>(Vec<Option<T>>);
+
+#[cfg_attr(blood, blood::expose)]
+pub type CloakroomOf<T> = Cloakroom<T>;
+
+impl<T> Cloakroom<T> {
+    pub fn new() -> Cloakroom<T> {
+        Cloakroom(Vec::new())
+    }
+    pub fn leave(&mut self, value: T) -> Ticket<T> {
+        self.0.push(Some(value));
+        Ticket::new(self.0.len() as u32 - 1)
+    }
+    pub fn see(&self, ticket: Ticket<T>) -> Option<&T> {
+        self.0.get(ticket.0 as usize)?.as_ref()
+    }
+    pub fn fetch(&mut self, ticket: Option<Ticket<T>>) -> Option<T> {
+        self.0.get_mut(ticket?.0 as usize)?.take()
+    }
+    pub fn each(&self, mut f: impl FnMut(Ticket<T>, &T)) {
+        self.0.iter().enumerate().for_each(|(i, value)| if let Some(value) = value { f(Ticket::new(i as u32), value) });
+    }
+    pub fn last(&self) -> Option<(Ticket<T>, u32)> {
+        let n = self.0.len() as u32;
+        (n > 0).then(|| (Ticket::new(n - 1), n))
+    }
+}
+
+/// A closure that Rust keeps can have it in its state.
+#[cfg_attr(blood, blood::visible)]
+pub fn ticket_on_a_thread(f: impl FnOnce() -> u32 + Send + 'static) -> u32 {
+    std::thread::spawn(f).join().unwrap()
+}
+
+/// It is `Copy` in Rust, and has a value of Blood in it: an object with one owner for Blood.
+#[derive(Clone, Copy)]
+pub struct Doubled<T>(T, T);
+
+#[cfg_attr(blood, blood::expose)]
+pub type DoubledOf<T: Copy> = Doubled<T>;
+
+impl<T: Copy> Doubled<T> {
+    pub fn new(value: T) -> Doubled<T> {
+        Doubled(value, value)
+    }
+    pub fn second(&self) -> T {
+        self.1
+    }
+}

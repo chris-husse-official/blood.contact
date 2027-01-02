@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
 use std::hash::RandomState;
 
-use upstream::data::{Element, ElementIterator, FromElements};
+use upstream::data::{ElementIterator as _, FromElements};
 use upstream::dot::Dot;
 use upstream::graph::{self, Graph};
 use upstream::graph6::{FromGraph6, ToGraph6};
@@ -309,14 +309,9 @@ impl<N, E, Ty: EdgeType> Tarjan for Graph<N, E, Ty, u32> {
     }
 }
 
-/// `Cycle<NodeIndex>`: a node that is in the cycle.
-///
-/// By hand: object-in-error.
-#[cfg_attr(blood, blood::visible)]
-#[derive(Clone, PartialEq, Debug)]
-pub struct Cycle {
-    pub node_id: NodeIndex,
-}
+/// A node that is in the cycle.
+#[cfg_attr(blood, blood::expose)]
+pub type Cycle = algo::Cycle<NodeIndex>;
 
 /// Algorithms for a graph with directed edges.
 pub trait DiAlgorithms<N, E>: Sized {
@@ -365,10 +360,10 @@ impl<N, E> DiAlgorithms<N, E> for graph::DiGraph<N, E, u32> {
         algo::is_cyclic_undirected(self)
     }
     fn toposort(&self) -> Result<Vec<NodeIndex>, Cycle> {
-        algo::toposort(self, None).map_err(|cycle| Cycle { node_id: cycle.node_id() })
+        algo::toposort(self, None)
     }
     fn toposort_in(&self, space: &mut DfsSpace) -> Result<Vec<NodeIndex>, Cycle> {
-        algo::toposort(self, Some(space)).map_err(|cycle| Cycle { node_id: cycle.node_id() })
+        algo::toposort(self, Some(space))
     }
     fn has_path_connecting(&self, from: NodeIndex, to: NodeIndex) -> bool {
         algo::has_path_connecting(self, from, to, None)
@@ -405,18 +400,6 @@ impl<N, E> DiAlgorithms<N, E> for graph::DiGraph<N, E, u32> {
             list.node_identifiers().map(|node| IntoNeighbors::neighbors(&list, node).collect()).collect(),
             places,
         )
-    }
-}
-
-/// `dag_transitive_reduction_closure`.
-pub trait ListAlgorithms: Sized {
-    /// By hand: object-beside-list.
-    fn dag_transitive_reduction_closure(&self) -> (Self, Self);
-}
-
-impl ListAlgorithms for adj::List<(), u8> {
-    fn dag_transitive_reduction_closure(&self) -> (Self, Self) {
-        algo::tred::dag_transitive_reduction_closure(self)
     }
 }
 
@@ -481,29 +464,27 @@ impl<N, E> StableUnAlgorithms<N, E> for stable_graph::StableUnGraph<N, E, u32> {
 
 macro_rules! matchings {
     ($($name:ident $edges:ident $nodes:ident $graph:ty;)*) => {$(
-        #[cfg_attr(blood, blood::expose(traits = [Matched]))]
+        #[cfg_attr(blood, blood::expose)]
         pub type $name<
             'a,
             N: Clone + Default + PartialEq + PartialOrd + Debug,
             E: Clone + Default + PartialEq + PartialOrd + Debug,
         > = algo::Matching<&'a $graph>;
-        impl<N, E> Matched for algo::Matching<&$graph> {
-            fn edges(&self) -> Vec<(NodeIndex, NodeIndex)> {
-                self.edges().collect()
-            }
-            fn nodes(&self) -> Vec<NodeIndex> {
-                self.nodes().collect()
-            }
-        }
+        #[cfg_attr(blood, blood::expose)]
+        pub type $edges<
+            'm,
+            'a,
+            N: Clone + Default + PartialEq + PartialOrd + Debug,
+            E: Clone + Default + PartialEq + PartialOrd + Debug,
+        > = algo::matching::MatchedEdges<'m, &'a $graph>;
+        #[cfg_attr(blood, blood::expose)]
+        pub type $nodes<
+            'm,
+            'a,
+            N: Clone + Default + PartialEq + PartialOrd + Debug,
+            E: Clone + Default + PartialEq + PartialOrd + Debug,
+        > = algo::matching::MatchedNodes<'m, &'a $graph>;
     )*};
-}
-
-/// The iterators of a `Matching`, as lists: each borrows from what borrows the graph.
-pub trait Matched {
-    /// By hand: linked-lifetimes.
-    fn edges(&self) -> Vec<(NodeIndex, NodeIndex)>;
-    /// By hand: linked-lifetimes.
-    fn nodes(&self) -> Vec<NodeIndex>;
 }
 
 matchings! {
@@ -525,54 +506,31 @@ impl<N, E> StableDiByHand for stable_graph::StableDiGraph<N, E, u32> {
     }
 }
 
-/// An iterator over `Element<N, E>`, the parts that a graph is made of. Here it is the list of them.
-pub struct Parts<N, E>(Vec<Element<N, E>>);
+/// A part that a graph is made of. What is an iterator over them in Rust is a list.
+#[cfg_attr(blood, blood::expose)]
+pub type Element<N, E> = upstream::data::Element<N, E>;
 
-#[cfg_attr(blood, blood::expose(traits = [PartsByHand]))]
-pub type ElementList<
-    N: Clone + Default + PartialEq + PartialOrd + Debug,
-    E: Clone + Default + PartialEq + PartialOrd + Debug,
-> = Parts<N, E>;
-
-/// Parts out of lists, and fewer of them.
-pub trait PartsByHand<N, E>: Sized {
-    /// A `Node` for each of `nodes`, and then an `Edge` for each of `edges`.
-    ///
-    /// By hand: generic-data.
-    fn new(nodes: Vec<N>, edges: Vec<(u32, u32, E)>) -> Self;
-    /// `filter_elements` with a closure that keeps all edges, and looks at the nodes.
-    ///
-    /// By hand: generic-data.
-    fn filter_elements(self, keep: impl FnMut(&N) -> bool) -> Self;
-}
-
-impl<N, E> PartsByHand<N, E> for Parts<N, E> {
-    fn new(nodes: Vec<N>, edges: Vec<(u32, u32, E)>) -> Self {
-        let nodes = nodes.into_iter().map(|weight| Element::Node { weight });
-        let edges = edges.into_iter().map(|(source, target, weight)| Element::Edge {
-            source: source as usize,
-            target: target as usize,
-            weight,
-        });
-        Parts(nodes.chain(edges).collect())
-    }
-    fn filter_elements(self, mut keep: impl FnMut(&N) -> bool) -> Self {
-        let all = self.0.into_iter().filter_elements(|element| match element {
-            Element::Node { weight } => keep(weight),
-            Element::Edge { .. } => true,
-        });
-        Parts(all.collect())
-    }
+/// `elements.filter_elements(keep)` with a closure that keeps all edges, and looks at the nodes. The indices in the edges are
+/// those of the nodes that stay.
+///
+/// By hand: functions-by-trait.
+#[cfg_attr(blood, blood::visible)]
+pub fn filter_elements<N, E>(elements: Vec<Element<N, E>>, mut keep: impl FnMut(&N) -> bool) -> Vec<Element<N, E>> {
+    let keep = |element: upstream::data::Element<&mut N, &mut E>| match element {
+        Element::Node { weight } => keep(weight),
+        Element::Edge { .. } => true,
+    };
+    elements.into_iter().filter_elements(keep).collect()
 }
 
 /// Minimum spanning trees, and graphs out of parts.
 pub trait Elements<N, E>: Sized {
-    /// By hand: generic-data.
-    fn min_spanning_tree(&self) -> ElementList<N, E>;
-    /// By hand: generic-data.
-    fn min_spanning_tree_prim(&self) -> ElementList<N, E>;
-    /// By hand: generic-data.
-    fn from_elements(elements: ElementList<N, E>) -> Self;
+    /// By hand: functions-by-trait.
+    fn min_spanning_tree(&self) -> Vec<Element<N, E>>;
+    /// By hand: functions-by-trait.
+    fn min_spanning_tree_prim(&self) -> Vec<Element<N, E>>;
+    /// By hand: functions-by-trait.
+    fn from_elements(elements: Vec<Element<N, E>>) -> Self;
 }
 
 macro_rules! elements {
@@ -582,30 +540,19 @@ macro_rules! elements {
             N: Clone,
             E: Clone + PartialOrd,
         {
-            fn min_spanning_tree(&self) -> ElementList<N, E> {
-                Parts(algo::min_spanning_tree(self).collect())
+            fn min_spanning_tree(&self) -> Vec<Element<N, E>> {
+                algo::min_spanning_tree(self).collect()
             }
-            fn min_spanning_tree_prim(&self) -> ElementList<N, E> {
-                Parts(algo::min_spanning_tree_prim(self).collect())
+            fn min_spanning_tree_prim(&self) -> Vec<Element<N, E>> {
+                algo::min_spanning_tree_prim(self).collect()
             }
-            fn from_elements(elements: ElementList<N, E>) -> Self {
-                FromElements::from_elements(elements.0)
+            fn from_elements(elements: Vec<Element<N, E>>) -> Self {
+                FromElements::from_elements(elements)
             }
         }
     )*};
 }
 elements!(graph::Graph stable_graph::StableGraph);
-
-/// `StableGraph::<(), (), Undirected, usize>::from_elements`.
-///
-/// By hand: generic-data.
-#[cfg_attr(blood, blood::visible)]
-pub fn stable_un_graph_usize_from_elements(nodes: u64, edges: Vec<(u64, u64)>) -> crate::StableUnGraphUsize {
-    let nodes = (0..nodes).map(|_| Element::Node { weight: () });
-    let edges =
-        edges.into_iter().map(|(a, b)| Element::Edge { source: a as usize, target: b as usize, weight: () });
-    FromElements::from_elements(nodes.chain(edges))
-}
 
 #[cfg_attr(blood, blood::expose(data))]
 pub use upstream::dot::Config;
@@ -616,7 +563,7 @@ pub use upstream::dot::RankDir;
 pub trait WithDot {
     /// `format!("{:?}", Dot::with_config(graph, config))`.
     ///
-    /// By hand: debug-text.
+    /// By hand: functions-by-trait.
     fn dot_with_config(&self, config: Vec<Config>) -> String;
 }
 
@@ -638,7 +585,7 @@ dot! {
 
 /// `format!("{}", Dot::new(graph))`, for texts.
 ///
-/// By hand: debug-text.
+/// By hand: functions-by-trait.
 #[cfg_attr(blood, blood::visible)]
 pub fn dot_display(graph: &crate::TextGraph) -> String {
     Dot::new(graph).to_string()
@@ -694,11 +641,8 @@ pub fn get_graph6_representation(graph: &crate::UnGraph16) -> String {
     upstream::graph6::get_graph6_representation(graph)
 }
 
-/// By hand: types-of-rust.
-#[cfg_attr(blood, blood::visible)]
-pub fn from_graph6_representation(text: String) -> (usize, Vec<(u16, u16)>) {
-    upstream::graph6::from_graph6_representation(text)
-}
+#[cfg_attr(blood, blood::expose(with = [from_graph6_representation(Ix = u16)]))]
+pub use upstream::graph6::from_graph6_representation;
 
 /// What an `Acyclic` has besides.
 pub trait AcyclicByHand<N, E>: Sized {
@@ -710,8 +654,6 @@ pub trait AcyclicByHand<N, E>: Sized {
     fn add_node(&mut self, weight: N) -> NodeIndex;
     /// By hand: functions-by-trait.
     fn node_count(&self) -> usize;
-    /// By hand: opaque-results.
-    fn nodes_iter(&self) -> Vec<NodeIndex>;
     /// `get_position(a) < get_position(b)`.
     ///
     /// By hand: functions-by-trait.
@@ -733,9 +675,6 @@ macro_rules! acyclic {
             }
             fn node_count(&self) -> usize {
                 upstream::visit::NodeCount::node_count(self)
-            }
-            fn nodes_iter(&self) -> Vec<NodeIndex> {
-                self.nodes_iter().collect()
             }
             fn comes_before(&self, a: NodeIndex, b: NodeIndex) -> bool {
                 self.get_position(a) < self.get_position(b)

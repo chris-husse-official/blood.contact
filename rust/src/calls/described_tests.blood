@@ -1,0 +1,30 @@
+/// Closures about values of which serde knows the parts.
+namespace rust_tests.calls
+
+@derive(std.Serde)
+priv struct Port { priv name: str, priv number: u64 }
+
+test "a closure makes what serde writes" {
+    provide { rust.Rust } {
+        assert rust.written_of(2, { n => Port { name: "p$n", number: n * 10 } })? == "[{\"name\":\"p0\",\"number\":0},{\"name\":\"p1\",\"number\":10}]"
+    }
+}
+
+test "a closure gets what serde reads" {
+    provide { rust.Rust } {
+        let names: Vec<str> = []
+        assert rust.each_read<Port>("[{\"name\":\"a\",\"number\":1},{\"name\":\"b\",\"number\":2}]", { move port => names.push("${port.name}${port.number}") })? == 2
+        assert names == ["a1", "b2"]
+        let said = try { let _ = rust.each_read<Port>("[{}]", { move port => () })?; "nothing" } catch { rust.Message { message } => message }
+        assert said.contains("name")
+    }
+}
+
+test "a closure changes what serde reads and writes" {
+    provide { rust.Rust } {
+        let more: u64 = 5
+        let text = "{\"name\":\"a\",\"number\":1}"
+        assert rust.changed_text<Port>(text, { port => .Some(Port { number: port.number + more, name: port.name.clone() }) }) == .Some("{\"name\":\"a\",\"number\":6}")
+        assert rust.changed_text<Port>(text, { port => .None }) is .None
+    }
+}

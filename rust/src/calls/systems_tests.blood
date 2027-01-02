@@ -1,0 +1,30 @@
+/// Closures whose parameters a mark says, where only a marker of their trait has them.
+namespace rust_tests.calls_systems
+
+test "a closure gets what the mark says" {
+    provide { rust.Rust } {
+        let plant = rust.Plant.new("north")
+        plant.add_u32(move 40u32, { mut n => n += 1; n })
+        // What borrows from the plant is lent for the call, and what does not is given.
+        plant.add_plant_gauge_u64(move (), { mut _, mut gauge => gauge.heat() })
+        plant.add_plant_gauge_plant_note_u64(move "", { mut last, mut gauge, move reading =>
+            let is_same = reading.text() == "${gauge.name()} at ${gauge.heat()}" && last != reading.text()
+            last = reading.text().to_owned()
+            reading.release()
+            if is_same { 1 } else { 1000 }
+        })
+        // 41, as much again, and 1. Then 42, 125 and 1.
+        assert plant.run() == 83
+        assert plant.run() == 83 + 42 + 125 + 1
+        plant.release()
+    }
+}
+
+test "a marker with a borrow for any call" {
+    provide { rust.Rust } {
+        let (sum, words): (u32, Vec<str>) = (0, [])
+        assert rust.judged_u32("abcd", { n => sum += n }) == 0
+        assert rust.judged_u32_str_bool("a bb cc d", { n, word => words.push("$n$word"); word.len() == 2 }) == 2
+        assert sum == 6 && words == ["0a", "1bb", "2cc", "3d"]
+    }
+}

@@ -1,5 +1,4 @@
 use std::hash::{Hash, RandomState};
-use std::ops::RangeBounds;
 use std::vec;
 use upstream::map;
 pub use rayon::iter::{FromParallelIterator, IntoParallelIterator, ParallelExtend};
@@ -10,10 +9,15 @@ pub use std::ops::{Index, IndexMut};
 pub use upstream::map::raw_entry_v1::RawEntryApiV1;
 pub use upstream::map::MutableKeys;
 
+/// The other hasher of the crate's tests.
+#[cfg_attr(blood, blood::expose(methods = []))]
+pub type FnvHash = fnv::FnvBuildHasher;
+
 #[cfg_attr(blood, blood::expose(traits = [
     MutableKeys, IntoIterator, FromIterator, Extend, Index, IndexMut, RawEntryApiV1,
-    IntoParallelIterator, FromParallelIterator, ParallelExtend,
+    IntoParallelIterator, FromParallelIterator, ParallelExtend, PartialEq,
 ], with = [
+    eq(S2 = FnvHash), contains_key(Q = _), contains_key(Q = like),
     get_disjoint_mut(N = 0), get_disjoint_mut(N = 1), get_disjoint_mut(N = 2), get_disjoint_mut(N = 3),
     get_disjoint_mut(N = 4), get_disjoint_indices_mut(N = 0), get_disjoint_indices_mut(N = 1),
     get_disjoint_indices_mut(N = 2), get_disjoint_indices_mut(N = 3),
@@ -48,6 +52,11 @@ pub type IntoValues<K, V> = map::IntoValues<K, V>;
 pub type MapSplice<'a, K: Hash + Eq + Ord, V: PartialEq> =
     map::Splice<'a, vec::IntoIter<(K, V)>, K, V, RandomState>;
 
+/// The closure of an `extract_if` is in its type.
+#[cfg_attr(blood, blood::expose)]
+pub type MapExtractIf<'a, K: Hash + Eq + Ord, V: PartialEq> =
+    map::ExtractIf<'a, K, V, Box<dyn FnMut(&K, &mut V) -> bool + 'a>>;
+
 /// A slice has no size of its own: Blood has a borrow of one, or its box.
 #[cfg_attr(blood, blood::expose(traits = [Index, PartialEq]))]
 pub type MapSlice<'a, K: Hash + Eq + Ord, V: PartialEq> = &'a map::Slice<K, V>;
@@ -73,23 +82,4 @@ pub type IndexedEntry<'a, K: Hash + Eq + Ord, V: PartialEq> = map::IndexedEntry<
 #[cfg_attr(blood, blood::visible)]
 pub fn is_same_map_slice<K: Hash + Eq + Ord, V: PartialEq>(a: MapSlice<'_, K, V>, b: MapSlice<'_, K, V>) -> bool {
     std::ptr::eq(a, b)
-}
-
-/// By hand: other-instances.
-#[cfg_attr(blood, blood::visible)]
-pub fn map_eq_fnv<K: Hash + Eq + Ord, V: PartialEq>(a: &IndexMap<K, V>, b: &FnvMap<K, V>) -> bool {
-    a == b
-}
-
-/// Takes no more than `most`, and drops the iterator then.
-///
-/// By hand: closure-in-type.
-#[cfg_attr(blood, blood::visible)]
-pub fn map_extract_if<K: Hash + Eq + Ord, V: PartialEq>(
-    map: &mut IndexMap<K, V>,
-    range: impl RangeBounds<usize>,
-    most: usize,
-    pred: impl FnMut(&K, &mut V) -> bool,
-) -> Vec<(K, V)> {
-    map.extract_if(range, pred).take(most).collect()
 }

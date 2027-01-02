@@ -6,6 +6,8 @@ cd "$(dirname "$0")/../.."
 source omc/bin/requirements.sh
 requirements cargo rustup just git cc curl
 source omc/bin/blood.sh
+# The databases of compilers before the last two: 300 MB each.
+find target/e2e -mindepth 1 -maxdepth 1 -name 'blood-id-*' -printf '%T@ %p\n' 2> /dev/null | sort -rn | tail -n +3 | cut -d ' ' -f 2- | xargs -r -d '\n' rm -rf || true
 just rust
 cargo test --release --no-run --quiet
 just packages

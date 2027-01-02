@@ -13,7 +13,7 @@ priv fn ended(run: || -> ()) -> (str, str) needs { std.test.TrapChild, std.os.Li
 priv fn reads_what_is_not_there(texts: Vec<str>) needs { typst.Rust } fails { typst.Message } {
     let world = typst.World.new("main.typ", texts.clone(), { texts, move path => .Ok(std.bytes.of_str(texts[path.path.len()])) })?
     defer world.release()
-    let _ = typst.warnings(world)
+    match try typst.compile(world) { .Ok((document, _)) => document.release(), .Err(_) => () }
 }
 
 test "a trap in the closure that reads files" {
@@ -26,11 +26,11 @@ test "a trap in the closure that reads files" {
 priv fn a_round() needs { typst.Rust } fails { typst.Message } {
     let world = world_of([("main.typ", "#include \"part.typ\"\n#read(\"gone\")"), ("part.typ", "a part that is long enough for a buffer")])?
     defer world.release()
-    match try typst.compile(world) { .Ok(document) => document.release(), .Err(_) => () }
+    match try typst.compile(world) { .Ok((document, _)) => document.release(), .Err(_) => () }
     let good = alone("= Title\n#metadata(5) <n>")?
     defer good.release()
     match try typst.compile(good) {
-        .Ok(document) => {
+        .Ok((document, _)) => {
             defer document.release()
             let _ = try typst.query<u32>(document, good, "<n>", .Some("value"))
         }

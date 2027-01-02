@@ -6,12 +6,15 @@
 //! knows, for each of these is about the same type parameter. It is wrong for code that is kept, by a call for one
 //! type, and that runs in a call for another one: that would make a value of the wrong type.
 //!
+//! A type that is told apart is no such case, since its code is about one type of Blood: see [`crate::kinds::apart`].
+//!
 //! Code can only be kept, or handed to somebody who does not know what it is about, as a pointer to a function: in a
 //! `dyn`, or by itself. A signature need not show it, for a `static` can have it. But when the second run is about to
 //! generate code, every function is known with its types. So this follows all calls backwards from what makes such a
 //! value, and refuses the library if any function that it meets is one that has its address taken.
 
 use crate::erased;
+use crate::kinds::apart;
 use crate::import::{self, Culprit};
 use crate::reader::is_of_std;
 use crate::reasons;
@@ -130,12 +133,21 @@ fn says_which<'tcx>(tcx: TyCtxt<'tcx>, body: &Body<'tcx>) -> bool {
 
 /// Whether this is what makes a value of Blood, whichever type is wanted: see `Making` in [`erased::SOURCE`], and
 /// `EXPECTED` in `kinds/serde/bridge`.
-fn makes(tcx: TyCtxt<'_>, instance: Instance<'_>) -> bool {
+fn makes<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> bool {
     let item = instance.def_id();
-    let is_one = |of: DefId| erased::is_value(tcx, tcx.type_of(of).skip_binder());
-    item.is_local()
-        && tcx.opt_item_name(item).is_some_and(|name| ["default", "deserialize"].contains(&name.as_str()))
-        && tcx.trait_impl_of_assoc(item).is_some_and(is_one)
+    // What is told apart is the same type of Blood for all: see `crate::kinds::apart`.
+    let is_one = |of: DefId| {
+        let ty = tcx.type_of(of).instantiate(tcx, instance.args);
+        erased::is_value(tcx, ty) && erased::parameter(tcx, ty).is_none_or(|number| number < apart::FIRST)
+    };
+    // What a function of a trait of the crate asks that gets no value: see `kinds/own_trait/make.rs`.
+    let is_wanted = erased::is_added(tcx, item)
+        && tcx.opt_item_name(item).is_some_and(|name| name.as_str() == "wanted")
+        && instance.args.const_at(1).try_to_target_usize(tcx).is_none_or(|number| (number as usize) < apart::FIRST);
+    is_wanted
+        || item.is_local()
+            && tcx.opt_item_name(item).is_some_and(|name| ["default", "deserialize"].contains(&name.as_str()))
+            && tcx.trait_impl_of_assoc(item).is_some_and(is_one)
 }
 
 /// Who calls whom, among the functions that can have to do with a value of Blood.
@@ -193,10 +205,11 @@ impl<'tcx> Found<'tcx> {
         let needed = self.first_caller(tcx, kept.by).filter(|exposed| *exposed != name);
         let needed = needed.map(|exposed| format!(", and `{exposed}` needs that")).unwrap_or_default();
         format!(
-            "`{name}` takes the address of code that makes values of a type parameter, for a `dyn` or a pointer to a \
+            "`{name}` takes the address of code that makes values of a type parameter, or asks its type something, for a `dyn` or a pointer to a \
              function{needed}. Whoever has that can call it at another time or on another thread, when nobody says which type \
-             of Blood is wanted: all of them are one to Rust. Pass such code on by a type parameter of its own, `F: Fn(..)`, or \
-             make values of a type of Rust there"
+             of Blood is wanted: all of them are one to Rust. Pass such code on by a type parameter of its own, `F: Fn(..)`, \
+             make values of a type of Rust there, or mark the crate `#![blood::tells_types(16)]`, if the parameter is `'static`: then \
+             each of so many types of Blood is one of its own"
         )
     }
 

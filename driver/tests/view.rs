@@ -65,7 +65,7 @@ fn view_geom() {
         "skipped",
     ];
     assert_eq!(view.keys(), keys);
-    assert_eq!(view["schema_version"], Json::Number(10));
+    assert_eq!(view["schema_version"], Json::Number(33));
     assert_eq!(view["crate"].str(), "geom");
     assert!(view["rustc"].str().starts_with("rustc 1.95.0-nightly ("), "{:?}", view["rustc"]);
     assert_eq!(view["lib_digest"].str(), digest(&out.join("libblood_rust.a")));
@@ -81,7 +81,12 @@ fn view_geom() {
     let root = manifest_dir().join("..").canonicalize().unwrap();
     let ends: Vec<_> = sources.iter().map(|s| out.join(s).canonicalize().unwrap()).collect();
     let ends: Vec<_> = ends.iter().map(|s| s.strip_prefix(&root).unwrap().to_str().unwrap()).collect();
-    let want = ["conformance/Cargo.lock", "conformance/Cargo.toml", "conformance/geom/Cargo.toml", "rust/bridge/src/geom.rs"];
+    let want = [
+        "conformance/Cargo.lock",
+        "conformance/Cargo.toml",
+        "conformance/geom/Cargo.toml",
+        "rust/bridge/src/geom.rs",
+    ];
     assert_eq!(ends, want);
 }
 
@@ -103,13 +108,19 @@ fn expose_plainlib() {
     assert_eq!((moment["kind"].str(), &moment["size"]), ("inline", &Json::Number(16)));
 
     assert!(has_function(&view, "__blood_expose__Counter__add_all"));
-    assert_eq!(skipped(&view, "Counter::read"), "generic: pick its types in the mark, `with = [..]`, or expose it through a free function");
+    assert_eq!(
+        skipped(&view, "Counter::read_at"),
+        "generic: pick its types in the mark, `with = [..]`, or expose it through a free function"
+    );
     assert_eq!(view["functions"].find("name", "words")["result"]["kind"].str(), "stream");
     assert_eq!(skipped(&view, "Moment::reset"), "not in the list of `blood::expose`");
-    assert_eq!(view["skipped"].list().len(), 2);
+    // Those of the box that the driver has made for `impl Read` are no method that somebody has written.
+    assert!(has_function(&view, "__blood_expose__Counter__read"));
+    let own = view["skipped"].list().iter().filter(|s| !s["item"].str().starts_with("Rust.BoxRead::"));
+    assert_eq!(own.count(), 2);
     // What the list leaves out was the user's choice; the rest has to be said.
     let messages = stderr(&build);
-    let want = "`Counter::read`: generic: pick its types in the mark, `with = [..]`, or expose it through a free function";
+    let want = "`Counter::read_at`: generic: pick its types in the mark, `with = [..]`, or expose it through a free function";
     assert!(messages.contains(want), "no {want} in\n{messages}");
     assert!(!messages.contains("reset"), "{messages}");
 
@@ -138,7 +149,7 @@ fn expose_ropey() {
     let names: Vec<_> = view["functions"].list().iter().map(|f| f["name"].str()).collect();
     let rope = ["from_str", "len_chars", "len_lines", "insert", "char", "bytes", "chars", "lines", "chunks"];
     let slice = ["len_chars", "as_str", "chunks", "get_line"];
-    let iterators = ["next", "reversed", "prev", "next", "reversed", "prev", "next", "duplicate"];
+    let iterators = ["next", "reversed", "prev", "next", "reversed", "prev", "next", "duplicate", "to_debug"];
     let functions = ["slice", "remove", "text", "slice_text", "next_byte", "oracle_edit"];
     assert_eq!(names, [&rope[..], &slice, &iterators, &functions].concat());
     for (name, kind) in [("Rope", "object"), ("RopeSlice", "inline"), ("Bytes", "object"), ("Edit", "struct")]
@@ -179,6 +190,10 @@ fn expose_tiktoken() {
         ("oracle_encode", Json::Null),
         // From the `Display` of `DecodeKeyError`.
         ("to_string", Json::Null),
+        // From its `Error`.
+        ("causes", Json::Null),
+        // From its `Debug`.
+        ("to_debug", Json::Null),
     ];
     assert_eq!(view["functions"].list().len(), errors.len());
     for (name, error) in errors {
@@ -243,7 +258,7 @@ fn expose_without_a_list_accounts_for_every_method() {
     );
     assert_eq!(view["types"].find("name", "Duration")["kind"].str(), "inline");
     assert!(has_function(&view, "__blood_good__Duration__from_millis"));
-    assert_eq!(skipped(&view, "Duration::as_millis"), "the result `u128` cannot cross to Blood");
+    assert!(has_function(&view, "__blood_good__Duration__as_millis"));
     assert_eq!(
         skipped(&view, "Duration::from_weeks"),
         "unstable: it needs the feature `duration_constructors`"
@@ -289,6 +304,7 @@ fn methods_of_traits_in_the_view() {
         "Name__from_str",
         "Words__next",
         "Plain__to_string",
+        "Plain__to_debug",
         "Plain__default",
         "Own__next",
         "turned",
@@ -600,15 +616,25 @@ fn objects_with_public_fields_in_the_view() {
     for name in ["Half", "Holds", "Shared", "Inner"] {
         assert_eq!(view["types"].find("name", name)["kind"].str(), "object", "{name}");
     }
-    let half = skipped(&view, "Half");
-    assert!(half.contains("is an object") && half.contains("has a private field"), "{half}");
-    let holds = skipped(&view, "Holds");
-    assert!(holds.contains("holds a `Inner` (through `Holds.part`), which has a private field"), "{holds}");
     assert!(skipped(&view, "Shared").contains("(through `Shared::Text.0`), which is shared"));
+    let functions: Vec<_> = (view["functions"].list().iter())
+        .map(|f| format!("{}::{}", f["owner"].str(), f["name"].str()))
+        .collect();
+    let of_fields = [
+        "Half::name",
+        "Half::set_name",
+        "Holds::new",
+        "Holds::part",
+        "Holds::set_part",
+        "Holds::part_mut",
+        "Shared::variant",
+        "Shared::new_text",
+        "Shared::new_nothing",
+    ];
+    assert_eq!(functions, of_fields, "`Half` has a field that is not public, and no text can be changed in place");
     let items: Vec<_> = view["skipped"].list().iter().map(|s| s["item"].str()).collect();
-    // Its variants could cross one by one, if each part of them could.
-    assert!(skipped(&view, "Shared::variant").contains("in `Text`, which"));
-    assert_eq!(items, ["Half", "Holds", "Shared", "Shared::variant"], "nothing about `Inner`, which hides all it has");
+    // Its variants cross one by one: what is shared there as a copy.
+    assert_eq!(items, ["Shared"]);
 }
 
 /// The impl for a type that crosses as another one writes that other one.
@@ -762,6 +788,9 @@ fn borrowed_types_in_the_view() {
         ("public", &passed),
         ("grow", &none),
         ("text", &lent),
+        ("new", &lent),
+        ("t", &passed),
+        ("set_t", &none),
         ("both", &none),
         ("copied", &none),
     ];
@@ -1458,7 +1487,7 @@ fn source_whose_name_is_not_utf8() {
 /// Such methods are public for the crate's own macros and tests, not for its users.
 #[test]
 fn hidden_methods_are_skipped_unless_listed() {
-    let hidden = "the crate hides it from its documentation";
+    let hidden = "the crate hides it from its documentation: `methods = [.., name]` has it beside the others";
     let dir = fresh_dir("hidden");
     write_crate(
         &dir,
@@ -1467,7 +1496,7 @@ fn hidden_methods_are_skipped_unless_listed() {
         &[(
             "src/lib.rs",
             "pub struct T(u8);
-             impl T { pub fn a(&self) {} #[doc(hidden)] pub fn b(&self) {} }
+             impl T { pub fn a(&self) {} #[doc(hidden)] pub fn b(&self) {} pub unsafe fn d(&self) {} }
              #[doc(hidden)] impl T { pub fn c(&self) {} }",
         )],
     );
@@ -1476,9 +1505,40 @@ fn hidden_methods_are_skipped_unless_listed() {
     let view = view_of(&write_crate(&dir, "all", library, &[("src/lib.rs", all)]), &dir);
     assert_eq!(view["functions"].list().len(), 1);
     assert_eq!((skipped(&view, "T::b"), skipped(&view, "T::c")), (hidden, hidden));
+    assert!(skipped(&view, "T::d").starts_with("unsafe to call"), "{}", skipped(&view, "T::d"));
+    let beside = "#[blood::expose(methods = [.., b, d])] pub use library::T;";
+    let view = view_of(&write_crate(&dir, "beside", library, &[("src/lib.rs", beside)]), &dir);
+    let names: Vec<_> = view["functions"].list().iter().map(|f| f["name"].str()).collect();
+    assert_eq!((names, skipped(&view, "T::c")), (vec!["a", "b", "d"], hidden));
+    assert_eq!(view["functions"].find("name", "d")["unsafe"], Json::parse("true"));
     let listed = "#[blood::expose(methods = [b])] pub use library::T;";
     let view = view_of(&write_crate(&dir, "listed", library, &[("src/lib.rs", listed)]), &dir);
     assert!(has_function(&view, "__blood_listed__T__b"));
+}
+
+/// Blood and the linker have no names with other letters, so each of those is its number.
+#[test]
+fn names_with_other_letters() {
+    let view = compiled("#[blood::visible] pub struct Größe { v: Vec<u8> } impl Größe { pub fn über(&self, maß: u8) {} }");
+    assert!(has_function(&view, "__blood_good__Gr_f6_df_e__ufc_ber"));
+    let function = view["functions"].find("name", "ufc_ber");
+    assert_eq!((function["owner"].str(), function["params"].list()[1]["name"].str()), ("Gr_f6_df_e", "ma_df"));
+}
+
+/// No constant is left out without a word, of the type or of a trait that the mark names.
+#[test]
+fn every_constant_is_there_or_skipped() {
+    let view = compiled(
+        "pub struct Hidden;
+         pub trait Mark { const MARK: u8; const SIGN: Hidden; }
+         impl Mark for std::sync::Once { const MARK: u8 = 1; const SIGN: Hidden = Hidden; }
+         #[blood::expose(traits = [Mark])] pub use std::sync::Once;
+         #[blood::expose(methods = [as_millis, MAX])] pub use std::time::Duration;",
+    );
+    assert!(has_function(&view, "__blood_good__Once__MARK"));
+    assert!(skipped(&view, "Once::SIGN").contains("its type `Hidden`"), "{}", skipped(&view, "Once::SIGN"));
+    assert!(has_function(&view, "__blood_good__Duration__MAX"));
+    assert!(skipped(&view, "Duration::ZERO").contains("not in the list"), "{}", skipped(&view, "Duration::ZERO"));
 }
 
 /// Looking at a type that turns out to be no data leaves nothing behind for the wrappers or for Blood.
@@ -1490,7 +1550,7 @@ fn what_is_no_data_leaves_nothing() {
          #[blood::visible] pub struct Table { pub rows: Rows, pub marks: HashSet<Mark>, pub hidden: Hidden }
          #[blood::visible] pub struct Marks { pub all: HashSet<Mark>, pub weights: HashSet<Weight> }
          #[blood::visible] #[derive(Hash, PartialEq, Eq)] pub struct Mark(pub Vec<u8>);
-         #[blood::visible] pub struct Weight { pub mark: Mark, pub grams: f64 }
+         #[blood::visible] pub struct Weight { pub mark: Mark, pub grams: Option<[u8; 2]> }
          impl std::hash::Hash for Weight { fn hash<H: std::hash::Hasher>(&self, _: &mut H) {} }
          impl PartialEq for Weight { fn eq(&self, _: &Weight) -> bool { true } }
          impl Eq for Weight {}
@@ -1507,6 +1567,30 @@ fn what_is_no_data_leaves_nothing() {
     );
     assert_eq!(view["types"].find("name", "Table")["kind"].str(), "object");
     assert_eq!(view["types"].find("name", "Marks")["kind"].str(), "object");
-    // Blood could not look a number with a fraction up.
+    // Blood could not look an array inside of an `Option` up.
     assert!(!view["types"].find("name", "Weight").keys().contains(&"key"));
+}
+
+/// Blood makes a variant of an enum that is an object where everybody in Rust could.
+#[test]
+fn variants_that_can_be_made() {
+    let view = compiled(
+        "#[blood::visible] pub struct Obj(Vec<u8>);
+         #[blood::visible] pub enum Open<'a> { Nothing, OneObj(Obj), Two { left: &'a str, right: u8 }, #[non_exhaustive] More(Obj), #[doc(hidden)] Inner(Obj) }
+         #[blood::visible] pub enum Ends { Of(Obj) }
+         impl Drop for Ends { fn drop(&mut self) {} }
+         #[blood::visible] pub enum Own { Of(Obj) }
+         impl Own { pub fn new_of(x: u8) -> Own { Own::Of(Obj(vec![x])) } }",
+    );
+    let made = |of: &str| -> Vec<String> {
+        let all = view["functions"].list().iter().filter(|f| f["owner"] == Json::String(of.into()));
+        all.map(|f| f["name"].str().to_string()).filter(|name| name.starts_with("new_")).collect()
+    };
+    assert_eq!(made("Open"), ["new_nothing", "new_one_obj", "new_two"]);
+    assert!(made("Ends").is_empty());
+    let why = view["skipped"].find("item", "Ends::variant")["reason"].str();
+    assert!(why.contains("nothing can be moved out of it"), "{why}");
+    let own = view["functions"].list().iter().find(|f| f["name"].str() == "new_of").unwrap();
+    assert_eq!(own["params"].list().len(), 1);
+    assert_eq!(own["params"].list()[0]["type"], Json::parse(r#"{"kind": "u8"}"#));
 }

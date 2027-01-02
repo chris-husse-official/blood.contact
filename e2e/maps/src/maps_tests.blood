@@ -50,9 +50,16 @@ test "entries" {
     }
 }
 
-/// The words of a set are parts/// The words of a set are parts of the text, so they outlive the set and what it was walked with.
+/// The different words of the text, in the order in which they come.
+priv fn words_of(text: str) -> indexmap.Words from text needs { indexmap.Rust } {
+    let all = indexmap.Words.new()
+    for word in std.text.split_views(text, " ") { let _ = all.insert(word) }
+    all
+}
+
+/// The words of a set are parts of the text, so they outlive the set and what it was walked with.
 fn longest(text: str) -> view str needs { indexmap.Rust } {
-    let all = indexmap.words(text)
+    let all = words_of(text)
     let best: view str = ""
     for word in all.iter() { if word.len() > best.len() { best = word } }
     all.release()
@@ -63,7 +70,7 @@ test "words" {
     provide { indexmap.Rust } {
         let text = "the cat and the other cat"
         assert longest(text) == "other"
-        let all = indexmap.words(text)
+        let all = words_of(text)
         defer all.release()
         assert all.len() == 4 && all.get_index(1) is .Some(word) && word == "cat" && all.get_index(4) is .None
         let first = all.first() ?? ""

@@ -180,3 +180,8 @@ test "tests::now_works" { provide { jiff.Rust } {
     defer zdt.release()
     let _ = zdt.to_string()
 } }
+
+test "src/lib.rs - (line 295)" { provide { jiff.Rust } {
+    let now = jiff.Timestamp.now()
+    let _ = "${now.as_nanosecond()}"
+} }

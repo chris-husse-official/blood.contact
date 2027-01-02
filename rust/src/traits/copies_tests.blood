@@ -1,0 +1,40 @@
+/// `clone_from`: a copy into a place that is there.
+namespace rust_tests.traits
+
+test "a copy into an object ends what was there, once" {
+    provide { rust.Rust } {
+        let count = rust.TraitPartCount.new()
+        let (from, to) = (count.shelf(3), count.shelf(5))
+        assert count.get() == 8
+        to.clone_from(from)
+        assert count.get() == 6 && to.len() == 3 && from.len() == 3 && to.copied_into() == 1
+        from.release()
+        assert count.get() == 3
+        to.release()
+        assert count.get() == 0
+        count.release()
+    }
+}
+
+test "a copy into a container of values of Blood" {
+    provide { rust.Rust } {
+        let (from, to) = (rust.TraitRow.new<str>(), rust.TraitRow.new<str>())
+        from.push_back("a")
+        for text in ["b", "c", "d"] { to.push_back(text.clone()) }
+        to.clone_from(from)
+        from.release()
+        assert to.len() == 1 && to.to_debug() == "[a]"
+        to.release()
+    }
+}
+
+test "a copy of what borrows" {
+    provide { rust.Rust } {
+        let (one, two) = ("one".clone(), "two".clone())
+        let (from, to) = (rust.TraitLabel.new(one), rust.TraitLabel.new(two))
+        to.clone_from(from)
+        from.release()
+        assert to.text() == "one"
+        to.release()
+    }
+}

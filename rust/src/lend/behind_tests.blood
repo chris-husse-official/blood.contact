@@ -1,0 +1,50 @@
+/// Methods of what a type derefs to.
+namespace rust_tests.lend
+
+test "a list behind a type has its methods there" {
+    provide { rust.Rust } {
+        let row = rust.BeadRow<str>.new()
+        for text in ["red", "green", "blue"] { row.push(text.clone()) }
+        assert row.len() == 3 && row.first() == .Some("red") && row.get(2) == .Some("blue") && row.get(3) is .None
+        row.swap(0, 2)
+        assert row.contains("green") && !row.contains("pink") && !row.is_empty()
+        if row.last_mut() is .Some(place) { assert place.replace("pink") == "red" }
+        let texts: Vec<str> = []
+        for text in row.iter() { texts.push(text.to_owned()) }
+        assert texts == ["blue", "green", "pink"]
+        let (left, right) = row.split_at(1)
+        assert left.len() == 1 && right.len() == 2
+        assert row.pop() == .Some("pink") && row.len() == 2
+        row.release()
+    }
+}
+
+test "an object behind a type has its methods there" {
+    provide { rust.Rust } {
+        let (name, other) = ("moon".clone(), "sun".clone())
+        let clasp = rust.NecklaceClasp.of(name)
+        assert clasp.name() == "moon" && clasp.turn(2) == 2 && clasp.turn(3) == 5 && clasp.turns() == 5
+        clasp.rename(other)
+        assert clasp.name() == "sun"
+        clasp.release()
+    }
+}
+
+test "what is shared has the methods that take it as it is" {
+    provide { rust.Rust } {
+        let desk = rust.Ferry.shared("window", 1)
+        assert desk.label() == "window" && desk.sharers() == 1 && desk.deref().cabins() == 1
+        let .Some(cabin) = desk.duplicate().take() else { assert false; return }
+        assert desk.sharers() == 2 && desk.deref().cabins() == 0 && cabin.ferry().deref().cabins() == 0
+        // The one that is given away ends in Rust, too.
+        if desk.duplicate().take() is .Some(other) { other.release(); assert false }
+        assert desk.sharers() == 2
+        cabin.release()
+        assert desk.sharers() == 1 && desk.deref().cabins() == 1
+        let .Some(later) = desk.duplicate().take_later() else { assert false; return }
+        assert desk.sharers() == 2
+        later.release()
+        assert desk.sharers() == 1
+        desk.release()
+    }
+}

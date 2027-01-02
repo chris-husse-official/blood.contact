@@ -1,0 +1,207 @@
+/// `async` functions of Rust that are started, and whose result borrows from what they were given.
+namespace rust_tests.waits_borrows
+
+priv fn vault() -> rust.Vault needs { rust.Rust } { rust.Vault.new(["one", "two", "three"]) }
+
+test "an operation gives what borrows from its object" {
+    provide { rust.Rust } {
+        let gate = rust.Gate.new()
+        defer rust.Gate.release(move gate)
+        let v = vault()
+        {
+            let asked = [v.start_key(gate, i) for i in [0u64, 2, 9]]
+            let early = v.start_key_early(gate, 1)
+            let none = v.start_key_early(gate, 7)
+            gate.open()
+            let names: Vec<str> = []
+            for one in move asked {
+                if one.wait() is .Some(key) { names.push(key.item().name().to_owned()); key.release() } else { names.push("none") }
+            }
+            assert names == ["one", "three", "none"]
+            let key = match try early.wait() { .Ok(key) => key, .Err(_) => { assert false } }
+            assert key.item().name() == "two" && v.out() == 1
+            key.release()
+            match try none.wait() {
+                .Ok(key) => { key.release(); assert false }
+                .Err(e) => { assert e.message == "no item 7" }
+            }
+        }
+        assert v.out() == 0
+        v.release()
+    }
+}
+
+test "an operation that is cancelled drops what borrows" {
+    provide { rust.Rust } {
+        let (shut, open) = (rust.Gate.new(), rust.Gate.new())
+        open.open()
+        let v = vault()
+        v.start_key_early(shut, 0).cancel()
+        assert v.out() == 0
+        let done = v.start_key_early(open, 0)
+        while !done.wait_timeout(std.time.seconds(3600)) {}
+        assert v.out() == 1
+        done.cancel()
+        assert v.out() == 0
+        v.release()
+        shut.release()
+        open.release()
+    }
+}
+
+test "an operation gives a text and an object that stay in Rust" {
+    provide { rust.Rust } {
+        let gate = rust.Gate.new()
+        defer rust.Gate.release(move gate)
+        let v = vault()
+        defer rust.Vault.release(move v)
+        let (name, item, none) = (v.start_name(gate, 2), v.start_item(gate, 1), v.start_item(gate, 3))
+        gate.open()
+        let text = name.wait()
+        let (item, none) = (item.wait(), none.wait())
+        assert item is .Some(item) && item.name() == "two" && none is .None
+        assert text == "three"
+    }
+}
+
+test "an operation gives a part to change" {
+    provide { rust.Rust } {
+        let gate = rust.Gate.new()
+        defer rust.Gate.release(move gate)
+        let v = vault()
+        defer rust.Vault.release(move v)
+        v.start_item_mut(gate, 0).cancel()
+        {
+            let asked = v.start_item_mut(gate, 0)
+            gate.open()
+            let .Some(item) = asked.wait() else { assert false }
+            item.rename("four")
+            item.release()
+        }
+        assert v.name(gate, 0) == "four"
+    }
+}
+
+test "an operation is given what borrows" {
+    provide { rust.Rust } {
+        let gate = rust.Gate.new()
+        defer rust.Gate.release(move gate)
+        let v = vault()
+        defer rust.Vault.release(move v)
+        let .Some(key) = ({ gate.open(); v.key(gate, 0) }) else { assert false }
+        let item = { let later = key.start_item_later(gate); later.wait() }
+        let (key, name) = key.start_advance(gate).wait()
+        assert name is .Some("two") && key.item().name() == "two"
+        let shut = rust.Gate.new()
+        let key = key.start_advance(shut).cancel()
+        shut.release()
+        let .Some(next) = key.start_next(gate).wait() else { assert false }
+        assert v.out() == 1 && item.name() == "one"
+        next.release()
+        assert v.out() == 0
+    }
+}
+
+test "an operation gives a part of a text or a list" {
+    provide { rust.Rust } {
+        let gate = rust.Gate.new()
+        defer rust.Gate.release(move gate)
+        let text = "first second"
+        let numbers: Vec<u64> = [1, 2, 3]
+        let changed: Vec<u64> = [3, 1, 2]
+        let word = rust.start_first_word_later(gate, text)
+        let (longer, none) = (rust.start_longer_later(gate, "ab", .Some(text)), rust.start_longer_later(gate, text, .None))
+        let rest = rust.start_rest_later(gate, numbers)
+        let label = rust.vault_label(text)
+        let of_label = rust.start_label_later(gate, label, rust.vault_label("other"))
+        gate.open()
+        let (longer, none) = (longer.wait(), none.wait())
+        assert word.wait() == "first" && longer is .Some("first second") && none is .None
+        assert rest.wait() == [2u64, 3]
+        assert of_label.wait() == ("first second", 5)
+        // This one can only be waited for.
+        assert rust.sorted_later(gate, mut changed) == [1u64, 2, 3] && changed == [1u64, 2, 3]
+    }
+}
+
+test "an operation gives a value that stays in Rust" {
+    provide { rust.Rust } {
+        let gate = rust.Gate.new()
+        defer rust.Gate.release(move gate)
+        let values: Vec<str> = ["a text that is too long to be kept in place", "b"]
+        let shelf = rust.LateShelf.new(move values)
+        defer rust.LateShelf.release(move shelf)
+        let (a, none) = (shelf.start_get(gate, 0), shelf.start_get(gate, 2))
+        gate.open()
+        let (a, none) = (a.wait(), none.wait())
+        assert a is .Some(x) && x == "a text that is too long to be kept in place" && none is .None
+    }
+}
+
+test "an operation has the value that its function looks at" {
+    provide { rust.Rust } {
+        let (shut, open) = (rust.Gate.new(), rust.Gate.new())
+        defer rust.Gate.release(move shut)
+        defer rust.Gate.release(move open)
+        let values: Vec<(str, [u64; 12])> = [("a text that is too long to be kept in place", [1; 12]), ("b", [2; 12])]
+        let shelf = rust.LateShelf.new(move values)
+        defer rust.LateShelf.release(move shelf)
+        open.open()
+        {
+            let key = ("a text that is too long to be kept in place", [1u64; 12])
+            let (found, lost) = (shelf.start_find(open, key.clone()), shelf.start_find(open, ("another that is too long to be kept in place", [3u64; 12])))
+            shelf.start_find(shut, move key).cancel()
+            assert found.wait() is .Ok(one) && one.0 == "a text that is too long to be kept in place"
+            assert lost.wait() is .Err(one) && one == ("another that is too long to be kept in place", [3u64; 12])
+        }
+    }
+}
+
+/// Every one that is there counts.
+struct LateCounted { priv alive: std.sync.Shared<std.sync.Atomic<u64>>, priv number: u64 }
+
+priv fn late_counted(alive: std.sync.Shared<std.sync.Atomic<u64>>, number: u64) -> LateCounted {
+    std.sync.Shared.with(alive, { a => std.sync.Atomic.fetch_add(a, 1, .Relaxed) })
+    LateCounted { alive: std.sync.Shared.share(alive), number }
+}
+
+impl std.Ends for LateCounted {
+    fn end(move x: Self) {
+        let LateCounted { alive, number: _ } = move x
+        std.sync.Shared.with(alive, { a => std.sync.Atomic.fetch_sub(a, 1, .Relaxed) })
+        std.sync.Shared.release_atomic(move alive)
+    }
+    fn copied(x: Self) -> Option<LateCounted> { .Some(std.Duplicate.duplicate(x)) }
+}
+impl std.Duplicate for LateCounted { fn duplicate(x: Self) -> LateCounted { late_counted(x.alive, x.number) } }
+impl std.Eq for LateCounted { fn eq(a: Self, b: Self) -> bool { a.number == b.number } }
+
+priv fn late_alive(alive: std.sync.Shared<std.sync.Atomic<u64>>) -> u64 { std.sync.Shared.with(alive, { a => std.sync.Atomic.load(a, .Relaxed) }) }
+
+test "what an operation was given ends once" {
+    provide { rust.Rust } {
+        let (shut, open) = (rust.Gate.new(), rust.Gate.new())
+        defer rust.Gate.release(move shut)
+        defer rust.Gate.release(move open)
+        open.open()
+        let alive = std.sync.Shared.new_atomic<u64>(0)
+        let values: Vec<LateCounted> = []
+        values.push(late_counted(alive, 1))
+        let shelf = rust.LateShelf.new(move values)
+        assert late_alive(alive) == 1
+        let waiting = shelf.start_find(shut, late_counted(alive, 1))
+        assert late_alive(alive) == 2
+        waiting.cancel()
+        assert late_alive(alive) == 1
+        for number in [1u64, 2] {
+            match shelf.start_find(open, late_counted(alive, number)).wait() {
+                .Ok(one) => { assert one.number == 1 && number == 1 }
+                .Err(lost) => { assert lost.number == 2; std.Ends.end(move lost) }
+            }
+            assert late_alive(alive) == 1
+        }
+        shelf.release()
+        assert late_alive(alive) == 0
+        std.sync.Shared.release_atomic(move alive)
+    }
+}

@@ -74,18 +74,79 @@ fn functions_of_other_crates_and_of_this_one() {
     assert_eq!(view["values"]["describe"].str(), "__blood_formats__0describe");
 }
 
+/// With the real serde, which the wrappers of what crosses are made of.
+fn view(source: &str) -> Json {
+    let dir = fresh_dir("values");
+    let source = format!("use serde::{{Serialize, de::DeserializeOwned}};\n{source}");
+    let krate = write_crate(&dir, "values", "serde = { version = \"1.0.228\", features = [\"derive\"] }", &[("src/lib.rs", &source)]);
+    with_known_versions(&krate);
+    let out = blood_build_in(Path::new(CARGO_BLOOD), &krate, &dir).env("CARGO_NET_OFFLINE", "true").output().unwrap();
+    assert!(out.status.success(), "{source}\n{}", stderr(&out));
+    read_view(&dir.join("out"))
+}
+
+/// The versions of the conformance crates, so that nothing has to be fetched.
+fn with_known_versions(krate: &Path) {
+    let lock = Path::new(env!("CARGO_MANIFEST_DIR")).join("../conformance/Cargo.lock");
+    std::fs::copy(lock, krate.join("Cargo.lock")).unwrap();
+}
+
+/// What `T` of the function `name` needs.
+fn needs(view: &Json, name: &str) -> Json {
+    view["functions"].find("name", name)["elements"].find("name", "T")["needs"].clone()
+}
+
+/// With more in its bounds, or inside of something, a value is one that Rust holds and asks Blood about, as in a container.
+#[test]
+fn values_with_more_than_serde() {
+    let view = view(
+        "#[blood::visible] pub fn made<T: Serialize + Default>() -> T { T::default() }
+         #[blood::visible] pub fn said<T: Serialize + std::fmt::Display>(x: &T) -> String { x.to_string() }
+         #[blood::visible] pub fn changed<T: Serialize>(x: &mut [T]) { x.reverse() }
+         #[blood::visible] pub fn options<T: Serialize>(x: Vec<Option<T>>) -> usize { x.len() }
+         #[blood::visible] pub fn rows<T: DeserializeOwned>() -> Vec<Vec<T>> { Vec::new() }
+         #[blood::visible] pub fn pair<T: Serialize>(x: (T, u8)) -> u8 { x.1 }
+         #[blood::visible] pub fn plain<T: Serialize + Clone + std::fmt::Debug>(x: &T, _: Vec<T>) -> Option<(u8, T)> { Some((1, x.clone())) }",
+    );
+    let all = |names: &str| Json::parse(names);
+    assert_eq!(needs(&view, "made"), all(r#"["default", "write"]"#));
+    assert_eq!(needs(&view, "said"), all(r#"["show", "write"]"#));
+    for name in ["changed", "options", "pair"] {
+        assert_eq!(needs(&view, name), all(r#"["write"]"#), "{name}");
+    }
+    assert_eq!(needs(&view, "rows"), all(r#"["read"]"#));
+    // The faster way, for as long as it is enough.
+    assert_eq!(view["functions"].find("name", "plain")["generics"].list().len(), 1);
+}
+
+/// A type of Rust has serde by itself. The mark says for which there is a function.
+#[test]
+fn types_of_rust_for_serde() {
+    let view = view(
+        "pub struct Form<F>(pub String, F);
+         impl<F> Form<F> {
+             pub fn add<T: Serialize>(&mut self, _: &T) {}
+             pub fn read<T: DeserializeOwned>(&self) -> T { loop {} }
+         }
+         #[blood::visible] #[derive(Serialize, serde::Deserialize)] pub struct Key(u32);
+         #[blood::expose(with = [add(T = _), add(T = Key), read(T = Key)])] pub type Page = Form<u8>;",
+    );
+    let of = |name: &str| view["functions"].find("name", name).clone();
+    let key = r#"{"kind": "named", "name": "Key"}"#;
+    assert_eq!(of("add")["generics"].list().len(), 1);
+    let lent = format!(r#"{{"kind": "ref", "mut": false, "to": {key}}}"#);
+    assert_eq!(of("add_key")["params"].list()[1]["type"], Json::parse(&lent));
+    assert_eq!(of("read")["result"], Json::parse(key));
+}
+
 #[test]
 fn what_a_blood_value_has_not() {
-    refused(
-        "#[blood::visible] pub fn f<T: Serialize + Default>() -> T { T::default() }",
-        &["`f` cannot be exposed", "`T` needs `Default`", "a Blood value has only what serde needs"],
-    );
     refused(
         "#[blood::visible] pub fn f<T: Serialize + Iterator<Item = u8>>(_x: T) {}",
         &["`T` needs `Iterator`"],
     );
     refused(
-        "#[blood::visible] pub fn f<T: Serialize + Default, U>(_x: T, _y: U) {}",
+        "#[blood::visible] pub fn f<T: Serialize + Iterator, U>(_x: T, _y: U) {}",
         &["`U` has neither `Serialize` nor `Deserialize`"],
     );
     refused(
@@ -94,32 +155,18 @@ fn what_a_blood_value_has_not() {
     );
 }
 
-const HOLDS: &str = "holds a `T`: a value of Blood's own stands alone";
-
 #[test]
 fn where_a_blood_value_cannot_stand() {
     refused(
-        "#[blood::visible] pub fn f<T: Serialize>(_x: &mut T) {}",
-        &["`_x` has the type `&mut T`", "would change a copy"],
+        "#[blood::visible] pub fn f<T: Serialize>(_x: &mut (T, u8)) {}",
+        &["`_x` has the type `&mut (T, u8)`", "would change a copy"],
     );
-    refused("#[blood::visible] pub fn f<T: Serialize>(_x: &mut [T]) {}", &["would change a copy"]);
-    refused("#[blood::visible] pub fn f<T: Serialize>(x: &[T]) -> &[T] { x }", &["is a borrow of a copy"]);
-    refused("#[blood::visible] pub fn f<T: Serialize>(_x: Vec<Option<T>>) {}", &["`_x` has the type", HOLDS]);
-    refused(
-        "#[blood::visible] pub fn f<T: DeserializeOwned>() -> Vec<Vec<T>> { todo!() }",
-        &["the result `Vec<Vec<T>>`", HOLDS],
-    );
-    refused(
-        "#[blood::visible] pub fn f<T: Serialize>(x: &T) -> &T { x }",
-        &["the result `&T`", "is a borrow of a copy"],
-    );
+    refused("#[blood::visible] pub fn f<T: Serialize>(x: &mut T) -> &mut T { x }", &["`f`", "borrows from `x`"]);
+    refused("#[blood::visible] pub fn f<T: Serialize>(x: &mut [T]) -> &mut [T] { x }", &["whose values Rust only has during the call"]);
+    refused("#[blood::visible] pub fn f<T: Serialize>(x: Option<&T>) -> Option<&T> { x }", &["`f` cannot be exposed", "borrows from `x`"]);
     refused(
         "#[blood::visible] pub fn f<T: DeserializeOwned + 'static>() -> &'static (T, u8) { loop {} }",
-        &["the result `&'static (T, u8)`", "is a borrow of a copy"],
-    );
-    refused(
-        "#[blood::visible] pub fn f<T: Serialize>(_x: (T, u8)) {}",
-        &["`_x` has the type `(T, u8)`", HOLDS],
+        &["the result `&'static (T, u8)`"],
     );
 }
 
@@ -147,7 +194,7 @@ fn a_type_that_is_written_and_read() {
     let cache = view["types"].find("name", "Cache");
     assert_eq!(
         cache["elements"],
-        Json::parse(r#"[{"name": "T", "needs": ["read", "write"], "exact": true}]"#)
+        Json::parse(r#"[{"name": "T", "needs": ["read", "write"], "made": true, "exact": true}]"#)
     );
     let find = |name: &str| view["functions"].find("name", name).clone();
     assert_eq!(find("save_elsewhere")["elements"], cache["elements"]);
@@ -225,9 +272,7 @@ fn readers_that_are_kept() {
     let dir = fresh_dir("keeps");
     let dependencies = "serde = { version = \"1.0.228\", features = [\"derive\"] }\nserde_json = \"1.0.145\"";
     let krate = write_crate(&dir, "keeps", dependencies, &[("src/lib.rs", source)]);
-    // The versions of the conformance crates, which are mostly there already.
-    let lock = Path::new(env!("CARGO_MANIFEST_DIR")).join("../conformance/Cargo.lock");
-    std::fs::copy(lock, krate.join("Cargo.lock")).unwrap();
+    with_known_versions(&krate);
     let out = blood_build_in(Path::new(CARGO_BLOOD), &krate, &dir)
         .output()
         .unwrap();
@@ -282,18 +327,15 @@ fn closures_that_get_what_serde_makes() {
 /// A closure can stand beside a value of any type, but cannot be about one.
 #[test]
 fn closures_and_values() {
-    refused(
-        "#[blood::visible] pub fn f<T: Serialize>(x: &T, g: impl Fn(T)) {}",
-        &["the closure `g` has `T` in its type", "the caller chooses"],
-    );
-    refused(
-        "#[blood::visible] pub fn f<T: DeserializeOwned>(g: impl Fn(&str) -> Option<T>) -> u8 { 0 }",
-        &["the closure `g` has `Option<T>` in its type", "the caller chooses"],
-    );
+    // Such a value crosses as itself, and not as words and a text.
+    for signature in ["pub fn f<T: Serialize>(x: &T, g: impl Fn(T))", "pub fn f<T: DeserializeOwned>(x: &T, g: &dyn Fn(&str) -> Option<T>)"] {
+        let view = view(&format!("#[blood::visible] {signature} {{}}"));
+        assert_eq!(view["functions"].find("name", "f")["elements"].list()[0]["name"].str(), "T", "{signature}");
+    }
     // This one has only the fault that is asked for, so the closure beside the value is none.
     refused(
         "#[blood::visible] pub fn f<T: Serialize>(x: &T, g: impl Fn(u8)) {}
-         #[blood::visible] pub fn h(x: i128) {}",
+         #[blood::visible] pub fn h(x: *const str) {}",
         &["`h` cannot be exposed"],
     );
 }
