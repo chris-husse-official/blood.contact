@@ -108,10 +108,14 @@ def _crates(row: Rows, _: list[Row]) -> tuple[Row, str]:
 
 
 def _small_calls(_: Rows, rows: list[Row]) -> tuple[Row, str]:
+    dearest = max(rows, key=lambda row: row.blood - row.rust)
+    if dearest.blood - dearest.rust >= 10:
+        raise SiteError(f"{FILE}: `{dearest.name}` takes {_shown(dearest.blood - dearest.rust, dearest.unit)} more than in Rust, and the page begins with \"a small call costs a few ns more\". "
+                        "That is no longer so: write it anew in landing_page/app/ex_hero.blood, and then this limit")
     worst = min(rows, key=lambda row: row.share)
     if worst.blood <= worst.rust:
         raise SiteError("the sentence about the worst small call says how much more it takes, and none takes more than in Rust. Write another one in landing_page/tools/speed.py")
-    return worst, f"of Rust’s speed in the worst small call. that is {_shown(worst.blood - worst.rust, worst.unit)} more."
+    return worst, f"of Rust’s speed in the worst of these small calls. that is {_shown(worst.blood - worst.rust, worst.unit)} more."
 
 
 def _data(row: Rows, _: list[Row]) -> tuple[Row, str]:

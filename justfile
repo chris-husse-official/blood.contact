@@ -139,11 +139,16 @@ site:
       | tar -c --null -T - | tar -x -C "$made/copy"
     built() {
         local begin=$SECONDS
-        BLOOD_CACHE_DIR=$made/cache-$1 BLOOD_RUSTC_CACHE="" RUSTC_WRAPPER="" "$2/landing_page/build.sh" > "$made/log-$1" 2>&1 || { echo "site: build $1 FAILED:"; cat "$made/log-$1"; return 1; }
+        BLOOD_CACHE_DIR=$made/cache-$1 BLOOD_RUSTC_CACHE="" RUSTC_WRAPPER="" "$2/landing_page/build.sh" > "$made/log-$1" 2>&1 || { echo "site: build $1 FAILED"; return 1; }
         echo "site: build $1 took $((SECONDS - begin)) s"
     }
     built 1 "$PWD" & first=$!; built 2 "$made/copy" & second=$!
-    ok=1; wait $first || ok=0; wait $second || ok=0; ((ok))
+    failed=(); wait $first || failed+=(1); wait $second || failed+=(2)
+    if ((${#failed[@]})); then
+        # Most stop for the same reason, and that is said once.
+        if ((${#failed[@]} == 2)) && cmp -s "$made/log-1" "$made/log-2"; then echo "site: both say:"; failed=(1); fi
+        for one in "${failed[@]}"; do echo "site: build $one:"; cat "$made/log-$one"; done; exit 1
+    fi
     if ! diff -r landing_page/dist "$made/copy/landing_page/dist"; then
         # The log has to be enough, as on GitHub the second build is gone with the machine: each file that differs, around the first byte that does.
         (cd landing_page/dist; find . -type f -print0) | while IFS= read -rd '' file; do
@@ -269,7 +274,8 @@ example name how="test": _tools
     "{{blood_path}}" build --db "$out/db" -o "$out/main" < /dev/null
     "$out/main" < /dev/null > "$out/main.txt" || { cat "$out/main.txt"; fail "its program fails"; }
     cat "$out/main.txt"
-    if [[ -e expected/main.txt ]]; then expect main "$out/main.txt"; fi
+    if [[ -e expected/main.txt ]]; then expect main "$out/main.txt"
+    else echo "example $name: nothing compares what the program says, as there is no expected/main.txt. To have one: mkdir -p examples/$name/expected; touch examples/$name/expected/main.txt; just example $name accept"; fi
 
     if [[ -d refused ]]; then
         for source in refused/src/*.blood; do

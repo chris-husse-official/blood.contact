@@ -1,15 +1,16 @@
-"""Writes app/code_data.blood: what the references in the site's own sources stand for. build.sh calls it first.
+"""Writes app/code_data.blood: what the references in the site's own sources stand for, and target/code.json with the plain texts for test/page.mjs.
+build.sh calls it first.
 
     code_rows("examples/borrowing/src/main.blood#call", "arguments", mut v)  a section, and the parts of it that the panel needs, or ""
     code_part("examples/borrowing/src/main.blood#call", "arguments", mut v)  a part of it
-    code_text("examples/serde/expected/herschel.txt", mut v)                 a whole file: what was printed
     code_str("examples/serde/expected/herschel.txt", "")                     the words of a file, a section or, by its name, a part
     code_word("rust/bridge/src/geom.rs#area", "result", "from", mut v)       the same in an element for code, which has the class `from`
 
-Sections can be in any file of `examples/` and `rust/`. A whole file is one of `examples/<project>/expected/`, as all of these are compared.
+Sections can be in each file of `examples/` and `rust/` that a job compiles, runs or compares: TESTED. A whole file is one of `examples/<project>/expected/`.
 In a shell file `$RELEASE` stands for the release that the website links, and the page has its tag there: landing_page/release.toml.
 Each part that a use names has to be there, and each part that is there has to be named by a use of its section. The first arguments are literals, as nobody can see here what anything else would be.
 """
+import json
 import re
 import sys
 from collections.abc import Iterator
@@ -22,9 +23,20 @@ from facts import release  # noqa: E402
 from sections import SiteError, Section, sections  # noqa: E402
 
 # How many literals each takes.
-FUNCTIONS = {"code_rows": 2, "code_part": 2, "code_text": 1, "code_str": 2, "code_word": 2}
+FUNCTIONS = {"code_rows": 2, "code_part": 2, "code_str": 2, "code_word": 2}
 SOURCES = ("app", "builder")
 OUT = "app/code_data.blood"
+PLAIN = "target/code.json"
+
+# What `just example` and the gate of `rust/` compile, run or compare. A reference to anything else would show code that can be wrong with no job red.
+TESTED = re.compile(r"""
+    (?:examples/[^/]+|rust) / (?: src/.+\.blood | bridge/src/.+\.rs | refused/src/[^/]+\.blood )
+  | examples/[^/]+ / (?: expected/.+ | commands\.sh | package\.blood )
+""", re.X)
+# Shown all the same, each with the reason.
+UNTESTED = {
+    "examples/start/install.ps1": "the install command for Windows: to run it takes a job on Windows, which comes with publishing by release",
+}
 
 
 @dataclass
@@ -59,11 +71,21 @@ def source(root: Path, reference: str) -> tuple[Path, str]:
     """The file and the section that a reference names."""
     name, _, section = reference.partition("#")
     path = PurePosixPath(name)
-    if str(path) != name or ".." in path.parts or len(path.parts) < 2 or path.parts[0] not in ("examples", "rust"):
-        raise SiteError("a reference is `examples/<project>/<file>#<section>`, or a file of `rust/`")
+    if str(path) != name or ".." in path.parts or not (TESTED.fullmatch(name) or name in UNTESTED or _beside_package(root, path)):
+        raise SiteError(f"no job compiles, runs or compares `{name}`, so its code could be wrong. A reference names a file of `src/`, `bridge/src/` or `refused/src/` in `examples/<project>/` or `rust/`, "
+                        "or of an example also `expected/`, `commands.sh` and what Blood reads beside package.blood: TESTED in landing_page/tools/site_data.py")
     if not (root / name).is_file():
         raise SiteError("there is no such file")
     return root / name, section
+
+
+def _beside_package(root: Path, path: PurePosixPath) -> bool:
+    """A source of an example whose package names no folder for its sources, as `blood new` makes it."""
+    package = root / path.parent / "package.blood"
+    if len(path.parts) != 3 or path.parts[0] != "examples" or path.suffix != ".blood" or not package.is_file():
+        return False
+    text = package.read_text(encoding="utf-8")
+    return ("word", "src") not in [(kind, text[begin:end]) for kind, begin, end in tokens(text, "blood")]
 
 
 def literal(text: str) -> str:
@@ -73,8 +95,6 @@ def literal(text: str) -> str:
 def looked_up(root: Path, function: str, reference: str, part: str) -> tuple[str, Section | None]:
     """What the function shows, and from which section."""
     path, name = source(root, reference)
-    if function == "code_text" and name:
-        raise SiteError("`code_text` shows a whole file. `code_rows` shows a section")
     if not name:
         if function in ("code_rows", "code_part"):
             raise SiteError("the section is missing: `<file>#<section>`")
@@ -149,15 +169,25 @@ def _used(file: str, line: int, call: str) -> str:
     return f"\n    used by {file}:{line}: {call}"
 
 
+def _plain(root: Path, known: dict[str, dict[tuple[str, str], str]], shown: dict[str, Shown]) -> dict:
+    """What the page has to show, without colours: each reference, and the words of each `code_word` in the order of the sources."""
+    words = [literals for path in site_files(root) for _, function, literals in uses(path.read_text(encoding="utf-8")) if function == "code_word"]
+    return {"shown": {reference: _released(root, reference, one.code) for reference, one in shown.items()}, "words": [known["code_word"][at, part] for at, part in words]}
+
+
 def write(root: Path) -> None:
-    (root / "landing_page" / OUT).unlink(missing_ok=True)
-    known, _ = read(root)
+    site = root / "landing_page"
+    for name in (OUT, PLAIN):
+        (site / name).unlink(missing_ok=True)
+    known, shown = read(root)
     out = ["/// What the references in the site stand for: made from the tested files by tools/site_data.py, on each build.", "namespace bl_app"]
     for function, answers in known.items():
         out += ["", f"pub fn {function.replace('code_', 'code_data_')}(at: str, part: str) -> str {{"]
         out += [f"    if at == {literal(at)} && part == {literal(part)} {{ return {literal(text)} }}" for (at, part), text in sorted(answers.items())]
         out += ['    ""', "}"]
-    (root / "landing_page" / OUT).write_text("\n".join(out) + "\n", encoding="utf-8")
+    (site / OUT).write_text("\n".join(out) + "\n", encoding="utf-8")
+    (site / PLAIN).parent.mkdir(exist_ok=True)
+    (site / PLAIN).write_text(json.dumps(_plain(root, known, shown), indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

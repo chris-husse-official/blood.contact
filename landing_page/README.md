@@ -5,9 +5,8 @@ the Rust crate `regex` in the browser.
 
 - `./build.sh` builds it into `dist/`, which is not committed. It uses the compiler of `blood-fork/` that the gates use, or
   the one in `BLOOD_COMPILER` and `BLOOD_STD_STORE`.
-- GitHub builds the site with the release named in `release.toml` and the driver that fits it, which is in `.github/workflows/pages.yml`, and
-  publishes it, only when somebody starts that workflow: publishing is switched off until it is done by release. The
-  install commands on the page name that release too. They come from `examples/start/`, with its tag for `$RELEASE`.
+- No job publishes the site yet: that comes with publishing by release, and until then the live site stays as it is. The install commands on
+  the page name the release in `release.toml`. They come from `examples/start/`, with its tag for `$RELEASE`.
 - `./test.sh` tests `dist/` in Firefox, served under `/blood.contact/` as on GitHub. It needs Node 22 and a Firefox with
   WebGL2; `FIREFOX_GL` names another one than the one in `PATH`. Without a graphics card Mesa's software renderer draws it, which
   headless Firefox finds only through an X display: on GitHub the test starts an Xvfb, elsewhere `DISPLAY` has to name one. It fails
@@ -20,7 +19,7 @@ the Rust crate `regex` in the browser.
 
 The borrowing and serde panels, the list of types and the install commands show code by reference. `app/code.blood` has the functions for it, which take the name of a
 section in a tested file, as `examples/borrowing/src/main.blood#call`. The build cuts the sections out (`tools/site_data.py`)
-and stops if one is not there, or if a use and its section do not name the same parts. `tools/sections.py` says how a section and its parts are marked. `just check` runs the tests of
+and stops if one is not there, if no job compiles, runs or compares its file, or if a use and its section do not name the same parts. `tools/sections.py` says how a section and its parts are marked. `just check` runs the tests of
 these tools, `tools/test_*.py`.
 
 Somebody has to have read each piece of code with the text beside it. In the page's source that text stands between `// beside: <reference>`
@@ -29,16 +28,35 @@ and the text that were accepted, and why they fit. It needs no commit for that, 
 stops and shows what has changed until it is accepted again: `just site-review` shows what is open, `just site-accept` accepts one,
 `just site-drop` takes out an entry that nothing uses.
 
-Code that comes onto the page another way stops the build too, also in the CSS and in the files of `public/` and `fonts/`, which are copied as
-they are. What may is in `ALLOWED` and `COPIED` in `tools/lock.py`, with the reason.
+**The rule: no code is typed into the site, not a command and not half a line. It comes by reference.** The build looks for code that comes another way
+and stops, also in the CSS and in the files of `public/` and `fonts/`, which are copied as they are. What may is in `ALLOWED` and `COPIED` in `tools/lock.py`,
+with the reason. For typed text this check is a heuristic: it knows some signs of code (`READS`), catches what somebody types without a thought, and
+lets other code through. That it is silent does not say that a text is free of code.
 
 `tools/facts.py` counts on each build what the page says in numbers: the crates are those that our suites name in their `Cargo.toml`, the tests
 of the crates are the sums of `docs/coverage.md`, and the feature map is `features.toml`. The build stops when one of them cannot be read.
+The lines of "not yet" are in `not-yet.toml`, each with the features of `features.toml` or the words of a file that bear it out: the build stops when these change.
 The speeds are measured and not counted: `speed.toml` has them with their date and commit, and `tools/speed.py` calculates shares, headlines and sentences.
-`just site-speed` measures them anew, on a machine that does nothing else. `test.sh` takes what it expects from `target/facts.json`, which the same build writes.
+`just site-speed` measures them anew, on a machine that does nothing else. `test.sh` takes what it expects from `target/facts.json` and `target/code.json`, which the same build writes.
 
-To switch it on: in the repository's Settings, Pages, set the source to "GitHub Actions". A private repository needs a
-paid plan for that, and the website is public either way.
+## Add an example
+
+1. Make `examples/<name>/` as a package: `package.blood`, the program in `src/main.blood`, and at least one `test "..."`. Rust of its own goes into `bridge/`, as in
+   `examples/borrowing/`. Each folder has its job in the pipeline by itself.
+2. What the program prints belongs into `expected/main.txt`: make it empty, then `just example <name> accept` fills it. Read what it wrote. Any other file in
+   `expected/` has to be compared by a test in `src/`.
+3. Code that the compiler has to refuse goes into `refused/`, a package of its own, with `// refused: <kind>` at the line, one file for each refusal.
+   `accept` writes the compiler's sentence into `expected/`, with `-` for each `_` of the file's name.
+4. What a reader types goes into `commands.sh`, which runs in an empty home directory with the compiler as `blood`.
+5. `just example <name>` builds, tests and runs all of it.
+
+To show a part of it: put `// site: <section>` above and `// site: end` below the lines (`#` in a shell file), and `// site-part: <part> "<text>"` at the end of a line with a part
+that the page moves or lights up. In `app/` or `builder/`, call a function of `app/code.blood` with `examples/<name>/src/main.blood#<section>`, and put what the page says
+about it between `// beside: <reference>` and `// beside: end`.
+
+When `just site-check` or the build says that something is open: `just site-review` shows the code, the text and what has changed. Read both, and correct the text where
+it no longer fits. Then `just site-accept '<reference>' "<why the text fits the code>"`, one at a time. Where one text stands beside several references, the same reason will do
+for each. `just site-drop '<reference>'` takes out an entry that nothing uses.
 
 ## Not ours
 

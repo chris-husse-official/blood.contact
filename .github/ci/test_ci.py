@@ -416,6 +416,7 @@ echo "all passed"
     def test_firefox_that_ends_early(self):
         (self.repo / "target").mkdir()
         (self.repo / "target/facts.json").write_text('{"map": {}}')
+        (self.repo / "target/code.json").write_text("{}")
         node = shutil.which("node", path=ENV["PATH"])
         self.file("firefox", "#!/bin/sh\necho why >&2\nexit 3\n")
         for firefox, says in [("firefox", "has ended by itself: exit 3\nwhy\n"), ("none", "does not start: ")]:
@@ -505,7 +506,7 @@ class Workflow(Case):
         # Only the step that keeps what a job has made has a condition, and it comes after the command.
         self.assertEqual(re.findall(r"\bif: (.*)", job), ["always() && matrix.job.keeps"])
         keep = job.split('run.sh "$COMMAND"')[1]
-        for line in ["- if: always() && matrix.job.keeps", "path: ${{ matrix.job.keeps }}", "if-no-files-found: error", "retention-days: 7"]:
+        for line in ["- if: always() && matrix.job.keeps", "path: ${{ matrix.job.keeps }}", "if-no-files-found: warn", "retention-days: 7"]:
             self.assertIn(f" {line}\n", keep)
 
     def test_missing_tool_ends_the_setup(self):

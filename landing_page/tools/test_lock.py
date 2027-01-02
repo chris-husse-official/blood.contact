@@ -164,7 +164,7 @@ class Lock(Site):
 
     def test_one_text_for_two_references_and_two_texts_for_one(self):
         self.file(PAGE, f'// beside: {CALL}\n// beside: {PRINTED}\nv.text("first")\n// beside: end\n// beside: {CALL}\nv.text("second")\n// beside: end\n'
-                        f'code_rows("{CALL}", "", mut v)\ncode_text("{PRINTED}", mut v)\n')
+                        f'code_rows("{CALL}", "", mut v)\ncode_str("{PRINTED}", "")\n')
         said = self.fails("first", "second")
         self.assertEqual((said.count('"first"'), said.count('"second"')), (2, 1))
         self.accept(CALL, "The first text and the second are both about f.")
@@ -177,13 +177,12 @@ class Lock(Site):
     def test_a_file_that_is_no_lock(self):
         path = self.root / lock.LOCK
         good = path.read_text()
-        for text in ["<<<<<<< HEAD\n" + good, good + good[good.index("[["):], good.replace("why =", "because ="), good.replace(WHY, " "), good.replace(WHY, "<why the text fits the code>"), good + good[good.index("[["):].replace("#call", "#zzz"), good.replace("code = ", "commit = 1\ncode = "), good.replace(f'["{PAGE}"]', '"a"'), good.replace(f'["{PAGE}"]', "[1]"), "reference = 1\n"]:
+        for text in ["<<<<<<< HEAD\n" + good, good + good[good.index("[["):], good.replace("why =", "because ="), good.replace(WHY, " "), good.replace(WHY, "<why the text fits the code>"), good.replace("code = ", "commit = 1\ncode = "), good.replace(f'["{PAGE}"]', '"a"'), good.replace(f'["{PAGE}"]', "[1]"), "reference = 1\n"]:
             with self.subTest(text):
                 path.write_text(text)
                 self.fails(lock.LOCK)
-        for text, word in [(good.replace(WHY, "<why the text fits the code>"), "stands for what you write"), (good + good[good.index("[["):].replace("#call", "#zzz"), "has the reason of")]:
-            path.write_text(text)
-            self.fails(lock.LOCK, word)
+        path.write_text(good.replace(WHY, "<why the text fits the code>"))
+        self.fails(lock.LOCK, "stands for what you write")
 
 
 class Accept(Site):
@@ -206,11 +205,16 @@ class Accept(Site):
                 self.fails("one reference", command=("accept", *words))
         self.assertEqual((self.root / lock.LOCK).read_text(), before)
 
-    def test_a_reason_that_is_there_already(self):
-        """Neither that of another reference, nor the old one for something new."""
-        self.file(PAGE, USE + USE.replace(CALL, PRINTED).replace("code_rows", "code_text").replace(', "", mut', ", mut"))
-        self.fails("the reason of", CALL, command=("accept", PRINTED, WHY.replace(" ", "  ").upper()))
-        self.accept(PRINTED, "It is 1, which is what f says.")
+    def test_one_reason_for_what_one_text_says(self):
+        """One text can stand beside several references and fit them for one reason. Each is accepted by itself all the same."""
+        self.file(PAGE, f'// beside: {CALL}\n// beside: {PRINTED}\nv.text("a is what f says.")\n// beside: end\ncode_rows("{CALL}", "", mut v)\ncode_str("{PRINTED}", "")\n')
+        self.fails(PRINTED, "nobody has accepted it yet", no=[CALL + ":"])
+        self.accept(PRINTED, WHY)
+        self.assertEqual([entry["why"] for entry in self.entries()], [WHY, WHY])
+        self.run_("check")
+
+    def test_the_old_reason_for_something_new(self):
+        self.file(PAGE, USE)
         for name, text in [("examples/one/src/main.blood", CODE.replace("f(x)", "g(x)")), (PAGE, (self.root / PAGE).read_text().replace("what f says", "what g says", 1))]:
             with self.subTest(name):
                 self.file("examples/one/src/main.blood", CODE)
@@ -253,14 +257,18 @@ class AroundIt(Site):
             self.refused(line, "element")
 
     def test_text_that_reads_like_code(self):
-        for text in ["let a = 1", "fn a()", "assert best.len() == 5", "Vec<T>", "&str", "x => x", "a -> b", "@derive(Serialize)", "std::io", "curl -fsSL a", " | sh", "irm a", "cargo build", "impl Iterator", "words.longer(name, x)"]:
+        for text in ["let a = 1", "fn a()", "assert best.len() == 5", "Vec<T>", "&str", "x => x", "a -> b", "@derive(Serialize)", "std::io", "curl -fsSL a", " | sh", "irm a", "cargo build", "impl Iterator", "words.longer(name, x)",
+                     "blood new start", "then type blood run", "first blood check, then more", "blood build", "a blood test --dev", "$ blood", "$ ls", "rustup toolchain install nightly", "with rustup update", "first cargo add regex",
+                     "just check", "just example start", "then type just site-review", "get it by curl https://a.b", "or irm https://a.b",
+                     "use regex;", "write use rx.Regex; first", "use std.rust as r;", "if x > 3 { return y }", "if ready {", "then if a.b == c { it ends }", "return y", "and return a + b;", "while x { }", "for x in xs {", "match x {"]:
             self.refused(f'v.text("{text}")', "reads like code", text)
 
     def test_the_list_of_crates(self):
         self.refused('v.class("crates"); for name in ["regex"] { v.text(name) }', "the list of crates")
 
     def test_what_is_no_code(self):
-        for line in ['v.id("crates")', 'v.text("${a.len()} bytes")', "// v.raw_html(a) <pre>", "let code = true", "if code { a }", 'v.text("the source of it, a struct of Blood. use it, or let it be.")', 'v.style_attr("transform:translate3d(0,${y}%,0)")', 'v.class("source-wordset")']:
+        for line in ['v.id("crates")', 'v.text("${a.len()} bytes")', "// v.raw_html(a) <pre>", "let code = true", "if code { a }", 'v.text("the source of it, a struct of Blood. use it, or let it be.")', 'v.text("blood runs over it. new blood, just new. just a test, and in return more.")', 'v.text("if you forget, the compiler refuses. return to the top. a match for it, for a while.")', 'let glsl = "if (a>0.) {\\n"', 'let glsl = "float sq(float x) { return x*x; }\\n"',
+                     'v.text("the crates of cargo. a curl of ink. blood is checked, just as before.")', 'v.text("return")', 'v.text("it is ${if a { 1 } else { 2 }} ns")', 'v.style_attr("transform:translate3d(0,${y}%,0)")', 'v.class("source-wordset")']:
             with self.subTest(line):
                 self.file(PAGE, USE + line + "\n")
                 self.run_("check")
@@ -311,12 +319,21 @@ class AroundIt(Site):
             with self.subTest(name):
                 path = self.file(f"landing_page/{name}", "a")
                 self.fails(f"landing_page/{name}: ", "COPIED")
+                with mock.patch.object(lock, "COPIED", {name: ("a font", None)}):
+                    self.run_("check")
                 with mock.patch.object(lock, "COPIED", {name: ("a picture", lock.hash_of("a"))}):
                     self.run_("check")
                     path.write_text("b")
                     self.fails(f"landing_page/{name}: ", "COPIED", lock.hash_of("b"))
                     path.unlink()
                     self.fails("COPIED", name, "is not there any more")
+
+    def test_the_list_of_what_is_not_there_yet(self):
+        """Its lines are in a file of their own, and come onto the page from there."""
+        self.file("landing_page/not-yet.toml", '[[line]]\ntext = "there are known bugs."\n')
+        self.run_("check")
+        self.file("landing_page/not-yet.toml", '[[line]]\ntext = "blood test does not run."\n')
+        self.fails("landing_page/not-yet.toml: ", "reads like code", "blood test")
 
     def test_css_that_writes_text(self):
         for value in ['"let a = f(x)"', "'a'", 'counter(a) "b;}c"', '"\\61 "', "attr(data-a)", "var(--a)"]:
@@ -337,7 +354,11 @@ class TheSite(unittest.TestCase):
             self.assertTrue(allowed.reason.strip() and allowed.texts)
         for file, (reason, value) in lock.COPIED.items():
             self.assertTrue(reason.strip())
-            self.assertRegex(value, r"\A[0-9a-f]{64}\Z", file)
+            # Only the fonts and their licences, which are no pictures with text in them, are allowed by their names.
+            if value is None:
+                self.assertRegex(file, r"\Afonts/.+(?:\.woff2|-OFL\.txt)\Z")
+            else:
+                self.assertRegex(value, r"\A[0-9a-f]{64}\Z", file)
 
 
 if __name__ == "__main__":

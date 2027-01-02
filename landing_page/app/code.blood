@@ -9,9 +9,6 @@ pub fn code_rows<M>(at: str, parts: str, mut v: web.View<M>) { v.raw_html(web.Sa
 /// One part of a section, in colour.
 pub fn code_part<M>(at: str, part: str, mut v: web.View<M>) { v.raw_html(web.SafeHtml.raw_trusted(code_data_part(at, part))) }
 
-/// A whole file of `expected/`, for what was printed: `code_text("examples/borrowing/expected/main.txt", mut v)`.
-pub fn code_text<M>(at: str, mut v: web.View<M>) { v.text(code_data_text(at, "")) }
-
 /// The words of a file, a section, or with its name a part, for a panel that moves them one by one.
 pub fn code_str(at: str, part: str) -> str { code_data_str(at, part) }
 

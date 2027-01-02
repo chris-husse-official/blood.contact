@@ -72,17 +72,26 @@ class Speeds(Case):
         tabs = self.tabs()
         self.assertEqual({name: f"{tab['headline']}% {tab['sentence']}" for name, tab in tabs.items()}, {
             "crates": "96% of Rust’s speed at inserting into a ropey text.",
-            "small calls": "14% of Rust’s speed in the worst small call. that is 5.1 ns more.",
+            "small calls": "14% of Rust’s speed in the worst of these small calls. that is 5.1 ns more.",
             "data": "54% of Rust’s speed for a list of 16 numbers. for 10,000 it is 97%.",
             "HTTP": "92% of Rust’s requests per second, with axum and a handler in Blood."})
         self.assertEqual([tab["workload"] for tab in tabs.values()], ["call", "call", "what comes back", "request"])
         # Another call is the worst one.
         worse = self.tabs({("small calls", "&self -> u64"): ("10.0", "1.0", "ns", "less")})["small calls"]
-        self.assertEqual((worse["headline"], worse["sentence"]), ("10", "of Rust’s speed in the worst small call. that is 9.0 ns more."))
+        self.assertEqual((worse["headline"], worse["sentence"]), ("10", "of Rust’s speed in the worst of these small calls. that is 9.0 ns more."))
 
     def test_a_sentence_that_is_not_true_any_more(self):
         faster = ("0.5", "0.6", "ns", "less")
         self.stops("small calls", "worst small call", change={at: faster for at in ROWS if at[0] == "small calls"})
+
+    def test_the_words_in_the_hero(self):
+        """It says that a small call costs a few ns more: not of 10 or more, also if that is not the worst share."""
+        at = ("small calls", "&self -> u64")
+        self.tabs({at: ("109.9", "100.0", "ns", "less")})
+        for blood, rust in [("10.5", "0.5"), ("110.0", "100.0"), ("29.0", "0.8")]:
+            with self.subTest(blood):
+                self.stops("`&self -> u64`", "a few ns more", "landing_page/app/ex_hero.blood", change={at: (blood, rust, "ns", "less")})
+        self.assertIn('"a few ns more than in Rust"', (TOOLS.parent / "app/ex_hero.blood").read_text(encoding="utf-8"))
 
     def test_a_row_with_0(self):
         for row in [("0.0", "65.6"), ("68.0", "0"), ("-1.0", "65.6"), ("nan", "65.6"), ("inf", "65.6"), ("true", "65.6"), ('"68.0"', "65.6")]:

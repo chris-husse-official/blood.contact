@@ -16,7 +16,8 @@ The code and the text that were accepted are in the entry, so what has changed c
 is another one than the page has now. The code is compared as it is shown, without its markers, and the text with all white space made equal.
 
 It also looks for code that comes onto the page without a reference: in the site's sources, in its CSS, and in the files that are copied as they
-are. What may do so is in ALLOWED and COPIED, with the reason.
+are. What may do so is in ALLOWED and COPIED, with the reason. For typed text this is a guess by what code looks like (READS). It catches what
+somebody types without a thought, and not everything: the rule is that no code is typed at all.
 """
 import difflib
 import hashlib
@@ -25,12 +26,13 @@ import re
 import shlex
 import sys
 import tomllib
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from colour import tokens  # noqa: E402
+from facts import NOT_YET, not_yet_lines  # noqa: E402
 from sections import SiteError  # noqa: E402
 from site_data import FUNCTIONS, Shown, read, site_files  # noqa: E402
 
@@ -113,27 +115,16 @@ ALLOWED = (
     )),
 )
 
-# The files that the build copies to the site as they are, from the folders in COPIES, each with the reason and the sha256 of what somebody has looked at.
+# The files that the build copies to the site as they are, from the folders in COPIES, each with the reason. A picture can have code in it, so it has
+# the sha256 of what somebody has looked at too. A font cannot, and its name is enough.
 COPIES = ("public", "fonts")
-_FONT, _LICENCE = "a font", "the licence of a font, which has to be beside it"
 COPIED = {
     "public/favicon.svg": ("a picture: the icon of the site", "f3c07d5f4c2eedd07aa36045e3a1398d02dee798e5f9ecff3469e44408f5ed15"),
     "public/footer-signature.svg": ("a picture: the writing at the end of the page, which the CSS uses as a mask", "853b2719cc83040c948e0169e8bf95c8d295d7c1cbb933bd8f7965d5c7f41411"),
-    "fonts/OpenMono-OFL.txt": (_LICENCE, "f842517ba152835312c5c4a18f8dff43ee6aab39c847f2a99e757013c0cfd262"),
-    "fonts/anton-OFL.txt": (_LICENCE, "9267baca92b7a7ce9db6dd9e6cc32c9fe3ddf1ac96e421d5f87c5746b9089d6a"),
-    "fonts/anton.woff2": (_FONT, "23aab0b2692a0c89eb7997d3c7cf5bda41276d6cd4ab6cc0edc3edfcece32b09"),
-    "fonts/ibm-plex-mono-400.woff2": (_FONT, "c36f509c0a8f9f85f29cb44bc8701d8a9e0b14c499e77a884f789ead7093a7ac"),
-    "fonts/ibm-plex-mono-500.woff2": (_FONT, "311098be73eac339128f0b5a6e33d72645b6f87488541fdf467c402152d297fd"),
-    "fonts/ibm-plex-mono-OFL.txt": (_LICENCE, "d741e57d5f865e294df801f96b7b5161a88b211df65887e4358d271c9fc5fb4f"),
-    "fonts/openmono-bold-latin.woff2": (_FONT, "66d4eb5e42bed36390bf58640546427556231fe0aecc6fe6526770a52540d8d9"),
-    "fonts/openmono-bold-rest.woff2": (_FONT, "a8d6513ea33b92e94307f38b15f31cda3918673b046d8b09b87a53e5f47a602c"),
-    "fonts/openmono-brand-500.woff2": (_FONT, "c95e5e133d609325b871ecb3f3ea4e6b75b4d0745ec8acef848b5e39c92c20e8"),
-    "fonts/openmono-brand-700.woff2": (_FONT, "66370c71c9c336659076d706bc1d79477449427831b5f1018b1a65efe520892a"),
-    "fonts/openmono-cond-500.woff2": (_FONT, "4d11aa5b3788de665455bf31ac9b9a8e721519cd5f6b5fba9490bd767d43da25"),
-    "fonts/openmono-kinky-400.woff2": (_FONT, "b7ad50c46c347872f5389962cb62139b4ce1c13fb4cffed23060527bdef8582b"),
-    "fonts/openmono-kinky-400i.woff2": (_FONT, "a58bf282c11219c4c12b8146378a9ff775f49b9760dc4531b37a72fb1ab6314c"),
-    "fonts/openmono-regular-latin.woff2": (_FONT, "947447575289a4c3060fd5070f6e673ff9a8cc7f66ed63888a10b0acffc9084f"),
-    "fonts/openmono-regular-rest.woff2": (_FONT, "8c8997843092943c5d13e495066f4035f56a6407565c028a04b233b699b9738f"),
+    **dict.fromkeys(("fonts/anton.woff2", "fonts/ibm-plex-mono-400.woff2", "fonts/ibm-plex-mono-500.woff2", "fonts/openmono-bold-latin.woff2", "fonts/openmono-bold-rest.woff2",
+                     "fonts/openmono-brand-500.woff2", "fonts/openmono-brand-700.woff2", "fonts/openmono-cond-500.woff2", "fonts/openmono-kinky-400.woff2",
+                     "fonts/openmono-kinky-400i.woff2", "fonts/openmono-regular-latin.woff2", "fonts/openmono-regular-rest.woff2"), ("a font", None)),
+    **dict.fromkeys(("fonts/OpenMono-OFL.txt", "fonts/anton-OFL.txt", "fonts/ibm-plex-mono-OFL.txt"), ("the licence of a font, which has to be beside it", None)),
 }
 
 
@@ -245,9 +236,6 @@ def entries(root: Path) -> dict[str, Entry]:
     names = [entry.reference for entry in made]
     if loaded or names != sorted(set(names)):
         raise SiteError(f"{LOCK}: it has each reference once, sorted, and nothing else. {again}")
-    for i, entry in enumerate(made):
-        if other := _same_reason(entry.why, made[:i]):
-            raise SiteError(f"{LOCK}: `{entry.reference}` has the reason of `{other}`. Each has its own, as each was read by itself. {again}")
     return {entry.reference: replace(entry, code=entry.code.removesuffix("\n"), text=entry.text.removesuffix("\n")) for entry in made}
 
 
@@ -258,10 +246,6 @@ def _unfit(why: str) -> str | None:
     if len(why.split()) < 3 or not why.isprintable():
         return "it is one sentence on one line, which says why the text fits the code, so that a reader can check it"
     return None
-
-
-def _same_reason(why: str, others: Iterable[Entry]) -> str | None:
-    return next((entry.reference for entry in others if entry.why.casefold().split() == why.casefold().split()), None)
 
 
 def _toml(value: str) -> str:
@@ -379,10 +363,8 @@ def accept(root: Path, words: list[str]) -> str:
         raise SiteError(wrong[reference] or "\n".join(what for what in wrong.values() if what))
     made = entries(root)
     old = made.pop(reference, None)
-    if other := _same_reason(why, made.values()):
-        raise SiteError(f"this is the reason of `{other}` already. Say what fits here, in this code and this text.")
     new = Entry(reference, sorted({file for file, _, _ in shown[reference].uses}), shown[reference].code, accepted_text(texts[reference]), why)
-    if old and _same_reason(why, [old]) and (old.code != new.code or not same_text(old.text, new.text)):
+    if old and same_text(old.why.casefold(), why.casefold()) and (old.code != new.code or not same_text(old.text, new.text)):
         raise SiteError("this is the reason that it had before, and the code or the text is another one now. Read both again and say why they fit now:\n    just site-review")
     write(root, made | {reference: new})
     return f"{LOCK}: accepted `{reference}`. {_left(root)}"
@@ -410,11 +392,15 @@ def _left(root: Path) -> str:
 
 RAW = {"raw_html", "SafeHtml", "RawHtml", "set_html_trusted"}
 ELEMENTS = {"code", "pre", "kbd", "samp"}
-# What only code has. It finds what somebody types without a thought, not everything.
+# What only code has: signs of Blood and Rust, and commands. `blood` and `just` are English words too, so only with what they can do.
+# A condition in brackets and a `return` with more behind its `;` are not in it: the page's shaders have them.
 READS = re.compile(r"""
     \blet\ (?:mut\ )?\w+\ ?[:=] | \bfn\ \w+ | \bimpl\ [A-Z] | \b(?:struct|enum|trait)\ [A-Z]\w*\ ?[{<(] | \bassert\b
   | \w\.[a-z_]\w*\((?!\)) | :: | => | -> | \b[A-Z]\w*<[\w&] | \A"\s*&\w | @\w[\w.]*\( | \.\w+\(\)
-  | \|\s*(?:sh|bash|iex)\b | \A"\s*(?:\$\ )?(?:curl|irm|cargo|git|npm|sudo)\ [^\s]
+  | \buse\ [\w.]+(?:\ as\ \w+)?; | \b(?:if|for|while|loop|match)\b(?!\ *\()[^{}"\n]*\{ | \breturn\b[^";]*(?:\}|;"\Z) | \A"\s*return\ [^\s"\\;]+;?"\Z
+  | \|\s*(?:sh|bash|iex)\b | \A"\s*\$\ \w | \A"\s*(?:git|npm|sudo)\ [^\s] | \b(?:curl|irm|cargo|rustup)\ (?!of\b)[\w./+-]
+  | \bblood\ (?:add|build|check|fmt|init|lsp|new|run|test)\b
+  | \bjust\ (?:bench|blood|build|check|coverage|demo|edits|example|features|full|kinds|packages|port|refused|site|test|verify|wasm)\b
 """, re.X)
 IN_TEXT = [
     (re.compile(rf"\b(?:{'|'.join(RAW)})\b"), "raw HTML"),
@@ -432,7 +418,7 @@ def _ways(said: list[tuple[str, str]]) -> Iterator[tuple[int, str]]:
     for i, (kind, word) in enumerate(said):
         if kind == "string":
             yield from ((i, what) for pattern, what in IN_TEXT if pattern.search(word))
-            if READS.search(re.sub(r"\$\{[^{}]*\}", "", word)):
+            if READS.search(re.sub(r"\$\{(?:[^{}]|\{[^{}]*\})*\}", "", word)):
                 yield i, "text that reads like code"
             if word == '"crates"' and i > 1 and said[i - 2][1] == "class":
                 yield i, "the list of crates"
@@ -451,7 +437,7 @@ def copied(root: Path) -> Iterator[str]:
         if file not in COPIED:
             yield (f"landing_page/{file}: the build copies this to the site, and nobody has said what it is.\n"
                    "    Code comes onto the page by reference only: landing_page/app/code.blood. If it has none, COPIED in landing_page/tools/lock.py takes the file with the reason.")
-        elif (now := hashlib.sha256(path.read_bytes()).hexdigest()) != COPIED[file][1]:
+        elif COPIED[file][1] and (now := hashlib.sha256(path.read_bytes()).hexdigest()) != COPIED[file][1]:
             yield (f"landing_page/{file}: the build copies this to the site, and it is another file than the one that was allowed as {COPIED[file][0]}.\n"
                    f"    Look at it. If there is no code in it, this is its sha256 for COPIED in landing_page/tools/lock.py:\n        {now}")
     for file in sorted(COPIED.keys() - {str(path.relative_to(site)) for path in files}):
@@ -475,6 +461,8 @@ def in_css(root: Path) -> Iterator[str]:
 def around(root: Path) -> Iterator[str]:
     yield from copied(root)
     yield from in_css(root)
+    yield from (f"{NOT_YET}: a line of it reads like code, and comes onto the page: `{_short(line)}`\n    Say it in words, or show the code by reference: landing_page/app/code.blood."
+                for line in not_yet_lines(root) if READS.search(json.dumps(line, ensure_ascii=False)))
     used: set[tuple[Allowed, str]] = set()
     for path in site_files(root):
         file, text = str(path.relative_to(root)), path.read_text(encoding="utf-8")

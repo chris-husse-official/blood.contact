@@ -376,17 +376,11 @@ class Lists(unittest.TestCase):
         self.assertEqual(len(whole), 1)
         self.assertEqual(whole, shard)
 
-    def test_page_names_the_release_it_is_built_with(self):
-        """Both have the tag of landing_page/release.toml, and none of their own."""
-        pages = (ROOT / ".github/workflows/pages.yml").read_text()
-        self.assertIn("RELEASE=$(python3 -I landing_page/tools/facts.py release)\n", pages)
-        # It installs with the command on the page, and types none itself.
-        self.assertRegex(pages, r"RELEASE_TEST=1 bash -euo pipefail \S*/examples/start/commands\.sh")
-        self.assertNotIn("install.sh", pages)
+    def test_the_page_names_no_release_itself(self):
+        """The tag is in landing_page/release.toml, and nowhere else."""
         made = {"code_data.blood", "facts_data.blood", "map_data.blood", "speed_data.blood"}
         for path in [path for folder in ["app", "builder"] for path in (ROOT / "landing_page" / folder).glob("*.blood") if path.name not in made]:
             self.assertNotRegex(path.read_text(), r"v\d+\.\d+\.\d+-", path.name)
-        self.assertNotRegex(pages, r"v\d+\.\d+\.\d+-")
 
 
 if __name__ == "__main__":

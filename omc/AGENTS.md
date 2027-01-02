@@ -24,8 +24,8 @@ Blood programs use Rust crates as if they were packages of Blood. `README.md` ha
 - Every feature of the bridge, and every bug that a crate has shown, has its smallest case in `rust/bridge/src` with a test in `rust/src`, or in `rust/refused`. Work on a crate is not done without it.
 - The website shows code only from tested files, by reference, and `landing_page/references.lock` keeps each piece with the text beside it and why it fits. When `just check` or the
   build of the site says that one is open: `just site-review`, read what has changed in the code and in the text beside it, correct the text if it no longer fits, and only then
-  `just site-accept '<reference>' "<why it fits>"`, one at a time, with a reason of its own. It does not matter whether the code is committed.
-  `just site-drop '<reference>'` takes out an entry that nothing uses. Never accept what you have not read, in a loop, or to make a gate green.
+  `just site-accept '<reference>' "<why it fits>"`, one at a time. It does not matter whether the code is committed.
+  `just site-drop '<reference>'` takes out an entry that nothing uses. [landing_page/README.md](../landing_page/README.md#add-an-example) says how to add an example and show a part of it. Never accept what you have not read, in a loop, or to make a gate green.
 - No test may depend on how fast the machine is: no upper limits of time, no "not yet" after a pause.
 - Each kind of value has its own module: `driver/src/kinds/<kind>/` and `<kind>.blood` in the fork's `compiler/rustimport/`. The files that ask all kinds only call these. Moved code is checked with `tools/same.py`.
 - No name of a crate or of a test in the driver, the compiler or `std`.

@@ -56,7 +56,7 @@ This test is one of `e2e/regex`, which exposes more of the crate.
 ## What works
 
 - Objects, borrowed values, iterators, closures in both directions, `async` functions, serde, syntax trees of any size, and Rust's containers with types of Blood in them.
-- Used so far: tokio, axum, reqwest, serde with eight formats, regex, ropey, tiktoken-rs, sqlparser, rayon, indexmap, petgraph, dashmap and more, 29 crates.
+- Used so far: tokio, axum, reqwest, serde with eight formats, regex, ropey, tiktoken-rs, sqlparser, rayon, indexmap, petgraph, dashmap and more. The website lists and counts them all.
 - `--dev` on x86-64 Linux with an answer in about a second after an edit, LLVM with and without optimization, and wasm32, also as C through wasm2c. Nothing was run on macOS, Windows or arm64.
 - Crates are measured by their own tests, translated into Blood: [docs/coverage.md](docs/coverage.md) says how many of them pass. The others are tested with tests of ours.
 

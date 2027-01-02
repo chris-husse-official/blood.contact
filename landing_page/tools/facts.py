@@ -9,6 +9,7 @@
 - The feature map is features.toml: map_data.py.
 - The speeds are calculated from landing_page/speed.toml: speed.py.
 - The release that the page links is the tag in landing_page/release.toml.
+- The lines of "not yet" are in landing_page/not-yet.toml, each with what bears it out.
 """
 import json
 import re
@@ -25,6 +26,7 @@ from sections import SiteError  # noqa: E402
 
 COVERAGE = "docs/coverage.md"
 RELEASE = "landing_page/release.toml"
+NOT_YET = "landing_page/not-yet.toml"
 OUT = ("app/facts_data.blood", "app/map_data.blood", "app/speed_data.blood", "target/facts.json")
 
 
@@ -89,6 +91,10 @@ def _imported(root: Path, path: Path) -> Iterator[str]:
     yield from found
 
 
+def _literal(text: str) -> str:
+    return json.dumps(text, ensure_ascii=False).replace("$", "$$")
+
+
 def crates(root: Path) -> list[str]:
     found = {name for path in _suites(root) for name in _dependencies(root, path)}
     found |= {name for path in root.glob("tests/imports/*/package.blood") for name in _imported(root, path)}
@@ -120,20 +126,68 @@ def release(root: Path) -> str:
     return tag
 
 
+def not_yet_lines(root: Path) -> list[str]:
+    """Their texts, whatever bears them out. A site without the file has none."""
+    return [str(line.get("text", "")) for line in _listed(root)] if (root / NOT_YET).is_file() else []
+
+
+def _listed(root: Path) -> list[dict]:
+    found = _toml(root, root / NOT_YET)
+    lines = found.pop("line", None)
+    for name in found:
+        raise SiteError(f"{NOT_YET}: `{name}` is not known here")
+    if not isinstance(lines, list) or not lines or not all(isinstance(line, dict) for line in lines):
+        raise SiteError(f"{NOT_YET}: it has no line, as `[[line]]` with its `text`")
+    return lines
+
+
+def not_yet(root: Path) -> list[str]:
+    """What is not there yet. Each line stops the build when a feature it names works now, or a file no longer says what it is taken from."""
+    features, lines = _toml(root, root / "features.toml"), _listed(root)
+    for line in lines:
+        text, names, said = line.get("text"), line.get("features", []), line.get("says", [])
+        if not isinstance(text, str) or not text.strip():
+            raise SiteError(f"{NOT_YET}: a line has no `text`")
+        at = f"{NOT_YET}: `{text}`:"
+        fits = (isinstance(names, list) and all(isinstance(name, str) for name in names)
+                and isinstance(said, list) and all(isinstance(one, dict) and one.keys() == {"file", "pattern"} and all(isinstance(value, str) for value in one.values()) for one in said))
+        if line.keys() - {"text", "features", "says"} or not fits:
+            raise SiteError(f"{at} it has `features`, a list of ids of features.toml, and `says`, a list of {{ file = \"..\", pattern = '..' }}, and nothing else")
+        if not names and not said:
+            raise SiteError(f"{at} nothing bears it out. Name `features` of features.toml, or a file that `says` so")
+        for name in names:
+            row = features
+            for key in name.split("."):
+                row = row.get(key) if isinstance(row, dict) else None
+            status = row.get("status") if isinstance(row, dict) else None
+            if status not in ("no", "never", "unknown"):
+                raise SiteError(f"{at} features.toml has " + (f"`{name}` as `yes`, so the line is not true any more. Correct it or take it out" if status == "yes" else f"no feature `{name}` with a status"))
+        for one in said:
+            try:
+                there = re.search(one["pattern"], _text(root, one["file"]), re.M)
+            except re.error as error:
+                raise SiteError(f"{at} the pattern `{one['pattern']}`: {error}") from None
+            if not there:
+                raise SiteError(f"{at} {one['file']} does not say any more what the line is taken from, which was `{one['pattern']}`. Read it, and correct the line or the pattern")
+    return [line["text"] for line in lines]
+
+
 def write(root: Path) -> None:
     site = root / "landing_page"
     for name in OUT:
         (site / name).unlink(missing_ok=True)
     names, (passing, all_, translated), tag, speeds = crates(root), ported(root), release(root), speed.made(root)
+    missing = not_yet(root)
     table, numbers = map_data.made(root / "features.toml")
     counts = {"crate_count": len(names), "tests_pass": passing, "tests_all": all_, "ported": translated}
     (site / OUT[0]).write_text("\n".join([
         "/// What the website counts: made from the repository by tools/facts.py, on each build.", "namespace bl_app", "",
-        f"pub const RELEASE: str = {json.dumps(tag)}", f"pub const CRATES: [str; {len(names)}] = {json.dumps(names)}", *(f"pub const {name.upper()}: u32 = {count}u32" for name, count in counts.items())]) + "\n", encoding="utf-8")
+        f"pub const RELEASE: str = {json.dumps(tag)}", f"pub const CRATES: [str; {len(names)}] = {json.dumps(names)}",
+        f"pub const NOT_YET: [str; {len(missing)}] = [{', '.join(map(_literal, missing))}]", *(f"pub const {name.upper()}: u32 = {count}u32" for name, count in counts.items())]) + "\n", encoding="utf-8")
     (site / OUT[1]).write_text(table, encoding="utf-8")
     (site / OUT[2]).write_text(speed.blood(speeds), encoding="utf-8")
     (site / OUT[3]).parent.mkdir(exist_ok=True)
-    (site / OUT[3]).write_text(json.dumps({"release": tag, "crates": names, **counts, "map": numbers, "speed": speeds}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    (site / OUT[3]).write_text(json.dumps({"release": tag, "crates": names, **counts, "not_yet": missing, "map": numbers, "speed": speeds}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

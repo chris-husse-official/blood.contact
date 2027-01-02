@@ -124,7 +124,7 @@ priv fn contact_bands(mut v: web.View<web.NoMsg>) {
     v.section { v => v.id("not-yet"); v.class("bs-band")
         contact_rail("not yet", "", mut v)
         v.div { v => v.class("bs-body bs-explain"); v.ul { v => v.class("nots")
-            for line in ["official Blood cannot read a Rust library. you need the fork.", "crates have never run on macOS, Windows or arm64. never with TLS.", "you release Rust objects yourself. the compiler refuses if you forget.", "async functions are left out when you import a crate.", "there are known bugs.", "a panic in Rust is a trap in Blood. on wasm32 it ends the module."] { v.li { v => v.text(line) } }
+            for line in bl_app.NOT_YET { v.li { v => v.text(line) } }
             v.li { v => v.text("${bl_app.MAP_ALL - bl_app.MAP_WORKS} of ${bl_app.MAP_ALL} features of Rust. "); v.a("/feature-map.html") { v => v.class("more"); v.text("see the feature map") } }
         } }
     }

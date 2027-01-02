@@ -3,6 +3,7 @@
 Run: python3 -I landing_page/tools/test_sections.py. It builds nothing.
 """
 import html
+import json
 import re
 import subprocess
 import sys
@@ -133,6 +134,9 @@ class Parts(Case):
 HARD = ['let a = "${f("x")} <b> & \\"q\\" \\\\ $$5" // </span> & "', "r\"\\\" < '&' `${`", "    &lt; \\n ${ \t é 🦀 }"]
 
 
+CALL = "// site: call\nlet a = f(x)\n// site: end\n"
+
+
 class Site(Case):
     """site_data.py on a small site."""
     def setUp(self):
@@ -156,7 +160,7 @@ class Site(Case):
 
     def test_what_is_written(self):
         self.page('code_rows("examples/one/src/main.blood#call", "mark", mut v)\ncode_part("examples/one/src/main.blood#call", "mark", mut v)\n'
-                  'code_text("examples/one/expected/main.txt", mut v)\ncode_str("examples/one/src/main.blood#call", "mark")\ncode_word("examples/one/src/main.blood#call", "mark", "from", mut v)')
+                  'code_str("examples/one/expected/main.txt", "")\ncode_str("examples/one/src/main.blood#call", "mark")\ncode_word("examples/one/src/main.blood#call", "mark", "from", mut v)')
         data = self.data()
         self.assertEqual(data.count('return "f(x)"'), 2)
         self.assertIn('<mark>', data)
@@ -216,15 +220,63 @@ class Site(Case):
     def test_a_whole_file_is_one_that_is_compared(self):
         for name in ["examples/one/src/main.blood", "examples/one/README.md", "rust/expected/a.txt"]:
             with self.subTest(name):
-                self.file("examples/one/README.md", "a\n")
-                self.file("rust/expected/a.txt", "a\n")
-                self.page(f'code_text("{name}", mut v)')
-                self.refused("examples/<project>/expected/", name, "landing_page/app/page.blood:2")
+                self.file(name, CALL)
+                self.page(f'code_str("{name}", "")')
+                self.refused("`examples/<project>/", "expected/`", name, "landing_page/app/page.blood:2")
+
+    def test_a_file_that_a_job_uses(self):
+        for name in ["examples/one/src/deep/a.blood", "examples/one/bridge/src/deep/a.rs", "examples/one/refused/src/a.blood", "examples/one/expected/a.rs", "examples/one/commands.sh",
+                     "examples/one/package.blood", "examples/one/main.blood", "rust/src/a.blood", "rust/bridge/src/deep/a.rs", "rust/refused/src/a.blood"]:
+            with self.subTest(name):
+                self.file(name, CALL.replace("//", "#") if name.endswith(".sh") else CALL)
+                self.page(f'code_str("{name}#call", "")')
+                self.assertIn("let a = f(x)", self.data())
+
+    def test_a_file_that_no_job_uses(self):
+        for name in ["examples/serde/notes/x.blood", "examples/one/README.md", "examples/one/other.sh", "examples/one/install.ps1", "examples/one/src/notes.md", "examples/one/src/a.rs", "examples/one/bridge/a.rs",
+                     "examples/one/bridge/src/a.blood", "examples/one/refused/a.blood", "examples/one/refused/src/deep/a.blood", "examples/one/notes/src/a.blood", "examples/src/a.blood", "examples/a.blood",
+                     "rust/a.blood", "rust/missing/a.rs", "rust/notes/src/a.blood", "rust/expected/a.txt", "e2e/one/src/a.blood"]:
+            with self.subTest(name):
+                self.file(name, CALL)
+                self.page(f'code_str("{name}#call", "")')
+                self.refused("no job compiles, runs or compares", name, "landing_page/app/page.blood:2")
+
+    def test_a_file_beside_a_package_with_a_folder_for_its_sources(self):
+        """Blood reads the files beside package.blood only if that names no `src`."""
+        self.file("examples/one/other.blood", CALL)
+        self.page('code_str("examples/one/other.blood#call", "")')
+        self.file("examples/one/package.blood", 'Package { name: "one" } // src: "src"')
+        self.data()
+        self.file("examples/one/package.blood", 'Package { name: "one", src: "src" }')
+        self.refused("no job compiles, runs or compares", "examples/one/other.blood")
+
+    def test_the_exceptions(self):
+        """Each is a file that is there, and has a reason."""
+        self.assertEqual(list(site_data.UNTESTED), ["examples/start/install.ps1"])
+        for name, reason in site_data.UNTESTED.items():
+            self.assertTrue((TOOLS.parents[1] / name).is_file() and reason.strip())
+            self.file(name, CALL.replace("//", "#"))
+            self.page(f'code_str("{name}#call", "")')
+            self.assertIn("let a = f(x)", self.data())
+
+    def test_what_the_browser_test_gets(self):
+        """The texts as they are on the page, so that it cuts nothing itself."""
+        self.file("landing_page/release.toml", 'tag = "v1.2.3"\n')
+        self.file("examples/one/commands.sh", "# site: install\n  a $RELEASE\n# site: end\n")
+        self.page('code_str("examples/one/commands.sh#install", "")\ncode_word("examples/one/src/main.blood#call", "mark", "to", mut v)\ncode_word("examples/one/src/main.blood#call", "", "from", mut v)\n'
+                  'code_str("examples/one/expected/main.txt", "")')
+        self.data()
+        self.assertEqual(json.loads((self.root / "landing_page/target/code.json").read_text(encoding="utf-8")), {
+            "shown": {"examples/one/commands.sh#install": "a v1.2.3", "examples/one/src/main.blood#call": "let a = f(x)", "examples/one/expected/main.txt": "1 < 2"},
+            "words": ["f(x)", "let a = f(x)"]})
+        self.page("code_str(at)")
+        self.refused("literal")
+        self.assertFalse((self.root / "landing_page/target/code.json").exists())
 
     def test_references_to_nothing(self):
         for use in ['code_rows("examples/one/src/main.blood#gone", "", mut v)', 'code_rows("examples/one/src/gone.blood#call", "", mut v)',
                     'code_part("examples/one/src/main.blood#call", "gone", mut v)', 'code_rows("examples/one/src/main.blood", "", mut v)',
-                    'code_text("examples/one/src/main.blood#call", mut v)', 'code_text("README.md", mut v)', 'code_text("examples/../README.md", mut v)',
+                    'code_str("README.md", "")', 'code_str("examples/../README.md", "")', 'code_str("examples/one/expected/gone.txt", "")',
                     'code_str("examples/one/expected/main.txt", "gone")']:
             with self.subTest(use):
                 self.file("README.md", "a\n")

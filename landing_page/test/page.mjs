@@ -45,9 +45,9 @@ const click=async sel=>{await js(`document.querySelector('${sel}').scrollIntoVie
 const tab=async(root,n)=>{const b=`[...document.querySelectorAll('${root} [role=tab]')].find(b=>b.textContent.trim().toLowerCase()==='${n}')`;await view(root);await js(b+".click()");await until(`${root}: the tab ${n}`,()=>js(b+".getAttribute('aria-selected')"),"true")};
 const load=async(width,height,path="")=>{await go("browsingContext.setViewport",{context,viewport:{width,height}});console.log("wait the page "+path);await go("browsingContext.navigate",{context,url:AT+path,wait:"complete"});await runs()};
 const runs=()=>until("the page runs, with its fonts",()=>js("document.fonts.status==='loaded'&&document.querySelectorAll('[data-bw-on=load]').length>0&&[...document.querySelectorAll('[data-bw-on=load]')].every(e=>e.hasAttribute('data-bw-hydrated'))"));
-// Code on the page against the file it comes from: the lines of a section, without the comments for the tools and what all lines are indented.
-const ROOT=join(import.meta.dirname,"../.."),source=f=>readFileSync(join(ROOT,f),"utf8"),section=(f,n)=>{const l=source(f).split("\n"),a=l.findIndex(x=>x.trim()==="// site: "+n),b=l.findIndex((x,i)=>i>a&&x.trim()==="// site: end"),c=l.slice(a+1,b).map(x=>x.replace(/ \/\/ (site-part|refused):.*/,"")),d=Math.min(...c.filter(x=>x.trim()).map(x=>x.search(/\S/)));return c.map(x=>x.slice(d)).join("\n")};
-const code=s=>js(`[...document.querySelectorAll('${s} .source-row')].map(e=>e.textContent).join('\\n')`),same=(n,s,f,name)=>becomes(n,()=>code(s),section(f,name));
+// The code that the page has to show, as the same build has cut it out of the tested files: tools/site_data.py.
+const CODE=JSON.parse(readFileSync(join(S,"code.json"),"utf8")),shown=at=>{if(!Object.hasOwn(CODE.shown,at))throw new Error("the site has no reference "+at);return CODE.shown[at]};
+const code=s=>js(`[...document.querySelectorAll('${s} .source-row')].map(e=>e.textContent).join('\\n')`),same=(n,s,at)=>becomes(n,()=>code(s),shown(at));
 const text=s=>js(`document.querySelector('${s}').innerText.replace(/\\s+/g,' ')`);
 if(part==='webgl2'){
  const drew=await js(`(()=>{const c=document.createElement("canvas");let why="";c.addEventListener("webglcontextcreationerror",e=>why=e.statusMessage);const g=c.getContext("webgl2");if(!g)return "no: "+why;
@@ -56,11 +56,13 @@ if(part==='webgl2'){
 }
 async function live(){
  const marks=`[...document.querySelectorAll('.live-text mark')].map(m=>m.textContent).join()`,marked=(n,want)=>becomes("live: "+n,()=>js(marks),want);
- await view("#live");await marked("words","sing,walking,singing");
+ // The page is served with an answer for the first sample that somebody typed (LIVE_FIRST), before the crate is there. The crate has to say the same.
+ const drawn=p=>`(p=>[...p.children].map(e=>e.tagName+" "+e.textContent).join("\\n"))(${p})`,served=await js(`fetch(location.href).then(r=>r.text()).then(t=>${drawn('new DOMParser().parseFromString(t,"text/html").querySelector(".live-text")')})`);
+ check("live: the page is served with matches",served.includes("MARK "),served);await view("#live");await marked("words","sing,walking,singing");
  await tab("#live","dates");await marked("dates",x=>/^\d{4}-\d\d-\d\d/.test(x));
  await tab("#live","unicode");await marked("unicode",x=>/[^\x00-\x7f]/.test(x));
  await tab("#live","broken");await becomes("live: the crate's error",()=>js("document.querySelector('.live-error')?.textContent"),x=>x?.includes("unclosed"));await sleep(150);await shot("t-broken");
- await tab("#live","words");await marked("words again","sing,walking,singing");
+ await tab("#live","words");await becomes("live: the crate finds what the page was served with",()=>js(drawn("document.querySelector('.live-text')")),served);
  await type("#live-pattern","[hw]\\w+");await marked("typed pattern","while,walking,home");
  await type("#live-text","été 🦀 wow");await marked("typed text","wow");
  const dense=x=>x.replace(/\s+/g,"");await view("#bench");
@@ -74,22 +76,22 @@ async function live(){
  await still(`JSON.stringify(${boxes})`);await becomes("bench: numbers do not touch",()=>js(boxes+".every(c=>c.every((b,i)=>!i||b[0]-c[i-1][1]>=6))"));
 }
 async function art(){
- const typed=f=>source("examples/start/"+f).split("\n").map(l=>l.trim()).find((l,i,a)=>a[i-1]==="# site: install").replace(/ # site-part: .*/,"").replace("$RELEASE",RELEASE),command=()=>js("[...document.querySelectorAll('#top .ink-scene')].find(e=>!e.inert&&e.getAttribute('aria-hidden')!=='true').querySelector('.start-lines').textContent.trim()");
+ const typed=f=>shown(`examples/start/${f}#install`),command=()=>js("[...document.querySelectorAll('#top .ink-scene')].find(e=>!e.inert&&e.getAttribute('aria-hidden')!=='true').querySelector('.start-lines').textContent.trim()");
  await view("#top");await becomes("hero: install for Linux",command,typed("commands.sh"));await tab("#top","windows");await becomes("hero: install for Windows",command,typed("install.ps1"));await sleep(900);await shot("t-hero-windows");
  check("hero: a link to the release",await js(`!!document.querySelector('#top a[href$="releases/tag/${RELEASE}"]')`));check("hero: the release is named",!(await js("document.documentElement.outerHTML")).includes("releases/latest"));check("no code that the release cannot run",!await js("!!document.querySelector('#import')||document.documentElement.outerHTML.includes('tutorial')"));
  // What nothing on the page changes is looked at once.
  const crates=JSON.parse(await js("JSON.stringify([...document.querySelectorAll('#crates .crates li')].map(l=>l.textContent))"));
  check("crates: all of them",crates.join()===FACTS.crates.join(),crates.join());
  let was=(await text("#crates")).toLowerCase();check("crates: their number",was.startsWith(`${FACTS.crate_count} crates`),was);
- check("crates: their tests",was.includes(`${count(FACTS.tests_pass)} of ${count(FACTS.tests_all)} of the crates' own tests pass from blood, in the ${FACTS.ported} crates`),was);was=await text("#not-yet");check("not yet: the number of features",was.includes(`${MAP.all-MAP.works} of ${MAP.all} features`),was);
- // Each row against the parts of the tested files that the builder names, in its order.
- const cross=JSON.parse(await js("JSON.stringify([...document.querySelectorAll('#types .cross li code')].map(c=>c.textContent))")),parts=[...source("landing_page/builder/main.blood").matchAll(/code_word\("(.+?)#(.+?)", "(.+?)"/g)].map(([,f,n,p])=>{const l=source(f).split("\n");return l.slice(l.findIndex(x=>x.trim()==="// site: "+n)).join("\n").match(new RegExp(`// site-part: ${p} "(.+)"`))[1]});check("types: each side is its file",cross.length>0&&cross.join("\n")===parts.join("\n"),cross.join("\n"));
- const B="examples/borrowing/";await view("#borrowing");was=await text("#borrowing");await same("borrowing: the function is its file",".loan-compare .home-source",B+"bridge/src/lib.rs","longer");await same("borrowing: the call is its test",".loan-compare .rust-example",B+"src/main.blood","call");
- await js("[...document.querySelectorAll('#borrowing *')].filter(b=>b.textContent.trim().startsWith('swap')&&!b.textContent.includes('inputs')).at(-1).click()");await becomes("borrowing: swap",()=>text("#borrowing"),x=>x!==was);await same("borrowing: swapped, the other test",".loan-compare .rust-example",B+"src/main.blood","call-swapped");await same("borrowing: swapped, the other refusal",".loan-caller",B+"refused/src/move_too_soon_swapped.blood","refused");
- await tab("#borrowing","move too soon");await becomes("borrowing: the compiler's words",()=>js("(e=>getComputedStyle(e).visibility==='visible'?e.textContent:'not visible')(document.querySelector('.loan-error'))"),source(B+"expected/move-too-soon-swapped.txt").trim());await sleep(1500);await shot("t-borrow-bad");
- const SERDE="examples/serde/";await view("#meta");await sleep(1800);await shot("t-serde");await same("serde: the struct is its file","#meta",SERDE+"src/main.blood","observation");
+ check("crates: their tests",was.includes(`${count(FACTS.tests_pass)} of ${count(FACTS.tests_all)} of the crates' own tests pass from blood, in the ${FACTS.ported} crates`),was);was=await text("#not-yet");check("not yet: each line of not-yet.toml",FACTS.not_yet.length>0&&FACTS.not_yet.every(l=>was.toLowerCase().includes(l.toLowerCase())),was);check("not yet: the number of features",was.includes(`${MAP.all-MAP.works} of ${MAP.all} features`),was);
+ // Each side of a row against the words of the tested files, in the order of the builder.
+ const cross=JSON.parse(await js("JSON.stringify([...document.querySelectorAll('#types .cross li code')].map(c=>c.textContent))"));check("types: each side is its file",cross.length>0&&cross.join("\n")===CODE.words.join("\n"),cross.join("\n"));
+ const B="examples/borrowing/";await view("#borrowing");was=await text("#borrowing");await same("borrowing: the function is its file",".loan-compare .home-source",B+"bridge/src/lib.rs#longer");await same("borrowing: the call is its test",".loan-compare .rust-example",B+"src/main.blood#call");
+ await js("[...document.querySelectorAll('#borrowing *')].filter(b=>b.textContent.trim().startsWith('swap')&&!b.textContent.includes('inputs')).at(-1).click()");await becomes("borrowing: swap",()=>text("#borrowing"),x=>x!==was);await same("borrowing: swapped, the other test",".loan-compare .rust-example",B+"src/main.blood#call-swapped");await same("borrowing: swapped, the other refusal",".loan-caller",B+"refused/src/move_too_soon_swapped.blood#refused");
+ await tab("#borrowing","move too soon");await becomes("borrowing: the compiler's words",()=>js("(e=>getComputedStyle(e).visibility==='visible'?e.textContent:'not visible')(document.querySelector('.loan-error'))"),shown(B+"expected/move-too-soon-swapped.txt"));await sleep(1500);await shot("t-borrow-bad");
+ const SERDE="examples/serde/";await view("#meta");await sleep(1800);await shot("t-serde");await same("serde: the struct is its file","#meta",SERDE+"src/main.blood#observation");
  const json=()=>js("(()=>{const f=e=>e.nodeType===3?e.data:e.getAttribute('aria-hidden')==='true'?'':[...e.childNodes].map(f).join('');const [target,tail]=document.querySelector('#meta .observed-json').children,[crater,end]=tail.children;return [f(target.previousSibling),'  '+f(target),...f(crater)?['  '+f(crater)]:[],f(end)].join('\\n')+'\\n'})()");
- const wrote=(n,f)=>becomes("serde: "+n,json,source(SERDE+f));
+ const wrote=(n,f)=>becomes("serde: "+n,json,shown(SERDE+f)+"\n");
  await wrote("what is in herschel.txt","expected/herschel.txt");await click("#meta [aria-label=Herschel]");await wrote("no crater","expected/none.txt");await click("#meta [aria-label=Merlin]");await wrote("Merlin","expected/merlin.txt");await click("#meta [aria-label=Arthur]");await wrote("Arthur","expected/arthur.txt");await sleep(900);await shot("t-serde-2");
 }
 async function wide(){

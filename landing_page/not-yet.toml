@@ -1,0 +1,31 @@
+# The lines of "not yet" on the page, each with what bears it out. The build stops (tools/facts.py)
+# - when one of its `features`, ids of features.toml, gets the status `yes` or is gone,
+# - when a file no longer `says` what the line is taken from: the pattern is a regular expression, in which `^` is the begin of a line.
+# Then read the line again. One that nothing bears out does not belong here.
+
+[[line]]
+text = "official Blood cannot read a Rust library. you need the fork."
+says = [{ file = "docs/status.md", pattern = '^\*\*For the merge into Blood itself:\*\*' }]
+
+[[line]]
+text = "crates have never run on macOS, Windows or arm64. never with TLS."
+features = ["target.other"]
+says = [
+    { file = "docs/status.md", pattern = '^## Never run\n(?:(?!#).*\n)*- macOS, Windows, arm64' },
+    { file = "docs/status.md", pattern = '^## Never run\n(?:(?!#).*\n)*- TLS\.' },
+]
+
+[[line]]
+text = "you release Rust objects yourself. the compiler refuses if you forget."
+says = [
+    { file = "docs/status.md", pattern = '^- An object is released by hand' },
+    { file = "rust/refused/src/geom.blood", pattern = '^fn never_released\(.*\n.*\n.*// refused: linear_not_consumed$' },
+]
+
+[[line]]
+text = "there are known bugs."
+says = [{ file = "docs/status.md", pattern = '^## Known bugs\n(?:(?!#).*\n)*\| \d+ \|' }]
+
+[[line]]
+text = "a panic in Rust is a trap in Blood. on wasm32 it ends the module."
+features = ["panic.payload", "target.wasm32.panic"]

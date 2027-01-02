@@ -149,8 +149,8 @@ No job needs a secret for this, and a person decides when a release goes live. B
 1. Link the install commands and archives of the live site to `v0.0.28-rust.1`. Today they say `latest`, so a new release would change what an old page installs. Also take the import example and the tutorial off the live site: that code does not run with the release it links. They come back with the release that has `import-crates`. The hero, the demo and the other panels stay.
 2. Part 1, by itself and useful by itself.
 3. `examples/`, references, lock file and generated parts. Every piece of code on the site is moved or removed.
-   Before this merges, publishing is switched off: the present `pages.yml` builds from an old commit, which has no `examples/`. The live site then stays as it is until step 4.
-4. Publishing by release replaces `pages.yml`. The first one needs a new release of the fork.
+   Before this merges, publishing is switched off and `pages.yml` is deleted: it builds from an old commit, which has no `examples/`. The live site then stays as it is until step 4.
+4. Publishing by release is written anew, in place of the old `pages.yml`. The first one needs a new release of the fork.
 
 **Work outside this repository's files,** part of the plan and done by the session that builds it:
 

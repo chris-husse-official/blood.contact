@@ -34,6 +34,17 @@ FEATURES = "".join(f'[{group}.a]\nrust = "a"\nstatus = "yes"\n' for group in
 FEATURES += '[type.std.b]\nrust = "b"\nstatus = "no"\n[type.std.c]\nrust = "c"\nstatus = "never"\n[type.std.d]\nrust = "d"\nstatus = "unknown"\n[type.std.e]\nrust = "e"\nout = "x"\n'
 
 
+NOT_YET = r"""
+[[line]]
+text = "no b, and no c."
+features = ["type.std.b", "type.std.c", "type.std.d"]
+
+[[line]]
+text = "there are bugs."
+says = [{ file = "docs/status.md", pattern = '^\| \d+ \|' }]
+"""
+
+
 class Repository(Case):
     def setUp(self):
         super().setUp()
@@ -45,6 +56,8 @@ class Repository(Case):
         self.file("docs/coverage.md", COVERAGE)
         self.file("features.toml", FEATURES)
         self.file("landing_page/release.toml", 'tag = "v1.2.3-rust.4"\n')
+        self.file("docs/status.md", "## Known bugs\n\n| 1 | a |\n")
+        self.file("landing_page/not-yet.toml", NOT_YET)
         self.file("landing_page/speed.toml", (TOOLS.parent / "speed.toml").read_text(encoding="utf-8"))
 
     def bridge(self, name, dependencies):
@@ -159,6 +172,42 @@ class Release(Repository):
         self.assertEqual((ran.returncode, ran.stdout), (0, facts.release(TOOLS.parents[1]) + "\n"))
 
 
+class NotYet(Repository):
+    """The list of what is not there yet."""
+    FILE = "landing_page/not-yet.toml"
+
+    def test_the_lines(self):
+        self.assertEqual(facts.not_yet(self.root), ["no b, and no c.", "there are bugs."])
+
+    def test_a_feature_that_works_now(self):
+        for status in ["no", "never", "unknown"]:
+            with self.subTest(status):
+                self.file("features.toml", FEATURES.replace(f'status = "{status}"', 'status = "yes"'))
+                self.stops(facts.not_yet, self.FILE, "no b, and no c.", "features.toml", "`yes`", "type.std." + {"no": "b", "never": "c", "unknown": "d"}[status])
+                self.stops(facts.write, self.FILE)
+
+    def test_a_feature_that_says_nothing(self):
+        """It is not there, it is a group, or it is left out."""
+        for name in ["type.std.z", "type.std", "type.std.b.c", "type.std.b.rust", "type.std.e", ""]:
+            with self.subTest(name):
+                self.file(self.FILE, NOT_YET.replace("type.std.b", name))
+                self.stops(facts.not_yet, self.FILE, "no b, and no c.", f"`{name}`", "features.toml")
+
+    def test_a_file_that_does_not_say_it_any_more(self):
+        self.file("docs/status.md", "## Known bugs\n")
+        self.stops(facts.not_yet, self.FILE, "there are bugs.", "docs/status.md")
+        (self.root / "docs/status.md").unlink()
+        self.stops(facts.not_yet, "docs/status.md")
+
+    def test_what_is_no_list(self):
+        line = '[[line]]\ntext = "a"\n'
+        for text, *words in [("", "no line"), (line, "`a`", "bears it out"), (line + "features = []\n", "`a`", "bears it out"), (line + 'features = "a"\n', "`a`"), ("[[line]]\nfeatures = [\"type.std.b\"]\n", "text"),
+                             (line + 'why = "b"\n', "`a`"), ("a = 1\n" + NOT_YET, "`a`"), (line + 'says = [{ file = "docs/status.md" }]\n', "`a`"), (line + "says = [{ file = 'docs/status.md', pattern = '(' }]\n", "`a`"), ("[[line", "")]:
+            with self.subTest(text):
+                self.file(self.FILE, text)
+                self.stops(facts.not_yet, self.FILE, *words)
+
+
 class Written(Repository):
     def setUp(self):
         super().setUp()
@@ -179,7 +228,7 @@ class Written(Repository):
         facts.write(self.root)
         said = self.read("app/facts_data.blood")
         for line in ('pub const CRATES: [str; 3] = ["rayon", "regex", "serde"]', "pub const CRATE_COUNT: u32 = 3u32", "pub const TESTS_PASS: u32 = 1105u32",
-                     "pub const TESTS_ALL: u32 = 1133u32", "pub const PORTED: u32 = 2u32", 'pub const RELEASE: str = "v1.2.3-rust.4"'):
+                     "pub const TESTS_ALL: u32 = 1133u32", "pub const PORTED: u32 = 2u32", 'pub const RELEASE: str = "v1.2.3-rust.4"', 'pub const NOT_YET: [str; 2] = ["no b, and no c.", "there are bugs."]'):
             self.assertIn(line + "\n", said)
         said = self.read("app/map_data.blood")
         self.assertIn("pub const MAP_WORKS: u32 = 20u32\n", said)
@@ -188,7 +237,7 @@ class Written(Repository):
         del said["speed"]
         self.assertEqual(said, {
             "release": "v1.2.3-rust.4",
-            "crates": ["rayon", "regex", "serde"], "crate_count": 3, "tests_pass": 1105, "tests_all": 1133, "ported": 2,
+            "crates": ["rayon", "regex", "serde"], "crate_count": 3, "tests_pass": 1105, "tests_all": 1133, "ported": 2, "not_yet": ["no b, and no c.", "there are bugs."],
             "map": {"all": 23, "works": 20, "not yet": 1, "never": 1, "not tried": 1, "left out": 1}})
 
     def test_without_features(self):
@@ -221,6 +270,12 @@ class Real(unittest.TestCase):
         passing, all_, ported = facts.ported(self.ROOT)
         self.assertTrue(0 < passing <= all_)
         self.assertEqual(ported, len(list(self.ROOT.glob("*/port.toml"))))
+
+    def test_what_is_not_there_yet(self):
+        found = facts.not_yet(self.ROOT)
+        self.assertGreater(len(found), 3)
+        # With the bridge they cross.
+        self.assertFalse([line for line in found if "async" in line])
 
     def test_the_map(self):
         _, numbers = facts.map_data.made(self.ROOT / "features.toml")

@@ -3,7 +3,7 @@
 State of 2027-01-01, with the fork of Blood at `c82c0949`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
 How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [add-crate.md](add-crate.md), speed in [performance.md](performance.md).
 
-**In short:** our suites use 50 Rust crates from Blood, counted as on the website: each one from crates.io that a suite names in its `Cargo.toml`, also those that only help its tests (`landing_page/tools/facts.py`). The bridge itself is tested with Rust of our own: `rust/` (193 tests, and 153 uses that have to be refused), `kinds` (566) and `kept` (22), green on x86-64 Linux with strict x64
+**In short:** our suites use the Rust crates that the website lists and counts: each one from crates.io that a suite names in its `Cargo.toml`, also those that only help its tests (`landing_page/tools/facts.py`). The bridge itself is tested with Rust of our own: `rust/` (193 tests, and 153 uses that have to be refused), `kinds` (566) and `kept` (22), green on x86-64 Linux with strict x64
 `--dev`, with LLVM debug and release, and on wasm32 in node, through wasm2c and in wasmtime, there without the tests that start processes or threads. These are what the gates run.
 Each crate has a suite of its own, 2,621 tests in all, which runs when somebody works on that crate: `just port <crate>`. Its `ratchet.tests` keeps what has passed. All of them passed on strict x64 on 2027-01-01.
 **Only the crates with a number in the last column of the first table are measured by their own tests.** For every other crate the tests are ours: they show that what we tried works, not that the crate's API is complete.
@@ -372,7 +372,7 @@ Times of 2027-01-01 in a fresh clone, 16 threads, with a load of 15 to 30 from o
 
 **On GitHub** each pull request runs all of it, on machines with 4 cores (`.github/workflows/pull-request.yml`): `just check`, each part of `just verify`, `just port` of each crate, `just example` of each folder in `examples/` and `just site` have a job of their own. About 20 run at once. Most take 2 to 5 min, `datafusion` 13 min, and the compiler 10 min, which is kept until `blood-fork/` or the way it is built changes. A whole run took 16 min without that. An example without a test is an error. `example: start` also installs the release that the website links, by the command on the page.
 
-The website is not published by a push: `pages.yml` runs only by hand, until the site is published by release.
+No job publishes the website: that comes with publishing by release. Until then the live site stays as it is.
 
 - While you work: `just check`. On a crate: `just port <crate>`. Before a merge: a pull request, which runs `just verify` and every crate. A crate that is red there is run here with the command that its job shows.
 - The fork's own tests for the import, 137, in `blood-fork/`, with the new compiler as the host: `BLOOD_STD_STORE=../logs/std-core3 ../logs/blood-core3 test --dev --timeout=120 compiler/rustimport` (2 min). Without the longer time limit some fail on a busy machine.

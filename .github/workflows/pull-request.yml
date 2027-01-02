@@ -92,7 +92,8 @@ jobs:
         with:
           name: ${{ matrix.job.name }}
           path: ${{ matrix.job.keeps }}
-          if-no-files-found: error
+          # A build that has stopped leaves none, and its own error is the one to read.
+          if-no-files-found: warn
           include-hidden-files: true
           retention-days: 7
           overwrite: true
