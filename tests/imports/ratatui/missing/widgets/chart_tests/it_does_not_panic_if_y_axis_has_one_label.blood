@@ -1,4 +1,4 @@
-// missing: lifetime.bound_sized
+// missing: type.object.vec.borrowed
 namespace ratatui_tests.widgets
 
 test "ratatui_widgets::chart::tests::it_does_not_panic_if_y_axis_has_one_label" { provide { ratatui.Rust } {

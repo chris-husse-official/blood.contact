@@ -340,3 +340,58 @@ test "ratatui_core::text::text::tests::widget::render_truncates" { provide { rat
     expected.set_style(ratatui.layout.Rect.new(0, 0, 3, 1), ratatui.prelude.Style.new().bg(.Blue))
     assert buf.eq(expected)
 } }
+
+// Differs: the method `alignment` hides the field, so the text for `Debug` says what it is.
+test "ratatui_core::text::text::tests::centered" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Hello, world!").centered()
+    defer text.release()
+    assert text.to_debug().contains(".centered()")
+} }
+
+// Differs: `from_str` stands for `raw`; `from_str` and `style` stand for `Text::styled`; `add_line` stands for the text of a `vec!` of lines.
+test "ratatui_core::text::text::tests::debug" { provide { ratatui.Rust } {
+    let default = ratatui.prelude.Text.default()
+    defer default.release()
+    assert default.to_debug() == "Text::default()"
+    let raw = ratatui.prelude.Text.from_str("Hello, world!")
+    defer raw.release()
+    assert raw.to_debug() == r#"Text::from(Line::from("Hello, world!"))"#
+    let styled = ratatui.prelude.Text.from_str("Hello, world!").style(ratatui.prelude.Style.from_color(.Yellow))
+    defer styled.release()
+    assert styled.to_debug() == r#"Text::from(Line::from("Hello, world!")).yellow()"#
+    let complex_styled = ratatui.prelude.Text.from_str("Hello, world!").yellow().on_blue().bold().italic().not_dim().not_hidden()
+    defer complex_styled.release()
+    assert complex_styled.to_debug() == r#"Text::from(Line::from("Hello, world!")).yellow().on_blue().bold().italic().not_dim().not_hidden()"#
+    let alignment = ratatui.prelude.Text.from_str("Hello, world!").centered()
+    defer alignment.release()
+    assert alignment.to_debug() == r#"Text::from(Line::from("Hello, world!")).centered()"#
+    let styled_alignment = ratatui.prelude.Text.from_str("Hello, world!").style(ratatui.prelude.Style.from_color(.Yellow)).centered()
+    defer styled_alignment.release()
+    assert styled_alignment.to_debug() == r#"Text::from(Line::from("Hello, world!")).yellow().centered()"#
+    let multiple_lines = ratatui.prelude.Line.from_str("Hello, world!").add_line(ratatui.prelude.Line.from_str("How are you?"))
+    defer multiple_lines.release()
+    assert multiple_lines.to_debug() == r#"Text::from_iter([Line::from("Hello, world!"), Line::from("How are you?")])"#
+} }
+
+// Differs: the method `alignment` hides the field, so the text for `Debug` says what it is.
+test "ratatui-core/src/text/text.rs - text::text::Text<'a>::alignment (line 409)" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Hi, what's up?")
+    assert !text.to_debug().contains("aligned()") && !text.to_debug().contains("centered()")
+    let right = text.alignment(.Right)
+    defer right.release()
+    assert right.to_debug().contains(".right_aligned()")
+} }
+
+// Differs: the method `alignment` hides the field, so the text for `Debug` says what it is.
+test "ratatui_core::text::text::tests::left_aligned" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Hello, world!").left_aligned()
+    defer text.release()
+    assert text.to_debug().contains(".left_aligned()")
+} }
+
+// Differs: the method `alignment` hides the field, so the text for `Debug` says what it is.
+test "ratatui_core::text::text::tests::right_aligned" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Hello, world!").right_aligned()
+    defer text.release()
+    assert text.to_debug().contains(".right_aligned()")
+} }

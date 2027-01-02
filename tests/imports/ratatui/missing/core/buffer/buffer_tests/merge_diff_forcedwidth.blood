@@ -1,4 +1,4 @@
-// missing: type.object.vec.unnamed
+// missing: type.ref.tuple.vec
 namespace ratatui_tests.core.buffer
 
 // Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line; the tuple for a `Position` is converted with `From`.
@@ -7,7 +7,7 @@ test "ratatui_core::buffer::buffer::tests::merge_diff_forcedwidth" { provide { r
     defer prev.release()
     let next = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 3, 1))
     defer next.release()
-    let assert .Some(three) = ratatui.NonZeroU16.new(3)
+    let assert .Some(three) = std.NonZeroU16.new(3)
     let assert .Some(cell) = next.cell_mut(ratatui.layout.Position.from_u16_u16((0, 0)))
     cell.set_symbol("456").release()
     cell.set_diff_option(ratatui.buffer.CellDiffOption.ForcedWidth(three)).release()

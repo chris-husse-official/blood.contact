@@ -1,4 +1,4 @@
-// missing: type.object.vec.unnamed
+// missing: type.ref.tuple.vec
 namespace ratatui_tests.core.buffer
 
 // Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line; the tuple for a `Position` is converted with `From`.
@@ -7,7 +7,7 @@ test "ratatui_core::buffer::buffer::tests::merge_diff_split_link" { provide { ra
     defer prev.release()
     let next = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 8, 1))
     defer next.release()
-    let assert .Some(two) = ratatui.NonZeroU16.new(2)
+    let assert .Some(two) = std.NonZeroU16.new(2)
     // Squeeze starting sequence and first character in first cell.
     let assert .Some(start) = next.cell_mut(ratatui.layout.Position.from_u16_u16((0, 0)))
     start.set_symbol("\x1b]8;;http://example.com\x1b\\🔗").release()

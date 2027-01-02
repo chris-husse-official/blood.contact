@@ -263,12 +263,12 @@ Named in `package.blood` and nothing else: no bridge, nothing by hand. Each is i
 
 | Crate | Version | Functions, left out | Tests | pass | fail | missing | What blocks the most tests |
 |---|---|---|---|---|---|---|---|
-| `jiff` | 1.2.0 | 1204, 506 | 1737 | 1363 | 5 | 369 | `impl_arg.into.lifetime` (211) |
-| `moka` (`sync`) | 0.12.16 | 74, 119 | 73 | 13 | 1 | 59 | `generics.rust_type` (35) |
-| `image` (`png`, `jpeg`) | 0.25.10 | 604, 655 | 200 | 54 | 0 | 146 | `generics.rust_type` (80) |
+| `jiff` | 1.2.0 | 1204, 506 | 1737 | 1390 | 5 | 342 | `impl_arg.into.lifetime` (211) |
+| `moka` (`sync`) | 0.12.16 | 74, 119 | 73 | 14 | 1 | 58 | `generics.rust_type` (45) |
+| `image` (`png`, `jpeg`) | 0.25.10 | 604, 655 | 200 | 56 | 0 | 144 | `generics.rust_type` (116) |
 | `scraper` | 0.29.0 | 272, 399 | 32 | 27 | 0 | 5 | `impl_result.iterator.unnamed` (2) |
-| `ratatui` | 0.30.2 | 2823, 1438 | 1327 | 409 | 0 | 918 | `lifetime.bound_sized` (177) |
-| `url` | 2.5.9 | 261, 236 | 136 | 96 | 0 | 40 | `fn.hidden.beside_all` (10) |
+| `ratatui` | 0.30.2 | 2823, 1438 | 1327 | 539 | 0 | 788 | `impl_arg.into.lifetime` (214) |
+| `url` | 2.5.9 | 261, 236 | 136 | 98 | 0 | 38 | `fn.hidden.beside_all` (10) |
 
 The tests of `jiff` that fail are bug 29. The one of `moka` traps in a closure, which ends the program (`closure.trap_inside`).
 

@@ -207,7 +207,7 @@ signed_duration::tests::new_fail_negative	passes
 signed_duration::tests::new_fail_positive	passes
 signed_duration::tests::panic_try_from_secs_f32	passes
 signed_duration::tests::panic_try_from_secs_f64	passes
-signed_duration::tests::sub_limits	missing	type.int.i128
+signed_duration::tests::sub_limits	passes
 signed_duration::tests::sub_min_seconds	passes
 signed_duration::tests::system_until_limits	missing	type.std.duration.long
 signed_duration::tests::using_sum	missing	impl_arg.iterator.lazy
@@ -365,7 +365,7 @@ src/civil/datetime.rs - civil::datetime::DateTime (line 132)	passes
 src/civil/datetime.rs - civil::datetime::DateTime (line 147)	passes
 src/civil/datetime.rs - civil::datetime::DateTime (line 162)	passes
 src/civil/datetime.rs - civil::datetime::DateTime (line 197)	passes
-src/civil/datetime.rs - civil::datetime::DateTime (line 2567)	missing	trait.debug
+src/civil/datetime.rs - civil::datetime::DateTime (line 2567)	missing	trait.display.options
 src/civil/datetime.rs - civil::datetime::DateTime (line 2599)	passes
 src/civil/datetime.rs - civil::datetime::DateTime (line 2615)	missing	trait.display.options
 src/civil/datetime.rs - civil::datetime::DateTime (line 43)	passes
@@ -520,7 +520,7 @@ src/civil/time.rs - civil::time::Time (line 123)	passes
 src/civil/time.rs - civil::time::Time (line 143)	passes
 src/civil/time.rs - civil::time::Time (line 158)	passes
 src/civil/time.rs - civil::time::Time (line 173)	passes
-src/civil/time.rs - civil::time::Time (line 1788)	missing	trait.debug
+src/civil/time.rs - civil::time::Time (line 1788)	missing	trait.display.options
 src/civil/time.rs - civil::time::Time (line 1818)	passes
 src/civil/time.rs - civil::time::Time (line 1834)	missing	trait.display.options
 src/civil/time.rs - civil::time::Time (line 205)	passes
@@ -674,7 +674,7 @@ src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::span_to_strin
 src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::unsigned_duration_to_string (line 1108)	passes
 src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::zero_unit (line 1014)	passes
 src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::zero_unit (line 980)	missing	impl_arg.into.lifetime
-src/fmt/mod.rs - fmt::StdFmtWrite (line 443)	missing	type.struct.generic.public
+src/fmt/mod.rs - fmt::StdFmtWrite (line 443)	missing	generics.rust_type
 src/fmt/rfc2822.rs - fmt::rfc2822::DateTimeParser (line 208)	passes
 src/fmt/rfc2822.rs - fmt::rfc2822::DateTimeParser::parse_timestamp (line 349)	passes
 src/fmt/rfc2822.rs - fmt::rfc2822::DateTimeParser::parse_zoned_datetime (line 312)	passes
@@ -918,12 +918,12 @@ src/signed_duration.rs - signed_duration::SignedDuration::MIN (line 352)	missing
 src/signed_duration.rs - signed_duration::SignedDuration::ZERO (line 338)	missing	const.associated
 src/signed_duration.rs - signed_duration::SignedDuration::abs (line 1935)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::as_hours (line 1886)	passes
-src/signed_duration.rs - signed_duration::SignedDuration::as_micros (line 953)	missing	type.int.i128
-src/signed_duration.rs - signed_duration::SignedDuration::as_millis (line 924)	missing	type.int.i128
+src/signed_duration.rs - signed_duration::SignedDuration::as_micros (line 953)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::as_millis (line 924)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::as_millis_f32 (line 1367)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::as_millis_f64 (line 1346)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::as_mins (line 1909)	passes
-src/signed_duration.rs - signed_duration::SignedDuration::as_nanos (line 982)	missing	type.int.i128
+src/signed_duration.rs - signed_duration::SignedDuration::as_nanos (line 982)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::as_secs (line 824)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::as_secs_f32 (line 1326)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::as_secs_f64 (line 1307)	passes
@@ -938,12 +938,12 @@ src/signed_duration.rs - signed_duration::SignedDuration::div_f32 (line 1653)	pa
 src/signed_duration.rs - signed_duration::SignedDuration::div_f64 (line 1625)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::from_hours (line 740)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::from_micros (line 587)	passes
-src/signed_duration.rs - signed_duration::SignedDuration::from_micros_i128 (line 620)	missing	type.int.i128
+src/signed_duration.rs - signed_duration::SignedDuration::from_micros_i128 (line 620)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::from_millis (line 511)	passes
-src/signed_duration.rs - signed_duration::SignedDuration::from_millis_i128 (line 544)	missing	type.int.i128
+src/signed_duration.rs - signed_duration::SignedDuration::from_millis_i128 (line 544)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::from_mins (line 774)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::from_nanos (line 665)	passes
-src/signed_duration.rs - signed_duration::SignedDuration::from_nanos_i128 (line 697)	missing	type.int.i128
+src/signed_duration.rs - signed_duration::SignedDuration::from_nanos_i128 (line 697)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::from_secs (line 489)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::from_secs_f32 (line 1423)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::from_secs_f64 (line 1393)	passes
@@ -966,10 +966,10 @@ src/signed_duration.rs - signed_duration::SignedDuration::subsec_millis (line 84
 src/signed_duration.rs - signed_duration::SignedDuration::subsec_nanos (line 901)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::system_until (line 2170)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::try_from_hours (line 1745)	passes
-src/signed_duration.rs - signed_duration::SignedDuration::try_from_micros_i128 (line 1827)	missing	type.int.i128
-src/signed_duration.rs - signed_duration::SignedDuration::try_from_millis_i128 (line 1797)	missing	type.int.i128
+src/signed_duration.rs - signed_duration::SignedDuration::try_from_micros_i128 (line 1827)	passes
+src/signed_duration.rs - signed_duration::SignedDuration::try_from_millis_i128 (line 1797)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::try_from_mins (line 1772)	passes
-src/signed_duration.rs - signed_duration::SignedDuration::try_from_nanos_i128 (line 1857)	missing	type.int.i128
+src/signed_duration.rs - signed_duration::SignedDuration::try_from_nanos_i128 (line 1857)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::try_from_secs_f32 (line 1508)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::try_from_secs_f64 (line 1453)	passes
 src/signed_duration.rs - signed_duration::SignedDuration::unsigned_abs (line 1959)	missing	type.std.duration.long
@@ -1100,7 +1100,7 @@ src/timestamp.rs - timestamp::Timestamp (line 133)	passes
 src/timestamp.rs - timestamp::Timestamp (line 148)	passes
 src/timestamp.rs - timestamp::Timestamp (line 165)	passes
 src/timestamp.rs - timestamp::Timestamp (line 200)	passes
-src/timestamp.rs - timestamp::Timestamp (line 2263)	missing	trait.debug
+src/timestamp.rs - timestamp::Timestamp (line 2263)	missing	trait.display.options
 src/timestamp.rs - timestamp::Timestamp (line 2311)	passes
 src/timestamp.rs - timestamp::Timestamp (line 2327)	missing	trait.display.options
 src/timestamp.rs - timestamp::Timestamp (line 235)	passes
@@ -1116,7 +1116,7 @@ src/timestamp.rs - timestamp::Timestamp::MIN (line 329)	missing	const.associated
 src/timestamp.rs - timestamp::Timestamp::as_duration (line 1124)	passes
 src/timestamp.rs - timestamp::Timestamp::as_microsecond (line 978)	passes
 src/timestamp.rs - timestamp::Timestamp::as_millisecond (line 949)	passes
-src/timestamp.rs - timestamp::Timestamp::as_nanosecond (line 1008)	missing	type.int.i128
+src/timestamp.rs - timestamp::Timestamp::as_nanosecond (line 1008)	passes
 src/timestamp.rs - timestamp::Timestamp::as_second (line 920)	passes
 src/timestamp.rs - timestamp::Timestamp::checked_add (line 1362)	passes
 src/timestamp.rs - timestamp::Timestamp::checked_add (line 1376)	passes
@@ -1137,8 +1137,8 @@ src/timestamp.rs - timestamp::Timestamp::from_microsecond (line 688)	passes
 src/timestamp.rs - timestamp::Timestamp::from_microsecond (line 709)	passes
 src/timestamp.rs - timestamp::Timestamp::from_millisecond (line 615)	passes
 src/timestamp.rs - timestamp::Timestamp::from_millisecond (line 636)	passes
-src/timestamp.rs - timestamp::Timestamp::from_nanosecond (line 761)	missing	type.int.i128
-src/timestamp.rs - timestamp::Timestamp::from_nanosecond (line 782)	missing	type.int.i128
+src/timestamp.rs - timestamp::Timestamp::from_nanosecond (line 761)	passes
+src/timestamp.rs - timestamp::Timestamp::from_nanosecond (line 782)	passes
 src/timestamp.rs - timestamp::Timestamp::from_second (line 542)	passes
 src/timestamp.rs - timestamp::Timestamp::from_second (line 563)	passes
 src/timestamp.rs - timestamp::Timestamp::in_tz (line 1235)	passes
@@ -1312,7 +1312,7 @@ src/zoned.rs - zoned::ZonedDateTime (line 234)	passes
 src/zoned.rs - zoned::ZonedDateTime (line 248)	missing	impl_arg.into.lifetime
 src/zoned.rs - zoned::ZonedDateTime (line 263)	missing	impl_arg.into.lifetime
 src/zoned.rs - zoned::ZonedDateTime (line 298)	passes
-src/zoned.rs - zoned::ZonedDateTime (line 3640)	missing	trait.debug
+src/zoned.rs - zoned::ZonedDateTime (line 3640)	missing	trait.display.options
 src/zoned.rs - zoned::ZonedDateTime (line 3682)	passes
 src/zoned.rs - zoned::ZonedDateTime (line 3706)	missing	trait.display.options
 src/zoned.rs - zoned::ZonedDateTime (line 67)	passes
@@ -1675,9 +1675,9 @@ tests/lib.rs - tc39_262::unit::zoned_datetime_smallest_bigger_than_largest	missi
 tests::maximally_long_duration	passes
 tests::now_works	passes
 timestamp::tests::invalid_time	passes
-timestamp::tests::microsecond_roundtrip_boundaries	missing	type.int.i128
-timestamp::tests::millisecond_roundtrip_boundaries	missing	type.int.i128
-timestamp::tests::nanosecond_roundtrip_boundaries	missing	type.int.i128
+timestamp::tests::microsecond_roundtrip_boundaries	passes
+timestamp::tests::millisecond_roundtrip_boundaries	passes
+timestamp::tests::nanosecond_roundtrip_boundaries	passes
 timestamp::tests::parse_timestamp_boundaries	passes
 timestamp::tests::parse_timestamp_fractional_offset	passes
 timestamp::tests::prop_nanos_roundtrip_unix	passes
@@ -1720,7 +1720,7 @@ zoned::tests::round_day_with_repeated_midnight	passes
 zoned::tests::since_rounds_across_midnight	missing	impl_arg.into.lifetime
 zoned::tests::since_rounds_across_skipped_day	missing	impl_arg.into.lifetime
 zoned::tests::start_of_day_in_gap_across_midnight	passes
-zoned::tests::time_zone_offset_rounding_in_fold	missing	type.int.i128
+zoned::tests::time_zone_offset_rounding_in_fold	passes
 zoned::tests::time_zone_offset_seconds_exact_match	passes
 zoned::tests::until_crosses_dst_day	missing	impl_arg.into.lifetime
 zoned::tests::until_crosses_dst_day_different_date	missing	impl_arg.into.lifetime

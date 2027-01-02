@@ -349,3 +349,51 @@ test "ratatui_core::text::span::tests::widget::render_with_newlines" { provide {
     source.to_span().render(buf.area(), mut buf)
     assert span_cells_are(buf, ["a", "b"])
 } }
+
+// Differs: `to_span` of a line and `style` stand for `Span::styled`; the method `alignment` hides the field, so the text for `Debug` says what it is.
+test "ratatui_core::text::span::tests::centered" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("Test Content")
+    defer source.release()
+    let span = source.to_span().style(ratatui.prelude.Style.new().green().italic())
+    let line = span.into_centered_line()
+    defer line.release()
+    assert line.to_debug().contains(".centered()")
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `to_span` of a line and `style` stand for `Span::styled`.
+test "ratatui_core::text::span::tests::debug" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("test")
+    defer source.release()
+    let default = ratatui.prelude.Span.default()
+    defer default.release()
+    assert default.to_debug() == "Span::default()"
+    let raw = source.to_span()
+    defer raw.release()
+    assert raw.to_debug() == r#"Span::from("test")"#
+    let styled = source.to_span().style(ratatui.prelude.Style.new().green())
+    defer styled.release()
+    assert styled.to_debug() == r#"Span::from("test").green()"#
+    let styled_italic = source.to_span().style(ratatui.prelude.Style.new().green().italic())
+    defer styled_italic.release()
+    assert styled_italic.to_debug() == r#"Span::from("test").green().italic()"#
+} }
+
+// Differs: `to_span` of a line and `style` stand for `Span::styled`; the method `alignment` hides the field, so the text for `Debug` says what it is.
+test "ratatui_core::text::span::tests::left_aligned" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("Test Content")
+    defer source.release()
+    let span = source.to_span().style(ratatui.prelude.Style.new().green().italic())
+    let line = span.into_left_aligned_line()
+    defer line.release()
+    assert line.to_debug().contains(".left_aligned()")
+} }
+
+// Differs: `to_span` of a line and `style` stand for `Span::styled`; the method `alignment` hides the field, so the text for `Debug` says what it is.
+test "ratatui_core::text::span::tests::right_aligned" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("Test Content")
+    defer source.release()
+    let span = source.to_span().style(ratatui.prelude.Style.new().green().italic())
+    let line = span.into_right_aligned_line()
+    defer line.release()
+    assert line.to_debug().contains(".right_aligned()")
+} }

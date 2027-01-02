@@ -48,6 +48,7 @@ yes closure.kept.fn
 yes closure.kept.of_t
 yes closure.kept.once
 yes closure.lent_static
+no closure.lent_in_object
 yes closure.named_lifetime
 yes closure.of_t
 yes closure.one_param_for_several
@@ -113,6 +114,7 @@ yes generics.bound.eq
 yes generics.bound.equivalent.other
 yes generics.bound.equivalent.same
 yes generics.bound.hash
+no generics.bound.more_than_type
 yes generics.bound.ord
 yes generics.bound.own_trait.blanket
 yes generics.bound.own_trait.by_bridge
@@ -158,9 +160,11 @@ yes generics.several
 yes generics.type.marked
 yes generics.type.type
 yes impl_arg.as_ref
+no impl_arg.as_ref.not_text
 yes impl_arg.into
 no impl_arg.into.lifetime
 no impl_arg.iterator.bound
+no impl_arg.iterator.borrowed
 no impl_arg.iterator.into
 no impl_arg.iterator.into_lifetime
 yes impl_arg.iterator.lazy
@@ -401,6 +405,7 @@ yes type.object.ref.result.generic
 yes type.object.result
 yes type.object.vec.named
 yes type.object.vec.unnamed
+no type.object.vec.borrowed
 yes type.phantom_data.private
 yes type.phantom_data.public
 yes type.raw_pointer
@@ -411,6 +416,7 @@ yes type.ref.number.option.param
 yes type.ref.number.param
 yes type.ref.number.result
 yes type.ref.ref.param
+no type.ref.tuple.vec
 yes type.ref_mut.element.closure.given
 yes type.ref_mut.element.param
 yes type.ref_mut.element.result
@@ -452,8 +458,10 @@ yes type.slice.repr_rust.param
 yes type.slice.shared
 no type.slice.str.result
 yes type.slice.tuple.param
+no type.slice.tuple.param.lends
 yes type.std.arc.named
 yes type.std.arc.value
+no type.std.arc.of_t
 yes type.std.atomic
 yes type.std.atomic.named
 yes type.std.binary_heap
@@ -511,6 +519,7 @@ yes type.std.range.bounds.param
 yes type.std.range.inclusive
 yes type.std.range.param
 yes type.std.range.result
+no type.std.range.to
 yes type.std.rc.named
 yes type.std.rc.value
 yes type.std.result.data_error

@@ -1,4 +1,4 @@
-// missing: type.std.arc.value
+// missing: generics.rust_type
 namespace moka_tests.sync
 
 // Differs: `reconfigure_for_testing` and `key_locks_map_is_empty` are private. The first stops the cache from doing its pending tasks by itself.

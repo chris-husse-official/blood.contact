@@ -1,4 +1,4 @@
-// missing: type.closure.param.option
+// missing: closure.lent_in_object
 namespace url_tests.tests
 
 test "tests/unit.rs - test_syntax_violation_callback" { provide { url.Rust } {

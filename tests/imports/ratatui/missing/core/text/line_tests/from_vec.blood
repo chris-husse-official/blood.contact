@@ -1,4 +1,4 @@
-// missing: type.object.vec.unnamed
+// missing: type.object.vec.borrowed
 namespace ratatui_tests.core.text
 
 // Differs: `to_span` of a line stands for `Span::raw`; `from_str` and `style` stand for `Line::styled`.

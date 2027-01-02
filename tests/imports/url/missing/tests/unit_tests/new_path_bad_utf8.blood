@@ -1,4 +1,4 @@
-// missing: type.std.os_str
+// missing: impl_arg.as_ref.not_text
 namespace url_tests.tests
 
 // Differs: a list of bytes stands for `OsStr::from_bytes(..)`.
@@ -7,8 +7,6 @@ test "tests/unit.rs - new_path_bad_utf8" { provide { url.Rust } {
     defer u.release()
     let os_str = b"/foo/ba\x80r"
     let assert .Ok(found) = u.to_file_path()
-    defer found.release()
-    let expected = url.PathBuf.from_os_str(os_str)
-    defer expected.release()
-    assert found.eq(expected)
+    let expected = std.path.OsPath.from_bytes(os_str)
+    assert found.view_of() == expected.view_of()
 } }

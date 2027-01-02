@@ -1,4 +1,4 @@
-// missing: type.object.vec.unnamed
+// missing: type.object.vec.borrowed
 namespace ratatui_tests.core.text
 
 test "ratatui_core::text::text::tests::from_vec_line" { provide { ratatui.Rust } {

@@ -399,3 +399,272 @@ test "ratatui_core::text::line::tests::widget::render_with_newlines" { provide {
     defer expected.release()
     assert buf.eq(expected)
 } }
+
+// Differs: the method `alignment` hides the field, so the text for `Debug` says what it is.
+test "ratatui_core::text::line::tests::alignment" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.from_str("This is left").alignment(.Left)
+    defer line.release()
+    assert line.to_debug().contains(".left_aligned()")
+
+    let other = ratatui.prelude.Line.from_str("This is default")
+    defer other.release()
+    assert !other.to_debug().contains("aligned()") && !other.to_debug().contains("centered()")
+} }
+
+// Differs: the method `alignment` hides the field, so the text for `Debug` says what it is.
+test "ratatui_core::text::line::tests::centered" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.from_str("Hello, world!").centered()
+    defer line.release()
+    assert line.to_debug().contains(".centered()")
+} }
+
+// Differs: `from_str` stands for `Line::raw`; `from_str` and `style` stand for `Line::styled`; `to_span` of a line stands for `Span::raw`; `add` of spans stands for the line of a `vec!` of them.
+test "ratatui_core::text::line::tests::debug" { provide { ratatui.Rust } {
+    let empty = ratatui.prelude.Line.default()
+    defer empty.release()
+    assert empty.to_debug() == "Line::default()"
+    let raw = ratatui.prelude.Line.from_str("Hello, world!")
+    defer raw.release()
+    assert raw.to_debug() == r#"Line::from("Hello, world!")"#
+    let styled = ratatui.prelude.Line.from_str("Hello, world!").style(ratatui.prelude.Style.from_color(.Yellow))
+    defer styled.release()
+    assert styled.to_debug() == r#"Line::from("Hello, world!").yellow()"#
+    let styled_complex = ratatui.prelude.Line.from_string("Hello, world!".clone()).green().on_blue().bold().italic().not_dim()
+    defer styled_complex.release()
+    assert styled_complex.to_debug() == r#"Line::from("Hello, world!").green().on_blue().bold().italic().not_dim()"#
+    let styled_span = ratatui.prelude.Line.from_span(raw.to_span().style(ratatui.prelude.Style.from_color(.Yellow)))
+    defer styled_span.release()
+    assert styled_span.to_debug() == r#"Line::from(Span::from("Hello, world!").yellow())"#
+    let hello = ratatui.prelude.Line.from_str("Hello")
+    defer hello.release()
+    let world = ratatui.prelude.Line.from_str(" world!")
+    defer world.release()
+    let styled_line_and_span = hello.to_span().style(ratatui.prelude.Style.from_color(.Yellow)).add(world.to_span().style(ratatui.prelude.Style.from_color(.Green))).italic()
+    defer styled_line_and_span.release()
+    assert styled_line_and_span.to_debug() == r#"Line::from_iter([Span::from("Hello").yellow(), Span::from(" world!").green()]).italic()"#
+    let spans_vec = hello.to_span().style(ratatui.prelude.Style.from_color(.Blue)).add(world.to_span().style(ratatui.prelude.Style.from_color(.Green)))
+    defer spans_vec.release()
+    assert spans_vec.to_debug() == r#"Line::from_iter([Span::from("Hello").blue(), Span::from(" world!").green()])"#
+    let left_aligned = ratatui.prelude.Line.from_str("Hello, world!").left_aligned()
+    defer left_aligned.release()
+    assert left_aligned.to_debug() == r#"Line::from("Hello, world!").left_aligned()"#
+    let centered = ratatui.prelude.Line.from_str("Hello, world!").centered()
+    defer centered.release()
+    assert centered.to_debug() == r#"Line::from("Hello, world!").centered()"#
+    let right_aligned = ratatui.prelude.Line.from_str("Hello, world!").right_aligned()
+    defer right_aligned.release()
+    assert right_aligned.to_debug() == r#"Line::from("Hello, world!").right_aligned()"#
+} }
+
+// Differs: the method `alignment` hides the field, so the text for `Debug` says what it is.
+test "ratatui-core/src/text/line.rs - text::line::Line<'a>::alignment (line 356)" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.from_str("Hi, what's up?")
+    assert !line.to_debug().contains("aligned()") && !line.to_debug().contains("centered()")
+    let right = line.alignment(.Right)
+    defer right.release()
+    assert right.to_debug().contains(".right_aligned()")
+} }
+
+// Differs: the method `alignment` hides the field, so the text for `Debug` says what it is.
+test "ratatui_core::text::line::tests::left_aligned" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.from_str("Hello, world!").left_aligned()
+    defer line.release()
+    assert line.to_debug().contains(".left_aligned()")
+} }
+
+// Differs: the method `alignment` hides the field, so the text for `Debug` says what it is.
+test "ratatui_core::text::line::tests::right_aligned" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.from_str("Hello, world!").right_aligned()
+    defer line.release()
+    assert line.to_debug().contains(".right_aligned()")
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `add` of spans stands for the line of a `vec!` of them; `line_buffer` stands for `Buffer::with_lines`; `Cell.from` stands for `Cell::new`.
+test "ratatui_core::text::line::tests::widget::render_right_aligned_multi_span" { provide { ratatui.Rust } {
+    for (buf_width, expected) in [
+        (4u16, "c🦀d"),
+        (5u16, "bc🦀d"),
+        (6u16, "Xbc🦀d"),
+        (7u16, "🦀bc🦀d"),
+        (8u16, "a🦀bc🦀d"),
+    ] {
+        let ab = ratatui.prelude.Line.from_str("a🦀b")
+        defer ab.release()
+        let cd = ratatui.prelude.Line.from_str("c🦀d")
+        defer cd.release()
+        let line = ab.to_span().add(cd.to_span()).right_aligned()
+        let area = ratatui.layout.Rect.new(0, 0, buf_width, 1)
+        // The buffer is full, so that the padding is seen.
+        let buf = ratatui.buffer.Buffer.filled(area, ratatui.buffer.Cell.from(std.text.Char('X')))
+        defer buf.release()
+        line.render(buf.area(), mut buf)
+        let wanted = line_buffer([expected.clone()])
+        defer wanted.release()
+        assert buf.eq(wanted)
+    }
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `add` of spans stands for the line of a `vec!` of them; `line_buffer` stands for `Buffer::with_lines`; `Cell.from` stands for `Cell::new`.
+test "ratatui_core::text::line::tests::widget::render_truncates_away_from_0x0" { provide { ratatui.Rust } {
+    for (alignment, expected) in [
+        (ratatui.layout.HorizontalAlignment.Left, "XXa🦀bcXXX"),
+        (ratatui.layout.HorizontalAlignment.Center, "XX🦀bc🦀XX"),
+        (ratatui.layout.HorizontalAlignment.Right, "XXXbc🦀dXX"),
+    ] {
+        let ab = ratatui.prelude.Line.from_str("a🦀b")
+        defer ab.release()
+        let cd = ratatui.prelude.Line.from_str("c🦀d")
+        defer cd.release()
+        let line = ab.to_span().add(cd.to_span()).alignment(alignment)
+        // The buffer is full, so that the padding is seen.
+        let buf = ratatui.buffer.Buffer.filled(ratatui.layout.Rect.new(0, 0, 10, 1), ratatui.buffer.Cell.from(std.text.Char('X')))
+        defer buf.release()
+        let area = ratatui.layout.Rect.new(2, 0, 6, 1)
+        line.render(area, mut buf)
+        let wanted = line_buffer([expected.clone()])
+        defer wanted.release()
+        assert buf.eq(wanted)
+    }
+} }
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::render_truncates_emoji" { provide { ratatui.Rust } {
+    for (alignment, buf_width, expected) in [
+        (ratatui.layout.HorizontalAlignment.Left, 4u16, "1234"),
+        (ratatui.layout.HorizontalAlignment.Left, 5u16, "1234 "),
+        (ratatui.layout.HorizontalAlignment.Left, 6u16, "1234🦀"),
+        (ratatui.layout.HorizontalAlignment.Left, 7u16, "1234🦀7"),
+        (ratatui.layout.HorizontalAlignment.Right, 4u16, "7890"),
+        (ratatui.layout.HorizontalAlignment.Right, 5u16, " 7890"),
+        (ratatui.layout.HorizontalAlignment.Right, 6u16, "🦀7890"),
+        (ratatui.layout.HorizontalAlignment.Right, 7u16, "4🦀7890"),
+    ] {
+        let line = ratatui.prelude.Line.from_str("1234🦀7890").alignment(alignment)
+        let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, buf_width, 1))
+        defer buf.release()
+        line.render(buf.area(), mut buf)
+        let wanted = line_buffer([expected.clone()])
+        defer wanted.release()
+        assert buf.eq(wanted)
+    }
+} }
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::render_truncates_emoji_center" { provide { ratatui.Rust } {
+    for (line_width, buf_width, expected) in [
+        (6u16, 0u16, ""),
+        (6u16, 1u16, " "), // left side of "🦀"
+        (6u16, 2u16, "🦀"),
+        (6u16, 3u16, "b🦀"),
+        (6u16, 4u16, "b🦀c"),
+        (7u16, 0u16, ""),
+        (7u16, 1u16, " "), // right side of "🦀"
+        (7u16, 2u16, "🦀"),
+        (7u16, 3u16, "🦀c"),
+        (7u16, 4u16, "b🦀c"),
+        (8u16, 0u16, ""),
+        (8u16, 1u16, " "), // right side of "🦀"
+        (8u16, 2u16, " c"), // right side of "🦀c"
+        (8u16, 3u16, "🦀c"),
+        (8u16, 4u16, "🦀cd"),
+        (8u16, 5u16, "b🦀cd"),
+        (9u16, 0u16, ""),
+        (9u16, 1u16, "c"),
+        (9u16, 2u16, " c"), // right side of "🦀c"
+        (9u16, 3u16, " cd"),
+        (9u16, 4u16, "🦀cd"),
+        (9u16, 5u16, "🦀cde"),
+        (9u16, 6u16, "b🦀cde"),
+    ] {
+        // The crab is 2 characters wide, so that the centre can cut it on its left or its right side. Four widths of the line are
+        // enough for all cases.
+        let value = match line_width {
+            6 => "ab🦀cd",
+            7 => "ab🦀cde",
+            8 => "ab🦀cdef",
+            _ => "ab🦀cdefg",
+        }
+        let line = ratatui.prelude.Line.from_str(value).centered()
+        let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, buf_width, 1))
+        defer buf.release()
+        line.render(buf.area(), mut buf)
+        let wanted = line_buffer([expected.clone()])
+        defer wanted.release()
+        assert buf.eq(wanted)
+    }
+} }
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::render_truncates_flag" { provide { ratatui.Rust } {
+    for (buf_width, expected) in [
+        (1u16, " "),
+        (2u16, "🇺🇸"),
+        (3u16, "🇺🇸1"),
+        (4u16, "🇺🇸12"),
+        (5u16, "🇺🇸123"),
+        (6u16, "🇺🇸1234"),
+        (7u16, "🇺🇸1234 "),
+    ] {
+        let line = ratatui.prelude.Line.from_str("🇺🇸1234")
+        let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, buf_width, 1))
+        defer buf.release()
+        line.render(buf.area(), mut buf)
+        let wanted = line_buffer([expected.clone()])
+        defer wanted.release()
+        assert buf.eq(wanted)
+    }
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `add_span` in a loop stands for the line of a `vec!`; `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::render_truncates_very_long_line_of_many_spans" { provide { ratatui.Rust } {
+    for (alignment, expected) in [
+        (ratatui.layout.HorizontalAlignment.Left, "This is some content with a some"),
+        (ratatui.layout.HorizontalAlignment.Right, "horribly long Line over u16::MAX"),
+    ] {
+        let part = "This is some content with a somewhat long width to be repeated over and over again to create horribly long Line over u16::MAX"
+        let min_width: u64 = 65_536
+
+        // width == len, as only ASCII is used here
+        let factor = (min_width + part.len() - 1) / part.len()
+
+        let source = ratatui.prelude.Line.from_str(part)
+        defer source.release()
+        let spans = ratatui.prelude.Line.default()
+        for _ in 0..factor { spans = spans.add_span(source.to_span()) }
+        let line = spans.alignment(alignment)
+        assert line.width() >= min_width
+
+        let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 32, 1))
+        defer buf.release()
+        line.render(buf.area(), mut buf)
+        let wanted = line_buffer([expected.clone()])
+        defer wanted.release()
+        assert buf.eq(wanted)
+    }
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `from_span` stands for the line of a `vec!` of one span; `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::render_truncates_very_long_single_span_line" { provide { ratatui.Rust } {
+    for (alignment, expected) in [
+        (ratatui.layout.HorizontalAlignment.Left, "This is some content with a some"),
+        (ratatui.layout.HorizontalAlignment.Right, "horribly long Line over u16::MAX"),
+    ] {
+        let part = "This is some content with a somewhat long width to be repeated over and over again to create horribly long Line over u16::MAX"
+        let min_width: u64 = 65_536
+
+        // width == len, as only ASCII is used here
+        let factor = (min_width + part.len() - 1) / part.len()
+
+        let source = ratatui.prelude.Line.from_string(std.text.repeat(part, factor))
+        defer source.release()
+        let line = ratatui.prelude.Line.from_span(source.to_span()).alignment(alignment)
+        assert line.width() >= min_width
+
+        let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 32, 1))
+        defer buf.release()
+        line.render(buf.area(), mut buf)
+        let wanted = line_buffer([expected.clone()])
+        defer wanted.release()
+        assert buf.eq(wanted)
+    }
+} }

@@ -1,4 +1,4 @@
-// missing: lifetime.bound_sized
+// missing: impl_arg.iterator.into_lifetime
 namespace ratatui_tests.widgets
 
 // Differs: `Text.from_str` stands for `Text::raw`.

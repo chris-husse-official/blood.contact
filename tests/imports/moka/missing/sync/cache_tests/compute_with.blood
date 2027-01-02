@@ -1,4 +1,4 @@
-// missing: type.enum.generic
+// missing: generics.rust_type
 namespace moka_tests.sync
 
 // Differs: a thread starts its call when the one before it is in its closure, and not after a time, so no result depends on the speed

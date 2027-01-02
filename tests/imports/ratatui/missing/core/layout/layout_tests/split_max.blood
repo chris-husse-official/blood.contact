@@ -1,4 +1,4 @@
-// missing: type.std.rc.value
+// missing: impl_arg.iterator.into
 namespace ratatui_tests.core.layout
 
 // Differs: the letters are written by `set_stringn` and not by `Text::render`, and the expected line is made with it instead of `Buffer::with_lines`.

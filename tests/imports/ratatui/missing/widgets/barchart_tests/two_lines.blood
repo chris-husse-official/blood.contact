@@ -1,4 +1,4 @@
-// missing: lifetime.bound_sized
+// missing: generics.const.array_impl
 namespace ratatui_tests.widgets
 
 // Differs: `drawn_lines` stands for `Buffer::with_lines`; `bar::Set::default` stands for `NINE_LEVELS`.

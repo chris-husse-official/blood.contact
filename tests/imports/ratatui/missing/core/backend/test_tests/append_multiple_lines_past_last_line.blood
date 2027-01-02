@@ -1,4 +1,4 @@
-// missing: type.enum.empty
+// missing: impl_arg.iterator.into_lifetime
 namespace ratatui_tests.core.backend
 
 // Differs: `assert_buffer` and `assert_scrollback` with the lines as a buffer, which is all that `assert_buffer_lines` and `assert_scrollback_lines` do.

@@ -337,6 +337,7 @@ rust = "extract_if<F>(f: F) -> ExtractIf<F>"
 part_of = "closure.in_type"
 status = "yes"
 why = "Needs a `pub type` with a box in the place of the closure."
+import = "The `pub type` for it needs a mark."
 test = "rust/src/calls/in_type_tests.blood: an iterator that has a closure in its type"
 driver = "driver/src/kinds/closure/in_type.rs"
 blood = "blood-fork/compiler/rustimport/closures.blood"
@@ -422,6 +423,13 @@ test = "rust/src/calls/more_tests.blood: a closure that Rust has for ever"
 driver = "driver/src/kinds/closure_kept/take.rs"
 blood = "blood-fork/compiler/rustimport/closure_kept.blood"
 
+[closure.lent_in_object]
+rust = "fn telling(mut self, f: Option<&'a dyn Fn(u8)>) -> Options<'a>"
+status = "no"
+why = "Blood lends a closure for the call only. This one stays in the object, which would have to borrow from the closure."
+test = "rust/missing/closure.lent_in_object.rs"
+driver = "driver/src/kinds/closure/take.rs"
+
 [closure.named_lifetime]
 rust = "fn f<'a>(x: &'a str, f: impl Fn(&'a str))"
 status = "yes"
@@ -496,6 +504,7 @@ blood = "blood-fork/compiler/rustimport/closures.blood"
 rust = "impl X { pub const ALL: u32 = 7; }"
 status = "yes"
 why = "`X.ALL()`. One that cannot cross is an error, or in `skipped`, as a method is."
+import = "An import has types and functions only."
 test = "rust/src/fixed/fixed_tests.blood: constants of a type"
 driver = "driver/src/subset/constant.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
@@ -504,6 +513,7 @@ blood = "blood-fork/compiler/rustimport/render.blood"
 rust = "pub const MAX: u32 = 7;"
 status = "yes"
 why = "`rust.MAX()`, a function without parameters. An object is a new one each time, and a long array a slice."
+import = "An import has types and functions only."
 test = "rust/src/fixed/fixed_tests.blood: constants of a module"
 driver = "driver/src/subset/constant.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
@@ -627,6 +637,7 @@ rust = "TermQuery -> Box<dyn Query>, &TermQuery -> &dyn Query"
 part_of = "dyn.coerce"
 status = "yes"
 why = "By a function that is called after the type: `Rust.BoxQuery.from_term_query(move query)`. `Arc` and `Rc` as well. A `Copy` type only into a box, as it has no place in Rust that could be lent."
+import = "The box for it would need a name, and Blood makes up none in an import yet."
 test = "rust/src/dynamic/dynamic_tests.blood: a box with any type of a trait"
 driver = "driver/src/kinds/object/dynamic.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
@@ -871,6 +882,7 @@ rust = "all other methods, and this one too"
 part_of = "fn.hidden"
 status = "yes"
 why = "`methods = [.., assert_integrity]` is every other method and this one."
+import = "The mark of the type lists the methods. What the crate hides from its documentation is left out."
 test = "rust/src/trusted/trusted_tests.blood: a method that the mark names beside all others"
 driver = "driver/src/subset/methods.rs"
 blood = "blood-fork/compiler/rustimport/render.blood"
@@ -1031,6 +1043,13 @@ test = "e2e/generic/src/maps_tests.blood: own types as keys"
 driver = "driver/src/erased/bounds.rs"
 blood = "blood-fork/compiler/rustimport/glue.blood"
 crates = ["dashmap", "indexmap", "lru", "petgraph", "quick_cache"]
+
+[generics.bound.more_than_type]
+rust = "impl<K: Display> Debug for Cache<K>, fn sort(&mut self) where K: Ord"
+status = "no"
+why = "A method that asks for more than its type does. In Blood it would ask for that itself, and the values are told apart by what the type asks for."
+test = "driver/tests/imports.rs: bounds_of_the_impls"
+driver = "driver/src/reasons.rs"
 
 [generics.bound.ord]
 rust = "T: Ord"
@@ -1466,6 +1485,13 @@ test = "driver/tests/generics.rs: parameters_that_need_no_choice"
 driver = "driver/src/subset/fills.rs"
 blood = "blood-fork/compiler/rustimport/call.blood"
 
+[impl_arg.as_ref.not_text]
+rust = "p: impl AsRef<Path>, for a path that is not UTF-8"
+status = "no"
+why = "A text stands for it. `std.path.OsPath` could, as it does for a `&Path`."
+test = "driver/tests/view.rs: expose_without_a_list_accounts_for_every_method"
+driver = "driver/src/subset/fills.rs"
+
 [impl_arg.into]
 rust = "x: impl Into<String>"
 status = "yes"
@@ -1496,6 +1522,14 @@ why = "The type of the items is known by its bound only. A list of texts would d
 test = "rust/missing/impl_arg.iterator.bound.rs"
 driver = "driver/src/subset/fills.rs"
 
+[impl_arg.iterator.borrowed]
+rust = "x: impl IntoIterator<Item = Word<'a>>"
+part_of = "impl_arg.iterator"
+status = "no"
+why = "As `type.object.vec.borrowed`: a list of objects that borrow stands for it."
+test = "rust/missing/impl_arg.iterator.borrowed.rs"
+driver = "driver/src/subset/fills.rs"
+
 [impl_arg.iterator.into]
 rust = "x: impl IntoIterator<Item: Into<Width>>"
 part_of = "impl_arg.iterator"
@@ -1517,6 +1551,7 @@ rust = "an iterator of Blood, asked one by one"
 part_of = "impl_arg.iterator"
 status = "yes"
 why = "As a `Rust.BoxIterator`, which Blood makes with `new` of a state and a closure for `next`. For an `impl IntoIterator`, which a list stands for, the mark picks a box with a name: `with = [fill(I = _), fill(I = Asked)]`."
+import = "The mark of the function picks the box."
 test = "rust/src/dynamic/dynamic_tests.blood: an iterator of blood where a list would do"
 driver = "driver/src/kinds/object/implemented.rs"
 blood = "blood-fork/compiler/rustimport/object.blood"
@@ -3222,6 +3257,7 @@ rust = "enum Act<T> { Keep(T), Drop }"
 part_of = "type.enum"
 status = "yes"
 why = "A generic enum of Blood's, by `#[blood::expose] pub type`. Filled with types of Rust's it needs an alias of its own, as `pub type Found = Act<Node>`."
+import = "Filled with types, as `Host<&str>` is, it needs a `pub type` with a mark."
 test = "rust/src/shapes/generic_tests.blood: a generic enum is one of Blood's"
 driver = "driver/src/kinds/plain/take.rs"
 blood = "blood-fork/compiler/rustimport/filled.blood"
@@ -3689,6 +3725,14 @@ test = "rust/src/held/objects_tests.blood: a list of objects goes back and forth
 driver = "driver/src/kinds/object/streamed.rs"
 blood = "blood-fork/compiler/rustimport/moved.blood"
 
+[type.object.vec.borrowed]
+rust = "fn f(all: Vec<Word<'a>>), fn f(&self) -> Vec<Word<'a>>"
+part_of = "type.object"
+status = "no"
+why = "The same for a slice of them, `&[Word<'_>]`. The list would borrow from all that its objects borrow from, and a `std.Vec` has no place to say so."
+test = "rust/missing/type.object.vec.borrowed.rs"
+driver = "driver/src/kinds/object/streamed.rs"
+
 [type.phantom_data.private]
 rust = "struct Keep(Cell<u8>, PhantomData<T>)"
 status = "yes"
@@ -3778,6 +3822,14 @@ why = "Without the first &, which the wrapper puts back. Not if the result or so
 test = "rust/src/lend/twice_tests.blood: a borrow of a borrow"
 driver = "driver/src/kinds/twice/mod.rs"
 
+[type.ref.tuple.vec]
+rust = "fn f(&self) -> Vec<(u16, &Part)>"
+part_of = "type.ref"
+status = "no"
+why = "A list of borrows alone is one of copies, if they are data. An object has none, and a list of Blood's holds no borrow."
+test = "rust/missing/type.ref.tuple.vec.rs"
+driver = "driver/src/subset/positions.rs"
+
 [type.ref_mut]
 rust = "&mut T, for T a number or a value of Blood"
 why = "Slices, texts and objects have rows of their own."
@@ -3824,6 +3876,7 @@ rust = "fn f(&mut self) -> &mut u64"
 part_of = "type.ref_mut"
 status = "yes"
 why = "A Rust.U64Place, with get, set, replace, with and release. For each type of data there is one."
+import = "The place for it would need a name, and Blood makes up none in an import yet."
 test = "rust/src/lend/changed_place_tests.blood: a number that Rust lends to be changed"
 driver = "driver/src/kinds/place/lent.rs"
 
@@ -3832,6 +3885,7 @@ rust = "fn selected_mut(&mut self) -> &mut Option<usize>"
 part_of = "type.ref_mut"
 status = "yes"
 why = "A `Rust.OptionUsizePlace`, as for a number."
+import = "The place for it would need a name, and Blood makes up none in an import yet."
 test = "rust/src/unnamed/unnamed_tests.blood: a place that may be empty, lent to be changed"
 driver = "driver/src/subset.rs"
 
@@ -4140,6 +4194,14 @@ test = "rust/src/nested/nested_tests.blood: chars_tuples_and_arrays"
 driver = "driver/src/kinds/data/take.rs"
 blood = "blood-fork/compiler/rustimport/stream.blood"
 
+[type.slice.tuple.param.lends]
+rust = "fn data(mut self, x: &'a [(f64, f64)]) -> Line<'a>"
+part_of = "type.slice"
+status = "no"
+why = "The wrapper makes the tuples of Rust's for the call, so nothing can borrow from them after it."
+test = "rust/missing/type.slice.tuple.param.lends.rs"
+driver = "driver/src/kinds/data/take.rs"
+
 [type.std.arc]
 rust = "Arc<T>"
 driver = "driver/src/kinds/object/take.rs"
@@ -4162,6 +4224,14 @@ why = "As a copy of what it holds, which nobody can tell if that is data. Of an 
 test = "rust/src/held/shared_tests.blood: what Rust shares is a value in Blood"
 driver = "driver/src/kinds/data/take.rs"
 blood = "blood-fork/compiler/rustimport/data.blood"
+
+[type.std.arc.of_t]
+rust = "fn next(&mut self) -> Option<Arc<K>>"
+part_of = "type.std.arc"
+status = "no"
+why = "What it holds is a value of Blood, which Rust shares and may not give away. A copy needs `K: Clone`."
+test = "rust/missing/type.std.arc.of_t.rs"
+driver = "driver/src/subset/recognise.rs"
 
 [type.std.atomic]
 rust = "struct Mint(Arc<AtomicU64>)"
@@ -4714,6 +4784,14 @@ driver = "driver/src/kinds/range/take.rs"
 blood = "blood-fork/compiler/rustimport/tuple.blood"
 crates = ["regex", "tantivy"]
 
+[type.std.range.to]
+rust = "fn f(x: RangeTo<usize>), RangeFrom<usize>"
+part_of = "type.std.range"
+status = "no"
+why = "It would be its one end."
+test = "rust/missing/type.std.range.to.rs"
+driver = "driver/src/subset/recognise.rs"
+
 [type.std.rc]
 rust = "Rc<T>"
 driver = "driver/src/kinds/object/take.rs"
@@ -4814,6 +4892,7 @@ driver = "driver/src/kinds/object/take.rs"
 rust = "fn parts(x: &str) -> Option<std::str::Split<'_, char>>"
 status = "yes"
 why = "Blood makes a name up, `Rust.GivenParts`, as for any other iterator without one."
+import = "Blood makes up no names in an import yet."
 test = "rust/src/unnamed/unnamed_tests.blood: an iterator of the standard library with a type parameter"
 driver = "driver/src/subset.rs"
 

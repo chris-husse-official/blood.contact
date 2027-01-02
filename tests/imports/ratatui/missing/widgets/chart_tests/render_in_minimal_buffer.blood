@@ -1,4 +1,4 @@
-// missing: lifetime.bound_sized
+// missing: type.object.vec.borrowed
 namespace ratatui_tests.widgets
 
 // Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.

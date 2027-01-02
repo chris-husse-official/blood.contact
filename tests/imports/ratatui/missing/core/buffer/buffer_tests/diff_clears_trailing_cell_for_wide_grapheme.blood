@@ -1,4 +1,4 @@
-// missing: type.object.vec.unnamed
+// missing: type.ref.tuple.vec
 namespace ratatui_tests.core.buffer
 
 // Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line.

@@ -1,4 +1,4 @@
-// missing: type.enum.empty
+// missing: impl_arg.iterator.lazy
 namespace ratatui_tests.core.backend
 
 // Differs: `Cell.from(std.text.Char('a'))` for `Cell::new("a")`.

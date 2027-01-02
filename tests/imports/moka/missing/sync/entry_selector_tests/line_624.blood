@@ -1,4 +1,4 @@
-// missing: type.enum.generic
+// missing: generics.rust_type
 namespace moka_tests.sync
 
 /// Increment a cached `u64` counter. If the counter is greater than or equal to 2, remove it.

@@ -1,4 +1,4 @@
-// missing: type.closure.param.option
+// missing: closure.lent_in_object
 namespace url_tests
 
 test "src/lib.rs - ParseOptions<'a>::syntax_violation_callback (line 283)" { provide { url.Rust } {

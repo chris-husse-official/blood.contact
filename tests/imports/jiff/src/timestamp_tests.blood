@@ -891,3 +891,65 @@ test "timestamp::tests::prop_nanos_roundtrip_unix" (seed: u64) { provide { jiff.
         assert timestamp_is(jiff.Timestamp.from_nanosecond(nanos), .Some(t))
     })
 } }
+
+test "src/timestamp.rs - timestamp::Timestamp::as_nanosecond (line 1008)" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff.Timestamp.new(5, 123_456_789))?.as_nanosecond() == std.I128.from_i64(5_123_456_789)
+    assert jiff_tests.ok(jiff.Timestamp.new(5, 999_999_999))?.as_nanosecond() == std.I128.from_i64(5_999_999_999)
+    assert jiff_tests.ok(jiff.Timestamp.new(-5, -123_456_789))?.as_nanosecond() == std.I128.from_i64(-5_123_456_789)
+    assert jiff_tests.ok(jiff.Timestamp.new(-5, -999_999_999))?.as_nanosecond() == std.I128.from_i64(-5_999_999_999)
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::from_nanosecond (line 761)" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff.Timestamp.from_nanosecond(std.I128.from_i64(1)))?.to_string() == "1970-01-01T00:00:00.000000001Z"
+    assert jiff_tests.ok(jiff.Timestamp.from_nanosecond(std.I128.from_i64(-1)))?.to_string() == "1969-12-31T23:59:59.999999999Z"
+} }
+
+// Differs: `Timestamp::UNIX_EPOCH`, `MIN` and `MAX` are made with `constant`.
+test "src/timestamp.rs - timestamp::Timestamp::from_nanosecond (line 782)" { provide { jiff.Rust } {
+    assert timestamp_or_limit(jiff.Timestamp.from_nanosecond(std.I128.from_i64(0)), false).eq(timestamp_epoch())
+    assert timestamp_or_limit(jiff.Timestamp.from_nanosecond(std.I128.parse("-9999999999999999999999999999999999")?), true).eq(timestamp_min())
+    assert timestamp_or_limit(jiff.Timestamp.from_nanosecond(std.I128.parse("9999999999999999999999999999999999")?), false).eq(timestamp_max())
+} }
+
+// Differs: `Timestamp::MIN` and `Timestamp::MAX` are made with `constant`.
+test "timestamp::tests::microsecond_roundtrip_boundaries" { provide { jiff.Rust } {
+    let min = timestamp_min().as_microsecond()
+    let max = timestamp_max().as_microsecond()
+    for microsecond in [min, min + 1, max - 1, max] {
+        let ts = jiff_tests.ok(jiff.Timestamp.from_microsecond(microsecond))?
+        assert ts.as_microsecond() == microsecond
+        assert ts.as_nanosecond().to_bigint() == std.bigint.BigInt.from_i64(microsecond).mul(std.bigint.BigInt.from_i64(1_000))
+    }
+    for microsecond in [std.i64.MIN, min - 1, max + 1, std.i64.MAX] {
+        assert jiff_tests.err(jiff.Timestamp.from_microsecond(microsecond))?.len() > 0
+    }
+} }
+
+// Differs: `Timestamp::MIN` and `Timestamp::MAX` are made with `constant`.
+test "timestamp::tests::millisecond_roundtrip_boundaries" { provide { jiff.Rust } {
+    let min = timestamp_min().as_millisecond()
+    let max = timestamp_max().as_millisecond()
+    for millisecond in [min, min + 1, max - 1, max] {
+        let ts = jiff_tests.ok(jiff.Timestamp.from_millisecond(millisecond))?
+        assert ts.as_millisecond() == millisecond
+        assert ts.as_nanosecond().to_bigint() == std.bigint.BigInt.from_i64(millisecond).mul(std.bigint.BigInt.from_i64(1_000_000))
+    }
+    for millisecond in [std.i64.MIN, min - 1, max + 1, std.i64.MAX] {
+        assert jiff_tests.err(jiff.Timestamp.from_millisecond(millisecond))?.len() > 0
+    }
+} }
+
+// Differs: `Timestamp::MIN` and `Timestamp::MAX` are made with `constant`, and the constants of `util::b` and `jcore`, which are private, are written as numbers.
+test "timestamp::tests::nanosecond_roundtrip_boundaries" { provide { jiff.Rust } {
+    let low = timestamp_min()
+    let low_nanos = low.as_nanosecond()
+    assert low_nanos.to_bigint().rem(std.bigint.BigInt.from_i64(1_000_000_000))? == std.bigint.BigInt.from_i64(0)
+    assert low.eq(jiff_tests.ok(jiff.Timestamp.from_nanosecond(low_nanos))?)
+
+    let high = timestamp_max()
+    let high_nanos = high.as_nanosecond()
+    assert high_nanos.to_bigint().rem(std.bigint.BigInt.from_i64(1_000_000_000))? == std.bigint.BigInt.from_i64(999_999_999)
+    assert high.eq(jiff_tests.ok(jiff.Timestamp.from_nanosecond(high_nanos))?)
+
+    assert jiff_tests.err(jiff.Timestamp.from_nanosecond(std.I128.MAX))? == "parameter 'Unix timestamp nanoseconds' is not in the required range of -377705023201000000000..=253402207200999999999"
+} }

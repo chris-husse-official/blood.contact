@@ -1,4 +1,4 @@
-// missing: type.struct.borrowed.public
+// missing: type.object.vec.borrowed
 namespace ratatui_tests.core.text
 
 // Differs: `to_span` of a text, which keeps the line break, stands for `Span::raw`; `to_span` of a line and `style` stand for `Span::styled`.

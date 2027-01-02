@@ -1,4 +1,4 @@
-// missing: trait.debug
+// missing: trait.display.options
 namespace jiff_tests
 
 test "src/zoned.rs - zoned::ZonedDateTime (line 3640)" { provide { jiff.Rust } {

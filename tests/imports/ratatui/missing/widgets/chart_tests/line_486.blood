@@ -1,4 +1,4 @@
-// missing: type.object.vec.unnamed
+// missing: impl_arg.into.lifetime
 namespace ratatui_tests.widgets
 
 // Differs: `Span.raw(x).red()` for `x.red()` of a text.

@@ -1,4 +1,4 @@
-// missing: result.error.source
+// missing: impl_arg.read_write
 namespace image_tests.codecs
 
 test "codecs::png::tests::underlying_error" { provide { std.sys.SystemFs, image.Rust } {

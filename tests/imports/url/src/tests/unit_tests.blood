@@ -659,3 +659,34 @@ test "tests/unit.rs - test_query" { provide { url.Rust } {
     assert pairs.next() == .Some(("page", "2"))
     assert pairs.next() == .Some(("sort", "desc"))
 } }
+
+// Differs: `std.sys.Dns` looks the name up, for `to_socket_addrs` of Rust's std.
+test "tests/unit.rs - test_socket_addrs" { provide { std.sys.Dns.Live, url.Rust } {
+    let data = [
+        ("https://127.0.0.1/", "127.0.0.1", 443u16),
+        ("https://127.0.0.1:9742/", "127.0.0.1", 9742u16),
+        ("custom-protocol://127.0.0.1:9742/", "127.0.0.1", 9742u16),
+        ("custom-protocol://127.0.0.1/", "127.0.0.1", 9743u16),
+        ("https://[::1]/", "::1", 443u16),
+        ("https://[::1]:9742/", "::1", 9742u16),
+        ("custom-protocol://[::1]:9742/", "::1", 9742u16),
+        ("custom-protocol://[::1]/", "::1", 9743u16),
+        ("https://localhost/", "localhost", 443u16),
+        ("https://localhost:9742/", "localhost", 9742u16),
+        ("custom-protocol://localhost:9742/", "localhost", 9742u16),
+        ("custom-protocol://localhost/", "localhost", 9743u16),
+    ]
+    for (url_string, host, port) in data {
+        let u = url.Url.parse(url_string)?
+        defer u.release()
+        let addrs: Vec<std.sys.SocketAddr> = match u.socket_addrs({ => match u.scheme() {
+            "custom-protocol" => .Some(9743u16)
+            _ => .None
+        } }) {
+            .Ok(found) => found
+            .Err(bad) => { bad.release(); [] }
+        }
+        let resolved = std.sys.Dns.resolve(host)?
+        assert addrs[0] == std.sys.SocketAddr.parse_ip(resolved[0], port)?
+    }
+} }

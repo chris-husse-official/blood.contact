@@ -73,3 +73,59 @@ test "ratatui_core::buffer::cell::tests::new" { provide { ratatui.Rust } {
     expected.set_symbol("あ").release()
     assert cell.eq(expected)
 } }
+
+// Differs: `Cell::EMPTY` is `Cell::default()`.
+test "ratatui_core::buffer::cell::tests::reset" { provide { ratatui.Rust } {
+    let cell = ratatui.buffer.Cell.default()
+    defer cell.release()
+    cell.set_symbol("あ").release()
+    cell.set_fg(.Red).release()
+    cell.set_bg(.Blue).release()
+    cell.set_diff_option(ratatui.buffer.CellDiffOption.Skip).release()
+    cell.reset()
+    assert cell.symbol() == " "
+    assert cell.fg() == .Reset
+    assert cell.bg() == .Reset
+    assert cell.diff_option().eq(ratatui.buffer.CellDiffOption.None)
+} }
+
+// Differs: `Cell::EMPTY` is `Cell::default()`.
+test "ratatui_core::buffer::cell::tests::set_always_update" { provide { ratatui.Rust } {
+    let cell = ratatui.buffer.Cell.default()
+    defer cell.release()
+    cell.set_diff_option(ratatui.buffer.CellDiffOption.AlwaysUpdate).release()
+    assert cell.diff_option().eq(ratatui.buffer.CellDiffOption.AlwaysUpdate)
+} }
+
+// Differs: `Cell::EMPTY` is `Cell::default()`.
+test "ratatui_core::buffer::cell::tests::set_bg" { provide { ratatui.Rust } {
+    let cell = ratatui.buffer.Cell.default()
+    defer cell.release()
+    cell.set_bg(.Red).release()
+    assert cell.bg() == .Red
+} }
+
+// Differs: `Cell::EMPTY` is `Cell::default()`.
+test "ratatui_core::buffer::cell::tests::set_fg" { provide { ratatui.Rust } {
+    let cell = ratatui.buffer.Cell.default()
+    defer cell.release()
+    cell.set_fg(.Red).release()
+    assert cell.fg() == .Red
+} }
+
+// Differs: `Cell::EMPTY` is `Cell::default()`.
+test "ratatui_core::buffer::cell::tests::set_skip" { provide { ratatui.Rust } {
+    let cell = ratatui.buffer.Cell.default()
+    defer cell.release()
+    cell.set_diff_option(ratatui.buffer.CellDiffOption.Skip).release()
+    assert cell.diff_option().eq(ratatui.buffer.CellDiffOption.Skip)
+} }
+
+// Differs: `Cell::EMPTY` is `Cell::default()`.
+test "ratatui_core::buffer::cell::tests::set_style" { provide { ratatui.Rust } {
+    let cell = ratatui.buffer.Cell.default()
+    defer cell.release()
+    cell.set_style(ratatui.prelude.Style.new().fg(.Red).bg(.Blue)).release()
+    assert cell.fg() == .Red
+    assert cell.bg() == .Blue
+} }

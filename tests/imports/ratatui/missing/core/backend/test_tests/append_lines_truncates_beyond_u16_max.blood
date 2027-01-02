@@ -1,4 +1,4 @@
-// missing: type.enum.empty
+// missing: impl_arg.iterator.lazy
 namespace ratatui_tests.core.backend
 
 /// Whether the rows of `all` from `from` on have the cells of `expected`.

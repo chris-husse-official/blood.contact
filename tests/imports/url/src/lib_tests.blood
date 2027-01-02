@@ -653,3 +653,19 @@ test "src/lib.rs - Url::query_pairs (line 1489)" { provide { url.Rust } {
     assert pairs.next() == .Some(("page", "2"))
     assert pairs.next() == .Some(("sort", "desc"))
 } }
+
+/// With application-specific known default port numbers
+priv fn socket_addrs_of(u: url.Url) -> Vec<std.sys.SocketAddr> needs { url.Rust } {
+    match u.socket_addrs({ => match u.scheme() {
+        "socks5" | "socks5h" => .Some(1080u16)
+        _ => .None
+    } }) {
+        .Ok(addrs) => addrs
+        .Err(bad) => { bad.release(); [] }
+    }
+}
+
+// Rust's example doesn't call its function either.
+test "src/lib.rs - Url::socket_addrs (line 1322)" { provide { url.Rust } {
+    let _ = 0u64
+} }

@@ -1,4 +1,4 @@
-// missing: trait.debug
+// missing: trait.display.options
 namespace ratatui_tests.core.text
 
 // Differs: `to_span` of a line stands for `Span::raw`; `add_line` and `add` stand for the two `from_iter`.

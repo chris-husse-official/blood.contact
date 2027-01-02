@@ -2,10 +2,10 @@
 # `fails` or `passes`. `just import` writes this file, and fails if a test is gone or comes less far than before.
 src/lib.rs - (line 104)	passes
 src/lib.rs - (line 18)	passes
-src/lib.rs - (line 26)	missing	type.std.range.param
+src/lib.rs - (line 26)	missing	type.enum.generic
 src/lib.rs - (line 56)	missing	type.std.str_split.result
 src/lib.rs - (line 96)	passes
-src/lib.rs - ParseOptions<'a>::syntax_violation_callback (line 283)	missing	type.closure.param.option
+src/lib.rs - ParseOptions<'a>::syntax_violation_callback (line 283)	missing	closure.lent_in_object
 src/lib.rs - Url::as_str (line 639)	passes
 src/lib.rs - Url::authority (line 973)	passes
 src/lib.rs - Url::cannot_be_a_base (line 1009)	passes
@@ -57,7 +57,7 @@ src/lib.rs - Url::set_scheme (line 2432)	passes
 src/lib.rs - Url::set_scheme (line 2447)	passes
 src/lib.rs - Url::set_username (line 2270)	passes
 src/lib.rs - Url::set_username (line 2285)	passes
-src/lib.rs - Url::socket_addrs (line 1322)	missing	type.copy_object.vec
+src/lib.rs - Url::socket_addrs (line 1322)	passes
 src/lib.rs - Url::to_file_path (line 2700)	passes
 src/lib.rs - Url::username (line 1036)	passes
 src/path_segments.rs - path_segments::PathSegmentsMut (line 21)	passes
@@ -65,7 +65,7 @@ src/path_segments.rs - path_segments::PathSegmentsMut<'_>::clear (line 84)	passe
 src/path_segments.rs - path_segments::PathSegmentsMut<'_>::extend (line 195)	missing	impl_arg.iterator.bound
 src/path_segments.rs - path_segments::PathSegmentsMut<'_>::extend (line 219)	missing	impl_arg.iterator.bound
 src/path_segments.rs - path_segments::PathSegmentsMut<'_>::pop_if_empty (line 116)	passes
-src/slicing.rs - slicing::Position (line 68)	missing	type.std.range.param
+src/slicing.rs - slicing::Position (line 68)	missing	type.std.range.to
 tests/unit.rs - append_empty_segment_then_mutate	missing	fn.hidden.beside_all
 tests/unit.rs - append_trailing_slash	missing	fn.hidden.beside_all
 tests/unit.rs - extend_query_pairs_then_mutate	missing	generics.rust_type
@@ -82,7 +82,7 @@ tests/unit.rs - issue_864	passes
 tests/unit.rs - issue_974	missing	fn.hidden.beside_all
 tests/unit.rs - new_directory_paths	missing	type.enum.generic
 tests/unit.rs - new_file_paths	missing	type.enum.generic
-tests/unit.rs - new_path_bad_utf8	missing	type.std.os_str
+tests/unit.rs - new_path_bad_utf8	missing	impl_arg.as_ref.not_text
 tests/unit.rs - no_panic	missing	fn.hidden.beside_all
 tests/unit.rs - parse_with_params	missing	impl_arg.iterator.bound
 tests/unit.rs - path_backslash_fun	passes
@@ -105,7 +105,7 @@ tests/unit.rs - test_non_special_path	passes
 tests/unit.rs - test_non_special_path2	passes
 tests/unit.rs - test_non_special_path3	passes
 tests/unit.rs - test_null_host_with_leading_empty_path_segment	passes
-tests/unit.rs - test_options_reuse	missing	type.closure.param.option
+tests/unit.rs - test_options_reuse	missing	closure.lent_in_object
 tests/unit.rs - test_origin_blob_equality	passes
 tests/unit.rs - test_origin_hash	passes
 tests/unit.rs - test_origin_nested_blob	passes
@@ -128,11 +128,11 @@ tests/unit.rs - test_set_ip_host	passes
 tests/unit.rs - test_set_path_double_dot_on_file_root	passes
 tests/unit.rs - test_set_scheme_empty_err	passes
 tests/unit.rs - test_set_scheme_to_file_with_host	passes
-tests/unit.rs - test_slicing	missing	type.std.range.param
-tests/unit.rs - test_socket_addrs	missing	type.copy_object.vec
+tests/unit.rs - test_slicing	missing	type.std.range.to
+tests/unit.rs - test_socket_addrs	passes
 tests/unit.rs - test_strip_trailing_spaces_from_opaque_path	passes
-tests/unit.rs - test_syntax_violation_callback	missing	type.closure.param.option
-tests/unit.rs - test_syntax_violation_callback_lifetimes	missing	type.closure.param.option
-tests/unit.rs - test_syntax_violation_callback_types	missing	type.closure.param.option
+tests/unit.rs - test_syntax_violation_callback	missing	closure.lent_in_object
+tests/unit.rs - test_syntax_violation_callback_lifetimes	missing	closure.lent_in_object
+tests/unit.rs - test_syntax_violation_callback_types	missing	closure.lent_in_object
 tests/unit.rs - test_url_from_file_path	missing	method.deref
 tests/wpt.rs - main	missing	fn.hidden.beside_all

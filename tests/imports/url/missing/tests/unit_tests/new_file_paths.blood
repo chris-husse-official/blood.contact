@@ -17,9 +17,7 @@ test "tests/unit.rs - new_file_paths" { provide { url.Rust } {
         assert u.host() is .None
         assert u.path() == url_path
         let assert .Ok(found) = u.to_file_path()
-        defer found.release()
-        let expected = url.PathBuf.from_string(path.clone())
-        defer expected.release()
-        assert found.eq(expected)
+        let expected = std.path.OsPath.from_str(path)
+        assert found.view_of() == expected.view_of()
     }
 } }

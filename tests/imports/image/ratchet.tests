@@ -14,7 +14,7 @@ codecs::jpeg::encoder::tests::roundtrip_sanity_check	missing	impl_arg.read_write
 codecs::jpeg::encoder::tests::test_image_too_large	missing	impl_arg.read_write
 codecs::png::tests::encode_bad_color_type	missing	impl_arg.read_write
 codecs::png::tests::ensure_no_decoder_off_by_one	missing	impl_arg.read_write
-codecs::png::tests::underlying_error	missing	result.error.source
+codecs::png::tests::underlying_error	missing	impl_arg.read_write
 color::tests::accuracy_conversion	missing	generics.rust_type
 color::tests::test_apply_with_alpha_rgb	missing	generics.rust_type
 color::tests::test_apply_with_alpha_rgba	missing	generics.rust_type
@@ -180,7 +180,7 @@ src/images/flat.rs - images::flat::FlatSamples<Buffer>::get_sample (line 541)	mi
 src/images/flat.rs - images::flat::SampleLayout::column_major_packed (line 163)	passes
 src/images/flat.rs - images::flat::SampleLayout::row_major_packed (line 132)	passes
 src/images/flat.rs - images::flat::View<Buffer,P>::try_upgrade (line 1222)	missing	generics.rust_type
-src/images/generic_image.rs - images::generic_image::GenericImageView (line 9)	missing	dyn.coerce
+src/images/generic_image.rs - images::generic_image::GenericImageView (line 9)	missing	dyn.coerce.object
 src/images/sub_image.rs - images::sub_image::SubImage<I>::view (line 111)	missing	generics.rust_type
 src/io/format.rs - io::format::ImageFormat::from_extension (line 68)	passes
 src/io/format.rs - io::format::ImageFormat::from_mime_type (line 144)	passes

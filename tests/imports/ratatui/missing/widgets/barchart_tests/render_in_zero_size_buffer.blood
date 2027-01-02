@@ -1,4 +1,4 @@
-// missing: lifetime.bound_sized
+// missing: impl_arg.into.lifetime
 namespace ratatui_tests.widgets
 
 test "ratatui_widgets::barchart::tests::render_in_zero_size_buffer" { provide { ratatui.Rust } {
