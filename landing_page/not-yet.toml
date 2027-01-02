@@ -5,7 +5,7 @@
 
 [[line]]
 text = "official Blood cannot read a Rust library. you need the fork."
-says = [{ file = "docs/status.md", pattern = '^\*\*For the merge into Blood itself:\*\*' }]
+says = [{ file = "README.md", pattern = 'Released versions of Blood cannot\s+read a Rust' }]
 
 [[line]]
 text = "crates have never run on macOS, Windows or arm64. never with TLS."
