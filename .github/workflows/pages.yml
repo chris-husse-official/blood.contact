@@ -1,11 +1,13 @@
-# Publishes the website when `main` links another release of the compiler: landing_page/release.toml is the only thing that does.
-# The pull request with that change has run the same script, and two builds of one commit are the same.
-# If GitHub's side fails, run the failed jobs again.
+# Publishes the website when `main` links another release of the compiler, landing_page/release.toml. The pull request with that
+# change has run the same script, and two builds of one commit are the same.
+# If it has failed, the live site is as before. Mend the cause on `main`, and start this by hand: it tests all of it again. Don't
+# run an old run again, as that publishes the site of its commit. Has blood-fork/ moved since, it takes a new release.
 name: pages
 on:
   push:
     branches: [main]
     paths: [landing_page/release.toml]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -28,8 +30,10 @@ jobs:
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: landing_page/dist
+          retention-days: 7
   publish:
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

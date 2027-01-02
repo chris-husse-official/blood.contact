@@ -92,7 +92,7 @@ class Jobs(Case):
 
     def test_what_publishes(self):
         text = (ROOT / ".github/workflows/pages.yml").read_text()
-        self.assertEqual(re.search(r"(?ms)^on:\n(.*?)^\S", text)[1], "  push:\n    branches: [main]\n    paths: [landing_page/release.toml]\n")
+        self.assertEqual(re.search(r"(?ms)^on:\n(.*?)^\S", text)[1], "  push:\n    branches: [main]\n    paths: [landing_page/release.toml]\n  workflow_dispatch:\n")
         self.assertIn(".github/ci/run.sh .github/ci/release.sh", scripts(text))
         self.assertIn("    needs: build\n", text.split("\n  publish:\n")[1])
 
@@ -121,6 +121,31 @@ class Jobs(Case):
                 self.assertEqual("installs" in ran.stdout, want == 7)
                 if want == 1:
                     self.assertIn("v3 was made from no commit" if tag == "v3" else f"v1 was made from {at}, and blood-fork/ is at {commit}", ran.stderr)
+
+    def test_release_is_what_all_is_tested_with(self):
+        fork = self.root / "fork"
+        fork.mkdir()
+        self.file("fork/a", "1")
+        self.commit(fork)
+        self.git(fork, "tag", "v1")
+        self.file("repo/.github/ci/release.sh", (CI / "release.sh").read_text())
+        self.file("repo/.gitmodules", f'[submodule "blood-fork"]\n\tpath = blood-fork\n\turl = {fork}\n')
+        self.file("repo/landing_page/tools/facts.py", "print('v1')")
+        self.file("repo/examples/start/commands.sh", 'at=$HOME/.blood-rust; mkdir -p "$at/bin" "$at/v1/default/std-store"; [[ -n ${NO_STORE:-} ]] || touch "$at/v1/default/std-store/sysroot.k2"; '
+                  'printf "#!/bin/sh\\necho the release\\n" > "$at/bin/blood"; chmod +x "$at/bin/blood"\n')
+        self.file("path/just", '#!/usr/bin/env bash\nif [[ $1 == examples ]]; then echo one; echo two; exit; fi\necho "$* with $("$BLOOD_COMPILER")"; [[ -e $BLOOD_STD_STORE/sysroot.k2 && "$*" != "$FAILS" ]]\n')
+        self.commit(self.repo)
+        self.git(self.repo, "update-index", "--add", "--cacheinfo", f"160000,{self.git(fork, 'rev-parse', 'HEAD')},blood-fork")
+        self.git(self.repo, "commit", "-qm", "moved")
+        # What the action `setup` has set.
+        self.env |= {"BLOOD_COMPILER": "/bin/false", "BLOOD_STD_STORE": "/nowhere", "FAILS": ""}
+        ran = self.run_in(self.repo, "bash", ".github/ci/release.sh")
+        self.assertEqual((ran.returncode, ran.stdout.splitlines()), (0, ["the release", "example one with the release", "example two with the release", "site with the release", "release: v1 has passed"]), ran.stderr)
+        for fails in ["example one", "site"]:
+            self.env["FAILS"] = fails
+            self.assertNotEqual(self.run_in(self.repo, "bash", ".github/ci/release.sh").returncode, 0)
+        self.env |= {"FAILS": "", "NO_STORE": "1"}
+        self.assertEqual(self.run_in(self.repo, "bash", ".github/ci/release.sh").returncode, 1)
 
     def test_no_crates_is_an_error(self):
         ran = self.jobs(ports="")

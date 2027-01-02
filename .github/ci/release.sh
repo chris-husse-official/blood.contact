@@ -12,12 +12,13 @@ fork=$(git config -f .gitmodules submodule.blood-fork.url)
 made=$(git ls-remote "$fork" "refs/tags/$RELEASE" "refs/tags/$RELEASE^{}" | awk 'END { print $1 }')
 here=$(git rev-parse HEAD:blood-fork)
 if [[ $made != "$here" ]]; then
-    echo "release: $RELEASE was made from ${made:-no commit, as there is no such tag}, and blood-fork/ is at $here. Link a release of that commit: push a tag there first" >&2
+    echo "release: $RELEASE was made from ${made:-no commit, as there is no such tag}, and blood-fork/ is at $here. Link a release of that commit: landing_page/README.md says how" >&2
     exit 1
 fi
 home=$(mktemp -d); trap 'rm -rf "$home"' EXIT
 (cd "$home" && HOME=$home RELEASE_TEST=1 bash -euo pipefail "$OLDPWD/examples/start/commands.sh" < /dev/null)
 export BLOOD_COMPILER=$home/.blood-rust/bin/blood BLOOD_STD_STORE=$home/.blood-rust/$RELEASE/default/std-store
+[[ -e $BLOOD_STD_STORE/sysroot.k2 ]] || { echo "release: $RELEASE has no std store in $BLOOD_STD_STORE" >&2; exit 1; }
 "$BLOOD_COMPILER" --version
 examples=$(just examples)
 for name in $examples; do just example "$name"; done
