@@ -1,0 +1,1 @@
+Package { name: "observations", src: "src", entry: "observations.main", ffi: Ffi { rust: Rust { dir: "rust-out" } } }

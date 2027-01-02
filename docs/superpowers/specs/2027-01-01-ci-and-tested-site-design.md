@@ -115,11 +115,11 @@ compiler ─┬─ check
 
 ### The lock file
 
-`landing_page/references.lock` has for each use of a reference: the reference, where it is used, a hash of the section, a hash of the text that stands with it, and one sentence on why they fit.
+`landing_page/references.lock` has for each reference: where it is used, the code of the section and the text that stands with it as they were accepted, and one sentence on why they fit.
 
-- The build fails if a reference leads nowhere, if either hash differs, or if the file has an entry that nothing uses.
-- The message shows the old and the new code, the text, and what to do. The old code is found through git.
-- `just site-review` lists what is open. `just site-accept <reference> "<why it still fits>"` writes the entry. It takes one reference at a time; there is no "accept all".
+- The build fails if a reference leads nowhere, if the code or the text is another one than in the file, or if the file has an entry that nothing uses.
+- The message shows the old and the new code, the old and the new text, and what to do. Both old ones are in the file and not looked for in git: the jobs have no history, and a squashed branch loses its commits.
+- `just site-review` lists what is open. `just site-accept <reference> "<why it still fits>"` writes the entry. It takes one reference at a time; there is no "accept all". `just site-drop <reference>` takes out an entry that nothing uses.
 - `omc/AGENTS.md` gets the rule: read the new code and the text around it, correct the text if it no longer fits, and only then accept. The pull request shows the entry, so a person can see what was decided.
 
 ### What is generated
@@ -149,8 +149,8 @@ No job needs a secret for this, and a person decides when a release goes live. B
 1. Link the install commands and archives of the live site to `v0.0.28-rust.1`. Today they say `latest`, so a new release would change what an old page installs. Also take the import example and the tutorial off the live site: that code does not run with the release it links. They come back with the release that has `import-crates`. The hero, the demo and the other panels stay.
 2. Part 1, by itself and useful by itself.
 3. `examples/`, references, lock file and generated parts. Every piece of code on the site is moved or removed.
-   Before this merges, publishing is switched off: the present `pages.yml` builds from an old commit, which has no `examples/`. The live site then stays as it is until step 4.
-4. Publishing by release replaces `pages.yml`. The first one needs a new release of the fork.
+   Before this merges, publishing is switched off and `pages.yml` is deleted: it builds from an old commit, which has no `examples/`. The live site then stays as it is until step 4.
+4. Publishing by release is written anew, in place of the old `pages.yml`. The first one needs a new release of the fork.
 
 **Work outside this repository's files,** part of the plan and done by the session that builds it:
 

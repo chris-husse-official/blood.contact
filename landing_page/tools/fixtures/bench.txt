@@ -1,0 +1,35 @@
+ok: built speedapp.main -> /repo/target/e2e/speed-release.exe
+load: 36.00 27.70 31.87, 16 threads
+                   ns per call      Rust     Blood      more
+          getter: &self -> u64       2.1       1.6      -0.5
+               &mut self -> ()       1.7       1.7      -0.1
+                scalars -> f64       2.9       2.3      -0.6
+        &mut self, Point -> ()       5.9       2.5      -3.4
+         Point, Point -> Point       1.2       3.5       2.4
+            &self, f64 -> enum       1.2       1.2       0.0
+              -> Option<Point>       1.7       6.0       4.3
+         -> Result<f64, E>, ok       2.3       3.5       1.1
+        -> Result<f64, E>, err       2.7       2.7      -0.1
+            &str (12 B) -> u64       0.6       1.9       1.3
+            &str (1 KB) -> u64       0.7       1.9       1.3
+                 &self -> &str       0.4       2.4       1.9
+                -> String, 0 B       3.7       5.4       1.7
+               -> String, 16 B      29.6      35.5       5.9
+           -> String, 10,000 B     215.3     199.0     -16.3
+                -> Vec<u32>, 0       3.5       8.5       5.0
+               -> Vec<u32>, 16      19.7      44.4      24.7
+           -> Vec<u32>, 10,000     738.7     489.7    -249.0
+          object: new and drop      30.4      40.3       9.9
+              object of 3464 B      70.2      69.9      -0.4
+                 ropey: insert     117.7     117.5      -0.2
+              ropey: len_chars       4.9       5.7       0.8
+       ropey: slice, len_chars     206.8     214.3       7.5
+   tiktoken: 83 B -> 20 tokens   13101.9   10282.7   -2819.3
+      1,000 calls of a closure    1636.5    1628.9      -7.6, 86.7 if Rust inlines the closure
+          sort_by_key: 100,000 8485363.0 6966443.0-1518920.0, 10190636.0 if Rust inlines the closure
+               retain: 100,000  272624.0  397024.0  124400.0, 106823.0 if Rust inlines the closure
+      replace_all: 1,000 words  216349.0  121445.0  -94904.0, 110498.0 if Rust inlines the closure
+  1,000 of one that Rust keeps    1907.5    5746.2    3838.8
+       -> Option<object>, None       7.4      13.9       6.5
+       -> Option<object>, Some      30.8      37.1       6.4
+   Option<object> -> u64, None       1.8      11.3       9.5

@@ -40,12 +40,13 @@
 .rd-page .loan-caller { grid-area:1/2 }
 .rd-page .loan-caller, .rd-page .loan-compare .home-source { padding-left:1.5ch; box-shadow:inset 2px 0 var(--bs-red) }
 .rd-page .loan-compare .rust-example { padding-left:1.5ch; box-shadow:inset 2px 0 #454545 }
-.rd-page .loan-compare pre > span { display:block; white-space:pre-wrap; padding-left:2ch; text-indent:-2ch }
-.rd-page .loan-tail { display:inline-block; white-space:pre; text-indent:0 }
+.rd-page .loan-compare [data-part=result] { display:inline-block; white-space:pre; text-indent:0 }
 .rd-page .rust-life { color:#ff4258; font-weight:700 }
-.rd-page .loan-returns { display:inline-block; position:relative; isolation:isolate; white-space:pre; text-indent:0 }
-.rd-page .loan-returns .source-ink { width:5.52ch }
-.rd-page .loan-returns [data-lit] { color:#090909; font-weight:700 }
+.rd-page .loan-compare [data-part=returns] { display:inline-block; position:relative; isolation:isolate; white-space:pre; text-indent:0 }
+.rd-page .loan-compare [data-part=returns]::before { width:5.52ch; right:auto; transform-origin:left; transform:var(--ink) }
+.rd-page .loan-compare [data-part=returns] [data-part] .tk-p { color:inherit }
+.rd-page .loan-compare :is([data-lit=x] [data-part=x], [data-lit=y] [data-part=y]) { color:#090909; font-weight:700 }
+.rd-page .loan-examples [data-part=arguments] { opacity:var(--arguments) }
 @container (max-width:610px) {
   .rd-page .loan-examples { grid-template-columns:minmax(0,1fr); margin-top:1.1em; row-gap:.45em }
   .rd-page .loan-compare, .rd-page .loan-caller { grid-area:2/1 }

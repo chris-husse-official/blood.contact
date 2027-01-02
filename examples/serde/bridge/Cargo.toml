@@ -1,0 +1,16 @@
+[package]
+name = "serde-json-bridge"
+version = "0.0.0"
+edition = "2024"
+
+# Blood calls the library by this name.
+[lib]
+name = "serde_json"
+
+[dependencies]
+upstream = { package = "serde_json", version = "=1.0.157" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(blood)"] }
+
+[workspace]

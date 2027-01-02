@@ -16,12 +16,16 @@ Blood programs use Rust crates as if they were packages of Blood. `README.md` ha
   or change what it uses. It fails if a test in `<crate>/ratchet.tests` is gone.
 - `just build`, `just check` (fast, calls build; run it often), `just verify` (everything, minutes; at milestones and before a merge).
 - The tests of the driver and the tools: `cargo test --release`.
-- A pull request to `main` runs `check`, `verify` and the suite of every crate on GitHub, and merges only if `all green` is green. A new crate has its job by itself. Push `blood-fork/` first.
+- A pull request to `main` runs `check`, `verify`, the suite of every crate, every example and the website (`just site`) on GitHub, and merges only if `all green` is green. A new crate or example has its job by itself. Push `blood-fork/` first.
 - In the omc pipeline its gates run these; do not run them beside it.
 
 ## Conventions
 - Whoever tries to build a `no` or `never` of `features.toml` and fails creates the issue and links it there. Nobody creates issues for what was not tried.
 - Every feature of the bridge, and every bug that a crate has shown, has its smallest case in `rust/bridge/src` with a test in `rust/src`, or in `rust/refused`. Work on a crate is not done without it.
+- The website shows code only from tested files, by reference, and `landing_page/references.lock` keeps each piece with the text beside it and why it fits. When `just check` or the
+  build of the site says that one is open: `just site-review`, read what has changed in the code and in the text beside it, correct the text if it no longer fits, and only then
+  `just site-accept '<reference>' "<why it fits>"`, one at a time. It does not matter whether the code is committed.
+  `just site-drop '<reference>'` takes out an entry that nothing uses. [landing_page/README.md](../landing_page/README.md#add-an-example) says how to add an example and show a part of it. Never accept what you have not read, in a loop, or to make a gate green.
 - No test may depend on how fast the machine is: no upper limits of time, no "not yet" after a pause.
 - Each kind of value has its own module: `driver/src/kinds/<kind>/` and `<kind>.blood` in the fork's `compiler/rustimport/`. The files that ask all kinds only call these. Moved code is checked with `tools/same.py`.
 - No name of a crate or of a test in the driver, the compiler or `std`.

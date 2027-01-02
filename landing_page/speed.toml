@@ -1,0 +1,123 @@
+# What the website says about speed: Blood next to the same call in Rust. `just site-speed` writes this file, on a quiet machine.
+# Shares, headlines and sentences are not here: landing_page/tools/speed.py calculates them from these rows.
+#
+# These numbers are older than `just site-speed` and were put in by hand from docs/performance.md, both at their commits.
+# `commit` is the one that wrote them down: neither says which commit the programs were built from.
+# - The calls: the least of 45 runs of `just bench`, at a load of 4 to 7.
+# - HTTP: the best of 3 rounds of `just demo-server`, at a load of 11, written down in thousands.
+date = 2026-12-31
+commit = "a7e7c4ea04b5e22a3469737a1a27985f23863126"
+
+[[row]]
+tab = "crates"
+name = "ropey: insert"
+blood = 68.0
+rust = 65.6
+unit = "ns"
+better = "less"
+
+[[row]]
+tab = "crates"
+name = "ropey: slice, count"
+blood = 125.3
+rust = 123.6
+unit = "ns"
+better = "less"
+
+[[row]]
+tab = "crates"
+name = "ropey: count chars"
+blood = 2.5
+rust = 2.3
+unit = "ns"
+better = "less"
+
+[[row]]
+tab = "crates"
+name = "tiktoken: 20 tokens"
+blood = 3257.7
+rust = 3256.9
+unit = "ns"
+better = "less"
+
+[[row]]
+tab = "small calls"
+name = "&self -> u64"
+blood = 0.5
+rust = 0.5
+unit = "ns"
+better = "less"
+
+[[row]]
+tab = "small calls"
+name = "&self -> &str"
+blood = 1.0
+rust = 0.3
+unit = "ns"
+better = "less"
+
+[[row]]
+tab = "small calls"
+name = "Point, Point -> Point"
+blood = 2.1
+rust = 0.6
+unit = "ns"
+better = "less"
+
+[[row]]
+tab = "small calls"
+name = "Option<object>, None"
+blood = 5.9
+rust = 0.8
+unit = "ns"
+better = "less"
+
+[[row]]
+tab = "data"
+name = "String, 16 B"
+blood = 25.1
+rust = 22.8
+unit = "ns"
+better = "less"
+
+[[row]]
+tab = "data"
+name = "String, 10,000 B"
+blood = 109.8
+rust = 102.5
+unit = "ns"
+better = "less"
+
+[[row]]
+tab = "data"
+name = "Vec<u32>, 16"
+blood = 20.9
+rust = 11.2
+unit = "ns"
+better = "less"
+
+[[row]]
+tab = "data"
+name = "Vec<u32>, 10,000"
+blood = 353.5
+rust = 343.4
+unit = "ns"
+better = "less"
+
+[[row]]
+tab = "HTTP"
+name = "GET /, a text"
+blood = 388000
+rust = 420000
+unit = "requests/s"
+better = "more"
+commit = "7f7107daab532fb1808222579d44bf60d4d44f13"
+
+[[row]]
+tab = "HTTP"
+name = "GET /notes/0, JSON"
+blood = 333000
+rust = 382000
+unit = "requests/s"
+better = "more"
+commit = "7f7107daab532fb1808222579d44bf60d4d44f13"

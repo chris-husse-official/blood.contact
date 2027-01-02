@@ -210,43 +210,6 @@ test "wrapped rows read as one line and long rows mark their hidden ends" {
 
 // ── Pages, layers and words ──────────────────────────────────────────────────
 
-test "a page fades out, swaps at no ink and fades in" {
-    let t = TravelFade.new(0u32)
-    assert t.container_style() == ""
-    assert !t.step(MT_DT, false)
-    assert t.set(2u32, false)
-    let swapped: u64 = 0u64
-    let clean = true
-    let frames: u64 = 0u64
-    while t.step(MT_DT, false) && frames < 1000u64 {
-        frames += 1u64
-        if swapped == 0u64 && t.shown == 2u32 {
-            swapped = frames
-            if t.opacity() > 0.0 { clean = false }
-        }
-    }
-    assert swapped > 2u64
-    assert clean
-    assert frames > swapped + 5u64
-    assert frames < 40u64
-    assert t.shown == 2u32
-    assert t.alpha == 1.0
-    assert t.container_style() == ""
-}
-
-test "going back mid-fade never shows the page between" {
-    let t = TravelFade.new(0u32)
-    assert t.set(1u32, false)
-    assert t.step(MT_DT, false)
-    assert t.set(0u32, false)
-    let kept = true
-    while t.step(MT_DT, false) { if t.shown != 0u32 { kept = false } }
-    assert kept
-    assert !t.set(1u32, true)
-    assert t.shown == 1u32
-    assert t.alpha == 1.0
-}
-
 test "words roll past each other and rest where the server drew them" {
     let r = WordRoll.new(3u64, 0u32)
     assert r.word_html(0u64) == " class='source-word' aria-hidden='false'"

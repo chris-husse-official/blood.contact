@@ -20,16 +20,29 @@ parts = lines("omc/bin/verify", "--list")
 ports = lines("just", "ports")
 # Crates that are imported by name: `blood` makes their bridge.
 imports = sorted(path.name for path in Path("tests/imports").glob("*") if path.is_dir())
-for name in ports + imports:
+examples = lines("just", "examples")
+for name in ports + imports + examples:
     # Names of folders, which anyone can choose in a pull request.
     if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
-        sys.exit(f"jobs: `{name}` is no name of a crate: only letters, digits, `_` and `-`")
+        sys.exit(f"jobs: `{name}` is no name of a crate or an example: only letters, digits, `_` and `-`")
 for name in imports:
     if name in ports:
         sys.exit(f"jobs: `{name}` is in `just ports` and in tests/imports/. A crate has one of them")
+for name in examples:
+    tested = subprocess.run(["just", "_tested", name], stdout=subprocess.PIPE, text=True)
+    if tested.returncode:
+        sys.exit(f"jobs: {tested.stdout.strip()}")
 
 jobs = [("check", "just check")]
 jobs += [(f"verify: {part}", f"omc/bin/verify --part {part}") for part in parts]
 jobs += [(f"crate: {name}", f"just port {name}") for name in ports]
 jobs += [(f"crate: {name}", f"just import {name}") for name in imports]
-print(json.dumps([{"name": name, "command": command} for name, command in jobs]))
+for name in examples:
+    # One whose commands download the release that the website links does so here: a tag without a release must not be merged.
+    script = Path("examples", name, "commands.sh")
+    release = "env RELEASE_TEST=1 " if script.is_file() and "RELEASE_TEST" in script.read_text() else ""
+    jobs.append((f"example: {name}", f"{release}just example {name}"))
+matrix = [{"name": name, "command": command} for name, command in jobs]
+# It also has packages of Ubuntu of its own, an X display with Mesa's software renderer, and leaves what it has built as an artifact.
+matrix.append({"name": "site", "command": "just site", "packages": "xvfb libgl1-mesa-dri", "keeps": "landing_page/dist"})
+print(json.dumps(matrix))

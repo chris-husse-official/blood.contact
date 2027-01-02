@@ -1,0 +1,12 @@
+namespace rust_tests.loose
+
+test "a struct of Blood that Rust writes" {
+    provide { rust.Rust } {
+        assert rust.written(Moon { name: "Mimas", craters: [139, 64] })? == "{\"name\":\"Mimas\",\"craters\":[139,64]}"
+    }
+}
+
+// site: moon
+@derive(std.Serde) // site-part: derive "@derive(std.Serde)"
+struct Moon { name: str, craters: Vec<u32> }
+// site: end

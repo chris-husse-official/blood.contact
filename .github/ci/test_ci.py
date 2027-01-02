@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import tempfile
 import unittest
@@ -51,7 +52,8 @@ class Case(unittest.TestCase):
 
 class Jobs(Case):
     def jobs(self, ports="lru\nweb\n", parts="kinds 0/8\nwasm\n"):
-        self.file("path/just", f"#!/bin/sh\n[ \"$*\" = ports ] && printf '{ports}'\n")
+        self.file("path/just", f"#!/bin/sh\ncase $* in ports) printf '{ports}' ;; examples) ls examples ;; _tested*) ;; *) exit 1 ;; esac\n")
+        self.file("repo/examples/one/src/main.blood", 'test "a" {}\n')
         self.file("repo/omc/bin/verify", f"#!/bin/sh\n[ \"$*\" = --list ] && printf '{parts}'\n")
         return self.run_in(self.repo, "python3", "-I", CI / "jobs.py")
 
@@ -63,13 +65,21 @@ class Jobs(Case):
         parts = self.run_in(ROOT, "omc/bin/verify", "--list").stdout.splitlines()
         ports = self.run_in(ROOT, "just", "ports").stdout.splitlines()
         imports = [path.name for path in ROOT.glob("tests/imports/*") if path.is_dir()]
-        self.assertTrue(parts and ports)
+        examples = self.run_in(ROOT, "just", "examples").stdout.splitlines()
+        self.assertTrue(parts and ports and examples)
         want = [("check", "just check")]
         want += [(f"verify: {part}", f"omc/bin/verify --part {part}") for part in parts]
         want += [(f"crate: {name}", f"just port {name}") for name in ports]
         want += [(f"crate: {name}", f"just import {name}") for name in imports]
+        want += [(f"example: {name}", f"just example {name}") for name in examples if name != "start"]
+        # This one installs the release that the website links, by the command on the page.
+        want += [("example: start", "env RELEASE_TEST=1 just example start")]
+        want += [("site", "just site")]
         self.assertEqual(sorted((job["name"], job["command"]) for job in jobs), sorted(want))
-        self.assertEqual({tuple(job) for job in jobs}, {("name", "command")})
+        # Only the website is kept, and only its job has packages of its own.
+        self.assertEqual({tuple(job) for job in jobs if job["name"] != "site"}, {("name", "command")})
+        site = next(job for job in jobs if job["name"] == "site")
+        self.assertEqual(site, {"name": "site", "command": "just site", "packages": "xvfb libgl1-mesa-dri", "keeps": "landing_page/dist"})
         self.assertEqual(len({job["name"] for job in jobs}), len(jobs))
         # A matrix has no more.
         self.assertLess(len(jobs), 256)
@@ -78,6 +88,13 @@ class Jobs(Case):
         ran = self.jobs(ports="")
         self.assertEqual((ran.returncode, ran.stdout), (1, ""))
         self.assertIn("`just ports` lists nothing", ran.stderr)
+
+    def test_no_examples_is_an_error(self):
+        self.jobs()
+        shutil.rmtree(self.repo / "examples/one")
+        ran = self.run_in(self.repo, "python3", "-I", CI / "jobs.py")
+        self.assertEqual((ran.returncode, ran.stdout), (1, ""))
+        self.assertIn("`just examples` lists nothing", ran.stderr)
 
     def test_no_parts_is_an_error(self):
         ran = self.jobs(parts="")
@@ -89,7 +106,7 @@ class Jobs(Case):
         self.file("repo/tests/imports/README.md", "")
         ran = self.jobs()
         self.assertEqual(ran.returncode, 0, ran.stderr)
-        self.assertEqual(json.loads(ran.stdout)[-1], {"name": "crate: jiff", "command": "just import jiff"})
+        self.assertIn({"name": "crate: jiff", "command": "just import jiff"}, json.loads(ran.stdout))
         self.file("repo/tests/imports/lru/package.blood", "")
         ran = self.jobs()
         self.assertEqual((ran.returncode, ran.stdout), (1, ""))
@@ -269,6 +286,164 @@ class Key(Case):
         self.assertEqual(ran.returncode, 0, ran.stderr)
 
 
+class Site(Case):
+    """`just site` with a build and a test that are stand-ins."""
+
+    def setUp(self):
+        super().setUp()
+        for name in ["justfile", "omc/omc.just"]:
+            self.file(f"repo/{name}", (ROOT / name).read_text())
+        self.file("repo/.gitignore", "dist/\n")
+        self.file("repo/omc/bin/blood.sh", "")
+        self.file("repo/landing_page/page", "page\n")
+        self.file("repo/landing_page/test.sh", '#!/bin/sh\necho "test $(cat "$(dirname "$0")/dist/page")" >> "$LOG"\n')
+        self.git(self.repo, "init", "-q")
+
+    def site(self, more=""):
+        """Runs it: what it gives back, and what the stand-ins wrote down."""
+        self.file("repo/landing_page/build.sh", f"""#!/usr/bin/env bash
+cd "$(dirname "$0")"; echo "build $PWD $BLOOD_CACHE_DIR [$RUSTC_WRAPPER$BLOOD_RUSTC_CACHE]" >> "$LOG"
+mkdir -p dist; cp page dist/
+{more}
+""")
+        (self.root / "log").write_text("")
+        self.env |= {"RUSTC_WRAPPER": "a-cache", "BLOOD_RUSTC_CACHE": "a-cache"}
+        ran = self.run_in(self.repo, "just", "site")
+        log = (self.root / "log").read_text().splitlines()
+        return ran, [line.split() for line in log if line.startswith("build")], [line for line in log if line.startswith("test")]
+
+    def test_two_builds_share_nothing(self):
+        ran, builds, tests = self.site()
+        self.assertEqual((ran.returncode, tests), (0, ["test page"]), ran.stdout + ran.stderr)
+        self.assertEqual(len(builds), 2)
+        self.assertIn(str(self.repo.resolve() / "landing_page"), [build[1] for build in builds])
+        for at in [1, 2]:
+            self.assertEqual(len({build[at] for build in builds}), 2)
+        self.assertEqual([build[3] for build in builds], ["[]", "[]"])
+
+    def test_another_second_build_is_refused(self):
+        for more in ['echo "$PWD" > dist/page', '[[ $PWD == */repo/* ]] || touch dist/more', '[[ $PWD == */repo/* ]] || rm dist/page']:
+            with self.subTest(more):
+                ran, _, tests = self.site(more)
+                self.assertNotEqual(ran.returncode, 0)
+                self.assertIn("two builds of the same files differ", ran.stdout)
+                if more.startswith("echo"):
+                    self.assertRegex(ran.stdout, r"site: \./page differs from byte \d+ on:\n\d+ bytes, sha256 [0-9a-f]{64}  -\n0")
+                self.assertEqual(tests, [])
+                shutil.rmtree(Path(re.search(r"The second is in (.*)/copy/", ran.stdout)[1]))
+
+    def test_failed_build_or_test_fails(self):
+        for more in ['echo why; exit 1', '[[ $PWD == */repo/* ]] || { echo why; exit 1; }']:
+            with self.subTest(more):
+                ran, _, tests = self.site(more)
+                self.assertNotEqual(ran.returncode, 0)
+                self.assertIn("\nwhy\n", ran.stdout)
+                self.assertEqual(tests, [])
+        self.file("repo/landing_page/test.sh", "#!/bin/sh\nexit 1\n")
+        self.assertNotEqual(self.site()[0].returncode, 0)
+
+
+class SiteTest(Case):
+    """landing_page/test.sh with a `node` that is a stand-in: $PARTS are all, $PART is one that does $DOES, and $WEBGL is what WebGL2 needs."""
+
+    NODE = """#!/usr/bin/env bash
+if [[ $2 == parts ]]; then printf '%s\n' $PARTS; exit; fi
+echo "$2" >> "$LOG"
+if [[ $2 == webgl2 ]]; then eval "$WEBGL"; exit; fi
+if [[ $2 == "$PART" ]]; then eval "$DOES"; fi
+echo "all passed"
+"""
+
+    def setUp(self):
+        super().setUp()
+        self.file("repo/test.sh", (ROOT / "landing_page/test.sh").read_text())
+        self.file("repo/test/page.mjs", (ROOT / "landing_page/test/page.mjs").read_text())
+        self.file("repo/dist/index.html", "")
+        self.file("path/node", self.NODE)
+        self.file("path/Xvfb", '#!/bin/sh\necho "Xvfb" >> "$LOG"\necho 77 >&3\nexec sleep 60\n')
+        self.env = {name: value for name, value in self.env.items() if name not in ("DISPLAY", "GITHUB_ACTIONS", "LIBGL_ALWAYS_SOFTWARE")}
+        with socket.socket() as free:
+            free.bind(("127.0.0.1", 0))
+            self.env |= {"PORT": str(free.getsockname()[1]), "PART": "", "DOES": "", "WEBGL": "true", "PARTS": "live art wide phone nogl map"}
+
+    def ran(self, **more):
+        (self.root / "log").write_text("")
+        self.env |= more
+        ran = self.run_in(self.repo, "./test.sh")
+        return ran, (self.root / "log").read_text().splitlines()
+
+    def test_all_parts_run(self):
+        ran, calls = self.ran()
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertEqual(sorted(calls), ["art", "live", "map", "nogl", "phone", "webgl2", "wide"])
+        self.assertIn("\n6 of 6 parts passed\n", ran.stdout)
+
+    def test_part_that_did_not_pass(self):
+        for does in ["echo 1 failed; exit 1", "exit 1", "exit 0", "echo all passed; exit 1"]:
+            with self.subTest(does):
+                ran, _ = self.ran(PART="wide", DOES=does)
+                self.assertEqual(ran.returncode, 1)
+                self.assertIn("FAILED: wide\n", ran.stdout)
+                self.assertIn("\n5 of 6 parts passed\n", ran.stdout)
+
+    def test_list_of_the_parts(self):
+        """page.mjs has it, and refuses another name."""
+        page = ROOT / "landing_page/test/page.mjs"
+        node = lambda *words: self.run_in(self.root, shutil.which("node", path=ENV["PATH"]), page, *words)
+        self.assertEqual(node("parts").stdout.split(), ["live", "art", "wide", "phone", "nogl", "map"])
+        ran = node("more", "about:blank")
+        self.assertEqual((ran.returncode, ran.stdout), (1, "there is no part `more`\n"))
+        ran, calls = self.ran(PARTS="live more")
+        self.assertEqual((ran.returncode, sorted(calls)), (0, ["live", "more", "webgl2"]), ran.stdout)
+        ran, calls = self.ran(PARTS="")
+        self.assertEqual((ran.returncode, calls), (1, []))
+        self.assertIn("names no parts", ran.stdout)
+
+    def test_log_of_a_part_that_hangs(self):
+        """What it waits for is there before it ends."""
+        self.env |= {"PART": "wide", "DOES": 'echo "wait for more"; read -r < "$GO"', "GO": str(self.root / "go")}
+        os.mkfifo(self.root / "go")
+        with subprocess.Popen(["./test.sh"], cwd=self.repo, env=self.env, stdout=subprocess.PIPE, text=True) as ran:
+            for line in ran.stdout:
+                if line == "wide: wait for more\n":
+                    break
+            else:
+                self.fail("it is not in the log")
+            (self.root / "go").write_text("\n")
+            self.assertIn("6 of 6 parts passed\n", ran.stdout.read())
+        self.assertEqual(ran.returncode, 0)
+
+    def test_firefox_that_ends_early(self):
+        (self.repo / "target").mkdir()
+        (self.repo / "target/facts.json").write_text('{"map": {}}')
+        (self.repo / "target/code.json").write_text("{}")
+        node = shutil.which("node", path=ENV["PATH"])
+        self.file("firefox", "#!/bin/sh\necho why >&2\nexit 3\n")
+        for firefox, says in [("firefox", "has ended by itself: exit 3\nwhy\n"), ("none", "does not start: ")]:
+            with self.subTest(firefox):
+                self.env["FIREFOX_GL"] = str(self.root / firefox)
+                ran = self.run_in(self.repo, node, "test/page.mjs", "live", "about:blank")
+                self.assertEqual(ran.returncode, 1)
+                self.assertIn(f"FAIL Firefox {says}", ran.stdout)
+
+    def test_webgl_from_the_software_renderer(self):
+        ran, calls = self.ran(WEBGL="[[ ${LIBGL_ALWAYS_SOFTWARE:-} ]]")
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertNotIn("Xvfb", calls)
+        # Only on GitHub it starts a display.
+        ran, calls = self.ran(WEBGL="[[ ${DISPLAY:-} == :77 ]]", GITHUB_ACTIONS="true")
+        self.assertEqual((ran.returncode, calls[:3]), (0, ["webgl2", "Xvfb", "webgl2"]), ran.stdout + ran.stderr)
+
+    def test_no_webgl_is_a_failure(self):
+        ran, calls = self.ran(WEBGL="echo why; false")
+        self.assertEqual((ran.returncode, calls), (1, ["webgl2", "webgl2"]))
+        self.assertIn("\nwhy\nFAILED: Firefox draws no WebGL2.", ran.stdout)
+        (self.root / "path/Xvfb").write_text("#!/bin/sh\necho no screen >&2\nexit 1\n")
+        ran, calls = self.ran(GITHUB_ACTIONS="true")
+        self.assertEqual((ran.returncode, calls), (1, ["webgl2"]))
+        self.assertIn("FAILED: Xvfb gives no X display:\nno screen\n", ran.stdout)
+
+
 class AllGreen(Case):
     def green(self, needs):
         return self.run_in(self.root, "python3", "-I", CI / "all-green.py", input=json.dumps(needs))
@@ -327,6 +502,12 @@ class Workflow(Case):
         self.assertEqual(text.count("permissions:"), 1)
         self.assertIn("\n          COMMAND: ${{ matrix.job.command }}\n", job)
         self.assertEqual(scripts(job), ['.github/ci/run.sh "$COMMAND"'])
+        self.assertIn("\n          packages: ${{ matrix.job.packages }}\n", job)
+        # Only the step that keeps what a job has made has a condition, and it comes after the command.
+        self.assertEqual(re.findall(r"\bif: (.*)", job), ["always() && matrix.job.keeps"])
+        keep = job.split('run.sh "$COMMAND"')[1]
+        for line in ["- if: always() && matrix.job.keeps", "path: ${{ matrix.job.keeps }}", "if-no-files-found: warn", "retention-days: 7"]:
+            self.assertIn(f" {line}\n", keep)
 
     def test_missing_tool_ends_the_setup(self):
         step = next(script for script in scripts((ROOT / ".github/actions/setup/action.yml").read_text()) if "for tool in" in script)

@@ -98,7 +98,7 @@ _checked dir:
     db=$(basename "$1"); if [[ -d $1/bridge ]]; then db=port-$db; fi
     said=$("{{blood_path}}" check --db "{{work_path}}/$db-x64" < /dev/null 2>&1) || { printf '%s: FAILED: blood check\n%s\n' "$(basename "$1")" "$said"; exit 1; }
 
-# The tests of the driver and the tools, all files at once
+# The tests of the driver and the tools, all files at once, and of what puts code on the website
 driver-tests:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -106,6 +106,68 @@ driver-tests:
     cargo test --release --no-run --message-format json 2> /dev/null \
       | python3 -c 'import json, os, sys; [print(os.path.dirname(m["manifest_path"]), m["executable"]) for m in map(json.loads, sys.stdin) if m.get("executable") and m["profile"]["test"]]' \
       | xargs -P 8 -L 1 bash -c 'cd "$0"; said=$("$1" 2>&1) || { printf "%s: FAILED\n%s\n" "$1" "$said"; exit 1; }; printf "%s: %s\n" "$(basename "$1")" "$(grep "^test result" <<< "$said")"'
+    for tests in landing_page/tools/test_*.py; do said=$(python3 -I "$tests" 2>&1) || { printf '%s: FAILED\n%s\n' "$tests" "$said"; exit 1; }; echo "$tests: $(tail -1 <<< "$said")"; done
+
+# What the website shows and nobody has accepted yet: each piece of code, the text beside it, and the command to accept it
+site-review:
+    @python3 -I "{{root}}/landing_page/tools/lock.py" review
+
+# Accept one of them, when you have read both and the text fits: `just site-accept '<reference>' "<why the text fits the code>"`
+site-accept *WORDS:
+    @python3 -I "{{root}}/landing_page/tools/lock.py" accept "$@"
+
+# Take out an entry of references.lock that nothing on the website uses any more
+site-drop *WORDS:
+    @python3 -I "{{root}}/landing_page/tools/lock.py" drop "$@"
+
+# Stops if anything is open, or if code is on the website without a reference to a tested file
+site-check:
+    @python3 -I "{{root}}/landing_page/tools/lock.py" check
+
+# Build the website twice, compare the two, and test it in Firefox: what its job in the pipeline runs
+site:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"; source omc/bin/blood.sh
+    # The first is landing_page/dist, the second is made in a copy without anything that a build has left. Only what goes into a
+    # build is shared: the compiler pair, the Rust toolchain and the crates that cargo has downloaded. Each has its own `target/`
+    # of cargo, its own databases and its own cache of Blood, and none has a cache of rustc: one of both would hide a difference.
+    # In a folder of its own, as Blood takes no cache inside of a checkout.
+    made=$(mktemp -d); trap 'rm -rf "$made"' EXIT
+    mkdir "$made/copy"
+    git ls-files -z --cached --others --exclude-standard -- ':!blood-fork' | while IFS= read -rd '' file; do if [[ -e $file ]]; then printf '%s\0' "$file"; fi; done \
+      | tar -c --null -T - | tar -x -C "$made/copy"
+    built() {
+        local begin=$SECONDS
+        BLOOD_CACHE_DIR=$made/cache-$1 BLOOD_RUSTC_CACHE="" RUSTC_WRAPPER="" "$2/landing_page/build.sh" > "$made/log-$1" 2>&1 || { echo "site: build $1 FAILED"; return 1; }
+        echo "site: build $1 took $((SECONDS - begin)) s"
+    }
+    built 1 "$PWD" & first=$!; built 2 "$made/copy" & second=$!
+    failed=(); wait $first || failed+=(1); wait $second || failed+=(2)
+    if ((${#failed[@]})); then
+        # Most stop for the same reason, and that is said once.
+        if ((${#failed[@]} == 2)) && cmp -s "$made/log-1" "$made/log-2"; then echo "site: both say:"; failed=(1); fi
+        for one in "${failed[@]}"; do echo "site: build $one:"; cat "$made/log-$one"; done; exit 1
+    fi
+    if ! diff -r landing_page/dist "$made/copy/landing_page/dist"; then
+        # The log has to be enough, as on GitHub the second build is gone with the machine: each file that differs, around the first byte that does.
+        (cd landing_page/dist; find . -type f -print0) | while IFS= read -rd '' file; do
+            pair=("landing_page/dist/$file" "$made/copy/landing_page/dist/$file")
+            if [[ ! -e ${pair[1]} ]] || cmp -s "${pair[@]}"; then continue; fi
+            # With one the beginning of the other, it is the end of the shorter one.
+            at=$({ cmp -l "${pair[@]}" 2> /dev/null || true; } | awk 'NR == 1 { print $1 - 1 }'); at=${at:-$(stat -c %s "${pair[@]}" | sort -n | head -1)}
+            echo "site: $file differs from byte $at on:"
+            for one in "${pair[@]}"; do echo "$(stat -c %s "$one") bytes, sha256 $(sha256sum < "$one")"; od -A d -t x1z -j $((at > 32 ? at - 32 : 0)) -N 96 "$one"; done
+        done
+        trap - EXIT; echo "site: FAILED: two builds of the same files differ. The second is in $made/copy/landing_page/dist"; exit 1
+    fi
+    echo "site: both builds are the same, $(find landing_page/dist -type f | wc -l) files"
+    landing_page/test.sh
+
+# Measure the speeds that the website shows and write landing_page/speed.toml: on a machine that does nothing else, as it refuses a load above 2.
+# It measures the compiler of `blood-fork/` at the commit that is recorded, and no other
+site-speed:
+    @cd "{{root}}" && python3 -I landing_page/tools/speed.py measure "{{just_executable()}}" --justfile "{{justfile()}}" work="{{work_path}}"
 
 _tools:
     cargo build --release
@@ -170,6 +232,87 @@ port crate how="x64": _tools
 # The names that `just port` takes
 ports:
     @{ for bridge in "{{root}}"/*/bridge/Cargo.toml; do basename "$(dirname "$(dirname "$bridge")")"; done | grep -vx rust; awk 'NF { print $2 }' <<< "{{others}}"; } | sort -u
+
+# The names that `just example` takes
+examples:
+    @shopt -s nullglob; for example in "{{root}}"/examples/*/; do basename "$example"; done
+
+# Whether an example has a test, in `src/` or where `blood new` puts it, beside package.blood: for `just example` and for the list of jobs
+[no-exit-message]
+_tested example:
+    @grep -rqs --include='*.blood' '^[[:space:]]*test "' "{{root}}/examples/$1/src" || grep -qs '^[[:space:]]*test "' "{{root}}/examples/$1"/*.blood || { echo "examples/$1/src/ has no test, and no file beside package.blood has one"; exit 1; }
+
+# Build, test and run one project of `examples/`: `just example borrowing`. With `accept`, what the compiler and the program say now goes into its `expected/`
+example name how="test": _tools
+    #!/usr/bin/env bash
+    set -euo pipefail
+    just() { "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}/examples" "$@"; }
+    fail() { printf 'example %s: FAILED: %s\n' "$name" "$1"; exit 1; }
+    name=$1 how=$2 dir="{{root}}/examples/$1" out="{{work_path}}/examples/$1"
+    if [[ ! $name =~ ^[A-Za-z0-9_-]+$ || ! -d $dir ]]; then echo "example: there is no \`$name\`. \`just examples\` lists them"; exit 1; fi
+    if [[ $how != test && $how != accept ]]; then echo "example: \`$how\` is neither \`test\` nor \`accept\`"; exit 1; fi
+    just _tested "$name"
+    mkdir -p "$out"
+    # The files of the example that are in git or could be, and what is in them.
+    files() { cd "{{root}}" && git ls-files -z --cached --others --exclude-standard -- "examples/$name" | xargs -0 sha256sum 2>&1 || true; }
+    (files) > "$out/before"
+    # Compares `expected/$1.txt` with the file $2, or writes it.
+    compared=()
+    expect() {
+        compared+=("expected/$1.txt")
+        if [[ $how == accept ]]; then mkdir -p "$dir/expected"; cp "$2" "$dir/expected/$1.txt"; echo "example $name: wrote expected/$1.txt"; return; fi
+        diff -u --label "expected/$1.txt" --label "what is said now" "$dir/expected/$1.txt" "$2" 2>&1 || fail "expected/$1.txt is not what is said now. If it should be: just example $name accept"
+    }
+
+    outs=("$dir/rust-out"); if [[ -d $dir/refused ]]; then outs+=("$dir/refused/rust-out"); fi
+    if [[ -d $dir/bridge ]]; then just _bridge "examples/$name" "${outs[@]}"; fi
+    just _checked "$dir"
+    just _suite "$name" x64 "{{root}}/examples" | tee "$out/tests"
+    grep -qE ': [1-9][0-9]* tests passed' "$out/tests" || fail "no test has run"
+
+    cd "$dir"
+    "{{blood_path}}" build --db "$out/db" -o "$out/main" < /dev/null
+    "$out/main" < /dev/null > "$out/main.txt" || { cat "$out/main.txt"; fail "its program fails"; }
+    cat "$out/main.txt"
+    if [[ -e expected/main.txt ]]; then expect main "$out/main.txt"
+    else echo "example $name: nothing compares what the program says, as there is no expected/main.txt. To have one: mkdir -p examples/$name/expected; touch examples/$name/expected/main.txt; just example $name accept"; fi
+
+    if [[ -d refused ]]; then
+        for source in refused/src/*.blood; do
+            [[ $(basename "$source" .blood) =~ ^[a-z0-9_]+$ ]] || fail "\`$(basename "$source")\`: only small letters, digits and \`_\`"
+        done
+        just _refused "examples/$name/refused"
+        # The kind and the sentence of each refusal, without the stage, the place, the hint and the loan that stand behind it: `move_too_soon.blood` has it in `expected/move-too-soon.txt`.
+        said=$(cd refused && "{{blood_path}}" check --db "{{work_path}}/examples/examples-$name-refused" < /dev/null 2>&1) || true
+        for source in refused/src/*.blood; do
+            file=$(basename "$source" .blood)
+            sed -nE "/^\[[a-z]+\] (rejected|unsupported) [a-z_]+: .* (at|\(in) src\/$file\.blood:/{
+                s/^\[[a-z]+\] //; s/ (at|\(in) src\/$file\.blood:.*//; s/ \([A-Za-z0-9_.:]+\)$//
+                s/ — finish using \`[^\`]*\` first( or \`[^\`]*\` it)?$//; s/ \(borrowed at expr [0-9]+\)$//; p}" <<< "$said" > "$out/refused.txt"
+            if grep -E ' \(| — ' "$out/refused.txt"; then fail "$file.blood: it is not known where the sentence ends"; fi
+            expect "${file//_/-}" "$out/refused.txt"
+        done
+    fi
+
+    # What nobody compares could be wrong, and the website shows it.
+    while IFS= read -r file; do
+        if [[ " ${compared[*]} " == *" $file "* ]]; then continue; fi
+        grep -rqF --include='*.blood' "\"$file\"" src || fail "nothing compares $file"
+        if [[ $how == accept ]]; then echo "example $name: $file is not written: a test in src/ compares it, so change it by hand"; fi
+    done < <(if [[ -d expected ]]; then find expected -type f | sort; fi)
+
+    if [[ -e commands.sh ]]; then
+        homes=$(mktemp -d); trap 'rm -rf "$homes"' EXIT
+        # A reader has the compiler as `blood`, and the website puts the tag of the linked release for $RELEASE.
+        mkdir -p "$out/bin"; ln -sfn "{{blood_path}}" "$out/bin/blood"
+        release=$(python3 -I "{{root}}/landing_page/tools/facts.py" release)
+        typed() { mkdir "$homes/$1"; (cd "$homes/$1" && HOME=$PWD PATH="$out/bin:$PATH" RELEASE=$release RELEASE_TEST=$2 bash -euo pipefail "$dir/commands.sh" < /dev/null); }
+        typed here "" || fail "commands.sh"
+        # Once more with that release, downloaded as the website says. The pipeline does this for `start`.
+        if [[ ${RELEASE_TEST:-} == 1 ]]; then typed released 1 || fail "commands.sh with the release $release"; fi
+    fi
+    if [[ $how == test ]]; then (files) | diff "$out/before" - || fail "it has changed its own files"; fi
+    echo "example $name: ok"
 
 # Write `upstream.tests`: what the crate tests itself, in the version that its port.toml names. Fetches and runs them
 port-list crate: _port-tool

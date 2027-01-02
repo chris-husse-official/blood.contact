@@ -1,0 +1,34 @@
+/// The result of `longer` is a view of one of its two arguments. Nothing is copied.
+namespace borrowing
+
+pub fn main() fails { std.sys.IoError } {
+    provide { words.Rust, std.sys.SystemStdio } {
+        let name = "orbit".clone()
+        let first = words.longer(name, "sun")
+        std.sys.Stdio.write_out("$first: ${first.len()} bytes\n")?
+        let second = words.longer("sun", name)
+        std.sys.Stdio.write_out("$second: ${second.len()} bytes\n")?
+    }
+}
+
+test "the first is longer" {
+    provide { words.Rust } {
+        // site: call
+        let name = "orbit".clone()
+        let best = words.longer(name, "sun") // site-part: arguments "name, "sun""
+        assert best.len() == 5
+        // site: end
+        assert best == "orbit"
+    }
+}
+
+test "the second is longer" {
+    provide { words.Rust } {
+        // site: call-swapped
+        let name = "orbit".clone()
+        let best = words.longer("sun", name) // site-part: arguments ""sun", name"
+        assert best.len() == 5
+        // site: end
+        assert best == "orbit"
+    }
+}

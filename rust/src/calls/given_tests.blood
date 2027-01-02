@@ -108,6 +108,22 @@ test "an iterator without a name" {
     }
 }
 
+test "a loop ends an iterator without a name" {
+    provide { rust.Rust } {
+        let seen: Vec<u64> = []
+        // site: countdown
+        for n in rust.countdown() { // site-part: loop "for n in rust.countdown()"
+            assert rust.open_countdowns() == 1
+            seen.push(n)
+        }
+        assert rust.open_countdowns() == 0
+        // site: end
+        assert seen == [3, 2, 1]
+        for _ in rust.countdown() { break }
+        assert rust.open_countdowns() == 0
+    }
+}
+
 test "closures from both sides" {
     provide { rust.Rust } {
         // Rust's closure keeps Blood's.

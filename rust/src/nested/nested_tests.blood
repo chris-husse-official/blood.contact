@@ -29,7 +29,10 @@ test "parts_are_what_rust_made" {
         assert all.bytes == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] && all.bools[..4] == [true, false, false, true]
         assert all.counts[10] == 10 && all.points[3] == rust.NestedPoint { x: 3.0, y: -0.5, tag: 3 }
         assert all.lists[2] == ["", "a"] && all.three == ["a", "héllohéllo", "你好 🦀你好 🦀你好 🦀"] && all.hash[39] == 39
-        assert all.by_name.lookup("2") == .Some([2, 2]) && all.by_name.len() == 11
+        // site: by-name
+        let by_name: Map<str, Vec<i32>> = all.by_name.clone() // site-part: type "Map<str, Vec<i32>>"
+        assert by_name.lookup("2") == .Some([2, 2]) && by_name.len() == 11
+        // site: end
         // In the order that both languages derive.
         let keys = all.by_key.keys_cloned()
         assert keys[..4] == [.Id(0), .Id(3), .Id(6), .Id(9)] && keys[5] == .Name { text: "\u{0}\u{0}\u{0}\u{0}", part: .Some(std.text.Char('é')) }

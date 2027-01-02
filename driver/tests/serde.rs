@@ -225,11 +225,10 @@ fn readers_that_are_kept() {
     let dir = fresh_dir("keeps");
     let dependencies = "serde = { version = \"1.0.228\", features = [\"derive\"] }\nserde_json = \"1.0.145\"";
     let krate = write_crate(&dir, "keeps", dependencies, &[("src/lib.rs", source)]);
-    // The versions of the conformance crates, so that nothing has to be fetched.
+    // The versions of the conformance crates, which are mostly there already.
     let lock = Path::new(env!("CARGO_MANIFEST_DIR")).join("../conformance/Cargo.lock");
     std::fs::copy(lock, krate.join("Cargo.lock")).unwrap();
     let out = blood_build_in(Path::new(CARGO_BLOOD), &krate, &dir)
-        .env("CARGO_NET_OFFLINE", "true")
         .output()
         .unwrap();
     let said = stderr(&out);

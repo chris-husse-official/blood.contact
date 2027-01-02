@@ -60,10 +60,12 @@ test "one_drop_per_object_of_a_loop" {
     }
 }
 
-priv fn area_of(move p: rust.Polygon) -> f64 needs { rust.Rust } fails { rust.GeomError } {
+// site: area
+priv fn area_of(move p: rust.Polygon) -> f64 needs { rust.Rust } fails { rust.GeomError } { // site-part: fails "fails { rust.GeomError }"
     defer rust.Polygon.release(move p)
     p.area()?
 }
+// site: end
 
 test "one_drop_by_the_function_that_takes_it" {
     provide { rust.Rust } {

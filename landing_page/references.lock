@@ -1,0 +1,560 @@
+# Each piece of code that the website shows, the text beside it, and why the text fits. `just site-accept` writes one entry, after somebody
+# has read both, and `just site-drop` takes one out that nothing uses. The build stops when the page has another code or text than this.
+
+[[reference]]
+reference = "examples/borrowing/bridge/src/lib.rs#longer"
+used_in = ["landing_page/app/ex_borrowing.blood"]
+code = '''
+#[cfg_attr(blood, blood::visible)]
+pub fn longer<'a>(x: &'a str, y: &'a str) -> &'a str {
+    if x.len() >= y.len() { x } else { y }
+}
+'''
+text = '''
+v.h2 { v => v.text("borrows are checked") }
+v.p { v => v.text("a Rust function returns a borrowed text. Blood’s compiler checks that it can’t outlive what it borrows.") }
+
+v.span { v =>
+    v.text("view of ")
+    v.el("b") { v =>
+        v.style_attr("opacity:${borrow_fmt(borrow_arg_ink(p), 3u64)}")
+        if p < 0.5 { v.text("x") } else { v.text("y") }
+    }
+}
+v.small { v =>
+    v.text("5 bytes")
+    v.br()
+    v.text("no copy")
+}
+
+v.text(if late { "Blood" } else { "Rust" })
+
+let label = if late {
+    "Moving the longer string would invalidate the view."
+} else if flip {
+    "the view borrows y without copying its five bytes."
+} else {
+    "the view borrows x without copying its five bytes."
+}
+
+v.text("a Rust function returns the longer text, and copies nothing. ")
+'''
+why = "The function compares len() and returns x or y itself, a &'a str like its arguments: so it is the longer text, one of the two, and no copy."
+
+[[reference]]
+reference = "examples/borrowing/expected/move-too-soon-swapped.txt"
+used_in = ["landing_page/app/ex_borrowing.blood"]
+code = '''
+rejected live_view: cannot mutate or move `name` while view `best` borrows it
+'''
+text = '''
+v.h2 { v => v.text("borrows are checked") }
+v.p { v => v.text("a Rust function returns a borrowed text. Blood’s compiler checks that it can’t outlive what it borrows.") }
+
+v.span { v => v.text("best") }
+v.small { v => v.text("would dangle") }
+
+let label = if late {
+    "Moving the longer string would invalidate the view."
+} else if flip {
+    "the view borrows y without copying its five bytes."
+} else {
+    "the view borrows x without copying its five bytes."
+}
+
+borrow_tab_btn(s, 1u32, "move too soon", mut v)
+'''
+why = "The refusal is the same sentence as without the swap, and the text does not say that the order of the arguments matters for it."
+
+[[reference]]
+reference = "examples/borrowing/expected/move-too-soon.txt"
+used_in = ["landing_page/app/ex_borrowing.blood"]
+code = '''
+rejected live_view: cannot mutate or move `name` while view `best` borrows it
+'''
+text = '''
+v.h2 { v => v.text("borrows are checked") }
+v.p { v => v.text("a Rust function returns a borrowed text. Blood’s compiler checks that it can’t outlive what it borrows.") }
+
+v.span { v => v.text("best") }
+v.small { v => v.text("would dangle") }
+
+let label = if late {
+    "Moving the longer string would invalidate the view."
+} else if flip {
+    "the view borrows y without copying its five bytes."
+} else {
+    "the view borrows x without copying its five bytes."
+}
+
+borrow_tab_btn(s, 1u32, "move too soon", mut v)
+'''
+why = "The compiler refuses to move name because the view best borrows it, which is what the page says: borrows are checked, and best would dangle."
+
+[[reference]]
+reference = "examples/borrowing/refused/src/move_too_soon.blood#refused"
+used_in = ["landing_page/app/ex_borrowing.blood"]
+code = '''
+let name = "orbit".clone()
+let best = words.longer(name, "sun")
+let _ = move name
+assert best.len() == 5
+'''
+text = '''
+v.h2 { v => v.text("borrows are checked") }
+v.p { v => v.text("a Rust function returns a borrowed text. Blood’s compiler checks that it can’t outlive what it borrows.") }
+
+v.span { v => v.text("best") }
+v.small { v => v.text("would dangle") }
+
+v.text(if late { "Blood" } else { "Rust" })
+
+let label = if late {
+    "Moving the longer string would invalidate the view."
+} else if flip {
+    "the view borrows y without copying its five bytes."
+} else {
+    "the view borrows x without copying its five bytes."
+}
+
+borrow_tab_btn(s, 1u32, "move too soon", mut v)
+'''
+why = "name is orbit, the longer string, and it is moved away on line 3 while line 4 still reads best: too soon, as best would dangle."
+
+[[reference]]
+reference = "examples/borrowing/refused/src/move_too_soon_swapped.blood#refused"
+used_in = ["landing_page/app/ex_borrowing.blood"]
+code = '''
+let name = "orbit".clone()
+let best = words.longer("sun", name)
+let _ = move name
+assert best.len() == 5
+'''
+text = '''
+v.h2 { v => v.text("borrows are checked") }
+v.p { v => v.text("a Rust function returns a borrowed text. Blood’s compiler checks that it can’t outlive what it borrows.") }
+
+v.span { v => v.text("best") }
+v.small { v => v.text("would dangle") }
+
+v.text(if late { "Blood" } else { "Rust" })
+
+let label = if late {
+    "Moving the longer string would invalidate the view."
+} else if flip {
+    "the view borrows y without copying its five bytes."
+} else {
+    "the view borrows x without copying its five bytes."
+}
+
+borrow_tab_btn(s, 1u32, "move too soon", mut v)
+'''
+why = "With the arguments swapped the string that is moved on line 3 is still orbit, the longer one, and line 4 still reads best, its view."
+
+[[reference]]
+reference = "examples/borrowing/src/main.blood#call"
+used_in = ["landing_page/app/ex_borrowing.blood"]
+code = '''
+let name = "orbit".clone()
+let best = words.longer(name, "sun")
+assert best.len() == 5
+'''
+text = '''
+if j == 0u64 { v.text("s") } else if j == 1u64 { v.text("u") } else { v.text("n") }
+
+let word = "orbit"
+
+v.span { v =>
+    v.text("view of ")
+    v.el("b") { v =>
+        v.style_attr("opacity:${borrow_fmt(borrow_arg_ink(p), 3u64)}")
+        if p < 0.5 { v.text("x") } else { v.text("y") }
+    }
+}
+v.small { v =>
+    v.text("5 bytes")
+    v.br()
+    v.text("no copy")
+}
+
+v.span { v => v.text("BLOOD") }
+
+let label = if late {
+    "Moving the longer string would invalidate the view."
+} else if flip {
+    "the view borrows y without copying its five bytes."
+} else {
+    "the view borrows x without copying its five bytes."
+}
+
+v.text("a Rust function returns the longer text, and copies nothing. ")
+
+if flip {
+    v.aria_label("Swap inputs. x is sun, y is orbit. ${label}")
+} else {
+    v.aria_label("Swap inputs. x is orbit, y is sun. ${label}")
+}
+'''
+why = "orbit is the first argument, so x, and sun is y; orbit is longer, so best is a view of x, and the assert has its 5 bytes."
+
+[[reference]]
+reference = "examples/borrowing/src/main.blood#call-swapped"
+used_in = ["landing_page/app/ex_borrowing.blood"]
+code = '''
+let name = "orbit".clone()
+let best = words.longer("sun", name)
+assert best.len() == 5
+'''
+text = '''
+if j == 0u64 { v.text("s") } else if j == 1u64 { v.text("u") } else { v.text("n") }
+
+let word = "orbit"
+
+v.span { v =>
+    v.text("view of ")
+    v.el("b") { v =>
+        v.style_attr("opacity:${borrow_fmt(borrow_arg_ink(p), 3u64)}")
+        if p < 0.5 { v.text("x") } else { v.text("y") }
+    }
+}
+v.small { v =>
+    v.text("5 bytes")
+    v.br()
+    v.text("no copy")
+}
+
+v.span { v => v.text("BLOOD") }
+
+let label = if late {
+    "Moving the longer string would invalidate the view."
+} else if flip {
+    "the view borrows y without copying its five bytes."
+} else {
+    "the view borrows x without copying its five bytes."
+}
+
+v.text("a Rust function returns the longer text, and copies nothing. ")
+
+if flip {
+    v.aria_label("Swap inputs. x is sun, y is orbit. ${label}")
+} else {
+    v.aria_label("Swap inputs. x is orbit, y is sun. ${label}")
+}
+'''
+why = "sun is the first argument here, so x, and orbit is y; orbit is still the longer one, so best is a view of y with 5 bytes."
+
+[[reference]]
+reference = "examples/serde/expected/arthur.txt"
+used_in = ["landing_page/app/ex_derives.blood"]
+code = '''
+{
+  "target": "Mimas",
+  "crater": "Arthur"
+}
+'''
+text = '''
+v.text("a moon observation, written by serde_json. "); v.span { v => v.class("try-act"); v.text("click a crater to add or remove its name.") }
+
+derives_crater(s, 1u32, "Arthur", 185u32, 184u32, "M70 181H122L185 184", 5u32, 181u32, false, mut v)
+'''
+why = "The JSON has Mimas, the moon, as target and Arthur, the crater that is clicked, as crater."
+
+[[reference]]
+reference = "examples/serde/expected/herschel.txt"
+used_in = ["landing_page/app/ex_derives.blood"]
+code = '''
+{
+  "target": "Mimas",
+  "crater": "Herschel"
+}
+'''
+text = '''
+v.text("a moon observation, written by serde_json. "); v.span { v => v.class("try-act"); v.text("click a crater to add or remove its name.") }
+
+derives_crater(s, 0u32, "Herschel", 164u32, 99u32, "M89 56H122L164 99", 5u32, 56u32, false, mut v)
+'''
+why = "The JSON has Mimas, the moon, as target and Herschel, the crater that is clicked, as crater."
+
+[[reference]]
+reference = "examples/serde/expected/merlin.txt"
+used_in = ["landing_page/app/ex_derives.blood"]
+code = '''
+{
+  "target": "Mimas",
+  "crater": "Merlin"
+}
+'''
+text = '''
+v.text("a moon observation, written by serde_json. "); v.span { v => v.class("try-act"); v.text("click a crater to add or remove its name.") }
+
+derives_crater(s, 2u32, "Merlin", 265u32, 140u32, "M331 183H295L265 140", 396u32, 183u32, true, mut v)
+'''
+why = "The JSON has Mimas, the moon, as target and Merlin, the crater that is clicked, as crater."
+
+[[reference]]
+reference = "examples/serde/expected/none.txt"
+used_in = ["landing_page/app/ex_derives.blood"]
+code = '''
+{
+  "target": "Mimas"
+}
+'''
+text = '''
+v.text("a moon observation, written by serde_json. "); v.span { v => v.class("try-act"); v.text("click a crater to add or remove its name.") }
+
+v.aria_label(if s.present { "Omit crater" } else { "Include crater" })
+'''
+why = "Only target is left and there is no key crater, so a click has removed the name, and the button offers to include it."
+
+[[reference]]
+reference = "examples/serde/src/main.blood#arthur"
+used_in = ["landing_page/app/ex_derives.blood"]
+code = '''
+assert "${written(.Some("Arthur"))?}\n" == std.sys.Fs.read_text("expected/arthur.txt")?
+'''
+text = '''
+derives_crater(s, 1u32, "Arthur", 185u32, 184u32, "M70 181H122L185 184", 5u32, 181u32, false, mut v)
+'''
+why = "The value is .Some(\"Arthur\"), the name on the crater that is clicked for it."
+
+[[reference]]
+reference = "examples/serde/src/main.blood#herschel"
+used_in = ["landing_page/app/ex_derives.blood"]
+code = '''
+assert "${written(.Some("Herschel"))?}\n" == std.sys.Fs.read_text("expected/herschel.txt")?
+'''
+text = '''
+derives_crater(s, 0u32, "Herschel", 164u32, 99u32, "M89 56H122L164 99", 5u32, 56u32, false, mut v)
+'''
+why = "The value is .Some(\"Herschel\"), the name on the crater that is clicked for it."
+
+[[reference]]
+reference = "examples/serde/src/main.blood#merlin"
+used_in = ["landing_page/app/ex_derives.blood"]
+code = '''
+assert "${written(.Some("Merlin"))?}\n" == std.sys.Fs.read_text("expected/merlin.txt")?
+'''
+text = '''
+derives_crater(s, 2u32, "Merlin", 265u32, 140u32, "M331 183H295L265 140", 396u32, 183u32, true, mut v)
+'''
+why = "The value is .Some(\"Merlin\"), the name on the crater that is clicked for it."
+
+[[reference]]
+reference = "examples/serde/src/main.blood#none"
+used_in = ["landing_page/app/ex_derives.blood"]
+code = '''
+assert "${written(.None)?}\n" == std.sys.Fs.read_text("expected/none.txt")?
+'''
+text = '''
+v.text("a moon observation, written by serde_json. "); v.span { v => v.class("try-act"); v.text("click a crater to add or remove its name.") }
+
+v.aria_label(if s.present { "Omit crater" } else { "Include crater" })
+'''
+why = "The value is .None, which is what the button calls an omitted crater and what a second click on a crater leaves."
+
+[[reference]]
+reference = "examples/serde/src/main.blood#observation"
+used_in = ["landing_page/app/ex_derives.blood"]
+code = '''
+@derive(std.Serde)
+struct Observation {
+    @std.Json(rename: "target")
+    name: str,
+    @std.Json(omit_empty: true)
+    crater: Option<str>,
+}
+'''
+text = '''
+v.h2 { v => v.text("serde works") }; v.p { v => v.code { v => v.text("serde_json") }; v.text(" writes a struct of Blood. so do serde’s other formats: TOML, YAML, MessagePack and more.") }
+
+v.text("a moon observation, written by serde_json. "); v.span { v => v.class("try-act"); v.text("click a crater to add or remove its name.") }
+
+v.aria_label(if s.present { "Omit crater" } else { "Include crater" })
+'''
+why = "The struct of Blood derives std.Serde and not a format, so the other formats take it too (e2e/formats tests TOML, YAML and MessagePack); crater is an Option that is left out when empty, which is the click."
+
+[[reference]]
+reference = "examples/start/commands.sh#install"
+used_in = ["landing_page/app/ex_hero.blood"]
+code = '''
+curl -fsSL https://github.com/chris-husse-official/blood-rustc/releases/download/$RELEASE/install.sh | sh
+'''
+text = '''
+v.strong { v => v.text("early.") }
+v.text(" this is a fork of the Blood compiler. it stands beside your official Blood and replaces nothing. it needs clang and lld.")
+
+v.text("linux")
+'''
+why = "It runs the install.sh of a release of blood-rustc, the fork, which installs for Linux x86_64 into ~/.blood-rust and so beside an official Blood in ~/.blood."
+
+[[reference]]
+reference = "examples/start/install.ps1#install"
+used_in = ["landing_page/app/ex_hero.blood"]
+code = '''
+irm https://github.com/chris-husse-official/blood-rustc/releases/download/$RELEASE/install.ps1 | iex
+'''
+text = '''
+v.strong { v => v.text("early.") }
+v.text(" this is a fork of the Blood compiler. it stands beside your official Blood and replaces nothing. it needs clang and lld.")
+
+v.text("windows")
+'''
+why = "irm and iex are PowerShell, and the install.ps1 of that release of the fork takes a folder of its own, Programs\\Blood-rust, so an official Blood stays as it is."
+
+[[reference]]
+reference = "rust/bridge/src/calls/given.rs#countdown"
+used_in = ["landing_page/builder/main.blood"]
+code = '''
+pub fn countdown() -> impl Iterator<Item = u64> {
+    COUNTDOWNS.fetch_add(1, Relaxed);
+    Countdown(3)
+}
+'''
+text = '''
+contact_note("the loop ends it", mut v)
+'''
+why = "Each call gives a new iterator and counts it as open, and only its drop takes it off again: that is what ends."
+
+[[reference]]
+reference = "rust/bridge/src/calls/mod.rs#retain"
+used_in = ["landing_page/builder/main.blood"]
+code = '''
+pub fn retain(list: &[u64], keep: impl FnMut(&u64) -> bool) -> Vec<u64> {
+    let mut list = list.to_vec();
+    list.retain(keep);
+    list
+}
+'''
+text = '''
+contact_note("a closure of Blood", mut v)
+'''
+why = "keep is a closure parameter, FnMut(&u64) -> bool, that Rust's own Vec::retain calls: what Blood gives for it is its closure."
+
+[[reference]]
+reference = "rust/bridge/src/geom.rs#area"
+used_in = ["landing_page/builder/main.blood"]
+code = '''
+pub fn area(&self) -> Result<f64, GeomError> {
+    if self.pts.len() < 3 {
+        return Err(GeomError::TooFewPoints { have: self.pts.len() as u64 });
+    }
+    Ok(self.signed_area().abs())
+}
+'''
+text = '''
+contact_note("? passes it on", mut v)
+'''
+why = "area gives a Result with the error GeomError, which is the error that the text says ? passes on."
+
+[[reference]]
+reference = "rust/bridge/src/loose/written.rs#written"
+used_in = ["landing_page/builder/main.blood"]
+code = '''
+pub fn written<T: Serialize>(value: &T) -> Result<String, Error> {
+    serde_json::to_string(value)
+}
+'''
+text = '''
+contact_note("a struct of Blood", mut v)
+'''
+why = "The bound Serialize is all that Rust asks of T, and serde_json writes the value: a struct of Blood can be that T, one with an object of Rust in it cannot."
+
+[[reference]]
+reference = "rust/bridge/src/nested.rs#by-name"
+used_in = ["landing_page/builder/main.blood"]
+code = '''
+pub by_name: HashMap<String, Vec<i32>>,
+'''
+text = '''
+contact_note("Blood's own", mut v)
+'''
+why = "The field is std's HashMap with a String and a Vec in it, types of Rust for which Blood has its own, and not an object of Rust."
+
+[[reference]]
+reference = "rust/bridge/src/threads.rs#name"
+used_in = ["landing_page/builder/main.blood"]
+code = '''
+pub fn name(&self) -> &str {
+    &self.name
+}
+'''
+text = '''
+contact_note("tied to its source", mut v)
+'''
+why = "The result is &self.name, a borrow of the object, so its source is self and it cannot live longer."
+
+[[reference]]
+reference = "rust/src/calls/calls_tests.blood#retain"
+used_in = ["landing_page/builder/main.blood"]
+code = '''
+let limit: u64 = 3
+assert rust.retain([1, 5, 2, 7], { n => n > limit }) == [5, 7]
+'''
+text = '''
+contact_note("a closure of Blood", mut v)
+'''
+why = "{ n => n > limit } is a closure of Blood that reads limit from around it, and Rust has kept just the numbers it says true for, 5 and 7."
+
+[[reference]]
+reference = "rust/src/calls/given_tests.blood#countdown"
+used_in = ["landing_page/builder/main.blood"]
+code = '''
+for n in rust.countdown() {
+    assert rust.open_countdowns() == 1
+    seen.push(n)
+}
+assert rust.open_countdowns() == 0
+'''
+text = '''
+contact_note("the loop ends it", mut v)
+'''
+why = "One countdown is open inside the loop and none is after it, with no release() written, so the loop has dropped it."
+
+[[reference]]
+reference = "rust/src/geom/drop_tests.blood#area"
+used_in = ["landing_page/builder/main.blood"]
+code = '''
+priv fn area_of(move p: rust.Polygon) -> f64 needs { rust.Rust } fails { rust.GeomError } {
+    defer rust.Polygon.release(move p)
+    p.area()?
+}
+'''
+text = '''
+contact_note("? passes it on", mut v)
+'''
+why = "area_of calls p.area()? and has GeomError in its own fails, so the ? passes the error of Rust on to its caller."
+
+[[reference]]
+reference = "rust/src/loose/written_tests.blood#moon"
+used_in = ["landing_page/builder/main.blood"]
+code = '''
+@derive(std.Serde)
+struct Moon { name: str, craters: Vec<u32> }
+'''
+text = '''
+contact_note("a struct of Blood", mut v)
+'''
+why = "Moon is a struct of Blood with std.Serde as its only derive, and the test above it has the JSON that Rust makes of it."
+
+[[reference]]
+reference = "rust/src/nested/nested_tests.blood#by-name"
+used_in = ["landing_page/builder/main.blood"]
+code = '''
+let by_name: Map<str, Vec<i32>> = all.by_name.clone()
+assert by_name.lookup("2") == .Some([2, 2]) && by_name.len() == 11
+'''
+text = '''
+contact_note("Blood's own", mut v)
+'''
+why = "The value from Rust is assigned to Map<str, Vec<i32>>, the map, text and list of Blood, and read with Blood's own lookup."
+
+[[reference]]
+reference = "rust/src/threads/threads_tests.blood#name"
+used_in = ["landing_page/builder/main.blood"]
+code = '''
+let text: view str = m.name()
+'''
+text = '''
+contact_note("tied to its source", mut v)
+'''
+why = "text is a view str of what m.name() lends, so it is tied to m and no copy."

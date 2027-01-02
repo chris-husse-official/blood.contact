@@ -5,9 +5,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source omc/bin/requirements.sh
-requirements cargo rustup just git cc clang node nm curl
+requirements cargo rustup just git cc clang node nm curl python3
 source omc/bin/blood.sh
 if (($#)); then exec just "$@"; fi
+# The code on the website and the text beside it, before anything that takes long.
+just site-check
 omc/bin/build
 # One gate at a time over all worktrees: some tests have time limits, and two gates at once break them.
 logs=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/logs

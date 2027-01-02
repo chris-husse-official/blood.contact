@@ -67,7 +67,9 @@ pub struct Everything {
     pub lists: Vec<Vec<String>>,
     pub three: [String; 3],
     pub hash: [u8; 40],
-    pub by_name: HashMap<String, Vec<i32>>,
+    // site: by-name
+    pub by_name: HashMap<String, Vec<i32>>, // site-part: type "HashMap<String, Vec<i32>>"
+    // site: end
     pub by_key: BTreeMap<Key, NestedPoint>,
     pub names: HashSet<String>,
     pub keys: BTreeSet<(u8, Key)>,

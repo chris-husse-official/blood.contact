@@ -37,7 +37,8 @@
   isolation:isolate;
   text-indent:0;
 }
-.rd-page .source-text mark::before, .rd-page .source-args::before, .rd-page .source-ink {
+.rd-page .source-text mark * { color:inherit }
+.rd-page .source-text mark::before, .rd-page .source-args::before, .rd-page [data-part=returns]::before {
   content:"";
   background:var(--bs-red);
   position:absolute;
@@ -67,7 +68,6 @@
   height:1lh;
   text-indent:0;
 }
-.rd-page .source-ink { width:10ch; right:auto; transform-origin:left }
 .rd-page .source-words {
   display:grid;
   grid-template-columns:max-content;

@@ -1,6 +1,7 @@
 //! Closures that Rust gives.
 
 use crate::calls::{Bag, Item, Refused};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 #[cfg_attr(blood, blood::expose)]
 pub type Rule = Box<dyn Fn(u64) -> u64 + Send + Sync>;
@@ -31,6 +32,10 @@ pub type Change = Box<dyn FnMut(&mut Item, u8, Option<String>) + Send>;
 
 #[cfg_attr(blood, blood::expose)]
 pub type CallWords<'t> = Box<dyn Iterator<Item = &'t str> + 't>;
+
+/// The name that the result of `countdown` has in Blood.
+#[cfg_attr(blood, blood::expose)]
+pub type Counting = Box<dyn Iterator<Item = u64>>;
 
 #[cfg_attr(blood, blood::visible)]
 pub fn adder(n: u64) -> impl Fn(u64) -> u64 {
@@ -117,4 +122,38 @@ pub fn changer() -> impl FnMut(&mut Item, u8, Option<String>) {
 #[cfg_attr(blood, blood::visible)]
 pub fn call_words(text: &str, longer: usize) -> impl Iterator<Item = &str> {
     text.split_whitespace().filter(move |word| word.len() > longer)
+}
+
+static COUNTDOWNS: AtomicUsize = AtomicUsize::new(0);
+
+struct Countdown(u64);
+
+impl Iterator for Countdown {
+    type Item = u64;
+
+    fn next(&mut self) -> Option<u64> {
+        self.0 = self.0.checked_sub(1)?;
+        Some(self.0 + 1)
+    }
+}
+
+impl Drop for Countdown {
+    fn drop(&mut self) {
+        COUNTDOWNS.fetch_sub(1, Relaxed);
+    }
+}
+
+/// 3, 2, 1.
+#[cfg_attr(blood, blood::visible)]
+// site: countdown
+pub fn countdown() -> impl Iterator<Item = u64> { // site-part: result "impl Iterator<Item = u64>"
+    COUNTDOWNS.fetch_add(1, Relaxed);
+    Countdown(3)
+}
+// site: end
+
+/// How many countdowns have not been dropped yet.
+#[cfg_attr(blood, blood::visible)]
+pub fn open_countdowns() -> usize {
+    COUNTDOWNS.load(Relaxed)
 }
