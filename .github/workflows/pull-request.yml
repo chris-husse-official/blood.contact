@@ -1,4 +1,4 @@
-# Everything that `just check` and `just verify` run, the suite of every crate and every example, each on a machine of its own.
+# Everything that `just check` and `just verify` run, the suite of every crate, every example and the website, each on a machine of its own.
 # The list of jobs is made in the run, from the repository. `all green` is the one check that `main` requires.
 # For a pull request from outside, read the changes in `.github/` in every commit, and delete its caches before the last run.
 name: pull request
@@ -83,6 +83,16 @@ jobs:
       - env:
           COMMAND: ${{ matrix.job.command }}
         run: .github/ci/run.sh "$COMMAND"
+      # The built website, so that one can look at it, also if its test has failed.
+      - if: always() && matrix.job.keeps
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ matrix.job.name }}
+          path: ${{ matrix.job.keeps }}
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
+          overwrite: true
   all-green:
     name: all green
     needs: [list, compiler, run]

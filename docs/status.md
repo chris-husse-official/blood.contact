@@ -357,6 +357,7 @@ An open question of naming: `visible` and `expose` differ in whether a method th
 | `just refused` | only the uses that must be refused | 16 s |
 | `just port indexmap` / `full` | the suite of one crate, strict x64 or all three modes: bridge, tests, pending tests, ratchet. In no local gate; each pull request runs all | 29 s / 40 s |
 | `just example borrowing`, `just examples` | builds, tests and runs one project of `examples/`, with what it must refuse and what it prints; the names of all. `accept` at the end writes the compiler's messages and the program's output into its `expected/` anew. In no local gate; each pull request runs all | 1 to 3 s, 35 s the first time on a busy machine |
+| `just site` | builds the website twice, compares the two, and tests it in Firefox. In no local gate; each pull request runs it and keeps the site for 7 days as the artifact `site` | 1 to 2 min, 3 min from nothing on 4 busy cores |
 | `just port-wasm indexmap`, `just ports` | the same suite on wasm32; the names of all | |
 | `just port-check indexmap`, `just coverage` | the mapping of tests, and `docs/coverage.md` | under 1 s |
 | `just port-list indexmap` | the crate's tests from its source; needs the network | 4 s |
@@ -369,7 +370,7 @@ An open question of naming: `visible` and `expose` differ in whether a method th
 
 Times of 2027-01-01 in a fresh clone, 16 threads, with a load of 15 to 30 from other work.
 
-**On GitHub** each pull request runs all of it, on machines with 4 cores (`.github/workflows/pull-request.yml`): `just check`, each part of `just verify`, `just port` of each crate and `just example` of each folder in `examples/` have a job of their own. About 20 run at once. Most take 2 to 5 min, `datafusion` 13 min, and the compiler 10 min, which is kept until `blood-fork/` or the way it is built changes. A whole run took 16 min without that. An example without a test is an error.
+**On GitHub** each pull request runs all of it, on machines with 4 cores (`.github/workflows/pull-request.yml`): `just check`, each part of `just verify`, `just port` of each crate, `just example` of each folder in `examples/` and `just site` have a job of their own. About 20 run at once. Most take 2 to 5 min, `datafusion` 13 min, and the compiler 10 min, which is kept until `blood-fork/` or the way it is built changes. A whole run took 16 min without that. An example without a test is an error.
 
 The website is not published by a push: `pages.yml` runs only by hand, until the site is published by release.
 

@@ -124,6 +124,30 @@ site-drop *WORDS:
 site-check:
     @python3 -I "{{root}}/landing_page/tools/lock.py" check
 
+# Build the website twice, compare the two, and test it in Firefox: what its job in the pipeline runs
+site:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd "{{root}}"; source omc/bin/blood.sh
+    # The first is landing_page/dist, the second is made in a copy without anything that a build has left. Only what goes into a
+    # build is shared: the compiler pair, the Rust toolchain and the crates that cargo has downloaded. Each has its own `target/`
+    # of cargo, its own databases and its own cache of Blood, and none has a cache of rustc: one of both would hide a difference.
+    # In a folder of its own, as Blood takes no cache inside of a checkout.
+    made=$(mktemp -d); trap 'rm -rf "$made"' EXIT
+    mkdir "$made/copy"
+    git ls-files -z --cached --others --exclude-standard -- ':!blood-fork' | while IFS= read -rd '' file; do if [[ -e $file ]]; then printf '%s\0' "$file"; fi; done \
+      | tar -c --null -T - | tar -x -C "$made/copy"
+    built() {
+        local begin=$SECONDS
+        BLOOD_CACHE_DIR=$made/cache-$1 BLOOD_RUSTC_CACHE="" RUSTC_WRAPPER="" "$2/landing_page/build.sh" > "$made/log-$1" 2>&1 || { echo "site: build $1 FAILED:"; cat "$made/log-$1"; return 1; }
+        echo "site: build $1 took $((SECONDS - begin)) s"
+    }
+    built 1 "$PWD" & first=$!; built 2 "$made/copy" & second=$!
+    ok=1; wait $first || ok=0; wait $second || ok=0; ((ok))
+    if ! diff -r landing_page/dist "$made/copy/landing_page/dist"; then trap - EXIT; echo "site: FAILED: two builds of the same files differ. The second is in $made/copy/landing_page/dist"; exit 1; fi
+    echo "site: both builds are the same, $(find landing_page/dist -type f | wc -l) files"
+    landing_page/test.sh
+
 # Measure the speeds that the website shows and write landing_page/speed.toml: on a machine that does nothing else, as it refuses a load above 2
 site-speed:
     @cd "{{root}}" && python3 -I landing_page/tools/speed.py measure "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}"

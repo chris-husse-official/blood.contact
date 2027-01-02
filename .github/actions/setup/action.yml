@@ -11,7 +11,8 @@ runs:
       shell: bash
       run: |
         sudo apt-get update -qq
-        sudo apt-get install -yqq --no-install-recommends clang lld zstd gawk
+        # xvfb brings Mesa's software renderer too: landing_page/test.sh needs both. Firefox is in GitHub's image.
+        sudo apt-get install -yqq --no-install-recommends clang lld zstd gawk xvfb libgl1-mesa-dri
         tools=$RUNNER_TEMP/tools
         mkdir -p "$tools"
         get() {

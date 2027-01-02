@@ -8,8 +8,12 @@ the Rust crate `regex` in the browser.
 - GitHub builds the site with the release named in `release.toml` and the driver that fits it, which is in `.github/workflows/pages.yml`, and
   publishes it, only when somebody starts that workflow: publishing is switched off until it is done by release. The
   install commands on the page name that release too. They come from `examples/start/`, with its tag for `$RELEASE`.
-- `./test.sh` tests `dist/` in Firefox, served under `/blood.contact/` as on GitHub. It needs Node and a Firefox with
-  WebGL; `FIREFOX_GL` names another one than the one in `PATH`.
+- `./test.sh` tests `dist/` in Firefox, served under `/blood.contact/` as on GitHub. It needs Node 22 and a Firefox with
+  WebGL2; `FIREFOX_GL` names another one than the one in `PATH`. Without a graphics card Mesa's software renderer draws it, which
+  headless Firefox finds only through an X display: on GitHub the test starts an Xvfb, elsewhere `DISPLAY` has to name one. It fails
+  without WebGL2, and if not all of its parts have run and passed.
+- `just site` builds the site twice, once here and once in a copy that shares no cache with it, fails if the two differ, and runs
+  `test.sh`. Each pull request runs it as the job `site`, which keeps `dist/` for 7 days as the artifact `site` of the run.
 - `SITE_URL=https://example.org ./build.sh` builds it for another address. The links between the pages are relative; the
   address is only in the canonical links, the sitemap and the 404 page.
 

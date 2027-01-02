@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the site into dist/. GitHub runs this too (.github/workflows/pages.yml).
+# Builds the site into dist/. `just site` runs this twice, and .github/workflows/pages.yml with a release.
 # Every address in it is relative, so it works under /blood.contact/ and at the root of a domain.
 # SITE_URL is where it will stand: for the canonical links, the sitemap and the way home from the 404 page.
 set -euo pipefail

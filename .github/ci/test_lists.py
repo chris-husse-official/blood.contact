@@ -328,6 +328,13 @@ class Lists(unittest.TestCase):
         settings = json.loads(self.just("--dump", "--dump-format", "json"))["settings"]
         self.assertEqual(settings["shell"], {"command": "bash", "arguments": ["-cu"]})
 
+    def test_the_website_has_its_job(self):
+        jobs = json.loads(subprocess.run(["python3", "-I", ".github/ci/jobs.py"], cwd=ROOT, check=True, capture_output=True, text=True).stdout)
+        self.assertEqual([job for job in jobs if job["name"] == "site"], [{"name": "site", "command": "just site", "keeps": "landing_page/dist"}])
+        recipe = self.just("--show", "site")
+        self.assertRegex(recipe, r"(?m)^ *landing_page/test\.sh$")
+        self.assertIn("landing_page/build.sh", recipe)
+
     def test_ports_are_the_folders(self):
         folders = {path.parent.parent.name for path in ROOT.glob("*/bridge/Cargo.toml")} - {"rust"}
         others = {line.split()[1] for line in self.just("--evaluate", "others").splitlines() if line.strip()}

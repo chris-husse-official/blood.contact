@@ -1,4 +1,5 @@
-// Drives a headless Firefox over WebDriver BiDi: node page.mjs live|art|wide|phone|nogl|map ADDRESS. Pictures go to target/shots.
+// Drives a headless Firefox over WebDriver BiDi: node page.mjs PART ADDRESS, with the parts of test.sh. Pictures go to target/shots.
+// `webgl2` is no part: it says whether this Firefox draws WebGL2, and with what.
 import { spawn } from "node:child_process"; import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"; import { join } from "node:path";
 const S=join(import.meta.dirname,"../target"), AT=process.argv[3], part=process.argv[2], gl=part!=="nogl", P=mkdtempSync(join(S,"profile-"));
 // What the build has counted and calculated from the repository, and the page has to say.
@@ -10,7 +11,7 @@ const url=await new Promise(r=>{let b="";fox.stderr.on("data",d=>{b+=d;const m=b
 const ws=new WebSocket(url+"/session");await new Promise(r=>ws.onopen=r);let id=0;const wait=new Map,logs=[];
 ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.method==="network.responseCompleted"&&m.params.response.status>=400)logs.push("error: "+m.params.response.status+" "+m.params.request.url);if(m.method==="log.entryAdded")logs.push(m.params.level+": "+m.params.text);if(wait.has(m.id)){const[r,j]=wait.get(m.id);m.type==="error"?j(new Error(m.message)):r(m.result)}};
 const go=(method,params={})=>new Promise((r,j)=>{wait.set(++id,[r,j]);ws.send(JSON.stringify({id,method,params}))});
-await go("session.new",{capabilities:{}});await go("session.subscribe",{events:["log.entryAdded","network.responseCompleted"]});
+const {browserVersion}=(await go("session.new",{capabilities:{}})).capabilities;await go("session.subscribe",{events:["log.entryAdded","network.responseCompleted"]});
 const context=(await go("browsingContext.getTree")).contexts[0].context;
 const js=async x=>{const r=await go("script.evaluate",{expression:x,target:{context},awaitPromise:true});if(r.type==="exception")throw new Error(r.exceptionDetails.text+" in "+x);return r.result?.value};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -27,10 +28,16 @@ let bad=0;const check=(n,ok,got)=>{console.log(ok?"ok  ":"FAIL",n,ok?"":got??"")
 const ROOT=join(import.meta.dirname,"../.."),source=f=>readFileSync(join(ROOT,f),"utf8"),section=(f,n)=>{const l=source(f).split("\n"),a=l.findIndex(x=>x.trim()==="// site: "+n),b=l.findIndex((x,i)=>i>a&&x.trim()==="// site: end"),c=l.slice(a+1,b).map(x=>x.replace(/ \/\/ (site-part|refused):.*/,"")),d=Math.min(...c.filter(x=>x.trim()).map(x=>x.search(/\S/)));return c.map(x=>x.slice(d)).join("\n")};
 const code=s=>js(`[...document.querySelectorAll('${s} .source-row')].map(e=>e.textContent).join('\\n')`),same=async(n,s,f,name)=>{const got=await code(s);check(n,got===section(f,name),got)};
 const text=s=>js(`document.querySelector('${s}').innerText.replace(/\\s+/g,' ')`);
+if(part==='webgl2'){
+ const said=await js(`(()=>{const c=document.createElement("canvas");let why="";c.addEventListener("webglcontextcreationerror",e=>why=e.statusMessage);const g=c.getContext("webgl2");if(!g)return "no: "+why;
+  g.clearColor(0,1,0,1);g.clear(g.COLOR_BUFFER_BIT);const p=new Uint8Array(4);g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,p);return p.join()==="0,255,0,255"?"yes: "+g.getParameter(g.RENDERER):"no: it drew "+p})()`).catch(e=>"no: "+e.message);
+ console.log(`Firefox ${browserVersion}, WebGL2: ${said}`);clearTimeout(kill);fox.kill();process.exit(said.startsWith("yes")?0:1);
+}
 try{
  await load(1440,900);
  if(!gl){await view("#bench");check("plain bars without WebGL",await js("getComputedStyle(document.querySelector('.bs-fallback-bars')).display==='grid'"));await shot("t-nogl")}
  else{
+ check("WebGL2 is there",await js("!!document.createElement('canvas').getContext('webgl2')"));
  if(part==='live'){
  const marks=`[...document.querySelectorAll('.live-text mark')].map(m=>m.textContent).join()`;
  await view("#live");await until(marks+"!==''");check("live: words",await js(marks)==="sing,walking,singing",await js(marks));
