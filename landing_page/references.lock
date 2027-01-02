@@ -5,7 +5,6 @@
 reference = "examples/borrowing/bridge/src/lib.rs#longer"
 used_in = ["landing_page/app/ex_borrowing.blood"]
 code = '''
-#[cfg_attr(blood, blood::visible)]
 pub fn longer<'a>(x: &'a str, y: &'a str) -> &'a str {
     if x.len() >= y.len() { x } else { y }
 }
@@ -39,7 +38,7 @@ let label = if late {
 
 v.text("a Rust function returns the longer text, and copies nothing. ")
 '''
-why = "The function compares len() and returns x or y itself, a &'a str like its arguments: so it is the longer text, one of the two, and no copy."
+why = "It returns the longer of two texts as a &'a str, so a borrow of one of them without a copy: the section now begins at the signature, and the text speaks of nothing else."
 
 [[reference]]
 reference = "examples/borrowing/expected/move-too-soon-swapped.txt"
@@ -244,38 +243,28 @@ if flip {
 why = "sun is the first argument here, so x, and orbit is y; orbit is still the longer one, so best is a view of y with 5 bytes."
 
 [[reference]]
-reference = "examples/crates/expected/main.txt"
-used_in = ["landing_page/builder/main.blood"]
-code = '''
-sing
-walking
-singing
-'''
-text = '''
-v.h3 { v => v.text("finds in “sing while walking home and singing”") }
-'''
-why = "The program prints the words that end in ing of exactly this sentence, which its main passes to endings, one on each line."
-
-[[reference]]
 reference = "examples/crates/package.blood#named"
 used_in = ["landing_page/builder/main.blood"]
 code = '''
-Package { name: "crates", src: "src", entry: "crates.main", ffi: Ffi { rust: Rust { crates: [
-    Crate { name: "regex", version: "1" },
-] } } }
+Package {
+    name: "crates"
+    src: "src"
+    entry: "crates.main"
+    ffi: Ffi { rust: Rust { crates: [
+        Crate { name: "regex", version: "1" }
+    ] } }
+}
 '''
 text = '''
-v.h2 { v => v.text("name a crate, use it") }
-v.p { v => v.text("its name stands in package.blood. the first build fetches and compiles it. you write no Rust.") }
-v.p { v => v.text("this needs rustup. the build says which version of Rust to install.") }
+v.h2 { v => v.text("import a crate") }
+v.p { v => v.text("name it in package.blood. its name is the namespace.") }
 '''
-why = "The package names regex by its name and version and nothing else of Rust. The first build fetches and compiles it, and without the toolchain it stops and prints the command of rustup."
+why = "The package names regex by its name and version, and nothing else of Rust."
 
 [[reference]]
 reference = "examples/crates/src/main.blood#used"
 used_in = ["landing_page/builder/main.blood"]
 code = '''
-/// The words that end in `ing`. The matches borrow from the text alone, so they outlive the iterator and the regex.
 fn endings(text: str) -> Vec<str> needs { regex.Rust } fails { regex.Error } {
     let re = regex.Regex.new(r"\w+ing\b")?
     let found: Vec<str> = []
@@ -285,11 +274,10 @@ fn endings(text: str) -> Vec<str> needs { regex.Rust } fails { regex.Error } {
 }
 '''
 text = '''
-v.h2 { v => v.text("name a crate, use it") }
-v.p { v => v.text("its name stands in package.blood. the first build fetches and compiles it. you write no Rust.") }
-v.p { v => v.text("this needs rustup. the build says which version of Rust to install.") }
+v.h2 { v => v.text("import a crate") }
+v.p { v => v.text("name it in package.blood. its name is the namespace.") }
 '''
-why = "It uses the types of regex as types of Blood, and the example has no Rust of its own."
+why = "All that is of the crate is behind its name: regex.Rust, regex.Error and regex.Regex."
 
 [[reference]]
 reference = "examples/serde/expected/arthur.txt"
@@ -429,11 +417,11 @@ curl -fsSL https://github.com/chris-husse-official/blood.contact/releases/downlo
 '''
 text = '''
 v.strong { v => v.text("early.") }
-v.text(" this is a fork of the Blood compiler. it stands beside your official Blood and replaces nothing. it needs clang and lld. Rust crates also need rustup, and Linux.")
+v.text(" this is a fork of the Blood compiler. it stands beside your official Blood and replaces nothing. it needs clang and lld.")
 
 v.text("linux")
 '''
-why = "It runs the install.sh of a release of this repository, which installs the fork's compiler for Linux x86_64 into ~/.blood-rust and so beside an official Blood in ~/.blood. An import of a crate needs rustup and works on Linux only: docs/status.md."
+why = "It runs the install.sh of a release of this repository, which installs the fork's compiler for Linux x86_64 into ~/.blood-rust and so beside an official Blood in ~/.blood. The sentence about crates is out again."
 
 [[reference]]
 reference = "examples/start/install.ps1#install"
@@ -443,11 +431,11 @@ irm https://github.com/chris-husse-official/blood.contact/releases/download/$REL
 '''
 text = '''
 v.strong { v => v.text("early.") }
-v.text(" this is a fork of the Blood compiler. it stands beside your official Blood and replaces nothing. it needs clang and lld. Rust crates also need rustup, and Linux.")
+v.text(" this is a fork of the Blood compiler. it stands beside your official Blood and replaces nothing. it needs clang and lld.")
 
 v.text("windows")
 '''
-why = "irm and iex are PowerShell, and the install.ps1 of that release takes a folder of its own, Programs\\Blood-rust, so an official Blood stays as it is. The text says that crates need Linux, as they do not work on Windows."
+why = "irm and iex are PowerShell, and the install.ps1 of that release takes a folder of its own, Programs\\Blood-rust, so an official Blood stays as it is. The sentence about crates is out again."
 
 [[reference]]
 reference = "rust/bridge/src/calls/given.rs#countdown"

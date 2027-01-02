@@ -110,6 +110,9 @@ ALLOWED = (
     Allowed("landing_page/builder/main.blood", "the footer: whose work this is, with links, and a script of one line that sees whether there is WebGL", (
         r'v.raw_html(web.SafeHtml.raw_trusted(SITE_FOOTER_HTML.clone()))',
     ), (("SITE_FOOTER_HTML", "9ee8bfad66dc0125d94e2a9c5b4736363d04644bf78f12f2fd6f462385852c51"),)),
+    Allowed("landing_page/builder/main.blood", "the names of two files, as tabs that need no script", (
+        r'v.raw_html(web.SafeHtml.raw_trusted(FILE_TABS.clone()))',
+    ), (("FILE_TABS", "54b4846b8ea0c65b350295be94e68e09a83577a4bcb3ff8123ce9f4806b046f1"),)),
     Allowed("landing_page/builder/main.blood", "the panels for code of a crate that is imported: all that is in them comes from references", (
         r'v.div { v => v.class("home-source"); bl_app.code_rows("examples/crates/package.blood#named", "", mut v) }',
         r'v.div { v => v.class("home-source"); bl_app.code_rows("examples/crates/src/main.blood#used", "", mut v) }',

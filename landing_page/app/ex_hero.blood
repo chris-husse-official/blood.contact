@@ -722,7 +722,7 @@ priv fn hero_lead(mut v: web.View<HeroMsg>) {
         v.br()
         v.text("a small call costs ")
         v.a("#bench") { v => v.class("bs-stamp"); v.text("a few ns more than in Rust") }
-        v.text(". no glue on the Blood side.")
+        v.text(". you write no glue.")
     }
 }
 
@@ -732,7 +732,7 @@ priv fn hero_warning(mut v: web.View<HeroMsg>) {
         // beside: examples/start/commands.sh#install
         // beside: examples/start/install.ps1#install
         v.strong { v => v.text("early.") }
-        v.text(" this is a fork of the Blood compiler. it stands beside your official Blood and replaces nothing. it needs clang and lld. Rust crates also need rustup, and Linux.")
+        v.text(" this is a fork of the Blood compiler. it stands beside your official Blood and replaces nothing. it needs clang and lld.")
         // beside: end
     }
 }

@@ -35,8 +35,8 @@ and stops, also in the CSS and in the files of `public/` and `fonts/`, which are
 with the reason. For typed text this check is a heuristic: it knows some signs of code (`READS`), catches what somebody types without a thought, and
 lets other code through. That it is silent does not say that a text is free of code.
 
-`tools/facts.py` counts on each build what the page says in numbers: the crates are those that our suites name in their `Cargo.toml`, the tests
-of the crates are the sums of `docs/coverage.md`, and the feature map is `features.toml`. The build stops when one of them cannot be read.
+`tools/facts.py` counts on each build what the page says in numbers: the crates are those that `tests/imports/` and `examples/` import, their tests
+are counted from `ratchet.tests`, and the feature map is `features.toml`, where only what works in an import counts as working. The build stops when one of them cannot be read.
 The lines of "not yet" are in `not-yet.toml`, each with the features of `features.toml` or the words of a file that bear it out: the build stops when these change.
 The speeds are measured and not counted: `speed.toml` has them with their date and commit, and `tools/speed.py` calculates shares, headlines and sentences.
 `just site-speed` measures them anew, on a machine that does nothing else. `test.sh` takes what it expects from `target/facts.json` and `target/code.json`, which the same build writes.
