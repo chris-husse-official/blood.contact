@@ -712,7 +712,7 @@ priv fn hero_lead(mut v: web.View<HeroMsg>) {
     v.p { v =>
         v.class("bs-hero-lead")
         v.text("use ")
-        v.a("#live") { v => v.class("bs-stamp"); v.text("Rust crates") }
+        v.a("#import") { v => v.class("bs-stamp"); v.text("Rust crates") }
         v.text(" as if they were packages of Blood.")
         v.br()
         v.a("#types") { v => v.class("bs-stamp"); v.text("Rust types") }
@@ -732,7 +732,7 @@ priv fn hero_warning(mut v: web.View<HeroMsg>) {
         // beside: examples/start/commands.sh#install
         // beside: examples/start/install.ps1#install
         v.strong { v => v.text("early.") }
-        v.text(" this is a fork of the Blood compiler. it stands beside your official Blood and replaces nothing. it needs clang and lld.")
+        v.text(" this is a fork of the Blood compiler. it stands beside your official Blood and replaces nothing. it needs clang and lld. Rust crates also need rustup, and Linux.")
         // beside: end
     }
 }

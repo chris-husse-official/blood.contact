@@ -119,6 +119,23 @@ def ported(root: Path) -> tuple[int, int, int]:
     return sum(one for one, _ in counts), sum(all_ for _, all_ in counts), len(counts)
 
 
+def imported(root: Path) -> tuple[int, int, int]:
+    """The same for the crates that are imported by their names, with no bridge: from the stage of each test in `ratchet.tests`."""
+    stages = []
+    files = sorted(root.glob("tests/imports/*/ratchet.tests"))
+    for path in files:
+        name = str(path.relative_to(root))
+        for line in _text(root, name).splitlines():
+            if line and not line.startswith("#"):
+                stage = (line.split("\t") + [""])[1]
+                if stage not in ("missing", "fails", "passes"):
+                    raise SiteError(f"{name}: `{line}` has no stage that the website knows")
+                stages.append(stage)
+    if not stages:
+        raise SiteError("tests/imports/*/ratchet.tests: no crate that is imported has tests, and the website says how many pass")
+    return stages.count("passes"), len(stages), len(files)
+
+
 def release(root: Path) -> str:
     """The tag of the release that the website links: `RELEASE`, or that of release.toml. It goes into addresses and into a shell."""
     if given := os.environ.get("RELEASE"):
@@ -183,9 +200,10 @@ def write(root: Path) -> None:
     for name in OUT:
         (site / name).unlink(missing_ok=True)
     names, (passing, all_, translated), tag, speeds = crates(root), ported(root), release(root), speed.made(root)
+    import_pass, import_all, imports = imported(root)
     missing = not_yet(root)
     table, numbers = map_data.made(root / "features.toml")
-    counts = {"crate_count": len(names), "tests_pass": passing, "tests_all": all_, "ported": translated}
+    counts = {"crate_count": len(names), "tests_pass": passing, "tests_all": all_, "ported": translated, "import_pass": import_pass, "import_all": import_all, "imported": imports}
     (site / OUT[0]).write_text("\n".join([
         "/// What the website counts: made from the repository by tools/facts.py, on each build.", "namespace bl_app", "",
         f"pub const RELEASE: str = {json.dumps(tag)}", f"pub const CRATES: [str; {len(names)}] = {json.dumps(names)}",

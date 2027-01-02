@@ -47,7 +47,7 @@ const load=async(width,height,path="")=>{await go("browsingContext.setViewport",
 const runs=()=>until("the page runs, with its fonts",()=>js("document.fonts.status==='loaded'&&document.querySelectorAll('[data-bw-on=load]').length>0&&[...document.querySelectorAll('[data-bw-on=load]')].every(e=>e.hasAttribute('data-bw-hydrated'))"));
 // The code that the page has to show, as the same build has cut it out of the tested files: tools/site_data.py.
 const CODE=JSON.parse(readFileSync(join(S,"code.json"),"utf8")),shown=at=>{if(!Object.hasOwn(CODE.shown,at))throw new Error("the site has no reference "+at);return CODE.shown[at]};
-const code=s=>js(`[...document.querySelectorAll('${s} .source-row')].map(e=>e.textContent).join('\\n')`),same=(n,s,at)=>becomes(n,()=>code(s),shown(at));
+const code=s=>js(`[...document.querySelectorAll('${s} .source-row')].map(e=>e.textContent).join('\\n')`),same=(n,s,at)=>becomes(n,()=>code(s),at.split("\n").map(shown).join("\n"));
 const text=s=>js(`document.querySelector('${s}').innerText.replace(/\\s+/g,' ')`);
 if(part==='webgl2'){
  const drew=await js(`(()=>{const c=document.createElement("canvas");let why="";c.addEventListener("webglcontextcreationerror",e=>why=e.statusMessage);const g=c.getContext("webgl2");if(!g)return "no: "+why;
@@ -78,16 +78,18 @@ async function live(){
 async function art(){
  const typed=f=>shown(`examples/start/${f}#install`),command=()=>js("[...document.querySelectorAll('#top .ink-scene')].find(e=>!e.inert&&e.getAttribute('aria-hidden')!=='true').querySelector('.start-lines').textContent.trim()");
  await view("#top");await becomes("hero: install for Linux",command,typed("commands.sh"));await tab("#top","windows");await becomes("hero: install for Windows",command,typed("install.ps1"));await sleep(900);await shot("t-hero-windows");
- check("hero: a link to the release",await js(`!!document.querySelector('#top a[href$="releases/tag/${RELEASE}"]')`));check("hero: the release is named",!(await js("document.documentElement.outerHTML")).includes("releases/latest"));check("no code that the release cannot run",!await js("!!document.querySelector('#import')||document.documentElement.outerHTML.includes('tutorial')"));
+ check("hero: a link to the release",await js(`!!document.querySelector('#top a[href$="releases/tag/${RELEASE}"]')`));check("hero: the release is named",!(await js("document.documentElement.outerHTML")).includes("releases/latest"));check("no code that the release cannot run",!await js("document.documentElement.outerHTML.includes('tutorial')"));
  // What nothing on the page changes is looked at once.
  const squares=await js("document.querySelectorAll('#features a.map-dots span').length");check("features: a square for each",squares===MAP.all,squares);
  const stamp=await js("document.querySelector('#features .bs-stamp').textContent");check("features: the numbers",stamp===`${MAP.works} of ${MAP.all}`,stamp);
+ was=await text("#features");check("features: how many need a bridge",was.includes(`${MAP.bridge} of them work only with a bridge`),was);
  const red=await js("document.querySelectorAll('#features a.map-dots span[data-is=y]').length");check("features: a red square for each that works",red===MAP.works,red);
  const key=await js("[...document.querySelectorAll('#features .map-key .map-dots')].map(e=>e.textContent).join()");check("features: the key adds up",key.match(/\d+/g).reduce((a,b)=>a+ +b,0)===MAP.all,key);
  const crates=JSON.parse(await js("JSON.stringify([...document.querySelectorAll('#crates .crates li')].map(l=>l.textContent))"));
  check("crates: all of them",crates.join()===FACTS.crates.join(),crates.join());
  let was=(await text("#crates")).toLowerCase();check("crates: their number",was.startsWith(`${FACTS.crate_count} crates`),was);
- check("crates: their tests",was.includes(`${count(FACTS.tests_pass)} of ${count(FACTS.tests_all)} of the crates' own tests pass from blood, in the ${FACTS.ported} crates`),was);was=await text("#not-yet");check("not yet: each line of not-yet.toml",FACTS.not_yet.length>0&&FACTS.not_yet.every(l=>was.toLowerCase().includes(l.toLowerCase())),was);check("not yet: the number of features",was.includes(`${MAP.all-MAP.works} of ${MAP.all} features`),was);
+ check("crates: their tests",was.includes(`${count(FACTS.tests_pass)} of ${count(FACTS.tests_all)} of the crates' own tests pass from blood, in the ${FACTS.ported} crates`),was);check("crates: the tests of those that are imported",was.includes(`${count(FACTS.import_pass)} of ${count(FACTS.import_all)} pass in the ${FACTS.imported} crates`),was);was=await text("#not-yet");check("not yet: each line of not-yet.toml",FACTS.not_yet.length>0&&FACTS.not_yet.every(l=>was.toLowerCase().includes(l.toLowerCase())),was);check("not yet: the number of features",was.includes(`${MAP.all-MAP.works} of ${MAP.all} features`),was);
+ const E="examples/crates/";await same("import: the two files are those of the example","#import",E+"package.blood#named\n"+E+"src/main.blood#used");check("import: what it finds is what the example prints",await js("document.querySelector('#import .import-out').textContent")===shown(E+"expected/main.txt"));await view("#import");await sleep(300);await shot("t-import");
  // Each side of a row against the words of the tested files, in the order of the builder.
  const cross=JSON.parse(await js("JSON.stringify([...document.querySelectorAll('#types .cross li code')].map(c=>c.textContent))"));check("types: each side is its file",cross.length>0&&cross.join("\n")===CODE.words.join("\n"),cross.join("\n"));
  const B="examples/borrowing/";await view("#borrowing");was=await text("#borrowing");await same("borrowing: the function is its file",".loan-compare .home-source",B+"bridge/src/lib.rs#longer");await same("borrowing: the call is its test",".loan-compare .rust-example",B+"src/main.blood#call");
@@ -104,13 +106,13 @@ async function wide(){
   await becomes("types: nothing sticks out at "+w,()=>js("[...document.querySelectorAll('#types .cross li > *')].filter(c=>c.scrollWidth>c.clientWidth&&c.className!=='wire').map(c=>c.textContent).join()"),"");
  }
 }
-async function phone(){await load(390,844);for(const [i,s] of ["#top","#bench","#live","#borrowing","#meta","#types","#crates"].entries()){await view(s);await sleep(1800);await shot("t-phone-"+i)}}
+async function phone(){await load(390,844);for(const [i,s] of ["#top","#import","#features","#bench","#live","#borrowing","#meta","#types","#crates"].entries()){await view(s);await sleep(1800);await shot("t-phone-"+i)}}
 async function nogl(){await view("#bench");await becomes("plain bars without WebGL",()=>js("'noGl' in document.documentElement.dataset&&getComputedStyle(document.querySelector('.bs-fallback-bars')).display"),"grid");await sleep(1800);await shot("t-nogl")}
 async function map(){
  const all=".map-rows li:not([data-is=h])",rows=()=>js(`document.querySelectorAll('${all}').length`),find=x=>type("#map-find",x);
  await js("document.querySelector('#top a[href$=\"feature-map.html\"]').click()");await becomes("map: the link in the hero",()=>js("location.pathname.endsWith('/feature-map.html')&&!!document.querySelector('#map')"));await runs();
  await becomes("map: all rows",rows,MAP.all+MAP["left out"]);await sleep(1500);await shot("t-map");await becomes("map: the numbers in its head",async()=>(await text(".map-head .bs-stamp")).toLowerCase(),`${MAP.works} of ${MAP.all}`);
- for(const [name,k] of Object.entries(MAP).filter(([name])=>name!=="all")){await tab("#map",`${name} ${k}`);await becomes(`map: ${name} ${k}`,rows,k)}
+ for(const [name,k] of Object.entries(MAP).filter(([name])=>name!=="all"&&name!=="bridge")){await tab("#map",`${name} ${k}`);await becomes(`map: ${name} ${k}`,rows,k)}
  await becomes("map: dots follow",()=>js("document.querySelectorAll('.map-dots span:not([data-off])').length"),0);
  await tab("#map","all");await find("HashMap");await becomes("map: search",()=>js(`(l=>l.length>3&&l.every(l=>(l.id+l.textContent).toLowerCase().includes('hashmap')))([...document.querySelectorAll('${all}')])`));await sleep(300);await shot("t-map-find");
  await find("zzzz");await becomes("map: nothing found",()=>js("!!document.querySelector('.map-none')"));

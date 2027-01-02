@@ -110,6 +110,10 @@ ALLOWED = (
     Allowed("landing_page/builder/main.blood", "the footer: whose work this is, with links, and a script of one line that sees whether there is WebGL", (
         r'v.raw_html(web.SafeHtml.raw_trusted(SITE_FOOTER_HTML.clone()))',
     ), (("SITE_FOOTER_HTML", "9ee8bfad66dc0125d94e2a9c5b4736363d04644bf78f12f2fd6f462385852c51"),)),
+    Allowed("landing_page/builder/main.blood", "the panels for code of a crate that is imported: all that is in them comes from references", (
+        r'v.div { v => v.class("home-source"); bl_app.code_rows("examples/crates/package.blood#named", "", mut v) }',
+        r'v.div { v => v.class("home-source"); bl_app.code_rows("examples/crates/src/main.blood#used", "", mut v) }',
+    )),
     Allowed("landing_page/builder/main.blood", "the crates: facts.py takes their names from the suites that use them", (
         r'v.class("crates"); for name in bl_app.CRATES { v.li { v => v.text(name) } }',
     )),

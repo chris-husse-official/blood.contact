@@ -63,3 +63,7 @@ html[data-no-gl] #gear{display:none}
 @media(max-width:860px){.rd-page .map-bar{grid-template-columns:minmax(0,1fr)}.rd-page .map-rows li{grid-template-columns:minmax(0,1fr)}.rd-page .map-rows [data-is=h] .rust{grid-column:auto}.rd-page .map-rows .part .rust{padding-left:0}.rd-page .map-dots{gap:3px}.rd-page .map-dots span{width:10px;height:10px}}
 
 .rd-page .hero-warning{max-width:86ch}
+
+/* A crate by its name: the two files, and what the program finds. */
+.rd-page .import-code h3{margin:2em 0 .5em;font:inherit;color:#8f8c86}.rd-page .import-code h3:first-child{margin-top:0}
+.rd-page .import-out{white-space:pre;line-height:var(--bs-lh);color:#ff4258}

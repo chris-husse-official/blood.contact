@@ -118,7 +118,8 @@ priv fn contact_bands(mut v: web.View<web.NoMsg>) {
         contact_rail("${bl_app.CRATE_COUNT} crates so far", "the crates that our suites use.", mut v)
         v.div { v => v.class("bs-body bs-explain")
             v.ul { v => v.class("crates"); for name in bl_app.CRATES { v.li { v => v.text(name) } } }
-            v.p { v => v.class("after"); v.span { v => v.class("bs-stamp"); v.text("${contact_count(bl_app.TESTS_PASS)} of ${contact_count(bl_app.TESTS_ALL)}") }; v.text(" of the crates' own tests pass from Blood, in the ${bl_app.PORTED} crates whose tests we have translated.") }
+            v.p { v => v.class("after"); v.span { v => v.class("bs-stamp"); v.text("${contact_count(bl_app.TESTS_PASS)} of ${contact_count(bl_app.TESTS_ALL)}") }; v.text(" of the crates' own tests pass from Blood, in the ${bl_app.PORTED} crates that we wrote a bridge for.") }
+            v.p { v => v.class("after"); v.span { v => v.class("bs-stamp"); v.text("${contact_count(bl_app.IMPORT_PASS)} of ${contact_count(bl_app.IMPORT_ALL)}") }; v.text(" pass in the ${bl_app.IMPORTED} crates that we just import.") }
         }
     }
     v.section { v => v.id("not-yet"); v.class("bs-band")
@@ -145,7 +146,7 @@ priv fn map_page(css_url: str, page_wasm: str, canonical: str) -> web.Document {
                     v.class("map-head")
                     v.raw_html(web.SafeHtml.raw_trusted(MAP_LOCKUP.clone()))
                     v.h1 { v => v.text("the feature map") }
-                    v.p { v => v.text("every feature of Rust we know of, and what Blood can do with it. "); v.span { v => v.class("bs-stamp"); v.text("${bl_app.MAP_WORKS} of ${bl_app.MAP_ALL}") }; v.text(" work, and each of those has a test.") }
+                    v.p { v => v.text("every feature of Rust we know of, and what Blood can do with it. "); v.span { v => v.class("bs-stamp"); v.text("${bl_app.MAP_WORKS} of ${bl_app.MAP_ALL}") }; v.text(" work, and each of those has a test. ${bl_app.MAP_BRIDGE} of them work only with a bridge, which is Rust that you write by hand, and not in a crate that you just import.") }
                     v.p { v => v.text("one square is one feature. the grey names are crates that use it, or need it.") }
                 }
                 v.island_of<web.NoMsg, bl_app.MapState, bl_app.MapMsg>(site_spec("map", page_wasm, .Load), bl_app.map_new, bl_app.map_draw)
@@ -163,6 +164,30 @@ priv fn map_page(css_url: str, page_wasm: str, canonical: str) -> web.Document {
 
 priv const MAP_LOCKUP: str = "<a class=\"bs-lockup\" href=\"/\" aria-label=\"Blood Contact, home\" style=\"--bs-lockup-caps:7.81\"><svg class=\"bs-lockup-drop\" viewBox=\"354 297.48 316 450.54\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M 494.75 307.36 A 20 20 0 0 1 529.25 307.36 L 648.24 510 A 158 158 0 1 1 375.76 510 Z\"/></svg><span class=\"bs-lockup-mark\"><svg class=\"bs-lockup-word\" viewBox=\"16.27 0 2398 347.19\" style=\"aspect-ratio:2398 / 347.19\" preserveAspectRatio=\"none\" aria-hidden=\"true\"><text x=\"0\" y=\"347.19\" textLength=\"1000\" lengthAdjust=\"spacingAndGlyphs\" font-size=\"404\" fill=\"currentColor\">BLOOD</text><text x=\"1070\" y=\"347.19\" textLength=\"1356\" lengthAdjust=\"spacingAndGlyphs\" font-size=\"404\" fill=\"#f2eee8\">CONTACT</text></svg></span></a>"
 
+/// The way a crate comes into a program: its name in package.blood, and then its types.
+priv fn import_band(mut v: web.View<web.NoMsg>) {
+    v.section { v => v.id("import"); v.class("bs-band")
+        v.div { v => v.class("bs-rail")
+            // beside: examples/crates/package.blood#named
+            // beside: examples/crates/src/main.blood#used
+            v.h2 { v => v.text("name a crate, use it") }
+            v.p { v => v.text("its name stands in package.blood. the first build fetches and compiles it. you write no Rust.") }
+            v.p { v => v.text("this needs rustup. the build says which version of Rust to install.") }
+            // beside: end
+        }
+        v.div { v => v.class("bs-body bs-explain import-code")
+            v.h3 { v => v.text("package.blood") }
+            v.div { v => v.class("home-source"); bl_app.code_rows("examples/crates/package.blood#named", "", mut v) }
+            v.h3 { v => v.text("main.blood") }
+            v.div { v => v.class("home-source"); bl_app.code_rows("examples/crates/src/main.blood#used", "", mut v) }
+            // beside: examples/crates/expected/main.txt
+            v.h3 { v => v.text("finds in “sing while walking home and singing”") }
+            // beside: end
+            v.div { v => v.class("import-out"); v.text(bl_app.code_str("examples/crates/expected/main.txt", "")) }
+        }
+    }
+}
+
 /// The drawing of the feature map, as a way to its page.
 priv fn map_band(mut v: web.View<web.NoMsg>) {
     let rows = bl_app.map_rows()
@@ -170,6 +195,7 @@ priv fn map_band(mut v: web.View<web.NoMsg>) {
         v.div { v => v.class("bs-rail")
             v.h2 { v => v.text("how much of Rust works") }
             v.p { v => v.span { v => v.class("bs-stamp"); v.text("${bl_app.MAP_WORKS} of ${bl_app.MAP_ALL}") }; v.text(" features of Rust work from Blood. each of those has a test.") }
+            v.p { v => v.text("${bl_app.MAP_BRIDGE} of them work only with a bridge, which is Rust that you write by hand. a crate that you just import doesn’t have them yet.") }
         }
         v.div { v => v.class("bs-body bs-explain")
             v.a("/feature-map.html") { v => v.class("map-dots"); v.aria_label("The feature map")
@@ -187,6 +213,7 @@ priv fn map_band(mut v: web.View<web.NoMsg>) {
 priv fn site_home_islands(page_wasm: str, mut v: web.View<web.NoMsg>) {
     v.island_of<web.NoMsg, bl_app.HeroState, bl_app.HeroMsg>(site_spec("hero", page_wasm, .Load), bl_app.hero_new, bl_app.hero_draw)
     v.island_of<web.NoMsg, bl_app.GearState, bl_app.GearMsg>(site_spec("gear", page_wasm, .Load), bl_app.gear_new, bl_app.gear_draw)
+    import_band(mut v)
     map_band(mut v)
     v.island_of<web.NoMsg, bl_app.BenchState, bl_app.BenchMsg>(site_spec("bench", page_wasm, .Load), bl_app.bench_new, bl_app.bench_draw)
     v.island_of<web.NoMsg, bl_app.LiveState, bl_app.LiveMsg>(site_spec("live", page_wasm, .Visible), bl_app.live_new, bl_app.live_draw)
@@ -314,7 +341,7 @@ priv fn site_run_build() -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Stdio 
     site.add_page("/", home_page(css_url.clone(), canvas2d_url, gpu_url, audio_url, page_url.clone(), site.canonical("/")))
     site.add_page("/feature-map.html", map_page(css_url.clone(), page_url, site.canonical("/feature-map.html")))
     site.add_page("/404.html", not_found_page(args[1]))
-    site.add_raw("llms.txt", "# blood.contact\n\nUse Rust crates as if they were packages of Blood. Needs a fork of the Blood compiler: https://github.com/chris-husse-official/blood-rustc\n")
+    site.add_raw("llms.txt", "# blood.contact\n\nUse Rust crates as if they were packages of Blood. Needs a fork of the Blood compiler: https://github.com/chris-husse-official/blood.contact/releases\n\nA crate from crates.io is named in package.blood, and nobody writes Rust for it. Crates need rustup, and Linux on x86-64. An example: https://github.com/chris-husse-official/blood.contact/tree/main/examples/crates\n")
     let rep = site.build()?
     std.sys.Stdio.write_out(rep.format_table())?
     true

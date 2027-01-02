@@ -1,6 +1,7 @@
 /// A crate from crates.io, named in package.blood. Nobody writes Rust for it.
 namespace crates
 
+// site: used
 /// The words that end in `ing`. The matches borrow from the text alone, so they outlive the iterator and the regex.
 fn endings(text: str) -> Vec<str> needs { regex.Rust } fails { regex.Error } {
     let re = regex.Regex.new(r"\w+ing\b")?
@@ -9,6 +10,7 @@ fn endings(text: str) -> Vec<str> needs { regex.Rust } fails { regex.Error } {
     re.release()
     found
 }
+// site: end
 
 pub fn main() fails { std.sys.IoError, regex.Error } {
     provide { regex.Rust, std.sys.SystemStdio } {

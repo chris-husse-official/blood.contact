@@ -37,7 +37,7 @@ def made(features: Path) -> tuple[str, dict[str, int]]:
         data = tomllib.loads(features.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
         raise SiteError(f"{features.name}: {getattr(error, 'strerror', None) or error}") from None
-    rows = collections.defaultdict(list)
+    rows, bridged = collections.defaultdict(list), {}
 
     def walk(path, item):
         if "rust" in item:
@@ -45,9 +45,14 @@ def made(features: Path) -> tuple[str, dict[str, int]]:
             group = "std" if path.startswith("type.std.") else JOIN.get(top, top)
             status = item.get("status") or ("out" if "out" in item else "head")
             text = note(item.get("why") or item.get("out") or "")
-            needs = item.get("needs")
-            if needs and "block_on" in needs: needs = ""
-            if needs and len(needs) < 60: text = (text + " " if text else "") + "Needs the mark `%s`." % needs.replace("blood::", "")
+            needs, why = item.get("needs"), item.get("import")
+            # What an import does not have works only with Rust that somebody writes by hand: features.toml says what these two mean.
+            if status == "yes" and (needs or why):
+                bridged[path] = needs or why
+                only = "Only with a bridge" + (": " + note(why) if why and note(why) else ".")
+                if needs and "block_on" not in needs and len(needs) < 60:
+                    only = "Only with a bridge, and there with %s." % (needs if "`" in needs or needs.startswith("an ") else "the mark `%s`" % needs.replace("blood::", ""))
+                text = (text + " " if text else "") + only
             rows[group].append((path, {"yes": "y", "no": "n", "never": "x", "unknown": "u", "out": "o", "head": "h"}[status], item["rust"], text, ", ".join(item.get("crates", [])), "1" if "part_of" in item else "0"))
         for key, value in item.items():
             if isinstance(value, dict): walk(path + "." + key if path else key, value)
@@ -64,5 +69,6 @@ def made(features: Path) -> tuple[str, dict[str, int]]:
         raise SiteError(f"{features.name}: the feature map cannot show a `¨` or a line break, as its table uses them")
     n = collections.Counter(r[1] for g in rows.values() for r in g)
     numbers = {"all": n["y"] + n["n"] + n["x"] + n["u"], "works": n["y"], "not yet": n["n"], "never": n["x"], "not tried": n["u"], "left out": n["o"]}
+    numbers["bridge"] = len(bridged)
     return ('/// Every feature of Rust and what Blood can do with it: made from features.toml by tools/map_data.py, on each build.\nnamespace bl_app\n\n'
-            'priv const MAP_DATA: str = r"%s"\npub const MAP_WORKS: u32 = %du32\npub const MAP_ALL: u32 = %du32\n' % (text.replace('"', "¨"), numbers["works"], numbers["all"])), numbers
+            'priv const MAP_DATA: str = r"%s"\npub const MAP_WORKS: u32 = %du32\npub const MAP_ALL: u32 = %du32\n/// How many of those that work are not in an import.\npub const MAP_BRIDGE: u32 = %du32\n' % (text.replace('"', "¨"), numbers["works"], numbers["all"], numbers["bridge"])), numbers
