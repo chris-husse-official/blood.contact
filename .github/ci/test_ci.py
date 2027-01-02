@@ -51,14 +51,14 @@ class Case(unittest.TestCase):
 
 
 class Jobs(Case):
-    def jobs(self, ports="lru\nweb\n", parts="kinds 0/8\nwasm\n"):
+    def jobs(self, ports="lru\nweb\n", parts="kinds 0/8\nwasm\n", changed=""):
         self.file("path/just", f"#!/bin/sh\ncase $* in ports) printf '{ports}' ;; examples) ls examples ;; _tested*) ;; *) exit 1 ;; esac\n")
         self.file("repo/examples/one/src/main.blood", 'test "a" {}\n')
         self.file("repo/omc/bin/verify", f"#!/bin/sh\n[ \"$*\" = --list ] && printf '{parts}'\n")
-        return self.run_in(self.repo, "python3", "-I", CI / "jobs.py")
+        return self.run_in(self.repo, "python3", "-I", CI / "jobs.py", input=changed)
 
     def test_jobs_of_this_repository(self):
-        ran = self.run_in(ROOT, "python3", "-I", CI / "jobs.py")
+        ran = self.run_in(ROOT, "python3", "-I", CI / "jobs.py", input="")
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertEqual(len(ran.stdout.splitlines()), 1)
         jobs = json.loads(ran.stdout)
@@ -84,6 +84,44 @@ class Jobs(Case):
         # A matrix has no more.
         self.assertLess(len(jobs), 256)
 
+    def test_another_release_has_its_job(self):
+        """And only then, as between two releases blood-fork/ is ahead of the one that is linked."""
+        names = lambda changed: [job["name"] for job in json.loads(self.jobs(changed=changed).stdout)]
+        self.assertIn("release", names("a\nlanding_page/release.toml\n"))
+        self.assertNotIn("release", names("landing_page/release.toml.md\nb/landing_page/release.toml\n"))
+
+    def test_what_publishes(self):
+        text = (ROOT / ".github/workflows/pages.yml").read_text()
+        self.assertEqual(re.search(r"(?ms)^on:\n(.*?)^\S", text)[1], "  push:\n    branches: [main]\n    paths: [landing_page/release.toml]\n")
+        self.assertIn(".github/ci/run.sh .github/ci/release.sh", scripts(text))
+        self.assertIn("    needs: build\n", text.split("\n  publish:\n")[1])
+
+    def test_release_of_another_commit(self):
+        """It stops before it installs anything."""
+        fork = self.root / "fork"
+        fork.mkdir()
+        self.file("fork/a", "1")
+        self.commit(fork)
+        self.git(fork, "tag", "v1")
+        self.git(fork, "tag", "-a", "v2", "-m", "said")
+        at = self.git(fork, "rev-parse", "HEAD")
+        self.file("repo/.github/ci/release.sh", (CI / "release.sh").read_text())
+        self.file("repo/.gitmodules", f'[submodule "blood-fork"]\n\tpath = blood-fork\n\turl = {fork}\n')
+        self.file("repo/landing_page/tools/facts.py", "print(open('landing_page/tag').read())")
+        self.file("repo/examples/start/commands.sh", "echo installs $RELEASE; exit 7")
+        self.file("repo/landing_page/tag", "v1")
+        self.commit(self.repo)
+        for commit, tag, want in [(at, "v1", 7), (at, "v2", 7), ("1" * 40, "v1", 1), (at, "v3", 1)]:
+            with self.subTest(tag=tag, commit=commit):
+                self.file("repo/landing_page/tag", tag)
+                self.git(self.repo, "update-index", "--add", "--cacheinfo", f"160000,{commit},blood-fork")
+                self.git(self.repo, "commit", "-qm", "moved", "--allow-empty")
+                ran = self.run_in(self.repo, "bash", ".github/ci/release.sh")
+                self.assertEqual(ran.returncode, want, ran.stderr)
+                self.assertEqual("installs" in ran.stdout, want == 7)
+                if want == 1:
+                    self.assertIn("v3 was made from no commit" if tag == "v3" else f"v1 was made from {at}, and blood-fork/ is at {commit}", ran.stderr)
+
     def test_no_crates_is_an_error(self):
         ran = self.jobs(ports="")
         self.assertEqual((ran.returncode, ran.stdout), (1, ""))
@@ -92,7 +130,7 @@ class Jobs(Case):
     def test_no_examples_is_an_error(self):
         self.jobs()
         shutil.rmtree(self.repo / "examples/one")
-        ran = self.run_in(self.repo, "python3", "-I", CI / "jobs.py")
+        ran = self.run_in(self.repo, "python3", "-I", CI / "jobs.py", input="")
         self.assertEqual((ran.returncode, ran.stdout), (1, ""))
         self.assertIn("`just examples` lists nothing", ran.stderr)
 
