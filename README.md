@@ -3,7 +3,7 @@
 Blood programs use Rust crates as if they were packages of Blood: Rust's types are types of Blood, `Result` is a failure, what borrows in Rust is a view that Blood checks, and nobody writes
 glue on the Blood side. A small Rust crate says what it exposes, one line for each type. That works for crates that know nothing of Blood.
 
-The Blood side needs a **fork of the compiler** ([chris-husse/blood-rustc](https://github.com/chris-husse/blood-rustc), branch `spike-rust-view`, on top of `a17279c` of [anomalyco/blood](https://github.com/anomalyco/blood)). Released versions of Blood cannot
+The Blood side needs a **fork of the compiler** ([chris-husse-official/blood-rustc](https://github.com/chris-husse-official/blood-rustc), branch `spike-rust-view`, on top of `a17279c` of [anomalyco/blood](https://github.com/anomalyco/blood)). Released versions of Blood cannot
 read a Rust library. It is the submodule `blood-fork/`.
 
 ## An example
