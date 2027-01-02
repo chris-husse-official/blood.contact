@@ -1297,15 +1297,24 @@ fn restored_file_of_a_script_that_does_not_say_what_it_reads() {
 fn edit_that_is_taken_back_during_the_build() {
     let dir = fresh_dir("taken-back");
     let own = |version: &str| format!("pub fn own(x: &str) -> bool {{ x == \"{}\" }}", text(version));
+    // In one step, as another rustc may read the file at this moment: cargo builds the dependency for the script, too.
+    let replace = |file: &str, version: &str| {
+        format!(
+            "let whole = format!(\"../{{}}.rs\", std::process::id());
+             std::fs::write(&whole, {:?}).unwrap();
+             std::fs::rename(&whole, {file:?}).unwrap();",
+            own(version)
+        )
+    };
     // Runs before its package is compiled, ..
     let edit = format!(
         "fn main() {{
              println!(\"cargo::rerun-if-changed=go.txt\");
              if std::fs::exists(\"../marker\").unwrap() {{
-                 std::fs::write(\"src/lib.rs\", {:?}).unwrap();
+                 {}
              }}
          }}",
-        own("new")
+        replace("src/lib.rs", "new")
     );
     // .. and this one after it.
     let take_back = format!(
@@ -1313,11 +1322,11 @@ fn edit_that_is_taken_back_during_the_build() {
              println!(\"cargo::rerun-if-changed=build.rs\");
              dependency::own(\"\");
              if std::fs::exists(\"../marker\").unwrap() {{
-                 std::fs::write(\"../dependency/src/lib.rs\", {:?}).unwrap();
+                 {}
                  std::fs::remove_file(\"../marker\").unwrap();
              }}
          }}",
-        own("old")
+        replace("../dependency/src/lib.rs", "old")
     );
     let files = [("build.rs", &*edit), ("go.txt", "1"), ("src/lib.rs", &own("old"))];
     let dependency = write_crate(&dir, "dependency", "", &files);
