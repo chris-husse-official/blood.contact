@@ -370,7 +370,7 @@ An open question of naming: `visible` and `expose` differ in whether a method th
 
 Times of 2027-01-01 in a fresh clone, 16 threads, with a load of 15 to 30 from other work.
 
-**On GitHub** each pull request runs all of it, on machines with 4 cores (`.github/workflows/pull-request.yml`): `just check`, each part of `just verify`, `just port` of each crate, `just example` of each folder in `examples/` and `just site` have a job of their own. About 20 run at once. Most take 2 to 5 min, `datafusion` 13 min, and the compiler 10 min, which is kept until `blood-fork/` or the way it is built changes. A whole run took 16 min without that. An example without a test is an error.
+**On GitHub** each pull request runs all of it, on machines with 4 cores (`.github/workflows/pull-request.yml`): `just check`, each part of `just verify`, `just port` of each crate, `just example` of each folder in `examples/` and `just site` have a job of their own. About 20 run at once. Most take 2 to 5 min, `datafusion` 13 min, and the compiler 10 min, which is kept until `blood-fork/` or the way it is built changes. A whole run took 16 min without that. An example without a test is an error. `example: start` also installs the release that the website links, by the command on the page.
 
 The website is not published by a push: `pages.yml` runs only by hand, until the site is published by release.
 

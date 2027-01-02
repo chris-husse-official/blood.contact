@@ -148,9 +148,10 @@ site:
     echo "site: both builds are the same, $(find landing_page/dist -type f | wc -l) files"
     landing_page/test.sh
 
-# Measure the speeds that the website shows and write landing_page/speed.toml: on a machine that does nothing else, as it refuses a load above 2
+# Measure the speeds that the website shows and write landing_page/speed.toml: on a machine that does nothing else, as it refuses a load above 2.
+# It measures the compiler of `blood-fork/` at the commit that is recorded, and no other
 site-speed:
-    @cd "{{root}}" && python3 -I landing_page/tools/speed.py measure "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}"
+    @cd "{{root}}" && python3 -I landing_page/tools/speed.py measure "{{just_executable()}}" --justfile "{{justfile()}}" work="{{work_path}}"
 
 _tools:
     cargo build --release
@@ -284,11 +285,14 @@ example name how="test": _tools
     done < <(if [[ -d expected ]]; then find expected -type f | sort; fi)
 
     if [[ -e commands.sh ]]; then
-        home=$(mktemp -d); trap 'rm -rf "$home"' EXIT
+        homes=$(mktemp -d); trap 'rm -rf "$homes"' EXIT
         # A reader has the compiler as `blood`, and the website puts the tag of the linked release for $RELEASE.
         mkdir -p "$out/bin"; ln -sfn "{{blood_path}}" "$out/bin/blood"
         release=$(python3 -I "{{root}}/landing_page/tools/facts.py" release)
-        (cd "$home" && HOME=$home PATH="$out/bin:$PATH" RELEASE=$release bash -euo pipefail "$dir/commands.sh" < /dev/null) || fail "commands.sh"
+        typed() { mkdir "$homes/$1"; (cd "$homes/$1" && HOME=$PWD PATH="$out/bin:$PATH" RELEASE=$release RELEASE_TEST=$2 bash -euo pipefail "$dir/commands.sh" < /dev/null); }
+        typed here "" || fail "commands.sh"
+        # Once more with that release, downloaded as the website says. The pipeline does this for `start`.
+        if [[ ${RELEASE_TEST:-} == 1 ]]; then typed released 1 || fail "commands.sh with the release $release"; fi
     fi
     if [[ $how == test ]]; then (files) | diff "$out/before" - || fail "it has changed its own files"; fi
     echo "example $name: ok"

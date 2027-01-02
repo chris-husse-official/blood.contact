@@ -71,7 +71,9 @@ class Jobs(Case):
         want += [(f"verify: {part}", f"omc/bin/verify --part {part}") for part in parts]
         want += [(f"crate: {name}", f"just port {name}") for name in ports]
         want += [(f"crate: {name}", f"just import {name}") for name in imports]
-        want += [(f"example: {name}", f"just example {name}") for name in examples]
+        want += [(f"example: {name}", f"just example {name}") for name in examples if name != "start"]
+        # This one installs the release that the website links, by the command on the page.
+        want += [("example: start", "env RELEASE_TEST=1 just example start")]
         want += [("site", "just site")]
         self.assertEqual(sorted((job["name"], job["command"]) for job in jobs), sorted(want))
         # Only the website is kept.

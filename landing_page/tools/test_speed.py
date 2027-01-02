@@ -20,7 +20,7 @@ from test_sections import Case  # noqa: E402
 HEAD = f'date = 2026-12-31\ncommit = "{"a" * 40}"\n'
 ROWS = {
     ("crates", "ropey: insert"): ("68.0", "65.6", "ns", "less"), ("crates", "tiktoken: 20 tokens"): ("3257.7", "3256.9", "ns", "less"),
-    ("small calls", "&self -> u64"): ("0.5", "0.5", "ns", "less"), ("small calls", "Point, Point -> Point"): ("2.1", "0.6", "ns", "less"),
+    ("small calls", "&self -> u64"): ("0.5", "0.5", "ns", "less"), ("small calls", "Point, Point -> Point"): ("2.1", "0.6", "ns", "less"), ("small calls", "Option<object>, None"): ("5.9", "0.8", "ns", "less"),
     ("data", "Vec<u32>, 16"): ("20.9", "11.2", "ns", "less"), ("data", "Vec<u32>, 10,000"): ("353.5", "343.4", "ns", "less"),
     ("HTTP", "GET /, a text"): ("388000", "420000", "requests/s", "more"),
 }
@@ -72,13 +72,13 @@ class Speeds(Case):
         tabs = self.tabs()
         self.assertEqual({name: f"{tab['headline']}% {tab['sentence']}" for name, tab in tabs.items()}, {
             "crates": "96% of Rust’s speed at inserting into a ropey text.",
-            "small calls": "29% of Rust’s speed in the worst small call. that is 1.5 ns more.",
+            "small calls": "14% of Rust’s speed in the worst small call. that is 5.1 ns more.",
             "data": "54% of Rust’s speed for a list of 16 numbers. for 10,000 it is 97%.",
             "HTTP": "92% of Rust’s requests per second, with axum and a handler in Blood."})
         self.assertEqual([tab["workload"] for tab in tabs.values()], ["call", "call", "what comes back", "request"])
         # Another call is the worst one.
-        worse = self.tabs({("small calls", "&self -> u64"): ("4.0", "1.0", "ns", "less")})["small calls"]
-        self.assertEqual((worse["headline"], worse["sentence"]), ("25", "of Rust’s speed in the worst small call. that is 3.0 ns more."))
+        worse = self.tabs({("small calls", "&self -> u64"): ("10.0", "1.0", "ns", "less")})["small calls"]
+        self.assertEqual((worse["headline"], worse["sentence"]), ("10", "of Rust’s speed in the worst small call. that is 9.0 ns more."))
 
     def test_a_sentence_that_is_not_true_any_more(self):
         faster = ("0.5", "0.6", "ns", "less")
@@ -122,7 +122,7 @@ class Speeds(Case):
     def test_what_the_page_gets(self):
         self.tabs()
         said = speed.blood(speed.made(self.root))
-        for line in ['0u64 => ("ropey: insert", 0.964706, "96% of Rust", "68.0 ns", "65.6 ns"),', '0u32 => 2u64,', '3u32 => "HTTP",', '1u32 => "29",',
+        for line in ['0u64 => ("ropey: insert", 0.964706, "96% of Rust", "68.0 ns", "65.6 ns"),', '0u32 => 2u64,', '3u32 => "HTTP",', '1u32 => "14",',
                      '2u32 => "of Rust’s speed for a list of 16 numbers. for 10,000 it is 97%.",']:
             self.assertIn(line, said)
 
@@ -132,19 +132,31 @@ class Measured(Case):
     def setUp(self):
         super().setUp()
         (self.root / "landing_page").mkdir()
-        self.calls, self.said = [], {"_library": "", "bench": printed("bench.txt"), "demo-server": printed("demo-server.txt"), "git status": "", "git rev-parse": "b" * 40 + "\n"}
+        self.waited, self.calls = [], []
+        # The last line is what blood.sh has chosen: named by the files of blood-fork/.
+        self.said = {"_library": "", "bench": printed("bench.txt"), "demo-server": printed("demo-server.txt"), "git status": "", "git rev-parse": "b" * 40 + "\n",
+                     "git -C": "c" * 40 + "\n", "bash": f"what a build says\n/logs/blood-{'c' * 12} /logs/std-{'c' * 12}\n"}
 
-    def run_(self, *command):
+    def run_(self, *command, env=None):
         self.calls.append(command)
-        return self.said[" ".join(command[:2]) if command[0] == "git" else command[1]]
+        if command[0] == "just":
+            self.assertEqual(env, {"BLOOD_COMPILER": f"/logs/blood-{'c' * 12}", "BLOOD_STD_STORE": f"/logs/std-{'c' * 12}"})
+            return self.said[command[1]]
+        return self.said[" ".join(command[:2]) if command[0] == "git" else command[0]]
 
-    def measure(self, load=1.9):
-        speed.measure(self.root, ["just"], run=self.run_, load=load, today=datetime.date(2027, 1, 3))
+    def recipes(self):
+        return [" ".join(call[1:]) for call in self.calls if call[0] == "just"]
+
+    def measure(self, load=1.9, **env):
+        """`load`: a number, or what the machine has each time that it is asked, the last one from then on."""
+        loads = [load] if isinstance(load, float) else list(load)
+        speed.measure(self.root, ["just"], run=self.run_, load=lambda: loads.pop(0) if len(loads) > 1 else loads[0], wait=self.waited.append,
+                      env=env, today=datetime.date(2027, 1, 3))
         return (self.root / "landing_page/speed.toml").read_text(encoding="utf-8")
 
-    def stops(self, *words, load=0.0):
+    def stops(self, *words, load=0.0, **env):
         with self.assertRaises(SiteError) as raised:
-            self.measure(load)
+            self.measure(load, **env)
         for word in words:
             self.assertIn(word, str(raised.exception))
         self.assertFalse((self.root / "landing_page/speed.toml").exists())
@@ -165,7 +177,8 @@ class Measured(Case):
 
     def test_what_is_written(self):
         said = self.measure()
-        self.assertEqual([call[1] for call in self.calls if call[0] == "just"], ["_library", "bench", "demo-server"])
+        # The first round only builds, so that no compiler runs beside what is measured.
+        self.assertEqual(self.recipes(), ["_library speed speed", "bench release 1", "demo-server 1 1 1", "bench release 500", "demo-server"])
         self.assertIn(f'date = 2027-01-03\ncommit = "{"b" * 40}"\n', said)
         self.assertIn('tab = "HTTP"\nname = "GET /notes/0, JSON"\nblood = 4854\nrust = 4268\nunit = "requests/s"\nbetter = "more"\n', said)
         self.assertIn('tab = "data"\nname = "String, 16 B"\nblood = 35.5\nrust = 29.6\nunit = "ns"\nbetter = "less"\n', said)
@@ -177,6 +190,48 @@ class Measured(Case):
     def test_a_busy_machine(self):
         self.stops("2.1", "load", "above 2", load=2.1)
         self.assertEqual(self.calls, [])
+
+    def test_a_machine_that_gets_busy(self):
+        """Its own builds are waited out before each recipe, and what does not end stops it."""
+        self.measure([0.5, 7.0, 3.0, 1.0, 1.0])
+        self.assertEqual(len(self.waited), 2)
+        for quiet, last in [(1, "demo-server 1 1 1"), (2, "bench release 500")]:
+            with self.subTest(last):
+                self.calls = []
+                (self.root / "landing_page/speed.toml").unlink(missing_ok=True)
+                self.stops("9.0", "above 2", load=[1.0] * quiet + [9.0])
+                self.assertEqual(self.recipes()[-1], last)
+
+    def test_another_compiler(self):
+        """What is measured is the compiler of the commit that is written down."""
+        self.stops("BLOOD_COMPILER", BLOOD_COMPILER="/a/blood")
+        self.assertEqual(self.calls, [])
+        # The one of another checkout, which a shell can have for all its commands, is not taken.
+        self.said["git status"] = " M blood-fork\n"
+        self.stops("blood-fork", "commit", BLOOD_STD_STORE="/a/std")
+        self.assertIn("--ignore-submodules=none", self.calls[-1])
+        self.assertNotIn("bash", [call[0] for call in self.calls])
+        self.said["git status"] = ""
+        self.said["bash"] = "/logs/blood-dddddddddddd /logs/std-dddddddddddd\n"
+        self.stops("blood-dddddddddddd", "blood-fork", "c" * 12)
+        self.assertEqual(self.recipes(), [])
+
+    def test_numbers_that_the_page_cannot_have(self):
+        """A file that is good stays when the new numbers would stop the build."""
+        before = self.measure()
+        for row, other in [(r"ropey: insert +\S+", "ropey: insert 0.0"), (r"(?m)^( *[-&g\S].*?) +\d+\.\d +(\d+\.\d) +-?\d+\.\d$", r"\1 \2 \2 0.0")]:
+            with self.subTest(row):
+                self.said["bench"] = re.sub(row, other, printed("bench.txt"))
+                with self.assertRaises(SiteError):
+                    self.measure()
+                self.assertEqual((self.root / "landing_page/speed.toml").read_text(encoding="utf-8"), before)
+
+    def test_the_worst_small_call_is_the_worst_of_all(self):
+        """Of all that `bench` prints, and not only of those that the page shows."""
+        found = speed.from_bench(printed("bench.txt"))
+        self.assertEqual(speed.worst_small_call(found), "Option<object> -> u64, None")
+        self.said["bench"] = re.sub(r"(-> Option<Point> +1\.7 +)6\.0", r"\g<1>60.0", printed("bench.txt"))
+        self.stops("`-> Option<Point>`", "worst small call", "SOURCES")
 
     def test_changed_files(self):
         self.said["git status"] = " M driver/src/main.rs\n"
@@ -203,6 +258,23 @@ class Real(unittest.TestCase):
         names = {"bench": "e2e/speed/src/main.blood", "demo-server": "conformance/web/examples/load.rs"}
         for source in speed.SOURCES:
             self.assertIn(f'"{source.printed}"', (self.ROOT / names[source.recipe]).read_text(encoding="utf-8"))
+
+    def test_the_names_on_the_page(self):
+        """A name is what the program prints, without what stands before the signature, or the one that SHORTER has for it."""
+        self.assertEqual(set(speed.SHORTER) - {source.printed for source in speed.SOURCES}, set())
+        for source in speed.SOURCES:
+            if source.printed not in speed.SHORTER:
+                self.assertTrue(source.printed.endswith(source.name), source)
+            # A shorter one says nothing that is not printed, but for these words.
+            said = {word for word in re.split(r"[\s:,]+", source.name) if word not in source.printed}
+            self.assertLessEqual(said, {"count", "a", "text", "JSON"}, source)
+
+    def test_the_worst_small_call_of_the_docs(self):
+        table = (self.ROOT / "docs/performance.md").read_text(encoding="utf-8").partition("\n## ")[0]
+        found = {name: (Decimal(ours), Decimal(rusts)) for name, rusts, ours in re.findall(r"^\| `(.+?)` \| ([\d.]+) \| ([\d.]+) \|", table, re.M)}
+        self.assertGreater(len(found), 20)
+        worst = speed.worst_small_call(found).replace("Option<object> as an argument, None", "Option<object> -> u64, None")
+        self.assertIn(worst, [source.printed for source in speed.SOURCES if source.tab == "small calls"])
 
     def test_the_numbers_of_the_site(self):
         tabs = speed.made(self.ROOT)

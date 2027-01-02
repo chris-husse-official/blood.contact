@@ -39,7 +39,8 @@ priv fn bench_split_last_space(s: str) -> (str, str) {
 priv fn bench_target(tab: u32, slot: u64) -> f32 {
     if slot < bench_rows(tab) {
         let (_lab, frac, _gain, _blood, _rival) = bench_row(tab, slot)
-        frac
+        // A bar ends where Rust's does, also when Blood is faster.
+        std.f32.min(1.0, frac)
     } else {
         0.0
     }

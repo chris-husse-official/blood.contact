@@ -37,6 +37,10 @@ jobs = [("check", "just check")]
 jobs += [(f"verify: {part}", f"omc/bin/verify --part {part}") for part in parts]
 jobs += [(f"crate: {name}", f"just port {name}") for name in ports]
 jobs += [(f"crate: {name}", f"just import {name}") for name in imports]
-jobs += [(f"example: {name}", f"just example {name}") for name in examples]
+for name in examples:
+    # One whose commands download the release that the website links does so here: a tag without a release must not be merged.
+    script = Path("examples", name, "commands.sh")
+    release = "env RELEASE_TEST=1 " if script.is_file() and "RELEASE_TEST" in script.read_text() else ""
+    jobs.append((f"example: {name}", f"{release}just example {name}"))
 # `keeps` is what the job leaves as an artifact.
 print(json.dumps([*({"name": name, "command": command} for name, command in jobs), {"name": "site", "command": "just site", "keeps": "landing_page/dist"}]))

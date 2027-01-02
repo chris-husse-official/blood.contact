@@ -50,14 +50,6 @@ better = "less"
 
 [[row]]
 tab = "small calls"
-name = "&mut self, Point"
-blood = 1.4
-rust = 1.3
-unit = "ns"
-better = "less"
-
-[[row]]
-tab = "small calls"
 name = "&self -> &str"
 blood = 1.0
 rust = 0.3
@@ -69,6 +61,14 @@ tab = "small calls"
 name = "Point, Point -> Point"
 blood = 2.1
 rust = 0.6
+unit = "ns"
+better = "less"
+
+[[row]]
+tab = "small calls"
+name = "Option<object>, None"
+blood = 5.9
+rust = 0.8
 unit = "ns"
 better = "less"
 

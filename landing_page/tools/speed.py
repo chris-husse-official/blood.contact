@@ -3,7 +3,7 @@
     just site-speed      measures anew on a quiet machine and writes speed.toml
 
 A share is how much of Rust's speed Blood has. Headlines and sentences have their numbers from the rows, so a new measurement changes them too.
-A row is one of SOURCES: its name on the page, and which line of which recipe it is. facts.py calls `made` and `blood`.
+A row is one of SOURCES: which line of which recipe it is, and by SHORTER its name on the page. facts.py calls `made` and `blood`.
 """
 import datetime
 import json
@@ -11,8 +11,9 @@ import os
 import re
 import subprocess
 import sys
+import time
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
@@ -26,30 +27,45 @@ HEAD = """# What the website says about speed: Blood next to the same call in Ru
 """
 
 
+# What the page calls a row whose printed name is too long or too bare for it. All others have the printed name.
+SHORTER = {
+    "ropey: slice, len_chars": "ropey: slice, count",
+    "ropey: len_chars": "ropey: count chars",
+    "tiktoken: 83 B -> 20 tokens": "tiktoken: 20 tokens",
+    "Option<object> -> u64, None": "Option<object>, None",
+    "GET /": "GET /, a text",
+    "GET /notes/0": "GET /notes/0, JSON",
+}
+
+
 @dataclass(frozen=True)
 class Source:
-    """A row of the page, and the name that the recipe prints for it."""
+    """A row of the page: the recipe that measures it, and the name that it prints."""
     tab: str
-    name: str
     recipe: str
     printed: str
 
+    @property
+    def name(self) -> str:
+        return SHORTER.get(self.printed) or self.printed.removeprefix("getter: ").removeprefix("-> ")
 
+
+# The chart has room for four in a tab. Among the small calls is the worst of all that `bench` prints, as the sentence says so: `measure` looks.
 SOURCES = (
-    Source("crates", "ropey: insert", "bench", "ropey: insert"),
-    Source("crates", "ropey: slice, count", "bench", "ropey: slice, len_chars"),
-    Source("crates", "ropey: count chars", "bench", "ropey: len_chars"),
-    Source("crates", "tiktoken: 20 tokens", "bench", "tiktoken: 83 B -> 20 tokens"),
-    Source("small calls", "&self -> u64", "bench", "getter: &self -> u64"),
-    Source("small calls", "&mut self, Point", "bench", "&mut self, Point -> ()"),
-    Source("small calls", "&self -> &str", "bench", "&self -> &str"),
-    Source("small calls", "Point, Point -> Point", "bench", "Point, Point -> Point"),
-    Source("data", "String, 16 B", "bench", "-> String, 16 B"),
-    Source("data", "String, 10,000 B", "bench", "-> String, 10,000 B"),
-    Source("data", "Vec<u32>, 16", "bench", "-> Vec<u32>, 16"),
-    Source("data", "Vec<u32>, 10,000", "bench", "-> Vec<u32>, 10,000"),
-    Source("HTTP", "GET /, a text", "demo-server", "GET /"),
-    Source("HTTP", "GET /notes/0, JSON", "demo-server", "GET /notes/0"),
+    Source("crates", "bench", "ropey: insert"),
+    Source("crates", "bench", "ropey: slice, len_chars"),
+    Source("crates", "bench", "ropey: len_chars"),
+    Source("crates", "bench", "tiktoken: 83 B -> 20 tokens"),
+    Source("small calls", "bench", "getter: &self -> u64"),
+    Source("small calls", "bench", "&self -> &str"),
+    Source("small calls", "bench", "Point, Point -> Point"),
+    Source("small calls", "bench", "Option<object> -> u64, None"),
+    Source("data", "bench", "-> String, 16 B"),
+    Source("data", "bench", "-> String, 10,000 B"),
+    Source("data", "bench", "-> Vec<u32>, 16"),
+    Source("data", "bench", "-> Vec<u32>, 10,000"),
+    Source("HTTP", "demo-server", "GET /"),
+    Source("HTTP", "demo-server", "GET /notes/0"),
 )
 # What each recipe gives.
 UNITS = {"bench": ("ns", "less"), "demo-server": ("requests/s", "more")}
@@ -109,12 +125,12 @@ def _http(row: Rows, _: list[Row]) -> tuple[Row, str]:
 TABS = {"crates": ("call", _crates), "small calls": ("call", _small_calls), "data": ("what comes back", _data), "HTTP": ("request", _http)}
 
 
-def _rows(root: Path) -> dict[str, list[Row]]:
+def _rows(text: str) -> dict[str, list[Row]]:
     """The rows of each tab, in the order of the file."""
     try:
-        loaded = tomllib.loads((root / FILE).read_text(encoding="utf-8"), parse_float=Decimal)
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
-        raise SiteError(f"{FILE}: {getattr(error, 'strerror', None) or error}") from None
+        loaded = tomllib.loads(text, parse_float=Decimal)
+    except tomllib.TOMLDecodeError as error:
+        raise SiteError(f"{FILE}: {error}") from None
     rows, known = {tab: [] for tab in TABS}, {(source.tab, source.name) for source in SOURCES}
     listed = loaded.pop("row", [])
     if type(loaded.pop("date", None)) is not datetime.date or not _is_commit(loaded.pop("commit", None)):
@@ -150,8 +166,16 @@ def _is_commit(value: object) -> bool:
 
 def made(root: Path) -> list[dict]:
     """What each tab says, as the page has it."""
+    try:
+        text = (root / FILE).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise SiteError(f"{FILE}: {getattr(error, 'strerror', None) or error}") from None
+    return _tabs(text)
+
+
+def _tabs(text: str) -> list[dict]:
     tabs = []
-    for (label, (workload, says)), rows in zip(TABS.items(), _rows(root).values()):
+    for (label, (workload, says)), rows in zip(TABS.items(), _rows(text).values()):
         if not rows:
             raise SiteError(f"{FILE}: the tab `{label}` has no row")
 
@@ -173,17 +197,17 @@ def made(root: Path) -> list[dict]:
 
 def blood(tabs: list[dict]) -> str:
     """app/speed_data.blood, which app/ex_bench.blood draws."""
-    def text(value: str) -> str:
+    def literal(value: str) -> str:
         return json.dumps(value, ensure_ascii=False).replace("$", "$$")
 
     out = ["/// What the website says about speed: made from speed.toml by tools/speed.py, on each build.", "namespace bl_app"]
     for name, key in [("bench_tab_label", "label"), ("bench_workload", "workload"), ("bench_headline", "headline"), ("bench_suite_text", "sentence")]:
-        out += ["", f"pub fn {name}(tab: u32) -> str {{", "    match tab {", *(f"        {i}u32 => {text(tab[key])}," for i, tab in enumerate(tabs)), '        _ => "",', "    }", "}"]
+        out += ["", f"pub fn {name}(tab: u32) -> str {{", "    match tab {", *(f"        {i}u32 => {literal(tab[key])}," for i, tab in enumerate(tabs)), '        _ => "",', "    }", "}"]
     out += ["", "pub fn bench_rows(tab: u32) -> u64 {", "    match tab {", *(f"        {i}u32 => {len(tab['rows'])}u64," for i, tab in enumerate(tabs)), "        _ => 0u64,", "    }", "}"]
     out += ["", "/// The name, the share of Rust's speed, the same in words, and what Blood and Rust take.", "pub fn bench_row(tab: u32, row: u64) -> (str, f32, str, str, str) {",
             "    match tab.to_u64() * 10u64 + row {"]
     for i, tab in enumerate(tabs):
-        out += [f"        {i * 10 + j}u64 => ({text(row['name'])}, {row['share']}, {text(row['gain'])}, {text(row['blood'])}, {text(row['rust'])})," for j, row in enumerate(tab["rows"])]
+        out += [f"        {i * 10 + j}u64 => ({literal(row['name'])}, {row['share']}, {literal(row['gain'])}, {literal(row['blood'])}, {literal(row['rust'])})," for j, row in enumerate(tab["rows"])]
     return "\n".join([*out, '        _ => ("", 0.0, "", "", ""),', "    }", "}"]) + "\n"
 
 
@@ -209,25 +233,54 @@ def from_server(said: str) -> dict[str, Pair]:
     return {name: (blood[name], rust[name]) for name in blood if name in rust}
 
 
-def _run(*command: str) -> str:
-    print("site-speed:", *command[:1], *command[-4:], file=sys.stderr)
-    ran = subprocess.run(command, stdout=subprocess.PIPE, text=True)
+def worst_small_call(found: dict[str, Pair]) -> str:
+    """The name of the call that has the least of Rust's speed, of those that take Rust less than 10 ns."""
+    return min((rust / blood, name) for name, (blood, rust) in found.items() if blood and rust < 10)[1]
+
+
+def _run(*command: str, env: dict[str, str] | None = None) -> str:
+    print("site-speed:", *command[:1], *command[1:][-4:], file=sys.stderr)
+    ran = subprocess.run(command, stdout=subprocess.PIPE, text=True, env=os.environ | (env or {}))
     if ran.returncode:
         raise SiteError(f"this failed, and nothing is written: {' '.join(command)}\n{ran.stdout}")
     return ran.stdout
 
 
-def measure(root: Path, just: list[str], run: Callable[..., str] = _run, load: float | None = None, today: datetime.date | None = None) -> None:
+def _compiler(run: Callable[..., str]) -> dict[str, str]:
+    """The pair that omc/bin/blood.sh chooses, or builds, for the files of blood-fork/: it has their tree in its name."""
+    said = run("bash", "-euc", 'unset BLOOD_COMPILER BLOOD_STD_STORE; source omc/bin/blood.sh; echo "$BLOOD_COMPILER $BLOOD_STD_STORE"')
+    compiler, store = said.splitlines()[-1].split(" ")
+    tree = run("git", "-C", "blood-fork", "rev-parse", "HEAD^{tree}").strip()[:12]
+    if Path(compiler).name != f"blood-{tree}":
+        raise SiteError(f"the compiler {compiler} was not built from the commit of blood-fork/ that this repository has, whose files are {tree}. Are there new files in blood-fork/?")
+    return {"BLOOD_COMPILER": compiler, "BLOOD_STD_STORE": store}
+
+
+def measure(root: Path, just: list[str], run: Callable[..., str] = _run, load: Callable[[], float] = lambda: os.getloadavg()[0],
+            wait: Callable[[float], None] = time.sleep, env: Mapping[str, str] = os.environ, today: datetime.date | None = None) -> None:
     """Runs the recipes behind the tabs and writes speed.toml. `just` is the command, with what it was called with."""
-    load = os.getloadavg()[0] if load is None else load
-    if load > 2:
-        raise SiteError(f"the load of this machine is {load:.1f}, and above 2 the numbers would say how busy it is. Try again when it is quiet. Nothing was measured")
-    if changed := run("git", "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=all").strip():
-        raise SiteError(f"{FILE} names the commit that was measured, and these files are other ones than in it:\n{changed}")
+    def quiet(tries: int) -> None:
+        for left in reversed(range(tries)):
+            if (now := load()) <= 2:
+                return
+            if left:
+                wait(10)
+        raise SiteError(f"the load of this machine is {now:.1f}, and above 2 the numbers would say how busy it is. Try again when it is quiet. Nothing is written")
+
+    quiet(1)
+    if env.get("BLOOD_COMPILER"):
+        raise SiteError("BLOOD_COMPILER is set, and nobody can see from which commit that compiler is. Without it the one of blood-fork/ is measured: env -u BLOOD_COMPILER just site-speed")
+    if changed := run("git", "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=none").strip():
+        raise SiteError(f"{FILE} names the commit that was measured, and these are not as they are in it. For blood-fork, the compiler: git submodule update blood-fork\n{changed}")
     commit = run("git", "rev-parse", "HEAD").strip()
-    # `bench` does not build the library that it calls.
-    run(*just, "_library", "speed", "speed")
-    found = {"bench": from_bench(run(*just, "bench", "release", "500")), "demo-server": from_server(run(*just, "demo-server"))}
+    compiler = _compiler(run)
+    # All is built first, as `bench` does not build the library that it calls. Then each waits up to ten minutes for the load of that to go.
+    for words in (("_library", "speed", "speed"), ("bench", "release", "1"), ("demo-server", "1", "1", "1")):
+        run(*just, *words, env=compiler)
+    quiet(60)
+    found = {"bench": from_bench(run(*just, "bench", "release", "500", env=compiler))}
+    quiet(60)
+    found["demo-server"] = from_server(run(*just, "demo-server", env=compiler))
     out = [HEAD, f'date = {today or datetime.datetime.now(datetime.timezone.utc).date()}\ncommit = "{commit}"\n']
     for source in SOURCES:
         if source.printed not in found[source.recipe]:
@@ -235,6 +288,11 @@ def measure(root: Path, just: list[str], run: Callable[..., str] = _run, load: f
         ours, rusts = found[source.recipe][source.printed]
         unit, better = UNITS[source.recipe]
         out.append(f'\n[[row]]\ntab = "{source.tab}"\nname = "{source.name}"\nblood = {ours}\nrust = {rusts}\nunit = "{unit}"\nbetter = "{better}"\n')
+    worst = worst_small_call(found["bench"])
+    if worst not in [source.printed for source in SOURCES if source.tab == "small calls"]:
+        raise SiteError(f"`{worst}` is the worst small call now, and the page does not show it. Put it into SOURCES in landing_page/tools/speed.py, in place of another. Nothing is written")
+    # What the page cannot have does not take the place of what it has.
+    _tabs("".join(out))
     (root / FILE).write_text("".join(out), encoding="utf-8")
 
 
