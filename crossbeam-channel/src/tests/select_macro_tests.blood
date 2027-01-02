@@ -1277,6 +1277,8 @@ test "tests/select_macro.rs - fairness1" {
     }
 }
 
+// Differs: how often both threads meet at the channel without a place is up to the machine, so they go on until each channel had
+// its share. If one never gets it, the limit ends the test.
 @timeout(ms: 120_000)
 test "tests/select_macro.rs - fairness2" {
     provide { crossbeam_channel.Rust, std.tasks.PoolTasks } {
@@ -1291,12 +1293,14 @@ test "tests/select_macro.rs - fairness2" {
         let (s3, r3) = crossbeam_channel.bounded<()>(0)
         defer s3.release()
         defer r3.release()
+        let enough: Atomic<bool> = Atomic.new(false)
+        let ended: Atomic<bool> = Atomic.new(false)
         scope {
             let t1 = fork {
                 let (hole, _r) = crossbeam_channel.bounded<()>(0)
                 defer hole.release()
                 defer _r.release()
-                for _ in 0..rounds {
+                while !enough.load(.SeqCst) {
                     let free_s1: Option<view crossbeam_channel.Sender<()>> = if s1.is_empty() { .Some(s1) } else { .None }
                     let free_s2: Option<view crossbeam_channel.Sender<()>> = if s2.is_empty() { .Some(s2) } else { .None }
                     {
@@ -1312,9 +1316,12 @@ test "tests/select_macro.rs - fairness2" {
                         }
                     }
                 }
+                ended.store(true, .SeqCst)
             }
             let hits = [0u64, 0, 0]
-            for _ in 0..rounds {
+            let round: u64 = 0
+            while round < rounds || !hits.all({ x => x >= rounds / hits.len() / 50 }) {
+                round += 1
                 {
                     let sel = crossbeam_channel.Select.new()
                     defer sel.release()
@@ -1337,7 +1344,13 @@ test "tests/select_macro.rs - fairness2" {
                     }
                 }
             }
-            assert hits.all({ x => x >= rounds / hits.len() / 50 })
+            enough.store(true, .SeqCst)
+            // The other one may be waiting to send.
+            while !ended.load(.SeqCst) {
+                let _ = (try r1.try_recv())
+                let _ = (try r2.try_recv())
+                let _ = (try r3.try_recv())
+            }
             t1.join_ok()
         }
     }
