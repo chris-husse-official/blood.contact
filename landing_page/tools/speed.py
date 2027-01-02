@@ -110,7 +110,7 @@ def _crates(row: Rows, _: list[Row]) -> tuple[Row, str]:
 def _small_calls(_: Rows, rows: list[Row]) -> tuple[Row, str]:
     dearest = max(rows, key=lambda row: row.blood - row.rust)
     if dearest.blood - dearest.rust >= 10:
-        raise SiteError(f"{FILE}: `{dearest.name}` takes {_shown(dearest.blood - dearest.rust, dearest.unit)} more than in Rust, and the page begins with \"a small call costs a few ns more\". "
+        raise SiteError(f"`{dearest.name}` takes {_shown(dearest.blood - dearest.rust, dearest.unit)} more than in Rust, and the page begins with \"a small call costs a few ns more\". "
                         "That is no longer so: write it anew in landing_page/app/ex_hero.blood, and then this limit")
     worst = min(rows, key=lambda row: row.share)
     if worst.blood <= worst.rust:
