@@ -53,73 +53,7 @@ priv fn bench_cur(s: BenchState, slot: u64) -> f32 {
     else { 0.0 }
 }
 
-priv fn bench_rows(i: u32) -> u64 {
-    match i {
-        0u32 => 4u64,
-        1u32 => 4u64,
-        2u32 => 4u64,
-        _ => 2u64,
-    }
-}
-
-priv fn bench_tab_label(i: u32) -> str {
-    match i {
-        0u32 => "crates",
-        1u32 => "small calls",
-        2u32 => "data",
-        _ => "HTTP",
-    }
-}
-
-priv fn bench_workload(i: u32) -> str {
-    match i {
-        0u32 => "call",
-        1u32 => "call",
-        2u32 => "what comes back",
-        _ => "request",
-    }
-}
-
 priv fn bench_rival_col(_i: u32) -> str { "Rust" }
-
-priv fn bench_headline(i: u32) -> str {
-    match i {
-        0u32 => "96",
-        1u32 => "29",
-        2u32 => "54",
-        _ => "92",
-    }
-}
-
-priv fn bench_suite_text(i: u32) -> str {
-    match i {
-        0u32 => "of Rust’s speed at inserting into a ropey text.",
-        1u32 => "of Rust’s speed in the worst small call. that is 1.5 ns more.",
-        2u32 => "of Rust’s speed for a list of 16 numbers. for 10,000 it is 97%.",
-        _ => "of Rust’s requests per second, with axum and a handler in Blood.",
-    }
-}
-
-priv fn bench_row(tab: u32, row: u64) -> (str, f32, str, str, str) {
-    let key: u64 = tab.to_u64() * 10u64 + row
-    match key {
-        0u64 => ("ropey: insert", 0.964706, "96% of Rust", "68.0 ns", "65.6 ns"),
-        1u64 => ("ropey: slice, count", 0.986433, "99% of Rust", "125.3 ns", "123.6 ns"),
-        2u64 => ("ropey: count chars", 0.920000, "92% of Rust", "2.5 ns", "2.3 ns"),
-        3u64 => ("tiktoken: 20 tokens", 1.000000, "100% of Rust", "3.26 µs", "3.26 µs"),
-        10u64 => ("&self -> u64", 1.000000, "100% of Rust", "0.5 ns", "0.5 ns"),
-        11u64 => ("&mut self, Point", 0.928571, "93% of Rust", "1.4 ns", "1.3 ns"),
-        12u64 => ("&self -> &str", 0.300000, "30% of Rust", "1.0 ns", "0.3 ns"),
-        13u64 => ("Point, Point -> Point", 0.285714, "29% of Rust", "2.1 ns", "0.6 ns"),
-        20u64 => ("String, 16 B", 0.908367, "91% of Rust", "25.1 ns", "22.8 ns"),
-        21u64 => ("String, 10,000 B", 0.933515, "93% of Rust", "109.8 ns", "102.5 ns"),
-        22u64 => ("Vec<u32>, 16", 0.535885, "54% of Rust", "20.9 ns", "11.2 ns"),
-        23u64 => ("Vec<u32>, 10,000", 0.971429, "97% of Rust", "353.5 ns", "343.4 ns"),
-        30u64 => ("GET /, a text", 0.923810, "92% of Rust", "388 k/s", "420 k/s"),
-        31u64 => ("GET /notes/0, JSON", 0.871728, "87% of Rust", "333 k/s", "382 k/s"),
-        _ => ("", 0.0, "", "", ""),
-    }
-}
 
 priv fn bench_spring(c: f32, v: f32, target: f32, dt: f32) -> (f32, f32) {
     if dt <= 0.0 { return (c, v) }

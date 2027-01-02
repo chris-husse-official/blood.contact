@@ -124,6 +124,10 @@ site-drop *WORDS:
 site-check:
     @python3 -I "{{root}}/landing_page/tools/lock.py" check
 
+# Measure the speeds that the website shows and write landing_page/speed.toml: on a machine that does nothing else, as it refuses a load above 2
+site-speed:
+    @cd "{{root}}" && python3 -I landing_page/tools/speed.py measure "{{just_executable()}}" --justfile "{{justfile()}}" blood="{{blood_path}}" work="{{work_path}}"
+
 _tools:
     cargo build --release
 
@@ -192,10 +196,10 @@ ports:
 examples:
     @shopt -s nullglob; for example in "{{root}}"/examples/*/; do basename "$example"; done
 
-# Whether an example has a test in `src/`: for `just example` and for the list of jobs
+# Whether an example has a test, in `src/` or where `blood new` puts it, beside package.blood: for `just example` and for the list of jobs
 [no-exit-message]
 _tested example:
-    @grep -rqs --include='*.blood' '^[[:space:]]*test "' "{{root}}/examples/$1/src" || { echo "examples/$1/src/ has no test"; exit 1; }
+    @grep -rqs --include='*.blood' '^[[:space:]]*test "' "{{root}}/examples/$1/src" || grep -qs '^[[:space:]]*test "' "{{root}}/examples/$1"/*.blood || { echo "examples/$1/src/ has no test, and no file beside package.blood has one"; exit 1; }
 
 # Build, test and run one project of `examples/`: `just example borrowing`. With `accept`, what the compiler and the program say now goes into its `expected/`
 example name how="test": _tools
@@ -257,7 +261,10 @@ example name how="test": _tools
 
     if [[ -e commands.sh ]]; then
         home=$(mktemp -d); trap 'rm -rf "$home"' EXIT
-        (cd "$home" && HOME=$home bash -euo pipefail "$dir/commands.sh" < /dev/null) || fail "commands.sh"
+        # A reader has the compiler as `blood`, and the website puts the tag of the linked release for $RELEASE.
+        mkdir -p "$out/bin"; ln -sfn "{{blood_path}}" "$out/bin/blood"
+        release=$(python3 -I "{{root}}/landing_page/tools/facts.py" release)
+        (cd "$home" && HOME=$home PATH="$out/bin:$PATH" RELEASE=$release bash -euo pipefail "$dir/commands.sh" < /dev/null) || fail "commands.sh"
     fi
     if [[ $how == test ]]; then (files) | diff "$out/before" - || fail "it has changed its own files"; fi
     echo "example $name: ok"

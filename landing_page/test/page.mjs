@@ -1,10 +1,8 @@
 // Drives a headless Firefox over WebDriver BiDi: node page.mjs live|art|wide|phone|nogl|map ADDRESS. Pictures go to target/shots.
 import { spawn } from "node:child_process"; import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"; import { join } from "node:path";
 const S=join(import.meta.dirname,"../target"), AT=process.argv[3], part=process.argv[2], gl=part!=="nogl", P=mkdtempSync(join(S,"profile-"));
-// The release that the page names, as the hero has it.
-const RELEASE=readFileSync(join(import.meta.dirname,"../app/ex_hero.blood"),"utf8").match(/^priv const HERO_RELEASE: str = "(.+)"$/m)[1];
-// What the build has counted in the repository, and the page has to say.
-const FACTS=JSON.parse(readFileSync(join(S,"facts.json"),"utf8")),MAP=FACTS.map,count=n=>n.toLocaleString("en-US");
+// What the build has counted and calculated from the repository, and the page has to say.
+const FACTS=JSON.parse(readFileSync(join(S,"facts.json"),"utf8")),MAP=FACTS.map,RELEASE=FACTS.release,count=n=>n.toLocaleString("en-US");
 writeFileSync(join(P,"user.js"),gl?'user_pref("webgl.force-enabled",true);user_pref("gfx.webrender.software",true);':'user_pref("webgl.disabled",true);');
 const fox=spawn(gl?(process.env.FIREFOX_GL||"firefox"):"firefox",["--headless","--no-remote","--profile",P,"--remote-debugging-port","0","about:blank"],{stdio:["ignore","ignore","pipe"]});
 const kill=setTimeout(()=>{console.log("TIMEOUT");fox.kill();process.exit(1)},100000);
@@ -42,11 +40,14 @@ try{
  await tab("#live","words");await until(marks+"==='sing,walking,singing'");
  await type("#live-pattern","[hw]\\w+");check("live: typed pattern",await until(marks+"==='while,walking,home'"),await js(marks));
  await type("#live-text","été 🦀 wow");check("live: typed text",await until(marks+"==='wow'"),await js(marks));
- await view("#bench");for(const n of ["small calls","data","http","crates"]){const was=await text("#bench .bs-rail");await tab("#bench",n);await sleep(1800);check("bench: "+n,await text("#bench .bs-rail")!==was);await shot("t-bench-"+n.replace(" ",""))}
+ const dense=x=>x.replace(/\s+/g,"");await view("#bench");for(const t of [...FACTS.speed.slice(1),FACTS.speed[0]]){const n=t.label.toLowerCase(),was=await text("#bench .bs-rail");await tab("#bench",n);await sleep(1800);check("bench: "+n,await text("#bench .bs-rail")!==was);await shot("t-bench-"+n.replace(" ",""));
+  const said=dense(await text("#bench .bench-headlines p"));check("bench: the sentence of "+n,said===dense(t.headline+"%"+t.sentence),said);
+  const rows=JSON.parse(await js("JSON.stringify([...document.querySelectorAll('#bench .bs-row-text[aria-hidden=false]')].map(r=>['.bs-lbl .bs-sr-only','.bs-gain','.bs-val-blood','.bs-val-rival'].map(c=>r.querySelector(c).innerText)))")).map(r=>dense(r.join()));check("bench: the rows of "+n,rows.join("\n")===t.rows.map(r=>dense([r.name,r.gain,r.blood,r.rust].join())).join("\n"),rows.join("\n"))}
  check("bench: numbers do not touch",await js("[...document.querySelectorAll('#bench .bs-row-text')].every(r=>{const c=[...r.querySelectorAll('.bs-gain,.bs-val-blood,.bs-val-rival')].map(e=>{const g=document.createRange();g.selectNodeContents(e);return g.getBoundingClientRect()});return c.every((b,i)=>!i||b.left-c[i-1].right>=6)})"));
  }
  if(part==='art'){
- await js("scrollTo(0,0)");await sleep(300);let was=await text("#top");check("hero: install for Linux",was.includes(`releases/download/${RELEASE}/install.sh | sh`));await tab("#top","windows");check("hero: install for Windows",await until(`document.querySelector('#top').innerText.includes('releases/download/${RELEASE}/install.ps1 | iex')`));await shot("t-hero-windows");check("hero: a link to the release",await js(`!!document.querySelector('#top a[href$="releases/tag/${RELEASE}"]')`));check("hero: the release is named",!(await js("document.documentElement.outerHTML")).includes("releases/latest"));check("no code that the release cannot run",!await js("!!document.querySelector('#import')||document.documentElement.outerHTML.includes('tutorial')"));
+ await js("scrollTo(0,0)");await sleep(300);let was;const typed=f=>source("examples/start/"+f).split("\n").map(l=>l.trim()).find((l,i,a)=>a[i-1]==="# site: install").replace(/ # site-part: .*/,"").replace("$RELEASE",RELEASE),command=()=>js("[...document.querySelectorAll('#top .ink-scene')].find(e=>!e.inert&&e.getAttribute('aria-hidden')!=='true').querySelector('.start-lines').textContent.trim()");
+ check("hero: install for Linux",await command()===typed("commands.sh"),await command());await tab("#top","windows");await sleep(900);check("hero: install for Windows",await command()===typed("install.ps1"),await command());await shot("t-hero-windows");check("hero: a link to the release",await js(`!!document.querySelector('#top a[href$="releases/tag/${RELEASE}"]')`));check("hero: the release is named",!(await js("document.documentElement.outerHTML")).includes("releases/latest"));check("no code that the release cannot run",!await js("!!document.querySelector('#import')||document.documentElement.outerHTML.includes('tutorial')"));
  const crates=JSON.parse(await js("JSON.stringify([...document.querySelectorAll('#crates .crates li')].map(l=>l.textContent))"));check("crates: all of them",crates.join()===FACTS.crates.join(),crates.join());was=(await text("#crates")).toLowerCase();check("crates: their number",was.startsWith(`${FACTS.crate_count} crates`),was);
  check("crates: their tests",was.includes(`${count(FACTS.tests_pass)} of ${count(FACTS.tests_all)} of the crates' own tests pass from blood, in the ${FACTS.ported} crates`),was);was=await text("#not-yet");check("not yet: the number of features",was.includes(`${MAP.all-MAP.works} of ${MAP.all} features`),was);
  // Each row against the parts of the tested files that the builder names, in its order.

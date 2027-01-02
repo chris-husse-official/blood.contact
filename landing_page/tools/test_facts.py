@@ -4,6 +4,7 @@ Run: python3 -I landing_page/tools/test_facts.py. It builds nothing.
 """
 import json
 import re
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -43,6 +44,8 @@ class Repository(Case):
         self.suite("regex", "rx", 'regex = "=1.13.2"')
         self.file("docs/coverage.md", COVERAGE)
         self.file("features.toml", FEATURES)
+        self.file("landing_page/release.toml", 'tag = "v1.2.3-rust.4"\n')
+        self.file("landing_page/speed.toml", (TOOLS.parent / "speed.toml").read_text(encoding="utf-8"))
 
     def bridge(self, name, dependencies):
         self.file(f"{name}/bridge/Cargo.toml", f'[package]\nname = "{name}-bridge"\n\n[dependencies]\n{dependencies}\n')
@@ -138,10 +141,36 @@ class Counts(Repository):
         self.stops(facts.ported, "docs/coverage.md")
 
 
+class Release(Repository):
+    def test_the_tag(self):
+        self.assertEqual(facts.release(self.root), "v1.2.3-rust.4")
+        self.assertTrue(facts.release(TOOLS.parents[1]))
+
+    def test_what_is_no_tag(self):
+        for text in ['', 'tag = "latest"', 'tag = 1', 'tag = "v1.2.3; rm a"', 'tag = "v1.2.3\\n"', 'tag = "v1.2.3"\nbridge = "a"', "tag = "]:
+            with self.subTest(text):
+                self.file("landing_page/release.toml", text)
+                self.stops(facts.release, "landing_page/release.toml")
+        (self.root / "landing_page/release.toml").unlink()
+        self.stops(facts.release, "landing_page/release.toml")
+
+    def test_the_command(self):
+        ran = subprocess.run([sys.executable, "-I", TOOLS / "facts.py", "release"], capture_output=True, text=True)
+        self.assertEqual((ran.returncode, ran.stdout), (0, facts.release(TOOLS.parents[1]) + "\n"))
+
+
 class Written(Repository):
     def setUp(self):
         super().setUp()
         (self.root / "landing_page/app").mkdir(parents=True)
+
+    def test_the_speeds(self):
+        facts.write(self.root)
+        self.assertIn('pub fn bench_row(tab: u32, row: u64) -> (str, f32, str, str, str) {', self.read("app/speed_data.blood"))
+        self.assertEqual([tab["label"] for tab in json.loads(self.read("target/facts.json"))["speed"]], ["crates", "small calls", "data", "HTTP"])
+        (self.root / "landing_page/speed.toml").unlink()
+        self.stops(facts.write, "landing_page/speed.toml")
+        self.assertFalse((self.root / "landing_page/app/speed_data.blood").exists())
 
     def read(self, name):
         return (self.root / "landing_page" / name).read_text(encoding="utf-8")
@@ -150,12 +179,15 @@ class Written(Repository):
         facts.write(self.root)
         said = self.read("app/facts_data.blood")
         for line in ('pub const CRATES: [str; 3] = ["rayon", "regex", "serde"]', "pub const CRATE_COUNT: u32 = 3u32", "pub const TESTS_PASS: u32 = 1105u32",
-                     "pub const TESTS_ALL: u32 = 1133u32", "pub const PORTED: u32 = 2u32"):
+                     "pub const TESTS_ALL: u32 = 1133u32", "pub const PORTED: u32 = 2u32", 'pub const RELEASE: str = "v1.2.3-rust.4"'):
             self.assertIn(line + "\n", said)
         said = self.read("app/map_data.blood")
         self.assertIn("pub const MAP_WORKS: u32 = 20u32\n", said)
         self.assertIn("pub const MAP_ALL: u32 = 23u32\n", said)
-        self.assertEqual(json.loads(self.read("target/facts.json")), {
+        said = json.loads(self.read("target/facts.json"))
+        del said["speed"]
+        self.assertEqual(said, {
+            "release": "v1.2.3-rust.4",
             "crates": ["rayon", "regex", "serde"], "crate_count": 3, "tests_pass": 1105, "tests_all": 1133, "ported": 2,
             "map": {"all": 23, "works": 20, "not yet": 1, "never": 1, "not tried": 1, "left out": 1}})
 

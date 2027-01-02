@@ -8,7 +8,8 @@ import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-LANGUAGES = {".blood": "blood", ".rs": "rust", ".sh": "sh"}
+# One line that somebody types into PowerShell has the same signs, strings and comments.
+LANGUAGES = {".blood": "blood", ".rs": "rust", ".sh": "sh", ".ps1": "sh"}
 WORDS = {
     "blood": """as assert async await break catch comptime const continue defer effect else enum extend fails false fn for if implement in is
         let loop match move mut namespace needs priv provide pub return service struct test trait true try type use while yield""",

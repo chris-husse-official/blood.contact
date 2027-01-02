@@ -166,9 +166,10 @@ class Examples(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, self.root)
         self.log = self.root / "logs/log"
-        for name in ["justfile", "omc/omc.just", "omc/bin/verify", ".github/ci/jobs.py"]:
+        for name in ["justfile", "omc/omc.just", "omc/bin/verify", ".github/ci/jobs.py", *(f"landing_page/tools/{name}.py" for name in ["facts", "speed", "map_data", "colour", "sections"])]:
             self.file(name, (ROOT / name).read_text())
-        self.file(".gitignore", "logs/\ntarget/\n")
+        self.file("landing_page/release.toml", 'tag = "v1.2.3-rust.4"\n')
+        self.file(".gitignore", "logs/\ntarget/\n__pycache__/\n")
         self.file("lru/bridge/Cargo.toml", "")
         self.file("logs/path/cargo", "#!/bin/sh\n")
         self.file("logs/blood", BLOOD)
@@ -241,6 +242,26 @@ class Examples(unittest.TestCase):
                 "blood check examples/one/refused", "commands 0"]
         self.assertEqual(list(dict.fromkeys(calls)), want)
         self.assertEqual([path.name for path in self.root.rglob("*.images") if "strict=1" in path.read_text()], ["port-one-x64.stats.images"])
+
+    def test_what_its_commands_find(self):
+        """`blood` is the compiler under test, and `$RELEASE` the one that the website links."""
+        self.file("logs/path/blood", "#!/bin/sh\nexit 1\n")
+        self.file("examples/one/commands.sh", 'blood new a\necho "$RELEASE" >> "$LOG"\n')
+        ran = self.ran("just", "example", "one")
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        new, tag = self.log.read_text().splitlines()[-2:]
+        self.assertRegex(new, "^blood new /")
+        self.assertEqual(tag, "v1.2.3-rust.4")
+
+    def test_an_example_as_blood_new_makes_it(self):
+        """Its sources are beside package.blood. What is refused does not count."""
+        self.file("examples/two/package.blood", "")
+        self.file("examples/two/refused/a.blood", 'test "elsewhere" {}\n')
+        self.refused("examples/two/src/ has no test", "two")
+        shutil.rmtree(self.root / "examples/two/refused")
+        self.file("examples/two/main.blood", 'test "a" {}\n')
+        ran = self.ran("just", "example", "two")
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
 
     def test_what_an_example_can_leave_out(self):
         self.file("examples/two/src/main.blood", 'test "a" {}\n')
@@ -342,10 +363,13 @@ class Lists(unittest.TestCase):
         self.assertEqual(whole, shard)
 
     def test_page_names_the_release_it_is_built_with(self):
-        built = re.findall(r"^  RELEASE: (\S+)$", (ROOT / ".github/workflows/pages.yml").read_text(), re.M)
-        named = re.findall(r'^priv const HERO_RELEASE: str = "(.*)"$', (ROOT / "landing_page/app/ex_hero.blood").read_text(), re.M)
-        self.assertEqual(len(built), 1)
-        self.assertEqual(built, named)
+        """Both have the tag of landing_page/release.toml, and none of their own."""
+        pages = (ROOT / ".github/workflows/pages.yml").read_text()
+        self.assertIn("RELEASE=$(python3 -I landing_page/tools/facts.py release)\n", pages)
+        made = {"code_data.blood", "facts_data.blood", "map_data.blood", "speed_data.blood"}
+        for path in [path for folder in ["app", "builder"] for path in (ROOT / "landing_page" / folder).glob("*.blood") if path.name not in made]:
+            self.assertNotRegex(path.read_text(), r"v\d+\.\d+\.\d+-", path.name)
+        self.assertNotRegex(pages, r"v\d+\.\d+\.\d+-")
 
 
 if __name__ == "__main__":

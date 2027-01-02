@@ -1,11 +1,14 @@
-"""What the website counts, made from the repository on each build: the crates, the tests of the crates, and the feature map.
+"""What the website says in numbers, made from the repository on each build: crates, tests, the feature map, speed, and the linked release.
 
-    python3 -I landing_page/tools/facts.py      writes app/facts_data.blood and app/map_data.blood, and target/facts.json for test/page.mjs
+    python3 -I landing_page/tools/facts.py      writes app/{facts,map,speed}_data.blood, and target/facts.json for test/page.mjs
+    python3 -I landing_page/tools/facts.py release   prints the tag of landing_page/release.toml
 
 - The crates are those from crates.io that the suites name as direct dependencies: in `<crate>/bridge/Cargo.toml`, in the Cargo.toml of
   the suites that the justfile has in `own` and `others`, and in `tests/imports/*/package.blood`. Each once, under its real name.
 - The tests are the sums of the table in docs/coverage.md. A test of `port` fails when that file is not what `just coverage` writes.
 - The feature map is features.toml: map_data.py.
+- The speeds are calculated from landing_page/speed.toml: speed.py.
+- The release that the page links is the tag in landing_page/release.toml.
 """
 import json
 import re
@@ -16,11 +19,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import map_data  # noqa: E402
+import speed  # noqa: E402
 from colour import tokens  # noqa: E402
 from sections import SiteError  # noqa: E402
 
 COVERAGE = "docs/coverage.md"
-OUT = ("app/facts_data.blood", "app/map_data.blood", "target/facts.json")
+RELEASE = "landing_page/release.toml"
+OUT = ("app/facts_data.blood", "app/map_data.blood", "app/speed_data.blood", "target/facts.json")
 
 
 def _toml(root: Path, path: Path) -> dict:
@@ -106,23 +111,36 @@ def ported(root: Path) -> tuple[int, int, int]:
     return sum(one for one, _ in counts), sum(all_ for _, all_ in counts), len(counts)
 
 
+def release(root: Path) -> str:
+    """The tag of the release that the website links. It goes into addresses and into a shell."""
+    found = _toml(root, root / RELEASE)
+    tag = found.get("tag")
+    if found.keys() != {"tag"} or not isinstance(tag, str) or not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[A-Za-z0-9.]+)?", tag):
+        raise SiteError(f'{RELEASE}: it has one key, the tag of a release, as `tag = "v0.0.28-rust.1"`')
+    return tag
+
+
 def write(root: Path) -> None:
     site = root / "landing_page"
     for name in OUT:
         (site / name).unlink(missing_ok=True)
-    names, (passing, all_, translated) = crates(root), ported(root)
+    names, (passing, all_, translated), tag, speeds = crates(root), ported(root), release(root), speed.made(root)
     table, numbers = map_data.made(root / "features.toml")
     counts = {"crate_count": len(names), "tests_pass": passing, "tests_all": all_, "ported": translated}
     (site / OUT[0]).write_text("\n".join([
         "/// What the website counts: made from the repository by tools/facts.py, on each build.", "namespace bl_app", "",
-        f"pub const CRATES: [str; {len(names)}] = {json.dumps(names)}", *(f"pub const {name.upper()}: u32 = {count}u32" for name, count in counts.items())]) + "\n", encoding="utf-8")
+        f"pub const RELEASE: str = {json.dumps(tag)}", f"pub const CRATES: [str; {len(names)}] = {json.dumps(names)}", *(f"pub const {name.upper()}: u32 = {count}u32" for name, count in counts.items())]) + "\n", encoding="utf-8")
     (site / OUT[1]).write_text(table, encoding="utf-8")
-    (site / OUT[2]).parent.mkdir(exist_ok=True)
-    (site / OUT[2]).write_text(json.dumps({"crates": names, **counts, "map": numbers}, indent=1) + "\n", encoding="utf-8")
+    (site / OUT[2]).write_text(speed.blood(speeds), encoding="utf-8")
+    (site / OUT[3]).parent.mkdir(exist_ok=True)
+    (site / OUT[3]).write_text(json.dumps({"release": tag, "crates": names, **counts, "map": numbers, "speed": speeds}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
     try:
-        write(Path(__file__).resolve().parents[2])
+        if sys.argv[1:] == ["release"]:
+            print(release(Path(__file__).resolve().parents[2]))
+        else:
+            write(Path(__file__).resolve().parents[2])
     except SiteError as error:
-        sys.exit(f"{error}\nThe website counts what is in the repository: landing_page/tools/facts.py")
+        sys.exit(f"{error}\nThe website says what is in the repository: landing_page/tools/facts.py")

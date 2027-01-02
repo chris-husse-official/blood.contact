@@ -1,0 +1,2 @@
+# The release of the compiler that the website links: in the install commands, in the link to the archives, and for the build in pages.yml.
+tag = "v0.0.28-rust.1"

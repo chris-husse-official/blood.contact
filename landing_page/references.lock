@@ -374,6 +374,34 @@ v.aria_label(if s.present { "Omit crater" } else { "Include crater" })
 why = "The struct of Blood derives std.Serde and not a format, so the other formats take it too (e2e/formats tests TOML, YAML and MessagePack); crater is an Option that is left out when empty, which is the click."
 
 [[reference]]
+reference = "examples/start/commands.sh#install"
+used_in = ["landing_page/app/ex_hero.blood"]
+code = '''
+curl -fsSL https://github.com/chris-husse-official/blood-rustc/releases/download/$RELEASE/install.sh | sh
+'''
+text = '''
+v.strong { v => v.text("early.") }
+v.text(" this is a fork of the Blood compiler. it stands beside your official Blood and replaces nothing. it needs clang and lld.")
+
+v.text("linux")
+'''
+why = "It runs the install.sh of a release of blood-rustc, the fork, which installs for Linux x86_64 into ~/.blood-rust and so beside an official Blood in ~/.blood."
+
+[[reference]]
+reference = "examples/start/install.ps1#install"
+used_in = ["landing_page/app/ex_hero.blood"]
+code = '''
+irm https://github.com/chris-husse-official/blood-rustc/releases/download/$RELEASE/install.ps1 | iex
+'''
+text = '''
+v.strong { v => v.text("early.") }
+v.text(" this is a fork of the Blood compiler. it stands beside your official Blood and replaces nothing. it needs clang and lld.")
+
+v.text("windows")
+'''
+why = "irm and iex are PowerShell, and the install.ps1 of that release of the fork takes a folder of its own, Programs\\Blood-rust, so an official Blood stays as it is."
+
+[[reference]]
 reference = "rust/bridge/src/calls/given.rs#countdown"
 used_in = ["landing_page/builder/main.blood"]
 code = '''

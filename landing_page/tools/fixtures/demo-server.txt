@@ -1,0 +1,15 @@
+ok: built server.main -> /repo/target/e2e/server
+0: buy milk
+1: zażółć gęślą jaźń
+2 notes at the end
+load: 31.10 27.76 31.57, 16 threads
+/repo/target/e2e/server
+  POST /notes       3704 requests/s, half within 1073 us, 99 % within 16761 us
+  GET /             3957 requests/s, half within 179 us, 99 % within 24729 us
+  GET /notes/0      4854 requests/s, half within 512 us, 99 % within 16096 us
+  each took 4.8 us of the server itself and 12.8 us of the kernel
+/repo/conformance/target/release/examples/server
+  POST /notes       2574 requests/s, half within 1365 us, 99 % within 24882 us
+  GET /             7568 requests/s, half within 134 us, 99 % within 14259 us
+  GET /notes/0      4268 requests/s, half within 136 us, 99 % within 22455 us
+  each took 4.2 us of the server itself and 11.8 us of the kernel

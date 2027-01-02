@@ -19,7 +19,6 @@ It also looks for code that comes onto the page without a reference: in the site
 are. What may do so is in ALLOWED and COPIED, with the reason.
 """
 import difflib
-import fnmatch
 import hashlib
 import json
 import re
@@ -112,29 +111,29 @@ ALLOWED = (
     Allowed("landing_page/builder/main.blood", "the crates: facts.py takes their names from the suites that use them", (
         r'v.class("crates"); for name in bl_app.CRATES { v.li { v => v.text(name) } }',
     )),
-    # Typed by hand, until a reference or a file takes its place. The task is one of docs/superpowers/plans/2027-01-02-site-from-tested-code.md.
-    Allowed("landing_page/app/ex_bench_gpu.blood", "until Task 5: the names of what was measured come from speed.toml", (
-        r'10u64 => ("&self -> u64"',
-        r'11u64 => ("&mut self, Point"',
-        r'12u64 => ("&self -> &str"',
-        r'13u64 => ("Point, Point -> Point"',
-        r'22u64 => ("Vec<u32>, 16"',
-        r'23u64 => ("Vec<u32>, 10,000"',
-    )),
-    Allowed("landing_page/app/ex_hero.blood", "until Task 5: the install commands come from examples/start/commands.sh", (
-        r'hero_install_line("curl -fsSL ", "install.sh", " | sh", mut v)',
-        r'hero_install_line("irm ", "install.ps1", " | iex", mut v)',
-        r'if tab == 0u32 { "curl -fsSL $files/install.sh | sh" } else { "irm $files/install.ps1 | iex" }',
-    )),
 )
 
-# The files that the build copies to the site as they are, from the folders in COPIES.
+# The files that the build copies to the site as they are, from the folders in COPIES, each with the reason and the sha256 of what somebody has looked at.
 COPIES = ("public", "fonts")
+_FONT, _LICENCE = "a font", "the licence of a font, which has to be beside it"
 COPIED = {
-    "public/favicon.svg": "a picture: the icon of the site",
-    "public/footer-signature.svg": "a picture: the writing at the end of the page, which the CSS uses as a mask",
-    "fonts/*.woff2": "the fonts",
-    "fonts/*-OFL.txt": "the licences of the fonts, which have to be beside them",
+    "public/favicon.svg": ("a picture: the icon of the site", "f3c07d5f4c2eedd07aa36045e3a1398d02dee798e5f9ecff3469e44408f5ed15"),
+    "public/footer-signature.svg": ("a picture: the writing at the end of the page, which the CSS uses as a mask", "853b2719cc83040c948e0169e8bf95c8d295d7c1cbb933bd8f7965d5c7f41411"),
+    "fonts/OpenMono-OFL.txt": (_LICENCE, "f842517ba152835312c5c4a18f8dff43ee6aab39c847f2a99e757013c0cfd262"),
+    "fonts/anton-OFL.txt": (_LICENCE, "9267baca92b7a7ce9db6dd9e6cc32c9fe3ddf1ac96e421d5f87c5746b9089d6a"),
+    "fonts/anton.woff2": (_FONT, "23aab0b2692a0c89eb7997d3c7cf5bda41276d6cd4ab6cc0edc3edfcece32b09"),
+    "fonts/ibm-plex-mono-400.woff2": (_FONT, "c36f509c0a8f9f85f29cb44bc8701d8a9e0b14c499e77a884f789ead7093a7ac"),
+    "fonts/ibm-plex-mono-500.woff2": (_FONT, "311098be73eac339128f0b5a6e33d72645b6f87488541fdf467c402152d297fd"),
+    "fonts/ibm-plex-mono-OFL.txt": (_LICENCE, "d741e57d5f865e294df801f96b7b5161a88b211df65887e4358d271c9fc5fb4f"),
+    "fonts/openmono-bold-latin.woff2": (_FONT, "66d4eb5e42bed36390bf58640546427556231fe0aecc6fe6526770a52540d8d9"),
+    "fonts/openmono-bold-rest.woff2": (_FONT, "a8d6513ea33b92e94307f38b15f31cda3918673b046d8b09b87a53e5f47a602c"),
+    "fonts/openmono-brand-500.woff2": (_FONT, "c95e5e133d609325b871ecb3f3ea4e6b75b4d0745ec8acef848b5e39c92c20e8"),
+    "fonts/openmono-brand-700.woff2": (_FONT, "66370c71c9c336659076d706bc1d79477449427831b5f1018b1a65efe520892a"),
+    "fonts/openmono-cond-500.woff2": (_FONT, "4d11aa5b3788de665455bf31ac9b9a8e721519cd5f6b5fba9490bd767d43da25"),
+    "fonts/openmono-kinky-400.woff2": (_FONT, "b7ad50c46c347872f5389962cb62139b4ce1c13fb4cffed23060527bdef8582b"),
+    "fonts/openmono-kinky-400i.woff2": (_FONT, "a58bf282c11219c4c12b8146378a9ff775f49b9760dc4531b37a72fb1ab6314c"),
+    "fonts/openmono-regular-latin.woff2": (_FONT, "947447575289a4c3060fd5070f6e673ff9a8cc7f66ed63888a10b0acffc9084f"),
+    "fonts/openmono-regular-rest.woff2": (_FONT, "8c8997843092943c5d13e495066f4035f56a6407565c028a04b233b699b9738f"),
 }
 
 
@@ -424,6 +423,10 @@ IN_TEXT = [
 ]
 
 
+# What can stand behind a constant: the next item of the file.
+ITEMS = {"priv", "pub", "const", "fn", "struct", "enum", "linear", "type", "trait", "implement", "extend", "effect", "test", "comptime"}
+
+
 def _ways(said: list[tuple[str, str]]) -> Iterator[tuple[int, str]]:
     """The place among the tokens, and the way."""
     for i, (kind, word) in enumerate(said):
@@ -441,16 +444,18 @@ def _ways(said: list[tuple[str, str]]) -> Iterator[tuple[int, str]]:
 
 def copied(root: Path) -> Iterator[str]:
     """The files that go to the site as they are."""
-    site, used = root / "landing_page", set()
-    for path in sorted(path for folder in COPIES for path in (site / folder).rglob("*") if not path.is_dir()):
+    site = root / "landing_page"
+    files = sorted(path for folder in COPIES for path in (site / folder).rglob("*") if not path.is_dir())
+    for path in files:
         file = str(path.relative_to(site))
-        fits = [pattern for pattern in COPIED if fnmatch.fnmatchcase(file, pattern)]
-        used.update(fits)
-        if not fits:
+        if file not in COPIED:
             yield (f"landing_page/{file}: the build copies this to the site, and nobody has said what it is.\n"
                    "    Code comes onto the page by reference only: landing_page/app/code.blood. If it has none, COPIED in landing_page/tools/lock.py takes the file with the reason.")
-    for pattern in COPIED.keys() - used:
-        yield f"landing_page/tools/lock.py: COPIED has `{pattern}`, which is not there any more. Take it out."
+        elif (now := hashlib.sha256(path.read_bytes()).hexdigest()) != COPIED[file][1]:
+            yield (f"landing_page/{file}: the build copies this to the site, and it is another file than the one that was allowed as {COPIED[file][0]}.\n"
+                   f"    Look at it. If there is no code in it, this is its sha256 for COPIED in landing_page/tools/lock.py:\n        {now}")
+    for file in sorted(COPIED.keys() - {str(path.relative_to(site)) for path in files}):
+        yield f"landing_page/tools/lock.py: COPIED has `{file}`, which is not there any more. Take it out."
 
 
 TEXT_OF_CSS = re.compile(r"""(?<![\w-])content\s*:\s*((?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^;}"'])*)""", re.S)
@@ -473,8 +478,8 @@ def around(root: Path) -> Iterator[str]:
     used: set[tuple[Allowed, str]] = set()
     for path in site_files(root):
         file, text = str(path.relative_to(root)), path.read_text(encoding="utf-8")
-        # The feature map is made from features.toml on each build.
-        if file == "landing_page/app/map_data.blood":
+        # Made on each build: the feature map from features.toml, and the speeds from speed.toml, where speed.py says which names a row can have.
+        if file in ("landing_page/app/map_data.blood", "landing_page/app/speed_data.blood"):
             continue
         found = [token for token in tokens(text, "blood") if token[0] != "comment"]
         said = [(kind, text[begin:end]) for kind, begin, end in found]
@@ -485,6 +490,10 @@ def around(root: Path) -> Iterator[str]:
                 yield f"{file}: ALLOWED in landing_page/tools/lock.py has the constant `{name}`, which has to be here once, as `const {name}: str = \"...\"`."
                 continue
             free.add(at[0] + 5)
+            behind = at[0] + 6
+            if behind < len(said) and said[behind][1] not in ITEMS and said[behind][0] != "attribute":
+                yield (f"{file}:{text.count(chr(10), 0, found[at[0]][1]) + 1}: the constant `{name}` goes onto the page as raw HTML, and only its first literal is looked at.\n"
+                       f"    It is one literal with nothing behind it, and here stands `{_short(said[behind][1])}`.")
             if (now := hash_of(said[at[0] + 5][1])) != value:
                 yield (f"{file}:{text.count(chr(10), 0, found[at[0]][1]) + 1}: the constant `{name}` goes onto the page as raw HTML, and its value is not the one that was allowed.\n"
                        f"    Read it. If there is no code in it, this is its hash for ALLOWED in landing_page/tools/lock.py:\n        {now}")

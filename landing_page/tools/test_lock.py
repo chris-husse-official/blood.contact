@@ -291,10 +291,17 @@ class AroundIt(Site):
         line, use = 'const LOGO: str = "<svg>a.b(c)</svg>"\n', "v.raw_html(web.SafeHtml.raw_trusted(LOGO.clone()))"
         allowed = lock.Allowed(PAGE, "the logo", (use,), (("LOGO", lock.hash_of('"<svg>a.b(c)</svg>"')),))
         with mock.patch.object(lock, "ALLOWED", (allowed,)):
-            self.file(PAGE, USE + line + use)
+            self.file(PAGE, USE + use + "\n" + line)
             self.run_("check")
             self.file(PAGE, USE + line.replace("a.b(c)", "abc") + use)
             self.fails(f"{PAGE}:5:", "`LOGO`", lock.hash_of('"<svg>abc</svg>"'))
+            # What is put behind the literal would be on the page too.
+            for more in [' + "let a = f(x)"', ' + CODE', '.replace("a", "b")', '; + "a"']:
+                self.file(PAGE, USE + line.rstrip("\n") + more + "\n" + use)
+                self.fails(f"{PAGE}:5:", "`LOGO`", "nothing behind it")
+            for after in ["", "\n/// A comment.\npriv const A: u32 = 1u32", "\n@test\nfn a() {}"]:
+                self.file(PAGE, USE + use + "\n" + line.rstrip("\n") + after)
+                self.run_("check")
             for wrong in [use, "const LOGO: str = other()\n" + use, line + line + use]:
                 self.file(PAGE, USE + wrong)
                 self.fails("`LOGO`", "once")
@@ -304,8 +311,10 @@ class AroundIt(Site):
             with self.subTest(name):
                 path = self.file(f"landing_page/{name}", "a")
                 self.fails(f"landing_page/{name}: ", "COPIED")
-                with mock.patch.object(lock, "COPIED", {name: "a picture"}):
+                with mock.patch.object(lock, "COPIED", {name: ("a picture", lock.hash_of("a"))}):
                     self.run_("check")
+                    path.write_text("b")
+                    self.fails(f"landing_page/{name}: ", "COPIED", lock.hash_of("b"))
                     path.unlink()
                     self.fails("COPIED", name, "is not there any more")
 
@@ -326,8 +335,9 @@ class TheSite(unittest.TestCase):
     def test_each_permission_has_a_reason(self):
         for allowed in lock.ALLOWED:
             self.assertTrue(allowed.reason.strip() and allowed.texts)
-        for reason in lock.COPIED.values():
+        for file, (reason, value) in lock.COPIED.items():
             self.assertTrue(reason.strip())
+            self.assertRegex(value, r"\A[0-9a-f]{64}\Z", file)
 
 
 if __name__ == "__main__":

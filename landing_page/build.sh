@@ -14,7 +14,7 @@ mkdir -p target
 python3 -I tools/site_data.py "$root"
 # Nor is anything built with code that nobody has read with the text beside it, or that came onto the page another way.
 python3 -I tools/lock.py check
-# The crates, the counts of tests and the feature map come from the repository.
+# The crates, the counts of tests, the feature map, the speeds and the linked release come from the repository.
 python3 -I tools/facts.py
 cat css/*.css > target/site.css
 

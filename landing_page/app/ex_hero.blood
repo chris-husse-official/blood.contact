@@ -729,8 +729,11 @@ priv fn hero_lead(mut v: web.View<HeroMsg>) {
 priv fn hero_warning(mut v: web.View<HeroMsg>) {
     v.p { v =>
         v.class("hero-warning")
+        // beside: examples/start/commands.sh#install
+        // beside: examples/start/install.ps1#install
         v.strong { v => v.text("early.") }
         v.text(" this is a fork of the Blood compiler. it stands beside your official Blood and replaces nothing. it needs clang and lld.")
+        // beside: end
     }
 }
 
@@ -752,7 +755,9 @@ priv fn hero_install(s: HeroState, mut v: web.View<HeroMsg>) {
                     if agent_on { v.attr("data-current", "") }
                     v.style_attr(s.spot.tab_style(0u32, s.tab))
                     v.on_click(.Tab(0u32))
+                    // beside: examples/start/commands.sh#install
                     v.text("linux")
+                    // beside: end
                 }
                 v.button { v =>
                     v.attr("role", "tab")
@@ -761,7 +766,9 @@ priv fn hero_install(s: HeroState, mut v: web.View<HeroMsg>) {
                     if !agent_on { v.attr("data-current", "") }
                     v.style_attr(s.spot.tab_style(1u32, s.tab))
                     v.on_click(.Tab(1u32))
+                    // beside: examples/start/install.ps1#install
                     v.text("windows")
+                    // beside: end
                 }
                 s.spot.draw_anchor(mut v)
             }
@@ -800,9 +807,9 @@ priv fn hero_command(s: HeroState, idx: u32, mut v: web.View<HeroMsg>) {
             v.class("start-lines")
             v.text("\n")
             if is_agent {
-                hero_install_line("curl -fsSL ", "install.sh", " | sh", mut v)
+                hero_install_line(hero_cmd_text(idx), code_str("examples/start/commands.sh#install", "url"), mut v)
             } else {
-                hero_install_line("irm ", "install.ps1", " | iex", mut v)
+                hero_install_line(hero_cmd_text(idx), code_str("examples/start/install.ps1#install", "url"), mut v)
             }
         }
         if is_agent {
@@ -813,16 +820,22 @@ priv fn hero_command(s: HeroState, idx: u32, mut v: web.View<HeroMsg>) {
     }
 }
 
-/// The release of the compiler that this page was tested with. pages.yml builds with it.
-priv const HERO_RELEASE: str = "v0.0.28-rust.1"
-
-priv fn hero_install_line(get: str, file: str, run: str, mut v: web.View<HeroMsg>) {
+/// The command, with its address in the colour of a link. On a narrow screen the address breaks behind these parts of it.
+priv fn hero_install_line(command: str, url: str, mut v: web.View<HeroMsg>) {
+    let (before, run) = code_cut(command, url)
+    let rest = url.clone()
     v.span { v =>
         v.class("start-line")
-        v.text(get)
+        v.text(before[0u64..before.len() - url.len()].clone())
         v.span { v =>
             v.class("start-url")
-            v.text("https://github.com/"); v.wbr(); v.text("chris-husse-official/blood-rustc/"); v.wbr(); v.text("releases/download/"); v.wbr(); v.text(HERO_RELEASE.clone()); v.text("/"); v.wbr(); v.text(file)
+            for end in ["github.com/", "blood-rustc/", "download/", "/"] {
+                let (part, after) = code_cut(rest, end)
+                v.text(part)
+                v.wbr()
+                rest = after
+            }
+            v.text(rest)
         }
         v.text(run)
     }
@@ -832,15 +845,14 @@ priv fn hero_actions(_s: HeroState, mut v: web.View<HeroMsg>) {
     v.div { v =>
         v.class("start-actions")
         v.a("feature-map.html") { v => v.class("start-discord"); v.text("the feature map") }
-        for (label, url) in [("archives ", "https://github.com/chris-husse-official/blood-rustc/releases/tag/${HERO_RELEASE}"), ("the Blood language ", "https://blood-lang.org/")] {
+        for (label, url) in [("archives ", "https://github.com/chris-husse-official/blood-rustc/releases/tag/${RELEASE}"), ("the Blood language ", "https://blood-lang.org/")] {
             v.a(url) { v => v.class("start-discord"); v.text(label); hero_out_arrow(mut v) }
         }
     }
 }
 
 priv fn hero_cmd_text(tab: u32) -> str {
-    let files = "https://github.com/chris-husse-official/blood-rustc/releases/download/${HERO_RELEASE}"
-    if tab == 0u32 { "curl -fsSL $files/install.sh | sh" } else { "irm $files/install.ps1 | iex" }
+    if tab == 0u32 { code_str("examples/start/commands.sh#install", "") } else { code_str("examples/start/install.ps1#install", "") }
 }
 
 priv fn hero_pointer(s: HeroState, value: str) -> (f32, f32, f32, f32) {

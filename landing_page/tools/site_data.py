@@ -7,6 +7,7 @@
     code_word("rust/bridge/src/geom.rs#area", "result", "from", mut v)       the same in an element for code, which has the class `from`
 
 Sections can be in any file of `examples/` and `rust/`. A whole file is one of `examples/<project>/expected/`, as all of these are compared.
+In a shell file `$RELEASE` stands for the release that the website links, and the page has its tag there: landing_page/release.toml.
 Each part that a use names has to be there, and each part that is there has to be named by a use of its section. The first arguments are literals, as nobody can see here what anything else would be.
 """
 import re
@@ -17,6 +18,7 @@ from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from colour import language_of, piece, rows, tokens  # noqa: E402
+from facts import release  # noqa: E402
 from sections import SiteError, Section, sections  # noqa: E402
 
 # How many literals each takes.
@@ -97,6 +99,14 @@ def looked_up(root: Path, function: str, reference: str, part: str) -> tuple[str
     return section.lines[at][begin:end] if function in ("code_str", "code_word") else piece(section.lines, language, section.parts[part]), section
 
 
+def _released(root: Path, reference: str, text: str) -> str:
+    """With the tag for `$RELEASE`. Only what the page gets: the lock keeps what the file has, so a new release opens nothing."""
+    variable = re.compile(r"\$RELEASE\b")
+    if language_of(Path(reference.partition("#")[0])) != "sh" or not variable.search(text):
+        return text
+    return variable.sub(release(root), text)
+
+
 def site_files(root: Path) -> list[Path]:
     """The site's own sources, without what this writes and the crate of the live panel."""
     site = root / "landing_page"
@@ -117,7 +127,8 @@ def read(root: Path) -> tuple[dict[str, dict[tuple[str, str], str]], dict[str, S
                 continue
             reference, part = (literals + [""])[:2]
             try:
-                known[function][reference, part], section = looked_up(root, function, reference, part)
+                answer, section = looked_up(root, function, reference, part)
+                known[function][reference, part] = _released(root, reference, answer)
             except SiteError as error:
                 wrong.append(f"{str(error).removeprefix(f'{root}/')}{_used(file, line, call)}")
                 continue

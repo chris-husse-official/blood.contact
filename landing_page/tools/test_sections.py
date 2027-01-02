@@ -165,6 +165,24 @@ class Site(Case):
         self.assertNotIn("site-part", data)
         self.assertEqual(data, self.data())
 
+    def test_the_linked_release(self):
+        """The page has the tag where the file has `$RELEASE`. What is accepted is the file's own words."""
+        at = "examples/one/commands.sh#install"
+        self.file("examples/one/commands.sh", '# site: install\ncurl "https://a/$RELEASE/b" $RELEASES | sh # site-part: url "https://a/$RELEASE/b"\n# site: end\n')
+        self.page(f'code_str("{at}", "")\ncode_str("{at}", "url")\ncode_rows("{at}", "url", mut v)')
+        self.refused("landing_page/release.toml", "landing_page/app/page.blood:2")
+        self.file("landing_page/release.toml", 'tag = "v1.2.3-rust.4"\n')
+        data = self.data()
+        self.assertIn('return "https://a/v1.2.3-rust.4/b"', data)
+        self.assertEqual(data.count("v1.2.3-rust.4"), 3)
+        self.assertEqual(data.count("$$RELEASES"), 2)
+        self.assertNotIn("$$RELEASE/", data)
+        self.assertEqual(site_data.read(self.root)[1][at].code, 'curl "https://a/$RELEASE/b" $RELEASES | sh')
+        # In other languages it is code like any other.
+        self.file("examples/one/src/main.blood", '// site: call\nlet a = "$RELEASE"\n// site: end\n')
+        self.page('code_str("examples/one/src/main.blood#call", "")')
+        self.assertIn('$$RELEASE', self.data())
+
     def test_every_byte_comes_back(self):
         self.file("examples/one/src/hard.blood", "// site: hard\n" + "\n".join(HARD) + "\n// site: end\n")
         self.page('code_rows("examples/one/src/hard.blood#hard", "", mut v)\ncode_str("examples/one/src/hard.blood#hard", "")')
