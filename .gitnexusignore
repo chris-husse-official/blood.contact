@@ -1,0 +1,7 @@
+# What the GitNexus graph leaves out, by kind.
+
+# Recorded data
+tests/imports/*/data/
+tests/imports/*/missing/
+*.tests
+**/messages.txt

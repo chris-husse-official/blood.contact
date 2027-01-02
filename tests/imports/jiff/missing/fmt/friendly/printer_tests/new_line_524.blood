@@ -1,0 +1,15 @@
+// missing: impl_arg.read_write
+namespace jiff_tests.fmt.friendly
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::new (line 524)" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+
+        let span = jiff_tests.span().years(1).months(2)
+        let buf: Vec<u8> = []
+        // Writing to a `Vec<u8>` never fails (aside from OOM).
+        jiff_tests.ok(printer.print_span(span, mut buf))?
+        assert buf.view_of() == b"1y 2mo"
+    }
+}

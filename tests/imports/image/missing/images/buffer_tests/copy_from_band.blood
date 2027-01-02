@@ -1,0 +1,23 @@
+// missing: generics.rust_type
+namespace image_tests.images
+
+// Differs: `from_raw` with the bytes of all pixels for `from_fn`, and one comparison of all rows for `chunks_exact`, `skip` and `take`.
+test "images::buffer::test::copy_from_band" { provide { image.Rust } {
+    let bytes: Vec<u8> = []
+    for y in 0..8u8 {
+        for x in 0..16u8 {
+            bytes.push(x)
+            bytes.push(y)
+            bytes.push(0)
+        }
+    }
+    let assert .Some(source) = image.RgbImage.from_raw(16, 8, bytes)
+    defer source.release()
+    let target = image.RgbImage.new(16, 16)
+    defer target.release()
+
+    image_tests.ok(target.copy_from(source, 0, 4))?
+
+    // The 8 rows of 48 samples, after 4 others.
+    assert source.as_raw() == target.as_raw()[4 * 48..12 * 48]
+} }

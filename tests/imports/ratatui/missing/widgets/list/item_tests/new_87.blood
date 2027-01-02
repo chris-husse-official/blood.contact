@@ -1,0 +1,7 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets.list
+
+test "ratatui-widgets/src/list/item.rs - list::item::ListItem<'a>::new (line 87)" { provide { ratatui.Rust } {
+    let item = ratatui.widgets.ListItem.new("Item 1")
+    item.release()
+} }

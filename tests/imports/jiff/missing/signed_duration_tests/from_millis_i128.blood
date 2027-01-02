@@ -1,0 +1,19 @@
+// missing: type.int.i128
+namespace jiff_tests
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::from_millis_i128 (line 544)" { provide { jiff.Rust } {
+    let a = jiff.SignedDuration.from_millis_i128(12_456)
+    assert a.as_secs() == 12
+    assert a.subsec_millis() == 456
+
+    let b = jiff.SignedDuration.from_millis_i128(-12_456)
+    assert b.as_secs() == -12
+    assert b.subsec_millis() == -456
+
+    // This input is bigger than what 64-bits can fit,
+    // and so demonstrates its utility in a case when
+    // `SignedDuration::from_nanos` cannot be used.
+    let c = jiff.SignedDuration.from_millis_i128(1_208_925_819_614_629_174)
+    assert c.as_secs() == 1_208_925_819_614_629
+    assert c.subsec_millis() == 174
+} }

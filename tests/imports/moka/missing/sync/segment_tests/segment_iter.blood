@@ -1,0 +1,26 @@
+// missing: type.std.arc.value
+namespace moka_tests.sync
+
+// Differs: an entry may be idle for an hour and not for ten seconds, so no result depends on the speed of the machine.
+test "sync::segment::tests::test_iter" { provide { moka.Rust } {
+    let num_keys: u64 = 50
+
+    let cache = moka.sync.SegmentedCache.builder<u64, str>(4)
+        .max_capacity(100)
+        .time_to_idle(std.time.seconds(3600))
+        .build()
+    defer cache.release()
+
+    for key in 0..num_keys { cache.insert(key, "val: $key") }
+
+    let key_set: Set<u64> = Set.new()
+    let entries = cache.into_iter()
+    defer entries.release()
+    while entries.next() is .Some((key, value)) {
+        assert value == "val: $key"
+        let _ = key_set.insert(key)
+    }
+
+    // Ensure there are no missing or duplicate keys in the iteration.
+    assert key_set.len() == num_keys
+} }

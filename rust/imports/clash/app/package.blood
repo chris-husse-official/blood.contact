@@ -1,0 +1,1 @@
+Package { name: "app", src: "src", ffi: Ffi { rust: Rust { crates: [Crate { name: "front", version: "0.2" }] } } }

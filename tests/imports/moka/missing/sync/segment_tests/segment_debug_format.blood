@@ -1,0 +1,17 @@
+// missing: trait.debug
+namespace moka_tests.sync
+
+test "sync::segment::tests::test_debug_format" { provide { moka.Rust } {
+    let cache = moka.sync.SegmentedCache.new<u32, str>(10, 4)
+    defer cache.release()
+    cache.insert('a', "alice")
+    cache.insert('b', "bob")
+    cache.insert('c', "cindy")
+
+    let debug_str = cache.to_debug()
+    assert debug_str.starts_with("{")
+    assert debug_str.contains("'a': \"alice\"")
+    assert debug_str.contains("'b': \"bob\"")
+    assert debug_str.contains("'c': \"cindy\"")
+    assert debug_str.ends_with("}")
+} }

@@ -1,0 +1,655 @@
+namespace url_tests
+
+/// `is_err()` of a result with a URL in it, which is an object.
+pub fn lib_is_err<E>(move result: std.Result<url.Url, E>) -> bool needs { url.Rust } {
+    match move result {
+        .Ok(u) => {
+            u.release()
+            false
+        }
+        .Err(_) => true
+    }
+}
+
+/// `url.path_segments_mut().is_err()`.
+pub fn lib_no_segments(mut u: url.Url) -> bool needs { url.Rust } {
+    match u.path_segments_mut() {
+        .Ok(segments) => {
+            segments.release()
+            false
+        }
+        .Err(_) => true
+    }
+}
+
+/// The parts of an `Origin::Tuple` whose host is a `Host::Domain`.
+priv fn lib_domain_origin(move origin: url.Origin) -> Option<(str, str, u16)> needs { url.Rust } {
+    match origin.variant() {
+        .Opaque(opaque) => {
+            opaque.release()
+            .None
+        }
+        .Tuple(scheme, host, port) => match host.variant() {
+            .Domain(domain) => .Some((scheme, domain, port))
+            .Ipv4(_) => .None
+            .Ipv6(_) => .None
+        }
+    }
+}
+
+test "src/lib.rs - (line 18)" { provide { url.Rust } {
+    assert url_tests.err_of(try url.Url.parse("http://[:::1]"), { move x => x.release() })? == .InvalidIpv6Address
+} }
+
+test "src/lib.rs - (line 96)" { provide { url.Rust } {
+    assert url_tests.err_of(try url.Url.parse("../main.css"), { move x => x.release() })? == .RelativeUrlWithoutBase
+} }
+
+test "src/lib.rs - (line 104)" { provide { url.Rust } {
+    let this_document = url.Url.parse("http://servo.github.io/rust-url/url/index.html")?
+    defer this_document.release()
+    let css_url = this_document.join("../main.css")?
+    defer css_url.release()
+    assert css_url.as_str() == "http://servo.github.io/rust-url/main.css"
+} }
+
+test "src/lib.rs - Url::parse (line 322)" { provide { url.Rust } {
+    let u = url.Url.parse("https://example.net")?
+    u.release()
+} }
+
+test "src/lib.rs - Url::join (line 427)" { provide { url.Rust } {
+    // Base without a trailing slash
+    let base = url.Url.parse("https://example.net/a/b.html")?
+    defer base.release()
+    let u = base.join("c.png")?
+    defer u.release()
+    assert u.as_str() == "https://example.net/a/c.png"
+
+    // Base with a trailing slash
+    let base = url.Url.parse("https://example.net/a/b/")?
+    defer base.release()
+    let u = base.join("c.png")?
+    defer u.release()
+    assert u.as_str() == "https://example.net/a/b/c.png"
+
+    // Input as scheme relative special URL
+    let base = url.Url.parse("https://alice.com/a")?
+    defer base.release()
+    let u = base.join("//eve.com/b")?
+    defer u.release()
+    assert u.as_str() == "https://eve.com/b"
+
+    // Input as base url relative special URL
+    let base = url.Url.parse("https://alice.com/a")?
+    defer base.release()
+    let u = base.join("/v1/meta")?
+    defer u.release()
+    assert u.as_str() == "https://alice.com/v1/meta"
+
+    // Input as absolute URL
+    let base = url.Url.parse("https://alice.com/a")?
+    defer base.release()
+    let u = base.join("http://eve.com/b")?
+    defer u.release()
+    assert u.as_str() == "http://eve.com/b"
+} }
+
+test "src/lib.rs - Url::make_relative (line 480)" { provide { url.Rust } {
+    let base = url.Url.parse("https://example.net/a/b.html")?
+    defer base.release()
+    let u = url.Url.parse("https://example.net/a/c.png")?
+    defer u.release()
+    let relative = base.make_relative(u)
+    assert relative == .Some("c.png")
+
+    let base = url.Url.parse("https://example.net/a/b/")?
+    defer base.release()
+    let u = url.Url.parse("https://example.net/a/b/c.png")?
+    defer u.release()
+    let relative = base.make_relative(u)
+    assert relative == .Some("c.png")
+
+    let base = url.Url.parse("https://example.net/a/b/")?
+    defer base.release()
+    let u = url.Url.parse("https://example.net/a/d/c.png")?
+    defer u.release()
+    let relative = base.make_relative(u)
+    assert relative == .Some("../d/c.png")
+
+    let base = url.Url.parse("https://example.net/a/b.html?c=d")?
+    defer base.release()
+    let u = url.Url.parse("https://example.net/a/b.html?e=f")?
+    defer u.release()
+    let relative = base.make_relative(u)
+    assert relative == .Some("?e=f")
+} }
+
+test "src/lib.rs - Url::options (line 612)" { provide { url.Rust } {
+    let options = url.Url.options()
+    let api = url.Url.parse("https://api.example.com")?
+    defer api.release()
+    let base_url = options.base_url(.Some(api.as_ref()))
+    let version_url = base_url.parse("version.json")?
+    defer version_url.release()
+    assert version_url.as_str() == "https://api.example.com/version.json"
+} }
+
+test "src/lib.rs - Url::as_str (line 639)" { provide { url.Rust } {
+    let url_str = "https://example.net/"
+    let u = url.Url.parse(url_str)?
+    defer u.release()
+    assert u.as_str() == url_str
+} }
+
+// Differs: `Origin::Tuple(..)` and `Host::Domain(..)` are taken apart with `variant`, and their parts compared. Blood can't make one.
+test "src/lib.rs - Url::origin (line 819)" { provide { url.Rust } {
+    let u = url.Url.parse("ftp://example.com/foo")?
+    defer u.release()
+    assert lib_domain_origin(u.origin()) == .Some(("ftp", "example.com", 21u16))
+} }
+
+// Differs: `Origin::Tuple(..)` and `Host::Domain(..)` are taken apart with `variant`, and their parts compared. Blood can't make one.
+test "src/lib.rs - Url::origin (line 836)" { provide { url.Rust } {
+    let u = url.Url.parse("blob:https://example.com/foo")?
+    defer u.release()
+    assert lib_domain_origin(u.origin()) == .Some(("https", "example.com", 443u16))
+} }
+
+test "src/lib.rs - Url::origin (line 853)" { provide { url.Rust } {
+    let u = url.Url.parse("file:///tmp/foo")?
+    defer u.release()
+    let origin = u.origin()
+    defer origin.release()
+    assert !origin.is_tuple()
+
+    let other_url = url.Url.parse("file:///tmp/foo")?
+    defer other_url.release()
+    let again = u.origin()
+    defer again.release()
+    let other = other_url.origin()
+    defer other.release()
+    assert again.ne(other)
+} }
+
+test "src/lib.rs - Url::origin (line 870)" { provide { url.Rust } {
+    let u = url.Url.parse("foo:bar")?
+    defer u.release()
+    let origin = u.origin()
+    defer origin.release()
+    assert !origin.is_tuple()
+} }
+
+test "src/lib.rs - Url::scheme (line 890)" { provide { url.Rust } {
+    let u = url.Url.parse("file:///tmp/foo")?
+    defer u.release()
+    assert u.scheme() == "file"
+} }
+
+test "src/lib.rs - Url::is_special (line 910)" { provide { url.Rust } {
+    let http = url.Url.parse("http:///tmp/foo")?
+    defer http.release()
+    assert http.is_special()
+    let file = url.Url.parse("file:///tmp/foo")?
+    defer file.release()
+    assert file.is_special()
+    let moz = url.Url.parse("moz:///tmp/foo")?
+    defer moz.release()
+    assert !moz.is_special()
+} }
+
+test "src/lib.rs - Url::has_authority (line 937)" { provide { url.Rust } {
+    let u = url.Url.parse("ftp://rms@example.com")?
+    defer u.release()
+    assert u.has_authority()
+
+    let u = url.Url.parse("unix:/run/foo.socket")?
+    defer u.release()
+    assert !u.has_authority()
+
+    let u = url.Url.parse("data:text/plain,Stuff")?
+    defer u.release()
+    assert !u.has_authority()
+} }
+
+test "src/lib.rs - Url::authority (line 973)" { provide { url.Rust } {
+    let u = url.Url.parse("unix:/run/foo.socket")?
+    defer u.release()
+    assert u.authority() == ""
+    let u = url.Url.parse("file:///tmp/foo")?
+    defer u.release()
+    assert u.authority() == ""
+    let u = url.Url.parse("https://user:password@example.com/tmp/foo")?
+    defer u.release()
+    assert u.authority() == "user:password@example.com"
+    let u = url.Url.parse("irc://àlex.рф.example.com:6667/foo")?
+    defer u.release()
+    assert u.authority() == "%C3%A0lex.%D1%80%D1%84.example.com:6667"
+    let u = url.Url.parse("http://àlex.рф.example.com:80/foo")?
+    defer u.release()
+    assert u.authority() == "xn--lex-8ka.xn--p1ai.example.com"
+} }
+
+test "src/lib.rs - Url::cannot_be_a_base (line 1009)" { provide { url.Rust } {
+    let u = url.Url.parse("ftp://rms@example.com")?
+    defer u.release()
+    assert !u.cannot_be_a_base()
+
+    let u = url.Url.parse("unix:/run/foo.socket")?
+    defer u.release()
+    assert !u.cannot_be_a_base()
+
+    let u = url.Url.parse("data:text/plain,Stuff")?
+    defer u.release()
+    assert u.cannot_be_a_base()
+} }
+
+test "src/lib.rs - Url::username (line 1036)" { provide { url.Rust } {
+    let u = url.Url.parse("ftp://rms@example.com")?
+    defer u.release()
+    assert u.username() == "rms"
+
+    let u = url.Url.parse("ftp://:secret123@example.com")?
+    defer u.release()
+    assert u.username() == ""
+
+    let u = url.Url.parse("https://example.com")?
+    defer u.release()
+    assert u.username() == ""
+} }
+
+test "src/lib.rs - Url::password (line 1066)" { provide { url.Rust } {
+    let u = url.Url.parse("ftp://rms:secret123@example.com")?
+    defer u.release()
+    assert u.password() is .Some("secret123")
+
+    let u = url.Url.parse("ftp://:secret123@example.com")?
+    defer u.release()
+    assert u.password() is .Some("secret123")
+
+    let u = url.Url.parse("ftp://rms@example.com")?
+    defer u.release()
+    assert u.password() is .None
+
+    let u = url.Url.parse("https://example.com")?
+    defer u.release()
+    assert u.password() is .None
+} }
+
+test "src/lib.rs - Url::has_host (line 1104)" { provide { url.Rust } {
+    let u = url.Url.parse("ftp://rms@example.com")?
+    defer u.release()
+    assert u.has_host()
+
+    let u = url.Url.parse("unix:/run/foo.socket")?
+    defer u.release()
+    assert !u.has_host()
+
+    let u = url.Url.parse("data:text/plain,Stuff")?
+    defer u.release()
+    assert !u.has_host()
+} }
+
+test "src/lib.rs - Url::host_str (line 1138)" { provide { url.Rust } {
+    let u = url.Url.parse("https://127.0.0.1/index.html")?
+    defer u.release()
+    assert u.host_str() is .Some("127.0.0.1")
+
+    let u = url.Url.parse("https://subdomain.example.com")?
+    defer u.release()
+    assert u.host_str() is .Some("subdomain.example.com")
+
+    let u = url.Url.parse("ftp://rms@example.com")?
+    defer u.release()
+    assert u.host_str() is .Some("example.com")
+
+    let u = url.Url.parse("unix:/run/foo.socket")?
+    defer u.release()
+    assert u.host_str() is .None
+
+    let u = url.Url.parse("data:text/plain,Stuff")?
+    defer u.release()
+    assert u.host_str() is .None
+} }
+
+test "src/lib.rs - Url::domain (line 1215)" { provide { url.Rust } {
+    let u = url.Url.parse("https://127.0.0.1/")?
+    defer u.release()
+    assert u.domain() is .None
+
+    let u = url.Url.parse("mailto:rms@example.net")?
+    defer u.release()
+    assert u.domain() is .None
+
+    let u = url.Url.parse("https://example.com/")?
+    defer u.release()
+    assert u.domain() is .Some("example.com")
+
+    let u = url.Url.parse("https://subdomain.example.com/")?
+    defer u.release()
+    assert u.domain() is .Some("subdomain.example.com")
+} }
+
+test "src/lib.rs - Url::port (line 1250)" { provide { url.Rust } {
+    let u = url.Url.parse("https://example.com")?
+    defer u.release()
+    assert u.port() is .None
+
+    let u = url.Url.parse("https://example.com:443/")?
+    defer u.release()
+    assert u.port() is .None
+
+    let u = url.Url.parse("ssh://example.com:22")?
+    defer u.release()
+    assert u.port() is .Some(22u16)
+} }
+
+test "src/lib.rs - Url::port_or_known_default (line 1282)" { provide { url.Rust } {
+    let u = url.Url.parse("foo://example.com")?
+    defer u.release()
+    assert u.port_or_known_default() is .None
+
+    let u = url.Url.parse("foo://example.com:1456")?
+    defer u.release()
+    assert u.port_or_known_default() is .Some(1456u16)
+
+    let u = url.Url.parse("https://example.com")?
+    defer u.release()
+    assert u.port_or_known_default() is .Some(443u16)
+} }
+
+test "src/lib.rs - Url::path (line 1374)" { provide { url.Rust } {
+    let u = url.Url.parse("https://example.com/api/versions?page=2")?
+    defer u.release()
+    assert u.path() == "/api/versions"
+
+    let u = url.Url.parse("https://example.com")?
+    defer u.release()
+    assert u.path() == "/"
+
+    let u = url.Url.parse("https://example.com/countries/việt nam")?
+    defer u.release()
+    assert u.path() == "/countries/vi%E1%BB%87t%20nam"
+} }
+
+test "src/lib.rs - Url::query (line 1450)" { provide { url.Rust } {
+    let u = url.Url.parse("https://example.com/products?page=2")?
+    defer u.release()
+    assert u.query() is .Some("page=2")
+
+    let u = url.Url.parse("https://example.com/products")?
+    defer u.release()
+    assert u.query() is .None
+
+    let u = url.Url.parse("https://example.com/?country=español")?
+    defer u.release()
+    assert u.query() is .Some("country=espa%C3%B1ol")
+} }
+
+test "src/lib.rs - Url::fragment (line 1528)" { provide { url.Rust } {
+    let u = url.Url.parse("https://example.com/data.csv#row=4")?
+    defer u.release()
+    assert u.fragment() is .Some("row=4")
+
+    let u = url.Url.parse("https://example.com/data.csv#cell=4,1-6,2")?
+    defer u.release()
+    assert u.fragment() is .Some("cell=4,1-6,2")
+} }
+
+test "src/lib.rs - Url::set_fragment (line 1562)" { provide { url.Rust } {
+    let u = url.Url.parse("https://example.com/data.csv")?
+    defer u.release()
+    assert u.as_str() == "https://example.com/data.csv"
+
+    u.set_fragment(.Some("cell=4,1-6,2"))
+    assert u.as_str() == "https://example.com/data.csv#cell=4,1-6,2"
+    assert u.fragment() is .Some("cell=4,1-6,2")
+
+    u.set_fragment(.None)
+    assert u.as_str() == "https://example.com/data.csv"
+    assert u.fragment() is .None
+} }
+
+test "src/lib.rs - Url::set_query (line 1621)" { provide { url.Rust } {
+    let u = url.Url.parse("https://example.com/products")?
+    defer u.release()
+    assert u.as_str() == "https://example.com/products"
+
+    u.set_query(.Some("page=2"))
+    assert u.as_str() == "https://example.com/products?page=2"
+    assert u.query() is .Some("page=2")
+} }
+
+test "src/lib.rs - Url::set_path (line 1735)" { provide { url.Rust } {
+    let u = url.Url.parse("https://example.com")?
+    defer u.release()
+    u.set_path("api/comments")
+    assert u.as_str() == "https://example.com/api/comments"
+    assert u.path() == "/api/comments"
+
+    let u = url.Url.parse("https://example.com/api")?
+    defer u.release()
+    u.set_path("data/report.csv")
+    assert u.as_str() == "https://example.com/data/report.csv"
+    assert u.path() == "/data/report.csv"
+
+    // `set_path` percent-encodes the given string if it's not already percent-encoded.
+    let u = url.Url.parse("https://example.com")?
+    defer u.release()
+    u.set_path("api/some comments")
+    assert u.as_str() == "https://example.com/api/some%20comments"
+    assert u.path() == "/api/some%20comments"
+
+    // `set_path` will not double percent-encode the string if it's already percent-encoded.
+    let u = url.Url.parse("https://example.com")?
+    defer u.release()
+    u.set_path("api/some%20comments")
+    assert u.as_str() == "https://example.com/api/some%20comments"
+    assert u.path() == "/api/some%20comments"
+} }
+
+test "src/lib.rs - Url::set_port (line 1827)" { provide { url.Rust } {
+    let u = url.Url.parse("ssh://example.net:2048/")?
+    defer u.release()
+
+    let assert .Ok(_) = u.set_port(.Some(4096u16))
+    assert u.as_str() == "ssh://example.net:4096/"
+
+    let assert .Ok(_) = u.set_port(.None)
+    assert u.as_str() == "ssh://example.net/"
+} }
+
+test "src/lib.rs - Url::set_port (line 1850)" { provide { url.Rust } {
+    let u = url.Url.parse("https://example.org/")?
+    defer u.release()
+
+    let assert .Ok(_) = u.set_port(.Some(443u16))
+    assert u.port() is .None
+} }
+
+test "src/lib.rs - Url::set_port (line 1870)" { provide { url.Rust } {
+    let u = url.Url.parse("mailto:rms@example.net")?
+    defer u.release()
+
+    let result = u.set_port(.Some(80u16))
+    assert result is .Err(_)
+
+    let result = u.set_port(.None)
+    assert result is .Err(_)
+} }
+
+test "src/lib.rs - Url::set_host (line 1947)" { provide { url.Rust } {
+    let u = url.Url.parse("https://example.net")?
+    defer u.release()
+    let result = try u.set_host(.Some("rust-lang.org"))
+    assert result is .Ok(_)
+    assert u.as_str() == "https://rust-lang.org/"
+} }
+
+test "src/lib.rs - Url::set_host (line 1963)" { provide { url.Rust } {
+    let u = url.Url.parse("foo://example.net")?
+    defer u.release()
+    let result = try u.set_host(.None)
+    assert result is .Ok(_)
+    assert u.as_str() == "foo:/"
+} }
+
+test "src/lib.rs - Url::set_host (line 1979)" { provide { url.Rust } {
+    let u = url.Url.parse("https://example.net")?
+    defer u.release()
+    let result = try u.set_host(.None)
+    assert result is .Err(_)
+    assert u.as_str() == "https://example.net/"
+} }
+
+test "src/lib.rs - Url::set_host (line 1995)" { provide { url.Rust } {
+    let u = url.Url.parse("mailto:rms@example.net")?
+    defer u.release()
+
+    let result = try u.set_host(.Some("rust-lang.org"))
+    assert result is .Err(_)
+    assert u.as_str() == "mailto:rms@example.net"
+
+    let result = try u.set_host(.None)
+    assert result is .Err(_)
+    assert u.as_str() == "mailto:rms@example.net"
+} }
+
+test "src/lib.rs - Url::set_ip_host (line 2135)" { provide { url.Rust } {
+    let u = url.Url.parse("http://example.com")?
+    defer u.release()
+    let _ = u.set_ip_host(url.IpAddr.from_str("127.0.0.1")?)
+    assert u.host_str() is .Some("127.0.0.1")
+    assert u.as_str() == "http://127.0.0.1/"
+} }
+
+test "src/lib.rs - Url::set_ip_host (line 2150)" { provide { url.Rust } {
+    let u = url.Url.parse("mailto:rms@example.com")?
+    defer u.release()
+    let result = u.set_ip_host(url.IpAddr.from_str("127.0.0.1")?)
+
+    assert u.as_str() == "mailto:rms@example.com"
+    assert result is .Err(_)
+} }
+
+test "src/lib.rs - Url::set_password (line 2184)" { provide { url.Rust } {
+    let u = url.Url.parse("mailto:rmz@example.com")?
+    defer u.release()
+    let result = u.set_password(.Some("secret_password"))
+    assert result is .Err(_)
+
+    let u = url.Url.parse("ftp://user1:secret1@example.com")?
+    defer u.release()
+    let _ = u.set_password(.Some("secret_password"))
+    assert u.password() is .Some("secret_password")
+
+    let u = url.Url.parse("ftp://user2:@example.com")?
+    defer u.release()
+    let result = u.set_password(.Some("secret2"))
+    assert result is .Ok(_)
+    assert u.password() is .Some("secret2")
+} }
+
+test "src/lib.rs - Url::set_username (line 2270)" { provide { url.Rust } {
+    let u = url.Url.parse("mailto:rmz@example.com")?
+    defer u.release()
+    let result = u.set_username("user1")
+    assert u.as_str() == "mailto:rmz@example.com"
+    assert result is .Err(_)
+} }
+
+test "src/lib.rs - Url::set_username (line 2285)" { provide { url.Rust } {
+    let u = url.Url.parse("ftp://:secre1@example.com/")?
+    defer u.release()
+    let result = u.set_username("user1")
+    assert result is .Ok(_)
+    assert u.username() == "user1"
+    assert u.as_str() == "ftp://user1:secre1@example.com/"
+} }
+
+test "src/lib.rs - Url::set_scheme (line 2370)" { provide { url.Rust } {
+    let u = url.Url.parse("https://example.net")?
+    defer u.release()
+    let result = u.set_scheme("http")
+    assert u.as_str() == "http://example.net/"
+    assert result is .Ok(_)
+} }
+
+test "src/lib.rs - Url::set_scheme (line 2385)" { provide { url.Rust } {
+    let u = url.Url.parse("foo://example.net")?
+    defer u.release()
+    let result = u.set_scheme("bar")
+    assert u.as_str() == "bar://example.net"
+    assert result is .Ok(_)
+} }
+
+test "src/lib.rs - Url::set_scheme (line 2401)" { provide { url.Rust } {
+    let u = url.Url.parse("https://example.net")?
+    defer u.release()
+    let result = u.set_scheme("foõ")
+    assert u.as_str() == "https://example.net/"
+    assert result is .Err(_)
+} }
+
+test "src/lib.rs - Url::set_scheme (line 2417)" { provide { url.Rust } {
+    let u = url.Url.parse("mailto:rms@example.net")?
+    defer u.release()
+    let result = u.set_scheme("https")
+    assert u.as_str() == "mailto:rms@example.net"
+    assert result is .Err(_)
+} }
+
+test "src/lib.rs - Url::set_scheme (line 2432)" { provide { url.Rust } {
+    let u = url.Url.parse("foo://example.net")?
+    defer u.release()
+    let result = u.set_scheme("https")
+    assert u.as_str() == "foo://example.net"
+    assert result is .Err(_)
+} }
+
+test "src/lib.rs - Url::set_scheme (line 2447)" { provide { url.Rust } {
+    let u = url.Url.parse("http://example.net")?
+    defer u.release()
+    let result = u.set_scheme("foo")
+    assert u.as_str() == "http://example.net/"
+    assert result is .Err(_)
+} }
+
+test "src/lib.rs - Url::from_file_path (line 2521)" { provide { url.Rust } {
+    let assert .Ok(u) = url.Url.from_file_path("/tmp/foo.txt")
+    defer u.release()
+    assert u.as_str() == "file:///tmp/foo.txt"
+
+    assert lib_is_err(url.Url.from_file_path("../foo.txt"))
+
+    assert lib_is_err(url.Url.from_file_path("https://google.com/"))
+} }
+
+test "src/lib.rs - Url::to_file_path (line 2700)" { provide { url.Rust } {
+    let u = url.Url.parse("file:///etc/passwd")?
+    defer u.release()
+    match u.to_file_path() {
+        .Ok(path) => path.release()
+        .Err(_) => {}
+    }
+} }
+
+/// `count()` of a copy: the iterator itself stays where it is.
+pub fn lib_count(pairs: url.form_urlencoded.Parse) -> u64 needs { url.Rust } {
+    let count = 0u64
+    let rest = pairs
+    while rest.next() is .Some(_) { count += 1 }
+    count
+}
+
+// Differs: `next` in a loop stands for `count`.
+test "src/lib.rs - Url::query_pairs (line 1489)" { provide { url.Rust } {
+    let u = url.Url.parse("https://example.com/products?page=2&sort=desc")?
+    defer u.release()
+    let pairs = u.query_pairs()
+
+    assert lib_count(pairs) == 2
+
+    assert pairs.next() == .Some(("page", "2"))
+    assert pairs.next() == .Some(("sort", "desc"))
+} }

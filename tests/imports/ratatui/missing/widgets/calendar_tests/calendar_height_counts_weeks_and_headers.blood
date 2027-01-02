@@ -1,0 +1,15 @@
+// missing: generics.rust_type
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::calendar::tests::calendar_height_counts_weeks_and_headers" { provide { ratatui.Rust, time.Rust } {
+    let date = calendar_date(2015, .February, 1)
+    let base_calendar = ratatui.widgets.calendar.Monthly.new(date, ratatui.widgets.calendar.CalendarEventStore.default())
+    defer base_calendar.release()
+    assert base_calendar.height() == 4
+
+    let decorated_calendar = ratatui.widgets.calendar.Monthly.new(date, ratatui.widgets.calendar.CalendarEventStore.default())
+        .show_month_header(ratatui.prelude.Style.default())
+        .show_weekdays_header(ratatui.prelude.Style.default())
+    defer decorated_calendar.release()
+    assert decorated_calendar.height() == 6
+} }

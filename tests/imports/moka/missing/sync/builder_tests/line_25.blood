@@ -1,0 +1,21 @@
+// missing: generics.rust_type
+namespace moka_tests.sync
+
+test "src/sync/builder.rs - sync::builder::CacheBuilder (line 25)" { provide { moka.Rust } {
+    let cache = moka.sync.Cache.builder<i32, str>()
+        // Max 10,000 entries
+        .max_capacity(10_000)
+        // Time to live (TTL): 30 minutes
+        .time_to_live(std.time.seconds(30 * 60))
+        // Time to idle (TTI):  5 minutes
+        .time_to_idle(std.time.seconds(5 * 60))
+        // Create the cache.
+        .build()
+    defer cache.release()
+
+    // This entry will expire after 5 minutes (TTI) if there is no get().
+    cache.insert(0, "zero")
+
+    // This get() will extend the entry life for another 5 minutes.
+    let _ = cache.get(0)
+} }

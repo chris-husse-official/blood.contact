@@ -1,0 +1,11 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `Rect::ZERO` is a rect of zeros.
+test "ratatui_widgets::gauge::tests::render_in_zero_size_buffer_gauge" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 0, 0))
+    defer buffer.release()
+    let gauge = ratatui.widgets.Gauge.default().percent(50)
+    // This should not panic, even if the buffer has zero size.
+    gauge.render(buffer.area(), mut buffer)
+} }

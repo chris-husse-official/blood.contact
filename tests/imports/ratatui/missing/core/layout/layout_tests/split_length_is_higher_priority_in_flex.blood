@@ -1,0 +1,33 @@
+// missing: type.std.rc.value
+namespace ratatui_tests.core.layout
+
+test "ratatui_core::layout::layout::tests::split::length_is_higher_priority_in_flex" { provide { ratatui.Rust } {
+    let cases: Vec<(Vec<ratatui.layout.Constraint>, Vec<u16>)> = [
+        ([.Min(25), .Length(25), .Max(25)], [50, 25, 25]), // min_len_max
+        ([.Max(25), .Length(25), .Min(25)], [25, 25, 50]), // max_len_min
+        ([.Length(33), .Length(33), .Length(33)], [33, 33, 33]), // len_len_len1
+        ([.Length(25), .Length(25), .Length(25)], [25, 25, 25]), // len_len_len2
+        ([.Percentage(25), .Length(25), .Ratio(1, 4)], [25, 25, 25]), // perc_len_ratio
+        ([.Length(25), .Ratio(1, 4), .Percentage(25)], [25, 25, 25]), // len_ratio_perc
+        ([.Ratio(1, 4), .Length(25), .Percentage(25)], [25, 25, 25]), // ratio_len_perc
+        ([.Ratio(1, 4), .Percentage(25), .Length(25)], [25, 25, 25]), // ratio_perc_len
+        ([.Length(100), .Length(1), .Min(20)], [79, 1, 20]), // len_len_min
+        ([.Min(20), .Length(1), .Length(100)], [20, 1, 79]), // min_len_len
+        ([.Fill(1), .Length(10), .Fill(1)], [45, 10, 45]), // fill_len_fill1
+        ([.Fill(1), .Length(10), .Fill(2)], [30, 10, 60]), // fill_len_fill2
+        ([.Fill(1), .Length(10), .Fill(4)], [18, 10, 72]), // fill_len_fill4
+        ([.Fill(1), .Length(10), .Fill(5)], [15, 10, 75]), // fill_len_fill5
+        ([.Length(25), .Length(25), .Length(25)], [25, 25, 25]), // len_len_len3
+    ]
+    for (constraints, expected) in cases {
+        let rect = ratatui.layout.Rect.new(0, 0, 100, 1)
+        let flexes: Vec<ratatui.layout.Flex> = [.Start, .End, .Center, .SpaceAround, .SpaceEvenly, .SpaceBetween]
+        for flex in flexes {
+            let layout = ratatui.layout.Layout.horizontal(constraints).flex(flex)
+            defer layout.release()
+            let areas = layout.split(rect)
+            defer areas.release()
+            assert [r.width for r in areas.as_ref()] == expected
+        }
+    }
+} }

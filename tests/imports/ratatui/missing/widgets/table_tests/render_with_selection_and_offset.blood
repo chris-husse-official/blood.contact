@@ -1,0 +1,31 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::table::tests::render::render_with_selection_and_offset" { provide { ratatui.Rust } {
+    // The selected row, the offset and the items that are expected.
+    let cases: Vec<(Option<u64>, u64, Vec<str>)> = [
+        (.None, 50, ["50", "51", "52", "53", "54"]), // no_selection
+        (.Some(20), 20, ["20", "21", "22", "23", "24"]), // selection_before_offset
+        (.Some(49), 49, ["49", "50", "51", "52", "53"]), // selection_immediately_before_offset
+        (.Some(50), 50, ["50", "51", "52", "53", "54"]), // selection_at_start_of_offset
+        (.Some(54), 50, ["50", "51", "52", "53", "54"]), // selection_at_end_of_offset
+        (.Some(55), 51, ["51", "52", "53", "54", "55"]), // selection_immediately_after_offset
+        (.Some(80), 76, ["76", "77", "78", "79", "80"]), // selection_after_offset
+    ]
+    for (selected_row, expected_offset, expected_items) in cases {
+        // render 100 rows offset at 50, with a selected row
+        let rows = [ratatui.widgets.Row.new(["$i"]) for i in 0..100]
+        let table = ratatui.widgets.Table.new(move rows, [ratatui.layout.Constraint.Length(2)])
+        defer table.release()
+        let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 2, 5))
+        defer buf.release()
+        let state = ratatui.widgets.TableState.new().with_offset(50).with_selected(selected_row)
+
+        table.duplicate().render(ratatui.layout.Rect.new(0, 0, 5, 5), mut buf, mut state)
+
+        let expected = ratatui.buffer.Buffer.with_lines(expected_items)
+        defer expected.release()
+        assert buf.eq(expected)
+        assert state.offset() == expected_offset
+    }
+} }

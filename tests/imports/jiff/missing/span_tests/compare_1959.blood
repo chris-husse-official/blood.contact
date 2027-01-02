@@ -1,0 +1,20 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span::compare (line 1959)" { provide { jiff.Rust } {
+    let span1 = jiff_tests.span().hours(79).minutes(10)
+    let span2 = jiff_tests.span().days(3).hours(7).seconds(630)
+    let span3 = jiff_tests.span().days(3).hours(6).minutes(50)
+
+    let zoned = jiff_tests.ok(jiff.ZonedDateTime.from_str("2020-11-01T00-07[America/Los_Angeles]"))?
+    defer zoned.release()
+    let spans: Vec<jiff.Span> = [span1, span2, span3]
+    spans.sort_by({ s1, s2 => jiff_tests.ok(s1.compare(jiff.SpanCompare.from_span_zoned_date_time((s2, zoned))))? })?
+    assert spans[0].fieldwise().eq(span1.fieldwise()) && spans[1].fieldwise().eq(span3.fieldwise()) && spans[2].fieldwise().eq(span2.fieldwise())
+
+    // Compare with the result of sorting without taking DST into account.
+    // We can that by providing a relative civil date:
+    let relative = jiff.civil.date(2020, 11, 1)
+    spans.sort_by({ s1, s2 => jiff_tests.ok(s1.compare(jiff.SpanCompare.from_span_date((s2, relative))))? })?
+    assert spans[0].fieldwise().eq(span3.fieldwise()) && spans[1].fieldwise().eq(span1.fieldwise()) && spans[2].fieldwise().eq(span2.fieldwise())
+} }

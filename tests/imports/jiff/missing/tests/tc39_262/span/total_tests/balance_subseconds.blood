@@ -1,0 +1,12 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/total/balance-subseconds.js
+test "tests/lib.rs - tc39_262::span::total::balance_subseconds" { provide { jiff.Rust } {
+    let sp = jiff_tests.span().milliseconds(999).microseconds(999999).nanoseconds(999999999)
+    let result = jiff_tests.ok(sp.total(jiff.SpanTotal.from_unit(.Second)))?
+    assert result == 2.998998999
+    let sp = jiff_tests.span().milliseconds(999).microseconds(999999).nanoseconds(999999999).neg()
+    let result = jiff_tests.ok(sp.total(jiff.SpanTotal.from_unit(.Second)))?
+    assert result == -2.998998999
+} }

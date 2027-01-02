@@ -1,0 +1,59 @@
+/// What the tests of `ratatui-core`'s buffers and styles share.
+namespace ratatui_tests
+
+/// The constant of `Modifier` with this name: `rstyle_modifier("BOLD")` for `Modifier::BOLD`.
+pub fn rstyle_modifier(name: str) -> ratatui.prelude.Modifier needs { ratatui.Rust, std.test.Asserts } {
+    match ratatui.prelude.Modifier.from_name(name) {
+        .Some(found) => found
+        .None => {
+            std.test.assert_msg(false, "no modifier $name")
+            ratatui.prelude.Modifier.empty()
+        }
+    }
+}
+
+/// `Buffer::with_lines(lines)`, with a style for each line. It does what Rust's does: `empty`, and `set_line` for each.
+pub fn rstyle_styled_lines(lines: [(str, ratatui.prelude.Style)]) -> ratatui.buffer.Buffer needs { ratatui.Rust } {
+    let width: u64 = 0
+    for (text, _) in lines {
+        let line = ratatui.prelude.Line.from_str(text)
+        if line.width() > width { width = line.width() }
+        line.release()
+    }
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, width.to_u16(), lines.len().to_u16()))
+    let y: u16 = 0
+    for (text, style) in lines {
+        let line = ratatui.prelude.Line.from_str(text).style(style)
+        let _ = buffer.set_line(0, y, line, width.to_u16())
+        line.release()
+        y += 1
+    }
+    buffer
+}
+
+/// `Buffer::with_lines(lines)`
+pub fn rstyle_lines(lines: [str]) -> ratatui.buffer.Buffer needs { ratatui.Rust } {
+    rstyle_styled_lines([(text.clone(), ratatui.prelude.Style.new()) for text in lines])
+}
+
+/// `buffer == Buffer::with_lines(lines)`
+pub fn rstyle_is(buffer: ratatui.buffer.Buffer, lines: [str]) -> bool needs { ratatui.Rust } {
+    let expected = rstyle_lines(lines)
+    defer expected.release()
+    buffer.eq(expected)
+}
+
+/// `buffer[(x, y)].set_style(style)`
+pub fn rstyle_set_cell_style(mut buffer: ratatui.buffer.Buffer, x: u16, y: u16, style: ratatui.prelude.Style) needs { ratatui.Rust } {
+    let cell = buffer.get_mut(x, y)
+    cell.set_style(style).release()
+    cell.release()
+}
+
+/// `a == b` for two spans that nothing else needs.
+pub fn rstyle_same_span(move a: ratatui.prelude.Span, move b: ratatui.prelude.Span) -> bool needs { ratatui.Rust } {
+    let same = a.eq(b)
+    a.release()
+    b.release()
+    same
+}

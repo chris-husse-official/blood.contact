@@ -1,0 +1,7 @@
+// missing: const.associated
+namespace jiff_tests
+
+test "src/timestamp.rs - timestamp::Timestamp::new (line 454)" { provide { jiff.Rust } {
+    assert jiff.Timestamp.MIN.subsec_nanosecond() == 0
+    assert jiff.Timestamp.MAX.subsec_nanosecond() == 999_999_999
+} }

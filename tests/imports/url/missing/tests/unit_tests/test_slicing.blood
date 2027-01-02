@@ -1,0 +1,60 @@
+// missing: type.std.range.param
+namespace url_tests.tests
+
+priv struct ExpectedSlices {
+    full: str = "",
+    scheme: str = "",
+    username: str = "",
+    password: str = "",
+    host: str = "",
+    port: str = "",
+    path: str = "",
+    query: str = "",
+    fragment: str = "",
+}
+
+test "tests/unit.rs - test_slicing" { provide { url.Rust } {
+    let data = [
+        ExpectedSlices {
+            full: "https://user:pass@domain.com:9742/path/file.ext?key=val&key2=val2#fragment",
+            scheme: "https",
+            username: "user",
+            password: "pass",
+            host: "domain.com",
+            port: "9742",
+            path: "/path/file.ext",
+            query: "key=val&key2=val2",
+            fragment: "fragment",
+        },
+        ExpectedSlices {
+            full: "https://domain.com:9742/path/file.ext#fragment",
+            scheme: "https",
+            host: "domain.com",
+            port: "9742",
+            path: "/path/file.ext",
+            fragment: "fragment",
+        },
+        ExpectedSlices {
+            full: "https://domain.com:9742/path/file.ext",
+            scheme: "https",
+            host: "domain.com",
+            port: "9742",
+            path: "/path/file.ext",
+        },
+        ExpectedSlices { full: "blob:blob-info", scheme: "blob", path: "blob-info" },
+    ]
+    for expected_slices in data {
+        let u = url.Url.parse(expected_slices.full)?
+        defer u.release()
+        assert u.index_range_full(url.RangeFull {}) == expected_slices.full
+        assert u.index_range(url.Position.BeforeScheme, url.Position.AfterScheme) == expected_slices.scheme
+        assert u.index_range(url.Position.BeforeUsername, url.Position.AfterUsername) == expected_slices.username
+        assert u.index_range(url.Position.BeforePassword, url.Position.AfterPassword) == expected_slices.password
+        assert u.index_range(url.Position.BeforeHost, url.Position.AfterHost) == expected_slices.host
+        assert u.index_range(url.Position.BeforePort, url.Position.AfterPort) == expected_slices.port
+        assert u.index_range(url.Position.BeforePath, url.Position.AfterPath) == expected_slices.path
+        assert u.index_range(url.Position.BeforeQuery, url.Position.AfterQuery) == expected_slices.query
+        assert u.index_range(url.Position.BeforeFragment, url.Position.AfterFragment) == expected_slices.fragment
+        assert u.index_range_to(url.Position.AfterFragment) == expected_slices.full
+    }
+} }

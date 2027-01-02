@@ -1,0 +1,14 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.core.text
+
+test "ratatui_core::text::line::tests::spans_iter" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.default().spans(["Item $i" for i in [1i32, 2, 3]])
+    defer line.release()
+    let first = ratatui.prelude.Span.raw("Item 1")
+    defer first.release()
+    let second = ratatui.prelude.Span.raw("Item 2")
+    defer second.release()
+    let third = ratatui.prelude.Span.raw("Item 3")
+    defer third.release()
+    assert line.spans.len() == 3 && line.spans[0].eq(first) && line.spans[1].eq(second) && line.spans[2].eq(third)
+} }

@@ -1,0 +1,12 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.core.buffer
+
+test "ratatui_core::buffer::buffer::tests::with_lines_accepts_into_lines" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 3, 2))
+    defer buf.release()
+    buf.set_string(0, 0, "foo", ratatui.prelude.Style.new().red())
+    buf.set_string(0, 1, "bar", ratatui.prelude.Style.new().blue())
+    let expected = ratatui.buffer.Buffer.with_lines(["foo".red(), "bar".blue()])
+    defer expected.release()
+    assert buf.eq(expected)
+} }

@@ -1,0 +1,23 @@
+// missing: generics.bound.own_trait.implemented
+namespace ratatui_tests.main
+
+struct WidgetsListState {
+    selected: Option<u64> // This is application state
+    scroll_offset: u64
+}
+
+// `type State = ListState`.
+struct WidgetsListView { items: Vec<str> }
+
+impl ratatui.prelude.StatefulWidget for WidgetsListView {
+    fn render(move me: Self, area: ratatui.layout.Rect, mut buf: ratatui.buffer.Buffer, mut state: WidgetsListState) {
+        // Render based on external state, possibly modify for scrolling
+        let display_text = if state.selected is .Some(i) && i < me.items.len() { me.items[i].clone() } else { "None selected" }
+        ratatui.prelude.Line.raw(display_text).render(area, mut buf)
+    }
+}
+
+test "ratatui/src/widgets.rs - widgets (line 463)" { provide { ratatui.Rust } {
+    // The example only declares the widget.
+    let _ = WidgetsListView { items: [] }
+} }

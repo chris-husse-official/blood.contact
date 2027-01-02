@@ -1,0 +1,53 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `table.duplicate().render(..)` stands for `StatefulWidget::render(&table, ..)`.
+test "ratatui_widgets::table::tests::state::test_list_state_single_item" { provide { ratatui.Rust } {
+    let table_buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 10))
+    defer table_buf.release()
+    let state = ratatui.widgets.TableState.default()
+
+    let table = ratatui.widgets.Table.new([ratatui.widgets.Row.new(["Item 1"])], [ratatui.layout.Constraint.Percentage(100)])
+    defer table.release()
+    state.select_first()
+    table.duplicate().render(table_buf.area(), mut table_buf, mut state)
+    assert state.selected() == .Some(0)
+    assert state.selected_column() == .None
+
+    state.select_last()
+    table.duplicate().render(table_buf.area(), mut table_buf, mut state)
+    assert state.selected() == .Some(0)
+    assert state.selected_column() == .None
+
+    state.select_previous()
+    table.duplicate().render(table_buf.area(), mut table_buf, mut state)
+    assert state.selected() == .Some(0)
+    assert state.selected_column() == .None
+
+    state.select_next()
+    table.duplicate().render(table_buf.area(), mut table_buf, mut state)
+    assert state.selected() == .Some(0)
+    assert state.selected_column() == .None
+
+    let state = ratatui.widgets.TableState.default()
+
+    state.select_first_column()
+    table.duplicate().render(table_buf.area(), mut table_buf, mut state)
+    assert state.selected_column() == .Some(0)
+    assert state.selected() == .None
+
+    state.select_last_column()
+    table.duplicate().render(table_buf.area(), mut table_buf, mut state)
+    assert state.selected_column() == .Some(0)
+    assert state.selected() == .None
+
+    state.select_previous_column()
+    table.duplicate().render(table_buf.area(), mut table_buf, mut state)
+    assert state.selected_column() == .Some(0)
+    assert state.selected() == .None
+
+    state.select_next_column()
+    table.duplicate().render(table_buf.area(), mut table_buf, mut state)
+    assert state.selected_column() == .Some(0)
+    assert state.selected() == .None
+} }

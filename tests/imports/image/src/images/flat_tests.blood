@@ -1,0 +1,11 @@
+namespace image_tests.images
+
+test "src/images/flat.rs - images::flat::SampleLayout::row_major_packed (line 132)" { provide { image.Rust } {
+    let layout = image.flat.SampleLayout.row_major_packed(3, 640, 480)
+    assert layout.is_normal(.RowMajorPacked)
+} }
+
+test "src/images/flat.rs - images::flat::SampleLayout::column_major_packed (line 163)" { provide { image.Rust } {
+    let layout = image.flat.SampleLayout.column_major_packed(3, 640, 480)
+    assert layout.is_normal(.ColumnMajorPacked)
+} }

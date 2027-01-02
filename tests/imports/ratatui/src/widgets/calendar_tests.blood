@@ -1,0 +1,22 @@
+namespace ratatui_tests.widgets
+
+/// `Date::from_calendar_date(year, month, day).unwrap()`.
+pub fn calendar_date(year: i32, month: time.Month, day: u8) -> time.Date needs { time.Rust, std.test.Asserts } {
+    let assert .Ok(date) = time.Date.from_calendar_date(year, month, day)
+    date
+}
+
+test "ratatui_widgets::calendar::tests::event_store" { provide { ratatui.Rust, time.Rust } {
+    let a = (calendar_date(2023, .January, 1), ratatui.prelude.Style.default())
+    let b = (calendar_date(2023, .January, 2), ratatui.prelude.Style.default().bg(.Red).fg(.Blue))
+    let s = ratatui.widgets.calendar.CalendarEventStore.default()
+    defer s.release()
+    s.add(b.0, b.1)
+
+    std.test.assert_msg(s.get_style(a.0).eq(a.1), "Date not added to the styler should look up as Style::default()")
+    std.test.assert_msg(s.get_style(b.0).eq(b.1), "Date added to styler should return the provided style")
+} }
+
+test "ratatui_widgets::calendar::tests::test_today" { provide { ratatui.Rust, time.Rust } {
+    ratatui.widgets.calendar.CalendarEventStore.today(ratatui.prelude.Style.default()).release()
+} }

@@ -1,0 +1,37 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "zoned::tests::since_rounds_across_skipped_day" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let modes: Vec<(jiff.RoundMode, [i64; 3])> = [
+        (jiff.RoundMode.Ceil, [0, 0, 0]),
+        (jiff.RoundMode.Floor, [1, 1, 1]),
+        (jiff.RoundMode.Expand, [1, 1, 1]),
+        (jiff.RoundMode.Trunc, [0, 0, 0]),
+        (jiff.RoundMode.HalfCeil, [0, 0, 1]),
+        (jiff.RoundMode.HalfFloor, [0, 1, 1]),
+        (jiff.RoundMode.HalfExpand, [0, 1, 1]),
+        (jiff.RoundMode.HalfTrunc, [0, 0, 1]),
+        (jiff.RoundMode.HalfEven, [0, 0, 1]),
+    ]
+    for (zone, first, second) in [
+        ("Pacific/Kwajalein", jiff.civil.date(1993, 8, 22), jiff.civil.date(1993, 8, 23)),
+        ("Pacific/Apia", jiff.civil.date(2011, 12, 31), jiff.civil.date(2012, 1, 1)),
+        ("Pacific/Fakaofo", jiff.civil.date(2011, 12, 31), jiff.civil.date(2012, 1, 1)),
+    ] {
+        let a = jiff_tests.ok(first.at(1, 0, 0, 0).in_tz(zone))?
+        defer a.release()
+        for (index, minute) in [(0u64, 17i8), (1, 30), (2, 43)] {
+            let b = jiff_tests.ok(second.at(1, minute, 0, 0).in_tz(zone))?
+            defer b.release()
+            let options = jiff.ZonedDateTimeDifference.new(b).largest(.Day).smallest(.Hour)
+            assert jiff_tests.ok(a.since(options))?.eq(jiff_tests.span().days(1).neg().fieldwise())
+            for largest in [jiff.Unit.Day, jiff.Unit.Week, jiff.Unit.Month, jiff.Unit.Year] {
+                for (mode, hours) in modes {
+                    let got = jiff_tests.ok(a.since(options.largest(largest).mode(mode)))?
+                    assert got.eq(jiff_tests.span().days(1).hours(hours[index]).neg().fieldwise())
+                }
+            }
+        }
+    }
+} }

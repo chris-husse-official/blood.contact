@@ -1,0 +1,14 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.core.text
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::text::tests::widget::render_centered_odd" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("foo").alignment(.Center)
+    let area = ratatui.layout.Rect.new(0, 0, 5, 1)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    text.render(area, mut buf)
+    let expected = line_buffer([" foo "])
+    defer expected.release()
+    assert buf.eq(expected)
+} }

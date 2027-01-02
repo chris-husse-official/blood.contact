@@ -1,0 +1,11 @@
+// missing: lifetime.impl_for_some
+namespace ratatui_tests.core.text
+
+// Differs: `to_string` reads the field `content`, which has no line break here.
+test "ratatui_core::text::span::tests::from_ref_str_borrowed_cow" { provide { ratatui.Rust } {
+    let content = "test content"
+    let span = ratatui.prelude.Span.from(content)
+    defer span.release()
+    assert span.to_string() == content
+    assert span.style_().eq(ratatui.prelude.Style.default())
+} }

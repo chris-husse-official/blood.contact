@@ -1,0 +1,10 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+test "ratatui-core/src/text/text.rs - text::text::Text<'a>::push_line (line 529)" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Hello, world!")
+    defer text.release()
+    text.push_line(ratatui.prelude.Line.from_str("How are you?"))
+    text.push_line(ratatui.prelude.Span.from("How are you?"))
+    text.push_line("How are you?")
+} }

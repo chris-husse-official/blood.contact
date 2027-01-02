@@ -1,0 +1,43 @@
+namespace scraper_tests
+
+test "test::tag_with_newline" { provide { scraper.Rust } {
+    let selector = scraper.Selector.parse("a")?
+    defer selector.release()
+
+    let document = scraper.Html.parse_fragment(r#"
+        <a
+                            href="https://github.com/causal-agent/scraper">
+
+                            </a>
+        "#)
+    defer document.release()
+
+    let iter = document.select(selector)
+    defer iter.release()
+    let assert .Some(a) = iter.next()
+    assert a.value().attr("href") is .Some("https://github.com/causal-agent/scraper")
+} }
+
+test "test::has_selector" { provide { scraper.Rust } {
+    let document = scraper.Html.parse_fragment(r#"
+        <div>
+            <div id="foo">
+                Hi There!
+            </div>
+        </div>
+        <ul>
+            <li>first</li>
+            <li>second</li>
+            <li>third</li>
+        </ul>
+        "#)
+    defer document.release()
+
+    let selector = scraper.Selector.parse("div:has(div#foo) + ul > li:nth-child(2)")?
+    defer selector.release()
+
+    let iter = document.select(selector)
+    defer iter.release()
+    let assert .Some(li) = iter.next()
+    assert li.inner_html() == "second"
+} }

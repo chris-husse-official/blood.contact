@@ -3,7 +3,7 @@
 use crate::encode::put;
 use crate::parcel;
 use crate::subset::{Crate, Data, Definition, Foreign, Nested, Passed};
-use crate::view::{data_use, key_mark, list, string, variant};
+use crate::view::{Own, data_use, key_mark, list, string, variant};
 use crate::wrappers::Argument;
 use std::fmt::Write;
 
@@ -114,11 +114,11 @@ pub fn argument(a: &str, nested: &Nested) -> Argument {
 }
 
 /// A struct or an enum in the view.
-pub fn definition(krate: &Crate, definition: &Definition) -> String {
+pub fn definition(krate: &Crate, definition: &Definition, own: Own<'_>) -> String {
     let Definition { name, is_enum, variants, .. } = definition;
     let fields = |fields: &[(String, String, Data)]| {
         let one = |(name, _, data): &(String, String, Data)| {
-            format!(r#"{{"name": {}, "type": {}}}"#, string(name), data_use(data))
+            format!(r#"{{"name": {}, "type": {}}}"#, string(name), data_use(data, own))
         };
         list(fields.iter().map(one))
     };
@@ -127,15 +127,15 @@ pub fn definition(krate: &Crate, definition: &Definition) -> String {
     let key = format!(r#", "stream": true{recursive}{}"#, key_mark(krate, name));
     if !is_enum {
         let fields = fields(&variants[0].fields);
-        return format!(r#"{{"name": {}, "kind": "struct", "fields": {fields}{key}}}"#, string(name));
+        return format!(r#"{{"name": {}, "kind": "struct", "fields": {fields}{key}}}"#, string(own.plain(name)));
     }
     let variants = variants.iter().map(|v| variant(&v.name, fields(&v.fields)));
-    format!(r#"{{"name": {}, "kind": "enum", "variants": {}{key}}}"#, string(name), list(variants))
+    format!(r#"{{"name": {}, "kind": "enum", "variants": {}{key}}}"#, string(own.plain(name)), list(variants))
 }
 
 /// The type of a value in the view, where it is used.
-pub fn json(nested: &Nested) -> String {
-    format!(r#"{{"kind": "stream", "of": {}}}"#, data_use(&nested.data))
+pub fn json(nested: &Nested, own: Own<'_>) -> String {
+    format!(r#"{{"kind": "stream", "of": {}}}"#, data_use(&nested.data, own))
 }
 
 /// `flat` also tells such a list from one that has a take function.

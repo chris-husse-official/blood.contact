@@ -4,6 +4,7 @@
 use super::{CHANGES_A_COPY, Collector, Plain, PlainKind, Refusal, STAYS, Shape, UNSUPPORTED};
 use crate::kinds::data::{Passed, stand_in, take as data};
 use crate::kinds::{array, element, option, place, plain, rows, serde, slice, text, tuple};
+use crate::reasons;
 use rustc_middle::ty::{self, Ty};
 
 impl<'tcx> Collector<'_, 'tcx> {
@@ -46,8 +47,8 @@ impl<'tcx> Collector<'_, 'tcx> {
             // Rust changes a copy, and Blood gets that back.
             Shape::String | Shape::Vec(_) => Ok(shape.clone()),
             Shape::Values { .. } => element::take::lent_list_parameter(ty, true, shape),
-            Shape::Str | Shape::Slice { .. } => Err(Refusal::of(ty, slice::take::BORROWS_TWICE)),
-            Shape::Rows(_) => Err(Refusal::of(ty, rows::take::LENT)),
+            Shape::Str | Shape::Slice { .. } => Err(Refusal::of(ty, reasons::advised(slice::take::BORROWS_TWICE))),
+            Shape::Rows(_) => Err(Refusal::of(ty, reasons::advised(rows::take::LENT))),
             Shape::Scalar(_)
             | Shape::Plain(_)
             | Shape::Cow(_)
@@ -70,8 +71,8 @@ impl<'tcx> Collector<'_, 'tcx> {
                 Ok(shape.clone())
             }
             Shape::Values { .. } => element::take::lent_list_parameter(ty, false, shape),
-            Shape::Str | Shape::Slice { .. } => Err(Refusal::of(ty, slice::take::BORROWS_TWICE)),
-            Shape::Rows(_) => Err(Refusal::of(ty, rows::take::LENT)),
+            Shape::Str | Shape::Slice { .. } => Err(Refusal::of(ty, reasons::advised(slice::take::BORROWS_TWICE))),
+            Shape::Rows(_) => Err(Refusal::of(ty, reasons::advised(rows::take::LENT))),
             Shape::String | Shape::Vec(_) | Shape::Cow(_) => data::parameter(self, ty, of, Passed::ByRef),
             Shape::Plain(_) => plain::take::lent_parameter(self, ty, of, to, shape),
             // Behind a `&` there is none of these.
@@ -139,12 +140,12 @@ impl<'tcx> Collector<'_, 'tcx> {
         match to {
             Shape::Element { .. } => Ok(shape.clone()),
             Shape::Values { number, name } => Ok(element::take::lent_list_result(*number, name)),
-            Shape::Rows(_) => Err(Refusal::of(ty, rows::take::STAYS_IN_RUST)),
+            Shape::Rows(_) => Err(Refusal::of(ty, reasons::advised(rows::take::STAYS_IN_RUST))),
             Shape::Object(object) if object.drop_symbol.is_some() => Ok(shape.clone()),
             Shape::String => Ok(Shape::Str),
             Shape::Cow(owned) if matches!(**owned, Shape::String) => Ok(Shape::Str),
             Shape::Vec(_) | Shape::Cow(_) => slice::take::lent_result(self, of),
-            Shape::Value { .. } => Err(Refusal::of(ty, serde::take::LENT)),
+            Shape::Value { .. } => Err(Refusal::of(ty, reasons::advised(serde::take::LENT))),
             Shape::Plain(_) => plain::take::lent_result(self, ty, of, to),
             Shape::Object(_) | Shape::Scalar(_) | Shape::Str | Shape::Slice { .. } => {
                 plain::take::copied(self, ty, of)
@@ -155,7 +156,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             | Shape::Nested(_)
             | Shape::Message { .. }
             | Shape::Definition(_)
-            | Shape::Closure(_) => Err(Refusal::of(ty, STAYS)),
+            | Shape::Closure(_) => Err(Refusal::of(ty, reasons::advised(STAYS))),
         }
     }
 }

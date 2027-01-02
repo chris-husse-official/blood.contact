@@ -1,0 +1,13 @@
+// missing: type.struct.generic.public
+namespace image_tests.images
+
+test "src/images/flat.rs - images::flat::FlatSamples<Buffer>::get_mut_sample (line 575)" { provide { image.Rust } {
+    let flat = image.RgbImage.new(480, 640).into_flat_samples()
+
+    // Assign some new color to the blue channel at (10, 10).
+    let assert .Some(sample) = flat.get_mut_sample(1, 10, 10)
+    sample.set(255)
+
+    // There is no alpha channel.
+    assert flat.get_mut_sample(3, 10, 10) is .None
+} }

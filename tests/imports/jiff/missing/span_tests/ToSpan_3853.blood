@@ -1,0 +1,12 @@
+// missing: trait.for_std_type
+namespace jiff_tests
+
+test "src/span.rs - span::ToSpan (line 3853)" { provide { jiff.Rust } {
+    assert 5i64.days().to_string() == "P5D"
+    assert 5i64.days().hours(10).to_string() == "P5DT10H"
+
+    // Negation works and it doesn't matter where the sign goes. It can be
+    // applied to the span itself or to the integer.
+    assert 5i64.days().neg().to_string() == "-P5D"
+    assert (-5i64).days().to_string() == "-P5D"
+} }

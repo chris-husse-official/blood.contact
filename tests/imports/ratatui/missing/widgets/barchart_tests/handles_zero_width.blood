@@ -1,0 +1,16 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::barchart::tests::handles_zero_width" { provide { ratatui.Rust } {
+    // this test is to ensure that a BarChart with zero bar / gap width does not panic
+    let chart = ratatui.widgets.BarChart.default()
+        .data(ratatui.widgets.BarGroup.from_array([("A", 1)]))
+        .bar_width(0)
+        .bar_gap(0)
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 0, 10))
+    defer buffer.release()
+    chart.render(buffer.area(), mut buffer)
+    let expected = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 0, 10))
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

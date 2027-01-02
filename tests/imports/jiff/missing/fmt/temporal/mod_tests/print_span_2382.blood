@@ -1,0 +1,11 @@
+// missing: impl_arg.read_write
+namespace jiff_tests.fmt.temporal
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::SpanPrinter::print_span (line 2382)" { provide { jiff.Rust } {
+    let printer = jiff.fmt.temporal.SpanPrinter.new()
+    defer printer.release()
+    let span = jiff_tests.span().years(3).months(5)
+    let buf = ""
+    jiff_tests.ok(printer.print_span(span, mut buf))?
+    assert buf == "P3Y5M"
+} }

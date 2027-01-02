@@ -1,0 +1,31 @@
+namespace ratatui_tests.widgets.list
+
+/// Rust's `stateful_widget`: a list rendered to an empty buffer with a given state.
+pub fn rendering_stateful(move list: ratatui.widgets.List, mut state: ratatui.widgets.ListState, width: u16, height: u16) -> ratatui.buffer.Buffer needs { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, width, height))
+    list.render(buffer.area(), mut buffer, mut state)
+    buffer
+}
+
+// Differs: `List::default()` for `List::new` without items, which is the same value. The method `selected` for the field.
+test "ratatui_widgets::list::rendering::tests::empty_list" { provide { ratatui.Rust } {
+    let single_line_buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 1))
+    defer single_line_buf.release()
+    let state = ratatui.widgets.ListState.default()
+
+    let list = ratatui.widgets.List.default()
+    state.select_first()
+    list.render(single_line_buf.area(), mut single_line_buf, mut state)
+    assert state.selected() == .None
+} }
+
+// Differs: `List::default()` for `List::new` without items, which is the same value. The method `style_` for the field `style`. `Modifier::BOLD` is `list_modifier("BOLD")`, the others the same.
+test "ratatui_widgets::list::rendering::tests::can_be_stylized" { provide { ratatui.Rust } {
+    let list = ratatui.widgets.List.default().black().on_white().bold().not_dim()
+    defer list.release()
+    assert list.style_().eq(ratatui.prelude.Style.default()
+        .fg(.Black)
+        .bg(.White)
+        .add_modifier(ratatui_tests.widgets.list_modifier("BOLD"))
+        .remove_modifier(ratatui_tests.widgets.list_modifier("DIM")))
+} }

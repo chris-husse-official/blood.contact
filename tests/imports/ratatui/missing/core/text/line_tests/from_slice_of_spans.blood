@@ -1,0 +1,19 @@
+// missing: type.slice.object.param
+namespace ratatui_tests.core.text
+
+test "ratatui_core::text::line::tests::from_slice_of_spans" { provide { ratatui.Rust } {
+    let hello = ratatui.prelude.Span.from("Hello")
+    defer hello.release()
+    let world = ratatui.prelude.Span.from("world!")
+    defer world.release()
+    let extra = ratatui.prelude.Span.from("Extra")
+    defer extra.release()
+    let slice = [hello.duplicate(), world.duplicate(), extra.duplicate()]
+    let line = ratatui.prelude.Line.from_slice(slice[0..2])
+    defer line.release()
+    let line2 = ratatui.prelude.Line.from_slice(slice[1..3])
+    defer line2.release()
+    assert line.spans.len() == 2 && line.spans[0].eq(hello) && line.spans[1].eq(world)
+    assert line2.spans.len() == 2 && line2.spans[0].eq(world) && line2.spans[1].eq(extra)
+    for span in move slice { span.release() }
+} }

@@ -1,0 +1,23 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.fmt.friendly
+
+// Differs: `ZonedDateTimeDifference.new(x).largest(.Year)` stands for the tuple `(Unit::Year, &x)`, and `to_friendly` for `format!("{:#}")`.
+test "src/fmt/friendly/mod.rs - fmt::friendly (line 178)" {
+    provide { jiff.Rust } {
+        let commented_at = jiff_tests.ok(jiff.civil.date(2024, 8, 1).at(19, 29, 13, 123_456_789).in_tz("America/New_York"))?
+        defer commented_at.release()
+        let now = jiff_tests.ok(jiff.civil.date(2024, 12, 26).at(12, 49, 0, 0).in_tz("America/New_York"))?
+        defer now.release()
+
+        // The default, with units permitted up to years.
+        let span = jiff_tests.ok(now.since(jiff.ZonedDateTimeDifference.new(commented_at).largest(.Year)))?
+        assert span.to_friendly() == "4mo 24d 17h 19m 46s 876ms 543µs 211ns"
+
+        // The same subtraction, but with more options to control
+        // rounding the result. We could also do this with `Span::round`
+        // directly by providing `now` as our relative zoned datetime.
+        let options = jiff.ZonedDateTimeDifference.new(commented_at).smallest(.Minute).largest(.Year).mode(jiff.RoundMode.HalfExpand).increment(30)
+        let rounded = jiff_tests.ok(now.since(options))?
+        assert rounded.to_friendly() == "4mo 24d 17h 30m"
+    }
+}

@@ -1,0 +1,8 @@
+// missing: const.associated
+namespace ratatui_tests.core.buffer
+
+test "ratatui_core::buffer::cell::tests::empty" { provide { ratatui.Rust } {
+    let cell = ratatui.buffer.Cell.EMPTY
+    defer cell.release()
+    assert cell.symbol() == " "
+} }

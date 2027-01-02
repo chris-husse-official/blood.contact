@@ -1,0 +1,10 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span (line 363)" { provide { jiff.Rust } {
+    let span1 = jiff_tests.span().years(2).months(6).days(20)
+    let span2 = jiff_tests.span().days(400)
+    assert jiff_tests.ok(span1.checked_add(jiff.SpanArithmetic.from_span_date((span2, jiff.civil.date(2023, 1, 1)))))?.eq(jiff_tests.span().years(3).months(7).days(24).fieldwise())
+    // The span changes when a leap year isn't included!
+    assert jiff_tests.ok(span1.checked_add(jiff.SpanArithmetic.from_span_date((span2, jiff.civil.date(2025, 1, 1)))))?.eq(jiff_tests.span().years(3).months(7).days(23).fieldwise())
+} }

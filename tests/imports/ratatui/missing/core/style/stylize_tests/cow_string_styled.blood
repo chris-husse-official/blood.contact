@@ -1,0 +1,8 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.style
+
+// Differs: Blood has no `Cow`: a `view str` stands for `Cow::Borrowed`.
+test "ratatui_core::style::stylize::tests::cow_string_styled" { provide { ratatui.Rust } {
+    let s: view str = "a"
+    assert ratatui_tests.rstyle_same_span(s.red(), "a".red())
+} }

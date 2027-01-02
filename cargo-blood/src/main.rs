@@ -4,10 +4,14 @@
 //! The view lists the local files that the library was built from, each with its digest, and Blood refuses the
 //! library when one of them has changed. Environment variables that the build reads, such as `RUSTFLAGS` or
 //! those of `env!`, are not in the view: cargo builds again when they change, but Blood cannot see it.
+//!
+//! `cargo-blood import`, which `blood` runs, builds one library from crates as they are: see [`import`].
 
+mod import;
 mod json;
 mod record;
 mod sources;
+mod toolchain;
 
 use json::{member, string_member, strings};
 use record::{Digests, Record, Run};
@@ -17,17 +21,24 @@ use std::fs::{File, TryLockError};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio, exit};
+use toolchain::Tools;
 
 const USAGE: &str = "usage: cargo blood build [-p CRATE] [--target T] [--out DIR]..";
 const LIBRARY: &str = "libblood_rust.a";
 const VIEW: &str = "view.bview.json";
-/// The toolchain that `blood-rustc` is a part of. Dependencies have to come from the same one.
-const SYSROOT: &str = env!("BLOOD_SYSROOT");
 
 type Result<T> = std::result::Result<T, String>;
 
 fn main() {
-    if let Err(message) = Options::parse(std::env::args().skip(1)).and_then(|options| build(&options)) {
+    let mut args = std::env::args().skip(1).peekable();
+    if args.next_if(|command| command == "import").is_some() {
+        if let Err(failure) = import::run(args) {
+            eprintln!("{}", failure.message);
+            exit(failure.code);
+        }
+        return;
+    }
+    if let Err(message) = Options::parse(args).and_then(|options| build(&options)) {
         eprintln!("cargo blood: {message}");
         exit(1);
     }
@@ -67,39 +78,53 @@ impl Options {
 fn build(options: &Options) -> Result<()> {
     let outs = options.outs.iter().map(|out| resolve(out)).collect::<Result<Vec<_>>>()?;
     outs.iter().try_for_each(|out| check_replaceable(out))?;
-    let own = std::env::current_exe().map_err(|e| format!("cannot find myself: {e}"))?;
-    let driver = own.with_file_name("blood-rustc");
-    let metadata = output(cargo("metadata").args(["--format-version", "1", "--no-deps"]))?;
-    let directory = |key: &str| {
-        string_member(&metadata, key).map(PathBuf::from).ok_or(format!("cargo metadata has no `{key}`"))
-    };
-    let project =
-        Project { target: directory("target_directory")?, build: directory("build_directory")?, metadata };
-    let _alone = lock(&project.build)?;
+    let tools = Tools::find(options.target.as_deref().unwrap_or(env!("BLOOD_HOST")))?;
+    let project = Project::new(&tools, "run `cargo clean`")?;
+    let _alone = lock(&project.build, "another `cargo blood build`")?;
+    let record = record_path(options, &project.target);
+    let (built, sources) =
+        build_from_sources(&tools, &project, &record, &outs, |again| compile(options, &tools, &project, again))?;
+    let line = digest_line(&built.digest);
+    for out in &outs {
+        let list = tools.source_list(&resolved_out(out)?, &sources)?;
+        let view = built.view.replacen(&line, &format!("{line},\n\"sources\": {list}"), 1);
+        publish(&built.library, &view, out)?;
+    }
+    Ok(())
+}
 
+/// Runs `compile` until it is certain which sources the library was made from, and returns them with it. What lies in
+/// `outs` is not a source. `compile` gets whether it only checks what an earlier run did.
+fn build_from_sources(
+    tools: &Tools,
+    project: &Project,
+    record: &Path,
+    outs: &[PathBuf],
+    compile: impl Fn(bool) -> Result<Built>,
+) -> Result<(Built, Digests)> {
     // The view may only claim what is certain: that what rustc has read is what the sources hold, and that
     // the others, which build scripts and cargo itself read, held the same before and after the run. The
     // first run also shows which files to look at, unless an earlier build has recorded them.
     const ATTEMPTS: usize = 5;
-    let record = record_path(options, &project.target);
-    let mut last = Record::read(&record)?;
+    let mut last = Record::read(record)?;
     let mut changed = None;
     for attempt in 0..ATTEMPTS {
         let generated: Vec<_> =
-            [&project.target, &project.build].into_iter().chain(&outs).filter_map(|d| d.canonicalize().ok()).collect();
-        let before = digests(&driver, last.files.iter().filter(|f| f.is_file()))?;
-        let inputs = rerun_scripts(&driver, &last, &generated)?;
-        let built = compile(options, &driver, &project, attempt > 0)?;
-        let Sources { files, scripts, read } = sources::find(&built, &project.metadata, &generated)?;
-        let after = digests(&driver, &files)?;
+            [&project.target, &project.build].into_iter().chain(outs).filter_map(|d| d.canonicalize().ok()).collect();
+        let before = tools.digests(last.files.iter().filter(|f| f.is_file()))?;
+        let inputs = rerun_scripts(tools, &last, &generated)?;
+        let built = compile(attempt > 0)?;
+        let Sources { files, scripts, read } = sources::find(tools, &built, &project.metadata, &generated)?;
+        let after = tools.digests(&files)?;
         let mut scripts_are_certain = true;
         for script in &scripts {
-            let run = run_of(&driver, script, &generated)?;
+            let run = run_of(tools, script, &generated)?;
             if run.is_expired() {
                 return Err(format!(
-                    "cargo has not run the build script of {} again, so the library may be out of date: run \
-                     `cargo clean`, then build again",
-                    script.manifest.display()
+                    "cargo has not run the build script of {} again, so the library may be out of date: {}, then \
+                     build again",
+                    script.manifest.display(),
+                    project.clean
                 ));
             }
             if inputs.get(&script.output) == Some(&run.inputs) {
@@ -113,14 +138,8 @@ fn build(options: &Options) -> Result<()> {
         let certain = before == after && misread.is_none() && scripts_are_certain;
         last = Record { files: files.into_iter().collect(), scripts };
         if certain {
-            last.write(&record)?;
-            let line = digest_line(&built.digest);
-            for out in &outs {
-                let list = source_list(&driver, &resolved_out(out)?, &after)?;
-                let view = built.view.replacen(&line, &format!("{line},\n\"sources\": {list}"), 1);
-                publish(&built.library, &view, out)?;
-            }
-            return Ok(());
+            last.write(record)?;
+            return Ok((built, after));
         }
         let differs = |file: &&PathBuf| before.get(*file) != after.get(*file);
         changed = after.keys().chain(before.keys()).find(differs).or(misread.map(|(file, _)| file)).cloned();
@@ -132,16 +151,16 @@ fn build(options: &Options) -> Result<()> {
     ))
 }
 
-/// Waits until no other build uses cargo's directory `build`, and keeps others out as long as the file lives. Cargo's
+/// Waits until nobody else, `other`, uses cargo's directory `build`, and keeps them out as long as the file lives. Cargo's
 /// own lock ends with cargo, and the next one may replace the library before this process has read it and its view.
-fn lock(build: &Path) -> Result<File> {
+fn lock(build: &Path, other: &str) -> Result<File> {
     let path = build.join("blood-build.lock");
     let cannot = |e| format!("cannot lock {}: {e}", path.display());
     std::fs::create_dir_all(build).map_err(cannot)?;
     let file = File::options().create(true).append(true).open(&path).map_err(cannot)?;
     match file.try_lock() {
         Ok(()) => return Ok(file),
-        Err(TryLockError::WouldBlock) => eprintln!("    Blocking waiting for another `cargo blood build`"),
+        Err(TryLockError::WouldBlock) => eprintln!("    Blocking waiting for {other}"),
         Err(TryLockError::Error(e)) => return Err(cannot(e)),
     }
     file.lock().map_err(cannot)?;
@@ -153,6 +172,20 @@ struct Project {
     metadata: String,
     target: PathBuf,
     build: PathBuf,
+    /// How the user has everything built from nothing.
+    clean: String,
+}
+
+impl Project {
+    /// That of the current directory.
+    fn new(tools: &Tools, clean: &str) -> Result<Project> {
+        let metadata = output(tools.cargo("metadata").args(["--format-version", "1", "--no-deps"]))?;
+        let directory = |key: &str| {
+            string_member(&metadata, key).map(PathBuf::from).ok_or(format!("cargo metadata has no `{key}`"))
+        };
+        let (target, build) = (directory("target_directory")?, directory("build_directory")?);
+        Ok(Project { metadata, target, build, clean: clean.into() })
+    }
 }
 
 /// Another crate or target has a record of its own.
@@ -166,11 +199,11 @@ fn record_path(options: &Options, target: &Path) -> PathBuf {
 
 /// Makes cargo run the build scripts whose last run is not certain to have seen the present inputs. Returns
 /// the inputs of all scripts, by the file that holds the script's output.
-fn rerun_scripts(driver: &Path, last: &Record, generated: &[PathBuf]) -> Result<BTreeMap<PathBuf, Digests>> {
+fn rerun_scripts(tools: &Tools, last: &Record, generated: &[PathBuf]) -> Result<BTreeMap<PathBuf, Digests>> {
     let mut inputs = BTreeMap::new();
     // Somebody may have removed what cargo has built. Then the script runs anyway.
     for script in last.scripts.iter().filter(|script| script.output.is_file()) {
-        let run = run_of(driver, script, generated)?;
+        let run = run_of(tools, script, generated)?;
         if !run.inputs.is_empty() && !run.is_recorded(script)? {
             record::expire(script)?;
         }
@@ -179,16 +212,17 @@ fn rerun_scripts(driver: &Path, last: &Record, generated: &[PathBuf]) -> Result<
     Ok(inputs)
 }
 
-fn run_of(driver: &Path, script: &Script, generated: &[PathBuf]) -> Result<Run> {
-    Run::new(script, digests(driver, &script.inputs(generated)?)?)
+fn run_of(tools: &Tools, script: &Script, generated: &[PathBuf]) -> Result<Run> {
+    Run::new(script, tools.digests(script.inputs(generated)?)?)
 }
 
 struct Built {
     library: PathBuf,
     digest: String,
-    /// As the driver wrote it: without the sources.
+    /// As the driver wrote it: without the sources. An import has more than one, and none here.
     view: String,
-    view_file: PathBuf,
+    /// A file of the library's name that lies where rustc made it. Cargo has copied the library from there.
+    original: PathBuf,
     /// What cargo printed.
     messages: String,
 }
@@ -209,9 +243,10 @@ fn cpu<'c>(target: &str, choice: &'c str) -> Option<&'c str> {
     }
 }
 
-/// Runs cargo. When it only checks what an earlier run did, there is nothing to tell the user.
-fn compile(options: &Options, driver: &Path, project: &Project, again: bool) -> Result<Built> {
-    let mut rustc = cargo("rustc");
+/// Cargo, about to build the library of a crate. What is added are arguments for rustc. `driver` is what the crate
+/// depends on besides its sources, and `options` are cargo's.
+fn library_build(tools: &Tools, target: Option<&str>, driver: &str, options: &[&str]) -> Command {
+    let mut rustc = tools.cargo("rustc");
     rustc
         .args(["--lib", "--crate-type", "staticlib", "--release"])
         // With `panic = "abort"` in the crate's profile a panic would end the Blood program.
@@ -221,30 +256,36 @@ fn compile(options: &Options, driver: &Path, project: &Project, again: bool) -> 
         // Compare what rustc has read by content. By time, a file that was put back would go unnoticed.
         .arg("-Zchecksum-freshness")
         .args(["--message-format", "json-render-diagnostics"])
-        .args(options.package.iter().flat_map(|p| ["-p", p]))
-        .args(options.target.iter().flat_map(|t| ["--target", t]))
+        .args(options)
+        .args(target.iter().flat_map(|t| ["--target", t]))
         // Marks the consumer crate for the driver. Cargo does not notice a changed driver by itself, but
         // it does notice a changed argument.
-        .args(["--", "--cfg", &format!("blood_driver=\"{}\"", digest(driver, driver)?)])
-        .env("RUSTC_WORKSPACE_WRAPPER", driver);
-    // The driver gives the dependencies to the cache, and keeps the crate itself out of it.
-    if std::env::var_os("BLOOD_RUSTC_CACHE").is_some_and(|cache| !cache.is_empty()) {
-        rustc.env("RUSTC_WRAPPER", driver);
-    }
+        .args(["--", "--cfg", &format!("blood_driver=\"{driver}\"")])
+        .env("RUSTC_WORKSPACE_WRAPPER", &tools.driver);
     let choice = std::env::var("BLOOD_CPU").unwrap_or_default();
-    if let Some(cpu) = cpu(options.target.as_deref().unwrap_or(std::env::consts::ARCH), choice.trim()) {
+    if let Some(cpu) = cpu(target.unwrap_or(std::env::consts::ARCH), choice.trim()) {
         rustc.arg(format!("-Ctarget-cpu={cpu}"));
     }
-    if let Some(target) = options.target.as_ref().filter(|t| t.contains("-wasi")) {
+    if let Some(target) = target.filter(|t| t.contains("-wasi")) {
         // The C library that Rust's `std` needs is a part of the toolchain, and Blood brings none for WASI. Rust
         // expects the program's linker to add it.
-        let libc = format!("native={SYSROOT}/lib/rustlib/{target}/lib/self-contained");
+        let libc = format!("native={}/lib/rustlib/{target}/lib/self-contained", tools.sysroot.display());
         rustc.args(["-l", "static:+bundle=c", "-L", &libc]);
     }
+    rustc
+}
+
+/// Runs cargo. When it only checks what an earlier run did, there is nothing to tell the user.
+fn compile(options: &Options, tools: &Tools, project: &Project, again: bool) -> Result<Built> {
+    let package: Vec<&str> = options.package.iter().flat_map(|p| ["-p", p]).collect();
+    let mut rustc =
+        library_build(tools, options.target.as_deref(), &tools.digest(&tools.driver)?, &package);
+    // The driver gives the dependencies to the cache, and keeps the crate itself out of it.
+    if std::env::var_os("BLOOD_RUSTC_CACHE").is_some_and(|cache| !cache.is_empty()) {
+        rustc.env("RUSTC_WRAPPER", &tools.driver);
+    }
     let messages = if again { output_if_it_builds(&mut rustc)? } else { output(&mut rustc)? };
-    // The crate itself is built last.
-    let is_artifact = |line: &&str| string_member(line, "reason").as_deref() == Some("compiler-artifact");
-    let artifact = messages.lines().rfind(is_artifact).ok_or("cargo reported no library")?;
+    let (artifact, library) = library_in(&messages)?;
     if let Some(package) = &options.package {
         let members = strings(member(&project.metadata, "workspace_members").unwrap_or_default());
         if string_member(artifact, "package_id").is_none_or(|id| !members.contains(&id)) {
@@ -254,20 +295,19 @@ fn compile(options: &Options, driver: &Path, project: &Project, again: bool) -> 
             ));
         }
     }
-    let files = strings(member(artifact, "filenames").unwrap_or_default());
-    let library = files.into_iter().find(|f| f.ends_with(".a")).ok_or("cargo reported no static library")?;
-    let library = PathBuf::from(library);
-    let digest = digest(driver, &library)?;
-    let (view_file, view) = find_view(&library, &digest, &project.target, &project.build)?;
-    Ok(Built { library, digest, view, view_file, messages })
+    let digest = tools.digest(&library)?;
+    let (original, view) = find_view(&library, &digest, project)?;
+    Ok(Built { library, digest, view, original, messages })
 }
 
-/// Cargo from the driver's toolchain, whatever toolchain the crate's directory selects.
-fn cargo(command: &str) -> Command {
-    let mut cargo = Command::new(format!("{SYSROOT}/bin/cargo"));
-    // Compiler caches know nothing of the view, so a cached library would come without one.
-    cargo.arg(command).env("RUSTC", format!("{SYSROOT}/bin/rustc")).env("RUSTC_WRAPPER", "");
-    cargo
+/// The library that cargo reports, after what it says about it.
+fn library_in(messages: &str) -> Result<(&str, PathBuf)> {
+    // The crate itself is built last.
+    let is_artifact = |line: &&str| string_member(line, "reason").as_deref() == Some("compiler-artifact");
+    let artifact = messages.lines().rfind(is_artifact).ok_or("cargo reported no library")?;
+    let files = strings(member(artifact, "filenames").unwrap_or_default());
+    let library = files.into_iter().find(|f| f.ends_with(".a")).ok_or("cargo reported no static library")?;
+    Ok((artifact, library.into()))
 }
 
 /// Runs a command whose errors go to the user, and returns what it prints.
@@ -295,36 +335,21 @@ fn output_if_it_builds(command: &mut Command) -> Result<String> {
     String::from_utf8(output.stdout).map_err(|e| format!("{name} printed something unexpected: {e}"))
 }
 
-fn digest(driver: &Path, file: &Path) -> Result<String> {
-    Ok(output(Command::new(driver).arg("--digest").arg(file))?.trim().to_string())
-}
-
-fn digests(driver: &Path, files: impl IntoIterator<Item = impl AsRef<Path>>) -> Result<Digests> {
-    let files: Vec<PathBuf> = files.into_iter().map(|f| f.as_ref().to_path_buf()).collect();
-    let digests = output(Command::new(driver).arg("--digest").args(&files))?;
-    Ok(files.into_iter().zip(digests.lines().map(str::to_string)).collect())
-}
-
-/// The `sources` of a view that will be in `out`, which names them relative to itself.
-fn source_list(driver: &Path, out: &Path, sources: &Digests) -> Result<String> {
-    let mut list = Command::new(driver);
-    list.arg("--sources").arg(out);
-    sources.iter().for_each(|(file, digest)| {
-        list.arg(file).arg(digest);
-    });
-    Ok(output(&mut list)?.trim_end().to_string())
-}
-
 /// The line of the view that says which library it belongs to.
 fn digest_line(digest: &str) -> String {
     format!("\"lib_digest\": \"{digest}\"")
 }
 
+/// Where cargo keeps what it has made for the library and for what that needs.
+fn profile_directory(library: &Path, project: &Project) -> Result<PathBuf> {
+    let profile = library.parent().and_then(|d| d.strip_prefix(&project.target).ok());
+    Ok(project.build.join(profile.ok_or("the library is outside cargo's target directory")?))
+}
+
 /// The driver has written the view next to the library as rustc made it, in cargo's build directory. Cargo
 /// has copied only the library from there, and may keep others, so the digest tells which view is right.
-fn find_view(library: &Path, digest: &str, target: &Path, build: &Path) -> Result<(PathBuf, String)> {
-    let profile = library.parent().and_then(|d| d.strip_prefix(target).ok());
-    let deps = build.join(profile.ok_or("the library is outside cargo's target directory")?).join("deps");
+fn find_view(library: &Path, digest: &str, project: &Project) -> Result<(PathBuf, String)> {
+    let deps = profile_directory(library, project)?.join("deps");
     let entries = std::fs::read_dir(&deps).map_err(|e| format!("cannot read {}: {e}", deps.display()))?;
     let views = entries.flatten().map(|e| e.path()).filter(|p| p.to_string_lossy().ends_with(".bview.json"));
     let expected = digest_line(digest);
@@ -405,6 +430,11 @@ fn publish(library: &Path, view: &str, out: &Path) -> Result<()> {
 
 /// Moves `new` to `out`, and removes what was there. `old` is where that is in the meantime.
 fn swap(new: &Path, out: &Path, old: &Path) -> Result<()> {
+    if replace(new, out, old)? { removed(out, old, remove_output(old)) } else { Ok(()) }
+}
+
+/// Moves `new` to `out`, and what was there, if there was anything, to `old`.
+fn replace(new: &Path, out: &Path, old: &Path) -> Result<bool> {
     let cannot = |e| format!("cannot replace {}: {e}", out.display());
     let replaces = out.exists();
     if replaces {
@@ -416,16 +446,13 @@ fn swap(new: &Path, out: &Path, old: &Path) -> Result<()> {
         }
         return Err(cannot(e));
     }
-    if replaces {
-        remove_output(old).map_err(|e| {
-            format!(
-                "{} is up to date, but the earlier one in {} is not removed: {e}",
-                out.display(),
-                old.display()
-            )
-        })?;
-    }
-    Ok(())
+    Ok(replaces)
+}
+
+fn removed(out: &Path, old: &Path, removed: std::io::Result<()>) -> Result<()> {
+    removed.map_err(|e| {
+        format!("{} is up to date, but the earlier one in {} is not removed: {e}", out.display(), old.display())
+    })
 }
 
 /// Removes the two files and their directory, which fails if it holds anything else.

@@ -1,0 +1,16 @@
+namespace ratatui_tests.main
+
+// The name `Line` is taken by the test itself.
+@derive(Eq, Show) struct Line {}
+
+impl std.Default for Line { fn default() -> Line { Line {} } }
+
+// Differs: `Line::from("")`, which has no spans either, for `Line::from(vec![])`.
+test "ratatui/src/prelude.rs - prelude (line 20)" { provide { ratatui.Rust } {
+    assert Line.default() == Line {}
+    let line = ratatui.prelude.Line.default()
+    defer line.release()
+    let empty = ratatui.prelude.Line.from_str("")
+    defer empty.release()
+    assert line.eq(empty)
+} }

@@ -1,0 +1,8 @@
+// missing: generics.rust_type
+namespace image_tests.images
+
+test "images::buffer::test::luma_u16_zero_test" { provide { image.Rust } {
+    let buffer = image.ImageBuffer.new<image.Luma<u16>, Vec<u16>>(2, 2)
+    defer buffer.release()
+    assert buffer.as_raw().all({ p => p == 0 })
+} }

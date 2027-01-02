@@ -1,0 +1,37 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`; `chart_modifier(..)` for the constants of `Modifier`.
+test "tests/widgets_gauge.rs - widgets_gauge_applies_styles" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(12, 5))?
+    defer terminal.release()
+
+    terminal.draw({ mut f =>
+        let gauge = ratatui.widgets.Gauge.default()
+            .block(ratatui.widgets.Block.bordered().title(ratatui.prelude.Span.styled("Test", ratatui.prelude.Style.default().fg(.Red))))
+            .gauge_style(ratatui.prelude.Style.default().fg(.Blue).bg(.Red))
+            .percent(43)
+            .label(ratatui.prelude.Span.styled("43%", ratatui.prelude.Style.default().fg(.Green).add_modifier(ratatui_tests.widgets.chart_modifier("BOLD"))))
+        f.render_widget(gauge, f.area())
+    })?.release()
+    let expected = ratatui_tests.widgets.chart_lines([
+        "┌Test──────┐",
+        "│████      │",
+        "│███43%    │",
+        "│████      │",
+        "└──────────┘",
+    ])
+    defer expected.release()
+    // title
+    expected.set_style(ratatui.layout.Rect.new(1, 0, 4, 1), ratatui.prelude.Style.default().fg(.Red))
+    // gauge area
+    expected.set_style(ratatui.layout.Rect.new(1, 1, 10, 3), ratatui.prelude.Style.default().fg(.Blue).bg(.Red))
+    // filled area
+    expected.set_style(ratatui.layout.Rect.new(1, 1, 4, 3), ratatui.prelude.Style.default().fg(.Blue).bg(.Red))
+    // label (foreground and modifier from label style)
+    // "4" is in the filled area so background is gauge_style foreground
+    expected.set_style(ratatui.layout.Rect.new(4, 2, 1, 1), ratatui.prelude.Style.default().fg(.Green).bg(.Blue).add_modifier(ratatui_tests.widgets.chart_modifier("BOLD")))
+    // the rest is not in the filled area so background is gauge_style background
+    expected.set_style(ratatui.layout.Rect.new(5, 2, 2, 1), ratatui.prelude.Style.default().fg(.Green).bg(.Red).add_modifier(ratatui_tests.widgets.chart_modifier("BOLD")))
+    terminal.backend().assert_buffer(expected)
+} }

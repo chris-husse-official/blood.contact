@@ -1,0 +1,19 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`; `Span.raw(x).cyan()` for `x.cyan()` of a text.
+test "tests/stylize.rs - paragraph_can_be_stylized" { provide { ratatui.Rust } {
+    let paragraph = ratatui.widgets.Paragraph.new(ratatui.prelude.Span.raw("Text").cyan())
+
+    let area = ratatui.layout.Rect.new(0, 0, 10, 1)
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(10, 1))?
+    defer terminal.release()
+    terminal.draw({ mut f =>
+        f.render_widget(paragraph, area)
+    })?.release()
+
+    let expected = ratatui_tests.widgets.chart_lines(["Text      "])
+    defer expected.release()
+    for x in 0..4u16 { ratatui_tests.widgets.chart_fg(mut expected, x, 0, .Cyan) }
+    terminal.backend().assert_buffer(expected)
+} }

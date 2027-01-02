@@ -1,0 +1,93 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `chart_borders(..)` for the constants of `Borders`.
+test "tests/widgets_block.rs - widgets_block_title_alignment_bottom" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.layout.HorizontalAlignment, ratatui.widgets.Borders, Vec<str>)> = [
+        (.Left, ratatui_tests.widgets.chart_borders(["ALL"]), [
+            " ┌───────────┐ ",
+            " │           │ ",
+            " └Title──────┘ ",
+        ]),
+        (.Left, ratatui_tests.widgets.chart_borders(["LEFT", "TOP", "RIGHT"]), [
+            " ┌───────────┐ ",
+            " │           │ ",
+            " │Title      │ ",
+        ]),
+        (.Left, ratatui_tests.widgets.chart_borders(["TOP", "RIGHT", "BOTTOM"]), [
+            " ────────────┐ ",
+            "             │ ",
+            " Title───────┘ ",
+        ]),
+        (.Left, ratatui_tests.widgets.chart_borders(["LEFT", "TOP", "BOTTOM"]), [
+            " ┌──────────── ",
+            " │             ",
+            " └Title─────── ",
+        ]),
+        (.Left, ratatui_tests.widgets.chart_borders([]), [
+            "               ",
+            "               ",
+            " Title         ",
+        ]),
+        (.Center, ratatui_tests.widgets.chart_borders(["ALL"]), [
+            " ┌───────────┐ ",
+            " │           │ ",
+            " └───Title───┘ ",
+        ]),
+        (.Center, ratatui_tests.widgets.chart_borders(["LEFT", "TOP", "RIGHT"]), [
+            " ┌───────────┐ ",
+            " │           │ ",
+            " │   Title   │ ",
+        ]),
+        (.Center, ratatui_tests.widgets.chart_borders(["TOP", "RIGHT", "BOTTOM"]), [
+            " ────────────┐ ",
+            "             │ ",
+            " ───Title────┘ ",
+        ]),
+        (.Center, ratatui_tests.widgets.chart_borders(["LEFT", "TOP", "BOTTOM"]), [
+            " ┌──────────── ",
+            " │             ",
+            " └───Title──── ",
+        ]),
+        (.Center, ratatui_tests.widgets.chart_borders([]), [
+            "               ",
+            "               ",
+            "     Title     ",
+        ]),
+        (.Right, ratatui_tests.widgets.chart_borders(["ALL"]), [
+            " ┌───────────┐ ",
+            " │           │ ",
+            " └──────Title┘ ",
+        ]),
+        (.Right, ratatui_tests.widgets.chart_borders(["LEFT", "TOP", "RIGHT"]), [
+            " ┌───────────┐ ",
+            " │           │ ",
+            " │      Title│ ",
+        ]),
+        (.Right, ratatui_tests.widgets.chart_borders(["TOP", "RIGHT", "BOTTOM"]), [
+            " ────────────┐ ",
+            "             │ ",
+            " ───────Title┘ ",
+        ]),
+        (.Right, ratatui_tests.widgets.chart_borders(["LEFT", "TOP", "BOTTOM"]), [
+            " ┌──────────── ",
+            " │             ",
+            " └───────Title ",
+        ]),
+        (.Right, ratatui_tests.widgets.chart_borders([]), [
+            "               ",
+            "               ",
+            "         Title ",
+        ]),
+    ]
+    for (alignment, borders, lines) in cases {
+        let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(15, 3))?
+        defer terminal.release()
+
+        let title = ratatui.prelude.Line.from_str("Title").alignment(alignment)
+        let block = ratatui.widgets.Block.default().title_bottom(title).borders(borders)
+        let area = ratatui.layout.Rect.new(1, 0, 13, 3)
+        terminal.draw({ mut frame => frame.render_widget(block, area) })?.release()
+        terminal.backend().assert_buffer_lines(lines)
+    }
+} }

@@ -3,6 +3,7 @@
 
 use super::Kept;
 use crate::erased::Parameter;
+use crate::reasons;
 use crate::subset::{Collector, Shape};
 use crate::wrappers::takes;
 use rustc_hir::LangItem;
@@ -83,11 +84,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             let gets = |p| closure.parameters.iter().any(|given| takes(&given.shape, p));
             let made = elements.iter().enumerate().find(|(p, element)| element.is_made() && gets(*p));
             if let (Some(_), Some((_, element))) = (closure.kept, made) {
-                return Err(format!(
-                    "Rust can make values of the type `{}`, and may keep the closure `{name}`, which gets some: \
-                     then nobody would know for which type of Blood one is made. Write a function for one type",
-                    element.name
-                ));
+                return Err(reasons::kept_and_made(&element.name, name));
             }
         }
         Ok(())

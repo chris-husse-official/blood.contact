@@ -1,0 +1,14 @@
+// missing: impl_arg.read_write
+namespace jiff_tests.fmt
+
+test "src/fmt/rfc2822.rs - fmt::rfc2822::DateTimePrinter::print_zoned_datetime (line 1186)" {
+    provide { jiff.Rust } {
+        let printer = jiff.fmt.rfc2822.DateTimePrinter.new()
+        defer printer.release()
+        let zdt = jiff_tests.ok(jiff.civil.date(2024, 6, 15).at(7, 0, 0, 0).in_tz("America/New_York"))?
+        defer zdt.release()
+        let buf = ""
+        jiff_tests.ok(printer.print_zoned_datetime(zdt, mut buf))?
+        assert buf == "Sat, 15 Jun 2024 07:00:00 -0400"
+    }
+}

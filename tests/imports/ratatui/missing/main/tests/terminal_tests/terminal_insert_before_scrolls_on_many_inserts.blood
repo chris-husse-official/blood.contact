@@ -1,0 +1,44 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+test "tests/terminal.rs - terminal_insert_before_scrolls_on_many_inserts" { provide { ratatui.Rust } {
+    // This test ensures similar behaviour to `terminal_insert_before_scrolls_on_large_input` but covers a bug previously
+    // present whereby multiple small insertions (less than `terminal height - viewport height`) would have disparate behaviour
+    // to one large insertion.
+    let terminal = ratatui.Terminal.with_options(ratatui.backend.TestBackend.new(20, 5), ratatui.TerminalOptions { viewport: .Inline(1) })?
+    defer terminal.release()
+
+    terminal.insert_before(1, { mut buf =>
+        ratatui.widgets.Paragraph.new([ratatui.prelude.Line.from_str("------ Line 1 ------")]).render(buf.area(), mut buf)
+    })?
+
+    terminal.insert_before(1, { mut buf =>
+        ratatui.widgets.Paragraph.new([ratatui.prelude.Line.from_str("------ Line 2 ------")]).render(buf.area(), mut buf)
+    })?
+
+    terminal.insert_before(1, { mut buf =>
+        ratatui.widgets.Paragraph.new([ratatui.prelude.Line.from_str("------ Line 3 ------")]).render(buf.area(), mut buf)
+    })?
+
+    terminal.insert_before(1, { mut buf =>
+        ratatui.widgets.Paragraph.new([ratatui.prelude.Line.from_str("------ Line 4 ------")]).render(buf.area(), mut buf)
+    })?
+
+    terminal.insert_before(1, { mut buf =>
+        ratatui.widgets.Paragraph.new([ratatui.prelude.Line.from_str("------ Line 5 ------")]).render(buf.area(), mut buf)
+    })?
+
+    terminal.draw({ mut f =>
+        let paragraph = ratatui.widgets.Paragraph.new("[---- Viewport ----]")
+        f.render_widget(paragraph, f.area())
+    })?.release()
+
+    terminal.backend().assert_buffer_lines([
+        "------ Line 2 ------",
+        "------ Line 3 ------",
+        "------ Line 4 ------",
+        "------ Line 5 ------",
+        "[---- Viewport ----]",
+    ])
+    terminal.backend().assert_scrollback_lines(["------ Line 1 ------"])
+} }

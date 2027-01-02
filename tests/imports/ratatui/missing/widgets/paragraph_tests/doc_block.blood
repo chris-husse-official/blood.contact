@@ -1,0 +1,7 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/paragraph.rs - paragraph::Paragraph<'a>::block (line 169)" { provide { ratatui.Rust } {
+    let paragraph = ratatui.widgets.Paragraph.new("Hello, world!").block(ratatui.widgets.Block.bordered().title("Paragraph"))
+    paragraph.release()
+} }

@@ -1,0 +1,87 @@
+// missing: generics.rust_type
+namespace moka_tests.sync
+
+// Differs: a pause stands for a step of the private mock clock. Nothing here expires: it only has to go on between two calls.
+// `reconfigure_for_testing` and `invalidation_predicate_count` are private.
+// The notes are a list that is compared in any order, for a map by key.
+test "sync::segment::tests::invalidate_entries_if" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // These hold actual and expected notifications.
+    let actual = moka_tests.notes_new<i32>()
+    defer std.sync.Shared.release_mutex(move actual)
+    let expected: Vec<(i32, str, moka.notification.RemovalCause)> = []
+
+    // Create a cache with the eviction listener.
+    let cache = moka.sync.SegmentedCache.builder<i32, str>(4)
+        .max_capacity(100)
+        .support_invalidation_closures()
+        .eviction_listener_with_end(actual.share(), { move notes => std.sync.Shared.release_mutex(move notes) }, { notes, k, v, cause => moka_tests.notes_add(notes, k, v, cause) })
+        .build()
+    defer cache.release()
+
+    cache.insert(0, "alice")
+    cache.insert(1, "bob")
+    cache.insert(2, "alex")
+    cache.run_pending_tasks()
+
+    moka_tests.threads_pause(5)
+    cache.run_pending_tasks()
+
+    assert cache.get(0) == .Some("alice")
+    assert cache.get(1) == .Some("bob")
+    assert cache.get(2) == .Some("alex")
+    assert cache.contains_key(0)
+    assert cache.contains_key(1)
+    assert cache.contains_key(2)
+
+    let names: Vec<str> = ["alice", "alex"]
+    let _ = cache.invalidate_entries_if(move names, { names, _k, v => names.contains(v) })?
+    expected.push((0, "alice", .Explicit))
+    expected.push((2, "alex", .Explicit))
+
+    moka_tests.threads_pause(5)
+
+    cache.insert(3, "alice")
+
+    // Run the invalidation task and wait for it to finish.
+    cache.run_pending_tasks() // To submit the invalidation task.
+    moka_tests.threads_pause(200)
+    cache.run_pending_tasks() // To process the task result.
+    moka_tests.threads_pause(200)
+
+    assert cache.get(0) is .None
+    assert cache.get(2) is .None
+    assert cache.get(1) == .Some("bob")
+    // This should survive as it was inserted after calling invalidate_entries_if.
+    assert cache.get(3) == .Some("alice")
+
+    assert !cache.contains_key(0)
+    assert cache.contains_key(1)
+    assert !cache.contains_key(2)
+    assert cache.contains_key(3)
+
+    assert cache.entry_count() == 2
+
+    moka_tests.threads_pause(5)
+
+    let _ = cache.invalidate_entries_if((), { _, _k, v => v == "alice" })?
+    let _ = cache.invalidate_entries_if((), { _, _k, v => v == "bob" })?
+    // key 1 was inserted before key 3.
+    expected.push((1, "bob", .Explicit))
+    expected.push((3, "alice", .Explicit))
+
+    // Run the invalidation task and wait for it to finish.
+    cache.run_pending_tasks() // To submit the invalidation task.
+    moka_tests.threads_pause(200)
+    cache.run_pending_tasks() // To process the task result.
+    moka_tests.threads_pause(200)
+
+    assert cache.get(1) is .None
+    assert cache.get(3) is .None
+
+    assert !cache.contains_key(1)
+    assert !cache.contains_key(3)
+
+    assert cache.entry_count() == 0
+
+    moka_tests.notes_verify_any_order({ => cache.run_pending_tasks() }, actual, expected)
+} }

@@ -1,0 +1,24 @@
+// missing: generics.rust_type
+namespace jiff_tests.fmt.strtime
+
+priv fn printer_posix(format: [u8], value: jiff.civil.DateTime) -> str needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    let config = jiff.fmt.strtime.Config.new().custom(jiff.fmt.strtime.PosixCustom.default())
+    defer config.release()
+    let tm = jiff.fmt.strtime.BrokenDownTime.from_date_time(value)
+    defer tm.release()
+    jiff_tests.ok(tm.to_string_with_config(config, format))?
+}
+
+test "fmt::strtime::printer::tests::ok_format_posix_locale" {
+    provide { jiff.Rust } {
+        assert printer_posix(b"%c", jiff.civil.date(2024, 7, 14).at(0, 0, 0, 0))? == "Sun Jul 14 00:00:00 2024"
+        assert printer_posix(b"%c", jiff.civil.date(24, 7, 14).at(0, 0, 0, 0))? == "Sun Jul 14 00:00:00 0024"
+        assert printer_posix(b"%c", jiff.civil.date(-24, 7, 14).at(0, 0, 0, 0))? == "Wed Jul 14 00:00:00 -024"
+        assert printer_posix(b"%c", jiff.civil.date(2024, 7, 14).at(17, 31, 59, 123_456_789))? == "Sun Jul 14 17:31:59 2024"
+        assert printer_posix(b"%r", jiff.civil.date(2024, 7, 14).at(8, 30, 0, 0))? == "08:30:00 AM"
+        assert printer_posix(b"%r", jiff.civil.date(2024, 7, 14).at(17, 31, 59, 123_456_789))? == "05:31:59 PM"
+        assert printer_posix(b"%x", jiff.civil.date(2024, 7, 14).at(0, 0, 0, 0))? == "07/14/24"
+        assert printer_posix(b"%X", jiff.civil.date(2024, 7, 14).at(8, 30, 0, 0))? == "08:30:00"
+        assert printer_posix(b"%X", jiff.civil.date(2024, 7, 14).at(17, 31, 59, 123_456_789))? == "17:31:59"
+    }
+}

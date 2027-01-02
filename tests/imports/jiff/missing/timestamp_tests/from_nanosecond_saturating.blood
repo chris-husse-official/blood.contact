@@ -1,0 +1,9 @@
+// missing: type.int.i128
+namespace jiff_tests
+
+// Differs: `Timestamp::UNIX_EPOCH`, `MIN` and `MAX` are made with `constant`.
+test "src/timestamp.rs - timestamp::Timestamp::from_nanosecond (line 782)" { provide { jiff.Rust } {
+    assert timestamp_or_limit(jiff.Timestamp.from_nanosecond(0), false).eq(timestamp_epoch())
+    assert timestamp_or_limit(jiff.Timestamp.from_nanosecond(-9999999999999999999999999999999999), true).eq(timestamp_min())
+    assert timestamp_or_limit(jiff.Timestamp.from_nanosecond(9999999999999999999999999999999999), false).eq(timestamp_max())
+} }

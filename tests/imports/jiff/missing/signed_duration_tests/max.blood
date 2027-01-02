@@ -1,0 +1,8 @@
+// missing: const.associated
+namespace jiff_tests
+
+test "src/signed_duration.rs - signed_duration::SignedDuration::MAX (line 366)" { provide { jiff.Rust } {
+    let duration = jiff.SignedDuration.MAX
+    assert duration.as_secs() == std.i64.MAX
+    assert duration.subsec_nanos() == 999_999_999
+} }

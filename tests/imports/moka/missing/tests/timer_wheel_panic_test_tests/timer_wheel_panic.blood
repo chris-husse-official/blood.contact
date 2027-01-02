@@ -1,0 +1,84 @@
+// missing: generics.bound.own_trait.implemented
+namespace moka_tests.tests
+
+struct TimerWheelExpiry { error_ttl: std.time.Duration }
+
+fn timer_wheel_ttl(expiry: TimerWheelExpiry, value: std.Result<u64, str>) -> Option<std.time.Duration> {
+    match value {
+        .Ok(_) => .None
+        .Err(_) => .Some(expiry.error_ttl)
+    }
+}
+
+impl moka.Expiry for TimerWheelExpiry {
+    fn expire_after_create(me: Self, _key: u64, value: std.Result<u64, str>, _created_at: std.time.Instant) -> Option<std.time.Duration> {
+        timer_wheel_ttl(me, value)
+    }
+    fn expire_after_update(me: Self, _key: u64, value: std.Result<u64, str>, _updated_at: std.time.Instant, _duration_until_expiry: Option<std.time.Duration>) -> Option<std.time.Duration> {
+        timer_wheel_ttl(me, value)
+    }
+}
+
+// Differs: a panic of Rust ends the program, so there is no `catch_unwind` to count them: the threads that come to their end are counted.
+test "tests/timer_wheel_panic_test.rs - test_timer_wheel_panic" { provide { moka.Rust, std.tasks.PoolTasks, std.sys.Clock.Live } {
+    // needs threads
+    let test_duration: u64 = 5000
+    let num_keys: u64 = 100
+    let finished: Atomic<u64> = Atomic.new(0)
+
+    let cache = moka.sync.Cache.builder<u64, std.Result<u64, str>>()
+        .name("test_cache")
+        .expire_after(TimerWheelExpiry { error_ttl: std.time.millis(100) })
+        .time_to_idle(std.time.seconds(240))
+        .max_capacity(10000)
+        .build()
+    defer cache.release()
+    let start = std.time.Timer.start()
+
+    scope {
+        // Insert threads: Err -> Ok pattern
+        let inserting = [fork {
+            let ops: u64 = 0
+            while start.elapsed_ms() < test_duration {
+                for i in 0..num_keys {
+                    let key = i + tid * 10000
+                    // Insert error first (creates timer node with TTL)
+                    cache.insert(key, .Err("error"))
+                    // Update to success (Expiry returns None - removes TTL)
+                    cache.insert(key, .Ok(ops))
+                    // Sometimes go back to error
+                    if ops % 3 == 0 { cache.insert(key, .Err("retry")) }
+                    ops += 1
+                }
+            }
+            let _ = finished.fetch_add(1, .Relaxed)
+        } for tid in 0..4u64]
+
+        // Get threads - trigger expire_after_read and housekeeping
+        let getting = [fork {
+            let ops: u64 = 0
+            while start.elapsed_ms() < test_duration {
+                for i in 0..num_keys {
+                    // Read from different thread's key space to increase contention
+                    let _ = cache.get(i + (ops % 4) * 10000)
+                    ops += 1
+                }
+            }
+            let _ = finished.fetch_add(1, .Relaxed)
+        } for _ in 0..4u64]
+
+        let hk = fork {
+            while start.elapsed_ms() < test_duration {
+                cache.run_pending_tasks()
+                moka_tests.threads_pause(50)
+            }
+            let _ = finished.fetch_add(1, .Relaxed)
+        }
+
+        for h in move inserting { h.join_ok() }
+        for h in move getting { h.join_ok() }
+        hk.join_ok()
+    }
+
+    std.test.assert_msg(finished.load(.Relaxed) == 9, "Timer wheel panic detected!")
+} }

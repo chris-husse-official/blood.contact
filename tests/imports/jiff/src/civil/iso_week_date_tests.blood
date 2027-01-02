@@ -1,0 +1,181 @@
+namespace jiff_tests.civil
+
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate (line 110)" { provide { jiff.Rust } {
+    let overlapping: Vec<i16> = []
+    for year in 1900..=1999i16 {
+        let date = jiff.civil.date(year, 1, 1)
+        if date.in_leap_year() && date.iso_week_date().in_long_year() { overlapping.push(year) }
+    }
+    assert overlapping == [1904, 1908, 1920, 1932, 1936, 1948, 1960, 1964, 1976, 1988, 1992]
+} }
+
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate (line 132)" { provide { jiff.Rust } {
+    let target_year: i16 = 2024
+    let iso_week_date = jiff_tests.ok(jiff.civil.ISOWeekDate.new(target_year, 1, .Monday))?
+    // Create a series of dates via the Gregorian calendar. But since a
+    // Gregorian week and an ISO 8601 week calendar week are both 7 days,
+    // this works fine.
+    let weeks = iso_week_date.date().series(jiff_tests.span().weeks(1))
+    defer weeks.release()
+    while weeks.next() is .Some(d) {
+        let start_of_week = d.iso_week_date()
+        if start_of_week.year() != target_year { break }
+        let end_of_week = jiff_tests.ok(start_of_week.last_of_week())?
+        let _ = "ISO week ${start_of_week.week()}: ${start_of_week.date().to_string()} - ${end_of_week.date().to_string()}"
+    }
+} }
+
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate (line 43)" { provide { jiff.Rust } {
+    let week_date = jiff_tests.ok(jiff.civil.ISOWeekDate.from_str("2024-W24-7"))?
+    assert week_date.to_string() == "2024-W24-7"
+    assert week_date.date().to_string() == "2024-06-16"
+} }
+
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate (line 55)" { provide { jiff.Rust } {
+    let week_date = jiff_tests.ok(jiff.civil.ISOWeekDate.from_str("2024W241"))?
+    assert week_date.to_string() == "2024-W24-1"
+    assert week_date.date().to_string() == "2024-06-10"
+
+    // But you cannot mix and match. Either `-` separates
+    // both the year and week, or neither.
+    assert jiff_tests.err(jiff.civil.ISOWeekDate.from_str("2024W24-1"))?.len() > 0
+    assert jiff_tests.err(jiff.civil.ISOWeekDate.from_str("2024-W241"))?.len() > 0
+} }
+
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate (line 72)" { provide { jiff.Rust } {
+    let week_date = jiff_tests.ok(jiff.civil.ISOWeekDate.from_str("2024-w24-2"))?
+    assert week_date.to_string() == "2024-W24-2"
+    assert week_date.date().to_string() == "2024-06-11"
+} }
+
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate (line 92)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2019, 12, 30)
+    let weekdate = jiff_tests.ok(jiff.civil.ISOWeekDate.new(2020, 1, .Monday))?
+    assert d.iso_week_date().eq(weekdate)
+
+    let d = jiff.civil.date(2024, 3, 9)
+    let weekdate = jiff_tests.ok(jiff.civil.ISOWeekDate.new(2024, 10, .Saturday))?
+    assert d.iso_week_date().eq(weekdate)
+} }
+
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::date (line 638)" { provide { jiff.Rust } {
+    let weekdate = jiff_tests.ok(jiff.civil.ISOWeekDate.new(1948, 7, .Tuesday))?
+    assert weekdate.date().eq(jiff.civil.date(1948, 2, 10))
+} }
+
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::days_in_year (line 512)" { provide { jiff.Rust } {
+    let weekdate = jiff_tests.ok(jiff.civil.ISOWeekDate.new(2025, 7, .Monday))?
+    assert weekdate.days_in_year() == 364
+    let weekdate = jiff_tests.ok(jiff.civil.ISOWeekDate.new(2026, 7, .Monday))?
+    assert weekdate.days_in_year() == 371
+} }
+
+// Differs: `ISOWeekDate.new(-9999, 1, Monday)` for `ISOWeekDate::MIN`
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::first_of_week (line 348)" { provide { jiff.Rust } {
+    let wd = jiff_tests.ok(jiff.civil.ISOWeekDate.new(2025, 5, .Wednesday))?
+    assert wd.date().eq(jiff.civil.date(2025, 1, 29))
+    assert jiff_tests.ok(wd.first_of_week())?.eq(jiff_tests.ok(jiff.civil.ISOWeekDate.new(2025, 5, .Monday))?)
+
+    // Works even for the minimum date.
+    assert jiff_tests.ok(jiff_tests.ok(jiff.civil.ISOWeekDate.new(-9999, 1, .Monday))?.first_of_week())?.eq(jiff_tests.ok(jiff.civil.ISOWeekDate.new(-9999, 1, .Monday))?)
+} }
+
+// Differs: `ISOWeekDate.new(-9999, 1, Monday)` for `ISOWeekDate::MIN`
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::first_of_year (line 429)" { provide { jiff.Rust } {
+    let wd = jiff_tests.ok(jiff.civil.ISOWeekDate.new(2025, 5, .Wednesday))?
+    assert wd.date().eq(jiff.civil.date(2025, 1, 29))
+    assert jiff_tests.ok(wd.first_of_year())?.eq(jiff_tests.ok(jiff.civil.ISOWeekDate.new(2025, 1, .Monday))?)
+
+    // Works even for the minimum date.
+    assert jiff_tests.ok(jiff_tests.ok(jiff.civil.ISOWeekDate.new(-9999, 1, .Monday))?.first_of_year())?.eq(jiff_tests.ok(jiff.civil.ISOWeekDate.new(-9999, 1, .Monday))?)
+} }
+
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::from_date (line 246)" { provide { jiff.Rust } {
+    let weekdate = jiff.civil.ISOWeekDate.from_date(jiff.civil.date(1948, 2, 10))
+    assert weekdate.eq(jiff_tests.ok(jiff.civil.ISOWeekDate.new(1948, 7, .Tuesday))?)
+} }
+
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::in_long_year (line 555)" { provide { jiff.Rust } {
+    let weekdate = jiff_tests.ok(jiff.civil.ISOWeekDate.new(1948, 7, .Monday))?
+    assert weekdate.in_long_year()
+    let weekdate = jiff_tests.ok(jiff.civil.ISOWeekDate.new(1949, 7, .Monday))?
+    assert !weekdate.in_long_year()
+} }
+
+// Differs: `ISOWeekDate.new(9999, 52, Friday)` for `ISOWeekDate::MAX`
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::last_of_week (line 386)" { provide { jiff.Rust } {
+    let wd = jiff_tests.ok(jiff.civil.ISOWeekDate.new(2025, 5, .Wednesday))?
+    assert wd.date().eq(jiff.civil.date(2025, 1, 29))
+    assert jiff_tests.ok(wd.last_of_week())?.eq(jiff_tests.ok(jiff.civil.ISOWeekDate.new(2025, 5, .Sunday))?)
+
+    // Unlike `first_of_week`, this routine can actually fail on real
+    // values, although, only when close to the maximum supported date.
+    assert jiff_tests.err(jiff_tests.ok(jiff.civil.ISOWeekDate.new(9999, 52, .Friday))?.last_of_week())? == "parameter 'weekday (Monday 1-indexed)' is not in the required range of 1..=7"
+} }
+
+// Differs: `ISOWeekDate.new(9999, 52, Friday)` for `ISOWeekDate::MAX`
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::last_of_year (line 467)" { provide { jiff.Rust } {
+    let wd = jiff_tests.ok(jiff.civil.ISOWeekDate.new(2025, 5, .Wednesday))?
+    assert wd.date().eq(jiff.civil.date(2025, 1, 29))
+    assert jiff_tests.ok(wd.last_of_year())?.eq(jiff_tests.ok(jiff.civil.ISOWeekDate.new(2025, 52, .Sunday))?)
+
+    // Works correctly for "long" years.
+    let wd = jiff_tests.ok(jiff.civil.ISOWeekDate.new(2026, 5, .Wednesday))?
+    assert wd.date().eq(jiff.civil.date(2026, 1, 28))
+    assert jiff_tests.ok(wd.last_of_year())?.eq(jiff_tests.ok(jiff.civil.ISOWeekDate.new(2026, 53, .Sunday))?)
+
+    // Unlike `first_of_year`, this routine can actually fail on real
+    // values, although, only when close to the maximum supported date.
+    assert jiff_tests.err(jiff_tests.ok(jiff.civil.ISOWeekDate.new(9999, 52, .Friday))?.last_of_year())? == "parameter 'weekday (Monday 1-indexed)' is not in the required range of 1..=7"
+} }
+
+// Differs: `ISOWeekDate.new(9999, 52, Friday)` for `ISOWeekDate::MAX`
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::tomorrow (line 576)" { provide { jiff.Rust } {
+    let wd = jiff_tests.ok(jiff.civil.ISOWeekDate.new(2025, 5, .Wednesday))?
+    assert jiff_tests.ok(wd.tomorrow())?.eq(jiff_tests.ok(jiff.civil.ISOWeekDate.new(2025, 5, .Thursday))?)
+
+    // The max doesn't have a tomorrow.
+    assert jiff_tests.err(jiff_tests.ok(jiff.civil.ISOWeekDate.new(9999, 52, .Friday))?.tomorrow())?.len() > 0
+} }
+
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::week (line 290)" { provide { jiff.Rust } {
+    let weekdate = jiff.civil.date(2019, 12, 30).iso_week_date()
+    assert weekdate.year() == 2020
+    assert weekdate.week() == 1
+
+    let weekdate = jiff.civil.date(1948, 12, 31).iso_week_date()
+    assert weekdate.year() == 1948
+    assert weekdate.week() == 53
+} }
+
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::weekday (line 316)" { provide { jiff.Rust } {
+    let weekdate = jiff.civil.date(1948, 12, 31).iso_week_date()
+    assert weekdate.year() == 1948
+    assert weekdate.week() == 53
+    assert weekdate.weekday() == .Friday
+    assert weekdate.weekday().to_monday_zero_offset() == 4
+    assert weekdate.weekday().to_monday_one_offset() == 5
+    assert weekdate.weekday().to_sunday_zero_offset() == 5
+    assert weekdate.weekday().to_sunday_one_offset() == 6
+} }
+
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::weeks_in_year (line 534)" { provide { jiff.Rust } {
+    let weekdate = jiff_tests.ok(jiff.civil.ISOWeekDate.new(2025, 7, .Monday))?
+    assert weekdate.weeks_in_year() == 52
+    let weekdate = jiff_tests.ok(jiff.civil.ISOWeekDate.new(2026, 7, .Monday))?
+    assert weekdate.weeks_in_year() == 53
+} }
+
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::year (line 270)" { provide { jiff.Rust } {
+    let weekdate = jiff.civil.date(2019, 12, 30).iso_week_date()
+    assert weekdate.year() == 2020
+} }
+
+// Differs: `ISOWeekDate.new(-9999, 1, Monday)` for `ISOWeekDate::MIN`
+test "src/civil/iso_week_date.rs - civil::iso_week_date::ISOWeekDate::yesterday (line 606)" { provide { jiff.Rust } {
+    let wd = jiff_tests.ok(jiff.civil.ISOWeekDate.new(2025, 5, .Wednesday))?
+    assert jiff_tests.ok(wd.yesterday())?.eq(jiff_tests.ok(jiff.civil.ISOWeekDate.new(2025, 5, .Tuesday))?)
+
+    // The min doesn't have a yesterday.
+    assert jiff_tests.err(jiff_tests.ok(jiff.civil.ISOWeekDate.new(-9999, 1, .Monday))?.yesterday())?.len() > 0
+} }

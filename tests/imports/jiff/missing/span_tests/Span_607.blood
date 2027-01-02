@@ -1,0 +1,16 @@
+// missing: type.std.duration.long
+namespace jiff_tests
+
+test "src/span.rs - span::Span (line 607)" { provide { jiff.Rust } {
+    let duration = std.time.nanos(86_400_123_456_789)
+    let span = jiff_tests.ok(jiff.Span.try_from_duration(duration))?
+    // A duration-to-span conversion always results in a span with
+    // non-zero units no bigger than seconds.
+    assert span.fieldwise().eq_span(jiff_tests.span().seconds(86_400).milliseconds(123).microseconds(456).nanoseconds(789))
+
+    // Note that the conversion is fallible! For example:
+    assert jiff_tests.err(jiff.Span.try_from_duration(std.time.Duration.from_secs_and_nanos(std.u64.MAX, 0)))?.len() > 0
+    // At present, a Jiff `Span` can only represent a range of time equal to
+    // the range of time expressible via minimum and maximum Jiff timestamps.
+    assert jiff_tests.err(jiff.Span.try_from_duration(std.time.Duration.from_secs_and_nanos(999_999_999_999, 0)))?.len() > 0
+} }

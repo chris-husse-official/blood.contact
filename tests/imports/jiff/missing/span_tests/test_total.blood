@@ -1,0 +1,17 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "span::tests::test_total" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+
+    assert jiff_tests.ok(jiff_tests.span().hours(130).minutes(20).total(jiff.SpanTotal.from_unit(.Second)))? == 469200.0
+
+    assert jiff_tests.ok(jiff_tests.span().seconds(123456789).total(jiff.SpanTotal.from_unit(.Day).days_are_24_hours()))? == 1428.8980208333332
+
+    let span = jiff_tests.span().hours(2756)
+    let dt = jiff.civil.date(2020, 1, 1).at(0, 0, 0, 0)
+    let zdt = jiff_tests.ok(dt.in_tz("Europe/Rome"))?
+    defer zdt.release()
+    assert jiff_tests.ok(span.total(jiff.SpanTotal.from_unit_zoned_date_time((.Month, zdt))))? == 3.7958333333333334
+    assert jiff_tests.ok(span.total(jiff.SpanTotal.from_unit_date_time((.Month, dt))))? == 3.7944444444444443
+} }

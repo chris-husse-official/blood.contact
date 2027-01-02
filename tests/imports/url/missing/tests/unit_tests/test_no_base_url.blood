@@ -1,0 +1,16 @@
+// missing: type.std.str_split.result
+namespace url_tests.tests
+
+test "tests/unit.rs - test_no_base_url" { provide { url.Rust } {
+    let no_base_url = url.Url.parse("mailto:test@example.net")?
+    defer no_base_url.release()
+
+    assert no_base_url.cannot_be_a_base()
+    assert no_base_url.path_segments() is .None
+    assert url_tests.lib_no_segments(mut no_base_url)
+    assert (try no_base_url.set_host(.Some("foo"))) is .Err(_)
+    assert no_base_url.set_ip_host(url.IpAddr.from_str("127.0.0.1")?) is .Err(_)
+
+    no_base_url.set_path("/foo")
+    assert no_base_url.path() == "%2Ffoo"
+} }

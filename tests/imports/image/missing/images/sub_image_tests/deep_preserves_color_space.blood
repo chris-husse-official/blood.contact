@@ -1,0 +1,22 @@
+// missing: generics.rust_type
+namespace image_tests.images
+
+// Differs: the samples of `deref_mut` for the pixel at (0, 0), whose other two stay 0.
+test "images::sub_image::tests::deep_preserves_color_space" { provide { image.Rust } {
+    let buffer = image.RgbaImage.new(16, 16)
+    defer buffer.release()
+    let samples = buffer.deref_mut()
+    samples.set(0, 0xff)
+    samples.set(3, 255)
+    samples.release()
+    buffer.set_rgb_primaries(image_tests.metadata.cicp_display_p3().primaries)
+
+    let whole = buffer.view(0, 0, 16, 16)
+    defer whole.release()
+    let inner = whole.view(0, 0, 16, 16)
+    defer inner.release()
+    let result = inner.buffer_like()
+    defer result.release()
+
+    assert buffer.color_space() == result.color_space()
+} }

@@ -1,0 +1,9 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span::round (line 2288)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().days(1_000)
+    let relative = jiff.civil.date(2000, 1, 1)
+    let options = jiff.SpanRound.new().largest(.Year).relative(jiff.SpanRelativeTo.from_date(relative))
+    assert jiff_tests.ok(span.round(options))?.eq(jiff_tests.span().years(2).months(8).days(26).fieldwise())
+} }

@@ -1,0 +1,38 @@
+// missing: impl_result.iterator.unnamed
+namespace ratatui_tests.core.text
+
+// Differs: `to_span` of a line stands for `Span::raw`.
+test "ratatui_core::text::line::tests::styled_graphemes" { provide { ratatui.Rust } {
+    let red = ratatui.prelude.Style.new().red()
+    let green = ratatui.prelude.Style.new().green()
+    let blue = ratatui.prelude.Style.new().blue()
+    let red_on_white = ratatui.prelude.Style.new().red().on_white()
+    let green_on_white = ratatui.prelude.Style.new().green().on_white()
+    let blue_on_white = ratatui.prelude.Style.new().blue().on_white()
+
+    let he = ratatui.prelude.Line.from_str("He")
+    defer he.release()
+    let ll = ratatui.prelude.Line.from_str("ll")
+    defer ll.release()
+    let o = ratatui.prelude.Line.from_str("o!")
+    defer o.release()
+    let line = he.to_span().style(red).add(ll.to_span().style(green)).add_span(o.to_span().style(blue))
+    defer line.release()
+    let graphemes = line.styled_graphemes(ratatui.prelude.Style.new().bg(.White))
+    defer graphemes.release()
+    for (symbol, style) in [
+        ("H", red_on_white),
+        ("e", red_on_white),
+        ("l", green_on_white),
+        ("l", green_on_white),
+        ("o", blue_on_white),
+        ("!", blue_on_white),
+    ] {
+        let assert .Some(found) = graphemes.next()
+        defer found.release()
+        let expected = ratatui.text.StyledGrapheme.new(symbol, style)
+        defer expected.release()
+        assert found.eq(expected)
+    }
+    assert graphemes.next() is .None
+} }

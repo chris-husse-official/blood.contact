@@ -1,0 +1,30 @@
+// missing: type.std.str_split.result
+namespace url_tests
+
+test "src/lib.rs - Url::path_segments (line 1410)" { provide { url.Rust } {
+    let u = url.Url.parse("https://example.com/foo/bar")?
+    defer u.release()
+    let assert .Some(path_segments) = u.path_segments()
+    defer path_segments.release()
+    assert path_segments.next() is .Some("foo")
+    assert path_segments.next() is .Some("bar")
+    assert path_segments.next() is .None
+
+    let u = url.Url.parse("https://example.com")?
+    defer u.release()
+    let assert .Some(path_segments) = u.path_segments()
+    defer path_segments.release()
+    assert path_segments.next() is .Some("")
+    assert path_segments.next() is .None
+
+    let u = url.Url.parse("data:text/plain,HelloWorld")?
+    defer u.release()
+    assert u.path_segments() is .None
+
+    let u = url.Url.parse("https://example.com/countries/việt nam")?
+    defer u.release()
+    let assert .Some(path_segments) = u.path_segments()
+    defer path_segments.release()
+    assert path_segments.next() is .Some("countries")
+    assert path_segments.next() is .Some("vi%E1%BB%87t%20nam")
+} }

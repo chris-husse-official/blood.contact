@@ -1,0 +1,7 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/tabs.rs - tabs::Tabs<'a>::titles (line 160)" { provide { ratatui.Rust } {
+    let tabs = ratatui.widgets.Tabs.default().titles(["Tab 1", "Tab 2"])
+    tabs.release()
+} }

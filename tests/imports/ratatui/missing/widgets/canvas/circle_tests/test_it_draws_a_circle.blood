@@ -1,0 +1,23 @@
+// missing: closure.in_type.generic
+namespace ratatui_tests.widgets.canvas
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "ratatui_widgets::canvas::circle::tests::test_it_draws_a_circle" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 5))
+    defer buffer.release()
+    let canvas = ratatui.widgets.canvas.Canvas.default()
+        .paint({ mut ctx => ctx.draw(ratatui.widgets.canvas.Circle { x: 5.0, y: 2.0, radius: 5.0, color: .Reset }) })
+        .marker(.Braille)
+        .x_bounds([-10.0, 10.0])
+        .y_bounds([-10.0, 10.0])
+    canvas.render(buffer.area(), mut buffer)
+    let expected = ratatui_tests.widgets.chart_lines([
+        "      ⣀⣀⣀ ",
+        "     ⡞⠁ ⠈⢣",
+        "     ⢇⡀ ⢀⡼",
+        "      ⠉⠉⠉ ",
+        "          ",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

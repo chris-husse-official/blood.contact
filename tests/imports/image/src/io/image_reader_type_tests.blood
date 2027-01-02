@@ -1,0 +1,13 @@
+namespace image_tests.io
+
+/// `image_tests.ok` for a `std::io::Result`, which opening a file and guessing its format give.
+pub fn image_reader_type_ok<T: ?Discard>(move result: std.Result<T, image.Error>) -> T needs { image.Rust } fails { image_tests.Unexpected } {
+    match move result {
+        .Ok(value) => value
+        .Err(error) => {
+            let said = error.to_string()
+            error.release()
+            fail image_tests.Unexpected { said }
+        }
+    }
+}

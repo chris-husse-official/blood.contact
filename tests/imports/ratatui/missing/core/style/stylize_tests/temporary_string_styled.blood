@@ -1,0 +1,14 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.style
+
+// Differs: the two lists of spans are compared one by one.
+test "ratatui_core::style::stylize::tests::temporary_string_styled" { provide { ratatui.Rust } {
+    assert ratatui_tests.rstyle_same_span("hello".clone().red(), ratatui.prelude.Span.from("hello").red())
+    // A temporary text that is made in the loop
+    let items = ["a", "b"]
+    let wanted = ["aa", "bb"]
+    for i in 0..items.len() {
+        let s = items[i]
+        assert ratatui_tests.rstyle_same_span("$s$s".red(), ratatui.prelude.Span.from(wanted[i]).red())
+    }
+} }

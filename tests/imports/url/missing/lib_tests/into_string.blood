@@ -1,0 +1,8 @@
+// missing: trait.for_std_type
+namespace url_tests
+
+test "src/lib.rs - Url::into_string (line 662)" { provide { url.Rust } {
+    let url_str = "https://example.net/"
+    let u = url.Url.parse(url_str)?
+    assert str.from_url(move u) == url_str
+} }

@@ -1,0 +1,87 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "tests/widgets_list.rs - widgets_list_enable_always_highlight_spacing" { provide { ratatui.Rust } {
+    let cases: Vec<(Option<u64>, ratatui.widgets.HighlightSpacing, Vec<str>)> = [
+        (.None, .WhenSelected, [
+            "┌─────────────┐",
+            "│Item 1       │",
+            "│Item 1a      │",
+            "│Item 2       │",
+            "│Item 2b      │",
+            "│Item 3       │",
+            "│Item 3c      │",
+            "└─────────────┘",
+        ]),
+        (.None, .Always, [
+            "┌─────────────┐",
+            "│   Item 1    │",
+            "│   Item 1a   │",
+            "│   Item 2    │",
+            "│   Item 2b   │",
+            "│   Item 3    │",
+            "│   Item 3c   │",
+            "└─────────────┘",
+        ]),
+        (.None, .Never, [
+            "┌─────────────┐",
+            "│Item 1       │",
+            "│Item 1a      │",
+            "│Item 2       │",
+            "│Item 2b      │",
+            "│Item 3       │",
+            "│Item 3c      │",
+            "└─────────────┘",
+        ]),
+        (.Some(0), .WhenSelected, [
+            "┌─────────────┐",
+            "│>> Item 1    │",
+            "│   Item 1a   │",
+            "│   Item 2    │",
+            "│   Item 2b   │",
+            "│   Item 3    │",
+            "│   Item 3c   │",
+            "└─────────────┘",
+        ]),
+        (.Some(0), .Always, [
+            "┌─────────────┐",
+            "│>> Item 1    │",
+            "│   Item 1a   │",
+            "│   Item 2    │",
+            "│   Item 2b   │",
+            "│   Item 3    │",
+            "│   Item 3c   │",
+            "└─────────────┘",
+        ]),
+        (.Some(0), .Never, [
+            "┌─────────────┐",
+            "│Item 1       │",
+            "│Item 1a      │",
+            "│Item 2       │",
+            "│Item 2b      │",
+            "│Item 3       │",
+            "│Item 3c      │",
+            "└─────────────┘",
+        ]),
+    ]
+    for (selected, space, lines) in cases {
+        let state = ratatui.widgets.ListState.default().with_selected(selected)
+        let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(15, 8))?
+        defer terminal.release()
+        terminal.draw({ mut f =>
+            let table = ratatui.widgets.List.new([
+                ratatui.widgets.ListItem.new([ratatui.prelude.Line.from_str("Item 1"), ratatui.prelude.Line.from_str("Item 1a")]),
+                ratatui.widgets.ListItem.new([ratatui.prelude.Line.from_str("Item 2"), ratatui.prelude.Line.from_str("Item 2b")]),
+                ratatui.widgets.ListItem.new([ratatui.prelude.Line.from_str("Item 3"), ratatui.prelude.Line.from_str("Item 3c")]),
+            ])
+                .block(ratatui.widgets.Block.bordered())
+                .highlight_symbol(">> ")
+                .highlight_spacing(space)
+            f.render_stateful_widget(table, f.area(), mut state)
+        })?.release()
+        let expected = ratatui_tests.widgets.chart_lines(lines)
+        defer expected.release()
+        terminal.backend().assert_buffer(expected)
+    }
+} }

@@ -1,0 +1,28 @@
+// missing: type.std.duration.long
+namespace jiff_tests.fmt.friendly
+
+// Tests that we can write the maximal string successfully.
+//
+// This test doesn't guarantee that we'll always attempt the true
+// maximum. The maximums here were determined by human inspection.
+// Differs: `SignedDuration.new` with its two parts stands for the constant `SignedDuration::MAX`.
+test "fmt::friendly::printer::tests::maximums" {
+    provide { jiff.Rust } {
+        let p = jiff.fmt.friendly.SpanPrinter.new().padding(255).designator(jiff.fmt.friendly.Designator.Verbose).spacing(jiff.fmt.friendly.Spacing.BetweenUnitsAndDesignators).comma_after_designator(true)
+        defer p.release()
+
+        let span = jiff_tests.span().years(19_998).months(239_976).weeks(1_043_497).days(7_304_484).hours(175_307_616).minutes(10_518_456_960).seconds(631_107_417_600).milliseconds(631_107_417_600_000).microseconds(631_107_416_600_000_000).nanoseconds(9_223_372_036_854_775_807).neg()
+        assert p.span_to_string(span) == "00000000000000019998 years, 00000000000000239976 months, 00000000000001043497 weeks, 00000000000007304484 days, 00000000000175307616 hours, 00000000010518456960 minutes, 00000000631107417600 seconds, 00000631107417600000 milliseconds, 00631107416600000000 microseconds, 09223372036854775807 nanoseconds ago"
+
+        let sdur = jiff.SignedDuration.new(std.i64.MAX, 999_999_999)
+        assert p.duration_to_string(sdur) == "00002562047788015215 hours, 00000000000000000030 minutes, 00000000000000000007 seconds, 00000000000000000999 milliseconds, 00000000000000000999 microseconds, 00000000000000000999 nanoseconds"
+
+        // `Duration::MAX - Duration::from_secs(16)`. A `Duration` of Blood ends at 292 years, so this number is refused as well.
+        let udur = std.time.Duration { ns: 18_446_744_073_709_551_599_999_999_999 }
+        assert p.unsigned_duration_to_string(udur) == "00005124095576030430 hours, 00000000000000000059 minutes, 00000000000000000059 seconds, 00000000000000000999 milliseconds, 00000000000000000999 microseconds, 00000000000000000999 nanoseconds"
+
+        let signed = jiff.fmt.friendly.SpanPrinter.new().padding(255).designator(jiff.fmt.friendly.Designator.Verbose).spacing(jiff.fmt.friendly.Spacing.BetweenUnitsAndDesignators).comma_after_designator(true).direction(jiff.fmt.friendly.Direction.ForceSign)
+        defer signed.release()
+        assert signed.unsigned_duration_to_string(udur) == "+00005124095576030430 hours, 00000000000000000059 minutes, 00000000000000000059 seconds, 00000000000000000999 milliseconds, 00000000000000000999 microseconds, 00000000000000000999 nanoseconds"
+    }
+}

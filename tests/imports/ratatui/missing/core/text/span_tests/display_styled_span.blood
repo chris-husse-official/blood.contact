@@ -1,0 +1,12 @@
+// missing: trait.display.options
+namespace ratatui_tests.core.text
+
+// Differs: `to_span` of a line and `style` stand for `Span::styled`.
+test "ratatui_core::text::span::tests::display_styled_span" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("stylized test content")
+    defer source.release()
+    let stylized_span = source.to_span().style(ratatui.prelude.Style.new().green())
+    defer stylized_span.release()
+    assert stylized_span.to_string() == "stylized test content"
+    assert stylized_span.to_string_as("{:.8}") == "stylized"
+} }

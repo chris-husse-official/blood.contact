@@ -1,0 +1,7 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/paragraph.rs - paragraph::Paragraph<'a>::alignment (line 248)" { provide { ratatui.Rust } {
+    let paragraph = ratatui.widgets.Paragraph.new("Hello World").alignment(.Center)
+    paragraph.release()
+} }

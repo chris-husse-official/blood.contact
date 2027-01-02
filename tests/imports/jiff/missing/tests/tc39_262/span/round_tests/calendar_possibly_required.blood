@@ -1,0 +1,37 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/round/calendar-possibly-required.js
+test "tests/lib.rs - tc39_262::span::round::calendar_possibly_required" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2021, 12, 15)
+    let relative_years = jiff.SpanRound.new().largest(.Year).relative(jiff.SpanRelativeTo.from_date(d))
+    let relative_months = jiff.SpanRound.new().largest(.Month).relative(jiff.SpanRelativeTo.from_date(d))
+    let relative_weeks = jiff.SpanRound.new().largest(.Week).relative(jiff.SpanRelativeTo.from_date(d))
+    let relative_days = jiff.SpanRound.new().largest(.Day).relative(jiff.SpanRelativeTo.from_date(d))
+    let sp = jiff_tests.span().years(1)
+    assert jiff_tests.err(sp.round(jiff.SpanRound.from_unit(.Hour)))? == "error with largest unit in span to be rounded: using unit 'year' in a span or configuration requires that a relative reference time be given, but none was provided"
+    assert jiff_tests.ok(sp.round(relative_years))?.eq(jiff_tests.span().years(1).fieldwise())
+    assert jiff_tests.ok(sp.round(relative_months))?.eq(jiff_tests.span().months(12).fieldwise())
+    assert jiff_tests.ok(sp.round(relative_weeks))?.eq(jiff_tests.span().weeks(52).days(1).fieldwise())
+    assert jiff_tests.ok(sp.round(relative_days))?.eq(jiff_tests.span().days(365).fieldwise())
+    let sp = jiff_tests.span().months(12)
+    assert jiff_tests.err(sp.round(jiff.SpanRound.from_unit(.Hour)))? == "error with largest unit in span to be rounded: using unit 'month' in a span or configuration requires that a relative reference time be given, but none was provided"
+    assert jiff_tests.ok(sp.round(relative_years))?.eq(jiff_tests.span().years(1).fieldwise())
+    assert jiff_tests.ok(sp.round(relative_months))?.eq(jiff_tests.span().months(12).fieldwise())
+    assert jiff_tests.ok(sp.round(relative_weeks))?.eq(jiff_tests.span().weeks(52).days(1).fieldwise())
+    assert jiff_tests.ok(sp.round(relative_days))?.eq(jiff_tests.span().days(365).fieldwise())
+    let sp = jiff_tests.span().weeks(5)
+    assert jiff_tests.err(sp.round(jiff.SpanRound.from_unit(.Hour)))? == "error with largest unit in span to be rounded: using unit 'week' in a span or configuration requires that either a relative reference time be given or `jiff::SpanRelativeTo::days_are_24_hours()` is used to indicate invariant 24-hour days, but neither were provided"
+    assert jiff_tests.ok(sp.round(relative_years))?.eq(jiff_tests.span().months(1).days(4).fieldwise())
+    assert jiff_tests.ok(sp.round(relative_months))?.eq(jiff_tests.span().months(1).days(4).fieldwise())
+    assert jiff_tests.ok(sp.round(relative_weeks))?.eq(jiff_tests.span().weeks(5).fieldwise())
+    assert jiff_tests.ok(sp.round(relative_days))?.eq(jiff_tests.span().days(35).fieldwise())
+    let sp = jiff_tests.span().days(42)
+    // We differ from Temporal in that we require opt-in for 24-hour days.
+    assert jiff_tests.err(sp.round(jiff.SpanRound.from_unit(.Hour)))? == "error with largest unit in span to be rounded: using unit 'day' in a span or configuration requires that either a relative reference time be given or `jiff::SpanRelativeTo::days_are_24_hours()` is used to indicate invariant 24-hour days, but neither were provided"
+    assert jiff_tests.ok(sp.round(relative_years))?.eq(jiff_tests.span().months(1).days(11).fieldwise())
+    assert jiff_tests.ok(sp.round(relative_months))?.eq(jiff_tests.span().months(1).days(11).fieldwise())
+    assert jiff_tests.ok(sp.round(relative_weeks))?.eq(jiff_tests.span().weeks(6).fieldwise())
+    assert jiff_tests.ok(sp.round(relative_days))?.eq(jiff_tests.span().days(42).fieldwise())
+    assert jiff_tests.ok(sp.round(jiff.SpanRound.new().largest(.Day).relative(jiff.SpanRelativeTo.days_are_24_hours())))?.eq(jiff_tests.span().days(42).fieldwise())
+} }

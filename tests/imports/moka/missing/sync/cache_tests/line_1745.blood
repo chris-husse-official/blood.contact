@@ -1,0 +1,16 @@
+// missing: type.std.arc.value
+namespace moka_tests.sync
+
+test "src/sync/cache.rs - sync::cache::Cache<K,V,S>::iter (line 1745)" { provide { moka.Rust } {
+    let cache = moka.sync.Cache.new<str, i32>(100)
+    defer cache.release()
+    cache.insert("Julia", 14)
+
+    let iter = cache.iter()
+    defer iter.release()
+    let assert .Some((k, v)) = iter.next()
+    assert k == "Julia"
+    assert v == 14
+
+    assert iter.next() is .None
+} }

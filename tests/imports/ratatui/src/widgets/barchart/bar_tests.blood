@@ -1,0 +1,18 @@
+namespace ratatui_tests.widgets.barchart
+
+// Differs: functions stand for the constants of `Modifier`; the getter of `Styled` stands for the field `style`.
+test "ratatui_widgets::barchart::bar::tests::test_bar_stylized" { provide { ratatui.Rust } {
+    let bar = ratatui.widgets.Bar.default().red().bold()
+    defer bar.release()
+    assert bar.style_().eq(ratatui.prelude.Style.default().fg(.Red).add_modifier(ratatui_tests.widgets.drawn_bold()))
+} }
+
+test "ratatui-widgets/src/barchart/bar.rs - barchart::bar::Bar<'a>::new (line 52)" { provide { ratatui.Rust } {
+    let bar = ratatui.widgets.Bar.new(42)
+    bar.release()
+} }
+
+test "ratatui-widgets/src/barchart/bar.rs - barchart::bar::Bar<'a>::text_value (line 179)" { provide { ratatui.Rust } {
+    ratatui.widgets.Bar.default().text_value("label").release()
+    ratatui.widgets.Bar.default().text_value("label".clone()).release()
+} }

@@ -1,0 +1,14 @@
+// missing: fn.hidden.beside_all
+namespace url_tests.tests
+
+// https://github.com/servo/rust-url/issues/222
+test "tests/unit.rs - append_trailing_slash" { provide { url.Rust } {
+    let u = url.Url.from_str("http://localhost:6767/foo/bar?a=b")?
+    defer u.release()
+    let assert .Ok(_) = u.check_invariants()
+    let assert .Ok(segments) = u.path_segments_mut()
+    segments.push("").release()
+    segments.release()
+    let assert .Ok(_) = u.check_invariants()
+    assert u.to_string() == "http://localhost:6767/foo/bar/?a=b"
+} }

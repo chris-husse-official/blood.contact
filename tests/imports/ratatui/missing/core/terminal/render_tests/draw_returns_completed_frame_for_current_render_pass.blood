@@ -1,0 +1,28 @@
+// missing: generics.rust_type
+namespace ratatui_tests.core.terminal
+
+// Differs: `set_symbol` on the empty cell for `= Cell::new(..)`.
+test "ratatui_core::terminal::render::tests::draw_returns_completed_frame_for_current_render_pass" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(3, 2)
+    let terminal = ratatui.Terminal.new(move backend)?
+    defer terminal.release()
+
+    // `CompletedFrame` borrows the terminal, and is only valid until the next draw call.
+    let first = terminal.draw({ mut frame =>
+        ratatui_tests.term_symbol(frame.buffer_mut(), 0, 0, "a")
+    })?
+    assert first.count == 0
+    let first_expected = ratatui_tests.term_lines(["a  ", "   "])
+    defer first_expected.release()
+    assert first.buffer.eq(first_expected)
+    first.release()
+
+    let second = terminal.draw({ mut frame =>
+        ratatui_tests.term_symbol(frame.buffer_mut(), 0, 0, "b")
+    })?
+    assert second.count == 1
+    let second_expected = ratatui_tests.term_lines(["b  ", "   "])
+    defer second_expected.release()
+    assert second.buffer.eq(second_expected)
+    second.release()
+} }

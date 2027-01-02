@@ -1,0 +1,30 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`; `set_style` stands for `modifier.insert` of a cell; functions stand for the constants of `Modifier`; `to_span` of a line stands for a text as a `Span`.
+test "ratatui_widgets::barchart::tests::test_group_label_style" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Line.from_str("G1")
+    defer text.release()
+    let chart = ratatui.widgets.BarChart.default()
+        .data(
+            ratatui.widgets.BarGroup.default()
+                .label(ratatui.prelude.Line.from_span(text.to_span().red()))
+                .bars([ratatui.widgets.Bar.default().value(2)]),
+        )
+        .group_gap(1)
+        .direction(.Horizontal)
+        .label_style(ratatui.prelude.Style.default().bold().yellow())
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 5, 2))
+    defer buffer.release()
+    chart.render(buffer.area(), mut buffer)
+    // G1 should have the bold red style
+    // bold: because of BarChart::label_style
+    // red: is included with the label itself
+    let expected = drawn_lines(["2████", "G1   "])
+    defer expected.release()
+    drawn_fg(mut expected, 0, 1, .Red)
+    drawn_modifier(mut expected, 0, 1, drawn_bold())
+    drawn_fg(mut expected, 1, 1, .Red)
+    drawn_modifier(mut expected, 1, 1, drawn_bold())
+    assert buffer.eq(expected)
+} }

@@ -1,0 +1,7 @@
+// missing: const.associated
+namespace jiff_tests
+
+test "src/timestamp.rs - timestamp::Timestamp::MIN (line 329)" { provide { jiff.Rust } {
+    let dt = jiff.tz.Offset.MIN.to_datetime(jiff.Timestamp.MIN)
+    assert dt.eq(jiff.civil.date(-9999, 1, 1).at(0, 0, 0, 0))
+} }

@@ -1,0 +1,13 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::fill::tests::clips_area_to_buffer" { provide { ratatui.Rust } {
+    // Render area extends past the right and bottom edges of the buffer.
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 3, 2))
+    defer buffer.release()
+    ratatui.widgets.Fill.new("x").render(ratatui.layout.Rect.new(1, 1, 100, 100), mut buffer)
+    let expected = drawn_lines(["   ", " xx"])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

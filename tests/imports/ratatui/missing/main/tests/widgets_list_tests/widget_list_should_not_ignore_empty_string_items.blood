@@ -1,0 +1,27 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+test "tests/widgets_list.rs - widget_list_should_not_ignore_empty_string_items" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(6, 4))?
+    defer terminal.release()
+    terminal.draw({ mut f =>
+        let items = [
+            ratatui.widgets.ListItem.new("Item 1"),
+            ratatui.widgets.ListItem.new(""),
+            ratatui.widgets.ListItem.new(""),
+            ratatui.widgets.ListItem.new("Item 4"),
+        ]
+
+        let list = ratatui.widgets.List.new(items)
+            .style(ratatui.prelude.Style.default())
+            .highlight_style(ratatui.prelude.Style.default())
+
+        f.render_widget(list, f.area())
+    })?.release()
+    terminal.backend().assert_buffer_lines([
+        "Item 1",
+        "",
+        "",
+        "Item 4",
+    ])
+} }

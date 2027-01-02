@@ -1,0 +1,9 @@
+// missing: lifetime.impl_for_some
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/table.rs - table::Table (line 166)" { provide { ratatui.Rust } {
+    let text = "Mary had a\nlittle lamb."
+    let table = ratatui.widgets.Table.from_iter([ratatui.widgets.Row.from_iter(std.text.split_whitespace(line)) for line in std.text.split(text, "\n")])
+        .widths([ratatui.layout.Constraint.Length(10), .Length(10), .Length(10)])
+    table.release()
+} }

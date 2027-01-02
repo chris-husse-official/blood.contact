@@ -2,6 +2,7 @@
 //! `Duration`. They may stand everywhere but behind a `&mut`; only data of any size holds no `Ordering`.
 
 use crate::kinds::data::{Data, NotData};
+use crate::reasons;
 use crate::subset::{Collector, Plain, PlainKind, Shape, Variant};
 use rustc_hir::LangItem;
 use rustc_middle::ty::{self, AdtDef, Ty};
@@ -43,7 +44,7 @@ pub fn ordering() -> Shape {
 pub fn look_ordering(ty: Ty<'_>) -> Result<Data, NotData<'_>> {
     Err(NotData::of(
         ty,
-        "crosses alone, in an `Option` or in a tuple: use an enum of the crate's own, or a number",
+        reasons::advised("crosses alone, in an `Option` or in a tuple: use an enum of the crate's own, or a number"),
     ))
 }
 

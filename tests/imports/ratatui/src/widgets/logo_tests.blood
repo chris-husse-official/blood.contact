@@ -1,0 +1,68 @@
+namespace ratatui_tests.widgets
+
+// Differs: `Buffer::with_lines` is `list_lines`, which sets each line with `set_line`.
+test "ratatui_widgets::logo::tests::render_tiny" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 2))
+    defer buf.release()
+    ratatui.widgets.RatatuiLogo.tiny().render(buf.area(), mut buf)
+    let expected = list_lines([
+        "▛▚▗▀▖▜▘▞▚▝▛▐ ▌▌",
+        "▛▚▐▀▌▐ ▛▜ ▌▝▄▘▌",
+    ])
+    defer expected.release()
+    assert buf.eq(expected)
+} }
+
+// Differs: `Buffer::with_lines` is `list_lines`, which sets each line with `set_line`.
+test "ratatui_widgets::logo::tests::render_small" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 27, 2))
+    defer buf.release()
+    ratatui.widgets.RatatuiLogo.small().render(buf.area(), mut buf)
+    let expected = list_lines([
+        "█▀▀▄ ▄▀▀▄▝▜▛▘▄▀▀▄▝▜▛▘█  █ █",
+        "█▀▀▄ █▀▀█ ▐▌ █▀▀█ ▐▌ ▀▄▄▀ █",
+    ])
+    defer expected.release()
+    assert buf.eq(expected)
+} }
+
+// Differs: `Buffer::with_lines` is `list_lines`, which sets each line with `set_line`.
+test "ratatui_widgets::logo::tests::render_in_minimal_buffer" { provide { ratatui.Rust } {
+    for (size, symbol) in [(ratatui.widgets.RatatuiLogoSize.Tiny, "▛"), (ratatui.widgets.RatatuiLogoSize.Small, "█")] {
+        let expected = list_lines([symbol.clone()])
+        defer expected.release()
+        let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 1, 1))
+        defer buffer.release()
+        let logo = ratatui.widgets.RatatuiLogo.new(size)
+        // This should not panic, even if the buffer is too small to render the logo.
+        logo.render(buffer.area(), mut buffer)
+        assert buffer.eq(expected)
+    }
+} }
+
+// Differs: `Rect::ZERO` is a rect of zeros.
+test "ratatui_widgets::logo::tests::render_in_zero_size_buffer" { provide { ratatui.Rust } {
+    for size in [ratatui.widgets.RatatuiLogoSize.Tiny, ratatui.widgets.RatatuiLogoSize.Small] {
+        let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 0, 0))
+        defer buffer.release()
+        let logo = ratatui.widgets.RatatuiLogo.new(size)
+        // This should not panic, even if the buffer has zero size.
+        logo.render(buffer.area(), mut buffer)
+    }
+} }
+
+test "ratatui-widgets/src/logo.rs - logo::RatatuiLogo::new (line 93)" { provide { ratatui.Rust } {
+    let _ = ratatui.widgets.RatatuiLogo.new(.Tiny)
+} }
+
+test "ratatui-widgets/src/logo.rs - logo::RatatuiLogo::size (line 106)" { provide { ratatui.Rust } {
+    let _ = ratatui.widgets.RatatuiLogo.default().size(.Small)
+} }
+
+test "ratatui-widgets/src/logo.rs - logo::RatatuiLogo::small (line 134)" { provide { ratatui.Rust } {
+    let _ = ratatui.widgets.RatatuiLogo.small()
+} }
+
+test "ratatui-widgets/src/logo.rs - logo::RatatuiLogo::tiny (line 121)" { provide { ratatui.Rust } {
+    let _ = ratatui.widgets.RatatuiLogo.tiny()
+} }

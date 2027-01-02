@@ -1,0 +1,104 @@
+namespace ratatui_tests.widgets
+
+/// Rust's `Buffer::with_lines(lines)`, which does the same: as wide as the widest of them, and each is set as a `Line`.
+pub fn chart_lines(lines: Vec<str>) -> ratatui.buffer.Buffer needs { ratatui.Rust } {
+    let width = 0u64
+    for text in lines {
+        let line = ratatui.prelude.Line.from_str(text)
+        width = std.num.max(width, line.width())
+        line.release()
+    }
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, width.to_u16(), lines.len().to_u16()))
+    let y = 0u16
+    for text in lines {
+        let line = ratatui.prelude.Line.from_str(text)
+        let _ = buffer.set_line(0, y, line, width.to_u16())
+        line.release()
+        y += 1
+    }
+    buffer
+}
+
+/// `Borders::LEFT | Borders::TOP` is `chart_borders(["LEFT", "TOP"])`, and `Borders::NONE` is `chart_borders([])`.
+pub fn chart_borders(names: Vec<str>) -> ratatui.widgets.Borders needs { ratatui.Rust, std.test.Asserts } {
+    let all = ratatui.widgets.Borders.empty()
+    for name in names {
+        let assert .Some(one) = ratatui.widgets.Borders.from_name(name)
+        all = all.bitor(one)
+    }
+    all
+}
+
+/// `Modifier::BOLD` is `chart_modifier("BOLD")`.
+pub fn chart_modifier(name: str) -> ratatui.prelude.Modifier needs { ratatui.Rust, std.test.Asserts } {
+    let assert .Some(one) = ratatui.prelude.Modifier.from_name(name)
+    one
+}
+
+/// `buffer[(x, y)].set_fg(color)`.
+pub fn chart_fg(mut buffer: ratatui.buffer.Buffer, x: u16, y: u16, color: ratatui.prelude.Color) needs { ratatui.Rust } {
+    let cell = buffer.get_mut(x, y)
+    cell.set_fg(color).release()
+    cell.release()
+}
+
+/// `buffer[(x, y)].set_bg(color)`.
+pub fn chart_bg(mut buffer: ratatui.buffer.Buffer, x: u16, y: u16, color: ratatui.prelude.Color) needs { ratatui.Rust } {
+    let cell = buffer.get_mut(x, y)
+    cell.set_bg(color).release()
+    cell.release()
+}
+
+/// `buffer[(x, y)].set_style(style)`.
+pub fn chart_style(mut buffer: ratatui.buffer.Buffer, x: u16, y: u16, style: ratatui.prelude.Style) needs { ratatui.Rust } {
+    let cell = buffer.get_mut(x, y)
+    cell.set_style(style).release()
+    cell.release()
+}
+
+// Differs: `chart_modifier(..)` for the constants of `Modifier`; the getter `style_()` for the private field `style`.
+test "ratatui_widgets::chart::tests::axis_can_be_stylized" { provide { ratatui.Rust } {
+    let axis = ratatui.widgets.Axis.default().black().on_white().bold().not_dim()
+    defer axis.release()
+    assert axis.style_().eq(
+        ratatui.prelude.Style.default().fg(.Black).bg(.White).add_modifier(chart_modifier("BOLD")).remove_modifier(chart_modifier("DIM")))
+} }
+
+// Differs: `chart_modifier(..)` for the constants of `Modifier`; the getter `style_()` for the private field `style`.
+test "ratatui_widgets::chart::tests::dataset_can_be_stylized" { provide { ratatui.Rust } {
+    let dataset = ratatui.widgets.Dataset.default().black().on_white().bold().not_dim()
+    defer dataset.release()
+    assert dataset.style_().eq(
+        ratatui.prelude.Style.default().fg(.Black).bg(.White).add_modifier(chart_modifier("BOLD")).remove_modifier(chart_modifier("DIM")))
+} }
+
+test "ratatui_widgets::chart::tests::graph_type_to_string" { provide { ratatui.Rust } {
+    assert ratatui.widgets.GraphType.Scatter.to_string() == "Scatter"
+    assert ratatui.widgets.GraphType.Line.to_string() == "Line"
+    assert ratatui.widgets.GraphType.Bar.to_string() == "Bar"
+} }
+
+test "ratatui-widgets/src/chart.rs - chart::Axis<'a>::style (line 130)" { provide { ratatui.Rust } {
+    let axis = ratatui.widgets.Axis.default().red()
+    axis.release()
+} }
+
+test "ratatui-widgets/src/chart.rs - chart::Dataset<'a>::style (line 421)" { provide { ratatui.Rust } {
+    let dataset = ratatui.widgets.Dataset.default().red()
+    dataset.release()
+} }
+
+test "ratatui_widgets::chart::tests::graph_type_from_str" { provide { ratatui.Rust } {
+    assert (try ratatui.widgets.GraphType.from_str("Scatter")) == .Ok(.Scatter)
+    assert (try ratatui.widgets.GraphType.from_str("Line")) == .Ok(.Line)
+    assert (try ratatui.widgets.GraphType.from_str("Bar")) == .Ok(.Bar)
+    assert (try ratatui.widgets.GraphType.from_str("")) == .Err(.VariantNotFound)
+} }
+
+// Differs: `default()` for `new(vec![])`, which has another place for the legend, and the same style; `chart_modifier(..)` for the constants of `Modifier`; the getter `style_()` for the private field `style`.
+test "ratatui_widgets::chart::tests::chart_can_be_stylized" { provide { ratatui.Rust } {
+    let chart = ratatui.widgets.Chart.default().black().on_white().bold().not_dim()
+    defer chart.release()
+    assert chart.style_().eq(
+        ratatui.prelude.Style.default().fg(.Black).bg(.White).add_modifier(chart_modifier("BOLD")).remove_modifier(chart_modifier("DIM")))
+} }

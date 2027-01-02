@@ -1,0 +1,22 @@
+// missing: impl_arg.read_write
+namespace image_tests.codecs.jpeg
+
+test "codecs::jpeg::encoder::tests::grayscale_roundtrip_sanity_check" { provide { image.Rust } {
+    let img = [255u8, 0, 0, 255]
+
+    // encode it into a memory buffer
+    let encoded_img: Vec<u8> = []
+    let encoder = image.codecs.jpeg.JpegEncoder.new_with_quality(mut encoded_img, 100)
+    image_tests.ok(encoder.write_image(img, 2, 2, .L8))?
+
+    // decode it from the memory buffer
+    let decoder = image_tests.ok(image.codecs.jpeg.JpegDecoder.new(encoded_img))?
+    let decoded = Vec.filled<u8>(decoder.total_bytes(), 0)
+    image_tests.ok(decoder.read_image(mut decoded))?
+    // Even with the encode quality set to 100, we do not get the same image back.
+    assert decoded.len() == 4
+    assert decoded[0] > 0x80
+    assert decoded[1] < 0x80
+    assert decoded[2] < 0x80
+    assert decoded[3] > 0x80
+} }

@@ -1,0 +1,7 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets.table
+
+// Differs: the two `Cow` are texts of Blood.
+test "ratatui-widgets/src/table/row.rs - table::row::Row (line 41)" { provide { ratatui.Rust } {
+    ratatui.widgets.Row.new(["hello", std.text.upper("world")]).release()
+} }

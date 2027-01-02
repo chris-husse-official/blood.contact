@@ -1,0 +1,24 @@
+// missing: generics.rust_type
+namespace ratatui_tests.core.terminal
+
+// Differs: `set_symbol` on the empty cell for `= Cell::new(..)`.
+// Differs: `assert_buffer` with the lines as a buffer, which is all that `assert_buffer_lines` does.
+test "ratatui_core::terminal::render::tests::draw_uses_fixed_viewport_coordinates" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(5, 3)
+    let terminal = ratatui.Terminal.with_options(move backend, ratatui.TerminalOptions { viewport: .Fixed(ratatui.layout.Rect.new(2, 1, 2, 1)) })?
+    defer terminal.release()
+
+    // Counted, so that the assertion in the closure is known to run.
+    let drawn: u64 = 0
+    terminal.draw({ mut frame =>
+        assert frame.area() == ratatui.layout.Rect.new(2, 1, 2, 1)
+        drawn += 1
+        let area = frame.area()
+        ratatui_tests.term_symbol(frame.buffer_mut(), area.x, area.y, "z")
+    })?.release()
+    assert drawn == 1
+
+    let expected = ratatui_tests.term_lines(["     ", "  z  ", "     "])
+    defer expected.release()
+    terminal.backend().assert_buffer(expected)
+} }

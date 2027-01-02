@@ -1,0 +1,15 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+// The methods of `Stylize` for a text are missing too: trait.for_std_type.
+test "ratatui-core/src/text/span.rs - text::span::Span (line 58)" { provide { ratatui.Rust } {
+    let styled = ratatui.prelude.Span.styled("test content", ratatui.prelude.Style.new().green())
+    defer styled.release()
+    let styled_owned = ratatui.prelude.Span.styled("test content".clone(), ratatui.prelude.Style.new().green())
+    defer styled_owned.release()
+
+    let green = "test content".green()
+    defer green.release()
+    let green_owned = "test content".clone().green()
+    defer green_owned.release()
+} }

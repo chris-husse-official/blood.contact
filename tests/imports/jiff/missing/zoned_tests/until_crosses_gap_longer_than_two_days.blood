@@ -1,0 +1,16 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "zoned::tests::until_crosses_gap_longer_than_two_days" { provide { jiff.Rust } {
+    let tz = jiff_tests.ok(jiff.tz.TimeZone.posix("ABC24:59DEF-24:59,J10/23,J300/0"))?
+    defer tz.release()
+    let start = jiff_tests.ok(jiff.civil.date(2024, 1, 1).at(23, 59, 0, 0).to_zoned_datetime(tz.duplicate()))?
+    defer start.release()
+    let end = jiff_tests.ok(jiff.civil.date(2024, 1, 13).at(1, 0, 0, 0).to_zoned_datetime(tz.duplicate()))?
+    defer end.release()
+    let span = jiff_tests.ok(start.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(end).largest(.Day)))?
+    assert span.eq(jiff_tests.span().days(8).hours(23).minutes(3).fieldwise())
+    let got = jiff_tests.ok(start.checked_add(jiff.ZonedDateTimeArithmetic.from_span(span)))?
+    defer got.release()
+    assert got.eq(end)
+} }

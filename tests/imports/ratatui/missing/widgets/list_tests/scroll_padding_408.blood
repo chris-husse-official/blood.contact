@@ -1,0 +1,8 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/list.rs - list::List<'a>::scroll_padding (line 408)" { provide { ratatui.Rust } {
+    let items = ["Item 1"]
+    let list = ratatui.widgets.List.new(items).scroll_padding(1)
+    list.release()
+} }

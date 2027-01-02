@@ -1,0 +1,14 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "zoned::tests::until_crosses_dst_day_different_date" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let start = jiff_tests.ok(jiff.ZonedDateTime.from_str("2009-11-01T00:00:00-02:30[America/St_Johns]"))?
+    defer start.release()
+    let end = jiff_tests.ok(jiff.ZonedDateTime.from_str("2009-10-31T23:01:00-03:30[America/St_Johns]"))?
+    defer end.release()
+    for largest in [jiff.Unit.Day, jiff.Unit.Week, jiff.Unit.Month, jiff.Unit.Year] {
+        assert jiff_tests.ok(start.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(end).largest(largest)))?.eq(jiff_tests.span().minutes(1).fieldwise())
+        assert jiff_tests.ok(end.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(start).largest(largest)))?.eq(jiff_tests.span().minutes(1).neg().fieldwise())
+    }
+} }

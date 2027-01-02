@@ -1,0 +1,1362 @@
+/// From `src/tz/timezone.rs`.
+namespace jiff_tests.tz
+
+/// `TimeZone::get(name).is_ok()`
+priv fn timezone_has(name: str) -> bool needs { jiff.Rust } {
+    match jiff.tz.TimeZone.get(name) {
+        .Ok(tz) => { tz.release(); true }
+        .Err(error) => { error.release(); false }
+    }
+}
+
+/// `date(year, month, day).at(hour, minute, second, nanosecond)`
+priv fn timezone_dt(year: i16, month: i8, day: i8, hour: i8, minute: i8, second: i8, nanosecond: i32) -> jiff.civil.DateTime needs { jiff.Rust } {
+    jiff.civil.date(year, month, day).at(hour, minute, second, nanosecond)
+}
+
+/// `Offset::hms`, which only jiff's own tests have.
+priv fn timezone_hms(hours: i32, minutes: i32, seconds: i32) -> jiff.tz.Offset needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    jiff_tests.ok(jiff.tz.Offset.from_seconds(hours * 3600 + minutes * 60 + seconds))?
+}
+
+/// The time zone that is in a file of jiff's tests.
+priv fn timezone_file(name: str) -> jiff.tz.TimeZone needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    jiff_tests.ok(jiff.tz.TimeZone.tzif(name, testdata_tzif(name)?))?
+}
+
+/// The same with its data as V1, which has no POSIX TZ footer.
+priv fn timezone_file_v1(name: str) -> jiff.tz.TimeZone needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    let data = testdata_tzif(name)?
+    data[4] = 0
+    jiff_tests.ok(jiff.tz.TimeZone.tzif(name, data))?
+}
+
+/// `tz.following(start).take(most).map(|t| t.timestamp()).collect()`
+priv fn timezone_following(tz: jiff.tz.TimeZone, start: jiff.Timestamp, most: u64) -> Vec<jiff.Timestamp> needs { jiff.Rust } {
+    let transitions = tz.following(start)
+    defer transitions.release()
+    let found: Vec<jiff.Timestamp> = []
+    while found.len() < most {
+        let .Some(one) = transitions.next() else { break }
+        found.push(one.timestamp())
+        one.release()
+    }
+    found
+}
+
+/// `tz.preceding(start).take(most).map(|t| t.timestamp()).collect()`
+priv fn timezone_preceding(tz: jiff.tz.TimeZone, start: jiff.Timestamp, most: u64) -> Vec<jiff.Timestamp> needs { jiff.Rust } {
+    let transitions = tz.preceding(start)
+    defer transitions.release()
+    let found: Vec<jiff.Timestamp> = []
+    while found.len() < most {
+        let .Some(one) = transitions.next() else { break }
+        found.push(one.timestamp())
+        one.release()
+    }
+    found
+}
+
+/// `tz.following(start).next().map(|t| t.timestamp())`
+priv fn timezone_next(tz: jiff.tz.TimeZone, start: jiff.Timestamp) -> Option<jiff.Timestamp> needs { jiff.Rust } {
+    let found = timezone_following(tz, start, 1)
+    if found.len() == 0 { .None } else { .Some(found[0]) }
+}
+
+/// `tz.preceding(start).next().map(|t| t.timestamp())`
+priv fn timezone_previous(tz: jiff.tz.TimeZone, start: jiff.Timestamp) -> Option<jiff.Timestamp> needs { jiff.Rust } {
+    let found = timezone_preceding(tz, start, 1)
+    if found.len() == 0 { .None } else { .Some(found[0]) }
+}
+
+/// Whether the timestamps are those that the texts say.
+priv fn timezone_same(got: Vec<jiff.Timestamp>, want: Vec<str>) -> bool needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    if got.len() != want.len() { return false }
+    for i in 0..got.len() {
+        if !got[i].eq(jiff_tests.ok(jiff.Timestamp.from_str(want[i]))?) { return false }
+    }
+    true
+}
+
+/// The start of the day in the time zone, as a timestamp.
+priv fn timezone_day(tz: jiff.tz.TimeZone, year: i16, month: i8, day: i8) -> jiff.Timestamp needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    let zdt = jiff_tests.ok(jiff.civil.date(year, month, day).to_zoned_datetime(tz.duplicate()))?
+    defer zdt.release()
+    zdt.timestamp()
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone (line 188)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        defer tz.release()
+        let dt = jiff.civil.date(2024, 11, 3).at(1, 30, 0, 0)
+        // It's ambiguous, so asking for an unambiguous instant gives an error.
+        assert ambiguous_err(tz.to_ambiguous_zoned_datetime(dt).unambiguous())?.len() > 0
+        // The earlier time in a fold, before DST ends:
+        assert ambiguous_text(tz.to_ambiguous_zoned_datetime(dt).earlier())? == "2024-11-03T01:30:00-04:00[America/New_York]"
+        // The later time in a fold, after DST ends, with another offset.
+        assert ambiguous_text(tz.to_ambiguous_zoned_datetime(dt).later())? == "2024-11-03T01:30:00-05:00[America/New_York]"
+        // "Just give me something reasonable"
+        assert ambiguous_text(tz.to_ambiguous_zoned_datetime(dt).compatible())? == "2024-11-03T01:30:00-04:00[America/New_York]"
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone (line 48)" {
+    provide { jiff.Rust } {
+        let ts = jiff_tests.ok(jiff.Timestamp.from_second(1_456_789_123))?
+        assert ambiguous_text(ts.in_tz("America/New_York"))? == "2016-02-29T18:38:43-05:00[America/New_York]"
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone (line 61)" {
+    provide { jiff.Rust } {
+        let dt = jiff.civil.date(2024, 7, 15).at(21, 27, 0, 0)
+        assert ambiguous_text(dt.in_tz("America/New_York"))? == "2024-07-15T21:27:00-04:00[America/New_York]"
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone (line 73)" {
+    provide { jiff.Rust } {
+        let dt = jiff.civil.date(2024, 7, 15).at(21, 27, 0, 0)
+        let zdt1 = jiff_tests.ok(dt.in_tz("America/New_York"))?
+        defer zdt1.release()
+        assert ambiguous_text(zdt1.in_tz("Asia/Jerusalem"))? == "2024-07-16T04:27:00+03:00[Asia/Jerusalem]"
+    }
+}
+
+// Differs: `Timestamp.default()` stands for the constant `Timestamp::UNIX_EPOCH`.
+test "src/tz/timezone.rs - tz::timezone::TimeZone::fixed (line 503)" {
+    provide { jiff.Rust } {
+        let tz = jiff.tz.TimeZone.fixed(jiff.tz.offset(10))
+        defer tz.release()
+        assert tz.to_datetime(jiff.Timestamp.default()).to_string() == "1970-01-01T10:00:00"
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone::following (line 1590)" {
+    provide { jiff.Rust } {
+        let now = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-12-31 18:25-05[America/New_York]"))?
+        defer now.release()
+        let transitions = now.time_zone().following(now.timestamp())
+        defer transitions.release()
+        for (at, offset, abbreviation) in [
+            ("2025-03-09 03:00-04[America/New_York]", jiff.tz.offset(-4), "EDT"),
+            ("2025-11-02 01:00-05[America/New_York]", jiff.tz.offset(-5), "EST"),
+            ("2026-03-08 03:00-04[America/New_York]", jiff.tz.offset(-4), "EDT"),
+            ("2026-11-01 01:00-05[America/New_York]", jiff.tz.offset(-5), "EST"),
+            ("2027-03-14 03:00-04[America/New_York]", jiff.tz.offset(-4), "EDT"),
+        ] {
+            let assert .Some(t) = transitions.next()
+            defer t.release()
+            let got = t.timestamp().to_zoned_datetime(now.time_zone().duplicate())
+            defer got.release()
+            let want = jiff_tests.ok(jiff.ZonedDateTime.from_str(at))?
+            defer want.release()
+            assert got.eq(want) && t.offset().eq(offset) && t.abbreviation() == abbreviation
+        }
+    }
+}
+
+// Differs: `Timestamp.default()` stands for the constant `Timestamp::UNIX_EPOCH`.
+test "src/tz/timezone.rs - tz::timezone::TimeZone::get (line 476)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("Asia/Tokyo"))?
+        defer tz.release()
+        assert tz.to_datetime(jiff.Timestamp.default()).to_string() == "1970-01-01T09:00:00"
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone::iana_name (line 715)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("america/NEW_YORK"))?
+        defer tz.release()
+        assert tz.iana_name() is .Some(name) && name == "America/New_York"
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone::into_ambiguous_zoned_datetime (line 1257)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        let dt = jiff.civil.date(2024, 3, 10).at(1, 0, 0, 0)
+        assert ambiguous_text(tz.into_ambiguous_zoned_datetime(dt).unambiguous())? == "2024-03-10T01:00:00-05:00[America/New_York]"
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone::is_primary (line 793)" {
+    provide { jiff.Rust } {
+        if !timezone_has("Asia/Calcutta") { return }
+        let calcutta = jiff_tests.ok(jiff.tz.TimeZone.get("Asia/Calcutta"))?
+        defer calcutta.release()
+        assert !calcutta.is_primary()
+        let kolkata = jiff_tests.ok(jiff.tz.TimeZone.get("Asia/Kolkata"))?
+        defer kolkata.release()
+        assert kolkata.is_primary()
+
+        let berlin = jiff_tests.ok(jiff.tz.TimeZone.get("Europe/Berlin"))?
+        defer berlin.release()
+        assert berlin.is_primary()
+        let copenhagen = jiff_tests.ok(jiff.tz.TimeZone.get("Europe/Copenhagen"))?
+        defer copenhagen.release()
+        assert copenhagen.is_primary()
+
+        let tz1 = jiff_tests.ok(jiff.tz.TimeZone.get("Asia/Calcutta"))?
+        defer tz1.release()
+        let tz2 = jiff_tests.ok(jiff.tz.TimeZone.get("Asia/Kolkata"))?
+        defer tz2.release()
+        assert tz1.eq(tz2)
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone::is_unknown (line 872)" {
+    provide { jiff.Rust } {
+        let tz = jiff.tz.TimeZone.unknown()
+        defer tz.release()
+        assert tz.iana_name() is .None
+        assert tz.is_unknown()
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone::posix (line 546)" {
+    provide { jiff.Rust } {
+        // The tzdb entry for America/New_York.
+        let iana = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        defer iana.release()
+        // The POSIX TZ string for New York DST that went into effect in 2007.
+        let posix = jiff_tests.ok(jiff.tz.TimeZone.posix("EST5EDT,M3.2.0,M11.1.0"))?
+        defer posix.release()
+
+        // New York entered DST on April 2, 2006 at 2am:
+        let dt = jiff.civil.date(2006, 4, 2).at(2, 0, 0, 0)
+        // The IANA tzdb entry says that it is ambiguous:
+        assert iana.to_ambiguous_timestamp(dt).is_ambiguous()
+        // But the POSIX time zone does not:
+        assert !posix.to_ambiguous_timestamp(dt).is_ambiguous()
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone::preceding (line 1485)" {
+    provide { jiff.Rust } {
+        let now = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-12-31 18:25-05[America/New_York]"))?
+        defer now.release()
+        let transitions = now.time_zone().preceding(now.timestamp())
+        defer transitions.release()
+        for (at, offset, abbreviation) in [
+            ("2024-11-03 01:00-05[America/New_York]", jiff.tz.offset(-5), "EST"),
+            ("2024-03-10 03:00-04[America/New_York]", jiff.tz.offset(-4), "EDT"),
+            ("2023-11-05 01:00-05[America/New_York]", jiff.tz.offset(-5), "EST"),
+            ("2023-03-12 03:00-04[America/New_York]", jiff.tz.offset(-4), "EDT"),
+            ("2022-11-06 01:00-05[America/New_York]", jiff.tz.offset(-5), "EST"),
+        ] {
+            let assert .Some(t) = transitions.next()
+            defer t.release()
+            let got = t.timestamp().to_zoned_datetime(now.time_zone().duplicate())
+            defer got.release()
+            let want = jiff_tests.ok(jiff.ZonedDateTime.from_str(at))?
+            defer want.release()
+            assert got.eq(want) && t.offset().eq(offset) && t.abbreviation() == abbreviation
+        }
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone::primary_iana_name (line 751)" {
+    provide { jiff.Rust } {
+        if !timezone_has("Asia/Calcutta") { return }
+        let calcutta = jiff_tests.ok(jiff.tz.TimeZone.get("Asia/Calcutta"))?
+        defer calcutta.release()
+        assert calcutta.primary_iana_name() is .Some(name) && name == "Asia/Kolkata"
+        let prague = jiff_tests.ok(jiff.tz.TimeZone.get("Europe/Prague"))?
+        defer prague.release()
+        assert prague.primary_iana_name() is .Some(name) && name == "Europe/Prague"
+        let kolkata = jiff_tests.ok(jiff.tz.TimeZone.get("Asia/Kolkata"))?
+        defer kolkata.release()
+        assert kolkata.primary_iana_name() is .Some(name) && name == "Asia/Kolkata"
+        let jan_mayen = jiff_tests.ok(jiff.tz.TimeZone.get("Atlantic/Jan_Mayen"))?
+        defer jan_mayen.release()
+        assert jan_mayen.primary_iana_name() is .Some(name) && name == "Arctic/Longyearbyen"
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone::to_ambiguous_timestamp (line 1395)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        defer tz.release()
+
+        // This is not ambiguous:
+        let clear = jiff.civil.date(2024, 3, 10).at(1, 0, 0, 0)
+        assert jiff_tests.ok(tz.to_ambiguous_timestamp(clear).unambiguous())?.to_string() == "2024-03-10T06:00:00Z"
+        // But this is a gap, and so an error.
+        let gap = jiff.civil.date(2024, 3, 10).at(2, 0, 0, 0)
+        assert jiff_tests.err(tz.to_ambiguous_timestamp(gap).unambiguous())?.len() > 0
+        // And so is this, because it's a fold.
+        let fold = jiff.civil.date(2024, 11, 3).at(1, 0, 0, 0)
+        assert jiff_tests.err(tz.to_ambiguous_timestamp(fold).unambiguous())?.len() > 0
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone::to_ambiguous_zoned_datetime (line 1217)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        defer tz.release()
+
+        // This is not ambiguous:
+        let clear = jiff.civil.date(2024, 3, 10).at(1, 0, 0, 0)
+        assert ambiguous_text(tz.to_ambiguous_zoned_datetime(clear).unambiguous())? == "2024-03-10T01:00:00-05:00[America/New_York]"
+        // But this is a gap, and so an error.
+        let gap = jiff.civil.date(2024, 3, 10).at(2, 0, 0, 0)
+        assert ambiguous_err(tz.to_ambiguous_zoned_datetime(gap).unambiguous())?.len() > 0
+        // And so is this, because it's a fold.
+        let fold = jiff.civil.date(2024, 11, 3).at(1, 0, 0, 0)
+        assert ambiguous_err(tz.to_ambiguous_zoned_datetime(fold).unambiguous())?.len() > 0
+    }
+}
+
+// Differs: `Timestamp.default()` stands for the constant `Timestamp::UNIX_EPOCH`.
+test "src/tz/timezone.rs - tz::timezone::TimeZone::to_datetime (line 916)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("Europe/Rome"))?
+        defer tz.release()
+        assert tz.to_datetime(jiff.Timestamp.default()).to_string() == "1970-01-01T01:00:00"
+    }
+}
+
+// Differs: `Timestamp.default()` stands for the constant `Timestamp::UNIX_EPOCH`.
+test "src/tz/timezone.rs - tz::timezone::TimeZone::to_datetime (line 930)" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.Timestamp.default().in_tz("Europe/Rome"))?
+        defer zdt.release()
+        assert zdt.datetime().to_string() == "1970-01-01T01:00:00"
+    }
+}
+
+// Differs: `TimeZone.fixed(offset(0))`, which gives `TimeZone::UTC`, stands for that constant, and `offset(0)` stands for the constant `Offset::UTC`.
+test "src/tz/timezone.rs - tz::timezone::TimeZone::to_fixed_offset (line 1101)" {
+    provide { jiff.Rust } {
+        let named = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        defer named.release()
+        // A named time zone is not a fixed offset.
+        assert jiff_tests.err(named.to_fixed_offset())? == "cannot convert non-fixed IANA time zone to offset without a timestamp or civil datetime"
+
+        // UTC is one.
+        let utc = jiff.tz.TimeZone.fixed(jiff.tz.offset(0))
+        defer utc.release()
+        assert jiff_tests.ok(utc.to_fixed_offset())?.eq(jiff.tz.offset(0))
+
+        // And so is a time zone that is made from one.
+        let fixed = jiff.tz.TimeZone.fixed(jiff.tz.offset(-10))
+        defer fixed.release()
+        assert jiff_tests.ok(fixed.to_fixed_offset())?.eq(jiff.tz.offset(-10))
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone::to_offset (line 959)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        defer tz.release()
+
+        // A timestamp in DST in New York.
+        let summer = jiff_tests.ok(jiff.Timestamp.from_second(1_720_493_204))?
+        let edt = tz.to_offset(summer)
+        assert edt.eq(jiff.tz.offset(-4))
+        assert edt.to_datetime(summer).to_string() == "2024-07-08T22:46:44"
+
+        // A timestamp not in DST in New York.
+        let winter = jiff_tests.ok(jiff.Timestamp.from_second(1_704_941_204))?
+        let est = tz.to_offset(winter)
+        assert est.eq(jiff.tz.offset(-5))
+        assert est.to_datetime(winter).to_string() == "2024-01-10T21:46:44"
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone::to_offset_info (line 1007)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        defer tz.release()
+
+        // A timestamp in DST in New York.
+        let summer = jiff_tests.ok(jiff.Timestamp.from_second(1_720_493_204))?
+        let edt = tz.to_offset_info(summer)
+        defer edt.release()
+        assert edt.offset().eq(jiff.tz.offset(-4))
+        assert edt.dst() == .Yes
+        assert edt.abbreviation() == "EDT"
+        assert edt.offset().to_datetime(summer).to_string() == "2024-07-08T22:46:44"
+
+        // A timestamp not in DST in New York.
+        let winter = jiff_tests.ok(jiff.Timestamp.from_second(1_704_941_204))?
+        let est = tz.to_offset_info(winter)
+        defer est.release()
+        assert est.offset().eq(jiff.tz.offset(-5))
+        assert est.dst() == .No
+        assert est.abbreviation() == "EST"
+        assert est.offset().to_datetime(winter).to_string() == "2024-01-10T21:46:44"
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone::to_timestamp (line 1309)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        defer tz.release()
+
+        // What disambiguation does in a gap.
+        assert jiff_tests.ok(tz.to_timestamp(jiff.civil.date(2024, 3, 10).at(2, 30, 0, 0)))?.to_string() == "2024-03-10T07:30:00Z"
+        // And in a fold: the offset is -04, that of the time still in DST.
+        assert jiff_tests.ok(tz.to_timestamp(jiff.civil.date(2024, 11, 3).at(1, 30, 0, 0)))?.to_string() == "2024-11-03T05:30:00Z"
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone::to_zoned_datetime (line 1167)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        defer tz.release()
+
+        // What disambiguation does in a gap.
+        assert ambiguous_text(tz.to_zoned_datetime(jiff.civil.date(2024, 3, 10).at(2, 30, 0, 0)))? == "2024-03-10T03:30:00-04:00[America/New_York]"
+        // And in a fold: the offset is -04, that of the time still in DST.
+        assert ambiguous_text(tz.to_zoned_datetime(jiff.civil.date(2024, 11, 3).at(1, 30, 0, 0)))? == "2024-11-03T01:30:00-04:00[America/New_York]"
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone::try_system_with_tz_env (line 438)" {
+    provide { jiff.Rust } {
+        let env = std.bytes.of_str("America/New_York")
+        let named = jiff_tests.ok(jiff.tz.TimeZone.try_system_with_tz_env(.Some(env.view_of())))?
+        defer named.release()
+        assert named.iana_name() is .Some(name) && name == "America/New_York"
+
+        // POSIX time zone rules are fine, too:
+        let rules = std.bytes.of_str("PST8PDT,M3.2.0,M11.1.0")
+        let posix = jiff_tests.ok(jiff.tz.TimeZone.try_system_with_tz_env(.Some(rules.view_of())))?
+        defer posix.release()
+        assert posix.iana_name() is .None
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZone::unknown (line 622)" {
+    provide { jiff.Rust } {
+        let tz = jiff.tz.TimeZone.unknown()
+        let zdt = jiff_tests.ok(jiff.civil.date(2025, 2, 1).at(17, 0, 0, 0).to_zoned_datetime(move tz))?
+        defer zdt.release()
+        assert zdt.to_string() == "2025-02-01T17:00:00Z[Etc/Unknown]"
+        let got = jiff_tests.ok(jiff.ZonedDateTime.from_str("2025-02-01T17:00:00Z[Etc/Unknown]"))?
+        defer got.release()
+        assert got.eq(zdt)
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZoneFollowingTransitions (line 2301)" {
+    provide { jiff.Rust } {
+        let now = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-12-31 18:25-05[America/New_York]"))?
+        defer now.release()
+        let transitions = now.time_zone().following(now.timestamp())
+        defer transitions.release()
+        for (at, offset, abbreviation) in [
+            ("2025-03-09 03:00-04[America/New_York]", jiff.tz.offset(-4), "EDT"),
+            ("2025-11-02 01:00-05[America/New_York]", jiff.tz.offset(-5), "EST"),
+            ("2026-03-08 03:00-04[America/New_York]", jiff.tz.offset(-4), "EDT"),
+            ("2026-11-01 01:00-05[America/New_York]", jiff.tz.offset(-5), "EST"),
+            ("2027-03-14 03:00-04[America/New_York]", jiff.tz.offset(-4), "EDT"),
+        ] {
+            let assert .Some(t) = transitions.next()
+            defer t.release()
+            let got = t.timestamp().to_zoned_datetime(now.time_zone().duplicate())
+            defer got.release()
+            let want = jiff_tests.ok(jiff.ZonedDateTime.from_str(at))?
+            defer want.release()
+            assert got.eq(want) && t.offset().eq(offset) && t.abbreviation() == abbreviation
+        }
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZoneOffsetInfo (line 2074)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        defer tz.release()
+
+        // A timestamp in DST in New York.
+        let summer = jiff_tests.ok(jiff.Timestamp.from_second(1_720_493_204))?
+        let edt = tz.to_offset_info(summer)
+        defer edt.release()
+        assert edt.offset().eq(jiff.tz.offset(-4))
+        assert edt.dst() == .Yes
+        assert edt.abbreviation() == "EDT"
+        assert edt.offset().to_datetime(summer).to_string() == "2024-07-08T22:46:44"
+
+        // A timestamp not in DST in New York.
+        let winter = jiff_tests.ok(jiff.Timestamp.from_second(1_704_941_204))?
+        let est = tz.to_offset_info(winter)
+        defer est.release()
+        assert est.offset().eq(jiff.tz.offset(-5))
+        assert est.dst() == .No
+        assert est.abbreviation() == "EST"
+        assert est.offset().to_datetime(winter).to_string() == "2024-01-10T21:46:44"
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZoneOffsetInfo<'t>::abbreviation (line 2158)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        defer tz.release()
+        // The abbreviation at the start of the day.
+        let info0 = tz.to_offset_info(timezone_day(tz, 2024, 3, 10)?)
+        defer info0.release()
+        assert info0.abbreviation() == "EST"
+        // A day later it is another one, due to DST.
+        let info1 = tz.to_offset_info(timezone_day(tz, 2024, 3, 11)?)
+        defer info1.release()
+        assert info1.abbreviation() == "EDT"
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZoneOffsetInfo<'t>::dst (line 2192)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        defer tz.release()
+        // Whether it is DST at the start of the day.
+        let info0 = tz.to_offset_info(timezone_day(tz, 2024, 3, 11)?)
+        defer info0.release()
+        assert info0.dst() == .Yes
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZoneOffsetInfo<'t>::offset (line 2122)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        defer tz.release()
+        // The offset at the start of the day.
+        let info0 = tz.to_offset_info(timezone_day(tz, 2024, 3, 10)?)
+        defer info0.release()
+        assert info0.offset().eq(jiff.tz.offset(-5))
+        // A day later it is another one, due to DST.
+        let info1 = tz.to_offset_info(timezone_day(tz, 2024, 3, 11)?)
+        defer info1.release()
+        assert info1.offset().eq(jiff.tz.offset(-4))
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZonePrecedingTransitions (line 2230)" {
+    provide { jiff.Rust } {
+        let now = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-12-31 18:25-05[America/New_York]"))?
+        defer now.release()
+        let transitions = now.time_zone().preceding(now.timestamp())
+        defer transitions.release()
+        for (at, offset, abbreviation) in [
+            ("2024-11-03 01:00-05[America/New_York]", jiff.tz.offset(-5), "EST"),
+            ("2024-03-10 03:00-04[America/New_York]", jiff.tz.offset(-4), "EDT"),
+            ("2023-11-05 01:00-05[America/New_York]", jiff.tz.offset(-5), "EST"),
+            ("2023-03-12 03:00-04[America/New_York]", jiff.tz.offset(-4), "EDT"),
+            ("2022-11-06 01:00-05[America/New_York]", jiff.tz.offset(-5), "EST"),
+        ] {
+            let assert .Some(t) = transitions.next()
+            defer t.release()
+            let got = t.timestamp().to_zoned_datetime(now.time_zone().duplicate())
+            defer got.release()
+            let want = jiff_tests.ok(jiff.ZonedDateTime.from_str(at))?
+            defer want.release()
+            assert got.eq(want) && t.offset().eq(offset) && t.abbreviation() == abbreviation
+        }
+    }
+}
+
+// Differs: `Timestamp.default()` stands for the constant `Timestamp::UNIX_EPOCH`, and `next` in a loop for `find`.
+test "src/tz/timezone.rs - tz::timezone::TimeZoneTransition (line 1841)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("Europe/London"))?
+        defer tz.release()
+        let ns = jiff.SignedDuration.from_nanos(1)
+        let transitions = tz.preceding(jiff.Timestamp.default())
+        defer transitions.release()
+        let assert .Some(trans) = transitions.next()
+        defer trans.release()
+        assert trans.timestamp().eq(posix_at("1968-10-26T23:00Z")?)
+        let before = tz.to_offset_info(trans.timestamp().sub_signed_duration(ns))
+        defer before.release()
+        assert before.dst() == .Yes
+        assert trans.dst() == .No
+        assert before.offset().eq(jiff.tz.offset(1))
+        assert trans.offset().eq(jiff.tz.offset(1))
+
+        // The first one before that changes the offset.
+        let again = tz.preceding(jiff.Timestamp.default())
+        defer again.release()
+        let prev: Option<jiff.Timestamp> = .None
+        while prev is .None {
+            let assert .Some(t) = again.next()
+            defer t.release()
+            if !tz.to_offset(t.timestamp().sub_signed_duration(ns)).eq(t.offset()) { prev = .Some(t.timestamp()) }
+        }
+        assert prev is .Some(at) && at.eq(posix_at("1968-02-18T02:00Z")?)
+    }
+}
+
+// Differs: a `Time` is no key of a set in Blood, so the test asks whether each of the four times is there, and no other.
+test "src/tz/timezone.rs - tz::timezone::TimeZoneTransition (line 1869)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        defer tz.release()
+        let now = jiff_tests.ok(jiff.civil.date(2024, 12, 31).at(18, 25, 0, 0).to_zoned_datetime(tz.duplicate()))?
+        defer now.release()
+        let want = [
+            jiff.civil.time(1, 0, 0, 0), // typical transition out of DST
+            jiff.civil.time(3, 0, 0, 0), // typical transition into DST
+            jiff.civil.time(12, 0, 0, 0), // from when IANA starts keeping track
+            jiff.civil.time(19, 0, 0, 0), // from World War 2
+        ]
+        let seen: Vec<bool> = [false, false, false, false]
+        let others: u64 = 0
+        for at in timezone_preceding(tz, now.timestamp(), std.u64.MAX) {
+            let time = tz.to_datetime(at).time()
+            let known = false
+            for i in 0..want.len() {
+                if want[i].eq(time) { seen[i] = true; known = true }
+            }
+            if !known { others += 1 }
+        }
+        assert others == 0 && seen == [true, true, true, true]
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZoneTransition<'t>::abbreviation (line 1978)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        defer tz.release()
+        let start = timezone_day(tz, 2024, 3, 9)?
+        // The next transition.
+        let following = tz.following(start)
+        defer following.release()
+        let assert .Some(next) = following.next()
+        defer next.release()
+        assert next.abbreviation() == "EDT"
+        // The one before.
+        let preceding = tz.preceding(start)
+        defer preceding.release()
+        let assert .Some(prev) = preceding.next()
+        defer prev.release()
+        assert prev.abbreviation() == "EST"
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZoneTransition<'t>::dst (line 2010)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        defer tz.release()
+        let start = timezone_day(tz, 2024, 3, 9)?
+        // The next transition.
+        let following = tz.following(start)
+        defer following.release()
+        let assert .Some(next) = following.next()
+        defer next.release()
+        assert next.dst() == .Yes
+        // The one before.
+        let preceding = tz.preceding(start)
+        defer preceding.release()
+        let assert .Some(prev) = preceding.next()
+        defer prev.release()
+        assert prev.dst() == .No
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZoneTransition<'t>::offset (line 1939)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        defer tz.release()
+        let start = timezone_day(tz, 2024, 3, 9)?
+        // The next transition.
+        let following = tz.following(start)
+        defer following.release()
+        let assert .Some(next) = following.next()
+        defer next.release()
+        assert next.offset().eq(jiff.tz.offset(-4))
+        // The one before.
+        let preceding = tz.preceding(start)
+        defer preceding.release()
+        let assert .Some(prev) = preceding.next()
+        defer prev.release()
+        assert prev.offset().eq(jiff.tz.offset(-5))
+    }
+}
+
+test "src/tz/timezone.rs - tz::timezone::TimeZoneTransition<'t>::timestamp (line 1910)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        defer tz.release()
+        // The first transition in `America/New_York` after the start of the day.
+        let start = timezone_day(tz, 2024, 3, 9)?
+        let following = tz.following(start)
+        defer following.release()
+        let assert .Some(next) = following.next()
+        defer next.release()
+        let zdt = next.timestamp().to_zoned_datetime(tz.duplicate())
+        defer zdt.release()
+        assert zdt.to_string() == "2024-03-10T03:00:00-04:00[America/New_York]"
+    }
+}
+
+test "tz::timezone::tests::time_zone_tzif_to_ambiguous_timestamp" {
+    provide { jiff.Rust } {
+        let tests: Vec<(str, Vec<(jiff.civil.DateTime, AmbiguousKind)>)> = [
+            (
+                "America/New_York",
+                [
+                    (timezone_dt(1969, 12, 31, 19, 0, 0, 0), ambiguous_one(jiff.tz.offset(-5))),
+                    (timezone_dt(2024, 3, 10, 1, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(-5))),
+                    (timezone_dt(2024, 3, 10, 2, 0, 0, 0), ambiguous_gap(jiff.tz.offset(-5), jiff.tz.offset(-4))),
+                    (timezone_dt(2024, 3, 10, 2, 59, 59, 999_999_999), ambiguous_gap(jiff.tz.offset(-5), jiff.tz.offset(-4))),
+                    (timezone_dt(2024, 3, 10, 3, 0, 0, 0), ambiguous_one(jiff.tz.offset(-4))),
+                    (timezone_dt(2024, 11, 3, 0, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(-4))),
+                    (timezone_dt(2024, 11, 3, 1, 0, 0, 0), ambiguous_fold(jiff.tz.offset(-4), jiff.tz.offset(-5))),
+                    (timezone_dt(2024, 11, 3, 1, 59, 59, 999_999_999), ambiguous_fold(jiff.tz.offset(-4), jiff.tz.offset(-5))),
+                    (timezone_dt(2024, 11, 3, 2, 0, 0, 0), ambiguous_one(jiff.tz.offset(-5))),
+                ],
+            ),
+            (
+                "Europe/Dublin",
+                [
+                    (timezone_dt(1970, 1, 1, 0, 0, 0, 0), ambiguous_one(jiff.tz.offset(1))),
+                    (timezone_dt(2024, 3, 31, 0, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(0))),
+                    (timezone_dt(2024, 3, 31, 1, 0, 0, 0), ambiguous_gap(jiff.tz.offset(0), jiff.tz.offset(1))),
+                    (timezone_dt(2024, 3, 31, 1, 59, 59, 999_999_999), ambiguous_gap(jiff.tz.offset(0), jiff.tz.offset(1))),
+                    (timezone_dt(2024, 3, 31, 2, 0, 0, 0), ambiguous_one(jiff.tz.offset(1))),
+                    (timezone_dt(2024, 10, 27, 0, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(1))),
+                    (timezone_dt(2024, 10, 27, 1, 0, 0, 0), ambiguous_fold(jiff.tz.offset(1), jiff.tz.offset(0))),
+                    (timezone_dt(2024, 10, 27, 1, 59, 59, 999_999_999), ambiguous_fold(jiff.tz.offset(1), jiff.tz.offset(0))),
+                    (timezone_dt(2024, 10, 27, 2, 0, 0, 0), ambiguous_one(jiff.tz.offset(0))),
+                ],
+            ),
+            (
+                "Australia/Tasmania",
+                [
+                    (timezone_dt(1970, 1, 1, 11, 0, 0, 0), ambiguous_one(jiff.tz.offset(11))),
+                    (timezone_dt(2024, 4, 7, 1, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(11))),
+                    (timezone_dt(2024, 4, 7, 2, 0, 0, 0), ambiguous_fold(jiff.tz.offset(11), jiff.tz.offset(10))),
+                    (timezone_dt(2024, 4, 7, 2, 59, 59, 999_999_999), ambiguous_fold(jiff.tz.offset(11), jiff.tz.offset(10))),
+                    (timezone_dt(2024, 4, 7, 3, 0, 0, 0), ambiguous_one(jiff.tz.offset(10))),
+                    (timezone_dt(2024, 10, 6, 1, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(10))),
+                    (timezone_dt(2024, 10, 6, 2, 0, 0, 0), ambiguous_gap(jiff.tz.offset(10), jiff.tz.offset(11))),
+                    (timezone_dt(2024, 10, 6, 2, 59, 59, 999_999_999), ambiguous_gap(jiff.tz.offset(10), jiff.tz.offset(11))),
+                    (timezone_dt(2024, 10, 6, 3, 0, 0, 0), ambiguous_one(jiff.tz.offset(11))),
+                ],
+            ),
+            (
+                "Antarctica/Troll",
+                [
+                    (timezone_dt(1970, 1, 1, 0, 0, 0, 0), ambiguous_one(jiff.tz.offset(0))),
+                    // test the gap
+                    (timezone_dt(2024, 3, 31, 0, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(0))),
+                    (timezone_dt(2024, 3, 31, 1, 0, 0, 0), ambiguous_gap(jiff.tz.offset(0), jiff.tz.offset(2))),
+                    (timezone_dt(2024, 3, 31, 1, 59, 59, 999_999_999), ambiguous_gap(jiff.tz.offset(0), jiff.tz.offset(2))),
+                    // still in the gap!
+                    (timezone_dt(2024, 3, 31, 2, 0, 0, 0), ambiguous_gap(jiff.tz.offset(0), jiff.tz.offset(2))),
+                    (timezone_dt(2024, 3, 31, 2, 59, 59, 999_999_999), ambiguous_gap(jiff.tz.offset(0), jiff.tz.offset(2))),
+                    // finally out
+                    (timezone_dt(2024, 3, 31, 3, 0, 0, 0), ambiguous_one(jiff.tz.offset(2))),
+                    // test the fold
+                    (timezone_dt(2024, 10, 27, 0, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(2))),
+                    (timezone_dt(2024, 10, 27, 1, 0, 0, 0), ambiguous_fold(jiff.tz.offset(2), jiff.tz.offset(0))),
+                    (timezone_dt(2024, 10, 27, 1, 59, 59, 999_999_999), ambiguous_fold(jiff.tz.offset(2), jiff.tz.offset(0))),
+                    // still in the fold!
+                    (timezone_dt(2024, 10, 27, 2, 0, 0, 0), ambiguous_fold(jiff.tz.offset(2), jiff.tz.offset(0))),
+                    (timezone_dt(2024, 10, 27, 2, 59, 59, 999_999_999), ambiguous_fold(jiff.tz.offset(2), jiff.tz.offset(0))),
+                    // finally out
+                    (timezone_dt(2024, 10, 27, 3, 0, 0, 0), ambiguous_one(jiff.tz.offset(0))),
+                ],
+            ),
+            (
+                "America/St_Johns",
+                [
+                    (timezone_dt(1969, 12, 31, 20, 30, 0, 0), ambiguous_one(timezone_hms(3, 30, 0)?.neg())),
+                    (timezone_dt(2024, 3, 10, 1, 59, 59, 999_999_999), ambiguous_one(timezone_hms(3, 30, 0)?.neg())),
+                    (timezone_dt(2024, 3, 10, 2, 0, 0, 0), ambiguous_gap(timezone_hms(3, 30, 0)?.neg(), timezone_hms(2, 30, 0)?.neg())),
+                    (
+                        timezone_dt(2024, 3, 10, 2, 59, 59, 999_999_999),
+                        ambiguous_gap(timezone_hms(3, 30, 0)?.neg(), timezone_hms(2, 30, 0)?.neg()),
+                    ),
+                    (timezone_dt(2024, 3, 10, 3, 0, 0, 0), ambiguous_one(timezone_hms(2, 30, 0)?.neg())),
+                    (timezone_dt(2024, 11, 3, 0, 59, 59, 999_999_999), ambiguous_one(timezone_hms(2, 30, 0)?.neg())),
+                    (timezone_dt(2024, 11, 3, 1, 0, 0, 0), ambiguous_fold(timezone_hms(2, 30, 0)?.neg(), timezone_hms(3, 30, 0)?.neg())),
+                    (
+                        timezone_dt(2024, 11, 3, 1, 59, 59, 999_999_999),
+                        ambiguous_fold(timezone_hms(2, 30, 0)?.neg(), timezone_hms(3, 30, 0)?.neg()),
+                    ),
+                    (timezone_dt(2024, 11, 3, 2, 0, 0, 0), ambiguous_one(timezone_hms(3, 30, 0)?.neg())),
+                ],
+            ),
+            // This time zone has an interesting transition where it jumps
+            // backwards a full day at 1867-10-19T15:30:00.
+            (
+                "America/Sitka",
+                [
+                    (timezone_dt(1969, 12, 31, 16, 0, 0, 0), ambiguous_one(jiff.tz.offset(-8))),
+                    (timezone_dt(-9999, 1, 2, 16, 58, 46, 0), ambiguous_one(timezone_hms(14, 58, 47)?)),
+                    (timezone_dt(1867, 10, 18, 15, 29, 59, 0), ambiguous_one(timezone_hms(14, 58, 47)?)),
+                    (
+                        timezone_dt(1867, 10, 18, 15, 30, 0, 0),
+                        // A fold of 24 hours!!!
+                        ambiguous_fold(timezone_hms(14, 58, 47)?, timezone_hms(9, 1, 13)?.neg()),
+                    ),
+                    (
+                        timezone_dt(1867, 10, 19, 15, 29, 59, 999_999_999),
+                        // Still in the fold...
+                        ambiguous_fold(timezone_hms(14, 58, 47)?, timezone_hms(9, 1, 13)?.neg()),
+                    ),
+                    (
+                        timezone_dt(1867, 10, 19, 15, 30, 0, 0),
+                        // Finally out.
+                        ambiguous_one(timezone_hms(9, 1, 13)?.neg()),
+                    ),
+                ],
+            ),
+            // As with to_datetime, we test every possible transition
+            // point here since this time zone has a small number of them.
+            (
+                "Pacific/Honolulu",
+                [
+                    (timezone_dt(1896, 1, 13, 11, 59, 59, 0), ambiguous_one(timezone_hms(10, 31, 26)?.neg())),
+                    (timezone_dt(1896, 1, 13, 12, 0, 0, 0), ambiguous_gap(timezone_hms(10, 31, 26)?.neg(), timezone_hms(10, 30, 0)?.neg())),
+                    (timezone_dt(1896, 1, 13, 12, 1, 25, 0), ambiguous_gap(timezone_hms(10, 31, 26)?.neg(), timezone_hms(10, 30, 0)?.neg())),
+                    (timezone_dt(1896, 1, 13, 12, 1, 26, 0), ambiguous_one(timezone_hms(10, 30, 0)?.neg())),
+                    (timezone_dt(1933, 4, 30, 1, 59, 59, 0), ambiguous_one(timezone_hms(10, 30, 0)?.neg())),
+                    (timezone_dt(1933, 4, 30, 2, 0, 0, 0), ambiguous_gap(timezone_hms(10, 30, 0)?.neg(), timezone_hms(9, 30, 0)?.neg())),
+                    (timezone_dt(1933, 4, 30, 2, 59, 59, 0), ambiguous_gap(timezone_hms(10, 30, 0)?.neg(), timezone_hms(9, 30, 0)?.neg())),
+                    (timezone_dt(1933, 4, 30, 3, 0, 0, 0), ambiguous_one(timezone_hms(9, 30, 0)?.neg())),
+                    (timezone_dt(1933, 5, 21, 10, 59, 59, 0), ambiguous_one(timezone_hms(9, 30, 0)?.neg())),
+                    (timezone_dt(1933, 5, 21, 11, 0, 0, 0), ambiguous_fold(timezone_hms(9, 30, 0)?.neg(), timezone_hms(10, 30, 0)?.neg())),
+                    (timezone_dt(1933, 5, 21, 11, 59, 59, 0), ambiguous_fold(timezone_hms(9, 30, 0)?.neg(), timezone_hms(10, 30, 0)?.neg())),
+                    (timezone_dt(1933, 5, 21, 12, 0, 0, 0), ambiguous_one(timezone_hms(10, 30, 0)?.neg())),
+                    (timezone_dt(1942, 2, 9, 1, 59, 59, 0), ambiguous_one(timezone_hms(10, 30, 0)?.neg())),
+                    (timezone_dt(1942, 2, 9, 2, 0, 0, 0), ambiguous_gap(timezone_hms(10, 30, 0)?.neg(), timezone_hms(9, 30, 0)?.neg())),
+                    (timezone_dt(1942, 2, 9, 2, 59, 59, 0), ambiguous_gap(timezone_hms(10, 30, 0)?.neg(), timezone_hms(9, 30, 0)?.neg())),
+                    (timezone_dt(1942, 2, 9, 3, 0, 0, 0), ambiguous_one(timezone_hms(9, 30, 0)?.neg())),
+                    (timezone_dt(1945, 8, 14, 13, 29, 59, 0), ambiguous_one(timezone_hms(9, 30, 0)?.neg())),
+                    (timezone_dt(1945, 8, 14, 13, 30, 0, 0), ambiguous_one(timezone_hms(9, 30, 0)?.neg())),
+                    (timezone_dt(1945, 8, 14, 13, 30, 1, 0), ambiguous_one(timezone_hms(9, 30, 0)?.neg())),
+                    (timezone_dt(1945, 9, 30, 0, 59, 59, 0), ambiguous_one(timezone_hms(9, 30, 0)?.neg())),
+                    (timezone_dt(1945, 9, 30, 1, 0, 0, 0), ambiguous_fold(timezone_hms(9, 30, 0)?.neg(), timezone_hms(10, 30, 0)?.neg())),
+                    (timezone_dt(1945, 9, 30, 1, 59, 59, 0), ambiguous_fold(timezone_hms(9, 30, 0)?.neg(), timezone_hms(10, 30, 0)?.neg())),
+                    (timezone_dt(1945, 9, 30, 2, 0, 0, 0), ambiguous_one(timezone_hms(10, 30, 0)?.neg())),
+                    (timezone_dt(1947, 6, 8, 1, 59, 59, 0), ambiguous_one(timezone_hms(10, 30, 0)?.neg())),
+                    (timezone_dt(1947, 6, 8, 2, 0, 0, 0), ambiguous_gap(timezone_hms(10, 30, 0)?.neg(), jiff.tz.offset(-10))),
+                    (timezone_dt(1947, 6, 8, 2, 29, 59, 0), ambiguous_gap(timezone_hms(10, 30, 0)?.neg(), jiff.tz.offset(-10))),
+                    (timezone_dt(1947, 6, 8, 2, 30, 0, 0), ambiguous_one(jiff.tz.offset(-10))),
+                ],
+            ),
+        ]
+        for (name, cases) in tests {
+            let tz = timezone_file(name)?
+            defer tz.release()
+            for (dt, kind) in cases {
+                let got = tz.to_ambiguous_zoned_datetime(dt)
+                defer got.release()
+                std.test.assert_msg(ambiguous_is(got.offset(), kind), "TZ: $name, datetime: ${dt.to_string()}")
+            }
+        }
+    }
+}
+
+test "tz::timezone::tests::time_zone_posix_to_ambiguous_timestamp" {
+    provide { jiff.Rust } {
+        let tests: Vec<(str, Vec<(jiff.civil.DateTime, AmbiguousKind)>)> = [
+            // America/New_York, but a utopia in which DST is abolished.
+            (
+                "EST5",
+                [
+                    (timezone_dt(1969, 12, 31, 19, 0, 0, 0), ambiguous_one(jiff.tz.offset(-5))),
+                    (timezone_dt(2024, 3, 10, 2, 0, 0, 0), ambiguous_one(jiff.tz.offset(-5))),
+                ],
+            ),
+            // The standard DST rule for America/New_York.
+            (
+                "EST5EDT,M3.2.0,M11.1.0",
+                [
+                    (timezone_dt(1969, 12, 31, 19, 0, 0, 0), ambiguous_one(jiff.tz.offset(-5))),
+                    (timezone_dt(2024, 3, 10, 1, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(-5))),
+                    (timezone_dt(2024, 3, 10, 2, 0, 0, 0), ambiguous_gap(jiff.tz.offset(-5), jiff.tz.offset(-4))),
+                    (timezone_dt(2024, 3, 10, 2, 59, 59, 999_999_999), ambiguous_gap(jiff.tz.offset(-5), jiff.tz.offset(-4))),
+                    (timezone_dt(2024, 3, 10, 3, 0, 0, 0), ambiguous_one(jiff.tz.offset(-4))),
+                    (timezone_dt(2024, 11, 3, 0, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(-4))),
+                    (timezone_dt(2024, 11, 3, 1, 0, 0, 0), ambiguous_fold(jiff.tz.offset(-4), jiff.tz.offset(-5))),
+                    (timezone_dt(2024, 11, 3, 1, 59, 59, 999_999_999), ambiguous_fold(jiff.tz.offset(-4), jiff.tz.offset(-5))),
+                    (timezone_dt(2024, 11, 3, 2, 0, 0, 0), ambiguous_one(jiff.tz.offset(-5))),
+                ],
+            ),
+            // A bit of a nonsensical America/New_York that has DST, but whose
+            // offset is equivalent to standard time. Having the same offset
+            // means there's never any ambiguity.
+            (
+                "EST5EDT5,M3.2.0,M11.1.0",
+                [
+                    (timezone_dt(1969, 12, 31, 19, 0, 0, 0), ambiguous_one(jiff.tz.offset(-5))),
+                    (timezone_dt(2024, 3, 10, 1, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(-5))),
+                    (timezone_dt(2024, 3, 10, 2, 0, 0, 0), ambiguous_one(jiff.tz.offset(-5))),
+                    (timezone_dt(2024, 3, 10, 2, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(-5))),
+                    (timezone_dt(2024, 3, 10, 3, 0, 0, 0), ambiguous_one(jiff.tz.offset(-5))),
+                    (timezone_dt(2024, 11, 3, 0, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(-5))),
+                    (timezone_dt(2024, 11, 3, 1, 0, 0, 0), ambiguous_one(jiff.tz.offset(-5))),
+                    (timezone_dt(2024, 11, 3, 1, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(-5))),
+                    (timezone_dt(2024, 11, 3, 2, 0, 0, 0), ambiguous_one(jiff.tz.offset(-5))),
+                ],
+            ),
+            // This is Europe/Dublin's rule. It's interesting because its
+            // DST is an offset behind standard time. (DST is usually one hour
+            // ahead of standard time.)
+            (
+                "IST-1GMT0,M10.5.0,M3.5.0/1",
+                [
+                    (timezone_dt(1970, 1, 1, 0, 0, 0, 0), ambiguous_one(jiff.tz.offset(0))),
+                    (timezone_dt(2024, 3, 31, 0, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(0))),
+                    (timezone_dt(2024, 3, 31, 1, 0, 0, 0), ambiguous_gap(jiff.tz.offset(0), jiff.tz.offset(1))),
+                    (timezone_dt(2024, 3, 31, 1, 59, 59, 999_999_999), ambiguous_gap(jiff.tz.offset(0), jiff.tz.offset(1))),
+                    (timezone_dt(2024, 3, 31, 2, 0, 0, 0), ambiguous_one(jiff.tz.offset(1))),
+                    (timezone_dt(2024, 10, 27, 0, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(1))),
+                    (timezone_dt(2024, 10, 27, 1, 0, 0, 0), ambiguous_fold(jiff.tz.offset(1), jiff.tz.offset(0))),
+                    (timezone_dt(2024, 10, 27, 1, 59, 59, 999_999_999), ambiguous_fold(jiff.tz.offset(1), jiff.tz.offset(0))),
+                    (timezone_dt(2024, 10, 27, 2, 0, 0, 0), ambiguous_one(jiff.tz.offset(0))),
+                ],
+            ),
+            // This is Australia/Tasmania's rule. We chose this because it's
+            // in the southern hemisphere where DST still skips ahead one hour,
+            // but it usually starts in the fall and ends in the spring.
+            (
+                "AEST-10AEDT,M10.1.0,M4.1.0/3",
+                [
+                    (timezone_dt(1970, 1, 1, 11, 0, 0, 0), ambiguous_one(jiff.tz.offset(11))),
+                    (timezone_dt(2024, 4, 7, 1, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(11))),
+                    (timezone_dt(2024, 4, 7, 2, 0, 0, 0), ambiguous_fold(jiff.tz.offset(11), jiff.tz.offset(10))),
+                    (timezone_dt(2024, 4, 7, 2, 59, 59, 999_999_999), ambiguous_fold(jiff.tz.offset(11), jiff.tz.offset(10))),
+                    (timezone_dt(2024, 4, 7, 3, 0, 0, 0), ambiguous_one(jiff.tz.offset(10))),
+                    (timezone_dt(2024, 10, 6, 1, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(10))),
+                    (timezone_dt(2024, 10, 6, 2, 0, 0, 0), ambiguous_gap(jiff.tz.offset(10), jiff.tz.offset(11))),
+                    (timezone_dt(2024, 10, 6, 2, 59, 59, 999_999_999), ambiguous_gap(jiff.tz.offset(10), jiff.tz.offset(11))),
+                    (timezone_dt(2024, 10, 6, 3, 0, 0, 0), ambiguous_one(jiff.tz.offset(11))),
+                ],
+            ),
+            // This is Antarctica/Troll's rule. We chose this one because its
+            // DST transition is 2 hours instead of the standard 1 hour. This
+            // means gaps and folds are twice as long as they usually are. And
+            // it means there are 22 hour and 26 hour days, respectively. Wow!
+            (
+                "<+00>0<+02>-2,M3.5.0/1,M10.5.0/3",
+                [
+                    (timezone_dt(1970, 1, 1, 0, 0, 0, 0), ambiguous_one(jiff.tz.offset(0))),
+                    // test the gap
+                    (timezone_dt(2024, 3, 31, 0, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(0))),
+                    (timezone_dt(2024, 3, 31, 1, 0, 0, 0), ambiguous_gap(jiff.tz.offset(0), jiff.tz.offset(2))),
+                    (timezone_dt(2024, 3, 31, 1, 59, 59, 999_999_999), ambiguous_gap(jiff.tz.offset(0), jiff.tz.offset(2))),
+                    // still in the gap!
+                    (timezone_dt(2024, 3, 31, 2, 0, 0, 0), ambiguous_gap(jiff.tz.offset(0), jiff.tz.offset(2))),
+                    (timezone_dt(2024, 3, 31, 2, 59, 59, 999_999_999), ambiguous_gap(jiff.tz.offset(0), jiff.tz.offset(2))),
+                    // finally out
+                    (timezone_dt(2024, 3, 31, 3, 0, 0, 0), ambiguous_one(jiff.tz.offset(2))),
+                    // test the fold
+                    (timezone_dt(2024, 10, 27, 0, 59, 59, 999_999_999), ambiguous_one(jiff.tz.offset(2))),
+                    (timezone_dt(2024, 10, 27, 1, 0, 0, 0), ambiguous_fold(jiff.tz.offset(2), jiff.tz.offset(0))),
+                    (timezone_dt(2024, 10, 27, 1, 59, 59, 999_999_999), ambiguous_fold(jiff.tz.offset(2), jiff.tz.offset(0))),
+                    // still in the fold!
+                    (timezone_dt(2024, 10, 27, 2, 0, 0, 0), ambiguous_fold(jiff.tz.offset(2), jiff.tz.offset(0))),
+                    (timezone_dt(2024, 10, 27, 2, 59, 59, 999_999_999), ambiguous_fold(jiff.tz.offset(2), jiff.tz.offset(0))),
+                    // finally out
+                    (timezone_dt(2024, 10, 27, 3, 0, 0, 0), ambiguous_one(jiff.tz.offset(0))),
+                ],
+            ),
+            // This is America/St_Johns' rule, which has an offset with
+            // non-zero minutes *and* a DST transition rule. (Indian Standard
+            // Time is the one I'm more familiar with, but it turns out IST
+            // does not have DST!)
+            (
+                "NST3:30NDT,M3.2.0,M11.1.0",
+                [
+                    (timezone_dt(1969, 12, 31, 20, 30, 0, 0), ambiguous_one(timezone_hms(3, 30, 0)?.neg())),
+                    (timezone_dt(2024, 3, 10, 1, 59, 59, 999_999_999), ambiguous_one(timezone_hms(3, 30, 0)?.neg())),
+                    (timezone_dt(2024, 3, 10, 2, 0, 0, 0), ambiguous_gap(timezone_hms(3, 30, 0)?.neg(), timezone_hms(2, 30, 0)?.neg())),
+                    (
+                        timezone_dt(2024, 3, 10, 2, 59, 59, 999_999_999),
+                        ambiguous_gap(timezone_hms(3, 30, 0)?.neg(), timezone_hms(2, 30, 0)?.neg()),
+                    ),
+                    (timezone_dt(2024, 3, 10, 3, 0, 0, 0), ambiguous_one(timezone_hms(2, 30, 0)?.neg())),
+                    (timezone_dt(2024, 11, 3, 0, 59, 59, 999_999_999), ambiguous_one(timezone_hms(2, 30, 0)?.neg())),
+                    (timezone_dt(2024, 11, 3, 1, 0, 0, 0), ambiguous_fold(timezone_hms(2, 30, 0)?.neg(), timezone_hms(3, 30, 0)?.neg())),
+                    (
+                        timezone_dt(2024, 11, 3, 1, 59, 59, 999_999_999),
+                        ambiguous_fold(timezone_hms(2, 30, 0)?.neg(), timezone_hms(3, 30, 0)?.neg()),
+                    ),
+                    (timezone_dt(2024, 11, 3, 2, 0, 0, 0), ambiguous_one(timezone_hms(3, 30, 0)?.neg())),
+                ],
+            ),
+        ]
+        for (name, cases) in tests {
+            let tz = jiff_tests.ok(jiff.tz.TimeZone.posix(name))?
+            defer tz.release()
+            for (dt, kind) in cases {
+                let got = tz.to_ambiguous_zoned_datetime(dt)
+                defer got.release()
+                std.test.assert_msg(ambiguous_is(got.offset(), kind), "TZ: $name, datetime: ${dt.to_string()}")
+            }
+        }
+    }
+}
+
+test "tz::timezone::tests::time_zone_tzif_to_datetime" {
+    provide { jiff.Rust } {
+        let tests: Vec<(str, Vec<((i64, i32), jiff.tz.Offset, str, jiff.civil.DateTime)>)> = [
+            (
+                "America/New_York",
+                [
+                    ((0, 0), jiff.tz.offset(-5), "EST", timezone_dt(1969, 12, 31, 19, 0, 0, 0)),
+                    ((1710052200, 0), jiff.tz.offset(-5), "EST", timezone_dt(2024, 3, 10, 1, 30, 0, 0)),
+                    ((1710053999, 999_999_999), jiff.tz.offset(-5), "EST", timezone_dt(2024, 3, 10, 1, 59, 59, 999_999_999)),
+                    ((1710054000, 0), jiff.tz.offset(-4), "EDT", timezone_dt(2024, 3, 10, 3, 0, 0, 0)),
+                    ((1710055800, 0), jiff.tz.offset(-4), "EDT", timezone_dt(2024, 3, 10, 3, 30, 0, 0)),
+                    ((1730610000, 0), jiff.tz.offset(-4), "EDT", timezone_dt(2024, 11, 3, 1, 0, 0, 0)),
+                    ((1730611800, 0), jiff.tz.offset(-4), "EDT", timezone_dt(2024, 11, 3, 1, 30, 0, 0)),
+                    ((1730613599, 999_999_999), jiff.tz.offset(-4), "EDT", timezone_dt(2024, 11, 3, 1, 59, 59, 999_999_999)),
+                    ((1730613600, 0), jiff.tz.offset(-5), "EST", timezone_dt(2024, 11, 3, 1, 0, 0, 0)),
+                    ((1730615400, 0), jiff.tz.offset(-5), "EST", timezone_dt(2024, 11, 3, 1, 30, 0, 0)),
+                ],
+            ),
+            (
+                "Australia/Tasmania",
+                [
+                    ((0, 0), jiff.tz.offset(11), "AEDT", timezone_dt(1970, 1, 1, 11, 0, 0, 0)),
+                    ((1728142200, 0), jiff.tz.offset(10), "AEST", timezone_dt(2024, 10, 6, 1, 30, 0, 0)),
+                    ((1728143999, 999_999_999), jiff.tz.offset(10), "AEST", timezone_dt(2024, 10, 6, 1, 59, 59, 999_999_999)),
+                    ((1728144000, 0), jiff.tz.offset(11), "AEDT", timezone_dt(2024, 10, 6, 3, 0, 0, 0)),
+                    ((1728145800, 0), jiff.tz.offset(11), "AEDT", timezone_dt(2024, 10, 6, 3, 30, 0, 0)),
+                    ((1712415600, 0), jiff.tz.offset(11), "AEDT", timezone_dt(2024, 4, 7, 2, 0, 0, 0)),
+                    ((1712417400, 0), jiff.tz.offset(11), "AEDT", timezone_dt(2024, 4, 7, 2, 30, 0, 0)),
+                    ((1712419199, 999_999_999), jiff.tz.offset(11), "AEDT", timezone_dt(2024, 4, 7, 2, 59, 59, 999_999_999)),
+                    ((1712419200, 0), jiff.tz.offset(10), "AEST", timezone_dt(2024, 4, 7, 2, 0, 0, 0)),
+                    ((1712421000, 0), jiff.tz.offset(10), "AEST", timezone_dt(2024, 4, 7, 2, 30, 0, 0)),
+                ],
+            ),
+            // Pacific/Honolulu is small eough that we just test every
+            // possible instant before, at and after each transition.
+            (
+                "Pacific/Honolulu",
+                [
+                    ((-2334101315, 0), timezone_hms(10, 31, 26)?.neg(), "LMT", timezone_dt(1896, 1, 13, 11, 59, 59, 0)),
+                    ((-2334101314, 0), timezone_hms(10, 30, 0)?.neg(), "HST", timezone_dt(1896, 1, 13, 12, 1, 26, 0)),
+                    ((-2334101313, 0), timezone_hms(10, 30, 0)?.neg(), "HST", timezone_dt(1896, 1, 13, 12, 1, 27, 0)),
+                    ((-1157283001, 0), timezone_hms(10, 30, 0)?.neg(), "HST", timezone_dt(1933, 4, 30, 1, 59, 59, 0)),
+                    ((-1157283000, 0), timezone_hms(9, 30, 0)?.neg(), "HDT", timezone_dt(1933, 4, 30, 3, 0, 0, 0)),
+                    ((-1157282999, 0), timezone_hms(9, 30, 0)?.neg(), "HDT", timezone_dt(1933, 4, 30, 3, 0, 1, 0)),
+                    ((-1155436201, 0), timezone_hms(9, 30, 0)?.neg(), "HDT", timezone_dt(1933, 5, 21, 11, 59, 59, 0)),
+                    ((-1155436200, 0), timezone_hms(10, 30, 0)?.neg(), "HST", timezone_dt(1933, 5, 21, 11, 0, 0, 0)),
+                    ((-1155436199, 0), timezone_hms(10, 30, 0)?.neg(), "HST", timezone_dt(1933, 5, 21, 11, 0, 1, 0)),
+                    ((-880198201, 0), timezone_hms(10, 30, 0)?.neg(), "HST", timezone_dt(1942, 2, 9, 1, 59, 59, 0)),
+                    ((-880198200, 0), timezone_hms(9, 30, 0)?.neg(), "HWT", timezone_dt(1942, 2, 9, 3, 0, 0, 0)),
+                    ((-880198199, 0), timezone_hms(9, 30, 0)?.neg(), "HWT", timezone_dt(1942, 2, 9, 3, 0, 1, 0)),
+                    ((-769395601, 0), timezone_hms(9, 30, 0)?.neg(), "HWT", timezone_dt(1945, 8, 14, 13, 29, 59, 0)),
+                    ((-769395600, 0), timezone_hms(9, 30, 0)?.neg(), "HPT", timezone_dt(1945, 8, 14, 13, 30, 0, 0)),
+                    ((-769395599, 0), timezone_hms(9, 30, 0)?.neg(), "HPT", timezone_dt(1945, 8, 14, 13, 30, 1, 0)),
+                    ((-765376201, 0), timezone_hms(9, 30, 0)?.neg(), "HPT", timezone_dt(1945, 9, 30, 1, 59, 59, 0)),
+                    ((-765376200, 0), timezone_hms(10, 30, 0)?.neg(), "HST", timezone_dt(1945, 9, 30, 1, 0, 0, 0)),
+                    ((-765376199, 0), timezone_hms(10, 30, 0)?.neg(), "HST", timezone_dt(1945, 9, 30, 1, 0, 1, 0)),
+                    ((-712150201, 0), timezone_hms(10, 30, 0)?.neg(), "HST", timezone_dt(1947, 6, 8, 1, 59, 59, 0)),
+                    // At this point, we hit the last transition and the POSIX
+                    // TZ string takes over.
+                    ((-712150200, 0), timezone_hms(10, 0, 0)?.neg(), "HST", timezone_dt(1947, 6, 8, 2, 30, 0, 0)),
+                    ((-712150199, 0), timezone_hms(10, 0, 0)?.neg(), "HST", timezone_dt(1947, 6, 8, 2, 30, 1, 0)),
+                ],
+            ),
+            // This time zone has an interesting transition where it jumps
+            // backwards a full day at 1867-10-19T15:30:00.
+            (
+                "America/Sitka",
+                [
+                    ((0, 0), jiff.tz.offset(-8), "PST", timezone_dt(1969, 12, 31, 16, 0, 0, 0)),
+                    ((-377705023201, 0), timezone_hms(14, 58, 47)?, "LMT", timezone_dt(-9999, 1, 2, 16, 58, 46, 0)),
+                    ((-3225223728, 0), timezone_hms(14, 58, 47)?, "LMT", timezone_dt(1867, 10, 19, 15, 29, 59, 0)),
+                    // Notice the 24 hour time jump backwards a whole day!
+                    ((-3225223727, 0), timezone_hms(9, 1, 13)?.neg(), "LMT", timezone_dt(1867, 10, 18, 15, 30, 0, 0)),
+                    ((-3225223726, 0), timezone_hms(9, 1, 13)?.neg(), "LMT", timezone_dt(1867, 10, 18, 15, 30, 1, 0)),
+                ],
+            ),
+        ]
+        for (name, cases) in tests {
+            let tz = timezone_file(name)?
+            defer tz.release()
+            for (at, offset, abbreviation, dt) in cases {
+                let (second, nanosecond) = at
+                let timestamp = jiff_tests.ok(jiff.Timestamp.new(second, nanosecond))?
+                let info = tz.to_offset_info(timestamp)
+                defer info.release()
+                std.test.assert_msg(info.offset().eq(offset), "TZ=$name, timestamp($second, $nanosecond)")
+                std.test.assert_msg(info.abbreviation() == abbreviation, "TZ=$name, timestamp($second, $nanosecond)")
+                std.test.assert_msg(info.offset().to_datetime(timestamp).eq(dt), "TZ=$name, timestamp($second, $nanosecond)")
+            }
+        }
+    }
+}
+
+test "tz::timezone::tests::time_zone_posix_to_datetime" {
+    provide { jiff.Rust } {
+        let tests: Vec<(str, Vec<((i64, i32), jiff.tz.Offset, jiff.civil.DateTime)>)> = [
+            ("EST5", [((0, 0), jiff.tz.offset(-5), timezone_dt(1969, 12, 31, 19, 0, 0, 0))]),
+            (
+                // From America/New_York
+                "EST5EDT,M3.2.0,M11.1.0",
+                [
+                    ((0, 0), jiff.tz.offset(-5), timezone_dt(1969, 12, 31, 19, 0, 0, 0)),
+                    ((1710052200, 0), jiff.tz.offset(-5), timezone_dt(2024, 3, 10, 1, 30, 0, 0)),
+                    ((1710053999, 999_999_999), jiff.tz.offset(-5), timezone_dt(2024, 3, 10, 1, 59, 59, 999_999_999)),
+                    ((1710054000, 0), jiff.tz.offset(-4), timezone_dt(2024, 3, 10, 3, 0, 0, 0)),
+                    ((1710055800, 0), jiff.tz.offset(-4), timezone_dt(2024, 3, 10, 3, 30, 0, 0)),
+                    ((1730610000, 0), jiff.tz.offset(-4), timezone_dt(2024, 11, 3, 1, 0, 0, 0)),
+                    ((1730611800, 0), jiff.tz.offset(-4), timezone_dt(2024, 11, 3, 1, 30, 0, 0)),
+                    ((1730613599, 999_999_999), jiff.tz.offset(-4), timezone_dt(2024, 11, 3, 1, 59, 59, 999_999_999)),
+                    ((1730613600, 0), jiff.tz.offset(-5), timezone_dt(2024, 11, 3, 1, 0, 0, 0)),
+                    ((1730615400, 0), jiff.tz.offset(-5), timezone_dt(2024, 11, 3, 1, 30, 0, 0)),
+                ],
+            ),
+            (
+                // From Australia/Tasmania
+                //
+                // We chose this because it's a time zone in the southern
+                // hemisphere with DST. Unlike the northern hemisphere, its DST
+                // starts in the fall and ends in the spring. In the northern
+                // hemisphere, we typically start DST in the spring and end it
+                // in the fall.
+                "AEST-10AEDT,M10.1.0,M4.1.0/3",
+                [
+                    ((0, 0), jiff.tz.offset(11), timezone_dt(1970, 1, 1, 11, 0, 0, 0)),
+                    ((1728142200, 0), jiff.tz.offset(10), timezone_dt(2024, 10, 6, 1, 30, 0, 0)),
+                    ((1728143999, 999_999_999), jiff.tz.offset(10), timezone_dt(2024, 10, 6, 1, 59, 59, 999_999_999)),
+                    ((1728144000, 0), jiff.tz.offset(11), timezone_dt(2024, 10, 6, 3, 0, 0, 0)),
+                    ((1728145800, 0), jiff.tz.offset(11), timezone_dt(2024, 10, 6, 3, 30, 0, 0)),
+                    ((1712415600, 0), jiff.tz.offset(11), timezone_dt(2024, 4, 7, 2, 0, 0, 0)),
+                    ((1712417400, 0), jiff.tz.offset(11), timezone_dt(2024, 4, 7, 2, 30, 0, 0)),
+                    ((1712419199, 999_999_999), jiff.tz.offset(11), timezone_dt(2024, 4, 7, 2, 59, 59, 999_999_999)),
+                    ((1712419200, 0), jiff.tz.offset(10), timezone_dt(2024, 4, 7, 2, 0, 0, 0)),
+                    ((1712421000, 0), jiff.tz.offset(10), timezone_dt(2024, 4, 7, 2, 30, 0, 0)),
+                ],
+            ),
+            (
+                // Uses the maximum possible offset. A sloppy read of POSIX
+                // seems to indicate the maximum offset is 24:59:59, but since
+                // DST defaults to 1 hour ahead of standard time, it's possible
+                // to use 24:59:59 for standard time, omit the DST offset, and
+                // thus get a DST offset of 25:59:59.
+                "XXX-24:59:59YYY,M3.2.0,M11.1.0",
+                [
+                    // 2024-01-05T00:00:00+00
+                    ((1704412800, 0), timezone_hms(24, 59, 59)?, timezone_dt(2024, 1, 6, 0, 59, 59, 0)),
+                    // 2024-06-05T00:00:00+00 (DST)
+                    ((1717545600, 0), timezone_hms(25, 59, 59)?, timezone_dt(2024, 6, 6, 1, 59, 59, 0)),
+                ],
+            ),
+        ]
+        for (name, cases) in tests {
+            let tz = jiff_tests.ok(jiff.tz.TimeZone.posix(name))?
+            defer tz.release()
+            for (at, offset, dt) in cases {
+                let (second, nanosecond) = at
+                let timestamp = jiff_tests.ok(jiff.Timestamp.new(second, nanosecond))?
+                std.test.assert_msg(tz.to_offset(timestamp).eq(offset), "timestamp($second, $nanosecond)")
+                std.test.assert_msg(tz.to_datetime(timestamp).eq(dt), "timestamp($second, $nanosecond)")
+            }
+        }
+    }
+}
+
+test "tz::timezone::tests::time_zone_fixed_to_datetime" {
+    provide { jiff.Rust } {
+        let tz = jiff.tz.offset(-5).to_time_zone()
+        defer tz.release()
+        let unix_epoch = jiff_tests.ok(jiff.Timestamp.new(0, 0))?
+        assert tz.to_datetime(unix_epoch).eq(jiff.civil.date(1969, 12, 31).at(19, 0, 0, 0))
+
+        let east = offset_of(93_599)?.to_time_zone()
+        defer east.release()
+        let last = jiff_tests.ok(jiff.Timestamp.new(253402207200, 999_999_999))?
+        assert east.to_datetime(last).eq(jiff.civil.date(9999, 12, 31).at(23, 59, 59, 999_999_999))
+
+        let west = offset_of(-93_599)?.to_time_zone()
+        defer west.release()
+        let first = jiff_tests.ok(jiff.Timestamp.new(-377705023201, 0))?
+        assert west.to_datetime(first).eq(jiff.civil.date(-9999, 1, 1).at(0, 0, 0, 0))
+    }
+}
+
+test "tz::timezone::tests::time_zone_fixed_to_timestamp" {
+    provide { jiff.Rust } {
+        let tz = jiff.tz.offset(-5).to_time_zone()
+        defer tz.release()
+        let dt = jiff.civil.date(1969, 12, 31).at(19, 0, 0, 0)
+        let epoch = jiff_tests.ok(tz.to_zoned_datetime(dt))?
+        defer epoch.release()
+        assert epoch.timestamp().eq(jiff_tests.ok(jiff.Timestamp.new(0, 0))?)
+
+        let east = offset_of(93_599)?.to_time_zone()
+        defer east.release()
+        let last = jiff.civil.date(9999, 12, 31).at(23, 59, 59, 999_999_999)
+        let max = jiff_tests.ok(east.to_zoned_datetime(last))?
+        defer max.release()
+        assert max.timestamp().eq(jiff_tests.ok(jiff.Timestamp.new(253402207200, 999_999_999))?)
+        let less_east = offset_of(93_598)?.to_time_zone()
+        defer less_east.release()
+        assert ambiguous_err(less_east.to_zoned_datetime(last))?.len() > 0
+
+        let west = offset_of(-93_599)?.to_time_zone()
+        defer west.release()
+        let first = jiff.civil.date(-9999, 1, 1).at(0, 0, 0, 0)
+        let min = jiff_tests.ok(west.to_zoned_datetime(first))?
+        defer min.release()
+        assert min.timestamp().eq(jiff_tests.ok(jiff.Timestamp.new(-377705023201, 0))?)
+        let less_west = offset_of(-93_598)?.to_time_zone()
+        defer less_west.release()
+        assert ambiguous_err(less_west.to_zoned_datetime(first))?.len() > 0
+    }
+}
+
+// Differs: the five blocks of Rust, which are the same but for the offset and the text, are a loop.
+test "tz::timezone::tests::time_zone_to_offset" {
+    provide { jiff.Rust } {
+        let ts = jiff_tests.ok(jiff.Timestamp.from_second(123456789))?
+        for (hours, abbreviation) in [(-5i8, "-05"), (5, "+05"), (-12, "-12"), (12, "+12"), (0, "UTC")] {
+            let tz = jiff.tz.TimeZone.fixed(jiff.tz.offset(hours))
+            defer tz.release()
+            let info = tz.to_offset_info(ts)
+            defer info.release()
+            assert info.offset().eq(jiff.tz.offset(hours))
+            assert info.dst() == .No
+            assert info.abbreviation() == abbreviation
+        }
+    }
+}
+
+// Differs: `TimeZone.fixed(offset(0))`, which gives `TimeZone::UTC`, stands for that constant, and `offset(0)` stands for the constant `Offset::UTC`.
+test "tz::timezone::tests::time_zone_to_fixed_offset" {
+    provide { jiff.Rust } {
+        let utc = jiff.tz.TimeZone.fixed(jiff.tz.offset(0))
+        defer utc.release()
+        assert jiff_tests.ok(utc.to_fixed_offset())?.eq(jiff.tz.offset(0))
+
+        let offset = jiff_tests.ok(jiff.tz.Offset.from_hours(1))?
+        let fixed = jiff.tz.TimeZone.fixed(offset)
+        defer fixed.release()
+        assert jiff_tests.ok(fixed.to_fixed_offset())?.eq(offset)
+
+        let posix = jiff_tests.ok(jiff.tz.TimeZone.posix("EST5"))?
+        defer posix.release()
+        assert jiff_tests.err(posix.to_fixed_offset())?.len() > 0
+
+        let tzif = timezone_file("America/New_York")?
+        defer tzif.release()
+        assert jiff_tests.err(tzif.to_fixed_offset())?.len() > 0
+    }
+}
+
+test "tz::timezone::tests::time_zone_following_boa_vista" {
+    provide { jiff.Rust } {
+        let tz = timezone_file("America/Boa_Vista")?
+        defer tz.release()
+        let last4: Vec<str> = ["1999-10-03T04Z", "2000-02-27T03Z", "2000-10-08T04Z", "2000-10-15T03Z"]
+
+        let end = posix_at("2001-01-01T00Z")?
+        let back = timezone_preceding(tz, end, 4)
+        let transitions: Vec<jiff.Timestamp> = [back[back.len() - 1 - i] for i in 0..back.len()]
+        assert timezone_same(transitions, last4)?
+
+        // The regression was that the transition of 2000-10-15 wasn't found here, although `preceding` found it.
+        let start = posix_at("1990-01-01T00Z")?
+        assert timezone_same(timezone_following(tz, start, std.u64.MAX), last4)?
+    }
+}
+
+test "tz::timezone::tests::time_zone_following_no_posix_tz" {
+    provide { jiff.Rust } {
+        let tz = timezone_file_v1("America/Boa_Vista")?
+        defer tz.release()
+        let last4: Vec<str> = ["1999-10-03T04Z", "2000-02-27T03Z", "2000-10-08T04Z", "2000-10-15T03Z"]
+
+        let end = posix_at("2001-01-01T00Z")?
+        let back = timezone_preceding(tz, end, 4)
+        let transitions: Vec<jiff.Timestamp> = [back[back.len() - 1 - i] for i in 0..back.len()]
+        assert timezone_same(transitions, last4)?
+
+        let start = posix_at("1999-01-01T00Z")?
+        // The regression was that the last transition came again and again, so there is a limit, to fail instead of hang.
+        assert timezone_same(timezone_following(tz, start, 5), last4)?
+
+        // With no transitions at all, the first one, which is none, came again and again.
+        let utc = timezone_file_v1("UTC")?
+        defer utc.release()
+        assert timezone_following(utc, start, 1).len() == 0
+    }
+}
+
+test "tz::timezone::tests::tzif_preceding_posix_cutoff" {
+    provide { jiff.Rust } {
+        // Regression test for https://github.com/BurntSushi/jiff/issues/810.
+        let db = jiff.tz.db()
+        if db.is_definitively_empty() { return }
+        let nanosecond = jiff.SignedDuration.from_nanos(1)
+        for (name, cutoff_text, previous_text, next_text) in [
+            ("America/Indiana/Winamac", "2007-03-11T08Z", "2006-10-29T07Z", "2007-11-04T06Z"),
+            ("America/Metlakatla", "2019-01-20T10Z", "2018-11-04T10Z", "2019-03-10T11Z"),
+            ("America/Ciudad_Juarez", "2022-11-30T06Z", "2022-10-30T08Z", "2023-03-12T09Z"),
+        ] {
+            let tz = jiff_tests.ok(db.get(name))?
+            defer tz.release()
+            let cutoff = posix_at(cutoff_text)?
+            let previous = posix_at(previous_text)?
+            let next = posix_at(next_text)?
+            std.test.assert_msg(timezone_next(tz, cutoff.sub_signed_duration(nanosecond)) is .Some(at) && at.eq(cutoff), name)
+            std.test.assert_msg(timezone_previous(tz, cutoff.add_signed_duration(nanosecond)) is .Some(at) && at.eq(cutoff), name)
+            std.test.assert_msg(timezone_previous(tz, cutoff) is .Some(at) && at.eq(previous), name)
+            std.test.assert_msg(timezone_next(tz, cutoff) is .Some(at) && at.eq(next), name)
+            std.test.assert_msg(timezone_previous(tz, next.add_signed_duration(nanosecond)) is .Some(at) && at.eq(next), name)
+        }
+    }
+}
+
+test "tz::timezone::tests::tzif_civil_time_at_posix_cutoff" {
+    provide { jiff.Rust } {
+        let db = jiff.tz.db()
+        if db.is_definitively_empty() { return }
+        let tz = jiff_tests.ok(db.get("America/Nuuk"))?
+        defer tz.release()
+        let dt = jiff.civil.date(2023, 10, 28).at(23, 0, 0, 0)
+        let ambiguous = tz.to_ambiguous_timestamp(dt)
+        assert ambiguous_is(ambiguous.offset(), ambiguous_one(jiff.tz.offset(-2)))
+        let ts = jiff_tests.ok(ambiguous.compatible())?
+        assert ts.eq(posix_at("2023-10-29T01Z")?)
+        assert tz.to_datetime(ts).eq(dt)
+
+        // The first real gap and fold after the cutoff are still there.
+        let gap = jiff.civil.date(2024, 3, 30).at(23, 0, 0, 0)
+        assert ambiguous_is(tz.to_ambiguous_timestamp(gap).offset(), ambiguous_gap(jiff.tz.offset(-2), jiff.tz.offset(-1)))
+        let fold = jiff.civil.date(2024, 10, 26).at(23, 0, 0, 0)
+        assert ambiguous_is(tz.to_ambiguous_timestamp(fold).offset(), ambiguous_fold(jiff.tz.offset(-1), jiff.tz.offset(-2)))
+    }
+}
+
+test "tz::timezone::tests::regression_tzif_parse_panic" {
+    provide { jiff.Rust } {
+        // It must not panic. What it gives doesn't matter.
+        let data: Vec<u8> = [
+            84, 90, 105, 102, 6, 0, 5, 35, 84, 10, 77, 0, 0, 0, 84, 82, 105, 102, 0, 128, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 5, 0, 0, 82, 28, 77, 0, 0, 90, 105, 78, 0, 0,
+            0, 0, 0, 0, 0, 84, 90, 105, 102, 0, 0, 5, 0, 84, 90, 105, 84, 77, 10, 0, 0, 0, 15, 93, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 5, 0, 0, 0, 82, 0, 64, 1, 0, 0, 2, 0,
+            0, 0, 0, 0, 0, 126, 1, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 126, 0, 0, 0, 0, 0, 0, 160, 109, 1, 0, 90, 105, 102, 0, 0, 5, 0, 87, 90, 105, 84, 77, 10, 0,
+            0, 0, 0, 0, 122, 102, 105, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 5, 82, 0, 0, 0, 0,
+            0, 2, 0, 0, 90, 105, 102, 0, 0, 5, 0, 84, 90, 105, 84, 77, 10, 0, 0, 0, 102, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 84, 90, 195, 190, 10, 84, 90, 77, 49, 84, 90, 105, 102, 49, 44, 74, 51, 44, 50, 10,
+        ]
+        match jiff.tz.TimeZone.tzif("", data) {
+            .Ok(tz) => tz.release()
+            .Err(error) => error.release()
+        }
+    }
+}
+
+// Differs: `date(-9999, 1, 1).at(0, 0, 0, 0)` stands for the constant `DateTime::MIN`.
+test "tz::timezone::tests::regression_tz_lookup_datetime_min" {
+    provide { jiff.Rust } {
+        let tz = timezone_file("America/Boa_Vista")?
+        defer tz.release()
+        let min = jiff.civil.date(-9999, 1, 1).at(0, 0, 0, 0)
+        assert jiff_tests.err(tz.to_timestamp(min))? == "converting datetime with time zone offset `-04:02:40` to timestamp overflowed: parameter 'Unix timestamp seconds' is not in the required range of -377705023201..=253402207200"
+    }
+}

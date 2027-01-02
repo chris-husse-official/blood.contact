@@ -1,0 +1,23 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`; `Line::from` stands for `Line::raw`.
+test "ratatui_widgets::block::tests::title_top_bottom" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 11, 3))
+    defer buffer.release()
+    ratatui.widgets.Block.bordered()
+        .title_top(ratatui.prelude.Line.from_str("A").left_aligned())
+        .title_top(ratatui.prelude.Line.from_str("B").centered())
+        .title_top(ratatui.prelude.Line.from_str("C").right_aligned())
+        .title_bottom(ratatui.prelude.Line.from_str("D").left_aligned())
+        .title_bottom(ratatui.prelude.Line.from_str("E").centered())
+        .title_bottom(ratatui.prelude.Line.from_str("F").right_aligned())
+        .render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "┌A───B───C┐",
+        "│         │",
+        "└D───E───F┘",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

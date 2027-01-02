@@ -1,0 +1,7 @@
+// missing: impl_arg.iterator.into
+namespace ratatui_tests.core.layout
+
+test "ratatui-core/src/layout/layout.rs - layout::layout::Layout::spacing (line 530)" { provide { ratatui.Rust } {
+    let layout = ratatui.layout.Layout.horizontal([.Length(20), .Length(20), .Length(20)]).spacing(ratatui.layout.Spacing.from_i32(2))
+    layout.release()
+} }

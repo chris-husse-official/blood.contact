@@ -1,0 +1,19 @@
+// missing: type.std.duration.long
+namespace jiff_tests.civil
+
+// Differs: `time(23, 59, 59, 999_999_999)` for `Time::MAX`
+// Differs: `time(0, 0, 0, 0)` for `Time::MIN`
+// Differs: `SignedDuration.new` with the greatest numbers for `SignedDuration::MAX`
+// Differs: `SignedDuration.new` with the smallest numbers for `SignedDuration::MIN`
+test "src/civil/time.rs - civil::time::Time::saturating_add (line 998)" { provide { jiff.Rust } {
+    // no saturation
+    let t = jiff.civil.time(23, 59, 59, 999_999_998)
+    assert jiff_tests.ok(t.with().nanosecond(999).build())?.eq(t.saturating_add(jiff.civil.TimeArithmetic.from_span(jiff_tests.span().nanoseconds(1))))
+
+    // saturates
+    let t = jiff.civil.time(23, 59, 59, 999_999_999)
+    assert jiff.civil.time(23, 59, 59, 999_999_999).eq(t.saturating_add(jiff.civil.TimeArithmetic.from_span(jiff_tests.span().nanoseconds(1))))
+    assert jiff.civil.time(23, 59, 59, 999_999_999).eq(t.saturating_add(jiff.civil.TimeArithmetic.from_signed_duration(jiff.SignedDuration.new(std.i64.MAX, 999_999_999))))
+    assert jiff.civil.time(0, 0, 0, 0).eq(t.saturating_add(jiff.civil.TimeArithmetic.from_signed_duration(jiff.SignedDuration.new(std.i64.MIN, -999_999_999))))
+    assert jiff.civil.time(23, 59, 59, 999_999_999).eq(t.saturating_add(jiff.civil.TimeArithmetic.from_duration(std.time.Duration.MAX)))
+} }

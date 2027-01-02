@@ -1,0 +1,12 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::block::tests::render_in_zero_size_buffer" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 0, 0))
+    defer buffer.release()
+    // This should not panic, even if the buffer has zero size.
+    ratatui.widgets.Block.bordered()
+        .title(ratatui.prelude.Line.from_str("I'm too big for this buffer"))
+        .padding(ratatui.widgets.Padding.uniform(10))
+        .render(buffer.area(), mut buffer)
+} }

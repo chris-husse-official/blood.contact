@@ -1,0 +1,27 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/round/roundingmode-floor.js
+test "tests/lib.rs - tc39_262::span::round::roundingmode_floor" { provide { jiff.Rust } {
+    let options = jiff.SpanRound.new().mode(.Floor)
+    let sp = round_mk([5, 6, 7, 8, 40, 30, 20, 123, 987, 500])
+    let fwd = jiff.civil.date(2020, 4, 1)
+    let bck = jiff.civil.date(2020, 12, 1)
+    let expected: Vec<(jiff.Unit, jiff.Span, jiff.Span)> = [
+        (jiff.Unit.Year, round_mk([5]), round_mk([-6])),
+        (jiff.Unit.Month, round_mk([5, 7]), round_mk([-5, -8])),
+        (jiff.Unit.Week, round_mk([5, 7, 3]), round_mk([-5, -7, -4])),
+        (jiff.Unit.Day, round_mk([5, 7, 0, 27]), round_mk([-5, -7, 0, -28])),
+        (jiff.Unit.Hour, round_mk([5, 7, 0, 27, 16]), round_mk([-5, -7, 0, -27, -17])),
+        (jiff.Unit.Minute, round_mk([5, 7, 0, 27, 16, 30]), round_mk([-5, -7, 0, -27, -16, -31])),
+        (jiff.Unit.Second, round_mk([5, 7, 0, 27, 16, 30, 20]), round_mk([-5, -7, 0, -27, -16, -30, -21])),
+        (jiff.Unit.Millisecond, round_mk([5, 7, 0, 27, 16, 30, 20, 123]), round_mk([-5, -7, 0, -27, -16, -30, -20, -124])),
+        (jiff.Unit.Microsecond, round_mk([5, 7, 0, 27, 16, 30, 20, 123, 987]), round_mk([-5, -7, 0, -27, -16, -30, -20, -123, -988])),
+        (jiff.Unit.Nanosecond, round_mk([5, 7, 0, 27, 16, 30, 20, 123, 987, 500]), round_mk([-5, -7, 0, -27, -16, -30, -20, -123, -987, -500])),
+    ]
+    for (smallest, positive, negative) in expected {
+        let options = options.smallest(smallest)
+        assert jiff_tests.ok(sp.round(options.relative(jiff.SpanRelativeTo.from_date(fwd))))?.eq(positive.fieldwise())
+        assert jiff_tests.ok(sp.negate().round(options.relative(jiff.SpanRelativeTo.from_date(bck))))?.eq(negative.fieldwise())
+    }
+} }

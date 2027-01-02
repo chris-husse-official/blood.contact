@@ -3,7 +3,8 @@
 //! Registry and git packages are not listed: `Cargo.lock`, which is, pins them.
 
 use crate::json::{member, string_member, strings};
-use crate::{Built, Result, cargo, output};
+use crate::toolchain::Tools;
+use crate::{Built, Result, output};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -26,7 +27,7 @@ pub struct Script {
 }
 
 /// Finds the sources of a build. `generated` is as for [`Script::inputs`].
-pub fn find(built: &Built, metadata: &str, generated: &[PathBuf]) -> Result<Sources> {
+pub fn find(tools: &Tools, built: &Built, metadata: &str, generated: &[PathBuf]) -> Result<Sources> {
     let current = std::env::current_dir().map_err(|e| format!("cannot find the current directory: {e}"))?;
     let root = string_member(metadata, "workspace_root").ok_or("cargo metadata has no `workspace_root`")?;
     let root = Path::new(&root);
@@ -60,8 +61,7 @@ pub fn find(built: &Built, metadata: &str, generated: &[PathBuf]) -> Result<Sour
                 }
                 let made = strings(member(message, "filenames").unwrap_or_default());
                 let made = Path::new(made.first().ok_or_else(|| missing("filenames"))?);
-                // The library is a copy. The view lies beside the original.
-                let made = if made == built.library { &built.view_file } else { made };
+                let made = if made == built.library { &built.original } else { made };
                 read_by_rustc.append(&mut checksums(&read(&rustc_dep_info(made)?)?, root)?);
                 manifests.insert(package, manifest);
             }
@@ -82,7 +82,7 @@ pub fn find(built: &Built, metadata: &str, generated: &[PathBuf]) -> Result<Sour
     files.require(&root.join("Cargo.lock"))?;
     let members = strings(member(metadata, "workspace_members").unwrap_or_default());
     for (_, manifest) in manifests.iter().filter(|(id, _)| !members.contains(id)) {
-        let mut locate = cargo("locate-project");
+        let mut locate = tools.cargo("locate-project");
         locate.args(["--workspace", "--message-format", "plain", "--manifest-path"]).arg(manifest);
         files.require(Path::new(output(&mut locate)?.trim()))?;
     }
@@ -120,7 +120,7 @@ impl Script {
     }
 }
 
-fn read(path: &Path) -> Result<String> {
+pub fn read(path: &Path) -> Result<String> {
     std::fs::read_to_string(path).map_err(|e| format!("cannot read {}: {e}", path.display()))
 }
 

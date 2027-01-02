@@ -1,5 +1,6 @@
 //! Whether the wrappers may call a function at all.
 
+use crate::reasons;
 use rustc_hir::def_id::DefId;
 use rustc_middle::middle::stability::EvalResult;
 use rustc_middle::ty::{FnSig, TyCtxt};
@@ -14,7 +15,7 @@ pub fn check_stable(tcx: TyCtxt<'_>, item: DefId) -> Result<(), String> {
 
 pub fn check_safe<'tcx>(tcx: TyCtxt<'tcx>, item: DefId, signature: FnSig<'tcx>) -> Result<(), String> {
     if signature.safety.is_unsafe() || tcx.codegen_fn_attrs(item).safe_target_features {
-        return Err("unsafe to call: expose a safe free function around it".into());
+        return Err(reasons::unsafe_to_call().into());
     }
     Ok(())
 }

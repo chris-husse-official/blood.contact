@@ -1,0 +1,1716 @@
+namespace jiff_tests
+
+/// `it.next().map(|zdt| zdt.to_string())`.
+priv fn zoned_next(mut it: jiff.ZonedDateTimeSeries) -> Option<str> needs { jiff.Rust } {
+    let .Some(zdt) = it.next() else { return .None }
+    defer zdt.release()
+    .Some(zdt.to_string())
+}
+
+/// `==` of two lists of datetimes.
+priv fn zoned_same_times(a: [jiff.civil.DateTime], b: [jiff.civil.DateTime]) -> bool needs { jiff.Rust } {
+    if a.len() != b.len() { return false }
+    for i in 0..a.len() {
+        if !a[i].eq(b[i]) { return false }
+    }
+    true
+}
+
+test "zoned::tests::time_zone_offset_seconds_exact_match" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("1970-06-01T00:00:00-00:45[Africa/Monrovia]"))?
+    defer zdt.release()
+    assert zdt.to_string() == "1970-06-01T00:00:00-00:45[Africa/Monrovia]"
+    let zdt_2 = jiff_tests.ok(jiff.ZonedDateTime.from_str("1970-06-01T00:00:00-00:44:30[Africa/Monrovia]"))?
+    defer zdt_2.release()
+    assert zdt_2.to_string() == "1970-06-01T00:00:00-00:45[Africa/Monrovia]"
+    assert jiff_tests.err_of(jiff.ZonedDateTime.from_str("1970-06-01T00:00:00-00:44:40[Africa/Monrovia]"), { move bad => bad.release() })? == "datetime could not resolve to a timestamp since `reject` conflict resolution was chosen, and because datetime has offset `-00:44:40`, but the time zone `Africa/Monrovia` for the given datetime unambiguously has offset `-00:44:30`"
+    assert jiff_tests.err_of(jiff.ZonedDateTime.from_str("1970-06-01T00:00:00-00:45:00[Africa/Monrovia]"), { move bad => bad.release() })? == "datetime could not resolve to a timestamp since `reject` conflict resolution was chosen, and because datetime has offset `-00:45`, but the time zone `Africa/Monrovia` for the given datetime unambiguously has offset `-00:44:30`"
+} }
+
+test "zoned::tests::weird_time_zone_transitions" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-10-08T01:00:00-01:00[America/Noronha]"))?
+    defer zdt.release()
+    let sod = jiff_tests.ok(zdt.start_of_day())?
+    defer sod.release()
+    assert sod.to_string() == "2000-10-08T01:00:00-01:00[America/Noronha]"
+    let zdt_2 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-10-08T03:00:00-03:00[America/Boa_Vista]"))?
+    defer zdt_2.release()
+    let sod_2 = jiff_tests.ok(zdt_2.start_of_day())?
+    defer sod_2.release()
+    assert sod_2.to_string() == "2000-10-08T01:00:00-03:00[America/Boa_Vista]"
+} }
+
+test "zoned::tests::zoned_add_calendar_units_dst" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-01-31T02:30[America/New_York]"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().months(1))))?
+    defer got.release()
+    assert got.to_string() == "2024-02-29T02:30:00-05:00[America/New_York]"
+    let zdt_2 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-03-09T02:30[America/New_York]"))?
+    defer zdt_2.release()
+    let got_2 = jiff_tests.ok(zdt_2.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().days(1))))?
+    defer got_2.release()
+    assert got_2.to_string() == "2024-03-10T03:30:00-04:00[America/New_York]"
+    let got_3 = jiff_tests.ok(zdt_2.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().days(1).minutes(1))))?
+    defer got_3.release()
+    assert got_3.to_string() == "2024-03-10T03:31:00-04:00[America/New_York]"
+    let zdt_3 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-11-02T01:30[America/New_York]"))?
+    defer zdt_3.release()
+    let got_4 = jiff_tests.ok(zdt_3.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().days(1))))?
+    defer got_4.release()
+    assert got_4.to_string() == "2024-11-03T01:30:00-04:00[America/New_York]"
+    let got_5 = jiff_tests.ok(zdt_3.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().days(1).hours(1))))?
+    defer got_5.release()
+    assert got_5.to_string() == "2024-11-03T01:30:00-05:00[America/New_York]"
+} }
+
+test "zoned::tests::zoned_pre_epoch_fractional_transition" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let zone = jiff_tests.ok(jiff.tz.db().get("Europe/Istanbul"))?
+    defer zone.release()
+    for (input, expected) in [
+        ("1910-09-30T22:03:03Z", "1910-09-30T23:59:59+01:57[Europe/Istanbul]"),
+        ("1910-09-30T22:03:03.999999999Z", "1910-09-30T23:59:59.999999999+01:57[Europe/Istanbul]"),
+        ("1910-09-30T22:03:04Z", "1910-10-01T00:03:04+02:00[Europe/Istanbul]"),
+    ] {
+        let instant = jiff_tests.ok(jiff.Timestamp.from_str(input))?
+        let zdt = instant.to_zoned_datetime(zone.duplicate())
+        defer zdt.release()
+        assert zdt.to_string() == expected
+    }
+} }
+
+test "zoned::tests::zoned_precision_loss" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let zdt1 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2025-01-25T19:32:21.783444592+01:00[Europe/Paris]"))?
+    defer zdt1.release()
+    let span = jiff_tests.span().seconds(1)
+    let zdt2 = zdt1.add_span(span)
+    defer zdt2.release()
+    assert zdt2.to_string() == "2025-01-25T19:32:22.783444592+01:00[Europe/Paris]"
+    let want = zdt2.sub_span(span)
+    defer want.release()
+    assert zdt1.eq(want)
+} }
+
+test "zoned::tests::zoned_round_dst_day_length" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let zdt1 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2025-03-09T12:15[America/New_York]"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.round(jiff.ZonedDateTimeRound.from_unit(.Day)))?
+    defer zdt2.release()
+    assert zdt2.to_string() == "2025-03-09T00:00:00-05:00[America/New_York]"
+} }
+
+test "zoned::tests::zoned_round_errors" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2025-03-09T12:15[America/New_York]"))?
+    defer zdt.release()
+    assert jiff_tests.err_of(zdt.round(jiff.ZonedDateTimeRound.from_unit(.Year)), { move bad => bad.release() })? == "failed rounding datetime: rounding to 'years' is not supported"
+    assert jiff_tests.err_of(zdt.round(jiff.ZonedDateTimeRound.from_unit(.Month)), { move bad => bad.release() })? == "failed rounding datetime: rounding to 'months' is not supported"
+    assert jiff_tests.err_of(zdt.round(jiff.ZonedDateTimeRound.from_unit(.Week)), { move bad => bad.release() })? == "failed rounding datetime: rounding to 'weeks' is not supported"
+    let options = jiff.ZonedDateTimeRound.new().smallest(.Day).increment(2)
+    assert jiff_tests.err_of(zdt.round(options), { move bad => bad.release() })? == "failed rounding datetime: increment for rounding to 'days' must be equal to `1`"
+} }
+
+test "zoned::tests::zoned_roundtrip_regression" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2063-03-31T10:00:00+11:00[Australia/Sydney]"))?
+    defer zdt.release()
+    assert zdt.offset().eq(jiff.tz.Offset.constant(11))
+    let roundtrip = jiff_tests.ok(zdt.time_zone().to_zoned_datetime(zdt.datetime()))?
+    defer roundtrip.release()
+    assert zdt.eq(roundtrip)
+} }
+
+test "zoned::tests::zoned_with_time_dst_after_gap" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let zdt1 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-03-31T12:00[Atlantic/Azores]"))?
+    defer zdt1.release()
+    assert zdt1.to_string() == "2024-03-31T12:00:00+00:00[Atlantic/Azores]"
+    let zdt2 = jiff_tests.ok(zdt1.with().time(jiff.civil.Time.midnight()).build())?
+    defer zdt2.release()
+    assert zdt2.to_string() == "2024-03-31T01:00:00+00:00[Atlantic/Azores]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime (line 104)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-06-19[America/New_York]"))?
+    defer zdt.release()
+    assert zdt.to_string() == "2024-06-19T00:00:00-04:00[America/New_York]"
+    let zdt_2 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2015-10-18[America/Sao_Paulo]"))?
+    defer zdt_2.release()
+    assert zdt_2.to_string() == "2015-10-18T01:00:00-02:00[America/Sao_Paulo]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime (line 136)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2016-12-31 23:59:60[Australia/Hobart]"))?
+    defer zdt.release()
+    assert zdt.datetime().eq(jiff.civil.date(2016, 12, 31).at(23, 59, 59, 0))
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime (line 151)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 3, 11).at(1, 25, 15, 0).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(jiff.civil.date(2025, 1, 31).at(0, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt2.release()
+    assert zdt1.lt(zdt2)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime (line 166)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 7, 4).at(12, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(jiff.civil.date(2024, 7, 4).at(11, 0, 0, 0).in_tz("America/Los_Angeles"))?
+    defer zdt2.release()
+    assert zdt1.lt(zdt2)
+    assert zdt1.datetime().gt(zdt2.datetime())
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime (line 182)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 7, 4).at(12, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(jiff.civil.date(2024, 7, 4).at(9, 0, 0, 0).in_tz("America/Los_Angeles"))?
+    defer zdt2.release()
+    assert zdt1.eq(zdt2)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime (line 217)" { provide { jiff.Rust } {
+    let start = jiff_tests.ok(jiff.civil.date(2024, 2, 25).at(15, 45, 0, 0).in_tz("America/New_York"))?
+    defer start.release()
+    let one_week_later = start.add_span(jiff_tests.span().weeks(1))
+    defer one_week_later.release()
+    assert one_week_later.datetime().eq(jiff.civil.date(2024, 3, 3).at(15, 45, 0, 0))
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime (line 234)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 5, 3).at(23, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(jiff.civil.date(2024, 2, 25).at(7, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt2.release()
+    assert zdt1.sub_zoned_date_time(zdt2).eq(jiff_tests.span().hours(1647).minutes(30).fieldwise())
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime (line 298)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 6, 19).at(16, 27, 29, 999_999_999).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.round(jiff.ZonedDateTimeRound.new().smallest(.Hour).increment(3)))?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 6, 19).at(15, 0, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+    let got_2 = jiff_tests.ok(zdt.round(jiff.ZonedDateTimeRound.from_unit_i64((jiff.Unit.Hour, 3))))?
+    defer got_2.release()
+    let want_2 = jiff_tests.ok(jiff.civil.date(2024, 6, 19).at(15, 0, 0, 0).in_tz("America/New_York"))?
+    defer want_2.release()
+    assert got_2.eq(want_2)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime (line 3682)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 6, 15).at(7, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.to_string() == "2024-06-15T07:00:00-04:00[America/New_York]"
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(2024, 6, 15).at(7, 0, 0, 123_000_000).in_tz("America/New_York"))?
+    defer zdt_2.release()
+    assert zdt_2.to_string() == "2024-06-15T07:00:00.123-04:00[America/New_York]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime (line 67)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-06-19 15:22[America/New_York]"))?
+    defer zdt.release()
+    assert zdt.to_string() == "2024-06-19T15:22:00-04:00[America/New_York]"
+    let zdt_2 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-11-03 01:30[America/New_York]"))?
+    defer zdt_2.release()
+    assert zdt_2.to_string() == "2024-11-03T01:30:00-04:00[America/New_York]"
+    let zdt_3 = jiff_tests.ok(zdt_2.with().offset(jiff.tz.offset(-5)).build())?
+    defer zdt_3.release()
+    assert zdt_3.to_string() == "2024-11-03T01:30:00-05:00[America/New_York]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::checked_add (line 2130)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(1995, 12, 7).at(3, 24, 30, 3_500).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().years(20).months(4).nanoseconds(500))))?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2016, 4, 7).at(3, 24, 30, 4_000).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(2019, 1, 31).at(15, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt_2.release()
+    let got_2 = jiff_tests.ok(zdt_2.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().months(1))))?
+    defer got_2.release()
+    let want_2 = jiff_tests.ok(jiff.civil.date(2019, 2, 28).at(15, 30, 0, 0).in_tz("America/New_York"))?
+    defer want_2.release()
+    assert got_2.eq(want_2)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::checked_add (line 2161)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(1995, 12, 7).at(3, 24, 30, 3_500).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = zdt.add_span(jiff_tests.span().years(20).months(4).nanoseconds(500))
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2016, 4, 7).at(3, 24, 30, 4_000).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::checked_add (line 2183)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 10).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let one_day_later = jiff_tests.ok(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().days(1))))?
+    defer one_day_later.release()
+    assert one_day_later.to_string() == "2024-03-11T00:00:00-04:00[America/New_York]"
+    let twenty_four_hours_later = jiff_tests.ok(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().hours(24))))?
+    defer twenty_four_hours_later.release()
+    assert twenty_four_hours_later.to_string() == "2024-03-11T01:00:00-04:00[America/New_York]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::checked_add (line 2214)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 9).at(2, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let one_day_later = jiff_tests.ok(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().days(1))))?
+    defer one_day_later.release()
+    assert one_day_later.to_string() == "2024-03-10T03:30:00-04:00[America/New_York]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::checked_add (line 2231)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 11, 2).at(1, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let one_day_later = jiff_tests.ok(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().days(1))))?
+    defer one_day_later.release()
+    assert one_day_later.to_string() == "2024-11-03T01:30:00-04:00[America/New_York]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::checked_add (line 2248)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 31).at(19, 5, 59, 999_999_999).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().months(1).neg())))?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 2, 29).at(19, 5, 59, 999_999_999).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::checked_add (line 2266)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 31).at(13, 13, 13, 13).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert jiff_tests.err_of(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().years(9000))), { move bad => bad.release() })?.len() > 0
+    assert jiff_tests.err_of(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().years(19000).neg())), { move bad => bad.release() })?.len() > 0
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::checked_add (line 2283)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 2, 29).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let dur = jiff.SignedDuration.from_hours(25)
+    let got = jiff_tests.ok(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_signed_duration(dur)))?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 3, 1).at(1, 0, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+    let got_2 = jiff_tests.ok(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_signed_duration(dur.neg())))?
+    defer got_2.release()
+    let want_2 = jiff_tests.ok(jiff.civil.date(2024, 2, 27).at(23, 0, 0, 0).in_tz("America/New_York"))?
+    defer want_2.release()
+    assert got_2.eq(want_2)
+    let dur_2 = std.time.seconds(25 * 60 * 60)
+    let got_3 = jiff_tests.ok(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_duration(dur_2)))?
+    defer got_3.release()
+    let want_3 = jiff_tests.ok(jiff.civil.date(2024, 3, 1).at(1, 0, 0, 0).in_tz("America/New_York"))?
+    defer want_3.release()
+    assert got_3.eq(want_3)
+    let got_4 = jiff_tests.ok(zdt.checked_sub(jiff.ZonedDateTimeArithmetic.from_duration(dur_2)))?
+    defer got_4.release()
+    let want_4 = jiff_tests.ok(jiff.civil.date(2024, 2, 27).at(23, 0, 0, 0).in_tz("America/New_York"))?
+    defer want_4.release()
+    assert got_4.eq(want_4)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::checked_sub (line 2396)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(1995, 12, 7).at(3, 24, 30, 3_500).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = zdt.sub_span(jiff_tests.span().years(20).months(4).nanoseconds(500))
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(1975, 8, 7).at(3, 24, 30, 3_000).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+    let dur = jiff.SignedDuration.new(24 * 60 * 60, 500)
+    let got_2 = zdt.sub_signed_duration(dur)
+    defer got_2.release()
+    let want_2 = jiff_tests.ok(jiff.civil.date(1995, 12, 6).at(3, 24, 30, 3_000).in_tz("America/New_York"))?
+    defer want_2.release()
+    assert got_2.eq(want_2)
+    let dur_2 = std.time.nanos(24 * 60 * 60 * 1_000_000_000 + 500)
+    let got_3 = zdt.sub_duration(dur_2)
+    defer got_3.release()
+    let want_3 = jiff_tests.ok(jiff.civil.date(1995, 12, 6).at(3, 24, 30, 3_000).in_tz("America/New_York"))?
+    defer want_3.release()
+    assert got_3.eq(want_3)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::date (line 1978)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 14).at(18, 45, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.date().eq(jiff.civil.date(2024, 3, 14))
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::datetime (line 1959)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 14).at(18, 45, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.datetime().eq(jiff.civil.date(2024, 3, 14).at(18, 45, 0, 0))
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::day (line 801)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 2, 29).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.day() == 29
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::day_of_year (line 1054)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2006, 8, 24).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.day_of_year() == 236
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(2023, 12, 31).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt_2.release()
+    assert zdt_2.day_of_year() == 365
+    let zdt_3 = jiff_tests.ok(jiff.civil.date(2024, 12, 31).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt_3.release()
+    assert zdt_3.day_of_year() == 366
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::day_of_year_no_leap (line 1091)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2006, 8, 24).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.day_of_year_no_leap() == .Some(236)
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(2023, 12, 31).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt_2.release()
+    assert zdt_2.day_of_year_no_leap() == .Some(365)
+    let zdt_3 = jiff_tests.ok(jiff.civil.date(2024, 12, 31).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt_3.release()
+    assert zdt_3.day_of_year_no_leap() == .Some(365)
+    let zdt_4 = jiff_tests.ok(jiff.civil.date(2024, 2, 29).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt_4.release()
+    assert zdt_4.day_of_year_no_leap() == .None
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::days_in_month (line 1361)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 2, 10).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.days_in_month() == 29
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(2023, 2, 10).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt_2.release()
+    assert zdt_2.days_in_month() == 28
+    let zdt_3 = jiff_tests.ok(jiff.civil.date(2024, 8, 15).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt_3.release()
+    assert zdt_3.days_in_month() == 31
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::days_in_year (line 1491)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 7, 10).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.days_in_year() == 366
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(2023, 7, 10).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt_2.release()
+    assert zdt_2.days_in_year() == 365
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::duration_since (line 2950)" { provide { jiff.Rust } {
+    let earlier = jiff_tests.ok(jiff.civil.date(2006, 8, 24).at(22, 30, 0, 0).in_tz("America/New_York"))?
+    defer earlier.release()
+    let later = jiff_tests.ok(jiff.civil.date(2019, 1, 31).at(21, 0, 0, 0).in_tz("America/New_York"))?
+    defer later.release()
+    assert later.duration_since(earlier).eq(jiff.SignedDuration.from_hours(109_031).add(jiff.SignedDuration.from_mins(30)))
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::duration_until (line 2859)" { provide { jiff.Rust } {
+    let earlier = jiff_tests.ok(jiff.civil.date(2006, 8, 24).at(22, 30, 0, 0).in_tz("America/New_York"))?
+    defer earlier.release()
+    let later = jiff_tests.ok(jiff.civil.date(2019, 1, 31).at(21, 0, 0, 0).in_tz("America/New_York"))?
+    defer later.release()
+    assert earlier.duration_until(later).eq(jiff.SignedDuration.from_hours(109_031).add(jiff.SignedDuration.from_mins(30)))
+    assert later.duration_until(earlier).eq(jiff.SignedDuration.from_hours(109_031).neg().add(jiff.SignedDuration.from_mins(30).neg()))
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::end_of_day (line 1205)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 7, 3).at(7, 30, 10, 123_456_789).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.end_of_day())?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 7, 3).at(23, 59, 59, 999_999_999).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::end_of_day (line 1228)" { provide { jiff.Rust } {
+    let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+    defer tz.release()
+    let zdt = jiff_tests.ok(jiff.civil.date(9999, 12, 30).at(1, 30, 0, 0).to_zoned_datetime(tz.duplicate()))?
+    defer zdt.release()
+    assert jiff_tests.err_of(zdt.end_of_day(), { move bad => bad.release() })?.len() > 0
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(9999, 12, 29).at(1, 30, 0, 0).to_zoned_datetime(tz.duplicate()))?
+    defer zdt_2.release()
+    let got = jiff_tests.ok(zdt_2.end_of_day())?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(9999, 12, 29).at(23, 59, 59, 999_999_999).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::era_year (line 746)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 10, 3).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.era_year() == (2024, jiff.civil.Era.CE)
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(1, 10, 3).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt_2.release()
+    assert zdt_2.era_year() == (1, jiff.civil.Era.CE)
+    let zdt_3 = jiff_tests.ok(jiff.civil.date(0, 10, 3).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt_3.release()
+    assert zdt_3.era_year() == (1, jiff.civil.Era.BCE)
+    let zdt_4 = jiff_tests.ok(jiff.civil.date(-1, 10, 3).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt_4.release()
+    assert zdt_4.era_year() == (2, jiff.civil.Era.BCE)
+    let zdt_5 = jiff_tests.ok(jiff.civil.date(-10, 10, 3).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt_5.release()
+    assert zdt_5.era_year() == (11, jiff.civil.Era.BCE)
+    let zdt_6 = jiff_tests.ok(jiff.civil.date(-9_999, 10, 3).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt_6.release()
+    assert zdt_6.era_year() == (10_000, jiff.civil.Era.BCE)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::first_of_month (line 1297)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 2, 29).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.first_of_month())?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 2, 1).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::first_of_year (line 1428)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 2, 29).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.first_of_year())?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 1, 1).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::hour (line 820)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2000, 1, 2).at(3, 4, 5, 123_456_789).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.hour() == 3
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::in_leap_year (line 1512)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 1, 1).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.in_leap_year()
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(2023, 12, 31).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt_2.release()
+    assert !zdt_2.in_leap_year()
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::in_tz (line 662)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(1918, 11, 11).at(11, 0, 0, 0).in_tz("Europe/Paris"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.in_tz("America/New_York"))?
+    defer zdt2.release()
+    assert zdt2.to_string() == "1918-11-11T06:00:00-05:00[America/New_York]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::iso_week_date (line 2028)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(1995, 1, 1).at(18, 45, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let weekdate = zdt.iso_week_date()
+    assert weekdate.year() == 1994
+    assert weekdate.week() == 52
+    assert weekdate.weekday() is .Sunday
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(1996, 12, 31).at(18, 45, 0, 0).in_tz("America/New_York"))?
+    defer zdt_2.release()
+    let weekdate_2 = zdt_2.iso_week_date()
+    assert weekdate_2.year() == 1997
+    assert weekdate_2.week() == 1
+    assert weekdate_2.weekday() is .Tuesday
+    let zdt_3 = jiff_tests.ok(jiff.civil.date(2019, 12, 30).at(18, 45, 0, 0).in_tz("America/New_York"))?
+    defer zdt_3.release()
+    let weekdate_3 = zdt_3.iso_week_date()
+    assert weekdate_3.year() == 2020
+    assert weekdate_3.week() == 1
+    assert weekdate_3.weekday() is .Monday
+    let zdt_4 = jiff_tests.ok(jiff.civil.date(2024, 3, 9).at(18, 45, 0, 0).in_tz("America/New_York"))?
+    defer zdt_4.release()
+    let weekdate_4 = zdt_4.iso_week_date()
+    assert weekdate_4.year() == 2024
+    assert weekdate_4.week() == 10
+    assert weekdate_4.weekday() is .Saturday
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::last_of_month (line 1331)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 2, 5).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.last_of_month())?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 2, 29).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::last_of_year (line 1462)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 2, 5).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.last_of_year())?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 12, 31).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::microsecond (line 904)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2000, 1, 2).at(3, 4, 5, 123_456_789).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.microsecond() == 456
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::millisecond (line 883)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2000, 1, 2).at(3, 4, 5, 123_456_789).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.millisecond() == 123
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::minute (line 841)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2000, 1, 2).at(3, 4, 5, 123_456_789).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.minute() == 4
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::month (line 782)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 9).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.month() == 3
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::nanosecond (line 925)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2000, 1, 2).at(3, 4, 5, 123_456_789).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.nanosecond() == 789
+} }
+
+// Differs: `Timestamp.default()` for the constant `Timestamp::UNIX_EPOCH`.
+test "src/zoned.rs - zoned::ZonedDateTime::new (line 497)" { provide { jiff.Rust } {
+    let tz = jiff_tests.ok(jiff.tz.TimeZone.get("Australia/Hobart"))?
+    defer tz.release()
+    let zdt = jiff.ZonedDateTime.new(jiff.Timestamp.default(), tz.duplicate())
+    defer zdt.release()
+    assert zdt.to_string() == "1970-01-01T11:00:00+11:00[Australia/Hobart]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::new (line 512)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(1918, 11, 11).at(11, 0, 0, 0).in_tz("Europe/Paris"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.in_tz("America/New_York"))?
+    defer zdt2.release()
+    assert zdt2.to_string() == "1918-11-11T06:00:00-05:00[America/New_York]"
+} }
+
+// Differs: `Timestamp.default()` for the constant `Timestamp::UNIX_EPOCH`.
+test "src/zoned.rs - zoned::ZonedDateTime::now (line 449)" { provide { jiff.Rust } {
+    let got = jiff.ZonedDateTime.now()
+    defer got.release()
+    assert got.timestamp().gt(jiff.Timestamp.default())
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::nth_weekday (line 1786)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 10).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.weekday() is .Sunday
+    let next_monday = jiff_tests.ok(zdt.nth_weekday(1, .Monday))?
+    defer next_monday.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 3, 11).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert next_monday.eq(want)
+    let next_sunday = jiff_tests.ok(zdt.nth_weekday(1, .Sunday))?
+    defer next_sunday.release()
+    let want_2 = jiff_tests.ok(jiff.civil.date(2024, 3, 17).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer want_2.release()
+    assert next_sunday.eq(want_2)
+    let next_next_thursday = jiff_tests.ok(zdt.nth_weekday(2, .Thursday))?
+    defer next_next_thursday.release()
+    let want_3 = jiff_tests.ok(jiff.civil.date(2024, 3, 21).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer want_3.release()
+    assert next_next_thursday.eq(want_3)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::nth_weekday (line 1821)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 10).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.weekday() is .Sunday
+    let last_saturday = jiff_tests.ok(zdt.nth_weekday(-1, .Saturday))?
+    defer last_saturday.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 3, 9).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert last_saturday.eq(want)
+    let last_sunday = jiff_tests.ok(zdt.nth_weekday(-1, .Sunday))?
+    defer last_sunday.release()
+    let want_2 = jiff_tests.ok(jiff.civil.date(2024, 3, 3).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer want_2.release()
+    assert last_sunday.eq(want_2)
+    let prev_prev_thursday = jiff_tests.ok(zdt.nth_weekday(-2, .Thursday))?
+    defer prev_prev_thursday.release()
+    let want_3 = jiff_tests.ok(jiff.civil.date(2024, 2, 29).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer want_3.release()
+    assert prev_prev_thursday.eq(want_3)
+} }
+
+// Differs: `Timestamp.new` with the greatest values for the constant `Timestamp::MAX`.
+// Differs: `Timestamp.new` with the smallest values for the constant `Timestamp::MIN`.
+test "src/zoned.rs - zoned::ZonedDateTime::nth_weekday (line 1855)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff_tests.ok(jiff.Timestamp.new(253402207200, 999999999))?.in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.weekday() is .Thursday
+    assert jiff_tests.err_of(zdt.nth_weekday(1, .Saturday), { move bad => bad.release() })?.len() > 0
+    let zdt_2 = jiff_tests.ok(jiff_tests.ok(jiff.Timestamp.new(-377705023201, 0))?.in_tz("America/New_York"))?
+    defer zdt_2.release()
+    assert zdt_2.weekday() is .Monday
+    assert jiff_tests.err_of(zdt_2.nth_weekday(-1, .Sunday), { move bad => bad.release() })?.len() > 0
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::nth_weekday (line 1876)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 15).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.tomorrow())?
+    defer got.release()
+    let start_of_week = jiff_tests.ok(got.nth_weekday(-1, .Sunday))?
+    defer start_of_week.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 3, 10).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert start_of_week.eq(want)
+    let got_2 = jiff_tests.ok(zdt.tomorrow())?
+    defer got_2.release()
+    let start_of_week_2 = jiff_tests.ok(got_2.nth_weekday(-1, .Monday))?
+    defer start_of_week_2.release()
+    let want_2 = jiff_tests.ok(jiff.civil.date(2024, 3, 11).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer want_2.release()
+    assert start_of_week_2.eq(want_2)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::nth_weekday (line 1900)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 10).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.tomorrow())?
+    defer got.release()
+    let start_of_week = jiff_tests.ok(got.nth_weekday(-1, .Sunday))?
+    defer start_of_week.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 3, 10).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert start_of_week.eq(want)
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(2024, 3, 16).at(23, 59, 59, 999_999_999).in_tz("America/New_York"))?
+    defer zdt_2.release()
+    let got_2 = jiff_tests.ok(zdt_2.tomorrow())?
+    defer got_2.release()
+    let got_3 = jiff_tests.ok(got_2.nth_weekday(-1, .Sunday))?
+    defer got_3.release()
+    let start_of_week_2 = jiff_tests.ok(got_3.with().time(jiff.civil.Time.midnight()).build())?
+    defer start_of_week_2.release()
+    let want_2 = jiff_tests.ok(jiff.civil.date(2024, 3, 10).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer want_2.release()
+    assert start_of_week_2.eq(want_2)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::nth_weekday_of_month (line 1682)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2017, 3, 1).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let second_friday = jiff_tests.ok(zdt.nth_weekday_of_month(2, .Friday))?
+    defer second_friday.release()
+    let want = jiff_tests.ok(jiff.civil.date(2017, 3, 10).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert second_friday.eq(want)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::nth_weekday_of_month (line 1698)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 1).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let last_thursday = jiff_tests.ok(zdt.nth_weekday_of_month(-1, .Thursday))?
+    defer last_thursday.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 3, 28).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert last_thursday.eq(want)
+    let second_last_thursday = jiff_tests.ok(zdt.nth_weekday_of_month(-2, .Thursday))?
+    defer second_last_thursday.release()
+    let want_2 = jiff_tests.ok(jiff.civil.date(2024, 3, 21).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer want_2.release()
+    assert second_last_thursday.eq(want_2)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::nth_weekday_of_month (line 1723)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 25).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let fourth_monday = jiff_tests.ok(zdt.nth_weekday_of_month(4, .Monday))?
+    defer fourth_monday.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 3, 25).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert fourth_monday.eq(want)
+    assert jiff_tests.err_of(zdt.nth_weekday_of_month(5, .Monday), { move bad => bad.release() })?.len() > 0
+    assert jiff_tests.err_of(zdt.nth_weekday_of_month(-5, .Monday), { move bad => bad.release() })?.len() > 0
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::offset (line 2070)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 2, 14).at(18, 45, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.offset().eq(jiff.tz.offset(-5))
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(2024, 7, 14).at(18, 45, 0, 0).in_tz("America/New_York"))?
+    defer zdt_2.release()
+    assert zdt_2.offset().eq(jiff.tz.offset(-4))
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::round (line 3018)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 6, 19).at(15, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.round(jiff.ZonedDateTimeRound.from_unit(.Day)))?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 6, 20).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(2024, 6, 19).at(10, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt_2.release()
+    let got_2 = jiff_tests.ok(zdt_2.round(jiff.ZonedDateTimeRound.from_unit(.Day)))?
+    defer got_2.release()
+    let want_2 = jiff_tests.ok(jiff.civil.date(2024, 6, 19).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer want_2.release()
+    assert got_2.eq(want_2)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::round (line 3070)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 6, 19).at(15, 27, 29, 999_999_999).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.round(jiff.ZonedDateTimeRound.from_unit_i64((jiff.Unit.Minute, 5))))?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 6, 19).at(15, 25, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(2024, 6, 19).at(15, 27, 30, 0).in_tz("America/New_York"))?
+    defer zdt_2.release()
+    let got_2 = jiff_tests.ok(zdt_2.round(jiff.ZonedDateTimeRound.from_unit_i64((jiff.Unit.Minute, 5))))?
+    defer got_2.release()
+    let want_2 = jiff_tests.ok(jiff.civil.date(2024, 6, 19).at(15, 30, 0, 0).in_tz("America/New_York"))?
+    defer want_2.release()
+    assert got_2.eq(want_2)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::round (line 3102)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-03-10T01:59:00-05[America/New_York]"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.round(jiff.ZonedDateTimeRound.from_unit(.Hour)))?
+    defer zdt2.release()
+    assert zdt2.to_string() == "2024-03-10T03:00:00-04:00[America/New_York]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::round (line 3121)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-11-03T01:59:01-04[America/New_York]"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.round(jiff.ZonedDateTimeRound.from_unit(.Minute)))?
+    defer zdt2.release()
+    assert zdt2.to_string() == "2024-11-03T01:59:00-04:00[America/New_York]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::round (line 3138)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-11-03T01:59:01-05[America/New_York]"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.round(jiff.ZonedDateTimeRound.from_unit(.Minute)))?
+    defer zdt2.release()
+    assert zdt2.to_string() == "2024-11-03T01:59:00-05:00[America/New_York]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::round (line 3157)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2025-03-09T12:15-04[America/New_York]"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.round(jiff.ZonedDateTimeRound.from_unit(.Day)))?
+    defer zdt2.release()
+    assert zdt2.to_string() == "2025-03-09T00:00:00-05:00[America/New_York]"
+    let zdt1_2 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2025-03-09T12:30-04[America/New_York]"))?
+    defer zdt1_2.release()
+    let zdt2_2 = jiff_tests.ok(zdt1_2.round(jiff.ZonedDateTimeRound.from_unit(.Day)))?
+    defer zdt2_2.release()
+    assert zdt2_2.to_string() == "2025-03-10T00:00:00-04:00[America/New_York]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::round (line 3184)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2025-11-02T11:45-05[America/New_York]"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.round(jiff.ZonedDateTimeRound.from_unit(.Day)))?
+    defer zdt2.release()
+    assert zdt2.to_string() == "2025-11-03T00:00:00-05:00[America/New_York]"
+    let zdt1_2 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2025-11-02T11:29-05[America/New_York]"))?
+    defer zdt1_2.release()
+    let zdt2_2 = jiff_tests.ok(zdt1_2.round(jiff.ZonedDateTimeRound.from_unit(.Day)))?
+    defer zdt2_2.release()
+    assert zdt2_2.to_string() == "2025-11-02T00:00:00-04:00[America/New_York]"
+} }
+
+// Differs: `Timestamp.new` with the greatest values for the constant `Timestamp::MAX`.
+test "src/zoned.rs - zoned::ZonedDateTime::round (line 3213)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff_tests.ok(jiff.Timestamp.new(253402207200, 999999999))?.in_tz("America/New_York"))?
+    defer zdt.release()
+    assert jiff_tests.err_of(zdt.round(jiff.ZonedDateTimeRound.from_unit(.Day)), { move bad => bad.release() })?.len() > 0
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::second (line 862)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2000, 1, 2).at(3, 4, 5, 123_456_789).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.second() == 5
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::series (line 3255)" { provide { jiff.Rust } {
+    let start = jiff_tests.ok(jiff.civil.datetime(2023, 7, 15, 16, 30, 0, 0).in_tz("America/New_York"))?
+    defer start.release()
+    let end = jiff_tests.ok(start.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().days(2))))?
+    defer end.release()
+    let scan_times: Vec<jiff.civil.DateTime> = []
+    let it = start.series(jiff_tests.span().hours(5))
+    defer it.release()
+    while it.next() is .Some(zdt) {
+        defer zdt.release()
+        if !zdt.le(end) { break }
+        scan_times.push(zdt.datetime())
+    }
+    assert zoned_same_times(scan_times, [
+        jiff.civil.datetime(2023, 7, 15, 16, 30, 0, 0),
+        jiff.civil.datetime(2023, 7, 15, 21, 30, 0, 0),
+        jiff.civil.datetime(2023, 7, 16, 2, 30, 0, 0),
+        jiff.civil.datetime(2023, 7, 16, 7, 30, 0, 0),
+        jiff.civil.datetime(2023, 7, 16, 12, 30, 0, 0),
+        jiff.civil.datetime(2023, 7, 16, 17, 30, 0, 0),
+        jiff.civil.datetime(2023, 7, 16, 22, 30, 0, 0),
+        jiff.civil.datetime(2023, 7, 17, 3, 30, 0, 0),
+        jiff.civil.datetime(2023, 7, 17, 8, 30, 0, 0),
+        jiff.civil.datetime(2023, 7, 17, 13, 30, 0, 0),
+    ])
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::series (line 3289)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2025, 3, 9).at(1, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let it = zdt.series(jiff_tests.span().minutes(30))
+    defer it.release()
+    assert zoned_next(mut it) == .Some("2025-03-09T01:00:00-05:00[America/New_York]")
+    assert zoned_next(mut it) == .Some("2025-03-09T01:30:00-05:00[America/New_York]")
+    assert zoned_next(mut it) == .Some("2025-03-09T03:00:00-04:00[America/New_York]")
+    assert zoned_next(mut it) == .Some("2025-03-09T03:30:00-04:00[America/New_York]")
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::series (line 3317)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2025, 11, 2).at(0, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let it = zdt.series(jiff_tests.span().minutes(30))
+    defer it.release()
+    assert zoned_next(mut it) == .Some("2025-11-02T00:30:00-04:00[America/New_York]")
+    assert zoned_next(mut it) == .Some("2025-11-02T01:00:00-04:00[America/New_York]")
+    assert zoned_next(mut it) == .Some("2025-11-02T01:30:00-04:00[America/New_York]")
+    assert zoned_next(mut it) == .Some("2025-11-02T01:00:00-05:00[America/New_York]")
+    assert zoned_next(mut it) == .Some("2025-11-02T01:30:00-05:00[America/New_York]")
+    assert zoned_next(mut it) == .Some("2025-11-02T02:00:00-05:00[America/New_York]")
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::series (line 3360)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2011, 12, 29).in_tz("Pacific/Apia"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().days(1))))?
+    defer got.release()
+    assert got.to_string() == "2011-12-31T00:00:00+14:00[Pacific/Apia]"
+    let got_2 = jiff_tests.ok(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().days(2))))?
+    defer got_2.release()
+    assert got_2.to_string() == "2011-12-31T00:00:00+14:00[Pacific/Apia]"
+    let got_3 = jiff_tests.ok(zdt.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().days(3))))?
+    defer got_3.release()
+    assert got_3.to_string() == "2012-01-01T00:00:00+14:00[Pacific/Apia]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::series (line 3385)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2011, 12, 28).in_tz("Pacific/Apia"))?
+    defer zdt.release()
+    let it = zdt.series(jiff_tests.span().days(1))
+    defer it.release()
+    assert zoned_next(mut it) == .Some("2011-12-28T00:00:00-10:00[Pacific/Apia]")
+    assert zoned_next(mut it) == .Some("2011-12-29T00:00:00-10:00[Pacific/Apia]")
+    assert zoned_next(mut it) == .Some("2011-12-31T00:00:00+14:00[Pacific/Apia]")
+    assert zoned_next(mut it) == .Some("2012-01-01T00:00:00+14:00[Pacific/Apia]")
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::series (line 3413)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2012, 1, 1).in_tz("Pacific/Apia"))?
+    defer zdt.release()
+    let it = zdt.series(jiff_tests.span().days(1).neg())
+    defer it.release()
+    assert zoned_next(mut it) == .Some("2012-01-01T00:00:00+14:00[Pacific/Apia]")
+    assert zoned_next(mut it) == .Some("2011-12-31T00:00:00+14:00[Pacific/Apia]")
+    assert zoned_next(mut it) == .Some("2011-12-29T00:00:00-10:00[Pacific/Apia]")
+    assert zoned_next(mut it) == .Some("2011-12-28T00:00:00-10:00[Pacific/Apia]")
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::series (line 3442)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2011, 12, 28).in_tz("Pacific/Apia"))?
+    defer zdt.release()
+    let it = zdt.series(jiff_tests.span().days(0))
+    defer it.release()
+    assert zoned_next(mut it) == .Some("2011-12-28T00:00:00-10:00[Pacific/Apia]")
+    assert zoned_next(mut it) == .Some("2011-12-28T00:00:00-10:00[Pacific/Apia]")
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::since (line 2800)" { provide { jiff.Rust } {
+    let earlier = jiff_tests.ok(jiff.civil.date(2006, 8, 24).at(22, 30, 0, 0).in_tz("America/New_York"))?
+    defer earlier.release()
+    let later = jiff_tests.ok(jiff.civil.date(2019, 1, 31).at(21, 0, 0, 0).in_tz("America/New_York"))?
+    defer later.release()
+    assert later.sub_zoned_date_time(earlier).eq(jiff_tests.span().hours(109_031).minutes(30).fieldwise())
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::start_of_day (line 1126)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2015, 10, 18).at(12, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.start_of_day())?
+    defer got.release()
+    assert got.to_string() == "2015-10-18T00:00:00-04:00[America/New_York]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::start_of_day (line 1146)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2015, 10, 18).at(12, 0, 0, 0).in_tz("America/Sao_Paulo"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.start_of_day())?
+    defer got.release()
+    assert got.to_string() == "2015-10-18T01:00:00-02:00[America/Sao_Paulo]"
+} }
+
+// Differs: `Offset.from_seconds(93599)` for the constant `Offset::MAX`.
+test "src/zoned.rs - zoned::ZonedDateTime::start_of_day (line 1168)" { provide { jiff.Rust } {
+    let tz = jiff.tz.TimeZone.fixed(jiff_tests.ok(jiff.tz.Offset.from_seconds(93599))?)
+    defer tz.release()
+    let zdt = jiff_tests.ok(jiff.civil.date(-9999, 1, 3).at(4, 0, 0, 0).to_zoned_datetime(tz.duplicate()))?
+    defer zdt.release()
+    assert jiff_tests.err_of(zdt.start_of_day(), { move bad => bad.release() })?.len() > 0
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(-9999, 1, 4).at(15, 0, 0, 0).to_zoned_datetime(tz.duplicate()))?
+    defer zdt_2.release()
+    let got = jiff_tests.ok(zdt_2.start_of_day())?
+    defer got.release()
+    assert got.datetime().eq(jiff.civil.date(-9999, 1, 4).at(0, 0, 0, 0))
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::strftime (line 3574)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 7, 15).at(16, 24, 59, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let show = zdt.strftime(b"%a %b %e %I:%M:%S %p %Z %Y")
+    defer show.release()
+    let string = show.to_string()
+    assert string == "Mon Jul 15 04:24:59 PM EDT 2024"
+} }
+
+// Differs: `ZonedDateTime.default()` for the constant `ZonedDateTime::UNIX_EPOCH`.
+test "src/zoned.rs - zoned::ZonedDateTime::strftime (line 3591)" { provide { jiff.Rust } {
+    let zdt = jiff.ZonedDateTime.default()
+    defer zdt.release()
+    let show = zdt.strftime(b"%Y %")
+    defer show.release()
+    let string = show.to_string()
+    assert string == "1970 %"
+} }
+
+// Differs: `ZonedDateTime.default()` for the constant `ZonedDateTime::UNIX_EPOCH`.
+test "src/zoned.rs - zoned::ZonedDateTime::strftime (line 3602)" { provide { jiff.Rust } {
+    let zdt = jiff.ZonedDateTime.default()
+    defer zdt.release()
+    assert jiff_tests.err(jiff.fmt.strtime.format(b"%Y %", jiff.fmt.strtime.BrokenDownTime.from_zoned_date_time(zdt)))? == "strftime formatting failed: invalid format string, expected byte after `%`, but found end of format string"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::strptime (line 3513)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.strptime(b"%F %H:%M %:Q", b"2024-07-14 21:14 America/New_York"))?
+    defer zdt.release()
+    assert zdt.to_string() == "2024-07-14T21:14:00-04:00[America/New_York]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::subsec_nanosecond (line 961)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2000, 1, 2).at(3, 4, 5, 123_456_789).in_tz("America/New_York"))?
+    defer zdt1.release()
+    assert zdt1.subsec_nanosecond() == 123_456_789
+    let zdt2 = jiff_tests.ok(zdt1.with().millisecond(333).build())?
+    defer zdt2.release()
+    assert zdt2.subsec_nanosecond() == 333_456_789
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::subsec_nanosecond (line 980)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff_tests.ok(jiff.Timestamp.new(0, 1_234))?.in_tz("UTC"))?
+    defer zdt.release()
+    assert zdt.subsec_nanosecond() == 1_234
+    assert zdt.timestamp().subsec_nanosecond() == 1_234
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::subsec_nanosecond (line 999)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff_tests.ok(jiff.Timestamp.new(0, -1_234))?.in_tz("UTC"))?
+    defer zdt.release()
+    assert zdt.timestamp().subsec_nanosecond() == -1_234
+    assert zdt.subsec_nanosecond() == 999998766
+    assert zdt.hour() == 23
+    assert zdt.minute() == 59
+    assert zdt.second() == 59
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::time (line 1997)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 14).at(18, 45, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.time().eq(jiff.civil.time(18, 45, 0, 0))
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::time_zone (line 691)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-07-03 14:31[america/new_york]"))?
+    defer zdt.release()
+    assert zdt.time_zone().iana_name() is .Some(name) && name == "America/New_York"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::timestamp (line 1940)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 14).at(18, 45, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.timestamp().as_second() == 1_710_456_300
+} }
+
+// Differs: `Timestamp.new` with the greatest values for the constant `Timestamp::MAX`.
+test "src/zoned.rs - zoned::ZonedDateTime::tomorrow (line 1551)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 2, 28).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.tomorrow())?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 2, 29).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+    let got_2 = jiff_tests.ok(jiff_tests.ok(jiff.Timestamp.new(253402207200, 999999999))?.in_tz("America/New_York"))?
+    defer got_2.release()
+    assert jiff_tests.err_of(got_2.tomorrow(), { move bad => bad.release() })?.len() > 0
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::tomorrow (line 1568)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 9).at(2, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.tomorrow())?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 3, 10).at(3, 30, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::weekday (line 1027)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(1970, 1, 1).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.weekday() is .Thursday
+    assert zdt.weekday().to_monday_zero_offset() == 3
+    assert zdt.weekday().to_monday_one_offset() == 4
+    assert zdt.weekday().to_sunday_zero_offset() == 4
+    assert zdt.weekday().to_sunday_one_offset() == 5
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::with (line 587)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 10, 31).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.with().month(11).day(30).build())?
+    defer zdt2.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 11, 30).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert zdt2.eq(want)
+    let zdt1_2 = jiff_tests.ok(jiff.civil.date(2024, 4, 30).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt1_2.release()
+    let zdt2_2 = jiff_tests.ok(zdt1_2.with().day(31).month(7).build())?
+    defer zdt2_2.release()
+    let want_2 = jiff_tests.ok(jiff.civil.date(2024, 7, 31).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer want_2.release()
+    assert zdt2_2.eq(want_2)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::with_time_zone (line 621)" { provide { jiff.Rust } {
+    let from_tz = jiff_tests.ok(jiff.tz.TimeZone.get("Europe/Paris"))?
+    defer from_tz.release()
+    let to = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+    defer to.release()
+    let zdt1 = jiff_tests.ok(jiff.civil.date(1918, 11, 11).at(11, 0, 0, 0).to_zoned_datetime(from_tz.duplicate()))?
+    defer zdt1.release()
+    let zdt2 = zdt1.with_time_zone(to.duplicate())
+    defer zdt2.release()
+    assert zdt2.to_string() == "1918-11-11T06:00:00-05:00[America/New_York]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::year (line 710)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 3, 9).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt1.release()
+    assert zdt1.year() == 2024
+    let zdt2 = jiff_tests.ok(jiff.civil.date(-2024, 3, 9).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt2.release()
+    assert zdt2.year() == -2024
+    let zdt3 = jiff_tests.ok(jiff.civil.date(0, 3, 9).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt3.release()
+    assert zdt3.year() == 0
+} }
+
+// Differs: `Timestamp.new` with the smallest values for the constant `Timestamp::MIN`.
+test "src/zoned.rs - zoned::ZonedDateTime::yesterday (line 1605)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 3, 1).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.yesterday())?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 2, 29).at(7, 30, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+    let got_2 = jiff_tests.ok(jiff_tests.ok(jiff.Timestamp.new(-377705023201, 0))?.in_tz("America/New_York"))?
+    defer got_2.release()
+    assert jiff_tests.err_of(got_2.yesterday(), { move bad => bad.release() })?.len() > 0
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::yesterday (line 1627)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 11, 4).at(1, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.yesterday())?
+    defer got.release()
+    assert got.to_string() == "2024-11-03T01:30:00-04:00[America/New_York]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeArithmetic (line 4329)" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.from_str("2024-02-28T00:00:00Z"))?
+    assert jiff_tests.ok(ts.checked_add(jiff.TimestampArithmetic.from_span(jiff_tests.span().hours(48))))?.eq(jiff_tests.ok(jiff.Timestamp.from_str("2024-03-01T00:00:00Z"))?)
+    assert jiff_tests.ok(ts.checked_add(jiff.TimestampArithmetic.from_signed_duration(jiff.SignedDuration.from_hours(48))))?.eq(jiff_tests.ok(jiff.Timestamp.from_str("2024-03-01T00:00:00Z"))?)
+    assert jiff_tests.ok(ts.checked_add(jiff.TimestampArithmetic.from_duration(std.time.seconds(48 * 60 * 60))))?.eq(jiff_tests.ok(jiff.Timestamp.from_str("2024-03-01T00:00:00Z"))?)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeRound (line 4795)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-06-20 16:24:59.5[America/New_York]"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.round(jiff.ZonedDateTimeRound.from_unit(.Second)))?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 6, 20).at(16, 25, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeRound::increment (line 4952)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-06-20 03:24:59[America/New_York]"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.round(jiff.ZonedDateTimeRound.from_unit_i64((jiff.Unit.Minute, 10))))?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 6, 20).at(3, 20, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeRound::smallest (line 4866)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 6, 20).at(3, 25, 30, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.round(jiff.ZonedDateTimeRound.new().smallest(.Minute)))?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 6, 20).at(3, 26, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+    let got_2 = jiff_tests.ok(zdt.round(jiff.ZonedDateTimeRound.from_unit(.Minute)))?
+    defer got_2.release()
+    let want_2 = jiff_tests.ok(jiff.civil.date(2024, 6, 20).at(3, 26, 0, 0).in_tz("America/New_York"))?
+    defer want_2.release()
+    assert got_2.eq(want_2)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith (line 5084)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 10, 31).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.with().month(11).day(30).build())?
+    defer zdt2.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 11, 30).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert zdt2.eq(want)
+    let zdt1_2 = jiff_tests.ok(jiff.civil.date(2024, 4, 30).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt1_2.release()
+    let zdt2_2 = jiff_tests.ok(zdt1_2.with().day(31).month(7).build())?
+    defer zdt2_2.release()
+    let want_2 = jiff_tests.ok(jiff.civil.date(2024, 7, 31).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer want_2.release()
+    assert zdt2_2.eq(want_2)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::build (line 5139)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2023, 1, 1).at(12, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.with().day_of_year_no_leap(365).build())?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2023, 12, 31).at(12, 0, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(2024, 1, 1).at(12, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt_2.release()
+    let got_2 = jiff_tests.ok(zdt_2.with().day_of_year_no_leap(365).build())?
+    defer got_2.release()
+    let want_2 = jiff_tests.ok(jiff.civil.date(2024, 12, 31).at(12, 0, 0, 0).in_tz("America/New_York"))?
+    defer want_2.release()
+    assert got_2.eq(want_2)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::build (line 5163)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 11, 30).at(15, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert jiff_tests.err_of(zdt.with().day(31).build(), { move bad => bad.release() })?.len() > 0
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(2024, 2, 29).at(15, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt_2.release()
+    assert jiff_tests.err_of(zdt_2.with().year(2023).build(), { move bad => bad.release() })?.len() > 0
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::date (line 5195)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2005, 11, 5).at(15, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.with().date(jiff.civil.date(2017, 10, 31)).build())?
+    defer zdt2.release()
+    let want = jiff_tests.ok(jiff.civil.date(2017, 10, 31).at(15, 30, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert zdt2.eq(want)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::day (line 5469)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 2, 5).at(21, 59, 1, 999).in_tz("America/New_York"))?
+    defer zdt1.release()
+    assert zdt1.day() == 5
+    let zdt2 = jiff_tests.ok(zdt1.with().day(10).build())?
+    defer zdt2.release()
+    assert zdt2.day() == 10
+    let zdt3 = jiff_tests.ok(zdt1.with().day(29).build())?
+    defer zdt3.release()
+    assert zdt3.day() == 29
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::day (line 5488)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2023, 2, 5).at(22, 58, 58, 9_999).in_tz("America/New_York"))?
+    defer zdt1.release()
+    assert jiff_tests.err_of(zdt1.with().day(29).build(), { move bad => bad.release() })?.len() > 0
+    let zdt1_2 = jiff_tests.ok(jiff.civil.date(2023, 9, 5).in_tz("America/New_York"))?
+    defer zdt1_2.release()
+    assert jiff_tests.err_of(zdt1_2.with().day(31).build(), { move bad => bad.release() })?.len() > 0
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::day_of_year (line 5533)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 1, 1).at(23, 59, 59, 999_999_999).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.with().day_of_year(60).build())?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 2, 29).at(23, 59, 59, 999_999_999).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::day_of_year (line 5551)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2023, 1, 1).at(23, 59, 59, 999_999_999).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.with().day_of_year(60).build())?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2023, 3, 1).at(23, 59, 59, 999_999_999).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::day_of_year (line 5570)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2023, 1, 1).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert jiff_tests.err_of(zdt.with().day_of_year(366).build(), { move bad => bad.release() })?.len() > 0
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(9999, 1, 1).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt_2.release()
+    assert jiff_tests.err_of(zdt_2.with().day_of_year(366).build(), { move bad => bad.release() })?.len() > 0
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::day_of_year_no_leap (line 5613)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2023, 1, 1).at(23, 59, 59, 999_999_999).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.with().day_of_year_no_leap(60).build())?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2023, 3, 1).at(23, 59, 59, 999_999_999).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(2024, 1, 1).at(23, 59, 59, 999_999_999).in_tz("America/New_York"))?
+    defer zdt_2.release()
+    let got_2 = jiff_tests.ok(zdt_2.with().day_of_year_no_leap(60).build())?
+    defer got_2.release()
+    let want_2 = jiff_tests.ok(jiff.civil.date(2024, 3, 1).at(23, 59, 59, 999_999_999).in_tz("America/New_York"))?
+    defer want_2.release()
+    assert got_2.eq(want_2)
+} }
+
+// Differs: `Offset.from_seconds(93599)` for the constant `Offset::MAX`.
+test "src/zoned.rs - zoned::ZonedDateTimeWith::day_of_year_no_leap (line 5642)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2023, 1, 1).at(23, 59, 59, 999_999_999).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.with().day_of_year_no_leap(365).build())?
+    defer got.release()
+    let want = jiff_tests.ok(zdt.last_of_year())?
+    defer want.release()
+    assert got.eq(want)
+    let zdt_2 = jiff_tests.ok(jiff.civil.date(2024, 1, 1).at(23, 59, 59, 999_999_999).in_tz("America/New_York"))?
+    defer zdt_2.release()
+    let got_2 = jiff_tests.ok(zdt_2.with().day_of_year_no_leap(365).build())?
+    defer got_2.release()
+    let want_2 = jiff_tests.ok(zdt_2.last_of_year())?
+    defer want_2.release()
+    assert got_2.eq(want_2)
+    let zdt_3 = jiff_tests.ok(jiff.civil.date(9999, 1, 1).at(23, 59, 59, 999_999_999).in_tz("America/New_York"))?
+    defer zdt_3.release()
+    assert jiff_tests.err_of(zdt_3.with().day_of_year_no_leap(365).build(), { move bad => bad.release() })?.len() > 0
+    let zone = jiff.tz.TimeZone.fixed(jiff_tests.ok(jiff.tz.Offset.from_seconds(93599))?)
+    defer zone.release()
+    let zdt_4 = jiff_tests.ok(jiff.civil.date(9999, 1, 1).at(23, 59, 59, 999_999_999).to_zoned_datetime(zone.duplicate()))?
+    defer zdt_4.release()
+    let got_3 = jiff_tests.ok(zdt_4.with().day_of_year_no_leap(365).build())?
+    defer got_3.release()
+    let want_3 = jiff_tests.ok(zdt_4.last_of_year())?
+    defer want_3.release()
+    assert got_3.eq(want_3)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::day_of_year_no_leap (line 5682)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 1, 1).at(5, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert jiff_tests.err_of(zdt.with().day_of_year_no_leap(366).build(), { move bad => bad.release() })?.len() > 0
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::disambiguation (line 6176)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-03-11T02:05[America/New_York]"))?
+    defer zdt1.release()
+    assert zdt1.offset().eq(jiff.tz.offset(-4))
+    let zdt2 = jiff_tests.ok(zdt1.with().day(10).build())?
+    defer zdt2.release()
+    assert zdt2.datetime().eq(jiff.civil.date(2024, 3, 10).at(3, 5, 0, 0))
+    assert zdt2.offset().eq(jiff.tz.offset(-4))
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::era_year (line 5319)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2005, 11, 5).at(8, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt1.release()
+    assert zdt1.year() == 2005
+    let zdt2 = jiff_tests.ok(zdt1.with().era_year(2007, .CE).build())?
+    defer zdt2.release()
+    assert zdt2.year() == 2007
+    assert jiff_tests.err_of(zdt1.with().era_year(-5, .CE).build(), { move bad => bad.release() })?.len() > 0
+    assert jiff_tests.err_of(zdt1.with().era_year(10_000, .CE).build(), { move bad => bad.release() })?.len() > 0
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::era_year (line 5337)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(-27, 7, 1).at(8, 22, 30, 0).in_tz("America/New_York"))?
+    defer zdt1.release()
+    assert zdt1.year() == -27
+    assert zdt1.era_year() == (28, jiff.civil.Era.BCE)
+    let zdt2 = jiff_tests.ok(zdt1.with().era_year(509, .BCE).build())?
+    defer zdt2.release()
+    assert zdt2.year() == -508
+    assert zdt2.era_year() == (509, jiff.civil.Era.BCE)
+    let zdt2_2 = jiff_tests.ok(zdt1.with().era_year(10_000, .BCE).build())?
+    defer zdt2_2.release()
+    assert zdt2_2.year() == -9_999
+    assert zdt2_2.era_year() == (10_000, jiff.civil.Era.BCE)
+    assert jiff_tests.err_of(zdt1.with().era_year(-5, .BCE).build(), { move bad => bad.release() })?.len() > 0
+    assert jiff_tests.err_of(zdt1.with().era_year(10_001, .BCE).build(), { move bad => bad.release() })?.len() > 0
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::era_year (line 5364)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 7, 2).at(10, 27, 10, 123).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.with().year(2000).era_year(1900, .CE).build())?
+    defer zdt2.release()
+    let want = jiff_tests.ok(jiff.civil.date(1900, 7, 2).at(10, 27, 10, 123).in_tz("America/New_York"))?
+    defer want.release()
+    assert zdt2.eq(want)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::era_year (line 5382)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 7, 2).at(19, 0, 1, 1).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.with().era_year(1900, .CE).year(2000).build())?
+    defer zdt2.release()
+    let want = jiff_tests.ok(jiff.civil.date(2000, 7, 2).at(19, 0, 1, 1).in_tz("America/New_York"))?
+    defer want.release()
+    assert zdt2.eq(want)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::hour (line 5711)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.time(15, 21, 59, 0).on(2010, 6, 1).in_tz("America/New_York"))?
+    defer zdt1.release()
+    assert zdt1.hour() == 15
+    let zdt2 = jiff_tests.ok(zdt1.with().hour(3).build())?
+    defer zdt2.release()
+    assert zdt2.hour() == 3
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::microsecond (line 5860)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.time(15, 21, 35, 0).on(2010, 6, 1).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.with().microsecond(123).build())?
+    defer zdt2.release()
+    assert zdt2.subsec_nanosecond() == 123_000
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::millisecond (line 5819)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.time(15, 21, 35, 0).on(2010, 6, 1).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.with().millisecond(123).build())?
+    defer zdt2.release()
+    assert zdt2.subsec_nanosecond() == 123_000_000
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::minute (line 5744)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.time(15, 21, 59, 0).on(2010, 6, 1).in_tz("America/New_York"))?
+    defer zdt1.release()
+    assert zdt1.minute() == 21
+    let zdt2 = jiff_tests.ok(zdt1.with().minute(3).build())?
+    defer zdt2.release()
+    assert zdt2.minute() == 3
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::month (line 5418)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2005, 11, 5).at(18, 3, 59, 123_456_789).in_tz("America/New_York"))?
+    defer zdt1.release()
+    assert zdt1.month() == 11
+    let zdt2 = jiff_tests.ok(zdt1.with().month(6).build())?
+    defer zdt2.release()
+    assert zdt2.month() == 6
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::month (line 5437)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 10, 31).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert jiff_tests.err_of(zdt.with().month(11).build(), { move bad => bad.release() })?.len() > 0
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::nanosecond (line 5901)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.time(15, 21, 35, 0).on(2010, 6, 1).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.with().nanosecond(123).build())?
+    defer zdt2.release()
+    assert zdt2.subsec_nanosecond() == 123
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::offset_conflict (line 6043)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-11-03T01:30-05[America/New_York]"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.with().minute(34).build())?
+    defer zdt2.release()
+    assert zdt2.to_string() == "2024-11-03T01:34:00-05:00[America/New_York]"
+    let zdt2_2 = jiff_tests.ok(zdt1.with().hour(0).build())?
+    defer zdt2_2.release()
+    assert zdt2_2.to_string() == "2024-11-03T00:30:00-04:00[America/New_York]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::second (line 5777)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.time(15, 21, 59, 0).on(2010, 6, 1).in_tz("America/New_York"))?
+    defer zdt1.release()
+    assert zdt1.second() == 59
+    let zdt2 = jiff_tests.ok(zdt1.with().second(3).build())?
+    defer zdt2.release()
+    assert zdt2.second() == 3
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::subsec_nanosecond (line 5946)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.time(15, 21, 35, 0).on(2010, 6, 1).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.with().subsec_nanosecond(123_456_789).build())?
+    defer zdt2.release()
+    assert zdt2.millisecond() == 123
+    assert zdt2.microsecond() == 456
+    assert zdt2.nanosecond() == 789
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::time (line 5228)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2005, 11, 5).at(15, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.with().time(jiff.civil.time(23, 59, 59, 123_456_789)).build())?
+    defer zdt2.release()
+    let want = jiff_tests.ok(jiff.civil.date(2005, 11, 5).at(23, 59, 59, 123_456_789).in_tz("America/New_York"))?
+    defer want.release()
+    assert zdt2.eq(want)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::year (line 5269)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2005, 11, 5).at(15, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt1.release()
+    assert zdt1.year() == 2005
+    let zdt2 = jiff_tests.ok(zdt1.with().year(2007).build())?
+    defer zdt2.release()
+    assert zdt2.year() == 2007
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::year (line 5287)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 2, 29).at(1, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert jiff_tests.err_of(zdt.with().year(2023).build(), { move bad => bad.release() })?.len() > 0
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::disambiguation (line 6111)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.ZonedDateTime.from_str("1943-06-02T02:05[Pacific/Honolulu]"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.with().disambiguation(jiff.tz.Disambiguation.Later).year(1947).day(8).build())?
+    defer zdt2.release()
+    assert zdt2.datetime().eq(jiff.civil.date(1947, 6, 8).at(2, 35, 0, 0))
+    assert zdt2.offset().eq(jiff.tz.offset(-10))
+    let zdt3 = jiff_tests.ok(zdt2.checked_sub(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().minutes(10))))?
+    defer zdt3.release()
+    assert zdt3.datetime().eq(jiff.civil.date(1947, 6, 8).at(1, 55, 0, 0))
+    assert zdt3.offset().eq(jiff_tests.ok(jiff.tz.offset(-10).saturating_sub(jiff.tz.OffsetArithmetic.from_span(jiff_tests.span().minutes(30))))?)
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::disambiguation (line 6148)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-03-11T02:05[America/New_York]"))?
+    defer zdt1.release()
+    assert zdt1.offset().eq(jiff.tz.offset(-4))
+    let zdt2 = jiff_tests.ok(zdt1.with().disambiguation(jiff.tz.Disambiguation.Earlier).day(10).build())?
+    defer zdt2.release()
+    assert zdt2.datetime().eq(jiff.civil.date(2024, 3, 10).at(1, 5, 0, 0))
+    assert zdt2.offset().eq(jiff.tz.offset(-5))
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::disambiguation (line 6199)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-03-11T02:05[America/New_York]"))?
+    defer zdt1.release()
+    assert zdt1.offset().eq(jiff.tz.offset(-4))
+    let zdt2 = jiff_tests.ok(zdt1.with().offset_conflict(jiff.tz.OffsetConflict.AlwaysOffset).day(10).build())?
+    defer zdt2.release()
+    assert zdt2.datetime().eq(jiff.civil.date(2024, 3, 10).at(1, 5, 0, 0))
+    assert zdt2.offset().eq(jiff.tz.offset(-5))
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeRound::mode (line 4900)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-06-20 03:25:01[America/New_York]"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.round(jiff.ZonedDateTimeRound.new().smallest(.Minute).mode(jiff.RoundMode.Ceil)))?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 6, 20).at(3, 26, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+} }
+
+test "zoned::tests::no_reject_in_fold_when_using_with" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let zdt1 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2016-09-30T02:01+02:00[Europe/Amsterdam]"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.with().month(10).disambiguation(jiff.tz.Disambiguation.Reject).offset_conflict(jiff.tz.OffsetConflict.Reject).build())?
+    defer zdt2.release()
+    assert zdt2.to_string() == "2016-10-30T02:01:00+02:00[Europe/Amsterdam]"
+    let zdt3 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2016-10-30T02:01+02:00[Europe/Amsterdam]"))?
+    defer zdt3.release()
+    assert zdt3.to_string() == "2016-10-30T02:01:00+02:00[Europe/Amsterdam]"
+    let zdt4 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2016-10-30T02:01+01:00[Europe/Amsterdam]"))?
+    defer zdt4.release()
+    assert zdt4.to_string() == "2016-10-30T02:01:00+01:00[Europe/Amsterdam]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeWith::offset (line 5993)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-11-03 01:30-04[America/New_York]"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.with().offset(jiff.tz.offset(-5)).build())?
+    defer zdt2.release()
+    assert zdt2.to_string() == "2024-11-03T01:30:00-05:00[America/New_York]"
+    let zdt3 = jiff_tests.ok(zdt1.with().offset(jiff.tz.offset(-12)).build())?
+    defer zdt3.release()
+    assert zdt3.to_string() == "2024-11-03T01:30:00-04:00[America/New_York]"
+    let result = zdt1.with().offset(jiff.tz.offset(-12)).disambiguation(jiff.tz.Disambiguation.Reject).build()
+    assert jiff_tests.err_of(move result, { move bad => bad.release() })?.len() > 0
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTime::round (line 3044)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 6, 19).at(15, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.round(jiff.ZonedDateTimeRound.from_unit(.Day)))?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 6, 20).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+    let got_2 = jiff_tests.ok(zdt.round(jiff.ZonedDateTimeRound.new().smallest(.Day).mode(jiff.RoundMode.Trunc)))?
+    defer got_2.release()
+    let want_2 = jiff_tests.ok(jiff.civil.date(2024, 6, 19).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer want_2.release()
+    assert got_2.eq(want_2)
+} }
+
+test "zoned::tests::round_day_with_repeated_midnight" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2010-03-04T23:10+08[Antarctica/Casey]"))?
+    defer zdt.release()
+    let start = jiff_tests.ok(jiff.ZonedDateTime.from_str("2010-03-04T00:00+11[Antarctica/Casey]"))?
+    defer start.release()
+    let end = jiff_tests.ok(jiff.ZonedDateTime.from_str("2010-03-05T00:00+11[Antarctica/Casey]"))?
+    defer end.release()
+    for (mode, up) in [
+        (jiff.RoundMode.Floor, false),
+        (jiff.RoundMode.Trunc, false),
+        (jiff.RoundMode.Ceil, true),
+        (jiff.RoundMode.Expand, true),
+        (jiff.RoundMode.HalfExpand, true),
+    ] {
+        let got = jiff_tests.ok(zdt.round(jiff.ZonedDateTimeRound.from_unit(.Day).mode(mode)))?
+        defer got.release()
+        assert if up { got.eq(end) } else { got.eq(start) }
+    }
+} }
+
+test "zoned::tests::start_of_day_in_gap_across_midnight" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let start = jiff_tests.ok(jiff.ZonedDateTime.from_str("1919-03-31T00:30-04[America/Toronto]"))?
+    defer start.release()
+    let before = jiff_tests.ok(jiff.ZonedDateTime.from_str("1919-03-30T11:45-05[America/Toronto]"))?
+    defer before.release()
+    let after = jiff_tests.ok(jiff.ZonedDateTime.from_str("1919-03-31T12:15-04[America/Toronto]"))?
+    defer after.release()
+    let next = jiff_tests.ok(jiff.ZonedDateTime.from_str("1919-04-01T00:00-04[America/Toronto]"))?
+    defer next.release()
+    let got = jiff_tests.ok(jiff.civil.date(1919, 3, 31).in_tz("America/Toronto"))?
+    defer got.release()
+    assert got.eq(start)
+    let got_2 = jiff_tests.ok(jiff.ZonedDateTime.from_str("1919-03-31[America/Toronto]"))?
+    defer got_2.release()
+    assert got_2.eq(start)
+    let got_3 = jiff_tests.ok(jiff.ZonedDateTime.from_str("1919-03-31T00[America/Toronto]"))?
+    defer got_3.release()
+    assert got_3.hour() == 1
+    let got_4 = jiff_tests.ok(after.start_of_day())?
+    defer got_4.release()
+    assert got_4.eq(start)
+    let got_5 = jiff_tests.ok(before.round(jiff.ZonedDateTimeRound.from_unit(.Day)))?
+    defer got_5.release()
+    assert got_5.eq(start)
+    let got_6 = jiff_tests.ok(after.round(jiff.ZonedDateTimeRound.from_unit(.Day)))?
+    defer got_6.release()
+    assert got_6.eq(next)
+    let round = jiff.ZonedDateTimeRound.from_unit(.Day).mode(jiff.RoundMode.HalfTrunc)
+    let got_7 = jiff_tests.ok(after.round(round))?
+    defer got_7.release()
+    assert got_7.eq(start)
+} }
+
+test "zoned::tests::zoned_with_time_dst_america_new_york" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let zdt1 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-03-10T01:30[America/New_York]"))?
+    defer zdt1.release()
+    assert zdt1.to_string() == "2024-03-10T01:30:00-05:00[America/New_York]"
+    let zdt2 = jiff_tests.ok(zdt1.with().hour(2).build())?
+    defer zdt2.release()
+    assert zdt2.to_string() == "2024-03-10T03:30:00-04:00[America/New_York]"
+    let zdt1_2 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-03-10T03:30[America/New_York]"))?
+    defer zdt1_2.release()
+    assert zdt1_2.to_string() == "2024-03-10T03:30:00-04:00[America/New_York]"
+    let zdt2_2 = jiff_tests.ok(zdt1_2.with().hour(2).build())?
+    defer zdt2_2.release()
+    assert zdt2_2.to_string() == "2024-03-10T03:30:00-04:00[America/New_York]"
+    let zdt1_3 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-03-10T01:30[America/New_York]"))?
+    defer zdt1_3.release()
+    assert zdt1_3.to_string() == "2024-03-10T01:30:00-05:00[America/New_York]"
+    let zdt2_3 = jiff_tests.ok(zdt1_3.with().offset(jiff.tz.offset(10)).hour(2).disambiguation(jiff.tz.Disambiguation.Earlier).build())?
+    defer zdt2_3.release()
+    assert zdt2_3.to_string() == "2024-03-10T01:30:00-05:00[America/New_York]"
+    let zdt1_4 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-03-10T01:30[America/New_York]"))?
+    defer zdt1_4.release()
+    assert zdt1_4.to_string() == "2024-03-10T01:30:00-05:00[America/New_York]"
+    let zdt2_4 = jiff_tests.ok(zdt1_4.with().hour(2).disambiguation(jiff.tz.Disambiguation.Earlier).build())?
+    defer zdt2_4.release()
+    assert zdt2_4.to_string() == "2024-03-10T01:30:00-05:00[America/New_York]"
+} }
+
+test "src/zoned.rs - zoned::ZonedDateTimeRound (line 4815)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-06-20 16:24:59.5[America/New_York]"))?
+    defer zdt.release()
+    let got = jiff_tests.ok(zdt.round(jiff.ZonedDateTimeRound.new().smallest(.Second).mode(jiff.RoundMode.Trunc)))?
+    defer got.release()
+    let want = jiff_tests.ok(jiff.civil.date(2024, 6, 20).at(16, 24, 59, 0).in_tz("America/New_York"))?
+    defer want.release()
+    assert got.eq(want)
+} }

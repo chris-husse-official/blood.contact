@@ -1,0 +1,27 @@
+// missing: dyn.by_blood
+namespace ratatui_tests.widgets.block
+
+struct ShadowPlusFilter {}
+
+impl ratatui.widgets.CellEffect for ShadowPlusFilter {
+    fn apply(me: Self, shadow_area: ratatui.layout.Rect, base_area: ratatui.layout.Rect, mut buf: ratatui.buffer.Buffer) needs { ratatui.Rust } {
+        for y in shadow_area.top()..shadow_area.bottom() {
+            for x in shadow_area.left()..shadow_area.right() {
+                if base_area.contains(ratatui.layout.Position.new(x, y)) { continue }
+                ratatui_tests.widgets.drawn_symbol(mut buf, x, y, "+")
+            }
+        }
+    }
+}
+
+// Differs: the loop of the crate's private `for_each_shadow_cell` is in the filter.
+test "ratatui_widgets::block::shadow::tests::custom_filter_is_applied" { provide { ratatui.Rust } {
+    let shadow = ratatui.widgets.Shadow.new(ShadowPlusFilter {})
+    defer shadow.release()
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 4, 4))
+    defer buffer.release()
+    shadow.render(ratatui.layout.Rect.new(0, 0, 2, 2), mut buffer)
+    assert buffer.get(2, 1).symbol() == "+"
+    assert buffer.get(1, 2).symbol() == "+"
+    assert buffer.get(2, 2).symbol() == "+"
+} }

@@ -1,0 +1,21 @@
+// missing: type.enum.object.construct
+namespace ratatui_tests.core.buffer
+
+// Differs: `BufferDiff::new(a, b)` is `a.diff_iter(b)`, and `collect` is a loop; `Buffer::with_lines` is `empty` and a `set_line` for each line; `content[i]` is `get(i, 0)` or `get_mut(i, 0)`; `cell.diff_option = x` is `set_diff_option(x)`.
+test "ratatui_core::buffer::diff::tests::always_update_cells_are_emitted_even_when_identical" { provide { ratatui.Rust } {
+    let prev = ratatui_tests.rstyle_lines(["abc"])
+    defer prev.release()
+    let prev1 = prev.get_mut(1, 0)
+    prev1.set_diff_option(ratatui.buffer.CellDiffOption.AlwaysUpdate).release()
+    prev1.release()
+    let next = ratatui_tests.rstyle_lines(["abc"])
+    defer next.release()
+    let next1 = next.get_mut(1, 0)
+    next1.set_diff_option(ratatui.buffer.CellDiffOption.AlwaysUpdate).release()
+    next1.release()
+    let diff = diff_all(prev, next)
+    assert diff.len() == 1
+    assert diff[0].x == 1
+    assert diff[0].y == 0
+    assert diff[0].symbol == "b"
+} }

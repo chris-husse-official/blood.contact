@@ -1,0 +1,47 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+priv fn block_overlaps(move block: ratatui.widgets.Block, area: ratatui.layout.Rect, lines: Vec<str>) needs { ratatui.Rust } fails { ratatui.Infallible } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(area.width, area.height))?
+    defer terminal.release()
+    terminal.draw({ mut frame => frame.render_widget(move block, area) })?.release()
+    terminal.backend().assert_buffer_lines(lines)
+}
+
+test "tests/widgets_block.rs - widgets_block_titles_overlap" { provide { ratatui.Rust } {
+    // Center overrides left titles
+    block_overlaps(
+        ratatui.widgets.Block.new()
+            .title(ratatui.prelude.Line.from_str("aaaaa").left_aligned())
+            .title(ratatui.prelude.Line.from_str("bbb").centered())
+            .title(ratatui.prelude.Line.from_str("ccc").right_aligned()),
+        ratatui.layout.Rect.new(0, 0, 10, 1),
+        ["aaabbb ccc"])?
+
+    // Right alignment overrides the center alignment which overrides the left alignment
+    block_overlaps(
+        ratatui.widgets.Block.new()
+            .title(ratatui.prelude.Line.from_str("aaaaa").left_aligned())
+            .title(ratatui.prelude.Line.from_str("bbbbb").centered())
+            .title(ratatui.prelude.Line.from_str("ccccc").right_aligned()),
+        ratatui.layout.Rect.new(0, 0, 11, 1),
+        ["aaabbbccccc"])?
+
+    // Center alignment overwrites multiple left alignment, right alignment overwrites center alignment
+    block_overlaps(
+        ratatui.widgets.Block.new()
+            .title(ratatui.prelude.Line.from_str("aaaaa").left_aligned())
+            .title(ratatui.prelude.Line.from_str("aaaaa").left_aligned())
+            .title(ratatui.prelude.Line.from_str("bbbbb").centered())
+            .title(ratatui.prelude.Line.from_str("ccccc").right_aligned()),
+        ratatui.layout.Rect.new(0, 0, 11, 1),
+        ["aaabbbccccc"])?
+
+    // Right alignment overrides the center alignment
+    block_overlaps(
+        ratatui.widgets.Block.new()
+            .title(ratatui.prelude.Line.from_str("bbbbb").centered())
+            .title(ratatui.prelude.Line.from_str("ccccccccccc").right_aligned()),
+        ratatui.layout.Rect.new(0, 0, 11, 1),
+        ["ccccccccccc"])?
+} }

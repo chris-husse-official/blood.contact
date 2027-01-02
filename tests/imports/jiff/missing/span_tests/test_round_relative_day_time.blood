@@ -1,0 +1,30 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "span::tests::test_round_relative_day_time" { provide { jiff.Rust } {
+    let hours = jiff_tests.span().hours(2756)
+    let from_january = jiff.SpanRound.new().largest(.Year).relative(jiff.SpanRelativeTo.from_date(jiff.civil.date(2020, 1, 1)))
+    assert jiff_tests.ok(hours.round(from_january))?.fieldwise().eq(jiff_tests.span().months(3).days(23).hours(20).fieldwise())
+
+    let from_september = jiff.SpanRound.new().largest(.Year).relative(jiff.SpanRelativeTo.from_date(jiff.civil.date(2020, 9, 1)))
+    assert jiff_tests.ok(hours.round(from_september))?.fieldwise().eq(jiff_tests.span().months(3).days(23).hours(20).fieldwise())
+
+    assert jiff_tests.ok(jiff_tests.span().days(190).round(from_january))?.fieldwise().eq(jiff_tests.span().months(6).days(8).fieldwise())
+
+    for (days, start, expected) in [
+        (30i64, jiff.civil.date(2024, 5, 1), jiff_tests.span().months(1)),
+        (364i64, jiff.civil.date(2023, 1, 1), jiff_tests.span().years(1)),
+        (365i64, jiff.civil.date(2023, 1, 1), jiff_tests.span().years(1).days(1)),
+        (365i64, jiff.civil.date(2024, 1, 1), jiff_tests.span().years(1)),
+    ] {
+        let span = jiff_tests.span().days(days).hours(23).minutes(59).seconds(59).milliseconds(999).microseconds(999).nanoseconds(999)
+        let options = jiff.SpanRound.new()
+            .smallest(.Microsecond)
+            .largest(.Year)
+            .relative(jiff.SpanRelativeTo.from_date(start))
+        assert jiff_tests.ok(span.round(options))?.fieldwise().eq(expected.fieldwise())
+    }
+
+    let from_march = jiff.SpanRound.new().largest(.Year).relative(jiff.SpanRelativeTo.from_date(jiff.civil.date(2020, 3, 8)))
+    assert jiff_tests.ok(jiff_tests.span().hours(3).round(from_march))?.fieldwise().eq(jiff_tests.span().hours(3).fieldwise())
+} }

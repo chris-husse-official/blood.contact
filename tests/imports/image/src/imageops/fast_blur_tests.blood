@@ -1,0 +1,52 @@
+namespace image_tests.imageops
+
+priv struct FastBlurRng { state: u64 }
+
+priv fn FastBlurRng.next_u32(mut rng: FastBlurRng) -> u32 {
+    rng.state = rng.state.wrapping_mul(6364136223846793005).wrapping_add(1)
+    (rng.state >> 32).to_u32()
+}
+
+priv fn FastBlurRng.next_u8(mut rng: FastBlurRng) -> u8 { (rng.next_u32() % 256).to_u8() }
+
+priv fn FastBlurRng.next_f32_in_range(mut rng: FastBlurRng, a: f32, b: f32) -> f32 {
+    let unit = rng.next_u32().to_f32() / 4294967296.0f32
+    a + (b - a) * unit
+}
+
+/// An image of `channels` bytes for each pixel, all of them `px`.
+priv fn fast_blur_plain(channels: u64, width: u8, height: u8, px: u8) -> image.DynamicImage needs { image.Rust, std.test.Asserts } {
+    let (w, h) = (width.to_u32(), height.to_u32())
+    let len = width.to_u64() * height.to_u64() * channels
+    if channels == 1 {
+        let assert .Some(gray) = image.GrayImage.from_vec(w, h, Vec.filled<u8>(len, px))
+        image.DynamicImage.from_gray_image(move gray)
+    } else if channels == 2 {
+        let assert .Some(gray_alpha) = image.GrayAlphaImage.from_vec(w, h, Vec.filled<u8>(len, px))
+        image.DynamicImage.from_gray_alpha_image(move gray_alpha)
+    } else if channels == 3 {
+        let assert .Some(rgb) = image.RgbImage.from_vec(w, h, Vec.filled<u8>(len, px))
+        image.DynamicImage.from_rgb_image(move rgb)
+    } else {
+        let assert .Some(rgba) = image.RgbaImage.from_vec(w, h, Vec.filled<u8>(len, px))
+        image.DynamicImage.from_rgba_image(move rgba)
+    }
+}
+
+// Differs: a time in milliseconds that is fixed, plus the test's seed, stands for the clock, so that a failure can be repeated.
+test "imageops::fast_blur::tests::test_box_blur" (seed: u64) { provide { image.Rust } {
+    let rng = FastBlurRng { state: 1700000000000 + seed }
+    for _ in 0..35u64 {
+        let width = rng.next_u8()
+        let height = rng.next_u8()
+        let sigma = rng.next_f32_in_range(0.0, 100.0)
+        let px = rng.next_u8()
+        let cn = rng.next_u8()
+        if width == 0 || height == 0 || sigma <= 0.0 { continue }
+        let img = fast_blur_plain((cn % 4).to_u64() + 1, width, height, px)
+        defer img.release()
+        let res = img.fast_blur(sigma)
+        defer res.release()
+        assert res.as_bytes().all({ clr => clr == px })
+    }
+} }

@@ -1,0 +1,13 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/../DESIGN.md - _documentation::design (line 569)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 7, 16).at(22, 3, 23, 0).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(jiff.civil.date(2024, 8, 16).at(22, 3, 59, 0).in_tz("America/New_York"))?
+    defer zdt2.release()
+    let span = jiff_tests.ok(zdt1.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(zdt2)))?
+    let options = jiff.SpanRound.new().largest(.Month).smallest(.Minute).relative(jiff.SpanRelativeTo.from(zdt1)).mode(jiff.RoundMode.Trunc)
+    let rounded = jiff_tests.ok(span.round(options))?
+    assert rounded.eq(jiff_tests.span().months(1).fieldwise())
+} }

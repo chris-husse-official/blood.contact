@@ -1,0 +1,7 @@
+/// Paths of `front` to items of `back`, which is in the list as well. `messages.txt` has what Blood says to each.
+namespace refused_paths
+
+fn a_type(thing: front.Thing) { } // refused: unbound_name
+
+// The whole crate is re-exported, too.
+fn in_the_crate(watch: front.back.Watch) { } // refused: unbound_name

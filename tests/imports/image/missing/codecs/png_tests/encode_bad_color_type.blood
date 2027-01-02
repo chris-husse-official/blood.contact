@@ -1,0 +1,13 @@
+// missing: impl_arg.read_write
+namespace image_tests.codecs
+
+test "codecs::png::tests::encode_bad_color_type" { provide { image.Rust } {
+    // regression test for issue #1663
+    let img = image.DynamicImage.new_rgb32f(1, 1)
+    defer img.release()
+    let target: Vec<u8> = []
+    match img.write_to(mut target, .Png) {
+        .Ok(_) => {}
+        .Err(error) => error.release()
+    }
+} }

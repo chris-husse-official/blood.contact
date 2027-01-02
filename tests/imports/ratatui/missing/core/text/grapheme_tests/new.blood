@@ -1,0 +1,10 @@
+// missing: type.struct.borrowed.public
+namespace ratatui_tests.core.text
+
+test "ratatui_core::text::grapheme::tests::new" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.new().yellow()
+    let sg = ratatui.text.StyledGrapheme.new("a", style)
+    defer sg.release()
+    assert sg.symbol == "a"
+    assert sg.style().eq(style)
+} }

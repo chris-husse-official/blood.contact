@@ -1,0 +1,22 @@
+// missing: impl_arg.iterator.object
+namespace ratatui_tests.core.text
+
+test "ratatui_core::text::line::tests::extend" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.from_str("Hello, ")
+    defer line.release()
+    line.extend([ratatui.prelude.Span.raw("world!")])
+    let hello = ratatui.prelude.Span.raw("Hello, ")
+    defer hello.release()
+    let world = ratatui.prelude.Span.raw("world!")
+    defer world.release()
+    assert line.spans.len() == 2 && line.spans[0].eq(hello) && line.spans[1].eq(world)
+
+    let longer = ratatui.prelude.Line.from_str("Hello, ")
+    defer longer.release()
+    longer.extend([ratatui.prelude.Span.raw("world! "), ratatui.prelude.Span.raw("How are you?")])
+    let world_space = ratatui.prelude.Span.raw("world! ")
+    defer world_space.release()
+    let how = ratatui.prelude.Span.raw("How are you?")
+    defer how.release()
+    assert longer.spans.len() == 3 && longer.spans[0].eq(hello) && longer.spans[1].eq(world_space) && longer.spans[2].eq(how)
+} }

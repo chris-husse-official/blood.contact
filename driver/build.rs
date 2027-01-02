@@ -1,15 +1,11 @@
-//! Both tools belong to the toolchain they were built with: `blood-rustc` loads its rustc library,
-//! `cargo-blood` runs its cargo.
-
-use std::process::Command;
+//! Both tools work with exactly one toolchain, which `cargo-blood` looks for when it runs.
 
 fn main() {
-    let rustc = std::env::var("RUSTC").expect("cargo sets RUSTC");
-    let out = Command::new(rustc).args(["--print", "sysroot"]).output().expect("run rustc");
-    assert!(out.status.success(), "rustc --print sysroot failed");
-    let sysroot = String::from_utf8(out.stdout).expect("sysroot is UTF-8");
-    let sysroot = sysroot.trim();
+    const FILE: &str = "../rust-toolchain.toml";
     println!("cargo::rerun-if-changed=build.rs");
-    println!("cargo::rustc-env=BLOOD_SYSROOT={sysroot}");
-    println!("cargo::rustc-link-arg-bins=-Wl,-rpath,{sysroot}/lib");
+    println!("cargo::rerun-if-changed={FILE}");
+    let text = std::fs::read_to_string(FILE).expect("rust-toolchain.toml");
+    let channel = text.lines().find_map(|l| l.strip_prefix("channel = \"")?.strip_suffix('"'));
+    println!("cargo::rustc-env=BLOOD_TOOLCHAIN={}", channel.expect("a channel in rust-toolchain.toml"));
+    println!("cargo::rustc-env=BLOOD_HOST={}", std::env::var("TARGET").expect("cargo sets TARGET"));
 }

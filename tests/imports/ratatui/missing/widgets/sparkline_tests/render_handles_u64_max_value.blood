@@ -1,0 +1,18 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "ratatui_widgets::sparkline::tests::render_handles_u64_max_value" { provide { ratatui.Rust } {
+    let widget = ratatui.widgets.Sparkline.default().data([std.u64.MAX]).max(std.u64.MAX)
+    let area = ratatui.layout.Rect.new(0, 0, 1, 3)
+    let buffer = ratatui.buffer.Buffer.empty(area)
+    defer buffer.release()
+    widget.render(area, mut buffer)
+    let expected = chart_lines([
+        "█",
+        "█",
+        "█",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

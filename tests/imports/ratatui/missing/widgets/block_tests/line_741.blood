@@ -1,0 +1,15 @@
+// missing: generics.rust_type
+namespace ratatui_tests.widgets
+
+// Rust's example only declares this function.
+fn block_nested_741(mut frame: ratatui.Frame) needs { ratatui.Rust } {
+    let outer_block = ratatui.widgets.Block.bordered().title(ratatui.prelude.Line.from_str("Outer"))
+    let inner_block = ratatui.widgets.Block.bordered().title(ratatui.prelude.Line.from_str("Inner"))
+    let outer_area = frame.area()
+    let inner_area = outer_block.inner(outer_area)
+    frame.render_widget(move outer_block, outer_area)
+    frame.render_widget(move inner_block, inner_area)
+}
+
+test "ratatui-widgets/src/block.rs - block::Block<'a>::inner (line 741)" { provide { ratatui.Rust } {
+} }

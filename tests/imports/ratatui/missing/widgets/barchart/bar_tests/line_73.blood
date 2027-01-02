@@ -1,0 +1,7 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets.barchart
+
+test "ratatui-widgets/src/barchart/bar.rs - barchart::bar::Bar<'a>::with_label (line 73)" { provide { ratatui.Rust } {
+    let bar = ratatui.widgets.Bar.with_label(ratatui.prelude.Line.from_str("Label"), 42)
+    bar.release()
+} }

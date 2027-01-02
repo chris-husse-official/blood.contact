@@ -1,0 +1,74 @@
+// missing: type.enum.empty
+namespace ratatui_tests.core.backend
+
+/// Whether the rows of `all` from `from` on have the cells of `expected`.
+fn test_backend_rows_eq(all: ratatui.buffer.Buffer.Ref, from: u16, expected: ratatui.buffer.Buffer) -> bool needs { ratatui.Rust } {
+    let area = expected.area()
+    for y in 0..area.height {
+        for x in 0..area.width {
+            if !all.get(x, from + y).eq(expected.get(x, y)) { return false }
+        }
+    }
+    true
+}
+
+// Differs: `assert_buffer` with the lines as a buffer, which is all that `assert_buffer_lines` does.
+// Differs: five rows of the scrollback are compared cell by cell, not as a `Buffer` made of a part of its `content`.
+test "ratatui_core::backend::test::tests::append_lines_truncates_beyond_u16_max" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(10, 5)
+    defer backend.release()
+
+    // Fill the scrollback with 65535 + 10 lines.
+    let row_count = std.u16.MAX.to_u64() + 10
+    for row in 0..=row_count {
+        if row > 4 {
+            backend.set_cursor_position(ratatui.layout.Position { x: 0, y: 4 })?
+            backend.append_lines(1)?
+        }
+        let text = ""
+        std.text.push_pad_start(mut text, "$row", 10, std.text.Char(' '))
+        let cells = Vec.new_linear<ratatui.buffer.Cell>()
+        for ch in text.chars() { cells.push_linear(ratatui.buffer.Cell.from(ch)) }
+        let y: u16 = if row < 4 { row.to_u16() } else { 4 }
+        backend.draw([(column.to_u16(), y, cells[column]) for column in 0..cells.len()])?
+        cells.drain_with { move cell => cell.release() }
+    }
+
+    // check that the buffer contains the last 5 lines appended
+    let expected = ratatui_tests.term_lines([
+        "     65541",
+        "     65542",
+        "     65543",
+        "     65544",
+        "     65545",
+    ])
+    defer expected.release()
+    backend.assert_buffer(expected)
+
+    // first 5 lines of scrollback should have been truncated
+    let first = ratatui_tests.term_lines([
+        "         6",
+        "         7",
+        "         8",
+        "         9",
+        "        10",
+    ])
+    defer first.release()
+    assert test_backend_rows_eq(backend.scrollback(), 0, first)
+
+    // last 5 lines of scrollback should have been appended
+    let last = ratatui_tests.term_lines([
+        "     65536",
+        "     65537",
+        "     65538",
+        "     65539",
+        "     65540",
+    ])
+    defer last.release()
+    assert test_backend_rows_eq(backend.scrollback(), 65530, last)
+
+    // Make sure the scrollback is the right size.
+    assert backend.scrollback().area().width == 10
+    assert backend.scrollback().area().height == 65535
+    assert backend.scrollback().content().len() == 10 * 65535
+} }

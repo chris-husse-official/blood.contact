@@ -1,0 +1,18 @@
+// missing: method.deref
+namespace scraper_tests
+
+test "src/lib.rs - (line 187)" { provide { scraper.Rust, ego_tree.Rust } {
+    let source = "<html><body>hello<p class=\"hello\">REMOVE ME</p></body></html>"
+    let selector = scraper.Selector.parse(".hello")?
+    defer selector.release()
+    let document = scraper.Html.parse_document(source)
+    let node_ids: Vec<ego_tree.NodeId> = []
+    let found = document.select(selector)
+    while found.next() is .Some(x) { node_ids.push(x.id()) }
+    found.release()
+    let tree = scraper.HtmlTreeSink.new(move document)
+    for id in node_ids { tree.remove_from_parent(id) }
+    let changed = tree.finish()
+    defer changed.release()
+    assert changed.html() == "<html><head></head><body>hello</body></html>"
+} }

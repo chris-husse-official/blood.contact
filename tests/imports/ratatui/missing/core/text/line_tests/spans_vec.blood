@@ -1,0 +1,17 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.core.text
+
+// Differs: `to_span` of a line stands for `Span::raw`.
+test "ratatui_core::text::line::tests::spans_vec" { provide { ratatui.Rust } {
+    let hello = ratatui.prelude.Line.from_str("Hello")
+    defer hello.release()
+    let world = ratatui.prelude.Line.from_str(" world!")
+    defer world.release()
+    let line = ratatui.prelude.Line.default().spans([hello.to_span().blue(), world.to_span().green()])
+    defer line.release()
+    let first = hello.to_span().style(ratatui.prelude.Style.new().blue())
+    defer first.release()
+    let second = world.to_span().style(ratatui.prelude.Style.new().green())
+    defer second.release()
+    assert line.spans.len() == 2 && line.spans[0].eq(first) && line.spans[1].eq(second)
+} }

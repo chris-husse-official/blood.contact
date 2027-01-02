@@ -1,0 +1,2 @@
+/// One project, and so one import: both packages name `back`. `refused` and `clash` do not compile, and are projects of their own.
+Workspace { members: ["app", "tool"] }

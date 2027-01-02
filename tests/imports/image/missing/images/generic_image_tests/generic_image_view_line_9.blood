@@ -1,0 +1,9 @@
+// missing: dyn.coerce
+namespace image_tests.images
+
+test "src/images/generic_image.rs - images::generic_image::GenericImageView (line 9)" { provide { image.Rust } {
+    let buffer = image.RgbImage.new(10, 10)
+    defer buffer.release()
+    // In Rust a `&RgbImage` becomes a `&dyn GenericImageView<Pixel = Rgb<u8>>`.
+    let _ = buffer.as_generic_image_view()
+} }

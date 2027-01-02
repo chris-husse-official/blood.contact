@@ -1,0 +1,23 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `Span.raw(x)` for `Span::from(x)`.
+test "tests/widgets_chart.rs - widgets_chart_can_render_on_small_areas" { provide { ratatui.Rust } {
+    let cases: Vec<(u16, u16)> = [(0, 0), (0, 1), (1, 0), (1, 1), (2, 2)]
+    for (width, height) in cases {
+        let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(width, height))?
+        defer terminal.release()
+        terminal.draw({ mut f =>
+            let datasets = [ratatui.widgets.Dataset.default().marker(.Braille).style(ratatui.prelude.Style.default().fg(.Magenta)).data([(0.0, 0.0)])]
+            let chart = ratatui.widgets.Chart.new(datasets)
+                .block(ratatui.widgets.Block.bordered().title("Plot"))
+                .x_axis(ratatui.widgets.Axis.default()
+                    .bounds([0.0, 0.0])
+                    .labels([ratatui.prelude.Span.raw("0.0"), ratatui.prelude.Span.raw("1.0")]))
+                .y_axis(ratatui.widgets.Axis.default()
+                    .bounds([0.0, 0.0])
+                    .labels([ratatui.prelude.Span.raw("0.0"), ratatui.prelude.Span.raw("1.0")]))
+            f.render_widget(chart, f.area())
+        })?.release()
+    }
+} }

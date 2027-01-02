@@ -1,0 +1,40 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "span::tests::test_round_relative_zoned_calendar" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+
+    let in_2020 = jiff_tests.ok(jiff.civil.date(2020, 1, 1).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer in_2020.release()
+    let options1 = jiff.SpanRound.new().largest(.Year).smallest(.Day).relative(jiff.SpanRelativeTo.from(in_2020))
+    assert jiff_tests.ok(jiff_tests.span().hours(2756).round(options1))?.fieldwise().eq(jiff_tests.span().months(3).days(24).fieldwise())
+
+    let in_2000 = jiff_tests.ok(jiff.civil.date(2000, 10, 29).at(0, 0, 0, 0).in_tz("America/Vancouver"))?
+    defer in_2000.release()
+    let options2 = jiff.SpanRound.new()
+        .largest(.Day)
+        .smallest(.Minute)
+        .relative(jiff.SpanRelativeTo.from(in_2000))
+        .mode(.Expand)
+        .increment(30)
+    // See: https://github.com/tc39/proposal-temporal/pull/2758#discussion_r1597255245
+    assert jiff_tests.ok(jiff_tests.span().hours(24).nanoseconds(5).round(options2))?.fieldwise().eq(jiff_tests.span().hours(24).minutes(30).fieldwise())
+
+    // Ref: https://github.com/tc39/proposal-temporal/issues/2816#issuecomment-2115608460
+    let span = jiff_tests.span().months(1).hours(24).neg()
+    let april = jiff_tests.ok(jiff.civil.date(2024, 4, 11).at(2, 0, 0, 0).in_tz("America/New_York"))?
+    defer april.release()
+    let options3 = jiff.SpanRound.new().smallest(.Millisecond).relative(jiff.SpanRelativeTo.from(april))
+    assert jiff_tests.ok(span.round(options3))?.fieldwise().eq(jiff_tests.span().months(1).days(1).hours(1).neg().fieldwise())
+    let dt = jiff_tests.ok(april.checked_add(jiff.ZonedDateTimeArithmetic.from_span(span)))?
+    defer dt.release()
+    let diff = jiff_tests.ok(april.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(dt).largest(.Month)))?
+    assert diff.fieldwise().eq(jiff_tests.span().months(1).days(1).hours(1).neg().fieldwise())
+
+    // Like the above, but don't use a datetime near a DST transition. In
+    // this case, a day is a normal 24 hours.
+    let june = jiff_tests.ok(jiff.civil.date(2024, 6, 11).at(2, 0, 0, 0).in_tz("America/New_York"))?
+    defer june.release()
+    let options4 = jiff.SpanRound.new().smallest(.Millisecond).relative(jiff.SpanRelativeTo.from(june))
+    assert jiff_tests.ok(span.round(options4))?.fieldwise().eq(jiff_tests.span().months(1).days(1).neg().fieldwise())
+} }

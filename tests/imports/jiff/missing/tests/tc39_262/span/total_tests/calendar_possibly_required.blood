@@ -1,0 +1,27 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/total/calendar-possibly-required.js
+// Differs: `SpanTotal.from_unit(unit).relative(x)` for `(unit, x)`; `SpanTotal.from_unit(unit).days_are_24_hours()` for `(unit, SpanRelativeTo::days_are_24_hours())`.
+test "tests/lib.rs - tc39_262::span::total::calendar_possibly_required" { provide { jiff.Rust } {
+    let year = jiff_tests.span().years(1999)
+    let month = jiff_tests.span().months(49)
+    let week = jiff_tests.span().weeks(1)
+    let day = jiff_tests.span().days(42)
+    let d = jiff.civil.date(2021, 12, 15)
+    assert jiff_tests.err(year.total(jiff.SpanTotal.from_unit(.Day)))? == "using unit 'year' in a span or configuration requires that a relative reference time be given, but none was provided"
+    let result = jiff_tests.ok(year.total(jiff.SpanTotal.from_unit(.Day).relative(jiff.SpanRelativeTo.from_date(d))))?
+    assert result == 730120.0
+    assert jiff_tests.err(month.total(jiff.SpanTotal.from_unit(.Day)))? == "using unit 'month' in a span or configuration requires that a relative reference time be given, but none was provided"
+    let result = jiff_tests.ok(month.total(jiff.SpanTotal.from_unit(.Day).relative(jiff.SpanRelativeTo.from_date(d))))?
+    assert result == 1492.0
+    assert jiff_tests.err(week.total(jiff.SpanTotal.from_unit(.Day)))? == "using unit 'week' in a span or configuration requires that either a relative reference time be given or `jiff::SpanRelativeTo::days_are_24_hours()` is used to indicate invariant 24-hour days, but neither were provided"
+    let result = jiff_tests.ok(week.total(jiff.SpanTotal.from_unit(.Day).relative(jiff.SpanRelativeTo.from_date(d))))?
+    assert result == 7.0
+    // Differs from Temporal. We require explicit opt-in for 24-hour days.
+    assert jiff_tests.err(day.total(jiff.SpanTotal.from_unit(.Day)))? == "using unit 'day' in a span or configuration requires that either a relative reference time be given or `jiff::SpanRelativeTo::days_are_24_hours()` is used to indicate invariant 24-hour days, but neither were provided"
+    let result = jiff_tests.ok(day.total(jiff.SpanTotal.from_unit(.Day).days_are_24_hours()))?
+    assert result == 42.0
+    let result = jiff_tests.ok(day.total(jiff.SpanTotal.from_unit(.Day).relative(jiff.SpanRelativeTo.from_date(d))))?
+    assert result == 42.0
+} }

@@ -1,0 +1,8 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.style
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui_core::style::stylize::tests::color_modifier" { provide { ratatui.Rust } {
+    let cyan_bold = ratatui.prelude.Style.default().fg(.Cyan).add_modifier(ratatui_tests.rstyle_modifier("BOLD"))
+    assert ratatui_tests.rstyle_same_span("hello".cyan().bold(), ratatui.prelude.Span.styled("hello", cyan_bold))
+} }

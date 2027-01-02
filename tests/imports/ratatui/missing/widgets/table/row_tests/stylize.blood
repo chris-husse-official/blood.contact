@@ -1,0 +1,11 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets.table
+
+// Differs: `Modifier.from_name` stands for the constants of `Modifier`.
+test "ratatui_widgets::table::row::tests::stylize" { provide { ratatui.Rust } {
+    let assert .Some(bold) = ratatui.prelude.Modifier.from_name("BOLD")
+    let assert .Some(italic) = ratatui.prelude.Modifier.from_name("ITALIC")
+    let styled = ratatui.widgets.Row.new([ratatui.widgets.Cell.from("")]).black().on_white().bold().not_italic()
+    defer styled.release()
+    assert styled.style_().eq(ratatui.prelude.Style.default().fg(.Black).bg(.White).add_modifier(bold).remove_modifier(italic))
+} }

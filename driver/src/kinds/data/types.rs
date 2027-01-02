@@ -2,6 +2,7 @@
 
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::Ty;
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
@@ -138,14 +139,14 @@ impl Foreign {
 pub struct NotData<'tcx> {
     /// The part that is to blame, and what is wrong with it.
     pub ty: Ty<'tcx>,
-    pub why: &'static str,
+    pub why: Cow<'static, str>,
     /// The fields on the way to it, the last one first.
     pub path: Vec<String>,
 }
 
 impl<'tcx> NotData<'tcx> {
-    pub fn of(ty: Ty<'tcx>, why: &'static str) -> Self {
-        NotData { ty, why, path: Vec::new() }
+    pub fn of(ty: Ty<'tcx>, why: impl Into<Cow<'static, str>>) -> Self {
+        NotData { ty, why: why.into(), path: Vec::new() }
     }
 }
 

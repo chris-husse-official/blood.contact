@@ -1,0 +1,11 @@
+// missing: method.deref
+namespace url_tests.tests
+
+// `to_str` is a method of `Path`. `path.eq_str("/c:/")` is no stand-in: it is true for "/c:" too.
+test "tests/unit.rs - test_url_from_file_path" { provide { url.Rust } {
+    let assert .Ok(u) = url.Url.from_file_path("/c:/")
+    defer u.release()
+    let assert .Ok(path) = u.to_file_path()
+    defer path.release()
+    assert path.to_str() is .Some("/c:/")
+} }

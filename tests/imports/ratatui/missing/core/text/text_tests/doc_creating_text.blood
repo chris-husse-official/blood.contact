@@ -1,0 +1,33 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+// Differs: a style stands for the `Into` of a colour, a modifier or a tuple; `line_modifier` stands for the constant of a modifier.
+test "ratatui-core/src/text/text.rs - text::text::Text (line 73)" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.new().yellow().italic()
+    let raw = ratatui.prelude.Text.raw("The first line\nThe second line").style(style)
+    defer raw.release()
+    let styled = ratatui.prelude.Text.styled("The first line\nThe second line", style)
+    defer styled.release()
+    let styled_tuple = ratatui.prelude.Text.styled("The first line\nThe second line", ratatui.prelude.Style.from_color(.Yellow).add_modifier(line_modifier("ITALIC")))
+    defer styled_tuple.release()
+
+    let from_str = ratatui.prelude.Text.from_str("The first line\nThe second line")
+    defer from_str.release()
+    let from_string = ratatui.prelude.Text.from_string("The first line\nThe second line".clone())
+    defer from_string.release()
+    let from_cow = ratatui.prelude.Text.from_cow("The first line\nThe second line")
+    defer from_cow.release()
+    let from_span = ratatui.prelude.Text.from_span(ratatui.prelude.Span.styled("The first line\nThe second line", style))
+    defer from_span.release()
+    let from_line = ratatui.prelude.Text.from_line(ratatui.prelude.Line.from_str("The first line"))
+    defer from_line.release()
+    let from_vec = ratatui.prelude.Text.from_vec([ratatui.prelude.Line.from_str("The first line"), ratatui.prelude.Line.from_str("The second line")])
+    defer from_vec.release()
+    let from_iter = ratatui.prelude.Text.from_iter(["The first line", "The second line"])
+    defer from_iter.release()
+
+    let text = ratatui.prelude.Text.default()
+    defer text.release()
+    text.extend([ratatui.prelude.Line.from_str("The first line"), ratatui.prelude.Line.from_str("The second line")])
+    text.extend(ratatui.prelude.Text.from_str("The third line\nThe fourth line"))
+} }

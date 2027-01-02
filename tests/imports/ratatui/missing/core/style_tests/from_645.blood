@@ -1,0 +1,8 @@
+// missing: type.tuple.object.param
+namespace ratatui_tests.core
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui-core/src/style.rs - style::Style::from (line 645)" { provide { ratatui.Rust } {
+    // red foreground, add bold and italic
+    let _ = ratatui.prelude.Style.from_color_modifier((.Red, ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("ITALIC"))))
+} }

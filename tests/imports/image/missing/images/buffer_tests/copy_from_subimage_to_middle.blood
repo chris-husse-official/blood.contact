@@ -1,0 +1,25 @@
+// missing: generics.rust_type
+namespace image_tests.images
+
+test "images::buffer::test::copy_from_subimage_to_middle" { provide { image.Rust } {
+    let source = image.RgbImage.new(16, 16)
+    defer source.release()
+    let target = image.RgbImage.new(16, 16)
+    defer target.release()
+
+    source.put_pixel(8, 8, image.Rgb { f0: [255, 8, 8] })
+    source.put_pixel(9, 8, image.Rgb { f0: [255, 9, 8] })
+    source.put_pixel(9, 9, image.Rgb { f0: [255, 9, 9] })
+
+    let part = source.view(8, 8, 2, 2)
+    defer part.release()
+    image_tests.ok(target.copy_from(part.deref(), 4, 4))?
+
+    // The pixels were copied.
+    assert target.get_pixel(4, 4) == image.Rgb { f0: [255, 8, 8] }
+    assert target.get_pixel(5, 4) == image.Rgb { f0: [255, 9, 8] }
+    assert target.get_pixel(5, 5) == image.Rgb { f0: [255, 9, 9] }
+
+    // They are the only ones.
+    assert buffer_sum(target.as_raw()) == 3 * (255 + 8 + 9)
+} }

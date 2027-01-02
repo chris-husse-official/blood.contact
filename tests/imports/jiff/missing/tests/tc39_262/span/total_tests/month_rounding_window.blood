@@ -1,0 +1,10 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/44cb9212bee64bec2775f53af2c988662818eb66/test/built-ins/Temporal/Duration/prototype/total/rounding-window.js
+// Differs: `SpanTotal.from_unit(unit).relative(x)` for `(unit, x)`.
+test "tests/lib.rs - tc39_262::span::total::month_rounding_window" { provide { jiff.Rust } {
+    let sp = jiff_tests.span().months(1).hours(10)
+    assert jiff_tests.ok(sp.total(jiff.SpanTotal.from_unit(.Month).relative(jiff.SpanRelativeTo.from_date(jiff.civil.date(2020, 1, 31)))))? == 1.0134408602150538
+    assert jiff_tests.ok(sp.neg().total(jiff.SpanTotal.from_unit(.Month).relative(jiff.SpanRelativeTo.from_date(jiff.civil.date(2020, 3, 31)))))? == -1.014367816091954
+} }

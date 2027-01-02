@@ -1,0 +1,13 @@
+// missing: generics.rust_type
+namespace image_tests.images
+
+test "images::dynimage::test::issue_1705_can_turn_16bit_image_into_bytes" { provide { image.Rust } {
+    let pixels = Vec.filled(64 * 64, 65535u16)
+    let assert .Some(buffer) = image.ImageBuffer.from_vec<image.Luma<u16>>(64, 64, move pixels)
+
+    let img = image.DynamicImage.from_gray16_image(move buffer)
+    assert img.as_luma16() is .Some(_)
+
+    let bytes = img.into_bytes()
+    assert bytes == Vec.filled(64 * 64 * 2, 0xFFu8)
+} }

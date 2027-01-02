@@ -1,0 +1,8 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `Span.styled` stands for `"..".red()`: Blood has no methods of `Stylize` at a text.
+test "ratatui-widgets/src/tabs.rs - tabs::Tabs<'a>::new (line 122)" { provide { ratatui.Rust } {
+    let tabs = ratatui.widgets.Tabs.new([ratatui.prelude.Span.styled("Tab 1", ratatui.prelude.Style.new().red()), ratatui.prelude.Span.styled("Tab 2", ratatui.prelude.Style.new().blue())])
+    tabs.release()
+} }

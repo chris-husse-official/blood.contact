@@ -1,0 +1,8 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span::get_weeks (line 1132)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().weeks(3).days(14)
+    assert span.get_weeks() == 3
+    assert jiff_tests.ok(span.total(jiff.SpanTotal.from_unit_date((.Week, jiff.civil.date(2024, 1, 1)))))? == 5.0
+} }

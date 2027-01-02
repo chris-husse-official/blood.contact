@@ -1,0 +1,28 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+test "tests/terminal.rs - terminal_draw_increments_frame_count" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(10, 10))?
+    defer terminal.release()
+    let frame = terminal.draw({ mut f =>
+        assert f.count() == 0
+        let paragraph = ratatui.widgets.Paragraph.new("Test")
+        f.render_widget(paragraph, f.area())
+    })?
+    assert frame.count() == 0
+    frame.release()
+    let frame = terminal.draw({ mut f =>
+        assert f.count() == 1
+        let paragraph = ratatui.widgets.Paragraph.new("test")
+        f.render_widget(paragraph, f.area())
+    })?
+    assert frame.count() == 1
+    frame.release()
+    let frame = terminal.draw({ mut f =>
+        assert f.count() == 2
+        let paragraph = ratatui.widgets.Paragraph.new("test")
+        f.render_widget(paragraph, f.area())
+    })?
+    assert frame.count() == 2
+    frame.release()
+} }

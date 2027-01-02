@@ -1,0 +1,60 @@
+// missing: generics.rust_type
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::calendar::tests::calendar_dimensions_examples" { provide { ratatui.Rust, time.Rust } {
+    // Feb 2015 starts Sunday and spans 4 rows.
+    let feb_2015 = calendar_date(2015, .February, 1)
+    let cal = ratatui.widgets.calendar.Monthly.new(feb_2015, ratatui.widgets.calendar.CalendarEventStore.default())
+    std.test.assert_msg(cal.width() == 21, "4w base width")
+    std.test.assert_msg(cal.height() == 4, "Feb 2015 rows")
+    cal.release()
+
+    let cal = ratatui.widgets.calendar.Monthly.new(feb_2015, ratatui.widgets.calendar.CalendarEventStore.default())
+        .show_month_header(ratatui.prelude.Style.default())
+        .show_weekdays_header(ratatui.prelude.Style.default())
+    std.test.assert_msg(cal.height() == 6, "Headers add 2 rows")
+    cal.release()
+
+    let block = ratatui.widgets.Block.bordered().padding(ratatui.widgets.Padding.new(2, 3, 1, 2))
+    let cal = ratatui.widgets.calendar.Monthly.new(feb_2015, ratatui.widgets.calendar.CalendarEventStore.default()).block(block)
+    std.test.assert_msg(cal.width() == 28, "Padding widens width")
+    std.test.assert_msg(cal.height() == 9, "Padding grows height")
+    cal.release()
+
+    // Feb 2024 starts Thursday and spans 5 rows.
+    let feb_2024 = calendar_date(2024, .February, 1)
+    let cal = ratatui.widgets.calendar.Monthly.new(feb_2024, ratatui.widgets.calendar.CalendarEventStore.default())
+    std.test.assert_msg(cal.width() == 21, "5w base width")
+    std.test.assert_msg(cal.height() == 5, "Feb 2024 rows")
+    cal.release()
+
+    let cal = ratatui.widgets.calendar.Monthly.new(feb_2024, ratatui.widgets.calendar.CalendarEventStore.default())
+        .show_month_header(ratatui.prelude.Style.default())
+        .show_weekdays_header(ratatui.prelude.Style.default())
+    std.test.assert_msg(cal.height() == 7, "Headers add 2 rows (5w)")
+    cal.release()
+
+    let cal = ratatui.widgets.calendar.Monthly.new(feb_2024, ratatui.widgets.calendar.CalendarEventStore.default()).block(ratatui.widgets.Block.bordered())
+    std.test.assert_msg(cal.width() == 23, "Border adds 2 cols")
+    std.test.assert_msg(cal.height() == 7, "Border adds 2 rows")
+    cal.release()
+
+    // Apr 2023 starts Saturday and spans 6 rows.
+    let apr_2023 = calendar_date(2023, .April, 1)
+    let cal = ratatui.widgets.calendar.Monthly.new(apr_2023, ratatui.widgets.calendar.CalendarEventStore.default())
+    std.test.assert_msg(cal.width() == 21, "6w base width")
+    std.test.assert_msg(cal.height() == 6, "Apr 2023 rows")
+    cal.release()
+
+    let cal = ratatui.widgets.calendar.Monthly.new(apr_2023, ratatui.widgets.calendar.CalendarEventStore.default())
+        .show_month_header(ratatui.prelude.Style.default())
+        .show_weekdays_header(ratatui.prelude.Style.default())
+    std.test.assert_msg(cal.height() == 8, "Headers add 2 rows (6w)")
+    cal.release()
+
+    let block = ratatui.widgets.Block.bordered().padding(ratatui.widgets.Padding.symmetric(1, 1))
+    let cal = ratatui.widgets.calendar.Monthly.new(apr_2023, ratatui.widgets.calendar.CalendarEventStore.default()).block(block)
+    std.test.assert_msg(cal.width() == 25, "Symmetric padding width")
+    std.test.assert_msg(cal.height() == 10, "Symmetric padding height")
+    cal.release()
+} }

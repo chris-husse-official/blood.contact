@@ -1,0 +1,15 @@
+// missing: fn.hidden.beside_all
+namespace url_tests.tests
+
+test "tests/unit.rs - test_domain_encoding_quirks" { provide { url.Rust } {
+    let data = [
+        ("http://example.com", "", ""),
+        ("😅.🙂", "xn--j28h.xn--938h", "😅.🙂"),
+        ("example.com", "example.com", "example.com"),
+        ("mailto:test@example.net", "", ""),
+    ]
+    for (domain, ascii, unicode) in data {
+        assert url.quirks.domain_to_ascii(domain) == ascii
+        assert url.quirks.domain_to_unicode(domain) == unicode
+    }
+} }

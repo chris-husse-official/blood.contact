@@ -1,0 +1,19 @@
+// missing: result.error.source
+namespace image_tests.codecs
+
+test "codecs::png::tests::underlying_error" { provide { std.sys.SystemFs, image.Rust } {
+    let not_png = std.sys.Fs.read("data/images/png/bugfixes/debug_triangle_corners_widescreen.png")?
+    not_png[0] = 0
+
+    match image.codecs.png.PngDecoder.new(not_png) {
+        .Ok(decoder) => {
+            decoder.release()
+            std.test.fail_msg("no error")
+        }
+        .Err(error) => {
+            defer error.release()
+            let assert .Some(source) = error.source()
+            std.test.assert_msg(source.downcast_ref<png.DecodingError>() is .Some(_), "Caused by a png error")
+        }
+    }
+} }

@@ -1,0 +1,57 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+test "tests/terminal.rs - terminal_insert_before_large_viewport" { provide { ratatui.Rust } {
+    // This test covers a bug previously present whereby doing an insert_before when the viewport covered the entire screen
+    // would cause a panic.
+    let terminal = ratatui.Terminal.with_options(ratatui.backend.TestBackend.new(20, 3), ratatui.TerminalOptions { viewport: .Inline(3) })?
+    defer terminal.release()
+
+    terminal.insert_before(1, { mut buf =>
+        ratatui.widgets.Paragraph.new([ratatui.prelude.Line.from_str("------ Line 1 ------")]).render(buf.area(), mut buf)
+    })?
+
+    terminal.insert_before(3, { mut buf =>
+        ratatui.widgets.Paragraph.new([
+            ratatui.prelude.Line.from_str("------ Line 2 ------"),
+            ratatui.prelude.Line.from_str("------ Line 3 ------"),
+            ratatui.prelude.Line.from_str("------ Line 4 ------"),
+        ]).render(buf.area(), mut buf)
+    })?
+
+    terminal.insert_before(7, { mut buf =>
+        ratatui.widgets.Paragraph.new([
+            ratatui.prelude.Line.from_str("------ Line 5 ------"),
+            ratatui.prelude.Line.from_str("------ Line 6 ------"),
+            ratatui.prelude.Line.from_str("------ Line 7 ------"),
+            ratatui.prelude.Line.from_str("------ Line 8 ------"),
+            ratatui.prelude.Line.from_str("------ Line 9 ------"),
+            ratatui.prelude.Line.from_str("----- Line 10 ------"),
+            ratatui.prelude.Line.from_str("----- Line 11 ------"),
+        ]).render(buf.area(), mut buf)
+    })?
+
+    terminal.draw({ mut f =>
+        let paragraph = ratatui.widgets.Paragraph.new("Viewport").centered().block(ratatui.widgets.Block.bordered())
+        f.render_widget(paragraph, f.area())
+    })?.release()
+
+    terminal.backend().assert_buffer_lines([
+        "┌──────────────────┐",
+        "│     Viewport     │",
+        "└──────────────────┘",
+    ])
+    terminal.backend().assert_scrollback_lines([
+        "------ Line 1 ------",
+        "------ Line 2 ------",
+        "------ Line 3 ------",
+        "------ Line 4 ------",
+        "------ Line 5 ------",
+        "------ Line 6 ------",
+        "------ Line 7 ------",
+        "------ Line 8 ------",
+        "------ Line 9 ------",
+        "----- Line 10 ------",
+        "----- Line 11 ------",
+    ])
+} }

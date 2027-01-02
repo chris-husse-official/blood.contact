@@ -1,0 +1,13 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+// Blood has one text for `&str`, `String` and `Cow<str>`.
+test "ratatui-core/src/text/line.rs - text::line::Line<'a>::styled (line 273)" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.new().yellow().italic()
+    let borrowed = ratatui.prelude.Line.styled("My text", style)
+    defer borrowed.release()
+    let owned = ratatui.prelude.Line.styled("My text".clone(), style)
+    defer owned.release()
+    let cow = ratatui.prelude.Line.styled("test content", style)
+    defer cow.release()
+} }

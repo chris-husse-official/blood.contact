@@ -1,0 +1,8 @@
+// missing: type.struct.generic.public
+namespace image_tests
+
+test "color::tests::test_apply_without_alpha_rgba" { provide { image.Rust } {
+    let rgba = image.Rgba { f0: [0, 0, 0, 0] }
+    rgba.apply_without_alpha({ s => s + 1 })
+    assert rgba == image.Rgba { f0: [1, 1, 1, 0] }
+} }

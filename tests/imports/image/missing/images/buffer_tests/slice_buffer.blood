@@ -1,0 +1,9 @@
+// missing: generics.rust_type
+namespace image_tests.images
+
+test "images::buffer::test::slice_buffer" { provide { image.Rust } {
+    let data = [0u8; 9]
+    let assert .Some(buf) = image.ImageBuffer.from_raw<image.Luma<u8>, [u8]>(3, 3, data[..])
+    defer buf.release()
+    assert buf.deref() == data[..]
+} }

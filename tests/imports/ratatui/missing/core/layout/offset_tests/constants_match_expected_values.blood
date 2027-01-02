@@ -1,0 +1,8 @@
+// missing: const.associated
+namespace ratatui_tests.core.layout
+
+test "ratatui_core::layout::offset::tests::constants_match_expected_values" { provide { ratatui.Rust } {
+    assert ratatui.layout.Offset.ZERO == ratatui.layout.Offset.new(0, 0)
+    assert ratatui.layout.Offset.MIN == ratatui.layout.Offset.new(std.i32.MIN, std.i32.MIN)
+    assert ratatui.layout.Offset.MAX == ratatui.layout.Offset.new(std.i32.MAX, std.i32.MAX)
+} }

@@ -1,0 +1,24 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+priv fn paragraph_case_zero_width_char_at_end_of_line(paragraph: ratatui.widgets.Paragraph, lines: [str]) needs { ratatui.Rust, std.test.Asserts } {
+    let expected = paragraph_lines(lines)
+    defer expected.release()
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, expected.area().width, expected.area().height))
+    defer buffer.release()
+    paragraph.duplicate().render(buffer.area(), mut buffer)
+    assert buffer.eq(expected)
+}
+
+// Differs: `paragraph_lines` stands for `Buffer::with_lines`, which takes any iterator: the same `empty` and `set_line`.
+// Differs: `duplicate` and `render` stand for `render` of `&Paragraph`.
+test "ratatui_widgets::paragraph::tests::zero_width_char_at_end_of_line" { provide { ratatui.Rust } {
+    let line = "foo\u{200B}"
+    for paragraph in move [ratatui.widgets.Paragraph.new(line), ratatui.widgets.Paragraph.new(line).wrap(ratatui.widgets.Wrap { trim: false }), ratatui.widgets.Paragraph.new(line).wrap(ratatui.widgets.Wrap { trim: true })] {
+        paragraph_case_zero_width_char_at_end_of_line(paragraph, ["foo"])
+        paragraph_case_zero_width_char_at_end_of_line(paragraph, ["foo   "])
+        paragraph_case_zero_width_char_at_end_of_line(paragraph, ["foo   ", "      "])
+        paragraph_case_zero_width_char_at_end_of_line(paragraph, ["foo", "   "])
+        paragraph.release()
+    }
+} }

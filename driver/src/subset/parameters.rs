@@ -3,6 +3,7 @@
 use super::function::Asked;
 use super::{Collector, Refusal, Shape};
 use crate::kinds::closure::bounds::Bounds;
+use crate::reasons;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{FnSig, TyCtxt};
 
@@ -28,7 +29,7 @@ impl<'tcx> Collector<'_, 'tcx> {
     ) -> Result<Vec<(String, Shape)>, String> {
         let mut parameters = Vec::new();
         for (ty, name) in signature.inputs().iter().zip(names) {
-            let refused = |Refusal { ty, why }| format!("`{name}` has the type `{ty}`, which {why}");
+            let refused = |Refusal { ty, why }: Refusal<'tcx>| reasons::parameter(&name, ty, &why);
             let shape = match self.closure(closures, item, *ty) {
                 Some(Err(why)) if why.ty != *ty => {
                     let Refusal { ty, why } = why;

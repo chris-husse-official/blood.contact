@@ -1,0 +1,6 @@
+// missing: lifetime.impl_for_some
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/tabs.rs - tabs::Tabs (line 45)" { provide { ratatui.Rust } {
+    ratatui.widgets.Tabs.from_iter(["Tab$i" for i in 0..5]).release()
+} }

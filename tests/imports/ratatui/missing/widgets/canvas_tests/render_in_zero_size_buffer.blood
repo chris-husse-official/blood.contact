@@ -1,0 +1,14 @@
+// missing: closure.in_type.generic
+namespace ratatui_tests.widgets
+
+// Differs: a `Rect` of zeros for `Rect::ZERO`.
+test "ratatui_widgets::canvas::tests::render_in_zero_size_buffer" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 0, 0))
+    defer buffer.release()
+    let canvas = ratatui.widgets.canvas.Canvas.default()
+        .x_bounds([0.0, 10.0])
+        .y_bounds([0.0, 10.0])
+        .paint({ mut _ctx => })
+    // This should not panic, even if the buffer has zero size.
+    canvas.render(buffer.area(), mut buffer)
+} }

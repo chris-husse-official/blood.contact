@@ -1,0 +1,134 @@
+// missing: type.enum.generic
+namespace moka_tests.sync
+
+// Differs: a thread starts its call when the one before it is in its closure, and not after a time, so no result depends on the speed
+// of the machine. `is_waiter_map_empty` is private.
+// A list behind a `Shared` and a `Mutex` stands for `Arc<RwLock<Vec<i32>>>`, whose copies are all the same list.
+test "sync::cache::tests::compute_with" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // needs threads
+    let cache = moka.sync.Cache.new<u32, std.sync.Shared<std.sync.Mutex<Vec<i32>>>>(100)
+    defer cache.release()
+    let key: u32 = 0
+    let in1 = std.sync.Latch.new(1)
+    let in2 = std.sync.Latch.new(1)
+    let in3 = std.sync.Latch.new(1)
+    let in4 = std.sync.Latch.new(1)
+    let in5 = std.sync.Latch.new(1)
+
+    // Six threads call `and_compute_with` for the same key. Each one is blocked until the one before it has finished.
+    scope {
+        let thread1 = fork {
+            let cache1 = cache.duplicate()
+            defer cache1.release()
+            cache1.entry(key).and_compute_with({ move maybe_entry =>
+                in1.count_down()
+                moka_tests.threads_pause(200)
+                assert maybe_entry is .None
+                .Put(std.sync.Shared.new_mutex<Vec<i32>>([1]))
+            })
+        }
+
+        let thread2 = fork {
+            let cache2 = cache.duplicate()
+            defer cache2.release()
+            in1.wait()
+            cache2.entry_by_ref(key).and_compute_with({ move maybe_entry =>
+                in2.count_down()
+                let assert .Some(entry) = move maybe_entry
+                let value = entry.into_value()
+                assert value.with_mutex({ mut list => list.clone() }) == [1]
+                moka_tests.threads_pause(200)
+                value.with_mutex({ mut list => list.push(2) })
+                .Put(move value)
+            })
+        }
+
+        let thread3 = fork {
+            let cache3 = cache.duplicate()
+            defer cache3.release()
+            in2.wait()
+            cache3.entry(key).and_compute_with({ move maybe_entry =>
+                in3.count_down()
+                let assert .Some(entry) = move maybe_entry
+                let value = entry.into_value()
+                assert value.with_mutex({ mut list => list.clone() }) == [1, 2]
+                moka_tests.threads_pause(200)
+                std.sync.Shared.release_mutex(move value)
+                .Remove
+            })
+        }
+
+        let thread4 = fork {
+            let cache4 = cache.duplicate()
+            defer cache4.release()
+            in3.wait()
+            cache4.entry(key).and_compute_with({ move maybe_entry =>
+                in4.count_down()
+                assert maybe_entry is .None
+                moka_tests.threads_pause(200)
+                .Nop
+            })
+        }
+
+        let thread5 = fork {
+            let cache5 = cache.duplicate()
+            defer cache5.release()
+            in4.wait()
+            cache5.entry_by_ref(key).and_compute_with({ move maybe_entry =>
+                in5.count_down()
+                assert maybe_entry is .None
+                moka_tests.threads_pause(200)
+                .Put(std.sync.Shared.new_mutex<Vec<i32>>([5]))
+            })
+        }
+
+        let thread6 = fork {
+            let cache6 = cache.duplicate()
+            defer cache6.release()
+            in5.wait()
+            cache6.entry_by_ref(key).and_compute_with({ move maybe_entry =>
+                let assert .Some(entry) = move maybe_entry
+                let value = entry.into_value()
+                assert value.with_mutex({ mut list => list.clone() }) == [5]
+                moka_tests.threads_pause(100)
+                std.sync.Shared.release_mutex(move value)
+                .Nop
+            })
+        }
+
+        let res1 = thread1.join_ok()
+        let res2 = thread2.join_ok()
+        let res3 = thread3.join_ok()
+        let res4 = thread4.join_ok()
+        let res5 = thread5.join_ok()
+        let res6 = thread6.join_ok()
+
+        let assert .Inserted(entry1) = res1.variant()
+        let value1 = entry1.into_value()
+        assert value1.with_mutex({ mut list => list.clone() }) == [1, 2] // The same list was modified by thread2.
+        std.sync.Shared.release_mutex(move value1)
+
+        let assert .ReplacedWith(entry2) = res2.variant()
+        let value2 = entry2.into_value()
+        assert value2.with_mutex({ mut list => list.clone() }) == [1, 2]
+        std.sync.Shared.release_mutex(move value2)
+
+        let assert .Removed(entry3) = res3.variant()
+        let value3 = entry3.into_value()
+        assert value3.with_mutex({ mut list => list.clone() }) == [1, 2]
+        std.sync.Shared.release_mutex(move value3)
+
+        let assert .StillNone(none_key) = res4.variant()
+        assert none_key == key
+
+        let assert .Inserted(entry5) = res5.variant()
+        let value5 = entry5.into_value()
+        assert value5.with_mutex({ mut list => list.clone() }) == [5]
+        std.sync.Shared.release_mutex(move value5)
+
+        let assert .Unchanged(entry6) = res6.variant()
+        let value6 = entry6.into_value()
+        assert value6.with_mutex({ mut list => list.clone() }) == [5]
+        std.sync.Shared.release_mutex(move value6)
+    }
+} }

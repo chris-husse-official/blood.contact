@@ -1,0 +1,17 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/total/no-dst-day-length.js
+// Differs: `SpanTotal.from_unit(unit).days_are_24_hours()` for `(unit, SpanRelativeTo::days_are_24_hours())`; `SpanTotal.from_unit(unit).relative(x)` for `(unit, x)`.
+test "tests/lib.rs - tc39_262::span::total::no_dst_day_length" { provide { jiff.Rust } {
+    // We differ from Temporal in that we require opt-in for 24-hour days.
+    assert jiff_tests.ok(jiff_tests.span().days(1).total(jiff.SpanTotal.from_unit(.Hour).days_are_24_hours()))? == 24.0
+    assert jiff_tests.ok(jiff_tests.span().hours(48).total(jiff.SpanTotal.from_unit(.Day).days_are_24_hours()))? == 2.0
+    let d = jiff.civil.date(2017, 1, 1)
+    assert jiff_tests.ok(jiff_tests.span().days(1).total(jiff.SpanTotal.from_unit(.Hour).relative(jiff.SpanRelativeTo.from_date(d))))? == 24.0
+    assert jiff_tests.ok(jiff_tests.span().hours(48).total(jiff.SpanTotal.from_unit(.Day).relative(jiff.SpanRelativeTo.from_date(d))))? == 2.0
+    let zdt = jiff_tests.ok(jiff.Timestamp.from_second(1000000000))?.to_zoned_datetime(jiff.tz.offset(4).to_time_zone())
+    defer zdt.release()
+    assert jiff_tests.ok(jiff_tests.span().days(1).total(jiff.SpanTotal.from_unit(.Hour).relative(jiff.SpanRelativeTo.from(zdt))))? == 24.0
+    assert jiff_tests.ok(jiff_tests.span().hours(48).total(jiff.SpanTotal.from_unit(.Day).relative(jiff.SpanRelativeTo.from(zdt))))? == 2.0
+} }

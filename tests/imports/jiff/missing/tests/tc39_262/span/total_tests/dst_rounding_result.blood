@@ -1,0 +1,16 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/total/dst-rounding-result.js
+// Differs: `SpanTotal.from_unit(unit).relative(x)` for `(unit, x)`.
+test "tests/lib.rs - tc39_262::span::total::dst_rounding_result" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let sp = jiff_tests.span().months(1).days(15).hours(11).minutes(30)
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-02-18T02-08[America/Los_Angeles]"))?
+    defer zdt.release()
+    assert jiff_tests.ok(sp.total(jiff.SpanTotal.from_unit(.Month).relative(jiff.SpanRelativeTo.from(zdt))))? == 1.5
+    let sp = jiff_tests.span().months(1).days(15).minutes(30)
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-03-02T02-08[America/Los_Angeles]"))?
+    defer zdt.release()
+    assert jiff_tests.ok(sp.total(jiff.SpanTotal.from_unit(.Month).relative(jiff.SpanRelativeTo.from(zdt))))? == 1.5
+} }

@@ -1,0 +1,25 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.core.text
+
+// Differs: `to_span` of a line stands for `Span::raw`; `add` of spans stands for the line of a `vec!` of them; `line_buffer` stands for `Buffer::with_lines`; `Cell.from` stands for `Cell::new`.
+test "ratatui_core::text::line::tests::widget::render_truncates_away_from_0x0" { provide { ratatui.Rust } {
+    for (alignment, expected) in [
+        (ratatui.layout.HorizontalAlignment.Left, "XXa🦀bcXXX"),
+        (ratatui.layout.HorizontalAlignment.Center, "XX🦀bc🦀XX"),
+        (ratatui.layout.HorizontalAlignment.Right, "XXXbc🦀dXX"),
+    ] {
+        let ab = ratatui.prelude.Line.from_str("a🦀b")
+        defer ab.release()
+        let cd = ratatui.prelude.Line.from_str("c🦀d")
+        defer cd.release()
+        let line = ab.to_span().add(cd.to_span()).alignment(alignment)
+        // The buffer is full, so that the padding is seen.
+        let buf = ratatui.buffer.Buffer.filled(ratatui.layout.Rect.new(0, 0, 10, 1), ratatui.buffer.Cell.from(std.text.Char('X')))
+        defer buf.release()
+        let area = ratatui.layout.Rect.new(2, 0, 6, 1)
+        line.render(area, mut buf)
+        let wanted = line_buffer([expected])
+        defer wanted.release()
+        assert buf.eq(wanted)
+    }
+} }

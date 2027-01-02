@@ -1,0 +1,10 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets.barchart
+
+test "ratatui-widgets/src/barchart/bar.rs - barchart::bar::Bar (line 24)" { provide { ratatui.Rust } {
+    ratatui.widgets.Bar.with_label(ratatui.prelude.Line.from_str("Bar 1"), 10)
+        .red()
+        .value_style(ratatui.prelude.Style.new().red().on_white())
+        .text_value("10°C")
+        .release()
+} }

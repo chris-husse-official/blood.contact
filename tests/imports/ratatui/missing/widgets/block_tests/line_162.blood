@@ -1,0 +1,7 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/block.rs - block::Block (line 162)" { provide { ratatui.Rust } {
+    let block = ratatui.widgets.Block.bordered().title(ratatui.prelude.Line.from_str("My Block"))
+    block.release()
+} }

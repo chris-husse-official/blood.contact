@@ -1,0 +1,20 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::barchart::tests::render_in_minimal_buffer" { provide { ratatui.Rust } {
+    for direction in [ratatui.layout.Direction.Horizontal, .Vertical] {
+        let chart = ratatui.widgets.BarChart.default()
+            .data(ratatui.widgets.BarGroup.from_array([("A", 1), ("B", 2)]))
+            .bar_width(3)
+            .bar_gap(1)
+            .direction(direction)
+        let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 1, 1))
+        defer buffer.release()
+        // This should not panic, even if the buffer is too small to render the chart.
+        chart.render(buffer.area(), mut buffer)
+        let expected = drawn_lines([" "])
+        defer expected.release()
+        assert buffer.eq(expected)
+    }
+} }

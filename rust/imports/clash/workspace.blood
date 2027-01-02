@@ -1,0 +1,2 @@
+/// Two packages that want versions of one crate which no single one fits. A project has each crate once.
+Workspace { members: ["app", "clash"] }

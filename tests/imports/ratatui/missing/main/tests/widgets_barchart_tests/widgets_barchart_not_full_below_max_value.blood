@@ -1,0 +1,28 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+test "tests/widgets_barchart.rs - widgets_barchart_not_full_below_max_value" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(30, 10))?
+    defer terminal.release()
+    terminal.draw({ mut f =>
+        let barchart = ratatui.widgets.BarChart.default()
+            .block(ratatui.widgets.Block.bordered())
+            .data([("empty", 0), ("half", 50), ("almost", 99), ("full", 100)])
+            .max(100)
+            .bar_width(7)
+            .bar_gap(0)
+        f.render_widget(barchart, f.area())
+    })?.release()
+    terminal.backend().assert_buffer_lines([
+        "┌────────────────────────────┐",
+        "│              ▇▇▇▇▇▇▇███████│",
+        "│              ██████████████│",
+        "│              ██████████████│",
+        "│       ▄▄▄▄▄▄▄██████████████│",
+        "│       █████████████████████│",
+        "│       █████████████████████│",
+        "│       ██50█████99█████100██│",
+        "│ empty  half  almost  full  │",
+        "└────────────────────────────┘",
+    ])
+} }

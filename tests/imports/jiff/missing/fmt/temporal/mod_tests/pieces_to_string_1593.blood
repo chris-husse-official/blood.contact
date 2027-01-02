@@ -1,0 +1,20 @@
+// missing: lifetime.impl_for_some
+namespace jiff_tests.fmt.temporal
+
+// Differs: `Timestamp.default()` stands for the constant `Timestamp::UNIX_EPOCH`.
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::pieces_to_string (line 1593)" { provide { jiff.Rust } {
+    let printer = jiff.fmt.temporal.DateTimePrinter.new()
+    defer printer.release()
+
+    let zulu = jiff.fmt.temporal.Pieces.from_timestamp(jiff.Timestamp.default())
+    defer zulu.release()
+    assert printer.pieces_to_string(zulu) == "1970-01-01T00:00:00Z"
+
+    let zero = jiff.fmt.temporal.Pieces.from_timestamp_offset(jiff.Timestamp.default(), jiff.tz.offset(0))
+    defer zero.release()
+    assert printer.pieces_to_string(zero) == "1970-01-01T00:00:00+00:00"
+
+    let west = jiff.fmt.temporal.Pieces.from_timestamp_offset(jiff.Timestamp.default(), jiff.tz.offset(-5))
+    defer west.release()
+    assert printer.pieces_to_string(west) == "1969-12-31T19:00:00-05:00"
+} }

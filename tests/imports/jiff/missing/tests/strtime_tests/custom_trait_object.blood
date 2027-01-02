@@ -1,0 +1,21 @@
+// missing: dyn.by_blood
+namespace jiff_tests.tests
+
+// `impl Custom for CustomDate<'_>`: only `format_date` is its own, the rest is the trait's.
+struct StrtimeCustomDate { text: string }
+
+impl jiff.fmt.strtime.Custom for StrtimeCustomDate {
+    fn format_date(self, _config: jiff.fmt.strtime.Config, _ext: jiff.fmt.strtime.Extension, _tm: jiff.fmt.strtime.BrokenDownTime) -> string fails jiff.Error {
+        self.text
+    }
+}
+
+// Differs: `format_date` gives its text back for `wtr.write_str(..)`.
+test "tests/lib.rs - strtime::custom_trait_object" { provide { jiff.Rust } {
+    let formatted = "a dynamically formatted date"
+    let config = jiff.fmt.strtime.Config.new().custom(StrtimeCustomDate { text: formatted })
+    defer config.release()
+    let tm = jiff.fmt.strtime.BrokenDownTime.from_date(jiff.civil.date(2025, 7, 1))
+    defer tm.release()
+    assert jiff_tests.ok(tm.to_string_with_config(config, b"%x"))? == formatted
+} }

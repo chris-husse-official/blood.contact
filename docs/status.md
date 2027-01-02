@@ -1,9 +1,9 @@
 # Status: what works, what does not, and where to go on
 
-State of 2027-01-01, with the fork of Blood at `c82c0949`. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
+State of 2027-01-01, with the fork of Blood at `c82c0949`. What is said of imports is of 2027-01-02, with the branch `import-crates` of the fork. The numbers come from the suites and from what `cargo blood build` records in each `view.bview.json`, unless a line says otherwise.
 How the bridge works is in [bridge.md](bridge.md), how a crate is ported in [add-crate.md](add-crate.md), speed in [performance.md](performance.md).
 
-**In short:** our suites use the Rust crates that the website lists and counts: each one from crates.io that a suite names in its `Cargo.toml`, also those that only help its tests (`landing_page/tools/facts.py`). The bridge itself is tested with Rust of our own: `rust/` (193 tests, and 153 uses that have to be refused), `kinds` (566) and `kept` (22), green on x86-64 Linux with strict x64
+**In short:** our suites use the Rust crates that the website lists and counts: each one from crates.io that a suite names in its `Cargo.toml`, also those that only help its tests (`landing_page/tools/facts.py`). Crates can also be [imported as they are](#crates-that-are-imported), of which six are measured. The bridge itself is tested with Rust of our own: `rust/` (194 tests, and 153 uses that have to be refused), `kinds` (566) and `kept` (22), green on x86-64 Linux with strict x64
 `--dev`, with LLVM debug and release, and on wasm32 in node, through wasm2c and in wasmtime, there without the tests that start processes or threads. These are what the gates run.
 Each crate has a suite of its own, 2,621 tests in all, which runs when somebody works on that crate: `just port <crate>`. Its `ratchet.tests` keeps what has passed. All of them passed on strict x64 on 2027-01-01.
 **Only the crates with a number in the last column of the first table are measured by their own tests.** For every other crate the tests are ours: they show that what we tried works, not that the crate's API is complete.
@@ -11,6 +11,7 @@ Each crate has a suite of its own, 2,621 tests in all, which runs when somebody 
 **Feature by feature:** [features.toml](../features.toml), by `just features`. Where this page says something else, that file is right: a gate checks it.
 
 - [Crates](#crates)
+- [Crates that are imported](#crates-that-are-imported)
 - [What the bridge can do, by kind of feature](#what-the-bridge-can-do-by-kind-of-feature)
 - [Limits by design](#limits-by-design)
 - [Known bugs](#known-bugs) (add new ones here)
@@ -247,16 +248,33 @@ Most of these are an alias or a function away: the driver's note says which.
 - typst remembers what it has compiled for all worlds of a process: a program that runs for long calls `typst.evict`.
 - From nothing the dependencies take about 17 minutes of processor time, 3 min 49 s here, and with them in kache the library takes 11 s. The suite takes 5 s. The library has 221 MB, 1.3 GB with what cargo keeps.
 
+## Crates that are imported
+
+Named in `package.blood` and nothing else: no bridge, nothing by hand. Each is in `tests/imports/<crate>` with its public-facing tests in Blood, and `ratchet.tests` there has the stage of each:
+`passes`, `fails` (compiles, and the result is wrong, or it traps), or `missing` (does not compile, and names the feature of `features.toml` that it needs). The numbers are those of 2027-01-02.
+`just import <crate>` runs one, no gate does.
+
+| Crate | Version | Functions, left out | Tests | pass | fail | missing | What blocks the most tests |
+|---|---|---|---|---|---|---|---|
+| `jiff` | 1.2.0 | 1204, 506 | 1737 | 1363 | 5 | 369 | `impl_arg.into.lifetime` (211) |
+| `moka` (`sync`) | 0.12.16 | 74, 119 | 73 | 13 | 1 | 59 | `generics.rust_type` (35) |
+| `image` (`png`, `jpeg`) | 0.25.10 | 604, 655 | 200 | 54 | 0 | 146 | `generics.rust_type` (80) |
+| `scraper` | 0.29.0 | 272, 399 | 32 | 27 | 0 | 5 | `impl_result.iterator.unnamed` (2) |
+| `ratatui` | 0.30.2 | 2823, 1438 | 1327 | 409 | 0 | 918 | `lifetime.bound_sized` (177) |
+| `url` | 2.5.9 | 261, 236 | 136 | 96 | 0 | 40 | `fn.hidden.beside_all` (10) |
+
+The tests of `jiff` that fail are bug 29. The one of `moka` traps in a closure, which ends the program (`closure.trap_inside`).
+
 ## What the bridge can do, by kind of feature
 
 The table of kinds and positions is in [bridge.md](bridge.md#where-each-kind-can-stand).
 
 | Feature | State |
 |---|---|
-| Values: numbers, structs, enums, texts, lists, maps, trees | works, in both directions. Not: 128 bits, `&Path`, `Range`, `NonZero` |
+| Values: numbers, structs, enums, texts, lists, maps, trees | works, in both directions. Not: 128 bits, `&Path`, `Range`, `NonZero` as a number (it is an object under a name, as `pub type NonZeroUsize`) |
 | Objects | works, with one `release`. Not: lists of objects (`Vec<Object>`), `Arc<Object>`; an alias `Shared<T> = Arc<T>` does it |
 | References that Rust gives (`&T`, `&mut T`, `&mut V` of a map) | works, tied to the owner |
-| Types that borrow (`Match<'h>`, `Drain`, guards) | works. Not: a type without a size (`&Slice<K, V>`) |
+| Types that borrow (`Match<'h>`, `Drain`, guards) | works. A type without a size has no values of its own: what leads to it does, under a name (`pub type Part<'a, T> = &'a Slice<T>`) |
 | Iterators | works in `for`. Not: adapters with closures that stay in the type |
 | Closures for the time of a call | works, also with values of a type parameter, and closures that fail |
 | Closures that Rust keeps | works: a state and a function. Not: `Copy`, one type parameter for two closures |
@@ -272,12 +290,15 @@ The table of kinds and positions is in [bridge.md](bridge.md#where-each-kind-can
 
 ## Limits by design
 
-- One bridge crate for each Blood package, and only the package that is built can have one: a package that is used as a dependency cannot bring its own Rust library.
+- Only the packages of the project that is built can have Rust crates, by `crates` or by a bridge (`dir`, one for each package): a package that is used as a dependency cannot bring its own.
+- An import: one version of each crate for the whole project, and one `profile`. The `exact` numbers that one crate asks for are made for all of them.
+- An import leaves out `async` functions, constants, macros and statics, what is `#[doc(hidden)]` or begins with `__`, what needs a type of a crate that is not in the list (the reason says which to add), and a form of a type of std that has no name, as `Arc<K>`.
+- An import needs Linux on x86-64 and rustup with nightly-2026-02-03. A folder with a `Cargo.toml` beside `package.blood` cannot name crates.
 - An object is released by hand, also a `T.Mut` that a builder's setter returns: `builder.unicode(true).release()`.
 - `a.eq(b)`, not `a == b`: traits in Blood are pure, and a call into Rust is not.
 - About 250 Blood tasks can wait in calls at the same time (`max(256, 16 x processors)` threads). Started operations have no such limit.
 - A trap inside a closure that Rust calls ends the program. So does a stack overflow in Rust.
-- A library in which something asks for the `TypeId` of a type parameter, or keeps code that makes one (`async_trait`, `erased_serde`, a rayon closure that reads a `T`), is refused as a whole. Only for values that are kept as `dyn Any` is there a mark, `blood::keeps_any`.
+- A library in which something asks for the `TypeId` of a type parameter, or keeps code that makes one (`async_trait`, `erased_serde`, a rayon closure that reads a `T`), is refused as a whole if it is a bridge's; an import leaves out the functions that lead there. Only for values that are kept as `dyn Any` is there a mark, `blood::keeps_any`.
 - A generic function is compiled for each combination of sizes: `(3 + exact numbers)^parameters` times. Four parameters would be expensive.
 - `T: Copy` of more than 64 bytes traps at its first use, not when it is compiled.
 - A straight chain of more than 64 types, each in the next, is refused. A ring of types, as in a syntax tree, is not.
@@ -303,6 +324,7 @@ Add new ones at the end of the table, with the smallest program that shows it. "
 | 25 | std | Blood's handler for SIGSEGV, SIGILL and SIGFPE raises the signal again to end the program by it, and relies on `SA_RESETHAND` for that. If a library has put its own handler before it that passes the signal on, as wasmtime does, the handler gets the signal a second time and ends the program with `exit 139` instead. The report is complete. `wasmtime/src/ends_tests.blood` has it | none needed. `signal(signo, SIG_DFL)` before the `raise` in `compiler/llvm/llvm_crash_unwind.blood` would do | 2027-01-01 |
 | 26 | compiler | A type cannot use itself as the argument of a type with a bound that it derives: `pub struct Need<T: std.Show> { pub v: std.Vec<T> }`, `@derive(std.Show) pub struct Link { pub next: Need<Link> }` gives `no impl of std.Show for Link`. Start at `compiler/check/types` | none | 2027-01-01 |
 | 27 | compiler | A view chosen by `if` as an argument is refused in `lower`: `linear struct Handle { n: i64 }`, `priv fn n_of(h: Handle) -> i64 { h.n }`, `n_of(if first { a } else { b })` gives `BIR ownership rule FillOccupied` or `LinearAtExit` | `if` around the calls, or `chosen ?? b` with an `Option<view Handle>` | 2027-01-01 |
+| 29 | driver | A `Duration` of more than 292 years arrives as the longest that Blood has, without a word, as Blood counts nanoseconds in an `i64`: `pub fn forever() -> Duration { Duration::MAX }`. Five tests of `tests/imports/jiff` fail by it | a number of seconds, or the crate's own type (`jiff.SignedDuration`) | 2027-01-02 |
 
 Smaller things that are known: a closure that Rust keeps, or that gets a `mut`, costs 2.5 ns more per call than one that Rust only borrows. `None` for an object as an argument still makes a box. Arrays of values that have to be ended cannot be taken apart
 in Blood. A type parameter that the user never wrote (`T0`) appears in some messages and has to be written if the others are. A pool of eight x64 workers is shared by all sessions of a user.
@@ -331,7 +353,7 @@ in Blood. A type parameter that the user never wrote (`T0`) appears in some mess
 2. **The gaps, by what they unblock.** By tests: `ends-and-clone` (12), `lists-of-objects` (4), `equivalent` and `crate-serde` (3 each). By functions written by hand, which every next crate will need again: `other-instances`, `lists-of-objects`.
 3. **The porting loop** of [add-crate.md](add-crate.md) for the crates in the table above: port the crate's own tests, collect gaps, build, judge, again. tokio has over 1,500 tests: split it by file.
    For tokio on wasm32 begin with the five features named above.
-4. **A skill for importing a crate** that does this loop by itself and knows when to stop ("When to stop on a gap" in add-crate.md).
+4. **A skill for a bridge by hand** that does this loop by itself and knows when to stop ("When to stop on a gap" in add-crate.md).
 5. **New crates** after that.
 
 Larger changes that the same review proposes, none of them urgent: only the driver decides what crosses (the renderer now drops nothing in the matrix, but 42 places still can); facts of a type computed once; closures share the code of parameters and results; one way for serde instead of two.
@@ -356,6 +378,7 @@ An open question of naming: `visible` and `expose` differ in whether a method th
 | `just test`, `just full` | parts of the gates: our own suites on strict x64 and the refused uses; also with LLVM, and the plugin | |
 | `just refused` | only the uses that must be refused | 16 s |
 | `just port indexmap` / `full` | the suite of one crate, strict x64 or all three modes: bridge, tests, pending tests, ratchet. In no local gate; each pull request runs all | 29 s / 40 s |
+| `just import url` | the tests of a crate that is imported as it is, and its ratchet. In no gate | not measured |
 | `just example borrowing`, `just examples` | builds, tests and runs one project of `examples/`, with what it must refuse and what it prints; the names of all. `accept` at the end writes the compiler's messages and the program's output into its `expected/` anew. In no local gate; each pull request runs all | 1 to 3 s, 35 s the first time on a busy machine |
 | `just site` | builds the website twice, compares the two, and tests it in Firefox. In no local gate; each pull request runs it and keeps the site for 7 days as the artifact `site` | 1 to 2 min, 3 min from nothing on 4 busy cores |
 | `just port-wasm indexmap`, `just ports` | the same suite on wasm32; the names of all | |

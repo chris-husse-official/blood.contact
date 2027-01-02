@@ -1,0 +1,8 @@
+// missing: generics.rust_type
+namespace image_tests.imageops
+
+test "imageops::tests::test_fast_blur_1_channels" { provide { image.Rust } {
+    let img = image.GrayImage.new(50, 50)
+    defer img.release()
+    image.imageops.fast_blur(img, 1.0).release()
+} }

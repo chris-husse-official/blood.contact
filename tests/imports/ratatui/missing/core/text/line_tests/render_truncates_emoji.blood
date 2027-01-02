@@ -1,0 +1,24 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.core.text
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::render_truncates_emoji" { provide { ratatui.Rust } {
+    for (alignment, buf_width, expected) in [
+        (ratatui.layout.HorizontalAlignment.Left, 4u16, "1234"),
+        (ratatui.layout.HorizontalAlignment.Left, 5u16, "1234 "),
+        (ratatui.layout.HorizontalAlignment.Left, 6u16, "1234🦀"),
+        (ratatui.layout.HorizontalAlignment.Left, 7u16, "1234🦀7"),
+        (ratatui.layout.HorizontalAlignment.Right, 4u16, "7890"),
+        (ratatui.layout.HorizontalAlignment.Right, 5u16, " 7890"),
+        (ratatui.layout.HorizontalAlignment.Right, 6u16, "🦀7890"),
+        (ratatui.layout.HorizontalAlignment.Right, 7u16, "4🦀7890"),
+    ] {
+        let line = ratatui.prelude.Line.from_str("1234🦀7890").alignment(alignment)
+        let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, buf_width, 1))
+        defer buf.release()
+        line.render(buf.area(), mut buf)
+        let wanted = line_buffer([expected])
+        defer wanted.release()
+        assert buf.eq(wanted)
+    }
+} }

@@ -1,0 +1,11 @@
+// missing: serde.object
+namespace jiff_tests
+
+test "src/../COMPARE.md - _documentation::comparison (line 325)" { provide { jiff.Rust, serde_json.Rust } {
+    let span = jiff_tests.span().years(5).months(2).days(1).hours(20)
+    let assert .Ok(json) = serde_json.to_string_pretty(span)
+    assert json == "\"P5Y2M1DT20H\""
+
+    let assert .Ok(got) = serde_json.from_str<jiff.Span>(json)
+    assert got.eq(span.fieldwise())
+} }

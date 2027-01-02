@@ -1,0 +1,10 @@
+// missing: lifetime.impl_for_some
+namespace ratatui_tests.core.buffer
+
+// Differs: the tuple for a `Position` is converted with `From`.
+test "ratatui-core/src/buffer/buffer.rs - buffer::buffer::Buffer::index (line 526)" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 10))
+    defer buf.release()
+    let _ = buf.index(ratatui.layout.Position.from_u16_u16((0, 0)))
+    let _ = buf.index(ratatui.layout.Position.new(0, 0))
+} }

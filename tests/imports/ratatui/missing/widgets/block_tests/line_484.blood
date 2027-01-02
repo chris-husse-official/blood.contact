@@ -1,0 +1,11 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/block.rs - block::Block<'a>::title_position (line 484)" { provide { ratatui.Rust } {
+    ratatui.widgets.Block.bordered()
+        .title_position(.Bottom)
+        .title(ratatui.prelude.Line.from_str("foo")) // will be at the bottom
+        .title_top(ratatui.prelude.Line.from_str("top")) // will be at the top
+        .title(ratatui.prelude.Line.from_str("bar")) // will be at the bottom
+        .release()
+} }

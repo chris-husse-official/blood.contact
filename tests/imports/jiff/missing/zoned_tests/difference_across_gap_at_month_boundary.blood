@@ -1,0 +1,19 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "zoned::tests::difference_across_gap_at_month_boundary" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let end = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-04-02T03:00-07[America/Vancouver]"))?
+    defer end.release()
+    for (minute, minutes) in [(0i8, 0i64), (15, 15)] {
+        let start = jiff_tests.ok(jiff.civil.date(2000, 5, 2).at(2, minute, 0, 0).in_tz("America/Vancouver"))?
+        defer start.release()
+        let expected = jiff_tests.span().days(29).hours(23).minutes(minutes)
+        let span_start = jiff_tests.ok(start.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(end).largest(.Month)))?
+        assert span_start.eq(expected.neg().fieldwise())
+        assert jiff_tests.ok(start.since(jiff.ZonedDateTimeDifference.from_zoned_date_time(end).largest(.Month)))?.eq(expected.fieldwise())
+        let back_start = jiff_tests.ok(start.checked_add(jiff.ZonedDateTimeArithmetic.from_span(span_start)))?
+        defer back_start.release()
+        assert back_start.eq(end)
+    }
+} }

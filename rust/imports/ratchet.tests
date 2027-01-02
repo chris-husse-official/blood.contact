@@ -1,0 +1,20 @@
+# Every test that has passed here. `just port` adds to it, and fails if one of them is gone. Only an owner takes a line out.
+a cell of texts
+a container ends its objects once
+a crate that another package names as well
+a feature that only this package asks for
+a map with numbers as keys
+a map with texts as keys
+a name for one form of a type
+a type of Rust's standard library
+a type with the name of what Blood makes for a lent value
+an enum in a module
+an enum that may get more variants
+an item is at its shortest path, and at the first of two
+an object of one crate for a function of another
+an object that comes back
+numbers that are Rust's own
+one name at the top and in a module
+one name in two modules
+what is required is there
+what stands beside items that are left out

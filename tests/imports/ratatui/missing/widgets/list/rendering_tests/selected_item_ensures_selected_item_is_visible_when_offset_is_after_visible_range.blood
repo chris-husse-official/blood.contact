@@ -1,0 +1,22 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets.list
+
+// Differs: the methods `selected` and `offset` for the fields. `Buffer::with_lines` is `list_lines`, which sets each line with `set_line`.
+test "ratatui_widgets::list::rendering::tests::selected_item_ensures_selected_item_is_visible_when_offset_is_after_visible_range" { provide { ratatui.Rust } {
+    let items = ["Item 0", "Item 1", "Item 2", "Item 3", "Item 4", "Item 5", "Item 6"]
+    let list = ratatui.widgets.List.new(items).highlight_symbol(">>")
+    // Set the initial visible range to items 3, 4, and 5
+    let state = ratatui.widgets.ListState.default().with_selected(.Some(6)).with_offset(3)
+    let buffer = rendering_stateful(move list, mut state, 10, 3)
+    defer buffer.release()
+
+    let expected = ratatui_tests.widgets.list_lines([
+        "  Item 4  ",
+        "  Item 5  ",
+        ">>Item 6  ",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+    assert state.selected() == .Some(6)
+    std.test.assert_msg(state.offset() == 4, "did not scroll the selected item into view")
+} }

@@ -1,0 +1,17 @@
+// missing: generics.rust_type
+namespace ratatui_tests.core.terminal
+
+// Differs: `assert_buffer` with the lines as a buffer, which is all that `assert_buffer_lines` does.
+test "ratatui_core::terminal::buffers::tests::clear_fixed_respects_non_full_width_viewport" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.with_lines(["before 1  ", "viewport 1", "viewport 2", "after 1   "])
+    backend.set_cursor_position(ratatui.layout.Position { x: 3, y: 0 })?
+    let terminal = ratatui.Terminal.with_options(move backend, ratatui.TerminalOptions { viewport: .Fixed(ratatui.layout.Rect.new(1, 1, 3, 2)) })?
+    defer terminal.release()
+
+    terminal.clear()?
+
+    let expected = ratatui_tests.term_lines(["before 1  ", "v   port 1", "v   port 2", "after 1   "])
+    defer expected.release()
+    terminal.backend().assert_buffer(expected)
+    assert terminal.backend().cursor_position() == ratatui.layout.Position { x: 3, y: 0 }
+} }

@@ -1,0 +1,12 @@
+// missing: trait.for_std_type
+namespace jiff_tests
+
+test "src/signed_duration.rs - signed_duration::Duration (line 2592)" { provide { jiff.Rust } {
+    let sdur = jiff.SignedDuration.new(5, 123_000_000)
+    assert jiff_tests.ok(sdur.try_into_duration())? == std.time.nanos(5_123_000_000)
+
+    // Some failure cases:
+    assert jiff_tests.err(jiff.SignedDuration.new(-5, 0).try_into_duration())?.len() > 0
+    assert jiff_tests.err(jiff.SignedDuration.new(-5, -1).try_into_duration())?.len() > 0
+    assert jiff_tests.err(jiff.SignedDuration.new(0, -1).try_into_duration())?.len() > 0
+} }

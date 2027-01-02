@@ -1,0 +1,32 @@
+// missing: type.std.rc.value
+namespace ratatui_tests.core.layout
+
+test "ratatui_core::layout::layout::tests::split::constraint_specification_tests_for_priority" { provide { ratatui.Rust } {
+    let cases: Vec<(Vec<(u16, u16)>, Vec<ratatui.layout.Constraint>)> = [
+        ([(0, 25), (25, 75)], [.Length(25), .Length(25)]), // a
+        ([(0, 25), (25, 75)], [.Length(25), .Percentage(25)]), // b
+        ([(0, 75), (75, 25)], [.Percentage(25), .Length(25)]), // c
+        ([(0, 75), (75, 25)], [.Min(25), .Percentage(25)]), // d
+        ([(0, 25), (25, 75)], [.Percentage(25), .Min(25)]), // e
+        ([(0, 25), (25, 75)], [.Min(25), .Percentage(100)]), // f
+        ([(0, 75), (75, 25)], [.Percentage(100), .Min(25)]), // g
+        ([(0, 25), (25, 75)], [.Max(75), .Percentage(75)]), // h
+        ([(0, 75), (75, 25)], [.Percentage(75), .Max(75)]), // i
+        ([(0, 25), (25, 75)], [.Max(25), .Percentage(25)]), // j
+        ([(0, 75), (75, 25)], [.Percentage(25), .Max(25)]), // k
+        ([(0, 25), (25, 75)], [.Length(25), .Ratio(1, 4)]), // l
+        ([(0, 75), (75, 25)], [.Ratio(1, 4), .Length(25)]), // m
+        ([(0, 25), (25, 75)], [.Percentage(25), .Ratio(1, 4)]), // n
+        ([(0, 75), (75, 25)], [.Ratio(1, 4), .Percentage(25)]), // o
+        ([(0, 25), (25, 75)], [.Ratio(1, 4), .Fill(25)]), // p
+        ([(0, 75), (75, 25)], [.Fill(25), .Ratio(1, 4)]), // q
+    ]
+    for (expected, constraints) in cases {
+        let rect = ratatui.layout.Rect.new(0, 0, 100, 1)
+        let layout = ratatui.layout.Layout.horizontal(constraints).flex(.Legacy)
+        defer layout.release()
+        let areas = layout.split(rect)
+        defer areas.release()
+        assert layout_places(areas.as_ref()) == expected
+    }
+} }

@@ -1,0 +1,12 @@
+// missing: generics.rust_type
+namespace image_tests.imageops
+
+test "imageops::sample::tests::issue_2340_refl" { provide { image.Rust } {
+    // Tests the swapped coordinate version of `issue_2340`.
+    let assert .Some(empty) = image.GrayImage.from_raw(0, 2147483648, [])
+    defer empty.release()
+    let result = image.imageops.resize(empty, 1, 1, .Lanczos3)
+    assert result.into_raw().all({ c => c == 0 })
+    let result = image.imageops.resize(empty, 256, 256, .Lanczos3)
+    assert result.into_raw().all({ c => c == 0 })
+} }

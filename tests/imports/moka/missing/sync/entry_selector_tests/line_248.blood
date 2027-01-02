@@ -1,0 +1,32 @@
+// missing: generics.rust_type
+namespace moka_tests.sync
+
+test "src/sync/entry_selector.rs - sync::entry_selector::OwnedKeyEntrySelector<'a,K,V,S>::and_upsert_with (line 248)" { provide { moka.Rust } {
+    let cache = moka.sync.Cache.new<str, u64>(100)
+    defer cache.release()
+    let key = "key1"
+
+    let entry = cache.entry(key.clone()).and_upsert_with({ move maybe_entry =>
+        if move maybe_entry is .Some(entry) {
+            std.u64.saturating_add(entry.into_value(), 1) // Update
+        } else {
+            1 // Insert
+        }
+    })
+    // It was not an update.
+    assert !entry.is_old_value_replaced()
+    assert entry.key() == key
+    assert entry.into_value() == 1
+
+    let again = cache.entry(key.clone()).and_upsert_with({ move maybe_entry =>
+        if move maybe_entry is .Some(entry) {
+            std.u64.saturating_add(entry.into_value(), 1) // Update
+        } else {
+            1 // Insert
+        }
+    })
+    // It was an update.
+    assert again.is_old_value_replaced()
+    assert again.key() == key
+    assert again.into_value() == 2
+} }

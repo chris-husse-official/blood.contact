@@ -1,0 +1,13 @@
+// missing: type.object.vec.unnamed
+namespace ratatui_tests.core.buffer
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line.
+test "ratatui_core::buffer::buffer::tests::merge_diff_idempotent" { provide { ratatui.Rust } {
+    let prev = ratatui_tests.rstyle_lines(["123"])
+    defer prev.release()
+    let next = ratatui_tests.rstyle_lines(["456"])
+    defer next.release()
+    prev.merge(next)
+    let diff = prev.diff(next)
+    assert diff.len() == 0
+} }

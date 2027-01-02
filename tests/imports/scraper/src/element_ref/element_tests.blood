@@ -1,0 +1,68 @@
+namespace scraper_tests.element_ref
+
+test "element_ref::element::tests::test_has_id" { provide { scraper.Rust } {
+    let fragment = scraper.Html.parse_fragment("<p id='link_id_456'>hey there</p>")
+    defer fragment.release()
+    let sel = scraper.Selector.parse("p")?
+    defer sel.release()
+
+    let found = fragment.select(sel)
+    defer found.release()
+    let assert .Some(element) = found.next()
+    let id = scraper.selector.CssLocalName.from("link_id_456")
+    defer id.release()
+    assert element.has_id(id, .CaseSensitive)
+
+    let fragment = scraper.Html.parse_fragment("<p>hey there</p>")
+    defer fragment.release()
+    let found = fragment.select(sel)
+    defer found.release()
+    let assert .Some(element) = found.next()
+    let id = scraper.selector.CssLocalName.from("any_link_id")
+    defer id.release()
+    assert !element.has_id(id, .CaseSensitive)
+} }
+
+test "element_ref::element::tests::test_is_link" { provide { scraper.Rust } {
+    let fragment = scraper.Html.parse_fragment("<link href='https://www.example.com'>")
+    defer fragment.release()
+    let sel = scraper.Selector.parse("link")?
+    defer sel.release()
+    let found = fragment.select(sel)
+    defer found.release()
+    let assert .Some(element) = found.next()
+    assert element.is_link()
+
+    let fragment = scraper.Html.parse_fragment("<p>hey there</p>")
+    defer fragment.release()
+    let sel = scraper.Selector.parse("p")?
+    defer sel.release()
+    let found = fragment.select(sel)
+    defer found.release()
+    let assert .Some(element) = found.next()
+    assert !element.is_link()
+} }
+
+test "element_ref::element::tests::test_has_class" { provide { scraper.Rust } {
+    let fragment = scraper.Html.parse_fragment("<p class='my_class'>hey there</p>")
+    defer fragment.release()
+    let sel = scraper.Selector.parse("p")?
+    defer sel.release()
+    let found = fragment.select(sel)
+    defer found.release()
+    let assert .Some(element) = found.next()
+    let class = scraper.selector.CssLocalName.from("my_class")
+    defer class.release()
+    assert element.has_class(class, .CaseSensitive)
+
+    let fragment = scraper.Html.parse_fragment("<p>hey there</p>")
+    defer fragment.release()
+    let sel = scraper.Selector.parse("p")?
+    defer sel.release()
+    let found = fragment.select(sel)
+    defer found.release()
+    let assert .Some(element) = found.next()
+    let class = scraper.selector.CssLocalName.from("my_class")
+    defer class.release()
+    assert !element.has_class(class, .CaseSensitive)
+} }

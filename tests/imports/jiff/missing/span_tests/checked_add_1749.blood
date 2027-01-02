@@ -1,0 +1,14 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span::checked_add (line 1749)" { provide { jiff.Rust } {
+    // Might be 1 month or less than 1 month!
+    let dur = jiff.SignedDuration.from_hours(30 * 24)
+    // No relative datetime provided even when the span
+    // contains non-uniform units results in an error.
+    assert jiff_tests.err(jiff_tests.span().months(1).checked_add(jiff.SpanArithmetic.from_signed_duration(dur)))?.len() > 0
+    // In this case, 30 days is one month (April).
+    assert jiff_tests.ok(jiff_tests.span().months(1).checked_add(jiff.SpanArithmetic.from_signed_duration_date((dur, jiff.civil.date(2024, 3, 1)))))?.eq(jiff_tests.span().months(2).fieldwise())
+    // In this case, 30 days is less than one month (May).
+    assert jiff_tests.ok(jiff_tests.span().months(1).checked_add(jiff.SpanArithmetic.from_signed_duration_date((dur, jiff.civil.date(2024, 4, 1)))))?.eq(jiff_tests.span().months(1).days(30).fieldwise())
+} }

@@ -1,0 +1,19 @@
+// missing: impl_arg.read_write
+namespace image_tests.tests
+
+test "tests/metadata.rs - test_read_iptc_jpeg" { provide { std.sys.SystemFs, image.Rust } {
+    let expected_metadata: Vec<u8> = [
+        56u8, 66, 73, 77, 4, 4, 0, 0, 0, 0, 0, 99, 28, 2, 90, 0, 8, 66, 117, 100, 97, 112, 101, 115,
+        116, 28, 2, 101, 0, 7, 72, 117, 110, 103, 97, 114, 121, 28, 2, 25, 0, 3, 72, 118, 75, 28,
+        2, 25, 0, 4, 50, 48, 48, 54, 28, 2, 25, 0, 6, 115, 117, 109, 109, 101, 114, 28, 2, 25, 0,
+        4, 74, 117, 108, 121, 28, 2, 25, 0, 7, 104, 111, 108, 105, 100, 97, 121, 28, 2, 25, 0, 7,
+        72, 117, 110, 103, 97, 114, 121, 28, 2, 25, 0, 8, 66, 117, 100, 97, 112, 101, 115, 116, 0,
+    ]
+
+    let data = std.sys.Fs.read("data/images/jpg/iptc.jpg")?
+    let decoder = image_tests.ok(image.codecs.jpeg.JpegDecoder.new(data))?
+    defer decoder.release()
+    let metadata = image_tests.ok(decoder.iptc_metadata())?
+    assert metadata is .Some(_)
+    assert metadata is .Some(found) && found == expected_metadata
+} }

@@ -1,0 +1,6 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets.table
+
+test "ratatui-widgets/src/table/cell.rs - table::cell::Cell<'a>::style (line 161)" { provide { ratatui.Rust } {
+    ratatui.widgets.Cell.new("Cell 1").red().italic().release()
+} }

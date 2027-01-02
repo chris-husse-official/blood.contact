@@ -1,0 +1,6 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.style
+
+test "ratatui_core::style::stylize::tests::reset" { provide { ratatui.Rust } {
+    assert ratatui_tests.rstyle_same_span("hello".on_cyan().light_red().bold().underlined().reset(), ratatui.prelude.Span.styled("hello", ratatui.prelude.Style.reset()))
+} }

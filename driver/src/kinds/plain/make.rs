@@ -3,7 +3,7 @@
 
 use crate::encode::{encode as encode_any, fields};
 use crate::subset::{Crate, Plain, PlainKind, Shape, Variant};
-use crate::view::{field, key_mark, list, string, variant};
+use crate::view::{Own, field, key_mark, list, string, variant};
 
 /// A variant as a pattern or an expression, with `field(i)` for its i-th field. `Option` and the like are written so, too.
 pub fn source(variant: &Variant, field: impl Fn(usize) -> String) -> String {
@@ -23,18 +23,18 @@ pub fn encode_copied(copied: &Shape, value: &str, at: usize, slots: &mut usize) 
 }
 
 /// The type in the view.
-pub fn definition(krate: &Crate, plain: &Plain) -> String {
+pub fn definition(krate: &Crate, plain: &Plain, own: Own<'_>) -> String {
     match &plain.kind {
         PlainKind::Struct(name) => {
-            let fields = list(plain.variants[0].fields.iter().map(field));
+            let fields = list(plain.variants[0].fields.iter().map(|f| field(f, own)));
             let key = key_mark(krate, name);
-            format!(r#"{{"name": {}, "kind": "struct", "fields": {fields}{key}}}"#, string(name))
+            format!(r#"{{"name": {}, "kind": "struct", "fields": {fields}{key}}}"#, string(own.plain(name)))
         }
         PlainKind::Enum(name) => {
-            let of = |v: &Variant| variant(&v.name, list(v.fields.iter().map(field)));
+            let of = |v: &Variant| variant(&v.name, list(v.fields.iter().map(|f| field(f, own))));
             let variants = list(plain.variants.iter().map(of));
             let key = key_mark(krate, name);
-            format!(r#"{{"name": {}, "kind": "enum", "variants": {variants}{key}}}"#, string(name))
+            format!(r#"{{"name": {}, "kind": "enum", "variants": {variants}{key}}}"#, string(own.plain(name)))
         }
         PlainKind::Unit
         | PlainKind::Option

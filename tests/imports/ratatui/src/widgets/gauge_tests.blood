@@ -1,0 +1,38 @@
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::gauge::tests::gauge_invalid_percentage" { provide { std.test.TrapChild, std.os.Libc, ratatui.Rust } {
+    let said = ratatui_tests.panicked({ => ratatui.widgets.Gauge.default().percent(110).release() })?
+    assert said.contains("Percentage should be between 0 and 100 inclusively")
+} }
+
+test "ratatui_widgets::gauge::tests::gauge_invalid_ratio_upper_bound" { provide { std.test.TrapChild, std.os.Libc, ratatui.Rust } {
+    let said = ratatui_tests.panicked({ => ratatui.widgets.Gauge.default().ratio(1.1).release() })?
+    assert said.contains("Ratio should be between 0 and 1 inclusively")
+} }
+
+test "ratatui_widgets::gauge::tests::gauge_invalid_ratio_lower_bound" { provide { std.test.TrapChild, std.os.Libc, ratatui.Rust } {
+    let said = ratatui_tests.panicked({ => ratatui.widgets.Gauge.default().ratio(-0.5).release() })?
+    assert said.contains("Ratio should be between 0 and 1 inclusively")
+} }
+
+// Differs: the method `style_` for the field `style`. `Modifier::BOLD` is `list_modifier("BOLD")`, the others the same.
+test "ratatui_widgets::gauge::tests::gauge_can_be_stylized" { provide { ratatui.Rust } {
+    let gauge = ratatui.widgets.Gauge.default().black().on_white().bold().not_dim()
+    defer gauge.release()
+    assert gauge.style_().eq(ratatui.prelude.Style.default()
+        .fg(.Black)
+        .bg(.White)
+        .add_modifier(list_modifier("BOLD"))
+        .remove_modifier(list_modifier("DIM")))
+} }
+
+// Differs: the method `style_` for the field `style`. `Modifier::BOLD` is `list_modifier("BOLD")`, the others the same.
+test "ratatui_widgets::gauge::tests::line_gauge_can_be_stylized" { provide { ratatui.Rust } {
+    let gauge = ratatui.widgets.LineGauge.default().black().on_white().bold().not_dim()
+    defer gauge.release()
+    assert gauge.style_().eq(ratatui.prelude.Style.default()
+        .fg(.Black)
+        .bg(.White)
+        .add_modifier(list_modifier("BOLD"))
+        .remove_modifier(list_modifier("DIM")))
+} }

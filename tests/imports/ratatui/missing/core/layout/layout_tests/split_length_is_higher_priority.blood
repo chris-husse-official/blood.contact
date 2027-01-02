@@ -1,0 +1,32 @@
+// missing: type.std.rc.value
+namespace ratatui_tests.core.layout
+
+// Differs: Rust's ranges are pairs of their two ends.
+test "ratatui_core::layout::layout::tests::split::length_is_higher_priority" { provide { ratatui.Rust } {
+    let cases: Vec<(Vec<ratatui.layout.Constraint>, Vec<(u16, u16)>)> = [
+        ([.Min(25), .Length(25), .Max(25)], [(0, 50), (50, 75), (75, 100)]), // min_len_max
+        ([.Max(25), .Length(25), .Min(25)], [(0, 25), (25, 50), (50, 100)]), // max_len_min
+        ([.Length(33), .Length(33), .Length(33)], [(0, 33), (33, 66), (66, 100)]), // len_len_len
+        ([.Length(25), .Length(25), .Length(25)], [(0, 25), (25, 50), (50, 100)]), // len_len_len_25
+        ([.Percentage(25), .Length(25), .Ratio(1, 4)], [(0, 25), (25, 50), (50, 100)]), // perc_len_ratio
+        ([.Length(25), .Ratio(1, 4), .Percentage(25)], [(0, 25), (25, 75), (75, 100)]), // len_ratio_perc
+        ([.Ratio(1, 4), .Length(25), .Percentage(25)], [(0, 50), (50, 75), (75, 100)]), // ratio_len_perc
+        ([.Ratio(1, 4), .Percentage(25), .Length(25)], [(0, 50), (50, 75), (75, 100)]), // ratio_perc_len
+        ([.Length(100), .Length(1), .Min(20)], [(0, 80), (80, 80), (80, 100)]), // len_len_min
+        ([.Min(20), .Length(1), .Length(100)], [(0, 20), (20, 21), (21, 100)]), // min_len_len
+        ([.Fill(1), .Length(10), .Fill(1)], [(0, 45), (45, 55), (55, 100)]), // fill_len_fill
+        ([.Fill(1), .Length(10), .Fill(2)], [(0, 30), (30, 40), (40, 100)]), // fill_len_fill_2
+        ([.Fill(1), .Length(10), .Fill(4)], [(0, 18), (18, 28), (28, 100)]), // fill_len_fill_4
+        ([.Fill(1), .Length(10), .Fill(5)], [(0, 15), (15, 25), (25, 100)]), // fill_len_fill_5
+        ([.Length(25), .Length(25), .Length(25)], [(0, 25), (25, 50), (50, 100)]), // len_len_len_25
+        ([.Length(25), .Length(25), .Length(25)], [(0, 25), (25, 50), (50, 100)]), // unstable_test
+    ]
+    for (constraints, expected) in cases {
+        let rect = ratatui.layout.Rect.new(0, 0, 100, 1)
+        let layout = ratatui.layout.Layout.horizontal(constraints).flex(.Legacy)
+        defer layout.release()
+        let areas = layout.split(rect)
+        defer areas.release()
+        assert layout_ranges(areas.as_ref()) == expected
+    }
+} }

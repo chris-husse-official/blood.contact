@@ -1,0 +1,13 @@
+// missing: impl_arg.read_write
+namespace jiff_tests.fmt
+
+test "src/fmt/rfc2822.rs - fmt::rfc2822::DateTimePrinter::print_timestamp (line 1238)" {
+    provide { jiff.Rust } {
+        let timestamp = jiff_tests.ok(jiff.Timestamp.from_second(1))?
+        let printer = jiff.fmt.rfc2822.DateTimePrinter.new()
+        defer printer.release()
+        let buf = ""
+        jiff_tests.ok(printer.print_timestamp(timestamp, mut buf))?
+        assert buf == "Thu, 1 Jan 1970 00:00:01 -0000"
+    }
+}

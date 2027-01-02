@@ -1,0 +1,12 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span (line 3408)" { provide { jiff.Rust } {
+    let duration = std.time.seconds(450 * 86_401)
+    let span = jiff_tests.ok(jiff.Span.try_from_duration(duration))?
+    // We get back a simple span of just seconds:
+    assert span.fieldwise().eq_span(jiff.Span.new().seconds(450 * 86_401))
+    // But we can balance it up to bigger units:
+    let options = jiff.SpanRound.new().largest(.Year).relative(jiff.SpanRelativeTo.from_date(jiff.civil.date(2024, 1, 1)))
+    assert jiff_tests.ok(span.round(options))?.eq(jiff_tests.span().years(1).months(2).days(25).minutes(7).seconds(30).fieldwise())
+} }

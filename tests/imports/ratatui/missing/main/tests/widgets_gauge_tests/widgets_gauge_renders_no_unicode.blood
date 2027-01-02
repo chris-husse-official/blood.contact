@@ -1,0 +1,37 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+test "tests/widgets_gauge.rs - widgets_gauge_renders_no_unicode" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(40, 10))?
+    defer terminal.release()
+    terminal.draw({ mut f =>
+        let chunks = ratatui.layout.Layout.default()
+            .direction(.Vertical)
+            .margin(2)
+            .constraints([.Percentage(50), .Percentage(50)])
+            .split(f.area())
+
+        let gauge = ratatui.widgets.Gauge.default()
+            .block(ratatui.widgets.Block.bordered().title("Percentage"))
+            .percent(43)
+            .use_unicode(false)
+        f.render_widget(gauge, chunks[0])
+        let gauge = ratatui.widgets.Gauge.default()
+            .block(ratatui.widgets.Block.bordered().title("Ratio"))
+            .ratio(0.2113139343131)
+            .use_unicode(false)
+        f.render_widget(gauge, chunks[1])
+    })?.release()
+    terminal.backend().assert_buffer_lines([
+        "                                        ",
+        "                                        ",
+        "  ┌Percentage────────────────────────┐  ",
+        "  │███████████████43%                │  ",
+        "  └──────────────────────────────────┘  ",
+        "  ┌Ratio─────────────────────────────┐  ",
+        "  │███████        21%                │  ",
+        "  └──────────────────────────────────┘  ",
+        "                                        ",
+        "                                        ",
+    ])
+} }

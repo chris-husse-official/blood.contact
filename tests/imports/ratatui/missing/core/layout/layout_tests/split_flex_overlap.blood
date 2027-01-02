@@ -1,0 +1,23 @@
+// missing: type.std.rc.value
+namespace ratatui_tests.core.layout
+
+test "ratatui_core::layout::layout::tests::split::flex_overlap" { provide { ratatui.Rust } {
+    let cases: Vec<(Vec<(u16, u16)>, Vec<ratatui.layout.Constraint>, ratatui.layout.Flex, i16)> = [
+        ([(0, 20), (20, 20), (40, 20)], [.Length(20), .Length(20), .Length(20)], .Start, 0), // length_overlap1
+        ([(0, 20), (19, 20), (38, 20)], [.Length(20), .Length(20), .Length(20)], .Start, -1), // length_overlap2
+        ([(21, 20), (40, 20), (59, 20)], [.Length(20), .Length(20), .Length(20)], .Center, -1), // length_overlap3
+        ([(42, 20), (61, 20), (80, 20)], [.Length(20), .Length(20), .Length(20)], .End, -1), // length_overlap4
+        ([(0, 20), (19, 20), (38, 62)], [.Length(20), .Length(20), .Length(20)], .Legacy, -1), // length_overlap5
+        ([(0, 20), (40, 20), (80, 20)], [.Length(20), .Length(20), .Length(20)], .SpaceBetween, -1), // length_overlap6
+        ([(10, 20), (40, 20), (70, 20)], [.Length(20), .Length(20), .Length(20)], .SpaceEvenly, -1), // length_overlap7
+        ([(7, 20), (40, 20), (73, 20)], [.Length(20), .Length(20), .Length(20)], .SpaceAround, -1), // length_overlap7
+    ]
+    for (expected, constraints, flex, spacing) in cases {
+        let rect = ratatui.layout.Rect.new(0, 0, 100, 1)
+        let layout = ratatui.layout.Layout.horizontal(constraints).flex(flex).spacing(ratatui.layout.Spacing.from_i16(spacing))
+        defer layout.release()
+        let areas = layout.split(rect)
+        defer areas.release()
+        assert layout_places(areas.as_ref()) == expected
+    }
+} }

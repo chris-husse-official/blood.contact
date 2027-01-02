@@ -1,0 +1,20 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `Span.raw(x)` for `Span::from(x)`.
+test "tests/widgets_chart.rs - widgets_chart_can_have_empty_datasets" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(100, 100))?
+    defer terminal.release()
+    terminal.draw({ mut f =>
+        let datasets = [ratatui.widgets.Dataset.default().data([]).graph_type(.Line)]
+        let chart = ratatui.widgets.Chart.new(datasets)
+            .block(ratatui.widgets.Block.bordered().title("Empty Dataset With Line"))
+            .x_axis(ratatui.widgets.Axis.default()
+                .bounds([0.0, 0.0])
+                .labels([ratatui.prelude.Span.raw("0.0"), ratatui.prelude.Span.raw("1.0")]))
+            .y_axis(ratatui.widgets.Axis.default()
+                .bounds([0.0, 1.0])
+                .labels([ratatui.prelude.Span.raw("0.0"), ratatui.prelude.Span.raw("1.0")]))
+        f.render_widget(chart, ratatui.layout.Rect { x: 0, y: 0, width: 100, height: 100 })
+    })?.release()
+} }

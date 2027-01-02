@@ -1,0 +1,16 @@
+// missing: lifetime.impl_for_some
+namespace ratatui_tests.core.buffer
+
+// Differs: the tuple for a `Position` is converted with `From`.
+test "ratatui_core::buffer::buffer::tests::index_mut_out_of_bounds_panics" { provide { std.test.TrapChild, std.os.Libc, ratatui.Rust } {
+    let cases: Vec<(u16, u16)> = [(9, 10), (10, 9), (20, 10), (10, 20)]
+    for (x, y) in cases {
+        assert ratatui_tests.panicked({ =>
+            let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(10, 10, 10, 10))
+            defer buf.release()
+            let cell = buf.index_mut(ratatui.layout.Position.from_u16_u16((x, y)))
+            cell.set_symbol("A").release()
+            cell.release()
+        })?.contains("index outside of buffer: the area is Rect { x: 10, y: 10, width: 10, height: 10 } but index is")
+    }
+} }

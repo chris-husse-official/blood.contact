@@ -1,0 +1,13 @@
+// missing: impl_arg.iterator.into
+namespace ratatui_tests.widgets
+
+priv fn sparkline_ui_183(mut frame: ratatui.Frame) needs { ratatui.Rust } {
+    let area = ratatui.layout.Rect.default()
+    let data: Vec<Option<u64>> = [.Some(1), .None, .Some(3)]
+    let sparkline = ratatui.widgets.Sparkline.default().data(data)
+    frame.render_widget(sparkline, area)
+}
+
+test "ratatui-widgets/src/sparkline.rs - sparkline::Sparkline<'a>::data (line 183)" { provide { ratatui.Rust } {
+    // The example only declares `ui`, and never calls it.
+} }

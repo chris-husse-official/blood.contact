@@ -1,0 +1,7 @@
+// missing: type.struct.generic.public
+namespace image_tests
+
+test "color::tests::test_map_with_alpha_rgba" { provide { image.Rust } {
+    let rgba = image.Rgba { f0: [0, 0, 0, 0] }.map_with_alpha({ s => s }, { _ => 0xFF })
+    assert rgba == image.Rgba { f0: [0, 0, 0, 0xFF] }
+} }

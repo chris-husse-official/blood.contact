@@ -1,0 +1,18 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tz
+
+// Differs: `from_zoned_date_time(..).largest(.Year)` stands for the tuple `(Unit::Year, &next_at)`, and `to_friendly` for the format `{:#}`.
+test "src/tz/timezone.rs - tz::timezone::TimeZone::following (line 1571)" {
+    provide { jiff.Rust } {
+        let now = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-12-31 18:25-05[America/New_York]"))?
+        defer now.release()
+        let transitions = now.time_zone().following(now.timestamp())
+        defer transitions.release()
+        let assert .Some(trans) = transitions.next()
+        defer trans.release()
+        let next_at = trans.timestamp().to_zoned_datetime(now.time_zone().duplicate())
+        defer next_at.release()
+        let span = jiff_tests.ok(now.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(next_at).largest(.Year)))?
+        assert span.to_friendly() == "2mo 8d 7h 35m"
+    }
+}

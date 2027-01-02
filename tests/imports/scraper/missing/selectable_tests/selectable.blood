@@ -1,0 +1,22 @@
+// missing: trait.whole
+namespace scraper_tests
+
+priv fn text_of_first_match<S: scraper.selectable.Selectable>(selectable: S, selector: scraper.Selector) -> Option<str> needs { scraper.Rust } {
+    let found = selectable.select(selector)
+    defer found.release()
+    match found.next() {
+        .Some(element) => {
+            let parts = element.text()
+            defer parts.release()
+            let text = ""
+            while parts.next() is .Some(part) { text.push(part) }
+            .Some(text)
+        }
+        .None => .None
+    }
+}
+
+// Rust's example doesn't call its function either.
+test "src/selectable.rs - selectable::Selectable (line 13)" { provide { scraper.Rust } {
+    let _ = 0u64
+} }

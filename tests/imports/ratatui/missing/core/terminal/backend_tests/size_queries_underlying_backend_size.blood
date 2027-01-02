@@ -1,0 +1,10 @@
+// missing: generics.rust_type
+namespace ratatui_tests.core.terminal
+
+test "ratatui_core::terminal::backend::tests::size_queries_underlying_backend_size" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(3, 2)
+    backend.resize(4, 3)
+    let terminal = ratatui.Terminal.new(move backend)?
+    defer terminal.release()
+    assert terminal.size()? == ratatui.layout.Size.new(4, 3)
+} }

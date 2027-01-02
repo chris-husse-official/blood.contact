@@ -1,0 +1,319 @@
+/// The tests of `src/span.rs`.
+namespace jiff_tests
+
+test "span::tests::from_str" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff.Span.from_str("1 day"))?.to_string() == "P1D"
+    assert jiff_tests.ok(jiff.Span.from_str("+1 day"))?.to_string() == "P1D"
+    assert jiff_tests.ok(jiff.Span.from_str("-1 day"))?.to_string() == "-P1D"
+    assert jiff_tests.ok(jiff.Span.from_str("P1d"))?.to_string() == "P1D"
+    assert jiff_tests.ok(jiff.Span.from_str("+P1d"))?.to_string() == "P1D"
+    assert jiff_tests.ok(jiff.Span.from_str("-P1d"))?.to_string() == "-P1D"
+
+    assert jiff_tests.err(jiff.Span.from_str(""))? == r#"an empty string is not a valid duration in either the ISO 8601 format or Jiff's "friendly" format"#
+    assert jiff_tests.err(jiff.Span.from_str("+"))? == r#"found nothing after sign `+`, which is not a valid duration in either the ISO 8601 format or Jiff's "friendly" format"#
+    assert jiff_tests.err(jiff.Span.from_str("-"))? == r#"found nothing after sign `-`, which is not a valid duration in either the ISO 8601 format or Jiff's "friendly" format"#
+} }
+
+// Differs: the text is written here, which Rust lets the crate `humantime` make of 411 days and 123456789 ns, and asserts to be this one.
+test "span::tests::humantime_compatibility_parse" { provide { jiff.Rust } {
+    let formatted = "1year 1month 15days 7h 26m 24s 123ms 456us 789ns"
+    let expected = jiff_tests.span().years(1).months(1).days(15).hours(7).minutes(26).seconds(24).milliseconds(123).microseconds(456).nanoseconds(789)
+    assert jiff_tests.ok(jiff.Span.from_str(formatted))?.fieldwise().eq(expected.fieldwise())
+} }
+
+test "span::tests::since_balances_exact_calendar_rounding_endpoint" { provide { jiff.Rust } {
+    let start = jiff.civil.date(2024, 2, 29)
+    let end = jiff.civil.date(2025, 2, 28)
+    let options = jiff.civil.DateDifference.new(end).largest(.Year).smallest(.Month)
+    assert jiff_tests.ok(start.since(options))?.fieldwise().eq(jiff_tests.span().years(1).neg().fieldwise())
+
+    let of_times = jiff.civil.DateTimeDifference.new(end.at(0, 0, 0, 0)).largest(.Year).smallest(.Month)
+    assert jiff_tests.ok(start.at(0, 0, 0, 0).since(of_times))?.fieldwise().eq(jiff_tests.span().years(1).neg().fieldwise())
+} }
+
+// Differs: the dates 9999-12-31 and -9999-01-01 stand for the constants `Date::MAX` and `Date::MIN`.
+test "span::tests::since_rounds_at_civil_limits" { provide { jiff.Rust } {
+    for (start, end, sign) in [
+        (jiff.civil.date(9999, 12, 1), jiff.civil.date(9999, 12, 31), -1i64),
+        (jiff.civil.date(-9999, 1, 31), jiff.civil.date(-9999, 1, 1), 1i64),
+    ] {
+        let options = jiff.civil.DateDifference.new(end).smallest(.Week)
+        assert jiff_tests.ok(start.since(options))?.fieldwise().eq(jiff_tests.span().weeks(sign * 4).fieldwise())
+
+        let start_time = start.at(0, 0, 0, 0)
+        let end_time = end.at(0, 0, 0, 0)
+        let seconds = jiff.civil.DateTimeDifference.new(end_time).smallest(.Second)
+        assert jiff_tests.ok(start_time.since(seconds))?.fieldwise().eq(jiff_tests.span().days(sign * 30).fieldwise())
+
+        let years = jiff.civil.DateTimeDifference.new(end_time).smallest(.Year)
+        assert jiff_tests.ok(start_time.since(years))?.fieldwise().eq(jiff.Span.new().fieldwise())
+    }
+} }
+
+test "src/span.rs - span::SignedDuration (line 3459)" { provide { jiff.Rust } {
+    let sp = jiff.Span.new()
+        .hours(175_307_616)
+        .minutes(10_518_456_960)
+        .seconds(631_107_417_600)
+        .milliseconds(631_107_417_600_000)
+        .microseconds(631_107_417_600_000_000)
+        .nanoseconds(9_223_372_036_854_775_807)
+    let duration = jiff_tests.ok(jiff.SignedDuration.try_from_span(sp))?
+    assert duration.eq(jiff.SignedDuration.new(3_164_760_460_036, 854_775_807))
+} }
+
+test "src/span.rs - span::Span (line 102)" { provide { jiff.Rust } {
+    let a = jiff.Span.new().days(5).neg()
+    assert a.to_string() == "-P5D"
+
+    let b = jiff.Span.new().days(5).negate()
+    assert b.to_string() == "-P5D"
+
+    let c = jiff.Span.new().days(-5)
+    assert c.to_string() == "-P5D"
+
+    let d = jiff.Span.new().days(-5).negate().neg()
+    assert d.to_string() == "-P5D"
+
+    let e = jiff_tests.span().days(5).neg()
+    assert e.to_string() == "-P5D"
+
+    let f = jiff_tests.span().days(-5)
+    assert f.to_string() == "-P5D"
+
+    let g = (jiff_tests.span().days(5)).neg()
+    assert g.to_string() == "-P5D"
+} }
+
+test "src/span.rs - span::Span (line 130)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().days(5).hours(10).minutes(1).neg()
+    assert span.get_days() == -5
+    assert span.get_hours() == -10
+    assert span.get_minutes() == -1
+} }
+
+test "src/span.rs - span::Span (line 142)" { provide { jiff.Rust } {
+    // It's the same thing.
+    let a = jiff_tests.span().days(-5).hours(-10).minutes(-1)
+    assert a.get_days() == -5
+    assert a.get_hours() == -10
+    assert a.get_minutes() == -1
+
+    // Still the same. All negative.
+    let b = jiff_tests.span().days(5).hours(-10).minutes(1)
+    assert b.get_days() == -5
+    assert b.get_hours() == -10
+    assert b.get_minutes() == -1
+
+    // But this is not! The negation applies to the entire span, which was already negative.
+    let c = jiff_tests.span().days(5).hours(-10).minutes(-1).neg()
+    assert c.get_days() == 5
+    assert c.get_hours() == 10
+    assert c.get_minutes() == 1
+} }
+
+test "src/span.rs - span::Span (line 170)" { provide { jiff.Rust } {
+    let span = jiff.Span.new().days(5).hours(10).minutes(1).negate().abs()
+    assert span.get_days() == 5
+    assert span.get_hours() == 10
+    assert span.get_minutes() == 1
+} }
+
+test "src/span.rs - span::Span (line 211)" { provide { jiff.Rust } {
+    for (text, span) in [
+        // ISO 8601
+        ("P40D", jiff_tests.span().days(40)),
+        ("P1y1d", jiff_tests.span().years(1).days(1)),
+        ("P3dT4h59m", jiff_tests.span().days(3).hours(4).minutes(59)),
+        ("PT2H30M", jiff_tests.span().hours(2).minutes(30)),
+        ("P1m", jiff_tests.span().months(1)),
+        ("P1w", jiff_tests.span().weeks(1)),
+        ("P1w4d", jiff_tests.span().weeks(1).days(4)),
+        ("PT1m", jiff_tests.span().minutes(1)),
+        ("PT0.0021s", jiff_tests.span().milliseconds(2).microseconds(100)),
+        ("PT0s", jiff_tests.span().seconds(0)),
+        ("P0d", jiff_tests.span().seconds(0)),
+        ("P1y1m1dT1h1m1.1s", jiff_tests.span().years(1).months(1).days(1).hours(1).minutes(1).seconds(1).milliseconds(100)),
+        // Jiff's "friendly" format
+        ("40d", jiff_tests.span().days(40)),
+        ("40 days", jiff_tests.span().days(40)),
+        ("1y1d", jiff_tests.span().years(1).days(1)),
+        ("1yr 1d", jiff_tests.span().years(1).days(1)),
+        ("3d4h59m", jiff_tests.span().days(3).hours(4).minutes(59)),
+        ("3 days, 4 hours, 59 minutes", jiff_tests.span().days(3).hours(4).minutes(59)),
+        ("3d 4h 59m", jiff_tests.span().days(3).hours(4).minutes(59)),
+        ("2h30m", jiff_tests.span().hours(2).minutes(30)),
+        ("2h 30m", jiff_tests.span().hours(2).minutes(30)),
+        ("1mo", jiff_tests.span().months(1)),
+        ("1w", jiff_tests.span().weeks(1)),
+        ("1 week", jiff_tests.span().weeks(1)),
+        ("1w4d", jiff_tests.span().weeks(1).days(4)),
+        ("1 wk 4 days", jiff_tests.span().weeks(1).days(4)),
+        ("1m", jiff_tests.span().minutes(1)),
+        ("0.0021s", jiff_tests.span().milliseconds(2).microseconds(100)),
+        ("0s", jiff_tests.span().seconds(0)),
+        ("0d", jiff_tests.span().seconds(0)),
+        ("0 days", jiff_tests.span().seconds(0)),
+        ("1y1mo1d1h1m1.1s", jiff_tests.span().years(1).months(1).days(1).hours(1).minutes(1).seconds(1).milliseconds(100)),
+        ("1yr 1mo 1day 1hr 1min 1.1sec", jiff_tests.span().years(1).months(1).days(1).hours(1).minutes(1).seconds(1).milliseconds(100)),
+        ("1 year, 1 month, 1 day, 1 hour, 1 minute 1.1 seconds", jiff_tests.span().years(1).months(1).days(1).hours(1).minutes(1).seconds(1).milliseconds(100)),
+        ("1 year, 1 month, 1 day, 01:01:01.1", jiff_tests.span().years(1).months(1).days(1).hours(1).minutes(1).seconds(1).milliseconds(100)),
+    ] {
+        let parsed = jiff_tests.ok(jiff.Span.from_str(text))?
+        std.test.assert_msg(span.fieldwise().eq(parsed.fieldwise()), "result of parsing $text")
+    }
+} }
+
+test "src/span.rs - span::Span (line 310)" { provide { jiff.Rust } {
+    assert jiff_tests.span().hours(1).fieldwise().ne_span_fieldwise(jiff_tests.span().minutes(60).fieldwise())
+    // These also work since you only need one fieldwise span to do a compare:
+    assert jiff_tests.span().hours(1).ne(jiff_tests.span().minutes(60).fieldwise())
+    assert jiff_tests.span().hours(1).fieldwise().ne_span(jiff_tests.span().minutes(60))
+} }
+
+test "src/span.rs - span::Span (line 3386)" { provide { jiff.Rust } {
+    let duration = std.time.nanos(86_400_123_456_789)
+    let span = jiff_tests.ok(jiff.Span.try_from_duration(duration))?
+    // A duration-to-span conversion always results in a span with
+    // non-zero units no bigger than seconds.
+    assert span.fieldwise().eq_span(jiff_tests.span().seconds(86_400).milliseconds(123).microseconds(456).nanoseconds(789))
+} }
+
+test "src/span.rs - span::Span (line 3499)" { provide { jiff.Rust } {
+    let duration = jiff.SignedDuration.new(86_400, 123_456_789)
+    let span = jiff_tests.ok(jiff.Span.try_from_signed_duration(duration))?
+    // A duration-to-span conversion always results in a span with
+    // non-zero units no bigger than seconds.
+    assert span.fieldwise().eq_span(jiff_tests.span().seconds(86_400).milliseconds(123).microseconds(456).nanoseconds(789))
+} }
+
+// Differs: `civil.datetime` with the last and the first moment stands for the constants `DateTime::MAX` and `DateTime::MIN`.
+test "src/span.rs - span::Span (line 42)" { provide { jiff.Rust } {
+    let max = jiff.civil.datetime(9999, 12, 31, 23, 59, 59, 999_999_999)
+    let min = jiff.civil.datetime(-9999, 1, 1, 0, 0, 0, 0)
+    let years = jiff.civil.DateTimeDifference.new(max).largest(.Year)
+    assert jiff_tests.ok(min.until(years))?.get_years() == 19_998
+
+    let days = years.largest(.Day)
+    assert jiff_tests.ok(min.until(days))?.get_days() == 7_304_483
+
+    let micros = days.largest(.Microsecond)
+    assert jiff_tests.ok(min.until(micros))?.get_microseconds() == 631_107_417_599_999_999
+
+    let nanos = micros.largest(.Nanosecond)
+    // Span is too big, overflow!
+    assert jiff_tests.err(min.until(nanos))?.len() > 0
+} }
+
+test "src/span.rs - span::Span (line 574)" { provide { jiff.Rust } {
+    let dt1 = jiff.civil.date(2024, 1, 1).at(0, 0, 0, 0)
+    let dt2 = jiff.civil.date(2024, 7, 16).at(0, 0, 0, 0)
+    // Default units go up to days.
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2)))?.eq(jiff_tests.span().days(197).fieldwise())
+    // No weeks, even though we requested up to year.
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Year)))?.eq(jiff_tests.span().months(6).days(15).fieldwise())
+    // We get weeks only when we ask for them.
+    assert jiff_tests.ok(dt1.until(jiff.civil.DateTimeDifference.from_date_time(dt2).largest(.Week)))?.eq(jiff_tests.span().weeks(28).days(1).fieldwise())
+} }
+
+test "src/span.rs - span::Span (line 68)" { provide { jiff.Rust } {
+    assert jiff.Span.new().is_zero()
+    assert jiff.Span.default().is_zero()
+} }
+
+test "src/span.rs - span::Span (line 695)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().seconds(86_400).nanoseconds(1).neg()
+    let duration = jiff_tests.ok(jiff.SignedDuration.try_from_span(span))?
+    assert duration.eq(jiff.SignedDuration.new(-86_400, -1))
+} }
+
+test "src/span.rs - span::Span (line 78)" { provide { jiff.Rust } {
+    let span = jiff.Span.new().days(5).hours(8).minutes(1)
+    assert span.to_string() == "P5DT8H1M"
+} }
+
+test "src/span.rs - span::Span::abs (line 1312)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().seconds(100).neg()
+    assert span.to_string() == "-PT100S"
+    let positive = span.abs()
+    assert positive.to_string() == "PT100S"
+} }
+
+test "src/span.rs - span::Span::checked_mul (line 1463)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().days(4).seconds(8)
+    assert jiff_tests.ok(span.checked_mul(2))?.eq(jiff_tests.span().days(8).seconds(16).fieldwise())
+    assert jiff_tests.ok(span.checked_mul(-3))?.eq(jiff_tests.span().days(12).seconds(24).neg().fieldwise())
+    // Notice that no re-balancing is done. It's "just" multiplication.
+    assert jiff_tests.ok(span.checked_mul(10))?.eq(jiff_tests.span().days(40).seconds(80).fieldwise())
+
+    let long = jiff_tests.span().years(10_000)
+    // too big!
+    assert jiff_tests.err(long.checked_mul(3))?.len() > 0
+} }
+
+test "src/span.rs - span::Span::is_negative (line 1394)" { provide { jiff.Rust } {
+    assert !jiff_tests.span().months(2).is_negative()
+    assert jiff_tests.span().months(2).neg().is_negative()
+} }
+
+test "src/span.rs - span::Span::is_positive (line 1377)" { provide { jiff.Rust } {
+    assert !jiff_tests.span().months(2).is_negative()
+    assert jiff_tests.span().months(2).neg().is_negative()
+} }
+
+test "src/span.rs - span::Span::is_zero (line 1409)" { provide { jiff.Rust } {
+    assert jiff.Span.new().is_zero()
+    assert jiff.Span.default().is_zero()
+    assert jiff_tests.span().seconds(0).is_zero()
+    assert !jiff_tests.span().seconds(0).seconds(1).is_zero()
+    assert jiff_tests.span().seconds(0).seconds(1).seconds(0).is_zero()
+} }
+
+test "src/span.rs - span::Span::negate (line 1336)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().days(100)
+    assert span.to_string() == "P100D"
+    let negative = span.negate()
+    assert negative.to_string() == "-P100D"
+} }
+
+test "src/span.rs - span::Span::negate (line 1349)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().days(100)
+    assert span.to_string() == "P100D"
+    let negative = span.neg()
+    assert negative.to_string() == "-P100D"
+} }
+
+test "src/span.rs - span::Span::to_friendly (line 2346)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().months(3).days(29).hours(15)
+    assert span.to_friendly() == "3mo 29d 15h"
+} }
+
+test "src/span.rs - span::ToSpan (line 3870)" { provide { jiff.Rust } {
+    let span = jiff_tests.ok(jiff.Span.from_str("P5y2m15dT23h30m10s"))?
+    assert span.fieldwise().eq_span(jiff.Span.new().years(5).months(2).days(15).hours(23).minutes(30).seconds(10))
+} }
+
+test "src/span.rs - span::Unit (line 4090)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-07-06 17:44:22.158-04[America/New_York]"))?
+    defer zdt.release()
+    let nearest_minute = jiff_tests.ok(zdt.round(jiff.ZonedDateTimeRound.from_unit(.Minute)))?
+    defer nearest_minute.release()
+    assert nearest_minute.to_string() == "2024-07-06T17:44:00-04:00[America/New_York]"
+} }
+
+test "src/span.rs - span::Unit (line 4109)" { provide { jiff.Rust } {
+    assert jiff.Unit.Year.gt(jiff.Unit.Nanosecond)
+    assert jiff.Unit.Day.gt(jiff.Unit.Hour)
+    assert jiff.Unit.Hour.gt(jiff.Unit.Minute)
+    assert jiff.Unit.Hour.gt(jiff.Unit.Minute)
+    assert jiff.Unit.Hour == jiff.Unit.Hour
+} }
+
+// Differs: the crate `humantime` reads the text back in Rust, and is not there. That it is read as 411 days and 123456789 ns is not asserted.
+test "span::tests::humantime_compatibility_print" { provide { jiff.Rust } {
+    let printer = jiff.fmt.friendly.SpanPrinter.new().designator(.HumanTime)
+    defer printer.release()
+    let span = jiff_tests.span().years(1).months(1).days(15).hours(7).minutes(26).seconds(24).milliseconds(123).microseconds(456).nanoseconds(789)
+    let formatted = printer.span_to_string(span)
+    assert formatted == "1y 1month 15d 7h 26m 24s 123ms 456us 789ns"
+} }

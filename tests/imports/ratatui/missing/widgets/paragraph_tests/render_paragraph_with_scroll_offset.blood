@@ -1,0 +1,33 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+priv fn paragraph_case_render_paragraph_with_scroll_offset(paragraph: ratatui.widgets.Paragraph, lines: [str]) needs { ratatui.Rust, std.test.Asserts } {
+    let expected = paragraph_lines(lines)
+    defer expected.release()
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, expected.area().width, expected.area().height))
+    defer buffer.release()
+    paragraph.duplicate().render(buffer.area(), mut buffer)
+    assert buffer.eq(expected)
+}
+
+// Differs: `paragraph_lines` stands for `Buffer::with_lines`, which takes any iterator: the same `empty` and `set_line`.
+// Differs: `duplicate` and `render` stand for `render` of `&Paragraph`.
+test "ratatui_widgets::paragraph::tests::test_render_paragraph_with_scroll_offset" { provide { ratatui.Rust } {
+    let truncated_paragraph = ratatui.widgets.Paragraph.new("This is a\ncool\nmultiline\nparagraph.").scroll((2, 0))
+    defer truncated_paragraph.release()
+    let wrapped_paragraph = truncated_paragraph.duplicate().wrap(ratatui.widgets.Wrap { trim: false })
+    defer wrapped_paragraph.release()
+    let trimmed_paragraph = truncated_paragraph.duplicate().wrap(ratatui.widgets.Wrap { trim: true })
+    defer trimmed_paragraph.release()
+
+    for paragraph in move [truncated_paragraph.duplicate(), wrapped_paragraph.duplicate(), trimmed_paragraph.duplicate()] {
+        paragraph_case_render_paragraph_with_scroll_offset(paragraph, ["multiline   ", "paragraph.  ", "            "])
+        paragraph_case_render_paragraph_with_scroll_offset(paragraph, ["multiline   "])
+        paragraph.release()
+    }
+
+    let scrolled = truncated_paragraph.duplicate().scroll((2, 4))
+    defer scrolled.release()
+    paragraph_case_render_paragraph_with_scroll_offset(scrolled, ["iline   ", "graph.  "])
+    paragraph_case_render_paragraph_with_scroll_offset(wrapped_paragraph, ["cool   ", "multili", "ne     "])
+} }

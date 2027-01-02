@@ -1,0 +1,35 @@
+// missing: generics.rust_type
+namespace moka_tests.tests
+
+// Differs: the value is the list itself and not an `Arc` of it, which only makes its copies cheap.
+test "tests/entry_api_sync.rs - test_seg_cache_get_with" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // needs threads
+    let num_threads: u64 = 16
+    let ten_mib: u64 = 10 * 1024 * 1024
+    let cache = moka.sync.SegmentedCache.new<str, Vec<u8>>(100, 4)
+    defer cache.release()
+    let call_counter: Atomic<u64> = Atomic.new(0)
+    let barrier: Atomic<u64> = Atomic.new(0)
+
+    scope {
+        let threads = [fork {
+            let my_cache = cache.duplicate()
+            defer my_cache.release()
+            moka_tests.threads_meet(barrier, num_threads)
+
+            let key = "key1"
+            let value = match thread_id % 4 {
+                0 => my_cache.get_with(key.clone(), { => call_counter.fetch_add(1, .AcqRel); Vec.filled(ten_mib, 0u8) })
+                1 => my_cache.get_with_by_ref(key, { => call_counter.fetch_add(1, .AcqRel); Vec.filled(ten_mib, 0u8) })
+                2 => my_cache.entry(key.clone()).or_insert_with({ => call_counter.fetch_add(1, .AcqRel); Vec.filled(ten_mib, 0u8) }).into_value()
+                _ => my_cache.entry_by_ref(key).or_insert_with({ => call_counter.fetch_add(1, .AcqRel); Vec.filled(ten_mib, 0u8) }).into_value()
+            }
+
+            assert value.len() == ten_mib
+            assert my_cache.get(key) is .Some(_)
+        } for thread_id in 0..num_threads]
+        for t in move threads { t.join_ok() }
+    }
+
+    assert call_counter.load(.Acquire) == 1
+} }

@@ -1,0 +1,28 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "zoned::tests::until_crosses_gap_longer_than_a_day" { provide { jiff.Rust } {
+    let zone = jiff_tests.ok(jiff.tz.TimeZone.posix("ABC+20DEF-20,J10/0,J300/0"))?
+    defer zone.release()
+    let start = jiff_tests.ok(jiff.civil.date(2024, 1, 1).at(9, 0, 0, 0).to_zoned_datetime(zone.duplicate()))?
+    defer start.release()
+    let end = jiff_tests.ok(jiff.civil.date(2024, 1, 12).at(0, 0, 0, 0).to_zoned_datetime(zone.duplicate()))?
+    defer end.release()
+    assert jiff_tests.ok(start.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(end).largest(.Hour)))?.eq(jiff_tests.span().hours(215).fieldwise())
+    for largest in [jiff.Unit.Day, jiff.Unit.Week, jiff.Unit.Month, jiff.Unit.Year] {
+        let forward = if largest == .Week { jiff_tests.span().weeks(1).days(1).hours(23) } else { jiff_tests.span().days(8).hours(23) }
+        let backward = if largest == .Week { jiff_tests.span().weeks(1).days(3).hours(15).neg() } else { jiff_tests.span().days(10).hours(15).neg() }
+        let span_start = jiff_tests.ok(start.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(end).largest(largest)))?
+        assert span_start.eq(forward.fieldwise())
+        let back_start = jiff_tests.ok(start.checked_add(jiff.ZonedDateTimeArithmetic.from_span(span_start)))?
+        defer back_start.release()
+        assert back_start.eq(end)
+        assert jiff_tests.ok(start.since(jiff.ZonedDateTimeDifference.from_zoned_date_time(end).largest(largest)))?.eq(forward.neg().fieldwise())
+        let span_end = jiff_tests.ok(end.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(start).largest(largest)))?
+        assert span_end.eq(backward.fieldwise())
+        let back_end = jiff_tests.ok(end.checked_add(jiff.ZonedDateTimeArithmetic.from_span(span_end)))?
+        defer back_end.release()
+        assert back_end.eq(start)
+        assert jiff_tests.ok(end.since(jiff.ZonedDateTimeDifference.from_zoned_date_time(start).largest(largest)))?.eq(backward.neg().fieldwise())
+    }
+} }

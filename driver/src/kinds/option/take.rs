@@ -3,6 +3,7 @@
 
 use crate::kinds::data::{Added, Data, NotData};
 use crate::kinds::plain::take as plain;
+use crate::reasons;
 use crate::subset::{Collector, Field, Plain, PlainKind, Refusal, Shape, Variant};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{AdtDef, GenericArgsRef, Ty};
@@ -59,14 +60,14 @@ pub fn parameter<'tcx>(
 ) -> Result<Shape, Refusal<'tcx>> {
     const COPIED: &str = "borrows what crosses as a copy: take the value without the `&`";
     if let Shape::Nested(_) = some {
-        return Err(Refusal::of(ty, COPIED));
+        return Err(Refusal::of(ty, reasons::advised(COPIED)));
     }
     match shape.optional() {
         None => plain::parameter(c, ty, shape),
         Some(Shape::Slice { mutable: true, .. } | Shape::Ref { mutable: true, .. }) => {
             Err(Refusal::of(ty, "holds a `&mut`, and Blood lends nothing to be changed inside an `Option`"))
         }
-        Some(Shape::Ref { to, .. }) if !matches!(**to, Shape::Object(_)) => Err(Refusal::of(ty, COPIED)),
+        Some(Shape::Ref { to, .. }) if !matches!(**to, Shape::Object(_)) => Err(Refusal::of(ty, reasons::advised(COPIED))),
         Some(_) => Ok(shape.clone()),
     }
 }

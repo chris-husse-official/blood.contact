@@ -1,0 +1,11 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span::get_days (line 1154)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().days(3).hours(47)
+    assert span.get_days() == 3
+
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-03-07[America/New_York]"))?
+    defer zdt.release()
+    assert jiff_tests.ok(span.total(jiff.SpanTotal.from_unit_zoned_date_time((.Day, zdt))))? == 5.0
+} }

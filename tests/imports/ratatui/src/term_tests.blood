@@ -1,0 +1,29 @@
+/// For the tests of terminals, backends and the traits of widgets.
+namespace ratatui_tests
+
+/// Rust's `Buffer::with_lines(..)` for texts, in the same steps: a buffer as wide as the widest line, and a `set_line` for each.
+pub fn term_lines(lines: [str]) -> ratatui.buffer.Buffer needs { ratatui.Rust } {
+    let width: u16 = 0
+    for text in lines {
+        let line = ratatui.prelude.Line.from_str(text)
+        let wide = line.width().to_u16()
+        line.release()
+        if wide > width { width = wide }
+    }
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, width, lines.len().to_u16()))
+    for y in 0..lines.len() {
+        let line = ratatui.prelude.Line.from_str(lines[y])
+        let _ = buffer.set_line(0, y.to_u16(), line, width)
+        line.release()
+    }
+    buffer
+}
+
+/// Rust's `buffer[(x, y)].set_symbol(symbol)`. In a cell that nothing was written to it is `buffer[(x, y)] = Cell::new(symbol)` as well.
+/// Ends the borrow of the buffer.
+pub fn term_symbol(move buffer: ratatui.buffer.Buffer.Mut, x: u16, y: u16, symbol: str) needs { ratatui.Rust } {
+    let cell = buffer.get_mut(x, y)
+    cell.set_symbol(symbol).release()
+    cell.release()
+    buffer.release()
+}

@@ -1,0 +1,17 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+// Differs: the whole style of a cell is compared, as `Cell.bg` is a field of an object: the rest of it is what `Cell::EMPTY` has.
+test "ratatui_widgets::paragraph::tests::test_render_paragraph_with_ascii_and_background" { provide { ratatui.Rust } {
+    let text = "abc"
+    let paragraph = ratatui.widgets.Paragraph.new(text).style(ratatui.prelude.Style.new().bg(.Green))
+
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 1))
+    defer buffer.release()
+    paragraph.render(ratatui.layout.Rect.new(0, 0, 10, 1), mut buffer)
+
+    let green = ratatui.prelude.Style.new().fg(.Reset).bg(.Green).underline_color(.Reset)
+    for x in 0..10u16 {
+        std.test.assert_msg(buffer.get(x, 0).style().eq(green), "Cell $x should have green bg")
+    }
+} }

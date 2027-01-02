@@ -1,0 +1,12 @@
+// missing: impl_arg.read_write
+namespace jiff_tests.fmt
+
+// Differs: the length of the text in bytes stands for the sum of the lengths of its characters.
+test "fmt::buffer::tests::spare_capacity_non_empty_buffer" { provide { jiff.Rust } {
+    let s = "🎉🎉🎉"
+    let printer = jiff.fmt.temporal.DateTimePrinter.new()
+    defer printer.release()
+    let d = jiff.civil.date(2024, 6, 15)
+    jiff_tests.ok(printer.print_date(d, mut s))?
+    assert s.len() == 22
+} }

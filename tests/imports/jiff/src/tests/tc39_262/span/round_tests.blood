@@ -1,0 +1,20 @@
+namespace jiff_tests.tests.tc39_262.span
+
+/// `mk` of the Rust file: years, months, weeks and so on down to nanoseconds, where 0 stands for what is not given.
+/// The tests in `missing/` that belong into this file use it.
+priv fn round_mk(units: [i64]) -> jiff.Span needs { jiff.Rust, std.test.Asserts } {
+    assert units.len() <= 10
+    jiff.Span.new()
+        .years(round_unit(units, 0))
+        .months(round_unit(units, 1))
+        .weeks(round_unit(units, 2))
+        .days(round_unit(units, 3))
+        .hours(round_unit(units, 4))
+        .minutes(round_unit(units, 5))
+        .seconds(round_unit(units, 6))
+        .milliseconds(round_unit(units, 7))
+        .microseconds(round_unit(units, 8))
+        .nanoseconds(round_unit(units, 9))
+}
+
+priv fn round_unit(units: [i64], at: u64) -> i64 { if at < units.len() { units[at] } else { 0 } }

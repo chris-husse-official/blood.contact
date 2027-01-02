@@ -1,0 +1,288 @@
+namespace image_tests.images
+
+/// `DynamicImage::ImageRgb16(ImageBuffer::from_fn(128, 128, |_, _| Rgb([r, g, b])))`, for samples that are 0 or `u16::MAX`: the same image with 8 bits, with its samples widened.
+/// The color space stays the same, so no color is changed.
+fn dynimage_rgb16(pixel: [u8; 3]) -> image.DynamicImage needs { image.Rust, std.test.Asserts } fails { image_tests.Unexpected } {
+    let img = image.DynamicImage.from_rgb_image(buffer_rgb(pixel))
+    errdefer img.release()
+    image_tests.ok(img.convert_color_space(image_tests.metadata.cicp_srgb(), image.ConvertColorOptions.default(), .Rgb16))?
+    img
+}
+
+/// `DynamicImage::ImageLuma16(ImageBuffer::from_fn(128, 128, |_, _| Luma([u16::MAX])))`: a black image, inverted.
+fn dynimage_white_luma16() -> image.DynamicImage needs { image.Rust } {
+    let img = image.DynamicImage.new_luma16(128, 128)
+    img.invert()
+    img
+}
+
+test "images::dynimage::test::test_empty_file" { provide { image.Rust } {
+    assert image_tests.err_of(image.load_from_memory(b""), { move img => img.release() })?.len() > 0
+} }
+
+// Differs: the file is in `data/`.
+test "images::dynimage::test::image_dimensions" { provide { image.Rust } {
+    let dims = image_tests.ok(image.image_dimensions("./data/images/jpg/progressive/cat.jpg"))?
+    assert dims == (320u32, 240u32)
+} }
+
+// Differs: the file is in `data/`.
+test "images::dynimage::test::open_16bpc_png" { provide { image.Rust } {
+    let img = image_tests.ok(image.open("./data/images/png/16bpc/basn6a16.png"))?
+    defer img.release()
+    assert img.color() == .Rgba16
+} }
+
+test "images::dynimage::test::test_to_vecu8" { provide { image.Rust } {
+    let _ = image.DynamicImage.new_luma8(1, 1).into_bytes()
+    let _ = image.DynamicImage.new_luma16(1, 1).into_bytes()
+} }
+
+// Differs: `from_raw` with the bytes of all pixels for `from_fn`, `new` for the one that gives zeros, and the first samples of `as_raw` for the pixel at (0, 0).
+test "images::dynimage::test::color_conversion_srgb_p3" { provide { image.Rust } {
+    let source = image.DynamicImage.from_rgb_image(buffer_rgb([255, 0, 0]))
+    defer source.release()
+    let target = image.DynamicImage.from_rgba_image(image.RgbaImage.new(128, 128))
+    defer target.release()
+
+    source.set_rgb_primaries(image_tests.metadata.cicp_srgb().primaries)
+    source.set_transfer_function(image_tests.metadata.cicp_srgb().transfer)
+    target.set_rgb_primaries(image_tests.metadata.cicp_display_p3().primaries)
+    target.set_transfer_function(image_tests.metadata.cicp_display_p3().transfer)
+
+    image_tests.ok(target.copy_from_color_space(source, image.ConvertColorOptions.default()))?
+
+    let assert .Some(rgba) = target.as_rgba8()
+    assert rgba.as_raw()[0..4] == [234u8, 51, 35, 255]
+} }
+
+// Differs: `dynimage_rgb16` for `from_fn` with 16 bits, `new` for the one that gives zeros, and the first samples of `as_raw` for the pixel at (0, 0).
+test "images::dynimage::test::color_conversion_preserves_sample" { provide { image.Rust } {
+    let source = dynimage_rgb16([255, 0, 0])?
+    defer source.release()
+    let target = image.DynamicImage.from_rgba_image(image.RgbaImage.new(128, 128))
+    defer target.release()
+
+    source.set_rgb_primaries(image_tests.metadata.cicp_srgb().primaries)
+    source.set_transfer_function(image_tests.metadata.cicp_srgb().transfer)
+    target.set_rgb_primaries(image_tests.metadata.cicp_display_p3().primaries)
+    target.set_transfer_function(image_tests.metadata.cicp_display_p3().transfer)
+
+    image_tests.ok(target.copy_from_color_space(source, image.ConvertColorOptions.default()))?
+
+    let assert .Some(rgba) = target.as_rgba8()
+    assert rgba.as_raw()[0..4] == [234u8, 51, 35, 255]
+} }
+
+// Differs: `dynimage_rgb16` for `from_fn` with 16 bits, `new` for the one that gives zeros, and the first samples of `as_raw` for the pixel at (0, 0).
+test "images::dynimage::test::color_conversion_preserves_sample_in_fastpath" { provide { image.Rust } {
+    let source = dynimage_rgb16([255, 0, 0])?
+    defer source.release()
+    let target = image.DynamicImage.from_rgba_image(image.RgbaImage.new(128, 128))
+    defer target.release()
+
+    // No color space change takes place, but still the samples should be converted.
+    image_tests.ok(target.copy_from_color_space(source, image.ConvertColorOptions.default()))?
+
+    let assert .Some(rgba) = target.as_rgba8()
+    assert rgba.as_raw()[0..4] == [255u8, 0, 0, 255]
+} }
+
+// Differs: `dynimage_rgb16` for `from_fn` with 16 bits, and `new` for the one that gives zeros.
+test "images::dynimage::test::color_conversion_rgb_to_luma" { provide { image.Rust } {
+    let source = dynimage_rgb16([0, 255, 0])?
+    defer source.release()
+    let target = image.DynamicImage.from_gray_image(image.GrayImage.new(128, 128))
+    defer target.release()
+
+    // No color space change takes place, but still the samples should be converted.
+    image_tests.ok(target.copy_from_color_space(source, image.ConvertColorOptions.default()))?
+
+    let assert .Some(_) = target.as_luma8()
+} }
+
+// Differs: `from_raw` with the bytes of all pixels for `from_fn`, and the first samples of `as_raw` for the pixel at (0, 0).
+test "images::dynimage::test::apply_color_space" { provide { image.Rust } {
+    let buffer = image.DynamicImage.from_rgb_image(buffer_rgb([255, 0, 0]))
+    defer buffer.release()
+
+    buffer.set_rgb_primaries(image_tests.metadata.cicp_srgb().primaries)
+    buffer.set_transfer_function(image_tests.metadata.cicp_srgb().transfer)
+
+    image_tests.ok(buffer.apply_color_space(image_tests.metadata.cicp_display_p3(), image.ConvertColorOptions.default()))?
+
+    let assert .Some(target) = buffer.as_rgb8()
+    assert target.as_raw()[0..3] == [234u8, 51, 35]
+} }
+
+// Differs: `dynimage_rgb16` for `from_fn` with 16 bits, and the first samples of `as_raw` for the pixel at (0, 0).
+test "images::dynimage::test::convert_color_space" { provide { image.Rust } {
+    let buffer = dynimage_rgb16([255, 0, 0])?
+    defer buffer.release()
+
+    buffer.set_rgb_primaries(image_tests.metadata.cicp_srgb().primaries)
+    buffer.set_transfer_function(image_tests.metadata.cicp_srgb().transfer)
+
+    image_tests.ok(buffer.convert_color_space(image_tests.metadata.cicp_display_p3(), image.ConvertColorOptions.default(), .Rgb8))?
+
+    let assert .Some(target) = buffer.as_rgb8()
+    assert target.as_raw()[0..3] == [234u8, 51, 35]
+} }
+
+// Differs: `dynimage_rgb16` for `from_fn` with 16 bits, and the first sample of `as_raw` for the pixel at (0, 0).
+test "images::dynimage::test::into_luma_is_color_space_aware" { provide { image.Rust } {
+    let buffer = dynimage_rgb16([255, 0, 0])?
+    defer buffer.release()
+
+    buffer.set_rgb_primaries(image_tests.metadata.cicp_display_p3().primaries)
+    buffer.set_transfer_function(image_tests.metadata.cicp_display_p3().transfer)
+
+    let first = buffer.duplicate().into_luma8()
+    defer first.release()
+    assert first.as_raw()[0] == 58
+    assert first.color_space() == image_tests.metadata.cicp_display_p3()
+
+    buffer.set_rgb_primaries(image_tests.metadata.cicp_srgb().primaries)
+
+    let second = buffer.duplicate().into_luma8()
+    defer second.release()
+    assert second.as_raw()[0] == 54
+    assert second.color_space() != image_tests.metadata.cicp_display_p3()
+} }
+
+// Differs: `new_luma16` and `invert` for `from_fn` with 16 bits, and the first samples of `as_raw` for the pixel at (0, 0).
+test "images::dynimage::test::from_luma_is_color_space_aware" { provide { image.Rust } {
+    let buffer = dynimage_white_luma16()
+    defer buffer.release()
+
+    buffer.set_rgb_primaries(image_tests.metadata.cicp_display_p3().primaries)
+    buffer.set_transfer_function(image_tests.metadata.cicp_display_p3().transfer)
+
+    let first = buffer.duplicate().into_rgb8()
+    defer first.release()
+    assert first.as_raw()[0..3] == [255u8, 255, 255]
+    assert first.color_space() == image_tests.metadata.cicp_display_p3()
+
+    buffer.set_rgb_primaries(image_tests.metadata.cicp_srgb().primaries)
+
+    let second = buffer.duplicate().into_rgb8()
+    defer second.release()
+    assert second.as_raw()[0..3] == [255u8, 255, 255]
+    assert second.color_space() != image_tests.metadata.cicp_display_p3()
+} }
+
+// Differs: `new_luma16` and `invert` for `from_fn` with 16 bits, and the first samples of `as_raw` for the pixel at (0, 0).
+test "images::dynimage::test::from_luma_for_all_chromaticities" { provide { image.Rust } {
+    let all: Vec<image.metadata.CicpColorPrimaries> = [
+        .SRgb,
+        .RgbM,
+        .RgbB,
+        .Bt601,
+        .Rgb240m,
+        .GenericFilm,
+        .Rgb2020,
+        // Here red is X and blue is Z, and both are free of luminance.
+        .Xyz,
+        .SmpteRp431,
+        .SmpteRp432,
+        .Industry22,
+        // Falls back to sRGB.
+        .Unspecified,
+    ]
+
+    let buffer = dynimage_white_luma16()
+    defer buffer.release()
+
+    for chroma in all {
+        buffer.set_rgb_primaries(chroma)
+        let rgb = buffer.to_rgb8()
+        defer rgb.release()
+        assert rgb.as_raw()[0..3] == [255u8, 255, 255]
+    }
+} }
+
+// Differs: `from_raw` with the bytes of all pixels for `from_fn`, the samples of `deref_mut` for `pixels_mut`, and the first sample of `as_raw` for the pixel at (0, 0).
+test "images::dynimage::test::from_rgb_for_all_chromaticities" { provide { image.Rust } {
+    // The colors following the coefficients must result in a luma that is the square-root length of the coefficient vector, which is unique enough for a test.
+    let all: Vec<(image.metadata.CicpColorPrimaries, [u8; 3], u8)> = [
+        (.SRgb, [54, 182, 18], 143),
+        (.RgbM, [76, 150, 29], 114),
+        (.RgbB, [57, 180, 18], 141),
+        (.Bt601, [54, 179, 22], 139),
+        (.Rgb240m, [54, 179, 22], 139),
+        (.GenericFilm, [65, 173, 17], 135),
+        (.Rgb2020, [67, 173, 15], 136),
+        // Here red is X and blue is Z, and both are free of luminance.
+        (.Xyz, [0, 255, 0], 255),
+        (.SmpteRp431, [53, 184, 18], 145),
+        (.SmpteRp432, [58, 176, 20], 137),
+        (.Industry22, [59, 171, 24], 131),
+        // Falls back to sRGB.
+        (.Unspecified, [54, 182, 18], 143),
+    ]
+
+    let buffer = image.DynamicImage.from_rgb_image(buffer_rgb([255, 255, 255]))
+    defer buffer.release()
+
+    for (chroma, rgb, luma) in all {
+        buffer.set_rgb_primaries(chroma)
+
+        let assert .Some(img) = buffer.as_mut_rgb8()
+        let samples = img.deref_mut()
+        for i in 0..samples.len() { samples.set(i, rgb[i % 3]) }
+        samples.release()
+        img.release()
+
+        let buf = buffer.to_luma8()
+        defer buf.release()
+        assert buf.as_raw()[0] == luma
+    }
+} }
+
+/// The list `IMAGEOPS` of closures in Rust's test.
+priv fn dynimage_op(img: image.DynamicImage, index: u64) -> image.DynamicImage needs { image.Rust } {
+    match index {
+        0 => img.resize(32, 32, .Lanczos3)
+        1 => img.resize_exact(32, 32, .Lanczos3)
+        2 => img.thumbnail(8, 8)
+        3 => img.thumbnail_exact(8, 8)
+        4 => img.resize_to_fill(32, 32, .Lanczos3)
+        5 => img.blur(1.0)
+        6 => img.blur_advanced(image.imageops.GaussianBlurParameters.new_anisotropic_kernel_size(1.0, 2.0))
+        7 => img.fast_blur(1.0)
+        8 => img.unsharpen(1.0, 3)
+        9 => img.filter3x3([0.0f32, -1.0, 0.0, -1.0, 5.0, -1.0, 0.0, -1.0, 0.0])
+        10 => img.adjust_contrast(0.5)
+        11 => img.brighten(10)
+        _ => img.huerotate(180)
+    }
+}
+
+// Differs: the file is in `data/`.
+test "images::dynimage::test::color_space_independent_imageops" { provide { image.Rust } {
+    let img = image_tests.ok(image.open("./data/images/png/16bpc/basn6a16.png"))?
+    defer img.release()
+    let clone = img.duplicate()
+    defer clone.release()
+
+    image_tests.ok(img.set_color_space(image_tests.metadata.cicp_srgb()))?
+    image_tests.ok(clone.set_color_space(image_tests.metadata.cicp_display_p3()))?
+
+    for index in 0..13u64 {
+        let result_a = dynimage_op(img, index)
+        defer result_a.release()
+        let result_b = dynimage_op(clone, index)
+        defer result_b.release()
+        std.test.assert_msg(result_a.color_space() == img.color_space(), "$index")
+        std.test.assert_msg(result_b.color_space() == clone.color_space(), "$index")
+
+        std.test.assert_msg(!result_a.eq(result_b), "$index")
+        std.test.assert_msg(result_a.as_bytes() == result_b.as_bytes(), "$index")
+    }
+} }
+
+test "src/images/dynimage.rs - images::dynimage::DynamicImage (line 35)" { provide { image.Rust } {
+    let rgb = image.RgbImage.new(10, 10)
+    let luma = image.DynamicImage.from_rgb_image(move rgb).into_luma8()
+    luma.release()
+} }

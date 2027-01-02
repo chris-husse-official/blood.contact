@@ -1,0 +1,8 @@
+// missing: impl_arg.iterator.into
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::table::tests::table_invalid_percentages" { provide { std.test.TrapChild, std.os.Libc, ratatui.Rust } {
+    assert ratatui_tests.panicked({ =>
+        ratatui.widgets.Table.default().widths([ratatui.layout.Constraint.Percentage(110)]).release()
+    })?.contains("Percentages should be between 0 and 100 inclusively")
+} }

@@ -1,0 +1,174 @@
+namespace ratatui_tests.core.text
+
+/// Whether the buffer has one row with these symbols, each in a cell without a style.
+fn span_cells_are(buffer: ratatui.buffer.Buffer, symbols: [str]) -> bool needs { ratatui.Rust } {
+    if buffer.area() != ratatui.layout.Rect.new(0, 0, symbols.len().to_u16(), 1) { return false }
+    let x: u16 = 0
+    for symbol in symbols {
+        let cell = ratatui.buffer.Cell.default()
+        defer cell.release()
+        cell.set_symbol(symbol).release()
+        if !buffer.get(x, 0).eq(cell) { return false }
+        x += 1
+    }
+    true
+}
+
+// Differs: `to_string` reads the field `content`, which has no line break here.
+test "ratatui_core::text::span::tests::default" { provide { ratatui.Rust } {
+    let span = ratatui.prelude.Span.default()
+    defer span.release()
+    assert span.to_string() == ""
+    assert span.style_().eq(ratatui.prelude.Style.default())
+} }
+
+test "ratatui_core::text::span::tests::set_style" { provide { ratatui.Rust } {
+    let span = ratatui.prelude.Span.default().style(ratatui.prelude.Style.new().green())
+    defer span.release()
+    assert span.style_().eq(ratatui.prelude.Style.new().green())
+} }
+
+// Differs: `to_span` of a line and `style` stand for `Span::styled`.
+test "ratatui_core::text::span::tests::reset_style" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("test content")
+    defer source.release()
+    let span = source.to_span().style(ratatui.prelude.Style.new().green()).reset_style()
+    defer span.release()
+    assert span.style_().eq(ratatui.prelude.Style.reset())
+} }
+
+// Differs: `to_span` of a line and `style` stand for `Span::styled`.
+test "ratatui_core::text::span::tests::patch_style" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("test content")
+    defer source.release()
+    let span = source.to_span().style(ratatui.prelude.Style.new().green().on_yellow()).patch_style(ratatui.prelude.Style.new().red().bold())
+    defer span.release()
+    assert span.style_().eq(ratatui.prelude.Style.new().red().on_yellow().bold())
+} }
+
+// Differs: `to_span` of a text, which keeps the line break, stands for `Span::raw`.
+test "ratatui_core::text::span::tests::width" { provide { ratatui.Rust } {
+    for (content, width) in [("", 0u64), ("test", 4u64), ("test content", 12u64), ("test\ncontent", 12u64)] {
+        let source = ratatui.prelude.Text.from_str(content)
+        defer source.release()
+        let span = source.to_span()
+        defer span.release()
+        assert span.width() == width
+    }
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `to_span` of a line and `style` stand for `Span::styled`; `to_string` reads the field `content`, which has no line break here.
+test "ratatui_core::text::span::tests::stylize" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("test content")
+    defer source.release()
+    let span = source.to_span().green()
+    defer span.release()
+    assert span.to_string() == "test content"
+    assert span.style_().eq(ratatui.prelude.Style.new().green())
+
+    let styled = source.to_span().style(ratatui.prelude.Style.new().green())
+    let stylized = styled.on_yellow().bold()
+    defer stylized.release()
+    assert stylized.to_string() == "test content"
+    assert stylized.style_().eq(ratatui.prelude.Style.new().green().on_yellow().bold())
+} }
+
+// Differs: `to_span` of a text, which keeps the line break, stands for `Span::raw`.
+test "ratatui_core::text::span::tests::display_newline_span" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Text.from_str("test\ncontent")
+    defer source.release()
+    let span = source.to_span()
+    defer span.release()
+    assert span.to_string() == "testcontent"
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`; `from_span` and `add_span` stand for the line of a `vec!`.
+test "ratatui_core::text::span::tests::add" { provide { ratatui.Rust } {
+    let test_source = ratatui.prelude.Line.from_str("test")
+    defer test_source.release()
+    let content_source = ratatui.prelude.Line.from_str("content")
+    defer content_source.release()
+
+    let both_default = ratatui.prelude.Span.default().add(ratatui.prelude.Span.default())
+    defer both_default.release()
+    let both_default_expected = ratatui.prelude.Line.from_span(ratatui.prelude.Span.default()).add_span(ratatui.prelude.Span.default())
+    defer both_default_expected.release()
+    assert both_default.eq(both_default_expected)
+
+    let default_first = ratatui.prelude.Span.default().add(test_source.to_span())
+    defer default_first.release()
+    let default_first_expected = ratatui.prelude.Line.from_span(ratatui.prelude.Span.default()).add_span(test_source.to_span())
+    defer default_first_expected.release()
+    assert default_first.eq(default_first_expected)
+
+    let default_last = test_source.to_span().add(ratatui.prelude.Span.default())
+    defer default_last.release()
+    let default_last_expected = ratatui.prelude.Line.from_span(test_source.to_span()).add_span(ratatui.prelude.Span.default())
+    defer default_last_expected.release()
+    assert default_last.eq(default_last_expected)
+
+    let no_default = test_source.to_span().add(content_source.to_span())
+    defer no_default.release()
+    let no_default_expected = ratatui.prelude.Line.from_span(test_source.to_span()).add_span(content_source.to_span())
+    defer no_default_expected.release()
+    assert no_default.eq(no_default_expected)
+} }
+
+// Differs: `to_span` of a line stands for `Span::raw`.
+test "ratatui-core/src/text/span.rs - text::span::Span (line 73)" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("test content")
+    defer source.release()
+    let span = source.to_span().green().on_yellow().italic()
+    defer span.release()
+    let owned_source = ratatui.prelude.Line.from_string("test content".clone())
+    defer owned_source.release()
+    let owned_span = owned_source.to_span().green().on_yellow().italic()
+    defer owned_span.release()
+} }
+
+// Differs: `to_span` of a line stands for the text that Rust styles.
+test "ratatui-core/src/text/span.rs - text::span::Span<'a>::into_centered_line (line 342)" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("Test Content")
+    defer source.release()
+    let line = source.to_span().green().italic().into_centered_line()
+    defer line.release()
+} }
+
+// Differs: `to_span` of a line stands for the text that Rust styles.
+test "ratatui-core/src/text/span.rs - text::span::Span<'a>::into_left_aligned_line (line 322)" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("Test Content")
+    defer source.release()
+    let line = source.to_span().green().italic().into_left_aligned_line()
+    defer line.release()
+} }
+
+// Differs: `to_span` of a line stands for the text that Rust styles.
+test "ratatui-core/src/text/span.rs - text::span::Span<'a>::into_right_aligned_line (line 362)" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("Test Content")
+    defer source.release()
+    let line = source.to_span().green().italic().into_right_aligned_line()
+    defer line.release()
+} }
+
+// Differs: `to_span` of a line and `style` stand for `Span::styled`.
+test "ratatui-core/src/text/span.rs - text::span::Span<'a>::patch_style (line 230)" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("test content")
+    defer source.release()
+    let span = source.to_span().style(ratatui.prelude.Style.new().green().italic()).patch_style(ratatui.prelude.Style.new().red().on_yellow().bold())
+    defer span.release()
+    assert span.style_().eq(ratatui.prelude.Style.new().red().on_yellow().italic().bold())
+} }
+
+// Differs: `to_span` of a line and `style` stand for `Span::styled`.
+test "ratatui-core/src/text/span.rs - text::span::Span<'a>::reset_style (line 254)" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("Test Content")
+    defer source.release()
+    let span = source.to_span().style(ratatui.prelude.Style.new().dark_gray().on_yellow().italic()).reset_style()
+    defer span.release()
+    assert span.style_().eq(ratatui.prelude.Style.reset())
+} }
+
+test "ratatui-core/src/text/span.rs - text::span::Span<'a>::style (line 207)" { provide { ratatui.Rust } {
+    let span = ratatui.prelude.Span.default().style(ratatui.prelude.Style.new().green())
+    defer span.release()
+} }

@@ -1,0 +1,20 @@
+// missing: type.std.rc.value
+namespace ratatui_tests.core.layout
+
+test "ratatui-core/src/layout/layout.rs - layout::layout::Layout::split_with_spacers (line 706)" { provide { ratatui.Rust } {
+    let layout_1 = ratatui.layout.Layout.default().direction(.Vertical).constraints([.Length(5), .Fill(1)])
+    defer layout_1.release()
+    let (areas_1, spacers_1) = layout_1.split_with_spacers(ratatui.layout.Rect.new(2, 2, 10, 10))
+    defer areas_1.release()
+    defer spacers_1.release()
+    assert areas_1.as_ref() == [ratatui.layout.Rect.new(2, 2, 10, 5), ratatui.layout.Rect.new(2, 7, 10, 5)]
+    assert spacers_1.as_ref() == [ratatui.layout.Rect.new(2, 2, 10, 0), ratatui.layout.Rect.new(2, 7, 10, 0), ratatui.layout.Rect.new(2, 12, 10, 0)]
+
+    let layout_2 = ratatui.layout.Layout.default().direction(.Horizontal).spacing(ratatui.layout.Spacing.from_i32(1)).constraints([.Ratio(1, 3), .Ratio(2, 3)])
+    defer layout_2.release()
+    let (areas_2, spacers_2) = layout_2.split_with_spacers(ratatui.layout.Rect.new(0, 0, 10, 2))
+    defer areas_2.release()
+    defer spacers_2.release()
+    assert areas_2.as_ref() == [ratatui.layout.Rect.new(0, 0, 3, 2), ratatui.layout.Rect.new(4, 0, 6, 2)]
+    assert spacers_2.as_ref() == [ratatui.layout.Rect.new(0, 0, 0, 2), ratatui.layout.Rect.new(3, 0, 1, 2), ratatui.layout.Rect.new(10, 0, 0, 2)]
+} }

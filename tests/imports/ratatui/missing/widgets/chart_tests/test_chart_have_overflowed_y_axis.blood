@@ -1,0 +1,14 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "ratatui_widgets::chart::tests::test_chart_have_overflowed_y_axis" { provide { ratatui.Rust } {
+    let chart = ratatui.widgets.Chart.new([ratatui.widgets.Dataset.default().name("Ds1")])
+        .y_axis(ratatui.widgets.Axis.default().title("The title overlap a legend."))
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 10))
+    defer buffer.release()
+    chart.render(buffer.area(), mut buffer)
+    let expected = chart_lines(["          " for _ in 0..10])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

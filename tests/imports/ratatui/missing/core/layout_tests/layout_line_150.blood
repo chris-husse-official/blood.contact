@@ -1,0 +1,14 @@
+// missing: generics.const.open
+namespace ratatui_tests.core
+
+// Differs: the length of the array stands in its type, as in `areas::<2>`, and its parts are taken by their index.
+test "ratatui-core/src/layout.rs - layout (line 150)" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 80, 24)
+    let layout = ratatui.layout.Layout.horizontal([
+        .Length(20), // Sidebar: fixed width
+        .Fill(1), // Main content: flexible
+    ])
+    defer layout.release()
+    let areas: [ratatui.layout.Rect; 2] = layout.areas(area)
+    let (_, _) = (areas[0], areas[1])
+} }

@@ -7,6 +7,7 @@ use crate::kinds::closure::bounds::Bounds;
 use super::{Collector, leads};
 use crate::erased::{self, Needs, Parameter};
 use crate::marks::{ExposedType, Methods};
+use crate::reasons;
 use crate::traits::Method;
 use rustc_middle::ty::{FnSig, Ty};
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,11 +16,11 @@ use std::collections::{BTreeMap, BTreeSet};
 const NOT_OF_A_VALUE: [&str; 2] = [erased::BROUGHT, "default"];
 
 /// What `missing` has for `p`, as bounds in Rust.
-fn spelled(missing: &Needs, p: usize) -> String {
+pub(super) fn spelled(missing: &Needs, p: usize) -> String {
     // `Ord` says `Eq` already.
     let is_said = |need: &str| missing.iter().any(|(q, other)| *q == p && erased::implied(other).contains(&need));
     let needs = missing.iter().filter(|(q, need)| *q == p && !is_said(need));
-    needs.map(|(_, need)| erased::spelled(need)).collect::<Vec<_>>().join(" + ")
+    reasons::bounds(needs.map(|(_, need)| *need))
 }
 
 impl<'tcx> Collector<'_, 'tcx> {
@@ -32,7 +33,7 @@ impl<'tcx> Collector<'_, 'tcx> {
         let tcx = self.tcx;
         let mut all = match erased::written(tcx, t) {
             Ok(needs) => needs,
-            Err(why) => return self.error(t.span, t.name.as_str(), &format!("cannot be exposed: {why}")),
+            Err(why) => return self.error(t.span, t.name.as_str(), &reasons::no_type(why)),
         };
         self.scope = t.elements.clone();
         // `insert` needs `K: Hash + Eq`, and `insert_sorted` needs `K: Ord`, too: that is more than a table does.
@@ -73,10 +74,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             return Ok(Vec::new());
         }
         if let Some(twice) = (1..self.scope.len()).find(|p| self.scope[..*p].contains(&self.scope[*p])) {
-            return Err(format!(
-                "it has a type parameter `{}` of its own, and so has its type: call that one differently in the `pub type`",
-                self.scope[twice]
-            ));
+            return Err(reasons::parameter_twice(self.scope[twice]));
         }
         // A method of a trait has no more bounds than its `impl`, except on parameters that the wrapper gives.
         let mut needs = erased::needs_of(tcx, if is_of_trait { tcx.parent(item) } else { item }, args)?;
@@ -96,7 +94,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             // default needs nothing that could stay: `makers.rs` finds code that does.
             let is_missing = |n: &&(usize, _)| n.1 == "read" && of.contains(&n.0) && !has.contains(*n);
             if let Some((p, need)) = needs.iter().find(is_missing) {
-                return Err(self.not_asked(name, *p, erased::spelled(need)));
+                return Err(self.not_asked(name, *p, &reasons::bounds([*need].into_iter()), has));
             }
         }
         // A value that gets into a result later can get from there into all that it shares with the others. Nobody asks it
@@ -113,7 +111,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             };
             let missing: Needs = needs.iter().filter(is_missing).copied().collect();
             if let Some((p, _)) = missing.first() {
-                return Err(self.not_asked(name.as_str(), *p, &spelled(&missing, *p)));
+                return Err(self.not_asked(name.as_str(), *p, &spelled(&missing, *p), &has));
             }
         }
         for (name, has, of) in &inputs {
@@ -122,7 +120,7 @@ impl<'tcx> Collector<'_, 'tcx> {
                 |n: &&(usize, _)| of.contains(&n.0) && !has.contains(*n) && !NOT_OF_A_VALUE.contains(&n.1);
             let missing: Needs = needs.iter().filter(is_missing).copied().collect();
             if let Some((p, _)) = missing.first() {
-                return Err(self.not_asked(name, *p, &spelled(&missing, *p)));
+                return Err(self.not_asked(name, *p, &spelled(&missing, *p), has));
             }
         }
         if needs.iter().any(|(_, need)| erased::MADE.contains(need)) && self.scope.len() > erased::MOST_MADE {
@@ -131,12 +129,9 @@ impl<'tcx> Collector<'_, 'tcx> {
         Ok(erased::named(&self.scope, &needs))
     }
 
-    fn not_asked(&self, name: &str, p: usize, bounds: &str) -> String {
-        let parameter = self.scope[p];
-        format!(
-            "it needs `{parameter}: {bounds}`, and `{name}` does not ask that of its values. Write \
-             `pub type {name}<{parameter}: {bounds}>` if it should"
-        )
+    /// `has` is what the type `name` asks for.
+    pub(super) fn not_asked(&self, name: &str, p: usize, bounds: &str, has: &Needs) -> String {
+        reasons::not_asked(name, self.scope[p], bounds, &spelled(has, p))
     }
 
     /// The generic types in `types`: the name of each, what its values have, and its parameters.

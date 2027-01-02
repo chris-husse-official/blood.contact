@@ -1,0 +1,8 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets.list
+
+test "ratatui_widgets::list::item::tests::width" { provide { ratatui.Rust } {
+    let item = ratatui.widgets.ListItem.new("Test item")
+    defer item.release()
+    assert item.width() == 9
+} }

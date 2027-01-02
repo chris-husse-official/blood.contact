@@ -27,7 +27,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             let with: Vec<&With> = t.with.iter().filter(|with| with.method.name == method.name()).collect();
             let mut add = |choice: &Choice<'tcx>, name| {
                 let args = self.arguments(t, method.def_id, choice);
-                found.extend(args.map(|args| Offered { method, args, name, of: Of::own(t) }));
+                found.extend(args.map(|args| Offered { method, args, name, of: Of::own(t), impls: Vec::new() }));
             };
             if with.is_empty() {
                 add(&Vec::new(), method.name());

@@ -1,0 +1,35 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "tests/widgets_list.rs - widgets_list_should_display_multiline_items" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(10, 6))?
+    defer terminal.release()
+    let state = ratatui.widgets.ListState.default()
+    state.select(.Some(1))
+    terminal.draw({ mut f =>
+        let items = [
+            ratatui.widgets.ListItem.new([ratatui.prelude.Line.from_str("Item 1"), ratatui.prelude.Line.from_str("Item 1a")]),
+            ratatui.widgets.ListItem.new([ratatui.prelude.Line.from_str("Item 2"), ratatui.prelude.Line.from_str("Item 2b")]),
+            ratatui.widgets.ListItem.new([ratatui.prelude.Line.from_str("Item 3"), ratatui.prelude.Line.from_str("Item 3c")]),
+        ]
+        let list = ratatui.widgets.List.new(items)
+            .highlight_style(ratatui.prelude.Style.default().bg(.Yellow))
+            .highlight_symbol(">> ")
+        f.render_stateful_widget(list, f.area(), mut state)
+    })?.release()
+    let expected = ratatui_tests.widgets.chart_lines([
+        "   Item 1 ",
+        "   Item 1a",
+        ">> Item 2 ",
+        "   Item 2b",
+        "   Item 3 ",
+        "   Item 3c",
+    ])
+    defer expected.release()
+    for x in 0..10u16 {
+        ratatui_tests.widgets.chart_bg(mut expected, x, 2, .Yellow)
+        ratatui_tests.widgets.chart_bg(mut expected, x, 3, .Yellow)
+    }
+    terminal.backend().assert_buffer(expected)
+} }

@@ -1,0 +1,20 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+priv fn list_ui(mut frame: ratatui.Frame) needs { ratatui.Rust } {
+    let area = ratatui.layout.Rect.default()
+    let items = ["Item 1", "Item 2", "Item 3"]
+    let list = ratatui.widgets.List.new(items)
+        .block(ratatui.widgets.Block.bordered().title("List"))
+        .style(ratatui.prelude.Style.new().white())
+        .highlight_style(ratatui.prelude.Style.new().italic())
+        .highlight_symbol(">>")
+        .repeat_highlight_symbol(true)
+        .direction(.BottomToTop)
+
+    frame.render_widget(move list, area)
+}
+
+test "ratatui-widgets/src/list.rs - list::List (line 49)" { provide { ratatui.Rust } {
+    // As in Rust, the example is a function that is compiled and not called.
+} }

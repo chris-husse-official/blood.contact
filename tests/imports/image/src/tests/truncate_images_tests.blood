@@ -1,0 +1,27 @@
+namespace image_tests.tests
+
+priv fn truncate_images(decoder: str) needs { std.sys.Fs, image.Rust } fails { std.sys.IoError } {
+    let max_length = 1000u64
+    for entry in std.fs_ops.walk_dir("data/images/$decoder")? {
+        // `images/<decoder>/*/*.<decoder>`: in a folder of the folder, no deeper and no higher.
+        if entry.is_dir || entry.depth != 2 || !entry.path.ends_with(".$decoder") { continue }
+        let buf = std.sys.Fs.read(entry.path)?
+        let len = if buf.len() < max_length { buf.len() } else { max_length }
+        let i = 0u64
+        while i < len {
+            match image.load_from_memory(buf.view_of()[0..i + 1]) {
+                .Ok(img) => img.release()
+                .Err(error) => error.release()
+            }
+            i += 37
+        }
+    }
+}
+
+test "tests/truncate_images.rs - truncate_png" { provide { std.sys.SystemFs, image.Rust } {
+    truncate_images("png")?
+} }
+
+test "tests/truncate_images.rs - truncate_jpg" { provide { std.sys.SystemFs, image.Rust } {
+    truncate_images("jpg")?
+} }

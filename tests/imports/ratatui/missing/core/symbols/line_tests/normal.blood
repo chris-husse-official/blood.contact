@@ -1,0 +1,9 @@
+// missing: const.free
+namespace ratatui_tests.core.symbols
+
+test "ratatui_core::symbols::line::tests::normal" { provide { ratatui.Rust } {
+    let set = ratatui.symbols.line.NORMAL
+    // The helper `render` of the tests.
+    let rendered = "${set.top_left}${set.horizontal}${set.horizontal_down}${set.top_right}\n${set.vertical} ${set.vertical}${set.vertical}\n${set.vertical_right}${set.horizontal}${set.cross}${set.vertical_left}\n${set.bottom_left}${set.horizontal}${set.horizontal_up}${set.bottom_right}"
+    assert rendered == "┌─┬┐\n│ ││\n├─┼┤\n└─┴┘"
+} }

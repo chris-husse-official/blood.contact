@@ -1,0 +1,49 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "tests/widgets_gauge.rs - widgets_gauge_renders" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(40, 10))?
+    defer terminal.release()
+    terminal.draw({ mut f =>
+        let chunks = ratatui.layout.Layout.default()
+            .direction(.Vertical)
+            .margin(2)
+            .constraints([.Percentage(50), .Percentage(50)])
+            .split(f.area())
+
+        let gauge = ratatui.widgets.Gauge.default()
+            .block(ratatui.widgets.Block.bordered().title("Percentage"))
+            .gauge_style(ratatui.prelude.Style.default().bg(.Blue).fg(.Red))
+            .use_unicode(true)
+            .percent(43)
+        f.render_widget(gauge, chunks[0])
+        let gauge = ratatui.widgets.Gauge.default()
+            .block(ratatui.widgets.Block.bordered().title("Ratio"))
+            .gauge_style(ratatui.prelude.Style.default().bg(.Blue).fg(.Red))
+            .use_unicode(true)
+            .ratio(0.5113139343131)
+        f.render_widget(gauge, chunks[1])
+    })?.release()
+    let expected = ratatui_tests.widgets.chart_lines([
+        "                                        ",
+        "                                        ",
+        "  ┌Percentage────────────────────────┐  ",
+        "  │██████████████▋43%                │  ",
+        "  └──────────────────────────────────┘  ",
+        "  ┌Ratio─────────────────────────────┐  ",
+        "  │███████████████51%                │  ",
+        "  └──────────────────────────────────┘  ",
+        "                                        ",
+        "                                        ",
+    ])
+    defer expected.release()
+    expected.set_style(ratatui.layout.Rect.new(3, 3, 34, 1), ratatui.prelude.Style.new().red().on_blue())
+
+    expected.set_style(ratatui.layout.Rect.new(3, 6, 15, 1), ratatui.prelude.Style.new().red().on_blue())
+    // Note that filled part of the gauge only covers the 5 and the 1, not the percent sign
+    expected.set_style(ratatui.layout.Rect.new(18, 6, 2, 1), ratatui.prelude.Style.new().blue().on_red())
+    expected.set_style(ratatui.layout.Rect.new(20, 6, 17, 1), ratatui.prelude.Style.new().red().on_blue())
+
+    terminal.backend().assert_buffer(expected)
+} }

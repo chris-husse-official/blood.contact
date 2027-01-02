@@ -1,0 +1,22 @@
+// missing: generics.rust_type
+namespace url_tests
+
+test "src/lib.rs - Url::query_pairs_mut (line 1673)" { provide { url.Rust } {
+    let u = url.Url.parse("https://example.net?lang=fr#nav")?
+    defer u.release()
+    assert u.query() is .Some("lang=fr")
+
+    let pairs = u.query_pairs_mut()
+    pairs.append_pair("foo", "bar").release()
+    pairs.release()
+    assert u.query() is .Some("lang=fr&foo=bar")
+    assert u.as_str() == "https://example.net/?lang=fr&foo=bar#nav"
+
+    let pairs = u.query_pairs_mut()
+    pairs.clear().release()
+    pairs.append_pair("foo", "bar & baz").release()
+    pairs.append_pair("saisons", "\u{C9}t\u{E9}+hiver").release()
+    pairs.release()
+    assert u.query() is .Some("foo=bar+%26+baz&saisons=%C3%89t%C3%A9%2Bhiver")
+    assert u.as_str() == "https://example.net/?foo=bar+%26+baz&saisons=%C3%89t%C3%A9%2Bhiver#nav"
+} }

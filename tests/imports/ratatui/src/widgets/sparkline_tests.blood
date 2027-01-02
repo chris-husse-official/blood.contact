@@ -1,0 +1,20 @@
+namespace ratatui_tests.widgets
+
+// Differs: `chart_modifier(..)` for the constants of `Modifier`; the getter `style_()` for the private field `style`.
+test "ratatui_widgets::sparkline::tests::can_be_stylized" { provide { ratatui.Rust } {
+    let sparkline = ratatui.widgets.Sparkline.default().black().on_white().bold().not_dim()
+    defer sparkline.release()
+    assert sparkline.style_().eq(
+        ratatui.prelude.Style.default().fg(.Black).bg(.White).add_modifier(chart_modifier("BOLD")).remove_modifier(chart_modifier("DIM")))
+} }
+
+test "ratatui_widgets::sparkline::tests::render_direction_to_string" { provide { ratatui.Rust } {
+    assert ratatui.widgets.RenderDirection.LeftToRight.to_string() == "LeftToRight"
+    assert ratatui.widgets.RenderDirection.RightToLeft.to_string() == "RightToLeft"
+} }
+
+test "ratatui_widgets::sparkline::tests::render_direction_from_str" { provide { ratatui.Rust } {
+    assert (try ratatui.widgets.RenderDirection.from_str("LeftToRight")) == .Ok(.LeftToRight)
+    assert (try ratatui.widgets.RenderDirection.from_str("RightToLeft")) == .Ok(.RightToLeft)
+    assert (try ratatui.widgets.RenderDirection.from_str("")) == .Err(.VariantNotFound)
+} }

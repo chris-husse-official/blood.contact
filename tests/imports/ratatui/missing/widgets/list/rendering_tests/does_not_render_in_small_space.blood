@@ -1,0 +1,37 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets.list
+
+// Differs: `Buffer::with_lines` is `list_lines`, which sets each line with `set_line`.
+test "ratatui_widgets::list::rendering::tests::does_not_render_in_small_space" { provide { ratatui.Rust } {
+    let items = ["Item 0", "Item 1", "Item 2"]
+    let list = ratatui.widgets.List.new(items).highlight_symbol(">>")
+    defer list.release()
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 15, 3))
+    defer buffer.release()
+
+    // attempt to render into an area of the buffer with 0 width
+    list.duplicate().render_(ratatui.layout.Rect.new(0, 0, 0, 3), mut buffer)
+    let no_width = ratatui.buffer.Buffer.empty(buffer.area())
+    defer no_width.release()
+    assert buffer.eq(no_width)
+
+    // attempt to render into an area of the buffer with 0 height
+    list.duplicate().render_(ratatui.layout.Rect.new(0, 0, 15, 0), mut buffer)
+    let no_height = ratatui.buffer.Buffer.empty(buffer.area())
+    defer no_height.release()
+    assert buffer.eq(no_height)
+
+    let bordered = ratatui.widgets.List.new(items)
+        .highlight_symbol(">>")
+        .block(ratatui.widgets.Block.bordered())
+    // attempt to render into an area of the buffer with zero height after
+    // setting the block borders
+    bordered.render_(ratatui.layout.Rect.new(0, 0, 15, 2), mut buffer)
+    let expected = ratatui_tests.widgets.list_lines([
+        "┌─────────────┐",
+        "└─────────────┘",
+        "               ",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

@@ -1,0 +1,11 @@
+// missing: type.struct.generic.public
+namespace image_tests
+
+test "color::tests::test_apply_with_alpha_rgb" { provide { image.Rust } {
+    let rgb = image.Rgb { f0: [0i32, 0, 0] }
+    rgb.apply_with_alpha({ s => s }, { _ =>
+        std.test.assert_msg(false, "bug")
+        0
+    })
+    assert rgb == image.Rgb { f0: [0, 0, 0] }
+} }

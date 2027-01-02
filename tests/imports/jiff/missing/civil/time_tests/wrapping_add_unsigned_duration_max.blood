@@ -1,0 +1,8 @@
+// missing: type.std.duration.long
+namespace jiff_tests.civil
+
+test "civil::time::tests::wrapping_add_unsigned_duration_max" { provide { jiff.Rust } {
+    let dur = std.time.Duration.MAX
+    let t = jiff.civil.Time.midnight().wrapping_add(jiff.civil.TimeArithmetic.from_duration(dur))
+    assert t.eq(jiff_tests.ok(jiff.civil.Time.new(7, 0, 15, 999_999_999))?)
+} }

@@ -1,0 +1,8 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+test "ratatui_core::text::masked::tests::value" { provide { ratatui.Rust } {
+    let masked = ratatui.prelude.Masked.new("12345", 'x')
+    defer masked.release()
+    assert masked.value() == "xxxxx"
+} }

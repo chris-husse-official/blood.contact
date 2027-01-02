@@ -1,0 +1,12 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/table.rs - table::Table<'a>::flex (line 707)" { provide { ratatui.Rust } {
+    let widths: Vec<ratatui.layout.Constraint> = [
+        .Min(10),
+        .Min(10),
+        .Min(10),
+    ]
+    let rows: Vec<ratatui.widgets.Row> = []
+    ratatui.widgets.Table.new(move rows, widths).flex(.Legacy).release()
+} }

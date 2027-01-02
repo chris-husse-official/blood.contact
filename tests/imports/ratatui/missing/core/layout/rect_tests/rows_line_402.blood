@@ -1,0 +1,36 @@
+// missing: generics.const.open
+namespace ratatui_tests.core.layout
+
+fn rect_render_list(area: ratatui.layout.Rect, mut buf: ratatui.buffer.Buffer) needs { ratatui.Rust } {
+    // Renders "Item 0", "Item 1", etc. in each row
+    let i: u64 = 0
+    for row in area.rows() {
+        let _ = buf.set_stringn(row.x, row.y, "Item $i", row.width.to_u64(), ratatui.prelude.Style.new())
+        i += 1
+    }
+}
+
+fn rect_render_with_nested_layout(area: ratatui.layout.Rect, mut buf: ratatui.buffer.Buffer) needs { ratatui.Rust } {
+    // Splits each row into left/right areas and renders labels and content
+    let rows = area.rows()
+    defer rows.release()
+    for i in 0..3u64 {
+        let .Some(row) = rows.next() else { return }
+        let layout = ratatui.layout.Layout.horizontal([.Percentage(30), .Fill(1)])
+        defer layout.release()
+        let areas: [ratatui.layout.Rect; 2] = layout.areas(row)
+        let (left, right) = (areas[0], areas[1])
+
+        let _ = buf.set_stringn(left.x, left.y, "$i:", left.width.to_u64(), ratatui.prelude.Style.new())
+        let _ = buf.set_stringn(right.x, right.y, "Content", right.width.to_u64(), ratatui.prelude.Style.new())
+    }
+}
+
+// Differs: `set_stringn` stands for the `render` of a text, which only calls it. Rust only compiles the two functions, and here they are called.
+test "ratatui-core/src/layout/rect.rs - layout::rect::Rect::rows (line 402)" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 20, 5)
+    let buf = ratatui.buffer.Buffer.empty(area)
+    defer buf.release()
+    rect_render_list(area, mut buf)
+    rect_render_with_nested_layout(area, mut buf)
+} }

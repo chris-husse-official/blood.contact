@@ -1,0 +1,12 @@
+// missing: type.struct.borrowed.public
+namespace ratatui_tests.core.text
+
+// Differs: `to_span` of a line and `style` stand for `Span::styled`.
+test "ratatui_core::text::span::tests::centered" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("Test Content")
+    defer source.release()
+    let span = source.to_span().style(ratatui.prelude.Style.new().green().italic())
+    let line = span.into_centered_line()
+    defer line.release()
+    assert line.alignment == .Some(.Center)
+} }

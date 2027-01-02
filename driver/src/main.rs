@@ -10,6 +10,9 @@
 //! Both runs also have the type that stands for those of Blood ([`erased`]).
 //!
 //! Then the view ([`view`]) is written beside the library, where cargo caches both together.
+//!
+//! With `--cfg blood_import="<path>"` instead, the crate only names others, and the file there says what to import of them
+//! ([`import`]). Then the second run can show that something has to be left out, and both are done again without that.
 #![feature(rustc_private)]
 
 extern crate rustc_abi;
@@ -30,10 +33,15 @@ mod borrows;
 mod encode;
 mod erased;
 mod generic;
+mod import;
+#[path = "../../cargo-blood/src/json.rs"]
+mod json;
 mod kinds;
 mod makers;
 mod marks;
 mod parcel;
+mod reader;
+mod reasons;
 mod subset;
 mod told_apart;
 mod traits;
@@ -47,6 +55,7 @@ use rustc_middle::ty::TyCtxt;
 use rustc_session::config::CrateType;
 use rustc_span::{SourceFileHash, SourceFileHashAlgorithm};
 use rustc_target::spec::PanicStrategy;
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -59,6 +68,9 @@ const CACHE: &str = "BLOOD_RUSTC_CACHE";
 /// A directory for what is made of a crate: the wrappers, the view, and how to do it again. With `only` in front of it
 /// nothing is built after that. `tools/same.py` compares two drivers with it.
 const DUMP: &str = "BLOOD_DUMP";
+
+/// Where the request of an import is, for the crates on this machine, which are compiled with the marks in them.
+const IMPORT: &str = "BLOOD_IMPORT";
 
 fn main() {
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
@@ -83,13 +95,17 @@ fn main() {
                 Some(a) => a.to_string(),
                 None => fail(&format!("the argument `{}` is not UTF-8", a.display())),
             };
-            compile(&text(command), &rest.iter().map(text).collect::<Vec<_>>());
+            let (rustc, args) = (text(command), rest.iter().map(text).collect::<Vec<_>>());
+            match args.iter().find_map(|a| a.strip_prefix("blood_import=")) {
+                Some(path) => import_crates(&rustc, &args, path),
+                None => compile(&rustc, &args),
+            }
         }
         _ => {
             let cache = std::env::var_os(CACHE).filter(|cache| !cache.is_empty());
             let error = match cache {
-                Some(cache) => Command::new(cache).arg(command).args(rest).exec(),
-                None => Command::new(command).args(rest).exec(),
+                Some(cache) => Command::new(cache).arg(command).args(rest).args(for_marks(rest)).exec(),
+                None => Command::new(command).args(rest).args(for_marks(rest)).exec(),
             };
             fail(&format!("cannot run {}: {error}", command.display()));
         }
@@ -97,8 +113,36 @@ fn main() {
 }
 
 fn is_consumer(args: &[OsString]) -> bool {
-    let is_mark = |a: &OsString| a.as_encoded_bytes().starts_with(b"blood_driver=");
+    let is_mark = |a: &OsString| {
+        let a = a.as_encoded_bytes();
+        a.starts_with(b"blood_driver=") || a.starts_with(b"blood_import=")
+    };
     args.windows(2).any(|w| w[0] == "--cfg" && is_mark(&w[1]))
+}
+
+/// What a crate on this machine needs that says by marks what has to be there, if this is one that is imported.
+fn for_marks(args: &[OsString]) -> &'static [&'static str] {
+    let is_script = args.windows(2).any(|w| w[0] == "--crate-name" && w[1] == "build_script_build");
+    let (Some(request), Some(own), false) =
+        (std::env::var_os(IMPORT), std::env::var_os("CARGO_MANIFEST_DIR"), is_script)
+    else {
+        return &[];
+    };
+    let whole = |path: &Path| path.canonicalize().ok();
+    let own = whole(Path::new(&own));
+    let is_one = own.is_some()
+        && request_at(Path::new(&request)).crates.iter().filter_map(|krate| krate.path.as_ref()).any(|path| whole(path) == own);
+    if is_one { &MARKS } else { &[] }
+}
+
+/// What makes the marks known.
+const MARKS: [&str; 4] =
+    ["--cfg=blood", "--check-cfg=cfg(blood)", "-Zcrate-attr=feature(register_tool)", "-Zcrate-attr=register_tool(blood)"];
+
+fn request_at(path: &Path) -> reader::Request {
+    let text = std::fs::read_to_string(path)
+        .unwrap_or_else(|e| fail(&format!("cannot read {}: {e}", path.display())));
+    reader::Request::parse(&text).unwrap_or_else(|| fail(&format!("{} is no list of crates", path.display())))
 }
 
 fn compile(rustc: &str, args: &[String]) {
@@ -111,14 +155,11 @@ fn compile(rustc: &str, args: &[String]) {
         let _ = std::fs::write(Path::new(&dump).join(format!("{name}.args")), lines);
     }
     let mut args = [&[rustc.to_string()], args].concat();
+    args.extend(MARKS.map(String::from));
     let own = [
-        "--cfg=blood",
-        "--check-cfg=cfg(blood)",
         "--check-cfg=cfg(blood_driver, values(any()))",
-        "-Zcrate-attr=feature(register_tool)",
         // For a mark on the crate itself.
         "-Zcrate-attr=feature(custom_inner_attributes)",
-        "-Zcrate-attr=register_tool(blood)",
         // For Blood they are: see `erased::written`.
         "-Atype_alias_bounds",
     ];
@@ -159,6 +200,45 @@ fn compile(rustc: &str, args: &[String]) {
     std::fs::write(&path, view).unwrap_or_else(|e| fail(&format!("cannot write {}: {e}", path.display())));
 }
 
+/// `path` is that of the request, as `--cfg` has it: between quotes.
+fn import_crates(rustc: &str, args: &[String], path: &str) {
+    reasons::set_import();
+    let path = json::string_member(&format!("{{\"path\":{path}}}"), "path");
+    let request = request_at(Path::new(&path.unwrap_or_else(|| fail("`blood_import` is no path"))));
+    let mut args = [&[rustc.to_string()], args].concat();
+    args.extend(["--check-cfg=cfg(blood_import, values(any()))", "-Atype_alias_bounds"].map(String::from));
+
+    let mut read = Read { request: &request, found: None };
+    run(&args, &mut read);
+    let Some(Found { source, serde, library }) = read.found else {
+        return;
+    };
+    // One of the crates may have it, and then values of Blood have its traits.
+    args.extend(serde.iter().map(|path| format!("--extern={}={path}", wrappers::SERDE)));
+    let mut without = BTreeMap::new();
+    let imported = loop {
+        let mut collect =
+            CollectImport { request: &request, source: &source, without: &without, has_serde: serde.is_some(), found: None };
+        run(&args, &mut collect);
+        let imported = collect.found.expect("without an error there is a result");
+        let mut build = BuildImport { source: &source, wrappers: wrappers::module(&imported.krate), culprits: Vec::new() };
+        run(&args, &mut build);
+        if build.culprits.is_empty() {
+            break imported;
+        }
+        if let Some(culprit) = imported.rule_out(build.culprits, &mut without) {
+            eprintln!("error: {}", culprit.what);
+            exit(1);
+        }
+    };
+    let digest = digest(&library);
+    for krate in &request.crates {
+        let path = library.with_file_name(format!("{}.bview.json", krate.by));
+        let view = view::of_one(&imported.krate.only(&krate.by), &krate.by, &digest);
+        std::fs::write(&path, view).unwrap_or_else(|e| fail(&format!("cannot write {}: {e}", path.display())));
+    }
+}
+
 /// Where the library is if the crate names serde, or the half of it with the traits, as a dependency.
 fn serde_of(args: &[String]) -> Option<String> {
     let externs = args.windows(2).filter(|w| w[0] == "--extern").map(|w| &w[1]);
@@ -191,6 +271,32 @@ fn fail(message: &str) -> ! {
     exit(1)
 }
 
+/// Ends the process if nothing for Blood can be built in this way.
+fn check_build(tcx: TyCtxt<'_>) {
+    if tcx.crate_types() != [CrateType::StaticLib] {
+        tcx.dcx().fatal("a crate for Blood is built as a `staticlib` and nothing else");
+    }
+    // Wasm cannot unwind; a panic is a trap there.
+    if tcx.sess.panic_strategy() != PanicStrategy::Unwind && !tcx.sess.target.is_like_wasm {
+        tcx.dcx().fatal(
+            "this build does not unwind on a panic, so a panic would end the Blood program: \
+             look for `-Cpanic` in `RUSTFLAGS` or in cargo's configuration",
+        );
+    }
+    if tcx.sess.target.is_like_wasm
+        && let Some(own) =
+            tcx.crates(()).iter().chain([&LOCAL_CRATE]).find(|&&krate| tcx.has_global_allocator(krate))
+    {
+        tcx.dcx().fatal(reasons::own_allocator(tcx.crate_name(*own)));
+    }
+}
+
+fn library_of(tcx: TyCtxt<'_>) -> PathBuf {
+    let (name, names) = (tcx.crate_name(LOCAL_CRATE), tcx.output_filenames(()));
+    let library = rustc_session::output::out_filename(tcx.sess, CrateType::StaticLib, names, name);
+    library.as_path().to_path_buf()
+}
+
 /// The first run.
 struct Collect {
     /// The crate's description, and where the library will be.
@@ -207,38 +313,12 @@ impl Callbacks for Collect {
     }
 
     fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
-        if tcx.crate_types() != [CrateType::StaticLib] {
-            tcx.dcx().fatal("a crate for Blood is built as a `staticlib` and nothing else");
-        }
-        // Wasm cannot unwind; a panic is a trap there.
-        if tcx.sess.panic_strategy() != PanicStrategy::Unwind && !tcx.sess.target.is_like_wasm {
-            tcx.dcx().fatal(
-                "this build does not unwind on a panic, so a panic would end the Blood program: \
-                 look for `-Cpanic` in `RUSTFLAGS` or in cargo's configuration",
-            );
-        }
-        if tcx.sess.target.is_like_wasm
-            && let Some(own) =
-                tcx.crates(()).iter().chain([&LOCAL_CRATE]).find(|&&krate| tcx.has_global_allocator(krate))
-        {
-            tcx.dcx().fatal(format!(
-                "`{}` has a `#[global_allocator]`. On wasm, Rust and Blood share one memory, so both must use Blood's \
-                 allocator: put `#[cfg(not(target_family = \"wasm\"))]` on it",
-                tcx.crate_name(*own)
-            ));
-        }
+        check_build(tcx);
         let krate = subset::collect(tcx);
         tcx.dcx().abort_if_errors();
         // rustc takes it for a bug if short names are made and nothing is reported. The reasons in the view have some.
         tcx.dcx().reset_err_count();
-        let name = tcx.crate_name(LOCAL_CRATE);
-        let library = rustc_session::output::out_filename(
-            tcx.sess,
-            CrateType::StaticLib,
-            tcx.output_filenames(()),
-            name,
-        );
-        self.found = Some((krate, library.as_path().to_path_buf()));
+        self.found = Some((krate, library_of(tcx)));
         Compilation::Stop
     }
 
@@ -277,28 +357,147 @@ impl Callbacks for Build {
         // The first run reported the crate's own lints. The wrappers are not the user's code: a crate
         // with `#![forbid(unsafe_code)]` has kept its promise.
         config.opts.lint_cap = Some(rustc_lint_defs::Level::Allow);
-        if self.wrappers.contains("crate::__blood_any::") {
+        if has_any(&self.wrappers) {
             config.override_queries =
                 Some(|_, providers| providers.queries.resolve_instance_raw = told_apart::resolve);
         }
     }
 
     fn after_crate_root_parsing(&mut self, compiler: &Compiler, krate: &mut rustc_ast::Crate) -> Compilation {
-        if self.wrappers.contains("crate::__blood_any::") {
-            add_module(compiler, krate, "any", erased::SOURCE);
-        }
-        add_module(compiler, krate, "wrappers", &self.wrappers);
+        add_wrappers(compiler, krate, &self.wrappers);
         Compilation::Continue
     }
 
     fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
-        if self.wrappers.contains("crate::__blood_any::") {
+        if has_any(&self.wrappers) {
             told_apart::check(tcx);
         }
-        if self.wrappers.contains("crate::__blood_any::") || self.wrappers.contains("mod serde_bridge") {
+        if can_make(&self.wrappers) {
             makers::check(tcx);
         }
         tcx.dcx().abort_if_errors();
         Compilation::Continue
+    }
+}
+
+/// Whether the wrappers use the type that stands for those of Blood.
+fn has_any(wrappers: &str) -> bool {
+    wrappers.contains("crate::__blood_any::")
+}
+
+/// Whether Rust can make values of Blood.
+fn can_make(wrappers: &str) -> bool {
+    has_any(wrappers) || wrappers.contains("mod serde_bridge")
+}
+
+fn add_wrappers(compiler: &Compiler, krate: &mut rustc_ast::Crate, wrappers: &str) {
+    if has_any(wrappers) {
+        add_module(compiler, krate, "any", erased::SOURCE);
+    }
+    add_module(compiler, krate, "wrappers", wrappers);
+}
+
+// ---- an import
+
+/// The run that only looks at what the crates have.
+struct Read<'a> {
+    request: &'a reader::Request,
+    found: Option<Found>,
+}
+
+struct Found {
+    /// The module with the names for generic types.
+    source: String,
+    serde: Option<String>,
+    library: PathBuf,
+}
+
+/// For every run before the last one.
+fn only_look(config: &mut Config) {
+    config.opts.incremental = None;
+    config.opts.trimmed_def_paths = true;
+    config.opts.lint_cap = Some(rustc_lint_defs::Level::Allow);
+}
+
+impl Callbacks for Read<'_> {
+    fn config(&mut self, config: &mut Config) {
+        only_look(config);
+    }
+
+    fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
+        check_build(tcx);
+        let source = reader::read(tcx, self.request).source;
+        tcx.dcx().abort_if_errors();
+        tcx.dcx().reset_err_count();
+        let of_name = |name: &str| tcx.crates(()).iter().find(|krate| tcx.crate_name(**krate).as_str() == name);
+        let serde = of_name("serde_core").or_else(|| of_name("serde"));
+        // Without texts, no value of Blood has its traits, and what asks for them is left out.
+        let serde = serde.filter(|krate| erased::has_texts(tcx, **krate)).and_then(|krate| {
+            let source = tcx.used_crate_source(*krate);
+            source.rlib.as_ref().or(source.rmeta.as_ref())?.to_str().map(String::from)
+        });
+        self.found = Some(Found { source, serde, library: library_of(tcx) });
+        Compilation::Stop
+    }
+}
+
+/// The first of the two runs, with the names for generic types.
+struct CollectImport<'a> {
+    request: &'a reader::Request,
+    source: &'a str,
+    without: &'a BTreeMap<String, String>,
+    has_serde: bool,
+    found: Option<import::Library>,
+}
+
+impl Callbacks for CollectImport<'_> {
+    fn config(&mut self, config: &mut Config) {
+        only_look(config);
+    }
+
+    fn after_crate_root_parsing(&mut self, compiler: &Compiler, krate: &mut rustc_ast::Crate) -> Compilation {
+        add_module(compiler, krate, "import", self.source);
+        add_module(compiler, krate, "any", &erased::declared(self.has_serde));
+        Compilation::Continue
+    }
+
+    fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
+        let import = reader::read(tcx, self.request);
+        let library = import::collect(tcx, self.request, import, self.without);
+        library.check_required(tcx, self.request);
+        tcx.dcx().abort_if_errors();
+        tcx.dcx().reset_err_count();
+        self.found = Some(library);
+        Compilation::Stop
+    }
+}
+
+/// The second one. It ends before there is a library if it finds culprits.
+struct BuildImport<'a> {
+    source: &'a str,
+    wrappers: String,
+    culprits: Vec<import::Culprit>,
+}
+
+impl Callbacks for BuildImport<'_> {
+    fn config(&mut self, config: &mut Config) {
+        config.opts.lint_cap = Some(rustc_lint_defs::Level::Allow);
+    }
+
+    fn after_crate_root_parsing(&mut self, compiler: &Compiler, krate: &mut rustc_ast::Crate) -> Compilation {
+        add_module(compiler, krate, "import", self.source);
+        add_wrappers(compiler, krate, &self.wrappers);
+        Compilation::Continue
+    }
+
+    fn after_analysis<'tcx>(&mut self, _: &Compiler, tcx: TyCtxt<'tcx>) -> Compilation {
+        if has_any(&self.wrappers) {
+            self.culprits = told_apart::find(tcx);
+        }
+        if can_make(&self.wrappers) {
+            self.culprits.extend(makers::find(tcx));
+        }
+        tcx.dcx().abort_if_errors();
+        if self.culprits.is_empty() { Compilation::Continue } else { Compilation::Stop }
     }
 }

@@ -1,0 +1,11 @@
+// missing: generics.rust_type
+namespace ratatui_tests.widgets
+
+// Differs: a `Rect` of zeros for `Rect::ZERO`.
+test "ratatui_widgets::calendar::tests::render_in_zero_size_buffer" { provide { ratatui.Rust, time.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 0, 0))
+    defer buffer.release()
+    let calendar = ratatui.widgets.calendar.Monthly.new(calendar_date(1984, .January, 1), ratatui.widgets.calendar.CalendarEventStore.default())
+    // This should not panic, even if the buffer has zero size.
+    calendar.render(buffer.area(), mut buffer)
+} }

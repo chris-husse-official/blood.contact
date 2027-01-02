@@ -1,0 +1,35 @@
+// missing: trait.debug
+namespace ratatui_tests.core.text
+
+// Differs: `to_span` of a line stands for `Span::raw`; `add_line` and `add` stand for the two `from_iter`.
+test "ratatui_core::text::text::tests::debug_alternate" { provide { ratatui.Rust } {
+    let im = ratatui.prelude.Line.from_str("I'm ")
+    defer im.release()
+    let doing = ratatui.prelude.Line.from_str("doing ")
+    defer doing.release()
+    let great = ratatui.prelude.Line.from_str("great!")
+    defer great.release()
+    let last = im.to_span().add(doing.to_span().italic()).add_span(great.to_span().bold())
+    let text = ratatui.prelude.Line.from_str("Hello, world!")
+        .add_line(ratatui.prelude.Line.from_str("How are you?").bold().left_aligned())
+        .add_line(move last)
+        .on_blue()
+        .italic()
+        .centered()
+    defer text.release()
+    let expected = "Text::from_iter(["
+    for line in [
+        r#"    Line::from("Hello, world!"),"#,
+        r#"    Line::from("How are you?").bold().left_aligned(),"#,
+        "    Line::from_iter([",
+        r#"        Span::from("I'm "),"#,
+        r#"        Span::from("doing ").italic(),"#,
+        r#"        Span::from("great!").bold(),"#,
+        "    ]),",
+        "]).on_blue().italic().centered()",
+    ] {
+        expected.push("\n")
+        expected.push(line)
+    }
+    assert text.to_debug("{:#?}") == expected
+} }

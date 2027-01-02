@@ -1,0 +1,24 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+// Differs: `TimeZone.get("UTC")` stands for the constant `TimeZone::UTC`.
+test "span::tests::test_round_relative_zoned_time_negative_day_carry_units" { provide { jiff.Rust } {
+    let utc = jiff_tests.ok(jiff.tz.TimeZone.get("UTC"))?
+    let relative = jiff_tests.ok(jiff.civil.date(2024, 6, 1).at(0, 0, 0, 0).to_zoned_datetime(move utc))?
+    defer relative.release()
+    for days in [0i64, 1i64] {
+        let span = jiff.Span.new().days(days).hours(23).minutes(59).seconds(59).nanoseconds(999_999_999).neg()
+        for (unit, increment) in [
+            (jiff.Unit.Hour, 1i64),
+            (jiff.Unit.Minute, 1i64),
+            (jiff.Unit.Second, 1i64),
+            (jiff.Unit.Millisecond, 1i64),
+            (jiff.Unit.Microsecond, 1i64),
+            (jiff.Unit.Nanosecond, 2i64),
+        ] {
+            let options = jiff.SpanRound.new().largest(.Day).smallest(unit).increment(increment).mode(.Expand)
+            let rounded = jiff_tests.ok(span.round(options.relative(jiff.SpanRelativeTo.from(relative))))?
+            std.test.assert_msg(rounded.fieldwise().eq(jiff_tests.span().days(days + 1).neg().fieldwise()), "${span.to_string()}, increment $increment")
+        }
+    }
+} }

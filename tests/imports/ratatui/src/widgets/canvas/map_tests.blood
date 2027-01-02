@@ -1,0 +1,18 @@
+namespace ratatui_tests.widgets.canvas
+
+test "ratatui_widgets::canvas::map::tests::default" { provide { ratatui.Rust } {
+    let map = ratatui.widgets.canvas.Map.default()
+    assert map.resolution == .Low
+    assert map.color == .Reset
+} }
+
+test "ratatui_widgets::canvas::map::tests::map_resolution_to_string" { provide { ratatui.Rust } {
+    assert ratatui.widgets.canvas.MapResolution.Low.to_string() == "Low"
+    assert ratatui.widgets.canvas.MapResolution.High.to_string() == "High"
+} }
+
+test "ratatui_widgets::canvas::map::tests::map_resolution_from_str" { provide { ratatui.Rust } {
+    assert (try ratatui.widgets.canvas.MapResolution.from_str("Low")) == .Ok(.Low)
+    assert (try ratatui.widgets.canvas.MapResolution.from_str("High")) == .Ok(.High)
+    assert (try ratatui.widgets.canvas.MapResolution.from_str("")) == .Err(.VariantNotFound)
+} }

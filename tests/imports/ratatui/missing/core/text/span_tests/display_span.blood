@@ -1,0 +1,12 @@
+// missing: trait.display.options
+namespace ratatui_tests.core.text
+
+// Differs: `to_span` of a line stands for `Span::raw`.
+test "ratatui_core::text::span::tests::display_span" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("test content")
+    defer source.release()
+    let span = source.to_span()
+    defer span.release()
+    assert span.to_string() == "test content"
+    assert span.to_string_as("{:.4}") == "test"
+} }

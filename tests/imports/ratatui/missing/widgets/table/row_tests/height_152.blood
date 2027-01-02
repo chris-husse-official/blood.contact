@@ -1,0 +1,7 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets.table
+
+test "ratatui-widgets/src/table/row.rs - table::row::Row<'a>::height (line 152)" { provide { ratatui.Rust } {
+    let cells: Vec<str> = ["Cell 1\nline 2", "Cell 2", "Cell 3"]
+    ratatui.widgets.Row.new(cells).height(2).release()
+} }

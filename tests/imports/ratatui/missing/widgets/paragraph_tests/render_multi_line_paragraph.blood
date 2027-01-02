@@ -1,0 +1,23 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+priv fn paragraph_case_render_multi_line_paragraph(paragraph: ratatui.widgets.Paragraph, lines: [str]) needs { ratatui.Rust, std.test.Asserts } {
+    let expected = paragraph_lines(lines)
+    defer expected.release()
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, expected.area().width, expected.area().height))
+    defer buffer.release()
+    paragraph.duplicate().render(buffer.area(), mut buffer)
+    assert buffer.eq(expected)
+}
+
+// Differs: `paragraph_lines` stands for `Buffer::with_lines`, which takes any iterator: the same `empty` and `set_line`.
+// Differs: `duplicate` and `render` stand for `render` of `&Paragraph`.
+test "ratatui_widgets::paragraph::tests::test_render_multi_line_paragraph" { provide { ratatui.Rust } {
+    let text = "This is a\nmultiline\nparagraph."
+    for paragraph in move [ratatui.widgets.Paragraph.new(text), ratatui.widgets.Paragraph.new(text).wrap(ratatui.widgets.Wrap { trim: false }), ratatui.widgets.Paragraph.new(text).wrap(ratatui.widgets.Wrap { trim: true })] {
+        paragraph_case_render_multi_line_paragraph(paragraph, ["This is a ", "multiline ", "paragraph."])
+        paragraph_case_render_multi_line_paragraph(paragraph, ["This is a      ", "multiline      ", "paragraph.     "])
+        paragraph_case_render_multi_line_paragraph(paragraph, ["This is a      ", "multiline      ", "paragraph.     ", "               ", "               "])
+        paragraph.release()
+    }
+} }

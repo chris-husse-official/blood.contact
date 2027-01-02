@@ -1,0 +1,43 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::block::tests::merged_titles_top_first" { provide { ratatui.Rust } {
+    for strategy in [ratatui.symbols.merge.MergeStrategy.Replace, .Exact, .Fuzzy] {
+        let expected = match strategy {
+            .Replace => drawn_lines([
+                "┏block top━━┓",
+                "┃           ┃",
+                "┌block btm──┐",
+                "│           │",
+                "└───────────┘",
+            ])
+            .Exact => drawn_lines([
+                "┏block top━━┓",
+                "┃           ┃",
+                "┞block btm──┦",
+                "│           │",
+                "└───────────┘",
+            ])
+            .Fuzzy => drawn_lines([
+                "┏block top━━┓",
+                "┃           ┃",
+                "┞block btm──┦",
+                "│           │",
+                "└───────────┘",
+            ])
+        }
+        defer expected.release()
+        let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 13, 5))
+        defer buffer.release()
+        ratatui.widgets.Block.bordered()
+            .title(ratatui.prelude.Line.from_str("block top"))
+            .border_type(.Thick)
+            .render(ratatui.layout.Rect.new(0, 0, 13, 3), mut buffer)
+        ratatui.widgets.Block.bordered()
+            .title(ratatui.prelude.Line.from_str("block btm"))
+            .merge_borders(strategy)
+            .render(ratatui.layout.Rect.new(0, 2, 13, 3), mut buffer)
+        assert buffer.eq(expected)
+    }
+} }

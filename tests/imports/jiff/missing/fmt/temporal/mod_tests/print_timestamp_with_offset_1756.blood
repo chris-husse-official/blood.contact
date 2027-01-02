@@ -1,0 +1,12 @@
+// missing: impl_arg.read_write
+namespace jiff_tests.fmt.temporal
+
+// Differs: `offset(0)` stands for the constant `Offset::UTC`.
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::print_timestamp_with_offset (line 1756)" { provide { jiff.Rust } {
+    let printer = jiff.fmt.temporal.DateTimePrinter.new()
+    defer printer.release()
+    let timestamp = jiff_tests.ok(jiff.Timestamp.new(0, 1))?
+    let buf = ""
+    jiff_tests.ok(printer.print_timestamp_with_offset(timestamp, jiff.tz.offset(0), mut buf))?
+    assert buf == "1970-01-01T00:00:00.000000001+00:00"
+} }

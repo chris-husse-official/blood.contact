@@ -1,0 +1,27 @@
+namespace ratatui_tests.core.layout
+
+test "ratatui_core::layout::alignment::tests::alignment_to_string" { provide { ratatui.Rust } {
+    assert ratatui.layout.HorizontalAlignment.Left.to_string() == "Left"
+    assert ratatui.layout.HorizontalAlignment.Center.to_string() == "Center"
+    assert ratatui.layout.HorizontalAlignment.Right.to_string() == "Right"
+} }
+
+test "ratatui_core::layout::alignment::tests::vertical_alignment_to_string" { provide { ratatui.Rust } {
+    assert ratatui.layout.VerticalAlignment.Top.to_string() == "Top"
+    assert ratatui.layout.VerticalAlignment.Center.to_string() == "Center"
+    assert ratatui.layout.VerticalAlignment.Bottom.to_string() == "Bottom"
+} }
+
+test "ratatui_core::layout::alignment::tests::alignment_from_str" { provide { ratatui.Rust } {
+    assert (try ratatui.layout.HorizontalAlignment.from_str("Left")) == .Ok(.Left)
+    assert (try ratatui.layout.HorizontalAlignment.from_str("Center")) == .Ok(.Center)
+    assert (try ratatui.layout.HorizontalAlignment.from_str("Right")) == .Ok(.Right)
+    assert (try ratatui.layout.HorizontalAlignment.from_str("")) == .Err(.VariantNotFound)
+} }
+
+test "ratatui_core::layout::alignment::tests::vertical_alignment_from_str" { provide { ratatui.Rust } {
+    assert (try ratatui.layout.VerticalAlignment.from_str("Top")) == .Ok(.Top)
+    assert (try ratatui.layout.VerticalAlignment.from_str("Center")) == .Ok(.Center)
+    assert (try ratatui.layout.VerticalAlignment.from_str("Bottom")) == .Ok(.Bottom)
+    assert (try ratatui.layout.VerticalAlignment.from_str("")) == .Err(.VariantNotFound)
+} }

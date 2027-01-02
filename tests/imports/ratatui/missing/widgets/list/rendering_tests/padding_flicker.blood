@@ -1,0 +1,26 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets.list
+
+// Differs: `with_offset` for a write through `offset_mut`. A copy of the list is rendered for each `render` of `&list`.
+test "ratatui_widgets::list::rendering::tests::padding_flicker" { provide { ratatui.Rust } {
+    // If there isn't enough room for the selected item and the requested padding the list can jump
+    // up and down every frame if something isn't done about it. This code tests to make sure that
+    // isn't currently happening
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 5))
+    defer buffer.release()
+    let state = ratatui.widgets.ListState.default().with_offset(2)
+    state.select(.Some(4))
+
+    let items = ["Item 0", "Item 1", "Item 2", "Item 3", "Item 4", "Item 5", "Item 6", "Item 7"]
+    let list = ratatui.widgets.List.new(items).scroll_padding(3).highlight_symbol(">> ")
+    defer list.release()
+
+    list.duplicate().render(buffer.area(), mut buffer, mut state)
+
+    let offset_after_render = state.offset()
+
+    list.duplicate().render(buffer.area(), mut buffer, mut state)
+
+    // Offset after rendering twice should remain the same as after once
+    assert offset_after_render == state.offset()
+} }

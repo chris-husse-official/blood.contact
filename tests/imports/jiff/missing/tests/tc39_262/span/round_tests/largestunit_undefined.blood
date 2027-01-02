@@ -1,0 +1,12 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/round/largestunit-undefined.js
+test "tests/lib.rs - tc39_262::span::round::largestunit_undefined" { provide { jiff.Rust } {
+    let sp = jiff_tests.ok(jiff.Span.from_str("PT1h120m1.123456789s"))?
+    let result = jiff_tests.ok(sp.round(jiff.SpanRound.from_unit(.Nanosecond)))?
+    assert result.eq(jiff_tests.ok(jiff.Span.from_str("PT3h1.123456789s"))?.fieldwise())
+    let sp = jiff_tests.ok(jiff.Span.from_str("PT120m1.123456789s"))?
+    let result = jiff_tests.ok(sp.round(jiff.SpanRound.from_unit(.Nanosecond)))?
+    assert result.eq(jiff_tests.ok(jiff.Span.from_str("PT120m1.123456789s"))?.fieldwise())
+} }

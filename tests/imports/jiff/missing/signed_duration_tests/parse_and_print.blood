@@ -1,0 +1,14 @@
+// missing: trait.display.options
+namespace jiff_tests
+
+test "src/signed_duration.rs - signed_duration::SignedDuration (line 48)" { provide { jiff.Rust } {
+    let iso = signed_duration_from_str("PT2h30m")?
+    assert iso.to_string() == "PT2H30M"
+
+    // Or use the "friendly" format by invoking the alternate:
+    assert iso.to_string_as("{:#}") == "2h 30m"
+
+    // Parsing automatically supports both the ISO 8601 and "friendly" formats:
+    assert signed_duration_from_str("2h 30m")?.eq(jiff.SignedDuration.new(2 * 60 * 60 + 30 * 60, 0))
+    assert signed_duration_from_str("2 hours, 30 minutes")?.eq(jiff.SignedDuration.new(2 * 60 * 60 + 30 * 60, 0))
+} }

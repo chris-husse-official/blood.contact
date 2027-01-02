@@ -1,0 +1,56 @@
+// missing: type.std.arc.value
+namespace moka_tests.sync
+
+// Differs: `reconfigure_for_testing` and `key_locks_map_is_empty` are private. The first stops the cache from doing its pending tasks by itself.
+test "sync::cache::tests::test_removal_notifications" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // These hold actual and expected notifications.
+    let actual = moka_tests.notes_new<u32>()
+    defer std.sync.Shared.release_mutex(move actual)
+    let expected: Vec<(u32, str, moka.notification.RemovalCause)> = []
+
+    // Create a cache with the eviction listener.
+    let cache = moka.sync.Cache.builder<u32, str>()
+        .max_capacity(3)
+        .eviction_listener_with_end(actual.share(), { move notes => std.sync.Shared.release_mutex(move notes) }, { notes, k, v, cause => moka_tests.notes_add(notes, k, v, cause) })
+        .build()
+    defer cache.release()
+
+    cache.insert('a', "alice")
+    cache.invalidate('a')
+    expected.push(('a', "alice", .Explicit))
+
+    cache.run_pending_tasks()
+    assert cache.entry_count() == 0
+
+    cache.insert('b', "bob")
+    cache.insert('c', "cathy")
+    cache.insert('d', "david")
+    cache.run_pending_tasks()
+    assert cache.entry_count() == 3
+
+    // This will be rejected due to the size constraint.
+    cache.insert('e', "emily")
+    expected.push(('e', "emily", .Size))
+    cache.run_pending_tasks()
+    assert cache.entry_count() == 3
+
+    // Raise the popularity of 'e' so it will be accepted next time.
+    let _ = cache.get('e')
+    cache.run_pending_tasks()
+
+    // Retry.
+    cache.insert('e', "eliza")
+    // and the LRU entry will be evicted.
+    expected.push(('b', "bob", .Size))
+    cache.run_pending_tasks()
+    assert cache.entry_count() == 3
+
+    // Replace an existing entry.
+    cache.insert('d', "dennis")
+    expected.push(('d', "david", .Replaced))
+    cache.run_pending_tasks()
+    assert cache.entry_count() == 3
+
+    cache.run_pending_tasks()
+    moka_tests.notes_verify({ => cache.run_pending_tasks() }, actual, expected)
+} }

@@ -1,0 +1,14 @@
+// missing: impl_arg.read_write
+namespace jiff_tests.fmt.strtime
+
+test "src/fmt/strtime/mod.rs - fmt::strtime::BrokenDownTime::format (line 1133)" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.civil.date(2024, 7, 9).at(16, 24, 0, 0).in_tz("America/New_York"))?
+        defer zdt.release()
+        let tm = jiff.fmt.strtime.BrokenDownTime.from_zoned_date_time(zdt)
+        defer tm.release()
+        let buf = ""
+        jiff_tests.ok(tm.format(b"%a %b %e %I:%M:%S %p %Z %Y", mut buf))?
+        assert buf == "Tue Jul  9 04:24:00 PM EDT 2024"
+    }
+}

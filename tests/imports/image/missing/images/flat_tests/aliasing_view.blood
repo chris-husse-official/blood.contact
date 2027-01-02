@@ -1,0 +1,18 @@
+// missing: type.struct.generic.public
+namespace image_tests.images
+
+test "images::flat::tests::aliasing_view" { provide { image.Rust } {
+    let samples = [42u8]
+    let buffer = image.FlatSamples { samples: samples[..], layout: image.flat.SampleLayout { channels: 3, channel_stride: 0, width: 100, width_stride: 0, height: 100, height_stride: 0 }, color_hint: .None }
+
+    let all = buffer.as_view<image.Rgb<u8>>()?
+    defer all.release()
+    let pixels = all.pixels()
+    let pixel_count = 0u64
+    while pixels.next() is .Some(pixel) {
+        assert pixel.2 == image.Rgb { f0: [42, 42, 42] }
+        pixel_count += 1
+    }
+    pixels.release()
+    assert pixel_count == 100 * 100
+} }

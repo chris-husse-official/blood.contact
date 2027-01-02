@@ -1,0 +1,29 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+priv fn paragraph_case_render_line_styled(paragraph: ratatui.widgets.Paragraph, expected: ratatui.buffer.Buffer) needs { ratatui.Rust, std.test.Asserts } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, expected.area().width, expected.area().height))
+    defer buffer.release()
+    paragraph.duplicate().render(buffer.area(), mut buffer)
+    assert buffer.eq(expected)
+}
+
+// Differs: `paragraph_lines` stands for `Buffer::with_lines`, which takes any iterator: the same `empty` and `set_line`.
+// Differs: `duplicate` and `render` stand for `render` of `&Paragraph`.
+// Differs: `Line.from_str` and `style` stand for `Line::raw` and `Line::styled`, which take any `Into<Cow<str>>`.
+test "ratatui_widgets::paragraph::tests::test_render_line_styled" { provide { ratatui.Rust } {
+    let l0 = ratatui.prelude.Line.from_str("unformatted")
+    let l1 = ratatui.prelude.Line.from_str("bold text").style(ratatui.prelude.Style.new().bold())
+    let l2 = ratatui.prelude.Line.from_str("cyan text").style(ratatui.prelude.Style.new().cyan())
+    let l3 = ratatui.prelude.Line.from_str("dim text").style(ratatui.prelude.Style.new().dim())
+    let paragraph = ratatui.widgets.Paragraph.new([l0, l1, l2, l3])
+    defer paragraph.release()
+
+    let expected = paragraph_lines(["unformatted", "bold text", "cyan text", "dim text"])
+    defer expected.release()
+    expected.set_style(ratatui.layout.Rect.new(0, 1, 9, 1), ratatui.prelude.Style.new().bold())
+    expected.set_style(ratatui.layout.Rect.new(0, 2, 9, 1), ratatui.prelude.Style.new().cyan())
+    expected.set_style(ratatui.layout.Rect.new(0, 3, 8, 1), ratatui.prelude.Style.new().dim())
+
+    paragraph_case_render_line_styled(paragraph, expected)
+} }

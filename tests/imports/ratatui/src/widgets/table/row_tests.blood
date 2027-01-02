@@ -1,0 +1,16 @@
+namespace ratatui_tests.widgets.table
+
+test "ratatui-widgets/src/table/row.rs - table::row::Row<'a>::top_margin (line 172)" { provide { ratatui.Rust } {
+    ratatui.widgets.Row.default().top_margin(1).release()
+} }
+
+test "ratatui-widgets/src/table/row.rs - table::row::Row<'a>::bottom_margin (line 192)" { provide { ratatui.Rust } {
+    ratatui.widgets.Row.default().bottom_margin(1).release()
+} }
+
+test "ratatui_widgets::table::row::tests::style" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.default().red().italic()
+    let row = ratatui.widgets.Row.default().style(style)
+    defer row.release()
+    assert row.style_().eq(style)
+} }

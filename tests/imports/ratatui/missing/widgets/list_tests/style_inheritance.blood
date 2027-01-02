@@ -1,0 +1,34 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `Text::from` for `Text::raw`, with `patch_style` for `Text::styled`. `Modifier::BOLD` is `list_modifier("BOLD")`, the others the same. `Buffer::with_lines` of styled texts is `list_pairs`, which sets each text with `set_stringn`.
+test "ratatui_widgets::list::tests::style_inheritance" { provide { ratatui.Rust } {
+    let bold = ratatui.prelude.Style.from_modifier(list_modifier("BOLD"))
+    let italic = ratatui.prelude.Style.from_modifier(list_modifier("ITALIC"))
+    let items = [
+        ratatui.widgets.ListItem.new(ratatui.prelude.Text.from_str("Item 1")), // no style
+        ratatui.widgets.ListItem.new(ratatui.prelude.Text.from_str("Item 2").patch_style(bold)), // affects only the text
+        ratatui.widgets.ListItem.new(ratatui.prelude.Text.from_str("Item 3")).style(italic), // affects the entire line
+        ratatui.widgets.ListItem.new(ratatui.prelude.Text.from_str("Item 4").patch_style(bold)).style(italic), // bold text, italic line
+        ratatui.widgets.ListItem.new(ratatui.prelude.Text.from_str("Item 5").patch_style(bold)).style(italic), // same but highlighted
+    ]
+    let state = ratatui.widgets.ListState.default().with_selected(.Some(4))
+    let list = ratatui.widgets.List.new(move items)
+        .highlight_symbol(">>")
+        .highlight_style(ratatui.prelude.Style.from_color(.Red))
+        .style(ratatui.prelude.Style.new().on_blue())
+
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 5))
+    defer buffer.release()
+    list.render(buffer.area(), mut buffer, mut state)
+    let none = ratatui.prelude.Style.new()
+    let expected = list_pairs([
+        ("  Item 1  ", ratatui.prelude.Style.new().on_blue(), "", none),
+        ("  ", ratatui.prelude.Style.new().on_blue(), "Item 2  ", ratatui.prelude.Style.new().bold().on_blue()),
+        ("  Item 3  ", ratatui.prelude.Style.new().italic().on_blue(), "", none),
+        ("  ", ratatui.prelude.Style.new().italic().on_blue(), "Item 4  ", ratatui.prelude.Style.new().bold().italic().on_blue()),
+        (">>", ratatui.prelude.Style.new().italic().red().on_blue(), "Item 5  ", ratatui.prelude.Style.new().bold().italic().red().on_blue()),
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

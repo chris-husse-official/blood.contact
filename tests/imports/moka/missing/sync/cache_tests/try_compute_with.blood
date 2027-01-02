@@ -1,0 +1,98 @@
+// missing: type.enum.generic
+namespace moka_tests.sync
+
+// Differs: a thread starts its call when the one before it is in its closure, and not after a time, so no result depends on the speed
+// of the machine. `is_waiter_map_empty` is private.
+// A list behind a `Shared` and a `Mutex` stands for `Arc<RwLock<Vec<i32>>>`, whose copies are all the same list.
+test "sync::cache::tests::try_compute_with" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // needs threads
+    let cache = moka.sync.Cache.new<u32, std.sync.Shared<std.sync.Mutex<Vec<i32>>>>(100)
+    defer cache.release()
+    let key: u32 = 0
+    let in1 = std.sync.Latch.new(1)
+    let in2 = std.sync.Latch.new(1)
+    let in3 = std.sync.Latch.new(1)
+
+    // Four threads call `and_try_compute_with` for the same key. Each one is blocked until the one before it has finished.
+    scope {
+        let thread1 = fork {
+            let cache1 = cache.duplicate()
+            defer cache1.release()
+            cache1.entry(key).and_try_compute_with<()>({ move maybe_entry =>
+                in1.count_down()
+                moka_tests.threads_pause(200)
+                assert maybe_entry is .None
+                .Ok(.Put(std.sync.Shared.new_mutex<Vec<i32>>([1])))
+            })
+        }
+
+        let thread2 = fork {
+            let cache2 = cache.duplicate()
+            defer cache2.release()
+            in1.wait()
+            cache2.entry_by_ref(key).and_try_compute_with<()>({ move maybe_entry =>
+                in2.count_down()
+                let assert .Some(entry) = move maybe_entry
+                let value = entry.into_value()
+                assert value.with_mutex({ mut list => list.clone() }) == [1]
+                moka_tests.threads_pause(200)
+                value.with_mutex({ mut list => list.push(2) })
+                .Ok(.Put(move value))
+            })
+        }
+
+        let thread3 = fork {
+            let cache3 = cache.duplicate()
+            defer cache3.release()
+            in2.wait()
+            cache3.entry(key).and_try_compute_with<()>({ move maybe_entry =>
+                in3.count_down()
+                let assert .Some(entry) = move maybe_entry
+                let value = entry.into_value()
+                assert value.with_mutex({ mut list => list.clone() }) == [1, 2]
+                moka_tests.threads_pause(200)
+                std.sync.Shared.release_mutex(move value)
+                .Err(())
+            })
+        }
+
+        let thread4 = fork {
+            let cache4 = cache.duplicate()
+            defer cache4.release()
+            in3.wait()
+            cache4.entry(key).and_try_compute_with<()>({ move maybe_entry =>
+                let assert .Some(entry) = move maybe_entry
+                let value = entry.into_value()
+                assert value.with_mutex({ mut list => list.clone() }) == [1, 2]
+                moka_tests.threads_pause(100)
+                std.sync.Shared.release_mutex(move value)
+                .Ok(.Remove)
+            })
+        }
+
+        let res1 = thread1.join_ok()
+        let res2 = thread2.join_ok()
+        let res3 = thread3.join_ok()
+        let res4 = thread4.join_ok()
+
+        let assert .Ok(done1) = move res1
+        let assert .Inserted(entry1) = done1.variant()
+        let value1 = entry1.into_value()
+        assert value1.with_mutex({ mut list => list.clone() }) == [1, 2] // The same list was modified by thread2.
+        std.sync.Shared.release_mutex(move value1)
+
+        let assert .Ok(done2) = move res2
+        let assert .ReplacedWith(entry2) = done2.variant()
+        let value2 = entry2.into_value()
+        assert value2.with_mutex({ mut list => list.clone() }) == [1, 2]
+        std.sync.Shared.release_mutex(move value2)
+
+        assert res3 is .Err(_)
+
+        let assert .Ok(done4) = move res4
+        let assert .Removed(entry4) = done4.variant()
+        let value4 = entry4.into_value()
+        assert value4.with_mutex({ mut list => list.clone() }) == [1, 2] // Removed value.
+        std.sync.Shared.release_mutex(move value4)
+    }
+} }

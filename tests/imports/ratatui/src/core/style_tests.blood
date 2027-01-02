@@ -1,0 +1,231 @@
+/// From `ratatui-core/src/style.rs`.
+namespace ratatui_tests.core
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui-core/src/style.rs - style::Style (line 133)" { provide { ratatui.Rust } {
+    let _ = ratatui.prelude.Style.default().fg(.Black).bg(.Green).add_modifier(ratatui_tests.rstyle_modifier("ITALIC").bitor(ratatui_tests.rstyle_modifier("BOLD")))
+} }
+
+test "ratatui-core/src/style.rs - style::Style (line 144)" { provide { ratatui.Rust } {
+    let _ = ratatui.prelude.Style.new().black().on_green().italic().bold()
+} }
+
+// Differs: `buf[(x, y)]` is `get(x, y)` or `get_mut(x, y)`; the constants of `Modifier` come from `Modifier::from_name`; the expected `Style` is made with its methods instead of its fields.
+test "ratatui-core/src/style.rs - style::Style (line 172)" { provide { ratatui.Rust } {
+    let styles = [
+        ratatui.prelude.Style.default().fg(.Blue).add_modifier(ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("ITALIC"))),
+        ratatui.prelude.Style.default().bg(.Red).add_modifier(ratatui_tests.rstyle_modifier("UNDERLINED")),
+        ratatui.prelude.Style.default().underline_color(.Green),
+        ratatui.prelude.Style.default().fg(.Yellow).remove_modifier(ratatui_tests.rstyle_modifier("ITALIC")),
+    ]
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 1, 1))
+    defer buffer.release()
+    for style in styles { ratatui_tests.rstyle_set_cell_style(mut buffer, 0, 0, style) }
+    let expected = ratatui.prelude.Style.new().fg(.Yellow).bg(.Red).underline_color(.Green).add_modifier(ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("UNDERLINED")))
+    assert expected.eq(buffer.get(0, 0).style())
+} }
+
+// Differs: `buf[(x, y)]` is `get(x, y)` or `get_mut(x, y)`; the constants of `Modifier` come from `Modifier::from_name`; the expected `Style` is made with its methods instead of its fields.
+test "ratatui-core/src/style.rs - style::Style (line 210)" { provide { ratatui.Rust } {
+    let styles = [
+        ratatui.prelude.Style.default().fg(.Blue).add_modifier(ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("ITALIC"))),
+        ratatui.prelude.Style.reset().fg(.Yellow),
+    ]
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 1, 1))
+    defer buffer.release()
+    for style in styles { ratatui_tests.rstyle_set_cell_style(mut buffer, 0, 0, style) }
+    let expected = ratatui.prelude.Style.new().fg(.Yellow).bg(.Reset).underline_color(.Reset)
+    assert expected.eq(buffer.get(0, 0).style())
+} }
+
+test "ratatui-core/src/style.rs - style::Style::bg (line 344)" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.default().bg(.Blue)
+    let diff = ratatui.prelude.Style.default().bg(.Red)
+    assert style.patch(diff).eq(ratatui.prelude.Style.default().bg(.Red))
+} }
+
+test "ratatui-core/src/style.rs - style::Style::fg (line 327)" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.default().fg(.Blue)
+    let diff = ratatui.prelude.Style.default().fg(.Red)
+    assert style.patch(diff).eq(ratatui.prelude.Style.default().fg(.Red))
+} }
+
+test "ratatui-core/src/style.rs - style::Style::from (line 572)" { provide { ratatui.Rust } {
+    let _ = ratatui.prelude.Style.from_color(.Red)
+} }
+
+test "ratatui-core/src/style.rs - style::Style::from (line 587)" { provide { ratatui.Rust } {
+    // red foreground, blue background
+    let _ = ratatui.prelude.Style.from_color_color((.Red, .Blue))
+    // default foreground, blue background
+    let _ = ratatui.prelude.Style.from_color_color((.Reset, .Blue))
+} }
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui-core/src/style.rs - style::Style::from (line 610)" { provide { ratatui.Rust } {
+    // add bold and italic
+    let _ = ratatui.prelude.Style.from_modifier(ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("ITALIC")))
+} }
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui-core/src/style.rs - style::Style::has_modifier (line 440)" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.default().add_modifier(ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("ITALIC")))
+    assert style.has_modifier(ratatui_tests.rstyle_modifier("BOLD"))
+    assert style.has_modifier(ratatui_tests.rstyle_modifier("ITALIC"))
+    assert !style.has_modifier(ratatui_tests.rstyle_modifier("UNDERLINED"))
+} }
+
+test "ratatui-core/src/style.rs - style::Style::patch (line 459)" { provide { ratatui.Rust } {
+    let style_1 = ratatui.prelude.Style.default().fg(.Yellow)
+    let style_2 = ratatui.prelude.Style.default().bg(.Red)
+    let combined = style_1.patch(style_2)
+    assert ratatui.prelude.Style.default().patch(style_1).patch(style_2).eq(ratatui.prelude.Style.default().patch(combined))
+} }
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui-core/src/style.rs - style::Style::underline_color (line 369)" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.default().underline_color(.Blue).add_modifier(ratatui_tests.rstyle_modifier("UNDERLINED"))
+    let diff = ratatui.prelude.Style.default().underline_color(.Red).add_modifier(ratatui_tests.rstyle_modifier("UNDERLINED"))
+    assert style.patch(diff).eq(ratatui.prelude.Style.default().underline_color(.Red).add_modifier(ratatui_tests.rstyle_modifier("UNDERLINED")))
+} }
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui_core::style::tests::combined_patch_gives_same_result_as_individual_patch" { provide { ratatui.Rust } {
+    let styles = [
+        ratatui.prelude.Style.new(),
+        ratatui.prelude.Style.new().fg(.Yellow),
+        ratatui.prelude.Style.new().bg(.Yellow),
+        ratatui.prelude.Style.new().add_modifier(ratatui_tests.rstyle_modifier("BOLD")),
+        ratatui.prelude.Style.new().remove_modifier(ratatui_tests.rstyle_modifier("BOLD")),
+        ratatui.prelude.Style.new().add_modifier(ratatui_tests.rstyle_modifier("ITALIC")),
+        ratatui.prelude.Style.new().remove_modifier(ratatui_tests.rstyle_modifier("ITALIC")),
+        ratatui.prelude.Style.new().add_modifier(ratatui_tests.rstyle_modifier("ITALIC").bitor(ratatui_tests.rstyle_modifier("BOLD"))),
+        ratatui.prelude.Style.new().remove_modifier(ratatui_tests.rstyle_modifier("ITALIC").bitor(ratatui_tests.rstyle_modifier("BOLD"))),
+    ]
+    for a in styles { for b in styles { for c in styles { for d in styles {
+        assert ratatui.prelude.Style.new().patch(a).patch(b).patch(c).patch(d).eq(ratatui.prelude.Style.new().patch(a.patch(b.patch(c.patch(d)))))
+    } } } }
+} }
+
+// Differs: `buf[(x, y)]` is `get(x, y)` or `get_mut(x, y)`; the constants of `Modifier` come from `Modifier::from_name`; `has_modifier` is exactly both assertions: `add_modifier` contains it, and `sub_modifier` does not.
+test "ratatui_core::style::tests::combine_individual_modifiers" { provide { ratatui.Rust } {
+    let mods = ["BOLD", "DIM", "ITALIC", "UNDERLINED", "SLOW_BLINK", "RAPID_BLINK", "REVERSED", "HIDDEN", "CROSSED_OUT"]
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 1, 1))
+    defer buffer.release()
+    for name in mods {
+        let m = ratatui_tests.rstyle_modifier(name)
+        ratatui_tests.rstyle_set_cell_style(mut buffer, 0, 0, ratatui.prelude.Style.reset())
+        ratatui_tests.rstyle_set_cell_style(mut buffer, 0, 0, ratatui.prelude.Style.new().add_modifier(m))
+        let style = buffer.get(0, 0).style()
+        assert style.has_modifier(m)
+    }
+} }
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui_core::style::tests::has_modifier_checks" { provide { ratatui.Rust } {
+    // basic presence
+    let style = ratatui.prelude.Style.new().add_modifier(ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("ITALIC")))
+    assert style.has_modifier(ratatui_tests.rstyle_modifier("BOLD"))
+    assert style.has_modifier(ratatui_tests.rstyle_modifier("ITALIC"))
+    assert !style.has_modifier(ratatui_tests.rstyle_modifier("UNDERLINED"))
+    // removal prevents the modifier from being reported as present
+    let removed = ratatui.prelude.Style.new().add_modifier(ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("ITALIC"))).remove_modifier(ratatui_tests.rstyle_modifier("ITALIC"))
+    assert removed.has_modifier(ratatui_tests.rstyle_modifier("BOLD"))
+    assert !removed.has_modifier(ratatui_tests.rstyle_modifier("ITALIC"))
+    // patching with a style that removes a modifier clears it
+    let whole = ratatui.prelude.Style.new().add_modifier(ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("ITALIC")))
+    let patched = whole.patch(ratatui.prelude.Style.new().remove_modifier(ratatui_tests.rstyle_modifier("ITALIC")))
+    assert patched.has_modifier(ratatui_tests.rstyle_modifier("BOLD"))
+    assert !patched.has_modifier(ratatui_tests.rstyle_modifier("ITALIC"))
+} }
+
+test "ratatui_core::style::tests::fg_can_be_stylized" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.prelude.Style, ratatui.prelude.Color)> = [
+        (ratatui.prelude.Style.new().black(), .Black),
+        (ratatui.prelude.Style.new().red(), .Red),
+        (ratatui.prelude.Style.new().green(), .Green),
+        (ratatui.prelude.Style.new().yellow(), .Yellow),
+        (ratatui.prelude.Style.new().blue(), .Blue),
+        (ratatui.prelude.Style.new().magenta(), .Magenta),
+        (ratatui.prelude.Style.new().cyan(), .Cyan),
+        (ratatui.prelude.Style.new().white(), .White),
+        (ratatui.prelude.Style.new().gray(), .Gray),
+        (ratatui.prelude.Style.new().dark_gray(), .DarkGray),
+        (ratatui.prelude.Style.new().light_red(), .LightRed),
+        (ratatui.prelude.Style.new().light_green(), .LightGreen),
+        (ratatui.prelude.Style.new().light_yellow(), .LightYellow),
+        (ratatui.prelude.Style.new().light_blue(), .LightBlue),
+        (ratatui.prelude.Style.new().light_magenta(), .LightMagenta),
+        (ratatui.prelude.Style.new().light_cyan(), .LightCyan),
+        (ratatui.prelude.Style.new().white(), .White),
+    ]
+    for (stylized, expected) in cases { assert stylized.eq(ratatui.prelude.Style.new().fg(expected)) }
+} }
+
+test "ratatui_core::style::tests::bg_can_be_stylized" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.prelude.Style, ratatui.prelude.Color)> = [
+        (ratatui.prelude.Style.new().on_black(), .Black),
+        (ratatui.prelude.Style.new().on_red(), .Red),
+        (ratatui.prelude.Style.new().on_green(), .Green),
+        (ratatui.prelude.Style.new().on_yellow(), .Yellow),
+        (ratatui.prelude.Style.new().on_blue(), .Blue),
+        (ratatui.prelude.Style.new().on_magenta(), .Magenta),
+        (ratatui.prelude.Style.new().on_cyan(), .Cyan),
+        (ratatui.prelude.Style.new().on_white(), .White),
+        (ratatui.prelude.Style.new().on_gray(), .Gray),
+        (ratatui.prelude.Style.new().on_dark_gray(), .DarkGray),
+        (ratatui.prelude.Style.new().on_light_red(), .LightRed),
+        (ratatui.prelude.Style.new().on_light_green(), .LightGreen),
+        (ratatui.prelude.Style.new().on_light_yellow(), .LightYellow),
+        (ratatui.prelude.Style.new().on_light_blue(), .LightBlue),
+        (ratatui.prelude.Style.new().on_light_magenta(), .LightMagenta),
+        (ratatui.prelude.Style.new().on_light_cyan(), .LightCyan),
+        (ratatui.prelude.Style.new().on_white(), .White),
+    ]
+    for (stylized, expected) in cases { assert stylized.eq(ratatui.prelude.Style.new().bg(expected)) }
+} }
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui_core::style::tests::add_modifier_can_be_stylized" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.prelude.Style, ratatui.prelude.Modifier)> = [
+        (ratatui.prelude.Style.new().bold(), ratatui_tests.rstyle_modifier("BOLD")),
+        (ratatui.prelude.Style.new().dim(), ratatui_tests.rstyle_modifier("DIM")),
+        (ratatui.prelude.Style.new().italic(), ratatui_tests.rstyle_modifier("ITALIC")),
+        (ratatui.prelude.Style.new().underlined(), ratatui_tests.rstyle_modifier("UNDERLINED")),
+        (ratatui.prelude.Style.new().slow_blink(), ratatui_tests.rstyle_modifier("SLOW_BLINK")),
+        (ratatui.prelude.Style.new().rapid_blink(), ratatui_tests.rstyle_modifier("RAPID_BLINK")),
+        (ratatui.prelude.Style.new().reversed(), ratatui_tests.rstyle_modifier("REVERSED")),
+        (ratatui.prelude.Style.new().hidden(), ratatui_tests.rstyle_modifier("HIDDEN")),
+        (ratatui.prelude.Style.new().crossed_out(), ratatui_tests.rstyle_modifier("CROSSED_OUT")),
+    ]
+    for (stylized, expected) in cases { assert stylized.eq(ratatui.prelude.Style.new().add_modifier(expected)) }
+} }
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui_core::style::tests::remove_modifier_can_be_stylized" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.prelude.Style, ratatui.prelude.Modifier)> = [
+        (ratatui.prelude.Style.new().not_bold(), ratatui_tests.rstyle_modifier("BOLD")),
+        (ratatui.prelude.Style.new().not_dim(), ratatui_tests.rstyle_modifier("DIM")),
+        (ratatui.prelude.Style.new().not_italic(), ratatui_tests.rstyle_modifier("ITALIC")),
+        (ratatui.prelude.Style.new().not_underlined(), ratatui_tests.rstyle_modifier("UNDERLINED")),
+        (ratatui.prelude.Style.new().not_slow_blink(), ratatui_tests.rstyle_modifier("SLOW_BLINK")),
+        (ratatui.prelude.Style.new().not_rapid_blink(), ratatui_tests.rstyle_modifier("RAPID_BLINK")),
+        (ratatui.prelude.Style.new().not_reversed(), ratatui_tests.rstyle_modifier("REVERSED")),
+        (ratatui.prelude.Style.new().not_hidden(), ratatui_tests.rstyle_modifier("HIDDEN")),
+        (ratatui.prelude.Style.new().not_crossed_out(), ratatui_tests.rstyle_modifier("CROSSED_OUT")),
+    ]
+    for (stylized, expected) in cases { assert stylized.eq(ratatui.prelude.Style.new().remove_modifier(expected)) }
+} }
+
+test "ratatui_core::style::tests::from_color" { provide { ratatui.Rust } {
+    assert ratatui.prelude.Style.from_color(.Red).eq(ratatui.prelude.Style.new().fg(.Red))
+} }
+
+test "ratatui_core::style::tests::from_color_color" { provide { ratatui.Rust } {
+    assert ratatui.prelude.Style.from_color_color((.Red, .Blue)).eq(ratatui.prelude.Style.new().fg(.Red).bg(.Blue))
+} }
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui_core::style::tests::from_modifier" { provide { ratatui.Rust } {
+    assert ratatui.prelude.Style.from_modifier(ratatui_tests.rstyle_modifier("BOLD").bitor(ratatui_tests.rstyle_modifier("ITALIC"))).eq(ratatui.prelude.Style.new().add_modifier(ratatui_tests.rstyle_modifier("BOLD")).add_modifier(ratatui_tests.rstyle_modifier("ITALIC")))
+} }

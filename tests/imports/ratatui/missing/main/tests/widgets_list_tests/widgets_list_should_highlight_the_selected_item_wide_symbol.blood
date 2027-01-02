@@ -1,0 +1,32 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "tests/widgets_list.rs - widgets_list_should_highlight_the_selected_item_wide_symbol" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(10, 3))?
+    defer terminal.release()
+    let state = ratatui.widgets.ListState.default()
+
+    let wide_symbol = "▶  "
+
+    state.select(.Some(1))
+    terminal.draw({ mut f =>
+        let items = [
+            ratatui.widgets.ListItem.new("Item 1"),
+            ratatui.widgets.ListItem.new("Item 2"),
+            ratatui.widgets.ListItem.new("Item 3"),
+        ]
+        let list = ratatui.widgets.List.new(items)
+            .highlight_style(ratatui.prelude.Style.default().bg(.Yellow))
+            .highlight_symbol(wide_symbol)
+        f.render_stateful_widget(list, f.area(), mut state)
+    })?.release()
+    let expected = ratatui_tests.widgets.chart_lines([
+        "   Item 1 ",
+        "▶  Item 2 ",
+        "   Item 3 ",
+    ])
+    defer expected.release()
+    for x in 0..10u16 { ratatui_tests.widgets.chart_bg(mut expected, x, 1, .Yellow) }
+    terminal.backend().assert_buffer(expected)
+} }

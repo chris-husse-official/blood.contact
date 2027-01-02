@@ -1,0 +1,6 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.buffer
+
+test "ratatui_core::buffer::cell_width::tests::empty" { provide { ratatui.Rust } {
+    assert "".cell_width() == 0
+} }

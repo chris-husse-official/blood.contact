@@ -1,0 +1,15 @@
+// missing: type.impl_trait.result.unnamed
+namespace image_tests.io
+
+// Differs: a list stands for the `HashSet`, which is only asked what is in it.
+test "io::format::tests::all" { provide { image.Rust } {
+    let all_formats: Vec<image.ImageFormat> = []
+    let all = image.ImageFormat.all()
+    defer all.release()
+    while all.next() is .Some(format) { all_formats.push(format) }
+    assert all_formats.any({ format => format == .Avif })
+    assert all_formats.any({ format => format == .Gif })
+    assert all_formats.any({ format => format == .Bmp })
+    assert all_formats.any({ format => format == .Farbfeld })
+    assert all_formats.any({ format => format == .Jpeg })
+} }

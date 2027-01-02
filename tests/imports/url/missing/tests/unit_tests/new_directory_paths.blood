@@ -1,0 +1,13 @@
+// missing: type.enum.generic
+namespace url_tests.tests
+
+// Differs: what Rust asserts on Windows only is left out.
+test "tests/unit.rs - new_directory_paths" { provide { url.Rust } {
+    assert url_tests.lib_is_err(url.Url.from_directory_path("relative"))
+    assert url_tests.lib_is_err(url.Url.from_directory_path("../relative"))
+
+    let assert .Ok(u) = url.Url.from_directory_path("/foo/bar")
+    defer u.release()
+    assert u.host() is .None
+    assert u.path() == "/foo/bar/"
+} }

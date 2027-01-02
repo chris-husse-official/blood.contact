@@ -1,0 +1,10 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::table::tests::render::render_with_selected_column_and_incorrect_width_count_does_not_panic" { provide { ratatui.Rust } {
+    let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 20, 3))
+    defer buf.release()
+    let table = ratatui.widgets.Table.new([ratatui.widgets.Row.new(["Row1", "Row2", "Row3"])], [ratatui.layout.Constraint.Length(10)])
+    let state = ratatui.widgets.TableState.new().with_selected_column(.Some(2))
+    table.render(ratatui.layout.Rect.new(0, 0, 20, 3), mut buf, mut state)
+} }

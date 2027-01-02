@@ -1,7 +1,8 @@
 //! What a value of Blood can do in Rust, one row for each: a new need of a type parameter is a new row.
 
+use crate::reasons;
 use rustc_hir::LangItem;
-use rustc_hir::def_id::DefId;
+use rustc_hir::def_id::{CrateNum, DefId};
 use rustc_middle::ty::TyCtxt;
 use rustc_span::{Symbol, sym};
 
@@ -29,9 +30,28 @@ enum Known {
     Serde(&'static str),
 }
 
-/// Whether the trait is one of serde's.
+/// Whether the trait is one of serde's that a value of Blood can have.
 pub fn is_of_serde(tcx: TyCtxt<'_>, trait_: DefId) -> bool {
-    matches!(tcx.crate_name(trait_.krate).as_str(), "serde" | "serde_core")
+    is_serde(tcx, trait_.krate) && !is_of_bare_serde(tcx, trait_)
+}
+
+fn is_serde(tcx: TyCtxt<'_>, krate: CrateNum) -> bool {
+    matches!(tcx.crate_name(krate).as_str(), "serde" | "serde_core")
+}
+
+/// Whether the trait is one of a serde that `serde_bridge.rs` cannot use. Only an import leaves out what asks for it: whoever
+/// writes a bridge can give serde the feature, and the compiler's error says what is missing.
+pub fn is_of_bare_serde(tcx: TyCtxt<'_>, trait_: DefId) -> bool {
+    reasons::is_import() && is_serde(tcx, trait_.krate) && !has_texts(tcx, trait_.krate)
+}
+
+/// Whether this serde has its feature `alloc` or `std`. Only then does its `Visitor` take a `String`.
+pub fn has_texts(tcx: TyCtxt<'_>, serde: CrateNum) -> bool {
+    let mut visitors = tcx.traits(serde).iter().filter(|of| tcx.item_name(**of).as_str() == "Visitor");
+    visitors.any(|of| {
+        let methods = tcx.associated_items(*of).in_definition_order();
+        methods.filter_map(|method| method.opt_name()).any(|name| name.as_str() == "visit_string")
+    })
 }
 
 /// What lets Rust make a value.

@@ -1,0 +1,22 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/add/nanoseconds-is-number-max-safe-integer.js
+// Differs: `SpanArithmetic.from_span(x).days_are_24_hours()` for `(x, SpanRelativeTo::days_are_24_hours())`; a `u64` for the `i128` that the test counts with, which has room for the number.
+test "tests/lib.rs - tc39_262::span::add::nanoseconds_is_number_max_safe_integer" { provide { jiff.Rust } {
+    let max_span_nanoseconds: i64 = 9223372036854775807
+    let sp1 = jiff_tests.span().nanoseconds(max_span_nanoseconds)
+    let sp2 = jiff_tests.span().days(1).nanoseconds(2)
+    let result = jiff_tests.ok(sp1.checked_add(jiff.SpanArithmetic.from_span(sp2).days_are_24_hours()))?
+
+    let nanos: u64 = max_span_nanoseconds.to_u64() + 2
+    let expected = jiff.Span.new()
+        .days(1 + (nanos / (24 * 60 * 60 * 1000000000)).to_i64())
+        .hours((nanos / (60 * 60 * 1000000000) % 24).to_i64())
+        .minutes((nanos / (60 * 1000000000) % 60).to_i64())
+        .seconds((nanos / 1000000000 % 60).to_i64())
+        .milliseconds((nanos / 1000000 % 1000).to_i64())
+        .microseconds((nanos / 1000 % 1000).to_i64())
+        .nanoseconds((nanos % 1000).to_i64())
+    assert result.eq(expected.fieldwise())
+} }

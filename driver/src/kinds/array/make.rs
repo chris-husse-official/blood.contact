@@ -2,7 +2,7 @@
 
 use crate::kinds::{scalar::make as scalar, tuple::make as tuple};
 use crate::subset::{Field, Function, Variant};
-use crate::view::type_use;
+use crate::view::{Own, type_use};
 use std::fmt::Display;
 
 /// As a pattern or an expression, with `field(i)` for its i-th element.
@@ -26,10 +26,10 @@ pub fn json(of: String, len: impl Display) -> String {
 }
 
 /// Blood has no array of what it cannot copy.
-pub fn json_of_several(elements: &[Field]) -> String {
+pub fn json_of_several(elements: &[Field], own: Own<'_>) -> String {
     match elements {
         [] => scalar::json("unit"),
-        [one] => type_use(&one.shape),
-        parts => tuple::json(parts.iter().map(|part| type_use(&part.shape))),
+        [one] => type_use(&one.shape, own),
+        parts => tuple::json(parts.iter().map(|part| type_use(&part.shape, own))),
     }
 }

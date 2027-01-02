@@ -1,0 +1,11 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets.table
+
+test "ratatui-widgets/src/table/row.rs - table::row::Row<'a>::new (line 91)" { provide { ratatui.Rust } {
+    ratatui.widgets.Row.new(["Cell 1", "Cell 2", "Cell 3"]).release()
+    ratatui.widgets.Row.new([
+        ratatui.widgets.Cell.new("Cell 1"),
+        ratatui.widgets.Cell.new("Cell 2"),
+        ratatui.widgets.Cell.new("Cell 3"),
+    ]).release()
+} }

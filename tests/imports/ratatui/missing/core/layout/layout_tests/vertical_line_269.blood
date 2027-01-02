@@ -1,0 +1,7 @@
+// missing: impl_arg.iterator.into
+namespace ratatui_tests.core.layout
+
+test "ratatui-core/src/layout/layout.rs - layout::layout::Layout::vertical (line 269)" { provide { ratatui.Rust } {
+    let layout = ratatui.layout.Layout.vertical([.Length(5), .Fill(1)])
+    layout.release()
+} }

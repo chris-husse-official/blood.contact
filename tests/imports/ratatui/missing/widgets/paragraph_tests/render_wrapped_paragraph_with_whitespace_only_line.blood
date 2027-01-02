@@ -1,0 +1,25 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+priv fn paragraph_case_render_wrapped_paragraph_with_whitespace_only_line(paragraph: ratatui.widgets.Paragraph, lines: [str]) needs { ratatui.Rust, std.test.Asserts } {
+    let expected = paragraph_lines(lines)
+    defer expected.release()
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, expected.area().width, expected.area().height))
+    defer buffer.release()
+    paragraph.duplicate().render(buffer.area(), mut buffer)
+    assert buffer.eq(expected)
+}
+
+// Differs: `paragraph_lines` stands for `Buffer::with_lines`, which takes any iterator: the same `empty` and `set_line`.
+// Differs: `duplicate` and `render` stand for `render` of `&Paragraph`.
+// Differs: one text with line ends stands for the `collect` of five lines into a `Text`.
+test "ratatui_widgets::paragraph::tests::test_render_wrapped_paragraph_with_whitespace_only_line" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("A\n  \nB\n  a\nC")
+    let paragraph = ratatui.widgets.Paragraph.new(text.duplicate()).wrap(ratatui.widgets.Wrap { trim: false })
+    defer paragraph.release()
+    let trimmed_paragraph = ratatui.widgets.Paragraph.new(move text).wrap(ratatui.widgets.Wrap { trim: true })
+    defer trimmed_paragraph.release()
+
+    paragraph_case_render_wrapped_paragraph_with_whitespace_only_line(paragraph, ["A", "  ", "B", "  a", "C"])
+    paragraph_case_render_wrapped_paragraph_with_whitespace_only_line(trimmed_paragraph, ["A", "", "B", "a", "C"])
+} }

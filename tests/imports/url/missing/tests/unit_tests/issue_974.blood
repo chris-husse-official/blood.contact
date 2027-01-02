@@ -1,0 +1,9 @@
+// missing: fn.hidden.beside_all
+namespace url_tests.tests
+
+test "tests/unit.rs - issue_974" { provide { url.Rust } {
+    let u = url.Url.parse("http://example.com:8000")?
+    defer u.release()
+    let _ = url.quirks.set_port(mut u, "\u{0}9000")
+    assert u.port() is .Some(8000u16)
+} }

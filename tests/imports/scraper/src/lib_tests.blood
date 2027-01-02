@@ -1,0 +1,125 @@
+namespace scraper_tests
+
+test "src/lib.rs - (line 74)" { provide { scraper.Rust } {
+    let document = scraper.Html.parse_document(r#"
+    <!DOCTYPE html>
+    <meta charset="utf-8">
+    <title>Hello, world!</title>
+    <h1 class="foo">Hello, <i>world!</i></h1>
+"#)
+    document.release()
+} }
+
+test "src/lib.rs - (line 89)" { provide { scraper.Rust } {
+    let fragment = scraper.Html.parse_fragment("<h1>Hello, <i>world!</i></h1>")
+    fragment.release()
+} }
+
+test "src/lib.rs - (line 96)" { provide { scraper.Rust } {
+    let selector = scraper.Selector.parse("h1.foo")?
+    selector.release()
+} }
+
+test "src/lib.rs - (line 103)" { provide { scraper.Rust } {
+    let fragment = scraper.Html.parse_fragment(r#"
+    <ul>
+        <li>Foo</li>
+        <li>Bar</li>
+        <li>Baz</li>
+    </ul>
+"#)
+    defer fragment.release()
+    let selector = scraper.Selector.parse("li")?
+    defer selector.release()
+
+    let found = fragment.select(selector)
+    defer found.release()
+    while found.next() is .Some(element) { assert "li" == element.value().name() }
+} }
+
+test "src/lib.rs - (line 124)" { provide { scraper.Rust } {
+    let fragment = scraper.Html.parse_fragment(r#"
+    <ul>
+        <li>Foo</li>
+        <li>Bar</li>
+        <li>Baz</li>
+    </ul>
+"#)
+    defer fragment.release()
+    let ul_selector = scraper.Selector.parse("ul")?
+    defer ul_selector.release()
+    let li_selector = scraper.Selector.parse("li")?
+    defer li_selector.release()
+
+    let lists = fragment.select(ul_selector)
+    defer lists.release()
+    let assert .Some(ul) = lists.next()
+    let found = ul.select(li_selector)
+    defer found.release()
+    while found.next() is .Some(element) { assert "li" == element.value().name() }
+} }
+
+test "src/lib.rs - (line 147)" { provide { scraper.Rust } {
+    let fragment = scraper.Html.parse_fragment(r#"<input name="foo" value="bar">"#)
+    defer fragment.release()
+    let selector = scraper.Selector.parse(r#"input[name="foo"]"#)?
+    defer selector.release()
+
+    let found = fragment.select(selector)
+    defer found.release()
+    let assert .Some(input) = found.next()
+    assert input.value().attr("value") is .Some("bar")
+} }
+
+test "src/lib.rs - (line 159)" { provide { scraper.Rust } {
+    let fragment = scraper.Html.parse_fragment("<h1>Hello, <i>world!</i></h1>")
+    defer fragment.release()
+    let selector = scraper.Selector.parse("h1")?
+    defer selector.release()
+
+    let found = fragment.select(selector)
+    defer found.release()
+    let assert .Some(h1) = found.next()
+
+    assert "<h1>Hello, <i>world!</i></h1>" == h1.html()
+    assert "Hello, <i>world!</i>" == h1.inner_html()
+} }
+
+test "src/lib.rs - (line 173)" { provide { scraper.Rust } {
+    let fragment = scraper.Html.parse_fragment("<h1>Hello, <i>world!</i></h1>")
+    defer fragment.release()
+    let selector = scraper.Selector.parse("h1")?
+    defer selector.release()
+
+    let found = fragment.select(selector)
+    defer found.release()
+    let assert .Some(h1) = found.next()
+    let parts = h1.text()
+    defer parts.release()
+    let text: Vec<str> = []
+    while parts.next() is .Some(part) { text.push(part.to_owned()) }
+
+    assert text == ["Hello, ", "world!"]
+} }
+
+// Differs: `println!` is left out.
+test "src/lib.rs - (line 244)" { provide { scraper.Rust } {
+    let document = scraper.Html.parse_fragment(r#"<ul><li id="a">one</li><li>two <em>three</em></li></ul>"#)
+    defer document.release()
+    let selector = scraper.Selector.parse("li")?
+    defer selector.release()
+
+    let found = document.select(selector)
+    defer found.release()
+    while found.next() is .Some(element) {
+        // The element data: its tag name and attributes.
+        let _ = element.value().name()
+        // `attr` is the short-hand for reading a single attribute by name.
+        let _ = element.attr("id")
+        // All descendant text nodes below this element, concatenated.
+        let parts = element.text()
+        defer parts.release()
+        let text = ""
+        while parts.next() is .Some(part) { text.push(part) }
+    }
+} }

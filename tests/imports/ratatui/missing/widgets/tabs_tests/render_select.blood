@@ -1,0 +1,45 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+priv fn tabs_case_render_select(move tabs: ratatui.widgets.Tabs, area: ratatui.layout.Rect, expected: ratatui.buffer.Buffer) needs { ratatui.Rust, std.test.Asserts } {
+    let buffer = ratatui.buffer.Buffer.empty(area)
+    defer buffer.release()
+    tabs.render(area, mut buffer)
+    assert buffer.eq(expected)
+}
+
+// Differs: `paragraph_lines` stands for `Buffer::with_lines`, which takes any iterator: the same `empty` and `set_line`.
+// Differs: `set_style` gives the expected buffer the styles that in Rust its spans have.
+test "ratatui_widgets::tabs::tests::render_select" { provide { ratatui.Rust } {
+    let tabs = ratatui.widgets.Tabs.new(["Tab1", "Tab2", "Tab3", "Tab4"])
+    defer tabs.release()
+    let area = ratatui.layout.Rect.new(0, 0, 30, 1)
+
+    // first tab selected
+    let first = paragraph_lines([" Tab1 │ Tab2 │ Tab3 │ Tab4    "])
+    defer first.release()
+    first.set_style(ratatui.layout.Rect.new(1, 0, 4, 1), ratatui.prelude.Style.new().reversed())
+    tabs_case_render_select(tabs.duplicate().select(.Some(0)), area, first)
+
+    // second tab selected
+    let second = paragraph_lines([" Tab1 │ Tab2 │ Tab3 │ Tab4    "])
+    defer second.release()
+    second.set_style(ratatui.layout.Rect.new(8, 0, 4, 1), ratatui.prelude.Style.new().reversed())
+    tabs_case_render_select(tabs.duplicate().select(.Some(1)), area, second)
+
+    // last tab selected
+    let last = paragraph_lines([" Tab1 │ Tab2 │ Tab3 │ Tab4    "])
+    defer last.release()
+    last.set_style(ratatui.layout.Rect.new(22, 0, 4, 1), ratatui.prelude.Style.new().reversed())
+    tabs_case_render_select(tabs.duplicate().select(.Some(3)), area, last)
+
+    // out of bounds selects no tab
+    let outside = paragraph_lines([" Tab1 │ Tab2 │ Tab3 │ Tab4    "])
+    defer outside.release()
+    tabs_case_render_select(tabs.duplicate().select(.Some(4)), area, outside)
+
+    // deselect
+    let nothing = paragraph_lines([" Tab1 │ Tab2 │ Tab3 │ Tab4    "])
+    defer nothing.release()
+    tabs_case_render_select(tabs.duplicate().select(.None), area, nothing)
+} }

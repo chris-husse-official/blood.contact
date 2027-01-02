@@ -1,0 +1,18 @@
+// missing: impl_arg.read_write
+namespace image_tests
+
+// Differs: the file is in `data/`, and is read when the test runs.
+test "metadata::tests::test_extraction_and_clearing" { provide { std.sys.SystemFs, image.Rust } {
+    let decoder = image_tests.ok(image.codecs.jpeg.JpegDecoder.new(std.sys.Fs.read("data/images/jpg/portrait_2.jpg")?))?
+    defer decoder.release()
+    let assert .Some(exif_chunk) = image_tests.ok(decoder.exif_metadata())?
+
+    let assert .Some(orientation) = image.metadata.Orientation.from_exif_chunk(exif_chunk)
+    assert orientation == .FlipHorizontal
+
+    let assert .Some(orientation) = image.metadata.Orientation.remove_from_exif_chunk(mut exif_chunk)
+    assert orientation == .FlipHorizontal
+    // Now that the orientation has been cleared, it is `NoTransforms` from here on.
+    let assert .Some(orientation) = image.metadata.Orientation.from_exif_chunk(exif_chunk)
+    assert orientation == .NoTransforms
+} }

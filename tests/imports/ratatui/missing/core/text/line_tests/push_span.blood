@@ -1,0 +1,16 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+test "ratatui_core::text::line::tests::push_span" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Line.from_str("A")
+    defer line.release()
+    line.push_span(ratatui.prelude.Span.raw("B"))
+    line.push_span("C")
+    let a = ratatui.prelude.Span.raw("A")
+    defer a.release()
+    let b = ratatui.prelude.Span.raw("B")
+    defer b.release()
+    let c = ratatui.prelude.Span.raw("C")
+    defer c.release()
+    assert line.spans.len() == 3 && line.spans[0].eq(a) && line.spans[1].eq(b) && line.spans[2].eq(c)
+} }

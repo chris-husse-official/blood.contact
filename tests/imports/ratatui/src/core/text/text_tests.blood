@@ -1,0 +1,178 @@
+namespace ratatui_tests.core.text
+
+test "ratatui_core::text::text::tests::width" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("The first line\nThe second line")
+    defer text.release()
+    assert text.width() == 15
+} }
+
+test "ratatui_core::text::text::tests::height" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("The first line\nThe second line")
+    defer text.release()
+    assert text.height() == 2
+} }
+
+// Differs: `from_str` and `style` stand for `Text::styled`.
+test "ratatui_core::text::text::tests::patch_style" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.new().yellow().italic()
+    let style2 = ratatui.prelude.Style.new().red().underlined()
+    let text = ratatui.prelude.Text.from_str("The first line\nThe second line").style(style).patch_style(style2)
+    defer text.release()
+
+    let expected_style = ratatui.prelude.Style.new().red().italic().underlined()
+    let expected_text = ratatui.prelude.Text.from_str("The first line\nThe second line").style(expected_style)
+    defer expected_text.release()
+
+    assert text.eq(expected_text)
+} }
+
+// Differs: `from_str` and `style` stand for `Text::styled`.
+test "ratatui_core::text::text::tests::reset_style" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.new().yellow().italic()
+    let text = ratatui.prelude.Text.from_str("The first line\nThe second line").style(style).reset_style()
+    defer text.release()
+
+    assert text.style_().eq(ratatui.prelude.Style.reset())
+} }
+
+// Differs: `from_str` stands for `raw`; the expected text is made with `Line.add_line`, not written out.
+test "ratatui_core::text::text::tests::add_line" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Red").red().add_line(ratatui.prelude.Line.from_str("Blue").blue())
+    defer text.release()
+    let expected = ratatui.prelude.Line.from_str("Red").add_line(ratatui.prelude.Line.from_str("Blue").blue()).style(ratatui.prelude.Style.new().red())
+    defer expected.release()
+    assert text.eq(expected)
+} }
+
+// Differs: `from_str` stands for `raw`; the expected text is made with `Line.add_line`, not written out.
+test "ratatui_core::text::text::tests::add_text" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Red").red().add_text(ratatui.prelude.Text.from_str("Blue").blue())
+    defer text.release()
+    let expected = ratatui.prelude.Line.from_str("Red").add_line(ratatui.prelude.Line.from_str("Blue")).style(ratatui.prelude.Style.new().red())
+    defer expected.release()
+    assert text.eq(expected)
+} }
+
+// Differs: `from_str` stands for `raw`.
+test "ratatui_core::text::text::tests::display_raw_text" { provide { ratatui.Rust } {
+    for value in ["The first line", "The first line\nThe second line"] {
+        let text = ratatui.prelude.Text.from_str(value)
+        defer text.release()
+        assert text.to_string() == value
+    }
+} }
+
+// Differs: `from_str` and `style` stand for `Text::styled`.
+test "ratatui_core::text::text::tests::display_styled_text" { provide { ratatui.Rust } {
+    let styled_text = ratatui.prelude.Text.from_str("The first line\nThe second line").style(ratatui.prelude.Style.new().yellow().italic())
+    defer styled_text.release()
+
+    assert styled_text.to_string() == "The first line\nThe second line"
+} }
+
+// Differs: `add_line` stands for the text of a `vec!` of lines.
+test "ratatui_core::text::text::tests::display_text_from_vec" { provide { ratatui.Rust } {
+    let text_from_vec = ratatui.prelude.Line.from_str("The first line").add_line(ratatui.prelude.Line.from_str("The second line"))
+    defer text_from_vec.release()
+
+    assert text_from_vec.to_string() == "The first line\nThe second line"
+} }
+
+// Differs: `line_modifier` stands for the constant of a modifier.
+test "ratatui_core::text::text::tests::stylize" { provide { ratatui.Rust } {
+    let green = ratatui.prelude.Text.default().green()
+    defer green.release()
+    assert green.style_().eq(ratatui.prelude.Style.from_color(.Green))
+    let on_green = ratatui.prelude.Text.default().on_green()
+    defer on_green.release()
+    assert on_green.style_().eq(ratatui.prelude.Style.new().bg(.Green))
+    let italic = ratatui.prelude.Text.default().italic()
+    defer italic.release()
+    assert italic.style_().eq(ratatui.prelude.Style.from_modifier(line_modifier("ITALIC")))
+} }
+
+// Differs: `add_line` stands for the text of a `vec!` of lines.
+test "ratatui-core/src/text/text.rs - text::text::Text (line 114)" { provide { ratatui.Rust } {
+    let styled = ratatui.prelude.Text.from_str("The first line\nThe second line").style(ratatui.prelude.Style.new().yellow().italic())
+    defer styled.release()
+    let stylized = ratatui.prelude.Text.from_str("The first line\nThe second line").yellow().italic()
+    defer stylized.release()
+    let lines = ratatui.prelude.Line.from_str("The first line").yellow().add_line(ratatui.prelude.Line.from_str("The second line").yellow()).italic()
+    defer lines.release()
+} }
+
+// Differs: `add_line` stands for the text of a `vec!` of lines.
+test "ratatui-core/src/text/text.rs - text::text::Text (line 133)" { provide { ratatui.Rust } {
+    let right = ratatui.prelude.Text.from_str("The first line\nThe second line").alignment(.Right)
+    defer right.release()
+    let right_aligned = ratatui.prelude.Text.from_str("The first line\nThe second line").right_aligned()
+    defer right_aligned.release()
+    let centered = ratatui.prelude.Line.from_str("The first line").left_aligned()
+        .add_line(ratatui.prelude.Line.from_str("The second line").right_aligned())
+        .add_line(ratatui.prelude.Line.from_str("The third line"))
+        .centered()
+    defer centered.release()
+} }
+
+// Differs: `add_line` stands for the text of a `vec!` of lines.
+test "ratatui-core/src/text/text.rs - text::text::Text<'a>::alignment (line 423)" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Line.from_str("left").alignment(.Left)
+        .add_line(ratatui.prelude.Line.from_str("default"))
+        .add_line(ratatui.prelude.Line.from_str("default"))
+        .add_line(ratatui.prelude.Line.from_str("right").alignment(.Right))
+        .alignment(.Center)
+    defer text.release()
+} }
+
+test "ratatui-core/src/text/text.rs - text::text::Text<'a>::centered (line 482)" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Hi, what's up?").centered()
+    defer text.release()
+} }
+
+test "ratatui-core/src/text/text.rs - text::text::Text<'a>::height (line 297)" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("The first line\nThe second line")
+    defer text.release()
+    assert text.height() == 2
+} }
+
+test "ratatui-core/src/text/text.rs - text::text::Text<'a>::left_aligned (line 462)" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Hi, what's up?").left_aligned()
+    defer text.release()
+} }
+
+// Differs: `from_str` and `style` stand for `Text::styled`; a style stands for the `Into` of a colour, a modifier or a tuple; `line_modifier` stands for the constant of a modifier.
+test "ratatui-core/src/text/text.rs - text::text::Text<'a>::patch_style (line 349)" { provide { ratatui.Rust } {
+    let raw_text = ratatui.prelude.Text.from_str("The first line\nThe second line").style(ratatui.prelude.Style.from_modifier(line_modifier("ITALIC")))
+    let styled_text = ratatui.prelude.Text.from_string("The first line\nThe second line".clone()).style(ratatui.prelude.Style.from_color(.Yellow).add_modifier(line_modifier("ITALIC")))
+    defer styled_text.release()
+    assert raw_text.ne(styled_text)
+
+    let patched = raw_text.patch_style(ratatui.prelude.Style.from_color(.Yellow))
+    defer patched.release()
+    assert patched.eq(styled_text)
+} }
+
+// Differs: `from_str` and `style` stand for `Text::styled`; a style stands for the `Into` of a colour, a modifier or a tuple; `line_modifier` stands for the constant of a modifier.
+test "ratatui-core/src/text/text.rs - text::text::Text<'a>::reset_style (line 380)" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("The first line\nThe second line").style(ratatui.prelude.Style.from_color(.Yellow).add_modifier(line_modifier("ITALIC")))
+
+    let plain = text.reset_style()
+    defer plain.release()
+    assert ratatui.prelude.Style.reset().eq(plain.style_())
+} }
+
+test "ratatui-core/src/text/text.rs - text::text::Text<'a>::right_aligned (line 502)" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("Hi, what's up?").right_aligned()
+    defer text.release()
+} }
+
+test "ratatui-core/src/text/text.rs - text::text::Text<'a>::style (line 319)" { provide { ratatui.Rust } {
+    let line = ratatui.prelude.Text.from_str("foo").style(ratatui.prelude.Style.new().red())
+    defer line.release()
+} }
+
+test "ratatui-core/src/text/text.rs - text::text::Text<'a>::width (line 283)" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("The first line\nThe second line")
+    defer text.release()
+    assert text.width() == 15
+} }

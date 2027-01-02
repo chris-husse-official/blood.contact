@@ -1,0 +1,51 @@
+// missing: type.std.arc.value
+namespace moka_tests.sync
+
+// Differs: functions of Blood for files stand for the `DataFileManager`, and its `RwLock` is a `Mutex` around the number of files.
+// The folder is a new one by its name, for a `Uuid`.
+test "src/sync/cache.rs - sync::cache::Cache (line 397)" { provide { moka.Rust, std.tasks.PoolTasks, std.os.Libc, std.sys.SystemFs } {
+    let base_dir = std.os.temp_dir("/tmp", "moka_files")?
+    defer { let _ = (try std.os.remove_all(base_dir)).ok() }
+
+    // How many files there are. The listener and the test share it.
+    let file_count: std.sync.Shared<std.sync.Mutex<u64>> = std.sync.Shared.new_mutex(0u64)
+    defer std.sync.Shared.release_mutex(move file_count)
+
+    // Create the cache. Set time to live for two seconds and set the
+    // eviction listener.
+    let cache = moka.sync.Cache.builder<str, str>()
+        .max_capacity(100)
+        .time_to_live(std.time.seconds(2))
+        .eviction_listener_with_end(file_count.share(), { move count => std.sync.Shared.release_mutex(move count) }, { count, _k, v, _cause =>
+            // Try to remove the data file at the path `v`.
+            count.with_mutex({ mut count => if (try std.sys.Fs.remove(v)) is .Ok(_) { count -= 1 } })
+        })
+        .build()
+    defer cache.release()
+
+    // Insert an entry to the cache.
+    // This will create and write a data file for the key "user1", store the
+    // path of the file to the cache, and return it.
+    let key = "user1"
+    let path = cache.try_get_with(key, { =>
+        let path = std.path.join(base_dir, key)
+        std.test.assert_msg(!((try std.sys.Fs.exists(path)).ok() ?? true), "Path already exists: $path")
+        match try std.sys.Fs.write(path, std.bytes.of_str("user data")) {
+            .Ok(_) => {
+                file_count.with_mutex({ mut count => count += 1 })
+                .Ok(path)
+            }
+            .Err(error) => .Err(error)
+        }
+    })?
+
+    // Read the data file at the path.
+    let _ = std.sys.Fs.read_text(path)?
+
+    // Sleep for five seconds. While sleeping, the cache entry for key "user1"
+    // will be expired and evicted, so the eviction listener will be called to
+    // remove the file.
+    moka_tests.threads_pause(5000)
+
+    cache.run_pending_tasks()
+} }

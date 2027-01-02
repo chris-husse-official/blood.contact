@@ -1,0 +1,188 @@
+// missing: fn.hidden.beside_all
+namespace url_tests.tests
+
+@derive(std.Json) priv struct WptUrlTest { input: str, base: Option<str> }
+
+@derive(std.Json) priv struct WptOk {
+    href: str,
+    protocol: str,
+    username: str,
+    password: str,
+    host: str,
+    hostname: str,
+    port: str,
+    pathname: str,
+    search: str,
+    hash: str,
+    origin: Option<str>,
+}
+
+@derive(std.Json) priv struct WptFail { failure: bool }
+
+@derive(std.Json) priv struct WptSetterTest { href: str, new_value: str, expected: WptExpected }
+
+@derive(std.Json) priv struct WptExpected {
+    href: Option<str>,
+    protocol: Option<str>,
+    username: Option<str>,
+    password: Option<str>,
+    host: Option<str>,
+    hostname: Option<str>,
+    port: Option<str>,
+    pathname: Option<str>,
+    search: Option<str>,
+    hash: Option<str>,
+}
+
+/// Rust's `escape_default`, which the names in `expected_failures.txt` are written with.
+priv fn wpt_escaped(text: str) -> str {
+    let out = ""
+    for c: u32 in text.chars() {
+        if c == '\t' { out.push("\\t") }
+        else if c == '\n' { out.push("\\n") }
+        else if c == '\r' { out.push("\\r") }
+        else if c == '\'' { out.push("\\'") }
+        else if c == '"' { out.push("\\\"") }
+        else if c == '\\' { out.push("\\\\") }
+        else if c >= 0x20 && c <= 0x7e { out.push(std.text.from_scalar(c)) }
+        else { out.push("\\u{${wpt_hex(c)}}") }
+    }
+    out
+}
+
+priv fn wpt_hex(n: u32) -> str {
+    let digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"]
+    let last = digits[(n % 16).to_u64()].clone()
+    if n < 16 { last } else { "${wpt_hex(n / 16)}$last" }
+}
+
+/// The error if one part of a URL is not the one that the file has.
+priv fn wpt_differs(what: str, got: str, want: str) -> Option<str> {
+    if got == want { .None } else { .Some("expected $what $want, but got $got") }
+}
+
+priv fn wpt_differs_if(what: str, got: str, want: Option<str>) -> Option<str> {
+    match want {
+        .Some(text) => wpt_differs(what, got, text)
+        .None => .None
+    }
+}
+
+/// The test's `run_url_test`. `json` is the whole case, which has the result beside the input.
+priv fn wpt_run_url(case: WptUrlTest, json: str) -> Option<str> needs { url.Rust } fails { std.json.Bad } {
+    let res = match case.base {
+        .Some(text) => match try url.Url.parse(text) {
+            .Ok(base) => {
+                defer base.release()
+                try url.Url.options().base_url(.Some(base.as_ref())).parse(case.input)
+            }
+            .Err(e) => return .Some("errored while parsing base: ${e.to_string()}")
+        }
+        .None => try url.Url.options().base_url(.None).parse(case.input)
+    }
+    match try std.json.decode<WptOk>(json) {
+        .Ok(ok) => match move res {
+            .Ok(u) => {
+                defer u.release()
+                wpt_check(u, ok)
+            }
+            .Err(e) => .Some("expected success, but errored: errored while parsing input: ${e.to_string()}")
+        }
+        .Err(_) => {
+            let is_ok = !url_tests.lib_is_err(move res)
+            let fail_case = std.json.decode<WptFail>(json)?
+            if !fail_case.failure { return .Some("`failure` is false") }
+            if is_ok { .Some("expected failure, but parsed successfully") } else { .None }
+        }
+    }
+}
+
+/// The test's `check_url_ok`, for a URL.
+priv fn wpt_check(u: url.Url, ok: WptOk) -> Option<str> needs { url.Rust } {
+    if wpt_differs("href", url.quirks.href(u), ok.href) is .Some(said) { return .Some(said) }
+    if wpt_differs("protocol", url.quirks.protocol(u), ok.protocol) is .Some(said) { return .Some(said) }
+    if wpt_differs("username", url.quirks.username(u), ok.username) is .Some(said) { return .Some(said) }
+    if wpt_differs("password", url.quirks.password(u), ok.password) is .Some(said) { return .Some(said) }
+    if wpt_differs("host", url.quirks.host(u), ok.host) is .Some(said) { return .Some(said) }
+    if wpt_differs("hostname", url.quirks.hostname(u), ok.hostname) is .Some(said) { return .Some(said) }
+    if wpt_differs("port", url.quirks.port(u), ok.port) is .Some(said) { return .Some(said) }
+    if wpt_differs("pathname", url.quirks.pathname(u), ok.pathname) is .Some(said) { return .Some(said) }
+    if wpt_differs("search", url.quirks.search(u), ok.search) is .Some(said) { return .Some(said) }
+    if wpt_differs("hash", url.quirks.hash(u), ok.hash) is .Some(said) { return .Some(said) }
+    wpt_differs_if("origin", url.quirks.origin(u), ok.origin)
+}
+
+/// The test's `run_setter_test`.
+priv fn wpt_run_setter(kind: str, case: WptSetterTest) -> Option<str> needs { url.Rust } {
+    match try url.Url.parse(case.href) {
+        .Ok(u) => {
+            defer u.release()
+            match kind {
+                "protocol" => { let _ = url.quirks.set_protocol(mut u, case.new_value) }
+                "username" => { let _ = url.quirks.set_username(mut u, case.new_value) }
+                "password" => { let _ = url.quirks.set_password(mut u, case.new_value) }
+                "host" => { let _ = url.quirks.set_host(mut u, case.new_value) }
+                "hostname" => { let _ = url.quirks.set_hostname(mut u, case.new_value) }
+                "port" => { let _ = url.quirks.set_port(mut u, case.new_value) }
+                "pathname" => url.quirks.set_pathname(mut u, case.new_value)
+                "search" => url.quirks.set_search(mut u, case.new_value)
+                "hash" => url.quirks.set_hash(mut u, case.new_value)
+                _ => return .Some("unknown setter kind: $kind")
+            }
+            let expected = case.expected
+            if wpt_differs_if("href", url.quirks.href(u), expected.href) is .Some(said) { return .Some(said) }
+            if wpt_differs_if("protocol", url.quirks.protocol(u), expected.protocol) is .Some(said) { return .Some(said) }
+            if wpt_differs_if("username", url.quirks.username(u), expected.username) is .Some(said) { return .Some(said) }
+            if wpt_differs_if("password", url.quirks.password(u), expected.password) is .Some(said) { return .Some(said) }
+            if wpt_differs_if("host", url.quirks.host(u), expected.host) is .Some(said) { return .Some(said) }
+            if wpt_differs_if("hostname", url.quirks.hostname(u), expected.hostname) is .Some(said) { return .Some(said) }
+            if wpt_differs_if("port", url.quirks.port(u), expected.port) is .Some(said) { return .Some(said) }
+            if wpt_differs_if("pathname", url.quirks.pathname(u), expected.pathname) is .Some(said) { return .Some(said) }
+            if wpt_differs_if("search", url.quirks.search(u), expected.search) is .Some(said) { return .Some(said) }
+            wpt_differs_if("hash", url.quirks.hash(u), expected.hash)
+        }
+        .Err(e) => .Some("errored while parsing href: ${e.to_string()}")
+    }
+}
+
+/// The test's `report`.
+priv fn wpt_report(name: str, res: Option<str>, mut errors: Vec<str>, mut expected_failures: Vec<str>) {
+    let expected_failure = expected_failures.contains(name)
+    expected_failures.retain({ s => s != name })
+    match res {
+        .None => if expected_failure { errors.push("$name: unexpected success") }
+        .Some(said) => if !expected_failure { errors.push("$name: $said") }
+    }
+}
+
+// Differs: the filter of the command line is left out, and the files are read while the test runs.
+test "tests/wpt.rs - main" { provide { std.sys.SystemFs, url.Rust } {
+    let expected_failures: Vec<str> = [line.to_owned() for line in std.sys.Fs.read_text("src/tests/data/expected_failures.txt")?.split("\n") if line != ""]
+    let errors: Vec<str> = []
+
+    let url_json = std.json.decode<Vec<std.json.Value>>(std.sys.Fs.read_text("src/tests/data/urltestdata.json")?)?
+    for value in url_json {
+        if value is .Object { .. } {
+            let json = std.json.encode(value)
+            let url_test = std.json.decode<WptUrlTest>(json)?
+            let name = match url_test.base {
+                .Some(base) => "<${wpt_escaped(url_test.input)}> against <${wpt_escaped(base)}>"
+                .None => "<${wpt_escaped(url_test.input)}>"
+            }
+            wpt_report(name, wpt_run_url(url_test, json)?, mut errors, mut expected_failures)
+        }
+    }
+
+    let setter_json = std.json.decode<std.Map<str, std.json.Value>>(std.sys.Fs.read_text("src/tests/data/setters_tests.json")?)?
+    for (kind, value) in setter_json.entries() {
+        if kind != "comment" {
+            for setter_test in std.json.decode<Vec<WptSetterTest>>(std.json.encode(value))? {
+                let name = "<${wpt_escaped(setter_test.href)}> set $kind to <${wpt_escaped(setter_test.new_value)}>"
+                wpt_report(name, wpt_run_setter(kind, setter_test), mut errors, mut expected_failures)
+            }
+        }
+    }
+
+    std.test.assert_msg(errors.is_empty(), "$errors")
+    std.test.assert_msg(expected_failures.is_empty(), "tests were expected to fail but did not run: $expected_failures")
+} }

@@ -1,0 +1,27 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+test "tests/widgets_paragraph.rs - widgets_paragraph_renders_mixed_width_graphemes" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(10, 7))?
+    defer terminal.release()
+
+    let s = "aコンピュータ上で文字を扱う場合、"
+    terminal.draw({ mut f =>
+        let text = [ratatui.prelude.Line.from_str(s)]
+        let paragraph = ratatui.widgets.Paragraph.new(text)
+            .block(ratatui.widgets.Block.bordered())
+            .wrap(ratatui.widgets.Wrap { trim: true })
+        f.render_widget(paragraph, f.area())
+    })?.release()
+    // The internal width is 8 so only 4 slots for double-width characters.
+    // In the first line we have 1 latin character so only 3 double-width ones can fit.
+    terminal.backend().assert_buffer_lines([
+        "┌────────┐",
+        "│aコンピ │",
+        "│ュータ上│",
+        "│で文字を│",
+        "│扱う場合│",
+        "│、      │",
+        "└────────┘",
+    ])
+} }

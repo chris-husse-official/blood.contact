@@ -1,0 +1,33 @@
+// missing: closure.in_type.generic
+namespace ratatui_tests.widgets.canvas
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "ratatui_widgets::canvas::rectangle::tests::draw_x_lines" { provide { ratatui.Rust } {
+    let expected = ratatui_tests.widgets.chart_lines([
+        "××××××××××",
+        "×        ×",
+        "×        ×",
+        "×        ×",
+        "×        ×",
+        "×        ×",
+        "×        ×",
+        "×        ×",
+        "×        ×",
+        "××××××××××",
+    ])
+    defer expected.release()
+    let rect = ratatui.layout.Rect.new(0, 0, 10, 10)
+    expected.set_style(rect, ratatui.prelude.Style.new().red())
+    expected.set_style(rect.inner(ratatui.layout.Margin.new(1, 0)), ratatui.prelude.Style.reset().red())
+    expected.set_style(rect.inner(ratatui.layout.Margin.new(1, 1)), ratatui.prelude.Style.reset())
+
+    let rendered = ratatui.buffer.Buffer.empty(rect)
+    defer rendered.release()
+    let canvas = ratatui.widgets.canvas.Canvas.default()
+        .marker(.Custom(std.text.Char('×')))
+        .x_bounds([0.0, 10.0])
+        .y_bounds([0.0, 10.0])
+        .paint({ mut context => context.draw(ratatui.widgets.canvas.Rectangle { x: 0.0, y: 0.0, width: 10.0, height: 10.0, color: .Red }) })
+    canvas.render(rendered.area(), mut rendered)
+    assert expected.eq(rendered)
+} }

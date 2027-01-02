@@ -1,0 +1,8 @@
+[load] rejected unbound_name: `front.Thing` is `back.Thing` in Blood (src/paths.blood) at src/paths.blood:4:18
+ --> src/paths.blood:4:18
+  |
+4 | fn a_type(thing: front.Thing) { } // refused: unbound_name
+[load] rejected unbound_name: `front.back` is `back` in Blood (src/paths.blood) at src/paths.blood:7:24
+ --> src/paths.blood:7:24
+  |
+7 | fn in_the_crate(watch: front.back.Watch) { } // refused: unbound_name

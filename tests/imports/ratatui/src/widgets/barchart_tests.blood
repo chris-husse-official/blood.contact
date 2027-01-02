@@ -1,0 +1,13 @@
+namespace ratatui_tests.widgets
+
+// Differs: functions stand for the constants of `Modifier`; the getter of `Styled` stands for the field `style`.
+test "ratatui_widgets::barchart::tests::can_be_stylized" { provide { ratatui.Rust } {
+    let chart = ratatui.widgets.BarChart.default().black().on_white().bold()
+    defer chart.release()
+    assert chart.style_().eq(
+        ratatui.prelude.Style.default()
+            .fg(.Black)
+            .bg(.White)
+            .add_modifier(drawn_bold()),
+    )
+} }

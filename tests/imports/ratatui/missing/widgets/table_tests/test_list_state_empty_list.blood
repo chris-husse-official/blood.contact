@@ -1,0 +1,15 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::table::tests::state::test_list_state_empty_list" { provide { ratatui.Rust } {
+    let table_buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 10))
+    defer table_buf.release()
+    let state = ratatui.widgets.TableState.default()
+
+    let rows: Vec<ratatui.widgets.Row> = []
+    let table = ratatui.widgets.Table.new(move rows, [ratatui.layout.Constraint.Percentage(100)])
+    state.select_first()
+    table.render(table_buf.area(), mut table_buf, mut state)
+    assert state.selected() == .None
+    assert state.selected_column() == .None
+} }

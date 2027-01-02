@@ -1,0 +1,7 @@
+// missing: const.free
+namespace ratatui_tests.core.style.palette
+
+test "ratatui-core/src/style/palette/tailwind.rs - style::palette::tailwind (line 270)" { provide { ratatui.Rust } {
+    assert ratatui.style.palette.tailwind.RED.c500 == .Rgb(239, 68, 68)
+    assert ratatui.style.palette.tailwind.BLUE.c500 == .Rgb(59, 130, 246)
+} }

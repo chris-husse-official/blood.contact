@@ -1,0 +1,8 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span (line 349)" { provide { jiff.Rust } {
+    let span1 = jiff_tests.span().hours(2).minutes(20)
+    let span2 = jiff_tests.ok(jiff.Span.from_str("PT89400s"))?
+    assert jiff_tests.ok(span1.checked_add(jiff.SpanArithmetic.from_span(span2)))?.eq(jiff_tests.span().hours(27).minutes(10).fieldwise())
+} }

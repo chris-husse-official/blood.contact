@@ -1,0 +1,11 @@
+// missing: impl_arg.read_write
+namespace image_tests.io
+
+// Differs: `decode` is left out, as it is in Rust without the feature `pnm`.
+test "src/io/image_reader_type.rs - io::image_reader_type::ImageReader (line 43)" { provide { image.Rust } {
+    let raw_data = b"P1 2 2\n0 1\n1 0\n"
+
+    let reader = image_reader_type_ok(image.ImageReader.new(raw_data).with_guessed_format())?
+    defer reader.release()
+    assert reader.format() is .Some(format) && format == .Pnm
+} }

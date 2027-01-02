@@ -1,0 +1,6 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets.barchart
+
+test "ratatui-widgets/src/barchart/bar_group.rs - barchart::bar_group::BarGroup<'a>::label (line 83)" { provide { ratatui.Rust } {
+    ratatui.widgets.BarGroup.default().label(ratatui.prelude.Line.from_str("Line").red()).release()
+} }

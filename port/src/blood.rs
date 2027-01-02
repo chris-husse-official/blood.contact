@@ -53,6 +53,26 @@ pub fn files(dir: &Path, extension: &str) -> Result<Vec<PathBuf>, String> {
     Ok(found)
 }
 
+/// Copies files to their places in `package`, whose other Blood files below `src` go away. What is there already and equal
+/// stays as it is, so that Blood need not look at it again.
+pub fn mirror(package: &Path, files: &[(PathBuf, PathBuf)]) -> std::io::Result<()> {
+    for old in self::files(&package.join("src"), "blood").into_iter().flatten() {
+        if !files.iter().any(|(to, _)| package.join(to) == old) {
+            std::fs::remove_file(old)?;
+        }
+    }
+    files.iter().try_for_each(|(to, from)| put(&package.join(to), &std::fs::read(from)?))
+}
+
+/// Writes a file, unless it is as it should be.
+pub fn put(path: &Path, text: &[u8]) -> std::io::Result<()> {
+    if std::fs::read(path).is_ok_and(|old| old == text) {
+        return Ok(());
+    }
+    std::fs::create_dir_all(path.parent().unwrap())?;
+    std::fs::write(path, text)
+}
+
 /// Files of one directory use each other's functions.
 fn directory(files: &[PathBuf]) -> Result<Vec<Test>, String> {
     let sources = files
@@ -162,6 +182,17 @@ mod tests {
         ] {
             assert_eq!(place(rust), blood);
         }
+    }
+
+    #[test]
+    fn a_mirror_has_the_files_it_is_given() {
+        let dir =
+            directory("mirror", &[("from/a.blood", "a"), ("to/src/old.blood", "x"), ("to/src/b.blood", "b")]);
+        let (from, to) = (dir.join("from/a.blood"), dir.join("to"));
+        mirror(&to, &[("src/m/a.blood".into(), from.clone()), ("src/b.blood".into(), from)]).unwrap();
+        assert_eq!(files(&to, "blood").unwrap(), [to.join("src/b.blood"), to.join("src/m/a.blood")]);
+        assert_eq!(std::fs::read_to_string(to.join("src/b.blood")).unwrap(), "a");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

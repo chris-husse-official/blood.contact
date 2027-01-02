@@ -1,0 +1,7 @@
+// missing: type.ref_mut.number.result
+namespace ratatui_tests.widgets.list
+
+test "ratatui-widgets/src/list/state.rs - list::state::ListState::offset_mut (line 103)" { provide { ratatui.Rust } {
+    let state = ratatui.widgets.ListState.default()
+    state.offset_mut().set(1)
+} }

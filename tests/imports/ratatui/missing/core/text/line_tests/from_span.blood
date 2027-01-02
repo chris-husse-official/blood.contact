@@ -1,0 +1,13 @@
+// missing: type.struct.borrowed.public
+namespace ratatui_tests.core.text
+
+// Differs: `to_span` of a line stands for `Span::raw`; `from_str` and `style` stand for `Line::styled`.
+test "ratatui_core::text::line::tests::from_span" { provide { ratatui.Rust } {
+    let source = ratatui.prelude.Line.from_str("Hello, world!")
+    defer source.release()
+    let span = source.to_span().style(ratatui.prelude.Style.default().fg(.Yellow))
+    defer span.release()
+    let line = ratatui.prelude.Line.from_span(span.duplicate())
+    defer line.release()
+    assert line.spans.len() == 1 && line.spans[0].eq(span)
+} }

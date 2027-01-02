@@ -1,0 +1,14 @@
+// missing: type.std.duration.long
+namespace jiff_tests
+
+// Differs: the constants of `Timestamp` are made with `constant`, and those of `SignedDuration` with `new`.
+test "src/timestamp.rs - timestamp::Timestamp::saturating_add (line 1565)" { provide { jiff.Rust } {
+    let nano = jiff_tests.span().nanoseconds(1)
+    let longest = jiff.SignedDuration.new(std.i64.MAX, 999_999_999)
+    let shortest = jiff.SignedDuration.new(std.i64.MIN, -999_999_999)
+    assert timestamp_max().eq(jiff_tests.ok(timestamp_max().saturating_add(jiff.TimestampArithmetic.from_span(nano)))?)
+    assert timestamp_min().eq(jiff_tests.ok(timestamp_min().saturating_add(jiff.TimestampArithmetic.from_span(nano.neg())))?)
+    assert timestamp_max().eq(jiff_tests.ok(timestamp_epoch().saturating_add(jiff.TimestampArithmetic.from_signed_duration(longest)))?)
+    assert timestamp_min().eq(jiff_tests.ok(timestamp_epoch().saturating_add(jiff.TimestampArithmetic.from_signed_duration(shortest)))?)
+    assert timestamp_max().eq(jiff_tests.ok(timestamp_epoch().saturating_add(jiff.TimestampArithmetic.from_duration(std.time.Duration.new(std.u64.MAX, 999_999_999))))?)
+} }

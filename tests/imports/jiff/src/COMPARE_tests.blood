@@ -1,0 +1,82 @@
+namespace jiff_tests
+
+test "src/../COMPARE.md - _documentation::comparison (line 60)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 6, 30).at(9, 46, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.to_string() == "2024-06-30T09:46:00-04:00[America/New_York]"
+} }
+
+test "src/../COMPARE.md - _documentation::comparison (line 355)" { provide { jiff.Rust } {
+    // This is a gap. The default strategy takes the time after the gap.
+    let gap = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-03-10 02:30[America/New_York]"))?
+    defer gap.release()
+    assert gap.to_string() == "2024-03-10T03:30:00-04:00[America/New_York]"
+
+    // This is a fold. The default strategy takes the time before the fold.
+    let fold = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-11-03 01:30[America/New_York]"))?
+    defer fold.release()
+    assert fold.to_string() == "2024-11-03T01:30:00-04:00[America/New_York]"
+} }
+
+test "src/../COMPARE.md - _documentation::comparison (line 495)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 7, 11).at(22, 59, 0, 0).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.weekday() is .Thursday
+
+    let next_tuesday = jiff_tests.ok(zdt.nth_weekday(1, .Tuesday))?
+    defer next_tuesday.release()
+    assert next_tuesday.to_string() == "2024-07-16T22:59:00-04:00[America/New_York]"
+} }
+
+test "src/../COMPARE.md - _documentation::comparison (line 792)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 3, 10).at(1, 30, 0, 0).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().hours(1))))?
+    defer zdt2.release()
+    assert zdt2.to_string() == "2024-03-10T03:30:00-04:00[America/New_York]"
+} }
+
+test "src/../COMPARE.md - _documentation::comparison (line 859)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.strptime(b"%Y-%m-%d %H:%M:%S %:z", b"2024-07-11 22:49:00 -04:00:00"))?
+    defer zdt.release()
+    assert zdt.to_string() == "2024-07-11T22:49:00-04:00[-04:00]"
+} }
+
+test "src/../COMPARE.md - _documentation::comparison (line 895)" { provide { jiff.Rust } {
+    let tz = jiff.tz.TimeZone.fixed(jiff.tz.offset(-4))
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 7, 11).at(16, 46, 0, 0).to_zoned_datetime(move tz))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.round(jiff.ZonedDateTimeRound.from_unit(.Hour)))?
+    defer zdt2.release()
+    assert zdt2.to_string() == "2024-07-11T17:00:00-04:00[-04:00]"
+} }
+
+test "src/../COMPARE.md - _documentation::comparison (line 914)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 7, 11).at(16, 46, 0, 0).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.round(jiff.ZonedDateTimeRound.from_unit(.Hour)))?
+    defer zdt2.release()
+    assert zdt2.to_string() == "2024-07-11T17:00:00-04:00[America/New_York]"
+} }
+
+test "src/../COMPARE.md - _documentation::comparison (line 961)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 7, 11).at(21, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(zdt1.checked_add(jiff.ZonedDateTimeArithmetic.from_span(jiff_tests.span().years(2).months(6).days(1))))?
+    defer zdt2.release()
+    assert zdt2.to_string() == "2027-01-12T21:00:00-05:00[America/New_York]"
+} }
+
+test "src/../COMPARE.md - _documentation::comparison (line 1170)" { provide { jiff.Rust } {
+    let ts1 = jiff_tests.ok(jiff.Timestamp.from_str("2015-06-30T23:00:00Z"))?
+    let ts2 = jiff_tests.ok(jiff.Timestamp.from_str("2015-07-01T00:00:00Z"))?
+    let span = ts2.sub_timestamp(ts1)
+    assert span.eq(jiff.SignedDuration.from_secs(3_600))
+} }
+
+// Differs: the text of the greatest timestamp stands for the constant `Timestamp::MAX`.
+test "src/../COMPARE.md - _documentation::comparison (line 1193)" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.from_str("9999-12-30T22:00:00.999999999Z"))?
+    assert jiff_tests.err(ts.checked_add(jiff.TimestampArithmetic.from_span(jiff_tests.span().days(1))))?.len() > 0
+    assert jiff_tests.ok(ts.saturating_add(jiff.TimestampArithmetic.from_span(jiff_tests.span().hours(1))))?.eq(ts)
+} }

@@ -1,0 +1,28 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets.list
+
+// Differs: a copy of the list is rendered for each `render` of `&list`. The method `selected` for the field.
+test "ratatui_widgets::list::rendering::tests::single_item" { provide { ratatui.Rust } {
+    let single_line_buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 1))
+    defer single_line_buf.release()
+    let state = ratatui.widgets.ListState.default()
+
+    let items = [ratatui.widgets.ListItem.new("Item 1")]
+    let list = ratatui.widgets.List.new(move items)
+    defer list.release()
+    state.select_first()
+    list.duplicate().render(single_line_buf.area(), mut single_line_buf, mut state)
+    assert state.selected() == .Some(0)
+
+    state.select_last()
+    list.duplicate().render(single_line_buf.area(), mut single_line_buf, mut state)
+    assert state.selected() == .Some(0)
+
+    state.select_previous()
+    list.duplicate().render(single_line_buf.area(), mut single_line_buf, mut state)
+    assert state.selected() == .Some(0)
+
+    state.select_next()
+    list.duplicate().render(single_line_buf.area(), mut single_line_buf, mut state)
+    assert state.selected() == .Some(0)
+} }

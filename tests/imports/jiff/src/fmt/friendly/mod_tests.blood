@@ -1,0 +1,94 @@
+/// From `src/fmt/friendly/mod.rs`.
+namespace jiff_tests.fmt.friendly
+
+test "src/fmt/friendly/mod.rs - fmt::friendly (line 10)" {
+    provide { jiff.Rust } {
+        let all = jiff_tests.span().years(1).months(1).days(1).hours(1).minutes(1).seconds(1).milliseconds(100)
+        let spans = [
+            ("40d", jiff_tests.span().days(40)),
+            ("40 days", jiff_tests.span().days(40)),
+            ("1y1d", jiff_tests.span().years(1).days(1)),
+            ("1yr 1d", jiff_tests.span().years(1).days(1)),
+            ("3d4h59m", jiff_tests.span().days(3).hours(4).minutes(59)),
+            ("3 days, 4 hours, 59 minutes", jiff_tests.span().days(3).hours(4).minutes(59)),
+            ("3d 4h 59m", jiff_tests.span().days(3).hours(4).minutes(59)),
+            ("2h30m", jiff_tests.span().hours(2).minutes(30)),
+            ("2h 30m", jiff_tests.span().hours(2).minutes(30)),
+            ("1mo", jiff_tests.span().months(1)),
+            ("1w", jiff_tests.span().weeks(1)),
+            ("1 week", jiff_tests.span().weeks(1)),
+            ("1w4d", jiff_tests.span().weeks(1).days(4)),
+            ("1 wk 4 days", jiff_tests.span().weeks(1).days(4)),
+            ("1m", jiff_tests.span().minutes(1)),
+            ("0.0021s", jiff_tests.span().milliseconds(2).microseconds(100)),
+            ("0s", jiff_tests.span().seconds(0)),
+            ("0d", jiff_tests.span().seconds(0)),
+            ("0 days", jiff_tests.span().seconds(0)),
+            ("3 mins 34s 123ms", jiff_tests.span().minutes(3).seconds(34).milliseconds(123)),
+            ("3 mins 34.123 secs", jiff_tests.span().minutes(3).seconds(34).milliseconds(123)),
+            ("3 mins 34,123s", jiff_tests.span().minutes(3).seconds(34).milliseconds(123)),
+            ("1y1mo1d1h1m1.1s", all),
+            ("1yr 1mo 1day 1hr 1min 1.1sec", all),
+            ("1 year, 1 month, 1 day, 1 hour, 1 minute 1.1 seconds", all),
+            ("1 year, 1 month, 1 day, 01:01:01.1", all),
+        ]
+        for (string, span) in spans {
+            let parsed = jiff_tests.ok(jiff.Span.from_str(string))?
+            std.test.assert_msg(span.fieldwise().eq(parsed.fieldwise()), "result of parsing $string")
+        }
+    }
+}
+
+test "src/fmt/friendly/mod.rs - fmt::friendly (line 107)" {
+    provide { jiff.Rust } {
+        let expected = jiff_tests.span().months(2).days(35).hours(2).minutes(30)
+        let span = jiff_tests.ok(jiff.Span.from_str("2 months, 35 days, 02:30:00"))?
+        assert span.eq(expected.fieldwise())
+        let span = jiff_tests.ok(jiff.Span.from_str("P2M35DT2H30M"))?
+        assert span.eq(expected.fieldwise())
+
+        let expected = jiff.SignedDuration.new(2 * 60 * 60 + 30 * 60, 123_456_789)
+        let sdur = jiff_tests.ok(jiff.SignedDuration.from_str("2h 30m 0,123456789s"))?
+        assert sdur.eq(expected)
+        let sdur = jiff_tests.ok(jiff.SignedDuration.from_str("PT2h30m0.123456789s"))?
+        assert sdur.eq(expected)
+    }
+}
+
+test "src/fmt/friendly/mod.rs - fmt::friendly (line 309)" {
+    provide { jiff.Rust } {
+        // 10 hours and 30 minutes
+        let expected = jiff.SignedDuration.new(10 * 60 * 60 + 30 * 60, 0)
+        assert expected.eq(jiff_tests.ok(jiff.SignedDuration.from_str("10h30m"))?)
+        assert expected.eq(jiff_tests.ok(jiff.SignedDuration.from_str("10hrs 30mins"))?)
+        assert expected.eq(jiff_tests.ok(jiff.SignedDuration.from_str("10 hours 30 minutes"))?)
+        assert expected.eq(jiff_tests.ok(jiff.SignedDuration.from_str("10 hours, 30 minutes"))?)
+        assert expected.eq(jiff_tests.ok(jiff.SignedDuration.from_str("10:30:00"))?)
+        assert expected.eq(jiff_tests.ok(jiff.SignedDuration.from_str("10.5 hours"))?)
+    }
+}
+
+test "src/fmt/friendly/mod.rs - fmt::friendly (line 332)" {
+    provide { jiff.Rust } {
+        // works fine
+        assert jiff_tests.ok(jiff.SignedDuration.from_str("1 hour"))?.eq(jiff.SignedDuration.from_hours(1))
+        // Jiff is saving you from doing something wrong
+        assert jiff_tests.err(jiff.SignedDuration.from_str("1 day"))? == r#"failed to parse input in the "friendly" duration format: parsing calendar units (days in this case) in this context is not supported (perhaps try parsing into a `jiff::Span` instead)"#
+    }
+}
+
+test "src/fmt/friendly/mod.rs - fmt::friendly (line 351)" {
+    provide { jiff.Rust } {
+        assert jiff_tests.ok(jiff.Span.from_str("1 day"))?.eq(jiff.Span.new().days(1).fieldwise())
+    }
+}
+
+test "src/fmt/friendly/mod.rs - fmt::friendly (line 277)" {
+    provide { jiff.Rust } {
+        let span = jiff_tests.span().years(2).months(1).days(15).hours(5).minutes(59).seconds(1).milliseconds(123).microseconds(456).nanoseconds(789)
+
+        let printer = jiff.fmt.friendly.SpanPrinter.new().designator(jiff.fmt.friendly.Designator.HumanTime)
+        defer printer.release()
+        assert printer.span_to_string(span) == "2y 1month 15d 5h 59m 1s 123ms 456us 789ns"
+    }
+}

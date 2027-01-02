@@ -1,0 +1,662 @@
+namespace url_tests.tests
+
+priv fn unit_origin(text: str) -> url.Origin needs { url.Rust } fails { url.ParseError } {
+    let u = url.Url.parse(text)?
+    defer u.release()
+    u.origin()
+}
+
+/// The test's `check_eq`.
+priv fn unit_same(a: url.Url, b: url.Url) -> bool needs { url.Rust } { a.eq(b) && a.hash() == b.hash() }
+
+/// The test's `url`.
+priv fn unit_url(text: str) -> url.Url needs { url.Rust } fails { url.ParseError, url_tests.Unexpected } {
+    let u = url.Url.from_str(text)?
+    if !unit_same(u, u) {
+        u.release()
+        fail url_tests.Unexpected { said: "$text is not equal to itself" }
+    }
+    u
+}
+
+test "tests/unit.rs - test_relative" { provide { url.Rust } {
+    let base = url.Url.from_str("sc://%C3%B1")?
+    defer base.release()
+    let u = base.join("/resources/testharness.js")?
+    defer u.release()
+    assert u.as_str() == "sc://%C3%B1/resources/testharness.js"
+} }
+
+test "tests/unit.rs - test_relative_empty" { provide { url.Rust } {
+    let base = url.Url.from_str("sc://%C3%B1")?
+    defer base.release()
+    let u = base.join("")?
+    defer u.release()
+    assert u.as_str() == "sc://%C3%B1"
+} }
+
+test "tests/unit.rs - test_strip_trailing_spaces_from_opaque_path" { provide { url.Rust } {
+    let u = url.Url.from_str("data:space   ?query")?
+    defer u.release()
+    u.set_query(.None)
+    assert u.as_str() == "data:space"
+
+    let u = url.Url.from_str("data:space   #hash")?
+    defer u.release()
+    u.set_fragment(.None)
+    assert u.as_str() == "data:space"
+} }
+
+test "tests/unit.rs - test_set_empty_host" { provide { url.Rust } {
+    let base = url.Url.from_str("moz://foo:bar@servo/baz")?
+    defer base.release()
+    let assert .Ok(_) = base.set_username("")
+    assert base.as_str() == "moz://:bar@servo/baz"
+    base.set_host(.None)?
+    assert base.as_str() == "moz:/baz"
+    base.set_host(.Some("servo"))?
+    assert base.as_str() == "moz://servo/baz"
+
+    let base = url.Url.from_str("file://server/share/foo/bar")?
+    defer base.release()
+    base.set_host(.None)?
+    assert base.as_str() == "file:///share/foo/bar"
+
+    let base = url.Url.from_str("file://server/share/foo/bar")?
+    defer base.release()
+    base.set_host(.Some("foo"))?
+    assert base.as_str() == "file://foo/share/foo/bar"
+} }
+
+test "tests/unit.rs - test_set_empty_username_and_password" { provide { url.Rust } {
+    let base = url.Url.from_str("moz://foo:bar@servo/baz")?
+    defer base.release()
+    let assert .Ok(_) = base.set_username("")
+    assert base.as_str() == "moz://:bar@servo/baz"
+
+    let assert .Ok(_) = base.set_password(.Some(""))
+    assert base.as_str() == "moz://servo/baz"
+
+    let assert .Ok(_) = base.set_password(.None)
+    assert base.as_str() == "moz://servo/baz"
+} }
+
+test "tests/unit.rs - test_set_empty_password" { provide { url.Rust } {
+    let base = url.Url.from_str("moz://foo:bar@servo/baz")?
+    defer base.release()
+
+    let assert .Ok(_) = base.set_password(.Some(""))
+    assert base.as_str() == "moz://foo@servo/baz"
+
+    let assert .Ok(_) = base.set_password(.None)
+    assert base.as_str() == "moz://foo@servo/baz"
+} }
+
+test "tests/unit.rs - test_set_empty_query" { provide { url.Rust } {
+    let base = url.Url.from_str("moz://example.com/path?query")?
+    defer base.release()
+
+    base.set_query(.Some(""))
+    assert base.as_str() == "moz://example.com/path?"
+
+    base.set_query(.None)
+    assert base.as_str() == "moz://example.com/path"
+} }
+
+test "tests/unit.rs - path_backslash_fun" { provide { url.Rust } {
+    let special_url = url.Url.from_str("http://foobar.com")?
+    defer special_url.release()
+    let assert .Ok(segments) = special_url.path_segments_mut()
+    segments.push("foo\\bar").release()
+    segments.release()
+    assert special_url.as_str() == "http://foobar.com/foo%5Cbar"
+
+    let nonspecial_url = url.Url.from_str("thing://foobar.com")?
+    defer nonspecial_url.release()
+    let assert .Ok(segments) = nonspecial_url.path_segments_mut()
+    segments.push("foo\\bar").release()
+    segments.release()
+    assert nonspecial_url.as_str() == "thing://foobar.com/foo\\bar"
+} }
+
+test "tests/unit.rs - from_str" { provide { url.Rust } {
+    assert !url_tests.lib_is_err(try url.Url.from_str("http://testing.com/this"))
+} }
+
+test "tests/unit.rs - issue_124" { provide { url.Rust } {
+    let u = url.Url.from_str("file:a")?
+    defer u.release()
+    assert u.path() == "/a"
+    let u = url.Url.from_str("file:...")?
+    defer u.release()
+    assert u.path() == "/..."
+    let u = url.Url.from_str("file:..")?
+    defer u.release()
+    assert u.path() == "/"
+} }
+
+test "tests/unit.rs - test_equality" { provide { url.Rust } {
+    // Doesn't care if default port is given.
+    let a = unit_url("https://example.com/")?
+    defer a.release()
+    let b = unit_url("https://example.com:443/")?
+    defer b.release()
+    assert unit_same(a, b)
+
+    // Different ports
+    let a = unit_url("http://example.com/")?
+    defer a.release()
+    let b = unit_url("http://example.com:8080/")?
+    defer b.release()
+    assert a.ne(b)
+
+    // Different scheme
+    let a = unit_url("http://example.com/")?
+    defer a.release()
+    let b = unit_url("https://example.com/")?
+    defer b.release()
+    assert !a.eq(b)
+
+    // Different host
+    let a = unit_url("http://foo.com/")?
+    defer a.release()
+    let b = unit_url("http://bar.com/")?
+    defer b.release()
+    assert !a.eq(b)
+
+    // Missing path, automatically substituted. Semantically the same.
+    let a = unit_url("http://foo.com")?
+    defer a.release()
+    let b = unit_url("http://foo.com/")?
+    defer b.release()
+    assert unit_same(a, b)
+} }
+
+test "tests/unit.rs - host_serialization" { provide { url.Rust } {
+    // Not [::0.0.0.2] / [::ffff:0.0.0.2]
+    let u = url.Url.parse("http://[0::2]")?
+    defer u.release()
+    assert u.host_str() is .Some("[::2]")
+    let u = url.Url.parse("http://[0::ffff:0:2]")?
+    defer u.release()
+    assert u.host_str() is .Some("[::ffff:0:2]")
+} }
+
+test "tests/unit.rs - test_serialization" { provide { url.Rust } {
+    let data = [
+        ("http://example.com/", "http://example.com/"),
+        ("http://addslash.com", "http://addslash.com/"),
+        ("http://@emptyuser.com/", "http://emptyuser.com/"),
+        ("http://:@emptypass.com/", "http://emptypass.com/"),
+        ("http://user@user.com/", "http://user@user.com/"),
+        ("http://user:pass@userpass.com/", "http://user:pass@userpass.com/"),
+        ("http://slashquery.com/path/?q=something", "http://slashquery.com/path/?q=something"),
+        ("http://noslashquery.com/path?q=something", "http://noslashquery.com/path?q=something"),
+    ]
+    for (input, result) in data {
+        let u = url.Url.parse(input)?
+        defer u.release()
+        assert u.as_str() == result
+    }
+} }
+
+test "tests/unit.rs - issue_241" { provide { url.Rust } {
+    let u = url.Url.parse("mailto:")?
+    defer u.release()
+    let _ = u.cannot_be_a_base()
+} }
+
+test "tests/unit.rs - test_set_host" { provide { url.Rust } {
+    let u = url.Url.parse("https://example.net/hello")?
+    defer u.release()
+    u.set_host(.Some("foo.com"))?
+    assert u.as_str() == "https://foo.com/hello"
+    assert (try u.set_host(.None)) is .Err(_)
+    assert u.as_str() == "https://foo.com/hello"
+    assert (try u.set_host(.Some(""))) is .Err(_)
+    assert u.as_str() == "https://foo.com/hello"
+
+    let u = url.Url.parse("foobar://example.net/hello")?
+    defer u.release()
+    u.set_host(.None)?
+    assert u.as_str() == "foobar:/hello"
+
+    let u = url.Url.parse("foo://ș")?
+    defer u.release()
+    assert u.as_str() == "foo://%C8%99"
+    u.set_host(.Some("goșu.ro"))?
+    assert u.as_str() == "foo://go%C8%99u.ro"
+} }
+
+// Differs: `Host::Domain(..)` is taken apart with `variant`, and its text compared. Blood can't make one.
+test "tests/unit.rs - test_leading_dots" { provide { url.Rust } {
+    assert url.Host.parse(".org")?.variant() is .Domain(domain) && domain == ".org"
+    let u = url.Url.parse("file://./foo")?
+    defer u.release()
+    assert u.domain() is .Some(".")
+} }
+
+test "tests/unit.rs - test_origin_hash" { provide { url.Rust } {
+    let origin = unit_origin("http://example.net/")?
+    defer origin.release()
+
+    let origins_to_compare = [
+        "http://example.net:80/",
+        "http://example.net:81/",
+        "http://example.net",
+        "http://example.net/hello",
+        "https://example.net",
+        "ftp://example.net",
+        "file://example.net",
+        "http://user@example.net/",
+        "http://user:pass@example.net/",
+    ]
+    for text in origins_to_compare {
+        let origin_to_compare = unit_origin(text)?
+        defer origin_to_compare.release()
+        if origin.eq(origin_to_compare) {
+            assert origin.hash() == origin_to_compare.hash()
+        } else {
+            assert origin.hash() != origin_to_compare.hash()
+        }
+    }
+
+    let opaque_origin = unit_origin("file://example.net")?
+    defer opaque_origin.release()
+    let same_opaque_origin = unit_origin("file://example.net")?
+    defer same_opaque_origin.release()
+    let other_opaque_origin = unit_origin("file://other")?
+    defer other_opaque_origin.release()
+
+    assert opaque_origin.hash() != same_opaque_origin.hash()
+    assert opaque_origin.hash() != other_opaque_origin.hash()
+} }
+
+test "tests/unit.rs - test_origin_blob_equality" { provide { url.Rust } {
+    let origin = unit_origin("http://example.net/")?
+    defer origin.release()
+    let blob_origin = unit_origin("blob:http://example.net/")?
+    defer blob_origin.release()
+
+    assert origin.eq(blob_origin)
+} }
+
+// `origin()` recursed once per `blob:` prefix and overflowed the stack.
+test "tests/unit.rs - test_origin_nested_blob" { provide { url.Rust } {
+    let nested = "${"blob:".repeat(10_000u64)}http://example.net/"
+    let origin = unit_origin(nested)?
+    defer origin.release()
+
+    assert !origin.is_tuple()
+} }
+
+test "tests/unit.rs - test_origin_opaque" { provide { url.Rust } {
+    let opaque = url.Origin.new_opaque()
+    defer opaque.release()
+    assert !opaque.is_tuple()
+    let malformed = unit_origin("blob:malformed//")?
+    defer malformed.release()
+    assert !malformed.is_tuple()
+} }
+
+test "tests/unit.rs - test_origin_unicode_serialization" { provide { url.Rust } {
+    let data = [
+        ("http://😅.com", "http://😅.com"),
+        ("ftp://😅:🙂@🙂.com", "ftp://🙂.com"),
+        ("https://user@😅.com", "https://😅.com"),
+        ("http://😅.🙂:40", "http://😅.🙂:40"),
+    ]
+    for (unicode_url, expected_serialization) in data {
+        let origin = unit_origin(unicode_url)?
+        defer origin.release()
+        assert origin.unicode_serialization() == expected_serialization
+    }
+
+    let ascii_origins = [
+        "http://example.net/",
+        "http://example.net:80/",
+        "http://example.net:81/",
+        "http://example.net",
+        "http://example.net/hello",
+        "https://example.net",
+        "ftp://example.net",
+        "file://example.net",
+        "http://user@example.net/",
+        "http://user:pass@example.net/",
+        "http://127.0.0.1",
+    ]
+    for text in ascii_origins {
+        let ascii_origin = unit_origin(text)?
+        defer ascii_origin.release()
+        assert ascii_origin.ascii_serialization() == ascii_origin.unicode_serialization()
+    }
+} }
+
+test "tests/unit.rs - test_domain" { provide { url.Rust } {
+    let u = url.Url.parse("https://127.0.0.1/")?
+    defer u.release()
+    assert u.domain() is .None
+
+    let u = url.Url.parse("mailto:test@example.net")?
+    defer u.release()
+    assert u.domain() is .None
+
+    let u = url.Url.parse("https://example.com/")?
+    defer u.release()
+    assert u.domain() is .Some("example.com")
+} }
+
+test "tests/unit.rs - test_fragment" { provide { url.Rust } {
+    let u = url.Url.parse("https://example.com/#fragment")?
+    defer u.release()
+    assert u.fragment() is .Some("fragment")
+
+    let u = url.Url.parse("https://example.com/")?
+    defer u.release()
+    assert u.fragment() is .None
+} }
+
+test "tests/unit.rs - test_set_ip_host" { provide { url.Rust } {
+    let u = url.Url.parse("http://example.com")?
+    defer u.release()
+
+    let assert .Ok(_) = u.set_ip_host(url.IpAddr.from_str("127.0.0.1")?)
+    assert u.host_str() is .Some("127.0.0.1")
+
+    let assert .Ok(_) = u.set_ip_host(url.IpAddr.from_str("::1")?)
+    assert u.host_str() is .Some("[::1]")
+} }
+
+test "tests/unit.rs - test_non_special_path" { provide { url.Rust } {
+    let db_url = url.Url.parse("postgres://postgres@localhost/")?
+    defer db_url.release()
+    assert db_url.as_str() == "postgres://postgres@localhost/"
+    db_url.set_path("diesel_foo")
+    assert db_url.as_str() == "postgres://postgres@localhost/diesel_foo"
+    assert db_url.path() == "/diesel_foo"
+} }
+
+test "tests/unit.rs - test_non_special_path2" { provide { url.Rust } {
+    let db_url = url.Url.parse("postgres://postgres@localhost/")?
+    defer db_url.release()
+    assert db_url.as_str() == "postgres://postgres@localhost/"
+    db_url.set_path("")
+    assert db_url.path() == ""
+    assert db_url.as_str() == "postgres://postgres@localhost"
+    db_url.set_path("foo")
+    assert db_url.path() == "/foo"
+    assert db_url.as_str() == "postgres://postgres@localhost/foo"
+    db_url.set_path("/bar")
+    assert db_url.path() == "/bar"
+    assert db_url.as_str() == "postgres://postgres@localhost/bar"
+} }
+
+test "tests/unit.rs - test_non_special_path3" { provide { url.Rust } {
+    let db_url = url.Url.parse("postgres://postgres@localhost/")?
+    defer db_url.release()
+    assert db_url.as_str() == "postgres://postgres@localhost/"
+    db_url.set_path("/")
+    assert db_url.as_str() == "postgres://postgres@localhost/"
+    assert db_url.path() == "/"
+    db_url.set_path("/foo")
+    assert db_url.as_str() == "postgres://postgres@localhost/foo"
+    assert db_url.path() == "/foo"
+} }
+
+test "tests/unit.rs - test_set_scheme_to_file_with_host" { provide { url.Rust } {
+    let u = url.Url.from_str("http://localhost:6767/foo/bar")?
+    defer u.release()
+    let result = u.set_scheme("file")
+    assert u.to_string() == "http://localhost:6767/foo/bar"
+    assert result is .Err(_)
+} }
+
+test "tests/unit.rs - test_set_scheme_empty_err" { provide { url.Rust } {
+    let u = url.Url.from_str("http://localhost:6767/foo/bar")?
+    defer u.release()
+    let result = u.set_scheme("")
+    assert u.to_string() == "http://localhost:6767/foo/bar"
+    assert result is .Err(_)
+} }
+
+test "tests/unit.rs - test_null_host_with_leading_empty_path_segment" { provide { url.Rust } {
+    // since Note in item 3 of URL serializing in the URL Standard
+    // https://url.spec.whatwg.org/#url-serializing
+    let u = url.Url.parse("m:/.//\\")?
+    defer u.release()
+    let encoded = u.as_str()
+    let reparsed = url.Url.parse(encoded)?
+    defer reparsed.release()
+    assert reparsed.eq(u)
+} }
+
+test "tests/unit.rs - pop_if_empty_in_bounds" { provide { url.Rust } {
+    let u = url.Url.parse("m://")?
+    defer u.release()
+    let assert .Ok(segments) = u.path_segments_mut()
+    segments.pop_if_empty().release()
+    segments.pop().release()
+    segments.release()
+} }
+
+test "tests/unit.rs - test_make_relative" { provide { url.Rust } {
+    let tests = [
+        ("http://127.0.0.1:8080/test", "http://127.0.0.1:8080/test", ""),
+        ("http://127.0.0.1:8080/test", "http://127.0.0.1:8080/test/", "test/"),
+        ("http://127.0.0.1:8080/test/", "http://127.0.0.1:8080/test", "../test"),
+        ("http://127.0.0.1:8080/", "http://127.0.0.1:8080/?foo=bar#123", "?foo=bar#123"),
+        ("http://127.0.0.1:8080/", "http://127.0.0.1:8080/test/video", "test/video"),
+        ("http://127.0.0.1:8080/test", "http://127.0.0.1:8080/test/video", "test/video"),
+        ("http://127.0.0.1:8080/test/", "http://127.0.0.1:8080/test/video", "video"),
+        ("http://127.0.0.1:8080/test", "http://127.0.0.1:8080/test2/video", "test2/video"),
+        ("http://127.0.0.1:8080/test/", "http://127.0.0.1:8080/test2/video", "../test2/video"),
+        ("http://127.0.0.1:8080/test/bla", "http://127.0.0.1:8080/test2/video", "../test2/video"),
+        ("http://127.0.0.1:8080/test/bla/", "http://127.0.0.1:8080/test2/video", "../../test2/video"),
+        ("http://127.0.0.1:8080/test/?foo=bar#123", "http://127.0.0.1:8080/test/video", "video"),
+        ("http://127.0.0.1:8080/test/", "http://127.0.0.1:8080/test/video?baz=meh#456", "video?baz=meh#456"),
+        ("http://127.0.0.1:8080/test", "http://127.0.0.1:8080/test?baz=meh#456", "?baz=meh#456"),
+        ("http://127.0.0.1:8080/test/", "http://127.0.0.1:8080/test?baz=meh#456", "../test?baz=meh#456"),
+        ("http://127.0.0.1:8080/test/", "http://127.0.0.1:8080/test/?baz=meh#456", "?baz=meh#456"),
+        ("http://127.0.0.1:8080/test/?foo=bar#123", "http://127.0.0.1:8080/test/video?baz=meh#456", "video?baz=meh#456"),
+        ("http://127.0.0.1:8080/file.txt", "http://127.0.0.1:8080/test/file.txt", "test/file.txt"),
+        ("http://127.0.0.1:8080/not_equal.txt", "http://127.0.0.1:8080/test/file.txt", "test/file.txt"),
+    ]
+    for (base, uri, relative) in tests {
+        let base_uri = url.Url.parse(base)?
+        defer base_uri.release()
+        let relative_uri = url.Url.parse(uri)?
+        defer relative_uri.release()
+        let assert .Some(make_relative) = base_uri.make_relative(relative_uri)
+        std.test.assert_msg(make_relative == relative, "base: $base, uri: $uri, relative: $relative")
+        let joined = base_uri.join(relative)?
+        defer joined.release()
+        std.test.assert_msg(joined.as_str() == uri, "base: $base, uri: $uri, relative: $relative")
+    }
+
+    let error_tests = [
+        ("http://127.0.0.1:8080/", "https://127.0.0.1:8080/test/"),
+        ("http://127.0.0.1:8080/", "http://127.0.0.1:8081/test/"),
+        ("http://127.0.0.1:8080/", "http://127.0.0.2:8080/test/"),
+        ("mailto:a@example.com", "mailto:b@example.com"),
+    ]
+    for (base, uri) in error_tests {
+        let base_uri = url.Url.parse(base)?
+        defer base_uri.release()
+        let relative_uri = url.Url.parse(uri)?
+        defer relative_uri.release()
+        let make_relative = base_uri.make_relative(relative_uri)
+        std.test.assert_msg(make_relative is .None, "base: $base, uri: $uri")
+    }
+} }
+
+test "tests/unit.rs - test_has_authority" { provide { url.Rust } {
+    let u = url.Url.parse("mailto:joe@example.com")?
+    defer u.release()
+    assert !u.has_authority()
+    let u = url.Url.parse("unix:/run/foo.socket")?
+    defer u.release()
+    assert !u.has_authority()
+    let u = url.Url.parse("file:///tmp/foo")?
+    defer u.release()
+    assert u.has_authority()
+    let u = url.Url.parse("http://example.com/tmp/foo")?
+    defer u.release()
+    assert u.has_authority()
+} }
+
+test "tests/unit.rs - test_authority" { provide { url.Rust } {
+    let u = url.Url.parse("mailto:joe@example.com")?
+    defer u.release()
+    assert u.authority() == ""
+    let u = url.Url.parse("unix:/run/foo.socket")?
+    defer u.release()
+    assert u.authority() == ""
+    let u = url.Url.parse("file:///tmp/foo")?
+    defer u.release()
+    assert u.authority() == ""
+    let u = url.Url.parse("http://example.com/tmp/foo")?
+    defer u.release()
+    assert u.authority() == "example.com"
+    let u = url.Url.parse("ftp://127.0.0.1:21/")?
+    defer u.release()
+    assert u.authority() == "127.0.0.1"
+    let u = url.Url.parse("ftp://user@127.0.0.1:2121/")?
+    defer u.release()
+    assert u.authority() == "user@127.0.0.1:2121"
+    let u = url.Url.parse("https://:@example.com/")?
+    defer u.release()
+    assert u.authority() == "example.com"
+    let u = url.Url.parse("https://:password@[::1]:8080/")?
+    defer u.release()
+    assert u.authority() == ":password@[::1]:8080"
+    let u = url.Url.parse("gopher://user:@àlex.example.com:70")?
+    defer u.release()
+    assert u.authority() == "user@%C3%A0lex.example.com:70"
+    let u = url.Url.parse("irc://àlex:àlex@àlex.рф.example.com:6667/foo")?
+    defer u.release()
+    assert u.authority() == "%C3%A0lex:%C3%A0lex@%C3%A0lex.%D1%80%D1%84.example.com:6667"
+    let u = url.Url.parse("https://àlex:àlex@àlex.рф.example.com:443/foo")?
+    defer u.release()
+    assert u.authority() == "%C3%A0lex:%C3%A0lex@xn--lex-8ka.xn--p1ai.example.com"
+} }
+
+test "tests/unit.rs - test_file_with_drive" { provide { url.Rust } {
+    let s1 = "fIlE:p:?../"
+    let u = url.Url.parse(s1)?
+    defer u.release()
+    assert u.to_string() == "file:///p:?../"
+    assert u.path() == "/p:"
+
+    let testcases = [
+        ("a", "file:///p:/a"),
+        ("", "file:///p:?../"),
+        ("?x", "file:///p:?x"),
+        (".", "file:///p:/"),
+        ("..", "file:///p:/"),
+        ("../", "file:///p:/"),
+    ]
+    for (input, expected) in testcases {
+        let url2 = url.Url.join(u, input)?
+        defer url2.release()
+        assert url2.to_string() == expected
+    }
+} }
+
+test "tests/unit.rs - test_file_with_drive_and_path" { provide { url.Rust } {
+    let s1 = "fIlE:p:/x|?../"
+    let u = url.Url.parse(s1)?
+    defer u.release()
+    assert u.to_string() == "file:///p:/x|?../"
+    assert u.path() == "/p:/x|"
+    let s2 = "a"
+    let url2 = url.Url.join(u, s2)?
+    defer url2.release()
+    assert url2.to_string() == "file:///p:/a"
+} }
+
+// Differs: `dbg!` only prints, and is left out.
+test "tests/unit.rs - issue_864" { provide { url.Rust } {
+    let u = url.Url.parse("file://")?
+    defer u.release()
+    u.set_path("x")
+} }
+
+test "tests/unit.rs - test_parse_url_with_single_byte_control_host" { provide { url.Rust } {
+    let input = "l://\u{1}:"
+
+    let url1 = url.Url.parse(input)?
+    defer url1.release()
+    let url2 = url.Url.parse(url1.as_str())?
+    defer url2.release()
+    assert url2.eq(url1)
+} }
+
+test "tests/unit.rs - test_path_percent_encode" { provide { url.Rust } {
+    let u = url.Url.parse("http://localhost/a b")?
+    defer u.release()
+    assert u.path() == "/a%20b"
+    let u = url.Url.parse("http://localhost/a\"b")?
+    defer u.release()
+    assert u.path() == "/a%22b"
+    let u = url.Url.parse("http://localhost/a<b")?
+    defer u.release()
+    assert u.path() == "/a%3Cb"
+    let u = url.Url.parse("http://localhost/a>b")?
+    defer u.release()
+    assert u.path() == "/a%3Eb"
+    let u = url.Url.parse("http://localhost/a^b")?
+    defer u.release()
+    assert u.path() == "/a%5Eb"
+    let u = url.Url.parse("http://localhost/a`b")?
+    defer u.release()
+    assert u.path() == "/a%60b"
+    let u = url.Url.parse("http://localhost/a{b")?
+    defer u.release()
+    assert u.path() == "/a%7Bb"
+    let u = url.Url.parse("http://localhost/a}b")?
+    defer u.release()
+    assert u.path() == "/a%7Db"
+} }
+
+// `set_path` parses into `file://`, whose path is empty at that point.
+test "tests/unit.rs - test_set_path_double_dot_on_file_root" { provide { url.Rust } {
+    let u = url.Url.parse("file:///")?
+    defer u.release()
+    u.set_path("..")
+    assert u.as_str() == "file:///"
+} }
+
+test "tests/unit.rs - issue_1155" { provide { url.Rust } {
+    assert url_tests.err_of(try url.Url.parse("htup://a:b@c:2\\9/"), { move x => x.release() })? == .InvalidPort
+    let u = url.Url.parse("http://a:b@c:2\\9/")?
+    defer u.release()
+    assert u.as_str() == "http://a:b@c:2/9/"
+} }
+
+// Differs: `next` in a loop stands for `count`.
+test "tests/unit.rs - test_query" { provide { url.Rust } {
+    let u = url.Url.parse("https://example.com/products?page=2#fragment")?
+    defer u.release()
+    assert u.query() is .Some("page=2")
+    let pairs = u.query_pairs()
+    assert pairs.next() == .Some(("page", "2"))
+
+    let u = url.Url.parse("https://example.com/products")?
+    defer u.release()
+    assert u.query() is .None
+    assert url_tests.lib_count(u.query_pairs()) == 0
+
+    let u = url.Url.parse("https://example.com/?country=español")?
+    defer u.release()
+    assert u.query() is .Some("country=espa%C3%B1ol")
+    let pairs = u.query_pairs()
+    assert pairs.next() == .Some(("country", "español"))
+
+    let u = url.Url.parse("https://example.com/products?page=2&sort=desc")?
+    defer u.release()
+    assert u.query() is .Some("page=2&sort=desc")
+    let pairs = u.query_pairs()
+    assert url_tests.lib_count(pairs) == 2
+    assert pairs.next() == .Some(("page", "2"))
+    assert pairs.next() == .Some(("sort", "desc"))
+} }

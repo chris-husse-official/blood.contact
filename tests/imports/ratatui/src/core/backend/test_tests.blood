@@ -1,0 +1,75 @@
+namespace ratatui_tests.core.backend
+
+// Differs: the four private fields are compared through their getters, not as a `TestBackend` with these fields.
+test "ratatui_core::backend::test::tests::new" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(10, 2)
+    defer backend.release()
+    let buffer = ratatui_tests.term_lines(["          ", "          "])
+    defer buffer.release()
+    let scrollback = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 0))
+    defer scrollback.release()
+    assert backend.buffer().eq(buffer) && backend.scrollback().eq(scrollback) && !backend.cursor_visible() && backend.cursor_position() == ratatui.layout.Position { x: 0, y: 0 }
+} }
+
+// Differs: `assert_buffer` with the lines as a buffer, which is all that `assert_buffer_lines` does.
+test "ratatui_core::backend::test::tests::buffer" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(10, 2)
+    defer backend.release()
+    let expected = ratatui_tests.term_lines(["          ", "          "])
+    defer expected.release()
+    backend.assert_buffer(expected)
+} }
+
+// Differs: `assert_buffer` with the lines as a buffer, which is all that `assert_buffer_lines` does.
+test "ratatui_core::backend::test::tests::resize" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(10, 2)
+    defer backend.release()
+    backend.resize(5, 5)
+    let expected = ratatui_tests.term_lines(["     ", "     ", "     ", "     ", "     "])
+    defer expected.release()
+    backend.assert_buffer(expected)
+} }
+
+// Differs: `assert_buffer` with the lines as a buffer, which is all that `assert_buffer_lines` does.
+test "ratatui_core::backend::test::tests::assert_buffer" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(10, 2)
+    defer backend.release()
+    let expected = ratatui_tests.term_lines(["          ", "          "])
+    defer expected.release()
+    backend.assert_buffer(expected)
+} }
+
+// Differs: `assert_buffer` with the lines as a buffer, which is all that `assert_buffer_lines` does.
+test "ratatui_core::backend::test::tests::assert_buffer_panics" { provide { std.test.TrapChild, std.os.Libc, ratatui.Rust } {
+    assert ratatui_tests.panicked({ =>
+        let backend = ratatui.backend.TestBackend.new(10, 2)
+        defer backend.release()
+        let expected = ratatui_tests.term_lines(["aaaaaaaaaa", "aaaaaaaaaa"])
+        defer expected.release()
+        backend.assert_buffer(expected)
+    })?.contains("buffer contents not equal")
+} }
+
+// Differs: `assert_scrollback` with the lines as a buffer, which is all that `assert_scrollback_lines` does.
+test "ratatui_core::backend::test::tests::assert_scrollback_panics" { provide { std.test.TrapChild, std.os.Libc, ratatui.Rust } {
+    assert ratatui_tests.panicked({ =>
+        let backend = ratatui.backend.TestBackend.new(10, 2)
+        defer backend.release()
+        let expected = ratatui_tests.term_lines(["aaaaaaaaaa", "aaaaaaaaaa"])
+        defer expected.release()
+        backend.assert_scrollback(expected)
+    })?.contains("assertion `left == right` failed")
+} }
+
+test "ratatui_core::backend::test::tests::display" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(10, 2)
+    defer backend.release()
+    assert backend.to_string() == "\"          \"\n\"          \"\n"
+} }
+
+// Differs: the position by its fields for `Position::ORIGIN`.
+test "ratatui_core::backend::test::tests::assert_cursor_position" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(10, 2)
+    defer backend.release()
+    backend.assert_cursor_position(ratatui.layout.Position { x: 0, y: 0 })
+} }

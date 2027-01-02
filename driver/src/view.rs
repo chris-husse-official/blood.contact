@@ -3,6 +3,7 @@
 
 use crate::borrows::Source;
 use crate::fail;
+pub use crate::json::quoted as string;
 use crate::kinds::{
     array::make as array, closure::view as closure, data::make as data, element::make as element,
     exact::make as exact, object::make as object, operation::view as operation, option::make as option,
@@ -15,21 +16,52 @@ use crate::subset::{Crate, Data, Field, Function, Plain, PlainKind, Shape, Skipp
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 
+/// The crate that a view is for, as its names begin with it in an import: `geom.`. Empty for a bridge, whose names have none.
+#[derive(Clone, Copy)]
+pub struct Own<'a>(&'a str);
+
+impl Own<'_> {
+    /// The name in the view of the crate that has it.
+    pub fn plain<'n>(&self, name: &'n str) -> &'n str {
+        if self.0.is_empty() { name } else { name.split_once('.').expect("its crate is in front").1 }
+    }
+
+    /// A type where it is used. One of another crate says so.
+    pub fn named(&self, name: &str) -> String {
+        format!(r#"{{"kind": "named", {}}}"#, self.members(name))
+    }
+
+    pub fn members(&self, name: &str) -> String {
+        let other = name.split_once('.').filter(|_| !self.0.is_empty() && !name.starts_with(self.0));
+        let other = other.map(|(krate, _)| format!(r#""crate": {}, "#, string(krate))).unwrap_or_default();
+        format!(r#"{other}"name": {}"#, string(self.plain(name)))
+    }
+}
+
 pub fn json(krate: &Crate, library_digest: &str) -> String {
+    of_crate(krate, &krate.name, Own(""), library_digest)
+}
+
+/// The view of the crate `name` of an import: see [`Crate::only`].
+pub fn of_one(krate: &Crate, name: &str, library_digest: &str) -> String {
+    of_crate(krate, name, Own(&format!("{name}.")), library_digest)
+}
+
+fn of_crate(krate: &Crate, name: &str, own: Own<'_>, library_digest: &str) -> String {
     let rustc = rustc_interface::util::rustc_version_str().expect("a released rustc has a version");
     let mut members = vec![
-        ("schema_version", "9".into()),
-        ("crate", string(&krate.name)),
+        ("schema_version", "10".into()),
+        ("crate", string(name)),
         ("rustc", string(&format!("rustc {rustc}"))),
         ("target", string(&krate.target)),
         // `cargo-blood` looks for this line.
         ("lib_digest", string(library_digest)),
-        ("types", lines(krate.types.iter().map(|shape| definition(krate, shape)))),
-        ("functions", lines(krate.functions.iter().map(|f| function(f, &name_in_blood(krate, f))))),
-        ("skipped", lines(krate.skipped.iter().map(skipped))),
+        ("types", lines(krate.types.iter().map(|shape| definition(krate, shape, own)))),
+        ("functions", lines(krate.functions.iter().map(|f| function(f, &name_in_blood(krate, f), own)))),
+        ("skipped", lines(krate.skipped.iter().map(|one| skipped(one, own)))),
     ];
     if !krate.helpers.is_empty() {
-        members.push(("helpers", lines(krate.helpers.iter().map(|f| function(f, &f.name)))));
+        members.push(("helpers", lines(krate.helpers.iter().map(|f| function(f, &f.name, own)))));
     }
     if !krate.exact.is_empty() {
         members.push(("exact", exact::json(&krate.exact)));
@@ -66,12 +98,12 @@ fn relative(directory: &Path, file: &Path) -> String {
 }
 
 /// A type that the crate defines.
-fn definition(krate: &Crate, shape: &Shape) -> String {
+fn definition(krate: &Crate, shape: &Shape, own: Own<'_>) -> String {
     match shape {
-        Shape::Definition(definition) => data::definition(krate, definition),
-        Shape::Object(object) => object::definition(object),
-        Shape::Plain(plain) => plain_type::definition(krate, plain),
-        Shape::Message { name, .. } => outcome::definition(name),
+        Shape::Definition(definition) => data::definition(krate, definition, own),
+        Shape::Object(object) => object::definition(object, own),
+        Shape::Plain(plain) => plain_type::definition(krate, plain, own),
+        Shape::Message { name, .. } => outcome::definition(own.plain(name)),
         Shape::Scalar(_)
         | Shape::Str
         | Shape::Slice { .. }
@@ -110,11 +142,17 @@ fn name_in_blood(krate: &Crate, f: &Function) -> String {
     if is_taken { format!("{}_", f.name) } else { f.name.clone() }
 }
 
-fn function(f: &Function, name: &str) -> String {
-    let parameter = |(name, shape): &(String, Shape)| named_type(name, shape);
+fn function(f: &Function, name: &str, own: Own<'_>) -> String {
+    let parameter = |(name, shape): &(String, Shape)| named_type(name, shape, own);
+    // Only the name of a free function says where it is. That of a helper is no path.
+    let (module, name) = match &f.owner {
+        None if name.contains('.') => own.plain(name).rsplit_once('.').unwrap_or(("", own.plain(name))),
+        _ => ("", name),
+    };
+    let module = if module.is_empty() { String::new() } else { format!(r#""module": {}, "#, string(module)) };
     format!(
-        r#"{{"owner": {}, "name": {}, "symbol": {}, {}{}"params": {}, "result": {}, "error": {}, "borrows": {}{}{}}}"#,
-        optional(f.owner.as_deref().map(string)),
+        r#"{{"owner": {}, {module}"name": {}, "symbol": {}, {}{}"params": {}, "result": {}, "error": {}, "borrows": {}{}{}}}"#,
+        optional(f.owner.as_deref().map(|owner| string(own.plain(owner)))),
         string(name),
         string(&f.symbol),
         f.lent_symbol.as_deref().map(|s| format!(r#""lent_symbol": {}, "#, string(s))).unwrap_or_default(),
@@ -123,8 +161,8 @@ fn function(f: &Function, name: &str) -> String {
             false => format!(r#""generics": {}, "#, list(f.generics.iter().map(serde::parameter_json))),
         },
         list(f.parameters.iter().map(parameter)),
-        type_use(&f.result),
-        optional(f.error.as_ref().map(type_use)),
+        type_use(&f.result, own),
+        optional(f.error.as_ref().map(|error| type_use(error, own))),
         optional((!f.borrows.is_empty()).then(|| list(f.borrows.iter().map(|s| list(s.iter().map(source)))))),
         element::parameters_json(&f.elements),
         operation::awaited(f),
@@ -137,20 +175,20 @@ fn source(source: &Source) -> String {
     format!(r#"{{"param": {}{lifetime}}}"#, source.parameter)
 }
 
-fn skipped(s: &Skipped) -> String {
-    format!(r#"{{"item": {}, "reason": {}}}"#, string(&s.item), string(&s.reason))
+/// By its path in Rust, and what is there instead by its path in Blood.
+fn skipped(s: &Skipped, own: Own<'_>) -> String {
+    let item = if own.0.is_empty() { s.item.clone() } else { own.plain(&s.item).replace('.', "::") };
+    let instead = s.instead.as_ref().map(|by| string(by.strip_prefix(own.0).unwrap_or(by)));
+    let instead = instead.map(|by| format!(r#", "instead": {by}"#)).unwrap_or_default();
+    format!(r#"{{"item": {}, "reason": {}{instead}}}"#, string(&item), string(&s.reason))
 }
 
-pub fn field(field: &Field) -> String {
-    named_type(&field.name, &field.shape)
+pub fn field(field: &Field, own: Own<'_>) -> String {
+    named_type(&field.name, &field.shape, own)
 }
 
-fn named_type(name: &str, shape: &Shape) -> String {
-    format!(r#"{{"name": {}, "type": {}}}"#, string(name), type_use(shape))
-}
-
-pub fn named(name: &str) -> String {
-    format!(r#"{{"kind": "named", "name": {}}}"#, string(name))
+fn named_type(name: &str, shape: &Shape, own: Own<'_>) -> String {
+    format!(r#"{{"name": {}, "type": {}}}"#, string(name), type_use(shape, own))
 }
 
 /// A variant of an enum, with the list of its fields.
@@ -159,60 +197,60 @@ pub fn variant(name: &str, fields: String) -> String {
 }
 
 /// A type where it is used: the types of the crate appear by name.
-pub fn type_use(shape: &Shape) -> String {
+pub fn type_use(shape: &Shape, own: Own<'_>) -> String {
     match shape {
         Shape::Scalar(name) => scalar::json(name),
         Shape::Str => text::json_lent(),
         Shape::String => text::json(),
-        Shape::Slice { mutable, element } => slice::json(*mutable, type_use(element)),
+        Shape::Slice { mutable, element } => slice::json(*mutable, type_use(element, own)),
         Shape::Vec(of) => slice::json_of_numbers(scalar::json(of)),
         Shape::Values { name, .. } => slice::json_of_values(name),
-        Shape::Plain(plain) => plain_use(plain),
-        Shape::Object(object) => object::json(object),
+        Shape::Plain(plain) => plain_use(plain, own),
+        Shape::Object(object) => object::json(object, own),
         Shape::Element { name, .. } => element::json(name),
-        Shape::Rows(row) => rows::json(type_use(row)),
+        Shape::Rows(row) => rows::json(type_use(row, own)),
         Shape::Value { of, list, .. } => serde::json(*of, *list),
-        Shape::Nested(nested) => data::json(nested),
-        Shape::Closure(closure) => closure::json(closure),
-        Shape::Message { name, .. } => named(name),
-        Shape::Ref { mutable, to } => ref_to(*mutable, type_use(to)),
-        Shape::Copied(shape) | Shape::Cow(shape) => type_use(shape),
+        Shape::Nested(nested) => data::json(nested, own),
+        Shape::Closure(closure) => closure::json(closure, own),
+        Shape::Message { name, .. } => own.named(name),
+        Shape::Ref { mutable, to } => ref_to(*mutable, type_use(to, own)),
+        Shape::Copied(shape) | Shape::Cow(shape) => type_use(shape, own),
         Shape::Definition(_) => unreachable!("no use of a type"),
     }
 }
 
-fn plain_use(plain: &Plain) -> String {
+fn plain_use(plain: &Plain, own: Own<'_>) -> String {
     match &plain.kind {
         PlainKind::Unit => scalar::json("unit"),
         PlainKind::Ordering => scalar::json("ordering"),
-        PlainKind::Option => option::json(type_use(&plain.variants[1].fields[0].shape)),
-        PlainKind::Bound => plain_type::json_of_bound(type_use(&plain.variants[0].fields[0].shape)),
-        PlainKind::Struct(name) | PlainKind::Enum(name) => named(name),
-        PlainKind::Tuple => tuple::json(plain.variants[0].fields.iter().map(|part| type_use(&part.shape))),
-        PlainKind::Several => array::json_of_several(&plain.variants[0].fields),
-        PlainKind::Parts(name) => parts::json(name, plain),
+        PlainKind::Option => option::json(type_use(&plain.variants[1].fields[0].shape, own)),
+        PlainKind::Bound => plain_type::json_of_bound(type_use(&plain.variants[0].fields[0].shape, own)),
+        PlainKind::Struct(name) | PlainKind::Enum(name) => own.named(name),
+        PlainKind::Tuple => tuple::json(plain.variants[0].fields.iter().map(|part| type_use(&part.shape, own))),
+        PlainKind::Several => array::json_of_several(&plain.variants[0].fields, own),
+        PlainKind::Parts(name) => parts::json(name, plain, own),
         PlainKind::Array => {
             let elements = &plain.variants[0].fields;
-            array::json(type_use(&elements[0].shape), elements.len())
+            array::json(type_use(&elements[0].shape, own), elements.len())
         }
     }
 }
 
 /// A type inside of what crosses as a stream.
-pub fn data_use(data: &Data) -> String {
+pub fn data_use(data: &Data, own: Own<'_>) -> String {
     match data {
         Data::Unit => scalar::json("unit"),
         Data::Scalar(name) => scalar::json(name),
         Data::String => text::json(),
-        Data::List { of, flat } => data::json_of_list(data_use(of), *flat),
-        Data::Boxed(of) => data::json_of_box(data_use(of)),
-        Data::Option(some) => option::json(data_use(some)),
-        Data::Result(ok, error) => outcome::json(data_use(ok), data_use(error)),
-        Data::Tuple(parts) => tuple::json(parts.iter().map(data_use)),
-        Data::Array(of, len) => array::json(data_use(of), len),
-        Data::Map { key, value, sorted } => data::json_of_map(data_use(key), data_use(value), *sorted),
-        Data::Set { of, sorted } => data::json_of_set(data_use(of), *sorted),
-        Data::Named(name) => named(name),
+        Data::List { of, flat } => data::json_of_list(data_use(of, own), *flat),
+        Data::Boxed(of) => data::json_of_box(data_use(of, own)),
+        Data::Option(some) => option::json(data_use(some, own)),
+        Data::Result(ok, error) => outcome::json(data_use(ok, own), data_use(error, own)),
+        Data::Tuple(parts) => tuple::json(parts.iter().map(|part| data_use(part, own))),
+        Data::Array(of, len) => array::json(data_use(of, own), len),
+        Data::Map { key, value, sorted } => data::json_of_map(data_use(key, own), data_use(value, own), *sorted),
+        Data::Set { of, sorted } => data::json_of_set(data_use(of, own), *sorted),
+        Data::Named(name) => own.named(name),
     }
 }
 
@@ -232,16 +270,4 @@ pub fn list(items: impl Iterator<Item = String>) -> String {
 /// A list with one item per line.
 fn lines(items: impl Iterator<Item = String>) -> String {
     format!("[\n{}\n]", items.collect::<Vec<_>>().join(",\n"))
-}
-
-pub fn string(text: &str) -> String {
-    let mut json = String::from("\"");
-    for c in text.chars() {
-        match c {
-            '"' | '\\' => json.extend(['\\', c]),
-            c if c.is_control() => json += &format!("\\u{:04x}", c as u32),
-            c => json.push(c),
-        }
-    }
-    json + "\""
 }

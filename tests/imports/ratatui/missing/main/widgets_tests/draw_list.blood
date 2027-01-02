@@ -1,0 +1,15 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main
+
+test "ratatui/src/widgets.rs - widgets (line 240)" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(10, 3)
+    let terminal = ratatui.Terminal.new(move backend)?
+    defer terminal.release()
+    let list_state = ratatui.widgets.ListState.default()
+    defer list_state.release()
+    terminal.draw({ mut frame =>
+        let items = [ratatui.widgets.ListItem.new("Item 1"), ratatui.widgets.ListItem.new("Item 2")]
+        let list = ratatui.widgets.List.new(move items)
+        frame.render_stateful_widget(move list, frame.area(), mut list_state)
+    })?.release()
+} }

@@ -1,0 +1,34 @@
+# Each test of the crate, and how far it comes: `missing` (it does not compile, and needs this feature of features.toml),
+# `fails` or `passes`. `just import` writes this file, and fails if a test is gone or comes less far than before.
+element_ref::element::tests::test_has_class	passes
+element_ref::element::tests::test_has_id	passes
+element_ref::element::tests::test_is_link	passes
+element_ref::tests::test_scope	passes
+html::serializable::tests::test_serialize	passes
+html::tests::root_element_document_comment	passes
+html::tests::root_element_document_doctype	passes
+html::tests::root_element_fragment	passes
+html::tests::select_has_a_size_hint	passes
+html::tests::select_is_reversible	passes
+selectable::tests::html_and_element_ref_are_selectable	passes
+selector::tests::has_selector	passes
+selector::tests::invalid_selector_conversions	passes
+selector::tests::is_selector	passes
+selector::tests::selector_conversions	passes
+selector::tests::where_selector	passes
+src/element_ref/mod.rs - element_ref::ElementRef<'a>::child_elements (line 93)	missing	impl_result.iterator.unnamed
+src/element_ref/mod.rs - element_ref::ElementRef<'a>::descendent_elements (line 108)	missing	impl_result.iterator.unnamed
+src/html/mod.rs - html::Html::parse_document (line 65)	missing	generics.rust_type
+src/lib.rs - (line 103)	passes
+src/lib.rs - (line 124)	passes
+src/lib.rs - (line 147)	passes
+src/lib.rs - (line 159)	passes
+src/lib.rs - (line 173)	passes
+src/lib.rs - (line 187)	missing	method.deref
+src/lib.rs - (line 244)	passes
+src/lib.rs - (line 74)	passes
+src/lib.rs - (line 89)	passes
+src/lib.rs - (line 96)	passes
+src/selectable.rs - selectable::Selectable (line 13)	missing	trait.whole
+test::has_selector	passes
+test::tag_with_newline	passes

@@ -1,0 +1,504 @@
+/// From `src/tz/offset.rs`.
+namespace jiff_tests.tz
+
+/// `Offset::from_seconds(seconds).unwrap()`
+priv fn offset_of(seconds: i32) -> jiff.tz.Offset needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    jiff_tests.ok(jiff.tz.Offset.from_seconds(seconds))?
+}
+
+/// What `checked_add` and the like take, for a `Span`.
+priv fn offset_span(span: jiff.Span) -> jiff.tz.OffsetArithmetic needs { jiff.Rust } { jiff.tz.OffsetArithmetic.from_span(span) }
+
+/// The same for a `SignedDuration`.
+priv fn offset_signed(duration: jiff.SignedDuration) -> jiff.tz.OffsetArithmetic needs { jiff.Rust } { jiff.tz.OffsetArithmetic.from_signed_duration(duration) }
+
+/// The same for a `Duration`.
+priv fn offset_duration(duration: std.time.Duration) -> jiff.tz.OffsetArithmetic needs { jiff.Rust } { jiff.tz.OffsetArithmetic.from_duration(duration) }
+
+test "src/tz/offset.rs - tz::offset::Offset (line 115)" {
+    provide { jiff.Rust } {
+        let offset = jiff.tz.offset(-4).to_time_zone()
+        let zdt = jiff_tests.ok(jiff.civil.date(2024, 7, 8).at(15, 20, 0, 0).to_zoned_datetime(move offset))?
+        defer zdt.release()
+        assert zdt.to_string() == "2024-07-08T15:20:00-04:00[-04:00]"
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::Offset (line 1356)" {
+    provide { jiff.Rust } {
+        let whole = jiff.SignedDuration.from_secs(-5 * 60 * 60)
+        assert jiff_tests.ok(jiff.tz.Offset.try_from(whole))?.eq(jiff.tz.offset(-5))
+
+        // Parts of a second are rounded.
+        let more = jiff.SignedDuration.new(-5 * 60 * 60, -500_000_000)
+        assert jiff_tests.ok(jiff.tz.Offset.try_from(more))?.eq(offset_of(-(5 * 60 * 60 + 1))?)
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::Offset (line 87)" {
+    provide { jiff.Rust } {
+        assert jiff.tz.offset(-5).to_string() == "-05"
+        assert offset_of(-18_000)?.to_string() == "-05"
+        assert offset_of(-18_060)?.to_string() == "-05:01"
+        assert offset_of(-18_062)?.to_string() == "-05:01:02"
+
+        // The min value.
+        assert offset_of(-93_599)?.to_string() == "-25:59:59"
+        // The max value.
+        assert offset_of(93_599)?.to_string() == "+25:59:59"
+        // No offset.
+        assert jiff.tz.offset(0).to_string() == "+00"
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::Offset::checked_add (line 552)" {
+    provide { jiff.Rust } {
+        let off = jiff.tz.offset(-5)
+        assert jiff_tests.ok(off.checked_add(offset_span(jiff_tests.span().hours(1))))?.eq(jiff.tz.offset(-4))
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::Offset::checked_add (line 563)" {
+    provide { jiff.Rust } {
+        let off = jiff.tz.offset(5)
+        let span = jiff_tests.span().milliseconds(900).microseconds(50_000).nanoseconds(50_000_000)
+        assert jiff_tests.ok(off.checked_add(offset_span(span)))?.eq(offset_of((5 * 60 * 60) + 1)?)
+        // A fraction that is left over is ignored.
+        let more = jiff_tests.span().milliseconds(901).microseconds(50_001).nanoseconds(50_000_001)
+        assert jiff_tests.ok(off.checked_add(offset_span(more)))?.eq(offset_of((5 * 60 * 60) + 1)?)
+    }
+}
+
+// Differs: `offset(0)` stands for the constant `Offset::UTC`, `Offset.from_seconds(93_599)` stands for the constant `Offset::MAX`, `Offset.from_seconds(-93_599)` stands for the constant `Offset::MIN`.
+test "src/tz/offset.rs - tz::offset::Offset::checked_add (line 586)" {
+    provide { jiff.Rust } {
+        let utc = jiff.tz.offset(0)
+        let min = offset_of(-93_599)?
+        let max = offset_of(93_599)?
+
+        // Units above 'hour' always give an error.
+        assert jiff_tests.err(utc.checked_add(offset_span(jiff_tests.span().days(1))))?.len() > 0
+        assert jiff_tests.err(utc.checked_add(offset_span(jiff_tests.span().weeks(1))))?.len() > 0
+        assert jiff_tests.err(utc.checked_add(offset_span(jiff_tests.span().months(1))))?.len() > 0
+        assert jiff_tests.err(utc.checked_add(offset_span(jiff_tests.span().years(1))))?.len() > 0
+
+        // Even 1 second more than the max, or 1 less than the min, overflows.
+        assert jiff_tests.err(min.checked_add(offset_span(jiff_tests.span().seconds(-1))))?.len() > 0
+        assert jiff_tests.err(max.checked_add(offset_span(jiff_tests.span().seconds(1))))?.len() > 0
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::Offset::checked_add (line 606)" {
+    provide { jiff.Rust } {
+        let off = jiff.tz.offset(-10)
+
+        let hours = jiff.SignedDuration.from_hours(11)
+        assert jiff_tests.ok(off.checked_add(offset_signed(hours)))?.eq(jiff.tz.offset(1))
+        assert jiff_tests.ok(off.checked_add(offset_signed(hours.neg())))?.eq(jiff.tz.offset(-21))
+
+        // Only whole seconds of the duration count.
+        let fraction = std.time.nanos(3 * 60 * 60 * 1_000_000_000 + 999_999_999)
+        assert jiff_tests.ok(off.checked_add(offset_duration(fraction)))?.eq(jiff.tz.offset(-7))
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::Offset::checked_sub (line 666)" {
+    provide { jiff.Rust } {
+        let off = jiff.tz.offset(-4)
+        assert jiff_tests.ok(off.checked_sub(offset_span(jiff_tests.span().hours(1))))?.eq(jiff.tz.offset(-5))
+        assert jiff_tests.ok(off.checked_sub(offset_signed(jiff.SignedDuration.from_hours(1))))?.eq(jiff.tz.offset(-5))
+        assert jiff_tests.ok(off.checked_sub(offset_duration(std.time.seconds(60 * 60))))?.eq(jiff.tz.offset(-5))
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::Offset::constant (line 180)" {
+    provide { jiff.Rust } {
+        assert jiff.tz.Offset.constant(-5).seconds() == -18_000
+        assert jiff.tz.Offset.constant(5).seconds() == 18_000
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::Offset::constant (line 191)" {
+    provide { jiff.Rust } {
+        assert jiff.tz.offset(-5).seconds() == -18_000
+        assert jiff.tz.offset(5).seconds() == 18_000
+    }
+}
+
+// Differs: `offset(0)` stands for the constant `Offset::UTC`.
+test "src/tz/offset.rs - tz::offset::Offset::duration_since (line 898)" {
+    provide { jiff.Rust } {
+        let utc = jiff.tz.offset(0)
+        assert utc.duration_since(jiff.tz.offset(-5)).eq(jiff.SignedDuration.from_hours(5))
+        assert jiff.tz.offset(-5).duration_since(utc).eq(jiff.SignedDuration.from_hours(-5))
+    }
+}
+
+// Differs: `offset(0)` stands for the constant `Offset::UTC`.
+test "src/tz/offset.rs - tz::offset::Offset::duration_until (line 869)" {
+    provide { jiff.Rust } {
+        let utc = jiff.tz.offset(0)
+        assert jiff.tz.offset(-5).duration_until(utc).eq(jiff.SignedDuration.from_hours(5))
+        // The other way round it is negative.
+        assert utc.duration_until(jiff.tz.offset(-5)).eq(jiff.SignedDuration.from_hours(-5))
+
+        let (west, east) = (jiff.tz.offset(-12), jiff.tz.offset(14))
+        let duration = west.duration_until(east)
+        assert jiff_tests.ok(west.checked_add(offset_signed(duration)))?.eq(east)
+        assert jiff_tests.ok(east.checked_sub(offset_signed(duration)))?.eq(west)
+        assert jiff_tests.ok(west.saturating_add(offset_signed(duration)))?.eq(east)
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::Offset::from_hours (line 262)" {
+    provide { jiff.Rust } {
+        assert jiff_tests.ok(jiff.tz.Offset.from_hours(-5))?.seconds() == -18_000
+        assert jiff_tests.ok(jiff.tz.Offset.from_hours(5))?.seconds() == 18_000
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::Offset::from_seconds (line 293)" {
+    provide { jiff.Rust } {
+        assert jiff_tests.ok(jiff.tz.Offset.from_seconds(-18_000))?.seconds() == -18_000
+        assert jiff_tests.ok(jiff.tz.Offset.from_seconds(18_000))?.seconds() == 18_000
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::Offset::is_negative (line 396)" {
+    provide { jiff.Rust } {
+        assert !jiff.tz.offset(5).is_negative()
+        assert !jiff.tz.offset(0).is_negative()
+        assert jiff.tz.offset(-5).is_negative()
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::Offset::is_positive (line 381)" {
+    provide { jiff.Rust } {
+        assert jiff.tz.offset(5).is_positive()
+        assert !jiff.tz.offset(0).is_positive()
+        assert !jiff.tz.offset(-5).is_positive()
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::Offset::is_zero (line 413)" {
+    provide { jiff.Rust } {
+        assert !jiff.tz.offset(5).is_zero()
+        assert jiff.tz.offset(0).is_zero()
+        assert !jiff.tz.offset(-5).is_zero()
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::Offset::negate (line 344)" {
+    provide { jiff.Rust } {
+        assert jiff.tz.offset(-5).negate().eq(jiff.tz.offset(5))
+        // Rust's `-` operator.
+        assert jiff.tz.offset(-5).neg().eq(jiff.tz.offset(5))
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::Offset::round (line 960)" {
+    provide { jiff.Rust } {
+        let offset = offset_of(-(44 * 60 + 30))?
+        let rounded = jiff_tests.ok(offset.round(jiff.tz.OffsetRound.from_unit_i64((.Minute, 15))))?
+        assert rounded.eq(offset_of(-45 * 60)?)
+    }
+}
+
+// Differs: `Offset.from_seconds(93_599)` stands for the constant `Offset::MAX`.
+test "src/tz/offset.rs - tz::offset::Offset::round (line 972)" {
+    provide { jiff.Rust } {
+        let max = offset_of(93_599)?
+        assert max.to_string() == "+25:59:59"
+        assert jiff_tests.err(max.round(jiff.tz.OffsetRound.from_unit(.Minute)))? == "rounding time zone offset resulted in a duration that overflows: parameter 'time zone offset total seconds' is not in the required range of -93599..=93599"
+    }
+}
+
+// Differs: `offset(0)` stands for the constant `Offset::UTC`, `Offset.from_seconds(93_599)` stands for the constant `Offset::MAX`, `Offset.from_seconds(-93_599)` stands for the constant `Offset::MIN`, `SignedDuration.new` for `SignedDuration::MAX` and `MIN`, and Blood's longest `Duration` for `Duration::MAX`, which is longer.
+test "src/tz/offset.rs - tz::offset::Offset::saturating_add (line 709)" {
+    provide { jiff.Rust } {
+        let utc = jiff.tz.offset(0)
+        let min = offset_of(-93_599)?
+        let max = offset_of(93_599)?
+
+        // Spans with calendar units that are not zero give an error.
+        assert jiff_tests.err(utc.saturating_add(offset_span(jiff_tests.span().weeks(1))))?.len() > 0
+        assert jiff_tests.err(utc.saturating_add(offset_span(jiff_tests.span().months(1))))?.len() > 0
+        assert jiff_tests.err(utc.saturating_add(offset_span(jiff_tests.span().years(1))))?.len() > 0
+
+        // Even 1 second too much saturates.
+        assert jiff_tests.ok(min.saturating_add(offset_span(jiff_tests.span().seconds(-1))))?.eq(min)
+        assert jiff_tests.ok(max.saturating_add(offset_span(jiff_tests.span().seconds(1))))?.eq(max)
+
+        // Absolute durations saturate as well.
+        assert jiff_tests.ok(utc.saturating_add(offset_signed(jiff.SignedDuration.new(std.i64.MAX, 999_999_999))))?.eq(max)
+        assert jiff_tests.ok(utc.saturating_add(offset_signed(jiff.SignedDuration.new(std.i64.MIN, -999_999_999))))?.eq(min)
+        assert jiff_tests.ok(utc.saturating_add(offset_duration(std.time.nanos(std.i64.MAX.to_u64()))))?.eq(max)
+    }
+}
+
+// Differs: `offset(0)` stands for the constant `Offset::UTC`, `Offset.from_seconds(93_599)` stands for the constant `Offset::MAX`, `Offset.from_seconds(-93_599)` stands for the constant `Offset::MIN`, `SignedDuration.new` for `SignedDuration::MAX` and `MIN`, and Blood's longest `Duration` for `Duration::MAX`, which is longer.
+test "src/tz/offset.rs - tz::offset::Offset::saturating_sub (line 750)" {
+    provide { jiff.Rust } {
+        let utc = jiff.tz.offset(0)
+        let min = offset_of(-93_599)?
+        let max = offset_of(93_599)?
+
+        // Spans with calendar units that are not zero give an error.
+        assert jiff_tests.err(utc.saturating_sub(offset_span(jiff_tests.span().weeks(1))))?.len() > 0
+        assert jiff_tests.err(utc.saturating_sub(offset_span(jiff_tests.span().months(1))))?.len() > 0
+        assert jiff_tests.err(utc.saturating_sub(offset_span(jiff_tests.span().years(1))))?.len() > 0
+
+        // Even 1 second too much saturates.
+        assert jiff_tests.ok(min.saturating_sub(offset_span(jiff_tests.span().seconds(1))))?.eq(min)
+        assert jiff_tests.ok(max.saturating_sub(offset_span(jiff_tests.span().seconds(-1))))?.eq(max)
+
+        // Absolute durations saturate as well.
+        assert jiff_tests.ok(utc.saturating_sub(offset_signed(jiff.SignedDuration.new(std.i64.MAX, 999_999_999))))?.eq(min)
+        assert jiff_tests.ok(utc.saturating_sub(offset_signed(jiff.SignedDuration.new(std.i64.MIN, -999_999_999))))?.eq(max)
+        assert jiff_tests.ok(utc.saturating_sub(offset_duration(std.time.nanos(std.i64.MAX.to_u64()))))?.eq(min)
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::Offset::seconds (line 322)" {
+    provide { jiff.Rust } {
+        assert jiff.tz.offset(-5).seconds() == -18_000
+        assert jiff.tz.offset(5).seconds() == 18_000
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::Offset::signum (line 363)" {
+    provide { jiff.Rust } {
+        assert jiff.tz.offset(5).signum() == 1
+        assert jiff.tz.offset(0).signum() == 0
+        assert jiff.tz.offset(-5).signum() == -1
+    }
+}
+
+// Differs: `offset(0)` stands for the constant `Offset::UTC`.
+test "src/tz/offset.rs - tz::offset::Offset::since (line 833)" {
+    provide { jiff.Rust } {
+        let utc = jiff.tz.offset(0)
+        assert utc.since(jiff.tz.offset(-5)).eq(jiff_tests.span().seconds(5 * 60 * 60).fieldwise())
+        // The other way round the span is negative.
+        assert jiff.tz.offset(-5).since(utc).eq(jiff_tests.span().seconds(5 * 60 * 60).fieldwise().neg())
+    }
+}
+
+// Differs: `offset(0)` stands for the constant `Offset::UTC`, `Offset.from_seconds(93_599)` stands for the constant `Offset::MAX`, `Offset.from_seconds(-93_599)` stands for the constant `Offset::MIN`.
+test "src/tz/offset.rs - tz::offset::Offset::until (line 794)" {
+    provide { jiff.Rust } {
+        let utc = jiff.tz.offset(0)
+        assert jiff.tz.offset(-5).until(utc).eq(jiff_tests.span().seconds(5 * 60 * 60).fieldwise())
+        // The other way round the span is negative.
+        assert utc.until(jiff.tz.offset(-5)).eq(jiff_tests.span().seconds(5 * 60 * 60).fieldwise().neg())
+        // The maximum span you can get:
+        let (min, max) = (offset_of(-93_599)?, offset_of(93_599)?)
+        let span = min.until(max)
+        assert span.eq(jiff_tests.span().seconds(187_198).fieldwise())
+        assert jiff_tests.ok(min.checked_add(offset_span(span)))?.eq(max)
+        assert jiff_tests.ok(max.checked_sub(offset_span(span)))?.eq(min)
+    }
+}
+
+// Differs: `Timestamp.default()` stands for the constant `Timestamp::UNIX_EPOCH`.
+test "src/tz/offset.rs - tz::offset::Offset::to_datetime (line 448)" {
+    provide { jiff.Rust } {
+        assert jiff.tz.offset(-8).to_datetime(jiff.Timestamp.default()).eq(jiff.civil.date(1969, 12, 31).at(16, 0, 0, 0))
+    }
+}
+
+// Differs: `Timestamp.default()` stands for the constant `Timestamp::UNIX_EPOCH`.
+test "src/tz/offset.rs - tz::offset::Offset::to_time_zone (line 431)" {
+    provide { jiff.Rust } {
+        let tz = jiff.tz.offset(-4).to_time_zone()
+        defer tz.release()
+        assert tz.to_datetime(jiff.Timestamp.default()).to_string() == "1969-12-31T20:00:00"
+    }
+}
+
+// Differs: `Timestamp.default()` stands for the constant `Timestamp::UNIX_EPOCH`.
+test "src/tz/offset.rs - tz::offset::Offset::to_timestamp (line 475)" {
+    provide { jiff.Rust } {
+        assert jiff_tests.ok(jiff.tz.offset(-8).to_timestamp(jiff.civil.date(1969, 12, 31).at(16, 0, 0, 0)))?.eq(jiff.Timestamp.default())
+    }
+}
+
+// Differs: `Offset.from_seconds(93_599)` stands for the constant `Offset::MAX`, and `Timestamp.constant` for `Timestamp::MAX`.
+test "src/tz/offset.rs - tz::offset::Offset::to_timestamp (line 488)" {
+    provide { jiff.Rust } {
+        let early = jiff.civil.date(9999, 12, 31).at(23, 0, 0, 0)
+        assert jiff_tests.err(jiff.tz.offset(-8).to_timestamp(early))?.len() > 0
+
+        // If the offset is big enough, the timestamp fits, even for the maximum civil datetime.
+        let dt = jiff.civil.date(9999, 12, 31).at(23, 59, 59, 999_999_999)
+        let max = offset_of(93_599)?
+        assert jiff_tests.ok(max.to_timestamp(dt))?.eq(jiff.Timestamp.constant(253402207200, 999_999_999))
+        // 1 second less is enough to be out of bounds.
+        assert jiff_tests.err(max.sub_span(jiff_tests.span().seconds(1)).to_timestamp(dt))?.len() > 0
+    }
+}
+
+// Differs: `Offset.from_seconds(-93_599)` stands for the constant `Offset::MIN`, and `Timestamp.constant` for `Timestamp::MIN`.
+test "src/tz/offset.rs - tz::offset::Offset::to_timestamp (line 504)" {
+    provide { jiff.Rust } {
+        let late = jiff.civil.date(-9999, 1, 1).at(1, 0, 0, 0)
+        assert jiff_tests.err(jiff.tz.offset(8).to_timestamp(late))?.len() > 0
+
+        // If the offset is small enough, the timestamp fits, even for the minimum civil datetime.
+        let dt = jiff.civil.date(-9999, 1, 1).at(0, 0, 0, 0)
+        let min = offset_of(-93_599)?
+        assert jiff_tests.ok(min.to_timestamp(dt))?.eq(jiff.Timestamp.constant(-377705023201, 0))
+        // 1 second more is enough to be out of bounds.
+        assert jiff_tests.err(min.add_span(jiff_tests.span().seconds(1)).to_timestamp(dt))?.len() > 0
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::OffsetArithmetic (line 1420)" {
+    provide { jiff.Rust } {
+        let off = jiff.tz.offset(-10)
+        assert jiff_tests.ok(off.checked_add(offset_span(jiff_tests.span().hours(11))))?.eq(jiff.tz.offset(1))
+        assert jiff_tests.ok(off.checked_add(offset_signed(jiff.SignedDuration.from_hours(11))))?.eq(jiff.tz.offset(1))
+        assert jiff_tests.ok(off.checked_add(offset_duration(std.time.seconds(11 * 60 * 60))))?.eq(jiff.tz.offset(1))
+    }
+}
+
+// Differs: `OffsetConflict.default()` stands for `OffsetConflict::Reject`, which it is.
+test "src/tz/offset.rs - tz::offset::OffsetConflict::resolve_with (line 1943)" {
+    provide { jiff.Rust } {
+        let dt = jiff.civil.date(1968, 2, 1).at(23, 15, 0, 0)
+        let real = offset_of(-(44 * 60 + 30))?
+        let first = jiff_tests.ok(dt.in_tz("Africa/Monrovia"))?
+        defer first.release()
+        assert first.offset().eq(real)
+        // The offset has been rounded.
+        assert first.to_string() == "1968-02-01T23:15:00-00:45[Africa/Monrovia]"
+
+        // As if a parser had the civil datetime, the offset and the time zone, and compared the offset exactly.
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("Africa/Monrovia"))?
+        defer tz.release()
+        // Not quite the offset of `Africa/Monrovia` at this time.
+        let offset = offset_of(-45 * 60)?
+        let reject = jiff.tz.OffsetConflict.default()
+        let said = jiff_tests.err_of(reject.resolve(dt, offset, tz.duplicate()), { move zdt => zdt.release() })?
+        assert said == "datetime could not resolve to a timestamp since `reject` conflict resolution was chosen, and because datetime has offset `-00:45`, but the time zone `Africa/Monrovia` for the given datetime unambiguously has offset `-00:44:30`"
+        let ambiguous = jiff_tests.ok(reject.resolve_with(dt, offset, tz.duplicate(), { (parsed: jiff.tz.Offset, candidate: jiff.tz.Offset) -> bool =>
+            parsed.eq(candidate) || (match candidate.round(jiff.tz.OffsetRound.from_unit(.Minute)) {
+                .Ok(rounded) => parsed.eq(rounded)
+                .Err(error) => { error.release(); parsed.eq(candidate) }
+            })
+        }))?
+        let zdt = jiff_tests.ok(ambiguous.unambiguous())?
+        defer zdt.release()
+        // The offset is the one of the time zone:
+        assert zdt.offset().eq(offset_of(-(44 * 60 + 30))?)
+        // But the text has it rounded, as RFC 3339 and RFC 9557 have no fractional minutes in an offset.
+        assert zdt.to_string() == "1968-02-01T23:15:00-00:45[Africa/Monrovia]"
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::OffsetConflict::resolve_with (line 1994)" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("1968-02-01T23:15:00-00:45[Africa/Monrovia]"))?
+        defer zdt.release()
+        // `-00:45` was parsed, and the offset is the correct one of the time zone.
+        assert zdt.offset().eq(offset_of(-(44 * 60 + 30))?)
+        // The text has it rounded again.
+        assert zdt.to_string() == "1968-02-01T23:15:00-00:45[Africa/Monrovia]"
+
+        // The offset with its seconds can be parsed as well:
+        let exact = jiff_tests.ok(jiff.ZonedDateTime.from_str("1968-02-01T23:15:00-00:44:30[Africa/Monrovia]"))?
+        defer exact.release()
+        assert exact.offset().eq(offset_of(-(44 * 60 + 30))?)
+        assert exact.to_string() == "1968-02-01T23:15:00-00:45[Africa/Monrovia]"
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::OffsetConflict::resolve_with (line 2020)" {
+    provide { jiff.Rust } {
+        let result = jiff.ZonedDateTime.from_str("1970-06-01T00-00:45:00[Africa/Monrovia]")
+        assert ambiguous_err(move result)? == "datetime could not resolve to a timestamp since `reject` conflict resolution was chosen, and because datetime has offset `-00:45`, but the time zone `Africa/Monrovia` for the given datetime unambiguously has offset `-00:44:30`"
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::OffsetRound::increment (line 1652)" {
+    provide { jiff.Rust } {
+        let offset = offset_of(4 * 60 * 60 + 15 * 60)?
+        assert jiff_tests.ok(offset.round(jiff.tz.OffsetRound.from_unit_i64((.Minute, 30))))?.eq(offset_of(4 * 60 * 60 + 30 * 60)?)
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::OffsetRound::smallest (line 1586)" {
+    provide { jiff.Rust } {
+        let offset = offset_of(-(5 * 60 * 60 + 30))?
+        assert jiff_tests.ok(offset.round(jiff.tz.OffsetRound.from_unit(.Hour)))?.eq(jiff_tests.ok(jiff.tz.Offset.from_hours(-5))?)
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::OffsetConflict (line 1769)" {
+    provide { jiff.Rust } {
+        let parser = jiff.fmt.temporal.DateTimeParser.new().offset_conflict(.AlwaysOffset)
+        defer parser.release()
+        let zdt = jiff_tests.ok(parser.parse_zoned_datetime(b"2024-06-14T17:30-05[America/New_York]"))?
+        defer zdt.release()
+        // The time and the offset have been corrected. The offset was invalid, so it can't be kept, but the timestamp is that of
+        // `2024-06-14T17:30-05`.
+        assert zdt.datetime().eq(jiff.civil.date(2024, 6, 14).at(18, 30, 0, 0))
+        assert zdt.offset().eq(jiff.tz.offset(-4))
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::OffsetConflict (line 1739)" {
+    provide { jiff.Rust } {
+        let dt = jiff.civil.date(2024, 6, 14).at(17, 30, 0, 0)
+        let offset = jiff.tz.offset(-5) // wrong! should be -4
+        let newyork = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer newyork.release()
+
+        // The default, 'Reject', gives an error.
+        assert jiff_tests.err_of(jiff.tz.OffsetConflict.Reject.resolve(dt, offset, newyork.duplicate()), { move zdt => zdt.release() })?.len() > 0
+
+        // But we can always prefer the time zone.
+        let zdt = jiff_tests.ok(jiff_tests.ok(jiff.tz.OffsetConflict.AlwaysTimeZone.resolve(dt, offset, newyork.duplicate()))?.unambiguous())?
+        defer zdt.release()
+        assert zdt.datetime().eq(jiff.civil.date(2024, 6, 14).at(17, 30, 0, 0))
+        // The offset has been corrected.
+        assert zdt.offset().eq(jiff.tz.offset(-4))
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::OffsetConflict::resolve (line 1854)" {
+    provide { jiff.Rust } {
+        let dt = jiff.civil.date(2024, 6, 14).at(17, 30, 0, 0)
+        let offset = jiff.tz.offset(-5) // wrong! should be -4
+        let newyork = jiff_tests.ok(jiff.tz.db().get("America/New_York"))?
+        defer newyork.release()
+
+        // The offset, and not the time zone.
+        assert ambiguous_text(jiff_tests.ok(jiff.tz.OffsetConflict.AlwaysOffset.resolve(dt, offset, newyork.duplicate()))?.unambiguous())? == "2024-06-14T18:30:00-04:00[America/New_York]"
+
+        // The time zone, and not the offset. The civil time stays, and the instant changes.
+        assert ambiguous_text(jiff_tests.ok(jiff.tz.OffsetConflict.AlwaysTimeZone.resolve(dt, offset, newyork.duplicate()))?.unambiguous())? == "2024-06-14T17:30:00-04:00[America/New_York]"
+
+        // The offset if it fits, and else the time zone. Here it is as `AlwaysTimeZone`.
+        assert ambiguous_text(jiff_tests.ok(jiff.tz.OffsetConflict.PreferOffset.resolve(dt, offset, newyork.duplicate()))?.unambiguous())? == "2024-06-14T17:30:00-04:00[America/New_York]"
+
+        // The default, 'Reject', gives an error.
+        assert jiff_tests.err_of(jiff.tz.OffsetConflict.Reject.resolve(dt, offset, newyork.duplicate()), { move zdt => zdt.release() })?.len() > 0
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::OffsetRound (line 1540)" {
+    provide { jiff.Rust } {
+        let offset = offset_of(4 * 60 * 60 + 17 * 60)?
+        let rounded = jiff_tests.ok(offset.round(jiff.tz.OffsetRound.new().smallest(.Minute).increment(30).mode(.Expand)))?
+        assert rounded.eq(offset_of(4 * 60 * 60 + 30 * 60)?)
+    }
+}
+
+test "src/tz/offset.rs - tz::offset::OffsetRound::mode (line 1609)" {
+    provide { jiff.Rust } {
+        let offset = offset_of(-(5 * 60 * 60 + 30 * 60))?
+        // The default mode would round to -6 hours.
+        assert jiff_tests.ok(offset.round(jiff.tz.OffsetRound.new().smallest(.Hour).mode(.Trunc)))?.eq(jiff_tests.ok(jiff.tz.Offset.from_hours(-5))?)
+    }
+}

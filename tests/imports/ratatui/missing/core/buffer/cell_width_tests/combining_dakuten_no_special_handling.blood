@@ -1,0 +1,7 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.buffer
+
+test "ratatui_core::buffer::cell_width::tests::combining_dakuten_no_special_handling" { provide { ratatui.Rust } {
+    assert "ｶ゙".cell_width() == 1
+    assert "ガ".cell_width() == 2
+} }

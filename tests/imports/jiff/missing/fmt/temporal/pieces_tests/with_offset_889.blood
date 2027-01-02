@@ -1,0 +1,12 @@
+// missing: lifetime.impl_for_some
+namespace jiff_tests.fmt.temporal
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_offset (line 889)" { provide { jiff.Rust } {
+    let west = jiff.fmt.temporal.Pieces.from_date(jiff.civil.date(2025, 1, 3)).with_offset(jiff.fmt.temporal.PiecesOffset.from_offset(jiff.tz.offset(-5)))
+    defer west.release()
+    assert west.to_string() == "2025-01-03T00:00:00-05:00"
+
+    let cairo = jiff.fmt.temporal.Pieces.from_date(jiff.civil.date(2025, 1, 3)).with_offset(jiff.fmt.temporal.PiecesOffset.from_offset(jiff.tz.offset(2))).with_time_zone_name("Africa/Cairo")
+    defer cairo.release()
+    assert cairo.to_string() == "2025-01-03T00:00:00+02:00[Africa/Cairo]"
+} }

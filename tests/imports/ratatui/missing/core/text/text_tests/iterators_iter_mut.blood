@@ -1,0 +1,21 @@
+// missing: impl_result.iterator.unnamed
+namespace ratatui_tests.core.text
+
+// Differs: `from_str` and `style` stand for `Line::styled`; `add_line` stands for the text of a `vec!` of lines.
+test "ratatui_core::text::text::tests::iterators::iter_mut" { provide { ratatui.Rust } {
+    let hello_world = ratatui.prelude.Line.from_str("Hello ").style(ratatui.prelude.Style.from_color(.Blue)).add_line(ratatui.prelude.Line.from_str("world!").style(ratatui.prelude.Style.from_color(.Green)))
+    defer hello_world.release()
+    let blue = ratatui.prelude.Line.from_str("Hello ").style(ratatui.prelude.Style.from_color(.Blue))
+    defer blue.release()
+    let green = ratatui.prelude.Line.from_str("world!").style(ratatui.prelude.Style.from_color(.Green))
+    defer green.release()
+    let iter = hello_world.iter_mut()
+    defer iter.release()
+    let assert .Some(first) = iter.next()
+    assert first.eq(blue)
+    first.release()
+    let assert .Some(second) = iter.next()
+    assert second.eq(green)
+    second.release()
+    assert iter.next() is .None
+} }

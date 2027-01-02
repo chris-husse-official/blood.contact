@@ -1,0 +1,18 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "span::tests::test_round_zero" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+
+    let d = jiff.civil.date(2023, 10, 9)
+    let dt = d.at(0, 0, 0, 0)
+    let zdt = jiff_tests.ok(dt.in_tz("America/New_York"))?
+    defer zdt.release()
+    for smallest in [jiff.Unit.Year, jiff.Unit.Month, jiff.Unit.Week, jiff.Unit.Day] {
+        let opts = jiff.SpanRound.new().smallest(smallest)
+        assert jiff_tests.ok(jiff.Span.new().round(opts.relative(jiff.SpanRelativeTo.from_date(d))))?.fieldwise().eq(jiff.Span.new().fieldwise())
+        assert jiff_tests.ok(jiff.Span.new().round(opts.relative(jiff.SpanRelativeTo.from(zdt))))?.fieldwise().eq(jiff.Span.new().fieldwise())
+    }
+    let hours = jiff.SpanRound.new().smallest(.Hour).largest(.Day)
+    assert jiff_tests.ok(jiff.Span.new().round(hours.relative(jiff.SpanRelativeTo.from(zdt))))?.fieldwise().eq(jiff.Span.new().fieldwise())
+} }

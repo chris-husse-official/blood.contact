@@ -1,0 +1,18 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/zoned.rs - zoned::ZonedDateTime::until (line 2759)" { provide { jiff.Rust } {
+    match jiff.tz.TimeZone.get("Asia/Calcutta") {
+        .Ok(zone) => zone.release()
+        .Err(error) => {
+            error.release()
+            return
+        }
+    }
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 3, 2).at(0, 0, 0, 0).in_tz("Asia/Calcutta"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(jiff.civil.date(2024, 5, 1).at(0, 0, 0, 0).in_tz("Asia/Kolkata"))?
+    defer zdt2.release()
+    let span = jiff_tests.ok(zdt1.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(zdt2).largest(.Month)))?
+    assert span.eq(jiff_tests.span().months(1).days(29).fieldwise())
+} }

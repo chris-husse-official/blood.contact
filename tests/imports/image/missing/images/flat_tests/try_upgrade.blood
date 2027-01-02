@@ -1,0 +1,16 @@
+// missing: type.struct.generic.public
+namespace image_tests.images
+
+test "src/images/flat.rs - images::flat::View<Buffer,P>::try_upgrade (line 1222)" { provide { image.Rust } {
+    let buffer = image.RgbImage.new(480, 640).into_flat_samples()
+    let all = buffer.as_view_with_mut_samples<image.Rgb<u8>>()?
+
+    // Doesn't fail because it was originally an `RgbImage`.
+    match all.try_upgrade() {
+        .Ok(upgraded) => upgraded.release()
+        .Err((error, all)) => {
+            all.release()
+            std.test.fail_msg(error.to_string())
+        }
+    }
+} }

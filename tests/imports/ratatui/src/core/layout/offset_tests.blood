@@ -1,0 +1,12 @@
+namespace ratatui_tests.core.layout
+
+test "ratatui_core::layout::offset::tests::new_sets_components" { provide { ratatui.Rust } {
+    assert ratatui.layout.Offset.new(-3, 7) == ratatui.layout.Offset { x: -3, y: 7 }
+} }
+
+test "ratatui_core::layout::offset::tests::from_position_converts_coordinates" { provide { ratatui.Rust } {
+    let position = ratatui.layout.Position.new(4, 9)
+    let offset = ratatui.layout.Offset.from(position)
+
+    assert offset == ratatui.layout.Offset.new(4, 9)
+} }

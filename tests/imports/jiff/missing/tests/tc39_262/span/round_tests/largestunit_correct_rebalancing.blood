@@ -1,0 +1,23 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/round/largestunit-correct-rebalancing.js
+test "tests/lib.rs - tc39_262::span::round::largestunit_correct_rebalancing" { provide { jiff.Rust } {
+    let days: i64 = 100
+    let d = jiff.civil.date(2023, 2, 21)
+    let options = jiff.SpanRound.new().largest(.Month).relative(jiff.SpanRelativeTo.from_date(d))
+    let sp = jiff.Span.new().days(days)
+    assert jiff_tests.ok(sp.round(options))?.eq(jiff_tests.span().months(3).days(11).fieldwise())
+    let sp = jiff.Span.new().hours(days * 24)
+    assert jiff_tests.ok(sp.round(options))?.eq(jiff_tests.span().months(3).days(11).fieldwise())
+    let sp = jiff.Span.new().minutes(days * 24 * 60)
+    assert jiff_tests.ok(sp.round(options))?.eq(jiff_tests.span().months(3).days(11).fieldwise())
+    let sp = jiff.Span.new().seconds(days * 24 * 60 * 60)
+    assert jiff_tests.ok(sp.round(options))?.eq(jiff_tests.span().months(3).days(11).fieldwise())
+    let sp = jiff.Span.new().milliseconds(days * 24 * 60 * 60 * 1000)
+    assert jiff_tests.ok(sp.round(options))?.eq(jiff_tests.span().months(3).days(11).fieldwise())
+    let sp = jiff.Span.new().microseconds(days * 24 * 60 * 60 * 1000000)
+    assert jiff_tests.ok(sp.round(options))?.eq(jiff_tests.span().months(3).days(11).fieldwise())
+    let sp = jiff.Span.new().nanoseconds(days * 24 * 60 * 60 * 1000000000)
+    assert jiff_tests.ok(sp.round(options))?.eq(jiff_tests.span().months(3).days(11).fieldwise())
+} }

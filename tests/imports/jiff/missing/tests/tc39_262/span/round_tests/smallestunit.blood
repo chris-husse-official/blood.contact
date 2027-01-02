@@ -1,0 +1,19 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/round/smallestunit.js
+test "tests/lib.rs - tc39_262::span::round::smallestunit" { provide { jiff.Rust } {
+    let sp = jiff_tests.span().days(1).hours(2).minutes(3).seconds(4).milliseconds(5).microseconds(6).nanoseconds(7)
+    let tests: Vec<(jiff.Unit, jiff.Span)> = [
+        (jiff.Unit.Day, jiff_tests.span().days(1)),
+        (jiff.Unit.Hour, jiff_tests.span().days(1).hours(2)),
+        (jiff.Unit.Minute, jiff_tests.span().days(1).hours(2).minutes(3)),
+        (jiff.Unit.Second, jiff_tests.span().days(1).hours(2).minutes(3).seconds(4)),
+        (jiff.Unit.Millisecond, jiff_tests.span().days(1).hours(2).minutes(3).seconds(4).milliseconds(5)),
+        (jiff.Unit.Microsecond, jiff_tests.span().days(1).hours(2).minutes(3).seconds(4).milliseconds(5).microseconds(6)),
+        (jiff.Unit.Nanosecond, jiff_tests.span().days(1).hours(2).minutes(3).seconds(4).milliseconds(5).microseconds(6).nanoseconds(7)),
+    ]
+    for (smallest, expected) in tests {
+        assert jiff_tests.ok(sp.round(jiff.SpanRound.from_unit(smallest).days_are_24_hours()))?.eq(expected.fieldwise())
+    }
+} }

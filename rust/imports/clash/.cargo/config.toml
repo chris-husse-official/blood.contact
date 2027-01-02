@@ -1,0 +1,6 @@
+# Instead of crates.io, so that cargo needs no network to see that no version fits.
+[source.crates-io]
+replace-with = "registry"
+
+[source.registry]
+directory = "registry"

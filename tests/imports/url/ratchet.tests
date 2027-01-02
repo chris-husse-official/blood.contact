@@ -1,0 +1,138 @@
+# Each test of the crate, and how far it comes: `missing` (it does not compile, and needs this feature of features.toml),
+# `fails` or `passes`. `just import` writes this file, and fails if a test is gone or comes less far than before.
+src/lib.rs - (line 104)	passes
+src/lib.rs - (line 18)	passes
+src/lib.rs - (line 26)	missing	type.std.range.param
+src/lib.rs - (line 56)	missing	type.std.str_split.result
+src/lib.rs - (line 96)	passes
+src/lib.rs - ParseOptions<'a>::syntax_violation_callback (line 283)	missing	type.closure.param.option
+src/lib.rs - Url::as_str (line 639)	passes
+src/lib.rs - Url::authority (line 973)	passes
+src/lib.rs - Url::cannot_be_a_base (line 1009)	passes
+src/lib.rs - Url::domain (line 1215)	passes
+src/lib.rs - Url::fragment (line 1528)	passes
+src/lib.rs - Url::from_file_path (line 2521)	passes
+src/lib.rs - Url::has_authority (line 937)	passes
+src/lib.rs - Url::has_host (line 1104)	passes
+src/lib.rs - Url::host (line 1180)	missing	type.enum.generic
+src/lib.rs - Url::host_str (line 1138)	passes
+src/lib.rs - Url::into_string (line 662)	missing	trait.for_std_type
+src/lib.rs - Url::is_special (line 910)	passes
+src/lib.rs - Url::join (line 427)	passes
+src/lib.rs - Url::make_relative (line 480)	passes
+src/lib.rs - Url::options (line 612)	passes
+src/lib.rs - Url::origin (line 819)	passes
+src/lib.rs - Url::origin (line 836)	passes
+src/lib.rs - Url::origin (line 853)	passes
+src/lib.rs - Url::origin (line 870)	passes
+src/lib.rs - Url::parse (line 322)	passes
+src/lib.rs - Url::parse_with_params (line 350)	missing	impl_arg.iterator.bound
+src/lib.rs - Url::password (line 1066)	passes
+src/lib.rs - Url::path (line 1374)	passes
+src/lib.rs - Url::path_segments (line 1410)	missing	type.std.str_split.result
+src/lib.rs - Url::port (line 1250)	passes
+src/lib.rs - Url::port_or_known_default (line 1282)	passes
+src/lib.rs - Url::query (line 1450)	passes
+src/lib.rs - Url::query_pairs (line 1489)	passes
+src/lib.rs - Url::query_pairs_mut (line 1673)	missing	generics.rust_type
+src/lib.rs - Url::scheme (line 890)	passes
+src/lib.rs - Url::set_fragment (line 1562)	passes
+src/lib.rs - Url::set_host (line 1947)	passes
+src/lib.rs - Url::set_host (line 1963)	passes
+src/lib.rs - Url::set_host (line 1979)	passes
+src/lib.rs - Url::set_host (line 1995)	passes
+src/lib.rs - Url::set_ip_host (line 2135)	passes
+src/lib.rs - Url::set_ip_host (line 2150)	passes
+src/lib.rs - Url::set_password (line 2184)	passes
+src/lib.rs - Url::set_path (line 1735)	passes
+src/lib.rs - Url::set_port (line 1827)	passes
+src/lib.rs - Url::set_port (line 1850)	passes
+src/lib.rs - Url::set_port (line 1870)	passes
+src/lib.rs - Url::set_query (line 1621)	passes
+src/lib.rs - Url::set_scheme (line 2370)	passes
+src/lib.rs - Url::set_scheme (line 2385)	passes
+src/lib.rs - Url::set_scheme (line 2401)	passes
+src/lib.rs - Url::set_scheme (line 2417)	passes
+src/lib.rs - Url::set_scheme (line 2432)	passes
+src/lib.rs - Url::set_scheme (line 2447)	passes
+src/lib.rs - Url::set_username (line 2270)	passes
+src/lib.rs - Url::set_username (line 2285)	passes
+src/lib.rs - Url::socket_addrs (line 1322)	missing	type.copy_object.vec
+src/lib.rs - Url::to_file_path (line 2700)	passes
+src/lib.rs - Url::username (line 1036)	passes
+src/path_segments.rs - path_segments::PathSegmentsMut (line 21)	passes
+src/path_segments.rs - path_segments::PathSegmentsMut<'_>::clear (line 84)	passes
+src/path_segments.rs - path_segments::PathSegmentsMut<'_>::extend (line 195)	missing	impl_arg.iterator.bound
+src/path_segments.rs - path_segments::PathSegmentsMut<'_>::extend (line 219)	missing	impl_arg.iterator.bound
+src/path_segments.rs - path_segments::PathSegmentsMut<'_>::pop_if_empty (line 116)	passes
+src/slicing.rs - slicing::Position (line 68)	missing	type.std.range.param
+tests/unit.rs - append_empty_segment_then_mutate	missing	fn.hidden.beside_all
+tests/unit.rs - append_trailing_slash	missing	fn.hidden.beside_all
+tests/unit.rs - extend_query_pairs_then_mutate	missing	generics.rust_type
+tests/unit.rs - form_urlencoded_encoding_override	missing	generics.bound.own_trait.implemented
+tests/unit.rs - from_str	passes
+tests/unit.rs - host	missing	type.enum.generic
+tests/unit.rs - host_serialization	passes
+tests/unit.rs - issue_1155	passes
+tests/unit.rs - issue_124	passes
+tests/unit.rs - issue_197	missing	fn.hidden.beside_all
+tests/unit.rs - issue_241	passes
+tests/unit.rs - issue_61	missing	fn.hidden.beside_all
+tests/unit.rs - issue_864	passes
+tests/unit.rs - issue_974	missing	fn.hidden.beside_all
+tests/unit.rs - new_directory_paths	missing	type.enum.generic
+tests/unit.rs - new_file_paths	missing	type.enum.generic
+tests/unit.rs - new_path_bad_utf8	missing	type.std.os_str
+tests/unit.rs - no_panic	missing	fn.hidden.beside_all
+tests/unit.rs - parse_with_params	missing	impl_arg.iterator.bound
+tests/unit.rs - path_backslash_fun	passes
+tests/unit.rs - pop_if_empty_in_bounds	passes
+tests/unit.rs - test_authority	passes
+tests/unit.rs - test_domain	passes
+tests/unit.rs - test_domain_encoding_quirks	missing	fn.hidden.beside_all
+tests/unit.rs - test_equality	passes
+tests/unit.rs - test_file_with_drive	passes
+tests/unit.rs - test_file_with_drive_and_path	passes
+tests/unit.rs - test_form_serialize	missing	generics.bound.own_trait.implemented
+tests/unit.rs - test_form_urlencoded	missing	generics.bound.own_trait.implemented
+tests/unit.rs - test_fragment	passes
+tests/unit.rs - test_has_authority	passes
+tests/unit.rs - test_idna	missing	type.enum.generic
+tests/unit.rs - test_leading_dots	passes
+tests/unit.rs - test_make_relative	passes
+tests/unit.rs - test_no_base_url	missing	type.std.str_split.result
+tests/unit.rs - test_non_special_path	passes
+tests/unit.rs - test_non_special_path2	passes
+tests/unit.rs - test_non_special_path3	passes
+tests/unit.rs - test_null_host_with_leading_empty_path_segment	passes
+tests/unit.rs - test_options_reuse	missing	type.closure.param.option
+tests/unit.rs - test_origin_blob_equality	passes
+tests/unit.rs - test_origin_hash	passes
+tests/unit.rs - test_origin_nested_blob	passes
+tests/unit.rs - test_origin_opaque	passes
+tests/unit.rs - test_origin_unicode_serialization	passes
+tests/unit.rs - test_parse_url_with_single_byte_control_host	passes
+tests/unit.rs - test_path_percent_encode	passes
+tests/unit.rs - test_query	passes
+tests/unit.rs - test_relative	passes
+tests/unit.rs - test_relative_empty	passes
+tests/unit.rs - test_serialization	passes
+tests/unit.rs - test_set_empty_host	passes
+tests/unit.rs - test_set_empty_hostname	missing	fn.hidden.beside_all
+tests/unit.rs - test_set_empty_password	passes
+tests/unit.rs - test_set_empty_query	passes
+tests/unit.rs - test_set_empty_username_and_password	passes
+tests/unit.rs - test_set_host	passes
+tests/unit.rs - test_set_href	missing	fn.hidden.beside_all
+tests/unit.rs - test_set_ip_host	passes
+tests/unit.rs - test_set_path_double_dot_on_file_root	passes
+tests/unit.rs - test_set_scheme_empty_err	passes
+tests/unit.rs - test_set_scheme_to_file_with_host	passes
+tests/unit.rs - test_slicing	missing	type.std.range.param
+tests/unit.rs - test_socket_addrs	missing	type.copy_object.vec
+tests/unit.rs - test_strip_trailing_spaces_from_opaque_path	passes
+tests/unit.rs - test_syntax_violation_callback	missing	type.closure.param.option
+tests/unit.rs - test_syntax_violation_callback_lifetimes	missing	type.closure.param.option
+tests/unit.rs - test_syntax_violation_callback_types	missing	type.closure.param.option
+tests/unit.rs - test_url_from_file_path	missing	method.deref
+tests/wpt.rs - main	missing	fn.hidden.beside_all

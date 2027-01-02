@@ -1,0 +1,24 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "span::tests::test_checked_add" { provide { jiff.Rust } {
+    let sum1 = jiff_tests.ok(jiff_tests.span().hours(1).checked_add(jiff.SpanArithmetic.from_span(jiff_tests.span().minutes(30))))?
+    assert sum1.fieldwise().eq(jiff_tests.span().hours(1).minutes(30).fieldwise())
+
+    let sum2 = jiff_tests.ok(jiff_tests.span().hours(1).minutes(30).checked_add(jiff.SpanArithmetic.from_span(jiff_tests.span().hours(2).minutes(45))))?
+    assert sum2.fieldwise().eq(jiff_tests.span().hours(4).minutes(15).fieldwise())
+
+    let fifty = jiff_tests.span().years(50).months(50).days(50).hours(50).minutes(50).seconds(50).milliseconds(500).microseconds(500).nanoseconds(500)
+    let in_1900 = jiff.civil.date(1900, 1, 1).at(0, 0, 0, 0)
+    let sum3 = jiff_tests.ok(fifty.checked_add(jiff.SpanArithmetic.from_span_date_time((fifty, in_1900))))?
+    let expected = jiff_tests.span().years(108).months(7).days(12).hours(5).minutes(41).seconds(41).milliseconds(1).microseconds(1).nanoseconds(0)
+    assert sum3.fieldwise().eq(expected.fieldwise())
+
+    let span = jiff_tests.span().months(1).days(15)
+    let february = jiff.civil.date(2000, 2, 1).at(0, 0, 0, 0)
+    let sum4 = jiff_tests.ok(span.checked_add(jiff.SpanArithmetic.from_span_date_time((span, february))))?
+    assert sum4.fieldwise().eq(jiff_tests.span().months(3).fieldwise())
+    let march = jiff.civil.date(2000, 3, 1).at(0, 0, 0, 0)
+    let sum5 = jiff_tests.ok(span.checked_add(jiff.SpanArithmetic.from_span_date_time((span, march))))?
+    assert sum5.fieldwise().eq(jiff_tests.span().months(2).days(30).fieldwise())
+} }

@@ -1,0 +1,14 @@
+// missing: type.std.duration.long
+namespace jiff_tests
+
+test "src/signed_duration.rs - signed_duration::SignedDuration (line 2553)" { provide { jiff.Rust } {
+    let short = std.time.Duration.new(5, 123_000_000)
+    assert jiff_tests.ok(jiff.SignedDuration.try_from_duration(short))?.eq(jiff.SignedDuration.new(5, 123_000_000))
+
+    let long = std.time.Duration.new(std.i64.MAX.to_u64(), 999_999_999)
+    assert jiff_tests.ok(jiff.SignedDuration.try_from_duration(long))?.eq(jiff.SignedDuration.new(std.i64.MAX, 999_999_999))
+
+    // Some failure cases:
+    assert jiff_tests.err(jiff.SignedDuration.try_from_duration(std.time.Duration.new(std.i64.MAX.to_u64() + 1, 0)))?.len() > 0
+    assert jiff_tests.err(jiff.SignedDuration.try_from_duration(std.time.Duration.new(std.u64.MAX, 0)))?.len() > 0
+} }

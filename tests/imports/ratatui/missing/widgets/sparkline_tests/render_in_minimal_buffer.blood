@@ -1,0 +1,16 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "ratatui_widgets::sparkline::tests::render_in_minimal_buffer" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 1, 1))
+    defer buffer.release()
+    let sparkline = ratatui.widgets.Sparkline.default()
+        .data([1u64, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+        .max(10)
+    // This should not panic, even if the buffer is too small to render the sparkline.
+    sparkline.render(buffer.area(), mut buffer)
+    let expected = chart_lines([" "])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

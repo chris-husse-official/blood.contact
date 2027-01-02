@@ -1,0 +1,24 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::barchart::tests::style" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buffer.release()
+    let widget = ratatui.widgets.BarChart.default()
+        .data(ratatui.widgets.BarGroup.from_array([("foo", 1), ("bar", 2)]))
+        .style(ratatui.prelude.Style.new().red())
+    widget.render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "  █       ",
+        "1 2       ",
+        "f b       ",
+    ])
+    defer expected.release()
+    for x in 0..10u16 {
+        for y in 0..3u16 {
+            drawn_fg(mut expected, x, y, .Red)
+        }
+    }
+    assert buffer.eq(expected)
+} }

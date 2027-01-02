@@ -1,0 +1,22 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "span::tests::test_compare" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+
+    let (a1, a2, a3) = (jiff_tests.span().hours(79).minutes(10), jiff_tests.span().hours(79).seconds(630), jiff_tests.span().hours(78).minutes(50))
+    let first: Vec<jiff.Span> = [a1, a2, a3]
+    first.sort_by({ sp1, sp2 => jiff_tests.ok(sp1.compare(jiff.SpanCompare.from_span(sp2)))? })?
+    assert first[0].fieldwise().eq(a3.fieldwise()) && first[1].fieldwise().eq(a1.fieldwise()) && first[2].fieldwise().eq(a2.fieldwise())
+
+    let day24 = jiff.SpanRelativeTo.days_are_24_hours()
+    let (b1, b2, b3) = (jiff_tests.span().hours(79).minutes(10), jiff_tests.span().days(3).hours(7).seconds(630), jiff_tests.span().days(3).hours(6).minutes(50))
+    let array: Vec<jiff.Span> = [b1, b2, b3]
+    array.sort_by({ sp1, sp2 => jiff_tests.ok(sp1.compare(jiff.SpanCompare.from_span_span_relative_to((sp2, day24))))? })?
+    assert array[0].fieldwise().eq(b3.fieldwise()) && array[1].fieldwise().eq(b1.fieldwise()) && array[2].fieldwise().eq(b2.fieldwise())
+
+    let zdt = jiff_tests.ok(jiff.civil.date(2020, 11, 1).at(0, 0, 0, 0).in_tz("America/Los_Angeles"))?
+    defer zdt.release()
+    array.sort_by({ sp1, sp2 => jiff_tests.ok(sp1.compare(jiff.SpanCompare.from_span_zoned_date_time((sp2, zdt))))? })?
+    assert array[0].fieldwise().eq(b1.fieldwise()) && array[1].fieldwise().eq(b3.fieldwise()) && array[2].fieldwise().eq(b2.fieldwise())
+} }

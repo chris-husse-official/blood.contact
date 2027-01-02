@@ -1,0 +1,13 @@
+// missing: generics.rust_type
+namespace image_tests.images
+
+// Differs: `as_raw` for the private field `data`.
+test "images::buffer::test::mut_iter" { provide { image.Rust } {
+    let a = image.RgbImage.new(10, 10)
+    defer a.release()
+    let pixels = a.pixels_mut()
+    let assert .Some(val) = pixels.next()
+    val.set(image.Rgb { f0: [42, 0, 0] })
+    pixels.release()
+    assert a.as_raw()[0] == 42
+} }

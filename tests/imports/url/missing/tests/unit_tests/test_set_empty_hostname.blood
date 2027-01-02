@@ -1,0 +1,15 @@
+// missing: fn.hidden.beside_all
+namespace url_tests.tests
+
+test "tests/unit.rs - test_set_empty_hostname" { provide { url.Rust } {
+    let base = url.Url.from_str("moz://foo@servo/baz")?
+    defer base.release()
+    std.test.assert_msg(url.quirks.set_hostname(mut base, "") is .Err(_), "setting an empty hostname to a url with a username should fail")
+    let base = url.Url.from_str("moz://:pass@servo/baz")?
+    defer base.release()
+    std.test.assert_msg(url.quirks.set_hostname(mut base, "") is .Err(_), "setting an empty hostname to a url with a password should fail")
+    let base = url.Url.from_str("moz://servo/baz")?
+    defer base.release()
+    let assert .Ok(_) = url.quirks.set_hostname(mut base, "")
+    assert base.as_str() == "moz:///baz"
+} }

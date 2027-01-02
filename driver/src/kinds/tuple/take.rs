@@ -2,6 +2,7 @@
 //! borrows, too, but no `&mut` of an object, and no data of any size next to a borrow.
 
 use crate::kinds::data::{Added, Data, NotData};
+use crate::reasons;
 use crate::subset::{Collector, PlainKind, Refusal, Shape, plain_parts};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{List, Ty};
@@ -59,9 +60,9 @@ pub fn result<'tcx>(
     let part = |of: Ty<'tcx>| {
         let shape = c.result(of)?;
         let why = if shape.lent_mut().is_some() {
-            "is `&mut`, which crosses alone or in an `Option`: return it without the tuple"
+            reasons::advised("is `&mut`, which crosses alone or in an `Option`: return it without the tuple")
         } else if let Shape::Nested(_) = shape.optional().unwrap_or(&shape) {
-            "is data of any size next to a borrow: return the two from functions of their own"
+            reasons::advised("is data of any size next to a borrow: return the two from functions of their own")
         } else {
             return Ok(shape);
         };

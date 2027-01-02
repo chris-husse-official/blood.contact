@@ -1,0 +1,10 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::SpanRound<'a>::largest (line 5356)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().hours(2756)
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2020-01-01T00:00+01:00[Europe/Rome]"))?
+    defer zdt.release()
+    let round = jiff.SpanRound.new().largest(.Year).relative(jiff.SpanRelativeTo.from(zdt))
+    assert jiff_tests.ok(span.round(round))?.eq(jiff_tests.span().months(3).days(23).hours(21).fieldwise())
+} }

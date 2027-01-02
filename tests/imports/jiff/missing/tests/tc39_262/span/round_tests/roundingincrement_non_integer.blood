@@ -1,0 +1,12 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/round/roundingincrement-non-integer.js
+test "tests/lib.rs - tc39_262::span::round::roundingincrement_non_integer" { provide { jiff.Rust } {
+    let sp = jiff_tests.span().days(1)
+    let options = jiff.SpanRound.new().smallest(.Day).mode(.Expand).relative(jiff.SpanRelativeTo.from_date(jiff.civil.date(2000, 1, 1)))
+    let result = jiff_tests.ok(sp.round(options.increment(2)))?
+    assert result.eq(jiff_tests.span().days(2).fieldwise())
+    let result = jiff_tests.ok(sp.round(options.increment(1000000)))?
+    assert result.eq(jiff_tests.span().days(1000000).fieldwise())
+} }

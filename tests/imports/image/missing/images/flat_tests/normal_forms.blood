@@ -1,0 +1,18 @@
+// missing: type.struct.generic.public
+namespace image_tests.images
+
+test "images::flat::tests::normal_forms" { provide { image.Rust } {
+    let none: Vec<u8> = []
+
+    let pixels = image.FlatSamples { samples: none[..], layout: image.flat.SampleLayout { channels: 2, channel_stride: 1, width: 3, width_stride: 9, height: 3, height_stride: 28 }, color_hint: .None }
+    assert pixels.is_normal(.PixelPacked)
+
+    let planes = image.FlatSamples { samples: none[..], layout: image.flat.SampleLayout { channels: 2, channel_stride: 8, width: 4, width_stride: 1, height: 2, height_stride: 4 }, color_hint: .None }
+    assert planes.is_normal(.ImagePacked)
+
+    let rows = image.FlatSamples { samples: none[..], layout: image.flat.SampleLayout { channels: 2, channel_stride: 1, width: 4, width_stride: 2, height: 2, height_stride: 8 }, color_hint: .None }
+    assert rows.is_normal(.RowMajorPacked)
+
+    let columns = image.FlatSamples { samples: none[..], layout: image.flat.SampleLayout { channels: 2, channel_stride: 1, width: 4, width_stride: 4, height: 2, height_stride: 2 }, color_hint: .None }
+    assert columns.is_normal(.ColumnMajorPacked)
+} }

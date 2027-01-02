@@ -1,0 +1,10 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span::compare (line 1930)" { provide { jiff.Rust } {
+    let span1 = jiff_tests.span().hours(3)
+    let span2 = jiff_tests.span().minutes(180)
+    assert jiff_tests.ok(span1.compare(jiff.SpanCompare.from_span(span2)))? is .Equal
+    // But notice that the two spans are not equal via `Eq`:
+    assert span1.fieldwise().ne_span_fieldwise(span2.fieldwise())
+} }

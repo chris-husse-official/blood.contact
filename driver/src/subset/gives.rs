@@ -4,6 +4,7 @@ use super::function::Asked;
 use super::{Collector, Refusal, Shape};
 use crate::generic;
 use crate::kinds::{outcome, parts};
+use crate::reasons;
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{FnSig, Ty};
 
@@ -38,7 +39,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             self.result(ok)
         };
         let result = result.map_err(|e| if ok.is_ref() { e } else { self.about_value(e) });
-        let result = result.map_err(|Refusal { ty, why }| format!("the result `{ty}` {why}"))?;
+        let result = result.map_err(|Refusal { ty, why }| reasons::result(ty, &why))?;
         // The error may be written as `<T as FromStr>::Err`.
         let error = error.map(|e| generic::normalized(self.tcx, item, e));
         let message_type = error.and_then(|e| self.named_error(e));

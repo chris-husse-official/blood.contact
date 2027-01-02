@@ -1,0 +1,74 @@
+namespace ratatui_tests.widgets
+
+/// What `Buffer::with_lines` makes of texts.
+pub fn drawn_lines(lines: Vec<str>) -> ratatui.buffer.Buffer needs { ratatui.Rust } {
+    let width: u64 = 0
+    for text in lines {
+        let line = ratatui.prelude.Line.from_str(text)
+        width = std.num.max(width, line.width())
+        line.release()
+    }
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, width.to_u16(), lines.len().to_u16()))
+    for y in 0..lines.len() {
+        let line = ratatui.prelude.Line.from_str(lines[y])
+        let _ = buffer.set_line(0, y.to_u16(), line, width.to_u16())
+        line.release()
+    }
+    buffer
+}
+
+/// What `Buffer::with_lines` makes of one line with styles.
+pub fn drawn_line(move line: ratatui.prelude.Line) -> ratatui.buffer.Buffer needs { ratatui.Rust } {
+    let width = line.width().to_u16()
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, width, 1))
+    let _ = buffer.set_line(0, 0, line, width)
+    line.release()
+    buffer
+}
+
+/// `buffer[(x, y)].set_fg(color)`
+pub fn drawn_fg(mut buffer: ratatui.buffer.Buffer, x: u16, y: u16, color: ratatui.prelude.Color) needs { ratatui.Rust } {
+    let cell = buffer.get_mut(x, y)
+    cell.set_fg(color).release()
+    cell.release()
+}
+
+/// `buffer[(x, y)].set_style(style)`
+pub fn drawn_style(mut buffer: ratatui.buffer.Buffer, x: u16, y: u16, style: ratatui.prelude.Style) needs { ratatui.Rust } {
+    let cell = buffer.get_mut(x, y)
+    cell.set_style(style).release()
+    cell.release()
+}
+
+/// `buffer[(x, y)].set_symbol(symbol)`
+pub fn drawn_symbol(mut buffer: ratatui.buffer.Buffer, x: u16, y: u16, symbol: str) needs { ratatui.Rust } {
+    let cell = buffer.get_mut(x, y)
+    cell.set_symbol(symbol).release()
+    cell.release()
+}
+
+/// `buffer[(x, y)].modifier.insert(modifier)`
+pub fn drawn_modifier(mut buffer: ratatui.buffer.Buffer, x: u16, y: u16, modifier: ratatui.prelude.Modifier) needs { ratatui.Rust } {
+    drawn_style(mut buffer, x, y, ratatui.prelude.Style.new().add_modifier(modifier))
+}
+
+/// `buffer[(x, y)].fg == color`: the style of a cell has both colours, and another one would change it.
+pub fn drawn_fg_is(buffer: ratatui.buffer.Buffer, x: u16, y: u16, color: ratatui.prelude.Color) -> bool needs { ratatui.Rust } {
+    let style = buffer.get(x, y).style()
+    style.patch(ratatui.prelude.Style.new().fg(color)).eq(style)
+}
+
+/// `buffer[(x, y)].bg == color`
+pub fn drawn_bg_is(buffer: ratatui.buffer.Buffer, x: u16, y: u16, color: ratatui.prelude.Color) -> bool needs { ratatui.Rust } {
+    let style = buffer.get(x, y).style()
+    style.patch(ratatui.prelude.Style.new().bg(color)).eq(style)
+}
+
+/// `Modifier::BOLD`
+pub fn drawn_bold() -> ratatui.prelude.Modifier needs { ratatui.Rust } { ratatui.prelude.Modifier.from_bits_truncate(1) }
+
+/// `Modifier::DIM`
+pub fn drawn_dim() -> ratatui.prelude.Modifier needs { ratatui.Rust } { ratatui.prelude.Modifier.from_bits_truncate(2) }
+
+/// `Modifier::ITALIC`
+pub fn drawn_italic() -> ratatui.prelude.Modifier needs { ratatui.Rust } { ratatui.prelude.Modifier.from_bits_truncate(4) }

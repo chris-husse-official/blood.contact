@@ -1,0 +1,48 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+/// Tests the `Paragraph` widget against the expected `Buffer` by rendering it onto an equal area and comparing the rendered and
+/// expected content.
+priv fn paragraph_scrolled(move paragraph: ratatui.widgets.Paragraph, expected: ratatui.buffer.Buffer) needs { ratatui.Rust } fails { ratatui.Infallible } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(expected.area().width, expected.area().height))?
+    defer terminal.release()
+    terminal.draw({ mut f => f.render_widget(move paragraph, f.area()) })?.release()
+    terminal.backend().assert_buffer(expected)
+}
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "tests/widgets_paragraph.rs - widgets_paragraph_can_scroll_horizontally" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("段落现在可以水平滚动了！\nParagraph can scroll horizontally!\nLittle line")
+    let paragraph = ratatui.widgets.Paragraph.new(text).block(ratatui.widgets.Block.bordered())
+    defer paragraph.release()
+
+    let expected = ratatui_tests.widgets.chart_lines([
+        "┌──────────────────┐",
+        "│在可以水平滚动了！│",
+        "│ph can scroll hori│",
+        "│line              │",
+        "│                  │",
+        "│                  │",
+        "│                  │",
+        "│                  │",
+        "│                  │",
+        "└──────────────────┘",
+    ])
+    paragraph_scrolled(paragraph.duplicate().alignment(.Left).scroll((0, 7)), expected)?
+    expected.release()
+    // only support Alignment::Left
+    let expected = ratatui_tests.widgets.chart_lines([
+        "┌──────────────────┐",
+        "│段落现在可以水平滚│",
+        "│Paragraph can scro│",
+        "│       Little line│",
+        "│                  │",
+        "│                  │",
+        "│                  │",
+        "│                  │",
+        "│                  │",
+        "└──────────────────┘",
+    ])
+    paragraph_scrolled(paragraph.duplicate().alignment(.Right).scroll((0, 7)), expected)?
+    expected.release()
+} }

@@ -1,0 +1,18 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+// Differs: `from_masked` takes a borrow, and stands for both conversions.
+test "ratatui_core::text::masked::tests::into_text" { provide { ratatui.Rust } {
+    let masked = ratatui.prelude.Masked.new("12345", 'x')
+    defer masked.release()
+    let line = ratatui.prelude.Line.from_str("xxxxx")
+    defer line.release()
+
+    let borrowed = ratatui.prelude.Text.from_masked(masked)
+    defer borrowed.release()
+    assert borrowed.lines.len() == 1 && borrowed.lines[0].eq(line)
+
+    let owned = ratatui.prelude.Text.from_masked(masked)
+    defer owned.release()
+    assert owned.lines.len() == 1 && owned.lines[0].eq(line)
+} }

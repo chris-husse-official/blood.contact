@@ -1,0 +1,12 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::SpanFieldwise (line 3731)" { provide { jiff.Rust } {
+    assert jiff_tests.span().minutes(120).fieldwise().ne_span_fieldwise(jiff_tests.span().hours(2).fieldwise())
+    assert jiff_tests.ok(jiff_tests.span().minutes(120).compare(jiff.SpanCompare.from_span(jiff_tests.span().hours(2))))? is .Equal
+
+    // These comparisons are allowed between a `Span` and a `SpanFieldwise`.
+    // Namely, as long as one value is "fieldwise," then the comparison is OK.
+    assert jiff_tests.span().minutes(120).fieldwise().ne_span(jiff_tests.span().hours(2))
+    assert jiff_tests.span().minutes(120).ne(jiff_tests.span().hours(2).fieldwise())
+} }

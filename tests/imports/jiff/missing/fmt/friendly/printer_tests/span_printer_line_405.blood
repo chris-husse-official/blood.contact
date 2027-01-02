@@ -1,0 +1,13 @@
+// missing: trait.display.options
+namespace jiff_tests.fmt.friendly
+
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter (line 405)" {
+    provide { jiff.Rust } {
+        // `to_string_alternate` stands for `format!("{:#}")`.
+        let span = jiff_tests.span().years(1).months(2).hours(15).seconds(30).nanoseconds(1)
+        assert span.to_string_alternate() == "1y 2mo 15h 30s 1ns"
+
+        let sdur = jiff.SignedDuration.new(15 * 60 * 60 + 30, 1)
+        assert sdur.to_string_alternate() == "15h 30s 1ns"
+    }
+}

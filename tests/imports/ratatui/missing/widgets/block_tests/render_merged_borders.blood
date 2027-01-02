@@ -1,0 +1,59 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`; the expected texts are read from `data/block`, as `include_str!` does when it compiles; `set_stringn` stands for `render` of a text, which is that call.
+test "ratatui_widgets::block::tests::render_merged_borders" { provide { std.sys.SystemFs, ratatui.Rust } {
+    for (strategy, file) in [
+        (ratatui.symbols.merge.MergeStrategy.Replace, "data/block/merge_replace.txt"),
+        (.Exact, "data/block/merge_exact.txt"),
+        (.Fuzzy, "data/block/merge_fuzzy.txt"),
+    ] {
+        let border_types = [
+            ratatui.widgets.BorderType.Plain,
+            .Rounded,
+            .Thick,
+            .Double,
+            .LightDoubleDashed,
+            .HeavyDoubleDashed,
+            .LightTripleDashed,
+            .HeavyTripleDashed,
+            .LightQuadrupleDashed,
+            .HeavyQuadrupleDashed,
+        ]
+        let rects = [
+            // touching at corners
+            (ratatui.layout.Rect.new(0, 0, 5, 5), ratatui.layout.Rect.new(4, 4, 5, 5)),
+            // overlapping
+            (ratatui.layout.Rect.new(10, 0, 5, 5), ratatui.layout.Rect.new(12, 2, 5, 5)),
+            // touching vertical edges
+            (ratatui.layout.Rect.new(18, 0, 5, 5), ratatui.layout.Rect.new(22, 0, 5, 5)),
+            // touching horizontal edges
+            (ratatui.layout.Rect.new(28, 0, 5, 5), ratatui.layout.Rect.new(28, 4, 5, 5)),
+        ]
+        let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 43, 1000))
+        defer buffer.release()
+        let offset = ratatui.layout.Offset.new(0, 0)
+        for border_type_1 in border_types {
+            for border_type_2 in border_types {
+                let title = "${border_type_1.to_string()} + ${border_type_2.to_string()}"
+                let title_area = ratatui.layout.Rect.new(0, 0, 43, 1).add(offset)
+                let _ = buffer.set_stringn(title_area.x, title_area.y, title, title_area.width.to_u64(), ratatui.prelude.Style.new())
+                offset.y += 1
+                for (rect_1, rect_2) in rects {
+                    ratatui.widgets.Block.bordered()
+                        .border_type(border_type_1)
+                        .merge_borders(strategy)
+                        .render(rect_1.add(offset), mut buffer)
+                    ratatui.widgets.Block.bordered()
+                        .border_type(border_type_2)
+                        .merge_borders(strategy)
+                        .render(rect_2.add(offset), mut buffer)
+                }
+                offset.y += 9
+            }
+        }
+        let expected = drawn_lines(std.text.lines(std.sys.Fs.read_text(file)?))
+        defer expected.release()
+        assert expected.eq(buffer)
+    }
+} }

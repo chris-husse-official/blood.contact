@@ -1,0 +1,16 @@
+// missing: type.struct.generic.public
+namespace image_tests.images
+
+test "src/images/flat.rs - images::flat::FlatSamples<&'buf[Subpixel]>::with_monocolor (line 951)" { provide { image.Rust } {
+    let background = image.Rgb { f0: [20u8, 20, 20] }
+    let bg = image.flat.FlatSamples.with_monocolor(background, 200, 200)
+
+    // In Rust a function that does nothing gets the image here.
+    let img = image.RgbImage.new(200, 200)
+    defer img.release()
+
+    // Reset the canvas. Rust ignores the result.
+    let all = bg.as_view<image.Rgb<u8>>()?
+    defer all.release()
+    image_tests.ok(img.copy_from(all, 0, 0))?
+} }

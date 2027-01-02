@@ -1,0 +1,20 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::SpanRelativeTo<'a>::days_are_24_hours (line 5821)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().days(1)
+
+    // An error because days aren't always 24 hours:
+    assert jiff_tests.err(span.total(jiff.SpanTotal.from_unit(.Hour)))? == "using unit 'day' in a span or configuration requires that either a relative reference time be given or `jiff::SpanRelativeTo::days_are_24_hours()` is used to indicate invariant 24-hour days, but neither were provided"
+    // Opt into invariant 24 hour days without a relative date:
+    let marker = jiff.SpanRelativeTo.days_are_24_hours()
+    assert jiff_tests.ok(span.total(jiff.SpanTotal.from_unit_span_relative_to((.Hour, marker))))? == 24.0
+    // Days can be shorter than 24 hours:
+    let march = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-03-10[America/New_York]"))?
+    defer march.release()
+    assert jiff_tests.ok(span.total(jiff.SpanTotal.from_unit_zoned_date_time((.Hour, march))))? == 23.0
+    // Days can be longer than 24 hours:
+    let november = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-11-03[America/New_York]"))?
+    defer november.release()
+    assert jiff_tests.ok(span.total(jiff.SpanTotal.from_unit_zoned_date_time((.Hour, november))))? == 25.0
+} }

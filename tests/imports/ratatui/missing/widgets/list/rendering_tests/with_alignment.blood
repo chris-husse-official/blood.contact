@@ -1,0 +1,17 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets.list
+
+// Differs: `Buffer::with_lines` is `list_lines`, which sets each line with `set_line`.
+test "ratatui_widgets::list::rendering::tests::with_alignment" { provide { ratatui.Rust } {
+    let list = ratatui.widgets.List.new([
+        ratatui.prelude.Line.from_str("Left").alignment(.Left),
+        ratatui.prelude.Line.from_str("Center").alignment(.Center),
+        ratatui.prelude.Line.from_str("Right").alignment(.Right),
+    ])
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 4))
+    defer buffer.release()
+    list.render_(buffer.area(), mut buffer)
+    let expected = ratatui_tests.widgets.list_lines(["Left      ", "  Center  ", "     Right", ""])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

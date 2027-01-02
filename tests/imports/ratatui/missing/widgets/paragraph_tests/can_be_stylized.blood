@@ -1,0 +1,11 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `style_` stands for the field `style`, and `Modifier.from_name` for the constants `BOLD` and `DIM`.
+test "ratatui_widgets::paragraph::tests::can_be_stylized" { provide { ratatui.Rust } {
+    let assert .Some(bold) = ratatui.prelude.Modifier.from_name("BOLD")
+    let assert .Some(dim) = ratatui.prelude.Modifier.from_name("DIM")
+    let paragraph = ratatui.widgets.Paragraph.new("").black().on_white().bold().not_dim()
+    defer paragraph.release()
+    assert paragraph.style_().eq(ratatui.prelude.Style.new().fg(.Black).bg(.White).add_modifier(bold).remove_modifier(dim))
+} }

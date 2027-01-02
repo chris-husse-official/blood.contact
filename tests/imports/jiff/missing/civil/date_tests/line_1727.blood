@@ -1,0 +1,18 @@
+// missing: lifetime.impl_for_some
+namespace jiff_tests.civil
+
+test "src/civil/date.rs - civil::date::Date::duration_until (line 1727)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2024, 1, 1)
+    let d2 = jiff.civil.date(2025, 4, 1)
+
+    let span = jiff_tests.ok(d1.until(date_to(.Year, d2)))?
+    assert span.eq(jiff_tests.span().years(1).months(3).fieldwise())
+
+    let duration = d1.duration_until(d2)
+    assert duration.eq(jiff.SignedDuration.from_hours(456 * 24))
+    // There's no way to extract years or months from the signed duration like one might extract hours (because every hour
+    // is the same length). Instead, you actually have to convert it to a span and then balance it by providing a relative date!
+    let options = jiff.SpanRound.new().largest(.Year).relative(jiff.SpanRelativeTo.from_date(d1))
+    let span = jiff_tests.ok(jiff_tests.ok(jiff.Span.try_from_signed_duration(duration))?.round(options))?
+    assert span.eq(jiff_tests.span().years(1).months(3).fieldwise())
+} }

@@ -1,0 +1,10 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::SpanCompare<'a>::relative (line 4697)" { provide { jiff.Rust } {
+    let cmp = jiff.SpanCompare.from_span(jiff_tests.span().days(29)).relative(jiff.SpanRelativeTo.from_date(jiff.civil.date(2024, 2, 1)))
+    assert jiff_tests.ok(jiff_tests.span().months(1).compare(cmp))? is .Equal
+    // One can use `From` impls to make this more convenient:
+    assert jiff_tests.ok(jiff_tests.span().months(1).compare(jiff.SpanCompare.from_span_date((jiff_tests.span().days(31), jiff.civil.date(2024, 1, 1)))))? is .Equal
+    assert jiff_tests.ok(jiff_tests.span().months(1).compare(jiff.SpanCompare.from_span_date((jiff_tests.span().days(30), jiff.civil.date(2024, 11, 1)))))? is .Equal
+} }

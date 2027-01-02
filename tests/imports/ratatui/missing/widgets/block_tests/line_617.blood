@@ -1,0 +1,7 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `to_border_set` of a `BorderType` stands for the constant `symbols::border::DOUBLE`.
+test "ratatui-widgets/src/block.rs - block::Block<'a>::border_set (line 617)" { provide { ratatui.Rust } {
+    ratatui.widgets.Block.bordered().border_set(ratatui.widgets.BorderType.Double.to_border_set()).title(ratatui.prelude.Line.from_str("Block")).release()
+} }

@@ -549,7 +549,7 @@ fn with_parameters(
 }
 
 /// The type without a size that `ty` leads to, and how.
-fn pointer<'tcx>(tcx: TyCtxt<'tcx>, alias: DefId, ty: Ty<'tcx>) -> Option<(Pointer, Ty<'tcx>)> {
+pub fn pointer<'tcx>(tcx: TyCtxt<'tcx>, alias: DefId, ty: Ty<'tcx>) -> Option<(Pointer, Ty<'tcx>)> {
     let (pointer, to) = match *ty.kind() {
         ty::Ref(_, to, mutability) => (if mutability.is_mut() { Pointer::Mut } else { Pointer::Ref }, to),
         ty::Adt(adt, args) if adt.is_box() => (Pointer::Box, args.type_at(0)),

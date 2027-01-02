@@ -1,0 +1,7 @@
+// missing: trait.for_std_type
+namespace image_tests
+
+test "animation::tests::simple" { provide { image.Rust } {
+    let second = image.Delay.from_numer_denom_ms(1000, 1)
+    assert std.time.Duration.from_delay(second) == std.time.seconds(1)
+} }

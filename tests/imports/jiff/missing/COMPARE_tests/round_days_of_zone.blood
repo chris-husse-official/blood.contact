@@ -1,0 +1,19 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/../COMPARE.md - _documentation::comparison (line 443)" { provide { jiff.Rust } {
+    let gapday = jiff_tests.ok(jiff.civil.date(2024, 3, 10).in_tz("America/New_York"))?
+    defer gapday.release()
+    let foldday = jiff_tests.ok(jiff.civil.date(2024, 11, 3).in_tz("America/New_York"))?
+    defer foldday.release()
+
+    let span1 = jiff_tests.span().hours(11).minutes(30)
+    let span2 = jiff_tests.ok(span1.round(jiff.SpanRound.new().smallest(.Day).relative(jiff.SpanRelativeTo.from(gapday))))?
+    // rounds up, even though on a normal day 11.5 hours would round down.
+    assert span2.eq(jiff_tests.span().days(1).fieldwise())
+
+    let span3 = jiff_tests.span().hours(12)
+    let span4 = jiff_tests.ok(span3.round(jiff.SpanRound.new().smallest(.Day).relative(jiff.SpanRelativeTo.from(foldday))))?
+    // rounds down, even though on a normal day 12 hours would round up.
+    assert span4.eq(jiff_tests.span().days(0).fieldwise())
+} }

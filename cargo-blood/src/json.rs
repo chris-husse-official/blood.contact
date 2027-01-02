@@ -1,4 +1,7 @@
-//! The little that is needed to read cargo's JSON, which is always well-formed.
+//! The little that is needed to read JSON that is always well-formed: cargo's, the request that `blood` writes with `std.json`,
+//! and what this repository's tools write themselves. And the one way in which they write a string.
+//!
+//! The driver has this file as a module, too.
 
 /// The value of a member of this object itself. A nested object may use the same key.
 pub fn member<'a>(object: &'a str, key: &str) -> Option<&'a str> {
@@ -22,13 +25,24 @@ pub fn string_member(object: &str, key: &str) -> Option<String> {
 
 /// The strings of a list.
 pub fn strings(list: &str) -> Vec<String> {
-    let mut strings = Vec::new();
+    items(list).into_iter().filter_map(string).collect()
+}
+
+/// The values of a list.
+pub fn items(list: &str) -> Vec<&str> {
+    let mut items = Vec::new();
     let mut rest = list.strip_prefix('[').unwrap_or_default();
-    while let Some(string) = string(rest) {
-        strings.push(string);
-        rest = rest[end(rest)..].trim_start_matches([',', ' ', '\n']);
+    loop {
+        rest = rest.trim_start_matches([',', ' ', '\n']);
+        let end = end(rest);
+        // At the `]`, or where no value can start.
+        if end == 0 {
+            return items;
+        }
+        let (item, after) = rest.split_at(end);
+        items.push(item.trim_end());
+        rest = after;
     }
-    strings
 }
 
 /// The string at the start of `json`.
@@ -44,7 +58,7 @@ fn string(json: &str) -> Option<String> {
                 'r' => '\r',
                 'b' => '\u{8}',
                 'f' => '\u{c}',
-                // Cargo escapes only control characters this way.
+                // Cargo, `std.json` and `quoted` escape only control characters this way, so never a half of a pair.
                 'u' => {
                     let code: String = chars.by_ref().take(4).collect();
                     char::from_u32(u32::from_str_radix(&code, 16).ok()?)?
@@ -54,6 +68,19 @@ fn string(json: &str) -> Option<String> {
             c => c,
         });
     }
+}
+
+/// A text between quotes, as JSON and TOML have it, and Rust if nothing in it is a control character.
+pub fn quoted(text: &str) -> String {
+    let mut quoted = String::from('"');
+    for c in text.chars() {
+        match c {
+            '"' | '\\' => quoted.extend(['\\', c]),
+            _ if c.is_control() => quoted += &format!("\\u{:04x}", u32::from(c)),
+            _ => quoted.push(c),
+        }
+    }
+    quoted + "\""
 }
 
 /// Where the value at the start of `json` ends.
@@ -94,8 +121,33 @@ mod tests {
     }
 
     #[test]
+    fn what_is_written_is_read() {
+        let text = "/a \"b\"\\\n\u{1}\u{7f}\u{85}/é😀";
+        assert_eq!(quoted(text), "\"/a \\\"b\\\"\\\\\\u000a\\u0001\\u007f\\u0085/é😀\"");
+        assert_eq!(string(&quoted(text)).unwrap(), text);
+        // All that `std.json` escapes, in its way.
+        let blood = r#""\b\t\n\f\r\u0000\u000b\u001f\"\\é😀""#;
+        assert_eq!(string(blood).unwrap(), "\u{8}\t\n\u{c}\r\0\u{b}\u{1f}\"\\é😀");
+    }
+
+    #[test]
     fn strings_of_a_list() {
         assert_eq!(strings(r#"["x, y","]",""]"#), ["x, y", "]", ""]);
         assert!(strings("[]").is_empty());
+    }
+
+    #[test]
+    fn objects_of_a_list() {
+        let list = "[ {\"a\": {\"b\": [1, 2]}, \"c\": \"x\"} ,\n  { \"c\" : \"y\" }\n]";
+        let objects = items(list);
+        assert_eq!(objects, ["{\"a\": {\"b\": [1, 2]}, \"c\": \"x\"}", "{ \"c\" : \"y\" }"]);
+        assert_eq!(member(member(objects[0], "a").unwrap(), "b").map(items).unwrap(), ["1", "2"]);
+        assert_eq!(string_member(objects[1], "c").unwrap(), "y");
+    }
+
+    #[test]
+    fn a_malformed_list_ends() {
+        assert_eq!(items("[1, :2]"), ["1"]);
+        assert_eq!(items("[1, }"), ["1"]);
     }
 }

@@ -1,0 +1,37 @@
+// missing: type.int.i128
+namespace jiff_tests
+
+// Differs: `SignedDuration::MIN` and `MAX` are made with `new`.
+test "signed_duration::tests::sub_limits" { provide { jiff.Rust } {
+    let seconds: Vec<i64> = [std.i64.MIN, std.i64.MIN + 1, -1, 0, 1, std.i64.MAX - 1, std.i64.MAX]
+    let nanos: Vec<i32> = [-999_999_999, -500_000_000, -1, 0, 1, 500_000_000, 999_999_999]
+    for secs1 in seconds {
+        for nanos1 in nanos {
+            let lhs = jiff.SignedDuration.new(secs1, nanos1)
+            for secs2 in seconds {
+                for nanos2 in nanos {
+                    let rhs = jiff.SignedDuration.new(secs2, nanos2)
+                    let diff = lhs.as_nanos() - rhs.as_nanos()
+                    match jiff.SignedDuration.try_from_nanos_i128(diff) {
+                        .Some(expected) => {
+                            assert lhs.checked_sub(rhs) is .Some(got) && got.eq(expected)
+                            assert lhs.saturating_sub(rhs).eq(expected)
+                            assert lhs.sub(rhs).eq(expected)
+                            let duration = lhs
+                            duration.sub_assign(rhs)
+                            assert duration.eq(expected)
+                        }
+                        .None => {
+                            assert lhs.checked_sub(rhs) is .None
+                            if diff < 0 {
+                                assert lhs.saturating_sub(rhs).eq(signed_duration_min())
+                            } else {
+                                assert lhs.saturating_sub(rhs).eq(signed_duration_max())
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+} }

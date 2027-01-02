@@ -1,0 +1,16 @@
+// missing: type.std.rc.value
+namespace ratatui_tests.core.layout
+
+test "ratatui_core::layout::layout::tests::split::flex_spacing_lower_priority_than_user_spacing" { provide { ratatui.Rust } {
+    let cases: Vec<(Vec<(u16, u16)>, Vec<ratatui.layout.Constraint>, ratatui.layout.Flex, i16)> = [
+        ([(0, 10), (90, 10)], [.Length(10), .Length(10)], .Center, 80), // flex_length10
+    ]
+    for (expected, constraints, flex, spacing) in cases {
+        let rect = ratatui.layout.Rect.new(0, 0, 100, 1)
+        let layout = ratatui.layout.Layout.horizontal(constraints).flex(flex).spacing(ratatui.layout.Spacing.from_i16(spacing))
+        defer layout.release()
+        let areas = layout.split(rect)
+        defer areas.release()
+        assert layout_places(areas.as_ref()) == expected
+    }
+} }

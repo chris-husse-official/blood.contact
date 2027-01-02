@@ -1,0 +1,13 @@
+// missing: impl_result.iterator.unnamed
+namespace scraper_tests.element_ref
+
+test "src/element_ref/mod.rs - element_ref::ElementRef<'a>::descendent_elements (line 108)" { provide { scraper.Rust } {
+    let fragment = scraper.Html.parse_fragment("foo<span><b>bar</b></span><a><i>baz</i></a>qux")
+    defer fragment.release()
+
+    let elements = fragment.root_element().descendent_elements()
+    defer elements.release()
+    let descendants: Vec<str> = []
+    while elements.next() is .Some(element) { descendants.push(element.value().name().to_owned()) }
+    assert descendants == ["html", "span", "b", "a", "i"]
+} }

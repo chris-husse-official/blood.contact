@@ -1,0 +1,20 @@
+// missing: generics.rust_type
+namespace image_tests.images
+
+test "images::generic_image::tests::test_can_subimage_clone_nonmut" { provide { image.Rust } {
+    let first = image.RgbaImage.new(3, 3)
+    defer first.release()
+    first.put_pixel(1, 1, image.Rgba { f0: [255u8, 0, 0, 255] })
+
+    // A copy of the source image
+    let source = first.duplicate()
+    defer source.release()
+
+    // Clone a view into a separate buffer
+    let part = source.view(1, 1, 1, 1)
+    defer part.release()
+    let cloned = part.to_image()
+    defer cloned.release()
+
+    assert cloned.get_pixel(0, 0) == source.get_pixel(1, 1)
+} }

@@ -1,0 +1,70 @@
+namespace image_tests.io
+
+test "io::format::tests::test_image_format_from_path" { provide { image.Rust } {
+    let cases: Vec<(str, image.ImageFormat)> = [
+        ("./a.jpg", .Jpeg),
+        ("./a.jpeg", .Jpeg),
+        ("./a.JPEG", .Jpeg),
+        ("./a.pNg", .Png),
+        ("./a.gif", .Gif),
+        ("./a.webp", .WebP),
+        ("./a.tiFF", .Tiff),
+        ("./a.tif", .Tiff),
+        ("./a.tga", .Tga),
+        ("./a.dds", .Dds),
+        ("./a.bmp", .Bmp),
+        ("./a.Ico", .Ico),
+        ("./a.hdr", .Hdr),
+        ("./a.exr", .OpenExr),
+        ("./a.pbm", .Pnm),
+        ("./a.pAM", .Pnm),
+        ("./a.Ppm", .Pnm),
+        ("./a.pgm", .Pnm),
+        ("./a.AViF", .Avif),
+    ]
+    for (path, format) in cases {
+        assert image_tests.ok(image.ImageFormat.from_path(path))? == format
+    }
+    assert image_tests.err(image.ImageFormat.from_path("./a.txt"))?.len() > 0
+    assert image_tests.err(image.ImageFormat.from_path("./a"))?.len() > 0
+} }
+
+// `cfg!(feature = "jpeg")` is true here, and `cfg!(feature = "ff")` is false.
+test "io::format::tests::reading_enabled" { provide { image.Rust } {
+    let jpeg: image.ImageFormat = .Jpeg
+    let farbfeld: image.ImageFormat = .Farbfeld
+    let dds: image.ImageFormat = .Dds
+    assert jpeg.reading_enabled() == true
+    assert farbfeld.reading_enabled() == false
+    assert !dds.reading_enabled()
+} }
+
+test "io::format::tests::writing_enabled" { provide { image.Rust } {
+    let jpeg: image.ImageFormat = .Jpeg
+    let farbfeld: image.ImageFormat = .Farbfeld
+    let dds: image.ImageFormat = .Dds
+    assert jpeg.writing_enabled() == true
+    assert farbfeld.writing_enabled() == false
+    assert !dds.writing_enabled()
+} }
+
+test "src/io/format.rs - io::format::ImageFormat::from_extension (line 68)" { provide { image.Rust } {
+    let format = image.ImageFormat.from_extension("jpg")
+    assert format is .Some(found) && found == .Jpeg
+} }
+
+test "src/io/format.rs - io::format::ImageFormat::from_path (line 110)" { provide { image.Rust } {
+    let format = image_tests.ok(image.ImageFormat.from_path("images/ferris.png"))?
+    assert format == .Png
+} }
+
+test "src/io/format.rs - io::format::ImageFormat::from_mime_type (line 144)" { provide { image.Rust } {
+    let assert .Some(format) = image.ImageFormat.from_mime_type("image/png")
+    assert format == .Png
+} }
+
+test "src/io/format.rs - io::format::ImageFormat::to_mime_type (line 192)" { provide { image.Rust } {
+    let png: image.ImageFormat = .Png
+    let mime_type = png.to_mime_type()
+    assert mime_type == "image/png"
+} }

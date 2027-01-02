@@ -1,0 +1,19 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/add/balance-negative-time-units.js
+test "tests/lib.rs - tc39_262::span::add::balance_negative_time_units" { provide { jiff.Rust } {
+    let sp = jiff_tests.span().hours(1).minutes(1).seconds(1).milliseconds(1).microseconds(1).nanoseconds(1)
+    let result = jiff_tests.ok(sp.checked_add(jiff.SpanArithmetic.from_span(jiff_tests.span().nanoseconds(2).neg())))?
+    assert result.eq(jiff_tests.span().hours(1).minutes(1).seconds(1).milliseconds(1).microseconds(0).nanoseconds(999).fieldwise())
+    let result = jiff_tests.ok(sp.checked_add(jiff.SpanArithmetic.from_span(jiff_tests.span().microseconds(2).neg())))?
+    assert result.eq(jiff_tests.span().hours(1).minutes(1).seconds(1).milliseconds(0).microseconds(999).nanoseconds(1).fieldwise())
+    let result = jiff_tests.ok(sp.checked_add(jiff.SpanArithmetic.from_span(jiff_tests.span().milliseconds(2).neg())))?
+    assert result.eq(jiff_tests.span().hours(1).minutes(1).seconds(0).milliseconds(999).microseconds(1).nanoseconds(1).fieldwise())
+    let result = jiff_tests.ok(sp.checked_add(jiff.SpanArithmetic.from_span(jiff_tests.span().seconds(2).neg())))?
+    assert result.eq(jiff_tests.span().hours(1).minutes(0).seconds(59).milliseconds(1).microseconds(1).nanoseconds(1).fieldwise())
+    let result = jiff_tests.ok(sp.checked_add(jiff.SpanArithmetic.from_span(jiff_tests.span().minutes(2).neg())))?
+    assert result.eq(jiff_tests.span().hours(0).minutes(59).seconds(1).milliseconds(1).microseconds(1).nanoseconds(1).fieldwise())
+    let result = jiff_tests.ok(sp.checked_add(jiff.SpanArithmetic.from_span(jiff_tests.span().hours(2).neg())))?
+    assert result.eq(jiff_tests.span().minutes(58).seconds(58).milliseconds(998).microseconds(998).nanoseconds(999).neg().fieldwise())
+} }

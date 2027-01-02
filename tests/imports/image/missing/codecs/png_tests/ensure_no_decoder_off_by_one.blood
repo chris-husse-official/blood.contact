@@ -1,0 +1,16 @@
+// missing: impl_arg.read_write
+namespace image_tests.codecs
+
+// Differs: `read_image` into a list of `total_bytes()` stands for `decoder_to_vec`, which is private and does that.
+test "codecs::png::tests::ensure_no_decoder_off_by_one" { provide { std.sys.SystemFs, image.Rust } {
+    let dec = image_tests.ok(image.codecs.png.PngDecoder.new(std.sys.Fs.read("data/images/png/bugfixes/debug_triangle_corners_widescreen.png")?))?
+
+    assert dec.dimensions() == (2000u32, 1000u32)
+
+    std.test.assert_msg(dec.color_type() == .Rgb8, "Image MUST have the Rgb8 format")
+
+    let correct_bytes = Vec.filled<u8>(dec.total_bytes(), 0)
+    image_tests.ok(dec.read_image(mut correct_bytes))?
+
+    assert correct_bytes.len() == 6000000
+} }

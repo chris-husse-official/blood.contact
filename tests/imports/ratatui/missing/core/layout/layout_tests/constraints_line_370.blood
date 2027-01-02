@@ -1,0 +1,21 @@
+// missing: impl_arg.iterator.into
+namespace ratatui_tests.core.layout
+
+// Differs: an array, a slice, a `Vec` and an iterator are all a list, and the numbers are converted by `from_u16`, as `Into` does in Rust.
+test "ratatui-core/src/layout/layout.rs - layout::layout::Layout::constraints (line 370)" { provide { ratatui.Rust } {
+    let layout_1 = ratatui.layout.Layout.default().constraints([.Percentage(20), .Ratio(1, 5), .Length(2), .Min(2), .Max(2)])
+    defer layout_1.release()
+    let areas_1 = layout_1.split(ratatui.layout.Rect.new(0, 0, 10, 10))
+    defer areas_1.release()
+    assert areas_1.as_ref() == [ratatui.layout.Rect.new(0, 0, 10, 2), ratatui.layout.Rect.new(0, 2, 10, 2), ratatui.layout.Rect.new(0, 4, 10, 2), ratatui.layout.Rect.new(0, 6, 10, 2), ratatui.layout.Rect.new(0, 8, 10, 2)]
+
+    let fill: Vec<ratatui.layout.Constraint> = [.Fill(1)]
+    let numbers: Vec<u16> = [1, 2, 3]
+    ratatui.layout.Layout.default().constraints([.Fill(1)]).release()
+    ratatui.layout.Layout.default().constraints(fill).release()
+    ratatui.layout.Layout.default().constraints([.Fill(1)]).release()
+    ratatui.layout.Layout.default().constraints([c for c in fill if true]).release()
+    ratatui.layout.Layout.default().constraints([ratatui.layout.Constraint.Length(c) for c in numbers]).release()
+    ratatui.layout.Layout.default().constraints([ratatui.layout.Constraint.from_u16(c) for c in numbers]).release()
+    ratatui.layout.Layout.default().constraints([ratatui.layout.Constraint.from_u16(c) for c in numbers]).release()
+} }

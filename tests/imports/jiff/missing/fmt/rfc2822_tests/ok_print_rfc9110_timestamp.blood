@@ -1,0 +1,35 @@
+// missing: impl_arg.read_write
+namespace jiff_tests.fmt
+
+test "fmt::rfc2822::tests::ok_print_rfc9110_timestamp" {
+    provide { jiff.Rust } {
+        if !jiff.tz.db().is_definitively_empty() {
+            let printer = jiff.fmt.rfc2822.DateTimePrinter.new()
+            defer printer.release()
+
+            let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 1, 10).at(5, 34, 45, 0).in_tz("America/New_York"))?
+            defer zdt1.release()
+            let buf1 = ""
+            jiff_tests.ok(printer.print_timestamp_rfc9110(zdt1.timestamp(), mut buf1))?
+            assert buf1 == "Wed, 10 Jan 2024 10:34:45 GMT"
+
+            let zdt2 = jiff_tests.ok(jiff.civil.date(2024, 2, 5).at(5, 34, 45, 0).in_tz("America/New_York"))?
+            defer zdt2.release()
+            let buf2 = ""
+            jiff_tests.ok(printer.print_timestamp_rfc9110(zdt2.timestamp(), mut buf2))?
+            assert buf2 == "Mon, 05 Feb 2024 10:34:45 GMT"
+
+            let zdt3 = jiff_tests.ok(jiff.civil.date(2024, 7, 31).at(5, 34, 45, 0).in_tz("America/New_York"))?
+            defer zdt3.release()
+            let buf3 = ""
+            jiff_tests.ok(printer.print_timestamp_rfc9110(zdt3.timestamp(), mut buf3))?
+            assert buf3 == "Wed, 31 Jul 2024 09:34:45 GMT"
+
+            let zdt4 = jiff_tests.ok(jiff.civil.date(2024, 3, 5).at(5, 34, 45, 0).in_tz("UTC"))?
+            defer zdt4.release()
+            let buf4 = ""
+            jiff_tests.ok(printer.print_timestamp_rfc9110(zdt4.timestamp(), mut buf4))?
+            assert buf4 == "Tue, 05 Mar 2024 05:34:45 GMT"
+        }
+    }
+}

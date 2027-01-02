@@ -1,0 +1,13 @@
+// missing: trait.for_std_type
+namespace jiff_tests.civil
+
+test "src/civil/weekday.rs - civil::weekday::Weekday::wrapping_add (line 401)" { provide { jiff.Rust } {
+    assert jiff.civil.Weekday.Sunday.add_i32(1) == .Monday
+    assert jiff.civil.Weekday.Sunday.add_i32(2) == .Tuesday
+    assert jiff.civil.Weekday.Saturday.add_i32(1) == .Sunday
+    assert jiff.civil.Weekday.Saturday.add_i32(7) == .Saturday
+    assert jiff.civil.Weekday.Sunday.add_i32(-1) == .Saturday
+    // The weekday can also be on the right hand side of addition:
+    // `1 + Weekday::Sunday`
+    assert 1i32.add_weekday(jiff.civil.Weekday.Sunday) == .Monday
+} }

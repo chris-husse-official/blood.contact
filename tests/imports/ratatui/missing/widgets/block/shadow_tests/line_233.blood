@@ -1,0 +1,8 @@
+// missing: lifetime.static_param
+namespace ratatui_tests.widgets.block
+
+test "ratatui-widgets/src/block/shadow.rs - block::shadow::Shadow::symbol (line 233)" { provide { ratatui.Rust } {
+    let shadow = ratatui.widgets.Shadow.symbol("░")
+    let block = ratatui.widgets.Block.bordered().shadow(move shadow)
+    block.release()
+} }

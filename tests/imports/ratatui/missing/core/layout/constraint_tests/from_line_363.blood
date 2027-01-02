@@ -1,0 +1,16 @@
+// missing: impl_arg.iterator.into
+namespace ratatui_tests.core.layout
+
+test "ratatui-core/src/layout/constraint.rs - layout::constraint::Constraint::from (line 363)" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.default()
+    let numbers: Vec<u16> = [1, 2, 3]
+    let layout_1 = ratatui.layout.Layout.new(.Vertical, numbers)
+    defer layout_1.release()
+    layout_1.split(area).release()
+    let layout_2 = ratatui.layout.Layout.horizontal(numbers)
+    defer layout_2.release()
+    layout_2.split(area).release()
+    let layout_3 = ratatui.layout.Layout.vertical(numbers)
+    defer layout_3.release()
+    layout_3.split(area).release()
+} }

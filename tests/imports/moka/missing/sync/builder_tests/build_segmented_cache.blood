@@ -1,0 +1,45 @@
+// missing: generics.rust_type
+namespace moka_tests.sync
+
+// Differs: the field `eviction_listener` of the builder is private, so nothing asks whether it is set.
+// Differs: `u32` stands for `char` as the key: a character of Blood is a number.
+test "sync::builder::tests::build_segmented_cache" { provide { moka.Rust } {
+    // SegmentCache<char, String>
+    let cache = moka.sync.CacheBuilder.new<u32, str, moka.sync.Cache<u32, str>>(100).segments(15).build()
+    defer cache.release()
+    let policy = cache.policy()
+    defer policy.release()
+
+    assert policy.max_capacity() == .Some(100)
+    assert policy.time_to_live() is .None
+    assert policy.time_to_idle() is .None
+    // 16_usize.next_power_of_two()
+    assert policy.num_segments() == 16
+
+    cache.insert('b', "Bob")
+    assert cache.get('b') == .Some("Bob")
+
+    let tracked = moka.sync.CacheBuilder.new<u32, str, moka.sync.Cache<u32, str>>(400)
+        .time_to_live(std.time.seconds(45 * 60))
+        .time_to_idle(std.time.seconds(15 * 60))
+        .eviction_listener((), { _, _key, _value, _cause => () })
+        .name("tracked_sessions")
+        // Call segments() at the end to check all field values in the current
+        // builder struct are copied to the new builder:
+        // https://github.com/moka-rs/moka/issues/207
+        .segments(24)
+        .build()
+    defer tracked.release()
+    let tracked_policy = tracked.policy()
+    defer tracked_policy.release()
+
+    assert tracked_policy.max_capacity() == .Some(400)
+    assert tracked_policy.time_to_live() == .Some(std.time.seconds(45 * 60))
+    assert tracked_policy.time_to_idle() == .Some(std.time.seconds(15 * 60))
+    // 24_usize.next_power_of_two()
+    assert tracked_policy.num_segments() == 32
+    assert tracked.name() == .Some("tracked_sessions")
+
+    tracked.insert('b', "Bob")
+    assert tracked.get('b') == .Some("Bob")
+} }

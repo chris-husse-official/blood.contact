@@ -1,0 +1,27 @@
+// missing: generics.rust_type
+namespace ratatui_tests.core.terminal
+
+// Differs: the private `viewport_area` is read with `get_frame().area()`.
+// Differs: `assert_buffer` with the lines as a buffer, which is all that `assert_buffer_lines` does.
+test "ratatui_core::terminal::inline::tests::no_scrolling_regions::insert_before_is_noop_for_non_inline_viewports" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(3, 2)
+    let terminal = ratatui.Terminal.new(move backend)?
+    defer terminal.release()
+    let frame = terminal.get_frame()
+    ratatui_tests.term_symbol(frame.buffer_mut(), 0, 0, "x")
+    frame.release()
+    terminal.flush()?
+
+    let viewport_area_frame = terminal.get_frame()
+    let viewport_area = viewport_area_frame.area()
+    viewport_area_frame.release()
+    terminal.insert_before(1) { mut buf => buf.set_string(0, 0, "zzz", ratatui.prelude.Style.default()) }?
+
+    let after_frame = terminal.get_frame()
+    let after = after_frame.area()
+    after_frame.release()
+    assert after == viewport_area
+    let expected = ratatui_tests.term_lines(["x  ", "   "])
+    defer expected.release()
+    terminal.backend().assert_buffer(expected)
+} }

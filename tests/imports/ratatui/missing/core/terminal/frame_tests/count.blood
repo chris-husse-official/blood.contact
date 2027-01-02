@@ -1,0 +1,11 @@
+// missing: generics.rust_type
+namespace ratatui_tests.core.terminal
+
+test "ratatui-core/src/terminal/frame.rs - terminal::frame::Frame<'_>::count (line 227)" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(5, 5)
+    let terminal = ratatui.Terminal.new(move backend)?
+    defer terminal.release()
+    let frame = terminal.get_frame()
+    defer frame.release()
+    let _ = frame.count()
+} }

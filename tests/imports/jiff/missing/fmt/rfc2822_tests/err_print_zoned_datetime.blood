@@ -1,0 +1,15 @@
+// missing: impl_arg.read_write
+namespace jiff_tests.fmt
+
+// Differs: the text to write into is given by value, not as `&mut buf`. Nothing reads it, as the call fails.
+test "fmt::rfc2822::tests::err_print_zoned_datetime" {
+    provide { jiff.Rust } {
+        if !jiff.tz.db().is_definitively_empty() {
+            let printer = jiff.fmt.rfc2822.DateTimePrinter.new()
+            defer printer.release()
+            let zdt = jiff_tests.ok(jiff.civil.date(-1, 1, 10).at(5, 34, 45, 0).in_tz("America/New_York"))?
+            defer zdt.release()
+            assert jiff_tests.err(printer.print_zoned_datetime(zdt, ""))? == "datetime has negative year, which cannot be formatted with RFC 2822"
+        }
+    }
+}

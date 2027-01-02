@@ -1,0 +1,12 @@
+// missing: trait.for_std_type
+namespace jiff_tests
+
+test "src/zoned.rs - zoned::ZonedDateTime::duration_until (line 2923)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.civil.date(2024, 7, 1).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(jiff.civil.date(2024, 8, 1).at(0, 0, 0, 0).in_tz("America/New_York"))?
+    defer zdt2.release()
+    let duration = jiff_tests.ok(zdt1.duration_until(zdt2).try_into_duration())?
+    assert duration == std.time.seconds(31 * 24 * 60 * 60)
+    assert jiff_tests.err(zdt2.duration_until(zdt1).try_into_duration())?.len() > 0
+} }

@@ -1,0 +1,31 @@
+// missing: generics.rust_type
+namespace ratatui_tests.core.terminal
+
+// Differs: the private `viewport_area` is read with `get_frame().area()`.
+// Differs: each cell of the area is asked for with `get`, not as a slice from `content()`, and `Cell.default()` is `Cell::EMPTY`.
+test "ratatui_core::terminal::resize::tests::resize_inline_clears_screen_on_horizontal_shrink" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.with_lines(["0000", "1111"])
+    backend.set_cursor_position(ratatui.layout.Position { x: 0, y: 0 })?
+    let terminal = ratatui.Terminal.with_options(move backend, ratatui.TerminalOptions { viewport: .Inline(2) })?
+    defer terminal.release()
+
+    let old_area = terminal.backend().buffer().area()
+    let new_area = ratatui.layout.Rect { width: old_area.width - 1, ..old_area }
+
+    terminal.resize(new_area)?
+    let viewport_area_frame = terminal.get_frame()
+    let viewport_area = viewport_area_frame.area()
+    viewport_area_frame.release()
+    assert viewport_area == new_area
+    let empty = ratatui.buffer.Cell.default()
+    defer empty.release()
+    let buffer = terminal.current_buffer_mut()
+    let all_clear = true
+    for y in new_area.top()..new_area.bottom() {
+        for x in new_area.left()..new_area.right() {
+            if !buffer.get(x, y).eq(empty) { all_clear = false }
+        }
+    }
+    buffer.release()
+    assert all_clear
+} }

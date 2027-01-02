@@ -1,0 +1,24 @@
+// missing: generics.rust_type
+namespace moka_tests.sync
+
+test "src/sync/cache.rs - sync::cache::Cache (line 178)" { provide { moka.Rust } {
+    // Evict based on the number of entries in the cache.
+    let cache = moka.sync.Cache.builder<i32, str>()
+        // Up to 10,000 entries.
+        .max_capacity(10_000)
+        // Create the cache.
+        .build()
+    defer cache.release()
+    cache.insert(1, "one")
+
+    // Evict based on the byte length of strings in the cache.
+    let weighed = moka.sync.Cache.builder<i32, str>()
+        // A weigher closure takes the key and the value and returns a u32
+        // representing the relative size of the entry.
+        .weigher((), { _, _key, value => std.num.min<u64>(value.len(), std.u32.MAX.to_u64()).to_u32() })
+        // This cache will hold up to 32MiB of values.
+        .max_capacity(32 * 1024 * 1024)
+        .build()
+    defer weighed.release()
+    weighed.insert(2, "two")
+} }

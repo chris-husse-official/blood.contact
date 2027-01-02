@@ -1,0 +1,26 @@
+/// For all tests, whatever file they are in.
+namespace url_tests
+
+/// What `run` writes before Rust's panic in it ends the program. The process that runs it is a child, so the test goes on.
+pub fn panicked(run: || -> ()) -> str needs { std.test.TrapChild, std.os.Libc, std.test.Asserts } fails { std.os.Errno } {
+    let (status, said) = std.test.child_report() {
+        run()
+        std.os.eprint("no panic") ?? ()
+    }?
+    std.test.assert_msg(std.sys.wait_exit(status) is .Code(code) && code == 101 && !said.contains("no panic"), "status $status: $said")
+    said
+}
+
+/// A result that is not the one that the test needs.
+pub struct Unexpected { said: str }
+
+/// `unwrap_err()` where the value would be an object, which `end` then ends: `err_of(try f(), { move x => x.release() })?`.
+pub fn err_of<T: ?Discard>(move result: std.Result<T, url.ParseError>, end: |move T| -> ()) -> url.ParseError fails { Unexpected } {
+    match move result {
+        .Ok(value) => {
+            end(move value)
+            fail Unexpected { said: "no error" }
+        }
+        .Err(error) => error
+    }
+}

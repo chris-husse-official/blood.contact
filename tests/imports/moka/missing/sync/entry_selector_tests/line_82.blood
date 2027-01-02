@@ -1,0 +1,45 @@
+// missing: type.enum.generic
+namespace moka_tests.sync
+
+/// Increment a cached `u64` counter. If the counter is greater than or equal to 2, remove it.
+fn entry_selector_count(cache: moka.sync.Cache<str, u64>, key: str) -> moka.ops.compute.CompResult<str, u64> needs { moka.Rust } {
+    cache.entry(key.to_owned()).and_compute_with({ move maybe_entry =>
+        if move maybe_entry is .Some(entry) {
+            let counter = entry.into_value()
+            if counter < 2 {
+                .Put(std.u64.saturating_add(counter, 1)) // Update
+            } else {
+                .Remove
+            }
+        } else {
+            .Put(1) // Insert
+        }
+    })
+}
+
+test "src/sync/entry_selector.rs - sync::entry_selector::OwnedKeyEntrySelector<'a,K,V,S>::and_compute_with (line 82)" { provide { moka.Rust } {
+    let cache = moka.sync.Cache.new<str, u64>(100)
+    defer cache.release()
+    let key = "key1"
+
+    // This should insert a new counter value 1 to the cache, and return the
+    // value with the kind of the operation performed.
+    let assert .Inserted(entry1) = entry_selector_count(cache, key).variant()
+    assert entry1.into_value() == 1
+
+    // This should increment the cached counter value by 1.
+    let assert .ReplacedWith(entry2) = entry_selector_count(cache, key).variant()
+    assert entry2.into_value() == 2
+
+    // This should remove the cached counter from the cache, and returns the
+    // _removed_ value.
+    let assert .Removed(entry3) = entry_selector_count(cache, key).variant()
+    assert entry3.into_value() == 2
+
+    // The key should no longer exist.
+    assert !cache.contains_key(key)
+
+    // This should start over; insert a new counter value 1 to the cache.
+    let assert .Inserted(entry4) = entry_selector_count(cache, key).variant()
+    assert entry4.into_value() == 1
+} }

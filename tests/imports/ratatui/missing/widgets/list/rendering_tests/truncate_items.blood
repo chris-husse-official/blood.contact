@@ -1,0 +1,17 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets.list
+
+// Differs: `Buffer::with_lines` is `list_lines`, which sets each line with `set_line`.
+test "ratatui_widgets::list::rendering::tests::truncate_items" { provide { ratatui.Rust } {
+    let list = ratatui.widgets.List.new(["Item 0", "Item 1", "Item 2", "Item 3", "Item 4"])
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 3))
+    defer buffer.release()
+    list.render_(buffer.area(), mut buffer)
+    let expected = ratatui_tests.widgets.list_lines([
+        "Item 0    ",
+        "Item 1    ",
+        "Item 2    ",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

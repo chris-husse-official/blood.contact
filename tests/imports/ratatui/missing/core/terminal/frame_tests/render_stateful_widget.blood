@@ -1,0 +1,25 @@
+// missing: generics.rust_type
+namespace ratatui_tests.core.terminal
+
+struct FrameDemoWidget {}
+
+// `type State = bool`.
+impl ratatui.prelude.StatefulWidget for FrameDemoWidget {
+    fn render(move me: Self, area: ratatui.layout.Rect, mut buf: ratatui.buffer.Buffer, mut state: bool) {
+        let symbol = if state { "Y" } else { "N" }
+        let cell = buf.get_mut(area.x, area.y)
+        cell.set_symbol(symbol).release()
+        cell.release()
+    }
+}
+
+test "ratatui-core/src/terminal/frame.rs - terminal::frame::Frame<'_>::render_stateful_widget (line 123)" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(5, 5)
+    let terminal = ratatui.Terminal.new(move backend)?
+    defer terminal.release()
+    let frame = terminal.get_frame()
+    defer frame.release()
+    let state = true
+    let area = ratatui.layout.Rect.new(0, 0, 5, 5)
+    frame.render_stateful_widget(FrameDemoWidget {}, area, mut state)
+} }

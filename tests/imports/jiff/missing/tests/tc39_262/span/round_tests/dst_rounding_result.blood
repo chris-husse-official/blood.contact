@@ -1,0 +1,26 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/round/dst-rounding-result.js
+test "tests/lib.rs - tc39_262::span::round::dst_rounding_result" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let sp = jiff_tests.span().months(1).days(15).hours(11).minutes(30)
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-02-18T02-08[America/Los_Angeles]"))?
+    defer zdt.release()
+    let result = jiff_tests.ok(sp.round(jiff.SpanRound.new().smallest(.Month).relative(jiff.SpanRelativeTo.from(zdt))))?
+    assert result.eq(jiff_tests.span().months(2).fieldwise())
+    let sp = jiff_tests.span().months(1).days(15).minutes(30)
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-03-02T02-08[America/Los_Angeles]"))?
+    defer zdt.release()
+    let result = jiff_tests.ok(sp.round(jiff.SpanRound.new().smallest(.Month).relative(jiff.SpanRelativeTo.from(zdt))))?
+    assert result.eq(jiff_tests.span().months(2).fieldwise())
+    let result = jiff_tests.ok(sp.round(jiff.SpanRound.new().smallest(.Month).mode(.HalfTrunc).relative(jiff.SpanRelativeTo.from(zdt))))?
+    assert result.eq(jiff_tests.span().months(1).fieldwise())
+    let sp = jiff_tests.span().hours(11).minutes(30)
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-04-02T00:00:00[America/Los_Angeles]"))?
+    defer zdt.release()
+    let result = jiff_tests.ok(sp.round(jiff.SpanRound.new().smallest(.Day).relative(jiff.SpanRelativeTo.from(zdt))))?
+    assert result.eq(jiff_tests.span().days(1).fieldwise())
+    let result = jiff_tests.ok(sp.round(jiff.SpanRound.new().smallest(.Day).mode(.HalfTrunc).relative(jiff.SpanRelativeTo.from(zdt))))?
+    assert result.eq(jiff_tests.span().days(0).fieldwise())
+} }

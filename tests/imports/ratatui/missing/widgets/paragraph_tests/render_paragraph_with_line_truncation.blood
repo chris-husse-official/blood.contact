@@ -1,0 +1,26 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+priv fn paragraph_case_render_paragraph_with_line_truncation(paragraph: ratatui.widgets.Paragraph, lines: [str]) needs { ratatui.Rust, std.test.Asserts } {
+    let expected = paragraph_lines(lines)
+    defer expected.release()
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, expected.area().width, expected.area().height))
+    defer buffer.release()
+    paragraph.duplicate().render(buffer.area(), mut buffer)
+    assert buffer.eq(expected)
+}
+
+// Differs: `paragraph_lines` stands for `Buffer::with_lines`, which takes any iterator: the same `empty` and `set_line`.
+// Differs: `duplicate` and `render` stand for `render` of `&Paragraph`.
+test "ratatui_widgets::paragraph::tests::test_render_paragraph_with_line_truncation" { provide { ratatui.Rust } {
+    let text = "This is a long line of text that should be truncated."
+    let truncated_paragraph = ratatui.widgets.Paragraph.new(text)
+    defer truncated_paragraph.release()
+
+    paragraph_case_render_paragraph_with_line_truncation(truncated_paragraph, ["This is a long line of"])
+    paragraph_case_render_paragraph_with_line_truncation(truncated_paragraph, ["This is a long line of te"])
+    paragraph_case_render_paragraph_with_line_truncation(truncated_paragraph, ["This is a long line of "])
+    let scrolled = truncated_paragraph.duplicate().scroll((0, 2))
+    defer scrolled.release()
+    paragraph_case_render_paragraph_with_line_truncation(scrolled, ["is is a long line of te"])
+} }

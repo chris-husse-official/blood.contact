@@ -1,0 +1,4 @@
+Package { name: "imports_app", src: "src", ffi: Ffi { rust: Rust { crates: [
+    Crate { name: "front", path: "../crates/front", require: ["Rgb", "Map.insert", "paths.y.Equal"] },
+    Crate { name: "back", path: "../crates/back", exact: ["u64"] },
+] } } }

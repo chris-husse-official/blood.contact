@@ -1,0 +1,42 @@
+// missing: type.std.rc.value
+namespace ratatui_tests.core.layout
+
+// Differs: the letters are written by `set_stringn` and not by `Text::render`, and the expected line is made with it instead of `Buffer::with_lines`.
+test "ratatui_core::layout::layout::tests::split::ratio_spacebetween" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.layout.Flex, u16, Vec<ratatui.layout.Constraint>, str)> = [
+        (.SpaceBetween, 10, [.Ratio(0, 1), .Ratio(0, 1)], "          "),
+        (.SpaceBetween, 10, [.Ratio(0, 1), .Ratio(1, 4)], "        bb"),
+        (.SpaceBetween, 10, [.Ratio(0, 1), .Ratio(1, 2)], "     bbbbb"),
+        (.SpaceBetween, 10, [.Ratio(0, 1), .Ratio(1, 1)], "bbbbbbbbbb"),
+        (.SpaceBetween, 10, [.Ratio(0, 1), .Ratio(2, 1)], "bbbbbbbbbb"),
+        (.SpaceBetween, 10, [.Ratio(1, 10), .Ratio(0, 1)], "a         "),
+        (.SpaceBetween, 10, [.Ratio(1, 10), .Ratio(1, 4)], "a       bb"),
+        (.SpaceBetween, 10, [.Ratio(1, 10), .Ratio(1, 2)], "a    bbbbb"),
+        (.SpaceBetween, 10, [.Ratio(1, 10), .Ratio(1, 1)], "abbbbbbbbb"),
+        (.SpaceBetween, 10, [.Ratio(1, 10), .Ratio(2, 1)], "abbbbbbbbb"),
+        (.SpaceBetween, 10, [.Ratio(1, 4), .Ratio(0, 1)], "aaa       "),
+        (.SpaceBetween, 10, [.Ratio(1, 4), .Ratio(1, 4)], "aaa     bb"),
+        (.SpaceBetween, 10, [.Ratio(1, 4), .Ratio(1, 2)], "aaa  bbbbb"),
+        (.SpaceBetween, 10, [.Ratio(1, 4), .Ratio(1, 1)], "aaabbbbbbb"),
+        (.SpaceBetween, 10, [.Ratio(1, 4), .Ratio(2, 1)], "aaabbbbbbb"),
+        (.SpaceBetween, 10, [.Ratio(1, 3), .Ratio(0, 1)], "aaa       "),
+        (.SpaceBetween, 10, [.Ratio(1, 3), .Ratio(1, 4)], "aaa     bb"),
+        (.SpaceBetween, 10, [.Ratio(1, 3), .Ratio(1, 2)], "aaa  bbbbb"),
+        (.SpaceBetween, 10, [.Ratio(1, 3), .Ratio(1, 1)], "aaabbbbbbb"),
+        (.SpaceBetween, 10, [.Ratio(1, 3), .Ratio(2, 1)], "aaabbbbbbb"),
+        (.SpaceBetween, 10, [.Ratio(1, 2), .Ratio(0, 1)], "aaaaa     "),
+        (.SpaceBetween, 10, [.Ratio(1, 2), .Ratio(1, 2)], "aaaaabbbbb"),
+        (.SpaceBetween, 10, [.Ratio(1, 2), .Ratio(1, 1)], "aaaaabbbbb"),
+        (.SpaceBetween, 10, [.Ratio(1, 1), .Ratio(0, 1)], "aaaaaaaaaa"),
+        (.SpaceBetween, 10, [.Ratio(1, 1), .Ratio(1, 2)], "aaaaabbbbb"),
+        (.SpaceBetween, 10, [.Ratio(1, 1), .Ratio(1, 1)], "aaaaabbbbb"),
+        (.SpaceBetween, 10, [.Ratio(1, 1), .Ratio(2, 1)], "aaaaabbbbb"),
+    ]
+    for (flex, width, constraints, expected) in cases {
+        let layout = ratatui.layout.Layout.default().direction(.Horizontal).constraints(constraints).flex(flex)
+        defer layout.release()
+        let areas = layout.split(ratatui.layout.Rect.new(0, 0, width, 1))
+        defer areas.release()
+        std.test.assert_msg(layout_letters(areas.as_ref(), width, expected), "$width: $expected")
+    }
+} }

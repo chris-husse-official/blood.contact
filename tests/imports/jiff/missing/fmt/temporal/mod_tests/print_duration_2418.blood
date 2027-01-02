@@ -1,0 +1,16 @@
+// missing: impl_arg.read_write
+namespace jiff_tests.fmt.temporal
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::SpanPrinter::print_duration (line 2418)" { provide { jiff.Rust } {
+    let printer = jiff.fmt.temporal.SpanPrinter.new()
+    defer printer.release()
+    let dur = jiff.SignedDuration.new(86525, 123000789)
+    let buf = ""
+    jiff_tests.ok(printer.print_duration(dur, mut buf))?
+    assert buf == "PT24H2M5.123000789S"
+
+    // Negative durations are supported.
+    buf = ""
+    jiff_tests.ok(printer.print_duration(dur.neg(), mut buf))?
+    assert buf == "-PT24H2M5.123000789S"
+} }

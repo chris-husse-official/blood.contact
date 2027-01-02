@@ -1,0 +1,50 @@
+namespace ratatui_tests.core
+
+test "ratatui-core/src/layout.rs - layout (line 116)" { provide { ratatui.Rust } {
+    // Create a terminal area
+    let area = ratatui.layout.Rect.new(0, 0, 80, 24)
+
+    // Manually divide into two equal parts
+    let _ = ratatui.layout.Rect.new(area.x, area.y, area.width, area.height / 2)
+    let _ = ratatui.layout.Rect.new(area.x, area.y + area.height / 2, area.width, area.height / 2)
+} }
+
+test "ratatui-core/src/layout.rs - layout (line 223)" { provide { ratatui.Rust } {
+    let pos = ratatui.layout.Position.new(10, 5)
+    let size = ratatui.layout.Size.new(80, 24)
+    let _ = ratatui.layout.Rect.new(pos.x, pos.y, size.width, size.height)
+
+    // Alignment for content within areas
+    let _ = ratatui.layout.HorizontalAlignment.Center
+} }
+
+// Differs: `set_stringn` stands for `String::render`, which only calls it, and `get_mut` for `buffer[pos]`.
+test "ratatui-core/src/layout.rs - layout (line 258)" { provide { ratatui.Rust } {
+    let area = ratatui.layout.Rect.new(0, 0, 20, 10)
+    let plain = ratatui.prelude.Style.new()
+    let buffer = ratatui.buffer.Buffer.empty(area)
+    defer buffer.release()
+
+    // Renders "Row 0", "Row 1", etc. in each horizontal row
+    let i: u64 = 0
+    for row in area.rows() {
+        let _ = buffer.set_stringn(row.x, row.y, "Row $i", row.width.to_u64(), plain)
+        i += 1
+    }
+
+    // Renders column indices (0-9 repeating) in each vertical column
+    i = 0
+    for col in area.columns() {
+        let _ = buffer.set_stringn(col.x, col.y, "${i % 10}", col.width.to_u64(), plain)
+        i += 1
+    }
+
+    // Renders position indices (0-9 repeating) at each cell position
+    i = 0
+    for pos in area.positions() {
+        let cell = buffer.get_mut(pos.x, pos.y)
+        cell.set_symbol("${i % 10}").release()
+        cell.release()
+        i += 1
+    }
+} }

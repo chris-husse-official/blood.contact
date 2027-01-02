@@ -1,0 +1,30 @@
+// missing: generics.const.open
+namespace ratatui_tests.core
+
+fn layout_create_complex(area: ratatui.layout.Rect) -> [ratatui.layout.Rect; 4] needs { ratatui.Rust } {
+    // First, split vertically
+    let outer = ratatui.layout.Layout.vertical([
+        .Length(3), // Header
+        .Fill(1), // Body
+        .Length(1), // Footer
+    ])
+    defer outer.release()
+    let rows: [ratatui.layout.Rect; 3] = outer.areas(area)
+    let (header, body, footer) = (rows[0], rows[1], rows[2])
+
+    // Then split the body horizontally
+    let inner = ratatui.layout.Layout.horizontal([
+        .Length(20), // Sidebar
+        .Fill(1), // Main
+    ])
+    defer inner.release()
+    let columns: [ratatui.layout.Rect; 2] = inner.areas(body)
+    let (sidebar, main) = (columns[0], columns[1])
+
+    [header, sidebar, main, footer]
+}
+
+// Differs: Rust only compiles the function, and here it is called. The length of the array stands in its type, as in `areas::<2>`, and its parts are taken by their index.
+test "ratatui-core/src/layout.rs - layout (line 163)" { provide { ratatui.Rust } {
+    let _ = layout_create_complex(ratatui.layout.Rect.new(0, 0, 80, 24))
+} }

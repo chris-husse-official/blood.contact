@@ -1,0 +1,10 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.text
+
+// The impls are `From<&Masked> for Cow<str>` and `From<Masked> for Cow<str>`. `Masked::new` is missing too: impl_arg.into.lifetime.
+test "ratatui_core::text::masked::tests::into_cow" { provide { ratatui.Rust } {
+    let masked = ratatui.prelude.Masked.new("12345", 'x')
+    assert masked.to_cow() == "xxxxx"
+
+    assert masked.into_cow() == "xxxxx"
+} }

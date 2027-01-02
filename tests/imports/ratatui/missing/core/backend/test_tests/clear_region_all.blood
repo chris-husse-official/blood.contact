@@ -1,0 +1,24 @@
+// missing: type.enum.empty
+namespace ratatui_tests.core.backend
+
+// Differs: `assert_buffer` with the lines as a buffer, which is all that `assert_buffer_lines` does.
+test "ratatui_core::backend::test::tests::clear_region_all" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.with_lines([
+        "aaaaaaaaaa",
+        "aaaaaaaaaa",
+        "aaaaaaaaaa",
+        "aaaaaaaaaa",
+        "aaaaaaaaaa",
+    ])
+    defer backend.release()
+    backend.clear_region(.All)?
+    let expected = ratatui_tests.term_lines([
+        "          ",
+        "          ",
+        "          ",
+        "          ",
+        "          ",
+    ])
+    defer expected.release()
+    backend.assert_buffer(expected)
+} }

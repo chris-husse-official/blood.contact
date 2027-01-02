@@ -1,0 +1,17 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/round/february-leap-year.js
+test "tests/lib.rs - tc39_262::span::round::february_leap_year" { provide { jiff.Rust } {
+    let d = jiff.civil.date(1972, 3, 1)
+    let options = jiff.SpanRound.new().largest(.Year).relative(jiff.SpanRelativeTo.from_date(d))
+    let sp = jiff_tests.span().years(3).months(11).days(27)
+    let result = jiff_tests.ok(sp.round(options))?
+    assert result.eq(jiff_tests.span().years(3).months(11).days(27).fieldwise())
+    let sp = jiff_tests.span().years(3).months(11).days(28)
+    let result = jiff_tests.ok(sp.round(options))?
+    assert result.eq(jiff_tests.span().years(3).months(11).days(28).fieldwise())
+    let sp = jiff_tests.span().years(3).months(11).days(29)
+    let result = jiff_tests.ok(sp.round(options))?
+    assert result.eq(jiff_tests.span().years(4).fieldwise())
+} }

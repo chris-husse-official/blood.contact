@@ -1,0 +1,10 @@
+// missing: generics.rust_type
+namespace ratatui_tests.core.terminal
+
+// Differs: the position by its fields for `Position::ORIGIN`.
+test "ratatui_core::terminal::backend::tests::backend_returns_shared_reference" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(3, 2)
+    let terminal = ratatui.Terminal.new(move backend)?
+    defer terminal.release()
+    assert terminal.backend().cursor_position() == ratatui.layout.Position { x: 0, y: 0 }
+} }

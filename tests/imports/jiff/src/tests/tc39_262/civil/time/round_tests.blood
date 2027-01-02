@@ -1,0 +1,443 @@
+namespace jiff_tests.tests.tc39_262.civil.time
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/round/rounding-cross-midnight.js
+test "tests/lib.rs - tc39_262::civil::time::round::rounding_cross_midnight" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(23, 59, 59, 999999999)
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit(.Nanosecond)))?
+    assert t2.eq(t1)
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit(.Millisecond)))?
+    assert t2.eq(jiff.civil.time(0, 0, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit(.Microsecond)))?
+    assert t2.eq(jiff.civil.time(0, 0, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit(.Millisecond)))?
+    assert t2.eq(jiff.civil.time(0, 0, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit(.Second)))?
+    assert t2.eq(jiff.civil.time(0, 0, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit(.Minute)))?
+    assert t2.eq(jiff.civil.time(0, 0, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit(.Hour)))?
+    assert t2.eq(jiff.civil.time(0, 0, 0, 0))
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/round/roundingincrement-hours.js
+test "tests/lib.rs - tc39_262::civil::time::round::rounding_increment_hours" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(3, 34, 56, 987654321)
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Hour, 1))))?
+    assert t2.eq(jiff.civil.time(4, 0, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Hour, 2))))?
+    assert t2.eq(jiff.civil.time(4, 0, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Hour, 3))))?
+    assert t2.eq(jiff.civil.time(3, 0, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Hour, 4))))?
+    assert t2.eq(jiff.civil.time(4, 0, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Hour, 6))))?
+    assert t2.eq(jiff.civil.time(6, 0, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Hour, 8))))?
+    assert t2.eq(jiff.civil.time(0, 0, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Hour, 12))))?
+    assert t2.eq(jiff.civil.time(0, 0, 0, 0))
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/round/roundingincrement-minutes.js
+test "tests/lib.rs - tc39_262::civil::time::round::rounding_increment_minutes" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(3, 34, 56, 987654321)
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Minute, 1))))?
+    assert t2.eq(jiff.civil.time(3, 35, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Minute, 2))))?
+    assert t2.eq(jiff.civil.time(3, 34, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Minute, 3))))?
+    assert t2.eq(jiff.civil.time(3, 36, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Minute, 4))))?
+    assert t2.eq(jiff.civil.time(3, 36, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Minute, 5))))?
+    assert t2.eq(jiff.civil.time(3, 35, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Minute, 6))))?
+    assert t2.eq(jiff.civil.time(3, 36, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Minute, 10))))?
+    assert t2.eq(jiff.civil.time(3, 30, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Minute, 12))))?
+    assert t2.eq(jiff.civil.time(3, 36, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Minute, 15))))?
+    assert t2.eq(jiff.civil.time(3, 30, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Minute, 20))))?
+    assert t2.eq(jiff.civil.time(3, 40, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Minute, 30))))?
+    assert t2.eq(jiff.civil.time(3, 30, 0, 0))
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/round/roundingincrement-seconds.js
+test "tests/lib.rs - tc39_262::civil::time::round::rounding_increment_seconds" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(3, 34, 56, 987654321)
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Second, 1))))?
+    assert t2.eq(jiff.civil.time(3, 34, 57, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Second, 2))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Second, 3))))?
+    assert t2.eq(jiff.civil.time(3, 34, 57, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Second, 4))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Second, 5))))?
+    assert t2.eq(jiff.civil.time(3, 34, 55, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Second, 6))))?
+    assert t2.eq(jiff.civil.time(3, 34, 54, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Second, 10))))?
+    assert t2.eq(jiff.civil.time(3, 35, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Second, 12))))?
+    assert t2.eq(jiff.civil.time(3, 35, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Second, 15))))?
+    assert t2.eq(jiff.civil.time(3, 35, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Second, 20))))?
+    assert t2.eq(jiff.civil.time(3, 35, 0, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Second, 30))))?
+    assert t2.eq(jiff.civil.time(3, 35, 0, 0))
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/round/roundingincrement-milliseconds.js
+test "tests/lib.rs - tc39_262::civil::time::round::rounding_increment_milliseconds" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(3, 34, 56, 987654321)
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Millisecond, 1))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 988000000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Millisecond, 2))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 988000000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Millisecond, 4))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 988000000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Millisecond, 5))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 990000000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Millisecond, 8))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 984000000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Millisecond, 10))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 990000000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Millisecond, 20))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 980000000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Millisecond, 25))))?
+    assert t2.eq(jiff.civil.time(3, 34, 57, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Millisecond, 40))))?
+    assert t2.eq(jiff.civil.time(3, 34, 57, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Millisecond, 50))))?
+    assert t2.eq(jiff.civil.time(3, 34, 57, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Millisecond, 100))))?
+    assert t2.eq(jiff.civil.time(3, 34, 57, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Millisecond, 125))))?
+    assert t2.eq(jiff.civil.time(3, 34, 57, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Millisecond, 200))))?
+    assert t2.eq(jiff.civil.time(3, 34, 57, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Millisecond, 250))))?
+    assert t2.eq(jiff.civil.time(3, 34, 57, 0))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Millisecond, 500))))?
+    assert t2.eq(jiff.civil.time(3, 34, 57, 0))
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/round/roundingincrement-microseconds.js
+test "tests/lib.rs - tc39_262::civil::time::round::rounding_increment_microseconds" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(3, 34, 56, 987654321)
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Microsecond, 1))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987654000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Microsecond, 2))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987654000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Microsecond, 4))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987656000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Microsecond, 5))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987655000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Microsecond, 8))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987656000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Microsecond, 10))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987650000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Microsecond, 20))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987660000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Microsecond, 25))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987650000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Microsecond, 40))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987640000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Microsecond, 50))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987650000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Microsecond, 100))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987700000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Microsecond, 125))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987625000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Microsecond, 200))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987600000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Microsecond, 250))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987750000))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Microsecond, 500))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987500000))
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/round/roundingincrement-nanoseconds.js
+test "tests/lib.rs - tc39_262::civil::time::round::rounding_increment_nanoseconds" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(3, 34, 56, 987654321)
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 1))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987654321))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 2))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987654322))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 4))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987654320))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 5))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987654320))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 8))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987654320))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 10))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987654320))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 20))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987654320))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 25))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987654325))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 40))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987654320))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 50))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987654300))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 100))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987654300))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 125))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987654375))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 200))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987654400))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 250))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987654250))
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 500))))?
+    assert t2.eq(jiff.civil.time(3, 34, 56, 987654500))
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/round/roundingincrement-invalid.js
+test "tests/lib.rs - tc39_262::civil::time::round::rounding_increment_invalid" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(8, 22, 36, 123456789)
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Hour, 11))))?.len() > 0
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Minute, 29))))?.len() > 0
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Second, 29))))?.len() > 0
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Millisecond, 29))))?.len() > 0
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Microsecond, 29))))?.len() > 0
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 29))))?.len() > 0
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Hour, 24))))?.len() > 0
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Minute, 60))))?.len() > 0
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Second, 60))))?.len() > 0
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Millisecond, 1000))))?.len() > 0
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Microsecond, 1000))))?.len() > 0
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 1000))))?.len() > 0
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/round/roundingincrement-out-of-range.js
+test "tests/lib.rs - tc39_262::civil::time::round::rounding_increment_out_of_range" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(12, 34, 56, 5)
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, -1))))?.len() > 0
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 0))))?.len() > 0
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 1000))))?.len() > 0
+    assert jiff_tests.err(t1.round(jiff.civil.TimeRound.from_unit_i64((jiff.Unit.Nanosecond, 1000000001))))?.len() > 0
+} }
+
+// DIFFERENCE: Unlike Temporal, we permit the smallest unit to be missing. It
+// defaults to `Nanosecond`.
+//
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/round/smallestunit-missing.js
+test "tests/lib.rs - tc39_262::civil::time::round::smallest_unit_missing" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(13, 46, 23, 123987499)
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.new()))?
+    assert t2.eq(t1)
+    let t2 = jiff_tests.ok(t1.round(jiff.civil.TimeRound.new().increment(500)))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123987500))
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/round/roundingmode-ceil.js
+test "tests/lib.rs - tc39_262::civil::time::round::rounding_mode_ceil" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(13, 46, 23, 123987500)
+    let round = jiff.civil.TimeRound.new().smallest(.Hour).mode(.Ceil)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(14, 0, 0, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Minute).mode(.Ceil)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 47, 0, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Second).mode(.Ceil)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 24, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Millisecond).mode(.Ceil)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 124000000))
+    let round = jiff.civil.TimeRound.new().smallest(.Microsecond).mode(.Ceil)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123988000))
+    let round = jiff.civil.TimeRound.new().smallest(.Nanosecond).mode(.Ceil)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123987500))
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/round/roundingmode-expand.js
+test "tests/lib.rs - tc39_262::civil::time::round::rounding_mode_expand" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(13, 46, 23, 123987500)
+    let round = jiff.civil.TimeRound.new().smallest(.Hour).mode(.Expand)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(14, 0, 0, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Minute).mode(.Expand)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 47, 0, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Second).mode(.Expand)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 24, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Millisecond).mode(.Expand)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 124000000))
+    let round = jiff.civil.TimeRound.new().smallest(.Microsecond).mode(.Expand)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123988000))
+    let round = jiff.civil.TimeRound.new().smallest(.Nanosecond).mode(.Expand)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123987500))
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/round/roundingmode-floor.js
+test "tests/lib.rs - tc39_262::civil::time::round::rounding_mode_floor" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(13, 46, 23, 123987500)
+    let round = jiff.civil.TimeRound.new().smallest(.Hour).mode(.Floor)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 0, 0, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Minute).mode(.Floor)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 0, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Second).mode(.Floor)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Millisecond).mode(.Floor)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123000000))
+    let round = jiff.civil.TimeRound.new().smallest(.Microsecond).mode(.Floor)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123987000))
+    let round = jiff.civil.TimeRound.new().smallest(.Nanosecond).mode(.Floor)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123987500))
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/round/roundingmode-halfCeil.js
+test "tests/lib.rs - tc39_262::civil::time::round::rounding_mode_half_ceil" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(13, 46, 23, 123987500)
+    let round = jiff.civil.TimeRound.new().smallest(.Hour).mode(.HalfCeil)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(14, 0, 0, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Minute).mode(.HalfCeil)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 0, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Second).mode(.HalfCeil)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Millisecond).mode(.HalfCeil)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 124000000))
+    let round = jiff.civil.TimeRound.new().smallest(.Microsecond).mode(.HalfCeil)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123988000))
+    let round = jiff.civil.TimeRound.new().smallest(.Nanosecond).mode(.HalfCeil)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123987500))
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/round/roundingmode-halfEven.js
+test "tests/lib.rs - tc39_262::civil::time::round::rounding_mode_half_even" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(13, 46, 23, 123987500)
+    let round = jiff.civil.TimeRound.new().smallest(.Hour).mode(.HalfEven)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(14, 0, 0, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Minute).mode(.HalfEven)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 0, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Second).mode(.HalfEven)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Millisecond).mode(.HalfEven)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 124000000))
+    let round = jiff.civil.TimeRound.new().smallest(.Microsecond).mode(.HalfEven)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123988000))
+    let round = jiff.civil.TimeRound.new().smallest(.Nanosecond).mode(.HalfEven)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123987500))
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/round/roundingmode-halfExpand.js
+test "tests/lib.rs - tc39_262::civil::time::round::rounding_mode_half_expand" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(13, 46, 23, 123987500)
+    let round = jiff.civil.TimeRound.new().smallest(.Hour).mode(.HalfExpand)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(14, 0, 0, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Minute).mode(.HalfExpand)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 0, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Second).mode(.HalfExpand)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Millisecond).mode(.HalfExpand)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 124000000))
+    let round = jiff.civil.TimeRound.new().smallest(.Microsecond).mode(.HalfExpand)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123988000))
+    let round = jiff.civil.TimeRound.new().smallest(.Nanosecond).mode(.HalfExpand)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123987500))
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/round/roundingmode-halfFloor.js
+test "tests/lib.rs - tc39_262::civil::time::round::rounding_mode_half_floor" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(13, 46, 23, 123987500)
+    let round = jiff.civil.TimeRound.new().smallest(.Hour).mode(.HalfFloor)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(14, 0, 0, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Minute).mode(.HalfFloor)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 0, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Second).mode(.HalfFloor)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Millisecond).mode(.HalfFloor)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 124000000))
+    let round = jiff.civil.TimeRound.new().smallest(.Microsecond).mode(.HalfFloor)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123987000))
+    let round = jiff.civil.TimeRound.new().smallest(.Nanosecond).mode(.HalfFloor)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123987500))
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/round/roundingmode-halfTrunc.js
+test "tests/lib.rs - tc39_262::civil::time::round::rounding_mode_half_trunc" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(13, 46, 23, 123987500)
+    let round = jiff.civil.TimeRound.new().smallest(.Hour).mode(.HalfTrunc)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(14, 0, 0, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Minute).mode(.HalfTrunc)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 0, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Second).mode(.HalfTrunc)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Millisecond).mode(.HalfTrunc)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 124000000))
+    let round = jiff.civil.TimeRound.new().smallest(.Microsecond).mode(.HalfTrunc)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123987000))
+    let round = jiff.civil.TimeRound.new().smallest(.Nanosecond).mode(.HalfTrunc)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123987500))
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/round/roundingmode-trunc.js
+test "tests/lib.rs - tc39_262::civil::time::round::rounding_mode_trunc" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(13, 46, 23, 123987500)
+    let round = jiff.civil.TimeRound.new().smallest(.Hour).mode(.Trunc)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 0, 0, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Minute).mode(.Trunc)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 0, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Second).mode(.Trunc)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 0))
+    let round = jiff.civil.TimeRound.new().smallest(.Millisecond).mode(.Trunc)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123000000))
+    let round = jiff.civil.TimeRound.new().smallest(.Microsecond).mode(.Trunc)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123987000))
+    let round = jiff.civil.TimeRound.new().smallest(.Nanosecond).mode(.Trunc)
+    let t2 = jiff_tests.ok(t1.round(round))?
+    assert t2.eq(jiff.civil.time(13, 46, 23, 123987500))
+} }

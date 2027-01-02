@@ -1,0 +1,8 @@
+namespace scraper_tests.html
+
+test "html::serializable::tests::test_serialize" { provide { scraper.Rust } {
+    let src = r#"<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"></head><body><p>Hello world!</p></body></html>"#
+    let document = scraper.Html.parse_document(src)
+    defer document.release()
+    assert document.html() == src
+} }

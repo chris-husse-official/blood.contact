@@ -1,0 +1,27 @@
+// missing: trait.debug
+namespace ratatui_tests.core.text
+
+// Differs: `from_str` stands for `raw`; `from_str` and `style` stand for `Text::styled`; `add_line` stands for the text of a `vec!` of lines.
+test "ratatui_core::text::text::tests::debug" { provide { ratatui.Rust } {
+    let default = ratatui.prelude.Text.default()
+    defer default.release()
+    assert default.to_debug("{:?}") == "Text::default()"
+    let raw = ratatui.prelude.Text.from_str("Hello, world!")
+    defer raw.release()
+    assert raw.to_debug("{:?}") == r#"Text::from(Line::from("Hello, world!"))"#
+    let styled = ratatui.prelude.Text.from_str("Hello, world!").style(ratatui.prelude.Style.from_color(.Yellow))
+    defer styled.release()
+    assert styled.to_debug("{:?}") == r#"Text::from(Line::from("Hello, world!")).yellow()"#
+    let complex_styled = ratatui.prelude.Text.from_str("Hello, world!").yellow().on_blue().bold().italic().not_dim().not_hidden()
+    defer complex_styled.release()
+    assert complex_styled.to_debug("{:?}") == r#"Text::from(Line::from("Hello, world!")).yellow().on_blue().bold().italic().not_dim().not_hidden()"#
+    let alignment = ratatui.prelude.Text.from_str("Hello, world!").centered()
+    defer alignment.release()
+    assert alignment.to_debug("{:?}") == r#"Text::from(Line::from("Hello, world!")).centered()"#
+    let styled_alignment = ratatui.prelude.Text.from_str("Hello, world!").style(ratatui.prelude.Style.from_color(.Yellow)).centered()
+    defer styled_alignment.release()
+    assert styled_alignment.to_debug("{:?}") == r#"Text::from(Line::from("Hello, world!")).yellow().centered()"#
+    let multiple_lines = ratatui.prelude.Line.from_str("Hello, world!").add_line(ratatui.prelude.Line.from_str("How are you?"))
+    defer multiple_lines.release()
+    assert multiple_lines.to_debug("{:?}") == r#"Text::from_iter([Line::from("Hello, world!"), Line::from("How are you?")])"#
+} }

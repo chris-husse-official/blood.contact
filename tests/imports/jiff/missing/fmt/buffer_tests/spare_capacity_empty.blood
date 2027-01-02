@@ -1,0 +1,11 @@
+// missing: impl_arg.read_write
+namespace jiff_tests.fmt
+
+test "fmt::buffer::tests::spare_capacity_empty_buffer" { provide { jiff.Rust } {
+    let s = ""
+    let printer = jiff.fmt.temporal.DateTimePrinter.new()
+    defer printer.release()
+    let d = jiff.civil.date(2024, 6, 15)
+    jiff_tests.ok(printer.print_date(d, mut s))?
+    assert [() for _ in s.chars()].len() == 10
+} }

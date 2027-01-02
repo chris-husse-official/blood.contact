@@ -1,0 +1,11 @@
+// missing: type.object.vec.unnamed
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/chart.rs - chart::Chart<'a>::x_axis (line 619)" { provide { ratatui.Rust } {
+    let chart = ratatui.widgets.Chart.new([]).x_axis(
+        ratatui.widgets.Axis.default()
+            .title("X Axis")
+            .bounds([0.0, 20.0])
+            .labels(["0", "20"]))
+    chart.release()
+} }

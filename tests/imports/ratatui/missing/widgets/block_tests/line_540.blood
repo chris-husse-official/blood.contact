@@ -1,0 +1,18 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/block.rs - block::Block<'a>::style (line 540)" { provide { ratatui.Rust } {
+    let plain = ratatui.widgets.Block.new().style(ratatui.prelude.Style.new().red().on_black())
+    plain.release()
+    // For border and title you can additionally apply styles on top of the block level style.
+    let block = ratatui.widgets.Block.new()
+        .style(ratatui.prelude.Style.new().red().bold().italic())
+        .border_style(ratatui.prelude.Style.new().not_italic()) // will be red and bold
+        .title_style(ratatui.prelude.Style.new().not_bold()) // will be red and italic
+        .title(ratatui.prelude.Line.from_str("Title"))
+    // To style the inner widget, you can style the widget itself.
+    let paragraph = ratatui.widgets.Paragraph.new(ratatui.prelude.Text.from_str("Content"))
+        .block(move block)
+        .style(ratatui.prelude.Style.new().white().not_bold()) // will be white, and italic
+    paragraph.release()
+} }

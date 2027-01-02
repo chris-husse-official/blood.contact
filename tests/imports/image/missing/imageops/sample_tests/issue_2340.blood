@@ -1,0 +1,14 @@
+// missing: generics.rust_type
+namespace image_tests.imageops
+
+test "imageops::sample::tests::issue_2340" { provide { image.Rust } {
+    let assert .Some(empty) = image.GrayImage.from_raw(2147483648, 0, [])
+    defer empty.release()
+    // Really we're checking that no overflow / outsized allocation happens here.
+    let result = image.imageops.resize(empty, 1, 1, .Lanczos3)
+    assert result.into_raw().all({ c => c == 0 })
+    // With the previous strategy before the regression this would allocate 1TB of memory for a
+    // temporary during the sampling evaluation.
+    let result = image.imageops.resize(empty, 256, 256, .Lanczos3)
+    assert result.into_raw().all({ c => c == 0 })
+} }

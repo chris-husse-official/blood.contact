@@ -142,8 +142,13 @@ no generics.type.marked
 yes generics.type.type
 yes impl_arg.as_ref
 yes impl_arg.into
+no impl_arg.into.lifetime
+no impl_arg.iterator.bound
+no impl_arg.iterator.into
+no impl_arg.iterator.into_lifetime
 no impl_arg.iterator.lazy
 yes impl_arg.iterator.list
+no impl_arg.iterator.object
 yes impl_arg.library_trait
 yes impl_arg.range
 no impl_arg.read_write
@@ -155,6 +160,7 @@ no impl_result.iterator.unnamed
 unknown impl_result.other
 no lifetime.borrowed_argument
 no lifetime.bound_outlives
+no lifetime.bound_sized
 yes lifetime.elided
 yes lifetime.higher_ranked
 yes lifetime.higher_ranked_trait
@@ -198,6 +204,7 @@ yes panic.inside_caught
 yes panic.other_thread
 never panic.payload
 no panic.stack_overflow
+no result.error.arc_of_element
 no result.error.borrowing_value
 yes result.error.boxed
 no result.error.guard
@@ -250,8 +257,10 @@ yes trait.blanket
 no trait.clone_from
 yes trait.copy
 no trait.debug
+no trait.display.options
 yes trait.drop
 no trait.for_std_type
+no trait.from.same_name
 yes trait.gat
 yes trait.listed.as_ref
 no trait.listed.associated_const
@@ -309,6 +318,7 @@ yes type.enum.data
 unknown type.enum.empty
 yes type.enum.fieldless
 no type.enum.generic
+yes type.enum.non_exhaustive.imported
 yes type.enum.non_exhaustive.marked
 yes type.enum.non_exhaustive.object
 no type.enum.object.construct
@@ -374,6 +384,7 @@ no type.ref_mut.element.param
 yes type.ref_mut.element.result
 no type.ref_mut.number.param
 no type.ref_mut.number.result
+no type.ref_mut.option.result
 yes type.slice.as_ref.param
 no type.slice.box
 no type.slice.data.option.param
@@ -401,6 +412,7 @@ no type.slice.object.result
 no type.slice.option.param
 yes type.slice.repr_c.param
 no type.slice.repr_rust.param
+no type.slice.str.result
 yes type.slice.tuple.param
 yes type.std.arc.named
 no type.std.arc.value
@@ -423,7 +435,10 @@ yes type.std.cow.slice
 yes type.std.cow.str
 no type.std.cow.str.closure.answer
 yes type.std.cow.str.closure.given
+no type.std.cow.str.param.lends
 yes type.std.duration
+no type.std.duration.long
+no type.std.fmt_arguments
 yes type.std.future.boxed
 yes type.std.hashmap.data
 no type.std.hashmap.element
@@ -462,6 +477,7 @@ no type.std.result.value.element
 yes type.std.set.data
 no type.std.set.element
 yes type.std.set.named
+no type.std.str_split.result
 no type.std.system_time
 yes type.std.vec.data
 yes type.std.vec.element

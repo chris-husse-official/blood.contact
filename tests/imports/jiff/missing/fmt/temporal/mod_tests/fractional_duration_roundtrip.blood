@@ -1,0 +1,8 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.fmt.temporal
+
+test "fmt::temporal::tests::fractional_duration_roundtrip" { provide { jiff.Rust } {
+    let span1 = jiff_tests.ok(jiff.Span.from_str("Pt843517081,1H"))?
+    let span2 = jiff_tests.ok(jiff.Span.from_str(span1.to_string()))?
+    assert jiff_tests.ok(span1.total(.Hour))? == jiff_tests.ok(span2.total(.Hour))?
+} }

@@ -1,0 +1,11 @@
+// missing: generics.rust_type
+namespace image_tests.imageops
+
+test "imageops::colorops::test::test_dither" { provide { image.Rust } {
+    let assert .Some(img) = image.GrayImage.from_raw(2, 2, [127u8, 127, 127, 127])
+    defer img.release()
+    let cmap = image.imageops.BiLevel {}
+    image.imageops.dither(mut img, cmap)
+    assert img.deref() == b"\x00\xff\xff\x00"
+    assert image.imageops.index_colors(img, cmap).into_raw() == [0u8, 1, 1, 0]
+} }

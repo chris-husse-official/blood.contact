@@ -1,0 +1,16 @@
+// missing: type.copy_object.vec
+namespace url_tests
+
+/// With application-specific known default port numbers
+priv fn socket_addrs_of(u: url.Url) -> Vec<url.SocketAddr> needs { url.Rust } {
+    let assert .Ok(addrs) = u.socket_addrs({ => match u.scheme() {
+        "socks5" | "socks5h" => .Some(1080u16)
+        _ => .None
+    } })
+    addrs
+}
+
+// Rust's example doesn't call its function either.
+test "src/lib.rs - Url::socket_addrs (line 1322)" { provide { url.Rust } {
+    let _ = 0u64
+} }

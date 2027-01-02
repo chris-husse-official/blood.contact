@@ -1,0 +1,12 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/paragraph.rs - paragraph::Wrap (line 95)" { provide { ratatui.Rust } {
+    let bullet_points = ratatui.prelude.Text.from_str("Some indented points:\n    - First thing goes here and is long so that it wraps\n    - Here is another point that is long enough to wrap")
+
+    // With leading spaces trimmed (window width of 30 chars):
+    ratatui.widgets.Paragraph.new(bullet_points.duplicate()).wrap(ratatui.widgets.Wrap { trim: true }).release()
+
+    // But without trimming, indentation is preserved:
+    ratatui.widgets.Paragraph.new(move bullet_points).wrap(ratatui.widgets.Wrap { trim: false }).release()
+} }

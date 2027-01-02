@@ -1,0 +1,17 @@
+// missing: closure.in_type.generic
+namespace ratatui_tests.widgets
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "ratatui_widgets::canvas::tests::render_in_minimal_buffer" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 1, 1))
+    defer buffer.release()
+    let canvas = ratatui.widgets.canvas.Canvas.default()
+        .x_bounds([0.0, 10.0])
+        .y_bounds([0.0, 10.0])
+        .paint({ mut _ctx => })
+    // This should not panic, even if the buffer is too small to render the canvas.
+    canvas.render(buffer.area(), mut buffer)
+    let expected = chart_lines([" "])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

@@ -1,0 +1,15 @@
+// missing: trait.for_std_type
+namespace jiff_tests
+
+test "src/span.rs - span::UnsignedDuration (line 3323)" { provide { jiff.Rust } {
+    let sp = jiff.Span.new()
+        .hours(175_307_616)
+        .minutes(10_518_456_960)
+        .seconds(631_107_417_600)
+        .milliseconds(631_107_417_600_000)
+        .microseconds(631_107_417_600_000_000)
+        .nanoseconds(9_223_372_036_854_775_807)
+    let duration = jiff_tests.ok(sp.try_into_duration())?
+    // About 100,000 years, which is also more than a `std.time.Duration` of Blood can hold.
+    assert duration == std.time.Duration.from_secs_and_nanos(3_164_760_460_036, 854_775_807)
+} }

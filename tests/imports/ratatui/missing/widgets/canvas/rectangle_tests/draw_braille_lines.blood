@@ -1,0 +1,37 @@
+// missing: closure.in_type.generic
+namespace ratatui_tests.widgets.canvas
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "ratatui_widgets::canvas::rectangle::tests::draw_braille_lines" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 10))
+    defer buffer.release()
+    let canvas = ratatui.widgets.canvas.Canvas.default()
+        .marker(.Braille)
+        .x_bounds([0.0, 20.0])
+        .y_bounds([0.0, 20.0])
+        .paint({ mut ctx =>
+            // a rectangle that will draw the outside part of the braille
+            ctx.draw(ratatui.widgets.canvas.Rectangle { x: 0.0, y: 0.0, width: 20.0, height: 20.0, color: .Red })
+            // a rectangle that will draw the inside part of the braille
+            ctx.draw(ratatui.widgets.canvas.Rectangle { x: 4.0, y: 4.0, width: 12.0, height: 12.0, color: .Green })
+        })
+    canvas.render(buffer.area(), mut buffer)
+    let expected = ratatui_tests.widgets.chart_lines([
+        "⡏⠉⠉⠉⠉⠉⠉⠉⠉⢹",
+        "⡇        ⢸",
+        "⡇ ⡏⠉⠉⠉⠉⢹ ⢸",
+        "⡇ ⡇    ⢸ ⢸",
+        "⡇ ⡇    ⢸ ⢸",
+        "⡇ ⡇    ⢸ ⢸",
+        "⡇ ⡇    ⢸ ⢸",
+        "⡇ ⣇⣀⣀⣀⣀⣸ ⢸",
+        "⡇        ⢸",
+        "⣇⣀⣀⣀⣀⣀⣀⣀⣀⣸",
+    ])
+    defer expected.release()
+    expected.set_style(buffer.area(), ratatui.prelude.Style.new().red())
+    expected.set_style(buffer.area().inner(ratatui.layout.Margin.new(1, 1)), ratatui.prelude.Style.reset())
+    expected.set_style(buffer.area().inner(ratatui.layout.Margin.new(2, 2)), ratatui.prelude.Style.new().green())
+    expected.set_style(buffer.area().inner(ratatui.layout.Margin.new(3, 3)), ratatui.prelude.Style.reset())
+    assert buffer.eq(expected)
+} }

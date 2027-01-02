@@ -1,0 +1,47 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/total/dst-day-length.js
+// Differs: `SpanTotal.from_unit(unit).relative(x)` for `(unit, x)`.
+test "tests/lib.rs - tc39_262::span::total::dst_day_length" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let skipped_hour_day = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-04-02T00-08[America/Los_Angeles]"))?
+    defer skipped_hour_day.release()
+    let repeated_hour_day = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-10-29T00-07[America/Los_Angeles]"))?
+    defer repeated_hour_day.release()
+    let in_repeated_hour = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-10-29T01-07[America/Los_Angeles]"))?
+    defer in_repeated_hour.release()
+    let one_day_after_repeated_hour = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-10-30T01-08[America/Los_Angeles]"))?
+    defer one_day_after_repeated_hour.release()
+    let before_skipped_hour = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-04-01T02:30-08[America/Los_Angeles]"))?
+    defer before_skipped_hour.release()
+    let day_after_skipped_hour = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-04-03T00-07[America/Los_Angeles]"))?
+    defer day_after_skipped_hour.release()
+    let after_skipped_hour = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-04-02T12-07[America/Los_Angeles]"))?
+    defer after_skipped_hour.release()
+    let after_repeated_hour = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-10-30T00-08[America/Los_Angeles]"))?
+    defer after_repeated_hour.release()
+    let after_repeated_hour_same_day = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-10-29T12-08[America/Los_Angeles]"))?
+    defer after_repeated_hour_same_day.release()
+    let before_repeated_hour = jiff_tests.ok(jiff.ZonedDateTime.from_str("2000-10-28T00-07[America/Los_Angeles]"))?
+    defer before_repeated_hour.release()
+    assert jiff_tests.ok(jiff_tests.span().hours(25).total(jiff.SpanTotal.from_unit(.Day).relative(jiff.SpanRelativeTo.from(in_repeated_hour))))? == 1.0
+    assert jiff_tests.ok(jiff_tests.span().days(1).total(jiff.SpanTotal.from_unit(.Hour).relative(jiff.SpanRelativeTo.from(in_repeated_hour))))? == 25.0
+    assert jiff_tests.ok(jiff_tests.span().hours(25).neg().total(jiff.SpanTotal.from_unit(.Day).relative(jiff.SpanRelativeTo.from(one_day_after_repeated_hour))))? == -1.0
+    assert jiff_tests.ok(jiff_tests.span().days(1).neg().total(jiff.SpanTotal.from_unit(.Hour).relative(jiff.SpanRelativeTo.from(one_day_after_repeated_hour))))? == -25.0
+    assert jiff_tests.ok(jiff_tests.span().hours(25).total(jiff.SpanTotal.from_unit(.Day).relative(jiff.SpanRelativeTo.from(before_skipped_hour))))? == 24.0 / 23.0
+    assert jiff_tests.ok(jiff_tests.span().days(1).total(jiff.SpanTotal.from_unit(.Hour).relative(jiff.SpanRelativeTo.from(before_skipped_hour))))? == 24.0
+    assert jiff_tests.ok(jiff_tests.span().hours(25).total(jiff.SpanTotal.from_unit(.Day).relative(jiff.SpanRelativeTo.from(skipped_hour_day))))? == 13.0 / 12.0
+    assert jiff_tests.ok(jiff_tests.span().days(1).total(jiff.SpanTotal.from_unit(.Hour).relative(jiff.SpanRelativeTo.from(skipped_hour_day))))? == 23.0
+    assert jiff_tests.ok(jiff_tests.span().hours(25).neg().total(jiff.SpanTotal.from_unit(.Day).relative(jiff.SpanRelativeTo.from(day_after_skipped_hour))))? == -13.0 / 12.0
+    assert jiff_tests.ok(jiff_tests.span().days(1).neg().total(jiff.SpanTotal.from_unit(.Hour).relative(jiff.SpanRelativeTo.from(day_after_skipped_hour))))? == -23.0
+    assert jiff_tests.ok(jiff_tests.span().hours(12).total(jiff.SpanTotal.from_unit(.Day).relative(jiff.SpanRelativeTo.from(skipped_hour_day))))? == 12.0 / 23.0
+    assert jiff_tests.ok(jiff_tests.span().hours(12).neg().total(jiff.SpanTotal.from_unit(.Day).relative(jiff.SpanRelativeTo.from(after_skipped_hour))))? == -12.0 / 23.0
+    assert jiff_tests.ok(jiff_tests.span().hours(25).total(jiff.SpanTotal.from_unit(.Day).relative(jiff.SpanRelativeTo.from(repeated_hour_day))))? == 1.0
+    assert jiff_tests.ok(jiff_tests.span().days(1).total(jiff.SpanTotal.from_unit(.Hour).relative(jiff.SpanRelativeTo.from(repeated_hour_day))))? == 25.0
+    assert jiff_tests.ok(jiff_tests.span().hours(25).neg().total(jiff.SpanTotal.from_unit(.Day).relative(jiff.SpanRelativeTo.from(after_repeated_hour))))? == -1.0
+    assert jiff_tests.ok(jiff_tests.span().days(1).neg().total(jiff.SpanTotal.from_unit(.Hour).relative(jiff.SpanRelativeTo.from(after_repeated_hour))))? == -25.0
+    assert jiff_tests.ok(jiff_tests.span().hours(12).total(jiff.SpanTotal.from_unit(.Day).relative(jiff.SpanRelativeTo.from(repeated_hour_day))))? == 12.0 / 25.0
+    assert jiff_tests.ok(jiff_tests.span().hours(12).neg().total(jiff.SpanTotal.from_unit(.Day).relative(jiff.SpanRelativeTo.from(after_repeated_hour_same_day))))? == -12.0 / 25.0
+    assert jiff_tests.ok(jiff_tests.span().hours(48).total(jiff.SpanTotal.from_unit(.Day).relative(jiff.SpanRelativeTo.from(before_repeated_hour))))? == 49.0 / 25.0
+} }

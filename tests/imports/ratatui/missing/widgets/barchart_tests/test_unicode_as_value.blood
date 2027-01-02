@@ -1,0 +1,24 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::barchart::tests::test_unicode_as_value" { provide { ratatui.Rust } {
+    let group = ratatui.widgets.BarGroup.default().bars([
+        ratatui.widgets.Bar.default().value(123).label(ratatui.prelude.Line.from_str("B1")).text_value("写"),
+        ratatui.widgets.Bar.default().value(321).label(ratatui.prelude.Line.from_str("B2")).text_value("写"),
+        ratatui.widgets.Bar.default().value(333).label(ratatui.prelude.Line.from_str("B2")).text_value("写"),
+    ])
+    let chart = ratatui.widgets.BarChart.default().data(move group).bar_width(3).bar_gap(1)
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 11, 5))
+    defer buffer.release()
+    chart.render(buffer.area(), mut buffer)
+    let expected = drawn_lines([
+        "    ▆▆▆ ███",
+        "    ███ ███",
+        "▃▃▃ ███ ███",
+        "写█ 写█ 写█",
+        "B1  B2  B2 ",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

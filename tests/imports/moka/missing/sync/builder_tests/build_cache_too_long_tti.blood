@@ -1,0 +1,15 @@
+// missing: generics.rust_type
+namespace moka_tests.sync
+
+// Differs: `u32` stands for `char` as the key: a character of Blood is a number.
+test "sync::builder::tests::build_cache_too_long_tti" { provide { std.test.TrapChild, std.os.Libc, moka.Rust } {
+    // Needs `type.std.duration.long` too: a duration of Blood ends at 292 years.
+    let thousand_years_secs: i64 = 1000 * 365 * 24 * 3600
+    assert moka_tests.panicked({ =>
+        let builder = moka.sync.CacheBuilder.new<u32, str, moka.sync.Cache<u32, str>>(100)
+        builder
+            .time_to_idle(std.time.seconds(thousand_years_secs + 1))
+            .build()
+            .release()
+    })?.contains("time_to_idle is longer than 1000 years")
+} }

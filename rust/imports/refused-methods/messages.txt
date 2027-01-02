@@ -1,0 +1,16 @@
+[check] rejected dot_call: no method `.sort` on `front.Map<str, u64>` (refused_methods.sorted) at src/methods.blood:10:64 (expr 0)
+  --> src/methods.blood:10:64
+   |
+10 | fn sorted(mut map: front.Map<str, u64>) needs { front.Rust } { map.sort() }
+  hint: `front::Map::sort` is not imported: needs `K: Ord`, and `Map` asks only for `Hash + Eq`
+[check] rejected dot_call: no method `.get` on `front.Cell<u64>` (refused_methods.value) at src/methods.blood:13:63 (expr 0)
+  --> src/methods.blood:13:63
+   |
+13 | fn value(cell: front.Cell<u64>) -> u64 needs { front.Rust } { cell.get() }
+  hint: `front::Cell::get` is not imported: needs `T: Copy`, and `Cell` asks for nothing
+[check] rejected dot_call: no method `.enumerate` on `front.Iter<str, u64>` (refused_methods.numbered) at src/methods.blood:17:17 (expr 1)
+  --> src/methods.blood:17:17
+   |
+17 |     for both in map.iter().enumerate() { let _ = both } // refused: dot_call
+  hint: `front::Iter::Iterator` is not imported: its methods `step_by`, `chain`, `zip`, `map`, `filter`, `filter_map`, `enumerate`, `peekable`, `skip_while`, `take_while`, `map_while`, `skip`, `take`, `scan`, `flat_map`, `flatten`, `fuse`, `inspect`, `rev`, `copied`, `cloned`, `cycle` give types of Rust's standard library around this one, which have no name in Blood
+error: 3 definition(s) refused

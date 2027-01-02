@@ -1,0 +1,31 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "zoned::tests::until_crosses_dst_multiple_days" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let cases = [
+        ("2024-11-01T01:50:00-04:00[America/New_York]", "2024-11-03T01:00:00-05:00[America/New_York]", jiff_tests.span().days(2).minutes(10), jiff_tests.span().days(1).hours(23).minutes(10).neg()),
+        ("2024-11-03T01:50:00-04:00[America/New_York]", "2024-11-04T01:00:00-05:00[America/New_York]", jiff_tests.span().hours(24).minutes(10), jiff_tests.span().hours(24).minutes(10).neg()),
+        ("2024-11-03T01:50:00-05:00[America/New_York]", "2024-11-04T01:00:00-05:00[America/New_York]", jiff_tests.span().hours(23).minutes(10), jiff_tests.span().hours(23).minutes(10).neg()),
+        ("2024-03-09T02:30:00-05:00[America/New_York]", "2024-03-10T03:00:00-04:00[America/New_York]", jiff_tests.span().hours(23).minutes(30), jiff_tests.span().days(1).minutes(30).neg()),
+        ("2011-12-28T12:00:00-10:00[Pacific/Apia]", "2011-12-31T11:00:00+14:00[Pacific/Apia]", jiff_tests.span().days(1).hours(23), jiff_tests.span().days(2).hours(23).neg()),
+    ]
+    for (first, last, forward, backward) in cases {
+        let start = jiff_tests.ok(jiff.ZonedDateTime.from_str(first))?
+        defer start.release()
+        let end = jiff_tests.ok(jiff.ZonedDateTime.from_str(last))?
+        defer end.release()
+        for largest in [jiff.Unit.Day, jiff.Unit.Week, jiff.Unit.Month, jiff.Unit.Year] {
+            let span_start = jiff_tests.ok(start.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(end).largest(largest)))?
+            assert span_start.eq(forward.fieldwise())
+            let back_start = jiff_tests.ok(start.checked_add(jiff.ZonedDateTimeArithmetic.from_span(span_start)))?
+            defer back_start.release()
+            assert back_start.eq(end)
+            let span_end = jiff_tests.ok(end.until(jiff.ZonedDateTimeDifference.from_zoned_date_time(start).largest(largest)))?
+            assert span_end.eq(backward.fieldwise())
+            let back_end = jiff_tests.ok(end.checked_add(jiff.ZonedDateTimeArithmetic.from_span(span_end)))?
+            defer back_end.release()
+            assert back_end.eq(start)
+        }
+    }
+} }

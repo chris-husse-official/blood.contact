@@ -1,0 +1,11 @@
+// missing: lifetime.impl_for_some
+namespace ratatui_tests.widgets.table
+
+// Differs: `Modifier.from_name` stands for the constants of `Modifier`.
+test "ratatui_widgets::table::cell::tests::stylize" { provide { ratatui.Rust } {
+    let assert .Some(bold) = ratatui.prelude.Modifier.from_name("BOLD")
+    let assert .Some(dim) = ratatui.prelude.Modifier.from_name("DIM")
+    let styled = ratatui.widgets.Cell.from("").black().on_white().bold().not_dim()
+    defer styled.release()
+    assert styled.style_().eq(ratatui.prelude.Style.default().fg(.Black).bg(.White).add_modifier(bold).remove_modifier(dim))
+} }

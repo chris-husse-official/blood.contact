@@ -1,0 +1,218 @@
+namespace jiff_tests.tests.tc39_262.civil.time
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainTime/prototype/add/argument-string-fractional-units-rounding-mode.js
+test "tests/lib.rs - tc39_262::civil::time::add::argument_string_fractional_units_rounding_mode" { provide { jiff.Rust } {
+    let span = jiff_tests.ok(jiff.Span.from_str("PT1.03125H"))?
+    assert jiff.civil.Time.midnight().add_span(span).eq(jiff.civil.time(1, 1, 52, 500000000))
+    let span = jiff_tests.ok(jiff.Span.from_str("-PT1.03125H"))?
+    assert jiff.civil.Time.midnight().add_span(span).eq(jiff.civil.time(22, 58, 7, 500000000))
+} }
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/PlainTime/prototype/add/argument-string-negative-fractional-units.js
+test "tests/lib.rs - tc39_262::civil::time::add::argument_string_negative_fractional_units" { provide { jiff.Rust } {
+    let span = jiff_tests.ok(jiff.Span.from_str("-PT24.567890123H"))?
+    assert jiff.civil.Time.midnight().add_span(span).eq(jiff.civil.time(23, 25, 55, 595557200))
+    let span = jiff_tests.ok(jiff.Span.from_str("-PT1440.567890123M"))?
+    assert jiff.civil.Time.midnight().add_span(span).eq(jiff.civil.time(23, 59, 25, 926592620))
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/add/argument-duration.js
+test "tests/lib.rs - tc39_262::civil::time::add::argument_duration" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(15, 23, 30, 123456789)
+    let span = jiff.Span.new().hours(16)
+    let t2 = t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span))
+    assert t2.eq(jiff.civil.time(7, 23, 30, 123456789))
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/add/argument-duration-max.js
+test "tests/lib.rs - tc39_262::civil::time::add::argument_duration_max" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(0, 0, 0, 0)
+    let expected = jiff.civil.time(7, 36, 31, 999999999)
+    let span = jiff.Span.new().years(19998).days(7304482).nanoseconds(27391999999999)
+    let t2 = t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span))
+    assert t2.eq(expected)
+    let span = jiff.Span.new().months(239976).days(7304482).nanoseconds(27391999999999)
+    let t2 = t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span))
+    assert t2.eq(expected)
+    let span = jiff.Span.new().weeks(1043497).days(7304482).nanoseconds(27391999999999)
+    let t2 = t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span))
+    assert t2.eq(expected)
+    let span = jiff.Span.new().days(7304482).nanoseconds(27391999999999)
+    let t2 = t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span))
+    assert t2.eq(expected)
+    let expected = jiff.civil.time(17, 11, 38, 124754943)
+    let span = jiff.Span.new().hours(175307591).nanoseconds(65498124754943)
+    let t2 = t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span))
+    assert t2.eq(expected)
+    let span = jiff.Span.new().minutes(10518455460).nanoseconds(65498124754943)
+    let t2 = t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span))
+    assert t2.eq(expected)
+    let span = jiff.Span.new().seconds(631107327600).nanoseconds(65498124754943)
+    let t2 = t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span))
+    assert t2.eq(expected)
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/add/argument-duration-max.js
+test "tests/lib.rs - tc39_262::civil::time::add::argument_duration_min" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(0, 0, 0, 0)
+    let expected = jiff.civil.time(16, 23, 28, 1)
+    let span = jiff.Span.new().years(-19998).days(-7304482).nanoseconds(-27391999999999)
+    let t2 = t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span))
+    assert t2.eq(expected)
+    let span = jiff.Span.new().months(-239976).days(-7304482).nanoseconds(-27391999999999)
+    let t2 = t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span))
+    assert t2.eq(expected)
+    let span = jiff.Span.new().weeks(-1043497).days(-7304482).nanoseconds(-27391999999999)
+    let t2 = t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span))
+    assert t2.eq(expected)
+    let span = jiff.Span.new().days(-7304482).nanoseconds(-27391999999999)
+    let t2 = t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span))
+    assert t2.eq(expected)
+    let expected = jiff.civil.time(6, 48, 21, 875245057)
+    let span = jiff.Span.new().hours(-175307591).nanoseconds(-65498124754943)
+    let t2 = t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span))
+    assert t2.eq(expected)
+    let span = jiff.Span.new().minutes(-10518455460).nanoseconds(-65498124754943)
+    let t2 = t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span))
+    assert t2.eq(expected)
+    let span = jiff.Span.new().seconds(-631107327600).nanoseconds(-65498124754943)
+    let t2 = t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span))
+    assert t2.eq(expected)
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/add/argument-higher-units.js
+test "tests/lib.rs - tc39_262::civil::time::add::argument_higher_units" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(15, 23, 30, 123456789)
+    let span = jiff.Span.new().days(1)
+    assert t1.eq(t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)))
+    let span = jiff.Span.new().weeks(1)
+    assert t1.eq(t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)))
+    let span = jiff.Span.new().months(1)
+    assert t1.eq(t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)))
+    let span = jiff.Span.new().years(1)
+    assert t1.eq(t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)))
+} }
+
+// DIFFERENCE: We "allow" mixed signs in spans, but they normalize. That is,
+// if *any* component of a span is negative, then the whole span is negative.
+//
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/add/argument-mixed-sign.js
+test "tests/lib.rs - tc39_262::civil::time::add::argument_mixed_sign" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(15, 30, 45, 987654321)
+    let span = jiff.Span.new().hours(1).minutes(-30)
+    let t2 = t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span))
+    assert t2.eq(jiff.civil.time(14, 0, 45, 987654321))
+} }
+
+// In Test262, this is seemingly just testing that "plain" objects can
+// be passed to the `PlainTime.add` API, as opposed to proper `Duration`
+// objects. That doesn't really apply to jiff, because Rust, but we still
+// capture the tests here.
+//
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/add/argument-object.js
+test "tests/lib.rs - tc39_262::civil::time::add::argument_object" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(15, 23, 30, 123456789)
+    let span = jiff.Span.new().hours(16)
+    assert t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)).eq(jiff.civil.time(7, 23, 30, 123456789))
+    let span = jiff.Span.new().minutes(45)
+    assert t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)).eq(jiff.civil.time(16, 8, 30, 123456789))
+    let span = jiff.Span.new().seconds(800)
+    assert t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)).eq(jiff.civil.time(15, 36, 50, 123456789))
+    let span = jiff.Span.new().milliseconds(800)
+    assert t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)).eq(jiff.civil.time(15, 23, 30, 923456789))
+    let span = jiff.Span.new().microseconds(800)
+    assert t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)).eq(jiff.civil.time(15, 23, 30, 124256789))
+    let span = jiff.Span.new().nanoseconds(300)
+    assert t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)).eq(jiff.civil.time(15, 23, 30, 123457089))
+    let t1 = jiff.civil.time(7, 23, 30, 123456789)
+    let span = jiff.Span.new().hours(-16)
+    assert t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)).eq(jiff.civil.time(15, 23, 30, 123456789))
+    let t1 = jiff.civil.time(16, 8, 30, 123456789)
+    let span = jiff.Span.new().minutes(-45)
+    assert t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)).eq(jiff.civil.time(15, 23, 30, 123456789))
+    let t1 = jiff.civil.time(15, 36, 50, 123456789)
+    let span = jiff.Span.new().seconds(-800)
+    assert t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)).eq(jiff.civil.time(15, 23, 30, 123456789))
+    let t1 = jiff.civil.time(15, 23, 30, 923456789)
+    let span = jiff.Span.new().milliseconds(-800)
+    assert t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)).eq(jiff.civil.time(15, 23, 30, 123456789))
+    let t1 = jiff.civil.time(15, 23, 30, 124256789)
+    let span = jiff.Span.new().microseconds(-800)
+    assert t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)).eq(jiff.civil.time(15, 23, 30, 123456789))
+    let t1 = jiff.civil.time(15, 23, 30, 123457089)
+    let span = jiff.Span.new().nanoseconds(-300)
+    assert t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)).eq(jiff.civil.time(15, 23, 30, 123456789))
+} }
+
+// Temporal doesn't have checked arithmetic, so this test just copied
+// `argument_object`, but with checked arithmetic.
+//
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/add/argument-object.js
+test "tests/lib.rs - tc39_262::civil::time::add::argument_object_checked" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(15, 23, 30, 123456789)
+    let span = jiff.Span.new().hours(16)
+    assert jiff_tests.err(t1.checked_add(jiff.civil.TimeArithmetic.from_span(span)))?.len() > 0
+    // Added our own test to avoid wrapping.
+    let span = jiff.Span.new().hours(2)
+    assert jiff_tests.ok(t1.checked_add(jiff.civil.TimeArithmetic.from_span(span)))?.eq(jiff.civil.time(17, 23, 30, 123456789))
+    let span = jiff.Span.new().minutes(45)
+    assert jiff_tests.ok(t1.checked_add(jiff.civil.TimeArithmetic.from_span(span)))?.eq(jiff.civil.time(16, 8, 30, 123456789))
+    let span = jiff.Span.new().seconds(800)
+    assert jiff_tests.ok(t1.checked_add(jiff.civil.TimeArithmetic.from_span(span)))?.eq(jiff.civil.time(15, 36, 50, 123456789))
+    let span = jiff.Span.new().milliseconds(800)
+    assert jiff_tests.ok(t1.checked_add(jiff.civil.TimeArithmetic.from_span(span)))?.eq(jiff.civil.time(15, 23, 30, 923456789))
+    let span = jiff.Span.new().microseconds(800)
+    assert jiff_tests.ok(t1.checked_add(jiff.civil.TimeArithmetic.from_span(span)))?.eq(jiff.civil.time(15, 23, 30, 124256789))
+    let span = jiff.Span.new().nanoseconds(300)
+    assert jiff_tests.ok(t1.checked_add(jiff.civil.TimeArithmetic.from_span(span)))?.eq(jiff.civil.time(15, 23, 30, 123457089))
+    let t1 = jiff.civil.time(7, 23, 30, 123456789)
+    let span = jiff.Span.new().hours(-16)
+    assert jiff_tests.err(t1.checked_add(jiff.civil.TimeArithmetic.from_span(span)))?.len() > 0
+    // Added our own test to avoid wrapping.
+    let t1 = jiff.civil.time(7, 23, 30, 123456789)
+    let span = jiff.Span.new().hours(-2)
+    assert jiff_tests.ok(t1.checked_add(jiff.civil.TimeArithmetic.from_span(span)))?.eq(jiff.civil.time(5, 23, 30, 123456789))
+    let t1 = jiff.civil.time(16, 8, 30, 123456789)
+    let span = jiff.Span.new().minutes(-45)
+    assert jiff_tests.ok(t1.checked_add(jiff.civil.TimeArithmetic.from_span(span)))?.eq(jiff.civil.time(15, 23, 30, 123456789))
+    let t1 = jiff.civil.time(15, 36, 50, 123456789)
+    let span = jiff.Span.new().seconds(-800)
+    assert jiff_tests.ok(t1.checked_add(jiff.civil.TimeArithmetic.from_span(span)))?.eq(jiff.civil.time(15, 23, 30, 123456789))
+    let t1 = jiff.civil.time(15, 23, 30, 923456789)
+    let span = jiff.Span.new().milliseconds(-800)
+    assert jiff_tests.ok(t1.checked_add(jiff.civil.TimeArithmetic.from_span(span)))?.eq(jiff.civil.time(15, 23, 30, 123456789))
+    let t1 = jiff.civil.time(15, 23, 30, 124256789)
+    let span = jiff.Span.new().microseconds(-800)
+    assert jiff_tests.ok(t1.checked_add(jiff.civil.TimeArithmetic.from_span(span)))?.eq(jiff.civil.time(15, 23, 30, 123456789))
+    let t1 = jiff.civil.time(15, 23, 30, 123457089)
+    let span = jiff.Span.new().nanoseconds(-300)
+    assert jiff_tests.ok(t1.checked_add(jiff.civil.TimeArithmetic.from_span(span)))?.eq(jiff.civil.time(15, 23, 30, 123456789))
+} }
+
+// DIFFERENCE: Wrapping arithmetic on `Time` always wraps, even when the span
+// represents an interval of time bigger than what is supported.
+//
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/add/argument-string-duration-too-large.js
+test "tests/lib.rs - tc39_262::civil::time::add::argument_string_duration_too_large" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(0, 0, 0, 0)
+    let span = jiff.Span.new().years(19998).months(239976)
+    assert t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)).eq(t1)
+    assert jiff_tests.err(t1.checked_add(jiff.civil.TimeArithmetic.from_span(span)))?.len() > 0
+} }
+
+// Source: https://github.com/tc39/test262/blob/62626e083bd506124aac6c799464d76c2c42851b/test/built-ins/Temporal/PlainTime/prototype/add/balance-negative-time-units.js
+test "tests/lib.rs - tc39_262::civil::time::add::balance_negative_time_units" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(1, 1, 1, 1001001)
+    let span = jiff.Span.new().nanoseconds(-2)
+    assert t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)).eq(jiff.civil.time(1, 1, 1, 1000999))
+    let span = jiff.Span.new().microseconds(-2)
+    assert t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)).eq(jiff.civil.time(1, 1, 1, 999001))
+    let span = jiff.Span.new().milliseconds(-2)
+    assert t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)).eq(jiff.civil.time(1, 1, 0, 999001001))
+    let span = jiff.Span.new().seconds(-2)
+    assert t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)).eq(jiff.civil.time(1, 0, 59, 1001001))
+    let span = jiff.Span.new().minutes(-2)
+    assert t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)).eq(jiff.civil.time(0, 59, 1, 1001001))
+    let span = jiff.Span.new().hours(-2)
+    assert t1.wrapping_add(jiff.civil.TimeArithmetic.from_span(span)).eq(jiff.civil.time(23, 1, 1, 1001001))
+} }

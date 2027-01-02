@@ -1,0 +1,26 @@
+// missing: generics.rust_type
+namespace image_tests.imageops
+
+// Differs: `from_raw` with the values of all pixels, row by row, stands for `from_fn`, and `as_raw` for `get_pixel`.
+test "src/imageops/colorops.rs - imageops::colorops::BiLevel (line 373)" { provide { image.Rust } {
+    let (w, h) = (16u32, 16u32)
+    // Create an image with a smooth horizontal gradient from black (0) to white (255).
+    let assert .Some(gray) = image.GrayImage.from_raw(w, h, [(255 * (i % w) / w).to_u8() for i in 0..w * h])
+    defer gray.release()
+    // Mapping the gray image through the `BiLevel` filter should map gray pixels less than half
+    // intensity (127) to black (0), and anything greater to white (255).
+    let cmap = image.imageops.BiLevel {}
+    let palletized = image.imageops.index_colors(gray, cmap)
+    defer palletized.release()
+    let colors: Vec<u8> = []
+    for p in palletized.as_raw() {
+        let assert .Some(color) = cmap.lookup(p.to_u64())
+        colors.push(color.f0[0])
+    }
+    let assert .Some(mapped) = image.GrayImage.from_raw(w, h, move colors)
+    defer mapped.release()
+    // Create an black and white image of expected output.
+    let assert .Some(bw) = image.GrayImage.from_raw(w, h, [if i % w <= w / 2 { 0u8 } else { 255u8 } for i in 0..w * h])
+    defer bw.release()
+    assert mapped.eq(bw)
+} }

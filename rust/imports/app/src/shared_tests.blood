@@ -1,0 +1,40 @@
+/// Objects of `back` are the same type in `front`, and each ends once.
+namespace imports_app
+
+test "an object of one crate for a function of another" {
+    provide { front.Rust, back.Rust } {
+        let watch = back.Watch.new()
+        defer { watch.release() }
+        let thing = watch.thing(21)
+        assert front.look(thing) == 42 && watch.ended() == 0
+        assert front.take(move thing) == 21 && front.watched(watch) == 1
+    }
+}
+
+test "an object that comes back" {
+    provide { front.Rust, back.Rust } {
+        let watch = back.Watch.new()
+        defer { watch.release() }
+        let thing = front.lend(watch.thing(1)) { mut thing => thing.rename(thing.id() + 1) }
+        assert thing.id() == 2 && watch.ended() == 0
+        thing.release()
+        assert watch.ended() == 1
+    }
+}
+
+test "a container ends its objects once" {
+    provide { front.Rust, back.Rust } {
+        let watch = back.Watch.new()
+        defer { watch.release() }
+        let shelf = front.Shelf.new<back.Thing>()
+        for id in 1u32..6 { shelf.put(watch.thing(id)) }
+        assert shelf.first() is .Some(thing) && thing.id() == 1
+        if shelf.pop() is .Some(last) { assert last.id() == 5; last.release() } else { assert false }
+        assert watch.ended() == 1
+        shelf.clear()
+        assert watch.ended() == 5
+        shelf.put(watch.thing(6))
+        shelf.release()
+        assert watch.ended() == 6
+    }
+}

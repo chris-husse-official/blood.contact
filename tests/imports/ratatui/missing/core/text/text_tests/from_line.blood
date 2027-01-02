@@ -1,0 +1,10 @@
+// missing: type.struct.borrowed.public
+namespace ratatui_tests.core.text
+
+test "ratatui_core::text::text::tests::from_line" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_line(ratatui.prelude.Line.from_str("The first line"))
+    defer text.release()
+    let line = ratatui.prelude.Line.from_str("The first line")
+    defer line.release()
+    assert text.lines.len() == 1 && text.lines[0].eq(line)
+} }

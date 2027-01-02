@@ -1,0 +1,15 @@
+// missing: impl_arg.iterator.lazy
+namespace jiff_tests
+
+test "signed_duration::tests::using_sum" { provide { jiff.Rust } {
+    let signed_durations: Vec<jiff.SignedDuration> = [
+        jiff.SignedDuration.new(12, 600_000_000),
+        jiff.SignedDuration.new(13, 400_000_000),
+    ]
+    // One `Sum` takes borrows, the other one values.
+    let sum1 = jiff.SignedDuration.sum_ref(signed_durations)
+    let sum2 = jiff.SignedDuration.sum(signed_durations)
+
+    assert sum1.eq(jiff.SignedDuration.new(26, 0))
+    assert sum2.eq(jiff.SignedDuration.new(26, 0))
+} }

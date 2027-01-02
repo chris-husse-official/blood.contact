@@ -1,0 +1,32 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::table::tests::test_table_with_selection_and_column_spans" { provide { ratatui.Rust } {
+    // The cells are the same in every case of Rust's.
+    let cases: Vec<(ratatui.widgets.HighlightSpacing, u16, u16, Option<u64>, Vec<str>)> = [
+        (.Always, 15, 1, .None, ["   ABCDEFGH 123", "               ", "               "]),
+        (.Always, 15, 1, .Some(0), [">>>ABCDEFGH 123", "               ", "               "]),
+        (.WhenSelected, 15, 1, .None, ["ABCDEFGHIJ 1234", "               ", "               "]),
+        (.WhenSelected, 15, 1, .Some(0), [">>>ABCDEFGH 123", "               ", "               "]),
+    ]
+    for (highlight_spacing, columns, spacing, selection, lines) in cases {
+        let cells: Vec<ratatui.widgets.Cell> = [
+            ratatui.widgets.Cell.new("ABCDEFGHIJK").column_span(2),
+            ratatui.widgets.Cell.new("12345678901"),
+            ratatui.widgets.Cell.new("XYZXYZXYZXY"),
+        ]
+        let table = ratatui.widgets.Table.default()
+            .rows([ratatui.widgets.Row.new(move cells)])
+            .highlight_spacing(highlight_spacing)
+            .highlight_symbol(">>>")
+            .column_spacing(spacing)
+        let area = ratatui.layout.Rect.new(0, 0, columns, 3)
+        let buf = ratatui.buffer.Buffer.empty(area)
+        defer buf.release()
+        let state = ratatui.widgets.TableState.default().with_selected(selection)
+        table.render(area, mut buf, mut state)
+        let expected = ratatui.buffer.Buffer.with_lines(lines)
+        defer expected.release()
+        assert buf.eq(expected)
+    }
+} }

@@ -1,0 +1,15 @@
+// missing: lifetime.impl_for_some
+namespace jiff_tests.fmt.temporal
+
+test "src/fmt/temporal/pieces.rs - fmt::temporal::pieces::Pieces<'n>::with_date (line 709)" { provide { jiff.Rust } {
+    let day = jiff.fmt.temporal.Pieces.from_date(jiff.civil.date(2025, 1, 3))
+    defer day.release()
+    assert day.to_string() == "2025-01-03"
+
+    // The date field is filled from another type of data.
+    let timestamp = jiff_tests.ok(jiff.Timestamp.from_second(1735930208))?
+    let instant = jiff.fmt.temporal.Pieces.from_timestamp(timestamp)
+    defer instant.release()
+    assert instant.date().eq(jiff.civil.date(2025, 1, 3))
+    assert instant.to_string() == "2025-01-03T18:50:08Z"
+} }

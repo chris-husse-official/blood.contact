@@ -1,0 +1,8 @@
+// missing: impl_arg.iterator.bound
+namespace url_tests
+
+test "src/lib.rs - Url::parse_with_params (line 350)" { provide { url.Rust } {
+    let u = url.Url.parse_with_params("https://example.net?dont=clobberme", [("lang", "rust"), ("browser", "servo")])?
+    defer u.release()
+    assert "https://example.net/?dont=clobberme&lang=rust&browser=servo" == u.as_str()
+} }

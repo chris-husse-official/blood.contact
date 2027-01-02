@@ -1,0 +1,19 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+// The impl is `From<&[T]>` with `T: Into<Span<'a>>`.
+test "ratatui_core::text::line::tests::from_slice_of_strs" { provide { ratatui.Rust } {
+    let slice = ["Hello", "world!", "Extra"]
+    let line = ratatui.prelude.Line.from_slice(slice[0..2])
+    defer line.release()
+    let line2 = ratatui.prelude.Line.from_slice(slice[1..3])
+    defer line2.release()
+    let hello = ratatui.prelude.Span.from("Hello")
+    defer hello.release()
+    let world = ratatui.prelude.Span.from("world!")
+    defer world.release()
+    let extra = ratatui.prelude.Span.from("Extra")
+    defer extra.release()
+    assert line.spans.len() == 2 && line.spans[0].eq(hello) && line.spans[1].eq(world)
+    assert line2.spans.len() == 2 && line2.spans[0].eq(world) && line2.spans[1].eq(extra)
+} }

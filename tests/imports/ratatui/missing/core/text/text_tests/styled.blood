@@ -1,0 +1,14 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+// Rust sets the public field `style` of the text. `style` does the same.
+test "ratatui_core::text::text::tests::styled" { provide { ratatui.Rust } {
+    let style = ratatui.prelude.Style.new().yellow().italic()
+    let styled_text = ratatui.prelude.Text.styled("The first line\nThe second line", style)
+    defer styled_text.release()
+
+    let text = ratatui.prelude.Text.raw("The first line\nThe second line").style(style)
+    defer text.release()
+
+    assert styled_text.eq(text)
+} }

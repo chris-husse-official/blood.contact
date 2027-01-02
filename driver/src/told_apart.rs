@@ -12,6 +12,9 @@
 //! type when it asks is refused as before.
 
 use crate::erased;
+use crate::import::{self, Culprit};
+use crate::makers;
+use crate::reasons;
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::DefId;
 use rustc_middle::mir::mono::MonoItem;
@@ -53,8 +56,32 @@ pub fn resolve<'tcx>(tcx: TyCtxt<'tcx>, key: Key<'tcx>) -> Result<Option<Instanc
     (rustc_interface::DEFAULT_QUERY_PROVIDERS.queries.resolve_instance_raw)(tcx, key)
 }
 
-/// Reports each function that asks. Nothing else but the intrinsic `type_id` can tell.
+/// Reports each function that asks.
 pub fn check(tcx: TyCtxt<'_>) {
+    for (instance, what) in all_that_ask(tcx) {
+        tcx.dcx().span_err(tcx.def_span(instance.def_id()), what);
+    }
+}
+
+/// The same for an import, with the wrappers that lead to each.
+pub fn find<'tcx>(tcx: TyCtxt<'tcx>) -> Vec<Culprit> {
+    let asking = all_that_ask(tcx);
+    if asking.is_empty() {
+        return Vec::new();
+    }
+    let calls = makers::calls(tcx);
+    let culprit = |(instance, what): (Instance<'tcx>, String)| Culprit {
+        wrappers: calls.wrappers_to(tcx, instance),
+        types: import::types_in(tcx, instance.args),
+        what,
+        reason: reasons::ASKS_FOR_THE_TYPE,
+    };
+    asking.into_iter().map(culprit).collect()
+}
+
+/// Each function that asks, with what to say about it. Nothing else but the intrinsic `type_id` can tell.
+fn all_that_ask(tcx: TyCtxt<'_>) -> Vec<(Instance<'_>, String)> {
+    let mut found = Vec::new();
     let mut look = Look { tcx, seen: HashSet::new(), asks: false };
     for item in tcx.collect_and_partition_mono_items(()).codegen_units.iter().flat_map(|unit| unit.items()) {
         let MonoItem::Fn(instance) = *item.0 else { continue };
@@ -70,9 +97,10 @@ pub fn check(tcx: TyCtxt<'_>) {
                  to Rust: it would take one for another. Remove what calls it, a function with a bound like \
                  `T: 'static` or a type that keeps values by their types, or give it a type of Rust"
             );
-            tcx.dcx().span_err(tcx.def_span(instance.def_id()), message);
+            found.push((instance, message));
         }
     }
+    found
 }
 
 fn has_value<'tcx>(tcx: TyCtxt<'tcx>, args: GenericArgsRef<'tcx>) -> bool {

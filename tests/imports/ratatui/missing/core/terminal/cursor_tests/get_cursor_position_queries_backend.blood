@@ -1,0 +1,12 @@
+// missing: generics.rust_type
+namespace ratatui_tests.core.terminal
+
+test "ratatui_core::terminal::cursor::tests::get_cursor_position_queries_backend" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(10, 5)
+    let terminal = ratatui.Terminal.new(move backend)?
+    defer terminal.release()
+    let changed = terminal.backend_mut()
+    changed.set_cursor_position(ratatui.layout.Position { x: 7, y: 2 })?
+    changed.release()
+    assert terminal.get_cursor_position()? == ratatui.layout.Position { x: 7, y: 2 }
+} }

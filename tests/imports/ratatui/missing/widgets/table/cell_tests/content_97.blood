@@ -1,0 +1,10 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets.table
+
+// Differs: `add_span` for each element stands for `Line::from(vec![..])`.
+test "ratatui-widgets/src/table/cell.rs - table::cell::Cell<'a>::content (line 97)" { provide { ratatui.Rust } {
+    ratatui.widgets.Cell.default().content("simple string").release()
+    ratatui.widgets.Cell.default().content(ratatui.prelude.Span.from("span")).release()
+    ratatui.widgets.Cell.default().content(ratatui.prelude.Line.default().add_span(ratatui.prelude.Span.raw("a vec of ")).add_span(ratatui.prelude.Span.from("spans").bold())).release()
+    ratatui.widgets.Cell.default().content(ratatui.prelude.Text.from_str("a text")).release()
+} }

@@ -1,0 +1,24 @@
+// missing: closure.in_type.generic
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/canvas.rs - canvas::Canvas<'a,F>::marker (line 824)" { provide { ratatui.Rust } {
+    ratatui.widgets.canvas.Canvas.default()
+        .marker(.Braille)
+        .paint({ mut ctx => })
+        .release()
+
+    ratatui.widgets.canvas.Canvas.default()
+        .marker(.HalfBlock)
+        .paint({ mut ctx => })
+        .release()
+
+    ratatui.widgets.canvas.Canvas.default()
+        .marker(.Dot)
+        .paint({ mut ctx => })
+        .release()
+
+    ratatui.widgets.canvas.Canvas.default()
+        .marker(.Block)
+        .paint({ mut ctx => })
+        .release()
+} }

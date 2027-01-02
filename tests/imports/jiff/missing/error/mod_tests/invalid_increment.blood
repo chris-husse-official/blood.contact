@@ -1,0 +1,10 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.error
+
+test "src/error/mod.rs - error::Error::is_invalid_parameter (line 132)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().seconds(44)
+    let result = span.round(jiff.SpanRound.new().smallest(.Second).increment(45))
+    // Rounding increments for seconds must divide evenly into `60`.
+    // But `45` does not. Thus, this is a "configuration" error.
+    assert mod_is_invalid_parameter(move result)?
+} }

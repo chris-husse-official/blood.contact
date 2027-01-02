@@ -1,0 +1,70 @@
+namespace ratatui_tests.widgets
+
+/// Rust's `Modifier::BOLD` and the other constants, by their names.
+pub fn list_modifier(name: str) -> ratatui.prelude.Modifier needs { ratatui.Rust, std.test.Asserts } {
+    let assert .Some(modifier) = ratatui.prelude.Modifier.from_name(name)
+    modifier
+}
+
+/// The number of columns that a text takes.
+priv fn list_width(text: str) -> u16 needs { ratatui.Rust } {
+    let line = ratatui.prelude.Line.from_str(text)
+    defer line.release()
+    line.width().to_u16()
+}
+
+/// Rust's `Buffer::with_lines` for texts without a style, made in the same way.
+pub fn list_lines(lines: [str]) -> ratatui.buffer.Buffer needs { ratatui.Rust } {
+    let width = 0u16
+    for text in lines {
+        let wide = list_width(text)
+        if wide > width { width = wide }
+    }
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, width, lines.len().to_u16()))
+    for y in 0..lines.len() {
+        let line = ratatui.prelude.Line.from_str(lines[y])
+        let _ = buffer.set_line(0, y.to_u16(), line, width)
+        line.release()
+    }
+    buffer
+}
+
+/// Rust's `Buffer::with_lines` for lines of one text with a style each.
+pub fn list_styled(rows: [(str, ratatui.prelude.Style)]) -> ratatui.buffer.Buffer needs { ratatui.Rust } {
+    let width = 0u16
+    for y in 0..rows.len() {
+        let wide = list_width(rows[y].0)
+        if wide > width { width = wide }
+    }
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, width, rows.len().to_u16()))
+    for y in 0..rows.len() {
+        let _ = buffer.set_stringn(0, y.to_u16(), rows[y].0, width.to_u64(), rows[y].1)
+    }
+    buffer
+}
+
+/// Rust's `Buffer::with_lines` for lines of two texts with a style each. The second can be empty.
+pub fn list_pairs(rows: [(str, ratatui.prelude.Style, str, ratatui.prelude.Style)]) -> ratatui.buffer.Buffer needs { ratatui.Rust } {
+    let width = 0u16
+    for y in 0..rows.len() {
+        let wide = list_width(rows[y].0) + list_width(rows[y].2)
+        if wide > width { width = wide }
+    }
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, width, rows.len().to_u16()))
+    for y in 0..rows.len() {
+        let (x, _) = buffer.set_stringn(0, y.to_u16(), rows[y].0, width.to_u64(), rows[y].1)
+        let _ = buffer.set_stringn(x, y.to_u16(), rows[y].2, (width - x).to_u64(), rows[y].3)
+    }
+    buffer
+}
+
+// Differs: `List::default()` for `List::new` without items, which is the same value. The method `style_` for the field `style`. `Modifier::BOLD` is `list_modifier("BOLD")`, the others the same.
+test "ratatui_widgets::list::tests::can_be_stylized" { provide { ratatui.Rust } {
+    let list = ratatui.widgets.List.default().black().on_white().bold().not_dim()
+    defer list.release()
+    assert list.style_().eq(ratatui.prelude.Style.default()
+        .fg(.Black)
+        .bg(.White)
+        .add_modifier(list_modifier("BOLD"))
+        .remove_modifier(list_modifier("DIM")))
+} }

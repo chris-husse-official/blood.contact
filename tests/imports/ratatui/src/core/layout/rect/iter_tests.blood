@@ -1,0 +1,170 @@
+namespace ratatui_tests.core.layout.rect
+
+test "ratatui_core::layout::rect::iter::tests::rows" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 2, 3)
+    let rows = ratatui.layout.Rows.new(rect)
+    defer rows.release()
+    assert rows.size_hint() == (3, .Some(3))
+    assert rows.next() == .Some(ratatui.layout.Rect.new(0, 0, 2, 1))
+    assert rows.size_hint() == (2, .Some(2))
+    assert rows.next() == .Some(ratatui.layout.Rect.new(0, 1, 2, 1))
+    assert rows.size_hint() == (1, .Some(1))
+    assert rows.next() == .Some(ratatui.layout.Rect.new(0, 2, 2, 1))
+    assert rows.size_hint() == (0, .Some(0))
+    assert rows.next() is .None
+    assert rows.size_hint() == (0, .Some(0))
+    assert rows.next_back() is .None
+    assert rows.size_hint() == (0, .Some(0))
+} }
+
+test "ratatui_core::layout::rect::iter::tests::rows_back" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 2, 3)
+    let rows = ratatui.layout.Rows.new(rect)
+    defer rows.release()
+    assert rows.size_hint() == (3, .Some(3))
+    assert rows.next_back() == .Some(ratatui.layout.Rect.new(0, 2, 2, 1))
+    assert rows.size_hint() == (2, .Some(2))
+    assert rows.next_back() == .Some(ratatui.layout.Rect.new(0, 1, 2, 1))
+    assert rows.size_hint() == (1, .Some(1))
+    assert rows.next_back() == .Some(ratatui.layout.Rect.new(0, 0, 2, 1))
+    assert rows.size_hint() == (0, .Some(0))
+    assert rows.next_back() is .None
+    assert rows.size_hint() == (0, .Some(0))
+    assert rows.next() is .None
+    assert rows.size_hint() == (0, .Some(0))
+} }
+
+test "ratatui_core::layout::rect::iter::tests::rows_meet_in_the_middle" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 2, 4)
+    let rows = ratatui.layout.Rows.new(rect)
+    defer rows.release()
+    assert rows.size_hint() == (4, .Some(4))
+    assert rows.next() == .Some(ratatui.layout.Rect.new(0, 0, 2, 1))
+    assert rows.size_hint() == (3, .Some(3))
+    assert rows.next_back() == .Some(ratatui.layout.Rect.new(0, 3, 2, 1))
+    assert rows.size_hint() == (2, .Some(2))
+    assert rows.next() == .Some(ratatui.layout.Rect.new(0, 1, 2, 1))
+    assert rows.size_hint() == (1, .Some(1))
+    assert rows.next_back() == .Some(ratatui.layout.Rect.new(0, 2, 2, 1))
+    assert rows.size_hint() == (0, .Some(0))
+    assert rows.next() is .None
+    assert rows.size_hint() == (0, .Some(0))
+    assert rows.next_back() is .None
+    assert rows.size_hint() == (0, .Some(0))
+} }
+
+test "ratatui_core::layout::rect::iter::tests::columns" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 3, 2)
+    let columns = ratatui.layout.Columns.new(rect)
+    defer columns.release()
+    assert columns.size_hint() == (3, .Some(3))
+    assert columns.next() == .Some(ratatui.layout.Rect.new(0, 0, 1, 2))
+    assert columns.size_hint() == (2, .Some(2))
+    assert columns.next() == .Some(ratatui.layout.Rect.new(1, 0, 1, 2))
+    assert columns.size_hint() == (1, .Some(1))
+    assert columns.next() == .Some(ratatui.layout.Rect.new(2, 0, 1, 2))
+    assert columns.size_hint() == (0, .Some(0))
+    assert columns.next() is .None
+    assert columns.size_hint() == (0, .Some(0))
+    assert columns.next_back() is .None
+    assert columns.size_hint() == (0, .Some(0))
+} }
+
+test "ratatui_core::layout::rect::iter::tests::columns_back" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 3, 2)
+    let columns = ratatui.layout.Columns.new(rect)
+    defer columns.release()
+    assert columns.size_hint() == (3, .Some(3))
+    assert columns.next_back() == .Some(ratatui.layout.Rect.new(2, 0, 1, 2))
+    assert columns.size_hint() == (2, .Some(2))
+    assert columns.next_back() == .Some(ratatui.layout.Rect.new(1, 0, 1, 2))
+    assert columns.size_hint() == (1, .Some(1))
+    assert columns.next_back() == .Some(ratatui.layout.Rect.new(0, 0, 1, 2))
+    assert columns.size_hint() == (0, .Some(0))
+    assert columns.next_back() is .None
+    assert columns.size_hint() == (0, .Some(0))
+    assert columns.next() is .None
+    assert columns.size_hint() == (0, .Some(0))
+} }
+
+test "ratatui_core::layout::rect::iter::tests::columns_meet_in_the_middle" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 4, 2)
+    let columns = ratatui.layout.Columns.new(rect)
+    defer columns.release()
+    assert columns.size_hint() == (4, .Some(4))
+    assert columns.next() == .Some(ratatui.layout.Rect.new(0, 0, 1, 2))
+    assert columns.size_hint() == (3, .Some(3))
+    assert columns.next_back() == .Some(ratatui.layout.Rect.new(3, 0, 1, 2))
+    assert columns.size_hint() == (2, .Some(2))
+    assert columns.next() == .Some(ratatui.layout.Rect.new(1, 0, 1, 2))
+    assert columns.size_hint() == (1, .Some(1))
+    assert columns.next_back() == .Some(ratatui.layout.Rect.new(2, 0, 1, 2))
+    assert columns.size_hint() == (0, .Some(0))
+    assert columns.next() is .None
+    assert columns.size_hint() == (0, .Some(0))
+    assert columns.next_back() is .None
+    assert columns.size_hint() == (0, .Some(0))
+} }
+
+// Differs: `nth(n)` stands for `skip(n)` and its first `next()`.
+test "ratatui_core::layout::rect::iter::tests::columns_max" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, std.u16.MAX, 1)
+    let columns = ratatui.layout.Columns.new(rect)
+    defer columns.release()
+    assert columns.nth((std.u16.MAX - 1).to_u64()) == .Some(ratatui.layout.Rect.new(std.u16.MAX - 1, 0, 1, 1))
+    assert columns.next() is .None
+} }
+
+// Differs: `nth_back(n)` stands for `rev().skip(n)` and its first `next()`, and `next_back()` for the other ones.
+test "ratatui_core::layout::rect::iter::tests::columns_min" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, std.u16.MAX, 1)
+    let columns = ratatui.layout.Columns.new(rect)
+    defer columns.release()
+    assert columns.nth_back((std.u16.MAX - 1).to_u64()) == .Some(ratatui.layout.Rect.new(0, 0, 1, 1))
+    assert columns.next_back() is .None
+    assert columns.next_back() is .None
+} }
+
+test "ratatui_core::layout::rect::iter::tests::positions" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 2, 2)
+    let positions = ratatui.layout.Positions.new(rect)
+    defer positions.release()
+    assert positions.size_hint() == (4, .Some(4))
+    assert positions.next() == .Some(ratatui.layout.Position.new(0, 0))
+    assert positions.size_hint() == (3, .Some(3))
+    assert positions.next() == .Some(ratatui.layout.Position.new(1, 0))
+    assert positions.size_hint() == (2, .Some(2))
+    assert positions.next() == .Some(ratatui.layout.Position.new(0, 1))
+    assert positions.size_hint() == (1, .Some(1))
+    assert positions.next() == .Some(ratatui.layout.Position.new(1, 1))
+    assert positions.size_hint() == (0, .Some(0))
+    assert positions.next() is .None
+    assert positions.size_hint() == (0, .Some(0))
+} }
+
+test "ratatui_core::layout::rect::iter::tests::positions_zero_width" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 0, 1)
+    let positions = ratatui.layout.Positions.new(rect)
+    defer positions.release()
+    assert positions.size_hint() == (0, .Some(0))
+    assert positions.next() is .None
+    assert positions.size_hint() == (0, .Some(0))
+} }
+
+test "ratatui_core::layout::rect::iter::tests::positions_zero_height" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 1, 0)
+    let positions = ratatui.layout.Positions.new(rect)
+    defer positions.release()
+    assert positions.size_hint() == (0, .Some(0))
+    assert positions.next() is .None
+    assert positions.size_hint() == (0, .Some(0))
+} }
+
+test "ratatui_core::layout::rect::iter::tests::positions_zero_by_zero" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(0, 0, 0, 0)
+    let positions = ratatui.layout.Positions.new(rect)
+    defer positions.release()
+    assert positions.size_hint() == (0, .Some(0))
+    assert positions.next() is .None
+    assert positions.size_hint() == (0, .Some(0))
+} }

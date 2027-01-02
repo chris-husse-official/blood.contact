@@ -1,0 +1,6 @@
+Package { name: "ratatui_tests", src: "src", ffi: Ffi { rust: Rust { crates: [
+    Crate { name: "ratatui", version: "=0.30.2" },
+    Crate { name: "strum", version: "=0.28.0" },
+    Crate { name: "time", version: "=0.3.55" },
+    Crate { name: "unicode-width", version: "=0.2.2" },
+] } } }

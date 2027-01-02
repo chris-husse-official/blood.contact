@@ -1,0 +1,15 @@
+// missing: generics.bound.own_trait.implemented
+namespace url_tests.tests
+
+test "tests/unit.rs - test_form_urlencoded" { provide { url.Rust } {
+    let pairs: Vec<(str, str)> = [("foo", "é&"), ("bar", ""), ("foo", "#")]
+    let serializer = url.form_urlencoded.Serializer.new("")
+    defer serializer.release()
+    serializer.extend_pairs(pairs).release()
+    let encoded = serializer.finish()
+    assert encoded == "foo=%C3%A9%26&bar=&foo=%23"
+    let found: Vec<(str, str)> = []
+    let parse = url.form_urlencoded.parse(std.bytes.of_str(encoded).view_of())
+    while parse.next() is .Some(pair) { found.push(pair) }
+    assert found == pairs
+} }

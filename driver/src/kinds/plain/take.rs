@@ -4,6 +4,7 @@
 use crate::borrows;
 use crate::kinds::data::{Passed, take as data_take};
 use crate::kinds::rows::take::STAYS_IN_RUST;
+use crate::reasons;
 use crate::subset::{Collector, Field, Plain, PlainKind, Refusal, STAYS, Shape, Variant};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{AdtDef, GenericArgsRef, Ty, TyCtxt};
@@ -23,7 +24,7 @@ pub fn data<'tcx>(
     let tcx = c.tcx;
     // What has a lifetime holds a borrow somewhere, and that is no data.
     let has_lifetime = !borrows::lifetimes(tcx, ty).is_empty();
-    if has_lifetime || adt.has_dtor(tcx) || adt.is_variant_list_non_exhaustive() {
+    if has_lifetime || adt.has_dtor(tcx) || adt.is_variant_list_non_exhaustive() && !c.has_all_variants(adt) {
         return None;
     }
     let (name, path) = match c.exposed_as(ty) {
@@ -52,6 +53,21 @@ pub fn data<'tcx>(
     }
     let kind = if adt.is_enum() { PlainKind::Enum(name) } else { PlainKind::Struct(name) };
     Some(Shape::Plain(Plain { kind, variants }))
+}
+
+impl<'tcx> Collector<'_, 'tcx> {
+    /// Whether Blood may know the variants of an enum that may get more: an import is built for the one version that it
+    /// names, and a new one is a new library. But a value must not be one that only the standard library can name.
+    pub fn has_all_variants(&self, adt: AdtDef<'tcx>) -> bool {
+        reasons::is_import() && !self.has_unstable_variants(adt)
+    }
+
+    /// `ErrorKind` has some that only the standard library can name, and Blood would have no answer for a value that is one.
+    /// Whoever writes a bridge can turn their features on.
+    pub fn has_unstable_variants(&self, adt: AdtDef<'tcx>) -> bool {
+        let is_unstable = |of| self.tcx.lookup_stability(of).is_some_and(|stability| stability.is_unstable());
+        adt.variants().iter().any(|variant| is_unstable(variant.def_id))
+    }
 }
 
 /// `core::ops::Bound`, where a range starts or ends. The compiler has no name of its own for it, but for the trait that
@@ -114,11 +130,11 @@ pub fn lent_result<'tcx>(
     to: &Shape,
 ) -> Result<Shape, Refusal<'tcx>> {
     if to.holds_element() {
-        Err(Refusal::of(ty, STAYS_IN_RUST))
+        Err(Refusal::of(ty, reasons::advised(STAYS_IN_RUST)))
     } else if to.has_value() {
-        Err(Refusal::of(ty, crate::kinds::serde::take::LENT))
+        Err(Refusal::of(ty, reasons::advised(crate::kinds::serde::take::LENT)))
     } else if to.owns_buffer() {
-        Err(Refusal::of(ty, STAYS))
+        Err(Refusal::of(ty, reasons::advised(STAYS)))
     } else {
         copied(c, ty, of)
     }
@@ -130,7 +146,7 @@ pub fn copied<'tcx>(c: &Collector<'_, 'tcx>, ty: Ty<'tcx>, of: Ty<'tcx>) -> Resu
     if copied.lent_mut().is_some() || copied.opaque().is_some_and(|o| o.drop_symbol.is_some()) {
         return Err(Refusal::of(
             ty,
-            "holds an object or a `&mut` that stays in Rust: return a `&` of the object",
+            reasons::advised("holds an object or a `&mut` that stays in Rust: return a `&` of the object"),
         ));
     }
     Ok(Shape::Copied(Box::new(copied)))

@@ -1,0 +1,12 @@
+// missing: trait.for_std_type
+namespace jiff_tests.civil
+
+test "src/civil/date.rs - civil::date::Date::duration_until (line 1755)" { provide { jiff.Rust } {
+    let d1 = jiff.civil.date(2024, 7, 1)
+    let d2 = jiff.civil.date(2024, 8, 1)
+    let duration = jiff_tests.ok(d1.duration_until(d2).try_into_duration())?
+    assert duration == std.time.seconds(31 * 24 * 60 * 60)
+
+    // Note that unsigned durations cannot represent all possible differences! If the duration would be negative, then the conversion fails:
+    assert jiff_tests.err(d2.duration_until(d1).try_into_duration())?.len() > 0
+} }

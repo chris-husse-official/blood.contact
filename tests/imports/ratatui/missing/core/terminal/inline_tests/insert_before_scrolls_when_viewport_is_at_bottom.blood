@@ -1,0 +1,46 @@
+// missing: generics.rust_type
+namespace ratatui_tests.core.terminal
+
+// Differs: the private `viewport_area` is read with `get_frame().area()`.
+// Differs: `assert_buffer` with the lines as a buffer, which is all that `assert_buffer_lines` does.
+test "ratatui_core::terminal::inline::tests::no_scrolling_regions::insert_before_scrolls_when_viewport_is_at_bottom" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.with_lines([
+        "0000000000",
+        "1111111111",
+        "2222222222",
+        "3333333333",
+        "4444444444",
+        "5555555555",
+        "6666666666",
+        "7777777777",
+        "8888888888",
+        "9999999999",
+    ])
+    backend.set_cursor_position(ratatui.layout.Position { x: 0, y: 6 })?
+    let terminal = ratatui.Terminal.with_options(move backend, ratatui.TerminalOptions { viewport: .Inline(4) })?
+    defer terminal.release()
+
+    terminal.insert_before(2) { mut buf =>
+        buf.set_string(0, 0, "INSERTED1", ratatui.prelude.Style.default())
+        buf.set_string(0, 1, "INSERTED2", ratatui.prelude.Style.default())
+    }?
+
+    let viewport_area_frame = terminal.get_frame()
+    let viewport_area = viewport_area_frame.area()
+    viewport_area_frame.release()
+    assert viewport_area == ratatui.layout.Rect.new(0, 6, 10, 4)
+    let expected = ratatui_tests.term_lines([
+        "2222222222",
+        "3333333333",
+        "4444444444",
+        "5555555555",
+        "INSERTED1 ",
+        "INSERTED2 ",
+        "          ",
+        "          ",
+        "          ",
+        "          ",
+    ])
+    defer expected.release()
+    terminal.backend().assert_buffer(expected)
+} }

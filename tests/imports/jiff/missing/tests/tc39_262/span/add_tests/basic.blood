@@ -1,0 +1,27 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/add/basic.js
+// Differs: `SpanArithmetic.from_span(x).days_are_24_hours()` for `(x, SpanRelativeTo::days_are_24_hours())`.
+test "tests/lib.rs - tc39_262::span::add::basic" { provide { jiff.Rust } {
+    let sp = jiff_tests.span().days(1).minutes(5)
+    let result = jiff_tests.ok(sp.checked_add(jiff.SpanArithmetic.from_span(jiff_tests.span().days(2).minutes(5)).days_are_24_hours()))?
+    assert result.eq(jiff_tests.span().days(3).minutes(10).fieldwise())
+    let result = jiff_tests.ok(sp.checked_add(jiff.SpanArithmetic.from_span(jiff_tests.span().hours(12).seconds(30)).days_are_24_hours()))?
+    assert result.eq(jiff_tests.span().days(1).hours(12).minutes(5).seconds(30).fieldwise())
+    let sp = jiff_tests.span().days(3).minutes(10)
+    let result = jiff_tests.ok(sp.checked_add(jiff.SpanArithmetic.from_span(jiff_tests.span().days(2).minutes(5).neg()).days_are_24_hours()))?
+    assert result.eq(jiff_tests.span().days(1).minutes(5).fieldwise())
+    let sp = jiff_tests.span().days(1).hours(12).minutes(5).seconds(30)
+    let result = jiff_tests.ok(sp.checked_add(jiff.SpanArithmetic.from_span(jiff_tests.span().hours(12).seconds(30).neg()).days_are_24_hours()))?
+    assert result.eq(jiff_tests.span().days(1).minutes(5).fieldwise())
+    let sp = jiff_tests.ok(jiff.Span.from_str("P50DT50H50M50.500500500S"))?
+    let result = jiff_tests.ok(sp.checked_add(jiff.SpanArithmetic.from_span(sp).days_are_24_hours()))?
+    assert result.eq(jiff_tests.span().days(104).hours(5).minutes(41).seconds(41).milliseconds(1).microseconds(1).fieldwise())
+    let sp = jiff_tests.span().hours(1).seconds(60).neg()
+    let result = jiff_tests.ok(sp.checked_add(jiff.SpanArithmetic.from_span(jiff_tests.span().minutes(122))))?
+    assert result.eq(jiff_tests.span().hours(1).minutes(1).fieldwise())
+    let sp = jiff_tests.span().hours(1).seconds(3721).neg()
+    let result = jiff_tests.ok(sp.checked_add(jiff.SpanArithmetic.from_span(jiff_tests.span().minutes(61).nanoseconds(3722000000001))))?
+    assert result.eq(jiff_tests.span().minutes(1).seconds(1).nanoseconds(1).fieldwise())
+} }

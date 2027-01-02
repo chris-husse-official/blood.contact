@@ -1,0 +1,20 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` and `drawn_line` stand for `Buffer::with_lines`; `to_span` of a line stands for a text as a `Span`.
+test "ratatui_widgets::block::tests::title_style_overrides_block_title_style" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Line.from_str("test")
+    defer text.release()
+    for alignment in [ratatui.layout.HorizontalAlignment.Left, .Center, .Right] {
+        let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 4, 1))
+        defer buffer.release()
+        ratatui.widgets.Block.new()
+            .title_alignment(alignment)
+            .title_style(ratatui.prelude.Style.new().green().on_red())
+            .title(ratatui.prelude.Line.from_span(text.to_span().yellow()))
+            .render(buffer.area(), mut buffer)
+        let expected = drawn_line(ratatui.prelude.Line.from_span(text.to_span().yellow().on_red()))
+        defer expected.release()
+        assert buffer.eq(expected)
+    }
+} }

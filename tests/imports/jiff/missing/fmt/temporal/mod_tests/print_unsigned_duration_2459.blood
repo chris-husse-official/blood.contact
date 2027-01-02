@@ -1,0 +1,11 @@
+// missing: impl_arg.read_write
+namespace jiff_tests.fmt.temporal
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::SpanPrinter::print_unsigned_duration (line 2459)" { provide { jiff.Rust } {
+    let printer = jiff.fmt.temporal.SpanPrinter.new()
+    defer printer.release()
+    let dur = std.time.Duration { ns: 86525123000789 }
+    let buf = ""
+    jiff_tests.ok(printer.print_unsigned_duration(dur, mut buf))?
+    assert buf == "PT24H2M5.123000789S"
+} }

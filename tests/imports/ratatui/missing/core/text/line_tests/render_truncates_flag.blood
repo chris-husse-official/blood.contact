@@ -1,0 +1,23 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.core.text
+
+// Differs: `line_buffer` stands for `Buffer::with_lines`.
+test "ratatui_core::text::line::tests::widget::render_truncates_flag" { provide { ratatui.Rust } {
+    for (buf_width, expected) in [
+        (1u16, " "),
+        (2u16, "🇺🇸"),
+        (3u16, "🇺🇸1"),
+        (4u16, "🇺🇸12"),
+        (5u16, "🇺🇸123"),
+        (6u16, "🇺🇸1234"),
+        (7u16, "🇺🇸1234 "),
+    ] {
+        let line = ratatui.prelude.Line.from_str("🇺🇸1234")
+        let buf = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, buf_width, 1))
+        defer buf.release()
+        line.render(buf.area(), mut buf)
+        let wanted = line_buffer([expected])
+        defer wanted.release()
+        assert buf.eq(wanted)
+    }
+} }

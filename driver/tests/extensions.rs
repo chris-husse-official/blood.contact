@@ -159,6 +159,18 @@ fn a_trait_with_parameters() {
     assert_eq!(by_text["borrows"], Json::parse(r#"[[{"param": 0}]]"#));
 }
 
+/// A trait of the crate's own that every type has with itself as the parameter says nothing of one type, and takes no
+/// name from what does.
+#[test]
+fn a_trait_that_every_type_has_with_itself() {
+    let all = "pub trait Turns<T> { fn turn(self) -> T; } impl<T> Turns<T> for T { fn turn(self) -> T { self } } pub struct Dog<A>(A);";
+    let mark = "#[blood::expose(traits = [Turns])] pub type Pet = Dog<u8>;";
+    let view = view(&format!("{all} impl Turns<u8> for Dog<u8> {{ fn turn(self) -> u8 {{ self.0 }} }} {mark}"));
+    assert_eq!(names(&view), ["Pet::turn"]);
+    assert_eq!(view["functions"].find("name", "turn")["result"]["kind"].str(), "u8");
+    refused(&format!("{all} {mark}"), &["`Pet` does not implement `Turns`"]);
+}
+
 /// What is for two borrows goes before what takes the values, and what cannot cross makes room for what can.
 #[test]
 fn a_trait_for_borrows() {
@@ -423,6 +435,21 @@ fn variants_that_cannot_cross() {
     assert!(growing.contains("may get more fields in `One`"), "{growing}");
     let odd = why("#[blood::expose] pub type Odd<T> = upstream::Odd<T>;", "Odd::variant");
     assert!(odd.contains("data of any size"), "{odd}");
+}
+
+/// A crate that turns on the features of the variants that are not stable can name them all.
+#[test]
+fn variants_that_are_not_stable() {
+    let view = view(
+        "#![feature(io_error_more, io_error_inprogress, io_error_uncategorized)]
+         #[blood::expose] pub use std::io::ErrorKind;",
+    );
+    let variant = view["functions"].find("name", "variant");
+    assert_eq!(variant["owner"].str(), "ErrorKind");
+    let variants = variant["result"]["variants"].list();
+    for name in ["NotFound", "FilesystemLoop", "InProgress"] {
+        assert!(variants.iter().any(|v| v["name"].str() == name), "no `{name}` in {variants:?}");
+    }
 }
 
 /// Another crate, for functions that the bridge can't mark where they are.

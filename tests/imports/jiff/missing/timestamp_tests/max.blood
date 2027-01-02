@@ -1,0 +1,7 @@
+// missing: const.associated
+namespace jiff_tests
+
+test "src/timestamp.rs - timestamp::Timestamp::MAX (line 345)" { provide { jiff.Rust } {
+    let dt = jiff.tz.Offset.MAX.to_datetime(jiff.Timestamp.MAX)
+    assert dt.eq(jiff.civil.date(9999, 12, 31).at(23, 59, 59, 999_999_999))
+} }

@@ -83,6 +83,12 @@ pub fn item_open(x: ItemOpen) -> ItemOpen {
     }
 }
 
+/// Longer than what Blood can count.
+#[cfg_attr(blood, blood::visible)]
+pub fn item_forever() -> std::time::Duration {
+    std::time::Duration::MAX
+}
+
 #[cfg_attr(blood, blood::expose(methods = [new, get, set]))]
 pub type ItemCell = std::cell::Cell<u8>;
 

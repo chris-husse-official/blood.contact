@@ -1,0 +1,16 @@
+// missing: type.struct.generic.public
+namespace image_tests.images
+
+test "images::flat::tests::image_buffer_conversion" { provide { image.Rust } {
+    let expected_layout = image.flat.SampleLayout { channels: 2, channel_stride: 1, width: 4, width_stride: 2, height: 2, height_stride: 8 }
+
+    let initial = image.GrayAlphaImage.new(expected_layout.width, expected_layout.height)
+    let buffer = initial.into_flat_samples()
+
+    assert buffer.layout == expected_layout
+
+    match buffer.try_into_buffer<image.LumaA<u8>>() {
+        .Ok(img) => img.release()
+        .Err((error, _)) => std.test.fail_msg("Expected buffer to be convertible but ${error.to_string()}")
+    }
+} }

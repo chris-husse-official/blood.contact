@@ -1,0 +1,42 @@
+// missing: closure.trap_inside
+namespace moka_tests.sync
+
+// Differs: `reconfigure_for_testing` is private. It stops the cache from doing its pending tasks by itself, which changes nothing here.
+test "sync::cache::tests::recover_from_panicking_eviction_listener" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // These hold actual and expected notifications.
+    let actual = moka_tests.notes_new<str>()
+    defer std.sync.Shared.release_mutex(move actual)
+    let expected: Vec<(str, str, moka.notification.RemovalCause)> = []
+
+    // Create a cache with an eviction listener that panics when it sees a value "panic now!".
+    let cache = moka.sync.Cache.builder<str, str>()
+        .name("My Sync Cache")
+        .eviction_listener_with_end(actual.share(), { move notes => std.sync.Shared.release_mutex(move notes) }, { notes, k, v, cause =>
+            if v == "panic now!" { std.test.fail_msg("Panic now!") }
+            moka_tests.notes_add(notes, k, v, cause)
+        })
+        .build()
+    defer cache.release()
+
+    // Insert an okay value.
+    cache.insert("alice", "a0")
+    cache.run_pending_tasks()
+
+    // Insert a value that will cause the eviction listener to panic.
+    cache.insert("alice", "panic now!")
+    expected.push(("alice", "a0", .Replaced))
+    cache.run_pending_tasks()
+
+    // Insert an okay value. This will replace the previous
+    // value "panic now!" so the eviction listener will panic.
+    cache.insert("alice", "a2")
+    cache.run_pending_tasks()
+    // No more removal notification should be sent.
+
+    // Invalidate the okay value.
+    cache.invalidate("alice")
+    cache.run_pending_tasks()
+
+    cache.run_pending_tasks()
+    moka_tests.notes_verify({ => cache.run_pending_tasks() }, actual, expected)
+} }

@@ -1,0 +1,14 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`; `Cell.from(std.text.Char('x'))` for `Cell::new("x")`.
+test "ratatui_widgets::sparkline::tests::it_does_not_panic_if_max_is_zero" { provide { ratatui.Rust } {
+    let widget = ratatui.widgets.Sparkline.default().data([0u64, 0, 0])
+    let area = ratatui.layout.Rect.new(0, 0, 6, 1)
+    let buffer = ratatui.buffer.Buffer.filled(area, ratatui.buffer.Cell.from(std.text.Char('x')))
+    defer buffer.release()
+    widget.render(area, mut buffer)
+    let expected = chart_lines(["   xxx"])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

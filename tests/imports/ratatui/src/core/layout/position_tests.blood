@@ -1,0 +1,44 @@
+namespace ratatui_tests.core.layout
+
+test "ratatui_core::layout::position::tests::new" { provide { ratatui.Rust } {
+    let position = ratatui.layout.Position.new(1, 2)
+
+    assert position == ratatui.layout.Position { x: 1, y: 2 }
+} }
+
+test "ratatui_core::layout::position::tests::from_tuple" { provide { ratatui.Rust } {
+    let position = ratatui.layout.Position.from_u16_u16((1, 2))
+
+    assert position == ratatui.layout.Position { x: 1, y: 2 }
+} }
+
+test "ratatui_core::layout::position::tests::from_rect" { provide { ratatui.Rust } {
+    let rect = ratatui.layout.Rect.new(1, 2, 3, 4)
+    let position = ratatui.layout.Position.from_rect(rect)
+
+    assert position == ratatui.layout.Position { x: 1, y: 2 }
+} }
+
+test "ratatui_core::layout::position::tests::to_string" { provide { ratatui.Rust } {
+    let position = ratatui.layout.Position.new(1, 2)
+    assert position.to_string() == "(1, 2)"
+} }
+
+test "ratatui_core::layout::position::tests::offset_moves_position" { provide { ratatui.Rust } {
+    let position = ratatui.layout.Position.new(2, 3).offset(ratatui.layout.Offset.new(5, 7))
+
+    assert position == ratatui.layout.Position.new(7, 10)
+} }
+
+// Differs: `Offset::MAX` and `Position::MAX` are made with `new`.
+test "ratatui_core::layout::position::tests::offset_clamps_to_bounds" { provide { ratatui.Rust } {
+    let position = ratatui.layout.Position.new(1, 1).offset(ratatui.layout.Offset.new(std.i32.MAX, std.i32.MAX))
+
+    assert position == ratatui.layout.Position.new(std.u16.MAX, std.u16.MAX)
+} }
+
+test "ratatui_core::layout::position::tests::add_and_subtract_offset" { provide { ratatui.Rust } {
+    let position = ratatui.layout.Position.new(10, 10).add(ratatui.layout.Offset.new(-3, 4)).sub(ratatui.layout.Offset.new(5, 20))
+
+    assert position == ratatui.layout.Position.new(2, 0)
+} }

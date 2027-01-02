@@ -1,0 +1,8 @@
+// missing: impl_arg.iterator.lazy
+namespace jiff_tests
+
+test "signed_duration::tests::using_sum_when_max_exceeds" { provide { std.test.TrapChild, std.os.Libc, jiff.Rust } {
+    let _ = jiff_tests.panicked({ =>
+        let _ = jiff.SignedDuration.sum_ref([jiff.SignedDuration.new(std.i64.MAX, 0), jiff.SignedDuration.new(0, 1_000_000_000)])
+    })?
+} }

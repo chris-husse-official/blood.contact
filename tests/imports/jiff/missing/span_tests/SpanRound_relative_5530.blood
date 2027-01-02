@@ -1,0 +1,9 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::SpanRound<'a>::relative (line 5530)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-03-10T00-05[America/New_York]"))?
+    defer zdt.release()
+    let round = jiff.SpanRound.new().largest(.Hour).relative(jiff.SpanRelativeTo.from(zdt))
+    assert jiff_tests.ok(jiff_tests.span().days(1).round(round))?.eq(jiff_tests.span().hours(23).fieldwise())
+} }

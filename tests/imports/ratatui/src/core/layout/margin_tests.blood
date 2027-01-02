@@ -1,0 +1,14 @@
+namespace ratatui_tests.core.layout
+
+test "ratatui_core::layout::margin::tests::margin_to_string" { provide { ratatui.Rust } {
+    assert ratatui.layout.Margin.new(1, 2).to_string() == "1x2"
+} }
+
+test "ratatui_core::layout::margin::tests::margin_new" { provide { ratatui.Rust } {
+    assert ratatui.layout.Margin.new(1, 2) == ratatui.layout.Margin { horizontal: 1, vertical: 2 }
+} }
+
+test "ratatui_core::layout::margin::tests::from_u16" { provide { ratatui.Rust } {
+    let m = ratatui.layout.Margin.from(5)
+    assert m == ratatui.layout.Margin { horizontal: 5, vertical: 5 }
+} }

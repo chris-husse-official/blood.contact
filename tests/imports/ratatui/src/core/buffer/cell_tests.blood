@@ -1,0 +1,65 @@
+/// From `ratatui-core/src/buffer/cell.rs`.
+namespace ratatui_tests.core.buffer
+
+// Differs: `Cell::new("x")` is `Cell::from('x')`.
+test "ratatui-core/src/buffer/cell.rs - buffer::cell::Cell::merge_symbol (line 125)" { provide { ratatui.Rust } {
+    let first = ratatui.buffer.Cell.from(std.text.Char('┘'))
+    defer first.release()
+    let exact = first.merge_symbol("┏", .Exact)
+    assert exact.symbol() == "╆"
+    exact.release()
+    let second = ratatui.buffer.Cell.from(std.text.Char('╭'))
+    defer second.release()
+    let fuzzy = second.merge_symbol("┘", .Fuzzy)
+    assert fuzzy.symbol() == "┼"
+    fuzzy.release()
+} }
+
+// Differs: `Cell::EMPTY` is `Cell::default()`.
+test "ratatui_core::buffer::cell::tests::set_symbol" { provide { ratatui.Rust } {
+    let cell = ratatui.buffer.Cell.default()
+    defer cell.release()
+    cell.set_symbol("あ").release() // Multi-byte character
+    assert cell.symbol() == "あ"
+    cell.set_symbol("👨‍👩‍👧‍👦").release() // Multiple code units combined with ZWJ
+    assert cell.symbol() == "👨‍👩‍👧‍👦"
+} }
+
+// Differs: `Cell::EMPTY` is `Cell::default()`.
+test "ratatui_core::buffer::cell::tests::set_char" { provide { ratatui.Rust } {
+    let cell = ratatui.buffer.Cell.default()
+    defer cell.release()
+    cell.set_char(std.text.Char('あ')).release() // Multi-byte character
+    assert cell.symbol() == "あ"
+} }
+
+// Differs: `Cell::EMPTY` is `Cell::default()`; the expected `Style` is made with its methods instead of its fields.
+test "ratatui_core::buffer::cell::tests::style" { provide { ratatui.Rust } {
+    let cell = ratatui.buffer.Cell.default()
+    defer cell.release()
+    assert cell.style().eq(ratatui.prelude.Style.new().fg(.Reset).bg(.Reset).underline_color(.Reset))
+} }
+
+test "ratatui_core::buffer::cell::tests::default" { provide { ratatui.Rust } {
+    let cell = ratatui.buffer.Cell.default()
+    defer cell.release()
+    assert cell.symbol() == " "
+} }
+
+// Differs: `Cell::new("x")` is `Cell::from('x')`.
+test "ratatui_core::buffer::cell::tests::cell_eq" { provide { ratatui.Rust } {
+    let cell1 = ratatui.buffer.Cell.from(std.text.Char('あ'))
+    defer cell1.release()
+    let cell2 = ratatui.buffer.Cell.from(std.text.Char('あ'))
+    defer cell2.release()
+    assert cell1.eq(cell2)
+} }
+
+// Differs: `Cell::new("x")` is `Cell::from('x')`.
+test "ratatui_core::buffer::cell::tests::cell_ne" { provide { ratatui.Rust } {
+    let cell1 = ratatui.buffer.Cell.from(std.text.Char('あ'))
+    defer cell1.release()
+    let cell2 = ratatui.buffer.Cell.from(std.text.Char('い'))
+    defer cell2.release()
+    assert !cell1.eq(cell2)
+} }

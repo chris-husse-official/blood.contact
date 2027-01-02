@@ -1,0 +1,19 @@
+// missing: impl_result.iterator.unnamed
+namespace ratatui_tests.core.text
+
+test "ratatui_core::text::text::tests::into_iter" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.from_str("The first line\nThe second line")
+    let iter = text.into_iter()
+    defer iter.release()
+    let blue = ratatui.prelude.Line.from_str("The first line")
+    defer blue.release()
+    let green = ratatui.prelude.Line.from_str("The second line")
+    defer green.release()
+    let assert .Some(first) = iter.next()
+    defer first.release()
+    assert first.eq(blue)
+    let assert .Some(second) = iter.next()
+    defer second.release()
+    assert second.eq(green)
+    assert iter.next() is .None
+} }

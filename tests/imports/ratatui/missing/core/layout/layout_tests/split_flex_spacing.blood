@@ -1,0 +1,23 @@
+// missing: type.std.rc.value
+namespace ratatui_tests.core.layout
+
+test "ratatui_core::layout::layout::tests::split::flex_spacing" { provide { ratatui.Rust } {
+    let cases: Vec<(Vec<(u16, u16)>, Vec<ratatui.layout.Constraint>, ratatui.layout.Flex, i16)> = [
+        ([(0, 20), (20, 20), (40, 20)], [.Length(20), .Length(20), .Length(20)], .Start, 0), // length_spacing
+        ([(0, 20), (22, 20), (44, 20)], [.Length(20), .Length(20), .Length(20)], .Start, 2), // length_spacing
+        ([(18, 20), (40, 20), (62, 20)], [.Length(20), .Length(20), .Length(20)], .Center, 2), // length_spacing
+        ([(36, 20), (58, 20), (80, 20)], [.Length(20), .Length(20), .Length(20)], .End, 2), // length_spacing
+        ([(0, 20), (22, 20), (44, 56)], [.Length(20), .Length(20), .Length(20)], .Legacy, 2), // length_spacing
+        ([(0, 20), (40, 20), (80, 20)], [.Length(20), .Length(20), .Length(20)], .SpaceBetween, 2), // length_spacing
+        ([(10, 20), (40, 20), (70, 20)], [.Length(20), .Length(20), .Length(20)], .SpaceEvenly, 2), // length_spacing
+        ([(7, 20), (40, 20), (73, 20)], [.Length(20), .Length(20), .Length(20)], .SpaceAround, 2), // length_spacing
+    ]
+    for (expected, constraints, flex, spacing) in cases {
+        let rect = ratatui.layout.Rect.new(0, 0, 100, 1)
+        let layout = ratatui.layout.Layout.horizontal(constraints).flex(flex).spacing(ratatui.layout.Spacing.from_i16(spacing))
+        defer layout.release()
+        let areas = layout.split(rect)
+        defer areas.release()
+        assert layout_places(areas.as_ref()) == expected
+    }
+} }

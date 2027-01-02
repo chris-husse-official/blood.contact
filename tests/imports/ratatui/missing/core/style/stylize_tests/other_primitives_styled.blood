@@ -1,0 +1,22 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.style
+
+// Differs: `isize` and `usize` are `i64` and `u64`.
+test "ratatui_core::style::stylize::tests::other_primitives_styled" { provide { ratatui.Rust } {
+    assert ratatui_tests.rstyle_same_span(true.red(), "true".red())
+    assert ratatui_tests.rstyle_same_span('a'.red(), "a".red())
+    assert ratatui_tests.rstyle_same_span(0.1f32.red(), "0.1".red())
+    assert ratatui_tests.rstyle_same_span(0.1f64.red(), "0.1".red())
+    assert ratatui_tests.rstyle_same_span(0i8.red(), "0".red())
+    assert ratatui_tests.rstyle_same_span(0i16.red(), "0".red())
+    assert ratatui_tests.rstyle_same_span(0i32.red(), "0".red())
+    assert ratatui_tests.rstyle_same_span(0i64.red(), "0".red())
+    assert ratatui_tests.rstyle_same_span(0i128.red(), "0".red())
+    assert ratatui_tests.rstyle_same_span(0i64.red(), "0".red())
+    assert ratatui_tests.rstyle_same_span(0u8.red(), "0".red())
+    assert ratatui_tests.rstyle_same_span(0u16.red(), "0".red())
+    assert ratatui_tests.rstyle_same_span(0u32.red(), "0".red())
+    assert ratatui_tests.rstyle_same_span(0u64.red(), "0".red())
+    assert ratatui_tests.rstyle_same_span(0u64.red(), "0".red())
+    assert ratatui_tests.rstyle_same_span(0u64.red(), "0".red())
+} }

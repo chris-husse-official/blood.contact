@@ -1,0 +1,11 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span::total (line 2066)" { provide { jiff.Rust } {
+    let span = jiff_tests.span().hours(744)
+    let relative = jiff_tests.ok(jiff.civil.date(2024, 3, 1).in_tz("America/New_York"))?
+    defer relative.release()
+    // Because of the short day, 744 hours is actually a little *more* than
+    // 1 month starting from 2024-03-01.
+    assert jiff_tests.ok(span.total(jiff.SpanTotal.from_unit_zoned_date_time((.Month, relative))))? == 1.0013888888888889
+} }

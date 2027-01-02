@@ -31,6 +31,7 @@ a closure, an error and an Option
 a copy of a reference is an object of its own
 a counted pointer
 a deprecated function
+a duration that is too long for Blood
 a function of a trait for two types
 a function that a macro makes
 a function with the ABI of C

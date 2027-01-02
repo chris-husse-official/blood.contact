@@ -1,0 +1,86 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`.
+test "ratatui_widgets::chart::tests::test_legend_of_chart_have_odd_margin_size" { provide { ratatui.Rust } {
+    let cases: Vec<(Option<ratatui.widgets.LegendPosition>, Vec<str>)> = [
+        (.Some(.TopLeft), [
+            "┌────┐   ",
+            "│Data│   ",
+            "└────┘   ",
+            "         ",
+            "         ",
+            "         ",
+        ]),
+        (.Some(.Top), [
+            " ┌────┐  ",
+            " │Data│  ",
+            " └────┘  ",
+            "         ",
+            "         ",
+            "         ",
+        ]),
+        (.Some(.TopRight), [
+            "   ┌────┐",
+            "   │Data│",
+            "   └────┘",
+            "         ",
+            "         ",
+            "         ",
+        ]),
+        (.Some(.Left), [
+            "         ",
+            "┌────┐   ",
+            "│Data│   ",
+            "└────┘   ",
+            "         ",
+            "         ",
+        ]),
+        (.Some(.Right), [
+            "         ",
+            "   ┌────┐",
+            "   │Data│",
+            "   └────┘",
+            "         ",
+            "         ",
+        ]),
+        (.Some(.BottomLeft), [
+            "         ",
+            "         ",
+            "         ",
+            "┌────┐   ",
+            "│Data│   ",
+            "└────┘   ",
+        ]),
+        (.Some(.Bottom), [
+            "         ",
+            "         ",
+            "         ",
+            " ┌────┐  ",
+            " │Data│  ",
+            " └────┘  ",
+        ]),
+        (.Some(.BottomRight), [
+            "         ",
+            "         ",
+            "         ",
+            "   ┌────┐",
+            "   │Data│",
+            "   └────┘",
+        ]),
+        (.None, ["         " for _ in 0..6]),
+    ]
+    for (legend_position, lines) in cases {
+        let name = "Data"
+        let area = ratatui.layout.Rect.new(0, 0, name.len().to_u16() + 2 + 3, 3 + 3)
+        let buffer = ratatui.buffer.Buffer.empty(area)
+        defer buffer.release()
+        let chart = ratatui.widgets.Chart.new([ratatui.widgets.Dataset.default().name(name)])
+            .legend_position(legend_position)
+            .hidden_legend_constraints((.Percentage(100), .Percentage(100)))
+        chart.render(buffer.area(), mut buffer)
+        let expected = chart_lines(lines)
+        defer expected.release()
+        assert buffer.eq(expected)
+    }
+} }

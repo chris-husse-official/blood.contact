@@ -1,0 +1,72 @@
+[load] rejected unbound_name: `front::Image` is not imported: works for any type with the trait `Pixel`, and no type of Blood has it (src/left_out.blood) at src/left_out.blood:6:18
+ --> src/left_out.blood:6:18
+  |
+6 | fn a_type(image: front.Image) -> u64 { 1 } // refused: unbound_name
+[load] rejected unbound_name: `front::left_out::Pair` is not imported: is plain data with a type parameter, and Blood knows only objects with one (src/left_out.blood) at src/left_out.blood:9:36
+ --> src/left_out.blood:9:36
+  |
+9 | fn a_struct_with_a_parameter(pair: front.left_out.Pair<u8>) { } // refused: unbound_name
+[load] rejected unbound_name: `front::left_out::wide` is not imported: takes a `i128`, which cannot cross to Blood (src/left_out.blood) at src/left_out.blood:12:48
+  --> src/left_out.blood:12:48
+   |
+12 | fn a_function() needs { front.Rust } { let _ = front.left_out.wide(1) } // refused: unbound_name
+[load] rejected unbound_name: `front::left_out::shared` is not imported: takes a `Arc<String>`, which has no name in Blood (src/left_out.blood) at src/left_out.blood:14:60
+  --> src/left_out.blood:14:60
+   |
+14 | fn one_with_a_shared_text() needs { front.Rust } { let _ = front.left_out.shared("") } // refused: unbound_name
+[load] rejected unbound_name: `front::left_out::show` is not imported: works for any type with the trait `Pixel`, and no type of Blood has it (src/left_out.blood) at src/left_out.blood:16:66
+  --> src/left_out.blood:16:66
+   |
+16 | fn one_for_a_trait_of_the_crate() needs { front.Rust } { let _ = front.left_out.show(1) } // refused: unbound_name
+[load] rejected unbound_name: `front::left_out::print` is not imported: works for any type with the trait `Write`, and no type of Blood has it (src/left_out.blood) at src/left_out.blood:18:45
+  --> src/left_out.blood:18:45
+   |
+18 | fn one_that_writes() needs { front.Rust } { front.left_out.print(1, "") } // refused: unbound_name
+[load] rejected unbound_name: `front::left_out::later` is not imported: is `async`, which an import can't wait for yet (src/left_out.blood) at src/left_out.blood:20:52
+  --> src/left_out.blood:20:52
+   |
+20 | fn one_that_waits() needs { front.Rust } { let _ = front.left_out.later() } // refused: unbound_name
+[load] rejected unbound_name: `front::left_out::is_text` is not imported: asks which type it was given, and all types of Blood are one to Rust (src/left_out.blood) at src/left_out.blood:22:64
+  --> src/left_out.blood:22:64
+   |
+22 | fn one_that_asks_for_the_type() -> bool needs { front.Rust } { front.left_out.is_text("") } // refused: unbound_name
+[load] rejected unbound_name: `front::left_out::keep` is not imported: keeps code that makes values for later, when nobody can say of which type of Blood they have to be (src/left_out.blood) at src/left_out.blood:24:52
+  --> src/left_out.blood:24:52
+   |
+24 | fn one_that_keeps_a_maker() needs { front.Rust } { front.left_out.keep(1u64) } // refused: unbound_name
+[load] rejected unbound_name: `front::left_out::MOST` is not imported: is a constant, and Blood gets types and functions only (src/left_out.blood) at src/left_out.blood:26:25
+  --> src/left_out.blood:26:25
+   |
+26 | fn a_constant() -> u8 { front.left_out.MOST } // refused: unbound_name
+[load] rejected unbound_name: `front::left_out::NAME` is not imported: is a `static`, and Blood gets types and functions only (src/left_out.blood) at src/left_out.blood:28:24
+  --> src/left_out.blood:28:24
+   |
+28 | fn a_static() -> str { front.left_out.NAME } // refused: unbound_name
+[load] rejected unbound_name: `front::twice` is not imported: is a macro, which only Rust can run (src/left_out.blood) at src/left_out.blood:31:22
+  --> src/left_out.blood:31:22
+   |
+31 | fn a_macro() -> u8 { front.twice(1) } // refused: unbound_name
+[load] rejected unbound_name: `front.paths.deep.Short` is `front.Short` in Blood (src/left_out.blood) at src/left_out.blood:34:56
+  --> src/left_out.blood:34:56
+   |
+34 | fn another_path() -> u8 needs { front.Rust } { let s = front.paths.deep.Short.new(1); s.get() } // refused: unbound_name
+[load] rejected unbound_name: `front.paths.z.Equal` is `front.paths.y.Equal` in Blood (src/left_out.blood) at src/left_out.blood:36:25
+  --> src/left_out.blood:36:25
+   |
+36 | fn a_longer_path(equal: front.paths.z.Equal) -> u8 needs { front.Rust } { equal.get() } // refused: unbound_name
+[load] rejected unbound_name: `front::marked` is not imported: needs the type `Mark` of the crate `side`: add `side` to `crates` (src/left_out.blood) at src/left_out.blood:39:53
+  --> src/left_out.blood:39:53
+   |
+39 | fn a_missing_crate() needs { front.Rust } { let _ = front.marked(1) } // refused: unbound_name
+[load] rejected unbound_name: front.left_out.Hidden (src/left_out.blood) at src/left_out.blood:42:21
+  --> src/left_out.blood:42:21
+   |
+42 | fn a_hidden_type(x: front.left_out.Hidden) { } // refused: unbound_name
+[load] rejected unbound_name: front.left_out.hidden_good (src/left_out.blood) at src/left_out.blood:44:49
+  --> src/left_out.blood:44:49
+   |
+44 | fn a_hidden_path() -> u8 needs { front.Rust } { front.left_out.hidden_good(1) } // refused: unbound_name
+[load] rejected unbound_name: front.left_out.__private (src/left_out.blood) at src/left_out.blood:47:48
+  --> src/left_out.blood:47:48
+   |
+47 | fn an_internal_module() needs { front.Rust } { front.left_out.__private.inside() } // refused: unbound_name

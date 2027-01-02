@@ -1,0 +1,2 @@
+/// It names neither `back`, all of which `front` re-exports, nor `side`, of which it re-exports nothing.
+Package { name: "refused_imports", src: "src", ffi: Ffi { rust: Rust { crates: [Crate { name: "front", path: "../crates/front" }] } } }

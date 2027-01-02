@@ -1,0 +1,20 @@
+// missing: generics.rust_type
+namespace ratatui_tests.core.terminal
+
+// Differs: the private `viewport_area` is read with `get_frame().area()`.
+test "ratatui_core::terminal::resize::tests::resize_inline_clamps_height_to_terminal_height" { provide { ratatui.Rust } {
+    let backend = ratatui.backend.TestBackend.new(10, 10)
+    backend.set_cursor_position(ratatui.layout.Position { x: 0, y: 0 })?
+    let terminal = ratatui.Terminal.with_options(move backend, ratatui.TerminalOptions { viewport: .Inline(10) })?
+    defer terminal.release()
+
+    let changed = terminal.backend_mut()
+    changed.resize(10, 3)
+    changed.release()
+    terminal.resize(ratatui.layout.Rect.new(0, 0, 10, 3))?
+
+    let viewport_area_frame = terminal.get_frame()
+    let viewport_area = viewport_area_frame.area()
+    viewport_area_frame.release()
+    assert viewport_area == ratatui.layout.Rect.new(0, 0, 10, 3)
+} }

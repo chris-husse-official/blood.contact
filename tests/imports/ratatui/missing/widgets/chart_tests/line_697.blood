@@ -1,0 +1,8 @@
+// missing: type.object.vec.unnamed
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/chart.rs - chart::Chart<'a>::hidden_legend_constraints (line 697)" { provide { ratatui.Rust } {
+    let constraints: (ratatui.layout.Constraint, ratatui.layout.Constraint) = (.Length(0), .Ratio(1, 4))
+    let chart = ratatui.widgets.Chart.new([]).hidden_legend_constraints(constraints)
+    chart.release()
+} }

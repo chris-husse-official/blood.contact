@@ -1,0 +1,15 @@
+// missing: trait.for_std_type
+namespace jiff_tests.civil
+
+test "src/civil/time.rs - civil::time::Time::duration_until (line 1347)" { provide { jiff.Rust } {
+    let t1 = jiff.civil.time(22, 35, 1, 0)
+    let t2 = jiff.civil.time(22, 35, 3, 500_000_000)
+    // `Duration::try_from(signed)`
+    let dur = jiff_tests.ok(t1.duration_until(t2).try_into_duration())?
+    assert dur == std.time.nanos(2_500_000_000)
+
+    // Note that unsigned durations cannot represent all
+    // possible differences! If the duration would be negative,
+    // then the conversion fails:
+    assert jiff_tests.err(t2.duration_until(t1).try_into_duration())?.len() > 0
+} }

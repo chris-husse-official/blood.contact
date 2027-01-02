@@ -1,0 +1,12 @@
+// missing: impl_arg.read_write
+namespace jiff_tests.fmt.temporal
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::print_pieces (line 1985)" { provide { jiff.Rust } {
+    let printer = jiff.fmt.temporal.DateTimePrinter.new()
+    defer printer.release()
+    let pieces = jiff.fmt.temporal.Pieces.from_date(jiff.civil.date(2024, 6, 15)).with_time_zone_name("America/New_York")
+    defer pieces.release()
+    let buf = ""
+    jiff_tests.ok(printer.print_pieces(pieces, mut buf))?
+    assert buf == "2024-06-15[America/New_York]"
+} }

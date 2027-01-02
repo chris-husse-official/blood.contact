@@ -1,0 +1,12 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::fill::tests::accepts_owned_string_symbol" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 2, 1))
+    defer buffer.release()
+    ratatui.widgets.Fill.new("•".clone()).render(ratatui.layout.Rect.new(0, 0, 2, 1), mut buffer)
+    let expected = drawn_lines(["••"])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

@@ -1,0 +1,891 @@
+namespace jiff_tests
+
+/// Rust's `text.parse::<Timestamp>()?`, as `timestamp_from_str(text)?`.
+priv fn timestamp_from_str(text: str) -> jiff.Timestamp needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    jiff_tests.ok(jiff.Timestamp.from_str(text))?
+}
+
+/// `Timestamp::UNIX_EPOCH`, which is a constant.
+priv fn timestamp_epoch() -> jiff.Timestamp needs { jiff.Rust } { jiff.Timestamp.constant(0, 0) }
+
+/// `Timestamp::MIN`.
+priv fn timestamp_min() -> jiff.Timestamp needs { jiff.Rust } { jiff.Timestamp.constant(-377705023201, 0) }
+
+/// `Timestamp::MAX`.
+priv fn timestamp_max() -> jiff.Timestamp needs { jiff.Rust } { jiff.Timestamp.constant(253402207200, 999_999_999) }
+
+/// `TimeZone::UTC`: `fixed` gives the same value for an offset of zero.
+priv fn timestamp_utc() -> jiff.tz.TimeZone needs { jiff.Rust } { jiff.tz.TimeZone.fixed(jiff.tz.offset(0)) }
+
+/// The `unwrap_or_else` of the examples that saturate.
+priv fn timestamp_or_limit(move result: std.Result<jiff.Timestamp, jiff.Error>, below: bool) -> jiff.Timestamp needs { jiff.Rust } {
+    match move result {
+        .Ok(ts) => ts
+        .Err(error) => {
+            error.release()
+            if below { timestamp_min() } else { timestamp_max() }
+        }
+    }
+}
+
+/// `result.ok() == expected`.
+priv fn timestamp_is(move result: std.Result<jiff.Timestamp, jiff.Error>, expected: Option<jiff.Timestamp>) -> bool needs { jiff.Rust } {
+    match move result {
+        .Ok(ts) => expected is .Some(want) && ts.eq(want)
+        .Err(error) => {
+            error.release()
+            expected is .None
+        }
+    }
+}
+
+/// `mkdt` of Rust's tests.
+priv fn timestamp_mkdt(dt: (i16, i8, i8, i8, i8, i8, i32)) -> jiff.civil.DateTime needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    let date = jiff_tests.ok(jiff.civil.Date.new(dt.0, dt.1, dt.2))?
+    let time = jiff_tests.ok(jiff.civil.Time.new(dt.3, dt.4, dt.5, dt.6))?
+    jiff.civil.DateTime.from_parts(date, time)
+}
+
+/// `Arbitrary for Timestamp`.
+priv fn timestamp_any(mut tape: std.Tape) -> jiff.Timestamp needs { jiff.Rust } {
+    let secs = tape.int_span(-377705023201, 253402207200)
+    let nanos = tape.int_span(-999_999_999, 999_999_999).to_i32()
+    if secs == -377705023201 && nanos < 0 { nanos = 0 }
+    match move jiff.Timestamp.new(secs, nanos) {
+        .Ok(ts) => ts
+        .Err(error) => {
+            error.release()
+            jiff.Timestamp.default()
+        }
+    }
+}
+
+/// `quick` of indexmap's tests: runs `property` about 100 times over the 8 seeds of a test.
+priv fn timestamp_quick(seed: u64, property: |mut std.Tape| -> ()) {
+    for trial in 0..13u64 {
+        let tape = std.tape.fresh_biased(1000 * seed + trial)
+        property(mut tape)
+    }
+}
+
+/// The same for a property that may discard its values, which is `false`.
+priv fn timestamp_quick_or_discard(seed: u64, property: |mut std.Tape| -> bool) needs { std.test.Asserts } {
+    let (trial, held) = (0u64, 0u64)
+    while held < 13 {
+        std.test.assert_msg(trial < 1000, "more than 100 discarded for each one that isn't")
+        let tape = std.tape.fresh_biased(1000 * seed + trial)
+        if property(mut tape) { held += 1 }
+        trial += 1
+    }
+}
+
+// Differs: the constants of `util::b`, which are private, are written as numbers, and `Offset::UTC` and `TimeZone::UTC` are `offset(0)` and `fixed`.
+test "timestamp::tests::to_datetime_specific_examples" { provide { jiff.Rust } {
+    let tests: Vec<((i64, i32), (i16, i8, i8, i8, i8, i8, i32))> = [
+        ((-377705023201, 0), (-9999, 1, 2, 1, 59, 59, 0)),
+        ((-377705023200, -999_999_999), (-9999, 1, 2, 1, 59, 59, 1)),
+        ((-1, 1), (1969, 12, 31, 23, 59, 59, 1)),
+        ((253402207200, 0), (9999, 12, 30, 22, 0, 0, 0)),
+        ((253402207199, 0), (9999, 12, 30, 21, 59, 59, 0)),
+        ((253402207199, 999_999_999), (9999, 12, 30, 21, 59, 59, 999_999_999)),
+        ((253402207200, 999_999_999), (9999, 12, 30, 22, 0, 0, 999_999_999)),
+        ((-2, -1), (1969, 12, 31, 23, 59, 57, 999_999_999)),
+        ((-86398, -1), (1969, 12, 31, 0, 0, 1, 999_999_999)),
+        ((-86399, -1), (1969, 12, 31, 0, 0, 0, 999_999_999)),
+        ((-86400, -1), (1969, 12, 30, 23, 59, 59, 999_999_999)),
+    ]
+    for (t, dt) in tests {
+        let timestamp = jiff_tests.ok(jiff.Timestamp.new(t.0, t.1))?
+        let datetime = timestamp_mkdt(dt)?
+        assert jiff.tz.offset(0).to_datetime(timestamp).eq(datetime)
+        let zdt = jiff_tests.ok(datetime.to_zoned_datetime(timestamp_utc()))?
+        defer zdt.release()
+        assert timestamp.eq(zdt.timestamp())
+    }
+} }
+
+// Differs: the constants of `util::b`, which are private, are written as numbers, and `Offset::UTC` and `TimeZone::UTC` are `offset(0)` and `fixed`.
+test "timestamp::tests::to_datetime_many_seconds_in_some_days" { provide { jiff.Rust } {
+    let days: Vec<i64> = [-4371587, -1000, -5, 23, 2000, 2932896]
+    let seconds: Vec<i64> = [-86_400, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 86_400]
+    let nanos: Vec<i32> = [0, 1, 5, 999_999_999]
+    for day in days {
+        let midpoint = day * 86_400
+        for from_midpoint in seconds {
+            let second = midpoint + from_midpoint
+            if second < -377705023201 || second > 253402207200 { continue }
+            for nano in nanos {
+                if second == -377705023201 && nano != 0 { continue }
+                let t = jiff_tests.ok(jiff.Timestamp.new(second, nano))?
+                match move jiff.tz.offset(0).to_datetime(t).to_zoned_datetime(timestamp_utc()) {
+                    .Ok(got) => {
+                        let back = got.timestamp()
+                        got.release()
+                        assert t.eq(back)
+                    }
+                    .Err(error) => { error.release() }
+                }
+            }
+        }
+    }
+} }
+
+// Differs: `b::UnixEpochSeconds::MIN`, which is private, is written as a number.
+test "timestamp::tests::invalid_time" { provide { jiff.Rust } {
+    assert jiff_tests.err(jiff.Timestamp.new(-377705023201, -1))?.len() > 0
+    assert jiff_tests.err(jiff.Timestamp.new(-377705023201, -999_999_999))?.len() > 0
+    // These are greater than the minimum and thus okay!
+    let _ = jiff_tests.ok(jiff.Timestamp.new(-377705023201, 1))?
+    let _ = jiff_tests.ok(jiff.Timestamp.new(-377705023201, 999_999_999))?
+} }
+
+// Differs: `Timestamp::MIN` and `Timestamp::MAX` are made with `constant`.
+test "timestamp::tests::parse_timestamp_boundaries" { provide { jiff.Rust } {
+    assert jiff_tests.err(jiff.Timestamp.from_str("-009999-01-02T01:59:58.5Z"))?.len() > 0
+
+    let tests: Vec<(str, Option<jiff.Timestamp>)> = [
+        ("-009999-01-02T01:59:58+00:00", .None),
+        ("-009999-01-02T01:59:58.000000001+00:00", .None),
+        ("-009999-01-02T01:59:58.5+00:00", .None),
+        ("-009999-01-02T01:59:58.999999999+00:00", .None),
+        ("-009999-01-02T01:59:59+00:00", .Some(timestamp_min())),
+        ("-009999-01-02T01:59:59.000000001+00:00", .Some(jiff_tests.ok(jiff.Timestamp.new(-377705023201, 1))?)),
+        ("-009999-01-02T03:59:58.5+02:00", .None),
+        ("-009999-01-01T23:59:58.5-02:00", .None),
+        ("-009999-01-02T03:59:59+02:00", .Some(timestamp_min())),
+        ("-009999-01-01T23:59:59-02:00", .Some(timestamp_min())),
+        ("9999-12-30T22:00:00.999999999+00:00", .Some(timestamp_max())),
+        ("9999-12-30T22:00:01+00:00", .None),
+        ("9999-12-30T22:00:01.000000001+00:00", .None),
+    ]
+    for (input, expected) in tests {
+        assert timestamp_is(jiff.Timestamp.from_str(input), expected)
+        assert timestamp_is(jiff.Timestamp.strptime(b"%6Y-%m-%dT%T%.f%:z", std.bytes.of_str(input).view_of()), expected)
+    }
+} }
+
+// Differs: `Timestamp::UNIX_EPOCH` and `Timestamp::MIN` are made with `constant`.
+test "timestamp::tests::parse_timestamp_fractional_offset" { provide { jiff.Rust } {
+    assert timestamp_from_str("1970-01-01T00:19:32.37+00:19:32.37")?.eq(timestamp_epoch())
+    assert timestamp_from_str("1969-12-31T23:59:59.3-00:00:00.7")?.eq(timestamp_epoch())
+    assert timestamp_from_str("-009999-01-02T01:59:58.75-00:00:00.25")?.eq(timestamp_min())
+} }
+
+// Differs: `Timestamp::MIN` is made with `constant`.
+test "timestamp::tests::timestamp_saturating_add" { provide { jiff.Rust } {
+    let one_day = jiff.Span.new().days(1)
+    assert jiff_tests.err(timestamp_min().saturating_add(jiff.TimestampArithmetic.from_span(one_day)))? == "operation can only be performed with units of hours or smaller, but found non-zero 'day' units (operations on `jiff::Timestamp`, `jiff::tz::Offset` and `jiff::civil::Time` don't support calendar units in a `jiff::Span`)"
+} }
+
+// Differs: `Timestamp::MAX` is made with `constant`.
+test "timestamp::tests::timestamp_saturating_sub" { provide { jiff.Rust } {
+    let one_day = jiff.Span.new().days(1)
+    assert jiff_tests.err(timestamp_max().saturating_sub(jiff.TimestampArithmetic.from_span(one_day)))? == "operation can only be performed with units of hours or smaller, but found non-zero 'day' units (operations on `jiff::Timestamp`, `jiff::tz::Offset` and `jiff::civil::Time` don't support calendar units in a `jiff::Span`)"
+} }
+
+// Differs: `Timestamp::MAX` and `Timestamp::MIN` are made with `constant`, and `Iterator::eq` with a list is three calls of `next`.
+test "timestamp::tests::timestamp_series_boundaries" { provide { jiff.Rust } {
+    for (end, step) in [
+        (timestamp_max(), jiff_tests.span().nanoseconds(1)),
+        (timestamp_min(), jiff_tests.span().nanoseconds(1).neg()),
+    ] {
+        let start = end.sub_span(step)
+        let both = start.series(step)
+        defer both.release()
+        assert both.next() is .Some(a) && a.eq(start)
+        assert both.next() is .Some(b) && b.eq(end)
+        assert both.next() is .None
+
+        let series = end.series(step)
+        defer series.release()
+        assert series.next() is .Some(only) && only.eq(end)
+        assert series.next() is .None
+        assert series.next() is .None
+    }
+} }
+
+// Differs: `TimeZone::UTC` is `fixed`.
+test "timestamp::tests::prop_unix_seconds_roundtrip" (seed: u64) { provide { jiff.Rust } {
+    timestamp_quick_or_discard(seed, { mut tape =>
+        let t = timestamp_any(mut tape)
+        let zdt = t.to_zoned_datetime(timestamp_utc())
+        let dt = zdt.datetime()
+        zdt.release()
+        match move dt.to_zoned_datetime(timestamp_utc()) {
+            .Ok(got) => {
+                let back = got.timestamp()
+                got.release()
+                assert t.eq(back)
+                true
+            }
+            .Err(error) => {
+                error.release()
+                false
+            }
+        }
+    })
+} }
+
+test "timestamp::tests::timestamp_constant_and_new_are_same1" (seed: u64) { provide { jiff.Rust } {
+    timestamp_quick(seed, { mut tape =>
+        let t = timestamp_any(mut tape)
+        let got = jiff.Timestamp.constant(t.as_second(), t.subsec_nanosecond())
+        assert t.eq(got)
+    })
+} }
+
+// Differs: half of the seconds are drawn from the range of a timestamp, since nearly all others are discarded.
+test "timestamp::tests::timestamp_constant_and_new_are_same2" (seed: u64) { provide { jiff.Rust } {
+    timestamp_quick_or_discard(seed, { mut tape =>
+        let secs = if tape.bool() { tape.int_span(-377705023201, 253402207200) } else { tape.int_span(std.i64.MIN, std.i64.MAX) }
+        let nanos = tape.int_span(-2147483648, 2147483647).to_i32()
+        match move jiff.Timestamp.new(secs, nanos) {
+            .Ok(ts) => {
+                let got = jiff.Timestamp.constant(secs, nanos)
+                assert ts.eq(got)
+                true
+            }
+            .Err(error) => {
+                error.release()
+                false
+            }
+        }
+    })
+} }
+
+test "timestamp::tests::timestamp_precision_loss" { provide { jiff.Rust } {
+    let ts1 = timestamp_from_str("2025-01-25T19:32:21.783444592+01:00")?
+    let span = jiff_tests.span().seconds(1)
+    let ts2 = ts1.add_span(span)
+    assert ts2.to_string() == "2025-01-25T18:32:22.783444592Z"
+    assert ts1.eq(ts2.sub_span(span))
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp (line 40)" { provide { jiff.Rust } {
+    let ts = timestamp_from_str("2024-06-19 15:22:45-04")?
+    assert ts.to_string() == "2024-06-19T19:22:45Z"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp (line 52)" { provide { jiff.Rust } {
+    let ts = timestamp_from_str("2024-06-19T15:22:45-04[America/New_York]")?
+    assert ts.to_string() == "2024-06-19T19:22:45Z"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp (line 77)" { provide { jiff.Rust } {
+    let ts = timestamp_from_str("2016-12-31 23:59:60Z")?
+    assert ts.to_string() == "2016-12-31T23:59:59Z"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp (line 92)" { provide { jiff.Rust } {
+    let ts1 = jiff_tests.ok(jiff.Timestamp.from_second(123_456_789))?
+    let ts2 = jiff_tests.ok(jiff.Timestamp.from_second(123_456_790))?
+    assert ts1.lt(ts2)
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp (line 118)" { provide { jiff.Rust } {
+    let ts1 = timestamp_from_str("2024-02-25T15:45Z")?
+    let ts2 = ts1.sub_span(jiff_tests.span().hours(24))
+    assert ts2.to_string() == "2024-02-24T15:45:00Z"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp (line 133)" { provide { jiff.Rust } {
+    let ts1 = timestamp_from_str("2024-05-03 23:30:00.123Z")?
+    let ts2 = timestamp_from_str("2024-02-25 07Z")?
+    assert ts1.sub_timestamp(ts2).eq(jiff.SignedDuration.new(5_934_600, 123_000_000))
+} }
+
+// Differs: `from_timestamp(ts2).largest(.Hour)` for the tuple `(Unit::Hour, ts2)`.
+test "src/timestamp.rs - timestamp::Timestamp (line 148)" { provide { jiff.Rust } {
+    let ts1 = timestamp_from_str("2024-05-03 23:30:00.123Z")?
+    let ts2 = timestamp_from_str("2024-02-25 07Z")?
+    let got = jiff_tests.ok(ts1.since(jiff.TimestampDifference.from_timestamp(ts2).largest(.Hour)))?
+    assert got.eq(jiff_tests.span().hours(1648).minutes(30).milliseconds(123).fieldwise())
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp (line 200)" { provide { jiff.Rust } {
+    let ts = timestamp_from_str("2024-06-19 16:27:29.999999999Z")?
+    let rounded = jiff_tests.ok(ts.round(jiff.TimestampRound.new().smallest(.Hour).increment(3)))?
+    assert rounded.eq(timestamp_from_str("2024-06-19 15Z")?)
+    // Or alternatively, make use of the `From<(Unit, i64)> for TimestampRound`
+    // trait implementation:
+    assert jiff_tests.ok(ts.round(jiff.TimestampRound.from_unit_i64((.Hour, 3))))?.to_string() == "2024-06-19T15:00:00Z"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp (line 235)" { provide { jiff.Rust } {
+    let before_hour_jump = timestamp_from_str("2024-03-10 02:30-04")?
+    let after_hour_jump = timestamp_from_str("2024-03-10 02:30-05")?
+    // This shows the instant in time in UTC.
+    assert before_hour_jump.to_string() == "2024-03-10T06:30:00Z"
+    assert after_hour_jump.to_string() == "2024-03-10T07:30:00Z"
+    // Now let's attach each instant to an `America/New_York` time zone.
+    let zdt_before = jiff_tests.ok(before_hour_jump.in_tz("America/New_York"))?
+    defer zdt_before.release()
+    let zdt_after = jiff_tests.ok(after_hour_jump.in_tz("America/New_York"))?
+    defer zdt_after.release()
+    assert zdt_before.to_string() == "2024-03-10T01:30:00-05:00[America/New_York]"
+    assert zdt_after.to_string() == "2024-03-10T03:30:00-04:00[America/New_York]"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp (line 273)" { provide { jiff.Rust } {
+    let result = jiff.Timestamp.from_str("2024-06-30 08:30[America/New_York]")
+    assert jiff_tests.err(move result)? == "failed to find offset component, which is required for parsing a timestamp"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp (line 290)" { provide { jiff.Rust } {
+    let ts = timestamp_from_str("2024-06-30 08:36-04")?
+    assert ts.to_string() == "2024-06-30T12:36:00Z"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp (line 305)" { provide { jiff.Rust } {
+    let clock = jiff_tests.ok(jiff.civil.date(2024, 6, 30).at(8, 36, 0, 0).in_tz("America/New_York"))?
+    defer clock.release()
+    assert clock.timestamp().to_string() == "2024-06-30T12:36:00Z"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp (line 2311)" { provide { jiff.Rust } {
+    // No fractional seconds.
+    let whole = jiff_tests.ok(jiff.Timestamp.from_second(1_123_456_789))?
+    assert whole.to_string() == "2005-08-07T23:19:49Z"
+    // With fractional seconds.
+    let ts = jiff_tests.ok(jiff.Timestamp.new(1_123_456_789, 123_000_000))?
+    assert ts.to_string() == "2005-08-07T23:19:49.123Z"
+} }
+
+// Differs: `Timestamp::UNIX_EPOCH` is made with `constant`.
+test "src/timestamp.rs - timestamp::Timestamp::now (line 386)" { provide { jiff.Rust } {
+    assert jiff.Timestamp.now().gt(timestamp_epoch())
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::new (line 419)" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff.Timestamp.new(123_456_789, 0))?.to_string() == "1973-11-29T21:33:09Z"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::new (line 435)" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.new(2, -999_999_999))?
+    assert ts.as_second() == 1
+    assert ts.subsec_nanosecond() == 1
+
+    let below = jiff_tests.ok(jiff.Timestamp.new(-2, 999_999_999))?
+    assert below.as_second() == -1
+    assert below.subsec_nanosecond() == -1
+} }
+
+// Differs: `Timestamp::MIN` is made with `constant`, and `Offset::MIN` with `from_seconds`.
+test "src/timestamp.rs - timestamp::Timestamp::new (line 464)" { provide { jiff.Rust } {
+    assert jiff_tests.err(jiff.Timestamp.new(timestamp_min().as_second(), -1))?.len() > 0
+    // But they can be positive!
+    let one_ns_more = jiff_tests.ok(jiff.Timestamp.new(timestamp_min().as_second(), 1))?
+    assert one_ns_more.to_string() == "-009999-01-02T01:59:59.000000001Z"
+    // Or, when combined with a minimal offset:
+    let offset_min = jiff_tests.ok(jiff.tz.Offset.from_seconds(-93599))?
+    assert offset_min.to_datetime(one_ns_more).to_string() == "-009999-01-01T00:00:00.000000001"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::constant (line 503)" { provide { jiff.Rust } {
+    assert jiff.Timestamp.constant(123_456_789, 0).to_string() == "1973-11-29T21:33:09Z"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::from_second (line 542)" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff.Timestamp.from_second(1))?.to_string() == "1970-01-01T00:00:01Z"
+    assert jiff_tests.ok(jiff.Timestamp.from_second(-1))?.to_string() == "1969-12-31T23:59:59Z"
+} }
+
+// Differs: `Timestamp::UNIX_EPOCH`, `MIN` and `MAX` are made with `constant`.
+test "src/timestamp.rs - timestamp::Timestamp::from_second (line 563)" { provide { jiff.Rust } {
+    assert timestamp_or_limit(jiff.Timestamp.from_second(0), false).eq(timestamp_epoch())
+    assert timestamp_or_limit(jiff.Timestamp.from_second(-999999999999999999), true).eq(timestamp_min())
+    assert timestamp_or_limit(jiff.Timestamp.from_second(999999999999999999), false).eq(timestamp_max())
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::from_millisecond (line 615)" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff.Timestamp.from_millisecond(1))?.to_string() == "1970-01-01T00:00:00.001Z"
+    assert jiff_tests.ok(jiff.Timestamp.from_millisecond(-1))?.to_string() == "1969-12-31T23:59:59.999Z"
+} }
+
+// Differs: `Timestamp::UNIX_EPOCH`, `MIN` and `MAX` are made with `constant`.
+test "src/timestamp.rs - timestamp::Timestamp::from_millisecond (line 636)" { provide { jiff.Rust } {
+    assert timestamp_or_limit(jiff.Timestamp.from_millisecond(0), false).eq(timestamp_epoch())
+    assert timestamp_or_limit(jiff.Timestamp.from_millisecond(-999999999999999999), true).eq(timestamp_min())
+    assert timestamp_or_limit(jiff.Timestamp.from_millisecond(999999999999999999), false).eq(timestamp_max())
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::from_microsecond (line 688)" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff.Timestamp.from_microsecond(1))?.to_string() == "1970-01-01T00:00:00.000001Z"
+    assert jiff_tests.ok(jiff.Timestamp.from_microsecond(-1))?.to_string() == "1969-12-31T23:59:59.999999Z"
+} }
+
+// Differs: `Timestamp::UNIX_EPOCH`, `MIN` and `MAX` are made with `constant`.
+test "src/timestamp.rs - timestamp::Timestamp::from_microsecond (line 709)" { provide { jiff.Rust } {
+    assert timestamp_or_limit(jiff.Timestamp.from_microsecond(0), false).eq(timestamp_epoch())
+    assert timestamp_or_limit(jiff.Timestamp.from_microsecond(-999999999999999999), true).eq(timestamp_min())
+    assert timestamp_or_limit(jiff.Timestamp.from_microsecond(999999999999999999), false).eq(timestamp_max())
+} }
+
+// Differs: `SystemTime::UNIX_EPOCH` is made with `try_from_timestamp`, and `Timestamp::UNIX_EPOCH` with `constant`.
+test "src/timestamp.rs - timestamp::Timestamp::from_duration (line 831)" { provide { jiff.Rust } {
+    let unix_epoch = jiff_tests.ok(jiff.SystemTime.try_from_timestamp(timestamp_epoch()))?
+    let now = jiff.SystemTime.now()
+    let duration = jiff_tests.ok(jiff.SignedDuration.system_until(unix_epoch, now))?
+    let ts = jiff_tests.ok(jiff.Timestamp.from_duration(duration))?
+    assert ts.gt(timestamp_epoch())
+} }
+
+// Differs: `Timestamp::MIN` is made with `constant`.
+test "src/timestamp.rs - timestamp::Timestamp::from_duration (line 852)" { provide { jiff.Rust } {
+    // OK, we get the minimum timestamp supported by Jiff:
+    let lowest = jiff.SignedDuration.new(-377705023201, 0)
+    let ts = jiff_tests.ok(jiff.Timestamp.from_duration(lowest))?
+    assert ts.eq(timestamp_min())
+    // We use the minimum number of seconds, but even subtracting
+    // one more nanosecond after it will result in an error.
+    let duration = jiff.SignedDuration.new(-377705023201, -1)
+    assert jiff_tests.err(jiff.Timestamp.from_duration(duration))? == "parameter 'Unix timestamp seconds' is not in the required range of -377705023201..=253402207200"
+} }
+
+// Differs: `Timestamp::UNIX_EPOCH`, `MIN` and `MAX` are made with `constant`, and `SignedDuration::ZERO` with `new`.
+test "src/timestamp.rs - timestamp::Timestamp::from_duration (line 878)" { provide { jiff.Rust } {
+    let zero = jiff.SignedDuration.new(0, 0)
+    assert timestamp_or_limit(jiff.Timestamp.from_duration(zero), zero.is_negative()).eq(timestamp_epoch())
+    let low = jiff.SignedDuration.from_secs(-999999999999)
+    assert timestamp_or_limit(jiff.Timestamp.from_duration(low), low.is_negative()).eq(timestamp_min())
+    let high = jiff.SignedDuration.from_secs(999999999999)
+    assert timestamp_or_limit(jiff.Timestamp.from_duration(high), high.is_negative()).eq(timestamp_max())
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::as_second (line 920)" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff.Timestamp.new(5, 123_456_789))?.as_second() == 5
+    assert jiff_tests.ok(jiff.Timestamp.new(5, 999_999_999))?.as_second() == 5
+    assert jiff_tests.ok(jiff.Timestamp.new(-5, -123_456_789))?.as_second() == -5
+    assert jiff_tests.ok(jiff.Timestamp.new(-5, -999_999_999))?.as_second() == -5
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::as_millisecond (line 949)" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff.Timestamp.new(5, 123_456_789))?.as_millisecond() == 5_123
+    assert jiff_tests.ok(jiff.Timestamp.new(5, 999_999_999))?.as_millisecond() == 5_999
+    assert jiff_tests.ok(jiff.Timestamp.new(-5, -123_456_789))?.as_millisecond() == -5_123
+    assert jiff_tests.ok(jiff.Timestamp.new(-5, -999_999_999))?.as_millisecond() == -5_999
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::as_microsecond (line 978)" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff.Timestamp.new(5, 123_456_789))?.as_microsecond() == 5_123_456
+    assert jiff_tests.ok(jiff.Timestamp.new(5, 999_999_999))?.as_microsecond() == 5_999_999
+    assert jiff_tests.ok(jiff.Timestamp.new(-5, -123_456_789))?.as_microsecond() == -5_123_456
+    assert jiff_tests.ok(jiff.Timestamp.new(-5, -999_999_999))?.as_microsecond() == -5_999_999
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::subsec_millisecond (line 1040)" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff.Timestamp.new(5, 123_456_789))?.subsec_millisecond() == 123
+    assert jiff_tests.ok(jiff.Timestamp.new(5, 999_999_999))?.subsec_millisecond() == 999
+    assert jiff_tests.ok(jiff.Timestamp.new(-5, -123_456_789))?.subsec_millisecond() == -123
+    assert jiff_tests.ok(jiff.Timestamp.new(-5, -999_999_999))?.subsec_millisecond() == -999
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::subsec_microsecond (line 1072)" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff.Timestamp.new(5, 123_456_789))?.subsec_microsecond() == 123_456
+    assert jiff_tests.ok(jiff.Timestamp.new(5, 999_999_999))?.subsec_microsecond() == 999_999
+    assert jiff_tests.ok(jiff.Timestamp.new(-5, -123_456_789))?.subsec_microsecond() == -123_456
+    assert jiff_tests.ok(jiff.Timestamp.new(-5, -999_999_999))?.subsec_microsecond() == -999_999
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::subsec_nanosecond (line 1100)" { provide { jiff.Rust } {
+    assert jiff_tests.ok(jiff.Timestamp.new(5, 123_456_789))?.subsec_nanosecond() == 123_456_789
+    assert jiff_tests.ok(jiff.Timestamp.new(5, 999_999_999))?.subsec_nanosecond() == 999_999_999
+    assert jiff_tests.ok(jiff.Timestamp.new(-5, -123_456_789))?.subsec_nanosecond() == -123_456_789
+    assert jiff_tests.ok(jiff.Timestamp.new(-5, -999_999_999))?.subsec_nanosecond() == -999_999_999
+} }
+
+// Differs: `Timestamp::UNIX_EPOCH` is made with `constant`, and `SignedDuration::ZERO` with `new`.
+test "src/timestamp.rs - timestamp::Timestamp::as_duration (line 1124)" { provide { jiff.Rust } {
+    assert timestamp_epoch().as_duration().eq(jiff.SignedDuration.new(0, 0))
+    assert jiff_tests.ok(jiff.Timestamp.new(5, 123_456_789))?.as_duration().eq(jiff.SignedDuration.new(5, 123_456_789))
+    assert jiff_tests.ok(jiff.Timestamp.new(-5, -123_456_789))?.as_duration().eq(jiff.SignedDuration.new(-5, -123_456_789))
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::signum (line 1169)" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.new(5, -999_999_999))?
+    assert ts.signum() == 1
+    // The mixed signs were normalized away!
+    assert ts.as_second() == 4
+    assert ts.subsec_nanosecond() == 1
+
+    // The same applies for negative timestamps.
+    let below = jiff_tests.ok(jiff.Timestamp.new(-5, 999_999_999))?
+    assert below.signum() == -1
+    assert below.as_second() == -4
+    assert below.subsec_nanosecond() == -1
+} }
+
+// Differs: `Timestamp::UNIX_EPOCH` is made with `constant`.
+test "src/timestamp.rs - timestamp::Timestamp::is_zero (line 1196)" { provide { jiff.Rust } {
+    assert timestamp_epoch().is_zero()
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::in_tz (line 1235)" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.new(123_456_789, 0))?
+    let zdt = jiff_tests.ok(ts.in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.to_string() == "1973-11-29T16:33:09-05:00[America/New_York]"
+} }
+
+// Differs: `Timestamp::UNIX_EPOCH` is made with `constant`.
+test "src/timestamp.rs - timestamp::Timestamp::in_tz (line 1248)" { provide { jiff.Rust } {
+    // Time zone database lookups are case insensitive!
+    let zdt = jiff_tests.ok(timestamp_epoch().in_tz("australia/hobart"))?
+    defer zdt.release()
+    assert zdt.to_string() == "1970-01-01T11:00:00+11:00[Australia/Hobart]"
+} }
+
+// Differs: `Timestamp::UNIX_EPOCH` is made with `constant`.
+test "src/timestamp.rs - timestamp::Timestamp::in_tz (line 1262)" { provide { jiff.Rust } {
+    assert jiff_tests.err_of(timestamp_epoch().in_tz("does not exist"), { move zdt => zdt.release() })?.len() > 0
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::to_zoned_datetime (line 1293)" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.new(123_456_789, 0))?
+    let tz = jiff.tz.TimeZone.fixed(jiff.tz.offset(-4))
+    let zdt = ts.to_zoned_datetime(move tz)
+    defer zdt.release()
+    // A time zone annotation is still included in the printable version
+    // of the ZonedDateTime value, but it is fixed to a particular offset.
+    assert zdt.to_string() == "1973-11-29T17:33:09-04:00[-04:00]"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::to_zoned_datetime (line 1311)" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.new(123_456_789, 0))?
+    let tz = jiff_tests.ok(jiff.tz.TimeZone.posix("NST3:30NDT,M3.2.0,M11.1.0"))?
+    let zdt = ts.to_zoned_datetime(move tz)
+    defer zdt.release()
+    assert zdt.to_string() == "1973-11-29T18:03:09-03:30[-03:30]"
+} }
+
+// Differs: `Timestamp::UNIX_EPOCH` is made with `constant`.
+test "src/timestamp.rs - timestamp::Timestamp::checked_add (line 1362)" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(timestamp_epoch().checked_add(jiff.TimestampArithmetic.from_span(jiff_tests.span().hours(5))))?
+    assert ts.to_string() == "1970-01-01T05:00:00Z"
+} }
+
+// Differs: `Timestamp::UNIX_EPOCH` is made with `constant`.
+test "src/timestamp.rs - timestamp::Timestamp::checked_add (line 1376)" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(timestamp_epoch().checked_add(jiff.TimestampArithmetic.from_span(jiff_tests.span().hours(5).neg())))?
+    assert ts.to_string() == "1969-12-31T19:00:00Z"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::checked_add (line 1390)" { provide { jiff.Rust } {
+    let ts1 = jiff_tests.ok(jiff.Timestamp.new(2_999_999_999, 0))?
+    assert ts1.to_string() == "2065-01-24T05:19:59Z"
+    let ts2 = ts1.add_span(jiff_tests.span().hours(1).minutes(30).nanoseconds(123))
+    assert ts2.to_string() == "2065-01-24T06:49:59.000000123Z"
+} }
+
+// Differs: `Timestamp::MAX` and `Timestamp::MIN` are made with `constant`.
+test "src/timestamp.rs - timestamp::Timestamp::checked_add (line 1404)" { provide { jiff.Rust } {
+    let max = timestamp_max()
+    assert max.to_string() == "9999-12-30T22:00:00.999999999Z"
+    assert jiff_tests.err(max.checked_add(jiff.TimestampArithmetic.from_span(jiff_tests.span().seconds(1))))?.len() > 0
+    assert jiff_tests.err(max.checked_add(jiff.TimestampArithmetic.from_span(jiff_tests.span().nanoseconds(1))))?.len() > 0
+    let long = jiff_tests.span().hours(175_307_616).minutes(10_518_456_960).seconds(631_107_417_600)
+    assert jiff_tests.err(max.checked_add(jiff.TimestampArithmetic.from_span(long)))?.len() > 0
+
+    let min = timestamp_min()
+    assert min.to_string() == "-009999-01-02T01:59:59Z"
+    assert jiff_tests.err(min.checked_add(jiff.TimestampArithmetic.from_span(jiff_tests.span().seconds(1).neg())))?.len() > 0
+    assert jiff_tests.err(min.checked_add(jiff.TimestampArithmetic.from_span(jiff_tests.span().nanoseconds(1).neg())))?.len() > 0
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::checked_add (line 1426)" { provide { jiff.Rust } {
+    let ts1 = jiff_tests.ok(jiff.Timestamp.new(2_999_999_999, 0))?
+    assert ts1.to_string() == "2065-01-24T05:19:59Z"
+
+    let signed = jiff.SignedDuration.new(60 * 60 + 30 * 60, 123)
+    assert jiff_tests.ok(ts1.checked_add(jiff.TimestampArithmetic.from_signed_duration(signed)))?.to_string() == "2065-01-24T06:49:59.000000123Z"
+
+    let dur = std.time.nanos((60 * 60 + 30 * 60) * 1_000_000_000 + 123)
+    assert jiff_tests.ok(ts1.checked_add(jiff.TimestampArithmetic.from_duration(dur)))?.to_string() == "2065-01-24T06:49:59.000000123Z"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::checked_sub (line 1507)" { provide { jiff.Rust } {
+    let ts1 = jiff_tests.ok(jiff.Timestamp.new(2_999_999_999, 0))?
+    assert ts1.to_string() == "2065-01-24T05:19:59Z"
+    let ts2 = ts1.sub_span(jiff_tests.span().hours(1).minutes(30).nanoseconds(123))
+    assert ts2.to_string() == "2065-01-24T03:49:58.999999877Z"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::checked_sub (line 1521)" { provide { jiff.Rust } {
+    let ts1 = jiff_tests.ok(jiff.Timestamp.new(2_999_999_999, 0))?
+    assert ts1.to_string() == "2065-01-24T05:19:59Z"
+
+    let signed = jiff.SignedDuration.new(60 * 60 + 30 * 60, 123)
+    assert jiff_tests.ok(ts1.checked_sub(jiff.TimestampArithmetic.from_signed_duration(signed)))?.to_string() == "2065-01-24T03:49:58.999999877Z"
+
+    let dur = std.time.nanos((60 * 60 + 30 * 60) * 1_000_000_000 + 123)
+    assert jiff_tests.ok(ts1.checked_sub(jiff.TimestampArithmetic.from_duration(dur)))?.to_string() == "2065-01-24T03:49:58.999999877Z"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::until (line 1701)" { provide { jiff.Rust } {
+    let earlier = timestamp_from_str("2006-08-24T22:30:00Z")?
+    let later = timestamp_from_str("2019-01-31 21:00:00Z")?
+    let forward = jiff_tests.ok(earlier.until(jiff.TimestampDifference.from_timestamp(later)))?
+    assert forward.eq(jiff_tests.span().seconds(392509800).fieldwise())
+    // Flipping the timestamps is fine, but you'll get a negative span.
+    let back = jiff_tests.ok(later.until(jiff.TimestampDifference.from_timestamp(earlier)))?
+    assert back.eq(jiff_tests.span().seconds(392509800).neg().fieldwise())
+} }
+
+// Differs: `from_timestamp(ts2).largest(.Hour)` for the tuple `(Unit::Hour, ts2)`.
+test "src/timestamp.rs - timestamp::Timestamp::until (line 1720)" { provide { jiff.Rust } {
+    let ts1 = timestamp_from_str("1995-12-07T03:24:30.000003500Z")?
+    let ts2 = timestamp_from_str("2019-01-31 15:30:00Z")?
+    // The default limits durations to using "seconds" as the biggest unit.
+    let seconds = jiff_tests.ok(ts1.until(jiff.TimestampDifference.from_timestamp(ts2)))?
+    assert seconds.to_string() == "PT730641929.9999965S"
+    // But we can ask for units all the way up to hours.
+    let hours = jiff_tests.ok(ts1.until(jiff.TimestampDifference.from_timestamp(ts2).largest(.Hour)))?
+    assert hours.to_string() == "PT202956H5M29.9999965S"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::until (line 1745)" { provide { jiff.Rust } {
+    let ts1 = timestamp_from_str("1995-12-07 03:24:30.000003500Z")?
+    let ts2 = timestamp_from_str("2019-01-31 15:30:00Z")?
+    let seconds = jiff_tests.ok(ts1.until(jiff.TimestampDifference.from_timestamp(ts2).smallest(.Second)))?
+    assert seconds.to_string() == "PT730641929S"
+    // We can combine smallest and largest units too!
+    let hours = jiff_tests.ok(ts1.until(jiff.TimestampDifference.from_timestamp(ts2).smallest(.Second).largest(.Hour)))?
+    assert hours.to_string() == "PT202956H5M29S"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::since (line 1792)" { provide { jiff.Rust } {
+    let earlier = timestamp_from_str("2006-08-24T22:30:00Z")?
+    let later = timestamp_from_str("2019-01-31 21:00:00Z")?
+    assert later.sub_timestamp(earlier).eq(jiff.SignedDuration.from_secs(392_509_800))
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::duration_until (line 1843)" { provide { jiff.Rust } {
+    let earlier = timestamp_from_str("2006-08-24T22:30:00Z")?
+    let later = timestamp_from_str("2019-01-31 21:00:00Z")?
+    assert earlier.duration_until(later).eq(jiff.SignedDuration.from_secs(392509800))
+    // Flipping the timestamps is fine, but you'll get a negative span.
+    assert later.duration_until(earlier).eq(jiff.SignedDuration.from_secs(-392509800))
+} }
+
+// Differs: `to_friendly` for the format `{:#}` of a span, which is the same by its documentation.
+test "src/timestamp.rs - timestamp::Timestamp::duration_until (line 1877)" { provide { jiff.Rust } {
+    let ts1 = timestamp_from_str("2024-02-28T00:00:00Z")?
+    let ts2 = timestamp_from_str("2024-03-01T00:00:00Z")?
+    let dur = ts1.duration_until(ts2)
+    // Guaranteed to never fail because the duration
+    // between two civil times never exceeds the limits
+    // of a `Span`.
+    let span = jiff_tests.ok(jiff.Span.try_from_signed_duration(dur))?
+    assert span.to_friendly() == "172800s"
+    // Guaranteed to succeed and always return the original
+    // duration because the units are always hours or smaller,
+    // and thus uniform.
+    let back = jiff_tests.ok(jiff.SignedDuration.try_from_span(span))?
+    assert back.eq(jiff.SignedDuration.from_secs(172_800))
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::duration_since (line 1913)" { provide { jiff.Rust } {
+    let earlier = timestamp_from_str("2006-08-24T22:30:00Z")?
+    let later = timestamp_from_str("2019-01-31 21:00:00Z")?
+    assert later.duration_since(earlier).eq(jiff.SignedDuration.from_secs(392509800))
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::round (line 1968)" { provide { jiff.Rust } {
+    let half = timestamp_from_str("2024-06-19 15:30:00Z")?
+    assert jiff_tests.ok(half.round(jiff.TimestampRound.from_unit(.Hour)))?.to_string() == "2024-06-19T16:00:00Z"
+    let less = timestamp_from_str("2024-06-19 15:29:59Z")?
+    assert jiff_tests.ok(less.round(jiff.TimestampRound.from_unit(.Hour)))?.to_string() == "2024-06-19T15:00:00Z"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::round (line 2012)" { provide { jiff.Rust } {
+    // rounds down
+    let down = timestamp_from_str("2024-06-19T15:27:29.999999999Z")?
+    assert jiff_tests.ok(down.round(jiff.TimestampRound.from_unit_i64((.Minute, 5))))?.to_string() == "2024-06-19T15:25:00Z"
+    // rounds up
+    let up = timestamp_from_str("2024-06-19T15:27:30Z")?
+    assert jiff_tests.ok(up.round(jiff.TimestampRound.from_unit_i64((.Minute, 5))))?.to_string() == "2024-06-19T15:30:00Z"
+} }
+
+// Differs: the lists are compared as texts, since timestamps are not `==`. A timestamp's text has all of its value.
+test "src/timestamp.rs - timestamp::Timestamp::series (line 2053)" { provide { jiff.Rust } {
+    let start = timestamp_from_str("2023-07-15 16:30:00-04")?
+    let end = jiff_tests.ok(start.checked_add(jiff.TimestampArithmetic.from_span(jiff_tests.span().hours(48))))?
+    let scan_times: Vec<jiff.Timestamp> = []
+    let series = start.series(jiff_tests.span().hours(5))
+    defer series.release()
+    while series.next() is .Some(ts) && ts.le(end) { scan_times.push(ts) }
+    let expected: Vec<jiff.Timestamp> = [
+        timestamp_from_str("2023-07-15 16:30:00-04:00")?,
+        timestamp_from_str("2023-07-15 21:30:00-04:00")?,
+        timestamp_from_str("2023-07-16 02:30:00-04:00")?,
+        timestamp_from_str("2023-07-16 07:30:00-04:00")?,
+        timestamp_from_str("2023-07-16 12:30:00-04:00")?,
+        timestamp_from_str("2023-07-16 17:30:00-04:00")?,
+        timestamp_from_str("2023-07-16 22:30:00-04:00")?,
+        timestamp_from_str("2023-07-17 03:30:00-04:00")?,
+        timestamp_from_str("2023-07-17 08:30:00-04:00")?,
+        timestamp_from_str("2023-07-17 13:30:00-04:00")?,
+    ]
+    assert [ts.to_string() for ts in scan_times] == [ts.to_string() for ts in expected]
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::strptime (line 2108)" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.strptime(b"%F %H:%M %:z", b"2024-07-14 21:14 -04:00"))?
+    assert ts.to_string() == "2024-07-15T01:14:00Z"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::strftime (line 2150)" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.from_second(86_400))?
+    let show = ts.strftime(b"%a %b %e %I:%M:%S %p %Z %Y")
+    defer show.release()
+    assert show.to_string() == "Fri Jan  2 12:00:00 AM UTC 1970"
+} }
+
+// Differs: `Timestamp::UNIX_EPOCH` is made with `constant`.
+test "src/timestamp.rs - timestamp::Timestamp::strftime (line 2165)" { provide { jiff.Rust } {
+    let ts = timestamp_epoch()
+    let show = ts.strftime(b"%Y %")
+    defer show.release()
+    assert show.to_string() == "1970 %"
+} }
+
+// Differs: `Timestamp::UNIX_EPOCH` is made with `constant`.
+test "src/timestamp.rs - timestamp::Timestamp::strftime (line 2176)" { provide { jiff.Rust } {
+    let ts = timestamp_epoch()
+    let parts = jiff.fmt.strtime.BrokenDownTime.from_timestamp(ts)
+    assert jiff_tests.err(jiff.fmt.strtime.format(b"%Y %", move parts))? == "strftime formatting failed: invalid format string, expected byte after `%`, but found end of format string"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::display_with_offset (line 2211)" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.from_second(1))?
+    assert ts.display_with_offset(jiff.tz.offset(-5)).to_string() == "1969-12-31T19:00:01-05:00"
+} }
+
+test "src/timestamp.rs - timestamp::std::time::SystemTime (line 2604)" { provide { jiff.Rust } {
+    let timestamp = timestamp_from_str("2025-12-30T15:29:46Z")?
+    let system_time = jiff_tests.ok(jiff.SystemTime.try_from_timestamp(timestamp))?
+    assert jiff_tests.ok(jiff.Timestamp.try_from(system_time))?.eq(timestamp)
+} }
+
+test "src/timestamp.rs - timestamp::TimestampArithmetic (line 2863)" { provide { jiff.Rust } {
+    let ts = timestamp_from_str("2024-02-28T00:00:00Z")?
+    let by_span = jiff_tests.ok(ts.checked_add(jiff.TimestampArithmetic.from_span(jiff_tests.span().hours(48))))?
+    assert by_span.eq(timestamp_from_str("2024-03-01T00:00:00Z")?)
+    let by_signed = jiff_tests.ok(ts.checked_add(jiff.TimestampArithmetic.from_signed_duration(jiff.SignedDuration.from_hours(48))))?
+    assert by_signed.eq(timestamp_from_str("2024-03-01T00:00:00Z")?)
+    let by_duration = jiff_tests.ok(ts.checked_add(jiff.TimestampArithmetic.from_duration(std.time.seconds(48 * 60 * 60))))?
+    assert by_duration.eq(timestamp_from_str("2024-03-01T00:00:00Z")?)
+} }
+
+// Differs: `to_friendly` for the format `{:#}` of a span, which is the same by its documentation.
+test "src/timestamp.rs - timestamp::TimestampDifference::largest (line 3120)" { provide { jiff.Rust } {
+    let ts1 = timestamp_from_str("2024-03-15 08:14Z")?
+    let ts2 = timestamp_from_str("2030-11-22 08:30Z")?
+    let span = jiff_tests.ok(ts1.until(jiff.TimestampDifference.new(ts2).largest(.Second)))?
+    assert span.to_friendly() == "211076160s"
+} }
+
+test "src/timestamp.rs - timestamp::TimestampRound (line 3320)" { provide { jiff.Rust } {
+    let ts = timestamp_from_str("2024-06-20 16:24:59.5Z")?
+    // The second rounds up and causes minutes to increase.
+    assert jiff_tests.ok(ts.round(jiff.TimestampRound.from_unit(.Second)))?.to_string() == "2024-06-20T16:25:00Z"
+} }
+
+test "src/timestamp.rs - timestamp::TimestampRound::smallest (line 3388)" { provide { jiff.Rust } {
+    let ts = timestamp_from_str("2024-06-20T03:25:30Z")?
+    assert jiff_tests.ok(ts.round(jiff.TimestampRound.new().smallest(.Minute)))?.to_string() == "2024-06-20T03:26:00Z"
+    // Or, utilize the `From<Unit> for TimestampRound` impl:
+    assert jiff_tests.ok(ts.round(jiff.TimestampRound.from_unit(.Minute)))?.to_string() == "2024-06-20T03:26:00Z"
+} }
+
+test "src/timestamp.rs - timestamp::TimestampRound::increment (line 3467)" { provide { jiff.Rust } {
+    let ts = timestamp_from_str("2024-06-20 03:24:59Z")?
+    assert jiff_tests.ok(ts.round(jiff.TimestampRound.from_unit_i64((.Minute, 10))))?.to_string() == "2024-06-20T03:20:00Z"
+} }
+
+test "timestamp::tests::round_timestamp_before_epoch" { provide { jiff.Rust } {
+    let ts = jiff_tests.ok(jiff.Timestamp.from_millisecond(-500))?
+    let cases: Vec<(jiff.RoundMode, i64)> = [(.Expand, 0), (.Trunc, -1), (.HalfExpand, 0), (.HalfTrunc, -1)]
+    for (mode, seconds) in cases {
+        let rounded = ts.round(jiff.TimestampRound.from_unit(.Second).mode(mode))
+        assert jiff_tests.ok(move rounded)?.as_second() == seconds
+    }
+} }
+
+// Differs: `to_friendly` for the format `{:#}` of a span, which is the same by its documentation.
+test "src/timestamp.rs - timestamp::TimestampDifference (line 3007)" { provide { jiff.Rust } {
+    let ts1 = timestamp_from_str("2024-03-15 08:14:00.123456789Z")?
+    let ts2 = timestamp_from_str("2024-03-22 15:00Z")?
+    let up = jiff_tests.ok(ts1.until(jiff.TimestampDifference.new(ts2).smallest(.Minute).largest(.Hour).mode(.HalfExpand).increment(30)))?
+    assert up.to_friendly() == "175h"
+
+    // One less minute, and because of the HalfExpand mode, the span would
+    // get rounded down.
+    let ts3 = timestamp_from_str("2024-03-22 14:59Z")?
+    let down = jiff_tests.ok(ts1.until(jiff.TimestampDifference.new(ts3).smallest(.Minute).largest(.Hour).mode(.HalfExpand).increment(30)))?
+    assert down.eq(jiff_tests.span().hours(174).minutes(30).fieldwise())
+} }
+
+test "src/timestamp.rs - timestamp::TimestampDifference::increment (line 3208)" { provide { jiff.Rust } {
+    let ts1 = timestamp_from_str("2024-03-15 08:19Z")?
+    let ts2 = timestamp_from_str("2024-03-15 12:52Z")?
+    let span = jiff_tests.ok(ts1.until(jiff.TimestampDifference.new(ts2).smallest(.Minute).increment(5).mode(.HalfExpand)))?
+    assert span.to_string() == "PT275M"
+} }
+
+test "src/timestamp.rs - timestamp::TimestampDifference::mode (line 3150)" { provide { jiff.Rust } {
+    let ts1 = timestamp_from_str("2024-03-15 08:10Z")?
+    let ts2 = timestamp_from_str("2024-03-15 08:11Z")?
+    let until = jiff_tests.ok(ts1.until(jiff.TimestampDifference.new(ts2).smallest(.Hour).mode(.Ceil)))?
+    // Only one minute elapsed, but we asked to always round up!
+    assert until.eq(jiff_tests.span().hours(1).fieldwise())
+
+    // Since `Ceil` always rounds toward positive infinity, the behavior
+    // flips for a negative span.
+    let since = jiff_tests.ok(ts1.since(jiff.TimestampDifference.new(ts2).smallest(.Hour).mode(.Ceil)))?
+    assert since.eq(jiff_tests.span().hours(0).fieldwise())
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp (line 165)" { provide { jiff.Rust } {
+    let ts1 = timestamp_from_str("2024-05-03 23:30:59.123Z")?
+    let ts2 = timestamp_from_str("2024-05-02 07Z")?
+    let truncated = jiff_tests.ok(ts1.since(jiff.TimestampDifference.new(ts2).smallest(.Minute).largest(.Hour)))?
+    assert truncated.eq(jiff_tests.span().hours(40).minutes(30).fieldwise())
+    // `TimestampDifference` uses truncation as a rounding mode by default,
+    // but you can set the rounding mode to break ties away from zero:
+    let rounded = jiff_tests.ok(ts1.since(jiff.TimestampDifference.new(ts2).smallest(.Minute).largest(.Hour).mode(.HalfExpand)))?
+    // Rounds up to 31 minutes.
+    assert rounded.eq(jiff_tests.span().hours(40).minutes(31).fieldwise())
+} }
+
+test "src/timestamp.rs - timestamp::TimestampDifference::smallest (line 3071)" { provide { jiff.Rust } {
+    let ts1 = timestamp_from_str("2024-03-15 08:14:02.5001Z")?
+    let ts2 = timestamp_from_str("2024-03-15T08:16:03.0001Z")?
+    let up = jiff_tests.ok(ts1.until(jiff.TimestampDifference.new(ts2).smallest(.Second).mode(.HalfExpand)))?
+    assert up.eq(jiff_tests.span().seconds(121).fieldwise())
+
+    // Because of the rounding mode, a small less-than-1-second increase in
+    // the first timestamp can change the result of rounding.
+    let ts3 = timestamp_from_str("2024-03-15 08:14:02.5002Z")?
+    let down = jiff_tests.ok(ts3.until(jiff.TimestampDifference.new(ts2).smallest(.Second).mode(.HalfExpand)))?
+    assert down.eq(jiff_tests.span().seconds(120).fieldwise())
+} }
+
+test "src/timestamp.rs - timestamp::TimestampRound::mode (line 3421)" { provide { jiff.Rust } {
+    let ts = timestamp_from_str("2024-06-20 03:25:01Z")?
+    assert jiff_tests.ok(ts.round(jiff.TimestampRound.new().smallest(.Minute).mode(.Ceil)))?.to_string() == "2024-06-20T03:26:00Z"
+} }
+
+test "src/timestamp.rs - timestamp::Timestamp::round (line 1991)" { provide { jiff.Rust } {
+    // The default will round up to the next hour for any time past the
+    // 30 minute mark, but using truncation rounding will always round
+    // down.
+    let ts = timestamp_from_str("2024-06-19 15:30:00Z")?
+    assert jiff_tests.ok(ts.round(jiff.TimestampRound.new().smallest(.Hour).mode(.Trunc)))?.to_string() == "2024-06-19T15:00:00Z"
+} }
+
+test "src/timestamp.rs - timestamp::TimestampRound (line 3339)" { provide { jiff.Rust } {
+    let ts = timestamp_from_str("2024-06-20 16:24:59.5Z")?
+    // The second just gets truncated as if it wasn't there.
+    assert jiff_tests.ok(ts.round(jiff.TimestampRound.new().smallest(.Second).mode(.Trunc)))?.to_string() == "2024-06-20T16:24:59Z"
+} }

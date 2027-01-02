@@ -1,0 +1,13 @@
+// missing: trait.display.options
+namespace jiff_tests.civil
+
+test "src/civil/time.rs - civil::time::Time (line 1834)" { provide { jiff.Rust } {
+    let t = jiff.civil.time(7, 0, 0, 123_000_000)
+    // `format!("{t:.6}")`
+    assert t.to_string_precision(6) == "07:00:00.123000"
+    // Precision values greater than 9 are clamped to 9.
+    assert t.to_string_precision(300) == "07:00:00.123000000"
+    // A precision of 0 implies the entire fractional
+    // component is always truncated.
+    assert t.to_string_precision(0) == "07:00:00"
+} }

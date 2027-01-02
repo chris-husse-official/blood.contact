@@ -1,0 +1,34 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`; `Span.raw(x)` for `Span::from(x)`.
+test "tests/widgets_chart.rs - widgets_chart_top_line_styling_is_correct" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(9, 5))?
+    defer terminal.release()
+
+    let title_style = ratatui.prelude.Style.default().fg(.Red).bg(.LightRed)
+    let data_style = ratatui.prelude.Style.default().fg(.Blue)
+
+    terminal.draw({ mut f =>
+        let data = [(0.0, 1.0), (1.0, 1.0)]
+        let widget = ratatui.widgets.Chart.new([ratatui.widgets.Dataset.default().data(data).graph_type(.Line).style(data_style)])
+            .y_axis(ratatui.widgets.Axis.default()
+                .title(ratatui.prelude.Span.styled("abc", title_style))
+                .bounds([0.0, 1.0])
+                .labels([ratatui.prelude.Span.raw("a"), ratatui.prelude.Span.raw("b")]))
+            .x_axis(ratatui.widgets.Axis.default().bounds([0.0, 1.0]))
+        f.render_widget(widget, f.area())
+    })?.release()
+
+    let expected = ratatui_tests.widgets.chart_lines([
+        "b│abc••••",
+        " │       ",
+        " │       ",
+        " │       ",
+        "a│       ",
+    ])
+    defer expected.release()
+    expected.set_style(ratatui.layout.Rect.new(2, 0, 3, 1), title_style)
+    expected.set_style(ratatui.layout.Rect.new(5, 0, 4, 1), data_style)
+    terminal.backend().assert_buffer(expected)
+} }

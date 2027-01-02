@@ -1,0 +1,39 @@
+// missing: lifetime.impl_for_some
+namespace jiff_tests.civil
+
+// Differs: the getters for years, months and weeks stand for `Span::largest_unit`, which is private.
+test "civil::date::tests::prop_checked_sub_then_add" (seed: u64) { provide { jiff.Rust } {
+    // As `Arbitrary for Span` of the crate makes one: nanoseconds, balanced up to any unit from the year 0 on.
+    let units: Vec<jiff.Unit> = [.Nanosecond, .Microsecond, .Millisecond, .Second, .Minute, .Hour, .Day, .Week, .Month, .Year]
+    let zero = jiff.SpanRelativeTo.from_date_time(jiff.civil.DateTime.constant(0, 1, 1, 0, 0, 0, 0))
+    let (trial, held) = (0u64, 0u64)
+    while held < 13 {
+        std.test.assert_msg(trial < 1000, "more than 100 discarded for each one that isn't")
+        let tape = std.tape.fresh_biased(1000 * seed + trial)
+        trial += 1
+        let d1 = date_any(mut tape)
+        let nanos = tape.int_span(-631107417600000000, 631107417600000000)
+        let any = jiff.SpanRound.new().largest(units[tape.pick(10)]).relative(zero)
+        let span = jiff_tests.ok(jiff_tests.span().nanoseconds(nanos).round(any))?
+
+        // Force our span to have no units greater than days.
+        if span.get_years() != 0 || span.get_months() != 0 || span.get_weeks() != 0 {
+            let round = jiff.SpanRound.new().largest(.Day).relative(jiff.SpanRelativeTo.from_date(d1))
+            match span.round(round) {
+                .Ok(rounded) => { span = rounded }
+                .Err(error) => {
+                    error.release()
+                    continue
+                }
+            }
+        }
+        match d1.checked_sub(jiff.civil.DateArithmetic.from_span(span)) {
+            .Ok(d2) => {
+                let got = jiff_tests.ok(d2.checked_add(jiff.civil.DateArithmetic.from_span(span)))?
+                assert d1.eq(got)
+                held += 1
+            }
+            .Err(error) => error.release()
+        }
+    }
+} }

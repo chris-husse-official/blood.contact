@@ -64,6 +64,13 @@ test "an enum that may grow, marked as data" {
     }
 }
 
+/// Blood counts nanoseconds in an `i64`: what is longer arrives as the longest that there is.
+test "a duration that is too long for Blood" {
+    provide { rust.Rust } {
+        assert rust.item_forever() == std.time.nanos(std.i64.MAX.to_u64())
+    }
+}
+
 test "a cell" {
     provide { rust.Rust } {
         let cell = rust.ItemCell.new(1)

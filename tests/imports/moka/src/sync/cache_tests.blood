@@ -1,0 +1,323 @@
+/// Tests of `src/sync/cache.rs` of moka.
+namespace moka_tests.sync
+
+fn cache_value(n: u64) -> str { "value $n" }
+
+test "src/sync/cache.rs - sync::cache::Cache (line 65)" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // needs threads
+    let num_threads: u64 = 16
+    let num_keys_per_thread: u64 = 64
+
+    // Create a cache that can store up to 10,000 entries.
+    let cache = moka.sync.Cache.new<u64, str>(10_000)
+    defer cache.release()
+
+    // Spawn threads and read and update the cache simultaneously.
+    scope {
+        let threads = [fork {
+            // To share the same cache across the threads, clone it.
+            let my_cache = cache.duplicate()
+            defer my_cache.release()
+            let start = i * num_keys_per_thread
+            let end = (i + 1) * num_keys_per_thread
+
+            // Insert 64 entries.
+            for key in start..end {
+                my_cache.insert(key, cache_value(key))
+                // get() returns a clone of the stored value.
+                assert my_cache.get(key) == .Some(cache_value(key))
+            }
+
+            // Invalidate every 4 element of the inserted entries.
+            for step in 0..num_keys_per_thread / 4 { my_cache.invalidate(start + step * 4) }
+        } for i in 0..num_threads]
+        for t in move threads { t.join_ok() }
+    }
+
+    // Verify the result.
+    for key in 0..num_threads * num_keys_per_thread {
+        if key % 4 == 0 {
+            assert cache.get(key) is .None
+        } else {
+            assert cache.get(key) == .Some(cache_value(key))
+        }
+    }
+} }
+
+test "src/sync/cache.rs - sync::cache::Cache<K,V,S>::entry_count (line 647)" { provide { moka.Rust } {
+    let cache = moka.sync.Cache.new<u32, str>(10)
+    defer cache.release()
+    cache.insert('n', "Netherland Dwarf")
+    cache.insert('l', "Lop Eared")
+    cache.insert('d', "Dutch")
+
+    // Ensure an entry exists.
+    assert cache.contains_key('n')
+
+    // These may be stale: zeros instead of threes.
+    let _ = cache.entry_count()
+    let _ = cache.weighted_size()
+
+    cache.run_pending_tasks()
+
+    // These are the actual numbers.
+    let _ = cache.entry_count()
+    let _ = cache.weighted_size()
+} }
+
+// Differs: the value is the list itself and not an `Arc` of it, which only makes its copies cheap.
+test "src/sync/cache.rs - sync::cache::Cache<K,V,S>::get_with (line 884)" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // needs threads
+    let ten_mib: u64 = 10 * 1024 * 1024
+    let cache = moka.sync.Cache.new<str, Vec<u8>>(100)
+    defer cache.release()
+
+    scope {
+        let threads = [fork {
+            let my_cache = cache.duplicate()
+            defer my_cache.release()
+
+            // All four threads call `get_with` at the same time, and the closure must run only once.
+            let value = my_cache.get_with("key1", { => Vec.filled(ten_mib, 0u8) })
+
+            // Ensure the value exists now.
+            assert value.len() == ten_mib
+            assert my_cache.get("key1") is .Some(_)
+        } for _ in 0..4u64]
+        for t in move threads { t.join_ok() }
+    }
+} }
+
+// Differs: the folder `.` stands for the file `./Cargo.toml`, which is not here.
+test "src/sync/cache.rs - sync::cache::Cache<K,V,S>::optionally_get_with (line 1106)" { provide { moka.Rust, std.tasks.PoolTasks, std.os.Libc, std.sys.SystemFs } {
+    // needs threads
+    let cache = moka.sync.Cache.new<str, u64>(100)
+    defer cache.release()
+
+    scope {
+        let threads = [fork {
+            let my_cache = cache.duplicate()
+            defer my_cache.release()
+
+            // All four threads call `optionally_get_with` at the same time, and the closure must run only once.
+            let value = my_cache.optionally_get_with("key1", { => moka_tests.threads_file_size(".") })
+
+            // Ensure the value exists now.
+            assert value is .Some(_)
+            assert my_cache.get("key1") is .Some(_)
+        } for _ in 0..4u64]
+        for t in move threads { t.join_ok() }
+    }
+} }
+
+// Differs: `reconfigure_for_testing` is private. It stops the cache from doing its pending tasks by itself, which changes nothing here.
+test "sync::cache::tests::max_capacity_zero" { provide { moka.Rust } {
+    let cache = moka.sync.Cache.new<i32, ()>(0)
+    defer cache.release()
+
+    cache.insert(0, ())
+
+    assert !cache.contains_key(0)
+    assert cache.get(0) is .None
+    cache.run_pending_tasks()
+    assert !cache.contains_key(0)
+    assert cache.get(0) is .None
+    assert cache.entry_count() == 0
+} }
+
+test "sync::cache::tests::basic_multi_threads" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // needs threads
+    let num_threads: u64 = 4
+    let shared = moka.sync.Cache.new<i32, str>(100)
+    defer shared.release()
+
+    scope {
+        let handles = [fork {
+            let cache = shared.duplicate()
+            defer cache.release()
+            cache.insert(10, "${id}-100")
+            let _ = cache.get(10)
+            cache.insert(20, "${id}-200")
+            cache.invalidate(10)
+        } for id in 0..num_threads]
+        for h in move handles { h.join_ok() }
+    }
+
+    assert shared.get(10) is .None
+    assert shared.get(20) is .Some(_)
+    assert !shared.contains_key(10)
+    assert shared.contains_key(20)
+} }
+
+// Differs: The threads wait for each other instead of for a time, so no result depends on the speed of the machine.
+// `is_waiter_map_empty` is private.
+test "sync::cache::tests::get_with" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // needs threads
+    let key: u32 = 0
+    let cache = moka.sync.Cache.new<u32, str>(100)
+    defer cache.release()
+    let begun = std.sync.Latch.new(1)
+    let asked = std.sync.Latch.new(1)
+    let looked = std.sync.Latch.new(1)
+    let stored = std.sync.Latch.new(1)
+
+    scope {
+        // Thread1 is the first to call `get_with` for the key, so its closure runs and its value is inserted.
+        let thread1 = fork {
+            let cache1 = cache.duplicate()
+            defer cache1.release()
+            let v = cache1.get_with(key, { =>
+                begun.count_down()
+                looked.wait()
+                asked.wait()
+                moka_tests.threads_pause(300)
+                "thread1"
+            })
+            assert v == "thread1"
+            stored.count_down()
+        }
+
+        // Thread2 calls it while the closure of thread1 runs, and gets the value of thread1. Its own closure doesn't run.
+        let thread2 = fork {
+            let cache2 = cache.duplicate()
+            defer cache2.release()
+            begun.wait()
+            asked.count_down()
+            let v = cache2.get_with(key, { => moka_tests.threads_unreachable() })
+            assert v == "thread1"
+        }
+
+        // Thread3 calls it when the value is there.
+        let thread3 = fork {
+            let cache3 = cache.duplicate()
+            defer cache3.release()
+            stored.wait()
+            let v = cache3.get_with(key, { => moka_tests.threads_unreachable() })
+            assert v == "thread1"
+        }
+
+        // Thread4 calls `get` while the closure of thread1 still runs, so there is nothing yet.
+        let thread4 = fork {
+            let cache4 = cache.duplicate()
+            defer cache4.release()
+            begun.wait()
+            let maybe_v = cache4.get(key)
+            assert maybe_v is .None
+            looked.count_down()
+        }
+
+        // Thread5 calls `get` when the value is there.
+        let thread5 = fork {
+            let cache5 = cache.duplicate()
+            defer cache5.release()
+            stored.wait()
+            let maybe_v = cache5.get(key)
+            assert maybe_v == .Some("thread1")
+        }
+
+        thread1.join_ok()
+        thread2.join_ok()
+        thread3.join_ok()
+        thread4.join_ok()
+        thread5.join_ok()
+    }
+} }
+
+// Differs: The threads wait for each other instead of for a time, so no result depends on the speed of the machine.
+// `is_waiter_map_empty` is private.
+test "sync::cache::tests::get_with_by_ref" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // needs threads
+    let key: u32 = 0
+    let cache = moka.sync.Cache.new<u32, str>(100)
+    defer cache.release()
+    let begun = std.sync.Latch.new(1)
+    let asked = std.sync.Latch.new(1)
+    let looked = std.sync.Latch.new(1)
+    let stored = std.sync.Latch.new(1)
+
+    scope {
+        // Thread1 is the first to call `get_with_by_ref` for the key, so its closure runs and its value is inserted.
+        let thread1 = fork {
+            let cache1 = cache.duplicate()
+            defer cache1.release()
+            let v = cache1.get_with_by_ref(key, { =>
+                begun.count_down()
+                looked.wait()
+                asked.wait()
+                moka_tests.threads_pause(300)
+                "thread1"
+            })
+            assert v == "thread1"
+            stored.count_down()
+        }
+
+        // Thread2 calls it while the closure of thread1 runs, and gets the value of thread1. Its own closure doesn't run.
+        let thread2 = fork {
+            let cache2 = cache.duplicate()
+            defer cache2.release()
+            begun.wait()
+            asked.count_down()
+            let v = cache2.get_with_by_ref(key, { => moka_tests.threads_unreachable() })
+            assert v == "thread1"
+        }
+
+        // Thread3 calls it when the value is there.
+        let thread3 = fork {
+            let cache3 = cache.duplicate()
+            defer cache3.release()
+            stored.wait()
+            let v = cache3.get_with_by_ref(key, { => moka_tests.threads_unreachable() })
+            assert v == "thread1"
+        }
+
+        // Thread4 calls `get` while the closure of thread1 still runs, so there is nothing yet.
+        let thread4 = fork {
+            let cache4 = cache.duplicate()
+            defer cache4.release()
+            begun.wait()
+            let maybe_v = cache4.get(key)
+            assert maybe_v is .None
+            looked.count_down()
+        }
+
+        // Thread5 calls `get` when the value is there.
+        let thread5 = fork {
+            let cache5 = cache.duplicate()
+            defer cache5.release()
+            stored.wait()
+            let maybe_v = cache5.get(key)
+            assert maybe_v == .Some("thread1")
+        }
+
+        thread1.join_ok()
+        thread2.join_ok()
+        thread3.join_ok()
+        thread4.join_ok()
+        thread5.join_ok()
+    }
+} }
+
+// Differs: `is_waiter_map_empty` is private. A trap of Blood stands for `panic!`. It ends the program, where Rust unwinds: see `closure.trap_inside` in `features.toml`.
+test "sync::cache::tests::handle_panic_in_get_with" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // needs threads
+    let cache = moka.sync.Cache.new<i32, i32>(16)
+    defer cache.release()
+    let barrier: Atomic<u64> = Atomic.new(0)
+
+    scope {
+        let panicking = fork {
+            let cache_ref = cache.duplicate()
+            defer cache_ref.release()
+            let _ = cache_ref.get_with(1, { =>
+                moka_tests.threads_meet(barrier, 2)
+                moka_tests.threads_pause(50)
+                std.test.fail_msg("Panic during get_with")
+                0
+            })
+        }
+
+        moka_tests.threads_meet(barrier, 2)
+        assert cache.get_with(1, { => 5 }) == 5
+        let _ = panicking.join()
+    }
+} }

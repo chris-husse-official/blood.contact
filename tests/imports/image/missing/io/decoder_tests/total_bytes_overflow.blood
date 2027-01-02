@@ -1,0 +1,17 @@
+// missing: dyn.by_blood
+namespace image_tests.io
+
+priv struct DecoderHuge {}
+
+// Differs: `read_image_boxed`, which calls `read_image` for a `Box` of the decoder, has no meaning in Blood.
+impl image.ImageDecoder for DecoderHuge {
+    fn color_type(me: Self) -> image.ColorType { .Rgb8 }
+    fn dimensions(me: Self) -> (u32, u32) { (0xffff_ffff, 0xffff_ffff) }
+    fn read_image(me: Self, mut _buf: [u8]) -> () fails { image.ImageError } { std.test.fail_msg("unimplemented") }
+}
+
+// Differs: `DynamicImage::from_decoder` stands for the private `decoder_to_vec`, which it calls.
+test "io::decoder::tests::total_bytes_overflow" { provide { image.Rust } {
+    assert DecoderHuge {}.total_bytes() == std.u64.MAX
+    let _ = image_tests.err_of(try image.DynamicImage.from_decoder(DecoderHuge {}), { move x => x.release() })?
+} }

@@ -1,0 +1,91 @@
+// missing: generics.rust_type
+namespace moka_tests.sync
+
+// Differs: `reconfigure_for_testing` and `key_locks_map_is_empty` are private. The first stops the cache from doing its pending tasks by itself.
+test "sync::cache::tests::basic_lru_single_thread" { provide { moka.Rust, std.tasks.PoolTasks } {
+    // These hold actual and expected notifications.
+    let actual = moka_tests.notes_new<str>()
+    defer std.sync.Shared.release_mutex(move actual)
+    let expected: Vec<(str, str, moka.notification.RemovalCause)> = []
+
+    // Create a cache with the eviction listener.
+    let cache = moka.sync.Cache.builder<str, str>()
+        .max_capacity(3)
+        .eviction_policy(moka.policy.EvictionPolicy.lru())
+        .eviction_listener_with_end(actual.share(), { move notes => std.sync.Shared.release_mutex(move notes) }, { notes, k, v, cause => moka_tests.notes_add(notes, k, v, cause) })
+        .build()
+    defer cache.release()
+
+    cache.insert("a", "alice")
+    cache.insert("b", "bob")
+    assert cache.get("a") == .Some("alice")
+    assert cache.contains_key("a")
+    assert cache.contains_key("b")
+    assert cache.get("b") == .Some("bob")
+    cache.run_pending_tasks()
+    // a -> b
+
+    cache.insert("c", "cindy")
+    assert cache.get("c") == .Some("cindy")
+    assert cache.contains_key("c")
+    cache.run_pending_tasks()
+    // a -> b -> c
+
+    assert cache.contains_key("a")
+    assert cache.get("a") == .Some("alice")
+    assert cache.get("b") == .Some("bob")
+    assert cache.contains_key("b")
+    cache.run_pending_tasks()
+    // c -> a -> b
+
+    // "d" should be admitted because the cache uses the LRU strategy.
+    cache.insert("d", "david")
+    // "c" is the LRU and should have be evicted.
+    expected.push(("c", "cindy", .Size))
+    cache.run_pending_tasks()
+
+    assert cache.get("a") == .Some("alice")
+    assert cache.get("b") == .Some("bob")
+    assert cache.get("c") is .None
+    assert cache.get("d") == .Some("david")
+    assert cache.contains_key("a")
+    assert cache.contains_key("b")
+    assert !cache.contains_key("c")
+    assert cache.contains_key("d")
+    cache.run_pending_tasks()
+    // a -> b -> d
+
+    cache.invalidate("b")
+    expected.push(("b", "bob", .Explicit))
+    cache.run_pending_tasks()
+    // a -> d
+    assert cache.get("b") is .None
+    assert !cache.contains_key("b")
+
+    assert cache.remove("b") is .None
+    assert cache.remove("d") == .Some("david")
+    expected.push(("d", "david", .Explicit))
+    cache.run_pending_tasks()
+    // a
+    assert cache.get("d") is .None
+    assert !cache.contains_key("d")
+
+    cache.insert("e", "emily")
+    cache.insert("f", "frank")
+    // "a" should be evicted because it is the LRU.
+    cache.insert("g", "gina")
+    expected.push(("a", "alice", .Size))
+    cache.run_pending_tasks()
+    // e -> f -> g
+    assert cache.get("a") is .None
+    assert cache.get("e") == .Some("emily")
+    assert cache.get("f") == .Some("frank")
+    assert cache.get("g") == .Some("gina")
+    assert !cache.contains_key("a")
+    assert cache.contains_key("e")
+    assert cache.contains_key("f")
+    assert cache.contains_key("g")
+
+    cache.run_pending_tasks()
+    moka_tests.notes_verify({ => cache.run_pending_tasks() }, actual, expected)
+} }

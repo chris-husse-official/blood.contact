@@ -1,0 +1,18 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+test "tests/lib.rs - tc39_262::span::round::roundingincrement_extreme_day" { provide { jiff.Rust } {
+    let sp = jiff_tests.span().days(1)
+    let max: i64 = 7304484
+    let options = jiff.SpanRound.new().smallest(.Day).mode(.Expand).days_are_24_hours()
+    assert jiff_tests.ok(sp.round(options.increment(max)))?.eq(jiff_tests.span().days(max).fieldwise())
+    assert jiff_tests.err(sp.round(options.increment(max + 1)))? == "failed to convert rounded nanoseconds to span for largest unit set to 'days': parameter 'days' is not in the required range of -7304484..=7304484"
+    assert jiff_tests.ok(sp.neg().round(options.increment(max)))?.eq(jiff_tests.span().days(max).neg().fieldwise())
+    assert jiff_tests.err(sp.round(options.increment(max + 1)))? == "failed to convert rounded nanoseconds to span for largest unit set to 'days': parameter 'days' is not in the required range of -7304484..=7304484"
+    // But note that it is fine to use an increment
+    // larger than the max as long as the result does
+    // not overflow!
+    let options = options.mode(.HalfExpand)
+    assert jiff_tests.ok(sp.round(options.increment(max)))?.eq(jiff_tests.span().days(0).fieldwise())
+    assert jiff_tests.ok(sp.neg().round(options.increment(max)))?.eq(jiff_tests.span().days(0).fieldwise())
+} }

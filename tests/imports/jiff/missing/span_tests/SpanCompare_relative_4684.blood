@@ -1,0 +1,9 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::SpanCompare<'a>::relative (line 4684)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-11-03T00-04[America/New_York]"))?
+    defer zdt.release()
+    let cmp = jiff.SpanCompare.from_span(jiff_tests.span().hours(25)).relative(jiff.SpanRelativeTo.from(zdt))
+    assert jiff_tests.ok(jiff_tests.span().days(1).compare(cmp))? is .Equal
+} }

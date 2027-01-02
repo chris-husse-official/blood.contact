@@ -1,0 +1,43 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+test "tests/widgets_list.rs - widgets_list_should_clamp_offset_if_items_are_removed" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(10, 4))?
+    defer terminal.release()
+    let state = ratatui.widgets.ListState.default()
+
+    // render with 6 items => offset will be at 2
+    state.select(.Some(5))
+    terminal.draw({ mut f =>
+        let items = [
+            ratatui.widgets.ListItem.new("Item 0"),
+            ratatui.widgets.ListItem.new("Item 1"),
+            ratatui.widgets.ListItem.new("Item 2"),
+            ratatui.widgets.ListItem.new("Item 3"),
+            ratatui.widgets.ListItem.new("Item 4"),
+            ratatui.widgets.ListItem.new("Item 5"),
+        ]
+        let list = ratatui.widgets.List.new(items).highlight_symbol(">> ")
+        f.render_stateful_widget(list, f.area(), mut state)
+    })?.release()
+    terminal.backend().assert_buffer_lines([
+        "   Item 2 ",
+        "   Item 3 ",
+        "   Item 4 ",
+        ">> Item 5 ",
+    ])
+
+    // render again with 1 items => check offset is clamped to 1
+    state.select(.Some(1))
+    terminal.draw({ mut f =>
+        let items = [ratatui.widgets.ListItem.new("Item 3")]
+        let list = ratatui.widgets.List.new(items).highlight_symbol(">> ")
+        f.render_stateful_widget(list, f.area(), mut state)
+    })?.release()
+    terminal.backend().assert_buffer_lines([
+        ">> Item 3 ",
+        "          ",
+        "          ",
+        "          ",
+    ])
+} }

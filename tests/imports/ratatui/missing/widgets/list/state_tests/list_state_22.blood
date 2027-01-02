@@ -1,0 +1,20 @@
+// missing: generics.rust_type
+namespace ratatui_tests.widgets.list
+
+priv fn state_ui(mut frame: ratatui.Frame) needs { ratatui.Rust } {
+    let area = ratatui.layout.Rect.default()
+    let items = ["Item 1"]
+    let list = ratatui.widgets.List.new(items)
+
+    // This should be stored outside of the function in your application state.
+    let state = ratatui.widgets.ListState.default()
+
+    state.offset_mut().set(1) // display the second item and onwards
+    state.select(.Some(3)) // select the forth item (0-indexed)
+
+    frame.render_stateful_widget(move list, area, mut state)
+}
+
+test "ratatui-widgets/src/list/state.rs - list::state::ListState (line 22)" { provide { ratatui.Rust } {
+    // As in Rust, the example is a function that is compiled and not called.
+} }

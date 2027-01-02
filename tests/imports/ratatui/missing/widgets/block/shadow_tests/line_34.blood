@@ -1,0 +1,22 @@
+// missing: dyn.by_blood
+namespace ratatui_tests.widgets.block
+
+struct ShadowChecker {}
+
+impl ratatui.widgets.CellEffect for ShadowChecker {
+    fn apply(me: Self, shadow_area: ratatui.layout.Rect, base_area: ratatui.layout.Rect, mut buf: ratatui.buffer.Buffer) needs { ratatui.Rust } {
+        for y in shadow_area.top()..shadow_area.bottom() {
+            for x in shadow_area.left()..shadow_area.right() {
+                if base_area.contains(ratatui.layout.Position.new(x, y)) { continue }
+                if (x + y) % 2 == 0 { ratatui_tests.widgets.drawn_symbol(mut buf, x, y, "░") }
+            }
+        }
+    }
+}
+
+// Differs: `drawn_symbol` stands for `buf[(x, y)].set_symbol(..)`.
+test "ratatui-widgets/src/block/shadow.rs - block::shadow::Shadow (line 34)" { provide { ratatui.Rust } {
+    let shadow = ratatui.widgets.Shadow.custom(ShadowChecker {})
+    let block = ratatui.widgets.Block.bordered().shadow(move shadow)
+    block.release()
+} }

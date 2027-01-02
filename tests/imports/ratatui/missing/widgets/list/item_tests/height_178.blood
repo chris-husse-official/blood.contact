@@ -1,0 +1,8 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets.list
+
+test "ratatui-widgets/src/list/item.rs - list::item::ListItem<'a>::height (line 178)" { provide { ratatui.Rust } {
+    let item = ratatui.widgets.ListItem.new("Multi-line\nitem")
+    defer item.release()
+    assert item.height() == 2
+} }

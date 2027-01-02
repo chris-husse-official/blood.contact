@@ -1,0 +1,42 @@
+/// From `src/tz/mod.rs`.
+namespace jiff_tests.tz
+
+test "src/tz/mod.rs - tz (line 7)" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.civil.date(2024, 7, 10).at(20, 48, 0, 0).in_tz("America/New_York"))?
+        defer zdt.release()
+        assert zdt.to_string() == "2024-07-10T20:48:00-04:00[America/New_York]"
+    }
+}
+
+test "src/tz/mod.rs - tz (line 18)" {
+    provide { jiff.Rust } {
+        let zdt = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-07-10 20:48[america/new_york]"))?
+        defer zdt.release()
+        assert zdt.year() == 2024
+        assert zdt.month() == 7
+        assert zdt.day() == 10
+        assert zdt.hour() == 20
+        assert zdt.minute() == 48
+        assert zdt.offset().seconds() == -4 * 60 * 60
+        assert zdt.time_zone().iana_name() is .Some(name) && name == "America/New_York"
+    }
+}
+
+// Differs: `Timestamp.default()` stands for the constant `Timestamp::UNIX_EPOCH`.
+test "src/tz/mod.rs - tz (line 40)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+        let ts = jiff.Timestamp.default()
+        let zdt = ts.to_zoned_datetime(move tz)
+        defer zdt.release()
+        assert zdt.to_string() == "1969-12-31T19:00:00-05:00[America/New_York]"
+    }
+}
+
+test "src/tz/mod.rs - tz::offset (line 350)" {
+    provide { jiff.Rust } {
+        assert jiff.tz.offset(-5).seconds() == -18_000
+        assert jiff.tz.offset(5).seconds() == 18_000
+    }
+}

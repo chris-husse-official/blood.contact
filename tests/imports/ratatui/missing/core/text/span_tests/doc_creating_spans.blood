@@ -1,0 +1,18 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+// `into` is `from`, called from the other side.
+test "ratatui-core/src/text/span.rs - text::span::Span (line 44)" { provide { ratatui.Rust } {
+    let raw = ratatui.prelude.Span.raw("test content")
+    defer raw.release()
+    let raw_owned = ratatui.prelude.Span.raw("test content".clone())
+    defer raw_owned.release()
+    let from = ratatui.prelude.Span.from("test content")
+    defer from.release()
+    let from_owned = ratatui.prelude.Span.from("test content".clone())
+    defer from_owned.release()
+    let into = ratatui.prelude.Span.from("test content")
+    defer into.release()
+    let into_owned = ratatui.prelude.Span.from("test content".clone())
+    defer into_owned.release()
+} }

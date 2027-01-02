@@ -6,7 +6,8 @@ use crate::erased;
 use crate::generic;
 use crate::kinds::outcome;
 use crate::marks::{ExposedType, Methods};
-use crate::subset::{Collector, Function, Refusal, Shape};
+use crate::reasons;
+use crate::subset::{Collector, Function, Refusal, Shape, Skipped};
 use rustc_hir::def_id::DefId;
 use rustc_middle::ty::{self, ClosureKind, FnSig, Region, Ty};
 use rustc_span::sym;
@@ -46,11 +47,16 @@ impl<'tcx> Collector<'_, 'tcx> {
 
     fn call_of(&mut self, t: &ExposedType, kind: ClosureKind) -> Vec<Function> {
         self.scope = t.elements.clone();
-        match self.call_method(t, kind) {
+        let item = format!("{}::call", t.name);
+        match self.ruled_out(&item).map_or_else(|| self.call_method(t, kind), Err) {
             Ok(function) => vec![function],
             Err(why) => {
-                let message = format!("cannot be exposed: {}", erased::readable(why, &self.scope));
-                self.error(t.span, &format!("{}::call", t.name), &message);
+                let why = erased::readable(why, &self.scope);
+                if reasons::is_import() {
+                    self.skipped.push(Skipped::new(item, why));
+                } else {
+                    self.error(t.span, &item, &format!("cannot be exposed: {why}"));
+                }
                 Vec::new()
             }
         }
@@ -84,7 +90,7 @@ impl<'tcx> Collector<'_, 'tcx> {
             ClosureKind::FnOnce => ty,
         };
         let refused = |name: &str, Refusal { ty, why }: Refusal<'tcx>| {
-            format!("`{name}` has the type `{ty}`, which {why}")
+            reasons::parameter(name, ty, &why)
         };
         let mut parameters = vec![("self".to_string(), self.parameter(own).map_err(|e| refused("self", e))?)];
         for (i, ty) in gets.iter().enumerate() {
@@ -105,10 +111,11 @@ impl<'tcx> Collector<'_, 'tcx> {
             rustc_abi::ExternAbi::Rust,
         );
         let (ok, error) = outcome::take::split(self, gives);
-        let result = self.result(ok).map_err(|Refusal { ty, why }| format!("the result `{ty}` {why}"))?;
+        let result = self.result(ok).map_err(|Refusal { ty, why }| reasons::result(ty, &why))?;
         let error = error.map(|e| self.error_type(item, e)).transpose()?;
         let known = borrows::Known::in_body(tcx, item, args, signature, gives);
-        let borrows = borrows::sources(&known, signature, ok, &result, &parameters, &|ty| self.alias(ty))?;
+        let borrows = borrows::sources(&known, signature, ok, &result, &parameters, &|ty| self.alias(ty));
+        let borrows = borrows.map_err(|why| reasons::advised(&why).to_string())?;
         let object = self.objects[&self.erased(t.ty(tcx))].clone();
         let symbol = self.symbol(&format!("{}__call", t.name), format!("{}::call", t.name), t.span)?;
         if let Some(Shape::Message { name, .. }) = &error {

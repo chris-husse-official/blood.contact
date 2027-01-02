@@ -1,0 +1,12 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/span.rs - span::Span (line 323)" { provide { jiff.Rust } {
+    // This doesn't need a reference date since it's only using time units.
+    assert jiff_tests.ok(jiff_tests.span().hours(1).compare(jiff.SpanCompare.from_span(jiff_tests.span().minutes(60))))? is .Equal
+    // But if you have calendar units, then you need a reference date at minimum:
+    assert jiff_tests.err(jiff_tests.span().months(1).compare(jiff.SpanCompare.from_span(jiff_tests.span().days(30))))?.len() > 0
+    assert jiff_tests.ok(jiff_tests.span().months(1).compare(jiff.SpanCompare.from_span_date((jiff_tests.span().days(30), jiff.civil.date(2025, 6, 1)))))? is .Equal
+    // A month can be a differing number of days!
+    assert jiff_tests.ok(jiff_tests.span().months(1).compare(jiff.SpanCompare.from_span_date((jiff_tests.span().days(30), jiff.civil.date(2025, 7, 1)))))? is .Greater
+} }

@@ -1,0 +1,28 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets.list
+
+// Differs: `Buffer::with_lines` is `list_lines`, which sets each line with `set_line`.
+test "ratatui_widgets::list::rendering::tests::list_direction" { provide { ratatui.Rust } {
+    for (direction, lines) in [
+        (ratatui.widgets.ListDirection.TopToBottom, [
+            "Item 0    ",
+            "Item 1    ",
+            "Item 2    ",
+            "          ",
+        ]),
+        (ratatui.widgets.ListDirection.BottomToTop, [
+            "          ",
+            "Item 2    ",
+            "Item 1    ",
+            "Item 0    ",
+        ]),
+    ] {
+        let list = ratatui.widgets.List.new(["Item 0", "Item 1", "Item 2"]).direction(direction)
+        let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 10, 4))
+        defer buffer.release()
+        list.render_(buffer.area(), mut buffer)
+        let expected = ratatui_tests.widgets.list_lines(lines)
+        defer expected.release()
+        assert buffer.eq(expected)
+    }
+} }

@@ -1,0 +1,15 @@
+// missing: generics.rust_type
+namespace image_tests.imageops
+
+test "imageops::tests::test_image_horizontal_gradient_limits" { provide { image.Rust } {
+    let img = image.RgbImage.new(100, 1)
+    defer img.release()
+
+    let start = image.Rgb { f0: [0u8, 128, 0] }
+    let end = image.Rgb { f0: [255u8, 255, 255] }
+
+    image.imageops.horizontal_gradient(mut img, start, end)
+
+    assert img.get_pixel(0, 0) == start
+    assert img.get_pixel(img.width() - 1, 0) == end
+} }

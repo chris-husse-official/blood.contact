@@ -1,0 +1,8 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/tabs.rs - tabs::Tabs<'_>::width (line 458)" { provide { ratatui.Rust } {
+    let tabs = ratatui.widgets.Tabs.new(["Tab1", "Tab2", "Tab3"])
+    defer tabs.release()
+    assert tabs.width() == 20 // " Tab1 │ Tab2 │ Tab3 "
+} }

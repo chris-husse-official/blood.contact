@@ -1,0 +1,11 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.core.text
+
+test "ratatui_core::text::text::tests::push_span_empty" { provide { ratatui.Rust } {
+    let text = ratatui.prelude.Text.default()
+    defer text.release()
+    text.push_span(ratatui.prelude.Span.raw("Hello, world!"))
+    let line = ratatui.prelude.Line.from_span(ratatui.prelude.Span.raw("Hello, world!"))
+    defer line.release()
+    assert text.lines.len() == 1 && text.lines[0].eq(line)
+} }

@@ -1,0 +1,29 @@
+// missing: generics.rust_type
+namespace ratatui_tests.widgets
+
+priv fn table_ui_201(mut frame: ratatui.Frame) needs { ratatui.Rust } {
+    let area = ratatui.layout.Rect.default()
+    // Note: TableState should be stored in your application state (not constructed in your render
+    // method) so that the selected row is preserved across renders
+    let table_state = ratatui.widgets.TableState.default()
+    let rows: Vec<ratatui.widgets.Row> = [
+        ratatui.widgets.Row.new(["Row11", "Row12", "Row13"]),
+        ratatui.widgets.Row.new(["Row21", "Row22", "Row23"]),
+        ratatui.widgets.Row.new(["Row31", "Row32", "Row33"]),
+    ]
+    let widths: Vec<ratatui.layout.Constraint> = [
+        .Length(5),
+        .Length(5),
+        .Length(10),
+    ]
+    let table = ratatui.widgets.Table.new(move rows, widths)
+        .block(ratatui.widgets.Block.new().title("Table"))
+        .row_highlight_style(ratatui.prelude.Style.new().reversed())
+        .highlight_symbol(">>")
+
+    frame.render_stateful_widget(move table, area, mut table_state)
+}
+
+test "ratatui-widgets/src/table.rs - table::Table (line 201)" { provide { ratatui.Rust } {
+    // Rust only compiles `ui`, and never calls it.
+} }

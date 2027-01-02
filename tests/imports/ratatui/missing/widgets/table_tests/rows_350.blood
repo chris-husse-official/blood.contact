@@ -1,0 +1,10 @@
+// missing: impl_arg.iterator.object
+namespace ratatui_tests.widgets
+
+test "ratatui-widgets/src/table.rs - table::Table<'a>::rows (line 350)" { provide { ratatui.Rust } {
+    let rows: Vec<ratatui.widgets.Row> = [
+        ratatui.widgets.Row.new(["Cell1", "Cell2"]),
+        ratatui.widgets.Row.new(["Cell3", "Cell4"]),
+    ]
+    ratatui.widgets.Table.default().rows(move rows).release()
+} }

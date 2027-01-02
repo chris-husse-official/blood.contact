@@ -1,0 +1,13 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/round/out-of-range-when-adjusting-rounded-days.js
+// Differs: `Timestamp.constant(0, 0)` for `Timestamp::UNIX_EPOCH`; `tz.TimeZone.fixed(tz.offset(0))` for `TimeZone::UTC`.
+test "tests/lib.rs - tc39_262::span::round::out_of_range_when_adjusting_rounded_days" { provide { jiff.Rust } {
+    let max_span_seconds: i64 = 631107417600
+    let sp = jiff_tests.span().days(1).seconds(max_span_seconds - 86400).nanoseconds(999999999)
+    let zdt = jiff.Timestamp.constant(0, 0).to_zoned_datetime(jiff.tz.TimeZone.fixed(jiff.tz.offset(0)))
+    defer zdt.release()
+    let options = jiff.SpanRound.new().largest(.Nanosecond).increment(2).relative(jiff.SpanRelativeTo.from(zdt))
+    assert jiff_tests.err(sp.round(options))? == "failed to add span to timestamp from zoned datetime: parameter 'Unix timestamp seconds' is not in the required range of -377705023201..=253402207200"
+} }

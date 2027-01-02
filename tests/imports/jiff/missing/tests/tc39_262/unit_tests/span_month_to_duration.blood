@@ -1,0 +1,8 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262
+
+test "tests/lib.rs - tc39_262::unit::span_month_to_duration" { provide { jiff.Rust } {
+    assert jiff_tests.err(jiff_tests.span().months(1).to_duration(jiff.SpanRelativeTo.days_are_24_hours()))? == "could not compute normalized relative span when all days are assumed to be 24 hours: using unit 'month' in span or configuration requires that a relative reference time be given (`jiff::SpanRelativeTo::days_are_24_hours()` was given but this only permits using days and weeks without a relative reference time)"
+    assert jiff_tests.err(jiff.SignedDuration.try_from_span(jiff_tests.span().months(1)))? == "failed to convert span to duration without relative datetime (must use `jiff::Span::to_duration` instead): using unit 'month' in a span or configuration requires that a relative reference time be given, but none was provided"
+    assert jiff_tests.err(std.time.Duration.try_from_span(jiff_tests.span().months(1)))? == "failed to convert span to duration without relative datetime (must use `jiff::Span::to_duration` instead): using unit 'month' in a span or configuration requires that a relative reference time be given, but none was provided"
+} }

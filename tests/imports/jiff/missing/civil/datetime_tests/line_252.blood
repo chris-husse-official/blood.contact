@@ -1,0 +1,6 @@
+// missing: const.associated
+namespace jiff_tests.civil
+
+test "src/civil/datetime.rs - civil::datetime::DateTime::ZERO (line 252)" { provide { jiff.Rust } {
+    assert jiff.civil.DateTime.ZERO.eq(jiff.civil.DateTime.default())
+} }

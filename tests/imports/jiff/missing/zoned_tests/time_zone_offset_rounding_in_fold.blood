@@ -1,0 +1,31 @@
+// missing: type.int.i128
+namespace jiff_tests
+
+test "zoned::tests::time_zone_offset_rounding_in_fold" { provide { jiff.Rust } {
+    if jiff.tz.db().is_definitively_empty() { return }
+    let tests: Vec<(str, i64, i32)> = [
+        ("1952-10-15T23:59:59-11:20[Pacific/Niue]", -543_069_621_000_000_000, -(11 * 60 * 60 + 19 * 60 + 40)),
+        ("1952-10-15T23:59:59-11:19:40[Pacific/Niue]", -543_069_621_000_000_000, -(11 * 60 * 60 + 19 * 60 + 40)),
+        ("1952-10-15T23:59:59-11:20:00[Pacific/Niue]", -543_069_601_000_000_000, -(11 * 60 * 60 + 20 * 60)),
+        ("1919-02-28T23:59:00-00:43[Africa/Monrovia]", -1_604_359_072_000_000_000, -(43 * 60 + 8)),
+        ("1919-02-28T23:59:00-00:45[Africa/Monrovia]", -1_604_358_990_000_000_000, -(44 * 60 + 30)),
+    ]
+    for conflict in [jiff.tz.OffsetConflict.Reject, jiff.tz.OffsetConflict.PreferOffset] {
+        for disambiguation in [jiff.tz.Disambiguation.Compatible, jiff.tz.Disambiguation.Earlier, jiff.tz.Disambiguation.Later, jiff.tz.Disambiguation.Reject] {
+            let parser = jiff.fmt.temporal.DateTimeParser.new().offset_conflict(conflict).disambiguation(disambiguation)
+            defer parser.release()
+            for (input, expected, offset) in tests {
+                let zdt = jiff_tests.ok(parser.parse_zoned_datetime(std.bytes.of_str(input).view_of()))?
+                defer zdt.release()
+                assert zdt.timestamp().as_nanosecond() == expected
+                assert zdt.offset().seconds() == offset
+            }
+        }
+    }
+    assert jiff_tests.err_of(jiff.ZonedDateTime.from_str("1952-10-15T23:59:59-11:19:50[Pacific/Niue]"), { move bad => bad.release() })?.len() > 0
+    let later = jiff.fmt.temporal.DateTimeParser.new().offset_conflict(jiff.tz.OffsetConflict.PreferOffset).disambiguation(jiff.tz.Disambiguation.Later)
+    defer later.release()
+    let zdt = jiff_tests.ok(later.parse_zoned_datetime(b"1952-10-15T23:59:59-11:19:50[Pacific/Niue]"))?
+    defer zdt.release()
+    assert zdt.timestamp().as_nanosecond() == -543_069_601_000_000_000
+} }

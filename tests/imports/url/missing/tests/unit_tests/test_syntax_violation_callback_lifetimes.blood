@@ -1,0 +1,18 @@
+// missing: type.closure.param.option
+namespace url_tests.tests
+
+// Differs: Rust gives the same closure twice. In Blood one that captures is written where it is given.
+test "tests/unit.rs - test_syntax_violation_callback_lifetimes" { provide { url.Rust } {
+    let violation: Option<url.SyntaxViolation> = .None
+
+    let u = url.Url.options().syntax_violation_callback(.Some({ s => { violation = .Some(s) } })).parse("http:////mozilla.org:42")?
+    defer u.release()
+    assert u.port() is .Some(42u16)
+    assert violation == .Some(.ExpectedDoubleSlash)
+    violation = .None
+
+    let u = url.Url.options().syntax_violation_callback(.Some({ s => { violation = .Some(s) } })).parse("http://mozilla.org\\path")?
+    defer u.release()
+    assert u.path() == "/path"
+    assert violation == .Some(.Backslash)
+} }

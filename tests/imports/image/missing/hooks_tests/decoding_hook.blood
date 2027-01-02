@@ -1,0 +1,24 @@
+// missing: dyn.by_blood
+namespace image_tests
+
+// Differs: `read_image_boxed`, which calls `read_image` for a `Box` of the decoder, has no meaning in Blood.
+priv struct HooksDecodingMock {}
+
+impl image.ImageDecoder for HooksDecodingMock {
+    fn dimensions(me: Self) -> (u32, u32) { (3, 1) }
+    fn color_type(me: Self) -> image.ColorType { .Rgb8 }
+    fn read_image(me: Self, mut buf: [u8]) -> () fails { image.ImageError } {
+        let output = [255u8, 0, 0, 0, 255, 0, 0, 0, 255]
+        for i in 0..output.len() { buf[i] = output[i] }
+    }
+}
+
+test "hooks::tests::decoding_hook" { provide { image.Rust } {
+    image.hooks.register_decoding_hook(image.OsString.from_string("MOCKHOOK"), { _ => .Ok(HooksDecodingMock {}) })
+
+    let reader = image_tests.io.image_reader_type_ok(image.ImageReader.open("data/images/hook/extension.MoCkHoOk"))?
+    let img = image_tests.ok(reader.decode())?
+    defer img.release()
+
+    assert img.as_rgb8() is .Some(rgb) && rgb.as_raw() == b"\xff\x00\x00\x00\xff\x00\x00\x00\xff"
+} }

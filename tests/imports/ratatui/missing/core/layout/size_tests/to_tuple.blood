@@ -1,0 +1,9 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.layout
+
+test "ratatui_core::layout::size::tests::to_tuple" { provide { ratatui.Rust } {
+    let size = ratatui.layout.Size.from_u16_u16((10, 20))
+    let (width, height) = size.into()
+    assert size.width == width
+    assert size.height == height
+} }

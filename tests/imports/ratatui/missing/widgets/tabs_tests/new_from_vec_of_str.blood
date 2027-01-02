@@ -1,0 +1,6 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets
+
+test "ratatui_widgets::tabs::tests::new_from_vec_of_str" { provide { ratatui.Rust } {
+    ratatui.widgets.Tabs.new(["a", "b"]).release()
+} }

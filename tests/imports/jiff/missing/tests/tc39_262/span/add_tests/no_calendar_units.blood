@@ -1,0 +1,14 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.tests.tc39_262.span
+
+// Source: https://github.com/tc39/test262/blob/29c6f7028a683b8259140e7d6352ae0ca6448a85/test/built-ins/Temporal/Duration/prototype/add/no-calendar-units.js
+test "tests/lib.rs - tc39_262::span::add::no_calendar_units" { provide { jiff.Rust } {
+    let blank = jiff.Span.new()
+    assert jiff_tests.err(jiff_tests.span().years(1).checked_add(jiff.SpanArithmetic.from_span(blank)))? == "using unit 'year' in a span or configuration requires that a relative reference time be given, but none was provided"
+    assert jiff_tests.err(jiff_tests.span().months(1).checked_add(jiff.SpanArithmetic.from_span(blank)))? == "using unit 'month' in a span or configuration requires that a relative reference time be given, but none was provided"
+    assert jiff_tests.err(jiff_tests.span().weeks(1).checked_add(jiff.SpanArithmetic.from_span(blank)))? == "using unit 'week' in a span or configuration requires that either a relative reference time be given or `jiff::SpanRelativeTo::days_are_24_hours()` is used to indicate invariant 24-hour days, but neither were provided"
+    let ok = jiff_tests.span().days(1)
+    assert jiff_tests.err(ok.checked_add(jiff.SpanArithmetic.from_span(jiff_tests.span().years(1))))? == "using unit 'year' in a span or configuration requires that a relative reference time be given, but none was provided"
+    assert jiff_tests.err(ok.checked_add(jiff.SpanArithmetic.from_span(jiff_tests.span().months(1))))? == "using unit 'month' in a span or configuration requires that a relative reference time be given, but none was provided"
+    assert jiff_tests.err(ok.checked_add(jiff.SpanArithmetic.from_span(jiff_tests.span().months(1))))? == "using unit 'month' in a span or configuration requires that a relative reference time be given, but none was provided"
+} }

@@ -1,0 +1,45 @@
+// missing: generics.rust_type
+namespace ratatui_tests.main.tests
+
+// Differs: `chart_lines(..)` stands for `Buffer::with_lines(..)`; the text "━" for the constant `symbols::line::THICK_HORIZONTAL`.
+test "tests/widgets_gauge.rs - widgets_line_gauge_renders" { provide { ratatui.Rust } {
+    let terminal = ratatui.Terminal.new(ratatui.backend.TestBackend.new(20, 6))?
+    defer terminal.release()
+    terminal.draw({ mut f =>
+        let gauge = ratatui.widgets.LineGauge.default()
+            .filled_style(ratatui.prelude.Style.default().fg(.Green))
+            .unfilled_style(ratatui.prelude.Style.default().fg(.White))
+            .ratio(0.43)
+        f.render_widget(gauge, ratatui.layout.Rect { x: 0, y: 0, width: 20, height: 1 })
+        // custom (same) symbols for filled and unfilled parts
+        let gauge = ratatui.widgets.LineGauge.default()
+            .block(ratatui.widgets.Block.bordered().title("Gauge 2"))
+            .filled_style(ratatui.prelude.Style.default().fg(.Green))
+            .filled_symbol("━")
+            .unfilled_symbol("━")
+            .ratio(0.2113139343131)
+        f.render_widget(gauge, ratatui.layout.Rect { x: 0, y: 1, width: 20, height: 3 })
+        // default symbol for filled part, but empty for unfilled part
+        let gauge = ratatui.widgets.LineGauge.default().unfilled_symbol(" ").ratio(0.50)
+        f.render_widget(gauge, ratatui.layout.Rect { x: 0, y: 4, width: 20, height: 1 })
+        // different custom symbols for filled unfilled parts
+        let gauge = ratatui.widgets.LineGauge.default()
+            .filled_symbol("█") // similar to `symbols::bar::FULL`
+            .unfilled_symbol("░") // similar to `symbols::shade::LIGHT`
+            .ratio(0.80)
+        f.render_widget(gauge, ratatui.layout.Rect { x: 0, y: 5, width: 20, height: 1 })
+    })?.release()
+    let expected = ratatui_tests.widgets.chart_lines([
+        " 43% ───────────────",
+        "┌Gauge 2───────────┐",
+        "│ 21% ━━━━━━━━━━━━━│",
+        "└──────────────────┘",
+        " 50% ───────        ",
+        " 80% ████████████░░░",
+    ])
+    defer expected.release()
+    for col in 5..11u16 { ratatui_tests.widgets.chart_fg(mut expected, col, 0, .Green) }
+    for col in 11..20u16 { ratatui_tests.widgets.chart_fg(mut expected, col, 0, .White) }
+    for col in 6..8u16 { ratatui_tests.widgets.chart_fg(mut expected, col, 2, .Green) }
+    terminal.backend().assert_buffer(expected)
+} }

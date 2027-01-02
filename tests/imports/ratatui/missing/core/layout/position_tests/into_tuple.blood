@@ -1,0 +1,9 @@
+// missing: trait.for_std_type
+namespace ratatui_tests.core.layout
+
+test "ratatui_core::layout::position::tests::into_tuple" { provide { ratatui.Rust } {
+    let position = ratatui.layout.Position.new(1, 2)
+    let (x, y) = position.into()
+    assert x == 1
+    assert y == 2
+} }

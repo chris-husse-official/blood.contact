@@ -1,0 +1,9 @@
+// missing: trait.debug
+namespace ratatui_tests.core.buffer
+
+// Differs: `Buffer::with_lines` is `empty` and a `set_line` for each line.
+test "ratatui_core::buffer::buffer::tests::debug_grapheme_override" { provide { ratatui.Rust } {
+    let buffer = ratatui_tests.rstyle_lines(["a🦀b"])
+    defer buffer.release()
+    assert buffer.to_debug() == "Buffer {\n    area: Rect { x: 0, y: 0, width: 4, height: 1 },\n    content: [\n        \"a🦀b\", // hidden by multi-width symbols: [(2, \" \")]\n    ],\n    styles: [\n        x: 0, y: 0, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,\n    ]\n}"
+} }

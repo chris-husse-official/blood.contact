@@ -1,0 +1,11 @@
+// missing: trait.debug
+namespace ratatui_tests.core.buffer
+
+// Differs: the constants of `Modifier` come from `Modifier::from_name`.
+test "ratatui_core::buffer::buffer::tests::debug_some_example" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 12, 2))
+    defer buffer.release()
+    buffer.set_string(0, 0, "Hello World!", ratatui.prelude.Style.default())
+    buffer.set_string(0, 1, "G'day World!", ratatui.prelude.Style.default().fg(.Green).bg(.Yellow).add_modifier(ratatui_tests.rstyle_modifier("BOLD")))
+    assert buffer.to_debug() == "Buffer {\n    area: Rect { x: 0, y: 0, width: 12, height: 2 },\n    content: [\n        \"Hello World!\",\n        \"G'day World!\",\n    ],\n    styles: [\n        x: 0, y: 0, fg: Reset, bg: Reset, underline: Reset, modifier: NONE,\n        x: 0, y: 1, fg: Green, bg: Yellow, underline: Reset, modifier: BOLD,\n    ]\n}"
+} }

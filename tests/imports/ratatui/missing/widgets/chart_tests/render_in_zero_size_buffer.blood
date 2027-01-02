@@ -1,0 +1,13 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: a `Rect` of zeros for `Rect::ZERO`.
+test "ratatui_widgets::chart::tests::render_in_zero_size_buffer" { provide { ratatui.Rust } {
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 0, 0))
+    defer buffer.release()
+    let chart = ratatui.widgets.Chart.new([ratatui.widgets.Dataset.default().data([(0.0, 0.0), (1.0, 1.0)])])
+        .x_axis(ratatui.widgets.Axis.default().bounds([0.0, 1.0]))
+        .y_axis(ratatui.widgets.Axis.default().bounds([0.0, 1.0]))
+    // This should not panic, even if the buffer has zero size.
+    chart.render(buffer.area(), mut buffer)
+} }

@@ -1,0 +1,180 @@
+/// From `src/tz/db/mod.rs`.
+namespace jiff_tests.tz.db
+
+/// `TimeZone::get(name).is_ok()`
+priv fn mod_has(name: str) -> bool needs { jiff.Rust } {
+    match jiff.tz.TimeZone.get(name) {
+        .Ok(tz) => { tz.release(); true }
+        .Err(error) => { error.release(); false }
+    }
+}
+
+/// `db.get(name).unwrap() == want`
+priv fn mod_gives(db: jiff.tz.TimeZoneDatabase, name: str, want: jiff.tz.TimeZone) -> bool needs { jiff.Rust } fails { jiff_tests.Unexpected } {
+    let tz = jiff_tests.ok(db.get(name))?
+    defer tz.release()
+    tz.eq(want)
+}
+
+test "src/tz/db/mod.rs - tz::db::TimeZoneDatabase::get (line 477)" {
+    provide { jiff.Rust } {
+        let tz = jiff_tests.ok(jiff.tz.db().get("america/NEW_YORK"))?
+        defer tz.release()
+        assert tz.iana_name() is .Some(name) && name == "America/New_York"
+    }
+}
+
+test "src/tz/db/mod.rs - tz::db::TimeZoneDatabase::is_definitively_empty (line 653)" {
+    provide { jiff.Rust } {
+        let db = jiff.tz.TimeZoneDatabase.none()
+        defer db.release()
+        assert db.is_definitively_empty()
+    }
+}
+
+// Differs: `next` in a loop stands for `count`.
+test "src/tz/db/mod.rs - tz::db::TimeZoneDatabase::none (line 231)" {
+    provide { jiff.Rust } {
+        let db = jiff.tz.TimeZoneDatabase.none()
+        defer db.release()
+        let names = db.available()
+        defer names.release()
+        let count: u64 = 0
+        while true {
+            let .Some(name) = names.next() else { break }
+            name.release()
+            count += 1
+        }
+        assert count == 0
+    }
+}
+
+// Differs: `Timestamp.default()` stands for the constant `Timestamp::UNIX_EPOCH`.
+test "src/tz/db/mod.rs - tz::db::TimeZoneDatabase::try_system_with_tz_env (line 539)" {
+    provide { jiff.Rust } {
+        let db = jiff.tz.TimeZoneDatabase.none()
+        defer db.release()
+        let env = std.bytes.of_str("JST-9")
+        let zone = jiff_tests.ok(db.try_system_with_tz_env(.Some(env.view_of())))?
+        defer zone.release()
+        assert zone.to_offset(jiff.Timestamp.default()).eq(jiff.tz.offset(9))
+    }
+}
+
+test "src/tz/db/mod.rs - tz::db::TimeZoneLocation::latitude (line 859)" {
+    provide { jiff.Rust } {
+        if !mod_has("Asia/Calcutta") { return }
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("Asia/Calcutta"))?
+        defer tz.release()
+        let assert .Some(loc) = tz.location()
+        assert loc.latitude() == 22.533333333333335
+    }
+}
+
+test "src/tz/db/mod.rs - tz::db::TimeZoneLocation::longitude (line 877)" {
+    provide { jiff.Rust } {
+        if !mod_has("Asia/Calcutta") { return }
+        let tz = jiff_tests.ok(jiff.tz.TimeZone.get("Asia/Calcutta"))?
+        defer tz.release()
+        let assert .Some(loc) = tz.location()
+        assert loc.longitude() == 88.36666666666666
+    }
+}
+
+test "src/tz/db/mod.rs - tz::db::db (line 31)" {
+    provide { jiff.Rust } {
+        let troll = jiff_tests.ok(jiff.tz.db().get("Antarctica/Troll"))?
+        troll.release()
+        assert jiff_tests.err_of(jiff.tz.db().get("does-not-exist"), { move tz => tz.release() })?.len() > 0
+    }
+}
+
+// Differs: `TimeZone.fixed(offset(0))`, which gives `TimeZone::UTC`, stands for that constant.
+test "tz::db::tests::bundled_returns_utc_constant" {
+    provide { jiff.Rust } {
+        let db = jiff.tz.TimeZoneDatabase.bundled()
+        defer db.release()
+        if db.is_definitively_empty() { return }
+        let utc = jiff.tz.TimeZone.fixed(jiff.tz.offset(0))
+        defer utc.release()
+        assert mod_gives(db, "UTC", utc)?
+        assert mod_gives(db, "utc", utc)?
+        assert mod_gives(db, "uTc", utc)?
+        assert mod_gives(db, "UtC", utc)?
+
+        // The same for `Etc/Unknown`.
+        let unknown = jiff.tz.TimeZone.unknown()
+        defer unknown.release()
+        assert mod_gives(db, "Etc/Unknown", unknown)?
+        assert mod_gives(db, "etc/UNKNOWN", unknown)?
+    }
+}
+
+// Differs: `TimeZone.fixed(offset(0))`, which gives `TimeZone::UTC`, stands for that constant.
+test "tz::db::tests::zoneinfo_returns_utc_constant" {
+    provide { jiff.Rust } {
+        let db = match jiff.tz.TimeZoneDatabase.from_dir("/usr/share/zoneinfo") {
+            .Ok(db) => db
+            .Err(error) => { error.release(); return }
+        }
+        defer db.release()
+        if db.is_definitively_empty() { return }
+        let utc = jiff.tz.TimeZone.fixed(jiff.tz.offset(0))
+        defer utc.release()
+        assert mod_gives(db, "UTC", utc)?
+        assert mod_gives(db, "utc", utc)?
+        assert mod_gives(db, "uTc", utc)?
+        assert mod_gives(db, "UtC", utc)?
+
+        // The same for `Etc/Unknown`.
+        let unknown = jiff.tz.TimeZone.unknown()
+        defer unknown.release()
+        assert mod_gives(db, "Etc/Unknown", unknown)?
+        assert mod_gives(db, "etc/UNKNOWN", unknown)?
+    }
+}
+
+test "tz::db::tests::zoneinfo_available_returns_only_tzif" {
+    provide { jiff.Rust } {
+        let db = match jiff.tz.TimeZoneDatabase.from_dir("/usr/share/zoneinfo") {
+            .Ok(db) => db
+            .Err(error) => { error.release(); return }
+        }
+        defer db.release()
+        if db.is_definitively_empty() { return }
+        let names: Set<str> = Set.new()
+        let all = db.available()
+        defer all.release()
+        while true {
+            let .Some(name) = all.next() else { break }
+            defer name.release()
+            names.insert(name.as_str().to_owned())
+        }
+        // Not all zoneinfo directories are equal. Some have more or less junk than others. So just try a few things.
+        for name in ["leapseconds", "tzdata.zi", "leap-seconds.list", "SECURITY", "zone1970.tab", "iso3166.tab", "zonenow.tab", "zone.tab"] {
+            std.test.assert_msg(!names.contains(name), "found `$name` in time zone list, but it shouldn't be there")
+        }
+    }
+}
+
+// Differs: `Timestamp.default()` stands for the constant `Timestamp::UNIX_EPOCH`.
+test "tz::db::tests::try_system_with_tz_env_uses_database" {
+    provide { std.sys.SystemFs, std.sys.SystemEnv, std.os.Libc, jiff.Rust } {
+        let dir = std.r#test.TempDir.with_prefix("jiff-system-tzdb-")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let base: str = std.r#test.TempDir.path(dir)
+        std.sys.Fs.make_dir_all(std.path.join(base, "Test"))?
+        std.sys.Fs.write(std.path.join(base, "Test/Local"), jiff_tests.tz.testdata_tzif("Asia/Tokyo")?)?
+
+        let env = std.bytes.of_str("Test/Local")
+        let db = jiff_tests.ok(jiff.tz.TimeZoneDatabase.from_dir(base))?
+        defer db.release()
+        let tz = jiff_tests.ok(db.try_system_with_tz_env(.Some(env.view_of())))?
+        defer tz.release()
+        assert tz.iana_name() is .Some(name) && name == "Test/Local"
+        assert tz.to_offset(jiff.Timestamp.default()).eq(jiff.tz.offset(9))
+        let none = jiff.tz.TimeZoneDatabase.none()
+        defer none.release()
+        assert jiff_tests.err_of(none.try_system_with_tz_env(.Some(env.view_of())), { move tz => tz.release() })?.len() > 0
+    }
+}

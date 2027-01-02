@@ -1,0 +1,8 @@
+// missing: impl_arg.into.lifetime
+namespace ratatui_tests.widgets.list
+
+test "ratatui-widgets/src/list/item.rs - list::item::ListItem<'a>::width (line 199)" { provide { ratatui.Rust } {
+    let item = ratatui.widgets.ListItem.new("12345\n1234567")
+    defer item.release()
+    assert item.width() == 7
+} }

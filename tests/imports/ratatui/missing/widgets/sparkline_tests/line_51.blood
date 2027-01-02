@@ -1,0 +1,15 @@
+// missing: impl_arg.iterator.into
+namespace ratatui_tests.widgets
+
+// Differs: the text "█" for the constant `symbols::shade::FULL`.
+test "ratatui-widgets/src/sparkline.rs - sparkline::Sparkline (line 51)" { provide { ratatui.Rust } {
+    ratatui.widgets.Sparkline.default()
+        .block(ratatui.widgets.Block.bordered().title("Sparkline"))
+        .data([0u64, 2, 3, 4, 1, 4, 10])
+        .max(5)
+        .direction(.RightToLeft)
+        .style(ratatui.prelude.Style.default().red().on_white())
+        .absent_value_style(ratatui.prelude.Style.default().fg(.Red))
+        .absent_value_symbol("█")
+        .release()
+} }

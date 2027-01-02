@@ -1,0 +1,15 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.civil
+
+test "civil::date::tests::until_weeks_round" { provide { jiff.Rust } {
+    // Ref: https://github.com/tc39/proposal-temporal/issues/2893
+    let earlier = jiff.civil.date(2019, 1, 8)
+    let later = jiff.civil.date(2021, 9, 7)
+    let span = jiff_tests.ok(earlier.until(date_to(.Week, later)))?
+    assert date_same_span(span, jiff_tests.span().weeks(139))
+
+    let midnight = earlier.to_datetime(jiff.civil.Time.midnight())
+    let options = jiff.SpanRound.new().smallest(.Week).mode(.HalfExpand).relative(jiff.SpanRelativeTo.from_date_time(midnight))
+    let rounded = jiff_tests.ok(span.round(options))?
+    assert date_same_span(rounded, jiff_tests.span().weeks(139))
+} }

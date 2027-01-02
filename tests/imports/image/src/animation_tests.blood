@@ -1,0 +1,41 @@
+namespace image_tests
+
+// Differs: `std.time.seconds` for `Duration::from_secs`.
+test "animation::tests::duration_outlier" { provide { image.Rust } {
+    let oob = std.time.seconds(0xFFFF_FFFF)
+    let delay = image.Delay.from_saturating_duration(oob)
+    assert delay.numer_denom_ms() == (0xFFFF_FFFFu32, 1u32)
+} }
+
+// Differs: each duration is written in nanoseconds, where Rust adds milliseconds and microseconds. The last assertion compares two delays, where Rust compares
+// the `Ratio` in them, which is private.
+test "animation::tests::duration_approx" { provide { image.Rust } {
+    let oob = std.time.nanos(0xFFFF_FFFF * 1_000_000 + 1_000)
+    let delay = image.Delay.from_saturating_duration(oob)
+    assert delay.numer_denom_ms() == (0xFFFF_FFFFu32, 1u32)
+
+    let inbounds = std.time.nanos(0xFFFF_FFFF * 1_000_000 - 1_000)
+    let delay = image.Delay.from_saturating_duration(inbounds)
+    assert delay.numer_denom_ms() == (0xFFFF_FFFFu32, 1u32)
+
+    let fine = std.time.nanos(0xFFFF_FFFF / 1000 * 1_000_000 + 0xFFFF_FFFF % 1000 * 1_000)
+    let delay = image.Delay.from_saturating_duration(fine)
+    // 0xFFFF_FFFF is divisible by 5, so this is no comparison of the two numbers.
+    assert delay.eq(image.Delay.from_numer_denom_ms(0xFFFF_FFFF, 1000))
+} }
+
+test "src/animation.rs - animation::Delay (line 73)" { provide { image.Rust } {
+    let delay_10ms = image.Delay.from_numer_denom_ms(10, 1)
+    let delay_10000us = image.Delay.from_numer_denom_ms(10_000, 1_000)
+
+    assert delay_10ms.eq(delay_10000us)
+} }
+
+test "src/animation.rs - animation::Delay::from_numer_denom_ms (line 149)" { provide { image.Rust } {
+    let _ = image.Delay.from_numer_denom_ms(10, 1)
+} }
+
+test "src/animation.rs - animation::Delay::from_saturating_duration (line 167)" { provide { image.Rust } {
+    let duration = std.time.millis(20)
+    let _ = image.Delay.from_saturating_duration(duration)
+} }

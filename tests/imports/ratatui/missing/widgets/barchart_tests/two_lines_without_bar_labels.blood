@@ -1,0 +1,30 @@
+// missing: lifetime.bound_sized
+namespace ratatui_tests.widgets
+
+// Differs: `drawn_lines` stands for `Buffer::with_lines`.
+test "ratatui_widgets::barchart::tests::two_lines_without_bar_labels" { provide { ratatui.Rust } {
+    let group = ratatui.widgets.BarGroup.default()
+        .label(ratatui.prelude.Line.from_str("Group").alignment(.Center))
+        .bars([
+            ratatui.widgets.Bar.default().value(0),
+            ratatui.widgets.Bar.default().value(1),
+            ratatui.widgets.Bar.default().value(2),
+            ratatui.widgets.Bar.default().value(3),
+            ratatui.widgets.Bar.default().value(4),
+            ratatui.widgets.Bar.default().value(5),
+            ratatui.widgets.Bar.default().value(6),
+            ratatui.widgets.Bar.default().value(7),
+            ratatui.widgets.Bar.default().value(8),
+        ])
+    let chart = ratatui.widgets.BarChart.default().data(move group)
+    let buffer = ratatui.buffer.Buffer.empty(ratatui.layout.Rect.new(0, 0, 17, 3))
+    defer buffer.release()
+    chart.render(ratatui.layout.Rect.new(0, 1, buffer.area().width, 2), mut buffer)
+    let expected = drawn_lines([
+        "                 ",
+        "  ▁ ▂ ▃ ▄ ▅ ▆ ▇ 8",
+        "      Group      ",
+    ])
+    defer expected.release()
+    assert buffer.eq(expected)
+} }

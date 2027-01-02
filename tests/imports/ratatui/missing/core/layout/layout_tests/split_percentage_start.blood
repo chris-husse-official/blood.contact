@@ -1,0 +1,42 @@
+// missing: type.std.rc.value
+namespace ratatui_tests.core.layout
+
+// Differs: the letters are written by `set_stringn` and not by `Text::render`, and the expected line is made with it instead of `Buffer::with_lines`.
+test "ratatui_core::layout::layout::tests::split::percentage_start" { provide { ratatui.Rust } {
+    let cases: Vec<(ratatui.layout.Flex, u16, Vec<ratatui.layout.Constraint>, str)> = [
+        (.Start, 10, [.Percentage(0), .Percentage(0)], "          "),
+        (.Start, 10, [.Percentage(0), .Percentage(25)], "bbb       "),
+        (.Start, 10, [.Percentage(0), .Percentage(50)], "bbbbb     "),
+        (.Start, 10, [.Percentage(0), .Percentage(100)], "bbbbbbbbbb"),
+        (.Start, 10, [.Percentage(0), .Percentage(200)], "bbbbbbbbbb"),
+        (.Start, 10, [.Percentage(10), .Percentage(0)], "a         "),
+        (.Start, 10, [.Percentage(10), .Percentage(25)], "abbb      "),
+        (.Start, 10, [.Percentage(10), .Percentage(50)], "abbbbb    "),
+        (.Start, 10, [.Percentage(10), .Percentage(100)], "abbbbbbbbb"),
+        (.Start, 10, [.Percentage(10), .Percentage(200)], "abbbbbbbbb"),
+        (.Start, 10, [.Percentage(25), .Percentage(0)], "aaa       "),
+        (.Start, 10, [.Percentage(25), .Percentage(25)], "aaabb     "),
+        (.Start, 10, [.Percentage(25), .Percentage(50)], "aaabbbbb  "),
+        (.Start, 10, [.Percentage(25), .Percentage(100)], "aaabbbbbbb"),
+        (.Start, 10, [.Percentage(25), .Percentage(200)], "aaabbbbbbb"),
+        (.Start, 10, [.Percentage(33), .Percentage(0)], "aaa       "),
+        (.Start, 10, [.Percentage(33), .Percentage(25)], "aaabbb    "),
+        (.Start, 10, [.Percentage(33), .Percentage(50)], "aaabbbbb  "),
+        (.Start, 10, [.Percentage(33), .Percentage(100)], "aaabbbbbbb"),
+        (.Start, 10, [.Percentage(33), .Percentage(200)], "aaabbbbbbb"),
+        (.Start, 10, [.Percentage(50), .Percentage(0)], "aaaaa     "),
+        (.Start, 10, [.Percentage(50), .Percentage(50)], "aaaaabbbbb"),
+        (.Start, 10, [.Percentage(50), .Percentage(100)], "aaaaabbbbb"),
+        (.Start, 10, [.Percentage(100), .Percentage(0)], "aaaaaaaaaa"),
+        (.Start, 10, [.Percentage(100), .Percentage(50)], "aaaaabbbbb"),
+        (.Start, 10, [.Percentage(100), .Percentage(100)], "aaaaabbbbb"),
+        (.Start, 10, [.Percentage(100), .Percentage(200)], "aaaaabbbbb"),
+    ]
+    for (flex, width, constraints, expected) in cases {
+        let layout = ratatui.layout.Layout.default().direction(.Horizontal).constraints(constraints).flex(flex)
+        defer layout.release()
+        let areas = layout.split(ratatui.layout.Rect.new(0, 0, width, 1))
+        defer areas.release()
+        std.test.assert_msg(layout_letters(areas.as_ref(), width, expected), "$width: $expected")
+    }
+} }

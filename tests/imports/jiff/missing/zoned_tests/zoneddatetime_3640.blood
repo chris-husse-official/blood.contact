@@ -1,0 +1,10 @@
+// missing: trait.debug
+namespace jiff_tests
+
+test "src/zoned.rs - zoned::ZonedDateTime (line 3640)" { provide { jiff.Rust } {
+    let zdt = jiff_tests.ok(jiff.civil.date(2024, 6, 15).at(7, 0, 0, 123_000_000).in_tz("America/New_York"))?
+    defer zdt.release()
+    assert zdt.to_debug_with_precision(6) == "2024-06-15T07:00:00.123000-04:00[America/New_York]"
+    assert zdt.to_debug_with_precision(300) == "2024-06-15T07:00:00.123000000-04:00[America/New_York]"
+    assert zdt.to_debug_with_precision(0) == "2024-06-15T07:00:00-04:00[America/New_York]"
+} }

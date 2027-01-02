@@ -1,0 +1,12 @@
+// missing: impl_arg.iterator.into_lifetime
+namespace ratatui_tests.widgets.table
+
+test "ratatui-widgets/src/table/cell.rs - table::cell::Cell<'a>::column_span (line 124)" { provide { ratatui.Rust } {
+    let rows: Vec<ratatui.widgets.Row> = [
+        ratatui.widgets.Row.new([ratatui.widgets.Cell.new("12345").column_span(2)]),
+        ratatui.widgets.Row.new([ratatui.widgets.Cell.new("xx"), ratatui.widgets.Cell.new("yy")]),
+    ]
+    // "12345",
+    // "xx yy",
+    for row in move rows { row.release() }
+} }

@@ -1,0 +1,15 @@
+// missing: impl_arg.iterator.into
+namespace ratatui_tests.core.layout
+
+test "ratatui-core/src/layout/margin.rs - layout::margin::Margin (line 21)" { provide { ratatui.Rust } {
+    // Create a margin of 2 cells horizontally and 1 cell vertically
+    let margin = ratatui.layout.Margin.new(2, 1)
+
+    // Apply directly to a rectangle
+    let area = ratatui.layout.Rect.new(0, 0, 80, 24)
+    let _ = area.inner(margin)
+
+    // Or use with a layout (which only accepts uniform margins)
+    let layout = ratatui.layout.Layout.vertical([.Fill(1)]).margin(2)
+    layout.release()
+} }

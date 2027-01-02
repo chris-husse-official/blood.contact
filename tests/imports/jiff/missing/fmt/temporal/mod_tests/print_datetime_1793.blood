@@ -1,0 +1,11 @@
+// missing: impl_arg.read_write
+namespace jiff_tests.fmt.temporal
+
+test "src/fmt/temporal/mod.rs - fmt::temporal::DateTimePrinter::print_datetime (line 1793)" { provide { jiff.Rust } {
+    let printer = jiff.fmt.temporal.DateTimePrinter.new()
+    defer printer.release()
+    let d = jiff.civil.date(2024, 6, 15).at(7, 0, 0, 0)
+    let buf = ""
+    jiff_tests.ok(printer.print_datetime(d, mut buf))?
+    assert buf == "2024-06-15T07:00:00"
+} }

@@ -1,0 +1,20 @@
+// missing: impl_result.iterator.unnamed
+namespace ratatui_tests.core.text
+
+// Differs: `to_span` of a line stands for `Span::raw`; `add` of spans stands for the line of a `vec!` of them; `to_string` reads the field `content`, which has no line break here.
+test "ratatui_core::text::line::tests::iterators::for_loop_mut_ref" { provide { ratatui.Rust } {
+    let hello = ratatui.prelude.Line.from_str("Hello ")
+    defer hello.release()
+    let world = ratatui.prelude.Line.from_str("world!")
+    defer world.release()
+    let hello_world = hello.to_span().style(ratatui.prelude.Style.from_color(.Blue)).add(world.to_span().style(ratatui.prelude.Style.from_color(.Green)))
+    defer hello_world.release()
+    let spans = hello_world.into_iter_mut()
+    defer spans.release()
+    let result = ""
+    while spans.next() is .Some(span) {
+        result.push(span.to_string())
+        span.release()
+    }
+    assert result == "Hello world!"
+} }

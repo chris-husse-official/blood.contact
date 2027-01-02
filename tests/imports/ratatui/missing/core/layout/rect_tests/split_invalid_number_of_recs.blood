@@ -1,0 +1,11 @@
+// missing: generics.const.open
+namespace ratatui_tests.core.layout
+
+// Differs: the length of the array stands in its type, as in `areas::<2>`, and its parts are taken by their index.
+test "ratatui_core::layout::rect::tests::split_invalid_number_of_recs" { provide { std.test.TrapChild, std.os.Libc, ratatui.Rust } {
+    assert ratatui_tests.panicked({ =>
+        let layout = ratatui.layout.Layout.horizontal([.Percentage(50), .Percentage(50)])
+        defer layout.release()
+        let _: [ratatui.layout.Rect; 3] = layout.areas(ratatui.layout.Rect.new(0, 0, 2, 1))
+    })?.contains("invalid number of rects")
+} }

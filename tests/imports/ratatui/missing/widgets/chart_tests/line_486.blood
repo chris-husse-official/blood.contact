@@ -1,0 +1,44 @@
+// missing: type.object.vec.unnamed
+namespace ratatui_tests.widgets
+
+// Differs: `Span.raw(x).red()` for `x.red()` of a text.
+test "ratatui-widgets/src/chart.rs - chart::Chart (line 486)" { provide { ratatui.Rust } {
+    // Create the datasets to fill the chart with
+    let datasets = [
+        // Scatter chart
+        ratatui.widgets.Dataset.default()
+            .name("data1")
+            .marker(.Dot)
+            .graph_type(.Scatter)
+            .style(ratatui.prelude.Style.default().cyan())
+            .data([(0.0, 5.0), (1.0, 6.0), (1.5, 6.434)]),
+        // Line chart
+        ratatui.widgets.Dataset.default()
+            .name("data2")
+            .marker(.Braille)
+            .graph_type(.Line)
+            .style(ratatui.prelude.Style.default().magenta())
+            .data([(4.0, 5.0), (5.0, 8.0), (7.66, 13.5)]),
+    ]
+
+    // Create the X axis and define its properties
+    let x_axis = ratatui.widgets.Axis.default()
+        .title(ratatui.prelude.Span.raw("X Axis").red())
+        .style(ratatui.prelude.Style.default().white())
+        .bounds([0.0, 10.0])
+        .labels(["0.0", "5.0", "10.0"])
+
+    // Create the Y axis and define its properties
+    let y_axis = ratatui.widgets.Axis.default()
+        .title(ratatui.prelude.Span.raw("Y Axis").red())
+        .style(ratatui.prelude.Style.default().white())
+        .bounds([0.0, 10.0])
+        .labels(["0.0", "5.0", "10.0"])
+
+    // Create the chart and link all the parts together
+    let chart = ratatui.widgets.Chart.new(datasets)
+        .block(ratatui.widgets.Block.new().title("Chart"))
+        .x_axis(x_axis)
+        .y_axis(y_axis)
+    chart.release()
+} }

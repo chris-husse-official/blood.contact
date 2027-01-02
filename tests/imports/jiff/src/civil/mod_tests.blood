@@ -1,0 +1,60 @@
+namespace jiff_tests.civil
+
+test "src/civil/mod.rs - civil (line 14)" { provide { jiff.Rust } {
+    assert jiff.civil.date(2024, 7, 31).to_string() == "2024-07-31"
+    assert jiff.civil.time(15, 20, 0, 123).to_string() == "15:20:00.000000123"
+    assert jiff.civil.date(2024, 7, 31).at(15, 20, 0, 123).to_string() == "2024-07-31T15:20:00.000000123"
+    assert jiff.civil.time(15, 20, 0, 123).on(2024, 7, 31).to_string() == "2024-07-31T15:20:00.000000123"
+} }
+
+test "src/civil/mod.rs - civil (line 53)" { provide { jiff.Rust } {
+    let tz = jiff_tests.ok(jiff.tz.TimeZone.get("America/New_York"))?
+    defer tz.release()
+    let dt = jiff.civil.date(2024, 11, 3).at(1, 30, 0, 0)
+    // It's ambiguous, so asking for an unambiguous instant presents an error!
+    assert jiff_tests.err_of(tz.to_ambiguous_zoned_datetime(dt).unambiguous(), { move zdt => zdt.release() })?.len() > 0
+    // Gives you the earlier time in a fold, i.e., before DST ends:
+    let earlier = jiff_tests.ok(tz.to_ambiguous_zoned_datetime(dt).earlier())?
+    defer earlier.release()
+    assert earlier.to_string() == "2024-11-03T01:30:00-04:00[America/New_York]"
+    // Gives you the later time in a fold, i.e., after DST ends.
+    // Notice the offset change from the previous example!
+    let later = jiff_tests.ok(tz.to_ambiguous_zoned_datetime(dt).later())?
+    defer later.release()
+    assert later.to_string() == "2024-11-03T01:30:00-05:00[America/New_York]"
+    // "Just give me something reasonable"
+    let compatible = jiff_tests.ok(tz.to_ambiguous_zoned_datetime(dt).compatible())?
+    defer compatible.release()
+    assert compatible.to_string() == "2024-11-03T01:30:00-04:00[America/New_York]"
+} }
+
+test "src/civil/mod.rs - civil::date (line 253)" { provide { jiff.Rust } {
+    let d = jiff.civil.date(2024, 2, 29)
+    assert d.year() == 2024
+    assert d.month() == 2
+    assert d.day() == 29
+} }
+
+test "src/civil/mod.rs - civil::datetime (line 194)" { provide { jiff.Rust } {
+    let dt = jiff.civil.datetime(2024, 2, 29, 21, 30, 5, 123_456_789)
+    assert dt.date().year() == 2024
+    assert dt.date().month() == 2
+    assert dt.date().day() == 29
+    assert dt.time().hour() == 21
+    assert dt.time().minute() == 30
+    assert dt.time().second() == 5
+    assert dt.time().millisecond() == 123
+    assert dt.time().microsecond() == 456
+    assert dt.time().nanosecond() == 789
+} }
+
+test "src/civil/mod.rs - civil::time (line 290)" { provide { jiff.Rust } {
+    let t = jiff.civil.time(21, 30, 5, 123_456_789)
+    assert t.hour() == 21
+    assert t.minute() == 30
+    assert t.second() == 5
+    assert t.millisecond() == 123
+    assert t.microsecond() == 456
+    assert t.nanosecond() == 789
+    assert t.subsec_nanosecond() == 123_456_789
+} }

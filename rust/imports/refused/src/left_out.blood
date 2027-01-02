@@ -1,0 +1,47 @@
+/// Uses of what an import has left out. `messages.txt` has what Blood says to each: why, and never how to write a bridge.
+/// Methods are in `refused-methods`: where a name is unknown, Blood does not look at them.
+namespace refused_imports
+
+// A type: no type of Blood can stand for its parameter.
+fn a_type(image: front.Image) -> u64 { 1 } // refused: unbound_name
+
+// A plain struct with a parameter.
+fn a_struct_with_a_parameter(pair: front.left_out.Pair<u8>) { } // refused: unbound_name
+
+// Functions: what three of them take, one that waits, and two that would stop the whole library.
+fn a_function() needs { front.Rust } { let _ = front.left_out.wide(1) } // refused: unbound_name
+
+fn one_with_a_shared_text() needs { front.Rust } { let _ = front.left_out.shared("") } // refused: unbound_name
+
+fn one_for_a_trait_of_the_crate() needs { front.Rust } { let _ = front.left_out.show(1) } // refused: unbound_name
+
+fn one_that_writes() needs { front.Rust } { front.left_out.print(1, "") } // refused: unbound_name
+
+fn one_that_waits() needs { front.Rust } { let _ = front.left_out.later() } // refused: unbound_name
+
+fn one_that_asks_for_the_type() -> bool needs { front.Rust } { front.left_out.is_text("") } // refused: unbound_name
+
+fn one_that_keeps_a_maker() needs { front.Rust } { front.left_out.keep(1u64) } // refused: unbound_name
+
+fn a_constant() -> u8 { front.left_out.MOST } // refused: unbound_name
+
+fn a_static() -> str { front.left_out.NAME } // refused: unbound_name
+
+// Rust has an exported macro at the top of its crate.
+fn a_macro() -> u8 { front.twice(1) } // refused: unbound_name
+
+// Another path of an item that is there.
+fn another_path() -> u8 needs { front.Rust } { let s = front.paths.deep.Short.new(1); s.get() } // refused: unbound_name
+
+fn a_longer_path(equal: front.paths.z.Equal) -> u8 needs { front.Rust } { equal.get() } // refused: unbound_name
+
+// What needs a crate that is not in the list.
+fn a_missing_crate() needs { front.Rust } { let _ = front.marked(1) } // refused: unbound_name
+
+// What is hidden in Rust is as if it were not there.
+fn a_hidden_type(x: front.left_out.Hidden) { } // refused: unbound_name
+
+fn a_hidden_path() -> u8 needs { front.Rust } { front.left_out.hidden_good(1) } // refused: unbound_name
+
+// So is a module that is internal by its name.
+fn an_internal_module() needs { front.Rust } { front.left_out.__private.inside() } // refused: unbound_name

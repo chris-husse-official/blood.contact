@@ -2,6 +2,7 @@
 
 use crate::generic;
 use crate::kinds::closure_kept::Kept;
+use crate::reasons;
 use crate::subset::Collector;
 use rustc_hir::LangItem;
 use rustc_hir::def_id::DefId;
@@ -104,15 +105,15 @@ impl<'tcx> Collector<'_, 'tcx> {
             let name = generic.name;
             let inputs = tcx.fn_sig(item).instantiate_identity().skip_binder().inputs();
             if inputs.iter().filter(|ty| of(ty.peel_refs())).count() > 1 {
-                return Err(format!(
+                let why = format!(
                     "`{name}` is the type of several closures, and each of Blood's has one of its own: give each \
                      parameter a type parameter of its own"
-                ));
+                );
+                return Err(reasons::advised(&why).into());
             }
             if !inputs.iter().flat_map(|ty| ty.walk()).any(|part| part.as_type().is_some_and(of)) {
-                return Err(format!(
-                    "`{name}` is a closure that no parameter takes, so Blood cannot say which: leave it out"
-                ));
+                let why = format!("`{name}` is a closure that no parameter takes, so Blood cannot say which: leave it out");
+                return Err(reasons::advised(&why).into());
             }
             for bound in traits() {
                 let is_auto = tcx.trait_is_auto(bound.def_id());
@@ -148,9 +149,8 @@ impl<'tcx> Collector<'_, 'tcx> {
             let parameters = call.map_bound(|call| call.trait_ref.args.type_at(1));
             let result = result.and_then(|b| b.map_bound(|b| b.term.as_type()).transpose());
             let Some(result) = result else {
-                return Err(format!(
-                    "`{name}` is a closure that may give anything: say what, as in `Fn() -> u64`"
-                ));
+                let why = format!("`{name}` is a closure that may give anything: say what, as in `Fn() -> u64`");
+                return Err(reasons::advised(&why).into());
             };
             found.push((index, Bound { is_copied, ..self.bound(item, (kind, kept), parameters, result) }));
         }

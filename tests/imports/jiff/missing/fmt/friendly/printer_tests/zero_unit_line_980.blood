@@ -1,0 +1,35 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests.fmt.friendly
+
+// Differs: `SpanRound.new().smallest(.Minute)` stands for `Unit::Minute`, which Rust turns into it.
+test "src/fmt/friendly/printer.rs - fmt::friendly::printer::SpanPrinter::zero_unit (line 980)" {
+    provide { jiff.Rust } {
+        // The default just always uses seconds.
+        let printer = jiff.fmt.friendly.SpanPrinter.new()
+        defer printer.release()
+        assert printer.span_to_string(jiff_tests.span().years(0)) == "0s"
+
+        // We can set our own unit.
+        let year = jiff.fmt.friendly.SpanPrinter.new().zero_unit(.Year)
+        defer year.release()
+        assert year.span_to_string(jiff_tests.span().years(0)) == "0y"
+
+        // But it's overridden if fractional units are set.
+        let fractional = jiff.fmt.friendly.SpanPrinter.new().zero_unit(.Year).fractional(.Some(jiff.fmt.friendly.FractionalUnit.Minute))
+        defer fractional.release()
+        assert fractional.span_to_string(jiff_tests.span().years(0)) == "0m"
+
+        // One use case for this option is if you're rounding
+        // spans and want the zero unit to reflect the smallest
+        // unit you're using.
+        let minute = jiff.fmt.friendly.SpanPrinter.new().zero_unit(.Minute)
+        defer minute.release()
+        let span = jiff_tests.span().hours(5).minutes(30).seconds(59)
+        let rounded = jiff_tests.ok(span.round(jiff.SpanRound.new().smallest(.Minute)))?
+        assert minute.span_to_string(rounded) == "5h 31m"
+
+        let span = jiff_tests.span().seconds(5)
+        let rounded = jiff_tests.ok(span.round(jiff.SpanRound.new().smallest(.Minute)))?
+        assert minute.span_to_string(rounded) == "0m"
+    }
+}

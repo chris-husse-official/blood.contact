@@ -1,0 +1,122 @@
+/// From `ratatui-core/src/symbols/merge.rs`.
+namespace ratatui_tests.core.symbols
+
+test "ratatui-core/src/symbols/merge.rs - symbols::merge::MergeStrategy (line 48)" { provide { ratatui.Rust } {
+    assert ratatui.symbols.merge.MergeStrategy.Replace.merge("│", "━") == "━"
+    assert ratatui.symbols.merge.MergeStrategy.Exact.merge("│", "─") == "┼"
+    assert ratatui.symbols.merge.MergeStrategy.Fuzzy.merge("┘", "╔") == "╬"
+} }
+
+test "ratatui-core/src/symbols/merge.rs - symbols::merge::MergeStrategy::Exact (line 144)" { provide { ratatui.Rust } {
+    let strategy = ratatui.symbols.merge.MergeStrategy.Exact
+    assert strategy.merge("│", "━") == "┿" // exact match exists
+    assert strategy.merge("┘", "╔") == "╔" // no exact match, falls back to Replace
+} }
+
+test "ratatui-core/src/symbols/merge.rs - symbols::merge::MergeStrategy::Fuzzy (line 250)" { provide { ratatui.Rust } {
+    let strategy = ratatui.symbols.merge.MergeStrategy.Fuzzy
+    // exact matches are merged normally
+    assert strategy.merge("┌", "┐") == "┬"
+    // dashed segments are replaced with plain
+    assert strategy.merge("╎", "╍") == "┿"
+    // rounded segments are replaced with plain
+    assert strategy.merge("┘", "╭") == "┼"
+    // double and thick segments are merged based on the second symbol
+    assert strategy.merge("┃", "═") == "╬"
+    assert strategy.merge("═", "┃") == "╋"
+    // combinations of double with plain that don't exist are merged based on the second symbol
+    assert strategy.merge("┐", "╔") == "╦"
+    assert strategy.merge("╔", "┐") == "┬"
+} }
+
+test "ratatui-core/src/symbols/merge.rs - symbols::merge::MergeStrategy::Replace (line 86)" { provide { ratatui.Rust } {
+    let strategy = ratatui.symbols.merge.MergeStrategy.Replace
+    assert strategy.merge("│", "━") == "━"
+} }
+
+test "ratatui-core/src/symbols/merge.rs - symbols::merge::MergeStrategy::merge (line 289)" { provide { ratatui.Rust } {
+    let strategy = ratatui.symbols.merge.MergeStrategy.Fuzzy
+    assert strategy.merge("┌", "┐") == "┬" // merges to a single character
+    assert strategy.merge("┘", "╭") == "┼" // replaces rounded with plain
+    assert strategy.merge("╎", "╍") == "┿" // replaces dashed with plain
+    assert strategy.merge("┐", "╔") == "╦" // merges double with plain
+    assert strategy.merge("╔", "┐") == "┬" // merges plain with double
+} }
+
+test "ratatui_core::symbols::merge::tests::exact_merge_strategy" { provide { ratatui.Rust } {
+    let strategy = ratatui.symbols.merge.MergeStrategy.Exact
+    assert strategy.merge("┆", "─") == "─"
+    assert strategy.merge("┏", "┆") == "┆"
+    assert strategy.merge("╎", "┉") == "┉"
+    assert strategy.merge("╎", "┉") == "┉"
+    assert strategy.merge("┋", "┋") == "┋"
+    assert strategy.merge("╷", "╶") == "┌"
+    assert strategy.merge("╭", "┌") == "┌"
+    assert strategy.merge("│", "┕") == "┝"
+    assert strategy.merge("┏", "│") == "┝"
+    assert strategy.merge("│", "┏") == "┢"
+    assert strategy.merge("╽", "┕") == "┢"
+    assert strategy.merge("│", "─") == "┼"
+    assert strategy.merge("┘", "┌") == "┼"
+    assert strategy.merge("┵", "┝") == "┿"
+    assert strategy.merge("│", "━") == "┿"
+    assert strategy.merge("┵", "╞") == "╞"
+    assert strategy.merge(" ", "╠") == " "
+    assert strategy.merge("╠", " ") == " "
+    assert strategy.merge("╎", "╧") == "╧"
+    assert strategy.merge("╛", "╒") == "╪"
+    assert strategy.merge("│", "═") == "╪"
+    assert strategy.merge("╤", "╧") == "╪"
+    assert strategy.merge("╡", "╞") == "╪"
+    assert strategy.merge("┌", "╭") == "╭"
+    assert strategy.merge("┘", "╭") == "╭"
+    assert strategy.merge("┌", "a") == "a"
+    assert strategy.merge("a", "╭") == "a"
+    assert strategy.merge("a", "b") == "b"
+} }
+
+test "ratatui_core::symbols::merge::tests::fuzzy_merge_strategy" { provide { ratatui.Rust } {
+    let strategy = ratatui.symbols.merge.MergeStrategy.Fuzzy
+    assert strategy.merge("┄", "╴") == "─"
+    assert strategy.merge("│", "┆") == "┆"
+    assert strategy.merge(" ", "┉") == " "
+    assert strategy.merge("┋", "┋") == "┋"
+    assert strategy.merge("╷", "╶") == "┌"
+    assert strategy.merge("╭", "┌") == "┌"
+    assert strategy.merge("│", "┕") == "┝"
+    assert strategy.merge("┏", "│") == "┝"
+    assert strategy.merge("┏", "┆") == "┝"
+    assert strategy.merge("│", "┏") == "┢"
+    assert strategy.merge("╽", "┕") == "┢"
+    assert strategy.merge("│", "─") == "┼"
+    assert strategy.merge("┆", "─") == "┼"
+    assert strategy.merge("┘", "┌") == "┼"
+    assert strategy.merge("┘", "╭") == "┼"
+    assert strategy.merge("╎", "┉") == "┿"
+    assert strategy.merge(" ", "╠") == " "
+    assert strategy.merge("╠", " ") == " "
+    assert strategy.merge("┵", "╞") == "╪"
+    assert strategy.merge("╛", "╒") == "╪"
+    assert strategy.merge("│", "═") == "╪"
+    assert strategy.merge("╤", "╧") == "╪"
+    assert strategy.merge("╡", "╞") == "╪"
+    assert strategy.merge("╎", "╧") == "╪"
+    assert strategy.merge("┌", "╭") == "╭"
+    assert strategy.merge("┌", "a") == "a"
+    assert strategy.merge("a", "╭") == "a"
+    assert strategy.merge("a", "b") == "b"
+} }
+
+test "ratatui_core::symbols::merge::tests::replace_merge_strategy" { provide { ratatui.Rust } {
+    let strategy = ratatui.symbols.merge.MergeStrategy.Replace
+    let symbols = [
+        "─", "━", "│", "┃", "┄", "┅", "┆", "┇", "┈", "┉", "┊", "┋", "┌", "┍", "┎", "┏", "┐", "┑", "┒", "┓",
+        "└", "┕", "┖", "┗", "┘", "┙", "┚", "┛", "├", "┝", "┞", "┟", "┠", "┡", "┢", "┣", "┤", "┥", "┦", "┧",
+        "┨", "┩", "┪", "┫", "┬", "┭", "┮", "┯", "┰", "┱", "┲", "┳", "┴", "┵", "┶", "┷", "┸", "┹", "┺", "┻",
+        "┼", "┽", "┾", "┿", "╀", "╁", "╂", "╃", "╄", "╅", "╆", "╇", "╈", "╉", "╊", "╋", "╌", "╍", "╎", "╏",
+        "═", "║", "╒", "╓", "╔", "╕", "╖", "╗", "╘", "╙", "╚", "╛", "╜", "╝", "╞", "╟", "╠", "╡", "╢", "╣",
+        "╤", "╥", "╦", "╧", "╨", "╩", "╪", "╫", "╬", "╭", "╮", "╯", "╰", "╴", "╵", "╶", "╷", "╸", "╹", "╺",
+        "╻", "╼", "╽", "╾", "╿", " ", "a", "b",
+    ]
+    for a in symbols { for b in symbols { assert strategy.merge(a, b) == b } }
+} }

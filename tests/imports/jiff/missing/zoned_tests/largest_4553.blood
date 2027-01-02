@@ -1,0 +1,11 @@
+// missing: impl_arg.into.lifetime
+namespace jiff_tests
+
+test "src/zoned.rs - zoned::ZonedDateTimeDifference<'a>::largest (line 4553)" { provide { jiff.Rust } {
+    let zdt1 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2024-03-15 08:14[America/New_York]"))?
+    defer zdt1.release()
+    let zdt2 = jiff_tests.ok(jiff.ZonedDateTime.from_str("2030-11-22 08:30[America/New_York]"))?
+    defer zdt2.release()
+    let span = jiff_tests.ok(zdt1.until(jiff.ZonedDateTimeDifference.new(zdt2).largest(.Second)))?
+    assert span.to_string() == "PT211079760S"
+} }
